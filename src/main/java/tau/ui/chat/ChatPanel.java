@@ -91,6 +91,9 @@ public final class ChatPanel extends JPanel {
 
 		/** Show the conversation on screen among the others, on the Sessions tab. */
 		void showInSessions(String sessionId);
+
+		/** Stop what the agent is doing now, interrupting its running step, and free it for the next message. */
+		void stopAgent(String agentId);
 	}
 
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ChatPanel.class);
@@ -783,21 +786,28 @@ public final class ChatPanel extends JPanel {
 
 	/**
 	 * The thinking bubble's stop control. A reply has no deadline, so this is
-	 * the way out of a turn that is taking too long: confirm, then cancel the
-	 * chat job on the venue. The agent's own work is not interrupted — whatever
+	 * the way out of a turn that is taking too long. "Stop waiting" cancels the
+	 * chat job on the venue and leaves the agent's own work running — whatever
 	 * it finishes still reaches the session, and the live watcher shows it.
+	 * "Stop the assistant" interrupts that work too, through the host, for a
+	 * turn stuck in a tool call that would otherwise hold the agent.
 	 */
 	private void confirmStop() {
 		ChatSession s = session;
 		long version = bindingVersion;
 		if (s == null || !busy) return;
-		boolean stop = Dialogs.choose(this, "Stop waiting?",
-			"Stop waiting for this reply?\n\n"
-			+ "You can carry on chatting straight away. Anything the assistant is\n"
-			+ "still doing will finish on its own, and if it answers, the reply\n"
-			+ "appears here.",
-			"Stop waiting", "Keep waiting");
-		if (!stop || session != s || bindingVersion != version || !busy) return;
+		int choice = Dialogs.choose(this, "Stop this reply?",
+			"Stop waiting lets you carry on chatting straight away. Anything the\n"
+			+ "assistant is still doing will finish on its own, and if it answers,\n"
+			+ "the reply appears here.\n\n"
+			+ "Stop the assistant also ends what it is doing now, such as a tool\n"
+			+ "call that never returns, and frees it for your next message.",
+			"Stop the assistant", "Stop waiting", "Keep waiting");
+		if (choice < 0 || choice > 1 || session != s || bindingVersion != version || !busy) return;
+		if (choice == 0) {
+			if (host != null) host.stopAgent(s.config().agentId());
+			return;
+		}
 		Thread t = new Thread(() -> {
 			try {
 				if (!s.cancel()) log.info("Nothing to cancel: the reply had already arrived");

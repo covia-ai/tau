@@ -237,6 +237,11 @@ public final class MainWindow extends JFrame {
 				selectTab(NavBar.Tab.SESSIONS);
 				conversations.reveal(sessionId);
 			}
+
+			@Override
+			public void stopAgent(String agentId) {
+				app.stopAgent(agentId);
+			}
 		});
 
 		// Agents pane (left) beside the sessions list — together the split's left

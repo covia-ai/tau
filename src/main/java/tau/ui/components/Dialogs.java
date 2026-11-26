@@ -39,6 +39,17 @@ public final class Dialogs {
 			JOptionPane.QUESTION_MESSAGE, null, options, no) == JOptionPane.YES_OPTION;
 	}
 
+	/**
+	 * A question answered with one of several named actions. The last is the
+	 * default, so Enter keeps things as they are; Escape answers -1.
+	 *
+	 * @return the index of the chosen action, or -1 when the dialog is closed
+	 */
+	public static int choose(Component parent, String title, Object message, String... actions) {
+		return JOptionPane.showOptionDialog(parent, message, title, JOptionPane.DEFAULT_OPTION,
+			JOptionPane.QUESTION_MESSAGE, null, actions, actions[actions.length - 1]);
+	}
+
 	/** A form in a dialog with OK and Cancel; true when accepted. */
 	public static boolean form(Component parent, String title, JComponent form) {
 		return confirm(parent, title, form);
