@@ -105,9 +105,11 @@ remote agent comes in by is the owner's.
   can cause one for each question it asks.
 - What he writes to a relay is bounded by his judgement only, and his memory
   holds what the owner said about every relay.
-- That a relay's ask leads only to that relay is his prompt, not his bridge:
-  a steered ask could talk him into narrowing another relay. Holding it in
-  the bridge needs the bridge to see which relay's ask drives his turn.
+- That a relay's ask leads only to answering about that relay is his prompt,
+  not his bridge. A steered ask could talk him into giving the asking relay's
+  token longer, or revoking, stopping or ending another relay, conversations
+  and all. Holding it in the bridge needs the bridge to see which relay's ask
+  drives his turn.
 - He holds every god's reads, the file roots among them, though what he
   answers a relay reaches an outsider.
 - A relay is known by its pinned `relaying` skill, so whoever controls one

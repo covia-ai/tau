@@ -161,6 +161,34 @@ class HermodTest {
 	}
 
 	@Test
+	void throughHisBridgeHermodResumesAFaultStopAndExtendsAToken() throws Exception {
+		AString owner = owner("hermod-sudo");
+		RequestContext assistant = agent(owner, "helper");
+		make(assistant, "faulty");
+		RequestContext ownerCtx = RequestContext.of(owner);
+		run("v/ops/agent/update", Maps.of(Fields.AGENT_ID, "faulty", Fields.CONFIG,
+			Maps.of("llmOperation", "v/ops/no/such/model")), ownerCtx);
+		assertThrows(Exception.class, () -> run("v/ops/agent/chat", Maps.of(Fields.AGENT_ID, "faulty", "message", "hi"),
+			ownerCtx), "a broken model fails the turn");
+		assertEquals(Strings.create("by a fault"), RT.getIn(asHermod(Maps.of("operation", Relays.OP_LIST, "user", owner)),
+			"relays", 0, "stopped"));
+
+		asHermod(Maps.of("operation", Relays.OP_MANAGE, "user", owner, "input", Maps.of("relay", "faulty", "action", "resume"),
+			"reason", "A fault stopped it; resuming is routine."));
+		assertFalse(Suspension.byFault(EmbeddedVenue.agentRecord(engine(), owner.toString(), "faulty")), "it runs again");
+
+		long first = expires(owner, "faulty");
+		String key = new Tokens(engine(), owner).key("faulty");
+		ACell extended = asHermod(Maps.of("operation", Relays.OP_MANAGE, "user", owner,
+			"input", Maps.of("relay", "faulty", "action", "extend", "days", 45L), "reason", "The owner said to keep it."));
+		long later = expires(owner, "faulty");
+		assertTrue(later > first, "the assistant's token lasts longer, extended under the owner's sudo: " + extended);
+		assertEquals(key, new Tokens(engine(), owner).key("faulty"), "on the same key");
+		assertTrue(String.valueOf(run("v/ops/scheduler/list", Maps.empty(), ownerCtx)).contains(Long.toString(later)),
+			"with a reminder for its new end");
+	}
+
+	@Test
 	void endingARelayRevokesItsTokenFirstAndRefreshRestoresItsTools() throws Exception {
 		AString owner = owner("hermod-end");
 		RequestContext assistant = agent(owner, "helper");
