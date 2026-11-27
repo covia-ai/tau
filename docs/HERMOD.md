@@ -18,8 +18,8 @@ what every god shares is in [GODS.md](GODS.md).
   relays through one Tau operation that refuses anything else, and each change
   is reported to Odin.
 - **What he writes to a relay, the remote agent reads.** An answer holds only
-  what the owner would let that remote agent see, and a relay's question can
-  cause nothing beyond that relay.
+  what the owner would let that remote agent see. While he works on a relay's
+  question, his bridge would let him only read or narrow that relay.
 
 ## Why a god
 
@@ -47,6 +47,13 @@ the relays and the assistant, standing to cut off any relay whoever made it,
 and one place that knows every relay and what the owner has said about it.
 His cost is model turns, which the triggers and consultations below bound.
 
+He too takes in an outsider's words, through relays' questions, while holding
+more than a relay. What keeps that from being the assistant's problem over
+again is how little he holds: relays alone, through an operation that refuses
+anything else; reads narrower than every god's (open question 4); and, while
+he works on a relay's question, only reading or narrowing that relay
+([What an ask may cause](#what-an-ask-may-cause)).
+
 ## Making a relay
 
 The owner tells the assistant which remote agent it is, what it is for, which
@@ -56,13 +63,14 @@ skill passes that to Hermod with `brightside:ask-hermod`. He judges the reach
 memory, puts the exact terms to the owner through the Inbox, since a relay
 gives an outsider access, and on their yes makes it through his run bridge
 for the owner with `brightside:make-relay`, which needs the token to be the
-relay's own (below). The owner reads the key in
-*Settings → Access*, as today. Reaching the venue over Tailscale stays the
-owner's to set up ([REMOTE_AGENTS.md](REMOTE_AGENTS.md#reaching-the-venue)).
+relay's own (below). The owner reads the key in *Settings → Access*, as
+today. Reaching the venue over Tailscale stays the owner's to set up
+([REMOTE_AGENTS.md](REMOTE_AGENTS.md#reaching-the-venue)).
 
 Made through the run bridge's sudo, the relay is the owner's agent with the
-owner as its controller. One the assistant makes today has the assistant as
-its controller, so narrowing the assistant narrows the relay too.
+owner as its controller. Covia keeps what an agent creates within that
+agent's authority, so one the assistant makes today has the assistant as its
+controller and stays within what the assistant may do.
 
 ### Whose token it is
 
@@ -80,8 +88,8 @@ stands for the owner. The choices:
 | When the issuer changes | narrowing the assistant narrows every relay token it made; deleting it deletes them | stands until revoked or expired, whatever happens to the relay | narrowing the relay narrows it; deleting the relay deletes it | follows Hermod |
 | Renewing | anyone acting with the owner's authority, a new key included | a new key only by the owner in person, as Settings does; a longer life by anyone acting as the owner | anyone acting with the owner's authority, Hermod included | Hermod |
 | In *Settings → Access* | listed as made by the assistant | listed as the owner's own | listed as made by the relay | not listed: it is the venue's |
-| Can Hermod make it | no: he cannot act as the assistant | no: only the owner in person, in Settings or through an ask in the owner's own Inbox that runs the call on approval ([covia#592](https://github.com/covia-ai/covia/issues/592), open and undecided; Hermod's asks land in the venue's Inbox) | yes, through his run bridge, once Covia allows it | yes, given `mcp/token` in his caps |
-| Change needed in Covia | none | covia#592 | a request acting with an agent's authority may issue a token as that agent | none; but the relay would have to be a venue agent too, reaching the owner's agents only by grants Covia cannot revoke |
+| Can Hermod make it | no: he cannot act as the assistant | no: only the owner in person, in Settings or through an ask in the owner's own Inbox that runs the call on approval ([covia#592](https://github.com/covia-ai/covia/issues/592), open and undecided; Hermod's asks land in the venue's Inbox) | yes, through his run bridge, once Covia allows it | yes, given `mcp/token` in his caps, to confirm |
+| Change needed in Covia | none | covia#592 | a request acting with an agent's authority may issue a token as that agent | none, to confirm; but the relay would have to be a venue agent too, reaching the owner's agents only by grants Covia cannot revoke |
 
 Tau could also act as the owner in person in its own process, as Settings
 does, on Hermod's behalf. That would hand a god what Covia keeps for the owner
@@ -95,14 +103,21 @@ stands. This holds for a relay the assistant makes as well. The relay's caps
 gain talking to, tasking and reading itself, since a request through the token
 is the relay's own. Covia must confirm that an agent may be messaged through
 its own token and that the `From` line still names the token, so the relay
-still tells its remote agent's words from its own.
+still tells its remote agent's words from its own. Covia lets an owner make
+one of its agents take a step, but, as far as this proposal found, not issue
+a token as that agent. A token cannot change issuer, so an existing relay
+moves over at its next renewal: a new token issued as the relay, and a key
+the owner pastes.
 
 ## Watching
 
-Tau, not a model, checks every relay (an agent with the `relaying` skill
-pinned) and its token: in the startup pass, whenever the token store or a
-relay's record changes, and once a day while it runs, since expiry comes with
-time and no change. It asks Hermod, as the venue operator, only about a
+Tau records each relay when `make-relay` makes it, in its own state, and
+knows relays by that record rather than by the pinned `relaying` skill, which
+whoever controls a relay could drop, taking it out of both the watch and
+`manage-relay`, or add to another agent. Relays already made are recorded
+from their pin once. Tau, not a model, checks every relay and its token: in
+the startup pass, whenever the token store or a relay's record changes, and
+once a day while it runs, since expiry comes with time and no change. It asks Hermod, as the venue operator, only about a
 concrete condition, and keeps in its own state what it last asked about each
 relay, as it keeps what it last asked Eir after a start
 ([APP_STATE.md](APP_STATE.md)). The same condition never asks twice.
@@ -115,9 +130,9 @@ relay, as it keeps what it last asked Eir after a start
 
 Out of shape is anything a relay's setup did not make: memory pins, context
 loads or skill sources on the relay, which its remote agent could read
-through it; tools or caps beyond a relay's and its reach; a token offering
-more than the relay's tools and caps; a token named after a relay that no
-longer exists.
+through it; tools or caps beyond a relay's and its reach; the `relaying`
+skill no longer pinned; a token offering more than the relay's tools and
+caps; a token named after a relay that no longer exists.
 
 A relay behind the current relay setup is not a condition for him: the
 startup pass brings each relay's Tau-owned parts (its tools and pinned
@@ -188,10 +203,19 @@ read.
 
 ### What an ask may cause
 
-The remote agent steers what its relay asks. So a relay's ask can cause only
-an answer about that relay, an Inbox request about it, an alert to Thor, or
-narrowing that relay. It never widens anything and never acts on another
-relay.
+The remote agent steers what its relay asks. In the turn that answers it,
+Hermod holds everything his bridge lends: making a relay, giving a token
+longer or a new key, resuming, and reading every relay. A steered ask could
+talk him into giving the asking relay's own token longer, resuming it after
+he stopped it, or reading another relay's conversations into his answer.
+
+So while he works on a relay's ask, his run bridge would let him only read
+that relay and narrow it; he can still answer, ask the owner through the
+Inbox and alert Thor. The request that drives his turn carries the relay's
+ask in its route (Covia hands an agent's step the route of the request that
+drives it), so the bridge can tell which relay it is; this is to confirm in
+Covia. What the owner agrees to in the Inbox he carries out in a later turn
+of his own, not in the one the relay drives.
 
 ### Late answers
 
@@ -218,17 +242,18 @@ and the network the remote agent comes in by is the owner's.
 |---|---|
 | `Hermod` | the god's definition and a place in `Gods`, at `<venueDID>/g/Hermod`, with Odin as overseer |
 | `brightside:ask-hermod` | his ask bridge, as every god's; in a relay's tools, Thor's tools and the `remote-agents` skill |
-| `brightside:hermod-run` | his run bridge: no venue operations; for a user, `make-relay` and `manage-relay` alone |
+| `brightside:hermod-run` | his run bridge: no venue operations; for a user, `make-relay` and `manage-relay` alone; in a turn a relay's ask drives, reading and narrowing that relay alone |
 | `brightside:manage-relay` | new: reads, revokes, suspends, resumes, gives longer or a new key, puts back into shape and ends a relay, refusing anything that is not one |
 | `brightside:make-relay` | callable through his run bridge for a user; issues the token as the relay |
 | Caps | `admin/user/read` on `users`, to find each user's relays; whether he holds every god's reads is an open question |
 | Tools and skills | his run bridge, memory, `ask-odin`, `alert-thor`, `ask-eir`, the Inbox request tools, the user tools; `remote-agents` by name |
+| Tau's record of relays | each relay `make-relay` makes, in `TauAdapter`'s state; what `manage-relay` and the check take a relay to be |
 | Tau's relay check | the startup pass, token and relay record changes, and a daily pass, asking him as the venue operator; what it asked kept in `TauAdapter`'s state |
 | The startup pass | brings each relay's Tau-owned parts up to date |
 | `relaying` skill | ask Hermod when unsure, before declining; write the question knowing the remote agent reads it; when the owner is being asked, tell the remote agent to check back and ask again then; his answer is advice under the same rules |
 | `remote-agents` skill | setting up, renewing and ending a relay go to Hermod |
 | Thor | `ask-hermod` in his tools; ask Hermod to revoke a misused relay's token |
-| Covia | issuing a token as an agent one acts for; confirming an agent may be messaged through its own token; covia#592 if an approval should bind the exact call |
+| Covia | issuing a token as an agent one acts for; confirming an agent may be messaged through its own token, and that an agent's step carries the route the run bridge reads; covia#592 if an approval should bind the exact call |
 
 ## Open questions
 
@@ -266,10 +291,17 @@ Each is the owner's decision; the first option is the proposal's.
    operation by which Hermod, as himself, sends the relay his answer once the
    owner decides: a new way for a god to talk to an owner's agent. Or
    following the job once a token can read the jobs it started.
-7. **Holding a relay's ask to that relay.** His prompt, as proposed: the worst
-   a steered ask could do is narrow another relay. Or the run bridge refusing
-   to act on any relay but the one whose ask he is working on, which needs the
-   task's verified caller to reach the bridge.
+7. **Holding a relay's ask to that relay.** The run bridge, in a turn a
+   relay's ask drives, reading and narrowing that relay alone: the boundary in
+   code, if Covia's route lets the bridge tell which relay it is. Or his
+   prompt alone, with no new mechanism: then a steered ask could get the
+   asking relay's token a longer life, resume it after he stopped it, or draw
+   another relay's conversations into an answer.
+8. **Knowing a relay.** Tau's own record of the relays `make-relay` made, so
+   dropping or adding the pin changes nothing. Or the pinned `relaying`
+   skill, as `make-relay` tells a relay today: nothing new, but whoever
+   controls a relay can take it out of the watch and `manage-relay` by
+   dropping the pin.
 
 ## Known limits
 
@@ -282,5 +314,3 @@ Each is the owner's decision; the first option is the proposal's.
   and folder; revoking the token does.
 - Until covia#592, the owner approves Hermod's description of a relay, not the
   call itself; what he makes is reported to Odin.
-- A relay is recognised by its pinned `relaying` skill, so an agent given that
-  pin by hand is treated as a relay.
