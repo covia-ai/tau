@@ -16,6 +16,8 @@ agent of the owner's made for that remote agent alone.
 - How a relay judges what to pass on is the shipped `relaying` skill, pinned
   to every relay. How the assistant sets one up, renews and ends it is its
   parent, `remote-agents`.
+- Hermod, one of the gods, keeps the relays: an unsure relay asks him, and he
+  hears when a token nears its end ([HERMOD.md](HERMOD.md)).
 - The remote agent can read everything its relay holds, so each remote agent
   has its own relay, never used for the owner's own conversations.
 
@@ -49,11 +51,11 @@ A relay is not made with Tau's standard setup. It has no Tau context load, so
 Eir never brings it onto that setup, no skill sources, and no memory pins: the
 owner's shared memory would otherwise be readable through it. It replies with
 its maker's model, takes tasks, records who sent each turn, and has only these
-tools: chat and tasks to other agents, its folder, `alert-thor`, and
-compaction. Its instructions name the remote agent, its token and the agents
-it may reach; the pinned skill says how to relay. When it cannot tell whether
-the owner would want something done, it declines and tells the remote agent
-the owner's word is needed.
+tools: chat and tasks to other agents, its folder, `alert-thor`,
+`ask-hermod`, and compaction. Its instructions name the remote agent, its
+token and the agents it may reach; the pinned skill says how to relay. When it
+cannot tell whether the owner would want something done, it asks Hermod, and
+when he cannot settle it, tells the remote agent the owner's word is needed.
 
 A message reaches the relay with a verified `From` line naming the token and
 its maker, the assistant. The relay treats such a message as the remote
@@ -61,12 +63,17 @@ agent's, whatever it claims.
 
 ## Renewing and ending
 
-A relay's token expires. To renew it, the assistant revokes the token and
-calls `make-relay` again with the relay's name: only a new token is made, and
-the relay keeps its reach and conversations. To end a relay, the token is
-revoked first, which stops the remote agent at once, then the relay is
-deleted. A relay deleted while its token stands would leave the token reaching
-any later agent of the same id. A different reach means a new relay.
+A relay's token expires. Making it, or giving it longer, schedules a reminder
+that tells Hermod a week before it ends, so he can ask the owner what to do.
+`brightside:manage-relay` changes a relay and refuses anything that is not
+one, and `brightside:list-relays` shows them; both act entirely as their
+caller. Giving the token longer keeps its key, so the remote agent needs
+nothing new. For a new key, the token is revoked and `make-relay` called again
+with the relay's name: only a new token is made, and the relay keeps its reach
+and conversations. Ending a relay revokes its token first, which stops the
+remote agent at once, then deletes the relay: a relay deleted while its token
+stood would leave the token reaching any later agent of the same id. A
+different reach means a new relay.
 
 ## Reaching the venue
 
@@ -80,8 +87,7 @@ reaches it through Tailscale on this computer
   owner's jobs, so a remote agent follows a long task or reply through the
   relay's history instead, until a token can read the jobs it started alone.
 - The remote agent can read the relay's whole record, including raw answers
-  from the owner's agents and anything the relay sends Thor.
-- A relay that is unsure has no one to ask but the owner, through the remote
-  agent's own channel.
+  from the owner's agents, Hermod's answers, and anything the relay sends
+  Thor.
 - A hosted remote agent reaches a tailnet address only if its MCP calls leave
   from a device on that tailnet.

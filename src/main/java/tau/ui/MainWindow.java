@@ -1581,6 +1581,7 @@ public final class MainWindow extends JFrame {
 			case "Thor" -> "the guardian";
 			case "Njord" -> "the treasurer";
 			case "Eir" -> "the healer";
+			case "Hermod" -> "the messenger";
 			default -> null;
 		};
 	}

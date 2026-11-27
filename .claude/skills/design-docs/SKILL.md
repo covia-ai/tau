@@ -22,6 +22,7 @@ guide and points here.
 | `docs/THOR.md` | Thor, a sub-article of GODS.md: why a guardian, responding to reported threats, what he may and may never change, known limits |
 | `docs/NJORD.md` | Njord, a sub-article of GODS.md: why a treasurer, custody of the keys, how he judges a payment, known limits |
 | `docs/EIR.md` | Eir, a sub-article of GODS.md: why a healer, what reaches her, what she repairs and what she asks first, upgrades, known limits |
+| `docs/HERMOD.md` | Hermod, a sub-article of GODS.md: why a messenger, what reaches him, answering a relay, what he can change through the relay operations, known limits |
 | `docs/TREASURY.md` | the treasury Njord spends through: rails, currencies and accounts, spend limits, budgets, paying, grants and operations, what is not built yet |
 | `docs/PAYMENTS.md` | how a payment will settle a payable the treasury recorded first, so it is paid at most once; ahead of the code |
 | `docs/SECURITY.md` | the recovery invariant, key hierarchy, algorithms, file roles, recovery procedure, network exposure, limitations |
@@ -74,7 +75,7 @@ A change that moves a decision or a name has a doc to keep true:
   if the person's flow changed
 - anything about principals or switching user → `IDENTITY.md`
 - a god's powers or judgement → that god's own doc (`ODIN.md`, `THOR.md`,
-  `NJORD.md`); what every god shares, or a new god → `GODS.md`, and a new
+  `NJORD.md`, `EIR.md`, `HERMOD.md`); what every god shares, or a new god → `GODS.md`, and a new
   god gets a doc of its own with its motivation
 - a new doc → add it to the table above and to the map in `AGENTS.md`
 

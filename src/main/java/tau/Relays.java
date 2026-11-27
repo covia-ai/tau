@@ -43,7 +43,13 @@ import tau.model.Providers;
  * as theirs and narrowed with them. The caller must be able to grant every
  * capability the relay and its token are given, so a relay cannot make
  * another. The token's key is left out of the result, so it never reaches a
- * model; the owner reads it in Settings.
+ * model; the owner reads it in Settings. It also schedules, as the caller, the
+ * reminder that tells {@link Hermod} when the token nears its end.
+ *
+ * <p>{@code brightside:list-relays} and {@code brightside:manage-relay} look
+ * at and change the caller's relays, also entirely as the caller, refusing
+ * anything that is not a relay: Hermod's bridge lends a user's namespace for
+ * these two alone.
  *
  * <p>A relay can do only what its caps name: message and task the agents it
  * may reach, and read and write its folder. Its token can talk to the relay,
@@ -66,9 +72,16 @@ final class Relays {
 	static final List<String> TOKEN_TOOLS = List.of("v/ops/agent/chat", "v/ops/agent/request", "v/ops/agent/history",
 		"v/ops/agent/sessions", "v/ops/agent/info", "v/ops/covia/read", "v/ops/covia/list", "v/ops/covia/write");
 
-	/** The relay's own tools: passing messages and tasks on, its folder, and Thor for an attack. */
+	/** The relay's own tools: passing messages and tasks on, its folder, Thor for an attack and Hermod when unsure. */
 	static final List<String> RELAY_TOOLS = List.of("v/ops/agent/chat", "v/ops/agent/request", "v/ops/covia/read",
-		"v/ops/covia/list", "v/ops/covia/write", "v/ops/tau/alert-thor", ChatSession.COMPACT_TOOL);
+		"v/ops/covia/list", "v/ops/covia/write", "v/ops/tau/alert-thor", "v/ops/tau/ask-hermod", ChatSession.COMPACT_TOOL);
+
+	/** {@code brightside:list-relays}: the caller's relays and their tokens, a read. */
+	static final String OP_LIST = "v/ops/tau/list-relays";
+	/** {@code brightside:manage-relay}: changes one of the caller's relays, refusing anything that is not one. */
+	static final String OP_MANAGE = "v/ops/tau/manage-relay";
+	/** How long before a token's end Hermod hears of it: a week, or a quarter of a shorter life. */
+	static final long REMIND_LEAD_MS = 7 * 86_400_000L;
 
 	private static final AString K_NAME = Strings.intern("name");
 	private static final AString K_REMOTE = Strings.intern("remote");
@@ -85,6 +98,20 @@ final class Relays {
 	private static final AString K_VALUE = Strings.intern("value");
 	private static final AString K_LLM_OPERATION = Strings.intern("llmOperation");
 	private static final AString K_MODEL = Strings.intern("model");
+	private static final AString K_RELAYS = Strings.intern("relays");
+	private static final AString K_RELAY = Strings.intern("relay");
+	private static final AString K_ACTION = Strings.intern("action");
+	private static final AString K_ASKED = Strings.intern("asked");
+	private static final AString K_STOPPED = Strings.intern("stopped");
+	private static final AString K_INSTRUCTIONS = Strings.intern("instructions");
+	private static final AString K_SYSTEM_PROMPT = Strings.intern("systemPrompt");
+	private static final AString K_TOKENS = Strings.intern("tokens");
+	private static final AString K_REQUEST = Strings.intern("request");
+	private static final AString K_TIMEOUT = Strings.intern("timeout");
+	private static final AString K_OPERATION = Strings.intern("operation");
+	private static final AString K_INPUT = Strings.intern("input");
+	private static final AString K_TIME = Strings.intern("time");
+	private static final AString K_DESCRIPTION = Strings.intern("description");
 	private static final int MAX_ID = 64;
 
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(Relays.class);
@@ -110,7 +137,7 @@ final class Relays {
 		// Everything is checked before anything is made, so a refusal leaves nothing behind.
 		ACell existing = EmbeddedVenue.agentRecord(engine, owner.toString(), id);
 		boolean renewing = existing != null;
-		if (renewing && RT.getIn(existing, Fields.CONFIG, Fields.LOADS, RELAYING_SKILL) == null) {
+		if (renewing && !isRelay(existing)) {
 			throw new ConflictException(id + " is already an agent and not a relay: name the relay differently");
 		}
 		for (AccessToken token : new Tokens(engine, owner).list()) {
@@ -154,12 +181,174 @@ final class Relays {
 			throw e;
 		}
 		log.info("Gave relay {} its token, lasting {} days", id, days);
+		remindBeforeEnd(ctx, id, expires, days * 86_400_000L);
 
 		// The bearer stays in the token job's hidden fields: none of it is answered.
 		AVector<ACell> toolNames = Vectors.empty();
 		for (String op : TOKEN_TOOLS) toolNames = toolNames.conj(Strings.create(toolName(op, ctx)));
 		return Maps.of(Fields.AGENT_ID, id, K_FOLDER, FOLDERS + id, K_TOKEN, id, K_EXPIRES, CVMLong.create(expires),
 			K_TOOLS, toolNames, K_RENEWED, CVMBool.create(renewing));
+	}
+
+	/** {@code brightside:list-relays}: the caller's relays, with their reach, state and token, as {@code ctx}. */
+	CompletableFuture<ACell> list(RequestContext ctx) {
+		return CompletableFuture.supplyAsync(() -> listNow(ctx), AAdapter.VIRTUAL_EXECUTOR);
+	}
+
+	private ACell listNow(RequestContext ctx) {
+		AMap<AString, ACell> tokens = tokenExpiries(ctx);
+		AVector<ACell> relays = Vectors.empty();
+		AVector<ACell> agents = RT.ensureVector(RT.getIn(run("v/ops/agent/list", Maps.empty(), ctx), K_AGENTS));
+		if (agents != null) for (ACell agent : agents) {
+			ACell id = RT.getIn(agent, Fields.AGENT_ID);
+			ACell info = run("v/ops/agent/info", Maps.of(Fields.AGENT_ID, id), ctx);
+			if (!isRelay(info)) continue;
+			ACell config = RT.getIn(info, Fields.CONFIG);
+			AString token = RT.ensureString(id);
+			AMap<AString, ACell> relay = Maps.of(Fields.AGENT_ID, id,
+				K_NAME, RT.getIn(config, K_NAME),
+				K_INSTRUCTIONS, RT.getIn(config, K_SYSTEM_PROMPT),
+				K_AGENTS, reach(config, id.toString()),
+				Fields.STATUS, RT.getIn(info, Fields.STATUS),
+				K_STOPPED, Strings.create(Suspension.byFault(info) ? "by a fault"
+					: Suspension.deliberate(info) ? "on purpose" : "no"));
+			String reason = Suspension.reason(info);
+			if (reason != null) relay = relay.assoc(Fields.REASON, Strings.create(reason));
+			if (tokens.containsKey(token)) {
+				relay = relay.assoc(K_TOKEN, Maps.of(K_NAME, token, K_EXPIRES, tokens.get(token)));
+			}
+			relays = relays.conj(relay);
+		}
+		return Maps.of(K_RELAYS, relays);
+	}
+
+	/**
+	 * {@code brightside:manage-relay}: one change to one of the caller's relays,
+	 * as {@code ctx}, so it lends nothing: suspending or resuming it, revoking
+	 * its token, giving the token longer, bringing its tools up to date, ending
+	 * it, or telling Hermod its token is near its end. Anything that is not a
+	 * relay is refused, which is what lets Hermod's bridge lend a user's
+	 * namespace for this alone.
+	 */
+	CompletableFuture<ACell> manage(RequestContext ctx, ACell input) {
+		return CompletableFuture.supplyAsync(() -> manageNow(ctx, input), AAdapter.VIRTUAL_EXECUTOR);
+	}
+
+	private ACell manageNow(RequestContext ctx, ACell input) {
+		String action = TauAdapter.requiredText(input, K_ACTION, 20).toLowerCase(Locale.ROOT);
+		String id = TauAdapter.requiredText(input, K_RELAY, MAX_ID);
+		AMap<AString, ACell> done = Maps.of(Fields.AGENT_ID, id, K_ACTION, action);
+		// A reminder outlives what it was for: a token given longer, made anew or
+		// revoked, or a relay ended since, leaves it nothing to say.
+		if ("remind".equals(action) && !stillEnds(ctx, id, input)) return done.assoc(K_ASKED, CVMBool.FALSE);
+		AMap<AString, ACell> agent = Maps.of(Fields.AGENT_ID, id);
+		ACell info = run("v/ops/agent/info", agent, ctx);
+		if (!isRelay(info)) throw new InvalidInputException(id + " is not a relay");
+		switch (action) {
+			case "suspend" -> {
+				ACell reason = RT.getIn(input, Fields.REASON);
+				run("v/ops/agent/suspend", (reason == null) ? agent : agent.assoc(Fields.REASON, reason), ctx);
+			}
+			case "resume" -> {
+				if (Suspension.deliberate(info)) {
+					throw new ConflictException(id + " was stopped on purpose: whoever stopped it, or the owner, resumes it");
+				}
+				if (!Suspension.byFault(info)) throw new ConflictException(id + " is not stopped");
+				run("v/ops/agent/resume", agent, ctx);
+			}
+			case "revoke" -> run("v/ops/mcp/delete-token", Maps.of(K_NAME, id), ctx);
+			case "extend" -> {
+				int days = days(input);
+				long expires = System.currentTimeMillis() + days * 86_400_000L;
+				run("v/ops/mcp/update-token", Maps.of(K_NAME, id, K_EXPIRES, CVMLong.create(expires)), ctx);
+				remindBeforeEnd(ctx, id, expires, days * 86_400_000L);
+				done = done.assoc(K_EXPIRES, CVMLong.create(expires));
+			}
+			case "refresh" -> run("v/ops/agent/update", agent.assoc(Fields.CONFIG, Maps.of(K_TOOLS, ops(RELAY_TOOLS))), ctx);
+			case "end" -> {
+				// The token goes first: a relay deleted while its token stands would
+				// leave the token reaching any later agent of the same id.
+				if (tokenExpiries(ctx).containsKey(Strings.create(id))) run("v/ops/mcp/delete-token", Maps.of(K_NAME, id), ctx);
+				run("v/ops/agent/delete", agent.assoc(K_REMOVE, CVMBool.TRUE), ctx);
+			}
+			case "remind" -> {
+				remind(ctx, id, input);
+				done = done.assoc(K_ASKED, CVMBool.TRUE);
+			}
+			default -> throw new InvalidInputException("action must be suspend, resume, revoke, extend, refresh, end "
+				+ "or remind, not " + action);
+		}
+		log.info("Relay {}: {}", id, action);
+		return done;
+	}
+
+	/**
+	 * Whether relay {@code id}'s token still ends at {@code input}'s
+	 * {@code expires}: one given longer or made anew since has a reminder of
+	 * its own.
+	 */
+	private boolean stillEnds(RequestContext ctx, String id, ACell input) {
+		CVMLong due = RT.ensureLong(RT.getIn(input, K_EXPIRES));
+		if (due == null) throw new InvalidInputException("remind needs the expires it was set for");
+		return due.equals(tokenExpiries(ctx).get(Strings.create(id)));
+	}
+
+	/** Tells Hermod, as {@code ctx}, that relay {@code id}'s token ends at {@code input}'s {@code expires}. */
+	private void remind(RequestContext ctx, String id, ACell input) {
+		long due = RT.ensureLong(RT.getIn(input, K_EXPIRES)).longValue();
+		run(Hermod.OP_ASK, Maps.of(K_REQUEST, "Relay " + id + " of user " + ctx.getUserDID() + ": its token ends at "
+			+ java.time.Instant.ofEpochMilli(due) + ". Decide with the owner whether to give it longer, "
+			+ "let it lapse, or have it given a new key.", K_TIMEOUT, CVMLong.create(0)), ctx);
+	}
+
+	/**
+	 * Schedules, as {@code ctx}, the reminder that tells Hermod relay
+	 * {@code id}'s token ends at {@code expires}: a week before, or a quarter of
+	 * a shorter {@code lifetime} before. A relay works without one, so a
+	 * reminder that cannot be scheduled is logged, not a failure.
+	 */
+	private void remindBeforeEnd(RequestContext ctx, String id, long expires, long lifetime) {
+		long when = expires - Math.min(REMIND_LEAD_MS, lifetime / 4);
+		try {
+			run("v/ops/scheduler/schedule", Maps.of(K_OPERATION, OP_MANAGE,
+				K_INPUT, Maps.of(K_ACTION, "remind", K_RELAY, id, K_EXPIRES, CVMLong.create(expires)),
+				K_TIME, CVMLong.create(when),
+				K_DESCRIPTION, "Tell Hermod that relay " + id + "'s token is near its end"), ctx);
+		} catch (RuntimeException e) {
+			log.warn("Could not schedule the reminder for relay {}'s token: {}", id, e.toString());
+		}
+	}
+
+	/** The caller's MCP tokens by name, each with when it ends (null for never), as {@code ctx} sees them. */
+	private AMap<AString, ACell> tokenExpiries(RequestContext ctx) {
+		AMap<AString, ACell> expiries = Maps.empty();
+		AVector<ACell> tokens = RT.ensureVector(RT.getIn(run("v/ops/mcp/list-tokens", Maps.empty(), ctx), K_TOKENS));
+		if (tokens != null) for (ACell token : tokens) {
+			AString name = RT.ensureString(RT.getIn(token, K_NAME));
+			if (name != null) expiries = expiries.assoc(name, RT.getIn(token, K_EXPIRES));
+		}
+		return expiries;
+	}
+
+	/** Whether an agent's record or info is a relay's: it has the relaying skill pinned, as {@link #config} pins it. */
+	static boolean isRelay(ACell agent) {
+		return RT.getIn(agent, Fields.CONFIG, Fields.LOADS, RELAYING_SKILL) != null;
+	}
+
+	/** The agents a relay may pass messages to, from its caps: every {@code g/<id>} it may message but itself. */
+	private static AVector<ACell> reach(ACell config, String self) {
+		AVector<ACell> reach = Vectors.empty();
+		AVector<ACell> caps = RT.ensureVector(RT.getIn(config, K_CAPS));
+		if (caps != null) for (ACell cap : caps) {
+			AString with = RT.ensureString(RT.getIn(cap, Capability.WITH));
+			if (with == null || !Abilities.AGENT_MESSAGE.equals(RT.getIn(cap, Capability.CAN))) continue;
+			String path = with.toString();
+			int at = path.lastIndexOf("g/");
+			if (at < 0 || at > 0 && path.charAt(at - 1) != '/') continue;
+			String agent = path.substring(at + 2);
+			if (!agent.isEmpty() && !agent.equals(self)) reach = reach.conj(Strings.create(agent));
+		}
+		return reach;
 	}
 
 	/**

@@ -67,7 +67,9 @@ import covia.venue.storage.ContentProvider;
  *       or the latest, each a view of its record for an agent
  *       ({@link JobsOperation}).</li>
  *   <li>{@code brightside:make-relay} — a relay agent for a remote agent, and
- *       the token it reaches the relay through, made as the caller
+ *       the token it reaches the relay through, made as the caller; and
+ *       {@code brightside:list-relays} and {@code brightside:manage-relay},
+ *       which look at and change the caller's relays and nothing else
  *       ({@link Relays}).</li>
  *   <li>Two bridges for each of the {@link Gods}: its ask bridge
  *       ({@code brightside:ask-odin}, {@code brightside:alert-thor}) — an
@@ -380,7 +382,8 @@ public class TauAdapter extends AAdapter {
 	@Override
 	protected void installAssets() {
 		for (String op : List.of("info", "context", "delete-skill", "report-skill-feedback",
-			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "make-relay")) installAppOperation(op);
+			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "make-relay", "list-relays",
+			"manage-relay")) installAppOperation(op);
 		for (God god : Gods.ALL) {
 			installAppOperation(god.ask());
 			installAppOperation(god.run());
@@ -446,6 +449,12 @@ public class TauAdapter extends AAdapter {
 		}
 		if ("make-relay".equals(op)) {
 			return new Relays(engine).make(ctx, input);
+		}
+		if ("list-relays".equals(op)) {
+			return new Relays(engine).list(ctx);
+		}
+		if ("manage-relay".equals(op)) {
+			return new Relays(engine).manage(ctx, input);
 		}
 		God god = Gods.byBridge(op);
 		if (god != null) {

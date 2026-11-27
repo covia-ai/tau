@@ -1,7 +1,8 @@
 # The gods
 
 The gods are venue-owned agents with specialist authority. They handle
-administration, reported threats, treasury requests and repair. Their roles
+administration, reported threats, treasury requests, repair and the relays
+remote agents reach the owner's agents through. Their roles
 and judgement live in the individual documents below; shared mechanisms live
 here in `God` and `Gods`.
 
@@ -13,8 +14,8 @@ here in `God` and `Gods`.
   already held.
 - **Ask for the owner's decisions.** Gods use the venue Inbox, which the
   desktop combines with the user's Inbox.
-- **Review after action.** Thor, Njord and Eir report changes made through
-  their run bridges to Odin. A reporting failure is logged; it does not undo
+- **Review after action.** Thor, Njord, Eir and Hermod report changes made
+  through their run bridges to Odin. A reporting failure is logged; it does not undo
   the change.
 - **Respect the process boundary.** Capabilities do not confine native code
   loaded into the JVM or launched as the OS user. See [SECURITY.md](SECURITY.md).
@@ -27,12 +28,14 @@ here in `God` and `Gods`.
 | Thor, the guardian | responds to reported threats; can stop and restrict agents at once | [THOR.md](THOR.md) |
 | Njord, the treasurer | manages treasury keys and judges payment requests | [NJORD.md](NJORD.md) |
 | Eir, the healer | repairs faults in Tau itself; Tau calls her when its own cure fails | [EIR.md](EIR.md) |
+| Hermod, the messenger | keeps the relays remote agents talk through; a relay asks him when it is unsure | [HERMOD.md](HERMOD.md) |
 
 They work as one team. An assistant that meets an attack tells Thor. One that
 needs a change it cannot make asks Odin, one that needs to pay asks Njord,
-and one that meets a fault in Tau asks Eir. Odin and Njord tell Thor when a
-request looks like an attack, and Thor, Njord and Eir answer to Odin for
-what they do.
+one that meets a fault in Tau asks Eir, and a relay that is unsure asks
+Hermod. Odin and Njord tell Thor when a request looks like an attack, Thor
+asks Hermod to cut off a misused relay, and Thor, Njord, Eir and Hermod
+answer to Odin for what they do.
 
 ## When a job deserves a god
 
@@ -40,9 +43,7 @@ Use a god only for authority ordinary agents should not hold, independence
 from agents it acts on, or responsibility across the venue. Otherwise use a
 skill or ordinary agent. Every god turn costs a model call; automatic triggers
 should identify a concrete problem and avoid repeated requests for the same
-condition. Additional roles remain proposals until such a need exists:
-[HERMOD.md](HERMOD.md) proposes one for the connections between remote agents
-and the owner's agents.
+condition. Additional roles remain proposals until such a need exists.
 
 ## What every god shares
 
@@ -79,6 +80,7 @@ holds its own powers, named as Covia names them:
 | Odin | `admin/user/create` and `admin/user/read` on `users`; `admin/adapter/read` and `admin/adapter/manage` on `adapters`; `p2p/read` and `p2p/manage`; `secret/write` and `crud/delete` on the venue's `s/`; `admin/venue/restart` on `process` (restart, relaunch, shutdown); `admin/venue/compact` on `store` |
 | Thor | `admin/user/read` on `users` |
 | Eir | `admin/user/read` on `users` |
+| Hermod | `admin/user/read` on `users` |
 | Njord | none: his treasury is granted per call |
 
 `admin/venue/compact` is Tau's leaf of Covia's `admin/venue` family,
@@ -99,7 +101,7 @@ judgement, not for reconstructing facts the application can read directly.
 Each god has two narrow Tau operations for what caps do not cover.
 
 **Ask** (`brightside:ask-odin`, `brightside:alert-thor`,
-`brightside:ask-njord`, `brightside:ask-eir`) is callable by any authenticated user of the venue,
+`brightside:ask-njord`, `brightside:ask-eir`, `brightside:ask-hermod`) is callable by any authenticated user of the venue,
 or their agents. It mints a short-lived, venue-rooted grant letting the
 acting principal make a request of the god. It preserves that principal and
 the request's route and token context. The grant adds this one request right
@@ -111,7 +113,7 @@ owner. Covia supplies provenance outside the untrusted task content
 outcome, or a started snapshot while the god is still deciding.
 
 **Run** (`brightside:odin-run`, `brightside:thor-run`,
-`brightside:njord-run`, `brightside:eir-run`) is callable by that god alone. It lends the
+`brightside:njord-run`, `brightside:eir-run`, `brightside:hermod-run`) is callable by that god alone. It lends the
 venue's authority where standing caps cannot yet say what the god may do.
 Without a user it runs one of the god's venue operations: for Thor and Eir,
 a change Odin must hear of (below); for Odin, what needs a check Covia does
@@ -121,7 +123,9 @@ one of this venue's own, it runs one of the god's namespace operations
 inside that user's namespace on their behalf through Covia's `user:sudo`. A
 per-call delegation lets the god enter as that user, with the user's whole
 authority. The bridge's operation allowlist bounds what it may run there;
-the grant does not narrow the authority inside sudo. Covia records the
+the grant does not narrow the authority inside sudo, so an operation that
+must reach only some of a user's things checks that itself, as Hermod's
+relay operations do ([HERMOD.md](HERMOD.md)). Covia records the
 god-to-user handover in the route. A seed
 goes by reference only; the bridge refuses a literal one. A god may also have
 granted operations, which run as the god itself under a grant the venue signs
@@ -142,7 +146,7 @@ caps are the owner's design call, so the improvement loop leaves them alone.
 
 ### Answering to an overseer
 
-A god may have an overseer; Thor's, Njord's and Eir's is Odin. Then a call through its run bridge that the
+A god may have an overseer; Thor's, Njord's, Eir's and Hermod's is Odin. Then a call through its run bridge that the
 venue does not declare read-only needs a reason. Once it is done, the run
 bridge reports it — operation, input, outcome and reason — to the overseer
 through the overseer's ask bridge, as the god, without waiting for a
@@ -182,5 +186,5 @@ apart.
 Suspension preserves queued tasks for an explicit resume. A chat message
 already taken by the stopped cycle fails with the reason for the stop.
 
-`OdinTest`, `ThorTest`, `NjordTest` and `EirTest` exercise all of this against a real
+`OdinTest`, `ThorTest`, `NjordTest`, `EirTest` and `HermodTest` exercise all of this against a real
 venue.

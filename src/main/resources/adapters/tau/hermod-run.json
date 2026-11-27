@@ -1,0 +1,34 @@
+{
+	"name": "Run a messenger operation",
+	"description": "Executes one operation on a user's relays. Hermod only. Who this venue's users are you see directly, with v/ops/user/list and v/ops/user/info. With `user`, a user DID of this venue, it runs inside that user's namespace on their behalf (user:sudo), and only these, which refuse anything that is not a relay: v/ops/tau/list-relays (their relays, each with its instructions, reach, state and token), and v/ops/tau/manage-relay {relay, action} to suspend, resume (a relay stopped by a fault only), revoke its token, extend its token {days}, refresh its tools, or end it. Without `user`, v/ops/job/cancel with the `id` of an Inbox request Hermod made itself withdraws it, once it no longer needs an answer; no other job. Anything else is refused. Anything that changes state needs `reason`, and is reported to Odin with its input and outcome as soon as it is done; the output then carries report {address, id}. Every run is a recorded job.",
+	"operation": {
+		"adapter": "brightside:hermod-run",
+		"toolName": "hermod_run",
+		"internal": false,
+		"input": {
+			"type": "object",
+			"properties": {
+				"operation": {
+					"type": "string",
+					"description": "The full operation path, e.g. v/ops/tau/manage-relay."
+				},
+				"input": {
+					"type": "object",
+					"description": "The operation's own input, exactly as its schema describes."
+				},
+				"user": {
+					"type": "string",
+					"description": "A user DID of this venue: the operation runs inside that user's namespace on their behalf."
+				},
+				"reason": {
+					"type": "string",
+					"description": "Required for any operation that changes state: what you saw, what the owner said, and why this. Odin receives it with the outcome. Up to 2000 characters."
+				}
+			},
+			"required": ["operation"]
+		},
+		"output": {
+			"description": "The operation's own output; after a change, with report {address, id}: the task that told Odin."
+		}
+	}
+}

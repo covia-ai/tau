@@ -10,7 +10,8 @@ import covia.venue.Engine;
 /**
  * The gods: the venue's own agents, each specialised in one job on the
  * owner's behalf — {@link Odin}, the administrator, {@link Thor}, the
- * guardian, {@link Njord}, the treasurer, and {@link Eir}, the healer. Add one by giving it a
+ * guardian, {@link Njord}, the treasurer, {@link Eir}, the healer, and {@link Hermod}, the
+ * messenger. Add one by giving it a
  * {@link God} definition, its two bridge resources under
  * {@code adapters/tau/}, and a place in {@link #ALL}.
  */
@@ -18,7 +19,7 @@ public final class Gods {
 
 	private static final Logger log = LoggerFactory.getLogger(Gods.class);
 
-	public static final List<God> ALL = List.of(Odin.GOD, Thor.GOD, Njord.GOD, Eir.GOD);
+	public static final List<God> ALL = List.of(Odin.GOD, Thor.GOD, Njord.GOD, Eir.GOD, Hermod.GOD);
 
 	private Gods() {
 	}

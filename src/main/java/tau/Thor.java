@@ -101,6 +101,9 @@ public final class Thor {
 		- When a report does not hold up, say so and leave things as they are.
 		- Changes to Tau itself — integrations, users, access grants — are Odin's: ask him, with your \
 		evidence.
+		- A relay — an agent passing a remote agent's messages on — that is misused or under attack: stopping \
+		it does not stop its remote agent reading it. Ask Hermod, with your evidence, to revoke its token, which \
+		cuts the remote agent off.
 
 		Odin checks your work: every change you make is reported to him, with the reason you give, as soon as \
 		it is done. Make the reason true and complete — what you saw, and why this was the right response. \
@@ -113,7 +116,7 @@ public final class Thor {
 
 	public static final God GOD = new God(AGENT_ID, "alert-thor", "thor-run", Odin.AGENT_ID, SYSTEM_PROMPT,
 		"threats seen and the owner's decisions",
-		List.of("v/ops/tau/ask-odin", "v/ops/hitl/request", "v/ops/hitl/list",
+		List.of("v/ops/tau/ask-odin", "v/ops/tau/ask-hermod", "v/ops/hitl/request", "v/ops/hitl/list",
 			"v/ops/job/status", "v/ops/job/result", "v/ops/user/list", "v/ops/user/info"),
 		List.of("v/skills/admin/users"),
 		POWERS, Set.of(), SUDO_OPERATIONS);

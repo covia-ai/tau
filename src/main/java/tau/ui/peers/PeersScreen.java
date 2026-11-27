@@ -384,6 +384,7 @@ public final class PeersScreen extends JPanel {
 			case "Thor" -> "the guardian";
 			case "Njord" -> "the treasurer";
 			case "Eir" -> "the healer";
+			case "Hermod" -> "the messenger";
 			default -> null;
 		};
 	}

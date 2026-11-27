@@ -51,7 +51,7 @@ class GodCapsTest {
 
 	@Test
 	void everyGodButNjordSeesTheVenuesUsers() throws Exception {
-		for (God god : new God[] { Odin.GOD, Thor.GOD, Eir.GOD }) {
+		for (God god : new God[] { Odin.GOD, Thor.GOD, Eir.GOD, Hermod.GOD }) {
 			assertNotNull(done(god, "v/ops/user/list", Maps.empty()), god.id());
 		}
 		denied(Njord.GOD, "v/ops/user/list", Maps.empty());
@@ -96,7 +96,7 @@ class GodCapsTest {
 	/** Restart, relaunch and shutdown are the venue's process, which Odin's caps hold and no other god's do. */
 	@Test
 	void onlyOdinsCapsReachTheProcessAndTheStore() throws Exception {
-		for (God god : new God[] { Thor.GOD, Eir.GOD, Njord.GOD }) {
+		for (God god : new God[] { Thor.GOD, Eir.GOD, Njord.GOD, Hermod.GOD }) {
 			denied(god, "v/ops/brightside/restart", Maps.empty());
 			denied(god, "v/ops/brightside/storage", Maps.empty());
 		}

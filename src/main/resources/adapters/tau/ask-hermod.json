@@ -1,0 +1,32 @@
+{
+	"name": "Ask Hermod",
+	"description": "Ask Hermod, this Tau's messenger, about the connections between remote agents and the owner's agents. A relay asks him when it cannot tell whether the owner would want something done; assistants and gods ask him to look at a relay, and to revoke or suspend one that is misused. He answers from what the relay is for and what the owner has said before, or asks the owner through their Inbox; he sees who is asking. What he answers a relay, its remote agent can read. Best-effort synchronous: waits up to `timeout` milliseconds (default 30000) for his outcome and returns it; otherwise returns a snapshot {id, status: STARTED, address, sessionId}. Set timeout=0 to ask and carry on.",
+	"operation": {
+		"adapter": "brightside:ask-hermod",
+		"toolName": "ask_hermod",
+		"internal": false,
+		"input": {
+			"type": "object",
+			"properties": {
+				"request": {
+					"type": "string",
+					"description": "The question or request: which relay, what the remote agent asked for, which agent would answer, and why you are unsure. Self-contained — Hermod sees only this. Up to 4000 characters."
+				},
+				"context": {
+					"type": "string",
+					"description": "Optional evidence. Up to 8000 characters."
+				},
+				"timeout": {
+					"type": "integer",
+					"description": "Milliseconds to wait for his outcome. Default 30000; 0 returns a snapshot at once; at most 300000."
+				}
+			},
+			"required": ["request"]
+		},
+		"output": {
+			"type": "object",
+			"description": "Hermod's outcome, or a {id, status: STARTED, address, sessionId} snapshot.",
+			"additionalProperties": true
+		}
+	}
+}
