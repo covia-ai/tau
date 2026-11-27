@@ -65,7 +65,7 @@ public final class ChatSession {
 	 * five minutes. Delegated work such as a Claude Code turn routinely takes
 	 * longer than that, and a call that times out loses its result.
 	 */
-	static final long TOOL_CALL_TIMEOUT_MS = 3_600_000L;
+	public static final long TOOL_CALL_TIMEOUT_MS = 3_600_000L;
 
 	/** The assistant's private memory lives in its scratch namespace. */
 	public static final String MEMORY_PATH = "n/memory";
@@ -107,7 +107,7 @@ public final class ChatSession {
 	 * and the venue rebuilds the session's cached prefix around that summary,
 	 * with the memory pin, the app context and the skills index refreshed.
 	 */
-	static final String COMPACT_TOOL = "compact";
+	public static final String COMPACT_TOOL = "compact";
 	/** Read-only dynamic product context; deliberately a non-skill load. */
 	public static final String CONTEXT_OP = "v/ops/tau/context";
 	/** Stable identity for the configured context load. */

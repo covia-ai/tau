@@ -86,6 +86,14 @@ import covia.venue.RequestContext;
  *       passes through the conversation ({@link Tokens}). Named as Covia's own
  *       {@code mcp-tokens} skill, which creates tokens with the key in its
  *       result, so this one is found first by name.</li>
+ *   <li><b>remote-agents</b> — connecting an AI agent outside this venue
+ *       through a relay of its own: asking the owner what it may reach,
+ *       making and renewing the relay and its token ({@link Relays}) without
+ *       the key passing through the conversation, the network, ending one;
+ *       grants {@code brightside:make-relay} and the token and agent tools
+ *       that go with it. Its child <b>relaying</b> is pinned to every relay:
+ *       passing on what looks genuine with who sent it, warning on what does
+ *       not, and saying which agent answered.</li>
  *   <li><b>convex</b> — the Convex network as the owner meets it, with the
  *       free query tool; routes to <b>accounts</b>, <b>convex-lisp</b>,
  *       <b>smart-contracts</b> (whose own child <b>trust</b> covers trust
@@ -178,6 +186,10 @@ public class TauSkillsAdapter extends AAdapter {
 	public static final String SECURITY = SKILLSET + "/security";
 	/** On demand: the owner's named access tokens — list and revoke; making one is the owner's, in Settings. */
 	public static final String MCP_TOKENS = SKILLSET + "/mcp-tokens";
+	/** On demand: connecting a remote agent through a relay of its own ({@link Relays}) — making, renewing, ending. */
+	public static final String REMOTE_AGENTS = SKILLSET + "/remote-agents";
+	/** Child, pinned to every relay: passing a remote agent's messages on, with attribution and warnings. */
+	public static final String RELAYING = REMOTE_AGENTS + "/relaying";
 	/** On demand: the Convex network, with the free query tool — routes to topic children. */
 	public static final String CONVEX = SKILLSET + "/convex";
 	/** Accounts, balances, transfers, creating an account (query + ask Njord). */
@@ -228,7 +240,7 @@ public class TauSkillsAdapter extends AAdapter {
 			LATTICE, FILES, VAULT, DLFS,
 			DIAGNOSTICS, SESSIONS, TAU_LOGS,
 			HARNESS, ETCH, CONVEX_LATTICE,
-			AUTOMATION, HITL, ADMINISTRATION, SECURITY, MCP_TOKENS,
+			AUTOMATION, HITL, ADMINISTRATION, SECURITY, MCP_TOKENS, REMOTE_AGENTS, RELAYING,
 			CONVEX, CONVEX_ACCOUNTS, CONVEX_LISP, CONVEX_SMART_CONTRACTS, CONVEX_TRUST, CONVEX_CNS,
 			CONVEX_COSTS, CONVEX_SECURITY, CONVEX_CPOS, CONVEX_CAD3, CONVEX_PROTONET,
 			CONVEX_LATTICE_CHILD, CONVEX_ECOSYSTEM,

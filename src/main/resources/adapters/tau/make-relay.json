@@ -1,0 +1,48 @@
+{
+	"name": "Make a relay for a remote agent",
+	"description": "Makes a relay agent for one remote agent outside this venue, and the access token the remote agent reaches it through. The relay can pass messages and tasks only to the agents named here, and read and write its own folder, w/relays/<id>. The token can talk to and task the relay, read its whole record and use the same folder, and nothing else. Both are made as you, so you can grant everything they are given; the token is yours, lasts the days given, and its key is never in the result: the owner reads it in Settings > Access. Given the name of an existing relay whose token is gone (revoked or expired, then revoked), it makes only a new token: the relay keeps its reach and conversations, and remote and agents are not used. Fails, making nothing, if the id is already an agent that is not a relay, or already a token, or a named agent is not one you can see.",
+	"operation": {
+		"adapter": "brightside:make-relay",
+		"toolName": "brightside_make_relay",
+		"input": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string",
+					"description": "The relay's name. In lower case with hyphens for other characters, it is also the id of the relay, its folder and its token.",
+					"minLength": 1,
+					"maxLength": 100
+				},
+				"remote": {
+					"type": "string",
+					"description": "The remote agent the relay serves, as the relay will call it, e.g. \"Muse\". Required when making a relay.",
+					"minLength": 1,
+					"maxLength": 100
+				},
+				"agents": {
+					"type": "array",
+					"description": "Ids of the owner's agents the relay may pass messages and tasks to, as agent_list shows them, chosen by the owner. Empty: it reaches only the gods, through their ask tools.",
+					"items": { "type": "string" }
+				},
+				"days": {
+					"type": "integer",
+					"description": "How many days the token lasts, from 1 to 90. Default 30.",
+					"minimum": 1,
+					"maximum": 90
+				}
+			},
+			"required": ["name"]
+		},
+		"output": {
+			"type": "object",
+			"properties": {
+				"agentId": { "type": "string", "description": "The relay's id." },
+				"folder": { "type": "string", "description": "The folder the relay and the remote agent share." },
+				"token": { "type": "string", "description": "The token's name, under which the owner finds its key in Settings > Access." },
+				"expires": { "type": "integer", "description": "When the token stops working, in milliseconds since the epoch." },
+				"tools": { "type": "array", "items": { "type": "string" }, "description": "The MCP tools the token offers the remote agent." },
+				"renewed": { "type": "boolean", "description": "Whether an existing relay was given a new token, rather than a relay made." }
+			}
+		}
+	}
+}

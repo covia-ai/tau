@@ -109,10 +109,12 @@ can discover; a session's Skills tab shows what it has loaded.
 
 The library covers conversations, speech, files and structured data;
 research, writing, planning and coding; automation and the Inbox; diagnostics,
-administration and security; Convex and connected services. Tau supplies
+administration and security; remote agents and their relays
+([REMOTE_AGENTS.md](REMOTE_AGENTS.md)); Convex and connected services. Tau supplies
 product-specific judgement where the venue's generic skills are insufficient.
 For example, its Convex skills route signing requests to Njord, and its token
-skill sends token creation to Settings. These are instructions and tool choices,
+skill sends token creation to Settings, apart from a relay's token, which
+`brightside:make-relay` makes without the key reaching the assistant. These are instructions and tool choices,
 not restrictions on all operations an owner-authorised agent could discover.
 
 A top-level skill should solve the general task and reveal optional depth.

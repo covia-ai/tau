@@ -66,6 +66,9 @@ import covia.venue.storage.ContentProvider;
  *   <li>{@code brightside:jobs} — the acting user's jobs from a start time,
  *       or the latest, each a view of its record for an agent
  *       ({@link JobsOperation}).</li>
+ *   <li>{@code brightside:make-relay} — a relay agent for a remote agent, and
+ *       the token it reaches the relay through, made as the caller
+ *       ({@link Relays}).</li>
  *   <li>Two bridges for each of the {@link Gods}: its ask bridge
  *       ({@code brightside:ask-odin}, {@code brightside:alert-thor}) — an
  *       assistant's request to that god, submitted as the acting principal with a
@@ -377,7 +380,7 @@ public class TauAdapter extends AAdapter {
 	@Override
 	protected void installAssets() {
 		for (String op : List.of("info", "context", "delete-skill", "report-skill-feedback",
-			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs")) installAppOperation(op);
+			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "make-relay")) installAppOperation(op);
 		for (God god : Gods.ALL) {
 			installAppOperation(god.ask());
 			installAppOperation(god.run());
@@ -440,6 +443,9 @@ public class TauAdapter extends AAdapter {
 			} catch (Exception e) {
 				return CompletableFuture.failedFuture(e);
 			}
+		}
+		if ("make-relay".equals(op)) {
+			return new Relays(engine).make(ctx, input);
 		}
 		God god = Gods.byBridge(op);
 		if (god != null) {
@@ -674,7 +680,7 @@ public class TauAdapter extends AAdapter {
 		}
 	}
 
-	private static String requiredText(ACell input, AString key, int maxLength) {
+	static String requiredText(ACell input, AString key, int maxLength) {
 		AString value = RT.ensureString(RT.getIn(input, key));
 		String text = (value != null) ? value.toString().strip() : null;
 		if (text == null || text.isEmpty()) {
@@ -686,7 +692,7 @@ public class TauAdapter extends AAdapter {
 		return text;
 	}
 
-	private static AString optionalText(ACell input, AString key, int maxLength) {
+	static AString optionalText(ACell input, AString key, int maxLength) {
 		AString value = RT.ensureString(RT.getIn(input, key));
 		if (value == null) return null;
 		String text = value.toString().strip();

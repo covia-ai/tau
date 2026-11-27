@@ -201,7 +201,11 @@ web tooling can reach the authenticated API. Bound to any other address, the
 venue refuses those preflights unless `allowPrivateNetwork` is set. These are defaults: `config.json` overrides the
 venue map, including bind, CORS and authentication. The endpoint is plain
 HTTP; binding beyond loopback needs a TLS boundary and restrictive policy, and
-a reviewer inspects the effective configuration first.
+a reviewer inspects the effective configuration first. Reaching it from
+another computer does not need that: Tailscale's serve, run on this computer,
+leaves the venue on loopback and carries HTTPS to the tailnet devices its
+policy admits, each request still needing a key
+([CONFIGURATION.md](CONFIGURATION.md#from-another-computer-over-tailscale)).
 
 *Settings → Access* makes two kinds of access, and says which it is making.
 
@@ -226,6 +230,10 @@ a reviewer inspects the effective configuration first.
   default); Settings shows it again behind the passphrase, as a secret's
   value. A named token expires after the lifetime chosen when it is made:
   30 days unless the owner picks 1, 7, or 90 days, or until revoked.
+  A relay's token for a remote agent is instead the assistant's, made as it
+  through Covia's token operation with the key left out of the result, so
+  it acts within the assistant's authority and narrows with it
+  ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)).
 
 Instance takeover uses a five-minute operator token and invokes only
 `brightside:info` and the authenticated shutdown operation.

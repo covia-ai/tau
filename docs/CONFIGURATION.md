@@ -543,7 +543,10 @@ each says how the tool will appear:
 A named token's key goes in the tool's MCP settings as a fixed header,
 `Authorization: Bearer <key>`, against `http://127.0.0.1:8085/mcp`; paste it
 again after giving the token a new key. The assistant can list and revoke
-named tokens; its shipped skill directs creation to Settings. The underlying
+named tokens; its shipped skill directs creation to Settings. The one token
+it makes is a relay's, for a remote agent that talks to one of your agents
+([REMOTE_AGENTS.md](REMOTE_AGENTS.md)); the list shows it as made by the
+assistant, with its key behind your passphrase. The underlying
 owner authority is broader ([SECURITY.md](SECURITY.md#assumptions-and-limitations)).
 
 The rest of this section is about logins. Tools that need a different subject
@@ -703,6 +706,30 @@ secrets, and relaunch Tau into a build. Bringing in a build needs no such
 login: `java -jar tau.jar --relaunch` does it with the remembered passphrase
 ([LAUNCH.md](LAUNCH.md#startup)). Anyone who can read your files
 can use it, so keep it only on a computer nobody else signs in to.
+
+### From another computer, over Tailscale
+
+The venue listens only on loopback, so a tool on another computer reaches it
+through Tailscale on this one, and the venue's own binding is left as it is.
+With Tailscale installed and signed in here, run:
+
+```
+tailscale serve --bg http://127.0.0.1:8085
+```
+
+Tailscale then serves the venue over HTTPS at
+`https://<this computer's tailnet name>/`, to the devices the tailnet's policy
+lets reach it, and keeps doing so across restarts; the first run may ask to
+turn on HTTPS certificates for the tailnet. The MCP address is that name
+followed by `/mcp`. Every request still needs a key, and a named token is
+accepted at `/mcp` alone. The venue does not check who on the tailnet sent a
+request: Tailscale's identity headers are not read, so the key is what
+admits it. `tailscale serve reset` stops it. Use the venue's port if it is
+not 8085.
+
+The usual tool here is a remote agent with a relay's token
+([REMOTE_AGENTS.md](REMOTE_AGENTS.md)). A hosted agent reaches a tailnet
+address only if its MCP calls leave from a device on that tailnet.
 
 ## Files and personal drives
 
