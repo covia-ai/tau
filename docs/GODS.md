@@ -40,7 +40,9 @@ Use a god only for authority ordinary agents should not hold, independence
 from agents it acts on, or responsibility across the venue. Otherwise use a
 skill or ordinary agent. Every god turn costs a model call; automatic triggers
 should identify a concrete problem and avoid repeated requests for the same
-condition. Additional roles remain proposals until such a need exists.
+condition. Additional roles remain proposals until such a need exists:
+[HERMOD.md](HERMOD.md) proposes one for the connections between remote agents
+and the owner's agents.
 
 ## What every god shares
 
