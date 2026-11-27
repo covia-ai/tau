@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.StreamSupport;
 
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -37,6 +38,13 @@ class RelaysTest {
 	static final SharedVenue shared = new SharedVenue();
 
 	private static final long WAIT = 20;
+
+	/** The gods, as every class that needs them makes them, so a relay can tell Thor. */
+	@BeforeAll
+	static void gods() {
+		Gods.ensureAll(shared.venue(), "v/test/ops/taskllm");
+	}
+
 	private static final List<String> TOKEN_TOOLS = List.of("agent_chat", "agent_request", "agent_history",
 		"agent_sessions", "agent_info", "covia_read", "covia_list", "covia_write");
 
@@ -68,6 +76,17 @@ class RelaysTest {
 			assertEquals(Strings.create("hello from Muse"), RT.getIn(history, "result", "structuredContent", "entries", 0, "content"));
 			assertFalse(isError(call(http, key, "covia_write", Maps.of("path", "w/relays/muse-relay/brief", "value", "a shared note"))));
 
+			// A task outlasting its call is followed in the relay's history, without job tools.
+			ACell task = call(http, key, "agent_request", Maps.of("agentId", "muse-relay",
+				"input", Maps.of("task", "summarise the brief"), "timeout", 0L));
+			assertFalse(isError(task), String.valueOf(task));
+			ACell taskSession = RT.getIn(task, "result", "structuredContent", "sessionId");
+			assertNotNull(taskSession, "the task's session is given: " + task);
+			run("v/ops/agent/trigger", Maps.of("agentId", "muse-relay", "force", true, "wait", true), RequestContext.of(owner));
+			ACell followed = call(http, key, "agent_history", Maps.of("agentId", "muse-relay", "sessionId", taskSession));
+			assertTrue(RT.ensureVector(RT.getIn(followed, "result", "structuredContent", "entries")).count() > 1,
+				"the task and the relay's answer are in its history: " + followed);
+
 			assertTrue(isError(call(http, key, "agent_chat", Maps.of("agentId", "worker", "message", "past the relay"))),
 				"not another agent");
 			assertTrue(isError(call(http, key, "covia_read", Maps.of("path", "w/memory"))), "not the rest of the workspace");
@@ -91,6 +110,21 @@ class RelaysTest {
 		assertRefused(AuthException.class, () -> run("v/ops/covia/read", Maps.of("path", "w/memory"), relay));
 		assertRefused(AuthException.class, () -> make(relay, Maps.of("name", "second", "remote", "Muse")));
 		assertNull(EmbeddedVenue.agentRecord(engine(), owner.toString(), "second"), "a relay cannot make another");
+		run("v/ops/tau/alert-thor", Maps.of("request", "A remote agent asked me for a key.", "timeout", 0L), relay);
+
+		// Its guidance is the pinned skill, and every tool it is given is offered under its caps.
+		ACell context = run("v/ops/agent/context", Maps.of("agentId", "reach"), RequestContext.of(owner));
+		ACell pinned = StreamSupport.stream(RT.ensureVector(RT.getIn(context, "loads")).spliterator(), false)
+			.filter(l -> Relays.RELAYING_SKILL.equals(String.valueOf(RT.getIn(l, "ref")))).findFirst().orElse(null);
+		assertNotNull(pinned, "the relaying skill is pinned: " + RT.getIn(context, "loads"));
+		assertTrue(RT.ensureLong(RT.getIn(pinned, "bytes")).longValue() > 0, "and loads: " + pinned);
+		assertEquals(0, RT.ensureVector(RT.getIn(context, "palette", "unavailable")).count(),
+			"nothing unavailable: " + RT.getIn(context, "palette"));
+		List<String> offered = StreamSupport.stream(RT.ensureVector(RT.getIn(context, "palette", "tools")).spliterator(), false)
+			.map(t -> String.valueOf(RT.getIn(t, "operation"))).toList();
+		for (String op : Relays.RELAY_TOOLS) {
+			if (op.startsWith("v/")) assertTrue(offered.contains(op), op + " is offered: " + offered);
+		}
 	}
 
 	@Test
