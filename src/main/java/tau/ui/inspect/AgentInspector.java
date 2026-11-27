@@ -14,6 +14,7 @@ import javax.swing.JComponent;
 import javax.swing.JPanel;
 
 import tau.AgentInfo;
+import tau.chat.AgentActivity;
 import tau.ui.components.Badge;
 import tau.ui.components.Borders;
 import tau.ui.components.Buttons;
@@ -46,13 +47,14 @@ public final class AgentInspector {
 	/**
 	 * The agent: who and how it is in a fixed header, its document scrolling
 	 * below. {@code saveInstructions} takes edited instructions; null when they
-	 * cannot be edited here. {@code stop} ends what the agent is doing, offered
-	 * while it runs.
+	 * cannot be edited here. {@code call} is the tool call it is in now, null
+	 * when none. {@code stop} ends what the agent is doing, offered while it runs.
 	 */
-	public static JComponent view(AgentInfo.Summary a, Consumer<String> saveInstructions, Runnable stop) {
+	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
+			Runnable stop) {
 		JPanel view = new JPanel(new BorderLayout());
 		view.setOpaque(false);
-		view.add(header(a, stop), BorderLayout.NORTH);
+		view.add(header(a, call, stop), BorderLayout.NORTH);
 		view.add(Scrolls.vertical(document(a, saveInstructions)), BorderLayout.CENTER);
 		return view;
 	}
@@ -60,10 +62,11 @@ public final class AgentInspector {
 	/**
 	 * The agent at a glance: its name, its run state (in a tone, with its last
 	 * error on hover), whether it is Tau's standard agent or one of the
-	 * owner's own, how much it has been used, and while it runs a Stop that
-	 * ends its turn, a tool call that will not return among them.
+	 * owner's own, how much it has been used, and while it runs the tool call
+	 * it is in and since when, with a Stop that ends its turn, a tool call that
+	 * will not return among them.
 	 */
-	static JComponent header(AgentInfo.Summary a, Runnable stop) {
+	static JComponent header(AgentInfo.Summary a, AgentActivity.Call call, Runnable stop) {
 		JPanel h = new JPanel(new MigLayout("insets 18 24 14 24, fillx, gapy 2", "[]12[grow,fill]", ""));
 		h.setOpaque(false);
 		h.setBorder(Borders.hairline(false, false, true, false));
@@ -103,6 +106,9 @@ public final class AgentInspector {
 			who.add(tau.ui.components.Buttons.copy("Agent ID", a::did));
 		}
 		h.add(who, "wmin 0, wrap");
+		if (call != null && "RUNNING".equals(a.status())) {
+			h.add(Styles.classes(Labels.small(doing(call)), Styles.SMALL), "growx, wmin 0, wrap");
+		}
 		// These wrap, so the header reads in full in the docked inspector too.
 		h.add(tau.ui.components.SelectableText.description("Lives on this computer · " + activity(a)).small(),
 			"growx, wmin 0, w 10::");
@@ -200,6 +206,13 @@ public final class AgentInspector {
 		String when = new SimpleDateFormat("d MMM yyyy, HH:mm").format(new Date(a.lastActive()));
 		return a.conversations() + (a.conversations() == 1 ? " conversation" : " conversations") + "  ·  last active "
 			+ when;
+	}
+
+	/** The call in progress and when it began: a time, not a running count, so the line is never stale. */
+	static String doing(AgentActivity.Call call) {
+		long started = call.startedAt();
+		String format = (System.currentTimeMillis() - started < 86_400_000L) ? "HH:mm:ss" : "d MMM yyyy, HH:mm";
+		return "Now: " + call.label() + " · since " + new SimpleDateFormat(format).format(new Date(started));
 	}
 
 	private static String orDash(String s) {

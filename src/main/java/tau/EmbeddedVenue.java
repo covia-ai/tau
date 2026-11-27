@@ -36,10 +36,14 @@ public final class EmbeddedVenue implements AutoCloseable {
 	private final VenueServer server;
 	private final Startup.Report startup;
 	private CompletableFuture<ACell> repair;
+	/** The tool call each agent is in now, followed from the venue's event tap. */
+	private final tau.chat.AgentActivity activity = new tau.chat.AgentActivity();
+	private final AutoCloseable activityTap;
 
 	private EmbeddedVenue(VenueServer server, Startup.Report startup) {
 		this.server = server;
 		this.startup = startup;
+		this.activityTap = engine().agentEvents().subscribe(activity::apply);
 	}
 
 	/** The venue just launched: asks Eir about what its startup pass found, if anything. */
@@ -266,6 +270,11 @@ public final class EmbeddedVenue implements AutoCloseable {
 		return out;
 	}
 
+	/** The tool call {@code agentId} of {@code ownerDID} is in now, or null when it is in none. */
+	public tau.chat.AgentActivity.Call toolCall(String ownerDID, String agentId) {
+		return activity.current(Strings.create(ownerDID), Strings.create(agentId));
+	}
+
 	/**
 	 * Subscribes to the venue's live agent event tap (#394) for one agent —
 	 * the same ordered run-loop/cycle/tool events the SSE stream carries,
@@ -438,6 +447,11 @@ public final class EmbeddedVenue implements AutoCloseable {
 	 */
 	@Override
 	public void close() {
+		try {
+			activityTap.close();
+		} catch (Exception e) {
+			log.debug("Closing the agent activity tap: {}", e.toString());
+		}
 		server.close();
 	}
 }

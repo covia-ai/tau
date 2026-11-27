@@ -27,6 +27,7 @@ import tau.SessionHistory;
 import tau.SkillIndex;
 import tau.EmbeddedVenue;
 import tau.chat.ChatSession;
+import covia.venue.AgentEvents;
 import tau.ui.chat.ActivityLabels;
 import tau.ui.chat.ChatPanel;
 import tau.ui.chat.SessionFeed;
@@ -35,6 +36,7 @@ import tau.ui.components.Dialogs;
 import tau.ui.components.Labels;
 import tau.ui.components.SelectableText;
 import tau.ui.components.Toast;
+import convex.core.data.AString;
 import convex.core.data.Maps;
 import convex.core.data.ACell;
 import convex.core.data.Blob;
@@ -253,10 +255,19 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 				if (feed != bound) return;
 				followAcceptedSession();
 				bound.refresh();
+				if (changesActivity(event)) agentChanged();
 				if (sessionId == null || event.concerns(Blob.parse(sessionId))) chat.showActivity(event, label);
 			});
 		});
 		feed.select(sessionId);
+	}
+
+	/** An event that starts or ends a tool call, or the run, changes what the Agent tab says the agent is doing. */
+	private static boolean changesActivity(AgentEvents.Event event) {
+		AString type = event.type();
+		return AgentEvents.TOOL_START.equals(type) || AgentEvents.TOOL_RESULT.equals(type)
+			|| AgentEvents.RUN_START.equals(type) || AgentEvents.RUN_END.equals(type)
+			|| AgentEvents.STATUS.equals(type);
 	}
 
 	private void updated(SessionFeed.Update update) {
@@ -637,14 +648,16 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 
 	/**
 	 * The agent as read; {@code info} null when it could not be read;
+	 * {@code call} the tool call it is in now, null when none;
 	 * {@code editable}: its instructions can be changed from the view. Ignored
 	 * unless {@code agentId} is still on screen.
 	 */
-	public void showAgent(String agentId, int version, AgentInfo.Summary info, boolean editable) {
+	public void showAgent(String agentId, int version, AgentInfo.Summary info, tau.chat.AgentActivity.Call call,
+			boolean editable) {
 		if (!Objects.equals(agentId, this.agentId) || version != agentVersion) return;
 		agentShown = version;
 		if (info == null) noteAgent(() -> unreadable("Couldn't read this agent"));
-		else fill(slots.get(View.AGENT), AgentInspector.view(info,
+		else fill(slots.get(View.AGENT), AgentInspector.view(info, call,
 			editable ? text -> host.saveInstructions(agentId, text) : null,
 			() -> host.stopAgent(agentId)));
 		if (current() == View.AGENT) readAgent();

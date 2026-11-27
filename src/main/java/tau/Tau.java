@@ -2310,7 +2310,8 @@ public final class Tau {
 		Thread t = new Thread(() -> {
 			// Null when it could not be read: the Agent view says so.
 			AgentInfo.Summary info = AgentInfo.load(c, v.agentRecord(did, agentId), agentId, did, id.name(), standard);
-			SwingUtilities.invokeLater(() -> window.showAgentInfo(agentId, version, info, editable));
+			tau.chat.AgentActivity.Call call = v.toolCall(did, agentId);
+			SwingUtilities.invokeLater(() -> window.showAgentInfo(agentId, version, info, call, editable));
 		}, "tau-agent-info");
 		t.setDaemon(true);
 		t.start();

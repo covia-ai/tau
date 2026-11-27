@@ -1169,10 +1169,12 @@ public final class MainWindow extends JFrame {
 
 	/**
 	 * An agent as read ({@code info} null: it could not be), for the Agent tab
-	 * on Sessions; {@code editable}: the owner may change its instructions there.
+	 * on Sessions, with the tool call it is in now (null: none); {@code editable}: the owner may change its
+	 * instructions there.
 	 */
-	public void showAgentInfo(String agentId, int version, tau.AgentInfo.Summary info, boolean editable) {
-		views.showAgent(agentId, version, info, editable);
+	public void showAgentInfo(String agentId, int version, tau.AgentInfo.Summary info,
+			tau.chat.AgentActivity.Call call, boolean editable) {
+		views.showAgent(agentId, version, info, call, editable);
 	}
 
 	/** The agent on screen changed: its Agent tab is read again. */
