@@ -18,6 +18,8 @@ import tau.ui.components.SelectableText;
 import tau.ui.components.Styles;
 import tau.ui.components.Times;
 import tau.ui.components.Tone;
+import convex.core.data.ACell;
+import convex.core.lang.RT;
 import covia.lattice.Workspace;
 import net.miginfocom.swing.MigLayout;
 
@@ -35,6 +37,9 @@ public final class SkillFeedbackPanel extends SettingsPage {
 	private final JLabel count = Styles.classes(Labels.small(" "), Styles.SMALL, Styles.MUTED);
 	private final JPanel list = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 8", "[grow,fill]", ""));
 	private Watcher.Watch<?> watch;
+	/** The backlog value on screen, so a change elsewhere in the workspace is skipped; null before the first read. */
+	private ACell shown;
+	private static final ACell EMPTY = convex.core.data.Maps.empty();
 
 	/** {@code workspace}: the acting principal's workspace, or null while the venue is not up. */
 	public SkillFeedbackPanel(Supplier<Workspace> workspace) {
@@ -50,8 +55,21 @@ public final class SkillFeedbackPanel extends SettingsPage {
 	public void bind() {
 		if (watch != null) watch.close();
 		Workspace w = workspace.get();
-		watch = (w == null) ? null : Watcher.watch(list, w, value -> show(SkillFeedback.of(value)));
+		shown = null;
+		watch = (w == null) ? null : Watcher.watch(list, w, this::changed);
 		if (w == null) show(List.of());
+	}
+
+	/**
+	 * The workspace changed: rebuilt only when the backlog did, so another
+	 * write to the workspace leaves an opened entry open.
+	 */
+	private void changed(ACell workspace) {
+		ACell feedback = RT.getIn(workspace, SkillFeedback.KEY);
+		if (feedback == null) feedback = EMPTY;
+		if (feedback.equals(shown)) return;
+		shown = feedback;
+		show(SkillFeedback.of(workspace));
 	}
 
 	/** Shows {@code entries} in the order given. */
