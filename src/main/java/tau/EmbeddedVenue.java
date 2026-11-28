@@ -359,13 +359,18 @@ public final class EmbeddedVenue implements AutoCloseable {
 		return covia.venue.SecretStore.keys(engine().getKeyPair());
 	}
 
-	/** The domain source for the person's Inbox view, including requests to the venue operator. */
 	/** {@code userDID}'s job index, read straight from the in-process lattice ({@link JobList}). */
 	public covia.venue.Jobs jobs(String userDID) {
 		// at() binds the account's place whether or not its record exists yet
 		return engine().getVenueState().users().at(convex.core.data.Strings.create(userDID)).jobs();
 	}
 
+	/** {@code userDID}'s workspace ({@code w}), read straight from the in-process lattice ({@link SkillFeedback}). */
+	public covia.lattice.Workspace workspace(String userDID) {
+		return engine().getVenueState().users().at(convex.core.data.Strings.create(userDID)).workspace();
+	}
+
+	/** The domain source for the person's Inbox view, including requests to the venue operator. */
 	public Inbox.Source inboxes(String userDID) {
 		return new Inbox.Source(engine().getVenueState().users(), userDID, did());
 	}

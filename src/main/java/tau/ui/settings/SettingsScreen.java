@@ -45,6 +45,7 @@ public final class SettingsScreen extends JPanel {
 		THEME("Theme", "palette", IconTile.Family.NEUTRAL, false),
 		INTEGRATIONS("Integrations", IconTile.Concept.INTEGRATIONS, false),
 		SCHEDULE("Schedule", IconTile.Concept.SCHEDULE, false),
+		FEEDBACK("Skill feedback", "message-square-text", IconTile.Family.NEUTRAL, false),
 		// On screens of their own in the sidebar layout.
 		JOBS("Jobs", IconTile.Concept.JOBS, true),
 		// Keys and access.
@@ -183,6 +184,7 @@ public final class SettingsScreen extends JPanel {
 			case THEME -> "theme dark light system accent colour density layout sidebar bottom bar";
 			case INTEGRATIONS -> "integrations discord moltbook connections";
 			case SCHEDULE -> "schedule timer remind repeat later";
+			case FEEDBACK -> "skill feedback backlog misses problems improvement loop diagnostics";
 			case JOBS -> "jobs tasks running record";
 			case SECRETS -> "secrets keys passwords";
 			case VAULT -> "vault passphrase remember stored";

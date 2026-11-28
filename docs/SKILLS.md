@@ -145,7 +145,10 @@ of its own. Descriptions should say when to load a skill in task language.
   `w/skill-feedback/<job-id>`. It chooses the path itself and cannot write
   elsewhere. Ordinary task failures are not backlog; an improvement worth
   making to Tau is, under its own category. The self-improvement loop works
-  this backlog ([SELF_IMPROVEMENT.md](SELF_IMPROVEMENT.md)).
+  this backlog ([SELF_IMPROVEMENT.md](SELF_IMPROVEMENT.md)), and
+  *Settings → Skill feedback* shows it to the owner, read-only and followed
+  live: open entries first, each opening to its details and copying as
+  Markdown for an issue.
 
 ## Tests
 

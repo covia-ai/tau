@@ -1702,6 +1702,13 @@ public final class Tau {
 		return rows;
 	}
 
+	/** The acting principal's workspace, for Settings → Skill feedback to follow; null before the venue is up. */
+	public covia.lattice.Workspace workspace() {
+		EmbeddedVenue v = venue;
+		String did = actingPrincipal();
+		return (v == null || did == null) ? null : v.workspace(did);
+	}
+
 	/** The token store, for Settings to follow; null before the venue is up. */
 	public convex.lattice.ALatticeComponent<?> tokenStore() {
 		Tokens t = tokens();

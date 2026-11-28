@@ -125,6 +125,7 @@ public final class MainWindow extends JFrame {
 	private tau.ui.vault.VaultScreen vaultScreen;
 	private tau.ui.record.RecordScreen recordScreen;
 	private tau.ui.settings.TreasuryPanel treasuryPanel;
+	private tau.ui.settings.SkillFeedbackPanel skillFeedbackPanel;
 	/** The Inbox panel, docked beside Home and Jobs from 1440 while requests wait. */
 	private tau.ui.inbox.InboxPanel inboxPanel;
 	private JPanel railContent;
@@ -723,6 +724,8 @@ public final class MainWindow extends JFrame {
 				}
 			}));
 		settingsScreen.install(SettingsScreen.Tab.TREASURY, treasuryPanel);
+		skillFeedbackPanel = new tau.ui.settings.SkillFeedbackPanel(app::workspace);
+		settingsScreen.install(SettingsScreen.Tab.FEEDBACK, skillFeedbackPanel);
 
 		mainDeck = new JPanel(mainCards);
 		mainDeck.add(split, MAIN_CHAT);
@@ -1099,6 +1102,7 @@ public final class MainWindow extends JFrame {
 		settingsScreen.secrets().refresh(app.listSecretNames());
 		settingsScreen.vault().refresh(app.hasRememberedPassphrase());
 		settingsScreen.access().bind();
+		skillFeedbackPanel.bind();
 	}
 
 	/** Re-read the Theme page after the look changed: the mode's list, its selected theme, the accent and the contrast. */
