@@ -1,0 +1,45 @@
+{
+	"name": "List envoys",
+	"description": "Lists your envoys: the agents that each deal with one remote agent on your behalf, passing what it asks on to the agents you chose. For each, as Tau recorded it: its id, the remote agent it is for, its purpose, who made it and when; and as it stands: its name, the agents it may reach, whether it is running or stopped (by a fault or on purpose, with the reason given), and its token's name and when it ends, if it still has one. One deleted by other means is marked gone. Other agents and tokens are not listed.",
+	"operation": {
+		"adapter": "brightside:list-envoys",
+		"toolName": "brightside_list_envoys",
+		"readOnly": true,
+		"input": {
+			"type": "object",
+			"properties": {}
+		},
+		"output": {
+			"type": "object",
+			"properties": {
+				"envoys": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"agentId": { "type": "string", "description": "The envoy's id, also its token's name." },
+							"remote": { "type": "string", "description": "The remote agent it deals with." },
+							"purpose": { "type": "string", "description": "What the owner wants it for, when they said." },
+							"made": { "type": "integer", "description": "When it was made, in milliseconds since the epoch." },
+							"maker": { "type": "string", "description": "Who made it." },
+							"gone": { "type": "boolean", "description": "Its agent was deleted by other means; ending it clears what is left." },
+							"name": { "type": "string" },
+							"agents": { "type": "array", "items": { "type": "string" }, "description": "The agents it may pass messages and tasks to." },
+							"status": { "type": "string" },
+							"stopped": { "type": "string", "description": "no, by a fault, or on purpose." },
+							"reason": { "type": "string", "description": "Why it was stopped on purpose, when it was." },
+							"token": {
+								"type": "object",
+								"description": "Its token, absent once revoked.",
+								"properties": {
+									"name": { "type": "string" },
+									"expires": { "type": "integer", "description": "When it stops working, in milliseconds since the epoch." }
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}

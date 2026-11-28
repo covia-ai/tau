@@ -22,7 +22,7 @@ guide and points here.
 | `docs/THOR.md` | Thor, a sub-article of GODS.md: why a guardian, responding to reported threats, what he may and may never change, known limits |
 | `docs/NJORD.md` | Njord, a sub-article of GODS.md: why a treasurer, custody of the keys, how he judges a payment, known limits |
 | `docs/EIR.md` | Eir, a sub-article of GODS.md: why a healer, what reaches her, what she repairs and what she asks first, upgrades, known limits |
-| `docs/HERMOD.md` | Hermod, a sub-article of GODS.md: why a messenger, what reaches him, answering a relay, what he can change through the relay operations, known limits |
+| `docs/HERMOD.md` | Hermod, a sub-article of GODS.md: why a messenger, what reaches him, answering an envoy, what he can change through the envoy operations, known limits |
 | `docs/TREASURY.md` | the treasury Njord spends through: rails, currencies and accounts, spend limits, budgets, paying, grants and operations, what is not built yet |
 | `docs/PAYMENTS.md` | how a payment will settle a payable the treasury recorded first, so it is paid at most once; ahead of the code |
 | `docs/SECURITY.md` | the recovery invariant, key hierarchy, algorithms, file roles, recovery procedure, network exposure, limitations |
@@ -35,7 +35,7 @@ guide and points here.
 | `docs/JOBS.md` | the Jobs page: Covia's `Jobs` and `JobRecord` as its model, time ranges by seek, rows built only on screen, actions, known limits |
 | `docs/INBOX.md` | the Inbox: the composed source, observing whatever is on screen, one projection for cards, badge, tray mark and notifications, answering |
 | `docs/ROOMS.md` | collaboration rooms: posts and reading, waiting, rights and public rooms, the owner as moderator, telling the owner, letting an outside agent in |
-| `docs/REMOTE_AGENTS.md` | remote agents and their relays: making one as the assistant, what a relay and its token reach, renewing and ending, reaching the venue over Tailscale, known limits |
+| `docs/REMOTE_AGENTS.md` | remote agents and their envoys: making one as the assistant, Tau's record of it, what an envoy and its token reach, renewing and ending, reaching the venue over Tailscale, known limits |
 | `docs/APP_STATE.md` | Tau's own state in its adapters' venue state: state ownership, what stays in files, the rules for reading and writing it |
 | `docs/SELF_IMPROVEMENT.md` | the daily self-improvement loop: who does what, a run, what needs the owner, where things are; the procedure is the `improvement-loop` skill |
 | `docs/TRUST.md` | proposed trust standings for external message routes: standings, who raises and lowers them, Thor and suspicion, the requirements on the venue, skills and protocols; ahead of the code |

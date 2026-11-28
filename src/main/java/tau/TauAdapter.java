@@ -66,11 +66,11 @@ import covia.venue.storage.ContentProvider;
  *   <li>{@code brightside:jobs} — the acting user's jobs from a start time,
  *       or the latest, each a view of its record for an agent
  *       ({@link JobsOperation}).</li>
- *   <li>{@code brightside:make-relay} — a relay agent for a remote agent, and
- *       the token it reaches the relay through, made as the caller; and
- *       {@code brightside:list-relays} and {@code brightside:manage-relay},
- *       which look at and change the caller's relays and nothing else
- *       ({@link Relays}).</li>
+ *   <li>{@code brightside:make-envoy} — an envoy for a remote agent, and the
+ *       token it reaches the envoy through, made as the caller; and
+ *       {@code brightside:list-envoys} and {@code brightside:manage-envoy},
+ *       which look at and change the caller's envoys and nothing else
+ *       ({@link Envoys}).</li>
  *   <li>Two bridges for each of the {@link Gods}: its ask bridge
  *       ({@code brightside:ask-odin}, {@code brightside:alert-thor}) — an
  *       assistant's request to that god, submitted as the acting principal with a
@@ -256,6 +256,40 @@ public class TauAdapter extends AAdapter {
 		state.write(state.userPath(userDID, MAP_SETTINGS), settings);
 	}
 
+	/** Where a person's envoys sit in this adapter's state, below their DID, each by its id. */
+	static final String ENVOYS = "envoys";
+
+	/**
+	 * A person's envoys as Tau records them ({@link Envoys}), by id: which
+	 * remote agent each is for, its purpose, who made it and when. Empty when
+	 * they have none. The record is what makes an agent an envoy, so it lives
+	 * here, where the person's agents may read it at {@code x/brightside} but
+	 * not change it.
+	 */
+	AMap<AString, ACell> envoys(AString userDID) {
+		AdapterState state = adapterState(userDID);
+		AMap<AString, ACell> envoys = RT.ensureMap(state.read(state.userPath(userDID, ENVOYS)));
+		return (envoys == null) ? Maps.empty() : envoys;
+	}
+
+	/** Envoy {@code id}'s record, or null when Tau has not recorded {@code id} as one of the person's envoys. */
+	ACell envoy(AString userDID, String id) {
+		AdapterState state = adapterState(userDID);
+		return state.read(state.userPath(userDID, ENVOYS + "/" + id));
+	}
+
+	/** Records envoy {@code id}, replacing any record of it, through the person's own view of this state. */
+	void saveEnvoy(AString userDID, String id, ACell record) {
+		AdapterState state = adapterState(userDID);
+		state.write(state.userPath(userDID, ENVOYS + "/" + id), record);
+	}
+
+	/** Forgets envoy {@code id}. */
+	void deleteEnvoy(AString userDID, String id) {
+		AdapterState state = adapterState(userDID);
+		state.delete(state.userPath(userDID, ENVOYS + "/" + id));
+	}
+
 	/** Where the chosen model sits in this adapter's state: one for the installation. */
 	static final String MODEL = "model";
 
@@ -350,7 +384,7 @@ public class TauAdapter extends AAdapter {
 		adapterState().write(SEND_AFTER_PAUSE, CVMLong.create(Math.max(0, seconds)));
 	}
 
-	/** A deleted person's map settings go with them. */
+	/** A deleted person's part — their map settings and envoys — goes with them. */
 	@Override
 	public void deleteUserState(AString did, AdapterState state) {
 		state.delete(state.userPath(did, ""));
@@ -359,7 +393,8 @@ public class TauAdapter extends AAdapter {
 	/**
 	 * {@code x/brightside}: what this installation keeps for the person, read
 	 * only, through the standard accessors, so their agents can see how the
-	 * Peers map is arranged without a Tau operation.
+	 * Peers map is arranged, and Tau's record of their envoys, without a Tau
+	 * operation.
 	 */
 	@Override
 	public AForkableCursor<ACell> latticeView(AString owner, RequestContext ctx) {
@@ -382,8 +417,8 @@ public class TauAdapter extends AAdapter {
 	@Override
 	protected void installAssets() {
 		for (String op : List.of("info", "context", "delete-skill", "report-skill-feedback",
-			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "make-relay", "list-relays",
-			"manage-relay")) installAppOperation(op);
+			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "make-envoy", "list-envoys",
+			"manage-envoy")) installAppOperation(op);
 		for (God god : Gods.ALL) {
 			installAppOperation(god.ask());
 			installAppOperation(god.run());
@@ -447,14 +482,14 @@ public class TauAdapter extends AAdapter {
 				return CompletableFuture.failedFuture(e);
 			}
 		}
-		if ("make-relay".equals(op)) {
-			return new Relays(engine).make(ctx, input);
+		if ("make-envoy".equals(op)) {
+			return new Envoys(engine, this).make(ctx, input);
 		}
-		if ("list-relays".equals(op)) {
-			return new Relays(engine).list(ctx);
+		if ("list-envoys".equals(op)) {
+			return new Envoys(engine, this).list(ctx);
 		}
-		if ("manage-relay".equals(op)) {
-			return new Relays(engine).manage(ctx, input);
+		if ("manage-envoy".equals(op)) {
+			return new Envoys(engine, this).manage(ctx, input);
 		}
 		God god = Gods.byBridge(op);
 		if (god != null) {

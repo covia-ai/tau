@@ -75,7 +75,7 @@ the room read, wait and post tools, `crud/read` and `room/post` on every room,
 and reading the owner's workspace. It cannot create or moderate rooms, write
 the workspace, or ask agents anything except through the rooms they follow.
 Its posts show its token's name. An outside agent that should talk to one
-agent of the owner's instead has a relay ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)).
+agent of the owner's instead has an envoy ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)).
 
 ## Known limits
 

@@ -1,8 +1,8 @@
 # The gods
 
 The gods are venue-owned agents with specialist authority. They handle
-administration, reported threats, treasury requests, repair and the relays
-remote agents reach the owner's agents through. Their roles
+administration, reported threats, treasury requests, repair and the envoys
+remote agents work with the owner's agents through. Their roles
 and judgement live in the individual documents below; shared mechanisms live
 here in `God` and `Gods`.
 
@@ -28,13 +28,13 @@ here in `God` and `Gods`.
 | Thor, the guardian | responds to reported threats; can stop and restrict agents at once | [THOR.md](THOR.md) |
 | Njord, the treasurer | manages treasury keys and judges payment requests | [NJORD.md](NJORD.md) |
 | Eir, the healer | repairs faults in Tau itself; Tau calls her when its own cure fails | [EIR.md](EIR.md) |
-| Hermod, the messenger | keeps the relays remote agents talk through; a relay asks him when it is unsure | [HERMOD.md](HERMOD.md) |
+| Hermod, the messenger | keeps the envoys remote agents deal with; an envoy asks him when it is unsure | [HERMOD.md](HERMOD.md) |
 
 They work as one team. An assistant that meets an attack tells Thor. One that
 needs a change it cannot make asks Odin, one that needs to pay asks Njord,
-one that meets a fault in Tau asks Eir, and a relay that is unsure asks
+one that meets a fault in Tau asks Eir, and an envoy that is unsure asks
 Hermod. Odin and Njord tell Thor when a request looks like an attack, Thor
-asks Hermod to cut off a misused relay, and Thor, Njord, Eir and Hermod
+asks Hermod to cut off a misused envoy, and Thor, Njord, Eir and Hermod
 answer to Odin for what they do.
 
 ## When a job deserves a god
@@ -125,7 +125,7 @@ per-call delegation lets the god enter as that user, with the user's whole
 authority. The bridge's operation allowlist bounds what it may run there;
 the grant does not narrow the authority inside sudo, so an operation that
 must reach only some of a user's things checks that itself, as Hermod's
-relay operations do ([HERMOD.md](HERMOD.md)). Covia records the
+envoy operations do ([HERMOD.md](HERMOD.md)). Covia records the
 god-to-user handover in the route. A seed
 goes by reference only; the bridge refuses a literal one. A god may also have
 granted operations, which run as the god itself under a grant the venue signs

@@ -26,9 +26,9 @@ import covia.venue.RequestContext;
 import tau.chat.ChatSession;
 
 /**
- * Hermod's plumbing on a real venue: he is one of the venue's gods; relays,
+ * Hermod's plumbing on a real venue: he is one of the venue's gods; envoys,
  * assistants and Thor ask him; his bridge lends a user's namespace for their
- * relays alone; the relay operations refuse anything that is not a relay and
+ * envoys alone; the envoy operations refuse anything that is not an envoy and
  * lend nothing; each change he makes is reported to Odin; and a token's end
  * reaches him once, while it still stands. His model is the venue's
  * task-completing test model, so asks complete without an API key.
@@ -54,51 +54,51 @@ class HermodTest {
 	}
 
 	@Test
-	void aRelayAnAssistantAndThorEachAskHermod() throws Exception {
+	void anEnvoyAnAssistantAndThorEachAskHermod() throws Exception {
 		AString owner = owner("hermod-asked");
 		RequestContext assistant = agent(owner, "helper");
 		make(assistant, "asking");
-		RequestContext relay = engine().context(owner, Principals.agentDID(owner, Strings.create("asking")));
+		RequestContext envoy = engine().context(owner, Principals.agentDID(owner, Strings.create("asking")));
 		AMap<AString, ACell> ask = Maps.of("request", "Muse asks for the owner's calendar. Should I pass it on?",
 			"timeout", 0L);
 		String address = Hermod.GOD.address(shared.venue().did());
-		assertEquals(Strings.create(address), RT.getIn(run(Hermod.OP_ASK, ask, relay), "address"), "under its own caps");
+		assertEquals(Strings.create(address), RT.getIn(run(Hermod.OP_ASK, ask, envoy), "address"), "under its own caps");
 		assertEquals(Strings.create(address), RT.getIn(run(Hermod.OP_ASK, ask, assistant), "address"));
 		assertEquals(Strings.create(address), RT.getIn(run(Hermod.OP_ASK, ask, god(Thor.AGENT_ID)), "address"));
 	}
 
 	@Test
-	void theRelayOperationsSeeAndTouchRelaysAloneAsTheirCaller() throws Exception {
+	void theEnvoyOperationsSeeAndTouchEnvoysAloneAsTheirCaller() throws Exception {
 		AString owner = owner("hermod-boundary");
 		RequestContext assistant = agent(owner, "helper");
 		agent(owner, "worker");
 		make(assistant, "only", Vectors.of("worker"));
-		new Tokens(engine(), owner).create("not-a-relay", TokenPreset.READ_ONLY.scope("helper"));
+		new Tokens(engine(), owner).create("not-an-envoy", TokenPreset.READ_ONLY.scope("helper"));
 
-		ACell relays = run(Relays.OP_LIST, Maps.empty(), assistant);
-		assertEquals(List.of("only"), ids(relays), "neither the assistant nor the worker: " + relays);
-		assertEquals(Strings.create("worker"), RT.getIn(relays, "relays", 0, "agents", 0), "its reach");
-		assertEquals(Strings.create("only"), RT.getIn(relays, "relays", 0, "token", "name"), "its token");
+		ACell envoys = run(Envoys.OP_LIST, Maps.empty(), assistant);
+		assertEquals(List.of("only"), ids(envoys), "neither the assistant nor the worker: " + envoys);
+		assertEquals(Strings.create("worker"), RT.getIn(envoys, "envoys", 0, "agents", 0), "its reach");
+		assertEquals(Strings.create("only"), RT.getIn(envoys, "envoys", 0, "token", "name"), "its token");
 
 		for (String action : new String[] { "suspend", "revoke", "end", "refresh" }) {
 			assertThrows(Exception.class, () -> manage(assistant, "worker", Maps.of("action", action)),
-				action + " refuses an agent that is not a relay");
+				action + " refuses an agent that is not an envoy");
 		}
 		assertFalse(Suspension.deliberate(EmbeddedVenue.agentRecord(engine(), owner.toString(), "worker")));
-		assertNotNull(token(owner, "not-a-relay"), "a token that is not a relay's stays");
+		assertNotNull(token(owner, "not-an-envoy"), "a token that is not an envoy's stays");
 
-		// It lends nothing: the relay itself, which may not stop itself, cannot through it.
-		RequestContext relay = engine().context(owner, Principals.agentDID(owner, Strings.create("only")));
-		assertThrows(Exception.class, () -> manage(relay, "only", Maps.of("action", "suspend")));
+		// It lends nothing: the envoy itself, which may not stop itself, cannot through it.
+		RequestContext envoy = engine().context(owner, Principals.agentDID(owner, Strings.create("only")));
+		assertThrows(Exception.class, () -> manage(envoy, "only", Maps.of("action", "suspend")));
 		assertFalse(Suspension.deliberate(EmbeddedVenue.agentRecord(engine(), owner.toString(), "only")));
 	}
 
 	@Test
-	void hermodsBridgeLendsAUsersRelaysAndReportsEachChangeToOdin() throws Exception {
+	void hermodsBridgeLendsAUsersEnvoysAndReportsEachChangeToOdin() throws Exception {
 		AString owner = owner("hermod-bridge");
 		RequestContext assistant = agent(owner, "helper");
 		make(assistant, "watched");
-		AMap<AString, ACell> list = Maps.of("operation", Relays.OP_LIST, "user", owner);
+		AMap<AString, ACell> list = Maps.of("operation", Envoys.OP_LIST, "user", owner);
 		assertThrows(Exception.class, () -> run(Hermod.OP_RUN, list, assistant), "his bridge is his alone");
 		assertThrows(Exception.class, () -> run(Hermod.OP_RUN, list, god(Thor.AGENT_ID)), "nor another god's");
 
@@ -108,22 +108,22 @@ class HermodTest {
 		for (String op : new String[] { "v/ops/agent/suspend", "v/ops/mcp/delete-token", "v/ops/agent/list" }) {
 			assertThrows(Exception.class, () -> asHermod(Maps.of("operation", op, "user", owner,
 				"input", Maps.of("agentId", "helper", "name", "watched"), "reason", "Testing his reach.")),
-				op + " is not his: only the relay operations are");
+				op + " is not his: only the envoy operations are");
 		}
 
-		AMap<AString, ACell> revoke = Maps.of("operation", Relays.OP_MANAGE, "user", owner,
-			"input", Maps.of("relay", "watched", "action", "revoke"));
+		AMap<AString, ACell> revoke = Maps.of("operation", Envoys.OP_MANAGE, "user", owner,
+			"input", Maps.of("envoy", "watched", "action", "revoke"));
 		assertThrows(Exception.class, () -> asHermod(revoke), "no change without a reason");
 		assertNotNull(token(owner, "watched"));
 		ACell revoked = asHermod(revoke.assoc(Strings.create("reason"), Strings.create("Its remote agent pressed for keys.")));
 		assertEquals(Strings.create(Odin.address(shared.venue().did())), RT.getIn(revoked, "report", "address"),
 			String.valueOf(revoked));
 		assertNull(token(owner, "watched"), "the remote agent is cut off");
-		assertNotNull(EmbeddedVenue.agentRecord(engine(), owner.toString(), "watched"), "the relay stays");
+		assertNotNull(EmbeddedVenue.agentRecord(engine(), owner.toString(), "watched"), "the envoy stays");
 	}
 
 	@Test
-	void aRelayStoppedOnPurposeStaysStopped() throws Exception {
+	void anEnvoyStoppedOnPurposeStaysStopped() throws Exception {
 		AString owner = owner("hermod-stops");
 		RequestContext assistant = agent(owner, "helper");
 		make(assistant, "paused");
@@ -135,7 +135,7 @@ class HermodTest {
 		assertThrows(Exception.class, () -> manage(assistant, "paused", Maps.of("action", "resume")),
 			"a stop on purpose is lifted by whoever stopped it, or the owner");
 		assertTrue(Suspension.deliberate(EmbeddedVenue.agentRecord(engine(), owner.toString(), "paused")));
-		assertEquals(Strings.create("on purpose"), RT.getIn(run(Relays.OP_LIST, Maps.empty(), assistant), "relays", 0, "stopped"));
+		assertEquals(Strings.create("on purpose"), RT.getIn(run(Envoys.OP_LIST, Maps.empty(), assistant), "envoys", 0, "stopped"));
 	}
 
 	@Test
@@ -170,17 +170,17 @@ class HermodTest {
 			Maps.of("llmOperation", "v/ops/no/such/model")), ownerCtx);
 		assertThrows(Exception.class, () -> run("v/ops/agent/chat", Maps.of(Fields.AGENT_ID, "faulty", "message", "hi"),
 			ownerCtx), "a broken model fails the turn");
-		assertEquals(Strings.create("by a fault"), RT.getIn(asHermod(Maps.of("operation", Relays.OP_LIST, "user", owner)),
-			"relays", 0, "stopped"));
+		assertEquals(Strings.create("by a fault"), RT.getIn(asHermod(Maps.of("operation", Envoys.OP_LIST, "user", owner)),
+			"envoys", 0, "stopped"));
 
-		asHermod(Maps.of("operation", Relays.OP_MANAGE, "user", owner, "input", Maps.of("relay", "faulty", "action", "resume"),
+		asHermod(Maps.of("operation", Envoys.OP_MANAGE, "user", owner, "input", Maps.of("envoy", "faulty", "action", "resume"),
 			"reason", "A fault stopped it; resuming is routine."));
 		assertFalse(Suspension.byFault(EmbeddedVenue.agentRecord(engine(), owner.toString(), "faulty")), "it runs again");
 
 		long first = expires(owner, "faulty");
 		String key = new Tokens(engine(), owner).key("faulty");
-		ACell extended = asHermod(Maps.of("operation", Relays.OP_MANAGE, "user", owner,
-			"input", Maps.of("relay", "faulty", "action", "extend", "days", 45L), "reason", "The owner said to keep it."));
+		ACell extended = asHermod(Maps.of("operation", Envoys.OP_MANAGE, "user", owner,
+			"input", Maps.of("envoy", "faulty", "action", "extend", "days", 45L), "reason", "The owner said to keep it."));
 		long later = expires(owner, "faulty");
 		assertTrue(later > first, "the assistant's token lasts longer, extended under the owner's sudo: " + extended);
 		assertEquals(key, new Tokens(engine(), owner).key("faulty"), "on the same key");
@@ -189,20 +189,20 @@ class HermodTest {
 	}
 
 	@Test
-	void endingARelayRevokesItsTokenFirstAndRefreshRestoresItsTools() throws Exception {
+	void endingAnEnvoyRevokesItsTokenFirstAndRefreshRestoresItsTools() throws Exception {
 		AString owner = owner("hermod-end");
 		RequestContext assistant = agent(owner, "helper");
 		make(assistant, "older");
 		run("v/ops/agent/update", Maps.of(Fields.AGENT_ID, "older", Fields.CONFIG,
 			Maps.of("tools", Vectors.of(Strings.create("v/ops/agent/chat")))), RequestContext.of(owner));
 		manage(assistant, "older", Maps.of("action", "refresh"));
-		assertEquals(Relays.RELAY_TOOLS, StreamSupport.stream(RT.ensureVector(RT.getIn(EmbeddedVenue.agentRecord(engine(),
+		assertEquals(Envoys.ENVOY_TOOLS, StreamSupport.stream(RT.ensureVector(RT.getIn(EmbeddedVenue.agentRecord(engine(),
 			owner.toString(), "older"), Fields.CONFIG, "tools")).spliterator(), false).map(String::valueOf).toList());
 
 		long due = expires(owner, "older");
 		manage(assistant, "older", Maps.of("action", "end"));
 		assertNull(token(owner, "older"), "its token is gone");
-		assertNull(EmbeddedVenue.agentRecord(engine(), owner.toString(), "older"), "and so is the relay");
+		assertNull(EmbeddedVenue.agentRecord(engine(), owner.toString(), "older"), "and so is the envoy");
 		assertEquals(CVMBool.FALSE, RT.getIn(manage(assistant, "older", Maps.of("action", "remind", "expires", due)),
 			"asked"), "its reminder finds nothing to say");
 	}
@@ -212,11 +212,11 @@ class HermodTest {
 	}
 
 	private static ACell make(RequestContext ctx, String name, ACell agents) throws Exception {
-		return run("v/ops/tau/make-relay", Maps.of("name", name, "remote", "Muse", "agents", agents, "days", 30L), ctx);
+		return run("v/ops/tau/make-envoy", Maps.of("name", name, "remote", "Muse", "agents", agents, "days", 30L), ctx);
 	}
 
-	private static ACell manage(RequestContext ctx, String relay, AMap<AString, ACell> input) throws Exception {
-		return run(Relays.OP_MANAGE, input.assoc(Strings.create("relay"), Strings.create(relay)), ctx);
+	private static ACell manage(RequestContext ctx, String envoy, AMap<AString, ACell> input) throws Exception {
+		return run(Envoys.OP_MANAGE, input.assoc(Strings.create("envoy"), Strings.create(envoy)), ctx);
 	}
 
 	private static ACell asHermod(AMap<AString, ACell> input) throws Exception {
@@ -239,7 +239,7 @@ class HermodTest {
 	}
 
 	private static List<String> ids(ACell listed) {
-		return StreamSupport.stream(RT.ensureVector(RT.getIn(listed, "relays")).spliterator(), false)
+		return StreamSupport.stream(RT.ensureVector(RT.getIn(listed, "envoys")).spliterator(), false)
 			.map(r -> String.valueOf(RT.getIn(r, Fields.AGENT_ID))).toList();
 	}
 

@@ -1,0 +1,45 @@
+{
+	"name": "Manage an envoy",
+	"description": "Makes one change to one of your envoys, and refuses anything Tau has not recorded as one. suspend: it stops acting, while its remote agent can still read it until the token goes. resume: only an envoy stopped by a fault; one stopped on purpose is resumed by whoever stopped it, or the owner. revoke: its token stops working at once, which cuts the remote agent off; the envoy and its conversations stay. extend: its token lasts `days` more from now (1 to 90, default 30) on the same key, so the remote agent needs nothing new. refresh: brings its tools up to date with what envoys are given now, keeping its reach. end: revokes its token, then deletes the envoy and its conversations, and Tau forgets it. remind: what Tau schedules when a token is made or extended: tells Hermod the token is near its end, if it still ends at `expires`.",
+	"operation": {
+		"adapter": "brightside:manage-envoy",
+		"toolName": "brightside_manage_envoy",
+		"input": {
+			"type": "object",
+			"properties": {
+				"envoy": {
+					"type": "string",
+					"description": "The envoy's id, as tau_list_envoys shows it."
+				},
+				"action": {
+					"type": "string",
+					"enum": ["suspend", "resume", "revoke", "extend", "refresh", "end", "remind"]
+				},
+				"days": {
+					"type": "integer",
+					"description": "For extend: how many days from now the token lasts, 1 to 90. Default 30.",
+					"minimum": 1,
+					"maximum": 90
+				},
+				"reason": {
+					"type": "string",
+					"description": "For suspend: why, recorded with the stop."
+				},
+				"expires": {
+					"type": "integer",
+					"description": "For remind: when the token was due to end, in milliseconds since the epoch."
+				}
+			},
+			"required": ["envoy", "action"]
+		},
+		"output": {
+			"type": "object",
+			"properties": {
+				"agentId": { "type": "string" },
+				"action": { "type": "string" },
+				"expires": { "type": "integer", "description": "After extend: when the token now ends." },
+				"asked": { "type": "boolean", "description": "After remind: whether Hermod was told, which he is only while the token still ends then." }
+			}
+		}
+	}
+}

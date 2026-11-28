@@ -56,8 +56,8 @@ reconfigure or remove an agent, taking away its tools or who may talk to it;
 edit or remove workspace data; cancel schedules; and disconnect connected
 accounts. His prompt requires telling the owner through the Inbox and acting
 on their answer. Reversal is possible only when the action and retained data
-allow it; a warning alone cannot restore deleted state. Stopping a relay does
-not stop its remote agent reading it, so for a misused relay he asks Hermod
+allow it; a warning alone cannot restore deleted state. Stopping an envoy does
+not stop its remote agent reading it, so for a misused envoy he asks Hermod
 to revoke its token ([HERMOD.md](HERMOD.md)).
 
 ## What is never his

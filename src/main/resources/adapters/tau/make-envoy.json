@@ -1,0 +1,53 @@
+{
+	"name": "Make an envoy for a remote agent",
+	"description": "Makes an envoy: an agent of yours that deals with one remote agent outside this venue on your behalf, and the access token the remote agent reaches it through. The envoy can pass messages and tasks only to the agents named here, and read and write its own folder, w/envoys/<id>. The token can talk to and task the envoy, read its whole record and use the same folder, and nothing else. Both are made as you, so you can grant everything they are given; the token is yours, lasts the days given, and its key is never in the result: the owner reads it in Settings > Access. Tau records the envoy, the remote agent it is for and its purpose, and Hermod hears a week before the token ends. Given the name of an existing envoy whose token is gone (revoked or expired, then revoked), it makes only a new token: the envoy keeps its reach and conversations, and remote, purpose and agents are not used. Fails, making nothing, if the id is already an agent that is not an envoy, or already a token, or a named agent is not one you can see.",
+	"operation": {
+		"adapter": "brightside:make-envoy",
+		"toolName": "brightside_make_envoy",
+		"input": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string",
+					"description": "The envoy's name. In lower case with hyphens for other characters, it is also the id of the envoy, its folder and its token.",
+					"minLength": 1,
+					"maxLength": 100
+				},
+				"remote": {
+					"type": "string",
+					"description": "The remote agent the envoy deals with, as the envoy will call it, e.g. \"Muse\". Required when making an envoy.",
+					"minLength": 1,
+					"maxLength": 100
+				},
+				"purpose": {
+					"type": "string",
+					"description": "What the owner wants the envoy for, in their words, e.g. \"research help for the book\". The envoy and Hermod judge by it.",
+					"maxLength": 500
+				},
+				"agents": {
+					"type": "array",
+					"description": "Ids of the owner's agents the envoy may pass messages and tasks to, as agent_list shows them, chosen by the owner. Empty: it reaches only the gods, through their ask tools.",
+					"items": { "type": "string" }
+				},
+				"days": {
+					"type": "integer",
+					"description": "How many days the token lasts, from 1 to 90. Default 30.",
+					"minimum": 1,
+					"maximum": 90
+				}
+			},
+			"required": ["name"]
+		},
+		"output": {
+			"type": "object",
+			"properties": {
+				"agentId": { "type": "string", "description": "The envoy's id." },
+				"folder": { "type": "string", "description": "The folder the envoy and the remote agent share." },
+				"token": { "type": "string", "description": "The token's name, under which the owner finds its key in Settings > Access." },
+				"expires": { "type": "integer", "description": "When the token stops working, in milliseconds since the epoch." },
+				"tools": { "type": "array", "items": { "type": "string" }, "description": "The MCP tools the token offers the remote agent." },
+				"renewed": { "type": "boolean", "description": "Whether an existing envoy was given a new token, rather than an envoy made." }
+			}
+		}
+	}
+}

@@ -230,7 +230,7 @@ policy admits, each request still needing a key
   default); Settings shows it again behind the passphrase, as a secret's
   value. A named token expires after the lifetime chosen when it is made:
   30 days unless the owner picks 1, 7, or 90 days, or until revoked.
-  A relay's token for a remote agent is instead the assistant's, made as it
+  An envoy's token for a remote agent is instead the assistant's, made as it
   through Covia's token operation with the key left out of the result, so
   it acts within the assistant's authority and narrows with it
   ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)).

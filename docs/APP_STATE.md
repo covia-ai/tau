@@ -29,6 +29,7 @@ in the Covia repository).
 |---|---|
 | Identity, model, startup checks and app preferences | `TauAdapter`, retaining the `brightside` state id |
 | Per-principal Peers map settings | `TauAdapter` |
+| Each person's envoys: the remote agent each is for, its purpose, who made it and when ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)) | `TauAdapter` |
 | Moltbook account metadata | `MoltbookAdapter` |
 | Treasury accounts, budgets and payment ledger | `TreasuryAdapter` |
 | Collaboration rooms and their posts, shared across the venue ([ROOMS.md](ROOMS.md)) | `RoomAdapter` |
