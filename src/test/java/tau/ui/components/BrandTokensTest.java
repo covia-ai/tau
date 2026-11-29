@@ -142,6 +142,10 @@ class BrandTokensTest {
 			assertNotNull(t.tint(), t.name());
 			assertNotNull(t.text(), t.name());
 		}
+		// A status icon's colour derived from the theme (FlatLaf's shade() and tint()) is read as a colour
+		for (String s : List.of("running", "signed", "waiting", "refused", "timedout")) {
+			assertNotNull(javax.swing.UIManager.getColor("Tau.status." + s + ".iconColor"), s);
+		}
 	}
 
 	@Test

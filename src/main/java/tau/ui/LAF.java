@@ -321,7 +321,7 @@ public final class LAF {
 				ground = Theme.readableTint(ground, statusText, target, panel, surface);
 				defaults.put(key + ".background", ground);
 			}
-			raise(defaults, key + ".icon", Theme.NON_TEXT_CONTRAST, Theme.over(ground, panel), Theme.over(ground, surface));
+			raise(defaults, key + ".iconColor", Theme.NON_TEXT_CONTRAST, Theme.over(ground, panel), Theme.over(ground, surface));
 		}
 		Color accent = Theme.accent();
 		Color dark = Theme.accentDark();

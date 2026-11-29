@@ -23,21 +23,21 @@ public enum Tone {
 	/** Nothing to report: not run yet, cancelled, paused. */
 	MUTED(Styles.MUTED, Theme::muted, "Tau.muted.tint"),
 	/** Running, queued: a blue dot on a light blue ground. */
-	RUNNING(null, () -> status("running", "icon"), "Tau.status.running.background", "running"),
+	RUNNING(null, () -> status("running", "iconColor"), "Tau.status.running.background", "running"),
 	/** Recorded and signed, or answered: a check on a light purple ground. */
-	SIGNED(null, () -> status("signed", "icon"), "Tau.status.signed.background", "signed"),
+	SIGNED(null, () -> status("signed", "iconColor"), "Tau.status.signed.background", "signed"),
 	/** Needs you: an Inbox request open, a job paused for approval. Navy on amber. */
-	WAITING(null, () -> status("waiting", "icon"), "Tau.status.waiting.background", "waiting"),
+	WAITING(null, () -> status("waiting", "iconColor"), "Tau.status.waiting.background", "waiting"),
 	/**
 	 * A capability was missing: the mechanism, never danger, so calm and never
 	 * red, with an outline; its label always names the capability.
 	 */
-	REFUSED(null, () -> status("refused", "icon"), "Tau.status.refused.background", "refused"),
+	REFUSED(null, () -> status("refused", "iconColor"), "Tau.status.refused.background", "refused"),
 	/**
 	 * Ran out of time and will not go on by itself: a status of its own, not a
 	 * failure, so calm and never red. Slate on a soft grey.
 	 */
-	TIMED_OUT(null, () -> status("timedout", "icon"), "Tau.status.timedout.background", "timedout");
+	TIMED_OUT(null, () -> status("timedout", "iconColor"), "Tau.status.timedout.background", "timedout");
 
 	private final String style;
 	private final Supplier<Color> colour;
