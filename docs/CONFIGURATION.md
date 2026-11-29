@@ -21,7 +21,7 @@ hand-edited file and its comments stay intact.
 | Path | What it is |
 |---|---|
 | `~/.tau/config.json` | Settings (JSON5 — comments allowed). Hand-edited. |
-| `~/.tau/file-roots.json` | Folder access overrides saved from the Files screen; applied over configured roots on restart. |
+| `~/.tau/file-roots.json` | Folder access overrides saved from the Files screen; applied over configured roots at once and at each launch. |
 | `~/.tau/venue.etch` | The encrypted lattice store: conversations, memory, skills, agent state and personal drives. |
 | `~/.tau/venue.etch.unclean-<stamp>` | The store as it was before a launch-time repair ([LAUNCH.md](LAUNCH.md)); remove it once the repaired store has proved itself, under [Data store space](#data-store-space). |
 | `~/.tau/venue.etch.compact` | Present when compaction is asked for; the next launch compacts the store and removes it ([Data store space](#data-store-space)). |
@@ -755,12 +755,12 @@ Locations adds one of two kinds:
 Folder roots are installation-wide, while drives belong to the acting user
 and are shared by that user's agents. Folder edits are saved in
 `file-roots.json`, leaving comments and other configuration in `config.json`
-intact. On restart these overrides replace individual roots under
-`venue.file.roots`; a null entry suppresses a root, including a built-in default.
-The file adapter does not reload roots live, so adding, changing and removing a
-folder all wait for a restart: until then Locations shows the folders the
-running assistants have, says beneath them that changes are waiting, and the
-right-click menu shows each folder's saved access.
+intact. These overrides replace individual roots under `venue.file.roots`; a
+null entry suppresses a root, including a built-in default. Adding, changing or
+removing a folder applies at once: Tau saves it, then gives the running file
+adapter the resulting roots through Covia's runtime adapter configuration, so
+assistants can use a new folder in their next request. At launch the venue
+reads the same overrides from `file-roots.json`.
 
 Drive deletion is not offered yet.
 
