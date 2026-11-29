@@ -125,8 +125,6 @@ public final class FileBrowser extends JPanel {
 	private final JButton refresh = iconButton("refresh-cw", "Refresh files (F5)");
 	private final EyeButton previewToggle = new EyeButton("Show file preview", "Hide file preview", 18);
 	private final JPanel sidebar = panel(new BorderLayout());
-	/** Under the sidebar: folder changes saved here wait for the next start. */
-	private final JLabel restart = Labels.html(Labels.escape("Folder changes apply when " + APP_NAME + " restarts."), 180, javax.swing.SwingConstants.LEFT);
 	private final PlaceActions placeActions;
 	private final JSplitPane folderSplit;
 	private final ArrayDeque<Location> history = new ArrayDeque<>();
@@ -186,10 +184,6 @@ public final class FileBrowser extends JPanel {
 		header.add(add);
 		sidebar.add(header, BorderLayout.NORTH);
 		sidebar.add(Scrolls.both(tree), BorderLayout.CENTER);
-		Styles.classes(restart, Styles.SMALL, Styles.MUTED);
-		restart.setBorder(BorderFactory.createEmptyBorder(8, 18, 10, 12));
-		restart.setVisible(false);
-		sidebar.add(restart, BorderLayout.SOUTH);
 		sidebar.setMinimumSize(new Dimension(UIScale.scale(150), 0));
 
 		// One toolbar over the folder: where you are on the left, the filter and
@@ -382,12 +376,6 @@ public final class FileBrowser extends JPanel {
 
 	/** The places the sidebar shows. */
 	List<Root> roots() { return roots; }
-
-	/** A folder change was saved: the sidebar says it waits for the next start. */
-	void restartPending() {
-		restart.setVisible(true);
-		sidebar.revalidate();
-	}
 
 	void sidebarToast(String text) { Toast.show(sidebar, text, "check", Tone.SUCCESS); }
 

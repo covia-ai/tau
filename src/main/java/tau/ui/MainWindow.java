@@ -746,7 +746,7 @@ public final class MainWindow extends JFrame {
 		skillsScreen = new tau.ui.skills.SkillsScreen();
 		mainDeck.add(skillsScreen, MAIN_SKILLS);
 		// Where files live is managed where they are browsed: folders on this
-		// computer apply on the next start, personal drives at once.
+		// computer and personal drives both apply at once.
 		fileBrowser = new tau.ui.files.FileBrowser(new tau.ui.files.Places() {
 			@Override public java.util.Map<String, Boolean> savedFolders() throws Exception {
 				java.util.Map<String, Boolean> folders = new java.util.LinkedHashMap<>();
@@ -755,11 +755,16 @@ public final class MainWindow extends JFrame {
 			}
 			@Override public void addFolder(String name, java.nio.file.Path folder, boolean readOnly) throws Exception {
 				app.fileRoots().add(name, folder, readOnly);
+				app.applyFileRoots();
 			}
 			@Override public void setReadOnly(String name, boolean readOnly) throws Exception {
 				app.fileRoots().setReadOnly(name, readOnly);
+				app.applyFileRoots();
 			}
-			@Override public void removeFolder(String name) throws Exception { app.fileRoots().remove(name); }
+			@Override public void removeFolder(String name) throws Exception {
+				app.fileRoots().remove(name);
+				app.applyFileRoots();
+			}
 			@Override public void createDrive(String name) throws Exception {
 				tau.PersonalDrives drives = app.personalDrives();
 				if (drives == null) throw new IllegalStateException("Open " + APP_NAME + " to make a drive.");
