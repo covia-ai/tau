@@ -5,13 +5,12 @@ import java.util.Map;
 
 /**
  * Where files can live, as the person manages them from the Files screen:
- * folders on this computer, saved for the next start, and personal drives,
- * made at once. Every method but {@link #folderNameProblem} may touch disk or
+ * folders on this computer and personal drives, each applied at once. Every method but {@link #folderNameProblem} may touch disk or
  * the venue, so runs off the event thread.
  */
 public interface Places {
 
-	/** The folders saved for the next start, by name: true where read-only. */
+	/** The folders as saved, by name: true where read-only. */
 	Map<String, Boolean> savedFolders() throws Exception;
 
 	void addFolder(String name, Path folder, boolean readOnly) throws Exception;
