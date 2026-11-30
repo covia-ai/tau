@@ -12,7 +12,8 @@
 				"status": { "type": ["string", "array"], "items": { "type": "string" }, "description": "Only jobs with this status, or one of these: PENDING, STARTED, PAUSED, INPUT_REQUIRED, AUTH_REQUIRED, COMPLETE, FAILED, TIMEOUT, REJECTED, CANCELLED." },
 				"caller": { "type": "string", "description": "Only jobs this principal started, a DID; jobs of principals under it, such as its agents, count too." },
 				"fields": { "description": "Other parts of each job's record to show, as subpaths, e.g. [\"input\", \"output\", \"tokens/total\"] or one comma-separated string. At most 16. Each appears under its subpath; one the record lacks is left out." }
-			}
+			},
+			"additionalProperties": false
 		},
 		"output": {
 			"type": "object",

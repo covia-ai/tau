@@ -72,6 +72,7 @@ final class JobsOperation {
 	static final AString K_LIMIT = Strings.intern("limit");
 	static final AString K_FIELDS = Strings.intern("fields");
 	static final AString K_JOBS = Strings.intern("jobs");
+	private static final Set<AString> INPUT_KEYS = Set.of(K_START, K_STATUS, K_CALLER, K_LIMIT, K_FIELDS);
 
 	/** Times as the agent's own clock reads them: local, with the offset, so never ambiguous. */
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
@@ -96,6 +97,7 @@ final class JobsOperation {
 		AString user = (ctx == null) ? null : ctx.getUserDID();
 		if (user == null) throw new AuthException("Listing jobs needs a user to act for");
 		engine.requireAuthority(ctx, Strings.create(user + "/" + Namespace.J), Capability.CRUD_READ);
+		refuseUnknownKeys(input);
 		long start = start(input);
 		Set<String> statuses = statuses(input);
 		AString caller = RT.ensureString(RT.getIn(input, K_CALLER));
@@ -178,6 +180,20 @@ final class JobsOperation {
 			default -> throw new InvalidInputException("start is not an ISO-8601 time: " + s);
 		};
 		return at.toEpochMilli();
+	}
+
+	/**
+	 * Refuses a key the operation does not take, so a misnamed one, such as
+	 * {@code since} for {@code start}, fails rather than listing everything.
+	 */
+	private static void refuseUnknownKeys(ACell input) {
+		if (!(input instanceof AMap<?, ?> map)) return;
+		for (long i = 0; i < map.count(); i++) {
+			ACell key = map.entryAt(i).getKey();
+			if (!INPUT_KEYS.contains(key)) {
+				throw new InvalidInputException("Unknown input " + key + "; jobs takes start, limit, status, caller and fields");
+			}
+		}
 	}
 
 	/** One status or several; empty for any. */

@@ -135,6 +135,7 @@ class JobsOperationTest {
 		assertThrows(InvalidInputException.class, () -> list(me, Maps.of("limit", CVMLong.create(0))));
 		assertThrows(InvalidInputException.class, () -> list(me, Maps.of("status", CVMLong.create(1))));
 		assertThrows(InvalidInputException.class, () -> list(me, Maps.of("fields", "input,,output")));
+		assertThrows(InvalidInputException.class, () -> list(me, Maps.of("since", "2026-11-21")));
 	}
 
 	@Test
