@@ -6,14 +6,17 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Set;
 
 import convex.core.data.ACell;
 
 /**
- * Which new posts are worth a notification, and when: only in rooms you own or
- * have posted in yourself, never your own posts, and for each room at most once
- * a minute, grouped ("12 new posts in standup").
+ * Which new posts are worth a notification, and when: only in rooms you or your
+ * agents own or you have posted in yourself, never your own posts, and for each
+ * room at most once a minute, grouped ("12 new posts in standup"). What a
+ * minute holds back falls due at its end ({@link #heldUntil}), so its owner
+ * releases it then without waiting for another post.
  */
 public final class Notices {
 
@@ -38,8 +41,8 @@ public final class Notices {
 
 	private final String you;
 	private final String venue;
-	/** The next number seen in each room: posts from it on are new. */
-	private final Map<String, Long> seen = new HashMap<>();
+	/** Where each room was seen up to, by name: posts from {@code end} on are new. */
+	private final Map<String, Seen> seen = new HashMap<>();
 	/** New posts waiting to be told, by room. */
 	private final Map<String, Pending> pending = new LinkedHashMap<>();
 	/** When each room was last told. */
@@ -51,6 +54,10 @@ public final class Notices {
 		final Set<String> from = new LinkedHashSet<>();
 	}
 
+	/** A room as last seen: when it was made, which tells a room made again under the same name, and its next number. */
+	private record Seen(long created, long end) {
+	}
+
 	public Notices(String you, String venue) {
 		this.you = you;
 		this.venue = venue;
@@ -59,13 +66,16 @@ public final class Notices {
 	/**
 	 * Takes the rooms view as it now stands and returns the notifications due
 	 * at {@code now}. The first view only marks where each room is, so posts
-	 * already there are never news.
+	 * already there are never news, and a view older than one already taken
+	 * moves nothing back, so no post is news twice.
 	 */
 	public List<Notice> offer(ACell view, long now) {
 		for (Rooms.Room r : Rooms.rooms(view)) {
-			long from = seen.getOrDefault(r.name(), primed ? r.first() : r.end());
+			Seen last = seen.get(r.name());
+			if (last != null && last.created() != r.created()) last = null; // deleted and made again: a new room
+			long from = (last != null) ? last.end() : primed ? r.first() : r.end();
 			if (r.end() > from) {
-				boolean mine = r.ownedBy(you);
+				boolean mine = r.belongsTo(you);
 				List<Rooms.Post> fresh = Rooms.postsFrom(view, r.name(), from);
 				boolean postedIn = mine || Rooms.postsFrom(view, r.name(), 0).stream()
 					.anyMatch(p -> you.equals(p.from()) && p.via() == null);
@@ -79,7 +89,7 @@ public final class Notices {
 					}
 				}
 			}
-			seen.put(r.name(), r.end());
+			seen.put(r.name(), new Seen(r.created(), Math.max(from, r.end())));
 		}
 		primed = true;
 		return due(now);
@@ -97,5 +107,20 @@ public final class Notices {
 			it.remove();
 		}
 		return out;
+	}
+
+	/**
+	 * When the next held notification falls due, for a release that needs no
+	 * further post: the earliest end of a minute among rooms with news not yet
+	 * told; empty when nothing is held.
+	 */
+	public OptionalLong heldUntil() {
+		OptionalLong at = OptionalLong.empty();
+		for (String room : pending.keySet()) {
+			Long last = told.get(room);
+			long due = (last == null) ? 0 : last + EVERY_MILLIS;
+			if (at.isEmpty() || due < at.getAsLong()) at = OptionalLong.of(due);
+		}
+		return at;
 	}
 }

@@ -127,6 +127,9 @@ public final class MainWindow extends JFrame {
 	private tau.ui.vault.VaultScreen vaultScreen;
 	private tau.ui.record.RecordScreen recordScreen;
 	private tau.ui.rooms.RoomsScreen roomsScreen;
+	/** The venue and principal whose rooms the Rooms screen follows. */
+	private EmbeddedVenue roomsVenue;
+	private String roomsOwner;
 	private tau.ui.settings.TreasuryPanel treasuryPanel;
 	private tau.ui.settings.SkillFeedbackPanel skillFeedbackPanel;
 	/** The Inbox panel, docked beside Home and Jobs from 1440 while requests wait. */
@@ -1034,6 +1037,8 @@ public final class MainWindow extends JFrame {
 	public void bindSessions(EmbeddedVenue venue, String owner, ChatSession session,
 			List<SessionHistory.Session> sessions) {
 		views.bind(venue, owner, session, sessions);
+		// Every bind names the acting principal, so Rooms follows a switch to or from the operator too.
+		followRooms(venue, owner);
 		if (filesVenue != venue || !java.util.Objects.equals(filesOwner, owner)) {
 			filesVenue = venue;
 			filesOwner = owner;
@@ -1635,7 +1640,8 @@ public final class MainWindow extends JFrame {
 		boolean operator = app.actingAsOperator();
 		String defaultAgent = lastDefaultAgent;
 		long version = ++agentsVersion;
-		// The agents' states and the tokens are read off the event thread; a later refresh's answer replaces this one's.
+		// The agents' states, the tokens and the rooms they post in are read off the event thread; a later refresh's
+		// answer replaces this one's.
 		new javax.swing.SwingWorker<RosterRead, Void>() {
 			@Override
 			protected RosterRead doInBackground() {
@@ -1645,7 +1651,7 @@ public final class MainWindow extends JFrame {
 				} catch (RuntimeException e) {
 					tokens = List.of(); // no token store yet (still starting): the roster shows the agents alone
 				}
-				return new RosterRead(app.agentStatuses(), tokens);
+				return new RosterRead(app.agentStatuses(), tokens, roomsByToken());
 			}
 
 			@Override
@@ -1656,7 +1662,7 @@ public final class MainWindow extends JFrame {
 					read = get();
 				} catch (InterruptedException | java.util.concurrent.ExecutionException e) {
 					log.warn("Couldn't read the Agents roster's states: {}", e.toString());
-					read = new RosterRead(java.util.Map.of(), List.of());
+					read = new RosterRead(java.util.Map.of(), List.of(), java.util.Map.of());
 				}
 				List<tau.ui.agents.AgentsScreen.Row> rows = new java.util.ArrayList<>();
 				for (tau.model.AgentRef a : agents) {
@@ -1667,7 +1673,7 @@ public final class MainWindow extends JFrame {
 						role != null ? "Looks after this computer" : "Acts for you", role, agentDID(a.id())));
 				}
 				long now = System.currentTimeMillis();
-				java.util.Map<String, List<String>> roomsByToken = roomsByToken();
+				java.util.Map<String, List<String>> roomsByToken = read.roomsByToken();
 				agentsScreen.setRoomsByToken(roomsByToken);
 				for (AccessPanel.Row t : read.tokens()) {
 					List<String> posted = roomsByToken.getOrDefault(t.name(), List.of());
@@ -1682,8 +1688,12 @@ public final class MainWindow extends JFrame {
 		}.execute();
 	}
 
-	/** What the Agents roster reads off the event thread: each agent's run state by id, and the named tokens. */
-	private record RosterRead(java.util.Map<String, String> statuses, List<AccessPanel.Row> tokens) {
+	/**
+	 * What the Agents roster reads off the event thread: each agent's run state by id, the named tokens, and the
+	 * rooms each token has posted in.
+	 */
+	private record RosterRead(java.util.Map<String, String> statuses, List<AccessPanel.Row> tokens,
+			java.util.Map<String, List<String>> roomsByToken) {
 	}
 
 	/** The DID of the acting principal's agent {@code aid}, {@code <owner>:g:<id>}, or null before an identity is bound. */
@@ -1693,7 +1703,7 @@ public final class MainWindow extends JFrame {
 			: covia.grid.Principals.agentDID(convex.core.data.Strings.create(owner), convex.core.data.Strings.create(aid)).toString();
 	}
 
-	/** For each access token, by name, the rooms it has posted in. */
+	/** For each access token, by name, the rooms it has posted in: a read of every room's posts, off the event thread. */
 	private java.util.Map<String, List<String>> roomsByToken() {
 		java.util.Map<String, List<String>> out = new java.util.LinkedHashMap<>();
 		tau.rooms.Rooms rooms = rooms();
@@ -1857,7 +1867,7 @@ public final class MainWindow extends JFrame {
 
 	/** The acting identity or the venue changed: the strip, the sidebar's identity menu, and the venue chip follow. */
 	private void identityChanged() {
-		if (roomsScreen != null) roomsScreen.follow(rooms());
+		followRooms(app.venue(), app.actingPrincipal());
 		if (rail == null) return;
 		String name = (identity != null) ? (app.actingAsOperator() ? app.operatorName() : identity.name()) : null;
 		rail.setIdentity(name);
@@ -2038,6 +2048,18 @@ public final class MainWindow extends JFrame {
 		return (v == null || me == null) ? null : new tau.rooms.Rooms(v.engine(), me);
 	}
 
+	/**
+	 * The Rooms screen follows {@code owner}'s rooms on {@code venue}, or none
+	 * when either is null: again only when either changed, since following
+	 * afresh leaves the open room and starts the unread counts over.
+	 */
+	private void followRooms(EmbeddedVenue venue, String owner) {
+		if (roomsScreen == null || (venue == roomsVenue && java.util.Objects.equals(owner, roomsOwner))) return;
+		roomsVenue = venue;
+		roomsOwner = owner;
+		roomsScreen.follow((venue == null || owner == null) ? null : new tau.rooms.Rooms(venue.engine(), owner));
+	}
+
 	/** Opens room {@code name} on the Rooms screen, as from Jobs, Agents, and notifications. */
 	public void openRoom(String name) {
 		go(Destination.ROOMS);
@@ -2046,8 +2068,6 @@ public final class MainWindow extends JFrame {
 
 	/** What the Rooms screen asks of the window. */
 	private final class RoomsHost implements tau.ui.rooms.RoomsScreen.Host {
-		@Override public tau.rooms.Rooms rooms() { return MainWindow.this.rooms(); }
-
 		@Override
 		public String venueDid() {
 			tau.EmbeddedVenue v = app.venue();

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
@@ -21,6 +22,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javax.swing.AbstractButton;
@@ -50,7 +52,9 @@ import tau.SharedVenue;
 import tau.TokenPreset;
 import tau.Tokens;
 import tau.chat.ChatSession;
+import tau.rooms.Notices;
 import tau.rooms.Rooms;
+import tau.rooms.Who;
 import tau.ui.components.TauMark;
 
 /**
@@ -58,10 +62,13 @@ import tau.ui.components.TauMark;
  * never HTML and fetches nothing; hidden characters show as markers while
  * copying keeps the text; the author line comes from the record; new posts
  * never move a reader who scrolled up; paging back reaches the pruned line;
- * owner actions only for the owner; a refusal names only the refused ability;
- * two agents answering each other raise the banner and the owner can cancel
- * their waits and stop telling; a flood stays responsive, folds long posts,
- * and notifies once; no character anywhere; and the panes at each width.
+ * moderating offered only where the venue allows it, and reachable at any
+ * width; a refusal names only the refused ability; two agents answering each
+ * other raise the banner and the owner can cancel their waits and stop telling;
+ * a flood stays responsive, folds long posts, and notifies once; a held
+ * notification goes out when its minute ends; leaving stops following the
+ * room; the screen acts as the principal it follows; no character anywhere;
+ * and the panes at each width.
  */
 @tau.ui.ReadsLook
 class RoomsScreenTest {
@@ -74,6 +81,8 @@ class RoomsScreenTest {
 	private final List<String> notified = Collections.synchronizedList(new ArrayList<>());
 	private final List<String> opened = Collections.synchronizedList(new ArrayList<>());
 	private final List<RoomsScreen> screens = new ArrayList<>();
+	/** The time the screens' notifications go by: still unless a test moves it, so a slow run never releases one. */
+	private final AtomicLong now = new AtomicLong(System.currentTimeMillis());
 
 	@AfterEach
 	void closeScreens() throws Exception {
@@ -154,12 +163,16 @@ class RoomsScreenTest {
 		post(RequestContext.of(me), "author", "my own post");
 		RoomsScreen screen = screen(rooms);
 		open(screen, rooms, "author").await(2);
-		List<String> token = edt(() -> texts(authorLine(post(screen, 0))));
-		List<String> mine = edt(() -> texts(authorLine(post(screen, 1))));
-		assertEquals("release-bot", token.get(0), "a token's post is named by its token: " + token);
-		assertTrue(token.contains("outside agent") && token.contains("· via release-bot"), token.toString());
-		assertEquals("You", mine.get(0));
-		assertTrue(mine.stream().noneMatch(t -> t.startsWith("· via")), "in person, no via: " + mine);
+		RoomsScreen.PostView token = edt(() -> post(screen, 0));
+		RoomsScreen.PostView mine = edt(() -> post(screen, 1));
+		assertEquals(Who.Kind.OUTSIDE, token.who.kind(), "a token's post is an outside agent's, whatever its text claims");
+		assertEquals("release-bot", token.who.name(), "named by its token");
+		List<String> line = edt(() -> texts(authorLine(token)));
+		assertTrue(line.stream().anyMatch(t -> t.contains("release-bot")), "the line names the token: " + line);
+		assertTrue(line.stream().noneMatch(t -> t.contains("trust me")), "nothing from the text: " + line);
+		assertEquals(Who.Kind.YOU, mine.who.kind());
+		List<String> mineLine = edt(() -> texts(authorLine(mine)));
+		assertTrue(mineLine.stream().noneMatch(t -> t.contains("release-bot")), "in person, no token: " + mineLine);
 	}
 
 	@Test
@@ -197,7 +210,7 @@ class RoomsScreenTest {
 		RoomsScreen screen = screen(rooms);
 		Shown shown = open(screen, rooms, "paged");
 		shown.await(Rooms.PAGE);
-		assertEquals("", edt(() -> screen.openRoom().prunedText()), "not at the pruned line yet");
+		assertFalse(edt(() -> screen.openRoom().showsPrunedNote()), "not at the pruned line yet");
 		edt(() -> {
 			screen.openRoom().showEarlier();
 			return null;
@@ -206,7 +219,7 @@ class RoomsScreenTest {
 		List<Rooms.Post> all = edt(() -> screen.openRoom().shown());
 		assertEquals(40, all.size(), "every kept post, once");
 		assertEquals(5, all.get(0).n());
-		assertEquals("Posts before #5 were pruned by the owner", edt(() -> screen.openRoom().prunedText()));
+		assertTrue(edt(() -> screen.openRoom().showsPrunedNote()), "at the pruned line, the note says so");
 	}
 
 	@Test
@@ -216,11 +229,40 @@ class RoomsScreenTest {
 		Rooms mine = new Rooms(engine(), me.toString());
 		mine.create("owned", null, false, false, null, null);
 		new Rooms(engine(), other.toString()).create("not-owned", null, true, false, null, null);
+		agent(me, "keeper");
+		RequestContext keeper = engine().context(me, Principals.agentDID(me, Strings.create("keeper")));
+		engine().jobs().invokeInternal("v/ops/room/create", Maps.of("room", "agents-own"), keeper).get(WAIT, TimeUnit.SECONDS);
 		RoomsScreen screen = screen(mine);
 		open(screen, mine, "owned").await(0);
 		assertTrue(edt(() -> screen.openRoom().showsOwnerActions()));
 		open(screen, mine, "not-owned").await(0);
 		assertFalse(edt(() -> screen.openRoom().showsOwnerActions()), "someone else's room: no settings, prune, or delete");
+		assertTrue(edt(() -> menuItems(screen)).isEmpty(), "and no owner's menu");
+
+		// A room your agent made is the agent's: the venue lets only its owner in person moderate it, so the screen
+		// offers you no moderating there, and names the agent as its owner.
+		Exception refused = assertThrows(Exception.class, () -> mine.prune("agents-own", 0));
+		assertEquals(Rooms.Kind.REFUSED, Rooms.failure(refused).kind());
+		assertEquals("admin/room", Rooms.failure(refused).ability());
+		open(screen, mine, "agents-own").await(0);
+		assertFalse(edt(() -> screen.openRoom().owned()), "not yours to moderate");
+		assertFalse(edt(() -> screen.openRoom().showsOwnerActions()), "no settings, prune, or delete in the details");
+		assertTrue(edt(() -> menuItems(screen)).isEmpty(), "nor in the room's menu");
+	}
+
+	@Test
+	void pruneAndDeleteAreReachableAtAnyWidth() throws Exception {
+		AString me = user("rooms-any-width");
+		Rooms rooms = new Rooms(engine(), me.toString());
+		rooms.create("any-width", null, false, false, null, null);
+		RoomsScreen screen = screen(rooms);
+		open(screen, rooms, "any-width").await(0);
+		for (int w : new int[] { 1920, 1200, 720, 600 }) {
+			layout(screen, w);
+			List<String> items = edt(() -> menuItems(screen));
+			assertTrue(items.containsAll(List.of("prune", "delete")), "the owner's menu at " + w + ": " + items);
+			assertEquals(!edt(screen::detailsDocked), items.contains("about"), "the details from the menu when not docked, at " + w);
+		}
 	}
 
 	@Test
@@ -250,7 +292,8 @@ class RoomsScreenTest {
 			return null;
 		});
 		String said = edt(() -> screen.openRoom().statusText());
-		assertTrue(said.startsWith("Refused: room/post"), said);
+		assertTrue(edt(() -> RoomsScreen.contains(screen.openRoom(), tau.ui.components.StatusBadge.class)), "a refusal badge");
+		assertTrue(said.contains("room/post"), "the refused ability is named: " + said);
 		for (String other2 : List.of("crud/read", "admin/room", "room/create", "secret", "agent/")) {
 			assertFalse(said.contains(other2), "no other ability is named: " + said);
 		}
@@ -278,17 +321,21 @@ class RoomsScreenTest {
 		assertTrue(banner.contains("scout") && banner.contains("relay"), banner);
 
 		List<Integer> asked = new ArrayList<>();
+		LinkedBlockingQueue<Object> acted = new LinkedBlockingQueue<>();
 		edt(() -> {
 			screen.askCancel = (room, n) -> asked.add(n);
+			screen.openRoom().onActed = e -> acted.add(e == null ? "done" : e);
 			screen.openRoom().cancelWaits();
 			return null;
 		});
+		assertEquals("done", acted.poll(WAIT, TimeUnit.SECONDS));
 		assertEquals(List.of(1), asked, "the owner confirms how many");
 		assertTrue(rooms.waits("loop").isEmpty(), "their recorded waits are cancelled");
 		edt(() -> {
 			screen.openRoom().stopTelling();
 			return null;
 		});
+		assertEquals("done", acted.poll(WAIT, TimeUnit.SECONDS));
 		assertNull(room(rooms, "loop").toldAgent(), "watcher is no longer told");
 	}
 
@@ -300,7 +347,6 @@ class RoomsScreenTest {
 		rooms.create("flood", null, false, false, null, null);
 		RoomsScreen screen = screen(rooms);
 		edt(() -> {
-			screen.follow(rooms);
 			screen.viewChanged(rooms.view());
 			return null;
 		});
@@ -319,9 +365,8 @@ class RoomsScreenTest {
 			screen.viewChanged(rooms.view());
 			return null;
 		});
-		long flood = notified.stream().filter(n -> n.contains(" in flood")).count();
-		assertEquals(1, flood, "one grouped notification: " + notified);
-		assertTrue(edt(() -> screen.openRoom().rateText()).endsWith("posts in the last minute"));
+		assertEquals(1, notified.size(), "one grouped notification: " + notified);
+		assertTrue(edt(() -> screen.openRoom().showsFloodRate()), "the flood is shown, with the offer to pause");
 		RoomsScreen.PostView longOne = edt(() -> post(screen, 0));
 		assertTrue(edt(() -> named(longOne, "more") != null), "the long post folds");
 		assertTrue(edt(() -> longOne.text.getLineCount()) <= PlainText.FOLD_LINES);
@@ -390,6 +435,98 @@ class RoomsScreenTest {
 		assertEquals(List.of(false, true), layout(screen, 600), "one pane at a time when narrow");
 	}
 
+	@Test
+	void leavingTheScreenStopsFollowingTheRoom() throws Exception {
+		AString me = user("rooms-leaving");
+		Rooms rooms = new Rooms(engine(), me.toString());
+		rooms.create("leaving", null, false, false, null, null);
+		RequestContext bot = collaborator(me, "leaving-bot");
+		RoomsScreen screen = screen(rooms);
+		open(screen, rooms, "leaving").await(0);
+		RoomsScreen.RoomView left = edt(screen::openRoom);
+		edt(() -> {
+			screen.close();
+			return null;
+		});
+		assertFalse(edt(left::following), "the room left is no longer followed");
+		post(bot, "leaving", "while you were away");
+		edt(() -> {
+			screen.viewChanged(rooms.view());
+			return null;
+		});
+		assertNull(edt(screen::openRoom), "a change to the list never reopens the room");
+		assertFalse(edt(left::following));
+		assertEquals("1", edt(() -> screen.unread(room(rooms, "leaving"))), "the post waits as unread");
+	}
+
+	@Test
+	void aHeldNotificationGoesOutWhenItsMinuteEnds() throws Exception {
+		AString me = user("rooms-held");
+		Rooms rooms = new Rooms(engine(), me.toString());
+		rooms.create("held-back", null, false, false, null, null);
+		RequestContext bot = collaborator(me, "held-bot");
+		RoomsScreen screen = screen(rooms);
+		edt(() -> {
+			screen.viewChanged(rooms.view());
+			return null;
+		});
+		post(bot, "held-back", "first");
+		edt(() -> {
+			screen.viewChanged(rooms.view());
+			return null;
+		});
+		assertEquals(1, notified.size(), "the first post is told at once: " + notified);
+		assertEquals(-1, edt(screen::releaseDelay), "nothing held");
+
+		now.addAndGet(10_000);
+		post(bot, "held-back", "second");
+		edt(() -> {
+			screen.viewChanged(rooms.view());
+			return null;
+		});
+		assertEquals(1, notified.size(), "within the minute it is held: " + notified);
+		assertEquals(Notices.EVERY_MILLIS - 10_000, edt(screen::releaseDelay), "released when the minute ends");
+
+		// No other post arrives: the release alone tells it once the minute is up.
+		now.addAndGet(Notices.EVERY_MILLIS - 10_000);
+		edt(() -> {
+			screen.releaseHeld();
+			return null;
+		});
+		assertEquals(2, notified.size(), "the held post is told: " + notified);
+		assertEquals(-1, edt(screen::releaseDelay), "nothing more held");
+	}
+
+	@Test
+	void theScreenActsAsThePrincipalItFollows() throws Exception {
+		AString me = user("rooms-switch-me");
+		AString other = user("rooms-switch-other"); // as the operator is to the owner: another principal
+		Rooms asMe = new Rooms(engine(), me.toString());
+		Rooms asOther = new Rooms(engine(), other.toString());
+		asMe.create("switching", null, true, true, null, null);
+		RoomsScreen screen = screen(asMe);
+		open(screen, asMe, "switching").await(0);
+		assertTrue(edt(() -> screen.openRoom().owned()));
+		edt(() -> {
+			screen.follow(asOther);
+			return null;
+		});
+		assertNull(edt(screen::openRoom), "a switch leaves the room open as the principal before");
+		open(screen, asOther, "switching").await(0);
+		assertFalse(edt(() -> screen.openRoom().owned()), "the room is the principal before's to moderate");
+		LinkedBlockingQueue<Object> posted = new LinkedBlockingQueue<>();
+		edt(() -> {
+			RoomsScreen.RoomView v = screen.openRoom();
+			v.onPosted = e -> posted.add(e == null ? "done" : e);
+			v.draft("after the switch");
+			v.post();
+			return null;
+		});
+		assertEquals("done", posted.poll(WAIT, TimeUnit.SECONDS));
+		List<Rooms.Post> posts = asMe.read("switching", null, 10).posts();
+		assertEquals(other.toString(), posts.get(posts.size() - 1).from(), "the open room posts as the principal followed");
+	}
+
 	// ------------------------------------------------------------------
 
 	/** Collects the posts a room view shows, to wait on without a pause. */
@@ -432,12 +569,9 @@ class RoomsScreenTest {
 		}
 	}
 
+	/** A screen following {@code rooms}, its notifications timed by {@link #now}, which only a test moves. */
 	private RoomsScreen screen(Rooms rooms) throws Exception {
 		RoomsScreen s = edt(() -> new RoomsScreen(new RoomsScreen.Host() {
-			public Rooms rooms() {
-				return rooms;
-			}
-
 			public String venueDid() {
 				return shared.venue().did();
 			}
@@ -467,6 +601,11 @@ class RoomsScreenTest {
 			}
 		}));
 		screens.add(s);
+		edt(() -> {
+			s.clock = now::get;
+			s.follow(rooms);
+			return null;
+		});
 		return s;
 	}
 
@@ -507,6 +646,13 @@ class RoomsScreenTest {
 			if (c instanceof RoomsScreen.PostView v) views.add(v);
 		}
 		return views.get(i);
+	}
+
+	/** The names of the items in the open room's owner's menu. */
+	private static List<String> menuItems(RoomsScreen screen) {
+		List<String> out = new ArrayList<>();
+		for (Component c : screen.openRoom().roomMenu().getComponents()) if (c.getName() != null) out.add(c.getName());
+		return out;
 	}
 
 	private static Container authorLine(RoomsScreen.PostView v) {
