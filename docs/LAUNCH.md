@@ -279,8 +279,8 @@ failed, 2 when the folder is refused, and 64 when no folder is named. A folder
 that does not exist yet is made. The folder must be empty, or one an earlier
 self-test made (it holds `.tau-self-test`),
 and is never the default data directory. The passphrase is a fixed throwaway
-one: the folder holds nothing worth protecting. CI runs it on every installer
-after installing it ([README.md](../README.md#installers)).
+one: the folder holds nothing worth protecting. CI runs it on the built jar,
+and on every installer after installing it ([README.md](../README.md#installers)).
 
 ## When launch fails
 

@@ -1,5 +1,7 @@
 name: CI
 
+# Every push runs once. A pull request runs only from a fork: one from a
+# branch here already ran on its push, so each job skips it.
 on:
   push:
   pull_request:
@@ -15,6 +17,7 @@ concurrency:
 jobs:
   build:
     name: Build and test (${{ matrix.name }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     strategy:
       fail-fast: false
       matrix:
@@ -125,6 +128,7 @@ jobs:
   # failure or a runner shortage on one platform does not skip the scan.
   dependency-scan:
     name: Dependency vulnerability scan
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -202,6 +206,7 @@ jobs:
 
   secret-scan:
     name: Secret scan
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -243,6 +248,7 @@ jobs:
 
   shipped-images:
     name: Shipped images
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
