@@ -56,9 +56,9 @@ public final class KeyShapes {
 
 	/** Masked only: the named prefixes at looser lengths, short prefixes, and long mixed runs. */
 	private static final Pattern BROAD = Pattern.compile(
-		"\\b(?:sk|pk|rk)[-_][A-Za-z0-9_\\-]{12,}"
-		+ "|\\b(?:ghp|gho|ghu|ghs|ghr|github_pat|glpat|xox[abprs])[-_][A-Za-z0-9_\\-]{8,}"
-		+ "|\\b(?:AKIA|ASIA)[A-Z0-9]{12,}|\\bAIza[A-Za-z0-9_\\-]{20,}"
+		"(?:sk|pk|rk)[-_][A-Za-z0-9_\\-]{12,}"
+		+ "|(?:ghp|gho|ghu|ghs|ghr|github_pat|glpat|xox[abprs])[-_][A-Za-z0-9_\\-]{8,}"
+		+ "|(?:AKIA|ASIA)[A-Z0-9]{12,}|AIza[A-Za-z0-9_\\-]{20,}"
 		+ "|(?=[A-Za-z0-9_\\-+/=]*[0-9])(?=[A-Za-z0-9_\\-+/=]*[A-Za-z])[A-Za-z0-9_\\-+/=]{32,}");
 
 	private KeyShapes() {

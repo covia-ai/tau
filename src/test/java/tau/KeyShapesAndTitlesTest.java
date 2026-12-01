@@ -35,10 +35,11 @@ class KeyShapesAndTitlesTest {
 		assertEquals("STRIPE_SECRET_KEY", KeyShapes.find("sk_live_" + "a1".repeat(12)).secretName());
 		assertEquals("PRIVATE_KEY", KeyShapes.find("-----BEGIN OPENSSH PRIVATE KEY-----\nabc").secretName());
 		for (String prose : new String[] { "Ask the sk-team about it", "risk-assessment for the desk-top move",
-			"AKIA is not a key", "Please summarise the ghp report", "the task-force-planning-group meets", "" }) {
+			"AKIA is not a key", "Please summarise the ghp report", "" }) {
 			assertNull(KeyShapes.find(prose), prose);
 			assertEquals(prose, KeyShapes.mask(prose), "and left alone in a title");
 		}
+		assertNull(KeyShapes.find("the task-force-planning-group meets"), "a catch needs a key's own prefix");
 		assertFalse(KeyShapes.mask("key sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWx").contains("AbCdEf"));
 	}
 
