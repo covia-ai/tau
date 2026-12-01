@@ -15,23 +15,31 @@ character would stand.
 
 The pack is a directory holding `character.json` and its images: per pose a
 transparent square base and, where the eyes move, one screen-blend sprite per
-eye with its box as fractions of the frame. Tau reads the directory named by
+eye with its box as fractions of the frame. Every image the index names is a
+plain file name in the pack's own directory; an index that names a path, a
+drive, a network name, or `..` is refused before anything is opened. An image
+larger than 2048 px a side is refused from its header, before it is decoded.
+Tau reads the directory named by
 the system property `tau.character.dir`, or else the environment variable
 `TAU_CHARACTER_DIR`. With neither, it reads the pack in the data folder's
 `character/` directory (`~/.tau/character/` by default) when that holds a
 `character.json`. A pack that is named wins even when it can't be read, so
-naming one is never silently overridden. With no pack, or with one that is
-missing, unreadable, or has no rest pose, `CharacterArt` is empty and every slot shows the τ glyph
+naming one is never silently overridden; a value that is no usable path (a
+quoted Windows path, say) names nothing, and the log says so once. With no
+pack, or with one that is missing, unreadable, refused, or has no rest pose,
+`CharacterArt` is empty and every slot shows the τ glyph
 (today's plain τ in the greeting places, the brand τ in About and on first
-launch). A pose the pack lacks falls back the same way. Images are decoded the
-first time a pose shows, never on the start-up path.
+launch). A pose the pack lacks, or whose image can't be read, falls back the
+same way. Images are decoded the first time a pose shows, never on the
+start-up path.
 
 **Settings → Theme → Add character pack…** puts a pack into the data folder:
 choose the pack's folder, or a zip of it, either holding the pack itself or one
-directory that does. `CharacterPacks` takes only the pack's own files (plain
-names, no subdirectories, at most 64 files and 32 MB), decodes every pose, and
-only then replaces the pack there; a pack that fails leaves the old one in
-place and says why. Views made after that show the character; the ones already
+directory that does. The copy runs off the event thread. `CharacterPacks`
+takes only the pack's own files (plain names, no subdirectories, no links, at
+most 64 files and 32 MB), decodes every pose, and only then replaces the pack
+there, one pack at a time; a pack that fails, or a replace that fails, leaves
+the old one in place and says why. Views made after that show the character; the ones already
 on screen keep the glyph until Tau restarts, and the dialog says so. While the
 property or the environment names a pack, that one stays in use and the
 dialog says that too. Uninstalling Tau leaves the data folder, and so the

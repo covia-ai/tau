@@ -2,6 +2,8 @@ package tau.ui.character;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -13,6 +15,8 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -23,9 +27,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The data folder's character pack: found when nothing names another, a named
- * one winning even when broken, and Add character pack copying a folder or a
- * zip in only when it is a readable pack, never anything outside it. Stand-in
- * shapes only; the real art is never in this repository.
+ * one winning even when broken and a name that is no path naming nothing, and
+ * Add character pack copying a folder or a zip in only when it is a readable
+ * pack, never anything outside it, and keeping the old pack when anything
+ * fails. Stand-in shapes only; the real art is never in this repository.
  */
 class CharacterPacksTest {
 
@@ -79,9 +84,7 @@ class CharacterPacksTest {
 		zip(folder, "tau-character/", zip, null);
 		assertTrue(CharacterPacks.install(zip, home).present());
 		assertTrue(CharacterArt.find(null, null, home).present());
-		try (var files = Files.list(home)) {
-			assertEquals(1, files.count(), "nothing left over beside the pack");
-		}
+		assertNothingAside(home);
 	}
 
 	@Test
@@ -102,16 +105,12 @@ class CharacterPacksTest {
 		Path noRest = dir.resolve("no-rest");
 		pack(noRest);
 		Files.writeString(noRest.resolve(CharacterArt.INDEX), "{\"poses\": {\"thinking\": {\"base\": \"thinking.png\"}}}");
-		try (var logs = tau.ExpectedLogs.warn(CharacterArt.class, "The character pack has no rest pose")) {
-			assertThrows(CharacterPacks.NotAPack.class, () -> CharacterPacks.install(noRest, home));
-		}
+		assertThrows(CharacterPacks.NotAPack.class, () -> CharacterPacks.install(noRest, home));
 
 		Path badImage = dir.resolve("bad-image");
 		pack(badImage);
 		Files.writeString(badImage.resolve("thinking.png"), "not a png");
-		try (var logs = tau.ExpectedLogs.warn(CharacterArt.class, "Could not read the thinking pose")) {
-			assertThrows(CharacterPacks.NotAPack.class, () -> CharacterPacks.install(badImage, home), "every pose is decoded first");
-		}
+		assertThrows(CharacterPacks.NotAPack.class, () -> CharacterPacks.install(badImage, home), "every pose is decoded first");
 
 		// A zip that tries to write outside the pack: the stray entry is never written.
 		Path evil = dir.resolve("evil.zip");
@@ -120,9 +119,167 @@ class CharacterPacksTest {
 		assertFalse(Files.exists(home.resolve("escaped.txt")));
 		assertFalse(Files.exists(dir.resolve("escaped.txt")));
 
+		// A name Windows can't hold is a bad pack there, never an unchecked failure; elsewhere it is a file like any.
+		Path oddName = dir.resolve("odd-name.zip");
+		zip(good, "", oddName, "rest?.png");
+		boolean refused = false;
+		try {
+			CharacterPacks.install(oddName, home);
+		} catch (CharacterPacks.NotAPack e) {
+			refused = true;
+		}
+		if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows")) assertTrue(refused);
+		CharacterPacks.install(good, home);
+
 		assertEquals(before, Files.readString(index), "the pack there is untouched");
-		try (var files = Files.list(home)) {
-			assertEquals(1, files.count(), "no staging left behind");
+		assertNothingAside(home);
+	}
+
+	@Test
+	void aPackNamingAFileOutsideItselfIsRefused() throws IOException {
+		Path home = dir.resolve("home");
+		Path good = dir.resolve("good");
+		pack(good);
+		CharacterPacks.install(good, home);
+		Path index = CharacterArt.folderIn(home).resolve(CharacterArt.INDEX);
+		String before = Files.readString(index);
+
+		// A real image outside the pack, so only the refusal keeps it from being read.
+		Path outside = dir.resolve("outside");
+		pack(outside);
+		Path image = outside.resolve("rest.png").toAbsolutePath();
+		assertNotNull(CharacterArt.decodeImage(image), "the image outside is a readable one");
+		for (String name : List.of(image.toString(), "../outside/rest.png", "..\\outside\\rest.png", "..")) {
+			for (boolean asEye : List.of(false, true)) {
+				Path evil = dir.resolve("evil");
+				pack(evil);
+				String n = json(name);
+				Files.writeString(evil.resolve(CharacterArt.INDEX), asEye
+					? "{\"poses\": {\"rest\": {\"base\": \"rest.png\", \"eyes\": [{\"box\": [0, 0, 1, 1], \"sprite\": " + n + "}]}}}"
+					: "{\"poses\": {\"rest\": {\"base\": " + n + "}}}");
+				try (var logs = tau.ExpectedLogs.warn(CharacterArt.class, "Could not read the character pack")) {
+					assertSame(CharacterArt.NONE, CharacterArt.load(evil), name + " is refused when the pack loads");
+				}
+				assertThrows(CharacterPacks.NotAPack.class, () -> CharacterPacks.install(evil, home), name + " is refused when it is added");
+			}
+		}
+		assertEquals(before, Files.readString(index), "the pack there is untouched");
+		assertNothingAside(home);
+
+		// Network and drive names are refused from the name alone, before anything is opened.
+		for (String name : List.of("\\\\server\\share\\rest.png", "//server/share/rest.png", "C:rest.png", "C:\\rest.png",
+			"/rest.png", "rest.png:hidden", "sub/rest.png", ".", "", " ")) {
+			assertNull(CharacterArt.fileIn(dir, name), name);
+		}
+		assertEquals(dir.toAbsolutePath().normalize().resolve("rest.png"), CharacterArt.fileIn(dir, "rest.png"));
+	}
+
+	@Test
+	void anImageLargerThanTheCapIsRefused() throws IOException {
+		Path home = dir.resolve("home");
+		Path fits = dir.resolve("fits");
+		pack(fits);
+		strip(fits.resolve("rest.png"), CharacterArt.MAX_SIDE);
+		assertTrue(CharacterPacks.install(fits, home).present(), "an image at the cap is taken");
+		String before = Files.readString(CharacterArt.folderIn(home).resolve(CharacterArt.INDEX));
+
+		// One pixel more decodes as easily, so only the size read from its header refuses it.
+		Path large = dir.resolve("large");
+		pack(large);
+		Files.writeString(large.resolve(CharacterArt.INDEX), "{\"poses\": {\"rest\": {\"base\": \"wide.png\"}}}");
+		strip(large.resolve("wide.png"), CharacterArt.MAX_SIDE + 1);
+		assertThrows(CharacterPacks.NotAPack.class, () -> CharacterPacks.install(large, home));
+		try (var logs = tau.ExpectedLogs.warn(CharacterArt.class, "Could not read the rest pose")) {
+			assertNull(CharacterArt.load(large).pose("rest"), "and a named pack shows the glyph for it");
+		}
+		assertEquals(before, Files.readString(CharacterArt.folderIn(home).resolve(CharacterArt.INDEX)));
+	}
+
+	@Test
+	void aValueThatIsNoUsablePathNamesNoPack() throws IOException {
+		Path home = dir.resolve("home");
+		pack(CharacterArt.folderIn(home));
+		Path named = dir.resolve("named");
+		pack(named);
+		// A NUL is no path on any system, as a quoted path is none on Windows.
+		try (var p = tau.ExpectedLogs.warn(CharacterArt.class, CharacterArt.PROPERTY);
+			var e = tau.ExpectedLogs.warn(CharacterArt.class, CharacterArt.ENV)) {
+			assertSame(CharacterArt.NONE, CharacterArt.find("bad\0", null, null), "nothing named, and no data folder");
+			assertTrue(CharacterArt.find(null, "bad\0", home).present(), "the data folder's pack, as when nothing is named");
+			assertTrue(CharacterArt.find("bad\0", named.toString(), home).present(), "the environment's pack");
+		}
+	}
+
+	@Test
+	void aFailedReplaceKeepsTheOldPack() throws IOException {
+		Path home = dir.resolve("home");
+		Path first = dir.resolve("first");
+		pack(first);
+		CharacterPacks.install(first, home);
+		Path index = CharacterArt.folderIn(home).resolve(CharacterArt.INDEX);
+		String before = Files.readString(index);
+
+		Path second = dir.resolve("second");
+		pack(second);
+		Files.writeString(second.resolve(CharacterArt.INDEX), "{\"version\": 2, \"poses\": {\"rest\": {\"base\": \"rest.png\"}}}");
+		assertThrows(IOException.class, () -> CharacterPacks.install(second, home, (from, to) -> {
+			throw new IOException("the disk is full");
+		}));
+		assertEquals(before, Files.readString(index), "the old pack is back in place");
+		assertTrue(CharacterArt.find(null, null, home).present());
+		assertNothingAside(home);
+	}
+
+	@Test
+	void aLinkedFolderIsNotFollowed() throws IOException {
+		Path home = dir.resolve("home");
+		Path elsewhere = dir.resolve("elsewhere");
+		pack(elsewhere);
+		Path download = Files.createDirectories(dir.resolve("download"));
+		Path link = download.resolve("tau-character");
+		linkFolder(link, elsewhere);
+		try {
+			assertThrows(CharacterPacks.NotAPack.class, () -> CharacterPacks.install(download, home),
+				"the pack behind the link is not taken");
+			assertFalse(Files.exists(CharacterArt.folderIn(home)));
+		} finally {
+			Files.delete(link);
+		}
+	}
+
+	/** The pack is alone in the data folder: no staging and no set-aside copy left. */
+	private static void assertNothingAside(Path home) {
+		assertFalse(Files.exists(home.resolve("." + CharacterArt.FOLDER + "-new")), "no staging left behind");
+		assertFalse(Files.exists(home.resolve("." + CharacterArt.FOLDER + "-old")), "no old pack left aside");
+	}
+
+	/** {@code s} as a JSON string. */
+	private static String json(String s) {
+		return "\"" + s.replace("\\", "\\\\") + "\"";
+	}
+
+	/** A plain image {@code width} px wide and one high: small to write, quick to decode. */
+	private static void strip(Path to, int width) throws IOException {
+		BufferedImage b = new BufferedImage(width, 1, BufferedImage.TYPE_INT_ARGB);
+		ImageIO.write(b, "png", to.toFile());
+	}
+
+	/** A link to the folder {@code target}: a symbolic link, or on Windows without the right to make one, a junction. */
+	private static void linkFolder(Path link, Path target) throws IOException {
+		try {
+			Files.createSymbolicLink(link, target.toAbsolutePath());
+			return;
+		} catch (IOException | UnsupportedOperationException e) {
+			if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows")) throw e;
+		}
+		Process p = new ProcessBuilder("cmd", "/c", "mklink", "/J", link.toString(), target.toAbsolutePath().toString())
+			.redirectErrorStream(true).start();
+		p.getInputStream().transferTo(OutputStream.nullOutputStream());
+		try {
+			assertEquals(0, p.waitFor(), "the junction is made");
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IOException(e);
 		}
 	}
 
