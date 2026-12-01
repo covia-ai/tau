@@ -102,7 +102,9 @@ public final class Diagnostics {
 	/** {@code text} with every secret shape replaced: what may leave this computer in a bug report. */
 	public static String redact(String text) {
 		if (text == null) return "";
-		String out = KeyShapes.mask(text);
+		String home = System.getProperty("user.home");
+		String out = (home != null && home.length() > 1) ? text.replace(home, "~") : text;
+		// The rights a refusal lists cut, and every key shape (KeyShapes) masked.
 		out = tau.ui.Problems.clean(out);
 		for (Pattern p : SECRETS) {
 			out = p.matcher(out).replaceAll(m -> {
@@ -113,8 +115,6 @@ public final class Diagnostics {
 				return "•••";
 			});
 		}
-		String home = System.getProperty("user.home");
-		if (home != null && home.length() > 1) out = out.replace(home, "~");
 		return out;
 	}
 
