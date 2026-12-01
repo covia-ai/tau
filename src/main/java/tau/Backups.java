@@ -17,8 +17,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Snapshots of the data store (docs/SECURITY.md, "Backups"): taken before a
- * new build first opens the store, which is when a schema upgrade runs; before
- * relaunching into a new build; and when the owner asks (Back up now). Each is
+ * new build first opens the store, which is when a schema upgrade runs, and
+ * when the owner asks (Back up now). Each is
  * a folder under {@code backups/} holding the encrypted store and what opening
  * it needs, and the last {@value #KEEP} are kept. The plaintext passphrase and
  * the token files are never copied.

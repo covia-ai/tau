@@ -26,6 +26,14 @@ public final class BuildInfo {
 		return value("covia");
 	}
 
+	/**
+	 * When this build was made, which tells two builds of one version apart;
+	 * a copy of the same jar keeps it.
+	 */
+	public static String built() {
+		return value("built");
+	}
+
 	private static String value(String key) {
 		String v = PROPERTIES.getProperty(key);
 		// An unfiltered placeholder means the resource was not processed by Maven.

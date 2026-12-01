@@ -155,9 +155,8 @@ legacy mode.
 
 `Backups` snapshots the data store into `backups/<date>-<reason>/` in the data
 folder: before a new build first opens the store (when any schema upgrade
-runs, with the store still closed; a build is known by its version and, from
-a jar, the jar's size and time, recorded in `last-build`), before relaunching into a new build, and
-when the owner chooses *Back up now* (*Settings → General → Data store*). A
+runs, with the store still closed; a build is known by its version and when
+it was built, recorded in `last-build`), and when the owner chooses *Back up now* (*Settings → General → Data store*). A
 snapshot holds `venue.etch`, `identity.enc`, `vault.salt` and the plain
 settings files. It never holds `unlock.passphrase`, `tool-token.json`,
 `operator-token.json` or `keys.enc`, so opening a snapshot takes the
@@ -174,7 +173,7 @@ snapshots; back them up separately if they matter.
 3. Copy the snapshot's files into the data folder.
 4. Start Tau and open it with the passphrase, or the recovery phrase.
 
-A snapshot taken while Tau ran (*Back up now*, before a relaunch) restores like
+A snapshot taken while Tau ran (*Back up now*) restores like
 a store that was not closed cleanly: Tau checks and rebuilds it at the first
 start ([LAUNCH.md](LAUNCH.md#when-the-store-was-not-closed-cleanly)).
 Keep the moved-aside files until the restored data is verified.

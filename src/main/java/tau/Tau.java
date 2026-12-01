@@ -725,7 +725,6 @@ public final class Tau {
 			return Relaunch.start(configPath, options).toHandle();
 		}
 		Path staged = Relaunch.stage(jar, config.home());
-		backUp("before-relaunch");
 		log.info("Relaunching: starting a new " + APP_NAME + " from {} with {}", staged, options);
 		return Relaunch.start(staged, configPath, options).toHandle();
 	}
@@ -3278,19 +3277,11 @@ public final class Tau {
 
 	/**
 	 * Which build this is, for knowing when a new one first opens the store:
-	 * the version and, when running from a jar, the jar's size and time, so two
-	 * builds with the same version string still count as different.
+	 * the version and when it was built, so two builds of one version count as
+	 * different and the copy a relaunch runs counts as the same build.
 	 */
 	static String buildId() {
-		Path jar = Relaunch.runningJar();
-		try {
-			if (jar != null && Files.isRegularFile(jar)) {
-				return BuildInfo.version() + "+" + Files.size(jar) + "-" + Files.getLastModifiedTime(jar).toMillis();
-			}
-		} catch (IOException e) {
-			// the version alone
-		}
-		return BuildInfo.version();
+		return BuildInfo.version() + "+" + BuildInfo.built();
 	}
 
 	/** The configuration file this instance runs with. */

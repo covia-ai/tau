@@ -39,6 +39,9 @@
 		<maven.compiler.release>25</maven.compiler.release>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+		<!-- When this build was made, for tau/build.properties: resource filtering
+		     does not read maven.build.timestamp directly. -->
+		<tau.built>${maven.build.timestamp}</tau.built>
 
 		<!-- Covia venue runtime. Releases resolve from Maven Central; a SNAPSHOT
 		     (the current develop line) needs ../covia installed locally with
