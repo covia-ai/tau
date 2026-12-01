@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.file.Files;
@@ -95,6 +97,13 @@ class TakeoverTest {
 		assertTrue(asked.await(10, TimeUnit.SECONDS), "the running instance was asked to shut down");
 		assertTrue(Takeover.waitUntilDown(port, 15_000), "the instance stopped answering");
 		assertFalse(Takeover.isRunning(port));
+	}
+
+	@Test
+	void aListenerThatNeverAnswersHoldsThePort() throws Exception {
+		try (ServerSocket silent = new ServerSocket(0, 50, InetAddress.ofLiteral("127.0.0.1"))) {
+			assertTrue(Takeover.isRunning(silent.getLocalPort()), "an accepted connection is something running");
+		}
 	}
 
 	@Test

@@ -103,8 +103,10 @@ Unresolved god checks are logged and shown; they do not by themselves abort laun
 ## Taking over a running instance
 
 Two processes cannot share the store. `Takeover` checks the configured port
-before the UI opens and again before venue launch. Any HTTP response counts
-as occupied, including an authentication refusal.
+before the UI opens and again before venue launch. An accepted connection
+counts as occupied, whether or not an answer follows: an authentication
+refusal, or a request still on its way from a newcomer busy starting up, is
+no sign that nothing is there.
 
 A returning owner can authorise takeover; a new installation cannot, because
 it does not hold the incumbent's seed. After unlock, the newcomer identifies

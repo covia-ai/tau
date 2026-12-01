@@ -3,6 +3,9 @@ package tau;
 import static tau.Tau.APP_NAME;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -39,14 +42,14 @@ import convex.core.util.JSON;
  * to shut down over the venue's own HTTP surface (the {@code brightside:shutdown}
  * operation), waits for it to release the store, and then starts its own venue.
  *
- * <p><b>Detection.</b> Tau's venue is private: public access is disabled,
- * so {@code /api/v1/status} answers {@code 401} to a stranger. Any HTTP answer on
- * the loopback port therefore means <em>something</em> is running; only a refused
- * or timed-out connection means nothing is. (Treating only {@code 200} as
- * "running" made a private instance invisible, and the newcomer died on the
- * store lock with no takeover offered.) What it is — a Tau, which store
- * it holds, which process — is learnt with {@link #identify} once the key is in
- * hand, from {@code brightside:info}.
+ * <p><b>Detection.</b> Whether anything is running is asked of the loopback
+ * port itself: a connection accepted means <em>something</em> holds it; only a
+ * refused or timed-out connection means nothing does. Waiting for an HTTP answer
+ * would miss instances: Tau's venue is private, so {@code /api/v1/status}
+ * answers {@code 401} to a stranger, and the first HTTP request a process makes
+ * can take it seconds on a busy computer before anything is sent. What is
+ * running — a Tau, which store it holds, which process — is learnt with
+ * {@link #identify} once the key is in hand, from {@code brightside:info}.
  *
  * <p><b>Auth.</b> Shutdown is venue-operator only. The newcomer unlocks the same
  * encrypted identity seed, then mints a short-lived <em>venue-signed</em> token
@@ -66,6 +69,7 @@ import convex.core.util.JSON;
 public final class Takeover {
 
 	private static final Logger log = LoggerFactory.getLogger(Takeover.class);
+	private static final InetAddress LOOPBACK = InetAddress.ofLiteral("127.0.0.1");
 	private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(2);
 	private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
 	private static final long TOKEN_SECONDS = 300;
@@ -74,7 +78,7 @@ public final class Takeover {
 	private static final String OP_INFO = "v/ops/brightside/info";
 	private static final String OP_SHUTDOWN = "v/ops/brightside/shutdown";
 
-	/** One client for every probe: {@link #waitUntilDown} polls, and a client per poll is a thread per poll. */
+	/** One client for every request: a client per request is a thread per request. */
 	private static final HttpClient CLIENT = HttpClient.newBuilder().connectTimeout(PROBE_TIMEOUT).build();
 
 	private Takeover() {
@@ -135,12 +139,16 @@ public final class Takeover {
 	}
 
 	/**
-	 * True if a venue is answering on the loopback port — with <em>any</em> HTTP
-	 * status. A private venue answers {@code 401} to an anonymous probe, and that
-	 * is still an answer.
+	 * True if something accepts a connection on the loopback port, whether or
+	 * not it would answer, or answer in time.
 	 */
 	public static boolean isRunning(int port) {
-		return probe(port) != null;
+		try (Socket socket = new Socket()) {
+			socket.connect(new InetSocketAddress(LOOPBACK, port), (int) PROBE_TIMEOUT.toMillis());
+			return true;
+		} catch (IOException e) {
+			return false; // refused or timed out: nothing is listening
+		}
 	}
 
 	/**
@@ -233,7 +241,7 @@ public final class Takeover {
 		log.info("The running instance on port {} accepted the shutdown request", port);
 	}
 
-	/** Polls until the instance stops answering, or the timeout elapses. */
+	/** Polls until nothing accepts a connection on the port, or the timeout elapses. */
 	public static boolean waitUntilDown(int port, long timeoutMillis) {
 		long deadline = System.currentTimeMillis() + timeoutMillis;
 		while (System.currentTimeMillis() < deadline) {
@@ -335,7 +343,7 @@ public final class Takeover {
 		return AKeyPair.create(seed);
 	}
 
-	/** The venue's answer on the port, or null when nothing is listening (or not ready). */
+	/** The venue's answer on the port, or null when there is none in time. */
 	private static Probe probe(int port) {
 		try {
 			HttpRequest request = HttpRequest.newBuilder(URI.create(base(port) + "/api/v1/status"))
@@ -351,7 +359,7 @@ public final class Takeover {
 			}
 			return new Probe(response.statusCode(), body);
 		} catch (Exception e) {
-			return null; // nothing listening / not ready
+			return null; // nothing listening, or no answer yet
 		}
 	}
 
