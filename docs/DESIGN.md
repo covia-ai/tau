@@ -32,7 +32,8 @@ failure it is given: what happened, what to try, and where its log line is,
 with the raw text behind *Details*. A refusal names only the refused ability
 and resource, never the caller's other rights, and anything shaped like a key
 is masked. Raw exception text never goes into a chat, a dialog, or a toast by
-itself.
+itself; the words Tau's own checks write for the owner ("That name is already
+in use.") are shown as written.
 
 Settings pages show controls, not introductory essays. Place an explanation
 beside the control it explains. Keep a visible warning when someone needs to
