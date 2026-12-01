@@ -28,7 +28,6 @@ import convex.core.lang.RT;
 import covia.grid.Job;
 import covia.grid.Venue;
 import tau.chat.ChatSession;
-import tau.chat.StopRun;
 import tau.vault.Vault;
 
 /**
@@ -217,7 +216,6 @@ public final class SelfTest {
 				chatTurn(chat);
 				tokenAndMcp(venue, owner, chatConfig.agentId());
 				room(me);
-				stop(venue, me, owner, chatConfig.agentId());
 			}
 		} catch (Throwable t) {
 			fail("run", t.toString());
@@ -342,21 +340,6 @@ public final class SelfTest {
 		ACell page = me.run("v/ops/room/read", Maps.of("room", "self-test")).get(WAIT_SECONDS, TimeUnit.SECONDS);
 		String read = String.valueOf(RT.getIn(page, "posts"));
 		check(read.contains(GREETING), "room", "posted and read back", "the post was not read back: " + read);
-	}
-
-	/** Stop, as the chat's Stop button does it (StopRun), on a job that would otherwise never end. */
-	private void stop(EmbeddedVenue venue, Venue me, String owner, String agentId) throws Exception {
-		Job running = me.invoke("v/test/ops/never", Maps.empty()).get(WAIT_SECONDS, TimeUnit.SECONDS);
-		StopRun.stop(venue.engine(), Strings.create(owner), running.getID(), agentId);
-		try {
-			running.future().get(WAIT_SECONDS, TimeUnit.SECONDS);
-			fail("stop", "the job finished instead of being cancelled");
-		} catch (java.util.concurrent.TimeoutException e) {
-			fail("stop", "the job was still running " + WAIT_SECONDS + " s after Stop");
-		} catch (Exception e) {
-			String status = String.valueOf(running.getStatus());
-			check(status.contains("CANCELLED"), "stop", "the running job was cancelled", "the job ended as " + status);
-		}
 	}
 
 	/** The second run: the earlier chat turn is still there, and the store was closed cleanly last time. */

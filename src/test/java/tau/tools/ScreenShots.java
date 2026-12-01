@@ -170,35 +170,10 @@ public final class ScreenShots {
 				shoot(window, out, mode, e.getKey(), size);
 			}
 		}
-		// Trust and recovery: Stop, the Developer tab, Back up now, an agent's caps, and a change waiting for approval.
+		// Trust and recovery: the Developer tab and Back up now.
 		if ("trust".contains(filter) || filter.startsWith("trust")) {
-			screens.dialog(out.resolve(mode).resolve("trust-stop-confirm.png"), () -> {
-				tau.ui.chat.ChatPanel chat = (tau.ui.chat.ChatPanel) Screens.field(window, "chatPanel");
-				Object ask = Screens.field(chat, "askToStop");
-				((java.util.function.BooleanSupplier) ask).getAsBoolean();
-				return null;
-			});
 			for (Dimension size : SIZES) {
 				screens.resize(size);
-				screens.home();
-				screens.stageBeat("WORKING");
-				Object chat = Screens.field(window, "chatPanel");
-				Object bubble = Screens.field(chat, "thinkingBubble");
-				Method summary = bubble.getClass().getDeclaredMethod("setSummary", String.class);
-				summary.setAccessible(true);
-				Screens.onEdt(() -> {
-					summary.invoke(bubble, "Stopping…");
-					return null;
-				});
-				Thread.sleep(500);
-				shoot(window, out, mode, "trust-stopping", size);
-				screens.endStage();
-				Screens.onEdt(() -> {
-					((tau.ui.chat.ChatPanel) chat).appendSystem("Stopped. Steps already finished keep their results.");
-					return null;
-				});
-				Thread.sleep(500);
-				shoot(window, out, mode, "trust-stopped", size);
 				screens.settings("DEVELOPER");
 				Thread.sleep(2500);
 				shoot(window, out, mode, "trust-developer", size);

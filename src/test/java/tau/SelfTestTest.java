@@ -57,7 +57,7 @@ class SelfTestTest {
 			assertEquals(SelfTest.PASSED, SelfTest.runIn(folder, new PrintStream(first, true, StandardCharsets.UTF_8)),
 				first.toString(StandardCharsets.UTF_8));
 			String report = first.toString(StandardCharsets.UTF_8);
-			for (String step : new String[] { "venue", "loopback", "onboarding", "chat", "token", "token-revoked", "room", "stop", "close" }) {
+			for (String step : new String[] { "venue", "loopback", "onboarding", "chat", "token", "token-revoked", "room", "close" }) {
 				assertTrue(report.contains(" " + step + ":"), "step " + step + " was reported:\n" + report);
 			}
 

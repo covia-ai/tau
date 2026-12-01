@@ -268,8 +268,7 @@ free port, so a Tau already running is never touched:
   does, onboarding with the
   offline echo bot saves an identity, one chat turn round-trips, a read-only
   named token lists tools over MCP and is refused once revoked, a room post is
-  read back, Stop (`StopRun`) cancels a job that would never end, and the
-  venue closes.
+  read back, and the venue closes.
 - **Second run, in the same folder:** the store unlocks without a repair, so
   it was closed cleanly, and the first run's chat turn is still there.
 
