@@ -170,14 +170,16 @@ mvn test      # boots real venues, headless; no API key needed
 mvn package   # → target/tau.jar
 ```
 
-CI builds and tests every push and pull request on each platform and
-architecture in the table above, runs the jar's self-test, renders every
-screen at four window sizes in dark and light with the screenshot harness
-(kept as artefacts), and scans the shipped dependencies for known
-vulnerabilities and the whole history for committed secrets
-(`.github/workflows/ci.yml`). Images other than
-the app icon, the Lucide icons and the documentation screenshots fail CI
-until they are added to `packaging/allowed-images.txt`.
+CI builds and tests every push on Linux, runs the jar's self-test and scans
+the whole history for committed secrets (`.github/workflows/ci.yml`). Images
+other than the app icon, the Lucide icons and the documentation screenshots
+fail CI until they are added to `packaging/allowed-images.txt`. A release or
+QA build, started by a version tag or by running the workflows by hand, also
+builds and tests on each platform and architecture in the table above,
+renders every screen at four window sizes in dark and light with the
+screenshot harness (kept as artefacts), scans the shipped dependencies for
+known vulnerabilities (`.github/workflows/platforms.yml`) and builds the
+installers.
 
 Branch from `develop` and PR into it. [AGENTS.md](AGENTS.md) is the short
 guide for anyone — human or AI — working here; read it and
