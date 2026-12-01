@@ -16,6 +16,8 @@ import javax.swing.JRootPane;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
+import tau.ui.components.Theme;
+
 /**
  * The sparks of a task (v16): at most three, never more. One flies in from
  * your message when a request starts and the gloves catch it; one flies out
@@ -103,9 +105,9 @@ public final class Sparks {
 			Graphics2D g2 = (Graphics2D) g.create();
 			try {
 				g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+				Color glow = Theme.sparkGlow();
 				g2.setPaint(new RadialGradientPaint(new Point2D.Double(x, y), r, new float[] { 0f, 0.25f, 1f },
-					new Color[] { new Color(255, 255, 255, Math.round(255 * fade)),
-						new Color(0xC8, 0xBA, 0xFF, Math.round(200 * fade)), new Color(0x8D, 0x99, 0xFC, 0) }));
+					new Color[] { Theme.fade(Theme.sparkCore(), fade), Theme.fade(glow, 200 / 255f * fade), Theme.fade(glow, 0) }));
 				g2.fill(new java.awt.geom.Ellipse2D.Double(x - r, y - r, 2 * r, 2 * r));
 			} finally {
 				g2.dispose();
