@@ -26,7 +26,10 @@ room starts and ends.
 A wait is the blocking read. It answers at once with any posts after the
 number it is given; otherwise it holds until the next post arrives or its
 timeout passes. A participant loops on it from the last post it saw, or from
-its own post's number. An agent's wait holds its turn while it waits. A wait
+its own post's number, or -1 when it read the room empty; a wait given no
+number waits for the room's next post as of the wait, which skips any post
+made between a reader's read and its wait, so a reader that has read the room
+passes the end of its read minus 1. An agent's wait holds its turn while it waits. A wait
 longer than the agent's tool-call limit, an hour for Tau's agents, carries on
 as a job that wakes the agent when it answers. Either way a room reaches an
 agent only when the agent asked, or through its owner's notify target.
@@ -46,7 +49,8 @@ Rights are capabilities on `x/room/<name>`, or on `x/room` for every room:
 Moderating takes being the owner and a request carrying `admin/room`, so a
 token of the owner's moderates only if it was given that ability. A user acting
 in person holds every right in their own namespace, so they may read and post
-in any room, and moderate their own.
+in any room, and moderate the rooms they made themselves: a room one of their
+agents made is the agent's.
 
 A room's public rights, `read` and `post`, let anyone do those things through
 the room's operations, without a capability of their own. Reading `x/room`
@@ -90,3 +94,31 @@ agent of the owner's instead has an envoy ([REMOTE_AGENTS.md](REMOTE_AGENTS.md))
   as a source, so the venue stands in as its caller until Covia supports an
   adapter as a message's source
   ([covia#724](https://github.com/covia-ai/covia/issues/724)).
+
+## The Rooms screen
+
+The owner reads and posts in rooms on the Rooms screen (sidebar, ⌘⇧R, View →
+Rooms, and each room under # in the palette; File → New room). It acts as
+whoever Tau acts as, the owner or the operator, and follows a switch between
+them. It reads `x/room` in person, so it lists every room on the venue, and
+follows the open room with one in-process wait at a time, which leaves no job
+and ends when the owner leaves the screen. Waits made as ordinary invocations
+are jobs, which the room's details and its loop banner offer to show in Jobs or
+cancel.
+
+Room settings, pruning and deleting are offered only in rooms the acting
+principal made itself, as only there the venue allows them; a room one of its
+agents made names that agent as its owner. They are in the room's details,
+which dock beside the room only on a wide window, and in the room's menu at
+any width.
+
+Everything others wrote (posts, descriptions, token names, notifications) is
+shown as plain text: never HTML, no live links, and hidden characters such as
+a right-to-left override shown as markers (‹RLO›), while copying keeps the
+text as posted. A post's author line comes from its record (`from`, and `via`
+for a token), never from its text. Posts fold after twelve lines. Six
+alternating posts by two participants within three minutes raise a banner
+from which the owner can cancel recorded waits, stop telling the room's
+agent, or turn off public posting. Notifications are grouped, at most one a
+minute per room, what a minute held back told when it ends, and only for rooms
+you or your agents own or you have posted in.

@@ -94,6 +94,17 @@ public final class ChatPanel extends JPanel {
 
 		/** Stop what the agent is doing now, interrupting its running step, and free it for the next message. */
 		void stopAgent(String agentId);
+
+		/**
+		 * Stores {@code value} in your encrypted store as {@code name}, or under a
+		 * free name beside it when {@code name} holds another value: a secret
+		 * already stored is never replaced. Called off the event thread.
+		 *
+		 * @return the name it is stored as, or null when it couldn't be stored
+		 */
+		default String storeNewSecret(String name, String value) {
+			return null;
+		}
 	}
 
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ChatPanel.class);
@@ -125,7 +136,8 @@ public final class ChatPanel extends JPanel {
 	private String agentName = EmptyChatState.DEFAULT_NAME;
 	private boolean startingUp;
 
-	private final TextArea input = new TextArea(1, 20).placeholder(composerHint(EmptyChatState.DEFAULT_NAME));
+	/** The composer; a test reads and writes it as the owner would. */
+	final TextArea input = new TextArea(1, 20).placeholder(composerHint(EmptyChatState.DEFAULT_NAME));
 	private final JScrollPane inputScroll;
 	private final JButton send = Buttons.primary("Send");
 	private final JButton modelChip = new JButton();
@@ -141,6 +153,15 @@ public final class ChatPanel extends JPanel {
 	private JTextComponent lastSelectedBubble; // the bubble or step holding the current selection, if any
 	private Component thinkingRow; // assistant progress row while a reply is pending
 	private ThinkingBubble thinkingBubble;
+	/** The character beside the step line while a reply is pending, when there is art for it; else null. */
+	private tau.ui.character.CharacterView figure;
+	/** Agent calls already sparked this turn: one spark out to each, none back. */
+	private int sparked;
+	/** Whether something waits on the owner's decision (the Inbox count): the figure clasps its hands. */
+	private boolean waitingOnYou;
+	/** Told the beat of the turn in flight, for the sidebar's status slot; IDLE when none runs. */
+	private java.util.function.Consumer<tau.ui.character.Presence.Beat> presence = b -> {
+	};
 	private LiveTurn liveTurn; // the turn in flight, built from the agent's live events
 	private ExpandableActivity liveChip; // its steps so far, grown in place
 	private Component liveRow;
@@ -363,6 +384,49 @@ public final class ChatPanel extends JPanel {
 		if (!liveTurn.apply(event, toolLabel)) return;
 		showStatus(liveTurn.status());
 		showLiveSteps();
+		showBeat();
+	}
+
+	/** The beat of the turn in flight, from its phase; waiting on you outranks the rest. */
+	tau.ui.character.Presence.Beat beat() {
+		if (liveTurn == null) return tau.ui.character.Presence.Beat.IDLE;
+		if (waitingOnYou) return tau.ui.character.Presence.Beat.WAITING;
+		return switch (liveTurn.phase()) {
+			case PREPARING -> tau.ui.character.Presence.Beat.NEW_REQUEST;
+			case THINKING -> tau.ui.character.Presence.Beat.THINKING;
+			case WORKING -> tau.ui.character.Presence.Beat.WORKING;
+			case DELEGATING -> tau.ui.character.Presence.Beat.DELEGATING;
+		};
+	}
+
+	/** The figure and the sidebar follow the turn; a new agent call sends one spark out to the step line. */
+	private void showBeat() {
+		tau.ui.character.Presence.Beat b = beat();
+		presence.accept(b);
+		if (figure == null) return;
+		figure.setBeat(b);
+		if (liveTurn != null && liveTurn.delegations() > sparked) {
+			sparked = liveTurn.delegations();
+			tau.ui.character.Sparks.fly(figure, thinkingBubble);
+		}
+	}
+
+	/** Something waits on your decision, or no longer does. */
+	public void setWaitingOnYou(boolean waiting) {
+		if (waitingOnYou == waiting) return;
+		waitingOnYou = waiting;
+		if (liveTurn != null) showBeat();
+	}
+
+	/** Where the beat of the turn in flight goes: the window's status slot. */
+	public void onPresence(java.util.function.Consumer<tau.ui.character.Presence.Beat> listener) {
+		presence = (listener == null) ? b -> {
+		} : listener;
+	}
+
+	/** The figure beside the step line, or null: for tests. */
+	tau.ui.character.CharacterView figure() {
+		return figure;
 	}
 
 	/**
@@ -706,10 +770,92 @@ public final class ChatPanel extends JPanel {
 	 */
 	private void sendDraft(boolean reviewed, Voice.Sent sent) {
 		String text = input.getText().trim();
-		if (text.isEmpty()) return;
+		if (text.isEmpty() || !keyStore.isDone()) return;
+		if (!keyChecked(text)) return;
 		ACell message = voice.message(text, reviewed, sent);
 		input.setText("");
 		deliver(text, message);
+	}
+
+	/** What to do with a message holding a key: store it as a secret, send it anyway, or neither. */
+	enum KeyChoice {
+		STORE, SEND, KEEP
+	}
+
+	/** Asks what to do with a message holding a key; a test answers instead. */
+	java.util.function.Function<tau.KeyShapes.Found, KeyChoice> askAboutKey = this::askAboutKey;
+
+	/**
+	 * The key from the box being stored as a secret, done when there is none:
+	 * nothing is sent until it is, since the key is still in the box.
+	 */
+	CompletableFuture<String> keyStore = CompletableFuture.completedFuture(null);
+
+	/**
+	 * A message with something shaped like a key in it is caught before it is
+	 * sent: it would stay in the conversation and its job records. The owner
+	 * can store it as a secret instead (the message is not sent, and the box
+	 * keeps their words with the secret's name in place of the key:
+	 * {@link #storeKey}), send it anyway, or go back.
+	 *
+	 * @return whether to send the message as it is
+	 */
+	boolean keyChecked(String text) {
+		tau.KeyShapes.Found found = tau.KeyShapes.find(text);
+		if (found == null) return true;
+		KeyChoice choice = askAboutKey.apply(found);
+		if (choice == KeyChoice.SEND) return true;
+		if (choice == KeyChoice.STORE) keyStore = storeKey(found);
+		return false;
+	}
+
+	/**
+	 * Stores the key {@code found} as a secret off the event thread, never
+	 * replacing one already stored; then, on the event thread, puts the
+	 * secret's name in the box in place of the key and says which name it is.
+	 *
+	 * @return the name it is stored as, or null when it couldn't be stored
+	 */
+	private CompletableFuture<String> storeKey(tau.KeyShapes.Found found) {
+		Host h = host;
+		long version = bindingVersion;
+		return CompletableFuture
+			.supplyAsync(() -> (h == null) ? null : h.storeNewSecret(found.secretName(), found.text()),
+				work -> Thread.ofVirtual().start(work))
+			.exceptionally(e -> {
+				log.warn("Could not store a key from the message box: {}", e.toString());
+				return null;
+			})
+			.thenApplyAsync(name -> {
+				if (name != null) {
+					String draft = input.getText();
+					if (draft.contains(found.text())) input.setText(draft.replace(found.text(), "s/" + name).trim());
+				}
+				if (bindingVersion != version) return name;
+				if (name == null) {
+					appendError("Couldn't store that as a secret. Nothing was sent; the message is still in the box.");
+				} else {
+					appendSystem("Kept " + found.kind() + " in your secrets as " + name
+						+ ". Your message wasn't sent; it now names the secret instead of the key."
+						+ (name.equals(found.secretName()) ? ""
+							: " The other secret stored as " + found.secretName() + " is unchanged."));
+				}
+				return name;
+			}, SwingUtilities::invokeLater);
+	}
+
+	private KeyChoice askAboutKey(tau.KeyShapes.Found found) {
+		Object[] options = { "Store it as a secret", "Send anyway", "Go back" };
+		int picked = javax.swing.JOptionPane.showOptionDialog(this, "This message has what looks like " + found.kind()
+			+ " in it (" + found.masked() + ").\nAnything sent stays in the conversation and its job records. Store it "
+			+ "as the secret " + found.secretName() + " instead?\nA different secret already stored under that name is "
+			+ "kept, and this one gets a name beside it.", "Looks like a key", javax.swing.JOptionPane.DEFAULT_OPTION,
+			javax.swing.JOptionPane.WARNING_MESSAGE, null, options, options[0]);
+		return switch (picked) {
+			case 0 -> KeyChoice.STORE;
+			case 1 -> KeyChoice.SEND;
+			default -> KeyChoice.KEEP;
+		};
 	}
 
 	/** Sends {@code text} as the user's next message. */
@@ -777,7 +923,7 @@ public final class ChatPanel extends JPanel {
 					if (sid != null) conversationCommitted.accept(sid);
 				} else {
 					log.warn("Chat send failed", failure);
-					appendError(describe(failure));
+					appendProblem(tau.ui.Problems.describe(failure));
 				}
 				focusInput();
 			}
@@ -847,7 +993,7 @@ public final class ChatPanel extends JPanel {
 			if (failure != null) {
 				Throwable cause = unwrap(failure);
 				log.warn("Queued chat delivery failed", cause);
-				appendError(describe(cause));
+				appendProblem(tau.ui.Problems.describe(cause));
 			} else {
 				conversationCommitted.accept(result.sessionId());
 			}
@@ -904,16 +1050,34 @@ public final class ChatPanel extends JPanel {
 		if (thinkingRow != null) return;
 		hideEmptyState();
 		liveTurn = new LiveTurn();
+		sparked = 0;
 		thinkingBubble = new ThinkingBubble(liveTurn.status(), this::confirmStop);
 		JPanel row = new JPanel(new BorderLayout());
 		row.setOpaque(false);
 		row.setBorder(BorderFactory.createEmptyBorder(4, 2, 4, 2));
-		row.add(thinkingBubble, BorderLayout.WEST);
+		// The full figure beside the step line while the reply runs, when there is art for it.
+		Component yours = column.getComponentCount() > 0 ? column.getComponent(column.getComponentCount() - 1) : null;
+		if (tau.ui.character.CharacterArt.get().present()) {
+			figure = new tau.ui.character.CharacterView(tau.ui.character.CharacterView.FULL_FIGURE);
+			JPanel beside = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 8, 0));
+			beside.setOpaque(false);
+			beside.add(figure);
+			beside.add(thinkingBubble);
+			row.add(beside, BorderLayout.WEST);
+		} else {
+			row.add(thinkingBubble, BorderLayout.WEST);
+		}
 		thinkingRow = row;
 		column.add(row);
 		column.revalidate();
 		scrollToBottom();
 		thinkingBubble.start();
+		showBeat();
+		// One spark in from your message; the gloves catch it.
+		if (figure != null && yours != null) {
+			tau.ui.character.CharacterView f = figure;
+			SwingUtilities.invokeLater(() -> tau.ui.character.Sparks.fly(yours, f));
+		}
 	}
 
 	private void hideThinking() {
@@ -928,6 +1092,8 @@ public final class ChatPanel extends JPanel {
 			thinkingBubble.stop();
 			thinkingBubble = null;
 		}
+		figure = null;
+		presence.accept(tau.ui.character.Presence.Beat.IDLE);
 		if (thinkingRow != null) {
 			column.remove(thinkingRow);
 			thinkingRow = null;
@@ -949,6 +1115,53 @@ public final class ChatPanel extends JPanel {
 	public void appendSystem(String text) {
 		hideEmptyState();
 		column.add(noticeRow(text, Styles.MUTED, false, false));
+		column.revalidate();
+		scrollToBottom();
+	}
+
+	/**
+	 * A failure in the chat: what happened and what to try, where the log
+	 * line is, and the raw text (cleaned) behind Details, never by itself.
+	 */
+	public void appendProblem(tau.ui.Problems.Problem p) {
+		hideEmptyState();
+		JPanel box = new JPanel();
+		box.setLayout(new javax.swing.BoxLayout(box, javax.swing.BoxLayout.Y_AXIS));
+		box.setOpaque(false);
+		box.setName("problem");
+		if (p.calm()) {
+			// A refusal is not a fault: the calm Refused badge and plain text, never the error colour.
+			tau.ui.components.StatusBadge badge = new tau.ui.components.StatusBadge("Refused", "ban",
+				tau.ui.components.Tone.REFUSED);
+			badge.setAlignmentX(Component.LEFT_ALIGNMENT);
+			box.add(badge);
+			// The badge says Refused, so the line starts with what was refused.
+			String what = p.what().startsWith("Refused: ") ? p.what().substring(9) : p.what();
+			SelectableText line = new SelectableText(what + " " + p.tryThis()).small();
+			line.setAlignmentX(Component.LEFT_ALIGNMENT);
+			box.add(line);
+		} else {
+			SelectableText line = new SelectableText(p.what() + " " + p.tryThis()).tone(Styles.ERROR).small().bold();
+			line.setAlignmentX(Component.LEFT_ALIGNMENT);
+			box.add(line);
+		}
+		SelectableText where = new SelectableText(p.where()).muted().small();
+		where.setAlignmentX(Component.LEFT_ALIGNMENT);
+		box.add(where);
+		if (!p.details().isBlank()) {
+			SelectableText details = new SelectableText(p.details()).mono().muted().small();
+			tau.ui.components.Disclosure more = new tau.ui.components.Disclosure(tau.ui.components.Labels.small("Details"),
+				details);
+			more.setName("details");
+			more.setAlignmentX(Component.LEFT_ALIGNMENT);
+			box.add(more);
+		}
+		JPanel row = new JPanel(new BorderLayout());
+		row.setOpaque(false);
+		row.setBorder(BorderFactory.createEmptyBorder(6, 24, 6, 24));
+		row.add(box, BorderLayout.CENTER);
+		row.setAlignmentX(Component.LEFT_ALIGNMENT);
+		column.add(row);
 		column.revalidate();
 		scrollToBottom();
 	}

@@ -151,6 +151,33 @@ enter the venue configuration in memory just before launch and are never
 written to `config.json`; there is no plaintext `venue.key` and no plaintext
 legacy mode.
 
+## Backups
+
+`Backups` snapshots the data store into `backups/<date>-<reason>/` in the data
+folder: before a new build first opens the store (when any schema upgrade
+runs, with the store still closed; a build is known by its version and when
+it was built, recorded in `last-build`), and when the owner chooses *Back up now* (*Settings → General → Data store*). A
+snapshot holds `venue.etch`, `identity.enc`, `vault.salt` and the plain
+settings files. It never holds `unlock.passphrase`, `tool-token.json`,
+`operator-token.json` or `keys.enc`, so opening a snapshot takes the
+passphrase or the recovery phrase, as the store itself does. The last five are
+kept. `skills/`, `files/` and `code/` are outside the store and outside
+snapshots; back them up separately if they matter.
+
+**Restoring a snapshot.**
+
+1. Quit Tau (tray icon → Quit), so nothing holds the store.
+2. Move the current `venue.etch` (and `identity.enc` and `vault.salt`, if
+   restoring those too) aside, out of the data folder, rather than deleting
+   them.
+3. Copy the snapshot's files into the data folder.
+4. Start Tau and open it with the passphrase, or the recovery phrase.
+
+A snapshot taken while Tau ran (*Back up now*) restores like
+a store that was not closed cleanly: Tau checks and rebuilds it at the first
+start ([LAUNCH.md](LAUNCH.md#when-the-store-was-not-closed-cleanly)).
+Keep the moved-aside files until the restored data is verified.
+
 ## Recovery procedure
 
 **What to back up.** The recovery phrase, offline and apart from the computer;
@@ -194,11 +221,17 @@ There is no online recovery service, no escrow and no operator backdoor.
 
 ## Authentication and network exposure
 
-By default the venue binds HTTP to `127.0.0.1`, disables the anonymous public
+By default the venue binds HTTP to `127.0.0.1`, and Covia also opens IPv6
+loopback `::1`; both reach only this computer. It disables the anonymous public
 principal, requires venue authentication for the API and MCP, and, while
 bound to loopback, permits browser Private Network Access preflights so local
 web tooling can reach the authenticated API. Bound to any other address, the
-venue refuses those preflights unless `allowPrivateNetwork` is set. These are defaults: `config.json` overrides the
+venue refuses those preflights unless `allowPrivateNetwork` is set. Browser
+pages may call the venue only from this computer (`corsOrigins` is
+`"loopback"`): Covia's own default answers any web origin, which would let
+any website a person visits read the venue's discovery route
+(`/api/v1/status`, which answers without a key and names the venue, its
+identity and its version). These are defaults: `config.json` overrides the
 venue map, including bind, CORS and authentication. The endpoint is plain
 HTTP; binding beyond loopback needs a TLS boundary and restrictive policy, and
 a reviewer inspects the effective configuration first. Reaching it from
@@ -208,6 +241,12 @@ policy admits, each request still needing a key
 ([CONFIGURATION.md](CONFIGURATION.md#from-another-computer-over-tailscale)).
 
 *Settings → Access* makes two kinds of access, and says which it is making.
+Outside tools get named tokens: *Connect a tool* makes one with a scoped
+preset and gives the tool's settings. Logins, and the *Unrestricted* preset,
+which carry everything the user can do, sit behind *Show advanced options*
+with a warning and a confirmation, and show at once only when a local login is
+already kept. No scoped preset names Claude Code's tools; a preset that can
+hand the assistant work says beside it that the assistant can run commands.
 
 - **A login** is an Ed25519-signed bearer token for the current user or, as an
   advanced option, the venue operator: `iss = aud = <venueDID>`, `sub` the
@@ -293,8 +332,10 @@ actions and route-specific trust remain design work in [TRUST.md](TRUST.md).
   in a trusted desktop session and clear the clipboard after.
 - The seed and derived keys necessarily exist in the running JVM; a debugger,
   a malicious same-user process or a compromised JVM can read them.
-- *Log out* clears the user's UI and session state but leaves the venue
-  running: a session lock, not key erasure. Quit to release in-memory keys.
+- *Log out* and *Lock* clear the user's UI and session state but leave the
+  venue running: a session lock, not key erasure. Named tokens made for outside
+  tools keep working while Tau is locked; revoke one in *Settings → Access* to
+  stop it. Quit to release in-memory keys.
 - Model calls send the assembled context to the chosen provider under its
   terms; a local model avoids that disclosure.
 

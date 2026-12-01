@@ -255,6 +255,8 @@ public final class Tau {
 			System.exit(66); // EX_NOINPUT, as the Covia venue does
 			return;
 		}
+		// A character pack in the data folder, when nothing names another (docs/CHARACTER.md).
+		tau.ui.character.CharacterArt.useDataFolder(config.home());
 		// The look chosen in Settings → Theme (remembered in prefs) wins over config.json's light/dark.
 		Prefs prefs = Prefs.load(config.home());
 		String mode = LAF.effective(prefs.getString(PREF_MODE, config.theme()));
@@ -525,9 +527,20 @@ public final class Tau {
 			EmbeddedVenue v;
 			StoreRepair.Outcome repaired = null;
 			StoreSpace.Compacted compacted = null;
+			// A build that has not opened this store before may upgrade its schema: snapshot it first, closed.
+			Path storeFile = storePath(venueConfig);
+			if (Backups.upgradeDue(config.home(), storeFile, buildId())) {
+				progress("Backing up the data store before upgrading…");
+				try {
+					Backups.snapshot(config.home(), storeFile, "before-" + BuildInfo.version());
+				} catch (IOException e) {
+					log.warn("Could not back up the store before upgrading: {}", e.toString());
+				}
+			}
 			try {
 				if (compacting) compacted = space.compact(storeConfig);
 				v = launchOn(venueConfig, compacted);
+				Backups.opened(config.home(), buildId());
 			} catch (RuntimeException | IOException e) {
 				if (EmbeddedVenue.isNewerStore(e)) {
 					log.error("The store is newer than this build", e);
@@ -1157,6 +1170,11 @@ public final class Tau {
 	}
 
 	// ------------------------------------------------------------------
+	/** A notification from a room, plain text, through the tray when there is one. Event thread. */
+	public void notifyRoom(String text) {
+		if (tray != null) tray.notify(APP_NAME, text);
+	}
+
 	// Integrations (Discord)
 	// ------------------------------------------------------------------
 
@@ -1611,6 +1629,52 @@ public final class Tau {
 		} catch (Exception e) {
 			log.warn("Could not store secret {}: {}", name, e.toString());
 			return false;
+		}
+	}
+
+	/**
+	 * Stores {@code value} in the acting user's encrypted store without
+	 * replacing a secret already there ({@link #keepSecret}): for a key caught
+	 * in a chat message, which need not be the one the owner keeps under that
+	 * name. Blocks while the store is written to disk, so call it off the event
+	 * thread.
+	 *
+	 * @return the name it is stored as, or null when it couldn't be stored
+	 */
+	public String storeNewSecret(String name, String value) {
+		EmbeddedVenue v = venue;
+		if (v == null || !validSecretName(name) || value == null || value.isBlank()) return null;
+		String did = secretsDID(v);
+		if (did == null) return null;
+		try {
+			String stored = keepSecret(v.secrets(did, true), v.secretKey(), name, value.trim());
+			if (stored != null) v.durable();
+			return stored;
+		} catch (Exception e) {
+			log.warn("Could not store secret {}: {}", name, e.toString());
+			return null;
+		}
+	}
+
+	/**
+	 * Keeps {@code value} in {@code store} as {@code name} when that name is
+	 * free or already holds this value, else as the first of {@code name_2},
+	 * {@code name_3}, … that is: a secret already stored is never replaced.
+	 *
+	 * @return the name it is kept as, or null when no valid name is free
+	 */
+	static String keepSecret(covia.venue.SecretStore store, covia.venue.SecretStore.Keys keys, String name, String value) {
+		AString plain = Strings.create(value);
+		for (int n = 1; ; n++) {
+			String candidate = (n == 1) ? name : name + "_" + n;
+			if (!validSecretName(candidate)) return null;
+			AString key = Strings.create(candidate);
+			if (store.storeIfAbsent(key, plain, keys)) return candidate;
+			try {
+				if (plain.equals(store.decrypt(key, keys))) return candidate;
+			} catch (covia.exception.IntegrityException e) {
+				// A record that doesn't open holds something else: keep it, and look further.
+			}
 		}
 	}
 
@@ -3135,6 +3199,18 @@ public final class Tau {
 		});
 	}
 
+	/**
+	 * Copies the character pack at {@code source} (its folder or a zip) into the
+	 * data folder and uses it for every view made from now on; the ones already
+	 * showing keep the glyph until Tau restarts.
+	 */
+	public tau.ui.character.CharacterArt addCharacterPack(Path source) throws IOException {
+		tau.ui.character.CharacterArt art = tau.ui.character.CharacterPacks.install(source, config.home());
+		if (!tau.ui.character.CharacterArt.namedElsewhere()) tau.ui.character.CharacterArt.use(art);
+		log.info("Character pack added to the data folder");
+		return art;
+	}
+
 	/** Force an immediate lattice value compare and refresh the transcript if it changed. */
 	public void refreshNow() {
 		if (!SwingUtilities.isEventDispatchThread()) {
@@ -3225,6 +3301,38 @@ public final class Tau {
 		if (v == null) return;
 		String url = v.url();
 		desktop("open the dashboard", d -> d.browse(URI.create(url)));
+	}
+
+	/**
+	 * Snapshots the running store now ({@link Backups}): flushed first, so the
+	 * copy holds everything saved. Returns the snapshot's folder, or null when
+	 * there is no store to copy. Never on the event thread.
+	 */
+	public Path backUp(String reason) throws IOException {
+		EmbeddedVenue v = venue;
+		if (v != null) v.durable();
+		Path store = storePath(config.venueConfig());
+		if (store == null) return null;
+		return Backups.snapshot(config.home(), store, reason);
+	}
+
+	/** Where snapshots are kept, and how many there are now. */
+	public Path backupsDir() {
+		return Backups.dir(config.home());
+	}
+
+	/**
+	 * Which build this is, for knowing when a new one first opens the store:
+	 * the version and when it was built, so two builds of one version count as
+	 * different and the copy a relaunch runs counts as the same build.
+	 */
+	static String buildId() {
+		return BuildInfo.version() + "+" + BuildInfo.built();
+	}
+
+	/** The configuration file this instance runs with. */
+	public Path configFile() {
+		return configPath;
 	}
 
 	public void openConfigFile() {

@@ -1,0 +1,98 @@
+package tau;
+
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Text shaped like a key: the one list of key shapes. A message holding one is
+ * caught before it is sent into a chat, where it would stay in the
+ * conversation and its job records ({@link #find}); titles, problem details
+ * and diagnostics show every shape masked ({@link #mask}).
+ *
+ * <p>The named shapes are well-known prefixes that almost never occur in
+ * ordinary words, each with the secret it would be stored as; they are both
+ * caught and masked. Catching is conservative on purpose: a miss is the same
+ * as no catch, a false catch costs one question. The broad shapes (short
+ * prefixes, long unbroken runs mixing letters and digits) would stop too many
+ * ordinary messages, so they are masked only.</p>
+ */
+public final class KeyShapes {
+
+	/** Shown in place of a masked key. */
+	public static final String MASK = "•••";
+
+	/** A key found: what kind it looks like, the text itself, and the secret it would be stored as. */
+	public record Found(String kind, String text, String secretName) {
+		/** The key with its middle masked, for saying which text was meant. */
+		public String masked() {
+			return text.length() <= 10 ? MASK : text.substring(0, 6) + "…" + text.substring(text.length() - 2);
+		}
+	}
+
+	private record Shape(String kind, String secretName, Pattern pattern) {
+	}
+
+	/**
+	 * Caught and masked, most specific first. A private key is the whole block,
+	 * from its BEGIN line through the matching END line, or to the end of the
+	 * text when there is none; it comes first so no line of its body is taken
+	 * for another shape.
+	 */
+	private static final List<Shape> NAMED = List.of(
+		new Shape("a private key", "PRIVATE_KEY",
+			Pattern.compile("(?s)-----BEGIN ([A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?)-----(?:.*?-----END \\1-----|.*)")),
+		new Shape("an Anthropic key", "ANTHROPIC_API_KEY", Pattern.compile("\\bsk-ant-[-_A-Za-z0-9]{12,}")),
+		new Shape("an OpenRouter key", "OPENROUTER_API_KEY", Pattern.compile("\\bsk-or-[-_A-Za-z0-9]{12,}")),
+		new Shape("an OpenAI key", "OPENAI_API_KEY", Pattern.compile("\\bsk-(proj-)?[-_A-Za-z0-9]{20,}")),
+		new Shape("a Stripe key", "STRIPE_SECRET_KEY", Pattern.compile("\\b(sk|rk)_(live|test)_[A-Za-z0-9]{16,}")),
+		new Shape("an xAI key", "XAI_API_KEY", Pattern.compile("\\bxai-[-_A-Za-z0-9]{12,}")),
+		new Shape("a Groq key", "GROQ_API_KEY", Pattern.compile("\\bgsk_[-_A-Za-z0-9]{12,}")),
+		new Shape("a Google API key", "GOOGLE_API_KEY", Pattern.compile("\\bAIza[-_A-Za-z0-9]{30,}")),
+		new Shape("an AWS access key", "AWS_ACCESS_KEY_ID", Pattern.compile("\\b(AKIA|ASIA)[0-9A-Z]{16}\\b")),
+		new Shape("a GitHub token", "GITHUB_TOKEN", Pattern.compile("\\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})")),
+		new Shape("a GitLab token", "GITLAB_TOKEN", Pattern.compile("\\bglpat-[-_A-Za-z0-9]{20,}")),
+		new Shape("a Slack token", "SLACK_TOKEN", Pattern.compile("\\bxox[abposr]-[A-Za-z0-9-]{10,}")));
+
+	/** Masked only: the named prefixes at looser lengths, short prefixes, and long mixed runs. */
+	private static final Pattern BROAD = Pattern.compile(
+		"(?:sk|pk|rk)[-_][A-Za-z0-9_\\-]{12,}"
+		+ "|(?:ghp|gho|ghu|ghs|ghr|github_pat|glpat|xox[abprs])[-_][A-Za-z0-9_\\-]{8,}"
+		+ "|(?:AKIA|ASIA)[A-Z0-9]{12,}|AIza[A-Za-z0-9_\\-]{20,}"
+		+ "|(?=[A-Za-z0-9_\\-+/=]*[0-9])(?=[A-Za-z0-9_\\-+/=]*[A-Za-z])[A-Za-z0-9_\\-+/=]{32,}");
+
+	private KeyShapes() {
+	}
+
+	/** The first key-shaped text in {@code text} of a named shape, or null when there is none. */
+	public static Found find(String text) {
+		if (text == null || text.isEmpty()) return null;
+		for (Shape s : NAMED) {
+			Matcher m = s.pattern().matcher(text);
+			if (m.find()) return new Found(s.kind(), m.group(), s.secretName());
+		}
+		return null;
+	}
+
+	/**
+	 * {@code text} with every key-shaped part, of every shape, replaced by
+	 * {@link #MASK}; null stays null. For what screenshots and reports show,
+	 * where an id lost to a broad shape costs nothing.
+	 */
+	public static String mask(String text) {
+		if (text == null) return null;
+		return BROAD.matcher(maskKeys(text)).replaceAll(MASK);
+	}
+
+	/**
+	 * {@code text} with the named shapes alone replaced by {@link #MASK}; null
+	 * stays null. For details and logs, whose ids and paths are what a
+	 * diagnosis needs and which a broad shape would also take.
+	 */
+	public static String maskKeys(String text) {
+		if (text == null) return null;
+		String out = text;
+		for (Shape s : NAMED) out = s.pattern().matcher(out).replaceAll(MASK);
+		return out;
+	}
+}
