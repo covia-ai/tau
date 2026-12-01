@@ -70,8 +70,9 @@ public final class CharacterPacks {
 				if (!art.has(pose)) continue;
 				try {
 					art.decode(pose);
-				} catch (IOException e) {
-					throw new NotAPack("The pack's " + pose + " pose can't be read: " + e.getMessage());
+				} catch (IOException | RuntimeException e) {
+					// An image reader meeting a damaged file may fail either way.
+					throw new NotAPack("The pack's " + pose + " pose can't be read (" + e.getMessage() + ")");
 				}
 			}
 			replace(staging, target, old, mover);
@@ -87,6 +88,8 @@ public final class CharacterPacks {
 	 * replace leaves the old pack in use.
 	 */
 	private static void replace(Path staging, Path target, Path old, Mover mover) throws IOException {
+		// A replace that could not even put the old pack back left it aside: it is the one in use again first.
+		if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS) && Files.exists(old, LinkOption.NOFOLLOW_LINKS)) Files.move(old, target);
 		deleteTree(old);
 		boolean hadOld = Files.exists(target, LinkOption.NOFOLLOW_LINKS);
 		if (hadOld) Files.move(target, old);
@@ -97,7 +100,7 @@ public final class CharacterPacks {
 				try {
 					Files.move(old, target);
 				} catch (IOException | RuntimeException restore) {
-					e.addSuppressed(restore); // the old pack stays whole in old for the owner to put back
+					e.addSuppressed(restore); // the old pack stays whole aside, and the next replace puts it back
 				}
 			}
 			throw e;
