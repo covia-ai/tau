@@ -467,12 +467,6 @@ public final class SessionHistory {
 	}
 
 	/**
-	 * Where a structured inbound message came from, from its {@code via}
-	 * metadata: the delivery channel, the chat, and the sender — e.g.
-	 * {@code "Discord · #general · quark"}, or {@code "Voice"} for one spoken
-	 * here. Null when the message has none (it was typed here).
-	 */
-	/**
 	 * Where a message came from: its {@code via} metadata, else the access
 	 * token named on the venue's line for a task an outside tool handed in
 	 * ("… via token (access token x/token/claude-code, …)"), so the chat can
@@ -489,6 +483,12 @@ public final class SessionHistory {
 	private static final java.util.regex.Pattern TOKEN_LINE =
 		java.util.regex.Pattern.compile("access token x/token/([a-z0-9][a-z0-9-]{0,63})");
 
+	/**
+	 * Where a structured inbound message came from, from its {@code via}
+	 * metadata: the delivery channel, the chat, and the sender — e.g.
+	 * {@code "Discord · #general · quark"}, or {@code "Voice"} for one spoken
+	 * here. Null when the message has none (it was typed here).
+	 */
 	public static String originOf(ACell content) {
 		ACell via = RT.getIn(content, "via");
 		if (via == null) return null;
