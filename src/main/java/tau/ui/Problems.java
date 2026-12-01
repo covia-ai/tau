@@ -14,7 +14,8 @@ import org.slf4j.LoggerFactory;
  * A failure as the owner should read it (docs/DESIGN.md, "fail loudly,
  * kindly"): what happened, what to try, and where the full line is in the
  * log, with the raw text kept behind Details. The raw text never goes into a
- * chat, a dialog or a toast by itself.
+ * chat, a dialog or a toast by itself; words Tau's own checks wrote for the
+ * owner are shown as written ({@link #fileLine}).
  *
  * <p>A refusal names only the refused ability and the resource; the list of
  * everything the caller may do, which the venue appends to its refusals, is
@@ -213,21 +214,17 @@ public final class Problems {
 
 	/**
 	 * A file operation's failure in plain words, from the failure at the root
-	 * of {@code t}'s causes. A file-system failure is named without the paths
-	 * and internals its raw text carries (they go to the log). One of Tau's
-	 * own checks that refuses with words for the owner ("That name is already
-	 * in use.") raises a plain {@link IllegalArgumentException} or
-	 * {@link IllegalStateException} with no cause, and its words are shown as
-	 * they are. Anything else is described ({@link #describe}), its raw text
-	 * kept for Details and the log.
+	 * of {@code t}'s causes. Words Tau's own code wrote for the owner ("That
+	 * name is already in use.") are shown as they are ({@link #ownWords}). A
+	 * file-system failure is named without the paths and internals its raw
+	 * text carries (they go to the log). Anything else is described
+	 * ({@link #describe}), its raw text kept for Details and the log.
 	 */
 	public static String fileLine(Throwable t) {
 		Throwable root = t;
 		while (root.getCause() != null && root.getCause() != root) root = root.getCause();
-		if (root.getClass() == IllegalArgumentException.class || root.getClass() == IllegalStateException.class) {
-			String words = root.getMessage();
-			if (words != null && !words.isBlank()) return words;
-		}
+		String words = ownWords(root);
+		if (words != null) return words;
 		String line = switch (root) {
 			case java.nio.file.NoSuchFileException e -> "That file or folder isn't there any more.";
 			case java.nio.file.FileAlreadyExistsException e -> "There's already one with that name.";
@@ -239,6 +236,26 @@ public final class Problems {
 		if (line == null) return describe(t).line();
 		log.warn("File operation failed: {}", clean(raw(root)));
 		return line;
+	}
+
+	/**
+	 * The message of a failure Tau's own code raised on purpose, with no cause
+	 * behind it: a plain {@link IllegalArgumentException},
+	 * {@link IllegalStateException} or {@link java.io.IOException} thrown from
+	 * a class of Tau's, as its checks refuse ("Choose an existing folder.").
+	 * Null for anything else: the same types thrown by the platform or a
+	 * library carry their internals ("The file: C:\… doesn't exist."), and
+	 * the failures the JVM raises in Tau's code (a null dereferenced) are of
+	 * other types.
+	 */
+	private static String ownWords(Throwable root) {
+		Class<?> type = root.getClass();
+		if (type != IllegalArgumentException.class && type != IllegalStateException.class
+			&& type != java.io.IOException.class) return null;
+		StackTraceElement[] trace = root.getStackTrace();
+		if (trace.length == 0 || !trace[0].getClassName().startsWith("tau.")) return null;
+		String words = root.getMessage();
+		return (words == null || words.isBlank()) ? null : words;
 	}
 
 	/** The raw text with the caller's rights cut and key-shaped strings masked: what Details shows. */

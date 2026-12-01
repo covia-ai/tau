@@ -55,6 +55,12 @@ class FileReasonTest {
 		Path file = Files.writeString(dir.resolve("note.txt"), "a note");
 		Exception notAFolder = assertThrows(Exception.class, () -> roots.add("note", file, true));
 		assertEquals(notAFolder.getMessage(), Problems.fileLine(notAFolder));
+
+		// Tau's own words on an IOException too: the saved folders, unreadable.
+		Path other = Files.createDirectory(dir.resolve("other"));
+		Files.writeString(other.resolve(FileRoots.FILE), "[]");
+		Exception unreadable = assertThrows(Exception.class, () -> new FileRoots(other, Maps.empty()).list());
+		assertEquals(unreadable.getMessage(), Problems.fileLine(unreadable));
 	}
 
 	@Test
@@ -63,9 +69,11 @@ class FileReasonTest {
 		VenueFiles files = new VenueFiles(venue, Identity.of("file-reasons-elsewhere").userDID(venue.did()));
 		FileSource.Root nowhere = new FileSource.Root("dlfs:nowhere", "nowhere", "drive", false, null);
 		Exception fromVenue = assertThrows(Exception.class, () -> files.list(nowhere, ""));
-		Exception fromPlatform = assertThrows(Exception.class, () -> Path.of("a\0b"));
+		Exception badPath = assertThrows(Exception.class, () -> Path.of("a\0b"));
+		// A plain IllegalArgumentException, as Tau's checks raise, but raised by the platform.
+		Exception fromPlatform = assertThrows(IllegalArgumentException.class, () -> new java.util.ArrayList<>(-1));
 		try (var logs = ExpectedLogs.warn(Problems.class, "problem")) {
-			for (Exception e : new Exception[] { fromVenue, fromPlatform }) {
+			for (Exception e : new Exception[] { fromVenue, badPath, fromPlatform }) {
 				String line = Problems.fileLine(new CompletionException(e));
 				assertFalse(line.isBlank(), e.toString());
 				assertFalse(line.contains(e.getMessage()), line);
