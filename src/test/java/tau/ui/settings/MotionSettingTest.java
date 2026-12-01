@@ -1,9 +1,15 @@
 package tau.ui.settings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 import javax.swing.SwingUtilities;
 
@@ -15,10 +21,11 @@ import tau.ui.character.Motion;
 @tau.ui.ReadsLook
 class MotionSettingTest {
 
+	/** What the panel told its host: a level, or null for Match the system. */
+	private final List<Optional<Motion>> told = new ArrayList<>();
+
 	@Test
 	void choosingReportsTheLevelAndRefreshingDoesNot() throws Exception {
-		List<Motion> told = new ArrayList<>();
-		List<Boolean> toldSystem = new ArrayList<>();
 		SwingUtilities.invokeAndWait(() -> {
 			ThemePanel panel = new ThemePanel(new ThemePanel.Host() {
 				public void setMode(String mode) {
@@ -38,16 +45,27 @@ class MotionSettingTest {
 
 				@Override
 				public void setMotion(Motion motion) {
-					if (motion == null) toldSystem.add(true);
-					else told.add(motion);
+					told.add(Optional.ofNullable(motion));
 				}
 			});
-			panel.refreshMotion(Motion.REDUCED);
-			assertEquals("Reduced", String.valueOf(panel.motion.getSelectedItem()), "a saved choice shows");
-			panel.motion.setSelectedIndex(3);
-			panel.motion.setSelectedIndex(0);
+			// Choosing each entry in turn tells the host each level, and Match the system, once.
+			Map<Optional<Motion>, Integer> entries = new HashMap<>();
+			for (int i = 0; i < panel.motion.getItemCount(); i++) {
+				panel.motion.setSelectedIndex(i);
+				assertEquals(1, told.size(), "choosing entry " + i + " tells the host");
+				entries.put(told.remove(0), i);
+			}
+			Set<Optional<Motion>> offered = new HashSet<>();
+			offered.add(Optional.empty());
+			for (Motion m : Motion.values()) offered.add(Optional.of(m));
+			assertEquals(offered, entries.keySet(), "every level and Match the system are on offer");
+
+			// A saved choice shows as the entry that means it, and the host is told nothing.
+			for (Optional<Motion> saved : entries.keySet()) {
+				panel.refreshMotion(saved.orElse(null));
+				assertEquals(entries.get(saved), panel.motion.getSelectedIndex(), "the saved " + saved + " shows");
+			}
+			assertTrue(told.isEmpty(), "refreshing told nothing");
 		});
-		assertEquals(List.of(Motion.OFF), told, "refreshing told nothing; choosing Off told Off");
-		assertEquals(List.of(true), toldSystem, "and Match the system told null");
 	}
 }

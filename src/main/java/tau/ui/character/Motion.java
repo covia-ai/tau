@@ -1,9 +1,12 @@
 package tau.ui.character;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,8 +15,10 @@ import org.slf4j.LoggerFactory;
  * How much the character moves: Full, Reduced, or Off. The system property
  * {@value #PROPERTY} ({@code full}, {@code reduced}, or {@code off}) wins;
  * then the owner's choice in Settings → Theme, when it is not "Match the
- * system"; otherwise the operating system's own reduce-motion setting is
- * read once, and Full is assumed when it can't be read.
+ * system"; otherwise the operating system's own reduce-motion setting. That
+ * is read off the calling thread, the first time it is needed and again each
+ * time "Match the system" is chosen; Full is assumed until it is in, and when
+ * it can't be read.
  *
  * <ul>
  * <li><b>Full</b>: crossfades, the settle, breathing on large slots, blinks, the
@@ -56,8 +61,11 @@ public enum Motion {
 	 * at once; {@value #PROPERTY} still wins over it.
 	 */
 	public static void choose(Motion motion) {
-		chosen = motion;
-		current = null;
+		synchronized (Motion.class) {
+			chosen = motion;
+			current = null;
+		}
+		if (motion == null) readSystem();
 	}
 
 	/** The owner's choice, or null when it matches the system. */
@@ -86,7 +94,41 @@ public enum Motion {
 	}
 
 	static Motion find() {
-		return resolve(System.getProperty(PROPERTY), chosen, Motion::systemReducesMotion);
+		return resolve(System.getProperty(PROPERTY), chosen, Motion::systemReduces);
+	}
+
+	/** The system's setting as last read; false (Full) until a read has come in. */
+	private static volatile boolean systemSaysReduce;
+	/** Whether the system's setting has been asked for at all. */
+	private static volatile boolean systemAsked;
+	/** Whether a read is under way, so asking again while one runs starts no second. */
+	private static final AtomicBoolean reading = new AtomicBoolean();
+
+	/** The system's setting as last read, asking for it the first time it is needed; never waits for it. */
+	private static boolean systemReduces() {
+		if (!systemAsked) readSystem();
+		return systemSaysReduce;
+	}
+
+	/**
+	 * Reads the system's setting again on a thread of its own, since asking runs
+	 * a short command; the level follows from the next frame once it is in.
+	 * Nothing is asked without a screen.
+	 */
+	private static void readSystem() {
+		systemAsked = true;
+		if (java.awt.GraphicsEnvironment.isHeadless() || !reading.compareAndSet(false, true)) return;
+		Thread.ofVirtual().name("tau-reduce-motion").start(() -> {
+			try {
+				boolean reduces = systemReducesMotion();
+				synchronized (Motion.class) {
+					systemSaysReduce = reduces;
+					current = null;
+				}
+			} finally {
+				reading.set(false);
+			}
+		});
 	}
 
 	/**
@@ -100,10 +142,9 @@ public enum Motion {
 		return systemReduces.getAsBoolean() ? REDUCED : FULL;
 	}
 
-	/** The OS's own setting, where there is one to read; false when it can't be read. */
+	/** The OS's own setting, where there is one to read; false when it can't be read. Runs a command: never on the event thread. */
 	private static boolean systemReducesMotion() {
-		if (java.awt.GraphicsEnvironment.isHeadless()) return false;
-		String os = System.getProperty("os.name", "").toLowerCase();
+		String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
 		try {
 			if (os.contains("mac")) {
 				return "1".equals(run("defaults", "read", "com.apple.universalaccess", "reduceMotion"));
@@ -119,11 +160,15 @@ public enum Motion {
 
 	private static String run(String... command) throws Exception {
 		Process p = new ProcessBuilder(command).redirectErrorStream(true).start();
+		// The answer is one short line, which the pipe holds until the command has ended.
+		if (!p.waitFor(2, TimeUnit.SECONDS)) {
+			p.destroyForcibly();
+			throw new IOException(command[0] + " did not answer");
+		}
 		String out;
 		try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
 			out = r.readLine();
 		}
-		if (!p.waitFor(2, TimeUnit.SECONDS)) p.destroyForcibly();
 		return out == null ? "" : out.strip();
 	}
 }

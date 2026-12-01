@@ -74,7 +74,10 @@ which narrows as the figure rises.
 `Motion` is Full, Reduced, or Off: the system property `tau.motion` wins,
 then the owner's choice in *Settings → Theme → Motion* (kept as `ui.motion`
 in `prefs.properties`) unless it is *Match the system*, then the operating
-system's own setting where it can be read, else Full. The player reads the
+system's own setting where it can be read, else Full. Reading the system's
+setting runs a short command, so it is read off the event thread, the first
+time it is needed and again whenever *Match the system* is chosen; until the
+answer is in, the level is Full. The player reads the
 level on every frame, so a change shows from the next one.
 Reduced keeps the crossfade and nothing else (no breathing, blinks, hops, or
 sparks); Off swaps stills. The player's timer runs only while its view is
