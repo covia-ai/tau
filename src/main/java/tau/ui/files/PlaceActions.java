@@ -25,15 +25,14 @@ import net.miginfocom.swing.MigLayout;
 
 /**
  * Adding and managing the places files live, from the Files sidebar. A
- * personal drive appears at once. A folder on this computer — added, made
- * read-only or removed — takes effect when Tau next starts, and the
- * sidebar says so until then.
+ * personal drive, or a folder on this computer added, made read-only or
+ * removed, takes effect at once.
  */
 final class PlaceActions {
 
 	private final FileBrowser browser;
 	private final Places places;
-	/** The folders saved for the next start, as last read; empty until read. */
+	/** The folders as saved, as last read; empty until read. */
 	private Map<String, Boolean> saved = Map.of();
 
 	PlaceActions(FileBrowser browser, Places places) {
@@ -62,15 +61,15 @@ final class PlaceActions {
 		JCheckBoxMenuItem ro = new JCheckBoxMenuItem("Read only", readOnly);
 		ro.addActionListener(e -> {
 			boolean selected = ro.isSelected();
-			change(p -> p.setReadOnly(name, selected), "“" + name + "” will be " + (selected ? "read-only" : "writable") + " after a restart");
+			change(p -> p.setReadOnly(name, selected), "“" + name + "” is now " + (selected ? "read-only" : "writable"), null);
 		});
 		menu.add(ro);
 		JMenuItem remove = new JMenuItem("Remove from " + APP_NAME + "…");
 		remove.addActionListener(e -> {
 			if (!Dialogs.confirmDanger(browser, "Remove folder", column(
 				Labels.text("Remove “" + name + "” from " + APP_NAME + "?"),
-				Labels.small("Its files stay on this computer. Your assistant loses access after a restart.")))) return;
-			change(p -> p.removeFolder(name), "“" + name + "” goes after a restart");
+				Labels.small("Its files stay on this computer. Your assistant loses access to them.")))) return;
+			change(p -> p.removeFolder(name), "“" + name + "” removed", null);
 		});
 		menu.add(remove);
 	}
@@ -99,7 +98,7 @@ final class PlaceActions {
 			if (why == null && saved.keySet().stream().anyMatch(name::equalsIgnoreCase)) why = "That name is already in use.";
 			if (why == null) {
 				boolean ro = readOnly.isSelected();
-				change(p -> p.addFolder(name, folder, ro), "“" + name + "” appears after a restart");
+				change(p -> p.addFolder(name, folder, ro), "“" + name + "” added", "file:" + name);
 				return;
 			}
 			flag(problem, why, field);
@@ -125,10 +124,10 @@ final class PlaceActions {
 		}
 	}
 
-	/** A folder change, saved for the next start: the sidebar says it waits for a restart. */
-	private void change(Step step, String toast) {
+	/** A folder change, saved and applied: the sidebar reads the places again and opens {@code open}, if given. */
+	private void change(Step step, String toast, String open) {
 		run(step, () -> {
-			browser.restartPending();
+			if (open == null) browser.refresh(); else browser.refreshTo(open);
 			browser.sidebarToast(toast);
 		}, false);
 	}

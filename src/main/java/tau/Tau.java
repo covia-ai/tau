@@ -2115,9 +2115,15 @@ public final class Tau {
 		return config.chat().agentId();
 	}
 
-	/** Folder access applies to the installation; edits are picked up on restart. */
+	/** Folder access applies to the installation; {@link #applyFileRoots} gives saved edits to the running venue. */
 	public FileRoots fileRoots() {
 		return new FileRoots(config.home(), config.venueConfig());
+	}
+
+	/** Gives the running venue the folders as saved; before it is up, its launch reads them instead. */
+	public void applyFileRoots() throws java.io.IOException {
+		EmbeddedVenue v = venue;
+		if (v != null) fileRoots().applyTo(v.engine());
 	}
 
 	/** Capture the principal before a settings action leaves the event thread. */

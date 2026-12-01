@@ -15,11 +15,16 @@ import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
+import covia.venue.Engine;
 
-/** Settings-owned overrides for the venue's file roots; config.json remains hand-editable. */
+/**
+ * Settings-owned overrides for the venue's file roots; config.json remains
+ * hand-editable. Saved changes reach a running venue through {@link #applyTo}.
+ */
 public final class FileRoots {
 
 	public static final String FILE = "file-roots.json";
+	private static final String ADAPTER = "file";
 	private static final Object LOCK = new Object();
 	private final Path home;
 	private final AMap<AString, ACell> configured;
@@ -93,11 +98,23 @@ public final class FileRoots {
 		}
 	}
 
-	/** Removes access after restart; never deletes files from the host filesystem. */
+	/** Removes the folder from the saved roots; never deletes files from the host filesystem. */
 	public void remove(String name) throws IOException {
 		synchronized (LOCK) {
 			if (!effective().containsKey(Strings.create(name))) throw new IllegalArgumentException("That folder is no longer configured.");
 			put(name, null);
+		}
+	}
+
+	/**
+	 * Gives a running venue's file adapter the roots as saved, keeping its
+	 * other settings, so a change applies without a restart. Under the lock,
+	 * so the venue never ends up with an older save than the file holds.
+	 */
+	public void applyTo(Engine engine) throws IOException {
+		synchronized (LOCK) {
+			AMap<AString, ACell> current = engine.adapterConfig(ADAPTER);
+			engine.configureAdapter(ADAPTER, current.assoc(Strings.create("roots"), effective()));
 		}
 	}
 

@@ -1,6 +1,7 @@
 package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -18,6 +19,8 @@ import convex.core.data.AMap;
 import convex.core.data.AString;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
+import tau.files.FileSource;
+import tau.files.VenueFiles;
 
 class FileRootsTest {
 
@@ -92,5 +95,36 @@ class FileRootsTest {
 		Files.writeString(home.resolve(FileRoots.FILE), "[]");
 		assertThrows(IllegalArgumentException.class, () -> FileRoots.apply(base, home),
 			"a corrupt restriction file must not silently restore broader defaults");
+	}
+
+	/** On a venue of its own: it reconfigures the file adapter, which a shared venue's other classes rely on. */
+	@Test
+	void savedChangesReachTheRunningVenueWithoutARestart() throws Exception {
+		AMap<AString, ACell> venueConfig = FileRoots.apply(SharedVenue.config(home), home);
+		try (EmbeddedVenue venue = EmbeddedVenue.launch(venueConfig)) {
+			VenueFiles files = new VenueFiles(venue, Identity.of("folders-live").userDID(venue.did()));
+			FileRoots roots = new FileRoots(home, venueConfig);
+			Path folder = Files.createDirectory(home.resolve("projects"));
+
+			roots.add("projects", folder, true);
+			roots.applyTo(venue.engine());
+			FileSource.Root added = listed(files, "file:projects");
+			assertNotNull(added, "an added folder is a root at once");
+			assertTrue(added.readOnly());
+			assertEquals(folder.toRealPath(), added.local());
+
+			roots.setReadOnly("projects", false);
+			roots.applyTo(venue.engine());
+			assertFalse(listed(files, "file:projects").readOnly(), "a change of access applies at once");
+
+			roots.remove("projects");
+			roots.applyTo(venue.engine());
+			assertNull(listed(files, "file:projects"), "a removed folder is gone at once");
+			assertNotNull(listed(files, "file:files"), "the other roots stay");
+		}
+	}
+
+	private static FileSource.Root listed(VenueFiles files, String id) throws Exception {
+		return files.roots().stream().filter(r -> r.id().equals(id)).findFirst().orElse(null);
 	}
 }
