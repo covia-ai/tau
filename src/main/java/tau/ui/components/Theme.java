@@ -330,6 +330,26 @@ public final class Theme {
 		return FlatUIUtils.getUIColor("Tau.countPill.foreground", 0xFFFFFF);
 	}
 
+	/** The character's floor shadow: a soft violet glow under the figure. */
+	public static Color characterShadow() {
+		return FlatUIUtils.getUIColor("Tau.character.shadow", 0x7B5CF0);
+	}
+
+	/** The character's floor shadow while it waits on you: the waiting amber. */
+	public static Color characterShadowWarm() {
+		return FlatUIUtils.getUIColor("Tau.character.shadow.warm", 0xF2AE30);
+	}
+
+	/** The bright core of a spark flying between the character and the work. */
+	public static Color sparkCore() {
+		return FlatUIUtils.getUIColor("Tau.spark.core", 0xFFFFFF);
+	}
+
+	/** The glow a spark fades out through around its core. */
+	public static Color sparkGlow() {
+		return FlatUIUtils.getUIColor("Tau.spark.glow", 0xC8BAFF);
+	}
+
 	/** {@code base} moved {@code amount} (0–1) of the way towards {@code towards}. */
 	public static Color blend(Color base, Color towards, float amount) {
 		return ColorFunctions.mix(towards, base, amount);

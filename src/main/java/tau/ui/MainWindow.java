@@ -1884,17 +1884,37 @@ public final class MainWindow extends JFrame {
 		chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Character pack (folder or .zip)", "zip"));
 		if (chooser.showDialog(this, "Add") != javax.swing.JFileChooser.APPROVE_OPTION) return;
 		java.nio.file.Path source = chooser.getSelectedFile().toPath();
-		try {
-			app.addCharacterPack(source);
-		} catch (IOException e) {
-			Dialogs.warn(this, "Add a character pack", e.getMessage());
-			return;
-		}
-		String note = tau.ui.character.CharacterArt.namedElsewhere()
-			? "The pack is saved, but " + tau.ui.character.CharacterArt.ENV + " or " + tau.ui.character.CharacterArt.PROPERTY
-				+ " names another pack, and that one is used while it is set."
-			: "Restart " + APP_NAME + " to see the character in every place.";
-		Dialogs.info(this, "Character pack added", note);
+		// Copying the pack and decoding every pose takes a moment: off the event thread, the answer back on it.
+		new javax.swing.SwingWorker<Void, Void>() {
+			@Override
+			protected Void doInBackground() throws IOException {
+				app.addCharacterPack(source);
+				return null;
+			}
+
+			@Override
+			protected void done() {
+				try {
+					get();
+				} catch (java.util.concurrent.ExecutionException e) {
+					if (e.getCause() instanceof IOException notAdded) {
+						Dialogs.warn(MainWindow.this, "Add a character pack", notAdded.getMessage());
+					} else {
+						log.warn("Could not add the character pack", e.getCause());
+						Dialogs.warn(MainWindow.this, "Add a character pack", "The pack couldn't be added (" + e.getCause() + ")");
+					}
+					return;
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+					return;
+				}
+				String note = tau.ui.character.CharacterArt.namedElsewhere()
+					? "The pack is saved, but " + tau.ui.character.CharacterArt.ENV + " or " + tau.ui.character.CharacterArt.PROPERTY
+						+ " names another pack, and that one is used while it is set."
+					: "Restart " + APP_NAME + " to see the character in every place.";
+				Dialogs.info(MainWindow.this, "Character pack added", note);
+			}
+		}.execute();
 	}
 
 	private void applyDensity(boolean compact) {

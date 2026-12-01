@@ -29,6 +29,7 @@ import tau.ui.character.Presence.Beat;
 import tau.ui.character.Presence.Look;
 import tau.ui.character.Presence.Moment;
 import tau.ui.components.TauMark;
+import tau.ui.components.Theme;
 
 /**
  * The τ character at one size, playing the v16 beats (docs/CHARACTER.md):
@@ -439,13 +440,12 @@ public final class CharacterView extends JComponent {
 		double lift = Math.min(0, motionAt(s, now)[3]) / s;
 		double w = s * 0.44 * (1 + lift * 1.5), h = s * 0.06;
 		double cx = x + s / 2.0, cy = y + s * 0.885;
-		Color c = look.warm() ? new Color(0xF5, 0xB3, 0x3C) : new Color(0x7B, 0x5C, 0xF0);
+		Color c = look.warm() ? Theme.characterShadowWarm() : Theme.characterShadow();
 		float a = (float) (0.30 * alpha);
 		Graphics2D g2 = (Graphics2D) g.create();
 		try {
 			g2.setPaint(new RadialGradientPaint(new Point2D.Double(cx, cy), (float) (w / 2), new float[] { 0f, 1f },
-				new Color[] { new Color(c.getRed(), c.getGreen(), c.getBlue(), Math.round(255 * a)),
-					new Color(c.getRed(), c.getGreen(), c.getBlue(), 0) }));
+				new Color[] { Theme.fade(c, a), Theme.fade(c, 0) }));
 			g2.transform(AffineTransform.getScaleInstance(1, h / w));
 			g2.fill(new java.awt.geom.Ellipse2D.Double(cx - w / 2, (cy - h / 2) * w / h, w, w));
 		} finally {

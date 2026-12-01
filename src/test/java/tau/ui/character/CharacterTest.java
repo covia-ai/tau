@@ -76,7 +76,7 @@ class CharacterTest {
 			assertSame(CharacterArt.NONE, CharacterArt.load(dir), "an unreadable pack");
 		}
 		Files.writeString(dir.resolve("character.json"), "{\"poses\": {\"thinking\": {\"base\": \"x.png\"}}}");
-		try (var logs = tau.ExpectedLogs.warn(CharacterArt.class, "The character pack has no rest pose")) {
+		try (var logs = tau.ExpectedLogs.warn(CharacterArt.class, "Could not read the character pack")) {
 			assertSame(CharacterArt.NONE, CharacterArt.load(dir), "a pack without a rest pose");
 		}
 

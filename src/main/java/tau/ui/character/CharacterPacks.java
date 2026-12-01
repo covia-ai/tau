@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
@@ -18,10 +20,10 @@ import java.util.zip.ZipFile;
  * finds it when nothing else names one (docs/CHARACTER.md). The source is the
  * pack's directory or a zip of it; either may hold the pack itself or one
  * directory that does. Only the pack's own files are taken: plain names,
- * no subdirectories, at most {@value #MAX_FILES} files and
+ * no subdirectories or links, at most {@value #MAX_FILES} files and
  * {@value #MAX_BYTES} bytes. The pack is checked, every pose decoded,
- * before it replaces the one there; a pack that fails leaves the old one in
- * place.
+ * before it replaces the one there; a pack that fails, or a replace that
+ * fails, leaves the old one in place.
  */
 public final class CharacterPacks {
 
@@ -38,12 +40,21 @@ public final class CharacterPacks {
 		}
 	}
 
+	/** Moves the new pack into place: {@link Files#move}, or a test's stand-in that fails. */
+	interface Mover {
+		void move(Path from, Path to) throws IOException;
+	}
+
 	/**
 	 * Copies the pack at {@code source} into {@code home}'s
 	 * {@value CharacterArt#FOLDER} directory, replacing any pack there, and
-	 * returns it loaded.
+	 * returns it loaded. One pack is added at a time.
 	 */
 	public static CharacterArt install(Path source, Path home) throws IOException {
+		return install(source, home, Files::move);
+	}
+
+	static synchronized CharacterArt install(Path source, Path home, Mover mover) throws IOException {
 		Path target = CharacterArt.folderIn(home);
 		Path staging = home.resolve("." + CharacterArt.FOLDER + "-new");
 		Path old = home.resolve("." + CharacterArt.FOLDER + "-old");
@@ -54,39 +65,72 @@ public final class CharacterPacks {
 			if (Files.isDirectory(source)) copyFolder(packFolder(source), staging);
 			else if (Files.isRegularFile(source)) unzip(source, staging);
 			else throw new NotAPack("There is nothing at " + source);
-			CharacterArt art = CharacterArt.load(staging);
-			if (!art.present()) throw new NotAPack("This is not a character pack: it needs a character.json with a rest pose");
+			CharacterArt art = CharacterArt.read(staging);
 			for (String pose : Presence.POSES) {
-				if (art.has(pose) && art.pose(pose) == null) throw new NotAPack("The pack's " + pose + " pose can't be read");
+				if (!art.has(pose)) continue;
+				try {
+					art.decode(pose);
+				} catch (IOException | RuntimeException e) {
+					// An image reader meeting a damaged file may fail either way.
+					throw new NotAPack("The pack's " + pose + " pose can't be read (" + e.getMessage() + ")");
+				}
 			}
-			deleteTree(old);
-			if (Files.exists(target)) Files.move(target, old);
-			Files.move(staging, target);
-			deleteTree(old);
+			replace(staging, target, old, mover);
 			return CharacterArt.load(target);
 		} finally {
 			deleteTree(staging);
 		}
 	}
 
-	/** The directory holding the index: {@code dir} itself, or its only subdirectory that has one. */
+	/**
+	 * Puts {@code staging} where {@code target} is, the pack there set aside
+	 * in {@code old} first and put back when the move fails, so a failed
+	 * replace leaves the old pack in use.
+	 */
+	private static void replace(Path staging, Path target, Path old, Mover mover) throws IOException {
+		// A replace that could not even put the old pack back left it aside: it is the one in use again first.
+		if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS) && Files.exists(old, LinkOption.NOFOLLOW_LINKS)) Files.move(old, target);
+		deleteTree(old);
+		boolean hadOld = Files.exists(target, LinkOption.NOFOLLOW_LINKS);
+		if (hadOld) Files.move(target, old);
+		try {
+			mover.move(staging, target);
+		} catch (IOException | RuntimeException e) {
+			if (hadOld) {
+				try {
+					Files.move(old, target);
+				} catch (IOException | RuntimeException restore) {
+					e.addSuppressed(restore); // the old pack stays whole aside, and the next replace puts it back
+				}
+			}
+			throw e;
+		}
+		try {
+			deleteTree(old);
+		} catch (IOException e) {
+			// The new pack is in place; the next pack added clears what is left of the old one.
+		}
+	}
+
+	/** The directory holding the index: {@code dir} itself, or its only subdirectory that has one. Links are not followed. */
 	private static Path packFolder(Path dir) throws IOException {
-		if (Files.isRegularFile(dir.resolve(CharacterArt.INDEX))) return dir;
+		if (Files.isRegularFile(dir.resolve(CharacterArt.INDEX), LinkOption.NOFOLLOW_LINKS)) return dir;
 		List<Path> inner = new ArrayList<>();
-		try (DirectoryStream<Path> ds = Files.newDirectoryStream(dir, Files::isDirectory)) {
-			for (Path p : ds) if (Files.isRegularFile(p.resolve(CharacterArt.INDEX))) inner.add(p);
+		try (DirectoryStream<Path> ds = Files.newDirectoryStream(dir, p -> Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS))) {
+			for (Path p : ds) if (Files.isRegularFile(p.resolve(CharacterArt.INDEX), LinkOption.NOFOLLOW_LINKS)) inner.add(p);
 		}
 		if (inner.size() != 1) throw new NotAPack("This folder has no character.json");
 		return inner.get(0);
 	}
 
+	/** The pack's own files from {@code from}: a link is skipped, so nothing outside the folder is copied. */
 	private static void copyFolder(Path from, Path to) throws IOException {
 		int files = 0;
 		long bytes = 0;
 		try (DirectoryStream<Path> ds = Files.newDirectoryStream(from)) {
 			for (Path p : ds) {
 				String name = p.getFileName().toString();
-				if (!Files.isRegularFile(p) || name.startsWith(".")) continue;
+				if (!Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS) || name.startsWith(".")) continue;
 				if (++files > MAX_FILES) throw new NotAPack("The pack has too many files");
 				bytes += Files.size(p);
 				if (bytes > MAX_BYTES) throw new NotAPack("The pack is too large");
@@ -117,7 +161,12 @@ public final class CharacterPacks {
 				if (name.isEmpty() || name.startsWith(".") || name.contains("/") || name.contains("\\") || name.contains(".."))
 					continue;
 				if (++files > MAX_FILES) throw new NotAPack("The pack has too many files");
-				Path out = to.resolve(name).normalize();
+				Path out;
+				try {
+					out = to.resolve(name).normalize();
+				} catch (InvalidPathException bad) {
+					throw new NotAPack("The zip holds a file name this computer can't use: " + name);
+				}
 				if (!out.getParent().equals(to.normalize())) throw new NotAPack("The zip names a file outside the pack");
 				try (InputStream in = z.getInputStream(e)) {
 					// Counted as read, not as the entry claims.
