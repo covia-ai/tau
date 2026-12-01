@@ -2,6 +2,7 @@ package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -21,7 +22,8 @@ import covia.venue.SecretStore;
 /**
  * The reads and writes behind Settings → Secrets: the in-process accessors see
  * exactly what {@code secret:set} stores, an app-side write resolves for
- * operations as {@code s/<name>}, and deletion removes the entry.
+ * operations as {@code s/<name>}, and deletion removes the entry. A key caught
+ * in a chat message is kept without replacing a secret already stored.
  */
 class SecretStoreAccessTest {
 
@@ -60,5 +62,25 @@ class SecretStoreAccessTest {
 		// Deletion removes the entry.
 		store.delete("TEST_TOKEN");
 		assertFalse(store.exists("TEST_TOKEN"), "a deleted secret is gone");
+	}
+
+	@Test
+	void aCaughtKeyNeverReplacesAStoredSecret() {
+		String did = Identity.of("key-catcher").userDID(venue.did());
+		SecretStore store = venue.secrets(did, true);
+		SecretStore.Keys keys = venue.secretKey();
+		store.store("ANTHROPIC_API_KEY", "owners-working-key", keys);
+
+		String other = Tau.keepSecret(store, keys, "ANTHROPIC_API_KEY", "someone-elses-key");
+		assertNotNull(other);
+		assertNotEquals("ANTHROPIC_API_KEY", other, "kept under a name of its own");
+		assertEquals("owners-working-key", store.decrypt("ANTHROPIC_API_KEY", keys).toString(), "the owner's key is kept");
+		assertEquals("someone-elses-key", store.decrypt(other, keys).toString());
+
+		assertEquals(other, Tau.keepSecret(store, keys, "ANTHROPIC_API_KEY", "someone-elses-key"),
+			"the same key again is the same secret");
+		assertEquals("ANTHROPIC_API_KEY", Tau.keepSecret(store, keys, "ANTHROPIC_API_KEY", "owners-working-key"),
+			"the owner's own key is the secret already holding it");
+		assertEquals("GROQ_API_KEY", Tau.keepSecret(store, keys, "GROQ_API_KEY", "a-groq-key"), "a free name is used as it is");
 	}
 }

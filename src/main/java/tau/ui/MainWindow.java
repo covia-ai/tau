@@ -234,8 +234,8 @@ public final class MainWindow extends JFrame {
 		});
 		chatPanel.setHost(new ChatPanel.Host() {
 			@Override
-			public boolean storeSecret(String name, String value) {
-				return app.storeSecret(name, value);
+			public String storeNewSecret(String name, String value) {
+				return app.storeNewSecret(name, value);
 			}
 
 			@Override

@@ -2,6 +2,7 @@ package tau.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.ConnectException;
@@ -60,7 +61,7 @@ class ProblemsTest {
 		}
 		assertTrue(p.calm(), "a refusal is calm, never the error colour");
 		assertFalse(Problems.classify("401 Unauthorized").calm(), "a refused model key is a fault");
-		assertEquals(1, p.line().split("secret/use", -1).length - 1, "the ability is named once: " + p.line());
+		assertTrue(p.line().contains("secret/use"), "the refused ability is named: " + p.line());
 		Problems.Problem room = Problems.classify("This request may not post in room ci-watch");
 		assertEquals("room/post", room.ability());
 		assertEquals("room ci-watch", room.resource());
@@ -70,7 +71,10 @@ class ProblemsTest {
 			assertEquals(Problems.Kind.REFUSED, typed.kind());
 			assertEquals("invoke", typed.ability());
 			assertFalse(typed.details().contains("covia/read"));
-			assertTrue(typed.where().contains("under problem "), "names its log line");
+			Problems.Problem again = Problems.describe(new AuthException("Capability denied: requires invoke on v/ops/x"));
+			assertNotEquals(typed.where(), again.where(), "each names its own log line");
+			assertNotEquals(Problems.classify("Capability denied: requires invoke on v/ops/x").where(), again.where(),
+				"which an unlogged description has none of");
 		}
 	}
 

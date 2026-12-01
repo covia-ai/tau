@@ -1632,6 +1632,52 @@ public final class Tau {
 		}
 	}
 
+	/**
+	 * Stores {@code value} in the acting user's encrypted store without
+	 * replacing a secret already there ({@link #keepSecret}): for a key caught
+	 * in a chat message, which need not be the one the owner keeps under that
+	 * name. Blocks while the store is written to disk, so call it off the event
+	 * thread.
+	 *
+	 * @return the name it is stored as, or null when it couldn't be stored
+	 */
+	public String storeNewSecret(String name, String value) {
+		EmbeddedVenue v = venue;
+		if (v == null || !validSecretName(name) || value == null || value.isBlank()) return null;
+		String did = secretsDID(v);
+		if (did == null) return null;
+		try {
+			String stored = keepSecret(v.secrets(did, true), v.secretKey(), name, value.trim());
+			if (stored != null) v.durable();
+			return stored;
+		} catch (Exception e) {
+			log.warn("Could not store secret {}: {}", name, e.toString());
+			return null;
+		}
+	}
+
+	/**
+	 * Keeps {@code value} in {@code store} as {@code name} when that name is
+	 * free or already holds this value, else as the first of {@code name_2},
+	 * {@code name_3}, … that is: a secret already stored is never replaced.
+	 *
+	 * @return the name it is kept as, or null when no valid name is free
+	 */
+	static String keepSecret(covia.venue.SecretStore store, covia.venue.SecretStore.Keys keys, String name, String value) {
+		AString plain = Strings.create(value);
+		for (int n = 1; ; n++) {
+			String candidate = (n == 1) ? name : name + "_" + n;
+			if (!validSecretName(candidate)) return null;
+			AString key = Strings.create(candidate);
+			if (store.storeIfAbsent(key, plain, keys)) return candidate;
+			try {
+				if (plain.equals(store.decrypt(key, keys))) return candidate;
+			} catch (covia.exception.IntegrityException e) {
+				// A record that doesn't open holds something else: keep it, and look further.
+			}
+		}
+	}
+
 	/** Forgets one secret from the acting user's store; false when there is nothing to do. */
 	public boolean deleteSecret(String name) {
 		EmbeddedVenue v = venue;

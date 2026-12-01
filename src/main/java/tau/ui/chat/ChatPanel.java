@@ -95,9 +95,15 @@ public final class ChatPanel extends JPanel {
 		/** Stop what the agent is doing now, interrupting its running step, and free it for the next message. */
 		void stopAgent(String agentId);
 
-		/** Stores {@code value} as secret {@code name} in your encrypted store; false when it couldn't. */
-		default boolean storeSecret(String name, String value) {
-			return false;
+		/**
+		 * Stores {@code value} in your encrypted store as {@code name}, or under a
+		 * free name beside it when {@code name} holds another value: a secret
+		 * already stored is never replaced. Called off the event thread.
+		 *
+		 * @return the name it is stored as, or null when it couldn't be stored
+		 */
+		default String storeNewSecret(String name, String value) {
+			return null;
 		}
 	}
 
@@ -130,7 +136,8 @@ public final class ChatPanel extends JPanel {
 	private String agentName = EmptyChatState.DEFAULT_NAME;
 	private boolean startingUp;
 
-	private final TextArea input = new TextArea(1, 20).placeholder(composerHint(EmptyChatState.DEFAULT_NAME));
+	/** The composer; a test reads and writes it as the owner would. */
+	final TextArea input = new TextArea(1, 20).placeholder(composerHint(EmptyChatState.DEFAULT_NAME));
 	private final JScrollPane inputScroll;
 	private final JButton send = Buttons.primary("Send");
 	private final JButton modelChip = new JButton();
@@ -763,7 +770,7 @@ public final class ChatPanel extends JPanel {
 	 */
 	private void sendDraft(boolean reviewed, Voice.Sent sent) {
 		String text = input.getText().trim();
-		if (text.isEmpty()) return;
+		if (text.isEmpty() || !keyStore.isDone()) return;
 		if (!keyChecked(text)) return;
 		ACell message = voice.message(text, reviewed, sent);
 		input.setText("");
@@ -779,10 +786,17 @@ public final class ChatPanel extends JPanel {
 	java.util.function.Function<tau.KeyShapes.Found, KeyChoice> askAboutKey = this::askAboutKey;
 
 	/**
+	 * The key from the box being stored as a secret, done when there is none:
+	 * nothing is sent until it is, since the key is still in the box.
+	 */
+	CompletableFuture<String> keyStore = CompletableFuture.completedFuture(null);
+
+	/**
 	 * A message with something shaped like a key in it is caught before it is
 	 * sent: it would stay in the conversation and its job records. The owner
 	 * can store it as a secret instead (the message is not sent, and the box
-	 * keeps their words with the key taken out), send it anyway, or go back.
+	 * keeps their words with the secret's name in place of the key:
+	 * {@link #storeKey}), send it anyway, or go back.
 	 *
 	 * @return whether to send the message as it is
 	 */
@@ -791,23 +805,51 @@ public final class ChatPanel extends JPanel {
 		if (found == null) return true;
 		KeyChoice choice = askAboutKey.apply(found);
 		if (choice == KeyChoice.SEND) return true;
-		if (choice == KeyChoice.STORE) {
-			if (host != null && host.storeSecret(found.secretName(), found.text())) {
-				input.setText(text.replace(found.text(), "s/" + found.secretName()).trim());
-				appendSystem("Stored " + found.kind() + " as the secret " + found.secretName()
-					+ ". Your message wasn't sent; it now names the secret instead of the key.");
-			} else {
-				appendError("Couldn't store that as a secret: your Home/venue isn't ready. Nothing was sent.");
-			}
-		}
+		if (choice == KeyChoice.STORE) keyStore = storeKey(found);
 		return false;
+	}
+
+	/**
+	 * Stores the key {@code found} as a secret off the event thread, never
+	 * replacing one already stored; then, on the event thread, puts the
+	 * secret's name in the box in place of the key and says which name it is.
+	 *
+	 * @return the name it is stored as, or null when it couldn't be stored
+	 */
+	private CompletableFuture<String> storeKey(tau.KeyShapes.Found found) {
+		Host h = host;
+		long version = bindingVersion;
+		return CompletableFuture
+			.supplyAsync(() -> (h == null) ? null : h.storeNewSecret(found.secretName(), found.text()),
+				work -> Thread.ofVirtual().start(work))
+			.exceptionally(e -> {
+				log.warn("Could not store a key from the message box: {}", e.toString());
+				return null;
+			})
+			.thenApplyAsync(name -> {
+				if (name != null) {
+					String draft = input.getText();
+					if (draft.contains(found.text())) input.setText(draft.replace(found.text(), "s/" + name).trim());
+				}
+				if (bindingVersion != version) return name;
+				if (name == null) {
+					appendError("Couldn't store that as a secret. Nothing was sent; the message is still in the box.");
+				} else {
+					appendSystem("Kept " + found.kind() + " in your secrets as " + name
+						+ ". Your message wasn't sent; it now names the secret instead of the key."
+						+ (name.equals(found.secretName()) ? ""
+							: " The other secret stored as " + found.secretName() + " is unchanged."));
+				}
+				return name;
+			}, SwingUtilities::invokeLater);
 	}
 
 	private KeyChoice askAboutKey(tau.KeyShapes.Found found) {
 		Object[] options = { "Store it as a secret", "Send anyway", "Go back" };
 		int picked = javax.swing.JOptionPane.showOptionDialog(this, "This message has what looks like " + found.kind()
 			+ " in it (" + found.masked() + ").\nAnything sent stays in the conversation and its job records. Store it "
-			+ "as the secret " + found.secretName() + " instead?", "Looks like a key", javax.swing.JOptionPane.DEFAULT_OPTION,
+			+ "as the secret " + found.secretName() + " instead?\nA different secret already stored under that name is "
+			+ "kept, and this one gets a name beside it.", "Looks like a key", javax.swing.JOptionPane.DEFAULT_OPTION,
 			javax.swing.JOptionPane.WARNING_MESSAGE, null, options, options[0]);
 		return switch (picked) {
 			case 0 -> KeyChoice.STORE;

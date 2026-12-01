@@ -14,12 +14,13 @@ import org.slf4j.LoggerFactory;
  * A failure as the owner should read it (docs/DESIGN.md, "fail loudly,
  * kindly"): what happened, what to try, and where the full line is in the
  * log, with the raw text kept behind Details. The raw text never goes into a
- * chat, a dialog or a toast by itself.
+ * chat, a dialog or a toast by itself; words Tau's own checks wrote for the
+ * owner are shown as written ({@link #fileLine}).
  *
  * <p>A refusal names only the refused ability and the resource; the list of
  * everything the caller may do, which the venue appends to its refusals, is
- * cut from both the message and the Details. Anything shaped like a provider
- * key is masked.</p>
+ * cut from both the message and the Details. Anything shaped like a key
+ * ({@link tau.KeyShapes}) is masked.</p>
  *
  * <p>The provider patterns are the model-key test's, so a key test and a
  * failed reply say the same thing about the same error.</p>
@@ -209,17 +210,21 @@ public final class Problems {
 	private static final Pattern UNREACHABLE = Pattern.compile(
 		"unknownhost|unknown host|unresolvedmodelserver|(cannot|could not|unable to) resolve (host|hostname|address)|unresolvedaddress|connect(ion)? (refused|reset|timed out)|connectexception|timeoutexception|timed? ?out|unreachable|no route to host|network is unreachable|failed to connect");
 
-	/** Anything shaped like a provider key: the key test's shape. */
-	public static final Pattern KEY_SHAPED = Pattern.compile("\\b(sk|xai|gsk|AIza)[-_A-Za-z0-9]{12,}");
-
 	// ------------------------------------------------------------------
 
 	/**
-	 * A file operation's failure in plain words, without the paths and
-	 * internals the raw text carries (they go to the log).
+	 * A file operation's failure in plain words, from the failure at the root
+	 * of {@code t}'s causes. Words Tau's own code wrote for the owner ("That
+	 * name is already in use.") are shown as they are ({@link #ownWords}). A
+	 * file-system failure is named without the paths and internals its raw
+	 * text carries (they go to the log). Anything else is described
+	 * ({@link #describe}), its raw text kept for Details and the log.
 	 */
 	public static String fileLine(Throwable t) {
-		Throwable root = unwrap(t);
+		Throwable root = t;
+		while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+		String words = ownWords(root);
+		if (words != null) return words;
 		String line = switch (root) {
 			case java.nio.file.NoSuchFileException e -> "That file or folder isn't there any more.";
 			case java.nio.file.FileAlreadyExistsException e -> "There's already one with that name.";
@@ -228,16 +233,36 @@ public final class Problems {
 			case java.nio.file.FileSystemException e -> "The file system refused that.";
 			default -> null;
 		};
-		if (line == null) return describe(root).line();
+		if (line == null) return describe(t).line();
 		log.warn("File operation failed: {}", clean(raw(root)));
 		return line;
+	}
+
+	/**
+	 * The message of a failure Tau's own code raised on purpose, with no cause
+	 * behind it: a plain {@link IllegalArgumentException},
+	 * {@link IllegalStateException} or {@link java.io.IOException} thrown from
+	 * a class of Tau's, as its checks refuse ("Choose an existing folder.").
+	 * Null for anything else: the same types thrown by the platform or a
+	 * library carry their internals ("The file: C:\… doesn't exist."), and
+	 * the failures the JVM raises in Tau's code (a null dereferenced) are of
+	 * other types.
+	 */
+	private static String ownWords(Throwable root) {
+		Class<?> type = root.getClass();
+		if (type != IllegalArgumentException.class && type != IllegalStateException.class
+			&& type != java.io.IOException.class) return null;
+		StackTraceElement[] trace = root.getStackTrace();
+		if (trace.length == 0 || !trace[0].getClassName().startsWith("tau.")) return null;
+		String words = root.getMessage();
+		return (words == null || words.isBlank()) ? null : words;
 	}
 
 	/** The raw text with the caller's rights cut and key-shaped strings masked: what Details shows. */
 	public static String clean(String raw) {
 		if (raw == null) return "";
 		String out = RIGHTS.matcher(raw).replaceAll("").strip();
-		return tau.KeyShapes.mask(KEY_SHAPED.matcher(out).replaceAll("•••"));
+		return tau.KeyShapes.mask(out);
 	}
 
 	/** The innermost failure that says something, through the futures that wrap it. */

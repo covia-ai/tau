@@ -15,7 +15,9 @@ import convex.core.data.Strings;
 /**
  * Pasted keys and job titles: a key-shaped string is found (and named as the
  * secret it would be stored under) while ordinary prose is left alone; a
- * job's title comes from its operation and agent, never from the words it was
+ * private key is its whole block; broader key-like runs are masked but never
+ * stop a message; a job's title comes from its operation and agent, never
+ * from the words it was
  * handed; an outside tool's message is said to come via its token.
  */
 class KeyShapesAndTitlesTest {
@@ -29,12 +31,56 @@ class KeyShapesAndTitlesTest {
 		assertEquals("OPENAI_API_KEY", KeyShapes.find("sk-proj-abcdefghijklmnopqrstuvwxyz012345").secretName());
 		assertEquals("AWS_ACCESS_KEY_ID", KeyShapes.find("AKIAIOSFODNN7EXAMPLE").secretName());
 		assertEquals("GITHUB_TOKEN", KeyShapes.find("ghp_" + "a".repeat(36)).secretName());
+		assertEquals("GITLAB_TOKEN", KeyShapes.find("glpat-" + "a1".repeat(10)).secretName());
+		assertEquals("STRIPE_SECRET_KEY", KeyShapes.find("sk_live_" + "a1".repeat(12)).secretName());
 		assertEquals("PRIVATE_KEY", KeyShapes.find("-----BEGIN OPENSSH PRIVATE KEY-----\nabc").secretName());
 		for (String prose : new String[] { "Ask the sk-team about it", "risk-assessment for the desk-top move",
 			"AKIA is not a key", "Please summarise the ghp report", "" }) {
 			assertNull(KeyShapes.find(prose), prose);
+			assertEquals(prose, KeyShapes.mask(prose), "and left alone in a title");
 		}
+		assertNull(KeyShapes.find("the task-force-planning-group meets"), "a catch needs a key's own prefix");
 		assertFalse(KeyShapes.mask("key sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWx").contains("AbCdEf"));
+	}
+
+	@Test
+	void aPrivateKeyIsItsWholeBlock() {
+		String block = "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA1seeded\nAbCdEf0123seeded\n-----END RSA PRIVATE KEY-----";
+		assertEquals(block, KeyShapes.find("my key:\n" + block + "\nthanks").text(), "header through its END line");
+		String cut = "-----BEGIN PRIVATE KEY-----\nMIIEowIBAAKCAQEA1seeded\nAbCdEf0123seeded";
+		assertEquals(cut, KeyShapes.find("my key: " + cut).text(), "without an END line, all from the header on");
+		String pgp = "-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQOYBF0seeded\n-----END PGP PRIVATE KEY BLOCK-----";
+		assertEquals(pgp, KeyShapes.find(pgp + "\nok").text());
+		String masked = KeyShapes.mask("my key:\n" + block + "\nthanks");
+		assertFalse(masked.contains("seeded") || masked.contains("PRIVATE KEY"), masked);
+		assertTrue(masked.startsWith("my key:") && masked.endsWith("thanks"), "the words around it stay: " + masked);
+	}
+
+	@Test
+	void keyLikeRunsAreMaskedButOnlyNamedShapesAreCaught() {
+		String[] named = { "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789", "ghp_abcdefghijklmnopqrstuvwxyz0123",
+			"AKIAABCDEFGHIJKLMNOP" };
+		String[] broad = { "Zx9qL2mN7pR4tV8wY1bC3dF5gH6jK0sA", "pk_live_abcdefghijkl", "glpat-a1b2c3d4", "ghp_a1b2c3d4e5" };
+		for (String key : named) assertNotNull(KeyShapes.find(key), key);
+		for (String key : broad) assertNull(KeyShapes.find(key), "too broad to stop a message for: " + key);
+		for (String[] keys : new String[][] { named, broad }) {
+			for (String key : keys) {
+				String masked = KeyShapes.mask("use " + key + " please");
+				assertFalse(masked.contains(key), masked);
+				assertTrue(masked.startsWith("use ") && masked.endsWith(" please"), masked);
+			}
+		}
+		String text = "Summarise the 2026-11-24 meeting notes for internationalisation work";
+		assertEquals(text, KeyShapes.mask(text));
+		assertNull(KeyShapes.mask(null));
+	}
+
+	@Test
+	void aJobsTitleMasksItsPurpose() {
+		String key = "sk-proj-abcdefghijklmnopqrstuvwxyz0123456789";
+		JobList.Job job = new JobList.Job("1", 0, 0, "chat", "v/ops/chat", "COMPLETED",
+				key + "\nmore", null, null, null, null, null, null, 0, null);
+		assertFalse(job.title().contains(key));
 	}
 
 	@Test

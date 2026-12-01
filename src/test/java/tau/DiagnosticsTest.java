@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
@@ -63,7 +64,7 @@ class DiagnosticsTest {
 		sb.append("10:00:10.000 INFO  tau.Files - wrote ").append(System.getProperty("user.home")).append("/notes.md\n");
 		Files.writeString(log, sb.toString());
 
-		String report = Diagnostics.report("1.0", "0.13", "http://127.0.0.1:8085/", null, List.of("http: running"),
+		String report = Diagnostics.report("9.8.7", "6.5.4", "http://127.0.0.1:8085/", null, List.of("http: running"),
 			Diagnostics.tail(log, Diagnostics.LOG_LINES));
 		for (String secret : SEEDED) assertFalse(report.contains(secret), "leaked: " + secret);
 		assertFalse(report.contains("Seeded"), "no fragment of a seeded key either");
@@ -71,8 +72,27 @@ class DiagnosticsTest {
 		assertFalse(report.contains(System.getProperty("user.home")), "the home folder is ~");
 		assertTrue(report.contains("provider said 401"), "the words around a secret stay");
 		assertTrue(report.contains("~/notes.md"));
-		assertTrue(report.contains("Version: 1.0 · Covia 0.13"));
+		assertTrue(report.contains("9.8.7") && report.contains("6.5.4"), "both versions");
 		assertTrue(report.contains("http: running"));
+	}
+
+	@Test
+	void everyKeyShapeIsMaskedInTheReport() {
+		String[] keys = {
+			"-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAseededBody\nseededBody0123\n-----END RSA PRIVATE KEY-----",
+			"sk-ant-api03-SeededSeededSeededSeeded", "sk-or-v1-SeededSeededSeeded", "sk-proj-SeededSeededSeededSeededSeed",
+			"sk_live_SeededSeededSeeded01", "rk_live_SeededSeededSeeded01", "xai-SeededSeededSeeded", "gsk_SeededSeededSeeded",
+			"AIzaSeededSeededSeededSeededSeededSeed", "AKIASEEDEDSEEDED1234", "ASIASEEDEDSEEDED1234",
+			"ghp_SeededSeededSeededSeededSeededSeed", "github_pat_SeededSeededSeededSeededSeeded01",
+			"glpat-SeededSeededSeeded0123", "xoxb-seeded-seeded-seeded",
+			// Masked only, never caught: short prefixes, looser lengths, long mixed runs.
+			"pk_live_SeededSeeded", "glpat-Seeded01", "ghp_Seeded0123", "AKIASEEDED123456", "Zx9qL2mN7pR4tV8wY1bC3dF5gH6jK0sA" };
+		for (String key : keys) {
+			String redacted = Diagnostics.redact("10:00:00.000 INFO  tau.X - before " + key + " after");
+			assertFalse(redacted.contains(key), redacted);
+			assertFalse(redacted.toLowerCase(Locale.ROOT).contains("seeded"), "no fragment either: " + redacted);
+			assertTrue(redacted.contains("before") && redacted.contains("after"), "the words around it stay: " + redacted);
+		}
 	}
 
 	@Test
@@ -99,7 +119,7 @@ class DiagnosticsTest {
 		assertFalse(p.publicAccess());
 		assertTrue(p.keepTokenKeys());
 		assertTrue(p.keepToolLogin());
-		assertTrue(p.lines().get(0).contains("this computer only"));
+		assertTrue(p.loopback(), "this computer only");
 	}
 
 	@Test
