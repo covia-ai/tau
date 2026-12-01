@@ -99,11 +99,32 @@ class RoomsLogicTest {
 		assertEquals(500, first.get(0).posts());
 		assertFalse(first.get(0).text().contains("<"), "plain words");
 
+		assertTrue(notices.heldUntil().isEmpty(), "nothing held");
 		mine = room(YOU, 520);
 		assertTrue(notices.offer(view(mine, theirs), t + 30_000).isEmpty(), "not again within the minute");
+		assertEquals(t + 1000 + Notices.EVERY_MILLIS, notices.heldUntil().getAsLong(), "held until the minute is up");
 		List<Notices.Notice> later = notices.due(t + 62_000);
 		assertEquals(1, later.size(), "the rest, grouped, once the minute is up");
 		assertEquals(20, later.get(0).posts());
+		assertTrue(notices.heldUntil().isEmpty(), "nothing more held");
+
+		// A view older than one already taken moves nothing back, so no post is news twice.
+		assertTrue(notices.offer(view(room(YOU, 510), theirs), t + 200_000).isEmpty(), "an older view tells nothing");
+		List<Notices.Notice> next = notices.offer(view(room(YOU, 530), theirs), t + 200_000);
+		assertEquals(10, next.get(0).posts(), "only the posts after the newest view taken");
+	}
+
+	@Test
+	void onlyTheOwnerItselfModeratesWhileItsAgentsRoomsCountAsItsOwn() {
+		Rooms.Room own = Rooms.room("own", room(YOU, 0));
+		assertTrue(own.ownedBy(YOU));
+		assertTrue(own.belongsTo(YOU));
+		Rooms.Room agents = Rooms.room("agents", room(YOU + ":g:scout", 0));
+		assertFalse(agents.ownedBy(YOU), "an agent's room is the agent's to moderate");
+		assertTrue(agents.belongsTo(YOU), "yet counts as yours");
+		Rooms.Room theirs = Rooms.room("theirs", room(VENUE + ":u:robin", 0));
+		assertFalse(theirs.ownedBy(YOU));
+		assertFalse(theirs.belongsTo(YOU));
 	}
 
 	private static Rooms.Post post(String from, String via, String text) {

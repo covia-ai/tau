@@ -63,8 +63,13 @@ public final class Rooms {
 	public record Room(String name, String owner, String description, boolean anyoneReads, boolean anyonePosts,
 			String toldAgent, String toldSession, long created, long first, long end) {
 
-		/** Whether {@code principal}, or one of their agents, owns it. */
+		/** Whether {@code principal} itself owns it: only then may it moderate the room (docs/ROOMS.md, Rights). */
 		public boolean ownedBy(String principal) {
+			return owner != null && owner.equals(principal);
+		}
+
+		/** Whether {@code principal}, or one of their agents, owns it: the rooms counted as theirs. */
+		public boolean belongsTo(String principal) {
 			return owner != null && (owner.equals(principal) || owner.startsWith(principal + ":g:"));
 		}
 

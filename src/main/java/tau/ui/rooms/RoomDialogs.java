@@ -25,7 +25,9 @@ import tau.ui.components.Styles;
  * The owner's sheets for a room: New room, Room settings, Prune, and Delete,
  * and the confirm for cancelling waits. Each has its one primary button; prune
  * and delete say what goes and that it can't be reversed, and delete needs the
- * room's name typed.
+ * room's name typed. The change a sheet asks for is made off the event thread
+ * ({@link Background}); the screen shows its effect as the rooms view follows
+ * it, and a failure is said when the venue answers.
  */
 final class RoomDialogs {
 
@@ -92,16 +94,12 @@ final class RoomDialogs {
 				Dialogs.warn(parent, "New room", problem + ".");
 				continue;
 			}
-			try {
-				String[] c = (String[]) chat.getSelectedItem();
-				rooms.create(n, description.getText(), read.isSelected(), post.isSelected(), chosenAgent(agent),
-					c == null ? null : c[0]);
-				made.accept(n);
-				return;
-			} catch (Exception e) {
-				Dialogs.warn(parent, "New room", words(e));
-				return;
-			}
+			String[] c = (String[]) chat.getSelectedItem();
+			String text = description.getText(), told = chosenAgent(agent), session = c == null ? null : c[0];
+			boolean anyoneReads = read.isSelected(), anyonePosts = post.isSelected();
+			Background.run("tau-room-create", () -> rooms.create(n, text, anyoneReads, anyonePosts, told, session),
+				room -> made.accept(n), e -> Dialogs.warn(parent, "New room", words(e)));
+			return;
 		}
 	}
 
@@ -131,13 +129,12 @@ final class RoomDialogs {
 		form.add(agent, "split 2");
 		form.add(chat);
 		if (!Dialogs.choose(parent, "Room settings · " + room.name(), form, "Save", "Cancel")) return;
-		try {
-			String[] c = (String[]) chat.getSelectedItem();
-			rooms.update(room.name(), description.getText(), read.isSelected(), post.isSelected(), chosenAgent(agent),
-				c == null ? null : c[0]);
-		} catch (Exception e) {
-			Dialogs.warn(parent, "Room settings", words(e));
-		}
+		String[] c = (String[]) chat.getSelectedItem();
+		String text = description.getText(), told = chosenAgent(agent), session = c == null ? null : c[0];
+		boolean anyoneReads = read.isSelected(), anyonePosts = post.isSelected();
+		Background.run("tau-room-update", () -> rooms.update(room.name(), text, anyoneReads, anyonePosts, told, session),
+			updated -> {
+			}, e -> Dialogs.warn(parent, "Room settings", words(e)));
 	}
 
 	static void prune(Component parent, Rooms rooms, Rooms.Room room) {
@@ -165,11 +162,9 @@ final class RoomDialogs {
 			b = ((Number) before.getValue()).longValue();
 		}
 		if (b < 0) return;
-		try {
-			rooms.prune(room.name(), b);
-		} catch (Exception e) {
-			Dialogs.warn(parent, "Prune", words(e));
-		}
+		long cut = b;
+		Background.run("tau-room-prune", () -> rooms.prune(room.name(), cut), pruned -> {
+		}, e -> Dialogs.warn(parent, "Prune", words(e)));
 	}
 
 	static void delete(Component parent, Rooms rooms, Rooms.Room room, Runnable after) {
@@ -186,12 +181,10 @@ final class RoomDialogs {
 				Dialogs.warn(parent, "Delete room", "Type " + room.name() + " exactly to delete it.");
 				continue;
 			}
-			try {
+			Background.run("tau-room-delete", () -> {
 				rooms.delete(room.name());
-				after.run();
-			} catch (Exception e) {
-				Dialogs.warn(parent, "Delete room", words(e));
-			}
+				return room.name();
+			}, deleted -> after.run(), e -> Dialogs.warn(parent, "Delete room", words(e)));
 			return;
 		}
 	}

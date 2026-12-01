@@ -13,9 +13,12 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -28,7 +31,9 @@ import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
@@ -77,11 +82,8 @@ import tau.ui.shell.ShellLayout;
 @SuppressWarnings("serial")
 public final class RoomsScreen extends JPanel {
 
-	/** What the screen needs from the rest of the app. */
+	/** What the screen needs from the rest of the app; the rooms themselves come through {@link RoomsScreen#follow}. */
 	public interface Host {
-		/** The rooms of the acting principal, or null while there is none (locked, starting). */
-		Rooms rooms();
-
 		/** The venue's DID, whose users are in your Home. */
 		String venueDid();
 
@@ -132,8 +134,18 @@ public final class RoomsScreen extends JPanel {
 	private final Map<String, Long> seenEnd = new HashMap<>();
 	private Filter filter = Filter.ALL;
 	private List<Rooms.Room> all = List.of();
+	/** The acting principal's rooms, as followed: the list, the open room and the owner's sheets all act through them. */
+	private Rooms rooms;
 	private Notices notices;
 	private Watcher.Watch<ACell> roomsWatch;
+	/** Releases notifications a minute held back when that minute ends, without waiting for another post. */
+	private final javax.swing.Timer release = new javax.swing.Timer(0, e -> releaseHeld());
+	/** The time notifications are timed by: the clock, or one a test moves. */
+	LongSupplier clock = System::currentTimeMillis;
+	/** While the list's selection is set to match the open room, which is no choice of a room. */
+	private boolean reselecting;
+	/** A room just made with New room, to open as soon as the rooms view shows it; null for none. */
+	private String toOpen;
 
 	private final JPanel listPane = new JPanel(new BorderLayout());
 	private final JPanel roomPane = new JPanel(new CardLayout());
@@ -152,6 +164,7 @@ public final class RoomsScreen extends JPanel {
 		super(new BorderLayout());
 		this.host = host;
 		setOpaque(false);
+		release.setRepeats(false);
 
 		JButton newRoom = Buttons.primary("New room");
 		newRoom.addActionListener(e -> newRoom());
@@ -182,14 +195,18 @@ public final class RoomsScreen extends JPanel {
 	// ------------------------------------------------------------------
 
 	/**
-	 * Follows the acting principal's rooms: the list, unread counts, and
-	 * notifications, which keep coming while the window is hidden. Call again
-	 * when the acting principal changes; null stops.
+	 * Follows the acting principal's rooms, and acts as that principal
+	 * throughout: the list, unread counts, and notifications, which keep coming
+	 * while the window is hidden, and the room opened, posted in or made. Call
+	 * again whenever the acting principal changes; null stops.
 	 */
 	public void follow(Rooms rooms) {
 		if (roomsWatch != null) roomsWatch.close();
 		roomsWatch = null;
+		release.stop();
 		close();
+		this.rooms = rooms;
+		toOpen = null;
 		seenEnd.clear();
 		all = List.of();
 		refreshList();
@@ -210,12 +227,35 @@ public final class RoomsScreen extends JPanel {
 			if (now != null) open.roomChanged(now);
 		}
 		refreshList();
-		if (notices != null) {
-			for (Notices.Notice n : notices.offer(view, System.currentTimeMillis())) {
-				if (open != null && open.room.name().equals(n.room()) && isShowing()) continue;
-				host.notify(n.text());
-			}
+		openMade();
+		if (notices != null) tell(notices.offer(view, clock.getAsLong()));
+	}
+
+	/**
+	 * Shows the notifications {@code due}, but not the open room's while it is
+	 * on screen, and sets the release of any held back for the end of its minute.
+	 */
+	private void tell(List<Notices.Notice> due) {
+		for (Notices.Notice n : due) {
+			if (open != null && open.room.name().equals(n.room()) && isShowing()) continue;
+			host.notify(n.text());
 		}
+		release.stop();
+		OptionalLong at = (notices == null) ? OptionalLong.empty() : notices.heldUntil();
+		if (at.isEmpty()) return;
+		long delay = Math.max(0, at.getAsLong() - clock.getAsLong());
+		release.setInitialDelay((int) Math.min(Integer.MAX_VALUE, delay));
+		release.start();
+	}
+
+	/** Tells the held notifications that are now due: what the release runs when a held minute ends. */
+	void releaseHeld() {
+		if (notices != null) tell(notices.due(clock.getAsLong()));
+	}
+
+	/** How long until held notifications are released, or -1 when none are held; for tests. */
+	long releaseDelay() {
+		return release.isRunning() ? release.getInitialDelay() : -1;
 	}
 
 	private Rooms.Room find(String name) {
@@ -269,7 +309,8 @@ public final class RoomsScreen extends JPanel {
 		list.setCellRenderer(new RoomRow());
 		list.setOpaque(false);
 		list.addListSelectionListener(e -> {
-			if (e.getValueIsAdjusting()) return;
+			// Only the owner choosing a row opens a room; the selection set to match the open room does not.
+			if (e.getValueIsAdjusting() || reselecting) return;
 			Rooms.Room r = list.getSelectedValue();
 			if (r != null && (open == null || !open.room.name().equals(r.name()))) openRoom(r);
 		});
@@ -278,27 +319,46 @@ public final class RoomsScreen extends JPanel {
 	}
 
 	private void refreshList() {
-		String q = search.getText().strip().toLowerCase();
+		String q = search.getText().strip().toLowerCase(Locale.ROOT);
 		String me = principal();
-		Rooms.Room selected = list.getSelectedValue();
-		model.clear();
-		for (Rooms.Room r : all) {
-			if (filter == Filter.YOURS && (me == null || !r.ownedBy(me))) continue;
-			if (filter == Filter.PUBLIC && !r.isPublic()) continue;
-			if (!q.isEmpty() && !r.name().contains(q)
-				&& (r.description() == null || !r.description().toLowerCase().contains(q))) continue;
-			model.addElement(r);
-		}
-		if (selected != null) {
-			for (int i = 0; i < model.size(); i++) {
-				if (model.get(i).name().equals(selected.name())) {
-					list.setSelectedIndex(i);
-					break;
-				}
+		reselecting = true;
+		try {
+			model.clear();
+			for (Rooms.Room r : all) {
+				if (filter == Filter.YOURS && (me == null || !r.belongsTo(me))) continue;
+				if (filter == Filter.PUBLIC && !r.isPublic()) continue;
+				if (!q.isEmpty() && !r.name().contains(q)
+					&& (r.description() == null || !r.description().toLowerCase(Locale.ROOT).contains(q))) continue;
+				model.addElement(r);
 			}
+		} finally {
+			reselecting = false;
 		}
+		selectRow(open == null ? null : open.room.name(), false);
 		if (open == null && !showingRoom) showNothingOpen();
 		list.repaint();
+	}
+
+	/**
+	 * Selects room {@code name}'s row, or none for null, to match the open
+	 * room, never opening or closing one; {@code scroll} brings the row into
+	 * view, for a room just opened, never for a refresh while someone browses.
+	 */
+	private void selectRow(String name, boolean scroll) {
+		reselecting = true;
+		try {
+			list.clearSelection();
+			if (name == null) return;
+			for (int i = 0; i < model.size(); i++) {
+				if (model.get(i).name().equals(name)) {
+					list.setSelectedIndex(i);
+					if (scroll) list.ensureIndexIsVisible(i);
+					return;
+				}
+			}
+		} finally {
+			reselecting = false;
+		}
 	}
 
 	/** Unread posts in a room since it was last open, "99+" past 99; empty for none. */
@@ -309,7 +369,6 @@ public final class RoomsScreen extends JPanel {
 	}
 
 	private String principal() {
-		Rooms rooms = host.rooms();
 		return rooms == null ? null : rooms.principal();
 	}
 
@@ -421,16 +480,19 @@ public final class RoomsScreen extends JPanel {
 	/** Opens room {@code name}, as from the palette, a notification, or a link from Jobs. */
 	public void open(String name) {
 		Rooms.Room r = find(name);
-		if (r != null) {
-			list.setSelectedValue(r, true);
+		if (r == null) return;
+		if (open == null || !open.room.name().equals(name)) {
 			openRoom(r);
+		} else if (!showingRoom) {
+			// Already open behind the list, on a narrow window: bring it forward rather than read it again.
+			showingRoom = true;
+			relayout();
 		}
 	}
 
 	private void openRoom(Rooms.Room r) {
-		Rooms rooms = host.rooms();
 		if (rooms == null) return;
-		close();
+		leaveRoom();
 		seenEnd.put(r.name(), r.end());
 		open = new RoomView(rooms, r);
 		roomPane.removeAll();
@@ -439,13 +501,27 @@ public final class RoomsScreen extends JPanel {
 		detailsPane.removeAll();
 		detailsPane.add(Scrolls.vertical(open.details), BorderLayout.CENTER);
 		showingRoom = true;
+		selectRow(r.name(), true);
 		relayout();
 		open.start();
 		list.repaint();
 	}
 
-	/** Stops following the open room, as when leaving it or the screen. */
+	/**
+	 * Stops following the open room and leaves it, as when leaving the screen:
+	 * no room is open until one is chosen again, so a change to the list never
+	 * reopens it. The list goes on following, for unread counts and notifications.
+	 */
 	public void close() {
+		leaveRoom();
+		toOpen = null;
+		selectRow(null, false);
+		showNothingOpen();
+		relayout();
+	}
+
+	/** Stops following the open room, leaving the list's selection to whoever called. */
+	private void leaveRoom() {
 		if (open != null) open.stop();
 		open = null;
 		showingRoom = false;
@@ -471,11 +547,12 @@ public final class RoomsScreen extends JPanel {
 	}
 
 	private void closeSheet() {
-		if (sheet != null) {
-			sheet.dispose();
-			sheet = null;
-		}
-		if (open != null && detailsPane.getComponentCount() == 0) {
+		if (sheet == null) return;
+		sheet.dispose();
+		sheet = null;
+		// The sheet had the details: they go back to the panel that docks beside the room.
+		if (open != null) {
+			detailsPane.removeAll();
 			detailsPane.add(Scrolls.vertical(open.details), BorderLayout.CENTER);
 		}
 	}
@@ -486,18 +563,26 @@ public final class RoomsScreen extends JPanel {
 
 	/** The New room sheet, as from the list, File → New room, and the palette. */
 	public void newRoom() {
-		Rooms rooms = host.rooms();
 		if (rooms == null) return;
 		RoomDialogs.newRoom(this, rooms, host, all, made -> {
 			seenEnd.put(made, 0L);
-			SwingUtilities.invokeLater(() -> open(made));
+			toOpen = made;
+			openMade();
 		});
+	}
+
+	/** Opens the room just made once the rooms view shows it, which may be a pass after the venue answered. */
+	private void openMade() {
+		if (toOpen == null || find(toOpen) == null) return;
+		String name = toOpen;
+		toOpen = null;
+		open(name);
 	}
 
 	/** Room settings for the open room, when you own it; else its details. */
 	public void openSettings() {
 		if (open == null) return;
-		if (open.owned()) RoomDialogs.settings(this, host.rooms(), host, open.room);
+		if (open.owned()) open.editSettings();
 		else openDetailsSheet();
 	}
 
@@ -538,6 +623,8 @@ public final class RoomsScreen extends JPanel {
 		private final JButton postButton = Buttons.primary("Post");
 		/** Room settings for the owner; the room's details for anyone else. */
 		private final JButton settingsButton = Buttons.plain("Room settings");
+		/** The owner's menu: the details, pruning and deleting, at any width. */
+		private final JButton moreButton = Buttons.icon(Lucide.icon("ellipsis", 16, Theme::muted), "Room options");
 		private final JPanel status = new JPanel(new MigLayout("insets 6 14 6 14, fillx, wrap 1, gapy 2", "[grow,fill]", ""));
 		private final ArrayDeque<Rooms.Post> shown = new ArrayDeque<>();
 		private long firstShown = -1;
@@ -553,6 +640,9 @@ public final class RoomsScreen extends JPanel {
 		/** Told on the event thread when a post is made or fails (null when made): for tests. */
 		Consumer<Throwable> onPosted = e -> {
 		};
+		/** Told on the event thread when one of the banner's actions is done or fails (null when done): for tests. */
+		Consumer<Throwable> onActed = e -> {
+		};
 
 		RoomView(Rooms rooms, Rooms.Room room) {
 			super(new BorderLayout());
@@ -566,7 +656,17 @@ public final class RoomsScreen extends JPanel {
 			top.add(headerName, "wmin 0");
 			settingsButton.setIcon(Lucide.icon("settings", 14, Theme::muted));
 			settingsButton.addActionListener(e -> openSettings());
-			top.add(settingsButton, "spany 2, aligny top");
+			moreButton.setFocusable(false);
+			moreButton.addActionListener(e -> {
+				JPopupMenu menu = roomMenu();
+				menu.show(moreButton, moreButton.getWidth() - menu.getPreferredSize().width, moreButton.getHeight());
+			});
+			// Both buttons in one cell, so the owner's menu hidden from anyone else moves nothing else.
+			JPanel tools = new JPanel(new MigLayout("insets 0, gap 4, hidemode 3", "", ""));
+			tools.setOpaque(false);
+			tools.add(settingsButton);
+			tools.add(moreButton);
+			top.add(tools, "spany 2, aligny top");
 			top.add(headerFacts, "wmin 0");
 			banner.setVisible(false);
 			banner.setOpaque(true);
@@ -647,8 +747,14 @@ public final class RoomsScreen extends JPanel {
 			count();
 		}
 
+		/** Whether the acting principal itself owns the room: only then is moderating offered, as only then it works. */
 		boolean owned() {
 			return room.ownedBy(rooms.principal());
+		}
+
+		/** Whether the room is the acting principal's or one of its agents': its waits are then theirs to cancel. */
+		private boolean yours() {
+			return room.belongsTo(rooms.principal());
 		}
 
 		void setDetailsDocked(boolean docked) {
@@ -660,9 +766,10 @@ public final class RoomsScreen extends JPanel {
 			room = now;
 			headerName.setText(PlainText.visible(now.name()));
 			settingsButton.setText(owned() ? "Room settings" : "About this room");
+			moreButton.setVisible(owned());
 			headerName.setIcon(Lucide.icon(now.isPublic() ? "globe" : "lock", 14, Theme::muted));
 			String register = now.anyonePosts() ? "Public read and post" : now.anyoneReads() ? "Public read" : "Private";
-			String owner = owned() ? "owner: you" : "owner: " + ownerName(now.owner());
+			String owner = "owner: " + ownerName(now.owner());
 			String told = now.toldAgent() == null ? "" : " · " + now.toldAgent() + " is told of new posts";
 			headerFacts.setText(PlainText.visible(register + " · " + owner + told));
 			composerHint.setText(PlainText.visible("Posting as you" + (now.toldAgent() == null ? ""
@@ -675,10 +782,15 @@ public final class RoomsScreen extends JPanel {
 			earlier.setVisible(firstShown > now.first());
 		}
 
+		/** Who owns the room, from its record: you, one of your agents by name, or whoever else. */
 		private String ownerName(String did) {
 			if (did == null) return "unknown";
 			Who w = Who.of(new Rooms.Post(0, 0, did, null, ""), rooms.principal(), host.venueDid());
-			return w.kind() == Who.Kind.YOU ? "you" : w.name();
+			return switch (w.kind()) {
+				case YOU -> "you";
+				case AGENT -> w.kind().words + " " + w.name();
+				default -> w.name();
+			};
 		}
 
 		private void buildDetails() {
@@ -688,7 +800,7 @@ public final class RoomsScreen extends JPanel {
 			Styles.style(name, "font: bold");
 			details.add(name);
 			if (room.description() != null) details.add(PlainText.body(room.description()), "wmin 0");
-			details.add(PlainText.small("Owner: " + (owned() ? "you" : ownerName(room.owner()))
+			details.add(PlainText.small("Owner: " + ownerName(room.owner())
 				+ (room.created() > 0 ? " · created " + new SimpleDateFormat("d MMM").format(new Date(room.created())) : "")));
 			details.add(Labels.section("Who can take part"), "gaptop 10");
 			details.add(Labels.small("Anyone can read: " + (room.anyoneReads() ? "on" : "off") + " · Anyone can post: "
@@ -711,14 +823,11 @@ public final class RoomsScreen extends JPanel {
 				JPanel actions = new JPanel(new MigLayout("insets 0, gap 8, wrap 2", "", ""));
 				actions.setOpaque(false);
 				JButton settings = Buttons.secondary("Room settings");
-				settings.addActionListener(e -> RoomDialogs.settings(RoomsScreen.this, rooms, host, room));
+				settings.addActionListener(e -> editSettings());
 				JButton prune = Buttons.plain("Prune…");
-				prune.addActionListener(e -> RoomDialogs.prune(RoomsScreen.this, rooms, room));
+				prune.addActionListener(e -> prune());
 				JButton delete = Buttons.plain("Delete room…");
-				delete.addActionListener(e -> RoomDialogs.delete(RoomsScreen.this, rooms, room, () -> {
-					close();
-					showNothingOpen();
-				}));
+				delete.addActionListener(e -> delete());
 				actions.add(settings);
 				actions.add(prune);
 				actions.add(delete);
@@ -734,25 +843,56 @@ public final class RoomsScreen extends JPanel {
 			return java.util.Arrays.stream(details.getComponents()).anyMatch(c -> "owner-actions".equals(c.getName()));
 		}
 
+		// -------- the owner's actions: in the details, and the room's menu at any width --------
+
+		void editSettings() {
+			RoomDialogs.settings(RoomsScreen.this, rooms, host, room);
+		}
+
+		private void prune() {
+			RoomDialogs.prune(RoomsScreen.this, rooms, room);
+		}
+
+		private void delete() {
+			RoomDialogs.delete(RoomsScreen.this, rooms, room, () -> {
+				if (open == this) close();
+			});
+		}
+
+		/**
+		 * The owner's menu in the room's header, which reaches pruning and
+		 * deleting however narrow the window: those live otherwise in the
+		 * details, which dock only on a wide one. Empty for anyone else.
+		 */
+		JPopupMenu roomMenu() {
+			JPopupMenu menu = new JPopupMenu();
+			if (!owned()) return menu;
+			if (!detailsDocked) menu.add(menuItem("About this room", "about", RoomsScreen.this::openDetailsSheet));
+			menu.add(menuItem("Room settings…", "settings", this::editSettings));
+			menu.addSeparator();
+			menu.add(menuItem("Prune…", "prune", this::prune));
+			menu.add(menuItem("Delete room…", "delete", this::delete));
+			return menu;
+		}
+
+		private JMenuItem menuItem(String text, String name, Runnable action) {
+			JMenuItem item = new JMenuItem(text);
+			item.setName(name);
+			item.addActionListener(e -> action.run());
+			return item;
+		}
+
 		// -------- reading --------
 
 		void start() {
 			running = true;
 			status("Reading " + room.name() + "…", false);
-			Thread t = new Thread(() -> {
-				try {
-					Rooms.Page p = rooms.read(room.name(), null, Rooms.PAGE);
-					SwingUtilities.invokeLater(() -> {
-						clearStatus();
-						showFirst(p);
-						follow();
-					});
-				} catch (Exception e) {
-					SwingUtilities.invokeLater(() -> failed(e, false));
-				}
-			}, "tau-room-read");
-			t.setDaemon(true);
-			t.start();
+			String name = room.name();
+			Background.run("tau-room-read", () -> rooms.read(name, null, Rooms.PAGE), p -> {
+				clearStatus();
+				showFirst(p);
+				follow();
+			}, e -> failed(e, false));
 		}
 
 		void stop() {
@@ -768,6 +908,11 @@ public final class RoomsScreen extends JPanel {
 
 		/** Waits on the room that failed and were retried; for the following state a test reports. */
 		private int waitFailures;
+
+		/** Whether the view still follows its room: running, or with a wait still open; for tests. */
+		boolean following() {
+			return running || waiting != null;
+		}
 
 		/** How the room is being followed, in a line: for a test that waits on it to say why it stopped. */
 		String followState() {
@@ -878,26 +1023,18 @@ public final class RoomsScreen extends JPanel {
 			long before = firstShown;
 			long start = Math.max(room.first(), before - Rooms.PAGE);
 			int limit = (int) Math.max(1, before - start);
-			Thread t = new Thread(() -> {
-				try {
-					Rooms.Page p = rooms.read(room.name(), start, limit);
-					SwingUtilities.invokeLater(() -> {
-						List<Rooms.Post> older = p.posts();
-						for (int i = older.size() - 1; i >= 0; i--) {
-							if (older.get(i).n() < before) addPost(older.get(i), true);
-						}
-						if (!older.isEmpty()) firstShown = Math.min(firstShown, older.get(0).n());
-						roomChanged(room);
-						posts.revalidate();
-						posts.repaint();
-						onShown.accept(older);
-					});
-				} catch (Exception e) {
-					SwingUtilities.invokeLater(() -> failed(e, false));
+			String name = room.name();
+			Background.run("tau-room-earlier", () -> rooms.read(name, start, limit), p -> {
+				List<Rooms.Post> older = p.posts();
+				for (int i = older.size() - 1; i >= 0; i--) {
+					if (older.get(i).n() < before) addPost(older.get(i), true);
 				}
-			}, "tau-room-earlier");
-			t.setDaemon(true);
-			t.start();
+				if (!older.isEmpty()) firstShown = Math.min(firstShown, older.get(0).n());
+				roomChanged(room);
+				posts.revalidate();
+				posts.repaint();
+				onShown.accept(older);
+			}, e -> failed(e, false));
 		}
 
 		// -------- posting --------
@@ -917,25 +1054,17 @@ public final class RoomsScreen extends JPanel {
 				return;
 			}
 			postButton.setEnabled(false);
-			Thread t = new Thread(() -> {
-				try {
-					rooms.post(room.name(), text);
-					SwingUtilities.invokeLater(() -> {
-						draft.setText("");
-						clearStatus();
-						count();
-						onPosted.accept(null);
-					});
-				} catch (Exception e) {
-					SwingUtilities.invokeLater(() -> {
-						failed(e, true);
-						count();
-						onPosted.accept(e);
-					});
-				}
-			}, "tau-room-post");
-			t.setDaemon(true);
-			t.start();
+			String name = room.name();
+			Background.run("tau-room-post", () -> rooms.post(name, text), made -> {
+				draft.setText("");
+				clearStatus();
+				count();
+				onPosted.accept(null);
+			}, e -> {
+				failed(e, true);
+				count();
+				onPosted.accept(e);
+			});
 		}
 
 		// -------- states --------
@@ -975,7 +1104,6 @@ public final class RoomsScreen extends JPanel {
 				+ "leave."));
 			status.add(Buttons.link("Back to Rooms", () -> {
 				close();
-				showNothingOpen();
 				showList();
 			}), "growx 0");
 			status.setVisible(true);
@@ -991,13 +1119,15 @@ public final class RoomsScreen extends JPanel {
 			draft.setText(text);
 		}
 
-		/** The pruned note's words, blank when none shows; the flood line's; for tests. */
-		String prunedText() {
-			return prunedNote.getText().strip();
+		/** Whether the note that earlier posts were pruned shows; for tests. */
+		boolean showsPrunedNote() {
+			return !prunedNote.getText().isBlank();
 		}
 
-		String rateText() {
-			return rate.getText().strip();
+		/** Whether the flood line, with its offer to pause live updates, shows; for tests. */
+		boolean showsFloodRate() {
+			Component row = rateRow();
+			return row != null && row.isVisible() && !rate.getText().isBlank();
 		}
 
 		void showEarlier() {
@@ -1092,14 +1222,15 @@ public final class RoomsScreen extends JPanel {
 			long minutes = Math.max(1, Math.round(loop.millis() / 60_000.0));
 			banner.add(Labels.small(loop.posts() + " posts in the last " + (minutes == 1 ? "minute" : minutes + " minutes")
 				+ ", taking turns. Each waits on the room after it posts."));
-			if (owned()) {
+			if (yours()) {
 				JPanel actions = new JPanel(new MigLayout("insets 0, gap 10", "", ""));
 				actions.setOpaque(false);
 				actions.add(Buttons.link("Cancel their waits…", this::cancelWaits));
-				if (room.toldAgent() != null) {
+				// Changing the room is moderating it, which only its owner in person may do.
+				if (owned() && room.toldAgent() != null) {
 					actions.add(Buttons.link("Stop telling " + room.toldAgent(), this::stopTelling));
 				}
-				if (room.anyonePosts()) actions.add(Buttons.link("Turn off public posting", this::closePosting));
+				if (owned() && room.anyonePosts()) actions.add(Buttons.link("Turn off public posting", this::closePosting));
 				actions.add(Buttons.link("Show in Jobs", host::openJobs));
 				banner.add(actions);
 				JTextArea hint = PlainText.body("A wait inside an agent's own turn becomes a job only after its tool-call "
@@ -1117,52 +1248,74 @@ public final class RoomsScreen extends JPanel {
 			return ((JLabel) banner.getComponent(0)).getText();
 		}
 
+		/** Cancels the waits on the room recorded as jobs, once the owner confirms how many; made off the event thread. */
 		void cancelWaits() {
-			List<Rooms.Wait> waits = rooms.waits(room.name());
+			String name = room.name();
+			List<Rooms.Wait> waits = rooms.waits(name);
 			if (waits.isEmpty()) {
-				status("No waits on " + room.name() + " are recorded as jobs yet.", false);
+				status("No waits on " + name + " are recorded as jobs yet.", false);
+				onActed.accept(null);
 				return;
 			}
-			if (!askCancel.test(room.name(), waits.size())) return;
-			int cancelled = 0;
-			for (Rooms.Wait w : waits) {
-				try {
-					rooms.cancel(w.jobId());
-					cancelled++;
-				} catch (Exception e) {
-					failed(e, false);
+			if (!askCancel.test(name, waits.size())) return;
+			act("tau-room-cancel-waits", () -> {
+				int cancelled = 0;
+				Exception first = null;
+				for (Rooms.Wait w : waits) {
+					try {
+						rooms.cancel(w.jobId());
+						cancelled++;
+					} catch (Exception e) {
+						if (first == null) first = e;
+					}
 				}
-			}
-			status("Cancelled " + cancelled + (cancelled == 1 ? " wait" : " waits") + " on " + room.name() + ".", false);
-			buildDetails();
+				if (cancelled == 0 && first != null) throw first;
+				return cancelled;
+			}, cancelled -> {
+				status("Cancelled " + cancelled + (cancelled == 1 ? " wait" : " waits") + " on " + name + ".", false);
+				buildDetails();
+			});
 		}
 
 		void stopTelling() {
-			try {
-				rooms.stopTelling(room.name());
-				status(room.toldAgent() + " is no longer told of posts in " + room.name() + ".", false);
-			} catch (Exception e) {
-				failed(e, false);
-			}
+			String name = room.name(), agent = room.toldAgent();
+			act("tau-room-stop-telling", () -> {
+				rooms.stopTelling(name);
+				return agent;
+			}, told -> status(told + " is no longer told of posts in " + name + ".", false));
 		}
 
 		private void closePosting() {
-			try {
-				rooms.update(room.name(), room.description(), room.anyoneReads(), false, room.toldAgent(), room.toldSession());
-			} catch (Exception e) {
+			Rooms.Room r = room;
+			act("tau-room-close-posting", () -> rooms.update(r.name(), r.description(), r.anyoneReads(), false,
+				r.toldAgent(), r.toldSession()), updated -> {
+				});
+		}
+
+		/** Makes one of the banner's room calls off the event thread, then says how it went and tells {@link #onActed}. */
+		private <T> void act(String thread, Background.Call<T> call, Consumer<T> done) {
+			Background.run(thread, call, out -> {
+				done.accept(out);
+				onActed.accept(null);
+			}, e -> {
 				failed(e, false);
-			}
+				onActed.accept(e);
+			});
 		}
 
 		private void checkRate() {
 			long now = System.currentTimeMillis();
 			long recent = shown.stream().filter(p -> now - p.ts() <= 60_000).count();
-			Component rateRow = null;
-			for (Component c : ((JPanel) getComponent(0)).getComponents()) if ("rate".equals(c.getName())) rateRow = c;
+			Component rateRow = rateRow();
 			if (rateRow == null) return;
 			boolean flood = recent > FLOOD_PER_MINUTE;
 			rateRow.setVisible(flood || pause.isSelected());
 			if (flood) rate.setText(recent + " posts in the last minute");
+		}
+
+		private Component rateRow() {
+			for (Component c : ((JPanel) getComponent(0)).getComponents()) if ("rate".equals(c.getName())) return c;
+			return null;
 		}
 	}
 
