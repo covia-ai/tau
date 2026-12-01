@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -223,20 +224,14 @@ class McpStdioTest {
 		}
 
 		ACell read() throws Exception {
-			String line = CompletableFuture.supplyAsync(() -> {
+			String line = await(CompletableFuture.supplyAsync(() -> {
 				try {
 					return reader.readLine();
 				} catch (Exception e) {
 					throw new RuntimeException(e);
 				}
-			}).get(PROCESS_WAIT_SECONDS, TimeUnit.SECONDS);
-			assertNotNull(line, () -> {
-				try {
-					return Files.readString(errors);
-				} catch (Exception e) {
-					return e.toString();
-				}
-			});
+			}), "A line from the bridge");
+			assertNotNull(line, this::errors);
 			return JSON.parse(line);
 		}
 
@@ -246,7 +241,40 @@ class McpStdioTest {
 		}
 
 		int exit() throws Exception {
-			return process.onExit().get(PROCESS_WAIT_SECONDS, TimeUnit.SECONDS).exitValue();
+			return await(process.onExit(), "The bridge's exit").exitValue();
+		}
+
+		/** {@code step}'s result; when the bridge takes too long, a failure saying what it was doing. */
+		private <T> T await(CompletableFuture<T> step, String what) throws Exception {
+			try {
+				return step.get(PROCESS_WAIT_SECONDS, TimeUnit.SECONDS);
+			} catch (TimeoutException e) {
+				return fail(what + " took over " + PROCESS_WAIT_SECONDS + " s. Its threads:\n" + threads()
+					+ "\nIts standard error:\n" + errors());
+			}
+		}
+
+		/** The bridge's threads, from {@code jcmd}, or why they could not be had. */
+		private String threads() {
+			Path dump = home.resolve("threads.txt");
+			Path said = home.resolve("jcmd.txt");
+			try {
+				Process jcmd = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "jcmd").toString(),
+					Long.toString(process.pid()), "Thread.dump_to_file", "-format=plain", dump.toString())
+					.redirectErrorStream(true).redirectOutput(said.toFile()).start();
+				if (!jcmd.waitFor(15, TimeUnit.SECONDS)) jcmd.destroyForcibly();
+				return Files.readString(Files.exists(dump) ? dump : said);
+			} catch (Exception e) {
+				return e.toString();
+			}
+		}
+
+		private String errors() {
+			try {
+				return Files.readString(errors);
+			} catch (Exception e) {
+				return e.toString();
+			}
 		}
 
 		@Override

@@ -22,6 +22,9 @@ import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
  * A process started on Windows outside this process's job object, so that it
  * outlives whatever started this one.
@@ -45,6 +48,7 @@ import java.util.concurrent.TimeUnit;
  */
 final class WindowsProcess extends Process {
 
+	private static final Logger log = LoggerFactory.getLogger(WindowsProcess.class);
 	private static final int CREATE_BREAKAWAY_FROM_JOB = 0x0100_0000;
 	private static final int CREATE_NEW_PROCESS_GROUP = 0x0000_0200;
 	private static final int DETACHED_PROCESS = 0x0000_0008;
@@ -120,6 +124,7 @@ final class WindowsProcess extends Process {
 			return createThroughWmi(line);
 		} catch (IOException e) {
 			// The child then shares this process's fate; Relaunch says so.
+			log.warn("WMI could not start the process outside this one's Windows job", e);
 			return create(line, false);
 		}
 	}
