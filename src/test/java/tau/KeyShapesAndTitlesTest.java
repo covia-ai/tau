@@ -76,6 +76,16 @@ class KeyShapesAndTitlesTest {
 	}
 
 	@Test
+	void detailsKeepTheirIdsButNotTheirKeys() {
+		String did = "did:key:z6Mkqo7U192ywZt3xFCvEpvr9kiwFfTxBM7TRk8q2618NESN";
+		String key = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789";
+		String details = tau.ui.Problems.clean("Refused for " + did + " using " + key);
+		assertTrue(details.contains(did), "an id a diagnosis needs stays: " + details);
+		assertFalse(details.contains(key), details);
+		assertFalse(KeyShapes.mask(did).contains(did.substring(8)), "a title masks it as before");
+	}
+
+	@Test
 	void aJobsTitleMasksItsPurpose() {
 		String key = "sk-proj-abcdefghijklmnopqrstuvwxyz0123456789";
 		JobList.Job job = new JobList.Job("1", 0, 0, "chat", "v/ops/chat", "COMPLETED",

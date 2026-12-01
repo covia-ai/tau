@@ -104,8 +104,8 @@ public final class Diagnostics {
 		if (text == null) return "";
 		String home = System.getProperty("user.home");
 		String out = (home != null && home.length() > 1) ? text.replace(home, "~") : text;
-		// The rights a refusal lists cut, and every key shape (KeyShapes) masked.
-		out = tau.ui.Problems.clean(out);
+		// The rights a refusal lists cut, and every key shape (KeyShapes), the broad ones too, masked.
+		out = tau.KeyShapes.mask(tau.ui.Problems.clean(out));
 		for (Pattern p : SECRETS) {
 			out = p.matcher(out).replaceAll(m -> {
 				String g = m.group();

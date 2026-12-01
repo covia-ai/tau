@@ -258,11 +258,11 @@ public final class Problems {
 		return (words == null || words.isBlank()) ? null : words;
 	}
 
-	/** The raw text with the caller's rights cut and key-shaped strings masked: what Details shows. */
+	/** The raw text with the caller's rights cut and keys masked ({@link tau.KeyShapes#maskKeys}): what Details shows. */
 	public static String clean(String raw) {
 		if (raw == null) return "";
 		String out = RIGHTS.matcher(raw).replaceAll("").strip();
-		return tau.KeyShapes.mask(out);
+		return tau.KeyShapes.maskKeys(out);
 	}
 
 	/** The innermost failure that says something, through the futures that wrap it. */

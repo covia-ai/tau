@@ -74,11 +74,25 @@ public final class KeyShapes {
 		return null;
 	}
 
-	/** {@code text} with every key-shaped part, of every shape, replaced by {@link #MASK}; null stays null. */
+	/**
+	 * {@code text} with every key-shaped part, of every shape, replaced by
+	 * {@link #MASK}; null stays null. For what screenshots and reports show,
+	 * where an id lost to a broad shape costs nothing.
+	 */
 	public static String mask(String text) {
+		if (text == null) return null;
+		return BROAD.matcher(maskKeys(text)).replaceAll(MASK);
+	}
+
+	/**
+	 * {@code text} with the named shapes alone replaced by {@link #MASK}; null
+	 * stays null. For details and logs, whose ids and paths are what a
+	 * diagnosis needs and which a broad shape would also take.
+	 */
+	public static String maskKeys(String text) {
 		if (text == null) return null;
 		String out = text;
 		for (Shape s : NAMED) out = s.pattern().matcher(out).replaceAll(MASK);
-		return BROAD.matcher(out).replaceAll(MASK);
+		return out;
 	}
 }
