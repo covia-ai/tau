@@ -334,13 +334,17 @@ public final class RoomsScreen extends JPanel {
 		} finally {
 			reselecting = false;
 		}
-		selectRow(open == null ? null : open.room.name());
+		selectRow(open == null ? null : open.room.name(), false);
 		if (open == null && !showingRoom) showNothingOpen();
 		list.repaint();
 	}
 
-	/** Selects room {@code name}'s row, or none for null, to match the open room: never opens or closes one. */
-	private void selectRow(String name) {
+	/**
+	 * Selects room {@code name}'s row, or none for null, to match the open
+	 * room, never opening or closing one; {@code scroll} brings the row into
+	 * view, for a room just opened, never for a refresh while someone browses.
+	 */
+	private void selectRow(String name, boolean scroll) {
 		reselecting = true;
 		try {
 			list.clearSelection();
@@ -348,7 +352,7 @@ public final class RoomsScreen extends JPanel {
 			for (int i = 0; i < model.size(); i++) {
 				if (model.get(i).name().equals(name)) {
 					list.setSelectedIndex(i);
-					list.ensureIndexIsVisible(i);
+					if (scroll) list.ensureIndexIsVisible(i);
 					return;
 				}
 			}
@@ -497,7 +501,7 @@ public final class RoomsScreen extends JPanel {
 		detailsPane.removeAll();
 		detailsPane.add(Scrolls.vertical(open.details), BorderLayout.CENTER);
 		showingRoom = true;
-		selectRow(r.name());
+		selectRow(r.name(), true);
 		relayout();
 		open.start();
 		list.repaint();
@@ -511,7 +515,7 @@ public final class RoomsScreen extends JPanel {
 	public void close() {
 		leaveRoom();
 		toOpen = null;
-		selectRow(null);
+		selectRow(null, false);
 		showNothingOpen();
 		relayout();
 	}
@@ -646,19 +650,23 @@ public final class RoomsScreen extends JPanel {
 			this.room = room;
 			setOpaque(false);
 
-			JPanel top = new JPanel(new MigLayout("insets 12 18 8 18, fillx, wrap 3, gapy 2", "[grow,fill][][]", ""));
+			JPanel top = new JPanel(new MigLayout("insets 12 18 8 18, fillx, wrap 2, gapy 2", "[grow,fill][]", ""));
 			top.setOpaque(false);
 			Styles.classes(headerName, Styles.LEAD);
 			top.add(headerName, "wmin 0");
 			settingsButton.setIcon(Lucide.icon("settings", 14, Theme::muted));
 			settingsButton.addActionListener(e -> openSettings());
-			top.add(settingsButton, "spany 2, aligny top");
 			moreButton.setFocusable(false);
 			moreButton.addActionListener(e -> {
 				JPopupMenu menu = roomMenu();
 				menu.show(moreButton, moreButton.getWidth() - menu.getPreferredSize().width, moreButton.getHeight());
 			});
-			top.add(moreButton, "spany 2, aligny top, hidemode 3");
+			// Both buttons in one cell, so the owner's menu hidden from anyone else moves nothing else.
+			JPanel tools = new JPanel(new MigLayout("insets 0, gap 4, hidemode 3", "", ""));
+			tools.setOpaque(false);
+			tools.add(settingsButton);
+			tools.add(moreButton);
+			top.add(tools, "spany 2, aligny top");
 			top.add(headerFacts, "wmin 0");
 			banner.setVisible(false);
 			banner.setOpaque(true);
