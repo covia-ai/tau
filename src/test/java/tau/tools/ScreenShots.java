@@ -142,7 +142,7 @@ public final class ScreenShots {
 			screens.resize(size);
 			for (String step : screens.onboardingSteps()) {
 				screens.onboardingStep(step);
-				shoot(window, out, mode, "onboarding-" + step.toLowerCase(), size);
+				shoot(window, out, mode, "onboarding-" + step.toLowerCase(java.util.Locale.ROOT), size);
 			}
 		}
 
@@ -203,12 +203,12 @@ public final class ScreenShots {
 			for (String d : List.of("FEED", "SKILLS", "RECORD", "VAULT", "AGENTS", "PEERS", "ROOMS")) {
 				onEdtGo(window, d);
 				Thread.sleep(800);
-				shoot(window, out, mode, "character-" + d.toLowerCase(), size);
+				shoot(window, out, mode, "character-" + d.toLowerCase(java.util.Locale.ROOT), size);
 			}
 			screens.home();
 			for (String beat : List.of("NEW_REQUEST", "THINKING", "WORKING", "DELEGATING", "WAITING")) {
 				screens.stageBeat(beat);
-				shoot(window, out, mode, "character-chat-" + beat.toLowerCase().replace('_', '-'), size);
+				shoot(window, out, mode, "character-chat-" + beat.toLowerCase(java.util.Locale.ROOT).replace('_', '-'), size);
 			}
 			screens.endStage();
 		}
@@ -225,7 +225,7 @@ public final class ScreenShots {
 			shoot(window, out, mode, "sessions-chat", size);
 			for (String view : List.of("AGENT", "RECORD")) {
 				screens.inspect(view);
-				shoot(window, out, mode, "inspect-" + view.toLowerCase(), size);
+				shoot(window, out, mode, "inspect-" + view.toLowerCase(java.util.Locale.ROOT), size);
 			}
 		}
 		// The Inbox with seeded requests: one, twelve and over a hundred waiting.
@@ -450,11 +450,11 @@ public final class ScreenShots {
 			for (Object t : tabType.getEnumConstants()) {
 				String n = ((Enum<?>) t).name();
 				if (n.equals("SETTINGS")) continue; // each page below
-				out.put(n.toLowerCase(), () -> quietly(() -> { tab(n); return null; }));
+				out.put(n.toLowerCase(java.util.Locale.ROOT), () -> quietly(() -> { tab(n); return null; }));
 			}
 			// The sidebar's destinations that have no bottom-bar tab of their own.
 			for (String d : List.of("AGENTS", "FEED", "JOBS", "RECORD", "VAULT")) {
-				out.put("rail-" + d.toLowerCase(), () -> quietly(() -> {
+				out.put("rail-" + d.toLowerCase(java.util.Locale.ROOT), () -> quietly(() -> {
 					Class<?> destType = Class.forName("tau.ui.shell.Destination");
 					@SuppressWarnings({ "unchecked", "rawtypes" })
 					Object dest = Enum.valueOf((Class) destType, d);
@@ -466,7 +466,7 @@ public final class ScreenShots {
 			Class<?> pageType = Class.forName("tau.ui.settings.SettingsScreen$Tab");
 			for (Object p : pageType.getEnumConstants()) {
 				String n = ((Enum<?>) p).name();
-				out.put("settings-" + n.toLowerCase(), () -> quietly(() -> { settings(n); return null; }));
+				out.put("settings-" + n.toLowerCase(java.util.Locale.ROOT), () -> quietly(() -> { settings(n); return null; }));
 			}
 			return out;
 		}

@@ -30,7 +30,7 @@ import tau.ui.components.Theme;
  * there too. With character art, the 32 px character stands in for the glyph
  * and plays the beat for what Tau is doing ({@link #setActivity}), except
  * while a quiet screen is open ({@link #setQuietScreenOpen}): the Record, the
- * Vault, the Constellation, an agent's profile, a refusal, or an error.
+ * Vault, the Constellation or Rooms.
  */
 @SuppressWarnings("serial")
 public final class StatusSlot extends JPanel {

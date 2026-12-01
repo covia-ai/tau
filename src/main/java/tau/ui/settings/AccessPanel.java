@@ -334,11 +334,13 @@ public final class AccessPanel extends SettingsPage {
 		return advanced;
 	}
 
-	/** The kinds of access and the presets offered now, by name, for tests. */
+	/** The kinds of access and the presets offered now, by their constants' names, for tests. */
 	java.util.List<String> offered() {
 		java.util.List<String> out = new java.util.ArrayList<>();
-		for (int i = 0; i < kind.getItemCount(); i++) out.add(kind.getItemAt(i).label);
-		for (int i = 0; i < preset.getItemCount(); i++) out.add(String.valueOf(preset.getItemAt(i)));
+		for (int i = 0; i < kind.getItemCount(); i++) out.add(kind.getItemAt(i).name());
+		for (int i = 0; i < preset.getItemCount(); i++) {
+			if (preset.getItemAt(i) instanceof TokenPreset p) out.add(p.name());
+		}
 		return out;
 	}
 

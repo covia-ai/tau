@@ -44,13 +44,13 @@ class AccessPanelTest {
 		AccessPanel panel = new AccessPanel(host);
 		assertFalse(panel.advancedShown());
 		List<String> offered = panel.offered();
-		assertEquals("Named token for a tool (MCP)", offered.get(0));
-		assertFalse(offered.contains("Login as you"));
-		assertFalse(offered.contains("Venue operator login (advanced)"));
-		assertFalse(offered.contains("Unrestricted"));
+		assertEquals("TOKEN", offered.get(0), "a named token comes first");
+		assertFalse(offered.contains("LOGIN"));
+		assertFalse(offered.contains("OPERATOR"));
+		assertFalse(offered.contains("UNRESTRICTED"));
 		panel.showAdvanced();
 		offered = panel.offered();
-		assertTrue(offered.containsAll(List.of("Login as you", "Venue operator login (advanced)", "Unrestricted")), "still reachable");
+		assertTrue(offered.containsAll(List.of("LOGIN", "OPERATOR", "UNRESTRICTED")), "still reachable");
 	}
 
 	@Test
