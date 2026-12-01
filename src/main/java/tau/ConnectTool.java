@@ -59,6 +59,12 @@ public final class ConnectTool {
 	/** The server's name in each client's configuration. */
 	public static final String SERVER = "tau";
 
+	/**
+	 * The access a new connection starts with: the narrowest, so a key that
+	 * can hand the assistant work is something the owner chooses.
+	 */
+	public static final TokenPreset DEFAULT_PRESET = TokenPreset.READ_ONLY;
+
 	private ConnectTool() {
 	}
 

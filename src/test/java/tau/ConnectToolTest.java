@@ -169,7 +169,8 @@ class ConnectToolTest {
 	@Test
 	void presetsOfferedWithoutAdvancedAreScopedAndKeepClaudeCodeOut() {
 		assertFalse(TokenPreset.scoped().contains(TokenPreset.UNRESTRICTED));
-		assertEquals(TokenPreset.ASK_ASSISTANT, TokenPreset.scoped().get(0), "the default");
+		assertTrue(TokenPreset.scoped().contains(ConnectTool.DEFAULT_PRESET), "the default is offered");
+		assertFalse(ConnectTool.DEFAULT_PRESET.asksTheAssistant(), "the default cannot hand the assistant work");
 		for (TokenPreset p : TokenPreset.values()) {
 			Tokens.Scope scope = p.scope("Tau");
 			if (p == TokenPreset.UNRESTRICTED) continue; // the explicit one, behind Advanced

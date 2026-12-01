@@ -557,7 +557,7 @@ a tool needs a key.
 
 **Connect a tool** (*Settings → Access*, also *Vault → Access*) is the usual
 way: pick Claude Code, Codex, Cursor, Claude Desktop, or another MCP client
-(HTTP or stdio), and the access (*Ask the assistant* by default) and lifetime
+(HTTP or stdio), and the access (*Read only* by default) and lifetime
 (30 days by default). Tau makes a named token for it, shows the exact settings
 for that client with the key in them, and *Test connection* lists the tools
 the key reaches at the MCP endpoint, as the client would. HTTP clients carry

@@ -351,6 +351,7 @@ public final class AccessPanel extends SettingsPage {
 		addSpan(Labels.allowHtml(Labels.small("<html>" + Labels.escape("Pick the tool. " + APP_NAME + " makes it a "
 			+ "named token with only the access you choose, and gives you its settings to paste.") + "</html>")));
 		addField("Tool", client);
+		connectPreset.setSelectedItem(tau.ConnectTool.DEFAULT_PRESET);
 		connectPreset.addActionListener(e -> showConnectPreset());
 		addField("Access", "What the token's tools are, and what they may reach", connectPreset);
 		addSpan(connectPresetHint);
