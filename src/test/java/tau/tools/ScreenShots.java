@@ -205,61 +205,6 @@ public final class ScreenShots {
 				screens.backUpNow(size == SIZES.get(0));
 				shoot(window, out, mode, "trust-backup", size);
 			}
-			String agent = screens.templateAgent();
-			screens.overwriteAsAgent(agent);
-			for (Dimension size : SIZES) {
-				screens.resize(size);
-				screens.inspect("AGENT");
-				shoot(window, out, mode, "trust-caps", size);
-				screens.inbox();
-				Thread.sleep(800);
-				shoot(window, out, mode, "trust-confirm-inbox", size);
-				screens.home();
-				Thread.sleep(800);
-				shoot(window, out, mode, "trust-confirm-chat", size);
-			}
-			// Back to the standard agent, so what follows runs as it would without this block.
-			Tau standard = screens.app();
-			Screens.onEdt(() -> {
-				standard.switchAgent("Tau");
-				return null;
-			});
-			Thread.sleep(3000);
-			// The main assistant's page: the scoped set of a new install, then Unrestricted (an older install's)
-			// with its one-click offer, and both confirmations. The scratch venue makes it on its first message.
-			screens.sendMessage("Hello");
-			String me = standard.actingPrincipal();
-			waitFor(() -> standard.venue().agentRecord(me, "Tau"), 60_000);
-			Thread.sleep(2000);
-			for (Dimension size : SIZES) {
-				screens.resize(size);
-				screens.inspect("AGENT");
-				screens.scrollToText("What it may do");
-				shoot(window, out, mode, "trust-caps-assistant", size);
-				screens.scrollToText("Needs an extra grant");
-				shoot(window, out, mode, "trust-caps-assistant-more", size);
-			}
-			screens.dialog(out.resolve(mode).resolve("trust-caps-make-unrestricted.png"), () -> {
-				tau.ui.components.Dialogs.confirmDanger(window, "Make Tau Unrestricted?",
-					tau.ui.inspect.AgentInspector.unrestrictedWarning("Tau"));
-				return null;
-			});
-			standard.setAgentPermissions("Tau", true);
-			Thread.sleep(3000);
-			for (Dimension size : SIZES) {
-				screens.resize(size);
-				screens.inspect("OVERVIEW");
-				screens.inspect("AGENT");
-				screens.scrollToText("What it may do");
-				shoot(window, out, mode, "trust-caps-unrestricted", size);
-			}
-			screens.dialog(out.resolve(mode).resolve("trust-caps-use-scoped.png"), () -> {
-				tau.ui.components.Dialogs.confirm(window, "Use the scoped set for Tau?",
-					tau.ui.inspect.AgentInspector.scopedChanges("Tau"));
-				return null;
-			});
-			standard.setAgentPermissions("Tau", false);
-			Thread.sleep(3000);
 		}
 
 		// The developer loop: Connect a tool (a real token on the scratch venue, its settings, the test), and two
@@ -853,45 +798,6 @@ public final class ScreenShots {
 				}
 			}
 			return null;
-		}
-
-		/** Makes a Writing agent with its template's caps and opens its chat; returns its id. */
-		String templateAgent() throws Exception {
-			Tau app = app();
-			onEdt(() -> {
-				app.createAgent("Editor", app.currentModelOp(), tau.model.AgentTemplate.WRITING.systemPrompt("Editor"),
-					tau.model.AgentTemplate.WRITING.skill(), tau.model.AgentPermissions.caps(tau.model.AgentTemplate.WRITING));
-				return null;
-			});
-			String me = app.actingPrincipal();
-			return waitFor(() -> {
-				for (String id : new String[] { "editor", "Editor" }) {
-					if (app.venue().agentRecord(me, id) != null) return id;
-				}
-				return null;
-			}, 60_000);
-		}
-
-		/** As agent {@code id}, writes a note and then overwrites it: the overwrite waits for approval in the Inbox. */
-		void overwriteAsAgent(String id) throws Exception {
-			Tau app = app();
-			covia.venue.Engine engine = app.venue().engine();
-			convex.core.data.AString me = convex.core.data.Strings.create(app.actingPrincipal());
-			covia.venue.RequestContext as = engine.context(me,
-				covia.grid.Principals.agentDID(me, convex.core.data.Strings.create(id)));
-			engine.jobs().invokeInternal("v/ops/covia/write",
-				convex.core.data.Maps.of("path", "w/notes/plan.md", "value", "Draft one"), as).get(20,
-					java.util.concurrent.TimeUnit.SECONDS);
-			Thread.ofVirtual().start(() -> {
-				try {
-					engine.jobs().invokeInternal("v/ops/covia/write",
-						convex.core.data.Maps.of("path", "w/notes/plan.md", "value", "Draft two"), as).get(60,
-							java.util.concurrent.TimeUnit.SECONDS);
-				} catch (Exception e) {
-					// refused as waiting for the owner: what the shot shows
-				}
-			});
-			Thread.sleep(3000);
 		}
 
 		/** Opens Rooms, and room {@code name} on it when given. */
