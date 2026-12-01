@@ -181,9 +181,6 @@ public final class SelfTest {
 			}
 			AMap<AString, ACell> venueConfig = Vault.secure(app.venueConfig(), seed);
 			venue = EmbeddedVenue.launch(venueConfig);
-			if (!Tau.allowEchoModel(venue.engine(), app.chat().llmOperation())) {
-				fail("venue", "the offline echo bot could not be switched on");
-			}
 			pass("venue", "up at " + venue.url() + " as " + venue.did());
 
 			loopbackOnly(venue.port());
