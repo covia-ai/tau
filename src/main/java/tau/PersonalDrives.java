@@ -18,6 +18,7 @@ public final class PersonalDrives {
 
 	public static final String DEFAULT = "personal";
 	static final String INITIALISED = "w/settings/storage/default-drive-initialised";
+	private static final long TIMEOUT_SECONDS = 30;
 	private final EmbeddedVenue venue;
 	private final String did;
 
@@ -44,7 +45,7 @@ public final class PersonalDrives {
 			if (CVMBool.TRUE.equals(venue.resolve(did, INITIALISED))) return;
 			if (list().isEmpty()) create(DEFAULT);
 			venue.clientAs(did).run("v/ops/covia/write", Maps.of("path", INITIALISED, "value", true))
-				.get(5, TimeUnit.SECONDS);
+				.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 		}
 	}
 
@@ -58,7 +59,7 @@ public final class PersonalDrives {
 		String problem = nameProblem(name);
 		if (problem != null) throw new IllegalArgumentException(problem);
 		if (list().contains(name)) throw new IllegalArgumentException("That drive already exists.");
-		venue.clientAs(did).run("v/ops/dlfs/create-drive", Maps.of("name", name)).get(5, TimeUnit.SECONDS);
+		venue.clientAs(did).run("v/ops/dlfs/create-drive", Maps.of("name", name)).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 	}
 
 }
