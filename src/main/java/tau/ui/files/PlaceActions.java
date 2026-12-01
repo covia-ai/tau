@@ -165,7 +165,6 @@ final class PlaceActions {
 	}
 
 	private static String reason(Throwable error) {
-		while (error.getCause() != null) error = error.getCause();
 		return tau.ui.Problems.fileLine(error);
 	}
 

@@ -18,8 +18,8 @@ import org.slf4j.LoggerFactory;
  *
  * <p>A refusal names only the refused ability and the resource; the list of
  * everything the caller may do, which the venue appends to its refusals, is
- * cut from both the message and the Details. Anything shaped like a provider
- * key is masked.</p>
+ * cut from both the message and the Details. Anything shaped like a key
+ * ({@link tau.KeyShapes}) is masked.</p>
  *
  * <p>The provider patterns are the model-key test's, so a key test and a
  * failed reply say the same thing about the same error.</p>
@@ -209,17 +209,25 @@ public final class Problems {
 	private static final Pattern UNREACHABLE = Pattern.compile(
 		"unknownhost|unknown host|unresolvedmodelserver|(cannot|could not|unable to) resolve (host|hostname|address)|unresolvedaddress|connect(ion)? (refused|reset|timed out)|connectexception|timeoutexception|timed? ?out|unreachable|no route to host|network is unreachable|failed to connect");
 
-	/** Anything shaped like a provider key: the key test's shape. */
-	public static final Pattern KEY_SHAPED = Pattern.compile("\\b(sk|xai|gsk|AIza)[-_A-Za-z0-9]{12,}");
-
 	// ------------------------------------------------------------------
 
 	/**
-	 * A file operation's failure in plain words, without the paths and
-	 * internals the raw text carries (they go to the log).
+	 * A file operation's failure in plain words, from the failure at the root
+	 * of {@code t}'s causes. A file-system failure is named without the paths
+	 * and internals its raw text carries (they go to the log). One of Tau's
+	 * own checks that refuses with words for the owner ("That name is already
+	 * in use.") raises a plain {@link IllegalArgumentException} or
+	 * {@link IllegalStateException} with no cause, and its words are shown as
+	 * they are. Anything else is described ({@link #describe}), its raw text
+	 * kept for Details and the log.
 	 */
 	public static String fileLine(Throwable t) {
-		Throwable root = unwrap(t);
+		Throwable root = t;
+		while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+		if (root.getClass() == IllegalArgumentException.class || root.getClass() == IllegalStateException.class) {
+			String words = root.getMessage();
+			if (words != null && !words.isBlank()) return words;
+		}
 		String line = switch (root) {
 			case java.nio.file.NoSuchFileException e -> "That file or folder isn't there any more.";
 			case java.nio.file.FileAlreadyExistsException e -> "There's already one with that name.";
@@ -228,7 +236,7 @@ public final class Problems {
 			case java.nio.file.FileSystemException e -> "The file system refused that.";
 			default -> null;
 		};
-		if (line == null) return describe(root).line();
+		if (line == null) return describe(t).line();
 		log.warn("File operation failed: {}", clean(raw(root)));
 		return line;
 	}
@@ -237,7 +245,7 @@ public final class Problems {
 	public static String clean(String raw) {
 		if (raw == null) return "";
 		String out = RIGHTS.matcher(raw).replaceAll("").strip();
-		return tau.KeyShapes.mask(KEY_SHAPED.matcher(out).replaceAll("•••"));
+		return tau.KeyShapes.mask(out);
 	}
 
 	/** The innermost failure that says something, through the futures that wrap it. */

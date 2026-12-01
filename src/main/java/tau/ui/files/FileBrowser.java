@@ -853,7 +853,6 @@ public final class FileBrowser extends JPanel {
 		return split;
 	}
 	private static String reason(Throwable error) {
-		while (error.getCause() != null) error = error.getCause();
 		return tau.ui.Problems.fileLine(error);
 	}
 	private static String kind(Entry entry) {
