@@ -1,0 +1,42 @@
+package tau.chat;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import tau.SessionHistory;
+
+/** Which replies claim an act that no step of their turn backs up. */
+class ClaimCheckTest {
+
+	private static final SessionHistory.Activity WORKED = new SessionHistory.Activity(
+		List.of(new SessionHistory.Step(true, "email_send", "ok", false, "{}")));
+	private static final SessionHistory.Activity FAILED = new SessionHistory.Activity(
+		List.of(new SessionHistory.Step(true, "email_send", "refused", true, "{}")));
+	private static final SessionHistory.Activity NARRATION = new SessionHistory.Activity(
+		List.of(new SessionHistory.Step(false, "", "Let me send that.", false, null)));
+
+	@Test
+	void aClaimWithNoStepIsUnbacked() {
+		assertEquals("sent", ClaimCheck.unbacked("Done. I've sent the email to Sam.", List.of()));
+		assertEquals("created", ClaimCheck.unbacked("The event has been created for Friday.", List.of(NARRATION)));
+		assertEquals("sent", ClaimCheck.unbacked("I sent it.", List.of(FAILED)), "a failed step backs nothing");
+	}
+
+	@Test
+	void aSuccessfulStepBacksTheClaim() {
+		assertNull(ClaimCheck.unbacked("I've sent the email to Sam.", List.of(WORKED)));
+		assertNull(ClaimCheck.unbacked("I sent it.", List.of(FAILED, WORKED)));
+	}
+
+	@Test
+	void aReplyThatClaimsNoActIsLeftAlone() {
+		assertNull(ClaimCheck.unbacked("Here is a draft you could send.", List.of()));
+		assertNull(ClaimCheck.unbacked("I haven't sent anything yet.", List.of()));
+		assertNull(ClaimCheck.unbacked("Shall I create the event?", List.of()));
+		assertNull(ClaimCheck.unbacked("", List.of()));
+	}
+}
