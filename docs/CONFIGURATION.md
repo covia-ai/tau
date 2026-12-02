@@ -239,7 +239,8 @@ take: the venue bounds each model call, and Tau lets each tool call run
 for up to an hour, so delegated work such as a Claude Code turn comes back with
 its result. A turn that runs long shows a stop control in the chat, and so
 does a tool call that has run for ten seconds: the reply's progress line then
-names that step and how long it has been running. Stopping
+names that step and how long it has been running, or gives just its time
+when the step line beside it already names it. Stopping
 cancels the chat job, not the agent: you can carry on at once, and anything the
 assistant still finishes appears in the conversation.
 

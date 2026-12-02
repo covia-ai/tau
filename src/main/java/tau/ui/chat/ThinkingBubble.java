@@ -114,7 +114,7 @@ final class ThinkingBubble extends Card {
 		tau.chat.LiveTurn.Running step = longestRunning.get();
 		boolean longStep = step != null && step.millis() >= LONG_STEP_MS;
 		if (ms < SHOW_ELAPSED_AFTER_MS && !longStep) return;
-		String text = longStep ? stepText(step) : clock(ms);
+		String text = longStep ? stepText(step, summary.getText()) : clock(ms);
 		boolean changed = !text.equals(elapsed.getText());
 		elapsed.setText(text);
 		elapsed.setToolTipText(longStep ? "How long this step has been running" : "How long this reply has taken");
@@ -130,7 +130,18 @@ final class ThinkingBubble extends Card {
 		if (changed) revalidate();
 	}
 
-	/** A long-running step as the bubble shows it: its name, cut to fit, then its own time. */
+	/**
+	 * A long-running step as the bubble shows it beside {@code summary}: only
+	 * its own time when the summary already names it, else its name, cut to
+	 * fit, then its time.
+	 */
+	static String stepText(tau.chat.LiveTurn.Running step, String summary) {
+		String label = step.label();
+		if (label != null && !label.isBlank() && summary != null && summary.startsWith(label)) return clock(step.millis());
+		return stepText(step);
+	}
+
+	/** A long-running step by name, cut to fit, then its own time. */
 	static String stepText(tau.chat.LiveTurn.Running step) {
 		String name = (step.label() == null || step.label().isBlank()) ? "A step" : step.label();
 		if (name.length() > STEP_LABEL_CHARS) name = name.substring(0, STEP_LABEL_CHARS - 1).stripTrailing() + "…";
