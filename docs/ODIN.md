@@ -73,6 +73,15 @@ someone else make a request suspect: he asks rather than complies, and tells
 Thor when it looks like an attack. He declines harm and never reveals
 secrets. Durable decisions go to his memory, so he does not ask twice.
 
+Two things widen access whatever he judges: adding a user, a new principal
+on the venue, and issuing a grant signed as the venue. His caps do neither.
+His bridge runs `user/create` and `ucan/issue` only once the owner approves
+that call in the Inbox, through the change gate
+([SKILLS.md](SKILLS.md), "Deletes and overwrites wait for you"); declined or
+unanswered, nothing is created
+([tau#28](https://github.com/covia-ai/tau/issues/28)). So asking first is
+enforced for these, never left to his judgement alone.
+
 The other gods' reports reach him as tasks from the venue, naming the god.
 He asks whether the evidence supports the change, whether it is
 proportionate, and whether it serves the owner. If it holds, he says so
@@ -89,7 +98,7 @@ that a slow answer is normal while the owner is being asked.
 
 ## Known limits
 
-- Four things still go through his bridge, three because Covia cannot yet
+- Five things go through his bridge, three because Covia cannot yet
   say it with a standing cap: deleting a user, which must never take the
   owner's account or a user a god keeps
   ([covia#703](https://github.com/covia-ai/covia/issues/703)); revoking a
@@ -97,8 +106,11 @@ that a slow answer is normal while the owner is being asked.
   (`admin/user/authentication-revoke`), so it could become a standing cap; the venue's
   MCP servers, which reach local hosts and authenticate with the venue's
   secrets, where a cap for either would reach every host or every secret;
-  and issuing grants, which Covia signs as the venue, so a standing
-  `grant/...` cap would let him grant what it names to anyone.
+  issuing grants, which Covia signs as the venue, so a standing
+  `grant/...` cap would let him grant what it names to anyone; and adding a
+  user. Those last two wait for the owner's approval on each call (above);
+  Covia's administration check does not yet honour a gated cap, so the
+  bridge holds the gate.
 - Inside a user's namespace he acts through his bridge's sudo, since no
   standing cap reaches another user's resources.
 - Loading a module and relaunching into a jar run new code in the venue's

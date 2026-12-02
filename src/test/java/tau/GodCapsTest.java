@@ -58,15 +58,18 @@ class GodCapsTest {
 	}
 
 	@Test
-	void odinRegistersUsersButNeitherDeletesThemNorAddsTheirSignInsHimself() throws Exception {
+	void odinNeitherRegistersDeletesNorAddsSignInsForUsersHimself() throws Exception {
 		AString made = Strings.create(venue.did() + ":u:caps-made");
-		done(Odin.GOD, "v/ops/user/create", Maps.of(Fields.DID, made));
-		assertNotNull(venue.engine().getVenueState().users().user(made), "registered");
+		denied(Odin.GOD, "v/ops/user/create", Maps.of(Fields.DID, made));
+		assertNull(venue.engine().getVenueState().users().user(made), "his caps register no one: his bridge asks the owner first");
+		venue.operator().invoke("v/ops/user/create", Maps.of(Fields.DID, made)).get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+			.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		assertNotNull(venue.engine().getVenueState().users().user(made), "registered by the operator");
 		denied(Odin.GOD, "v/ops/user/delete", Maps.of(Fields.DID, made));
 		assertFalse(venue.engine().getVenueState().users().isDeleted(made), "Covia keeps the account from his caps");
 		assertFalse(venue.engine().hasVenueAuthority(GodContexts.of(venue, Odin.AGENT_ID), "users",
 			Abilities.ADMIN_USER_AUTH_ADD), "nor may he add a way to sign in as someone");
-		assertTrue(venue.engine().hasVenueAuthority(GodContexts.of(venue, Odin.AGENT_ID), "users",
+		assertFalse(venue.engine().hasVenueAuthority(GodContexts.of(venue, Odin.AGENT_ID), "users",
 			Abilities.ADMIN_USER_CREATE), "as Covia judges his caps");
 
 		AString other = Strings.create(venue.did() + ":u:caps-thor");
