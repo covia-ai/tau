@@ -15,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import tau.KeyCheck;
+import tau.ui.Problems;
 
 /**
  * A <b>Test</b> button for a model and its key, and the answer beneath it: the
@@ -23,6 +24,7 @@ import tau.KeyCheck;
  * can be selected and copied. What to test is read on the event thread when
  * the button is pressed ({@code prepare}). A change to what the answer
  * describes clears it ({@link #reset}), and drops one still on its way.
+ * A failure the app recognises ({@link Problems}) also says what to try.
  */
 @SuppressWarnings("serial")
 public final class KeyTest extends JPanel {
@@ -31,6 +33,8 @@ public final class KeyTest extends JPanel {
 
 	private final JButton button = Buttons.small("Test");
 	private final StatusLabel status = new StatusLabel(" ", null, Tone.MUTED);
+	/** What to try, for a failure {@link Problems} recognises. */
+	private final SelectableText hint = SelectableText.description("").wrapAt(400);
 	/** As wide as a settings field may grow, so a long reason wraps within it. */
 	private final SelectableText reason = SelectableText.description("").small().wrapAt(400);
 	private final Supplier<Supplier<KeyCheck.Result>> prepare;
@@ -51,6 +55,8 @@ public final class KeyTest extends JPanel {
 		add(Box.createVerticalStrut(6));
 		add(status);
 		add(Box.createVerticalStrut(2));
+		add(hint);
+		hint.setVisible(false);
 		add(reason);
 		reason.setVisible(false);
 	}
@@ -64,7 +70,7 @@ public final class KeyTest extends JPanel {
 	/** Clears the answer: the model or key it described has changed. One still running is not shown. */
 	public void reset() {
 		generation++;
-		answer(" ", null, Tone.MUTED, null);
+		answer(" ", null, Tone.MUTED, null, null);
 	}
 
 	private void run() {
@@ -72,7 +78,7 @@ public final class KeyTest extends JPanel {
 		int asked = ++generation;
 		running = true;
 		button.setEnabled(false);
-		answer("Testing…", "loader-circle", Tone.MUTED, null);
+		answer("Testing…", "loader-circle", Tone.MUTED, null, null);
 		new SwingWorker<KeyCheck.Result, Void>() {
 			@Override
 			protected KeyCheck.Result doInBackground() {
@@ -87,10 +93,10 @@ public final class KeyTest extends JPanel {
 				try {
 					KeyCheck.Result r = get();
 					answer(headline(r), r.ok() ? "circle-check" : "circle-alert", r.ok() ? Tone.SUCCESS : Tone.ERROR,
-						r.message());
+						hint(r), r.message());
 				} catch (ExecutionException e) {
 					log.warn("The model test could not run", e.getCause());
-					answer("The test couldn't run.", "circle-alert", Tone.ERROR, null);
+					answer("The test couldn't run.", "circle-alert", Tone.ERROR, null, null);
 				} catch (InterruptedException e) {
 					Thread.currentThread().interrupt();
 				}
@@ -108,10 +114,28 @@ public final class KeyTest extends JPanel {
 		};
 	}
 
-	private void answer(String text, String icon, Tone tone, String detail) {
+	/**
+	 * What to try after a failed test, when {@link Problems} recognises the
+	 * venue's reason (a refused key, no credit, an unknown model, a busy or
+	 * unreachable provider), or {@code null} when it doesn't or the test passed.
+	 */
+	static String hint(KeyCheck.Result r) {
+		if (r.ok() || r.message() == null) return null;
+		Problems.Problem p = Problems.classify(r.message());
+		return switch (p.kind()) {
+			case MODEL_AUTH -> "Check the key for this provider, or paste a new one.";
+			case NO_KEY -> "Paste a key for this provider, or choose the echo bot, which needs none.";
+			case QUOTA, MODEL_NOT_FOUND, RATE_LIMITED, PROVIDER_DOWN, NETWORK -> p.tryThis();
+			default -> null;
+		};
+	}
+
+	private void answer(String text, String icon, Tone tone, String tryThis, String detail) {
 		status.setText(text);
 		status.setIcon((icon != null) ? Lucide.icon(icon, 14, () -> status.tone().colour()) : null);
 		status.tone(tone);
+		hint.setText((tryThis != null) ? tryThis : "");
+		hint.setVisible(tryThis != null);
 		reason.setText((detail != null) ? detail : "");
 		reason.setVisible(detail != null);
 		revalidate();
