@@ -16,6 +16,9 @@ class ClaimCheckTest {
 		List.of(new SessionHistory.Step(true, "email_send", "ok", false, "{}")));
 	private static final SessionHistory.Activity FAILED = new SessionHistory.Activity(
 		List.of(new SessionHistory.Step(true, "email_send", "refused", true, "{}")));
+	private static final SessionHistory.Activity CONTEXT = new SessionHistory.Activity(
+		List.of(new SessionHistory.Step(true, "pinned_context", "[...]", false, "{}"),
+			new SessionHistory.Step(true, "loaded_context", "[...]", false, "{}")));
 	private static final SessionHistory.Activity NARRATION = new SessionHistory.Activity(
 		List.of(new SessionHistory.Step(false, "", "Let me send that.", false, null)));
 
@@ -24,12 +27,15 @@ class ClaimCheckTest {
 		assertEquals("sent", ClaimCheck.unbacked("Done. I've sent the email to Sam.", List.of()));
 		assertEquals("created", ClaimCheck.unbacked("The event has been created for Friday.", List.of(NARRATION)));
 		assertEquals("sent", ClaimCheck.unbacked("I sent it.", List.of(FAILED)), "a failed step backs nothing");
+		assertEquals("scheduled", ClaimCheck.unbacked("I've scheduled the review.", List.of(CONTEXT)),
+			"delivering context to the model backs nothing");
 	}
 
 	@Test
 	void aSuccessfulStepBacksTheClaim() {
 		assertNull(ClaimCheck.unbacked("I've sent the email to Sam.", List.of(WORKED)));
 		assertNull(ClaimCheck.unbacked("I sent it.", List.of(FAILED, WORKED)));
+		assertNull(ClaimCheck.unbacked("I sent it.", List.of(CONTEXT, WORKED)));
 	}
 
 	@Test

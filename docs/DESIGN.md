@@ -69,4 +69,5 @@ it", "the event has been created") and no tool in that turn succeeded, the
 chat shows the reply as written with a quiet "Unverified" note under it, so
 the owner checks before relying on it (`ClaimCheck`). Any successful tool
 step in the turn counts as backing, since the check cannot tell which tool
-would have done the act.
+would have done the act; the venue's context deliveries (`pinned_context`,
+`loaded_context`), recorded as tool steps on most turns, do not.
