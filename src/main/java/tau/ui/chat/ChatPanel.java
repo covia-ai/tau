@@ -43,6 +43,7 @@ import javax.swing.text.JTextComponent;
 
 import tau.SessionHistory;
 import tau.chat.ChatSession;
+import tau.chat.ClaimCheck;
 import tau.chat.LiveTurn;
 import tau.ui.components.Buttons;
 import tau.ui.components.Clipboard;
@@ -610,7 +611,9 @@ public final class ChatPanel extends JPanel {
 	}
 
 	private Component rowFor(SessionHistory.Item it) {
-		if (it instanceof SessionHistory.Message m) return messageRow(m.role(), m.text(), caption(m.origin(), m.waiting()), m.request());
+		if (it instanceof SessionHistory.Message m) {
+			return messageRow(m.role(), m.text(), caption(m.origin(), m.waiting()), m.request(), unbacked(m, it));
+		}
 		if (it instanceof SessionHistory.Activity a) return activityRow(a);
 		if (it instanceof SessionHistory.Summary s) {
 			// The assistant's context, not its words: folded, a click from view.
@@ -1014,7 +1017,8 @@ public final class ChatPanel extends JPanel {
 		// doesn't re-render our own turns.
 		displayed.add(new SessionHistory.Message(role, text, origin, waiting));
 		hideEmptyState();
-		column.add(messageRow(role, text, caption(origin, waiting), false));
+		SessionHistory.Message added = displayed.get(displayed.size() - 1) instanceof SessionHistory.Message m ? m : null;
+		column.add(messageRow(role, text, caption(origin, waiting), false, (added != null) ? unbacked(added, added) : null));
 		column.revalidate();
 		scrollToBottom();
 	}
@@ -1237,8 +1241,37 @@ public final class ChatPanel extends JPanel {
 	 * the user's side came as an agent request, a scheduled run's or another
 	 * principal's, not as words typed here.
 	 */
+	/**
+	 * The act an assistant reply claims that no step of its turn backs up
+	 * ({@link ClaimCheck}), else null: the turn is what the transcript shows
+	 * between the owner's last message and {@code item}.
+	 */
+	private String unbacked(SessionHistory.Message m, SessionHistory.Item item) {
+		if ("user".equals(m.role())) return null;
+		int at = displayed.size();
+		for (int i = displayed.size() - 1; i >= 0; i--) {
+			if (displayed.get(i) == item) {
+				at = i;
+				break;
+			}
+		}
+		List<SessionHistory.Item> turn = new java.util.ArrayList<>();
+		for (int i = at - 1; i >= 0; i--) {
+			SessionHistory.Item before = displayed.get(i);
+			if (before instanceof SessionHistory.Message p && "user".equals(p.role())) break;
+			turn.add(before);
+		}
+		return ClaimCheck.unbacked(m.text(), turn);
+	}
+
 	private Component messageRow(String role, String text, String caption, boolean request) {
+		return messageRow(role, text, caption, request, null);
+	}
+
+	/** @param unbacked the act the reply claims with no step behind it, which marks it unverified, or null */
+	private Component messageRow(String role, String text, String caption, boolean request, String unbacked) {
 		boolean user = "user".equals(role);
+		if (!user && unbacked != null && !text.isBlank()) return unverified(bubbleRow(text, false, caption, request), unbacked);
 		if (user || !text.isBlank()) return bubbleRow(text, user, caption, request);
 		JLabel none = Labels.small("No reply");
 		none.setToolTipText("The assistant let this pass; what you say next is read together with it");
@@ -1297,6 +1330,31 @@ public final class ChatPanel extends JPanel {
 		row.setOpaque(false);
 		row.setBorder(BorderFactory.createEmptyBorder(4, 2, 4, 2));
 		row.add(content, user ? BorderLayout.EAST : BorderLayout.WEST);
+		row.setAlignmentX(Component.LEFT_ALIGNMENT);
+		return row;
+	}
+
+	/**
+	 * A reply row with a quiet note under it: the reply claims {@code act}
+	 * ("sent", "created"), and no step in its turn did it (R5). The reply is
+	 * shown as it is.
+	 */
+	private Component unverified(Component replyRow, String act) {
+		JLabel note = Labels.small("Unverified: no step in this turn did this.");
+		note.setIcon(tau.ui.components.Lucide.icon("circle-alert", 12, Theme::muted));
+		note.setToolTipText("The reply says \u201c" + act + "\u201d, but no tool the assistant used in this turn succeeded. "
+			+ "Check before relying on it.");
+		JPanel row = new JPanel();
+		row.setLayout(new javax.swing.BoxLayout(row, javax.swing.BoxLayout.Y_AXIS));
+		row.setOpaque(false);
+		JPanel noteRow = new JPanel(new BorderLayout());
+		noteRow.setOpaque(false);
+		noteRow.setBorder(BorderFactory.createEmptyBorder(0, 14, 4, 2));
+		noteRow.add(note, BorderLayout.WEST);
+		((javax.swing.JComponent) replyRow).setAlignmentX(Component.LEFT_ALIGNMENT);
+		noteRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+		row.add(replyRow);
+		row.add(noteRow);
 		row.setAlignmentX(Component.LEFT_ALIGNMENT);
 		return row;
 	}
