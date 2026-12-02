@@ -168,4 +168,26 @@ class LiveTurnTest {
 		assertFalse(LiveTurn.asksAnAgent("file_read"));
 		assertFalse(LiveTurn.asksAnAgent(null));
 	}
+	@Test
+	void theLongestRunningToolCallIsNamedWithItsOwnTime() {
+		long[] now = { 0 };
+		LiveTurn t = new LiveTurn(() -> now[0]);
+		assertNull(t.longestRunning(), "nothing running yet");
+
+		t.apply(event("tool:start", Maps.of("id", "a", "name", "slow_tool")), "Slow tool");
+		now[0] = 4_000_000_000L;
+		t.apply(event("tool:start", Maps.of("id", "b", "name", "quick_tool")), "Quick tool");
+		now[0] = 12_000_000_000L;
+		LiveTurn.Running r = t.longestRunning();
+		assertEquals("Slow tool", r.label(), "the call started first has run longest");
+		assertEquals(12_000, r.millis());
+
+		t.apply(event("tool:result", Maps.of("id", "a", "name", "slow_tool")), null);
+		r = t.longestRunning();
+		assertEquals("Quick tool", r.label(), "once it returns, the next one still running");
+		assertEquals(8_000, r.millis());
+
+		t.apply(event("tool:result", Maps.of("id", "b", "name", "quick_tool")), null);
+		assertNull(t.longestRunning(), "and none once every call has returned");
+	}
 }

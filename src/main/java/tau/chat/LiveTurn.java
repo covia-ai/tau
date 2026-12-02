@@ -49,6 +49,40 @@ public final class LiveTurn {
 	private Phase phase = Phase.PREPARING;
 	/** Agent calls asked so far this turn: each gets one spark out, none back. */
 	private int delegations;
+	/** Tool call id → when it started, on {@link #clock}, until its result arrives. */
+	private final Map<String, Long> startedAt = new HashMap<>();
+	/** Nanoseconds, monotonic: {@link System#nanoTime()} outside tests. */
+	private final java.util.function.LongSupplier clock;
+
+	public LiveTurn() {
+		this(System::nanoTime);
+	}
+
+	LiveTurn(java.util.function.LongSupplier clock) {
+		this.clock = clock;
+	}
+
+	/** A tool call still running: its label and how long it has run. */
+	public record Running(String label, long millis) {
+	}
+
+	/**
+	 * The tool call that has been running longest and has not returned, or
+	 * null when none is: what the bubble names, with its own time, once a step
+	 * runs long (R3). Only calls seen starting count.
+	 */
+	public Running longestRunning() {
+		String oldest = null;
+		long since = Long.MAX_VALUE;
+		for (Map.Entry<String, Long> e : startedAt.entrySet()) {
+			if (e.getValue() < since) {
+				since = e.getValue();
+				oldest = e.getKey();
+			}
+		}
+		if (oldest == null) return null;
+		return new Running(labels.get(oldest), (clock.getAsLong() - since) / 1_000_000);
+	}
 
 	/**
 	 * What the turn is doing, for the character beside the step line: the
@@ -147,6 +181,7 @@ public final class LiveTurn {
 		if (id != null) {
 			running.put(id, steps.size() - 1);
 			labels.put(id, label);
+			startedAt.put(id, clock.getAsLong());
 		}
 		setStatus(label + "…");
 		return true;
@@ -175,7 +210,10 @@ public final class LiveTurn {
 		String name = str(RT.getIn(data, "name"));
 		boolean error = CVMBool.TRUE.equals(RT.getIn(data, "isError"));
 		String result = SessionHistory.renderContent(RT.getIn(data, "detail", "result"));
-		if (id != null) labels.remove(id);
+		if (id != null) {
+			labels.remove(id);
+			startedAt.remove(id);
+		}
 		Integer at = (id != null) ? running.remove(id) : null;
 		if (at == null) at = latestRunning(name);
 		if (at == null) {

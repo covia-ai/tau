@@ -61,3 +61,11 @@ only when the owner, or Odin on their behalf, relaunches into it
 ([SELF_IMPROVEMENT.md](SELF_IMPROVEMENT.md)). Requests for decisions belong in
 the [Inbox](INBOX.md); exposing a tool through a skill does not itself require
 or establish approval.
+
+A reply may say it did something only when a step backs it. When a reply
+claims an act that changes something outside the conversation ("I've sent
+it", "the event has been created") and no tool in that turn succeeded, the
+chat shows the reply as written with a quiet "Unverified" note under it, so
+the owner checks before relying on it (`ClaimCheck`). Any successful tool
+step in the turn counts as backing, since the check cannot tell which tool
+would have done the act.

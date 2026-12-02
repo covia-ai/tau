@@ -26,7 +26,8 @@ public final class Odin {
 
 	/**
 	 * Odin's caps beyond every god's: the venue's administration, as Covia names
-	 * it — users (registering them and reading the directory),
+	 * it — users (reading the directory; registering one goes through his
+	 * bridge, below),
 	 * adapters and modules, peers, the venue's own secrets, restarting and
 	 * relaunching Tau, and compacting its store at the next start. What
 	 * is absent is absent on purpose, and Covia refuses it whatever tool he
@@ -48,7 +49,6 @@ public final class Odin {
 	 * </ul>
 	 */
 	static final AVector<ACell> POWERS = Vectors.of(
-		God.cap("users", "admin/user/create"),
 		God.cap("users", "admin/user/read"),
 		God.cap("adapters", "admin/adapter/read"),
 		God.cap("adapters", "admin/adapter/manage"),
@@ -75,8 +75,13 @@ public final class Odin {
 	 *     standing cap;</li>
 	 * <li>{@code ucan/issue} signs as the venue, and a standing
 	 *     {@code grant/...} cap would let him grant whatever it names to
-	 *     anyone.</li>
+	 *     anyone;</li>
+	 * <li>{@code user/create} adds a principal to the venue.</li>
 	 * </ul>
+	 * {@code user/create} and {@code ucan/issue} widen access, so the bridge
+	 * runs each only once the owner approves that call in the Inbox, through
+	 * the change gate (tau#28, F36): asking first is enforced, never left to
+	 * his judgement alone.
 	 */
 	public static final Set<String> VENUE_OPERATIONS = Set.of(
 		"v/ops/user/delete",
@@ -85,7 +90,11 @@ public final class Odin {
 		"v/ops/mcp/remove-server",
 		"v/ops/mcp/refresh",
 		"v/ops/mcp/tools-list",
-		"v/ops/ucan/issue");
+		"v/ops/ucan/issue",
+		"v/ops/user/create");
+
+	/** The venue operations his bridge runs only once the owner approves each call. */
+	public static final Set<String> ASKS_FIRST = Set.of("v/ops/user/create", "v/ops/ucan/issue");
 
 	/**
 	 * The operations Odin may run inside a user's namespace ({@code user:sudo}):

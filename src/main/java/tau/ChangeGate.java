@@ -45,7 +45,11 @@ final class ChangeGate {
 	enum Change {
 		NEW, OVERWRITE, DELETE,
 		/** Giving an agent permissions (an agent made or updated with caps): it always asks. */
-		PERMISSIONS
+		PERMISSIONS,
+		/** Adding a user, a new principal on the venue: it always asks (tau#28, F36). */
+		USER,
+		/** Issuing a grant signed as the venue: it always asks (tau#28). */
+		GRANT
 	}
 
 	/** How long an approval holds once given: long enough for the one call's checks, never days. */
@@ -99,7 +103,8 @@ final class ChangeGate {
 		String caller = str(RT.getIn(gateInput, Fields.CALLER));
 		if (caller == null) throw new AuthException("The change gate needs its caller");
 		String owner = owner(caller);
-		String target = target(input);
+		String target = (op != null && op.contains("/user/")) ? user(input)
+			: (op != null && op.contains("/ucan/")) ? audience(input) : target(input);
 		// No operation named (a call by its metadata): what it does can't be told, so ask.
 		Change change = (op == null) ? Change.OVERWRITE : change(op, input, owner);
 		if (change == Change.NEW) return Maps.of("allowed", CVMBool.TRUE);
@@ -118,6 +123,8 @@ final class ChangeGate {
 		String what = switch (change) {
 			case DELETE -> "delete " + target;
 			case PERMISSIONS -> "give " + target + " permissions";
+			case USER -> "add the user " + target;
+			case GRANT -> "issue a grant to " + target;
 			default -> "change " + target;
 		};
 		Long no = declined.get(key);
@@ -165,6 +172,9 @@ final class ChangeGate {
 		// Making or updating an agent with caps confers authority (Covia checks the author holds each
 		// grant, through this gate): asked every time, so no agent gets a write or delete that does not ask.
 		if (op.contains("/agent/") && RT.getIn(input, "config", "caps") != null) return Change.PERMISSIONS;
+		// A new user is a new principal on the venue: asked every time, whoever asks for it.
+		if (op.contains("/user/") && name.equals("create")) return Change.USER;
+		if (op.contains("/ucan/") && name.equals("issue")) return Change.GRANT;
 		if (name.startsWith("delete") || name.equals("remove") || name.equals("prune")) return Change.DELETE;
 		// Any call told to overwrite (a generated key over a stored one, say) is an overwrite.
 		if (CVMBool.TRUE.equals(RT.getIn(input, "overwrite"))) return Change.OVERWRITE;
@@ -285,10 +295,14 @@ final class ChangeGate {
 		String verb = switch (change) {
 			case DELETE -> "Delete";
 			case PERMISSIONS -> "Give permissions to";
+			case USER -> "Add the user";
+			case GRANT -> "Issue a grant to";
 			default -> "Overwrite";
 		};
 		RequestContext as = engine.context(Strings.create(owner), Strings.create(caller));
 		String title = (change == Change.PERMISSIONS) ? "Give " + target + " permissions?" : verb + " " + target + "?";
+		if (change == Change.USER) title = "Add the user " + target + "?";
+		if (change == Change.GRANT) title = "Issue a grant to " + target + "?";
 		String what = agent + " wants to " + verb.toLowerCase(java.util.Locale.ROOT) + " " + target + " (" + op + ").";
 		if (caps != null) {
 			what += " It would be able to: " + String.join("; ", tau.model.AgentPermissions.words(caps)) + ".";
@@ -337,6 +351,27 @@ final class ChangeGate {
 	static String owner(String caller) {
 		int g = caller.indexOf(":g:");
 		return (g > 0) ? caller.substring(0, g) : caller;
+	}
+
+	/** The user a user operation names, by its DID's last part where it has one. */
+	static String user(ACell input) {
+		for (String k : new String[] { "did", "id", "name", "user" }) {
+			String v = str(RT.getIn(input, k));
+			if (v != null) {
+				int u = v.lastIndexOf(":u:");
+				return (u >= 0) ? v.substring(u + 3) : v;
+			}
+		}
+		return "a new user";
+	}
+
+	/** Who a grant is for, as {@code ucan/issue} names them, or "someone" when it doesn't. */
+	static String audience(ACell input) {
+		for (String k : new String[] { "aud", "audience", "to" }) {
+			String v = str(RT.getIn(input, k));
+			if (v != null) return v;
+		}
+		return "someone";
 	}
 
 	/** What a call acts on, in words: its path, with the root or drive it names. */

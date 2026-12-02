@@ -76,7 +76,9 @@ restores the identity only.
   no key or setting; the request is a job like any other, its record without
   the key. The answer is the venue's: whether the setup needs fixing or the
   provider may answer later, then the venue's reason with the provider's own
-  error (`KeyCheck`).
+  error (`KeyCheck`). When the app recognises that reason (a refused or
+  missing key, no credit, a model the key can't use, a busy or unreachable
+  provider), a line between them says what to try.
 - **Identity** — name, DIDs, public key, the seed behind the passphrase, and
   switching to the operator ([IDENTITY.md](IDENTITY.md)).
 - **Advanced** — change passphrase, view the recovery phrase behind the

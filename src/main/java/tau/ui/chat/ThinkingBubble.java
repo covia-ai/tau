@@ -34,6 +34,10 @@ final class ThinkingBubble extends Card {
 	private static final long SHOW_ELAPSED_AFTER_MS = 8_000;
 	/** A turn this long is worth a way out. */
 	private static final long SHOW_STOP_AFTER_MS = 20_000;
+	/** A tool step this long is named with its own time, and can be stopped (R3). */
+	static final long LONG_STEP_MS = 10_000;
+	/** Room for a long step's name beside its time. */
+	private static final int STEP_LABEL_CHARS = 32;
 
 	private final TypingIndicator indicator = new TypingIndicator();
 	private final JLabel summary = Styles.classes(Labels.text(""), Styles.SMALL);
@@ -42,6 +46,8 @@ final class ThinkingBubble extends Card {
 	private final JButton stop;
 	private final Timer clock;
 	private long startedAt;
+	/** The tool call running longest this turn, or null: read on each tick. */
+	private java.util.function.Supplier<tau.chat.LiveTurn.Running> longestRunning = () -> null;
 
 	/**
 	 * @param onStop called on the event thread when the stop control is pressed
@@ -90,6 +96,11 @@ final class ThinkingBubble extends Card {
 		indicator.stop();
 	}
 
+	/** Where the bubble reads the turn's longest-running tool call, on each tick. */
+	void followRunning(java.util.function.Supplier<tau.chat.LiveTurn.Running> source) {
+		longestRunning = (source != null) ? source : () -> null;
+	}
+
 	/** Replace the brief display-safe description of the current real activity. */
 	void setSummary(String text) {
 		if (text == null || text.isBlank()) return;
@@ -100,19 +111,34 @@ final class ThinkingBubble extends Card {
 
 	private void tick() {
 		long ms = (System.nanoTime() - startedAt) / 1_000_000;
-		if (ms < SHOW_ELAPSED_AFTER_MS) return;
-		long seconds = ms / 1_000;
-		elapsed.setText(String.format("%d:%02d", seconds / 60, seconds % 60));
-		boolean changed = false;
+		tau.chat.LiveTurn.Running step = longestRunning.get();
+		boolean longStep = step != null && step.millis() >= LONG_STEP_MS;
+		if (ms < SHOW_ELAPSED_AFTER_MS && !longStep) return;
+		String text = longStep ? stepText(step) : clock(ms);
+		boolean changed = !text.equals(elapsed.getText());
+		elapsed.setText(text);
+		elapsed.setToolTipText(longStep ? "How long this step has been running" : "How long this reply has taken");
 		if (!elapsed.isVisible()) {
 			elapsed.setVisible(true);
 			changed = true;
 		}
-		if (ms >= SHOW_STOP_AFTER_MS && !stop.isVisible()) {
+		if ((ms >= SHOW_STOP_AFTER_MS || longStep) && !stop.isVisible()) {
 			stopGap.setVisible(true);
 			stop.setVisible(true);
 			changed = true;
 		}
 		if (changed) revalidate();
+	}
+
+	/** A long-running step as the bubble shows it: its name, cut to fit, then its own time. */
+	static String stepText(tau.chat.LiveTurn.Running step) {
+		String name = (step.label() == null || step.label().isBlank()) ? "A step" : step.label();
+		if (name.length() > STEP_LABEL_CHARS) name = name.substring(0, STEP_LABEL_CHARS - 1).stripTrailing() + "…";
+		return name + " · " + clock(step.millis());
+	}
+
+	private static String clock(long ms) {
+		long seconds = ms / 1_000;
+		return String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
 	}
 }

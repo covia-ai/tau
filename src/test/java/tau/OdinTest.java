@@ -149,9 +149,33 @@ class OdinTest {
 	}
 
 	@Test
+	void odinAddsAUserOnlyOnceTheOwnerApprovesIt() throws Exception {
+		AString asked = Strings.create(venue.did() + ":u:odin-asked");
+		assertThrows(Exception.class, () -> asOdin("v/ops/user/create", Maps.of("did", asked)),
+			"his own caps add no user: only his bridge does, once the owner approves");
+		Job waiting = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/user/create", "input", Maps.of("did", asked)));
+		Inbox.Request card = card("odin-asked");
+		assertFalse(waiting.isComplete(), "nothing is created before the owner answers");
+		assertNull(venue.engine().getVenueState().users().user(asked), "no user yet");
+		Inbox.answer(venue.operator(), card.id(), new Inbox.Answer(Map.of("ok", false), Map.of(), List.of(), null));
+		assertThrows(Exception.class, () -> waiting.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "declined");
+		assertNull(venue.engine().getVenueState().users().user(asked), "and still no user");
+
+		AString approved = Strings.create(venue.did() + ":u:odin-approved");
+		Job allowed = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/user/create", "input", Maps.of("did", approved)));
+		Inbox.answer(venue.operator(), card("odin-approved").id(),
+			new Inbox.Answer(Map.of("ok", true), Map.of(), List.of(), null));
+		allowed.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		assertNotNull(venue.engine().getVenueState().users().user(approved), "created once approved");
+	}
+
+	@Test
 	void odinCanUndoAUserHeCreated() throws Exception {
 		AString made = Strings.create(venue.did() + ":u:odin-made");
-		asOdin("v/ops/user/create", Maps.of("did", made));
+		Job create = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/user/create", "input", Maps.of("did", made)));
+		Inbox.answer(venue.operator(), card("odin-made").id(),
+			new Inbox.Answer(Map.of("ok", true), Map.of(), List.of(), null));
+		create.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 		assertNotNull(venue.engine().getVenueState().users().user(made), "created");
 
 		asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/user/delete", "input", Maps.of("did", made)));
@@ -269,6 +293,18 @@ class OdinTest {
 	}
 
 	/** Invokes as Odin's own sub-principal — exactly the context his run loop gives his tool calls. */
+	/** The open card in the venue's Inbox asking to add {@code user}, once the change gate has raised it. */
+	private static Inbox.Request card(String user) throws Exception {
+		long until = System.currentTimeMillis() + TIMEOUT_SECONDS * 1000;
+		while (System.currentTimeMillis() < until) {
+			for (Inbox.Request r : Inbox.parse(venue.inbox(venue.did()), venue.did())) {
+				if (r.open() && r.title() != null && r.title().contains(user)) return r;
+			}
+			Thread.onSpinWait();
+		}
+		throw new AssertionError("no Inbox card asking to add " + user);
+	}
+
 	private static ACell asOdin(String op, AMap<AString, ACell> input) throws Exception {
 		return odinJob(op, input).future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 	}
