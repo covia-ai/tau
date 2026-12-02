@@ -1052,6 +1052,8 @@ public final class ChatPanel extends JPanel {
 		liveTurn = new LiveTurn();
 		sparked = 0;
 		thinkingBubble = new ThinkingBubble(liveTurn.status(), this::confirmStop);
+		LiveTurn following = liveTurn;
+		thinkingBubble.followRunning(following::longestRunning);
 		JPanel row = new JPanel(new BorderLayout());
 		row.setOpaque(false);
 		row.setBorder(BorderFactory.createEmptyBorder(4, 2, 4, 2));
