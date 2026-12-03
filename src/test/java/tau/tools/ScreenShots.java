@@ -341,6 +341,8 @@ public final class ScreenShots {
 			screens.settings("MODEL");
 			shoot(window, out, mode, "plan-models-free", size);
 		}
+		// Up to here (start, Settings -> Plan, Models, the picker, a free install) nothing reached the plan service.
+		if (stub.count.get() != 0) throw new IllegalStateException("plan traffic before any sign-up: " + stub.count.get());
 		stub.answer("/v1/link/start", 200, "{\"code\":\"K7QM3D\",\"checkoutUrl\":\"" + stub.url()
 			+ "/link/K7QM3D\",\"expiresAt\":\"2030-01-01T00:00:00Z\",\"fingerprint\":\""
 			+ tau.plan.PlanClient.fingerprint(screens.userDid()) + "\"}");

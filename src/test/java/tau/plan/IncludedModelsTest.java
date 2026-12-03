@@ -45,9 +45,6 @@ class IncludedModelsTest {
 			assertNull(own.get(convex.core.data.Strings.create("url")));
 			assertNull(own.get(convex.core.data.Strings.create("apiKey")));
 
-			// A url of the owner's own, not the plan's, is left alone.
-			AMap<AString, ACell> mine = Maps.of("url", "http://localhost:11434");
-			assertSame(mine, IncludedModels.apply(mine, "v/models/ollama/qwen", ON));
 		}
 	}
 

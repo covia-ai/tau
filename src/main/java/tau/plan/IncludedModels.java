@@ -75,8 +75,9 @@ public final class IncludedModels {
 	/**
 	 * {@code config} with the model route applied for {@code modelOp}. With the
 	 * plan off, unchanged. With it on, an included model gets the plan's route,
-	 * and any other model clears the plan's url and key, since an agent update
-	 * merges and would otherwise keep them.
+	 * and any other model clears the agent's {@code url} and {@code apiKey},
+	 * since an agent update merges and would otherwise keep the plan's. Tau
+	 * sets neither for any other model, so nothing of the owner's is lost.
 	 */
 	public static AMap<AString, ACell> apply(AMap<AString, ACell> config, String modelOp) {
 		return apply(config, modelOp, settings);
@@ -91,8 +92,6 @@ public final class IncludedModels {
 				.assoc(K_URL, Strings.create(s.modelBase()))
 				.assoc(K_API_KEY, Strings.create(KEY_REF));
 		}
-		AString url = convex.core.lang.RT.ensureString(config.get(K_URL));
-		if (url != null && !url.toString().startsWith(s.modelBase())) return config;
 		return config.assoc(K_URL, null).assoc(K_API_KEY, null);
 	}
 }

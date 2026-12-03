@@ -8,7 +8,6 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 import javax.swing.JButton;
-import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -225,10 +224,8 @@ public final class PlanPanel extends JPanel {
 		form.add(steps, "growx 0");
 		form.add(note("Stops a runaway task from using the month in a day."), "wmin 0, w 10::");
 
-		JCheckBox bg = new JCheckBox("Scheduled and background tasks may use included models", s.backgroundAllowed());
-		bg.addActionListener(e -> background(() -> state.setBackgroundAllowed(bg.isSelected())));
-		form.add(bg, "gaptop 12");
-		form.add(note("They count towards your limits."), "wmin 0, w 10::");
+		// The service's background switch (PlanState.setBackgroundAllowed) has no control here yet:
+		// nothing marks a request as scheduled or background, so the switch would change nothing.
 
 		JPanel actions = actions();
 		JButton billing = s.state() == PlanStatus.State.PAST_DUE ? Buttons.primary("Update card")

@@ -52,4 +52,15 @@ class ModelSelectorPlanTest {
 		assertEquals(1, opened.get());
 		assertEquals(before, s.selectedModelOp());
 	}
+
+	@Test
+	void anIncludedModelInForceWhileNoneAreOfferedStaysShown() {
+		ModelSelector s = new ModelSelector();
+		AtomicInteger opened = new AtomicInteger();
+		s.offerIncluded(List.of(), "See Plan", opened::incrementAndGet);
+		String op = IncludedModels.modelOp("anthropic/claude-sonnet-5.5");
+		s.selectModelOp(op);
+		assertEquals(0, opened.get(), "showing the choice in force is not a click on the free row");
+		assertEquals(op, s.selectedModelOp(), "never swapped for another model");
+	}
 }
