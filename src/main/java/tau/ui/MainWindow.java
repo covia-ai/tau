@@ -988,6 +988,9 @@ public final class MainWindow extends JFrame {
 		updateModelChip();
 		selectTab(NavBar.Tab.HOME);
 		show(CARD_CHAT);
+		// The plan, when it is on: its page, picker entry, and cards; a status check only if a plan is linked.
+		tau.ui.settings.PlanPanel plan = planPage();
+		if (plan != null) plan.refresh();
 		app.refreshServedModels(); // answers through showServedModels, off the event thread
 	}
 
@@ -1171,6 +1174,8 @@ public final class MainWindow extends JFrame {
 		String name = (identity != null) ? identity.name() : null;
 		String venueDid = (venue != null) ? venue.did() : null;
 		String userDid = (identity != null && venueDid != null) ? identity.userDID(venueDid) : null;
+		tau.ui.settings.PlanPanel plan = planPage();
+		if (plan != null) plan.refresh();
 		settingsScreen.general().refresh(app.hasTray(), app.keepInTray(), app.minimiseToTray(),
 			identity != null, venue != null);
 		settingsScreen.general().refreshStartup(app.takeOverWithoutAsking(), app.unlockWithoutAsking(),
@@ -1217,9 +1222,93 @@ public final class MainWindow extends JFrame {
 	}
 
 	private void showSettings(SettingsScreen.Tab tab) {
+		if (tab == SettingsScreen.Tab.PLAN) planPage();
 		boolean elsewhere = settingsScreen.isElsewhere(tab);
 		settingsScreen.select(tab); // a page with a screen of its own opens there
 		if (!elsewhere) selectTab(NavBar.Tab.SETTINGS);
+	}
+
+	private tau.ui.settings.PlanPanel planPanel;
+
+	/**
+	 * Settings → Plan, installed the first time it is needed while the plan is
+	 * on and the Home is open; null otherwise, and then the section is not
+	 * listed at all.
+	 */
+	private tau.ui.settings.PlanPanel planPage() {
+		if (planPanel != null) return planPanel;
+		tau.plan.PlanState state = app.planState();
+		if (state == null || identity == null || venue == null) return null;
+		planPanel = new tau.ui.settings.PlanPanel(state, identity.userDID(venue.did()), tau.ui.components.Links::open);
+		settingsScreen.install(SettingsScreen.Tab.PLAN, planPanel);
+		state.addListener(() -> javax.swing.SwingUtilities.invokeLater(() -> {
+			offerIncluded(state);
+			updateModelChip();
+		}));
+		offerIncluded(state);
+		chatPanel.setPlanCards(new ChatPanel.PlanCards() {
+			@Override
+			public tau.plan.PlanStatus status() {
+				// A refusal is a moment the plan's own account is worth reading again.
+				planCall(state::refresh);
+				return state.status();
+			}
+
+			@Override
+			public void act(tau.plan.PlanRefusal.Action action) {
+				switch (action) {
+					case OWN_KEY, CHOOSE_MODEL -> showModelSettings();
+					case SEE_PLAN -> tau.ui.components.Links.open(state.settings().appLink("plan"));
+					case LINK_AGAIN -> showPlanSettings();
+					case RAISE_TODAY -> planCall(() -> state.setDailyLimit(100));
+					case MANAGE_BILLING -> planCall(() -> {
+						try {
+							tau.ui.components.Links.open(state.billingUrl());
+						} catch (tau.plan.PlanClient.Failure f) {
+							tau.ui.components.Links.open(state.settings().appLink("account"));
+						}
+					});
+				}
+			}
+		});
+		return planPanel;
+	}
+
+	/** The picker's included entry from the plan as it stands: its models, or the free row. No call is made for it. */
+	private void offerIncluded(tau.plan.PlanState state) {
+		tau.plan.PlanStatus s = state.status();
+		java.util.List<tau.model.Providers.Model> models = new java.util.ArrayList<>();
+		if (s != null) tau.plan.IncludedModels.remember(s.models());
+		if (state.includedUsable()) {
+			for (tau.plan.PlanStatus.IncludedModel m : s.models()) {
+				models.add(new tau.model.Providers.Model(m.id(), m.label() + (m.maker() == null ? "" : " · " + m.maker())));
+			}
+		}
+		String free = models.isEmpty()
+			? "Frontier models are included with " + state.settings().name() + ". See Plan" : null;
+		settingsScreen.model().offerIncluded(models, free, () -> showSettings(SettingsScreen.Tab.PLAN));
+	}
+
+	private interface PlanCall {
+		void run() throws Exception;
+	}
+
+	/** A plan call off the event thread; its failure shows on Settings → Plan when next drawn. */
+	private void planCall(PlanCall call) {
+		Thread t = new Thread(() -> {
+			try {
+				call.run();
+			} catch (Exception e) {
+				log.info("Plan call failed: {}", e.getMessage());
+			}
+		}, "plan-action");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/** Opens Settings → Plan, when the plan is on. */
+	public void showPlanSettings() {
+		showSettings(SettingsScreen.Tab.PLAN);
 	}
 
 	/** Programmatic entry points into the Settings screen's sections. */

@@ -923,7 +923,7 @@ public final class ChatPanel extends JPanel {
 					if (sid != null) conversationCommitted.accept(sid);
 				} else {
 					log.warn("Chat send failed", failure);
-					appendProblem(tau.ui.Problems.describe(failure));
+					if (!appendPlanRefusal(failure)) appendProblem(tau.ui.Problems.describe(failure));
 				}
 				focusInput();
 			}
@@ -993,7 +993,7 @@ public final class ChatPanel extends JPanel {
 			if (failure != null) {
 				Throwable cause = unwrap(failure);
 				log.warn("Queued chat delivery failed", cause);
-				appendProblem(tau.ui.Problems.describe(cause));
+				if (!appendPlanRefusal(cause)) appendProblem(tau.ui.Problems.describe(cause));
 			} else {
 				conversationCommitted.accept(result.sessionId());
 			}
@@ -1156,6 +1156,91 @@ public final class ChatPanel extends JPanel {
 			more.setAlignmentX(Component.LEFT_ALIGNMENT);
 			box.add(more);
 		}
+		JPanel row = new JPanel(new BorderLayout());
+		row.setOpaque(false);
+		row.setBorder(BorderFactory.createEmptyBorder(6, 24, 6, 24));
+		row.add(box, BorderLayout.CENTER);
+		row.setAlignmentX(Component.LEFT_ALIGNMENT);
+		column.add(row);
+		column.revalidate();
+		scrollToBottom();
+	}
+
+	/** What the paid plan's refusal cards do and draw from; null while the plan is off. */
+	public interface PlanCards {
+		/** The plan's last known status, for reset times and reasons; may be null. */
+		tau.plan.PlanStatus status();
+
+		/** Runs a card's action. */
+		void act(tau.plan.PlanRefusal.Action action);
+	}
+
+	private PlanCards planCards;
+
+	/** Turns on refusal cards for the plan's own codes (only while the plan is on). */
+	public void setPlanCards(PlanCards cards) {
+		this.planCards = cards;
+	}
+
+	/**
+	 * A failed turn that the plan refused (one of the plan's own codes) as a
+	 * calm card: what stopped, that nothing was sent, and what to do. False for
+	 * any other failure, and always while the plan is off, so the chat's usual
+	 * problem shows.
+	 */
+	boolean appendPlanRefusal(Throwable failure) {
+		PlanCards cards = planCards;
+		if (cards == null) return false;
+		StringBuilder text = new StringBuilder();
+		for (Throwable t = failure; t != null && text.length() < 4000; t = t.getCause()) {
+			if (t.getMessage() != null) text.append(t.getMessage()).append('\n');
+		}
+		String code = tau.plan.PlanRefusal.codeIn(text.toString());
+		if (code == null) return false;
+		tau.plan.PlanStatus s = cards.status();
+		java.time.Instant resets = null;
+		String model = null;
+		if (s != null && s.lastRefusal() != null && code.equals(s.lastRefusal().code())) {
+			resets = s.lastRefusal().resetsAt();
+			model = s.lastRefusal().model();
+		}
+		if (resets == null && s != null) {
+			resets = tau.plan.PlanRefusal.DAILY_LIMIT.equals(code) ? s.dayResetsAt() : s.resetsAt();
+		}
+		if (model != null) model = tau.plan.IncludedModels.label(tau.plan.IncludedModels.modelOp(model));
+		tau.plan.PlanRefusal card = tau.plan.PlanRefusal.of(code, model, resets, s == null ? null : s.pausedReason(),
+			java.time.ZoneId.systemDefault());
+		if (card == null) return false;
+		appendPlanCard(card, cards);
+		return true;
+	}
+
+	private void appendPlanCard(tau.plan.PlanRefusal card, PlanCards cards) {
+		hideEmptyState();
+		JPanel box = new JPanel();
+		box.setLayout(new javax.swing.BoxLayout(box, javax.swing.BoxLayout.Y_AXIS));
+		box.setOpaque(false);
+		box.setName("plan-refusal");
+		// A limit is the plan doing its job, not a fault: calm, never the error colour.
+		tau.ui.components.StatusBadge badge = new tau.ui.components.StatusBadge("Included models", "wallet",
+			tau.ui.components.Tone.REFUSED);
+		badge.setAlignmentX(Component.LEFT_ALIGNMENT);
+		box.add(badge);
+		SelectableText line = new SelectableText(card.text()).small();
+		line.setAlignmentX(Component.LEFT_ALIGNMENT);
+		box.add(line);
+		JPanel actions = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 8, 4));
+		actions.setOpaque(false);
+		actions.setAlignmentX(Component.LEFT_ALIGNMENT);
+		boolean first = true;
+		for (tau.plan.PlanRefusal.Action a : card.actions()) {
+			javax.swing.JButton b = first ? tau.ui.components.Buttons.secondary(a.label)
+				: tau.ui.components.Buttons.plain(a.label);
+			b.addActionListener(e -> cards.act(a));
+			actions.add(b);
+			first = false;
+		}
+		box.add(actions);
 		JPanel row = new JPanel(new BorderLayout());
 		row.setOpaque(false);
 		row.setBorder(BorderFactory.createEmptyBorder(6, 24, 6, 24));

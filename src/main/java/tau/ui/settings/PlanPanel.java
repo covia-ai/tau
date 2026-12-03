@@ -1,0 +1,377 @@
+package tau.ui.settings;
+
+import java.awt.BorderLayout;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+import java.util.function.Consumer;
+
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JProgressBar;
+import javax.swing.JToggleButton;
+import javax.swing.SwingUtilities;
+
+import com.formdev.flatlaf.FlatClientProperties;
+
+import tau.plan.PlanClient;
+import tau.plan.PlanState;
+import tau.plan.PlanStatus;
+import tau.ui.components.Buttons;
+import tau.ui.components.Disclosure;
+import tau.ui.components.IdentityMark;
+import tau.ui.components.Labels;
+import tau.ui.components.SelectableText;
+import tau.ui.components.StatusBadge;
+import tau.ui.components.Styles;
+import tau.ui.components.Tone;
+import net.miginfocom.swing.MigLayout;
+
+/**
+ * Settings → Plan: the paid plan on this computer. Free, waiting for a
+ * browser checkout, paid (usage, today's limit, background work, billing),
+ * and the plan's other states. Built only while the plan is on
+ * ({@code plan.enabled}); drawn from {@link PlanState}, which the service
+ * keeps honest. Sign-up and payment happen in the browser: no card detail is
+ * ever asked for or kept here. Settings register: terse, each explanation at
+ * its control.
+ */
+@SuppressWarnings("serial")
+public final class PlanPanel extends JPanel {
+
+	static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK);
+
+	private final PlanState state;
+	private final String agentId;
+	private final Consumer<String> browser;
+	private final ZoneId zone;
+	private final JPanel form = new JPanel(new MigLayout("insets 24 28 20 28, fillx, wrap 1", "[grow,fill]", ""));
+	private volatile String problem;
+	private volatile boolean busy;
+
+	/**
+	 * @param state   this Home's plan
+	 * @param agentId the user's Agent ID, whose mark and fingerprint also show on the sign-up page
+	 * @param browser opens a page in the browser
+	 */
+	public PlanPanel(PlanState state, String agentId, Consumer<String> browser) {
+		this(state, agentId, browser, ZoneId.systemDefault());
+	}
+
+	PlanPanel(PlanState state, String agentId, Consumer<String> browser, ZoneId zone) {
+		super(new BorderLayout());
+		this.state = state;
+		this.agentId = agentId;
+		this.browser = browser;
+		this.zone = zone;
+		form.setOpaque(false);
+		JPanel wrap = new JPanel(new BorderLayout());
+		wrap.setOpaque(false);
+		wrap.add(form, BorderLayout.NORTH);
+		add(tau.ui.components.Scrolls.vertical(wrap), BorderLayout.CENTER);
+		state.addListener(() -> SwingUtilities.invokeLater(this::render));
+		render();
+	}
+
+	/** Fetches the status (only when a plan is linked) and redraws. */
+	public void refresh() {
+		background(state::refresh);
+	}
+
+	/** Draws the page for the state as it stands. */
+	void render() {
+		form.removeAll();
+		form.add(Styles.classes(Labels.text(state.settings().name()), Styles.SECTION));
+		PlanStatus s = state.status();
+		switch (state.phase()) {
+			case FREE -> free(s);
+			case WAITING -> waiting();
+			case RELINK -> relink();
+			case LINKED -> {
+				if (s == null) offlineOnly();
+				else linked(s);
+			}
+		}
+		if (problem != null) form.add(note(problem), "wmin 0, w 10::, gaptop 8");
+		form.revalidate();
+		form.repaint();
+	}
+
+	private String name() {
+		return state.settings().name();
+	}
+
+	private void free(PlanStatus ended) {
+		if (ended != null && ended.state() == PlanStatus.State.ENDED && ended.periodEnd() != null) {
+			form.add(row("Ended", Tone.MUTED), "growx 0");
+			form.add(note("Your plan ended on " + date(ended.periodEnd())
+				+ ". Your chats, memory, and skills are all still here."), "wmin 0, w 10::");
+		} else {
+			form.add(row("Free", Tone.MUTED), "growx 0");
+			form.add(note("Own keys, or models included with " + name() + "."), "wmin 0, w 10::");
+		}
+		if (state.notice() != null) form.add(note(state.notice()), "wmin 0, w 10::, gaptop 4");
+		JPanel actions = actions();
+		JButton get = Buttons.primary("Get " + name());
+		get.addActionListener(e -> startLink());
+		JButton have = Buttons.secondary("I already have a plan");
+		have.addActionListener(e -> background(state::restore));
+		actions.add(get);
+		actions.add(have);
+		form.add(actions, "gaptop 12");
+		form.add(note("Opens your browser to sign up and pay. Card details never reach Tau."), "wmin 0, w 10::");
+		form.add(note("Free needs no account. " + name() + " uses an email address for billing."), "wmin 0, w 10::");
+		form.add(Buttons.link("See what's included", () -> browser.accept(state.settings().appLink("plan"))),
+			"growx 0, gaptop 4");
+	}
+
+	private void waiting() {
+		PlanClient.Started w = state.waiting();
+		JPanel id = new JPanel(new MigLayout("insets 0", "[]12[]", ""));
+		id.setOpaque(false);
+		id.add(new JLabel(IdentityMark.icon(agentId, 40)), "spany 2");
+		JLabel code = Styles.classes(Labels.text(w == null ? "" : w.code()), Styles.LARGE, Styles.MONOSPACED);
+		code.getAccessibleContext().setAccessibleName("Link code " + (w == null ? "" : w.code()));
+		id.add(code, "wrap");
+		id.add(Styles.classes(Labels.text(w == null ? "" : w.fingerprint()), Styles.MONOSPACED, Styles.MUTED));
+		form.add(id, "growx 0");
+		form.add(note("Check the page in your browser shows this same code."), "wmin 0, w 10::");
+		form.add(Styles.classes(Labels.text("Waiting for payment to finish…"), Styles.STRONG), "gaptop 8");
+		JPanel actions = actions();
+		JButton again = Buttons.secondary("Open the page again");
+		again.addActionListener(e -> {
+			if (state.waiting() != null) browser.accept(state.waiting().checkoutUrl());
+		});
+		JButton cancel = Buttons.plain("Cancel");
+		cancel.addActionListener(e -> state.cancelLink(null));
+		actions.add(again);
+		actions.add(cancel);
+		form.add(actions, "gaptop 8");
+	}
+
+	private void relink() {
+		form.add(row("Link stopped", Tone.WARNING), "growx 0");
+		form.add(note("This computer's plan link stopped working. Included models are off here until it is linked again."),
+			"wmin 0, w 10::");
+		JPanel actions = actions();
+		JButton again = Buttons.primary("Link again");
+		again.addActionListener(e -> background(state::restore));
+		actions.add(again);
+		form.add(actions, "gaptop 12");
+	}
+
+	private void offlineOnly() {
+		form.add(row(name(), Tone.MUTED), "growx 0");
+		form.add(note("Can't check your plan right now. Included models keep working if your plan is active."),
+			"wmin 0, w 10::");
+	}
+
+	private void linked(PlanStatus s) {
+		String title = s.planName() == null ? name() : s.planName();
+		switch (s.state()) {
+			case ENDED -> {
+				free(s);
+				return;
+			}
+			case PAUSED -> {
+				form.add(row(title, Tone.WARNING), "growx 0");
+				form.add(note("Included models are paused: " + paused(s.pausedReason()) + "."), "wmin 0, w 10::");
+			}
+			case PAST_DUE -> {
+				form.add(row(title, Tone.WARNING), "growx 0");
+				form.add(note("Your last payment didn't go through. Included models keep working until "
+					+ date(s.graceUntil()) + "."), "wmin 0, w 10::");
+			}
+			case ACTIVE -> {
+				form.add(row(title, Tone.SIGNED), "growx 0");
+				if (s.periodEnd() != null) form.add(note((s.cancelAtPeriodEnd() ? "Ends " : "Renews ")
+					+ date(s.periodEnd())), "wmin 0, w 10::");
+			}
+		}
+		if (state.offline()) form.add(note("Can't check your plan right now. Included models keep working if your plan "
+			+ "is active."), "wmin 0, w 10::, gaptop 4");
+
+		// Usage: words beside the bar, never colour alone.
+		form.add(Styles.classes(Labels.text("Usage"), Styles.SECTION), "gaptop 16");
+		JProgressBar month = new JProgressBar(0, 100);
+		month.setValue(s.monthPercent());
+		month.putClientProperty(FlatClientProperties.PROGRESS_BAR_LARGE_HEIGHT, true);
+		if (s.monthPercent() >= 80) Styles.style(month, "foreground: $Tau.warning");
+		month.getAccessibleContext().setAccessibleName(s.monthPercent() + "% of this month's included usage");
+		form.add(month, "growx");
+		form.add(Labels.text(s.monthPercent() + "% of this month's included usage"
+			+ (s.resetsAt() == null ? "" : " · Resets " + date(s.resetsAt()))), "wmin 0");
+		if (s.monthPercent() >= 100) form.add(note("This month's included usage is used up."), "wmin 0, w 10::");
+		else if (s.monthPercent() >= 80) form.add(note("Most of this month's usage is used."), "wmin 0, w 10::");
+		form.add(Labels.text("Today: " + s.dayPercent() + "% of your daily limit"), "wmin 0, gaptop 6");
+
+		form.add(Styles.classes(Labels.text("Daily limit"), Styles.STRONG), "gaptop 12");
+		JPanel steps = new JPanel(new MigLayout("insets 0, gap 6", "", ""));
+		steps.setOpaque(false);
+		javax.swing.ButtonGroup group = new javax.swing.ButtonGroup();
+		for (int pct : new int[] { 25, 50, 75, 100 }) {
+			JToggleButton b = new JToggleButton(pct + "%");
+			b.setSelected(s.dailyLimitPercent() == pct);
+			b.getAccessibleContext().setAccessibleName("Daily limit " + pct + "% of the default");
+			b.addActionListener(e -> background(() -> state.setDailyLimit(pct)));
+			group.add(b);
+			steps.add(b);
+		}
+		form.add(steps, "growx 0");
+		form.add(note("Stops a runaway task from using the month in a day."), "wmin 0, w 10::");
+
+		JCheckBox bg = new JCheckBox("Scheduled and background tasks may use included models", s.backgroundAllowed());
+		bg.addActionListener(e -> background(() -> state.setBackgroundAllowed(bg.isSelected())));
+		form.add(bg, "gaptop 12");
+		form.add(note("They count towards your limits."), "wmin 0, w 10::");
+
+		JPanel actions = actions();
+		JButton billing = s.state() == PlanStatus.State.PAST_DUE ? Buttons.primary("Update card")
+			: Buttons.secondary("Manage billing");
+		billing.addActionListener(e -> openBilling());
+		JButton unlink = Buttons.plain("Unlink this computer");
+		unlink.addActionListener(e -> {
+			int ok = JOptionPane.showConfirmDialog(this,
+				"Included models stop working on this computer. Your plan and billing are not changed.",
+				"Unlink this computer", JOptionPane.OK_CANCEL_OPTION);
+			if (ok == JOptionPane.OK_OPTION) background(state::unlink);
+		});
+		actions.add(billing);
+		actions.add(unlink);
+		form.add(actions, "gaptop 16");
+		form.add(note("What you send to an included model goes through Covia to that model's provider. Covia keeps "
+			+ "the time, the model, and the usage for billing, and never your messages."), "wmin 0, w 10::, gaptop 8");
+		form.add(Buttons.link("Where messages go", () -> browser.accept(state.settings().appLink("plan-data"))),
+			"growx 0");
+		form.add(details(s), "growx, gaptop 12");
+	}
+
+	/** The folded developer details: the key's last characters, rotation, endpoint, last sync. */
+	private JComponent details(PlanStatus s) {
+		JPanel body = new JPanel(new MigLayout("insets 4 0 0 0, fillx, wrap 2", "[][grow,fill]", ""));
+		body.setOpaque(false);
+		String hint = state.keyHint();
+		body.add(Labels.small("Plan key"));
+		JPanel key = new JPanel(new MigLayout("insets 0", "[]8[]", ""));
+		key.setOpaque(false);
+		key.add(SelectableText.technical(hint == null ? "none" : hint).small());
+		JButton rotate = Buttons.small("Rotate now");
+		rotate.addActionListener(e -> background(state::rotate));
+		key.add(rotate);
+		body.add(key);
+		body.add(Labels.small("Endpoint"));
+		body.add(SelectableText.technical(state.settings().modelBase()).small(), "wmin 0");
+		body.add(Labels.small("Last sync"));
+		body.add(Labels.small(s.fetchedAt() == null ? "never" : tau.ui.components.Times.relative(s.fetchedAt().toEpochMilli(), System.currentTimeMillis())));
+		return new Disclosure(Labels.text("Details"), body).compact();
+	}
+
+	private String paused(String reason) {
+		if (reason == null || reason.isBlank()) return "see billing";
+		return switch (reason) {
+			case "unpaid" -> "the last payment didn't go through";
+			case "dispute" -> "a payment is disputed";
+			case "suspended" -> "the account is on hold";
+			case "service" -> "included models are stopped for everyone just now";
+			default -> reason;
+		};
+	}
+
+	private void startLink() {
+		background(() -> {
+			try {
+				PlanClient.Started s = state.startLink();
+				browser.accept(s.checkoutUrl());
+				state.pollLink();
+			} catch (PlanClient.Failure f) {
+				// Linking is closed (before launch) or the service can't be reached: the site explains the plan.
+				if (f.unreachable() || "plan_not_open".equals(f.code)) {
+					browser.accept(state.settings().appLink("upgrade"));
+					return;
+				}
+				throw f;
+			}
+		});
+	}
+
+	private void openBilling() {
+		background(() -> {
+			try {
+				browser.accept(state.billingUrl());
+			} catch (PlanClient.Failure f) {
+				browser.accept(state.settings().appLink("account"));
+			}
+		});
+	}
+
+	private interface Call {
+		void run() throws Exception;
+	}
+
+	/** Runs a call off the event thread; a failure becomes a line on the page. */
+	private void background(Call call) {
+		if (busy) return;
+		busy = true;
+		problem = null;
+		Thread t = new Thread(() -> {
+			try {
+				call.run();
+			} catch (PlanClient.Failure f) {
+				problem = words(f);
+			} catch (Exception e) {
+				problem = "That didn't work. Nothing was changed.";
+			} finally {
+				busy = false;
+				SwingUtilities.invokeLater(this::render);
+			}
+		}, "plan-settings");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	static String words(PlanClient.Failure f) {
+		if (f.unreachable()) return "Can't reach the plan service. Nothing was changed.";
+		if ("plan_not_found".equals(f.code)) return "No plan found for this identity.";
+		if ("plan_rate_limited".equals(f.code)) return "Too many requests just now. Try again in a minute.";
+		return "The plan service refused that. Nothing was changed.";
+	}
+
+	private String date(Instant t) {
+		return t == null ? "" : DATE.format(t.atZone(zone));
+	}
+
+	private static StatusBadge row(String text, Tone tone) {
+		return new StatusBadge(text, "wallet", tone);
+	}
+
+	private static SelectableText note(String text) {
+		return SelectableText.description(text).small();
+	}
+
+	private static JPanel actions() {
+		JPanel p = new JPanel(new MigLayout("insets 0, gap 8", "", ""));
+		p.setOpaque(false);
+		return p;
+	}
+
+	/** The page's words in order, for tests. */
+	String text() {
+		StringBuilder b = new StringBuilder();
+		collect(form, b);
+		return b.toString();
+	}
+
+	private static void collect(java.awt.Container c, StringBuilder b) {
+		for (java.awt.Component k : c.getComponents()) {
+			if (k instanceof JLabel l && l.getText() != null) b.append(l.getText()).append('\n');
+			else if (k instanceof javax.swing.AbstractButton a && a.getText() != null) b.append(a.getText()).append('\n');
+			else if (k instanceof javax.swing.text.JTextComponent t) b.append(t.getText()).append('\n');
+			if (k instanceof java.awt.Container cc) collect(cc, b);
+		}
+	}
+}

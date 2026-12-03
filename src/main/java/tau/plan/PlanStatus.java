@@ -1,0 +1,93 @@
+package tau.plan;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The plan as the service last described it ({@code GET /v1/plan}): what
+ * Settings → Plan, the picker, and refusal cards are drawn from. Display only:
+ * the service enforces every limit, so an edited copy changes nothing.
+ */
+public record PlanStatus(String planName, State state, boolean cancelAtPeriodEnd, Instant periodEnd, Instant graceUntil,
+		String pausedReason, int monthPercent, int dayPercent, Instant resetsAt, Instant dayResetsAt,
+		int dailyLimitPercent, boolean backgroundAllowed, List<IncludedModel> models, Refusal lastRefusal,
+		Instant fetchedAt, String raw) {
+
+	public enum State {
+		ACTIVE, PAST_DUE, PAUSED, ENDED;
+
+		static State of(String s) {
+			return switch (s == null ? "" : s) {
+				case "past_due" -> PAST_DUE;
+				case "paused" -> PAUSED;
+				case "ended" -> ENDED;
+				default -> ACTIVE;
+			};
+		}
+	}
+
+	/** A model the plan includes: its OpenRouter id, the name, and the maker shown in the picker. */
+	public record IncludedModel(String id, String label, String maker, boolean isDefault) {
+	}
+
+	/** The service's account of the last refused request. */
+	public record Refusal(String code, String model, Instant resetsAt, Instant at) {
+	}
+
+	/** Whether included models are expected to work just now (the service still decides). */
+	public boolean usable() {
+		return state == State.ACTIVE || state == State.PAST_DUE;
+	}
+
+	@SuppressWarnings("unchecked")
+	public static PlanStatus parse(String json) {
+		Map<String, Object> m = convex.core.util.JSON.jvm(json);
+		Map<String, Object> usage = map(m.get("usage"));
+		List<IncludedModel> models = new ArrayList<>();
+		if (m.get("models") instanceof List<?> list) {
+			for (Object o : list) {
+				Map<String, Object> mm = map(o);
+				models.add(new IncludedModel(str(mm, "id"), str(mm, "label"), str(mm, "maker"),
+					Boolean.TRUE.equals(mm.get("default"))));
+			}
+		}
+		Refusal refusal = null;
+		if (m.get("lastRefusal") instanceof Map<?, ?> r) {
+			Map<String, Object> rr = (Map<String, Object>) r;
+			refusal = new Refusal(str(rr, "code"), str(rr, "model"), time(rr, "resetsAt"), time(rr, "at"));
+		}
+		return new PlanStatus(str(m, "planName"), State.of(str(m, "status")), Boolean.TRUE.equals(m.get("cancelAtPeriodEnd")),
+			time(m, "periodEnd"), time(m, "graceUntil"), str(m, "pausedReason"), num(usage, "monthPercent"),
+			num(usage, "dayPercent"), time(usage, "resetsAt"), time(usage, "dayResetsAt"),
+			usage.containsKey("dailyLimitPercent") ? num(usage, "dailyLimitPercent") : 100,
+			!Boolean.FALSE.equals(m.get("backgroundAllowed")), List.copyOf(models), refusal, time(m, "fetchedAt"), json);
+	}
+
+	@SuppressWarnings("unchecked")
+	static Map<String, Object> map(Object o) {
+		return (o instanceof Map<?, ?> mm) ? (Map<String, Object>) mm : Map.of();
+	}
+
+	static String str(Map<String, Object> m, String k) {
+		Object v = m.get(k);
+		return v == null ? null : v.toString();
+	}
+
+	static int num(Map<String, Object> m, String k) {
+		Object v = m.get(k);
+		int n = (v instanceof Number x) ? x.intValue() : 0;
+		return Math.max(0, Math.min(100, n));
+	}
+
+	static Instant time(Map<String, Object> m, String k) {
+		Object v = m.get(k);
+		if (v == null) return null;
+		try {
+			return Instant.parse(v.toString());
+		} catch (Exception e) {
+			return null;
+		}
+	}
+}

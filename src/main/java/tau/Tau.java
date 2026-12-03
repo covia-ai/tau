@@ -200,6 +200,7 @@ public final class Tau {
 		this.configPath = configPath;
 		this.signIn = StartAtSignIn.forThisProcess(configPath);
 		this.prefs = prefs;
+		tau.plan.IncludedModels.configure(config.plan());
 	}
 
 	/**
@@ -2776,6 +2777,72 @@ public final class Tau {
 	private static void invokeOp(Venue client, String operation, AMap<AString, ACell> input) throws Exception {
 		Job job = client.invoke(operation, input).get(30, TimeUnit.SECONDS);
 		job.future().get(30, TimeUnit.SECONDS);
+	}
+
+	// ------------------------------------------------------------------
+	// Paid plan (config.json "plan"; nothing here runs while it is off)
+	// ------------------------------------------------------------------
+
+	private volatile tau.plan.PlanState planState;
+
+	/**
+	 * This Home's plan, or null while the plan is off or the Home is locked.
+	 * Signs as the user's Agent ID with the venue key; keeps the plan key in
+	 * the user's encrypted secrets.
+	 */
+	public tau.plan.PlanState planState() {
+		tau.plan.PlanSettings settings = config.plan();
+		if (!settings.enabled()) return null;
+		tau.plan.PlanState s = planState;
+		if (s != null) return s;
+		synchronized (this) {
+			if (planState != null) return planState;
+			EmbeddedVenue v = venue;
+			Identity id = identity;
+			String seed = venueSeedHex;
+			if (v == null || id == null || seed == null) return null;
+			convex.core.crypto.AKeyPair kp = convex.core.crypto.AKeyPair.create(convex.core.data.Blob.fromHex(seed.trim()));
+			String userDid = id.userDID(v.did());
+			tau.plan.PlanClient client = new tau.plan.PlanClient(settings, new tau.plan.PlanClient.Signer() {
+				public String userDid() {
+					return userDid;
+				}
+
+				public convex.core.crypto.AKeyPair keyPair() {
+					return kp;
+				}
+			});
+			tau.plan.PlanState.Keys keys = new tau.plan.PlanState.Keys() {
+				public String read() {
+					try {
+						String k = v.engine().resolveSecret(tau.plan.IncludedModels.KEY_REF,
+							RequestContext.of(Strings.create(userDid)));
+						return (k == null || k.isBlank()) ? null : k;
+					} catch (Exception e) {
+						return null;
+					}
+				}
+
+				public boolean store(String planKey) {
+					return storeSecret(tau.plan.PlanState.KEY_SECRET, planKey);
+				}
+
+				public void delete() {
+					deleteSecret(tau.plan.PlanState.KEY_SECRET);
+				}
+			};
+			tau.plan.PlanState.Cache cache = new tau.plan.PlanState.Cache() {
+				public String get(String key) {
+					return prefs.getString(key, null);
+				}
+
+				public void set(String key, String value) {
+					prefs.setString(key, value);
+				}
+			};
+			planState = new tau.plan.PlanState(settings, client, keys, cache);
+			return planState;
+		}
 	}
 
 	public AppConfig config() {

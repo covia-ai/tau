@@ -1,0 +1,134 @@
+package tau.plan;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.Test;
+
+/**
+ * Where the plan stands on this computer: no calls at all while it is off or
+ * nothing is linked, the sign-up from code to key, a revoked key, and a cache
+ * that is display only.
+ */
+class PlanStateTest {
+
+	private static PlanState state(PlanStub stub, boolean enabled, PlanStub.Memory mem) {
+		PlanSettings s = new PlanSettings(enabled, stub.url(), PlanSettings.DEFAULT_SITE, "Plan");
+		return new PlanState(s, new PlanClient(s, PlanStub.signer()), mem, mem);
+	}
+
+	@Test
+	void offOrUnlinkedMakesNoCalls() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			PlanStub.Memory mem = new PlanStub.Memory();
+			PlanState off = state(stub, false, mem);
+			off.refresh();
+			assertEquals(PlanState.Phase.FREE, off.phase());
+			assertFalse(off.includedUsable());
+			assertThrows(IllegalStateException.class, off::startLink);
+
+			PlanState free = state(stub, true, mem);
+			free.refresh();
+			free.refresh();
+			assertEquals(PlanState.Phase.FREE, free.phase());
+			assertEquals(0, stub.count.get(), "a free install never contacts the plan service");
+		}
+	}
+
+	@Test
+	void aSignUpEndsWithTheKeyInTheSecretsAndNothingElseKept() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/link/start", 200,
+				"{\"code\":\"K7QM3D\",\"checkoutUrl\":\"https://x/link/K7QM3D\",\"expiresAt\":\"2027-01-14T09:15:00Z\",\"fingerprint\":\"8F2A-41C9\"}");
+			stub.answer("/v1/link/status", 200, "{\"state\":\"pending\"}");
+			PlanStub.Memory mem = new PlanStub.Memory();
+			PlanState st = state(stub, true, mem);
+			st.startLink();
+			assertEquals(PlanState.Phase.WAITING, st.phase());
+			assertFalse(st.checkLink(), "pending keeps waiting");
+
+			stub.answer("/v1/link/status", 200,
+				"{\"state\":\"active\",\"planKey\":\"tpk_0123456789abcdef0123456789abcdef\",\"plan\":" + PlanStub.status("active", 5) + "}");
+			assertTrue(st.checkLink());
+			assertEquals(PlanState.Phase.LINKED, st.phase());
+			assertTrue(st.includedUsable());
+			assertEquals("tpk_0123456789abcdef0123456789abcdef", mem.key);
+			assertEquals("tpk_…cdef", st.keyHint());
+			// The cache holds the status for display; never the key.
+			assertFalse(mem.cache.values().stream().anyMatch(v -> v.contains("tpk_")));
+			assertTrue(stub.requests.get(1).body().contains("K7QM3D"));
+		}
+	}
+
+	@Test
+	void anExpiredSignUpGoesBackToFree() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/link/start", 200, "{\"code\":\"AAAAAA\",\"checkoutUrl\":\"u\",\"fingerprint\":\"1-2\"}");
+			stub.answer("/v1/link/status", 200, "{\"state\":\"expired\"}");
+			PlanStub.Memory mem = new PlanStub.Memory();
+			PlanState st = state(stub, true, mem);
+			st.startLink();
+			assertTrue(st.checkLink());
+			assertEquals(PlanState.Phase.FREE, st.phase());
+			assertNotNull(st.notice());
+			assertNull(mem.key);
+		}
+	}
+
+	@Test
+	void aRevokedKeyShowsTheRelinkState() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/plan", 401, "{\"error\":{\"code\":\"plan_key_invalid\",\"message\":\"plan_key_invalid: x\"}}");
+			PlanStub.Memory mem = new PlanStub.Memory();
+			mem.key = "tpk_revoked";
+			mem.cache.put(PlanState.CACHE_LINKED, "true");
+			PlanState st = state(stub, true, mem);
+			assertEquals(PlanState.Phase.LINKED, st.phase());
+			st.refresh();
+			assertEquals(PlanState.Phase.RELINK, st.phase());
+			assertFalse(st.includedUsable());
+		}
+	}
+
+	@Test
+	void aCacheSayingLinkedWithNoKeyIsNotBelieved() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			PlanStub.Memory mem = new PlanStub.Memory();
+			mem.cache.put(PlanState.CACHE_LINKED, "true");
+			mem.cache.put(PlanState.CACHE_STATUS, PlanStub.status("active", 0));
+			PlanState st = state(stub, true, mem);
+			assertEquals(PlanState.Phase.RELINK, st.phase());
+			assertFalse(st.includedUsable(), "an edited cache offers nothing");
+			st.refresh();
+			assertEquals(0, stub.count.get());
+		}
+	}
+
+	@Test
+	void theCacheIsShownOfflineAndReplacedByTheService() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			PlanStub.Memory mem = new PlanStub.Memory();
+			mem.key = "tpk_k";
+			mem.cache.put(PlanState.CACHE_LINKED, "true");
+			mem.cache.put(PlanState.CACHE_STATUS, PlanStub.status("active", 99));
+			PlanState st = state(stub, true, mem);
+			assertEquals(99, st.status().monthPercent());
+			stub.answer("/v1/plan", 200, PlanStub.status("past_due", 40));
+			st.refresh();
+			assertEquals(40, st.status().monthPercent());
+			assertEquals(PlanStatus.State.PAST_DUE, st.status().state());
+			assertTrue(st.includedUsable(), "past due keeps working through its grace");
+		}
+	}
+
+	@Test
+	void unlinkForgetsTheKeyEvenIfTheServiceIsAway() {
+		PlanStub.Memory mem = new PlanStub.Memory();
+		mem.key = "tpk_k";
+		mem.cache.put(PlanState.CACHE_LINKED, "true");
+		PlanSettings s = new PlanSettings(true, "http://127.0.0.1:1", PlanSettings.DEFAULT_SITE, "Plan");
+		PlanState st = new PlanState(s, new PlanClient(s, PlanStub.signer()), mem, mem);
+		assertThrows(PlanClient.Failure.class, st::unlink);
+		assertNull(mem.key);
+		assertEquals(PlanState.Phase.FREE, st.phase());
+	}
+}

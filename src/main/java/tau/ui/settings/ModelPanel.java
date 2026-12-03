@@ -111,7 +111,15 @@ public final class ModelPanel extends SettingsPage {
 		keyField.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT,
 			needsKey ? "Paste a new key to replace it (leave blank to keep)" : "No key needed for this provider");
 		keyTest.reset();
+		// An included model is tested by using it: the plan holds the key, not this form.
+		keyTest.setVisible(!tau.plan.IncludedModels.PROVIDER.equals(p.id()));
 		updateDirty();
+	}
+
+	/** The paid plan's entry in the provider list (only while the plan is on); see {@link ModelSelector#offerIncluded}. */
+	public void offerIncluded(List<Providers.Model> models, String freeRow, Runnable seePlan) {
+		modelSelector.offerIncluded(models, freeRow, seePlan);
+		onModelSelection();
 	}
 
 	/** Offers the models the venue reports each provider serving right now, by provider id. */
