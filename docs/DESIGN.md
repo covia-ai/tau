@@ -65,7 +65,7 @@ or establish approval.
 
 A reply may say it did something only when a step backs it. When a reply
 claims an act that changes something outside the conversation ("I've sent
-it", "the event has been created") and no tool in that turn succeeded, the
+it", "the meeting has been booked") and no tool in that turn succeeded, the
 chat shows the reply as written with a quiet "Unverified" note under it, so
 the owner checks before relying on it (`ClaimCheck`). Any successful tool
 step in the turn counts as backing, since the check cannot tell which tool

@@ -168,6 +168,7 @@ class LiveTurnTest {
 		assertFalse(LiveTurn.asksAnAgent("file_read"));
 		assertFalse(LiveTurn.asksAnAgent(null));
 	}
+
 	@Test
 	void theLongestRunningToolCallIsNamedWithItsOwnTime() {
 		long[] now = { 0 };

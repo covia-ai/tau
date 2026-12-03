@@ -22,7 +22,7 @@ class ClaimCheckTest {
 	@Test
 	void aClaimWithNoStepIsUnbacked() {
 		assertEquals("sent", ClaimCheck.unbacked("Done. I've sent the email to Sam.", List.of()));
-		assertEquals("created", ClaimCheck.unbacked("The event has been created for Friday.", List.of(NARRATION)));
+		assertEquals("booked", ClaimCheck.unbacked("The meeting has been booked for Friday.", List.of(NARRATION)));
 		assertEquals("sent", ClaimCheck.unbacked("I sent it.", List.of(FAILED)), "a failed step backs nothing");
 	}
 
@@ -38,5 +38,12 @@ class ClaimCheckTest {
 		assertNull(ClaimCheck.unbacked("I haven't sent anything yet.", List.of()));
 		assertNull(ClaimCheck.unbacked("Shall I create the event?", List.of()));
 		assertNull(ClaimCheck.unbacked("", List.of()));
+	}
+
+	@Test
+	void workDoneInTheReplyItselfIsNotAClaim() {
+		assertNull(ClaimCheck.unbacked("I've created a summary below.", List.of()));
+		assertNull(ClaimCheck.unbacked("I updated the list above and removed the duplicates.", List.of()));
+		assertNull(ClaimCheck.unbacked("I deleted the second paragraph, which repeated the first.", List.of()));
 	}
 }

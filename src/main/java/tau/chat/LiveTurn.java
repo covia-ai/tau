@@ -69,7 +69,7 @@ public final class LiveTurn {
 	/**
 	 * The tool call that has been running longest and has not returned, or
 	 * null when none is: what the bubble names, with its own time, once a step
-	 * runs long (R3). Only calls seen starting count.
+	 * runs long. Only calls seen starting count.
 	 */
 	public Running longestRunning() {
 		String oldest = null;

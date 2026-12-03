@@ -34,7 +34,7 @@ final class ThinkingBubble extends Card {
 	private static final long SHOW_ELAPSED_AFTER_MS = 8_000;
 	/** A turn this long is worth a way out. */
 	private static final long SHOW_STOP_AFTER_MS = 20_000;
-	/** A tool step this long is named with its own time, and can be stopped (R3). */
+	/** A tool step this long is named with its own time, and can be stopped. */
 	static final long LONG_STEP_MS = 10_000;
 	/** Room for a long step's name beside its time. */
 	private static final int STEP_LABEL_CHARS = 32;
