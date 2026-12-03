@@ -86,7 +86,7 @@ public final class PlanPanel extends JPanel {
 	/** Draws the page for the state as it stands. */
 	void render() {
 		form.removeAll();
-		form.add(Styles.classes(Labels.text(state.settings().name()), Styles.SECTION));
+		form.add(Styles.classes(Labels.text("Plan"), Styles.SECTION));
 		PlanStatus s = state.status();
 		switch (state.phase()) {
 			case FREE -> free(s);
@@ -220,7 +220,7 @@ public final class PlanPanel extends JPanel {
 			b.getAccessibleContext().setAccessibleName("Daily limit " + pct + "% of the default");
 			b.addActionListener(e -> background(() -> state.setDailyLimit(pct)));
 			group.add(b);
-			steps.add(b);
+			steps.add(b, "wmin pref");
 		}
 		form.add(steps, "growx 0");
 		form.add(note("Stops a runaway task from using the month in a day."), "wmin 0, w 10::");

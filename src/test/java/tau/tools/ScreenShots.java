@@ -124,13 +124,17 @@ public final class ScreenShots {
 			port = s.getLocalPort();
 		}
 		Path config = scratch.resolve("config.json");
+		// -Dtau.shots.plan=true turns the paid plan on, against a stub plan service on loopback.
+		tau.plan.PlanStub planStub = Boolean.getBoolean("tau.shots.plan") ? new tau.plan.PlanStub() : null;
+		String plan = (planStub == null) ? ""
+			: ",\n\"plan\": { \"enabled\": true, \"url\": \"" + planStub.url() + "\", \"name\": \"Tau Plus\" }";
 		Files.writeString(config, """
 			{
 				"theme": "%s",
 				"venue": { "name": "Tau", "port": %d },
-				"chat": { "llmOperation": "v/test/ops/llm" }
+				"chat": { "llmOperation": "v/test/ops/llm" }%s
 			}
-			""".formatted(mode, port));
+			""".formatted(mode, port, plan));
 		System.out.println("Scratch data directory: " + scratch);
 
 		Tau.main(new String[] { config.toString() });
@@ -170,6 +174,8 @@ public final class ScreenShots {
 				shoot(window, out, mode, e.getKey(), size);
 			}
 		}
+		if (planStub != null) planStates(window, screens, planStub, out, mode);
+
 		// Trust and recovery: the Developer tab and Back up now.
 		if ("trust".contains(filter) || filter.startsWith("trust")) {
 			for (Dimension size : SIZES) {
@@ -319,6 +325,105 @@ public final class ScreenShots {
 		if (c instanceof java.awt.Container k) for (java.awt.Component ch : k.getComponents()) probe(ch);
 	}
 
+	/**
+	 * The paid plan's states, each reached the way Tau reaches it: a sign-up
+	 * (start, then the stub reporting payment), then the stub's status changed
+	 * and fetched again. Settings → Plan, the picker's entry, and a refusal card.
+	 */
+	static void planStates(MainWindow window, Screens screens, tau.plan.PlanStub stub, Path out, String mode)
+			throws Exception {
+		List<Dimension> sizes = List.of(SIZES.get(0), SIZES.get(2));
+		tau.plan.PlanState state = screens.app().planState();
+		for (Dimension size : sizes) {
+			screens.resize(size);
+			screens.settings("PLAN");
+			shoot(window, out, mode, "plan-free", size);
+			screens.settings("MODEL");
+			shoot(window, out, mode, "plan-models-free", size);
+		}
+		stub.answer("/v1/link/start", 200, "{\"code\":\"K7QM3D\",\"checkoutUrl\":\"" + stub.url()
+			+ "/link/K7QM3D\",\"expiresAt\":\"2030-01-01T00:00:00Z\",\"fingerprint\":\""
+			+ tau.plan.PlanClient.fingerprint(screens.userDid()) + "\"}");
+		stub.answer("/v1/link/status", 200, "{\"state\":\"pending\"}");
+		state.startLink();
+		for (Dimension size : sizes) {
+			screens.resize(size);
+			screens.settings("PLAN");
+			shoot(window, out, mode, "plan-waiting", size);
+		}
+		String models = "[{\"id\":\"anthropic/claude-sonnet-5.5\",\"label\":\"Claude Sonnet 5.5\",\"maker\":\"Anthropic\",\"default\":true},"
+			+ "{\"id\":\"google/gemini-3.6-flash\",\"label\":\"Gemini 3.6 Flash\",\"maker\":\"Google\",\"default\":false},"
+			+ "{\"id\":\"deepseek/deepseek-v4.1-flash\",\"label\":\"DeepSeek V4.1 Flash\",\"maker\":\"DeepSeek\",\"default\":false}]";
+		java.util.function.BiFunction<String, Integer, String> status = (st, pct) -> tau.plan.PlanStub.status(st, pct)
+			.replace("\"planName\":\"Plan\"", "\"planName\":\"Tau Plus\"")
+			.replaceAll("\"models\":\\[.*?\\]", java.util.regex.Matcher.quoteReplacement("\"models\":" + models));
+		stub.answer("/v1/link/status", 200, "{\"state\":\"active\",\"planKey\":\"tpk_" + "s".repeat(43)
+			+ "\",\"plan\":" + status.apply("active", 62) + "}");
+		state.checkLink();
+		Thread.sleep(500);
+		String[][] states = {
+			{ "plan-paid", status.apply("active", 62) },
+			{ "plan-paid-80", status.apply("active", 86) },
+			{ "plan-past-due", status.apply("past_due", 40).replace("\"graceUntil\":null", "\"graceUntil\":\"2027-01-17T00:00:00Z\"") },
+			{ "plan-paused", status.apply("paused", 40).replace("\"pausedReason\":null", "\"pausedReason\":\"unpaid\"") },
+			{ "plan-ended", status.apply("ended", 0) } };
+		for (String[] s : states) {
+			stub.answer("/v1/plan", 200, s[1]);
+			state.refresh();
+			Thread.sleep(300);
+			for (Dimension size : sizes) {
+				screens.resize(size);
+				screens.settings("PLAN");
+				shoot(window, out, mode, s[0], size);
+			}
+			if (s[0].equals("plan-paid")) {
+				Screens.onEdt(() -> {
+					Object settings = Screens.field(window, "settingsScreen");
+					Object model = settings.getClass().getMethod("model").invoke(settings);
+					model.getClass().getMethod("preselect", String.class).invoke(model,
+						tau.plan.IncludedModels.modelOp("anthropic/claude-sonnet-5.5"));
+					return null;
+				});
+				for (Dimension size : sizes) {
+					screens.resize(size);
+					screens.settings("MODEL");
+					// The plan's entry chosen in the provider list, beside your own keys.
+					Screens.onEdt(() -> {
+						Object settings = Screens.field(window, "settingsScreen");
+						Object model = settings.getClass().getMethod("model").invoke(settings);
+						Object selector = Screens.field(model, "modelSelector");
+						javax.swing.JComboBox<?> box = (javax.swing.JComboBox<?>) selector.getClass()
+							.getMethod("providerField").invoke(selector);
+						for (int i = 0; i < box.getItemCount(); i++) {
+							if (((tau.model.Providers.Provider) box.getItemAt(i)).id().equals(tau.plan.IncludedModels.PROVIDER)) {
+								box.setSelectedIndex(i);
+							}
+						}
+						return null;
+					});
+					shoot(window, out, mode, "plan-models-included", size);
+				}
+				Object chat = Screens.field(window, "chatPanel");
+				Method refuse = chat.getClass().getDeclaredMethod("appendPlanRefusal", Throwable.class);
+				refuse.setAccessible(true);
+				Screens.onEdt(() -> refuse.invoke(chat, new RuntimeException(
+					"LLM call failed (v/ops/langchain/openrouter): HTTP 402, plan_daily_limit_reached: today")));
+				for (Dimension size : sizes) {
+					screens.resize(size);
+					screens.home();
+					shoot(window, out, mode, "plan-refusal-card", size);
+				}
+			}
+		}
+		stub.answer("/v1/plan", 401, "{\"error\":{\"code\":\"plan_key_invalid\",\"message\":\"plan_key_invalid: x\"}}");
+		state.refresh();
+		for (Dimension size : sizes) {
+			screens.resize(size);
+			screens.settings("PLAN");
+			shoot(window, out, mode, "plan-relink", size);
+		}
+	}
+
 	/** Paints the window's root pane, as laid out at {@code size}, into a PNG. */
 	static void shoot(JFrame window, Path out, String mode, String name, Dimension size) throws Exception {
 		if (!name.contains(filter)) return;
@@ -408,6 +513,14 @@ public final class ScreenShots {
 
 		Tau app() throws Exception {
 			return (Tau) field(window, "app");
+		}
+
+		/** The signed-in user's Agent ID. */
+		String userDid() throws Exception {
+			Object identity = field(window, "identity");
+			Object venue = field(window, "venue");
+			String venueDid = (String) venue.getClass().getMethod("did").invoke(venue);
+			return (String) identity.getClass().getMethod("userDID", String.class).invoke(identity, venueDid);
 		}
 
 		void resize(Dimension size) throws Exception {
