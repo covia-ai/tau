@@ -22,7 +22,7 @@ Names used below (Git Bash):
 ```bash
 S=<this skill's directory>/scripts      # mcp.sh covia.sh relaunch.sh smoke.sh main-agent.sh
 W=~/.tau/code/tau          # the loop's worktree, branch improve
-M=$(dirname "$(git -C "$W" rev-parse --path-format=absolute --git-common-dir)")  # main checkout, on develop
+M=$(dirname "$(git -C "$W" rev-parse --path-format=absolute --git-common-dir)")  # owner's main checkout
 ```
 
 Work in `$W`. Follow the repository's AGENTS.md there. Never edit `../covia`,
@@ -34,7 +34,8 @@ it themselves. Do not infer the agent id from its display name.
 
 ## 1. Preflight
 
-- `git -C "$M" fetch -q`. `$M` must be on `develop`.
+- `git -C "$M" fetch -q`. `$M` may be on any branch; the loop works from
+  `develop` the branch, never from the owner's checkout.
 - `git -C "$W" status --short` must be empty. Leftovers are an earlier run's
   unfinished work: finish it if it is small and clear, otherwise
   `git -C "$W" stash` it and say so in the report.
@@ -179,8 +180,18 @@ chunk's commits, stop taking chunks, and merge what passed.
 
 ## 6. Merge
 
-`git -C "$M" merge --ff-only improve`. If the owner's uncommitted work in `$M`
-blocks it, leave it and report. Never push.
+First review what develop will gain, as a reviewer would:
+`git -C "$W" log --oneline develop..improve` and
+`git -C "$W" diff --stat develop..improve`, reading the diff where the stat
+surprises. Every commit is one this run or an earlier one tested and
+relaunched; nothing unrelated, no stray or generated files, no secrets, and
+the tests passed on this tip. Anything else: leave develop alone and report.
+
+`$M` on `develop`: `git -C "$M" merge --ff-only improve`; if the owner's
+uncommitted work blocks it, leave it and report. `$M` on another branch:
+`git -C "$W" fetch . improve:develop`, which moves develop only by fast
+forward and leaves the owner's checkout alone; say in the report that it
+moved. Never push.
 
 ## 7. Report
 

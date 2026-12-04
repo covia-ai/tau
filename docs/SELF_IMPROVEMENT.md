@@ -37,7 +37,8 @@ the skill's `agent.json`; each run applies it.
 The skill owns the commands and thresholds. A run checks the installation,
 upgrades Covia when justified, consults Improver on a bounded change, tests and
 commits it, then relaunches Tau into the new build and runs the smoke checks. Successful
-work is integrated into local `develop`; failures are rolled back where the
+work, once the loop has reviewed what it adds, is integrated into local
+`develop` by fast forward, whichever branch the owner's checkout is on; failures are rolled back where the
 store remains compatible and reported to the owner.
 
 The run chooses which Covia to build on: develop, a release or an earlier
