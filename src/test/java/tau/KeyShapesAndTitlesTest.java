@@ -94,6 +94,16 @@ class KeyShapesAndTitlesTest {
 	}
 
 	@Test
+	void aJobsTitleCutsALongFirstLine() {
+		String line = "word ".repeat(60).strip();
+		JobList.Job job = new JobList.Job("1", 0, 0, "chat", "v/ops/chat", "COMPLETED",
+				line + "\nmore", null, null, null, null, null, null, 0, null);
+		assertTrue(job.title().length() <= JobList.Job.TITLE_LIMIT, job.title());
+		assertTrue(job.title().endsWith("…"), job.title());
+		assertTrue(line.startsWith(job.title().substring(0, job.title().length() - 1)), job.title());
+	}
+
+	@Test
 	void aJobsTitleNeverShowsAKeyItWasHanded() {
 		convex.core.data.AMap<convex.core.data.AString, convex.core.data.ACell> record = Maps.of(Strings.create("op"), Strings.create("v/ops/agent/request"), Strings.create("name"),
 			Strings.create("Request Agent Task"), Strings.create("agentId"), Strings.create("Tau"), Strings.create("status"),

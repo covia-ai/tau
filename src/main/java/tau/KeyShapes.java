@@ -95,4 +95,17 @@ public final class KeyShapes {
 		for (Shape s : NAMED) out = s.pattern().matcher(out).replaceAll(MASK);
 		return out;
 	}
+
+	/**
+	 * A title for a list or a heading made from {@code text}: its first line,
+	 * {@link #mask masked}, cut to at most {@code max} characters ending in
+	 * "…"; null stays null.
+	 */
+	public static String titleLine(String text, int max) {
+		if (text == null) return null;
+		String line = mask(text).strip();
+		int nl = line.indexOf('\n');
+		if (nl >= 0) line = line.substring(0, nl).strip();
+		return (line.length() <= max) ? line : line.substring(0, max - 1).strip() + "…";
+	}
 }

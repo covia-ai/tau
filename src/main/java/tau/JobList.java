@@ -186,13 +186,16 @@ public final class JobList {
 
 		/**
 		 * Its title on screen: the first line of what it is for when it says,
-		 * else its operation's name. Key-like text is masked ({@link KeyShapes#mask}).
+		 * else its operation's name. Key-like text is masked and a long line cut
+		 * ({@link KeyShapes#titleLine}).
 		 */
 		public String title() {
 			if (purpose == null) return name;
-			int nl = purpose.indexOf('\n');
-			return KeyShapes.mask((nl < 0) ? purpose : purpose.substring(0, nl));
+			return KeyShapes.titleLine(purpose, TITLE_LIMIT);
 		}
+
+		/** The most characters of a job's title, so a long first line fits a row, a breadcrumb or a dialog. */
+		static final int TITLE_LIMIT = 80;
 
 		/** Whether it is still going: queued, running or paused. */
 		public boolean active() {
