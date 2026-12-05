@@ -19,6 +19,8 @@ import java.util.concurrent.TimeUnit;
 public final class PlanState {
 
 	/** The secret the plan key is stored under; the model route reads it as {@code s/TAU_PLAN_KEY}. */
+	/** The service's answer to a sign-up from a Tau whose plan has not ended. */
+	static final String ALREADY_ACTIVE = "plan_already_active";
 	public static final String KEY_SECRET = "TAU_PLAN_KEY";
 
 	static final String CACHE_LINKED = "plan.linked";
@@ -145,9 +147,20 @@ public final class PlanState {
 	}
 
 	/** Starts a sign-up: returns the page to open in the browser. */
+	/**
+	 * Starts a sign-up and returns the checkout to open, or null when this Tau
+	 * already has a plan: then the plan is restored instead and nothing is opened.
+	 */
 	public PlanClient.Started startLink() throws PlanClient.Failure {
 		requireEnabled();
-		PlanClient.Started s = client.start();
+		PlanClient.Started s;
+		try {
+			s = client.start();
+		} catch (PlanClient.Failure f) {
+			if (!ALREADY_ACTIVE.equals(f.code)) throw f;
+			restore();
+			return null;
+		}
 		waiting = s;
 		notice = null;
 		phase = Phase.WAITING;

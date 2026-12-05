@@ -283,6 +283,7 @@ public final class PlanPanel extends JPanel {
 		background(() -> {
 			try {
 				PlanClient.Started s = state.startLink();
+				if (s == null) return; // this Tau already had a plan: restored, no checkout
 				browser.accept(s.checkoutUrl());
 				state.pollLink();
 			} catch (PlanClient.Failure f) {
