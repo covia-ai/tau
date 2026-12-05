@@ -58,6 +58,11 @@ public final class RingMap extends JComponent {
 	java.util.function.Supplier<tau.ui.character.Motion> motion = tau.ui.character.Motion::get;
 	/** The time a frame is drawn at, in seconds. */
 	DoubleSupplier time = () -> System.nanoTime() / 1e9;
+	/** The wall clock in milliseconds, for planets fading in as they join. */
+	java.util.function.LongSupplier millis = System::currentTimeMillis;
+	/** When each planet joined, by id: 0 for one drawn at once. */
+	private final java.util.Map<String, Long> joined = new java.util.HashMap<>();
+	static final int FADE_MS = 200;
 
 	public RingMap() {
 		setOpaque(false);
@@ -119,10 +124,19 @@ public final class RingMap extends JComponent {
 	public void setModel(Model next) {
 		Model m = (next == null) ? Model.EMPTY : next;
 		if (m.equals(model)) return;
+		boolean animate = motion.get() == tau.ui.character.Motion.FULL && !model.planets().isEmpty();
+		long now = millis.getAsLong();
+		java.util.Set<String> ids = new java.util.HashSet<>();
+		for (Planet p : m.planets()) {
+			ids.add(p.id());
+			joined.putIfAbsent(p.id(), animate ? now : 0L);
+		}
+		joined.keySet().retainAll(ids);
 		model = m;
 		if (hover != null && model.planet(hover) == null) hover = null;
 		frame = null;
 		updateName();
+		OrbitClock.poke(this);
 		repaint();
 	}
 
@@ -157,6 +171,37 @@ public final class RingMap extends JComponent {
 
 	private void updateName() {
 		getAccessibleContext().setAccessibleName(model.summary() + " The table lists the same.");
+	}
+
+	/** Whether a planet is fading in now. */
+	boolean fading() {
+		long now = millis.getAsLong();
+		for (long t : joined.values()) if (t > 0 && now - t < FADE_MS) return true;
+		return false;
+	}
+
+	private float alpha(String id) {
+		Long t = joined.get(id);
+		if (t == null || t == 0) return 1f;
+		return Math.max(0f, Math.min(1f, (millis.getAsLong() - t) / (float) FADE_MS));
+	}
+
+	/** The frames a second the map needs now: 30 while light travels, a glow breathes, or a planet fades in; 15 while planets only drift. */
+	int framesPerSecond() {
+		if (isEmpty()) return 0;
+		return Math.max(OrbitPainter.framesPerSecond(model, style()), fading() ? 30 : 0);
+	}
+
+	@Override
+	public void addNotify() {
+		super.addNotify();
+		OrbitClock.follow(this, this::framesPerSecond, true);
+	}
+
+	@Override
+	public void removeNotify() {
+		OrbitClock.follow(this, this::framesPerSecond, false);
+		super.removeNotify();
 	}
 
 	@Override
@@ -255,7 +300,7 @@ public final class RingMap extends JComponent {
 		try {
 			double u = UIScale.getUserScaleFactor();
 			g2.scale(u, u);
-			frame = OrbitPainter.paint(g2, area(), model, style(), time.getAsDouble(), hover);
+			frame = OrbitPainter.paint(g2, area(), model, style(), time.getAsDouble(), hover, this::alpha);
 		} finally {
 			g2.dispose();
 		}

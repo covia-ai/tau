@@ -73,6 +73,18 @@ public final class RouteLine extends JComponent {
 	}
 
 	@Override
+	public void addNotify() {
+		super.addNotify();
+		OrbitClock.follow(this, () -> travelling() ? 30 : 0, true);
+	}
+
+	@Override
+	public void removeNotify() {
+		OrbitClock.follow(this, () -> 0, false);
+		super.removeNotify();
+	}
+
+	@Override
 	public javax.accessibility.AccessibleContext getAccessibleContext() {
 		if (accessibleContext == null) {
 			accessibleContext = new AccessibleJComponent() {

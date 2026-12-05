@@ -336,6 +336,12 @@ public final class OrbitPainter {
 	 * @param focus the focused or hovered planet's id, or null
 	 */
 	public static OrbitLayout.Frame paint(Graphics2D g0, Rectangle2D bounds, Model m, Style s, double t, String focus) {
+		return paint(g0, bounds, m, s, t, focus, id -> 1f);
+	}
+
+	/** As {@link #paint(Graphics2D, Rectangle2D, Model, Style, double, String)}, with each planet's opacity by id, for one that is fading in. */
+	public static OrbitLayout.Frame paint(Graphics2D g0, Rectangle2D bounds, Model m, Style s, double t, String focus,
+			Function<String, Float> alpha) {
 		Graphics2D g = (Graphics2D) g0.create();
 		try {
 			hints(g);
@@ -349,8 +355,15 @@ public final class OrbitPainter {
 					s.scale());
 			}
 			core(g, f.cx(), f.cy(), f.core(), p, s.motion() && !m.routes().isEmpty() ? t : Double.NaN);
-			for (OrbitLayout.Placed q : f.placed()) planet(g, q, s, t);
-			for (OrbitLayout.Label l : f.labels()) label(g, l, p);
+			for (OrbitLayout.Placed q : f.placed()) {
+				compose(g, alpha.apply(q.planet().id()));
+				planet(g, q, s, t);
+			}
+			for (OrbitLayout.Label l : f.labels()) {
+				compose(g, alpha.apply(l.id()));
+				label(g, l, p);
+			}
+			compose(g, 1f);
 			for (OrbitLayout.More more : f.more()) pill(g, more.box(), "+" + more.count(), p, false, false);
 			if (focus != null) {
 				OrbitLayout.Placed q = f.placed(focus);

@@ -19,7 +19,6 @@ import java.util.function.Function;
 import javax.swing.AbstractAction;
 import javax.swing.JComponent;
 import javax.swing.KeyStroke;
-import javax.swing.Timer;
 
 import com.formdev.flatlaf.util.UIScale;
 
@@ -60,16 +59,14 @@ public final class OrbitStrip extends JComponent {
 	private Set<String> asking = Set.of();
 	private Map<String, String> refused = Map.of();
 	private final Map<String, Long> joined = new HashMap<>();
-	private final Timer fade = new Timer(16, e -> {
-		repaint();
-		if (!fading()) ((Timer) e.getSource()).stop();
-	});
 	private String label = "Agents";
 	private OrbitLayout.Frame frame;
 	/** The motion setting, read as nodes join and as each frame is drawn. */
 	java.util.function.Supplier<tau.ui.character.Motion> motion = tau.ui.character.Motion::get;
 	/** The time a frame is drawn at, in seconds. */
 	DoubleSupplier time = () -> System.nanoTime() / 1e9;
+	/** The wall clock in milliseconds, for nodes fading in as they join. */
+	java.util.function.LongSupplier millis = System::currentTimeMillis;
 
 	public OrbitStrip() {
 		setOpaque(false);
@@ -146,6 +143,7 @@ public final class OrbitStrip extends JComponent {
 	public void setStates(Function<Orbit.Node, State> states) {
 		this.states = (states != null) ? states : n -> State.IDLE;
 		updateName();
+		OrbitClock.poke(this);
 		repaint();
 	}
 
@@ -157,6 +155,7 @@ public final class OrbitStrip extends JComponent {
 		this.asking = a;
 		this.refused = r;
 		updateName();
+		OrbitClock.poke(this);
 		repaint();
 	}
 
@@ -170,8 +169,8 @@ public final class OrbitStrip extends JComponent {
 	public void setNodes(List<Orbit.Node> next) {
 		List<Orbit.Node> fresh = (next == null) ? List.of() : List.copyOf(next);
 		if (fresh.equals(nodes)) return;
-		long now = System.currentTimeMillis();
-		boolean animate = motion.get().loops() && !nodes.isEmpty();
+		long now = millis.getAsLong();
+		boolean animate = motion.get() == tau.ui.character.Motion.FULL && !nodes.isEmpty();
 		java.util.Set<String> keys = new java.util.HashSet<>();
 		for (Orbit.Node n : fresh) {
 			keys.add(n.colourKey());
@@ -181,7 +180,7 @@ public final class OrbitStrip extends JComponent {
 		nodes = fresh;
 		marked = Math.min(Math.max(marked, 0), Math.max(0, shown().size() - 1));
 		updateName();
-		if (fading()) fade.start();
+		OrbitClock.poke(this);
 		revalidate();
 		repaint();
 	}
@@ -250,7 +249,7 @@ public final class OrbitStrip extends JComponent {
 
 	/** Whether a node is fading in now, for tests. */
 	boolean fading() {
-		long now = System.currentTimeMillis();
+		long now = millis.getAsLong();
 		for (long t : joined.values()) if (t > 0 && now - t < FADE_MS) return true;
 		return false;
 	}
@@ -258,7 +257,25 @@ public final class OrbitStrip extends JComponent {
 	private float alpha(String colourKey) {
 		Long t = joined.get(colourKey);
 		if (t == null || t == 0) return 1f;
-		return Math.min(1f, (System.currentTimeMillis() - t) / (float) FADE_MS);
+		return Math.max(0f, Math.min(1f, (millis.getAsLong() - t) / (float) FADE_MS));
+	}
+
+	/** The frames a second the strip needs now: 30 while light travels to an agent, a glow breathes, or a node fades in. */
+	int framesPerSecond() {
+		if (nodes.isEmpty()) return 0;
+		return Math.max(OrbitPainter.framesPerSecond(model(), style()), fading() ? 30 : 0);
+	}
+
+	@Override
+	public void addNotify() {
+		super.addNotify();
+		OrbitClock.follow(this, this::framesPerSecond, true);
+	}
+
+	@Override
+	public void removeNotify() {
+		OrbitClock.follow(this, this::framesPerSecond, false);
+		super.removeNotify();
 	}
 
 	/** The style the strip is drawn in, on the screen behind it. */

@@ -549,6 +549,7 @@ public final class MainWindow extends JFrame {
 			public void setMotion(tau.ui.character.Motion motion) {
 				app.setUiPref(MOTION_PREF, motion == null ? "system" : motion.name().toLowerCase(java.util.Locale.ROOT));
 				tau.ui.character.Motion.choose(motion);
+				tau.ui.orbit.OrbitClock.poke(MainWindow.this.getRootPane());
 				repaint();
 			}
 		});
