@@ -856,10 +856,12 @@ public final class ScreenShots {
 			List<Inbox.Request> requests = new ArrayList<>();
 			long now = System.currentTimeMillis();
 			for (int i = 0; i < n; i++) {
-				Inbox.Ask ask = new Inbox.Ask("a" + i, "approval", "Send the weekly summary to two recipients?", true,
-					true, List.of(), List.of(), List.of());
-				requests.add(new Inbox.Request("r" + i, "did:key:z6MkSample" + i, "Release notes",
-					"Send email to 2 recipients", "The weekly summary is ready to send.", List.of(ask), covia.grid.hitl.Hitl.OPEN.toString(),
+				// A question an agent really asks: where to put its work, with two choices.
+				Inbox.Ask ask = new Inbox.Ask("a" + i, "choice", "Which folder should the release notes go in?", true,
+					true, List.of(new Inbox.Option("releases", "Projects/releases", List.of()),
+						new Inbox.Option("notes", "Projects/notes", List.of())), List.of(), List.of());
+				requests.add(new Inbox.Request("r" + i, "did:key:z6MkSample" + i, "scout",
+					"Where should the release notes go?", "The draft is ready to save.", List.of(ask), covia.grid.hitl.Hitl.OPEN.toString(),
 					now - i * 60_000L, now + 28 * 60_000L, null, null));
 			}
 			onEdt(() -> {
