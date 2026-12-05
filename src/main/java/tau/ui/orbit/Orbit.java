@@ -82,6 +82,22 @@ public final class Orbit {
 		return List.copyOf(nodes.values());
 	}
 
+	/**
+	 * The agents a turn in flight is asking for help now: an agent request
+	 * step that has started and whose result has not come back yet. Empty when
+	 * no turn is in flight.
+	 */
+	public static List<Node> asking(SessionHistory.Activity live, String ownerDID, String selfId) {
+		if (live == null) return List.of();
+		Map<String, Node> nodes = new LinkedHashMap<>();
+		for (SessionHistory.Step step : live.steps()) {
+			if (step.detail() != null) continue;
+			Node n = asked(step, ownerDID, selfId);
+			if (n != null) nodes.putIfAbsent(n.colourKey(), n);
+		}
+		return List.copyOf(nodes.values());
+	}
+
 	/** The agent a tool step asked, or null when the step asks none by name. */
 	static Node asked(SessionHistory.Step step, String ownerDID, String selfId) {
 		if (!step.tool() || step.call() == null) return null;

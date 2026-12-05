@@ -155,6 +155,10 @@ public final class ChatPanel extends JPanel {
 	private final tau.ui.orbit.OrbitBar orbit = new tau.ui.orbit.OrbitBar();
 	private java.util.function.Supplier<String> orbitOwner = () -> null;
 	private java.util.function.Supplier<String> orbitSelf = () -> null;
+	/** Told the ids of your agents Tau is asking for help now, as a turn's steps start and finish. */
+	private java.util.function.Consumer<java.util.Set<String>> askingNow = ids -> {
+	};
+	private java.util.Set<String> lastAsking = java.util.Set.of();
 	private JTextComponent lastSelectedBubble; // the bubble or step holding the current selection, if any
 	private Component thinkingRow; // assistant progress row while a reply is pending
 	private ThinkingBubble thinkingBubble;
@@ -503,9 +507,23 @@ public final class ChatPanel extends JPanel {
 		updateOrbit();
 	}
 
+	/** Where the window learns which of your agents Tau is asking for help now, for the Agents map. */
+	public void onAsking(java.util.function.Consumer<java.util.Set<String>> asking) {
+		askingNow = (asking != null) ? asking : ids -> {
+		};
+	}
+
 	/** Redraws the orbit strip from the transcript and the turn in flight. */
 	private void updateOrbit() {
 		SessionHistory.Activity live = (liveTurn != null) ? liveTurn.activity() : null;
+		java.util.Set<String> asking = new java.util.LinkedHashSet<>();
+		for (tau.ui.orbit.Orbit.Node n : tau.ui.orbit.Orbit.asking(live, orbitOwner.get(), orbitSelf.get())) {
+			if ("your agent".equals(n.kind())) asking.add(n.id());
+		}
+		if (!asking.equals(lastAsking)) {
+			lastAsking = java.util.Set.copyOf(asking);
+			askingNow.accept(lastAsking);
+		}
 		orbit.show(tau.ui.orbit.Orbit.fromSteps(displayed, live, orbitOwner.get(), orbitSelf.get()),
 			"Agents Tau asked for help in this chat");
 	}
