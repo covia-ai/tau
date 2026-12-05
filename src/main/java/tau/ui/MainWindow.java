@@ -1757,14 +1757,15 @@ public final class MainWindow extends JFrame {
 					read = get();
 				} catch (InterruptedException | java.util.concurrent.ExecutionException e) {
 					log.warn("Couldn't read the Agents roster's states: {}", e.toString());
-					read = new RosterRead(java.util.Map.of(), List.of(), java.util.Map.of());
+					read = new RosterRead(null, List.of(), java.util.Map.of()); // no states read: rows say Unknown
 				}
 				List<tau.ui.agents.AgentsScreen.Row> rows = new java.util.ArrayList<>();
 				for (tau.model.AgentRef a : agents) {
 					String role = operator ? godRole(a.id()) : null;
 					rows.add(new tau.ui.agents.AgentsScreen.Row(a.id(), a.name(),
 						role != null ? tau.ui.agents.AgentsScreen.Kind.VENUE : tau.ui.agents.AgentsScreen.Kind.YOURS,
-						"This computer", tau.AgentInfo.state(read.statuses().get(a.id())),
+						"This computer", tau.AgentInfo.rosterState(read.statuses() == null ? null : read.statuses().get(a.id()),
+						read.statuses() != null),
 						role != null ? "Looks after this computer" : "Acts for you", role, agentDID(a.id())));
 				}
 				long now = System.currentTimeMillis();

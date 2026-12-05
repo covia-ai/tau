@@ -57,26 +57,46 @@ class RingMapTest {
 	}
 
 	@Test
-	void theMapShowsOnlyWhileTheTableKeepsTheMainColumnsFloor() {
-		int floor = UIScale.scale(ShellLayout.MAIN_FLOOR);
-		int beside = UIScale.scale(AgentsScreen.RING_BESIDE);
-		assertFalse(AgentsScreen.ringFits(floor + beside - 1));
-		assertTrue(AgentsScreen.ringFits(floor + beside));
-		screen.setRows(List.of(tau, scribe), "Tau");
-		screen.setSize(floor + beside - 1, 600);
-		screen.dispatchEvent(new java.awt.event.ComponentEvent(screen, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
-		assertFalse(screen.ringShown());
-		screen.setSize(floor + beside + 40, 600);
-		screen.dispatchEvent(new java.awt.event.ComponentEvent(screen, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
-		assertTrue(screen.ringShown());
+	void theMapShowsOnlyWhileTheTableKeepsTheMainColumnsFloor() throws Exception {
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			int floor = UIScale.scale(ShellLayout.MAIN_FLOOR);
+			int beside = UIScale.scale(AgentsScreen.RING_BESIDE);
+			assertFalse(AgentsScreen.ringFits(floor + beside - 1));
+			assertTrue(AgentsScreen.ringFits(floor + beside));
+			screen.setRows(List.of(tau, scribe), "Tau");
+			screen.setSize(floor + beside - 1, 600);
+			screen.dispatchEvent(new java.awt.event.ComponentEvent(screen, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+			assertFalse(screen.ringShown());
+			screen.setSize(floor + beside + 40, 600);
+			screen.dispatchEvent(new java.awt.event.ComponentEvent(screen, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+			assertTrue(screen.ringShown());
+		});
 	}
 
 	@Test
-	void withNobodyButTauTheMapHides() {
-		screen.setSize(1400, 800);
-		screen.setRows(List.of(tau), "Tau");
-		screen.dispatchEvent(new java.awt.event.ComponentEvent(screen, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
-		assertFalse(screen.ringShown());
+	void theMapGivesWayBeforeTheTableCutsACellShort() throws Exception {
+		// On the event thread, as the app runs it: the table's renderers are shared, so sizing them off it races.
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			screen.setRows(List.of(tau, scribe, relay), "Tau");
+			int beside = UIScale.scale(AgentsScreen.RING_BESIDE);
+			int need = Math.max(screen.tableNeed(), UIScale.scale(ShellLayout.MAIN_FLOOR));
+			screen.setSize(need + beside - 1, 600);
+			screen.dispatchEvent(new java.awt.event.ComponentEvent(screen, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+			assertFalse(screen.ringShown(), "a cell would be cut short beside the map");
+			screen.setSize(need + beside, 600);
+			screen.dispatchEvent(new java.awt.event.ComponentEvent(screen, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+			assertTrue(screen.ringShown());
+		});
+	}
+
+	@Test
+	void withNobodyButTauTheMapHides() throws Exception {
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			screen.setSize(1400, 800);
+			screen.setRows(List.of(tau), "Tau");
+			screen.dispatchEvent(new java.awt.event.ComponentEvent(screen, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+			assertFalse(screen.ringShown());
+		});
 	}
 
 	@Test
