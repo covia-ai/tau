@@ -2217,6 +2217,7 @@ public final class MainWindow extends JFrame {
 
 		@Override public void notify(String text) { app.notifyRoom(text); }
 		@Override public void openAgent(tau.ui.orbit.Orbit.Node node) { openOrbitNode(node); }
+		@Override public String mainAgent() { return lastDefaultAgent; }
 	}
 
 	/** Opens an agent drawn on an orbit strip: one of yours on its Agents page, anything else on Agents. */

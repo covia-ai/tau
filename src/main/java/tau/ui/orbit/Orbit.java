@@ -132,15 +132,17 @@ public final class Orbit {
 	 * the order they first posted; an outside agent, which posts through an
 	 * access token, carries the token's name and a dashed line.
 	 *
-	 * @param you   the acting principal's DID
-	 * @param venue the venue's DID, whose users are in your Home
+	 * @param you    the acting principal's DID
+	 * @param venue  the venue's DID, whose users are in your Home
+	 * @param selfId your main agent (Tau), the drawing's centre and never a node; null for none
 	 */
-	public static List<Node> fromPosts(List<Rooms.Post> posts, String you, String venue) {
+	public static List<Node> fromPosts(List<Rooms.Post> posts, String you, String venue, String selfId) {
 		Map<String, Node> nodes = new LinkedHashMap<>();
 		if (posts == null || you == null) return List.of();
 		for (Rooms.Post p : posts) {
 			Who who = Who.of(p, you, venue);
 			if (who.kind() == Who.Kind.YOU) continue;
+			if (who.kind() == Who.Kind.AGENT && who.name().equals(selfId)) continue;
 			String key = (who.kind() == Who.Kind.AGENT) ? you + "/g/" + who.name() : who.key();
 			String token = (who.kind() == Who.Kind.OUTSIDE) ? p.via() : null;
 			nodes.putIfAbsent(key, new Node(who.name(), who.name(), who.kind().words, token, key));

@@ -105,6 +105,11 @@ public final class RoomsScreen extends JPanel {
 		/** Shows a notification, as plain text. */
 		void notify(String text);
 
+		/** Your main agent's id (Tau), the orbit strip's centre; null when unknown. */
+		default String mainAgent() {
+			return null;
+		}
+
 		/** Opens an agent drawn on a room's orbit strip. */
 		default void openAgent(tau.ui.orbit.Orbit.Node node) {
 		}
@@ -988,7 +993,7 @@ public final class RoomsScreen extends JPanel {
 		 */
 		void orbitChanged() {
 			List<tau.ui.orbit.Orbit.Node> nodes = tau.ui.orbit.Orbit.fromPosts(List.copyOf(shown), rooms.principal(),
-				host.venueDid());
+				host.venueDid(), host.mainAgent());
 			orbit.show(nodes, tau.ui.orbit.Orbit.roomCaption(room != null && room.anyoneReads(), tau.ui.orbit.Orbit.tokens(nodes)));
 		}
 

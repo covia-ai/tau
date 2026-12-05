@@ -88,8 +88,8 @@ class OrbitTest {
 
 	@Test
 	void aRoomOfOnlyYourPostsDrawsNothing() {
-		assertTrue(Orbit.fromPosts(List.of(new Rooms.Post(1, 1, ME, null, "hi")), ME, VENUE).isEmpty());
-		assertTrue(Orbit.fromPosts(List.of(), ME, VENUE).isEmpty());
+		assertTrue(Orbit.fromPosts(List.of(new Rooms.Post(1, 1, ME, null, "hi")), ME, VENUE, "tau").isEmpty());
+		assertTrue(Orbit.fromPosts(List.of(), ME, VENUE, "tau").isEmpty());
 	}
 
 	@Test
@@ -99,7 +99,7 @@ class OrbitTest {
 			new Rooms.Post(2, 2, ME + ":g:scout", null, "found it"),
 			new Rooms.Post(3, 3, ME, "relay-bot", "relayed"),
 			new Rooms.Post(4, 4, ME + ":g:scout", null, "again"));
-		List<Orbit.Node> nodes = Orbit.fromPosts(posts, ME, VENUE);
+		List<Orbit.Node> nodes = Orbit.fromPosts(posts, ME, VENUE, "tau");
 		assertEquals(2, nodes.size());
 		assertEquals(ME + "/g/scout", nodes.get(0).colourKey());
 		assertFalse(nodes.get(0).dashed());
@@ -107,6 +107,12 @@ class OrbitTest {
 		assertEquals("relay-bot", nodes.get(1).token());
 		assertEquals(List.of("relay-bot"), Orbit.tokens(nodes));
 		assertEquals("relay-bot, outside agent, through an access token", nodes.get(1).spoken());
+	}
+
+	@Test
+	void yourMainAgentIsTheRoomsCentreAndNeverANode() {
+		var posts = List.of(new Rooms.Post(1, 1, ME + ":g:tau", null, "draft"), new Rooms.Post(2, 2, ME + ":g:scout", null, "ok"));
+		assertEquals(List.of("scout"), Orbit.fromPosts(posts, ME, VENUE, "tau").stream().map(Orbit.Node::id).toList());
 	}
 
 	static Inbox.Request request(String from, String agent) {
