@@ -42,13 +42,31 @@ public final class OrbitClock {
 		boolean active();
 	}
 
-	private record Host(JComponent component, IntSupplier fps) {
+	/** A drawing the clock moves, and the frames a second it asked for at the last tick. */
+	private static final class Host {
+		final JComponent component;
+		final IntSupplier fps;
+		int last;
+
+		Host(JComponent component, IntSupplier fps) {
+			this.component = component;
+			this.fps = fps;
+		}
+
+		JComponent component() {
+			return component;
+		}
+
+		IntSupplier fps() {
+			return fps;
+		}
 	}
 
 	private static final Map<Window, OrbitClock> CLOCKS = new WeakHashMap<>();
 
 	private final WindowState window;
 	private final List<Host> hosts = new ArrayList<>();
+	private final Map<JComponent, Boolean> listened = new WeakHashMap<>();
 	private final Timer timer;
 	LongSupplier now = System::currentTimeMillis;
 	Supplier<Motion> motion = Motion::get;
@@ -126,6 +144,14 @@ public final class OrbitClock {
 	void add(JComponent c, IntSupplier fps) {
 		hosts.removeIf(h -> h.component() == c);
 		hosts.add(new Host(c, fps));
+		if (!listened.containsKey(c)) {
+			// A screen switch shows or hides the drawing without a window event: look again then.
+			java.awt.event.HierarchyListener l = e -> {
+				if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0) poke();
+			};
+			c.addHierarchyListener(l);
+			listened.put(c, Boolean.TRUE);
+		}
 		poke();
 	}
 
@@ -162,11 +188,17 @@ public final class OrbitClock {
 		return Math.min(30, most);
 	}
 
-	/** Looks again at whether to run, and how fast: on a window's change, a drawing's change, and each paint. */
+	/** Looks again at whether to run, and how fast: on a window's change, a drawing's change or showing, and each tick. */
 	void poke() {
 		int fps = wanted();
 		if (fps <= 0) {
-			if (timer.isRunning()) timer.stop();
+			if (timer.isRunning()) {
+				timer.stop();
+				for (Host h : hosts) {
+					if (h.last > 0) h.component().repaint();
+					h.last = 0;
+				}
+			}
 			return;
 		}
 		int delay = 1000 / fps;
@@ -178,12 +210,14 @@ public final class OrbitClock {
 		if (!timer.isRunning()) timer.start();
 	}
 
-	private void tick() {
-		poke();
-		if (!timer.isRunning()) return;
+	/** One frame: repaints each drawing that moves, and once more each that has just come to rest, so it settles on its final frame. */
+	void tick() {
 		for (Host h : hosts) {
-			if (h.component().isShowing() && h.fps().getAsInt() > 0) h.component().repaint();
+			int fps = h.component().isShowing() ? h.fps().getAsInt() : 0;
+			if (fps > 0 || h.last > 0) h.component().repaint();
+			h.last = fps;
 		}
+		poke();
 	}
 
 	/** Joins {@code c} to its window's clock as it is shown, and leaves as it goes: call from its addNotify and removeNotify. */

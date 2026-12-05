@@ -14,7 +14,7 @@ import tau.ui.ReadsLook;
 import tau.ui.character.Motion;
 
 /**
- * The orbit map as a component at 0, 1, 5 and 15 planets, as a side panel and
+ * The orbit map as a component at 0, 1, 5, and 15 planets, as a side panel and
  * as a band: every planet inside the map and found under its own centre, the
  * map painting without error, its name summarising what it shows, and the
  * band naming a planet only on hover.

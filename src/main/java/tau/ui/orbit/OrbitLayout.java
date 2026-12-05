@@ -19,7 +19,7 @@ import tau.ui.orbit.OrbitPainter.Style;
  * can be tested: each orbit is an ellipse round the core, its planets spaced
  * evenly by angle from a phase of its own and drifting slowly round; nearer
  * planets (lower on the screen) are larger and drawn last; and each label
- * takes the first free place below, above, right or left of its planet,
+ * takes the first free place below, above, right, or left of its planet,
  * attention first, never over another label, a planet, the core, or the
  * peers caption.
  */
@@ -49,7 +49,7 @@ public final class OrbitLayout {
 		}
 	}
 
-	/** A planet where it was placed: its centre, radius and depth scale, and its angle round the orbit. */
+	/** A planet where it was placed: its centre, radius, and depth scale, and its angle round the orbit. */
 	public record Placed(Planet planet, double x, double y, double r, double scale, double angle) {
 	}
 
@@ -270,6 +270,7 @@ public final class OrbitLayout {
 		State st = q.planet().state();
 		if (st == State.WAITING) return q.r() + 8.5 * q.scale();
 		if (st == State.REFUSED) return q.r() + 5.5 * q.scale();
+		if (st == State.WORKING) return q.r() + 4.5 * q.scale();
 		return q.r() + 2;
 	}
 
@@ -286,7 +287,7 @@ public final class OrbitLayout {
 			Rectangle2D[] tries = { new Rectangle2D.Double(q.x() - w / 2, q.y() + d, w, h),
 				new Rectangle2D.Double(q.x() - w / 2, q.y() - d - h, w, h), new Rectangle2D.Double(q.x() + d, q.y() - h / 2, w, h),
 				new Rectangle2D.Double(q.x() - d - w, q.y() - h / 2, w, h),
-				// then the corners: below or above, leaning right or left
+				// then the corners: below or above, leaning right, or left
 				new Rectangle2D.Double(q.x() + d * 0.5, q.y() + d * 0.7, w, h), new Rectangle2D.Double(q.x() - d * 0.5 - w, q.y() + d * 0.7, w, h),
 				new Rectangle2D.Double(q.x() + d * 0.5, q.y() - d * 0.7 - h, w, h),
 				new Rectangle2D.Double(q.x() - d * 0.5 - w, q.y() - d * 0.7 - h, w, h) };

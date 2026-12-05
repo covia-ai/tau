@@ -28,7 +28,7 @@ import tau.ui.orbit.OrbitPainter.State;
 import tau.ui.orbit.OrbitPainter.Style;
 
 /**
- * The orbit map's layout at 0, 1, 5, 15 and 40 planets, as it drifts: every
+ * The orbit map's layout at 0, 1, 5, 15, and 40 planets, as it drifts: every
  * label inside the map, no two labels overlapping, and no label over a
  * planet's marks, the core, or the peers caption; the "+N" beyond an orbit's
  * capacity; compact maps naming only; and the band labelling only the

@@ -190,4 +190,41 @@ class OrbitPainterTest {
 		assertEquals(1200, img.getWidth());
 		assertEquals(800, img.getHeight());
 	}
+
+	/** Grey pixels in the ring between {@code from} and {@code to} points round the planet that stand apart from the field. */
+	private static int marked(Palette p, State st) {
+		Model m = new Model(List.of(new Planet("scribe", "scribe", Kind.AGENT, st, "your identity", "scribe", null, null)), List.of());
+		BufferedImage img = new BufferedImage(820, 150, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = img.createGraphics();
+		Frame f;
+		try {
+			f = OrbitPainter.paint(g, new Rectangle2D.Double(0, 0, 820, 150), m, OrbitPainter.Style.band(p, 0.42 * 820, 150, false), 0,
+				null);
+		} finally {
+			g.dispose();
+		}
+		Placed q = f.placed("scribe");
+		double field = grey(p.field().getRGB());
+		int n = 0;
+		for (int y = 0; y < img.getHeight(); y++) {
+			for (int x = 0; x < img.getWidth(); x++) {
+				double d = Math.hypot(x + 0.5 - q.x(), y + 0.5 - q.y());
+				if (d < q.r() + 2.5 || d > q.r() + 4.5) continue;
+				if (Math.abs(grey(img.getRGB(x, y)) - field) > 60) n++;
+			}
+		}
+		return n;
+	}
+
+	private static double grey(int rgb) {
+		return 0.299 * ((rgb >> 16) & 0xFF) + 0.587 * ((rgb >> 8) & 0xFF) + 0.114 * (rgb & 0xFF);
+	}
+
+	@Test
+	void workingShowsByAShapeIdleDoesNotHaveEvenInGrey() {
+		for (Palette p : List.of(Palette.LIGHT, Palette.DARK)) {
+			assertEquals(0, marked(p, State.IDLE), "an idle planet has nothing round it");
+			assertTrue(marked(p, State.WORKING) > 20, "a working planet has an arc round it that reads without colour");
+		}
+	}
 }

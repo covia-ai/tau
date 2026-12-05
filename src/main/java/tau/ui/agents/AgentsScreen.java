@@ -274,8 +274,9 @@ public final class AgentsScreen extends JPanel {
 		});
 		ring.onMore(this::showAll);
 		// A row chosen in the table marks its planet on the map; the map's own marks select rows without telling it back.
+		// While the map has the keyboard its mark is its own: a refresh clearing the table's selection leaves it be.
 		table.getSelectionModel().addListSelectionListener(e -> {
-			if (!e.getValueIsAdjusting()) ring.setMarked(planetFor(selected()));
+			if (!e.getValueIsAdjusting() && !ring.isFocusOwner()) ring.setMarked(planetFor(selected()));
 		});
 		ringBox.setOpaque(false);
 		ringBox.add(ring, BorderLayout.NORTH);

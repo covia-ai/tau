@@ -24,7 +24,7 @@ import tau.ui.orbit.OrbitPainter.State;
 import tau.ui.orbit.OrbitPainter.Style;
 
 /**
- * Synthetic sheets of the Agents orbit map at 1, 5 and 15 planets, in dark
+ * Synthetic sheets of the Agents orbit map at 1, 5, and 15 planets, in dark
  * and light: the side panel (380 by 340 points) and the band (820 by 150),
  * painted at 2x, straight from the painter with mock names and states, never
  * from the app. Each sheet says so across its top, so none is mistaken for a

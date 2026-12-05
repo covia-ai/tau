@@ -45,8 +45,8 @@ import tau.ui.peers.Colours;
  * refusal is an outline with a slash and the missing permission, and a
  * suspended agent is a dashed outline that never moves.
  *
- * <p>Stateless apart from caches: the field, its stars and the orbits are
- * drawn once per size, scale and palette into an image, and the glows' paints
+ * <p>Stateless apart from caches: the field, its stars, and the orbits are
+ * drawn once per size, scale, and palette into an image, and the glows' paints
  * are kept per colour and radius. The hosts (the Agents map, the strip, the
  * route line) own the timing; {@link #paint} draws one frame at a time
  * {@code t}, in seconds. With motion off the frame is the same at every
@@ -257,7 +257,7 @@ public final class OrbitPainter {
 
 	/** How the map's labels show. */
 	public enum Labels {
-		/** As the map shows them: attention states, focus or hover, or all when five or fewer. */
+		/** As the map shows them: attention states, focus, or hover, or all when five or fewer. */
 		AUTO,
 		/** Only for the focused or hovered planet: the band. */
 		FOCUS_ONLY,
@@ -582,7 +582,7 @@ public final class OrbitPainter {
 		return new Point2D.Double(-(y1 - y0) * 0.25, (x1 - x0) * 0.25 * tilt);
 	}
 
-	// ---- the field, drawn once per size, scale and palette ----
+	// ---- the field, drawn once per size, scale, and palette ----
 
 	private record FieldKey(int w, int h, double scale, Palette palette, double cx, double cy, double radius, double tilt,
 			boolean caption) {
@@ -771,6 +771,14 @@ public final class OrbitPainter {
 		if (active && n.kind() != Kind.ROOM) {
 			double b = s.motion() ? 1 + 0.18 * Math.sin(t * 1.6 + x) : 1;
 			glow(g, x, y, r * 3, r * 0.6, c, 0.45f, b);
+		}
+		if (n.state() == State.WORKING && n.kind() != Kind.ROOM) {
+			// An open arc round it, turning while motion is on: working shows by its shape, never by the glow's colour alone.
+			double rr = r + 3.5 * k;
+			double start = s.motion() ? Math.toDegrees(-t * 2) % 360 : 90;
+			g.setColor(Theme.readableOn(c, Theme.NON_TEXT_CONTRAST, p.field()));
+			g.setStroke(new BasicStroke((float) (1.5 * k), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+			g.draw(new java.awt.geom.Arc2D.Double(x - rr, y - rr, 2 * rr, 2 * rr, start, 270, java.awt.geom.Arc2D.OPEN));
 		}
 		if (n.state() == State.WAITING) {
 			double rr = r + 6 * k;

@@ -39,6 +39,12 @@ class OrbitClockTest {
 	@SuppressWarnings("serial")
 	static final class Shown extends JComponent {
 		boolean shown = true;
+		int repaints;
+
+		@Override
+		public void repaint() {
+			repaints++;
+		}
 
 		@Override
 		public boolean isShowing() {
@@ -138,6 +144,59 @@ class OrbitClockTest {
 			c.poke();
 			c.remove(s);
 			assertFalse(c.running());
+		});
+	}
+
+	@Test
+	void aDrawingComingIntoViewStartsTheClockWithNoOtherNudge() throws Exception {
+		onEdt(() -> {
+			OrbitClock c = new OrbitClock(new Win());
+			c.motion = () -> Motion.FULL;
+			Shown s = new Shown();
+			s.shown = false;
+			c.add(s, () -> 15);
+			assertFalse(c.running(), "on a screen not in view");
+			s.shown = true;
+			s.dispatchEvent(new java.awt.event.HierarchyEvent(s, java.awt.event.HierarchyEvent.HIERARCHY_CHANGED, s, null,
+				java.awt.event.HierarchyEvent.SHOWING_CHANGED));
+			assertTrue(c.running(), "the screen switch alone starts it");
+		});
+	}
+
+	@Test
+	void aDrawingThatComesToRestGetsOneLastFrame() throws Exception {
+		onEdt(() -> {
+			OrbitClock c = new OrbitClock(new Win());
+			c.motion = () -> Motion.FULL;
+			AtomicInteger fps = new AtomicInteger(30);
+			Shown s = new Shown();
+			c.add(s, fps::get);
+			c.tick();
+			assertEquals(1, s.repaints);
+			fps.set(0);
+			c.tick();
+			assertEquals(2, s.repaints, "one frame more, at rest");
+			assertFalse(c.running());
+			c.tick();
+			assertEquals(2, s.repaints, "and then none");
+		});
+	}
+
+	@Test
+	void aFadeEndsFullyDrawn() throws Exception {
+		onEdt(() -> {
+			long[] now = { 5_000 };
+			RingMap map = new RingMap();
+			map.millis = () -> now[0];
+			map.motion = () -> Motion.FULL;
+			map.setModel(one(OrbitPainter.State.SUSPENDED));
+			map.setModel(new OrbitPainter.Model(java.util.List.of(one(OrbitPainter.State.SUSPENDED).planets().get(0),
+				new OrbitPainter.Planet("relay", "relay", OrbitPainter.Kind.AGENT, OrbitPainter.State.SUSPENDED, "your identity",
+					"relay", null, null)), java.util.List.of()));
+			now[0] += RingMap.FADE_MS / 2;
+			assertEquals(0.5f, map.alpha("relay"), 0.01f);
+			now[0] += RingMap.FADE_MS;
+			assertEquals(1f, map.alpha("relay"), 0f, "the frame after the fade draws it whole");
 		});
 	}
 

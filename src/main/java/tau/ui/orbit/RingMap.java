@@ -44,7 +44,7 @@ public final class RingMap extends JComponent implements javax.accessibility.Acc
 	}
 
 	/** The side panel's size, and the band's height, in points. */
-	public static final int PANEL_WIDTH = 380, PANEL_HEIGHT = 340, BAND_HEIGHT = 150;
+	public static final int PANEL_WIDTH = 368, PANEL_HEIGHT = 340, BAND_HEIGHT = 150;
 	/** The side panel's outer radius: a compact map. */
 	static final double PANEL_RADIUS = 175;
 
@@ -278,7 +278,7 @@ public final class RingMap extends JComponent implements javax.accessibility.Acc
 		return false;
 	}
 
-	private float alpha(String id) {
+	float alpha(String id) {
 		Long t = joined.get(id);
 		if (t == null || t == 0) return 1f;
 		return Math.max(0f, Math.min(1f, (millis.getAsLong() - t) / (float) FADE_MS));
