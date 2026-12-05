@@ -336,8 +336,9 @@ public final class Rail extends JPanel {
 		Item(Destination d, KeyStroke key) {
 			this.d = d;
 			this.key = key;
-			on = Lucide.icon(d.icon, 18, Theme::accentEdge);
-			off = Lucide.icon(d.icon, 18, Theme::foreground);
+			String place = d.name().toLowerCase(java.util.Locale.ROOT);
+			on = tau.ui.components.PlaceIcons.of(place, d.icon, 18, Theme::accentEdge);
+			off = tau.ui.components.PlaceIcons.of(place, d.icon, 18, Theme::foreground);
 			marker = (d.register.icon != null) ? Lucide.icon(d.register.icon, 12, Theme::muted) : null;
 			setContentAreaFilled(false);
 			setBorderPainted(false);
