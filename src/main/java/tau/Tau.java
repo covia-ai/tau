@@ -2651,8 +2651,7 @@ public final class Tau {
 		if (aid.equals(config.chat().agentId())) {
 			return new AppConfig.Chat(aid, base.operation(), base.llmOperation(), config.systemPromptFor(displayNameFor(aid)));
 		}
-		String persona = "You are " + displayNameFor(aid) + ", a private personal AI assistant running on the user's "
-			+ "own computer. Be genuinely helpful, warm, and concise.";
+		String persona = tau.model.Persona.agent(displayNameFor(aid));
 		return new AppConfig.Chat(aid, base.operation(), base.llmOperation(), persona);
 	}
 
