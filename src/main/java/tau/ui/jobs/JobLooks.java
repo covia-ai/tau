@@ -59,7 +59,7 @@ final class JobLooks {
 	static String startedBy(JobList.Job job) {
 		return switch (job.starter()) {
 			case YOU -> "You";
-			case AGENTS -> (job.agent() != null) ? job.agent() : "An agent";
+			case AGENTS -> (job.agent() != null) ? tau.ui.orbit.Orbit.agentName(job.agent()) : "An agent";
 			case OTHERS -> (job.caller() != null) ? shortDID(job.caller()) : "Someone else";
 		};
 	}

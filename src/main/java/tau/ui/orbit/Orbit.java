@@ -89,6 +89,13 @@ public final class Orbit {
 		return (n != null) ? n : fallback;
 	}
 
+	/** Your agent {@code id}'s display name, as the sidebar names it, or {@code id} itself when it has none. */
+	public static String agentName(String id) {
+		if (id == null) return null;
+		for (Map.Entry<String, String> e : names.entrySet()) if (e.getKey().endsWith("/g/" + id)) return e.getValue();
+		return id;
+	}
+
 	/** Your agents' colour keys in the order the sidebar lists them. */
 	public static List<String> agentKeys() {
 		return order;
