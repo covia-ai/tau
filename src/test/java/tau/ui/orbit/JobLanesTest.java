@@ -204,4 +204,45 @@ class JobLanesTest {
 		Object name = l.getInputMap(javax.swing.JComponent.WHEN_FOCUSED).get(javax.swing.KeyStroke.getKeyStroke(key, 0));
 		l.getActionMap().get(name).actionPerformed(new java.awt.event.ActionEvent(l, 0, null));
 	}
+
+	@Test
+	void fitSpansTheJobsWithRoomAndAtLeastFiveMinutes() {
+		JobLanes.Model seconds = new JobLanes.Model(List.of(new JobLanes.Lane("you", "You", JobLanes.Who.YOU, null)),
+			List.of(new JobLanes.Bar("a", "you", NOW - 3000, NOW - 2000, JobLanes.Mark.COMPLETED, null, "A", "Completed")));
+		assertEquals(NOW - 5 * Times.MINUTE, JobLanes.fit(seconds, NOW), "jobs seconds apart still get five minutes");
+		JobLanes.Model hours = new JobLanes.Model(seconds.lanes(),
+			List.of(new JobLanes.Bar("a", "you", NOW - 3 * Times.HOUR, NOW - 2 * Times.HOUR, JobLanes.Mark.COMPLETED, null, "A", "Completed")));
+		assertEquals(NOW - 3 * Times.HOUR - Math.round(0.3 * Times.HOUR), JobLanes.fit(hours, NOW), "a tenth of the spread before the first");
+		assertEquals(NOW - Times.HOUR, JobLanes.fit(JobLanes.Model.EMPTY, NOW), "no jobs: an hour");
+		assertEquals(JobLanes.Span.FIT, JobLanes.Span.values()[0], "Fit comes first");
+		assertEquals(Times.MINUTE, JobLanes.tick(5 * Times.MINUTE));
+	}
+
+	@Test
+	void marksCloserThanTwelvePointsMergeWithACount() {
+		JobLanes.Lane scout = new JobLanes.Lane("s", "Scout", JobLanes.Who.AGENT, "s");
+		List<JobLanes.Bar> bars = List.of(
+			new JobLanes.Bar("w1", "s", NOW - 3000, 0, JobLanes.Mark.WAITING, null, "First", "Waiting on you"),
+			new JobLanes.Bar("w2", "s", NOW - 2000, 0, JobLanes.Mark.WAITING, null, "Second", "Waiting on you"),
+			new JobLanes.Bar("c1", "s", NOW - 2500, NOW - 1000, JobLanes.Mark.COMPLETED, null, "Done", "Completed"),
+			new JobLanes.Bar("old", "s", NOW - 90 * Times.MINUTE, NOW - 80 * Times.MINUTE, JobLanes.Mark.COMPLETED, null, "Old",
+				"Completed"));
+		JobLanes.Model m = new JobLanes.Model(List.of(scout), bars);
+		JobLanes.Frame f = JobLanes.layOut(m, 1000, NOW - 2 * Times.HOUR, NOW + 6 * Times.MINUTE, NOW, s -> s.length() * 7.0 + 16);
+		assertEquals(2, f.bars().size(), "the three at now are one mark; the old one stays apart");
+		JobLanes.Placed now = f.find("w1");
+		assertEquals(3, now.group().size());
+		assertEquals("w2", now.bar().id(), "waiting leads, newest first");
+		assertEquals("w2", now.group().get(0).id(), "the lead is the first row listed, and the one a click selects");
+		assertEquals("2 waiting on you · 1 more", now.pill());
+		assertEquals(1, f.pills().size(), "one pill for the group");
+		assertEquals(now, f.find("c1"), "a merged job finds its group");
+
+		JobLanes.Model done = new JobLanes.Model(List.of(scout), List.of(
+			new JobLanes.Bar("a", "s", NOW - 3000, NOW - 2000, JobLanes.Mark.COMPLETED, null, "A", "Completed"),
+			new JobLanes.Bar("b", "s", NOW - 2900, NOW - 1900, JobLanes.Mark.COMPLETED, null, "B", "Completed"),
+			new JobLanes.Bar("c", "s", NOW - 2800, NOW - 1800, JobLanes.Mark.COMPLETED, null, "C", "Completed")));
+		JobLanes.Frame g = JobLanes.layOut(done, 1000, NOW - 2 * Times.HOUR, NOW + 6 * Times.MINUTE, NOW, s -> s.length() * 7.0 + 16);
+		assertEquals("3 completed", g.bars().get(0).pill());
+	}
 }
