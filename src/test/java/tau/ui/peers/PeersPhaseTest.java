@@ -58,6 +58,11 @@ class PeersPhaseTest {
 	}
 
 	@Test
+	void theGodsHeadingReadsAsWritten() {
+		assertEquals("Tau's own agents (The Gods)", PeersScreen.godsHeading().getText());
+	}
+
+	@Test
 	void eachGodHasItsRole() {
 		assertEquals("the administrator", PeersScreen.godRole("Odin"));
 		assertEquals("the guardian", PeersScreen.godRole("Thor"));
