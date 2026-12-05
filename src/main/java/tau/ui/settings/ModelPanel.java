@@ -101,12 +101,18 @@ public final class ModelPanel extends SettingsPage {
 		if (p != null && p.consoleUrl() != null) Links.open(p.consoleUrl());
 	}
 
+	/** The link to a provider's key page: "an" before a vowel ("Get an Anthropic key"). */
+	static String keyLinkText(String label) {
+		boolean vowel = !label.isEmpty() && "AEIOUaeiou".indexOf(label.charAt(0)) >= 0;
+		return "Get " + (vowel ? "an " : "a ") + label + " key →";
+	}
+
 	private void onModelSelection() {
 		Providers.Provider p = modelSelector.selectedProvider();
 		if (p == null) return;
 		boolean needsKey = p.secretName() != null;
 		keyField.setEnabled(needsKey);
-		keyLink.setText("Get a " + p.label() + " key →");
+		keyLink.setText(keyLinkText(p.label()));
 		keyLink.setVisible(needsKey && p.consoleUrl() != null);
 		keyField.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT,
 			needsKey ? "Paste a new key to replace it (leave blank to keep)" : "No key needed for this provider");
