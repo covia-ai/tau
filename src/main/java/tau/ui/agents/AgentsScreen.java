@@ -150,7 +150,7 @@ public final class AgentsScreen extends JPanel {
 		ButtonGroup group = new ButtonGroup();
 		for (Filter f : Filter.values()) {
 			JToggleButton t = new JToggleButton(f.label, f == filter);
-			if (f == Filter.OUTSIDE) t.setIcon(Lucide.icon("cable", 14, Theme::blue));
+			if (f == Filter.OUTSIDE) t.setIcon(Lucide.icon("cable", 14, Theme::muted));
 			t.putClientProperty("JButton.buttonType", "tab");
 			t.addActionListener(e -> {
 				filter = f;
@@ -288,7 +288,7 @@ public final class AgentsScreen extends JPanel {
 		here.addActionListener(e -> host.createHere());
 		menu.add(here);
 		JMenuItem mcp = new JMenuItem("Connected · MCP: give it a named token");
-		mcp.setIcon(Lucide.icon("cable", 14, Theme::blue));
+		mcp.setIcon(Lucide.icon("cable", 14, Theme::muted));
 		mcp.setToolTipText("For an agent you already use: a token with only the access you choose (Settings → Access)");
 		mcp.addActionListener(e -> host.connectOutside());
 		menu.add(mcp);

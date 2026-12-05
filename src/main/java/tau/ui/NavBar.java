@@ -148,7 +148,7 @@ public final class NavBar extends JPanel {
 		 * so reporting anything else would shift the two apart on a scaled display.
 		 */
 		private final class TabIcon implements Icon {
-			private final Icon accent = Lucide.icon(tab.glyph, ICON, Theme::accentText);
+			private final Icon accent = Lucide.icon(tab.glyph, ICON, Theme::accentEdge);
 			private final Icon bright = Lucide.icon(tab.glyph, ICON, Theme::foreground);
 			private final Icon quiet = Lucide.icon(tab.glyph, ICON, Theme::muted);
 

@@ -876,8 +876,8 @@ public final class FileBrowser extends JPanel {
 	}
 
 	private static final class TreeRenderer extends DefaultTreeCellRenderer {
-		private final Icon folder = Lucide.icon("folder", 17, Theme::accentText);
-		private final Icon drive = Lucide.icon("hard-drive", 17, Theme::accentText);
+		private final Icon folder = Lucide.icon("folder", 17, Theme::muted);
+		private final Icon drive = Lucide.icon("hard-drive", 17, Theme::muted);
 		@Override public Component getTreeCellRendererComponent(JTree tree, Object value, boolean selected,
 				boolean open, boolean leaf, int row, boolean focus) {
 			Labels.plain(this);

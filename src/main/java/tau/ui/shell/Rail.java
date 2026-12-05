@@ -252,7 +252,7 @@ public final class Rail extends JPanel {
 		Item(Destination d, KeyStroke key) {
 			this.d = d;
 			this.key = key;
-			on = Lucide.icon(d.icon, 18, Theme::accentText);
+			on = Lucide.icon(d.icon, 18, Theme::accentEdge);
 			off = Lucide.icon(d.icon, 18, Theme::foreground);
 			marker = (d.register.icon != null) ? Lucide.icon(d.register.icon, 12, Theme::muted) : null;
 			setContentAreaFilled(false);
