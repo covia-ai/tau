@@ -408,7 +408,7 @@ public final class OrbitPainter {
 				}
 			}
 			compose(g, 1f);
-			core(g, f.cx(), f.cy(), f.core(), p, Double.NaN);
+			core(g, f.cx(), f.cy(), f.core(), p, Double.NaN, false);
 			g.setFont(captionFont());
 			FontMetrics fm = g.getFontMetrics();
 			g.setColor(p.muted());
@@ -454,12 +454,13 @@ public final class OrbitPainter {
 		try {
 			hints(g);
 			Palette p = s.palette();
-			double y = b.getY() + 16, x0 = b.getX() + 14, coreR = 13, x1 = b.getMaxX() - coreR - 9;
+			// Low enough for the amber ring round your core to clear the top.
+			double y = b.getY() + 22, x0 = b.getX() + 14, coreR = 13, x1 = b.getMaxX() - coreR - 9;
 			OrbitLayout.Placed q = new OrbitLayout.Placed(asker, x0, y, OrbitLayout.baseRadius(asker), 1, 0);
 			comet(g, x0 + q.r() + 2, y, x1 - coreR - 2, y, new Point2D.Double(0, -14), progress(new Route(asker.id(), since, true), s, t),
 				p, 1);
 			planet(g, q, s, t);
-			core(g, x1, y, coreR, p, Double.NaN);
+			core(g, x1, y, coreR, p, Double.NaN, false);
 			if (open) {
 				g.setColor(p.amber());
 				g.setStroke(new BasicStroke(2.5f));
@@ -737,8 +738,13 @@ public final class OrbitPainter {
 
 	/** Tau: a glowing sky disc with τ on it; {@code t} breathes the glow while light travels, NaN holds it still. */
 	static void core(Graphics2D g, double x, double y, double r, Palette p, double t) {
+		core(g, x, y, r, p, t, true);
+	}
+
+	/** Tau's core; {@code glowing} false where the drawing is too small for the glow to fade before its edge (the strip, the route line). */
+	static void core(Graphics2D g, double x, double y, double r, Palette p, double t, boolean glowing) {
 		double pulse = Double.isNaN(t) ? 1 : 1 + 0.25 / 3.4 * Math.sin(t * 2);
-		glow(g, x, y, r * 3.4, r * 0.4 * 3.4 * 0.35, p.glow(), 0.55f, pulse);
+		if (glowing) glow(g, x, y, r * 3.4, r * 0.4 * 3.4 * 0.35, p.glow(), 0.55f, pulse);
 		g.setPaint(new RadialGradientPaint(new Point2D.Double(x, y), (float) r, new Point2D.Double(x - r * 0.35, y - r * 0.35),
 			new float[] { 0.1f, 1f }, new Color[] { p.coreLight(), p.core() }, MultipleGradientPaint.CycleMethod.NO_CYCLE));
 		g.fill(new Ellipse2D.Double(x - r, y - r, 2 * r, 2 * r));

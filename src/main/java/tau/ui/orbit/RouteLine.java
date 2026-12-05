@@ -31,7 +31,7 @@ import tau.ui.peers.Colours;
 @SuppressWarnings("serial")
 public final class RouteLine extends JComponent {
 
-	static final int WIDTH = 340, HEIGHT = 52;
+	static final int WIDTH = 340, HEIGHT = 60;
 
 	private final Orbit.Node asker;
 	private final String question;
