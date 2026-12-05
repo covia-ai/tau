@@ -26,4 +26,16 @@ class AccessReachTest {
 			"a scope with no listed token behind it draws nothing");
 		assertEquals(List.of("x/room", "w/"), m.targets().stream().map(ReachMap.Target::key).toList());
 	}
+
+	@Test
+	void aTokenAcceptedBeyondMcpCarriesALineAndAnUnknownOneIsLeftOff() {
+		List<AccessPanel.Row> rows = List.of(new AccessPanel.Row("ci", "Custom", 1L, "you", false, null),
+			new AccessPanel.Row("stale", "Custom", 2L, "you", false, null));
+		Map<String, tau.Tokens.Scope> scopes = new java.util.HashMap<>();
+		scopes.put("ci", null); // accepted beyond the MCP endpoint
+		ReachMap.Model m = AccessPanel.reachModel(rows, scopes, id -> id);
+		assertEquals(List.of("ci"), m.tokens().stream().map(ReachMap.Token::name).toList(), "a token with no scope known is left off");
+		for (ReachMap.Token t : m.tokens()) assertTrue(!t.lines().isEmpty(), t.name() + " is drawn with a line");
+		assertEquals(List.of("beyond"), m.targets().stream().map(ReachMap.Target::key).toList());
+	}
 }

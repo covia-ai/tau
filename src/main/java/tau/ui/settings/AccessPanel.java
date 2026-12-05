@@ -80,7 +80,10 @@ public final class AccessPanel extends SettingsPage {
 			return false;
 		}
 
-		/** Each named token's tools and permissions, by name, for the reach map; a token accepted beyond the MCP endpoint is left out. */
+		/**
+		 * Each named token's tools and permissions, by name, for the reach
+		 * map; a token accepted beyond the MCP endpoint maps to null.
+		 */
 		default java.util.Map<String, Tokens.Scope> tokenScopes() {
 			return java.util.Map.of();
 		}
@@ -608,14 +611,21 @@ public final class AccessPanel extends SettingsPage {
 
 	/**
 	 * The reach map for the named tokens listed: each token's lines from its
-	 * own tools and permissions alone. Only the named tokens are drawn; a
-	 * login is never kept, so it is never among them.
+	 * own tools and permissions alone. A token accepted beyond the MCP
+	 * endpoint has one solid line, to "Beyond MCP"; a token with nothing
+	 * known about it is left off, never drawn with no lines. Only the named
+	 * tokens are drawn; a login is never kept, so it is never among them.
 	 */
 	static tau.ui.orbit.ReachMap.Model reachModel(List<Row> rows, java.util.Map<String, Tokens.Scope> scopes,
 			java.util.function.Function<String, String> agentName) {
 		List<tau.ui.orbit.ReachMap.Token> tokens = new java.util.ArrayList<>();
 		for (Row r : rows) {
-			tokens.add(new tau.ui.orbit.ReachMap.Token(r.name(), r.expires(), tau.ui.orbit.ReachMap.reach(scopes.get(r.name()), agentName)));
+			if (!scopes.containsKey(r.name())) continue;
+			Tokens.Scope scope = scopes.get(r.name());
+			List<tau.ui.orbit.ReachMap.Line> lines = (scope == null) ? tau.ui.orbit.ReachMap.beyond()
+				: tau.ui.orbit.ReachMap.reach(scope, agentName);
+			if (lines.isEmpty()) continue;
+			tokens.add(new tau.ui.orbit.ReachMap.Token(r.name(), r.expires(), lines));
 		}
 		return tau.ui.orbit.ReachMap.Model.of(tokens);
 	}
