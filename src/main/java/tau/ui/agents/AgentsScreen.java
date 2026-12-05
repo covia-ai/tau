@@ -253,11 +253,33 @@ public final class AgentsScreen extends JPanel {
 	}
 
 	private void fitRing() {
-		boolean show = ringFits(getWidth()) && !(ring.inner().isEmpty() && ring.outer().isEmpty());
+		boolean show = ringFits(getWidth()) && getWidth() - UIScale.scale(RING_BESIDE) >= tableNeed()
+			&& !(ring.inner().isEmpty() && ring.outer().isEmpty());
 		if (ringBox.isVisible() != show) {
 			ringBox.setVisible(show);
 			revalidate();
 		}
+	}
+
+	/**
+	 * The width the roster needs to show every cell whole: each column's
+	 * widest header or cell, plus the scroll pane's insets. Beside the ring
+	 * map the table keeps at least this much, so the map gives way first.
+	 */
+	int tableNeed() {
+		int need = 0;
+		for (int c = 0; c < table.getColumnCount(); c++) {
+			javax.swing.table.TableColumn col = table.getColumnModel().getColumn(c);
+			javax.swing.table.TableCellRenderer hr = col.getHeaderRenderer() != null ? col.getHeaderRenderer()
+				: table.getTableHeader().getDefaultRenderer();
+			int w = hr.getTableCellRendererComponent(table, col.getHeaderValue(), false, false, -1, c).getPreferredSize().width;
+			for (int r = 0; r < table.getRowCount(); r++) {
+				w = Math.max(w, table.prepareRenderer(table.getCellRenderer(r, c), r, c).getPreferredSize().width);
+			}
+			need += w + table.getIntercellSpacing().width + UIScale.scale(8);
+		}
+		java.awt.Insets in = scroll.getInsets();
+		return need + in.left + in.right;
 	}
 
 	/** The acting principal, whose agents the ring map's inner ring holds. */
@@ -311,6 +333,7 @@ public final class AgentsScreen extends JPanel {
 		this.defaultId = defaultId;
 		updateRing();
 		refilter();
+		fitRing();
 	}
 
 	/** The rows on view, for tests. */
