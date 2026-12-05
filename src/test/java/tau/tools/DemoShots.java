@@ -263,7 +263,12 @@ public final class DemoShots {
 		agentModel(window);
 		cut(window, dir, AGENT, inspectorHeader(window), 0, 0);
 		shots.get("connect").show();
-		cut(window, dir, CONNECT, connectSection(window), 16, 16);
+		// End just above Named tokens, so no key row (even masked) shows.
+		JComponent section = connectSection(window), named = labelled(window, "Named tokens");
+		if (section == null || named == null) throw new IllegalStateException("nothing to anchor " + CONNECT.file() + " on");
+		Rectangle a = SwingUtilities.convertRectangle(section.getParent(), section.getBounds(), window.getRootPane());
+		Rectangle n = SwingUtilities.convertRectangle(named.getParent(), named.getBounds(), window.getRootPane());
+		cutAt(window, dir, CONNECT, a.x - 16, (int) Math.floor(n.y + 2 - CONNECT.h() / scale(window)));
 	}
 
 	private static void whole(MainWindow window, Screens screens, Path dir, Shot shot, Slot slot, String name) throws Exception {
