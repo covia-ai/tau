@@ -136,7 +136,10 @@ class OrbitTest {
 	@org.junit.jupiter.api.parallel.ResourceLock("tau.ui.orbit.Orbit.names")
 	void everyDrawingNamesAnAgentAsTheSidebarDoes() {
 		try {
-			Orbit.setAgents(ME, "Tau", List.of(new tau.model.AgentRef("Tau", "Tau"), new tau.model.AgentRef("scout", "Scout")));
+			List<tau.model.AgentRef> agents = List.of(new tau.model.AgentRef("Tau", "Tau"), new tau.model.AgentRef("scout", "Scout"));
+			Orbit.setAgents(null, null, null);
+			assertTrue(Orbit.setAgents(ME, "Tau", agents), "new names: drawings already shown redraw");
+			assertFalse(Orbit.setAgents(ME, "Tau", agents), "the same names: nothing to redraw");
 			Orbit.Node asker = Orbit.asker(request(ME + ":g:scout", "scout"), ME);
 			assertEquals("Scout", asker.name(), "the display name, not the id");
 			assertEquals("scout", asker.id());

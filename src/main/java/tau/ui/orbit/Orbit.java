@@ -61,16 +61,20 @@ public final class Orbit {
 	 *
 	 * @param ownerDID the acting principal; null clears the names
 	 * @param mainId   your main agent's id, or null
+	 * @return whether the names or the main agent changed, so drawings already shown redraw
 	 */
-	public static void setAgents(String ownerDID, String mainId, List<tau.model.AgentRef> agents) {
+	public static boolean setAgents(String ownerDID, String mainId, List<tau.model.AgentRef> agents) {
 		Map<String, String> m = new java.util.HashMap<>();
 		if (ownerDID != null && agents != null) {
 			for (tau.model.AgentRef a : agents) {
 				if (a.name() != null && !a.name().isBlank()) m.put(ownerDID + "/g/" + a.id(), a.name());
 			}
 		}
+		String main = (ownerDID == null || mainId == null) ? null : ownerDID + "/g/" + mainId;
+		boolean changed = !m.equals(names) || !java.util.Objects.equals(main, mainKey);
 		names = Map.copyOf(m);
-		mainKey = (ownerDID == null || mainId == null) ? null : ownerDID + "/g/" + mainId;
+		mainKey = main;
+		return changed;
 	}
 
 	/** The display name for the agent with colour key {@code key}, or {@code fallback} when it has none. */

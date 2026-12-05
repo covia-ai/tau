@@ -518,6 +518,11 @@ public final class ChatPanel extends JPanel {
 		};
 	}
 
+	/** Redraws the orbit strip, as when your agents' display names change. */
+	public void redrawOrbit() {
+		updateOrbit();
+	}
+
 	/** Redraws the orbit strip from the transcript and the turn in flight. */
 	private void updateOrbit() {
 		SessionHistory.Activity live = (liveTurn != null) ? liveTurn.activity() : null;
