@@ -144,6 +144,8 @@ public final class ScreenShots {
 				// The steps that show the recovery phrase are never captured.
 				if (step.equals("RECOVERY") || step.equals("CONFIRM")) continue;
 				screens.onboardingStep(step);
+				// The Name step with a sample name typed, so the live label under the core shows.
+				if (step.equals("NAME")) screens.typeName("Sam");
 				shoot(window, out, mode, "onboarding-" + step.toLowerCase(java.util.Locale.ROOT), size);
 			}
 		}
@@ -439,6 +441,16 @@ public final class ScreenShots {
 			Method show = wizard.getClass().getDeclaredMethod("show", stepType);
 			show.setAccessible(true);
 			onEdt(() -> show.invoke(wizard, step));
+		}
+
+		/** Types {@code name} into the Name step's field, as a person would. */
+		void typeName(String name) throws Exception {
+			Object wizard = field(window, "onboarding");
+			javax.swing.JTextField f = (javax.swing.JTextField) field(wizard, "nameField");
+			onEdt(() -> {
+				f.setText(name);
+				return null;
+			});
 		}
 
 		boolean chatReady() throws Exception {
