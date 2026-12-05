@@ -233,6 +233,10 @@ public final class MainWindow extends JFrame {
 			showPresence();
 		});
 		chatPanel.orbitFor(app::actingPrincipal, () -> currentAgentId, this::openOrbitNode);
+		chatPanel.onAsking(ids -> {
+			lastAsking = ids;
+			showAgentsActivity();
+		});
 		chatPanel.setHost(new ChatPanel.Host() {
 			@Override
 			public String storeNewSecret(String name, String value) {
@@ -545,6 +549,7 @@ public final class MainWindow extends JFrame {
 			public void setMotion(tau.ui.character.Motion motion) {
 				app.setUiPref(MOTION_PREF, motion == null ? "system" : motion.name().toLowerCase(java.util.Locale.ROOT));
 				tau.ui.character.Motion.choose(motion);
+				tau.ui.orbit.OrbitClock.poke(MainWindow.this.getRootPane());
 				repaint();
 			}
 		});
@@ -1746,7 +1751,7 @@ public final class MainWindow extends JFrame {
 				} catch (RuntimeException e) {
 					tokens = List.of(); // no token store yet (still starting): the roster shows the agents alone
 				}
-				return new RosterRead(app.agentStatuses(), tokens, roomsByToken());
+				return new RosterRead(app.agentStatuses(), tokens, roomsByToken(), roomRefs());
 			}
 
 			@Override
@@ -1757,7 +1762,7 @@ public final class MainWindow extends JFrame {
 					read = get();
 				} catch (InterruptedException | java.util.concurrent.ExecutionException e) {
 					log.warn("Couldn't read the Agents roster's states: {}", e.toString());
-					read = new RosterRead(null, List.of(), java.util.Map.of()); // no states read: rows say Unknown
+					read = new RosterRead(null, List.of(), java.util.Map.of(), List.of()); // no states read: rows say Unknown
 				}
 				List<tau.ui.agents.AgentsScreen.Row> rows = new java.util.ArrayList<>();
 				for (tau.model.AgentRef a : agents) {
@@ -1780,7 +1785,9 @@ public final class MainWindow extends JFrame {
 						t.expired(now) ? "Token expired" : "Token active", grant, null));
 				}
 				agentsScreen.setOwner(app.actingPrincipal());
+				lastRooms = read.rooms();
 				agentsScreen.setRows(rows, defaultAgent);
+				showAgentsActivity();
 			}
 		}.execute();
 	}
@@ -1790,7 +1797,38 @@ public final class MainWindow extends JFrame {
 	 * rooms each token has posted in.
 	 */
 	private record RosterRead(java.util.Map<String, String> statuses, List<AccessPanel.Row> tokens,
-			java.util.Map<String, List<String>> roomsByToken) {
+			java.util.Map<String, List<String>> roomsByToken, List<tau.ui.agents.AgentsScreen.RoomRef> rooms) {
+	}
+
+	/** Your rooms by name, for the Agents map's outer orbit: a read off the event thread. */
+	private List<tau.ui.agents.AgentsScreen.RoomRef> roomRefs() {
+		List<tau.ui.agents.AgentsScreen.RoomRef> out = new java.util.ArrayList<>();
+		tau.rooms.Rooms rooms = rooms();
+		if (rooms == null) return out;
+		for (tau.rooms.Rooms.Room r : tau.rooms.Rooms.rooms(rooms.view())) {
+			out.add(new tau.ui.agents.AgentsScreen.RoomRef(r.name(), r.anyoneReads()));
+		}
+		return out;
+	}
+
+	/** The agents Tau is asking for help in the chat's turn in flight, and your rooms, for the Agents map. */
+	private java.util.Set<String> lastAsking = java.util.Set.of();
+	private List<tau.ui.agents.AgentsScreen.RoomRef> lastRooms = List.of();
+
+	/** Tells the Agents map what your agents are doing: their run states, open requests, and who Tau is asking. */
+	private void showAgentsActivity() {
+		if (agentsScreen == null) return;
+		java.util.Set<String> waiting = new java.util.HashSet<>();
+		for (tau.Inbox.Request r : lastRequests) if (r.open() && r.agent() != null) waiting.add(r.agent());
+		agentsScreen.setActivity(new tau.ui.agents.AgentsScreen.Activity(lastStatuses, waiting, lastAsking, lastRooms));
+		java.util.Map<String, String> runs = lastStatuses;
+		java.util.function.Function<tau.ui.orbit.Orbit.Node, tau.ui.orbit.OrbitPainter.State> states = n -> {
+			if (!"your agent".equals(n.kind())) return tau.ui.orbit.OrbitPainter.State.IDLE;
+			if (waiting.contains(n.id())) return tau.ui.orbit.OrbitPainter.State.WAITING;
+			return "RUNNING".equals(runs.get(n.id())) ? tau.ui.orbit.OrbitPainter.State.WORKING : tau.ui.orbit.OrbitPainter.State.IDLE;
+		};
+		if (chatPanel != null) chatPanel.orbitStates(states);
+		if (roomsScreen != null) roomsScreen.orbitStates(states);
 	}
 
 	/** The DID of the acting principal's agent {@code aid}, {@code <owner>:g:<id>}, or null before an identity is bound. */
@@ -1832,6 +1870,7 @@ public final class MainWindow extends JFrame {
 	/** What the Agents roster asks of the window. */
 	private final class AgentsHost implements tau.ui.agents.AgentsScreen.Host {
 		@Override public void openRoom(String name) { MainWindow.this.openRoom(name); }
+		@Override public void openRooms() { go(Destination.ROOMS); }
 
 		@Override
 		public void open(tau.ui.agents.AgentsScreen.Row agent) {
@@ -2222,6 +2261,7 @@ public final class MainWindow extends JFrame {
 
 	/** The sidebar's "With you", from the agents, their run states and the Inbox's requests. */
 	private void showWithYou() {
+		showAgentsActivity();
 		if (rail == null) return;
 		rail.setWithYou(tau.ui.shell.WithYou.of(app.actingPrincipal(), lastDefaultAgent, lastAgents, lastStatuses, lastRequests));
 	}

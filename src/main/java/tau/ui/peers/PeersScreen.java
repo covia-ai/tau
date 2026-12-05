@@ -344,7 +344,7 @@ public final class PeersScreen extends JPanel {
 		if (home != null) {
 			List<Node> gods = map.childrenOf(home.did() + tau.peers.HomePeers.OPERATOR_FRAGMENT);
 			if (!gods.isEmpty()) {
-				c.add(heading("The gods"));
+				c.add(godsHeading());
 				for (Node g : gods) c.add(bodyRow(g, iconFor(g), godRole(g.label())));
 				c.add(Labels.small(" "), "gapbottom 4");
 			}
@@ -508,6 +508,14 @@ public final class PeersScreen extends JPanel {
 	// ------------------------------------------------------------------
 	// Pieces
 	// ------------------------------------------------------------------
+
+	/** The heading over the gods, in sentence case as written. */
+	static final String GODS_HEADING = "Tau's own agents (The Gods)";
+
+	/** The gods' heading: styled as an overline, kept as written, since capitals would shout the name. */
+	static JLabel godsHeading() {
+		return Styles.classes(Labels.text(GODS_HEADING), Styles.OVERLINE);
+	}
 
 	private static JComponent heading(String text) {
 		return Labels.overline(text);

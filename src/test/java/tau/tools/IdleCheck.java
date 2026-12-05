@@ -17,8 +17,9 @@ import tau.ui.onboarding.OnboardingWizard;
  * the room strip, the route line and the ring map all have nodes to draw),
  * shows each of those screens once, hides the window, and then samples the
  * process's CPU time for {@code seconds} (default 60). Test-only. Prints the
- * average share of one core, and fails when any orbit drawing is still
- * fading once the window is hidden.
+ * average share of one core, then does the same with the window minimised,
+ * and fails when any orbit drawing is still fading, or the orbit clock still
+ * runs, in either.
  *
  * <p>Run: {@code IdleCheck [seconds]}.
  */
@@ -72,7 +73,21 @@ public final class IdleCheck {
 
 		SwingUtilities.invokeAndWait(() -> window.setVisible(false));
 		Thread.sleep(5000); // let start-up work and the last repaint settle
+		stillCheck(window, "hidden");
+		sample("window hidden", seconds);
 
+		SwingUtilities.invokeAndWait(() -> {
+			window.setVisible(true);
+			window.setExtendedState(java.awt.Frame.ICONIFIED);
+		});
+		Thread.sleep(5000);
+		stillCheck(window, "minimised");
+		sample("window minimised", seconds);
+		System.out.println("IDLE no orbit drawing fading and no orbit clock running: true");
+	}
+
+	/** Fails when an orbit drawing is still fading in, or the orbit clock still runs, with the window {@code how}. */
+	static void stillCheck(MainWindow window, String how) throws Exception {
 		java.util.List<String> fading = new java.util.ArrayList<>();
 		Screens.onEdt(() -> {
 			for (java.awt.Component c : Screens.allComponents(window.getRootPane())) {
@@ -83,10 +98,14 @@ public final class IdleCheck {
 					if ((boolean) f.invoke(c)) fading.add(type);
 				}
 			}
+			if (tau.ui.orbit.OrbitClock.anyRunning()) fading.add("tau.ui.orbit.OrbitClock");
 			return null;
 		});
-		if (!fading.isEmpty()) throw new IllegalStateException("still fading with the window hidden: " + fading);
+		if (!fading.isEmpty()) throw new IllegalStateException("still moving with the window " + how + ": " + fading);
+	}
 
+	/** Samples the process's CPU for {@code seconds} and prints it, with the busiest threads. */
+	static void sample(String label, int seconds) throws Exception {
 		com.sun.management.OperatingSystemMXBean os = (com.sun.management.OperatingSystemMXBean) ManagementFactory
 			.getOperatingSystemMXBean();
 		java.lang.management.ThreadMXBean threads = ManagementFactory.getThreadMXBean();
@@ -95,9 +114,8 @@ public final class IdleCheck {
 		long cpu0 = os.getProcessCpuTime(), t0 = System.nanoTime();
 		Thread.sleep(seconds * 1000L);
 		long cpu = os.getProcessCpuTime() - cpu0, wall = System.nanoTime() - t0;
-		System.out.printf(java.util.Locale.ROOT, "IDLE window hidden %d s: %.2f%% of one core (%.0f ms CPU)%n", seconds,
+		System.out.printf(java.util.Locale.ROOT, "IDLE %s %d s: %.2f%% of one core (%.0f ms CPU)%n", label, seconds,
 			100.0 * cpu / wall, cpu / 1e6);
-		// Where it went: the busiest threads, and the UI's own (event and timer) threads.
 		java.util.List<long[]> used = new java.util.ArrayList<>();
 		long ui = 0;
 		for (long id : threads.getAllThreadIds()) {
@@ -111,12 +129,11 @@ public final class IdleCheck {
 			used.add(new long[] { id, d });
 		}
 		used.sort((a, b) -> Long.compare(b[1], a[1]));
-		System.out.printf(java.util.Locale.ROOT, "IDLE UI threads (event, timer, Java2D): %.0f ms CPU%n", ui / 1e6);
+		System.out.printf(java.util.Locale.ROOT, "IDLE   UI threads (event, timer, Java2D): %.0f ms CPU%n", ui / 1e6);
 		for (int i = 0; i < Math.min(8, used.size()); i++) {
 			java.lang.management.ThreadInfo info = threads.getThreadInfo(used.get(i)[0]);
 			System.out.printf(java.util.Locale.ROOT, "IDLE   %6.0f ms  %s%n", used.get(i)[1] / 1e6,
 				info == null ? "?" : info.getThreadName());
 		}
-		System.out.println("IDLE no orbit drawing fading: true");
 	}
 }

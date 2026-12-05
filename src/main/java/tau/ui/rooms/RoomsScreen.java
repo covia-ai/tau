@@ -137,6 +137,9 @@ public final class RoomsScreen extends JPanel {
 	}
 
 	private final Host host;
+	/** Each orbit strip node's state as the window knows it (waiting on you, at work); read as a strip is drawn. */
+	private java.util.function.Function<tau.ui.orbit.Orbit.Node, tau.ui.orbit.OrbitPainter.State> orbitStates =
+		n -> tau.ui.orbit.OrbitPainter.State.IDLE;
 	private final DefaultListModel<Rooms.Room> model = new DefaultListModel<>();
 	private final JList<Rooms.Room> list = new JList<>(model);
 	private final JTextField search = new JTextField();
@@ -700,6 +703,7 @@ public final class RoomsScreen extends JPanel {
 			rateRow.setName("rate");
 			north.add(rateRow);
 			orbit.onOpen(host::openAgent);
+			orbit.setStates(n -> orbitStates.apply(n));
 			north.add(orbit);
 			add(north, BorderLayout.NORTH);
 
@@ -1436,4 +1440,10 @@ public final class RoomsScreen extends JPanel {
 		return false;
 	}
 
+
+	/** Each orbit strip node's state as the window knows it: waiting on you, or at work. */
+	public void orbitStates(java.util.function.Function<tau.ui.orbit.Orbit.Node, tau.ui.orbit.OrbitPainter.State> states) {
+		orbitStates = (states != null) ? states : n -> tau.ui.orbit.OrbitPainter.State.IDLE;
+		repaint();
+	}
 }

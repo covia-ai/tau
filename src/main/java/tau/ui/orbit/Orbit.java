@@ -82,6 +82,63 @@ public final class Orbit {
 		return List.copyOf(nodes.values());
 	}
 
+	/**
+	 * The agents a turn in flight is asking for help now: an agent request
+	 * step that has started and whose result has not come back yet. Empty when
+	 * no turn is in flight.
+	 */
+	public static List<Node> asking(SessionHistory.Activity live, String ownerDID, String selfId) {
+		if (live == null) return List.of();
+		Map<String, Node> nodes = new LinkedHashMap<>();
+		for (SessionHistory.Step step : live.steps()) {
+			if (step.detail() != null) continue;
+			Node n = asked(step, ownerDID, selfId);
+			if (n != null) nodes.putIfAbsent(n.colourKey(), n);
+		}
+		return List.copyOf(nodes.values());
+	}
+
+	/**
+	 * The agents whose request from Tau in this chat was refused, by colour
+	 * key, each with the permission that was missing ("" when the refusal
+	 * names none): an agent request step that came back as a refusal.
+	 */
+	public static Map<String, String> refusals(List<SessionHistory.Item> items, SessionHistory.Activity live, String ownerDID,
+			String selfId) {
+		Map<String, String> out = new LinkedHashMap<>();
+		List<SessionHistory.Activity> activities = new ArrayList<>();
+		if (items != null) {
+			for (SessionHistory.Item it : items) {
+				if (it instanceof SessionHistory.Activity a) activities.add(a);
+				else if (it instanceof SessionHistory.Summary s) {
+					for (SessionHistory.Item e : s.earlier()) if (e instanceof SessionHistory.Activity a) activities.add(a);
+				}
+			}
+		}
+		if (live != null) activities.add(live);
+		for (SessionHistory.Activity a : activities) {
+			for (SessionHistory.Step step : a.steps()) {
+				Node n = asked(step, ownerDID, selfId);
+				if (n == null) continue;
+				tau.ui.Problems.Problem p = step.error() && step.detail() != null ? tau.ui.Problems.classify(step.detail()) : null;
+				if (p != null && p.kind() == tau.ui.Problems.Kind.REFUSED) out.put(n.colourKey(), p.ability() == null ? "" : p.ability());
+				else out.remove(n.colourKey());
+			}
+		}
+		return out;
+	}
+
+	/**
+	 * A node as the painter draws it: a tool connected with a token (on the
+	 * strip, an outside agent that came through one) or an agent, in a state.
+	 */
+	public static OrbitPainter.Planet planet(Node n, OrbitPainter.State state, String refused) {
+		OrbitPainter.Kind kind = (n.token() != null) ? OrbitPainter.Kind.CLIENT : OrbitPainter.Kind.AGENT;
+		String access = (n.token() != null) ? "via token " + n.token() : n.kind();
+		return new OrbitPainter.Planet(n.colourKey(), n.name(), kind, state, access, n.colourKey(), n.token(),
+			(refused == null || refused.isBlank()) ? null : refused);
+	}
+
 	/** The agent a tool step asked, or null when the step asks none by name. */
 	static Node asked(SessionHistory.Step step, String ownerDID, String selfId) {
 		if (!step.tool() || step.call() == null) return null;

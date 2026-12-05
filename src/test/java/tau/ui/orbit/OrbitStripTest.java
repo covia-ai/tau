@@ -69,15 +69,16 @@ class OrbitStripTest {
 	}
 
 	@Test
-	void theStripDrawsAtMostSixAndCountsTheRest() throws Exception {
+	void theStripDrawsAtMostFourAndCountsTheRest() throws Exception {
 		onEdt(() -> {
 			OrbitStrip s = new OrbitStrip();
 			List<Orbit.Node> many = new ArrayList<>();
 			for (int i = 0; i < 9; i++) many.add(node("a" + i, null));
 			s.setLabel("Agents");
 			s.setNodes(many);
+			assertEquals(4, OrbitStrip.MOST);
 			assertEquals(OrbitStrip.MOST, s.drawnIds().size());
-			assertTrue(s.getAccessibleContext().getAccessibleName().endsWith("and 3 more"));
+			assertTrue(s.getAccessibleContext().getAccessibleName().endsWith("and 5 more"));
 		});
 	}
 
@@ -111,7 +112,7 @@ class OrbitStripTest {
 			List<Orbit.Node> opened = new ArrayList<>();
 			s.onOpen(opened::add);
 			s.setNodes(List.of(node("scout", null), node("relay", "relay-bot")));
-			int x = Math.round(s.nodeX(1)), y = s.getPreferredSize().height * 26 / 62;
+			int x = Math.round(s.nodeX(1)), y = com.formdev.flatlaf.util.UIScale.scale(26);
 			assertEquals(1, s.nodeAt(x, y));
 			assertEquals(-1, s.nodeAt(2, 2));
 			var hover = new java.awt.event.MouseEvent(s, java.awt.event.MouseEvent.MOUSE_MOVED, 0, 0, x, y, 0, false);
@@ -155,6 +156,46 @@ class OrbitStripTest {
 			s.setNodes(List.of(node("a-very-long-agent-name-indeed", null), node("relay", "relay-bot")));
 			s.paint(g);
 			g.dispose();
+		});
+	}
+
+	@Test
+	void eachStateShowsInWordsUnderItsName() throws Exception {
+		onEdt(() -> {
+			OrbitStrip s = new OrbitStrip();
+			s.setSize(s.getPreferredSize());
+			s.setLabel("Agents");
+			Orbit.Node scout = node("scout", null), scribe = node("scribe", null), relay = node("relay", "relay-bot"),
+				notes = node("notes", null);
+			s.setNodes(List.of(scout, scribe, relay, notes));
+			s.setStates(n -> n == scribe ? OrbitPainter.State.WORKING : n == relay ? OrbitPainter.State.WAITING : OrbitPainter.State.IDLE);
+			s.setActivity(java.util.Set.of(scout.colourKey()), java.util.Map.of(notes.colourKey(), "agent/request"));
+			OrbitLayout.Frame f = s.frame();
+			java.util.Map<String, OrbitLayout.Label> byId = new java.util.HashMap<>();
+			for (OrbitLayout.Label l : f.labels()) byId.put(l.id(), l);
+			assertEquals("Tau asked for help", byId.get(scout.colourKey()).pill());
+			assertEquals("working", byId.get(scribe.colourKey()).pill());
+			assertEquals("waiting on you", byId.get(relay.colourKey()).pill());
+			assertTrue(byId.get(relay.colourKey()).amber(), "waiting wears amber");
+			assertEquals("refused: agent/request", byId.get(notes.colourKey()).pill());
+			assertEquals(List.of(scout.colourKey()), s.model().routes().stream().map(OrbitPainter.Route::to).toList(),
+				"light travels to the agent Tau is asking");
+			assertEquals("Agents: scout, your agent, Tau asked for help, 1 of 4", s.getAccessibleContext().getAccessibleName());
+			for (int i = 1; i < f.labels().size(); i++) {
+				assertFalse(f.labels().get(i).box().intersects(f.labels().get(i - 1).box()), "labels stay apart");
+			}
+		});
+	}
+
+	@Test
+	void waitingOnYouOutranksBeingAsked() throws Exception {
+		onEdt(() -> {
+			OrbitStrip s = new OrbitStrip();
+			Orbit.Node scout = node("scout", null);
+			s.setNodes(List.of(scout));
+			s.setStates(n -> OrbitPainter.State.WAITING);
+			s.setActivity(java.util.Set.of(scout.colourKey()), java.util.Map.of());
+			assertEquals(OrbitPainter.State.WAITING, s.planet(scout).state());
 		});
 	}
 }

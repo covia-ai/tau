@@ -160,4 +160,37 @@ class OrbitTest {
 			assertFalse(src.contains("Figure") || src.contains("Mascot"), f + " draws only marks, never the character");
 		}
 	}
+
+	@Test
+	void onlyAnAgentRequestStillWaitingForItsResultIsAsking() {
+		SessionHistory.Step done = new SessionHistory.Step(true, "agent_request", "Here is the order.", false,
+			"{\"agentId\":\"relay\"}");
+		var live = turn(done, tool("agent_request", "{\"agentId\":\"scout\",\"input\":\"look\"}"));
+		assertEquals(List.of("scout"), Orbit.asking(live, ME, "tau").stream().map(Orbit.Node::id).toList());
+		assertTrue(Orbit.asking(null, ME, "tau").isEmpty(), "no turn in flight, nobody is being asked");
+	}
+
+	@Test
+	void anAgentRequestThatCameBackRefusedNamesThePermission() {
+		SessionHistory.Step refused = new SessionHistory.Step(true, "agent_request",
+			"Capability denied: requires agent/request on " + ME + "/g/scout", true, "{\"agentId\":\"scout\"}");
+		SessionHistory.Step failed = new SessionHistory.Step(true, "agent_request", "Something else broke", true,
+			"{\"agentId\":\"relay\"}");
+		var items = List.<SessionHistory.Item>of(turn(refused, failed));
+		assertEquals(java.util.Map.of(ME + "/g/scout", "agent/request"), Orbit.refusals(items, null, ME, "tau"));
+		// Asked again and answered: no longer refused.
+		var later = List.<SessionHistory.Item>of(turn(refused), turn(new SessionHistory.Step(true, "agent_request", "Done.", false,
+			"{\"agentId\":\"scout\"}")));
+		assertTrue(Orbit.refusals(later, null, ME, "tau").isEmpty());
+	}
+
+	@Test
+	void aNodeIsDrawnAsATokensToolOrAnAgent() {
+		Orbit.Node relay = new Orbit.Node("relay", "relay", "outside agent", "relay-bot", "k/relay");
+		OrbitPainter.Planet p = Orbit.planet(relay, OrbitPainter.State.IDLE, null);
+		assertEquals(OrbitPainter.Kind.CLIENT, p.kind());
+		assertEquals("relay-bot", p.tokenName());
+		assertEquals(OrbitPainter.Kind.AGENT, Orbit.planet(new Orbit.Node("scout", "scout", "your agent", null, "k/scout"),
+			OrbitPainter.State.IDLE, null).kind());
+	}
 }

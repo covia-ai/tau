@@ -4,101 +4,81 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
-import java.util.ArrayList;
-import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
 import com.formdev.flatlaf.util.UIScale;
 
 import tau.ui.ReadsLook;
-import tau.ui.components.OrbitMarks;
+import tau.ui.character.Motion;
 
 /**
- * The ring map's layout for 0, 1, 5 and 15 agents on each ring: every node
- * inside the map, no two nodes overlapping, each node found under its own
- * centre, and the map painting without error.
+ * The orbit map as a component at 0, 1, 5, and 15 planets, as a side panel and
+ * as a band: every planet inside the map and found under its own centre, the
+ * map painting without error, its name summarising what it shows, and the
+ * band naming a planet only on hover.
  */
 @ReadsLook
 class RingMapLayoutTest {
 
-	private static List<Orbit.Node> nodes(String prefix, int n, String token) {
-		List<Orbit.Node> all = new ArrayList<>();
-		for (int i = 0; i < n; i++) {
-			String id = prefix + i;
-			all.add(new Orbit.Node(id, id, token == null ? "your agent" : "connected tool", token == null ? null : id,
-				"did:key:zMe/g/" + id));
-		}
-		return all;
-	}
+	private static final int[] COUNTS = { 0, 1, 5, 15 };
 
-	private static RingMap map(int yours, int connected) {
+	private static RingMap map(int n, RingMap.Placement placement, int width) {
 		RingMap m = new RingMap();
-		m.setNodes(nodes("a", yours, null), nodes("t", connected, "token"));
-		int s = UIScale.scale(RingMap.SIZE);
-		m.setSize(s, s);
+		m.motion = () -> Motion.OFF;
+		m.setModel(OrbitLayoutTest.sample(n));
+		m.setPlacement(placement);
+		m.setSize(placement == RingMap.Placement.PANEL ? m.getPreferredSize().width : UIScale.scale(width),
+			m.getPreferredSize().height);
 		return m;
 	}
 
-	private static final int[] COUNTS = { 0, 1, 5, 15 };
-
 	@Test
-	void nodesStayInsideTheMapAndApartFromEachOther() {
-		for (int n : COUNTS) nodesStayInsideAndApart(n);
-	}
-
-	private void nodesStayInsideAndApart(int n) {
-		RingMap m = map(n, n);
-		List<Point2D.Float> at = new ArrayList<>();
-		for (int i = 0; i < n; i++) at.add(m.at(i, n, RingMap.INNER, 0));
-		for (int i = 0; i < n; i++) at.add(m.at(i, n, RingMap.OUTER, Math.PI / n));
-		float half = UIScale.scale(OrbitMarks.NODE) / 2f;
-		for (Point2D.Float p : at) {
-			assertTrue(p.x - half >= 0 && p.y - half >= 0 && p.x + half <= m.getWidth() && p.y + half <= m.getHeight(),
-				"a node runs off the map at " + p);
-		}
-		float apart = UIScale.scale(OrbitMarks.NODE);
-		for (int i = 0; i < at.size(); i++) {
-			for (int j = i + 1; j < at.size(); j++) {
-				assertTrue(at.get(i).distance(at.get(j)) >= apart, "nodes " + i + " and " + j + " overlap with " + n + " per ring");
+	void everyPlanetIsInsideTheMapAndFoundUnderItsCentre() {
+		for (int n : COUNTS) {
+			for (RingMap m : new RingMap[] { map(n, RingMap.Placement.PANEL, 0), map(n, RingMap.Placement.BAND, 820),
+				map(n, RingMap.Placement.BAND, 1240) }) {
+				OrbitLayout.Frame f = m.frame();
+				double u = UIScale.getUserScaleFactor();
+				assertEquals(n, f.placed().size());
+				for (OrbitLayout.Placed p : f.placed()) {
+					assertTrue(p.x() - p.r() >= 0 && p.x() + p.r() <= m.getWidth() / u && p.y() - p.r() >= 0
+						&& p.y() + p.r() <= m.getHeight() / u, p.planet().id() + " is inside the " + m.placement());
+					assertEquals(p.planet().id(), f.planetAt(p.x(), p.y()).id());
+				}
+				assertNull(f.planetAt(f.cx(), f.cy()), "Tau's centre is no planet");
 			}
 		}
 	}
 
 	@Test
-	void eachNodeIsFoundUnderItsOwnCentre() {
-		for (int n : COUNTS) if (n > 0) foundUnderCentre(n);
-	}
-
-	private void foundUnderCentre(int n) {
-		RingMap m = map(n, n);
-		for (int i = 0; i < n; i++) {
-			Point2D.Float p = m.at(i, n, RingMap.INNER, 0);
-			assertEquals("a" + i, m.nodeAt(Math.round(p.x), Math.round(p.y)).id());
-			Point2D.Float q = m.at(i, n, RingMap.OUTER, Math.PI / n);
-			assertEquals("t" + i, m.nodeAt(Math.round(q.x), Math.round(q.y)).id());
+	void theMapPaintsAtEveryCountAndSaysWhatItShows() {
+		for (int n : COUNTS) {
+			RingMap m = map(n, RingMap.Placement.PANEL, 0);
+			BufferedImage img = new BufferedImage(m.getWidth(), m.getHeight(), BufferedImage.TYPE_INT_ARGB);
+			java.awt.Graphics2D g = img.createGraphics();
+			try {
+				m.paint(g);
+			} finally {
+				g.dispose();
+			}
+			assertEquals(OrbitLayoutTest.sample(n).summary() + " The table lists the same.",
+				m.getAccessibleContext().getAccessibleName());
 		}
-		assertNull(m.nodeAt(m.getWidth() / 2, m.getHeight() / 2), "Tau's centre is no agent's node");
 	}
 
 	@Test
-	void theMapPaintsAtEveryCount() {
-		for (int n : COUNTS) paints(n);
-	}
-
-	private void paints(int n) {
-		RingMap m = map(n, n);
-		BufferedImage img = new BufferedImage(m.getWidth(), m.getHeight(), BufferedImage.TYPE_INT_ARGB);
-		java.awt.Graphics2D g = img.createGraphics();
-		try {
-			m.paint(g);
-		} finally {
-			g.dispose();
+	void theBandNamesAPlanetOnlyOnHover() {
+		RingMap m = map(5, RingMap.Placement.BAND, 1000);
+		assertTrue(m.frame().labels().isEmpty());
+		OrbitLayout.Placed scout = m.frame().placed("scout");
+		double u = UIScale.getUserScaleFactor();
+		for (var l : m.getMouseMotionListeners()) {
+			l.mouseMoved(new java.awt.event.MouseEvent(m, java.awt.event.MouseEvent.MOUSE_MOVED, 0, 0,
+				(int) Math.round(scout.x() * u), (int) Math.round(scout.y() * u), 0, false));
 		}
-		assertEquals("Map of your agents: Tau at the centre, " + (n == 0 ? "no" : n) + " agent" + (n == 1 ? "" : "s")
-			+ " of yours and " + (n == 0 ? "no" : n) + " connected tool" + (n == 1 ? "" : "s"),
-			m.getAccessibleContext().getAccessibleName());
+		assertEquals(1, m.frame().labels().size());
+		assertEquals("scout", m.frame().labels().get(0).id());
 	}
 }

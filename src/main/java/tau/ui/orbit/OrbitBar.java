@@ -27,7 +27,7 @@ public final class OrbitBar extends JPanel {
 		super(new MigLayout("insets 8 18 6 18, wrap 1, gapy 0, hidemode 3", "[left]", ""));
 		setOpaque(false);
 		strip.setColours(n -> Colours.of(n.colourKey()));
-		add(strip, "w 240:420:420, h 62!");
+		add(strip, "w 240:600:600, h 84!");
 		add(caption, "wmin 0");
 		setVisible(false);
 	}
@@ -40,6 +40,16 @@ public final class OrbitBar extends JPanel {
 		setVisible(!strip.nodes().isEmpty());
 		revalidate();
 		repaint();
+	}
+
+	/** Each node's state as the window knows it: waiting on you, or at work. */
+	public void setStates(Function<Orbit.Node, OrbitPainter.State> states) {
+		strip.setStates(states);
+	}
+
+	/** The nodes Tau is asking for help now, and those whose request was refused, by colour key. */
+	public void setActivity(java.util.Set<String> asking, java.util.Map<String, String> refused) {
+		strip.setActivity(asking, refused);
 	}
 
 	public void onOpen(Consumer<Orbit.Node> open) {

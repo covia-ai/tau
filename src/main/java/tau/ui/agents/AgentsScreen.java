@@ -100,6 +100,33 @@ public final class AgentsScreen extends JPanel {
 		/** Opens a room on the Rooms screen. */
 		default void openRoom(String name) {
 		}
+
+		/** Opens the Rooms screen, for the orbit map's "+N" rooms. */
+		default void openRooms() {
+		}
+	}
+
+	/** A room of yours, for the orbit map's outer orbit. */
+	public record RoomRef(String name, boolean anyoneReads) {
+	}
+
+	/**
+	 * What your agents are doing, for the orbit map: each agent's run state by
+	 * id ({@code RUNNING}, {@code SLEEPING}, {@code SUSPENDED}), the agents with
+	 * an open Inbox request, the agents Tau is asking for help in a turn in
+	 * flight, and your rooms. Only what the venue and the chat already record.
+	 */
+	public record Activity(java.util.Map<String, String> runs, java.util.Set<String> waiting, java.util.Set<String> asking,
+			List<RoomRef> rooms) {
+
+		public static final Activity NONE = new Activity(null, null, null, null);
+
+		public Activity {
+			runs = (runs == null) ? java.util.Map.of() : java.util.Map.copyOf(runs);
+			waiting = (waiting == null) ? java.util.Set.of() : java.util.Set.copyOf(waiting);
+			asking = (asking == null) ? java.util.Set.of() : java.util.Set.copyOf(asking);
+			rooms = (rooms == null) ? List.of() : List.copyOf(rooms);
+		}
 	}
 
 	/** For each connected token, by name, the rooms it has posted in. */
@@ -127,16 +154,25 @@ public final class AgentsScreen extends JPanel {
 	private final JTable table = new JTable(model);
 	private final JLabel empty = Labels.small(" ");
 	private final tau.ui.components.PressButton bringIn;
-	/** The width the ring map takes beside the table: the map and its margin. */
-	static final int RING_BESIDE = tau.ui.orbit.RingMap.SIZE + 20;
+	/** The width the orbit map takes beside the table: the panel and its margin. */
+	static final int RING_BESIDE = tau.ui.orbit.RingMap.PANEL_WIDTH + 20;
 	private final JPanel tableArea = new JPanel(new BorderLayout());
 	private final JScrollPane scroll;
 	private List<Row> all = List.of();
 	private String defaultId;
 	private Filter filter = Filter.ALL;
-	/** Tau, your agents and your connected tools as rings, beside the table while the main column has room. */
+	/** The orbit map: beside the table in a wide window, else a band above it. */
 	private final tau.ui.orbit.RingMap ring = new tau.ui.orbit.RingMap();
 	private final JPanel ringBox = new JPanel(new BorderLayout());
+	/** The table with the band above it, when the map is a band. */
+	private final JPanel centre = new JPanel(new BorderLayout());
+	private Activity activity = Activity.NONE;
+	private final java.util.Map<Filter, JToggleButton> tabButtons = new java.util.EnumMap<>(Filter.class);
+	/** The window's width, which decides between the side panel and the band. */
+	java.util.function.IntSupplier windowWidth = () -> {
+		java.awt.Window w = javax.swing.SwingUtilities.getWindowAncestor(this);
+		return (w != null) ? w.getWidth() : getWidth() + UIScale.scale(tau.ui.shell.ShellLayout.RAIL);
+	};
 	/** The acting principal, whose agents the inner ring's colours are keyed by. */
 	private String owner;
 
@@ -165,6 +201,7 @@ public final class AgentsScreen extends JPanel {
 			});
 			group.add(t);
 			tabs.add(t);
+			tabButtons.put(f, t);
 		}
 		JLabel note = Labels.small("Agents over A2A and peers' agents are coming.");
 		Styles.classes(note, Styles.SMALL, Styles.MUTED);
@@ -216,7 +253,9 @@ public final class AgentsScreen extends JPanel {
 		scroll.setBorder(BorderFactory.createEmptyBorder(0, 20, 0, 20));
 		tableArea.setOpaque(false);
 		tableArea.add(scroll, BorderLayout.CENTER);
-		body.add(tableArea, BorderLayout.CENTER);
+		centre.setOpaque(false);
+		centre.add(tableArea, BorderLayout.CENTER);
+		body.add(centre, BorderLayout.CENTER);
 		empty.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
 		// A quiet way in while the roster is all but empty.
 		bringIn = Buttons.link("Add an agent to bring your other agents in", () -> addMenu().show(empty, 0, 0));
@@ -229,10 +268,17 @@ public final class AgentsScreen extends JPanel {
 		add(header, BorderLayout.NORTH);
 		add(body, BorderLayout.CENTER);
 
-		ring.setColours(n -> tau.ui.peers.Colours.of(n.colourKey()));
-		ring.onSelect(this::selectRow);
+		ring.onSelect(this::selectPlanet);
+		ring.onMark(p -> {
+			if (p.kind() != tau.ui.orbit.OrbitPainter.Kind.ROOM) selectRow(p);
+		});
+		ring.onMore(this::showAll);
+		// A row chosen in the table marks its planet on the map; the map's own marks select rows without telling it back.
+		// While the map has the keyboard its mark is its own: a refresh clearing the table's selection leaves it be.
+		table.getSelectionModel().addListSelectionListener(e -> {
+			if (!e.getValueIsAdjusting() && !ring.isFocusOwner()) ring.setMarked(planetFor(selected()));
+		});
 		ringBox.setOpaque(false);
-		ringBox.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 20));
 		ringBox.add(ring, BorderLayout.NORTH);
 		ringBox.setVisible(false);
 		body.add(ringBox, BorderLayout.EAST);
@@ -245,25 +291,47 @@ public final class AgentsScreen extends JPanel {
 	}
 
 	/**
-	 * Whether the ring map fits beside the table on a main column {@code width}
+	 * Whether the orbit map fits beside the table on a main column {@code width}
 	 * pixels wide: only while the table keeps at least the main column's floor.
 	 */
 	public static boolean ringFits(int width) {
 		return width - UIScale.scale(RING_BESIDE) >= UIScale.scale(tau.ui.shell.ShellLayout.MAIN_FLOOR);
 	}
 
+	/**
+	 * Where the orbit map goes: beside the table from a 1440 point window, while
+	 * the table still keeps the main column's floor and every cell whole; a band
+	 * above the table otherwise; and nowhere while there is nothing to draw.
+	 */
 	private void fitRing() {
 		int[] widths = columnNeeds();
 		for (int c = 0; c < widths.length; c++) {
 			javax.swing.table.TableColumn col = table.getColumnModel().getColumn(c);
 			if (col.getPreferredWidth() != widths[c]) col.setPreferredWidth(widths[c]);
 		}
-		boolean show = ringFits(getWidth()) && getWidth() - UIScale.scale(RING_BESIDE) >= tableNeed(widths)
-			&& !(ring.inner().isEmpty() && ring.outer().isEmpty());
-		if (ringBox.isVisible() != show) {
-			ringBox.setVisible(show);
-			revalidate();
+		boolean any = !ring.isEmpty();
+		boolean panel = any && windowWidth.getAsInt() >= UIScale.scale(tau.ui.shell.ShellLayout.DOCK_FROM)
+			&& ringFits(getWidth()) && getWidth() - UIScale.scale(RING_BESIDE) >= tableNeed(widths);
+		tau.ui.orbit.RingMap.Placement want = panel ? tau.ui.orbit.RingMap.Placement.PANEL : tau.ui.orbit.RingMap.Placement.BAND;
+		java.awt.Container now = ring.getParent();
+		java.awt.Container should = panel ? ringBox : centre;
+		boolean changed = ring.placement() != want || now != should || ringBox.isVisible() != panel || ring.isVisible() != any;
+		if (!changed) return;
+		ring.setPlacement(want);
+		if (now != should) {
+			if (now != null) now.remove(ring);
+			if (panel) {
+				ringBox.add(ring, BorderLayout.NORTH);
+				ringBox.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 20));
+			} else {
+				centre.add(ring, BorderLayout.NORTH);
+			}
 		}
+		ring.setBorder(panel ? null : BorderFactory.createEmptyBorder(0, 20, 8, 20));
+		ringBox.setVisible(panel);
+		ring.setVisible(any);
+		revalidate();
+		repaint();
 	}
 
 	/**
@@ -307,43 +375,129 @@ public final class AgentsScreen extends JPanel {
 		this.owner = owner;
 	}
 
-	/** The ring map, for tests. */
+	/** The orbit map, for tests. */
 	public tau.ui.orbit.RingMap ring() {
 		return ring;
 	}
 
-	/** Whether the ring map is showing beside the table. */
+	/** Whether the orbit map is showing beside the table. */
 	public boolean ringShown() {
-		return ringBox.isVisible();
+		return ring.isVisible() && ringBox.isVisible() && ring.getParent() == ringBox;
 	}
 
-	/** Selects a ring node's row in the table, when the filter shows it. */
-	private void selectRow(tau.ui.orbit.Orbit.Node node) {
+	/** Whether the orbit map is showing as a band above the table. */
+	public boolean bandShown() {
+		return ring.isVisible() && ring.getParent() == centre;
+	}
+
+	/** What your agents are doing, for the orbit map. */
+	public void setActivity(Activity next) {
+		activity = (next == null) ? Activity.NONE : next;
+		updateRing();
+	}
+
+	/**
+	 * A planet chosen on the map: its row selected in the table (without taking
+	 * the keyboard from the map), or its room opened.
+	 */
+	private void selectPlanet(tau.ui.orbit.OrbitPainter.Planet p) {
+		if (p.kind() == tau.ui.orbit.OrbitPainter.Kind.ROOM) {
+			host.openRoom(p.id());
+			return;
+		}
+		selectRow(p);
+	}
+
+	/** The planet a row is drawn as, or null (Tau itself is the centre, not a planet). */
+	private String planetFor(Row r) {
+		if (r == null) return null;
+		tau.ui.orbit.OrbitPainter.Kind want = (r.kind() == Kind.OUTSIDE_MCP) ? tau.ui.orbit.OrbitPainter.Kind.CLIENT
+			: tau.ui.orbit.OrbitPainter.Kind.AGENT;
+		for (tau.ui.orbit.OrbitPainter.Planet p : ring.model().planets()) {
+			if (p.kind() == want && p.id().equals(r.id())) return p.id();
+		}
+		return null;
+	}
+
+	/** Selects the planet's row in the table, leaving the keyboard where it is. */
+	private void selectRow(tau.ui.orbit.OrbitPainter.Planet p) {
+		Filter needed = (p.kind() == tau.ui.orbit.OrbitPainter.Kind.CLIENT) ? Filter.OUTSIDE : Filter.YOURS;
+		if (filter != Filter.ALL && filter != needed) showFilter(Filter.ALL);
 		for (int i = 0; i < model.rows.size(); i++) {
 			Row r = model.rows.get(i);
-			if (r.id().equals(node.id())) {
+			if (r.id().equals(p.id()) && (r.kind() == Kind.OUTSIDE_MCP) == (p.kind() == tau.ui.orbit.OrbitPainter.Kind.CLIENT)) {
 				int v = table.convertRowIndexToView(i);
 				table.setRowSelectionInterval(v, v);
 				table.scrollRectToVisible(table.getCellRect(v, 0, true));
-				table.requestFocusInWindow();
 				return;
 			}
 		}
 	}
 
-	/** The ring map's nodes: your agents but the main one, then your connected tools. */
-	private void updateRing() {
-		List<tau.ui.orbit.Orbit.Node> yours = new ArrayList<>(), connected = new ArrayList<>();
-		for (Row r : all) {
+	/** An orbit's "+N": your agents or the connected tools in the table, or the Rooms screen for rooms. */
+	private void showAll(tau.ui.orbit.OrbitPainter.Kind kind) {
+		switch (kind) {
+			case AGENT -> showFilter(Filter.YOURS);
+			case CLIENT -> showFilter(Filter.OUTSIDE);
+			case ROOM -> host.openRooms();
+		}
+	}
+
+	private void showFilter(Filter f) {
+		filter = f;
+		JToggleButton t = tabButtons.get(f);
+		if (t != null) t.setSelected(true);
+		refilter();
+	}
+
+	/** The selected row's id, for tests. */
+	public String selectedId() {
+		Row r = selected();
+		return (r == null) ? null : r.id();
+	}
+
+	/**
+	 * The map's planets: your agents but the main one (Tau, the centre) on the
+	 * inner orbit, the connected tools on the middle one under their token's
+	 * name, and your rooms on the outer one; each agent in the state the venue
+	 * and the chat record for it.
+	 */
+	static tau.ui.orbit.OrbitPainter.Model orbitModel(List<Row> rows, String defaultId, String owner, Activity a) {
+		List<tau.ui.orbit.OrbitPainter.Planet> planets = new ArrayList<>();
+		List<tau.ui.orbit.OrbitPainter.Route> routes = new ArrayList<>();
+		for (Row r : rows) {
 			if (r.kind() == Kind.YOURS && !r.id().equals(defaultId)) {
 				String key = (owner != null) ? owner + "/g/" + r.id() : (r.did() != null ? r.did() : r.id());
-				yours.add(new tau.ui.orbit.Orbit.Node(r.id(), r.name(), "your agent", null, key));
+				tau.ui.orbit.OrbitPainter.State st = agentState(r.id(), a);
+				planets.add(new tau.ui.orbit.OrbitPainter.Planet(r.id(), r.name(), tau.ui.orbit.OrbitPainter.Kind.AGENT, st,
+					r.grant() == null ? null : r.grant().toLowerCase(java.util.Locale.ROOT), key, null, null));
+				if (st == tau.ui.orbit.OrbitPainter.State.ASKING) routes.add(new tau.ui.orbit.OrbitPainter.Route(r.id(), 0, false));
 			} else if (r.kind() == Kind.OUTSIDE_MCP) {
 				String key = (r.did() != null) ? r.did() : "token/" + r.id();
-				connected.add(new tau.ui.orbit.Orbit.Node(r.id(), r.name(), "connected tool", r.name(), key));
+				planets.add(new tau.ui.orbit.OrbitPainter.Planet(r.id(), r.name(), tau.ui.orbit.OrbitPainter.Kind.CLIENT,
+					tau.ui.orbit.OrbitPainter.State.IDLE, "token " + r.id(), key, r.id(), null));
 			}
 		}
-		ring.setNodes(yours, connected);
+		for (RoomRef room : a.rooms()) {
+			planets.add(new tau.ui.orbit.OrbitPainter.Planet(room.name(), room.name(), tau.ui.orbit.OrbitPainter.Kind.ROOM,
+				tau.ui.orbit.OrbitPainter.State.IDLE, room.anyoneReads() ? "public room" : "private room", "room/" + room.name(), null,
+				null));
+		}
+		return new tau.ui.orbit.OrbitPainter.Model(planets, routes);
+	}
+
+	/** An agent's state: waiting on you first, then asked for help, then at work, then suspended. */
+	static tau.ui.orbit.OrbitPainter.State agentState(String id, Activity a) {
+		if (a.waiting().contains(id)) return tau.ui.orbit.OrbitPainter.State.WAITING;
+		if (a.asking().contains(id)) return tau.ui.orbit.OrbitPainter.State.ASKING;
+		String run = a.runs().get(id);
+		if ("RUNNING".equals(run)) return tau.ui.orbit.OrbitPainter.State.WORKING;
+		if ("SUSPENDED".equals(run)) return tau.ui.orbit.OrbitPainter.State.SUSPENDED;
+		return tau.ui.orbit.OrbitPainter.State.IDLE;
+	}
+
+	private void updateRing() {
+		ring.setModel(orbitModel(all, defaultId, owner, activity));
 		fitRing();
 	}
 
