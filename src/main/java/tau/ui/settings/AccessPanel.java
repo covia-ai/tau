@@ -80,6 +80,16 @@ public final class AccessPanel extends SettingsPage {
 			return false;
 		}
 
+		/** Each named token's tools and permissions, by name, for the reach map; a token accepted beyond the MCP endpoint is left out. */
+		default java.util.Map<String, Tokens.Scope> tokenScopes() {
+			return java.util.Map.of();
+		}
+
+		/** One of your agents' display names, by its id. */
+		default String agentName(String id) {
+			return id;
+		}
+
 		/** Opens the Rooms screen. */
 		default void openRooms() {
 		}
@@ -164,6 +174,10 @@ public final class AccessPanel extends SettingsPage {
 	private static final String MASK = "••••••••••••";
 
 	private final Host host;
+	/** What the named tokens reach, above their list. */
+	private final tau.ui.orbit.ReachMap reachMap = new tau.ui.orbit.ReachMap();
+	/** Each listed token's name label, so the map and the list mark the same token. */
+	private final java.util.Map<String, JLabel> rowLabels = new java.util.HashMap<>();
 	private final JPanel tokenList = new JPanel(new MigLayout(
 		"insets 0, fillx, wrap 6, gapy 4", "[grow 25,fill]12[grow 75,fill]8[]2[]6[]4[]", ""));
 	private final JComboBox<Kind> kind = new JComboBox<>(Kind.values());
@@ -220,6 +234,9 @@ public final class AccessPanel extends SettingsPage {
 		buildConnect();
 		tokenList.setOpaque(false);
 		group("Named tokens");
+		reachMap.setVisible(false);
+		reachMap.onSelect(this::markRow);
+		addSpan(reachMap);
 		addSpan(tokenList);
 
 		group("New access");
@@ -564,27 +581,64 @@ public final class AccessPanel extends SettingsPage {
 	}
 
 	private void reload() {
-		new SwingWorker<List<Row>, Void>() {
+		new SwingWorker<Object[], Void>() {
 			@Override
-			protected List<Row> doInBackground() {
-				return host.tokens();
+			protected Object[] doInBackground() {
+				List<Row> rows = host.tokens();
+				java.util.Map<String, Tokens.Scope> scopes = rows.isEmpty() ? java.util.Map.of() : host.tokenScopes();
+				return new Object[] { rows, reachModel(rows, scopes, host::agentName) };
 			}
 
 			@Override
+			@SuppressWarnings("unchecked")
 			protected void done() {
 				try {
-					show(get());
+					Object[] got = get();
+					show((List<Row>) got[0]);
+					reachMap.setModel((tau.ui.orbit.ReachMap.Model) got[1]);
 				} catch (Exception e) {
 					show(List.of());
+					reachMap.setModel(tau.ui.orbit.ReachMap.Model.EMPTY);
 				}
+				reachMap.setVisible(!reachMap.model().tokens().isEmpty());
+				markRow(reachMap.marked());
 			}
 		}.execute();
+	}
+
+	/**
+	 * The reach map for the named tokens listed: each token's lines from its
+	 * own tools and permissions alone. Only the named tokens are drawn; a
+	 * login is never kept, so it is never among them.
+	 */
+	static tau.ui.orbit.ReachMap.Model reachModel(List<Row> rows, java.util.Map<String, Tokens.Scope> scopes,
+			java.util.function.Function<String, String> agentName) {
+		List<tau.ui.orbit.ReachMap.Token> tokens = new java.util.ArrayList<>();
+		for (Row r : rows) {
+			tokens.add(new tau.ui.orbit.ReachMap.Token(r.name(), r.expires(), tau.ui.orbit.ReachMap.reach(scopes.get(r.name()), agentName)));
+		}
+		return tau.ui.orbit.ReachMap.Model.of(tokens);
+	}
+
+	/** Marks token {@code name}'s row, a token chosen in the map, and brings it into view. */
+	private void markRow(String name) {
+		for (java.util.Map.Entry<String, JLabel> e : rowLabels.entrySet()) {
+			boolean on = e.getKey().equals(name);
+			Styles.classes(e.getValue(), Styles.MONOSPACED, on ? Styles.STRONG : Styles.MONOSPACED);
+			if (on) e.getValue().scrollRectToVisible(new java.awt.Rectangle(0, 0, e.getValue().getWidth(), e.getValue().getHeight() * 3));
+		}
+	}
+
+	/** The reach map, for tests. */
+	tau.ui.orbit.ReachMap reachMap() {
+		return reachMap;
 	}
 
 	private void show(List<Row> tokens) {
 		version++;
 		listed = tokens.stream().map(Row::name).collect(java.util.stream.Collectors.toSet());
 		tokenList.removeAll();
+		rowLabels.clear();
 		if (tokens.isEmpty()) {
 			tokenList.add(Labels.small("No named tokens yet: make one below, under New access."), "span 6");
 		} else {
@@ -596,6 +650,15 @@ public final class AccessPanel extends SettingsPage {
 
 	private void addRow(Row row) {
 		JLabel label = Styles.classes(new JLabel(row.name()), Styles.MONOSPACED);
+		rowLabels.put(row.name(), label);
+		label.setToolTipText("Mark it in the map above");
+		label.addMouseListener(new java.awt.event.MouseAdapter() {
+			@Override
+			public void mouseClicked(java.awt.event.MouseEvent e) {
+				reachMap.setMarked(row.name());
+				markRow(row.name());
+			}
+		});
 		boolean expired = row.expired(System.currentTimeMillis());
 		JLabel details = Labels.small(row.scope() + " · made " + Times.absolute(row.created()) + " by " + row.madeBy()
 			+ " · " + (row.expires() == null ? "until revoked"

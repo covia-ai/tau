@@ -135,6 +135,9 @@ public final class DemoShots {
 			}
 		}
 		if ("light".equals(mode) && ScreenShots.filter.isEmpty()) site(window, screens, out, seeded, shots);
+		if (ScreenShots.filter.isEmpty() || "orbit-hero".startsWith(ScreenShots.filter) || ScreenShots.filter.startsWith("orbit-hero")) {
+			stills(window, out, mode);
+		}
 		System.out.println("Demo shots written to " + out.toAbsolutePath());
 	}
 
@@ -215,18 +218,29 @@ public final class DemoShots {
 			screens.home();
 			yourModel(window);
 			dropRefusal(window);
+			toolSteps(window, false);
+		});
+		// The plan chat with its tool steps opened, the route to Scout drawn; closed again by the next home shot.
+		shots.put("home-steps", () -> {
+			screens.home();
+			yourModel(window);
+			dropRefusal(window);
+			toolSteps(window, true);
 		});
 		shots.put("room", () -> screens.room("launch-week"));
 		shots.put("inbox", screens::inbox);
 		shots.put("agents", () -> ScreenShots.onEdtGo(window, "AGENTS"));
 		shots.put("jobs", () -> ScreenShots.onEdtGo(window, "JOBS"));
-		shots.put("record", () -> ScreenShots.onEdtGo(window, "RECORD"));
+		shots.put("record", () -> recordHour(window, false));
+		// The Record with this hour chosen on its strip: the table shows only that hour's rows.
+		shots.put("record-hour", () -> recordHour(window, true));
 		shots.put("peers", () -> {
 			ScreenShots.onEdtGo(window, "PEERS");
 			hideExamples(window);
 		});
 		shots.put("settings-models", () -> models(window, screens));
 		shots.put("connect", () -> connectForm(window, screens));
+		shots.put("access", () -> access(window, screens));
 		shots.put("refused", () -> refused(window, screens, seeded.refusal()));
 		// Asked for by name only (filter "agent-detail"): it leaves the inspector open, which the other shots must not show.
 		if ("agent-detail".equals(ScreenShots.filter)) {
@@ -430,6 +444,24 @@ public final class DemoShots {
 		Thread.sleep(400);
 	}
 
+	/** Vault → Access scrolled to the named tokens, the reach map above their list. */
+	static void access(MainWindow window, Screens screens) throws Exception {
+		screens.settings("ACCESS");
+		Thread.sleep(1200);
+		tau.ui.settings.AccessPanel panel = Screens.find(window, tau.ui.settings.AccessPanel.class);
+		Screens.onEdt(() -> {
+			tau.ui.orbit.ReachMap map = Screens.find(window, tau.ui.orbit.ReachMap.class);
+			if (map != null && map.getParent() instanceof javax.swing.JComponent parent) {
+				java.awt.Rectangle r = javax.swing.SwingUtilities.convertRectangle(map.getParent(), map.getBounds(), parent);
+				r.y -= 60;
+				r.height += 260;
+				parent.scrollRectToVisible(r);
+			}
+			return null;
+		});
+		Thread.sleep(400);
+	}
+
 	/** Home with notes-sync's real refusal shown as the chat shows a refusal: the calm badge naming the permission. */
 	static void refused(MainWindow window, Screens screens, String refusal) throws Exception {
 		screens.home();
@@ -446,6 +478,20 @@ public final class DemoShots {
 	 * Takes the refusal row that {@link #refused} added back out of the Home
 	 * chat, so the Home shots show only what happened in that chat.
 	 */
+	/** Opens, or closes, every "N tool steps" list in the chat. */
+	static void toolSteps(MainWindow window, boolean open) throws Exception {
+		Screens.onEdt(() -> {
+			for (java.awt.Component c : Screens.allComponents(window.getRootPane())) {
+				if (!c.getClass().getName().equals("tau.ui.chat.ExpandableActivity") || !c.isShowing()) continue;
+				java.awt.Component first = ((java.awt.Container) c).getComponent(0);
+				if (first instanceof tau.ui.components.Disclosure d) d.setExpanded(open);
+			}
+			window.getRootPane().revalidate();
+			return null;
+		});
+		Thread.sleep(600);
+	}
+
 	static void dropRefusal(MainWindow window) throws Exception {
 		Screens.onEdt(() -> {
 			JComponent box = named(window, "problem");
@@ -466,6 +512,36 @@ public final class DemoShots {
 			if (name.equals(c.getName()) && c.isShowing() && c instanceof JComponent j) return j;
 		}
 		return null;
+	}
+
+	/**
+	 * The launch hero, drawn by the orbit's own painter from the seeded Agents
+	 * map, in this theme: orbit-hero-{mode}-{1200,2400}.png under site/. No
+	 * hand edits.
+	 */
+	static void stills(MainWindow window, Path out, String mode) throws Exception {
+		ScreenShots.onEdtGo(window, "AGENTS");
+		Thread.sleep(800);
+		tau.ui.orbit.RingMap map = Screens.find(window, tau.ui.orbit.RingMap.class);
+		if (map == null) throw new IllegalStateException("no Agents map to draw the stills from");
+		Path dir = out.resolve("site");
+		Files.createDirectories(dir);
+		tau.ui.orbit.OrbitPainter.Palette palette = "dark".equals(mode) ? tau.ui.orbit.OrbitPainter.Palette.DARK
+			: tau.ui.orbit.OrbitPainter.Palette.LIGHT;
+		for (int width : new int[] { 1200, 2400 }) {
+			java.awt.image.BufferedImage img = tau.ui.orbit.OrbitPainter.renderHero(width, palette, map.model(), map.colours());
+			javax.imageio.ImageIO.write(img, "png", dir.resolve("orbit-hero-" + mode + "-" + width + ".png").toFile());
+		}
+	}
+
+	/** Opens the Record with the current hour chosen on its strip, or with none. */
+	static void recordHour(MainWindow window, boolean chosen) throws Exception {
+		ScreenShots.onEdtGo(window, "RECORD");
+		tau.ui.record.RecordScreen record = Screens.find(window, tau.ui.record.RecordScreen.class);
+		if (record == null) return;
+		int hour = java.time.LocalTime.now().getHour();
+		javax.swing.SwingUtilities.invokeAndWait(() -> record.hours().choose(chosen ? hour : -1));
+		Thread.sleep(300);
 	}
 
 	/** The scroll pane holding {@code screen}'s table, header and all. */

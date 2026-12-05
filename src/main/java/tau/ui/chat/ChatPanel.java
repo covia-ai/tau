@@ -155,6 +155,20 @@ public final class ChatPanel extends JPanel {
 	private final tau.ui.orbit.OrbitBar orbit = new tau.ui.orbit.OrbitBar();
 	private java.util.function.Supplier<String> orbitOwner = () -> null;
 	private java.util.function.Supplier<String> orbitSelf = () -> null;
+	/** Each asked agent's state as the window knows it, for the tool steps' routes. */
+	private java.util.function.Function<tau.ui.orbit.Orbit.Node, tau.ui.orbit.OrbitPainter.State> orbitStates = n -> null;
+	/** Which agent each tool step asked, for its route in the steps list. */
+	private final ExpandableActivity.Asks asks = new ExpandableActivity.Asks() {
+		@Override
+		public tau.ui.orbit.Orbit.Node asked(SessionHistory.Step step) {
+			return tau.ui.orbit.Orbit.askedBy(step, orbitOwner.get(), orbitSelf.get());
+		}
+
+		@Override
+		public tau.ui.orbit.OrbitPainter.State state(tau.ui.orbit.Orbit.Node agent) {
+			return orbitStates.apply(agent);
+		}
+	};
 	/** Told the ids of your agents Tau is asking for help now, as a turn's steps start and finish. */
 	private java.util.function.Consumer<java.util.Set<String>> askingNow = ids -> {
 	};
@@ -483,7 +497,7 @@ public final class ChatPanel extends JPanel {
 		SessionHistory.Activity a = liveTurn.activity();
 		if (a == null) return;
 		if (liveChip == null) {
-			liveChip = new ExpandableActivity(a, column::revalidate, ta -> lastSelectedBubble = ta);
+			liveChip = new ExpandableActivity(a, column::revalidate, ta -> lastSelectedBubble = ta, asks);
 			liveRow = leftRow(liveChip);
 			column.add(liveRow, indexOf(thinkingRow));
 		} else {
@@ -510,6 +524,7 @@ public final class ChatPanel extends JPanel {
 	/** Each strip node's state as the window knows it (waiting on you, at work); read as the strip is drawn. */
 	public void orbitStates(java.util.function.Function<tau.ui.orbit.Orbit.Node, tau.ui.orbit.OrbitPainter.State> states) {
 		orbit.setStates(states);
+		orbitStates = states;
 	}
 
 	/** Where the window learns which of your agents Tau is asking for help now, for the Agents map. */
@@ -521,6 +536,16 @@ public final class ChatPanel extends JPanel {
 	/** Redraws the orbit strip, as when your agents' display names change. */
 	public void redrawOrbit() {
 		updateOrbit();
+		renamed(column);
+	}
+
+	/** Renames the tool steps' routes inside {@code c}. */
+	private static void renamed(Component c) {
+		if (c instanceof ExpandableActivity a) {
+			a.renamed();
+			return;
+		}
+		if (c instanceof java.awt.Container k) for (Component child : k.getComponents()) renamed(child);
 	}
 
 	/** Redraws the orbit strip from the transcript and the turn in flight. */
@@ -1555,7 +1580,7 @@ public final class ChatPanel extends JPanel {
 
 	/** An assistant-side, collapsed-by-default group of a turn's tool-use steps. */
 	private Component activityRow(SessionHistory.Activity a) {
-		return leftRow(new ExpandableActivity(a, column::revalidate, ta -> lastSelectedBubble = ta));
+		return leftRow(new ExpandableActivity(a, column::revalidate, ta -> lastSelectedBubble = ta, asks));
 	}
 
 	/** A row holding one of the assistant-side chips (tool activity, a compacted fold) at the left. */

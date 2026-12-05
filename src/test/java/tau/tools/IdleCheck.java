@@ -15,7 +15,7 @@ import tau.ui.onboarding.OnboardingWizard;
 /**
  * Idle cost with the window hidden: seeds the demo Home (so the orbit strip,
  * the room strip, the route line and the ring map all have nodes to draw),
- * shows each of those screens once, hides the window, and then samples the
+ * shows each of those screens once, then Jobs with its lanes, hides the window, and then samples the
  * process's CPU time for {@code seconds} (default 60). Test-only. Prints the
  * average share of one core, then does the same with the window minimised,
  * and fails when any orbit drawing is still fading, or the orbit clock still
@@ -70,6 +70,9 @@ public final class IdleCheck {
 		Thread.sleep(800);
 		screens.home();
 		Thread.sleep(800);
+		// Last, Jobs with its lanes: the window hides with the lanes on screen.
+		ScreenShots.onEdtGo(window, "JOBS");
+		Thread.sleep(1500);
 
 		SwingUtilities.invokeAndWait(() -> window.setVisible(false));
 		Thread.sleep(5000); // let start-up work and the last repaint settle
@@ -91,7 +94,7 @@ public final class IdleCheck {
 		java.util.List<String> fading = new java.util.ArrayList<>();
 		Screens.onEdt(() -> {
 			for (java.awt.Component c : Screens.allComponents(window.getRootPane())) {
-				for (String type : new String[] { "tau.ui.orbit.OrbitStrip", "tau.ui.orbit.RingMap" }) {
+				for (String type : new String[] { "tau.ui.orbit.OrbitStrip", "tau.ui.orbit.RingMap", "tau.ui.orbit.JobLanes" }) {
 					if (!c.getClass().getName().equals(type)) continue;
 					java.lang.reflect.Method f = c.getClass().getDeclaredMethod("fading");
 					f.setAccessible(true);

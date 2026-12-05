@@ -53,6 +53,8 @@ public final class Orbit {
 	private static volatile Map<String, String> names = Map.of();
 	/** Your main agent's (Tau's) colour key, or null. */
 	private static volatile String mainKey;
+	/** Your agents' colour keys in the sidebar's order. */
+	private static volatile List<String> order = List.of();
 
 	/**
 	 * Your agents as the sidebar lists them, so every drawing names an agent
@@ -65,15 +67,19 @@ public final class Orbit {
 	 */
 	public static boolean setAgents(String ownerDID, String mainId, List<tau.model.AgentRef> agents) {
 		Map<String, String> m = new java.util.HashMap<>();
+		List<String> keys = new java.util.ArrayList<>();
 		if (ownerDID != null && agents != null) {
 			for (tau.model.AgentRef a : agents) {
-				if (a.name() != null && !a.name().isBlank()) m.put(ownerDID + "/g/" + a.id(), a.name());
+				String key = ownerDID + "/g/" + a.id();
+				if (!keys.contains(key)) keys.add(key);
+				if (a.name() != null && !a.name().isBlank()) m.put(key, a.name());
 			}
 		}
 		String main = (ownerDID == null || mainId == null) ? null : ownerDID + "/g/" + mainId;
-		boolean changed = !m.equals(names) || !java.util.Objects.equals(main, mainKey);
+		boolean changed = !m.equals(names) || !java.util.Objects.equals(main, mainKey) || !keys.equals(order);
 		names = Map.copyOf(m);
 		mainKey = main;
+		order = List.copyOf(keys);
 		return changed;
 	}
 
@@ -81,6 +87,16 @@ public final class Orbit {
 	public static String nameOf(String key, String fallback) {
 		String n = (key == null) ? null : names.get(key);
 		return (n != null) ? n : fallback;
+	}
+
+	/** Your agents' colour keys in the order the sidebar lists them. */
+	public static List<String> agentKeys() {
+		return order;
+	}
+
+	/** Your main agent's (Tau's) colour key, or null. */
+	public static String mainKey() {
+		return mainKey;
 	}
 
 	/** Whether {@code n} is your main agent (Tau), drawn as the core and never as a planet. */
@@ -176,6 +192,11 @@ public final class Orbit {
 		String access = (n.token() != null) ? "via token " + n.token() : n.kind();
 		return new OrbitPainter.Planet(n.colourKey(), n.name(), kind, state, access, n.colourKey(), n.token(),
 			(refused == null || refused.isBlank()) ? null : refused);
+	}
+
+	/** The agent tool step {@code step} asked, or null when it asks none by name: the chat's tool-step routes draw only these. */
+	public static Node askedBy(SessionHistory.Step step, String ownerDID, String selfId) {
+		return asked(step, ownerDID, selfId);
 	}
 
 	/** The agent a tool step asked, or null when the step asks none by name. */

@@ -44,6 +44,21 @@ final class ExpandableActivity extends JPanel {
 	private static final int CHEVRON = 12;
 	private static final int DETAIL_LIMIT = 1000;
 
+	/**
+	 * Which agent a tool step asked, and how that agent stands now, so the
+	 * step can draw its route: null asks for plain rows.
+	 */
+	interface Asks {
+		/** The agent {@code step} asked by name, or null. */
+		tau.ui.orbit.Orbit.Node asked(SessionHistory.Step step);
+
+		/** How {@code agent} stands as the window knows it (waiting on you), or null. */
+		default tau.ui.orbit.OrbitPainter.State state(tau.ui.orbit.Orbit.Node agent) {
+			return null;
+		}
+	}
+
+	private final Asks asks;
 	private final Runnable onToggle;
 	private final Consumer<JTextArea> selectionSink;
 	private final JPanel body = Panels.column();
@@ -58,6 +73,12 @@ final class ExpandableActivity extends JPanel {
 	 *                      the panel's copy shortcut can pick it up
 	 */
 	ExpandableActivity(SessionHistory.Activity a, Runnable onToggle, Consumer<JTextArea> selectionSink) {
+		this(a, onToggle, selectionSink, null);
+	}
+
+	/** @param asks which agent each tool step asked, for its route; null for plain rows */
+	ExpandableActivity(SessionHistory.Activity a, Runnable onToggle, Consumer<JTextArea> selectionSink, Asks asks) {
+		this.asks = asks;
 		this.onToggle = onToggle;
 		this.selectionSink = selectionSink;
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
@@ -104,7 +125,137 @@ final class ExpandableActivity extends JPanel {
 	}
 
 	private Component row(SessionHistory.Step s) {
-		return s.tool() ? new ToolStep(s) : selectable(s.detail(), true);
+		if (!s.tool()) return selectable(s.detail(), true);
+		tau.ui.orbit.Orbit.Node asked = (asks != null) ? asks.asked(s) : null;
+		if (asked == null) return new ToolStep(s);
+		return new ToolStep(s, routeHeader(s, asked, asks.state(asked)));
+	}
+
+	/** Redraws the routes' names, as when your agents' display names change. */
+	void renamed() {
+		for (Component c : body.getComponents()) {
+			if (c instanceof ToolStep t && t.route != null) {
+				t.route.rename();
+				t.header().getAccessibleContext().setAccessibleName(t.route.sentence());
+			}
+		}
+	}
+
+	/**
+	 * A step's route header: Tau's core, a curve and the agent's planet, then
+	 * "Asked Scout" (with the token for one that came through a token), the
+	 * outcome on a second line, and the state's pill at the right. Its
+	 * accessible name is the sentence: "Asked Scout, waiting on you".
+	 */
+	static RouteHeader routeHeader(SessionHistory.Step s, tau.ui.orbit.Orbit.Node agent, tau.ui.orbit.OrbitPainter.State now) {
+		return new RouteHeader(s, agent, now);
+	}
+
+	/** The pill's words for a step that asked {@code agent}: never "answered" for a failure. */
+	static String pillWords(SessionHistory.Step s, tau.ui.orbit.OrbitPainter.State now) {
+		if (running(s) || s.error() && stillRunning(s.detail())) {
+			return (now == tau.ui.orbit.OrbitPainter.State.WAITING) ? "waiting on you" : "working";
+		}
+		if (s.error()) {
+			tau.ui.Problems.Problem p = (s.detail() == null) ? null : tau.ui.Problems.classify(s.detail());
+			if (p != null && p.kind() == tau.ui.Problems.Kind.REFUSED) {
+				return (p.ability() == null) ? "refused" : "refused: " + p.ability();
+			}
+			return "failed";
+		}
+		return "answered";
+	}
+
+	/** The outcome line under "Asked Scout": the result's first line, the refusal, or that it is still going. */
+	static String outcome(SessionHistory.Step s, tau.ui.orbit.OrbitPainter.State now) {
+		if (running(s) || s.error() && stillRunning(s.detail())) {
+			return (now == tau.ui.orbit.OrbitPainter.State.WAITING) ? "Waiting for your answer" : "Working on it";
+		}
+		if (s.error() && s.detail() != null) {
+			tau.ui.Problems.Problem p = tau.ui.Problems.classify(s.detail());
+			if (p.kind() == tau.ui.Problems.Kind.REFUSED) return p.what();
+		}
+		String text = said(s.detail());
+		text = tau.KeyShapes.mask(text.replaceAll("\\s+", " ").strip().replaceFirst("^[-*•]\\s+", ""));
+		return (text.length() > 90) ? text.substring(0, 89).strip() + "…" : text;
+	}
+
+	/** The words of a result: an agent's reply as its JSON carries it ("response", "output", "text"…), else the text itself. */
+	static String said(String result) {
+		if (result == null) return "";
+		String t = result.strip();
+		if (t.startsWith("{")) {
+			try {
+				String found = words(convex.core.lang.RT.ensureMap(convex.core.util.JSON.parse(t)), 0);
+				if (found != null) return found;
+			} catch (RuntimeException e) {
+				// not JSON after all: the text as it is
+			}
+		}
+		return t;
+	}
+
+	private static final String[] SAID = { "response", "output", "result", "answer", "text", "message", "content" };
+
+	private static String words(convex.core.data.AMap<?, ?> m, int depth) {
+		if (m == null || depth > 2) return null;
+		for (String k : SAID) {
+			convex.core.data.ACell v = m.get(convex.core.data.Strings.create(k));
+			if (v instanceof convex.core.data.AString str && !str.toString().isBlank()) return str.toString();
+			if (v instanceof convex.core.data.AMap<?, ?> inner) {
+				String w = words(inner, depth + 1);
+				if (w != null) return w;
+			}
+		}
+		return null;
+	}
+
+	/** The header of a step that asked an agent. */
+	@SuppressWarnings("serial")
+	static final class RouteHeader extends JPanel {
+		final tau.ui.orbit.Orbit.Node agent;
+		final tau.ui.orbit.StepRoute mark;
+		final JLabel who = new JLabel();
+		final JLabel what;
+		final tau.ui.orbit.StepRoute.Pill pill;
+
+		RouteHeader(SessionHistory.Step s, tau.ui.orbit.Orbit.Node agent, tau.ui.orbit.OrbitPainter.State now) {
+			super(new java.awt.BorderLayout(8, 0));
+			setOpaque(false);
+			this.agent = agent;
+			boolean going = running(s) || s.error() && stillRunning(s.detail());
+			String words = pillWords(s, now);
+			tau.ui.orbit.OrbitPainter.State drawn = !going ? (words.startsWith("refused")
+				? tau.ui.orbit.OrbitPainter.State.REFUSED : tau.ui.orbit.OrbitPainter.State.IDLE)
+				: (now == tau.ui.orbit.OrbitPainter.State.WAITING ? now : tau.ui.orbit.OrbitPainter.State.WORKING);
+			mark = new tau.ui.orbit.StepRoute(tau.ui.orbit.Orbit.planet(agent, drawn,
+				words.startsWith("refused: ") ? words.substring(9) : null), going);
+			add(mark, java.awt.BorderLayout.WEST);
+			JPanel text = Panels.column();
+			Styles.classes(who, Styles.SMALL, Styles.STRONG);
+			text.add(who);
+			what = Styles.classes(Labels.small(outcome(s, now)), Styles.SMALL, Styles.MUTED);
+			text.add(what);
+			add(text, java.awt.BorderLayout.CENTER);
+			pill = new tau.ui.orbit.StepRoute.Pill(words, "waiting on you".equals(words));
+			JPanel right = new JPanel(new java.awt.GridBagLayout());
+			right.setOpaque(false);
+			right.add(pill);
+			add(right, java.awt.BorderLayout.EAST);
+			rename();
+		}
+
+		/** The agent's display name as the sidebar gives it now. */
+		void rename() {
+			String name = tau.ui.orbit.Orbit.nameOf(agent.colourKey(), agent.name());
+			who.setText("Asked " + name + (agent.token() != null ? " · token " + agent.token() : ""));
+			getAccessibleContext().setAccessibleName(sentence());
+		}
+
+		/** The row read out: "Asked Scout, waiting on you". */
+		String sentence() {
+			return who.getText() + ", " + pill.text();
+		}
 	}
 
 	private static String summary(int toolCount) {
@@ -230,10 +381,18 @@ final class ExpandableActivity extends JPanel {
 	private final class ToolStep extends Disclosure {
 
 		private final SessionHistory.Step step;
+		/** Its route header, for a step that asked an agent; else null. */
+		final RouteHeader route;
 
 		ToolStep(SessionHistory.Step s) {
-			super(stepHeader(s), stepDetail(s), CHEVRON);
+			this(s, null);
+		}
+
+		ToolStep(SessionHistory.Step s, RouteHeader route) {
+			super(route != null ? route : stepHeader(s), stepDetail(s), CHEVRON);
 			this.step = s;
+			this.route = route;
+			if (route != null) header().getAccessibleContext().setAccessibleName(route.sentence());
 			compact();
 			onToggle(ExpandableActivity.this::relayout);
 			onPopup(this::menu);
