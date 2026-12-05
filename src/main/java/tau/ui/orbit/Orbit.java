@@ -49,6 +49,41 @@ public final class Orbit {
 	private Orbit() {
 	}
 
+	/** Each of your agents' display names by colour key ({@code <owner>/g/<id>}), as the sidebar names them. */
+	private static volatile Map<String, String> names = Map.of();
+	/** Your main agent's (Tau's) colour key, or null. */
+	private static volatile String mainKey;
+
+	/**
+	 * Your agents as the sidebar lists them, so every drawing names an agent
+	 * by its display name ("Scout", not its id "scout") and knows which one is
+	 * Tau.
+	 *
+	 * @param ownerDID the acting principal; null clears the names
+	 * @param mainId   your main agent's id, or null
+	 */
+	public static void setAgents(String ownerDID, String mainId, List<tau.model.AgentRef> agents) {
+		Map<String, String> m = new java.util.HashMap<>();
+		if (ownerDID != null && agents != null) {
+			for (tau.model.AgentRef a : agents) {
+				if (a.name() != null && !a.name().isBlank()) m.put(ownerDID + "/g/" + a.id(), a.name());
+			}
+		}
+		names = Map.copyOf(m);
+		mainKey = (ownerDID == null || mainId == null) ? null : ownerDID + "/g/" + mainId;
+	}
+
+	/** The display name for the agent with colour key {@code key}, or {@code fallback} when it has none. */
+	public static String nameOf(String key, String fallback) {
+		String n = (key == null) ? null : names.get(key);
+		return (n != null) ? n : fallback;
+	}
+
+	/** Whether {@code n} is your main agent (Tau), drawn as the core and never as a planet. */
+	public static boolean isMain(Node n) {
+		return n != null && mainKey != null && mainKey.equals(n.colourKey());
+	}
+
 	/**
 	 * The agents Tau asked for help in a chat: one node per agent named by an
 	 * agent request (or message, or chat) among the chat's own tool steps, in
@@ -181,7 +216,8 @@ public final class Orbit {
 		if (id.isBlank()) return null;
 		boolean yours = owner == null || owner.equals(ownerDID);
 		if (yours && id.equals(selfId)) return null;
-		return new Node(id, id, yours ? "your agent" : "another Home's agent", null, owner + "/g/" + id);
+		String key = owner + "/g/" + id;
+		return new Node(id, nameOf(key, id), yours ? "your agent" : "another Home's agent", null, key);
 	}
 
 	/**
@@ -202,7 +238,8 @@ public final class Orbit {
 			if (who.kind() == Who.Kind.AGENT && who.name().equals(selfId)) continue;
 			String key = (who.kind() == Who.Kind.AGENT) ? you + "/g/" + who.name() : who.key();
 			String token = (who.kind() == Who.Kind.OUTSIDE) ? p.via() : null;
-			nodes.putIfAbsent(key, new Node(who.name(), who.name(), who.kind().words, token, key));
+			String name = (who.kind() == Who.Kind.AGENT) ? nameOf(key, who.name()) : who.name();
+			nodes.putIfAbsent(key, new Node(who.name(), name, who.kind().words, token, key));
 		}
 		return List.copyOf(nodes.values());
 	}
@@ -232,7 +269,8 @@ public final class Orbit {
 			String from = r.from();
 			boolean yours = ownerDID != null && (from == null || from.equals(ownerDID) || from.startsWith(ownerDID + ":g:"));
 			String owner = yours ? ownerDID : (from != null && from.contains(":g:")) ? from.substring(0, from.indexOf(":g:")) : from;
-			return new Node(r.agent(), r.agent(), yours ? "your agent" : "agent", null, owner + "/g/" + r.agent());
+			String key = owner + "/g/" + r.agent();
+			return new Node(r.agent(), nameOf(key, r.agent()), yours ? "your agent" : "agent", null, key);
 		}
 		if (r.from() != null && !r.from().isBlank()) return new Node(r.from(), r.from(), "caller", null, r.from());
 		return null;

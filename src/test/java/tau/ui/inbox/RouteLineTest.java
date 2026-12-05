@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
@@ -44,6 +45,32 @@ class RouteLineTest {
 		var g = img.createGraphics();
 		card.route().paint(g);
 		g.dispose();
+	}
+
+	@Test
+	@org.junit.jupiter.api.parallel.ResourceLock("tau.ui.orbit.Orbit.names")
+	void tausOwnRequestDrawsTauOnceAsTheCoreAndNamesAskersAsTheSidebarDoes() {
+		try {
+			tau.ui.orbit.Orbit.setAgents(ME, "Tau",
+				List.of(new tau.model.AgentRef("Tau", "Tau"), new tau.model.AgentRef("scout", "Scout")));
+			Inbox.Request fromTau = new Inbox.Request("r2", ME + ":g:Tau", "Tau", "Demo outline", null, List.of(), "OPEN", 0, 0,
+				null, ME);
+			RequestCard tau = new RequestCard(withStatus(fromTau), NONE, true);
+			assertTrue(tau.route().askerIsTau(), "Tau's own request starts at the core");
+			Inbox.Request fromScout = new Inbox.Request("r3", ME + ":g:scout", "scout", "Pick a pull request", null, List.of(),
+				"OPEN", 0, 0, null, ME);
+			RequestCard scout = new RequestCard(withStatus(fromScout), NONE, true);
+			assertFalse(scout.route().askerIsTau());
+			assertEquals("Asked by Scout, your agent, waiting on you", scout.route().getAccessibleContext().getAccessibleName());
+			assertTrue(RequestForm.meta(withStatus(fromScout)).startsWith("Asked by Scout"), "the card's meta uses the display name");
+		} finally {
+			tau.ui.orbit.Orbit.setAgents(null, null, null);
+		}
+	}
+
+	static Inbox.Request withStatus(Inbox.Request r) {
+		return new Inbox.Request(r.id(), r.from(), r.agent(), r.title(), null, r.asks(), covia.grid.hitl.Hitl.OPEN.toString(), 0, 0,
+			null, ME);
 	}
 
 	@Test

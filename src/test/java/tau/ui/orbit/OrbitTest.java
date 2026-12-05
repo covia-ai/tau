@@ -133,6 +133,23 @@ class OrbitTest {
 	}
 
 	@Test
+	@org.junit.jupiter.api.parallel.ResourceLock("tau.ui.orbit.Orbit.names")
+	void everyDrawingNamesAnAgentAsTheSidebarDoes() {
+		try {
+			Orbit.setAgents(ME, "Tau", List.of(new tau.model.AgentRef("Tau", "Tau"), new tau.model.AgentRef("scout", "Scout")));
+			Orbit.Node asker = Orbit.asker(request(ME + ":g:scout", "scout"), ME);
+			assertEquals("Scout", asker.name(), "the display name, not the id");
+			assertEquals("scout", asker.id());
+			assertEquals("Scout", Orbit.agent("scout", ME, "Tau").name());
+			assertEquals("another", Orbit.agent("did:key:zThem/g/another", ME, "Tau").name(), "no display name: the id");
+			assertTrue(Orbit.isMain(Orbit.asker(request(ME + ":g:Tau", "Tau"), ME)), "Tau asking is the core");
+			assertFalse(Orbit.isMain(asker));
+		} finally {
+			Orbit.setAgents(null, null, null);
+		}
+	}
+
+	@Test
 	void aRequestWithNeitherAgentNorCallerHasNoAsker() {
 		assertNull(Orbit.asker(request(null, null), ME));
 		assertNull(Orbit.asker(null, ME));

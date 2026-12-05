@@ -1063,6 +1063,8 @@ public final class MainWindow extends JFrame {
 
 	/** Replace the agents pane's list, highlighting the current agent; {@code defaultId} is the standard agent. */
 	public void setAgents(List<tau.model.AgentRef> agents, String selectedId, String defaultId) {
+		// Before anything redraws, so every drawing names agents as the sidebar does.
+		tau.ui.orbit.Orbit.setAgents(app.actingPrincipal(), defaultId, agents);
 		agentList.setAgents(agents, selectedId, defaultId);
 		lastAgents = List.copyOf(agents);
 		lastDefaultAgent = defaultId;
