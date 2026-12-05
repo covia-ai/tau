@@ -90,6 +90,39 @@ class RingMapTest {
 	}
 
 	@Test
+	void besideTheMapALongAccessCellStaysWhole() throws Exception {
+		Row writer = new Row("writer", "writer", Kind.OUTSIDE_MCP, "A local client", "Token active",
+			"Collaborate · Posts in rooms and reads your workspace", null);
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			screen.setRows(List.of(tau, scribe, relay, writer), "Tau");
+			int beside = UIScale.scale(AgentsScreen.RING_BESIDE);
+			int need = Math.max(screen.tableNeed(), UIScale.scale(ShellLayout.MAIN_FLOOR));
+			for (int extra : new int[] { 0, 200, 600 }) {
+				screen.setSize(need + beside + extra, 600);
+				screen.dispatchEvent(new java.awt.event.ComponentEvent(screen, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+				assertTrue(screen.ringShown());
+				layOut(screen);
+				javax.swing.JTable t = JTableAccess.table(screen);
+				for (int c = 0; c < t.getColumnCount(); c++) {
+					int width = t.getColumnModel().getColumn(c).getWidth();
+					for (int r = 0; r < t.getRowCount(); r++) {
+						int cell = t.prepareRenderer(t.getCellRenderer(r, c), r, c).getPreferredSize().width;
+						assertTrue(width >= cell, "column " + c + " row " + r + " is " + width + " wide for a " + cell
+							+ " cell, at " + extra + " spare");
+					}
+				}
+			}
+		});
+	}
+
+	private static void layOut(java.awt.Container c) {
+		c.doLayout();
+		for (java.awt.Component k : c.getComponents()) {
+			if (k instanceof java.awt.Container kc) layOut(kc);
+		}
+	}
+
+	@Test
 	void withNobodyButTauTheMapHides() throws Exception {
 		javax.swing.SwingUtilities.invokeAndWait(() -> {
 			screen.setSize(1400, 800);
@@ -153,6 +186,15 @@ class RingMapTest {
 
 	/** Reads the roster table's selection. */
 	static final class JTableAccess {
+		static javax.swing.JTable table(AgentsScreen screen) {
+			try {
+				var f = AgentsScreen.class.getDeclaredField("table");
+				f.setAccessible(true);
+				return (javax.swing.JTable) f.get(screen);
+			} catch (ReflectiveOperationException e) {
+				throw new AssertionError(e);
+			}
+		}
 		static void assertSelected(AgentsScreen screen, String id) {
 			try {
 				var f = AgentsScreen.class.getDeclaredField("table");
