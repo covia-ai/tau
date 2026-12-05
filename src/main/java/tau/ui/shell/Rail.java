@@ -337,8 +337,10 @@ public final class Rail extends JPanel {
 				FlatUIUtils.setRenderingHints(g2);
 				int inset = UIScale.scale(8), w = getWidth() - 2 * inset, h = getHeight();
 				if (isSelected()) {
-					g2.setColor(Theme.sidebarSelected());
-					g2.fill(FlatUIUtils.createComponentRectangle(inset, 0, w, h, UIScale.scale(16f)));
+					if (Theme.sidebarSelectedFilled()) {
+						g2.setColor(Theme.sidebarSelected());
+						g2.fill(FlatUIUtils.createComponentRectangle(inset, 0, w, h, UIScale.scale(16f)));
+					}
 					g2.setColor(Theme.sidebarBar());
 					g2.fillRect(inset, UIScale.scale(6), UIScale.scale(3), h - UIScale.scale(12));
 				} else if (getModel().isRollover() || (hasFocus() && keyboardFocus)) {

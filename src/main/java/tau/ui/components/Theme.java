@@ -22,10 +22,13 @@ public final class Theme {
 	private Theme() {
 	}
 
-	/** The Tau accent ({@code @accentColor}). */
+	/** The Tau accent ({@code @accentColor}): Tau sky by default. */
 	public static Color accent() {
-		return FlatUIUtils.getUIColor("Component.accentColor", 0x6B46C1);
+		return FlatUIUtils.getUIColor("Component.accentColor", 0x72C0FD);
 	}
+
+	/** Dark ink for text on a pale fill: the night ground of Tau Dark. */
+	public static final Color INK = new Color(0x0E1322);
 
 	/** The contrast white text reaches on {@link #accentDark}: WCAG's AAA for body text. */
 	public static final double AAA_CONTRAST = 7.0;
@@ -244,19 +247,78 @@ public final class Theme {
 	}
 
 	/**
-	 * The primary button's fill: the accent, darkened only until white reads on
-	 * it at the {@linkplain #textContrast text contrast}, so Tau's Royal Purple
-	 * fills as it is at AA (6.4:1) and any accent an owner chooses still passes.
+	 * The primary button's fill: the accent itself wherever dark ink or white
+	 * reads on it at the {@linkplain #textContrast text contrast}, so Tau sky
+	 * fills as it is with dark ink (9.4:1); else darkened until white reads.
 	 */
 	public static Color primaryFill() {
-		return darkenFor(accent(), Color.WHITE, textContrast());
+		Color put = UIManager.getColor("Tau.primary.background");
+		return (put != null) ? put : primary(accent(), textContrast()).fill();
+	}
+
+	/** The primary button's text on {@link #primaryFill}. */
+	public static Color primaryText() {
+		Color put = UIManager.getColor("Tau.primary.foreground");
+		return (put != null) ? put : primary(accent(), textContrast()).text();
+	}
+
+	/**
+	 * A primary button's colours: its fill, its text, and the fills under the
+	 * pointer and while pressed, each of which the text reads on.
+	 */
+	public record Primary(Color fill, Color text, Color hover, Color pressed) {
+	}
+
+	/**
+	 * The primary colours for {@code accent} at {@code contrast}:1. The fill
+	 * stays the accent: dark {@link #INK} on it when that reads, else white
+	 * when that reads, else the accent darkened until white reads (a mid-tone
+	 * accent neither reads on). Hover is a step lighter and pressed a step
+	 * darker, each brought back towards the fill as far as the text needs.
+	 */
+	public static Primary primary(Color accent, double contrast) {
+		Color fill = accent;
+		Color text;
+		if (contrast(INK, accent) >= contrast) text = INK;
+		else if (contrast(Color.WHITE, accent) >= contrast) text = Color.WHITE;
+		else {
+			text = Color.WHITE;
+			fill = darkenFor(accent, Color.WHITE, contrast);
+		}
+		Color hover = keepReadable(ColorFunctions.lighten(fill, 0.05f), fill, text, contrast);
+		Color pressed = keepReadable(ColorFunctions.darken(fill, 0.05f), fill, text, contrast);
+		return new Primary(fill, text, hover, pressed);
+	}
+
+	/** {@code shade} moved back towards {@code fill} a step at a time until {@code text} reads on it, or it is the fill. */
+	private static Color keepReadable(Color shade, Color fill, Color text, double contrast) {
+		Color c = shade;
+		for (int i = 1; i <= 20 && contrast(text, c) < contrast; i++) c = blend(shade, fill, i / 20f);
+		return c;
+	}
+
+	/**
+	 * The accent as an edge: the active sidebar bar, the selected check and
+	 * radio marks, the tab underline, the primary button's outline. The accent
+	 * moved in lightness until it reaches {@value #NON_TEXT_CONTRAST}:1 on every
+	 * ground (sky on night, deep sky on white). Put into the defaults by the
+	 * look-and-feel setup.
+	 */
+	public static Color accentEdge() {
+		Color put = UIManager.getColor("Tau.accent.edge");
+		return (put != null) ? put : readableOn(accent(), NON_TEXT_CONTRAST, panel());
+	}
+
+	/** The text, dark ink or white, that reads better on {@code fill}. */
+	public static Color textOn(Color fill) {
+		return (contrast(INK, fill) >= contrast(Color.WHITE, fill)) ? INK : Color.WHITE;
 	}
 
 	// ---- Tau roles: set by Tau Dark and Tau Light, derived on other themes (FlatLaf.properties) ----
 
-	/** Cerulean: outlines, link underlines, focus, the active tab, connections. */
+	/** Legacy alias of {@link #accentEdge}: outlines, connections. */
 	public static Color blue() {
-		return FlatUIUtils.getUIColor("Tau.blue", 0x4A90E2);
+		return FlatUIUtils.getUIColor("Tau.blue", 0x72C0FD);
 	}
 
 	/** The sidebar's ground: gold 100 on Light, sunken navy on Dark. */
@@ -264,12 +326,21 @@ public final class Theme {
 		return FlatUIUtils.getUIColor("Tau.sidebar.background", panel());
 	}
 
-	/** Behind the sidebar's active item. */
+	/**
+	 * Behind the sidebar's active item, as it shows over the sidebar: on Tau's
+	 * own themes the sidebar itself, the active item being its edge and bold text.
+	 */
 	public static Color sidebarSelected() {
-		return FlatUIUtils.getUIColor("Tau.sidebar.selectedBackground", surface());
+		return over(FlatUIUtils.getUIColor("Tau.sidebar.selectedBackground", surface()), sidebar());
 	}
 
-	/** The 3 px bar beside the sidebar's active item. */
+	/** Whether the sidebar's active item paints a ground of its own. */
+	public static boolean sidebarSelectedFilled() {
+		Color c = UIManager.getColor("Tau.sidebar.selectedBackground");
+		return c != null && c.getAlpha() > 0;
+	}
+
+	/** The 3 px bar beside the sidebar's active item: the accent edge. */
 	public static Color sidebarBar() {
 		return FlatUIUtils.getUIColor("Tau.sidebar.selectedBar", accent());
 	}
@@ -292,10 +363,10 @@ public final class Theme {
 	/** The card radius as a FlatLaf arc (twice the radius). */
 	public static int cardArc() {
 		int arc = UIManager.getInt("Tau.card.arc");
-		return (arc > 0) ? arc : 24;
+		return (arc > 0) ? arc : 20;
 	}
 
-	/** Link text: Royal Purple on Light, #B79BF0 on Dark. Never on amber. */
+	/** Link text: deep sky on Light, light sky on Dark. Never on amber. */
 	public static Color link() {
 		return FlatUIUtils.getUIColor("Tau.link", accentText());
 	}
@@ -310,7 +381,7 @@ public final class Theme {
 		return FlatUIUtils.getUIColor("Tau.yours", 0xF2AE30);
 	}
 
-	/** The local node in the Constellation: Royal Purple on Light, amber on Dark. */
+	/** The local node in the Constellation: deep sky on Light, amber on Dark. */
 	public static Color localNode() {
 		return FlatUIUtils.getUIColor("Tau.localNode", accent());
 	}
@@ -330,9 +401,9 @@ public final class Theme {
 		return FlatUIUtils.getUIColor("Tau.countPill.foreground", 0xFFFFFF);
 	}
 
-	/** The character's floor shadow: a soft violet glow under the figure. */
+	/** The character's floor shadow: a soft sky glow under the figure. */
 	public static Color characterShadow() {
-		return FlatUIUtils.getUIColor("Tau.character.shadow", 0x7B5CF0);
+		return FlatUIUtils.getUIColor("Tau.character.shadow", 0x3D8FD9);
 	}
 
 	/** The character's floor shadow while it waits on you: the waiting amber. */
@@ -347,7 +418,7 @@ public final class Theme {
 
 	/** The glow a spark fades out through around its core. */
 	public static Color sparkGlow() {
-		return FlatUIUtils.getUIColor("Tau.spark.glow", 0xC8BAFF);
+		return FlatUIUtils.getUIColor("Tau.spark.glow", 0xBDE3FF);
 	}
 
 	/** {@code base} moved {@code amount} (0–1) of the way towards {@code towards}. */

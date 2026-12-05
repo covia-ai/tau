@@ -49,7 +49,7 @@ import tau.ui.components.Theme;
  * {@code src/main/resources/tau/ui/FlatLaf.properties}, which FlatLaf
  * loads after any theme's own defaults. On FlatLaf's core themes the accent is
  * the theme variable {@code @accentColor}, handed over as a global extra
- * default: Tau's purple, or the colour chosen in Settings. Themes in
+ * default: Tau sky, or the colour chosen in Settings. Themes in
  * the IntelliJ format bring their own accent, as in FlatLaf's demo. Colours are
  * read back through {@link tau.ui.components.Theme}.
  */
@@ -91,8 +91,8 @@ public final class LAF {
 	public static final String FLAT_DARK = "flat-dark";
 	public static final String FLAT_LIGHT = "flat-light";
 
-	/** Tau's accent, Royal Purple: the core themes' default until another is chosen. */
-	public static final String TAU_ACCENT = "#6B46C1";
+	/** Tau's accent, Tau sky (the start of the τ mark's gradient): the core themes' default until another is chosen. */
+	public static final String TAU_ACCENT = "#72C0FD";
 
 	/** The package FlatLaf searches for Tau's {@code *.properties} UI defaults. */
 	private static final String DEFAULTS_PACKAGE = "tau.ui";
@@ -326,12 +326,13 @@ public final class LAF {
 		Color accent = Theme.accent();
 		Color dark = Theme.accentDark();
 		Color strongest = ColorFunctions.fade(accent, 0.22f);
+		boolean tauOwn = current != null && GROUP_TAU.equals(current.group()) && accent.equals(Color.decode(TAU_ACCENT));
 		// The accent as text — links, headings, the tinted button — read the same way, on the
 		// tinted button's tint; that tint, the selected navigation's and the accent badge's
-		// fade where the text can go no further. On Tau's own themes with Tau's own purple it
-		// starts from the theme's link colour (#B79BF0 on navy, Royal Purple on white).
+		// fade where the text can go no further. On Tau's own themes with Tau's own sky it
+		// starts from the theme's link colour (light sky on night, deep sky on white).
 		Color start = accent;
-		if (current != null && GROUP_TAU.equals(current.group()) && accent.equals(Color.decode(TAU_ACCENT))) {
+		if (tauOwn) {
 			Color link = defaults.getColor("Tau.link");
 			if (link != null) start = link;
 		}
@@ -343,18 +344,59 @@ public final class LAF {
 		defaults.put("ToggleButton.toolbar.selectedBackground", tinted);
 		defaults.put("Tau.accent.dark", dark);
 		defaults.put("Tau.accent.text", accentText);
-		// The primary button: white on the accent, darkened only until white reads on it;
-		// hover a step lighter, pressed a step darker.
-		Color fill = Theme.primaryFill();
-		defaults.put("Tau.primary.background", fill);
-		defaults.put("Tau.primary.hoverBackground", ColorFunctions.lighten(fill, 0.05f));
-		defaults.put("Tau.primary.pressedBackground", ColorFunctions.darken(fill, 0.06f));
-		// The tinted button: the accent as text on its faint tint, the tint deepening under the pointer.
+		// The accent as an edge, 3:1 on the panel, cards and the sidebar: the active sidebar bar, the
+		// selected check and radio marks, the tab underline, the secondary button's outline and the
+		// primary's. On Tau's own themes with Tau's own sky it starts from the theme's own edge.
+		Color edgeStart = accent;
+		if (tauOwn) {
+			Color pinned = defaults.getColor("Tau.accent.edge");
+			if (pinned != null) edgeStart = pinned;
+		}
+		Color sidebar = defaults.getColor("Tau.sidebar.background");
+		Color edge = Theme.readableOn(edgeStart, Theme.NON_TEXT_CONTRAST, panel, surface, Theme.card(),
+			(sidebar != null) ? sidebar : panel);
+		defaults.put("Tau.accent.edge", edge);
+		defaults.put("Tau.blue", edge);
+		defaults.put("Tau.sidebar.selectedBar", edge);
+		defaults.put("TabbedPane.underlineColor", edge);
+		for (String icon : List.of("CheckBox.icon.", "RadioButton.icon.")) {
+			defaults.put(icon + "selectedBorderColor", edge);
+			defaults.put(icon + "checkmarkColor", edge);
+		}
+		// The primary button: the accent itself, with dark ink on it where that reads (Tau sky,
+		// 9.4:1), else white, else darkened until white reads; hover a step lighter, pressed a
+		// step darker, the text reading on each.
+		Theme.Primary primary = Theme.primary(accent, target);
+		defaults.put("Tau.primary.background", primary.fill());
+		defaults.put("Tau.primary.foreground", primary.text());
+		defaults.put("Tau.primary.hoverBackground", primary.hover());
+		defaults.put("Tau.primary.pressedBackground", primary.pressed());
+		// FlatLaf's own accent-filled controls take the same rule: a default button filled with the
+		// accent (the dark themes') takes the primary's colours, and its text and the count pill's
+		// read on their fills whatever the accent.
+		if (accent.equals(defaults.getColor("Button.default.background"))) {
+			defaults.put("Button.default.background", primary.fill());
+			defaults.put("Button.default.focusedBackground", primary.fill());
+			defaults.put("Button.default.hoverBackground", primary.hover());
+			defaults.put("Button.default.pressedBackground", primary.pressed());
+			defaults.put("Button.default.foreground", primary.text());
+		}
+		readableText(defaults, "Button.default.foreground", "Button.default.background", target);
+		readableText(defaults, "Tau.countPill.foreground", "Tau.countPill.background", target);
+		// The tinted button: the accent text on its faint tint, the tint deepening under the pointer.
 		float rest = tinted.getAlpha() / 255f;
 		defaults.put("Tau.tinted.foreground", accentText);
 		defaults.put("Tau.tinted.background", tinted);
 		defaults.put("Tau.tinted.hoverBackground", ColorFunctions.fade(accent, rest + 0.08f));
 		defaults.put("Tau.tinted.pressedBackground", ColorFunctions.fade(accent, rest + 0.16f));
+	}
+
+	/** The text at {@code textKey}, where it does not read on the opaque fill at {@code fillKey}: dark ink or white, whichever reads better. */
+	private static void readableText(UIDefaults defaults, String textKey, String fillKey, double contrast) {
+		Color fill = defaults.getColor(fillKey);
+		Color text = defaults.getColor(textKey);
+		if (fill == null || fill.getAlpha() < 255) return;
+		if (text == null || Theme.contrast(text, fill) < contrast) defaults.put(textKey, Theme.textOn(fill));
 	}
 
 	/**

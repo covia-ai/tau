@@ -415,7 +415,7 @@ final class SolarMap extends JComponent {
 
 	/**
 	 * The local node, whoever you are acting as and your own venue, wears the
-	 * theme's local-node colour (Royal Purple on Light, amber on Dark); your
+	 * theme's local-node colour (deep sky on Light, amber on Dark); your
 	 * main assistant wears the brand colour; anything else is coloured by its DID.
 	 */
 	Color colourOf(Node n) {
@@ -1210,7 +1210,7 @@ final class SolarMap extends JComponent {
 		if (!focus) for (Rectangle2D other : labelled) if (other.intersects(box)) return;
 		labelled.add(box);
 		// The name of whoever you are acting as in the local node's colour (amber on
-		// Dark, Royal Purple on Light); everyone else's in the map's ink.
+		// Dark, deep sky on Light); everyone else's in the map's ink.
 		boolean you = n.did().equals(acting);
 		centred(g, name, pl.x(), y, fade(you ? Theme.localNode() : ink(), Math.min(1f, 0.85f * alpha + (focus ? 0.13f : 0))));
 		if (sub != null) {

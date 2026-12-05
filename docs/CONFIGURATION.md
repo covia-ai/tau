@@ -137,7 +137,7 @@ key derivation is also unchanged ([SECURITY.md](SECURITY.md)).
 
 `"dark"` (default) or `"light"`: the mode to start in, in Tau's own theme for
 that mode: Tau Dark (the navy field) or Tau Light (the gold-ground system),
-both with Tau's Royal Purple accent. *Settings → Theme* has the Light/Dark
+both with Tau's sky accent (#72C0FD, the start of the τ mark's gradient). *Settings → Theme* has the Light/Dark
 switch, and under it the themes of that mode on offer: Tau's own first, then
 FlatLaf's, the IntelliJ theme pack (Dracula, Nord, One Dark, Solarized, …) and
 any `.theme.json` in the same format you drop into `themes/` beside this file
@@ -148,7 +148,7 @@ are remembered in `prefs.properties` (`ui.mode`, which may also be `system`
 to follow the operating system's dark or light setting, `ui.theme.dark`,
 `ui.theme.light`, and `ui.accent` as `#RRGGBB`), which then take precedence
 over this key; delete those lines to return to the file's setting and Tau's
-purple. A remembered choice of FlatLaf's plain Dark or Light is kept.
+sky. A remembered choice of FlatLaf's plain Dark or Light is kept.
 Whatever the theme, Tau's own text colours — secondary text, links and the
 accent as text, and its red, green and orange — are made lighter or darker
 until they read at WCAG AA (4.5:1) on the theme's background and cards, and
