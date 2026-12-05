@@ -35,6 +35,21 @@ class PlanStateTest {
 	}
 
 	@Test
+	void signingUpWhenThisTauAlreadyHasAPlanRestoresItAndOpensNoCheckout() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/link/start", 409,
+				"{\"error\":{\"code\":\"plan_already_active\",\"message\":\"plan_already_active: x\"}}");
+			stub.answer("/v1/link/restore", 200,
+				"{\"state\":\"active\",\"planKey\":\"tpk_0123456789abcdef0123456789abcdef\",\"plan\":" + PlanStub.status("active", 5) + "}");
+			PlanStub.Memory mem = new PlanStub.Memory();
+			PlanState st = state(stub, true, mem);
+			assertNull(st.startLink(), "no checkout to open");
+			assertEquals(PlanState.Phase.LINKED, st.phase());
+			assertEquals("tpk_0123456789abcdef0123456789abcdef", mem.key);
+		}
+	}
+
+	@Test
 	void aSignUpEndsWithTheKeyInTheSecretsAndNothingElseKept() throws Exception {
 		try (PlanStub stub = new PlanStub()) {
 			stub.answer("/v1/link/start", 200,
