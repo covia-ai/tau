@@ -214,6 +214,7 @@ public final class DemoShots {
 		shots.put("home", () -> {
 			screens.home();
 			yourModel(window);
+			dropRefusal(window);
 		});
 		shots.put("room", () -> screens.room("launch-week"));
 		shots.put("inbox", screens::inbox);
@@ -426,6 +427,23 @@ public final class DemoShots {
 			return null;
 		});
 		Thread.sleep(800);
+	}
+
+	/**
+	 * Takes the refusal row that {@link #refused} added back out of the Home
+	 * chat, so the Home shots show only what happened in that chat.
+	 */
+	static void dropRefusal(MainWindow window) throws Exception {
+		Screens.onEdt(() -> {
+			JComponent box = named(window, "problem");
+			if (box != null && box.getParent() instanceof JComponent row && row.getParent() instanceof JComponent column) {
+				column.remove(row);
+				column.revalidate();
+				column.repaint();
+			}
+			return null;
+		});
+		Thread.sleep(300);
 	}
 
 	// ---- finding things ----

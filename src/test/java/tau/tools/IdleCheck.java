@@ -89,11 +89,34 @@ public final class IdleCheck {
 
 		com.sun.management.OperatingSystemMXBean os = (com.sun.management.OperatingSystemMXBean) ManagementFactory
 			.getOperatingSystemMXBean();
+		java.lang.management.ThreadMXBean threads = ManagementFactory.getThreadMXBean();
+		java.util.Map<Long, Long> before = new java.util.HashMap<>();
+		for (long id : threads.getAllThreadIds()) before.put(id, threads.getThreadCpuTime(id));
 		long cpu0 = os.getProcessCpuTime(), t0 = System.nanoTime();
 		Thread.sleep(seconds * 1000L);
 		long cpu = os.getProcessCpuTime() - cpu0, wall = System.nanoTime() - t0;
 		System.out.printf(java.util.Locale.ROOT, "IDLE window hidden %d s: %.2f%% of one core (%.0f ms CPU)%n", seconds,
 			100.0 * cpu / wall, cpu / 1e6);
+		// Where it went: the busiest threads, and the UI's own (event and timer) threads.
+		java.util.List<long[]> used = new java.util.ArrayList<>();
+		long ui = 0;
+		for (long id : threads.getAllThreadIds()) {
+			long now = threads.getThreadCpuTime(id);
+			if (now < 0) continue;
+			long d = now - before.getOrDefault(id, 0L);
+			java.lang.management.ThreadInfo info = threads.getThreadInfo(id);
+			if (info == null) continue;
+			String name = info.getThreadName();
+			if (name.startsWith("AWT-EventQueue") || name.startsWith("TimerQueue") || name.startsWith("Java2D")) ui += d;
+			used.add(new long[] { id, d });
+		}
+		used.sort((a, b) -> Long.compare(b[1], a[1]));
+		System.out.printf(java.util.Locale.ROOT, "IDLE UI threads (event, timer, Java2D): %.0f ms CPU%n", ui / 1e6);
+		for (int i = 0; i < Math.min(8, used.size()); i++) {
+			java.lang.management.ThreadInfo info = threads.getThreadInfo(used.get(i)[0]);
+			System.out.printf(java.util.Locale.ROOT, "IDLE   %6.0f ms  %s%n", used.get(i)[1] / 1e6,
+				info == null ? "?" : info.getThreadName());
+		}
 		System.out.println("IDLE no orbit drawing fading: true");
 	}
 }
