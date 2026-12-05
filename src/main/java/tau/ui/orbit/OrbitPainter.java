@@ -230,6 +230,20 @@ public final class OrbitPainter {
 				Theme.readableOn(colour("Component.borderColor", d.suspended), Theme.NON_TEXT_CONTRAST, field), focus, d.coreInk);
 		}
 
+		/**
+		 * These colours on {@code ground} in place of the orbit's own field: the
+		 * strip and the route line sit on the screen behind them, so their text,
+		 * caption, and marks are moved until they read there.
+		 */
+		public Palette onGround(Color ground) {
+			if (ground == null) return this;
+			Color g = new Color(ground.getRGB());
+			return new Palette(dark, g, g, ring, core, coreLight, glow, alpha(g, labelPlate.getAlpha() / 255f), false,
+				Theme.readableOn(ink, Theme.AA_CONTRAST, g), Theme.readableOn(muted, Theme.AA_CONTRAST, g), amber, amberInk,
+				Theme.readableOn(refused, Theme.NON_TEXT_CONTRAST, g), Theme.readableOn(suspended, Theme.NON_TEXT_CONTRAST, g),
+				Theme.readableOn(focus, Theme.NON_TEXT_CONTRAST, g), coreInk);
+		}
+
 		private static Color colour(String key, Color fallback) {
 			Color c = UIManager.getColor(key);
 			return (c != null) ? c : fallback;
@@ -274,6 +288,11 @@ public final class OrbitPainter {
 		public static Style band(Palette p, double radius, double height, boolean motion) {
 			double tilt = Math.min(0.60, (height / 2 - 19) / (0.98 * radius));
 			return new Style(p, tilt, radius, 18, 0.9, Labels.FOCUS_ONLY, motion, true, true, null);
+		}
+
+		/** The strip on Home and in rooms, and the route line: no field, no drift, labels by name and state. */
+		public static Style strip(Palette p, boolean motion) {
+			return new Style(p, 1, 0, 16, 1, Labels.AUTO, motion, false, false, null);
 		}
 
 		public Style withColours(Function<String, Color> c) {
@@ -341,6 +360,136 @@ public final class OrbitPainter {
 		} finally {
 			g.dispose();
 		}
+	}
+
+	/**
+	 * Paints the strip into {@code bounds}: Tau at the left, then each planet
+	 * along a gentle curve from it, light travelling on the curve to an agent
+	 * Tau is asking, each planet's name under it and its state's words under
+	 * that, and "+N" beyond {@link OrbitLayout#STRIP_MOST}.
+	 *
+	 * @param alpha each planet's opacity by id, for one that is fading in
+	 * @param focus the keyboard's planet, ringed; or null
+	 */
+	public static OrbitLayout.Frame paintStrip(Graphics2D g0, Rectangle2D bounds, Model m, Style s, double t, String focus,
+			Function<String, Float> alpha) {
+		Graphics2D g = (Graphics2D) g0.create();
+		try {
+			hints(g);
+			OrbitLayout.Frame f = OrbitLayout.strip(m, bounds, measurer(g));
+			Palette p = s.palette();
+			for (int i = 0; i < f.placed().size(); i++) {
+				OrbitLayout.Placed q = f.placed().get(i);
+				Route route = null;
+				for (Route r : m.routes()) if (r.to().equals(q.planet().id())) route = r;
+				Point2D.Double bend = new Point2D.Double(0, -22 - i * 4);
+				compose(g, alpha.apply(q.planet().id()));
+				double startX = f.cx() + f.core() + 1;
+				if (route != null) {
+					comet(g, startX, f.cy(), q.x() - q.r() - 2, q.y(), bend, progress(route, s, t), p, 1);
+				} else {
+					g.setColor(Theme.readableOn(p.ring(), 1.6, p.field()));
+					g.setStroke(q.planet().kind() == Kind.CLIENT ? dashes(1.5f, 4f, 4f) : new BasicStroke(1.5f));
+					double ex = q.x() - q.r() - 2;
+					g.draw(new QuadCurve2D.Double(startX, f.cy(), (startX + ex) / 2, f.cy() + bend.getY(), ex, q.y()));
+				}
+			}
+			compose(g, 1f);
+			core(g, f.cx(), f.cy(), f.core(), p, Double.NaN);
+			g.setFont(captionFont());
+			FontMetrics fm = g.getFontMetrics();
+			g.setColor(p.muted());
+			g.drawString("Tau", (float) (f.cx() - fm.getStringBounds("Tau", g).getWidth() / 2), (float) (f.cy() + f.core() + 4 + fm.getAscent()));
+			for (OrbitLayout.Placed q : f.placed()) {
+				compose(g, alpha.apply(q.planet().id()));
+				planet(g, q, s, t);
+			}
+			for (OrbitLayout.Label l : f.labels()) {
+				compose(g, alpha.apply(l.id()));
+				label(g, l, p);
+			}
+			compose(g, 1f);
+			for (OrbitLayout.More more : f.more()) {
+				g.setFont(captionFont());
+				g.setColor(p.muted());
+				g.drawString("+" + more.count(), (float) more.box().getX(), (float) (more.box().getCenterY() + 4));
+			}
+			if (focus != null) {
+				OrbitLayout.Placed q = f.placed(focus);
+				if (q != null) focusRing(g, q.x(), q.y(), q.r() + 4, p);
+			}
+			return f;
+		} finally {
+			g.dispose();
+		}
+	}
+
+	private static void compose(Graphics2D g, Float a) {
+		float v = (a == null) ? 1f : Math.max(0f, Math.min(1f, a));
+		g.setComposite(AlphaComposite.SrcOver.derive(v));
+	}
+
+	/**
+	 * Paints a request's route: the asker's planet at the left, a curve, and
+	 * Tau's core at the right for you, wearing the amber ring while the request
+	 * is open; light travels the curve once, {@code since} the card appeared,
+	 * then rests. The question sits in a pill midway when there is room.
+	 */
+	public static void paintRoute(Graphics2D g0, Rectangle2D b, Planet asker, String question, boolean open, Style s, double t,
+			double since) {
+		Graphics2D g = (Graphics2D) g0.create();
+		try {
+			hints(g);
+			Palette p = s.palette();
+			double y = b.getY() + 16, x0 = b.getX() + 14, coreR = 13, x1 = b.getMaxX() - coreR - 9;
+			OrbitLayout.Placed q = new OrbitLayout.Placed(asker, x0, y, OrbitLayout.baseRadius(asker), 1, 0);
+			comet(g, x0 + q.r() + 2, y, x1 - coreR - 2, y, new Point2D.Double(0, -14), progress(new Route(asker.id(), since, true), s, t),
+				p, 1);
+			planet(g, q, s, t);
+			core(g, x1, y, coreR, p, Double.NaN);
+			if (open) {
+				g.setColor(p.amber());
+				g.setStroke(new BasicStroke(2.5f));
+				g.draw(circle(x1, y, coreR + 5));
+				Color edge = edgeFor(p.amber(), p.field());
+				if (edge != null) {
+					g.setColor(edge);
+					g.setStroke(new BasicStroke(0.75f));
+					g.draw(circle(x1, y, coreR + 6.6));
+				}
+			}
+			g.setFont(captionFont());
+			FontMetrics fm = g.getFontMetrics();
+			g.setColor(p.muted());
+			String name = fit(asker.name(), fm, g, (x1 - x0) / 2 - 12);
+			g.drawString(name, (float) Math.max(b.getX(), x0 - q.r()), (float) (y + q.r() + 6 + fm.getAscent()));
+			String you = "you";
+			g.drawString(you, (float) (x1 - fm.getStringBounds(you, g).getWidth() / 2), (float) (y + coreR + 8 + fm.getAscent()));
+			if (question != null && !question.isBlank()) {
+				// Between the asker's name and the ring round your core, so it covers neither.
+				double left = Math.max(x0 + q.r() + 8, Math.max(b.getX(), x0 - q.r()) + fm.getStringBounds(name, g).getWidth() + 10);
+				double right = x1 - coreR - 9;
+				double room = right - left;
+				g.setFont(pillFont());
+				FontMetrics pm = g.getFontMetrics();
+				String text = fit(question, pm, g, room - 16);
+				if (text.length() > 3 && room > 80) {
+					double pw = pm.getStringBounds(text, g).getWidth() + 16;
+					double cx = (left + right) / 2;
+					pill(g, new Rectangle2D.Double(cx - pw / 2, y + 8, pw, 20), text, p, false, true);
+				}
+			}
+		} finally {
+			g.dispose();
+		}
+	}
+
+	/** {@code text}, cut with an ellipsis to {@code room} points. */
+	static String fit(String text, FontMetrics fm, Graphics2D g, double room) {
+		if (fm.getStringBounds(text, g).getWidth() <= room) return text;
+		String t = text;
+		while (t.length() > 1 && fm.getStringBounds(t + "…", g).getWidth() > room) t = t.substring(0, t.length() - 1);
+		return t.strip() + "…";
 	}
 
 	/** A frame of the map as a picture {@code w} by {@code h} points at {@code scale}, for the site and the gallery. */
@@ -710,14 +859,23 @@ public final class OrbitPainter {
 		double lx = b.getCenterX();
 		g.setFont(nameFont());
 		FontMetrics fm = g.getFontMetrics();
-		double nw = fm.getStringBounds(l.name(), g).getWidth();
+		String name = fit(l.name(), fm, g, b.getWidth() - 6);
+		double nw = fm.getStringBounds(name, g).getWidth();
 		g.setColor(p.labelPlate());
 		g.fill(new RoundRectangle2D.Double(lx - nw / 2 - 3, b.getY(), nw + 6, 16, 6, 6));
 		g.setColor(p.ink());
-		g.drawString(l.name(), (float) (lx - nw / 2), (float) (b.getY() + 12.5));
-		if (l.pill() != null) {
+		g.drawString(name, (float) (lx - nw / 2), (float) (b.getY() + 12.5));
+		if (l.pill() != null && (l.amber() || l.plate())) {
 			double pw = OrbitLayout.Measure.fallback(l.pill(), g, pillFont());
 			pill(g, new Rectangle2D.Double(lx - pw / 2, b.getY() + 18, pw, 20), l.pill(), p, l.amber(), true);
+		} else if (l.pill() != null) {
+			// The strip's state words: plain, under the name.
+			g.setFont(captionFont());
+			FontMetrics cm = g.getFontMetrics();
+			String words = fit(l.pill(), cm, g, b.getWidth());
+			double ww = cm.getStringBounds(words, g).getWidth();
+			g.setColor(p.muted());
+			g.drawString(words, (float) (lx - ww / 2), (float) (b.getY() + 18 + cm.getAscent()));
 		}
 	}
 

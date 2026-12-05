@@ -2,43 +2,60 @@ package tau.ui.orbit;
 
 import java.awt.Color;
 import java.awt.Dimension;
-import java.awt.Font;
-import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.geom.Rectangle2D;
+import java.util.function.DoubleSupplier;
 import java.util.function.Function;
 
 import javax.swing.JComponent;
-import javax.swing.UIManager;
 
-import com.formdev.flatlaf.ui.FlatUIUtils;
 import com.formdev.flatlaf.util.UIScale;
 
-import tau.ui.components.OrbitMarks;
 import tau.ui.components.Theme;
+import tau.ui.orbit.OrbitPainter.Palette;
+import tau.ui.orbit.OrbitPainter.Planet;
+import tau.ui.orbit.OrbitPainter.State;
+import tau.ui.orbit.OrbitPainter.Style;
 import tau.ui.peers.Colours;
 
 /**
- * Where a request came from, drawn at the top of an open Inbox card: the
- * asker's node, a line, then your node (the accent with a τ), with the
- * asker's name below its node. The marks are the orbit strip's, so a request
- * reads as one more line in the same drawing. A line is dashed only when the
- * asker came through an access token, which a request does not record today.
+ * Where a request came from, drawn at the top of an open Inbox card by the
+ * same painter as the Agents map: the asker's planet at the left, a curve,
+ * then Tau's core at the right for you, wearing the amber ring while the
+ * request waits on you, with the question in a pill midway when there is
+ * room. Light travels the curve once as the card appears, then rests (held
+ * still when motion is off or reduced). A line is dashed only when the asker
+ * came through an access token, which a request does not record today.
  */
 @SuppressWarnings("serial")
 public final class RouteLine extends JComponent {
 
-	static final int WIDTH = 260, HEIGHT = 44;
+	static final int WIDTH = 340, HEIGHT = 52;
 
 	private final Orbit.Node asker;
+	private final String question;
 	private Function<Orbit.Node, Color> colours = n -> Colours.of(n.colourKey());
+	/** The motion setting, read as each frame is drawn. */
+	java.util.function.Supplier<tau.ui.character.Motion> motion = tau.ui.character.Motion::get;
+	/** The time a frame is drawn at, in seconds. */
+	DoubleSupplier time = () -> System.nanoTime() / 1e9;
+	/** When the card appeared: the light's one run starts here. */
+	private final double since;
 
 	public RouteLine(Orbit.Node asker) {
+		this(asker, null);
+	}
+
+	/** @param question what the request asks, for the pill midway; or null */
+	public RouteLine(Orbit.Node asker, String question) {
 		this.asker = asker;
+		this.question = question;
+		this.since = time.getAsDouble();
 		setOpaque(false);
 		setAlignmentX(LEFT_ALIGNMENT);
 		setToolTipText("Asked by " + asker.spoken());
-		getAccessibleContext().setAccessibleName("Asked by " + asker.spoken());
+		getAccessibleContext().setAccessibleName("Asked by " + asker.spoken() + ", waiting on you");
 	}
 
 	public Orbit.Node asker() {
@@ -48,6 +65,11 @@ public final class RouteLine extends JComponent {
 	public void setColours(Function<Orbit.Node, Color> colours) {
 		if (colours != null) this.colours = colours;
 		repaint();
+	}
+
+	/** Whether the light is still on its one run, so the window keeps drawing frames. */
+	public boolean travelling() {
+		return motion.get() == tau.ui.character.Motion.FULL && time.getAsDouble() - since < OrbitPainter.ONCE;
 	}
 
 	@Override
@@ -75,30 +97,20 @@ public final class RouteLine extends JComponent {
 
 	@Override
 	public Dimension getMinimumSize() {
-		return getPreferredSize();
+		return new Dimension(UIScale.scale(200), UIScale.scale(HEIGHT));
 	}
 
 	@Override
 	protected void paintComponent(Graphics g) {
 		Graphics2D g2 = (Graphics2D) g.create();
 		try {
-			FlatUIUtils.setRenderingHints(g2);
-			Color ground = groundBehind();
-			float cy = UIScale.scale(14f);
-			float ax = UIScale.scale(14f);
-			float tx = getWidth() - UIScale.scale(16f);
-			float nodeR = UIScale.scale(OrbitMarks.NODE / 2f), tauR = UIScale.scale(10f);
-			OrbitMarks.link(g2, ax + nodeR + UIScale.scale(2f), cy, tx - tauR - UIScale.scale(2f), cy, 0f, asker.dashed());
-			OrbitMarks.node(g2, ax, cy, OrbitMarks.NODE, colours.apply(asker), ground);
-			OrbitMarks.tau(g2, tx, cy, 20f, ground);
-			Font base = UIManager.getFont("Label.font");
-			g2.setFont(((base != null) ? base : getFont()).deriveFont(Font.PLAIN, UIScale.scale(11f)));
-			FontMetrics fm = g2.getFontMetrics();
-			String name = asker.name();
-			float room = getWidth() - UIScale.scale(48f);
-			while (name.length() > 1 && fm.stringWidth(name) > room) name = name.substring(0, name.length() - 2) + "…";
-			g2.setColor(Theme.muted());
-			g2.drawString(name, Math.max(0f, ax - nodeR), cy + nodeR + UIScale.scale(4f) + fm.getAscent());
+			double u = UIScale.getUserScaleFactor();
+			g2.scale(u, u);
+			Palette p = Palette.fromTheme().onGround(groundBehind());
+			Planet planet = Orbit.planet(asker, State.IDLE, null);
+			Style s = Style.strip(p, motion.get() == tau.ui.character.Motion.FULL).withColours(k -> colours.apply(asker));
+			OrbitPainter.paintRoute(g2, new Rectangle2D.Double(0, 0, getWidth() / u, getHeight() / u), planet, question, true, s,
+				time.getAsDouble(), since);
 		} finally {
 			g2.dispose();
 		}

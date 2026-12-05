@@ -38,7 +38,7 @@ class RouteLineTest {
 		assertNotNull(card.route());
 		assertEquals("Release notes", card.route().asker().name());
 		assertFalse(card.route().asker().dashed(), "a request records no token, so its line is solid");
-		assertEquals("Asked by Release notes, your agent", card.route().getAccessibleContext().getAccessibleName());
+		assertEquals("Asked by Release notes, your agent, waiting on you", card.route().getAccessibleContext().getAccessibleName());
 		var img = new java.awt.image.BufferedImage(300, 60, java.awt.image.BufferedImage.TYPE_INT_ARGB);
 		card.route().setSize(card.route().getPreferredSize());
 		var g = img.createGraphics();

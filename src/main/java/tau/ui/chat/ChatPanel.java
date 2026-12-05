@@ -507,6 +507,11 @@ public final class ChatPanel extends JPanel {
 		updateOrbit();
 	}
 
+	/** Each strip node's state as the window knows it (waiting on you, at work); read as the strip is drawn. */
+	public void orbitStates(java.util.function.Function<tau.ui.orbit.Orbit.Node, tau.ui.orbit.OrbitPainter.State> states) {
+		orbit.setStates(states);
+	}
+
 	/** Where the window learns which of your agents Tau is asking for help now, for the Agents map. */
 	public void onAsking(java.util.function.Consumer<java.util.Set<String>> asking) {
 		askingNow = (asking != null) ? asking : ids -> {
@@ -517,9 +522,12 @@ public final class ChatPanel extends JPanel {
 	private void updateOrbit() {
 		SessionHistory.Activity live = (liveTurn != null) ? liveTurn.activity() : null;
 		java.util.Set<String> asking = new java.util.LinkedHashSet<>();
+		java.util.Set<String> askingKeys = new java.util.LinkedHashSet<>();
 		for (tau.ui.orbit.Orbit.Node n : tau.ui.orbit.Orbit.asking(live, orbitOwner.get(), orbitSelf.get())) {
+			askingKeys.add(n.colourKey());
 			if ("your agent".equals(n.kind())) asking.add(n.id());
 		}
+		orbit.setActivity(askingKeys, tau.ui.orbit.Orbit.refusals(displayed, live, orbitOwner.get(), orbitSelf.get()));
 		if (!asking.equals(lastAsking)) {
 			lastAsking = java.util.Set.copyOf(asking);
 			askingNow.accept(lastAsking);

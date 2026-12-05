@@ -1731,6 +1731,14 @@ public final class MainWindow extends JFrame {
 		java.util.Set<String> waiting = new java.util.HashSet<>();
 		for (tau.Inbox.Request r : lastRequests) if (r.open() && r.agent() != null) waiting.add(r.agent());
 		agentsScreen.setActivity(new tau.ui.agents.AgentsScreen.Activity(lastStatuses, waiting, lastAsking, lastRooms));
+		java.util.Map<String, String> runs = lastStatuses;
+		java.util.function.Function<tau.ui.orbit.Orbit.Node, tau.ui.orbit.OrbitPainter.State> states = n -> {
+			if (!"your agent".equals(n.kind())) return tau.ui.orbit.OrbitPainter.State.IDLE;
+			if (waiting.contains(n.id())) return tau.ui.orbit.OrbitPainter.State.WAITING;
+			return "RUNNING".equals(runs.get(n.id())) ? tau.ui.orbit.OrbitPainter.State.WORKING : tau.ui.orbit.OrbitPainter.State.IDLE;
+		};
+		if (chatPanel != null) chatPanel.orbitStates(states);
+		if (roomsScreen != null) roomsScreen.orbitStates(states);
 	}
 
 	/** The DID of the acting principal's agent {@code aid}, {@code <owner>:g:<id>}, or null before an identity is bound. */

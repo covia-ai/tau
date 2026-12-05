@@ -31,6 +31,8 @@ public final class OrbitLayout {
 	public static final String PEERS_CAPTION = "Peers · coming";
 	/** The most planets drawn on one orbit; the rest are counted in a "+N". */
 	public static final int MOST = 24;
+	/** The most planets the strip draws; the rest are counted in a "+N". */
+	public static final int STRIP_MOST = 4;
 
 	/** Text widths, in points. */
 	public interface Measure {
@@ -51,8 +53,15 @@ public final class OrbitLayout {
 	public record Placed(Planet planet, double x, double y, double r, double scale, double angle) {
 	}
 
-	/** A label's box, the name in it, and its pill's words (amber for waiting), or none. */
-	public record Label(String id, Rectangle2D box, String name, String pill, boolean amber) {
+	/**
+	 * A label's box, the name in it, and its state's words (amber for waiting),
+	 * or none; on the map the words sit on a plate, on the strip they are plain.
+	 */
+	public record Label(String id, Rectangle2D box, String name, String pill, boolean amber, boolean plate) {
+
+		public Label(String id, Rectangle2D box, String name, String pill, boolean amber) {
+			this(id, box, name, pill, amber, true);
+		}
 	}
 
 	/** "+N" for the planets of a kind beyond {@link #MOST}. */
@@ -206,6 +215,45 @@ public final class OrbitLayout {
 			}
 		}
 		return new Frame(cx, cy, core, List.copyOf(placed), List.copyOf(labels), List.copyOf(more), caption);
+	}
+
+	/**
+	 * The strip in {@code b}: Tau's core at the left, then up to four planets,
+	 * at most 140 points apart, each with its name under it and its state's
+	 * words under that, and "+N" for the rest.
+	 */
+	public static Frame strip(Model m, Rectangle2D b, Measure measure) {
+		double cy = b.getY() + 26, cx = b.getX() + 34, core = 16;
+		List<Planet> all = m.planets().stream().filter(p -> p.kind() != Kind.ROOM).toList();
+		double first = b.getX() + 130, last = b.getMaxX() - 70;
+		int n = Math.min(all.size(), stripFits(b.getWidth()));
+		double step = (n <= 1) ? 0 : Math.min(140, (last - first) / (n - 1));
+		List<Placed> placed = new ArrayList<>();
+		List<Label> labels = new ArrayList<>();
+		double room = (n <= 1) ? 132 : Math.max(44, step - 6);
+		for (int i = 0; i < n; i++) {
+			Planet p = all.get(i);
+			double x = first + i * step, r = baseRadius(p);
+			Placed q = new Placed(p, x, cy, r, 1, 0);
+			placed.add(q);
+			String words = p.stateWords();
+			double w = Math.min(room, Math.max(measure.name(p.name()), words == null ? 0 : measure.pill(words)) + 6);
+			double top = cy + 10 + 7;
+			labels.add(new Label(p.id(), new Rectangle2D.Double(x - w / 2, top, w, words == null ? 17 : 40), p.name(), words,
+				p.state() == State.WAITING, false));
+		}
+		List<More> more = new ArrayList<>();
+		if (all.size() > n) {
+			// Beside the last planet, level with it: clear of the labels under the planets.
+			double x = (n == 0 ? first : first + (n - 1) * step) + 10 + 12;
+			more.add(new More(Kind.AGENT, all.size() - n, new Rectangle2D.Double(x, cy - 10, 30, 20)));
+		}
+		return new Frame(cx, cy, core, List.copyOf(placed), List.copyOf(labels), List.copyOf(more), null);
+	}
+
+	/** How many planets a strip {@code width} points wide shows: as many as keep 132 points each for their words, up to four. */
+	public static int stripFits(double width) {
+		return Math.min(STRIP_MOST, 1 + (int) Math.max(0, Math.floor((width - 200) / 132)));
 	}
 
 	/** Waiting first, then the other states, then the focused planet, then the rest. */
