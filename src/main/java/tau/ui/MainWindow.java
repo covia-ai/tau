@@ -885,7 +885,7 @@ public final class MainWindow extends JFrame {
 
 		navBar = new NavBar(this::selectTab);
 		mainDeck.add(new FeedScreen(), MAIN_FEED);
-		agentsScreen = new tau.ui.agents.AgentsScreen(new AgentsHost());
+		agentsScreen = new tau.ui.agents.AgentsScreen(agentsHost);
 		mainDeck.add(agentsScreen, MAIN_AGENTS);
 		jobsHolder.add(new tau.ui.components.ScreenHeader("Jobs"), BorderLayout.NORTH);
 		mainDeck.add(jobsHolder, MAIN_JOBS);
@@ -1060,6 +1060,7 @@ public final class MainWindow extends JFrame {
 		agentList.setAgents(agents, selectedId, defaultId);
 		lastAgents = List.copyOf(agents);
 		lastDefaultAgent = defaultId;
+		showWithYou();
 		if (agentsScreen != null && destination == Destination.AGENTS) refreshAgentsScreen();
 		// The welcome greets by the current agent's name, and follows a rename.
 		String name = null;
@@ -1289,6 +1290,8 @@ public final class MainWindow extends JFrame {
 
 	/** Replace the Inbox's requests (open first) and badge the tab with the number waiting. */
 	public void setInbox(List<tau.Inbox.Request> requests) {
+		lastRequests = List.copyOf(requests);
+		showWithYou();
 		inboxScreen.setRequests(requests);
 		int waiting = tau.Inbox.pending(requests);
 		navBar.setBadge(NavBar.Tab.INBOX, waiting);
@@ -1308,6 +1311,8 @@ public final class MainWindow extends JFrame {
 	}
 
 	public void clearInbox() {
+		lastRequests = List.of();
+		showWithYou();
 		inboxScreen.clear();
 		navBar.setBadge(NavBar.Tab.INBOX, 0);
 		setWaiting(0);
@@ -1730,6 +1735,8 @@ public final class MainWindow extends JFrame {
 		};
 	}
 
+	private final AgentsHost agentsHost = new AgentsHost();
+
 	/** What the Agents roster asks of the window. */
 	private final class AgentsHost implements tau.ui.agents.AgentsScreen.Host {
 		@Override public void openRoom(String name) { MainWindow.this.openRoom(name); }
@@ -1868,6 +1875,7 @@ public final class MainWindow extends JFrame {
 	/** The acting identity or the venue changed: the strip, the sidebar's identity menu, and the venue chip follow. */
 	private void identityChanged() {
 		followRooms(app.venue(), app.actingPrincipal());
+		followAgentStates(app.venue(), app.actingPrincipal());
 		if (rail == null) return;
 		String name = (identity != null) ? (app.actingAsOperator() ? app.operatorName() : identity.name()) : null;
 		rail.setIdentity(name);
@@ -2080,6 +2088,67 @@ public final class MainWindow extends JFrame {
 		roomsScreen.follow((venue == null || owner == null) ? null : new tau.rooms.Rooms(venue.engine(), owner));
 	}
 
+	/** The Inbox's latest requests and each agent's latest run state, which "With you" is built from. */
+	private List<tau.Inbox.Request> lastRequests = List.of();
+	private java.util.Map<String, String> lastStatuses = java.util.Map.of();
+	private tau.ui.binding.Watcher.Watch<?> statesWatch;
+	private EmbeddedVenue statesVenue;
+	private String statesOwner;
+
+	/**
+	 * Follows the acting principal's agents' run states through the shared
+	 * watcher, so the sidebar's "With you" shows who is at work as the venue
+	 * reports it.
+	 */
+	private void followAgentStates(EmbeddedVenue venue, String owner) {
+		if (venue == statesVenue && java.util.Objects.equals(owner, statesOwner)) return;
+		statesVenue = venue;
+		statesOwner = owner;
+		if (statesWatch != null) statesWatch.close();
+		statesWatch = null;
+		lastStatuses = java.util.Map.of();
+		showWithYou();
+		if (venue == null || owner == null) return;
+		statesWatch = tau.ui.binding.Watcher.observe(() -> statesCell(venue, owner), value -> {
+			java.util.Map<String, String> states = new java.util.LinkedHashMap<>();
+			if (value instanceof convex.core.data.AMap<?, ?> m) {
+				for (var e : m.entrySet()) states.put(e.getKey().toString(), e.getValue().toString());
+			}
+			lastStatuses = java.util.Map.copyOf(states);
+			showWithYou();
+		});
+	}
+
+	/** Each agent's run state by id, as a lattice value the watcher can compare between passes. */
+	private static convex.core.data.ACell statesCell(EmbeddedVenue venue, String owner) {
+		convex.core.data.AMap<convex.core.data.ACell, convex.core.data.ACell> out = convex.core.data.Maps.empty();
+		for (java.util.Map.Entry<String, String> e : venue.agentStatuses(owner).entrySet()) {
+			out = out.assoc(convex.core.data.Strings.create(e.getKey()), convex.core.data.Strings.create(e.getValue()));
+		}
+		return out;
+	}
+
+	/** The sidebar's "With you", from the agents, their run states and the Inbox's requests. */
+	private void showWithYou() {
+		if (rail == null) return;
+		rail.setWithYou(tau.ui.shell.WithYou.of(app.actingPrincipal(), lastDefaultAgent, lastAgents, lastStatuses, lastRequests));
+	}
+
+	/** Agent {@code id} as the Agents roster shows it, for its menu; null when it is not one of the acting principal's. */
+	private tau.ui.agents.AgentsScreen.Row agentRow(String id) {
+		if (lastAgents == null) return null;
+		boolean operator = app.actingAsOperator();
+		for (tau.model.AgentRef a : lastAgents) {
+			if (!a.id().equals(id)) continue;
+			String role = operator ? godRole(a.id()) : null;
+			return new tau.ui.agents.AgentsScreen.Row(a.id(), a.name(),
+				role != null ? tau.ui.agents.AgentsScreen.Kind.VENUE : tau.ui.agents.AgentsScreen.Kind.YOURS,
+				"This computer", tau.AgentInfo.state(lastStatuses.get(a.id())),
+				role != null ? "Looks after this computer" : "Acts for you", role, agentDID(a.id()));
+		}
+		return null;
+	}
+
 	/** Opens room {@code name} on the Rooms screen, as from Jobs, Agents, and notifications. */
 	public void openRoom(String name) {
 		go(Destination.ROOMS);
@@ -2150,6 +2219,18 @@ public final class MainWindow extends JFrame {
 	private final class Shell implements ShellCommands.Actions, Rail.Host, StatusStrip.Host {
 		@Override public void go(Destination d) { MainWindow.this.go(d); }
 		@Override public void openSettings() { selectTab(NavBar.Tab.SETTINGS); }
+
+		@Override
+		public void openAgent(String id) {
+			tau.ui.agents.AgentsScreen.Row row = agentRow(id);
+			if (row != null) agentsHost.open(row);
+		}
+
+		@Override
+		public JPopupMenu agentMenu(String id) {
+			tau.ui.agents.AgentsScreen.Row row = agentRow(id);
+			return (row == null || agentsScreen == null) ? null : agentsScreen.menuFor(row);
+		}
 
 		@Override
 		public void settings(ShellCommands.Page page) {

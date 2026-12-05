@@ -12,7 +12,9 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.event.KeyEvent;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
@@ -36,9 +38,11 @@ import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 
 /**
- * The sidebar: the TAU wordmark, the destinations in their order, then at
- * the foot the status slot, the identity menu, and the Settings gear. The
- * active item sits on its own ground with a 3 px bar on the left; network
+ * The sidebar: the TAU wordmark, then "With you" (the agents working with
+ * you now: Tau, then your agents at work or waiting on you, from
+ * {@link WithYou}), then the places in their order, then at the foot the
+ * status slot, the identity menu, and the Settings gear. The active place is
+ * its 3 px accent edge and bold text; network
  * screens carry a globe and private ones a lock, each with its word in the
  * tooltip and accessible name. The Inbox carries the count pill. Collapsed,
  * the rail shows icons only, and each label moves to the tooltip and the
@@ -55,6 +59,15 @@ public final class Rail extends JPanel {
 
 		/** The identity menu's items, built by the window: Switch user, Copy my identity, Lock. */
 		void fillIdentityMenu(JPopupMenu menu);
+
+		/** Opens agent {@code id}, as the Agents roster's Open does. */
+		default void openAgent(String id) {
+		}
+
+		/** The Agents roster's menu for agent {@code id}, or null for none. */
+		default JPopupMenu agentMenu(String id) {
+			return null;
+		}
 	}
 
 	private final Host host;
@@ -68,6 +81,12 @@ public final class Rail extends JPanel {
 	private boolean collapsed;
 	private int inboxCount;
 	private JPanel footRow;
+	private final JLabel withYouHeader = groupLabel("With you");
+	private final JLabel placesHeader = groupLabel("Places");
+	private final JPanel withYouRows = column();
+	private final List<CrewRow> crew = new ArrayList<>();
+	private final JButton more = new JButton();
+	private WithYou.Rows withYou = WithYou.Rows.NONE;
 
 	public Rail(Host host) {
 		super(new BorderLayout());
@@ -81,6 +100,16 @@ public final class Rail extends JPanel {
 		wordmark.getAccessibleContext().setAccessibleName(APP_NAME);
 		wordmark.setAlignmentX(LEFT_ALIGNMENT);
 		top.add(wordmark);
+		top.add(withYouHeader);
+		withYouRows.setAlignmentX(LEFT_ALIGNMENT);
+		top.add(withYouRows);
+		more.putClientProperty("JButton.buttonType", "toolBarButton");
+		more.setHorizontalAlignment(SwingConstants.LEFT);
+		more.setAlignmentX(LEFT_ALIGNMENT);
+		more.setMargin(new Insets(2, 14, 2, 10));
+		Styles.style(more, "font: -1; foreground: $Tau.muted");
+		more.addActionListener(e -> host.go(Destination.AGENTS));
+		top.add(placesHeader);
 		int shortcut = Keys.menu();
 		for (Destination d : Destination.values()) {
 			Item item = new Item(d, d.keyStroke(shortcut));
@@ -134,6 +163,60 @@ public final class Rail extends JPanel {
 		add(foot, BorderLayout.SOUTH);
 		setActive(Destination.HOME);
 		setIdentity(null);
+		setWithYou(WithYou.Rows.NONE);
+	}
+
+	/** A small muted label over a group of the sidebar's items. */
+	private static JLabel groupLabel(String text) {
+		JLabel l = new JLabel(text);
+		Styles.style(l, "font: bold -2; foreground: $Tau.muted");
+		l.setBorder(BorderFactory.createEmptyBorder(10, 16, 4, 8));
+		l.setAlignmentX(LEFT_ALIGNMENT);
+		return l;
+	}
+
+	/**
+	 * The agents working with you now. The group and the "Places" label over the
+	 * destinations show only while there is a row; collapsed, the rows are a
+	 * stack of nodes, each named in its tooltip and accessible name.
+	 */
+	public void setWithYou(WithYou.Rows rows) {
+		withYou = (rows == null) ? WithYou.Rows.NONE : rows;
+		withYouRows.removeAll();
+		crew.clear();
+		for (WithYou.Row r : withYou.shown()) {
+			CrewRow row = new CrewRow(r);
+			crew.add(row);
+			withYouRows.add(row);
+		}
+		if (withYou.more() > 0) withYouRows.add(more);
+		updateGroups();
+		revalidate();
+		repaint();
+	}
+
+	private void updateGroups() {
+		boolean any = !withYou.isEmpty();
+		withYouHeader.setVisible(any && !collapsed);
+		placesHeader.setVisible(any && !collapsed);
+		withYouRows.setVisible(any);
+		int n = withYou.more();
+		more.setText(collapsed ? "+" + n : "+" + n + " more");
+		more.setHorizontalAlignment(collapsed ? SwingConstants.CENTER : SwingConstants.LEFT);
+		more.setToolTipText(n + " more agents with you: open Agents");
+		more.getAccessibleContext().setAccessibleName(n + " more agents with you, open Agents");
+		more.setMaximumSize(new Dimension(Integer.MAX_VALUE, more.getPreferredSize().height));
+		for (CrewRow r : crew) r.updateLabel();
+	}
+
+	/** The "With you" rows on view, for tests and focus. */
+	public List<? extends JButton> withYouRows() {
+		return List.copyOf(crew);
+	}
+
+	/** The "+N more" button, for tests. */
+	public JButton withYouMore() {
+		return more;
 	}
 
 	private static JPanel column() {
@@ -170,6 +253,7 @@ public final class Rail extends JPanel {
 		this.collapsed = collapsed;
 		wordmark.setText(wordmarkText());
 		for (Item i : items.values()) i.updateLabel();
+		updateGroups();
 		slot.setCollapsed(collapsed);
 		identity.setText(collapsed ? null : identityName);
 		// Collapsed, the identity menu and the gear stack, each a full-width icon.
@@ -383,6 +467,153 @@ public final class Rail extends JPanel {
 			g2.setColor(Theme.countPillText());
 			g2.drawString(text, x + (w - fm.stringWidth(text)) / 2f, y + (h + fm.getAscent() - fm.getDescent()) / 2f);
 			return x - UIScale.scale(6);
+		}
+	}
+
+	/**
+	 * One agent with you: its node in its identity colour (Tau's is the accent),
+	 * its name, and its state on the right, "waiting" on the amber pill.
+	 * Collapsed, the node alone. A press opens the agent; the context menu (the
+	 * right button, Shift F10 or the menu key) is the Agents roster's.
+	 */
+	private final class CrewRow extends JButton {
+		private final WithYou.Row row;
+
+		CrewRow(WithYou.Row row) {
+			this.row = row;
+			setContentAreaFilled(false);
+			setBorderPainted(false);
+			setFocusPainted(false);
+			setRolloverEnabled(true);
+			setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+			setAlignmentX(LEFT_ALIGNMENT);
+			addActionListener(e -> host.openAgent(row.id()));
+			addMouseListener(new java.awt.event.MouseAdapter() {
+				@Override
+				public void mousePressed(java.awt.event.MouseEvent e) {
+					popup(e);
+				}
+
+				@Override
+				public void mouseReleased(java.awt.event.MouseEvent e) {
+					popup(e);
+				}
+
+				private void popup(java.awt.event.MouseEvent e) {
+					if (e.isPopupTrigger()) showMenu(e.getX(), e.getY());
+				}
+			});
+			javax.swing.InputMap keys = getInputMap(WHEN_FOCUSED);
+			keys.put(KeyStroke.getKeyStroke(KeyEvent.VK_F10, java.awt.event.InputEvent.SHIFT_DOWN_MASK), "menu");
+			keys.put(KeyStroke.getKeyStroke(KeyEvent.VK_CONTEXT_MENU, 0), "menu");
+			getActionMap().put("menu", new javax.swing.AbstractAction() {
+				@Override
+				public void actionPerformed(java.awt.event.ActionEvent e) {
+					showMenu(UIScale.scale(16), getHeight());
+				}
+			});
+			updateLabel();
+		}
+
+		WithYou.Row row() {
+			return row;
+		}
+
+		private void showMenu(int x, int y) {
+			JPopupMenu menu = host.agentMenu(row.id());
+			if (menu != null) menu.show(this, x, y);
+		}
+
+		void updateLabel() {
+			setToolTipText(row.spoken());
+			getAccessibleContext().setAccessibleName(row.spoken());
+		}
+
+		private java.awt.Color node() {
+			return row.main() ? Theme.accent() : tau.ui.peers.Colours.of(row.colourKey());
+		}
+
+		@Override
+		public Dimension getPreferredSize() {
+			return new Dimension(UIScale.scale(collapsed ? 40 : 160), UIScale.scale(28));
+		}
+
+		@Override
+		public Dimension getMinimumSize() {
+			return new Dimension(0, getPreferredSize().height);
+		}
+
+		@Override
+		public Dimension getMaximumSize() {
+			return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+		}
+
+		@Override
+		protected void paintComponent(Graphics g) {
+			Graphics2D g2 = (Graphics2D) g.create();
+			try {
+				FlatUIUtils.setRenderingHints(g2);
+				int inset = UIScale.scale(8), w = getWidth() - 2 * inset, h = getHeight();
+				boolean keyFocus = hasFocus() && LastInput.wasKey();
+				if (getModel().isRollover() || keyFocus) {
+					g2.setColor(Theme.warmSurface());
+					g2.fill(FlatUIUtils.createComponentRectangle(inset, 0, w, h, UIScale.scale(16f)));
+				}
+				if (keyFocus) {
+					g2.setColor(UIManagerColor.focus());
+					FlatUIUtils.paintOutline(g2, inset, 0, w, h, UIScale.scale(1.5f), UIScale.scale(16f));
+				}
+				float cy = h / 2f;
+				float cx = collapsed ? getWidth() / 2f : UIScale.scale(14 + 9);
+				tau.ui.components.OrbitMarks.node(g2, cx, cy, tau.ui.components.OrbitMarks.ROW_NODE, node(), Theme.sidebar());
+				if (collapsed) {
+					if (row.state() == WithYou.State.WAITING) {
+						// A small amber dot at the node's upper right: waiting, said in words in the tooltip.
+						float d = UIScale.scale(6);
+						g2.setColor(tau.ui.components.Tone.WAITING.tint());
+						g2.fill(new java.awt.geom.Ellipse2D.Float(cx + UIScale.scale(3), cy - UIScale.scale(9), d, d));
+					}
+					return;
+				}
+				Font font = getFont();
+				g2.setFont(font);
+				FontMetrics fm = g2.getFontMetrics();
+				int textY = Math.round(cy + (fm.getAscent() - fm.getDescent()) / 2f);
+				int right = getWidth() - UIScale.scale(16);
+				String state = row.state().words;
+				if (row.state() == WithYou.State.WAITING) {
+					Font pillFont = font.deriveFont(Font.BOLD, font.getSize2D() - 2f);
+					FontMetrics pm = g2.getFontMetrics(pillFont);
+					int ph = UIScale.scale(16), pw = pm.stringWidth(state) + UIScale.scale(12);
+					int px = right - pw, py = Math.round(cy - ph / 2f);
+					g2.setColor(tau.ui.components.Tone.WAITING.tint());
+					g2.fillRoundRect(px, py, pw, ph, ph, ph);
+					g2.setColor(tau.ui.components.Tone.WAITING.text());
+					g2.setFont(pillFont);
+					g2.drawString(state, px + UIScale.scale(6), Math.round(cy + (pm.getAscent() - pm.getDescent()) / 2f));
+					right = px - UIScale.scale(6);
+				} else {
+					Font small = font.deriveFont(font.getSize2D() - 1f);
+					FontMetrics sm = g2.getFontMetrics(small);
+					g2.setFont(small);
+					g2.setColor(Theme.muted());
+					int sw = sm.stringWidth(state);
+					g2.drawString(state, right - sw, Math.round(cy + (sm.getAscent() - sm.getDescent()) / 2f));
+					right -= sw + UIScale.scale(6);
+				}
+				g2.setFont(font);
+				g2.setColor(Theme.foreground());
+				int x = Math.round(cx + UIScale.scale(5 + 10));
+				String name = row.name();
+				int room = right - x;
+				if (fm.stringWidth(name) > room) {
+					while (name.length() > 1 && fm.stringWidth(name + "…") > room) name = name.substring(0, name.length() - 1);
+					name = name + "…";
+				}
+				g2.drawString(name, x, textY);
+			} finally {
+				g2.dispose();
+			}
 		}
 	}
 

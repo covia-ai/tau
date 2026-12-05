@@ -301,7 +301,8 @@ public final class AgentsScreen extends JPanel {
 		return menu;
 	}
 
-	JPopupMenu menuFor(Row row) {
+	/** The roster's menu for {@code row}: also the sidebar's "With you" rows' context menu. */
+	public JPopupMenu menuFor(Row row) {
 		JPopupMenu menu = new JPopupMenu();
 		if (row.kind() == Kind.OUTSIDE_MCP) {
 			JMenuItem manage = new JMenuItem("Manage its access");
