@@ -1766,6 +1766,19 @@ public final class Tau {
 		return rows;
 	}
 
+	/** Each named token's tools and permissions by name, for the reach map; one accepted beyond the MCP endpoint is left out. */
+	public java.util.Map<String, Tokens.Scope> tokenScopes() {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null) return java.util.Map.of();
+		java.util.Map<String, Tokens.Scope> out = new java.util.HashMap<>();
+		for (covia.adapter.token.AccessToken token : new Tokens(v.engine(), Strings.create(id.userDID(v.did()))).list()) {
+			Tokens.Scope scope = Tokens.scope(token);
+			if (scope != null) out.put(token.name().toString(), scope);
+		}
+		return out;
+	}
+
 	/** The acting principal's workspace, for Settings → Skill feedback to follow; null before the venue is up. */
 	public covia.lattice.Workspace workspace() {
 		EmbeddedVenue v = venue;

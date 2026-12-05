@@ -722,6 +722,17 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public java.util.Map<String, tau.Tokens.Scope> tokenScopes() {
+				return app.tokenScopes();
+			}
+
+			@Override
+			public String agentName(String id) {
+				String owner = app.actingPrincipal();
+				return (owner == null) ? id : tau.ui.orbit.Orbit.nameOf(owner + "/g/" + id, id);
+			}
+
+			@Override
 			public convex.lattice.ALatticeComponent<?> tokenStore() {
 				return app.tokenStore();
 			}

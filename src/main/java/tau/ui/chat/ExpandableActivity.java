@@ -176,7 +176,7 @@ final class ExpandableActivity extends JPanel {
 			if (p.kind() == tau.ui.Problems.Kind.REFUSED) return p.what();
 		}
 		String text = said(s.detail());
-		text = tau.KeyShapes.mask(text.replaceAll("\\s+", " ").strip());
+		text = tau.KeyShapes.mask(text.replaceAll("\\s+", " ").strip().replaceFirst("^[-*•]\\s+", ""));
 		return (text.length() > 90) ? text.substring(0, 89).strip() + "…" : text;
 	}
 

@@ -235,6 +235,7 @@ public final class DemoShots {
 		});
 		shots.put("settings-models", () -> models(window, screens));
 		shots.put("connect", () -> connectForm(window, screens));
+		shots.put("access", () -> access(window, screens));
 		shots.put("refused", () -> refused(window, screens, seeded.refusal()));
 		// Asked for by name only (filter "agent-detail"): it leaves the inspector open, which the other shots must not show.
 		if ("agent-detail".equals(ScreenShots.filter)) {
@@ -432,6 +433,24 @@ public final class DemoShots {
 			}
 			for (java.awt.Component c : Screens.allComponents(panel)) {
 				if (c instanceof javax.swing.JScrollPane sp && sp.getParent() == panel) sp.getVerticalScrollBar().setValue(0);
+			}
+			return null;
+		});
+		Thread.sleep(400);
+	}
+
+	/** Vault → Access scrolled to the named tokens, the reach map above their list. */
+	static void access(MainWindow window, Screens screens) throws Exception {
+		screens.settings("ACCESS");
+		Thread.sleep(1200);
+		tau.ui.settings.AccessPanel panel = Screens.find(window, tau.ui.settings.AccessPanel.class);
+		Screens.onEdt(() -> {
+			tau.ui.orbit.ReachMap map = Screens.find(window, tau.ui.orbit.ReachMap.class);
+			if (map != null && map.getParent() instanceof javax.swing.JComponent parent) {
+				java.awt.Rectangle r = javax.swing.SwingUtilities.convertRectangle(map.getParent(), map.getBounds(), parent);
+				r.y -= 60;
+				r.height += 260;
+				parent.scrollRectToVisible(r);
 			}
 			return null;
 		});
