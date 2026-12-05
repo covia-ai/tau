@@ -141,6 +141,8 @@ public final class ScreenShots {
 		for (Dimension size : SIZES) {
 			screens.resize(size);
 			for (String step : screens.onboardingSteps()) {
+				// The steps that show the recovery phrase are never captured.
+				if (step.equals("RECOVERY") || step.equals("CONFIRM")) continue;
 				screens.onboardingStep(step);
 				shoot(window, out, mode, "onboarding-" + step.toLowerCase(java.util.Locale.ROOT), size);
 			}

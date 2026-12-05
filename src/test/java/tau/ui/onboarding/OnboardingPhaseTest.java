@@ -48,6 +48,40 @@ class OnboardingPhaseTest {
 	}
 
 	@Test
+	void theOrbitGrowsWithTheStepsAndTheNameIsLive() throws Exception {
+		LAF.init(LAF.TAU_DARK, null, null, false, null);
+		OnboardingWizard[] w = new OnboardingWizard[1];
+		SwingUtilities.invokeAndWait(() -> w[0] = new OnboardingWizard(setup -> {
+		}));
+		tau.ui.orbit.FirstRunOrbit orbit = w[0].orbit();
+		assertEquals(tau.ui.orbit.FirstRunOrbit.Stage.FIELD, orbit.stage(), "Welcome: the field and the core's place");
+		String[][] steps = { { "PASSPHRASE", "RING" }, { "IDENTITY", "CORE" }, { "RECOVERY", "CORE" }, { "CONFIRM", "CORE" },
+			{ "IMPORT", "CORE" }, { "NAME", "NAME" } };
+		for (String[] s : steps) {
+			show(w[0], s[0]);
+			assertEquals(s[1], orbit.stage().name(), s[0]);
+		}
+		javax.swing.JTextField name = find(w[0], javax.swing.JTextField.class, "Your name");
+		SwingUtilities.invokeAndWait(() -> name.setText("Sam"));
+		assertEquals("Sam", orbit.shownName(), "the name appears as it is typed");
+		show(w[0], "WELCOME");
+		assertEquals(tau.ui.orbit.FirstRunOrbit.Stage.FIELD, orbit.stage());
+	}
+
+	private static <T extends javax.swing.JComponent> T find(Container c, Class<T> type, String placeholder) {
+		for (Component k : c.getComponents()) {
+			if (type.isInstance(k) && placeholder.equals(((javax.swing.JComponent) k).getClientProperty("JTextField.placeholderText"))) {
+				return type.cast(k);
+			}
+			if (k instanceof Container inner) {
+				T t = find(inner, type, placeholder);
+				if (t != null) return t;
+			}
+		}
+		return null;
+	}
+
+	@Test
 	void enterPressesThePrimaryButton() throws Exception {
 		LAF.init(LAF.TAU_DARK, null, null, false, null);
 		OnboardingWizard[] w = new OnboardingWizard[1];
