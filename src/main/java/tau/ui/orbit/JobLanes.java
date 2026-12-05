@@ -82,12 +82,12 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 	}
 
 	/** The shortest window Fit shows, and the room it leaves before the first job, as a share of the jobs' spread. */
-	static final long FIT_LEAST = 5 * Times.MINUTE;
+	static final long FIT_LEAST = Times.MINUTE;
 	static final double FIT_PAD = 0.10;
 
 	/**
 	 * Where Fit starts for {@code m} at {@code now}: before the earliest job
-	 * by a tenth of the jobs' spread, and at least five minutes back from now.
+	 * by a tenth of the jobs' spread, and at least a minute back from now.
 	 * With no jobs, an hour back.
 	 */
 	public static long fit(Model m, long now) {
@@ -771,7 +771,7 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 		g.setFont(OrbitPainter.captionFont());
 		FontMetrics cm = g.getFontMetrics();
 		long step = tick(f.to() - f.from());
-		DateTimeFormatter hhmm = DateTimeFormatter.ofPattern("HH:mm").withZone(zone);
+		DateTimeFormatter hhmm = DateTimeFormatter.ofPattern(step < Times.MINUTE ? "HH:mm:ss" : "HH:mm").withZone(zone);
 		double lastText = Double.NEGATIVE_INFINITY;
 		for (long at = (f.from() / step + 1) * step; at < f.to(); at += step) {
 			double x = f.x(at);
@@ -844,11 +844,12 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 	}
 
 	/**
-	 * The step between ticks for a window {@code span} long: a minute up to
-	 * ten, five minutes up to half an hour, a quarter hour up to an hour, half
+	 * The step between ticks for a window {@code span} long: 15 seconds up to
+	 * three minutes, a minute up to ten, five minutes up to half an hour, a quarter hour up to an hour, half
 	 * an hour up to two, an hour up to half a day, then three hours.
 	 */
 	static long tick(long span) {
+		if (span <= 3 * Times.MINUTE) return 15_000;
 		if (span <= 11 * Times.MINUTE) return Times.MINUTE;
 		if (span <= 35 * Times.MINUTE) return 5 * Times.MINUTE;
 		if (span <= 75 * Times.MINUTE) return 15 * Times.MINUTE;

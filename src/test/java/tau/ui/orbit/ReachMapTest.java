@@ -103,9 +103,14 @@ class ReachMapTest {
 	void thePanelIsSizedToItsTokensAndTheirLinesNeverShareAStart() {
 		Token a = new Token("writer", null, ReachMap.reach(TokenPreset.COLLABORATE.scope("tau"), id -> id));
 		Token b = new Token("notes-sync", null, ReachMap.reach(TokenPreset.READ_ONLY.scope("tau"), id -> id));
-		assertEquals(ReachMap.TOP + 2 * ReachMap.ROW + ReachMap.LEGEND, ReachMap.height(ReachMap.Model.of(List.of(a, b))),
-			"top padding, a row for each token, and the legend");
-		assertEquals(ReachMap.TOP + ReachMap.ROW + ReachMap.LEGEND, ReachMap.height(ReachMap.Model.of(List.of(a))));
+		int edge = ReachMap.TOP + ReachMap.HEAD;
+		assertEquals(edge + ReachMap.ROW + edge + ReachMap.LEGEND, ReachMap.height(ReachMap.Model.of(List.of(a, b))),
+			"the top, the tokens a row apart, the same below, and the legend");
+		assertEquals(edge + edge + ReachMap.LEGEND, ReachMap.height(ReachMap.Model.of(List.of(b))), "one token, one target");
+		assertEquals(edge + ReachMap.TARGET_ROW + edge + ReachMap.LEGEND, ReachMap.height(ReachMap.Model.of(List.of(a))), "room for two targets");
+		ReachMap.Frame f = ReachMap.layOut(ReachMap.Model.of(List.of(a, b)), 800, ReachMap.height(ReachMap.Model.of(List.of(a, b))));
+		assertEquals(edge, f.tokens().get(0).y(), 1e-9, "the first token's name sits 24 below the top, with no half row above it");
+		assertEquals(edge + ReachMap.ROW, f.tokens().get(1).y(), 1e-9);
 		for (int n = 1; n <= 4; n++) {
 			for (int i = 1; i < n; i++) {
 				assertEquals(12, ReachMap.start(100, i, n) - ReachMap.start(100, i - 1, n), 1e-9, "each line starts 12 points from the last");
