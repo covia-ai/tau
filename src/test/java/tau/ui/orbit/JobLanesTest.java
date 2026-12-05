@@ -209,13 +209,14 @@ class JobLanesTest {
 	void fitSpansTheJobsWithRoomAndAtLeastFiveMinutes() {
 		JobLanes.Model seconds = new JobLanes.Model(List.of(new JobLanes.Lane("you", "You", JobLanes.Who.YOU, null)),
 			List.of(new JobLanes.Bar("a", "you", NOW - 3000, NOW - 2000, JobLanes.Mark.COMPLETED, null, "A", "Completed")));
-		assertEquals(NOW - 5 * Times.MINUTE, JobLanes.fit(seconds, NOW), "jobs seconds apart still get five minutes");
+		assertEquals(NOW - Times.MINUTE, JobLanes.fit(seconds, NOW), "jobs seconds apart still get a minute");
 		JobLanes.Model hours = new JobLanes.Model(seconds.lanes(),
 			List.of(new JobLanes.Bar("a", "you", NOW - 3 * Times.HOUR, NOW - 2 * Times.HOUR, JobLanes.Mark.COMPLETED, null, "A", "Completed")));
 		assertEquals(NOW - 3 * Times.HOUR - Math.round(0.3 * Times.HOUR), JobLanes.fit(hours, NOW), "a tenth of the spread before the first");
 		assertEquals(NOW - Times.HOUR, JobLanes.fit(JobLanes.Model.EMPTY, NOW), "no jobs: an hour");
 		assertEquals(JobLanes.Span.FIT, JobLanes.Span.values()[0], "Fit comes first");
 		assertEquals(Times.MINUTE, JobLanes.tick(5 * Times.MINUTE));
+		assertEquals(15_000, JobLanes.tick(Times.MINUTE + 6_000), "a minute's window ticks every 15 seconds");
 	}
 
 	@Test

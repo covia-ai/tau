@@ -197,6 +197,8 @@ public final class ReachMap extends JComponent {
 
 	/** The room above the first token, each token's row, the least room a target takes, and the legend at the foot, in points. */
 	static final int TOP = 24, ROW = 96, TARGET_ROW = 40, LEGEND = 30;
+	/** From the top of a token's name to its centre: the first token's name sits {@link #TOP} below the panel's top. */
+	static final int HEAD = 16;
 	/** How far apart a token's lines start, so no two begin on top of each other. */
 	static final double FAN = 12;
 	static final double TOKEN_X = 24, TEXT_X = 42, LINE_FROM = 210, TARGET_TEXT = 170, TOKEN_R = 9, TARGET_R = 7;
@@ -224,20 +226,28 @@ public final class ReachMap extends JComponent {
 		}
 	}
 
-	/** The height for {@code m}, sized to what it holds: the top, a row for each token (or room for the targets), and the legend. */
+	/** The height for {@code m}, sized to what it holds: the top, the tokens a row apart (or room for the targets), the same again below, and the legend. */
 	static int height(Model m) {
-		int body = Math.max(ROW * Math.max(1, m.tokens().size()), TARGET_ROW * m.targets().size());
-		return TOP + body + LEGEND;
+		return TOP + HEAD + span(m) + HEAD + TOP + LEGEND;
 	}
 
+	/** How far the last token or target's centre is below the first's. */
+	private static int span(Model m) {
+		return Math.max(ROW * Math.max(0, m.tokens().size() - 1), TARGET_ROW * Math.max(0, m.targets().size() - 1));
+	}
+
+	/** The first token's centre: its name sits {@link #TOP} below the top, and the rest follow a row apart. */
 	static Frame layOut(Model m, double width, double height) {
 		List<Spot> tokens = new ArrayList<>(), targets = new ArrayList<>();
-		double area = Math.max(1, height - TOP - LEGEND);
-		double ts = Math.min(ROW, area / Math.max(1, m.tokens().size())), gs = Math.min(ROW, area / Math.max(1, m.targets().size()));
-		double t0 = TOP + (area - ts * m.tokens().size()) / 2, g0 = TOP + (area - gs * m.targets().size()) / 2;
-		for (int i = 0; i < m.tokens().size(); i++) tokens.add(new Spot(m.tokens().get(i).name(), TOKEN_X, t0 + ts * (i + 0.5)));
+		double y0 = TOP + HEAD;
+		for (int i = 0; i < m.tokens().size(); i++) tokens.add(new Spot(m.tokens().get(i).name(), TOKEN_X, y0 + ROW * i));
+		// The targets spread over the tokens' rows, at least a target row apart, and centred on them when there are fewer.
+		int k = m.targets().size();
+		double tokenSpan = ROW * Math.max(0, m.tokens().size() - 1);
+		double step = (k > 1) ? Math.min(ROW, Math.max(TARGET_ROW, tokenSpan / (k - 1))) : 0;
+		double g0 = y0 + Math.max(0, (tokenSpan - step * (k - 1)) / 2);
 		double tx = Math.max(LINE_FROM + 80, width - TARGET_TEXT - TARGET_R - 8);
-		for (int i = 0; i < m.targets().size(); i++) targets.add(new Spot(m.targets().get(i).key(), tx, g0 + gs * (i + 0.5)));
+		for (int i = 0; i < k; i++) targets.add(new Spot(m.targets().get(i).key(), tx, g0 + step * i));
 		return new Frame(tokens, targets, width, height);
 	}
 
@@ -360,7 +370,7 @@ public final class ReachMap extends JComponent {
 		double u = UIScale.getUserScaleFactor();
 		double w = getWidth() / u, h = getHeight() / u;
 		Frame f = layOut(model, w, h);
-		return f.tokenAt(e.getX() / u, e.getY() / u, Math.min(ROW, Math.max(1, h - TOP - LEGEND) / Math.max(1, model.tokens().size())));
+		return f.tokenAt(e.getX() / u, e.getY() / u, ROW);
 	}
 
 	private void updateName() {
@@ -458,7 +468,8 @@ public final class ReachMap extends JComponent {
 				Line l = t.lines().get(li);
 				Spot to = f.target(l.target().key());
 				if (to == null) continue;
-				double x0 = LINE_FROM, y0 = start(from.y(), li, t.lines().size()), x1 = to.x() - TARGET_R - 6, y1 = to.y();
+				// Each line starts at its own point on the token's right edge: no two share one.
+				double x0 = LINE_FROM - 10, y0 = start(from.y(), li, t.lines().size()), x1 = to.x() - TARGET_R - 6, y1 = to.y();
 				CubicCurve2D curve = new CubicCurve2D.Double(x0, y0, (x0 + x1) / 2, y0, (x0 + x1) / 2, y1, x1, y1);
 				g.setColor(c);
 				g.setStroke(l.change() ? new BasicStroke(2.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
@@ -469,15 +480,6 @@ public final class ReachMap extends JComponent {
 					Point2D mid = new Point2D.Double((x0 + x1) / 2, (y0 + y1) / 2);
 					pills.add(new Object[] { mid, l.target().verb() });
 				}
-			}
-		}
-		// A short stub from each token's text to where each of its lines begins.
-		for (Token t : m.tokens()) {
-			Spot sp = f.token(t.name());
-			g.setColor(p.ring());
-			g.setStroke(new BasicStroke(1f));
-			for (int li = 0; li < t.lines().size(); li++) {
-				g.draw(new Line2D.Double(LINE_FROM - 10, sp.y(), LINE_FROM, start(sp.y(), li, t.lines().size())));
 			}
 		}
 		// The tokens.
