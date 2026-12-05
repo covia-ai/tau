@@ -999,6 +999,11 @@ public class TauAdapter extends AAdapter {
 						+ " (allowed: " + String.join(", ", new java.util.TreeSet<>(god.venueOperations())) + ")");
 				}
 				if (OP_USER_DELETE.equals(operation)) requireDeletable(RT.ensureString(RT.getIn(operationInput, Fields.DID)));
+				if (god == Odin.GOD && Odin.ASKS_FIRST.contains(policyOperation(operation))) {
+					// Widening access waits for the owner's yes in the Inbox, whatever his judgement said.
+					return OwnerApproval.ask(engine, ctx, "Odin", operation, operationInput)
+						.thenCompose(yes -> engine.jobs().invokeInternal(operation, operationInput, engine.venueContext()));
+				}
 				return engine.jobs().invokeInternal(operation, operationInput, engine.venueContext());
 			}
 			if (!god.sudoOperations().contains(policyOperation(operation))) {
