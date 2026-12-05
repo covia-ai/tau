@@ -69,6 +69,29 @@ class PersonaTest {
 	}
 
 	@Test
+	void everyMainAgentDefaultAsShippedMovesToTheCurrentOne() throws Exception {
+		List<String> shipped;
+		try (var in = PersonaTest.class.getResourceAsStream("/tau/persona-shipped-main.txt")) {
+			shipped = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).lines()
+				.filter(l -> !l.isBlank() && !l.startsWith("#")).toList();
+		}
+		assertTrue(shipped.size() >= 2, "the develop text and the docs branch's \"your own agent\" text");
+		for (String old : shipped) {
+			assertTrue(Persona.isDefault(old, "Tau"), "recognised: " + old.substring(0, 60));
+			assertEquals(Persona.main("Tau"), Persona.toStore(old, Persona.main("Tau"), "Tau"));
+		}
+	}
+
+	@Test
+	void noEarlierDefaultIsCutShort() {
+		for (String e : Persona.EARLIER) {
+			assertTrue(e.endsWith("."), "ends a sentence, not cut off: …" + e.substring(Math.max(0, e.length() - 40)));
+			assertTrue(e.startsWith("You are {name}"), e.substring(0, 30));
+		}
+		assertEquals(Persona.EARLIER.size(), new java.util.HashSet<>(Persona.EARLIER).size(), "no line twice");
+	}
+
+	@Test
 	void aDefaultReplacesOnlyBlankOrUneditedPrompts() {
 		String now = Persona.main("Tau");
 		assertEquals(now, Persona.toStore(null, now, "Tau"), "a new agent");
