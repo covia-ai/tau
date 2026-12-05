@@ -513,16 +513,32 @@ public final class OrbitPainter {
 
 	/** A frame of the map as a picture {@code w} by {@code h} points at {@code scale}, for the site and the gallery. */
 	public static BufferedImage renderStill(int w, int h, double scale, Palette palette, Model m) {
+		return renderStill(w, h, scale, palette, m, null);
+	}
+
+	/** As {@link #renderStill(int, int, double, Palette, Model)}, each planet in {@code colours}, as the Agents map has them. */
+	public static BufferedImage renderStill(int w, int h, double scale, Palette palette, Model m, Function<String, Color> colours) {
 		BufferedImage img = new BufferedImage((int) Math.round(w * scale), (int) Math.round(h * scale), BufferedImage.TYPE_INT_ARGB);
 		Graphics2D g = img.createGraphics();
 		try {
 			g.scale(scale, scale);
 			double radius = Math.min(w / 2.0 - 16, (h / 2.0 - 30) / 0.60 / 0.98);
-			paint(g, new Rectangle2D.Double(0, 0, w, h), m, Style.map(palette, radius, false), 0, null);
+			paint(g, new Rectangle2D.Double(0, 0, w, h), m, Style.map(palette, radius, false).withColours(colours), 0, null);
 		} finally {
 			g.dispose();
 		}
 		return img;
+	}
+
+	/**
+	 * The launch hero, {@code width} pixels across at 1.91 to 1: 1200 for
+	 * social cards, a compact map with names and the amber pill for waiting;
+	 * 2400 for the site, with every label. Both at twice the point size, so
+	 * text stays sharp.
+	 */
+	public static BufferedImage renderHero(int width, Palette palette, Model m, Function<String, Color> colours) {
+		int w = width / 2, h = (int) Math.round(w * 630 / 1200.0);
+		return renderStill(w, h, 2, palette, m, colours);
 	}
 
 	static void hints(Graphics2D g) {

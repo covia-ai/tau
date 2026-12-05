@@ -242,6 +242,11 @@ public final class RingMap extends JComponent implements javax.accessibility.Acc
 		return model;
 	}
 
+	/** Each planet's colour by its key, as the map draws it: for the launch stills. */
+	public Function<String, Color> colours() {
+		return colours;
+	}
+
 	/** Beside the table, or a band above it. */
 	public void setPlacement(Placement next) {
 		if (next == null || next == placement) return;

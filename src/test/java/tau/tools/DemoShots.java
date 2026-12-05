@@ -135,6 +135,9 @@ public final class DemoShots {
 			}
 		}
 		if ("light".equals(mode) && ScreenShots.filter.isEmpty()) site(window, screens, out, seeded, shots);
+		if (ScreenShots.filter.isEmpty() || "orbit-hero".startsWith(ScreenShots.filter) || ScreenShots.filter.startsWith("orbit-hero")) {
+			stills(window, out, mode);
+		}
 		System.out.println("Demo shots written to " + out.toAbsolutePath());
 	}
 
@@ -509,6 +512,26 @@ public final class DemoShots {
 			if (name.equals(c.getName()) && c.isShowing() && c instanceof JComponent j) return j;
 		}
 		return null;
+	}
+
+	/**
+	 * The launch hero, drawn by the orbit's own painter from the seeded Agents
+	 * map, in this theme: orbit-hero-{mode}-{1200,2400}.png under site/. No
+	 * hand edits.
+	 */
+	static void stills(MainWindow window, Path out, String mode) throws Exception {
+		ScreenShots.onEdtGo(window, "AGENTS");
+		Thread.sleep(800);
+		tau.ui.orbit.RingMap map = Screens.find(window, tau.ui.orbit.RingMap.class);
+		if (map == null) throw new IllegalStateException("no Agents map to draw the stills from");
+		Path dir = out.resolve("site");
+		Files.createDirectories(dir);
+		tau.ui.orbit.OrbitPainter.Palette palette = "dark".equals(mode) ? tau.ui.orbit.OrbitPainter.Palette.DARK
+			: tau.ui.orbit.OrbitPainter.Palette.LIGHT;
+		for (int width : new int[] { 1200, 2400 }) {
+			java.awt.image.BufferedImage img = tau.ui.orbit.OrbitPainter.renderHero(width, palette, map.model(), map.colours());
+			javax.imageio.ImageIO.write(img, "png", dir.resolve("orbit-hero-" + mode + "-" + width + ".png").toFile());
+		}
 	}
 
 	/** Opens the Record with the current hour chosen on its strip, or with none. */

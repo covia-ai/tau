@@ -139,6 +139,7 @@ class OrbitPainterTest {
 	}
 
 	@Test
+	@org.junit.jupiter.api.parallel.ResourceLock(OrbitStillsTest.FIELDS)
 	void theFieldIsDrawnOncePerSize() {
 		Model m = OrbitLayoutTest.sample(5);
 		Style s = Style.map(Palette.LIGHT, 177, true);
