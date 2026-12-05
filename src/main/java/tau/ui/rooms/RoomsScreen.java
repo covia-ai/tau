@@ -104,6 +104,10 @@ public final class RoomsScreen extends JPanel {
 
 		/** Shows a notification, as plain text. */
 		void notify(String text);
+
+		/** Opens an agent drawn on a room's orbit strip. */
+		default void openAgent(tau.ui.orbit.Orbit.Node node) {
+		}
 	}
 
 	/** On a window at least this wide the details panel docks beside the room. */
@@ -627,6 +631,8 @@ public final class RoomsScreen extends JPanel {
 		private final JButton moreButton = Buttons.icon(Lucide.icon("ellipsis", 16, Theme::muted), "Room options");
 		private final JPanel status = new JPanel(new MigLayout("insets 6 14 6 14, fillx, wrap 1, gapy 2", "[grow,fill]", ""));
 		private final ArrayDeque<Rooms.Post> shown = new ArrayDeque<>();
+		/** Who else posts here, drawn from the posts shown; hidden while there is nobody. */
+		final tau.ui.orbit.OrbitBar orbit = new tau.ui.orbit.OrbitBar();
 		private long firstShown = -1;
 		private long lastN = -1;
 		private int missed;
@@ -688,6 +694,8 @@ public final class RoomsScreen extends JPanel {
 			rateRow.setVisible(false);
 			rateRow.setName("rate");
 			north.add(rateRow);
+			orbit.onOpen(host::openAgent);
+			north.add(orbit);
 			add(north, BorderLayout.NORTH);
 
 			posts.setLayout(new BoxLayout(posts, BoxLayout.Y_AXIS));
@@ -969,7 +977,19 @@ public final class RoomsScreen extends JPanel {
 			posts.revalidate();
 			SwingUtilities.invokeLater(this::scrollToEnd);
 			checkLoop();
+			orbitChanged();
 			onShown.accept(p.posts());
+		}
+
+		/**
+		 * Redraws the orbit strip from the posts shown: everyone but you, with a
+		 * dashed line to each that posts through an access token, and a caption
+		 * naming the room's privacy and those tokens.
+		 */
+		void orbitChanged() {
+			List<tau.ui.orbit.Orbit.Node> nodes = tau.ui.orbit.Orbit.fromPosts(List.copyOf(shown), rooms.principal(),
+				host.venueDid());
+			orbit.show(nodes, tau.ui.orbit.Orbit.roomCaption(room != null && room.anyoneReads(), tau.ui.orbit.Orbit.tokens(nodes)));
 		}
 
 		private JComponent emptyRoom() {
@@ -1005,6 +1025,7 @@ public final class RoomsScreen extends JPanel {
 			}
 			checkLoop();
 			checkRate();
+			orbitChanged();
 			onShown.accept(fresh);
 		}
 
@@ -1033,6 +1054,7 @@ public final class RoomsScreen extends JPanel {
 				roomChanged(room);
 				posts.revalidate();
 				posts.repaint();
+				orbitChanged();
 				onShown.accept(older);
 			}, e -> failed(e, false));
 		}

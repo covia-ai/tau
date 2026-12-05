@@ -1,0 +1,141 @@
+package tau.ui.orbit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import tau.Inbox;
+import tau.SessionHistory;
+import tau.rooms.Rooms;
+
+/** The orbit drawings' nodes come only from records the venue keeps, and nothing is drawn without them. */
+class OrbitTest {
+
+	static final String ME = "did:key:zMe";
+	static final String VENUE = "did:web:home";
+
+	static SessionHistory.Step tool(String name, String call) {
+		return new SessionHistory.Step(true, name, null, false, call);
+	}
+
+	static SessionHistory.Activity turn(SessionHistory.Step... steps) {
+		return new SessionHistory.Activity(List.of(steps));
+	}
+
+	@Test
+	void anEmptyChatDrawsNothing() {
+		assertTrue(Orbit.fromSteps(List.of(), null, ME, "tau").isEmpty());
+		assertTrue(Orbit.fromSteps(null, null, ME, "tau").isEmpty());
+		assertTrue(Orbit.fromSteps(List.of(new SessionHistory.Message("user", "hi", null, false, false)), null, ME, "tau").isEmpty());
+	}
+
+	@Test
+	void stepsThatAskNoAgentByNameDrawNothing() {
+		var items = List.<SessionHistory.Item>of(turn(
+			tool("file_read", "{\"path\":\"a.txt\"}"),
+			tool("claude_code_run", "{\"prompt\":\"fix it\"}"),
+			tool("agent_request", "{\"input\":\"no agent named\"}"),
+			tool("agent_request", "not json"),
+			new SessionHistory.Step(false, "Thinking", null, false, null)));
+		assertTrue(Orbit.fromSteps(items, null, ME, "tau").isEmpty());
+	}
+
+	@Test
+	void eachAgentAskedIsOneNodeInTheOrderFirstAsked() {
+		var items = List.<SessionHistory.Item>of(
+			turn(tool("agent_request", "{\"agentId\":\"scout\",\"input\":\"look\"}")),
+			turn(tool("agent_message", "{\"agentId\":\"g/relay\"}"), tool("agent_request", "{\"agentId\":\"/g/scout\"}")));
+		List<Orbit.Node> nodes = Orbit.fromSteps(items, null, ME, "tau");
+		assertEquals(List.of("scout", "relay"), nodes.stream().map(Orbit.Node::id).toList());
+		assertEquals(ME + "/g/scout", nodes.get(0).colourKey());
+		assertEquals("your agent", nodes.get(0).kind());
+		assertFalse(nodes.get(0).dashed());
+	}
+
+	@Test
+	void theChatsOwnAgentIsNeverANode() {
+		var items = List.<SessionHistory.Item>of(turn(tool("agent_request", "{\"agentId\":\"tau\"}")));
+		assertTrue(Orbit.fromSteps(items, null, ME, "tau").isEmpty());
+	}
+
+	@Test
+	void anotherHomesAgentIsKeyedByItsOwner() {
+		var items = List.<SessionHistory.Item>of(turn(tool("agent_request", "{\"agentId\":\"did:key:zThem/g/scout\"}")));
+		Orbit.Node n = Orbit.fromSteps(items, null, ME, "tau").get(0);
+		assertEquals("did:key:zThem/g/scout", n.colourKey());
+		assertEquals("another Home's agent", n.kind());
+	}
+
+	@Test
+	void callsThroughInvokeToolAndTheTurnInFlightCount() {
+		var items = List.<SessionHistory.Item>of(turn(tool("invoke_tool",
+			"{\"name\":\"agent_request\",\"input\":{\"agentId\":\"scout\"}}")));
+		var live = turn(tool("agent_chat", "{\"agentId\":\"relay\"}"));
+		assertEquals(List.of("scout", "relay"), Orbit.fromSteps(items, live, ME, "tau").stream().map(Orbit.Node::id).toList());
+	}
+
+	@Test
+	void stepsFoldedIntoASummaryStillCount() {
+		var earlier = List.<SessionHistory.Item>of(turn(tool("agent_request", "{\"agentId\":\"scout\"}")));
+		var items = List.<SessionHistory.Item>of(new SessionHistory.Summary("kept", 3, earlier));
+		assertEquals(1, Orbit.fromSteps(items, null, ME, "tau").size());
+	}
+
+	@Test
+	void aRoomOfOnlyYourPostsDrawsNothing() {
+		assertTrue(Orbit.fromPosts(List.of(new Rooms.Post(1, 1, ME, null, "hi")), ME, VENUE).isEmpty());
+		assertTrue(Orbit.fromPosts(List.of(), ME, VENUE).isEmpty());
+	}
+
+	@Test
+	void aRoomDrawsEveryoneElseAndDashesWhatCameThroughAToken() {
+		var posts = List.of(
+			new Rooms.Post(1, 1, ME, null, "start"),
+			new Rooms.Post(2, 2, ME + ":g:scout", null, "found it"),
+			new Rooms.Post(3, 3, ME, "relay-bot", "relayed"),
+			new Rooms.Post(4, 4, ME + ":g:scout", null, "again"));
+		List<Orbit.Node> nodes = Orbit.fromPosts(posts, ME, VENUE);
+		assertEquals(2, nodes.size());
+		assertEquals(ME + "/g/scout", nodes.get(0).colourKey());
+		assertFalse(nodes.get(0).dashed());
+		assertTrue(nodes.get(1).dashed());
+		assertEquals("relay-bot", nodes.get(1).token());
+		assertEquals(List.of("relay-bot"), Orbit.tokens(nodes));
+		assertEquals("relay-bot, outside agent, through an access token", nodes.get(1).spoken());
+	}
+
+	static Inbox.Request request(String from, String agent) {
+		return new Inbox.Request("r1", from, agent, "Send it", null, List.of(), "PENDING", 0, 0, null, ME);
+	}
+
+	@Test
+	void aRequestsAskerIsItsAgentAndNeverDashed() {
+		Orbit.Node own = Orbit.asker(request(null, "Release notes"), ME);
+		assertEquals("Release notes", own.name());
+		assertEquals("your agent", own.kind());
+		assertEquals(ME + "/g/Release notes", own.colourKey());
+		assertFalse(own.dashed());
+		assertEquals("your agent", Orbit.asker(request(ME + ":g:writer", "writer"), ME).kind());
+		Orbit.Node theirs = Orbit.asker(request("did:key:zThem:g:writer", "writer"), ME);
+		assertEquals("did:key:zThem/g/writer", theirs.colourKey());
+		assertFalse(theirs.dashed());
+	}
+
+	@Test
+	void aRequestWithNeitherAgentNorCallerHasNoAsker() {
+		assertNull(Orbit.asker(request(null, null), ME));
+		assertNull(Orbit.asker(null, ME));
+		assertEquals("caller", Orbit.asker(request("did:key:zThem", null), ME).kind());
+	}
+
+	@Test
+	void theRoomCaptionNamesPrivacyAndTokens() {
+		assertEquals("Private room", Orbit.roomCaption(false, List.of()));
+		assertEquals("Public room, posts via relay-bot, ci", Orbit.roomCaption(true, List.of("relay-bot", "ci")));
+	}
+}

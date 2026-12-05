@@ -1,0 +1,138 @@
+package tau.ui.orbit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.awt.event.ActionEvent;
+import java.util.ArrayList;
+import java.util.List;
+
+import javax.swing.SwingUtilities;
+
+import org.junit.jupiter.api.Test;
+
+import tau.ui.ReadsLook;
+import tau.ui.character.Motion;
+
+/** The orbit strip: hidden when empty, one focus stop with arrows and Enter, named for screen readers, and still under reduced motion. */
+@ReadsLook
+class OrbitStripTest {
+
+	static Orbit.Node node(String id, String token) {
+		return new Orbit.Node(id, id, token == null ? "your agent" : "outside agent", token, "did:key:zMe/g/" + id);
+	}
+
+	static void onEdt(Runnable r) throws Exception {
+		SwingUtilities.invokeAndWait(r);
+	}
+
+	static void act(OrbitStrip s, String name) {
+		s.getActionMap().get(name).actionPerformed(new ActionEvent(s, ActionEvent.ACTION_PERFORMED, name));
+	}
+
+	@Test
+	void theBarHidesWithNoNodesAndShowsWithSome() throws Exception {
+		onEdt(() -> {
+			OrbitBar bar = new OrbitBar();
+			bar.show(List.of(), "Agents Tau asked for help in this chat");
+			assertFalse(bar.isVisible());
+			bar.show(List.of(node("scout", null)), "Agents Tau asked for help in this chat");
+			assertTrue(bar.isVisible());
+			assertEquals("Agents Tau asked for help in this chat", bar.caption());
+			bar.show(List.of(), "x");
+			assertFalse(bar.isVisible());
+		});
+	}
+
+	@Test
+	void arrowsMoveBetweenNodesAndEnterOpensTheMarkedOne() throws Exception {
+		onEdt(() -> {
+			OrbitStrip s = new OrbitStrip();
+			List<Orbit.Node> opened = new ArrayList<>();
+			s.onOpen(opened::add);
+			s.setLabel("Agents");
+			s.setNodes(List.of(node("scout", null), node("relay", "relay-bot"), node("writer", null)));
+			assertTrue(s.isFocusable());
+			assertEquals("Agents: scout, your agent, 1 of 3", s.getAccessibleContext().getAccessibleName());
+			act(s, "next");
+			act(s, "next");
+			assertEquals(2, s.marked());
+			act(s, "next");
+			assertEquals(0, s.marked(), "wraps round");
+			act(s, "previous");
+			assertEquals("writer", s.nodes().get(s.marked()).id());
+			act(s, "open");
+			assertEquals(List.of("writer"), opened.stream().map(Orbit.Node::id).toList());
+		});
+	}
+
+	@Test
+	void theStripDrawsAtMostSixAndCountsTheRest() throws Exception {
+		onEdt(() -> {
+			OrbitStrip s = new OrbitStrip();
+			List<Orbit.Node> many = new ArrayList<>();
+			for (int i = 0; i < 9; i++) many.add(node("a" + i, null));
+			s.setLabel("Agents");
+			s.setNodes(many);
+			assertEquals(OrbitStrip.MOST, s.drawnIds().size());
+			assertTrue(s.getAccessibleContext().getAccessibleName().endsWith("and 3 more"));
+		});
+	}
+
+	@Test
+	void aClickOnANodeOpensItAndHoverNamesIt() throws Exception {
+		onEdt(() -> {
+			OrbitStrip s = new OrbitStrip();
+			s.setSize(s.getPreferredSize());
+			List<Orbit.Node> opened = new ArrayList<>();
+			s.onOpen(opened::add);
+			s.setNodes(List.of(node("scout", null), node("relay", "relay-bot")));
+			int x = Math.round(s.nodeX(1)), y = s.getPreferredSize().height * 26 / 62;
+			assertEquals(1, s.nodeAt(x, y));
+			assertEquals(-1, s.nodeAt(2, 2));
+			var hover = new java.awt.event.MouseEvent(s, java.awt.event.MouseEvent.MOUSE_MOVED, 0, 0, x, y, 0, false);
+			assertEquals("relay, outside agent, via relay-bot", s.getToolTipText(hover));
+			assertNull(s.getToolTipText(new java.awt.event.MouseEvent(s, java.awt.event.MouseEvent.MOUSE_MOVED, 0, 0, 2, 2, 0, false)));
+			for (var l : s.getMouseListeners()) {
+				l.mouseClicked(new java.awt.event.MouseEvent(s, java.awt.event.MouseEvent.MOUSE_CLICKED, 0, 0, x, y, 1, false));
+			}
+			assertEquals(List.of("relay"), opened.stream().map(Orbit.Node::id).toList());
+		});
+	}
+
+	@Test
+	void aJoiningNodeFadesInOnlyUnderFullMotion() throws Exception {
+		onEdt(() -> {
+			OrbitStrip s = new OrbitStrip();
+			s.motion = () -> Motion.FULL;
+			s.setNodes(List.of(node("scout", null)));
+			assertFalse(s.fading(), "the first nodes draw at once");
+			s.setNodes(List.of(node("scout", null), node("relay", null)));
+			assertTrue(s.fading(), "a node that joins fades in");
+
+			for (Motion still : List.of(Motion.REDUCED, Motion.OFF)) {
+				OrbitStrip r = new OrbitStrip();
+				r.motion = () -> still;
+				r.setNodes(List.of(node("scout", null)));
+				r.setNodes(List.of(node("scout", null), node("relay", null)));
+				assertFalse(r.fading(), still + " holds still");
+			}
+		});
+	}
+
+	@Test
+	void paintingNeverThrowsEmptyOrFull() throws Exception {
+		onEdt(() -> {
+			OrbitStrip s = new OrbitStrip();
+			s.setSize(s.getPreferredSize());
+			var img = new java.awt.image.BufferedImage(s.getWidth(), s.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+			var g = img.createGraphics();
+			s.paint(g);
+			s.setNodes(List.of(node("a-very-long-agent-name-indeed", null), node("relay", "relay-bot")));
+			s.paint(g);
+			g.dispose();
+		});
+	}
+}

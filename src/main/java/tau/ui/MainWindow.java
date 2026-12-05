@@ -232,6 +232,7 @@ public final class MainWindow extends JFrame {
 			chatBeat = b;
 			showPresence();
 		});
+		chatPanel.orbitFor(app::actingPrincipal, () -> currentAgentId, this::openOrbitNode);
 		chatPanel.setHost(new ChatPanel.Host() {
 			@Override
 			public String storeNewSecret(String name, String value) {
@@ -2214,6 +2215,15 @@ public final class MainWindow extends JFrame {
 		}
 
 		@Override public void notify(String text) { app.notifyRoom(text); }
+		@Override public void openAgent(tau.ui.orbit.Orbit.Node node) { openOrbitNode(node); }
+	}
+
+	/** Opens an agent drawn on an orbit strip: one of yours on its Agents page, anything else on Agents. */
+	private void openOrbitNode(tau.ui.orbit.Orbit.Node node) {
+		String owner = app.actingPrincipal();
+		tau.ui.agents.AgentsScreen.Row row = (owner != null && node.colourKey().startsWith(owner + "/g/")) ? agentRow(node.id()) : null;
+		if (row != null) agentsHost.open(row);
+		else go(Destination.AGENTS);
 	}
 
 	private final class Shell implements ShellCommands.Actions, Rail.Host, StatusStrip.Host {

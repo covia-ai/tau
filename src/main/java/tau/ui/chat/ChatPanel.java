@@ -151,6 +151,10 @@ public final class ChatPanel extends JPanel {
 	private Host host;
 
 	private final List<SessionHistory.Item> displayed = new ArrayList<>();
+	/** The agents Tau asked for help in this chat, drawn from its own steps; hidden while there are none. */
+	private final tau.ui.orbit.OrbitBar orbit = new tau.ui.orbit.OrbitBar();
+	private java.util.function.Supplier<String> orbitOwner = () -> null;
+	private java.util.function.Supplier<String> orbitSelf = () -> null;
 	private JTextComponent lastSelectedBubble; // the bubble or step holding the current selection, if any
 	private Component thinkingRow; // assistant progress row while a reply is pending
 	private ThinkingBubble thinkingBubble;
@@ -298,6 +302,7 @@ public final class ChatPanel extends JPanel {
 		sendWrap.add(actions, BorderLayout.SOUTH);
 		bottom.add(sendWrap, BorderLayout.EAST);
 
+		add(orbit, BorderLayout.NORTH);
 		add(scroll, BorderLayout.CENTER);
 		add(bottom, BorderLayout.SOUTH);
 		showEmptyState();
@@ -480,8 +485,34 @@ public final class ChatPanel extends JPanel {
 		} else {
 			liveChip.update(a);
 		}
+		updateOrbit();
 		column.revalidate();
 		scrollToBottom();
+	}
+
+	/**
+	 * Where the orbit strip learns whose agents a bare id names (the acting
+	 * principal), which agent the chat is with (never drawn as a node), and
+	 * what a click on a node does.
+	 */
+	public void orbitFor(java.util.function.Supplier<String> owner, java.util.function.Supplier<String> self,
+			java.util.function.Consumer<tau.ui.orbit.Orbit.Node> open) {
+		orbitOwner = (owner != null) ? owner : () -> null;
+		orbitSelf = (self != null) ? self : () -> null;
+		orbit.onOpen(open);
+		updateOrbit();
+	}
+
+	/** Redraws the orbit strip from the transcript and the turn in flight. */
+	private void updateOrbit() {
+		SessionHistory.Activity live = (liveTurn != null) ? liveTurn.activity() : null;
+		orbit.show(tau.ui.orbit.Orbit.fromSteps(displayed, live, orbitOwner.get(), orbitSelf.get()),
+			"Agents Tau asked for help in this chat");
+	}
+
+	/** The orbit strip above the transcript, for tests. */
+	tau.ui.orbit.OrbitBar orbit() {
+		return orbit;
 	}
 
 	/** The row's index in the column, or -1 (append) when it is not there. */
@@ -574,6 +605,7 @@ public final class ChatPanel extends JPanel {
 			addRows(it);
 		}
 		if (items.isEmpty()) showEmptyState();
+		updateOrbit();
 		column.revalidate();
 		column.repaint();
 		scrollToBottom();
@@ -648,6 +680,7 @@ public final class ChatPanel extends JPanel {
 		displayed.clear();
 		shownEarlier.clear();
 		showEmptyState();
+		updateOrbit();
 		column.revalidate();
 		column.repaint();
 	}
@@ -1112,6 +1145,7 @@ public final class ChatPanel extends JPanel {
 			liveTurn = null;
 			liveChip = null;
 			liveRow = null;
+			updateOrbit();
 		}
 		column.revalidate();
 		column.repaint();
