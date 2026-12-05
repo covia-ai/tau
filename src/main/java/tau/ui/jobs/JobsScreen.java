@@ -21,12 +21,15 @@ import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
+import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingWorker;
 import javax.swing.Timer;
 
 import tau.JobList;
+import tau.ui.orbit.JobLanes;
+import tau.ui.orbit.Orbit;
 import tau.ui.binding.Watcher;
 import tau.ui.components.Buttons;
 import tau.ui.components.Clipboard;
@@ -127,6 +130,16 @@ public final class JobsScreen extends JPanel {
 	/** The jobs opened from the list down to the one in the detail, by id. */
 	private final List<String> trail = new ArrayList<>();
 
+	/** The lanes over the list: the jobs in a window of time, by agent. */
+	private final JobLanes lanes = new JobLanes();
+	private final JPanel lanesBody = new JPanel(new BorderLayout());
+	private final JPanel spans = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 2, 0));
+	private final JButton lanesToggle = Buttons.plain("Lanes", null);
+	private boolean lanesShown = true;
+	private long lanesGeneration;
+	/** Set while the lanes select a row, so the row does not mark the bar back. */
+	private boolean selectingFromLanes;
+
 	private final JComponent listPage;
 	/** The current job's name in the breadcrumb, kept current by its detail. */
 	private JLabel here;
@@ -164,6 +177,7 @@ public final class JobsScreen extends JPanel {
 			long now = System.currentTimeMillis();
 			renderer.now(now);
 			list.repaint();
+			if (lanesShown) lanes.repaint();
 			if (detail != null) detail.tick(now);
 		});
 		addHierarchyListener(e -> {
@@ -197,7 +211,9 @@ public final class JobsScreen extends JPanel {
 		index = null;
 		owner = null;
 		generation++;
+		lanesGeneration++;
 		model.setView(null);
+		lanes.setModel(JobLanes.Model.EMPTY);
 		showList();
 		setNote(" ", false);
 	}
@@ -265,13 +281,19 @@ public final class JobsScreen extends JPanel {
 		filters.add(Labels.small("Started by"));
 		filters.add(starter);
 		filters.add(range);
-		page.add(filters, BorderLayout.NORTH);
+		JPanel north = new JPanel(new BorderLayout());
+		north.setOpaque(false);
+		north.add(filters, BorderLayout.NORTH);
+		north.add(lanesPanel(), BorderLayout.CENTER);
+		page.add(north, BorderLayout.NORTH);
 
 		configure(list, renderer);
 		list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 		list.setBackground(Theme.panel());
 		list.addListSelectionListener(e -> {
-			if (!e.getValueIsAdjusting()) syncButtons();
+			if (e.getValueIsAdjusting()) return;
+			syncButtons();
+			if (!selectingFromLanes) lanes.setMarked(selectedId());
 		});
 		list.addMouseListener(new MouseAdapter() {
 			@Override
@@ -359,6 +381,7 @@ public final class JobsScreen extends JPanel {
 			showEmpty(true);
 			return;
 		}
+		reloadLanes();
 		JobList.Filter f = filter();
 		String selected = selectedId();
 		long now = System.currentTimeMillis();
@@ -387,12 +410,237 @@ public final class JobsScreen extends JPanel {
 				int row = (selected != null) ? view.rowOf(selected) : -1;
 				if (row >= 0) list.setSelectedIndex(row);
 				else list.clearSelection();
+				lanes.setMarked(selectedId());
 				count.setText(view.size() == view.total() ? Times.plural(view.total(), "job")
 					: String.format("%,d of %s", view.size(), Times.plural(view.total(), "job")));
 				showEmpty(view.size() == 0);
 				syncButtons();
 			}
 		}.execute();
+	}
+
+	/** The lanes, their window's buttons, and the control that folds them away. */
+	private JComponent lanesPanel() {
+		JPanel panel = new JPanel(new BorderLayout());
+		panel.setOpaque(false);
+		JPanel head = new JPanel(new BorderLayout());
+		head.setOpaque(false);
+		head.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 24, 4, 28));
+		lanesToggle.setToolTipText("Show or hide the lanes: the jobs in a window of time, by agent");
+		lanesToggle.addActionListener(e -> setLanesShown(!lanesShown));
+		head.add(lanesToggle, BorderLayout.WEST);
+		spans.setOpaque(false);
+		javax.swing.ButtonGroup group = new javax.swing.ButtonGroup();
+		for (JobLanes.Span s : JobLanes.Span.values()) {
+			JToggleButton b = new JToggleButton(s.label, s == lanes.span());
+			b.putClientProperty("JButton.buttonType", "toolBarButton");
+			b.setToolTipText(switch (s) {
+				case HOUR -> "The last hour";
+				case TWO_HOURS -> "The last two hours";
+				case TODAY -> "Since midnight";
+			});
+			b.addActionListener(e -> {
+				lanes.setSpan(s);
+				reloadLanes();
+			});
+			group.add(b);
+			spans.add(b);
+		}
+		head.add(spans, BorderLayout.EAST);
+		panel.add(head, BorderLayout.NORTH);
+
+		JScrollPane scroller = new JScrollPane(lanes, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER) {
+			@Override
+			public java.awt.Dimension getPreferredSize() {
+				java.awt.Dimension d = super.getPreferredSize();
+				int most = com.formdev.flatlaf.util.UIScale.scale(LANES_TALL);
+				return new java.awt.Dimension(d.width, Math.min(d.height, most));
+			}
+		};
+		scroller.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 12, 6, 12));
+		scroller.setOpaque(false);
+		scroller.getViewport().setOpaque(false);
+		scroller.getVerticalScrollBar().setUnitIncrement(16);
+		lanesBody.setOpaque(false);
+		lanesBody.add(scroller, BorderLayout.CENTER);
+		panel.add(lanesBody, BorderLayout.CENTER);
+
+		lanes.onSelect(this::selectFromLanes);
+		lanes.onOpen(bar -> open(bar.id()));
+		setLanesShown(true);
+		return panel;
+	}
+
+	/** The lanes' most height before they scroll: the time row and three and a half lanes. */
+	static final int LANES_TALL = 22 + 64 * 3 + 32;
+
+	private void setLanesShown(boolean shown) {
+		lanesShown = shown;
+		lanesBody.setVisible(shown);
+		spans.setVisible(shown);
+		lanesToggle.setIcon(Lucide.icon(shown ? "chevron-down" : "chevron-right", 14, Theme::muted));
+		if (shown) reloadLanes();
+		revalidate();
+		repaint();
+	}
+
+	/** Shows {@code jobs} as {@code who}'s without watching anything, for tests. */
+	void showIndex(Index<Blob, ACell> jobs, String who) {
+		index = jobs;
+		owner = who;
+		refilter();
+	}
+
+	/** The note beside the breadcrumb, for tests. */
+	String noteText() {
+		return note.getText();
+	}
+
+	/** Whether the lanes show, for tests. */
+	boolean lanesShown() {
+		return lanesShown;
+	}
+
+	JobLanes lanes() {
+		return lanes;
+	}
+
+	JList<JobList.Job> jobList() {
+		return list;
+	}
+
+	/** A bar chosen in the lanes: its row is selected, or, when the list's filters leave it out, the note says so. */
+	void selectFromLanes(JobLanes.Bar bar) {
+		JobList.View view = model.view();
+		int row = (view == null) ? -1 : view.rowOf(bar.id());
+		selectingFromLanes = true;
+		try {
+			if (row >= 0) {
+				list.setSelectedIndex(row);
+				list.ensureIndexIsVisible(row);
+			} else {
+				list.clearSelection();
+				setNote("That job isn't in the list with these filters. Press Enter or double-click it to open it.", false);
+			}
+		} finally {
+			selectingFromLanes = false;
+		}
+		syncButtons();
+	}
+
+	/** Reads the lanes again off the event thread: the newest jobs that touch the window, under the list's filters. */
+	private void reloadLanes() {
+		long run = ++lanesGeneration;
+		Index<Blob, ACell> jobs = index;
+		String who = owner;
+		if (jobs == null || who == null) {
+			lanes.setModel(JobLanes.Model.EMPTY);
+			return;
+		}
+		if (!lanesShown) return;
+		JobList.Filter f = filter();
+		JobLanes.Span span = lanes.span();
+		long now = System.currentTimeMillis();
+		long midnight = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
+		List<String> order = Orbit.agentKeys();
+		String main = Orbit.mainKey();
+		new SwingWorker<JobLanes.Model, Void>() {
+			@Override
+			protected JobLanes.Model doInBackground() {
+				return laneModel(jobs, who, f, span, now, midnight, order, main);
+			}
+
+			@Override
+			protected void done() {
+				if (run != lanesGeneration) return;
+				try {
+					lanes.setModel(get());
+					lanes.setMarked(selectedId());
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				} catch (ExecutionException e) {
+					setNote("Couldn't read the lanes: " + tau.ui.Problems.describe(e).line(), true);
+				}
+			}
+		}.execute();
+	}
+
+	/** The most jobs the lanes read: the newest, so a busy window keeps its own. */
+	static final int LANES_MOST = 2000;
+
+	/**
+	 * The lanes for {@code owner}'s jobs in {@code index}: the newest
+	 * {@link #LANES_MOST} jobs that the list's filter admits and that touch
+	 * the window, one lane per agent in the sidebar's order (others after,
+	 * by name), then yours, then everyone else's.
+	 */
+	static JobLanes.Model laneModel(Index<Blob, ACell> index, String owner, JobList.Filter f, JobLanes.Span span, long now,
+			long midnight, List<String> order, String mainKey) {
+		long from = span.from(now, midnight);
+		long since = switch (f.range()) {
+			case TODAY -> midnight;
+			case WEEK -> now - 7 * Times.DAY;
+			case ALL -> 0;
+		};
+		List<JobLanes.Bar> bars = new ArrayList<>();
+		java.util.Map<String, JobLanes.Lane> found = new java.util.HashMap<>();
+		for (JobList.Job j : JobList.from(index, owner, 0, java.util.Set.of(), null, LANES_MOST)) {
+			if (!f.groups().isEmpty() && !f.groups().contains(j.group())) continue;
+			if (f.starter() != null && j.starter() != f.starter()) continue;
+			if (j.created() <= 0 || j.created() < since) continue;
+			long end = j.ended() ? (j.updated() > 0 ? j.updated() : j.created()) : 0;
+			if (end > 0 && end < from) continue;
+			JobLanes.Lane lane;
+			if (j.agent() != null && j.starter() != JobList.Starter.OTHERS) {
+				String key = owner + "/g/" + j.agent();
+				lane = new JobLanes.Lane(key, Orbit.nameOf(key, j.agent()),
+					key.equals(mainKey) ? JobLanes.Who.MAIN : JobLanes.Who.AGENT, key);
+			} else if (j.starter() == JobList.Starter.OTHERS) {
+				lane = new JobLanes.Lane("others", "Others", JobLanes.Who.OTHERS, null);
+			} else {
+				lane = new JobLanes.Lane("you", "You", JobLanes.Who.YOU, null);
+			}
+			found.putIfAbsent(lane.key(), lane);
+			JobLanes.Mark mark = mark(j);
+			String refused = (mark == JobLanes.Mark.REFUSED) ? refusedAbility(j) : null;
+			bars.add(new JobLanes.Bar(j.id(), lane.key(), j.created(), end, mark, refused, j.title(), JobLooks.status(j)));
+		}
+		List<JobLanes.Lane> lanes = new ArrayList<>();
+		for (String key : order) if (found.containsKey(key)) lanes.add(found.remove(key));
+		JobLanes.Lane you = found.remove("you"), others = found.remove("others");
+		List<JobLanes.Lane> rest = new ArrayList<>(found.values());
+		rest.sort(java.util.Comparator.comparing((JobLanes.Lane l) -> l.name().toLowerCase(java.util.Locale.ROOT))
+			.thenComparing(JobLanes.Lane::key));
+		lanes.addAll(rest);
+		if (you != null) lanes.add(you);
+		if (others != null) lanes.add(others);
+		return new JobLanes.Model(lanes, bars);
+	}
+
+	/** A job's mark in the lanes: a failure that was a refusal shows as refused. */
+	static JobLanes.Mark mark(JobList.Job j) {
+		String s = j.status();
+		if (s == null) return JobLanes.Mark.OTHER;
+		return switch (s) {
+			case "PENDING" -> JobLanes.Mark.QUEUED;
+			case "STARTED" -> JobLanes.Mark.RUNNING;
+			case "PAUSED" -> JobLanes.Mark.PAUSED;
+			case "INPUT_REQUIRED", "AUTH_REQUIRED" -> JobLanes.Mark.WAITING;
+			case "COMPLETE" -> JobLanes.Mark.COMPLETED;
+			case "FAILED" -> (j.error() != null && tau.ui.Problems.classify(j.error()).kind() == tau.ui.Problems.Kind.REFUSED)
+				? JobLanes.Mark.REFUSED : JobLanes.Mark.FAILED;
+			case "REJECTED" -> JobLanes.Mark.REFUSED;
+			case "TIMEOUT" -> JobLanes.Mark.TIMED_OUT;
+			case "CANCELLED" -> JobLanes.Mark.CANCELLED;
+			default -> JobLanes.Mark.OTHER;
+		};
+	}
+
+	/** The permission a refused job lacked, as its error names it, or null. */
+	private static String refusedAbility(JobList.Job j) {
+		if (j.error() == null) return null;
+		tau.ui.Problems.Problem p = tau.ui.Problems.classify(j.error());
+		return (p.kind() == tau.ui.Problems.Kind.REFUSED) ? p.ability() : null;
 	}
 
 	private void showEmpty(boolean none) {

@@ -710,7 +710,7 @@ public final class OrbitPainter {
 	};
 
 	/** A soft glow of {@code colour} out to {@code radius}, centred at (x, y), {@code breathe} times its size. */
-	private static void glow(Graphics2D g, double x, double y, double radius, double inner, Color colour, float alpha, double breathe) {
+	static void glow(Graphics2D g, double x, double y, double radius, double inner, Color colour, float alpha, double breathe) {
 		int r = (int) Math.max(1, Math.round(radius));
 		GlowKey key = new GlowKey(colour.getRGB(), r, (int) Math.round(inner * 100 / r), alpha);
 		Paint paint;
