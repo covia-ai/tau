@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.image.BufferedImage;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import com.formdev.flatlaf.util.UIScale;
@@ -69,16 +71,16 @@ class RingMapLayoutTest {
 	}
 
 	@Test
-	void theBandNamesAPlanetOnlyOnHover() {
+	void theBandNamesAPlanetOnlyOnHoverAndAlwaysShowsWhatWaits() {
 		RingMap m = map(5, RingMap.Placement.BAND, 1000);
-		assertTrue(m.frame().labels().isEmpty());
+		// Only the waiting planet's pill shows before any hover: waiting is never shown by colour and ring alone.
+		assertEquals(List.of("relay"), m.frame().labels().stream().map(OrbitLayout.Label::id).toList());
 		OrbitLayout.Placed scout = m.frame().placed("scout");
 		double u = UIScale.getUserScaleFactor();
 		for (var l : m.getMouseMotionListeners()) {
 			l.mouseMoved(new java.awt.event.MouseEvent(m, java.awt.event.MouseEvent.MOUSE_MOVED, 0, 0,
 				(int) Math.round(scout.x() * u), (int) Math.round(scout.y() * u), 0, false));
 		}
-		assertEquals(1, m.frame().labels().size());
-		assertEquals("scout", m.frame().labels().get(0).id());
+		assertEquals(List.of("relay", "scout"), m.frame().labels().stream().map(OrbitLayout.Label::id).sorted().toList());
 	}
 }

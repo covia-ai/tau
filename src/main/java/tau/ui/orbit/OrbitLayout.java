@@ -196,7 +196,8 @@ public final class OrbitLayout {
 				Planet p = q.planet();
 				boolean focused = p.id().equals(focus);
 				boolean attention = p.state().attention();
-				if (s.labels() == Labels.FOCUS_ONLY && !focused) continue;
+				// The band names only what is focused or hovered, but waiting on you always shows: never by colour and ring alone.
+				if (s.labels() == Labels.FOCUS_ONLY && !focused && p.state() != State.WAITING) continue;
 				if (!(few || attention || focused)) continue;
 				boolean pill = attention && (!s.compact() || p.state() == State.WAITING || focused);
 				String words = pill ? p.stateWords() : null;

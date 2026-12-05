@@ -62,7 +62,7 @@ final class RequestCard extends Card {
 		disclosure.setExpanded(expanded);
 		// Where an open request came from: the asker's node, a line, then yours.
 		tau.ui.orbit.Orbit.Node asker = request.open() ? tau.ui.orbit.Orbit.asker(request, request.owner()) : null;
-		route = (asker != null) ? new tau.ui.orbit.RouteLine(asker, request.title()) : null;
+		route = (asker != null) ? new tau.ui.orbit.RouteLine(asker) : null;
 		if (route != null) {
 			JPanel top = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0)) {
 				@Override

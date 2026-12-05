@@ -32,7 +32,7 @@ import tau.ui.orbit.OrbitPainter.Style;
  * label inside the map, no two labels overlapping, and no label over a
  * planet's marks, the core, or the peers caption; the "+N" beyond an orbit's
  * capacity; compact maps naming only; and the band labelling only the
- * focused planet.
+ * focused planet and whatever waits on you.
  */
 class OrbitLayoutTest {
 
@@ -183,13 +183,17 @@ class OrbitLayoutTest {
 	}
 
 	@Test
-	void theBandLabelsOnlyTheFocusedPlanet() {
+	void theBandLabelsTheFocusedPlanetAndAlwaysWhatWaitsOnYou() {
 		Rectangle2D band = new Rectangle2D.Double(0, 0, 1100, 150);
 		Style s = Style.band(Palette.DARK, 460, 150, false);
-		assertTrue(OrbitLayout.layOut(sample(15), s, band, 0, null, measure()).labels().isEmpty());
+		// Waiting is never shown by colour and ring alone: its pill shows with nothing focused.
+		List<Label> idle = OrbitLayout.layOut(sample(15), s, band, 0, null, measure()).labels();
+		assertEquals(1, idle.size());
+		assertEquals("relay", idle.get(0).id());
+		assertEquals("waiting on you", idle.get(0).pill());
+		for (Label l : idle) assertTrue(band.contains(l.box()), l.id() + "'s label is inside the band");
 		Frame f = OrbitLayout.layOut(sample(15), s, band, 0, "scout", measure());
-		assertEquals(1, f.labels().size());
-		assertEquals("scout", f.labels().get(0).id());
+		assertEquals(List.of("scout", "relay"), f.labels().stream().map(Label::id).sorted(java.util.Comparator.reverseOrder()).toList());
 		for (Placed q : f.placed()) assertTrue(band.contains(q.x(), q.y()), q.planet().id() + " is inside the band");
 		assertNull(f.caption(), "the band has no caption");
 	}

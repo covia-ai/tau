@@ -259,7 +259,7 @@ public final class OrbitPainter {
 	public enum Labels {
 		/** As the map shows them: attention states, focus, or hover, or all when five or fewer. */
 		AUTO,
-		/** Only for the focused or hovered planet: the band. */
+		/** Only for the focused or hovered planet, and always for one waiting on you: the band. */
 		FOCUS_ONLY,
 		/** None. */
 		NONE
@@ -443,59 +443,64 @@ public final class OrbitPainter {
 	}
 
 	/**
-	 * Paints a request's route: the asker's planet at the left, a curve, and
-	 * Tau's core at the right for you, wearing the amber ring while the request
-	 * is open; light travels the curve once, {@code since} the card appeared,
-	 * then rests. The question sits in a pill midway when there is room.
+	 * A route line in {@code b}: the asker at the left, drawn as itself (Tau's
+	 * core when Tau asks, so Tau never shows twice; the agent's planet
+	 * otherwise), a curve, then you at the right: a ring in the foreground
+	 * colour with a person inside, wearing the amber ring while the request is
+	 * open, labelled "you". The comet runs once from {@code since}. No pill: the
+	 * card's own heading sits right below.
+	 *
+	 * @param asker the asking agent's planet, or null when Tau (the core) asks
+	 * @param name  the asker's display name, shown under it
 	 */
-	public static void paintRoute(Graphics2D g0, Rectangle2D b, Planet asker, String question, boolean open, Style s, double t,
+	public static void paintRoute(Graphics2D g0, Rectangle2D b, Planet asker, String name, boolean open, Style s, double t,
 			double since) {
 		Graphics2D g = (Graphics2D) g0.create();
 		try {
 			hints(g);
 			Palette p = s.palette();
-			// Low enough for the amber ring round your core to clear the top.
-			double y = b.getY() + 22, x0 = b.getX() + 14, coreR = 13, x1 = b.getMaxX() - coreR - 9;
-			OrbitLayout.Placed q = new OrbitLayout.Placed(asker, x0, y, OrbitLayout.baseRadius(asker), 1, 0);
-			comet(g, x0 + q.r() + 2, y, x1 - coreR - 2, y, new Point2D.Double(0, -14), progress(new Route(asker.id(), since, true), s, t),
-				p, 1);
-			planet(g, q, s, t);
-			core(g, x1, y, coreR, p, Double.NaN, false);
+			// Low enough for the amber ring round you to clear the top.
+			double y = b.getY() + 22, youR = 8, x1 = b.getMaxX() - youR - 14;
+			double askR = (asker == null) ? 13 : OrbitLayout.baseRadius(asker);
+			double x0 = b.getX() + Math.max(14, askR + 1);
+			String id = (asker == null) ? "tau" : asker.id();
+			comet(g, x0 + askR + 2, y, x1 - youR - 6, y, new Point2D.Double(0, -14), progress(new Route(id, since, true), s, t), p, 1);
+			if (asker == null) core(g, x0, y, askR, p, Double.NaN, false);
+			else planet(g, new OrbitLayout.Placed(asker, x0, y, askR, 1, 0), s, t);
+			you(g, x1, y, youR, p);
 			if (open) {
 				g.setColor(p.amber());
 				g.setStroke(new BasicStroke(2.5f));
-				g.draw(circle(x1, y, coreR + 5));
+				g.draw(circle(x1, y, youR + 5));
 				Color edge = edgeFor(p.amber(), p.field());
 				if (edge != null) {
 					g.setColor(edge);
 					g.setStroke(new BasicStroke(0.75f));
-					g.draw(circle(x1, y, coreR + 6.6));
+					g.draw(circle(x1, y, youR + 6.6));
 				}
 			}
 			g.setFont(captionFont());
 			FontMetrics fm = g.getFontMetrics();
 			g.setColor(p.muted());
-			String name = fit(asker.name(), fm, g, (x1 - x0) / 2 - 12);
-			g.drawString(name, (float) Math.max(b.getX(), x0 - q.r()), (float) (y + q.r() + 6 + fm.getAscent()));
+			String shown = fit(name == null ? "" : name, fm, g, (x1 - x0) - 40);
+			g.drawString(shown, (float) Math.max(b.getX(), x0 - askR), (float) (y + askR + 6 + fm.getAscent()));
 			String you = "you";
-			g.drawString(you, (float) (x1 - fm.getStringBounds(you, g).getWidth() / 2), (float) (y + coreR + 8 + fm.getAscent()));
-			if (question != null && !question.isBlank()) {
-				// Between the asker's name and the ring round your core, so it covers neither.
-				double left = Math.max(x0 + q.r() + 8, Math.max(b.getX(), x0 - q.r()) + fm.getStringBounds(name, g).getWidth() + 10);
-				double right = x1 - coreR - 9;
-				double room = right - left;
-				g.setFont(pillFont());
-				FontMetrics pm = g.getFontMetrics();
-				String text = fit(question, pm, g, room - 16);
-				if (text.length() > 3 && room > 80) {
-					double pw = pm.getStringBounds(text, g).getWidth() + 16;
-					double cx = (left + right) / 2;
-					pill(g, new Rectangle2D.Double(cx - pw / 2, y + 8, pw, 20), text, p, false, true);
-				}
-			}
+			g.drawString(you, (float) (x1 - fm.getStringBounds(you, g).getWidth() / 2), (float) (y + youR + 9 + fm.getAscent()));
 		} finally {
 			g.dispose();
 		}
+	}
+
+	/** You, on a route line: a ring {@code r} points out in the foreground colour, with a person (head and shoulders) inside. */
+	static void you(Graphics2D g, double x, double y, double r, Palette p) {
+		g.setColor(p.field());
+		g.fill(circle(x, y, r));
+		g.setColor(p.ink());
+		g.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+		g.draw(circle(x, y, r));
+		double h = r * 0.30;
+		g.draw(circle(x, y - r * 0.22, h));
+		g.draw(new java.awt.geom.Arc2D.Double(x - r * 0.55, y + r * 0.18, r * 1.1, r * 0.9, 20, 140, java.awt.geom.Arc2D.OPEN));
 	}
 
 	/** {@code text}, cut with an ellipsis to {@code room} points. */
