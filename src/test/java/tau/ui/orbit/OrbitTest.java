@@ -138,4 +138,20 @@ class OrbitTest {
 		assertEquals("Private room", Orbit.roomCaption(false, List.of()));
 		assertEquals("Public room, posts via relay-bot, ci", Orbit.roomCaption(true, List.of("relay-bot", "ci")));
 	}
+
+	/** The never-list: no character in the strip, the route line, the ring map or "With you"; motion is all they read. */
+	@Test
+	void noCharacterIsDrawnInTheOrbitMarks() throws Exception {
+		List<java.nio.file.Path> files = new java.util.ArrayList<>();
+		try (var dir = java.nio.file.Files.list(java.nio.file.Path.of("src/main/java/tau/ui/orbit"))) {
+			dir.forEach(files::add);
+		}
+		files.add(java.nio.file.Path.of("src/main/java/tau/ui/shell/WithYou.java"));
+		files.add(java.nio.file.Path.of("src/main/java/tau/ui/components/OrbitMarks.java"));
+		for (java.nio.file.Path f : files) {
+			String src = java.nio.file.Files.readString(f).replace("tau.ui.character.Motion", "");
+			assertFalse(src.contains("tau.ui.character"), f + " draws only marks, never the character");
+			assertFalse(src.contains("Figure") || src.contains("Mascot"), f + " draws only marks, never the character");
+		}
+	}
 }

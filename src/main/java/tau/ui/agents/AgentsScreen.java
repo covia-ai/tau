@@ -127,11 +127,18 @@ public final class AgentsScreen extends JPanel {
 	private final JTable table = new JTable(model);
 	private final JLabel empty = Labels.small(" ");
 	private final tau.ui.components.PressButton bringIn;
+	/** The width the ring map takes beside the table: the map and its margin. */
+	static final int RING_BESIDE = tau.ui.orbit.RingMap.SIZE + 20;
 	private final JPanel tableArea = new JPanel(new BorderLayout());
 	private final JScrollPane scroll;
 	private List<Row> all = List.of();
 	private String defaultId;
 	private Filter filter = Filter.ALL;
+	/** Tau, your agents and your connected tools as rings, beside the table while the main column has room. */
+	private final tau.ui.orbit.RingMap ring = new tau.ui.orbit.RingMap();
+	private final JPanel ringBox = new JPanel(new BorderLayout());
+	/** The acting principal, whose agents the inner ring's colours are keyed by. */
+	private String owner;
 
 	public AgentsScreen(Host host) {
 		super(new BorderLayout());
@@ -221,12 +228,88 @@ public final class AgentsScreen extends JPanel {
 		tableArea.add(foot, BorderLayout.SOUTH);
 		add(header, BorderLayout.NORTH);
 		add(body, BorderLayout.CENTER);
+
+		ring.setColours(n -> tau.ui.peers.Colours.of(n.colourKey()));
+		ring.onSelect(this::selectRow);
+		ringBox.setOpaque(false);
+		ringBox.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 20));
+		ringBox.add(ring, BorderLayout.NORTH);
+		ringBox.setVisible(false);
+		body.add(ringBox, BorderLayout.EAST);
+		addComponentListener(new java.awt.event.ComponentAdapter() {
+			@Override
+			public void componentResized(java.awt.event.ComponentEvent e) {
+				fitRing();
+			}
+		});
+	}
+
+	/**
+	 * Whether the ring map fits beside the table on a main column {@code width}
+	 * pixels wide: only while the table keeps at least the main column's floor.
+	 */
+	public static boolean ringFits(int width) {
+		return width - UIScale.scale(RING_BESIDE) >= UIScale.scale(tau.ui.shell.ShellLayout.MAIN_FLOOR);
+	}
+
+	private void fitRing() {
+		boolean show = ringFits(getWidth()) && !(ring.inner().isEmpty() && ring.outer().isEmpty());
+		if (ringBox.isVisible() != show) {
+			ringBox.setVisible(show);
+			revalidate();
+		}
+	}
+
+	/** The acting principal, whose agents the ring map's inner ring holds. */
+	public void setOwner(String owner) {
+		this.owner = owner;
+	}
+
+	/** The ring map, for tests. */
+	public tau.ui.orbit.RingMap ring() {
+		return ring;
+	}
+
+	/** Whether the ring map is showing beside the table. */
+	public boolean ringShown() {
+		return ringBox.isVisible();
+	}
+
+	/** Selects a ring node's row in the table, when the filter shows it. */
+	private void selectRow(tau.ui.orbit.Orbit.Node node) {
+		for (int i = 0; i < model.rows.size(); i++) {
+			Row r = model.rows.get(i);
+			if (r.id().equals(node.id())) {
+				int v = table.convertRowIndexToView(i);
+				table.setRowSelectionInterval(v, v);
+				table.scrollRectToVisible(table.getCellRect(v, 0, true));
+				table.requestFocusInWindow();
+				return;
+			}
+		}
+	}
+
+	/** The ring map's nodes: your agents but the main one, then your connected tools. */
+	private void updateRing() {
+		List<tau.ui.orbit.Orbit.Node> yours = new ArrayList<>(), connected = new ArrayList<>();
+		for (Row r : all) {
+			if (r.kind() == Kind.YOURS && !r.id().equals(defaultId)) {
+				String key = (owner != null) ? owner + "/g/" + r.id() : (r.did() != null ? r.did() : r.id());
+				yours.add(new tau.ui.orbit.Orbit.Node(r.id(), r.name(), "your agent", null, key));
+			} else if (r.kind() == Kind.OUTSIDE_MCP) {
+				String key = (r.did() != null) ? r.did() : "token/" + r.id();
+				connected.add(new tau.ui.orbit.Orbit.Node(r.id(), r.name(), "connected tool", r.name(), key));
+			}
+		}
+		ring.setNodes(yours, connected);
+		fitRing();
 	}
 
 	/** Replace the rows; {@code defaultId} is the standard agent, which can't be deleted. */
 	public void setRows(List<Row> rows, String defaultId) {
 		this.all = List.copyOf(rows);
 		this.defaultId = defaultId;
+		updateRing();
 		refilter();
 	}
 

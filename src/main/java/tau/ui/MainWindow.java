@@ -1689,6 +1689,7 @@ public final class MainWindow extends JFrame {
 						tau.ui.agents.AgentsScreen.Kind.OUTSIDE_MCP, "A local client",
 						t.expired(now) ? "Token expired" : "Token active", grant, null));
 				}
+				agentsScreen.setOwner(app.actingPrincipal());
 				agentsScreen.setRows(rows, defaultAgent);
 			}
 		}.execute();
