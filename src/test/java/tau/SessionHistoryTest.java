@@ -352,6 +352,32 @@ class SessionHistoryTest {
 			"the kept exchange follows the summary once, as it was: " + items);
 	}
 
+	@Test
+	void aSecondCompactionLeadsWithTheNewSummaryAndKeepsTheFirstsTurns() throws Exception {
+		String userDID = Identity.of("recompactor").userDID(venue.did());
+		Venue client = venue.clientAs(userDID);
+		AppConfig.Chat chat = new AppConfig.Chat("recompact-agent",
+			AppConfig.DEFAULT_OPERATION, AppConfig.ECHO_LLM_OPERATION, "Echo the user.");
+		ChatSession s = new ChatSession(client, chat, "Recompactor");
+		String sid = s.send("the opening question").sessionId();
+		compact(client, userDID, "recompact-agent", sid, "First summary.", 0);
+		s.send("the middle question");
+		compact(client, userDID, "recompact-agent", sid, "Second summary.", 0);
+		s.send("the last question");
+
+		SessionHistory.Snapshot snap = SessionHistory.load(client, "recompact-agent", sid);
+		List<SessionHistory.Item> items = snap.items();
+		SessionHistory.Summary summary = assertInstanceOf(SessionHistory.Summary.class, items.get(0), "a summary leads");
+		assertEquals("Second summary.", summary.text(), "the newer summary stands for the earlier turns: " + items);
+		assertEquals(1, items.stream().filter(SessionHistory.Summary.class::isInstance).count(),
+			"one summary is shown, not one per compaction: " + items);
+		assertTrue(summary.earlier().contains(new SessionHistory.Message("user", "the middle question")),
+			"the turns it compacted can be read again: " + summary.earlier());
+		assertTrue(hasUserMessage(snap, "the last question"), "new turns follow it: " + items);
+		assertTrue(titleOf(client, "recompact-agent", sid).contains("the opening question"),
+			"still titled by the first message");
+	}
+
 	/**
 	 * Compacts the session, keeping its last {@code keep} exchanges word for
 	 * word. The venue refuses compaction mid-cycle, but a reply is given only
