@@ -63,6 +63,20 @@ public final class AgentInfo {
 	}
 
 	/**
+	 * A roster row's run state in words. Tau lists your main agent before
+	 * Covia holds a record for it (the record is made on the first message),
+	 * so a listed agent with no state is in the state a new record starts in:
+	 * asleep until it has work. "Unknown" only when the states couldn't be read.
+	 *
+	 * @param status the agent's run state, or null when Covia holds no record for it
+	 * @param read   whether the states were read at all
+	 */
+	public static String rosterState(String status, boolean read) {
+		if (!read) return state(null);
+		return state((status == null || status.isBlank()) ? "SLEEPING" : status);
+	}
+
+	/**
 	 * Reads {@code agentId}'s summary as the owner and joins it with the already-read
 	 * {@code record} ({@code g/<agentId>}, may be null). Null if the agent does not exist.
 	 */
