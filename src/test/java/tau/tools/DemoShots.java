@@ -228,6 +228,14 @@ public final class DemoShots {
 		shots.put("settings-models", () -> models(window, screens));
 		shots.put("connect", () -> connectForm(window, screens));
 		shots.put("refused", () -> refused(window, screens, seeded.refusal()));
+		// Asked for by name only (filter "agent-detail"): it leaves the inspector open, which the other shots must not show.
+		if ("agent-detail".equals(ScreenShots.filter)) {
+			shots.put("agent-detail", () -> {
+				dropRefusal(window);
+				screens.inspect("AGENT");
+				agentModel(window);
+			});
+		}
 		return shots;
 	}
 
