@@ -221,6 +221,79 @@ class RingMapTest {
 		});
 	}
 
+	@Test
+	void arrowsMarkPlanetsByAngleKeepingTheRowInStepAndEnterOpens() throws Exception {
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			screen.setRows(List.of(tau, scribe, relay), "Tau");
+			screen.setActivity(new Activity(null, null, null, List.of(new RoomRef("launch-week", true))));
+			resize(1440 - ShellLayout.RAIL, 1440);
+			layOut(screen);
+			RingMap ring = screen.ring();
+			assertTrue(ring.isFocusable(), "the map is one focus stop");
+			List<String> order = new ArrayList<>();
+			for (int i = 0; i < 3; i++) {
+				press(ring, java.awt.event.KeyEvent.VK_RIGHT);
+				order.add(ring.marked());
+			}
+			assertEquals(Set.of("scribe", "relay", "launch-week"), Set.copyOf(order), "each planet once");
+			press(ring, java.awt.event.KeyEvent.VK_RIGHT);
+			assertEquals(order.get(0), ring.marked(), "round again");
+			press(ring, java.awt.event.KeyEvent.VK_LEFT);
+			assertEquals(order.get(2), ring.marked(), "and back");
+			// Marking an agent or a tool selects its row; a room is no row, so marking one leaves the table alone.
+			while (!"relay".equals(ring.marked())) press(ring, java.awt.event.KeyEvent.VK_RIGHT);
+			assertEquals("relay", screen.selectedId());
+			while (!"launch-week".equals(ring.marked())) press(ring, java.awt.event.KeyEvent.VK_RIGHT);
+			assertTrue(opened.isEmpty(), "marking a room does not open it");
+			press(ring, java.awt.event.KeyEvent.VK_ENTER);
+			assertEquals(List.of("room launch-week"), opened);
+			assertTrue(ring.getInputMap(javax.swing.JComponent.WHEN_FOCUSED)
+				.get(javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0)) != null, "Esc leaves");
+		});
+	}
+
+	@Test
+	void aRowChosenInTheTableMarksItsPlanetAndTauMarksNone() throws Exception {
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			screen.setRows(List.of(tau, scribe, relay), "Tau");
+			resize(1440 - ShellLayout.RAIL, 1440);
+			layOut(screen);
+			javax.swing.JTable table = JTableAccess.table(screen);
+			RingMap ring = screen.ring();
+			for (int v = 0; v < table.getRowCount(); v++) {
+				table.setRowSelectionInterval(v, v);
+				String id = screen.selectedId();
+				assertEquals("Tau".equals(id) ? null : id, ring.marked(), "row " + id);
+			}
+		});
+	}
+
+	@Test
+	void eachPlanetIsAnAccessibleChildNamedAsTheTableNamesIt() throws Exception {
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			screen.setRows(List.of(tau, scribe, relay), "Tau");
+			resize(1440 - ShellLayout.RAIL, 1440);
+			layOut(screen);
+			var ac = screen.ring().getAccessibleContext();
+			assertEquals(2, ac.getAccessibleChildrenCount());
+			List<String> names = new ArrayList<>();
+			for (int i = 0; i < 2; i++) names.add(ac.getAccessibleChild(i).getAccessibleContext().getAccessibleName());
+			assertTrue(names.contains("Scribe, your agent, acts for you"), names.toString());
+			assertTrue(names.stream().anyMatch(n -> n.startsWith("relay, connected tool") && n.contains("token relay")), names.toString());
+			List<Object> told = new ArrayList<>();
+			ac.addPropertyChangeListener(e -> {
+				if (javax.accessibility.AccessibleContext.ACCESSIBLE_ACTIVE_DESCENDANT_PROPERTY.equals(e.getPropertyName())) told.add(e.getNewValue());
+			});
+			press(screen.ring(), java.awt.event.KeyEvent.VK_RIGHT);
+			assertEquals(1, told.size(), "the mark's move is announced");
+		});
+	}
+
+	private static void press(RingMap ring, int key) {
+		Object name = ring.getInputMap(javax.swing.JComponent.WHEN_FOCUSED).get(javax.swing.KeyStroke.getKeyStroke(key, 0));
+		ring.getActionMap().get(name).actionPerformed(new java.awt.event.ActionEvent(ring, 0, String.valueOf(name)));
+	}
+
 	private static void click(RingMap ring, String id) {
 		OrbitLayout.Placed p = ring.frame().placed(id);
 		double u = UIScale.getUserScaleFactor();

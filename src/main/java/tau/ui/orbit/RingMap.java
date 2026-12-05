@@ -27,12 +27,16 @@ import tau.ui.orbit.OrbitPainter.Style;
  * side panel beside the table in a wide window ({@link Placement#PANEL}), and a
  * band above the table otherwise ({@link Placement#BAND}), so the table keeps
  * its width. Hovering names a planet; a click selects its row in the table
- * (or opens the room), and a click on "+N" shows the rest. The table beside
- * it carries everything the map shows and stays the accessible source. The
- * character never appears here.
+ * (or opens the room), and a click on "+N" shows the rest. The map is one
+ * focus stop: the arrow keys mark each planet in turn by its angle around
+ * Tau, keeping the table's row in step, Enter opens the marked planet as a
+ * click would, and Esc moves on. A row chosen in the table marks its planet.
+ * Each planet is an accessible child, announced as the mark moves; the table
+ * beside it carries everything the map shows and stays the accessible
+ * source. The character never appears here.
  */
 @SuppressWarnings("serial")
-public final class RingMap extends JComponent {
+public final class RingMap extends JComponent implements javax.accessibility.Accessible {
 
 	/** Where the map sits: beside the table, or as a band above it. */
 	public enum Placement {
@@ -52,6 +56,10 @@ public final class RingMap extends JComponent {
 	};
 	private Function<String, Color> colours = tau.ui.peers.Colours::of;
 	private String hover;
+	/** The planet the keyboard or the table has marked, ringed: or null. */
+	private String marked;
+	private Consumer<Planet> mark = p -> {
+	};
 	private Palette palette;
 	private OrbitLayout.Frame frame;
 	/** The motion setting, read as each frame is drawn: planets drift and light travels only under full motion. */
@@ -66,8 +74,32 @@ public final class RingMap extends JComponent {
 
 	public RingMap() {
 		setOpaque(false);
-		setFocusable(false);
+		setFocusable(true);
 		setToolTipText("");
+		bind(java.awt.event.KeyEvent.VK_RIGHT, "next", () -> step(1));
+		bind(java.awt.event.KeyEvent.VK_DOWN, "next", () -> step(1));
+		bind(java.awt.event.KeyEvent.VK_LEFT, "previous", () -> step(-1));
+		bind(java.awt.event.KeyEvent.VK_UP, "previous", () -> step(-1));
+		bind(java.awt.event.KeyEvent.VK_ENTER, "open", () -> {
+			Planet p = (marked == null) ? null : model.planet(marked);
+			if (p != null) select.accept(p);
+		});
+		bind(java.awt.event.KeyEvent.VK_ESCAPE, "leave", this::transferFocus);
+		addFocusListener(new java.awt.event.FocusAdapter() {
+			@Override
+			public void focusGained(java.awt.event.FocusEvent e) {
+				if (marked == null || model.planet(marked) == null) {
+					java.util.List<Planet> order = order();
+					if (!order.isEmpty()) setMarked(order.get(0).id(), true);
+				}
+				repaint();
+			}
+
+			@Override
+			public void focusLost(java.awt.event.FocusEvent e) {
+				repaint();
+			}
+		});
 		addMouseListener(new java.awt.event.MouseAdapter() {
 			@Override
 			public void mouseClicked(MouseEvent e) {
@@ -107,6 +139,71 @@ public final class RingMap extends JComponent {
 		};
 	}
 
+	/** What moving the keyboard's mark to a planet does: the screen selects its row, keeping the keyboard here. */
+	public void onMark(Consumer<Planet> mark) {
+		this.mark = (mark != null) ? mark : p -> {
+		};
+	}
+
+	/** Marks the planet {@code id} (a row chosen in the table), or none; tells no one, so the table and the map never chase each other. */
+	public void setMarked(String id) {
+		setMarked(id, false);
+	}
+
+	/** The marked planet's id, or null. */
+	public String marked() {
+		return marked;
+	}
+
+	private void setMarked(String id, boolean tell) {
+		String next = (id != null && model.planet(id) != null) ? id : null;
+		if (java.util.Objects.equals(next, marked)) return;
+		String before = marked;
+		marked = next;
+		frame = null;
+		repaint();
+		var ac = getAccessibleContext();
+		ac.firePropertyChange(javax.accessibility.AccessibleContext.ACCESSIBLE_ACTIVE_DESCENDANT_PROPERTY, child(before),
+			child(next));
+		if (tell && next != null) mark.accept(model.planet(next));
+	}
+
+	/** The planets drawn, in the order the arrow keys visit them: by angle around Tau, inner orbit first at a tie. */
+	java.util.List<Planet> order() {
+		java.util.List<OrbitLayout.Placed> placed = new java.util.ArrayList<>(frame().placed());
+		placed.sort(java.util.Comparator.comparingDouble((OrbitLayout.Placed q) -> {
+			double a = q.angle() % (2 * Math.PI);
+			return (a < 0) ? a + 2 * Math.PI : a;
+		}).thenComparingDouble(q -> Math.hypot(q.x() - frame().cx(), q.y() - frame().cy())));
+		java.util.List<Planet> out = new java.util.ArrayList<>();
+		for (OrbitLayout.Placed q : placed) out.add(q.planet());
+		return out;
+	}
+
+	private void step(int by) {
+		java.util.List<Planet> order = order();
+		if (order.isEmpty()) return;
+		int at = -1;
+		for (int i = 0; i < order.size(); i++) if (order.get(i).id().equals(marked)) at = i;
+		int next = (at < 0) ? (by > 0 ? 0 : order.size() - 1) : Math.floorMod(at + by, order.size());
+		setMarked(order.get(next).id(), true);
+	}
+
+	private void bind(int key, String name, Runnable r) {
+		getInputMap(WHEN_FOCUSED).put(javax.swing.KeyStroke.getKeyStroke(key, 0), name);
+		getActionMap().put(name, new javax.swing.AbstractAction() {
+			@Override
+			public void actionPerformed(java.awt.event.ActionEvent e) {
+				r.run();
+			}
+		});
+	}
+
+	/** The planet ringed and labelled now: the one under the pointer, or else the marked one. */
+	private String focusId() {
+		return (hover != null) ? hover : marked;
+	}
+
 	/** What a click on an orbit's "+N" does: the screen shows that kind in full. */
 	public void onMore(Consumer<Kind> more) {
 		this.more = (more != null) ? more : k -> {
@@ -134,6 +231,7 @@ public final class RingMap extends JComponent {
 		joined.keySet().retainAll(ids);
 		model = m;
 		if (hover != null && model.planet(hover) == null) hover = null;
+		if (marked != null && model.planet(marked) == null) marked = null;
 		frame = null;
 		updateName();
 		OrbitClock.poke(this);
@@ -246,7 +344,7 @@ public final class RingMap extends JComponent {
 			Graphics2D g = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB).createGraphics();
 			try {
 				OrbitPainter.hints(g);
-				frame = OrbitLayout.layOut(model, style(), area(), time.getAsDouble(), hover, OrbitPainter.measurer(g));
+				frame = OrbitLayout.layOut(model, style(), area(), time.getAsDouble(), focusId(), OrbitPainter.measurer(g));
 			} finally {
 				g.dispose();
 			}
@@ -271,6 +369,16 @@ public final class RingMap extends JComponent {
 				@Override
 				public javax.accessibility.AccessibleRole getAccessibleRole() {
 					return javax.accessibility.AccessibleRole.PANEL;
+				}
+
+				@Override
+				public int getAccessibleChildrenCount() {
+					return model.planets().size();
+				}
+
+				@Override
+				public javax.accessibility.Accessible getAccessibleChild(int i) {
+					return (i >= 0 && i < model.planets().size()) ? new PlanetAccessible(i) : null;
 				}
 			};
 		}
@@ -300,9 +408,86 @@ public final class RingMap extends JComponent {
 		try {
 			double u = UIScale.getUserScaleFactor();
 			g2.scale(u, u);
-			frame = OrbitPainter.paint(g2, area(), model, style(), time.getAsDouble(), hover, this::alpha);
+			frame = OrbitPainter.paint(g2, area(), model, style(), time.getAsDouble(), focusId(), this::alpha);
 		} finally {
 			g2.dispose();
+		}
+	}
+
+	private javax.accessibility.Accessible child(String id) {
+		if (id == null) return null;
+		java.util.List<Planet> all = model.planets();
+		for (int i = 0; i < all.size(); i++) if (all.get(i).id().equals(id)) return new PlanetAccessible(i);
+		return null;
+	}
+
+	/** A planet as an accessible child of the map: its name, kind, state, and access, as the table gives them. */
+	private final class PlanetAccessible extends javax.accessibility.AccessibleContext implements javax.accessibility.Accessible {
+
+		private final int index;
+		private final Planet planet;
+
+		PlanetAccessible(int index) {
+			this.index = index;
+			this.planet = model.planets().get(index);
+			setAccessibleParent(RingMap.this);
+		}
+
+		@Override
+		public javax.accessibility.AccessibleContext getAccessibleContext() {
+			return this;
+		}
+
+		@Override
+		public String getAccessibleName() {
+			return planet.spoken();
+		}
+
+		@Override
+		public javax.accessibility.AccessibleRole getAccessibleRole() {
+			return javax.accessibility.AccessibleRole.LABEL;
+		}
+
+		@Override
+		public javax.accessibility.AccessibleStateSet getAccessibleStateSet() {
+			javax.accessibility.AccessibleStateSet set = new javax.accessibility.AccessibleStateSet();
+			set.add(javax.accessibility.AccessibleState.VISIBLE);
+			set.add(javax.accessibility.AccessibleState.FOCUSABLE);
+			if (planet.id().equals(marked)) {
+				set.add(javax.accessibility.AccessibleState.SELECTED);
+				if (RingMap.this.hasFocus()) set.add(javax.accessibility.AccessibleState.FOCUSED);
+			}
+			return set;
+		}
+
+		@Override
+		public int getAccessibleIndexInParent() {
+			return index;
+		}
+
+		@Override
+		public int getAccessibleChildrenCount() {
+			return 0;
+		}
+
+		@Override
+		public javax.accessibility.Accessible getAccessibleChild(int i) {
+			return null;
+		}
+
+		@Override
+		public java.util.Locale getLocale() {
+			return RingMap.this.getLocale();
+		}
+
+		@Override
+		public boolean equals(Object o) {
+			return o instanceof PlanetAccessible other && other.planet.id().equals(planet.id());
+		}
+
+		@Override
+		public int hashCode() {
+			return planet.id().hashCode();
 		}
 	}
 }

@@ -269,7 +269,14 @@ public final class AgentsScreen extends JPanel {
 		add(body, BorderLayout.CENTER);
 
 		ring.onSelect(this::selectPlanet);
+		ring.onMark(p -> {
+			if (p.kind() != tau.ui.orbit.OrbitPainter.Kind.ROOM) selectRow(p);
+		});
 		ring.onMore(this::showAll);
+		// A row chosen in the table marks its planet on the map; the map's own marks select rows without telling it back.
+		table.getSelectionModel().addListSelectionListener(e -> {
+			if (!e.getValueIsAdjusting()) ring.setMarked(planetFor(selected()));
+		});
 		ringBox.setOpaque(false);
 		ringBox.add(ring, BorderLayout.NORTH);
 		ringBox.setVisible(false);
@@ -397,6 +404,22 @@ public final class AgentsScreen extends JPanel {
 			host.openRoom(p.id());
 			return;
 		}
+		selectRow(p);
+	}
+
+	/** The planet a row is drawn as, or null (Tau itself is the centre, not a planet). */
+	private String planetFor(Row r) {
+		if (r == null) return null;
+		tau.ui.orbit.OrbitPainter.Kind want = (r.kind() == Kind.OUTSIDE_MCP) ? tau.ui.orbit.OrbitPainter.Kind.CLIENT
+			: tau.ui.orbit.OrbitPainter.Kind.AGENT;
+		for (tau.ui.orbit.OrbitPainter.Planet p : ring.model().planets()) {
+			if (p.kind() == want && p.id().equals(r.id())) return p.id();
+		}
+		return null;
+	}
+
+	/** Selects the planet's row in the table, leaving the keyboard where it is. */
+	private void selectRow(tau.ui.orbit.OrbitPainter.Planet p) {
 		Filter needed = (p.kind() == tau.ui.orbit.OrbitPainter.Kind.CLIENT) ? Filter.OUTSIDE : Filter.YOURS;
 		if (filter != Filter.ALL && filter != needed) showFilter(Filter.ALL);
 		for (int i = 0; i < model.rows.size(); i++) {
