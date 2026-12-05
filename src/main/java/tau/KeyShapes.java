@@ -45,6 +45,7 @@ public final class KeyShapes {
 		new Shape("an Anthropic key", "ANTHROPIC_API_KEY", Pattern.compile("\\bsk-ant-[-_A-Za-z0-9]{12,}")),
 		new Shape("an OpenRouter key", "OPENROUTER_API_KEY", Pattern.compile("\\bsk-or-[-_A-Za-z0-9]{12,}")),
 		new Shape("an OpenAI key", "OPENAI_API_KEY", Pattern.compile("\\bsk-(proj-)?[-_A-Za-z0-9]{20,}")),
+		new Shape("a Tau plan key", "TAU_PLAN_KEY", Pattern.compile("\\btpk_[-_A-Za-z0-9]{32,}")),
 		new Shape("a Stripe key", "STRIPE_SECRET_KEY", Pattern.compile("\\b(sk|rk)_(live|test)_[A-Za-z0-9]{16,}")),
 		new Shape("an xAI key", "XAI_API_KEY", Pattern.compile("\\bxai-[-_A-Za-z0-9]{12,}")),
 		new Shape("a Groq key", "GROQ_API_KEY", Pattern.compile("\\bgsk_[-_A-Za-z0-9]{12,}")),

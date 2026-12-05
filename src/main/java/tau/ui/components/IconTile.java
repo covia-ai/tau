@@ -58,6 +58,7 @@ public final class IconTile extends JLabel {
 		VAULT("lock", Family.AMBER),
 		ACCESS("ticket", Family.AMBER),
 		TREASURY("credit-card", Family.AMBER),
+		PLAN("wallet", Family.NEUTRAL),
 		IDENTITY("fingerprint", Family.NEUTRAL),
 		VERIFIED("user-check", Family.NEUTRAL),
 		SETTINGS("settings", Family.NEUTRAL);

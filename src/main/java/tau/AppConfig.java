@@ -35,6 +35,8 @@ import covia.venue.Config;
  *       option the Covia runtime understands can be set without Tau
  *       knowing about it.</li>
  *   <li>{@code chat} — the agent the chat window talks to.</li>
+ *   <li>{@code plan}: the paid plan ({@link tau.plan.PlanSettings}); off unless
+ *       {@code enabled} is true, and then only its screens and calls appear.</li>
  * </ul>
  *
  * <p>Everything the file omits falls back to a default, so an empty object is
@@ -146,6 +148,7 @@ public final class AppConfig {
 	private final boolean repairStore;
 	private final AMap<AString, ACell> venue;
 	private final Chat chat;
+	private final tau.plan.PlanSettings plan;
 	/** The system prompt config.json sets, or null for the default persona. */
 	private final String configuredSystemPrompt;
 
@@ -161,6 +164,12 @@ public final class AppConfig {
 			string(c, "operation", DEFAULT_OPERATION),
 			string(c, "llmOperation", DEFAULT_LLM_OPERATION),
 			systemPromptFor(APP_NAME));
+		AMap<AString, ACell> p = RT.ensureMap(raw.get(Strings.create("plan")));
+		this.plan = new tau.plan.PlanSettings(
+			bool(p, "enabled", false),
+			string(p, "url", tau.plan.PlanSettings.DEFAULT_URL),
+			string(p, "siteUrl", tau.plan.PlanSettings.DEFAULT_SITE),
+			string(p, "name", tau.plan.PlanSettings.DEFAULT_NAME));
 	}
 
 	/**
@@ -353,6 +362,11 @@ public final class AppConfig {
 
 	public Chat chat() {
 		return chat;
+	}
+
+	/** The paid plan's settings; {@link tau.plan.PlanSettings#OFF} unless the file turns it on. */
+	public tau.plan.PlanSettings plan() {
+		return plan;
 	}
 
 	/**

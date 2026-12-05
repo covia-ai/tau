@@ -205,7 +205,7 @@ public record God(String id, String ask, String run, String overseer, String kee
 		all.addAll(tools);
 		all.add(MEMORY_OP);
 		Providers.Route route = Providers.route(llmOperation);
-		return Maps.of(
+		return tau.plan.IncludedModels.apply(Maps.of(
 			Fields.OPERATION, AppConfig.DEFAULT_OPERATION,
 			"llmOperation", route.operation(),
 			"model", route.model(),
@@ -230,7 +230,7 @@ public record God(String id, String ask, String run, String overseer, String kee
 			"recordCaller", true,
 			// Asks, alerts and reports reach a god as tasks.
 			"acceptTasks", true,
-			K_CAPS, caps());
+			K_CAPS, caps()), llmOperation);
 	}
 
 	/** Whether the record already holds every value {@code config} sets. Package-visible for tests. */

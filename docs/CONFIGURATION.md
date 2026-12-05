@@ -244,6 +244,44 @@ when the step line beside it already names it. Stopping
 cancels the chat job, not the agent: you can carry on at once, and anything the
 assistant still finishes appears in the conversation.
 
+### `plan`
+
+The paid plan: models included through the plan service, beside your own keys.
+Off unless `enabled` is true. While it is off Tau shows nothing of the plan and
+never contacts the plan service; with it on and no plan linked, it still makes
+no call until you start a sign-up.
+
+| Key | Meaning |
+|---|---|
+| `enabled` | Whether Settings → Plan, the picker's included entry, and refusal cards exist. Default `false`. |
+| `url` | The plan service, for its signed calls and the included-model route. Default `https://plan.covia.ai`. |
+| `siteUrl` | The site. Every page Tau opens for the plan, other than the sign-up page and the billing page the service hands back, is a `{siteUrl}/app/...` link (`plan`, `upgrade`, `account`, `plan-data`). Default `https://tau.covia.ai`. |
+| `name` | The plan's name as shown before the service is reached. |
+
+How it works:
+
+- **Sign-up.** Settings → Plan → **Get …** makes a call signed with the
+  Home's venue key (an EdDSA JWT whose subject is your Agent ID, bound to the
+  method, path, and body) and opens the service's sign-up page, which shows
+  the same six-character code and fingerprint as Tau. Payment happens in the
+  browser; no card detail reaches Tau. Tau checks every three seconds, for
+  up to fifteen minutes.
+- **The plan key.** On payment the service hands over a key once. Tau keeps
+  it as the encrypted secret `TAU_PLAN_KEY`; it never appears in the
+  configuration or the prefs. **I already have a plan** fetches a fresh key
+  (after a reinstall, say), and the old one stops.
+- **Included models** are named `v/models/included/<vendor>/<model>`. An
+  agent on one runs through `v/ops/langchain/openrouter` with `url` set to
+  `{url}/v1` and `apiKey` set to `s/TAU_PLAN_KEY`, so every request passes
+  the service's checks. Choosing any other model clears that `url` and key
+  from the agent.
+- **What is kept locally.** The key (encrypted) and the last plan status, in
+  `prefs.properties`, to draw the screen offline. The status is display only:
+  the service enforces every limit.
+- **Refusals.** A request the plan refuses (limit reached, model not
+  included, plan paused, plan ended, or key revoked) is refused before anything is
+  sent to the model, and the chat says so with a next step.
+
 ## Model API keys
 
 The default model operation needs a provider key. Two supported ways to supply it:

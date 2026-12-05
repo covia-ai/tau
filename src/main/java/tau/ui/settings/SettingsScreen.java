@@ -38,6 +38,8 @@ public final class SettingsScreen extends JPanel {
 		// Who you are, what you run on, who you know, and what you pay with.
 		PROFILE("Identity", IconTile.Concept.IDENTITY, false),
 		MODEL("Models", IconTile.Concept.MODEL, false),
+		/** The paid plan: listed only when the plan is on and its page is installed. */
+		PLAN("Plan", IconTile.Concept.PLAN, false),
 		PEERS("Peers", IconTile.Concept.CONSTELLATION, false),
 		TREASURY("Treasury", IconTile.Concept.TREASURY, false),
 		// The app.
@@ -82,6 +84,8 @@ public final class SettingsScreen extends JPanel {
 	private final CardLayout cards = new CardLayout();
 	private final JPanel content = new JPanel(cards);
 	private final Map<Tab, PressButton> nav = new EnumMap<>(Tab.class);
+	/** Sections with no page in this build of the screen: never listed (the plan, while it is off). */
+	private final java.util.Set<Tab> absent = java.util.EnumSet.of(Tab.PLAN);
 	private final GeneralPanel general;
 	private final ThemePanel theme;
 	private final ModelPanel model;
@@ -153,6 +157,7 @@ public final class SettingsScreen extends JPanel {
 			b.setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
 			b.onPress(() -> select(t));
 			nav.put(t, b);
+			b.setVisible(!absent.contains(t));
 			if (t.startsGroup) column.add(Box.createVerticalStrut(UIScale.scale(14)));
 			column.add(b);
 			column.add(Box.createVerticalStrut(UIScale.scale(2)));
@@ -180,6 +185,7 @@ public final class SettingsScreen extends JPanel {
 		return switch (t) {
 			case PROFILE -> "identity name operator switch user acting as id did seed recovery key";
 			case MODEL -> "models model provider api key included plan";
+			case PLAN -> "plan paid included usage limit billing subscription";
 			case PEERS -> "peers people homes follow relay discovery network map";
 			case TREASURY -> "treasury plan free paid payments money njord limits billing";
 			case GENERAL -> "general lock quit startup sign in tray voice read aloud data store compact dashboard logs about";
@@ -198,7 +204,7 @@ public final class SettingsScreen extends JPanel {
 	/** Shows the sections whose name or keywords match the search; all of them when it is empty. */
 	void filter() {
 		String q = search.getText().strip().toLowerCase(java.util.Locale.ROOT);
-		for (Tab t : Tab.values()) nav.get(t).setVisible(matches(t, q));
+		for (Tab t : Tab.values()) nav.get(t).setVisible(!absent.contains(t) && matches(t, q));
 		revalidate();
 		repaint();
 	}
@@ -224,6 +230,7 @@ public final class SettingsScreen extends JPanel {
 	/** Puts a page that is built outside the constructor (Peers, Treasury) into its section. */
 	public void install(Tab tab, java.awt.Component page) {
 		content.add(page, tab.name());
+		if (absent.remove(tab)) filter();
 		content.revalidate();
 	}
 
@@ -253,6 +260,7 @@ public final class SettingsScreen extends JPanel {
 
 	/** Select a section (also shows its content). */
 	public void select(Tab t) {
+		if (absent.contains(t)) return;
 		Runnable open = elsewhere.get(t);
 		if (open != null) {
 			open.run();
