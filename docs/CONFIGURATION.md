@@ -555,7 +555,7 @@ has its own display label. Principal forms and authority are documented in
 
 ## Reaching the venue from other tools
 
-The venue speaks HTTP, MCP and A2A on loopback. Anonymous access is disabled, so
+The venue speaks HTTP and MCP on loopback (Tau does not configure A2A). Anonymous access is disabled, so
 a tool needs a key.
 
 **Connect a tool** (*Settings → Access*, also *Vault → Access*) is the usual

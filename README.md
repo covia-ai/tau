@@ -37,8 +37,16 @@ all processing is local: see [security and its limits](docs/SECURITY.md).
 - Brings requests for decisions to an Inbox. Four specialist agents handle
   administration, security reports, treasury requests and repairs
   ([the gods](docs/GODS.md)).
-- Exposes HTTP, MCP and A2A interfaces, authenticated and bound to loopback by
-  default, for other tools on your computer.
+- Exposes HTTP and MCP interfaces, authenticated and bound to loopback by
+  default, for other tools on your computer. A2A is not configured in Tau
+  yet.
+
+For coding agents and the people who run them: the user documentation is at
+<https://docs.covia.ai/tau>, with an index for language models at
+<https://docs.covia.ai/tau/llms.txt> and every page in one file at
+<https://docs.covia.ai/tau/llms-full.txt>. To connect a coding agent, give it a
+named token from *Settings → Access* with the narrowest preset that does the
+job.
 
 Skills organise tools and instructions; they are not permission boundaries.
 The default assistant has broad authority within your user namespace.

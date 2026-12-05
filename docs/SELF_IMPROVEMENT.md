@@ -95,7 +95,11 @@ loop redacts.
 
 - Run availability and missed-run handling depend on the scheduler the owner
   configures, not on Tau's venue scheduler.
-- There is no store backup: once a newer Covia has migrated the store, the
-  last good build cannot read it, so there is nothing to roll back to.
+- Tau snapshots the store into `~/.tau/backups/<date>-before-<version>/`
+  before a new build first opens it (the last five are kept; see
+  [SECURITY.md](SECURITY.md)). Rolling back to the last good build after a
+  newer Covia has migrated the store means restoring that snapshot by hand
+  first: the loop does not do it, and an older build cannot read a migrated
+  store.
 - Covia snapshot jars in `~/.m2` are shared with other work on the machine,
   so the loop reinstalls its commit when a build breaks in untouched code.
