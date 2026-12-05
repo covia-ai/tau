@@ -253,7 +253,12 @@ public final class AgentsScreen extends JPanel {
 	}
 
 	private void fitRing() {
-		boolean show = ringFits(getWidth()) && getWidth() - UIScale.scale(RING_BESIDE) >= tableNeed()
+		int[] widths = columnNeeds();
+		for (int c = 0; c < widths.length; c++) {
+			javax.swing.table.TableColumn col = table.getColumnModel().getColumn(c);
+			if (col.getPreferredWidth() != widths[c]) col.setPreferredWidth(widths[c]);
+		}
+		boolean show = ringFits(getWidth()) && getWidth() - UIScale.scale(RING_BESIDE) >= tableNeed(widths)
 			&& !(ring.inner().isEmpty() && ring.outer().isEmpty());
 		if (ringBox.isVisible() != show) {
 			ringBox.setVisible(show);
@@ -262,13 +267,13 @@ public final class AgentsScreen extends JPanel {
 	}
 
 	/**
-	 * The width the roster needs to show every cell whole: each column's
-	 * widest header or cell, plus the scroll pane's insets. Beside the ring
-	 * map the table keeps at least this much, so the map gives way first.
+	 * Each column's widest header or cell, with its spacing. These become the
+	 * columns' preferred widths, so the table shares out spare width on top of
+	 * them and a long cell (an access grant) stays whole while the total fits.
 	 */
-	int tableNeed() {
-		int need = 0;
-		for (int c = 0; c < table.getColumnCount(); c++) {
+	private int[] columnNeeds() {
+		int[] widths = new int[table.getColumnCount()];
+		for (int c = 0; c < widths.length; c++) {
 			javax.swing.table.TableColumn col = table.getColumnModel().getColumn(c);
 			javax.swing.table.TableCellRenderer hr = col.getHeaderRenderer() != null ? col.getHeaderRenderer()
 				: table.getTableHeader().getDefaultRenderer();
@@ -276,8 +281,23 @@ public final class AgentsScreen extends JPanel {
 			for (int r = 0; r < table.getRowCount(); r++) {
 				w = Math.max(w, table.prepareRenderer(table.getCellRenderer(r, c), r, c).getPreferredSize().width);
 			}
-			need += w + table.getIntercellSpacing().width + UIScale.scale(8);
+			widths[c] = w + table.getIntercellSpacing().width + UIScale.scale(8);
 		}
+		return widths;
+	}
+
+	/**
+	 * The width the roster needs to show every cell whole: the columns' needs
+	 * plus the scroll pane's insets. Beside the ring map the table keeps at
+	 * least this much, so the map gives way first.
+	 */
+	int tableNeed() {
+		return tableNeed(columnNeeds());
+	}
+
+	private int tableNeed(int[] widths) {
+		int need = 0;
+		for (int w : widths) need += w;
 		java.awt.Insets in = scroll.getInsets();
 		return need + in.left + in.right;
 	}

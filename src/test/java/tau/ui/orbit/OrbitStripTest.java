@@ -82,6 +82,28 @@ class OrbitStripTest {
 	}
 
 	@Test
+	void atItsNarrowestAndWidestEveryNodeFitsAndNoneOverlap() throws Exception {
+		onEdt(() -> {
+			OrbitStrip s = new OrbitStrip();
+			float node = com.formdev.flatlaf.util.UIScale.scale(tau.ui.components.OrbitMarks.NODE);
+			for (java.awt.Dimension size : List.of(s.getMinimumSize(), s.getPreferredSize())) {
+				s.setSize(size);
+				for (int n = 1; n <= 9; n++) {
+					List<Orbit.Node> nodes = new ArrayList<>();
+					for (int i = 0; i < n; i++) nodes.add(node("a" + i, null));
+					s.setNodes(nodes);
+					int drawn = s.drawnIds().size();
+					for (int i = 0; i < drawn; i++) {
+						assertTrue(s.nodeX(i) - node / 2 >= 0 && s.nodeX(i) + node / 2 <= size.width,
+							n + " nodes at " + size.width + " px: node " + i + " runs off the strip");
+						if (i > 0) assertTrue(s.nodeX(i) - s.nodeX(i - 1) >= node, n + " nodes at " + size.width + " px overlap");
+					}
+				}
+			}
+		});
+	}
+
+	@Test
 	void aClickOnANodeOpensItAndHoverNamesIt() throws Exception {
 		onEdt(() -> {
 			OrbitStrip s = new OrbitStrip();

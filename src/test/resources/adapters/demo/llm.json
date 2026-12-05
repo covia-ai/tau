@@ -1,0 +1,24 @@
+{
+	"name": "Scripted demo model",
+	"description": "A test-only model for the screenshot harness: canned replies, no network and no key. Your main agent asks another of your agents for help through agent_chat, then passes on what it said.",
+	"operation": {
+		"adapter": "demo:llm",
+		"readOnly": false,
+		"input": {
+			"type": "object",
+			"properties": {
+				"messages": { "type": "array", "description": "Conversation history as message maps" },
+				"tools": { "type": "array", "description": "Tool definitions" },
+				"model": { "type": "string", "description": "Ignored" }
+			}
+		},
+		"output": {
+			"type": "object",
+			"description": "Assistant message: {role, content} or {role, toolCalls}",
+			"properties": {
+				"role": { "type": "string" },
+				"content": { "type": "string" }
+			}
+		}
+	}
+}
