@@ -259,7 +259,8 @@ public final class DemoShots {
 		cut(window, dir, RECORD, table(window, tau.ui.record.RecordScreen.class), 0, 8);
 		// The Agent view, cut to end above its Model row: the scripted model's path is the harness's own.
 		screens.inspect("AGENT");
-		cutAbove(window, dir, AGENT, inspectorHeader(window), lineTop(window, "Model"));
+		agentModel(window);
+		cut(window, dir, AGENT, inspectorHeader(window), 0, 0);
 		shots.get("connect").show();
 		cut(window, dir, CONNECT, connectSection(window), 16, 16);
 	}
@@ -277,15 +278,6 @@ public final class DemoShots {
 		if (anchor == null) throw new IllegalStateException("nothing to anchor " + slot.file() + " on");
 		Rectangle r = SwingUtilities.convertRectangle(anchor.getParent(), anchor.getBounds(), window.getRootPane());
 		cutAt(window, dir, slot, r.x - padX, r.y - padY);
-	}
-
-	/** Cuts {@code slot} beside {@code anchor}'s left edge, ending just above {@code below}. */
-	private static void cutAbove(MainWindow window, Path dir, Slot slot, JComponent anchor, Integer belowY) throws Exception {
-		if (anchor == null || belowY == null) throw new IllegalStateException("nothing to anchor " + slot.file() + " on");
-		Rectangle a = SwingUtilities.convertRectangle(anchor.getParent(), anchor.getBounds(), window.getRootPane());
-		double s = scale(window);
-		int top = (int) Math.floor(belowY - 6 - slot.h() / s);
-		cutAt(window, dir, slot, a.x + 4, Math.max(a.y, top));
 	}
 
 	/** Cuts {@code slot} with its top-left at ({@code x}, {@code y}) in the window's points, checking only what it shows. */
@@ -348,6 +340,28 @@ public final class DemoShots {
 		});
 	}
 
+	/**
+	 * The Agent page's Model row reads "Your model", as the chat's chip does:
+	 * the scripted test model's path is not something a user would see.
+	 */
+	static void agentModel(MainWindow window) throws Exception {
+		Screens.onEdt(() -> {
+			for (java.awt.Component c : Screens.allComponents(window.getRootPane())) {
+				if (!(c instanceof JTextComponent tc) || !c.isShowing()) continue;
+				javax.swing.text.Document d = tc.getDocument();
+				String t = d.getText(0, d.getLength());
+				int at = t.indexOf(ScriptedModel.OPERATION);
+				if (at < 0) continue;
+				javax.swing.text.AttributeSet style = (d instanceof javax.swing.text.StyledDocument sd)
+					? sd.getCharacterElement(at).getAttributes() : null;
+				d.remove(at, ScriptedModel.OPERATION.length());
+				d.insertString(at, "Your model", style);
+			}
+			return null;
+		});
+		Thread.sleep(300);
+	}
+
 	/** Unticks Peers' own "Show examples", so only your Home shows. */
 	static void hideExamples(MainWindow window) throws Exception {
 		Screens.onEdt(() -> {
@@ -372,7 +386,7 @@ public final class DemoShots {
 		if (panel == null) throw new IllegalStateException("no Models panel");
 		javax.swing.JPasswordField key = (javax.swing.JPasswordField) Screens.field(panel, "keyField");
 		Screens.onEdt(() -> {
-			panel.preselect("v/models/anthropic/claude-sonnet-5");
+			panel.preselect("v/models/anthropic/claude-sonnet-5-5");
 			key.setText("placeholder-not-a-key-000");
 			return null;
 		});
@@ -438,7 +452,12 @@ public final class DemoShots {
 	/** The Agent view on Sessions: its header (name, fingerprint, where it lives) opens it. */
 	static JComponent inspectorHeader(MainWindow window) {
 		try {
-			return (Screens.field(window, "views") instanceof JComponent j && j.isShowing()) ? j : null;
+			Object views = Screens.field(window, "views");
+			Object slots = Screens.field(views, "slots");
+			Class<?> viewType = Class.forName("tau.ui.inspect.SessionViews$View");
+			@SuppressWarnings({ "unchecked", "rawtypes" })
+			Object agent = ((java.util.Map) slots).get(Enum.valueOf((Class) viewType, "AGENT"));
+			return (agent instanceof JComponent j && j.isShowing()) ? j : null;
 		} catch (Exception e) {
 			return null;
 		}
@@ -454,25 +473,6 @@ public final class DemoShots {
 		} catch (Exception e) {
 			return panel;
 		}
-	}
-
-	/** The top, in window points, of the showing text line that starts with {@code key}; null for none. */
-	static Integer lineTop(MainWindow window, String key) throws Exception {
-		Integer[] top = { null };
-		Screens.onEdt(() -> {
-			for (java.awt.Component c : Screens.allComponents(window.getRootPane())) {
-				if (!(c instanceof JTextComponent tc) || !c.isShowing()) continue;
-				String t = tc.getDocument().getText(0, tc.getDocument().getLength());
-				int at = t.startsWith(key) ? 0 : t.indexOf("\n" + key);
-				if (at < 0) continue;
-				java.awt.geom.Rectangle2D r = tc.modelToView2D(at == 0 ? 0 : at + 1);
-				if (r == null) continue;
-				top[0] = SwingUtilities.convertPoint(tc, 0, (int) r.getY(), window.getRootPane()).y;
-				return null;
-			}
-			return null;
-		});
-		return top[0];
 	}
 
 	/** The showing label whose whole text is {@code text}. */
