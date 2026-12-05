@@ -194,6 +194,11 @@ public final class Orbit {
 			(refused == null || refused.isBlank()) ? null : refused);
 	}
 
+	/** The agent tool step {@code step} asked, or null when it asks none by name: the chat's tool-step routes draw only these. */
+	public static Node askedBy(SessionHistory.Step step, String ownerDID, String selfId) {
+		return asked(step, ownerDID, selfId);
+	}
+
 	/** The agent a tool step asked, or null when the step asks none by name. */
 	static Node asked(SessionHistory.Step step, String ownerDID, String selfId) {
 		if (!step.tool() || step.call() == null) return null;

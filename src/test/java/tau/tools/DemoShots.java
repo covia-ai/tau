@@ -215,6 +215,14 @@ public final class DemoShots {
 			screens.home();
 			yourModel(window);
 			dropRefusal(window);
+			toolSteps(window, false);
+		});
+		// The plan chat with its tool steps opened, the route to Scout drawn; closed again by the next home shot.
+		shots.put("home-steps", () -> {
+			screens.home();
+			yourModel(window);
+			dropRefusal(window);
+			toolSteps(window, true);
 		});
 		shots.put("room", () -> screens.room("launch-week"));
 		shots.put("inbox", screens::inbox);
@@ -446,6 +454,20 @@ public final class DemoShots {
 	 * Takes the refusal row that {@link #refused} added back out of the Home
 	 * chat, so the Home shots show only what happened in that chat.
 	 */
+	/** Opens, or closes, every "N tool steps" list in the chat. */
+	static void toolSteps(MainWindow window, boolean open) throws Exception {
+		Screens.onEdt(() -> {
+			for (java.awt.Component c : Screens.allComponents(window.getRootPane())) {
+				if (!c.getClass().getName().equals("tau.ui.chat.ExpandableActivity") || !c.isShowing()) continue;
+				java.awt.Component first = ((java.awt.Container) c).getComponent(0);
+				if (first instanceof tau.ui.components.Disclosure d) d.setExpanded(open);
+			}
+			window.getRootPane().revalidate();
+			return null;
+		});
+		Thread.sleep(600);
+	}
+
 	static void dropRefusal(MainWindow window) throws Exception {
 		Screens.onEdt(() -> {
 			JComponent box = named(window, "problem");
