@@ -98,4 +98,35 @@ class ReachMapTest {
 		Token t = new Token("writer", null, ReachMap.reach(TokenPreset.COLLABORATE.scope("tau"), id -> id));
 		assertEquals("can post", t.lines().get(0).target().verb());
 	}
+
+	@Test
+	void thePanelIsSizedToItsTokensAndTheirLinesNeverShareAStart() {
+		Token a = new Token("writer", null, ReachMap.reach(TokenPreset.COLLABORATE.scope("tau"), id -> id));
+		Token b = new Token("notes-sync", null, ReachMap.reach(TokenPreset.READ_ONLY.scope("tau"), id -> id));
+		assertEquals(ReachMap.TOP + 2 * ReachMap.ROW + ReachMap.LEGEND, ReachMap.height(ReachMap.Model.of(List.of(a, b))),
+			"top padding, a row for each token, and the legend");
+		assertEquals(ReachMap.TOP + ReachMap.ROW + ReachMap.LEGEND, ReachMap.height(ReachMap.Model.of(List.of(a))));
+		for (int n = 1; n <= 4; n++) {
+			for (int i = 1; i < n; i++) {
+				assertEquals(12, ReachMap.start(100, i, n) - ReachMap.start(100, i - 1, n), 1e-9, "each line starts 12 points from the last");
+			}
+			assertEquals(100, (ReachMap.start(100, 0, n) + ReachMap.start(100, n - 1, n)) / 2, 1e-9, "fanned about the token");
+		}
+	}
+
+	@Test
+	void tokenColoursAreNeverAmberOrOrange() {
+		for (String name : List.of("writer", "notes-sync", "ci", "deploy", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j")) {
+			java.awt.Color c = tau.ui.peers.Colours.of("token:" + name);
+			float hue = java.awt.Color.RGBtoHSB(c.getRed(), c.getGreen(), c.getBlue(), null)[0] * 360;
+			assertFalse(hue >= 20 && hue <= 55, name + " draws at hue " + hue + ", too close to waiting amber");
+		}
+	}
+
+	@Test
+	void aTokenAcceptedBeyondMcpHasOneSolidLine() {
+		List<Line> beyond = ReachMap.beyond();
+		assertEquals(1, beyond.size());
+		assertTrue(beyond.get(0).change(), "it can change what its permissions reach");
+	}
 }

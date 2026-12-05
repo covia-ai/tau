@@ -55,9 +55,9 @@ import tau.ui.orbit.OrbitPainter.Style;
 @SuppressWarnings("serial")
 public final class JobLanes extends JComponent implements javax.accessibility.Accessible {
 
-	/** How far back the lanes look. */
+	/** How far back the lanes look: Fit spans the jobs shown, the rest a fixed time back from now. */
 	public enum Span {
-		HOUR("1 h", Times.HOUR), TWO_HOURS("2 h", 2 * Times.HOUR), TODAY("Today", 0);
+		FIT("Fit", 0), HOUR("1 h", Times.HOUR), TWO_HOURS("2 h", 2 * Times.HOUR), TODAY("Today", 0);
 
 		public final String label;
 		final long millis;
@@ -67,10 +67,38 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 			this.millis = millis;
 		}
 
-		/** Where this window starts at {@code now}, with today starting at {@code midnight}. */
+		/**
+		 * Where this window starts at {@code now}, with today starting at
+		 * {@code midnight}. Fit has no fixed start: it takes every job the
+		 * list shows, and {@link #fit} places the window around them.
+		 */
 		public long from(long now, long midnight) {
-			return (this == TODAY) ? Math.min(midnight, now - Times.HOUR) : now - millis;
+			return switch (this) {
+				case FIT -> 0;
+				case TODAY -> Math.min(midnight, now - Times.HOUR);
+				default -> now - millis;
+			};
 		}
+	}
+
+	/** The shortest window Fit shows, and the room it leaves before the first job, as a share of the jobs' spread. */
+	static final long FIT_LEAST = 5 * Times.MINUTE;
+	static final double FIT_PAD = 0.10;
+
+	/**
+	 * Where Fit starts for {@code m} at {@code now}: before the earliest job
+	 * by a tenth of the jobs' spread, and at least five minutes back from now.
+	 * With no jobs, an hour back.
+	 */
+	public static long fit(Model m, long now) {
+		if (m.bars().isEmpty()) return now - Times.HOUR;
+		long first = Long.MAX_VALUE, last = now;
+		for (Bar b : m.bars()) {
+			first = Math.min(first, b.start());
+			last = Math.max(last, b.until(now));
+		}
+		long from = first - Math.round((last - first) * FIT_PAD);
+		return Math.min(from, now - FIT_LEAST);
 	}
 
 	/** Whose lane it is. */
@@ -191,9 +219,49 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 	/** The room left after now, as a share of the window, so the marks at a bar's end stay on screen. */
 	static final double AFTER_NOW = 0.06;
 
-	/** A bar where it was laid out: its box, and its lane's row. */
-	public record Placed(Bar bar, Rectangle2D box, int row) {
+	/**
+	 * A bar where it was laid out: its box, and its lane's row. Bars whose
+	 * marks would fall within {@link #MERGE} points of each other are one
+	 * placed bar: {@code bar} is the one that leads (the most pressing state,
+	 * then the newest), and {@code group} holds them all, newest first.
+	 */
+	public record Placed(Bar bar, Rectangle2D box, int row, List<Bar> group) {
+		public Placed {
+			group = (group == null || group.isEmpty()) ? List.of(bar) : List.copyOf(group);
+		}
+
+		public Placed(Bar bar, Rectangle2D box, int row) {
+			this(bar, box, row, List.of(bar));
+		}
+
+		/** Whether {@code id} is this bar or one merged into it. */
+		boolean holds(String id) {
+			for (Bar b : group) if (b.id().equals(id)) return true;
+			return false;
+		}
+
+		/** Its pill's words: one bar's own, or for a group the count of the leading state, "2 waiting on you · 1 more". */
+		public String pill() {
+			if (group.size() == 1) return bar.pill();
+			int same = 0;
+			for (Bar b : group) if (b.mark() == bar.mark()) same++;
+			String words = switch (bar.mark()) {
+				case COMPLETED -> "completed";
+				case RUNNING -> "running";
+				case OTHER -> same == 1 ? "job" : "jobs";
+				default -> bar.mark().words;
+			};
+			int rest = group.size() - same;
+			return same + " " + words + (rest > 0 ? " · " + rest + " more" : "");
+		}
 	}
+
+	/** Bars whose start and end both fall within this many points of a group's first are merged into it. */
+	static final double MERGE = 12;
+
+	/** How pressing each state is, most first: the leading bar of a group wears the most pressing. */
+	private static final List<Mark> PRESSING = List.of(Mark.WAITING, Mark.REFUSED, Mark.FAILED, Mark.TIMED_OUT, Mark.RUNNING,
+		Mark.QUEUED, Mark.PAUSED, Mark.CANCELLED, Mark.COMPLETED, Mark.OTHER);
 
 	/** A pill where it was laid out. */
 	public record Pill(String id, Rectangle2D box, String text, boolean amber) {
@@ -207,8 +275,10 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 			return left + (t - from) * (right - left) / Math.max(1, to - from);
 		}
 
+		/** The placed bar that is, or holds, job {@code id}. */
 		public Placed find(String id) {
 			for (Placed p : bars) if (p.bar().id().equals(id)) return p;
+			for (Placed p : bars) if (p.holds(id)) return p;
 			return null;
 		}
 
@@ -253,10 +323,37 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 			double top = HEADER + row * LANE;
 			double[] ends = new double[TRACKS];
 			java.util.Arrays.fill(ends, Double.NEGATIVE_INFINITY);
-			List<Placed> placed = new ArrayList<>();
+			// Bars that would draw on top of each other become one, with a count.
+			List<List<Bar>> groups = new ArrayList<>();
+			List<double[]> spans = new ArrayList<>();
 			for (Bar b : mine) {
 				double x0 = frame.x(Math.max(b.start(), from)), x1 = frame.x(Math.min(b.until(now), to));
 				if (x1 - x0 < MIN_BAR) x1 = x0 + MIN_BAR;
+				int into = -1;
+				for (int k = 0; k < groups.size() && into < 0; k++) {
+					double[] g0 = spans.get(k);
+					if (Math.abs(g0[0] - x0) < MERGE && Math.abs(g0[1] - x1) < MERGE) into = k;
+				}
+				if (into < 0) {
+					groups.add(new ArrayList<>(List.of(b)));
+					spans.add(new double[] { x0, x1, x0, x1 });
+				} else {
+					groups.get(into).add(b);
+					double[] g0 = spans.get(into);
+					g0[2] = Math.min(g0[2], x0);
+					g0[3] = Math.max(g0[3], x1);
+				}
+			}
+			List<Placed> placed = new ArrayList<>();
+			for (int gi = 0; gi < groups.size(); gi++) {
+				List<Bar> group = groups.get(gi);
+				group.sort(Comparator.comparingLong(Bar::start).reversed().thenComparing(Bar::id));
+				Bar b = group.get(0);
+				for (Bar o : group) if (PRESSING.indexOf(o.mark()) < PRESSING.indexOf(b.mark())) b = o;
+				// The lead is the first row its tooltip lists and the one a click selects.
+				group.remove(b);
+				group.add(0, b);
+				double x0 = spans.get(gi)[2], x1 = spans.get(gi)[3];
 				if (x1 > right) {
 					x0 = Math.max(left, x0 - (x1 - right));
 					x1 = Math.max(x0 + MIN_BAR, right);
@@ -269,7 +366,7 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 				}
 				ends[track] = Math.max(ends[track], x1 + 12);
 				Placed p = new Placed(b, new Rectangle2D.Double(x0, top + TRACK_TOP + track * (TRACK_H + TRACK_GAP), x1 - x0, TRACK_H),
-					row);
+					row, group);
 				placed.add(p);
 			}
 			bars.addAll(placed);
@@ -278,14 +375,14 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 			// Waiting first: always shown, nudged right past each other.
 			for (Placed p : placed) {
 				if (p.bar().mark() != Mark.WAITING) continue;
-				String text = p.bar().pill();
+				String text = p.pill();
 				double w = pillWidth.applyAsDouble(text);
 				double x = Math.max(left, Math.min(p.box().getX(), right - w));
 				x = free(laneP, x, w, left, right + PAD);
 				laneP.add(new Pill(p.bar().id(), new Rectangle2D.Double(x, py, w, PILL_H), text, true));
 			}
 			for (Placed p : placed) {
-				String text = p.bar().pill();
+				String text = p.pill();
 				if (text == null || p.bar().mark() == Mark.WAITING) continue;
 				double w = pillWidth.applyAsDouble(text);
 				double x = Math.max(left, Math.min(p.box().getX(), right - w));
@@ -321,7 +418,7 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 	// ---- the component ----
 
 	private Model model = Model.EMPTY;
-	private Span span = Span.TWO_HOURS;
+	private Span span = Span.FIT;
 	private Consumer<Bar> select = b -> {
 	};
 	private Consumer<Bar> open = b -> {
@@ -540,7 +637,7 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 	long[] window() {
 		long now = millis.getAsLong();
 		long midnight = LocalDate.ofInstant(Instant.ofEpochMilli(now), zone).atStartOfDay(zone).toInstant().toEpochMilli();
-		long from = span.from(now, midnight);
+		long from = (span == Span.FIT) ? fit(model, now) : span.from(now, midnight);
 		long to = now + Math.round((now - from) * AFTER_NOW);
 		return new long[] { from, to, now };
 	}
@@ -608,7 +705,15 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 	@Override
 	public String getToolTipText(MouseEvent e) {
 		Placed p = at(e);
-		return (p == null) ? null : spoken(p.bar());
+		if (p == null) return null;
+		if (p.group().size() == 1) return spoken(p.bar());
+		StringBuilder s = new StringBuilder("<html>").append(escape(p.pill()));
+		for (Bar b : p.group()) s.append("<br>").append(escape(spoken(b)));
+		return s.append("</html>").toString();
+	}
+
+	private static String escape(String s) {
+		return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
 	}
 
 	/** A bar in words: "Weekly digest, Running, started 14:05, for 3 minutes". */
@@ -738,11 +843,18 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 		return img;
 	}
 
-	/** The step between ticks for a window {@code span} long: a quarter hour up to an hour, half an hour up to two, else an hour. */
+	/**
+	 * The step between ticks for a window {@code span} long: a minute up to
+	 * ten, five minutes up to half an hour, a quarter hour up to an hour, half
+	 * an hour up to two, an hour up to half a day, then three hours.
+	 */
 	static long tick(long span) {
+		if (span <= 11 * Times.MINUTE) return Times.MINUTE;
+		if (span <= 35 * Times.MINUTE) return 5 * Times.MINUTE;
 		if (span <= 75 * Times.MINUTE) return 15 * Times.MINUTE;
 		if (span <= 150 * Times.MINUTE) return 30 * Times.MINUTE;
-		return Times.HOUR;
+		if (span <= 13 * Times.HOUR) return Times.HOUR;
+		return 3 * Times.HOUR;
 	}
 
 	static Color laneColour(Lane lane, Style s) {

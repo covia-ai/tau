@@ -1767,7 +1767,11 @@ public final class Tau {
 		return rows;
 	}
 
-	/** Each named token's tools and permissions by name, for the reach map; one accepted beyond the MCP endpoint is left out. */
+	/**
+	 * Each named token's tools and permissions by name, for the reach map.
+	 * A token accepted beyond the MCP endpoint maps to null: its reach is
+	 * whatever its permissions allow there, drawn as one line.
+	 */
 	public java.util.Map<String, Tokens.Scope> tokenScopes() {
 		EmbeddedVenue v = venue;
 		Identity id = identity;
@@ -1775,7 +1779,7 @@ public final class Tau {
 		java.util.Map<String, Tokens.Scope> out = new java.util.HashMap<>();
 		for (covia.adapter.token.AccessToken token : new Tokens(v.engine(), Strings.create(id.userDID(v.did()))).list()) {
 			Tokens.Scope scope = Tokens.scope(token);
-			if (scope != null) out.put(token.name().toString(), scope);
+			out.put(token.name().toString(), scope);
 		}
 		return out;
 	}

@@ -96,12 +96,12 @@ class JobLanesSyncTest {
 		while (System.currentTimeMillis() < until) {
 			boolean[] ready = new boolean[1];
 			SwingUtilities.invokeAndWait(() -> ready[0] = screen.jobList().getModel().getSize() == 6
-				&& screen.lanes().model().bars().size() == 5);
+				&& screen.lanes().model().bars().size() == 6);
 			if (ready[0]) break;
 			Thread.sleep(50);
 		}
 		SwingUtilities.invokeAndWait(() -> {
-			assertEquals(5, screen.lanes().model().bars().size());
+			assertEquals(6, screen.lanes().model().bars().size(), "Fit, the default, takes every job the list shows");
 			JobLanes.Bar waiting = screen.lanes().model().bars().stream().filter(b -> b.mark() == JobLanes.Mark.WAITING)
 				.findFirst().orElseThrow();
 			screen.selectFromLanes(waiting);

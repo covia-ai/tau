@@ -128,6 +128,14 @@ public final class ReachMap extends JComponent {
 
 	/** Everything, for a token that can do all you can. */
 	public static final Target EVERYTHING = new Target("everything", "Everything you can do", Kind2.EVERYTHING, "can change");
+	/** Where a token accepted beyond the MCP endpoint reaches: as far as its permissions go, wherever it is accepted. */
+	public static final Target BEYOND = new Target("beyond", "Beyond MCP, as far as its permissions go", Kind2.EVERYTHING,
+		"can change");
+
+	/** The one line of a token accepted beyond the MCP endpoint: its reach is not one we can draw target by target. */
+	public static List<Line> beyond() {
+		return List.of(new Line(BEYOND, true));
+	}
 
 	/**
 	 * The lines for a token with {@code scope}: one per thing a permission
@@ -187,8 +195,10 @@ public final class ReachMap extends JComponent {
 
 	// ---- geometry ----
 
-	/** The map's height range, in points, and the room the legend takes at the foot. */
-	static final int MIN_HEIGHT = 260, MAX_HEIGHT = 330, LEGEND = 30, TOP = 14;
+	/** The room above the first token, each token's row, the least room a target takes, and the legend at the foot, in points. */
+	static final int TOP = 24, ROW = 96, TARGET_ROW = 40, LEGEND = 30;
+	/** How far apart a token's lines start, so no two begin on top of each other. */
+	static final double FAN = 12;
 	static final double TOKEN_X = 24, TEXT_X = 42, LINE_FROM = 210, TARGET_TEXT = 170, TOKEN_R = 9, TARGET_R = 7;
 
 	/** Where a token or a target sits. */
@@ -214,20 +224,16 @@ public final class ReachMap extends JComponent {
 		}
 	}
 
-	/** The height for {@code m}: room for every row between the minimum and the maximum. */
+	/** The height for {@code m}, sized to what it holds: the top, a row for each token (or room for the targets), and the legend. */
 	static int height(Model m) {
-		int rows = Math.max(m.tokens().size(), m.targets().size());
-		return (int) Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, TOP + rows * 44 + LEGEND + 10));
-	}
-
-	static double spacing(int rows, double height) {
-		return Math.min(48, (height - TOP - LEGEND - 6) / Math.max(1, rows));
+		int body = Math.max(ROW * Math.max(1, m.tokens().size()), TARGET_ROW * m.targets().size());
+		return TOP + body + LEGEND;
 	}
 
 	static Frame layOut(Model m, double width, double height) {
 		List<Spot> tokens = new ArrayList<>(), targets = new ArrayList<>();
-		double ts = spacing(m.tokens().size(), height), gs = spacing(m.targets().size(), height);
-		double area = height - TOP - LEGEND - 6;
+		double area = Math.max(1, height - TOP - LEGEND);
+		double ts = Math.min(ROW, area / Math.max(1, m.tokens().size())), gs = Math.min(ROW, area / Math.max(1, m.targets().size()));
 		double t0 = TOP + (area - ts * m.tokens().size()) / 2, g0 = TOP + (area - gs * m.targets().size()) / 2;
 		for (int i = 0; i < m.tokens().size(); i++) tokens.add(new Spot(m.tokens().get(i).name(), TOKEN_X, t0 + ts * (i + 0.5)));
 		double tx = Math.max(LINE_FROM + 80, width - TARGET_TEXT - TARGET_R - 8);
@@ -354,7 +360,7 @@ public final class ReachMap extends JComponent {
 		double u = UIScale.getUserScaleFactor();
 		double w = getWidth() / u, h = getHeight() / u;
 		Frame f = layOut(model, w, h);
-		return f.tokenAt(e.getX() / u, e.getY() / u, spacing(model.tokens().size(), h));
+		return f.tokenAt(e.getX() / u, e.getY() / u, Math.min(ROW, Math.max(1, h - TOP - LEGEND) / Math.max(1, model.tokens().size())));
 	}
 
 	private void updateName() {
@@ -423,6 +429,11 @@ public final class ReachMap extends JComponent {
 		}
 	}
 
+	/** Where line {@code i} of {@code n} leaves a token at {@code y}: fanned {@link #FAN} apart, about its centre. */
+	static double start(double y, int i, int n) {
+		return y + (i - (n - 1) / 2.0) * FAN;
+	}
+
 	/** The lines' colour for token {@code name}. */
 	static Color colour(String name) {
 		return tau.ui.peers.Colours.of("token:" + name);
@@ -443,10 +454,11 @@ public final class ReachMap extends JComponent {
 			float dim = (lit != null && !lit.equals(t.name())) ? 0.25f : 1f;
 			Color c = expired ? OrbitPainter.alpha(p.suspended(), 0.45f * dim)
 				: OrbitPainter.alpha(Theme.readableOn(colour(t.name()), Theme.NON_TEXT_CONTRAST, p.field()), dim);
-			for (Line l : t.lines()) {
+			for (int li = 0; li < t.lines().size(); li++) {
+				Line l = t.lines().get(li);
 				Spot to = f.target(l.target().key());
 				if (to == null) continue;
-				double x0 = LINE_FROM, y0 = from.y(), x1 = to.x() - TARGET_R - 6, y1 = to.y();
+				double x0 = LINE_FROM, y0 = start(from.y(), li, t.lines().size()), x1 = to.x() - TARGET_R - 6, y1 = to.y();
 				CubicCurve2D curve = new CubicCurve2D.Double(x0, y0, (x0 + x1) / 2, y0, (x0 + x1) / 2, y1, x1, y1);
 				g.setColor(c);
 				g.setStroke(l.change() ? new BasicStroke(2.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
@@ -459,12 +471,14 @@ public final class ReachMap extends JComponent {
 				}
 			}
 		}
-		// A short stub from each token's text to where its lines begin.
+		// A short stub from each token's text to where each of its lines begins.
 		for (Token t : m.tokens()) {
 			Spot sp = f.token(t.name());
 			g.setColor(p.ring());
 			g.setStroke(new BasicStroke(1f));
-			g.draw(new Line2D.Double(LINE_FROM - 6, sp.y(), LINE_FROM, sp.y()));
+			for (int li = 0; li < t.lines().size(); li++) {
+				g.draw(new Line2D.Double(LINE_FROM - 10, sp.y(), LINE_FROM, start(sp.y(), li, t.lines().size())));
+			}
 		}
 		// The tokens.
 		for (Token t : m.tokens()) {

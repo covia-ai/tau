@@ -435,6 +435,7 @@ public final class JobsScreen extends JPanel {
 			JToggleButton b = new JToggleButton(s.label, s == lanes.span());
 			b.putClientProperty("JButton.buttonType", "toolBarButton");
 			b.setToolTipText(switch (s) {
+				case FIT -> "Fit the jobs shown";
 				case HOUR -> "The last hour";
 				case TWO_HOURS -> "The last two hours";
 				case TODAY -> "Since midnight";

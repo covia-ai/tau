@@ -145,6 +145,8 @@ class OrbitTest {
 			assertEquals("scout", asker.id());
 			assertEquals("Scout", Orbit.agent("scout", ME, "Tau").name());
 			assertEquals("another", Orbit.agent("did:key:zThem/g/another", ME, "Tau").name(), "no display name: the id");
+			assertEquals("Scout", Orbit.agentName("scout"), "the Jobs list names an agent as the sidebar does");
+			assertEquals("another", Orbit.agentName("another"), "no display name: the id");
 			assertTrue(Orbit.isMain(Orbit.asker(request(ME + ":g:Tau", "Tau"), ME)), "Tau asking is the core");
 			assertFalse(Orbit.isMain(asker));
 		} finally {
