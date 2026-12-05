@@ -7,7 +7,7 @@ Venue API within that process, with direct access to venue state and services.
 
 - **The Embedded Venue API is the application API.** Tau deliberately
   couples to the venue's Java APIs, immutable lattice values, services and live
-  events. The remote HTTP, MCP and A2A APIs serve external clients; they do not
+  events. The remote HTTP and MCP APIs serve external clients; they do not
   define or limit the desktop application's integration.
 - **The venue owns application state and behaviour.** Views read state directly
   and perform actions through the appropriate embedded APIs. Chat uses the
@@ -46,7 +46,7 @@ Tau application ──► Embedded Venue API (in-process Java)
                                  embedded Covia venue
                                  lattice state → venue.etch
                                          │
-External clients ──► HTTP / MCP / A2A on loopback
+External clients ──► HTTP / MCP on loopback
 ```
 
 For MCP clients that launch a stdio subprocess, `Main` selects `McpStdio`
