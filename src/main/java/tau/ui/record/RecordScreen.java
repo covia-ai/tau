@@ -7,6 +7,7 @@ import java.awt.event.MouseEvent;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.text.SimpleDateFormat;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ import java.util.function.Consumer;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
@@ -42,6 +44,7 @@ import tau.ui.components.Labels;
 import tau.ui.components.ScreenHeader;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
+import tau.ui.orbit.HourStrip;
 import convex.core.data.ACell;
 import convex.core.data.Blob;
 import convex.core.data.Index;
@@ -52,7 +55,9 @@ import covia.venue.Jobs;
  * ordered, timestamped, and attributed (who started it, which agent ran it,
  * what it ran, how it ended). Read-only by design: rows can be opened in
  * Jobs, copied, and exported, never edited, deleted, or undone. Signing is
- * shown as coming, since the venue does not sign these entries yet.
+ * shown as coming, since the venue does not sign these entries yet. Above
+ * the table, today's entries by hour: choosing an hour shows only its rows,
+ * and Export then writes those rows.
  *
  * <p>Dumb: the window hands it the jobs to watch and opens a job in Jobs.
  */
@@ -77,6 +82,12 @@ public final class RecordScreen extends JPanel {
 	private final Model model = new Model();
 	private final JTable table = new JTable(model);
 	private final JLabel state = Labels.small(" ");
+	private final HourStrip hours = new HourStrip();
+	private final JLabel showing = Labels.small(" ");
+	private final JPanel showingBar = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 8, 0));
+	/** Every row read, before the chosen hour narrows them. */
+	private List<Row> all = List.of();
+	private Clock clock = Clock.systemDefaultZone();
 	private Watcher.Watch<?> watch;
 	private Jobs jobs;
 	private String owner;
@@ -132,9 +143,33 @@ public final class RecordScreen extends JPanel {
 			}
 		});
 
+		hours.onSelect(h -> applyHour());
+		JButton clearHour = Buttons.small("Clear");
+		clearHour.setToolTipText("Show every entry again");
+		clearHour.addActionListener(e -> hours.choose(-1));
+		Styles.classes(showing, Styles.SMALL);
+		showingBar.setOpaque(false);
+		showingBar.setBorder(BorderFactory.createEmptyBorder(0, 12, 6, 20));
+		showingBar.add(showing);
+		showingBar.add(clearHour);
+		showingBar.setVisible(false);
+		JPanel top = new JPanel();
+		top.setLayout(new javax.swing.BoxLayout(top, javax.swing.BoxLayout.Y_AXIS));
+		top.setOpaque(false);
+		// The strip draws to its own edges: the gap under it is its holder's.
+		JPanel strip = new JPanel(new BorderLayout());
+		strip.setOpaque(false);
+		strip.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 0));
+		strip.add(hours, BorderLayout.CENTER);
+		strip.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, UIScale.scale(HourStrip.HEIGHT + 8)));
+		for (JComponent c : new JComponent[] { about, strip, showingBar }) {
+			c.setAlignmentX(LEFT_ALIGNMENT);
+			top.add(c);
+		}
+
 		JPanel body = new JPanel(new BorderLayout());
 		body.setOpaque(false);
-		body.add(about, BorderLayout.NORTH);
+		body.add(top, BorderLayout.NORTH);
 		JScrollPane scroll = new JScrollPane(table);
 		scroll.setBorder(BorderFactory.createEmptyBorder(0, 20, 0, 20));
 		body.add(scroll, BorderLayout.CENTER);
@@ -207,18 +242,62 @@ public final class RecordScreen extends JPanel {
 		return j.starter().label;
 	}
 
-	/** Replace the rows shown: for the watcher, and for tests. */
+	/** Replace the rows read: for the watcher, and for tests. The chosen hour, if any, still narrows them. */
 	public void setRows(List<Row> rows) {
-		model.rows = List.copyOf(rows);
-		model.fireTableDataChanged();
-		table.setRowHeight(UIScale.scale(Density.compact() ? 24 : 30));
-		state.setText(rows.isEmpty() ? "Nothing recorded yet. Every job your agents run appears here."
-			: rows.size() + (rows.size() == 1 ? " entry" : " entries")
-				+ (rows.size() >= MAX_ROWS ? " (the newest " + MAX_ROWS + ")" : "") + " · recorded on this computer");
+		all = List.copyOf(rows);
+		hours.setModel(HourStrip.Model.of(all, Row::time, r -> failed(r.status()), LocalDate.now(clock), clock.getZone()));
+		applyHour();
 	}
 
+	/** What the table shows: every row read, or only the chosen hour's. */
+	private void applyHour() {
+		int h = hours.selected();
+		List<Row> shown = all;
+		if (h >= 0) {
+			LocalDate day = LocalDate.now(clock);
+			ZoneId zone = clock.getZone();
+			shown = all.stream().filter(r -> HourStrip.hourOf(r.time(), day, zone) == h).toList();
+		}
+		model.rows = shown;
+		model.fireTableDataChanged();
+		table.setRowHeight(UIScale.scale(Density.compact() ? 24 : 30));
+		showingBar.setVisible(h >= 0);
+		showing.setText(h >= 0 ? "Showing " + HourStrip.span(h) + " only ·" : " ");
+		if (all.isEmpty()) state.setText("Nothing recorded yet. Every job your agents run appears here.");
+		else if (h >= 0) state.setText(shown.size() + (shown.size() == 1 ? " entry" : " entries") + " from " + HourStrip.span(h)
+			+ " of " + all.size() + " · recorded on this computer");
+		else state.setText(all.size() + (all.size() == 1 ? " entry" : " entries")
+			+ (all.size() >= MAX_ROWS ? " (the newest " + MAX_ROWS + ")" : "") + " · recorded on this computer");
+		revalidate();
+	}
+
+	/** Entries that ended badly notch the hour strip: failed, timed out, cancelled, or refused. */
+	static boolean failed(String status) {
+		return switch (status == null ? "" : status) {
+			case "FAILED", "TIMEOUT", "CANCELLED", "REJECTED" -> true;
+			default -> false;
+		};
+	}
+
+	/** The rows the table shows, and the rows Export writes. */
 	public List<Row> rows() {
 		return model.rows;
+	}
+
+	/** The hour strip above the table. */
+	public HourStrip hours() {
+		return hours;
+	}
+
+	/** The words above the table while an hour is chosen. */
+	String showingText() {
+		return showingBar.isVisible() ? showing.getText() : "";
+	}
+
+	/** The clock that says which day is today, and in which zone: for tests. */
+	void setClock(Clock clock) {
+		this.clock = clock;
+		setRows(all);
 	}
 
 	private Row selected() {

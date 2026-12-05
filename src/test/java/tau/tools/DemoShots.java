@@ -228,7 +228,9 @@ public final class DemoShots {
 		shots.put("inbox", screens::inbox);
 		shots.put("agents", () -> ScreenShots.onEdtGo(window, "AGENTS"));
 		shots.put("jobs", () -> ScreenShots.onEdtGo(window, "JOBS"));
-		shots.put("record", () -> ScreenShots.onEdtGo(window, "RECORD"));
+		shots.put("record", () -> recordHour(window, false));
+		// The Record with this hour chosen on its strip: the table shows only that hour's rows.
+		shots.put("record-hour", () -> recordHour(window, true));
 		shots.put("peers", () -> {
 			ScreenShots.onEdtGo(window, "PEERS");
 			hideExamples(window);
@@ -507,6 +509,16 @@ public final class DemoShots {
 			if (name.equals(c.getName()) && c.isShowing() && c instanceof JComponent j) return j;
 		}
 		return null;
+	}
+
+	/** Opens the Record with the current hour chosen on its strip, or with none. */
+	static void recordHour(MainWindow window, boolean chosen) throws Exception {
+		ScreenShots.onEdtGo(window, "RECORD");
+		tau.ui.record.RecordScreen record = Screens.find(window, tau.ui.record.RecordScreen.class);
+		if (record == null) return;
+		int hour = java.time.LocalTime.now().getHour();
+		javax.swing.SwingUtilities.invokeAndWait(() -> record.hours().choose(chosen ? hour : -1));
+		Thread.sleep(300);
 	}
 
 	/** The scroll pane holding {@code screen}'s table, header and all. */
