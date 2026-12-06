@@ -419,6 +419,36 @@ class SessionHistoryTest {
 	}
 
 	@Test
+	void aFrameKeepingHistoryReadsAsItsConversationDid() {
+		// Covia's two storage formats for the same exchange, the second begun at its first turn.
+		ACell turns = Vectors.of(
+			Maps.of("role", "user", "content", "start the work", "ts", 1000L),
+			Maps.of("role", "assistant", "content", "on it", "ts", 1001L));
+		ACell record = Maps.of("sessions", Maps.of(
+			Blob.fromHex("0e01"), Maps.of("frames", Vectors.of(Maps.of("conversation", turns))),
+			Blob.fromHex("0e02"), Maps.of("frames", Vectors.of(
+				Maps.of("historyVersion", 1L, "history", turns, "contextStart", 0L)))));
+		List<SessionHistory.Item> items = SessionHistory.snapshotOf(record, "0e01").items();
+		assertEquals(2, items.size());
+		assertEquals(items, SessionHistory.snapshotOf(record, "0e02").items());
+	}
+
+	@Test
+	void aFrameCoviaCannotReadShowsNothingAndHidesNoOtherSession() {
+		// A history version this Covia does not know, beside a sound session.
+		ACell record = Maps.of("sessions", Maps.of(
+			Blob.fromHex("0f01"), Maps.of("frames", Vectors.of(Maps.of("historyVersion", 99L,
+				"history", Vectors.of(Maps.of("role", "user", "content", "unreadable", "ts", 2000L)),
+				"contextStart", 0L))),
+			Blob.fromHex("0f02"), Maps.of("frames", Vectors.of(Maps.of("conversation",
+				Vectors.of(Maps.of("role", "user", "content", "readable", "ts", 1000L)))))));
+		assertEquals(List.of("0f02"),
+			SessionHistory.sessionsOf(record).stream().map(SessionHistory.Session::sessionId).toList());
+		assertEquals(List.of(new SessionHistory.Message("user", "readable")),
+			SessionHistory.snapshotOf(record, null).items());
+	}
+
+	@Test
 	void messagesWaitingOnARunningTurnShowAfterTheConversation() {
 		// As the venue holds them while a turn runs: accepted, not yet in the conversation.
 		ACell session = Maps.of(

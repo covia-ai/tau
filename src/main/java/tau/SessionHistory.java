@@ -24,6 +24,7 @@ import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
 import covia.adapter.agent.GoalTreeContext;
+import covia.exception.InvalidInputException;
 import covia.grid.Venue;
 import covia.venue.Agent;
 
@@ -528,7 +529,7 @@ public final class SessionHistory {
 		if (!(frames.get(0) instanceof AMap<?, ?> root)) return null;
 		try {
 			return GoalTreeContext.archivedConversation((AMap<AString, ACell>) root);
-		} catch (IllegalArgumentException e) {
+		} catch (InvalidInputException e) {
 			// A malformed frame shows nothing rather than a different conversation.
 			return null;
 		}
