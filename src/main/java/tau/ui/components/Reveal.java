@@ -93,6 +93,8 @@ public class Reveal extends JButton {
 		setFocusPainted(false);
 		setOpaque(false);
 		setRolloverEnabled(true);
+		// A click leaves the focus where it was (the chat's composer keeps it); Tab still reaches the row.
+		setRequestFocusEnabled(false);
 		setHorizontalAlignment(LEFT);
 		setIconTextGap(UIScale.scale(4));
 		setMargin(new java.awt.Insets(2, 2, 2, 4));

@@ -20,22 +20,28 @@ import tau.ui.components.Clipboard;
 import tau.ui.components.Disclosure;
 import tau.ui.components.Labels;
 import tau.ui.components.Panels;
+import tau.ui.components.Reveal;
 import tau.ui.components.SelectableText;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 
 /**
- * A collapsed "N tool steps" chip that expands to show a turn's intermediate
- * work — the assistant's "let me try…" narration and, for each tool call, a
- * further expandable row revealing the call's arguments and its result.
- * Collapsed by default so the final reply is what the eye lands on, with the
- * detail one (or two) clicks away. Both levels are {@link Disclosure}s;
- * narration and results are {@link SelectableText} so they can be selected
- * and copied; each step's status is a badge with its icon and word.
+ * One quiet summary line under a reply, "Used 3 tools · Show steps", that
+ * opens to show the turn's intermediate work inline: the assistant's "let me
+ * try…" narration and, for each tool call, a further expandable row
+ * revealing the call's arguments and its result, or its route when it asked
+ * another agent. Closed by default, and each message's line opens on its own,
+ * so the final reply is what the eye lands on, with the detail one (or two)
+ * clicks away. The line is a {@link Reveal}; each step is a
+ * {@link Disclosure}; narration and results are {@link SelectableText} so
+ * they can be selected and copied; each step's status is a badge with its
+ * icon and word.
  *
- * <p>The same chip shows the turn in flight: {@link #update} grows it step by
- * step from the live turn, a running tool step marked … until its result
- * arrives, and it then stays as the turn's record once the reply lands.
+ * <p>The same line shows the turn in flight: it reads "Using a tool…" while a
+ * step runs, and {@link #update} grows the steps from the live turn, a running
+ * tool step marked … until its result arrives. It then stays as the turn's
+ * record once the reply lands. Closed, its routes are not on screen, so none
+ * of them animates.
  */
 @SuppressWarnings("serial")
 final class ExpandableActivity extends JPanel {
@@ -62,7 +68,7 @@ final class ExpandableActivity extends JPanel {
 	private final Runnable onToggle;
 	private final Consumer<JTextArea> selectionSink;
 	private final JPanel body = Panels.column();
-	private final JLabel summary = Labels.small("");
+	private final Reveal line;
 	/** The steps as shown, in body order, so an update touches only what changed. */
 	private final List<SessionHistory.Step> shown = new ArrayList<>();
 
@@ -86,11 +92,10 @@ final class ExpandableActivity extends JPanel {
 		setAlignmentX(LEFT_ALIGNMENT);
 
 		body.setBorder(BorderFactory.createEmptyBorder(2, 12, 6, 4));
-		Disclosure chip = new Disclosure(summary, body, CHEVRON)
-			.compact()
-			.onToggle(this::relayout);
-		chip.header().setMargin(new Insets(2, 6, 2, 6));
-		add(chip);
+		line = new Reveal("steps", body).onChange(open -> relayout());
+		line.setAlignmentX(LEFT_ALIGNMENT);
+		add(line);
+		add(line.body());
 		update(a);
 	}
 
@@ -120,7 +125,8 @@ final class ExpandableActivity extends JPanel {
 			shown.set(i, s);
 		}
 		int toolCount = (int) shown.stream().filter(SessionHistory.Step::tool).count();
-		summary.setText(summary(toolCount));
+		boolean going = shown.stream().anyMatch(st -> running(st) || st.error() && stillRunning(st.detail()));
+		line.lead(summary(toolCount, going));
 		relayout();
 	}
 
@@ -258,10 +264,17 @@ final class ExpandableActivity extends JPanel {
 		}
 	}
 
-	private static String summary(int toolCount) {
-		if (toolCount == 1) return "1 tool step";
-		if (toolCount > 1) return toolCount + " tool steps";
-		return "details";
+	/** The words before "Show steps": "Using a tool… · " while one runs, then "Used 3 tools · ". */
+	static String summary(int toolCount, boolean going) {
+		if (going) return "Using a tool… · ";
+		if (toolCount == 1) return "Used 1 tool · ";
+		if (toolCount > 1) return "Used " + toolCount + " tools · ";
+		return "";
+	}
+
+	/** The summary line, for tests. */
+	Reveal line() {
+		return line;
 	}
 
 	/** Re-lay out this chip and let the host column reflow around it. */
