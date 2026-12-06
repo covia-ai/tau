@@ -1,6 +1,7 @@
 package tau.ui.jobs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -89,6 +90,8 @@ class JobLanesSyncTest {
 				public void openConversation(String agentId, String sessionId) {
 				}
 			});
+			assertFalse(s[0].lanesShown(), "the timeline starts closed");
+			s[0].timeline().setOpen(true);
 			s[0].showIndex(jobs(), OWNER);
 		});
 		JobsScreen screen = s[0];
@@ -114,6 +117,41 @@ class JobLanesSyncTest {
 			screen.selectFromLanes(new JobLanes.Bar("ffff", "you", NOW - 1000, 0, JobLanes.Mark.RUNNING, null, "Gone", "Running"));
 			assertNull(screen.jobList().getSelectedValue(), "a bar the list leaves out selects no row");
 			assertTrue(screen.noteText().contains("isn't in the list"), screen.noteText());
+		});
+	}
+
+	@Test
+	void aClosedTimelineReadsNothingAndItsSpansWaitForIt() throws Exception {
+		LAF.init(LAF.TAU_DARK, null, null, false, null);
+		JobsScreen[] s = new JobsScreen[1];
+		SwingUtilities.invokeAndWait(() -> {
+			s[0] = new JobsScreen(new JobsScreen.Host() {
+				@Override
+				public void control(JobList.Job job, JobsScreen.Control control, String message, JobsScreen.Result done) {
+				}
+
+				@Override
+				public void openConversation(String agentId, String sessionId) {
+				}
+			});
+			s[0].showIndex(jobs(), OWNER);
+		});
+		JobsScreen screen = s[0];
+		long until = System.currentTimeMillis() + 10_000;
+		while (System.currentTimeMillis() < until) {
+			boolean[] ready = new boolean[1];
+			SwingUtilities.invokeAndWait(() -> ready[0] = screen.jobList().getModel().getSize() == 6);
+			if (ready[0]) break;
+			Thread.sleep(50);
+		}
+		SwingUtilities.invokeAndWait(() -> {
+			assertEquals(6, screen.jobList().getModel().getSize(), "the list is the default view, whole");
+			assertEquals("Show timeline", screen.timeline().getText());
+			assertFalse(screen.timeline().body().isVisible(), "closed lanes are not on screen, so their clock never runs");
+			assertTrue(screen.lanes().model().bars().isEmpty(), "and nothing is read for them");
+			assertFalse(screen.spansShown(), "the Fit range control shows only with the timeline");
+			screen.timeline().setOpen(true);
+			assertTrue(screen.spansShown());
 		});
 	}
 }
