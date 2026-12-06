@@ -254,6 +254,12 @@ public final class DemoShots {
 			}
 			shots.put("fold-chat-routes", () -> chatRoutes(window, screens));
 		}
+		// The chat's agents row closed and open (filter "agents-fold"), on the seed's plan chat.
+		if (ScreenShots.filter.startsWith("agents-fold")) {
+			for (boolean open : new boolean[] { false, true }) {
+				shots.put("agents-fold-chat-" + (open ? "open" : "closed"), () -> chatAgents(window, screens, open));
+			}
+		}
 		// Asked for by name only (filter "agent-detail"): it leaves the inspector open, which the other shots must not show.
 		if ("agent-detail".equals(ScreenShots.filter)) {
 			shots.put("agent-detail", () -> {
@@ -626,6 +632,21 @@ public final class DemoShots {
 				line.setOpen(route);
 				opened |= route;
 			}
+			window.getRootPane().revalidate();
+			return null;
+		});
+		Thread.sleep(800);
+	}
+
+	/** Home's plan chat with the agents row closed, or opened on the strip. */
+	static void chatAgents(MainWindow window, Screens screens, boolean open) throws Exception {
+		screens.home();
+		yourModel(window);
+		dropRefusal(window);
+		Screens.onEdt(() -> {
+			tau.ui.chat.ChatPanel chat = Screens.find(window, tau.ui.chat.ChatPanel.class);
+			chat.agents().setOpen(open);
+			for (tau.ui.components.Reveal line : lines(window)) line.setOpen(false);
 			window.getRootPane().revalidate();
 			return null;
 		});
