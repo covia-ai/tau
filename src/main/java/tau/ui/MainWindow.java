@@ -929,6 +929,11 @@ public final class MainWindow extends JFrame {
 			public void copy(String text) {
 				tau.ui.components.Clipboard.copy(text, getRootPane());
 			}
+
+			@Override
+			public tau.ui.components.Reveal.Memory memory() {
+				return reveals();
+			}
 		});
 		mainDeck.add(recordScreen, MAIN_RECORD);
 		roomsScreen = new tau.ui.rooms.RoomsScreen(new RoomsHost());

@@ -142,6 +142,22 @@ class RecordScreenTest {
 	}
 
 	@Test
+	void theStripWaitsBehindItsRowAndClosingItShowsEveryEntry() {
+		today();
+		assertFalse(screen.byHour().isOpen(), "the list comes first; the strip starts closed");
+		assertEquals("Show activity by hour", screen.byHour().getText());
+		assertFalse(screen.byHour().body().isVisible());
+		assertEquals(6, screen.rows().size(), "nothing the list shows is held back");
+		screen.byHour().setOpen(true);
+		assertTrue(screen.byHour().body().isVisible());
+		screen.hours().choose(14);
+		assertEquals(2, screen.rows().size(), "an hour chosen while open filters the list, as before");
+		screen.byHour().toggle();
+		assertEquals(-1, screen.hours().selected(), "closing the strip lets no hidden hour narrow the list");
+		assertEquals(6, screen.rows().size());
+	}
+
+	@Test
 	void statusesInPlainWords() {
 		assertEquals("Completed", RecordScreen.statusWord("COMPLETE"));
 		assertEquals("Waiting on you", RecordScreen.statusWord("INPUT_REQUIRED"));
