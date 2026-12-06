@@ -102,4 +102,20 @@ class ToolSummaryLineTest {
 		if (c instanceof Container k) for (Component child : k.getComponents()) if (holds(child, type)) return true;
 		return false;
 	}
+
+	@Test
+	void anOpenedLineIsNoWiderThanItsRow() throws Exception {
+		LAF.init(LAF.TAU_DARK, null, null, false, null);
+		onEdt(() -> {
+			String longResult = "word ".repeat(80);
+			ExpandableActivity a = new ExpandableActivity(turn(new SessionHistory.Step(true, "covia_read", longResult, false, "{}")),
+				null, null);
+			javax.swing.JPanel row = new javax.swing.JPanel(new java.awt.BorderLayout());
+			row.add(a, java.awt.BorderLayout.WEST);
+			row.setSize(300, 400);
+			a.line().setOpen(true);
+			assertTrue(a.getPreferredSize().width <= 300, "capped at the row: " + a.getPreferredSize().width);
+			return null;
+		});
+	}
 }

@@ -384,6 +384,18 @@ final class ExpandableActivity extends JPanel {
 		return (s.length() <= DETAIL_LIMIT) ? s : s.substring(0, DETAIL_LIMIT) + "…";
 	}
 
+	/** No wider than the row it sits in, so an opened route's outcome gives way and its pill stays in view. */
+	@Override
+	public Dimension getPreferredSize() {
+		Dimension p = super.getPreferredSize();
+		java.awt.Container row = getParent();
+		if (row != null && row.getWidth() > 0) {
+			java.awt.Insets in = row.getInsets();
+			p.width = Math.min(p.width, Math.max(0, row.getWidth() - in.left - in.right));
+		}
+		return p;
+	}
+
 	@Override
 	public Dimension getMaximumSize() {
 		Dimension p = getPreferredSize();

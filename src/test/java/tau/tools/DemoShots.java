@@ -605,8 +605,8 @@ public final class DemoShots {
 	}
 
 	/**
-	 * Home with two turns that used a tool: the newest line opened on its
-	 * route to Scout, the earlier one closed. The second turn is asked once.
+	 * Home with two turns that used a tool: the line whose steps hold the
+	 * route to Scout opened, the other closed. The second turn is asked once.
 	 */
 	static void chatRoutes(MainWindow window, Screens screens) throws Exception {
 		screens.home();
@@ -620,11 +620,22 @@ public final class DemoShots {
 		}
 		Screens.onEdt(() -> {
 			List<tau.ui.components.Reveal> lines = lines(window);
-			for (int i = 0; i < lines.size(); i++) lines.get(i).setOpen(i == lines.size() - 1);
+			boolean opened = false;
+			for (tau.ui.components.Reveal line : lines) {
+				boolean route = !opened && holdsRoute(line.getParent());
+				line.setOpen(route);
+				opened |= route;
+			}
 			window.getRootPane().revalidate();
 			return null;
 		});
 		Thread.sleep(800);
+	}
+
+	/** Whether a tool line's steps include one that asked another agent, drawn as a route. */
+	static boolean holdsRoute(java.awt.Container activity) {
+		for (java.awt.Component c : Screens.allComponents(activity)) if (c instanceof tau.ui.orbit.StepRoute) return true;
+		return false;
 	}
 
 	/** The chat's tool lines that are on screen, top to bottom. */
