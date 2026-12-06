@@ -303,6 +303,11 @@ public final class RecordScreen extends JPanel {
 		return model.rows;
 	}
 
+	/** The table, for tests. */
+	JTable table() {
+		return table;
+	}
+
 	/** The row that shows or hides the hour strip, for tests and captures. */
 	public tau.ui.components.Reveal byHour() {
 		return byHour;
@@ -395,11 +400,16 @@ public final class RecordScreen extends JPanel {
 			return switch (c) {
 				case 0 -> new SimpleDateFormat("d MMM, HH:mm:ss").format(new Date(row.time()));
 				case 1 -> row.startedBy();
-				case 2 -> row.agent();
+				case 2 -> agentShown(row.agent());
 				case 3 -> row.what();
 				default -> statusWord(row.status());
 			};
 		}
+	}
+
+	/** The agent as the sidebar names it ("Scout"); the row and its export keep the logged id. */
+	static String agentShown(String id) {
+		return (id == null || id.isEmpty()) ? "" : tau.ui.orbit.Orbit.agentName(id);
 	}
 
 	/** A job's status in plain words. */

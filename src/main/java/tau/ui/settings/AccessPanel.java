@@ -762,7 +762,8 @@ public final class AccessPanel extends SettingsPage {
 		tokenList.add(revoke);
 		if (host.reachesRooms(row.name())) {
 			tokenList.add(details, "span 6, split 2, gaptop 0, gapbottom 8, wmin 0");
-			tokenList.add(Buttons.link("Open Rooms", host::openRooms), "gapbottom 8, growx 0");
+			// The link keeps its whole width; the line beside it gives way.
+			tokenList.add(Buttons.link("Open Rooms", host::openRooms), "gapbottom 8, growx 0, wmin pref");
 		} else {
 			tokenList.add(details, "span 6, gaptop 0, gapbottom 8, wmin 0");
 		}

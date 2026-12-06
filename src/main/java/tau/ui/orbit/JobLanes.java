@@ -891,6 +891,9 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 		RoundRectangle2D shape = new RoundRectangle2D.Double(b.getX(), b.getY(), b.getWidth(), b.getHeight(), 5, 5);
 		Color solid = Theme.readableOn(c, Theme.NON_TEXT_CONTRAST, p.field());
 		double ex = b.getMaxX(), cy = b.getCenterY();
+		// A merged group carries its lane's fill under its lead's mark, so an outline-only lead
+		// (failed, refused, queued) still reads as jobs in that lane, as the other lanes' marks do.
+		if (q.group().size() > 1 && !fills(q.bar().mark())) fill(g, shape, c, 0.35f, null);
 		switch (q.bar().mark()) {
 			case COMPLETED -> fill(g, shape, c, 0.55f, OrbitPainter.edgeFor(c, p.field()));
 			case RUNNING -> {
@@ -958,7 +961,12 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 		}
 	}
 
-	private static void fill(Graphics2D g, RoundRectangle2D shape, Color c, float a, Color edge) {
+	/** Whether a state's own mark already fills its bar. */
+	static boolean fills(Mark m) {
+		return m == Mark.COMPLETED || m == Mark.RUNNING || m == Mark.WAITING || m == Mark.PAUSED;
+	}
+
+		private static void fill(Graphics2D g, RoundRectangle2D shape, Color c, float a, Color edge) {
 		g.setColor(OrbitPainter.alpha(c, a));
 		g.fill(shape);
 		if (edge != null) {
