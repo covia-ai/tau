@@ -126,8 +126,7 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		if (job.canCancel()) standing.add(action("Cancel…", "circle-x", () -> actions.control(job, JobsScreen.Control.CANCEL)));
 		add(standing, "span, gapbottom 8");
 
-		field("Operation", job.name() + (job.operation() != null && !job.operation().equals(job.name())
-			? "  (" + job.operation() + ")" : ""), false);
+		field("Operation", operationShown(job), operationCopied(job), false);
 		// What it was handed, with anything shaped like a key masked.
 		if (job.purpose() != null && !job.purpose().equals(job.title())) {
 			field("For", tau.ui.Problems.clean(job.purpose()), false);
@@ -184,7 +183,26 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		return b;
 	}
 
+	/** The Operation field as shown: the name as the screen words it, then the operation itself. */
+	static String operationShown(JobList.Job job) {
+		return JobList.onScreen(job.name()) + operationSuffix(job);
+	}
+
+	/** What the Operation field's Copy gives: the logged name and the operation, as Covia records them. */
+	static String operationCopied(JobList.Job job) {
+		return job.name() + operationSuffix(job);
+	}
+
+	private static String operationSuffix(JobList.Job job) {
+		return (job.operation() != null && !job.operation().equals(job.name())) ? "  (" + job.operation() + ")" : "";
+	}
+
 	private void field(String label, String value, boolean mono) {
+		field(label, value, value, mono);
+	}
+
+	/** A field showing {@code value} whose Copy gives {@code copied}, as when the screen words a logged name. */
+	private void field(String label, String value, String copied, boolean mono) {
 		if (value == null) return;
 		add(Labels.small(label), "aligny top");
 		JPanel line = new JPanel(new MigLayout("insets 0, fillx, gap 4", "[grow,fill][]", ""));
@@ -192,7 +210,7 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		SelectableText text = new SelectableText(value);
 		if (mono) text.mono();
 		line.add(text, "growx, wmin 0");
-		line.add(Buttons.copy("the " + label.toLowerCase(java.util.Locale.ROOT), () -> value));
+		line.add(Buttons.copy("the " + label.toLowerCase(java.util.Locale.ROOT), () -> copied));
 		add(line, "growx, wmin 0");
 	}
 
