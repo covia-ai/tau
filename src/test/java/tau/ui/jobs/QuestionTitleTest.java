@@ -41,4 +41,15 @@ class QuestionTitleTest {
 			assertEquals("Question for you (HITL request)", r.getToolTipText(), "the whole title, for a narrow list");
 		});
 	}
+
+	@Test
+	void theDetailsOperationFieldReadsAsAQuestionAndKeepsTheOperation() {
+		JobList.Job j = job("HITL Request", null);
+		assertEquals("Question for you (HITL request)  (v/ops/hitl/request)", JobDetail.operationShown(j),
+			"the same words as the title, with the operation still shown");
+		assertEquals("HITL Request  (v/ops/hitl/request)", JobDetail.operationCopied(j), "Copy keeps what Covia records");
+		JobList.Job other = new JobList.Job("2", 0, 0, "Request Agent Task", "v/ops/agent/request", "COMPLETE", null,
+			JobList.Starter.YOU, null, null, null, null, null, 0, null);
+		assertEquals("Request Agent Task  (v/ops/agent/request)", JobDetail.operationShown(other), "other names are unchanged");
+	}
 }

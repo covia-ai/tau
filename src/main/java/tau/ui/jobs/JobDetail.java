@@ -126,8 +126,7 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		if (job.canCancel()) standing.add(action("Cancel…", "circle-x", () -> actions.control(job, JobsScreen.Control.CANCEL)));
 		add(standing, "span, gapbottom 8");
 
-		field("Operation", job.name() + (job.operation() != null && !job.operation().equals(job.name())
-			? "  (" + job.operation() + ")" : ""), false);
+		field("Operation", operationShown(job), operationCopied(job), false);
 		// What it was handed, with anything shaped like a key masked.
 		if (job.purpose() != null && !job.purpose().equals(job.title())) {
 			field("For", tau.ui.Problems.clean(job.purpose()), false);
@@ -141,10 +140,11 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		} else if (job.finished() && job.updated() > 0) field("Finished", Times.exact(job.updated()), false);
 		else if (job.updated() > 0) field("Last update", Times.exact(job.updated()), false);
 		field("Started by", JobLooks.startedBy(job) + (job.caller() != null ? "  (" + job.caller() + ")" : ""), false);
-		if (job.agent() != null) field("Agent", job.agent(), false);
+		// The agent as the sidebar names it ("Scout"); Copy keeps the logged id.
+		if (job.agent() != null) field("Agent", agentShown(job), job.agent(), false);
 		if (job.session() != null && job.agent() != null) {
 			add(Labels.small("Conversation"), "aligny top");
-			JButton open = new JButton("Open " + job.agent() + "'s conversation", Lucide.icon("message-square", 14, Theme::muted));
+			JButton open = new JButton("Open " + agentShown(job) + "'s conversation", Lucide.icon("message-square", 14, Theme::muted));
 			open.setToolTipText("What the agent did in it, step by step, as the chat shows it");
 			open.addActionListener(e -> actions.openConversation(job));
 			add(open, "growx 0");
@@ -184,7 +184,31 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		return b;
 	}
 
+	/** The Operation field as shown: the name as the screen words it, then the operation itself. */
+	static String operationShown(JobList.Job job) {
+		return JobList.onScreen(job.name()) + operationSuffix(job);
+	}
+
+	/** What the Operation field's Copy gives: the logged name and the operation, as Covia records them. */
+	static String operationCopied(JobList.Job job) {
+		return job.name() + operationSuffix(job);
+	}
+
+	/** The job's agent as the sidebar names it ("Scout"), or null when no agent ran it. */
+	static String agentShown(JobList.Job job) {
+		return tau.ui.orbit.Orbit.agentName(job.agent());
+	}
+
+	private static String operationSuffix(JobList.Job job) {
+		return (job.operation() != null && !job.operation().equals(job.name())) ? "  (" + job.operation() + ")" : "";
+	}
+
 	private void field(String label, String value, boolean mono) {
+		field(label, value, value, mono);
+	}
+
+	/** A field showing {@code value} whose Copy gives {@code copied}, as when the screen words a logged name. */
+	private void field(String label, String value, String copied, boolean mono) {
 		if (value == null) return;
 		add(Labels.small(label), "aligny top");
 		JPanel line = new JPanel(new MigLayout("insets 0, fillx, gap 4", "[grow,fill][]", ""));
@@ -192,7 +216,7 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		SelectableText text = new SelectableText(value);
 		if (mono) text.mono();
 		line.add(text, "growx, wmin 0");
-		line.add(Buttons.copy("the " + label.toLowerCase(java.util.Locale.ROOT), () -> value));
+		line.add(Buttons.copy("the " + label.toLowerCase(java.util.Locale.ROOT), () -> copied));
 		add(line, "growx, wmin 0");
 	}
 

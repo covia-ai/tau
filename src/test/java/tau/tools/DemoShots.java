@@ -254,6 +254,8 @@ public final class DemoShots {
 			}
 			shots.put("fold-chat-routes", () -> chatRoutes(window, screens));
 		}
+		// A question job's detail (filter "job-detail-hitl"): it leaves Jobs on a detail, which other shots must not show.
+		if ("job-detail-hitl".equals(ScreenShots.filter)) shots.put("job-detail-hitl", () -> hitlDetail(window));
 		// The chat's agents row closed and open (filter "agents-fold"), on the seed's plan chat.
 		if (ScreenShots.filter.startsWith("agents-fold")) {
 			for (boolean open : new boolean[] { false, true }) {
@@ -636,6 +638,27 @@ public final class DemoShots {
 			return null;
 		});
 		Thread.sleep(800);
+	}
+
+	/** Jobs, opened on the detail of the oldest question the seed asked through the venue. */
+	static void hitlDetail(MainWindow window) throws Exception {
+		ScreenShots.onEdtGo(window, "JOBS");
+		tau.ui.jobs.JobsScreen jobs = Screens.find(window, tau.ui.jobs.JobsScreen.class);
+		if (jobs == null) throw new IllegalStateException("no Jobs to shoot");
+		String id = ScreenShots.waitFor(() -> {
+			String[] found = new String[1];
+			javax.swing.SwingUtilities.invokeAndWait(() -> {
+				for (java.awt.Component c : Screens.allComponents(jobs)) {
+					if (!(c instanceof javax.swing.JList<?> l)) continue;
+					for (int i = 0; i < l.getModel().getSize(); i++) {
+						if (l.getModel().getElementAt(i) instanceof tau.JobList.Job j && "HITL Request".equals(j.name())) found[0] = j.id();
+					}
+				}
+			});
+			return found[0];
+		}, 30_000);
+		javax.swing.SwingUtilities.invokeAndWait(() -> jobs.open(id));
+		Thread.sleep(1200);
 	}
 
 	/** Home's plan chat with the agents row closed, or opened on the strip. */
