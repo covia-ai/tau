@@ -88,6 +88,11 @@ public final class AccessPanel extends SettingsPage {
 			return java.util.Map.of();
 		}
 
+		/** Where the page remembers whether its reach map was left open; nothing by default. */
+		default tau.ui.components.Reveal.Memory memory() {
+			return tau.ui.components.Reveal.Memory.NONE;
+		}
+
 		/** One of your agents' display names, by its id. */
 		default String agentName(String id) {
 			return id;
@@ -179,6 +184,10 @@ public final class AccessPanel extends SettingsPage {
 	private final Host host;
 	/** What the named tokens reach, above their list. */
 	private final tau.ui.orbit.ReachMap reachMap = new tau.ui.orbit.ReachMap();
+	/** The quiet row that shows or hides the map: closed until opened, and remembered. */
+	private final tau.ui.components.Reveal reach = new tau.ui.components.Reveal("reach", reachMap);
+	/** The row and the map together, shown only while there are named tokens to draw. */
+	private final JPanel reachSection = tau.ui.components.Panels.column();
 	/** Each listed token's name label, so the map and the list mark the same token. */
 	private final java.util.Map<String, JLabel> rowLabels = new java.util.HashMap<>();
 	private final JPanel tokenList = new JPanel(new MigLayout(
@@ -237,9 +246,13 @@ public final class AccessPanel extends SettingsPage {
 		buildConnect();
 		tokenList.setOpaque(false);
 		group("Named tokens");
-		reachMap.setVisible(false);
 		reachMap.onSelect(this::markRow);
-		addSpan(reachMap);
+		reach.setToolTipText("What each named token's tools may reach");
+		reach.remembered(host.memory(), "access.reach");
+		reachSection.add(reach);
+		reachSection.add(reach.body());
+		reachSection.setVisible(false);
+		addSpan(reachSection);
 		addSpan(tokenList);
 
 		group("New access");
@@ -603,7 +616,7 @@ public final class AccessPanel extends SettingsPage {
 					show(List.of());
 					reachMap.setModel(tau.ui.orbit.ReachMap.Model.EMPTY);
 				}
-				reachMap.setVisible(!reachMap.model().tokens().isEmpty());
+				reachSection.setVisible(!reachMap.model().tokens().isEmpty());
 				markRow(reachMap.marked());
 			}
 		}.execute();
@@ -644,6 +657,16 @@ public final class AccessPanel extends SettingsPage {
 		return reachMap;
 	}
 
+	/** The row that shows or hides the reach map, for tests and captures. */
+	public tau.ui.components.Reveal reach() {
+		return reach;
+	}
+
+	/** Whether the row and its map are on the page at all: only with named tokens to draw. For tests. */
+	boolean reachOffered() {
+		return reachSection.isVisible();
+	}
+
 	private void show(List<Row> tokens) {
 		version++;
 		listed = tokens.stream().map(Row::name).collect(java.util.stream.Collectors.toSet());
@@ -661,7 +684,7 @@ public final class AccessPanel extends SettingsPage {
 	private void addRow(Row row) {
 		JLabel label = Styles.classes(new JLabel(row.name()), Styles.MONOSPACED);
 		rowLabels.put(row.name(), label);
-		label.setToolTipText("Mark it in the map above");
+		label.setToolTipText("Mark its reach in the map, when the map is shown");
 		label.addMouseListener(new java.awt.event.MouseAdapter() {
 			@Override
 			public void mouseClicked(java.awt.event.MouseEvent e) {

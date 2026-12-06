@@ -732,6 +732,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public tau.ui.components.Reveal.Memory memory() {
+				return reveals();
+			}
+
+			@Override
 			public String agentName(String id) {
 				String owner = app.actingPrincipal();
 				return (owner == null) ? id : tau.ui.orbit.Orbit.nameOf(owner + "/g/" + id, id);
