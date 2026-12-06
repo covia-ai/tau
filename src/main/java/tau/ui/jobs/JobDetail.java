@@ -140,10 +140,11 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		} else if (job.finished() && job.updated() > 0) field("Finished", Times.exact(job.updated()), false);
 		else if (job.updated() > 0) field("Last update", Times.exact(job.updated()), false);
 		field("Started by", JobLooks.startedBy(job) + (job.caller() != null ? "  (" + job.caller() + ")" : ""), false);
-		if (job.agent() != null) field("Agent", job.agent(), false);
+		// The agent as the sidebar names it ("Scout"); Copy keeps the logged id.
+		if (job.agent() != null) field("Agent", agentShown(job), job.agent(), false);
 		if (job.session() != null && job.agent() != null) {
 			add(Labels.small("Conversation"), "aligny top");
-			JButton open = new JButton("Open " + job.agent() + "'s conversation", Lucide.icon("message-square", 14, Theme::muted));
+			JButton open = new JButton("Open " + agentShown(job) + "'s conversation", Lucide.icon("message-square", 14, Theme::muted));
 			open.setToolTipText("What the agent did in it, step by step, as the chat shows it");
 			open.addActionListener(e -> actions.openConversation(job));
 			add(open, "growx 0");
@@ -191,6 +192,11 @@ final class JobDetail extends JPanel implements AutoCloseable {
 	/** What the Operation field's Copy gives: the logged name and the operation, as Covia records them. */
 	static String operationCopied(JobList.Job job) {
 		return job.name() + operationSuffix(job);
+	}
+
+	/** The job's agent as the sidebar names it ("Scout"), or null when no agent ran it. */
+	static String agentShown(JobList.Job job) {
+		return tau.ui.orbit.Orbit.agentName(job.agent());
 	}
 
 	private static String operationSuffix(JobList.Job job) {
