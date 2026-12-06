@@ -106,6 +106,11 @@ public final class ChatPanel extends JPanel {
 		default String storeNewSecret(String name, String value) {
 			return null;
 		}
+
+		/** Where the agents row remembers whether it was left open; nothing by default. */
+		default tau.ui.components.Reveal.Memory memory() {
+			return tau.ui.components.Reveal.Memory.NONE;
+		}
 	}
 
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ChatPanel.class);
@@ -153,6 +158,11 @@ public final class ChatPanel extends JPanel {
 	private final List<SessionHistory.Item> displayed = new ArrayList<>();
 	/** The agents Tau asked for help in this chat, drawn from its own steps; hidden while there are none. */
 	private final tau.ui.orbit.OrbitBar orbit = new tau.ui.orbit.OrbitBar();
+	/** The quiet row that shows or hides the strip, closed until opened; it reads "Hide agents" when open. */
+	private final tau.ui.components.Reveal agents = new tau.ui.components.Reveal("agents", orbit);
+	/** The row and the strip under it, hidden entirely while no agent has helped in this chat. */
+	private final JPanel agentsHead = new JPanel(new net.miginfocom.swing.MigLayout(
+		"insets 6 14 0 18, wrap 1, gapy 0, hidemode 3", "[grow, fill]", ""));
 	private java.util.function.Supplier<String> orbitOwner = () -> null;
 	private java.util.function.Supplier<String> orbitSelf = () -> null;
 	/** Each asked agent's state as the window knows it, for the tool steps' routes. */
@@ -320,7 +330,12 @@ public final class ChatPanel extends JPanel {
 		sendWrap.add(actions, BorderLayout.SOUTH);
 		bottom.add(sendWrap, BorderLayout.EAST);
 
-		add(orbit, BorderLayout.NORTH);
+		agentsHead.setOpaque(false);
+		agentsHead.add(agents, "growx 0");
+		agentsHead.add(agents.body(), "wmin 0");
+		agentsHead.setVisible(false);
+		agents.onChange(open -> updateOrbit());
+		add(agentsHead, BorderLayout.NORTH);
 		add(scroll, BorderLayout.CENTER);
 		add(bottom, BorderLayout.SOUTH);
 		showEmptyState();
@@ -564,6 +579,25 @@ public final class ChatPanel extends JPanel {
 		}
 		orbit.show(tau.ui.orbit.Orbit.fromSteps(displayed, live, orbitOwner.get(), orbitSelf.get()),
 			"Agents Tau asked for help in this chat");
+		int helped = orbit.strip().nodes().size();
+		agents.lead(agents.isOpen() ? "" : helpedLead(helped));
+		agentsHead.setVisible(helped > 0);
+		agentsHead.revalidate();
+	}
+
+	/** What the closed row says before "Show agents": how many agents helped in this chat. */
+	static String helpedLead(int helped) {
+		return (helped == 1 ? "1 agent helped" : helped + " agents helped") + " · ";
+	}
+
+	/** The row that shows or hides the agents strip, for tests and captures. */
+	public tau.ui.components.Reveal agents() {
+		return agents;
+	}
+
+	/** Whether the agents row and strip are on screen at all, for tests. */
+	boolean agentsOffered() {
+		return agentsHead.isVisible();
 	}
 
 	/** The orbit strip above the transcript, for tests. */
@@ -631,6 +665,7 @@ public final class ChatPanel extends JPanel {
 	/** The app's side of the conversation menu. */
 	public void setHost(Host host) {
 		this.host = host;
+		if (host != null) agents.remembered(host.memory(), "chat.agents");
 	}
 
 	/** Removes the current user's session and all locally rendered conversation data. */
