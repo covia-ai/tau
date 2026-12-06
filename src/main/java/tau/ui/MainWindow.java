@@ -239,6 +239,11 @@ public final class MainWindow extends JFrame {
 		});
 		chatPanel.setHost(new ChatPanel.Host() {
 			@Override
+			public tau.ui.components.Reveal.Memory memory() {
+				return reveals();
+			}
+
+			@Override
 			public String storeNewSecret(String name, String value) {
 				return app.storeNewSecret(name, value);
 			}
