@@ -142,6 +142,37 @@ class RecordScreenTest {
 	}
 
 	@Test
+	void theStripWaitsBehindItsRowAndClosingItShowsEveryEntry() {
+		today();
+		assertFalse(screen.byHour().isOpen(), "the list comes first; the strip starts closed");
+		assertEquals("Show activity by hour", screen.byHour().getText());
+		assertFalse(screen.byHour().body().isVisible());
+		assertEquals(6, screen.rows().size(), "nothing the list shows is held back");
+		screen.byHour().setOpen(true);
+		assertTrue(screen.byHour().body().isVisible());
+		screen.hours().choose(14);
+		assertEquals(2, screen.rows().size(), "an hour chosen while open filters the list, as before");
+		screen.byHour().toggle();
+		assertEquals(-1, screen.hours().selected(), "closing the strip lets no hidden hour narrow the list");
+		assertEquals(6, screen.rows().size());
+	}
+
+	@Test
+	@org.junit.jupiter.api.parallel.ResourceLock("tau.ui.orbit.Orbit.names")
+	void theAgentColumnNamesAnAgentAsTheSidebarDoes() {
+		String me = "did:key:zMe";
+		try {
+			tau.ui.orbit.Orbit.setAgents(me, "Tau", List.of(new tau.model.AgentRef("Tau", "Tau"), new tau.model.AgentRef("scout", "Scout")));
+			screen.setRows(List.of(new RecordScreen.Row("0x02", 1L, "You", "scout", "v/ops/llmagent/chat", "COMPLETE", "{\"agent\":\"scout\"}")));
+			assertEquals("Scout", screen.table().getValueAt(0, 2), "the display name on screen");
+			assertEquals("v/ops/llmagent/chat", screen.table().getValueAt(0, 3), "What stays technical");
+			assertEquals("scout", screen.rows().get(0).agent(), "the row, and so its export, keeps the logged id");
+		} finally {
+			tau.ui.orbit.Orbit.setAgents(null, null, null);
+		}
+	}
+
+	@Test
 	void statusesInPlainWords() {
 		assertEquals("Completed", RecordScreen.statusWord("COMPLETE"));
 		assertEquals("Waiting on you", RecordScreen.statusWord("INPUT_REQUIRED"));

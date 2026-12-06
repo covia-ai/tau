@@ -54,12 +54,15 @@ final class JobRenderer extends JPanel implements ListCellRenderer<JobList.Job> 
 		((MigLayout) getLayout()).setLayoutConstraints("insets " + pad + " 14 " + pad + " 14, fillx, gapx 12, gapy 1");
 		if (job == null) {
 			title.setText(" ");
+			setToolTipText(null);
 			meta.setText(" ");
 			status.setText(" ");
 			return this;
 		}
 		icon.setIcon(Lucide.icon(JobLooks.icon(job), 18, () -> Theme.muted()));
 		title.setText(job.title());
+		// A narrow list cuts the title at its end, so its start always shows; the whole title is the tooltip.
+		setToolTipText(job.title());
 		meta.setText(JobLooks.meta(job, now));
 		status.setText(JobLooks.status(job));
 		status.tone(JobLooks.tone(job));

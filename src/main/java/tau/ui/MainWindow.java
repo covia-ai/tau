@@ -692,6 +692,11 @@ public final class MainWindow extends JFrame {
 			public void openRoom(String name) {
 				MainWindow.this.openRoom(name);
 			}
+
+			@Override
+			public tau.ui.components.Reveal.Memory memory() {
+				return reveals();
+			}
 		});
 		VaultPanel vaultPanel = new VaultPanel(app::forgetRememberedPassphrase);
 		AccessPanel accessPanel = new AccessPanel(new AccessPanel.Host() {
@@ -724,6 +729,11 @@ public final class MainWindow extends JFrame {
 			@Override
 			public java.util.Map<String, tau.Tokens.Scope> tokenScopes() {
 				return app.tokenScopes();
+			}
+
+			@Override
+			public tau.ui.components.Reveal.Memory memory() {
+				return reveals();
 			}
 
 			@Override
@@ -918,6 +928,11 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void copy(String text) {
 				tau.ui.components.Clipboard.copy(text, getRootPane());
+			}
+
+			@Override
+			public tau.ui.components.Reveal.Memory memory() {
+				return reveals();
 			}
 		});
 		mainDeck.add(recordScreen, MAIN_RECORD);
@@ -1583,6 +1598,21 @@ public final class MainWindow extends JFrame {
 		applyShell(!"classic".equals(app.uiPref("shell", "rail")));
 		applyDensity("compact".equals(app.uiPref("density", "comfortable")));
 		tau.ui.character.Motion.choose(tau.ui.character.Motion.parse(app.uiPref(MOTION_PREF, "system")));
+	}
+
+	/** Where the screens remember which of their visuals were left open: {@code ui.reveal.*} in prefs.properties. */
+	private tau.ui.components.Reveal.Memory reveals() {
+		return new tau.ui.components.Reveal.Memory() {
+			@Override
+			public String get(String key) {
+				return app.uiPref("reveal." + key, null);
+			}
+
+			@Override
+			public void put(String key, String value) {
+				app.setUiPref("reveal." + key, value);
+			}
+		};
 	}
 
 	/** Where the Motion choice is kept: {@code ui.motion} in prefs.properties ({@code system}, {@code full}, {@code reduced}, {@code off}). */

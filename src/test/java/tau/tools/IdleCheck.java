@@ -70,8 +70,10 @@ public final class IdleCheck {
 		Thread.sleep(800);
 		screens.home();
 		Thread.sleep(800);
-		// Last, Jobs with its lanes: the window hides with the lanes on screen.
+		// Last, Jobs with its timeline open: the window hides with the lanes on screen.
 		ScreenShots.onEdtGo(window, "JOBS");
+		tau.ui.jobs.JobsScreen jobs = Screens.find(window, tau.ui.jobs.JobsScreen.class);
+		SwingUtilities.invokeAndWait(() -> jobs.timeline().setOpen(true));
 		Thread.sleep(1500);
 
 		SwingUtilities.invokeAndWait(() -> window.setVisible(false));

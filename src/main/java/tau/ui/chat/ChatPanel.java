@@ -667,6 +667,11 @@ public final class ChatPanel extends JPanel {
 		scrollToBottom();
 	}
 
+	/** The transcript's rows, top to bottom, for tests. */
+	List<Component> rows() {
+		return List.of(column.getComponents());
+	}
+
 	/** Initial history may arrive after the owner has already sent another message. */
 	public void restoreSelected(List<SessionHistory.Item> items) {
 		if (!busy) restore(items);
@@ -677,7 +682,23 @@ public final class ChatPanel extends JPanel {
 		if (it instanceof SessionHistory.Summary s && shownEarlier.contains(s)) {
 			for (SessionHistory.Item e : s.earlier()) addRows(e);
 		}
-		column.add(rowFor(it));
+		Component row = rowFor(it);
+		if (it instanceof SessionHistory.Message m && "assistant".equals(m.role())) underReply(row);
+		else column.add(row);
+	}
+
+	/**
+	 * Adds a reply's row, above its turn's tool-use line when that line was
+	 * the last thing added: the summary line sits under the reply it belongs to.
+	 */
+	private void underReply(Component reply) {
+		int n = column.getComponentCount();
+		Component last = (n > 0) ? column.getComponent(n - 1) : null;
+		if (last instanceof java.awt.Container c && c.getComponentCount() > 0 && c.getComponent(0) instanceof ExpandableActivity) {
+			column.add(reply, n - 1);
+		} else {
+			column.add(reply);
+		}
 	}
 
 	/** Shows or hides the turns a summary stands for, keeping that summary in view. */
@@ -1107,7 +1128,9 @@ public final class ChatPanel extends JPanel {
 		displayed.add(new SessionHistory.Message(role, text, origin, waiting));
 		hideEmptyState();
 		SessionHistory.Message added = displayed.get(displayed.size() - 1) instanceof SessionHistory.Message m ? m : null;
-		column.add(messageRow(role, text, caption(origin, waiting), false, (added != null) ? unbacked(added, added) : null));
+		Component row = messageRow(role, text, caption(origin, waiting), false, (added != null) ? unbacked(added, added) : null);
+		if ("assistant".equals(role)) underReply(row);
+		else column.add(row);
 		column.revalidate();
 		scrollToBottom();
 	}

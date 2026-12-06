@@ -242,6 +242,18 @@ public final class DemoShots {
 		shots.put("connect", () -> connectForm(window, screens));
 		shots.put("access", () -> access(window, screens));
 		shots.put("refused", () -> refused(window, screens, seeded.refusal()));
+		// Each visual closed and open (filter "fold"): Jobs, Access and the Record, then a chat with two turns'
+		// tool lines, the newest opened on its route and the earlier closed. Asked for by name only, since the chat's
+		// second turn would show in every later Home shot.
+		if (ScreenShots.filter.startsWith("fold")) {
+			for (boolean open : new boolean[] { false, true }) {
+				String how = open ? "open" : "closed";
+				shots.put("fold-jobs-" + how, () -> jobsFold(window, open));
+				shots.put("fold-access-" + how, () -> accessFold(window, screens, open));
+				shots.put("fold-record-" + how, () -> recordFold(window, open));
+			}
+			shots.put("fold-chat-routes", () -> chatRoutes(window, screens));
+		}
 		// Asked for by name only (filter "agent-detail"): it leaves the inspector open, which the other shots must not show.
 		if ("agent-detail".equals(ScreenShots.filter)) {
 			shots.put("agent-detail", () -> {
@@ -478,13 +490,13 @@ public final class DemoShots {
 	 * Takes the refusal row that {@link #refused} added back out of the Home
 	 * chat, so the Home shots show only what happened in that chat.
 	 */
-	/** Opens, or closes, every "N tool steps" list in the chat. */
+	/** Opens, or closes, every "Used N tools · Show steps" line in the chat. */
 	static void toolSteps(MainWindow window, boolean open) throws Exception {
 		Screens.onEdt(() -> {
 			for (java.awt.Component c : Screens.allComponents(window.getRootPane())) {
 				if (!c.getClass().getName().equals("tau.ui.chat.ExpandableActivity") || !c.isShowing()) continue;
 				java.awt.Component first = ((java.awt.Container) c).getComponent(0);
-				if (first instanceof tau.ui.components.Disclosure d) d.setExpanded(open);
+				if (first instanceof tau.ui.components.Reveal r) r.setOpen(open);
 			}
 			window.getRootPane().revalidate();
 			return null;
@@ -534,14 +546,106 @@ public final class DemoShots {
 		}
 	}
 
-	/** Opens the Record with the current hour chosen on its strip, or with none. */
+	/** Opens the Record with the current hour chosen on its strip, opened for it, or with none. */
 	static void recordHour(MainWindow window, boolean chosen) throws Exception {
 		ScreenShots.onEdtGo(window, "RECORD");
 		tau.ui.record.RecordScreen record = Screens.find(window, tau.ui.record.RecordScreen.class);
 		if (record == null) return;
 		int hour = java.time.LocalTime.now().getHour();
-		javax.swing.SwingUtilities.invokeAndWait(() -> record.hours().choose(chosen ? hour : -1));
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			if (chosen) record.byHour().setOpen(true);
+			record.hours().choose(chosen ? hour : -1);
+		});
 		Thread.sleep(300);
+	}
+
+	/** The Record with its hour strip closed or open, and no hour chosen. */
+	static void recordFold(MainWindow window, boolean open) throws Exception {
+		ScreenShots.onEdtGo(window, "RECORD");
+		tau.ui.record.RecordScreen record = Screens.find(window, tau.ui.record.RecordScreen.class);
+		if (record == null) throw new IllegalStateException("no Record to shoot");
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			record.hours().choose(-1);
+			record.byHour().setOpen(open);
+		});
+		Thread.sleep(400);
+	}
+
+	/** Jobs with its timeline closed or open. */
+	static void jobsFold(MainWindow window, boolean open) throws Exception {
+		ScreenShots.onEdtGo(window, "JOBS");
+		tau.ui.jobs.JobsScreen jobs = Screens.find(window, tau.ui.jobs.JobsScreen.class);
+		if (jobs == null) throw new IllegalStateException("no Jobs to shoot");
+		javax.swing.SwingUtilities.invokeAndWait(() -> jobs.timeline().setOpen(open));
+		Thread.sleep(1200);
+	}
+
+	/** Vault → Access with its reach map closed or open, scrolled to the named tokens. */
+	static void accessFold(MainWindow window, Screens screens, boolean open) throws Exception {
+		screens.settings("ACCESS");
+		Thread.sleep(1200);
+		tau.ui.settings.AccessPanel panel = Screens.find(window, tau.ui.settings.AccessPanel.class);
+		if (panel == null) throw new IllegalStateException("no Access page to shoot");
+		Screens.onEdt(() -> {
+			panel.reach().setOpen(open);
+			return null;
+		});
+		Thread.sleep(400);
+		Screens.onEdt(() -> {
+			javax.swing.JComponent row = panel.reach();
+			if (row.getParent() instanceof javax.swing.JComponent parent && parent.getParent() instanceof javax.swing.JComponent card) {
+				java.awt.Rectangle r = javax.swing.SwingUtilities.convertRectangle(parent.getParent(), parent.getBounds(), card);
+				r.y -= 60;
+				r.height += 200;
+				card.scrollRectToVisible(r);
+			}
+			return null;
+		});
+		Thread.sleep(400);
+	}
+
+	/**
+	 * Home with two turns that used a tool: the line whose steps hold the
+	 * route to Scout opened, the other closed. The second turn is asked once.
+	 */
+	static void chatRoutes(MainWindow window, Screens screens) throws Exception {
+		screens.home();
+		yourModel(window);
+		dropRefusal(window);
+		if (lines(window).size() < 2) {
+			screens.sendMessage(ScriptedModel.ASK);
+			ScreenShots.waitFor(() -> lines(window).size() >= 2 && !lines(window).get(1).getText().startsWith("Using")
+				? Boolean.TRUE : null, 60_000);
+			Thread.sleep(800);
+		}
+		Screens.onEdt(() -> {
+			List<tau.ui.components.Reveal> lines = lines(window);
+			boolean opened = false;
+			for (tau.ui.components.Reveal line : lines) {
+				boolean route = !opened && holdsRoute(line.getParent());
+				line.setOpen(route);
+				opened |= route;
+			}
+			window.getRootPane().revalidate();
+			return null;
+		});
+		Thread.sleep(800);
+	}
+
+	/** Whether a tool line's steps include one that asked another agent, drawn as a route. */
+	static boolean holdsRoute(java.awt.Container activity) {
+		for (java.awt.Component c : Screens.allComponents(activity)) if (c instanceof tau.ui.orbit.StepRoute) return true;
+		return false;
+	}
+
+	/** The chat's tool lines that are on screen, top to bottom. */
+	static List<tau.ui.components.Reveal> lines(MainWindow window) {
+		List<tau.ui.components.Reveal> out = new java.util.ArrayList<>();
+		for (java.awt.Component c : Screens.allComponents(window.getRootPane())) {
+			if (!c.getClass().getName().equals("tau.ui.chat.ExpandableActivity") || !c.isShowing()) continue;
+			if (((java.awt.Container) c).getComponent(0) instanceof tau.ui.components.Reveal r) out.add(r);
+		}
+		return out;
 	}
 
 	/** The scroll pane holding {@code screen}'s table, header and all. */

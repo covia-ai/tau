@@ -176,6 +176,18 @@ public final class JobList {
 	 * @param tokens    the model tokens it used, 0 when none were measured
 	 * @param record    the whole record, for the detail view
 	 */
+	/** The operation name a person answering a request sees: Covia's own name stays everywhere else. */
+	static final String HITL_REQUEST = "HITL Request";
+
+	/**
+	 * An operation's name as a screen shows it: a request for your answer
+	 * reads "Question for you (HITL request)". Only what is drawn changes;
+	 * the operation, the record, and every API value keep Covia's name.
+	 */
+	public static String onScreen(String name) {
+		return HITL_REQUEST.equals(name) ? "Question for you (HITL request)" : name;
+	}
+
 	public record Job(String id, long created, long updated, String name, String operation, String status,
 			String purpose, Starter starter, String caller, String agent, String session, String error,
 			String parent, long tokens, AMap<AString, ACell> record) {
@@ -186,10 +198,10 @@ public final class JobList {
 
 		/**
 		 * Its title on screen: the first line of what it is for when it says,
-		 * else its operation's name. Key-like text is masked ({@link KeyShapes#mask}).
+		 * else its operation's name as the screen words it ({@link #onScreen}). Key-like text is masked ({@link KeyShapes#mask}).
 		 */
 		public String title() {
-			if (purpose == null) return name;
+			if (purpose == null) return onScreen(name);
 			int nl = purpose.indexOf('\n');
 			return KeyShapes.mask((nl < 0) ? purpose : purpose.substring(0, nl));
 		}

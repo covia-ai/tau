@@ -90,6 +90,11 @@ public final class JobsScreen extends JPanel {
 		/** Opens a room on the Rooms screen, for a job that waits on one. */
 		default void openRoom(String name) {
 		}
+
+		/** Where the screen remembers whether its timeline was left open; nothing by default. */
+		default tau.ui.components.Reveal.Memory memory() {
+			return tau.ui.components.Reveal.Memory.NONE;
+		}
 	}
 
 	private static final String LIST = "list", DETAIL = "detail";
@@ -134,8 +139,8 @@ public final class JobsScreen extends JPanel {
 	private final JobLanes lanes = new JobLanes();
 	private final JPanel lanesBody = new JPanel(new BorderLayout());
 	private final JPanel spans = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 2, 0));
-	private final JButton lanesToggle = Buttons.plain("Lanes", null);
-	private boolean lanesShown = true;
+	/** The quiet row that shows or hides the lanes: closed until opened, and remembered. */
+	private final tau.ui.components.Reveal timeline = new tau.ui.components.Reveal("timeline", lanesBody);
 	private long lanesGeneration;
 	/** Set while the lanes select a row, so the row does not mark the bar back. */
 	private boolean selectingFromLanes;
@@ -177,7 +182,7 @@ public final class JobsScreen extends JPanel {
 			long now = System.currentTimeMillis();
 			renderer.now(now);
 			list.repaint();
-			if (lanesShown) lanes.repaint();
+			if (timeline.isOpen()) lanes.repaint();
 			if (detail != null) detail.tick(now);
 		});
 		addHierarchyListener(e -> {
@@ -419,16 +424,16 @@ public final class JobsScreen extends JPanel {
 		}.execute();
 	}
 
-	/** The lanes, their window's buttons, and the control that folds them away. */
+	/** The lanes, their window's buttons, and the row that shows or hides them. */
 	private JComponent lanesPanel() {
 		JPanel panel = new JPanel(new BorderLayout());
 		panel.setOpaque(false);
 		JPanel head = new JPanel(new BorderLayout());
 		head.setOpaque(false);
 		head.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 24, 4, 28));
-		lanesToggle.setToolTipText("Show or hide the lanes: the jobs in a window of time, by agent");
-		lanesToggle.addActionListener(e -> setLanesShown(!lanesShown));
-		head.add(lanesToggle, BorderLayout.WEST);
+		timeline.setToolTipText("The jobs in a window of time, by agent");
+		timeline.onChange(this::lanesChanged);
+		head.add(timeline, BorderLayout.WEST);
 		spans.setOpaque(false);
 		javax.swing.ButtonGroup group = new javax.swing.ButtonGroup();
 		for (JobLanes.Span s : JobLanes.Span.values()) {
@@ -464,22 +469,21 @@ public final class JobsScreen extends JPanel {
 		scroller.getVerticalScrollBar().setUnitIncrement(16);
 		lanesBody.setOpaque(false);
 		lanesBody.add(scroller, BorderLayout.CENTER);
-		panel.add(lanesBody, BorderLayout.CENTER);
+		panel.add(timeline.body(), BorderLayout.CENTER);
 
 		lanes.onSelect(this::selectFromLanes);
 		lanes.onOpen(bar -> open(bar.id()));
-		setLanesShown(true);
+		spans.setVisible(false);
+		timeline.remembered(host.memory(), "jobs.timeline");
 		return panel;
 	}
 
 	/** The lanes' most height before they scroll: the time row and three and a half lanes. */
 	static final int LANES_TALL = 22 + 64 * 3 + 32;
 
-	private void setLanesShown(boolean shown) {
-		lanesShown = shown;
-		lanesBody.setVisible(shown);
+	/** The lanes opened or closed: the window's buttons show only with them, and they read again on opening. */
+	private void lanesChanged(boolean shown) {
 		spans.setVisible(shown);
-		lanesToggle.setIcon(Lucide.icon(shown ? "chevron-down" : "chevron-right", 14, Theme::muted));
 		if (shown) reloadLanes();
 		revalidate();
 		repaint();
@@ -499,7 +503,17 @@ public final class JobsScreen extends JPanel {
 
 	/** Whether the lanes show, for tests. */
 	boolean lanesShown() {
-		return lanesShown;
+		return timeline.isOpen();
+	}
+
+	/** Whether the lanes' window buttons show, for tests. */
+	boolean spansShown() {
+		return spans.isVisible();
+	}
+
+	/** The row that shows or hides the lanes, for tests and captures. */
+	public tau.ui.components.Reveal timeline() {
+		return timeline;
 	}
 
 	JobLanes lanes() {
@@ -538,7 +552,7 @@ public final class JobsScreen extends JPanel {
 			lanes.setModel(JobLanes.Model.EMPTY);
 			return;
 		}
-		if (!lanesShown) return;
+		if (!timeline.isOpen()) return;
 		JobList.Filter f = filter();
 		JobLanes.Span span = lanes.span();
 		long now = System.currentTimeMillis();

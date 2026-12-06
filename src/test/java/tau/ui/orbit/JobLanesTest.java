@@ -136,6 +136,27 @@ class JobLanesTest {
 		}
 	}
 
+	/** A merged group led by a failed job carries its lane's fill inside the outline, so it never reads as an empty ring. */
+	@Test
+	void aMergedGroupLedByAFailureIsFilledWithItsLane() {
+		Style s = Style.strip(Palette.DARK, false);
+		Color c = new Color(0x5EC8F2);
+		Bar lead = new Bar("f", "l", 0, 1, Mark.FAILED, null, "t", "s");
+		Bar other = new Bar("d", "l", 0, 1, Mark.COMPLETED, null, "t", "s");
+		int[] centre = new int[2];
+		for (int i = 0; i < 2; i++) {
+			BufferedImage img = new BufferedImage(140, 30, BufferedImage.TYPE_INT_ARGB);
+			Graphics2D g = img.createGraphics();
+			OrbitPainter.hints(g);
+			List<Bar> group = (i == 0) ? List.of(lead) : List.of(lead, other);
+			JobLanes.bar(g, new Placed(lead, new Rectangle2D.Double(10, 10, 100, 10), 0, group), c, s, 0);
+			g.dispose();
+			centre[i] = img.getRGB(60, 15) >>> 24;
+		}
+		assertTrue(centre[0] < 0x30, "a single failed job keeps its outline mark");
+		assertTrue(centre[1] > 0x30, "a merged group is filled with its lane");
+	}
+
 	@Test
 	void theTicksAreQuarterHoursHalfHoursOrHours() {
 		assertEquals(15 * Times.MINUTE, JobLanes.tick(Times.HOUR + 4 * Times.MINUTE));

@@ -72,6 +72,11 @@ public final class RecordScreen extends JPanel {
 		void openInJobs(String jobId);
 
 		void copy(String text);
+
+		/** Where the screen remembers whether its hour strip was left open; nothing by default. */
+		default tau.ui.components.Reveal.Memory memory() {
+			return tau.ui.components.Reveal.Memory.NONE;
+		}
 	}
 
 	/** One row of the record. */
@@ -83,6 +88,8 @@ public final class RecordScreen extends JPanel {
 	private final JTable table = new JTable(model);
 	private final JLabel state = Labels.small(" ");
 	private final HourStrip hours = new HourStrip();
+	/** The quiet row that shows or hides the hour strip: closed until opened, and remembered. */
+	private final tau.ui.components.Reveal byHour;
 	private final JLabel showing = Labels.small(" ");
 	private final JPanel showingBar = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 8, 0));
 	/** Every row read, before the chosen hour narrows them. */
@@ -162,7 +169,19 @@ public final class RecordScreen extends JPanel {
 		strip.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 0));
 		strip.add(hours, BorderLayout.CENTER);
 		strip.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, UIScale.scale(HourStrip.HEIGHT + 8)));
-		for (JComponent c : new JComponent[] { about, strip, showingBar }) {
+		byHour = new tau.ui.components.Reveal("activity by hour", strip);
+		byHour.setToolTipText("Today's entries by hour: choose an hour to show only its entries");
+		// Closing the strip shows every entry again, so no hidden hour narrows the list.
+		byHour.onChange(open -> {
+			if (!open) hours.choose(-1);
+		});
+		byHour.remembered(host.memory(), "record.hours");
+		JPanel byHourRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
+		byHourRow.setOpaque(false);
+		byHourRow.setBorder(BorderFactory.createEmptyBorder(0, 16, 4, 20));
+		byHourRow.add(byHour);
+		byHourRow.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, byHourRow.getPreferredSize().height));
+		for (JComponent c : new JComponent[] { about, byHourRow, byHour.body(), showingBar }) {
 			c.setAlignmentX(LEFT_ALIGNMENT);
 			top.add(c);
 		}
@@ -284,6 +303,16 @@ public final class RecordScreen extends JPanel {
 		return model.rows;
 	}
 
+	/** The table, for tests. */
+	JTable table() {
+		return table;
+	}
+
+	/** The row that shows or hides the hour strip, for tests and captures. */
+	public tau.ui.components.Reveal byHour() {
+		return byHour;
+	}
+
 	/** The hour strip above the table. */
 	public HourStrip hours() {
 		return hours;
@@ -371,11 +400,16 @@ public final class RecordScreen extends JPanel {
 			return switch (c) {
 				case 0 -> new SimpleDateFormat("d MMM, HH:mm:ss").format(new Date(row.time()));
 				case 1 -> row.startedBy();
-				case 2 -> row.agent();
+				case 2 -> agentShown(row.agent());
 				case 3 -> row.what();
 				default -> statusWord(row.status());
 			};
 		}
+	}
+
+	/** The agent as the sidebar names it ("Scout"); the row and its export keep the logged id. */
+	static String agentShown(String id) {
+		return (id == null || id.isEmpty()) ? "" : tau.ui.orbit.Orbit.agentName(id);
 	}
 
 	/** A job's status in plain words. */
