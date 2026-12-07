@@ -69,15 +69,15 @@ class RingMapTest {
 		screen.setRows(List.of(tau, scribe, relay, odin), "Tau");
 		screen.setActivity(new Activity(null, null, null, List.of(new RoomRef("launch-week", false))));
 		OrbitPainter.Model m = screen.ring().model();
-		assertEquals(List.of("scribe"), m.of(OrbitPainter.Kind.AGENT).stream().map(Planet::id).toList(), "Tau is the centre");
-		assertEquals("did:key:zMe/g/scribe", m.planet("scribe").colourKey(), "keyed as the Peers map and With you key it");
-		Planet tool = m.planet("relay");
+		assertEquals(List.of("agent:scribe"), m.of(OrbitPainter.Kind.AGENT).stream().map(Planet::id).toList(), "Tau is the centre");
+		assertEquals("did:key:zMe/g/scribe", m.planet("agent:scribe").colourKey(), "keyed as the Peers map and With you key it");
+		Planet tool = m.planet("client:relay");
 		assertEquals(OrbitPainter.Kind.CLIENT, tool.kind());
 		assertEquals("relay", tool.tokenName());
 		assertEquals("token relay", tool.access());
 		assertFalse(tool.spoken().contains("did:") || tool.name().contains("Fingerprint"), "a tool shows its token's name");
-		assertEquals("private room", m.planet("launch-week").access());
-		assertNull(m.planet("odin"), "the venue's own agents are not drawn");
+		assertEquals("private room", m.planet("room:launch-week").access());
+		assertNull(m.planet("agent:odin"), "the venue's own agents are not drawn");
 		assertEquals("Orbit map: Tau at the centre, 1 of your agents, 1 connected tool, 1 room. Peers are coming. "
 			+ "The table lists the same.", screen.ring().getAccessibleContext().getAccessibleName());
 	}
@@ -90,12 +90,12 @@ class RingMapTest {
 		Activity act = new Activity(Map.of("c", "RUNNING", "d", "SUSPENDED", "b", "RUNNING", "e", "SLEEPING"), Set.of("a"),
 			Set.of("b"), List.of());
 		OrbitPainter.Model m = AgentsScreen.orbitModel(List.of(tau, a, b, c, d, e), "Tau", "did:key:zMe", act);
-		assertEquals(State.WAITING, m.planet("a").state());
-		assertEquals(State.ASKING, m.planet("b").state(), "Tau asking outranks its own run state");
-		assertEquals(State.WORKING, m.planet("c").state());
-		assertEquals(State.SUSPENDED, m.planet("d").state());
-		assertEquals(State.IDLE, m.planet("e").state());
-		assertEquals(List.of("b"), m.routes().stream().map(OrbitPainter.Route::to).toList(), "light travels to the agent asked");
+		assertEquals(State.WAITING, m.planet("agent:a").state());
+		assertEquals(State.ASKING, m.planet("agent:b").state(), "Tau asking outranks its own run state");
+		assertEquals(State.WORKING, m.planet("agent:c").state());
+		assertEquals(State.SUSPENDED, m.planet("agent:d").state());
+		assertEquals(State.IDLE, m.planet("agent:e").state());
+		assertEquals(List.of("agent:b"), m.routes().stream().map(OrbitPainter.Route::to).toList(), "light travels to the agent asked");
 	}
 
 	@Test
@@ -191,13 +191,66 @@ class RingMapTest {
 			resize(1440 - ShellLayout.RAIL, 1440);
 			layOut(screen);
 			RingMap ring = screen.ring();
-			click(ring, "relay");
+			click(ring, "client:relay");
 			assertEquals("relay", screen.selectedId());
-			click(ring, "scribe");
+			click(ring, "agent:scribe");
 			assertEquals("scribe", screen.selectedId());
-			click(ring, "launch-week");
+			click(ring, "room:launch-week");
 			assertEquals(List.of("room launch-week"), opened);
+			assertNull(screen.selectedId(), "Scribe's row does not stay chosen");
+			assertEquals("room:launch-week", ring.marked(), "the room clicked is the one marked");
+			click(ring, "agent:scribe");
+			assertEquals("scribe", screen.selectedId());
+			assertEquals("agent:scribe", ring.marked(), "and back to an agent, row and planet together");
 		});
+	}
+
+	@Test
+	void anAgentATokenAndARoomOfOneNameEachKeepTheirOwnPlanet() throws Exception {
+		Row agent = new Row("scout", "Scout", Kind.YOURS, "This computer", "Asleep", "Acts for you", null);
+		Row token = new Row("scout", "scout", Kind.OUTSIDE_MCP, "A local client", "Token active", "Read only", null);
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			screen.setRows(List.of(tau, agent, token), "Tau");
+			screen.setActivity(new Activity(null, Set.of("scout"), null, List.of(new RoomRef("scout", false))));
+			resize(1440 - ShellLayout.RAIL, 1440);
+			layOut(screen);
+			OrbitPainter.Model m = screen.ring().model();
+			assertEquals(3, m.planets().size(), "three planets, one per kind");
+			assertEquals(3, Set.copyOf(m.planets().stream().map(Planet::id).toList()).size(), "no two share an id");
+			assertEquals(OrbitPainter.Kind.AGENT, m.planet("agent:scout").kind());
+			assertEquals("Scout", m.planet("agent:scout").name(), "the label is still the display name");
+			assertEquals(State.WAITING, m.planet("agent:scout").state());
+			assertEquals(State.IDLE, m.planet("client:scout").state(), "the agent's state stays on the agent");
+			assertEquals(OrbitPainter.Kind.ROOM, m.planet("room:scout").kind());
+			RingMap ring = screen.ring();
+			assertEquals(3, ring.frame().placed().size(), "each drawn in its own place");
+
+			javax.swing.JTable table = JTableAccess.table(screen);
+			for (int v = 0; v < table.getRowCount(); v++) {
+				table.setRowSelectionInterval(v, v);
+				Row r = screen.visibleRows().get(table.convertRowIndexToModel(v));
+				if (r == tau) continue;
+				assertEquals(r.kind() == Kind.OUTSIDE_MCP ? "client:scout" : "agent:scout", ring.marked(), "row " + r.kind());
+			}
+			click(ring, "client:scout");
+			assertEquals(Kind.OUTSIDE_MCP, screen.visibleRows().get(table.convertRowIndexToModel(table.getSelectedRow())).kind(),
+				"the token's planet selects the token's row");
+			click(ring, "room:scout");
+			assertEquals(List.of("room scout"), opened, "the room opens by its own name");
+		});
+	}
+
+	@Test
+	void twoAgentsWithOneDisplayNameAreTwoPlanets() {
+		Row one = new Row("helper-1", "Helper", Kind.YOURS, "", "", "", null);
+		Row two = new Row("helper-2", "Helper", Kind.YOURS, "", "", "", null);
+		OrbitPainter.Model m = AgentsScreen.orbitModel(List.of(tau, one, two), "Tau", "did:key:zMe",
+			new Activity(Map.of("helper-2", "RUNNING"), null, null, null));
+		assertEquals(List.of("agent:helper-1", "agent:helper-2"), m.planets().stream().map(Planet::id).toList());
+		assertEquals(List.of("Helper", "Helper"), m.planets().stream().map(Planet::name).toList());
+		assertEquals(State.IDLE, m.planet("agent:helper-1").state());
+		assertEquals(State.WORKING, m.planet("agent:helper-2").state(), "each keeps its own state");
+		assertTrue(!m.planet("agent:helper-1").colourKey().equals(m.planet("agent:helper-2").colourKey()), "and its own colour");
 	}
 
 	@Test
@@ -235,15 +288,17 @@ class RingMapTest {
 				press(ring, java.awt.event.KeyEvent.VK_RIGHT);
 				order.add(ring.marked());
 			}
-			assertEquals(Set.of("scribe", "relay", "launch-week"), Set.copyOf(order), "each planet once");
+			assertEquals(Set.of("agent:scribe", "client:relay", "room:launch-week"), Set.copyOf(order), "each planet once");
 			press(ring, java.awt.event.KeyEvent.VK_RIGHT);
 			assertEquals(order.get(0), ring.marked(), "round again");
 			press(ring, java.awt.event.KeyEvent.VK_LEFT);
 			assertEquals(order.get(2), ring.marked(), "and back");
-			// Marking an agent or a tool selects its row; a room is no row, so marking one leaves the table alone.
-			while (!"relay".equals(ring.marked())) press(ring, java.awt.event.KeyEvent.VK_RIGHT);
+			// Marking an agent or a tool selects its row; a room is no row, so marking one clears the table's selection.
+			while (!"client:relay".equals(ring.marked())) press(ring, java.awt.event.KeyEvent.VK_RIGHT);
 			assertEquals("relay", screen.selectedId());
-			while (!"launch-week".equals(ring.marked())) press(ring, java.awt.event.KeyEvent.VK_RIGHT);
+			while (!"room:launch-week".equals(ring.marked())) press(ring, java.awt.event.KeyEvent.VK_RIGHT);
+			assertNull(screen.selectedId(), "no agent's row stays chosen while the map marks a room");
+			assertEquals("room:launch-week", ring.marked(), "and the room keeps its mark");
 			assertTrue(opened.isEmpty(), "marking a room does not open it");
 			press(ring, java.awt.event.KeyEvent.VK_ENTER);
 			assertEquals(List.of("room launch-week"), opened);
@@ -263,7 +318,8 @@ class RingMapTest {
 			for (int v = 0; v < table.getRowCount(); v++) {
 				table.setRowSelectionInterval(v, v);
 				String id = screen.selectedId();
-				assertEquals("Tau".equals(id) ? null : id, ring.marked(), "row " + id);
+				String want = "Tau".equals(id) ? null : ("relay".equals(id) ? "client:" : "agent:") + id;
+				assertEquals(want, ring.marked(), "row " + id);
 			}
 		});
 	}

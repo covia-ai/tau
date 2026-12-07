@@ -7,12 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
 
 import convex.core.data.ACell;
 import convex.core.data.AMap;
@@ -32,21 +34,33 @@ import covia.venue.RequestContext;
  * Each god calls what its caps cover directly and Covia refuses the rest,
  * whatever tool it holds: the god's caps are the boundary, not its tools or a
  * bridge.
+ *
+ * <p>The class runs on a venue of its own. It checks venue-wide answers, such
+ * as every user the venue holds, and other classes delete their own users on
+ * the shared venue while it runs. Covia's user list reads each account and
+ * then its record, so a user deleted between the two fails the whole list
+ * ("User account has been deleted"). On its own venue nothing else creates or
+ * deletes a user, so each answer depends only on this class.</p>
  */
 class GodCapsTest {
 
 	private static final long TIMEOUT_SECONDS = 30;
 	private static final String TASK_LLM = "v/test/ops/taskllm";
 
-	@RegisterExtension
-	static final SharedVenue shared = new SharedVenue();
+	@TempDir
+	static Path home;
 
 	private static EmbeddedVenue venue;
 
 	@BeforeAll
 	static void boot() throws Exception {
-		venue = shared.venue();
+		venue = EmbeddedVenue.launch(SharedVenue.config(home));
 		Gods.ensureAll(venue, TASK_LLM);
+	}
+
+	@AfterAll
+	static void stop() {
+		if (venue != null) venue.close();
 	}
 
 	@Test

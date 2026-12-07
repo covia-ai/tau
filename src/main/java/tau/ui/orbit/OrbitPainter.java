@@ -95,7 +95,8 @@ public final class OrbitPainter {
 	/**
 	 * One body on the orbit.
 	 *
-	 * @param id        what it is known by: the agent id, the token's name, or the room's name
+	 * @param id        unique on its map: on the Agents map its kind and then the agent id, the token's
+	 *                  name, or the room's name; on a strip its colour key
 	 * @param name      the name under it
 	 * @param kind      which orbit it is on
 	 * @param state     what it is doing
@@ -901,9 +902,25 @@ public final class OrbitPainter {
 		return new Point2D.Double(a * x0 + b * cx + c * x1, a * y0 + b * cy + c * y1);
 	}
 
-	/** A label: the name, and under it the state's pill. */
+	/** A label: the name, and under it the state's pill; in a small map, the pill beside the name on one line. */
 	static void label(Graphics2D g, OrbitLayout.Label l, Palette p) {
 		Rectangle2D b = l.box();
+		if (l.inline() && l.pill() != null) {
+			double pw = OrbitLayout.Measure.fallback(l.pill(), g, pillFont()) - 16 + OrbitLayout.INLINE_PILL_PAD;
+			g.setFont(nameFont());
+			FontMetrics fm = g.getFontMetrics();
+			String name = fit(l.name(), fm, g, b.getWidth() - 6 - OrbitLayout.INLINE_GAP - pw);
+			double nw = fm.getStringBounds(name, g).getWidth();
+			double top = b.getY() + (b.getHeight() - 16) / 2;
+			g.setColor(p.labelPlate());
+			g.fill(new RoundRectangle2D.Double(b.getX(), top, nw + 6, 16, 6, 6));
+			g.setColor(p.ink());
+			g.drawString(name, (float) (b.getX() + 3), (float) (top + 12.5));
+			double ph = OrbitLayout.INLINE_PILL_HEIGHT;
+			pill(g, new Rectangle2D.Double(b.getX() + nw + 6 + OrbitLayout.INLINE_GAP, b.getY() + (b.getHeight() - ph) / 2, pw, ph),
+				l.pill(), p, l.amber(), true);
+			return;
+		}
 		double lx = b.getCenterX();
 		g.setFont(nameFont());
 		FontMetrics fm = g.getFontMetrics();

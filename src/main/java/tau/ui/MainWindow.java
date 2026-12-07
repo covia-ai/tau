@@ -237,6 +237,10 @@ public final class MainWindow extends JFrame {
 			lastAsking = ids;
 			showAgentsActivity();
 		});
+		chatPanel.onRefused(keys -> {
+			lastRefused = keys;
+			showAgentsActivity();
+		});
 		chatPanel.setHost(new ChatPanel.Host() {
 			@Override
 			public tau.ui.components.Reveal.Memory memory() {
@@ -1433,11 +1437,13 @@ public final class MainWindow extends JFrame {
 	public void setJobs(covia.venue.Jobs jobs, String owner) {
 		settingsScreen.jobs().setJobs(jobs, owner);
 		recordScreen.setJobs(jobs, owner);
+		if (agentsScreen != null) agentsScreen.setJobs(jobs, owner);
 	}
 
 	public void clearJobs() {
 		settingsScreen.jobs().clear();
 		recordScreen.clear();
+		if (agentsScreen != null) agentsScreen.clearJobs();
 	}
 
 	public void clearInbox() {
@@ -1863,6 +1869,8 @@ public final class MainWindow extends JFrame {
 
 	/** The agents Tau is asking for help in the chat's turn in flight, and your rooms, for the Agents map. */
 	private java.util.Set<String> lastAsking = java.util.Set.of();
+	/** Whose request from Tau in the open chat was refused, by colour key, with the missing permission. */
+	private java.util.Map<String, String> lastRefused = java.util.Map.of();
 	private List<tau.ui.agents.AgentsScreen.RoomRef> lastRooms = List.of();
 
 	/** Tells the Agents map what your agents are doing: their run states, open requests, and who Tau is asking. */
@@ -1870,7 +1878,8 @@ public final class MainWindow extends JFrame {
 		if (agentsScreen == null) return;
 		java.util.Set<String> waiting = new java.util.HashSet<>();
 		for (tau.Inbox.Request r : lastRequests) if (r.open() && r.agent() != null) waiting.add(r.agent());
-		agentsScreen.setActivity(new tau.ui.agents.AgentsScreen.Activity(lastStatuses, waiting, lastAsking, lastRooms));
+		agentsScreen.setActivity(new tau.ui.agents.AgentsScreen.Activity(lastStatuses, waiting, lastAsking, lastRooms,
+			tau.ui.agents.AgentsScreen.yoursByKey(lastRefused, app.actingPrincipal())));
 		java.util.Map<String, String> runs = lastStatuses;
 		java.util.function.Function<tau.ui.orbit.Orbit.Node, tau.ui.orbit.OrbitPainter.State> states = n -> {
 			if (!"your agent".equals(n.kind())) return tau.ui.orbit.OrbitPainter.State.IDLE;

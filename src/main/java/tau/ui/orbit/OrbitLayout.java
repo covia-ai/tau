@@ -57,12 +57,19 @@ public final class OrbitLayout {
 	 * A label's box, the name in it, and its state's words (amber for waiting),
 	 * or none; on the map the words sit on a plate, on the strip they are plain.
 	 */
-	public record Label(String id, Rectangle2D box, String name, String pill, boolean amber, boolean plate) {
+	public record Label(String id, Rectangle2D box, String name, String pill, boolean amber, boolean plate, boolean inline) {
+
+		public Label(String id, Rectangle2D box, String name, String pill, boolean amber, boolean plate) {
+			this(id, box, name, pill, amber, plate, false);
+		}
 
 		public Label(String id, Rectangle2D box, String name, String pill, boolean amber) {
-			this(id, box, name, pill, amber, true);
+			this(id, box, name, pill, amber, true, false);
 		}
 	}
+
+	/** A one-line label's height, and its slimmer pill's height and padding, in a small map. */
+	static final double INLINE_HEIGHT = 18, INLINE_PILL_HEIGHT = 16, INLINE_PILL_PAD = 10, INLINE_GAP = 4;
 
 	/** "+N" for the planets of a kind beyond {@link #MOST}. */
 	public record More(Kind kind, int count, Rectangle2D box) {
@@ -201,18 +208,27 @@ public final class OrbitLayout {
 				if (!(few || attention || focused)) continue;
 				boolean pill = attention && (!s.compact() || p.state() == State.WAITING || focused);
 				String words = pill ? p.stateWords() : null;
-				double bw = Math.max(measure.name(p.name()) + 6, pill ? measure.pill(words) : 0) + 2;
-				double bh = pill ? 40 : 17;
+				// A small map (the band, the compact panel) sets a pill beside the name, on one line, so labels stay short.
+				boolean inline = pill && (s.compact() || s.labels() == Labels.FOCUS_ONLY);
+				double bw, bh;
+				if (inline) {
+					bw = measure.name(p.name()) + 6 + INLINE_GAP + measure.pill(words) - 16 + INLINE_PILL_PAD;
+					bh = INLINE_HEIGHT;
+				} else {
+					bw = Math.max(measure.name(p.name()) + 6, pill ? measure.pill(words) : 0) + 2;
+					bh = pill ? 40 : 17;
+				}
 				Rectangle2D box = place(q, bw, bh, b, taken);
 				if (box == null) {
 					if (!focused && p.state() != State.WAITING) continue;
 					// Waiting or focused, with nowhere free: over idle planets if it must, never over anything else.
 					box = place(q, bw, bh, b, hard);
+					if (box == null) box = search(q, bw, bh, b, hard);
 					if (box == null) box = clamp(new Rectangle2D.Double(q.x() - bw / 2, q.y() + reach(q) + 1, bw, bh), b);
 				}
 				taken.add(box);
 				hard.add(box);
-				labels.add(new Label(p.id(), box, p.name(), words, p.state() == State.WAITING));
+				labels.add(new Label(p.id(), box, p.name(), words, p.state() == State.WAITING, true, inline));
 			}
 		}
 		return new Frame(cx, cy, core, List.copyOf(placed), List.copyOf(labels), List.copyOf(more), caption);
@@ -299,6 +315,29 @@ public final class OrbitLayout {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * A wider search for a label that must show (waiting, or focused) when no
+	 * place beside its planet is free: anywhere in the map clear of what it
+	 * must never cover and of its own planet, nearest to the planet first.
+	 * Null when the map has no free place of that size at all.
+	 */
+	static Rectangle2D search(Placed q, double w, double h, Rectangle2D b, List<Rectangle2D> taken) {
+		Rectangle2D best = null;
+		double bestDistance = Double.MAX_VALUE;
+		double gap = reach(q) + 1;
+		for (double y = b.getMinY() + 4; y + h <= b.getMaxY() - 4; y += 3) {
+			for (double x = b.getMinX() + 4; x + w <= b.getMaxX() - 4; x += 6) {
+				double d = Math.hypot(x + w / 2 - q.x(), y + h / 2 - q.y());
+				if (d >= bestDistance) continue;
+				Rectangle2D c = new Rectangle2D.Double(x, y, w, h);
+				if (c.intersects(q.x() - gap, q.y() - gap, 2 * gap, 2 * gap) || clashes(c, taken)) continue;
+				best = c;
+				bestDistance = d;
+			}
+		}
+		return best;
 	}
 
 	private static boolean inside(Rectangle2D c, Rectangle2D b) {
