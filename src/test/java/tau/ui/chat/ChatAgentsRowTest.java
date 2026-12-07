@@ -95,6 +95,26 @@ class ChatAgentsRowTest {
 	}
 
 	@Test
+	void itTellsTheWindowWhoseRequestWasRefused() throws Exception {
+		LAF.init(LAF.TAU_DARK, null, null, false, null);
+		onEdt(() -> {
+			List<Map<String, String>> told = new java.util.ArrayList<>();
+			ChatPanel panel = new ChatPanel();
+			panel.onRefused(told::add);
+			panel.orbitFor(() -> "did:key:zMe", () -> "tau", n -> {
+			});
+			SessionHistory.Step refused = new SessionHistory.Step(true, "agent_request",
+				"Capability denied: requires room/post on x/room/launch-week. Your capabilities are: invoke on v/ops/", true,
+				"{\"agentId\":\"scout\",\"input\":\"post it\"}");
+			panel.restore(chat(refused));
+			assertEquals(Map.of("did:key:zMe/g/scout", "room/post"), told.get(told.size() - 1));
+			panel.restore(chat(ask("scout")));
+			assertEquals(Map.of(), told.get(told.size() - 1), "a later answer clears it");
+			return null;
+		});
+	}
+
+	@Test
 	void noRowWhenNoAgentHelped() throws Exception {
 		LAF.init(LAF.TAU_DARK, null, null, false, null);
 		onEdt(() -> {

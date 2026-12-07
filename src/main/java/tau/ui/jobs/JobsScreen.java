@@ -632,8 +632,8 @@ public final class JobsScreen extends JPanel {
 		return new JobLanes.Model(lanes, bars);
 	}
 
-	/** A job's mark in the lanes: a failure that was a refusal shows as refused. */
-	static JobLanes.Mark mark(JobList.Job j) {
+	/** A job's mark in the lanes, and on the Agents map: a failure that was a refusal shows as refused. */
+	public static JobLanes.Mark mark(JobList.Job j) {
 		String s = j.status();
 		if (s == null) return JobLanes.Mark.OTHER;
 		return switch (s) {
@@ -652,7 +652,7 @@ public final class JobsScreen extends JPanel {
 	}
 
 	/** The permission a refused job lacked, as its error names it, or null. */
-	private static String refusedAbility(JobList.Job j) {
+	public static String refusedAbility(JobList.Job j) {
 		if (j.error() == null) return null;
 		tau.ui.Problems.Problem p = tau.ui.Problems.classify(j.error());
 		return (p.kind() == tau.ui.Problems.Kind.REFUSED) ? p.ability() : null;

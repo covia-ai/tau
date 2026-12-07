@@ -183,6 +183,10 @@ public final class ChatPanel extends JPanel {
 	private java.util.function.Consumer<java.util.Set<String>> askingNow = ids -> {
 	};
 	private java.util.Set<String> lastAsking = java.util.Set.of();
+	/** Told whose request from Tau in this chat was refused, by colour key, as it changes. */
+	private java.util.function.Consumer<java.util.Map<String, String>> refusedNow = r -> {
+	};
+	private java.util.Map<String, String> lastRefused = java.util.Map.of();
 	private JTextComponent lastSelectedBubble; // the bubble or step holding the current selection, if any
 	private Component thinkingRow; // assistant progress row while a reply is pending
 	private ThinkingBubble thinkingBubble;
@@ -548,6 +552,16 @@ public final class ChatPanel extends JPanel {
 		};
 	}
 
+	/**
+	 * Where the window learns whose request from Tau in this chat was refused,
+	 * by colour key, with the permission that was missing ("" when the refusal
+	 * names none): for the Agents map.
+	 */
+	public void onRefused(java.util.function.Consumer<java.util.Map<String, String>> refused) {
+		refusedNow = (refused != null) ? refused : r -> {
+		};
+	}
+
 	/** Redraws the orbit strip, as when your agents' display names change. */
 	public void redrawOrbit() {
 		updateOrbit();
@@ -572,10 +586,15 @@ public final class ChatPanel extends JPanel {
 			askingKeys.add(n.colourKey());
 			if ("your agent".equals(n.kind())) asking.add(n.id());
 		}
-		orbit.setActivity(askingKeys, tau.ui.orbit.Orbit.refusals(displayed, live, orbitOwner.get(), orbitSelf.get()));
+		java.util.Map<String, String> refusals = tau.ui.orbit.Orbit.refusals(displayed, live, orbitOwner.get(), orbitSelf.get());
+		orbit.setActivity(askingKeys, refusals);
 		if (!asking.equals(lastAsking)) {
 			lastAsking = java.util.Set.copyOf(asking);
 			askingNow.accept(lastAsking);
+		}
+		if (!refusals.equals(lastRefused)) {
+			lastRefused = java.util.Map.copyOf(refusals);
+			refusedNow.accept(lastRefused);
 		}
 		orbit.show(tau.ui.orbit.Orbit.fromSteps(displayed, live, orbitOwner.get(), orbitSelf.get()),
 			"Agents Tau asked for help in this chat");
