@@ -775,7 +775,7 @@ public final class ChatPanel extends JPanel {
 
 	private Component rowFor(SessionHistory.Item it) {
 		if (it instanceof SessionHistory.Message m) {
-			return messageRow(m.role(), m.text(), caption(m.origin(), m.waiting()), m.request(), unbacked(m, it));
+			return messageRow(m.role(), m.text(), caption(m.origin(), m.waiting()), m.request(), unbacked(m));
 		}
 		if (it instanceof SessionHistory.Activity a) return activityRow(a);
 		if (it instanceof SessionHistory.Summary s) {
@@ -1179,10 +1179,10 @@ public final class ChatPanel extends JPanel {
 		// The venue records the turn in the agent session; the UI reflects it
 		// optimistically and keeps `displayed` in step so the watcher's compare
 		// doesn't re-render our own turns.
-		displayed.add(new SessionHistory.Message(role, text, origin, waiting));
+		SessionHistory.Message added = new SessionHistory.Message(role, text, origin, waiting);
+		displayed.add(added);
 		hideEmptyState();
-		SessionHistory.Message added = displayed.get(displayed.size() - 1) instanceof SessionHistory.Message m ? m : null;
-		Component row = messageRow(role, text, caption(origin, waiting), false, (added != null) ? unbacked(added, added) : null);
+		Component row = messageRow(role, text, caption(origin, waiting), false, unbacked(added));
 		if ("assistant".equals(role)) underReply(row);
 		else column.add(row);
 		column.revalidate();
@@ -1488,25 +1488,22 @@ public final class ChatPanel extends JPanel {
 	}
 
 	/**
-	 * A message's row: its bubble, or, for a turn the assistant ended without a
-	 * reply, a quiet line saying so where the reply would be. {@code request}:
-	 * the user's side came as an agent request, a scheduled run's or another
-	 * principal's, not as words typed here.
-	 */
-	/**
 	 * The act an assistant reply claims that no step of its turn backs up
 	 * ({@link ClaimCheck}), else null: the turn is what the transcript shows
-	 * between the owner's last message and {@code item}.
+	 * between the owner's last message and {@code m}. A reply not in the
+	 * transcript's own list (one of the earlier turns a summary stands for) is
+	 * not judged, since its turn can't be told.
 	 */
-	private String unbacked(SessionHistory.Message m, SessionHistory.Item item) {
+	String unbacked(SessionHistory.Message m) {
 		if ("user".equals(m.role())) return null;
-		int at = displayed.size();
+		int at = -1;
 		for (int i = displayed.size() - 1; i >= 0; i--) {
-			if (displayed.get(i) == item) {
+			if (displayed.get(i) == m) {
 				at = i;
 				break;
 			}
 		}
+		if (at < 0) return null;
 		List<SessionHistory.Item> turn = new java.util.ArrayList<>();
 		for (int i = at - 1; i >= 0; i--) {
 			SessionHistory.Item before = displayed.get(i);
@@ -1516,11 +1513,15 @@ public final class ChatPanel extends JPanel {
 		return ClaimCheck.unbacked(m.text(), turn);
 	}
 
-	private Component messageRow(String role, String text, String caption, boolean request) {
-		return messageRow(role, text, caption, request, null);
-	}
-
-	/** @param unbacked the act the reply claims with no step behind it, which marks it unverified, or null */
+	/**
+	 * A message's row: its bubble, or, for a turn the assistant ended without a
+	 * reply, a quiet line saying so where the reply would be.
+	 *
+	 * @param request  the user's side came as an agent request, a scheduled run's
+	 *                 or another principal's, not as words typed here
+	 * @param unbacked the act the reply claims with no step behind it, which
+	 *                 marks it unverified, or null
+	 */
 	private Component messageRow(String role, String text, String caption, boolean request, String unbacked) {
 		boolean user = "user".equals(role);
 		if (!user && unbacked != null && !text.isBlank()) return unverified(bubbleRow(text, false, caption, request), unbacked);
@@ -1588,7 +1589,7 @@ public final class ChatPanel extends JPanel {
 
 	/**
 	 * A reply row with a quiet note under it: the reply claims {@code act}
-	 * ("sent", "created"), and no step in its turn did it (R5). The reply is
+	 * ("sent", "posted"), and no step in its turn did it. The reply is
 	 * shown as it is.
 	 */
 	private Component unverified(Component replyRow, String act) {

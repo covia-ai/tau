@@ -58,7 +58,8 @@ public final class Moltbook {
 	private static final String USER_AGENT = "Tau/1.0 (+https://github.com/covia-ai/tau)";
 	private static final String OP_SECRET_SET = "v/ops/secret/set";
 	private static final String OP_DELETE = "v/ops/covia/delete";
-	private static final long TIMEOUT_SECONDS = 30;
+	/** How long a call to Moltbook may take, the first one's setup of the HTTP client included. */
+	static final long TIMEOUT_SECONDS = 30;
 
 	private static final AString K_NAME = Strings.intern("name");
 	private static final AString K_CLAIM_URL = Strings.intern("claimUrl");

@@ -3,18 +3,13 @@ name: Installers
 # Native installers with a bundled Java runtime, built by packaging/package.sh.
 # Signing and notarisation run only when their secrets are configured; without
 # them the installers are built unsigned, which suits testing but shows
-# operating-system warnings on first launch.
+# operating-system warnings on first launch. Like the Platforms workflow, this
+# is for a release or a QA build: a version tag runs it, or Run workflow by
+# hand, never an ordinary push.
 
 on:
   push:
-    branches: [develop, master]
     tags: ['v*']
-  pull_request:
-    paths:
-      - 'packaging/**'
-      - '.github/workflows/installers.yml'
-      - '.github/actions/**'
-      - 'pom.xml'
   workflow_dispatch:
 
 permissions:

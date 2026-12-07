@@ -352,6 +352,32 @@ class SessionHistoryTest {
 			"the kept exchange follows the summary once, as it was: " + items);
 	}
 
+	@Test
+	void aSecondCompactionLeadsWithTheNewSummaryAndKeepsTheFirstsTurns() throws Exception {
+		String userDID = Identity.of("recompactor").userDID(venue.did());
+		Venue client = venue.clientAs(userDID);
+		AppConfig.Chat chat = new AppConfig.Chat("recompact-agent",
+			AppConfig.DEFAULT_OPERATION, AppConfig.ECHO_LLM_OPERATION, "Echo the user.");
+		ChatSession s = new ChatSession(client, chat, "Recompactor");
+		String sid = s.send("the opening question").sessionId();
+		compact(client, userDID, "recompact-agent", sid, "First summary.", 0);
+		s.send("the middle question");
+		compact(client, userDID, "recompact-agent", sid, "Second summary.", 0);
+		s.send("the last question");
+
+		SessionHistory.Snapshot snap = SessionHistory.load(client, "recompact-agent", sid);
+		List<SessionHistory.Item> items = snap.items();
+		SessionHistory.Summary summary = assertInstanceOf(SessionHistory.Summary.class, items.get(0), "a summary leads");
+		assertEquals("Second summary.", summary.text(), "the newer summary stands for the earlier turns: " + items);
+		assertEquals(1, items.stream().filter(SessionHistory.Summary.class::isInstance).count(),
+			"one summary is shown, not one per compaction: " + items);
+		assertTrue(summary.earlier().contains(new SessionHistory.Message("user", "the middle question")),
+			"the turns it compacted can be read again: " + summary.earlier());
+		assertTrue(hasUserMessage(snap, "the last question"), "new turns follow it: " + items);
+		assertTrue(titleOf(client, "recompact-agent", sid).contains("the opening question"),
+			"still titled by the first message");
+	}
+
 	/**
 	 * Compacts the session, keeping its last {@code keep} exchanges word for
 	 * word. The venue refuses compaction mid-cycle, but a reply is given only
@@ -390,6 +416,36 @@ class SessionHistoryTest {
 		assertEquals(List.of("0a06", "0a05", "0a04", "0a03", "0a02", "0a01"),
 			SessionHistory.sessionsOf(record).stream().map(SessionHistory.Session::sessionId).toList());
 		assertEquals("0a06", SessionHistory.snapshotOf(record, null).sessionId(), "the latest is the newest of the tie");
+	}
+
+	@Test
+	void aFrameKeepingHistoryReadsAsItsConversationDid() {
+		// Covia's two storage formats for the same exchange, the second begun at its first turn.
+		ACell turns = Vectors.of(
+			Maps.of("role", "user", "content", "start the work", "ts", 1000L),
+			Maps.of("role", "assistant", "content", "on it", "ts", 1001L));
+		ACell record = Maps.of("sessions", Maps.of(
+			Blob.fromHex("0e01"), Maps.of("frames", Vectors.of(Maps.of("conversation", turns))),
+			Blob.fromHex("0e02"), Maps.of("frames", Vectors.of(
+				Maps.of("historyVersion", 1L, "history", turns, "contextStart", 0L)))));
+		List<SessionHistory.Item> items = SessionHistory.snapshotOf(record, "0e01").items();
+		assertEquals(2, items.size());
+		assertEquals(items, SessionHistory.snapshotOf(record, "0e02").items());
+	}
+
+	@Test
+	void aFrameCoviaCannotReadShowsNothingAndHidesNoOtherSession() {
+		// A history version this Covia does not know, beside a sound session.
+		ACell record = Maps.of("sessions", Maps.of(
+			Blob.fromHex("0f01"), Maps.of("frames", Vectors.of(Maps.of("historyVersion", 99L,
+				"history", Vectors.of(Maps.of("role", "user", "content", "unreadable", "ts", 2000L)),
+				"contextStart", 0L))),
+			Blob.fromHex("0f02"), Maps.of("frames", Vectors.of(Maps.of("conversation",
+				Vectors.of(Maps.of("role", "user", "content", "readable", "ts", 1000L)))))));
+		assertEquals(List.of("0f02"),
+			SessionHistory.sessionsOf(record).stream().map(SessionHistory.Session::sessionId).toList());
+		assertEquals(List.of(new SessionHistory.Message("user", "readable")),
+			SessionHistory.snapshotOf(record, null).items());
 	}
 
 	@Test

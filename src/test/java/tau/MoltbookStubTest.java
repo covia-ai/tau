@@ -145,8 +145,8 @@ class MoltbookStubTest {
 	void notificationsComeAsASummaryWithThePageKeptInTheRunsScratch() throws Exception {
 		answers.put("/notifications", new Answer(200, null, NOTIFICATIONS));
 		Venue user = connected("molty-notified");
-		Job job = user.invoke("v/ops/moltbook/notifications", Maps.empty()).get(10, TimeUnit.SECONDS);
-		ACell out = job.future().get(10, TimeUnit.SECONDS);
+		Job job = user.invoke("v/ops/moltbook/notifications", Maps.empty()).get(WAIT_SECONDS, TimeUnit.SECONDS);
+		ACell out = job.future().get(WAIT_SECONDS, TimeUnit.SECONDS);
 
 		assertEquals(CVMLong.ONE, RT.getIn(out, "unread_count"));
 		assertEquals("page-2", RT.getIn(out, "next_cursor").toString());
@@ -265,16 +265,23 @@ class MoltbookStubTest {
 		return user;
 	}
 
+	/**
+	 * How long a step may take: as long as the call to Moltbook inside it may.
+	 * A JVM's first HTTP request sets up the client, which a loaded machine
+	 * takes seconds over, so a shorter guard measures the machine, not a hang.
+	 */
+	private static final long WAIT_SECONDS = Moltbook.TIMEOUT_SECONDS;
+
 	private static ACell run(Venue client, String op, AMap<AString, ACell> input) throws Exception {
-		Job job = client.invoke(op, input).get(10, TimeUnit.SECONDS);
-		return job.future().get(10, TimeUnit.SECONDS);
+		Job job = client.invoke(op, input).get(WAIT_SECONDS, TimeUnit.SECONDS);
+		return job.future().get(WAIT_SECONDS, TimeUnit.SECONDS);
 	}
 
 	/** The message the operation fails with. */
 	private static String failure(Venue client, String op, AMap<AString, ACell> input) throws Exception {
-		Job job = client.invoke(op, input).get(10, TimeUnit.SECONDS);
+		Job job = client.invoke(op, input).get(WAIT_SECONDS, TimeUnit.SECONDS);
 		try {
-			job.future().get(10, TimeUnit.SECONDS);
+			job.future().get(WAIT_SECONDS, TimeUnit.SECONDS);
 		} catch (ExecutionException e) {
 			Throwable cause = (e.getCause() != null) ? e.getCause() : e;
 			return String.valueOf(cause.getMessage());

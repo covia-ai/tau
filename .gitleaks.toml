@@ -19,12 +19,16 @@ regexes = [
 	# The fake signed login DiagnosticsTest seeds to prove the report redacts it
 	# ({"sub":"seeded"}, signature "seededsignature").
 	'''eyJhbGciOiJFZERTQSJ9\.eyJzdWIiOiJzZWVkZWQifQ\.c2VlZGVkc2lnbmF0dXJl''',
-	# The made-up AWS-style key KeyMaskTest checks is masked in job titles.
+	# The made-up AWS-style key the key-shape tests check is masked in job titles.
 	'''AKIAABCDEFGHIJKLMNOP''',
+	# The made-up private key bodies KeyShapesAndTitlesTest and DiagnosticsTest
+	# check are caught whole and masked.
+	'''MIIEowIBAAKCAQEA1?seeded''',
+	# The made-up Stripe keys DiagnosticsTest checks are masked in the report.
+	'''[rs]k_live_SeededSeededSeeded01''',
 	# The made-up keys KeyShapesAndTitlesTest and DiagnosticsTest seed to prove every key shape is
 	# masked: each body says "seeded".
 	'''PRIVATE KEY-----\\nMIIEowIBAAKCAQEA1?seeded''',
-	'''[rs]k_live_SeededSeededSeeded01''',
 	# The made-up plan key PlanPanelTest links with.
 	'''tpk_0123456789abcdef0123456789abcdef''',
 	# An agent id in OrbitTest ("did:key:zThem/g/scout"), not a key.
