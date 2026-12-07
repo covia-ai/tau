@@ -95,7 +95,8 @@ public final class OrbitPainter {
 	/**
 	 * One body on the orbit.
 	 *
-	 * @param id        what it is known by: the agent id, the token's name, or the room's name
+	 * @param id        unique on its map: on the Agents map its kind and then the agent id, the token's
+	 *                  name, or the room's name; on a strip its colour key
 	 * @param name      the name under it
 	 * @param kind      which orbit it is on
 	 * @param state     what it is doing

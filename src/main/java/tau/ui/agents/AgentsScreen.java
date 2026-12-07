@@ -402,10 +402,26 @@ public final class AgentsScreen extends JPanel {
 	 */
 	private void selectPlanet(tau.ui.orbit.OrbitPainter.Planet p) {
 		if (p.kind() == tau.ui.orbit.OrbitPainter.Kind.ROOM) {
-			host.openRoom(p.id());
+			host.openRoom(ownId(p));
 			return;
 		}
 		selectRow(p);
+	}
+
+	/**
+	 * A planet's id on the map: its kind and then the id it is known by (the
+	 * agent id, the token's name, or the room's name), so an agent, a token,
+	 * and a room that share a name never share a planet. The name under the
+	 * planet is still the display name.
+	 */
+	static String planetId(tau.ui.orbit.OrbitPainter.Kind kind, String id) {
+		return kind.name().toLowerCase(java.util.Locale.ROOT) + ":" + id;
+	}
+
+	/** The id a planet is known by off the map: its agent id, token name, or room name. */
+	static String ownId(tau.ui.orbit.OrbitPainter.Planet p) {
+		String id = p.id();
+		return id.substring(id.indexOf(':') + 1);
 	}
 
 	/** The planet a row is drawn as, or null (Tau itself is the centre, not a planet). */
@@ -413,10 +429,8 @@ public final class AgentsScreen extends JPanel {
 		if (r == null) return null;
 		tau.ui.orbit.OrbitPainter.Kind want = (r.kind() == Kind.OUTSIDE_MCP) ? tau.ui.orbit.OrbitPainter.Kind.CLIENT
 			: tau.ui.orbit.OrbitPainter.Kind.AGENT;
-		for (tau.ui.orbit.OrbitPainter.Planet p : ring.model().planets()) {
-			if (p.kind() == want && p.id().equals(r.id())) return p.id();
-		}
-		return null;
+		String id = planetId(want, r.id());
+		return (ring.model().planet(id) != null) ? id : null;
 	}
 
 	/** Selects the planet's row in the table, leaving the keyboard where it is. */
@@ -425,7 +439,7 @@ public final class AgentsScreen extends JPanel {
 		if (filter != Filter.ALL && filter != needed) showFilter(Filter.ALL);
 		for (int i = 0; i < model.rows.size(); i++) {
 			Row r = model.rows.get(i);
-			if (r.id().equals(p.id()) && (r.kind() == Kind.OUTSIDE_MCP) == (p.kind() == tau.ui.orbit.OrbitPainter.Kind.CLIENT)) {
+			if (r.id().equals(ownId(p)) && (r.kind() == Kind.OUTSIDE_MCP) == (p.kind() == tau.ui.orbit.OrbitPainter.Kind.CLIENT)) {
 				int v = table.convertRowIndexToView(i);
 				table.setRowSelectionInterval(v, v);
 				table.scrollRectToVisible(table.getCellRect(v, 0, true));
@@ -469,17 +483,20 @@ public final class AgentsScreen extends JPanel {
 			if (r.kind() == Kind.YOURS && !r.id().equals(defaultId)) {
 				String key = (owner != null) ? owner + "/g/" + r.id() : (r.did() != null ? r.did() : r.id());
 				tau.ui.orbit.OrbitPainter.State st = agentState(r.id(), a);
-				planets.add(new tau.ui.orbit.OrbitPainter.Planet(r.id(), r.name(), tau.ui.orbit.OrbitPainter.Kind.AGENT, st,
+				String id = planetId(tau.ui.orbit.OrbitPainter.Kind.AGENT, r.id());
+				planets.add(new tau.ui.orbit.OrbitPainter.Planet(id, r.name(), tau.ui.orbit.OrbitPainter.Kind.AGENT, st,
 					r.grant() == null ? null : r.grant().toLowerCase(java.util.Locale.ROOT), key, null, null));
-				if (st == tau.ui.orbit.OrbitPainter.State.ASKING) routes.add(new tau.ui.orbit.OrbitPainter.Route(r.id(), 0, false));
+				if (st == tau.ui.orbit.OrbitPainter.State.ASKING) routes.add(new tau.ui.orbit.OrbitPainter.Route(id, 0, false));
 			} else if (r.kind() == Kind.OUTSIDE_MCP) {
 				String key = (r.did() != null) ? r.did() : "token/" + r.id();
-				planets.add(new tau.ui.orbit.OrbitPainter.Planet(r.id(), r.name(), tau.ui.orbit.OrbitPainter.Kind.CLIENT,
+				planets.add(new tau.ui.orbit.OrbitPainter.Planet(planetId(tau.ui.orbit.OrbitPainter.Kind.CLIENT, r.id()), r.name(),
+					tau.ui.orbit.OrbitPainter.Kind.CLIENT,
 					tau.ui.orbit.OrbitPainter.State.IDLE, "token " + r.id(), key, r.id(), null));
 			}
 		}
 		for (RoomRef room : a.rooms()) {
-			planets.add(new tau.ui.orbit.OrbitPainter.Planet(room.name(), room.name(), tau.ui.orbit.OrbitPainter.Kind.ROOM,
+			planets.add(new tau.ui.orbit.OrbitPainter.Planet(planetId(tau.ui.orbit.OrbitPainter.Kind.ROOM, room.name()), room.name(),
+				tau.ui.orbit.OrbitPainter.Kind.ROOM,
 				tau.ui.orbit.OrbitPainter.State.IDLE, room.anyoneReads() ? "public room" : "private room", "room/" + room.name(), null,
 				null));
 		}
