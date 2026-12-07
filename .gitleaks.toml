@@ -29,6 +29,9 @@ regexes = [
 	'''tpk_0123456789abcdef0123456789abcdef''',
 	# An agent id in OrbitTest ("did:key:zThem/g/scout"), not a key.
 	'''key:zThem/''',
+	# The other owner's agent id AgentsRefusalTest used before 3c2b57c ("did:key:zOther/g/scout"),
+	# still in the history of be792ee. Not a key.
+	'''key:zOther/''',
 ]
 
 [[allowlists]]
