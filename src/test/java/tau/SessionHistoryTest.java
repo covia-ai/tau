@@ -563,9 +563,9 @@ class SessionHistoryTest {
 		assertNull(SessionHistory.lateOutcome(Maps.of("toolName", "x")), "no status, no outcome");
 	}
 
-	/** The venue's own context deliveries are not steps of the agent's work; a real tool beside them still is. */
+	/** The venue's own context deliveries are kept, as steps from Home, beside the agent's own. */
 	@Test
-	void venueDeliveriesAreNotSteps() {
+	void venueDeliveriesAreStepsFromHome() {
 		String pinned = covia.adapter.agent.ContextAssembler.PINNED_CONTEXT_TOOL;
 		ACell conversation = Vectors.of(
 			Maps.of("role", "user", "content", "Hello.", "ts", 1000L),
@@ -583,9 +583,12 @@ class SessionHistoryTest {
 			Maps.of("frames", Vectors.of(Maps.of("conversation", conversation)))));
 		List<SessionHistory.Item> items = SessionHistory.snapshotOf(agent, "0f02").items();
 
-		assertEquals(5, items.size(), "no activity for a turn whose only steps were the venue's: " + items);
-		SessionHistory.Activity work = assertInstanceOf(SessionHistory.Activity.class, items.get(3));
-		assertEquals(List.of("http_get"), work.steps().stream().map(SessionHistory.Step::title).toList());
+		assertEquals(6, items.size(), "nothing is dropped: " + items);
+		SessionHistory.Activity first = assertInstanceOf(SessionHistory.Activity.class, items.get(1));
+		assertTrue(first.steps().stream().allMatch(SessionHistory::fromHome));
+		SessionHistory.Activity work = assertInstanceOf(SessionHistory.Activity.class, items.get(4));
+		assertEquals(List.of(true, false), work.steps().stream().map(SessionHistory::fromHome).toList());
+		assertEquals("ok", work.steps().get(1).detail());
 	}
 
 	@Test

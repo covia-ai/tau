@@ -156,8 +156,9 @@ public final class SessionHistory {
 	 * Tool exchanges the venue makes itself, named by Covia's own constants:
 	 * context deliveries on a chat's first turn and after its pinned memory
 	 * changes, and the names it gives earlier jobs' outcomes in the model's
-	 * prompt. Recorded as tool steps, they are not the agent doing anything,
-	 * so the chat leaves them out of a turn's steps and they back no claim.
+	 * prompt. Recorded as tool steps, they are not the agent doing anything:
+	 * they back no claim, and the chat folds them away as steps from Home,
+	 * shown when the owner asks ({@link #fromHome}).
 	 */
 	public static final java.util.Set<String> VENUE_DELIVERIES = java.util.Set.of(
 		covia.adapter.agent.ContextAssembler.PINNED_CONTEXT_TOOL,
@@ -647,8 +648,6 @@ public final class SessionHistory {
 					String id = str(RT.getIn(turn, "id"));
 					ToolCall call = (id != null) ? calls.get(id) : null;
 					String name = (call != null && call.name() != null) ? call.name() : str(RT.getIn(turn, "name"));
-					// The venue's own deliveries are not steps of the agent's work.
-					if (name != null && VENUE_DELIVERIES.contains(name)) continue;
 					boolean error = CVMBool.TRUE.equals(RT.getIn(turn, "isError"));
 					String input = (call != null && call.input() != null) ? renderContent(call.input()) : null;
 					pending.add(new Step(true, (name != null) ? name : "tool", toolResult(turn), error, input));
@@ -668,6 +667,11 @@ public final class SessionHistory {
 	 * when the job did not complete, which makes it a failed step. Null when
 	 * the content is not an outcome record.
 	 */
+	/** Whether {@code s} is one of the venue's own exchanges ({@link #VENUE_DELIVERIES}), not the agent's work. */
+	public static boolean fromHome(Step s) {
+		return s.tool() && s.title() != null && VENUE_DELIVERIES.contains(s.title());
+	}
+
 	/**
 	 * The earlier step a late outcome completes, the call that was still
 	 * running as that job, now shows the outcome too, as {@code settledLater},

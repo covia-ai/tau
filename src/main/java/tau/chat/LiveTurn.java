@@ -167,8 +167,6 @@ public final class LiveTurn {
 		SessionHistory.ToolCall started = SessionHistory.ToolCall.of(
 			str(RT.getIn(data, "name")), RT.getIn(data, "detail", "input"));
 		String title = (started.name() != null) ? started.name() : "tool";
-		// The venue's own deliveries are not steps of the agent's work.
-		if (SessionHistory.VENUE_DELIVERIES.contains(title)) return false;
 		if (asksAnAgent(title)) {
 			phase = Phase.DELEGATING;
 			delegations++;
@@ -210,7 +208,6 @@ public final class LiveTurn {
 	private boolean toolFinished(AMap<AString, ACell> data) {
 		String id = str(RT.getIn(data, "id"));
 		String name = str(RT.getIn(data, "name"));
-		if (name != null && SessionHistory.VENUE_DELIVERIES.contains(name)) return false;
 		boolean error = CVMBool.TRUE.equals(RT.getIn(data, "isError"));
 		String result = SessionHistory.renderContent(RT.getIn(data, "detail", "result"));
 		if (id != null) {

@@ -65,6 +65,9 @@ public final class ShellCommands {
 
 		void toggleChatsList();
 
+		/** Shows or folds away the steps from Home in every chat, and remembers the choice. */
+		void toggleHomeSteps();
+
 		void setDensity(boolean compact);
 
 		void setMode(boolean dark);
@@ -146,6 +149,9 @@ public final class ShellCommands {
 			a::toggleRail, "Collapse sidebar", "Expand sidebar");
 		c.add("toggle-chats", "Chats list", "Home and Agents", VIEW, KeyStroke.getKeyStroke(KeyEvent.VK_BACK_SLASH, cmd),
 			a::toggleChatsList, "Sessions", "Conversations");
+		c.add("toggle-home-steps", "Steps from Home: show or hide", "View", VIEW,
+			KeyStroke.getKeyStroke(KeyEvent.VK_PERIOD, cmd | InputEvent.SHIFT_DOWN_MASK), a::toggleHomeSteps,
+			"Show steps from Home", "Hide steps from Home", "Memory steps", "Venue steps");
 		c.add("density-comfortable", "Density: Comfortable", "Settings → Theme", VIEW, null, () -> a.setDensity(false));
 		c.add("density-compact", "Density: Compact", "Settings → Theme", VIEW, null, () -> a.setDensity(true));
 		c.add("theme-dark", "Theme: Dark", "Settings → Theme", VIEW, null, () -> a.setMode(true));

@@ -81,5 +81,9 @@ job completed and Failed otherwise (`SessionHistory.lateOutcome`). Only a
 completed one backs a claim. The earlier step that read "still running" then
 shows the same outcome, so nothing reads as running once it has finished, but
 it backs nothing in its own turn, whose reply was written before the job ended.
-The venue's own exchanges are not shown among a turn's steps at all
-(`SessionHistory.VENUE_DELIVERIES`): they are not the agent's work.
+The venue's own exchanges (`SessionHistory.VENUE_DELIVERIES`) are not the
+agent's work, so the chat folds them away as steps from Home: a reply's opened
+steps end with "2 steps from Home · Show", which shows them greyed with a
+Home tag, and View → "Steps from Home: show or hide" (⇧⌘.) shows them in every
+reply, including one with no steps of its own, and is remembered on this
+computer (`HomeSteps`). Context → Raw shows every stored turn as it is.

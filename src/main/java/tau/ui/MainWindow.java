@@ -1609,6 +1609,7 @@ public final class MainWindow extends JFrame {
 		applyShell(!"classic".equals(app.uiPref("shell", "rail")));
 		applyDensity("compact".equals(app.uiPref("density", "comfortable")));
 		tau.ui.character.Motion.choose(tau.ui.character.Motion.parse(app.uiPref(MOTION_PREF, "system")));
+		tau.ui.chat.HomeSteps.show(HOME_STEPS_SHOWN.equals(app.uiPref(HOME_STEPS_PREF, null)));
 	}
 
 	/** Where the screens remember which of their visuals were left open: {@code ui.reveal.*} in prefs.properties. */
@@ -1628,6 +1629,9 @@ public final class MainWindow extends JFrame {
 
 	/** Where the Motion choice is kept: {@code ui.motion} in prefs.properties ({@code system}, {@code full}, {@code reduced}, {@code off}). */
 	static final String MOTION_PREF = "motion";
+	/** Whether every reply shows its steps from Home: {@code ui.homeSteps} is "shown" or absent. */
+	static final String HOME_STEPS_PREF = "homeSteps";
+	static final String HOME_STEPS_SHOWN = "shown";
 
 	/** {@code true}: the sidebar and status strip; {@code false}: the classic bottom bar. Live, remembered by the caller. */
 	private void applyShell(boolean railShell) {
@@ -2501,6 +2505,13 @@ public final class MainWindow extends JFrame {
 		public void setDensity(boolean compact) {
 			app.setUiPref("density", compact ? "compact" : "comfortable");
 			applyDensity(compact);
+		}
+
+		@Override
+		public void toggleHomeSteps() {
+			boolean on = !tau.ui.chat.HomeSteps.shown();
+			app.setUiPref(HOME_STEPS_PREF, on ? HOME_STEPS_SHOWN : null);
+			tau.ui.chat.HomeSteps.show(on);
 		}
 
 		@Override public void setMode(boolean dark) { app.setMode(dark ? LAF.DARK : LAF.LIGHT); }

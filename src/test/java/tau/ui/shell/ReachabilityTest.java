@@ -45,6 +45,7 @@ class ReachabilityTest {
 	@Test
 	void chatsListAndAgentsColumn() {
 		assertRuns("toggle-chats", "toggleChatsList");
+		assertRuns("toggle-home-steps", "toggleHomeSteps");
 		assertKey("toggle-chats", KeyEvent.VK_BACK_SLASH);
 		assertRuns("go:agents", "go AGENTS");
 		assertPalette("Sessions", "toggle-chats");
@@ -309,6 +310,7 @@ class ReachabilityTest {
 		@Override public void openPalette() { calls.add("openPalette"); }
 		@Override public void toggleRail() { calls.add("toggleRail"); }
 		@Override public void toggleChatsList() { calls.add("toggleChatsList"); }
+		@Override public void toggleHomeSteps() { calls.add("toggleHomeSteps"); }
 		@Override public void setDensity(boolean compact) { calls.add("setDensity " + compact); }
 		@Override public void setMode(boolean dark) { calls.add("setMode " + dark); }
 		@Override public void matchSystem() { calls.add("matchSystem"); }

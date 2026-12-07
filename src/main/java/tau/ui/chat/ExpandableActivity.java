@@ -71,6 +71,12 @@ final class ExpandableActivity extends JPanel {
 	private final Reveal line;
 	/** The steps as shown, in body order, so an update touches only what changed. */
 	private final List<SessionHistory.Step> shown = new ArrayList<>();
+	/** The turn as last given, so the steps from Home can be shown or folded again. */
+	private SessionHistory.Activity latest;
+	/** Whether the owner opened this turn's steps from Home with its link. */
+	private boolean homeOpen;
+	/** The link offering the steps from Home, last in the body; null when none. */
+	private Component homeLink;
 
 	/**
 	 * @param a             the grouped narration and tool steps for one turn
@@ -96,6 +102,7 @@ final class ExpandableActivity extends JPanel {
 		line.setAlignmentX(LEFT_ALIGNMENT);
 		add(line);
 		add(line.body());
+		HomeSteps.track(this);
 		update(a);
 	}
 
@@ -106,7 +113,18 @@ final class ExpandableActivity extends JPanel {
 	 * finished self, and new steps are appended.
 	 */
 	void update(SessionHistory.Activity a) {
-		List<SessionHistory.Step> steps = a.steps();
+		latest = a;
+		List<SessionHistory.Step> all = a.steps();
+		int home = (int) all.stream().filter(SessionHistory::fromHome).count();
+		int work = all.size() - home;
+		// The steps from Home are folded away unless the owner asked for them.
+		boolean withHome = HomeSteps.shown() || homeOpen;
+		List<SessionHistory.Step> steps = withHome ? all
+			: all.stream().filter(st -> !SessionHistory.fromHome(st)).toList();
+		if (homeLink != null) {
+			body.remove(homeLink);
+			homeLink = null;
+		}
 		for (int i = 0; i < steps.size(); i++) {
 			SessionHistory.Step s = steps.get(i);
 			if (i >= shown.size()) {
@@ -124,10 +142,43 @@ final class ExpandableActivity extends JPanel {
 			body.add(now, i);
 			shown.set(i, s);
 		}
-		int toolCount = (int) shown.stream().filter(SessionHistory.Step::tool).count();
+		while (shown.size() > steps.size()) {
+			body.remove(shown.size() - 1);
+			shown.remove(shown.size() - 1);
+		}
+		if (home > 0 && !HomeSteps.shown()) {
+			homeLink = homeLink(home);
+			body.add(homeLink);
+		}
+		int toolCount = (int) shown.stream().filter(st -> st.tool() && !SessionHistory.fromHome(st)).count();
 		boolean going = shown.stream().anyMatch(st -> running(st) || st.error() && stillRunning(st.detail()));
-		line.lead(summary(toolCount, going));
+		line.lead(summary(toolCount, going, (work == 0) ? home : 0));
+		// A turn whose only steps are from Home shows no steps line unless they are asked for.
+		setVisible(work > 0 || HomeSteps.shown());
 		relayout();
+	}
+
+	/** Redraws after the View menu shows or folds away the steps from Home. */
+	void homeStepsChanged() {
+		if (latest != null) update(latest);
+	}
+
+	/** "2 steps from Home · Show" under the turn's own steps; Hide once open. */
+	private Component homeLink(int count) {
+		JPanel row = Panels.row();
+		row.setAlignmentX(LEFT_ALIGNMENT);
+		row.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
+		row.add(Styles.classes(Labels.small(homeCount(count) + " · "), Styles.SMALL, Styles.MUTED));
+		row.add(tau.ui.components.Buttons.link(homeOpen ? "Hide" : "Show", () -> {
+			homeOpen = !homeOpen;
+			update(latest);
+		}));
+		return row;
+	}
+
+	/** "1 step from Home", "2 steps from Home". */
+	static String homeCount(int count) {
+		return count + (count == 1 ? " step" : " steps") + " from Home";
 	}
 
 	private Component row(SessionHistory.Step s) {
@@ -265,6 +316,11 @@ final class ExpandableActivity extends JPanel {
 	}
 
 	/** The words before "Show steps": "Using a tool… · " while one runs, then "Used 3 tools · ". */
+	static String summary(int toolCount, boolean going, int homeOnly) {
+		if (!going && toolCount == 0 && homeOnly > 0) return homeCount(homeOnly) + " · ";
+		return summary(toolCount, going);
+	}
+
 	static String summary(int toolCount, boolean going) {
 		if (going) return "Using a tool… · ";
 		if (toolCount == 1) return "Used 1 tool · ";
@@ -275,6 +331,11 @@ final class ExpandableActivity extends JPanel {
 	/** The summary line, for tests. */
 	Reveal line() {
 		return line;
+	}
+
+	/** The opened steps' rows, for tests. */
+	JPanel body() {
+		return body;
 	}
 
 	/** Re-lay out this chip and let the host column reflow around it. */
@@ -307,10 +368,13 @@ final class ExpandableActivity extends JPanel {
 	 */
 	private static JPanel stepHeader(SessionHistory.Step s) {
 		JPanel row = Panels.row();
-		JLabel name = Styles.classes(Labels.text(s.title()), Styles.SMALL, Styles.MONOSPACED);
+		boolean home = SessionHistory.fromHome(s);
+		JLabel name = home ? Styles.classes(Labels.text(s.title()), Styles.SMALL, Styles.MONOSPACED, Styles.MUTED)
+			: Styles.classes(Labels.text(s.title()), Styles.SMALL, Styles.MONOSPACED);
 		name.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 8));
 		row.add(name);
-		row.add(statusBadge(s));
+		// A step from Home is the venue's own, not the agent's work: tagged so, not Done.
+		row.add(home ? new tau.ui.components.StatusBadge("Home", "house", tau.ui.components.Tone.MUTED) : statusBadge(s));
 		return row;
 	}
 
