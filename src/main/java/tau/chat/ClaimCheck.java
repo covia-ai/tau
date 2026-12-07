@@ -13,9 +13,9 @@ import tau.SessionHistory;
  * turn that succeeded. The chat then marks the reply as unverified, so
  * the owner checks before relying on it. Only what the venue recorded counts:
  * a successful tool step anywhere in the turn backs the reply, since the
- * check cannot tell which tool would have done the act. The venue's own
- * context deliveries ({@link #CONTEXT_DELIVERIES}) are recorded as tool steps
- * on most turns but never act, so they back nothing. No Swing here.
+ * check cannot tell which tool would have done the act. The exchanges the
+ * venue makes itself ({@link #VENUE_DELIVERIES}) are recorded as tool steps
+ * but are not the agent acting, so they back nothing. No Swing here.
  */
 public final class ClaimCheck {
 
@@ -36,11 +36,16 @@ public final class ClaimCheck {
 		"(?i)\\b(?:has|have|'ve|’ve) been (?:successfully )?(" + ACTS + ")\\b");
 
 	/**
-	 * Steps the venue records for delivering context to the model, not for
-	 * anything the agent did: an agent with pinned context has one on every
-	 * turn, so counting them would back every claim.
+	 * Steps the venue records for exchanges it makes itself, named by Covia's
+	 * own constants. Context deliveries come on a chat's first turn and after
+	 * its pinned memory changes; earlier jobs' outcomes arrive as successful
+	 * steps even when the job failed, since the failure is data.
 	 */
-	static final java.util.Set<String> CONTEXT_DELIVERIES = java.util.Set.of("pinned_context", "loaded_context");
+	static final java.util.Set<String> VENUE_DELIVERIES = java.util.Set.of(
+		covia.adapter.agent.ContextAssembler.PINNED_CONTEXT_TOOL,
+		covia.adapter.agent.ContextAssembler.LOADED_CONTEXT_TOOL,
+		covia.adapter.agent.ContextAssembler.GET_JOB_RESULTS_TOOL,
+		covia.adapter.agent.ContextAssembler.TOOL_CALL_OUTCOME_TOOL);
 
 	private ClaimCheck() {
 	}
@@ -57,7 +62,7 @@ public final class ClaimCheck {
 		for (SessionHistory.Item it : turn) {
 			if (it instanceof SessionHistory.Activity a) {
 				for (SessionHistory.Step s : a.steps()) {
-					if (s.tool() && !s.error() && !CONTEXT_DELIVERIES.contains(s.title())) return null;
+					if (s.tool() && !s.error() && !VENUE_DELIVERIES.contains(s.title())) return null;
 				}
 			}
 		}

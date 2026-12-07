@@ -69,5 +69,9 @@ it", "the meeting has been booked") and no tool in that turn succeeded, the
 chat shows the reply as written with a quiet "Unverified" note under it, so
 the owner checks before relying on it (`ClaimCheck`). Any successful tool
 step in the turn counts as backing, since the check cannot tell which tool
-would have done the act; the venue's context deliveries (`pinned_context`,
-`loaded_context`), recorded as tool steps on most turns, do not.
+would have done the act. The exchanges the venue makes itself, recorded as
+tool steps though the agent did nothing, do not: context deliveries
+(`pinned_context`, `loaded_context`), which come on a chat's first turn and
+after its pinned memory changes, and earlier jobs' outcomes
+(`get_job_results`, `tool_call_outcome`), where a failed job also arrives as a
+successful step.

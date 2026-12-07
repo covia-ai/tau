@@ -19,6 +19,9 @@ class ClaimCheckTest {
 	private static final SessionHistory.Activity CONTEXT = new SessionHistory.Activity(
 		List.of(new SessionHistory.Step(true, "pinned_context", "[...]", false, "{}"),
 			new SessionHistory.Step(true, "loaded_context", "[...]", false, "{}")));
+	private static final SessionHistory.Activity LATE_FAILURE = new SessionHistory.Activity(
+		List.of(new SessionHistory.Step(true, "tool_call_outcome", "{\"status\":\"FAILED\"}", false, "{}"),
+			new SessionHistory.Step(true, "get_job_results", "job 0x12 FAILED: refused", false, "{}")));
 	private static final SessionHistory.Activity NARRATION = new SessionHistory.Activity(
 		List.of(new SessionHistory.Step(false, "", "Let me send that.", false, null)));
 
@@ -29,6 +32,8 @@ class ClaimCheckTest {
 		assertEquals("sent", ClaimCheck.unbacked("I sent it.", List.of(FAILED)), "a failed step backs nothing");
 		assertEquals("scheduled", ClaimCheck.unbacked("I've scheduled the review.", List.of(CONTEXT)),
 			"delivering context to the model backs nothing");
+		assertEquals("sent", ClaimCheck.unbacked("I've sent it.", List.of(LATE_FAILURE)),
+			"a venue-delivered job outcome backs nothing, even a failed one shown as a successful step");
 	}
 
 	@Test
