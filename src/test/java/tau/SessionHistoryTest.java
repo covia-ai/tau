@@ -542,6 +542,12 @@ class SessionHistoryTest {
 			List<SessionHistory.Item> items = SessionHistory.snapshotOf(agent, "0f01").items();
 
 			assertEquals(5, items.size(), "no message from the owner for the outcome: " + items);
+			// The call that was still running now shows its outcome, but backs nothing in its own turn.
+			SessionHistory.Step earlier = assertInstanceOf(SessionHistory.Activity.class, items.get(1)).steps().get(0);
+			assertTrue(earlier.settledLater(), "the earlier step is settled: " + earlier);
+			assertEquals(!complete, earlier.error());
+			assertEquals("sent", tau.chat.ClaimCheck.unbacked("I've sent the report to Sam.", items.subList(1, 2)),
+				"a call settled later does not back the reply written while it ran");
 			SessionHistory.Activity late = assertInstanceOf(SessionHistory.Activity.class, items.get(3));
 			assertEquals(List.of(new SessionHistory.Step(true, "email_send",
 				complete ? SessionHistory.renderContent(Maps.of("sent", true)) : "Refused: no mail account", !complete, null)), late.steps());
@@ -555,6 +561,31 @@ class SessionHistoryTest {
 		// A marked turn that is not an outcome record still shows as itself.
 		assertNull(SessionHistory.lateOutcome(convex.core.data.Strings.create("plain text")));
 		assertNull(SessionHistory.lateOutcome(Maps.of("toolName", "x")), "no status, no outcome");
+	}
+
+	/** The venue's own context deliveries are not steps of the agent's work; a real tool beside them still is. */
+	@Test
+	void venueDeliveriesAreNotSteps() {
+		String pinned = covia.adapter.agent.ContextAssembler.PINNED_CONTEXT_TOOL;
+		ACell conversation = Vectors.of(
+			Maps.of("role", "user", "content", "Hello.", "ts", 1000L),
+			Maps.of("role", "assistant", "content", "", "toolCalls", Vectors.of(Maps.of("id", "p1", "name", pinned, "arguments", Maps.empty()))),
+			Maps.of("role", "tool", "id", "p1", "name", pinned, "content", Vectors.of(Maps.of("value", "note"))),
+			Maps.of("role", "assistant", "content", "Hi.", "ts", 1001L),
+			Maps.of("role", "user", "content", "Look it up.", "ts", 1002L),
+			Maps.of("role", "assistant", "content", "", "toolCalls", Vectors.of(
+				Maps.of("id", "p2", "name", pinned, "arguments", Maps.empty()),
+				Maps.of("id", "c1", "name", "http_get", "arguments", Maps.empty()))),
+			Maps.of("role", "tool", "id", "p2", "name", pinned, "content", Vectors.of(Maps.of("value", "note"))),
+			Maps.of("role", "tool", "id", "c1", "name", "http_get", "content", "ok"),
+			Maps.of("role", "assistant", "content", "Found it.", "ts", 1003L));
+		ACell agent = Maps.of("sessions", Maps.of(Blob.fromHex("0f02"),
+			Maps.of("frames", Vectors.of(Maps.of("conversation", conversation)))));
+		List<SessionHistory.Item> items = SessionHistory.snapshotOf(agent, "0f02").items();
+
+		assertEquals(5, items.size(), "no activity for a turn whose only steps were the venue's: " + items);
+		SessionHistory.Activity work = assertInstanceOf(SessionHistory.Activity.class, items.get(3));
+		assertEquals(List.of("http_get"), work.steps().stream().map(SessionHistory.Step::title).toList());
 	}
 
 	@Test

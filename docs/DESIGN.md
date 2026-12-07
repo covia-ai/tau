@@ -78,4 +78,8 @@ that outlives its time limit is a failed step reading "still running"; its
 outcome arrives later as a user turn the venue marks `toolOutcome`, and the chat
 shows it as a step of the reply it leads to, named by the tool, Done when the
 job completed and Failed otherwise (`SessionHistory.lateOutcome`). Only a
-completed one backs a claim.
+completed one backs a claim. The earlier step that read "still running" then
+shows the same outcome, so nothing reads as running once it has finished, but
+it backs nothing in its own turn, whose reply was written before the job ended.
+The venue's own exchanges are not shown among a turn's steps at all
+(`SessionHistory.VENUE_DELIVERIES`): they are not the agent's work.

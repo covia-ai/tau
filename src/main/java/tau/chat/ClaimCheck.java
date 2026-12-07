@@ -15,7 +15,9 @@ import tau.SessionHistory;
  * a successful tool step anywhere in the turn backs the reply, since the
  * check cannot tell which tool would have done the act. The exchanges the
  * venue makes itself ({@link #VENUE_DELIVERIES}) are recorded as tool steps
- * but are not the agent acting, so they back nothing. No Swing here.
+ * but are not the agent acting, so they back nothing; nor does a call that
+ * finished only after its turn ({@link SessionHistory.Step#settledLater}).
+ * No Swing here.
  */
 public final class ClaimCheck {
 
@@ -35,19 +37,8 @@ public final class ClaimCheck {
 	private static final Pattern PASSIVE = Pattern.compile(
 		"(?i)\\b(?:has|have|'ve|’ve) been (?:successfully )?(" + ACTS + ")\\b");
 
-	/**
-	 * Steps the venue records for exchanges it makes itself, named by Covia's
-	 * own constants. Context deliveries come on a chat's first turn and after
-	 * its pinned memory changes; the job-outcome names are the ones the venue
-	 * gives earlier jobs' outcomes in the model's prompt, where a failed job is
-	 * data, not a tool error. A late outcome as stored is a user turn, which
-	 * {@link SessionHistory#lateOutcome} shows as a step named by its tool.
-	 */
-	static final java.util.Set<String> VENUE_DELIVERIES = java.util.Set.of(
-		covia.adapter.agent.ContextAssembler.PINNED_CONTEXT_TOOL,
-		covia.adapter.agent.ContextAssembler.LOADED_CONTEXT_TOOL,
-		covia.adapter.agent.ContextAssembler.GET_JOB_RESULTS_TOOL,
-		covia.adapter.agent.ContextAssembler.TOOL_CALL_OUTCOME_TOOL);
+	/** The venue's own exchanges, which back nothing: {@link SessionHistory#VENUE_DELIVERIES}. */
+	static final java.util.Set<String> VENUE_DELIVERIES = SessionHistory.VENUE_DELIVERIES;
 
 	private ClaimCheck() {
 	}
@@ -64,7 +55,7 @@ public final class ClaimCheck {
 		for (SessionHistory.Item it : turn) {
 			if (it instanceof SessionHistory.Activity a) {
 				for (SessionHistory.Step s : a.steps()) {
-					if (s.tool() && !s.error() && !VENUE_DELIVERIES.contains(s.title())) return null;
+					if (s.tool() && !s.error() && !s.settledLater() && !VENUE_DELIVERIES.contains(s.title())) return null;
 				}
 			}
 		}

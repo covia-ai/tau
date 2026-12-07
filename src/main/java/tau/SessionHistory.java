@@ -141,10 +141,29 @@ public final class SessionHistory {
 	 * ({@code tool=true}, {@code title} = tool name, {@code call} = the call's
 	 * arguments, {@code detail} = the result, {@code error} = whether it failed).
 	 * {@code call} is null for narration steps and for tool results with no
-	 * captured arguments.
+	 * captured arguments. {@code settledLater} marks a call that was still
+	 * running when its turn ended and whose outcome has since arrived: it shows
+	 * that outcome, but it was not done when its turn's reply was written, so
+	 * it backs nothing in that turn.
 	 */
-	public record Step(boolean tool, String title, String detail, boolean error, String call) {
+	public record Step(boolean tool, String title, String detail, boolean error, String call, boolean settledLater) {
+		public Step(boolean tool, String title, String detail, boolean error, String call) {
+			this(tool, title, detail, error, call, false);
+		}
 	}
+
+	/**
+	 * Tool exchanges the venue makes itself, named by Covia's own constants:
+	 * context deliveries on a chat's first turn and after its pinned memory
+	 * changes, and the names it gives earlier jobs' outcomes in the model's
+	 * prompt. Recorded as tool steps, they are not the agent doing anything,
+	 * so the chat leaves them out of a turn's steps and they back no claim.
+	 */
+	public static final java.util.Set<String> VENUE_DELIVERIES = java.util.Set.of(
+		covia.adapter.agent.ContextAssembler.PINNED_CONTEXT_TOOL,
+		covia.adapter.agent.ContextAssembler.LOADED_CONTEXT_TOOL,
+		covia.adapter.agent.ContextAssembler.GET_JOB_RESULTS_TOOL,
+		covia.adapter.agent.ContextAssembler.TOOL_CALL_OUTCOME_TOOL);
 
 	/**
 	 * The agent value at read time, the most-recently-active session id, and its
@@ -602,6 +621,7 @@ public final class SessionHistory {
 					Step late = Agent.SOURCE_TOOL_OUTCOME.equals(RT.getIn(turn, Agent.K_SOURCE))
 						? lateOutcome(RT.getIn(turn, "content")) : null;
 					if (late != null) {
+						settle(items, pending, RT.getIn(turn, "content"), late);
 						pending.add(late);
 						continue;
 					}
@@ -627,6 +647,8 @@ public final class SessionHistory {
 					String id = str(RT.getIn(turn, "id"));
 					ToolCall call = (id != null) ? calls.get(id) : null;
 					String name = (call != null && call.name() != null) ? call.name() : str(RT.getIn(turn, "name"));
+					// The venue's own deliveries are not steps of the agent's work.
+					if (name != null && VENUE_DELIVERIES.contains(name)) continue;
 					boolean error = CVMBool.TRUE.equals(RT.getIn(turn, "isError"));
 					String input = (call != null && call.input() != null) ? renderContent(call.input()) : null;
 					pending.add(new Step(true, (name != null) ? name : "tool", toolResult(turn), error, input));
@@ -646,6 +668,42 @@ public final class SessionHistory {
 	 * when the job did not complete, which makes it a failed step. Null when
 	 * the content is not an outcome record.
 	 */
+	/**
+	 * The earlier step a late outcome completes, the call that was still
+	 * running as that job, now shows the outcome too, as {@code settledLater},
+	 * so it no longer reads as running. Matched by the job id, which the
+	 * venue's "still running as job" result names.
+	 */
+	private static void settle(List<Item> items, List<Step> pending, ACell content, Step late) {
+		String job = Ids.text(RT.getIn(content, "jobId"));
+		if (job == null) return;
+		String hex = job.toLowerCase(java.util.Locale.ROOT);
+		if (hex.startsWith("0x")) hex = hex.substring(2);
+		if (hex.isEmpty()) return;
+		if (settleIn(pending, hex, late)) return;
+		for (int i = items.size() - 1; i >= 0; i--) {
+			if (items.get(i) instanceof Activity a) {
+				List<Step> steps = new ArrayList<>(a.steps());
+				if (settleIn(steps, hex, late)) {
+					items.set(i, new Activity(List.copyOf(steps)));
+					return;
+				}
+			}
+		}
+	}
+
+	private static boolean settleIn(List<Step> steps, String jobHex, Step late) {
+		for (int i = steps.size() - 1; i >= 0; i--) {
+			Step s = steps.get(i);
+			if (s.tool() && s.error() && !s.settledLater() && s.detail() != null
+					&& s.detail().toLowerCase(java.util.Locale.ROOT).contains(jobHex)) {
+				steps.set(i, new Step(true, s.title(), late.detail(), late.error(), s.call(), true));
+				return true;
+			}
+		}
+		return false;
+	}
+
 	static Step lateOutcome(ACell content) {
 		if (!(content instanceof AMap<?, ?>)) return null;
 		String status = str(RT.getIn(content, Fields.STATUS));

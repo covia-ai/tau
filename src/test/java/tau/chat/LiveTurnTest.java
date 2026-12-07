@@ -89,6 +89,16 @@ class LiveTurnTest {
 			t.activity().steps());
 	}
 
+	/** The venue's own context delivery is not a step of the agent's work, live as in history. */
+	@Test
+	void aVenueDeliveryIsNotAStep() {
+		LiveTurn t = new LiveTurn();
+		String pinned = covia.adapter.agent.ContextAssembler.PINNED_CONTEXT_TOOL;
+		assertFalse(t.apply(event("tool:start", Maps.of("id", "p1", "name", pinned, "detail", Maps.empty())), null));
+		assertFalse(t.apply(event("tool:result", Maps.of("id", "p1", "name", pinned, "detail", Maps.of("result", "[]"))), null));
+		assertNull(t.activity(), "no steps from the venue's own delivery");
+	}
+
 	@Test
 	void aToolASkillAddedIsShownAsItself() {
 		LiveTurn t = new LiveTurn();
