@@ -173,6 +173,8 @@ public final class AgentsScreen extends JPanel {
 		java.awt.Window w = javax.swing.SwingUtilities.getWindowAncestor(this);
 		return (w != null) ? w.getWidth() : getWidth() + UIScale.scale(tau.ui.shell.ShellLayout.RAIL);
 	};
+	/** Set while the map selects a row or clears the selection, so the row does not mark the map back. */
+	private boolean fromMap;
 	/** The acting principal, whose agents the inner ring's colours are keyed by. */
 	private String owner;
 
@@ -269,14 +271,16 @@ public final class AgentsScreen extends JPanel {
 		add(body, BorderLayout.CENTER);
 
 		ring.onSelect(this::selectPlanet);
-		ring.onMark(p -> {
-			if (p.kind() != tau.ui.orbit.OrbitPainter.Kind.ROOM) selectRow(p);
-		});
+		ring.onMark(this::selectRow);
 		ring.onMore(this::showAll);
 		// A row chosen in the table marks its planet on the map; the map's own marks select rows without telling it back.
-		// While the map has the keyboard its mark is its own: a refresh clearing the table's selection leaves it be.
+		// While the map has the keyboard, a refresh that clears the table's selection leaves its mark be; a row chosen
+		// meanwhile (a click on the table before the keyboard has moved) still marks its planet.
 		table.getSelectionModel().addListSelectionListener(e -> {
-			if (!e.getValueIsAdjusting() && !ring.isFocusOwner()) ring.setMarked(planetFor(selected()));
+			if (e.getValueIsAdjusting() || fromMap) return;
+			Row r = selected();
+			if (r == null && ring.isFocusOwner()) return;
+			ring.setMarked(planetFor(r));
 		});
 		ringBox.setOpaque(false);
 		ringBox.add(ring, BorderLayout.NORTH);
@@ -401,11 +405,9 @@ public final class AgentsScreen extends JPanel {
 	 * the keyboard from the map), or its room opened.
 	 */
 	private void selectPlanet(tau.ui.orbit.OrbitPainter.Planet p) {
-		if (p.kind() == tau.ui.orbit.OrbitPainter.Kind.ROOM) {
-			host.openRoom(ownId(p));
-			return;
-		}
 		selectRow(p);
+		ring.setMarked(p.id());
+		if (p.kind() == tau.ui.orbit.OrbitPainter.Kind.ROOM) host.openRoom(ownId(p));
 	}
 
 	/**
@@ -433,15 +435,33 @@ public final class AgentsScreen extends JPanel {
 		return (ring.model().planet(id) != null) ? id : null;
 	}
 
-	/** Selects the planet's row in the table, leaving the keyboard where it is. */
+	/**
+	 * Selects the planet's row in the table, leaving the keyboard where it is.
+	 * A room has no row, so for a room the table's selection clears: no agent's
+	 * row stays chosen while the map marks the room.
+	 */
 	private void selectRow(tau.ui.orbit.OrbitPainter.Planet p) {
+		if (p.kind() == tau.ui.orbit.OrbitPainter.Kind.ROOM) {
+			fromMap = true;
+			try {
+				table.clearSelection();
+			} finally {
+				fromMap = false;
+			}
+			return;
+		}
 		Filter needed = (p.kind() == tau.ui.orbit.OrbitPainter.Kind.CLIENT) ? Filter.OUTSIDE : Filter.YOURS;
 		if (filter != Filter.ALL && filter != needed) showFilter(Filter.ALL);
 		for (int i = 0; i < model.rows.size(); i++) {
 			Row r = model.rows.get(i);
 			if (r.id().equals(ownId(p)) && (r.kind() == Kind.OUTSIDE_MCP) == (p.kind() == tau.ui.orbit.OrbitPainter.Kind.CLIENT)) {
 				int v = table.convertRowIndexToView(i);
-				table.setRowSelectionInterval(v, v);
+				fromMap = true;
+				try {
+					table.setRowSelectionInterval(v, v);
+				} finally {
+					fromMap = false;
+				}
 				table.scrollRectToVisible(table.getCellRect(v, 0, true));
 				return;
 			}

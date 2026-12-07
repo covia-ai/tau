@@ -197,6 +197,11 @@ class RingMapTest {
 			assertEquals("scribe", screen.selectedId());
 			click(ring, "room:launch-week");
 			assertEquals(List.of("room launch-week"), opened);
+			assertNull(screen.selectedId(), "Scribe's row does not stay chosen");
+			assertEquals("room:launch-week", ring.marked(), "the room clicked is the one marked");
+			click(ring, "agent:scribe");
+			assertEquals("scribe", screen.selectedId());
+			assertEquals("agent:scribe", ring.marked(), "and back to an agent, row and planet together");
 		});
 	}
 
@@ -288,10 +293,12 @@ class RingMapTest {
 			assertEquals(order.get(0), ring.marked(), "round again");
 			press(ring, java.awt.event.KeyEvent.VK_LEFT);
 			assertEquals(order.get(2), ring.marked(), "and back");
-			// Marking an agent or a tool selects its row; a room is no row, so marking one leaves the table alone.
+			// Marking an agent or a tool selects its row; a room is no row, so marking one clears the table's selection.
 			while (!"client:relay".equals(ring.marked())) press(ring, java.awt.event.KeyEvent.VK_RIGHT);
 			assertEquals("relay", screen.selectedId());
 			while (!"room:launch-week".equals(ring.marked())) press(ring, java.awt.event.KeyEvent.VK_RIGHT);
+			assertNull(screen.selectedId(), "no agent's row stays chosen while the map marks a room");
+			assertEquals("room:launch-week", ring.marked(), "and the room keeps its mark");
 			assertTrue(opened.isEmpty(), "marking a room does not open it");
 			press(ring, java.awt.event.KeyEvent.VK_ENTER);
 			assertEquals(List.of("room launch-week"), opened);
