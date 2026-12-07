@@ -72,6 +72,10 @@ step in the turn counts as backing, since the check cannot tell which tool
 would have done the act. The exchanges the venue makes itself, recorded as
 tool steps though the agent did nothing, do not: context deliveries
 (`pinned_context`, `loaded_context`), which come on a chat's first turn and
-after its pinned memory changes, and earlier jobs' outcomes
-(`get_job_results`, `tool_call_outcome`), where a failed job also arrives as a
-successful step.
+after its pinned memory changes, and the names the venue gives earlier jobs'
+outcomes in the model's prompt (`get_job_results`, `tool_call_outcome`). A call
+that outlives its time limit is a failed step reading "still running"; its
+outcome arrives later as a user turn the venue marks `toolOutcome`, and the chat
+shows it as a step of the reply it leads to, named by the tool, Done when the
+job completed and Failed otherwise (`SessionHistory.lateOutcome`). Only a
+completed one backs a claim.

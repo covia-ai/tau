@@ -38,8 +38,10 @@ public final class ClaimCheck {
 	/**
 	 * Steps the venue records for exchanges it makes itself, named by Covia's
 	 * own constants. Context deliveries come on a chat's first turn and after
-	 * its pinned memory changes; earlier jobs' outcomes arrive as successful
-	 * steps even when the job failed, since the failure is data.
+	 * its pinned memory changes; the job-outcome names are the ones the venue
+	 * gives earlier jobs' outcomes in the model's prompt, where a failed job is
+	 * data, not a tool error. A late outcome as stored is a user turn, which
+	 * {@link SessionHistory#lateOutcome} shows as a step named by its tool.
 	 */
 	static final java.util.Set<String> VENUE_DELIVERIES = java.util.Set.of(
 		covia.adapter.agent.ContextAssembler.PINNED_CONTEXT_TOOL,

@@ -514,6 +514,49 @@ class SessionHistoryTest {
 		assertEquals("covia_read", SessionHistory.ToolCall.of("covia_read", inner).name());
 	}
 
+	/**
+	 * A call that outlives its time limit is a failed step reading "still
+	 * running as job …"; its outcome arrives later as a user turn the venue marks
+	 * {@code toolOutcome}. That outcome is a step of the reply it leads to, not
+	 * words from the owner, and only a completed one backs a claimed act.
+	 */
+	@Test
+	void aLateOutcomeIsAStepOfTheReplyItLeadsTo() {
+		for (boolean complete : new boolean[] { true, false }) {
+			ACell record = complete
+				? Maps.of("jobId", "0x0a", "toolCallId", "c1", "toolName", "email_send", "operation", "v/ops/email/send",
+					"status", "COMPLETE", "result", Maps.of("sent", true))
+				: Maps.of("jobId", "0x0a", "toolCallId", "c1", "toolName", "email_send", "operation", "v/ops/email/send",
+					"status", "FAILED", "error", "Refused: no mail account");
+			ACell conversation = Vectors.of(
+				Maps.of("role", "user", "content", "Send the report to Sam.", "ts", 1000L),
+				Maps.of("role", "assistant", "content", "", "ts", 1001L,
+					"toolCalls", Vectors.of(Maps.of("id", "c1", "name", "email_send", "arguments", Maps.of("to", "Sam")))),
+				Maps.of("role", "tool", "id", "c1", "name", "email_send", "isError", CVMBool.TRUE, "ts", 1002L,
+					"content", String.format(covia.adapter.agent.AbstractLLMAdapter.TOOL_STILL_RUNNING, "email_send", 30000L, "0x0a")),
+				Maps.of("role", "assistant", "content", "It is still sending.", "ts", 1003L),
+				Maps.of("role", "user", "content", record, "source", "toolOutcome", "ts", 1004L),
+				Maps.of("role", "assistant", "content", "I've sent the report to Sam.", "ts", 1005L));
+			ACell agent = Maps.of("sessions", Maps.of(Blob.fromHex("0f01"),
+				Maps.of("frames", Vectors.of(Maps.of("conversation", conversation)))));
+			List<SessionHistory.Item> items = SessionHistory.snapshotOf(agent, "0f01").items();
+
+			assertEquals(5, items.size(), "no message from the owner for the outcome: " + items);
+			SessionHistory.Activity late = assertInstanceOf(SessionHistory.Activity.class, items.get(3));
+			assertEquals(List.of(new SessionHistory.Step(true, "email_send",
+				complete ? SessionHistory.renderContent(Maps.of("sent", true)) : "Refused: no mail account", !complete, null)), late.steps());
+			assertEquals("I've sent the report to Sam.", ((SessionHistory.Message) items.get(4)).text());
+
+			// The claim's turn, as the chat takes it: back to the owner's last message.
+			List<SessionHistory.Item> turn = new java.util.ArrayList<>(items.subList(1, 4));
+			assertEquals(complete ? null : "sent", tau.chat.ClaimCheck.unbacked("I've sent the report to Sam.", turn),
+				complete ? "a completed outcome backs the claim" : "a failed outcome backs nothing");
+		}
+		// A marked turn that is not an outcome record still shows as itself.
+		assertNull(SessionHistory.lateOutcome(convex.core.data.Strings.create("plain text")));
+		assertNull(SessionHistory.lateOutcome(Maps.of("toolName", "x")), "no status, no outcome");
+	}
+
 	@Test
 	void aRequestedTaskIsTitledAndShownByItsTask() {
 		// A scheduled or delegated request arrives as the agent:request input, its instructions under task.

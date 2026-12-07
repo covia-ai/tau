@@ -24,7 +24,9 @@ import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
 import covia.adapter.agent.GoalTreeContext;
+import covia.api.Fields;
 import covia.exception.InvalidInputException;
+import covia.grid.Status;
 import covia.grid.Venue;
 import covia.venue.Agent;
 
@@ -595,6 +597,14 @@ public final class SessionHistory {
 
 			switch (role) {
 				case ROLE_USER -> {
+					// A tracked call's late outcome comes as a user turn the venue marks:
+					// it is a step of the work, shown with the reply it leads to.
+					Step late = Agent.SOURCE_TOOL_OUTCOME.equals(RT.getIn(turn, Agent.K_SOURCE))
+						? lateOutcome(RT.getIn(turn, "content")) : null;
+					if (late != null) {
+						pending.add(late);
+						continue;
+					}
 					flush(items, pending);
 					// A channel-delivered message (Discord, Telegram …) is stored as a
 					// structured {text, via} map, not a string: show its text and say
@@ -628,6 +638,24 @@ public final class SessionHistory {
 		}
 		flush(items, pending);
 		return items;
+	}
+
+	/**
+	 * A tracked call's late outcome as the step it completes: named by the tool
+	 * the model called (else its operation), showing the result, or the error
+	 * when the job did not complete, which makes it a failed step. Null when
+	 * the content is not an outcome record.
+	 */
+	static Step lateOutcome(ACell content) {
+		if (!(content instanceof AMap<?, ?>)) return null;
+		String status = str(RT.getIn(content, Fields.STATUS));
+		if (status == null) return null;
+		String tool = str(RT.getIn(content, Fields.TOOL_NAME));
+		if (tool == null) tool = str(RT.getIn(content, Fields.OPERATION));
+		boolean complete = Status.COMPLETE.toString().equals(status);
+		ACell shown = RT.getIn(content, complete ? Fields.RESULT : Fields.ERROR);
+		String detail = (shown != null) ? renderContent(shown) : status;
+		return new Step(true, (tool != null) ? tool : "tool", detail, !complete, null);
 	}
 
 	/** Captures {@code id -> call} for each call on an assistant turn. */
