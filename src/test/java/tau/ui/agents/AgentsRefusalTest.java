@@ -93,7 +93,7 @@ class AgentsRefusalTest {
 	@Test
 	void theChatsRefusalsAreYourAgentsByIdAndWinOverTheJobs() {
 		assertEquals(Map.of("scout", "room/post"), AgentsScreen.yoursByKey(
-			Map.of("did:key:zMe/g/scout", "room/post", "did:key:zOther/g/scout", "secret/use"), "did:key:zMe"),
+			Map.of("did:key:zMe/g/scout", "room/post", "did:key:zThem/g/scout", "secret/use"), "did:key:zMe"),
 			"another Home's agent of the same name is not yours");
 		assertEquals(Map.of(), AgentsScreen.yoursByKey(Map.of("did:key:zMe/g/scout", "x"), null));
 
