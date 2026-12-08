@@ -364,7 +364,8 @@ final class ExpandableActivity extends JPanel {
 	/**
 	 * The header of a tool step, one line of the turn's timeline: the tool's
 	 * name in mono, then its status as a badge (icon, word and colour, never
-	 * colour alone): Running until its result arrives, then Done or Failed.
+	 * colour alone): Running until its result arrives, then Done or Failed, or
+ * Finished later for a call whose outcome came with a later reply.
 	 */
 	private static JPanel stepHeader(SessionHistory.Step s) {
 		JPanel row = Panels.row();
@@ -383,6 +384,8 @@ final class ExpandableActivity extends JPanel {
 		if (running(s)) return tau.ui.components.StatusBadge.running();
 		// A call still running past its time limit carries on as a job, its outcome to come.
 		if (s.error() && stillRunning(s.detail())) return tau.ui.components.StatusBadge.running();
+		// Its outcome shows as Done or Failed under the reply it led to, so not twice.
+		if (s.settledLater()) return new tau.ui.components.StatusBadge("Finished later", "clock", tau.ui.components.Tone.MUTED);
 		return s.error() ? new tau.ui.components.StatusBadge("Failed", "circle-alert", tau.ui.components.Tone.ERROR)
 			: new tau.ui.components.StatusBadge("Done", "circle-check", tau.ui.components.Tone.SUCCESS);
 	}
