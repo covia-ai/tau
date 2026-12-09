@@ -65,7 +65,7 @@ public final class TrayManager {
 			SystemTray tray = SystemTray.getSystemTray();
 			Dimension size = tray.getTrayIconSize();
 			int px = (size != null && size.width > 0) ? size.width : 16;
-			TrayIcon icon = new TrayIcon(Icons.icon(px), Tau.APP_NAME, menu);
+			TrayIcon icon = new TrayIcon(image(px, false), Tau.APP_NAME, menu);
 			// The tray ACTION (double-click on Windows, Enter when focused) and a
 			// plain left click both mean "get me back to the window".
 			icon.addActionListener(e -> app.showWindow());
@@ -85,6 +85,19 @@ public final class TrayManager {
 		}
 	}
 
+	/**
+	 * The tray's image: on macOS the black τ as a template, which the menu bar
+	 * tints for a light or dark bar (AWT honours it with
+	 * {@code apple.awt.enableTemplateImages}, set at start-up); elsewhere the app
+	 * icon in full colour, as notification areas expect.
+	 */
+	static java.awt.Image image(int px, boolean waiting) {
+		if (MAC) return Icons.template(px, waiting);
+		return waiting ? Icons.marked(px) : Icons.icon(px);
+	}
+
+	private static final boolean MAC = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("mac");
+
 	/** Hover text, clamped to the platform limit. */
 	public void setTooltip(String text) {
 		icon.setToolTip(text.length() <= TOOLTIP_MAX ? text : text.substring(0, TOOLTIP_MAX - 1) + "…");
@@ -95,7 +108,7 @@ public final class TrayManager {
 		if (waiting == pending) return;
 		pending = waiting;
 		try {
-			icon.setImage(waiting ? Icons.marked(px) : Icons.icon(px));
+			icon.setImage(image(px, waiting));
 		} catch (Exception e) {
 			// the mark is decoration
 		}
