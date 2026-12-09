@@ -703,18 +703,49 @@ public final class ChatPanel extends JPanel {
 		setInputEnabled(false);
 	}
 
-	/** Replaces the transcript with the venue's live conversation items. */
+	/**
+	 * Tau's own notes in the transcript (a failure, a system note, a plan card),
+	 * each with how many conversation items stood before it when it was added.
+	 * The venue's record never holds them, so a redraw of the same conversation
+	 * from that record puts them back in their places instead of losing them; a
+	 * different conversation, or a fresh one, starts without them.
+	 */
+	private final List<Note> notes = new ArrayList<>();
+
+	private record Note(int after, Component row) {
+	}
+
+	/** Adds one of Tau's own notes at the foot of the transcript, to be kept across redraws of this conversation. */
+	private void addNote(Component row) {
+		notes.add(new Note(displayed.size(), row));
+		column.add(row);
+	}
+
+	/** Replaces the transcript with the venue's live conversation items: another conversation, so without the notes. */
 	public void restore(List<SessionHistory.Item> items) {
+		rebuild(items, false);
+	}
+
+	/**
+	 * Replaces the transcript with {@code items}. With {@code keepNotes}, the same
+	 * conversation redrawn from the venue's record: Tau's own notes go back after
+	 * the items that preceded them, or at the foot when the record is shorter.
+	 */
+	private void rebuild(List<SessionHistory.Item> items, boolean keepNotes) {
 		// Already the clean Home it is being asked for: leave it be, rather than
 		// take the welcome card down and put it straight back.
-		if (items.isEmpty() && displayed.isEmpty() && emptyState.getParent() == column) return;
+		if (items.isEmpty() && displayed.isEmpty() && emptyState.getParent() == column && (!keepNotes || notes.isEmpty())) return;
 		column.clear();
 		displayed.clear();
+		if (!keepNotes) notes.clear();
+		int next = 0;
 		for (SessionHistory.Item it : items) {
+			for (; next < notes.size() && notes.get(next).after() <= displayed.size(); next++) column.add(notes.get(next).row());
 			displayed.add(it);
 			addRows(it);
 		}
-		if (items.isEmpty()) showEmptyState();
+		for (; next < notes.size(); next++) column.add(notes.get(next).row());
+		if (items.isEmpty() && notes.isEmpty()) showEmptyState();
 		updateOrbit();
 		column.revalidate();
 		column.repaint();
@@ -762,11 +793,14 @@ public final class ChatPanel extends JPanel {
 		column.clear();
 		displayed.clear();
 		Component fold = null;
+		int next = 0;
 		for (SessionHistory.Item it : items) {
+			for (; next < notes.size() && notes.get(next).after() <= displayed.size(); next++) column.add(notes.get(next).row());
 			displayed.add(it);
 			addRows(it);
 			if (it == s) fold = column.getComponent(column.getComponentCount() - 1);
 		}
+		for (; next < notes.size(); next++) column.add(notes.get(next).row());
 		column.revalidate();
 		column.repaint();
 		Component target = fold;
@@ -803,12 +837,13 @@ public final class ChatPanel extends JPanel {
 		// re-read reconciles once it lands.
 		if (busy || sessionActive) return;
 		if (live.equals(displayed)) return;
-		restore(live);
+		rebuild(live, true);
 	}
 
 	public void clearMessages() {
 		column.clear();
 		displayed.clear();
+		notes.clear();
 		shownEarlier.clear();
 		showEmptyState();
 		updateOrbit();
@@ -1287,7 +1322,7 @@ public final class ChatPanel extends JPanel {
 	/** A note from Tau itself (status, hints) — centred and muted. */
 	public void appendSystem(String text) {
 		hideEmptyState();
-		column.add(noticeRow(text, Styles.MUTED, false, false));
+		addNote(noticeRow(text, Styles.MUTED, false, false));
 		column.revalidate();
 		scrollToBottom();
 	}
@@ -1334,7 +1369,7 @@ public final class ChatPanel extends JPanel {
 		row.setBorder(BorderFactory.createEmptyBorder(6, 24, 6, 24));
 		row.add(box, BorderLayout.CENTER);
 		row.setAlignmentX(Component.LEFT_ALIGNMENT);
-		column.add(row);
+		addNote(row);
 		column.revalidate();
 		scrollToBottom();
 	}
@@ -1419,14 +1454,14 @@ public final class ChatPanel extends JPanel {
 		row.setBorder(BorderFactory.createEmptyBorder(6, 24, 6, 24));
 		row.add(box, BorderLayout.CENTER);
 		row.setAlignmentX(Component.LEFT_ALIGNMENT);
-		column.add(row);
+		addNote(row);
 		column.revalidate();
 		scrollToBottom();
 	}
 
 	public void appendError(String text) {
 		hideEmptyState();
-		column.add(noticeRow(text, Styles.ERROR, true, true));
+		addNote(noticeRow(text, Styles.ERROR, true, true));
 		column.revalidate();
 		scrollToBottom();
 	}

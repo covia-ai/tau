@@ -146,6 +146,13 @@ public final class Providers {
 		return (m != null) ? m.label() : id;
 	}
 
+	/** The model's name without the picker's explanation in brackets: "Echo bot", "Claude Opus 5.5". */
+	public static String shortLabel(String modelOp) {
+		String l = label(modelOp);
+		int bracket = l.indexOf(" (");
+		return (bracket > 0) ? l.substring(0, bracket) : l;
+	}
+
 	/** Where the model runs or is paid for, in words: "Your key", "On this computer", or null for none. */
 	public static String marker(String modelOp) {
 		if (modelOp == null || ECHO_OPERATION.equals(modelOp)) return null;

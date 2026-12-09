@@ -98,6 +98,11 @@ public final class ShellCommands {
 
 	public static final String TAU = APP_NAME, FILE = "File", EDIT = "Edit", VIEW = "View", DEVELOPER = "Developer",
 		HELP = "Help";
+	/**
+	 * The Tau menu's commands that macOS shows at the foot of File, since there the
+	 * system's application menu takes About, Settings… and Quit.
+	 */
+	public static final java.util.Set<String> MAC_FILE_EXTRAS = java.util.Set.of("lock", "hide");
 	/** The menus in order. */
 	public static final String[] MENUS = { TAU, FILE, EDIT, VIEW, DEVELOPER, HELP };
 

@@ -166,9 +166,14 @@ Sidebar*), `ui.density` (`comfortable` or `compact` rows in tables and lists,
 *Settings → Theme → Density* or *View → Density*), `ui.window.bounds` and
 `ui.window.maximised` (the window's last size and place; without them it
 opens at about 1200 × 800), and `ui.peers.examples` (`off` hides the example
-homes on the Peers map, *Show examples*; `on`, the default, shows them).
+homes on the Peers map, *Show examples*; `on`, the default, shows them), and `ui.developerMenu` (`shown` puts the Developer menu in the
+menu bar, *Settings → Developer → Developer menu*; hidden by default, its
+commands always in the palette).
 Every screen is in the command palette (⌘K, Ctrl+K on Windows and Linux) and
-the menu bar, with its shortcut.
+the menu bar, with its shortcut. On macOS the system's application menu, named
+Tau, holds About, Settings… (⌘,) and Quit (⌘Q), so there is no second Tau
+menu; Lock and Hide to tray sit at the foot of File, Hide to tray without ⌘H,
+which the system's Hide owns.
 
 ### `repairStore`
 

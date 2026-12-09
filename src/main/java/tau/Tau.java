@@ -238,6 +238,8 @@ public final class Tau {
 		// macOS: the menu bar at the top of the screen, named for the app. Before any AWT class loads.
 		System.setProperty("apple.laf.useScreenMenuBar", "true");
 		System.setProperty("apple.awt.application.name", APP_NAME);
+		// The tray's black τ is a template image, tinted by the menu bar for light or dark (JDK-8252015).
+		System.setProperty("apple.awt.enableTemplateImages", "true");
 		configureLogging(path.getParent());
 		// Threads' uncaught exceptions — the event thread's included — go to the
 		// log file, not only to a console nobody is watching.
@@ -1038,6 +1040,13 @@ public final class Tau {
 	}
 
 	/** Whether {@code s/<name>} currently resolves for the named user's agents. */
+	/** Whether an API key is stored for {@code providerId}; true for a provider that needs none. */
+	public boolean hasApiKey(String providerId) {
+		Providers.Provider p = Providers.byId(providerId);
+		if (p == null || !p.needsApiKey()) return true;
+		return keyResolves(p.secretName());
+	}
+
 	private boolean keyResolves(String name) {
 		EmbeddedVenue v = venue;
 		Identity id = identity;
@@ -1087,20 +1096,22 @@ public final class Tau {
 			// The gods took it above, and the owner's assistant takes it when it is
 			// next opened; reconfiguring this session would point it at the
 			// assistant's id under whoever is signed in, creating it there.
-			SwingUtilities.invokeLater(() -> window.showSystemMessage("Saved: the assistant will use " + op + "."));
+			SwingUtilities.invokeLater(() -> window.showSystemMessage("Saved: the assistant will use " + Providers.shortLabel(op) + "."));
 			return;
 		}
+		// The model's name as the picker shows it ("Echo bot", "Claude Opus 5.5"), never its operation path.
+		String name = Providers.shortLabel(op);
 		Thread t = new Thread(() -> {
 			String note;
 			try {
 				// A reply in flight means agent:update is rejected (RUNNING); the
 				// session then re-applies it before the next message goes out.
 				note = c.reconfigure(effectiveChat())
-					? "Now using " + op + "."
-					: "Saved — " + op + " will be used from your next message.";
+					? "Now using " + name + "."
+					: "Saved: " + name + " will be used from your next message.";
 			} catch (Exception e) {
 				log.warn("Could not apply the model change", e);
-				note = "Saved " + op + ", but it couldn't be applied yet: " + e.getMessage();
+				note = "Saved " + name + ", but it couldn't be applied yet: " + e.getMessage();
 			}
 			String text = note;
 			SwingUtilities.invokeLater(() -> window.showSystemMessage(text));

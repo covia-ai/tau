@@ -69,6 +69,15 @@ public final class DeveloperPanel extends SettingsPage {
 
 		/** Shows what the model receives for the chat on screen (the Context tab's raw view). */
 		void showRawContext();
+
+		/** Whether the menu bar shows the Developer menu. */
+		default boolean developerMenu() {
+			return false;
+		}
+
+		/** Shows or hides the Developer menu; its commands stay in the command palette either way. */
+		default void setDeveloperMenu(boolean shown) {
+		}
 	}
 
 	private final Host host;
@@ -91,6 +100,11 @@ public final class DeveloperPanel extends SettingsPage {
 	}
 
 	private void build() {
+		group("Menu");
+		javax.swing.JCheckBox menu = new javax.swing.JCheckBox("Show the Developer menu in the menu bar", host.developerMenu());
+		menu.addActionListener(e -> host.setDeveloperMenu(menu.isSelected()));
+		addField("Developer menu", "Raw context, the dashboard, files, logs and addresses; always in the command palette", menu);
+
 		group("Venue");
 		addValueRow("Status", "Where the venue answers, and what it is bound to", venue);
 		addValueRow("Versions", null, versions);

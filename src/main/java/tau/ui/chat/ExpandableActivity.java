@@ -370,13 +370,24 @@ final class ExpandableActivity extends JPanel {
 	private static JPanel stepHeader(SessionHistory.Step s) {
 		JPanel row = Panels.row();
 		boolean home = SessionHistory.fromHome(s);
-		JLabel name = home ? Styles.classes(Labels.text(s.title()), Styles.SMALL, Styles.MONOSPACED, Styles.MUTED)
+		// A step from Home reads in words (its venue name stays on the tooltip and Copy tool name).
+		JLabel name = home ? Styles.classes(Labels.text(homeLabel(s.title())), Styles.SMALL, Styles.MUTED)
 			: Styles.classes(Labels.text(s.title()), Styles.SMALL, Styles.MONOSPACED);
+		if (home) name.setToolTipText(s.title());
 		name.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 8));
 		row.add(name);
 		// A step from Home is the venue's own, not the agent's work: tagged so, not Done.
 		row.add(home ? new tau.ui.components.StatusBadge("Home", "house", tau.ui.components.Tone.MUTED) : statusBadge(s));
 		return row;
+	}
+
+	/** A step from Home in words: what the venue handed the assistant, not the name it records it under. */
+	static String homeLabel(String venueName) {
+		if (covia.adapter.agent.ContextAssembler.PINNED_CONTEXT_TOOL.equals(venueName)) return "Pinned memory";
+		if (covia.adapter.agent.ContextAssembler.LOADED_CONTEXT_TOOL.equals(venueName)) return "Loaded context";
+		if (covia.adapter.agent.ContextAssembler.GET_JOB_RESULTS_TOOL.equals(venueName)) return "Results of earlier jobs";
+		if (covia.adapter.agent.ContextAssembler.TOOL_CALL_OUTCOME_TOOL.equals(venueName)) return "Outcome of an earlier call";
+		return venueName;
 	}
 
 	/** A step's status as a badge. */

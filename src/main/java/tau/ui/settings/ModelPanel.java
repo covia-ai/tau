@@ -40,6 +40,11 @@ public final class ModelPanel extends SettingsPage {
 
 		/** One short request to the model, with {@code apiKey} or else the stored key. Blocks: call off the event thread. */
 		KeyCheck.Result testModel(String providerId, String modelId, String apiKey);
+
+		/** Whether a key is already stored for {@code providerId}, so the field can offer to keep it. */
+		default boolean hasKey(String providerId) {
+			return false;
+		}
 	}
 
 	private final Handler handler;
@@ -48,6 +53,8 @@ public final class ModelPanel extends SettingsPage {
 	private final PressButton keyLink = Buttons.link("Get an API key →", this::openKeyPage);
 	private final KeyTest keyTest = new KeyTest(this::keyTestCall);
 
+	private boolean unsavedNote;
+	private boolean wasShowing;
 	private String baselineProvider;
 	private String baselineModel;
 	private boolean syncing;
@@ -57,13 +64,22 @@ public final class ModelPanel extends SettingsPage {
 		this.handler = handler;
 		build();
 		preselect(currentModelOp);
+		addHierarchyListener(e -> {
+			if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) == 0) return;
+			if (isShowing()) {
+				wasShowing = true;
+				onModelSelection(); // the stored key may have changed elsewhere
+			} else if (wasShowing) {
+				wasShowing = false;
+				javax.swing.SwingUtilities.invokeLater(this::offerToSaveOnLeave);
+			}
+		});
 	}
 
 	private void build() {
 		keyField.setToolTipText("The provider's API key, stored encrypted on the venue and used from the next message");
 		Styles.classes(keyField, Styles.MONOSPACED);
 		modelSelector.addSelectionListener(this::onModelSelection);
-		keyField.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Paste a new key to replace it (leave blank to keep)");
 		Documents.onChange(keyField, this::updateDirty);
 		Documents.onChange(keyField, keyTest::reset);
 
@@ -114,12 +130,17 @@ public final class ModelPanel extends SettingsPage {
 		keyField.setEnabled(needsKey);
 		keyLink.setText(keyLinkText(p.label()));
 		keyLink.setVisible(needsKey && p.consoleUrl() != null);
-		keyField.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT,
-			needsKey ? "Paste a new key to replace it (leave blank to keep)" : "No key needed for this provider");
+		keyField.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, keyPlaceholder(p, needsKey && handler.hasKey(p.id())));
 		keyTest.reset();
 		// An included model is tested by using it: the plan holds the key, not this form.
 		keyTest.setVisible(!tau.plan.IncludedModels.PROVIDER.equals(p.id()));
 		updateDirty();
+	}
+
+	/** The key field's hint: keep a stored key, paste a first one, or none needed. */
+	static String keyPlaceholder(Providers.Provider p, boolean stored) {
+		if (p.secretName() == null) return "No key needed for this provider";
+		return stored ? "A key is stored; paste a new one to replace it" : "Paste your " + p.label() + " API key";
 	}
 
 	/** The paid plan's entry in the provider list (only while the plan is on); see {@link ModelSelector#offerIncluded}. */
@@ -152,7 +173,42 @@ public final class ModelPanel extends SettingsPage {
 			|| keyField.getPassword().length > 0;
 		// Nothing to save or test while a typed model id is still empty.
 		primary.setEnabled(changed && currentModelId() != null);
+		// A different model chosen but not saved: say so, since the chat keeps the saved one until Save.
+		boolean unsavedModel = modelChanged();
+		if (unsavedModel) {
+			Providers.Model m = modelSelector.selectedModel();
+			setNote("Not saved yet: press Save to use " + ((m != null) ? m.label() : "this model") + ".", false);
+			unsavedNote = true;
+		} else if (unsavedNote) {
+			clearNote();
+			unsavedNote = false;
+		}
 		keyTest.setTestEnabled(currentModelId() != null);
+	}
+
+	/** Whether the provider or model on the form differs from the one in use. */
+	private boolean modelChanged() {
+		return currentModelId() != null && (!Objects.equals(currentProviderId(), baselineProvider)
+			|| !Objects.equals(currentModelId(), baselineModel));
+	}
+
+	/**
+	 * Leaving the page with a model chosen but not saved: asks whether to use it,
+	 * since otherwise the chat goes on with the saved one and nothing says so.
+	 * Discarding puts the form back as it was.
+	 */
+	private void offerToSaveOnLeave() {
+		if (!modelChanged() || java.awt.GraphicsEnvironment.isHeadless()) return;
+		// Only when the owner moved elsewhere in the window: not while it hides, locks or quits.
+		java.awt.Window w = javax.swing.SwingUtilities.getWindowAncestor(this);
+		if (w == null || !w.isShowing()) return;
+		Providers.Model m = modelSelector.selectedModel();
+		String name = (m != null) ? m.label() : "the model you chose";
+		boolean save = tau.ui.components.Dialogs.choose(this, "Use " + name + "?",
+			"You chose " + name + " in Settings → Models but didn't save it,\nso your chats still use the model saved before.",
+			"Save", "Discard");
+		if (save) onSave();
+		else preselect(Providers.modelOp(baselineProvider, baselineModel));
 	}
 
 	private String currentProviderId() {

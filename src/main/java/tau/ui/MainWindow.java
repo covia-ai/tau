@@ -579,6 +579,11 @@ public final class MainWindow extends JFrame {
 			public KeyCheck.Result testModel(String providerId, String modelId, String apiKey) {
 				return app.testModel(providerId, modelId, apiKey);
 			}
+
+			@Override
+			public boolean hasKey(String providerId) {
+				return app.hasApiKey(providerId);
+			}
 		}, app.currentModelOp());
 		ProfilePanel profilePanel = new ProfilePanel(new ProfilePanel.Host() {
 			@Override
@@ -1545,27 +1550,54 @@ public final class MainWindow extends JFrame {
 		if (CARD_WELCOME.equals(currentCard)) welcomePanel.focusField();
 	}
 
+	/**
+	 * About Tau: the mark, the name, what it is and which build, laid out as a
+	 * card; the technical lines (address, identity, type licences) behind Show
+	 * details, selectable for a bug report. On macOS the application menu's
+	 * About opens this too ({@link #installMacAppMenu}).
+	 */
 	private void showAbout() {
+		JPanel card = new JPanel();
+		card.setOpaque(false);
+		card.setLayout(new javax.swing.BoxLayout(card, javax.swing.BoxLayout.Y_AXIS));
+		// The character at rest when there is art for it (docs/CHARACTER.md); else the brand τ.
+		javax.swing.Icon mark = tau.ui.character.CharacterArt.get().present()
+			? new tau.ui.character.CharacterView(160, tau.ui.components.TauMark.brand(112)).asIcon()
+			: tau.ui.components.TauMark.brand(112);
+		java.util.List<JComponent> rows = new java.util.ArrayList<>();
+		rows.add(tau.ui.components.Labels.icon(mark));
+		rows.add(tau.ui.components.Labels.title(Tau.APP_NAME));
+		rows.add(tau.ui.components.Labels.muted("Your personal assistant, running privately on your own computer."));
+		rows.add(tau.ui.components.Labels.small("Version " + tau.BuildInfo.version() + " · Covia " + tau.BuildInfo.coviaVersion()));
+		int[] gaps = { 0, 12, 4, 8 };
+		for (int i = 0; i < rows.size(); i++) {
+			if (gaps[i] > 0) card.add(javax.swing.Box.createVerticalStrut(com.formdev.flatlaf.util.UIScale.scale(gaps[i])));
+			JComponent c = rows.get(i);
+			c.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
+			card.add(c);
+		}
+
 		StringBuilder sb = new StringBuilder();
-		sb.append(Tau.APP_NAME).append('\n');
-		sb.append("Your personal assistant, running privately on your own computer.\n\n");
-		sb.append("Powered by the Covia Grid, an open platform for AI agents and data.\n");
-		// Which build, so a bug report can name it.
-		sb.append("\nVersion ").append(tau.BuildInfo.version())
-			.append(" · Covia ").append(tau.BuildInfo.coviaVersion()).append('\n');
-		sb.append("\nType: Inter and Inconsolata, each under the SIL Open Font License 1.1.\n");
+		sb.append("Powered by the Covia Grid, an open platform for AI agents and data.");
 		if (identity != null) sb.append("\nYou are: ").append(identity.name());
 		if (venue != null) {
-			// The technical identity, kept for the curious — this is the "settings" surface.
 			sb.append("\nRunning locally at ").append(venue.url());
 			if (venue.did() != null) sb.append("\nIdentity: ").append(identity != null
 				? identity.userDID(venue.did()) : venue.did());
 		}
-		// The character at rest when there is art for it (docs/CHARACTER.md); else the brand τ, as before.
-		javax.swing.Icon mark = tau.ui.character.CharacterArt.get().present()
-			? new tau.ui.character.CharacterView(160, tau.ui.components.TauMark.brand(128)).asIcon()
-			: tau.ui.components.TauMark.brand(128);
-		Dialogs.info(this, "About " + Tau.APP_NAME, new SelectableText(sb.toString()).wrapAt(420), mark);
+		sb.append("\nType: Inter and Inconsolata, each under the SIL Open Font License 1.1.");
+		tau.ui.components.Reveal details = new tau.ui.components.Reveal("details",
+			new SelectableText(sb.toString()).small().wrapAt(420));
+		details.onChange(open -> {
+			java.awt.Window w = javax.swing.SwingUtilities.getWindowAncestor(details);
+			if (w != null) w.pack();
+		});
+		card.add(javax.swing.Box.createVerticalStrut(com.formdev.flatlaf.util.UIScale.scale(16)));
+		details.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
+		details.body().setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
+		card.add(details);
+		card.add(details.body());
+		Dialogs.plain(this, "About " + Tau.APP_NAME, card);
 	}
 
 
@@ -1605,6 +1637,7 @@ public final class MainWindow extends JFrame {
 		palette = new CommandPalette(commands);
 		for (Commands.Command c : commands.all()) if (c.id().equals("palette")) strip.setSearchKey(keyText(c.key()));
 		setJMenuBar(menuBar());
+		installMacAppMenu(host);
 		railCollapsedByChoice = "true".equals(app.uiPref("rail.collapsed", "false"));
 		applyShell(!"classic".equals(app.uiPref("shell", "rail")));
 		applyDensity("compact".equals(app.uiPref("density", "comfortable")));
@@ -2134,19 +2167,56 @@ public final class MainWindow extends JFrame {
 		return tau.ui.shell.Keys.text(k);
 	}
 
-	/** The menu bar, from the same registry as the palette: every shortcut shows here. */
+	/** Whether the menu bar shows the Developer menu: {@code ui.developerMenu} is "shown"; hidden by default. */
+	static final String DEVELOPER_MENU_PREF = "developerMenu";
+
+	/** Shows or hides the Developer menu, remembered on this computer. Its commands stay in the palette either way. */
+	public void setDeveloperMenu(boolean shown) {
+		app.setUiPref(DEVELOPER_MENU_PREF, shown ? HOME_STEPS_SHOWN : null);
+		setJMenuBar(menuBar());
+		JMenuBar bar = getJMenuBar();
+		if (bar != null) bar.revalidate();
+	}
+
+	/** Whether the Developer menu is shown. */
+	public boolean developerMenuShown() {
+		return HOME_STEPS_SHOWN.equals(app.uiPref(DEVELOPER_MENU_PREF, null));
+	}
+
+	/**
+	 * The menu bar, from the same registry as the palette: every shortcut shows here.
+	 * On macOS the system's own application menu, named Tau, holds About, Settings…
+	 * and Quit (through {@link #installMacAppMenu}), so there is no second Tau menu;
+	 * Lock and Hide to tray move to the foot of File. The Developer menu shows only
+	 * when it is turned on in Settings → Developer.
+	 */
 	private JMenuBar menuBar() {
 		JMenuBar bar = new JMenuBar();
+		boolean mac = tau.ui.shell.Keys.mac();
 		for (String name : ShellCommands.MENUS) {
+			if (mac && ShellCommands.TAU.equals(name)) continue;
+			if (ShellCommands.DEVELOPER.equals(name) && !developerMenuShown()) continue;
 			JMenu menu = new JMenu(name);
 			String group = null;
-			for (Commands.Command c : commands.menu(name)) {
+			List<Commands.Command> items = new java.util.ArrayList<>(commands.menu(name));
+			if (mac && ShellCommands.FILE.equals(name)) {
+				for (Commands.Command c : commands.menu(ShellCommands.TAU)) {
+					if (ShellCommands.MAC_FILE_EXTRAS.contains(c.id())) items.add(c);
+				}
+			}
+			for (Commands.Command c : items) {
 				JMenuItem item = new JMenuItem(c.name());
-				if (c.key() != null) item.setAccelerator(c.key());
+				// The system's Hide owns Cmd-H on macOS; Hide to tray keeps its place in the menu without it.
+				boolean systemOwns = mac && "hide".equals(c.id());
+				if (c.key() != null && !systemOwns) item.setAccelerator(c.key());
+				if (mac && ShellCommands.MAC_FILE_EXTRAS.contains(c.id()) && group != null && !group.equals("app")) {
+					menu.addSeparator();
+					group = "app";
+				}
 				item.setToolTipText(c.where());
 				item.addActionListener(e -> c.action().run());
 				// A rule between the destinations and the rest of View.
-				String g = c.id().startsWith("go:") ? "go" : "rest";
+				String g = c.id().startsWith("go:") ? "go" : (mac && ShellCommands.MAC_FILE_EXTRAS.contains(c.id())) ? "app" : "rest";
 				if (group != null && !group.equals(g)) menu.addSeparator();
 				group = g;
 				menu.add(item);
@@ -2154,6 +2224,35 @@ public final class MainWindow extends JFrame {
 			bar.add(menu);
 		}
 		return bar;
+	}
+
+	/**
+	 * On macOS, points the system's application menu at Tau's own About,
+	 * Settings… (Cmd-comma) and Quit (Cmd-Q, the Dock's Quit too), so the native
+	 * About panel, with the bundle's version and icon, never shows beside Tau's.
+	 * The handlers run on the event thread. Elsewhere, and where the desktop
+	 * offers none of this, nothing changes.
+	 */
+	private static void installMacAppMenu(Shell host) {
+		if (!tau.ui.shell.Keys.mac() || !java.awt.Desktop.isDesktopSupported()) return;
+		try {
+			java.awt.Desktop d = java.awt.Desktop.getDesktop();
+			if (d.isSupported(java.awt.Desktop.Action.APP_ABOUT)) {
+				d.setAboutHandler(e -> javax.swing.SwingUtilities.invokeLater(host::about));
+			}
+			if (d.isSupported(java.awt.Desktop.Action.APP_PREFERENCES)) {
+				d.setPreferencesHandler(e -> javax.swing.SwingUtilities.invokeLater(host::openSettings));
+			}
+			if (d.isSupported(java.awt.Desktop.Action.APP_QUIT_HANDLER)) {
+				// Tau quits in its own way, closing the venue and sessions, then ends the process itself.
+				d.setQuitHandler((e, response) -> {
+					response.cancelQuit();
+					javax.swing.SwingUtilities.invokeLater(host::quit);
+				});
+			}
+		} catch (RuntimeException e) {
+			// The menu still works through the registry's own commands; this is the system's polish.
+		}
 	}
 
 	/** Remembers the window's size, place and maximised state, as it stands. Event thread. */
@@ -2230,6 +2329,8 @@ public final class MainWindow extends JFrame {
 
 	/** What Settings → Developer reads and does. */
 	private final class DeveloperHost implements tau.ui.settings.DeveloperPanel.Host {
+		@Override public boolean developerMenu() { return developerMenuShown(); }
+		@Override public void setDeveloperMenu(boolean shown) { MainWindow.this.setDeveloperMenu(shown); }
 		@Override public String tauVersion() { return tau.BuildInfo.version(); }
 		@Override public String coviaVersion() { return tau.BuildInfo.coviaVersion(); }
 		@Override public String venueUrl() {
