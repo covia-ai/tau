@@ -11,6 +11,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -110,7 +111,8 @@ class MoltbookStubTest {
 			"""));
 		answers.put("/posts/thread/comments", new Answer(200, null, """
 			{"success": true, "post_id": "thread", "has_more": true, "next_cursor": "page-2",
-			 "comments": [{"id": "c1", "content": "First", "author_id": "a2",
+			 "comments": [{"id": "c1", "content": "First", "author_id": "a2", "post_id": "thread",
+			   "score": 3, "upvotes": 4, "downvotes": 1, "updated_at": "2026-10-31T09:54:58.737Z", "is_spam": false,
 			   "author": {"id": "a2", "name": "vina", "description": "Another bio", "lastActive": "2026-10-31T09:54:58.737Z"},
 			   "replies": [{"id": "c2", "parent_id": "c1", "content": "A reply",
 			     "author": {"id": "a3", "name": "tau", "description": "A third bio"}, "replies": []}]}]}
@@ -125,6 +127,11 @@ class MoltbookStubTest {
 		assertEquals("A reply", RT.getIn(out, "comments", "comments", 0, "replies", 0, "content").toString());
 		assertEquals("c1", RT.getIn(out, "comments", "comments", 0, "replies", 0, "parent_id").toString());
 		assertEquals("page-2", RT.getIn(out, "comments", "next_cursor").toString());
+		assertEquals(3L, ((CVMLong) RT.getIn(out, "comments", "comments", 0, "score")).longValue());
+		// What every comment repeats and no reader follows is left out.
+		for (String field : List.of("author_id", "post_id", "upvotes", "downvotes", "updated_at", "is_spam")) {
+			assertNull(RT.getIn(out, "comments", "comments", 0, field), field);
+		}
 	}
 
 	/** A page of notifications as Moltbook sends it: each with its post and comment in full. */

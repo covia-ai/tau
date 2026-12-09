@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicLong;
@@ -391,7 +392,7 @@ public class MoltbookAdapter extends AAdapter {
 		return get(key, path + query(query));
 	}
 
-	/** The post and its comments together, as a reader wants them: each author by name. */
+	/** The post and its comments together, as a reader wants them ({@link #asRead}). */
 	private CompletableFuture<ACell> readPost(String key, ACell input) {
 		String id = segment(requiredText(input, K_ID, MAX_ID));
 		Map<String, String> query = new LinkedHashMap<>();
@@ -400,27 +401,45 @@ public class MoltbookAdapter extends AAdapter {
 		putOptional(query, "cursor", optionalText(input, K_CURSOR, 500));
 		return get(key, "/posts/" + id).thenCompose(post ->
 			get(key, "/posts/" + id + "/comments" + query(query)).thenApply(comments ->
-				Maps.of(K_POST, authorsByName(post), K_COMMENTS, authorsByName(comments))));
+				Maps.of(K_POST, asRead(post), K_COMMENTS, asRead(comments))));
 	}
 
 	/**
-	 * Moltbook's answer with every {@code author} cut to its name. Moltbook
-	 * puts the author's whole profile — bio, counts, timestamps — on the post
-	 * and on every comment and reply, a quarter of a busy thread spent
-	 * repeating the same few profiles; who said it is all a reader needs.
+	 * Fields Moltbook puts on a post and on every comment and reply that a
+	 * reader does not follow the thread by: the author's id beside the
+	 * author's name, the vote split beside the score, the edit time, the post
+	 * id every comment repeats, moderation flags and ranking internals. On a
+	 * busy thread they are a third of the answer, reread on every later turn.
 	 */
-	private static ACell authorsByName(ACell cell) {
-		if (cell instanceof AVector<?> v) return v.map(MoltbookAdapter::authorsByName);
+	private static final Set<AString> UNREAD_FIELDS = Set.of(
+		Strings.intern("author_id"), Strings.intern("updated_at"), Strings.intern("upvotes"),
+		Strings.intern("downvotes"), Strings.intern("post_id"), Strings.intern("depth"),
+		Strings.intern("reply_count"), Strings.intern("verification_status"), Strings.intern("is_spam"),
+		Strings.intern("hot_score"));
+
+	/**
+	 * Moltbook's answer as a reader wants it: every {@code author} cut to its
+	 * name, and the {@link #UNREAD_FIELDS} left out. Moltbook puts the
+	 * author's whole profile — bio, counts, timestamps — on the post and on
+	 * every comment and reply, repeating the same few profiles; who said it is
+	 * all a reader needs. Content, ids, parents, score, time and replies stay.
+	 */
+	private static ACell asRead(ACell cell) {
+		if (cell instanceof AVector<?> v) return v.map(MoltbookAdapter::asRead);
 		if (!(cell instanceof AMap<?, ?> m)) return cell;
 		@SuppressWarnings("unchecked")
 		AMap<ACell, ACell> map = (AMap<ACell, ACell>) m;
 		AMap<ACell, ACell> out = map;
 		for (long i = 0; i < map.count(); i++) {
 			MapEntry<ACell, ACell> e = map.entryAt(i);
+			if (UNREAD_FIELDS.contains(e.getKey())) {
+				out = out.dissoc(e.getKey());
+				continue;
+			}
 			ACell value = e.getValue();
 			ACell trimmed = (K_AUTHOR.equals(e.getKey()) && value instanceof AMap)
 				? Maps.of(K_NAME, RT.getIn(value, K_NAME))
-				: authorsByName(value);
+				: asRead(value);
 			if (trimmed != value) out = out.assoc(e.getKey(), trimmed);
 		}
 		return out;
