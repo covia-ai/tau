@@ -200,6 +200,7 @@ public final class Tau {
 		this.configPath = configPath;
 		this.signIn = StartAtSignIn.forThisProcess(configPath);
 		this.prefs = prefs;
+		tau.plan.IncludedModels.configure(config.plan());
 	}
 
 	/**
@@ -237,6 +238,8 @@ public final class Tau {
 		// macOS: the menu bar at the top of the screen, named for the app. Before any AWT class loads.
 		System.setProperty("apple.laf.useScreenMenuBar", "true");
 		System.setProperty("apple.awt.application.name", APP_NAME);
+		// The tray's black τ is a template image, tinted by the menu bar for light or dark (JDK-8252015).
+		System.setProperty("apple.awt.enableTemplateImages", "true");
 		configureLogging(path.getParent());
 		// Threads' uncaught exceptions — the event thread's included — go to the
 		// log file, not only to a console nobody is watching.
@@ -1037,6 +1040,13 @@ public final class Tau {
 	}
 
 	/** Whether {@code s/<name>} currently resolves for the named user's agents. */
+	/** Whether an API key is stored for {@code providerId}; true for a provider that needs none. */
+	public boolean hasApiKey(String providerId) {
+		Providers.Provider p = Providers.byId(providerId);
+		if (p == null || !p.needsApiKey()) return true;
+		return keyResolves(p.secretName());
+	}
+
 	private boolean keyResolves(String name) {
 		EmbeddedVenue v = venue;
 		Identity id = identity;
@@ -1086,20 +1096,22 @@ public final class Tau {
 			// The gods took it above, and the owner's assistant takes it when it is
 			// next opened; reconfiguring this session would point it at the
 			// assistant's id under whoever is signed in, creating it there.
-			SwingUtilities.invokeLater(() -> window.showSystemMessage("Saved: the assistant will use " + op + "."));
+			SwingUtilities.invokeLater(() -> window.showSystemMessage("Saved: the assistant will use " + Providers.shortLabel(op) + "."));
 			return;
 		}
+		// The model's name as the picker shows it ("Echo bot", "Claude Opus 5.5"), never its operation path.
+		String name = Providers.shortLabel(op);
 		Thread t = new Thread(() -> {
 			String note;
 			try {
 				// A reply in flight means agent:update is rejected (RUNNING); the
 				// session then re-applies it before the next message goes out.
 				note = c.reconfigure(effectiveChat())
-					? "Now using " + op + "."
-					: "Saved — " + op + " will be used from your next message.";
+					? "Now using " + name + "."
+					: "Saved: " + name + " will be used from your next message.";
 			} catch (Exception e) {
 				log.warn("Could not apply the model change", e);
-				note = "Saved " + op + ", but it couldn't be applied yet: " + e.getMessage();
+				note = "Saved " + name + ", but it couldn't be applied yet: " + e.getMessage();
 			}
 			String text = note;
 			SwingUtilities.invokeLater(() -> window.showSystemMessage(text));
@@ -1764,6 +1776,23 @@ public final class Tau {
 		}
 		rows.sort(java.util.Comparator.comparingLong(tau.ui.settings.AccessPanel.Row::created).reversed());
 		return rows;
+	}
+
+	/**
+	 * Each named token's tools and permissions by name, for the reach map.
+	 * A token accepted beyond the MCP endpoint maps to null: its reach is
+	 * whatever its permissions allow there, drawn as one line.
+	 */
+	public java.util.Map<String, Tokens.Scope> tokenScopes() {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null) return java.util.Map.of();
+		java.util.Map<String, Tokens.Scope> out = new java.util.HashMap<>();
+		for (covia.adapter.token.AccessToken token : new Tokens(v.engine(), Strings.create(id.userDID(v.did()))).list()) {
+			Tokens.Scope scope = Tokens.scope(token);
+			out.put(token.name().toString(), scope);
+		}
+		return out;
 	}
 
 	/** The acting principal's workspace, for Settings → Skill feedback to follow; null before the venue is up. */
@@ -2651,8 +2680,7 @@ public final class Tau {
 		if (aid.equals(config.chat().agentId())) {
 			return new AppConfig.Chat(aid, base.operation(), base.llmOperation(), config.systemPromptFor(displayNameFor(aid)));
 		}
-		String persona = "You are " + displayNameFor(aid) + ", a private personal AI assistant running on the user's "
-			+ "own computer. Be genuinely helpful, warm, and concise.";
+		String persona = tau.model.Persona.agent(displayNameFor(aid));
 		return new AppConfig.Chat(aid, base.operation(), base.llmOperation(), persona);
 	}
 
@@ -2776,6 +2804,72 @@ public final class Tau {
 	private static void invokeOp(Venue client, String operation, AMap<AString, ACell> input) throws Exception {
 		Job job = client.invoke(operation, input).get(30, TimeUnit.SECONDS);
 		job.future().get(30, TimeUnit.SECONDS);
+	}
+
+	// ------------------------------------------------------------------
+	// Paid plan (config.json "plan"; nothing here runs while it is off)
+	// ------------------------------------------------------------------
+
+	private volatile tau.plan.PlanState planState;
+
+	/**
+	 * This Home's plan, or null while the plan is off or the Home is locked.
+	 * Signs as the user's Agent ID with the venue key; keeps the plan key in
+	 * the user's encrypted secrets.
+	 */
+	public tau.plan.PlanState planState() {
+		tau.plan.PlanSettings settings = config.plan();
+		if (!settings.enabled()) return null;
+		tau.plan.PlanState s = planState;
+		if (s != null) return s;
+		synchronized (this) {
+			if (planState != null) return planState;
+			EmbeddedVenue v = venue;
+			Identity id = identity;
+			String seed = venueSeedHex;
+			if (v == null || id == null || seed == null) return null;
+			convex.core.crypto.AKeyPair kp = convex.core.crypto.AKeyPair.create(convex.core.data.Blob.fromHex(seed.trim()));
+			String userDid = id.userDID(v.did());
+			tau.plan.PlanClient client = new tau.plan.PlanClient(settings, new tau.plan.PlanClient.Signer() {
+				public String userDid() {
+					return userDid;
+				}
+
+				public convex.core.crypto.AKeyPair keyPair() {
+					return kp;
+				}
+			});
+			tau.plan.PlanState.Keys keys = new tau.plan.PlanState.Keys() {
+				public String read() {
+					try {
+						String k = v.engine().resolveSecret(tau.plan.IncludedModels.KEY_REF,
+							RequestContext.of(Strings.create(userDid)));
+						return (k == null || k.isBlank()) ? null : k;
+					} catch (Exception e) {
+						return null;
+					}
+				}
+
+				public boolean store(String planKey) {
+					return storeSecret(tau.plan.PlanState.KEY_SECRET, planKey);
+				}
+
+				public void delete() {
+					deleteSecret(tau.plan.PlanState.KEY_SECRET);
+				}
+			};
+			tau.plan.PlanState.Cache cache = new tau.plan.PlanState.Cache() {
+				public String get(String key) {
+					return prefs.getString(key, null);
+				}
+
+				public void set(String key, String value) {
+					prefs.setString(key, value);
+				}
+			};
+			planState = new tau.plan.PlanState(settings, client, keys, cache);
+			return planState;
+		}
 	}
 
 	public AppConfig config() {

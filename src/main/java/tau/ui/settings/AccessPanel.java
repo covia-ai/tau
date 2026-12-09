@@ -80,6 +80,24 @@ public final class AccessPanel extends SettingsPage {
 			return false;
 		}
 
+		/**
+		 * Each named token's tools and permissions, by name, for the reach
+		 * map; a token accepted beyond the MCP endpoint maps to null.
+		 */
+		default java.util.Map<String, Tokens.Scope> tokenScopes() {
+			return java.util.Map.of();
+		}
+
+		/** Where the page remembers whether its reach map was left open; nothing by default. */
+		default tau.ui.components.Reveal.Memory memory() {
+			return tau.ui.components.Reveal.Memory.NONE;
+		}
+
+		/** One of your agents' display names, by its id. */
+		default String agentName(String id) {
+			return id;
+		}
+
 		/** Opens the Rooms screen. */
 		default void openRooms() {
 		}
@@ -164,6 +182,14 @@ public final class AccessPanel extends SettingsPage {
 	private static final String MASK = "••••••••••••";
 
 	private final Host host;
+	/** What the named tokens reach, above their list. */
+	private final tau.ui.orbit.ReachMap reachMap = new tau.ui.orbit.ReachMap();
+	/** The quiet row that shows or hides the map: closed until opened, and remembered. */
+	private final tau.ui.components.Reveal reach = new tau.ui.components.Reveal("reach", reachMap);
+	/** The row and the map together, shown only while there are named tokens to draw. */
+	private final JPanel reachSection = tau.ui.components.Panels.column();
+	/** Each listed token's name label, so the map and the list mark the same token. */
+	private final java.util.Map<String, JLabel> rowLabels = new java.util.HashMap<>();
 	private final JPanel tokenList = new JPanel(new MigLayout(
 		"insets 0, fillx, wrap 6, gapy 4", "[grow 25,fill]12[grow 75,fill]8[]2[]6[]4[]", ""));
 	private final JComboBox<Kind> kind = new JComboBox<>(Kind.values());
@@ -220,6 +246,13 @@ public final class AccessPanel extends SettingsPage {
 		buildConnect();
 		tokenList.setOpaque(false);
 		group("Named tokens");
+		reachMap.onSelect(this::markRow);
+		reach.setToolTipText("What each named token's tools may reach");
+		reach.remembered(host.memory(), "access.reach");
+		reachSection.add(reach);
+		reachSection.add(reach.body());
+		reachSection.setVisible(false);
+		addSpan(reachSection);
 		addSpan(tokenList);
 
 		group("New access");
@@ -564,27 +597,81 @@ public final class AccessPanel extends SettingsPage {
 	}
 
 	private void reload() {
-		new SwingWorker<List<Row>, Void>() {
+		new SwingWorker<Object[], Void>() {
 			@Override
-			protected List<Row> doInBackground() {
-				return host.tokens();
+			protected Object[] doInBackground() {
+				List<Row> rows = host.tokens();
+				java.util.Map<String, Tokens.Scope> scopes = rows.isEmpty() ? java.util.Map.of() : host.tokenScopes();
+				return new Object[] { rows, reachModel(rows, scopes, host::agentName) };
 			}
 
 			@Override
+			@SuppressWarnings("unchecked")
 			protected void done() {
 				try {
-					show(get());
+					Object[] got = get();
+					show((List<Row>) got[0]);
+					reachMap.setModel((tau.ui.orbit.ReachMap.Model) got[1]);
 				} catch (Exception e) {
 					show(List.of());
+					reachMap.setModel(tau.ui.orbit.ReachMap.Model.EMPTY);
 				}
+				reachSection.setVisible(!reachMap.model().tokens().isEmpty());
+				markRow(reachMap.marked());
 			}
 		}.execute();
+	}
+
+	/**
+	 * The reach map for the named tokens listed: each token's lines from its
+	 * own tools and permissions alone. A token accepted beyond the MCP
+	 * endpoint has one solid line, to "Beyond MCP"; a token with nothing
+	 * known about it is left off, never drawn with no lines. Only the named
+	 * tokens are drawn; a login is never kept, so it is never among them.
+	 */
+	static tau.ui.orbit.ReachMap.Model reachModel(List<Row> rows, java.util.Map<String, Tokens.Scope> scopes,
+			java.util.function.Function<String, String> agentName) {
+		List<tau.ui.orbit.ReachMap.Token> tokens = new java.util.ArrayList<>();
+		for (Row r : rows) {
+			if (!scopes.containsKey(r.name())) continue;
+			Tokens.Scope scope = scopes.get(r.name());
+			List<tau.ui.orbit.ReachMap.Line> lines = (scope == null) ? tau.ui.orbit.ReachMap.beyond()
+				: tau.ui.orbit.ReachMap.reach(scope, agentName);
+			if (lines.isEmpty()) continue;
+			tokens.add(new tau.ui.orbit.ReachMap.Token(r.name(), r.expires(), lines));
+		}
+		return tau.ui.orbit.ReachMap.Model.of(tokens);
+	}
+
+	/** Marks token {@code name}'s row, a token chosen in the map, and brings it into view. */
+	private void markRow(String name) {
+		for (java.util.Map.Entry<String, JLabel> e : rowLabels.entrySet()) {
+			boolean on = e.getKey().equals(name);
+			Styles.classes(e.getValue(), Styles.MONOSPACED, on ? Styles.STRONG : Styles.MONOSPACED);
+			if (on) e.getValue().scrollRectToVisible(new java.awt.Rectangle(0, 0, e.getValue().getWidth(), e.getValue().getHeight() * 3));
+		}
+	}
+
+	/** The reach map, for tests. */
+	tau.ui.orbit.ReachMap reachMap() {
+		return reachMap;
+	}
+
+	/** The row that shows or hides the reach map, for tests and captures. */
+	public tau.ui.components.Reveal reach() {
+		return reach;
+	}
+
+	/** Whether the row and its map are on the page at all: only with named tokens to draw. For tests. */
+	boolean reachOffered() {
+		return reachSection.isVisible();
 	}
 
 	private void show(List<Row> tokens) {
 		version++;
 		listed = tokens.stream().map(Row::name).collect(java.util.stream.Collectors.toSet());
 		tokenList.removeAll();
+		rowLabels.clear();
 		if (tokens.isEmpty()) {
 			tokenList.add(Labels.small("No named tokens yet: make one below, under New access."), "span 6");
 		} else {
@@ -596,6 +683,15 @@ public final class AccessPanel extends SettingsPage {
 
 	private void addRow(Row row) {
 		JLabel label = Styles.classes(new JLabel(row.name()), Styles.MONOSPACED);
+		rowLabels.put(row.name(), label);
+		label.setToolTipText("Mark its reach in the map, when the map is shown");
+		label.addMouseListener(new java.awt.event.MouseAdapter() {
+			@Override
+			public void mouseClicked(java.awt.event.MouseEvent e) {
+				reachMap.setMarked(row.name());
+				markRow(row.name());
+			}
+		});
 		boolean expired = row.expired(System.currentTimeMillis());
 		JLabel details = Labels.small(row.scope() + " · made " + Times.absolute(row.created()) + " by " + row.madeBy()
 			+ " · " + (row.expires() == null ? "until revoked"
@@ -666,7 +762,8 @@ public final class AccessPanel extends SettingsPage {
 		tokenList.add(revoke);
 		if (host.reachesRooms(row.name())) {
 			tokenList.add(details, "span 6, split 2, gaptop 0, gapbottom 8, wmin 0");
-			tokenList.add(Buttons.link("Open Rooms", host::openRooms), "gapbottom 8, growx 0");
+			// The link keeps its whole width; the line beside it gives way.
+			tokenList.add(Buttons.link("Open Rooms", host::openRooms), "gapbottom 8, growx 0, wmin pref");
 		} else {
 			tokenList.add(details, "span 6, gaptop 0, gapbottom 8, wmin 0");
 		}

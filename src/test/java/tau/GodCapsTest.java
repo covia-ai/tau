@@ -7,12 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
 
 import convex.core.data.ACell;
 import convex.core.data.AMap;
@@ -32,21 +34,33 @@ import covia.venue.RequestContext;
  * Each god calls what its caps cover directly and Covia refuses the rest,
  * whatever tool it holds: the god's caps are the boundary, not its tools or a
  * bridge.
+ *
+ * <p>The class runs on a venue of its own. It checks venue-wide answers, such
+ * as every user the venue holds, and other classes delete their own users on
+ * the shared venue while it runs. Covia's user list reads each account and
+ * then its record, so a user deleted between the two fails the whole list
+ * ("User account has been deleted"). On its own venue nothing else creates or
+ * deletes a user, so each answer depends only on this class.</p>
  */
 class GodCapsTest {
 
 	private static final long TIMEOUT_SECONDS = 30;
 	private static final String TASK_LLM = "v/test/ops/taskllm";
 
-	@RegisterExtension
-	static final SharedVenue shared = new SharedVenue();
+	@TempDir
+	static Path home;
 
 	private static EmbeddedVenue venue;
 
 	@BeforeAll
 	static void boot() throws Exception {
-		venue = shared.venue();
+		venue = EmbeddedVenue.launch(SharedVenue.config(home));
 		Gods.ensureAll(venue, TASK_LLM);
+	}
+
+	@AfterAll
+	static void stop() {
+		if (venue != null) venue.close();
 	}
 
 	@Test
@@ -58,15 +72,18 @@ class GodCapsTest {
 	}
 
 	@Test
-	void odinRegistersUsersButNeitherDeletesThemNorAddsTheirSignInsHimself() throws Exception {
+	void odinNeitherRegistersDeletesNorAddsSignInsForUsersHimself() throws Exception {
 		AString made = Strings.create(venue.did() + ":u:caps-made");
-		done(Odin.GOD, "v/ops/user/create", Maps.of(Fields.DID, made));
-		assertNotNull(venue.engine().getVenueState().users().user(made), "registered");
+		denied(Odin.GOD, "v/ops/user/create", Maps.of(Fields.DID, made));
+		assertNull(venue.engine().getVenueState().users().user(made), "his caps register no one: his bridge asks the owner first");
+		venue.operator().invoke("v/ops/user/create", Maps.of(Fields.DID, made)).get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+			.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		assertNotNull(venue.engine().getVenueState().users().user(made), "registered by the operator");
 		denied(Odin.GOD, "v/ops/user/delete", Maps.of(Fields.DID, made));
 		assertFalse(venue.engine().getVenueState().users().isDeleted(made), "Covia keeps the account from his caps");
 		assertFalse(venue.engine().hasVenueAuthority(GodContexts.of(venue, Odin.AGENT_ID), "users",
 			Abilities.ADMIN_USER_AUTH_ADD), "nor may he add a way to sign in as someone");
-		assertTrue(venue.engine().hasVenueAuthority(GodContexts.of(venue, Odin.AGENT_ID), "users",
+		assertFalse(venue.engine().hasVenueAuthority(GodContexts.of(venue, Odin.AGENT_ID), "users",
 			Abilities.ADMIN_USER_CREATE), "as Covia judges his caps");
 
 		AString other = Strings.create(venue.did() + ":u:caps-thor");

@@ -45,6 +45,7 @@ class ReachabilityTest {
 	@Test
 	void chatsListAndAgentsColumn() {
 		assertRuns("toggle-chats", "toggleChatsList");
+		assertRuns("toggle-home-steps", "toggleHomeSteps");
 		assertKey("toggle-chats", KeyEvent.VK_BACK_SLASH);
 		assertRuns("go:agents", "go AGENTS");
 		assertPalette("Sessions", "toggle-chats");
@@ -187,6 +188,39 @@ class ReachabilityTest {
 	}
 
 	@Test
+	void withYouRowsAreReachableByKeyboardAndNamedForScreenReaders() {
+		List<String> opened = new ArrayList<>();
+		Rail rail = new Rail(new Rail.Host() {
+			@Override public void go(Destination d) { opened.add("go " + d.name()); }
+			@Override public void openSettings() { }
+			@Override public void fillIdentityMenu(JPopupMenu menu) { }
+			@Override public void openAgent(String id) { opened.add("open " + id); }
+		});
+		assertTrue(rail.withYouRows().isEmpty(), "nothing to show, no rows");
+		List<tau.model.AgentRef> agents = new ArrayList<>(List.of(new tau.model.AgentRef("tau", "Tau")));
+		java.util.Map<String, String> states = new java.util.HashMap<>();
+		for (int i = 0; i < 6; i++) {
+			agents.add(new tau.model.AgentRef("a" + i, "scout " + i));
+			states.put("a" + i, "RUNNING");
+		}
+		rail.setWithYou(WithYou.of("did:key:z6MkOwner", "tau", agents, states, List.of()));
+		assertEquals(WithYou.MAX, rail.withYouRows().size());
+		for (javax.swing.JButton row : rail.withYouRows()) {
+			assertTrue(row.isFocusable(), "a row takes keyboard focus");
+		}
+		assertEquals("scout 0, at work", rail.withYouRows().get(1).getAccessibleContext().getAccessibleName());
+		rail.withYouRows().get(1).doClick();
+		assertEquals("open a0", opened.get(opened.size() - 1));
+		assertTrue(rail.withYouMore().getText().contains("2 more"));
+		rail.withYouMore().doClick();
+		assertEquals("go AGENTS", opened.get(opened.size() - 1));
+		// Collapsed, the rows are a stack of nodes, each still named.
+		rail.setCollapsed(true);
+		assertEquals("scout 0, at work", rail.withYouRows().get(1).getToolTipText());
+		assertEquals("scout 0, at work", rail.withYouRows().get(1).getAccessibleContext().getAccessibleName());
+	}
+
+	@Test
 	void theSidebarHasEveryDestinationAndSettings() {
 		List<String> went = new ArrayList<>();
 		Rail rail = new Rail(new Rail.Host() {
@@ -276,6 +310,7 @@ class ReachabilityTest {
 		@Override public void openPalette() { calls.add("openPalette"); }
 		@Override public void toggleRail() { calls.add("toggleRail"); }
 		@Override public void toggleChatsList() { calls.add("toggleChatsList"); }
+		@Override public void toggleHomeSteps() { calls.add("toggleHomeSteps"); }
 		@Override public void setDensity(boolean compact) { calls.add("setDensity " + compact); }
 		@Override public void setMode(boolean dark) { calls.add("setMode " + dark); }
 		@Override public void matchSystem() { calls.add("matchSystem"); }

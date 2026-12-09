@@ -1,65 +1,84 @@
 package tau.ui;
 
 import java.awt.Color;
+import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.Image;
+import java.awt.LinearGradientPaint;
 import java.awt.RenderingHints;
 import java.awt.Shape;
+import java.awt.font.FontRenderContext;
+import java.awt.font.GlyphVector;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Area;
 import java.awt.geom.Ellipse2D;
-import java.awt.geom.Path2D;
+import java.awt.geom.Rectangle2D;
+import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
+import java.io.InputStream;
 import java.util.Arrays;
 import java.util.List;
 
 /**
- * The Tau mark, painted at whatever size is asked for: a Covia-purple
- * moon with its bright phase illuminated from the upper right. The terminator
- * joins opposite points on the moon's circumference, so it spans a true
- * diameter as parallel illumination must. Painted rather than shipped as a
- * binary, so it is headless-safe and crisp at every tray and title-bar size.
+ * Tau's icon, painted at whatever size is asked for: the τ as the app draws it
+ * (Inter Bold, in the τ gradient, as {@code TauMark.brand} paints it) on a navy
+ * tile. Painted rather than shipped as a binary, so it is headless-safe and crisp
+ * at every tray, title-bar and Dock size.
  *
- * <p>For use outside the app the same mark is checked in under
- * {@code src/main/resources/icons/tau/}: {@code tau.svg} with this
- * geometry in a 100-unit box, and PNGs rendered by this painter at 16–1024 px.
- * Change the geometry here and regenerate them (and the SVG's path) together.
+ * <p>Two forms. The {@linkplain #icon app icon} is the tile, for the Dock, the
+ * taskbar, window title bars and the installers. The {@linkplain #template
+ * template} is the bare τ in black, for the macOS menu bar, where the system
+ * tints a black-and-alpha image to suit a light or dark bar; a template says
+ * "something waits" by shape alone, with a dot cut free of the τ.
+ *
+ * <p>For use outside the app the same icon is checked in under
+ * {@code src/main/resources/icons/tau/}: {@code tau-<size>.png} at 16 to 1024 px,
+ * from which {@code packaging/package.sh} builds the {@code .icns} and {@code .ico},
+ * and {@code tau.svg}. Change the drawing here and regenerate them together with
+ * {@code packaging/IconExport.java}.
  */
 public final class Icons {
 
-	/** Covia primary purple (brand colour). */
-	public static final Color COVIA_PURPLE = new Color(0x6B, 0x46, 0xC1);
-	/** The tau. */
-	public static final Color BRIGHT = new Color(0xFF, 0xC8, 0x3D);
+	/** The tile's navy, as the logo pack's app icon has it. */
+	public static final Color NAVY = new Color(0x1E, 0x26, 0x42);
 	/** The dot that says something is waiting. */
 	public static final Color WAITING = new Color(0xE5, 0x48, 0x4D);
+	/** The τ gradient, left to right, as {@code TauMark} paints it. */
+	static final Color[] GRADIENT = { new Color(0x72C0FD), new Color(0x7FB3FD), new Color(0x8D99FC),
+		new Color(0x9D84FC), new Color(0xA975FA), new Color(0xB070FC) };
 
 	private static final int[] APP_SIZES = { 16, 20, 24, 32, 48, 64, 128, 256 };
-	/** Standard cubic approximation of one quarter of a circle. */
-	private static final double KAPPA = 0.5522847498307936;
-	/** Terminator curvature as a fraction of the moon radius. */
-	private static final double PHASE = 0.28;
-	/** Rotate the illuminated phase so light arrives from the upper right. */
-	private static final double LIGHT_ANGLE = -Math.PI / 4.0;
+	/** From this size up the tile sits on the macOS icon grid, with room around it; below, it fills the square. */
+	private static final int GRID_FROM = 128;
+	/** The tile's inset on the grid: 100 of 1024 a side, as the logo pack's macOS icon. */
+	private static final double GRID_INSET = 100 / 1024.0;
+	/** The tile's corner radius as a fraction of its side. */
+	private static final double CORNER = 0.225;
+	/** The τ's height as a fraction of the tile's side, and of the template's square. */
+	private static final double GLYPH_ON_TILE = 0.56, GLYPH_ALONE = 0.86;
+
+	private static final Font FONT = loadFont();
 
 	private Icons() {
 	}
 
-	/** Paints the mark at {@code size} pixels square. */
+	/** The app icon at {@code size} pixels square: the gradient τ on the navy tile. */
 	public static Image icon(int size) {
 		BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D g = img.createGraphics();
 		try {
-			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-			g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-
-			float pad = Math.max(1f, size * 0.04f);
-			Ellipse2D disc = new Ellipse2D.Float(pad, pad, size - 2 * pad, size - 2 * pad);
-			g.setColor(COVIA_PURPLE);
-			g.fill(disc);
-
-			g.setColor(BRIGHT);
-			g.fill(brightPhase(size, pad));
+			hints(g);
+			double inset = size >= GRID_FROM ? size * GRID_INSET : Math.max(0.5, size * 0.03);
+			double side = size - 2 * inset;
+			g.setColor(NAVY);
+			g.fill(new RoundRectangle2D.Double(inset, inset, side, side, side * CORNER * 2, side * CORNER * 2));
+			Shape tau = glyph(side * GLYPH_ON_TILE, inset, inset, side);
+			Rectangle2D b = tau.getBounds2D();
+			float[] stops = new float[GRADIENT.length];
+			for (int i = 0; i < stops.length; i++) stops[i] = i / (float) (stops.length - 1);
+			g.setPaint(new LinearGradientPaint((float) b.getMinX(), (float) b.getMinY(), (float) b.getMaxX(),
+				(float) b.getMaxY(), stops, GRADIENT));
+			g.fill(tau);
 		} finally {
 			g.dispose();
 		}
@@ -67,22 +86,20 @@ public final class Icons {
 	}
 
 	/**
-	 * The mark with a dot at its upper right, as a tray icon shows that
+	 * The app icon with a dot at its upper right, as a tray icon shows that
 	 * something waits for the owner: red, ringed in white so it reads on the
-	 * bright phase and on a dark taskbar alike.
+	 * tile and on a light or dark taskbar alike.
 	 */
 	public static Image marked(int size) {
 		BufferedImage img = (BufferedImage) icon(size);
 		Graphics2D g = img.createGraphics();
 		try {
-			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			float d = Math.max(5f, size * 0.44f);
-			float ring = Math.max(1f, size * 0.06f);
-			float x = size - d, y = 0;
+			hints(g);
+			Ellipse2D[] dot = dot(size);
 			g.setColor(Color.WHITE);
-			g.fill(new Ellipse2D.Float(x, y, d, d));
+			g.fill(dot[0]);
 			g.setColor(WAITING);
-			g.fill(new Ellipse2D.Float(x + ring, y + ring, d - 2 * ring, d - 2 * ring));
+			g.fill(dot[1]);
 		} finally {
 			g.dispose();
 		}
@@ -90,38 +107,73 @@ public final class Icons {
 	}
 
 	/**
-	 * The illuminated region in local moon coordinates, then rotated towards the
-	 * light source. Both the outer limb and elliptical terminator run between the
-	 * same two antipodal points; the visible light therefore spans the moon's
-	 * complete diameter instead of looking like a smaller circle laid over it.
+	 * The macOS menu-bar form at {@code size} pixels square: the τ in black on
+	 * transparent, which the system tints. With {@code waiting} a dot sits at the
+	 * upper right, cut free of the τ so it reads by shape, since a template has
+	 * no colour of its own.
 	 */
-	static Shape brightPhase(int size, float pad) {
-		double radius = (size - 2.0 * pad) / 2.0;
-		double cx = size / 2.0;
-		double cy = size / 2.0;
-		double inner = radius * PHASE;
-
-		Path2D.Double phase = new Path2D.Double();
-		phase.moveTo(cx, cy - radius);
-		// Illuminated outer semicircle: top -> right -> bottom.
-		phase.curveTo(cx + KAPPA * radius, cy - radius,
-			cx + radius, cy - KAPPA * radius, cx + radius, cy);
-		phase.curveTo(cx + radius, cy + KAPPA * radius,
-			cx + KAPPA * radius, cy + radius, cx, cy + radius);
-		// Elliptical terminator: bottom -> centre-right -> top. Its major axis is
-		// exactly the moon diameter, which is the parallel-light invariant.
-		phase.curveTo(cx + KAPPA * inner, cy + radius,
-			cx + inner, cy + KAPPA * radius, cx + inner, cy);
-		phase.curveTo(cx + inner, cy - KAPPA * radius,
-			cx + KAPPA * inner, cy - radius, cx, cy - radius);
-		phase.closePath();
-
-		return AffineTransform.getRotateInstance(LIGHT_ANGLE, cx, cy)
-			.createTransformedShape(phase);
+	public static Image template(int size, boolean waiting) {
+		BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = img.createGraphics();
+		try {
+			hints(g);
+			Area tau = new Area(glyph(size * GLYPH_ALONE, 0, 0, size));
+			if (waiting) {
+				Ellipse2D[] dot = dot(size);
+				tau.subtract(new Area(dot[0]));
+				tau.add(new Area(dot[1]));
+			}
+			g.setColor(Color.BLACK);
+			g.fill(tau);
+		} finally {
+			g.dispose();
+		}
+		return img;
 	}
 
-	/** The mark at every size a window manager might ask for. */
+	/** The app icon at every size a window manager might ask for. */
 	public static List<Image> appIcons() {
 		return Arrays.stream(APP_SIZES).mapToObj(Icons::icon).toList();
+	}
+
+	/**
+	 * The τ's outline, {@code height} tall on its own ink, centred in the square
+	 * at ({@code x}, {@code y}) with side {@code side}.
+	 */
+	public static Shape glyph(double height, double x, double y, double side) {
+		FontRenderContext frc = new FontRenderContext(null, true, true);
+		GlyphVector gv = FONT.deriveFont(100f).createGlyphVector(frc, "τ");
+		Shape outline = gv.getOutline();
+		Rectangle2D b = outline.getBounds2D();
+		double scale = height / b.getHeight();
+		AffineTransform at = new AffineTransform();
+		at.translate(x + (side - b.getWidth() * scale) / 2, y + (side - b.getHeight() * scale) / 2);
+		at.scale(scale, scale);
+		at.translate(-b.getX(), -b.getY());
+		return at.createTransformedShape(outline);
+	}
+
+	/** The waiting dot at the upper right: its ring, then its fill inside the ring. */
+	private static Ellipse2D[] dot(int size) {
+		double d = Math.max(5, size * 0.44), ring = Math.max(1, size * 0.07);
+		double x = size - d;
+		return new Ellipse2D[] { new Ellipse2D.Double(x, 0, d, d),
+			new Ellipse2D.Double(x + ring, ring, d - 2 * ring, d - 2 * ring) };
+	}
+
+	private static void hints(Graphics2D g) {
+		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+		g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+	}
+
+	/** The bundled Inter Bold, so the τ is the same on every computer; a bold sans if it can't be read. */
+	private static Font loadFont() {
+		try (InputStream in = Icons.class.getResourceAsStream("/fonts/inter/Inter-Bold.ttf")) {
+			if (in != null) return Font.createFont(Font.TRUETYPE_FONT, in);
+		} catch (Exception e) {
+			// fall through to the logical font
+		}
+		return new Font(Font.SANS_SERIF, Font.BOLD, 100);
 	}
 }

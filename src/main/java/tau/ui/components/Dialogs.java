@@ -67,6 +67,11 @@ public final class Dialogs {
 	}
 
 	/** Information with the app's own icon in place of the platform's. */
+	/** A message with no stock icon, for content that carries its own mark (About). */
+	public static void plain(Component parent, String title, Object message) {
+		JOptionPane.showMessageDialog(parent, message, title, JOptionPane.PLAIN_MESSAGE);
+	}
+
 	public static void info(Component parent, String title, Object message, Icon icon) {
 		JOptionPane.showMessageDialog(parent, message, title, JOptionPane.INFORMATION_MESSAGE, icon);
 	}

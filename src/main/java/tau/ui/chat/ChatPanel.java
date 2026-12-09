@@ -106,6 +106,11 @@ public final class ChatPanel extends JPanel {
 		default String storeNewSecret(String name, String value) {
 			return null;
 		}
+
+		/** Where the agents row remembers whether it was left open; nothing by default. */
+		default tau.ui.components.Reveal.Memory memory() {
+			return tau.ui.components.Reveal.Memory.NONE;
+		}
 	}
 
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ChatPanel.class);
@@ -151,6 +156,37 @@ public final class ChatPanel extends JPanel {
 	private Host host;
 
 	private final List<SessionHistory.Item> displayed = new ArrayList<>();
+	/** The agents Tau asked for help in this chat, drawn from its own steps; hidden while there are none. */
+	private final tau.ui.orbit.OrbitBar orbit = new tau.ui.orbit.OrbitBar();
+	/** The quiet row that shows or hides the strip, closed until opened; it reads "Hide agents" when open. */
+	private final tau.ui.components.Reveal agents = new tau.ui.components.Reveal("agents", orbit);
+	/** The row and the strip under it, hidden entirely while no agent has helped in this chat. */
+	private final JPanel agentsHead = new JPanel(new net.miginfocom.swing.MigLayout(
+		"insets 6 14 0 18, wrap 1, gapy 0, hidemode 3", "[grow, fill]", ""));
+	private java.util.function.Supplier<String> orbitOwner = () -> null;
+	private java.util.function.Supplier<String> orbitSelf = () -> null;
+	/** Each asked agent's state as the window knows it, for the tool steps' routes. */
+	private java.util.function.Function<tau.ui.orbit.Orbit.Node, tau.ui.orbit.OrbitPainter.State> orbitStates = n -> null;
+	/** Which agent each tool step asked, for its route in the steps list. */
+	private final ExpandableActivity.Asks asks = new ExpandableActivity.Asks() {
+		@Override
+		public tau.ui.orbit.Orbit.Node asked(SessionHistory.Step step) {
+			return tau.ui.orbit.Orbit.askedBy(step, orbitOwner.get(), orbitSelf.get());
+		}
+
+		@Override
+		public tau.ui.orbit.OrbitPainter.State state(tau.ui.orbit.Orbit.Node agent) {
+			return orbitStates.apply(agent);
+		}
+	};
+	/** Told the ids of your agents Tau is asking for help now, as a turn's steps start and finish. */
+	private java.util.function.Consumer<java.util.Set<String>> askingNow = ids -> {
+	};
+	private java.util.Set<String> lastAsking = java.util.Set.of();
+	/** Told whose request from Tau in this chat was refused, by colour key, as it changes. */
+	private java.util.function.Consumer<java.util.Map<String, String>> refusedNow = r -> {
+	};
+	private java.util.Map<String, String> lastRefused = java.util.Map.of();
 	private JTextComponent lastSelectedBubble; // the bubble or step holding the current selection, if any
 	private Component thinkingRow; // assistant progress row while a reply is pending
 	private ThinkingBubble thinkingBubble;
@@ -298,6 +334,12 @@ public final class ChatPanel extends JPanel {
 		sendWrap.add(actions, BorderLayout.SOUTH);
 		bottom.add(sendWrap, BorderLayout.EAST);
 
+		agentsHead.setOpaque(false);
+		agentsHead.add(agents, "growx 0");
+		agentsHead.add(agents.body(), "wmin 0");
+		agentsHead.setVisible(false);
+		agents.onChange(open -> updateOrbit());
+		add(agentsHead, BorderLayout.NORTH);
 		add(scroll, BorderLayout.CENTER);
 		add(bottom, BorderLayout.SOUTH);
 		showEmptyState();
@@ -474,14 +516,112 @@ public final class ChatPanel extends JPanel {
 		SessionHistory.Activity a = liveTurn.activity();
 		if (a == null) return;
 		if (liveChip == null) {
-			liveChip = new ExpandableActivity(a, column::revalidate, ta -> lastSelectedBubble = ta);
+			liveChip = new ExpandableActivity(a, column::revalidate, ta -> lastSelectedBubble = ta, asks);
 			liveRow = leftRow(liveChip);
 			column.add(liveRow, indexOf(thinkingRow));
 		} else {
 			liveChip.update(a);
 		}
+		updateOrbit();
 		column.revalidate();
 		scrollToBottom();
+	}
+
+	/**
+	 * Where the orbit strip learns whose agents a bare id names (the acting
+	 * principal), which agent the chat is with (never drawn as a node), and
+	 * what a click on a node does.
+	 */
+	public void orbitFor(java.util.function.Supplier<String> owner, java.util.function.Supplier<String> self,
+			java.util.function.Consumer<tau.ui.orbit.Orbit.Node> open) {
+		orbitOwner = (owner != null) ? owner : () -> null;
+		orbitSelf = (self != null) ? self : () -> null;
+		orbit.onOpen(open);
+		updateOrbit();
+	}
+
+	/** Each strip node's state as the window knows it (waiting on you, at work); read as the strip is drawn. */
+	public void orbitStates(java.util.function.Function<tau.ui.orbit.Orbit.Node, tau.ui.orbit.OrbitPainter.State> states) {
+		orbit.setStates(states);
+		orbitStates = states;
+	}
+
+	/** Where the window learns which of your agents Tau is asking for help now, for the Agents map. */
+	public void onAsking(java.util.function.Consumer<java.util.Set<String>> asking) {
+		askingNow = (asking != null) ? asking : ids -> {
+		};
+	}
+
+	/**
+	 * Where the window learns whose request from Tau in this chat was refused,
+	 * by colour key, with the permission that was missing ("" when the refusal
+	 * names none): for the Agents map.
+	 */
+	public void onRefused(java.util.function.Consumer<java.util.Map<String, String>> refused) {
+		refusedNow = (refused != null) ? refused : r -> {
+		};
+	}
+
+	/** Redraws the orbit strip, as when your agents' display names change. */
+	public void redrawOrbit() {
+		updateOrbit();
+		renamed(column);
+	}
+
+	/** Renames the tool steps' routes inside {@code c}. */
+	private static void renamed(Component c) {
+		if (c instanceof ExpandableActivity a) {
+			a.renamed();
+			return;
+		}
+		if (c instanceof java.awt.Container k) for (Component child : k.getComponents()) renamed(child);
+	}
+
+	/** Redraws the orbit strip from the transcript and the turn in flight. */
+	private void updateOrbit() {
+		SessionHistory.Activity live = (liveTurn != null) ? liveTurn.activity() : null;
+		java.util.Set<String> asking = new java.util.LinkedHashSet<>();
+		java.util.Set<String> askingKeys = new java.util.LinkedHashSet<>();
+		for (tau.ui.orbit.Orbit.Node n : tau.ui.orbit.Orbit.asking(live, orbitOwner.get(), orbitSelf.get())) {
+			askingKeys.add(n.colourKey());
+			if ("your agent".equals(n.kind())) asking.add(n.id());
+		}
+		java.util.Map<String, String> refusals = tau.ui.orbit.Orbit.refusals(displayed, live, orbitOwner.get(), orbitSelf.get());
+		orbit.setActivity(askingKeys, refusals);
+		if (!asking.equals(lastAsking)) {
+			lastAsking = java.util.Set.copyOf(asking);
+			askingNow.accept(lastAsking);
+		}
+		if (!refusals.equals(lastRefused)) {
+			lastRefused = java.util.Map.copyOf(refusals);
+			refusedNow.accept(lastRefused);
+		}
+		orbit.show(tau.ui.orbit.Orbit.fromSteps(displayed, live, orbitOwner.get(), orbitSelf.get()),
+			"Agents Tau asked for help in this chat");
+		int helped = orbit.strip().nodes().size();
+		agents.lead(agents.isOpen() ? "" : helpedLead(helped));
+		agentsHead.setVisible(helped > 0);
+		agentsHead.revalidate();
+	}
+
+	/** What the closed row says before "Show agents": how many agents helped in this chat. */
+	static String helpedLead(int helped) {
+		return (helped == 1 ? "1 agent helped" : helped + " agents helped") + " · ";
+	}
+
+	/** The row that shows or hides the agents strip, for tests and captures. */
+	public tau.ui.components.Reveal agents() {
+		return agents;
+	}
+
+	/** Whether the agents row and strip are on screen at all, for tests. */
+	boolean agentsOffered() {
+		return agentsHead.isVisible();
+	}
+
+	/** The orbit strip above the transcript, for tests. */
+	tau.ui.orbit.OrbitBar orbit() {
+		return orbit;
 	}
 
 	/** The row's index in the column, or -1 (append) when it is not there. */
@@ -544,6 +684,7 @@ public final class ChatPanel extends JPanel {
 	/** The app's side of the conversation menu. */
 	public void setHost(Host host) {
 		this.host = host;
+		if (host != null) agents.remembered(host.memory(), "chat.agents");
 	}
 
 	/** Removes the current user's session and all locally rendered conversation data. */
@@ -562,21 +703,58 @@ public final class ChatPanel extends JPanel {
 		setInputEnabled(false);
 	}
 
-	/** Replaces the transcript with the venue's live conversation items. */
+	/**
+	 * Tau's own notes in the transcript (a failure, a system note, a plan card),
+	 * each with how many conversation items stood before it when it was added.
+	 * The venue's record never holds them, so a redraw of the same conversation
+	 * from that record puts them back in their places instead of losing them; a
+	 * different conversation, or a fresh one, starts without them.
+	 */
+	private final List<Note> notes = new ArrayList<>();
+
+	private record Note(int after, Component row) {
+	}
+
+	/** Adds one of Tau's own notes at the foot of the transcript, to be kept across redraws of this conversation. */
+	private void addNote(Component row) {
+		notes.add(new Note(displayed.size(), row));
+		column.add(row);
+	}
+
+	/** Replaces the transcript with the venue's live conversation items: another conversation, so without the notes. */
 	public void restore(List<SessionHistory.Item> items) {
+		rebuild(items, false);
+	}
+
+	/**
+	 * Replaces the transcript with {@code items}. With {@code keepNotes}, the same
+	 * conversation redrawn from the venue's record: Tau's own notes go back after
+	 * the items that preceded them, or at the foot when the record is shorter.
+	 */
+	private void rebuild(List<SessionHistory.Item> items, boolean keepNotes) {
 		// Already the clean Home it is being asked for: leave it be, rather than
 		// take the welcome card down and put it straight back.
-		if (items.isEmpty() && displayed.isEmpty() && emptyState.getParent() == column) return;
+		if (items.isEmpty() && displayed.isEmpty() && emptyState.getParent() == column && (!keepNotes || notes.isEmpty())) return;
 		column.clear();
 		displayed.clear();
+		if (!keepNotes) notes.clear();
+		int next = 0;
 		for (SessionHistory.Item it : items) {
+			for (; next < notes.size() && notes.get(next).after() <= displayed.size(); next++) column.add(notes.get(next).row());
 			displayed.add(it);
 			addRows(it);
 		}
-		if (items.isEmpty()) showEmptyState();
+		for (; next < notes.size(); next++) column.add(notes.get(next).row());
+		if (items.isEmpty() && notes.isEmpty()) showEmptyState();
+		updateOrbit();
 		column.revalidate();
 		column.repaint();
 		scrollToBottom();
+	}
+
+	/** The transcript's rows, top to bottom, for tests. */
+	List<Component> rows() {
+		return List.of(column.getComponents());
 	}
 
 	/** Initial history may arrive after the owner has already sent another message. */
@@ -589,7 +767,23 @@ public final class ChatPanel extends JPanel {
 		if (it instanceof SessionHistory.Summary s && shownEarlier.contains(s)) {
 			for (SessionHistory.Item e : s.earlier()) addRows(e);
 		}
-		column.add(rowFor(it));
+		Component row = rowFor(it);
+		if (it instanceof SessionHistory.Message m && "assistant".equals(m.role())) underReply(row);
+		else column.add(row);
+	}
+
+	/**
+	 * Adds a reply's row, above its turn's tool-use line when that line was
+	 * the last thing added: the summary line sits under the reply it belongs to.
+	 */
+	private void underReply(Component reply) {
+		int n = column.getComponentCount();
+		Component last = (n > 0) ? column.getComponent(n - 1) : null;
+		if (last instanceof java.awt.Container c && c.getComponentCount() > 0 && c.getComponent(0) instanceof ExpandableActivity) {
+			column.add(reply, n - 1);
+		} else {
+			column.add(reply);
+		}
 	}
 
 	/** Shows or hides the turns a summary stands for, keeping that summary in view. */
@@ -599,11 +793,14 @@ public final class ChatPanel extends JPanel {
 		column.clear();
 		displayed.clear();
 		Component fold = null;
+		int next = 0;
 		for (SessionHistory.Item it : items) {
+			for (; next < notes.size() && notes.get(next).after() <= displayed.size(); next++) column.add(notes.get(next).row());
 			displayed.add(it);
 			addRows(it);
 			if (it == s) fold = column.getComponent(column.getComponentCount() - 1);
 		}
+		for (; next < notes.size(); next++) column.add(notes.get(next).row());
 		column.revalidate();
 		column.repaint();
 		Component target = fold;
@@ -640,14 +837,16 @@ public final class ChatPanel extends JPanel {
 		// re-read reconciles once it lands.
 		if (busy || sessionActive) return;
 		if (live.equals(displayed)) return;
-		restore(live);
+		rebuild(live, true);
 	}
 
 	public void clearMessages() {
 		column.clear();
 		displayed.clear();
+		notes.clear();
 		shownEarlier.clear();
 		showEmptyState();
+		updateOrbit();
 		column.revalidate();
 		column.repaint();
 	}
@@ -926,7 +1125,7 @@ public final class ChatPanel extends JPanel {
 					if (sid != null) conversationCommitted.accept(sid);
 				} else {
 					log.warn("Chat send failed", failure);
-					appendProblem(tau.ui.Problems.describe(failure));
+					if (!appendPlanRefusal(failure)) appendProblem(tau.ui.Problems.describe(failure));
 				}
 				focusInput();
 			}
@@ -996,7 +1195,7 @@ public final class ChatPanel extends JPanel {
 			if (failure != null) {
 				Throwable cause = unwrap(failure);
 				log.warn("Queued chat delivery failed", cause);
-				appendProblem(tau.ui.Problems.describe(cause));
+				if (!appendPlanRefusal(cause)) appendProblem(tau.ui.Problems.describe(cause));
 			} else {
 				conversationCommitted.accept(result.sessionId());
 			}
@@ -1018,7 +1217,9 @@ public final class ChatPanel extends JPanel {
 		SessionHistory.Message added = new SessionHistory.Message(role, text, origin, waiting);
 		displayed.add(added);
 		hideEmptyState();
-		column.add(messageRow(role, text, caption(origin, waiting), false, unbacked(added)));
+		Component row = messageRow(role, text, caption(origin, waiting), false, unbacked(added));
+		if ("assistant".equals(role)) underReply(row);
+		else column.add(row);
 		column.revalidate();
 		scrollToBottom();
 	}
@@ -1112,6 +1313,7 @@ public final class ChatPanel extends JPanel {
 			liveTurn = null;
 			liveChip = null;
 			liveRow = null;
+			updateOrbit();
 		}
 		column.revalidate();
 		column.repaint();
@@ -1120,7 +1322,7 @@ public final class ChatPanel extends JPanel {
 	/** A note from Tau itself (status, hints) — centred and muted. */
 	public void appendSystem(String text) {
 		hideEmptyState();
-		column.add(noticeRow(text, Styles.MUTED, false, false));
+		addNote(noticeRow(text, Styles.MUTED, false, false));
 		column.revalidate();
 		scrollToBottom();
 	}
@@ -1167,14 +1369,99 @@ public final class ChatPanel extends JPanel {
 		row.setBorder(BorderFactory.createEmptyBorder(6, 24, 6, 24));
 		row.add(box, BorderLayout.CENTER);
 		row.setAlignmentX(Component.LEFT_ALIGNMENT);
-		column.add(row);
+		addNote(row);
+		column.revalidate();
+		scrollToBottom();
+	}
+
+	/** What the paid plan's refusal cards do and draw from; null while the plan is off. */
+	public interface PlanCards {
+		/** The plan's last known status, for reset times and reasons; may be null. */
+		tau.plan.PlanStatus status();
+
+		/** Runs a card's action. */
+		void act(tau.plan.PlanRefusal.Action action);
+	}
+
+	private PlanCards planCards;
+
+	/** Turns on refusal cards for the plan's own codes (only while the plan is on). */
+	public void setPlanCards(PlanCards cards) {
+		this.planCards = cards;
+	}
+
+	/**
+	 * A failed turn that the plan refused (one of the plan's own codes) as a
+	 * calm card: what stopped, that nothing was sent, and what to do. False for
+	 * any other failure, and always while the plan is off, so the chat's usual
+	 * problem shows.
+	 */
+	boolean appendPlanRefusal(Throwable failure) {
+		PlanCards cards = planCards;
+		if (cards == null) return false;
+		StringBuilder text = new StringBuilder();
+		for (Throwable t = failure; t != null && text.length() < 4000; t = t.getCause()) {
+			if (t.getMessage() != null) text.append(t.getMessage()).append('\n');
+		}
+		String code = tau.plan.PlanRefusal.codeIn(text.toString());
+		if (code == null) return false;
+		tau.plan.PlanStatus s = cards.status();
+		java.time.Instant resets = null;
+		String model = null;
+		if (s != null && s.lastRefusal() != null && code.equals(s.lastRefusal().code())) {
+			resets = s.lastRefusal().resetsAt();
+			model = s.lastRefusal().model();
+		}
+		if (resets == null && s != null) {
+			resets = tau.plan.PlanRefusal.DAILY_LIMIT.equals(code) ? s.dayResetsAt() : s.resetsAt();
+		}
+		if (model != null) model = tau.plan.IncludedModels.label(tau.plan.IncludedModels.modelOp(model));
+		tau.plan.PlanRefusal card = tau.plan.PlanRefusal.of(code, model, resets, s == null ? null : s.pausedReason(),
+			java.time.ZoneId.systemDefault());
+		if (card == null) return false;
+		appendPlanCard(card, cards);
+		return true;
+	}
+
+	private void appendPlanCard(tau.plan.PlanRefusal card, PlanCards cards) {
+		hideEmptyState();
+		JPanel box = new JPanel();
+		box.setLayout(new javax.swing.BoxLayout(box, javax.swing.BoxLayout.Y_AXIS));
+		box.setOpaque(false);
+		box.setName("plan-refusal");
+		// A limit is the plan doing its job, not a fault: calm, never the error colour.
+		tau.ui.components.StatusBadge badge = new tau.ui.components.StatusBadge("Included models", "wallet",
+			tau.ui.components.Tone.REFUSED);
+		badge.setAlignmentX(Component.LEFT_ALIGNMENT);
+		box.add(badge);
+		SelectableText line = new SelectableText(card.text()).small();
+		line.setAlignmentX(Component.LEFT_ALIGNMENT);
+		box.add(line);
+		JPanel actions = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 8, 4));
+		actions.setOpaque(false);
+		actions.setAlignmentX(Component.LEFT_ALIGNMENT);
+		boolean first = true;
+		for (tau.plan.PlanRefusal.Action a : card.actions()) {
+			javax.swing.JButton b = first ? tau.ui.components.Buttons.secondary(a.label)
+				: tau.ui.components.Buttons.plain(a.label);
+			b.addActionListener(e -> cards.act(a));
+			actions.add(b);
+			first = false;
+		}
+		box.add(actions);
+		JPanel row = new JPanel(new BorderLayout());
+		row.setOpaque(false);
+		row.setBorder(BorderFactory.createEmptyBorder(6, 24, 6, 24));
+		row.add(box, BorderLayout.CENTER);
+		row.setAlignmentX(Component.LEFT_ALIGNMENT);
+		addNote(row);
 		column.revalidate();
 		scrollToBottom();
 	}
 
 	public void appendError(String text) {
 		hideEmptyState();
-		column.add(noticeRow(text, Styles.ERROR, true, true));
+		addNote(noticeRow(text, Styles.ERROR, true, true));
 		column.revalidate();
 		scrollToBottom();
 	}
@@ -1406,7 +1693,7 @@ public final class ChatPanel extends JPanel {
 
 	/** An assistant-side, collapsed-by-default group of a turn's tool-use steps. */
 	private Component activityRow(SessionHistory.Activity a) {
-		return leftRow(new ExpandableActivity(a, column::revalidate, ta -> lastSelectedBubble = ta));
+		return leftRow(new ExpandableActivity(a, column::revalidate, ta -> lastSelectedBubble = ta, asks));
 	}
 
 	/** A row holding one of the assistant-side chips (tool activity, a compacted fold) at the left. */

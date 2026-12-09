@@ -1,6 +1,7 @@
 package tau.ui.components;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -22,51 +23,66 @@ import tau.ui.LAF;
 /**
  * Tau Dark and Tau Light install their own colour roles over FlatLaf's and
  * Tau's shared defaults, every text role reads at WCAG AA on every
- * ground it sits on, and the pair rules hold: only navy text on amber, never
- * white on Cerulean, Refused never red.
+ * ground it sits on, and the pair rules hold: only dark ink on amber, dark
+ * ink on the sky fill (never white), Refused never red.
  */
 @ChangesLook
 class BrandTokensTest {
 
 	private static final Color NAVY = Color.decode("#1E2642");
+	private static final Color NIGHT = Color.decode("#0E1322");
 	private static final Color AMBER = Color.decode("#F2AE30");
-	private static final Color CERULEAN = Color.decode("#4A90E2");
-	private static final Color PURPLE = Color.decode("#6B46C1");
+	private static final Color SKY = Color.decode("#72C0FD");
 
 	@Test
-	void tauDarkIsTheDefaultAndHasTheNavyField() {
+	void tauDarkIsTheDefaultAndHasTheNightField() {
 		assertEquals(LAF.TAU_DARK, LAF.defaultTheme(LAF.DARK));
 		assertEquals(LAF.TAU_LIGHT, LAF.defaultTheme(LAF.LIGHT));
 		LAF.init(null, LAF.DARK, null, false, null);
 		assertEquals(LAF.TAU_DARK, LAF.current().id());
-		assertRgb("#1E2642", Theme.panel());
-		assertRgb("#161C33", Theme.sidebar());
-		assertRgb("#232B4A", Theme.chrome());
-		assertRgb("#273052", Theme.card());
-		assertRgb("#F8F9FB", Theme.foreground());
-		assertRgb("#B79BF0", Theme.link());
-		assertRgb("#B79BF0", Theme.accentText());
+		assertRgb("#0E1322", Theme.panel());
+		assertRgb("#0A0E1A", Theme.sidebar());
+		assertRgb("#121829", Theme.chrome());
+		assertRgb("#151B2E", Theme.card());
+		assertRgb("#1C2440", Theme.codeBackground());
+		assertRgb("#EEF3FB", Theme.foreground());
+		assertRgb("#8FCDFD", Theme.link());
+		assertRgb("#8FCDFD", Theme.accentText());
 		assertRgb("#F2AE30", Theme.localNode());
 		assertRgb("#F2AE30", Theme.countPill());
-		assertRgb("#6B46C1", Theme.accent());
-		assertRgb("#6B46C1", Theme.primaryFill());
+		assertRgb("#0E1322", Theme.countPillText());
+		assertRgb("#72C0FD", Theme.accent());
+		assertRgb("#72C0FD", Theme.primaryFill());
+		assertRgb("#0E1322", Theme.primaryText());
+		assertRgb("#72C0FD", Theme.accentEdge());
+		assertRgb("#72C0FD", Theme.sidebarBar());
+		assertRgb("#5E6A88", UIManager.getColor("Component.borderColor"));
+		assertRgb("#3D8FD9", Theme.characterShadow());
+		assertRgb("#BDE3FF", Theme.sparkGlow());
+		assertFalse(Theme.sidebarSelectedFilled(), "the active item is its edge and bold text");
+		assertEquals(20, Theme.cardArc());
 	}
 
 	@Test
-	void tauLightIsTheGoldGroundSystem() {
+	void tauLightIsTheGoldFamilyWithSkyActions() {
 		LAF.init(null, LAF.LIGHT, null, false, null);
 		assertEquals(LAF.TAU_LIGHT, LAF.current().id());
 		assertRgb("#FFFFFF", Theme.panel());
-		assertRgb("#FBEBC9", Theme.sidebar());
-		assertRgb("#F8D99A", Theme.chrome());
-		assertRgb("#FDF6E7", Theme.warmSurface());
+		assertRgb("#FDF6E7", Theme.sidebar());
+		assertRgb("#FBEBC9", Theme.chrome());
+		assertRgb("#F4F9FE", Theme.warmSurface());
 		assertRgb("#FFFFFF", Theme.card());
 		assertRgb("#1E2642", Theme.foreground());
-		assertRgb("#6B46C1", Theme.link());
-		assertRgb("#6B46C1", Theme.localNode());
+		assertRgb("#1D64A6", Theme.link());
+		assertRgb("#1D64A6", Theme.localNode());
 		assertRgb("#1E2642", Theme.countPill());
 		assertRgb("#F2AE30", Theme.countPillText());
-		assertRgb("#6B46C1", Theme.primaryFill());
+		assertRgb("#72C0FD", Theme.primaryFill());
+		assertRgb("#0E1322", Theme.primaryText());
+		assertRgb("#1D64A6", Theme.accentEdge());
+		assertRgb("#1D64A6", Theme.sidebarBar());
+		assertRgb("#D6ECFE", UIManager.getColor("List.selectionBackground"));
+		assertFalse(Theme.sidebarSelectedFilled(), "the active item is its edge and bold text");
 	}
 
 	@Test
@@ -88,15 +104,19 @@ class BrandTokensTest {
 			for (String where : List.of("panel", "card", "warm surface")) {
 				assertReads(id, "link on " + where, Theme.link(), grounds.get(where));
 			}
-			assertReads(id, "white on the primary fill", Color.WHITE, Theme.primaryFill());
+			assertReads(id, "primary text on its fill", Theme.primaryText(), Theme.primaryFill());
+			assertReads(id, "primary text on its hover fill", Theme.primaryText(), UIManager.getColor("Tau.primary.hoverBackground"));
+			assertReads(id, "primary text on its pressed fill", Theme.primaryText(), UIManager.getColor("Tau.primary.pressedBackground"));
 			assertReads(id, "accent text on the panel", Theme.accentText(), Theme.panel());
 			assertReads(id, "accent text on its tint", Theme.accentText(), Theme.blend(Theme.panel(), Theme.accent(), 0.22f));
 			assertReads(id, "count pill", Theme.countPillText(), Theme.countPill());
 			for (Tone t : List.of(Tone.RUNNING, Tone.SIGNED, Tone.WAITING, Tone.REFUSED)) {
 				assertReads(id, t + " label", t.text(), t.tint());
 			}
-			// The sidebar's active bar and the focus ring are non-text: 3:1 on their grounds.
-			assertTrue(Theme.contrast(Theme.sidebarBar(), Theme.sidebarSelected()) >= 3.0, id + " sidebar bar");
+			// The accent edge (the sidebar's active bar, the tab underline) and the focus ring are non-text: 3:1.
+			for (String where : List.of("panel", "card", "sidebar")) {
+				assertTrue(Theme.contrast(Theme.sidebarBar(), grounds.get(where)) >= 3.0, id + " sidebar bar on " + where);
+			}
 			assertTrue(Theme.contrast(UIManager.getColor("Component.focusColor"), Theme.panel()) >= 3.0, id + " focus");
 		}
 	}
@@ -105,14 +125,16 @@ class BrandTokensTest {
 	void pairRulesHold() {
 		for (String id : List.of(LAF.TAU_DARK, LAF.TAU_LIGHT)) {
 			LAF.init(id, null, null, false, null);
-			// Only navy text on amber.
+			// Only dark ink on amber: navy on Light, the night ink on Dark.
 			assertRgb("#F2AE30", Tone.WAITING.tint());
-			assertRgb("#1E2642", Tone.WAITING.text());
-			if (Theme.countPill().getRGB() == AMBER.getRGB()) assertRgb("#1E2642", Theme.countPillText());
-			// Never white on Cerulean: the primary fill is purple, never the blue.
-			assertNotEquals(CERULEAN.getRGB(), Theme.primaryFill().getRGB(), id);
-			// Royal Purple is never text on navy.
-			if (Theme.panel().getRGB() == NAVY.getRGB()) assertNotEquals(PURPLE.getRGB(), Theme.link().getRGB(), id);
+			assertTrue(Tone.WAITING.text().getRGB() == NAVY.getRGB() || Tone.WAITING.text().getRGB() == NIGHT.getRGB(),
+				id + " waiting text is dark ink");
+			if (Theme.countPill().getRGB() == AMBER.getRGB()) assertRgb("#0E1322", Theme.countPillText());
+			// Never white on sky: the sky fill carries dark ink.
+			assertEquals(SKY.getRGB(), Theme.primaryFill().getRGB(), id);
+			assertNotEquals(Color.WHITE.getRGB(), Theme.primaryText().getRGB(), id);
+			// The sky fill is never body text on white.
+			if (Theme.panel().getRGB() == Color.WHITE.getRGB()) assertNotEquals(SKY.getRGB(), Theme.link().getRGB(), id);
 			// Refused is calm: outlined, never in the error colour.
 			assertNotNull(Tone.REFUSED.border(), id + " refused outline");
 			assertNotEquals(Theme.error().getRGB(), Tone.REFUSED.text().getRGB(), id);
@@ -123,10 +145,10 @@ class BrandTokensTest {
 
 	@Test
 	void everyAccentOnOfferStillGivesAReadablePrimary() {
-		for (String hex : List.of("#6B46C1", "#3B82F6", "#14B8A6", "#3FB950", "#F59E0B", "#EC4899", "#FFFF00")) {
+		for (String hex : List.of("#72C0FD", "#3B82F6", "#14B8A6", "#3FB950", "#F59E0B", "#EC4899", "#FFFF00")) {
 			for (String id : List.of(LAF.TAU_DARK, LAF.TAU_LIGHT)) {
 				LAF.init(id, null, hex, false, null);
-				assertReads(id + " " + hex, "white on the primary fill", Color.WHITE, Theme.primaryFill());
+				assertReads(id + " " + hex, "text on the primary fill", Theme.primaryText(), Theme.primaryFill());
 			}
 		}
 	}
@@ -134,7 +156,7 @@ class BrandTokensTest {
 	@Test
 	void otherThemesKeepTheirOwnGroundsButGetEveryRole() {
 		LAF.init(LAF.FLAT_DARK, LAF.DARK, null, false, null);
-		assertNotEquals(NAVY.getRGB(), Theme.panel().getRGB(), "FlatLaf Dark keeps its own field");
+		assertNotEquals(NIGHT.getRGB(), Theme.panel().getRGB(), "FlatLaf Dark keeps its own field");
 		List<Supplier<Color>> roles = List.of(Theme::sidebar, Theme::chrome, Theme::card, Theme::warmSurface,
 			Theme::link, Theme::linkUnderline, Theme::countPill, Theme::countPillText, Theme::localNode, Theme::yours);
 		for (Supplier<Color> r : roles) assertNotNull(r.get());

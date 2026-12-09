@@ -138,6 +138,7 @@ public final class Providers {
 	 */
 	public static String label(String modelOp) {
 		if (modelOp == null) return "No model";
+		if (tau.plan.IncludedModels.isIncluded(modelOp)) return tau.plan.IncludedModels.label(modelOp);
 		Provider p = byId(providerOf(modelOp));
 		String id = modelOf(modelOp);
 		if (p == null || id == null) return modelOp;
@@ -145,9 +146,17 @@ public final class Providers {
 		return (m != null) ? m.label() : id;
 	}
 
+	/** The model's name without the picker's explanation in brackets: "Echo bot", "Claude Opus 5.5". */
+	public static String shortLabel(String modelOp) {
+		String l = label(modelOp);
+		int bracket = l.indexOf(" (");
+		return (bracket > 0) ? l.substring(0, bracket) : l;
+	}
+
 	/** Where the model runs or is paid for, in words: "Your key", "On this computer", or null for none. */
 	public static String marker(String modelOp) {
 		if (modelOp == null || ECHO_OPERATION.equals(modelOp)) return null;
+		if (tau.plan.IncludedModels.isIncluded(modelOp)) return "Included";
 		Provider p = byId(providerOf(modelOp));
 		if (p == null) return null;
 		return p.needsApiKey() ? "Your key" : "On this computer";

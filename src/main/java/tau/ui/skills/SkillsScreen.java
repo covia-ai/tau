@@ -247,7 +247,7 @@ public final class SkillsScreen extends JPanel {
 
 	/** Names alone, no icons; directories, shadowed skills and missing reveals muted. */
 	private static final class Renderer extends DefaultTreeCellRenderer {
-		private final Icon library = Lucide.icon("library", 16, Theme::accentText);
+		private final Icon library = Lucide.icon("library", 16, Theme::muted);
 		private final Icon skill = Lucide.icon("book-open", 16, Theme::muted);
 		private final Icon missing = Lucide.icon("circle-alert", 16, Theme::warning);
 

@@ -12,8 +12,8 @@ import tau.TauSkillsAdapter;
 public enum AgentTemplate {
 	GENERAL("Personal assistant",
 		"A versatile assistant for everyday questions, planning and getting things done.",
-		"You are %s, a private personal AI assistant running on the user's own computer. "
-			+ "Be genuinely helpful, warm, practical and concise.",
+		// The default persona every other agent shares (Persona.agent): no prompt of its own here.
+		null,
 		null),
 	RESEARCH("Research",
 		"A careful investigator who checks sources and separates evidence from inference.",
@@ -56,6 +56,7 @@ public enum AgentTemplate {
 	}
 
 	public String systemPrompt(String agentName) {
+		if (prompt == null) return Persona.agent(agentName);
 		String name = (agentName == null || agentName.isBlank()) ? "this agent" : agentName.trim();
 		return prompt.formatted(name);
 	}

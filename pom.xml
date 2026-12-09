@@ -51,6 +51,9 @@
 		<covia.version>0.13.0-SNAPSHOT</covia.version>
 		<flatlaf.version>3.8</flatlaf.version>
 		<bouncycastle.version>1.87</bouncycastle.version>
+		<!-- Jackson 2 floor: Covia's JDA (covia-discord) brings 2.22.2, which has known
+		     CVEs and would otherwise win over venue's 2.22.4 by Maven's nearest-wins rule. -->
+		<jackson2.version>2.22.4</jackson2.version>
 		<junit.version>6.1.3</junit.version>
 
 		<main.class>tau.Main</main.class>
@@ -63,6 +66,14 @@
 				<groupId>org.bouncycastle</groupId>
 				<artifactId>bc-jdk18on-bom</artifactId>
 				<version>${bouncycastle.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<!-- One Jackson 2 release across every path (see jackson2.version). -->
+			<dependency>
+				<groupId>com.fasterxml.jackson</groupId>
+				<artifactId>jackson-bom</artifactId>
+				<version>${jackson2.version}</version>
 				<type>pom</type>
 				<scope>import</scope>
 			</dependency>
@@ -210,6 +221,18 @@
 									     named at the start rather than failing mid-compile. -->
 									<version>[25,)</version>
 								</requireJavaVersion>
+								<bannedDependencies>
+									<!-- Fails the build if any Jackson 2 module resolves below the floor.
+									     jackson-annotations is left out: since 2.20 it carries no patch
+									     number (2.22), which would read as older than 2.22.4. -->
+									<excludes>
+										<exclude>com.fasterxml.jackson.core:jackson-core:[,2.22.4)</exclude>
+										<exclude>com.fasterxml.jackson.core:jackson-databind:[,2.22.4)</exclude>
+										<exclude>com.fasterxml.jackson.module:*:[,2.22.4)</exclude>
+										<exclude>com.fasterxml.jackson.dataformat:*:[,2.22.4)</exclude>
+										<exclude>com.fasterxml.jackson.datatype:*:[,2.22.4)</exclude>
+									</excludes>
+								</bannedDependencies>
 							</rules>
 						</configuration>
 					</execution>

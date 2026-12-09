@@ -477,6 +477,60 @@ class ChatSessionTest {
 		assertTrue(json.contains("42"), json);
 	}
 
+	// ---- the default persona on new and existing agents ----
+
+	private static AppConfig.Chat promptChat(String agentId, String prompt) {
+		return new AppConfig.Chat(agentId, AppConfig.DEFAULT_OPERATION, AppConfig.ECHO_LLM_OPERATION, prompt);
+	}
+
+	private static String storedPrompt(String agentId) throws Exception {
+		return RT.ensureString(RT.getIn(agentInfo(agentId), Fields.CONFIG, "systemPrompt")).toString();
+	}
+
+	private static String earlier(String startsWith, String name) {
+		return tau.model.Persona.earlierDefaults().stream().filter(e -> e.startsWith(startsWith)).findFirst().orElseThrow()
+			.replace("{name}", name);
+	}
+
+	@Test
+	void aNewAgentStartsWithTheCurrentDefault() throws Exception {
+		String id = "bs-persona-new";
+		new ChatSession(venue, promptChat(id, tau.model.Persona.main("Tau"))).named("Tau").ensureAgent();
+		assertEquals(tau.model.Persona.main("Tau"), storedPrompt(id));
+	}
+
+	@Test
+	void anEarlierDefaultNobodyEditedTakesTheCurrentOne() throws Exception {
+		String id = "bs-persona-earlier";
+		String old = earlier("You are {name}, a private personal AI assistant running on the user's own computer, powered", "Tau");
+		new ChatSession(venue, promptChat(id, old)).named("Tau").ensureAgent();
+		assertEquals(old, storedPrompt(id));
+		new ChatSession(venue, promptChat(id, tau.model.Persona.main("Tau"))).named("Tau").ensureAgent();
+		assertEquals(tau.model.Persona.main("Tau"), storedPrompt(id));
+
+		// An agent left as configured (a named agent) still moves off an earlier default, and only its prompt.
+		String other = "bs-persona-earlier-named";
+		String oldGeneral = earlier("You are {name}, a private personal AI assistant running on the user's own computer. Be genuinely helpful, warm, practical", "Scout");
+		new ChatSession(venue, promptChat(other, oldGeneral)).named("Scout").ensureAgent();
+		new ChatSession(venue, promptChat(other, tau.model.Persona.agent("Scout")), null, false).named("Scout").ensureAgent();
+		assertEquals(tau.model.Persona.agent("Scout"), storedPrompt(other));
+	}
+
+	@Test
+	void anOwnersOwnPromptIsNeverReplacedByADefault() throws Exception {
+		String id = "bs-persona-owned";
+		new ChatSession(venue, promptChat(id, tau.model.Persona.main("Tau"))).named("Tau").ensureAgent();
+		String mine = "You are Tau. Answer in French, briefly.";
+		job("v/ops/agent/update", Maps.of(Fields.AGENT_ID, id, Fields.CONFIG, Maps.of("systemPrompt", mine)));
+		new ChatSession(venue, promptChat(id, tau.model.Persona.main("Tau"))).named("Tau").ensureAgent();
+		assertEquals(mine, storedPrompt(id), "a session re-applying the default keeps the owner's edit");
+		new ChatSession(venue, promptChat(id, tau.model.Persona.main("Tau")), null, false).named("Tau").ensureAgent();
+		assertEquals(mine, storedPrompt(id));
+		// A prompt chosen on purpose (config.json's own) still applies, as before.
+		new ChatSession(venue, promptChat(id, "Echo the user.")).named("Tau").ensureAgent();
+		assertEquals("Echo the user.", storedPrompt(id));
+	}
+
 	private static ACell agentInfo(String agentId) throws Exception {
 		return job("v/ops/agent/info", Maps.of(Fields.AGENT_ID, agentId));
 	}

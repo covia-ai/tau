@@ -8,6 +8,9 @@ import java.awt.Component;
 import java.awt.Container;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -19,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import tau.ui.ReadsLook;
+import tau.ui.orbit.HourStrip;
 import tau.ui.vault.VaultScreen;
 
 /**
@@ -69,6 +73,103 @@ class RecordScreenTest {
 		assertTrue(json.startsWith("[") && json.trim().endsWith("]"));
 		assertEquals(2, json.split("0x01", -1).length - 1, "both rows written");
 		assertEquals(List.of("Exported 2 entries to record.json"), notes);
+	}
+
+	// ---- the hour strip ----
+
+	private static final long TODAY_16 = Instant.parse("2026-12-06T16:00:00Z").toEpochMilli(), HOUR = 3_600_000L;
+
+	private static RecordScreen.Row at(String id, long time, String status) {
+		return new RecordScreen.Row(id, time, "You", "Tau", "v/ops/llmagent/chat", status, "{\"id\":\"" + id + "\"}");
+	}
+
+	private final List<RecordScreen.Row> day = List.of(at("a", TODAY_16 - 2 * HOUR + 300_000, "COMPLETE"), // 14:05
+		at("b", TODAY_16 - 2 * HOUR + 1_800_000, "FAILED"), // 14:30
+		at("c", TODAY_16 - HOUR + 600_000, "REJECTED"), // 15:10
+		at("d", TODAY_16 - HOUR + 900_000, "TIMEOUT"), // 15:15
+		at("e", TODAY_16 - 7 * HOUR, "COMPLETE"), // 09:00
+		at("f", TODAY_16 - 26 * HOUR, "CANCELLED")); // yesterday, 14:00
+
+	private RecordScreen today() {
+		screen.setRows(day);
+		screen.setClock(Clock.fixed(Instant.ofEpochMilli(TODAY_16), ZoneOffset.UTC));
+		return screen;
+	}
+
+	@Test
+	void eachHourCountsTheTablesRowsFromThatHour() {
+		HourStrip.Model m = today().hours().model();
+		assertEquals(2, m.entries()[14]);
+		assertEquals(2, m.entries()[15]);
+		assertEquals(1, m.entries()[9]);
+		int total = 0;
+		for (int n : m.entries()) total += n;
+		assertEquals(5, total, "yesterday's row is in the table and not on today's strip");
+		assertEquals(6, screen.rows().size());
+	}
+
+	@Test
+	void theNotchCountsWhatEndedBadly() {
+		HourStrip.Model m = today().hours().model();
+		assertEquals(1, m.failed()[14], "failed");
+		assertEquals(2, m.failed()[15], "refused and timed out");
+		assertEquals(0, m.failed()[9]);
+		assertEquals("15:00 to 16:00 · 2 entries · 2 failed", HourStrip.words(m, 15));
+	}
+
+	@Test
+	void choosingAnHourShowsOnlyItsRowsAndClearShowsAllAgain(@TempDir Path dir) throws Exception {
+		today().hours().choose(14);
+		assertEquals(List.of("a", "b"), screen.rows().stream().map(RecordScreen.Row::id).toList());
+		assertEquals("Showing 14:00 to 15:00 only ·", screen.showingText());
+		assertTrue(button(screen, "Clear").getParent().isVisible(), "the Clear bar shows");
+
+		// Export writes the rows shown: only the chosen hour's.
+		Path file = dir.resolve("hour.json");
+		RecordScreen.write(file, screen.rows(), n -> {
+		});
+		String json = Files.readString(file);
+		assertTrue(json.contains("\"a\"") && json.contains("\"b\"") && !json.contains("\"c\""), json);
+
+		// New rows keep the hour chosen.
+		screen.setRows(day);
+		assertEquals(2, screen.rows().size());
+
+		button(screen, "Clear").doClick();
+		assertEquals(-1, screen.hours().selected());
+		assertEquals(6, screen.rows().size());
+		assertEquals("", screen.showingText());
+	}
+
+	@Test
+	void theStripWaitsBehindItsRowAndClosingItShowsEveryEntry() {
+		today();
+		assertFalse(screen.byHour().isOpen(), "the list comes first; the strip starts closed");
+		assertEquals("Show activity by hour", screen.byHour().getText());
+		assertFalse(screen.byHour().body().isVisible());
+		assertEquals(6, screen.rows().size(), "nothing the list shows is held back");
+		screen.byHour().setOpen(true);
+		assertTrue(screen.byHour().body().isVisible());
+		screen.hours().choose(14);
+		assertEquals(2, screen.rows().size(), "an hour chosen while open filters the list, as before");
+		screen.byHour().toggle();
+		assertEquals(-1, screen.hours().selected(), "closing the strip lets no hidden hour narrow the list");
+		assertEquals(6, screen.rows().size());
+	}
+
+	@Test
+	@org.junit.jupiter.api.parallel.ResourceLock("tau.ui.orbit.Orbit.names")
+	void theAgentColumnNamesAnAgentAsTheSidebarDoes() {
+		String me = "did:key:zMe";
+		try {
+			tau.ui.orbit.Orbit.setAgents(me, "Tau", List.of(new tau.model.AgentRef("Tau", "Tau"), new tau.model.AgentRef("scout", "Scout")));
+			screen.setRows(List.of(new RecordScreen.Row("0x02", 1L, "You", "scout", "v/ops/llmagent/chat", "COMPLETE", "{\"agent\":\"scout\"}")));
+			assertEquals("Scout", screen.table().getValueAt(0, 2), "the display name on screen");
+			assertEquals("v/ops/llmagent/chat", screen.table().getValueAt(0, 3), "What stays technical");
+			assertEquals("scout", screen.rows().get(0).agent(), "the row, and so its export, keeps the logged id");
+		} finally {
+			tau.ui.orbit.Orbit.setAgents(null, null, null);
+		}
 	}
 
 	@Test

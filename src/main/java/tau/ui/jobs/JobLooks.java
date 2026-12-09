@@ -59,7 +59,7 @@ final class JobLooks {
 	static String startedBy(JobList.Job job) {
 		return switch (job.starter()) {
 			case YOU -> "You";
-			case AGENTS -> (job.agent() != null) ? job.agent() : "An agent";
+			case AGENTS -> (job.agent() != null) ? tau.ui.orbit.Orbit.agentName(job.agent()) : "An agent";
 			case OTHERS -> (job.caller() != null) ? shortDID(job.caller()) : "Someone else";
 		};
 	}
@@ -67,7 +67,7 @@ final class JobLooks {
 	/** The line under a job's title: what it ran, who started it, when, and for how long. */
 	static String meta(JobList.Job job, long now) {
 		StringBuilder line = new StringBuilder();
-		if (job.purpose() != null) line.append(job.name()).append(" · ");
+		if (job.purpose() != null) line.append(tau.JobList.onScreen(job.name())).append(" · ");
 		line.append(startedBy(job));
 		if (job.created() > 0) line.append(" · ").append(Times.relative(job.created(), now));
 		if (job.created() > 0 && !"PENDING".equals(job.status())) {

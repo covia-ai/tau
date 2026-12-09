@@ -195,6 +195,31 @@ installer() {
 	esac
 	"${BIN}jpackage" "${args[@]}"
 	rename_output "$type"
+	[[ "$type" == dmg ]] && dmg_applications_link "$OUT/$PACKAGE_NAME-$(pom_version)-$OS-$(arch_label).dmg"
+	return 0
+}
+
+# Puts the Applications shortcut beside Tau.app in the dmg, so it installs by
+# a drag. jpackage lays the window out through Finder automation, which fails
+# quietly where the build may not drive Finder (CI, a fresh account), leaving
+# no shortcut; the link is added here either way, and the step checks itself.
+dmg_applications_link() {
+	local dmg="$1" rw mnt
+	rw="$WORK/tau-rw.dmg"
+	mnt="$(mktemp -d "${TMPDIR:-/tmp}/tau-dmg.XXXXXX")"
+	rm -f "$rw"
+	hdiutil convert "$dmg" -format UDRW -o "$rw" -quiet
+	hdiutil attach "$rw" -nobrowse -noautoopen -mountpoint "$mnt" -quiet
+	[[ -e "$mnt/Applications" ]] || ln -s /Applications "$mnt/Applications"
+	local ok=0
+	[[ -e "$mnt/Applications" || -L "$mnt/Applications" ]] && ok=1
+	hdiutil detach "$mnt" -quiet
+	rmdir "$mnt" 2>/dev/null || true
+	[[ "$ok" == 1 ]] || { echo "Could not add the Applications shortcut to $dmg" >&2; exit 1; }
+	rm -f "$dmg"
+	hdiutil convert "$rw" -format UDZO -imagekey zlib-level=9 -o "$dmg" -quiet
+	rm -f "$rw"
+	echo "Applications shortcut added to $dmg"
 }
 
 # This machine's architecture as installer names give it: x64 or arm64.

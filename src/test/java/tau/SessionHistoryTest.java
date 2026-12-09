@@ -514,6 +514,83 @@ class SessionHistoryTest {
 		assertEquals("covia_read", SessionHistory.ToolCall.of("covia_read", inner).name());
 	}
 
+	/**
+	 * A call that outlives its time limit is a failed step reading "still
+	 * running as job …"; its outcome arrives later as a user turn the venue marks
+	 * {@code toolOutcome}. That outcome is a step of the reply it leads to, not
+	 * words from the owner, and only a completed one backs a claimed act.
+	 */
+	@Test
+	void aLateOutcomeIsAStepOfTheReplyItLeadsTo() {
+		for (boolean complete : new boolean[] { true, false }) {
+			ACell record = complete
+				? Maps.of("jobId", "0x0a", "toolCallId", "c1", "toolName", "email_send", "operation", "v/ops/email/send",
+					"status", "COMPLETE", "result", Maps.of("sent", true))
+				: Maps.of("jobId", "0x0a", "toolCallId", "c1", "toolName", "email_send", "operation", "v/ops/email/send",
+					"status", "FAILED", "error", "Refused: no mail account");
+			ACell conversation = Vectors.of(
+				Maps.of("role", "user", "content", "Send the report to Sam.", "ts", 1000L),
+				Maps.of("role", "assistant", "content", "", "ts", 1001L,
+					"toolCalls", Vectors.of(Maps.of("id", "c1", "name", "email_send", "arguments", Maps.of("to", "Sam")))),
+				Maps.of("role", "tool", "id", "c1", "name", "email_send", "isError", CVMBool.TRUE, "ts", 1002L,
+					"content", String.format(covia.adapter.agent.AbstractLLMAdapter.TOOL_STILL_RUNNING, "email_send", 30000L, "0x0a")),
+				Maps.of("role", "assistant", "content", "It is still sending.", "ts", 1003L),
+				Maps.of("role", "user", "content", record, "source", "toolOutcome", "ts", 1004L),
+				Maps.of("role", "assistant", "content", "I've sent the report to Sam.", "ts", 1005L));
+			ACell agent = Maps.of("sessions", Maps.of(Blob.fromHex("0f01"),
+				Maps.of("frames", Vectors.of(Maps.of("conversation", conversation)))));
+			List<SessionHistory.Item> items = SessionHistory.snapshotOf(agent, "0f01").items();
+
+			assertEquals(5, items.size(), "no message from the owner for the outcome: " + items);
+			// The call that was still running now shows its outcome, but backs nothing in its own turn.
+			SessionHistory.Step earlier = assertInstanceOf(SessionHistory.Activity.class, items.get(1)).steps().get(0);
+			assertTrue(earlier.settledLater(), "the earlier step is settled: " + earlier);
+			assertEquals(!complete, earlier.error());
+			assertEquals("sent", tau.chat.ClaimCheck.unbacked("I've sent the report to Sam.", items.subList(1, 2)),
+				"a call settled later does not back the reply written while it ran");
+			SessionHistory.Activity late = assertInstanceOf(SessionHistory.Activity.class, items.get(3));
+			assertEquals(List.of(new SessionHistory.Step(true, "email_send",
+				complete ? SessionHistory.renderContent(Maps.of("sent", true)) : "Refused: no mail account", !complete, null)), late.steps());
+			assertEquals("I've sent the report to Sam.", ((SessionHistory.Message) items.get(4)).text());
+
+			// The claim's turn, as the chat takes it: back to the owner's last message.
+			List<SessionHistory.Item> turn = new java.util.ArrayList<>(items.subList(1, 4));
+			assertEquals(complete ? null : "sent", tau.chat.ClaimCheck.unbacked("I've sent the report to Sam.", turn),
+				complete ? "a completed outcome backs the claim" : "a failed outcome backs nothing");
+		}
+		// A marked turn that is not an outcome record still shows as itself.
+		assertNull(SessionHistory.lateOutcome(convex.core.data.Strings.create("plain text")));
+		assertNull(SessionHistory.lateOutcome(Maps.of("toolName", "x")), "no status, no outcome");
+	}
+
+	/** The venue's own context deliveries are kept, as steps from Home, beside the agent's own. */
+	@Test
+	void venueDeliveriesAreStepsFromHome() {
+		String pinned = covia.adapter.agent.ContextAssembler.PINNED_CONTEXT_TOOL;
+		ACell conversation = Vectors.of(
+			Maps.of("role", "user", "content", "Hello.", "ts", 1000L),
+			Maps.of("role", "assistant", "content", "", "toolCalls", Vectors.of(Maps.of("id", "p1", "name", pinned, "arguments", Maps.empty()))),
+			Maps.of("role", "tool", "id", "p1", "name", pinned, "content", Vectors.of(Maps.of("value", "note"))),
+			Maps.of("role", "assistant", "content", "Hi.", "ts", 1001L),
+			Maps.of("role", "user", "content", "Look it up.", "ts", 1002L),
+			Maps.of("role", "assistant", "content", "", "toolCalls", Vectors.of(
+				Maps.of("id", "p2", "name", pinned, "arguments", Maps.empty()),
+				Maps.of("id", "c1", "name", "http_get", "arguments", Maps.empty()))),
+			Maps.of("role", "tool", "id", "p2", "name", pinned, "content", Vectors.of(Maps.of("value", "note"))),
+			Maps.of("role", "tool", "id", "c1", "name", "http_get", "content", "ok"),
+			Maps.of("role", "assistant", "content", "Found it.", "ts", 1003L));
+		ACell agent = Maps.of("sessions", Maps.of(Blob.fromHex("0f02"),
+			Maps.of("frames", Vectors.of(Maps.of("conversation", conversation)))));
+		List<SessionHistory.Item> items = SessionHistory.snapshotOf(agent, "0f02").items();
+
+		assertEquals(6, items.size(), "nothing is dropped: " + items);
+		SessionHistory.Activity first = assertInstanceOf(SessionHistory.Activity.class, items.get(1));
+		assertTrue(first.steps().stream().allMatch(SessionHistory::fromHome));
+		SessionHistory.Activity work = assertInstanceOf(SessionHistory.Activity.class, items.get(4));
+		assertEquals(List.of(true, false), work.steps().stream().map(SessionHistory::fromHome).toList());
+		assertEquals("ok", work.steps().get(1).detail());
+	}
+
 	@Test
 	void aRequestedTaskIsTitledAndShownByItsTask() {
 		// A scheduled or delegated request arrives as the agent:request input, its instructions under task.

@@ -34,9 +34,19 @@ public final class Colours {
 	private Colours() {
 	}
 
-	/** The colour for a key, usually a DID. */
+	/** The colour for a key, usually a DID. A token's ("token:<name>") is never amber or orange: amber means waiting. */
 	public static Color of(String key) {
-		return PALETTE[(int) (MapSettings.hash(key, 4) * PALETTE.length)];
+		Color[] from = (key != null && key.startsWith("token:")) ? NOT_AMBER : PALETTE;
+		return from[(int) (MapSettings.hash(key, 4) * from.length)];
+	}
+
+	/** The palette without its amber and orange hues (20 to 55 degrees), for tokens. */
+	static final Color[] NOT_AMBER = java.util.Arrays.stream(PALETTE).filter(c -> !amberish(c)).toArray(Color[]::new);
+
+	/** Whether {@code c} reads as amber or orange: a hue from 20 to 55 degrees. */
+	static boolean amberish(Color c) {
+		float hue = Color.RGBtoHSB(c.getRed(), c.getGreen(), c.getBlue(), null)[0] * 360f;
+		return hue >= 20f && hue <= 55f;
 	}
 
 	/**
