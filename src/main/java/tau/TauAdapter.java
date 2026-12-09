@@ -1121,8 +1121,13 @@ public class TauAdapter extends AAdapter {
 				return outcome;
 			}
 			if (!(outcome instanceof AMap<?, ?> map)) return outcome;
+			// The snapshot names the overseer's address once the venue has filled it
+			// in on the task, which with no wait it may not have yet; the address is
+			// known here regardless.
+			ACell address = RT.getIn(snapshot, K_ADDRESS);
+			if (address == null) address = Strings.create(overseer.address(engine.getDIDString().toString()));
 			return ((AMap<AString, ACell>) map).assoc(K_REPORT, Maps.of(
-				K_ADDRESS, RT.getIn(snapshot, K_ADDRESS),
+				K_ADDRESS, address,
 				K_ID, RT.getIn(snapshot, K_ID)));
 		});
 	}

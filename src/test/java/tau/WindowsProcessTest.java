@@ -25,10 +25,20 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class WindowsProcessTest {
 
-	/** The child: writes its arguments after the first, one per line, to the file the first names. */
+	/**
+	 * The child: writes its arguments after the first, one per line, to the file
+	 * the first names, then waits (a minute at most) for a file beside it named
+	 * {@code release}, which the test makes once it holds the child, so the
+	 * child is still running when it is opened, however slow WMI is to answer.
+	 */
 	public static void main(String[] args) throws Exception {
-		Files.write(Path.of(args[0]), List.of(args).subList(1, args.length), StandardCharsets.UTF_8);
+		Path out = Path.of(args[0]);
+		Files.write(out, List.of(args).subList(1, args.length), StandardCharsets.UTF_8);
+		Path release = out.resolveSibling(RELEASE);
+		for (int i = 0; i < 600 && !Files.exists(release); i++) Thread.sleep(100);
 	}
+
+	private static final String RELEASE = "release";
 
 	@Test
 	void theChildGetsItsArgumentsAndLeavesTheJob(@TempDir Path dir) throws Exception {
@@ -41,8 +51,9 @@ class WindowsProcessTest {
 		command.addAll(args);
 
 		WindowsProcess child = WindowsProcess.start(command);
+		Files.createFile(dir.resolve(RELEASE));
 		assertTrue(child.brokeAway(), "started outside this process's job: by breaking away, or else through WMI");
-		assertTrue(child.waitFor(60, TimeUnit.SECONDS), "it finished");
+		assertTrue(child.waitFor(90, TimeUnit.SECONDS), "it finished");
 		assertFalse(child.isAlive());
 		assertEquals(0, child.exitValue());
 		assertEquals(args, Files.readAllLines(out, StandardCharsets.UTF_8));
