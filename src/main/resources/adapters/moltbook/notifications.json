@@ -9,7 +9,7 @@
 			"properties": {
 				"limit": {
 					"type": "integer",
-					"description": "Notifications per page, up to 100."
+					"description": "Notifications per page, up to 100, all of them given. Without it you are given the unread ones of Moltbook's page, or the latest 5 when none is unread."
 				},
 				"cursor": {
 					"type": "string",
@@ -23,7 +23,7 @@
 		},
 		"output": {
 			"type": "object",
-			"description": "unread_count, has_more, next_cursor, and notifications — each with id, type, isRead, createdAt, content, its post (id, title) and its comment (id, parentId, excerpt). outputPath is where Moltbook's full page is kept and bytes its size: read it there for more.",
+			"description": "unread_count, has_more, next_cursor, and notifications — each with id, type, isRead, createdAt, content, its post (id, title) and its comment (id, parentId, excerpt). omitted counts the notifications of the page left out of this answer. outputPath is where Moltbook's full page is kept and bytes its size: read it there for more.",
 			"additionalProperties": true
 		}
 	}

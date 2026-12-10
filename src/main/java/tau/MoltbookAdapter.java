@@ -113,6 +113,7 @@ public class MoltbookAdapter extends AAdapter {
 	private static final AString K_CREATED_AT = Strings.intern("createdAt");
 	private static final AString K_PARENT_ID_IN_NOTIFICATION = Strings.intern("parentId");
 	private static final AString K_EXCERPT = Strings.intern("excerpt");
+	private static final AString K_OMITTED = Strings.intern("omitted");
 
 	private static final AString OP_WRITE = Strings.intern("v/ops/covia/write");
 
@@ -123,6 +124,10 @@ public class MoltbookAdapter extends AAdapter {
 	private static final int MAX_PATH = 1000;
 	/** Characters of a comment a notification's summary shows. */
 	private static final int EXCERPT = 280;
+	/** Top-level comments asked for when the caller names no limit. */
+	static final int DEFAULT_COMMENTS = 10;
+	/** Notifications given when the caller names no limit and none is unread. */
+	static final int QUIET_NOTIFICATIONS = 5;
 
 	/** The API root every operation calls, and so where the owner's key is sent. */
 	private final String api;
@@ -392,12 +397,19 @@ public class MoltbookAdapter extends AAdapter {
 		return get(key, path + query(query));
 	}
 
-	/** The post and its comments together, as a reader wants them ({@link #asRead}). */
+	/**
+	 * The post and its comments together, as a reader wants them
+	 * ({@link #asRead}). A caller naming no limit is given
+	 * {@link #DEFAULT_COMMENTS} top-level comments, not Moltbook's own page
+	 * of 35: a busy thread's page is reread on every later turn, and the
+	 * cursor gives the rest to a caller who wants it.
+	 */
 	private CompletableFuture<ACell> readPost(String key, ACell input) {
 		String id = segment(requiredText(input, K_ID, MAX_ID));
 		Map<String, String> query = new LinkedHashMap<>();
 		putOptional(query, "sort", optionalText(input, K_SORT, 16));
-		putOptional(query, "limit", optionalCount(input, K_LIMIT, 100));
+		String limit = optionalCount(input, K_LIMIT, 100);
+		query.put("limit", (limit != null) ? limit : Integer.toString(DEFAULT_COMMENTS));
 		putOptional(query, "cursor", optionalText(input, K_CURSOR, 500));
 		return get(key, "/posts/" + id).thenCompose(post ->
 			get(key, "/posts/" + id + "/comments" + query(query)).thenApply(comments ->
@@ -524,16 +536,20 @@ public class MoltbookAdapter extends AAdapter {
 	 * comment in every notification, search index and moderation flags
 	 * included: a page of twenty came to 115 KB. So the page is kept whole at
 	 * {@code outputPath} (by default the calling run's scratch) and the caller
-	 * is given what a check-in acts on, with that path to read for more.
+	 * is given what a check-in acts on, with that path to read for more. A
+	 * caller naming no limit is given the unread ones alone, or the latest
+	 * {@link #QUIET_NOTIFICATIONS} when none is unread, and {@code omitted}
+	 * counts the rest of the page; naming a limit gives that page entire.
 	 */
 	private CompletableFuture<ACell> notifications(RequestContext ctx, String key, ACell input) {
 		Map<String, String> query = new LinkedHashMap<>();
-		putOptional(query, "limit", optionalCount(input, K_LIMIT, 100));
+		String limit = optionalCount(input, K_LIMIT, 100);
+		putOptional(query, "limit", limit);
 		putOptional(query, "cursor", optionalText(input, K_CURSOR, 500));
 		String outputPath = optionalText(input, Fields.OUTPUT_PATH, MAX_PATH);
 		String path = (outputPath != null) ? outputPath : scratchPath("notifications");
 		return get(key, "/notifications" + query(query)).thenCompose(page ->
-			keep(ctx, path, page, notificationSummary(page)));
+			keep(ctx, path, page, notificationSummary(page, limit != null)));
 	}
 
 	/**
@@ -541,7 +557,7 @@ public class MoltbookAdapter extends AAdapter {
 	 * the post it concerns by id and title, and its comment by id with an
 	 * excerpt. The post itself is read in full before replying.
 	 */
-	private static AMap<AString, ACell> notificationSummary(ACell page) {
+	private static AMap<AString, ACell> notificationSummary(ACell page, boolean entire) {
 		AMap<AString, ACell> out = Maps.empty();
 		out = with(out, K_UNREAD_COUNT, RT.getIn(page, K_UNREAD_COUNT));
 		out = with(out, K_HAS_MORE, RT.getIn(page, K_HAS_MORE));
@@ -549,7 +565,16 @@ public class MoltbookAdapter extends AAdapter {
 		AVector<ACell> summaries = Vectors.empty();
 		AVector<?> notifications = RT.ensureVector(RT.getIn(page, K_NOTIFICATIONS));
 		if (notifications != null) {
-			for (long i = 0; i < notifications.count(); i++) summaries = summaries.conj(notificationSummaryOf(notifications.get(i)));
+			AVector<ACell> unread = Vectors.empty();
+			for (long i = 0; i < notifications.count(); i++) {
+				ACell notification = notifications.get(i);
+				ACell summary = notificationSummaryOf(notification);
+				if (entire || summaries.count() < QUIET_NOTIFICATIONS) summaries = summaries.conj(summary);
+				if (CVMBool.FALSE.equals(RT.getIn(notification, K_IS_READ))) unread = unread.conj(summary);
+			}
+			if (!entire && !unread.isEmpty()) summaries = unread;
+			long omitted = notifications.count() - summaries.count();
+			if (omitted > 0) out = out.assoc(K_OMITTED, CVMLong.create(omitted));
 		}
 		return out.assoc(K_NOTIFICATIONS, summaries);
 	}

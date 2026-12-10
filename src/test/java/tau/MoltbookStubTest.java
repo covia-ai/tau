@@ -51,11 +51,13 @@ class MoltbookStubTest {
 	@TempDir
 	static Path home;
 
-	/** What the stand-in answers on a path below the API root. */
+	/** What the stand-in answers on a path below the API root, or on a path with its query, which is looked for first. */
 	private record Answer(int status, String retryAfter, String body) {
 	}
 
 	private static final Map<String, Answer> answers = new ConcurrentHashMap<>();
+	/** The query of the latest request on each path, empty when it had none. */
+	private static final Map<String, String> queries = new ConcurrentHashMap<>();
 	private static HttpServer moltbook;
 	private static EmbeddedVenue venue;
 
@@ -63,7 +65,11 @@ class MoltbookStubTest {
 	static void boot() throws IOException {
 		moltbook = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
 		moltbook.createContext("/api/v1/", exchange -> {
-			Answer a = answers.getOrDefault(exchange.getRequestURI().getPath().substring("/api/v1".length()),
+			String path = exchange.getRequestURI().getPath().substring("/api/v1".length());
+			String query = exchange.getRequestURI().getQuery();
+			queries.put(path, (query == null) ? "" : query);
+			Answer a = answers.get(path + "?" + query);
+			if (a == null) a = answers.getOrDefault(path,
 				new Answer(404, null, "{\"success\": false, \"error\": \"Not found\"}"));
 			byte[] body = a.body().getBytes(StandardCharsets.UTF_8);
 			exchange.getResponseHeaders().add("Content-Type", "application/json");
@@ -134,6 +140,19 @@ class MoltbookStubTest {
 		}
 	}
 
+	@Test
+	void aPostsCommentsAreAskedForAFewAtATimeUnlessTheCallerSays() throws Exception {
+		answers.put("/posts/busy", new Answer(200, null, "{\"post\": {\"id\": \"busy\"}}"));
+		answers.put("/posts/busy/comments", new Answer(200, null, "{\"comments\": []}"));
+		Venue user = connected("molty-paging");
+
+		run(user, "v/ops/moltbook/read-post", Maps.of("id", "busy"));
+		assertEquals("limit=" + MoltbookAdapter.DEFAULT_COMMENTS, queries.get("/posts/busy/comments"));
+
+		run(user, "v/ops/moltbook/read-post", Maps.of("id", "busy", "limit", 40));
+		assertEquals("limit=40", queries.get("/posts/busy/comments"), "a named limit is the caller's");
+	}
+
 	/** A page of notifications as Moltbook sends it: each with its post and comment in full. */
 	private static final String NOTIFICATIONS = """
 		{"success": true, "unread_count": 1, "has_more": true, "next_cursor": "page-2", "tip": "Check home regularly",
@@ -167,13 +186,40 @@ class MoltbookStubTest {
 		assertTrue(excerpt.length() < comment.length() && comment.startsWith(excerpt.substring(0, excerpt.length() - 1)),
 			"the comment is cut to its start: " + excerpt);
 		assertNull(RT.getIn(out, "notifications", 0, "comment", "tsv"));
-		assertEquals("thegreekgodhermes started following you", RT.getIn(out, "notifications", 1, "content").toString());
+		// With one unread, the read one is left out and counted.
+		assertEquals(1, RT.ensureVector(RT.getIn(out, "notifications")).count());
+		assertEquals(CVMLong.ONE, RT.getIn(out, "omitted"));
 		assertTrue(((CVMLong) RT.getIn(out, "bytes")).longValue() > 0);
 
 		// By default the whole page goes to the calling run's scratch, which
 		// lasts as long as that run: here the call's own job, already over.
 		String kept = RT.getIn(out, "outputPath").toString();
 		assertTrue(kept.startsWith("t/moltbook/notifications/"), kept);
+	}
+
+	@Test
+	void aNamedLimitGivesThePageOfNotificationsEntire() throws Exception {
+		answers.put("/notifications", new Answer(200, null, NOTIFICATIONS));
+		ACell out = run(connected("molty-thorough"), "v/ops/moltbook/notifications", Maps.of("limit", 20));
+
+		assertEquals("thegreekgodhermes started following you", RT.getIn(out, "notifications", 1, "content").toString());
+		assertNull(RT.getIn(out, "omitted"));
+	}
+
+	@Test
+	void withNothingUnreadTheLatestFewNotificationsAreGiven() throws Exception {
+		int more = MoltbookAdapter.QUIET_NOTIFICATIONS + 2;
+		StringBuilder page = new StringBuilder("{\"unread_count\": 0, \"notifications\": [");
+		for (int i = 0; i < more; i++) {
+			page.append((i == 0) ? "" : ",").append("{\"id\": \"q").append(i).append("\", \"isRead\": true}");
+		}
+		// A page of its own, by cursor: the others share the page without one.
+		answers.put("/notifications?cursor=quiet", new Answer(200, null, page.append("]}").toString()));
+		ACell out = run(connected("molty-quiet"), "v/ops/moltbook/notifications", Maps.of("cursor", "quiet"));
+
+		assertEquals(MoltbookAdapter.QUIET_NOTIFICATIONS, RT.ensureVector(RT.getIn(out, "notifications")).count());
+		assertEquals("q0", RT.getIn(out, "notifications", 0, "id").toString(), "the latest come first");
+		assertEquals(CVMLong.create(2), RT.getIn(out, "omitted"));
 	}
 
 	@Test
