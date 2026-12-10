@@ -16,6 +16,7 @@ import convex.core.data.AString;
 import convex.core.data.MapEntry;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
+import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
 import covia.adapter.claudecode.ClaudeCodeAdapter;
 import covia.venue.Engine;
@@ -40,7 +41,9 @@ import covia.venue.Engine;
  *       tools allowed ({@link #DEVELOPER_TOOLS}): headless, nobody can answer
  *       a prompt, so building, testing, git and editing go through without
  *       one, and Claude Code's own safety checks judge anything else —
- *       network transfers, deletions, the unusual. That is how the assistant
+ *       network transfers, deletions, the unusual. It loads no MCP servers:
+ *       not the owner's own Claude Code ones, which would otherwise reach
+ *       their signed-in accounts from an unattended task. That is how the assistant
  *       improves Tau itself. The owner keeps the name by
  *       declaring a {@value #PROJECT} project of their own (a developer's
  *       checkout, say), which replaces the default.</li>
@@ -179,6 +182,12 @@ public final class ClaudeCode {
 			OPTIONS, Maps.of(
 				Strings.create("permissionMode"), Strings.create("auto"),
 				Strings.create("allowedTools"), RT.cvm(DEVELOPER_TOOLS),
+				// Only the MCP servers named here, which is none: without this a task
+				// inherits every server the owner has signed in to in Claude Code
+				// (mail, drive, chat) and runs their tools in auto mode, outside
+				// Tau's switches and record.
+				Strings.create("mcpConfig"), Maps.of(Strings.create("mcpServers"), Maps.empty()),
+				Strings.create("strictMcpConfig"), CVMBool.TRUE,
 				// Headless: a git operation that needs a credential nobody can type
 				// must fail at once with a clear error, not hang a turn on a prompt.
 				Strings.create("env"), Maps.of(

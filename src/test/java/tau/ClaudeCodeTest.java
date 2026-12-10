@@ -22,6 +22,7 @@ import convex.core.data.AString;
 import convex.core.data.AVector;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
+import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
 import covia.grid.Job;
 import covia.grid.Venue;
@@ -109,6 +110,15 @@ class ClaudeCodeTest {
 		for (String rule : new String[] { "Bash(curl:*)", "Bash(rm:*)", "Bash(ssh:*)" }) {
 			assertFalse(allowed.contains(rule), "left to Claude Code's own checks: " + rule);
 		}
+		assertEquals(CVMBool.TRUE, RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "strictMcpConfig"),
+			"the owner's own Claude Code MCP servers are not loaded");
+		assertEquals(Maps.empty(), RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "mcpConfig", "mcpServers"),
+			"no MCP servers until the owner names some");
+		java.util.List<String> flags = covia.adapter.claudecode.RunOptions.parse(
+			RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options"), covia.adapter.claudecode.RunOptions.ALL_KEYS, "test", true)
+			.flags(json -> "/tmp/x.json");
+		assertTrue(flags.contains("--strict-mcp-config"), "reaches the CLI: " + flags);
+		assertTrue(flags.contains("--mcp-config"), "reaches the CLI: " + flags);
 		assertEquals(Strings.create("0"), RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "env", "GIT_TERMINAL_PROMPT"),
 			"headless git fails fast instead of waiting for a credential prompt");
 		assertTrue(String.valueOf(RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "description")).contains(ClaudeCode.REPOSITORY),
