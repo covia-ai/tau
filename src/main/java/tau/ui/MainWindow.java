@@ -597,11 +597,6 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public char[] rememberedPassphrase() {
-				return app.rememberedPassphrase();
-			}
-
-			@Override
 			public void actAs(boolean operator) {
 				app.actAs(operator);
 			}
@@ -635,6 +630,26 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void refreshMoltbookStatus() {
 				app.refreshMoltbookStatus();
+			}
+		}, new tau.ui.settings.ClaudeCodePanel.Host() {
+			@Override
+			public boolean claudeCodeAvailable() {
+				return app.claudeCodeAvailable();
+			}
+
+			@Override
+			public tau.ClaudeCode.Choices claudeCodeChoices() {
+				return app.claudeCodeChoices();
+			}
+
+			@Override
+			public void saveClaudeCodeChoices(tau.ClaudeCode.Choices choices) {
+				app.saveClaudeCodeChoices(choices);
+			}
+
+			@Override
+			public java.nio.file.Path claudeCodeFolder() {
+				return tau.ClaudeCode.checkoutDir(app.config().home());
 			}
 		});
 		SecretsPanel secretsPanel = new SecretsPanel(new SecretsPanel.Host() {

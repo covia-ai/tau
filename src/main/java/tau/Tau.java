@@ -1491,6 +1491,27 @@ public final class Tau {
 	}
 
 	/** Forgets the key and the record here; the account itself stays on Moltbook for the owner. */
+	/** Whether this venue runs Claude Code at all. */
+	public boolean claudeCodeAvailable() {
+		EmbeddedVenue v = venue;
+		return v != null && v.engine().getAdapter(ClaudeCode.ADAPTER) != null;
+	}
+
+	/** What the owner allows jobs handed to Claude Code. */
+	public ClaudeCode.Choices claudeCodeChoices() {
+		EmbeddedVenue v = venue;
+		return ClaudeCode.Choices.of(v == null ? null : v.tau());
+	}
+
+	/** Keeps the owner's choices and applies them to Tau's own project at once. */
+	public void saveClaudeCodeChoices(ClaudeCode.Choices choices) {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || v.tau() == null) return;
+		choices.save(v.tau());
+		if (id != null) ClaudeCode.own(v, id.userDID(v.did()), config.home(), choices);
+	}
+
 	public void forgetMoltbook() {
 		EmbeddedVenue v = venue;
 		Identity id = identity;

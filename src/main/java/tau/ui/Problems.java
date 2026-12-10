@@ -100,7 +100,7 @@ public final class Problems {
 			return new Problem(Kind.REFUSED, what, tryThis, where, details, ability, resource);
 		}
 		if (VENUE.matcher(e).find()) {
-			return new Problem(Kind.VENUE_NOT_READY, "Your Home/venue isn't ready yet.",
+			return new Problem(Kind.VENUE_NOT_READY, "Tau is still starting up.",
 				"Wait a moment and try again; if it keeps happening, restart " + tau.Tau.APP_NAME + ".", where, details, null, null);
 		}
 		if (NO_KEY.matcher(e).find()) {
@@ -112,8 +112,8 @@ public final class Problems {
 				"Check the key in Settings → Models, or paste a new one.", where, details, null, null);
 		}
 		if (NO_CREDIT.matcher(e).find()) {
-			return new Problem(Kind.QUOTA, "The model provider's account is out of credit or quota.",
-				"Check billing on the provider's site, or choose another model in Settings → Models.", where, details, null, null);
+			return new Problem(Kind.QUOTA, "Your model account has reached its limit.",
+				"Check your plan or credit with the provider, or choose another model in Settings → Models.", where, details, null, null);
 		}
 		if (RATE_LIMITED.matcher(e).find()) return rateLimited(where, details);
 		if (MODEL_UNAVAILABLE.matcher(e).find()) {

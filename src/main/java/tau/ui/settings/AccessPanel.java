@@ -149,10 +149,10 @@ public final class AccessPanel extends SettingsPage {
 	/** A kind of access, with how it appears to the venue. */
 	private enum Kind {
 		TOKEN("Named token for a tool (MCP)", "A key for one tool, with the tools and access you choose. "
-			+ "Its turns show as the token's name, so you can tell them apart. It stops working when it expires, or when you revoke it."),
+			+ "What it does is shown under the token's name, so you can tell tools apart. It stops working when it expires, or when you revoke it."),
 		LOGIN("Login as you", "A login that appears as you, with everything you can do. "
 			+ "Shown once and kept nowhere; it stops working when it expires."),
-		OPERATOR("Venue operator login (advanced)", "A login as the operator, the identity that runs this Home/venue, for administration only. "
+		OPERATOR("Venue operator login (advanced)", "A login as the operator, the identity that runs your Home, for administration only. "
 			+ "Shown once and kept nowhere; it stops working when it expires.");
 
 		final String label;
@@ -263,7 +263,7 @@ public final class AccessPanel extends SettingsPage {
 
 		preset.addActionListener(e -> showPreset());
 		tokenRows = rows(() -> {
-			addField("Name", "Lower-case letters, digits, and hyphens, such as claude-code: the name its turns show", name);
+			addField("Name", "Lower-case letters, digits and hyphens, such as claude-code. What the tool does is shown under this name.", name);
 			addField("Access", "What the token's tools are, and what they may reach", preset);
 			addSpan(presetHint);
 			addField("Expires in", "How long the token works; a new key starts it again, and revoking ends it sooner", tokenExpiry);
@@ -447,7 +447,7 @@ public final class AccessPanel extends SettingsPage {
 		Exp lifetime = (Exp) connectExpiry.getSelectedItem();
 		String url = host.mcpUrl();
 		if (url == null) {
-			setNote("Couldn't make a token: the venue isn't ready. Nothing was made; try again in a moment.", true);
+			setNote("Couldn't make a token: your Home isn't running yet. Nothing was made; try again in a moment.", true);
 			return;
 		}
 		String tokenName = connectName(c);
@@ -479,7 +479,7 @@ public final class AccessPanel extends SettingsPage {
 		connectKey = key;
 		connectConfig.setText(tau.ConnectTool.config(c, url, key, tau.ConnectTool.javaPath(), tau.ConnectTool.jarPath()));
 		connectConfig.setCaretPosition(0);
-		connectWhere.setText(c.where + ". Its turns show as " + tokenName + ".");
+		connectWhere.setText(c.where + ". What it does is shown as " + tokenName + ".");
 		connectResult.setText(" ");
 		connectOutput.setVisible(true);
 		setNote("Made " + tokenName + ". The settings carry its key: keep them out of shared files.", false);
@@ -702,9 +702,9 @@ public final class AccessPanel extends SettingsPage {
 			details.setText(details.getText() + " · reaches every room");
 		}
 		SelectableText key = new SelectableText(MASK).mono().muted();
-		EyeButton eye = new EyeButton("Show the key (behind your passphrase)", "Hide the key", 16);
+		EyeButton eye = new EyeButton("Show the key (asks for your passphrase)", "Hide the key", 16);
 		JButton copyKey = Buttons.icon(Lucide.icon("copy", 16, Theme::muted),
-			"Copy the key (behind your passphrase while it is hidden)");
+			"Copy the key (asks for your passphrase while it is hidden)");
 		// A new key makes the token afresh: its lifetime starts again, expired or not.
 		String lasts = (row.lifetime() == null) ? "lasting until you revoke it"
 			: "working for " + Times.elapsed(row.lifetime()) + " from now";
@@ -725,7 +725,7 @@ public final class AccessPanel extends SettingsPage {
 				shown[0] = k;
 				key.setText(k);
 				eye.setShown(true);
-				setNote("Shown for this sitting only.", false);
+				setNote("Shown until you hide it or leave this page.", false);
 			});
 		});
 		copyKey.addActionListener(e -> {
@@ -776,7 +776,7 @@ public final class AccessPanel extends SettingsPage {
 			String jwt = host.mintLogin(sel.seconds(), k == Kind.OPERATOR);
 			if (jwt == null) {
 				clearIssued();
-				setNote("Couldn't make a login: the venue isn't ready. Nothing was made; try again in a moment.", true);
+				setNote("Couldn't make a login: your Home isn't running yet. Nothing was made; try again in a moment.", true);
 				return;
 			}
 			showIssued(jwt, "A login " + (k == Kind.OPERATOR ? "as the venue operator" : "as you")
@@ -838,7 +838,7 @@ public final class AccessPanel extends SettingsPage {
 				try {
 					then.accept(get());
 				} catch (java.util.concurrent.ExecutionException e) {
-					problem("That didn't work.", e);
+					problem("Couldn't make that change.", e);
 				} catch (InterruptedException e) {
 					Thread.currentThread().interrupt();
 				}

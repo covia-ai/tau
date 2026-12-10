@@ -390,7 +390,7 @@ public final class OnboardingWizard extends JPanel {
 				prepConfirm();
 			}
 			case IMPORT -> set("Import your recovery phrase",
-				"Paste the 12 or 24 words from another " + APP_NAME + ", or any Convex BIP39 phrase.", "Continue", true);
+				"Paste your 12- or 24-word recovery phrase, from " + APP_NAME + " or a Convex wallet (BIP39).", "Continue", true);
 			case NAME -> {
 				set("What should I call you?", "So your assistant can address you properly.", "Finish", true);
 				nameField.requestFocusInWindow();

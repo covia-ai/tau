@@ -119,7 +119,76 @@ public final class ClaudeCode {
 	private static final AString DESCRIPTION = Strings.create("description");
 	private static final AString OPTIONS = Strings.create("options");
 
+	/**
+	 * What the owner allows a job Tau hands to Claude Code, chosen in
+	 * Settings → Integrations → Claude Code and kept in Tau's own state.
+	 * Careful by default: no job runs until the owner has reviewed what Claude
+	 * Code can use, the owner's GitHub sign-in is withheld, and each job has a
+	 * spending limit. Internet use (web search, package installs) stays on because
+	 * builds need it; the notice says so.
+	 *
+	 * @param reviewed  the owner has seen what Claude Code can use and turned jobs on
+	 * @param github    jobs may use the owner's git and GitHub sign-ins (push, open pull requests)
+	 * @param internet  jobs may search the web and install packages
+	 * @param budgetUsd the most one job may use, as Claude Code estimates it, in US dollars; 0 for no cap
+	 */
+	public record Choices(boolean reviewed, boolean github, boolean internet, double budgetUsd) {
+		/** The default spending limit per job, in US dollars. */
+		public static final double DEFAULT_BUDGET_USD = 5.0;
+		/** Before the owner has chosen anything. */
+		public static final Choices DEFAULTS = new Choices(false, false, true, DEFAULT_BUDGET_USD);
+
+		/** The owner's choices as Tau's state holds them, defaults for any never made. */
+		public static Choices of(TauAdapter app) {
+			if (app == null) return DEFAULTS;
+			Boolean reviewed = app.flag(TauAdapter.CLAUDE_CODE_REVIEWED);
+			Boolean github = app.flag(TauAdapter.CLAUDE_CODE_GITHUB);
+			Boolean internet = app.flag(TauAdapter.CLAUDE_CODE_INTERNET);
+			Double budget = app.claudeCodeBudgetUsd();
+			return new Choices(reviewed != null ? reviewed : DEFAULTS.reviewed(),
+				github != null ? github : DEFAULTS.github(),
+				internet != null ? internet : DEFAULTS.internet(),
+				budget != null ? budget : DEFAULTS.budgetUsd());
+		}
+
+		/** Keeps these choices in Tau's state. */
+		public void save(TauAdapter app) {
+			app.saveFlag(TauAdapter.CLAUDE_CODE_REVIEWED, reviewed);
+			app.saveFlag(TauAdapter.CLAUDE_CODE_GITHUB, github);
+			app.saveFlag(TauAdapter.CLAUDE_CODE_INTERNET, internet);
+			app.saveClaudeCodeBudgetUsd(budgetUsd);
+		}
+	}
+
+	/** What the owner's GitHub sign-in being withheld blocks outright. */
+	static final List<String> GITHUB_TOOLS = List.of("Bash(gh:*)", "Bash(git push:*)");
+
+	/** What internet use being off blocks outright: searching, fetching, and installing from a registry. */
+	static final List<String> INTERNET_TOOLS = List.of("WebSearch", "WebFetch", "Bash(curl:*)", "Bash(wget:*)",
+		"Bash(npm install:*)", "Bash(npm i:*)", "Bash(pnpm add:*)", "Bash(pnpm install:*)", "Bash(yarn add:*)",
+		"Bash(pip install:*)", "Bash(pip3 install:*)", "Bash(pipx install:*)", "Bash(uv add:*)", "Bash(uv pip install:*)",
+		"Bash(cargo install:*)", "Bash(go install:*)", "Bash(gem install:*)", "Bash(bun add:*)");
+
+	/**
+	 * The adapter configuration Tau started with, before it added its own
+	 * project, per venue: re-applying the owner's choices starts from it, so a
+	 * project the owner declared stays exactly as written.
+	 */
+	private static final java.util.Map<Engine, AMap<AString, ACell>> STARTED_WITH =
+		java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
 	private ClaudeCode() {
+	}
+
+	/** An empty directory for gh's configuration, so gh finds no signed-in account. */
+	static Path noGitHubConfigDir() {
+		Path dir = Path.of(System.getProperty("java.io.tmpdir"), "tau-no-github");
+		try {
+			Files.createDirectories(dir);
+		} catch (IOException e) {
+			log.warn("Could not create {}: {}", dir, e.getMessage());
+		}
+		return dir;
 	}
 
 	/** The directory Tau's own checkout lives in: {@code <home>/code/tau}. */
@@ -137,11 +206,18 @@ public final class ClaudeCode {
 	 * data directory the checkout lives under; null skips the default project.
 	 */
 	public static void own(EmbeddedVenue venue, String userDID, Path home) {
+		if (venue == null) return;
+		own(venue, userDID, home, Choices.of(venue.tau()));
+	}
+
+	/** As {@link #own(EmbeddedVenue, String, Path)}, under the given choices rather than the stored ones. */
+	static void own(EmbeddedVenue venue, String userDID, Path home, Choices choices) {
 		if (venue == null || userDID == null) return;
 		Engine engine = venue.engine();
 		if (engine.getAdapter(ADAPTER) == null) return;
 		AMap<AString, ACell> current = engine.adapterConfig(ADAPTER);
-		AMap<AString, ACell> owned = owned(withDefaultProject(current, home), userDID);
+		AMap<AString, ACell> base = STARTED_WITH.computeIfAbsent(engine, e -> (current == null) ? Maps.empty() : current);
+		AMap<AString, ACell> owned = owned(withDefaultProject(base, home, choices), userDID);
 		if (owned.equals(current)) return;
 		try {
 			engine.configureAdapter(ADAPTER, owned);
@@ -162,8 +238,8 @@ public final class ClaudeCode {
 	 * developer tools allowed there.
 	 * Unchanged when {@code home} is null or the directory cannot be created.
 	 */
-	static AMap<AString, ACell> withDefaultProject(AMap<AString, ACell> config, Path home) {
-		if (home == null) return config;
+	static AMap<AString, ACell> withDefaultProject(AMap<AString, ACell> config, Path home, Choices choices) {
+		if (home == null || choices == null || !choices.reviewed()) return config;
 		if (config == null) config = Maps.empty();
 		AMap<AString, ACell> projects = RT.castMap(config.get(PROJECTS));
 		if (projects == null) projects = Maps.empty();
@@ -179,21 +255,51 @@ public final class ClaudeCode {
 			PATH, Strings.create(dir.toString()),
 			DESCRIPTION, Strings.create(APP_NAME + "'s own source, worked on without asking (auto mode, developer tools allowed). Empty until cloned from "
 				+ REPOSITORY + " (git clone " + REPOSITORY + " .); then build with mvn package and run its tests with mvn test."),
-			OPTIONS, Maps.of(
-				Strings.create("permissionMode"), Strings.create("auto"),
-				Strings.create("allowedTools"), RT.cvm(DEVELOPER_TOOLS),
-				// Only the MCP servers named here, which is none: without this a task
-				// inherits every server the owner has signed in to in Claude Code
-				// (mail, drive, chat) and runs their tools in auto mode, outside
-				// Tau's switches and record.
-				Strings.create("mcpConfig"), Maps.of(Strings.create("mcpServers"), Maps.empty()),
-				Strings.create("strictMcpConfig"), CVMBool.TRUE,
-				// Headless: a git operation that needs a credential nobody can type
-				// must fail at once with a clear error, not hang a turn on a prompt.
-				Strings.create("env"), Maps.of(
-					Strings.create("GIT_TERMINAL_PROMPT"), Strings.create("0"),
-					Strings.create("GCM_INTERACTIVE"), Strings.create("never"))));
+			OPTIONS, options(choices));
 		return config.assoc(PROJECTS, projects.assoc(Strings.create(PROJECT), spec));
+	}
+
+	/** The default project's Claude Code options under the owner's {@code choices}. */
+	static AMap<AString, ACell> options(Choices choices) {
+		List<String> allowed = new java.util.ArrayList<>(DEVELOPER_TOOLS);
+		List<String> denied = new java.util.ArrayList<>();
+		// Headless: a git operation that needs a credential nobody can type
+		// must fail at once with a clear error, not hang a turn on a prompt.
+		AMap<AString, ACell> env = Maps.of(
+			Strings.create("GIT_TERMINAL_PROMPT"), Strings.create("0"),
+			Strings.create("GCM_INTERACTIVE"), Strings.create("never"));
+		if (!choices.github()) {
+			allowed.removeAll(GITHUB_TOOLS);
+			denied.addAll(GITHUB_TOOLS);
+			// More than the two commands: without the owner's stored sign-ins no
+			// route round them works either. No credential helper for HTTPS, no
+			// SSH agent or key files, and gh sees a configuration with no account.
+			env = env.assoc(Strings.create("GIT_CONFIG_COUNT"), Strings.create("1"))
+				.assoc(Strings.create("GIT_CONFIG_KEY_0"), Strings.create("credential.helper"))
+				.assoc(Strings.create("GIT_CONFIG_VALUE_0"), Strings.create(""))
+				.assoc(Strings.create("GIT_SSH_COMMAND"),
+					Strings.create("ssh -o IdentityAgent=none -o IdentitiesOnly=yes -o IdentityFile=none -o BatchMode=yes"))
+				.assoc(Strings.create("GH_CONFIG_DIR"), Strings.create(noGitHubConfigDir().toString()))
+				.assoc(Strings.create("GH_TOKEN"), Strings.create(""))
+				.assoc(Strings.create("GITHUB_TOKEN"), Strings.create(""));
+		}
+		if (!choices.internet()) {
+			allowed.removeAll(INTERNET_TOOLS);
+			denied.addAll(INTERNET_TOOLS);
+		}
+		AMap<AString, ACell> options = Maps.of(
+			Strings.create("permissionMode"), Strings.create("auto"),
+			Strings.create("allowedTools"), RT.cvm(allowed),
+			// Only the MCP servers named here, which is none: without this a task
+			// inherits every server the owner has signed in to in Claude Code
+			// (mail, drive, chat) and runs their tools in auto mode, outside
+			// Tau's switches and record.
+			Strings.create("mcpConfig"), Maps.of(Strings.create("mcpServers"), Maps.empty()),
+			Strings.create("strictMcpConfig"), CVMBool.TRUE,
+			Strings.create("env"), env);
+		if (!denied.isEmpty()) options = options.assoc(Strings.create("disallowedTools"), RT.cvm(denied));
+		if (choices.budgetUsd() > 0) options = options.assoc(Strings.create("maxBudgetUsd"), convex.core.data.prim.CVMDouble.create(choices.budgetUsd()));
+		return options;
 	}
 
 	/**

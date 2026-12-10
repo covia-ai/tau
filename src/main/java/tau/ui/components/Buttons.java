@@ -86,6 +86,21 @@ public final class Buttons {
 	}
 
 	/**
+	 * As {@link #copy}, for a secret: the clipboard is cleared again after
+	 * {@link Clipboard#SECRET_SECONDS} unless something else was copied since.
+	 */
+	public static JButton copySecret(String subject, Supplier<String> value) {
+		JButton b = icon(Lucide.icon("copy", 16, Theme::muted),
+			"Copy " + subject + " (cleared from the clipboard after " + Clipboard.SECRET_SECONDS + " seconds)");
+		b.getAccessibleContext().setAccessibleName("Copy " + subject);
+		b.addActionListener(e -> {
+			String v = value.get();
+			if (v != null && !v.isBlank()) Clipboard.copySecret(v, b);
+		});
+		return b;
+	}
+
+	/**
 	 * A small link-like control in the accent that acts on the press, like the
 	 * app's other navigation.
 	 */

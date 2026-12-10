@@ -363,6 +363,11 @@ public class TauAdapter extends AAdapter {
 	static final String MINIMISE_TO_TRAY = "tray/minimise";
 	static final String KEEP_TOOL_TOKEN = "toolToken/keep";
 	static final String KEEP_OPERATOR_TOKEN = "toolToken/operator";
+	/** What the owner allows jobs handed to Claude Code ({@link ClaudeCode.Choices}). */
+	static final String CLAUDE_CODE_REVIEWED = "claudeCode/reviewed";
+	static final String CLAUDE_CODE_GITHUB = "claudeCode/github";
+	static final String CLAUDE_CODE_INTERNET = "claudeCode/internet";
+	static final String CLAUDE_CODE_BUDGET = "claudeCode/budgetUsd";
 	/** How long a pause after speaking sends the message, in seconds. */
 	static final String SEND_AFTER_PAUSE = "voice/sendAfterPauseSeconds";
 
@@ -373,6 +378,16 @@ public class TauAdapter extends AAdapter {
 
 	public void saveFlag(String key, boolean value) {
 		adapterState().write(key, CVMBool.of(value));
+	}
+
+	/** The spending limit per Claude Code job, in US dollars, or null if never chosen. */
+	public Double claudeCodeBudgetUsd() {
+		ACell v = adapterState().read(CLAUDE_CODE_BUDGET);
+		return (v instanceof convex.core.data.prim.ANumeric n) ? n.doubleValue() : null;
+	}
+
+	public void saveClaudeCodeBudgetUsd(double usd) {
+		adapterState().write(CLAUDE_CODE_BUDGET, convex.core.data.prim.CVMDouble.create(Math.max(0, usd)));
 	}
 
 	/** How long a pause after speaking sends the message, in seconds, or null if never chosen. */
