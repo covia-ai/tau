@@ -2391,6 +2391,12 @@ public final class Tau {
 	 * (null: none).
 	 */
 	public void createAgent(String rawName, String modelOp, String systemPrompt, String skill) {
+		createAgent(rawName, modelOp, systemPrompt, skill,
+			tau.model.AgentPermissions.caps(tau.model.AgentTemplate.GENERAL));
+	}
+
+	/** As {@link #createAgent(String, String, String, String)}, with what the agent may do: {@code caps}. */
+	public void createAgent(String rawName, String modelOp, String systemPrompt, String skill, ACell caps) {
 		String name = (rawName != null) ? rawName.trim() : "";
 		String aid = slug(name);
 		EmbeddedVenue v = venue;
@@ -2410,7 +2416,8 @@ public final class Tau {
 		AppConfig.Chat chosen = new AppConfig.Chat(aid, base.operation(), chosenModel, chosenPrompt);
 		Thread t = new Thread(() -> {
 			try {
-				new ChatSession(v.clientAs(did), chosen, id.name(), true).named(name).pinning(skill).ensureAgent();
+				new ChatSession(v.clientAs(did), chosen, id.name(), true).named(name).pinning(skill).withCaps(caps)
+					.ensureAgent();
 			} catch (Exception e) {
 				log.warn("Could not create agent {}: {}", aid, e.toString());
 				SwingUtilities.invokeLater(() -> window.showSystemMessage(
@@ -2550,6 +2557,44 @@ public final class Tau {
 		}, "tau-agent-stop");
 		t.setDaemon(true);
 		t.start();
+	}
+
+	/**
+	 * Switches the main assistant between the scoped assistant set and
+	 * Unrestricted, on the owner's word from its page: {@code agent:update}
+	 * of its caps, as the owner. Other agents are left as they are.
+	 */
+	public void setAgentPermissions(String agentId, boolean unrestricted) {
+		Venue c = client;
+		if (c == null || agentId == null || !agentId.equals(defaultAgentId())) return;
+		String name = displayNameFor(agentId);
+		Thread t = new Thread(() -> {
+			String note;
+			try {
+				setAgentCaps(c, agentId, unrestricted);
+				log.info("Agent '{}' now has {}", agentId, unrestricted ? "Unrestricted caps" : "the scoped assistant set");
+				note = unrestricted
+					? name + " is Unrestricted: its deletes and overwrites won't ask you first."
+					: name + " now uses the scoped set: overwrites and deletes ask you first.";
+			} catch (Exception e) {
+				log.warn("Could not change the permissions of agent {}: {}", agentId, e.toString());
+				note = "Couldn't change " + name + "'s permissions (" + rootMessage(e)
+					+ "). If it is replying, try again once it is done.";
+			}
+			String text = note;
+			SwingUtilities.invokeLater(() -> {
+				window.agentChanged();
+				window.showSystemMessage(text);
+			});
+		}, "tau-agent-permissions");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/** Sets an agent's caps to the scoped assistant set or Unrestricted ({@code agent:update}). */
+	static void setAgentCaps(Venue client, String agentId, boolean unrestricted) throws Exception {
+		invokeOp(client, "v/ops/agent/update", Maps.of("agentId", agentId, "config", Maps.of("caps",
+			unrestricted ? covia.venue.Config.UNRESTRICTED : tau.model.AgentPermissions.ASSISTANT)));
 	}
 
 	/** Replaces an agent's instructions: {@code agent:update} merging in its {@code systemPrompt}, keeping the rest. */

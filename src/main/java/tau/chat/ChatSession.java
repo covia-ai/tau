@@ -129,6 +129,7 @@ public final class ChatSession {
 	private String agentName;
 	/** A skill the agent starts with pinned, from the template it was made from (null: none). */
 	private String pinnedSkill;
+	private ACell createCaps;
 	private volatile String sessionId;
 	private volatile long sessionGeneration;
 	private boolean pendingResume;
@@ -192,6 +193,16 @@ public final class ChatSession {
 	 */
 	public synchronized ChatSession pinning(String skillPath) {
 		this.pinnedSkill = skillPath;
+		return this;
+	}
+
+	/**
+	 * The caps the next {@link #ensureAgent} gives an agent it creates: what
+	 * it may do. Null keeps the default, the owner's own assistant's.
+	 * Applying configuration to an existing agent never touches its caps.
+	 */
+	public synchronized ChatSession withCaps(ACell caps) {
+		this.createCaps = caps;
 		return this;
 	}
 
@@ -263,6 +274,7 @@ public final class ChatSession {
 			: tau.model.Persona.toStore(stored, config.systemPrompt(), agentName, config.agentId());
 		AMap<AString, ACell> agentConfig = AgentSetup.config(config.operation(), config.llmOperation(),
 			prompt, userName, agentName, pinnedSkill, configuredLoads(info));
+		if (createCaps != null) agentConfig = agentConfig.assoc(Fields.CAPS, createCaps);
 		AMap<AString, ACell> input = Maps.of(Fields.AGENT_ID, config.agentId(), Fields.CONFIG, agentConfig);
 		if (status != null) {
 			if (!updateExisting) {

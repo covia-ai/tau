@@ -18,7 +18,7 @@ class AgentInspectorLabelsTest {
 	@Test
 	void theAgentsDetailsCallItsIdentifierAgentId() throws Exception {
 		AgentInfo.Summary a = new AgentInfo.Summary("scout", "scout", "did:key:zScout", "did:key:zMe", "Sam", true, "SLEEPING",
-			null, 0, 0, null, null, null, true, List.of(), List.of(), List.of(), List.of(), List.of(), 0, 0, "{}");
+			null, 0, 0, null, null, null, true, List.of(), List.of(), List.of(), List.of(), List.of(), 0, 0, "{}", List.of());
 		Readout d = AgentInspector.document(a, s -> {
 		});
 		java.lang.reflect.Method render = Readout.class.getDeclaredMethod("render");
