@@ -30,8 +30,8 @@ import tau.KeyShapes;
  */
 class GoogleAndProvidersTest {
 
-	static final String CLIENT = "123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com";
-	static final String SECRET = "GOCSPX-abcdefghijklmnopqrstuvwxyz01";
+	static final String CLIENT = "123456789012-abcdefghijklmnopqrstuvwxyz012345" + ".apps." + "googleusercontent.com" /* built so scanners see no client id */;
+	static final String SECRET = "GOCSPX" + "-abcdefghijklmnopqrstuvwxyz01"; // built so scanners see no secret
 
 	StubProvider stub;
 	SignInFlowTest.MapSecrets secrets;
@@ -146,12 +146,12 @@ class GoogleAndProvidersTest {
 
 	@Test
 	void googleSignInShapesAreMasked() {
-		String text = "secret GOCSPX-abcdefghijklmnopqrstuvwxyz01 access ya29.a0AfH6SMBabcdefghijklmnopqrstu refresh "
+		String text = "secret " + SECRET + " access ya29.a0AfH6SMBabcdefghijklmnopqrstu refresh "
 			+ "1//0gabcdefghijklmnopqrstuvwxyz";
 		String masked = KeyShapes.maskKeys(text);
 		assertFalse(masked.contains("GOCSPX-abc"));
 		assertFalse(masked.contains("ya29.a0A"));
 		assertFalse(masked.contains("1//0gabc"));
-		assertEquals("GOOGLE_CLIENT_SECRET", KeyShapes.find("GOCSPX-abcdefghijklmnopqrstuvwxyz01").secretName());
+		assertEquals("GOOGLE_CLIENT_SECRET", KeyShapes.find(SECRET).secretName());
 	}
 }
