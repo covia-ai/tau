@@ -232,7 +232,7 @@ class HermodTest {
 	}
 
 	/** One of the owner's agents, made as Tau makes them, on the echo model; its context. */
-	/** An agent the owner made Unrestricted: making envoys needs that while the default assistant is scoped (T-D-074). */
+	/** An agent the owner made Unrestricted: making envoys needs that while the default assistant is scoped. */
 	private static RequestContext agent(AString owner, String id) throws Exception {
 		new ChatSession(shared.venue().clientAs(owner.toString()), new AppConfig.Chat(id, AppConfig.DEFAULT_OPERATION,
 			AppConfig.ECHO_LLM_OPERATION, "Echo."), id).withCaps(covia.venue.Config.UNRESTRICTED).ensureAgent();

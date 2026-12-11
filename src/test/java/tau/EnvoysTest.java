@@ -223,7 +223,7 @@ class EnvoysTest {
 		assertEquals(null, token(owner, "muse-envoy"), "nothing is handed out");
 	}
 
-	/** An agent the owner made Unrestricted: making envoys needs that while the default assistant is scoped (T-D-074). */
+	/** An agent the owner made Unrestricted: making envoys needs that while the default assistant is scoped. */
 	private static RequestContext agent(AString owner, String id) throws Exception {
 		new ChatSession(shared.venue().clientAs(owner.toString()), new AppConfig.Chat(id, AppConfig.DEFAULT_OPERATION,
 			AppConfig.ECHO_LLM_OPERATION, "Echo."), id).withCaps(covia.venue.Config.UNRESTRICTED).ensureAgent();
