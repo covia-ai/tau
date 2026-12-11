@@ -61,6 +61,7 @@ class WebGatewayTest {
 	static Path home;
 	static EmbeddedVenue venue;
 	static Site a, b, trusted, search;
+	static Provider provider;
 	static final AtomicLong sessions = new AtomicLong(1);
 
 	/** A local site recording each request it gets: method, path and query, and any credential-like header. */
@@ -157,6 +158,9 @@ class WebGatewayTest {
 			"searchUrl", search.origin() + "search?q={query}"));
 		venue = EmbeddedVenue.launch(config.assoc(Config.ADAPTERS, adapters));
 		venue.engine().registerAdapter(new WebModel());
+		// The providers' checked addresses go to a local stub instead, after the host check.
+		provider = new Provider();
+		venue.engine().findAdapter(WebGateway.class).providerRoute = u -> java.net.URI.create(provider.origin() + u.getPath().substring(1));
 		ShortGateWaits.hold();
 	}
 
@@ -165,6 +169,186 @@ class WebGatewayTest {
 		ShortGateWaits.release();
 		if (venue != null) venue.close();
 		for (Site s : new Site[] { a, b, trusted, search }) if (s != null) s.close();
+		if (provider != null) provider.server.stop(0);
+	}
+
+	// ------------------------------------------------------------------
+	// The owner's own search provider
+	// ------------------------------------------------------------------
+
+	/**
+	 * A local stand-in for both providers' search endpoints, recording each
+	 * request: method, path, which provider's header it carried and its value,
+	 * and the body. Answers as Tavily to a bearer key and as Exa to an
+	 * x-api-key; a key containing "refused" gets a 401.
+	 */
+	static final class Provider {
+		final HttpServer server;
+		final ConcurrentLinkedQueue<String> seen = new ConcurrentLinkedQueue<>();
+
+		Provider() throws Exception {
+			server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+			server.createContext("/", x -> {
+				String bearer = x.getRequestHeaders().getFirst("Authorization");
+				String apiKey = x.getRequestHeaders().getFirst("x-api-key");
+				String body = new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+				String key = (bearer != null) ? bearer : apiKey;
+				seen.add(x.getRequestMethod() + " " + x.getRequestURI().getPath() + " " + (bearer != null ? "bearer=" + bearer
+					: "x-api-key=" + apiKey) + " " + body);
+				int status = (key != null && key.contains("refused")) ? 401 : 200;
+				String reply = (status != 200) ? "{\"detail\":{\"error\":\"Unauthorized: " + key + "\"}}"
+					: (bearer != null)
+						? "{\"query\":\"q\",\"results\":[{\"title\":\"Tavily first\",\"url\":\"https://example.org/t1\","
+							+ "\"content\":\"About the first\",\"score\":0.9},{\"title\":\"Tavily second\","
+							+ "\"url\":\"https://example.org/t2\",\"content\":\"About the second\"}]}"
+						: "{\"requestId\":\"r\",\"results\":[{\"title\":\"Exa first\",\"url\":\"https://example.org/e1\","
+							+ "\"highlights\":[\"A highlight\"]}]}";
+				byte[] bytes = reply.getBytes(StandardCharsets.UTF_8);
+				x.getResponseHeaders().add("Content-Type", "application/json");
+				x.sendResponseHeaders(status, bytes.length);
+				x.getResponseBody().write(bytes);
+				x.close();
+			});
+			server.start();
+		}
+
+		String origin() {
+			return "http://localhost:" + server.getAddress().getPort() + "/";
+		}
+
+		List<String> got(String fragment) {
+			return seen.stream().filter(s -> s.contains(fragment)).toList();
+		}
+	}
+
+	@Test
+	void aConnectedProviderRunsTheSearchWithTheOwnersKey() throws Exception {
+		AString owner = owner("web-tavily");
+		key(owner, "TAVILY_API_KEY", "test-key-tavily-1");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		ACell found = run(WebGateway.SEARCH_OP, Maps.of("query", "provider words one"), tau);
+		String results = str(found, "results");
+		assertTrue(results.contains("1. Tavily first") && results.contains("https://example.org/t2")
+			&& results.contains("About the first"), results);
+		assertEquals("api.tavily.com", str(found, "site"));
+		assertTrue(str(found, "notice").contains("outside content"), "labelled as outside content");
+		assertTrue(str(found, "from").contains("api.tavily.com"));
+		List<String> sent = provider.got("provider words one");
+		assertEquals(1, sent.size(), "one POST to the provider: " + provider.seen);
+		assertTrue(sent.get(0).startsWith("POST /search bearer=Bearer test-key-tavily-1 "), sent.get(0));
+		assertTrue(sent.get(0).contains("\"max_results\":" + SearchProvider.RESULTS), "a small number of results: " + sent.get(0));
+		assertFalse(search.got("provider%20words"), "the searchUrl site got nothing");
+		assertFalse(found.toString().contains("test-key-tavily-1"), "the key is nowhere in the result");
+		assertEquals(0, open(owner), "a clean chat asks nothing");
+
+		// "Left this computer" names the provider's host, never the stub's or the key.
+		assertEquals("api.tavily.com", WebGateway.searchHost(venue.engine(), owner.toString()));
+		Departures.Where where = Departures.classify(WebGateway.SEARCH_OP, Maps.of("query", "provider words one"),
+			lookup(owner));
+		assertEquals(Departures.Kind.WEB, where.kind());
+		assertEquals("api.tavily.com", where.destination());
+	}
+
+	@Test
+	void exaIsUsedWithItsOwnHeaderAndTavilyGoesFirstWhenBothAreConnected() throws Exception {
+		AString owner = owner("web-exa");
+		key(owner, "EXA_API_KEY", "test-key-exa-1");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		ACell found = run(WebGateway.SEARCH_OP, Maps.of("query", "exa words two"), tau);
+		assertTrue(str(found, "results").contains("1. Exa first") && str(found, "results").contains("A highlight"),
+			str(found, "results"));
+		assertEquals("api.exa.ai", str(found, "site"));
+		List<String> sent = provider.got("exa words two");
+		assertEquals(1, sent.size(), provider.seen.toString());
+		assertTrue(sent.get(0).startsWith("POST /search x-api-key=test-key-exa-1 "), sent.get(0));
+		assertTrue(sent.get(0).contains("\"numResults\":" + SearchProvider.RESULTS), sent.get(0));
+		assertEquals("api.exa.ai", WebGateway.searchHost(venue.engine(), owner.toString()));
+
+		key(owner, "TAVILY_API_KEY", "test-key-tavily-2");
+		run(WebGateway.SEARCH_OP, Maps.of("query", "both words three"), tau);
+		sent = provider.got("both words three");
+		assertEquals(1, sent.size(), provider.seen.toString());
+		assertTrue(sent.get(0).contains("bearer=Bearer test-key-tavily-2"), "Tavily first: " + sent.get(0));
+		assertEquals("api.tavily.com", WebGateway.searchHost(venue.engine(), owner.toString()));
+	}
+
+	@Test
+	void withNoProviderKeyTheSearchAddressIsStillUsed() throws Exception {
+		AString owner = owner("web-fallback");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		ACell found = run(WebGateway.SEARCH_OP, Maps.of("query", "fallback words"), tau);
+		assertEquals(search.site(), str(found, "site"));
+		assertTrue(search.got("GET /search?q=fallback%20words"), search.seen.toString());
+		assertTrue(provider.got("fallback words").isEmpty(), "no provider was asked");
+		assertEquals("localhost", WebGateway.searchHost(venue.engine(), owner.toString()));
+	}
+
+	@Test
+	void aPrivateChatAsksBeforeTheProviderGetsAnything() throws Exception {
+		AString owner = owner("web-provider-private");
+		key(owner, "TAVILY_API_KEY", "test-key-tavily-3");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		List<Inbox.Request> seen = new ArrayList<>();
+		blocked(owner, () -> run(WebGateway.SEARCH_OP, Maps.of("query", "private words four"), tau), seen);
+		assertEquals("private words four", seen.get(0).asks().get(0).prompt());
+		assertTrue(provider.got("private words four").isEmpty(), "blocked: the provider got nothing " + provider.seen);
+		assertFalse(seen.get(0).toString().contains("test-key-tavily-3"), "the key is not on the card");
+
+		answering(owner, WebGateway.ONCE, () -> run(WebGateway.SEARCH_OP, Maps.of("query", "private words five"), tau));
+		assertEquals(1, provider.got("private words five").size(), "allowed once: sent once " + provider.seen);
+	}
+
+	@Test
+	void anUnattendedRunNeverReachesTheProvider() throws Exception {
+		AString owner = owner("web-provider-unattended");
+		key(owner, "TAVILY_API_KEY", "test-key-tavily-4");
+		RequestContext task = task(owner, request(owner, RequestContext.of(owner)));
+		readsAFile(owner, "helper", task);
+		Exception refused = assertThrows(Exception.class,
+			() -> run(WebGateway.SEARCH_OP, Maps.of("query", "unattended words six"), task));
+		assertTrue(rootMessage(refused).contains(WebGateway.NOTHING_SENT), rootMessage(refused));
+		assertTrue(provider.got("unattended words six").isEmpty(), "nothing sent: " + provider.seen);
+		assertFalse(rootMessage(refused).contains("test-key-tavily-4"));
+		Inbox.Request note = card(owner);
+		assertEquals("unattended words six", note.asks().get(0).prompt(), "a note, never silent");
+	}
+
+	@Test
+	void aRefusedKeyIsSaidWithoutTheKey() throws Exception {
+		AString owner = owner("web-provider-refused");
+		key(owner, "TAVILY_API_KEY", "test-key-refused-5");
+		Exception e = assertThrows(Exception.class,
+			() -> run(WebGateway.SEARCH_OP, Maps.of("query", "refused words seven"), RequestContext.of(owner)));
+		String said = rootMessage(e);
+		assertTrue(said.startsWith(WebGateway.KEY_REFUSED.formatted("Tavily")), said);
+		assertFalse(said.contains("test-key-refused-5"), "the key never appears: " + said);
+		assertFalse(said.contains(WebGateway.NOTHING_SENT), "it was sent, so Left this computer keeps it");
+		assertEquals(1, provider.got("refused words seven").size());
+	}
+
+	/** Stores {@code value} as {@code owner}'s secret {@code name}, as Connect does. */
+	private static void key(AString owner, String name, String value) {
+		venue.secrets(owner.toString(), true).store(name, value, venue.secretKey());
+	}
+
+	private static Departures.Lookup lookup(AString owner) {
+		return new Departures.Lookup() {
+			@Override
+			public String toolServerUrl(boolean venueScope, String name) {
+				return null;
+			}
+
+			@Override
+			public String toolOperation(String toolName) {
+				return null;
+			}
+
+			@Override
+			public String searchHost() {
+				return WebGateway.searchHost(venue.engine(), owner.toString());
+			}
+		};
 	}
 
 	// ------------------------------------------------------------------

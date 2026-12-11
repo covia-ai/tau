@@ -437,15 +437,18 @@ removing the kept files, to the owner first.
 
 ## Reading the web
 
-Tau's web reading ([SKILLS.md](SKILLS.md#reading-the-web)) takes two optional
+Tau's web reading ([SKILLS.md](SKILLS.md#reading-the-web)) takes three optional
 settings under `venue.adapters.tauweb`; there is no Settings screen for them.
+Search itself is set up by adding a Tavily or Exa key on the Connections
+screen ([CONNECTIONS.md](CONNECTIONS.md#web-search)).
 
 ```json
 "venue": {
   "adapters": {
     "tauweb": {
       "trustedSites": ["en.wikipedia.org", "docs.python.org"],
-      "searchUrl": "https://search.example/rss?q={query}"
+      "searchUrl": "https://search.example/rss?q={query}",
+      "searchProvider": "exa"
     }
   }
 }
@@ -454,11 +457,14 @@ settings under `venue.adapters.tauweb`; there is no Settings screen for them.
 - `trustedSites`: sites a chat may open without asking even after it has used
   your private data. An entry without a port covers its subdomains too; a
   long or encoded address still asks. None by default.
-- `searchUrl`: the address a search is sent to, with `{query}` where the words
-  go (encoded). It should return HTML or an RSS or Atom feed. None by default,
-  so search says it is not set up until you choose one whose terms allow it.
+- `searchUrl`: the address a search is sent to when no search provider key is
+  connected, with `{query}` where the words go (encoded). It should return
+  HTML or an RSS or Atom feed. None by default.
+- `searchProvider`: `tavily` or `exa`, the provider used first when keys for
+  both are connected. Tavily by default.
 
-Both are read when Tau starts.
+With no provider key and no `searchUrl`, search says it isn't set up. The
+settings are read when Tau starts.
 
 ## Connections
 

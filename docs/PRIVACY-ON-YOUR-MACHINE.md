@@ -30,7 +30,7 @@ that do:
 |---|---|---|
 | A model call | the conversation and context the agent gives its model | the model's provider (Anthropic, OpenAI, OpenRouter and so on); an Ollama model at a loopback address stays here |
 | A web or API call (`http`) | the request the agent makes, with any stored key or connected account it uses | the host it names; the venue's address policy refuses this computer and the local network |
-| Reading a web page or searching (`tau/fetch`, `tau/search`) | a plain GET with no key, cookie or sign-in: the page's address, or the search words | the page's site, or the search site you set; once a chat has used your private data, Tau asks first ([SKILLS.md](SKILLS.md#reading-the-web)) |
+| Reading a web page or searching (`tau/fetch`, `tau/search`) | a page: a plain GET with no key, cookie or sign-in. A search: the search words, with your own key when you connected a search provider | the page's site, or your search provider (Tavily or Exa) or the search site you set; once a chat has used your private data, Tau asks first ([SKILLS.md](SKILLS.md#reading-the-web)) |
 | A tool server call (`mcp`) | the tool's input | the server you added |
 | A Claude Code run | the prompt, and whatever Claude Code then reads | Claude Code runs here and calls its own model provider |
 | A remote agent or another venue (`a2a`, `remoteagent`, `grid`) | the request | that agent or venue |
@@ -88,8 +88,9 @@ with its time, agent, destination and kind:
   listed;
 - a web or API call shows the host only, never the full address, its query
   string, headers or body;
-- reading a web page shows the page's host, and a search the search site's
-  host, never the address or the words; when a site redirected it, each
+- reading a web page shows the page's host, and a search the host it went to
+  (your search provider's, or the search site's), never the address or the
+  words; when a site redirected it, each
   site it was sent on to is listed too, in order, even if Tau then stopped;
   a page or search Tau held for your answer, or that you blocked, before
   anything went out sent nothing and is not listed;

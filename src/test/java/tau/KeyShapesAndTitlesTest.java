@@ -37,6 +37,7 @@ class KeyShapesAndTitlesTest {
 		assertEquals("SLACK_USER_TOKEN", KeyShapes.find("xoxp-" + "1a".repeat(10)).secretName());
 		assertEquals("SLACK_BOT_TOKEN", KeyShapes.find("xoxb-" + "1a".repeat(10)).secretName());
 		assertEquals("LINEAR_API_KEY", KeyShapes.find("lin_api_" + "a1".repeat(20)).secretName());
+		assertEquals("TAVILY_API_KEY", KeyShapes.find("tvly-dev-" + "a1".repeat(12)).secretName());
 		assertEquals("NOTION_TOKEN", KeyShapes.find("ntn_" + "a1".repeat(23)).secretName());
 		assertEquals("SENTRY_TOKEN", KeyShapes.find("sntrys_" + "a1".repeat(30)).secretName());
 		assertEquals("ATLASSIAN_API_TOKEN", KeyShapes.find("ATATT3" + "x1".repeat(30)).secretName());

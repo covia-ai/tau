@@ -100,6 +100,16 @@ class CatalogueTest {
 				assertEquals(List.of(Discord.TOKEN_SECRET), p.secretNames(), "the Discord card follows the Discord tab's secret");
 				continue;
 			}
+			// One consumer each: a skill, or Tau's web gateway for a web search provider.
+			assertTrue(p.usedBy() == null || p.webSearch(), p.id() + " has a known consumer: " + p.usedBy());
+			if (p.webSearch()) {
+				assertNull(p.skill(), p.id() + ": a web search key is used by Tau's gateway, not a skill");
+				assertNull(p.core(), p.id());
+				assertFalse(p.siteBased(), p.id() + " has one fixed host");
+				assertEquals(1, p.secretNames().size(), p.id() + " stores one key");
+				continue;
+			}
+			assertNotNull(p.skill(), p.id() + " names its skill");
 			List<String> alternatives = new ArrayList<>();
 			ACell skill;
 			if (p.skill().startsWith(TauSkillsAdapter.SKILLSET + "/")) {
@@ -162,6 +172,24 @@ class CatalogueTest {
 		assertFalse(jira.allowsHost("atlassian.net.evil.com"));
 		assertTrue(cat.byId("github").allowsHost("api.github.com"));
 		assertFalse(cat.byId("github").allowsHost("github.com"));
+	}
+
+	@Test
+	void theWebSearchProvidersAreBoundToTheirOwnHosts() {
+		Platform tavily = cat.byId("tavily"), exa = cat.byId("exa");
+		assertTrue(tavily.webSearch() && exa.webSearch());
+		assertEquals("search", tavily.group());
+		assertEquals(List.of("TAVILY_API_KEY"), tavily.secretNames());
+		assertEquals(List.of("EXA_API_KEY"), exa.secretNames());
+		assertTrue(tavily.allowsHost("api.tavily.com"));
+		assertTrue(exa.allowsHost("api.exa.ai"));
+		for (String bad : List.of("tavily.com", "api.tavily.com.evil.com", "api.exa.ai", "localhost")) {
+			assertFalse(tavily.allowsHost(bad), bad);
+		}
+		assertFalse(exa.allowsHost("api.tavily.com"));
+		assertEquals(Map.of("TAVILY_API_KEY", "test-key"), tavily.secretValues(Map.of("token", " test-key ")));
+		assertEquals("tavily", cat.bySecret("TAVILY_API_KEY").id());
+		assertFalse(cat.byId("linear").webSearch());
 	}
 
 	@Test
