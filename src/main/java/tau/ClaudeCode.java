@@ -121,7 +121,7 @@ public final class ClaudeCode {
 
 	/**
 	 * What the owner allows a job Tau hands to Claude Code, chosen in
-	 * Settings → Integrations → Claude Code and kept in Tau's own state.
+	 * Settings → Connections → Claude Code and kept in Tau's own state.
 	 * Careful by default: no job runs until the owner has reviewed what Claude
 	 * Code can use, the owner's GitHub sign-in is withheld, and each job has a
 	 * spending limit. Internet use (web search, package installs) stays on because

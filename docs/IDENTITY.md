@@ -112,23 +112,22 @@ and workspace writes; Writing & editing adds workspace writes and deletes;
 Blank slate adds nothing. Every write and delete grant is gated by
 `v/ops/tau/confirm-change` ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)).
 
-Covia has no grant for the internet apart from running operations: `http:get`
-and `http:post` check only that the agent may run them. Every agent that may
-run operations may therefore fetch from and send to the internet, whatever its
-template; the venue's address policy keeps it off this computer and the local
-network. The agent's page says "Run operations, the internet included", so no
-template claims a limit Covia does not enforce. Keeping an agent off the
-internet would need `invoke` scoped to a list of adapters, since `mcp`, `a2a`,
-`grid` and model operations dial out under the same grant; that is not done.
+Reaching the internet takes an `outbound` grant (`outbound/http` on the
+owner's `outbound`) besides the right to run `http:get` and `http:post`. No
+template holds one. The main assistant gets one per connected platform, bound
+with `nb.url` to that platform's address, beside the use of that platform's
+keys bound the same way ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)).
+The venue's address policy keeps every agent off this computer and the local
+network regardless.
 
 **The main assistant** of a new install gets the scoped assistant set
 (`AgentPermissions.ASSISTANT`), derived from what its skills, tools, and loads
 call, each run under the set by `AssistantScopeTest` and every shipped tool
 placed by `AssistantInventoryTest`: the base above; gated writes and deletes
 in the workspace, the file roots and the owner's drives (the vault among
-them); the owner's stored keys and connected accounts, used without being seen
-(connections and Moltbook), listing them, and storing a new key (replacing one
-asks); making agents (asks when it gives one permissions), asking and
+them); the owner's connected accounts and Moltbook key, used without being
+seen, and each connected platform's keys, used only at that platform's address;
+listing keys, and storing a new key (replacing one asks); making agents (asks when it gives one permissions), asking and
 messaging them, and changing them and their conversations (asks before
 changing what one may do, or deleting); reading the Inbox; running and
 cancelling the owner's schedules; reading, posting in, and creating rooms;

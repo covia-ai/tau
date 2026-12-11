@@ -107,6 +107,21 @@ public final class ChatPanel extends JPanel {
 			return null;
 		}
 
+		/** Whether platform {@code p} already has a token stored: its Save then replaces it. */
+		default boolean platformConnected(tau.connections.Platform p) {
+			return false;
+		}
+
+		/**
+		 * Saves {@code value} as platform {@code p}'s token, replacing any
+		 * stored, then tests it. Called off the event thread.
+		 *
+		 * @return the test's answer, or a failed one saying what stopped it
+		 */
+		default tau.connections.PlatformTest.Result connectPasted(tau.connections.Platform p, String value) {
+			return null;
+		}
+
 		/** Where the agents row remembers whether it was left open; nothing by default. */
 		default tau.ui.components.Reveal.Memory memory() {
 			return tau.ui.components.Reveal.Memory.NONE;
@@ -981,6 +996,8 @@ public final class ChatPanel extends JPanel {
 
 	/** What to do with a message holding a key: store it as a secret, send it anyway, or neither. */
 	enum KeyChoice {
+		/** Save it as the owner's connection to the platform it belongs to, and test it. */
+		CONNECT,
 		STORE, SEND, KEEP
 	}
 
@@ -1008,7 +1025,69 @@ public final class ChatPanel extends JPanel {
 		KeyChoice choice = askAboutKey.apply(found);
 		if (choice == KeyChoice.SEND) return true;
 		if (choice == KeyChoice.STORE) keyStore = storeKey(found);
+		if (choice == KeyChoice.CONNECT) {
+			tau.connections.Platform p = pastePlatform(found);
+			if (p != null && confirmReplace.test(p)) keyStore = connectKey(found, p);
+		}
 		return false;
+	}
+
+	/**
+	 * The platform a pasted key can connect on its own: the one whose skill
+	 * reads the secret it would be stored as, when the token is all it needs
+	 * (no site, no second value). Null for any other key.
+	 */
+	static tau.connections.Platform pastePlatform(tau.KeyShapes.Found found) {
+		if (found == null) return null;
+		tau.connections.Platform p = tau.connections.Catalogue.get().bySecret(found.secretName());
+		if (p == null || !p.pastes() || p.siteBased() || p.fields().size() != 1) return null;
+		try {
+			return found.secretName().equals(p.secretValues(java.util.Map.of(p.fields().get(0).id(), found.text()))
+				.keySet().stream().findFirst().orElse(null)) ? p : null;
+		} catch (IllegalArgumentException e) {
+			return null;
+		}
+	}
+
+	/** Asks before a pasted token replaces a platform's stored one; a test answers instead. */
+	java.util.function.Predicate<tau.connections.Platform> confirmReplace = p -> {
+		Host h = host;
+		if (h == null || !h.platformConnected(p)) return true;
+		return tau.ui.components.Dialogs.confirmDanger(this, "Replace your " + p.name() + " token",
+			"You already have a " + p.name() + " connection. Replace its token with this one?");
+	};
+
+	/**
+	 * Saves the key {@code found} as {@code p}'s token off the event thread and
+	 * tests it; then puts the secret's name in the box in place of the key and
+	 * says how the test went. The key itself is never shown.
+	 */
+	private CompletableFuture<String> connectKey(tau.KeyShapes.Found found, tau.connections.Platform p) {
+		Host h = host;
+		long version = bindingVersion;
+		return CompletableFuture
+			.supplyAsync(() -> (h == null) ? null : h.connectPasted(p, found.text()), work -> Thread.ofVirtual().start(work))
+			.exceptionally(e -> {
+				log.warn("Could not connect {} from the message box: {}", p.id(), e.toString());
+				return null;
+			})
+			.thenApplyAsync(r -> {
+				boolean saved = r != null && r.outcome() != tau.connections.PlatformTest.Outcome.FAILED;
+				if (saved) {
+					String draft = input.getText();
+					if (draft.contains(found.text())) input.setText(draft.replace(found.text(), "s/" + found.secretName()).trim());
+				}
+				if (bindingVersion != version) return saved ? found.secretName() : null;
+				if (r == null) {
+					appendError("Couldn't save that as your " + p.name() + " connection. Nothing was sent; the message is still in the box.");
+				} else if (!saved) {
+					appendError(r.headline() + " Nothing was sent; the message is still in the box.");
+				} else {
+					appendSystem("Saved as your " + p.name() + " connection. " + r.words()
+						+ " Your message wasn't sent; it now names the secret instead of the key.");
+				}
+				return saved ? found.secretName() : null;
+			}, SwingUtilities::invokeLater);
 	}
 
 	/**
@@ -1047,15 +1126,29 @@ public final class ChatPanel extends JPanel {
 	}
 
 	private KeyChoice askAboutKey(tau.KeyShapes.Found found) {
-		Object[] options = { "Store it as a secret", "Send anyway", "Go back" };
-		int picked = javax.swing.JOptionPane.showOptionDialog(this, "This message has what looks like " + found.kind()
-			+ " in it (" + found.masked() + ").\nAnything sent stays in the conversation and its job records. Store it "
-			+ "as the secret " + found.secretName() + " instead?\nA different secret already stored under that name is "
-			+ "kept, and this one gets a name beside it.", "Looks like a key", javax.swing.JOptionPane.DEFAULT_OPTION,
-			javax.swing.JOptionPane.WARNING_MESSAGE, null, options, options[0]);
+		tau.connections.Platform p = pastePlatform(found);
+		String text = "This message has what looks like " + found.kind() + " in it (" + found.masked() + ").\nAnything "
+			+ "sent stays in the conversation and its job records. Store it as the secret " + found.secretName()
+			+ " instead?\nA different secret already stored under that name is kept, and this one gets a name beside it.";
+		if (p == null) {
+			Object[] options = { "Store it as a secret", "Send anyway", "Go back" };
+			int picked = javax.swing.JOptionPane.showOptionDialog(this, text, "Looks like a key",
+				javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE, null, options, options[0]);
+			return switch (picked) {
+				case 0 -> KeyChoice.STORE;
+				case 1 -> KeyChoice.SEND;
+				default -> KeyChoice.KEEP;
+			};
+		}
+		Object[] options = { "Save as your " + p.name() + " connection", "Store it as a secret", "Send anyway", "Go back" };
+		int picked = javax.swing.JOptionPane.showOptionDialog(this, text + "\nOr save it as your " + p.name()
+			+ " connection: your assistant can then use it with " + p.name() + " only, and Tau tests it now.",
+			"Looks like a key", javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE, null,
+			options, options[0]);
 		return switch (picked) {
-			case 0 -> KeyChoice.STORE;
-			case 1 -> KeyChoice.SEND;
+			case 0 -> KeyChoice.CONNECT;
+			case 1 -> KeyChoice.STORE;
+			case 2 -> KeyChoice.SEND;
 			default -> KeyChoice.KEEP;
 		};
 	}

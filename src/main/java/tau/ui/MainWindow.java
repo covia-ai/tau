@@ -248,6 +248,23 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public boolean platformConnected(tau.connections.Platform p) {
+				return p.secretNames().stream().anyMatch(app.listSecretNames()::contains);
+			}
+
+			@Override
+			public tau.connections.PlatformTest.Result connectPasted(tau.connections.Platform p, String value) {
+				String problem = app.connectPlatform(p, Map.of(p.fields().get(0).id(), value));
+				if (problem != null) {
+					return new tau.connections.PlatformTest.Result(tau.connections.PlatformTest.Outcome.FAILED, null, problem,
+						null, null, null, null);
+				}
+				tau.connections.PlatformTest.Result r = app.testPlatform(p);
+				javax.swing.SwingUtilities.invokeLater(() -> settingsScreen.integrations().platforms().reload());
+				return r;
+			}
+
+			@Override
 			public String storeNewSecret(String name, String value) {
 				return app.storeNewSecret(name, value);
 			}
@@ -606,7 +623,52 @@ public final class MainWindow extends JFrame {
 				app.actAs(operator);
 			}
 		});
-		IntegrationsPanel integrationsPanel = new IntegrationsPanel(new DiscordPanel.Host() {
+		IntegrationsPanel integrationsPanel = new IntegrationsPanel(new tau.ui.settings.ConnectionsPlatformsPanel.Host() {
+			@Override
+			public List<String> secretNames() {
+				return app.listSecretNames();
+			}
+
+			@Override
+			public tau.connections.Records.Record record(tau.connections.Platform p) {
+				return app.platformRecord(p);
+			}
+
+			@Override
+			public String connect(tau.connections.Platform p, Map<String, String> inputs) {
+				return app.connectPlatform(p, inputs);
+			}
+
+			@Override
+			public tau.connections.PlatformTest.Result test(tau.connections.Platform p) {
+				return app.testPlatform(p);
+			}
+
+			@Override
+			public boolean remove(tau.connections.Platform p) {
+				return app.removePlatform(p);
+			}
+
+			@Override
+			public void openTab(String tab) {
+				javax.swing.SwingUtilities.invokeLater(() -> showConnections(tab));
+			}
+
+			@Override
+			public boolean assistantUnrestricted() {
+				return app.assistantUnrestricted();
+			}
+
+			@Override
+			public boolean usable(tau.connections.Platform p) {
+				return app.platformBound(p);
+			}
+
+			@Override
+			public void useSaferPermissions() {
+				app.useSaferPermissions();
+			}
+		}, new DiscordPanel.Host() {
 			@Override
 			public void saveDiscord(String token, List<String> allow) {
 				app.saveDiscord(token, allow);
@@ -1267,6 +1329,7 @@ public final class MainWindow extends JFrame {
 		app.refreshMoltbookStatus(); // likewise, through showMoltbookStatus
 		app.refreshSchedule(); // answers through showSchedule, off the event thread
 		settingsScreen.secrets().refresh(app.listSecretNames());
+		settingsScreen.integrations().platforms().reload();
 		settingsScreen.vault().refresh(app.hasRememberedPassphrase());
 		settingsScreen.access().bind();
 		skillFeedbackPanel.bind();
@@ -1290,6 +1353,12 @@ public final class MainWindow extends JFrame {
 				javax.swing.SwingUtilities.updateComponentTreeUI(part);
 			}
 		}
+	}
+
+	/** Settings → Connections with tab {@code tab} in front (IntegrationsPanel's names). */
+	private void showConnections(String tab) {
+		settingsScreen.integrations().show(tab);
+		showSettings(SettingsScreen.Tab.INTEGRATIONS);
 	}
 
 	private void showSettings(SettingsScreen.Tab tab) {
@@ -1395,7 +1464,7 @@ public final class MainWindow extends JFrame {
 		showSettings(SettingsScreen.Tab.PROFILE);
 	}
 
-	/** The owner's Discord bot as the venue reports it (null: none), with an optional note for Settings → Integrations. */
+	/** The owner's Discord bot as the venue reports it (null: none), with an optional note for Settings → Connections. */
 	/** The models the venue reports each provider serving right now, by provider id, for the model pickers. */
 	public void showServedModels(Map<String, List<String>> served) {
 		servedModels = served;
@@ -1411,7 +1480,7 @@ public final class MainWindow extends JFrame {
 		settingsScreen.schedule().show(events, error);
 	}
 
-	/** The owner's Moltbook account as Tau reads it (null: none), with an optional note for Settings → Integrations. */
+	/** The owner's Moltbook account as Tau reads it (null: none), with an optional note for Settings → Connections. */
 	public void showMoltbookStatus(tau.Moltbook.Account account, String note) {
 		settingsScreen.integrations().moltbook().showStatus(account, note);
 	}
@@ -1435,6 +1504,7 @@ public final class MainWindow extends JFrame {
 	/** The agent on screen changed: its Agent tab is read again. */
 	public void agentChanged() {
 		views.agentChanged();
+		settingsScreen.integrations().platforms().reload();
 	}
 
 	/** Replace the Skills screen's tree: {@code agentName}'s skillsets (the roots, in search order) over what they reach. */
@@ -2569,6 +2639,23 @@ public final class MainWindow extends JFrame {
 				default -> destination;
 			};
 			showSettings(t);
+		}
+
+		@Override
+		public void connections(String tab) {
+			showConnections(tab);
+		}
+
+		@Override
+		public void connectPlatform(String id) {
+			showConnections(IntegrationsPanel.PLATFORMS);
+			settingsScreen.integrations().platforms().openConnect(id);
+		}
+
+		@Override
+		public void testConnections() {
+			showConnections(IntegrationsPanel.PLATFORMS);
+			settingsScreen.integrations().platforms().testAll();
 		}
 
 		@Override public void newChat() { showNewChat(); }

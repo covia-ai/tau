@@ -137,6 +137,47 @@ class KeyCatchTest {
 		assertEquals("use " + KEY, onEdt(panel.input::getText), "the owner's words are kept");
 	}
 
+	@Test
+	void aPlatformsTokenCanBeSavedAsItsConnection() throws Exception {
+		String github = "ghp_" + "a1".repeat(18);
+		String slackUser = "xoxp-" + "1a".repeat(10);
+		assertEquals("github", ChatPanel.pastePlatform(tau.KeyShapes.find(github)).id());
+		assertEquals("slack", ChatPanel.pastePlatform(tau.KeyShapes.find(slackUser)).id());
+		assertNull(ChatPanel.pastePlatform(tau.KeyShapes.find(KEY)), "a model key is no connection");
+		assertNull(ChatPanel.pastePlatform(tau.KeyShapes.find("ATATT3" + "x1".repeat(30))),
+			"a token that needs a site and an email is connected on the Platforms tab");
+
+		List<String> saved = new CopyOnWriteArrayList<>();
+		List<String> asked = new CopyOnWriteArrayList<>();
+		ChatPanel panel = onEdt(ChatPanel::new);
+		panel.setHost(new ChatPanel.Host() {
+			public void newConversation() { }
+			public void inspectConversation(String sessionId) { }
+			public void showInSessions(String sessionId) { }
+			public void stopAgent(String agentId) { }
+			@Override public boolean platformConnected(tau.connections.Platform p) { return true; }
+			@Override public tau.connections.PlatformTest.Result connectPasted(tau.connections.Platform p, String value) {
+				saved.add(p.id() + " " + value);
+				return new tau.connections.PlatformTest.Result(tau.connections.PlatformTest.Outcome.CONNECTED, "@sam",
+					"Connected as @sam.", null, null, null, null);
+			}
+		});
+		onEdt(() -> panel.confirmReplace = p -> {
+			asked.add(p.id());
+			return false;
+		});
+		assertFalse(send(panel, "use " + slackUser, ChatPanel.KeyChoice.CONNECT));
+		assertEquals(List.of("slack"), asked, "replacing a stored token asks first");
+		assertTrue(saved.isEmpty(), "and a no saves nothing");
+
+		onEdt(() -> panel.confirmReplace = p -> true);
+		assertFalse(send(panel, "use " + slackUser + " please", ChatPanel.KeyChoice.CONNECT), "saved, not sent");
+		assertEquals("SLACK_USER_TOKEN", stored(panel), "under the name its skill reads, by its prefix");
+		assertEquals(List.of("slack " + slackUser), saved);
+		String box = onEdt(panel.input::getText);
+		assertFalse(box.contains(slackUser), box);
+	}
+
 	private static <T> T onEdt(Supplier<T> work) throws Exception {
 		List<T> out = new ArrayList<>(1);
 		SwingUtilities.invokeAndWait(() -> out.add(work.get()));

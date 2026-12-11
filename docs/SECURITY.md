@@ -338,10 +338,14 @@ skills and tools use, within the owner's namespace. Its overwrites and
 deletes, replacing a stored key, and giving another agent permissions raise an
 approval in the Inbox and wait for it, scheduled runs included
 ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)). It may use the
-owner's stored keys and connected accounts in requests without seeing them,
-and may reach the internet: Covia has no separate grant for that, so a
-prompt-injected assistant can still send what it can read to a host on the
-internet, a stored key among it, in a request. It cannot widen its own caps,
+owner's connected accounts and its Moltbook key without seeing them. It has
+no blanket use of stored keys and no internet of its own: each platform the
+owner connects on *Settings → Connections* gives it the use of that
+platform's keys, and outbound requests, at that platform's address only
+([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)).
+A prompt-injected assistant can still misuse a connected platform within what
+its token allows, so pick read-only tokens. Connections stay off while the
+assistant is Unrestricted. It cannot widen its own caps,
 take its own gates off, or make an agent with more than it holds; it can still
 ask an Unrestricted agent of the owner's, or a god, to do what it may not, and
 that agent acts under its own caps. An older install's assistant keeps Unrestricted until the owner chooses
@@ -352,6 +356,11 @@ Covia's `test` adapter is off in a real install, and on only while the owner's
 model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
 
 ## Runtime secret handling
+
+- A connection's test runs in Tau, not through an agent: the stored token is
+  decrypted in memory for one fixed https read to the connection's own
+  address, with no redirects, and only the outcome is kept
+  ([CONNECTIONS.md](CONNECTIONS.md#testing)).
 
 - Passphrase and temporary seed arrays are cleared on the paths that expose
   them, best-effort. Java strings, UI components, the clipboard, provider SDKs

@@ -32,7 +32,24 @@ class KeyShapesAndTitlesTest {
 		assertEquals("AWS_ACCESS_KEY_ID", KeyShapes.find("AKIAIOSFODNN7EXAMPLE").secretName());
 		assertEquals("GITHUB_TOKEN", KeyShapes.find("ghp_" + "a".repeat(36)).secretName());
 		assertEquals("GITLAB_TOKEN", KeyShapes.find("glpat-" + "a1".repeat(10)).secretName());
-		assertEquals("STRIPE_SECRET_KEY", KeyShapes.find("sk_live_" + "a1".repeat(12)).secretName());
+		assertEquals("STRIPE_KEY", KeyShapes.find("sk_live_" + "a1".repeat(12)).secretName());
+		// Connection tokens, under the names their platforms' skills read.
+		assertEquals("SLACK_USER_TOKEN", KeyShapes.find("xoxp-" + "1a".repeat(10)).secretName());
+		assertEquals("SLACK_BOT_TOKEN", KeyShapes.find("xoxb-" + "1a".repeat(10)).secretName());
+		assertEquals("LINEAR_API_KEY", KeyShapes.find("lin_api_" + "a1".repeat(20)).secretName());
+		assertEquals("NOTION_TOKEN", KeyShapes.find("ntn_" + "a1".repeat(23)).secretName());
+		assertEquals("SENTRY_TOKEN", KeyShapes.find("sntrys_" + "a1".repeat(30)).secretName());
+		assertEquals("ATLASSIAN_API_TOKEN", KeyShapes.find("ATATT3" + "x1".repeat(30)).secretName());
+		String vercel = "Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8";
+		KeyShapes.Found v = KeyShapes.find("VERCEL_TOKEN=" + vercel);
+		assertEquals("VERCEL_TOKEN", v.secretName());
+		assertEquals(vercel, v.text(), "the key alone, not its label");
+		assertEquals("my vercel token: " + KeyShapes.MASK, KeyShapes.maskKeys("my vercel token: " + vercel), "masked, label kept");
+		assertEquals("CLOUDFLARE_API_TOKEN", KeyShapes.find("cloudflare token " + "a1B2".repeat(10)).secretName());
+		assertEquals("DATADOG_API_KEY", KeyShapes.find("DD_API_KEY=" + "0123456789abcdef".repeat(2)).secretName());
+		// Without their platform's name beside them, such runs are ordinary text to the catch.
+		assertNull(KeyShapes.find("the order number is " + vercel));
+		assertNull(KeyShapes.find("commit " + "0123456789abcdef".repeat(2) + " fixed it"));
 		assertEquals("PRIVATE_KEY", KeyShapes.find("-----BEGIN OPENSSH PRIVATE KEY-----\nabc").secretName());
 		for (String prose : new String[] { "Ask the sk-team about it", "risk-assessment for the desk-top move",
 			"AKIA is not a key", "Please summarise the ghp report", "" }) {

@@ -33,7 +33,8 @@ all processing is local: see [security and its limits](docs/SECURITY.md).
   per-agent memory across sessions.
 - Loads skills for a task and can write its own. Imports `SKILL.md` folders
   from `~/.tau/skills/` at launch.
-- Offers voice typing, reading aloud, Discord and Claude Code integration.
+- Offers voice typing, reading aloud, and connections to the tools you use
+  (GitHub, Slack, Linear, Notion, Jira and more), Discord and Claude Code.
 - Brings requests for decisions to an Inbox. Four specialist agents handle
   administration, security reports, treasury requests and repairs
   ([the gods](docs/GODS.md)).

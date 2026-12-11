@@ -1187,7 +1187,7 @@ public final class Tau {
 		if (tray != null) tray.notify(APP_NAME, text);
 	}
 
-	// Integrations (Discord)
+	// Connections (Discord)
 	// ------------------------------------------------------------------
 
 	/** The owner's in-process client — the named user even while the app acts as the operator. */
@@ -1346,7 +1346,7 @@ public final class Tau {
 		return acting;
 	}
 
-	/** Reads the owner's Discord bot off the event thread and shows it in Settings → Integrations. */
+	/** Reads the owner's Discord bot off the event thread and shows it in Settings → Connections. */
 	public void refreshDiscordStatus() {
 		EmbeddedVenue v = venue;
 		Identity id = identity;
@@ -1421,7 +1421,7 @@ public final class Tau {
 	}
 
 	// ------------------------------------------------------------------
-	// Moltbook (Settings → Integrations → Moltbook)
+	// Moltbook (Settings → Connections → Moltbook)
 	//
 	// The key has one home: the owner's encrypted secret store inside the
 	// venue store, which is keyed from the identity seed and so outlives a
@@ -1431,7 +1431,7 @@ public final class Tau {
 	// the assistant's own registration (MoltbookAdapter) write the same store.
 	// ------------------------------------------------------------------
 
-	/** Reads the owner's Moltbook account off the event thread and shows it in Settings → Integrations. */
+	/** Reads the owner's Moltbook account off the event thread and shows it in Settings → Connections. */
 	public void refreshMoltbookStatus() {
 		EmbeddedVenue v = venue;
 		Identity id = identity;
@@ -1726,6 +1726,234 @@ public final class Tau {
 			log.warn("Could not delete secret {}: {}", name, e.toString());
 			return false;
 		}
+	}
+
+	// ------------------------------------------------------------------
+	// Connections (Settings → Connections → Platforms)
+	// ------------------------------------------------------------------
+
+	/** The acting user's client on the venue, for the connection records; null before the venue is up. */
+	private covia.grid.Venue ownerClient() {
+		EmbeddedVenue v = venue;
+		String did = (v == null) ? null : secretsDID(v);
+		return (did == null) ? null : v.clientAs(did);
+	}
+
+	/** Why connecting is refused while the assistant may do everything: one sentence for the screen. */
+	public static final String UNRESTRICTED_REFUSAL = "Your assistant is Unrestricted, so it could send a connected "
+		+ "token anywhere. Switch it to the safer permissions first.";
+
+	/**
+	 * The owner's main assistant's caps as its record holds them: null when it
+	 * has no record yet (it will be made with the scoped set) or while acting
+	 * as the operator, and {@link covia.venue.Config#UNRESTRICTED} when the
+	 * record holds none.
+	 */
+	private ACell assistantCaps() {
+		EmbeddedVenue v = venue;
+		String did = (v == null) ? null : secretsDID(v);
+		if (did == null || actingAsOperator) return null;
+		ACell record = v.agentRecord(did, mainAgentId());
+		if (record == null) return null;
+		ACell caps = convex.core.lang.RT.getIn(record, "config", "caps");
+		return (caps == null) ? covia.venue.Config.UNRESTRICTED : caps;
+	}
+
+	/** Whether the owner's main assistant is Unrestricted, so no connection may be made for it. */
+	public boolean assistantUnrestricted() {
+		ACell caps = assistantCaps();
+		return caps != null && tau.model.AgentPermissions.unrestricted(caps);
+	}
+
+	/** Moves the main assistant onto the scoped set, keeping its connections, on the owner's click. */
+	public void useSaferPermissions() {
+		setAgentPermissions(mainAgentId(), false);
+	}
+
+	/**
+	 * Applies {@code change} to the main assistant's caps and writes them back
+	 * as the owner, when it has a record and is not Unrestricted. False when
+	 * nothing could be written; true when written, unchanged, or when there is
+	 * no assistant yet (it is made with the scoped set and bound on first use).
+	 */
+	private boolean changeAssistantCaps(java.util.function.UnaryOperator<ACell> change) {
+		ACell caps = assistantCaps();
+		if (caps == null) return true;
+		if (tau.model.AgentPermissions.unrestricted(caps)) return false;
+		ACell next = change.apply(caps);
+		if (next.equals(caps)) return true;
+		covia.grid.Venue owner = ownerClient();
+		if (owner == null) return false;
+		try {
+			invokeOp(owner, "v/ops/agent/update", Maps.of("agentId", mainAgentId(), "config", Maps.of("caps", next)));
+			return true;
+		} catch (Exception e) {
+			log.warn("Could not change the assistant's connection permissions: {}", e.toString());
+			return false;
+		}
+	}
+
+	/**
+	 * Narrows the main assistant's caps and binds every connected platform
+	 * that has no binding yet, from the record the owner wrote when connecting
+	 * it. Never moves an existing binding. Run when the assistant is first
+	 * ready in a launch, so an install upgraded from the wider set loses it,
+	 * and an assistant made after a platform was connected gets its grant.
+	 */
+	void bindConnections() {
+		ACell caps = assistantCaps();
+		if (caps == null || tau.model.AgentPermissions.unrestricted(caps)) return;
+		List<String> names = listSecretNames();
+		covia.grid.Venue owner = ownerClient();
+		changeAssistantCaps(current -> {
+			ACell next = tau.connections.Grants.narrow(current);
+			for (tau.connections.Platform p : tau.connections.Catalogue.get().platforms()) {
+				if (!p.pastes()) continue;
+				List<String> held = p.secretNames().stream().filter(names::contains).toList();
+				if (held.isEmpty() || tau.connections.Grants.boundOrigin(next, held.get(0)) != null) continue;
+				String host = p.host();
+				if (p.siteBased()) {
+					tau.connections.Records.Record r = null;
+					try {
+						r = (owner == null) ? null : tau.connections.Records.read(owner, p);
+					} catch (Exception e) {
+						// unreadable: left unbound, and the card says to connect again
+					}
+					host = tau.connections.Records.siteHost(p, r);
+				}
+				if (host != null) next = tau.connections.Grants.connect(next, held, tau.connections.Grants.origin(host));
+			}
+			return next;
+		});
+	}
+
+	/**
+	 * Whether the assistant can use platform {@code p}: each of its stored
+	 * secrets bound to an address. False while it is Unrestricted.
+	 */
+	public boolean platformBound(tau.connections.Platform p) {
+		ACell caps = assistantCaps();
+		if (caps == null) return true; // made with the scoped set, and bound when first ready
+		if (tau.model.AgentPermissions.unrestricted(caps)) return false;
+		List<String> names = listSecretNames();
+		List<String> held = p.secretNames().stream().filter(names::contains).toList();
+		return !held.isEmpty() && held.stream().allMatch(n -> tau.connections.Grants.boundOrigin(caps, n) != null);
+	}
+
+	/**
+	 * Connects platform {@code p} with what the owner typed: stores each secret
+	 * its skill reads, under its own name, replacing what was there, and
+	 * writes its record (its host, and its site when it has one). Blocks:
+	 * call it off the event thread. Test it afterwards with
+	 * {@link #testPlatform}, so the stored form is what is tested.
+	 *
+	 * @return null when it is connected, or what stopped it, in words to show
+	 */
+	public String connectPlatform(tau.connections.Platform p, Map<String, String> inputs) {
+		String host;
+		Map<String, String> values;
+		try {
+			host = p.siteBased() ? p.siteHost(inputs.get(p.fields().stream()
+				.filter(tau.connections.Platform.Field::site).findFirst().orElseThrow().id())) : p.host();
+			values = p.secretValues(inputs);
+		} catch (IllegalArgumentException e) {
+			return e.getMessage();
+		}
+		covia.grid.Venue owner = ownerClient();
+		if (owner == null) return "Your Home isn't running yet. Nothing was saved; try again in a moment.";
+		if (assistantUnrestricted()) return UNRESTRICTED_REFUSAL;
+		for (Map.Entry<String, String> s : values.entrySet()) {
+			if (!storeSecret(s.getKey(), s.getValue())) return "Couldn't save the token. Nothing else was changed.";
+		}
+		// These secret names, usable only at this address, bound before anything uses them.
+		List<String> names = List.copyOf(values.keySet());
+		String origin = tau.connections.Grants.origin(host);
+		boolean bound = changeAssistantCaps(caps -> tau.connections.Grants.connect(
+			tau.connections.Grants.disconnect(caps, p.secretNames()), names, origin));
+		try {
+			tau.connections.Records.write(owner, p, host, null);
+		} catch (Exception e) {
+			log.warn("Could not write the {} connection record: {}", p.id(), e.toString());
+			if (p.siteBased()) return "The token is saved, but Tau couldn't record your site. Try connecting again.";
+		}
+		if (!bound) return "The token is saved, but your assistant can't use it yet. If it is replying, connect again once it is done.";
+		return null;
+	}
+
+	/**
+	 * Tests platform {@code p} with what is stored for it, from Tau itself
+	 * ({@link tau.connections.PlatformTest}): the secrets are decrypted here
+	 * and never leave this method. Records how it went, so the card can say so
+	 * after a relaunch. Blocks for up to the test's timeouts.
+	 */
+	public tau.connections.PlatformTest.Result testPlatform(tau.connections.Platform p) {
+		EmbeddedVenue v = venue;
+		String did = (v == null) ? null : secretsDID(v);
+		Map<String, String> stored = new java.util.HashMap<>();
+		tau.connections.Records.Record record = null;
+		if (did != null) {
+			try {
+				covia.venue.SecretStore store = v.secrets(did, false);
+				List<String> names = listSecretNames();
+				for (String n : p.secretNames()) {
+					if (store == null || !names.contains(n)) continue;
+					AString value = store.decrypt(n, v.secretKey());
+					if (value != null) stored.put(n, value.toString());
+				}
+				record = tau.connections.Records.read(v.clientAs(did), p);
+			} catch (Exception e) {
+				log.warn("Could not read the {} connection: {}", p.id(), e.toString());
+			}
+		}
+		String site = tau.connections.Records.siteHost(p, record);
+		if (p.siteBased()) {
+			// The binding in the assistant's caps is the owner's; the record is workspace data.
+			ACell caps = assistantCaps();
+			String origin = (caps == null) ? null : p.secretNames().stream()
+				.map(n -> tau.connections.Grants.boundOrigin(caps, n)).filter(java.util.Objects::nonNull)
+				.findFirst().orElse(null);
+			if (origin != null) {
+				String bound = origin.replaceFirst("^https://", "").replaceFirst("/$", "");
+				site = p.allowsHost(bound) ? bound : null;
+			}
+		}
+		tau.connections.PlatformTest.Result result = tau.connections.PlatformTest.STRICT.run(p, stored, site);
+		String host = p.siteBased() ? site : p.host();
+		if (did != null && host != null && !stored.isEmpty()) {
+			try {
+				tau.connections.Records.write(v.clientAs(did), p, host, result);
+			} catch (Exception e) {
+				log.warn("Could not record the {} test: {}", p.id(), e.toString());
+			}
+		}
+		return result;
+	}
+
+	/** Platform {@code p}'s record, or null when there is none or it can't be read. Blocks. */
+	public tau.connections.Records.Record platformRecord(tau.connections.Platform p) {
+		covia.grid.Venue owner = ownerClient();
+		if (owner == null) return null;
+		try {
+			return tau.connections.Records.read(owner, p);
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	/** Disconnects platform {@code p}: deletes every secret it is stored under, and its record. Blocks. */
+	public boolean removePlatform(tau.connections.Platform p) {
+		changeAssistantCaps(caps -> tau.connections.Grants.disconnect(caps, p.secretNames()));
+		boolean any = false;
+		for (String n : p.secretNames()) any |= deleteSecret(n);
+		covia.grid.Venue owner = ownerClient();
+		if (owner != null) {
+			try {
+				tau.connections.Records.delete(owner, p);
+			} catch (Exception e) {
+				log.warn("Could not delete the {} connection record: {}", p.id(), e.toString());
+			}
+		}
+		return any;
 	}
 
 	/**
@@ -2282,6 +2510,8 @@ public final class Tau {
 		}
 		session.whenReady(() -> {
 			if (godsEnsured.compareAndSet(false, true)) ensureGods(v);
+			// The owner's assistant: no blanket key use, and each connection bound to its address.
+			if (!target.operator() && chatConfig.agentId().equals(config.chat().agentId())) bindConnections();
 		});
 		// Import any skills the user has dropped into ~/.tau/skills/
 		// (agentskills.io SKILL.md folders) on the first bind. Check the stored
@@ -2571,7 +2801,7 @@ public final class Tau {
 		Thread t = new Thread(() -> {
 			String note;
 			try {
-				setAgentCaps(c, agentId, unrestricted);
+				setAgentCaps(c, agentId, unrestricted, assistantCaps());
 				log.info("Agent '{}' now has {}", agentId, unrestricted ? "Unrestricted caps" : "the scoped assistant set");
 				note = unrestricted
 					? name + " is Unrestricted: its deletes and overwrites won't ask you first."
@@ -2593,8 +2823,17 @@ public final class Tau {
 
 	/** Sets an agent's caps to the scoped assistant set or Unrestricted ({@code agent:update}). */
 	static void setAgentCaps(Venue client, String agentId, boolean unrestricted) throws Exception {
+		setAgentCaps(client, agentId, unrestricted, null);
+	}
+
+	/**
+	 * As above, carrying each connection's bound grants from {@code current}
+	 * (the caps it had, or null) into the scoped set, so switching to the
+	 * scoped set keeps the owner's connections.
+	 */
+	static void setAgentCaps(Venue client, String agentId, boolean unrestricted, ACell current) throws Exception {
 		invokeOp(client, "v/ops/agent/update", Maps.of("agentId", agentId, "config", Maps.of("caps",
-			unrestricted ? covia.venue.Config.UNRESTRICTED : tau.model.AgentPermissions.ASSISTANT)));
+			unrestricted ? covia.venue.Config.UNRESTRICTED : tau.model.AgentPermissions.withConnections(current))));
 	}
 
 	/** Replaces an agent's instructions: {@code agent:update} merging in its {@code systemPrompt}, keeping the rest. */

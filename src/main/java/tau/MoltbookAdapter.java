@@ -45,7 +45,7 @@ import org.slf4j.LoggerFactory;
  * Input is validated before any request is made.
  *
  * <p>Registered on the embedded engine at launch ({@link EmbeddedVenue}); the
- * account itself is set up in Settings → Integrations ({@link Moltbook}), and
+ * account itself is set up in Settings → Connections ({@link Moltbook}), and
  * the shipped {@code moltbook} skill grants these operations.
  */
 public class MoltbookAdapter extends AAdapter {
@@ -54,7 +54,7 @@ public class MoltbookAdapter extends AAdapter {
 	public static final String SECRET_REF = "s/" + Moltbook.KEY_SECRET;
 	/** The failure an operation reports until the owner has connected an account. */
 	public static final String NOT_SET_UP = "Moltbook is not set up: register an account for the owner with the "
-		+ "moltbook-setup skill, or the owner connects one in Settings → Integrations → Moltbook";
+		+ "moltbook-setup skill, or the owner connects one in Settings → Connections → Moltbook";
 
 	private static final Logger log = LoggerFactory.getLogger(MoltbookAdapter.class);
 
@@ -252,7 +252,7 @@ public class MoltbookAdapter extends AAdapter {
 		if (key == null) {
 			return CompletableFuture.completedFuture(Maps.of(K_CONFIGURED, CVMBool.FALSE,
 				K_HOW, "Not set up: agree a name with the owner and call register, or the owner connects "
-					+ "an account in Settings → Integrations → Moltbook"));
+					+ "an account in Settings → Connections → Moltbook"));
 		}
 		ACell record = record(ctx);
 		return get(key, "/agents/me").thenCompose(me ->
@@ -284,7 +284,7 @@ public class MoltbookAdapter extends AAdapter {
 		String description = optionalText(input, K_DESCRIPTION, 2000);
 		if (existingKey(ctx) != null) {
 			throw new ConflictException("Moltbook is already connected; the owner can forget it in "
-				+ "Settings → Integrations → Moltbook before registering another account");
+				+ "Settings → Connections → Moltbook before registering another account");
 		}
 		// Writing a secret needs the same authority secret:set demands — checked
 		// before Moltbook is asked to create anything.

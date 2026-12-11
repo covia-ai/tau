@@ -23,10 +23,11 @@ import covia.venue.Config;
  * template's caps is {@linkplain #GATE gated}: a new file goes ahead, while an
  * overwrite or a delete waits for the owner's approval.
  *
- * <p>Covia has no separate grant for the internet: fetching and sending over
- * http is an operation like any other, so every agent that may run
- * operations may reach the internet (the venue's address policy still keeps
- * it off this computer and the local network). The words say so.</p>
+ * <p>Reaching the internet takes an {@code outbound} grant as well as the
+ * right to run the http operations. The templates hold none; the owner's
+ * assistant gets one per connected platform, bound to that platform's
+ * address ({@link tau.connections.Grants}). The venue's address policy keeps
+ * every agent off this computer and the local network regardless.</p>
  */
 public final class AgentPermissions {
 
@@ -82,8 +83,9 @@ public final class AgentPermissions {
 	 *       memory, the Inbox, and skill and tool loads;</li>
 	 *   <li>workspace, file roots and drives (the vault among them): gated
 	 *       writes and deletes;</li>
-	 *   <li>the internet over http, for research and connections, using the
-	 *       owner's stored keys and connected accounts without seeing them;</li>
+	 *   <li>no internet of its own: each platform the owner connects adds
+	 *       outbound to that platform's address and the use of its key there,
+	 *       and nowhere else ({@link tau.connections.Grants});</li>
 	 *   <li>the owner's secrets: storing a key the owner gives it;</li>
 	 *   <li>the owner's other agents: creating, asking and messaging them,
 	 *       and keeping its own sessions;</li>
@@ -97,7 +99,10 @@ public final class AgentPermissions {
 		gated("w/", "crud/write"), gated("w/", "crud/delete"),
 		gated("file://", "crud/write"), gated("file://", "crud/delete"),
 		cap("dlfs/", "crud/read"), gated("dlfs/", "crud/write"), gated("dlfs/", "crud/delete"),
-		cap("s/", "secret/use"), cap("oauth/", "oauth/use"),
+		// No blanket use of stored keys: each connection adds its own, bound to its
+		// address (tau.connections.Grants). The Moltbook key is the one used unbound,
+		// as Tau's own adapter resolves it and sends it to Moltbook alone.
+		cap(tau.connections.Grants.MOLTBOOK_SECRET, "secret/use"), cap("oauth/", "oauth/use"),
 		cap("s/", "crud/read"), gated("s/", "secret/write"),
 		cap("x/oauth/", "crud/read"),
 		cap("x/token", "crud/read"), gated("x/token", "mcp/token"),
@@ -108,6 +113,21 @@ public final class AgentPermissions {
 		cap("x/schedule/", "schedule/manage"),
 		cap("x/room/", "crud/read"), cap("x/room/", "room/post"), cap("x/room/", "room/create"),
 		cap("claudecode/", "claudecode/run")));
+
+	/**
+	 * The scoped assistant set with every connection grant {@code current}
+	 * holds (a cap bound with {@code nb.url}), so a switch to the scoped set
+	 * keeps the owner's connections. {@code current} may be null or Unrestricted.
+	 */
+	public static AVector<ACell> withConnections(ACell current) {
+		AVector<ACell> held = RT.ensureVector(current);
+		if (held == null) return ASSISTANT;
+		List<ACell> bound = new ArrayList<>();
+		for (ACell c : held) {
+			if (RT.getIn(c, "nb", "url") != null && !ASSISTANT.contains(c)) bound.add(c);
+		}
+		return ASSISTANT.concat(Vectors.create(bound));
+	}
 
 	/**
 	 * What the assistant's set does not cover, in plain words for its page:
@@ -153,6 +173,11 @@ public final class AgentPermissions {
 			String can = String.valueOf(RT.getIn(c, "can"));
 			String with = String.valueOf(RT.getIn(c, "with"));
 			boolean asks = RT.getIn(c, "nb", "gate") != null;
+			ACell url = RT.getIn(c, "nb", "url");
+			if (url != null) {
+				out.add(bound(can, with, url.toString()));
+				continue;
+			}
 			out.add(describe(can, with) + (asks ? " (" + asksWhen(can) + ")" : ""));
 		}
 		return out;
@@ -161,6 +186,17 @@ public final class AgentPermissions {
 	/** Whether {@code caps} let an agent do everything its owner can. */
 	public static boolean unrestricted(ACell caps) {
 		return words(caps).equals(List.of(UNRESTRICTED_WORDS));
+	}
+
+	/** A grant bound to one address, as a connection gives: what it covers, and only there. */
+	private static String bound(String can, String with, String url) {
+		String host = url.replaceFirst("^https?://", "").replaceFirst("/.*$", "");
+		if ("outbound".equals(with)) return "Reach " + host + " (a connection), nowhere else";
+		if ("secret/use".equals(can)) {
+			String name = with.startsWith("s/") ? with.substring(2) : with;
+			return "Use the key " + name + " without seeing it, only with " + host;
+		}
+		return describe(can, with) + ", only with " + host;
 	}
 
 	private static String asksWhen(String can) {
@@ -196,7 +232,7 @@ public final class AgentPermissions {
 			default -> with;
 		};
 		return switch (can) {
-			case "invoke" -> "v/ops/".equals(with) ? "Run operations, the internet included" : "Run " + where;
+			case "invoke" -> "v/ops/".equals(with) ? "Run operations" : "Run " + where;
 			case "crud/read" -> "Read " + where;
 			case "crud/write" -> "Write to " + where;
 			case "crud/delete" -> "Delete from " + where;

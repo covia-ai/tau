@@ -9,29 +9,63 @@ import javax.swing.JTabbedPane;
 import com.formdev.flatlaf.FlatClientProperties;
 
 /**
- * The <b>Integrations</b> settings page: one tab per way the assistant reaches
- * beyond this computer — <b>Discord</b> (the assistant as a bot the owner
- * messages) and <b>Moltbook</b> (the assistant's account on the social network
- * for AI agents) and <b>Claude Code</b> (what a coding job handed to it can use). Each tab is its own {@link SettingsPage} with its own action.
+ * The <b>Connections</b> settings page: one tab per way the assistant reaches
+ * beyond this computer. <b>Platforms</b> comes first (the tools the owner
+ * connects with a token: {@link ConnectionsPlatformsPanel}), then
+ * <b>Discord</b> (the assistant as a bot the owner messages), <b>Moltbook</b>
+ * (the assistant's account on the social network for AI agents) and
+ * <b>Claude Code</b> (what a coding job handed to it can use). Each tab is
+ * its own {@link SettingsPage} with its own action. The page opens on
+ * Platforms unless something asks for another tab ({@link #show}).
+ *
+ * <p>The page was called Integrations; the class, {@code Tab.INTEGRATIONS}
+ * and {@code Page.INTEGRATIONS} keep that name to limit churn, and the
+ * screen's search still answers to it. Remote MCP servers get a tab of their
+ * own next, between Platforms and Discord: add it in {@link #TABS} order and
+ * give it a name for {@link #show}.</p>
  */
 @SuppressWarnings("serial")
 public final class IntegrationsPanel extends JPanel {
 
+	/** The tabs {@link #show} answers to, in order. */
+	public static final String PLATFORMS = "platforms", DISCORD = "discord", MOLTBOOK = "moltbook",
+		CLAUDE_CODE = "claude-code";
+	static final String[] TABS = { PLATFORMS, DISCORD, MOLTBOOK, CLAUDE_CODE };
+
+	private final ConnectionsPlatformsPanel platforms;
 	private final DiscordPanel discord;
 	private final MoltbookPanel moltbook;
 	private final ClaudeCodePanel claudeCode;
+	private final JTabbedPane tabs = new JTabbedPane();
 
-	public IntegrationsPanel(DiscordPanel.Host discordHost, MoltbookPanel.Host moltbookHost, ClaudeCodePanel.Host claudeCodeHost) {
+	public IntegrationsPanel(ConnectionsPlatformsPanel.Host platformsHost, DiscordPanel.Host discordHost,
+			MoltbookPanel.Host moltbookHost, ClaudeCodePanel.Host claudeCodeHost) {
 		super(new BorderLayout());
+		platforms = new ConnectionsPlatformsPanel(platformsHost);
 		discord = new DiscordPanel(discordHost);
 		moltbook = new MoltbookPanel(moltbookHost);
 		claudeCode = new ClaudeCodePanel(claudeCodeHost);
-		JTabbedPane tabs = new JTabbedPane();
 		tabs.putClientProperty(FlatClientProperties.TABBED_PANE_TAB_AREA_INSETS, new Insets(8, 20, 0, 20));
+		tabs.addTab("Platforms", platforms);
 		tabs.addTab("Discord", discord);
 		tabs.addTab("Moltbook", moltbook);
 		tabs.addTab("Claude Code", claudeCode);
 		add(tabs, BorderLayout.CENTER);
+	}
+
+	/** Brings tab {@code name} ({@link #PLATFORMS}, {@link #DISCORD}, …) to the front; an unknown name opens Platforms. */
+	public void show(String name) {
+		int i = java.util.Arrays.asList(TABS).indexOf(name);
+		tabs.setSelectedIndex(Math.max(i, 0));
+	}
+
+	/** The tab in front, by its name. */
+	public String showing() {
+		return TABS[tabs.getSelectedIndex()];
+	}
+
+	public ConnectionsPlatformsPanel platforms() {
+		return platforms;
 	}
 
 	public DiscordPanel discord() {
@@ -46,8 +80,9 @@ public final class IntegrationsPanel extends JPanel {
 		return moltbook;
 	}
 
-	/** Nothing to show on either tab (no venue or no user). */
+	/** Nothing to show on any tab (no venue or no user). */
 	public void clearSensitive() {
+		platforms.clearSensitive();
 		discord.clearSensitive();
 		moltbook.clearSensitive();
 	}

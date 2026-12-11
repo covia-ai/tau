@@ -22,7 +22,7 @@ import tau.ui.components.Labels;
 import tau.ui.components.SelectableText;
 
 /**
- * The <b>Claude Code</b> tab of Integrations: everything a job the assistant
+ * The <b>Claude Code</b> tab of Connections: everything a job the assistant
  * hands to Claude Code can use, said plainly, with a control wherever
  * {@value tau.Tau#APP_NAME} can give one and "can't limit this yet" where it
  * can't. Jobs stay off until the owner has read the same list in
@@ -179,7 +179,7 @@ public final class ClaudeCodePanel extends SettingsPage {
 			"• Your environment variables, including keys set in your shell: " + APP_NAME + " can't limit this yet.",
 			"• Claude Code's own settings, hooks and plugins: " + APP_NAME + " can't limit this yet.",
 			"",
-			"You can change these any time in Settings, Integrations, Claude Code.");
+			"You can change these any time in Settings, Connections, Claude Code.");
 		return Dialogs.choose(parent, "What Claude Code can use", message, "Turn on coding jobs", "Not now");
 	}
 

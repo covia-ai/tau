@@ -115,8 +115,15 @@ class AssistantScopeTest {
 		}
 		allowed("v/ops/secret/set", Maps.of("name", "SCOPE_KEY", "value", "not-a-real-key"), tau);
 		allowed("v/ops/secret/list", Maps.empty(), tau);
-		// A connection's bearer and Moltbook's key are resolved this way: used without being seen.
-		assertEquals("not-a-real-key", engine().resolveSecret("s/SCOPE_KEY", tau), "a stored key, used for a request");
+		// A stored key is usable only through a grant of its own: a connection's,
+		// bound to its address (ConnectionGrantsTest), or Moltbook's.
+		assertThrows(Exception.class, () -> engine().resolveSecret("s/SCOPE_KEY", tau), "no blanket use of stored keys");
+		allowed("v/ops/secret/set", Maps.of("name", Moltbook.KEY_SECRET, "value", "not-a-real-key"), tau);
+		assertEquals("not-a-real-key", engine().resolveSecret("s/" + Moltbook.KEY_SECRET, tau), "Moltbook's key, used unseen");
+		// A connection's record, which its skill reads for the site.
+		run("v/ops/covia/write", Maps.of("path", "w/connections/jira", "value",
+			Maps.of("host", "example.atlassian.net", "baseUrl", "https://example.atlassian.net")), RequestContext.of(owner));
+		allowed("v/ops/covia/read", Maps.of("path", "w/connections/jira"), tau);
 		assertTrue(covers(tau, "oauth/github", "oauth/use"), "a connected account's token, likewise");
 		allowed("v/ops/oauth/status", Maps.empty(), tau);
 		allowed("v/ops/connections/list", Maps.empty(), tau);

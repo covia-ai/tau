@@ -1,0 +1,158 @@
+# Connections
+
+*Settings → Connections* is where the owner gives their assistant the tools
+they already use. Its **Platforms** tab holds one card per platform Tau knows;
+the Discord, Moltbook and Claude Code tabs beside it are unchanged and
+described in [CONFIGURATION.md](CONFIGURATION.md). The page was called
+Integrations, and search and the command palette still find it by that name.
+
+## How connecting works
+
+1. The owner presses *Connect…* on a card and pastes a token (and, for a
+   platform with sites of its own, their site and login email). The form says
+   where to make the token, which narrow scopes to pick, and that the
+   assistant can do whatever the token allows.
+2. Tau stores each secret the platform's skill reads, under that skill's name,
+   in the owner's encrypted secret store, replacing any earlier one. It never
+   shows a stored token again: *Replace token…* starts empty.
+3. Tau writes a small record at `w/connections/<platform>` with the address
+   the platform was connected to (`host`, and `baseUrl` for a site-based
+   platform) and how the last test went. The record holds no secret.
+4. Tau gives the owner's assistant the right to use those secrets, and to
+   reach the internet, at that address only (below).
+5. Tau tests the connection at once ([Testing](#testing)) and the card shows
+   *Connected as …*, or *Check this* with the reason in plain words.
+
+A key pasted into a chat is caught before it is sent. When it is a platform's
+token that needs nothing else, the question offers *Save as your <Platform>
+connection*, which does the steps above (asking first when a token for that
+platform is already stored) and shows the test's answer. *Remove…* deletes
+the platform's secrets, its record and the assistant's grants for it, after a
+warning that the token keeps working at the platform until it is revoked
+there.
+
+## What your agent may do with a connection
+
+The owner's assistant holds no blanket use of stored keys and no internet of
+its own ([IDENTITY.md](IDENTITY.md#what-an-agent-may-do)). Each connection
+adds two grants, bound with `nb.url` to the platform's address, for example
+`https://api.github.com/`:
+
+- `secret/use` on each of the platform's secrets (`s/GITHUB_TOKEN`), so the
+  key can be put into a request only when the request goes to that address;
+- `outbound/http` on the owner's `outbound`, so the assistant may send
+  requests to that address.
+
+The venue checks both against where each request is going, so one
+platform's token cannot be sent to another address, nor to another connected
+platform. Connecting again, or connecting a site-based platform to a new
+site, replaces the binding; removing it takes the grants away, keeping the
+outbound grant for an address another connection still uses. The address is
+taken from the catalogue, or from the site the owner typed after it was
+checked against the platform's own domain, never from anything an agent can
+write. The assistant's caps view lists each binding in words ("Use the key
+GITHUB_TOKEN without seeing it, only with api.github.com").
+
+The one stored key the assistant uses without a binding is its Moltbook key,
+which Tau's own adapter resolves and sends to Moltbook alone. Model keys are
+used by the harness that runs the model, not by the assistant's caps.
+
+**An Unrestricted assistant.** Grants bind nothing for an agent that may do
+everything its owner can. While the owner's assistant is Unrestricted the
+Platforms tab says so, keeps *Connect…* and *Test* off, and offers *Use the
+safer permissions*, which moves it onto the scoped set and keeps any bindings
+it already had. Tau refuses to connect a platform for an Unrestricted
+assistant from chat too. Other agents and access tokens the owner made
+Unrestricted are the owner's choice and can use every stored key.
+
+**Read-only tokens.** A connection gives the assistant whatever the token
+allows at that platform. The scopes on each card are the narrowest that let
+the platform's skill read; pick write scopes only when the assistant should
+make changes.
+
+## Testing
+
+*Test* (and *Test connections* for every connected platform) runs inside Tau,
+not through the assistant. It decrypts the stored secrets in memory, makes one
+fixed read request to the platform's own address (GitHub `GET /user`, Slack
+`auth.test`, and so on), and reports only the answer: who the token belongs to,
+what it can do when the platform says, and when it expires. The request is
+https only, goes to the connection's address and nowhere else, follows no
+redirect, and gives up after a few seconds. A failure says which kind it was
+(not accepted, missing a permission, wrong site, unreachable, redirected) and
+what to do. Neither the token nor the response body is shown or written to a
+job record; the record at `w/connections/<platform>` keeps the outcome and the
+account name.
+
+## Platforms
+
+| Platform | Secret | Address | What to choose |
+|---|---|---|---|
+| GitHub | `GITHUB_TOKEN` | `api.github.com` | A fine-grained token for only the repositories you choose, with read-only access to Contents, Issues, Pull requests and Metadata. |
+| GitLab | `GITLAB_TOKEN` | `gitlab.com` | The read_api scope. Choose api only if your agent should make changes. |
+| Linear | `LINEAR_API_KEY` | `api.linear.app` | A personal API key with Read access only. Add Write only if your agent should change issues. |
+| Jira | `ATLASSIAN_AUTH` | your site under `.atlassian.net` | A classic API token. It acts with your own Jira permissions, so a read-only Jira account keeps your agent read-only. |
+| Asana | `ASANA_TOKEN` | `app.asana.com` | A personal access token. Asana tokens carry your full access, so there is no read-only choice. |
+| ClickUp | `CLICKUP_TOKEN` | `api.clickup.com` | Your personal API token. It carries your full access, so there is no read-only choice. |
+| monday.com | `MONDAY_TOKEN` | `api.monday.com` | Your personal API token, from your avatar, then Developers, then My access tokens. It acts with your own board permissions. |
+| Airtable | `AIRTABLE_TOKEN` | `api.airtable.com` | A personal access token with data.records:read and schema.bases:read, for only the bases you choose. |
+| Trello | `TRELLO_AUTH` | `api.trello.com` | An API key from a Power-Up you own, then a token for it with read access only (scope=read). |
+| Notion | `NOTION_TOKEN` | `api.notion.com` | An internal integration with Read content only, then share just the pages it needs with it. |
+| Confluence | `CONFLUENCE_AUTH` | your site under `.atlassian.net` | A classic API token. It acts with your own Confluence permissions, so a read-only account keeps your agent read-only. |
+| Google Drive | not yet |  | Coming soon: Tau will sign in for you. |
+| Gmail | not yet |  | Coming soon: Tau will sign in for you. |
+| Google Calendar | not yet |  | Coming soon: Tau will sign in for you. |
+| Calendly | `CALENDLY_TOKEN` | `api.calendly.com` | A personal access token, from Integrations, then API and webhooks. |
+| Slack | `SLACK_USER_TOKEN`, `SLACK_BOT_TOKEN` | `slack.com` | A bot token (xoxb-) from an app you install, with channels:read, channels:history and users:read. Add chat:write only if your agent should post. A user token (xoxp-) sees what you see. |
+| Discord | `DISCORD_BOT_TOKEN` | `discord.com` | Set up on the Discord tab ([CONFIGURATION.md](CONFIGURATION.md#discord)). |
+| Telegram | `TELEGRAM_BOT_TOKEN` | `api.telegram.org` | The bot token BotFather gives you for /newbot. The bot sees only chats it is added to. |
+| Twilio | `TWILIO_AUTH` | `api.twilio.com` | Your Account SID with an auth token. Twilio tokens carry the whole account's access, so keep this one to accounts your agent should use. |
+| SendGrid | `SENDGRID_KEY` | `api.sendgrid.com` | A restricted key with read-only access. Add Mail Send only if your agent should send email. |
+| Zendesk | `ZENDESK_AUTH` | your site under `.zendesk.com` | An API token from Admin Center, then Apps and integrations, then Zendesk API. It acts with your own agent role. |
+| Intercom | `INTERCOM_TOKEN` | `api.intercom.io` | An access token from a private app in the Developer Hub, with read permissions only unless your agent should reply. |
+| Sentry | `SENTRY_TOKEN` | `sentry.io` | A personal token with org:read, project:read and event:read only. |
+| PagerDuty | `PAGERDUTY_TOKEN` | `api.pagerduty.com` | A read-only REST API key. |
+| Datadog | `DATADOG_API_KEY`, `DATADOG_APP_KEY` | `api.datadoghq.com` | An API key, and an application key limited to read scopes such as monitors_read and dashboards_read. |
+| Cloudflare | `CLOUDFLARE_API_TOKEN` | `api.cloudflare.com` | A custom user token with read permissions only, such as Zone Read, DNS Read and Workers Scripts Read. |
+| Vercel | `VERCEL_TOKEN` | `api.vercel.com` | A token scoped to the one team it needs, with an expiry date. |
+| Stripe | `STRIPE_KEY` | `api.stripe.com` | A restricted key with Read access to the resources your agent needs, such as Balance, Charges and Customers. Avoid your full secret key. |
+| HubSpot | `HUBSPOT_TOKEN` | `api.hubapi.com` | A private app with read scopes only, such as crm.objects.contacts.read and crm.objects.deals.read. |
+| Shopify | `SHOPIFY_TOKEN` | your site under `.myshopify.com` | An Admin API token from a custom app with read_orders, read_products and read_customers only. |
+
+Slack's token is stored as `SLACK_USER_TOKEN` when it starts `xoxp-`, and as
+`SLACK_BOT_TOKEN` otherwise. Jira, Confluence, Zendesk, Twilio and Trello
+store a ready-made authorisation header, built from the email or id and the
+token the owner typed, so the skill sends it as it is.
+
+## Adding a platform
+
+The catalogue is `src/main/resources/tau/connections/platforms.json`, read by
+`tau.connections.Catalogue` into `Platform` records. An entry names the
+platform, its group, what the assistant can do with it, the skill that uses
+it, and either a fixed `host` or a `site` suffix. `fields` are what the
+Connect form asks for; `secrets` turn them into stored values (`{token}`,
+`Bearer {token}`, `Basic b64({email}:{token})`, and `whenPrefix` to choose
+between names by the token's prefix). `test` is the one read request
+`PlatformTest` makes: its method and path on the connection's address, its
+headers (which may name stored secrets), where the account name and the
+success flag are in the answer, and which headers carry scopes and expiry.
+`tokenUrl` and `scopes` feed the form.
+
+A platform Covia's own `connections` adapter knows uses that skill
+(`ConnectionsCoverageTest` keeps every one of them on the page). For any
+other, add a Tau skill beside the others in `src/main/resources/tau/skills/`
+with a `connection` block naming its secret, and add it to
+`TauSkillsAdapter.SHIPPED`. `CatalogueTest` checks every entry: an https
+host, secrets named the way the skills read them, a test that only names its
+own secrets. If the platform's tokens have a well-known prefix, add the shape
+to `KeyShapes` under the catalogue's secret name, so diagnostics mask it and
+chat catches it.
+
+## Known limits
+
+- Platforms that need a browser sign-in (the Google ones) show *Coming soon*.
+- Datadog's test and skill use the US1 site (`api.datadoghq.com`).
+- Discord's bot token is set on the Discord tab, which runs the bot; its card
+  links there.
+- Write access is whatever the token allows; there is no per-connection
+  switch for write requests yet.

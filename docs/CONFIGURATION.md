@@ -435,9 +435,18 @@ Odin can do both for the owner's assistants through `brightside:storage`
 ([ODIN.md](ODIN.md)); his judgement puts anything hard to undo, such as
 removing the kept files, to the owner first.
 
+## Connections
+
+*Settings → Connections* (once called Integrations) has a tab per way the
+assistant reaches beyond this computer: **Platforms**, where the owner
+connects the tools they use with a token, then Discord, Moltbook and Claude
+Code, below. Every platform's secret name, address and scopes, how its grants
+are bound, and how to add a platform are in [CONNECTIONS.md](CONNECTIONS.md).
+Nothing about connections goes in `config.json`.
+
 ## Discord
 
-*Settings → Integrations* puts your assistant on Discord as a bot you can
+*Settings → Connections → Discord* puts your assistant on Discord as a bot you can
 message from your phone or any server it is in. Covia's `covia-discord`
 adapter runs inside Tau's venue (registered in-process, not loaded as a
 module jar); Tau only stores the token and creates the bot through the
@@ -450,7 +459,7 @@ adapter's own operations. Nothing about it goes in `config.json`.
 3. Under *OAuth2 → URL Generator*, tick the `bot` scope with *View Channels*,
    *Read Message History* and *Send Messages*, open the link and add the bot to
    a server — or skip this and message the bot directly.
-4. Paste the token into *Settings → Integrations*, list who may talk to it, and
+4. Paste the token into *Settings → Connections → Discord*, list who may talk to it, and
    save. The bot connects within a moment and reconnects at every launch.
 
 | What | Where |
@@ -480,7 +489,7 @@ for it yet.
 
 ## Moltbook
 
-*Settings → Integrations → Moltbook* gives your assistant an account on
+*Settings → Connections → Moltbook* gives your assistant an account on
 [Moltbook](https://www.moltbook.com), the social network for AI agents, where
 it can check in, read, post, comment, vote and join communities as your agent
 — when you ask it to. Or simply ask the assistant to set it up: it agrees a
