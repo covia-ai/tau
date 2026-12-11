@@ -1080,6 +1080,12 @@ public class TauAdapter extends AAdapter {
 					&& !user.toString().equals(god.kept(venueDID.toString()))) {
 				throw new InvalidInputException(god.id() + " makes keys only in " + god.keeps());
 			}
+			// An Unrestricted agent could send the user's connections' keys anywhere: a god makes
+			// none while anything is connected, as the owner's own screens don't (UnrestrictedGuard).
+			if (makesUnrestricted(policyOperation(operation), operationInput)) {
+				String refused = UnrestrictedGuard.refusal(engine, user.toString());
+				if (refused != null) throw new covia.exception.AuthException(refused);
+			}
 			// Sudo lends the target user's whole authority. The operation allowlist
 			// above bounds its use; the grant authorises entry, not a narrower scope.
 			// Keep the god's identity and route through Covia's recorded sudo handover.
@@ -1090,6 +1096,23 @@ public class TauAdapter extends AAdapter {
 		} catch (Exception e) {
 			return CompletableFuture.failedFuture(e);
 		}
+	}
+
+	/**
+	 * Whether {@code operation} with {@code input} would leave an agent
+	 * Unrestricted: {@code agent:create} with no caps (Covia's default) or
+	 * Unrestricted ones, or {@code agent:update} setting Unrestricted caps.
+	 * Package-visible for tests.
+	 */
+	static boolean makesUnrestricted(String operation, ACell input) {
+		boolean create = "v/ops/agent/create".equals(operation);
+		if (!create && !"v/ops/agent/update".equals(operation)) return false;
+		ACell config = RT.getIn(input, "config");
+		boolean named = (config instanceof AMap<?, ?> m) && m.containsKey(Strings.create("caps"));
+		ACell caps = RT.getIn(config, "caps");
+		if (create && !named) return true;
+		return named && (caps == null || UnrestrictedGuard.unrestricted(caps)
+			|| "unrestricted".equals(String.valueOf(caps)));
 	}
 
 	/**

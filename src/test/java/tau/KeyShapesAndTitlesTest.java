@@ -40,6 +40,9 @@ class KeyShapesAndTitlesTest {
 		assertEquals("NOTION_TOKEN", KeyShapes.find("ntn_" + "a1".repeat(23)).secretName());
 		assertEquals("SENTRY_TOKEN", KeyShapes.find("sntrys_" + "a1".repeat(30)).secretName());
 		assertEquals("ATLASSIAN_API_TOKEN", KeyShapes.find("ATATT3" + "x1".repeat(30)).secretName());
+		assertEquals("VERCEL_TOKEN", KeyShapes.find("vcp_" + "a1B2".repeat(6)).secretName(), "prefixed, no label needed");
+		assertEquals("VERCEL_TOKEN", KeyShapes.find("vck_" + "a1B2".repeat(6)).secretName());
+		assertNull(KeyShapes.find("the vcp_ prefix"), "a prefix alone is no token");
 		String vercel = "Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8";
 		KeyShapes.Found v = KeyShapes.find("VERCEL_TOKEN=" + vercel);
 		assertEquals("VERCEL_TOKEN", v.secretName());

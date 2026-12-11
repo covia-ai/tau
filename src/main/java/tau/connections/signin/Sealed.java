@@ -11,7 +11,7 @@ import convex.core.util.JSON;
 
 /**
  * Everything Tau keeps about one signed-in connection, sealed as a single
- * value in the owner's encrypted secret store under {@link #secretName}:
+ * value beside the MCP servers' sealed tokens ({@link Secrets}) under {@link #secretName}:
  * the refresh token, the client and its secret, and the addresses Tau
  * refreshes and revokes at. The addresses live here, not in the workspace,
  * because the workspace is something an agent can write; if one could move

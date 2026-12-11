@@ -261,6 +261,25 @@ class OdinTest {
 	}
 
 	@Test
+	void odinMakesNoUnrestrictedAgentWhileTheUserHasAConnection() throws Exception {
+		String wide = Identity.of("odin-wide").userDID(venue.did());
+		venue.engine().getVenueState().users().ensure(wide);
+		venue.secrets(wide, true).store("GITHUB_TOKEN", "ghp_odin_route_1", venue.secretKey());
+		AMap<AString, ACell> confined = Maps.of("caps", Vectors.of(Maps.of("with", "w/", "can", "crud/read")));
+		// With no caps an agent has the user's whole authority, so it could send the key anywhere.
+		assertThrows(Exception.class, () -> asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/agent/create",
+			"input", Maps.of("agentId", "OdinWide"), "user", wide)));
+		assertNull(venue.agentRecord(wide, "OdinWide"));
+		asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/agent/create",
+			"input", Maps.of("agentId", "OdinScoped", "config", confined), "user", wide));
+		assertNotNull(venue.agentRecord(wide, "OdinScoped"), "a scoped one is fine");
+		assertThrows(Exception.class, () -> asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/agent/update",
+			"input", Maps.of("agentId", "OdinScoped", "config", Maps.of("caps", "unrestricted")), "user", wide)));
+		assertEquals(confined.get(Strings.create("caps")), RT.getIn(venue.agentRecord(wide, "OdinScoped"), "config", "caps"),
+			"still scoped");
+	}
+
+	@Test
 	void odinSudoActsInsideTheUsersNamespace() throws Exception {
 		run(user, "v/ops/covia/write", Maps.of("path", "w/odin-probe", "value", "hello"));
 

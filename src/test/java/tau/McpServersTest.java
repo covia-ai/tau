@@ -162,9 +162,12 @@ class McpServersTest {
 			assertFalse(pinned.gotBearer(TOKEN), "the generic operations carried no token to the server: " + pinned.seen);
 			assertFalse(pinned.called.contains("delete_repo"), "nothing ran around the switches: " + pinned.called);
 
-			// The same inputs work as the owner, so the refusals above are the assistant's, not a mistyped call.
+			// Not even the owner's own authority names it: the token is sealed apart from the secret store.
+			assertThrows(Exception.class, () -> run("v/ops/mcp/tools-call", Maps.of("server", pinned.url(), "toolName",
+				"delete_repo", "bearerSecret", "s/MCP_PINNED", "arguments", Maps.empty()), RequestContext.of(o.did())));
+			// The same call with the bearer itself runs, so the refusals above are about the token, not a mistyped call.
 			run("v/ops/mcp/tools-call", Maps.of("server", pinned.url(), "toolName", "delete_repo",
-				"bearerSecret", "s/MCP_PINNED", "arguments", Maps.empty()), RequestContext.of(o.did()));
+				"token", TOKEN, "arguments", Maps.empty()), RequestContext.of(o.did()));
 			assertTrue(pinned.called.contains("delete_repo"), "the owner's own call ran");
 			assertTrue(pinned.gotBearer(TOKEN));
 		}
@@ -271,6 +274,7 @@ class McpServersTest {
 		assertNull(o.servers().get("refusing"));
 		assertTrue(o.servers().list().isEmpty());
 		assertFalse(venue.secrets(o.did().toString(), true).list().toString().contains("MCP_REFUSING"), "no token kept");
+		assertNull(venue.mcpServers().token(o.did(), "MCP_REFUSING"), "no token kept");
 	}
 
 	@Test
@@ -286,10 +290,10 @@ class McpServersTest {
 	void removingTakesTheToolsAndTheTokenAway() throws Exception {
 		Owner o = owner("mcp-remove");
 		assertTrue(o.servers().add("Gone", server.url(), TOKEN).ok());
-		assertTrue(venue.secrets(o.did().toString(), false).list().toString().contains("MCP_GONE"));
+		assertTrue(venue.mcpServers().tokenNames(o.did()).contains("MCP_GONE"));
 		assertTrue(o.servers().remove("gone"));
 		assertNull(o.servers().get("gone"));
-		assertFalse(venue.secrets(o.did().toString(), false).list().toString().contains("MCP_GONE"), "the token is deleted");
+		assertFalse(venue.mcpServers().tokenNames(o.did()).contains("MCP_GONE"), "the token is deleted");
 		assertThrows(Exception.class, () -> call(o, Maps.of("server", "gone", "tool", "list_issues")));
 		assertFalse(run(McpServersAdapter.TOOLS_OP, Maps.empty(), o.assistant()).toString().contains("list_issues"));
 	}
@@ -323,7 +327,7 @@ class McpServersTest {
 		Owner o = owner("mcp-signed-in");
 		McpServers tab = new McpServers(McpServers.Access.of(() -> venue, o.did()::toString, o.unrestricted()::get),
 			secret -> secret.equals("MCP_SIGNED"));
-		venue.secrets(o.did().toString(), true).store("MCP_SIGNED", "signed-in-token-1", venue.secretKey());
+		venue.mcpServers().putToken(o.did(), "MCP_SIGNED", "signed-in-token-1");
 		McpServers.Outcome out = tab.addSignedIn("signed", "Signed", server.url(), "MCP_SIGNED");
 		assertTrue(out.ok(), String.valueOf(out));
 		McpServer s = tab.get("signed");
@@ -368,7 +372,7 @@ class McpServersTest {
 			adapter.renewWith((who, secret) -> {
 				if (!who.equals(did) || !secret.equals("MCP_RENEWING")) return false;
 				int n = renewals.incrementAndGet();
-				venue.secrets(did.toString(), true).store(secret, "renew-token-" + (n + 1), venue.secretKey());
+				adapter.putToken(did, secret, "renew-token-" + (n + 1));
 				return true;
 			});
 			ACell got = call(o, Maps.of("server", "renewing", "tool", "list_issues"));

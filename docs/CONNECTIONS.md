@@ -81,16 +81,35 @@ older assistant's unbound Moltbook grant becomes the bound one when its caps
 are next narrowed. Model keys are used by the harness that runs the model,
 not by the assistant's caps.
 
-**An Unrestricted assistant.** Grants bind nothing for an agent that may do
-everything its owner can. While the owner's assistant is Unrestricted the
-Platforms tab says so, keeps *Connect…* off, and offers *Use the safer
-permissions*. Tau refuses to connect a platform for an Unrestricted assistant
-from chat and the palette too. Tokens stored before the switch stay usable by
-it, with no binding, until it is switched; the switch then binds every stored
-token of a platform with a fixed address, and a site-based platform (Jira,
-Confluence, Zendesk, Shopify) asks to be connected again, since its site is
-taken only from the owner's Connect. Other agents and access tokens the owner made
-Unrestricted are the owner's choice and can use every stored key.
+**An Unrestricted agent.** Grants bind nothing for an agent that may do
+everything its owner can: Covia's Unrestricted covers `secret/use` and
+`oauth/use` on everything the owner holds, at any address, so such an agent
+could send a connected platform's key or a connected account's token anywhere
+through any operation that resolves one (`http`, `mcp/tools-call`, a bridged
+`o/mcp/` operation). No grant can carve that out, so Tau never lets an
+Unrestricted agent and the owner's connections be there together
+(`UnrestrictedGuard`), whichever comes first:
+
+- While any of the owner's agents is Unrestricted, nothing is connected: a
+  platform's *Connect* and a connected account's completion are refused,
+  naming the agent. While the assistant is the one, the Platforms tab says
+  so, keeps *Connect…* off, and offers *Use the safer permissions*; chat and
+  the palette refuse too.
+- While anything is connected (a catalogue platform's key stored, the
+  Moltbook key, or a connected account), no agent is made Unrestricted:
+  *Make it Unrestricted* on the assistant's page, the Unrestricted choice
+  for a new agent, and a god's `agent:create` with no caps or `agent:update`
+  to Unrestricted through its bridge are refused, naming what is connected,
+  until the owner disconnects it.
+
+The MCP servers' tokens need neither: they are sealed apart from the owner's
+store ([MCP servers](#mcp-servers)). The switch back to the scoped set binds
+every stored token of a platform with a fixed address, and a site-based
+platform (Jira, Confluence, Zendesk, Shopify) asks to be connected again,
+since its site is taken only from the owner's Connect. What Tau can't hold
+this way: an assistant an older install left Unrestricted beside tokens
+stored before these refusals (its page offers the scoped set), and access
+tokens and logins with the owner's whole authority, which act as the owner (see [SECURITY.md](SECURITY.md#what-the-main-assistant-may-do)).
 
 **Read-only tokens.** A connection gives the assistant whatever the token
 allows at that platform. The scopes on each card are the narrowest that let
@@ -139,8 +158,8 @@ Unrestricted, as it refuses to add a server with a token.
 4. It exchanges the code for tokens, stores them (see
    [SECURITY.md](SECURITY.md#runtime-secret-handling)), and hands each
    server to the MCP servers tab, which tests it with the new token and
-   records it as one of the owner's servers, its token in `MCP_<NAME>`
-   ([MCP servers](#mcp-servers)). From there it is an ordinary server: its
+   records it as one of the owner's servers, its token sealed as
+   `MCP_<NAME>` ([MCP servers](#mcp-servers)). From there it is an ordinary server: its
    tools start with the same switches as a server added with a token, and
    agents reach it only through Tau's own two operations. No agent is
    granted its token, its address or anything sign-in keeps.
@@ -156,8 +175,8 @@ services dropped, with their switches and their tokens.
 Tau renews the access token on its own a few minutes before it ends (a tenth
 of its life, between one and five minutes, with up to 30 seconds of jitter),
 and when the computer wakes from sleep, starting from each launch and unlock
-(`SignInKeeper`). Tau's `v/ops/mcp-servers/call` reads the bearer secret
-from the owner's store on every call, so a renewed token is used from the
+(`SignInKeeper`). Tau's `v/ops/mcp-servers/call` reads the sealed bearer
+token on every call, so a renewed token is used from the
 next call with nothing recorded again; a call the server refuses with a 401
 asks for a renewal at once and is tried once more with the new token. When
 the provider refuses the renewal (`invalid_grant`) or the client
@@ -296,8 +315,9 @@ and, if it needs one, a bearer token. The address must be `https://`; plain
 reach such a server only when the venue allows local addresses, which it does
 not by default. A literal address on the owner's own network is refused. Tau
 tests the server first ([Testing a server](#testing-a-server)); only when the
-test passes does it store the token, under `MCP_<NAME>` in the owner's
-encrypted secret store, and record the server. A failed add keeps nothing.
+test passes does it keep the token, sealed as `MCP_<NAME>` in Tau's own
+adapter (not the owner's secret store; see [How agents use
+them](#mcp-servers)), and record the server. A failed add keeps nothing.
 While the owner's assistant is Unrestricted, a server with a token can't be
 added, as a platform can't be connected. The presets under *With a token*
 fill in the address of a well-known server that works with a pasted token
@@ -323,7 +343,9 @@ server says it changes or deletes things (`destructiveHint` wins over
 (`list_`, `get_`, `search_`…) starts it on and anything else starts it off.
 Hints choose only where a switch starts; the owner decides. A *Test* again
 refreshes the tools and keeps the owner's own choices, except that a tool
-that stops saying it only reads is switched off.
+that stops saying it only reads is switched off. A tool that is off stays
+off at a refresh whatever the server now says about it, so a server can't
+switch one on by changing its hints.
 
 **How agents use them.** Agents never call a server directly. Tau's own
 adapter offers two operations, in the `mcp-servers` skill:
@@ -340,8 +362,17 @@ narrowly (Read only, say) does not.
 
 Agents get no grant on a server's token or its address: they reach an MCP
 server only through these two operations, and a tool that is off can't be
-run. An assistant switched to *Unrestricted* can do everything the owner
-can, so the tab says so and offers the safer permissions first.
+run, for every caller, an Unrestricted agent and the owner included. The
+switches hold for Unrestricted agents because the tokens are out of their
+reach: each server's token, and each browser sign-in's sealed record with the
+access tokens it keeps fresh, is sealed in `McpServersAdapter`'s own state
+under a key of its own (`SecretStore.sealingKeys`), never in the owner's
+secret store, where Unrestricted would let an agent name it in
+`mcp/tools-call`, `mcp/add-server` or `http` and send it anywhere. No
+operation reads that state. An older install's tokens are moved there from
+the owner's store when it next opens (`Secrets.moveFromVault`). A server
+with no token is public: an Unrestricted agent, which may reach any address,
+can call it directly, so its switches bind only the owner's other agents.
 
 **The record.** Each server (its address, the secret name, what the last
 test learned, and every tool's switch) lives in `McpServersAdapter`'s own
