@@ -345,6 +345,10 @@ keys, and outbound requests, at that platform's address only. A connected
 account is usable only once Tau completes its connection, and then only at
 its provider's addresses
 ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)).
+It reads public web pages and searches through Tau, with no keys: once a chat
+has used the owner's private data, Tau asks before it opens a new site, a
+long or encoded address, or sends a search, and a run with nobody there is
+refused with an Inbox note ([SKILLS.md](SKILLS.md#reading-the-web)).
 A prompt-injected assistant can still misuse a connected platform within what
 its token allows, so pick read-only tokens. Its model's key is used for each
 turn by the agent loop, not by the assistant's tools, so it needs no grant.

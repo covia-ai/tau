@@ -144,6 +144,8 @@ public final class EmbeddedVenue implements AutoCloseable {
 		engine.registerAdapter(new MoltbookAdapter());
 		// Remote MCP servers the owner added, and their switched-on tools (docs/CONNECTIONS.md).
 		engine.registerAdapter(new tau.connections.McpServersAdapter());
+		// Web pages and searches for the owner's agents, fetched by Tau under its rules (docs/SKILLS.md).
+		engine.registerAdapter(new WebGateway());
 		// The treasury Njord spends through: limits and budgets over accounts on rails.
 		engine.registerAdapter(new TreasuryAdapter());
 		// Collaboration rooms shared across the venue (docs/ROOMS.md).

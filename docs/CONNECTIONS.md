@@ -34,6 +34,9 @@ there.
 
 ## What your agent may do with a connection
 
+Public web pages need no connection: the assistant reads them through Tau with
+no keys ([SKILLS.md](SKILLS.md#reading-the-web)).
+
 The owner's assistant holds no blanket use of stored keys and no internet of
 its own ([IDENTITY.md](IDENTITY.md#what-an-agent-may-do)). Each connection
 adds two grants, bound with `nb.url` to the platform's address, for example

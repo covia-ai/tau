@@ -30,6 +30,7 @@ that do:
 |---|---|---|
 | A model call | the conversation and context the agent gives its model | the model's provider (Anthropic, OpenAI, OpenRouter and so on); an Ollama model at a loopback address stays here |
 | A web or API call (`http`) | the request the agent makes, with any stored key or connected account it uses | the host it names; the venue's address policy refuses this computer and the local network |
+| Reading a web page or searching (`tau/fetch`, `tau/search`) | a plain GET with no key, cookie or sign-in: the page's address, or the search words | the page's site, or the search site you set; once a chat has used your private data, Tau asks first ([SKILLS.md](SKILLS.md#reading-the-web)) |
 | A tool server call (`mcp`) | the tool's input | the server you added |
 | A Claude Code run | the prompt, and whatever Claude Code then reads | Claude Code runs here and calls its own model provider |
 | A remote agent or another venue (`a2a`, `remoteagent`, `grid`) | the request | that agent or venue |
@@ -87,6 +88,10 @@ with its time, agent, destination and kind:
   listed;
 - a web or API call shows the host only, never the full address, its query
   string, headers or body;
+- reading a web page shows the host of the address asked for, and a search
+  the search site's host, never the address or the words; a page or search
+  Tau held for your answer, or that you blocked, sent nothing and is not
+  listed;
 - a tool server call shows the server's host;
 - a Claude Code run shows "Claude Code (its own model provider)";
 - a remote agent, another venue or a message shows where it went;
@@ -116,6 +121,9 @@ gods' conversations are included, since they act for you.
   for example a Claude Code run for a project that does not exist, is still
   listed. A call refused by an agent's permissions, or a web call to this
   computer or the local network, which the venue refuses, is not.
+- **A page is listed by the address asked for.** When a site redirects Tau's
+  web reading to another site, the second site is not listed, although Tau
+  checked it as it would a new address before going on.
 - **What reads from outside is not here.** Access tokens, connected tools,
   envoys and remote agents read the venue from outside; this list covers
   what leaves, not what is read in. The Access settings list who holds a way in.

@@ -120,6 +120,14 @@ keys bound the same way ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-
 The venue's address policy keeps every agent off this computer and the local
 network regardless.
 
+Public web pages and searches need no `outbound` grant: they go through Tau's
+own `v/ops/tau/fetch` and `v/ops/tau/search`, which carry no keys and ask the
+owner first once a chat has used private data
+([SKILLS.md](SKILLS.md#reading-the-web)). Running operations covers them for
+every template, the Research template and the main assistant among them. The
+private agent's set does not name them, and the gateway refuses it, the gods
+and the venue's own agents besides.
+
 **Private (stays on this computer)** goes further: it scopes `invoke` as
 well (`PrivateAgent.CAPS`), so no grant added later reaches the internet: it names
 the workspace, memory, file and Inbox operations and Tau's context load and

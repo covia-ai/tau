@@ -84,6 +84,11 @@ class PrivateAgentTest {
 		assertEquals(java.util.Set.of(), undecided);
 		for (String[] op : ops) {
 			String adapter = op[0].substring("v/ops/".length()).split("/")[0];
+			// Tau's web reading lives under tau/ but runs on an adapter of its own, which leaves.
+			if (WebGateway.NAME.equals(op[1])) {
+				assertNotNull(Departures.classify(op[0], Maps.empty(), null), op[0]);
+				continue;
+			}
 			if (Departures.LOCAL.contains(adapter)) assertEquals(null, Departures.classify(op[0], Maps.empty(), null), op[0]);
 		}
 		for (String out : List.of("v/ops/http/get", "v/ops/mcp/tools-call", "v/ops/claudecode/run", "v/ops/a2a/send",

@@ -29,6 +29,13 @@ import covia.venue.Config;
  * address, and one per connected account Tau completes, bound to its
  * provider's ({@link tau.connections.Grants}). The venue's address policy
  * keeps every agent off this computer and the local network regardless.</p>
+ *
+ * <p>Public web pages and searches need no outbound grant: they go through
+ * Tau's own operations, {@code v/ops/tau/fetch} and {@code v/ops/tau/search}
+ * ({@link tau.WebGateway}), which Tau runs with no keys and which ask the
+ * owner first once a chat has used their private data. Running operations
+ * covers them for every template; the private agent's narrower set does
+ * not, and the gateway refuses it and the gods besides.</p>
  */
 public final class AgentPermissions {
 
@@ -88,7 +95,9 @@ public final class AgentPermissions {
 	 *   <li>no internet of its own: each platform the owner connects adds
 	 *       outbound to that platform's address and the use of its key there,
 	 *       and each connected account Tau completes the use of its
-	 *       token at its provider's addresses, and nowhere else ({@link tau.connections.Grants});</li>
+	 *       token at its provider's addresses, and nowhere else ({@link tau.connections.Grants});
+	 *       public pages and searches through Tau's web reading ({@link tau.WebGateway}),
+	 *       never a general outbound grant;</li>
 	 *   <li>the owner's secrets: storing a key the owner gives it;</li>
 	 *   <li>the owner's other agents: creating, asking and messaging them,
 	 *       and keeping its own sessions;</li>
@@ -146,6 +155,7 @@ public final class AgentPermissions {
 		"Sign with a stored seed or set up a Discord or Telegram bot (Njord signs; bots are yours to set up)",
 		"See a stored key's value (no agent ever can)",
 		"Add or remove tool servers",
+		"Reach the internet directly: public pages and searches go through Tau, and a connected platform's address comes with its connection",
 		"Disconnect a connected account",
 		"Hand out access to others",
 		"Read the venue's settings",
@@ -156,6 +166,8 @@ public final class AgentPermissions {
 		"Making something new: a file, a note, a key, a drive",
 		"Its own notes and the shared memory",
 		"Cancelling or running one of your schedules",
+		"Reading public web pages and searching, through Tau with no keys, until a chat has used your private data; "
+			+ "then it asks before a site that chat has not used, a long or encoded address, or a search",
 		"Claude Code's own edits inside the project it works in");
 
 	/** The caps for {@code template}, or Unrestricted when the owner chose it (never for the private agent). */
