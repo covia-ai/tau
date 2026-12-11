@@ -297,6 +297,7 @@ final class ChangeGate {
 			.description(what + " Nothing changes until you approve.")
 			.ask(Hitl.approval("ok", "Allow it?"))
 			.build();
+		request = OwnAsks.mark(request, OwnAsks.CHANGE);
 		log.info("{} asks to {} {}: waiting for the owner", agent, verb.toLowerCase(java.util.Locale.ROOT), target);
 		return engine.jobs().invokeOperation(OP_HITL_REQUEST, request, as);
 	}

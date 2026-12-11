@@ -50,6 +50,7 @@ final class OwnerApproval {
 			.ask(Hitl.approval("ok", "Allow it?"))
 			.timeout(EXPIRES_SECONDS)
 			.build();
+		request = OwnAsks.mark(request, OwnAsks.APPROVAL);
 		log.info("{} asks the owner: {}", who, title);
 		Job job = engine.jobs().invokeOperation(OP_HITL_REQUEST, request, asker);
 		return job.future().handle((out, failed) -> {

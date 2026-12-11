@@ -3,6 +3,7 @@ package tau;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -415,6 +416,7 @@ class WebGatewayTest {
 		assertEquals(b.origin() + "page", card.asks().get(0).prompt(), "the full address, as sent");
 		assertEquals(List.of(WebGateway.ONCE, WebGateway.SITE, WebGateway.BLOCK),
 			card.asks().get(0).options().stream().map(Inbox.Option::id).toList());
+		assertEquals(OwnAsks.WEB, kind(owner, card), "a card a restart closes");
 		answer(client, card, WebGateway.SITE);
 		run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "page"), tau);
 		assertTrue(b.got("GET /page"), "allowed: " + b.seen);
@@ -472,6 +474,7 @@ class WebGatewayTest {
 		assertFalse(a.got("unattended-x"), "nothing sent");
 		Inbox.Request note = card(owner);
 		assertEquals(List.of(WebGateway.SEEN), note.asks().get(0).options().stream().map(Inbox.Option::id).toList());
+		assertNull(kind(owner, note), "a note a restart leaves alone");
 		assertEquals(a.origin() + "unattended-x", note.asks().get(0).prompt());
 		assertThrows(Exception.class, () -> run(WebGateway.SEARCH_OP, Maps.of("query", "scheduled"), task));
 		assertEquals(2, open(owner), "one note each, never silent");
@@ -968,6 +971,14 @@ class WebGatewayTest {
 
 	private static List<Inbox.Request> all(AString owner) {
 		return Inbox.parse(venue.inbox(owner.toString()), owner.toString());
+	}
+
+	/** Which of Tau's own asks {@code r} counts as after a restart ({@link OwnAsks}), or null. */
+	private static String kind(AString owner, Inbox.Request r) {
+		for (OwnAsks.Open o : OwnAsks.open(venue.engine(), owner)) {
+			if (o.id().toHexString().equalsIgnoreCase(r.id().replaceFirst("^0x", ""))) return o.kind();
+		}
+		throw new AssertionError("not open: " + r.id());
 	}
 
 	private static int open(AString owner) {

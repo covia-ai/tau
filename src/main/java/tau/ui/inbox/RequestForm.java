@@ -308,7 +308,10 @@ public final class RequestForm extends JPanel {
 					p.add(body(ask.prompt() + "  →  " + a, false));
 				}
 			}
-			if (resp.comment() != null) p.add(body("Comment: " + resp.comment(), false));
+			// A withdrawn request's line says why it was closed, in Tau's words rather than the owner's.
+			if (resp.comment() != null) {
+				p.add(body(("cancelled".equals(r.status()) ? "" : "Comment: ") + resp.comment(), false));
+			}
 			for (Inbox.Grant g : resp.grants()) p.add(body("Granted " + grantLabel(g), false));
 		}
 		return p;
