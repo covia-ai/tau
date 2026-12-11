@@ -285,6 +285,10 @@ class ConnectionsMcpPanelTest {
 		await(panel.work());
 		assertTrue(servers.containsKey("stub"), "not without the warning");
 		await(panel.removeNow("stub"));
+		// The removal's follow-up (note, reload) runs on the event thread after the future: let it, and the reload, finish.
+		javax.swing.SwingUtilities.invokeAndWait(() -> {});
+		await(panel.work());
+		javax.swing.SwingUtilities.invokeAndWait(() -> {});
 		assertTrue(calls.contains("remove stub"));
 		assertFalse(panel.allText().contains("Your servers"));
 	}
