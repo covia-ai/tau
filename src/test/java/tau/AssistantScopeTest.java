@@ -188,7 +188,7 @@ class AssistantScopeTest {
 		needsMore("v/ops/venue/show-config", Maps.empty(), tau);
 		needsMore("v/ops/venue/adapters", Maps.empty(), tau);
 		needsMore("v/ops/user/list", Maps.empty(), tau);
-		assertEquals(AgentPermissions.NEEDS_MORE.size(), 10, "the page lists each of these (stored keys and signing: StoredKeyToolsTest)");
+		assertEquals(AgentPermissions.NEEDS_MORE.size(), 11, "the page lists each of these (stored keys and signing: StoredKeyToolsTest)");
 	}
 
 	@Test

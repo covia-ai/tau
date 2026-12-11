@@ -110,6 +110,11 @@ public final class Departures {
 			return false;
 		}
 
+		/** The site Tau's web search goes to, or null when none is set. */
+		default String searchHost() {
+			return null;
+		}
+
 		/** Nothing to look up. */
 		Lookup NONE = new Lookup() {
 			@Override
@@ -144,7 +149,7 @@ public final class Departures {
 	/** The adapters that may send something off this computer, each classified by {@link #classify}. */
 	public static final Set<String> OUTBOUND = Set.of("http", "mcp", "claudecode", "langchain", "a2a", "remoteagent",
 		"grid", "speech", "oauth", "convex", "p2p", "treasury", "callable", "telegram", "discord", "slack", "whatsapp",
-		"moltbook", "mcpservers");
+		"moltbook", "mcpservers", "tauweb");
 
 	private static final Map<String, String> MESSAGING = Map.of("telegram", "Telegram", "discord", "Discord",
 		"slack", "Slack", "whatsapp", "WhatsApp", "moltbook", "Moltbook");
@@ -174,6 +179,9 @@ public final class Departures {
 		String rest = op.substring("v/ops/".length());
 		String adapter = rest.contains("/") ? rest.substring(0, rest.indexOf('/')) : rest;
 		String sub = rest.contains("/") ? rest.substring(rest.indexOf('/') + 1) : "";
+		// Tau's web reading: a page's site, or the search site, never the address or the words.
+		if (rest.equals("tau/fetch") || rest.equals("tauweb/fetch")) return new Where(Kind.WEB, orUnknown(PrivateAgent.host(text(input, "url"))));
+		if (rest.equals("tau/search") || rest.equals("tauweb/search")) return new Where(Kind.WEB, orUnknown(lookup.searchHost()));
 		if (LOCAL.contains(adapter)) return null;
 		switch (adapter) {
 			case "http": {
@@ -392,6 +400,11 @@ public final class Departures {
 			@Override
 			public boolean harness(String toolName) {
 				return harness.contains(toolName) && !index.containsKey(toolName);
+			}
+
+			@Override
+			public String searchHost() {
+				return base.searchHost();
 			}
 
 			@Override

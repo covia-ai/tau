@@ -1120,6 +1120,11 @@ public final class Tau {
 			public String toolOperation(String toolName) {
 				return (toolName == null) ? null : tools.get(toolName);
 			}
+
+			@Override
+			public String searchHost() {
+				return WebGateway.searchHost(v.engine());
+			}
 		};
 	}
 

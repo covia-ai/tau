@@ -87,8 +87,11 @@ public final class RequestForm extends JPanel {
 			add(Panels.rule());
 		}
 
+		// Tau's check before a web request: the exact address or query in monospace, and a button per choice.
+		boolean web = request.asks().size() == 1 && tau.WebGateway.ASK.equals(request.asks().get(0).id())
+			&& "choice".equals(request.asks().get(0).type());
 		for (Inbox.Ask ask : request.asks()) {
-			AskInput input = switch (ask.type() == null ? "" : ask.type()) {
+			AskInput input = web ? new ExactInput(ask) : switch (ask.type() == null ? "" : ask.type()) {
 				case "text" -> new TextInput(ask);
 				case "approval" -> new ApprovalInput(ask);
 				case "choice" -> new ChoiceInput(ask);
@@ -102,7 +105,13 @@ public final class RequestForm extends JPanel {
 
 		add(gap(10));
 		add(Panels.rule());
-		if (request.open()) {
+		if (request.open() && web) {
+			add(gap(10));
+			add(webButtons((ExactInput) inputs.values().iterator().next()));
+			add(gap(4));
+			add(status);
+			for (AskInput in : inputs.values()) in.setEnabled(true);
+		} else if (request.open()) {
 			add(gap(6));
 			add(Labels.small("Comment (optional)"));
 			add(comment);
@@ -160,6 +169,29 @@ public final class RequestForm extends JPanel {
 		refreshGrants();
 	}
 
+	/** The buttons in a row, one per choice, each choosing and sending in one go; the first is the card's primary. */
+	private JPanel webButtons(ExactInput exact) {
+		JPanel row = Panels.row();
+		boolean first = true;
+		for (Inbox.Option o : exact.ask.options()) {
+			JButton b = first ? answerButton : Buttons.secondary(o.label());
+			b.setText(o.label());
+			for (java.awt.event.ActionListener l : b.getActionListeners()) b.removeActionListener(l);
+			b.addActionListener(e -> {
+				exact.chosen = o.id();
+				send();
+			});
+			webChoices.add(b);
+			if (!first) row.add(Box.createHorizontalStrut(8));
+			row.add(b);
+			first = false;
+		}
+		return row;
+	}
+
+	/** The choice buttons of Tau's web check, so they go quiet while the answer is sent. */
+	private final List<JButton> webChoices = new ArrayList<>();
+
 	private void send() {
 		Inbox.Answer answer = collect();
 		if (answer == null) return;
@@ -216,6 +248,7 @@ public final class RequestForm extends JPanel {
 	/** Buttons off while the response is in flight; back on if it failed. */
 	void setBusy(boolean busy) {
 		answerButton.setEnabled(!busy);
+		for (JButton b : webChoices) b.setEnabled(!busy);
 		rejectButton.setEnabled(!busy);
 		declineButton.setEnabled(!busy);
 		Styles.classes(status, Styles.SMALL, busy ? Styles.MUTED : Styles.ERROR);
@@ -343,11 +376,16 @@ public final class RequestForm extends JPanel {
 		final JTextField comment;
 
 		AskInput(Inbox.Ask ask) {
+			this(ask, true);
+		}
+
+		/** With {@code prompt} false the subclass shows the prompt its own way. */
+		AskInput(Inbox.Ask ask, boolean prompt) {
 			this.ask = ask;
 			setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 			setOpaque(false);
 			setAlignmentX(LEFT_ALIGNMENT);
-			add(new SelectableText(ask.prompt() + (ask.required() ? "  *" : "")).bold());
+			if (prompt) add(new SelectableText(ask.prompt() + (ask.required() ? "  *" : "")).bold());
 			comment = ask.allowComment() ? new JTextField(30) : null;
 		}
 
@@ -465,6 +503,29 @@ public final class RequestForm extends JPanel {
 		Object value() {
 			for (Map.Entry<String, JRadioButton> e : buttons.entrySet()) if (e.getValue().isSelected()) return e.getKey();
 			return null;
+		}
+	}
+
+	/**
+	 * Tau's web check: the exact address or search words, in monospace on a
+	 * field ground so every character shows, and the choice made by the
+	 * buttons below rather than radio buttons.
+	 */
+	static final class ExactInput extends AskInput {
+		String chosen;
+
+		ExactInput(Inbox.Ask ask) {
+			super(ask, false);
+			SelectableText exact = SelectableText.technical(ask.prompt());
+			exact.setBorder(BorderFactory.createCompoundBorder(Borders.field(), BorderFactory.createEmptyBorder(6, 8, 6, 8)));
+			exact.setAlignmentX(LEFT_ALIGNMENT);
+			add(exact);
+			finish();
+		}
+
+		@Override
+		Object value() {
+			return chosen;
 		}
 	}
 
