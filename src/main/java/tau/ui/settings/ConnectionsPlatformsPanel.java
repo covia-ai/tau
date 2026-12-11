@@ -48,8 +48,9 @@ import net.miginfocom.swing.MigLayout;
  * in the {@link Catalogue}, grouped, with a search above them. A card says
  * what the agent can do with the platform and where it stands: not
  * connected (<b>Connect…</b>), connected (who as, after a good Test, and what
- * the token can do), needing a look (the plain reason and the fix), or
- * coming soon for the platforms Tau will sign in to itself. Whether a
+ * the token can do), needing a look (the plain reason and the fix), or, for
+ * the platforms that sign in through the browser (Google's), <b>Sign in…</b>,
+ * which opens the MCP servers tab where that sign-in lives. Whether a
  * platform is connected comes from the owner's secret names, so a key saved
  * earlier under the skill's name shows as connected with nothing to enter.
  *
@@ -329,9 +330,9 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		return row;
 	}
 
-	/** The status chip: who it is connected as, a warning, coming soon, or none. */
+	/** The status chip: who it is connected as, a warning, or none. */
 	static Chip chip(Platform p, State s) {
-		if (p.route() == Platform.Route.SIGN_IN) return new Chip("Coming soon", null, Tone.MUTED);
+		if (p.route() == Platform.Route.SIGN_IN) return null; // signed in on the MCP servers tab, which says so
 		if (!s.connected()) return null;
 		if (p.route() == Platform.Route.TAB) return new Chip("Connected", "circle-check", Tone.SUCCESS);
 		String text = s.usable() ? chipText(s) : "Check this";
@@ -366,25 +367,14 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		if (!s.connected() || p.route() != Platform.Route.TOKEN) return null;
 		List<JComponent> actions = new ArrayList<>();
 		if (s.last() != null && s.last().link() != null) {
-			actions.add(Buttons.link("Create a new token", () -> host.openLink(s.last().link())));
+			actions.add(Buttons.inlineLink("Create a new token", () -> host.openLink(s.last().link())));
 		}
-		actions.add(Buttons.link("Replace token…", () -> openConnect(p)));
-		actions.add(Buttons.link("Remove…", () -> openRemove(p)));
-		JPanel links = new JPanel(new MigLayout("insets 0, gapx 14", "", ""));
-		links.setOpaque(false);
-		for (JComponent a : actions) {
-			// No left margin, so the words line up with the text above; and a few
-			// pixels to spare, since a scaled font can measure wider than it was
-			// laid out and the label would be cut to "Replace toke…".
-			Styles.style(a, "toolbar.margin: 4,0,4,5");
-			links.add(a, "w " + (a.getPreferredSize().width + 4) + "!");
-		}
+		actions.add(Buttons.inlineLink("Replace token…", () -> openConnect(p)));
+		actions.add(Buttons.inlineLink("Remove…", () -> openRemove(p)));
+		JPanel links = Buttons.linkRow(actions);
 		JPanel column = new JPanel(new MigLayout("insets 0, wrap 1, gapy 4", "[]", ""));
 		column.setOpaque(false);
-		// Moved left by the link's border and focus insets (twice its left inset), so its words
-		// line up with the text above.
-		int in = 2 * actions.get(0).getInsets().left;
-		column.add(links, "pad 0 -" + in + " 0 -" + in);
+		column.add(links, Buttons.flush(actions.get(0)));
 		if (s.last() != null && s.last().ok() && !p.prompts().isEmpty()) {
 			column.add(Labels.small("Try asking: " + String.join(" · ", p.prompts().subList(0, Math.min(2, p.prompts().size())))));
 		}
@@ -394,8 +384,13 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 	/** The card's one action. */
 	private JButton action(Platform p, State s) {
 		switch (p.route()) {
-			case SIGN_IN:
-				return null;
+			case SIGN_IN: {
+				// Google signs in once, with the owner's own client, on the MCP servers tab.
+				JButton b = Buttons.plain("Sign in…");
+				b.getAccessibleContext().setAccessibleName("Sign in to " + p.name() + " on the MCP servers tab");
+				b.addActionListener(e -> host.openTab(IntegrationsPanel.MCP_SERVERS));
+				return b;
+			}
 			case TAB: {
 				JButton b = Buttons.plain("Open " + p.name() + " settings");
 				b.addActionListener(e -> host.openTab(p.tab()));

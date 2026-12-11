@@ -26,7 +26,7 @@ import covia.venue.Config;
  * <p>Reaching the internet takes an {@code outbound} grant as well as the
  * right to run the http operations. The templates hold none; the owner's
  * assistant gets one per connected platform, bound to that platform's
- * address, and one per connected account Tau's sign-in connects, bound to its
+ * address, and one per connected account Tau completes, bound to its
  * provider's ({@link tau.connections.Grants}). The venue's address policy
  * keeps every agent off this computer and the local network regardless.</p>
  */
@@ -87,7 +87,7 @@ public final class AgentPermissions {
 	 *       writes and deletes;</li>
 	 *   <li>no internet of its own: each platform the owner connects adds
 	 *       outbound to that platform's address and the use of its key there,
-	 *       and each connected account Tau's sign-in connects the use of its
+	 *       and each connected account Tau completes the use of its
 	 *       token at its provider's addresses, and nowhere else ({@link tau.connections.Grants});</li>
 	 *   <li>the owner's secrets: storing a key the owner gives it;</li>
 	 *   <li>the owner's other agents: creating, asking and messaging them,
@@ -103,9 +103,9 @@ public final class AgentPermissions {
 		gated("file://", "crud/write"), gated("file://", "crud/delete"),
 		cap("dlfs/", "crud/read"), gated("dlfs/", "crud/write"), gated("dlfs/", "crud/delete"),
 		// No blanket use of stored keys or connected accounts: each connection adds its
-		// own, bound to its address (tau.connections.Grants). The Moltbook key is the one
-		// used unbound, as Tau's own adapter resolves it and sends it to Moltbook alone.
-		cap(tau.connections.Grants.MOLTBOOK_SECRET, "secret/use"),
+		// own, bound to its address (tau.connections.Grants). The Moltbook key comes with
+		// the set, bound to Moltbook, where Tau's own adapter sends it.
+		tau.connections.Grants.moltbookUse(),
 		cap("s/", "crud/read"), gated("s/", "secret/write"),
 		cap("x/oauth/", "crud/read"),
 		cap("x/token", "crud/read"), gated("x/token", "mcp/token"),
@@ -142,7 +142,7 @@ public final class AgentPermissions {
 		"Copy an agent with everything it has",
 		"Delete a stored key",
 		"Use a stored key or connected account it was not given: a connected platform's key comes with its connection "
-			+ "and works only at that platform, as a connected account will once Tau signs you in; Moltbook's key is its own",
+			+ "and works only at that platform, as a connected account's does at its provider; Moltbook's key works only at Moltbook",
 		"Sign with a stored seed or set up a Discord or Telegram bot (Njord signs; bots are yours to set up)",
 		"See a stored key's value (no agent ever can)",
 		"Add or remove tool servers",

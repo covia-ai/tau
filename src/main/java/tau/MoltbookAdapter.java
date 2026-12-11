@@ -236,7 +236,8 @@ public class MoltbookAdapter extends AAdapter {
 
 	private String existingKey(RequestContext ctx) {
 		if (engine == null || ctx == null) throw new IllegalStateException("moltbook operations need a request context");
-		String key = engine.resolveSecret(SECRET_REF, ctx);
+		// Named for where it goes, so a grant bound to Moltbook covers this use and no other.
+		String key = engine.resolveSecret(SECRET_REF, ctx, api + "/");
 		return (key == null || key.isBlank()) ? null : key;
 	}
 

@@ -169,8 +169,11 @@ class ConnectionGrantsTest {
 	void narrowingDropsTheBlanketUseAndKeepsMoltbooksKey() {
 		ACell wide = Vectors.of(Maps.of("with", "s/", "can", "secret/use"), Maps.of("with", "w/", "can", "crud/read"));
 		ACell narrow = Grants.narrow(wide);
-		assertEquals(Vectors.of(Maps.of("with", "w/", "can", "crud/read"),
-			Maps.of("with", Grants.MOLTBOOK_SECRET, "can", "secret/use")), narrow);
+		assertEquals(Vectors.of(Maps.of("with", "w/", "can", "crud/read"), Grants.moltbookUse()), narrow);
+		assertEquals("https://www.moltbook.com/", RT.getIn(Grants.moltbookUse(), "nb", "url").toString(), "bound to Moltbook");
+		// An older assistant's unbound Moltbook grant becomes the bound one.
+		ACell older = Vectors.of(Maps.of("with", "w/", "can", "crud/read"), Maps.of("with", Grants.MOLTBOOK_SECRET, "can", "secret/use"));
+		assertEquals(narrow, Grants.narrow(older), "migrated");
 		assertEquals(narrow, Grants.narrow(narrow), "idempotent");
 		assertEquals(Config.UNRESTRICTED, Grants.narrow(Config.UNRESTRICTED), "Unrestricted is left to the owner");
 		assertTrue(AgentPermissions.ASSISTANT.equals(Grants.narrow(AgentPermissions.ASSISTANT)),

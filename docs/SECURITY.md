@@ -338,12 +338,12 @@ skills and tools use, within the owner's namespace. Its overwrites and
 deletes, replacing a stored key, and giving another agent permissions raise an
 approval in the Inbox and wait for it, scheduled runs included
 ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)). It may use its
-Moltbook key without seeing it. It has no blanket use of stored keys or
+Moltbook key without seeing it, at Moltbook only. It has no blanket use of stored keys or
 connected accounts and no internet of its own: each platform the owner
 connects on *Settings → Connections* gives it the use of that platform's
 keys, and outbound requests, at that platform's address only. A connected
-account is usable only once Tau's sign-in connects it, and then only at its
-provider's addresses
+account is usable only once Tau completes its connection, and then only at
+its provider's addresses
 ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)).
 A prompt-injected assistant can still misuse a connected platform within what
 its token allows, so pick read-only tokens. Its model's key is used for each
@@ -384,6 +384,21 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   decrypted in memory for one fixed https read to the connection's own
   address, with no redirects, and only the outcome is kept
   ([CONNECTIONS.md](CONNECTIONS.md#testing)).
+
+- A browser sign-in ([CONNECTIONS.md](CONNECTIONS.md#signing-in)) keeps
+  two things in the owner's encrypted venue secret store, written through
+  the store directly and not through an operation. The access token goes in
+  the server's bearer secret (`MCP_<NAME>`), which Tau's own MCP servers
+  operations read as the owner, sending it only to the address the owner's
+  record holds; no agent is granted it or that address. Everything else (the
+  refresh token, the client secret, the sign-in, token and revocation
+  addresses, and the scopes) is sealed together in `OAUTH_<ID>`, which no
+  agent is granted and which an agent can't point elsewhere. A renewed refresh token is saved before the new
+  access token. Tokens never appear in logs, job records or diagnostics;
+  `KeyShapes` masks Google's client secret, access token and refresh token
+  shapes. The listener for the browser's answer binds only `127.0.0.1`,
+  takes one answer with the right state and Host, and closes. *Sign out*
+  revokes at the provider and deletes both.
 
 - Passphrase and temporary seed arrays are cleared on the paths that expose
   them, best-effort. Java strings, UI components, the clipboard, provider SDKs

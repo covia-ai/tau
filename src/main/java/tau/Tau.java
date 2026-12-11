@@ -97,6 +97,8 @@ public final class Tau {
 	private final StartAtSignIn signIn;
 	private final Prefs prefs;
 	private volatile EmbeddedVenue venue;
+	/** Browser sign-ins for the running venue: kept fresh, renewed on a 401, a notice when one lapses. Null until it is up. */
+	private volatile tau.connections.signin.SignInKeeper connectionSignIns;
 	/** The disk the running venue's store takes; null until it is up, or for a store that is not a file. */
 	private volatile StoreSpace storeSpace;
 	private volatile ChatSession chat;
@@ -1934,27 +1936,133 @@ public final class Tau {
 	 * Narrows the main assistant's caps and binds every connected platform
 	 * with a fixed address that has no binding yet. Never moves an existing
 	 * binding, and never binds a site-based platform, whose site comes only
-	 * from the owner's Connect. Run when the assistant is first
-	 * ready in a launch, so an install upgraded from the wider set loses it,
-	 * and an assistant made after a platform was connected gets its grant.
+	 * from the owner's Connect. Binds the owner's connected accounts as
+	 * {@code oauth:status} lists them, so one connected or disconnected while
+	 * Tau wasn't watching (by another of the owner's apps, or by Thor) is
+	 * caught. Run when the assistant is first ready in a launch and after a
+	 * switch to the scoped set, so an install upgraded from the wider set
+	 * loses it, and an assistant made after a platform was connected gets its
+	 * grant.
 	 */
 	void bindConnections() {
 		ACell caps = assistantCaps();
 		if (caps == null || tau.model.AgentPermissions.unrestricted(caps)) return;
 		List<String> names = listSecretNames();
-		changeAssistantCaps(current -> {
-			ACell next = tau.connections.Grants.narrow(current);
-			for (tau.connections.Platform p : tau.connections.Catalogue.get().platforms()) {
-				if (!p.pastes()) continue;
-				List<String> held = p.secretNames().stream().filter(names::contains).toList();
-				if (held.isEmpty() || tau.connections.Grants.boundOrigin(next, held.get(0)) != null) continue;
-				// A site-based platform's address comes only from the owner's Connect, never from
-				// the workspace record an agent could write: left unbound, its card asks to connect again.
-				if (p.siteBased()) continue;
-				next = tau.connections.Grants.connect(next, held, tau.connections.Grants.origin(p.host()));
+		EmbeddedVenue v = venue;
+		String did = (v == null) ? null : secretsDID(v);
+		// Null when the venue couldn't say: then no account binding is added or taken away.
+		List<String> accounts = (did == null) ? null : connectedAccounts(v, did);
+		changeAssistantCaps(current -> boundCaps(current, names, accounts));
+	}
+
+	/**
+	 * {@code current} narrowed, with each stored platform secret in
+	 * {@code names} of a fixed-address platform bound when it has no binding
+	 * yet, and with the connected accounts bound exactly as {@code accounts}
+	 * lists them; accounts left as they are when {@code accounts} is null.
+	 * Package-visible for tests.
+	 */
+	static ACell boundCaps(ACell current, List<String> names, List<String> accounts) {
+		ACell next = tau.connections.Grants.narrow(current);
+		if (accounts != null) next = tau.connections.Grants.syncAccounts(next, accounts);
+		for (tau.connections.Platform p : tau.connections.Catalogue.get().platforms()) {
+			if (!p.pastes()) continue;
+			List<String> held = p.secretNames().stream().filter(names::contains).toList();
+			if (held.isEmpty() || tau.connections.Grants.boundOrigin(next, held.get(0)) != null) continue;
+			// A site-based platform's address comes only from the owner's Connect, never from
+			// the workspace record an agent could write: left unbound, its card asks to connect again.
+			if (p.siteBased()) continue;
+			next = tau.connections.Grants.connect(next, held, tau.connections.Grants.origin(p.host()));
+		}
+		return next;
+	}
+
+	/**
+	 * The providers of {@code did}'s connected accounts (the venue's
+	 * {@code oauth} adapter), as {@code oauth:status} lists them to the owner;
+	 * null when the venue couldn't say, so a caller never mistakes a failure
+	 * for "none connected" and takes every account's grant away.
+	 */
+	static List<String> connectedAccounts(EmbeddedVenue v, String did) {
+		try {
+			ACell out = runOp(v.clientAs(did), "v/ops/oauth/status", Maps.empty());
+			convex.core.data.AVector<ACell> list = convex.core.lang.RT.ensureVector(convex.core.lang.RT.getIn(out, "connections"));
+			if (list == null) return null;
+			List<String> providers = new ArrayList<>();
+			for (ACell c : list) {
+				ACell p = convex.core.lang.RT.getIn(c, "provider");
+				if (p != null && !providers.contains(p.toString())) providers.add(p.toString());
 			}
-			return next;
-		});
+			return providers;
+		} catch (Exception e) {
+			log.debug("Connected accounts not read: {}", e.toString());
+			return null;
+		}
+	}
+
+	/**
+	 * Finishes connecting one of the owner's accounts with the venue's
+	 * one-time completion {@code code} ({@code oauth:complete}, as the owner),
+	 * then binds the assistant's use of it to its provider's addresses
+	 * ({@link tau.connections.Grants#connectAccount}). Blocks: call it off the
+	 * event thread. The provider connected, or null when it couldn't be
+	 * completed.
+	 */
+	public String completeAccount(String code) {
+		EmbeddedVenue v = venue;
+		String did = (v == null) ? null : secretsDID(v);
+		if (did == null || actingAsOperator) return null;
+		return completeAccount(v, did, mainAgentId(), code);
+	}
+
+	/** As {@link #completeAccount(String)}, for agent {@code agentId} of {@code did}. Package-visible for tests. */
+	static String completeAccount(EmbeddedVenue v, String did, String agentId, String code) {
+		return completeAccount(v, did, agentId, code, tau.connections.Grants::accountSites);
+	}
+
+	/** As {@link #completeAccount(String)}, binding at the addresses {@code sites} gives a provider: for tests' stand-in providers. */
+	static String completeAccount(EmbeddedVenue v, String did, String agentId, String code,
+			java.util.function.Function<String, List<String>> sites) {
+		ACell out;
+		try {
+			out = runOp(v.clientAs(did), "v/ops/oauth/complete", Maps.of("code", code));
+		} catch (Exception e) {
+			log.warn("Could not complete the connected account: {}", e.toString());
+			return null;
+		}
+		ACell p = convex.core.lang.RT.getIn(out, "provider");
+		if (p == null) return null;
+		String provider = p.toString();
+		changeAgentCaps(v, did, agentId, caps -> tau.connections.Grants.connectAccount(caps, provider, sites.apply(provider)));
+		return provider;
+	}
+
+	/**
+	 * Disconnects the owner's account at {@code provider} ({@code oauth:disconnect},
+	 * as the owner) and takes away the assistant's use of it and, where nothing
+	 * else is bound there, its outbound to the provider's addresses. Blocks:
+	 * call it off the event thread. False when the venue refused.
+	 */
+	public boolean disconnectAccount(String provider) {
+		EmbeddedVenue v = venue;
+		String did = (v == null) ? null : secretsDID(v);
+		if (did == null || actingAsOperator) return false;
+		return disconnectAccount(v, did, mainAgentId(), provider);
+	}
+
+	/** As {@link #disconnectAccount(String)}, for agent {@code agentId} of {@code did}. Package-visible for tests. */
+	static boolean disconnectAccount(EmbeddedVenue v, String did, String agentId, String provider) {
+		boolean done;
+		try {
+			runOp(v.clientAs(did), "v/ops/oauth/disconnect", Maps.of("provider", provider));
+			done = true;
+		} catch (Exception e) {
+			log.warn("Could not disconnect the {} account: {}", provider, e.toString());
+			done = false;
+		}
+		// The grant goes either way: an account the venue no longer has, or one the owner asked to drop.
+		changeAgentCaps(v, did, agentId, caps -> tau.connections.Grants.disconnectAccount(caps, provider));
+		return done;
 	}
 
 	/**
@@ -2070,7 +2178,10 @@ public final class Tau {
 	public tau.connections.McpServers mcpServers() {
 		return new tau.connections.McpServers(tau.connections.McpServers.Access.of(() -> venue,
 			() -> { EmbeddedVenue v = venue; return (v == null || actingAsOperator) ? null : secretsDID(v); },
-			this::assistantUnrestricted));
+			this::assistantUnrestricted), secret -> {
+				tau.connections.signin.SignInKeeper k = connectionSignIns;
+				return k != null && k.signedIn(secret);
+			});
 	}
 
 	/** Platform {@code p}'s record, or null when there is none or it can't be read. Blocks. */
@@ -2485,7 +2596,44 @@ public final class Tau {
 		// The Claude Code projects are the owner's to use, Tau's own source among them.
 		ClaudeCode.own(v, bound.did(), config.home());
 		renewToolToken(); // unlocked again: local tools need not wait for the hour
+		resumeSignIns(v);
 		return bound;
+	}
+
+	/**
+	 * Starts keeping the owner's browser sign-ins fresh on {@code v}, once per
+	 * venue launch, and schedules each one's next refresh now that the owner's
+	 * store is open (docs/CONNECTIONS.md, "Signing in"). A lapse raises one
+	 * Inbox notice whose yes opens that sign-in in Settings.
+	 */
+	private void resumeSignIns(EmbeddedVenue v) {
+		tau.connections.signin.SignInKeeper k;
+		synchronized (this) {
+			k = connectionSignIns;
+			if (k == null) {
+				k = tau.connections.signin.SignInKeeper.start(v, () -> ownerDID(v),
+					id -> SwingUtilities.invokeLater(() -> window.openMcpSignIn(id)));
+				connectionSignIns = k;
+			}
+		}
+		k.resume();
+	}
+
+	/** The named owner's DID on {@code v}, or null while locked or before the identity is known. */
+	private String ownerDID(EmbeddedVenue v) {
+		Identity id = identity;
+		return (locked || id == null || venue != v) ? null : id.userDID(v.did());
+	}
+
+	/** The running venue's sign-ins, started on first use (a first run names its owner after launch); null before it is up. */
+	public tau.connections.signin.SignIn connectionSignIn() {
+		tau.connections.signin.SignInKeeper k = connectionSignIns;
+		EmbeddedVenue v = venue;
+		if (k == null && v != null && ownerDID(v) != null) {
+			resumeSignIns(v);
+			k = connectionSignIns;
+		}
+		return (k == null) ? null : k.signIn();
 	}
 
 	/** Starts the first chat exactly once, whichever of name/venue arrives last. */
@@ -3256,6 +3404,12 @@ public final class Tau {
 		t.start();
 	}
 
+	/** Invokes a venue operation, waits for it to finish and returns its output (worker thread only). */
+	private static ACell runOp(Venue client, String operation, AMap<AString, ACell> input) throws Exception {
+		Job job = client.invoke(operation, input).get(30, TimeUnit.SECONDS);
+		return job.future().get(30, TimeUnit.SECONDS);
+	}
+
 	/** Invokes a venue operation and waits for it to finish (worker thread only). */
 	private static void invokeOp(Venue client, String operation, AMap<AString, ACell> input) throws Exception {
 		Job job = client.invoke(operation, input).get(30, TimeUnit.SECONDS);
@@ -3979,6 +4133,9 @@ public final class Tau {
 				Thread.currentThread().interrupt();
 			}
 		}
+		tau.connections.signin.SignInKeeper k = connectionSignIns;
+		connectionSignIns = null;
+		if (k != null) k.close();
 		EmbeddedVenue v = venue;
 		if (v == null) return;
 		try {

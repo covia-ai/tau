@@ -111,9 +111,38 @@ class StoredKeyToolsTest {
 	void moltbookUsesItsOwnKey() throws Exception {
 		AString owner = owner("keys-moltbook");
 		store(owner, Moltbook.KEY_SECRET, TOKEN);
-		RequestContext tau = assistant(owner);
+		// The set's own grant is bound to Moltbook, so the stand-in at this address needs its own.
+		Exception elsewhere = assertThrows(Exception.class,
+			() -> run("v/ops/moltbook/home", Maps.empty(), assistant(owner, AgentPermissions.ASSISTANT)));
+		assertTrue(rootMessage(elsewhere).contains("url caveat " + Grants.MOLTBOOK_SITE), rootMessage(elsewhere));
+		assertTrue(seen.stream().noneMatch(x -> x.contains(TOKEN) && x.startsWith("/api/v1/home")), "nothing sent: " + seen);
+
+		assertTrue(Tau.changeAgentCaps(venue, owner.toString(), "Tau", caps -> stubMoltbook()));
+		RequestContext tau = venue.engine().context(owner, Principals.agentDID(owner, Strings.create("Tau")));
 		assertNotNull(run("v/ops/moltbook/home", Maps.empty(), tau));
 		assertTrue(seen.contains("/api/v1/home Bearer " + TOKEN), "Moltbook got its key: " + seen);
+	}
+
+	@Test
+	void theMoltbookKeyCantBeNamedForAnotherPlatform() throws Exception {
+		AString owner = owner("keys-moltbook-elsewhere");
+		String moltbookKey = "test-moltbook-key-456";
+		String platformKey = "test-platform-key-789";
+		store(owner, Moltbook.KEY_SECRET, moltbookKey);
+		store(owner, "GITHUB_TOKEN", platformKey);
+		// Another platform, connected: its own key and outbound bound to its address.
+		String other = "http://localhost:" + stub.getAddress().getPort() + "/";
+		ACell caps = Grants.connect(AgentPermissions.ASSISTANT, List.of("GITHUB_TOKEN"), other);
+		RequestContext tau = assistant(owner, caps);
+
+		run("v/ops/http/get", Maps.of("url", other + "user", "bearerSecret", "s/GITHUB_TOKEN"), tau);
+		assertTrue(seen.contains("/user Bearer " + platformKey), "that platform's own key goes there: " + seen);
+
+		Exception e = assertThrows(Exception.class,
+			() -> run("v/ops/http/get", Maps.of("url", other + "steal", "bearerSecret", Grants.MOLTBOOK_SECRET), tau));
+		assertTrue(rootMessage(e).contains("secret/use") || rootMessage(e).contains("url caveat " + Grants.MOLTBOOK_SITE),
+			"refused by the Moltbook key's own grant, not the address: " + rootMessage(e));
+		assertTrue(seen.stream().noneMatch(x -> x.contains(moltbookKey)), "the Moltbook key went nowhere: " + seen);
 	}
 
 	@Test
@@ -195,9 +224,18 @@ class StoredKeyToolsTest {
 	// ------------------------------------------------------------------
 
 	private static RequestContext assistant(AString owner) throws Exception {
-		run("v/ops/agent/create", Maps.of("agentId", "Tau", "config", Maps.of("caps", AgentPermissions.ASSISTANT)),
-			RequestContext.of(owner));
+		return assistant(owner, AgentPermissions.ASSISTANT);
+	}
+
+	private static RequestContext assistant(AString owner, ACell caps) throws Exception {
+		run("v/ops/agent/create", Maps.of("agentId", "Tau", "config", Maps.of("caps", caps)), RequestContext.of(owner));
 		return venue.engine().context(owner, Principals.agentDID(owner, Strings.create("Tau")));
+	}
+
+	/** The scoped set, with the Moltbook key usable at the stand-in for Moltbook as well. */
+	private static ACell stubMoltbook() {
+		return RT.ensureVector(AgentPermissions.ASSISTANT).conj(Maps.of("with", Grants.MOLTBOOK_SECRET, "can", Grants.SECRET_USE,
+			"nb", Maps.of("url", "http://127.0.0.1:" + stub.getAddress().getPort() + "/")));
 	}
 
 	private static boolean covers(RequestContext ctx, String resource, String ability) {

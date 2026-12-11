@@ -111,6 +111,41 @@ public final class Buttons {
 		return b;
 	}
 
+	/**
+	 * A link set in a column of text, as a card's quiet actions are: no left
+	 * margin, so its words line up with the text above, and a few pixels to
+	 * spare on the right, since a scaled font can measure wider than it was
+	 * laid out and the label would be cut to "Replace toke…".
+	 */
+	public static PressButton inlineLink(String text, Runnable action) {
+		PressButton b = link(text, action);
+		Styles.style(b, "toolbar.margin: 4,0,4,5");
+		return b;
+	}
+
+	/**
+	 * The MiG constraint that moves {@code link} (or a row holding links, by
+	 * its first) left by its border and focus insets, twice its left inset, so
+	 * an {@link #inlineLink}'s words line up with the text above it.
+	 */
+	public static String flush(javax.swing.JComponent link) {
+		int in = 2 * link.getInsets().left;
+		return "pad 0 -" + in + " 0 -" + in;
+	}
+
+	/**
+	 * A row of {@link #inlineLink}s, as a card's quiet actions sit: each a few
+	 * pixels wider than it measures, fourteen apart. Add it with
+	 * {@link #flush} of its first link, so the first word lines up with the
+	 * text above.
+	 */
+	public static javax.swing.JPanel linkRow(java.util.List<? extends javax.swing.JComponent> links) {
+		javax.swing.JPanel row = new javax.swing.JPanel(new net.miginfocom.swing.MigLayout("insets 0, gapx 14", "", ""));
+		row.setOpaque(false);
+		for (javax.swing.JComponent a : links) row.add(a, "w " + (a.getPreferredSize().width + 4) + "!");
+		return row;
+	}
+
 	/** A link that opens {@code url} in the browser. */
 	public static PressButton link(String text, String url) {
 		return link(text, () -> Links.open(url));

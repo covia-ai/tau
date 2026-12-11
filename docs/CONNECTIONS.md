@@ -57,16 +57,26 @@ GITHUB_TOKEN without seeing it, only with api.github.com").
 **Connected accounts.** An account the owner connects by signing in at a
 provider (the venue's `oauth` adapter, at `x/oauth/<provider>`) is bound the
 same way. The assistant holds no use of connected accounts of its own. When
-Tau's sign-in connects one, it adds `oauth/use` on that account, bound with
-`nb.url` to each of the provider's API addresses, with outbound there, and
-disconnecting takes them away (`Grants`). The addresses are fixed in Tau for
-GitHub, Google and Microsoft; a provider without them gets no grant, so its
-token goes nowhere through the assistant. Until the sign-in is wired, the
-assistant cannot use a connected account.
+Tau completes a connection for the owner (`Tau.completeAccount`, after
+`oauth:complete`), it adds `oauth/use` on that account, bound with `nb.url`
+to each of the provider's API addresses, with outbound there, and
+disconnecting it through Tau (`Tau.disconnectAccount`) takes them away
+(`Grants`). Each launch, and each switch to the scoped set, binds the
+accounts exactly as `oauth:status` lists them, so one connected or
+disconnected elsewhere (another of the owner's apps, or Thor) is caught then;
+when the venue can't say, no account binding moves. The addresses are fixed
+in Tau for GitHub, Google and Microsoft; a provider without them gets no
+grant, so its token goes nowhere through the assistant. Tau's own screens
+don't start a connected account yet. These accounts are separate from the
+MCP servers Tau signs in to ([Signing in](#signing-in)), which no agent is
+granted.
 
-The one stored key the assistant uses without a binding is its Moltbook key,
-which Tau's own adapter resolves and sends to Moltbook alone. Model keys are
-used by the harness that runs the model, not by the assistant's caps.
+The assistant's Moltbook key has its own grant, bound to
+`https://www.moltbook.com/`: Tau's own adapter names Moltbook's API as the
+key's destination, so the key can't be named for any other address. An
+older assistant's unbound Moltbook grant becomes the bound one when its caps
+are next narrowed. Model keys are used by the harness that runs the model,
+not by the assistant's caps.
 
 **An Unrestricted assistant.** Grants bind nothing for an agent that may do
 everything its owner can. While the owner's assistant is Unrestricted the
@@ -98,6 +108,115 @@ what to do. Neither the token nor the response body is shown or written to a
 job record; the record at `w/connections/<platform>` keeps the outcome and the
 account name.
 
+## Signing in
+
+Some services connect with a browser sign-in instead of a pasted token: their
+remote MCP servers, and Google Workspace. Each has a card under **Sign in** on
+the MCP servers tab (the Platforms tab's Google cards lead there). Tau runs
+the sign-in itself (`tau.connections.signin`), so no outside app or helper is
+involved.
+
+Before the browser opens, Tau refuses a sign-in that would overwrite
+something the owner already has (a server of the same name added with a
+pasted token, say), and any sign-in while the owner's assistant is
+Unrestricted, as it refuses to add a server with a token.
+
+1. Tau finds where to sign in. It asks the server for its protected resource
+   metadata (RFC 9728), then the sign-in server's own metadata (RFC 8414),
+   and refuses one that isn't https, doesn't name itself as it should, or
+   doesn't offer PKCE with S256.
+2. It registers itself with the sign-in server (RFC 7591) where the server
+   allows that, as a desktop app with no secret. Where it doesn't, the owner
+   brings a client of their own (Google, below).
+3. It opens the provider's page in your browser, with a PKCE challenge and a
+   random state, and listens once on `127.0.0.1` on a free port. The first
+   answer with the right state ends the listening; a second is refused, and
+   the listener closes after five minutes if nothing comes. If Tau can't
+   open the browser, it shows the address to copy.
+4. It exchanges the code for tokens, stores them (see
+   [SECURITY.md](SECURITY.md#runtime-secret-handling)), and hands each
+   server to the MCP servers tab, which tests it with the new token and
+   records it as one of the owner's servers, its token in `MCP_<NAME>`
+   ([MCP servers](#mcp-servers)). From there it is an ordinary server: its
+   tools start with the same switches as a server added with a token, and
+   agents reach it only through Tau's own two operations. No agent is
+   granted its token, its address or anything sign-in keeps.
+
+A signed-in server is renewed by signing in again, which keeps the owner's
+switches, and removed by *Sign out…*, which removes every server that
+sign-in kept; it has no *Replace token…* or *Remove…*. When some servers
+can't be added, the tab names each one with its own reason; a first sign-in
+where none could be added is signed out again, so nothing half-added stays.
+Signing in to Google again with fewer services removes the servers for the
+services dropped, with their switches and their tokens.
+
+Tau renews the access token on its own a few minutes before it ends (a tenth
+of its life, between one and five minutes, with up to 30 seconds of jitter),
+and when the computer wakes from sleep, starting from each launch and unlock
+(`SignInKeeper`). Tau's `v/ops/mcp-servers/call` reads the bearer secret
+from the owner's store on every call, so a renewed token is used from the
+next call with nothing recorded again; a call the server refuses with a 401
+asks for a renewal at once and is tried once more with the new token. When
+the provider refuses the renewal (`invalid_grant`) or the client
+(`invalid_client`), the connection shows *Sign in again* and one notice goes
+to the Inbox; answering yes opens the MCP servers tab and signs in again
+there (Google with the owner's stored client, the same services and the same
+choice of read only or changes). A network failure is tried again later
+instead. *Sign out* revokes the token at the provider (RFC 7009) where it
+can, then deletes what Tau stored and the servers it kept.
+
+The wording for a failed sign-in names what happened: the browser closed or
+the five minutes ran out, you chose not to allow it, the provider didn't
+accept Tau's client, or the browser's answer never arrived.
+
+### One-click servers
+
+| Service | Server | |
+|---|---|---|
+| Notion | `https://mcp.notion.com/mcp` | One click |
+| Linear | `https://mcp.linear.app/mcp` | One click |
+| Sentry | `https://mcp.sentry.dev/mcp` | One click |
+| Atlassian | `https://mcp.atlassian.com/v1/mcp/authv2` | One click. Your site admin may need to allow new apps first. |
+| Cloudflare | `https://mcp.cloudflare.com/mcp` | One click |
+| Vercel | `https://mcp.vercel.com` | Not yet: Vercel only lets in clients it has reviewed. Use a token on the Platforms tab. |
+
+Each address comes from the vendor's own documentation, and each one-click
+server's published metadata offers the standard flow (resource metadata,
+S256 and registration). The list is `tau.connections.signin.Providers`.
+
+### Google Workspace
+
+Google's MCP servers for Gmail, Google Calendar and Google Drive need a
+client of your own, because Google doesn't let apps register themselves.
+Google's personal mode makes one in a few minutes, just for your own Google
+Account, with no app verification and no cost:
+
+1. Open
+   [Google's personal setup for a desktop client](https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true)
+   and sign in with the Google Account your agent should use.
+2. Under **Select Project**, pick a project or choose **Create a new
+   project**. Google turns on the Gmail, Calendar and Drive APIs and their MCP
+   servers.
+3. Check the **Application type** is **Desktop app**, give it a **Name** such
+   as Tau, leave **Use this client for an AI-powered agent** selected, accept
+   the Google API Services User Data Policy, and choose **Continue**.
+4. Copy the **Client ID** and **Client Secret** into Tau's Google setup. You
+   can find the client again under Google Auth Platform, then **Clients**.
+
+Tau checks the shape of what you paste (a Client ID ends in
+`.apps.googleusercontent.com`; a Client Secret usually starts `GOCSPX-`),
+then signs in once for all the services you choose. Each gets its own
+server and bearer secret (`MCP_GMAIL`, `MCP_GOOGLE_CALENDAR`,
+`MCP_GOOGLE_DRIVE`).
+
+Read only is chosen to start with, and asks for the narrowest scopes:
+`gmail.readonly`; `calendar.calendarlist.readonly`,
+`calendar.events.freebusy` and `calendar.events.readonly`; `drive.readonly`.
+*Also allow sending and changing* adds `gmail.compose` and `gmail.modify`,
+`calendar.events`, and `drive.file` (only the files the agent makes). Your
+agent can do whatever you allow, as you, in your Google Account; sign in
+again to change the choice.
+
 ## Platforms
 
 | Platform | Secret | Address | What to choose |
@@ -113,9 +232,9 @@ account name.
 | Trello | `TRELLO_AUTH` | `api.trello.com` | An API key from a Power-Up you own, then a token for it with read access only (scope=read). |
 | Notion | `NOTION_TOKEN` | `api.notion.com` | An internal integration with Read content only, then share just the pages it needs with it. |
 | Confluence | `CONFLUENCE_AUTH` | your site under `.atlassian.net` | A classic API token. It acts with your own Confluence permissions, so a read-only account keeps your agent read-only. |
-| Google Drive | not yet |  | Coming soon: Tau will sign in for you. |
-| Gmail | not yet |  | Coming soon: Tau will sign in for you. |
-| Google Calendar | not yet |  | Coming soon: Tau will sign in for you. |
+| Google Drive | signs in |  | Through Google's MCP server with your own Google client ([Signing in](#google-workspace)). |
+| Gmail | signs in |  | Through Google's MCP server with your own Google client ([Signing in](#google-workspace)). |
+| Google Calendar | signs in |  | Through Google's MCP server with your own Google client ([Signing in](#google-workspace)). |
 | Calendly | `CALENDLY_TOKEN` | `api.calendly.com` | A personal access token, from Integrations, then API and webhooks. |
 | Slack | `SLACK_USER_TOKEN`, `SLACK_BOT_TOKEN` | `slack.com` | A bot token (xoxb-) from an app you install, with channels:read, channels:history and users:read. Add chat:write only if your agent should post. A user token (xoxp-) sees what you see. |
 | Discord | `DISCORD_BOT_TOKEN` | `discord.com` | Set up on the Discord tab ([CONFIGURATION.md](CONFIGURATION.md#discord)). |
@@ -177,9 +296,10 @@ tests the server first ([Testing a server](#testing-a-server)); only when the
 test passes does it store the token, under `MCP_<NAME>` in the owner's
 encrypted secret store, and record the server. A failed add keeps nothing.
 While the owner's assistant is Unrestricted, a server with a token can't be
-added, as a platform can't be connected. *Presets* fill in the address of a
-well-known server that works with a pasted token (or none); servers that need
-a browser sign-in are listed as *Sign-in coming soon*.
+added, as a platform can't be connected. The presets under *With a token*
+fill in the address of a well-known server that works with a pasted token
+(or none); servers that sign in through the browser have cards under *Sign
+in* ([Signing in](#signing-in)).
 
 | Preset | Address | Signs in with |
 |---|---|---|
@@ -188,7 +308,9 @@ a browser sign-in are listed as *Sign-in coming soon*.
 | Hugging Face | `https://huggingface.co/mcp` | nothing, or an access token for more tools |
 | Cloudflare | `https://mcp.cloudflare.com/mcp` | an API token |
 | Supabase | `https://mcp.supabase.com/mcp` | a personal access token |
-| Notion, Sentry, Atlassian, Vercel, Asana | their own | a browser sign-in: coming soon |
+
+Linear and Cloudflare can be added either way, not both: each way uses the
+server name and secret the other would.
 
 **Tool switches.** Each server lists its tools with the server's own
 description, marked as the server's words, and a switch. A tool starts **on**
@@ -256,13 +378,19 @@ environment.
 
 ## Known limits
 
-- Platforms that need a browser sign-in (the Google ones) show *Coming soon*.
+- Google Workspace needs a client of your own; Tau can't register with
+  Google for you ([Signing in](#google-workspace)).
+- Servers that let in only reviewed clients (Vercel) can't be signed in to
+  yet.
 - Datadog's test and skill use the US1 site (`api.datadoghq.com`).
 - Discord's bot token is set on the Discord tab, which runs the bot; its card
   links there.
 - Write access is whatever the token allows; there is no per-connection
   switch for write requests yet.
-- MCP servers that need a browser sign-in, and local (program) servers,
-  aren't supported yet. A server on this computer can be tested, but agents
-  reach it only when the venue allows local addresses.
+- Local (program) MCP servers aren't supported yet. A server on this
+  computer can be tested, but agents reach it only when the venue allows
+  local addresses.
+- When a sign-in adds some of its servers and not others, the token for one
+  not added stays in the owner's store, unused by any agent, until that
+  sign-in is signed out.
 - An MCP server's switches apply to all of the owner's agents alike.

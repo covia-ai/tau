@@ -2,6 +2,7 @@ package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -194,16 +195,67 @@ class ConnectedAccountGrantsTest {
 			"a switch to the scoped set keeps the account's grants");
 	}
 
+	@Test
+	void completingAnAccountBindsItAndDisconnectingTakesItAway() throws Exception {
+		AString owner = owner("accounts-calls");
+		String did = owner.toString();
+		RequestContext tau = agentWith(owner, "Tau", AgentPermissions.ASSISTANT);
+		assertEquals(List.of(), Tau.connectedAccounts(venue, did), "nothing connected yet");
+
+		assertNull(Tau.completeAccount(venue, did, "Tau", "not-a-code", p -> List.of(provider.origin())),
+			"a code the venue refuses completes nothing");
+		assertTrue(Grants.accountOrigins(caps(did), "fake").isEmpty(), "and binds nothing");
+
+		String code = approve(owner);
+		assertEquals("fake", Tau.completeAccount(venue, did, "Tau", code, p -> List.of(provider.origin())));
+		assertEquals(List.of(provider.origin()), Grants.accountOrigins(caps(did), "fake"), "bound as it is completed");
+		assertEquals(List.of("fake"), Tau.connectedAccounts(venue, did));
+		run("v/ops/http/get", Maps.of("url", provider.origin() + "api/me", "bearerSecret", "oauth/fake"), tau);
+		assertTrue(provider.gotToken(), "usable at its provider at once: " + provider.seen);
+
+		assertTrue(Tau.disconnectAccount(venue, did, "Tau", "fake"));
+		assertTrue(Grants.accountOrigins(caps(did), "fake").isEmpty(), "unbound as it is disconnected");
+		assertFalse(Grants.reaches(caps(did), provider.origin()), "nor outbound there");
+		assertEquals(List.of(), Tau.connectedAccounts(venue, did), "and gone from the venue");
+	}
+
+	@Test
+	void eachLaunchBindsTheAccountsTheVenueListsAndNoOthers() {
+		// Connected while Tau wasn't watching: bound. Gone: unbound. A platform's binding is untouched.
+		ACell github = Grants.connect(AgentPermissions.ASSISTANT, List.of("GITHUB_TOKEN"), "https://api.github.com/");
+		ACell before = Grants.connectAccount(github, "microsoft");
+		ACell launched = Tau.boundCaps(before, List.of("GITHUB_TOKEN"), List.of("google"));
+		assertTrue(Grants.accountOrigins(launched, "microsoft").isEmpty(), "an account the venue no longer lists");
+		assertEquals(Grants.accountSites("google"), Grants.accountOrigins(launched, "google"), "one it now lists");
+		assertEquals("https://api.github.com/", Grants.boundOrigin(launched, "GITHUB_TOKEN"));
+		assertEquals(launched, Tau.boundCaps(launched, List.of("GITHUB_TOKEN"), List.of("google")), "a second launch changes nothing");
+
+		// When the venue couldn't say what is connected, no account binding moves.
+		assertEquals(Grants.accountOrigins(before, "microsoft"),
+			Grants.accountOrigins(Tau.boundCaps(before, List.of("GITHUB_TOKEN"), null), "microsoft"));
+		// A switch to the scoped set runs the same binding over the scoped set.
+		ACell scoped = Tau.boundCaps(AgentPermissions.withConnections(launched), List.of("GITHUB_TOKEN"), List.of("google"));
+		assertEquals(Grants.accountSites("google"), Grants.accountOrigins(scoped, "google"));
+	}
+
 	// ------------------------------------------------------------------
+
+	private static ACell caps(String did) {
+		return RT.getIn(venue.agentRecord(did, "Tau"), "config", "caps");
+	}
 
 	/** Connects {@code owner}'s account at the fake provider, as the owner approving in a browser would. */
 	private static void connect(AString owner) throws Exception {
-		RequestContext ctx = RequestContext.of(owner);
-		ACell started = run("v/ops/oauth/connect", Maps.of("provider", "fake"), ctx);
+		run("v/ops/oauth/complete", Maps.of("code", approve(owner)), RequestContext.of(owner));
+	}
+
+	/** Starts a connect as {@code owner} and approves it at the fake provider: the venue's one-time completion code. */
+	private static String approve(AString owner) throws Exception {
+		ACell started = run("v/ops/oauth/connect", Maps.of("provider", "fake"), RequestContext.of(owner));
 		Map<String, String> q = query(RT.getIn(started, "url").toString());
 		OAuthAdapter.Callback approved = venue.engine().findAdapter(OAuthAdapter.class).callback("fake", q.get("state"), "code-1", null);
 		assertTrue(approved.ok(), approved.message());
-		run("v/ops/oauth/complete", Maps.of("code", approved.code()), ctx);
+		return approved.code();
 	}
 
 	private static Map<String, String> query(String url) {

@@ -682,7 +682,8 @@ public final class MainWindow extends JFrame {
 			public void useSaferPermissions() {
 				app.useSaferPermissions();
 			}
-		}, tau.ui.settings.ConnectionsMcpPanel.Host.of(app::mcpServers, app::assistantUnrestricted, app::useSaferPermissions),
+		}, tau.ui.settings.ConnectionsMcpPanel.Host.of(app::mcpServers, app::connectionSignIn, app::assistantUnrestricted,
+			app::useSaferPermissions),
 		new DiscordPanel.Host() {
 			@Override
 			public void saveDiscord(String token, List<String> allow) {
@@ -1383,6 +1384,16 @@ public final class MainWindow extends JFrame {
 	}
 
 	/** Settings → Connections with tab {@code tab} in front (IntegrationsPanel's names). */
+	/**
+	 * Opens Settings → Connections → MCP servers on sign-in {@code id}, as the
+	 * Inbox notice for a lapsed sign-in asks: signing in again there, or the
+	 * Google setup when Tau no longer has the owner's client. Event thread.
+	 */
+	public void openMcpSignIn(String id) {
+		showConnections(IntegrationsPanel.MCP_SERVERS);
+		settingsScreen.integrations().mcp().signInAgain(id);
+	}
+
 	private void showConnections(String tab) {
 		settingsScreen.integrations().show(tab);
 		showSettings(SettingsScreen.Tab.INTEGRATIONS);
