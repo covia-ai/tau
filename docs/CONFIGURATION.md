@@ -601,15 +601,20 @@ has its own display label. Principal forms and authority are documented in
 The venue speaks HTTP and MCP on loopback (Tau does not configure A2A). Anonymous access is disabled, so
 a tool needs a key.
 
-**Connect a tool** (*Settings → Access*, also *Vault → Access*) is the usual
-way: pick Claude Code, Codex, Cursor, Claude Desktop, or another MCP client
-(HTTP or stdio), and the access (*Read only* by default) and lifetime
-(30 days by default). Tau makes a named token for it, shows the exact settings
-for that client with the key in them, and *Test connection* lists the tools
-the key reaches at the MCP endpoint, as the client would. HTTP clients carry
-the key as a fixed `Authorization: Bearer` header; Claude Desktop and other
-stdio clients run Tau's `--mcp-stdio` bridge with the key in `TAU_MCP_TOKEN`,
-so the bridge sends that scoped key instead of a login. The shapes are:
+**Connect a tool…** (*Settings → Access*, also *Vault → Access*) is the
+page's one action, and the way to give any outside tool access. The page lists
+the connected tools first; the dialog asks for the tool (Claude Code, Claude
+Desktop, or another MCP client over HTTP or stdio, the HTTP one with its
+settings in JSON or in TOML), the access (*Read only* by default), the
+lifetime (30 days by default) and the token's name, pre-filled from the tool
+(`-2`, `-3` when taken) and checked as it is typed. Tau makes a named token
+for it and shows, on a card at the top of the page until *Done*, the exact
+settings for that client with the key in them; *Copy* clears the clipboard
+after a minute, and *Test connection* lists the tools the key reaches at the
+MCP endpoint, as the client would. HTTP clients carry the key as a fixed
+`Authorization: Bearer` header; Claude Desktop and other stdio clients run
+Tau's `--mcp-stdio` bridge with the key in `TAU_MCP_TOKEN`, so the bridge
+sends that scoped key instead of a login. The shapes are:
 
 | Tool | Where it goes | Shape |
 |---|---|---|
@@ -619,37 +624,37 @@ so the bridge sends that scoped key instead of a login. The shapes are:
 | Claude Desktop | `claude_desktop_config.json` | `mcpServers.tau` running `java -jar <tau.jar> --mcp-stdio` with `env.TAU_MCP_TOKEN` |
 | Another client | its MCP settings | the HTTP or the stdio shape above |
 
-*New access* below makes a token by hand. Without the advanced options it
-offers named tokens with the scoped presets only; *Show advanced options*,
-after a warning and a confirmation, adds the logins and the *Unrestricted*
-preset, which can do everything you can. Each kind says how the tool will
-appear:
+A named token is the usual choice for a tool that is not you. Its turns
+show as the token's name, and it can use only the tools and caps it carries:
+a preset (*Ask the assistant*, *Read only*, *Collaborate*, for an outside
+agent in [rooms](ROOMS.md), or, among the advanced options, *Unrestricted*,
+marked with a warning sign, which can run any operation as you) or a custom
+set, written as tools and permissions when *Custom…* is the access chosen.
+Beside *Ask the assistant* the dialog says that the assistant can run
+commands on this computer through Claude Code, so whoever holds the key can
+ask it to; no scoped preset names Claude Code's own tools. An outside tool's
+messages show in the chat as *via* its token's name. It expires after the
+lifetime chosen (1, 7, 30 or 90 days), and revoking ends it sooner; among the
+advanced options it can also last until it is revoked.
 
-- **Named token for a tool (MCP)**: the usual choice for a tool that is not
-  you. Its turns show as the token's name, and it can use only the tools and
-  caps it carries: a preset (*Ask the assistant*, *Read only*,
-  *Collaborate*, for an outside agent in [rooms](ROOMS.md), or, among the
-  advanced options, *Unrestricted*, marked with a warning sign, which can run
-  any operation as you) or a custom set. Beside *Ask the assistant* the page
-  says that the assistant can run commands on this computer through Claude
-  Code, so whoever holds the key can ask it to; no scoped preset names Claude
-  Code's own tools. An outside tool's messages show in the chat as *via* its
-  token's name.
-  It expires after the lifetime chosen when it is made (30 days by default;
-  1, 7, or 90 days), and revoking ends it sooner. *New access* in the
-  advanced options also offers a token that lasts until it is revoked. The page
-  lists each token, when it expires, and its key (behind
-  your passphrase), *New key* and *Revoke*. *New key* makes the token again
-  with a fresh key, its lifetime starting over, whether or not it has
-  expired; the old key, and work it started, stop. A token one of your
-  agents made, or another tool made to be accepted beyond the MCP endpoint,
-  can't be made again here.
-- **Login as you** (advanced): appears as you, with everything you can do,
-  for a chosen time; shown once and never written to disk.
-- **Venue operator login** (advanced): the venue itself, for administration.
+Each row of the list gives the token's access, when and by whom it was made,
+when it expires (an expired one in the warning tone), its key (behind your
+passphrase), *New key* and *Revoke*. *New key* makes the token again with a
+fresh key, its lifetime starting over, whether or not it has expired; the old
+key, and work it started, stop, and the new key shows on the card. A token
+one of your agents made offers no *New key* here, only *Revoke*; nor can a
+token another tool made to be accepted beyond the MCP endpoint be made again.
 
-The local-tool logins below (*Keep a login as you* and *Keep a venue operator
-login*) are advanced options too, and show at once when one is already kept.
+*Show advanced options…*, after a warning and a confirmation, adds the
+*Unrestricted* preset and keys until revoked to the dialog, and two more
+groups to the page:
+
+- **Logins**: *Make a login…* makes a login **as you**, appearing as you with
+  everything you can do, or **as the venue operator**, the venue itself, for
+  administration, for 5 minutes, an hour, a day or 30 days. It shows once on
+  the card and is never written to disk.
+- **Local tools**: *Keep a login as you* and *Keep a venue operator login*.
+  The advanced options show at once when one of these is already kept.
 
 A named token's key goes in the tool's MCP settings as a fixed header,
 `Authorization: Bearer <key>`, against `http://127.0.0.1:8085/mcp`; paste it
@@ -768,7 +773,7 @@ git-ignored here because it carries the token:
 }
 ```
 
-1. With Tau running, make a *Login as you* under *Settings → Access* —
+1. With Tau running, make a login as you under *Settings → Access → Show advanced options… → Make a login…* —
    *30 days* is the practical choice — and paste it in place of `<token>` (or write
    `${TAU_MCP_TOKEN}` there and keep the token in that environment
    variable instead).
