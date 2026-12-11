@@ -125,7 +125,7 @@ class AssistantScopeTest {
 		run("v/ops/covia/write", Maps.of("path", "w/connections/jira", "value",
 			Maps.of("host", "example.atlassian.net", "baseUrl", "https://example.atlassian.net")), RequestContext.of(owner));
 		allowed("v/ops/covia/read", Maps.of("path", "w/connections/jira"), tau);
-		assertTrue(covers(tau, "x/oauth/github", "oauth/use"), "a connected account's token, likewise (StoredKeyToolsTest)");
+		assertFalse(covers(tau, "x/oauth/github", "oauth/use"), "a connected account, likewise: its grant comes with it (ConnectedAccountGrantsTest)");
 		allowed("v/ops/oauth/status", Maps.empty(), tau);
 		allowed("v/ops/connections/list", Maps.empty(), tau);
 		allowed("v/ops/mcp/list-tokens", Maps.empty(), tau);
