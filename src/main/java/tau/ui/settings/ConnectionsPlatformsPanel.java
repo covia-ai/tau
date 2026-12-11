@@ -372,10 +372,19 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		actions.add(Buttons.link("Remove…", () -> openRemove(p)));
 		JPanel links = new JPanel(new MigLayout("insets 0, gapx 14", "", ""));
 		links.setOpaque(false);
-		for (JComponent a : actions) links.add(a, "wmin pref");
+		for (JComponent a : actions) {
+			// No left margin, so the words line up with the text above; and a few
+			// pixels to spare, since a scaled font can measure wider than it was
+			// laid out and the label would be cut to "Replace toke…".
+			Styles.style(a, "toolbar.margin: 4,0,4,5");
+			links.add(a, "w " + (a.getPreferredSize().width + 4) + "!");
+		}
 		JPanel column = new JPanel(new MigLayout("insets 0, wrap 1, gapy 4", "[]", ""));
 		column.setOpaque(false);
-		column.add(links);
+		// Moved left by the link's border and focus insets (twice its left inset), so its words
+		// line up with the text above.
+		int in = 2 * actions.get(0).getInsets().left;
+		column.add(links, "pad 0 -" + in + " 0 -" + in);
 		if (s.last() != null && s.last().ok() && !p.prompts().isEmpty()) {
 			column.add(Labels.small("Try asking: " + String.join(" · ", p.prompts().subList(0, Math.min(2, p.prompts().size())))));
 		}
