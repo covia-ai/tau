@@ -36,6 +36,11 @@ jobs:
     # job builds Covia and Convex from their own repositories with Maven.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Take the version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: packaging/set-version.sh "${GITHUB_REF_NAME#v}"
         with:
           persist-credentials: false
 
@@ -184,6 +189,11 @@ jobs:
       WIX_VERSION: 5.0.2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Take the version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: packaging/set-version.sh "${GITHUB_REF_NAME#v}"
         with:
           persist-credentials: false
 
@@ -215,16 +225,30 @@ jobs:
         shell: bash
         run: packaging/package.sh image
 
-      - name: Look for a signing certificate
+      # Two ways to sign, tried in order: Microsoft Artifact Signing (the
+      # ARTIFACT_SIGNING_* and AZURE_* secrets), or a certificate file
+      # (WINDOWS_CERTIFICATE_PFX and its password). With neither, unsigned.
+      - name: Look for signing credentials
         id: credentials
         shell: bash
         env:
+          ARTIFACT_SIGNING_ENDPOINT: ${{ secrets.ARTIFACT_SIGNING_ENDPOINT }}
+          ARTIFACT_SIGNING_ACCOUNT: ${{ secrets.ARTIFACT_SIGNING_ACCOUNT }}
+          ARTIFACT_SIGNING_PROFILE: ${{ secrets.ARTIFACT_SIGNING_PROFILE }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
         run: |
-          if [ -n "$WINDOWS_CERTIFICATE_PFX" ]; then echo "sign=true" >> "$GITHUB_OUTPUT"; else echo "sign=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$ARTIFACT_SIGNING_ENDPOINT" ] && [ -n "$ARTIFACT_SIGNING_ACCOUNT" ] \
+            && [ -n "$ARTIFACT_SIGNING_PROFILE" ] && [ -n "$AZURE_CLIENT_ID" ]; then
+            echo "sign=artifact" >> "$GITHUB_OUTPUT"
+          elif [ -n "$WINDOWS_CERTIFICATE_PFX" ]; then
+            echo "sign=pfx" >> "$GITHUB_OUTPUT"
+          else
+            echo "sign=none" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Prepare signing
-        if: steps.credentials.outputs.sign == 'true'
+        if: steps.credentials.outputs.sign == 'pfx'
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
@@ -238,16 +262,30 @@ jobs:
           "TAU_PFX=$pfx" >> $env:GITHUB_ENV
 
       - name: Skip signing
-        if: steps.credentials.outputs.sign != 'true'
+        if: steps.credentials.outputs.sign == 'none'
         shell: bash
         run: |
-          echo "::notice::No code-signing certificate configured: the msi and Tau.exe are unsigned."
+          echo "::notice::No code-signing credentials configured: the msi and Tau.exe are unsigned."
 
       # The launcher is signed inside the image before the MSI is made from
       # it, so both the installer and the program it installs carry the
       # signature.
+      - name: Sign the launcher (Artifact Signing)
+        if: steps.credentials.outputs.sign == 'artifact'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.ARTIFACT_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\target\jpackage\image\Tau\Tau.exe
+          file-digest: SHA256
+          timestamp-digest: SHA256
+
       - name: Sign the launcher
-        if: steps.credentials.outputs.sign == 'true'
+        if: steps.credentials.outputs.sign == 'pfx'
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
@@ -260,8 +298,23 @@ jobs:
         shell: bash
         run: packaging/package.sh installer msi
 
+      - name: Sign the msi (Artifact Signing)
+        if: steps.credentials.outputs.sign == 'artifact'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.ARTIFACT_SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\target\installer
+          files-folder-filter: msi
+          file-digest: SHA256
+          timestamp-digest: SHA256
+
       - name: Sign the msi
-        if: steps.credentials.outputs.sign == 'true'
+        if: steps.credentials.outputs.sign == 'pfx'
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
@@ -329,6 +382,11 @@ jobs:
       APPIMAGETOOL_SHA256: ${{ matrix.appimagetool-sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Take the version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: packaging/set-version.sh "${GITHUB_REF_NAME#v}"
         with:
           persist-credentials: false
 

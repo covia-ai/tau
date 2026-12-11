@@ -85,9 +85,23 @@ the running app. Paths into an installed copy, such as an MCP client's
 an upgrade keeps them. The AppImage has no stable inner path, so point
 tools at a separately built `tau.jar` instead.
 
-The installer version is the `pom.xml` version without its `-SNAPSHOT`
-suffix. macOS refuses a version starting with 0, so there the 0.x preview is
-labelled 1.x (0.1.0 shows as 1.1.0); the version in *About* is the jar's own.
+The installer version is the `pom.xml` version without any suffix after the
+numbers (`1.0.0-SNAPSHOT` and `1.0.0-beta.2` both install as 1.0.0, so on
+Windows uninstall one beta before installing the next). A release tag sets the
+version: the Installers workflow runs `packaging/set-version.sh` with the tag's
+version (`v1.0.0` gives 1.0.0, `v1.0.0-beta.1` gives 1.0.0-beta.1), so the jar,
+*About* and the installers' file names carry it. macOS refuses a version
+starting with 0, so a 0.x version would show there as 1.x.
+
+Installers are signed when the repository's secrets allow: on macOS a
+Developer ID certificate, notarised and stapled (`MACOS_CERTIFICATE_P12`,
+`MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGNING_IDENTITY`, `APPLE_ID`,
+`APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`); on Windows, Microsoft Artifact Signing
+(`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`,
+`ARTIFACT_SIGNING_ENDPOINT`, `ARTIFACT_SIGNING_ACCOUNT`,
+`ARTIFACT_SIGNING_PROFILE`) or else a certificate file
+(`WINDOWS_CERTIFICATE_PFX`, `WINDOWS_CERTIFICATE_PASSWORD`). Without them the
+installers are built unsigned, and the systems warn on first launch.
 
 ## Selecting an existing installation
 
