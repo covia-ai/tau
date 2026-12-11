@@ -1070,6 +1070,75 @@ public final class Tau {
 	}
 
 	/**
+	 * Every step the venue's records show leaving this computer, for the
+	 * Record's filter ({@link Departures}): the acting principal's job records,
+	 * its agents' conversations, and, for the owner, the gods' conversations,
+	 * since they act on the owner's behalf. Read off the event thread from the
+	 * in-process lattice; no job is run.
+	 */
+	public java.util.concurrent.CompletableFuture<List<Departures.Step>> departures() {
+		EmbeddedVenue v = venue;
+		String did = actingPrincipal();
+		if (v == null || did == null) return java.util.concurrent.CompletableFuture.completedFuture(List.of());
+		return java.util.concurrent.CompletableFuture.supplyAsync(() -> departures(v, did, actingAsOperator),
+			covia.adapter.AAdapter.VIRTUAL_EXECUTOR);
+	}
+
+	static List<Departures.Step> departures(EmbeddedVenue v, String did, boolean operator) {
+		String venueDID = v.did();
+		Departures.Lookup lookup = departureLookup(v, did);
+		List<Departures.Step> steps = new java.util.ArrayList<>();
+		steps.addAll(Departures.fromJobs(v.engine().jobs().getJobs(covia.venue.RequestContext.of(Strings.create(did))),
+			did, lookup));
+		java.util.Set<String> agents = new java.util.LinkedHashSet<>(v.agentStatuses(did).keySet());
+		for (String aid : agents) steps.addAll(Departures.fromAgent(aid, v.agentRecord(did, aid), lookup));
+		if (!operator) {
+			for (God god : Gods.ALL) steps.addAll(Departures.fromAgent(god.id(), v.agentRecord(venueDID, god.id()), lookup));
+		}
+		return Departures.newestFirst(steps, tau.ui.record.RecordScreen.MAX_ROWS);
+	}
+
+	/** Tool servers' addresses and tool names' operations, read from the lattice as {@code did}. */
+	private static Departures.Lookup departureLookup(EmbeddedVenue v, String did) {
+		Map<String, String> tools = new java.util.HashMap<>();
+		collectToolNames(v.resolve(did, "v/ops"), "v/ops/", tools);
+		collectToolNames(v.resolve(did, "o"), "o/", tools);
+		return new Departures.Lookup() {
+			@Override
+			public String toolServerUrl(boolean venueScope, String name) {
+				ACell server = venueScope ? v.resolve(v.did(), "v/mcp/servers/" + name)
+					: v.resolve(did, "w/mcp/servers/" + name);
+				AString url = convex.core.lang.RT.ensureString(convex.core.lang.RT.getIn(server, "url"));
+				return (url == null) ? null : url.toString();
+			}
+
+			@Override
+			public String toolOperation(String toolName) {
+				return (toolName == null) ? null : tools.get(toolName);
+			}
+		};
+	}
+
+	/** Each catalogued operation's tool name, declared or as the venue derives it from the path, to its path. */
+	private static void collectToolNames(ACell node, String prefix, Map<String, String> out) {
+		if (!(node instanceof convex.core.data.AMap<?, ?> map)) return;
+		for (long i = 0; i < map.count(); i++) {
+			convex.core.data.MapEntry<?, ?> e = map.entryAt(i);
+			ACell value = (ACell) e.getValue();
+			String path = prefix + e.getKey();
+			if (convex.core.lang.RT.getIn(value, "operation") instanceof convex.core.data.AMap<?, ?>) {
+				AString declared = convex.core.lang.RT.ensureString(convex.core.lang.RT.getIn(value, "operation", "toolName"));
+				if (declared != null) out.putIfAbsent(declared.toString(), path);
+				String rest = path.substring(path.indexOf('/') + 1);
+				if (path.startsWith("v/ops/")) rest = path.substring("v/ops/".length());
+				out.putIfAbsent(rest.replace('/', '_').replace('-', '_'), path);
+			} else if (prefix.length() < 200) {
+				collectToolNames(value, path + "/", out);
+			}
+		}
+	}
+
+	/**
 	 * The open chat's agent's configuration from its record, or null for the
 	 * standard agent (whose model is {@link #currentModelOp}) and for an agent
 	 * with no record yet. A read of the in-process lattice.

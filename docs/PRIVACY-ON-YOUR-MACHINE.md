@@ -1,0 +1,113 @@
+# Privacy on your machine
+
+Tau runs a Covia venue inside the app on your computer. This page says what
+stays on the computer, what leaves it and when, how to make an agent whose
+work never leaves, and how to see afterwards what did. It describes the code
+as it is; the limits at the end are part of the answer.
+
+## What runs here
+
+- **The venue.** It runs in Tau's own process and listens only on loopback
+  (`127.0.0.1` and `::1`) unless you change that
+  ([SECURITY.md](SECURITY.md#authentication-and-network-exposure)).
+- **What it keeps.** Conversations, agents' records, memory, the workspace,
+  skills, the Inbox, the job record and your stored keys are in the venue's
+  encrypted store under `~/.tau/` ([CONFIGURATION.md](CONFIGURATION.md)).
+  Tau has no telemetry.
+- **Files.** File operations read and write the folders you have given
+  agents, on this computer.
+- **Ollama models.** A model served by Ollama at a loopback address runs on
+  this computer. The venue finds Ollama at `OLLAMA_BASE_URL` when that is set,
+  otherwise at `http://localhost:11434`.
+
+## What leaves, and when
+
+Something leaves the computer only when a step sends it. These are the steps
+that do:
+
+| Step | What is sent | Where |
+|---|---|---|
+| A model call | the conversation and context the agent gives its model | the model's provider (Anthropic, OpenAI, OpenRouter and so on); an Ollama model at a loopback address stays here |
+| A web or API call (`http`) | the request the agent makes, with any stored key or connected account it uses | the host it names; the venue's address policy refuses this computer and the local network |
+| A tool server call (`mcp`) | the tool's input | the server you added |
+| A Claude Code run | the prompt, and whatever Claude Code then reads | Claude Code runs here and calls its own model provider |
+| A remote agent or another venue (`a2a`, `remoteagent`, `grid`) | the request | that agent or venue |
+| A message (Telegram, Discord, Slack, WhatsApp, Moltbook) | the message | that service |
+| Speech to text or text to speech | the audio or text | the speech engine, which may be on this computer or a provider's |
+
+Tau itself, outside any agent, reaches the plan service only when you have
+linked a plan, and then sends only the identity it signs as
+(`tau.plan.PlanClient`). A Discord bot you set up keeps its own connection to
+Discord and sends its replies there.
+
+## Making a private agent
+
+Choose **Private (stays on this computer)** as the template when you make an
+agent. Such an agent:
+
+- runs on an Ollama model on this computer. The dialog offers only the models
+  Ollama reports installed, and holds Create until there is one. When Ollama
+  is missing, has no model, or is set to another computer, the dialog says
+  what to do, with a link to get Ollama and a *Check again* button;
+- may run only the workspace, memory, file and Inbox operations and Tau's own
+  context and change-approval operations. Web and API calls, tool servers,
+  Claude Code, remote agents, other venues, messaging and other agents are
+  all outside what it may run, and the venue refuses them;
+- has no stored keys, connected accounts, rooms or schedules, cannot hand work
+  to your other agents or ask a god, and does not write to the shared
+  workspace or shared memory, which agents on cloud models read. It keeps its
+  own notes, and its writes to your folders wait for your approval;
+- cannot be made Unrestricted.
+
+While all that holds, its chat shows **Stays on this computer** beside its
+model. If its permissions are widened beyond the template's, or its model is
+changed to one that is not an Ollama model on this computer, the label goes
+and its page says it is no longer private. Tau reads this from the agent's
+record each time, so it follows changes made anywhere.
+
+The details and the grants are in [IDENTITY.md](IDENTITY.md#what-an-agent-may-do).
+
+## Seeing what left
+
+On the Record, turn on **Left this computer**. The table then lists every step
+the venue's records show sending something off the computer, newest first,
+with its time, agent, destination and kind:
+
+- a model call shows the provider and model; Ollama on this computer is not
+  listed;
+- a web or API call shows the host only, never the full address, its query
+  string, headers or body;
+- a tool server call shows the server's host;
+- a Claude Code run shows "Claude Code (its own model provider)";
+- a remote agent, another venue or a message shows where it went.
+
+A step whose destination cannot be read shows **Unknown destination**; it is
+never left out. A call an agent's permissions refused sent nothing and is not
+listed. A call that was tried and then failed, for example because the host
+did not answer, is listed. Choosing an hour on the strip narrows the list, and
+**Export** then writes these steps (time, agent, kind, destination, operation
+and job) rather than the job records. When nothing left in the period, it
+says "Nothing has left this computer in this period."
+
+The steps come from two records the venue keeps: the job record, for what you,
+a schedule or a god ran directly, and each agent's conversations, for the
+model and tool calls it made, which leave no job record of their own. The
+gods' conversations are included, since they act for you.
+
+## Limits
+
+- **The model is not noted on each call.** A model call is listed with the
+  agent's model as it is set now, so an agent whose model was changed shows
+  its earlier calls under the new one. The Record says so above the table.
+- **Some sends are not listed.** The plan service and a Discord bot's
+  replies are not in the records read. An operation Tau does not recognise,
+  such as one an operator configures on the venue (Python, SQL, Kubernetes),
+  is treated as staying here (`tau.Departures.classify`).
+- **A private agent is private in what it sends, not in what it holds.**
+  Your other agents that may read your agents' records, the main assistant
+  among them, can read its conversations and notes, and can ask it things;
+  what they read or are told is then theirs, and goes to their models.
+- **Ollama is trusted as configured.** A private agent stays here only while
+  Ollama answers at a loopback address; Tau checks the address, not what
+  Ollama does with it.
+- **The list is the latest 500 steps.**

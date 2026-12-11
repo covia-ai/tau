@@ -75,10 +75,12 @@ public final class NewAgentPanel extends JPanel {
 	private final SelectableText note = descriptionArea();
 	/** The private template's model: one of those Ollama has on this computer. */
 	private final JComboBox<String> localModel = new JComboBox<>();
-	private final JPanel localRow = new JPanel(new MigLayout("insets 0, fillx, wrap 2", "[]12[grow,fill]", ""));
+	/** "Model", in the label column, over the local model or the guidance in its place. */
+	private final javax.swing.JLabel localLabel = Labels.text("Model");
 	/** What to do when Ollama is missing, in place of the local model. */
 	private final SelectableText guide = SelectableText.description(" ").small().unfocusable();
-	private final JPanel guidePanel = new JPanel(new MigLayout("insets 0, fillx, wrap 1", "[grow,fill]", "[]4[]"));
+	/** Get Ollama and Check again, under the guidance. */
+	private final JPanel guidePanel = new JPanel(new MigLayout("insets 0", "[]16[]", "[]"));
 	private final JButton checkAgain = Buttons.small("Check again");
 	private final List<Consumer<Boolean>> canCreate = new ArrayList<>();
 	private PrivateAgent.Ollama ollama;
@@ -122,21 +124,14 @@ public final class NewAgentPanel extends JPanel {
 		model.offer(served);
 		model.selectModelOp(currentModelOp);
 
-		localRow.setOpaque(false);
 		localModel.setToolTipText("A model Ollama has on this computer");
-		localRow.add(Labels.text("Model"));
-		localRow.add(localModel, "growx, wmin 180");
 		guidePanel.setOpaque(false);
 		guide.setRows(2);
 		guide.setColumns(20);
-		JPanel guideActions = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 12, 0));
-		guideActions.setOpaque(false);
-		guideActions.add(Buttons.link("Get Ollama", PrivateAgent.OLLAMA_DOWNLOAD));
+		guidePanel.add(Buttons.link("Get Ollama", PrivateAgent.OLLAMA_DOWNLOAD), "wmin pref");
 		checkAgain.setToolTipText("Ask Ollama again for the models it has");
 		checkAgain.addActionListener(e -> checkAgain());
-		guideActions.add(checkAgain);
-		guidePanel.add(guide, "growx, wmin 0");
-		guidePanel.add(guideActions, "gapleft 0");
+		guidePanel.add(checkAgain, "wmin pref");
 
 		add(Labels.text("Name"));
 		add(name, "growx");
@@ -152,8 +147,11 @@ public final class NewAgentPanel extends JPanel {
 		unrestricted.addActionListener(e -> updatePermissions());
 		add(unrestricted, "skip, gapbottom 8, hidemode 3");
 		add(model, "span 2, growx, wmin 0, hidemode 3");
-		add(localRow, "span 2, growx, wmin 0, hidemode 3");
-		add(guidePanel, "span 2, growx, wmin 0, hidemode 3");
+		add(localLabel, "aligny top, hidemode 3");
+		add(localModel, "growx, wmin 180, hidemode 3");
+		// In the form's own grid, so the guidance wraps at the field column's width.
+		add(guide, "growx, wmin 0, hidemode 3");
+		add(guidePanel, "skip, gaptop 4, hidemode 3");
 		add(note, "span 2, growx, wmin 0, gaptop 8");
 		updateTemplateDescription();
 		refillInstructions();
@@ -274,8 +272,10 @@ public final class NewAgentPanel extends JPanel {
 		localModel.removeAllItems();
 		if (ollama.usable()) for (String m : ollama.models()) localModel.addItem(m);
 		if (was != null && ollama.models().contains(was.toString())) localModel.setSelectedItem(was);
-		localRow.setVisible(priv && ollama.usable());
-		guidePanel.setVisible(priv && !ollama.usable());
+		localLabel.setVisible(priv);
+		localModel.setVisible(priv && ollama.usable());
+		guide.setVisible(priv && !ollama.usable());
+		guidePanel.setVisible(guide.isVisible());
 		guide.setText(guidance(ollama, recheck != null));
 		checkAgain.setVisible(recheck != null);
 		note.setText(priv

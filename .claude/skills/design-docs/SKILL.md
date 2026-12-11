@@ -25,6 +25,7 @@ guide and points here.
 | `docs/HERMOD.md` | Hermod, a sub-article of GODS.md: why a messenger, what reaches him, answering an envoy, what he can change through the envoy operations, known limits |
 | `docs/TREASURY.md` | the treasury Njord spends through: rails, currencies and accounts, spend limits, budgets, paying, grants and operations, what is not built yet |
 | `docs/PAYMENTS.md` | how a payment will settle a payable the treasury recorded first, so it is paid at most once; ahead of the code |
+| `docs/PRIVACY-ON-YOUR-MACHINE.md` | public: what stays on the computer, what leaves and when, private agents, the Record's "Left this computer" filter, limits |
 | `docs/SECURITY.md` | the recovery invariant, key hierarchy, algorithms, file roles, recovery procedure, network exposure, limitations |
 | `docs/ONBOARDING.md` | first run, unlock, recovery from the phrase, settings afterwards |
 | `docs/LAUNCH.md` | startup order, taking over a running instance, restart and relaunch, tray, exit |
@@ -75,6 +76,8 @@ A change that moves a decision or a name has a doc to keep true:
 - anything about keys, files or recovery → `SECURITY.md`, and `ONBOARDING.md`
   if the person's flow changed
 - anything about principals or switching user → `IDENTITY.md`
+- a step that sends something off the computer, the private template, or the Record's
+  "Left this computer" filter → `PRIVACY-ON-YOUR-MACHINE.md`
 - a god's powers or judgement → that god's own doc (`ODIN.md`, `THOR.md`,
   `NJORD.md`, `EIR.md`, `HERMOD.md`); what every god shares, or a new god → `GODS.md`, and a new
   god gets a doc of its own with its motivation

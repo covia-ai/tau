@@ -109,6 +109,35 @@ class PrivateAgentTest {
 	}
 
 	@Test
+	void theRecordReadsWhatLeftFromTheAgentsConversations() throws Exception {
+		AString owner = owner("private-left");
+		ChatSession quiet = session(owner, "quiet", FetchingModel.OPERATION)
+			.withCaps(AgentPermissions.caps(AgentTemplate.PRIVATE)).asPrivate(true);
+		ChatSession general = session(owner, "general", FetchingModel.OPERATION)
+			.withCaps(AgentPermissions.caps(AgentTemplate.GENERAL));
+		quiet.send(FetchingModel.CODE_ASK);
+		general.send(FetchingModel.CODE_ASK);
+		general.send(FetchingModel.ASK);
+
+		List<Departures.Step> fromQuiet = Departures.fromAgent("quiet",
+			venue.agentRecord(owner.toString(), "quiet"), Departures.Lookup.NONE);
+		assertTrue(fromQuiet.stream().noneMatch(s -> s.kind() == Departures.Kind.CLAUDE_CODE),
+			"a call its caps refused sent nothing: " + fromQuiet);
+		List<Departures.Step> fromGeneral = Departures.fromAgent("general",
+			venue.agentRecord(owner.toString(), "general"), Departures.Lookup.NONE);
+		assertEquals(1, fromGeneral.stream().filter(s -> s.kind() == Departures.Kind.CLAUDE_CODE).count(), fromGeneral.toString());
+		assertTrue(fromGeneral.stream().noneMatch(s -> s.kind() == Departures.Kind.WEB),
+			"the fetch of this computer's own address is not a departure: " + fromGeneral);
+		// The scripted model is no provider's, so its calls show as going somewhere unknown, never hidden.
+		assertTrue(fromGeneral.stream().anyMatch(s -> s.kind() == Departures.Kind.MODEL
+			&& Departures.UNKNOWN.equals(s.destination())), fromGeneral.toString());
+		assertTrue(fromGeneral.stream().allMatch(s -> s.time() > 0 && s.jobId() == null));
+
+		List<Departures.Step> all = Tau.departures(venue, owner.toString(), false);
+		assertTrue(all.stream().anyMatch(s -> "general".equals(s.agent()) && s.kind() == Departures.Kind.CLAUDE_CODE));
+	}
+
+	@Test
 	void itStillChatsWithItsContextAndLoadsASkill() throws Exception {
 		AString owner = owner("private-chat");
 		ChatSession quiet = session(owner, "notes", FetchingModel.OPERATION)
@@ -189,6 +218,8 @@ class PrivateAgentTest {
 		static final String SKILL_ASK = "Help me tidy a paragraph.";
 		static final String FETCH_ID = "private-fetch";
 		static final String SKILL_ID = "private-skill";
+		static final String CODE_ASK = "Ask Claude Code to look.";
+		static final String CODE_ID = "private-code";
 
 		@Override
 		public String getName() {
@@ -219,13 +250,18 @@ class PrivateAgentTest {
 				if ("user".equals(role)) {
 					lastUser = String.valueOf(RT.getIn(m, "content"));
 					answered = false;
-				} else if ("tool".equals(role) && (FETCH_ID.equals(id) || SKILL_ID.equals(id))) {
+				} else if ("tool".equals(role) && (FETCH_ID.equals(id) || SKILL_ID.equals(id) || CODE_ID.equals(id))) {
 					answered = true;
 				}
 			}
 			if (!answered && lastUser != null && lastUser.contains(ASK)) {
 				return CompletableFuture.completedFuture(call(FETCH_ID, "invoke_tool",
 					"{\"name\":\"v/ops/http/get\",\"input\":{\"url\":\"http://127.0.0.1:9/\"}}"));
+			}
+			if (!answered && lastUser != null && lastUser.contains(CODE_ASK)) {
+				// No such project: refused by Claude Code's adapter before anything runs, so the test reaches nothing.
+				return CompletableFuture.completedFuture(call(CODE_ID, "invoke_tool",
+					"{\"name\":\"v/ops/claudecode/run\",\"input\":{\"project\":\"no-such-project\",\"prompt\":\"look\"}}"));
 			}
 			if (!answered && lastUser != null && lastUser.contains(SKILL_ASK)) {
 				return CompletableFuture.completedFuture(call(SKILL_ID, "skill_load", "{\"name\":\"writing\"}"));

@@ -339,7 +339,8 @@ deletes, replacing a stored key, and giving another agent permissions raise an
 approval in the Inbox and wait for it, scheduled runs included
 ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)). It may use the
 owner's stored keys and connected accounts in requests without seeing them,
-and may reach the internet: Covia has no separate grant for that, so a
+and may reach the internet: Covia has no separate grant for that (only the
+Private template scopes it away, [PRIVACY-ON-YOUR-MACHINE.md](PRIVACY-ON-YOUR-MACHINE.md)), so a
 prompt-injected assistant can still send what it can read to a host on the
 internet, a stored key among it, in a request. It cannot widen its own caps,
 take its own gates off, or make an agent with more than it holds; it can still

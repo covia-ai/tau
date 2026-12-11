@@ -970,6 +970,11 @@ public final class MainWindow extends JFrame {
 			public tau.ui.components.Reveal.Memory memory() {
 				return reveals();
 			}
+
+			@Override
+			public java.util.concurrent.CompletableFuture<List<tau.Departures.Step>> departures() {
+				return app.departures();
+			}
 		});
 		mainDeck.add(recordScreen, MAIN_RECORD);
 		roomsScreen = new tau.ui.rooms.RoomsScreen(new RoomsHost());
