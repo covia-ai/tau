@@ -24,24 +24,44 @@ import tau.connections.signin.SignInException.Failure;
 final class Discovery {
 
 	private static final Pattern RESOURCE_METADATA = Pattern.compile("resource_metadata=\"([^\"]+)\"");
+	private static final Pattern SCOPE = Pattern.compile("(?:^|[ ,])scope=\"([^\"]*)\"");
 
 	private Discovery() {
 	}
 
 	/** Where and how to sign in for one server. */
 	record AuthServer(String issuer, URI authorizationEndpoint, URI tokenEndpoint, URI registrationEndpoint,
-			URI revocationEndpoint, List<String> scopesSupported, String resource, List<String> authMethods) {
+			URI revocationEndpoint, List<String> scopesSupported, String resource, List<String> authMethods,
+			List<String> challengeScopes) {
 
 		/** Whether it registers clients itself (RFC 7591). */
 		boolean registers() {
 			return registrationEndpoint != null;
+		}
+
+		/**
+		 * The scopes to ask for when the caller names none, as the MCP
+		 * authorisation spec chooses them: those the server's 401 asked for,
+		 * else every scope it lists; with {@code offline_access} added where
+		 * it is offered, so the sign-in comes with a refresh token.
+		 */
+		List<String> defaultScopes() {
+			List<String> out = new ArrayList<>(challengeScopes.isEmpty() ? scopesSupported : challengeScopes);
+			if (scopesSupported.contains("offline_access") && !out.contains("offline_access")) out.add("offline_access");
+			return List.copyOf(out);
+		}
+
+		AuthServer withChallenge(List<String> scopes) {
+			return new AuthServer(issuer, authorizationEndpoint, tokenEndpoint, registrationEndpoint, revocationEndpoint,
+				scopesSupported, resource, authMethods, List.copyOf(scopes));
 		}
 	}
 
 	/** Discovers the sign-in for the server at {@code resourceUrl}. */
 	static AuthServer forResource(OAuthHttp http, String resourceUrl) throws SignInException {
 		URI resource = OAuthHttp.https(resourceUrl);
-		OAuthHttp.Answer prm = protectedResource(http, resource);
+		List<String> challenge = new ArrayList<>();
+		OAuthHttp.Answer prm = protectedResource(http, resource, challenge);
 		String issuer;
 		List<String> scopes = List.of();
 		String resourceId = trim(resource.toString());
@@ -58,7 +78,7 @@ final class Discovery {
 		} else {
 			issuer = resource.getScheme() + "://" + resource.getRawAuthority();
 		}
-		return authServer(http, issuer, scopes, resourceId);
+		return authServer(http, issuer, scopes, resourceId).withChallenge(challenge);
 	}
 
 	/** The authorisation server {@code issuer}'s sign-in, for {@code resource}. */
@@ -93,11 +113,13 @@ final class Discovery {
 		URI revoke = optional(meta.str("revocation_endpoint"));
 		List<String> scopes = resourceScopes.isEmpty() ? OAuthHttp.strings(meta.json(), "scopes_supported") : resourceScopes;
 		List<String> methods = OAuthHttp.strings(meta.json(), "token_endpoint_auth_methods_supported");
-		return new AuthServer(trim(named), authorize, token, register, revoke, List.copyOf(scopes), resource, List.copyOf(methods));
+		return new AuthServer(trim(named), authorize, token, register, revoke, List.copyOf(scopes), resource, List.copyOf(methods),
+			List.of());
 	}
 
 	/** The server's protected resource metadata, or null when it offers none. */
-	private static OAuthHttp.Answer protectedResource(OAuthHttp http, URI resource) throws SignInException {
+	private static OAuthHttp.Answer protectedResource(OAuthHttp http, URI resource, List<String> challengeScopes)
+		throws SignInException {
 		List<String> tries = new ArrayList<>();
 		OAuthHttp.Answer challenge;
 		try {
@@ -109,6 +131,8 @@ final class Discovery {
 		if (challenge != null && challenge.wwwAuthenticate() != null) {
 			Matcher m = RESOURCE_METADATA.matcher(challenge.wwwAuthenticate());
 			if (m.find()) tries.add(m.group(1));
+			Matcher sc = SCOPE.matcher(challenge.wwwAuthenticate());
+			if (sc.find()) for (String x : sc.group(1).trim().split("\\s+")) if (!x.isEmpty()) challengeScopes.add(x);
 		}
 		String origin = resource.getScheme() + "://" + resource.getRawAuthority();
 		String path = trim(resource.getRawPath() == null ? "" : resource.getRawPath());

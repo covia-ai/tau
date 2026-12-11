@@ -335,7 +335,8 @@ public final class SignIn implements AutoCloseable {
 				client = oauth.register(as, redirect);
 				registered = true;
 			}
-			URI page = OAuthClient.authorizeUrl(as, client, redirect, pkce, req.scopes(), req.sendResource(), req.extra());
+			List<String> scopes = req.scopes().isEmpty() ? as.defaultScopes() : req.scopes();
+			URI page = OAuthClient.authorizeUrl(as, client, redirect, pkce, scopes, req.sendResource(), req.extra());
 			boolean opened = browser.open(page);
 			progress.accept(new Progress(Phase.IN_BROWSER, page, opened));
 			String code = await(loopback);
@@ -345,7 +346,7 @@ public final class SignIn implements AutoCloseable {
 			Sealed sealed = new Sealed(req.id(), req.provider(), req.resourceUrl(), as.issuer(),
 				as.authorizationEndpoint().toString(), as.tokenEndpoint().toString(),
 				(as.revocationEndpoint() == null) ? null : as.revocationEndpoint().toString(), client.id(), client.secret(),
-				client.authMethod(), loopback.port(), req.sendResource(), resource, req.scopes(), req.bearerSecrets(),
+				client.authMethod(), loopback.port(), req.sendResource(), resource, scopes, req.bearerSecrets(),
 				t.refresh(), t.expiresAt(), Sealed.Status.CONNECTED, null, wall.getAsLong(), registered);
 			synchronized (lock(req.id())) {
 				// A bearer secret the earlier sign-in kept and this one doesn't is left to nobody.

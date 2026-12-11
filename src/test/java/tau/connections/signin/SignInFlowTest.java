@@ -145,6 +145,7 @@ class SignInFlowTest {
 		assertEquals("S256", auth.get("code_challenge_method"));
 		assertEquals(43, auth.get("code_challenge").length(), "a SHA-256, base64url, unpadded");
 		assertEquals(StubProvider.RESOURCE, auth.get("resource"), "the server named as the audience");
+		assertEquals("read write", auth.get("scope"), "with no scope asked for, the server's own list");
 		assertTrue(auth.get("redirect_uri").matches("http://127\\.0\\.0\\.1:\\d+/callback"));
 		// The stub refuses a verifier whose S256 isn't the challenge; this one passed.
 		Map<String, String> tok = stub.tokenRequests.get(0);
