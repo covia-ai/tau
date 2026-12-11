@@ -50,6 +50,10 @@ public final class KeyShapes {
 		new Shape("an xAI key", "XAI_API_KEY", Pattern.compile("\\bxai-[-_A-Za-z0-9]{12,}")),
 		new Shape("a Groq key", "GROQ_API_KEY", Pattern.compile("\\bgsk_[-_A-Za-z0-9]{12,}")),
 		new Shape("a Google API key", "GOOGLE_API_KEY", Pattern.compile("\\bAIza[-_A-Za-z0-9]{30,}")),
+		// A Google sign-in's own: a desktop client's secret, an access token, a refresh token.
+		new Shape("a Google client secret", "GOOGLE_CLIENT_SECRET", Pattern.compile("\\bGOCSPX-[-_A-Za-z0-9]{20,}")),
+		new Shape("a Google access token", "GOOGLE_ACCESS_TOKEN", Pattern.compile("\\bya29\\.[-_A-Za-z0-9]{20,}")),
+		new Shape("a Google refresh token", "GOOGLE_REFRESH_TOKEN", Pattern.compile("(?<![A-Za-z0-9/])1//[-_A-Za-z0-9]{20,}")),
 		new Shape("an AWS access key", "AWS_ACCESS_KEY_ID", Pattern.compile("\\b(AKIA|ASIA)[0-9A-Z]{16}\\b")),
 		new Shape("a GitHub token", "GITHUB_TOKEN", Pattern.compile("\\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})")),
 		new Shape("a GitLab token", "GITLAB_TOKEN", Pattern.compile("\\bglpat-[-_A-Za-z0-9]{20,}")),
