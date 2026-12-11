@@ -147,6 +147,10 @@ public final class ChatPanel extends JPanel {
 	private final JScrollPane inputScroll;
 	private final JButton send = Buttons.primary("Send");
 	private final JButton modelChip = new JButton();
+	/** "Stays on this computer", beside the model chip while the agent is private. */
+	private final tau.ui.components.Chip privateChip = new tau.ui.components.Chip(tau.model.PrivateAgent.CHIP, "lock",
+		tau.ui.components.Tone.SUCCESS);
+	private final JPanel privateChipHolder = new JPanel(new BorderLayout());
 	private Runnable onModelChip;
 	private final JButton more = Buttons.icon(Lucide.icon("ellipsis", 18, Theme::muted), "Conversation options");
 	/** Replies read aloud, one at a time; shared with voice typing, whose microphone must not hear it. */
@@ -320,6 +324,15 @@ public final class ChatPanel extends JPanel {
 			if (onModelChip != null) onModelChip.run();
 		});
 		startRow.add(modelChip);
+		// A private agent's chat says so beside its model, while it stays private.
+		privateChip.setToolTipText("This agent runs on a model on this computer and cannot reach the internet, "
+			+ "tool servers, Claude Code or your other agents");
+		privateChip.getAccessibleContext().setAccessibleName(tau.model.PrivateAgent.CHIP);
+		privateChipHolder.setOpaque(false);
+		privateChipHolder.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 0));
+		privateChipHolder.add(privateChip, BorderLayout.CENTER);
+		privateChipHolder.setVisible(false);
+		startRow.add(privateChipHolder);
 		north.add(startRow, BorderLayout.SOUTH);
 		bottom.add(north, BorderLayout.NORTH);
 		bottom.add(inputScroll, BorderLayout.CENTER);
@@ -650,6 +663,17 @@ public final class ChatPanel extends JPanel {
 		String text = (marker != null) ? label + "  ·  " + marker : label;
 		modelChip.setText(text);
 		modelChip.getAccessibleContext().setAccessibleName("Model: " + text);
+	}
+
+	/** Shows "Stays on this computer" beside the model while the open agent is private ({@link tau.model.PrivateAgent#state}). */
+	public void setStaysOnComputer(boolean stays) {
+		privateChipHolder.setVisible(stays);
+		privateChipHolder.revalidate();
+	}
+
+	/** Whether the chat shows "Stays on this computer", for tests and the harness. */
+	public boolean staysOnComputer() {
+		return privateChipHolder.isVisible();
 	}
 
 	/** The model chip's text, for tests and the harness. */

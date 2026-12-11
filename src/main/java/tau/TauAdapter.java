@@ -474,6 +474,22 @@ public class TauAdapter extends AAdapter {
 		return g;
 	}
 
+	/**
+	 * Refuses a private agent ({@link tau.model.PrivateAgent}): an agent whose
+	 * caps are the private template's, or fewer. Tau's own operations that act
+	 * for the caller carry grants of their own (a god's bridge, an envoy), which
+	 * Covia's caps on the caller do not see, so this is where they are kept from it.
+	 */
+	static void refusePrivate(covia.venue.Engine engine, RequestContext ctx) {
+		if (ctx == null || ctx.getAgentId() == null || ctx.getUserDID() == null) return;
+		ACell record = EmbeddedVenue.agentRecord(engine, ctx.getUserDID().toString(), ctx.getAgentId().toString());
+		ACell caps = RT.getIn(record, Fields.CONFIG, Fields.CAPS);
+		if (caps != null && tau.model.PrivateAgent.withinCaps(caps)) {
+			throw new covia.exception.AuthException("Capability denied: " + ctx.getOp()
+				+ " is not for a private agent, whose work stays on this computer");
+		}
+	}
+
 	@Override
 	public CompletableFuture<ACell> invokeFuture(RequestContext ctx, AMap<AString, ACell> meta, ACell input) {
 		String op = getSubOperation(meta);
@@ -482,6 +498,16 @@ public class TauAdapter extends AAdapter {
 		}
 		if ("context".equals(op)) {
 			return handleContext(ctx, input);
+		}
+		if ("confirm-change".equals(op)) {
+			return changeGate().check(input);
+		}
+		// The rest act for the caller, some through a god or another venue, so a private
+		// agent, whose work stays on this computer, runs none of them.
+		try {
+			refusePrivate(engine, ctx);
+		} catch (Exception e) {
+			return CompletableFuture.failedFuture(e);
 		}
 		if ("delete-skill".equals(op)) {
 			return handleDeleteSkill(ctx, input);
@@ -503,9 +529,6 @@ public class TauAdapter extends AAdapter {
 		}
 		if ("upgrade-agent".equals(op)) {
 			return handleUpgradeAgent(ctx, input);
-		}
-		if ("confirm-change".equals(op)) {
-			return changeGate().check(input);
 		}
 		if ("jobs".equals(op)) {
 			try {

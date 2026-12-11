@@ -1069,6 +1069,19 @@ public final class Tau {
 		return effectiveChat().llmOperation();
 	}
 
+	/**
+	 * The open chat's agent's configuration from its record, or null for the
+	 * standard agent (whose model is {@link #currentModelOp}) and for an agent
+	 * with no record yet. A read of the in-process lattice.
+	 */
+	public ACell openAgentConfig() {
+		EmbeddedVenue v = venue;
+		String did = actingPrincipal();
+		String aid = agentId;
+		if (v == null || did == null || aid == null || aid.equals(defaultAgentId())) return null;
+		return convex.core.lang.RT.getIn(v.agentRecord(did, aid), "config");
+	}
+
 	/** Apply a chosen model live (re-configures the running agent) and persist it. */
 	public void applyModel(String providerId, String modelId) {
 		String op = Providers.modelOp(providerId, modelId);
@@ -1209,17 +1222,43 @@ public final class Tau {
 		Thread t = new Thread(() -> {
 			Map<String, List<String>> catalogued = Providers.catalogued(v.resolve(id.userDID(v.did()), "v/models"));
 			Map<String, List<String>> served = Map.of();
+			tau.model.PrivateAgent.Ollama ollama = tau.model.PrivateAgent.Ollama.UNKNOWN;
 			try {
 				ACell report = ownerClient(v, id).run(MODELS_OP, Maps.empty()).get(30, TimeUnit.SECONDS);
 				served = Providers.served(report);
+				ollama = tau.model.PrivateAgent.Ollama.of(report);
 			} catch (Exception e) {
 				log.warn("Could not list the models the venue serves: {}", e.toString());
 			}
 			Map<String, List<String>> offered = Providers.offered(catalogued, served);
+			tau.model.PrivateAgent.Ollama local = ollama;
+			SwingUtilities.invokeLater(() -> window.showOllama(local));
 			if (!offered.isEmpty()) SwingUtilities.invokeLater(() -> window.showServedModels(offered));
 		}, "tau-served-models");
 		t.setDaemon(true);
 		t.start();
+	}
+
+	/**
+	 * Asks the venue, off the event thread, what Ollama has on this computer
+	 * now: for the new-agent dialog's Check again. A read; an unanswered ask
+	 * completes with nothing known.
+	 */
+	public java.util.concurrent.CompletableFuture<tau.model.PrivateAgent.Ollama> checkOllama() {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null) {
+			return java.util.concurrent.CompletableFuture.completedFuture(tau.model.PrivateAgent.Ollama.UNKNOWN);
+		}
+		return java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+			try {
+				ACell report = ownerClient(v, id).run(MODELS_OP, Maps.empty()).get(30, TimeUnit.SECONDS);
+				return tau.model.PrivateAgent.Ollama.of(report);
+			} catch (Exception e) {
+				log.warn("Could not ask the venue about Ollama: {}", e.toString());
+				return tau.model.PrivateAgent.Ollama.UNKNOWN;
+			}
+		}, covia.adapter.AAdapter.VIRTUAL_EXECUTOR);
 	}
 
 	/**
@@ -2397,6 +2436,12 @@ public final class Tau {
 
 	/** As {@link #createAgent(String, String, String, String)}, with what the agent may do: {@code caps}. */
 	public void createAgent(String rawName, String modelOp, String systemPrompt, String skill, ACell caps) {
+		createAgent(rawName, modelOp, systemPrompt, skill, caps, false);
+	}
+
+	/** As above; {@code privateAgent}: made from the private template, so marked as such in its record. */
+	public void createAgent(String rawName, String modelOp, String systemPrompt, String skill, ACell caps,
+			boolean privateAgent) {
 		String name = (rawName != null) ? rawName.trim() : "";
 		String aid = slug(name);
 		EmbeddedVenue v = venue;
@@ -2417,7 +2462,7 @@ public final class Tau {
 		Thread t = new Thread(() -> {
 			try {
 				new ChatSession(v.clientAs(did), chosen, id.name(), true).named(name).pinning(skill).withCaps(caps)
-					.ensureAgent();
+					.asPrivate(privateAgent).ensureAgent();
 			} catch (Exception e) {
 				log.warn("Could not create agent {}: {}", aid, e.toString());
 				SwingUtilities.invokeLater(() -> window.showSystemMessage(

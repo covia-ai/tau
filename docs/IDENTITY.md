@@ -109,7 +109,7 @@ through the Inbox. Personal assistant adds writes and deletes in the workspace
 and the file roots, and handing work to the owner's other agents; Research
 adds workspace writes; Software development adds file-root writes and deletes
 and workspace writes; Writing & editing adds workspace writes and deletes;
-Blank slate adds nothing. Every write and delete grant is gated by
+Blank slate adds nothing; Private takes away (below). Every write and delete grant is gated by
 `v/ops/tau/confirm-change` ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)).
 
 Covia has no grant for the internet apart from running operations: `http:get`
@@ -117,9 +117,29 @@ and `http:post` check only that the agent may run them. Every agent that may
 run operations may therefore fetch from and send to the internet, whatever its
 template; the venue's address policy keeps it off this computer and the local
 network. The agent's page says "Run operations, the internet included", so no
-template claims a limit Covia does not enforce. Keeping an agent off the
-internet would need `invoke` scoped to a list of adapters, since `mcp`, `a2a`,
-`grid` and model operations dial out under the same grant; that is not done.
+template claims a limit Covia does not enforce.
+
+**Private (stays on this computer)** is the one template that keeps an agent
+off the internet, by scoping `invoke` instead (`PrivateAgent.CAPS`): it names
+the workspace, memory, file and Inbox operations and Tau's context load and
+change gate, and nothing else, so `http`, `mcp`, `a2a`, `grid`, `remoteagent`,
+`agent`, model, messaging and Claude Code operations are all outside it. It has
+no stored keys or connected accounts, no grants over the owner's other agents
+(it cannot hand work to one, which may run on a cloud model), no rooms or
+schedules, and no workspace writes, the shared memory included, since cloud
+agents read those; it keeps its own notes and writes to the file roots through
+the change gate. Tau's own operations (the gods' bridges, envoys, Moltbook)
+act with grants of their own that the caller's caps do not limit, so they
+refuse an agent whose caps are within the private set
+(`TauAdapter.refusePrivate`): the private agent cannot reach a god either.
+Unrestricted is not offered with it. Its model is an Ollama model, chosen from
+those Ollama reports installed, and Ollama must answer at a loopback address.
+The agent is created with `config.privateAgent`; whether it is still private
+is read from its record each time (`PrivateAgent.state`): its caps a subset of
+the template's and its model local. The chat shows "Stays on this computer"
+while it is, and its page says when it no longer is. `PrivateAgentTest` walks
+the venue's catalogue to show the caps cover no operation that reaches off
+the computer. See [PRIVACY-ON-YOUR-MACHINE.md](PRIVACY-ON-YOUR-MACHINE.md).
 
 **The main assistant** of a new install gets the scoped assistant set
 (`AgentPermissions.ASSISTANT`), derived from what its skills, tools, and loads

@@ -159,6 +159,8 @@ public final class MainWindow extends JFrame {
 	private Identity identity;
 	/** What the venue last reported each provider serving, for the new-agent dialog. */
 	private Map<String, List<String>> servedModels = Map.of();
+	/** What Ollama has on this computer, as the venue last reported it: for the private template. */
+	private tau.model.PrivateAgent.Ollama ollama = tau.model.PrivateAgent.Ollama.UNKNOWN;
 	private String currentCard;
 
 	public MainWindow(Tau app) {
@@ -1139,6 +1141,8 @@ public final class MainWindow extends JFrame {
 			if (a.id().equals(selectedId)) name = a.name();
 		}
 		chatPanel.setAgentName((name != null && !name.isBlank()) ? name : selectedId);
+		// The roster follows the lattice, so a model or permissions change shows here too.
+		updateModelChip();
 		// A strip drawn before these names arrived still shows ids: redraw it.
 		if (renamed) chatPanel.redrawOrbit();
 		if (java.util.Objects.equals(selectedId, currentAgentId)) views.agentChanged();
@@ -1396,6 +1400,11 @@ public final class MainWindow extends JFrame {
 	}
 
 	/** The owner's Discord bot as the venue reports it (null: none), with an optional note for Settings → Integrations. */
+	/** What Ollama has on this computer, as the venue reports it, for the new-agent dialog's private template. */
+	public void showOllama(tau.model.PrivateAgent.Ollama now) {
+		ollama = (now != null) ? now : tau.model.PrivateAgent.Ollama.UNKNOWN;
+	}
+
 	/** The models the venue reports each provider serving right now, by provider id, for the model pickers. */
 	public void showServedModels(Map<String, List<String>> served) {
 		servedModels = served;
@@ -1627,17 +1636,28 @@ public final class MainWindow extends JFrame {
 
 	/** The composer's model chip follows the model the chat runs on. */
 	public void updateModelChip() {
-		String op = app.currentModelOp();
+		// Another agent runs on its own model, read from its record, and a private one says so.
+		convex.core.data.ACell agent = app.openAgentConfig();
+		String own = (agent == null) ? null : tau.model.Providers.fromRoute(
+			str(convex.core.lang.RT.getIn(agent, "llmOperation")), str(convex.core.lang.RT.getIn(agent, "model")));
+		String op = (own != null) ? own : app.currentModelOp();
 		chatPanel.setModel(tau.model.Providers.label(op), tau.model.Providers.marker(op),
 			() -> showSettings(SettingsScreen.Tab.MODEL));
+		chatPanel.setStaysOnComputer(tau.model.PrivateAgent.state(agent) == tau.model.PrivateAgent.State.PRIVATE);
+	}
+
+	private static String str(convex.core.data.ACell c) {
+		convex.core.data.AString s = convex.core.lang.RT.ensureString(c);
+		return (s == null) ? null : s.toString();
 	}
 
 	/** The New agent dialog: from the Agents list's + Agent, File → New agent, and the palette. */
 	private void newAgent() {
-		NewAgentPanel.Options options = NewAgentPanel.showDialog(this, app.currentModelOp(), servedModels);
+		NewAgentPanel.Options options = NewAgentPanel.showDialog(this, app.currentModelOp(), servedModels, ollama,
+			app::checkOllama);
 		if (options != null) {
 			app.createAgent(options.name(), options.modelOp(), options.systemPrompt(), options.template().skill(),
-				options.caps());
+				options.caps(), options.isPrivate());
 		}
 	}
 

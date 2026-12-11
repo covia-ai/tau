@@ -68,6 +68,7 @@ public final class AgentPermissions {
 			case WRITING -> BASE.concat(Vectors.of(
 				gated("w/", "crud/write"), gated("w/", "crud/delete")));
 			case BLANK -> BASE;
+			case PRIVATE -> PrivateAgent.CAPS;
 		};
 	}
 
@@ -132,9 +133,9 @@ public final class AgentPermissions {
 		"Cancelling or running one of your schedules",
 		"Claude Code's own edits inside the project it works in");
 
-	/** The caps for {@code template}, or Unrestricted when the owner chose it. */
+	/** The caps for {@code template}, or Unrestricted when the owner chose it (never for the private agent). */
 	public static ACell caps(AgentTemplate template, boolean unrestricted) {
-		return unrestricted ? Config.UNRESTRICTED : caps(template);
+		return (unrestricted && template != AgentTemplate.PRIVATE) ? Config.UNRESTRICTED : caps(template);
 	}
 
 	/**
@@ -196,7 +197,7 @@ public final class AgentPermissions {
 			default -> with;
 		};
 		return switch (can) {
-			case "invoke" -> "v/ops/".equals(with) ? "Run operations, the internet included" : "Run " + where;
+			case "invoke" -> "v/ops/".equals(with) ? "Run operations, the internet included" : PrivateAgent.runWords(with);
 			case "crud/read" -> "Read " + where;
 			case "crud/write" -> "Write to " + where;
 			case "crud/delete" -> "Delete from " + where;

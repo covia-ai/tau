@@ -130,6 +130,8 @@ public final class ChatSession {
 	/** A skill the agent starts with pinned, from the template it was made from (null: none). */
 	private String pinnedSkill;
 	private ACell createCaps;
+	/** Whether the next {@link #ensureAgent} that creates the agent marks it as made from the private template. */
+	private boolean createPrivate;
 	private volatile String sessionId;
 	private volatile long sessionGeneration;
 	private boolean pendingResume;
@@ -207,6 +209,16 @@ public final class ChatSession {
 	}
 
 	/**
+	 * Marks the agent the next {@link #ensureAgent} creates as made from the
+	 * private template ({@link tau.model.PrivateAgent#MARKER}). Only creation
+	 * writes it; whether the agent is still private is read from its record.
+	 */
+	public synchronized ChatSession asPrivate(boolean made) {
+		this.createPrivate = made;
+		return this;
+	}
+
+	/**
 	 * Re-apply the agent's configuration (e.g. a new model chosen in Settings).
 	 *
 	 * @return true if it applied now; false if the agent is busy (a reply in
@@ -275,6 +287,7 @@ public final class ChatSession {
 		AMap<AString, ACell> agentConfig = AgentSetup.config(config.operation(), config.llmOperation(),
 			prompt, userName, agentName, pinnedSkill, configuredLoads(info));
 		if (createCaps != null) agentConfig = agentConfig.assoc(Fields.CAPS, createCaps);
+		if (createPrivate && status == null) agentConfig = tau.model.PrivateAgent.marker(agentConfig);
 		AMap<AString, ACell> input = Maps.of(Fields.AGENT_ID, config.agentId(), Fields.CONFIG, agentConfig);
 		if (status != null) {
 			if (!updateExisting) {

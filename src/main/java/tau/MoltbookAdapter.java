@@ -180,6 +180,8 @@ public class MoltbookAdapter extends AAdapter {
 
 	private CompletableFuture<ACell> dispatch(RequestContext ctx, String op, ACell input) {
 		try {
+			// Every Moltbook call reaches the internet, so a private agent runs none.
+			TauAdapter.refusePrivate(engine, ctx);
 			// The two that make sense before there is an account.
 			if ("account".equals(op)) return account(ctx);
 			if ("register".equals(op)) return register(ctx, input);
