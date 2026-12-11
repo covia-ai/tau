@@ -107,6 +107,19 @@ public final class ChatPanel extends JPanel {
 			return null;
 		}
 
+		/**
+		 * The owner's private agent, made from the template that keeps its work
+		 * on this computer, or null when there is none (then the choice to ask it
+		 * instead is not offered).
+		 */
+		default String privateAgentId() {
+			return null;
+		}
+
+		/** Sends {@code text} to the private agent {@code agentId} instead of this chat. */
+		default void askPrivateAgent(String agentId, String text) {
+		}
+
 		/** Whether platform {@code p} already has a token stored: its Save then replaces it. */
 		default boolean platformConnected(tau.connections.Platform p) {
 			return false;
@@ -1021,15 +1034,81 @@ public final class ChatPanel extends JPanel {
 	 */
 	boolean keyChecked(String text) {
 		tau.KeyShapes.Found found = tau.KeyShapes.find(text);
-		if (found == null) return true;
+		if (found == null) return personalChecked(text);
 		KeyChoice choice = askAboutKey.apply(found);
-		if (choice == KeyChoice.SEND) return true;
+		if (choice == KeyChoice.SEND) return personalChecked(text);
 		if (choice == KeyChoice.STORE) keyStore = storeKey(found);
 		if (choice == KeyChoice.CONNECT) {
 			tau.connections.Platform p = pastePlatform(found);
 			if (p != null && confirmReplace.test(p)) keyStore = connectKey(found, p);
 		}
 		return false;
+	}
+
+	/** What to do with a message holding personal data. */
+	enum PersonalChoice {
+		/** Send it as it is. */
+		SEND,
+		/** Take the personal data out of the box, and send nothing yet. */
+		REMOVE,
+		/** Send it to the owner's private agent instead of this chat. */
+		PRIVATE,
+		/** Send nothing; the box keeps the message. */
+		KEEP
+	}
+
+	/** Asks what to do with a message holding personal data; a test answers instead. */
+	java.util.function.BiFunction<tau.PersonalData.Found, String, PersonalChoice> askAboutPersonal = this::askAboutPersonal;
+
+	/**
+	 * A message holding personal data (a card number, an IBAN, a national
+	 * id) is stopped before it is sent, as a key is. Nothing is sent until the
+	 * owner chooses: send it anyway, remove it from the box, or ask their
+	 * private agent instead, when they have one.
+	 *
+	 * @return whether to send the message as it is
+	 */
+	boolean personalChecked(String text) {
+		tau.PersonalData.Found found = tau.PersonalData.find(text);
+		if (found == null) return true;
+		Host h = host;
+		String privateAgent = (h == null) ? null : h.privateAgentId();
+		PersonalChoice choice = askAboutPersonal.apply(found, privateAgent);
+		switch (choice) {
+			case SEND:
+				return true;
+			case REMOVE:
+				input.setText(input.getText().replace(found.text(), "").replaceAll("[ \t]{2,}", " ").trim());
+				return false;
+			case PRIVATE:
+				if (h != null && privateAgent != null) {
+					h.askPrivateAgent(privateAgent, text);
+					input.setText("");
+				}
+				return false;
+			default:
+				return false;
+		}
+	}
+
+	/** The words of the stop, the same in the dialog and its tests. */
+	static String personalQuestion(tau.PersonalData.Found found, boolean privateAgent) {
+		return "This looks like " + found.kind() + ". Send anyway, remove it"
+			+ (privateAgent ? ", or ask your private agent instead." : ", or go back.")
+			+ "\nAnything sent stays in the conversation and its job records, and goes to your model's provider.";
+	}
+
+	private PersonalChoice askAboutPersonal(tau.PersonalData.Found found, String privateAgent) {
+		boolean offer = privateAgent != null;
+		Object[] options = offer ? new Object[] { "Send anyway", "Remove it", "Ask your private agent instead", "Go back" }
+			: new Object[] { "Send anyway", "Remove it", "Go back" };
+		int picked = javax.swing.JOptionPane.showOptionDialog(this, personalQuestion(found, offer), "Check before you send",
+			javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE, null, options,
+			options[options.length - 1]);
+		if (picked == 0) return PersonalChoice.SEND;
+		if (picked == 1) return PersonalChoice.REMOVE;
+		if (offer && picked == 2) return PersonalChoice.PRIVATE;
+		return PersonalChoice.KEEP;
 	}
 
 	/**

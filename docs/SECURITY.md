@@ -357,6 +357,16 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
 
 ## Runtime secret handling
 
+- A chat message is checked before it is sent. Text shaped like a key
+  (`KeyShapes`) can be stored as a secret instead. Personal data
+  (`PersonalData`: a card number passing Luhn, an IBAN passing its check, a
+  Singapore NRIC or FIN with its check letter, a US social security number
+  written ddd-dd-dddd, a UK National Insurance number) stops the message until
+  the owner chooses to send it anyway, remove it, or, when they have a private
+  agent that keeps its work on this computer, ask that agent instead.
+  Detection is by form and checksum only, so it misses what is written
+  differently; it is a guard against accidents, not a filter.
+
 - A connection's test runs in Tau, not through an agent: the stored token is
   decrypted in memory for one fixed https read to the connection's own
   address, with no redirects, and only the outcome is kept
