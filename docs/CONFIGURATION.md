@@ -458,7 +458,7 @@ settings under `venue.adapters.tauweb`; there is no Settings screen for them.
   go (encoded). It should return HTML or an RSS or Atom feed. None by default,
   so search says it is not set up until you choose one whose terms allow it.
 
-Edit `config.json` while Tau is closed; changes are read at the next start.
+Both are read when Tau starts.
 
 ## Connections
 

@@ -131,6 +131,10 @@ The owner's remote MCP servers have one skill, `mcp-servers`: its two tools
 list the tools the owner switched on and run one, through Tau's own adapter
 ([CONNECTIONS.md](CONNECTIONS.md#mcp-servers)).
 
+A top-level skill should solve the general task and reveal optional depth.
+Avoid duplicating schemas in prose or creating a router with no useful guidance
+of its own. Descriptions should say when to load a skill in task language.
+
 ## Reading the web
 
 Your assistant reads public web pages through Tau. Requests carry no keys.
@@ -182,10 +186,6 @@ grant for the web. The private agent and the gods cannot use them
 ([IDENTITY.md](IDENTITY.md#what-an-agent-may-do)). Each page shows under
 **Left this computer** by its host, and each search by the search site's host
 ([PRIVACY-ON-YOUR-MACHINE.md](PRIVACY-ON-YOUR-MACHINE.md#seeing-what-left)).
-
-A top-level skill should solve the general task and reveal optional depth.
-Avoid duplicating schemas in prose or creating a router with no useful guidance
-of its own. Descriptions should say when to load a skill in task language.
 
 ## Growing, importing and feedback
 

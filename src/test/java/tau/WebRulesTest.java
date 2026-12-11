@@ -85,6 +85,44 @@ class WebRulesTest {
 	}
 
 	@Test
+	void leftThisComputerListsEachPageByHostAndEachSearchBySearchHost() {
+		Departures.Lookup lookup = new Departures.Lookup() {
+			public String toolServerUrl(boolean venue, String name) {
+				return null;
+			}
+
+			public String toolOperation(String toolName) {
+				return null;
+			}
+
+			public String searchHost() {
+				return "search.example";
+			}
+		};
+		Departures.Where page = Departures.classify(WebGateway.FETCH_OP, Maps.of("url", "https://docs.example.org/a?q=private"), lookup);
+		assertEquals(Departures.Kind.WEB, page.kind());
+		assertEquals("docs.example.org", page.destination(), "the host only");
+		Departures.Where search = Departures.classify(WebGateway.SEARCH_OP, Maps.of("query", "my words"), lookup);
+		assertEquals("search.example", search.destination(), "the search site, never the words");
+		assertNull(Departures.classify(WebGateway.FETCH_OP, Maps.of("url", "http://localhost:8080/"), lookup), "this computer");
+
+		// From a conversation: a page read is listed; one waiting, blocked or refused with nobody to ask is not.
+		convex.core.data.AVector<convex.core.data.ACell> turns = convex.core.data.Vectors.empty();
+		String[][] calls = { { "a", "https://one.example/", "<page>" },
+			{ "b", "https://two.example/", String.format(WebGateway.BLOCKED, "two.example") },
+			{ "c", "https://three.example/", String.format(WebGateway.WAITING, "opening three.example") },
+			{ "d", "https://four.example/", String.format(WebGateway.UNATTENDED, "opening four.example") } };
+		for (String[] c : calls) {
+			turns = turns.conj(Maps.of("role", "assistant", "source", "toolOutcome", "toolCalls", convex.core.data.Vectors.of(
+				Maps.of("id", c[0], "name", "invoke_tool", "arguments", Maps.of("name", WebGateway.FETCH_OP, "input", Maps.of("url", c[1]))))));
+			turns = turns.conj(Maps.of("role", "tool", "id", c[0], "content", c[2]));
+		}
+		var record = Maps.of("sessions", Maps.of("s1", Maps.of("frames", convex.core.data.Vectors.of(Maps.of("conversation", turns)))));
+		List<String> hosts = Departures.fromAgent("Tau", record, lookup).stream().map(Departures.Step::destination).toList();
+		assertEquals(List.of("one.example"), hosts);
+	}
+
+	@Test
 	void whatCountsAsPrivate() {
 		assertTrue(PrivateChats.privateOperation("v/ops/file/read", Maps.of("path", "notes.txt")));
 		assertTrue(PrivateChats.privateOperation("v/ops/vault/read", Maps.empty()));

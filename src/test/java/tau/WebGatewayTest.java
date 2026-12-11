@@ -184,7 +184,7 @@ class WebGatewayTest {
 		// A site this chat used before it turned private doesn't ask; a new one does, and waits.
 		run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "again"), tau);
 		Exception waiting = assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "page"), tau));
-		assertTrue(rootMessage(waiting).contains("Waiting for the owner's answer"), rootMessage(waiting));
+		assertTrue(rootMessage(waiting).startsWith(WAITING_PREFIX), rootMessage(waiting));
 		assertFalse(b.got("/page"), "nothing sent while waiting");
 		Inbox.Request card = card(owner);
 		assertEquals(b.origin() + "page", card.asks().get(0).prompt(), "the full address, as sent");
@@ -304,10 +304,15 @@ class WebGatewayTest {
 		RequestContext priv = chat(owner, "quiet", PrivateAgent.CAPS);
 		Exception p = assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "p"), priv));
 		assertTrue(rootMessage(p).contains("Capability denied"), rootMessage(p));
+		// The gods are the venue's own agents: refused as such, each of them, whatever their caps say.
 		AString venueDID = Strings.create(venue.did());
-		RequestContext odin = venue.engine().context(venueDID, Principals.agentDID(venueDID, Strings.create(Odin.GOD.id())))
-			.inExecution(new RequestContext.ExecutionScope(venueDID, Strings.create(Odin.GOD.id()), null, Blob.fromHex("01"), null, -1L, null));
-		assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "g"), odin));
+		for (God god : Gods.ALL) {
+			AString id = Strings.create(god.id());
+			RequestContext ctx = venue.engine().context(venueDID, Principals.agentDID(venueDID, id))
+				.inExecution(new RequestContext.ExecutionScope(venueDID, id, null, Blob.fromHex("01"), null, -1L, null));
+			Exception g = assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "g"), ctx));
+			assertEquals(String.format(WebGateway.VENUE_OWN, WebGateway.FETCH_OP), rootMessage(g), god.id());
+		}
 		assertFalse(a.got("/p ") || a.got("/g "), "neither reached the site: " + a.seen);
 
 		// The assistant and the Research template read the web through Tau, and hold no outbound grant for it.
@@ -365,11 +370,10 @@ class WebGatewayTest {
 			fresh.close();
 		}
 
+		// The stand-in sites are on this computer, so "Left this computer" rightly lists none of them;
+		// WebRulesTest checks how a real site and a search are listed.
 		List<Departures.Step> steps = Tau.departures(venue, did, false);
-		assertTrue(steps.stream().anyMatch(s -> s.kind() == Departures.Kind.WEB && "localhost".equals(s.destination())
-			&& WebGateway.FETCH_OP.equals(s.operation())), "each fetch, by its host: " + steps);
-		assertTrue(steps.stream().anyMatch(s -> s.kind() == Departures.Kind.WEB && WebGateway.SEARCH_OP.equals(s.operation())
-			&& "localhost".equals(s.destination())), "a search, by the search site's host: " + steps);
+		assertTrue(steps.stream().noneMatch(s -> "localhost".equals(s.destination())), "nothing went off this computer: " + steps);
 	}
 
 	@Test
@@ -510,14 +514,22 @@ class WebGatewayTest {
 			}
 			throw new AssertionError("no card was raised");
 		});
-		String refusal = "";
+		String refusal = attempt(call);
+		responder.get(15, TimeUnit.SECONDS);
+		// Answered after the wait ran out, as an owner may: the same request again finds the answer.
+		if (refusal.startsWith(WAITING_PREFIX)) refusal = attempt(call);
+		return refusal;
+	}
+
+	private static final String WAITING_PREFIX = WebGateway.WAITING.substring(0, WebGateway.WAITING.indexOf('%'));
+
+	private static String attempt(ThrowingRunnable call) {
 		try {
 			call.run();
+			return "";
 		} catch (Exception e) {
-			refusal = rootMessage(e);
+			return rootMessage(e);
 		}
-		responder.get(15, TimeUnit.SECONDS);
-		return refusal;
 	}
 
 	private static String answering(AString owner, String choice, ThrowingRunnable call) throws Exception {

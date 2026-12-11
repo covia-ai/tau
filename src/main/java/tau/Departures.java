@@ -180,8 +180,15 @@ public final class Departures {
 		String adapter = rest.contains("/") ? rest.substring(0, rest.indexOf('/')) : rest;
 		String sub = rest.contains("/") ? rest.substring(rest.indexOf('/') + 1) : "";
 		// Tau's web reading: a page's site, or the search site, never the address or the words.
-		if (rest.equals("tau/fetch") || rest.equals("tauweb/fetch")) return new Where(Kind.WEB, orUnknown(PrivateAgent.host(text(input, "url"))));
-		if (rest.equals("tau/search") || rest.equals("tauweb/search")) return new Where(Kind.WEB, orUnknown(lookup.searchHost()));
+		// Tau's web reading: a page by its host, a search by the search site's. This computer is refused, as for http.
+		if (rest.equals("tau/fetch") || rest.equals("tauweb/fetch")) {
+			String url = text(input, "url");
+			return PrivateAgent.loopback(url) ? null : new Where(Kind.WEB, orUnknown(PrivateAgent.host(url)));
+		}
+		if (rest.equals("tau/search") || rest.equals("tauweb/search")) {
+			String host = lookup.searchHost();
+			return (host != null && PrivateAgent.loopback("http://" + host + "/")) ? null : new Where(Kind.WEB, orUnknown(host));
+		}
 		if (LOCAL.contains(adapter)) return null;
 		switch (adapter) {
 			case "http": {
@@ -278,6 +285,12 @@ public final class Departures {
 	// The records
 	// ------------------------------------------------------------------
 
+	/** Whether {@code op} is Tau's web reading and {@code result} is its refusal before anything was sent. */
+	static boolean webRefused(String op, String result) {
+		if (op == null || result == null || !result.contains(WebGateway.NOTHING_SENT)) return false;
+		return op.endsWith("tau/fetch") || op.endsWith("tau/search") || op.endsWith("tauweb/fetch") || op.endsWith("tauweb/search");
+	}
+
 	/**
 	 * The steps in {@code owner}'s job records that left: what you, Tau, a
 	 * schedule or a god ran directly. Jobs an agent started are its own
@@ -294,6 +307,7 @@ public final class Departures {
 			if (job.starter() == JobList.Starter.AGENTS) continue;
 			Where where = classify(job.operation(), record.get(covia.api.Fields.INPUT), lookup);
 			if (where == null) continue;
+			if (webRefused(job.operation(), text(record, "error"))) continue;
 			String who = (job.starter() == JobList.Starter.YOU) ? JobList.Starter.YOU.label
 				: (job.agent() != null ? job.agent() : lastSegment(job.caller()));
 			out.add(new Step(job.created(), who, where.kind(), where.destination(), job.operation(), job.id()));
@@ -346,6 +360,8 @@ public final class Departures {
 					}
 					// A tool name that maps to no operation is still a call that may have left: shown, not hidden.
 					Where where = (op == null) ? new Where(Kind.OTHER, UNKNOWN) : classify(op, input, lookup);
+					// Tau's web reading that stopped before sending (waiting, blocked, nobody to ask) sent nothing.
+					if (where != null && webRefused(op, result)) continue;
 					if (where != null) out.add(new Step(ts, agentId, where.kind(), where.destination(),
 						(op != null) ? op : name, null));
 				}
