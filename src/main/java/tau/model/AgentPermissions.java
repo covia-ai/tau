@@ -25,8 +25,8 @@ import covia.venue.Config;
  *
  * <p>Reaching the internet takes an {@code outbound} grant as well as the
  * right to run the http operations. The templates hold none; the owner's
- * assistant gets one per connected platform, bound to that platform's
- * address ({@link tau.connections.Grants}). The venue's address policy keeps
+ * assistant gets one per connected platform and per connected account,
+ * bound to that platform's or provider's address ({@link tau.connections.Grants}). The venue's address policy keeps
  * every agent off this computer and the local network regardless.</p>
  */
 public final class AgentPermissions {
@@ -86,6 +86,8 @@ public final class AgentPermissions {
 	 *       writes and deletes;</li>
 	 *   <li>no internet of its own: each platform the owner connects adds
 	 *       outbound to that platform's address and the use of its key there,
+	 *       and each connected account the use of its token at its provider's
+	 *       addresses,
 	 *       and nowhere else ({@link tau.connections.Grants});</li>
 	 *   <li>the owner's secrets: storing a key the owner gives it;</li>
 	 *   <li>the owner's other agents: creating, asking and messaging them,
@@ -100,10 +102,10 @@ public final class AgentPermissions {
 		gated("w/", "crud/write"), gated("w/", "crud/delete"),
 		gated("file://", "crud/write"), gated("file://", "crud/delete"),
 		cap("dlfs/", "crud/read"), gated("dlfs/", "crud/write"), gated("dlfs/", "crud/delete"),
-		// No blanket use of stored keys: each connection adds its own, bound to its
-		// address (tau.connections.Grants). The Moltbook key is the one used unbound,
-		// as Tau's own adapter resolves it and sends it to Moltbook alone.
-		cap(tau.connections.Grants.MOLTBOOK_SECRET, "secret/use"), cap("x/oauth/", "oauth/use"),
+		// No blanket use of stored keys or connected accounts: each connection adds its
+		// own, bound to its address (tau.connections.Grants). The Moltbook key is the one
+		// used unbound, as Tau's own adapter resolves it and sends it to Moltbook alone.
+		cap(tau.connections.Grants.MOLTBOOK_SECRET, "secret/use"),
 		cap("s/", "crud/read"), gated("s/", "secret/write"),
 		cap("x/oauth/", "crud/read"),
 		cap("x/token", "crud/read"), gated("x/token", "mcp/token"),
@@ -139,7 +141,8 @@ public final class AgentPermissions {
 	public static final List<String> NEEDS_MORE = List.of(
 		"Copy an agent with everything it has",
 		"Delete a stored key",
-		"Use a stored key it was not given: a connected platform's key comes with its connection, Moltbook's is its own",
+		"Use a stored key or connected account it was not given: a connected platform's key, or a connected account, "
+			+ "comes with its connection and works only at that platform; Moltbook's key is its own",
 		"Sign with a stored seed or set up a Discord or Telegram bot (Njord signs; bots are yours to set up)",
 		"See a stored key's value (no agent ever can)",
 		"Add or remove tool servers",
@@ -198,6 +201,9 @@ public final class AgentPermissions {
 		if ("secret/use".equals(can)) {
 			String name = with.startsWith("s/") ? with.substring(2) : with;
 			return "Use the key " + name + " without seeing it, only with " + host;
+		}
+		if ("oauth/use".equals(can) && with.startsWith("x/oauth/")) {
+			return "Use your connected " + with.substring("x/oauth/".length()) + " account without seeing its token, only with " + host;
 		}
 		return describe(can, with) + ", only with " + host;
 	}

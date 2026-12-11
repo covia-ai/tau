@@ -29,7 +29,7 @@ that do:
 | Step | What is sent | Where |
 |---|---|---|
 | A model call | the conversation and context the agent gives its model | the model's provider (Anthropic, OpenAI, OpenRouter and so on); an Ollama model at a loopback address stays here |
-| A web or API call (`http`) | the request the agent makes, with any stored key or connected account it uses | the host it names; the venue's address policy refuses this computer and the local network |
+| A web or API call (`http`) | the request the agent makes, with any stored key or connected account it uses | the host it names; a stored key or connected account goes only to its own platform's address; the venue's address policy refuses this computer and the local network |
 | A tool server call (`mcp`) | the tool's input | the server you added |
 | A Claude Code run | the prompt, and whatever Claude Code then reads | Claude Code runs here and calls its own model provider |
 | A remote agent or another venue (`a2a`, `remoteagent`, `grid`) | the request | that agent or venue |

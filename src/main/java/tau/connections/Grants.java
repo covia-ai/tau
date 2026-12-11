@@ -1,7 +1,9 @@
 package tau.connections;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import convex.core.data.ACell;
@@ -24,13 +26,19 @@ import tau.Moltbook;
  * so a connection's token cannot be sent to any other address, nor one
  * connection's token to another's platform.
  *
+ * <p>A connected account (the venue's {@code oauth} adapter, at
+ * {@code x/oauth/<provider>}) is bound the same way: {@code oauth/use} on that
+ * account, bound to each of its provider's API addresses ({@link #accountSites}),
+ * with outbound there. A provider Tau has no addresses for gets no grant.</p>
+ *
  * <p>A cap that is not bound would undo that: a {@code secret/use} on all of
- * {@code s/} covers a bound one beside it. So every change here first narrows
- * the set: the blanket {@code s/} use goes, and the one secret the assistant
- * uses without sending it anywhere it chooses (its Moltbook key, which Tau's
- * own adapter sends to Moltbook alone) keeps its own unbound grant. The
- * functions are pure and idempotent: they take an agent's caps and return the
- * new ones, keeping everything else the owner gave it.</p>
+ * {@code s/}, or an {@code oauth/use} with no address, covers a bound one
+ * beside it. So every change here first narrows the set: the blanket uses go,
+ * and the one secret the assistant uses without sending it anywhere it
+ * chooses (its Moltbook key, which Tau's own adapter sends to Moltbook alone)
+ * keeps its own unbound grant. The functions are pure and idempotent: they
+ * take an agent's caps and return the new ones, keeping everything else the
+ * owner gave it.</p>
  */
 public final class Grants {
 
@@ -62,27 +70,37 @@ public final class Grants {
 	/** Using a connected account's token, whose resource is {@code x/oauth/<provider>}. */
 	public static final String OAUTH_USE = "oauth/use";
 	public static final String OAUTH = "x/oauth/";
-	/** Where an older assistant set named connected accounts, which covered none of them. */
-	private static final String OLD_OAUTH = "oauth/";
 
 	/**
-	 * {@code caps} without a blanket secret use, with the Moltbook key's own
-	 * grant, and with connected accounts at their own path. Unrestricted stays
-	 * as it is.
+	 * The API addresses of each connected-account provider Tau knows, the
+	 * venue's presets: a connected account's token may go to these and nowhere
+	 * else. Fixed here, never read from anything an agent can write.
+	 */
+	private static final Map<String, List<String>> ACCOUNT_SITES = Map.of(
+		"github", List.of("https://api.github.com/"),
+		"google", List.of("https://www.googleapis.com/", "https://gmail.googleapis.com/"),
+		"microsoft", List.of("https://graph.microsoft.com/"));
+
+	/** The addresses a connected account at {@code provider} may be used at; empty for a provider Tau has none for. */
+	public static List<String> accountSites(String provider) {
+		return ACCOUNT_SITES.getOrDefault(provider, List.of());
+	}
+
+	/**
+	 * {@code caps} without a blanket secret use or an unbound connected-account
+	 * use, and with the Moltbook key's own grant. Unrestricted stays as it is.
 	 */
 	public static ACell narrow(ACell caps) {
 		AVector<ACell> list = RT.ensureVector(caps);
 		if (list == null) return caps;
 		List<ACell> out = new ArrayList<>();
-		boolean moltbook = false;
+		AMap<AString, ACell> moltbook = cap(MOLTBOOK_SECRET, SECRET_USE, null);
 		for (ACell c : list) {
-			if (blanketSecretUse(c)) continue;
-			if (OAUTH_USE.equals(can(c)) && OLD_OAUTH.equals(with(c)) && url(c) == null) c = cap(OAUTH, OAUTH_USE, null);
+			if (blanketSecretUse(c) || unboundAccountUse(c)) continue;
 			if (out.contains(c)) continue;
-			if (SECRET_USE.equals(can(c)) && MOLTBOOK_SECRET.equals(with(c)) && url(c) == null) moltbook = true;
 			out.add(c);
 		}
-		if (!moltbook) out.add(cap(MOLTBOOK_SECRET, SECRET_USE, null));
+		if (!out.contains(moltbook)) out.add(moltbook);
 		return Vectors.create(out);
 	}
 
@@ -106,30 +124,94 @@ public final class Grants {
 
 	/**
 	 * {@code caps} narrowed, without any use of {@code secrets}, and without
-	 * outbound to the origins they were bound to when no other connection's
-	 * secret is still bound there.
+	 * outbound to the origins they were bound to when no other connection is
+	 * still bound there.
 	 */
 	public static ACell disconnect(ACell caps, List<String> secrets) {
-		ACell narrowed = narrow(caps);
-		AVector<ACell> list = RT.ensureVector(narrowed);
-		if (list == null) return caps;
 		List<String> refs = secrets.stream().map(Grants::ref).toList();
-		List<String> freed = new ArrayList<>();
-		List<ACell> kept = new ArrayList<>();
-		for (ACell c : list) {
-			if (SECRET_USE.equals(can(c)) && refs.contains(with(c)) && url(c) != null) {
-				freed.add(url(c));
-				continue;
-			}
-			kept.add(c);
+		return without(caps, c -> SECRET_USE.equals(can(c)) && refs.contains(with(c)));
+	}
+
+	/**
+	 * {@code caps} narrowed, with the connected account at {@code provider}
+	 * usable at its provider's addresses ({@link #accountSites}) and outbound
+	 * there; only narrowed for a provider Tau has no addresses for. Run when
+	 * the owner connects the account.
+	 */
+	public static ACell connectAccount(ACell caps, String provider) {
+		return connectAccount(caps, provider, accountSites(provider));
+	}
+
+	/**
+	 * {@code caps} narrowed, with the connected account at {@code provider}
+	 * usable at {@code origins} alone (each an origin with its trailing slash),
+	 * replacing any earlier binding of it, and outbound there.
+	 */
+	public static ACell connectAccount(ACell caps, String provider, List<String> origins) {
+		ACell already = narrow(caps);
+		if (accountOrigins(already, provider).equals(origins) && origins.stream().allMatch(o -> reaches(already, o))) {
+			return already;
 		}
+		ACell cleared = disconnectAccount(caps, provider);
+		AVector<ACell> list = RT.ensureVector(cleared);
+		if (list == null) return caps;
 		List<ACell> out = new ArrayList<>();
-		for (ACell c : kept) {
-			String u = url(c);
-			if (OUTBOUND.equals(can(c)) && u != null && freed.contains(u) && !stillUsed(kept, u)) continue;
-			out.add(c);
+		for (ACell c : list) out.add(c);
+		for (String origin : origins) {
+			out.add(cap(account(provider), OAUTH_USE, origin));
+			if (!hasOutbound(Vectors.create(out), origin)) out.add(cap(OUTBOUND_RESOURCE, OUTBOUND, origin));
 		}
 		return Vectors.create(out);
+	}
+
+	/**
+	 * {@code caps} narrowed, without any use of the connected account at
+	 * {@code provider}, and without outbound to its addresses when no other
+	 * connection is still bound there. Run when the owner disconnects it.
+	 */
+	public static ACell disconnectAccount(ACell caps, String provider) {
+		String resource = account(provider);
+		return without(caps, c -> OAUTH_USE.equals(can(c)) && resource.equals(with(c)));
+	}
+
+	/**
+	 * {@code caps} with exactly the connected accounts in {@code connected}
+	 * bound, as {@code oauth:status} lists them: each one with no binding yet
+	 * is bound at its provider's addresses, and each binding whose account is
+	 * gone is removed. For a launch, to catch a connect or a disconnect made
+	 * while Tau was not watching.
+	 */
+	public static ACell syncAccounts(ACell caps, Collection<String> connected) {
+		ACell next = narrow(caps);
+		AVector<ACell> list = RT.ensureVector(next);
+		if (list == null) return caps;
+		List<String> bound = new ArrayList<>();
+		for (ACell c : list) {
+			String w = with(c);
+			if (OAUTH_USE.equals(can(c)) && url(c) != null && w != null && w.startsWith(OAUTH)) {
+				String p = w.substring(OAUTH.length());
+				if (!bound.contains(p)) bound.add(p);
+			}
+		}
+		for (String p : bound) {
+			if (!connected.contains(p)) next = disconnectAccount(next, p);
+		}
+		for (String p : connected) {
+			if (!bound.contains(p)) next = connectAccount(next, p);
+		}
+		return next;
+	}
+
+	/** The addresses the connected account at {@code provider} is bound to in {@code caps}, in order; empty when none. */
+	public static List<String> accountOrigins(ACell caps, String provider) {
+		AVector<ACell> list = RT.ensureVector(caps);
+		List<String> out = new ArrayList<>();
+		if (list == null) return out;
+		String resource = account(provider);
+		for (ACell c : list) {
+			if (OAUTH_USE.equals(can(c)) && resource.equals(with(c)) && url(c) != null) out.add(url(c));
+		}
+		return out;
 	}
 
 	/** The origin {@code secret} is bound to in {@code caps}, or null when it has no bound use. */
@@ -154,9 +236,41 @@ public final class Grants {
 		return SECRET_USE.equals(can(c)) && url(c) == null && ("s/".equals(with(c)) || "s".equals(with(c)));
 	}
 
+	/** Whether {@code c} lets an agent use a connected account with no address: an {@code oauth/use} not bound with {@code nb.url}. */
+	static boolean unboundAccountUse(ACell c) {
+		return OAUTH_USE.equals(can(c)) && url(c) == null;
+	}
+
+	/**
+	 * {@code caps} narrowed, without the bound uses {@code drop} picks, and
+	 * without outbound to their addresses when no other bound use is left there.
+	 */
+	private static ACell without(ACell caps, java.util.function.Predicate<ACell> drop) {
+		ACell narrowed = narrow(caps);
+		AVector<ACell> list = RT.ensureVector(narrowed);
+		if (list == null) return caps;
+		List<String> freed = new ArrayList<>();
+		List<ACell> kept = new ArrayList<>();
+		for (ACell c : list) {
+			if (url(c) != null && drop.test(c)) {
+				freed.add(url(c));
+				continue;
+			}
+			kept.add(c);
+		}
+		List<ACell> out = new ArrayList<>();
+		for (ACell c : kept) {
+			String u = url(c);
+			if (OUTBOUND.equals(can(c)) && u != null && freed.contains(u) && !stillUsed(kept, u)) continue;
+			out.add(c);
+		}
+		return Vectors.create(out);
+	}
+
+	/** Whether a connection's secret or a connected account is still bound at {@code url}. */
 	private static boolean stillUsed(List<ACell> caps, String url) {
 		for (ACell c : caps) {
-			if (SECRET_USE.equals(can(c)) && url.equals(url(c))) return true;
+			if ((SECRET_USE.equals(can(c)) || OAUTH_USE.equals(can(c))) && url.equals(url(c))) return true;
 		}
 		return false;
 	}
@@ -166,6 +280,11 @@ public final class Grants {
 			if (OUTBOUND.equals(can(c)) && OUTBOUND_RESOURCE.equals(with(c)) && origin.equals(url(c))) return true;
 		}
 		return false;
+	}
+
+	/** The resource a connected account lives at, relative to its owner. */
+	static String account(String provider) {
+		return OAUTH + provider;
 	}
 
 	private static String ref(String secret) {

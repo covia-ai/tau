@@ -337,11 +337,12 @@ A new install's assistant holds the scoped assistant set, not Unrestricted
 skills and tools use, within the owner's namespace. Its overwrites and
 deletes, replacing a stored key, and giving another agent permissions raise an
 approval in the Inbox and wait for it, scheduled runs included
-([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)). It may use the
-owner's connected accounts and its Moltbook key without seeing them. It has
-no blanket use of stored keys and no internet of its own: each platform the
-owner connects on *Settings → Connections* gives it the use of that
-platform's keys, and outbound requests, at that platform's address only
+([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)). It may use its
+Moltbook key without seeing it. It has no blanket use of stored keys or
+connected accounts and no internet of its own: each platform the owner
+connects on *Settings → Connections* gives it the use of that platform's
+keys, and outbound requests, at that platform's address only, and each
+connected account the use of its token at its provider's addresses only
 ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)).
 A prompt-injected assistant can still misuse a connected platform within what
 its token allows, so pick read-only tokens. Its model's key is used for each
