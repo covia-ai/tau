@@ -157,6 +157,12 @@ public final class AgentInspector {
 
 		d.section("What it may do").tip("Its permissions, as the venue checks them on every call. Overwrites and "
 			+ "deletes that ask you first wait for your approval in the Inbox.");
+		String privacy = privacyLine(a.privacy());
+		if (privacy != null) {
+			d.pair("Privacy", privacy, a.privacy() == tau.model.PrivateAgent.State.PRIVATE ? Styles.SUCCESS : Styles.WARNING)
+				.tip("Made from the private template: it stays on this computer while its permissions are the template's "
+					+ "(or fewer) and its model is an Ollama model here.");
+		}
 		if (a.permissions() != null) {
 			for (String p : a.permissions()) {
 				if (tau.model.AgentPermissions.UNRESTRICTED_WORDS.equals(p)) d.pair("Permissions", p, Styles.WARNING);
@@ -198,6 +204,18 @@ public final class AgentInspector {
 	}
 
 	/** Asks for new instructions, starting from the current ones, and saves them unless cancelled, blank or unchanged. */
+	/** What the agent page says about a private agent, or null for one not made private. */
+	static String privacyLine(tau.model.PrivateAgent.State state) {
+		if (state == null) return null;
+		return switch (state) {
+			case PRIVATE -> tau.model.PrivateAgent.CHIP + ": a model here, no internet, tool servers, Claude Code, keys "
+				+ "or other agents.";
+			case NO_LONGER_PRIVATE -> "No longer private: its permissions were widened or its model no longer runs on "
+				+ "this computer, so what it handles may leave it.";
+			case NOT_PRIVATE -> null;
+		};
+	}
+
 	/** Whether {@code a}'s permissions read as everything its owner can do. */
 	static boolean unrestricted(AgentInfo.Summary a) {
 		return a.permissions() == null || a.permissions().equals(List.of(tau.model.AgentPermissions.UNRESTRICTED_WORDS));

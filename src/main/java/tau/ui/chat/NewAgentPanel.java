@@ -2,10 +2,17 @@ package tau.ui.chat;
 
 import java.awt.Component;
 import java.awt.Dimension;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
+import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JDialog;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
@@ -16,6 +23,8 @@ import javax.swing.event.DocumentListener;
 import com.formdev.flatlaf.FlatClientProperties;
 
 import tau.model.AgentTemplate;
+import tau.model.PrivateAgent;
+import tau.ui.components.Buttons;
 import tau.ui.components.Dialogs;
 import tau.ui.components.Labels;
 import tau.ui.components.ModelSelector;
@@ -28,7 +37,10 @@ import net.miginfocom.swing.MigLayout;
  * Name, starting template, instructions and model for a new agent. The
  * instructions start as the template's prompt for the name typed and follow
  * the name and template until the owner edits them; from then on they are the
- * owner's and stay as written.
+ * owner's and stay as written. The private template trades the model picker
+ * for the models Ollama has on this computer, offers no Unrestricted, and
+ * explains how to get Ollama when it is missing, with Create held until it
+ * is there.
  */
 @SuppressWarnings("serial")
 public final class NewAgentPanel extends JPanel {
@@ -45,6 +57,11 @@ public final class NewAgentPanel extends JPanel {
 		public String systemPrompt() {
 			return (instructions == null || instructions.isBlank()) ? template.systemPrompt(name) : instructions;
 		}
+
+		/** Whether the agent is made from the private template. */
+		public boolean isPrivate() {
+			return template == AgentTemplate.PRIVATE;
+		}
 	}
 
 	private final JTextField name = new JTextField(24);
@@ -55,19 +72,45 @@ public final class NewAgentPanel extends JPanel {
 	private final javax.swing.JCheckBox unrestricted = new javax.swing.JCheckBox(
 		"Unrestricted: let it do everything you can, without asking before deletes (not recommended)");
 	private final SelectableText permissions = descriptionArea();
+	private final SelectableText note = descriptionArea();
+	/** The private template's model: one of those Ollama has on this computer. */
+	private final JComboBox<String> localModel = new JComboBox<>();
+	/** "Model", in the label column, over the local model or the guidance in its place. */
+	private final javax.swing.JLabel localLabel = Labels.text("Model");
+	/** What to do when Ollama is missing, in place of the local model. */
+	private final SelectableText guide = SelectableText.description(" ").small().unfocusable();
+	/** Get Ollama and Check again, under the guidance. */
+	private final JPanel guidePanel = new JPanel(new MigLayout("insets 0", "[]16[]", "[]"));
+	private final JButton checkAgain = Buttons.small("Check again");
+	private final List<Consumer<Boolean>> canCreate = new ArrayList<>();
+	private PrivateAgent.Ollama ollama;
+	private Supplier<CompletableFuture<PrivateAgent.Ollama>> recheck;
 	/** The text last filled from the template: while the area still holds it, the owner has not edited it. */
 	private String filled = "";
 
 	/** {@code served}: the models the venue catalogues and serves for each provider, by provider id. */
 	public NewAgentPanel(String currentModelOp, Map<String, List<String>> served) {
+		this(currentModelOp, served, PrivateAgent.Ollama.UNKNOWN, null);
+	}
+
+	/**
+	 * As above, with what Ollama has on this computer for the private template,
+	 * and {@code recheck} to ask again after the owner installs it (null: no
+	 * Check again).
+	 */
+	public NewAgentPanel(String currentModelOp, Map<String, List<String>> served, PrivateAgent.Ollama ollama,
+			Supplier<CompletableFuture<PrivateAgent.Ollama>> recheck) {
 		super(new MigLayout("insets 8, fillx, wrap 2", "[]14[grow,fill]", ""));
 		setOpaque(false);
+		this.ollama = (ollama != null) ? ollama : PrivateAgent.Ollama.UNKNOWN;
+		this.recheck = recheck;
 		name.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "e.g. Research partner");
 		name.setToolTipText("The name shown in the agent list");
 		template.setToolTipText("A starting role and working style; the agent can grow from here");
 		template.addActionListener(e -> {
 			updateTemplateDescription();
 			refillInstructions();
+			updatePrivate();
 			updatePermissions();
 		});
 		instructions.setLineWrap(true);
@@ -81,6 +124,15 @@ public final class NewAgentPanel extends JPanel {
 		model.offer(served);
 		model.selectModelOp(currentModelOp);
 
+		localModel.setToolTipText("A model Ollama has on this computer");
+		guidePanel.setOpaque(false);
+		guide.setRows(2);
+		guide.setColumns(20);
+		guidePanel.add(Buttons.link("Get Ollama", PrivateAgent.OLLAMA_DOWNLOAD), "wmin pref");
+		checkAgain.setToolTipText("Ask Ollama again for the models it has");
+		checkAgain.addActionListener(e -> checkAgain());
+		guidePanel.add(checkAgain, "wmin pref");
+
 		add(Labels.text("Name"));
 		add(name, "growx");
 		add(Labels.text("Starting point"));
@@ -93,35 +145,90 @@ public final class NewAgentPanel extends JPanel {
 		unrestricted.setOpaque(false);
 		unrestricted.setToolTipText("Anyone or anything that can drive this agent then acts with your full authority");
 		unrestricted.addActionListener(e -> updatePermissions());
-		add(unrestricted, "skip, gapbottom 8");
-		add(model, "span 2, growx, wmin 0");
-		SelectableText note = descriptionArea();
-		note.setText("The model uses API credentials already stored in Settings. The instructions can be changed later on the Agent tab.");
+		add(unrestricted, "skip, gapbottom 8, hidemode 3");
+		add(model, "span 2, growx, wmin 0, hidemode 3");
+		add(localLabel, "hidemode 3");
+		add(localModel, "growx, wmin 180, hidemode 3");
+		// In the form's own grid, so the guidance wraps at the field column's width.
+		add(guide, "growx, wmin 0, hidemode 3");
+		add(guidePanel, "skip, gaptop 4, hidemode 3");
 		add(note, "span 2, growx, wmin 0, gaptop 8");
 		updateTemplateDescription();
 		refillInstructions();
+		updatePrivate();
 		updatePermissions();
-		setPreferredSize(new Dimension(500, getPreferredSize().height));
+	}
+
+	/**
+	 * Five hundred wide, and as tall as the form now is: wrapped text measures
+	 * its height at the width it was last laid out at, so the dialog is packed
+	 * twice, and again when the private template's rows come and go.
+	 */
+	@Override
+	public Dimension getPreferredSize() {
+		return new Dimension(com.formdev.flatlaf.util.UIScale.scale(500), super.getPreferredSize().height);
 	}
 
 	/** Shows the shared form in a modal dialog, returning null when cancelled. */
 	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<String>> served) {
-		NewAgentPanel panel = new NewAgentPanel(currentModelOp, served);
+		return showDialog(parent, currentModelOp, served, PrivateAgent.Ollama.UNKNOWN, null);
+	}
+
+	/**
+	 * As above, with Ollama's models for the private template. Create stays
+	 * off while the private template is chosen and Ollama has no model here.
+	 */
+	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<String>> served,
+			PrivateAgent.Ollama ollama, Supplier<CompletableFuture<PrivateAgent.Ollama>> recheck) {
+		NewAgentPanel panel = new NewAgentPanel(currentModelOp, served, ollama, recheck);
 		while (true) {
 			SwingUtilities.invokeLater(panel.name::requestFocusInWindow);
-			if (!Dialogs.form(parent, "New agent", panel)) return null;
+			if (!panel.ask(parent)) return null;
 			Options options = panel.options();
 			if (options != null) return options;
 			Dialogs.warn(parent, "New agent", "Give the agent a name and a model.");
 		}
 	}
 
+	/** The form with Create and Cancel, Create following {@link #canCreate()}; true when Create was pressed. */
+	private boolean ask(Component parent) {
+		JButton create = Buttons.primary("Create");
+		JButton cancel = Buttons.secondary("Cancel");
+		JOptionPane pane = new JOptionPane(this, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION, null,
+			new Object[] { create, cancel }, create);
+		create.addActionListener(e -> pane.setValue(create));
+		cancel.addActionListener(e -> pane.setValue(cancel));
+		create.setEnabled(canCreate());
+		Consumer<Boolean> follow = create::setEnabled;
+		canCreate.add(follow);
+		try {
+			JDialog dialog = pane.createDialog(parent, "New agent");
+			dialog.setResizable(true);
+			dialog.validate();
+			dialog.pack();
+			dialog.setVisible(true);
+			dialog.dispose();
+			return pane.getValue() == create;
+		} finally {
+			canCreate.remove(follow);
+		}
+	}
+
 	Options options() {
 		String chosenName = name.getText().trim();
 		AgentTemplate chosenTemplate = (AgentTemplate) template.getSelectedItem();
-		String modelOp = model.selectedModelOp();
+		String modelOp = isPrivate() ? localModelOp() : model.selectedModelOp();
 		return (chosenName.isEmpty() || chosenTemplate == null || modelOp == null)
-			? null : new Options(chosenName, chosenTemplate, modelOp, instructions.getText().trim(), unrestricted.isSelected());
+			? null : new Options(chosenName, chosenTemplate, modelOp, instructions.getText().trim(),
+				!isPrivate() && unrestricted.isSelected());
+	}
+
+	/**
+	 * Whether Create can be pressed: always, except for the private template
+	 * while Ollama has no model on this computer.
+	 */
+	boolean canCreate() {
+		return !isPrivate() || (ollama.usable() && localModel.getSelectedItem() != null);
 	}
 
 	JTextField nameField() {
@@ -134,6 +241,95 @@ public final class NewAgentPanel extends JPanel {
 
 	JTextArea instructionsField() {
 		return instructions;
+	}
+
+	/** The private template's local model choice, for tests. */
+	JComboBox<String> localModelField() {
+		return localModel;
+	}
+
+	/** The words shown when Ollama is missing, or null while they are not shown; for tests. */
+	String guideText() {
+		return guidePanel.isVisible() ? guide.getText() : null;
+	}
+
+	/** The cloud model picker, for tests. */
+	ModelSelector modelField() {
+		return model;
+	}
+
+	/** Shows what Ollama has now, as after Check again. */
+	void setOllama(PrivateAgent.Ollama now) {
+		ollama = (now != null) ? now : PrivateAgent.Ollama.UNKNOWN;
+		updatePrivate();
+	}
+
+	private boolean isPrivate() {
+		return template.getSelectedItem() == AgentTemplate.PRIVATE;
+	}
+
+	private String localModelOp() {
+		Object chosen = localModel.getSelectedItem();
+		return (ollama.usable() && chosen != null) ? PrivateAgent.modelOp(chosen.toString()) : null;
+	}
+
+	/** The private template's model, guidance and note in place of the picker and Unrestricted, or the reverse. */
+	private void updatePrivate() {
+		boolean priv = isPrivate();
+		model.setVisible(!priv);
+		unrestricted.setVisible(!priv);
+		if (priv) unrestricted.setSelected(false);
+		Object was = localModel.getSelectedItem();
+		localModel.removeAllItems();
+		if (ollama.usable()) for (String m : ollama.models()) localModel.addItem(m);
+		if (was != null && ollama.models().contains(was.toString())) localModel.setSelectedItem(was);
+		localLabel.setVisible(priv);
+		// Beside the model field, centred on it; over the guidance, on its first line.
+		if (getLayout() instanceof MigLayout mig) mig.setComponentConstraints(localLabel, ollama.usable() ? "hidemode 3"
+			: "aligny top, hidemode 3");
+		localModel.setVisible(priv && ollama.usable());
+		guide.setVisible(priv && !ollama.usable());
+		guidePanel.setVisible(guide.isVisible());
+		guide.setText(guidance(ollama, recheck != null));
+		checkAgain.setVisible(recheck != null);
+		note.setText(priv
+			? "The model runs in Ollama on this computer, so your messages stay here. The instructions can be changed later on the Agent tab."
+			: "The model uses API credentials already stored in Settings. The instructions can be changed later on the Agent tab.");
+		boolean can = canCreate();
+		for (Consumer<Boolean> c : List.copyOf(canCreate)) c.accept(can);
+		revalidate();
+		repaint();
+		// The open dialog fits the rows shown now, so nothing is cut off and no gap is left.
+		if (javax.swing.SwingUtilities.getWindowAncestor(this) instanceof JDialog d && d.isShowing()) {
+			javax.swing.SwingUtilities.invokeLater(d::pack);
+		}
+	}
+
+	/** What to do to make a private agent, in one sentence, when Ollama cannot serve one here; blank when it can. */
+	static String guidance(PrivateAgent.Ollama ollama, boolean canRecheck) {
+		if (ollama.usable()) return " ";
+		String pull = "ollama pull " + PrivateAgent.RECOMMENDED_MODEL;
+		String then = canRecheck ? ", then choose Check again." : ".";
+		if (ollama.ready() && !PrivateAgent.loopback(ollama.url())) {
+			return "Ollama is set to another computer (" + PrivateAgent.host(ollama.url())
+				+ "), so a private agent would not stay on this one: point OLLAMA_BASE_URL at Ollama on this computer.";
+		}
+		if (ollama.ready()) {
+			return "Ollama is running but has no model yet: in a terminal, run " + pull + then;
+		}
+		return "A private agent needs Ollama on this computer: install it, start it, and run " + pull
+			+ " in a terminal" + then;
+	}
+
+	private void checkAgain() {
+		if (recheck == null) return;
+		checkAgain.setEnabled(false);
+		checkAgain.setText("Checking…");
+		recheck.get().whenComplete((now, failure) -> SwingUtilities.invokeLater(() -> {
+			checkAgain.setEnabled(true);
+			checkAgain.setText("Check again");
+			setOllama(failure == null ? now : PrivateAgent.Ollama.UNKNOWN);
+		}));
 	}
 
 	/** Fills the instructions from the template and name, unless the owner has edited them. */
@@ -149,12 +345,20 @@ public final class NewAgentPanel extends JPanel {
 	private void updatePermissions() {
 		AgentTemplate selected = (AgentTemplate) template.getSelectedItem();
 		if (selected == null) return;
+		boolean all = !isPrivate() && unrestricted.isSelected();
 		java.util.List<String> words = tau.model.AgentPermissions.words(
-			tau.model.AgentPermissions.caps(selected, unrestricted.isSelected()));
-		permissions.setText(unrestricted.isSelected() ? tau.model.AgentPermissions.UNRESTRICTED_WORDS
-			: words.size() + " permissions: reads your workspace and files, keeps notes, asks you through the Inbox"
+			tau.model.AgentPermissions.caps(selected, all));
+		if (all) {
+			permissions.setText(tau.model.AgentPermissions.UNRESTRICTED_WORDS);
+		} else if (isPrivate()) {
+			permissions.setText(words.size() + " permissions: reads your workspace and files, keeps its own notes, asks "
+				+ "you through the Inbox. No internet, tool servers, Claude Code, keys or other agents; file overwrites "
+				+ "and deletes wait for you.");
+		} else {
+			permissions.setText(words.size() + " permissions: reads your workspace and files, keeps notes, asks you through the Inbox"
 				+ (words.stream().anyMatch(w -> w.contains("asks you first")) ? "; overwrites and deletes wait for you" : "")
 				+ ". The full list is on the agent's page.");
+		}
 	}
 
 	/** The Unrestricted choice, for tests. */

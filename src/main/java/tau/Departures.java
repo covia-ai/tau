@@ -1,0 +1,469 @@
+package tau;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+import convex.core.data.ACell;
+import convex.core.data.AMap;
+import convex.core.data.AString;
+import convex.core.data.AVector;
+import convex.core.data.Blob;
+import convex.core.data.Index;
+import convex.core.data.MapEntry;
+import convex.core.data.prim.CVMBool;
+import convex.core.data.prim.CVMLong;
+import convex.core.lang.RT;
+import convex.core.util.JSON;
+import covia.adapter.agent.GoalTreeContext;
+import tau.model.PrivateAgent;
+import tau.model.Providers;
+
+/**
+ * What left this computer (docs/PRIVACY-ON-YOUR-MACHINE.md): every step the
+ * venue's records show sending something off the machine, with where it went.
+ * Read from two records the venue already keeps. The job records hold what was
+ * run directly, by you, Tau, a schedule or a god. The agents' own conversations
+ * hold each model call and tool call an agent made, because the venue runs
+ * those as transient jobs that leave no job record.
+ *
+ * <p>A step is a model call (a provider's model; Ollama on this computer stays
+ * here), a web or API call (the host only, never the full address), a tool
+ * server call (the server's host), a Claude Code run, a call to a remote agent
+ * or another venue, a message sent through Telegram, Discord, Slack,
+ * WhatsApp or Moltbook, or speech turned to text or text to speech (its
+ * engine unknown, so shown). Nothing is read from a step but its operation and the
+ * address it went to: no query strings, headers, bodies or secret references.
+ * A step whose address cannot be read shows {@link #UNKNOWN}, never nothing.
+ * A call the agent's caps refused sent nothing and is left out.</p>
+ *
+ * <p>The venue does not note the model on each call, so a model call shows the
+ * agent's model as its record holds it now ({@link #model}).</p>
+ */
+public final class Departures {
+
+	/** Where a step went when its address cannot be read. */
+	public static final String UNKNOWN = "Unknown destination";
+
+	/** Where a Claude Code run's prompt goes: Claude Code calls its own model provider. */
+	public static final String CLAUDE_CODE = "Claude Code (its own model provider)";
+
+	/** What kind of step left. */
+	public enum Kind {
+		MODEL("Model call"),
+		WEB("Web or API call"),
+		TOOL_SERVER("Tool server"),
+		CLAUDE_CODE("Claude Code run"),
+		REMOTE_AGENT("Remote agent"),
+		VENUE("Another venue"),
+		MESSAGING("Message"),
+		PAYMENT("Payment"),
+		/** An operation whose reach is not known here: listed with an unknown destination, never left out. */
+		OTHER("Other operation");
+
+		public final String label;
+
+		Kind(String label) {
+			this.label = label;
+		}
+	}
+
+	/** Where one step went: what kind it was and its destination. */
+	public record Where(Kind kind, String destination) {
+	}
+
+	/**
+	 * One step that left: when, which agent (an agent id, or "You" for a job
+	 * not run by an agent), what kind, where to, the operation it ran, and the
+	 * job it belongs to (null for an agent's own call, which has none).
+	 */
+	public record Step(long time, String agent, Kind kind, String destination, String operation, String jobId) {
+
+		/** The step as the export writes it: derived fields only, never the record it came from. */
+		public String json() {
+			AMap<AString, ACell> m = convex.core.data.Maps.of(
+				"time", Instant.ofEpochMilli(time).toString(),
+				"agent", agent,
+				"kind", kind.label,
+				"destination", destination,
+				"operation", operation);
+			if (jobId != null) m = m.assoc(convex.core.data.Strings.create("job"), convex.core.data.Strings.create(jobId));
+			return JSON.toString(m);
+		}
+	}
+
+	/** What a step's classification needs from the venue beyond the step itself. */
+	public interface Lookup {
+		/** A tool server's address by its name, {@code venue} for {@code v/mcp}, else the owner's {@code w/mcp}; null if unknown. */
+		String toolServerUrl(boolean venue, String name);
+
+		/** The operation a tool name stands for, or null. */
+		String toolOperation(String toolName);
+
+		/** Whether a tool name is the agent harness's own (offered with no operation behind it). */
+		default boolean harness(String toolName) {
+			return false;
+		}
+
+		/** Nothing to look up. */
+		Lookup NONE = new Lookup() {
+			@Override
+			public String toolServerUrl(boolean venue, String name) {
+				return null;
+			}
+
+			@Override
+			public String toolOperation(String toolName) {
+				return null;
+			}
+		};
+	}
+
+	/** The harness's own tools: they run inside the venue and reach nothing. */
+	private static final Set<String> HARNESS = Set.of("skill_load", "context_load", "context_unload", "more_tools",
+		"compact", "complete_task", "fail_task", "park_task", "pinned_context", "subgoal", "complete", "fail");
+
+	/**
+	 * The adapters whose operations run inside the venue on this computer:
+	 * the lattice, files, agents and their harness, Tau's own operations (gods'
+	 * bridges and envoys act through agents, whose calls are read from their
+	 * conversations), the Inbox, keys and signing. Every other adapter is
+	 * classified below or listed as {@link Kind#OTHER}; {@code PrivateAgentTest}
+	 * fails when the catalogue has an adapter in neither set, so a new one is decided on.
+	 */
+	public static final Set<String> LOCAL = Set.of("covia", "memory", "memory-recall", "file", "dlfs", "vault",
+		"archive", "hitl", "agent", "llmagent", "goaltree", "brightside", "tau", "job", "json", "jvm", "schema",
+		"skills", "asset", "auth", "crypto", "secret", "token", "ucan", "user", "venue", "preferences", "scheduler",
+		"room", "connections", "test", "privatescript");
+
+	/** The adapters that may send something off this computer, each classified by {@link #classify}. */
+	public static final Set<String> OUTBOUND = Set.of("http", "mcp", "claudecode", "langchain", "a2a", "remoteagent",
+		"grid", "speech", "oauth", "convex", "p2p", "treasury", "callable", "telegram", "discord", "slack", "whatsapp",
+		"moltbook");
+
+	private static final Map<String, String> MESSAGING = Map.of("telegram", "Telegram", "discord", "Discord",
+		"slack", "Slack", "whatsapp", "WhatsApp", "moltbook", "Moltbook");
+
+	private Departures() {
+	}
+
+	// ------------------------------------------------------------------
+	// One operation
+	// ------------------------------------------------------------------
+
+	/**
+	 * Where running {@code op} with {@code input} sent something, or null when
+	 * it stays on this computer.
+	 */
+	public static Where classify(String op, ACell input, Lookup lookup) {
+		if (op == null) return null;
+		if (lookup == null) lookup = Lookup.NONE;
+		if (op.startsWith("o/mcp/")) return toolServer(lookup.toolServerUrl(false, segment(op, "o/mcp/")));
+		if (op.startsWith("v/models/")) {
+			return model(op, null, text(input, "url"));
+		}
+		// Covia's adapter form ("http:get") names the same operation as its path.
+		if (!op.contains("/") && op.indexOf(':') > 0) op = "v/ops/" + op.replace(':', '/');
+		// Anything else (an asset by hash, an operation under o/ or w/) may run on any adapter: shown, not hidden.
+		if (!op.startsWith("v/ops/")) return new Where(Kind.OTHER, UNKNOWN);
+		String rest = op.substring("v/ops/".length());
+		String adapter = rest.contains("/") ? rest.substring(0, rest.indexOf('/')) : rest;
+		String sub = rest.contains("/") ? rest.substring(rest.indexOf('/') + 1) : "";
+		if (LOCAL.contains(adapter)) return null;
+		switch (adapter) {
+			case "http": {
+				String url = text(input, "url");
+				// The venue's address policy refuses this computer and the local network, so such a call sent nothing.
+				if (PrivateAgent.loopback(url)) return null;
+				return new Where(Kind.WEB, orUnknown(PrivateAgent.host(url)));
+			}
+			case "mcp":
+				return switch (sub) {
+					case "tools-call", "tools-list", "add-server", "refresh" -> toolServer(first(text(input, "server"), text(input, "url")));
+					case "remove-server", "add-tool", "create-token", "update-token", "delete-token", "get-token",
+						"list-tokens" -> null;
+					default -> sub.contains("/") ? toolServer(lookup.toolServerUrl(true, sub.substring(0, sub.indexOf('/')))) : null;
+				};
+			case "claudecode":
+				return ("run".equals(sub) || "session".equals(sub)) ? new Where(Kind.CLAUDE_CODE, CLAUDE_CODE) : null;
+			case "langchain":
+				if ("models".equals(sub) || sub.isEmpty()) return null;
+				return model(op, text(input, "model"), text(input, "url"));
+			case "a2a":
+				return new Where(Kind.REMOTE_AGENT, orUnknown(address(first(text(input, "url"), text(input, "agentUrl"),
+					text(input, "agent")))));
+			case "remoteagent":
+				return new Where(Kind.REMOTE_AGENT, orUnknown(address(first(text(input, "url"), text(input, "agent")))));
+			case "grid":
+				return new Where(Kind.VENUE, orUnknown(address(first(text(input, "venue"), text(input, "url")))));
+			case "speech":
+				// The engine may be on this computer or a provider's; which one is not in the step, so it is shown, not hidden.
+				return "engines".equals(sub) ? null : new Where(Kind.MODEL, UNKNOWN);
+			case "oauth":
+				// Completing a connection exchanges its code with the provider.
+				return "complete".equals(sub) ? new Where(Kind.WEB, orUnknown(text(input, "provider"))) : null;
+			case "convex":
+				// Queries and transactions go to a Convex peer; keys, signing and encoding stay here.
+				return ("query".equals(sub) || "transact".equals(sub)) ? new Where(Kind.OTHER, UNKNOWN) : null;
+			case "p2p":
+				return "connect".equals(sub) ? new Where(Kind.VENUE, orUnknown(address(text(input, "peer")))) : null;
+			case "treasury":
+				return "pay".equals(sub) ? new Where(Kind.PAYMENT, UNKNOWN) : null;
+			default:
+				String service = MESSAGING.get(adapter);
+				// An adapter not known here, or a callable (which runs another operation): shown, not hidden.
+				return (service != null) ? new Where(Kind.MESSAGING, service) : new Where(Kind.OTHER, UNKNOWN);
+		}
+	}
+
+	/**
+	 * Where a model call went: the provider and model in words
+	 * ("Anthropic · Claude Opus 5.5"), or null for one on this computer (an
+	 * Ollama model with Ollama here, or the offline test model).
+	 * {@code ollamaUrl}: the address the call named for Ollama, if any.
+	 */
+	public static Where model(String llmOperation, String model, String ollamaUrl) {
+		if (llmOperation == null) return new Where(Kind.MODEL, UNKNOWN);
+		if (llmOperation.startsWith("v/test/")) return null;
+		String op = Providers.fromRoute(llmOperation, model);
+		String provider = Providers.providerOf(op);
+		if ("ollama".equals(provider)) {
+			String url = (ollamaUrl != null) ? ollamaUrl : PrivateAgent.ollamaUrl();
+			if (PrivateAgent.loopback(url)) return null;
+			return new Where(Kind.MODEL, "Ollama at " + orUnknown(PrivateAgent.host(url)));
+		}
+		Providers.Provider p = Providers.byId(provider);
+		if (p == null) return new Where(Kind.MODEL, UNKNOWN);
+		String label = Providers.shortLabel(op);
+		String name = p.label().replace(" (local)", "");
+		return new Where(Kind.MODEL, label.isBlank() ? name : name + " · " + label);
+	}
+
+	private static Where toolServer(String url) {
+		String host = PrivateAgent.host(url);
+		// A tool server on this computer is reached here; what it does itself is its own.
+		if (host != null && PrivateAgent.loopback(url)) return null;
+		return new Where(Kind.TOOL_SERVER, orUnknown(host));
+	}
+
+	/** A URL's host, or a {@code did:web} name's host; null for anything else. */
+	static String address(String value) {
+		if (value == null) return null;
+		if (value.startsWith("did:web:")) {
+			String rest = value.substring("did:web:".length());
+			int colon = rest.indexOf(':');
+			String host = (colon >= 0) ? rest.substring(0, colon) : rest;
+			return host.replace("%3A", ":").toLowerCase(Locale.ROOT);
+		}
+		return PrivateAgent.host(value);
+	}
+
+	// ------------------------------------------------------------------
+	// The records
+	// ------------------------------------------------------------------
+
+	/**
+	 * The steps in {@code owner}'s job records that left: what you, Tau, a
+	 * schedule or a god ran directly. Jobs an agent started are its own
+	 * calls, which its conversation already holds ({@link #fromAgent}).
+	 */
+	public static List<Step> fromJobs(Index<Blob, ACell> jobs, String owner, Lookup lookup) {
+		List<Step> out = new ArrayList<>();
+		if (jobs == null) return out;
+		for (long i = 0; i < jobs.count(); i++) {
+			MapEntry<Blob, ACell> e = jobs.entryAt(i);
+			AMap<AString, ACell> record = RT.ensureMap(e.getValue());
+			if (record == null) continue;
+			JobList.Job job = JobList.project(e.getKey(), record, owner);
+			if (job.starter() == JobList.Starter.AGENTS) continue;
+			Where where = classify(job.operation(), record.get(covia.api.Fields.INPUT), lookup);
+			if (where == null) continue;
+			String who = (job.starter() == JobList.Starter.YOU) ? JobList.Starter.YOU.label
+				: (job.agent() != null ? job.agent() : lastSegment(job.caller()));
+			out.add(new Step(job.created(), who, where.kind(), where.destination(), job.operation(), job.id()));
+		}
+		return out;
+	}
+
+	/**
+	 * The steps in one agent's conversations that left: each model call, at
+	 * the agent's model as its record holds it, and each tool call that
+	 * reached off the computer and was not refused.
+	 */
+	public static List<Step> fromAgent(String agentId, ACell record, Lookup lookup) {
+		List<Step> out = new ArrayList<>();
+		if (!(RT.getIn(record, "sessions") instanceof AMap<?, ?> sessions)) return out;
+		ACell config = RT.getIn(record, "config");
+		Where model = model(text(config, "llmOperation"), text(config, "model"), null);
+		for (long i = 0; i < sessions.count(); i++) {
+			ACell session = (ACell) sessions.entryAt(i).getValue();
+			AVector<ACell> conversation = conversation(session);
+			if (conversation == null) continue;
+			Lookup tools = withToolIndex(session, lookup);
+			Map<String, String> results = results(conversation);
+			for (long j = 0; j < conversation.count(); j++) {
+				ACell turn = conversation.get(j);
+				if (!"assistant".equals(text(turn, "role"))) continue;
+				long ts = num(RT.getIn(turn, "ts"));
+				AVector<?> calls = (RT.getIn(turn, "toolCalls") instanceof AVector<?> v) ? v : null;
+				boolean fromModel = "transition".equals(text(turn, "source")) && !onlyPinned(calls);
+				if (fromModel && model != null) {
+					out.add(new Step(ts, agentId, model.kind(), model.destination(), text(config, "llmOperation"), null));
+				}
+				if (calls == null) continue;
+				for (long k = 0; k < calls.count(); k++) {
+					ACell call = (ACell) calls.get(k);
+					String name = text(call, "name");
+					if (name == null || HARNESS.contains(name) || (!"invoke_tool".equals(name) && tools.harness(name))) continue;
+					String result = results.get(text(call, "id"));
+					if (result != null && result.contains("Capability denied")) continue;
+					ACell args = arguments(RT.getIn(call, "arguments"));
+					String op;
+					ACell input;
+					if ("invoke_tool".equals(name)) {
+						String target = text(args, "name");
+						op = (target != null && target.contains("/")) ? target : tools.toolOperation(target);
+						input = RT.getIn(args, "input");
+					} else {
+						op = name.contains("/") ? name : tools.toolOperation(name);
+						input = args;
+					}
+					// A tool name that maps to no operation is still a call that may have left: shown, not hidden.
+					Where where = (op == null) ? new Where(Kind.OTHER, UNKNOWN) : classify(op, input, lookup);
+					if (where != null) out.add(new Step(ts, agentId, where.kind(), where.destination(),
+						(op != null) ? op : name, null));
+				}
+			}
+		}
+		return out;
+	}
+
+	/** Newest first, at most {@code limit}. */
+	public static List<Step> newestFirst(List<Step> steps, int limit) {
+		List<Step> sorted = new ArrayList<>(steps);
+		sorted.sort(Comparator.comparingLong(Step::time).reversed());
+		return List.copyOf(sorted.subList(0, Math.min(limit, sorted.size())));
+	}
+
+	// ------------------------------------------------------------------
+
+	private static AVector<ACell> conversation(ACell session) {
+		if (!(RT.getIn(session, "frames") instanceof AVector<?> frames) || frames.isEmpty()) return null;
+		if (!(frames.get(0) instanceof AMap<?, ?> root)) return null;
+		try {
+			@SuppressWarnings("unchecked")
+			AVector<ACell> c = GoalTreeContext.archivedConversation((AMap<AString, ACell>) root);
+			return c;
+		} catch (RuntimeException e) {
+			return null;
+		}
+	}
+
+	/** The session's own map of tool names to operations, ahead of {@code lookup}'s. */
+	private static Lookup withToolIndex(ACell session, Lookup lookup) {
+		Map<String, String> index = new HashMap<>();
+		Set<String> harness = new java.util.HashSet<>();
+		if (RT.getIn(session, "frames") instanceof AVector<?> frames) {
+			for (long i = 0; i < frames.count(); i++) {
+				if (!(RT.getIn((ACell) frames.get(i), "renderedContext", "toolIndex") instanceof AMap<?, ?> m)) continue;
+				for (long j = 0; j < m.count(); j++) {
+					MapEntry<?, ?> e = m.entryAt(j);
+					String op = text((ACell) e.getValue(), "operation");
+					if (op != null) index.putIfAbsent(e.getKey().toString(), op);
+					else harness.add(e.getKey().toString());
+				}
+			}
+		}
+		Lookup base = (lookup != null) ? lookup : Lookup.NONE;
+		return new Lookup() {
+			@Override
+			public String toolServerUrl(boolean venue, String name) {
+				return base.toolServerUrl(venue, name);
+			}
+
+			@Override
+			public boolean harness(String toolName) {
+				return harness.contains(toolName) && !index.containsKey(toolName);
+			}
+
+			@Override
+			public String toolOperation(String toolName) {
+				if (toolName == null) return null;
+				String op = index.get(toolName);
+				return (op != null) ? op : base.toolOperation(toolName);
+			}
+		};
+	}
+
+	/** Each tool result's text by its call id. */
+	private static Map<String, String> results(AVector<ACell> conversation) {
+		Map<String, String> out = new HashMap<>();
+		for (long i = 0; i < conversation.count(); i++) {
+			ACell turn = conversation.get(i);
+			if (!"tool".equals(text(turn, "role"))) continue;
+			String id = text(turn, "id");
+			ACell content = RT.getIn(turn, "content");
+			if (id != null) out.put(id, (content != null) ? content.toString()
+				: (CVMBool.TRUE.equals(RT.getIn(turn, "isError")) ? "error" : ""));
+		}
+		return out;
+	}
+
+	/** Whether a turn's calls are only the venue's own pinned context, which no model asked for. */
+	private static boolean onlyPinned(AVector<?> calls) {
+		if (calls == null || calls.isEmpty()) return false;
+		for (long i = 0; i < calls.count(); i++) {
+			if (!"pinned_context".equals(text((ACell) calls.get(i), "name"))) return false;
+		}
+		return true;
+	}
+
+	/** A call's arguments as a map, whether they were stored as one or as JSON text. */
+	private static ACell arguments(ACell args) {
+		if (args instanceof AString s) {
+			try {
+				return JSON.parse(s.toString());
+			} catch (RuntimeException e) {
+				return null;
+			}
+		}
+		return args;
+	}
+
+	private static String segment(String op, String prefix) {
+		String rest = op.substring(prefix.length());
+		int slash = rest.indexOf('/');
+		return (slash >= 0) ? rest.substring(0, slash) : rest;
+	}
+
+	private static String lastSegment(String s) {
+		if (s == null) return "";
+		int colon = s.lastIndexOf(':');
+		int slash = s.lastIndexOf('/');
+		int at = Math.max(colon, slash);
+		return (at >= 0 && at < s.length() - 1) ? s.substring(at + 1) : s;
+	}
+
+	private static String first(String... values) {
+		for (String v : values) if (v != null && !v.isBlank()) return v;
+		return null;
+	}
+
+	private static String orUnknown(String host) {
+		return (host == null || host.isBlank()) ? UNKNOWN : host;
+	}
+
+	private static String text(ACell c, String key) {
+		AString s = RT.ensureString(RT.getIn(c, key));
+		return (s == null) ? null : s.toString();
+	}
+
+	private static long num(ACell c) {
+		return (c instanceof CVMLong l) ? l.longValue() : 0;
+	}
+}

@@ -21,7 +21,9 @@ encrypted store. It is an early preview, in daily use by its author.
 
 Model providers receive the context sent to them; tools and integrations can
 send data to other services. Tau has no telemetry. Local storage does not mean
-all processing is local: see [security and its limits](docs/SECURITY.md).
+all processing is local: see [security and its limits](docs/SECURITY.md) and
+[privacy on your machine](docs/PRIVACY-ON-YOUR-MACHINE.md), which covers private
+agents and seeing in the Record what left this computer.
 
 <div align="center">
 <img src="docs/images/screenshot.png" alt="Tau stellar map" width="820">
@@ -156,6 +158,7 @@ defaults for every key.
 - [docs/SKILLS.md](docs/SKILLS.md) — how the assistant gets its abilities
 - [docs/GODS.md](docs/GODS.md) — the team of super-user agents
 - [docs/SECURITY.md](docs/SECURITY.md) — keys, recovery and what is encrypted
+- [docs/PRIVACY-ON-YOUR-MACHINE.md](docs/PRIVACY-ON-YOUR-MACHINE.md): what stays here, what leaves, private agents
 - [docs/CONFIGURATION.md](docs/CONFIGURATION.md) — every file and setting, and reaching your agent from other tools
 - [docs/NETWORK.md](docs/NETWORK.md) — where this is going
 

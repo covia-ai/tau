@@ -74,7 +74,7 @@ class AgentPermissionsTest {
 		assertTrue(session(owner, "research").withCaps(AgentPermissions.caps(AgentTemplate.RESEARCH)).ensureAgent());
 		RequestContext writing = agent(owner, "writing");
 		RequestContext research = agent(owner, "research");
-		// Covia has no grant for the internet apart from running operations: what stops a fetch to this
+		// Whatever the template grants, what stops a fetch to this
 		// computer is the venue's address policy, for every template alike.
 		Exception fetch = assertThrows(Exception.class, () -> run("v/ops/http/get", Maps.of("url", "http://127.0.0.1:9/"), writing));
 		assertTrue(rootMessage(fetch).contains("private/internal"), rootMessage(fetch));

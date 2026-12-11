@@ -28,4 +28,14 @@ class AgentInspectorLabelsTest {
 		assertTrue(text.contains("Agent ID"), text);
 		assertFalse(text.contains("Agent DID"), text);
 	}
+
+	@Test
+	void thePagePrivacyLineFollowsTheState() {
+		org.junit.jupiter.api.Assertions.assertNull(AgentInspector.privacyLine(tau.model.PrivateAgent.State.NOT_PRIVATE));
+		String now = AgentInspector.privacyLine(tau.model.PrivateAgent.State.PRIVATE);
+		String gone = AgentInspector.privacyLine(tau.model.PrivateAgent.State.NO_LONGER_PRIVATE);
+		org.junit.jupiter.api.Assertions.assertNotNull(now);
+		org.junit.jupiter.api.Assertions.assertNotNull(gone);
+		org.junit.jupiter.api.Assertions.assertNotEquals(now, gone);
+	}
 }
