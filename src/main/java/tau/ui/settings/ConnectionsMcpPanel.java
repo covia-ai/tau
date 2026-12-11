@@ -375,7 +375,9 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 			body.add(googleSetupCard(), "growx, wmin 0, gapbottom 12");
 		}
 		if (servers.isEmpty()) {
-			body.add(new EmptyState("cable", Tone.ACCENT, "Add the MCP servers you use", EMPTY_BODY), "gapbottom 4");
+			if (signing == null && !googleSetup) {
+				body.add(new EmptyState("cable", Tone.ACCENT, "Add the MCP servers you use", EMPTY_BODY), "gapbottom 4");
+			}
 		} else {
 			body.add(Labels.heading("Your servers"), "gapbottom 6, gapleft 2");
 			for (int i = 0; i < servers.size(); i++) {
@@ -482,10 +484,7 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 			actions.add(Buttons.inlineLink(s.secret() == null ? "Add a token…" : "Replace token…", () -> openReplace(s)));
 			actions.add(Buttons.inlineLink("Remove…", () -> openRemove(s)));
 		}
-		JPanel links = new JPanel(new MigLayout("insets 0, gapx 14", "", ""));
-		links.setOpaque(false);
-		for (JComponent a : actions) links.add(a, "w " + (a.getPreferredSize().width + 4) + "!");
-		text.add(links, "gaptop 2, " + Buttons.flush(actions.get(0)));
+		text.add(Buttons.linkRow(actions), "gaptop 2, " + Buttons.flush(actions.get(0)));
 		head.add(text, "growx, wmin 0");
 		JButton test = Buttons.plain("Test");
 		test.getAccessibleContext().setAccessibleName("Test " + label(s));
@@ -640,17 +639,16 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		return row;
 	}
 
-	/** Google's guided setup, with a way back. */
+	/** Google's guided setup (its own cards), with a way back. */
 	private JComponent googleSetupCard() {
-		Card card = new Card();
-		card.setLayout(new MigLayout("insets 16 16 16 16, fillx, wrap 1, gapy 0", "[grow,fill]", ""));
+		JPanel card = column(0);
 		card.add(new GoogleSetupPanel(this::startGoogle, host::openLink), "growx, wmin 0");
 		JComponent back = Buttons.inlineLink("Cancel", () -> {
 			googleSetup = false;
 			rebuild();
 		});
 		back.getAccessibleContext().setAccessibleName("Cancel the Google setup");
-		card.add(back, "growx 0, gaptop 10, w " + (back.getPreferredSize().width + 4) + "!, " + Buttons.flush(back));
+		card.add(Buttons.linkRow(List.of(back)), "growx 0, gaptop 10, " + Buttons.flush(back));
 		return card;
 	}
 

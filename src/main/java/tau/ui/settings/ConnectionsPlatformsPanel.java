@@ -371,11 +371,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		}
 		actions.add(Buttons.inlineLink("Replace token…", () -> openConnect(p)));
 		actions.add(Buttons.inlineLink("Remove…", () -> openRemove(p)));
-		JPanel links = new JPanel(new MigLayout("insets 0, gapx 14", "", ""));
-		links.setOpaque(false);
-		for (JComponent a : actions) {
-			links.add(a, "w " + (a.getPreferredSize().width + 4) + "!");
-		}
+		JPanel links = Buttons.linkRow(actions);
 		JPanel column = new JPanel(new MigLayout("insets 0, wrap 1, gapy 4", "[]", ""));
 		column.setOpaque(false);
 		column.add(links, Buttons.flush(actions.get(0)));
