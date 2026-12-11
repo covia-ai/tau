@@ -118,6 +118,15 @@ skill sends token creation to Settings, apart from an envoy's token, which
 `brightside:make-envoy` makes without the key reaching the assistant. These are instructions and tool choices,
 not restrictions on all operations an owner-authorised agent could discover.
 
+Connected platforms sit under one top-level skill, `platforms`, so the
+platforms Tau adds cost one index line rather than one each. Its children are
+skills for the platforms Covia's connections family lacks (Confluence, Zendesk,
+Shopify, Trello, Datadog, Cloudflare, Vercel) and a Jira that knows the owner's
+own site; each has a `connection` block in Covia's shape. A site-based child
+reads its address from the record the Connections screen writes, so it is
+granted the read tool and nothing wider. The cards, secrets and hosts are in
+[CONNECTIONS.md](CONNECTIONS.md).
+
 A top-level skill should solve the general task and reveal optional depth.
 Avoid duplicating schemas in prose or creating a router with no useful guidance
 of its own. Descriptions should say when to load a skill in task language.

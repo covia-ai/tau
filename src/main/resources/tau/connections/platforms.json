@@ -1,0 +1,494 @@
+{
+  "groups": [
+    { "id": "code", "name": "Code", "icon": "file-code" },
+    { "id": "issues", "name": "Issues and projects", "icon": "list-checks" },
+    { "id": "docs", "name": "Docs and knowledge", "icon": "book-open" },
+    { "id": "mail", "name": "Mail and calendar", "icon": "calendar-clock" },
+    { "id": "chat", "name": "Chat and support", "icon": "messages-square" },
+    { "id": "monitoring", "name": "Monitoring and incidents", "icon": "telescope" },
+    { "id": "deploy", "name": "Deploy and cloud", "icon": "globe" },
+    { "id": "business", "name": "Business", "icon": "credit-card" }
+  ],
+  "popular": ["github", "slack", "linear", "notion", "jira", "gitlab"],
+  "platforms": [
+    {
+      "id": "github", "name": "GitHub", "group": "code", "route": "token",
+      "does": "Read your repositories, issues and pull requests, and work on them if you allow it",
+      "skill": "v/skills/connections/github", "core": "github",
+      "host": "api.github.com",
+      "fields": [ { "id": "token", "label": "Token", "secret": true, "placeholder": "github_pat_… or ghp_…" } ],
+      "secrets": [ { "name": "GITHUB_TOKEN", "value": "{token}" } ],
+      "test": {
+        "method": "GET", "path": "/user",
+        "headers": { "Authorization": "Bearer {secret}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+        "account": ["/login"], "accountPrefix": "@",
+        "scopesHeader": "X-OAuth-Scopes",
+        "writeScopes": ["repo", "public_repo", "workflow", "delete_repo", "write:*", "admin:*"],
+        "writeWords": "your agent could push code, merge pull requests and close issues",
+        "expiryHeader": "github-authentication-token-expiration"
+      },
+      "tokenUrl": "https://github.com/settings/personal-access-tokens/new",
+      "scopes": "A fine-grained token for only the repositories you choose, with read-only access to Contents, Issues, Pull requests and Metadata.",
+      "prompts": ["List my open pull requests", "What issues were opened on my repositories this week?", "Summarise the latest changes in one of my repositories"]
+    },
+    {
+      "id": "gitlab", "name": "GitLab", "group": "code", "route": "token",
+      "does": "Read your projects, merge requests and issues on GitLab.com",
+      "skill": "v/skills/connections/gitlab", "core": "gitlab",
+      "host": "gitlab.com",
+      "fields": [ { "id": "token", "label": "Token", "secret": true, "placeholder": "glpat-…" } ],
+      "secrets": [ { "name": "GITLAB_TOKEN", "value": "{token}" } ],
+      "test": {
+        "method": "GET", "path": "/api/v4/user",
+        "headers": { "Authorization": "Bearer {secret}" },
+        "account": ["/username"], "accountPrefix": "@"
+      },
+      "tokenUrl": "https://gitlab.com/-/user_settings/personal_access_tokens",
+      "scopes": "The read_api scope. Choose api only if your agent should make changes.",
+      "prompts": ["List my open merge requests", "Which issues are assigned to me?"]
+    },
+    {
+      "id": "linear", "name": "Linear", "group": "issues", "route": "token",
+      "does": "Read and update your Linear issues, projects and cycles",
+      "skill": "v/skills/connections/linear", "core": "linear",
+      "host": "api.linear.app",
+      "fields": [ { "id": "token", "label": "API key", "secret": true, "placeholder": "lin_api_…" } ],
+      "secrets": [ { "name": "LINEAR_API_KEY", "value": "{token}" } ],
+      "test": {
+        "method": "POST", "path": "/graphql",
+        "headers": { "Authorization": "{secret}", "Content-Type": "application/json" },
+        "body": "{\"query\":\"{ viewer { name email } }\"}",
+        "account": ["/data/viewer/name", "/data/viewer/email"]
+      },
+      "tokenUrl": "https://linear.app/settings/account/security",
+      "scopes": "A personal API key with Read access only. Add Write only if your agent should change issues.",
+      "prompts": ["What is assigned to me in Linear?", "Summarise this cycle's progress"]
+    },
+    {
+      "id": "jira", "name": "Jira", "group": "issues", "route": "token",
+      "does": "Read and update issues on your own Jira Cloud site",
+      "skill": "v/skills/tau/platforms/jira", "core": "jira",
+      "site": { "suffix": ".atlassian.net", "example": "yoursite.atlassian.net" },
+      "fields": [
+        { "id": "site", "label": "Site", "site": true, "placeholder": "yoursite.atlassian.net" },
+        { "id": "email", "label": "Email", "placeholder": "you@example.com" },
+        { "id": "token", "label": "API token", "secret": true, "placeholder": "Your Atlassian API token" }
+      ],
+      "secrets": [ { "name": "ATLASSIAN_AUTH", "value": "Basic b64({email}:{token})" } ],
+      "test": {
+        "method": "GET", "path": "/rest/api/3/myself",
+        "headers": { "Authorization": "{secret}", "Accept": "application/json" },
+        "account": ["/displayName", "/emailAddress"]
+      },
+      "tokenUrl": "https://id.atlassian.com/manage-profile/security/api-tokens",
+      "scopes": "A classic API token. It acts with your own Jira permissions, so a read-only Jira account keeps your agent read-only.",
+      "prompts": ["What Jira issues are assigned to me?", "Summarise what changed in my project this week"]
+    },
+    {
+      "id": "asana", "name": "Asana", "group": "issues", "route": "token",
+      "does": "Read and update your Asana tasks and projects",
+      "skill": "v/skills/connections/asana", "core": "asana",
+      "host": "app.asana.com",
+      "fields": [ { "id": "token", "label": "Token", "secret": true, "placeholder": "Personal access token" } ],
+      "secrets": [ { "name": "ASANA_TOKEN", "value": "{token}" } ],
+      "test": {
+        "method": "GET", "path": "/api/1.0/users/me",
+        "headers": { "Authorization": "Bearer {secret}" },
+        "account": ["/data/name", "/data/email"]
+      },
+      "tokenUrl": "https://app.asana.com/0/my-apps",
+      "scopes": "A personal access token. Asana tokens carry your full access, so there is no read-only choice.",
+      "prompts": ["What Asana tasks are due this week?", "List the projects I belong to"]
+    },
+    {
+      "id": "clickup", "name": "ClickUp", "group": "issues", "route": "token",
+      "does": "Read and update your ClickUp tasks, lists and spaces",
+      "skill": "v/skills/connections/clickup", "core": "clickup",
+      "host": "api.clickup.com",
+      "fields": [ { "id": "token", "label": "API token", "secret": true, "placeholder": "pk_…" } ],
+      "secrets": [ { "name": "CLICKUP_TOKEN", "value": "{token}" } ],
+      "test": {
+        "method": "GET", "path": "/api/v2/user",
+        "headers": { "Authorization": "{secret}" },
+        "account": ["/user/username", "/user/email"]
+      },
+      "tokenUrl": "https://app.clickup.com/settings/apps",
+      "scopes": "Your personal API token. It carries your full access, so there is no read-only choice.",
+      "prompts": ["What ClickUp tasks are assigned to me?", "List overdue tasks in my spaces"]
+    },
+    {
+      "id": "monday", "name": "monday.com", "group": "issues", "route": "token",
+      "does": "Read and update your monday.com boards and items",
+      "skill": "v/skills/connections/monday", "core": "monday",
+      "host": "api.monday.com",
+      "fields": [ { "id": "token", "label": "API token", "secret": true, "placeholder": "Personal API token" } ],
+      "secrets": [ { "name": "MONDAY_TOKEN", "value": "{token}" } ],
+      "test": {
+        "method": "POST", "path": "/v2",
+        "headers": { "Authorization": "{secret}", "Content-Type": "application/json" },
+        "body": "{\"query\":\"{ me { name email } }\"}",
+        "account": ["/data/me/name", "/data/me/email"]
+      },
+      "tokenUrl": "https://developer.monday.com/api-reference/docs/authentication",
+      "scopes": "Your personal API token, from your avatar, then Developers, then My access tokens. It acts with your own board permissions.",
+      "prompts": ["Summarise my monday.com boards", "Which items are assigned to me?"]
+    },
+    {
+      "id": "airtable", "name": "Airtable", "group": "issues", "route": "token",
+      "does": "Read and update records in the Airtable bases you choose",
+      "skill": "v/skills/connections/airtable", "core": "airtable",
+      "host": "api.airtable.com",
+      "fields": [ { "id": "token", "label": "Token", "secret": true, "placeholder": "pat…" } ],
+      "secrets": [ { "name": "AIRTABLE_TOKEN", "value": "{token}" } ],
+      "test": {
+        "method": "GET", "path": "/v0/meta/whoami",
+        "headers": { "Authorization": "Bearer {secret}" },
+        "account": ["/email", "/id"]
+      },
+      "tokenUrl": "https://airtable.com/create/tokens",
+      "scopes": "A personal access token with data.records:read and schema.bases:read, for only the bases you choose.",
+      "prompts": ["List the tables in my Airtable base", "Find records added this week"]
+    },
+    {
+      "id": "trello", "name": "Trello", "group": "issues", "route": "token",
+      "does": "Read and update your Trello boards, lists and cards",
+      "skill": "v/skills/tau/platforms/trello",
+      "host": "api.trello.com",
+      "fields": [
+        { "id": "key", "label": "API key", "placeholder": "From your Power-Up's API key page" },
+        { "id": "token", "label": "Token", "secret": true, "placeholder": "The token you generate for that key" }
+      ],
+      "secrets": [ { "name": "TRELLO_AUTH", "value": "OAuth oauth_consumer_key=\"{key}\", oauth_token=\"{token}\"" } ],
+      "test": {
+        "method": "GET", "path": "/1/members/me",
+        "headers": { "Authorization": "{secret}" },
+        "account": ["/username"], "accountPrefix": "@"
+      },
+      "tokenUrl": "https://trello.com/power-ups/admin",
+      "scopes": "An API key from a Power-Up you own, then a token for it with read access only (scope=read).",
+      "prompts": ["What cards are on my Trello boards this week?", "Summarise my board's Doing list"]
+    },
+    {
+      "id": "notion", "name": "Notion", "group": "docs", "route": "token",
+      "does": "Search and read the Notion pages you share with it, and edit them if you allow it",
+      "skill": "v/skills/connections/notion", "core": "notion",
+      "host": "api.notion.com",
+      "fields": [ { "id": "token", "label": "Token", "secret": true, "placeholder": "ntn_… or secret_…" } ],
+      "secrets": [ { "name": "NOTION_TOKEN", "value": "{token}" } ],
+      "test": {
+        "method": "GET", "path": "/v1/users/me",
+        "headers": { "Authorization": "Bearer {secret}", "Notion-Version": "2022-06-28" },
+        "account": ["/name", "/bot/owner/user/name"]
+      },
+      "tokenUrl": "https://www.notion.so/profile/integrations",
+      "scopes": "An internal integration with Read content only, then share just the pages it needs with it.",
+      "prompts": ["Search my Notion for meeting notes from this week", "Summarise one of my Notion pages"]
+    },
+    {
+      "id": "confluence", "name": "Confluence", "group": "docs", "route": "token",
+      "does": "Search and read pages on your own Confluence Cloud site",
+      "skill": "v/skills/tau/platforms/confluence",
+      "site": { "suffix": ".atlassian.net", "example": "yoursite.atlassian.net" },
+      "fields": [
+        { "id": "site", "label": "Site", "site": true, "placeholder": "yoursite.atlassian.net" },
+        { "id": "email", "label": "Email", "placeholder": "you@example.com" },
+        { "id": "token", "label": "API token", "secret": true, "placeholder": "Your Atlassian API token" }
+      ],
+      "secrets": [ { "name": "CONFLUENCE_AUTH", "value": "Basic b64({email}:{token})" } ],
+      "test": {
+        "method": "GET", "path": "/wiki/rest/api/user/current",
+        "headers": { "Authorization": "{secret}", "Accept": "application/json" },
+        "account": ["/displayName", "/email"]
+      },
+      "tokenUrl": "https://id.atlassian.com/manage-profile/security/api-tokens",
+      "scopes": "A classic API token. It acts with your own Confluence permissions, so a read-only account keeps your agent read-only.",
+      "prompts": ["Search Confluence for our onboarding guide", "Summarise the latest page in my space"]
+    },
+    {
+      "id": "google-drive", "name": "Google Drive", "group": "docs", "route": "sign-in",
+      "does": "Find and read your Drive files"
+    },
+    {
+      "id": "gmail", "name": "Gmail", "group": "mail", "route": "sign-in",
+      "does": "Read and draft your email"
+    },
+    {
+      "id": "google-calendar", "name": "Google Calendar", "group": "mail", "route": "sign-in",
+      "does": "See your calendar and suggest times"
+    },
+    {
+      "id": "calendly", "name": "Calendly", "group": "mail", "route": "token",
+      "does": "See your Calendly event types and booked meetings",
+      "skill": "v/skills/connections/calendly", "core": "calendly",
+      "host": "api.calendly.com",
+      "fields": [ { "id": "token", "label": "Token", "secret": true, "placeholder": "Personal access token" } ],
+      "secrets": [ { "name": "CALENDLY_TOKEN", "value": "{token}" } ],
+      "test": {
+        "method": "GET", "path": "/users/me",
+        "headers": { "Authorization": "Bearer {secret}" },
+        "account": ["/resource/name", "/resource/email"]
+      },
+      "tokenUrl": "https://calendly.com/integrations/api_webhooks",
+      "scopes": "A personal access token, from Integrations, then API and webhooks.",
+      "prompts": ["What meetings are booked with me this week?", "List my event types"]
+    },
+    {
+      "id": "slack", "name": "Slack", "group": "chat", "route": "token",
+      "does": "Read channels and messages, and post if you allow it",
+      "skill": "v/skills/connections/slack", "core": "slack",
+      "host": "slack.com",
+      "fields": [ { "id": "token", "label": "Token", "secret": true, "placeholder": "xoxb-… (bot) or xoxp-… (you)" } ],
+      "secrets": [
+        { "name": "SLACK_USER_TOKEN", "value": "{token}", "whenPrefix": "xoxp-" },
+        { "name": "SLACK_BOT_TOKEN", "value": "{token}" }
+      ],
+      "test": {
+        "method": "GET", "path": "/api/auth.test",
+        "headers": { "Authorization": "Bearer {secret}" },
+        "account": ["/user"], "accountPrefix": "@",
+        "ok": "/ok", "error": "/error",
+        "scopesHeader": "x-oauth-scopes",
+        "writeScopes": ["chat:write", "*:write"],
+        "writeWords": "your agent could post messages and change channels"
+      },
+      "tokenUrl": "https://api.slack.com/apps",
+      "scopes": "A bot token (xoxb-) from an app you install, with channels:read, channels:history and users:read. Add chat:write only if your agent should post. A user token (xoxp-) sees what you see.",
+      "prompts": ["Summarise today's messages in one of my channels", "What did I miss in Slack this morning?"]
+    },
+    {
+      "id": "discord", "name": "Discord", "group": "chat", "route": "tab", "tab": "discord",
+      "does": "Talk to your agent as a bot on Discord",
+      "host": "discord.com",
+      "secrets": [ { "name": "DISCORD_BOT_TOKEN", "value": "{token}" } ]
+    },
+    {
+      "id": "telegram", "name": "Telegram", "group": "chat", "route": "token",
+      "does": "Send and read messages as your Telegram bot",
+      "skill": "v/skills/connections/telegram", "core": "telegram",
+      "host": "api.telegram.org",
+      "fields": [ { "id": "token", "label": "Bot token", "secret": true, "placeholder": "123456789:AA…" } ],
+      "secrets": [ { "name": "TELEGRAM_BOT_TOKEN", "value": "{token}" } ],
+      "test": {
+        "method": "GET", "path": "/bot{secret}/getMe",
+        "headers": {},
+        "account": ["/result/username"], "accountPrefix": "@",
+        "ok": "/ok"
+      },
+      "tokenUrl": "https://t.me/BotFather",
+      "scopes": "The bot token BotFather gives you for /newbot. The bot sees only chats it is added to.",
+      "prompts": ["What messages has my bot received today?", "Send a test message from my bot to me"]
+    },
+    {
+      "id": "twilio", "name": "Twilio", "group": "chat", "route": "token",
+      "does": "Read your messages and calls, and send texts if you allow it",
+      "skill": "v/skills/connections/twilio", "core": "twilio",
+      "host": "api.twilio.com",
+      "fields": [
+        { "id": "sid", "label": "Account SID", "placeholder": "AC…" },
+        { "id": "token", "label": "Auth token", "secret": true, "placeholder": "Your auth token" }
+      ],
+      "secrets": [ { "name": "TWILIO_AUTH", "value": "Basic b64({sid}:{token})" } ],
+      "test": {
+        "method": "GET", "path": "/2010-04-01/Accounts.json",
+        "headers": { "Authorization": "{secret}" },
+        "account": ["/accounts/0/friendly_name"]
+      },
+      "tokenUrl": "https://console.twilio.com",
+      "scopes": "Your Account SID with an auth token. Twilio tokens carry the whole account's access, so keep this one to accounts your agent should use.",
+      "prompts": ["List the texts I received today", "How many calls did my number take this week?"]
+    },
+    {
+      "id": "sendgrid", "name": "SendGrid", "group": "chat", "route": "token",
+      "does": "See your email activity, and send email if you allow it",
+      "skill": "v/skills/connections/sendgrid", "core": "sendgrid",
+      "host": "api.sendgrid.com",
+      "fields": [ { "id": "token", "label": "API key", "secret": true, "placeholder": "SG.…" } ],
+      "secrets": [ { "name": "SENDGRID_KEY", "value": "{token}" } ],
+      "test": {
+        "method": "GET", "path": "/v3/scopes",
+        "headers": { "Authorization": "Bearer {secret}" },
+        "scopesPointer": "/scopes",
+        "writeScopes": ["mail.send", "*.create", "*.update", "*.delete"],
+        "writeWords": "your agent could send email and change your settings"
+      },
+      "tokenUrl": "https://app.sendgrid.com/settings/api_keys",
+      "scopes": "A restricted key with read-only access. Add Mail Send only if your agent should send email.",
+      "prompts": ["How many emails bounced this week?", "List my email templates"]
+    },
+    {
+      "id": "zendesk", "name": "Zendesk", "group": "chat", "route": "token",
+      "does": "Read and update support tickets on your Zendesk site",
+      "skill": "v/skills/tau/platforms/zendesk",
+      "site": { "suffix": ".zendesk.com", "example": "yourcompany.zendesk.com" },
+      "fields": [
+        { "id": "site", "label": "Site", "site": true, "placeholder": "yourcompany.zendesk.com" },
+        { "id": "email", "label": "Email", "placeholder": "you@example.com" },
+        { "id": "token", "label": "API token", "secret": true, "placeholder": "Your Zendesk API token" }
+      ],
+      "secrets": [ { "name": "ZENDESK_AUTH", "value": "Basic b64({email}/token:{token})" } ],
+      "test": {
+        "method": "GET", "path": "/api/v2/users/me.json",
+        "headers": { "Authorization": "{secret}", "Accept": "application/json" },
+        "account": ["/user/name", "/user/email"]
+      },
+      "tokenUrl": "https://support.zendesk.com/hc/en-us/articles/4408889192858",
+      "scopes": "An API token from Admin Center, then Apps and integrations, then Zendesk API. It acts with your own agent role.",
+      "prompts": ["Which tickets are waiting on me?", "Summarise today's new tickets"]
+    },
+    {
+      "id": "intercom", "name": "Intercom", "group": "chat", "route": "token",
+      "does": "Read conversations and contacts, and reply if you allow it",
+      "skill": "v/skills/connections/intercom", "core": "intercom",
+      "host": "api.intercom.io",
+      "fields": [ { "id": "token", "label": "Access token", "secret": true, "placeholder": "From your app in the Developer Hub" } ],
+      "secrets": [ { "name": "INTERCOM_TOKEN", "value": "{token}" } ],
+      "test": {
+        "method": "GET", "path": "/me",
+        "headers": { "Authorization": "Bearer {secret}", "Intercom-Version": "2.11", "Accept": "application/json" },
+        "account": ["/name", "/email"]
+      },
+      "tokenUrl": "https://app.intercom.com/a/apps/_/developer-hub",
+      "scopes": "An access token from a private app in the Developer Hub, with read permissions only unless your agent should reply.",
+      "prompts": ["Which Intercom conversations are still open?", "Summarise today's customer questions"]
+    },
+    {
+      "id": "sentry", "name": "Sentry", "group": "monitoring", "route": "token",
+      "does": "Read your Sentry issues and events",
+      "skill": "v/skills/connections/sentry", "core": "sentry",
+      "host": "sentry.io",
+      "fields": [ { "id": "token", "label": "Auth token", "secret": true, "placeholder": "sntryu_…" } ],
+      "secrets": [ { "name": "SENTRY_TOKEN", "value": "{token}" } ],
+      "test": {
+        "method": "GET", "path": "/api/0/organizations/",
+        "headers": { "Authorization": "Bearer {secret}" },
+        "account": ["/0/name", "/0/slug"]
+      },
+      "tokenUrl": "https://sentry.io/settings/account/api/auth-tokens/",
+      "scopes": "A personal token with org:read, project:read and event:read only.",
+      "prompts": ["What are the newest unresolved errors?", "Which issue affects the most users this week?"]
+    },
+    {
+      "id": "pagerduty", "name": "PagerDuty", "group": "monitoring", "route": "token",
+      "does": "See incidents and who is on call",
+      "skill": "v/skills/connections/pagerduty", "core": "pagerduty",
+      "host": "api.pagerduty.com",
+      "fields": [ { "id": "token", "label": "API key", "secret": true, "placeholder": "Your REST API key" } ],
+      "secrets": [ { "name": "PAGERDUTY_TOKEN", "value": "Token token={token}" } ],
+      "test": {
+        "method": "GET", "path": "/abilities",
+        "headers": { "Authorization": "{secret}", "Accept": "application/vnd.pagerduty+json;version=2" }
+      },
+      "tokenUrl": "https://support.pagerduty.com/main/docs/api-access-keys",
+      "scopes": "A read-only REST API key.",
+      "prompts": ["Who is on call right now?", "List the incidents from the last day"]
+    },
+    {
+      "id": "datadog", "name": "Datadog", "group": "monitoring", "route": "token",
+      "does": "Read monitors, dashboards and recent events on Datadog's US1 site",
+      "skill": "v/skills/tau/platforms/datadog",
+      "host": "api.datadoghq.com",
+      "fields": [
+        { "id": "apiKey", "label": "API key", "secret": true, "placeholder": "Your organisation's API key" },
+        { "id": "appKey", "label": "Application key", "secret": true, "placeholder": "An application key with read scopes" }
+      ],
+      "secrets": [
+        { "name": "DATADOG_API_KEY", "value": "{apiKey}" },
+        { "name": "DATADOG_APP_KEY", "value": "{appKey}" }
+      ],
+      "test": {
+        "method": "GET", "path": "/api/v1/validate",
+        "headers": { "DD-API-KEY": "{secret:DATADOG_API_KEY}" },
+        "ok": "/valid"
+      },
+      "tokenUrl": "https://app.datadoghq.com/organization-settings/api-keys",
+      "scopes": "An API key, and an application key limited to read scopes such as monitors_read and dashboards_read.",
+      "prompts": ["Which monitors are alerting?", "List my dashboards"]
+    },
+    {
+      "id": "cloudflare", "name": "Cloudflare", "group": "deploy", "route": "token",
+      "does": "See your zones, DNS records and Workers, and change them if you allow it",
+      "skill": "v/skills/tau/platforms/cloudflare",
+      "host": "api.cloudflare.com",
+      "fields": [ { "id": "token", "label": "API token", "secret": true, "placeholder": "A user API token" } ],
+      "secrets": [ { "name": "CLOUDFLARE_API_TOKEN", "value": "{token}" } ],
+      "test": {
+        "method": "GET", "path": "/client/v4/user/tokens/verify",
+        "headers": { "Authorization": "Bearer {secret}" },
+        "ok": "/success"
+      },
+      "tokenUrl": "https://dash.cloudflare.com/profile/api-tokens",
+      "scopes": "A custom user token with read permissions only, such as Zone Read, DNS Read and Workers Scripts Read.",
+      "prompts": ["List my Cloudflare zones", "Show the DNS records for one of my domains"]
+    },
+    {
+      "id": "vercel", "name": "Vercel", "group": "deploy", "route": "token",
+      "does": "See your projects and deployments, and redeploy if you allow it",
+      "skill": "v/skills/tau/platforms/vercel",
+      "host": "api.vercel.com",
+      "fields": [ { "id": "token", "label": "Token", "secret": true, "placeholder": "An account token" } ],
+      "secrets": [ { "name": "VERCEL_TOKEN", "value": "{token}" } ],
+      "test": {
+        "method": "GET", "path": "/v2/user",
+        "headers": { "Authorization": "Bearer {secret}" },
+        "account": ["/user/username", "/user/email"], "accountPrefix": "@"
+      },
+      "tokenUrl": "https://vercel.com/account/tokens",
+      "scopes": "A token scoped to the one team it needs, with an expiry date.",
+      "prompts": ["Did my latest deployment succeed?", "List my Vercel projects"]
+    },
+    {
+      "id": "stripe", "name": "Stripe", "group": "business", "route": "token",
+      "does": "Look up payments, customers and balances",
+      "skill": "v/skills/connections/stripe", "core": "stripe",
+      "host": "api.stripe.com",
+      "fields": [ { "id": "token", "label": "Restricted key", "secret": true, "placeholder": "rk_live_… or rk_test_…" } ],
+      "secrets": [ { "name": "STRIPE_KEY", "value": "{token}" } ],
+      "test": {
+        "method": "GET", "path": "/v1/balance",
+        "headers": { "Authorization": "Bearer {secret}" },
+        "warnPrefixes": {
+          "sk_live_": "This is your full secret key: your agent could refund payments and change your account. Use a restricted key instead.",
+          "sk_test_": "This is a full test-mode secret key. For your live account, use a restricted key."
+        }
+      },
+      "tokenUrl": "https://dashboard.stripe.com/apikeys",
+      "scopes": "A restricted key with Read access to the resources your agent needs, such as Balance, Charges and Customers. Avoid your full secret key.",
+      "prompts": ["What were my payments yesterday?", "Show my current balance"]
+    },
+    {
+      "id": "hubspot", "name": "HubSpot", "group": "business", "route": "token",
+      "does": "Look up contacts, companies and deals",
+      "skill": "v/skills/connections/hubspot", "core": "hubspot",
+      "host": "api.hubapi.com",
+      "fields": [ { "id": "token", "label": "Access token", "secret": true, "placeholder": "pat-…" } ],
+      "secrets": [ { "name": "HUBSPOT_TOKEN", "value": "{token}" } ],
+      "test": {
+        "method": "GET", "path": "/account-info/v3/details",
+        "headers": { "Authorization": "Bearer {secret}" },
+        "account": ["/portalId"], "accountPrefix": "account "
+      },
+      "tokenUrl": "https://app.hubspot.com/private-apps",
+      "scopes": "A private app with read scopes only, such as crm.objects.contacts.read and crm.objects.deals.read.",
+      "prompts": ["Which deals are closing this month?", "Find the contact details for a company"]
+    },
+    {
+      "id": "shopify", "name": "Shopify", "group": "business", "route": "token",
+      "does": "Look up orders, products and customers in your shop",
+      "skill": "v/skills/tau/platforms/shopify",
+      "site": { "suffix": ".myshopify.com", "example": "yourshop.myshopify.com" },
+      "fields": [
+        { "id": "site", "label": "Shop", "site": true, "placeholder": "yourshop.myshopify.com" },
+        { "id": "token", "label": "Access token", "secret": true, "placeholder": "shpat_…" }
+      ],
+      "secrets": [ { "name": "SHOPIFY_TOKEN", "value": "{token}" } ],
+      "test": {
+        "method": "GET", "path": "/admin/api/2024-10/shop.json",
+        "headers": { "X-Shopify-Access-Token": "{secret}", "Accept": "application/json" },
+        "account": ["/shop/name"]
+      },
+      "tokenUrl": "https://help.shopify.com/en/manual/apps/app-types/custom-apps",
+      "scopes": "An Admin API token from a custom app with read_orders, read_products and read_customers only.",
+      "prompts": ["How many orders came in today?", "Which products are low on stock?"]
+    }
+  ]
+}

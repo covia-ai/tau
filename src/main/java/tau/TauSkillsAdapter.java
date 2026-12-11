@@ -123,8 +123,19 @@ import covia.venue.RequestContext;
  *       operations, which resolve the account's key inside the venue.
  *       <b>moltbook-setup</b> — registering the account, seeing whether the
  *       owner has claimed it — is its child, so those tools appear only when
- *       needed; the owner can also set up in Settings → Integrations
+ *       needed; the owner can also set up in Settings → Connections
  *       ({@link Moltbook}).</li>
+ *   <li><b>platforms</b> — the platforms the owner connects in Settings →
+ *       Connections ({@link tau.connections.Catalogue}): what is connected,
+ *       and the record at {@code w/connections/<platform>} that names its
+ *       host and, for a site-based one, its site; grants the connections list
+ *       and the read tool. Its children are the platforms Covia has no skill
+ *       for, or none that knows the owner's site: <b>jira</b>,
+ *       <b>confluence</b>, <b>zendesk</b> and <b>shopify</b> (each also grants
+ *       the read tool, for its site), <b>trello</b>, <b>datadog</b>,
+ *       <b>cloudflare</b> and <b>vercel</b>; each has a {@code connection}
+ *       block as Covia's do, its reads, and which calls change things and so
+ *       ask first. It also reveals Covia's own {@code connections}.</li>
  * </ul>
  *
  * <p>The venue's own library, {@code v/skills/root}, sits beside this one in
@@ -235,6 +246,24 @@ public class TauSkillsAdapter extends AAdapter {
 	public static final String MOLTBOOK = SKILLSET + "/moltbook";
 	/** Child: registering the owner's account and seeing whether it is claimed — the setup tools, only when needed. */
 	public static final String MOLTBOOK_SETUP = MOLTBOOK + "/moltbook-setup";
+	/** On demand: the platforms connected in Settings → Connections, and the skills for those Covia lacks. */
+	public static final String PLATFORMS = SKILLSET + "/platforms";
+	/** Child: Jira on the owner's own site, read from {@code w/connections/jira}. */
+	public static final String PLATFORM_JIRA = PLATFORMS + "/jira";
+	/** Child: Confluence on the owner's own site. */
+	public static final String PLATFORM_CONFLUENCE = PLATFORMS + "/confluence";
+	/** Child: Zendesk on the owner's own site. */
+	public static final String PLATFORM_ZENDESK = PLATFORMS + "/zendesk";
+	/** Child: the owner's Shopify shop. */
+	public static final String PLATFORM_SHOPIFY = PLATFORMS + "/shopify";
+	/** Child: Trello boards and cards. */
+	public static final String PLATFORM_TRELLO = PLATFORMS + "/trello";
+	/** Child: Datadog on its US1 site. */
+	public static final String PLATFORM_DATADOG = PLATFORMS + "/datadog";
+	/** Child: Cloudflare zones, DNS and Workers. */
+	public static final String PLATFORM_CLOUDFLARE = PLATFORMS + "/cloudflare";
+	/** Child: Vercel projects and deployments. */
+	public static final String PLATFORM_VERCEL = PLATFORMS + "/vercel";
 	/** Every shipped skill path, in install order (parents before children) — the single list others derive from. */
 	public static final java.util.List<String> SHIPPED =
 		java.util.List.of(INTRODUCTION, CONVERSATIONS, VOICE, SPEAKING, SKILLS, SKILL_AUTHORING,
@@ -246,7 +275,9 @@ public class TauSkillsAdapter extends AAdapter {
 			CONVEX_COSTS, CONVEX_SECURITY, CONVEX_CPOS, CONVEX_CAD3, CONVEX_PROTONET,
 			CONVEX_LATTICE_CHILD, CONVEX_ECOSYSTEM,
 			WRITING, PLANNING, RESEARCH, CODING, CODING_CLAUDE_CODE, CODING_GIT, CODING_SELF_IMPROVEMENT,
-			MOLTBOOK, MOLTBOOK_SETUP);
+			MOLTBOOK, MOLTBOOK_SETUP,
+			PLATFORMS, PLATFORM_JIRA, PLATFORM_CONFLUENCE, PLATFORM_ZENDESK, PLATFORM_SHOPIFY, PLATFORM_TRELLO,
+			PLATFORM_DATADOG, PLATFORM_CLOUDFLARE, PLATFORM_VERCEL);
 
 	@Override
 	public String getName() {
