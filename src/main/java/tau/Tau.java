@@ -482,6 +482,10 @@ public final class Tau {
 	 * a launch in progress, so a quit mid-boot still ends with a clean store.
 	 */
 	private void launchVenueWith(AMap<AString, ACell> venueConfig, Runnable clearToShow) {
+		// A private agent stays here only while Ollama is: judge it at the address the venue is given.
+		convex.core.data.AString ollamaAt = convex.core.lang.RT.ensureString(
+			convex.core.lang.RT.getIn(venueConfig, "adapters", "langchain", "ollamaUrl"));
+		if (ollamaAt != null) tau.model.PrivateAgent.useOllamaUrl(ollamaAt.toString());
 		CountDownLatch done = new CountDownLatch(1);
 		launchThread = Thread.currentThread();
 		launching = done;
@@ -1296,6 +1300,8 @@ public final class Tau {
 				ACell report = ownerClient(v, id).run(MODELS_OP, Maps.empty()).get(30, TimeUnit.SECONDS);
 				served = Providers.served(report);
 				ollama = tau.model.PrivateAgent.Ollama.of(report);
+				// Where the venue itself finds Ollama, so "on this computer" is judged at the address it uses.
+				if (ollama != tau.model.PrivateAgent.Ollama.UNKNOWN) tau.model.PrivateAgent.useOllamaUrl(ollama.url());
 			} catch (Exception e) {
 				log.warn("Could not list the models the venue serves: {}", e.toString());
 			}

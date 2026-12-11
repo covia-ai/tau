@@ -147,7 +147,7 @@ public final class NewAgentPanel extends JPanel {
 		unrestricted.addActionListener(e -> updatePermissions());
 		add(unrestricted, "skip, gapbottom 8, hidemode 3");
 		add(model, "span 2, growx, wmin 0, hidemode 3");
-		add(localLabel, "aligny top, hidemode 3");
+		add(localLabel, "hidemode 3");
 		add(localModel, "growx, wmin 180, hidemode 3");
 		// In the form's own grid, so the guidance wraps at the field column's width.
 		add(guide, "growx, wmin 0, hidemode 3");
@@ -157,7 +157,16 @@ public final class NewAgentPanel extends JPanel {
 		refillInstructions();
 		updatePrivate();
 		updatePermissions();
-		setPreferredSize(new Dimension(500, getPreferredSize().height));
+	}
+
+	/**
+	 * Five hundred wide, and as tall as the form now is: wrapped text measures
+	 * its height at the width it was last laid out at, so the dialog is packed
+	 * twice, and again when the private template's rows come and go.
+	 */
+	@Override
+	public Dimension getPreferredSize() {
+		return new Dimension(com.formdev.flatlaf.util.UIScale.scale(500), super.getPreferredSize().height);
 	}
 
 	/** Shows the shared form in a modal dialog, returning null when cancelled. */
@@ -195,6 +204,8 @@ public final class NewAgentPanel extends JPanel {
 		try {
 			JDialog dialog = pane.createDialog(parent, "New agent");
 			dialog.setResizable(true);
+			dialog.validate();
+			dialog.pack();
 			dialog.setVisible(true);
 			dialog.dispose();
 			return pane.getValue() == create;
@@ -273,6 +284,9 @@ public final class NewAgentPanel extends JPanel {
 		if (ollama.usable()) for (String m : ollama.models()) localModel.addItem(m);
 		if (was != null && ollama.models().contains(was.toString())) localModel.setSelectedItem(was);
 		localLabel.setVisible(priv);
+		// Beside the model field, centred on it; over the guidance, on its first line.
+		if (getLayout() instanceof MigLayout mig) mig.setComponentConstraints(localLabel, ollama.usable() ? "hidemode 3"
+			: "aligny top, hidemode 3");
 		localModel.setVisible(priv && ollama.usable());
 		guide.setVisible(priv && !ollama.usable());
 		guidePanel.setVisible(guide.isVisible());
@@ -285,6 +299,10 @@ public final class NewAgentPanel extends JPanel {
 		for (Consumer<Boolean> c : List.copyOf(canCreate)) c.accept(can);
 		revalidate();
 		repaint();
+		// The open dialog fits the rows shown now, so nothing is cut off and no gap is left.
+		if (javax.swing.SwingUtilities.getWindowAncestor(this) instanceof JDialog d && d.isShowing()) {
+			javax.swing.SwingUtilities.invokeLater(d::pack);
+		}
 	}
 
 	/** What to do to make a private agent, in one sentence, when Ollama cannot serve one here; blank when it can. */

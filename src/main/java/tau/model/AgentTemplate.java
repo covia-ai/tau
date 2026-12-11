@@ -36,10 +36,9 @@ public enum AgentTemplate {
 		null),
 	PRIVATE("Private (stays on this computer)",
 		"Runs on a model on this computer and cannot reach the internet, tool servers, Claude Code or your other agents.",
-		"You are %s, a private assistant that runs entirely on the user's own computer, on a local model. You cannot "
-			+ "reach the internet, tool servers, Claude Code, stored keys or the user's other agents, and that is by "
-			+ "design: work with what the user gives you, their workspace and files, and your own notes. When a task "
-			+ "needs something you cannot reach, say so plainly.",
+		"You are %s, an assistant that runs entirely on the user's computer, with no internet, tool servers, keys "
+			+ "or other agents. Work from what the user gives you, their files and your notes; when a task needs more, "
+			+ "say so plainly.",
 		null);
 
 	private final String label;

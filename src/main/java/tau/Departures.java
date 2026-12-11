@@ -61,7 +61,10 @@ public final class Departures {
 		CLAUDE_CODE("Claude Code run"),
 		REMOTE_AGENT("Remote agent"),
 		VENUE("Another venue"),
-		MESSAGING("Message");
+		MESSAGING("Message"),
+		PAYMENT("Payment"),
+		/** An operation whose reach is not known here: listed with an unknown destination, never left out. */
+		OTHER("Other operation");
 
 		public final String label;
 
@@ -102,6 +105,11 @@ public final class Departures {
 		/** The operation a tool name stands for, or null. */
 		String toolOperation(String toolName);
 
+		/** Whether a tool name is the agent harness's own (offered with no operation behind it). */
+		default boolean harness(String toolName) {
+			return false;
+		}
+
 		/** Nothing to look up. */
 		Lookup NONE = new Lookup() {
 			@Override
@@ -119,6 +127,24 @@ public final class Departures {
 	/** The harness's own tools: they run inside the venue and reach nothing. */
 	private static final Set<String> HARNESS = Set.of("skill_load", "context_load", "context_unload", "more_tools",
 		"compact", "complete_task", "fail_task", "park_task", "pinned_context", "subgoal", "complete", "fail");
+
+	/**
+	 * The adapters whose operations run inside the venue on this computer:
+	 * the lattice, files, agents and their harness, Tau's own operations (gods'
+	 * bridges and envoys act through agents, whose calls are read from their
+	 * conversations), the Inbox, keys and signing. Every other adapter is
+	 * classified below or listed as {@link Kind#OTHER}; {@code PrivateAgentTest}
+	 * fails when the catalogue has an adapter in neither set, so a new one is decided on.
+	 */
+	public static final Set<String> LOCAL = Set.of("covia", "memory", "memory-recall", "file", "dlfs", "vault",
+		"archive", "hitl", "agent", "llmagent", "goaltree", "brightside", "tau", "job", "json", "jvm", "schema",
+		"skills", "asset", "auth", "crypto", "secret", "token", "ucan", "user", "venue", "preferences", "scheduler",
+		"room", "connections", "test", "privatescript");
+
+	/** The adapters that may send something off this computer, each classified by {@link #classify}. */
+	public static final Set<String> OUTBOUND = Set.of("http", "mcp", "claudecode", "langchain", "a2a", "remoteagent",
+		"grid", "speech", "oauth", "convex", "p2p", "treasury", "callable", "telegram", "discord", "slack", "whatsapp",
+		"moltbook");
 
 	private static final Map<String, String> MESSAGING = Map.of("telegram", "Telegram", "discord", "Discord",
 		"slack", "Slack", "whatsapp", "WhatsApp", "moltbook", "Moltbook");
@@ -141,10 +167,14 @@ public final class Departures {
 		if (op.startsWith("v/models/")) {
 			return model(op, null, text(input, "url"));
 		}
-		if (!op.startsWith("v/ops/")) return null;
+		// Covia's adapter form ("http:get") names the same operation as its path.
+		if (!op.contains("/") && op.indexOf(':') > 0) op = "v/ops/" + op.replace(':', '/');
+		// Anything else (an asset by hash, an operation under o/ or w/) may run on any adapter: shown, not hidden.
+		if (!op.startsWith("v/ops/")) return new Where(Kind.OTHER, UNKNOWN);
 		String rest = op.substring("v/ops/".length());
 		String adapter = rest.contains("/") ? rest.substring(0, rest.indexOf('/')) : rest;
 		String sub = rest.contains("/") ? rest.substring(rest.indexOf('/') + 1) : "";
+		if (LOCAL.contains(adapter)) return null;
 		switch (adapter) {
 			case "http": {
 				String url = text(input, "url");
@@ -155,7 +185,8 @@ public final class Departures {
 			case "mcp":
 				return switch (sub) {
 					case "tools-call", "tools-list", "add-server", "refresh" -> toolServer(first(text(input, "server"), text(input, "url")));
-					case "remove-server", "create-token", "add-tool" -> null;
+					case "remove-server", "add-tool", "create-token", "update-token", "delete-token", "get-token",
+						"list-tokens" -> null;
 					default -> sub.contains("/") ? toolServer(lookup.toolServerUrl(true, sub.substring(0, sub.indexOf('/')))) : null;
 				};
 			case "claudecode":
@@ -172,16 +203,21 @@ public final class Departures {
 				return new Where(Kind.VENUE, orUnknown(address(first(text(input, "venue"), text(input, "url")))));
 			case "speech":
 				// The engine may be on this computer or a provider's; which one is not in the step, so it is shown, not hidden.
-				return ("transcribe".equals(sub) || "speak".equals(sub) || "say".equals(sub))
-					? new Where(Kind.MODEL, UNKNOWN) : null;
+				return "engines".equals(sub) ? null : new Where(Kind.MODEL, UNKNOWN);
 			case "oauth":
 				// Completing a connection exchanges its code with the provider.
 				return "complete".equals(sub) ? new Where(Kind.WEB, orUnknown(text(input, "provider"))) : null;
-			case "sonnylabs":
-				return new Where(Kind.WEB, "SonnyLabs");
+			case "convex":
+				// Queries and transactions go to a Convex peer; keys, signing and encoding stay here.
+				return ("query".equals(sub) || "transact".equals(sub)) ? new Where(Kind.OTHER, UNKNOWN) : null;
+			case "p2p":
+				return "connect".equals(sub) ? new Where(Kind.VENUE, orUnknown(address(text(input, "peer")))) : null;
+			case "treasury":
+				return "pay".equals(sub) ? new Where(Kind.PAYMENT, UNKNOWN) : null;
 			default:
 				String service = MESSAGING.get(adapter);
-				return (service != null) ? new Where(Kind.MESSAGING, service) : null;
+				// An adapter not known here, or a callable (which runs another operation): shown, not hidden.
+				return (service != null) ? new Where(Kind.MESSAGING, service) : new Where(Kind.OTHER, UNKNOWN);
 		}
 	}
 
@@ -283,7 +319,7 @@ public final class Departures {
 				for (long k = 0; k < calls.count(); k++) {
 					ACell call = (ACell) calls.get(k);
 					String name = text(call, "name");
-					if (name == null || HARNESS.contains(name)) continue;
+					if (name == null || HARNESS.contains(name) || (!"invoke_tool".equals(name) && tools.harness(name))) continue;
 					String result = results.get(text(call, "id"));
 					if (result != null && result.contains("Capability denied")) continue;
 					ACell args = arguments(RT.getIn(call, "arguments"));
@@ -297,8 +333,10 @@ public final class Departures {
 						op = name.contains("/") ? name : tools.toolOperation(name);
 						input = args;
 					}
-					Where where = classify(op, input, lookup);
-					if (where != null) out.add(new Step(ts, agentId, where.kind(), where.destination(), op, null));
+					// A tool name that maps to no operation is still a call that may have left: shown, not hidden.
+					Where where = (op == null) ? new Where(Kind.OTHER, UNKNOWN) : classify(op, input, lookup);
+					if (where != null) out.add(new Step(ts, agentId, where.kind(), where.destination(),
+						(op != null) ? op : name, null));
 				}
 			}
 		}
@@ -329,6 +367,7 @@ public final class Departures {
 	/** The session's own map of tool names to operations, ahead of {@code lookup}'s. */
 	private static Lookup withToolIndex(ACell session, Lookup lookup) {
 		Map<String, String> index = new HashMap<>();
+		Set<String> harness = new java.util.HashSet<>();
 		if (RT.getIn(session, "frames") instanceof AVector<?> frames) {
 			for (long i = 0; i < frames.count(); i++) {
 				if (!(RT.getIn((ACell) frames.get(i), "renderedContext", "toolIndex") instanceof AMap<?, ?> m)) continue;
@@ -336,6 +375,7 @@ public final class Departures {
 					MapEntry<?, ?> e = m.entryAt(j);
 					String op = text((ACell) e.getValue(), "operation");
 					if (op != null) index.putIfAbsent(e.getKey().toString(), op);
+					else harness.add(e.getKey().toString());
 				}
 			}
 		}
@@ -344,6 +384,11 @@ public final class Departures {
 			@Override
 			public String toolServerUrl(boolean venue, String name) {
 				return base.toolServerUrl(venue, name);
+			}
+
+			@Override
+			public boolean harness(String toolName) {
+				return harness.contains(toolName) && !index.containsKey(toolName);
 			}
 
 			@Override

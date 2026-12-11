@@ -17,8 +17,9 @@ as it is; the limits at the end are part of the answer.
 - **Files.** File operations read and write the folders you have given
   agents, on this computer.
 - **Ollama models.** A model served by Ollama at a loopback address runs on
-  this computer. The venue finds Ollama at `OLLAMA_BASE_URL` when that is set,
-  otherwise at `http://localhost:11434`.
+  this computer. The venue finds Ollama at `venue.adapters.langchain.ollamaUrl`
+  in `config.json` when that is set, else at `OLLAMA_BASE_URL`, else at
+  `http://localhost:11434`.
 
 ## What leaves, and when
 
@@ -32,13 +33,22 @@ that do:
 | A tool server call (`mcp`) | the tool's input | the server you added |
 | A Claude Code run | the prompt, and whatever Claude Code then reads | Claude Code runs here and calls its own model provider |
 | A remote agent or another venue (`a2a`, `remoteagent`, `grid`) | the request | that agent or venue |
-| A message (Telegram, Discord, Slack, WhatsApp, Moltbook) | the message | that service |
+| A message (Telegram, Discord, Moltbook) | the message | that service |
 | Speech to text or text to speech | the audio or text | the speech engine, which may be on this computer or a provider's |
+| A payment (`treasury`) | the payment | the rail it is paid on |
+| A Convex query or transaction, or joining a peer (`convex`, `p2p`) | the query, transaction or connection | the Convex peer |
+| Any other operation the venue does not run itself, a callable among them | whatever that operation sends | listed as unknown |
 
-Tau itself, outside any agent, reaches the plan service only when you have
-linked a plan, and then sends only the identity it signs as
-(`tau.plan.PlanClient`). A Discord bot you set up keeps its own connection to
-Discord and sends its replies there.
+Tau itself, outside any agent:
+
+- reaches the plan service when you start a plan sign-up or have linked a
+  plan, signing as your identity; it sends no messages or files
+  (`tau.plan.PlanClient`);
+- reaches Moltbook when you register or check a Moltbook account in Settings;
+- keeps a Discord bot you set up in Settings connected to Discord, which
+  sends its replies there.
+
+Its other connections are to its own venue on this computer.
 
 ## Making a private agent
 
@@ -79,7 +89,8 @@ with its time, agent, destination and kind:
   string, headers or body;
 - a tool server call shows the server's host;
 - a Claude Code run shows "Claude Code (its own model provider)";
-- a remote agent, another venue or a message shows where it went.
+- a remote agent, another venue or a message shows where it went;
+- an operation Tau does not know as staying here shows as "Other operation".
 
 A step whose destination cannot be read shows **Unknown destination**; it is
 never left out. A call an agent's permissions refused sent nothing and is not
@@ -99,15 +110,22 @@ gods' conversations are included, since they act for you.
 - **The model is not noted on each call.** A model call is listed with the
   agent's model as it is set now, so an agent whose model was changed shows
   its earlier calls under the new one. The Record says so above the table.
-- **Some sends are not listed.** The plan service and a Discord bot's
-  replies are not in the records read. An operation Tau does not recognise,
-  such as one an operator configures on the venue (Python, SQL, Kubernetes),
-  is treated as staying here (`tau.Departures.classify`).
+- **Some sends are not listed.** What Tau itself sends (above) and a bot's
+  replies are not in the records read.
+- **Some listed steps sent nothing.** A call that was stopped before sending,
+  for example a Claude Code run for a project that does not exist, is still
+  listed. A call refused by an agent's permissions, or a web call to this
+  computer or the local network, which the venue refuses, is not.
+- **What reads from outside is not here.** Access tokens, connected tools,
+  envoys and remote agents read the venue from outside; this list covers
+  what leaves, not what is read in. The Access settings list who holds a way in.
+- **The hour strip counts jobs.** Choosing an hour narrows the list of steps,
+  but the strip's bars count the jobs of every kind.
 - **A private agent is private in what it sends, not in what it holds.**
   Your other agents that may read your agents' records, the main assistant
   among them, can read its conversations and notes, and can ask it things;
   what they read or are told is then theirs, and goes to their models.
 - **Ollama is trusted as configured.** A private agent stays here only while
-  Ollama answers at a loopback address; Tau checks the address, not what
-  Ollama does with it.
+  Ollama's address, as the venue is given it, is a loopback one; Tau checks
+  the address, not what Ollama does with it.
 - **The list is the latest 500 steps.**

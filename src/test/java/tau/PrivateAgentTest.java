@@ -48,6 +48,7 @@ import tau.model.PrivateAgent;
  * ends it. Its own venue, so the scripted model never joins the catalogue
  * other tests share.
  */
+@org.junit.jupiter.api.parallel.ResourceLock(value = "tau.model.PrivateAgent.ollamaUrl", mode = org.junit.jupiter.api.parallel.ResourceAccessMode.READ)
 class PrivateAgentTest {
 
 	@org.junit.jupiter.api.io.TempDir
@@ -69,6 +70,52 @@ class PrivateAgentTest {
 
 	/** The adapters whose operations a private agent's caps may cover: none of them sends anything off this computer. */
 	private static final java.util.Set<String> LOCAL_ADAPTERS = java.util.Set.of("covia", "memory", "file", "hitl", "brightside");
+
+	@Test
+	void everyCataloguedAdapterIsDecidedForTheRecord() {
+		// "Left this computer" lists a step by its adapter: one in neither set would be shown as unknown,
+		// so a new adapter fails here until it is classified or found to stay on this computer.
+		List<String[]> ops = new ArrayList<>();
+		collect(venue.resolve(venue.did(), "v/ops"), "v/ops/", ops);
+		java.util.Set<String> undecided = new java.util.TreeSet<>();
+		for (String[] op : ops) {
+			if (!Departures.LOCAL.contains(op[1]) && !Departures.OUTBOUND.contains(op[1])) undecided.add(op[1]);
+		}
+		assertEquals(java.util.Set.of(), undecided);
+		for (String[] op : ops) {
+			String adapter = op[0].substring("v/ops/".length()).split("/")[0];
+			if (Departures.LOCAL.contains(adapter)) assertEquals(null, Departures.classify(op[0], Maps.empty(), null), op[0]);
+		}
+		for (String out : List.of("v/ops/http/get", "v/ops/mcp/tools-call", "v/ops/claudecode/run", "v/ops/a2a/send",
+			"v/ops/grid/run", "v/ops/remoteagent/request", "v/ops/telegram/send", "v/ops/discord/send",
+			"v/ops/moltbook/create-post", "v/ops/speech/transcribe", "v/ops/convex/transact", "v/ops/callable/call",
+			"v/ops/treasury/pay", "v/ops/langchain/anthropic")) {
+			assertNotNull(Departures.classify(out, Maps.of("url", "https://example.com/"), null), out);
+		}
+	}
+
+	@Test
+	void aToolCalledByItsOwnNameIsReadThroughTheSessionsToolIndex() throws Exception {
+		AString owner = owner("private-named");
+		ChatSession general = session(owner, "general", FetchingModel.OPERATION)
+			.withCaps(AgentPermissions.caps(AgentTemplate.GENERAL));
+		general.send("Hello.");
+		// Offer Claude Code's run as a tool of its own, as a loaded skill would.
+		AMap<AString, ACell> config = RT.ensureMap(RT.getIn(venue.agentRecord(owner.toString(), "general"), "config"));
+		AVector<ACell> tools = RT.ensureVector(config.get(Strings.create("tools")));
+		update(owner, "general", config.assoc(Strings.create("tools"), tools.conj(Strings.create("v/ops/claudecode/run"))));
+		general.send(FetchingModel.NAMED_ASK);
+		String named = FetchingModel.lastNamed;
+		assertNotNull(named, "the model was offered Claude Code's run by a name of its own");
+		assertFalse(named.contains("/"), named);
+		assertFalse(toolResult(owner, "general", FetchingModel.NAMED_ID).contains("Capability denied"));
+
+		List<Departures.Step> steps = Tau.departures(venue, owner.toString(), false);
+		assertTrue(steps.stream().anyMatch(s -> "general".equals(s.agent()) && s.kind() == Departures.Kind.CLAUDE_CODE
+			&& "v/ops/claudecode/run".equals(s.operation())), "called as " + named + ": " + steps);
+		assertTrue(steps.stream().noneMatch(s -> s.kind() == Departures.Kind.OTHER),
+			"the harness's own tools and the default ones are not listed: " + steps);
+	}
 
 	@Test
 	void itsCapsCoverNoOperationThatLeavesThisComputer() {
@@ -220,6 +267,10 @@ class PrivateAgentTest {
 		static final String SKILL_ID = "private-skill";
 		static final String CODE_ASK = "Ask Claude Code to look.";
 		static final String CODE_ID = "private-code";
+		static final String NAMED_ASK = "Run Claude Code by its tool name.";
+		static final String NAMED_ID = "private-named";
+		/** The name the model last called Claude Code's run by. */
+		static volatile String lastNamed;
 
 		@Override
 		public String getName() {
@@ -250,13 +301,24 @@ class PrivateAgentTest {
 				if ("user".equals(role)) {
 					lastUser = String.valueOf(RT.getIn(m, "content"));
 					answered = false;
-				} else if ("tool".equals(role) && (FETCH_ID.equals(id) || SKILL_ID.equals(id) || CODE_ID.equals(id))) {
+				} else if ("tool".equals(role) && (FETCH_ID.equals(id) || SKILL_ID.equals(id) || CODE_ID.equals(id) || NAMED_ID.equals(id))) {
 					answered = true;
 				}
 			}
 			if (!answered && lastUser != null && lastUser.contains(ASK)) {
 				return CompletableFuture.completedFuture(call(FETCH_ID, "invoke_tool",
 					"{\"name\":\"v/ops/http/get\",\"input\":{\"url\":\"http://127.0.0.1:9/\"}}"));
+			}
+			if (!answered && lastUser != null && lastUser.contains(NAMED_ASK)) {
+				AVector<?> offered = (RT.getIn(input, "tools") instanceof AVector<?> v) ? v : Vectors.empty();
+				for (long i = 0; i < offered.count(); i++) {
+					String name = String.valueOf(RT.getIn((ACell) offered.get(i), "name"));
+					if (name.contains("claudecode") && name.contains("run")) lastNamed = name;
+				}
+				if (lastNamed != null) {
+					return CompletableFuture.completedFuture(call(NAMED_ID, lastNamed,
+						"{\"project\":\"no-such-project\",\"prompt\":\"look\"}"));
+				}
 			}
 			if (!answered && lastUser != null && lastUser.contains(CODE_ASK)) {
 				// No such project: refused by Claude Code's adapter before anything runs, so the test reaches nothing.

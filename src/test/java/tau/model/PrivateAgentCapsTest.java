@@ -24,6 +24,7 @@ import convex.core.lang.RT;
  * Unrestricted even when asked for. Its chip state follows its record: made
  * from the template, within its caps and on a local model.
  */
+@org.junit.jupiter.api.parallel.ResourceLock(value = "tau.model.PrivateAgent.ollamaUrl", mode = org.junit.jupiter.api.parallel.ResourceAccessMode.READ)
 class PrivateAgentCapsTest {
 
 	/** Abilities a private agent must never hold, on any resource. */
@@ -134,5 +135,20 @@ class PrivateAgentCapsTest {
 			"ready", CVMBool.TRUE, "installedModels", Vectors.of("qwen3:8b"))));
 		assertFalse(PrivateAgent.Ollama.of(elsewhere).usable(), "Ollama on another computer is not private");
 		assertFalse(PrivateAgent.Ollama.of(null).usable());
+	}
+
+	@Test
+	@org.junit.jupiter.api.parallel.ResourceLock(value = "tau.model.PrivateAgent.ollamaUrl",
+		mode = org.junit.jupiter.api.parallel.ResourceAccessMode.READ_WRITE)
+	void ollamaIsJudgedAtTheAddressTheVenueUses() {
+		try {
+			PrivateAgent.useOllamaUrl("http://gpu-box.lan:11434");
+			org.junit.jupiter.api.Assertions.assertFalse(PrivateAgent.localModel("v/models/ollama/qwen3:8b"),
+				"Ollama set to another computer in the venue's config is not local");
+			PrivateAgent.useOllamaUrl("http://127.0.0.1:11434");
+			org.junit.jupiter.api.Assertions.assertTrue(PrivateAgent.localModel("v/models/ollama/qwen3:8b"));
+		} finally {
+			PrivateAgent.useOllamaUrl(null);
+		}
 	}
 }

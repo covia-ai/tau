@@ -130,8 +130,22 @@ public final class PrivateAgent {
 	 * {@code adapters.langchain.ollamaUrl}, so this is the address it uses.
 	 */
 	public static String ollamaUrl() {
+		String set = configured;
+		if (set != null) return set;
 		String env = System.getenv("OLLAMA_BASE_URL");
 		return (env != null && !env.isBlank()) ? env.trim() : OLLAMA_DEFAULT_URL;
+	}
+
+	/** The venue's own Ollama address, when it has one: config.json's venue.adapters.langchain.ollamaUrl, or what it reports. */
+	private static volatile String configured;
+
+	/**
+	 * Uses {@code url} as Ollama's address from now on, as the venue does: set
+	 * from the venue's config at launch and from its model report. Blank or
+	 * null leaves the environment's, or the default, in place.
+	 */
+	public static void useOllamaUrl(String url) {
+		configured = (url == null || url.isBlank()) ? null : url.trim();
 	}
 
 	/** Whether {@code url}'s host is this computer: localhost or a loopback address. */

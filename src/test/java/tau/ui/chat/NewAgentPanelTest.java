@@ -21,6 +21,7 @@ import tau.ui.ReadsLook;
  * Create, with guidance shown, while Ollama has none here.
  */
 @ReadsLook
+@org.junit.jupiter.api.parallel.ResourceLock(value = "tau.model.PrivateAgent.ollamaUrl", mode = org.junit.jupiter.api.parallel.ResourceAccessMode.READ)
 class NewAgentPanelTest {
 
 	@Test

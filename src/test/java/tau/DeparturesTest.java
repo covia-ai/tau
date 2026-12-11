@@ -21,6 +21,7 @@ import tau.model.PrivateAgent;
  * or users, an unreadable address shown as unknown, and the export's fields
  * derived, never the record's input.
  */
+@org.junit.jupiter.api.parallel.ResourceLock(value = "tau.model.PrivateAgent.ollamaUrl", mode = org.junit.jupiter.api.parallel.ResourceAccessMode.READ)
 class DeparturesTest {
 
 	private static final Departures.Lookup SERVERS = new Departures.Lookup() {
