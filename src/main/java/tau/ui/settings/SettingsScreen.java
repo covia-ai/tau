@@ -191,7 +191,8 @@ public final class SettingsScreen extends JPanel {
 			case TREASURY -> "treasury plan free paid payments money njord limits billing";
 			case GENERAL -> "general lock quit startup sign in tray voice read aloud data store compact dashboard logs about";
 			case THEME -> "theme dark light system accent colour density layout sidebar bottom bar motion animation reduce";
-			case INTEGRATIONS -> "connections integrations platforms tokens discord moltbook claude code " + platformNames();
+			case INTEGRATIONS -> "connections integrations platforms tokens discord moltbook claude code web reading trusted sites "
+				+ platformNames();
 			case SCHEDULE -> "schedule timer remind repeat later";
 			case FEEDBACK -> "skill feedback backlog misses problems improvement loop diagnostics";
 			case JOBS -> "jobs tasks running record";

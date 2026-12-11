@@ -22,6 +22,7 @@ hand-edited file and its comments stay intact.
 |---|---|
 | `~/.tau/config.json` | Settings (JSON5 — comments allowed). Hand-edited. |
 | `~/.tau/file-roots.json` | Folder access overrides saved from the Files screen; applied over configured roots at once and at each launch. |
+| `~/.tau/trusted-sites.json` | Trusted sites added or removed on *Settings → Connections → Web reading*; applied over `config.json`'s list at once and at each launch. |
 | `~/.tau/venue.etch` | The encrypted lattice store: conversations, memory, skills, agent state and personal drives. |
 | `~/.tau/venue.etch.unclean-<stamp>` | The store as it was before a launch-time repair ([LAUNCH.md](LAUNCH.md)); remove it once the repaired store has proved itself, under [Data store space](#data-store-space). |
 | `~/.tau/venue.etch.compact` | Present when compaction is asked for; the next launch compacts the store and removes it ([Data store space](#data-store-space)). |
@@ -438,8 +439,9 @@ removing the kept files, to the owner first.
 ## Reading the web
 
 Tau's web reading ([SKILLS.md](SKILLS.md#reading-the-web)) takes three optional
-settings under `venue.adapters.tauweb`; there is no Settings screen for them.
-Search itself is set up by adding a Tavily or Exa key on the Connections
+settings under `venue.adapters.tauweb`. The trusted sites are also on
+*Settings → Connections → Web reading* ([CONNECTIONS.md](CONNECTIONS.md#web-reading)),
+and search itself is set up by adding a Tavily or Exa key on the Connections
 screen ([CONNECTIONS.md](CONNECTIONS.md#web-search)).
 
 ```json
@@ -456,7 +458,13 @@ screen ([CONNECTIONS.md](CONNECTIONS.md#web-search)).
 
 - `trustedSites`: sites a chat may open without asking even after it has used
   your private data. An entry without a port covers its subdomains too; a
-  long or encoded address still asks. None by default.
+  long or encoded address still asks. None by default. This is the list the
+  Web reading tab shows and changes: a site added or removed there is kept in
+  `trusted-sites.json` beside this file, which is left as written, and
+  applies at once. The list in force is this one, less the sites removed on
+  screen, plus those added there; a hand edit here shows on the tab after the
+  next start. If `trusted-sites.json` can't be read, no site is trusted until
+  it is fixed or removed.
 - `searchUrl`: the address a search is sent to when no search provider key is
   connected, with `{query}` where the words go (encoded). It should return
   HTML or an RSS or Atom feed. None by default.
@@ -464,7 +472,9 @@ screen ([CONNECTIONS.md](CONNECTIONS.md#web-search)).
   both are connected. Tavily by default.
 
 With no provider key and no `searchUrl`, search says it isn't set up. The
-settings are read when Tau starts.
+settings in `config.json` are read when Tau starts; changing the adapter's
+configuration while Tau runs does not change the trusted sites, which only
+the Web reading tab does.
 
 ## Connections
 
