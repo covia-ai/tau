@@ -455,6 +455,9 @@ the web through Tau ([SKILLS.md](SKILLS.md#reading-the-web)).
   private data (a long or encoded address still asks). *Add site…* takes a
   site name alone, such as `docs.python.org`: no scheme, path, user name,
   password, wildcard, port or IP address. An entry covers its subdomains.
+  A name many unrelated sites share, such as a country's `co.uk` or a hosting
+  service's `github.io`, is refused, here and in `config.json`, in favour of
+  the exact site (`yourname.github.io`).
   *Remove* asks first. It is the same list as `trustedSites` in `config.json`
   ([CONFIGURATION.md](CONFIGURATION.md#reading-the-web)); a change made here
   applies to the next request, with no restart.

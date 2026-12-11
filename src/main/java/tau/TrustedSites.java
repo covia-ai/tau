@@ -57,6 +57,29 @@ public final class TrustedSites {
 	public static final String IP = "Use the site's name, not an IP address.";
 	public static final String SHORT = "Type the full site name, such as docs.python.org.";
 	public static final String INVALID = "That isn't a site name Tau can use.";
+	/** The refusal of a name many unrelated sites share: {@code %1$s} the entry, {@code %2$s} an example. */
+	static final String SHARED = "%1$s is shared by many sites run by different people. Add the exact site instead, for example %2$s.";
+
+	/**
+	 * Hosting services whose subdomains belong to different people: trusting
+	 * one of these names, with its subdomains, would let anybody's page there
+	 * receive a private chat's data without asking. Refused as the entry
+	 * itself; a site under one ({@code yourname.github.io}) is fine, and covers
+	 * only itself and its own subdomains. Deliberately short and built in:
+	 * the common shared hosts, not the whole public suffix list.
+	 */
+	static final Set<String> SHARED_HOSTS = Set.of("github.io", "gitlab.io", "vercel.app", "netlify.app", "pages.dev",
+		"workers.dev", "web.app", "firebaseapp.com", "appspot.com", "herokuapp.com", "onrender.com", "fly.dev", "glitch.me",
+		"blogspot.com", "wordpress.com", "cloudfront.net", "azurewebsites.net", "s3.amazonaws.com", "amazonaws.com", "r2.dev",
+		"ngrok.io", "ngrok-free.app", "trycloudflare.com", "replit.app", "repl.co", "surge.sh", "now.sh");
+
+	/**
+	 * A country's registry suffix: a common second level under a two-letter
+	 * country domain ({@code co.uk}, {@code com.au}, {@code ac.jp}), under which
+	 * unrelated organisations register their own names.
+	 */
+	private static final java.util.regex.Pattern COUNTRY_SUFFIX =
+		java.util.regex.Pattern.compile("(co|com|org|net|gov|ac|edu|ltd|plc|nhs|sch|me|or)\\.[a-z]{2}");
 
 	private final Path home;
 	private final List<String> configured;
@@ -103,7 +126,43 @@ public final class TrustedSites {
 		// 127.0.0.1, 2130706433, 0x7f.1: a number in any form the resolver reads as an address.
 		if (numeric || labels[labels.length - 1].matches("[0-9]+|0x[0-9a-f]*")) return IP;
 		if (labels.length < 2) return SHORT;
+		return shared(ascii);
+	}
+
+	/**
+	 * Why {@code host} (lower case, ASCII) is too broad to trust, or null: a
+	 * country's registry suffix or a shared hosting service, whose subdomains
+	 * are run by different people.
+	 */
+	static String shared(String host) {
+		if (SHARED_HOSTS.contains(host)) return SHARED.formatted(host, "yourname." + host);
+		if (COUNTRY_SUFFIX.matcher(host).matches()) return SHARED.formatted(host, "docs.example." + host);
 		return null;
+	}
+
+	/**
+	 * Why a listed entry (as config.json or the file beside it holds it, which
+	 * may carry a scheme, a port or a leading {@code *.}) is too broad to trust,
+	 * or null.
+	 */
+	static String sharedEntry(String entry) {
+		String h = entry.strip().toLowerCase(Locale.ROOT);
+		int scheme = h.indexOf("://");
+		if (scheme >= 0) h = h.substring(scheme + 3);
+		for (char end : new char[] {'/', '?', '#'}) {
+			int i = h.indexOf(end);
+			if (i >= 0) h = h.substring(0, i);
+		}
+		h = h.substring(h.lastIndexOf('@') + 1);
+		if (!h.startsWith("[") && h.indexOf(':') >= 0 && h.indexOf(':') == h.lastIndexOf(':')) h = h.substring(0, h.indexOf(':'));
+		while (h.startsWith("*.") || h.startsWith(".")) h = h.substring(h.startsWith("*.") ? 2 : 1);
+		if (h.endsWith(".")) h = h.substring(0, h.length() - 1);
+		try {
+			h = IDN.toASCII(h, IDN.ALLOW_UNASSIGNED).toLowerCase(Locale.ROOT);
+		} catch (IllegalArgumentException e) {
+			return null;
+		}
+		return shared(h);
 	}
 
 	/** {@code typed} as the list keeps it: lower case, in ASCII, with no trailing dot. Call after {@link #problem}. */
@@ -154,17 +213,28 @@ public final class TrustedSites {
 	/**
 	 * {@code venueConfig} with the list in force as
 	 * {@code adapters.tauweb.trustedSites}, for the venue's launch. A file Tau
-	 * can't read trusts nothing rather than guessing, so every site asks.
+	 * can't read trusts nothing rather than guessing, so every site asks; an
+	 * entry naming a shared suffix or host ({@link #shared}) is dropped with a
+	 * warning, wherever it is listed.
 	 */
 	public static AMap<AString, ACell> apply(AMap<AString, ACell> venueConfig, Path home) {
-		if (home == null || Files.notExists(home.resolve(FILE))) return venueConfig;
+		List<String> written = listOf(venueConfig);
+		boolean changes = home != null && Files.exists(home.resolve(FILE));
 		List<String> sites;
 		try {
-			sites = effective(listOf(venueConfig), read(home));
+			sites = changes ? merged(written, read(home)) : written;
 		} catch (IOException | RuntimeException e) {
 			log.warn("Couldn't read {}, so no site is trusted this run: {}", home.resolve(FILE), e.getMessage());
 			sites = List.of();
 		}
+		List<String> kept = new ArrayList<>();
+		for (String site : sites) {
+			String why = sharedEntry(site);
+			if (why == null) kept.add(site);
+			else log.warn("Not trusting {}, so a private chat asks before opening it: {}", site, why);
+		}
+		if (!changes && kept.size() == written.size()) return venueConfig;
+		sites = kept;
 		AMap<AString, ACell> adapters = RT.ensureMap(venueConfig.get(Config.ADAPTERS));
 		if (adapters == null) adapters = Maps.empty();
 		AMap<AString, ACell> web = RT.ensureMap(adapters.get(Strings.create(WebGateway.NAME)));
@@ -183,7 +253,14 @@ public final class TrustedSites {
 		static final Changes NONE = new Changes(List.of(), List.of());
 	}
 
+	/** The list in force, less any entry too broad to trust (dropped quietly here; {@link #apply} says so at launch). */
 	private static List<String> effective(List<String> configured, Changes c) {
+		List<String> out = new ArrayList<>();
+		for (String s : merged(configured, c)) if (sharedEntry(s) == null) out.add(s);
+		return List.copyOf(out);
+	}
+
+	private static List<String> merged(List<String> configured, Changes c) {
 		Set<String> out = new LinkedHashSet<>();
 		for (String s : configured) if (!c.removed().contains(s)) out.add(s);
 		out.addAll(c.added());

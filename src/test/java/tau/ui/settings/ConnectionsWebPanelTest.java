@@ -72,7 +72,7 @@ class ConnectionsWebPanelTest {
 	void addSiteGoesToTheAppOnlyForASiteName() throws Exception {
 		ConnectionsWebPanel panel = loaded();
 		for (String bad : List.of("https://docs.python.org/3/", "docs.python.org:8080", "*.python.org", "127.0.0.1",
-			"me:secret@docs.python.org", "localhost")) {
+			"me:secret@docs.python.org", "localhost", "co.uk", "github.io")) {
 			await(panel.addNow(bad));
 			assertEquals(TrustedSites.problem(bad), panel.noteText(), bad);
 		}

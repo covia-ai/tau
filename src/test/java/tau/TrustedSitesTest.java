@@ -1,6 +1,7 @@
 package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -105,6 +106,55 @@ class TrustedSitesTest {
 			launched = TrustedSites.apply(venue("en.wikipedia.org"), home);
 		}
 		assertEquals("[]", JSON.toString(RT.getIn(launched, Config.ADAPTERS, WebGateway.NAME, "trustedSites")));
+	}
+
+	@Test
+	void namesSharedByManyUnrelatedSitesAreRefusedOnScreen() {
+		assertEquals("co.uk is shared by many sites run by different people. Add the exact site instead, for example docs.example.co.uk.",
+			TrustedSites.problem("co.uk"));
+		assertEquals("github.io is shared by many sites run by different people. Add the exact site instead, for example yourname.github.io.",
+			TrustedSites.problem("GitHub.io"));
+		for (String broad : List.of("com.au", "org.uk", "ac.jp", "nhs.uk", "vercel.app", "s3.amazonaws.com", "amazonaws.com",
+			"pages.dev", "ngrok-free.app", "blogspot.com", "trycloudflare.com")) {
+			String why = TrustedSites.problem(broad);
+			assertTrue(why != null && why.startsWith(broad + " is shared by many sites"), broad + ": " + why);
+			assertFalse(why.contains("\u2014"), "no em dash");
+		}
+		for (String ok : List.of("bbc.co.uk", "myname.github.io", "docs.myname.github.io", "abc.com.au", "github.com",
+			"my-app.vercel.app")) {
+			assertNull(TrustedSites.problem(ok), ok);
+		}
+	}
+
+	@Test
+	void aSiteUnderASharedHostCoversOnlyItselfAndItsOwnSubdomains() {
+		List<String> list = List.of("myname.github.io");
+		assertTrue(WebRules.trusted("myname.github.io", list));
+		assertTrue(WebRules.trusted("docs.myname.github.io", list));
+		assertFalse(WebRules.trusted("other.github.io", list));
+		assertFalse(WebRules.trusted("github.io", list));
+		assertTrue(WebRules.trusted("www.bbc.co.uk", List.of("bbc.co.uk")));
+		assertFalse(WebRules.trusted("evil.co.uk", List.of("bbc.co.uk")));
+	}
+
+	@Test
+	void aSharedNameInConfigJsonOrTheFileBesideItIsDroppedWithAWarning() throws Exception {
+		AMap<AString, ACell> configured = venue("en.wikipedia.org", "co.uk", "https://github.io/", "*.vercel.app", "bbc.co.uk");
+		AMap<AString, ACell> launched;
+		try (ExpectedLogs.Scope quiet = ExpectedLogs.warn(TrustedSites.class, "Not trusting")) {
+			launched = TrustedSites.apply(configured, home);
+		}
+		assertEquals("[\"en.wikipedia.org\",\"bbc.co.uk\"]",
+			JSON.toString(RT.getIn(launched, Config.ADAPTERS, WebGateway.NAME, "trustedSites")));
+		assertEquals(List.of("en.wikipedia.org", "bbc.co.uk"), new TrustedSites(home, configured).list(), "nor shown on screen");
+
+		// A hand edit to the file beside config.json is checked the same way.
+		Files.writeString(home.resolve(TrustedSites.FILE), "{\"added\":[\"netlify.app\",\"myname.github.io\"],\"removed\":[]}");
+		try (ExpectedLogs.Scope quiet = ExpectedLogs.warn(TrustedSites.class, "Not trusting")) {
+			launched = TrustedSites.apply(venue("en.wikipedia.org"), home);
+		}
+		assertEquals("[\"en.wikipedia.org\",\"myname.github.io\"]",
+			JSON.toString(RT.getIn(launched, Config.ADAPTERS, WebGateway.NAME, "trustedSites")));
 	}
 
 	private static AMap<AString, ACell> venue(String... sites) {

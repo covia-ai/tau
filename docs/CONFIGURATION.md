@@ -464,7 +464,8 @@ screen ([CONNECTIONS.md](CONNECTIONS.md#web-search)).
   applies at once. The list in force is this one, less the sites removed on
   screen, plus those added there; a hand edit here shows on the tab after the
   next start. If `trusted-sites.json` can't be read, no site is trusted until
-  it is fixed or removed.
+  it is fixed or removed. An entry many unrelated sites share (`co.uk`,
+  `github.io`) is dropped with a warning in the log.
 - `searchUrl`: the address a search is sent to when no search provider key is
   connected, with `{query}` where the words go (encoded). It should return
   HTML or an RSS or Atom feed. None by default.
