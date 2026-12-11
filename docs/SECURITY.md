@@ -368,7 +368,13 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   Singapore NRIC or FIN with its check letter, a US social security number
   written ddd-dd-dddd, a UK National Insurance number) stops the message until
   the owner chooses to send it anyway, remove it, or, when they have a private
-  agent that keeps its work on this computer, ask that agent instead.
+  agent that keeps its work on this computer, ask that agent instead. The
+  agent offered is one other than the chat on screen whose record is still
+  private (`PrivateAgent.state`); of several, the one used last, else the
+  first by name. Choosing it switches the chat to that agent's latest
+  conversation and sends the message there as the owner's, only once that
+  chat is bound (`PrivateHandoff`); it never reaches the agent the owner was
+  talking to, and a switch that fails or lands elsewhere sends nothing.
   Detection is by form and checksum only, so it misses what is written
   differently; it is a guard against accidents, not a filter.
 

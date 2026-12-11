@@ -1257,6 +1257,16 @@ public final class ChatPanel extends JPanel {
 	}
 
 	/** Sends {@code text} as the user's next message. */
+	/**
+	 * Sends {@code text} as the owner's next message in the chat on screen,
+	 * without the checks the composer makes: the owner already chose to send it
+	 * here, from the check-before-you-send card of another chat.
+	 */
+	public void sendAsOwner(String text) {
+		if (text == null || text.isBlank() || session == null) return;
+		deliver(text);
+	}
+
 	private void deliver(String text) {
 		deliver(text, Strings.create(text));
 	}
