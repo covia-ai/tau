@@ -96,8 +96,95 @@ in `w/memory` it shares with their other agents. Each turn, the read-only
 
 An agent has no independent identity key. It acts within its configured
 capabilities and its owner's authority, which may include using that owner's
-credentials. Tau's default owner agent has unrestricted caps within that
-authority; loading skills does not narrow it.
+credentials. Tau's default owner agent holds the scoped assistant set on a new
+install (below); loading skills neither narrows nor widens it.
+
+### What an agent may do
+
+An agent made in the New agent dialog starts with its template's caps
+(`AgentPermissions`), not Unrestricted. Every one may run operations (each
+still checks what it touches), read the workspace, the file roots and its jobs,
+keep its own notes and the shared memory, load skills, and ask the owner
+through the Inbox. Personal assistant adds writes and deletes in the workspace
+and the file roots, and handing work to the owner's other agents; Research
+adds workspace writes; Software development adds file-root writes and deletes
+and workspace writes; Writing & editing adds workspace writes and deletes;
+Blank slate adds nothing; Private takes away (below). Every write and delete grant is gated by
+`v/ops/tau/confirm-change` ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)).
+
+Reaching the internet takes an `outbound` grant (`outbound/http` on the
+owner's `outbound`) besides the right to run `http:get` and `http:post`. No
+template holds one. The main assistant gets one per connected platform, bound
+with `nb.url` to that platform's address, beside the use of that platform's
+keys bound the same way ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)).
+The venue's address policy keeps every agent off this computer and the local
+network regardless.
+
+Public web pages and searches need no `outbound` grant: they go through Tau's
+own `v/ops/tau/fetch` and `v/ops/tau/search`, which hold no key for any agent and ask the
+owner first once a chat has used private data
+([SKILLS.md](SKILLS.md#reading-the-web)). Running operations covers them for
+every template, the Research template and the main assistant among them. The
+private agent's set does not name them, and the gateway refuses it, the gods
+and the venue's own agents besides.
+
+**Private (stays on this computer)** goes further: it scopes `invoke` as
+well (`PrivateAgent.CAPS`), so no grant added later reaches the internet: it names
+the workspace, memory, file and Inbox operations and Tau's context load and
+change gate, and nothing else, so `http`, `mcp`, `a2a`, `grid`, `remoteagent`,
+`agent`, model, messaging and Claude Code operations are all outside it. It has
+no stored keys or connected accounts, no grants over the owner's other agents
+(it cannot hand work to one, which may run on a cloud model), no rooms or
+schedules, and no workspace writes, the shared memory included, since cloud
+agents read those; it keeps its own notes and writes to the file roots through
+the change gate. Tau's own operations (the gods' bridges, envoys, Moltbook)
+act with grants of their own that the caller's caps do not limit, so they
+refuse an agent whose caps are within the private set
+(`TauAdapter.refusePrivate`): the private agent cannot reach a god either.
+Unrestricted is not offered with it. Its model is an Ollama model, chosen from
+those Ollama reports installed, and Ollama must answer at a loopback address.
+The agent is created with `config.privateAgent`; whether it is still private
+is read from its record each time (`PrivateAgent.state`): its caps a subset of
+the template's and its model local. The chat shows "Stays on this computer"
+while it is, and its page says when it no longer is. `PrivateAgentTest` walks
+the venue's catalogue to show the caps cover no operation that reaches off
+the computer. See [PRIVACY-ON-YOUR-MACHINE.md](PRIVACY-ON-YOUR-MACHINE.md).
+
+**The main assistant** of a new install gets the scoped assistant set
+(`AgentPermissions.ASSISTANT`), derived from what its skills, tools, and loads
+call, each run under the set by `AssistantScopeTest` and every shipped tool
+placed by `AssistantInventoryTest`: the base above; gated writes and deletes
+in the workspace, the file roots and the owner's drives (the vault among
+them); its Moltbook key, used without being seen and only at Moltbook; each
+connected platform's keys, used without being seen and only at that
+platform's address (a connected account's token likewise, at its
+provider's, once Tau completes its connection);
+listing keys, and storing a new key (replacing one asks); making agents (asks when it gives one permissions), asking and
+messaging them, and changing them and their conversations (asks before
+changing what one may do, or deleting); reading the Inbox; running and
+cancelling the owner's schedules; reading, posting in, and creating rooms;
+storing assets; listing and revoking the owner's access tokens (revoking
+asks); and Claude Code in the owner's projects. The gods are asked through
+Tau's bridges, which carry their own grant, and a relaunch is Odin's to run,
+so neither needs more. It cannot widen its own caps: Covia refuses caps their
+author does not hold, and an agent it makes without caps gets none.
+
+What the set does not cover, listed on the agent's page as *Needs an extra
+grant*: copying an agent (`agent:fork`), deleting a stored key, seeing a
+stored key's value (no agent ever can), adding or removing tool servers,
+disconnecting a connected account, handing out access (`ucan:issue`), reading
+the venue's settings, and running the venue (people, adapters, restarts, and
+relaunches), which Odin does when asked. What it does without asking: making
+something new, its own notes and the shared memory, running or cancelling one
+of the owner's schedules, and Claude Code's own edits inside its project.
+
+*Unrestricted* is an explicit, labelled choice: in the New agent dialog, and
+for the main assistant on its page (*Make it Unrestricted…*), which says that
+its deletes and overwrites will not ask, scheduled runs included. An
+assistant from an older install keeps the caps it has; its page offers *Use
+the scoped set…* in one click, listing what changes. The agent's page (*Agent
+info*) lists what it may do in plain words. Caps are an owner's decision:
+setting up an existing agent never changes them.
 
 Covia can issue a UCAN to an agent DID after an Inbox approval, but the agent
 cannot yet present that grant on later calls (see below). Tau's `hitl` skill

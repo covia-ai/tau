@@ -107,6 +107,34 @@ public final class ChatPanel extends JPanel {
 			return null;
 		}
 
+		/**
+		 * The owner's private agent, made from the template that keeps its work
+		 * on this computer, or null when there is none (then the choice to ask it
+		 * instead is not offered).
+		 */
+		default String privateAgentId() {
+			return null;
+		}
+
+		/** Sends {@code text} to the private agent {@code agentId} instead of this chat. */
+		default void askPrivateAgent(String agentId, String text) {
+		}
+
+		/** Whether platform {@code p} already has a token stored: its Save then replaces it. */
+		default boolean platformConnected(tau.connections.Platform p) {
+			return false;
+		}
+
+		/**
+		 * Saves {@code value} as platform {@code p}'s token, replacing any
+		 * stored, then tests it. Called off the event thread.
+		 *
+		 * @return the test's answer, or a failed one saying what stopped it
+		 */
+		default tau.connections.PlatformTest.Result connectPasted(tau.connections.Platform p, String value) {
+			return null;
+		}
+
 		/** Where the agents row remembers whether it was left open; nothing by default. */
 		default tau.ui.components.Reveal.Memory memory() {
 			return tau.ui.components.Reveal.Memory.NONE;
@@ -147,6 +175,10 @@ public final class ChatPanel extends JPanel {
 	private final JScrollPane inputScroll;
 	private final JButton send = Buttons.primary("Send");
 	private final JButton modelChip = new JButton();
+	/** "Stays on this computer", beside the model chip while the agent is private. */
+	private final tau.ui.components.Chip privateChip = new tau.ui.components.Chip(tau.model.PrivateAgent.CHIP, "lock",
+		tau.ui.components.Tone.SUCCESS);
+	private final JPanel privateChipHolder = new JPanel(new BorderLayout());
 	private Runnable onModelChip;
 	private final JButton more = Buttons.icon(Lucide.icon("ellipsis", 18, Theme::muted), "Conversation options");
 	/** Replies read aloud, one at a time; shared with voice typing, whose microphone must not hear it. */
@@ -320,6 +352,15 @@ public final class ChatPanel extends JPanel {
 			if (onModelChip != null) onModelChip.run();
 		});
 		startRow.add(modelChip);
+		// A private agent's chat says so beside its model, while it stays private.
+		privateChip.setToolTipText("This agent runs on a model on this computer and cannot reach the internet, "
+			+ "tool servers, Claude Code or your other agents");
+		privateChip.getAccessibleContext().setAccessibleName(tau.model.PrivateAgent.CHIP);
+		privateChipHolder.setOpaque(false);
+		privateChipHolder.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 0));
+		privateChipHolder.add(privateChip, BorderLayout.CENTER);
+		privateChipHolder.setVisible(false);
+		startRow.add(privateChipHolder);
 		north.add(startRow, BorderLayout.SOUTH);
 		bottom.add(north, BorderLayout.NORTH);
 		bottom.add(inputScroll, BorderLayout.CENTER);
@@ -652,6 +693,17 @@ public final class ChatPanel extends JPanel {
 		modelChip.getAccessibleContext().setAccessibleName("Model: " + text);
 	}
 
+	/** Shows "Stays on this computer" beside the model while the open agent is private ({@link tau.model.PrivateAgent#state}). */
+	public void setStaysOnComputer(boolean stays) {
+		privateChipHolder.setVisible(stays);
+		privateChipHolder.revalidate();
+	}
+
+	/** Whether the chat shows "Stays on this computer", for tests and the harness. */
+	public boolean staysOnComputer() {
+		return privateChipHolder.isVisible();
+	}
+
 	/** The model chip's text, for tests and the harness. */
 	public String modelText() {
 		return modelChip.isVisible() ? modelChip.getText() : null;
@@ -981,6 +1033,8 @@ public final class ChatPanel extends JPanel {
 
 	/** What to do with a message holding a key: store it as a secret, send it anyway, or neither. */
 	enum KeyChoice {
+		/** Save it as the owner's connection to the platform it belongs to, and test it. */
+		CONNECT,
 		STORE, SEND, KEEP
 	}
 
@@ -1004,11 +1058,139 @@ public final class ChatPanel extends JPanel {
 	 */
 	boolean keyChecked(String text) {
 		tau.KeyShapes.Found found = tau.KeyShapes.find(text);
-		if (found == null) return true;
+		if (found == null) return personalChecked(text);
 		KeyChoice choice = askAboutKey.apply(found);
-		if (choice == KeyChoice.SEND) return true;
+		if (choice == KeyChoice.SEND) return personalChecked(text);
 		if (choice == KeyChoice.STORE) keyStore = storeKey(found);
+		if (choice == KeyChoice.CONNECT) {
+			tau.connections.Platform p = pastePlatform(found);
+			if (p != null && confirmReplace.test(p)) keyStore = connectKey(found, p);
+		}
 		return false;
+	}
+
+	/** What to do with a message holding personal data. */
+	enum PersonalChoice {
+		/** Send it as it is. */
+		SEND,
+		/** Take the personal data out of the box, and send nothing yet. */
+		REMOVE,
+		/** Send it to the owner's private agent instead of this chat. */
+		PRIVATE,
+		/** Send nothing; the box keeps the message. */
+		KEEP
+	}
+
+	/** Asks what to do with a message holding personal data; a test answers instead. */
+	java.util.function.BiFunction<tau.PersonalData.Found, String, PersonalChoice> askAboutPersonal = this::askAboutPersonal;
+
+	/**
+	 * A message holding personal data (a card number, an IBAN, a national
+	 * id) is stopped before it is sent, as a key is. Nothing is sent until the
+	 * owner chooses: send it anyway, remove it from the box, or ask their
+	 * private agent instead, when they have one.
+	 *
+	 * @return whether to send the message as it is
+	 */
+	boolean personalChecked(String text) {
+		tau.PersonalData.Found found = tau.PersonalData.find(text);
+		if (found == null) return true;
+		Host h = host;
+		String privateAgent = (h == null) ? null : h.privateAgentId();
+		PersonalChoice choice = askAboutPersonal.apply(found, privateAgent);
+		switch (choice) {
+			case SEND:
+				return true;
+			case REMOVE:
+				input.setText(input.getText().replace(found.text(), "").replaceAll("[ \t]{2,}", " ").trim());
+				return false;
+			case PRIVATE:
+				if (h != null && privateAgent != null) {
+					h.askPrivateAgent(privateAgent, text);
+					input.setText("");
+				}
+				return false;
+			default:
+				return false;
+		}
+	}
+
+	/** The words of the stop, the same in the dialog and its tests. */
+	static String personalQuestion(tau.PersonalData.Found found, boolean privateAgent) {
+		return "This looks like " + found.kind() + ". Send anyway, remove it"
+			+ (privateAgent ? ", or ask your private agent instead." : ", or go back.")
+			+ "\nAnything sent stays in the conversation and its job records, and goes to your model's provider.";
+	}
+
+	private PersonalChoice askAboutPersonal(tau.PersonalData.Found found, String privateAgent) {
+		boolean offer = privateAgent != null;
+		Object[] options = offer ? new Object[] { "Send anyway", "Remove it", "Ask your private agent instead", "Go back" }
+			: new Object[] { "Send anyway", "Remove it", "Go back" };
+		int picked = javax.swing.JOptionPane.showOptionDialog(this, personalQuestion(found, offer), "Check before you send",
+			javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE, null, options,
+			options[options.length - 1]);
+		if (picked == 0) return PersonalChoice.SEND;
+		if (picked == 1) return PersonalChoice.REMOVE;
+		if (offer && picked == 2) return PersonalChoice.PRIVATE;
+		return PersonalChoice.KEEP;
+	}
+
+	/**
+	 * The platform a pasted key can connect on its own: the one whose skill
+	 * reads the secret it would be stored as, when the token is all it needs
+	 * (no site, no second value). Null for any other key.
+	 */
+	static tau.connections.Platform pastePlatform(tau.KeyShapes.Found found) {
+		if (found == null) return null;
+		tau.connections.Platform p = tau.connections.Catalogue.get().bySecret(found.secretName());
+		if (p == null || !p.pastes() || p.siteBased() || p.fields().size() != 1) return null;
+		try {
+			return found.secretName().equals(p.secretValues(java.util.Map.of(p.fields().get(0).id(), found.text()))
+				.keySet().stream().findFirst().orElse(null)) ? p : null;
+		} catch (IllegalArgumentException e) {
+			return null;
+		}
+	}
+
+	/** Asks before a pasted token replaces a platform's stored one; a test answers instead. */
+	java.util.function.Predicate<tau.connections.Platform> confirmReplace = p -> {
+		Host h = host;
+		if (h == null || !h.platformConnected(p)) return true;
+		return tau.ui.components.Dialogs.confirmDanger(this, "Replace your " + p.name() + " token",
+			"You already have a " + p.name() + " connection. Replace its token with this one?");
+	};
+
+	/**
+	 * Saves the key {@code found} as {@code p}'s token off the event thread and
+	 * tests it; then puts the secret's name in the box in place of the key and
+	 * says how the test went. The key itself is never shown.
+	 */
+	private CompletableFuture<String> connectKey(tau.KeyShapes.Found found, tau.connections.Platform p) {
+		Host h = host;
+		long version = bindingVersion;
+		return CompletableFuture
+			.supplyAsync(() -> (h == null) ? null : h.connectPasted(p, found.text()), work -> Thread.ofVirtual().start(work))
+			.exceptionally(e -> {
+				log.warn("Could not connect {} from the message box: {}", p.id(), e.toString());
+				return null;
+			})
+			.thenApplyAsync(r -> {
+				boolean saved = r != null && r.outcome() != tau.connections.PlatformTest.Outcome.FAILED;
+				if (saved) {
+					String draft = input.getText();
+					if (draft.contains(found.text())) input.setText(draft.replace(found.text(), "s/" + found.secretName()).trim());
+				}
+				if (bindingVersion != version) return saved ? found.secretName() : null;
+				if (r == null) {
+					appendError("Couldn't save that as your " + p.name() + " connection. Nothing was sent; the message is still in the box.");
+				} else if (!saved) {
+					appendError(r.headline() + " Nothing was sent; the message is still in the box.");
+				} else {
+					appendSystem("Saved as your " + p.name() + " connection. " + r.words()
+						+ " Your message wasn't sent; it now names the secret instead of the key.");
+				}
+				return saved ? found.secretName() : null;
+			}, SwingUtilities::invokeLater);
 	}
 
 	/**
@@ -1047,20 +1229,44 @@ public final class ChatPanel extends JPanel {
 	}
 
 	private KeyChoice askAboutKey(tau.KeyShapes.Found found) {
-		Object[] options = { "Store it as a secret", "Send anyway", "Go back" };
-		int picked = javax.swing.JOptionPane.showOptionDialog(this, "This message has what looks like " + found.kind()
-			+ " in it (" + found.masked() + ").\nAnything sent stays in the conversation and its job records. Store it "
-			+ "as the secret " + found.secretName() + " instead?\nA different secret already stored under that name is "
-			+ "kept, and this one gets a name beside it.", "Looks like a key", javax.swing.JOptionPane.DEFAULT_OPTION,
-			javax.swing.JOptionPane.WARNING_MESSAGE, null, options, options[0]);
+		tau.connections.Platform p = pastePlatform(found);
+		String text = "This message has what looks like " + found.kind() + " in it (" + found.masked() + ").\nAnything "
+			+ "sent stays in the conversation and its job records. Store it as the secret " + found.secretName()
+			+ " instead?\nA different secret already stored under that name is kept, and this one gets a name beside it.";
+		if (p == null) {
+			Object[] options = { "Store it as a secret", "Send anyway", "Go back" };
+			int picked = javax.swing.JOptionPane.showOptionDialog(this, text, "Looks like a key",
+				javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE, null, options, options[0]);
+			return switch (picked) {
+				case 0 -> KeyChoice.STORE;
+				case 1 -> KeyChoice.SEND;
+				default -> KeyChoice.KEEP;
+			};
+		}
+		Object[] options = { "Save as your " + p.name() + " connection", "Store it as a secret", "Send anyway", "Go back" };
+		int picked = javax.swing.JOptionPane.showOptionDialog(this, text + "\nOr save it as your " + p.name()
+			+ " connection: your assistant can then use it with " + p.name() + " only, and Tau tests it now.",
+			"Looks like a key", javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE, null,
+			options, options[0]);
 		return switch (picked) {
-			case 0 -> KeyChoice.STORE;
-			case 1 -> KeyChoice.SEND;
+			case 0 -> KeyChoice.CONNECT;
+			case 1 -> KeyChoice.STORE;
+			case 2 -> KeyChoice.SEND;
 			default -> KeyChoice.KEEP;
 		};
 	}
 
 	/** Sends {@code text} as the user's next message. */
+	/**
+	 * Sends {@code text} as the owner's next message in the chat on screen,
+	 * without the checks the composer makes: the owner already chose to send it
+	 * here, from the check-before-you-send card of another chat.
+	 */
+	public void sendAsOwner(String text) {
+		if (text == null || text.isBlank() || session == null) return;
+		deliver(text);
+	}
+
 	private void deliver(String text) {
 		deliver(text, Strings.create(text));
 	}
@@ -1171,7 +1377,7 @@ public final class ChatPanel extends JPanel {
 	private void enqueue(ChatSession s, long version, ACell message) {
 		CompletableFuture<String> accepted = acceptedSession;
 		if (accepted == null) {
-			appendError("The active conversation has not been accepted by the venue. Nothing was sent; send it again in a moment.");
+			appendError("This chat isn't ready yet. Nothing was sent; send it again in a moment.");
 			return;
 		}
 

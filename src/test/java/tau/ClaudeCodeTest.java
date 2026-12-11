@@ -22,6 +22,7 @@ import convex.core.data.AString;
 import convex.core.data.AVector;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
+import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
 import covia.grid.Job;
 import covia.grid.Venue;
@@ -94,10 +95,58 @@ class ClaudeCodeTest {
 		assertEquals(owned, ClaudeCode.owned(owned, "did:test:owner"), "idempotent");
 	}
 
+	/** The owner has reviewed what Claude Code can use; otherwise the defaults. */
+	private static final ClaudeCode.Choices REVIEWED = new ClaudeCode.Choices(true, false, true,
+		ClaudeCode.Choices.DEFAULT_BUDGET_USD);
+
+	@Test
+	void noProjectOfTausOwnUntilTheOwnerHasReviewed() {
+		AMap<AString, ACell> cfg = Maps.of("command", "claude");
+		assertEquals(cfg, ClaudeCode.withDefaultProject(cfg, home, ClaudeCode.Choices.DEFAULTS));
+		assertEquals(cfg, ClaudeCode.withDefaultProject(cfg, home, null));
+	}
+
+	@Test
+	void theOwnersChoicesShapeTheOptions() {
+		// Defaults once reviewed: GitHub sign-in withheld, internet on, a cap.
+		AMap<AString, ACell> o = ClaudeCode.options(REVIEWED);
+		String allowed = String.valueOf(o.get(Strings.create("allowedTools")));
+		String denied = String.valueOf(o.get(Strings.create("disallowedTools")));
+		assertFalse(allowed.contains("Bash(gh:*)"), "gh is not allowed outright");
+		assertTrue(denied.contains("Bash(gh:*)") && denied.contains("Bash(git push:*)"), "and is blocked");
+		assertTrue(allowed.contains("WebSearch"), "internet on by default");
+		assertEquals(Strings.create(""), RT.getIn(o, "env", "GIT_CONFIG_VALUE_0"), "no credential helper");
+		assertEquals(Strings.create("credential.helper"), RT.getIn(o, "env", "GIT_CONFIG_KEY_0"));
+		assertTrue(String.valueOf(RT.getIn(o, "env", "GIT_SSH_COMMAND")).contains("IdentityAgent=none"), "no SSH agent");
+		assertNotNull(RT.getIn(o, "env", "GH_CONFIG_DIR"), "gh sees no account");
+		assertEquals(ClaudeCode.Choices.DEFAULT_BUDGET_USD, RT.castDouble(o.get(Strings.create("maxBudgetUsd"))).doubleValue());
+
+		// GitHub sign-in allowed: gh back on the list, nothing withheld.
+		o = ClaudeCode.options(new ClaudeCode.Choices(true, true, true, 0));
+		assertTrue(String.valueOf(o.get(Strings.create("allowedTools"))).contains("Bash(gh:*)"));
+		assertNull(o.get(Strings.create("disallowedTools")));
+		assertNull(RT.getIn(o, "env", "GIT_SSH_COMMAND"));
+		assertNull(o.get(Strings.create("maxBudgetUsd")), "0 means no cap");
+
+		// Internet off: search and installs blocked.
+		o = ClaudeCode.options(new ClaudeCode.Choices(true, true, false, 1));
+		denied = String.valueOf(o.get(Strings.create("disallowedTools")));
+		assertTrue(denied.contains("WebSearch") && denied.contains("Bash(npm install:*)"));
+		assertFalse(String.valueOf(o.get(Strings.create("allowedTools"))).contains("WebSearch"));
+
+		// Every combination is options the adapter accepts and turns into flags.
+		for (boolean g : new boolean[] { true, false }) for (boolean i : new boolean[] { true, false }) {
+			java.util.List<String> flags = covia.adapter.claudecode.RunOptions.parse(
+				ClaudeCode.options(new ClaudeCode.Choices(true, g, i, 2.5)),
+				covia.adapter.claudecode.RunOptions.ALL_KEYS, "test", true).flags(json -> "/tmp/x.json");
+			assertTrue(flags.contains("--max-budget-usd"), "cap reaches the CLI: " + flags);
+		}
+	}
+
 	@Test
 	void tausOwnSourceIsAProjectByDefault() throws Exception {
 		Path dir = ClaudeCode.checkoutDir(home);
-		AMap<AString, ACell> cfg = ClaudeCode.withDefaultProject(Maps.of("command", "claude"), home);
+		AMap<AString, ACell> cfg = ClaudeCode.withDefaultProject(Maps.of("command", "claude"), home, REVIEWED);
 		assertTrue(Files.isDirectory(dir), "created empty, for the assistant to clone into");
 		assertEquals(Strings.create(dir.toString()), RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "path"));
 		assertEquals(Strings.create("auto"), RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "permissionMode"),
@@ -109,17 +158,26 @@ class ClaudeCodeTest {
 		for (String rule : new String[] { "Bash(curl:*)", "Bash(rm:*)", "Bash(ssh:*)" }) {
 			assertFalse(allowed.contains(rule), "left to Claude Code's own checks: " + rule);
 		}
+		assertEquals(CVMBool.TRUE, RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "strictMcpConfig"),
+			"the owner's own Claude Code MCP servers are not loaded");
+		assertEquals(Maps.empty(), RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "mcpConfig", "mcpServers"),
+			"no MCP servers until the owner names some");
+		java.util.List<String> flags = covia.adapter.claudecode.RunOptions.parse(
+			RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options"), covia.adapter.claudecode.RunOptions.ALL_KEYS, "test", true)
+			.flags(json -> "/tmp/x.json");
+		assertTrue(flags.contains("--strict-mcp-config"), "reaches the CLI: " + flags);
+		assertTrue(flags.contains("--mcp-config"), "reaches the CLI: " + flags);
 		assertEquals(Strings.create("0"), RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "env", "GIT_TERMINAL_PROMPT"),
 			"headless git fails fast instead of waiting for a credential prompt");
 		assertTrue(String.valueOf(RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "description")).contains(ClaudeCode.REPOSITORY),
 			"the description says where to clone from");
 		assertEquals(Strings.create("claude"), RT.getIn(cfg, "command"), "other settings pass through");
-		assertEquals(cfg, ClaudeCode.withDefaultProject(cfg, home), "declared once");
+		assertEquals(cfg, ClaudeCode.withDefaultProject(cfg, home, REVIEWED), "declared once");
 
 		// A project of that name declared by the owner wins.
 		AMap<AString, ACell> mine = Maps.of("projects", Maps.of(ClaudeCode.PROJECT, "/my/checkout"));
-		assertEquals(mine, ClaudeCode.withDefaultProject(mine, home));
-		assertEquals(mine, ClaudeCode.withDefaultProject(mine, null), "no home, no default");
+		assertEquals(mine, ClaudeCode.withDefaultProject(mine, home, REVIEWED));
+		assertEquals(mine, ClaudeCode.withDefaultProject(mine, null, REVIEWED), "no home, no default");
 	}
 
 	@Test
@@ -127,7 +185,7 @@ class ClaudeCodeTest {
 		// As declared, the project is the venue's: the owner cannot use it.
 		assertNull(project(user, "scratch"), "not the owner's until the identity is bound");
 
-		ClaudeCode.own(venue, userDID, home);
+		ClaudeCode.own(venue, userDID, home, REVIEWED);
 		ACell scratch = project(user, "scratch");
 		assertNotNull(scratch, "the owner's after binding");
 		assertEquals(Strings.create(userDID), RT.getIn(scratch, "user"));
@@ -142,8 +200,17 @@ class ClaudeCodeTest {
 		assertThrows(Exception.class, () -> run(other, Maps.of("project", "scratch", "prompt", "cwd")));
 
 		// Binding again changes nothing (already the owner's).
-		ClaudeCode.own(venue, userDID, home);
+		ClaudeCode.own(venue, userDID, home, REVIEWED);
 		assertNotNull(project(user, "scratch"));
+
+		// New choices re-apply to Tau's own project only; the owner's stays as declared.
+		ClaudeCode.own(venue, userDID, home, new ClaudeCode.Choices(true, true, true, 0));
+		AMap<AString, ACell> cfg = venue.engine().adapterConfig(ClaudeCode.ADAPTER);
+		assertNull(RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "disallowedTools"), "GitHub sign-in allowed now");
+		assertNull(RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "maxBudgetUsd"), "no cap");
+		ClaudeCode.own(venue, userDID, home, ClaudeCode.Choices.DEFAULTS);
+		assertNull(project(user, ClaudeCode.PROJECT), "not reviewed: Tau's own project is gone");
+		assertNotNull(project(user, "scratch"), "the owner's own project is untouched");
 	}
 
 	private static AMap<AString, ACell> run(Venue client, AMap<AString, ACell> input) throws Exception {

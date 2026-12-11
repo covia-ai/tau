@@ -122,7 +122,7 @@ public final class JobsScreen extends JPanel {
 	private final JPanel listHolder = new JPanel(new BorderLayout());
 	private final JScrollPane scroll = new JScrollPane(list);
 	private final EmptyState empty = new EmptyState("list-checks", Tone.MUTED, "No jobs",
-		"Nothing has run on your behalf in this range yet.");
+		"Nothing matches the time range and filters above.");
 
 	private final JButton openButton = action("Details", "panel-right-open", this::openSelected);
 	private final JButton pauseButton = action("Pause", "circle-pause", () -> controlSelected(Control.PAUSE));
@@ -703,7 +703,7 @@ public final class JobsScreen extends JPanel {
 		if (job.canMessage()) item(m, "Send a message…", "message-square-text", () -> control(job, Control.MESSAGE));
 		if (job.canCancel()) item(m, "Cancel…", "circle-x", () -> control(job, Control.CANCEL));
 		m.addSeparator();
-		item(m, "Copy job id", "copy", () -> Clipboard.copy(job.id(), list));
+		item(m, "Copy job ID", "copy", () -> Clipboard.copy(job.id(), list));
 		if (job.error() != null) item(m, "Copy error", null, () -> Clipboard.copy(job.error(), list));
 		return m;
 	}
@@ -752,11 +752,12 @@ public final class JobsScreen extends JPanel {
 		String message = null;
 		switch (control) {
 			case CANCEL -> {
-				if (!Dialogs.confirmDanger(this, "Cancel job", "Cancel \"" + job.title() + "\"? Whatever it has done so far stays done.")) return;
+				if (!Dialogs.choose(this, "Cancel job", "Stop \"" + job.title() + "\"? Anything it has already done stays done.",
+					"Cancel job", "Keep running")) return;
 			}
 			case MESSAGE -> {
 				message = Dialogs.prompt(this, "Send a message",
-					"What to tell \"" + job.title() + "\": an answer it asked for, or a word for the agent running it:", "");
+					"Message for \"" + job.title() + "\". Answer a question it asked, or give the agent running it an instruction:", "");
 				if (message == null || message.isBlank()) return;
 			}
 			default -> {

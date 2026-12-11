@@ -73,7 +73,7 @@ public final class SecretsPanel extends SettingsPage {
 		addSpan(rows);
 		group(null);
 		addField("Name",
-			"Letters, digits, dots, dashes, and underscores: how operations reference it (s/<name>)", nameField);
+			"Letters, digits, dots, dashes and underscores. Operations and skills refer to the secret by this name (s/<name>).", nameField);
 		// The action belongs beside the fields it acts on: adding the primary
 		// button here re-parents it out of the bottom action bar, which then
 		// carries only the status note.
@@ -114,9 +114,9 @@ public final class SecretsPanel extends SettingsPage {
 	private void addRow(String name) {
 		JLabel label = Styles.classes(new JLabel(name), Styles.MONOSPACED);
 		SelectableText value = new SelectableText(MASK).mono().muted();
-		EyeButton eye = new EyeButton("Reveal the value (behind your passphrase)", "Hide the value", 16);
+		EyeButton eye = new EyeButton("Show the value (asks for your passphrase)", "Hide the value", 16);
 		JButton copy = Buttons.icon(Lucide.icon("copy", 16, Theme::muted),
-			"Copy the value (behind your passphrase while it is hidden)");
+			"Copy the value (asks for your passphrase while it is hidden)");
 		JButton forget = Buttons.small("Forget");
 		forget.setToolTipText("Remove this secret from the store");
 		final String[] revealed = { null };
@@ -132,7 +132,7 @@ public final class SecretsPanel extends SettingsPage {
 				revealed[0] = secret;
 				value.setText(secret);
 				eye.setShown(true);
-				setNote("Revealed for this sitting only.", false);
+				setNote("Shown until you hide it or leave this page.", false);
 			});
 		});
 		copy.addActionListener(e -> {
@@ -149,11 +149,11 @@ public final class SecretsPanel extends SettingsPage {
 			});
 		});
 		forget.addActionListener(e -> {
-			if (!Dialogs.confirmDanger(this, "Forget secret",
-				"Forget \"" + name + "\"? Anything resolving s/" + name + " will stop working.")) return;
+			if (!Dialogs.confirmDanger(this, "Delete secret",
+				"Delete \"" + name + "\"? Anything that refers to it (s/" + name + ") stops working, and the value can't be recovered.")) return;
 			boolean done = host.deleteSecret(name);
 			refresh(host.listSecrets());
-			setNote(done ? "Forgot " + name + "." : "Couldn't forget " + name + ".", !done);
+			setNote(done ? "Deleted " + name + "." : "Couldn't delete " + name + ".", !done);
 		});
 
 		rows.add(label, "wmin 0");
@@ -198,7 +198,7 @@ public final class SecretsPanel extends SettingsPage {
 				try {
 					use.accept(get());
 				} catch (Exception ex) {
-					setNote("That passphrase isn't the one for this identity.", true);
+					setNote("Couldn't show the secret. Check your passphrase and try again.", true);
 				}
 			}
 		}.execute();

@@ -28,7 +28,8 @@ import tau.ui.vault.VaultScreen;
 /**
  * The Record is read-only: no button on it and no item in a row's menu
  * edits, removes, reverts, or undoes an entry; Export writes the rows shown; signing is shown
- * as coming, never claimed. The Vault holds Secrets, Access, and Passphrase.
+ * as coming, never claimed. "Left this computer" shows only the steps that sent something off it,
+ * with where they went, and Export then writes those. The Vault holds Secrets, Access, and Passphrase.
  * Headless.
  */
 @ReadsLook
@@ -170,6 +171,78 @@ class RecordScreenTest {
 		} finally {
 			tau.ui.orbit.Orbit.setAgents(null, null, null);
 		}
+	}
+
+	// ---- left this computer ----
+
+	private static final tau.Departures.Step WEB = new tau.Departures.Step(TODAY_16 - 2 * HOUR + 60_000, "scout",
+		tau.Departures.Kind.WEB, "api.example.com", "v/ops/http/get", null);
+	private static final tau.Departures.Step MODEL = new tau.Departures.Step(TODAY_16 - HOUR + 60_000, "You",
+		tau.Departures.Kind.MODEL, "Anthropic · Claude Opus 5.5", "v/ops/langchain/anthropic", "0x09");
+
+	private RecordScreen leftScreen(List<tau.Departures.Step> steps) {
+		RecordScreen s = new RecordScreen(new RecordScreen.Host() {
+			@Override public void openInJobs(String id) { calls.add("open " + id); }
+			@Override public void copy(String text) { calls.add("copy " + text); }
+			@Override public java.util.concurrent.CompletableFuture<List<tau.Departures.Step>> departures() {
+				return java.util.concurrent.CompletableFuture.completedFuture(steps);
+			}
+		});
+		s.setClock(Clock.fixed(Instant.ofEpochMilli(TODAY_16), ZoneOffset.UTC));
+		s.setRows(day);
+		return s;
+	}
+
+	private static void settle() throws Exception {
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+		});
+	}
+
+	@Test
+	void theFilterShowsWhereEachStepWentAndExportWritesIt(@TempDir Path dir) throws Exception {
+		RecordScreen s = leftScreen(List.of(MODEL, WEB));
+		AbstractButton filter = button(s, RecordScreen.LEFT_FILTER);
+		filter.doClick();
+		settle();
+		assertTrue(s.showingLeft());
+		assertEquals(List.of("Time", "Agent", "Destination", "Kind"), List.of(s.table().getColumnName(0),
+			s.table().getColumnName(1), s.table().getColumnName(2), s.table().getColumnName(3)));
+		assertEquals(2, s.table().getRowCount());
+		assertEquals("Anthropic · Claude Opus 5.5", s.table().getValueAt(0, 2));
+		assertEquals("Model call", s.table().getValueAt(0, 3));
+		assertEquals("api.example.com", s.table().getValueAt(1, 2));
+		assertTrue(s.stateText().startsWith("2 steps left this computer"), s.stateText());
+
+		// A step's menu opens its job, if it has one, and copies it; nothing changes the record.
+		List<String> labels = new ArrayList<>();
+		for (var c : s.menuFor(MODEL).getComponents()) if (c instanceof AbstractButton b) labels.add(b.getText());
+		assertEquals(List.of("Open in Jobs", "Copy as JSON"), labels);
+		assertFalse(java.util.Arrays.stream(s.menuFor(WEB).getComponents())
+			.anyMatch(c -> c instanceof AbstractButton b && "Open in Jobs".equals(b.getText())), "an agent's own call has no job");
+
+		// The chosen hour narrows the steps too, and Export writes the steps shown with their destinations.
+		s.hours().choose(14);
+		assertEquals(List.of(WEB), s.leftRows());
+		Path file = dir.resolve("left.json");
+		RecordScreen.writeLeft(file, s.leftRows(), n -> {
+		});
+		String json = Files.readString(file);
+		assertTrue(json.contains("\"destination\":\"api.example.com\"") && json.contains("\"kind\":\"Web or API call\""), json);
+		assertFalse(json.contains("Anthropic"), json);
+
+		filter.doClick();
+		assertFalse(s.showingLeft());
+		assertEquals("Started by", s.table().getColumnName(1), "every job again");
+	}
+
+	@Test
+	void whenNothingLeftItSaysSo() throws Exception {
+		RecordScreen s = leftScreen(List.of());
+		s.showLeft(true);
+		settle();
+		assertEquals(0, s.table().getRowCount());
+		assertEquals(RecordScreen.NOTHING_LEFT, s.stateText());
+		assertEquals("Nothing has left this computer in this period.", RecordScreen.NOTHING_LEFT);
 	}
 
 	@Test

@@ -39,7 +39,7 @@ public final class DiscordPanel extends SettingsPage {
 	private final SelectableText status = new SelectableText("—");
 	private final JPasswordField tokenField = Fields.secret(new JPasswordField(24));
 	private final JTextField allowField = new JTextField(24);
-	private final JButton remove = Buttons.small("Remove bot");
+	private final JButton remove = Buttons.small("Disconnect bot");
 	private List<String> baselineAllow = List.of();
 	private boolean hasBot;
 	private boolean busy;
@@ -60,11 +60,13 @@ public final class DiscordPanel extends SettingsPage {
 		allowField.setToolTipText("Only these Discord users may talk to your assistant. DM the bot and it tells you your id.");
 		Documents.onChange(allowField, this::updateDirty);
 
-		remove.setToolTipText("Disconnect and delete the bot and its Discord conversations");
+		remove.setToolTipText("Disconnect the bot and delete its Discord chats from " + tau.Tau.APP_NAME);
 		remove.setEnabled(false);
 		remove.addActionListener(e -> {
+			if (!tau.ui.components.Dialogs.confirmDanger(this, "Disconnect bot", "Disconnect the bot and delete its Discord chats from "
+				+ tau.Tau.APP_NAME + "? The bot itself stays in your Discord Developer Portal.")) return;
 			setBusy(true);
-			setNote("Removing…", false);
+			setNote("Disconnecting…", false);
 			host.removeDiscord();
 		});
 

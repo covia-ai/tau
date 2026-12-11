@@ -208,7 +208,7 @@ public final class SkillsScreen extends JPanel {
 	private static Readout skill(SkillIndex.Skill s) {
 		Readout d = new Readout();
 		d.pair("Name", s.name()).tip("What the assistant loads the skill by.");
-		d.pair("Path", s.path()).tip("A set of skills in your Home/venue.");
+		d.pair("Path", s.path()).tip("Where this skill is stored.");
 		d.pair("Directory", s.skillset()).tip("The skillset or parent skill it is filed under.");
 		if (s.shadowed()) {
 			d.note("Shadowed: an earlier skillset has a skill of this name, which the index keeps, so the "
@@ -228,7 +228,7 @@ public final class SkillsScreen extends JPanel {
 
 	private static Readout directory(SkillTree.Node n) {
 		Readout d = new Readout();
-		d.pair("Path", n.path()).tip("A set of skills in your Home/venue.");
+		d.pair("Path", n.path()).tip("Where this skill is stored.");
 		int count = n.children().size();
 		d.pair("Skills", (count == 0) ? "none yet" : Integer.toString(count));
 		d.note("A skillset: a directory of skills the assistant can discover. The ones it searches are at the "

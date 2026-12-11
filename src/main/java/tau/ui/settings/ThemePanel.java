@@ -339,7 +339,7 @@ public final class ThemePanel extends JPanel {
 			// A colour from the chooser shows on the Custom button instead.
 			custom.setIcon(core && match == null ? new Dot(Color.decode(currentAccent), () -> true, () -> true) : null);
 			// Says why the swatches are disabled; nothing to say when they work.
-			accentNote.setText(core ? " " : "This theme sets its own colours; the accent applies to FlatLaf's own themes.");
+			accentNote.setText(core ? " " : "This theme sets its own colours, so the accent colour has no effect.");
 		} finally {
 			syncing = false;
 		}

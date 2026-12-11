@@ -129,7 +129,7 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		field("Operation", operationShown(job), operationCopied(job), false);
 		// What it was handed, with anything shaped like a key masked.
 		if (job.purpose() != null && !job.purpose().equals(job.title())) {
-			field("For", tau.ui.Problems.clean(job.purpose()), false);
+			field("Request", tau.ui.Problems.clean(job.purpose()), false);
 		}
 		field("Started", job.created() > 0 ? Times.exact(job.created()) : null, false);
 		if (job.timedOut()) {
@@ -175,7 +175,7 @@ final class JobDetail extends JPanel implements AutoCloseable {
 	void tick(long now) {
 		if (job == null) return;
 		running.setText(job.ended() || job.created() <= 0 ? (job.created() > 0 ? "Took " + Times.elapsed(job.elapsed(now)) : " ")
-			: "For " + Times.elapsed(job.elapsed(now)));
+			: "Running for " + Times.elapsed(job.elapsed(now)));
 	}
 
 	private static JButton action(String text, String icon, Runnable run) {

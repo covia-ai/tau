@@ -44,7 +44,19 @@ public final class AgentInfo {
 			String status, String error, long tasks, long timelineLength,
 			String model, String operation, String systemPrompt,
 			boolean defaultTools, List<String> tools, List<String> skillsets, List<Pin> pins, List<String> context,
-			List<String> unavailable, int conversations, long lastActive, String rawJson) {
+			List<String> unavailable, int conversations, long lastActive, String rawJson, List<String> permissions,
+			tau.model.PrivateAgent.State privacy) {
+
+		/** As above, for an agent not made from the private template. */
+		public Summary(String id, String name, String did, String ownerDID, String ownerName, boolean standard,
+				String status, String error, long tasks, long timelineLength,
+				String model, String operation, String systemPrompt,
+				boolean defaultTools, List<String> tools, List<String> skillsets, List<Pin> pins, List<String> context,
+				List<String> unavailable, int conversations, long lastActive, String rawJson, List<String> permissions) {
+			this(id, name, did, ownerDID, ownerName, standard, status, error, tasks, timelineLength, model, operation,
+				systemPrompt, defaultTools, tools, skillsets, pins, context, unavailable, conversations, lastActive,
+				rawJson, permissions, tau.model.PrivateAgent.State.NOT_PRIVATE);
+		}
 	}
 
 	private AgentInfo() {
@@ -108,7 +120,10 @@ public final class AgentInfo {
 			strings(RT.getIn(config, "tools")), strings(RT.getIn(config, "skillsets")),
 			pins(RT.getIn(config, Fields.LOADS)), context(RT.getIn(config, "context")),
 			rendered(RT.getIn(info, Fields.UNAVAILABLE_TOOLS)),
-			sessions.size(), lastActive, JSON.toStringPretty(info));
+			sessions.size(), lastActive, JSON.toStringPretty(info),
+			tau.model.AgentPermissions.words(RT.getIn(config, Fields.CAPS)),
+			// The record's own config, so the marker is read where it is written.
+			tau.model.PrivateAgent.state(RT.getIn(record, Fields.CONFIG) != null ? RT.getIn(record, Fields.CONFIG) : config));
 	}
 
 	/** {@code config.loads}: a map of load key to its entry. */

@@ -42,6 +42,7 @@ owns it.
 | Vault, keys, recovery, network exposure | `SECURITY.md` |
 | First run, unlock, recovery, settings | `ONBOARDING.md` |
 | `config.json`, files, integrations, reaching the venue from other tools | `CONFIGURATION.md` |
+| Connections: platforms, their tokens, grants bound to each platform, testing | `CONNECTIONS.md` |
 | Tau's own state in the venue | `APP_STATE.md` |
 | Views following the lattice; the Jobs page; the Inbox | `WATCHER.md`, `JOBS.md`, `INBOX.md` |
 | Collaboration rooms, where outside agents and the owner's agents talk | `ROOMS.md` |

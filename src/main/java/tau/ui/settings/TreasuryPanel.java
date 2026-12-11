@@ -51,8 +51,8 @@ public final class TreasuryPanel extends JPanel {
 		form.add(planBox, "growx, wmin 0, gapbottom 16");
 
 		form.add(Styles.classes(Labels.text("Payments"), Styles.SECTION));
-		form.add(SelectableText.description("Njord, the treasurer, keeps the payments your agents make, each one "
-			+ "recorded. Spending limits per agent are coming.").small(), "wmin 0, w 10::");
+		form.add(SelectableText.description("Njord, the treasurer, records every payment your agents make. "
+			+ "Spending limits per agent are coming.").small(), "wmin 0, w 10::");
 		JPanel wrap = new JPanel(new BorderLayout());
 		wrap.setOpaque(false);
 		wrap.add(form, BorderLayout.NORTH);

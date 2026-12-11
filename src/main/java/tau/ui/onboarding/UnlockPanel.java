@@ -51,7 +51,7 @@ public final class UnlockPanel extends JPanel {
 
 	private final Listener listener;
 	private final JPasswordField field = new JPasswordField(22);
-	private final JCheckBox remember = new JCheckBox("Store passphrase in plaintext on this computer");
+	private final JCheckBox remember = new JCheckBox("Store my passphrase in plaintext on this computer");
 	private final JButton unlock = Buttons.primary("Open " + APP_NAME);
 	private final JLabel status = Labels.small(" ");
 
@@ -78,8 +78,8 @@ public final class UnlockPanel extends JPanel {
 		remember.setOpaque(false);
 		remember.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		JLabel info = Labels.icon(Lucide.icon("info", 16, Theme::muted));
-		info.setToolTipText("Anyone who can read files as your OS account can open " + APP_NAME + ". "
-			+ "Only enable this on a computer and account you trust; untick it to delete the file.");
+		info.setToolTipText("Anyone who can use your computer account can open " + APP_NAME + " without the passphrase. "
+			+ "Only turn this on for a computer and account you trust. Untick it to delete the saved passphrase.");
 		info.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		JPanel rememberRow = Panels.row();
 		rememberRow.setAlignmentX(CENTER_ALIGNMENT);

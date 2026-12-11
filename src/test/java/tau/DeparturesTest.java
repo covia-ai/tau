@@ -1,0 +1,115 @@
+package tau;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+
+import convex.core.data.Maps;
+import tau.Departures.Kind;
+import tau.Departures.Where;
+import tau.model.PrivateAgent;
+
+/**
+ * Which operations send something off this computer, and where: each kind,
+ * a local model versus a provider's, hosts read without paths, query strings
+ * or users, an unreadable address shown as unknown, and the export's fields
+ * derived, never the record's input.
+ */
+@org.junit.jupiter.api.parallel.ResourceLock(value = "tau.model.PrivateAgent.ollamaUrl", mode = org.junit.jupiter.api.parallel.ResourceAccessMode.READ)
+class DeparturesTest {
+
+	private static final Departures.Lookup SERVERS = new Departures.Lookup() {
+		@Override
+		public String toolServerUrl(boolean venue, String name) {
+			return "docs".equals(name) ? "https://mcp.docs.example.com/sse?key=s/DOCS_KEY" : null;
+		}
+
+		@Override
+		public String toolOperation(String toolName) {
+			return "http_get".equals(toolName) ? "v/ops/http/get" : null;
+		}
+	};
+
+	@Test
+	void eachKindIsClassified() {
+		assertEquals(new Where(Kind.WEB, "api.example.com"),
+			Departures.classify("v/ops/http/post", Maps.of("url", "https://api.example.com/v1/items?token=abc"), SERVERS));
+		assertEquals(new Where(Kind.TOOL_SERVER, "tools.example.org"),
+			Departures.classify("v/ops/mcp/tools-call", Maps.of("server", "https://tools.example.org/mcp"), SERVERS));
+		assertEquals(new Where(Kind.TOOL_SERVER, "mcp.docs.example.com"),
+			Departures.classify("o/mcp/docs/search", Maps.of("q", "x"), SERVERS));
+		assertEquals(new Where(Kind.TOOL_SERVER, "mcp.docs.example.com"),
+			Departures.classify("v/ops/mcp/docs/search", Maps.empty(), SERVERS));
+		assertEquals(new Where(Kind.CLAUDE_CODE, Departures.CLAUDE_CODE),
+			Departures.classify("v/ops/claudecode/run", Maps.of("project", "tau"), SERVERS));
+		assertEquals(Kind.REMOTE_AGENT, Departures.classify("v/ops/a2a/send", Maps.of("url", "https://agent.example.net/a2a"),
+			SERVERS).kind());
+		assertEquals(new Where(Kind.VENUE, "venue.example.com"),
+			Departures.classify("v/ops/grid/run", Maps.of("venue", "did:web:venue.example.com"), SERVERS));
+		assertEquals(new Where(Kind.MESSAGING, "Telegram"), Departures.classify("v/ops/telegram/send", Maps.empty(), SERVERS));
+		assertEquals(Kind.MODEL, Departures.classify("v/ops/langchain/openai", Maps.of("model", "gpt-5.4-mini"), SERVERS).kind());
+		assertEquals(new Where(Kind.MODEL, Departures.UNKNOWN), Departures.classify("v/ops/speech/transcribe", Maps.empty(), SERVERS),
+			"the speech engine may be a provider's, so it is shown");
+	}
+
+	@Test
+	void whatStaysHereIsNotListed() {
+		for (String op : List.of("v/ops/covia/read", "v/ops/covia/write", "v/ops/file/write", "v/ops/memory",
+			"v/ops/hitl/request", "v/ops/agent/chat", "v/ops/mcp/remove-server", "v/ops/claudecode/projects",
+			"v/ops/langchain/models", "v/ops/tau/context")) {
+			assertNull(Departures.classify(op, Maps.empty(), SERVERS), op);
+		}
+		assertNull(Departures.classify("v/ops/http/get", Maps.of("url", "http://127.0.0.1:9/"), SERVERS),
+			"the address policy refuses this computer, so nothing left");
+		assertNull(Departures.classify("v/ops/mcp/tools-call", Maps.of("server", "http://localhost:3000/mcp"), SERVERS),
+			"a tool server on this computer");
+		assertNull(Departures.classify(null, Maps.empty(), SERVERS));
+	}
+
+	@Test
+	void localModelsStayAndProvidersAreNamed() {
+		Assumptions.assumeTrue(PrivateAgent.loopback(PrivateAgent.ollamaUrl()), "Ollama is set to another computer here");
+		assertNull(Departures.model("v/models/ollama/qwen3:8b", null, null));
+		assertNull(Departures.model("v/ops/langchain/ollama", "llama3.2", null));
+		assertNull(Departures.model("v/test/ops/llm", null, null), "the offline test model");
+		Where away = Departures.model("v/ops/langchain/ollama", "llama3.2", "http://gpu-box.lan:11434");
+		assertEquals(Kind.MODEL, away.kind());
+		assertTrue(away.destination().contains("gpu-box.lan"));
+		Where claude = Departures.model("v/models/anthropic/claude-opus-5-5", null, null);
+		assertEquals(Kind.MODEL, claude.kind());
+		assertTrue(claude.destination().startsWith("Anthropic"), claude.destination());
+		Where routed = Departures.model("v/ops/langchain/openrouter", "openrouter/auto", null);
+		assertTrue(routed.destination().startsWith("OpenRouter"), routed.destination());
+		assertEquals(new Where(Kind.MODEL, Departures.UNKNOWN), Departures.model("v/ops/somewhere/llm", null, null));
+		assertEquals(new Where(Kind.MODEL, Departures.UNKNOWN), Departures.model(null, null, null));
+	}
+
+	@Test
+	void hostsAreReadWithoutQueryStringsOrUsersAndUnknownIsShown() {
+		assertEquals("example.com", Departures.classify("v/ops/http/get",
+			Maps.of("url", "https://me:hunter2@example.com:8443/p/a?q=find&key=s/OPENAI_API_KEY#top"), SERVERS).destination());
+		assertEquals(Departures.UNKNOWN, Departures.classify("v/ops/http/get", Maps.of("url", "not a url"), SERVERS).destination());
+		assertEquals(Departures.UNKNOWN, Departures.classify("v/ops/http/get", Maps.empty(), SERVERS).destination());
+		assertEquals(Departures.UNKNOWN, Departures.classify("o/mcp/elsewhere/t", Maps.empty(), SERVERS).destination());
+		assertEquals(Departures.UNKNOWN, Departures.classify("v/ops/a2a/send", Maps.empty(), SERVERS).destination());
+	}
+
+	@Test
+	void theExportCarriesDerivedFieldsOnly() {
+		Where where = Departures.classify("v/ops/http/get", Maps.of("url", "https://api.example.com/x?key=s/SECRET",
+			"headers", Maps.of("Authorization", "Bearer s/SECRET")), SERVERS);
+		Departures.Step step = new Departures.Step(1_796_000_000_000L, "scout", where.kind(), where.destination(),
+			"v/ops/http/get", "0x01");
+		String json = step.json();
+		assertTrue(json.contains("\"destination\":\"api.example.com\""), json);
+		for (String leak : List.of("?", "s/SECRET", "Authorization", "Bearer", "headers", "/x")) {
+			assertFalse(json.contains(leak), leak + " in " + json);
+		}
+	}
+}

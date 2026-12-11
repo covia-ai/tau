@@ -11,7 +11,7 @@ import javax.swing.KeyStroke;
  * Everything the window can do, registered once: the menu bar, the command
  * palette, and the reachability tests all read the same {@link Commands}.
  * Moved pages answer to their old names in the palette (Secrets, Access,
- * Jobs, Schedule, Model). The window implements {@link Actions}; tests pass
+ * Jobs, Schedule, Model, and Integrations for Connections). The window implements {@link Actions}; tests pass
  * a recording one.
  */
 public final class ShellCommands {
@@ -19,7 +19,8 @@ public final class ShellCommands {
 	/** Settings pages, by the names the Settings screen uses. */
 	public enum Page {
 		PROFILE("Identity"), MODEL("Models"), PEERS("Peers"), TREASURY("Treasury"), GENERAL("General"), THEME("Theme"),
-		INTEGRATIONS("Integrations"),
+		/** Settings → Connections, which was Integrations: the constant keeps the old name. */
+		INTEGRATIONS("Connections"),
 		SCHEDULE("Schedule"), JOBS("Jobs"), SECRETS("Secrets"), VAULT("Vault"), ACCESS("Access");
 
 		public final String label;
@@ -34,6 +35,25 @@ public final class ShellCommands {
 		void go(Destination d);
 
 		void settings(Page page);
+
+		/** Settings → Connections with tab {@code tab} in front: platforms, mcp-servers, discord, moltbook or claude-code. */
+		void connections(String tab);
+
+		/** Settings → Connections → Platforms, with platform {@code id}'s Connect dialog open. */
+		void connectPlatform(String id);
+
+		/** Settings → Connections → Platforms, testing every connected platform. */
+		void testConnections();
+
+		/** Settings → Connections → MCP servers, with the Add form open. */
+		default void addMcpServer() {
+			connections("mcp-servers");
+		}
+
+		/** Settings → Connections → MCP servers, testing every server. */
+		default void testMcpServers() {
+			connections("mcp-servers");
+		}
 
 		void openSettings();
 
@@ -182,15 +202,31 @@ public final class ShellCommands {
 
 		// Settings pages, by their names, including the moved ones' old names.
 		for (Page p : Page.values()) {
+			String[] aliases = (p == Page.INTEGRATIONS) ? new String[] { p.label, "Integrations", "Platforms" }
+				: new String[] { p.label };
 			c.add("settings:" + p.name().toLowerCase(java.util.Locale.ROOT), "Settings: " + p.label, "Settings → " + p.label, null, null,
-				() -> a.settings(p), p.label);
+				() -> a.settings(p), aliases);
 		}
 		c.add("new-access", "New access token", "Settings → Access", null, null, () -> a.settings(Page.ACCESS),
 			"Token", "MCP token");
-		c.add("integrations-discord", "Discord", "Settings → Integrations", null, null,
-			() -> a.settings(Page.INTEGRATIONS));
-		c.add("integrations-moltbook", "Moltbook", "Settings → Integrations", null, null,
-			() -> a.settings(Page.INTEGRATIONS));
+		c.add("integrations-discord", "Discord", "Settings → Connections → Discord", null, null,
+			() -> a.connections("discord"), "Integrations Discord");
+		c.add("integrations-moltbook", "Moltbook", "Settings → Connections → Moltbook", null, null,
+			() -> a.connections("moltbook"), "Integrations Moltbook");
+		c.add("integrations-claude-code", "Claude Code settings", "Settings → Connections → Claude Code", null, null,
+			() -> a.connections("claude-code"), "Integrations Claude Code");
+		c.add("test-connections", "Test connections", "Settings → Connections → Platforms", null, null,
+			a::testConnections, "Check connections", "Test platforms");
+		c.add("add-mcp-server", "Add an MCP server…", "Settings → Connections → MCP servers", null, null,
+			a::addMcpServer, "MCP server", "Add MCP server", "Remote MCP");
+		c.add("test-mcp-servers", "Test MCP servers", "Settings → Connections → MCP servers", null, null,
+			a::testMcpServers, "Check MCP servers");
+		// Connect <Platform>…, for every card that has a Connect (Discord's opens its own tab).
+		for (tau.connections.Platform p : tau.connections.Catalogue.get().platforms()) {
+			if (p.route() == tau.connections.Platform.Route.SIGN_IN) continue;
+			c.add("connect:" + p.id(), "Connect " + p.name() + "…", "Settings → Connections → Platforms", null, null,
+				() -> a.connectPlatform(p.id()), p.name(), "Connect " + p.name());
+		}
 
 		// Help.
 		c.add("shortcuts", "Keyboard shortcuts", "Help", HELP, null, a::showShortcuts, "Keys");

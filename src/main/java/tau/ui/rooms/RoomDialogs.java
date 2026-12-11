@@ -82,7 +82,7 @@ final class RoomDialogs {
 		form.add(read, "split 2");
 		form.add(post);
 		form.add(Labels.small("Off: only you, your agents, and access tokens with room access (the Collaborate preset). "
-			+ "On: anyone who can reach your Home/venue."), "skip, wmin 0");
+			+ "On: anyone who can reach your Home."), "skip, wmin 0");
 		form.add(Labels.text("Tell one of your agents about new posts"), "aligny top");
 		form.add(agent, "split 2");
 		form.add(chat);
@@ -239,7 +239,7 @@ final class RoomDialogs {
 			case REFUSED -> "Refused" + (f.ability() == null ? "." : ": " + f.ability() + ".");
 			case GONE -> "That room is no longer there.";
 			case INVALID -> f.message() == null ? "That wasn't accepted." : f.message() + ".";
-			default -> "The room didn't answer: your Home/venue isn't ready. Nothing was changed.";
+			default -> "The room didn't answer: your Home isn't ready. Nothing was changed.";
 		};
 	}
 
