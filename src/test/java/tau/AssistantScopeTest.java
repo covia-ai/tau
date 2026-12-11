@@ -35,6 +35,7 @@ import tau.model.AgentTemplate;
  * and deletes wait for the owner, as a template agent's do, and what lies
  * outside the owner's namespace stays refused.
  */
+@org.junit.jupiter.api.parallel.Execution(org.junit.jupiter.api.parallel.ExecutionMode.CONCURRENT)
 class AssistantScopeTest {
 
 	@RegisterExtension
@@ -124,7 +125,7 @@ class AssistantScopeTest {
 		run("v/ops/covia/write", Maps.of("path", "w/connections/jira", "value",
 			Maps.of("host", "example.atlassian.net", "baseUrl", "https://example.atlassian.net")), RequestContext.of(owner));
 		allowed("v/ops/covia/read", Maps.of("path", "w/connections/jira"), tau);
-		assertTrue(covers(tau, "oauth/github", "oauth/use"), "a connected account's token, likewise");
+		assertTrue(covers(tau, "x/oauth/github", "oauth/use"), "a connected account's token, likewise (StoredKeyToolsTest)");
 		allowed("v/ops/oauth/status", Maps.empty(), tau);
 		allowed("v/ops/connections/list", Maps.empty(), tau);
 		allowed("v/ops/mcp/list-tokens", Maps.empty(), tau);
@@ -187,7 +188,7 @@ class AssistantScopeTest {
 		needsMore("v/ops/venue/show-config", Maps.empty(), tau);
 		needsMore("v/ops/venue/adapters", Maps.empty(), tau);
 		needsMore("v/ops/user/list", Maps.empty(), tau);
-		assertEquals(AgentPermissions.NEEDS_MORE.size(), 9, "the page lists each of these (a stored key it was not given: theInternetConnectionsAndKeys)");
+		assertEquals(AgentPermissions.NEEDS_MORE.size(), 10, "the page lists each of these (stored keys and signing: StoredKeyToolsTest)");
 	}
 
 	@Test

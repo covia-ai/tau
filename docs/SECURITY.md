@@ -344,8 +344,13 @@ owner connects on *Settings → Connections* gives it the use of that
 platform's keys, and outbound requests, at that platform's address only
 ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)).
 A prompt-injected assistant can still misuse a connected platform within what
-its token allows, so pick read-only tokens. Connections stay off while the
-assistant is Unrestricted. It cannot widen its own caps,
+its token allows, so pick read-only tokens. Its model's key is used for each
+turn by the agent loop, not by the assistant's tools, so it needs no grant.
+It cannot sign with a stored seed (Njord signs, from his own treasury) or set
+up a Discord or Telegram bot (the owner does); a bot's token is used as its
+owner. A platform can't be connected while the assistant is Unrestricted, and
+tokens stored before then stay usable by it, unbound, until it is switched to
+the scoped set. It cannot widen its own caps,
 take its own gates off, or make an agent with more than it holds; it can still
 ask an Unrestricted agent of the owner's, or a god, to do what it may not, and
 that agent acts under its own caps. An older install's assistant keeps Unrestricted until the owner chooses

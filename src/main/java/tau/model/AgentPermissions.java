@@ -102,7 +102,7 @@ public final class AgentPermissions {
 		// No blanket use of stored keys: each connection adds its own, bound to its
 		// address (tau.connections.Grants). The Moltbook key is the one used unbound,
 		// as Tau's own adapter resolves it and sends it to Moltbook alone.
-		cap(tau.connections.Grants.MOLTBOOK_SECRET, "secret/use"), cap("oauth/", "oauth/use"),
+		cap(tau.connections.Grants.MOLTBOOK_SECRET, "secret/use"), cap("x/oauth/", "oauth/use"),
 		cap("s/", "crud/read"), gated("s/", "secret/write"),
 		cap("x/oauth/", "crud/read"),
 		cap("x/token", "crud/read"), gated("x/token", "mcp/token"),
@@ -138,7 +138,8 @@ public final class AgentPermissions {
 	public static final List<String> NEEDS_MORE = List.of(
 		"Copy an agent with everything it has",
 		"Delete a stored key",
-		"Use a stored key it was not given: each connected platform's keys come with the connection, and signing with a stored key or seed needs a grant of its own",
+		"Use a stored key it was not given: a connected platform's key comes with its connection, Moltbook's is its own",
+		"Sign with a stored seed or set up a Discord or Telegram bot (Njord signs; bots are yours to set up)",
 		"See a stored key's value (no agent ever can)",
 		"Add or remove tool servers",
 		"Disconnect a connected account",

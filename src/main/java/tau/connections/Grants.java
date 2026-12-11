@@ -59,7 +59,17 @@ public final class Grants {
 		return "https://" + host + "/";
 	}
 
-	/** {@code caps} without a blanket secret use, with the Moltbook key's own grant. Unrestricted stays as it is. */
+	/** Using a connected account's token, whose resource is {@code x/oauth/<provider>}. */
+	public static final String OAUTH_USE = "oauth/use";
+	public static final String OAUTH = "x/oauth/";
+	/** Where an older assistant set named connected accounts, which covered none of them. */
+	private static final String OLD_OAUTH = "oauth/";
+
+	/**
+	 * {@code caps} without a blanket secret use, with the Moltbook key's own
+	 * grant, and with connected accounts at their own path. Unrestricted stays
+	 * as it is.
+	 */
 	public static ACell narrow(ACell caps) {
 		AVector<ACell> list = RT.ensureVector(caps);
 		if (list == null) return caps;
@@ -67,6 +77,8 @@ public final class Grants {
 		boolean moltbook = false;
 		for (ACell c : list) {
 			if (blanketSecretUse(c)) continue;
+			if (OAUTH_USE.equals(can(c)) && OLD_OAUTH.equals(with(c)) && url(c) == null) c = cap(OAUTH, OAUTH_USE, null);
+			if (out.contains(c)) continue;
 			if (SECRET_USE.equals(can(c)) && MOLTBOOK_SECRET.equals(with(c)) && url(c) == null) moltbook = true;
 			out.add(c);
 		}
