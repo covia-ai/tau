@@ -47,8 +47,9 @@ public final class EmbeddedVenue implements AutoCloseable {
 	}
 
 	/** The venue just launched: asks Eir about what its startup pass found, if anything. */
-	private static EmbeddedVenue started(VenueServer server, Startup.Report startup) {
+	private static EmbeddedVenue started(VenueServer server, Startup.Report startup, List<OwnAsks.Open> leftovers) {
 		EmbeddedVenue venue = new EmbeddedVenue(server, startup);
+		OwnAsks.closeLeftovers(venue.engine(), leftovers);
 		venue.repair = venue.askEir();
 		return venue;
 	}
@@ -117,8 +118,9 @@ public final class EmbeddedVenue implements AutoCloseable {
 	 */
 	public static EmbeddedVenue launch(AMap<AString, ACell> config, TauAdapter.App app) {
 		AtomicReference<Startup.Report> startup = new AtomicReference<>();
-		VenueServer server = VenueServer.launch(config, List.of(), engine -> install(engine, app, startup));
-		return started(server, startup.get());
+		AtomicReference<List<OwnAsks.Open>> leftovers = new AtomicReference<>(List.of());
+		VenueServer server = VenueServer.launch(config, List.of(), engine -> install(engine, app, startup, leftovers));
+		return started(server, startup.get(), leftovers.get());
 	}
 
 	/**
@@ -129,13 +131,14 @@ public final class EmbeddedVenue implements AutoCloseable {
 	 */
 	public static EmbeddedVenue launch(AMap<AString, ACell> config, AStore store, TauAdapter.App app) {
 		AtomicReference<Startup.Report> startup = new AtomicReference<>();
-		VenueServer server = VenueServer.launch(config, store, List.of(), engine -> install(engine, app, startup));
-		return started(server, startup.get());
+		AtomicReference<List<OwnAsks.Open>> leftovers = new AtomicReference<>(List.of());
+		VenueServer server = VenueServer.launch(config, store, List.of(), engine -> install(engine, app, startup, leftovers));
+		return started(server, startup.get(), leftovers.get());
 	}
 
 	/** Tau's part of the launch, in Covia's pre-start hook (see {@link #launch(AMap, TauAdapter.App)}). */
 	private static CompletableFuture<Void> install(Engine engine, TauAdapter.App app,
-			AtomicReference<Startup.Report> startup) {
+			AtomicReference<Startup.Report> startup, AtomicReference<List<OwnAsks.Open>> leftovers) {
 		// Tau's venue adapters: operations, and the default skill library.
 		TauAdapter tau = new TauAdapter(app);
 		engine.registerAdapter(tau);
@@ -180,6 +183,13 @@ public final class EmbeddedVenue implements AutoCloseable {
 		// Registration and the startup pass are synchronous: nothing
 		// asynchronous for the venue to await.
 		startup.set(Startup.run(engine, tau));
+		// Tau's own Inbox asks the last run left open, read before any job or agent is restored, so
+		// none raised by this launch is among them; closed once the venue serves (docs/INBOX.md).
+		try {
+			leftovers.set(OwnAsks.leftovers(engine));
+		} catch (RuntimeException e) {
+			log.warn("Couldn't read the Inbox requests the last run left open: {}", e.toString());
+		}
 		return CompletableFuture.completedFuture(null);
 	}
 

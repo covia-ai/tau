@@ -164,7 +164,8 @@ the provider refuses the renewal (`invalid_grant`) or the client
 (`invalid_client`), the connection shows *Sign in again* and one notice goes
 to the Inbox; answering yes opens the MCP servers tab and signs in again
 there (Google with the owner's stored client, the same services and the same
-choice of read only or changes). A network failure is tried again later
+choice of read only or changes). The notice holds across a restart
+([INBOX.md](INBOX.md#after-a-restart)); signing in withdraws it. A network failure is tried again later
 instead. *Sign out* revokes the token at the provider (RFC 7009) where it
 can, then deletes what Tau stored and the servers it kept.
 
