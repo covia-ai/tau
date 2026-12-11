@@ -363,6 +363,16 @@ class WebGatewayTest {
 	}
 
 	@Test
+	void theAddressCheckedIsTheAddressReached() {
+		// The venue's guard holds each host it passes: every later lookup of that name, the reader's own
+		// included, must answer only addresses the guard allows, so a name that changes its answer between
+		// the check and the connection is refused rather than followed. That needs the venue's resolver to be
+		// the one this JVM uses.
+		assertTrue(covia.adapter.GuardedResolver.isActive(), "the venue's resolver answers every lookup here");
+		assertTrue(covia.adapter.GuardedResolver.isBlocked(java.net.InetAddress.getLoopbackAddress()));
+	}
+
+	@Test
 	void redirectsAreCheckedAgain() throws Exception {
 		AString owner = owner("web-redirects");
 		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);

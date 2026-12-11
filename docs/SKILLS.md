@@ -151,7 +151,9 @@ is read for at most 20 seconds and 1 MB by default (4 MB at most), HTML comes
 back as readable text with its links written out, and every result is labelled
 as outside content to be read, not obeyed. Only http and https addresses with
 no user name or password are opened, and the venue's address policy refuses
-this computer and the local network, for every hop.
+this computer and the local network, for every hop. The venue's resolver holds
+each host it has checked, so the address connected to is one it checked, even
+if the name's answer changes in between.
 
 A chat counts as having used private data once its agent has run something
 that reads the owner's data: files, the vault, the workspace (apart from the
