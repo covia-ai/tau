@@ -67,11 +67,13 @@ public final class PersonalData {
 		if (text == null || text.isEmpty()) return null;
 		Matcher m = CARD.matcher(text);
 		while (m.find()) {
-			if (card(m.group())) return new Found("a card number", m.group());
+			String hit = shortest(m.group(), PersonalData::card);
+			if (hit != null) return new Found("a card number", hit);
 		}
 		m = IBAN.matcher(text);
 		while (m.find()) {
-			if (iban(m.group())) return new Found("a bank account number (IBAN)", m.group());
+			String hit = shortest(m.group(), PersonalData::iban);
+			if (hit != null) return new Found("a bank account number (IBAN)", hit);
 		}
 		m = NRIC.matcher(text);
 		while (m.find()) {
@@ -86,6 +88,22 @@ public final class PersonalData {
 			if (!NINO_NEVER.contains(m.group(1))) return new Found("a National Insurance number", m.group());
 		}
 		return null;
+	}
+
+	/**
+	 * {@code match}, or the longest of its prefixes cut at a space or hyphen,
+	 * that passes {@code check}; null when none does. A card followed by its
+	 * expiry, or an IBAN by its BIC, is taken in by the pattern, and only the
+	 * number itself passes.
+	 */
+	private static String shortest(String match, java.util.function.Predicate<String> check) {
+		String candidate = match;
+		while (true) {
+			if (check.test(candidate)) return candidate;
+			int cut = Math.max(candidate.lastIndexOf(' '), candidate.lastIndexOf('-'));
+			if (cut <= 0) return null;
+			candidate = candidate.substring(0, cut);
+		}
 	}
 
 	/** A card number: a known leading digit, not one digit repeated, and the Luhn check. */

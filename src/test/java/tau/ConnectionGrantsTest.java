@@ -135,6 +135,37 @@ class ConnectionGrantsTest {
 	}
 
 	@Test
+	void connectingNarrowsAnOlderAssistantAndRemovingTakesTheGrantAway() throws Exception {
+		AString owner = owner("grants-upgrade");
+		store(owner, "STUB_TOKEN", TOKEN);
+		store(owner, "SOME_KEY", TOKEN);
+		// An assistant made with the wider, older set: every stored key, unbound.
+		ACell older = AgentPermissions.ASSISTANT.concat(Vectors.of(Maps.of("with", "s/", "can", "secret/use")));
+		RequestContext tau = agentWith(owner, "Tau", older);
+		String did = owner.toString();
+
+		assertTrue(Tau.changeAgentCaps(venue, did, "Tau",
+			caps -> Grants.connect(caps, List.of("STUB_TOKEN"), platform.origin())), "written as the owner");
+		ACell now = RT.getIn(venue.agentRecord(did, "Tau"), "config", "caps");
+		assertFalse(RT.ensureVector(now).toString().contains("\"with\" \"s/\",\"can\" \"secret/use\""), "no blanket use left");
+		run("v/ops/http/get", Maps.of("url", platform.origin() + "user", "bearerSecret", "s/STUB_TOKEN"), tau);
+		assertTrue(platform.gotToken());
+		assertThrows(Exception.class, () -> run("v/ops/http/get",
+			Maps.of("url", other.origin() + "x", "bearerSecret", "s/STUB_TOKEN"), tau), "another address");
+		assertThrows(Exception.class, () -> run("v/ops/http/get",
+			Maps.of("url", platform.origin() + "user", "bearerSecret", "s/SOME_KEY"), tau), "a key with no connection");
+
+		assertTrue(Tau.changeAgentCaps(venue, did, "Tau", caps -> Grants.disconnect(caps, List.of("STUB_TOKEN"))));
+		assertThrows(Exception.class, () -> run("v/ops/http/get",
+			Maps.of("url", platform.origin() + "user", "bearerSecret", "s/STUB_TOKEN"), tau), "removed: not even its platform");
+		assertFalse(other.gotToken());
+
+		run("v/ops/agent/update", Maps.of("agentId", "Tau", "config", Maps.of("caps", Config.UNRESTRICTED)),
+			RequestContext.of(owner));
+		assertFalse(Tau.changeAgentCaps(venue, did, "Tau", caps -> caps), "an Unrestricted assistant is left to the owner");
+	}
+
+	@Test
 	void narrowingDropsTheBlanketUseAndKeepsMoltbooksKey() {
 		ACell wide = Vectors.of(Maps.of("with", "s/", "can", "secret/use"), Maps.of("with", "w/", "can", "crud/read"));
 		ACell narrow = Grants.narrow(wide);

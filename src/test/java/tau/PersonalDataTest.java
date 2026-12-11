@@ -28,6 +28,8 @@ class PersonalDataTest {
 				"5555555555554444", "378282246310005", "6011111111111117", "2223003122003222")) {
 			stops("a card number", "my card is " + card + " thanks");
 		}
+		stops("a card number", "4111 1111 1111 1111 12 27 123");
+		stops("a card number", "card 5555 5555 5555 4444 exp 12/27 cvv 123");
 		assertNull(PersonalData.find("4111111111111112"), "fails Luhn");
 		assertNull(PersonalData.find("4111 1111-1111 1111"), "mixed separators");
 		assertNull(PersonalData.find("0000000000000000"), "one digit repeated");
@@ -38,6 +40,8 @@ class PersonalDataTest {
 	void ibansPassingTheirCheck() {
 		stops("a bank account number (IBAN)", "pay GB82 WEST 1234 5698 7654 32 please");
 		stops("a bank account number (IBAN)", "DE89370400440532013000");
+		assertEquals("GB82 WEST 1234 5698 7654 32",
+			PersonalData.find("GB82 WEST 1234 5698 7654 32 NWBK GB2L").text(), "followed by its BIC");
 		assertNull(PersonalData.find("GB82 WEST 1234 5698 7654 33"), "wrong check");
 		assertNull(PersonalData.find("GB82WEST123456987654"), "wrong length for the country");
 		assertNull(PersonalData.find("ZZ82WEST12345698765432"), "no such country");

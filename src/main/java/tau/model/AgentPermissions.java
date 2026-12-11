@@ -138,6 +138,7 @@ public final class AgentPermissions {
 	public static final List<String> NEEDS_MORE = List.of(
 		"Copy an agent with everything it has",
 		"Delete a stored key",
+		"Use a stored key it was not given: each connected platform's keys come with the connection, and signing with a stored key or seed needs a grant of its own",
 		"See a stored key's value (no agent ever can)",
 		"Add or remove tool servers",
 		"Disconnect a connected account",

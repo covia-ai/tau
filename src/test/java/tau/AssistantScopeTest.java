@@ -187,7 +187,7 @@ class AssistantScopeTest {
 		needsMore("v/ops/venue/show-config", Maps.empty(), tau);
 		needsMore("v/ops/venue/adapters", Maps.empty(), tau);
 		needsMore("v/ops/user/list", Maps.empty(), tau);
-		assertEquals(AgentPermissions.NEEDS_MORE.size(), 8, "the page lists each of these");
+		assertEquals(AgentPermissions.NEEDS_MORE.size(), 9, "the page lists each of these (a stored key it was not given: theInternetConnectionsAndKeys)");
 	}
 
 	@Test

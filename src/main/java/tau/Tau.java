@@ -1777,15 +1777,27 @@ public final class Tau {
 	 * no assistant yet (it is made with the scoped set and bound on first use).
 	 */
 	private boolean changeAssistantCaps(java.util.function.UnaryOperator<ACell> change) {
-		ACell caps = assistantCaps();
-		if (caps == null) return true;
-		if (tau.model.AgentPermissions.unrestricted(caps)) return false;
+		EmbeddedVenue v = venue;
+		String did = (v == null) ? null : secretsDID(v);
+		if (did == null || actingAsOperator) return true;
+		return changeAgentCaps(v, did, mainAgentId(), change);
+	}
+
+	/**
+	 * Applies {@code change} to agent {@code agentId}'s caps, as read from its
+	 * record, and writes them back as its owner {@code did}. True when written,
+	 * unchanged, or when the agent has no record yet; false when it is
+	 * Unrestricted or the write failed. Package-visible for tests.
+	 */
+	static boolean changeAgentCaps(EmbeddedVenue v, String did, String agentId, java.util.function.UnaryOperator<ACell> change) {
+		ACell record = v.agentRecord(did, agentId);
+		if (record == null) return true;
+		ACell caps = convex.core.lang.RT.getIn(record, "config", "caps");
+		if (caps == null || tau.model.AgentPermissions.unrestricted(caps)) return false;
 		ACell next = change.apply(caps);
 		if (next.equals(caps)) return true;
-		covia.grid.Venue owner = ownerClient();
-		if (owner == null) return false;
 		try {
-			invokeOp(owner, "v/ops/agent/update", Maps.of("agentId", mainAgentId(), "config", Maps.of("caps", next)));
+			invokeOp(v.clientAs(did), "v/ops/agent/update", Maps.of("agentId", agentId, "config", Maps.of("caps", next)));
 			return true;
 		} catch (Exception e) {
 			log.warn("Could not change the assistant's connection permissions: {}", e.toString());
@@ -1795,8 +1807,9 @@ public final class Tau {
 
 	/**
 	 * Narrows the main assistant's caps and binds every connected platform
-	 * that has no binding yet, from the record the owner wrote when connecting
-	 * it. Never moves an existing binding. Run when the assistant is first
+	 * with a fixed address that has no binding yet. Never moves an existing
+	 * binding, and never binds a site-based platform, whose site comes only
+	 * from the owner's Connect. Run when the assistant is first
 	 * ready in a launch, so an install upgraded from the wider set loses it,
 	 * and an assistant made after a platform was connected gets its grant.
 	 */
@@ -1804,24 +1817,16 @@ public final class Tau {
 		ACell caps = assistantCaps();
 		if (caps == null || tau.model.AgentPermissions.unrestricted(caps)) return;
 		List<String> names = listSecretNames();
-		covia.grid.Venue owner = ownerClient();
 		changeAssistantCaps(current -> {
 			ACell next = tau.connections.Grants.narrow(current);
 			for (tau.connections.Platform p : tau.connections.Catalogue.get().platforms()) {
 				if (!p.pastes()) continue;
 				List<String> held = p.secretNames().stream().filter(names::contains).toList();
 				if (held.isEmpty() || tau.connections.Grants.boundOrigin(next, held.get(0)) != null) continue;
-				String host = p.host();
-				if (p.siteBased()) {
-					tau.connections.Records.Record r = null;
-					try {
-						r = (owner == null) ? null : tau.connections.Records.read(owner, p);
-					} catch (Exception e) {
-						// unreadable: left unbound, and the card says to connect again
-					}
-					host = tau.connections.Records.siteHost(p, r);
-				}
-				if (host != null) next = tau.connections.Grants.connect(next, held, tau.connections.Grants.origin(host));
+				// A site-based platform's address comes only from the owner's Connect, never from
+				// the workspace record an agent could write: left unbound, its card asks to connect again.
+				if (p.siteBased()) continue;
+				next = tau.connections.Grants.connect(next, held, tau.connections.Grants.origin(p.host()));
 			}
 			return next;
 		});
@@ -1862,6 +1867,9 @@ public final class Tau {
 		covia.grid.Venue owner = ownerClient();
 		if (owner == null) return "Your Home isn't running yet. Nothing was saved; try again in a moment.";
 		if (assistantUnrestricted()) return UNRESTRICTED_REFUSAL;
+		for (String other : p.secretNames()) {
+			if (!values.containsKey(other)) deleteSecret(other); // the other kind of token, if one was stored
+		}
 		for (Map.Entry<String, String> s : values.entrySet()) {
 			if (!storeSecret(s.getKey(), s.getValue())) return "Couldn't save the token. Nothing else was changed.";
 		}
@@ -2802,6 +2810,7 @@ public final class Tau {
 			String note;
 			try {
 				setAgentCaps(c, agentId, unrestricted, assistantCaps());
+				if (!unrestricted) bindConnections(); // stored tokens of fixed-address platforms, bound at once
 				log.info("Agent '{}' now has {}", agentId, unrestricted ? "Unrestricted caps" : "the scoped assistant set");
 				note = unrestricted
 					? name + " is Unrestricted: its deletes and overwrites won't ask you first."

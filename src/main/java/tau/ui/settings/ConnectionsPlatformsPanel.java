@@ -124,11 +124,11 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 	/** The words on a card whose token the assistant may not use yet. */
 	static final String UNUSABLE = "Saved, but your assistant can't use it yet. Connect it again to fix that.";
 	/** The notice over the cards while the assistant is Unrestricted. */
-	static final String UNRESTRICTED = "Your assistant is Unrestricted, so it could send a connected token to any "
-		+ "address. Connections stay off until it uses the safer permissions, which keep each token to its own platform.";
+	static final String UNRESTRICTED = "Your assistant is Unrestricted, so it could send any stored token to any "
+		+ "address. Switch it to the safer permissions before connecting a platform: they keep each token to its own platform.";
 
 	/** The message under every Connect form. */
-	static final String HONEST = "Your agent can do whatever this token allows. Pick read-only unless you want it to make changes.";
+	static final String HONEST = "Your assistant can do whatever this token allows. Pick read-only unless you want it to make changes.";
 
 	private final Host host;
 	private final Catalogue catalogue = Catalogue.get();
@@ -222,7 +222,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 			List<Platform> rest = new ArrayList<>(all);
 			if (connected.isEmpty()) {
 				body.add(new EmptyState("plug", Tone.ACCENT, "Connect the tools you already use",
-					"Paste a token once and your agent can work with it. " + tau.Tau.APP_NAME
+					"Paste a token once and your assistant can work with it. " + tau.Tau.APP_NAME
 					+ " tests it and never shows it again."), "gapbottom 4");
 				section("Most used", catalogue.popular());
 				rest.removeAll(catalogue.popular());
@@ -364,13 +364,15 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 	/** The quiet actions beside the main one: Replace token… and Remove…, a renew link after a failure, prompts to try. */
 	private JComponent links(Platform p, State s) {
 		if (!s.connected() || p.route() != Platform.Route.TOKEN) return null;
+		List<JComponent> actions = new ArrayList<>();
+		if (s.last() != null && s.last().link() != null) {
+			actions.add(Buttons.link("Create a new token", () -> host.openLink(s.last().link())));
+		}
+		actions.add(Buttons.link("Replace token…", () -> openConnect(p)));
+		actions.add(Buttons.link("Remove…", () -> openRemove(p)));
 		JPanel links = new JPanel(new MigLayout("insets 0, gapx 14", "", ""));
 		links.setOpaque(false);
-		if (s.last() != null && s.last().link() != null) {
-			links.add(Buttons.link("Create a new token", () -> host.openLink(s.last().link())), "wmin pref");
-		}
-		links.add(Buttons.link("Replace token…", () -> openConnect(p)), "wmin pref");
-		links.add(Buttons.link("Remove…", () -> openRemove(p)), "wmin pref");
+		for (JComponent a : actions) links.add(a, "wmin pref");
 		JPanel column = new JPanel(new MigLayout("insets 0, wrap 1, gapy 4", "[]", ""));
 		column.setOpaque(false);
 		column.add(links);
@@ -417,6 +419,10 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 			return true;
 		}
 		if (!p.pastes()) return false;
+		if (unrestricted) {
+			setNote(tau.Tau.UNRESTRICTED_REFUSAL, true);
+			return true;
+		}
 		openConnect(p);
 		return true;
 	}

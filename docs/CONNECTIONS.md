@@ -49,8 +49,8 @@ platform. Connecting again, or connecting a site-based platform to a new
 site, replaces the binding; removing it takes the grants away, keeping the
 outbound grant for an address another connection still uses. The address is
 taken from the catalogue, or from the site the owner typed after it was
-checked against the platform's own domain, never from anything an agent can
-write. The assistant's caps view lists each binding in words ("Use the key
+checked against the platform's own domain, never from the record or anything
+else an agent can write. The assistant's caps view lists each binding in words ("Use the key
 GITHUB_TOKEN without seeing it, only with api.github.com").
 
 The one stored key the assistant uses without a binding is its Moltbook key,
@@ -59,10 +59,13 @@ used by the harness that runs the model, not by the assistant's caps.
 
 **An Unrestricted assistant.** Grants bind nothing for an agent that may do
 everything its owner can. While the owner's assistant is Unrestricted the
-Platforms tab says so, keeps *Connect…* and *Test* off, and offers *Use the
-safer permissions*, which moves it onto the scoped set and keeps any bindings
-it already had. Tau refuses to connect a platform for an Unrestricted
-assistant from chat too. Other agents and access tokens the owner made
+Platforms tab says so, keeps *Connect…* off, and offers *Use the safer
+permissions*. Tau refuses to connect a platform for an Unrestricted assistant
+from chat and the palette too. Tokens stored before the switch stay usable by
+it, with no binding, until it is switched; the switch then binds every stored
+token of a platform with a fixed address, and a site-based platform (Jira,
+Confluence, Zendesk, Shopify) asks to be connected again, since its site is
+taken only from the owner's Connect. Other agents and access tokens the owner made
 Unrestricted are the owner's choice and can use every stored key.
 
 **Read-only tokens.** A connection gives the assistant whatever the token
