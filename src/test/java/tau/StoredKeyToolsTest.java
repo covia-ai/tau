@@ -43,8 +43,9 @@ import tau.model.AgentPermissions;
  *   <li>signing with a stored seed (crypto and Convex): refused, as its
  *       skills say; signing is Njord's, from his own treasury
  *       ({@code NjordTransactTest}), and the owner's own;</li>
- *   <li>a connected account's token: used, under the grant on
- *       {@code x/oauth/}, the path a connection lives at, and nothing wider;</li>
+ *   <li>a connected account's token: refused with no grant of its own;
+ *       each connected account adds one bound to its provider
+ *       ({@code ConnectedAccountGrantsTest});</li>
  *   <li>setting up a Discord or Telegram bot: the owner's, as before, since
  *       it needs a grant over the bot that the assistant never had; a bot's
  *       token is then used as its owner, not as the assistant.</li>
@@ -116,32 +117,24 @@ class StoredKeyToolsTest {
 	}
 
 	@Test
-	void aConnectedAccountIsUsedAtItsOwnPathAndNoWider() throws Exception {
+	void aConnectedAccountIsUsedOnlyWhereItsGrantIsBound() throws Exception {
 		AString owner = owner("keys-oauth");
 		RequestContext tau = assistant(owner);
 		String url = "http://localhost:" + stub.getAddress().getPort() + "/user";
-		// Past the grant: what stops it is that nothing is connected, not a missing permission.
+		// No account grant of its own: each connected account adds one, bound to its provider (ConnectedAccountGrantsTest).
 		Exception none = assertThrows(Exception.class,
 			() -> run("v/ops/http/get", Maps.of("url", url, "bearerSecret", "oauth/github"), tau));
-		assertTrue(rootMessage(none).startsWith(covia.adapter.OAuthAdapter.NOT_CONNECTED), rootMessage(none));
-
-		assertTrue(covers(tau, "x/oauth/github", "oauth/use"));
-		assertFalse(covers(tau, "x/oauth/github", "oauth/disconnect"), "using is not disconnecting");
+		assertTrue(rootMessage(none).contains("oauth/use"), rootMessage(none));
+		assertFalse(covers(tau, "x/oauth/github", "oauth/use"), "not with no address");
+		assertFalse(covers(tau, "x/oauth/github", "oauth/disconnect"), "nor disconnecting");
 		assertFalse(covers(tau, "x/oauth/github", "oauth/connect"), "nor connecting");
-		assertFalse(covers(tau, "x/", "oauth/use"), "nothing beside connected accounts");
-		assertFalse(covers(tau, owner("keys-oauth-other") + "/x/oauth/github", "oauth/use"), "nor another person's");
+		assertTrue(covers(tau, "x/oauth/github", "crud/read"), "seeing what is connected, never a token");
 
-		// The older set named the wrong path, which covered no connected account; narrowing moves it.
-		ACell older = Vectors.create(AgentPermissions.ASSISTANT.stream()
-			.map(c -> c.equals(Maps.of("with", "x/oauth/", "can", "oauth/use")) ? Maps.of("with", "oauth/", "can", "oauth/use") : c)
-			.toList());
-		run("v/ops/agent/create", Maps.of("agentId", "Old", "config", Maps.of("caps", older)), RequestContext.of(owner));
-		RequestContext old = venue.engine().context(owner, Principals.agentDID(owner, Strings.create("Old")));
-		Exception refused = assertThrows(Exception.class,
-			() -> run("v/ops/http/get", Maps.of("url", url, "bearerSecret", "oauth/github"), old));
-		assertTrue(rootMessage(refused).contains("oauth/use"), rootMessage(refused));
+		// Older sets held unbound grants, under the wrong path and the right one; narrowing drops both.
+		ACell older = AgentPermissions.ASSISTANT.concat(Vectors.of(Maps.of("with", "oauth/", "can", "oauth/use"),
+			Maps.of("with", "x/oauth/", "can", "oauth/use")));
 		ACell narrowed = Grants.narrow(older);
-		assertTrue(RT.ensureVector(narrowed).contains(Maps.of("with", "x/oauth/", "can", "oauth/use")));
+		assertFalse(RT.ensureVector(narrowed).contains(Maps.of("with", "x/oauth/", "can", "oauth/use")));
 		assertFalse(RT.ensureVector(narrowed).contains(Maps.of("with", "oauth/", "can", "oauth/use")));
 	}
 
@@ -157,16 +150,13 @@ class StoredKeyToolsTest {
 	}
 
 	@Test
-	void anOlderAssistantsConnectedAccountGrantIsMovedInItsRecord() throws Exception {
+	void anOlderAssistantsUnboundAccountGrantIsDroppedFromItsRecord() throws Exception {
 		AString owner = owner("keys-oauth-move");
-		ACell older = Vectors.create(AgentPermissions.ASSISTANT.stream()
-			.map(c -> c.equals(Maps.of("with", "x/oauth/", "can", "oauth/use")) ? Maps.of("with", "oauth/", "can", "oauth/use") : c)
-			.toList());
+		ACell older = AgentPermissions.ASSISTANT.concat(Vectors.of(Maps.of("with", "x/oauth/", "can", "oauth/use")));
 		run("v/ops/agent/create", Maps.of("agentId", "Tau", "config", Maps.of("caps", older)), RequestContext.of(owner));
 		assertTrue(Tau.changeAgentCaps(venue, owner.toString(), "Tau", Grants::narrow));
 		ACell now = RT.getIn(venue.agentRecord(owner.toString(), "Tau"), "config", "caps");
-		assertTrue(RT.ensureVector(now).contains(Maps.of("with", "x/oauth/", "can", "oauth/use")), String.valueOf(now));
-		assertFalse(RT.ensureVector(now).contains(Maps.of("with", "oauth/", "can", "oauth/use")));
+		assertFalse(RT.ensureVector(now).toString().contains("oauth/use"), String.valueOf(now));
 	}
 
 	@Test
