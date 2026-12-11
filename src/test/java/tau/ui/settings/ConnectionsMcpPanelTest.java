@@ -131,6 +131,19 @@ class ConnectionsMcpPanelTest {
 		SwingUtilities.invokeAndWait(() -> { });
 	}
 
+	/**
+	 * Waits until the panel has no work left: an action's follow-up on the
+	 * event thread may start a reload, which replaces the panel's work.
+	 */
+	private static void settle(ConnectionsMcpPanel panel) throws Exception {
+		for (int i = 0; i < 20; i++) {
+			CompletableFuture<?> w = panel.work();
+			await(w);
+			if (panel.work() == w) return;
+		}
+		throw new AssertionError("the panel kept starting new work");
+	}
+
 	private ConnectionsMcpPanel loaded() throws Exception {
 		ConnectionsMcpPanel panel = new ConnectionsMcpPanel(host);
 		panel.reload();
@@ -156,6 +169,7 @@ class ConnectionsMcpPanelTest {
 		ConnectionsMcpPanel panel = loaded();
 		Providers.Provider notion = Providers.byId("notion");
 		await(panel.startConnect(notion));
+		settle(panel);
 		assertTrue(calls.contains("connect notion"), String.valueOf(calls));
 		progress.accept(new SignIn.Progress(SignIn.Phase.IN_BROWSER, java.net.URI.create("https://example.com/authorize"), false));
 		SwingUtilities.invokeAndWait(() -> { });
@@ -172,6 +186,7 @@ class ConnectionsMcpPanelTest {
 		// Signed in, but some servers weren't added: each reason shows.
 		signedIn = new CompletableFuture<>();
 		await(panel.signInAgain("notion"));
+		settle(panel);
 		signedIn.complete(new SignedInServers.Added(List.of("gmail"),
 			Map.of("Google Drive", "It took too long to answer.", "Google Calendar", "The address answered, but not as an MCP server."),
 			List.of()));
@@ -186,6 +201,7 @@ class ConnectionsMcpPanelTest {
 	void aCancelledOrRefusedSignInKeepsNothingShown() throws Exception {
 		ConnectionsMcpPanel panel = loaded();
 		await(panel.startConnect(Providers.byId("linear")));
+		settle(panel);
 		signedIn.completeExceptionally(new SignInException(SignInException.Failure.ACCESS_DENIED));
 		SwingUtilities.invokeAndWait(() -> { });
 		await(panel.work());
@@ -205,6 +221,7 @@ class ConnectionsMcpPanelTest {
 		assertNull(find(panel, "Sign in…", "Notion"), "its card says signed in");
 
 		await(panel.signOutNow("notion", "Notion"));
+		settle(panel);
 		assertTrue(calls.contains("sign out notion"), String.valueOf(calls));
 	}
 
@@ -224,6 +241,7 @@ class ConnectionsMcpPanelTest {
 		canAgain = false;
 		ConnectionsMcpPanel panel = loaded();
 		await(panel.signInAgain(Google.ID));
+		settle(panel);
 		SwingUtilities.invokeAndWait(() -> { });
 		assertTrue(calls.contains("again google"));
 		assertNotNull(find(panel, "Sign in with Google"), "the setup is open");
@@ -241,6 +259,7 @@ class ConnectionsMcpPanelTest {
 		assertTrue(text.contains("Changes things") && text.contains("Reads"));
 
 		await(panel.setSwitch("stub", "delete_repo", true));
+		settle(panel);
 		assertTrue(calls.contains("switch stub delete_repo true"));
 		assertTrue(servers.get("stub").tool("delete_repo").on());
 		assertTrue(panel.switchFor("stub", "delete_repo").isSelected());
@@ -266,6 +285,7 @@ class ConnectionsMcpPanelTest {
 			"mcp.example.com refused the token. Check it, or create a new one.");
 		ConnectionsMcpPanel panel = loaded();
 		await(panel.addNow(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", TOKEN)));
+		settle(panel);
 		String text = panel.allText();
 		assertTrue(text.contains("Couldn't add Stub: the token was refused"), text);
 		assertTrue(text.contains("Nothing was saved."));
@@ -285,6 +305,7 @@ class ConnectionsMcpPanelTest {
 		await(panel.work());
 		assertTrue(servers.containsKey("stub"), "not without the warning");
 		await(panel.removeNow("stub"));
+		settle(panel);
 		// The removal's follow-up (note, reload) runs on the event thread after the future: let it, and the reload, finish.
 		javax.swing.SwingUtilities.invokeAndWait(() -> {});
 		await(panel.work());
@@ -308,6 +329,7 @@ class ConnectionsMcpPanelTest {
 
 		ConnectionsMcpPanel panel = loaded();
 		await(panel.importNow(form.chosen()));
+		settle(panel);
 		assertEquals(List.of("add remote https://mcp.example.com/mcp true"), calls);
 	}
 
@@ -317,6 +339,7 @@ class ConnectionsMcpPanelTest {
 			tools(), true, 1L));
 		ConnectionsMcpPanel panel = new ConnectionsMcpPanel(host); // as the palette finds it: never reloaded
 		await(panel.testAll());
+		settle(panel);
 		assertTrue(calls.contains("test stub"), String.valueOf(calls));
 		assertEquals("All 1 server working.", panel.noteText());
 	}
