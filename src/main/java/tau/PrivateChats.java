@@ -173,7 +173,7 @@ final class PrivateChats {
 	 * own defaults bring none while they are empty or public: a memory recall
 	 * counts once its list holds anything, the Tau context load never, a skill
 	 * or path only when it is not public. Anything else pinned counts, and so
-	 * does a configuration that can't be read.
+	 * does a pin in a shape Tau can't read. An agent with no record pins nothing.
 	 */
 	boolean pinnedPrivate(String owner, String agentId) {
 		try {

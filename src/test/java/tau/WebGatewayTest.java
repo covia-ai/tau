@@ -500,6 +500,17 @@ class WebGatewayTest {
 			"{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + a.origin() + "pinned-clean\"}}" }));
 		assertTrue(a.got("GET /pinned-clean"), a.seen.toString());
 		assertEquals(0, open(owner), "nothing asked");
+		// A second turn, after loading a shipped skill: its recorded deliveries bring nothing private.
+		chat.send(WebModel.steps(new String[] { "skill_load", "{\"name\":\"research\"}" }, new String[] { "invoke_tool",
+			"{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + b.origin() + "pinned-turn2\"}}" }));
+		chat.send(WebModel.steps(new String[] { "invoke_tool",
+			"{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + trusted.origin() + "pinned-turn3\"}}" }));
+		assertTrue(b.got("GET /pinned-turn2"), b.seen.toString());
+		assertEquals(0, open(owner), "still nothing asked");
+		PrivateChats chats = venue.engine().findAdapter(WebGateway.class).chats();
+		ACell cleanSession = chats.session(did, "Tau", Strings.create(chat.sessionId()));
+		assertNotNull(cleanSession);
+		assertFalse(chats.transcriptPrivate(did, cleanSession), "the kept conversation is clean");
 
 		// Something remembered about the owner, pinned into every turn: the next chat is private from its first.
 		run("v/ops/memory", Maps.of("command", "remember", "path", ChatSession.SHARED_MEMORY_PATH, "text", "Sam's bank is Example Bank"),
@@ -512,7 +523,6 @@ class WebGatewayTest {
 
 		// Forgotten afterwards, the conversation as kept still shows it was delivered: what a restart reads.
 		run("v/ops/memory", Maps.of("command", "forget", "path", ChatSession.SHARED_MEMORY_PATH, "n", 1L), RequestContext.of(owner));
-		PrivateChats chats = venue.engine().findAdapter(WebGateway.class).chats();
 		assertFalse(chats.pinnedPrivate(did, "Tau"), "nothing pinned holds anything now");
 		ACell session = chats.session(did, "Tau", Strings.create(chat.sessionId()));
 		assertNotNull(session);
@@ -521,6 +531,18 @@ class WebGatewayTest {
 			Maps.of("absent", true, "op", "v/ops/memory-recall", "input", Maps.of("path", "w/memory")),
 			Maps.of("content", "Model and owner", "op", ChatSession.CONTEXT_OP)));
 		assertFalse(PrivateChats.deliveredPrivate(empty), "empty memory and Tau's own context deliver nothing private");
+
+		// An agent made with a shipped skill pinned, nothing remembered: clean over two turns.
+		ChatSession researcher = new ChatSession(venue.clientAs(did),
+			new AppConfig.Chat("researcher", AppConfig.DEFAULT_OPERATION, WebModel.OPERATION, "You research."), "Sam")
+			.withCaps(AgentPermissions.caps(AgentTemplate.RESEARCH)).pinning(AgentTemplate.RESEARCH.skill());
+		for (String page : new String[] { "researcher-1", "researcher-2" }) {
+			researcher.send(WebModel.steps(new String[] { "invoke_tool",
+				"{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + a.origin() + page + "\"}}" }));
+			assertTrue(a.got("GET /" + page), a.seen.toString());
+		}
+		assertFalse(chats.pinnedPrivate(did, "researcher"), "a shipped skill pinned");
+		assertFalse(chats.transcriptPrivate(did, chats.session(did, "researcher", Strings.create(researcher.sessionId()))));
 	}
 
 	@Test

@@ -175,12 +175,15 @@ lists:
 - a skill or path counts unless it is public (`v/` or `a/`), so a shipped
   skill does not and the owner's own does;
 - pinned text, another job's output, any other operation that reads private
-  data, a pin in a form Tau cannot place, and pins Tau cannot read all count.
+  data, and a pin in a form Tau cannot place all count, and so does a memory
+  list that can't be read.
 
 Because `w/memory` is shared, once any assistant remembers something about
-the owner, every chat of every assistant that pins it starts private. A
-delivery the venue recorded in the conversation counts too, so memory seen
-once keeps that chat private after a restart, even if it is later forgotten.
+the owner, every chat of every assistant that pins it starts private, and its
+scheduled runs, with nobody there to ask, are refused new sites and searches.
+Memory or other data the venue delivered as a data result is also judged from
+the conversation as kept, so it keeps that chat private after a restart even
+if it is later forgotten.
 
 A task one agent hands another starts as private as the chat it was handed
 over from, followed back through any chain of hand-overs; one whose
