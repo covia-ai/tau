@@ -207,10 +207,12 @@ Until then nothing asks. Afterwards, in that chat:
 - a long or encoded address (a path or query over 100 characters, six or more
   `%` escapes, or a long run of hex or base64-like text) asks even on a used
   or trusted site;
-- a site that is not trusted asks again once the chat has sent it 2,000
-  characters in addresses (path and query) since it was allowed
-  (`WebGateway.ADDRESS_ALLOWANCE`), with the running total on the card;
-  allowing the site starts a new allowance;
+- a site that is not trusted asks again before an address that would take
+  what the chat has sent it, in addresses (path and query), past 2,000
+  characters (`WebGateway.ADDRESS_ALLOWANCE`), counted from when the chat
+  turned private or the site was last allowed for it, with the running total
+  on the card; *Allow this site* starts a new allowance, *Allow once* does
+  not;
 - every search asks.
 
 This bounds a slow leak to an allowed site and makes it visible; it does not

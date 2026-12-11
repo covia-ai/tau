@@ -36,7 +36,7 @@ import covia.venue.Config;
  * added. Read at launch ({@link #apply}) and handed to the running gateway at
  * once on every change.
  *
- * <p>Only the owner's screen changes it, through {@link WebGateway#changeTrusted}:
+ * <p>Only the owner's screen changes it, through {@link WebGateway#changeAsOwner}:
  * no agent operation writes this file or the list the gateway holds.</p>
  */
 public final class TrustedSites {

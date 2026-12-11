@@ -353,10 +353,11 @@ long or encoded address, or sends a search, and a run with nobody there is
 refused with an Inbox note ([SKILLS.md](SKILLS.md#reading-the-web)). The
 trusted sites that never ask are changed only by the owner, on the Web
 reading tab, each change a recorded job no agent can make
-([CONNECTIONS.md](CONNECTIONS.md#web-reading)). A site allowed for a chat
-asks again once that chat has sent 2,000 characters in addresses to it since
-it was allowed, showing the running total; the allowance ends with the chat
-or a restart.
+([CONNECTIONS.md](CONNECTIONS.md#web-reading)). A site the chat may open
+that is not trusted asks again before an address that would take what the
+chat has sent it past 2,000 characters, counted from when it turned private
+or the site was last allowed for the chat, showing the running total; the
+allowance ends with the chat or a restart.
 A prompt-injected assistant can still misuse a connected platform within what
 its token allows, so pick read-only tokens. Its model's key is used for each
 turn by the agent loop, not by the assistant's tools, so it needs no grant.

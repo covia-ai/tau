@@ -232,7 +232,7 @@ public final class ConnectionsWebPanel extends SettingsPage {
 	}
 
 	static String searchLine(String provider) {
-		return (provider == null) ? "Add a Tavily or Exa key on Platforms so chats can search the web."
+		return (provider == null) ? "No Tavily or Exa key yet. Add one on Platforms."
 			: "Searches go to " + provider + " with your key. Change or remove it on Platforms.";
 	}
 

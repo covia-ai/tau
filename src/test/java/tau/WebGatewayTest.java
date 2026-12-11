@@ -556,14 +556,29 @@ class WebGatewayTest {
 		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
 		readsAFile(owner, "Tau", tau);
 
-		// Reconfiguring the adapter, as the venue's administration (and so a god) can, leaves the list alone.
+		// Reconfiguring the adapter, as the venue's administration (and so a god) can, leaves the list alone,
+		// and so does restarting it, or disabling and enabling it, afterwards.
 		AMap<AString, ACell> was = venue.engine().adapterConfig(WebGateway.NAME);
+		RequestContext admin = venue.engine().venueContext();
 		try {
 			run("v/ops/venue/adapter/configure", Maps.of("name", WebGateway.NAME, "merge", true,
-				"config", Maps.of("trustedSites", Vectors.of(b.site()))), venue.engine().venueContext());
+				"config", Maps.of("trustedSites", Vectors.of(b.site()))), admin);
 			assertEquals(before, web.trustedSites());
 			blocked(owner, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "who"), tau));
 			assertFalse(b.got("/who"), "still asks, and nothing was sent");
+			run("v/ops/venue/adapter/restart", Maps.of("name", WebGateway.NAME), admin);
+			assertEquals(before, web.trustedSites(), "after a restart of the adapter");
+			run("v/ops/venue/adapter/disable", Maps.of("name", WebGateway.NAME), admin);
+			run("v/ops/venue/adapter/enable", Maps.of("name", WebGateway.NAME), admin);
+			assertEquals(before, web.trustedSites(), "after disable and enable");
+			blocked(owner, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "who-again"), tau));
+			assertFalse(b.got("/who-again"), "still asks, and nothing was sent");
+			// A site the owner added survives a restart of the adapter too.
+			String kept = "kept-" + Integer.toHexString(System.identityHashCode(this)) + ".example.org";
+			assertNull(WebGateway.changeAsOwner(venue, owner.toString(), "add", kept));
+			run("v/ops/venue/adapter/restart", Maps.of("name", WebGateway.NAME), admin);
+			assertTrue(web.trustedSites().contains(kept), "the owner's addition, after a restart");
+			assertNull(WebGateway.changeAsOwner(venue, owner.toString(), "remove", kept));
 		} finally {
 			venue.engine().configureAdapter(WebGateway.NAME, was);
 		}
@@ -620,7 +635,8 @@ class WebGatewayTest {
 		String refusal = answering(owner, WebGateway.SITE, () -> run(WebGateway.FETCH_OP,
 			Maps.of("url", b.origin() + over.substring(1) + "?q=" + "y".repeat(40)), tau), seen);
 		assertEquals("", refusal);
-		assertTrue(seen.get(0).description().contains("1,890 characters"), seen.get(0).description());
+		assertTrue(seen.get(0).description().contains("past 2,000 characters"), seen.get(0).description());
+		assertTrue(seen.get(0).description().contains("1,890 characters in addresses so far"), seen.get(0).description());
 		assertEquals(b.origin() + over.substring(1) + "?q=" + "y".repeat(40), seen.get(0).asks().get(0).prompt());
 		sent += 90 + 3 + 40;
 

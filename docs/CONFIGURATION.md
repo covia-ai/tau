@@ -480,10 +480,11 @@ the Web reading tab does.
 
 *Settings → Connections* (once called Integrations) has a tab per way the
 assistant reaches beyond this computer: **Platforms**, where the owner
-connects the tools they use with a token, then Discord, Moltbook and Claude
-Code, below. Every platform's secret name, address and scopes, how its grants
-are bound, and how to add a platform are in [CONNECTIONS.md](CONNECTIONS.md).
-Nothing about connections goes in `config.json`.
+connects the tools they use with a token, **MCP servers**, **Web reading**
+(the trusted sites, also in `config.json`: [Reading the web](#reading-the-web)),
+then Discord, Moltbook and Claude Code, below. Every platform's secret name,
+address and scopes, how its grants are bound, and how to add a platform are in
+[CONNECTIONS.md](CONNECTIONS.md). Nothing about platforms goes in `config.json`.
 
 ## Discord
 

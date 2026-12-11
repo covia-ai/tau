@@ -143,8 +143,8 @@ public final class WebGateway extends AAdapter {
 	 */
 	public static final int ADDRESS_ALLOWANCE = 2_000;
 	/** Why a fetch asks again once a site's allowance is used: the running total for the site in this chat. */
-	static final String PAST_ALLOWANCE = "this chat has sent %s characters in addresses to this site so far, more than "
-		+ "the %s it may send before Tau checks again";
+	static final String PAST_ALLOWANCE = "this address would take what this chat has sent to this site past %s characters "
+		+ "since you last allowed it (%s characters in addresses so far)";
 
 	/** The operation the owner's Web reading changes run as, so each is a job in the Record. */
 	public static final String CHANGE_OP = "v/ops/tau/trusted-sites";
@@ -161,6 +161,8 @@ public final class WebGateway extends AAdapter {
 	private final Set<String> noted = ConcurrentHashMap.newKeySet();
 	/** The owner's trusted sites in force: from the launch configuration, then the owner's changes alone. */
 	private volatile List<String> trusted = List.of();
+	/** Whether {@link #trusted} has been read from the launch configuration. */
+	private volatile boolean seeded;
 	/** Where the owner's changes are kept (beside config.json); null keeps them for this run alone. */
 	private volatile TrustedSites store;
 	/** Tickets issued to the owner's screen for one change each, by ticket. */
@@ -203,7 +205,12 @@ public final class WebGateway extends AAdapter {
 	public void install(Engine engine) {
 		super.install(engine);
 		chats = new PrivateChats(engine);
-		trusted = configured(engine.adapterConfig(NAME));
+		// From the launch configuration once: a later install (an adapter restart, or enable after a
+		// configure) must not reseed it from whatever the adapter was reconfigured with.
+		if (!seeded) {
+			trusted = configured(engine.adapterConfig(NAME));
+			seeded = true;
+		}
 	}
 
 	@Override
@@ -565,7 +572,7 @@ public final class WebGateway extends AAdapter {
 			if (reason == null && !trustedSite) {
 				Use u = web.use(site);
 				if (u.sinceAllowed + chars > ADDRESS_ALLOWANCE) {
-					reason = PAST_ALLOWANCE.formatted(number(u.sent), number(ADDRESS_ALLOWANCE));
+					reason = PAST_ALLOWANCE.formatted(number(ADDRESS_ALLOWANCE), number(u.sent));
 				}
 			}
 			// Counted as it is let through, so two requests at once can't both slip under the allowance.
