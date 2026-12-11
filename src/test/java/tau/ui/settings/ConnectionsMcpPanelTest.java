@@ -266,6 +266,10 @@ class ConnectionsMcpPanelTest {
 			"mcp.example.com refused the token. Check it, or create a new one.");
 		ConnectionsMcpPanel panel = loaded();
 		await(panel.addNow(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", TOKEN)));
+		// The add's follow-up (note, reload) runs on the event thread after the future: let it finish.
+		javax.swing.SwingUtilities.invokeAndWait(() -> {});
+		await(panel.work());
+		javax.swing.SwingUtilities.invokeAndWait(() -> {});
 		String text = panel.allText();
 		assertTrue(text.contains("Couldn't add Stub: the token was refused"), text);
 		assertTrue(text.contains("Nothing was saved."));

@@ -77,27 +77,30 @@ public interface Secrets {
 
 	/**
 	 * Moves what an older install kept in {@code did}'s secret store into the
-	 * sealed tokens: each recorded MCP server's token, and each browser
-	 * sign-in's sealed record ({@code OAUTH_<ID>} holding its own id) with the
-	 * access tokens it names. Each is kept sealed first, then deleted from the
-	 * secret store; the owner's other keys stay. Run whenever the owner's
-	 * store opens; how many it moved.
+	 * sealed tokens, once per owner: each recorded MCP server's token, and each
+	 * browser sign-in's sealed record ({@code OAUTH_<ID>}, a whole record
+	 * holding its own id) one of whose access tokens a recorded server names.
+	 * Only names the server record (which only Tau writes) gives are taken,
+	 * so a record an agent planted in the store moves none of the owner's
+	 * other keys. Each is kept sealed first, then deleted from the secret
+	 * store. Run whenever the owner's store opens; how many it moved.
 	 */
 	public static int moveFromVault(EmbeddedVenue venue, String did) {
 		tau.connections.McpServersAdapter a = (venue == null || did == null) ? null : venue.mcpServers();
 		covia.venue.SecretStore vault = (a == null) ? null : venue.secrets(did, false);
 		if (vault == null) return 0;
 		AString owner = Strings.create(did);
-		java.util.Set<String> names = new java.util.LinkedHashSet<>();
-		for (tau.connections.McpServer s : a.servers(owner)) if (s.secret() != null) names.add(s.secret());
+		if (a.moved(owner)) return 0;
+		java.util.Set<String> recorded = new java.util.LinkedHashSet<>();
+		for (tau.connections.McpServer s : a.servers(owner)) if (s.secret() != null) recorded.add(s.secret());
+		java.util.Set<String> names = new java.util.LinkedHashSet<>(recorded);
 		var listed = vault.list();
 		for (long i = 0; i < listed.count(); i++) {
 			String n = listed.get(i).toString();
 			if (!n.startsWith(Sealed.PREFIX)) continue;
-			java.util.List<String> bearers = signInBearers(n, open(vault, venue, n));
-			if (bearers == null) continue;
-			names.add(n);
-			names.addAll(bearers);
+			Sealed sealed = Sealed.fromJson(open(vault, venue, n));
+			if (sealed == null || !Sealed.secretName(sealed.id()).equals(n)) continue;
+			if (sealed.bearerSecrets().stream().anyMatch(recorded::contains)) names.add(n);
 		}
 		int moved = 0;
 		for (String n : names) {
@@ -110,7 +113,8 @@ public interface Secrets {
 			}
 			if (vault.deleteIfPresent(Strings.create(n))) moved++;
 		}
-		if (moved > 0) venue.durable();
+		a.markMoved(owner);
+		venue.durable();
 		return moved;
 	}
 
@@ -118,23 +122,6 @@ public interface Secrets {
 		try {
 			AString v = vault.decrypt(name, venue.secretKey());
 			return (v == null) ? null : v.toString();
-		} catch (RuntimeException e) {
-			return null;
-		}
-	}
-
-	/** The access-token secrets a sign-in's sealed record kept as {@code name} names, or null when it isn't one. */
-	private static java.util.List<String> signInBearers(String name, String json) {
-		if (json == null) return null;
-		try {
-			convex.core.data.ACell c = convex.core.util.JSON.parse(json);
-			convex.core.data.ACell id = convex.core.lang.RT.getIn(c, "id");
-			if (!(id instanceof AString) || !Sealed.secretName(id.toString()).equals(name)) return null;
-			java.util.List<String> out = new java.util.ArrayList<>();
-			convex.core.data.AVector<convex.core.data.ACell> bs = convex.core.lang.RT.ensureVector(
-				convex.core.lang.RT.getIn(c, "bearerSecrets"));
-			if (bs != null) for (convex.core.data.ACell b : bs) if (b instanceof AString) out.add(b.toString());
-			return out;
 		} catch (RuntimeException e) {
 			return null;
 		}

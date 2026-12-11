@@ -63,8 +63,9 @@ public final class KeyShapes {
 		new Shape("a Notion token", "NOTION_TOKEN", Pattern.compile("\\b(ntn_[A-Za-z0-9]{40,}|secret_[A-Za-z0-9]{43})\\b")),
 		new Shape("a Sentry token", "SENTRY_TOKEN", Pattern.compile("\\bsntry[su]_[A-Za-z0-9+/=_-]{40,}")),
 		new Shape("an Atlassian token", "ATLASSIAN_API_TOKEN", Pattern.compile("\\bATATT3[A-Za-z0-9_=-]{40,}")),
-		// Vercel's own prefixes: vcp_ personal, vci_ integration, vca_ app access, vcr_ app refresh, vck_ API key.
-		new Shape("a Vercel token", "VERCEL_TOKEN", Pattern.compile("\\bvc[pikar]_[A-Za-z0-9_-]{20,}")),
+		// Vercel's own prefixes: vcp_ personal, vci_ integration, vca_ app access, vcr_ app refresh, vck_ API key;
+		// a digit in the body, so a snake_case name such as vcr_recording_of_the_meeting isn't one.
+		new Shape("a Vercel token", "VERCEL_TOKEN", Pattern.compile("\\bvc[pikar]_(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9_-]{20,}")),
 		// No prefix of their own: only beside their platform's name, so ordinary text is never stopped.
 		// A bare older Vercel token (24 letters and digits) is masked in diagnostics only by matching what
 		// the owner stored (Diagnostics#redact(String, java.util.Collection)).

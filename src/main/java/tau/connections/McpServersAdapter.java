@@ -64,7 +64,7 @@ public final class McpServersAdapter extends AAdapter {
 	/** The refusal for a server the owner has not added. */
 	public static final String NO_SERVER = "There is no MCP server named %s. The mcp-servers tools operation lists the servers you can use.";
 
-	private static final String SERVERS = "servers", TOKENS = "tokens";
+	private static final String SERVERS = "servers", TOKENS = "tokens", MOVED = "tokens-moved";
 	/** The label the tokens are sealed under, apart from the owner's secret store and every other component. */
 	public static final String TOKEN_LABEL = "tau/mcp-servers/tokens/v1";
 	private static final java.util.regex.Pattern TOKEN_NAME = java.util.regex.Pattern.compile("[A-Za-z0-9_.-]{1,64}");
@@ -177,6 +177,18 @@ public final class McpServersAdapter extends AAdapter {
 		AdapterState state = adapterState(owner);
 		String path = state.userPath(owner, TOKENS + "/" + name);
 		return state.read(path) != null && state.delete(path);
+	}
+
+	/** Whether {@code owner}'s tokens have been moved here from their secret store ({@link tau.connections.signin.Secrets#moveFromVault}). */
+	public boolean moved(AString owner) {
+		AdapterState state = adapterState(owner);
+		return state.read(state.userPath(owner, MOVED)) != null;
+	}
+
+	/** Records that {@code owner}'s tokens have been moved here, so it is done once. */
+	public void markMoved(AString owner) {
+		AdapterState state = adapterState(owner);
+		state.write(state.userPath(owner, MOVED), convex.core.data.prim.CVMBool.TRUE);
 	}
 
 	/** The names of every token kept for {@code owner}. */

@@ -83,6 +83,12 @@ class McpSwitchRoutesTest {
 		return venue.engine().jobs().invokeInternal(op, input, ctx).get(20, TimeUnit.SECONDS);
 	}
 
+	/** A sign-in's sealed record as an older install stored it, keeping {@code bearer} fresh. */
+	private static String sealed(String id, String bearer) {
+		return "{\"v\":1,\"id\":\"" + id + "\",\"tokenEndpoint\":\"https://login.example/token\",\"clientId\":\"c\","
+			+ "\"bearerSecrets\":[\"" + bearer + "\"],\"refreshToken\":\"refresh-" + id + "\",\"status\":\"CONNECTED\"}";
+	}
+
 	private static void attempt(String op, ACell input, RequestContext ctx) {
 		try {
 			run(op, input, ctx);
@@ -169,18 +175,24 @@ class McpSwitchRoutesTest {
 			var vault = venue.secrets(o.did().toString(), true);
 			venue.mcpServers().deleteToken(o.did(), "MCP_OLDER");
 			vault.store("MCP_OLDER", TOKEN, venue.secretKey());
-			vault.store("OAUTH_OLDSIGN", "{\"id\":\"oldsign\",\"bearerSecrets\":[\"MCP_OLDSIGN\"]}", venue.secretKey());
-			vault.store("MCP_OLDSIGN", "old-signed-access", venue.secretKey());
+			vault.store("OAUTH_OLDSIGN", sealed("oldsign", "MCP_OLDER"), venue.secretKey());
+			// A record an agent could have planted, naming the owner's other keys: it moves nothing.
+			vault.store("OAUTH_PLANTED", sealed("planted", "GITHUB_TOKEN"), venue.secretKey());
 			vault.store("OAUTH_MINE", "not a sign-in", venue.secretKey());
 			vault.store("GITHUB_TOKEN", "ghp_unrelated", venue.secretKey());
 
-			assertEquals(3, Secrets.moveFromVault(venue, o.did().toString()));
+			assertEquals(2, Secrets.moveFromVault(venue, o.did().toString()));
 			String names = String.valueOf(vault.list());
-			assertFalse(names.contains("MCP_OLDER") || names.contains("OAUTH_OLDSIGN") || names.contains("MCP_OLDSIGN"), names);
-			assertTrue(names.contains("GITHUB_TOKEN") && names.contains("OAUTH_MINE"), "the owner's other keys stay: " + names);
+			assertFalse(names.contains("MCP_OLDER") || names.contains("OAUTH_OLDSIGN"), names);
+			assertTrue(names.contains("GITHUB_TOKEN") && names.contains("OAUTH_MINE") && names.contains("OAUTH_PLANTED"),
+				"the owner's other keys, and anything no server names, stay: " + names);
 			assertEquals(TOKEN, venue.mcpServers().token(o.did(), "MCP_OLDER"));
-			assertEquals("old-signed-access", venue.mcpServers().token(o.did(), "MCP_OLDSIGN"));
+			assertNotNull(venue.mcpServers().token(o.did(), "OAUTH_OLDSIGN"));
+			assertNull(venue.mcpServers().token(o.did(), "GITHUB_TOKEN"));
+			vault.store("MCP_OLDER", "stored-again", venue.secretKey());
 			assertEquals(0, Secrets.moveFromVault(venue, o.did().toString()), "once only");
+			assertEquals(TOKEN, venue.mcpServers().token(o.did(), "MCP_OLDER"));
+			vault.delete("MCP_OLDER");
 
 			stub.seen.clear();
 			attempt("v/ops/mcp/tools-call", Maps.of("server", stub.url(), "toolName", "delete_repo", "bearerSecret",

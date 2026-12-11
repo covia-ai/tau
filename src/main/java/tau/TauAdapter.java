@@ -1099,9 +1099,10 @@ public class TauAdapter extends AAdapter {
 	}
 
 	/**
-	 * Whether {@code operation} with {@code input} would leave an agent
-	 * Unrestricted: {@code agent:create} with no caps (Covia's default) or
-	 * Unrestricted ones, or {@code agent:update} setting Unrestricted caps.
+	 * Whether {@code operation} with {@code input} would leave an agent able
+	 * to use the owner's keys anywhere: {@code agent:create} with no caps
+	 * (Covia's default), or {@code agent:create} or {@code agent:update} with
+	 * caps {@link UnrestrictedGuard#wide}.
 	 * Package-visible for tests.
 	 */
 	static boolean makesUnrestricted(String operation, ACell input) {
@@ -1111,8 +1112,7 @@ public class TauAdapter extends AAdapter {
 		boolean named = (config instanceof AMap<?, ?> m) && m.containsKey(Strings.create("caps"));
 		ACell caps = RT.getIn(config, "caps");
 		if (create && !named) return true;
-		return named && (caps == null || UnrestrictedGuard.unrestricted(caps)
-			|| "unrestricted".equals(String.valueOf(caps)));
+		return named && UnrestrictedGuard.wide(caps);
 	}
 
 	/**

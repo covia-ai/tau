@@ -277,6 +277,32 @@ class OdinTest {
 			"input", Maps.of("agentId", "OdinScoped", "config", Maps.of("caps", "unrestricted")), "user", wide)));
 		assertEquals(confined.get(Strings.create("caps")), RT.getIn(venue.agentRecord(wide, "OdinScoped"), "config", "caps"),
 			"still scoped");
+		// Nor caps that cover the stored keys without an address, however they are spelt.
+		for (ACell caps : new ACell[] { Vectors.of(Maps.of("with", "", "can", "*")),
+			Vectors.of(Maps.of("with", "s/", "can", "secret/use")), Vectors.of(Maps.of("with", "s", "can", "secret")),
+			Vectors.of(Maps.of("with", "x/oauth/", "can", "oauth/use")) }) {
+			assertThrows(Exception.class, () -> asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/agent/update",
+				"input", Maps.of("agentId", "OdinScoped", "config", Maps.of("caps", caps)), "user", wide)), caps.toString());
+		}
+		// Nor by writing or deleting the agent's record directly.
+		for (String op : new String[] { "v/ops/covia/delete", "v/ops/covia/write" }) {
+			try {
+				asOdin(Odin.OP_RUN, Maps.of("operation", op, "input", Maps.of("path", "g/OdinScoped/config/caps",
+					"value", "unrestricted"), "user", wide));
+			} catch (Exception refused) {
+				// refused; what matters is the record
+			}
+		}
+		assertEquals(confined.get(Strings.create("caps")), RT.getIn(venue.agentRecord(wide, "OdinScoped"), "config", "caps"),
+			"still scoped after every try");
+
+		// With nothing connected the same update goes through, so the refusals above are the guard's.
+		venue.secrets(wide, false).delete("GITHUB_TOKEN");
+		asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/agent/update",
+			"input", Maps.of("agentId", "OdinScoped", "config", Maps.of("caps", Vectors.of(Maps.of("with", "", "can", "*")))),
+			"user", wide));
+		assertEquals(Vectors.of(Maps.of("with", "", "can", "*")),
+			RT.getIn(venue.agentRecord(wide, "OdinScoped"), "config", "caps"));
 	}
 
 	@Test
