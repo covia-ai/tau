@@ -162,6 +162,26 @@ platform or any `http` call, a tool server call (`v/ops/mcp-servers/call`,
 `o/...`), another agent's conversation, or a tool Tau cannot place. A
 message from another agent counts too. What the owner types does not.
 
+What the agent has pinned counts as well, because the venue puts it into
+every turn without a tool call: a chat whose pins carry the owner's data is
+private from its first turn. Tau judges each pin by what it brings, not by
+its being there, since every assistant Tau makes pins the same two memory
+lists:
+
+- a memory list counts once it holds anything, the shared `w/memory` or the
+  agent's own `n/memory`; an empty one delivers nothing;
+- Tau's own context load (the model, the owner's name, the product) never
+  counts: it is on every agent and the owner chose the name it tells;
+- a skill or path counts unless it is public (`v/` or `a/`), so a shipped
+  skill does not and the owner's own does;
+- pinned text, another job's output, any other operation that reads private
+  data, a pin in a form Tau cannot place, and pins Tau cannot read all count.
+
+Because `w/memory` is shared, once any assistant remembers something about
+the owner, every chat of every assistant that pins it starts private. A
+delivery the venue recorded in the conversation counts too, so memory seen
+once keeps that chat private after a restart, even if it is later forgotten.
+
 A task one agent hands another starts as private as the chat it was handed
 over from, followed back through any chain of hand-overs; one whose
 hand-over Tau cannot read counts as private. A task the owner set, such as a

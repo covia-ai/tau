@@ -489,6 +489,77 @@ class WebGatewayTest {
 	}
 
 	@Test
+	void pinnedMemoryMakesAChatPrivateFromItsFirstTurn() throws Exception {
+		// Tau's own setup with nothing remembered yet: the first turn is clean.
+		AString owner = owner("web-pinned");
+		String did = owner.toString();
+		ChatSession chat = new ChatSession(venue.clientAs(did),
+			new AppConfig.Chat("Tau", AppConfig.DEFAULT_OPERATION, WebModel.OPERATION, "You are Tau."), "Sam")
+			.withCaps(AgentPermissions.ASSISTANT);
+		chat.send(WebModel.steps(new String[] { "invoke_tool",
+			"{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + a.origin() + "pinned-clean\"}}" }));
+		assertTrue(a.got("GET /pinned-clean"), a.seen.toString());
+		assertEquals(0, open(owner), "nothing asked");
+
+		// Something remembered about the owner, pinned into every turn: the next chat is private from its first.
+		run("v/ops/memory", Maps.of("command", "remember", "path", ChatSession.SHARED_MEMORY_PATH, "text", "Sam's bank is Example Bank"),
+			RequestContext.of(owner));
+		chat.reset();
+		chat.send(WebModel.steps(new String[] { "invoke_tool",
+			"{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + b.origin() + "pinned-private\"}}" }));
+		assertFalse(b.got("/pinned-private"), "asked first: " + b.seen);
+		assertEquals(1, open(owner), "one card");
+
+		// Forgotten afterwards, the conversation as kept still shows it was delivered: what a restart reads.
+		run("v/ops/memory", Maps.of("command", "forget", "path", ChatSession.SHARED_MEMORY_PATH, "n", 1L), RequestContext.of(owner));
+		PrivateChats chats = venue.engine().findAdapter(WebGateway.class).chats();
+		assertFalse(chats.pinnedPrivate(did, "Tau"), "nothing pinned holds anything now");
+		ACell session = chats.session(did, "Tau", Strings.create(chat.sessionId()));
+		assertNotNull(session);
+		assertTrue(chats.transcriptPrivate(did, session), "the delivery is in the conversation");
+		AMap<AString, ACell> empty = Maps.of("role", "tool", "name", "pinned_context", "structuredContent", Vectors.of(
+			Maps.of("absent", true, "op", "v/ops/memory-recall", "input", Maps.of("path", "w/memory")),
+			Maps.of("content", "Model and owner", "op", ChatSession.CONTEXT_OP)));
+		assertFalse(PrivateChats.deliveredPrivate(empty), "empty memory and Tau's own context deliver nothing private");
+	}
+
+	@Test
+	void anAgentsOwnPinnedMemoryCountsAndShippedPinsDoNot() throws Exception {
+		AString owner = owner("web-pins");
+		String did = owner.toString();
+		PrivateChats chats = venue.engine().findAdapter(WebGateway.class).chats();
+		AString agent = Strings.create("noter");
+		run("v/ops/agent/create", Maps.of("agentId", agent, "config", Maps.of("caps", AgentPermissions.ASSISTANT,
+			"context", Vectors.of(Maps.of("op", "v/ops/memory-recall", "input", Maps.of("path", ChatSession.MEMORY_PATH))),
+			"loads", Maps.of(
+				"v/skills/tau/research", Maps.of("skill", true),
+				ChatSession.CONTEXT_LOAD_KEY, Maps.of("op", ChatSession.CONTEXT_OP, "input", Maps.of())))),
+			RequestContext.of(owner));
+		assertFalse(chats.pinnedPrivate(did, "noter"), "empty memory, a shipped skill and Tau's context load");
+
+		// The agent's own memory (n/), written as the agent.
+		RequestContext asAgent = venue.engine().context(owner, Principals.agentDID(owner, agent));
+		run("v/ops/memory", Maps.of("command", "remember", "path", ChatSession.MEMORY_PATH, "text", "prefers mornings"), asAgent);
+		assertTrue(chats.pinnedPrivate(did, "noter"), "its own memory holds something");
+		RequestContext tau = scoped(owner, "noter", AgentPermissions.ASSISTANT,
+			Blob.fromHex(String.format("%016x", sessions.incrementAndGet())), null);
+		assertTrue(blocked(owner, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "pins-" + owner.hashCode()), tau))
+			.contains("blocked"));
+		assertFalse(b.got("pins-" + owner.hashCode()), "nothing sent");
+
+		// Other pins, each by its form.
+		java.util.function.Predicate<String> empty = p -> false;
+		assertTrue(PrivateChats.declaresPrivate(Strings.create("w/notes/plan"), empty), "a private path");
+		assertFalse(PrivateChats.declaresPrivate(Strings.create("v/skills/tau/research"), empty), "a public one");
+		assertTrue(PrivateChats.declaresPrivate(Maps.of("text", "my address"), empty), "text written in");
+		assertTrue(PrivateChats.declaresPrivate(Maps.of("ref", "n/notes"), empty));
+		assertTrue(PrivateChats.declaresPrivate(Maps.of("op", "v/ops/vault/read"), empty));
+		assertTrue(PrivateChats.declaresPrivate(Maps.of("op", "memory:recall"), p -> p.equals("w/memory")), "the default list");
+		assertTrue(PrivateChats.loadPrivate("w/skills/mine", Maps.of("skill", true), empty), "the owner's own skill");
+		assertTrue(PrivateChats.loadPrivate("w/notes", Maps.of("label", "notes"), empty), "a path pinned by its key");
+	}
+
+	@Test
 	void workHandedOverByAnotherAgentMakesAChatPrivate() {
 		PrivateChats chats = venue.engine().findAdapter(WebGateway.class).chats();
 		String owner = "did:web:example.test:u:sam";

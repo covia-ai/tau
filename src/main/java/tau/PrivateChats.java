@@ -5,22 +5,27 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 import convex.core.data.ACell;
+import convex.core.data.ACountable;
 import convex.core.data.AMap;
 import convex.core.data.AString;
 import convex.core.data.AVector;
 import convex.core.data.Blob;
 import convex.core.data.MapEntry;
 import convex.core.data.Strings;
+import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
 import covia.adapter.agent.AbstractLLMAdapter;
+import covia.adapter.agent.ContextAssembler;
 import covia.adapter.agent.GoalTreeContext;
 import covia.api.Fields;
 import covia.venue.AgentEvents;
 import covia.venue.Engine;
 import covia.venue.RequestContext;
+import tau.chat.ChatSession;
 
 /**
  * Which of an agent's chats have used the owner's private data
@@ -29,6 +34,9 @@ import covia.venue.RequestContext;
  * the vault, a connected platform or MCP server, memory or its notes, the
  * Inbox, rooms or another agent's work, or once someone other than the owner
  * hands it work. What the owner types never counts. It stays private for good.
+ * A chat whose agent has pinned the owner's data (memory that holds anything,
+ * a private path, text written in) is private from its first turn, since the
+ * venue delivers what is pinned into every turn without a tool call.
  *
  * <p>Two records say so, and either is enough. The chat's own conversation,
  * as the venue keeps it, holds every tool call of every finished turn and
@@ -142,11 +150,107 @@ final class PrivateChats {
 		return (scope == null) ? null : chatOf(scope.sessionId(), scope.taskId());
 	}
 
-	/** Whether {@code owner}'s agent's chat has used private data, by either record. */
+	/**
+	 * Whether {@code owner}'s agent's chat has used private data, by either
+	 * record, or starts with it: memory or other context pinned to the agent
+	 * that holds the owner's data enters every turn ({@link #pinnedPrivate}).
+	 */
 	boolean isPrivate(String owner, String agentId, ACell sessionId, String chat) {
-		if (live.contains(key(owner, agentId, chat))) return true;
+		String k = key(owner, agentId, chat);
+		if (live.contains(k)) return true;
+		if (pinnedPrivate(owner, agentId)) {
+			live.add(k); // it has been in the conversation: forgetting it later leaves the chat private
+			return true;
+		}
 		ACell session = session(owner, agentId, sessionId);
 		return session != null && transcriptPrivate(owner, session);
+	}
+
+	/**
+	 * Whether what {@code owner}'s agent has pinned, which the venue puts into
+	 * every turn without a tool call, brings the owner's data with it: each
+	 * {@code config.context} entry and each {@code config.loads} entry. Tau's
+	 * own defaults bring none while they are empty or public: a memory recall
+	 * counts once its list holds anything, the Tau context load never, a skill
+	 * or path only when it is not public. Anything else pinned counts, and so
+	 * does a configuration that can't be read.
+	 */
+	boolean pinnedPrivate(String owner, String agentId) {
+		try {
+			ACell record = EmbeddedVenue.agentRecord(engine, owner, agentId);
+			ACell config = RT.getIn(record, Fields.CONFIG);
+			if (config == null) return false;
+			Predicate<String> held = path -> memoryHeld(owner, agentId, path);
+			ACell context = RT.getIn(config, "context");
+			if (context instanceof AVector<?> entries) {
+				for (long i = 0; i < entries.count(); i++) {
+					if (declaresPrivate((ACell) entries.get(i), held)) return true;
+				}
+			} else if (context != null) {
+				return true;
+			}
+			ACell loads = RT.getIn(config, Fields.LOADS);
+			if (loads instanceof AMap<?, ?> m) {
+				for (long i = 0; i < m.count(); i++) {
+					MapEntry<?, ?> e = m.entryAt(i);
+					if (loadPrivate(e.getKey().toString(), (ACell) e.getValue(), held)) return true;
+				}
+			} else if (loads != null) {
+				return true;
+			}
+			return false;
+		} catch (RuntimeException e) {
+			return true; // a pin that can't be read never leaves a chat clean
+		}
+	}
+
+	/** Whether one {@code config.loads} entry, under its key, brings the owner's data. */
+	static boolean loadPrivate(String key, ACell spec, Predicate<String> held) {
+		if (CVMBool.TRUE.equals(RT.getIn(spec, "skill"))) return !publicPath(key);
+		for (String source : new String[] { "op", "ref", "text", "job" }) {
+			if (RT.getIn(spec, source) != null) return declaresPrivate(spec, held);
+		}
+		return !publicPath(key); // the key itself is the reference
+	}
+
+	/**
+	 * Whether one pinned declaration, in Covia's context entry grammar (a
+	 * reference or text, or a map naming an {@code op}, {@code ref},
+	 * {@code text} or {@code job}), brings the owner's data. {@code held}
+	 * says whether a memory list at a path holds anything.
+	 */
+	static boolean declaresPrivate(ACell entry, Predicate<String> held) {
+		if (entry instanceof AString s) return !publicPath(s.toString()); // a private path, or text written in
+		if (!(entry instanceof AMap<?, ?>)) return true;
+		String op = str(RT.getIn(entry, "op"));
+		if (op != null) {
+			if (!op.contains("/") && op.indexOf(':') > 0) op = "v/ops/" + op.replace(':', '/');
+			ACell input = RT.getIn(entry, "input");
+			if (MEMORY_RECALL_OP.equals(op)) {
+				String path = str(RT.getIn(input, "path"));
+				return held.test((path != null) ? path : DEFAULT_MEMORY_PATH);
+			}
+			if (ChatSession.CONTEXT_OP.equals(op)) return false; // Tau's own: the model, the owner's name, the product
+			return privateOperation(op, input);
+		}
+		String ref = str(RT.getIn(entry, "ref"));
+		if (ref != null) return !publicPath(ref);
+		return true; // text written in, another job's output, or a form Tau can't place
+	}
+
+	/** The read-only memory operation that pins a memory list, and the list it reads when given none. */
+	static final String MEMORY_RECALL_OP = "v/ops/memory-recall", DEFAULT_MEMORY_PATH = "w/memory";
+
+	/** Whether the memory list at {@code path}, as {@code owner}'s agent reads it, holds anything. */
+	boolean memoryHeld(String owner, String agentId, String path) {
+		try {
+			RequestContext as = RequestContext.of(Strings.create(owner)).withAgentId(Strings.create(agentId));
+			ACell value = engine.resolvePath(Strings.create(path), as);
+			if (value == null) return false;
+			return !(value instanceof ACountable<?> c) || c.count() > 0;
+		} catch (Exception e) {
+			return true; // a list that can't be read counts as holding something
+		}
 	}
 
 	/**
@@ -202,6 +306,10 @@ final class PrivateChats {
 				if (caller != null && !caller.equals(owner)) return true;
 				continue;
 			}
+			if ("tool".equals(role)) {
+				if (deliveredPrivate(turn)) return true;
+				continue;
+			}
 			if (!"assistant".equals(role)) continue;
 			if (!(RT.getIn(turn, "toolCalls") instanceof AVector<?> calls)) continue;
 			for (long j = 0; j < calls.count(); j++) {
@@ -210,6 +318,51 @@ final class PrivateChats {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Whether a context delivery the venue recorded in the conversation (its
+	 * pinned context, or the loads it carries) brought the owner's data: an
+	 * item with content, judged by where it came from as {@link #declaresPrivate}
+	 * judges a pin. So memory seen once keeps the chat private across a
+	 * restart, even after it is forgotten.
+	 */
+	static boolean deliveredPrivate(ACell turn) {
+		String name = str(RT.getIn(turn, "name"));
+		ACell items = RT.getIn(turn, "structuredContent");
+		if (ContextAssembler.PINNED_CONTEXT_TOOL.equals(name)) {
+			if (!(items instanceof AVector<?> v)) return items != null;
+			for (long i = 0; i < v.count(); i++) {
+				ACell item = (ACell) v.get(i);
+				if (itemPrivate(item, str(RT.getIn(item, "id")))) return true;
+			}
+			return false;
+		}
+		if (ContextAssembler.LOADED_CONTEXT_TOOL.equals(name)) {
+			if (!(items instanceof AMap<?, ?> m)) return items != null;
+			for (long i = 0; i < m.count(); i++) {
+				MapEntry<?, ?> e = m.entryAt(i);
+				String key = e.getKey().toString();
+				if (e.getValue() instanceof AVector<?> v) {
+					for (long j = 0; j < v.count(); j++) if (itemPrivate((ACell) v.get(j), key)) return true;
+				} else if (itemPrivate((ACell) e.getValue(), key)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/** Whether one delivered item carries the owner's data; {@code key} stands for its source when it names none. */
+	private static boolean itemPrivate(ACell item, String key) {
+		if (RT.getIn(item, "content") == null) return false; // absent or unavailable: nothing delivered
+		boolean named = RT.getIn(item, "op") != null || RT.getIn(item, "ref") != null || RT.getIn(item, "source") != null;
+		if (!named && key != null && item instanceof AMap<?, ?> m) {
+			@SuppressWarnings("unchecked")
+			AMap<AString, ACell> map = (AMap<AString, ACell>) m;
+			item = map.assoc(Strings.create("ref"), Strings.create(key));
+		}
+		return declaresPrivate(item, path -> true);
 	}
 
 	/**
