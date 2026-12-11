@@ -137,15 +137,23 @@ of its own. Descriptions should say when to load a skill in task language.
 
 ## Reading the web
 
-Your assistant reads public web pages through Tau. Requests carry no keys.
-Once a chat has used your private data, Tau asks before your assistant opens a
-new site or sends a search.
+Your assistant reads public web pages through Tau. Page requests carry no
+keys; a search goes through the search provider the owner connected (Tavily
+or Exa), with their key, which no agent holds. Once a chat has used your
+private data, Tau asks before your assistant opens a new site or sends a
+search.
 
 The `research` skill uses two operations Tau runs itself (`WebGateway`):
 `v/ops/tau/fetch` (`tau_fetch`: an address, and optionally a smaller size cap)
-and `v/ops/tau/search` (`tau_search`: the search words). Each makes a plain GET
+and `v/ops/tau/search` (`tau_search`: the search words). A page is a plain GET
 with no stored key, cookie or sign-in header, whatever the address or input
-says; text such as `{s/NAME}` is sent as written, never resolved. Redirects are
+says; text such as `{s/NAME}` is sent as written, never resolved. A search
+goes to the owner's search provider when one is connected
+([CONNECTIONS.md](CONNECTIONS.md#web-search)), as a POST from Tau with the
+owner's key to the provider's own host, following no redirect, and comes
+back as numbered titles, addresses and snippets; Tau never opens the pages
+the results point to. Otherwise it is a GET to the search address, as a
+page is. Redirects are
 followed one at a time, up to five, and each is checked again as below. A page
 is read for at most 20 seconds and 1 MB by default (4 MB at most), HTML comes
 back as readable text with its links written out, and every result is labelled
@@ -185,13 +193,15 @@ Allow this site adds the site to the chat; a blocked request stays blocked in
 that chat. A run with nobody there to answer, such as a scheduled task or work
 handed over by another agent, is refused and leaves a note in the Inbox
 instead. Trusted sites and the search address are set in `config.json`
-([CONFIGURATION.md](CONFIGURATION.md#reading-the-web)); there is no search
-address by default, so search says it is not set up until one is chosen.
+([CONFIGURATION.md](CONFIGURATION.md#reading-the-web)). With no provider key
+and no search address, search says it isn't set up, and the assistant tells
+the owner they can add a Tavily or Exa key on the Connections screen.
 
 Every template may run the two operations; no template holds an `outbound`
 grant for the web. The private agent and the gods cannot use them
 ([IDENTITY.md](IDENTITY.md#what-an-agent-may-do)). Each page shows under
-**Left this computer** by its host, and each search by the search site's host
+**Left this computer** by its host, and each search by the host it went to,
+the provider's or the search site's
 ([PRIVACY-ON-YOUR-MACHINE.md](PRIVACY-ON-YOUR-MACHINE.md#seeing-what-left)).
 
 ## Growing, importing and feedback

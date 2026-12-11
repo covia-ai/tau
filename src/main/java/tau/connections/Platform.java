@@ -14,7 +14,10 @@ import java.util.regex.Pattern;
  * ({@code tau/connections/platforms.json}, read by {@link Catalogue})
  * describes it: what the owner types, how that becomes the secret the
  * platform's skill reads, the one host it may reach, and the read-only call
- * that {@link PlatformTest} makes to check it.
+ * that {@link PlatformTest} makes to check it. A platform is used by one
+ * consumer: its skill, or, for a web search provider ({@code usedBy}
+ * {@value #WEB_SEARCH}), Tau's own web gateway, which sends the key itself
+ * and grants no agent any use of it.
  *
  * <p>A secret's value is written as a template over the owner's inputs:
  * {@code {token}} is an input, and {@code b64(...)} is the Base64 of what is
@@ -24,7 +27,10 @@ import java.util.regex.Pattern;
  */
 public record Platform(String id, String name, String group, Route route, String tab, String does, String skill,
 		String core, String host, Site site, List<Field> fields, List<Secret> secrets, Test test, String tokenUrl,
-		String scopes, List<String> prompts) {
+		String scopes, List<String> prompts, String usedBy) {
+
+	/** {@code usedBy} for a web search provider, whose key Tau's web gateway uses for the owner. */
+	public static final String WEB_SEARCH = "web-search";
 
 	/** How the owner connects it. */
 	public enum Route {
@@ -65,6 +71,11 @@ public record Platform(String id, String name, String group, Route route, String
 	/** Whether the owner pastes something to connect it. */
 	public boolean pastes() {
 		return route == Route.TOKEN;
+	}
+
+	/** Whether Tau's web gateway uses it for the owner's searches, rather than a skill through the assistant's grants. */
+	public boolean webSearch() {
+		return WEB_SEARCH.equals(usedBy);
 	}
 
 	/** Whether it lives at the owner's own site (Jira, Confluence, Zendesk, Shopify). */

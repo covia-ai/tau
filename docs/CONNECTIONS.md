@@ -20,7 +20,8 @@ Integrations, and search and the command palette still find it by that name.
    the platform was connected to (`host`, and `baseUrl` for a site-based
    platform) and how the last test went. The record holds no secret.
 4. Tau gives the owner's assistant the right to use those secrets, and to
-   reach the internet, at that address only (below).
+   reach the internet, at that address only (below). A web search key is the
+   exception: no agent is granted it ([Web search](#web-search)).
 5. Tau tests the connection at once ([Testing](#testing)) and the card shows
    *Connected as …*, or *Check this* with the reason in plain words.
 
@@ -35,7 +36,8 @@ there.
 ## What your agent may do with a connection
 
 Public web pages need no connection: the assistant reads them through Tau with
-no keys ([SKILLS.md](SKILLS.md#reading-the-web)).
+no keys ([SKILLS.md](SKILLS.md#reading-the-web)). Searching needs a search
+provider's key, which Tau uses itself ([Web search](#web-search)).
 
 The owner's assistant holds no blanket use of stored keys and no internet of
 its own ([IDENTITY.md](IDENTITY.md#what-an-agent-may-do)). Each connection
@@ -97,6 +99,29 @@ allows at that platform. The scopes on each card are the narrowest that let
 the platform's skill read; pick write scopes only when the assistant should
 make changes.
 
+## Web search
+
+The **Web search** group offers Tavily and Exa. The owner brings their own
+key, and each search is billed to their account with that provider.
+
+- The consumer is Tau's web gateway (`WebGateway`, `SearchProvider`), not a
+  skill: the catalogue entry says `usedBy: web-search` in place of a skill.
+- No agent gets any grant to the key: connecting adds no `secret/use` and no
+  outbound, and the switch to the scoped set binds none. An agent searches
+  only through `v/ops/tau/search`, so a chat that has used private data
+  still asks before every search ([SKILLS.md](SKILLS.md#reading-the-web)).
+- Tau reads the key from the owner's store for the provider's address
+  (`https://api.tavily.com/` or `https://api.exa.ai/`), taken from the
+  catalogue, and POSTs the words with a small number of results to that host
+  alone, after the venue's address policy, following no redirect. The key is
+  never in a result, a message, a log line or a card.
+- With both connected, Tavily goes first unless `searchProvider` in
+  `config.json` names the other ([CONFIGURATION.md](CONFIGURATION.md#reading-the-web)).
+  With neither, the `searchUrl` address is used when one is set; otherwise
+  search says it isn't set up and points the owner here.
+- "Left this computer" shows each search by the host it went to: the
+  provider's, or the search address's.
+
 ## Testing
 
 *Test* (and *Test connections* for every connected platform) runs inside Tau,
@@ -110,6 +135,10 @@ redirect, and gives up after a few seconds. A failure says which kind it was
 what to do. Neither the token nor the response body is shown or written to a
 job record; the record at `w/connections/<platform>` keeps the outcome and the
 account name.
+
+Tavily's Test is `GET /usage`, which reports the key's usage and runs no
+search. Exa has no check that runs no search, so its Test is one search for a
+single result, billed to the owner's Exa account like any other.
 
 ## Signing in
 
@@ -254,6 +283,8 @@ again to change the choice.
 | Stripe | `STRIPE_KEY` | `api.stripe.com` | A restricted key with Read access to the resources your agent needs, such as Balance, Charges and Customers. Avoid your full secret key. |
 | HubSpot | `HUBSPOT_TOKEN` | `api.hubapi.com` | A private app with read scopes only, such as crm.objects.contacts.read and crm.objects.deals.read. |
 | Shopify | `SHOPIFY_TOKEN` | your site under `.myshopify.com` | An Admin API token from a custom app with read_orders, read_products and read_customers only. |
+| Tavily | `TAVILY_API_KEY` | `api.tavily.com` | An API key from your Tavily account. Each search uses your Tavily credits. |
+| Exa | `EXA_API_KEY` | `api.exa.ai` | An API key from your Exa dashboard. Each search, and each Test, is billed to your Exa account. |
 
 Slack's token is stored as `SLACK_USER_TOKEN` when it starts `xoxp-`, and as
 `SLACK_BOT_TOKEN` otherwise. Jira, Confluence, Zendesk, Twilio and Trello
@@ -265,7 +296,8 @@ token the owner typed, so the skill sends it as it is.
 The catalogue is `src/main/resources/tau/connections/platforms.json`, read by
 `tau.connections.Catalogue` into `Platform` records. An entry names the
 platform, its group, what the assistant can do with it, the skill that uses
-it, and either a fixed `host` or a `site` suffix. `fields` are what the
+it (or `usedBy: web-search` for a search provider Tau's gateway uses), and
+either a fixed `host` or a `site` suffix. `fields` are what the
 Connect form asks for; `secrets` turn them into stored values (`{token}`,
 `Bearer {token}`, `Basic b64({email}:{token})`, and `whenPrefix` to choose
 between names by the token's prefix). `test` is the one read request
@@ -280,7 +312,8 @@ other, add a Tau skill beside the others in `src/main/resources/tau/skills/`
 with a `connection` block naming its secret, and add it to
 `TauSkillsAdapter.SHIPPED`. `CatalogueTest` checks every entry: an https
 host, secrets named the way the skills read them, a test that only names its
-own secrets. If the platform's tokens have a well-known prefix, add the shape
+own secrets. A new search provider needs a `SearchProvider` beside Tavily and
+Exa as well as its entry. If the platform's tokens have a well-known prefix, add the shape
 to `KeyShapes` under the catalogue's secret name, so diagnostics mask it and
 chat catches it.
 

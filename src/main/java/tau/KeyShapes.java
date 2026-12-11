@@ -63,6 +63,7 @@ public final class KeyShapes {
 		new Shape("a Notion token", "NOTION_TOKEN", Pattern.compile("\\b(ntn_[A-Za-z0-9]{40,}|secret_[A-Za-z0-9]{43})\\b")),
 		new Shape("a Sentry token", "SENTRY_TOKEN", Pattern.compile("\\bsntry[su]_[A-Za-z0-9+/=_-]{40,}")),
 		new Shape("an Atlassian token", "ATLASSIAN_API_TOKEN", Pattern.compile("\\bATATT3[A-Za-z0-9_=-]{40,}")),
+		new Shape("a Tavily key", "TAVILY_API_KEY", Pattern.compile("\\btvly-[-_A-Za-z0-9]{20,}")),
 		// No prefix of their own: only beside their platform's name, so ordinary text is never stopped.
 		new Shape("a Vercel token", "VERCEL_TOKEN",
 			Pattern.compile("(?i)\\bvercel[_ -]?(?:api[_ -]?)?(?:token|key)?\\W{1,4}(?<key>(?-i:[A-Za-z0-9]{24}))\\b")),

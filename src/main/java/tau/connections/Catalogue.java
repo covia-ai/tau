@@ -20,9 +20,10 @@ import convex.core.util.JSON;
  * The platforms the Connections screen offers, read once from
  * {@code tau/connections/platforms.json}: each platform's card, what it asks
  * for, the secret its skill reads, its one host and its Test call
- * ({@link Platform}). Adding a platform is a skill plus an entry here
- * (docs/CONNECTIONS.md); a test checks every entry against the skills and
- * against the providers Covia lists.
+ * ({@link Platform}). Adding a platform is a skill plus an entry here, or,
+ * for a web search provider, an entry Tau's web gateway knows
+ * (docs/CONNECTIONS.md); a test checks every entry against the skills, the
+ * gateway's providers and the providers Covia lists.
  */
 public final class Catalogue {
 
@@ -126,7 +127,7 @@ public final class Catalogue {
 			stringMap(RT.getIn(t, "warnPrefixes")));
 		return new Platform(str(p, "id"), str(p, "name"), str(p, "group"), route, str(p, "tab"), str(p, "does"),
 			str(p, "skill"), str(p, "core"), str(p, "host"), site, fields, secrets, test, str(p, "tokenUrl"),
-			str(p, "scopes"), strings(RT.getIn(p, "prompts")));
+			str(p, "scopes"), strings(RT.getIn(p, "prompts")), str(p, "usedBy"));
 	}
 
 	private static List<ACell> vec(ACell cell) {

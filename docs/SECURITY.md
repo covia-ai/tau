@@ -345,7 +345,9 @@ keys, and outbound requests, at that platform's address only. A connected
 account is usable only once Tau completes its connection, and then only at
 its provider's addresses
 ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)).
-It reads public web pages and searches through Tau, with no keys: once a chat
+It reads public web pages and searches through Tau, holding no key for either
+(a search provider's key is used by Tau itself, at that provider alone,
+[CONNECTIONS.md](CONNECTIONS.md#web-search)): once a chat
 has used the owner's private data, Tau asks before it opens a new site, a
 long or encoded address, or sends a search, and a run with nobody there is
 refused with an Inbox note ([SKILLS.md](SKILLS.md#reading-the-web)).

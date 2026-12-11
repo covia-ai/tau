@@ -7,7 +7,8 @@
     { "id": "chat", "name": "Chat and support", "icon": "messages-square" },
     { "id": "monitoring", "name": "Monitoring and incidents", "icon": "telescope" },
     { "id": "deploy", "name": "Deploy and cloud", "icon": "globe" },
-    { "id": "business", "name": "Business", "icon": "credit-card" }
+    { "id": "business", "name": "Business", "icon": "credit-card" },
+    { "id": "search", "name": "Web search", "icon": "search" }
   ],
   "popular": ["github", "slack", "linear", "notion", "jira", "gitlab"],
   "platforms": [
@@ -489,6 +490,35 @@
       "tokenUrl": "https://help.shopify.com/en/manual/apps/app-types/custom-apps",
       "scopes": "An Admin API token from a custom app with read_orders, read_products and read_customers only.",
       "prompts": ["How many orders came in today?", "Which products are low on stock?"]
+    },
+    {
+      "id": "tavily", "name": "Tavily", "group": "search", "route": "token", "usedBy": "web-search",
+      "does": "Search the web for your agents with your own Tavily key, asking you first in chats that have used your private data",
+      "host": "api.tavily.com",
+      "fields": [ { "id": "token", "label": "API key", "secret": true, "placeholder": "tvly-…" } ],
+      "secrets": [ { "name": "TAVILY_API_KEY", "value": "{token}" } ],
+      "test": {
+        "method": "GET", "path": "/usage",
+        "headers": { "Authorization": "Bearer {secret}" }
+      },
+      "tokenUrl": "https://app.tavily.com/home",
+      "scopes": "An API key from your Tavily account. Each search uses your Tavily credits.",
+      "prompts": ["Search the web for this week's news on a topic I follow", "Find the official page for something I'm looking into"]
+    },
+    {
+      "id": "exa", "name": "Exa", "group": "search", "route": "token", "usedBy": "web-search",
+      "does": "Search the web for your agents with your own Exa key, asking you first in chats that have used your private data",
+      "host": "api.exa.ai",
+      "fields": [ { "id": "token", "label": "API key", "secret": true, "placeholder": "Your Exa API key" } ],
+      "secrets": [ { "name": "EXA_API_KEY", "value": "{token}" } ],
+      "test": {
+        "method": "POST", "path": "/search",
+        "headers": { "x-api-key": "{secret}", "Content-Type": "application/json" },
+        "body": "{\"query\":\"Tau connection test\",\"numResults\":1}"
+      },
+      "tokenUrl": "https://dashboard.exa.ai/api-keys",
+      "scopes": "An API key from your Exa dashboard. Each search, and each Test, is billed to your Exa account.",
+      "prompts": ["Search the web for this week's news on a topic I follow", "Find the official page for something I'm looking into"]
     }
   ]
 }

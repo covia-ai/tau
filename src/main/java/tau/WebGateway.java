@@ -43,6 +43,15 @@ import covia.venue.RequestContext;
  * on every request, size and time capped, and the result labelled as outside
  * content.
  *
+ * <p>A search goes to the owner's own search provider when they have
+ * connected one on the Connections screen ({@link SearchProvider}: Tavily,
+ * then Exa, unless {@code searchProvider} in config.json names one): Tau
+ * POSTs the words with the owner's key, read from their vault for that
+ * provider's host alone, to that host alone, and never follows a redirect.
+ * No agent holds any grant to the key. With no provider connected, the
+ * {@code searchUrl} address is used as before; with neither, search says it
+ * isn't set up.</p>
+ *
  * <p>In a chat that has not used the owner's private data ({@link PrivateChats})
  * a page or a search goes ahead. Once it has, Tau asks the owner in the Inbox
  * before the agent opens a site the chat has not used, or an address that is
@@ -88,9 +97,23 @@ public final class WebGateway extends AAdapter {
 	public static final String BLOCKED = "The owner blocked %s in this chat. " + NOTHING_SENT;
 	public static final String UNATTENDED = "Not done: this chat has used the owner's private data and nobody is here "
 		+ "to approve %s. The owner has a note about it in the Inbox. " + NOTHING_SENT;
-	public static final String NO_SEARCH = "Web search isn't set up on this computer: the owner can add a search "
-		+ "address (searchUrl, with {query} where the words go) to venue.adapters.tauweb in config.json. Open pages "
-		+ "directly with the fetch operation when you know their address. " + NOTHING_SENT;
+	public static final String NO_SEARCH = "Web search isn't set up yet. Tell the owner they can add a Tavily or Exa "
+		+ "key on the Connections screen, under Web search, and offer to read a page for them if they give you its "
+		+ "address (the fetch operation). " + NOTHING_SENT;
+	/** The refusal when the provider turned the owner's key down; names the provider, never the key. */
+	public static final String KEY_REFUSED = "%s turned down the owner's key, so the search wasn't run. The owner can "
+		+ "replace the key on the Connections screen.";
+	/** The refusal of a stored key no request can carry, such as one with a stray control character. */
+	public static final String KEY_UNUSABLE = "The owner's %s key can't be sent as it is stored. The owner can replace it "
+		+ "on the Connections screen. " + NOTHING_SENT;
+	/** The refusal when the provider's limit or the owner's credits ran out. */
+	public static final String PROVIDER_LIMIT = "%s says the owner's search limit or credits have run out for now.";
+	/** The refusal for any other answer from the provider. */
+	public static final String PROVIDER_FAILED = "%s couldn't run the search just now (it answered %d). Try again later.";
+	/** The refusal when the provider couldn't be reached. */
+	public static final String PROVIDER_UNREACHABLE = "Couldn't reach %s to search. Check the internet connection, then try again.";
+	/** The refusal of an answer Tau couldn't read as results. */
+	public static final String PROVIDER_UNREADABLE = "%s answered with something Tau couldn't read as search results.";
 
 	/** How long an unanswered card stands before a new request asks afresh, and how long a note stays. */
 	static final long ASK_EXPIRES = 24L * 3600 * 1000;
@@ -105,6 +128,19 @@ public final class WebGateway extends AAdapter {
 	private record Pending(Job job, long since) {
 	}
 
+	/** The provider client: never follows a redirect, which would send the key where the answer said. */
+	private static final java.net.http.HttpClient PROVIDER_HTTP = java.net.http.HttpClient.newBuilder()
+		.followRedirects(java.net.http.HttpClient.Redirect.NEVER)
+		.connectTimeout(java.time.Duration.ofSeconds(5)).build();
+	static final java.time.Duration PROVIDER_TIMEOUT = java.time.Duration.ofSeconds(20);
+
+	/**
+	 * Where a provider's checked address is sent: itself in the app, a local
+	 * stub in tests. Applied after the host check, so it can't loosen it; the
+	 * venue's address policy is applied to what it returns.
+	 */
+	volatile java.util.function.UnaryOperator<URI> providerRoute = java.util.function.UnaryOperator.identity();
+
 	@Override
 	public String getName() {
 		return NAME;
@@ -112,8 +148,9 @@ public final class WebGateway extends AAdapter {
 
 	@Override
 	public String getDescription() {
-		return "Tau's web reading for the owner's agents: public pages and searches, fetched by Tau with no keys, "
-			+ "asking the owner first once a chat has used private data.";
+		return "Tau's web reading for the owner's agents: public pages, fetched by Tau with no keys, and searches, "
+			+ "sent by Tau through the owner's own search provider when one is connected, asking the owner first "
+			+ "once a chat has used private data.";
 	}
 
 	@Override
@@ -156,11 +193,37 @@ public final class WebGateway extends AAdapter {
 		return (v instanceof AString s && !s.toString().isBlank() && s.toString().contains("{query}")) ? s.toString().strip() : null;
 	}
 
-	/** The site searches go to, for "Left this computer", or null when search is not set up. */
-	public static String searchHost(Engine engine) {
+	/**
+	 * The site {@code owner}'s searches go to, for "Left this computer": their
+	 * search provider's host when one is connected, else the searchUrl
+	 * address's, or null when search is not set up.
+	 */
+	public static String searchHost(Engine engine, String owner) {
+		SearchProvider p = provider(engine, owner);
+		if (p != null) return p.host();
 		ACell v = RT.getIn(engine.adapterConfig(NAME), "searchUrl");
 		if (!(v instanceof AString s)) return null;
 		return tau.model.PrivateAgent.host(s.toString().replace("{query}", "q"));
+	}
+
+	/**
+	 * The search provider {@code owner} has a key stored for, or null: the
+	 * one config.json's {@code searchProvider} names when its key is there,
+	 * else Tavily, then Exa. Looks only at whether the key is stored, never at
+	 * its value.
+	 */
+	static SearchProvider provider(Engine engine, String owner) {
+		if (owner == null) return null;
+		covia.venue.User user = engine.getVenueState().users().user(Strings.create(owner));
+		if (user == null) return null;
+		covia.venue.SecretStore store = user.secrets();
+		List<SearchProvider> order = new ArrayList<>();
+		ACell named = RT.getIn(engine.adapterConfig(NAME), "searchProvider");
+		SearchProvider preferred = (named instanceof AString s) ? SearchProvider.byId(s.toString()) : null;
+		if (preferred != null) order.add(preferred);
+		for (SearchProvider p : SearchProvider.values()) if (!order.contains(p)) order.add(p);
+		for (SearchProvider p : order) if (store.exists(p.secret())) return p;
+		return null;
 	}
 
 	// ------------------------------------------------------------------
@@ -243,6 +306,8 @@ public final class WebGateway extends AAdapter {
 		String query = text(RT.getIn(input, "query"));
 		if (query == null) throw new InvalidInputException("Give the words to search for.");
 		if (query.length() > 500) throw new InvalidInputException("That search is too long; keep it under 500 characters.");
+		SearchProvider provider = provider(engine, caller.owner());
+		if (provider != null) return providerSearch(caller, provider, query);
 		String template = searchUrl();
 		if (template == null) throw new InvalidInputException(NO_SEARCH);
 		URI uri = WebRules.address(template.replace("{query}", URLEncoder.encode(query, StandardCharsets.UTF_8).replace("+", "%20")));
@@ -261,6 +326,81 @@ public final class WebGateway extends AAdapter {
 			"from", "the search site " + host, "notice", NOTICE.formatted("the search site " + host));
 		if (sent.size() > 1) out = out.assoc(Strings.create("redirects"), Strings.create(REDIRECTED.formatted(hosts(sent))));
 		return withBody(out, page, true);
+	}
+
+	/**
+	 * A search through the owner's own provider: its one host, checked
+	 * against its catalogue entry and the venue's address policy, the owner
+	 * asked first in a private chat, then the owner's key read for that host
+	 * and sent there by Tau, with no redirect followed. Nothing about the key
+	 * goes into the result or any message.
+	 */
+	private ACell providerSearch(Caller caller, SearchProvider provider, String query) {
+		URI uri = provider.uri();
+		String host = provider.host();
+		if (!provider.platform().allowsHost(uri.getHost()) || !"https".equals(uri.getScheme())) {
+			throw new AuthException("Tau won't send a search key anywhere but its provider's own address. " + NOTHING_SENT);
+		}
+		URI target = providerRoute.apply(uri);
+		engine.requireSafeUrl(target.toString());
+		if (!caller.byOwner() && caller.priv()) {
+			ask(caller, "search", query, host, "every search asks once a chat has used private data", false);
+		}
+		// Tau acting for the owner: their own key, named for where it goes.
+		RequestContext owner = engine.context(Strings.create(caller.owner()));
+		String key = engine.resolveSecret("s/" + provider.secret(), owner, tau.connections.Grants.origin(host));
+		if (key == null || key.isBlank()) throw new InvalidInputException(NO_SEARCH);
+		java.net.http.HttpRequest request;
+		try {
+			java.net.http.HttpRequest.Builder req = java.net.http.HttpRequest.newBuilder(target).timeout(PROVIDER_TIMEOUT)
+				.header("Content-Type", "application/json").header("Accept", "application/json").header("User-Agent", "Tau")
+				.POST(java.net.http.HttpRequest.BodyPublishers.ofString(provider.body(query)));
+			request = provider.authorise(req, key).build();
+		} catch (IllegalArgumentException e) {
+			// A key no header can carry (a stray control character): never the exception's words, which quote it.
+			throw new InvalidInputException(KEY_UNUSABLE.formatted(provider.label()));
+		}
+		String sent = " " + OPENED.formatted(host);
+		long deadline = System.currentTimeMillis() + PROVIDER_TIMEOUT.toMillis();
+		int status;
+		byte[] body;
+		try {
+			java.net.http.HttpResponse<java.io.InputStream> res = PROVIDER_HTTP.send(request,
+				java.net.http.HttpResponse.BodyHandlers.ofInputStream());
+			status = res.statusCode();
+			WebPages.Body read;
+			try {
+				read = WebPages.read(res.body(), WebPages.MAX_BYTES, deadline);
+			} catch (CoviaException slow) {
+				throw new InvalidInputException(PROVIDER_UNREADABLE.formatted(provider.label()) + sent);
+			}
+			body = read.cut() ? null : read.bytes();
+		} catch (java.io.IOException e) {
+			// Never the exception's own words: only what Tau says.
+			throw new InvalidInputException(PROVIDER_UNREACHABLE.formatted(provider.label()) + sent);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new InvalidInputException(PROVIDER_UNREACHABLE.formatted(provider.label()) + sent);
+		}
+		if (status == 401 || status == 403) throw new AuthException(KEY_REFUSED.formatted(provider.label()) + sent);
+		if (status == 429 || status == 432 || status == 433) {
+			throw new InvalidInputException(PROVIDER_LIMIT.formatted(provider.label()) + sent);
+		}
+		if (status < 200 || status >= 300) {
+			throw new InvalidInputException(PROVIDER_FAILED.formatted(provider.label(), status) + sent);
+		}
+		String results = (body == null) ? null : provider.results(new String(body, StandardCharsets.UTF_8));
+		if (results == null) throw new InvalidInputException(PROVIDER_UNREADABLE.formatted(provider.label()) + sent);
+		boolean cut = false;
+		if (results.length() > WebPages.MAX_TEXT) {
+			results = results.substring(0, WebPages.MAX_TEXT);
+			cut = true;
+		}
+		String from = "the search provider " + provider.label() + " (" + host + ")";
+		AMap<AString, ACell> out = Maps.of("query", query, "site", host, "status", CVMLong.create(status),
+			"from", from, "notice", NOTICE.formatted(from), "results", results);
+		if (cut) out = out.assoc(Strings.create("cut"), convex.core.data.prim.CVMBool.TRUE);
+		return out;
 	}
 
 	/**

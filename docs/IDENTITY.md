@@ -121,7 +121,7 @@ The venue's address policy keeps every agent off this computer and the local
 network regardless.
 
 Public web pages and searches need no `outbound` grant: they go through Tau's
-own `v/ops/tau/fetch` and `v/ops/tau/search`, which carry no keys and ask the
+own `v/ops/tau/fetch` and `v/ops/tau/search`, which hold no key for any agent and ask the
 owner first once a chat has used private data
 ([SKILLS.md](SKILLS.md#reading-the-web)). Running operations covers them for
 every template, the Research template and the main assistant among them. The

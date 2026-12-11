@@ -238,6 +238,17 @@ class ConnectedAccountGrantsTest {
 		assertEquals(Grants.accountSites("google"), Grants.accountOrigins(scoped, "google"));
 	}
 
+	@Test
+	void aWebSearchKeyIsNeverBoundToAnAgent() {
+		// Tau's web gateway sends it for the owner: no agent gets a use of it, nor outbound to its provider.
+		ACell launched = Tau.boundCaps(AgentPermissions.ASSISTANT, List.of("TAVILY_API_KEY", "EXA_API_KEY", "GITHUB_TOKEN"), null);
+		assertEquals(null, Grants.boundOrigin(launched, "TAVILY_API_KEY"));
+		assertEquals(null, Grants.boundOrigin(launched, "EXA_API_KEY"));
+		assertFalse(Grants.reaches(launched, "https://api.tavily.com/"));
+		assertFalse(Grants.reaches(launched, "https://api.exa.ai/"));
+		assertEquals("https://api.github.com/", Grants.boundOrigin(launched, "GITHUB_TOKEN"), "other platforms still bind");
+	}
+
 	// ------------------------------------------------------------------
 
 	private static ACell caps(String did) {

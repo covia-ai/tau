@@ -1125,7 +1125,7 @@ public final class Tau {
 
 			@Override
 			public String searchHost() {
-				return WebGateway.searchHost(v.engine());
+				return WebGateway.searchHost(v.engine(), did);
 			}
 		};
 	}
@@ -1971,7 +1971,8 @@ public final class Tau {
 		ACell next = tau.connections.Grants.narrow(current);
 		if (accounts != null) next = tau.connections.Grants.syncAccounts(next, accounts);
 		for (tau.connections.Platform p : tau.connections.Catalogue.get().platforms()) {
-			if (!p.pastes()) continue;
+			// A web search key is Tau's to send for the owner, never an agent's to use.
+			if (!p.pastes() || p.webSearch()) continue;
 			List<String> held = p.secretNames().stream().filter(names::contains).toList();
 			if (held.isEmpty() || tau.connections.Grants.boundOrigin(next, held.get(0)) != null) continue;
 			// A site-based platform's address comes only from the owner's Connect, never from
@@ -2075,6 +2076,11 @@ public final class Tau {
 	 * secrets bound to an address. False while it is Unrestricted.
 	 */
 	public boolean platformBound(tau.connections.Platform p) {
+		if (p.webSearch()) {
+			// Used by Tau's web gateway for the owner, with no grant to bind: usable once stored.
+			List<String> names = listSecretNames();
+			return p.secretNames().stream().anyMatch(names::contains);
+		}
 		ACell caps = assistantCaps();
 		if (caps == null) return true; // made with the scoped set, and bound when first ready
 		if (tau.model.AgentPermissions.unrestricted(caps)) return false;
@@ -2111,18 +2117,19 @@ public final class Tau {
 		for (Map.Entry<String, String> s : values.entrySet()) {
 			if (!storeSecret(s.getKey(), s.getValue())) return "Couldn't save the token. Nothing else was changed.";
 		}
-		// These secret names, usable only at this address, bound before anything uses them.
+		// These secret names, usable only at this address, bound before anything uses them. A web search
+		// key gets no grant at all: Tau's web gateway sends it to its provider for the owner, after its own checks.
 		List<String> names = List.copyOf(values.keySet());
 		String origin = tau.connections.Grants.origin(host);
-		boolean bound = changeAssistantCaps(caps -> tau.connections.Grants.connect(
-			tau.connections.Grants.disconnect(caps, p.secretNames()), names, origin));
+		boolean bound = changeAssistantCaps(caps -> p.webSearch() ? tau.connections.Grants.disconnect(caps, p.secretNames())
+			: tau.connections.Grants.connect(tau.connections.Grants.disconnect(caps, p.secretNames()), names, origin));
 		try {
 			tau.connections.Records.write(owner, p, host, null);
 		} catch (Exception e) {
 			log.warn("Could not write the {} connection record: {}", p.id(), e.toString());
 			if (p.siteBased()) return "The token is saved, but Tau couldn't record your site. Try connecting again.";
 		}
-		if (!bound) return "The token is saved, but your assistant can't use it yet. If it is replying, connect again once it is done.";
+		if (!bound && !p.webSearch()) return "The token is saved, but your assistant can't use it yet. If it is replying, connect again once it is done.";
 		return null;
 	}
 
