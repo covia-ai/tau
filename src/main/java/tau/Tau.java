@@ -2051,6 +2051,17 @@ public final class Tau {
 		return result;
 	}
 
+	/**
+	 * The MCP servers tab's actions, as the owner (docs/CONNECTIONS.md, "MCP
+	 * servers"): the record is kept by Tau's own adapter, and each server's
+	 * token in the owner's secret store. Each call blocks.
+	 */
+	public tau.connections.McpServers mcpServers() {
+		return new tau.connections.McpServers(tau.connections.McpServers.Access.of(() -> venue,
+			() -> { EmbeddedVenue v = venue; return (v == null || actingAsOperator) ? null : secretsDID(v); },
+			this::assistantUnrestricted));
+	}
+
 	/** Platform {@code p}'s record, or null when there is none or it can't be read. Blocks. */
 	public tau.connections.Records.Record platformRecord(tau.connections.Platform p) {
 		covia.grid.Venue owner = ownerClient();

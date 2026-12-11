@@ -670,7 +670,8 @@ public final class MainWindow extends JFrame {
 			public void useSaferPermissions() {
 				app.useSaferPermissions();
 			}
-		}, new DiscordPanel.Host() {
+		}, tau.ui.settings.ConnectionsMcpPanel.Host.of(app::mcpServers, app::assistantUnrestricted, app::useSaferPermissions),
+		new DiscordPanel.Host() {
 			@Override
 			public void saveDiscord(String token, List<String> allow) {
 				app.saveDiscord(token, allow);
@@ -1339,6 +1340,7 @@ public final class MainWindow extends JFrame {
 		app.refreshSchedule(); // answers through showSchedule, off the event thread
 		settingsScreen.secrets().refresh(app.listSecretNames());
 		settingsScreen.integrations().platforms().reload();
+		settingsScreen.integrations().mcp().reload();
 		settingsScreen.vault().refresh(app.hasRememberedPassphrase());
 		settingsScreen.access().bind();
 		skillFeedbackPanel.bind();
@@ -2681,6 +2683,18 @@ public final class MainWindow extends JFrame {
 		public void testConnections() {
 			showConnections(IntegrationsPanel.PLATFORMS);
 			settingsScreen.integrations().platforms().testAll();
+		}
+
+		@Override
+		public void addMcpServer() {
+			showConnections(IntegrationsPanel.MCP_SERVERS);
+			javax.swing.SwingUtilities.invokeLater(() -> settingsScreen.integrations().mcp().openAdd());
+		}
+
+		@Override
+		public void testMcpServers() {
+			showConnections(IntegrationsPanel.MCP_SERVERS);
+			settingsScreen.integrations().mcp().testAll();
 		}
 
 		@Override public void newChat() { showNewChat(); }

@@ -264,6 +264,8 @@ public class TauSkillsAdapter extends AAdapter {
 	public static final String PLATFORM_CLOUDFLARE = PLATFORMS + "/cloudflare";
 	/** Child: Vercel projects and deployments. */
 	public static final String PLATFORM_VERCEL = PLATFORMS + "/vercel";
+	/** On demand: the remote MCP servers the owner added, through {@link tau.connections.McpServersAdapter}'s operations. */
+	public static final String MCP_SERVERS = SKILLSET + "/mcp-servers";
 	/** Every shipped skill path, in install order (parents before children) — the single list others derive from. */
 	public static final java.util.List<String> SHIPPED =
 		java.util.List.of(INTRODUCTION, CONVERSATIONS, VOICE, SPEAKING, SKILLS, SKILL_AUTHORING,
@@ -277,7 +279,8 @@ public class TauSkillsAdapter extends AAdapter {
 			WRITING, PLANNING, RESEARCH, CODING, CODING_CLAUDE_CODE, CODING_GIT, CODING_SELF_IMPROVEMENT,
 			MOLTBOOK, MOLTBOOK_SETUP,
 			PLATFORMS, PLATFORM_JIRA, PLATFORM_CONFLUENCE, PLATFORM_ZENDESK, PLATFORM_SHOPIFY, PLATFORM_TRELLO,
-			PLATFORM_DATADOG, PLATFORM_CLOUDFLARE, PLATFORM_VERCEL);
+			PLATFORM_DATADOG, PLATFORM_CLOUDFLARE, PLATFORM_VERCEL,
+			MCP_SERVERS);
 
 	@Override
 	public String getName() {

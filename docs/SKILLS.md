@@ -127,6 +127,10 @@ reads its address from the record the Connections screen writes, so it is
 granted the read tool and nothing wider. The cards, secrets and hosts are in
 [CONNECTIONS.md](CONNECTIONS.md).
 
+The owner's remote MCP servers have one skill, `mcp-servers`: its two tools
+list the tools the owner switched on and run one, through Tau's own adapter
+([CONNECTIONS.md](CONNECTIONS.md#mcp-servers)).
+
 A top-level skill should solve the general task and reveal optional depth.
 Avoid duplicating schemas in prose or creating a router with no useful guidance
 of its own. Descriptions should say when to load a skill in task language.
