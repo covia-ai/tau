@@ -111,7 +111,10 @@ final class Discovery {
 		URI token = OAuthHttp.https(meta.str("token_endpoint"));
 		URI register = optional(meta.str("registration_endpoint"));
 		URI revoke = optional(meta.str("revocation_endpoint"));
-		List<String> scopes = resourceScopes.isEmpty() ? OAuthHttp.strings(meta.json(), "scopes_supported") : resourceScopes;
+		List<String> asScopes = OAuthHttp.strings(meta.json(), "scopes_supported");
+		List<String> scopes = new ArrayList<>(resourceScopes.isEmpty() ? asScopes : resourceScopes);
+		// offline_access is the sign-in server's to offer, whatever the resource lists.
+		if (asScopes.contains("offline_access") && !scopes.contains("offline_access")) scopes.add("offline_access");
 		List<String> methods = OAuthHttp.strings(meta.json(), "token_endpoint_auth_methods_supported");
 		return new AuthServer(trim(named), authorize, token, register, revoke, List.copyOf(scopes), resource, List.copyOf(methods),
 			List.of());

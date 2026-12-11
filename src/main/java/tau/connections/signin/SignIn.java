@@ -311,7 +311,9 @@ public final class SignIn implements AutoCloseable {
 		if (req.client() == null && !as.registers()) throw new SignInException(Failure.NEEDS_CLIENT);
 
 		Sealed before = read(req.id());
-		boolean reuse = req.client() == null && before != null && before.registered() && as.issuer().equals(before.issuer());
+		// A registration the provider has since refused is not used again: sign in again registers afresh.
+		boolean reuse = req.client() == null && before != null && before.registered() && as.issuer().equals(before.issuer())
+			&& !Failure.CLIENT_REJECTED.name().equals(before.failure());
 		Pkce pkce = Pkce.create();
 		Loopback loopback;
 		try {

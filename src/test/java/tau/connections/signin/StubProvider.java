@@ -55,6 +55,8 @@ final class StubProvider implements AutoCloseable {
 	volatile int tokenStatus; // a status the token endpoint answers with instead, 0 for none
 	volatile long expiresIn = 3600;
 	volatile String configuredClient, configuredSecret;
+	volatile String challengeScope; // a scope the 401 asks for, null for none
+	volatile boolean offerOffline; // offline_access in the sign-in server's scopes
 
 	// What it saw.
 	final List<Map<String, String>> authorizeRequests = new CopyOnWriteArrayList<>();
@@ -65,6 +67,7 @@ final class StubProvider implements AutoCloseable {
 	final List<String> issued = new CopyOnWriteArrayList<>();
 
 	private final Map<String, String> clients = new ConcurrentHashMap<>(); // id -> redirect uri
+	private final Set<String> forgotten = ConcurrentHashMap.newKeySet(); // registered clients it no longer knows
 	private final Map<String, String[]> codes = new ConcurrentHashMap<>(); // code -> challenge, redirect, client
 	private final Set<String> liveAccess = ConcurrentHashMap.newKeySet();
 	private final Set<String> liveRefresh = ConcurrentHashMap.newKeySet();
@@ -120,6 +123,12 @@ final class StubProvider implements AutoCloseable {
 	}
 
 	/** Makes every access token issued so far stop working, as an expiry would. */
+	/** Forgets every client it registered, as a provider that drops stale registrations does. */
+	void forgetClients() {
+		forgotten.addAll(clients.keySet());
+		clients.clear();
+	}
+
 	void expireAccess() {
 		liveAccess.clear();
 	}
@@ -147,7 +156,8 @@ final class StubProvider implements AutoCloseable {
 				+ "\",\"authorization_endpoint\":\"" + ISSUER + "/authorize\",\"token_endpoint\":\"" + ISSUER + "/token\","
 				+ (dcr ? "\"registration_endpoint\":\"" + ISSUER + "/register\"," : "")
 				+ "\"revocation_endpoint\":\"" + ISSUER + "/revoke\",\"code_challenge_methods_supported\":[\"S256\"],"
-				+ "\"token_endpoint_auth_methods_supported\":[\"client_secret_post\",\"none\"]}");
+				+ "\"token_endpoint_auth_methods_supported\":[\"client_secret_post\",\"none\"]"
+				+ (offerOffline ? ",\"scopes_supported\":[\"read\",\"offline_access\"]" : "") + "}");
 			case "/register" -> register(x);
 			case "/authorize" -> authorize(x);
 			case "/token" -> token(x);
@@ -200,7 +210,8 @@ final class StubProvider implements AutoCloseable {
 			return;
 		}
 		String client = f.get("client_id");
-		if (client != null && client.equals(configuredClient) && !String.valueOf(configuredSecret).equals(f.get("client_secret"))) {
+		if ((client != null && forgotten.contains(client))
+			|| (client != null && client.equals(configuredClient) && !String.valueOf(configuredSecret).equals(f.get("client_secret")))) {
 			json(x, 401, "{\"error\":\"invalid_client\"}");
 			return;
 		}
@@ -249,7 +260,8 @@ final class StubProvider implements AutoCloseable {
 		String token = (auth != null && auth.startsWith("Bearer ")) ? auth.substring(7) : null;
 		if (token == null || !liveAccess.contains(token)) {
 			x.getResponseHeaders().add("WWW-Authenticate",
-				"Bearer resource_metadata=\"https://mcp.test/.well-known/oauth-protected-resource/mcp\"");
+				"Bearer resource_metadata=\"https://mcp.test/.well-known/oauth-protected-resource/mcp\""
+					+ ((challengeScope == null) ? "" : ", scope=\"" + challengeScope + "\""));
 			json(x, 401, "{\"error\":\"invalid_token\"}");
 			return;
 		}

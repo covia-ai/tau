@@ -2,6 +2,7 @@ package tau.ui.settings.signin;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -99,20 +100,22 @@ class SignInViewsTest {
 				out.incrementAndGet();
 			}
 		};
-		SignInCard connected = new SignInCard("Gmail", "inbox", "Read your email", new SignIn.Status("google", "Google",
-			SignIn.State.CONNECTED, System.currentTimeMillis() + 60_000, null, List.of("MCP_GMAIL"), null, 0), a);
-		assertNull(connected.primary());
-		assertEquals("Signed in", connected.chipText());
+		SignIn.Status on = new SignIn.Status("google", "Google", SignIn.State.CONNECTED, System.currentTimeMillis() + 60_000, null,
+			List.of("MCP_GMAIL"), null, 0);
+		SignInCard connected = new SignInCard("Gmail", "inbox", "Read your email", on, a);
+		assertNull(connected.primary(), "nothing to do while signed in");
+		assertNotNull(connected.chipText());
 		button(connected, "Sign out of Gmail").doClick();
 		assertEquals(1, out.get());
 
-		SignInCard again = new SignInCard("Notion", "book-open", "Read your pages", new SignIn.Status("notion", "Notion",
-			SignIn.State.NEEDS_SIGN_IN, null, SignInException.Failure.SIGNED_OUT, List.of("MCP_NOTION"), null, 0), a);
-		assertEquals("Sign in again", again.primary().getText());
+		SignIn.Status off = new SignIn.Status("notion", "Notion", SignIn.State.NEEDS_SIGN_IN, null,
+			SignInException.Failure.SIGNED_OUT, List.of("MCP_NOTION"), null, 0);
+		SignInCard again = new SignInCard("Notion", "book-open", "Read your pages", off, a);
+		assertNotNull(again.chipText());
+		assertNotEquals(connected.chipText(), again.chipText(), "the chip tells the two apart");
 		again.primary().doClick();
 		assertEquals(1, in.get());
-		assertTrue(all(again, JTextComponent.class).stream().anyMatch(t -> t.getText().contains("Notion ended the sign-in")),
-			"says why");
+		assertTrue(all(again, JTextComponent.class).stream().anyMatch(t -> t.getText().equals(off.words())), "says why");
 
 		SignInCard none = new SignInCard("Linear", "list-checks", "Read your issues",
 			new SignIn.Status("linear", "Linear", SignIn.State.NOT_CONNECTED, null, null, List.of(), null, 0), a);

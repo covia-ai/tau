@@ -392,6 +392,33 @@ class SignInFlowTest {
 	}
 
 	@Test
+	void aClientTheProviderForgotIsRegisteredAfreshOnSigningInAgain() throws Exception {
+		signedIn();
+		assertEquals(1, stub.registrations.size());
+		stub.forgetClients();
+		SignIn.Status s = signIn.refreshAsync("stub").get(10, TimeUnit.SECONDS);
+		assertEquals(SignIn.State.NEEDS_SIGN_IN, s.state());
+		assertEquals(Failure.CLIENT_REJECTED, s.failure());
+		assertEquals(SignIn.State.CONNECTED, signedIn().state(), "signing in again works");
+		assertEquals(2, stub.registrations.size(), "with a new registration, not the refused one");
+	}
+
+	@Test
+	void theScopeTheServerAsksForIsTheOneAskedFor() throws Exception {
+		stub.challengeScope = "read";
+		signedIn();
+		assertEquals("read", stub.authorizeRequests.get(0).get("scope"), "the 401's scope, not the whole list");
+	}
+
+	@Test
+	void offlineAccessIsAskedForWhereTheSignInServerOffersIt() throws Exception {
+		stub.offerOffline = true;
+		stub.challengeScope = "read";
+		signedIn();
+		assertEquals("read offline_access", stub.authorizeRequests.get(0).get("scope"));
+	}
+
+	@Test
 	void aRefreshThatCannotReachTheProviderIsRetriedNotSignedOut() throws Exception {
 		signedIn();
 		stub.tokenStatus = 503;

@@ -59,7 +59,7 @@ public final class SignInException extends Exception {
 		return switch (f) {
 			case TIMED_OUT -> "The sign-in didn't finish. The browser may have been closed, or it took too long.";
 			case ACCESS_DENIED -> provider + " said no: access wasn't allowed. Sign in again and choose Allow.";
-			case CLIENT_REJECTED -> provider + " didn't accept Tau's client. Check the client ID and secret, then sign in again.";
+			case CLIENT_REJECTED -> provider + " no longer accepts Tau's sign-in. Sign in again; if it keeps happening, check the client ID and secret you gave.";
 			case BAD_REDIRECT -> "The sign-in didn't come back to Tau properly, so Tau ignored it. Sign in again.";
 			case CANCELLED -> "Sign-in stopped.";
 			case NOT_SUPPORTED -> provider + " doesn't offer a sign-in Tau can use yet.";

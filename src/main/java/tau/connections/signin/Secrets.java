@@ -26,7 +26,7 @@ public interface Secrets {
 	java.util.List<String> names();
 
 	/** The owner's store on {@code venue}, for the principal {@code did} names at each call. */
-	static Secrets of(EmbeddedVenue venue, Supplier<String> did) {
+	public static Secrets of(EmbeddedVenue venue, Supplier<String> did) {
 		return new Secrets() {
 			@Override
 			public java.util.List<String> names() {

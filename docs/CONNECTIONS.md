@@ -112,7 +112,8 @@ remote MCP servers, and Google Workspace. Tau runs the sign-in itself
 
 Tau renews the access token on its own a few minutes before it ends (a tenth
 of its life, between one and five minutes, with up to 30 seconds of jitter),
-when the computer wakes from sleep, and when a server answers 401. The
+and when the computer wakes from sleep; a caller that sees a 401 can ask for a
+renewal at once (`SignIn.unauthorised`). The
 venue's MCP client reads the bearer secret on every call, so a renewed token
 is used from the next call with nothing re-registered. When the provider
 refuses the renewal (`invalid_grant`) or the client (`invalid_client`), the
