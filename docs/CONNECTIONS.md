@@ -2,8 +2,10 @@
 
 *Settings → Connections* is where the owner gives their assistant the tools
 they already use. Its **Platforms** tab holds one card per platform Tau knows,
-and its **MCP servers** tab the remote MCP servers the owner adds
-([MCP servers](#mcp-servers)); the Discord, Moltbook and Claude Code tabs beside them are unchanged and
+its **MCP servers** tab the remote MCP servers the owner adds
+([MCP servers](#mcp-servers)), and its **Web reading** tab the trusted sites,
+the search key in use and the sites each chat was allowed
+([Web reading](#web-reading)); the Discord, Moltbook and Claude Code tabs beside them are unchanged and
 described in [CONFIGURATION.md](CONFIGURATION.md). The page was called
 Integrations, and search and the command palette still find it by that name.
 
@@ -443,6 +445,36 @@ kept nowhere else. Other headers aren't supported yet. An entry that starts a
 program (`command`) is listed as *Local servers aren't supported yet*: Tau
 never runs it, and keeps neither its command, its arguments nor its
 environment.
+
+## Web reading
+
+The **Web reading** tab, after MCP servers, shows how the owner's agents read
+the web through Tau ([SKILLS.md](SKILLS.md#reading-the-web)).
+
+- **Trusted sites** is the list chats open without asking, even after using
+  private data (a long or encoded address still asks). *Add site…* takes a
+  site name alone, such as `docs.python.org`: no scheme, path, user name,
+  password, wildcard, port or IP address. An entry covers its subdomains.
+  A name many unrelated sites share, such as a country's `co.uk` or a hosting
+  service's `github.io`, is refused, here and in `config.json`, in favour of
+  the exact site (`yourname.github.io`).
+  *Remove* asks first. It is the same list as `trustedSites` in `config.json`
+  ([CONFIGURATION.md](CONFIGURATION.md#reading-the-web)); a change made here
+  applies to the next request, with no restart.
+- **Web search** says which key searches use (Tavily, Exa, or none) and opens
+  its card on Platforms, where the key is added, tested or removed.
+- **Sites allowed in chats** lists, read only, the sites each chat was
+  allowed from an approval card this run, with the pages it opened and the
+  characters it sent in addresses to each. *Forget* clears that chat's
+  allowed sites, so it asks again.
+
+Only the owner changes the trusted list, from this tab. Each change (a site
+added or removed, a chat forgotten) runs as the owner's own job,
+`v/ops/tau/trusted-sites`, so it is in the Record; the job carries a one-time
+ticket Tau issues inside the app for that change, and the operation refuses
+any call without it, from an agent, a god, a sign-in or another tool. The
+gateway holds the list itself: reconfiguring its adapter at run time does not
+change it.
 
 ## Known limits
 

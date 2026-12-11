@@ -207,15 +207,29 @@ Until then nothing asks. Afterwards, in that chat:
 - a long or encoded address (a path or query over 100 characters, six or more
   `%` escapes, or a long run of hex or base64-like text) asks even on a used
   or trusted site;
+- a site that is not trusted asks again before an address that would take
+  what the chat has sent it, in addresses (path and query), past 2,000
+  characters (`WebGateway.ADDRESS_ALLOWANCE`), counted from when the chat
+  turned private or the site was last allowed for it, with the running total
+  on the card; *Allow this site* starts a new allowance, *Allow once* does
+  not;
 - every search asks.
+
+This bounds a slow leak to an allowed site and makes it visible; it does not
+stop one under the limit. The count is kept per chat and per site; a task
+handed over keeps its own.
 
 The card shows the full address or the search words in monospace, with any
 hidden character written out, and offers **Allow once**, **Allow this site for
 this chat** (for a page) and **Block**. Allow once covers that one request;
-Allow this site adds the site to the chat; a blocked request stays blocked in
-that chat. A run with nobody there to answer, such as a scheduled task or work
+Allow this site adds the site to the chat until the chat is closed or Tau
+restarts; a blocked request stays blocked in that chat. The sites each chat
+was allowed, with the pages and characters it sent them, are on *Settings →
+Connections → Web reading*, where *Forget* makes that chat ask again. A run with nobody there to answer, such as a scheduled task or work
 handed over by another agent, is refused and leaves a note in the Inbox
-instead. Trusted sites and the search address are set in `config.json`
+instead. Trusted sites are set on *Settings → Connections → Web reading*
+([CONNECTIONS.md](CONNECTIONS.md#web-reading)) or in `config.json`, the same
+list, and the search address in `config.json`
 ([CONFIGURATION.md](CONFIGURATION.md#reading-the-web)). With no provider key
 and no search address, search says it isn't set up, and the assistant tells
 the owner they can add a Tavily or Exa key on the Connections screen.

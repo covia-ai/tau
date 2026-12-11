@@ -591,6 +591,9 @@ public final class Tau {
 			}
 			venue = v;
 			log.info("Venue '{}' ready at {} as {}", v.name(), v.url(), v.did());
+			// The owner's changes to the trusted sites are kept beside config.json from here on.
+			WebGateway web = v.engine().findAdapter(WebGateway.class);
+			if (web != null) web.keepTrustedIn(config.trustedSites());
 			adoptModel(v);
 			adoptSettings(v);
 			// Bind the identity and move any keys the vault still holds while the
@@ -2780,6 +2783,56 @@ public final class Tau {
 	/** The named user's main assistant: the chat agent the configuration names. */
 	public String mainAgentId() {
 		return config.chat().agentId();
+	}
+
+	// ------------------------------------------------------------------
+	// Web reading: Settings → Connections → Web reading
+	// ------------------------------------------------------------------
+
+	/** The owner's trusted sites in force; empty before the venue is up. */
+	public java.util.List<String> trustedSites() {
+		WebGateway web = webGateway();
+		return (web == null) ? java.util.List.of() : web.trustedSites();
+	}
+
+	/** Adds {@code typed} to the trusted sites, as the owner, a job in the Record; null when done, else why not. Blocks. */
+	public String addTrustedSite(String typed) {
+		return WebGateway.changeAsOwner(venue, webOwner(), "add", typed);
+	}
+
+	/** Removes {@code site} from the trusted sites, as {@link #addTrustedSite}. Blocks. */
+	public String removeTrustedSite(String site) {
+		return WebGateway.changeAsOwner(venue, webOwner(), "remove", site);
+	}
+
+	/** The sites each of the owner's chats was allowed from a card this run. */
+	public java.util.List<WebGateway.ChatSites> sitesAllowedInChats() {
+		WebGateway web = webGateway();
+		String did = webOwner();
+		return (web == null || did == null) ? java.util.List.of() : web.allowedSites(did);
+	}
+
+	/** Forgets the sites chat {@code chat} was allowed, so it asks again, as {@link #addTrustedSite}. Blocks. */
+	public String forgetChatSites(String chat) {
+		return WebGateway.changeAsOwner(venue, webOwner(), "forget", chat);
+	}
+
+	/** The search provider the owner's searches use ("Tavily", "Exa"), or null for none. */
+	public String webSearchProvider() {
+		EmbeddedVenue v = venue;
+		String did = webOwner();
+		return (v == null || did == null) ? null : WebGateway.searchProviderName(v.engine(), did);
+	}
+
+	/** The owner whose chats and search key the Web reading tab shows: the user, whoever is acting. */
+	private String webOwner() {
+		EmbeddedVenue v = venue;
+		return (v == null) ? null : secretsDID(v);
+	}
+
+	private WebGateway webGateway() {
+		EmbeddedVenue v = venue;
+		return (v == null) ? null : v.engine().findAdapter(WebGateway.class);
 	}
 
 	/** Folder access applies to the installation; {@link #applyFileRoots} gives saved edits to the running venue. */

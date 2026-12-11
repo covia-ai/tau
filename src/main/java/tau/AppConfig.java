@@ -135,6 +135,8 @@ public final class AppConfig {
 	private final String theme;
 	private final boolean repairStore;
 	private final AMap<AString, ACell> venue;
+	/** The venue map as config.json and Tau's defaults give it, before the changes made in Settings. */
+	private final AMap<AString, ACell> configuredVenue;
 	private final Chat chat;
 	private final tau.plan.PlanSettings plan;
 	/** The system prompt config.json sets, or null for the default persona. */
@@ -144,7 +146,8 @@ public final class AppConfig {
 		this.home = home;
 		this.theme = string(raw, "theme", DEFAULT_THEME);
 		this.repairStore = bool(raw, "repairStore", true);
-		this.venue = FileRoots.apply(merge(defaultVenue(home), RT.ensureMap(raw.get(Strings.create("venue")))), home);
+		this.configuredVenue = merge(defaultVenue(home), RT.ensureMap(raw.get(Strings.create("venue"))));
+		this.venue = TrustedSites.apply(FileRoots.apply(configuredVenue, home), home);
 		AMap<AString, ACell> c = RT.ensureMap(raw.get(Strings.create("chat")));
 		this.configuredSystemPrompt = string(c, "systemPrompt", null);
 		this.chat = new Chat(
@@ -319,6 +322,14 @@ public final class AppConfig {
 	 */
 	public boolean repairStore() {
 		return repairStore;
+	}
+
+	/**
+	 * The owner's trusted sites for web reading: config.json's list with the
+	 * changes made on screen kept beside it ({@link TrustedSites}).
+	 */
+	public TrustedSites trustedSites() {
+		return new TrustedSites(home, configuredVenue);
 	}
 
 	/** The complete venue config to launch: defaults with the user's keys applied. */

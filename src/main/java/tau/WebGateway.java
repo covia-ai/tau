@@ -57,10 +57,27 @@ import covia.venue.RequestContext;
  * before the agent opens a site the chat has not used, or an address that is
  * long or looks encoded (whatever the site), and before every search: Allow
  * once, Allow this site for this chat, or Block. Sites on the owner's trusted
- * list ({@code venue.adapters.tauweb.trustedSites} in config.json) never ask,
- * apart from the long or encoded check. With nobody there to answer (a
- * schedule's run, work another principal handed over), what would ask is
- * refused and a note is left in the Inbox.</p>
+ * list ({@code venue.adapters.tauweb.trustedSites} in config.json, changed on
+ * Settings → Connections → Web reading, {@link TrustedSites}) never ask, apart
+ * from the long or encoded check. With nobody there to answer (a schedule's
+ * run, work another principal handed over), what would ask is refused and a
+ * note is left in the Inbox.</p>
+ *
+ * <p>The trusted list is held here, read from the launch configuration once
+ * and changed afterwards only by the owner's screen, through
+ * {@link #changeAsOwner}: a recorded job that carries a one-time ticket issued
+ * inside the app. Reconfiguring the adapter at run time does not touch it, so
+ * no agent operation can widen it.</p>
+ *
+ * <p>Each chat keeps, for this run alone, the sites it has used or the owner
+ * allowed for it, and a running count of the characters it has sent in
+ * addresses (path and query) to each site that is not trusted. Once the chat
+ * has used private data, an address that would take a site past
+ * {@link #ADDRESS_ALLOWANCE} characters since the owner last allowed it asks
+ * again, with the total on the card; Allow this site starts a new allowance.
+ * This bounds what a slow leak to an allowed site can carry and makes it
+ * visible; it does not stop one under the limit. Allowances end when the chat
+ * is closed or Tau restarts; what the owner blocked is kept.</p>
  *
  * <p>The private agent and the gods never use it.</p>
  */
@@ -119,11 +136,42 @@ public final class WebGateway extends AAdapter {
 	static final long ASK_EXPIRES = 24L * 3600 * 1000;
 	static final long NOTE_SECONDS = 7L * 24 * 3600;
 
+	/**
+	 * The characters a chat that has used private data may send in addresses
+	 * (path and query) to one allowed site before Tau asks again: counted per
+	 * chat and per site, and started afresh when the owner allows the site.
+	 */
+	public static final int ADDRESS_ALLOWANCE = 2_000;
+	/** Why a fetch asks again once a site's allowance is used: the running total for the site in this chat. */
+	static final String PAST_ALLOWANCE = "this address would take what this chat has sent to this site past %s characters "
+		+ "since you last allowed it (%s characters in addresses so far)";
+
+	/** The operation the owner's Web reading changes run as, so each is a job in the Record. */
+	public static final String CHANGE_OP = "v/ops/tau/trusted-sites";
+	/** The refusal of a change made any other way than from the owner's screen. */
+	public static final String OWNER_ONLY = "Only the owner can change this, on Settings → Connections → Web reading. "
+		+ "Nothing was changed.";
+	/** How long a ticket the screen was given stays good. */
+	static final long TICKET_MILLIS = 60_000;
+
 	private volatile PrivateChats chats;
 	/** The card each pending request raised: chat, kind and the exact address or query. */
 	private final Map<String, Pending> asked = new ConcurrentHashMap<>();
 	/** Requests a note has already been left for, so a retried run leaves one note, not many. */
 	private final Set<String> noted = ConcurrentHashMap.newKeySet();
+	/** The owner's trusted sites in force: from the launch configuration, then the owner's changes alone. */
+	private volatile List<String> trusted = List.of();
+	/** Whether {@link #trusted} has been read from the launch configuration. */
+	private volatile boolean seeded;
+	/** Where the owner's changes are kept (beside config.json); null keeps them for this run alone. */
+	private volatile TrustedSites store;
+	/** Tickets issued to the owner's screen for one change each, by ticket. */
+	private final Map<String, Ticket> tickets = new ConcurrentHashMap<>();
+	/** Each chat's sites and counts for this run, by chat key. */
+	private final Map<String, ChatWeb> webChats = new ConcurrentHashMap<>();
+
+	private record Ticket(String owner, String action, String value, long issued) {
+	}
 
 	private record Pending(Job job, long since) {
 	}
@@ -157,6 +205,12 @@ public final class WebGateway extends AAdapter {
 	public void install(Engine engine) {
 		super.install(engine);
 		chats = new PrivateChats(engine);
+		// From the launch configuration once: a later install (an adapter restart, or enable after a
+		// configure) must not reseed it from whatever the adapter was reconfigured with.
+		if (!seeded) {
+			trusted = configured(engine.adapterConfig(NAME));
+			seeded = true;
+		}
 	}
 
 	@Override
@@ -179,12 +233,22 @@ public final class WebGateway extends AAdapter {
 	// Configuration: config.json's venue.adapters.tauweb
 	// ------------------------------------------------------------------
 
-	/** The owner's trusted sites, which never ask (the long or encoded check apart). */
-	List<String> trustedSites() {
+	/** The owner's trusted sites in force, which never ask (the long or encoded check apart). */
+	public List<String> trustedSites() {
+		return trusted;
+	}
+
+	/** The trusted sites an adapter configuration lists. */
+	private static List<String> configured(AMap<AString, ACell> config) {
 		List<String> out = new ArrayList<>();
-		AVector<ACell> list = RT.ensureVector(RT.getIn(engine.adapterConfig(NAME), "trustedSites"));
-		if (list != null) for (ACell c : list) if (c instanceof AString s) out.add(s.toString());
-		return out;
+		AVector<ACell> list = RT.ensureVector(RT.getIn(config, "trustedSites"));
+		if (list != null) for (ACell c : list) if (c instanceof AString s && !s.toString().isBlank()) out.add(s.toString().strip());
+		return List.copyOf(out);
+	}
+
+	/** Where the owner's changes to the trusted list are kept from now on: the app's, beside config.json. */
+	public void keepTrustedIn(TrustedSites sites) {
+		store = sites;
 	}
 
 	/** The search address, with {@code {query}} where the words go, or null when none is set. */
@@ -204,6 +268,12 @@ public final class WebGateway extends AAdapter {
 		ACell v = RT.getIn(engine.adapterConfig(NAME), "searchUrl");
 		if (!(v instanceof AString s)) return null;
 		return tau.model.PrivateAgent.host(s.toString().replace("{query}", "q"));
+	}
+
+	/** The name of the search provider {@code owner}'s searches use ("Tavily", "Exa"), or null for none. */
+	public static String searchProviderName(Engine engine, String owner) {
+		SearchProvider p = provider(engine, owner);
+		return (p == null) ? null : p.label();
 	}
 
 	/**
@@ -478,16 +548,55 @@ public final class WebGateway extends AAdapter {
 		// The venue's address policy first: this computer and the local network are refused outright.
 		engine.requireSafeUrl(uri.toString());
 		if (caller.byOwner()) return;
+		admit(caller, uri, redirect);
+	}
+
+	/**
+	 * The chat's part of the decision on one page request, once the address
+	 * policy has passed it: goes ahead (counting what it sends), asks the
+	 * owner, or throws. Sends nothing itself.
+	 */
+	void admit(Caller caller, URI uri, boolean redirect) {
 		String site = WebRules.site(uri);
-		ChatState state = state(caller);
-		if (!caller.priv()) {
-			if (!state.sites().contains(site)) save(caller, state.withSite(site));
-			return;
+		boolean trustedSite = WebRules.trusted(site, trusted);
+		int chars = addressLength(uri);
+		ChatWeb web = web(caller);
+		String reason;
+		synchronized (web) {
+			if (!caller.priv()) {
+				web.used.add(site);
+				if (!trustedSite) web.count(site, chars, false);
+				return;
+			}
+			reason = WebRules.mustAsk(true, uri, trustedSite, web.used.contains(site));
+			if (reason == null && !trustedSite) {
+				Use u = web.use(site);
+				if (u.sinceAllowed + chars > ADDRESS_ALLOWANCE) {
+					reason = PAST_ALLOWANCE.formatted(number(ADDRESS_ALLOWANCE), number(u.sent));
+				}
+			}
+			// Counted as it is let through, so two requests at once can't both slip under the allowance.
+			if (reason == null) {
+				if (!trustedSite) web.count(site, chars, true);
+				return;
+			}
 		}
-		String reason = WebRules.mustAsk(true, uri, WebRules.trusted(site, trustedSites()), state.sites().contains(site));
-		if (reason == null) return;
 		String answer = ask(caller, "fetch", uri.toString(), site, reason, redirect);
-		if (SITE.equals(answer)) save(caller, state(caller).withSite(site));
+		synchronized (web) {
+			if (SITE.equals(answer)) web.allow(site);
+			if (!trustedSite) web.count(site, chars, true);
+		}
+	}
+
+	/** The characters an address sends to its site beyond the site itself: its path and its query. */
+	static int addressLength(URI uri) {
+		String path = (uri.getRawPath() == null) ? "" : uri.getRawPath();
+		String query = uri.getRawQuery();
+		return path.length() + ((query == null) ? 0 : query.length() + 1);
+	}
+
+	private static String number(long n) {
+		return String.format(java.util.Locale.UK, "%,d", n);
 	}
 
 	/**
@@ -516,7 +625,7 @@ public final class WebGateway extends AAdapter {
 			log.info("The owner allowed {} for {} ({})", what, caller.agent(), answer);
 			return answer;
 		}
-		save(caller, state(caller).withBlocked(request));
+		block(caller, request);
 		log.info("The owner blocked {} for {}", what, caller.agent());
 		throw new AuthException(BLOCKED.formatted(what));
 	}
@@ -545,7 +654,7 @@ public final class WebGateway extends AAdapter {
 		String description = caller.agent() + " tried to " + (search ? "search " + site + " for the words below"
 			: "open the address below") + " during a run with nobody here to ask. That chat had used your private "
 			+ "data, so Tau did not " + (search ? "run it" : "open it") + ", and nothing was sent. If it should "
-			+ "go ahead, ask in a chat where you can answer, or add the site to your trusted sites.";
+			+ "go ahead, ask in a chat where you can answer, or add the site to your trusted sites on Settings → Connections → Web reading.";
 		ACell request = Hitl.request(title).description(description)
 			.ask(Hitl.choice(ASK, WebRules.visible(exact)).option(SEEN, "Got it")).timeout(NOTE_SECONDS).build();
 		engine.jobs().invokeOperation(OP_HITL_REQUEST, request, as(caller));
@@ -581,23 +690,16 @@ public final class WebGateway extends AAdapter {
 	}
 
 	// ------------------------------------------------------------------
-	// Each chat's sites and blocks, under the owner, in this adapter's state
+	// Each chat's blocks, under the owner, in this adapter's state
 	// ------------------------------------------------------------------
 
-	/** The sites a chat has used or the owner allowed for it, and the requests the owner blocked in it. */
-	record ChatState(List<String> sites, List<String> blocked) {
-		ChatState withSite(String site) {
-			if (sites.contains(site)) return this;
-			List<String> s = new ArrayList<>(sites);
-			s.add(site);
-			return new ChatState(List.copyOf(s), blocked);
-		}
-
+	/** The requests the owner blocked in a chat, which stay blocked. */
+	record ChatState(List<String> blocked) {
 		ChatState withBlocked(String request) {
 			if (blocked.contains(request)) return this;
 			List<String> b = new ArrayList<>(blocked);
 			b.add(request);
-			return new ChatState(sites, List.copyOf(b));
+			return new ChatState(List.copyOf(b));
 		}
 	}
 
@@ -608,15 +710,222 @@ public final class WebGateway extends AAdapter {
 	ChatState state(Caller caller) {
 		AdapterState st = adapterState(Strings.create(caller.owner()));
 		ACell cell = st.read(st.userPath(Strings.create(caller.owner()), chatPath(caller)));
-		return new ChatState(strings(RT.getIn(cell, "sites")), strings(RT.getIn(cell, "blocked")));
+		return new ChatState(strings(RT.getIn(cell, "blocked")));
 	}
 
-	private synchronized void save(Caller caller, ChatState state) {
+	private synchronized void block(Caller caller, String request) {
+		ChatState state = state(caller).withBlocked(request);
 		AdapterState st = adapterState(Strings.create(caller.owner()));
-		AVector<ACell> sites = Vectors.empty(), blocked = Vectors.empty();
-		for (String s : state.sites()) sites = sites.conj(Strings.create(s));
+		AVector<ACell> blocked = Vectors.empty();
 		for (String b : state.blocked()) blocked = blocked.conj(Strings.create(b));
-		st.write(st.userPath(Strings.create(caller.owner()), chatPath(caller)), Maps.of("sites", sites, "blocked", blocked));
+		st.write(st.userPath(Strings.create(caller.owner()), chatPath(caller)), Maps.of("blocked", blocked));
+	}
+
+	// ------------------------------------------------------------------
+	// Each chat's sites and counts, for this run
+	// ------------------------------------------------------------------
+
+	/** What a chat has sent to one site: pages, characters in all, and characters since the owner last allowed it. */
+	static final class Use {
+		int pages;
+		long sent;
+		long sinceAllowed;
+	}
+
+	/**
+	 * One chat's web reading this run: the sites it used or was allowed (no
+	 * card for them), those the owner allowed from a card, and what it sent
+	 * to each site that is not trusted. Guarded by itself.
+	 */
+	static final class ChatWeb {
+		final String owner, agent, chat;
+		final long since = System.currentTimeMillis();
+		/** Whether the chat is a session the venue kept when this began, so its closing can be seen. */
+		final boolean session;
+		final Set<String> used = new java.util.LinkedHashSet<>();
+		final Set<String> allowed = new java.util.LinkedHashSet<>();
+		final Map<String, Use> sites = new java.util.LinkedHashMap<>();
+
+		ChatWeb(String owner, String agent, String chat, boolean session) {
+			this.owner = owner;
+			this.agent = agent;
+			this.chat = chat;
+			this.session = session;
+		}
+
+		Use use(String site) {
+			return sites.computeIfAbsent(site, s -> new Use());
+		}
+
+		/** One request of {@code chars} to {@code site}; {@code counted}: against its allowance (the chat has used private data). */
+		void count(String site, int chars, boolean counted) {
+			Use u = use(site);
+			u.pages++;
+			u.sent += chars;
+			if (counted) u.sinceAllowed += chars;
+		}
+
+		/** The owner allowed {@code site} for this chat: it asks no more, and its allowance starts again. */
+		void allow(String site) {
+			used.add(site);
+			allowed.add(site);
+			use(site).sinceAllowed = 0;
+		}
+	}
+
+	private ChatWeb web(Caller caller) {
+		return webChats.computeIfAbsent(caller.key(), k -> new ChatWeb(caller.owner(), caller.agent(), caller.chat(),
+			isSession(caller.owner(), caller.agent(), caller.chat())));
+	}
+
+	private boolean isSession(String owner, String agent, String chat) {
+		if (chat == null || chat.startsWith("task:") || "none".equals(chat)) return false;
+		try {
+			return chats.session(owner, agent, Strings.create(chat)) != null;
+		} catch (RuntimeException e) {
+			return false;
+		}
+	}
+
+	/** One site a chat was allowed from a card: pages opened and characters sent to it in addresses this run. */
+	public record SiteUse(String site, int pages, long characters) {
+	}
+
+	/**
+	 * One chat's sites allowed from a card. {@code chat} is the key
+	 * {@link #changeAsOwner} forgets it by; {@code task} is true for work
+	 * handed to the agent rather than a chat; {@code since} is when it first
+	 * read the web this run.
+	 */
+	public record ChatSites(String chat, String agent, boolean task, long since, List<SiteUse> sites) {
+	}
+
+	/**
+	 * The sites each of {@code owner}'s chats was allowed from a card this run,
+	 * with what it sent to each, newest chat first. A chat that has since been
+	 * closed is let go.
+	 */
+	public List<ChatSites> allowedSites(String owner) {
+		List<ChatSites> out = new ArrayList<>();
+		for (Map.Entry<String, ChatWeb> e : webChats.entrySet()) {
+			ChatWeb w = e.getValue();
+			if (!w.owner.equals(owner)) continue;
+			if (w.session && !isSession(w.owner, w.agent, w.chat)) {
+				webChats.remove(e.getKey(), w);
+				continue;
+			}
+			List<SiteUse> sites = new ArrayList<>();
+			synchronized (w) {
+				for (String site : w.allowed) {
+					Use u = w.use(site);
+					sites.add(new SiteUse(site, u.pages, u.sent));
+				}
+			}
+			if (!sites.isEmpty()) out.add(new ChatSites(e.getKey(), w.agent, w.chat.startsWith("task:"), w.since, List.copyOf(sites)));
+		}
+		out.sort(java.util.Comparator.comparingLong(ChatSites::since).reversed());
+		return out;
+	}
+
+	// ------------------------------------------------------------------
+	// The owner's changes: from the screen alone, each a recorded job
+	// ------------------------------------------------------------------
+
+	/**
+	 * Makes the owner's change from the Web reading tab: {@code action} is
+	 * {@code add} or {@code remove} with a site, or {@code forget} with a
+	 * chat key from {@link #allowedSites}. Runs {@link #CHANGE_OP} as
+	 * {@code owner} on {@code venue}, so the change is a job in the Record,
+	 * carrying a ticket issued here, inside the app, for this one change.
+	 * Returns null when done, else why not. Blocks.
+	 */
+	public static String changeAsOwner(EmbeddedVenue venue, String owner, String action, String value) {
+		if (venue == null || owner == null) return "Your Home isn't running yet.";
+		WebGateway web = venue.engine().findAdapter(WebGateway.class);
+		if (web == null) return "Web reading is off in this Home.";
+		if ("add".equals(action)) {
+			String problem = TrustedSites.problem(value);
+			if (problem != null) return problem;
+			value = TrustedSites.normalise(value);
+		}
+		String ticket = web.ticket(owner, action, value);
+		AMap<AString, ACell> input = Maps.of("action", action, "forget".equals(action) ? "chat" : "site", value, "ticket", ticket);
+		try {
+			venue.clientAs(owner).run(CHANGE_OP, input).get(10, TimeUnit.SECONDS);
+			return null;
+		} catch (Exception e) {
+			Throwable c = e;
+			while (c.getCause() != null && c.getCause() != c) c = c.getCause();
+			log.warn("Couldn't make the owner's web reading change ({}): {}", action, c.getMessage());
+			return (c instanceof CoviaException && c.getMessage() != null) ? c.getMessage() : "That didn't work. Try again.";
+		} finally {
+			web.tickets.remove(ticket);
+		}
+	}
+
+	/** A ticket for one change by {@code owner}, good once and briefly. Only Java inside the app can call this. */
+	private String ticket(String owner, String action, String value) {
+		long now = System.currentTimeMillis();
+		tickets.values().removeIf(t -> now - t.issued() > TICKET_MILLIS);
+		String id = java.util.UUID.randomUUID().toString();
+		tickets.put(id, new Ticket(owner, action, value, now));
+		return id;
+	}
+
+	/**
+	 * {@link #CHANGE_OP}: the owner's change, made when the call is the
+	 * owner's own (no agent, no god) and carries the ticket issued for exactly
+	 * this change, which it uses up. Anything else is refused and changes
+	 * nothing.
+	 */
+	ACell change(RequestContext ctx, ACell input) {
+		AString user = ctx.getUserDID();
+		RequestContext.ExecutionScope scope = ctx.getExecutionScope();
+		boolean agent = ctx.getAgentId() != null || (scope != null && scope.agentId() != null)
+			|| (ctx.getAuthorityDID() != null && ctx.getAuthorityDID().toString().contains(":g:"));
+		String action = text(RT.getIn(input, "action"));
+		String value = text(RT.getIn(input, "forget".equals(action) ? "chat" : "site"));
+		String id = text(RT.getIn(input, "ticket"));
+		Ticket t = (id == null) ? null : tickets.remove(id);
+		if (user == null || agent || t == null || System.currentTimeMillis() - t.issued() > TICKET_MILLIS
+			|| !t.owner().equals(user.toString()) || !t.action().equals(action) || !t.value().equals(value)) {
+			throw new AuthException(OWNER_ONLY);
+		}
+		try {
+			switch (action) {
+				case "add" -> {
+					String problem = TrustedSites.problem(value);
+					if (problem != null) throw new InvalidInputException(problem);
+					TrustedSites s = store;
+					if (s != null) trusted = s.add(value);
+					else if (!trusted.contains(value)) trusted = plus(trusted, value);
+					log.info("The owner trusted {} for web reading", value);
+				}
+				case "remove" -> {
+					TrustedSites s = store;
+					if (s != null) trusted = s.remove(value);
+					else trusted = trusted.stream().filter(x -> !x.equals(value)).toList();
+					log.info("The owner removed {} from the trusted sites", value);
+				}
+				case "forget" -> {
+					if (!value.startsWith(user + "|")) throw new AuthException(OWNER_ONLY);
+					webChats.remove(value);
+					log.info("The owner forgot the sites a chat was allowed");
+				}
+				default -> throw new InvalidInputException("Unknown change: " + action);
+			}
+		} catch (java.io.IOException e) {
+			throw new InvalidInputException("Couldn't save the trusted sites: " + e.getMessage());
+		}
+		AVector<ACell> list = Vectors.empty();
+		for (String x : trusted) list = list.conj(Strings.create(x));
+		return Maps.of("action", action, "trustedSites", list);
+	}
+
+	private static List<String> plus(List<String> list, String x) {
+		List<String> out = new ArrayList<>(list);
+		out.add(x);
+		return List.copyOf(out);
 	}
 
 	private static List<String> strings(ACell c) {

@@ -22,7 +22,9 @@ import com.formdev.flatlaf.FlatClientProperties;
  * and {@code Page.INTEGRATIONS} keep that name to limit churn, and the
  * screen's search still answers to it. <b>MCP servers</b> sits between
  * Platforms and Discord: the remote MCP servers the owner adds and the tools
- * of each their agents may use ({@link ConnectionsMcpPanel}).</p>
+ * of each their agents may use ({@link ConnectionsMcpPanel}). <b>Web
+ * reading</b> follows it: the trusted sites, which search key is in use, and
+ * the sites each chat was allowed ({@link ConnectionsWebPanel}).</p>
  */
 @SuppressWarnings("serial")
 public final class IntegrationsPanel extends JPanel {
@@ -32,10 +34,13 @@ public final class IntegrationsPanel extends JPanel {
 		CLAUDE_CODE = "claude-code";
 	/** The MCP servers tab, for {@link #show}. */
 	public static final String MCP_SERVERS = "mcp-servers";
-	static final String[] TABS = { PLATFORMS, MCP_SERVERS, DISCORD, MOLTBOOK, CLAUDE_CODE };
+	/** The Web reading tab, for {@link #show}. */
+	public static final String WEB_READING = "web-reading";
+	static final String[] TABS = { PLATFORMS, MCP_SERVERS, WEB_READING, DISCORD, MOLTBOOK, CLAUDE_CODE };
 
 	private final ConnectionsPlatformsPanel platforms;
 	private final ConnectionsMcpPanel mcp;
+	private final ConnectionsWebPanel web;
 	private final DiscordPanel discord;
 	private final MoltbookPanel moltbook;
 	private final ClaudeCodePanel claudeCode;
@@ -48,19 +53,31 @@ public final class IntegrationsPanel extends JPanel {
 
 	public IntegrationsPanel(ConnectionsPlatformsPanel.Host platformsHost, ConnectionsMcpPanel.Host mcpHost,
 			DiscordPanel.Host discordHost, MoltbookPanel.Host moltbookHost, ClaudeCodePanel.Host claudeCodeHost) {
+		this(platformsHost, mcpHost, ConnectionsWebPanel.Host.NONE, discordHost, moltbookHost, claudeCodeHost);
+	}
+
+	public IntegrationsPanel(ConnectionsPlatformsPanel.Host platformsHost, ConnectionsMcpPanel.Host mcpHost,
+			ConnectionsWebPanel.Host webHost, DiscordPanel.Host discordHost, MoltbookPanel.Host moltbookHost,
+			ClaudeCodePanel.Host claudeCodeHost) {
 		super(new BorderLayout());
 		platforms = new ConnectionsPlatformsPanel(platformsHost);
 		mcp = new ConnectionsMcpPanel(mcpHost);
+		web = new ConnectionsWebPanel(webHost);
 		discord = new DiscordPanel(discordHost);
 		moltbook = new MoltbookPanel(moltbookHost);
 		claudeCode = new ClaudeCodePanel(claudeCodeHost);
 		tabs.putClientProperty(FlatClientProperties.TABBED_PANE_TAB_AREA_INSETS, new Insets(8, 20, 0, 20));
 		tabs.addTab("Platforms", platforms);
 		tabs.addTab("MCP servers", mcp);
+		tabs.addTab("Web reading", web);
 		tabs.addTab("Discord", discord);
 		tabs.addTab("Moltbook", moltbook);
 		tabs.addTab("Claude Code", claudeCode);
 		add(tabs, BorderLayout.CENTER);
+		// What chats were allowed changes as they run: read afresh each time the tab is opened.
+		tabs.addChangeListener(e -> {
+			if (tabs.getSelectedComponent() == web) web.reload();
+		});
 	}
 
 	/** Brings tab {@code name} ({@link #PLATFORMS}, {@link #DISCORD}, …) to the front; an unknown name opens Platforms. */
@@ -82,6 +99,16 @@ public final class IntegrationsPanel extends JPanel {
 		return mcp;
 	}
 
+	public ConnectionsWebPanel web() {
+		return web;
+	}
+
+	/** Opens the Platforms tab showing the cards that match {@code search}. */
+	public void showPlatforms(String search) {
+		show(PLATFORMS);
+		platforms.search(search == null ? "" : search);
+	}
+
 	public DiscordPanel discord() {
 		return discord;
 	}
@@ -98,6 +125,7 @@ public final class IntegrationsPanel extends JPanel {
 	public void clearSensitive() {
 		platforms.clearSensitive();
 		mcp.clearSensitive();
+		web.clearSensitive();
 		discord.clearSensitive();
 		moltbook.clearSensitive();
 	}

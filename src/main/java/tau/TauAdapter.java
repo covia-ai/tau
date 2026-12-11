@@ -63,6 +63,10 @@ import covia.venue.storage.ContentProvider;
  *   <li>{@code brightside:storage} — the disk the store takes
  *       ({@link StoreSpace}): compaction at the next start, and the originals
  *       repairs kept; venue-operator only, so Odin's to run.</li>
+ *   <li>{@code brightside:trusted-sites}: the owner's change on the Web
+ *       reading tab (a trusted site added or removed, a chat's allowed sites
+ *       forgotten), made as a recorded job; refused without the one-time
+ *       ticket the screen is given inside the app ({@link WebGateway#change}).</li>
  *   <li>{@code brightside:jobs} — the acting user's jobs from a start time,
  *       or the latest, each a view of its record for an agent
  *       ({@link JobsOperation}).</li>
@@ -433,7 +437,7 @@ public class TauAdapter extends AAdapter {
 	protected void installAssets() {
 		for (String op : List.of("info", "context", "delete-skill", "report-skill-feedback",
 			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "make-envoy", "list-envoys",
-			"manage-envoy", "confirm-change")) installAppOperation(op);
+			"manage-envoy", "confirm-change", "trusted-sites")) installAppOperation(op);
 		for (God god : Gods.ALL) {
 			installAppOperation(god.ask());
 			installAppOperation(god.run());
@@ -501,6 +505,12 @@ public class TauAdapter extends AAdapter {
 		}
 		if ("confirm-change".equals(op)) {
 			return changeGate().check(input);
+		}
+		if ("trusted-sites".equals(op)) {
+			// The owner's change on the Web reading tab, as a recorded job; refused without the screen's ticket.
+			WebGateway web = engine.findAdapter(WebGateway.class);
+			if (web == null) return CompletableFuture.failedFuture(new covia.exception.UnsupportedException("Web reading is off."));
+			return CompletableFuture.supplyAsync(() -> web.change(ctx, input), VIRTUAL_EXECUTOR);
 		}
 		// The rest act for the caller, some through a god or another venue, so a private
 		// agent, whose work stays on this computer, runs none of them.

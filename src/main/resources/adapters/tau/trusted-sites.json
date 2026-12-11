@@ -1,0 +1,25 @@
+{
+	"name": "Change the owner's web reading settings",
+	"description": "Records a change the owner made on Settings → Connections → Web reading: a trusted site added or removed, or a chat's allowed sites forgotten. Only that screen can make the change: it carries a one-time ticket Tau issues inside the app, so an agent, a sign-in or another tool calling this operation is refused and nothing changes.",
+	"operation": {
+		"adapter": "brightside:trusted-sites",
+		"readOnly": false,
+		"input": {
+			"type": "object",
+			"properties": {
+				"action": { "type": "string", "enum": ["add", "remove", "forget"], "description": "What changed." },
+				"site": { "type": "string", "description": "The site added or removed." },
+				"chat": { "type": "string", "description": "The chat whose allowed sites are forgotten." },
+				"ticket": { "type": "string", "description": "The one-time ticket the screen was given for this change." }
+			},
+			"required": ["action", "ticket"]
+		},
+		"output": {
+			"type": "object",
+			"properties": {
+				"action": { "type": "string" },
+				"trustedSites": { "type": "array", "items": { "type": "string" }, "description": "The trusted sites now in force." }
+			}
+		}
+	}
+}

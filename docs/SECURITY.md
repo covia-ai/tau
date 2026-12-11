@@ -140,7 +140,7 @@ The data home is the directory holding `config.json`, by default
 | `unlock.passphrase` | **plaintext**, after explicit opt-in | Anyone who reads it can unlock the vault. Exclude from ordinary backups; cleared on recovery |
 | `tool-token.json` | **plaintext** user bearer token, after explicit opt-in | Anyone who reads it can act as the user until it expires (a day at most). Not needed for recovery; removed on quit and on recovery |
 | `operator-token.json` | **plaintext** venue operator bearer token, after explicit opt-in | Anyone who reads it can act as the venue itself until it expires (a day at most): its users, adapters and secrets, and relaunching Tau into any jar. Not needed for recovery; removed on quit and on recovery |
-| `config.json`, `prefs.properties`, `file-roots.json` | plaintext, no secrets; folder overrides include local paths and access choices | Back up when customised |
+| `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json` | plaintext, no secrets; folder overrides include local paths and access choices; trusted sites are the owner's changes to `trustedSites` | Back up when customised |
 | `skills/`, `files/`, `code/` | plaintext, the owner's own | Outside the encrypted store; back up if they matter. Review third-party skill instructions and the tools they expose; `code/tau` is a checkout Claude Code works in without asking (auto mode), as your OS user ([CONFIGURATION.md](CONFIGURATION.md#claude-code)) |
 | `logs/` | plaintext, rotated | Not needed; may contain operational detail |
 | `cache/speech/` | public downloads, each pinned by SHA-256: the speech model and sherpa-onnx's native libraries, which load into the process | Not needed; fetched again only once the owner agrees ([CONFIGURATION.md](CONFIGURATION.md#voice-typing)) |
@@ -350,7 +350,14 @@ It reads public web pages and searches through Tau, holding no key for either
 [CONNECTIONS.md](CONNECTIONS.md#web-search)): once a chat
 has used the owner's private data, Tau asks before it opens a new site, a
 long or encoded address, or sends a search, and a run with nobody there is
-refused with an Inbox note ([SKILLS.md](SKILLS.md#reading-the-web)).
+refused with an Inbox note ([SKILLS.md](SKILLS.md#reading-the-web)). The
+trusted sites that never ask are changed only by the owner, on the Web
+reading tab, each change a recorded job no agent can make
+([CONNECTIONS.md](CONNECTIONS.md#web-reading)). A site the chat may open
+that is not trusted asks again before an address that would take what the
+chat has sent it past 2,000 characters, counted from when it turned private
+or the site was last allowed for the chat, showing the running total; the
+allowance ends with the chat or a restart.
 A prompt-injected assistant can still misuse a connected platform within what
 its token allows, so pick read-only tokens. Its model's key is used for each
 turn by the agent loop, not by the assistant's tools, so it needs no grant.
@@ -466,6 +473,12 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
 - Capabilities constrain venue operations, not native code. Odin can load
   modules and relaunch into another jar; Claude Code runs as the OS user.
   Those paths can reach data and keys outside venue capability checks.
+- Web reading bounds a slow leak to a site a chat was allowed, and makes it
+  visible; it does not stop one. A chat that has used private data can still
+  send up to 2,000 characters in addresses to each site it was allowed before
+  Tau asks again, and an address can carry data in ways no check of its shape
+  will catch. The running total for each site shows on the approval card and
+  under *Sites allowed in chats*.
 - External-message caution is prompt policy. Route-specific delegated
   authority is proposed in [TRUST.md](TRUST.md), not enforced today.
 - Separating the signing seed from the store key, and transactional rekey, are

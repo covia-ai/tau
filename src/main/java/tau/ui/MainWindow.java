@@ -684,6 +684,45 @@ public final class MainWindow extends JFrame {
 			}
 		}, tau.ui.settings.ConnectionsMcpPanel.Host.of(app::mcpServers, app::connectionSignIn, app::assistantUnrestricted,
 			app::useSaferPermissions),
+		new tau.ui.settings.ConnectionsWebPanel.Host() {
+			@Override
+			public List<String> trustedSites() {
+				return app.trustedSites();
+			}
+
+			@Override
+			public String addTrusted(String site) {
+				return app.addTrustedSite(site);
+			}
+
+			@Override
+			public String removeTrusted(String site) {
+				return app.removeTrustedSite(site);
+			}
+
+			@Override
+			public String searchProvider() {
+				return app.webSearchProvider();
+			}
+
+			@Override
+			public List<tau.WebGateway.ChatSites> allowed() {
+				return app.sitesAllowedInChats();
+			}
+
+			@Override
+			public String forget(String chat) {
+				return app.forgetChatSites(chat);
+			}
+
+			@Override
+			public void openPlatforms(String provider) {
+				javax.swing.SwingUtilities.invokeLater(() -> {
+					showConnections(IntegrationsPanel.PLATFORMS);
+					settingsScreen.integrations().showPlatforms(provider == null ? "Web search" : provider);
+				});
+			}
+		},
 		new DiscordPanel.Host() {
 			@Override
 			public void saveDiscord(String token, List<String> allow) {
@@ -1358,6 +1397,7 @@ public final class MainWindow extends JFrame {
 		settingsScreen.secrets().refresh(app.listSecretNames());
 		settingsScreen.integrations().platforms().reload();
 		settingsScreen.integrations().mcp().reload();
+		settingsScreen.integrations().web().reload();
 		settingsScreen.vault().refresh(app.hasRememberedPassphrase());
 		settingsScreen.access().bind();
 		skillFeedbackPanel.bind();
