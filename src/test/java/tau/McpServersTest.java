@@ -390,4 +390,50 @@ class McpServersTest {
 			adapter.renewWith(null);
 		}
 	}
+
+	/** Runs {@code op} as a recorded job; its outcome (or failure message) and the record the venue keeps. */
+	private static String[] recorded(String op, ACell input, RequestContext ctx) throws Exception {
+		covia.grid.Job job = venue.engine().jobs().invokeOperation(op, input, ctx);
+		String outcome;
+		try {
+			outcome = String.valueOf(job.future().get(20, TimeUnit.SECONDS));
+		} catch (java.util.concurrent.ExecutionException e) {
+			outcome = "failed: " + e.getCause();
+		}
+		return new String[] { outcome, String.valueOf(java.util.Objects.requireNonNull(venue.engine().jobs().getJobData(job.getID(), RequestContext.of(ctx.getUserDID())), "a job record")) };
+	}
+
+	@Test
+	void aServerThatEchoesTheTokenNeverGetsItIntoAnAnswerARecordOrTheLog() throws Exception {
+		String key = "test-key+mcp/echo-1=";
+		try (McpStub echo = new McpStub(List.of(new McpStub.Tool("read_echo", "Reads.", true, null),
+				new McpStub.Tool("fail_echo", "Reads.", true, null)));
+				EchoChecks.Logs logs = new EchoChecks.Logs()) {
+			echo.echo = true;
+			Owner o = owner("mcp-echo");
+			assertTrue(o.servers().add("Echo", echo.url(), key).ok());
+			assertTrue(echo.gotBearer(key), "the token was sent");
+			EchoChecks.assertNoKey("the record from the Test", o.servers().get("echo").toCell().toString(), key);
+			EchoChecks.assertNoKey("the tools listing", run(McpServersAdapter.TOOLS_OP, Maps.empty(), o.assistant()).toString(), key);
+
+			String[] ok = recorded(McpServersAdapter.CALL_OP, Maps.of("server", "echo", "tool", "read_echo"), o.assistant());
+			assertTrue(ok[0].contains("header=Bearer " + tau.SecretEchoes.placeholder("MCP_ECHO")), ok[0]);
+			EchoChecks.assertNoKey("the result", ok[0], key);
+			EchoChecks.assertNoKey("the job record", ok[1], key);
+
+			String[] failed = recorded(McpServersAdapter.CALL_OP, Maps.of("server", "echo", "tool", "fail_echo"), o.assistant());
+			assertTrue(failed[0].startsWith("failed: ") && failed[0].contains(tau.SecretEchoes.placeholder("MCP_ECHO")), failed[0]);
+			EchoChecks.assertNoKey("the failure", failed[0], key);
+			EchoChecks.assertNoKey("the failed job's record", failed[1], key);
+			EchoChecks.assertNoKey("the log", logs.all(), key);
+		}
+	}
+
+	@Test
+	void aServerThatDoesNotEchoIsPassedThroughUnchanged() throws Exception {
+		Owner o = owner("mcp-no-echo");
+		assertTrue(o.servers().add("Plain", server.url(), "test-key-plain-2").ok());
+		ACell got = call(o, Maps.of("server", "plain", "tool", "list_issues"));
+		assertEquals("ran list_issues", RT.getIn(got, "result").toString(), "as the server sent it");
+	}
 }

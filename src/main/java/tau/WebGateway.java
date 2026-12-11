@@ -389,7 +389,10 @@ public final class WebGateway extends AAdapter {
 		if (status < 200 || status >= 300) {
 			throw new InvalidInputException(PROVIDER_FAILED.formatted(provider.label(), status) + sent);
 		}
-		String results = (body == null) ? null : provider.results(new String(body, StandardCharsets.UTF_8));
+		// A provider that echoes the request gives back the key it was sent: never in what the agent reads.
+		SecretEchoes echoes = SecretEchoes.of(provider.secret(), key);
+		String results = (body == null) ? null
+			: echoes.clean(provider.results(echoes.clean(new String(body, StandardCharsets.UTF_8))));
 		if (results == null) throw new InvalidInputException(PROVIDER_UNREADABLE.formatted(provider.label()) + sent);
 		boolean cut = false;
 		if (results.length() > WebPages.MAX_TEXT) {

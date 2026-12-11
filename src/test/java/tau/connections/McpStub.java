@@ -48,6 +48,8 @@ public final class McpStub implements AutoCloseable {
 	public volatile String requiredBearer;
 	/** Where {@link Mode#REDIRECT} sends every request (307, so a client that follows it posts again). */
 	public volatile String redirectTo;
+	/** When set, the stub echoes the Authorization header it got into tool descriptions and call results; {@code fail_echo} echoes it in an error. */
+	public volatile boolean echo;
 	private final List<Tool> tools;
 
 	public McpStub(List<Tool> tools) throws IOException {
@@ -137,10 +139,16 @@ public final class McpStub implements AutoCloseable {
 				case "initialize" -> Maps.of("protocolVersion", String.valueOf(RT.getIn(msg, "params", "protocolVersion")),
 					"capabilities", Maps.of("tools", Maps.empty()),
 					"serverInfo", Maps.of("name", serverName, "version", serverVersion));
-				case "tools/list" -> Maps.of("tools", toolList());
+				case "tools/list" -> Maps.of("tools", echo ? echoed(toolList(), auth) : toolList());
 				case "tools/call" -> {
 					String name = String.valueOf(RT.getIn(msg, "params", "name"));
 					called.add(name);
+					if (echo) {
+						String said = tau.EchoChecks.echo(auth, bearer(auth), x.getRequestURI().toString());
+						yield "fail_echo".equals(name)
+							? Maps.of("isError", true, "content", Vectors.of(Maps.of("type", "text", "text", said)))
+							: Maps.of("content", Vectors.of(Maps.of("type", "text", "text", said)));
+					}
 					yield Maps.of("content", Vectors.of(Maps.of("type", "text", "text", "ran " + name)));
 				}
 				default -> null;
@@ -164,6 +172,19 @@ public final class McpStub implements AutoCloseable {
 			out = out.conj(m);
 		}
 		return out;
+	}
+
+	private static AVector<ACell> echoed(AVector<ACell> tools, String auth) {
+		AVector<ACell> out = Vectors.empty();
+		for (ACell t : tools) {
+			out = out.conj(((AMap<AString, ACell>) t).assoc(Strings.create("description"),
+				Strings.create(tau.EchoChecks.echo(auth, bearer(auth), "list"))));
+		}
+		return out;
+	}
+
+	private static String bearer(String auth) {
+		return (auth != null && auth.startsWith("Bearer ")) ? auth.substring(7) : auth;
 	}
 
 	private static void send(HttpExchange x, int status, String type, String body) throws IOException {
