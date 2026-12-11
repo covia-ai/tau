@@ -85,6 +85,27 @@ class WebGatewayTest {
 					x.close();
 					return;
 				}
+				if (path.startsWith("/big")) {
+					// 5 MB of plain text: over the most a caller may ask for.
+					x.getResponseHeaders().add("Content-Type", "text/plain; charset=utf-8");
+					x.sendResponseHeaders(200, 5_000_000);
+					byte[] chunk = "0123456789".repeat(100).getBytes(StandardCharsets.UTF_8);
+					try {
+						for (int i = 0; i < 5_000; i++) x.getResponseBody().write(chunk);
+					} catch (java.io.IOException closed) {
+						// the reader stopped at its cap
+					}
+					x.close();
+					return;
+				}
+				if (path.startsWith("/image")) {
+					byte[] png = { (byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10 };
+					x.getResponseHeaders().add("Content-Type", "image/png");
+					x.sendResponseHeaders(200, png.length);
+					x.getResponseBody().write(png);
+					x.close();
+					return;
+				}
 				String type = "text/html; charset=utf-8";
 				String body = "<html><head><title>Stub page</title><script>var hidden = 'not text';</script></head>"
 					+ "<body><h1>Hello from the stub</h1><p>A paragraph &amp; more.</p><a href=\"/next\">Next page</a></body></html>";
@@ -236,11 +257,12 @@ class WebGatewayTest {
 	@Test
 	void anUnattendedRunIsRefusedWithANote() throws Exception {
 		AString owner = owner("web-unattended");
-		RequestContext task = scoped(owner, "Tau", AgentPermissions.ASSISTANT, null, Blob.fromHex("0a0b0c0d"));
+		// A task the owner set, as a schedule they wrote does: it starts clean.
+		RequestContext task = task(owner, request(owner, RequestContext.of(owner)));
 		// A clean run goes ahead with nobody there; once private, a site the run has not used is refused.
 		run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "clean-run"), task);
 		assertTrue(b.got("GET /clean-run"));
-		readsAFile(owner, "Tau", task);
+		readsAFile(owner, "helper", task);
 		Exception refused = assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "unattended-x"), task));
 		assertTrue(rootMessage(refused).contains("nobody is here"), rootMessage(refused));
 		assertFalse(a.got("unattended-x"), "nothing sent");
@@ -249,6 +271,54 @@ class WebGatewayTest {
 		assertEquals(a.origin() + "unattended-x", note.asks().get(0).prompt());
 		assertThrows(Exception.class, () -> run(WebGateway.SEARCH_OP, Maps.of("query", "scheduled"), task));
 		assertEquals(2, open(owner), "one note each, never silent");
+	}
+
+	@Test
+	void aTaskHandedOverFromAPrivateChatStartsPrivate() throws Exception {
+		AString owner = owner("web-handover");
+		// Handed over from a clean chat: clean.
+		RequestContext clean = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		RequestContext fromClean = task(owner, request(owner, clean));
+		run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "handover-clean"), fromClean);
+		assertTrue(a.got("GET /handover-clean"), a.seen.toString());
+
+		// Handed over from a chat that has read a file: private from its start, and nobody is there to ask.
+		RequestContext priv = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", priv);
+		RequestContext fromPrivate = task(owner, request(owner, priv));
+		Exception refused = assertThrows(Exception.class,
+			() -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "handover-private"), fromPrivate));
+		assertTrue(rootMessage(refused).contains("nobody is here"), rootMessage(refused));
+		assertFalse(b.got("handover-private"), "nothing sent");
+		assertEquals(1, open(owner), "a note");
+
+		// Passed on again by the helper, the next task is private too.
+		AString helper = Strings.create("helper");
+		RequestContext helperTask = venue.engine().context(owner, Principals.agentDID(owner, helper)).inExecution(
+			new RequestContext.ExecutionScope(owner, helper, null, fromPrivate.getExecutionScope().sessionId(),
+				fromPrivate.getExecutionScope().taskId(), -1L, null));
+		RequestContext second = task(owner, request(owner, helperTask));
+		assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP, Maps.of("url", trusted.origin() + "p/"
+			+ "SGVsbG8gV29ybGQgc2VjcmV0IGRhdGE1234"), second));
+		assertFalse(trusted.got("SGVsbG8"), "an encoded address in the passed-on task was not sent");
+	}
+
+	/** A request for {@code owner}'s helper made as {@code from}; the helper's turn never ends, so the task stays open. */
+	private static Blob request(AString owner, RequestContext from) throws Exception {
+		if (venue.agentRecord(owner.toString(), "helper") == null) {
+			run("v/ops/agent/create", Maps.of("agentId", "helper", "config", Maps.of("operation", "v/test/ops/never",
+				"acceptTasks", true, "caps", AgentPermissions.ASSISTANT)), RequestContext.of(owner));
+		}
+		covia.grid.Job job = venue.engine().jobs().invokeOperation("v/ops/agent/request",
+			Maps.of("agentId", "helper", "input", "look something up"), from);
+		return job.getID();
+	}
+
+	/** The helper working on the task {@code taskId}, in a session of its own. */
+	private static RequestContext task(AString owner, Blob taskId) {
+		AString helper = Strings.create("helper");
+		return venue.engine().context(owner, Principals.agentDID(owner, helper)).inExecution(new RequestContext.ExecutionScope(
+			owner, helper, null, Blob.fromHex(String.format("%016x", sessions.incrementAndGet())), taskId, -1L, null));
 	}
 
 	// ------------------------------------------------------------------
@@ -270,6 +340,26 @@ class WebGatewayTest {
 		Exception userinfo = assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP,
 			Maps.of("url", "http://user:pass@localhost:" + a.server.getAddress().getPort() + "/u"), tau));
 		assertTrue(rootMessage(userinfo).contains("user name or password"), rootMessage(userinfo));
+	}
+
+	@Test
+	void pagesAreCappedAndOnlyTextIsRead() throws Exception {
+		AString owner = owner("web-caps");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		ACell small = run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "big?n=1", "maxBytes", 5_000L), tau);
+		assertEquals(5_000, str(small, "text").length(), "read up to the cap asked for");
+		assertTrue(RT.bool(RT.getIn(small, "cut")), "and said it was cut");
+		ACell normal = run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "big?n=2"), tau);
+		assertEquals(WebPages.MAX_TEXT, str(normal, "text").length(), "the text handed back is capped too");
+		assertTrue(RT.bool(RT.getIn(normal, "cut")));
+		ACell tiny = run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "big?n=3", "maxBytes", 10L), tau);
+		assertEquals(1_000, str(tiny, "text").length(), "a cap below the least is raised to it");
+		// The reader itself stops at the most, whatever is asked for.
+		WebPages.Page page = WebPages.get(java.net.URI.create(a.origin() + "big?n=4"), WebPages.MAX_BYTES, (u, redirect) -> { });
+		assertEquals(WebPages.MAX_BYTES, page.body().length);
+		assertTrue(page.cut());
+		Exception image = assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "image"), tau));
+		assertEquals(String.format(WebGateway.NOT_TEXT, "image/png"), rootMessage(image));
 	}
 
 	@Test

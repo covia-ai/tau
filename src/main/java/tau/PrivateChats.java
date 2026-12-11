@@ -36,6 +36,12 @@ import covia.venue.RequestContext;
  * turn running now, as each starts, before the model sees its result. A tool
  * name that maps to no known operation counts as private, so a call that
  * can't be classified never leaves a chat clean.</p>
+ *
+ * <p>A task handed over by an agent starts as private as the chat that
+ * handed it over, followed back through any chain of hand-overs: the task
+ * is the request's job, which keeps the requester's agent and chat until it
+ * ends. A task the owner set (a schedule they wrote, a request they made)
+ * starts clean. One whose hand-over can't be read counts as private.</p>
  */
 final class PrivateChats {
 
@@ -82,6 +88,43 @@ final class PrivateChats {
 		} catch (RuntimeException e) {
 			live.add(k); // a call that can't be classified never leaves a chat clean
 		}
+	}
+
+	/** How far back a chain of hand-overs is followed before it counts as private. */
+	static final int MAX_HANDOVERS = 6;
+
+	/**
+	 * Whether the task {@code taskId} was handed over from a chat that had
+	 * used private data, or from one Tau can't read. The answer is kept for
+	 * {@code key}, the task's own chat, once it is private.
+	 */
+	boolean handedOverPrivate(Blob taskId, String key) {
+		if (key != null && live.contains(key)) return true;
+		boolean priv = handedOver(taskId, 0);
+		if (priv && key != null) live.add(key);
+		return priv;
+	}
+
+	private boolean handedOver(Blob taskId, int depth) {
+		if (depth >= MAX_HANDOVERS) return true;
+		RequestContext from;
+		try {
+			covia.grid.Job request = engine.jobs().getJob(taskId);
+			if (request == null) return true;
+			from = engine.jobs().callerContext(request);
+		} catch (RuntimeException e) {
+			return true; // a hand-over that can't be read never leaves a task clean
+		}
+		AString agent = from.getAgentId();
+		AString owner = from.getUserDID();
+		if (agent == null) return false; // set by a person, not handed over by an agent
+		if (owner == null) return true;
+		RequestContext.ExecutionScope scope = from.getExecutionScope();
+		String chat = chatOf(from);
+		if (chat == null) return true;
+		if (isPrivate(owner.toString(), agent.toString(), (scope == null) ? null : scope.sessionId(), chat)) return true;
+		Blob earlier = (scope == null) ? null : scope.taskId();
+		return earlier != null && handedOver(earlier, depth + 1);
 	}
 
 	/** The chat a call runs in: its session, else the task it works on; null for neither. */

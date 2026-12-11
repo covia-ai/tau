@@ -157,8 +157,13 @@ A chat counts as having used private data once its agent has run something
 that reads the owner's data: files, the vault, the workspace (apart from the
 catalogue under `v/` and `a/`), memory, the Inbox, rooms, jobs, a connected
 platform or any `http` call, a tool server call (`v/ops/mcp-servers/call`,
-`o/...`), another agent's conversation, or a tool Tau cannot place. Work
-handed over by another agent counts too. What the owner types does not.
+`o/...`), another agent's conversation, or a tool Tau cannot place. A
+message from another agent counts too. What the owner types does not.
+
+A task one agent hands another starts as private as the chat it was handed
+over from, followed back through any chain of hand-overs; one whose
+hand-over Tau cannot read counts as private. A task the owner set, such as a
+schedule they wrote, starts clean.
 Tau notes this from the venue's live tool events and from the conversation
 as kept, so it holds across a restart (`PrivateChats`).
 
