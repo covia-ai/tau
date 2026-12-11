@@ -146,6 +146,30 @@ class StoredKeyToolsTest {
 	}
 
 	@Test
+	void aTokenGoesOnlyWhereAConnectionReaches() throws Exception {
+		AString owner = owner("keys-reach");
+		RequestContext tau = assistant(owner);
+		String url = "http://localhost:" + stub.getAddress().getPort() + "/plain";
+		// No outbound grant of its own: a fetch, and so any token it could name, goes nowhere
+		// a connection does not reach (ConnectionGrantsTest adds one for a platform).
+		Exception e = assertThrows(Exception.class, () -> run("v/ops/http/get", Maps.of("url", url), tau));
+		assertTrue(rootMessage(e).contains("outbound/http/get"), rootMessage(e));
+	}
+
+	@Test
+	void anOlderAssistantsConnectedAccountGrantIsMovedInItsRecord() throws Exception {
+		AString owner = owner("keys-oauth-move");
+		ACell older = Vectors.create(AgentPermissions.ASSISTANT.stream()
+			.map(c -> c.equals(Maps.of("with", "x/oauth/", "can", "oauth/use")) ? Maps.of("with", "oauth/", "can", "oauth/use") : c)
+			.toList());
+		run("v/ops/agent/create", Maps.of("agentId", "Tau", "config", Maps.of("caps", older)), RequestContext.of(owner));
+		assertTrue(Tau.changeAgentCaps(venue, owner.toString(), "Tau", Grants::narrow));
+		ACell now = RT.getIn(venue.agentRecord(owner.toString(), "Tau"), "config", "caps");
+		assertTrue(RT.ensureVector(now).contains(Maps.of("with", "x/oauth/", "can", "oauth/use")), String.valueOf(now));
+		assertFalse(RT.ensureVector(now).contains(Maps.of("with", "oauth/", "can", "oauth/use")));
+	}
+
+	@Test
 	void signingWithAStoredSeedIsNotTheAssistants() throws Exception {
 		AString owner = owner("keys-sign");
 		store(owner, "CONVEX_SIGNER", SEED);
