@@ -125,6 +125,57 @@ class NoticesRestartTest {
 		}
 	}
 
+	/**
+	 * As the app wires it, over a real sign-in: a lapse raises the notice,
+	 * an unlock's resume leaves it standing, and after a restart the new
+	 * keeper's resume takes it up from the stored sign-in, so a yes opens
+	 * that connection's sign-in.
+	 */
+	@Test
+	void aKeeperTakesUpItsNoticeAfterARestart() throws Exception {
+		try (StubProvider stub = new StubProvider(); StoreTestDirectory directory = new StoreTestDirectory()) {
+			var config = SharedVenue.config(directory.path())
+				.assoc(covia.venue.Config.STORE, Strings.create(directory.path().resolve("venue.etch").toString()));
+			AMap<AString, ACell> adapters = RT.ensureMap(config.get(covia.venue.Config.ADAPTERS));
+			config = config.assoc(covia.venue.Config.ADAPTERS,
+				adapters.assoc(Strings.create("http"), convex.core.data.Maps.of("allowedHosts", convex.core.data.Vectors.of("localhost"))));
+			String owner;
+			try (EmbeddedVenue venue = EmbeddedVenue.launch(config)) {
+				owner = Identity.of("keeper-owner").userDID(venue.did());
+				venue.engine().getVenueState().users().ensure(owner);
+				String did = owner;
+				SignIn signIn = new SignIn(Secrets.of(venue, () -> did), stub.browser(), stub.oauthHttp(),
+					System::currentTimeMillis, System::currentTimeMillis, new SignInFlowTest.ManualScheduler());
+				try (SignInKeeper keeper = new SignInKeeper(signIn, venue.engine(), venue.mcpServers(), () -> did, null)) {
+					signIn.start(SignIn.Request.mcp("kept", "Stub", StubProvider.RESOURCE, "MCP_KEPT"), null).result()
+						.get(10, TimeUnit.SECONDS);
+					stub.refreshRevoked = true;
+					signIn.refreshAsync("kept").get(10, TimeUnit.SECONDS);
+					keeper.notices().raised().get(10, TimeUnit.SECONDS);
+					assertEquals(1, open(venue.engine(), owner).size());
+					keeper.resume(); // an unlock: this run's notice stands
+					assertEquals(1, open(venue.engine(), owner).size(), "an unlock keeps the live notice");
+				}
+			}
+
+			try (EmbeddedVenue venue = EmbeddedVenue.launch(config)) {
+				String did = owner;
+				CompletableFuture<String> yes = new CompletableFuture<>();
+				SignIn signIn = new SignIn(Secrets.of(venue, () -> did), stub.browser(), stub.oauthHttp(),
+					System::currentTimeMillis, System::currentTimeMillis, new SignInFlowTest.ManualScheduler());
+				try (SignInKeeper keeper = new SignInKeeper(signIn, venue.engine(), venue.mcpServers(), () -> did, yes::complete)) {
+					keeper.resume();
+					List<OwnAsks.Open> open = open(venue.engine(), owner);
+					assertEquals(1, open.size(), "taken up, not closed or raised again");
+					venue.engine().jobs().invokeOperation("v/ops/hitl/respond",
+						Hitl.answer(open.get(0).id().toHexString()).answer("signin", true).build(),
+						RequestContext.of(Strings.create(owner))).awaitResult(10_000);
+					assertEquals("kept", yes.get(10, TimeUnit.SECONDS));
+				}
+			}
+		}
+	}
+
 	private static SignIn.Status needing(String id, String provider) {
 		return new SignIn.Status(id, provider, SignIn.State.NEEDS_SIGN_IN, null, null, List.of(), null, 1);
 	}

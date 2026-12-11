@@ -43,6 +43,8 @@ public final class Notices implements SignIn.Listener {
 	static final String CONNECTION = "connection";
 	/** The line a notice is closed with once its connection is signed in again. */
 	static final String SIGNED_IN = "No longer needed: signed in again.";
+	/** The line a notice from an earlier run is closed with when another notice asks the same. */
+	static final String REPLACED = "No longer needed: a newer notice asks to sign in to this connection.";
 	/** The line a notice from an earlier run is closed with when its connection no longer needs signing in. */
 	static final String GONE = "No longer needed: this connection no longer needs signing in, or has been removed.";
 
@@ -93,6 +95,7 @@ public final class Notices implements SignIn.Listener {
 		try {
 			Job job = engine.jobs().invokeOperation(OP_HITL_REQUEST, request, RequestContext.of(Strings.create(did)));
 			jobs.put(s.id(), job);
+			adopted.add(job.getID()); // this run's own: a later adopt leaves it be
 			CompletableFuture<Void> raised = lastRaised;
 			job.subscribe(j -> {
 				if (Status.INPUT_REQUIRED.equals(j.getStatus()) || j.isFinished()) raised.complete(null);
@@ -131,9 +134,17 @@ public final class Notices implements SignIn.Listener {
 			Job job = engine.jobs().getJob(o.id());
 			String id = connection(o, status);
 			SignIn.Status s = (id == null) ? null : status.apply(id);
-			if (job == null || job.isFinished() || s == null || s.state() != SignIn.State.NEEDS_SIGN_IN
-					|| jobs.containsKey(id)) {
+			if (s == null || s.state() != SignIn.State.NEEDS_SIGN_IN) {
 				OwnAsks.close(engine, o.inbox(), o.id(), (s != null && s.state() == SignIn.State.CONNECTED) ? SIGNED_IN : GONE);
+				continue;
+			}
+			if (job == null || job.isFinished() || jobs.containsKey(id)) {
+				// Nothing to listen to, or another notice asks already: this one gives way to a live one.
+				OwnAsks.close(engine, o.inbox(), o.id(), REPLACED);
+				if (!jobs.containsKey(id)) {
+					raisedFor.remove(id);
+					changed(s);
+				}
 				continue;
 			}
 			raisedFor.add(id);

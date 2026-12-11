@@ -58,19 +58,16 @@ The venue keeps an open request and its job across a restart, and an agent's
 own ask has its answer carried back to its session by Covia. Some asks are
 Tau's own, waited on by the running app: the web gateway's cards, the change
 gate's and the gods' bridge approvals, and sign-in's *Sign in again* notice.
-Each carries a mark in its request saying which it is (`OwnAsks`); asks from
-before the mark are known by their shape. Their waiter goes with the process,
-so:
+Each carries a mark in its request saying which it is (`OwnAsks`). Their
+waiter goes with the process, so:
 
 - **Asks whose waiting call has ended are closed.** A web card, a change
-  approval or a bridge approval left open by the last run is read in the
-  launch's pre-start pass, before any job or agent is restored, and closed
-  once the venue serves: the record keeps what was asked and shows why it was
-  closed, and the job is cancelled with the same line. The call asks again if
+  approval or a bridge approval left open by the last run is closed when the
+  venue next launches: the record keeps what was asked and shows why it was
+  closed, and its job is cancelled with the same line. The call asks again if
   it is made again. A web note ("Got it") needs no waiter and stays.
-- **Sign-in notices are taken up again.** When the owner's store opens, before
-  the sign-ins resume, each open notice is matched to the connection it
-  records (`Notices`). One still needing a sign-in is listened to again, so a
-  yes opens its sign-in and signing in withdraws it, and no second notice is
-  raised for it; one that no longer needs it, or whose connection is gone, is
-  closed with its reason.
+- **Sign-in notices are taken up again.** When the owner's store opens, each
+  open notice is matched to the connection it records (`Notices`). One still
+  needing a sign-in is listened to again, so a yes opens its sign-in, signing
+  in withdraws it, and no second notice is raised for it; one that no longer
+  needs it, or whose connection is gone, is closed with its reason.
