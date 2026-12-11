@@ -82,6 +82,7 @@ class AssistantInventoryTest {
 		Map.entry("v/ops/skills/", "skill list and read; import writes a new skill under the gated workspace grant"),
 		Map.entry("v/ops/tau/", "Tau's own: the god bridges carry their own grant, the rest check the workspace"),
 		Map.entry("v/ops/moltbook/", "the owner's Moltbook key, used without seeing it (secret/use)"),
+		Map.entry("v/ops/mcp-servers/", "running operations: the owner's switched-on MCP tools, sent by Tau's adapter (McpServersTest)"),
 		Map.entry("v/ops/claudecode/", "claudecode/run in the owner's projects"),
 		Map.entry("v/ops/speech/", "running operations"),
 		Map.entry("v/ops/convex/", "running operations; generated keys are stored as new secrets"),

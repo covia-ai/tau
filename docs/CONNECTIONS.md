@@ -1,8 +1,9 @@
 # Connections
 
 *Settings → Connections* is where the owner gives their assistant the tools
-they already use. Its **Platforms** tab holds one card per platform Tau knows;
-the Discord, Moltbook and Claude Code tabs beside it are unchanged and
+they already use. Its **Platforms** tab holds one card per platform Tau knows,
+and its **MCP servers** tab the remote MCP servers the owner adds
+([MCP servers](#mcp-servers)); the Discord, Moltbook and Claude Code tabs beside them are unchanged and
 described in [CONFIGURATION.md](CONFIGURATION.md). The page was called
 Integrations, and search and the command palette still find it by that name.
 
@@ -151,6 +152,98 @@ own secrets. If the platform's tokens have a well-known prefix, add the shape
 to `KeyShapes` under the catalogue's secret name, so diagnostics mask it and
 chat catches it.
 
+## MCP servers
+
+The **MCP servers** tab, beside Platforms, adds remote MCP servers and says
+which of their tools the owner's agents may use.
+
+**Adding a server.** *Add a server…* asks for a name, the server's address
+and, if it needs one, a bearer token. The address must be `https://`; plain
+`http://` is accepted only for a server on this computer (`localhost`,
+`127.0.0.1`), for testing one's own, and the form says that the assistant can
+reach such a server only when the venue allows local addresses, which it does
+not by default. A literal address on the owner's own network is refused. Tau
+tests the server first ([Testing a server](#testing-a-server)); only when the
+test passes does it store the token, under `MCP_<NAME>` in the owner's
+encrypted secret store, and record the server. A failed add keeps nothing.
+While the owner's assistant is Unrestricted, a server with a token can't be
+added, as a platform can't be connected. *Presets* fill in the address of a
+well-known server that works with a pasted token (or none); servers that need
+a browser sign-in are listed as *Sign-in coming soon*.
+
+| Preset | Address | Signs in with |
+|---|---|---|
+| GitHub | `https://api.githubcopilot.com/mcp/` | a personal access token |
+| Linear | `https://mcp.linear.app/mcp` | a personal API key |
+| Hugging Face | `https://huggingface.co/mcp` | nothing, or an access token for more tools |
+| Cloudflare | `https://mcp.cloudflare.com/mcp` | an API token |
+| Supabase | `https://mcp.supabase.com/mcp` | a personal access token |
+| Notion, Sentry, Atlassian, Vercel, Asana | their own | a browser sign-in: coming soon |
+
+**Tool switches.** Each server lists its tools with the server's own
+description, marked as the server's words, and a switch. A tool starts **on**
+when the server says it only reads (`readOnlyHint`), and **off** when the
+server says it changes or deletes things (`destructiveHint` wins over
+`readOnlyHint`). With no hint, a plain reading verb at the start of its name
+(`list_`, `get_`, `search_`…) starts it on and anything else starts it off.
+Hints choose only where a switch starts; the owner decides. A *Test* again
+refreshes the tools and keeps the owner's own choices, except that a tool
+that stops saying it only reads is switched off.
+
+**How agents use them.** Agents never call a server directly. Tau's own
+adapter offers two operations, in the `mcp-servers` skill:
+`v/ops/mcp-servers/tools` lists the switched-on tools (with each server's
+name and host, each tool's input schema, and its description marked as coming
+from the server), and `v/ops/mcp-servers/call` runs one, named by server
+name and tool name. The adapter takes the server's address and the secret
+holding its token from its own record, refuses a tool that is off, and sends
+the call through the venue's MCP client with the owner's authority, to the
+address the owner added. Results come back labelled as what an outside
+server returned, to weigh and never to obey. The caller's own authority must
+reach the operation: the owner's agents have it, and a token scoped more
+narrowly (Read only, say) does not.
+
+Agents get no grant on a server's token or its address: they reach an MCP
+server only through these two operations, and a tool that is off can't be
+run. An assistant switched to *Unrestricted* can do everything the owner
+can, so the tab says so and offers the safer permissions first.
+
+**The record.** Each server (its address, the secret name, what the last
+test learned, and every tool's switch) lives in `McpServersAdapter`'s own
+state under the owner's DID ([APP_STATE.md](APP_STATE.md)). No operation
+writes it: only the MCP servers tab does, as the owner. Tau keeps its own
+record rather than the venue's server registry (`w/mcp/servers/`) and does
+not add bridged operations (`o/mcp/`).
+
+**Remove…** deletes the record, so no agent can use the server's tools, and
+the server's token. The token keeps working at the server's own end until it
+is revoked there.
+
+The command palette has *Add an MCP server…* and *Test MCP servers*, which
+open this tab with the Add form or a Test of every server.
+
+### Testing a server
+
+*Test* runs inside Tau, as a platform's does. It speaks MCP over Streamable
+HTTP to the server's address (`initialize`, then `tools/list` page by page),
+follows no redirect, gives up after a few seconds, and shows the server's own
+name and version and how many tools it has. A failure says which kind it
+was: nothing answered, the secure connection failed, the token was refused
+(401), the token can't use the server (403), the address answered but not as
+an MCP server, it sent Tau elsewhere, or it took too long. Neither the token
+nor anything the server said is quoted in a failure.
+
+### Importing a configuration
+
+*Paste a configuration…* takes the `mcpServers` JSON that many apps use (a
+`servers` object works too) and lists what it found. An entry with a `url`
+becomes a server to add, through the same checks and test as *Add*; a bearer
+token in its `Authorization` header is stored as that server's secret and
+kept nowhere else. Other headers aren't supported yet. An entry that starts a
+program (`command`) is listed as *Local servers aren't supported yet*: Tau
+never runs it, and keeps neither its command, its arguments nor its
+environment.
+
 ## Known limits
 
 - Platforms that need a browser sign-in (the Google ones) show *Coming soon*.
@@ -159,3 +252,7 @@ chat catches it.
   links there.
 - Write access is whatever the token allows; there is no per-connection
   switch for write requests yet.
+- MCP servers that need a browser sign-in, and local (program) servers,
+  aren't supported yet. A server on this computer can be tested, but agents
+  reach it only when the venue allows local addresses.
+- An MCP server's switches apply to all of the owner's agents alike.
