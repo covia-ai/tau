@@ -144,7 +144,7 @@ public final class Departures {
 	/** The adapters that may send something off this computer, each classified by {@link #classify}. */
 	public static final Set<String> OUTBOUND = Set.of("http", "mcp", "claudecode", "langchain", "a2a", "remoteagent",
 		"grid", "speech", "oauth", "convex", "p2p", "treasury", "callable", "telegram", "discord", "slack", "whatsapp",
-		"moltbook");
+		"moltbook", "mcpservers");
 
 	private static final Map<String, String> MESSAGING = Map.of("telegram", "Telegram", "discord", "Discord",
 		"slack", "Slack", "whatsapp", "WhatsApp", "moltbook", "Moltbook");
@@ -189,6 +189,9 @@ public final class Departures {
 						"list-tokens" -> null;
 					default -> sub.contains("/") ? toolServer(lookup.toolServerUrl(true, sub.substring(0, sub.indexOf('/')))) : null;
 				};
+			case "mcpservers", "mcp-servers":
+				// Tau's own MCP servers: a call names the server, whose address the owner set on Settings.
+				return "call".equals(sub) ? new Where(Kind.TOOL_SERVER, orUnknown(text(input, "server"))) : null;
 			case "claudecode":
 				return ("run".equals(sub) || "session".equals(sub)) ? new Where(Kind.CLAUDE_CODE, CLAUDE_CODE) : null;
 			case "langchain":
