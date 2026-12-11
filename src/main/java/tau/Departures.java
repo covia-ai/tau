@@ -144,7 +144,9 @@ public final class Departures {
 	public static final Set<String> LOCAL = Set.of("covia", "memory", "memory-recall", "file", "dlfs", "vault",
 		"archive", "hitl", "agent", "llmagent", "goaltree", "brightside", "tau", "job", "json", "jvm", "schema",
 		"skills", "asset", "auth", "crypto", "secret", "token", "ucan", "user", "venue", "preferences", "scheduler",
-		"room", "connections", "test", "privatescript");
+		"room", "connections", "test", "privatescript",
+		// Asks the Tailscale daemon on this computer, through its local API, about the tailnet.
+		"tailscale");
 
 	/** The adapters that may send something off this computer, each classified by {@link #classify}. */
 	public static final Set<String> OUTBOUND = Set.of("http", "mcp", "claudecode", "langchain", "a2a", "remoteagent",
