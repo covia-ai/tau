@@ -111,7 +111,11 @@ class WebRulesTest {
 		String[][] calls = { { "a", "https://one.example/", "<page>" },
 			{ "b", "https://two.example/", String.format(WebGateway.BLOCKED, "two.example") },
 			{ "c", "https://three.example/", String.format(WebGateway.WAITING, "opening three.example") },
-			{ "d", "https://four.example/", String.format(WebGateway.UNATTENDED, "opening four.example") } };
+			{ "d", "https://four.example/", String.format(WebGateway.UNATTENDED, "opening four.example") },
+			// Redirected: each hop's host, in order; and a refusal at a later hop still lists what went before.
+			{ "e", "https://five.example/", "{redirects " + String.format(WebGateway.REDIRECTED, "five.example, cdn.example, localhost") + "}" },
+			{ "f", "https://six.example/", "The owner blocked opening a page on seven.example in this chat. "
+				+ String.format(WebGateway.OPENED, "six.example, mid.example") } };
 		for (String[] c : calls) {
 			turns = turns.conj(Maps.of("role", "assistant", "source", "toolOutcome", "toolCalls", convex.core.data.Vectors.of(
 				Maps.of("id", c[0], "name", "invoke_tool", "arguments", Maps.of("name", WebGateway.FETCH_OP, "input", Maps.of("url", c[1]))))));
@@ -119,7 +123,8 @@ class WebRulesTest {
 		}
 		var record = Maps.of("sessions", Maps.of("s1", Maps.of("frames", convex.core.data.Vectors.of(Maps.of("conversation", turns)))));
 		List<String> hosts = Departures.fromAgent("Tau", record, lookup).stream().map(Departures.Step::destination).toList();
-		assertEquals(List.of("one.example"), hosts);
+		assertEquals(List.of("one.example", "five.example", "cdn.example", "six.example", "mid.example"), hosts,
+			"a page, then each hop's host off this computer, in order");
 	}
 
 	@Test

@@ -1,5 +1,6 @@
 package tau;
 
+import covia.exception.CoviaException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -75,6 +76,10 @@ public final class WebGateway extends AAdapter {
 	public static final String VENUE_OWN = "Capability denied: %s is for the owner's agents, not the venue's own.";
 	/** The refusal of a page that is not text, such as an image or a download. */
 	public static final String NOT_TEXT = "That address is not a page Tau can read as text (%s). Nothing of it was kept.";
+	/** In a page's result when a site redirected it: every host it was sent to, in order. */
+	public static final String REDIRECTED = "Redirected through [%s].";
+	/** Ends a refusal that came after a request had already gone out: every host it was sent to, in order. */
+	public static final String OPENED = "Sent before stopping [%s].";
 	/** Ends every refusal that stopped before anything left, so "Left this computer" can leave it out. */
 	public static final String NOTHING_SENT = "Nothing was sent.";
 	/** The refusal while the owner has not answered. */
@@ -224,11 +229,13 @@ public final class WebGateway extends AAdapter {
 	ACell fetch(Caller caller, ACell input) {
 		URI start = WebRules.address(text(RT.getIn(input, "url")));
 		int max = maxBytes(input);
-		WebPages.Page page = WebPages.get(start, max, (uri, redirect) -> admitPage(caller, uri, redirect));
+		List<URI> sent = new ArrayList<>();
+		WebPages.Page page = reading(start, max, (uri, redirect) -> admitPage(caller, uri, redirect), sent);
 		String site = WebRules.site(page.url());
 		AMap<AString, ACell> out = Maps.of("url", page.url().toString(), "site", site, "status",
 			CVMLong.create(page.status()), "type", WebPages.mime(page.type()), "from", "the site " + site,
 			"notice", NOTICE.formatted("the site " + site));
+		if (sent.size() > 1) out = out.assoc(Strings.create("redirects"), Strings.create(REDIRECTED.formatted(hosts(sent))));
 		return withBody(out, page, false);
 	}
 
@@ -244,14 +251,46 @@ public final class WebGateway extends AAdapter {
 		if (!caller.byOwner() && caller.priv()) {
 			ask(caller, "search", query, host, "every search asks once a chat has used private data", false);
 		}
-		WebPages.Page page = WebPages.get(uri, maxBytes(input), (u, redirect) -> {
+		List<URI> sent = new ArrayList<>();
+		WebPages.Page page = reading(uri, maxBytes(input), (u, redirect) -> {
 			// The search itself was decided above; a redirect away is a page like any other.
 			if (redirect) admitPage(caller, u, true);
 			else engine.requireSafeUrl(u.toString());
-		});
+		}, sent);
 		AMap<AString, ACell> out = Maps.of("query", query, "site", host, "status", CVMLong.create(page.status()),
 			"from", "the search site " + host, "notice", NOTICE.formatted("the search site " + host));
+		if (sent.size() > 1) out = out.assoc(Strings.create("redirects"), Strings.create(REDIRECTED.formatted(hosts(sent))));
 		return withBody(out, page, true);
+	}
+
+	/**
+	 * Reads from {@code start}, noting in {@code sent} each address that
+	 * passed its check and so was sent to. A refusal once something was sent
+	 * says where it went ({@link #OPENED}), for "Left this computer".
+	 */
+	private static WebPages.Page reading(URI start, int max, WebPages.Check admit, List<URI> sent) {
+		try {
+			return WebPages.get(start, max, (u, redirect) -> {
+				admit.before(u, redirect);
+				sent.add(u);
+			});
+		} catch (CoviaException e) {
+			if (sent.isEmpty()) throw e;
+			String said = e.getMessage().replace(" " + NOTHING_SENT, "");
+			String message = said + " " + OPENED.formatted(hosts(sent));
+			if (e instanceof AuthException) throw new AuthException(message);
+			throw new InvalidInputException(message);
+		}
+	}
+
+	/** The hosts of {@code sent}, in order, each once. */
+	static String hosts(List<URI> sent) {
+		List<String> out = new ArrayList<>();
+		for (URI u : sent) {
+			String h = u.getHost();
+			if (h != null && !out.contains(h)) out.add(h);
+		}
+		return String.join(", ", out);
 	}
 
 	/** The page's readable text, its title, and whether it was cut short, added to {@code out}. */

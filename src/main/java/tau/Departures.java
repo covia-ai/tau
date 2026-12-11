@@ -285,10 +285,38 @@ public final class Departures {
 	// The records
 	// ------------------------------------------------------------------
 
+	/** Where Tau's web reading says a redirect took it: the list in its result or its refusal. */
+	private static final java.util.regex.Pattern HOPS = java.util.regex.Pattern.compile("(?:"
+		+ java.util.regex.Pattern.quote(WebGateway.REDIRECTED.substring(0, WebGateway.REDIRECTED.indexOf("[%s]"))) + "|"
+		+ java.util.regex.Pattern.quote(WebGateway.OPENED.substring(0, WebGateway.OPENED.indexOf("[%s]"))) + ")\\[([^\\]]*)\\]");
+
+	/**
+	 * The other hosts Tau's web reading sent to on one call, besides
+	 * {@code listed}: each redirect hop's, in order, as its result or refusal
+	 * names them; this computer is left out, as for any web call.
+	 */
+	static List<String> webHops(String op, String result, String listed) {
+		List<String> out = new ArrayList<>();
+		if (!isWeb(op) || result == null) return out;
+		java.util.regex.Matcher m = HOPS.matcher(result);
+		if (!m.find()) return out;
+		for (String h : m.group(1).split(", ")) {
+			String host = h.strip();
+			if (host.isEmpty() || host.equals(listed) || out.contains(host)) continue;
+			if (PrivateAgent.loopback("http://" + host + "/")) continue;
+			out.add(host);
+		}
+		return out;
+	}
+
+	private static boolean isWeb(String op) {
+		return op != null && (op.endsWith("tau/fetch") || op.endsWith("tau/search") || op.endsWith("tauweb/fetch")
+			|| op.endsWith("tauweb/search"));
+	}
+
 	/** Whether {@code op} is Tau's web reading and {@code result} is its refusal before anything was sent. */
 	static boolean webRefused(String op, String result) {
-		if (op == null || result == null || !result.contains(WebGateway.NOTHING_SENT)) return false;
-		return op.endsWith("tau/fetch") || op.endsWith("tau/search") || op.endsWith("tauweb/fetch") || op.endsWith("tauweb/search");
+		return result != null && result.contains(WebGateway.NOTHING_SENT) && isWeb(op);
 	}
 
 	/**
@@ -308,9 +336,13 @@ public final class Departures {
 			Where where = classify(job.operation(), record.get(covia.api.Fields.INPUT), lookup);
 			if (where == null) continue;
 			if (webRefused(job.operation(), text(record, "error"))) continue;
+			String said = String.valueOf(record.get(covia.api.Fields.OUTPUT)) + " " + text(record, "error");
 			String who = (job.starter() == JobList.Starter.YOU) ? JobList.Starter.YOU.label
 				: (job.agent() != null ? job.agent() : lastSegment(job.caller()));
 			out.add(new Step(job.created(), who, where.kind(), where.destination(), job.operation(), job.id()));
+			for (String hop : webHops(job.operation(), said, where.destination())) {
+				out.add(new Step(job.created(), who, Kind.WEB, hop, job.operation(), job.id()));
+			}
 		}
 		return out;
 	}
@@ -362,8 +394,12 @@ public final class Departures {
 					Where where = (op == null) ? new Where(Kind.OTHER, UNKNOWN) : classify(op, input, lookup);
 					// Tau's web reading that stopped before sending (waiting, blocked, nobody to ask) sent nothing.
 					if (where != null && webRefused(op, result)) continue;
-					if (where != null) out.add(new Step(ts, agentId, where.kind(), where.destination(),
-						(op != null) ? op : name, null));
+					if (where != null) {
+						out.add(new Step(ts, agentId, where.kind(), where.destination(), (op != null) ? op : name, null));
+						for (String hop : webHops(op, result, where.destination())) {
+							out.add(new Step(ts, agentId, Kind.WEB, hop, op, null));
+						}
+					}
 				}
 			}
 		}

@@ -383,6 +383,18 @@ class WebGatewayTest {
 			blocked(owner, () -> run(WebGateway.FETCH_OP, Maps.of("url", r.origin() + "redirect"), tau), seen);
 			assertTrue(seen.get(0).description().contains("redirected"), seen.get(0).description());
 			assertFalse(b.got("landing-" + owner.hashCode()), "the new site got nothing");
+			// What did go out before the refusal is named, for "Left this computer"; it is not "nothing was sent".
+			// (blocked in this chat already, so refused at once with no new card)
+			String refusal = rootMessage(assertThrows(Exception.class,
+				() -> run(WebGateway.FETCH_OP, Maps.of("url", r.origin() + "redirect?again"), tau)));
+			assertTrue(refusal.endsWith(String.format(WebGateway.OPENED, "localhost")), refusal);
+			assertFalse(refusal.contains(WebGateway.NOTHING_SENT), refusal);
+
+			// A redirect that is let through says every host it went to.
+			r.redirectTo = a.origin() + "after-redirect";
+			RequestContext clean = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+			ACell page = run(WebGateway.FETCH_OP, Maps.of("url", r.origin() + "redirect"), clean);
+			assertEquals(String.format(WebGateway.REDIRECTED, "localhost"), str(page, "redirects"));
 		} finally {
 			r.close();
 		}
