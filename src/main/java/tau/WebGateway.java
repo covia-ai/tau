@@ -103,6 +103,9 @@ public final class WebGateway extends AAdapter {
 	/** The refusal when the provider turned the owner's key down; names the provider, never the key. */
 	public static final String KEY_REFUSED = "%s turned down the owner's key, so the search wasn't run. The owner can "
 		+ "replace the key on the Connections screen.";
+	/** The refusal of a stored key no request can carry, such as one with a stray control character. */
+	public static final String KEY_UNUSABLE = "The owner's %s key can't be sent as it is stored. The owner can replace it "
+		+ "on the Connections screen. " + NOTHING_SENT;
 	/** The refusal when the provider's limit or the owner's credits ran out. */
 	public static final String PROVIDER_LIMIT = "%s says the owner's search limit or credits have run out for now.";
 	/** The refusal for any other answer from the provider. */
@@ -347,20 +350,31 @@ public final class WebGateway extends AAdapter {
 		RequestContext owner = engine.context(Strings.create(caller.owner()));
 		String key = engine.resolveSecret("s/" + provider.secret(), owner, tau.connections.Grants.origin(host));
 		if (key == null || key.isBlank()) throw new InvalidInputException(NO_SEARCH);
-		java.net.http.HttpRequest.Builder req = java.net.http.HttpRequest.newBuilder(target).timeout(PROVIDER_TIMEOUT)
-			.header("Content-Type", "application/json").header("Accept", "application/json").header("User-Agent", "Tau")
-			.POST(java.net.http.HttpRequest.BodyPublishers.ofString(provider.body(query)));
-		provider.authorise(req, key);
+		java.net.http.HttpRequest request;
+		try {
+			java.net.http.HttpRequest.Builder req = java.net.http.HttpRequest.newBuilder(target).timeout(PROVIDER_TIMEOUT)
+				.header("Content-Type", "application/json").header("Accept", "application/json").header("User-Agent", "Tau")
+				.POST(java.net.http.HttpRequest.BodyPublishers.ofString(provider.body(query)));
+			request = provider.authorise(req, key).build();
+		} catch (IllegalArgumentException e) {
+			// A key no header can carry (a stray control character): never the exception's words, which quote it.
+			throw new InvalidInputException(KEY_UNUSABLE.formatted(provider.label()));
+		}
 		String sent = " " + OPENED.formatted(host);
+		long deadline = System.currentTimeMillis() + PROVIDER_TIMEOUT.toMillis();
 		int status;
 		byte[] body;
 		try {
-			java.net.http.HttpResponse<java.io.InputStream> res = PROVIDER_HTTP.send(req.build(),
+			java.net.http.HttpResponse<java.io.InputStream> res = PROVIDER_HTTP.send(request,
 				java.net.http.HttpResponse.BodyHandlers.ofInputStream());
 			status = res.statusCode();
-			try (java.io.InputStream in = res.body()) {
-				body = in.readNBytes(WebPages.MAX_BYTES + 1);
+			WebPages.Body read;
+			try {
+				read = WebPages.read(res.body(), WebPages.MAX_BYTES, deadline);
+			} catch (CoviaException slow) {
+				throw new InvalidInputException(PROVIDER_UNREADABLE.formatted(provider.label()) + sent);
 			}
+			body = read.cut() ? null : read.bytes();
 		} catch (java.io.IOException e) {
 			// Never the exception's own words: only what Tau says.
 			throw new InvalidInputException(PROVIDER_UNREACHABLE.formatted(provider.label()) + sent);
@@ -375,8 +389,7 @@ public final class WebGateway extends AAdapter {
 		if (status < 200 || status >= 300) {
 			throw new InvalidInputException(PROVIDER_FAILED.formatted(provider.label(), status) + sent);
 		}
-		String results = (body.length > WebPages.MAX_BYTES) ? null
-			: provider.results(new String(body, StandardCharsets.UTF_8));
+		String results = (body == null) ? null : provider.results(new String(body, StandardCharsets.UTF_8));
 		if (results == null) throw new InvalidInputException(PROVIDER_UNREADABLE.formatted(provider.label()) + sent);
 		boolean cut = false;
 		if (results.length() > WebPages.MAX_TEXT) {

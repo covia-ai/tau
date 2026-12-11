@@ -113,11 +113,11 @@ final class WebPages {
 		}
 	}
 
-	private record Body(byte[] bytes, boolean cut) {
+	record Body(byte[] bytes, boolean cut) {
 	}
 
 	/** Reads at most {@code max} bytes before {@code deadline}, closing the stream at the deadline. */
-	private static Body read(InputStream in, int max, long deadline) {
+	static Body read(InputStream in, int max, long deadline) {
 		long left = Math.max(1, deadline - System.currentTimeMillis());
 		ScheduledFuture<?> stop = WATCHDOG.schedule(() -> close(in), left, TimeUnit.MILLISECONDS);
 		ByteArrayOutputStream out = new ByteArrayOutputStream();

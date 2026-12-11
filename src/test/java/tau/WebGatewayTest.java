@@ -327,6 +327,18 @@ class WebGatewayTest {
 		assertEquals(1, provider.got("refused words seven").size());
 	}
 
+	@Test
+	void aKeyNoHeaderCanCarryIsRefusedWithoutQuotingIt() throws Exception {
+		AString owner = owner("web-provider-unusable");
+		key(owner, "TAVILY_API_KEY", "test-key-\nbad-6");
+		Exception e = assertThrows(Exception.class,
+			() -> run(WebGateway.SEARCH_OP, Maps.of("query", "unusable words eight"), RequestContext.of(owner)));
+		String said = rootMessage(e);
+		assertEquals(WebGateway.KEY_UNUSABLE.formatted("Tavily"), said);
+		assertFalse(said.contains("test-key"), said);
+		assertTrue(provider.got("unusable words eight").isEmpty(), "nothing sent: " + provider.seen);
+	}
+
 	/** Stores {@code value} as {@code owner}'s secret {@code name}, as Connect does. */
 	private static void key(AString owner, String name, String value) {
 		venue.secrets(owner.toString(), true).store(name, value, venue.secretKey());

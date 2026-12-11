@@ -87,8 +87,9 @@ enum SearchProvider {
 	String body(String query) {
 		ACell body = switch (this) {
 			case TAVILY -> Maps.of("query", query, "max_results", RESULTS, "search_depth", "basic");
+			// Highlights cost nothing extra; Tau cuts each snippet to SNIPPET_MAX itself.
 			case EXA -> Maps.of("query", query, "numResults", RESULTS,
-				"contents", Maps.of("highlights", Maps.of("maxCharacters", SNIPPET_MAX)));
+				"contents", Maps.of("highlights", convex.core.data.prim.CVMBool.TRUE));
 		};
 		return JSON.toString(body);
 	}

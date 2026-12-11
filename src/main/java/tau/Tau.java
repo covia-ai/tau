@@ -2129,7 +2129,7 @@ public final class Tau {
 			log.warn("Could not write the {} connection record: {}", p.id(), e.toString());
 			if (p.siteBased()) return "The token is saved, but Tau couldn't record your site. Try connecting again.";
 		}
-		if (!bound) return "The token is saved, but your assistant can't use it yet. If it is replying, connect again once it is done.";
+		if (!bound && !p.webSearch()) return "The token is saved, but your assistant can't use it yet. If it is replying, connect again once it is done.";
 		return null;
 	}
 
