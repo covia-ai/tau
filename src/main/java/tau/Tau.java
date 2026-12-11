@@ -1155,6 +1155,17 @@ public final class Tau {
 		return convex.core.lang.RT.getIn(v.agentRecord(did, aid), "config");
 	}
 
+	/**
+	 * Agent {@code agentId}'s record under the acting principal, or null when
+	 * it has none. A read of the in-process lattice, like {@link #openAgentConfig}.
+	 */
+	public ACell agentRecord(String agentId) {
+		EmbeddedVenue v = venue;
+		String did = actingPrincipal();
+		if (v == null || did == null || agentId == null) return null;
+		return v.agentRecord(did, agentId);
+	}
+
 	/** Apply a chosen model live (re-configures the running agent) and persist it. */
 	public void applyModel(String providerId, String modelId) {
 		String op = Providers.modelOp(providerId, modelId);

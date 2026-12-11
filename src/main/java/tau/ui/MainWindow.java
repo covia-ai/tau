@@ -139,6 +139,8 @@ public final class MainWindow extends JFrame {
 	private tau.ui.agents.AgentsScreen agentsScreen;
 	/** The agents as last reported, for the Agents roster. */
 	private List<tau.model.AgentRef> lastAgents = List.of();
+	/** A message from the check-before-you-send card, waiting for the chat to reach the private agent. */
+	private final tau.ui.chat.PrivateHandoff privateHandoff = new tau.ui.chat.PrivateHandoff();
 	/** Bumped by each refresh of the Agents roster, so only the latest one's token read lands. */
 	private long agentsVersion;
 	private String lastDefaultAgent;
@@ -290,6 +292,16 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void stopAgent(String agentId) {
 				app.stopAgent(agentId);
+			}
+
+			@Override
+			public String privateAgentId() {
+				return tau.ui.chat.PrivateHandoff.choose(lastAgents, app::agentRecord, currentAgentId);
+			}
+
+			@Override
+			public void askPrivateAgent(String agentId, String text) {
+				privateHandoff.ask(agentId, text, currentAgentId, app::switchAgent, chatPanel::sendAsOwner);
 			}
 		});
 
@@ -1118,6 +1130,7 @@ public final class MainWindow extends JFrame {
 		this.venue = venue;
 		this.identity = identity;
 		updateWho();
+		privateHandoff.drop();
 		chatPanel.restore(history);
 		chatPanel.setSession(session);
 		updateModelChip();
@@ -1138,12 +1151,15 @@ public final class MainWindow extends JFrame {
 		chatPanel.appendSystem(history.isEmpty() ? "New conversation with " + agentName + "."
 			: "Now chatting with " + agentName + ".");
 		show(CARD_CHAT);
+		// Asked of the private agent from another chat's check before you send: it goes now, here.
+		privateHandoff.bound(session.config().agentId(), chatPanel::sendAsOwner);
 	}
 
 	/** The name changed: rebind the chat to that user and their conversation. */
 	public void userChanged(ChatSession session, Identity identity, List<SessionHistory.Item> history) {
 		this.identity = identity;
 		updateWho();
+		privateHandoff.drop();
 		chatPanel.restore(history);
 		chatPanel.setSession(session);
 		chatPanel.appendSystem("Okay, I'll call you " + identity.name() + " from now on.");
@@ -1627,6 +1643,7 @@ public final class MainWindow extends JFrame {
 		if (CARD_WELCOME.equals(currentCard)) {
 			welcomePanel.setError("Sorry, " + APP_NAME + " couldn't start up.");
 		}
+		privateHandoff.drop();
 		chatPanel.appendError(message);
 	}
 
