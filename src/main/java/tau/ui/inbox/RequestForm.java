@@ -300,7 +300,13 @@ public final class RequestForm extends JPanel {
 		if (resp != null) {
 			for (Inbox.Ask ask : r.asks()) {
 				String a = resp.answers().get(ask.id());
-				if (a != null) p.add(body(ask.prompt() + "  →  " + a, false));
+				if (a == null) continue;
+				if (tau.WebGateway.ASK.equals(ask.id()) && ask.option(a) != null) {
+					// Tau's web check: the choice by its button's words; the exact address is shown above.
+					p.add(body(ask.option(a).label(), false));
+				} else {
+					p.add(body(ask.prompt() + "  →  " + a, false));
+				}
 			}
 			if (resp.comment() != null) p.add(body("Comment: " + resp.comment(), false));
 			for (Inbox.Grant g : resp.grants()) p.add(body("Granted " + grantLabel(g), false));
@@ -517,6 +523,7 @@ public final class RequestForm extends JPanel {
 		ExactInput(Inbox.Ask ask) {
 			super(ask, false);
 			SelectableText exact = SelectableText.technical(ask.prompt());
+			exact.setWrapStyleWord(false); // an address breaks anywhere, filling each line
 			exact.setBorder(BorderFactory.createCompoundBorder(Borders.field(), BorderFactory.createEmptyBorder(6, 8, 6, 8)));
 			exact.setAlignmentX(LEFT_ALIGNMENT);
 			add(exact);
