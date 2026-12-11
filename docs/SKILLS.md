@@ -131,6 +131,58 @@ The owner's remote MCP servers have one skill, `mcp-servers`: its two tools
 list the tools the owner switched on and run one, through Tau's own adapter
 ([CONNECTIONS.md](CONNECTIONS.md#mcp-servers)).
 
+## Reading the web
+
+Your assistant reads public web pages through Tau. Requests carry no keys.
+Once a chat has used your private data, Tau asks before your assistant opens a
+new site or sends a search.
+
+The `research` skill uses two operations Tau runs itself (`WebGateway`):
+`v/ops/tau/fetch` (`tau_fetch`: an address, and optionally a smaller size cap)
+and `v/ops/tau/search` (`tau_search`: the search words). Each makes a plain GET
+with no stored key, cookie or sign-in header, whatever the address or input
+says; text such as `{s/NAME}` is sent as written, never resolved. Redirects are
+followed one at a time, up to five, and each is checked again as below. A page
+is read for at most 20 seconds and 1 MB by default (4 MB at most), HTML comes
+back as readable text with its links written out, and every result is labelled
+as outside content to be read, not obeyed. Only http and https addresses with
+no user name or password are opened, and the venue's address policy refuses
+this computer and the local network, for every hop.
+
+A chat counts as having used private data once its agent has run something
+that reads the owner's data: files, the vault, the workspace (apart from the
+catalogue under `v/` and `a/`), memory, the Inbox, rooms, jobs, a connected
+platform or any `http` call, a tool server call (`v/ops/mcp-servers/call`,
+`o/...`), another agent's conversation, or a tool Tau cannot place. Work
+handed over by another agent counts too. What the owner types does not.
+Tau notes this from the venue's live tool events and from the conversation
+as kept, so it holds across a restart (`PrivateChats`).
+
+Until then nothing asks. Afterwards, in that chat:
+
+- a site the chat has not used asks; a site it used, or one the owner listed
+  as trusted, does not;
+- a long or encoded address (a path or query over 100 characters, six or more
+  `%` escapes, or a long run of hex or base64-like text) asks even on a used
+  or trusted site;
+- every search asks.
+
+The card shows the full address or the search words in monospace, with any
+hidden character written out, and offers **Allow once**, **Allow this site for
+this chat** (for a page) and **Block**. Allow once covers that one request;
+Allow this site adds the site to the chat; a blocked request stays blocked in
+that chat. A run with nobody there to answer, such as a scheduled task or work
+handed over by another agent, is refused and leaves a note in the Inbox
+instead. Trusted sites and the search address are set in `config.json`
+([CONFIGURATION.md](CONFIGURATION.md#reading-the-web)); there is no search
+address by default, so search says it is not set up until one is chosen.
+
+Every template may run the two operations; no template holds an `outbound`
+grant for the web. The private agent and the gods cannot use them
+([IDENTITY.md](IDENTITY.md#what-an-agent-may-do)). Each page shows under
+**Left this computer** by its host, and each search by the search site's host
+([PRIVACY-ON-YOUR-MACHINE.md](PRIVACY-ON-YOUR-MACHINE.md#seeing-what-left)).
+
 A top-level skill should solve the general task and reveal optional depth.
 Avoid duplicating schemas in prose or creating a router with no useful guidance
 of its own. Descriptions should say when to load a skill in task language.

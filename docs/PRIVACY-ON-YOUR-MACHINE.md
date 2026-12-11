@@ -30,6 +30,7 @@ that do:
 |---|---|---|
 | A model call | the conversation and context the agent gives its model | the model's provider (Anthropic, OpenAI, OpenRouter and so on); an Ollama model at a loopback address stays here |
 | A web or API call (`http`) | the request the agent makes, with any stored key or connected account it uses | the host it names; the venue's address policy refuses this computer and the local network |
+| Reading a web page or searching (`tau/fetch`, `tau/search`) | a plain GET with no key, cookie or sign-in: the page's address, or the search words | the page's site, or the search site you set; once a chat has used your private data, Tau asks first ([SKILLS.md](SKILLS.md#reading-the-web)) |
 | A tool server call (`mcp`) | the tool's input | the server you added |
 | A Claude Code run | the prompt, and whatever Claude Code then reads | Claude Code runs here and calls its own model provider |
 | A remote agent or another venue (`a2a`, `remoteagent`, `grid`) | the request | that agent or venue |
@@ -87,6 +88,8 @@ with its time, agent, destination and kind:
   listed;
 - a web or API call shows the host only, never the full address, its query
   string, headers or body;
+- reading a web page shows the page's host, and a search the search site's
+  host, never the address or the words;
 - a tool server call shows the server's host;
 - a Claude Code run shows "Claude Code (its own model provider)";
 - a remote agent, another venue or a message shows where it went;

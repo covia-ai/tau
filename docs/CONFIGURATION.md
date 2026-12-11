@@ -435,6 +435,31 @@ Odin can do both for the owner's assistants through `brightside:storage`
 ([ODIN.md](ODIN.md)); his judgement puts anything hard to undo, such as
 removing the kept files, to the owner first.
 
+## Reading the web
+
+Tau's web reading ([SKILLS.md](SKILLS.md#reading-the-web)) takes two optional
+settings under `venue.adapters.tauweb`; there is no Settings screen for them.
+
+```json
+"venue": {
+  "adapters": {
+    "tauweb": {
+      "trustedSites": ["en.wikipedia.org", "docs.python.org"],
+      "searchUrl": "https://search.example/rss?q={query}"
+    }
+  }
+}
+```
+
+- `trustedSites`: sites a chat may open without asking even after it has used
+  your private data. An entry without a port covers its subdomains too; a
+  long or encoded address still asks. None by default.
+- `searchUrl`: the address a search is sent to, with `{query}` where the words
+  go (encoded). It should return HTML or an RSS or Atom feed. None by default,
+  so search says it is not set up until you choose one whose terms allow it.
+
+Edit `config.json` while Tau is closed; changes are read at the next start.
+
 ## Connections
 
 *Settings → Connections* (once called Integrations) has a tab per way the
