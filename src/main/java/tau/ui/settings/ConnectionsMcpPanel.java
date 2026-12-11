@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -30,6 +31,14 @@ import tau.connections.McpPresets;
 import tau.connections.McpProbe;
 import tau.connections.McpServer;
 import tau.connections.McpServers;
+import tau.connections.signin.Google;
+import tau.connections.signin.Providers;
+import tau.connections.signin.SignIn;
+import tau.connections.signin.SignInException;
+import tau.connections.signin.SignedInServers;
+import tau.ui.settings.signin.GoogleSetupPanel;
+import tau.ui.settings.signin.SignInCard;
+import tau.ui.settings.signin.SigningInPanel;
 import tau.ui.components.Buttons;
 import tau.ui.components.Card;
 import tau.ui.components.Chip;
@@ -47,9 +56,14 @@ import tau.ui.components.Tone;
 
 /**
  * The <b>MCP servers</b> tab of Settings → Connections (docs/CONNECTIONS.md,
- * "MCP servers"): the remote MCP servers the owner added, each with its
- * tools and a switch for each, a way to add one (by hand, from a preset, or
- * from a pasted configuration), and Test, Replace token and Remove.
+ * "MCP servers" and "Signing in"): the remote MCP servers the owner added,
+ * each with its tools and a switch for each, a way to add one (by hand, from
+ * a preset, or from a pasted configuration), and Test, Replace token and
+ * Remove. Servers that sign in through the browser (the one-click
+ * {@link Providers#ALL}, and Google Workspace with the owner's own client)
+ * have a card each: Sign in, Sign in again when the provider ended it, and
+ * Sign out. A signed-in server is then an ordinary server with its tools and
+ * switches, renewed by signing in again and removed by signing out.
  *
  * <p>Everything a server says (its name, version and tool descriptions) is
  * shown as plain text and marked as the server's own words. A tool starts on
@@ -88,13 +102,83 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 			Links.open(url);
 		}
 
+		/** Every browser sign-in and where it stands; empty before the venue is up. */
+		default List<SignIn.Status> signIns() {
+			return List.of();
+		}
+
+		/** Starts signing in to {@code p} with one click; null when sign-in isn't available yet. */
+		default SignedInServers.Connecting connect(Providers.Provider p, Consumer<SignIn.Progress> progress) {
+			return null;
+		}
+
+		/** Starts signing in to Google with the owner's own client; null when sign-in isn't available yet. */
+		default SignedInServers.Connecting google(GoogleSetupPanel.Choice c, Consumer<SignIn.Progress> progress) {
+			return null;
+		}
+
+		/** Starts signing in to {@code id} again as it was; null when Tau can't (Google with no stored client). */
+		default SignedInServers.Connecting again(String id, Consumer<SignIn.Progress> progress) {
+			return null;
+		}
+
+		/** Signs {@code id} out, removing its servers; true when it was signed in. */
+		default boolean signOut(String id) {
+			return false;
+		}
+
 		/** Nothing there: before the app is wired, and for the old constructor. */
 		Host NONE = of(() -> null, () -> false, () -> {
 		});
 
-		/** The app's actions, through {@code servers} (null before the venue is up). */
+		/** The app's actions, through {@code servers} (null before the venue is up), with no browser sign-in. */
 		static Host of(Supplier<McpServers> servers, BooleanSupplier unrestricted, Runnable safer) {
+			return of(servers, () -> null, unrestricted, safer);
+		}
+
+		/** The app's actions, through {@code servers} and the sign-in {@code signIn} gives (either null before the venue is up). */
+		static Host of(Supplier<McpServers> servers, Supplier<SignIn> signIn, BooleanSupplier unrestricted, Runnable safer) {
 			return new Host() {
+				private SignedInServers seam() {
+					McpServers s = servers.get();
+					return (s == null) ? null : SignedInServers.over(s);
+				}
+
+				@Override
+				public List<SignIn.Status> signIns() {
+					SignIn in = signIn.get();
+					return (in == null) ? List.of() : in.all();
+				}
+
+				@Override
+				public SignedInServers.Connecting connect(Providers.Provider p, Consumer<SignIn.Progress> progress) {
+					SignIn in = signIn.get();
+					SignedInServers seam = seam();
+					return (in == null || seam == null) ? null : SignedInServers.connect(in, seam, p, progress);
+				}
+
+				@Override
+				public SignedInServers.Connecting google(GoogleSetupPanel.Choice c, Consumer<SignIn.Progress> progress) {
+					SignIn in = signIn.get();
+					SignedInServers seam = seam();
+					return (in == null || seam == null) ? null
+						: SignedInServers.google(in, seam, c.clientId(), c.clientSecret(), c.services(), c.allowChanges(), progress);
+				}
+
+				@Override
+				public SignedInServers.Connecting again(String id, Consumer<SignIn.Progress> progress) {
+					SignIn in = signIn.get();
+					SignedInServers seam = seam();
+					return (in == null || seam == null) ? null : SignedInServers.again(in, seam, id, progress);
+				}
+
+				@Override
+				public boolean signOut(String id) {
+					SignIn in = signIn.get();
+					SignedInServers seam = seam();
+					return in != null && seam != null && SignedInServers.signOut(in, seam, id);
+				}
+
 				@Override
 				public List<McpServer> servers() {
 					McpServers s = servers.get();
@@ -162,6 +246,30 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	record Failed(String label, String url, McpProbe.Result test, String problem) {
 	}
 
+	/**
+	 * A sign-in that didn't add everything: the provider, whether it signed in
+	 * at all, why not when it didn't, and each server that couldn't be added
+	 * with its own reason.
+	 */
+	record SignInFailed(String provider, boolean signedIn, String problem, Map<String, String> servers) {
+	}
+
+	/** A sign-in under way: its provider, how far it has got, and the connection to cancel (null until it has started). */
+	record Signing(Object key, String provider, SignIn.Progress progress, SignedInServers.Connecting connecting) {
+	}
+
+	/** What each sign-in card says the connection gives the agent. */
+	static final Map<String, String> SIGN_IN_DOES = Map.of(
+		"notion", "Pages and databases.",
+		"linear", "Issues, projects and cycles.",
+		"sentry", "Issues, errors and releases.",
+		"atlassian", "Jira and Confluence.",
+		"cloudflare", "Your Cloudflare account.",
+		"vercel", "Projects and deployments.",
+		Google.ID, "Gmail, Google Calendar and Google Drive, with a Google client of your own.");
+	static final String SIGN_IN_INTRO = "Sign in once in your browser. Tau keeps the sign-in fresh, and your assistant "
+		+ "can use only the tools you switch on. Tools that change things start off.";
+
 	static final String ADDRESS_HINT = "Use the server's https:// address. Plain http is only for a server on this "
 		+ "computer, for testing your own: your assistant reaches one only if your Home allows local addresses, which "
 		+ "it doesn't by default.";
@@ -178,6 +286,10 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	private List<McpServer> servers = List.of();
 	private final Map<String, McpProbe.Result> lastTests = new LinkedHashMap<>();
 	private Failed failed;
+	private SignInFailed signInFailed;
+	private Signing signing;
+	private boolean googleSetup;
+	private List<SignIn.Status> signIns = List.of();
 	private volatile boolean unrestricted;
 	private final Map<String, JCheckBox> switches = new LinkedHashMap<>();
 	private volatile CompletableFuture<?> work = CompletableFuture.completedFuture(null);
@@ -194,6 +306,10 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	BiPredicate<Component, McpServer> confirmRemove = (parent, s) -> Dialogs.confirmDanger(parent, "Remove " + label(s),
 		"Remove " + label(s) + "? Your agents can no longer use its tools, and its token is deleted from this computer. "
 		+ "The token itself still works at the server until you revoke it there.");
+	/** Asks before signing out of {@code provider}, whose servers are named. */
+	BiPredicate<String, List<String>> confirmSignOut = (provider, names) -> Dialogs.confirmDanger(this, "Sign out of " + provider,
+		"Sign out of " + provider + "? " + (names.isEmpty() ? "" : "Your agents can no longer use " + String.join(", ", names)
+			+ ". ") + "Tau asks " + provider + " to end the sign-in and deletes it from this computer.");
 
 	public ConnectionsMcpPanel(Host host) {
 		super("Test all servers");
@@ -219,19 +335,26 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 
 	/** Reads the servers off the event thread and redraws. */
 	public void reload() {
-		run(() -> Map.entry(host.assistantUnrestricted(), host.servers()), got -> {
-			unrestricted = got.getKey();
-			servers = got.getValue();
+		run(() -> new Read(host.assistantUnrestricted(), host.servers(), host.signIns()), got -> {
+			unrestricted = got.unrestricted();
+			servers = got.servers();
+			signIns = got.signIns();
 			lastTests.keySet().retainAll(servers.stream().map(McpServer::name).toList());
 			rebuild();
 		});
 	}
 
+	private record Read(boolean unrestricted, List<McpServer> servers, List<SignIn.Status> signIns) {
+	}
+
 	/** Nothing to show: no venue or no user. */
 	public void clearSensitive() {
 		servers = List.of();
+		signIns = List.of();
 		lastTests.clear();
 		failed = null;
+		signInFailed = null;
+		googleSetup = false;
 		rebuild();
 		clearNote();
 	}
@@ -245,6 +368,12 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		switches.clear();
 		if (unrestricted) body.add(unrestrictedNotice(), "growx, wmin 0, gapbottom 12");
 		if (failed != null) body.add(failedCard(failed), "growx, wmin 0, gapbottom 12");
+		if (signInFailed != null) body.add(signInFailedCard(signInFailed), "growx, wmin 0, gapbottom 12");
+		if (signing != null) {
+			body.add(new SigningInPanel(signing.provider(), signing.progress(), this::cancelSigning), "growx, wmin 0, gapbottom 12");
+		} else if (googleSetup) {
+			body.add(googleSetupCard(), "growx, wmin 0, gapbottom 12");
+		}
 		if (servers.isEmpty()) {
 			body.add(new EmptyState("cable", Tone.ACCENT, "Add the MCP servers you use", EMPTY_BODY), "gapbottom 4");
 		} else {
@@ -253,7 +382,10 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 				body.add(serverCard(servers.get(i)), "growx, wmin 0" + (i > 0 ? ", gaptop 12" : ""));
 			}
 		}
-		body.add(Labels.heading("Presets"), "gapbottom 6, gapleft 2, gaptop 20");
+		body.add(Labels.heading("Sign in"), "gapbottom 2, gapleft 2, gaptop 20");
+		body.add(SelectableText.description(SIGN_IN_INTRO).small().muted(), "growx, wmin 0, w 10::, gapleft 2, gapbottom 8");
+		body.add(signInCards(), "growx, wmin 0");
+		body.add(Labels.heading("With a token"), "gapbottom 6, gapleft 2, gaptop 20");
 		body.add(presets(), "growx, wmin 0");
 		body.revalidate();
 		body.repaint();
@@ -339,11 +471,21 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 				"growx, wmin 0, w 10::, gaptop 2");
 		}
 		if (s.local()) text.add(SelectableText.description(LOCAL_NOTE).small(), "growx, wmin 0, w 10::, gaptop 2");
+		SignIn.Status by = signedInBy(s);
+		List<JComponent> actions = new ArrayList<>();
+		if (by != null) {
+			String provider = (by.provider() == null) ? "the provider" : by.provider();
+			text.add(SelectableText.description("Signed in with " + provider + ". Tau renews access on its own.").small(),
+				"growx, wmin 0, w 10::, gaptop 2");
+			actions.add(Buttons.inlineLink("Sign out…", () -> openSignOut(by)));
+		} else {
+			actions.add(Buttons.inlineLink(s.secret() == null ? "Add a token…" : "Replace token…", () -> openReplace(s)));
+			actions.add(Buttons.inlineLink("Remove…", () -> openRemove(s)));
+		}
 		JPanel links = new JPanel(new MigLayout("insets 0, gapx 14", "", ""));
 		links.setOpaque(false);
-		links.add(Buttons.link(s.secret() == null ? "Add a token…" : "Replace token…", () -> openReplace(s)), "wmin pref");
-		links.add(Buttons.link("Remove…", () -> openRemove(s)), "wmin pref");
-		text.add(links, "gaptop 2");
+		for (JComponent a : actions) links.add(a, "w " + (a.getPreferredSize().width + 4) + "!");
+		text.add(links, "gaptop 2, " + Buttons.flush(actions.get(0)));
 		head.add(text, "growx, wmin 0");
 		JButton test = Buttons.plain("Test");
 		test.getAccessibleContext().setAccessibleName("Test " + label(s));
@@ -413,9 +555,7 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 			text.add(SelectableText.description(p.does()).small(), "growx, wmin 0, w 10::");
 			row.add(text, "growx, wmin 0");
 			boolean added = servers.stream().anyMatch(s -> s.name().equals(p.name()));
-			if (p.auth() == McpPresets.Auth.SIGN_IN) {
-				row.add(new Chip("Sign-in coming soon", null, Tone.MUTED), "aligny center");
-			} else if (added) {
+			if (added) {
 				row.add(new Chip("Added", "circle-check", Tone.SUCCESS), "aligny center");
 			} else {
 				JButton b = Buttons.plain("Add…");
@@ -426,6 +566,116 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 			row.getAccessibleContext().setAccessibleName(p.label() + " preset");
 			card.add(row, "growx, wmin 0");
 		}
+		return card;
+	}
+
+	/** The sign-in that keeps {@code s}'s token fresh, or null. */
+	private SignIn.Status signedInBy(McpServer s) {
+		if (s.secret() == null) return null;
+		for (SignIn.Status st : signIns) if (st.bearerSecrets().contains(s.secret())) return st;
+		return null;
+	}
+
+	/** Where sign-in {@code id} stands: not signed in when Tau has none. */
+	private SignIn.Status status(String id) {
+		for (SignIn.Status st : signIns) if (st.id().equals(id)) return st;
+		return new SignIn.Status(id, null, SignIn.State.NOT_CONNECTED, null, null, List.of(), null, 0);
+	}
+
+	/** One card per browser sign-in: the one-click providers, Google Workspace, then those that can't sign in yet. */
+	private JComponent signInCards() {
+		Card card = new Card();
+		card.setLayout(new MigLayout("insets 4 16 4 16, fillx, wrap 1, gapy 0", "[grow,fill]", ""));
+		List<JComponent> rows = new ArrayList<>();
+		for (Providers.Provider p : Providers.ALL) {
+			if (p.route() != Providers.Route.ONE_CLICK) continue;
+			String does = SIGN_IN_DOES.getOrDefault(p.id(), "") + (p.note() == null ? "" : " " + p.note());
+			rows.add(new SignInCard(p.name(), "globe", does.strip(), status(p.id()), new SignInCard.Actions() {
+				@Override
+				public void signIn() {
+					if (status(p.id()).state() == SignIn.State.NEEDS_SIGN_IN) signInAgain(p.id());
+					else startConnect(p);
+				}
+
+				@Override
+				public void signOut() {
+					openSignOut(status(p.id()));
+				}
+			}));
+		}
+		rows.add(new SignInCard("Google Workspace", "globe", SIGN_IN_DOES.get(Google.ID), status(Google.ID), new SignInCard.Actions() {
+			@Override
+			public void signIn() {
+				if (status(Google.ID).state() == SignIn.State.NEEDS_SIGN_IN) signInAgain(Google.ID);
+				else openGoogleSetup();
+			}
+
+			@Override
+			public void signOut() {
+				openSignOut(status(Google.ID));
+			}
+		}));
+		for (Providers.Provider p : Providers.ALL) {
+			if (p.route() == Providers.Route.NOT_YET) rows.add(notYetRow(p));
+		}
+		for (int i = 0; i < rows.size(); i++) {
+			if (i > 0) card.add(new JSeparator(), "growx");
+			card.add(rows.get(i), "growx, wmin 0");
+		}
+		return card;
+	}
+
+	/** A provider Tau can't sign in to yet: why, and what to use instead. */
+	private static JComponent notYetRow(Providers.Provider p) {
+		JPanel row = new JPanel(new MigLayout("insets 10 0 10 0, fillx, gapy 2", "[]12[grow,fill]12[]", "[]"));
+		row.setOpaque(false);
+		row.add(new IconTile("globe", IconTile.Family.NEUTRAL, 32), "spany, aligny top");
+		JPanel text = column(3);
+		text.add(Labels.heading(p.name()));
+		text.add(SelectableText.description(SIGN_IN_DOES.getOrDefault(p.id(), "")).small().muted(), "growx, wmin 0, w 10::");
+		if (p.note() != null) text.add(SelectableText.description(p.note()).small(), "growx, wmin 0, w 10::, gaptop 2");
+		row.add(text, "growx, wmin 0");
+		row.add(new Chip("Not yet", null, Tone.MUTED), "aligny top");
+		row.getAccessibleContext().setAccessibleName(p.name() + ", can't sign in yet");
+		return row;
+	}
+
+	/** Google's guided setup, with a way back. */
+	private JComponent googleSetupCard() {
+		Card card = new Card();
+		card.setLayout(new MigLayout("insets 16 16 16 16, fillx, wrap 1, gapy 0", "[grow,fill]", ""));
+		card.add(new GoogleSetupPanel(this::startGoogle, host::openLink), "growx, wmin 0");
+		JComponent back = Buttons.inlineLink("Cancel", () -> {
+			googleSetup = false;
+			rebuild();
+		});
+		back.getAccessibleContext().setAccessibleName("Cancel the Google setup");
+		card.add(back, "growx 0, gaptop 10, w " + (back.getPreferredSize().width + 4) + "!, " + Buttons.flush(back));
+		return card;
+	}
+
+	private JComponent signInFailedCard(SignInFailed f) {
+		Card card = new Card();
+		card.setLayout(new MigLayout("insets 14 16 14 16, fillx", "[]12[grow,fill]12[]", "[]"));
+		card.add(new IconTile("circle-alert", IconTile.Family.AMBER, 32), "aligny top");
+		JPanel text = column(3);
+		String heading;
+		if (!f.signedIn()) heading = f.servers().isEmpty() ? "Couldn't sign in to " + f.provider() : "Couldn't add " + f.provider();
+		else heading = "Signed in to " + f.provider() + ", but " + (f.servers().size() == 1 ? "one server wasn't added"
+			: f.servers().size() + " servers weren't added");
+		text.add(Labels.heading(heading));
+		if (f.problem() != null) text.add(SelectableText.description(f.problem()).small().tone(Styles.WARNING), "growx, wmin 0, w 10::");
+		for (Map.Entry<String, String> e : f.servers().entrySet()) {
+			text.add(SelectableText.description(e.getKey() + ": " + e.getValue()).small().tone(Styles.WARNING),
+				"growx, wmin 0, w 10::");
+		}
+		if (!f.signedIn()) text.add(Labels.small("Nothing was saved."), "gaptop 2");
+		card.add(text, "growx, wmin 0");
+		card.add(Buttons.link("Dismiss", () -> {
+			signInFailed = null;
+			rebuild();
+		}), "aligny top");
+		card.getAccessibleContext().setAccessibleName(heading);
 		return card;
 	}
 
@@ -550,6 +800,138 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		return run(() -> host.remove(name), removed -> {
 			lastTests.remove(name);
 			setNote(removed ? "Removed. Its tools and token are gone." : "That server wasn't there.", false);
+			reload();
+		});
+	}
+
+	// ------------------------------------------------------------------
+	// Signing in
+	// ------------------------------------------------------------------
+
+	/** Signs in to {@code p} with one click. */
+	CompletableFuture<?> startConnect(Providers.Provider p) {
+		return begin(p.name(), progress -> host.connect(p, progress));
+	}
+
+	/** Signs in to Google with the owner's choice from the setup. */
+	CompletableFuture<?> startGoogle(GoogleSetupPanel.Choice c) {
+		googleSetup = false;
+		return begin(Google.PROVIDER, progress -> host.google(c, progress));
+	}
+
+	/**
+	 * Signs in to {@code id} again, as the card's Sign in again and the Inbox
+	 * notice ask; Google with no stored client opens its setup instead.
+	 */
+	public CompletableFuture<?> signInAgain(String id) {
+		Providers.Provider p = Providers.byId(id);
+		boolean google = Google.ID.equals(id);
+		String provider = google ? Google.PROVIDER : (p == null) ? id : p.name();
+		return begin(provider, progress -> host.again(id, progress), google ? this::openGoogleSetup : null);
+	}
+
+	private void openGoogleSetup() {
+		googleSetup = true;
+		signInFailed = null;
+		rebuild();
+	}
+
+	private CompletableFuture<?> begin(String provider, Function<Consumer<SignIn.Progress>, SignedInServers.Connecting> start) {
+		return begin(provider, start, null);
+	}
+
+	/**
+	 * Starts a sign-in off the event thread through {@code start}, shows its
+	 * progress, and when it ends shows what was added and why anything wasn't.
+	 * When {@code start} can't sign in, runs {@code otherwise} (the Google
+	 * setup), or says sign-in isn't available. Completes once it has started.
+	 */
+	private CompletableFuture<?> begin(String provider, Function<Consumer<SignIn.Progress>, SignedInServers.Connecting> start,
+		Runnable otherwise) {
+		if (signing != null) {
+			setNote("Finish signing in to " + signing.provider() + " first, or cancel it.", true);
+			return CompletableFuture.completedFuture(null);
+		}
+		Object key = new Object();
+		signing = new Signing(key, provider, null, null);
+		signInFailed = null;
+		failed = null;
+		clearNote();
+		rebuild();
+		Consumer<SignIn.Progress> progress = pr -> SwingUtilities.invokeLater(() -> {
+			if (signing != null && signing.key() == key) {
+				signing = new Signing(key, provider, pr, signing.connecting());
+				rebuild();
+			}
+		});
+		return run(() -> start.apply(progress), c -> {
+			if (signing == null || signing.key() != key) {
+				if (c != null) c.cancel();
+				return;
+			}
+			if (c == null) {
+				signing = null;
+				if (otherwise != null) otherwise.run();
+				else {
+					rebuild();
+					setNote("Sign-in isn't available until your Home is running.", true);
+				}
+				return;
+			}
+			signing = new Signing(key, provider, signing.progress(), c);
+			c.added().whenComplete((added, err) -> SwingUtilities.invokeLater(() -> finished(key, provider, added, err)));
+		});
+	}
+
+	private void finished(Object key, String provider, SignedInServers.Added added, Throwable err) {
+		if (signing == null || signing.key() != key) return;
+		signing = null;
+		if (err != null) {
+			Throwable e = (err instanceof java.util.concurrent.CompletionException && err.getCause() != null) ? err.getCause() : err;
+			if (e instanceof SignInException x && x.failure() == SignInException.Failure.CANCELLED) {
+				setNote("Signing in to " + provider + " stopped. Nothing was saved.", false);
+			} else {
+				if (e instanceof SignedInServers.NotAdded n) signInFailed = new SignInFailed(provider, false, null, n.failed());
+				else if (e instanceof SignInException x) {
+					signInFailed = new SignInFailed(provider, false, SignInException.words(x.failure(), provider), Map.of());
+				} else {
+					String why = (e instanceof IllegalStateException && e.getMessage() != null) ? e.getMessage() : "Something went wrong.";
+					signInFailed = new SignInFailed(provider, false, why, Map.of());
+				}
+				setNote("Nothing was added.", true);
+			}
+		} else {
+			if (!added.failed().isEmpty()) signInFailed = new SignInFailed(provider, true, null, added.failed());
+			String words = "Signed in to " + provider + ". Added " + String.join(", ", added.added()) + "."
+				+ (added.removed().isEmpty() ? ""
+					: " Removed " + String.join(", ", added.removed()) + ", which you didn't choose this time.");
+			setNote(words, !added.failed().isEmpty());
+		}
+		reload();
+	}
+
+	private void cancelSigning() {
+		Signing s = signing;
+		if (s == null) return;
+		if (s.connecting() != null) {
+			s.connecting().cancel();
+		} else {
+			signing = null;
+			rebuild();
+		}
+	}
+
+	private void openSignOut(SignIn.Status st) {
+		String provider = (st.provider() == null) ? "this connection" : st.provider();
+		List<String> names = new ArrayList<>();
+		for (McpServer s : servers) if (s.secret() != null && st.bearerSecrets().contains(s.secret())) names.add(label(s));
+		if (confirmSignOut.test(provider, names)) signOutNow(st.id(), provider);
+	}
+
+	/** Signs {@code id} out: for the dialog and tests. */
+	CompletableFuture<?> signOutNow(String id, String provider) {
+		return run(() -> host.signOut(id), out -> {
+			setNote(out ? "Signed out of " + provider + ". Its servers and tokens are gone." : "That wasn't signed in.", false);
 			reload();
 		});
 	}
@@ -805,6 +1187,30 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	void show(List<McpServer> list, boolean wide) {
 		servers = list;
 		unrestricted = wide;
+		rebuild();
+	}
+
+	/** Shows {@code servers} and the sign-ins {@code ins} as read, for captures. */
+	void show(List<McpServer> list, List<SignIn.Status> ins, boolean wide) {
+		signIns = ins;
+		show(list, wide);
+	}
+
+	/** Shows a sign-in under way, for captures. */
+	void showSigning(String provider, SignIn.Progress progress) {
+		signing = (provider == null) ? null : new Signing(new Object(), provider, progress, null);
+		rebuild();
+	}
+
+	/** Shows Google's setup, for captures. */
+	void showGoogleSetup(boolean on) {
+		googleSetup = on;
+		rebuild();
+	}
+
+	/** Shows a sign-in that didn't add everything, for captures. */
+	void showSignInFailed(String provider, boolean signedIn, String problem, Map<String, String> reasons) {
+		signInFailed = new SignInFailed(provider, signedIn, problem, reasons);
 		rebuild();
 	}
 

@@ -386,11 +386,12 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
 - A browser sign-in ([CONNECTIONS.md](CONNECTIONS.md#signing-in)) keeps
   two things in the owner's encrypted venue secret store, written through
   the store directly and not through an operation. The access token goes in
-  the server's bearer secret (`MCP_<NAME>`), the only one the assistant is
-  given use of. Everything else (the refresh token, the client secret, the
-  sign-in, token and revocation addresses, and the scopes) is sealed
-  together in `OAUTH_<ID>`, which no agent is granted and which an agent
-  can't point elsewhere. A renewed refresh token is saved before the new
+  the server's bearer secret (`MCP_<NAME>`), which Tau's own MCP servers
+  operations read as the owner, sending it only to the address the owner's
+  record holds; no agent is granted it or that address. Everything else (the
+  refresh token, the client secret, the sign-in, token and revocation
+  addresses, and the scopes) is sealed together in `OAUTH_<ID>`, which no
+  agent is granted and which an agent can't point elsewhere. A renewed refresh token is saved before the new
   access token. Tokens never appear in logs, job records or diagnostics;
   `KeyShapes` masks Google's client secret, access token and refresh token
   shapes. The listener for the browser's answer binds only `127.0.0.1`,

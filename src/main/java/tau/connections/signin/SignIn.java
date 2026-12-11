@@ -35,10 +35,10 @@ import tau.connections.signin.SignInException.Failure;
  * It trades the code for tokens over Tau's own HTTP, never as a venue job.
  * The refresh token, the client and the addresses are sealed together in the
  * owner's secret store ({@link Sealed}); the access token goes into each of
- * the caller's bearer secrets, which is the only thing the server's
- * registration and the assistant's grant name. The caller grants
- * {@code secret/use} on the bearer secrets, bound to the server's address;
- * nothing is ever granted on the sealed record.</p>
+ * the caller's bearer secrets, which is the only thing the caller's record
+ * of the server names. No agent is granted either: Tau's own MCP servers
+ * operations read the bearer secret as the owner on every call
+ * ({@link SignedInServers}).</p>
  *
  * <p>While a connection is signed in, Tau refreshes its token a little before
  * it expires (with jitter), after the computer wakes from sleep, and at once
@@ -514,6 +514,28 @@ public final class SignIn implements AutoCloseable {
 	public Status status(String id) {
 		Sealed s = read(id);
 		return (s == null) ? Status.none(id) : status(s);
+	}
+
+	/**
+	 * The owner's own client for {@code id} (Google's, say), to sign in again
+	 * with; null when Tau registered itself or there is no sign-in. Never on
+	 * screen: the secret goes straight back into a sign-in.
+	 */
+	public ClientConfig ownClient(String id) {
+		Sealed s = read(id);
+		return (s == null || s.registered()) ? null : new ClientConfig(s.clientId(), s.clientSecret());
+	}
+
+	/** The scopes {@code id} was signed in with; empty when there is no sign-in. */
+	public List<String> scopes(String id) {
+		Sealed s = read(id);
+		return (s == null || s.scopes() == null) ? List.of() : List.copyOf(s.scopes());
+	}
+
+	/** The connection whose access token is kept in {@code bearerSecret}, or null. */
+	public String connectionFor(String bearerSecret) {
+		for (Status s : all()) if (s.bearerSecrets().contains(bearerSecret)) return s.id();
+		return null;
 	}
 
 	/** Every signed-in connection, in the order the store lists them. */

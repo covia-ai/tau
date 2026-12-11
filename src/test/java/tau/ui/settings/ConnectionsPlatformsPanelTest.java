@@ -90,8 +90,8 @@ class ConnectionsPlatformsPanelTest {
 		assertEquals(popular, shown.subList(0, popular.size()), "the most used come first");
 		assertEquals("Connect…", panel.primaryFor("github").getText());
 		assertNull(panel.chipFor("github"));
-		assertEquals("Coming soon", panel.chipFor("gmail"));
-		assertNull(panel.primaryFor("gmail"), "a sign-in platform has nothing to press yet");
+		assertNull(panel.chipFor("gmail"));
+		assertEquals("Sign in…", panel.primaryFor("gmail").getText(), "a sign-in platform leads to the MCP servers tab");
 		assertTrue(panel.allText().contains("Connect the tools you already use"));
 	}
 

@@ -17,7 +17,7 @@ import convex.core.util.JSON;
  * because the workspace is something an agent can write; if one could move
  * the token endpoint, the next refresh would post the refresh token and the
  * client secret wherever it pointed. The access token itself is not here:
- * it is in the bearer secrets the server's registration names.
+ * it is in the bearer secrets the MCP servers tab's record names.
  *
  * <p>{@code toString} names no secret.</p>
  */

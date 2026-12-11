@@ -118,10 +118,25 @@ public final class Google {
 	}
 
 	/** The MCP servers for {@code services}, in order, each with its own bearer secret. */
-	public static List<McpServers.Server> servers(Set<Service> services) {
-		List<McpServers.Server> out = new ArrayList<>();
-		for (Service s : Service.values()) if (services.contains(s)) out.add(new McpServers.Server(s.server, s.url, s.bearerSecret()));
+	public static List<SignedInServers.Server> servers(Set<Service> services) {
+		List<SignedInServers.Server> out = new ArrayList<>();
+		for (Service s : Service.values()) {
+			if (services.contains(s)) out.add(new SignedInServers.Server(s.server, s.title, s.url, s.bearerSecret()));
+		}
 		return out;
+	}
+
+	/** The services whose bearer secrets are among {@code bearerSecrets}: what an earlier sign-in chose. */
+	public static Set<Service> services(List<String> bearerSecrets) {
+		Set<Service> out = java.util.EnumSet.noneOf(Service.class);
+		for (Service s : Service.values()) if (bearerSecrets.contains(s.bearerSecret())) out.add(s);
+		return out;
+	}
+
+	/** Whether {@code scopes} include any that send, create or change: what an earlier sign-in allowed. */
+	public static boolean allowsChanges(List<String> scopes) {
+		for (Service s : Service.values()) for (String w : s.writeScopes) if (scopes.contains(w)) return true;
+		return false;
 	}
 
 	/** The scopes for {@code services}: read-only unless {@code allowChanges}. */

@@ -35,7 +35,10 @@ import covia.venue.RequestContext;
  * with the owner's authority to that address, so each token goes to its own
  * server and agents need no grant on the token or the address. The caller's
  * own authority must reach the operation. The call itself goes through the
- * venue's own MCP client.</p>
+ * venue's own MCP client, with the token read again from the secret store on
+ * every call, so a token a browser sign-in renewed is used from the next
+ * call; a 401 asks the {@link Renewer} to renew it at once and tries once
+ * more.</p>
  */
 public final class McpServersAdapter extends AAdapter {
 
@@ -58,6 +61,22 @@ public final class McpServersAdapter extends AAdapter {
 	private static final AString K_SERVER = Strings.intern("server"), K_TOOL = Strings.intern("tool"),
 		K_ARGUMENTS = Strings.intern("arguments");
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(McpServersAdapter.class);
+
+	/**
+	 * Renews the token in a secret when its server refused it (HTTP 401): the
+	 * browser sign-in that keeps it fresh, if there is one. Blocks, with a
+	 * bound; true when a new token may be there to try once more.
+	 */
+	public interface Renewer {
+		boolean renew(AString owner, String secret);
+	}
+
+	private volatile Renewer renewer;
+
+	/** Sets who renews a refused token, or none; the app sets the sign-in's once the owner's store is open. */
+	public void renewWith(Renewer r) {
+		renewer = r;
+	}
 
 	@Override
 	public String getName() {
@@ -191,7 +210,18 @@ public final class McpServersAdapter extends AAdapter {
 		MCPAdapter mcp = (MCPAdapter) engine.getAdapter("mcp");
 		long started = System.nanoTime();
 		try {
-			ACell result = mcp.callMCPTool(as, Strings.create(url), tool, args, token);
+			ACell result;
+			try {
+				result = mcp.callMCPTool(as, Strings.create(url), tool, args, token);
+			} catch (RuntimeException e) {
+				// A token the server refused, kept fresh by a sign-in: renew it, then try once more with the new one.
+				Renewer r = renewer;
+				if (s.secret() == null || r == null || !unauthorised(e) || !r.renew(owner, s.secret())) throw e;
+				String fresh = engine.resolveSecret("s/" + s.secret(), as, url);
+				if (fresh == null || fresh.equals(token)) throw e;
+				log.info("mcp-servers:{}/{} renewed its token after a 401; trying once more", name, tool);
+				result = mcp.callMCPTool(as, Strings.create(url), tool, args, fresh);
+			}
 			log.info("mcp-servers:{}/{} ok in {} ms", name, tool, (System.nanoTime() - started) / 1_000_000);
 			AMap<AString, ACell> out = Maps.of("server", name, "tool", tool, "from", "the MCP server " + s.host(),
 				"notice", NOTICE);
@@ -200,6 +230,16 @@ public final class McpServersAdapter extends AAdapter {
 			log.info("mcp-servers:{}/{} failed in {} ms", name, tool, (System.nanoTime() - started) / 1_000_000);
 			throw e;
 		}
+	}
+
+	/** Whether {@code e} is the server refusing the token with HTTP 401, from the MCP client's own exception, not its words. */
+	static boolean unauthorised(Throwable e) {
+		for (Throwable t = e; t != null; t = (t.getCause() == t) ? null : t.getCause()) {
+			if (t instanceof io.modelcontextprotocol.client.transport.McpHttpClientTransportAuthorizationException a) {
+				return a.getResponseInfo() != null && a.getResponseInfo().statusCode() == 401;
+			}
+		}
+		return false;
 	}
 
 	private static String text(ACell c) {

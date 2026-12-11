@@ -317,4 +317,77 @@ class McpServersTest {
 		assertFalse(r.server().tool("list_issues").on());
 		assertTrue(r.server().tool("frobnicate").on());
 	}
+
+	@Test
+	void aSignedInServerStartsWithTheSameSwitchesAndLeavesOnlyBySigningOut() throws Exception {
+		Owner o = owner("mcp-signed-in");
+		McpServers tab = new McpServers(McpServers.Access.of(() -> venue, o.did()::toString, o.unrestricted()::get),
+			secret -> secret.equals("MCP_SIGNED"));
+		venue.secrets(o.did().toString(), true).store("MCP_SIGNED", "signed-in-token-1", venue.secretKey());
+		McpServers.Outcome out = tab.addSignedIn("signed", "Signed", server.url(), "MCP_SIGNED");
+		assertTrue(out.ok(), String.valueOf(out));
+		McpServer s = tab.get("signed");
+		assertEquals("MCP_SIGNED", s.secret());
+		assertTrue(s.tool("list_issues").on());
+		assertTrue(s.tool("search_code").on());
+		assertFalse(s.tool("delete_repo").on(), "changes start off, as for a pasted token");
+		assertFalse(s.tool("frobnicate").on());
+		assertTrue(tab.signedIn(s));
+
+		// Signing in again refreshes it and keeps the owner's switches.
+		tab.setTool("signed", "list_issues", false);
+		assertTrue(tab.addSignedIn("signed", "Signed", server.url(), "MCP_SIGNED").ok());
+		assertFalse(tab.get("signed").tool("list_issues").on());
+
+		// Neither replaced nor removed by hand; a server of that name with another secret is never taken over.
+		assertEquals(McpServers.SIGNED_IN, tab.replaceToken("signed", "pasted").problem());
+		assertFalse(tab.remove("signed"));
+		assertNotNull(tab.get("signed"));
+		assertTrue(o.servers().add("Pasted", server.url(), TOKEN).ok());
+		assertNotNull(tab.addSignedIn("pasted", "Pasted", server.url(), "MCP_SIGNED").problem());
+		assertEquals("MCP_PASTED", tab.get("pasted").secret());
+
+		o.unrestricted().set(true);
+		assertEquals(McpServers.UNRESTRICTED, tab.signInRefusal());
+		o.unrestricted().set(false);
+		assertNull(tab.signInRefusal());
+
+		tab.forget("signed");
+		assertNull(tab.get("signed"));
+	}
+
+	@Test
+	void aRefusedTokenIsRenewedAndTriedOnceMore() throws Exception {
+		Owner o = owner("mcp-renew");
+		AString did = o.did();
+		McpServersAdapter adapter = venue.mcpServers();
+		java.util.concurrent.atomic.AtomicInteger renewals = new java.util.concurrent.atomic.AtomicInteger();
+		try (McpStub st = new McpStub(McpStub.standardTools())) {
+			assertTrue(o.servers().add("Renewing", st.url(), "renew-token-1").ok());
+			st.requiredBearer = "renew-token-2";
+			adapter.renewWith((who, secret) -> {
+				if (!who.equals(did) || !secret.equals("MCP_RENEWING")) return false;
+				int n = renewals.incrementAndGet();
+				venue.secrets(did.toString(), true).store(secret, "renew-token-" + (n + 1), venue.secretKey());
+				return true;
+			});
+			ACell got = call(o, Maps.of("server", "renewing", "tool", "list_issues"));
+			assertEquals("ran list_issues", RT.getIn(got, "result").toString());
+			assertEquals(1, renewals.get(), "one renewal for the 401");
+			assertTrue(st.gotBearer("renew-token-2"), "the retry carried the renewed token");
+
+			// Refused again after the renewal: one retry only, then the call fails.
+			st.requiredBearer = "never";
+			assertThrows(Exception.class, () -> call(o, Maps.of("server", "renewing", "tool", "list_issues")));
+			assertEquals(2, renewals.get(), "renewed once for that call, not in a loop");
+
+			// A refusal that isn't a 401 renews nothing.
+			st.requiredBearer = null;
+			st.mode = McpStub.Mode.REFUSE_403;
+			assertThrows(Exception.class, () -> call(o, Maps.of("server", "renewing", "tool", "list_issues")));
+			assertEquals(2, renewals.get());
+		} finally {
+			adapter.renewWith(null);
+		}
+	}
 }

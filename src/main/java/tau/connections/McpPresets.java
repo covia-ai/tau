@@ -3,11 +3,11 @@ package tau.connections;
 import java.util.List;
 
 /**
- * Well-known remote MCP servers the MCP servers tab offers in one click
- * (docs/CONNECTIONS.md, "Presets"). Each address and how it signs in was
- * checked against the vendor's own documentation when it was added. A
- * preset that works with a pasted token (or none) fills in the Add form; one
- * that needs a browser sign-in shows as coming soon, never half-working.
+ * Well-known remote MCP servers that work with a pasted token (or none),
+ * which the MCP servers tab offers to fill in the Add form
+ * (docs/CONNECTIONS.md, "MCP servers"). Each address and how it signs in was
+ * checked against the vendor's own documentation when it was added. Servers
+ * that sign in through the browser are {@link tau.connections.signin.Providers}.
  */
 public final class McpPresets {
 
@@ -19,9 +19,7 @@ public final class McpPresets {
 		/** No token needed; a token adds more. */
 		OPTIONAL_TOKEN,
 		/** A token pasted once. */
-		TOKEN,
-		/** A browser sign-in, which Tau will do itself later. */
-		SIGN_IN
+		TOKEN
 	}
 
 	/** One preset: its label, the name it is added under, its address, how it signs in, and where the token comes from. */
@@ -29,7 +27,7 @@ public final class McpPresets {
 			String tokenUrl) {
 	}
 
-	/** Every preset, those that work today first. */
+	/** Every preset. */
 	public static final List<Preset> ALL = List.of(
 		new Preset("GitHub", "github", "https://api.githubcopilot.com/mcp/", Auth.TOKEN,
 			"Repositories, issues and pull requests.",
@@ -50,17 +48,7 @@ public final class McpPresets {
 		new Preset("Supabase", "supabase", "https://mcp.supabase.com/mcp", Auth.TOKEN,
 			"Your Supabase projects and databases.",
 			"A personal access token, from your account's Access Tokens page.",
-			"https://supabase.com/dashboard/account/tokens"),
-		new Preset("Notion", "notion", "https://mcp.notion.com/mcp", Auth.SIGN_IN,
-			"Pages and databases.", null, null),
-		new Preset("Sentry", "sentry", "https://mcp.sentry.dev/mcp", Auth.SIGN_IN,
-			"Issues, errors and releases.", null, null),
-		new Preset("Atlassian", "atlassian", "https://mcp.atlassian.com/v2/mcp", Auth.SIGN_IN,
-			"Jira and Confluence.", null, null),
-		new Preset("Vercel", "vercel", "https://mcp.vercel.com", Auth.SIGN_IN,
-			"Projects and deployments.", null, null),
-		new Preset("Asana", "asana", "https://mcp.asana.com/v2/mcp", Auth.SIGN_IN,
-			"Tasks and projects.", null, null));
+			"https://supabase.com/dashboard/account/tokens"));
 
 	/** The preset added under {@code name}, or null. */
 	public static Preset byName(String name) {

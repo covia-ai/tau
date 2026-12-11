@@ -97,6 +97,8 @@ public final class Tau {
 	private final StartAtSignIn signIn;
 	private final Prefs prefs;
 	private volatile EmbeddedVenue venue;
+	/** Browser sign-ins for the running venue: kept fresh, renewed on a 401, a notice when one lapses. Null until it is up. */
+	private volatile tau.connections.signin.SignInKeeper connectionSignIns;
 	/** The disk the running venue's store takes; null until it is up, or for a store that is not a file. */
 	private volatile StoreSpace storeSpace;
 	private volatile ChatSession chat;
@@ -2070,7 +2072,10 @@ public final class Tau {
 	public tau.connections.McpServers mcpServers() {
 		return new tau.connections.McpServers(tau.connections.McpServers.Access.of(() -> venue,
 			() -> { EmbeddedVenue v = venue; return (v == null || actingAsOperator) ? null : secretsDID(v); },
-			this::assistantUnrestricted));
+			this::assistantUnrestricted), secret -> {
+				tau.connections.signin.SignInKeeper k = connectionSignIns;
+				return k != null && k.signedIn(secret);
+			});
 	}
 
 	/** Platform {@code p}'s record, or null when there is none or it can't be read. Blocks. */
@@ -2485,7 +2490,44 @@ public final class Tau {
 		// The Claude Code projects are the owner's to use, Tau's own source among them.
 		ClaudeCode.own(v, bound.did(), config.home());
 		renewToolToken(); // unlocked again: local tools need not wait for the hour
+		resumeSignIns(v);
 		return bound;
+	}
+
+	/**
+	 * Starts keeping the owner's browser sign-ins fresh on {@code v}, once per
+	 * venue launch, and schedules each one's next refresh now that the owner's
+	 * store is open (docs/CONNECTIONS.md, "Signing in"). A lapse raises one
+	 * Inbox notice whose yes opens that sign-in in Settings.
+	 */
+	private void resumeSignIns(EmbeddedVenue v) {
+		tau.connections.signin.SignInKeeper k;
+		synchronized (this) {
+			k = connectionSignIns;
+			if (k == null) {
+				k = tau.connections.signin.SignInKeeper.start(v, () -> ownerDID(v),
+					id -> SwingUtilities.invokeLater(() -> window.openMcpSignIn(id)));
+				connectionSignIns = k;
+			}
+		}
+		k.resume();
+	}
+
+	/** The named owner's DID on {@code v}, or null while locked or before the identity is known. */
+	private String ownerDID(EmbeddedVenue v) {
+		Identity id = identity;
+		return (locked || id == null || venue != v) ? null : id.userDID(v.did());
+	}
+
+	/** The running venue's sign-ins, started on first use (a first run names its owner after launch); null before it is up. */
+	public tau.connections.signin.SignIn connectionSignIn() {
+		tau.connections.signin.SignInKeeper k = connectionSignIns;
+		EmbeddedVenue v = venue;
+		if (k == null && v != null && ownerDID(v) != null) {
+			resumeSignIns(v);
+			k = connectionSignIns;
+		}
+		return (k == null) ? null : k.signIn();
 	}
 
 	/** Starts the first chat exactly once, whichever of name/venue arrives last. */
@@ -3979,6 +4021,9 @@ public final class Tau {
 				Thread.currentThread().interrupt();
 			}
 		}
+		tau.connections.signin.SignInKeeper k = connectionSignIns;
+		connectionSignIns = null;
+		if (k != null) k.close();
 		EmbeddedVenue v = venue;
 		if (v == null) return;
 		try {

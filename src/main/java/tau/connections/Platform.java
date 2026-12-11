@@ -30,7 +30,7 @@ public record Platform(String id, String name, String group, Route route, String
 	public enum Route {
 		/** Paste a token (or a key and its parts) into the card's Connect dialog. */
 		TOKEN,
-		/** A browser sign-in Tau will do itself; not built yet, so the card says Coming soon. */
+		/** A browser sign-in, done on the MCP servers tab; the card leads there. */
 		SIGN_IN,
 		/** Set up on a tab of its own (Discord); the card opens that tab. */
 		TAB

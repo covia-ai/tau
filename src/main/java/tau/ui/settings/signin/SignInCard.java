@@ -58,9 +58,9 @@ public final class SignInCard extends JPanel {
 			text.add(line, "growx, wmin 0, w 10::, gaptop 2");
 		}
 		if (status.state() != SignIn.State.NOT_CONNECTED) {
-			JComponent out = Buttons.link("Sign out…", actions::signOut);
+			JComponent out = Buttons.inlineLink("Sign out…", actions::signOut);
 			out.getAccessibleContext().setAccessibleName("Sign out of " + name);
-			text.add(out, "gaptop 2, growx 0, wmin pref, " + flush(out));
+			text.add(out, "gaptop 2, growx 0, w " + (out.getPreferredSize().width + 4) + "!, " + flush(out));
 		}
 		add(text, "growx, wmin 0");
 
@@ -77,9 +77,9 @@ public final class SignInCard extends JPanel {
 		getAccessibleContext().setAccessibleName(name + ", " + ((chip == null) ? "not signed in" : chip.getText()));
 	}
 
-	/** A link sits at the start of the text column, as the Platforms tab places its links. */
+	/** A link sits at the start of the text column, its words in line with the text above, as on the Platforms tab. */
 	static String flush(JComponent link) {
-		return "alignx left";
+		return "alignx left, " + Buttons.flush(link);
 	}
 
 	/** The chip for {@code state}: none before a sign-in. */

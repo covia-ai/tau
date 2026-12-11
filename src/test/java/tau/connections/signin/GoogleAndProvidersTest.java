@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -37,7 +36,6 @@ class GoogleAndProvidersTest {
 	StubProvider stub;
 	SignInFlowTest.MapSecrets secrets;
 	SignIn signIn;
-	final List<String[]> added = new CopyOnWriteArrayList<>();
 
 	@BeforeEach
 	void up() throws Exception {
@@ -91,13 +89,11 @@ class GoogleAndProvidersTest {
 
 	@Test
 	void oneGoogleSignInAddsAServerPerServiceThroughTheSeam() throws Exception {
-		McpServers servers = (name, url, bearer) -> {
-			added.add(new String[] { name, url, bearer });
-			return null;
-		};
+		FakeServers servers = new FakeServers();
 		SignIn.Request g = atStub(Google.request(CLIENT, SECRET, EnumSet.allOf(Google.Service.class), false));
-		McpServers.Connecting c = McpServers.signInAndAdd(signIn, servers, g, Google.servers(EnumSet.allOf(Google.Service.class)), null);
-		assertEquals(List.of("gmail", "google-calendar", "google-drive"), c.added().get(10, TimeUnit.SECONDS));
+		SignedInServers.Connecting c = SignedInServers.signInAndAdd(signIn, servers, g, Google.servers(EnumSet.allOf(Google.Service.class)),
+			null);
+		assertEquals(List.of("gmail", "google-calendar", "google-drive"), c.added().get(10, TimeUnit.SECONDS).added());
 
 		assertEquals(SECRET, stub.tokenRequests.get(0).get("client_secret"));
 		assertEquals("consent", stub.authorizeRequests.get(0).get("prompt"));
@@ -107,28 +103,28 @@ class GoogleAndProvidersTest {
 		assertNotNull(token);
 		assertEquals(token, secrets.get("MCP_GOOGLE_CALENDAR"));
 		assertEquals(token, secrets.get("MCP_GOOGLE_DRIVE"));
-		assertEquals(List.of("gmail", "google-calendar", "google-drive"), added.stream().map(x -> x[0]).toList());
-		assertEquals("https://gmailmcp.googleapis.com/mcp/v1", added.get(0)[1]);
-		assertEquals("MCP_GOOGLE_DRIVE", added.get(2)[2]);
+		assertEquals(List.of("gmail", "google-calendar", "google-drive"), servers.added.stream().map(x -> x[0]).toList());
+		assertEquals("https://gmailmcp.googleapis.com/mcp/v1", servers.added.get(0)[1]);
+		assertEquals("MCP_GOOGLE_DRIVE", servers.added.get(2)[2]);
+		assertEquals("Gmail", servers.added.get(0)[3]);
 	}
 
 	@Test
 	void aProviderWhoseServerCannotBeAddedLeavesNothingBehind() throws Exception {
 		stub.dcr = true;
 		Providers.Provider p = new Providers.Provider("stub", "Stub", StubProvider.RESOURCE, Providers.Route.ONE_CLICK, null);
-		McpServers refusing = (name, url, bearer) -> "The server didn't list any tools.";
-		McpServers.Connecting c = McpServers.connect(signIn, refusing, p, null);
+		FakeServers servers = new FakeServers();
+		servers.answer = name -> "The server didn't list any tools.";
+		SignedInServers.Connecting c = SignedInServers.connect(signIn, servers, p, null);
 		ExecutionException e = assertThrows(ExecutionException.class, () -> c.added().get(10, TimeUnit.SECONDS));
-		assertInstanceOf(IllegalStateException.class, e.getCause());
+		SignedInServers.NotAdded n = assertInstanceOf(SignedInServers.NotAdded.class, e.getCause());
+		assertEquals("The server didn't list any tools.", n.failed().get("stub"));
 		assertTrue(secrets.map.isEmpty(), "signed out again: " + secrets.map.keySet());
 		assertEquals(1, stub.revoked.size());
 
-		McpServers taking = (name, url, bearer) -> {
-			added.add(new String[] { name, url, bearer });
-			return null;
-		};
-		assertEquals(List.of("stub"), McpServers.connect(signIn, taking, p, null).added().get(10, TimeUnit.SECONDS));
-		assertEquals("MCP_STUB", added.get(0)[2]);
+		servers.answer = name -> null;
+		assertEquals(List.of("stub"), SignedInServers.connect(signIn, servers, p, null).added().get(10, TimeUnit.SECONDS).added());
+		assertEquals("MCP_STUB", servers.added.get(0)[2]);
 		assertNotNull(secrets.get("MCP_STUB"));
 	}
 

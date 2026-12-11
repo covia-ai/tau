@@ -91,8 +91,15 @@ account name.
 ## Signing in
 
 Some services connect with a browser sign-in instead of a pasted token: their
-remote MCP servers, and Google Workspace. Tau runs the sign-in itself
-(`tau.connections.signin`), so no outside app or helper is involved.
+remote MCP servers, and Google Workspace. Each has a card under **Sign in** on
+the MCP servers tab (the Platforms tab's Google cards lead there). Tau runs
+the sign-in itself (`tau.connections.signin`), so no outside app or helper is
+involved.
+
+Before the browser opens, Tau refuses a sign-in that would overwrite
+something the owner already has (a server of the same name added with a
+pasted token, say), and any sign-in while the owner's assistant is
+Unrestricted, as it refuses to add a server with a token.
 
 1. Tau finds where to sign in. It asks the server for its protected resource
    metadata (RFC 9728), then the sign-in server's own metadata (RFC 8414),
@@ -107,20 +114,36 @@ remote MCP servers, and Google Workspace. Tau runs the sign-in itself
    the listener closes after five minutes if nothing comes. If Tau can't
    open the browser, it shows the address to copy.
 4. It exchanges the code for tokens, stores them (see
-   [SECURITY.md](SECURITY.md#runtime-secret-handling)), and hands the server
-   to the MCP servers tab, which registers it with `auth: s/MCP_<NAME>` and
-   gives the assistant use of that one secret, bound to the server's address.
+   [SECURITY.md](SECURITY.md#runtime-secret-handling)), and hands each
+   server to the MCP servers tab, which tests it with the new token and
+   records it as one of the owner's servers, its token in `MCP_<NAME>`
+   ([MCP servers](#mcp-servers)). From there it is an ordinary server: its
+   tools start with the same switches as a server added with a token, and
+   agents reach it only through Tau's own two operations. No agent is
+   granted its token, its address or anything sign-in keeps.
+
+A signed-in server is renewed by signing in again, which keeps the owner's
+switches, and removed by *Sign out…*, which removes every server that
+sign-in kept; it has no *Replace token…* or *Remove…*. When some servers
+can't be added, the tab names each one with its own reason; a first sign-in
+where none could be added is signed out again, so nothing half-added stays.
+Signing in to Google again with fewer services removes the servers for the
+services dropped, with their switches and their tokens.
 
 Tau renews the access token on its own a few minutes before it ends (a tenth
 of its life, between one and five minutes, with up to 30 seconds of jitter),
-and when the computer wakes from sleep; a caller that sees a 401 can ask for a
-renewal at once (`SignIn.unauthorised`). The
-venue's MCP client reads the bearer secret on every call, so a renewed token
-is used from the next call with nothing re-registered. When the provider
-refuses the renewal (`invalid_grant`) or the client (`invalid_client`), the
-connection shows *Sign in again* and one notice goes to the Inbox; a network
-failure is tried again later instead. *Sign out* revokes the token at the
-provider (RFC 7009) where it can, then deletes what Tau stored.
+and when the computer wakes from sleep, starting from each launch and unlock
+(`SignInKeeper`). Tau's `v/ops/mcp-servers/call` reads the bearer secret
+from the owner's store on every call, so a renewed token is used from the
+next call with nothing recorded again; a call the server refuses with a 401
+asks for a renewal at once and is tried once more with the new token. When
+the provider refuses the renewal (`invalid_grant`) or the client
+(`invalid_client`), the connection shows *Sign in again* and one notice goes
+to the Inbox; answering yes opens the MCP servers tab and signs in again
+there (Google with the owner's stored client, the same services and the same
+choice of read only or changes). A network failure is tried again later
+instead. *Sign out* revokes the token at the provider (RFC 7009) where it
+can, then deletes what Tau stored and the servers it kept.
 
 The wording for a failed sign-in names what happened: the browser closed or
 the five minutes ran out, you chose not to allow it, the provider didn't
@@ -253,9 +276,10 @@ tests the server first ([Testing a server](#testing-a-server)); only when the
 test passes does it store the token, under `MCP_<NAME>` in the owner's
 encrypted secret store, and record the server. A failed add keeps nothing.
 While the owner's assistant is Unrestricted, a server with a token can't be
-added, as a platform can't be connected. *Presets* fill in the address of a
-well-known server that works with a pasted token (or none); servers that need
-a browser sign-in are listed as *Sign-in coming soon*.
+added, as a platform can't be connected. The presets under *With a token*
+fill in the address of a well-known server that works with a pasted token
+(or none); servers that sign in through the browser have cards under *Sign
+in* ([Signing in](#signing-in)).
 
 | Preset | Address | Signs in with |
 |---|---|---|
@@ -264,7 +288,9 @@ a browser sign-in are listed as *Sign-in coming soon*.
 | Hugging Face | `https://huggingface.co/mcp` | nothing, or an access token for more tools |
 | Cloudflare | `https://mcp.cloudflare.com/mcp` | an API token |
 | Supabase | `https://mcp.supabase.com/mcp` | a personal access token |
-| Notion, Sentry, Atlassian, Vercel, Asana | their own | a browser sign-in: coming soon |
+
+Linear and Cloudflare can be added either way, not both: each way uses the
+server name and secret the other would.
 
 **Tool switches.** Each server lists its tools with the server's own
 description, marked as the server's words, and a switch. A tool starts **on**
@@ -341,7 +367,10 @@ environment.
   links there.
 - Write access is whatever the token allows; there is no per-connection
   switch for write requests yet.
-- MCP servers that need a browser sign-in, and local (program) servers,
-  aren't supported yet. A server on this computer can be tested, but agents
-  reach it only when the venue allows local addresses.
+- Local (program) MCP servers aren't supported yet. A server on this
+  computer can be tested, but agents reach it only when the venue allows
+  local addresses.
+- When a sign-in adds some of its servers and not others, the token for one
+  not added stays in the owner's store, unused by any agent, until that
+  sign-in is signed out.
 - An MCP server's switches apply to all of the owner's agents alike.

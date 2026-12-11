@@ -25,11 +25,20 @@ import tau.connections.McpConfigImport;
 import tau.connections.McpProbe;
 import tau.connections.McpServer;
 import tau.connections.McpServers;
+import tau.connections.signin.Google;
+import tau.connections.signin.Providers;
+import tau.connections.signin.SignIn;
+import tau.connections.signin.SignInException;
+import tau.connections.signin.SignedInServers;
 import tau.ui.ReadsLook;
 
 /**
  * Settings → Connections → MCP servers: empty, it says what the tab is for
- * and lists the presets, sign-in ones as coming soon; a server shows its
+ * and lists the token presets and a sign-in card for each provider; a sign-in
+ * goes to the app, shows its progress and then each server that couldn't be
+ * added with its reason; a signed-in server is signed out rather than
+ * removed; Google's sign in again opens its setup when Tau can't reuse the
+ * owner's client; a server shows its
  * tools with switches that start where the server's hints put them, and a
  * switch goes to the app; a failed add says why and keeps nothing; the
  * server's own text is never rendered as markup; Remove needs the warning;
@@ -45,6 +54,10 @@ class ConnectionsMcpPanelTest {
 	private final List<String> calls = new ArrayList<>();
 	private McpProbe.Result answer = ok();
 	private boolean unrestricted;
+	private final List<SignIn.Status> signIns = new ArrayList<>();
+	private CompletableFuture<SignedInServers.Added> signedIn = new CompletableFuture<>();
+	private java.util.function.Consumer<SignIn.Progress> progress;
+	private boolean canAgain = true;
 
 	private static McpServer.Tool tool(String name, Boolean ro, Boolean destructive, String description) {
 		return new McpServer.Tool(name, null, description, ro, destructive,
@@ -91,7 +104,26 @@ class ConnectionsMcpPanelTest {
 			return servers.remove(name) != null;
 		}
 		public boolean assistantUnrestricted() { return unrestricted; }
+		public List<SignIn.Status> signIns() { return List.copyOf(signIns); }
+		public SignedInServers.Connecting connect(Providers.Provider p, java.util.function.Consumer<SignIn.Progress> pr) {
+			calls.add("connect " + p.id());
+			progress = pr;
+			return new SignedInServers.Connecting(null, signedIn);
+		}
+		public SignedInServers.Connecting again(String id, java.util.function.Consumer<SignIn.Progress> pr) {
+			calls.add("again " + id);
+			progress = pr;
+			return canAgain ? new SignedInServers.Connecting(null, signedIn) : null;
+		}
+		public boolean signOut(String id) {
+			calls.add("sign out " + id);
+			return signIns.removeIf(s -> s.id().equals(id));
+		}
 	};
+
+	private static SignIn.Status status(String id, String provider, SignIn.State state, String... bearers) {
+		return new SignIn.Status(id, provider, state, null, null, List.of(bearers), "https://mcp.example.com/mcp", 1L);
+	}
 
 	private static void await(CompletableFuture<?> f) throws Exception {
 		f.get(5, TimeUnit.SECONDS);
@@ -112,8 +144,89 @@ class ConnectionsMcpPanelTest {
 		String text = panel.allText();
 		assertTrue(text.contains("Add the MCP servers you use"));
 		assertTrue(text.contains("GitHub") && text.contains("Linear"));
-		assertTrue(text.contains("Sign-in coming soon"), "a server needing a browser sign-in can't be added yet");
 		assertFalse(text.contains("Your servers"));
+		for (Providers.Provider p : Providers.ALL) {
+			if (p.route() == Providers.Route.ONE_CLICK) assertNotNull(find(panel, "Sign in…", p.name()), p.name() + " has a card");
+		}
+		assertNotNull(find(panel, "Sign in…", "Google Workspace"));
+	}
+
+	@Test
+	void aSignInGoesToTheAppAndSaysWhyEachServerWasNotAdded() throws Exception {
+		ConnectionsMcpPanel panel = loaded();
+		Providers.Provider notion = Providers.byId("notion");
+		await(panel.startConnect(notion));
+		assertTrue(calls.contains("connect notion"), String.valueOf(calls));
+		progress.accept(new SignIn.Progress(SignIn.Phase.IN_BROWSER, java.net.URI.create("https://example.com/authorize"), false));
+		SwingUtilities.invokeAndWait(() -> { });
+		assertTrue(panel.allText().contains("https://example.com/authorize"), "the address to copy when no browser opened");
+		assertNotNull(find(panel, "Cancel"));
+
+		signedIn.completeExceptionally(new SignedInServers.NotAdded(Map.of("notion", "The token was refused (401).")));
+		SwingUtilities.invokeAndWait(() -> { });
+		await(panel.work());
+		String text = panel.allText();
+		assertTrue(text.contains("notion: The token was refused (401)."), text);
+		assertFalse(text.contains("https://example.com/authorize"), "no longer signing in");
+
+		// Signed in, but some servers weren't added: each reason shows.
+		signedIn = new CompletableFuture<>();
+		await(panel.signInAgain("notion"));
+		signedIn.complete(new SignedInServers.Added(List.of("gmail"),
+			Map.of("google-drive", "It took too long to answer.", "google-calendar", "The address answered, but not as an MCP server."),
+			List.of()));
+		SwingUtilities.invokeAndWait(() -> { });
+		await(panel.work());
+		text = panel.allText();
+		assertTrue(text.contains("google-drive: It took too long to answer."), text);
+		assertTrue(text.contains("google-calendar: The address answered, but not as an MCP server."), text);
+	}
+
+	@Test
+	void aCancelledOrRefusedSignInKeepsNothingShown() throws Exception {
+		ConnectionsMcpPanel panel = loaded();
+		await(panel.startConnect(Providers.byId("linear")));
+		signedIn.completeExceptionally(new SignInException(SignInException.Failure.ACCESS_DENIED));
+		SwingUtilities.invokeAndWait(() -> { });
+		await(panel.work());
+		assertTrue(panel.allText().contains(SignInException.words(SignInException.Failure.ACCESS_DENIED, "Linear")));
+	}
+
+	@Test
+	void aSignedInServerIsSignedOutNotRemoved() throws Exception {
+		servers.put("notion", new McpServer("notion", "Notion", "https://mcp.notion.com/mcp", "MCP_NOTION", "Notion", "1",
+			tools(), true, 1L));
+		signIns.add(status("notion", "Notion", SignIn.State.CONNECTED, "MCP_NOTION"));
+		ConnectionsMcpPanel panel = loaded();
+		assertNull(find(panel, "Remove…"), "a signed-in server has no Remove");
+		assertNull(find(panel, "Replace token…"));
+		assertNotNull(find(panel, "Sign out…"));
+		assertTrue(panel.switchFor("notion", "list_issues").isSelected(), "its tools have switches as any server's");
+		assertNull(find(panel, "Sign in…", "Notion"), "its card says signed in");
+
+		await(panel.signOutNow("notion", "Notion"));
+		assertTrue(calls.contains("sign out notion"), String.valueOf(calls));
+	}
+
+	@Test
+	void aLapsedSignInOffersSignInAgain() throws Exception {
+		signIns.add(status("linear", "Linear", SignIn.State.NEEDS_SIGN_IN, "MCP_LINEAR"));
+		ConnectionsMcpPanel panel = loaded();
+		JComponent again = find(panel, "Sign in again");
+		assertNotNull(again);
+		((javax.swing.AbstractButton) again).doClick();
+		await(panel.work());
+		assertTrue(calls.contains("again linear"), String.valueOf(calls));
+	}
+
+	@Test
+	void googleSignInAgainOpensTheSetupWhenTheClientCantBeReused() throws Exception {
+		canAgain = false;
+		ConnectionsMcpPanel panel = loaded();
+		await(panel.signInAgain(Google.ID));
+		SwingUtilities.invokeAndWait(() -> { });
+		assertTrue(calls.contains("again google"));
+		assertNotNull(find(panel, "Sign in with Google"), "the setup is open");
 	}
 
 	@Test
@@ -232,6 +345,15 @@ class ConnectionsMcpPanelTest {
 	private static JComponent find(Component root, String text) {
 		for (Component c : all(root)) {
 			if (c instanceof javax.swing.AbstractButton b && text.equals(b.getText())) return b;
+		}
+		return null;
+	}
+
+	/** The button reading {@code text} whose accessible name mentions {@code name}. */
+	private static JComponent find(Component root, String text, String name) {
+		for (Component c : all(root)) {
+			if (c instanceof javax.swing.AbstractButton b && text.equals(b.getText())
+				&& String.valueOf(b.getAccessibleContext().getAccessibleName()).contains(name)) return b;
 		}
 		return null;
 	}

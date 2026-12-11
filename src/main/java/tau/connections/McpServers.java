@@ -115,16 +115,40 @@ public final class McpServers {
 		+ "Switch it to the safer permissions before adding a server with a token.";
 	static final String NOT_READY = "Your Home isn't running yet. Nothing was saved; try again in a moment.";
 
+	/** Why a signed-in server's token isn't replaced or removed by hand. */
+	public static final String SIGNED_IN = "This server is signed in, so Tau keeps its token fresh. Sign in again to "
+		+ "renew it, or sign out to remove it.";
+
 	private final Access access;
 	private final McpProbe probe;
+	private final java.util.function.Predicate<String> signedIn;
 
 	public McpServers(Access access) {
-		this(access, McpProbe.STRICT);
+		this(access, McpProbe.STRICT, s -> false);
+	}
+
+	/**
+	 * The tab's actions, where {@code signedIn} says whether a secret's token
+	 * is one a browser sign-in keeps fresh (such a server is renewed by
+	 * signing in again and removed by signing out, never by hand).
+	 */
+	public McpServers(Access access, java.util.function.Predicate<String> signedIn) {
+		this(access, McpProbe.STRICT, signedIn);
 	}
 
 	McpServers(Access access, McpProbe probe) {
+		this(access, probe, s -> false);
+	}
+
+	McpServers(Access access, McpProbe probe, java.util.function.Predicate<String> signedIn) {
 		this.access = access;
 		this.probe = probe;
+		this.signedIn = (signedIn == null) ? s -> false : signedIn;
+	}
+
+	/** Whether {@code s}'s token is kept fresh by a browser sign-in. */
+	public boolean signedIn(McpServer s) {
+		return s != null && s.secret() != null && signedIn.test(s.secret());
 	}
 
 	/** The owner's servers, in name order; empty before the venue is up. */
@@ -224,6 +248,7 @@ public final class McpServers {
 		McpServersAdapter a = access.adapter();
 		McpServer s = get(name);
 		if (owner == null || a == null || s == null) return new Outcome(null, null, "That server isn't added.");
+		if (signedIn(s)) return new Outcome(s, null, SIGNED_IN);
 		if (token == null || token.isBlank()) return new Outcome(s, null, "Paste the new token.");
 		if (access.assistantUnrestricted()) return new Outcome(s, null, UNRESTRICTED);
 		McpProbe.Result r = probe.run(s.url(), token.strip());
@@ -236,16 +261,72 @@ public final class McpServers {
 		return new Outcome(next, r, null);
 	}
 
-	/** Removes server {@code name}: its record, so no agent can use its tools, and its token. True when it was there. */
+	/**
+	 * Removes server {@code name}: its record, so no agent can use its tools,
+	 * and its token. True when it was there. A signed-in server is not removed
+	 * here: signing out removes it, so its sign-in can't write the token again.
+	 */
 	public boolean remove(String name) {
 		AString owner = access.owner();
 		McpServersAdapter a = access.adapter();
 		McpServer s = get(name);
-		if (owner == null || a == null || s == null) return false;
+		if (owner == null || a == null || s == null || signedIn(s)) return false;
 		a.delete(owner, name);
 		access.deleteSecret(McpServer.secretName(name));
 		if (s.secret() != null && !s.secret().equals(McpServer.secretName(name))) access.deleteSecret(s.secret());
 		return true;
+	}
+
+	/** Why no browser sign-in may start now, or null: as for adding a server with a token. */
+	public String signInRefusal() {
+		if (access.owner() == null || access.adapter() == null) return NOT_READY;
+		return access.assistantUnrestricted() ? UNRESTRICTED : null;
+	}
+
+	/**
+	 * Records the signed-in server {@code name} at {@code url}, whose token a
+	 * browser sign-in has just put in {@code bearerSecret}, once a Test with
+	 * that token passes. Signing in again refreshes the server already there,
+	 * keeping the owner's switches; a server of that name with another secret
+	 * is never replaced. Tools start as they do for a server added with a
+	 * pasted token. Nothing is recorded when the Test fails.
+	 */
+	public Outcome addSignedIn(String name, String label, String url, String bearerSecret) {
+		AString owner = access.owner();
+		McpServersAdapter a = access.adapter();
+		if (owner == null || a == null) return new Outcome(null, null, NOT_READY);
+		if (!McpServer.validName(name)) return new Outcome(null, null, "Give the server a name with letters or digits.");
+		String checked;
+		try {
+			checked = McpServer.checkUrl(url);
+		} catch (IllegalArgumentException e) {
+			return new Outcome(null, null, e.getMessage());
+		}
+		McpServer before = get(name);
+		if (before != null && !bearerSecret.equals(before.secret())) {
+			return new Outcome(null, null, "You already have a server called " + name + ". Remove it first to sign in instead.");
+		}
+		if (access.assistantUnrestricted()) return new Outcome(null, null, UNRESTRICTED);
+		String token = access.readSecret(bearerSecret);
+		if (token == null) return new Outcome(null, null, "The sign-in left no token for it. Sign in again.");
+		McpProbe.Result r = probe.run(checked, token);
+		if (!r.ok()) return new Outcome(null, r, null);
+		McpServer s = new McpServer(name, McpServer.clean(label, 40), checked, bearerSecret, r.serverName(), r.serverVersion(),
+			McpServer.merge((before == null) ? List.of() : before.tools(), r.tools()), true, System.currentTimeMillis());
+		a.save(owner, s);
+		return new Outcome(s, r, null);
+	}
+
+	/**
+	 * Forgets server {@code name}'s record and switches, whether or not it is
+	 * signed in: for signing out and for a service dropped on signing in
+	 * again. Its token is sign-in's, which deletes it.
+	 */
+	public void forget(String name) {
+		AString owner = access.owner();
+		McpServersAdapter a = access.adapter();
+		if (owner == null || a == null || !McpServer.validName(name)) return;
+		a.delete(owner, name);
 	}
 
 	/** Adds each addable entry of an import, in order; one outcome per entry tried. */
