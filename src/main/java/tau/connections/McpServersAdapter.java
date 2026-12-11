@@ -35,10 +35,17 @@ import covia.venue.RequestContext;
  * with the owner's authority to that address, so each token goes to its own
  * server and agents need no grant on the token or the address. The caller's
  * own authority must reach the operation. The call itself goes through the
- * venue's own MCP client, with the token read again from the secret store on
- * every call, so a token a browser sign-in renewed is used from the next
- * call; a 401 asks the {@link Renewer} to renew it at once and tries once
- * more.</p>
+ * venue's own MCP client, with the token read again on every call, so a
+ * token a browser sign-in renewed is used from the next call; a 401 asks the
+ * {@link Renewer} to renew it at once and tries once more.</p>
+ *
+ * <p>Each server's token, and each browser sign-in's sealed record, is kept
+ * here too, sealed under a key of this adapter's own ({@link #TOKEN_LABEL}),
+ * never in the owner's secret store. An agent made Unrestricted holds
+ * {@code secret/use} on every secret in that store, at any address, so a
+ * token kept there could be sent anywhere and run any tool around the
+ * owner's switches. No operation reads this adapter's state: only this class
+ * opens the tokens, for {@link #call} and for Tau's own screens.</p>
  */
 public final class McpServersAdapter extends AAdapter {
 
@@ -57,7 +64,10 @@ public final class McpServersAdapter extends AAdapter {
 	/** The refusal for a server the owner has not added. */
 	public static final String NO_SERVER = "There is no MCP server named %s. The mcp-servers tools operation lists the servers you can use.";
 
-	private static final String SERVERS = "servers";
+	private static final String SERVERS = "servers", TOKENS = "tokens", MOVED = "tokens-moved";
+	/** The label the tokens are sealed under, apart from the owner's secret store and every other component. */
+	public static final String TOKEN_LABEL = "tau/mcp-servers/tokens/v1";
+	private static final java.util.regex.Pattern TOKEN_NAME = java.util.regex.Pattern.compile("[A-Za-z0-9_.-]{1,64}");
 	private static final AString K_SERVER = Strings.intern("server"), K_TOOL = Strings.intern("tool"),
 		K_ARGUMENTS = Strings.intern("arguments");
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(McpServersAdapter.class);
@@ -133,6 +143,63 @@ public final class McpServersAdapter extends AAdapter {
 		state.delete(state.userPath(owner, SERVERS + "/" + name));
 	}
 
+	// ------------------------------------------------------------------
+	// The tokens, sealed in this adapter's state; never an operation
+	// ------------------------------------------------------------------
+
+	private covia.venue.SecretStore.Keys tokenKeys() {
+		return covia.venue.SecretStore.sealingKeys(engine.getKeyPair(), TOKEN_LABEL);
+	}
+
+	/** The token kept as {@code name} for {@code owner}, or null when there is none or it doesn't open. */
+	public String token(AString owner, String name) {
+		if (name == null || !TOKEN_NAME.matcher(name).matches()) return null;
+		AdapterState state = adapterState(owner);
+		try {
+			AString v = covia.venue.SecretStore.unseal(state.read(state.userPath(owner, TOKENS + "/" + name)), tokenKeys());
+			return (v == null) ? null : v.toString();
+		} catch (RuntimeException e) {
+			log.warn("A kept MCP token did not open ({})", e.getClass().getSimpleName());
+			return null;
+		}
+	}
+
+	/** Keeps {@code value} as {@code name} for {@code owner}, sealed, replacing any. */
+	public void putToken(AString owner, String name, String value) {
+		if (name == null || !TOKEN_NAME.matcher(name).matches()) throw new IllegalArgumentException("token name");
+		AdapterState state = adapterState(owner);
+		state.write(state.userPath(owner, TOKENS + "/" + name), covia.venue.SecretStore.seal(Strings.create(value), tokenKeys()));
+	}
+
+	/** Forgets the token kept as {@code name}; false when there was none. */
+	public boolean deleteToken(AString owner, String name) {
+		if (name == null || !TOKEN_NAME.matcher(name).matches()) return false;
+		AdapterState state = adapterState(owner);
+		String path = state.userPath(owner, TOKENS + "/" + name);
+		return state.read(path) != null && state.delete(path);
+	}
+
+	/** Whether {@code owner}'s tokens have been moved here from their secret store ({@link tau.connections.signin.Secrets#moveFromVault}). */
+	public boolean moved(AString owner) {
+		AdapterState state = adapterState(owner);
+		return state.read(state.userPath(owner, MOVED)) != null;
+	}
+
+	/** Records that {@code owner}'s tokens have been moved here, so it is done once. */
+	public void markMoved(AString owner) {
+		AdapterState state = adapterState(owner);
+		state.write(state.userPath(owner, MOVED), convex.core.data.prim.CVMBool.TRUE);
+	}
+
+	/** The names of every token kept for {@code owner}. */
+	public List<String> tokenNames(AString owner) {
+		AdapterState state = adapterState(owner);
+		AMap<AString, ACell> all = RT.ensureMap(state.read(state.userPath(owner, TOKENS)));
+		List<String> out = new ArrayList<>();
+		if (all != null) for (var e : all.entrySet()) out.add(e.getKey().toString());
+		return out;
+	}
+
 	@Override
 	public void deleteUserState(AString did, AdapterState state) {
 		state.delete(state.userPath(did, ""));
@@ -203,7 +270,7 @@ public final class McpServersAdapter extends AAdapter {
 		String url = McpServer.checkUrl(s.url());
 		RequestContext as = engine.context(owner);
 		url = engine.outboundUrl(as, url);
-		String token = (s.secret() == null) ? null : engine.resolveSecret("s/" + s.secret(), as, url);
+		String token = (s.secret() == null) ? null : token(owner, s.secret());
 		if (s.secret() != null && token == null) {
 			throw new NotFoundException("The token for the MCP server " + name + " is missing. The owner can add it again.", name);
 		}
@@ -217,7 +284,7 @@ public final class McpServersAdapter extends AAdapter {
 				// A token the server refused, kept fresh by a sign-in: renew it, then try once more with the new one.
 				Renewer r = renewer;
 				if (s.secret() == null || r == null || !unauthorised(e) || !r.renew(owner, s.secret())) throw e;
-				String fresh = engine.resolveSecret("s/" + s.secret(), as, url);
+				String fresh = token(owner, s.secret());
 				if (fresh == null || fresh.equals(token)) throw e;
 				log.info("mcp-servers:{}/{} renewed its token after a 401; trying once more", name, tool);
 				result = mcp.callMCPTool(as, Strings.create(url), tool, args, fresh);

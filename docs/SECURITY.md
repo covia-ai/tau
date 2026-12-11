@@ -356,9 +356,13 @@ its token allows, so pick read-only tokens. Its model's key is used for each
 turn by the agent loop, not by the assistant's tools, so it needs no grant.
 It cannot sign with a stored seed (Njord signs, from his own treasury) or set
 up a Discord or Telegram bot (the owner does); a bot's token is used as its
-owner. A platform can't be connected while the assistant is Unrestricted, and
-tokens stored before then stay usable by it, unbound, until it is switched to
-the scoped set. It cannot widen its own caps,
+owner. An Unrestricted agent could send any stored key or connected
+account's token anywhere, which no grant can carve out, so nothing is
+connected while any of the owner's agents is Unrestricted, and no agent is
+made Unrestricted while anything is connected
+([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)); an older
+install's Unrestricted assistant can still use tokens stored before then,
+unbound, until it is switched to the scoped set. It cannot widen its own caps,
 take its own gates off, or make an agent with more than it holds; it can still
 ask an Unrestricted agent of the owner's, or a god, to do what it may not, and
 that agent acts under its own caps. An older install's assistant keeps Unrestricted until the owner chooses
@@ -391,18 +395,26 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   address, with no redirects, and only the outcome is kept
   ([CONNECTIONS.md](CONNECTIONS.md#testing)).
 
-- A browser sign-in ([CONNECTIONS.md](CONNECTIONS.md#signing-in)) keeps
-  two things in the owner's encrypted venue secret store, written through
-  the store directly and not through an operation. The access token goes in
-  the server's bearer secret (`MCP_<NAME>`), which Tau's own MCP servers
-  operations read as the owner, sending it only to the address the owner's
-  record holds; no agent is granted it or that address. Everything else (the
-  refresh token, the client secret, the sign-in, token and revocation
-  addresses, and the scopes) is sealed together in `OAUTH_<ID>`, which no
-  agent is granted and which an agent can't point elsewhere. A renewed refresh token is saved before the new
+- An MCP server's token, pasted or from a browser sign-in
+  ([CONNECTIONS.md](CONNECTIONS.md#signing-in)), is kept sealed in Tau's own
+  `McpServersAdapter` state under a key derived for it alone
+  (`SecretStore.sealingKeys` with `tau/mcp-servers/tokens/v1`), written and
+  read directly and never through an operation. It is not in the owner's
+  secret store, so no `secret/use`, Unrestricted included, can name it: the
+  owner's tool switches hold for every agent. The access token is kept as the
+  server's `MCP_<NAME>`, which Tau's own MCP servers operations read,
+  sending it only to the address the owner's record holds. Everything else
+  of a sign-in (the refresh token, the client secret, the sign-in, token and
+  revocation addresses, and the scopes) is sealed together as `OAUTH_<ID>`
+  beside it. An older install's tokens move there from the owner's store when
+  it next opens. A renewed refresh token is saved before the new
   access token. Tokens never appear in logs, job records or diagnostics;
   `KeyShapes` masks Google's client secret, access token and refresh token
-  shapes. The listener for the browser's answer binds only `127.0.0.1`,
+  shapes, and Vercel's prefixed tokens (`vcp_`, `vci_`, `vca_`, `vcr_`,
+  `vck_`). An older Vercel token is 24 letters and digits with nothing of its
+  own, like many ordinary ids, so *Copy diagnostics* masks it, and every
+  other connection token, by matching the values the owner stored for the
+  catalogue's platforms and the MCP servers' sealed tokens, not by shape. The listener for the browser's answer binds only `127.0.0.1`,
   takes one answer with the right state and Host, and closes. *Sign out*
   revokes at the provider and deletes both.
 

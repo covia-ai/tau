@@ -10,13 +10,17 @@ import convex.core.data.AString;
  * servers"): add a server after a good Test, test it again, switch its
  * tools, replace its token and remove it. Every call blocks; the screen makes
  * them off the event thread. The record is kept by {@link McpServersAdapter},
- * which only this class writes, and each server's bearer token by the
- * owner's secret store under {@link McpServer#secretName}.
+ * which only this class writes, and each server's bearer token by the same
+ * adapter, sealed under {@link McpServer#secretName}, out of the owner's
+ * secret store and so out of every agent's reach, Unrestricted ones
+ * included.
  *
  * <p>Nothing half-added stays: a server is recorded, and its token stored,
- * only after its Test passes. Adding is refused while the owner's assistant
- * is Unrestricted, as connecting a platform is, since such an agent can use
- * every stored token. Removing deletes the record and the token.</p>
+ * only after its Test passes. Adding one with a token is refused while the
+ * owner's assistant is Unrestricted, as connecting a platform is: an
+ * Unrestricted agent and the owner's connections are never there together
+ * (docs/CONNECTIONS.md, "An Unrestricted agent"). Removing deletes the record
+ * and the token.</p>
  */
 public final class McpServers {
 
@@ -28,13 +32,13 @@ public final class McpServers {
 		/** The adapter keeping the record, or null before the venue is up. */
 		McpServersAdapter adapter();
 
-		/** Stores secret {@code name}, replacing any; false when it couldn't. */
+		/** Keeps token {@code name}, replacing any; false when it couldn't. */
 		boolean storeSecret(String name, String value);
 
-		/** Deletes secret {@code name}; false when there was none. */
+		/** Deletes token {@code name}; false when there was none. */
 		boolean deleteSecret(String name);
 
-		/** Secret {@code name}, decrypted in memory, or null. */
+		/** Token {@code name}, opened in memory, or null. */
 		String readSecret(String name);
 
 		/** Whether the owner's assistant is Unrestricted. */
@@ -60,39 +64,30 @@ public final class McpServers {
 					return (v == null) ? null : v.mcpServers();
 				}
 
-				private covia.venue.SecretStore store(boolean ensure) {
-					tau.EmbeddedVenue v = venue.get();
-					String d = did.get();
-					return (v == null || d == null) ? null : v.secrets(d, ensure);
-				}
-
 				@Override
 				public boolean storeSecret(String name, String value) {
-					covia.venue.SecretStore s = store(true);
-					if (s == null || value == null || value.isBlank()) return false;
-					s.store(name, value.strip(), venue.get().secretKey());
+					AString o = owner();
+					McpServersAdapter a = adapter();
+					if (o == null || a == null || value == null || value.isBlank()) return false;
+					a.putToken(o, name, value.strip());
 					venue.get().durable();
 					return true;
 				}
 
 				@Override
 				public boolean deleteSecret(String name) {
-					covia.venue.SecretStore s = store(false);
-					if (s == null || !s.deleteIfPresent(convex.core.data.Strings.create(name))) return false;
+					AString o = owner();
+					McpServersAdapter a = adapter();
+					if (o == null || a == null || !a.deleteToken(o, name)) return false;
 					venue.get().durable();
 					return true;
 				}
 
 				@Override
 				public String readSecret(String name) {
-					covia.venue.SecretStore s = store(false);
-					if (s == null) return null;
-					try {
-						AString value = s.decrypt(name, venue.get().secretKey());
-						return (value == null) ? null : value.toString();
-					} catch (RuntimeException e) {
-						return null;
-					}
+					AString o = owner();
+					McpServersAdapter a = adapter();
+					return (o == null || a == null) ? null : a.token(o, name);
 				}
 
 				@Override

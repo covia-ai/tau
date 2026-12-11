@@ -180,7 +180,9 @@ of the owner's schedules, and Claude Code's own edits inside its project.
 
 *Unrestricted* is an explicit, labelled choice: in the New agent dialog, and
 for the main assistant on its page (*Make it Unrestricted…*), which says that
-its deletes and overwrites will not ask, scheduled runs included. An
+its deletes and overwrites will not ask, scheduled runs included. Neither is
+taken while the owner has anything connected, since an Unrestricted agent
+could send its keys anywhere ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)). An
 assistant from an older install keeps the caps it has; its page offers *Use
 the scoped set…* in one click, listing what changes. The agent's page (*Agent
 info*) lists what it may do in plain words. Caps are an owner's decision:

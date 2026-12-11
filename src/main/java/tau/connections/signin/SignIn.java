@@ -33,8 +33,9 @@ import tau.connections.signin.SignInException.Failure;
  * system browser on the provider's page with a PKCE challenge and a random
  * state, and takes the one callback on a loopback address ({@link Loopback}).
  * It trades the code for tokens over Tau's own HTTP, never as a venue job.
- * The refresh token, the client and the addresses are sealed together in the
- * owner's secret store ({@link Sealed}); the access token goes into each of
+ * The refresh token, the client and the addresses are sealed together beside
+ * the MCP servers' tokens ({@link Secrets}, {@link Sealed}), out of the
+ * owner's secret store; the access token goes into each of
  * the caller's bearer secrets, which is the only thing the caller's record
  * of the server names. No agent is granted either: Tau's own MCP servers
  * operations read the bearer secret as the owner on every call

@@ -1757,6 +1757,46 @@ public final class Tau {
 		return (id == null) ? null : id.userDID(v.did());
 	}
 
+	/**
+	 * The owner's connection tokens, opened in memory for Copy diagnostics to
+	 * mask wherever they appear ({@link Diagnostics#redact(String, java.util.Collection)}):
+	 * each catalogue platform's stored secrets (an older Vercel token has no
+	 * shape of its own) and each MCP server's sealed token. Empty when locked
+	 * or before the venue is up. Blocks.
+	 */
+	public List<String> storedTokens() {
+		EmbeddedVenue v = venue;
+		String did = (v == null || locked) ? null : secretsDID(v);
+		return (did == null) ? List.of() : storedTokens(v, did);
+	}
+
+	/** As {@link #storedTokens()}, for {@code did} on {@code v}. Package-visible for tests. */
+	static List<String> storedTokens(EmbeddedVenue v, String did) {
+		List<String> out = new ArrayList<>();
+		covia.venue.SecretStore store = v.secrets(did, false);
+		if (store != null) {
+			for (tau.connections.Platform p : tau.connections.Catalogue.get().platforms()) {
+				for (String name : p.secretNames()) {
+					try {
+						AString value = store.decrypt(name, v.secretKey());
+						if (value != null) out.add(value.toString());
+					} catch (RuntimeException e) {
+						// one that doesn't open has nothing to mask
+					}
+				}
+			}
+		}
+		tau.connections.McpServersAdapter mcp = v.mcpServers();
+		if (mcp != null) {
+			AString owner = Strings.create(did);
+			for (String name : mcp.tokenNames(owner)) {
+				String value = mcp.token(owner, name);
+				if (value != null) out.add(value);
+			}
+		}
+		return out;
+	}
+
 	/** The names in the acting user's encrypted secret store, sorted; empty when locked or before the venue is up. */
 	public List<String> listSecretNames() {
 		EmbeddedVenue v = venue;
@@ -2029,6 +2069,11 @@ public final class Tau {
 	/** As {@link #completeAccount(String)}, binding at the addresses {@code sites} gives a provider: for tests' stand-in providers. */
 	static String completeAccount(EmbeddedVenue v, String did, String agentId, String code,
 			java.util.function.Function<String, List<String>> sites) {
+		String wide = UnrestrictedGuard.connectRefusal(v, did);
+		if (wide != null) {
+			log.warn("Not completing a connected account: an agent of the owner's is Unrestricted");
+			return null;
+		}
 		ACell out;
 		try {
 			out = runOp(v.clientAs(did), "v/ops/oauth/complete", Maps.of("code", code));
@@ -2111,6 +2156,9 @@ public final class Tau {
 		covia.grid.Venue owner = ownerClient();
 		if (owner == null) return "Your Home isn't running yet. Nothing was saved; try again in a moment.";
 		if (assistantUnrestricted()) return UNRESTRICTED_REFUSAL;
+		EmbeddedVenue cv = venue;
+		String wide = (cv == null) ? null : UnrestrictedGuard.connectRefusal(cv, secretsDID(cv));
+		if (wide != null) return wide;
 		for (String other : p.secretNames()) {
 			if (!values.containsKey(other)) deleteSecret(other); // the other kind of token, if one was stored
 		}
@@ -2185,7 +2233,7 @@ public final class Tau {
 	/**
 	 * The MCP servers tab's actions, as the owner (docs/CONNECTIONS.md, "MCP
 	 * servers"): the record is kept by Tau's own adapter, and each server's
-	 * token in the owner's secret store. Each call blocks.
+	 * token sealed beside it, out of the owner's secret store. Each call blocks.
 	 */
 	public tau.connections.McpServers mcpServers() {
 		return new tau.connections.McpServers(tau.connections.McpServers.Access.of(() -> venue,
@@ -2619,6 +2667,14 @@ public final class Tau {
 	 * Inbox notice whose yes opens that sign-in in Settings.
 	 */
 	private void resumeSignIns(EmbeddedVenue v) {
+		// An older install kept the servers' tokens and sign-ins in the owner's secret store,
+		// where an Unrestricted agent could use them anywhere: sealed apart before anything reads them.
+		try {
+			int moved = tau.connections.signin.Secrets.moveFromVault(v, ownerDID(v));
+			if (moved > 0) log.info("Moved {} MCP server tokens out of the secret store", moved);
+		} catch (RuntimeException e) {
+			log.warn("Couldn't move the MCP server tokens out of the secret store: {}", e.getClass().getSimpleName());
+		}
 		tau.connections.signin.SignInKeeper k;
 		synchronized (this) {
 			k = connectionSignIns;
@@ -2955,6 +3011,13 @@ public final class Tau {
 			? tau.model.AgentTemplate.GENERAL.systemPrompt(name) : systemPrompt;
 		AppConfig.Chat chosen = new AppConfig.Chat(aid, base.operation(), chosenModel, chosenPrompt);
 		Thread t = new Thread(() -> {
+			// An Unrestricted agent could send the owner's connections' keys anywhere: not while any is connected.
+			String refused = UnrestrictedGuard.unrestricted(caps) ? UnrestrictedGuard.refusal(v, did) : null;
+			if (refused != null) {
+				SwingUtilities.invokeLater(() -> window.showSystemMessage(
+					"I didn't create " + name + " Unrestricted. " + refused));
+				return;
+			}
 			try {
 				new ChatSession(v.clientAs(did), chosen, id.name(), true).named(name).pinning(skill).withCaps(caps)
 					.asPrivate(privateAgent).ensureAgent();
@@ -3111,7 +3174,15 @@ public final class Tau {
 		Thread t = new Thread(() -> {
 			String note;
 			try {
-				setAgentCaps(c, agentId, unrestricted, assistantCaps());
+				EmbeddedVenue v = venue;
+				String refused = setAgentCaps(v, (v == null) ? null : secretsDID(v), c, agentId, unrestricted, assistantCaps());
+				if (refused != null) {
+					SwingUtilities.invokeLater(() -> {
+						window.agentChanged();
+						window.showSystemMessage(refused);
+					});
+					return;
+				}
 				if (!unrestricted) bindConnections(); // stored tokens of fixed-address platforms, bound at once
 				log.info("Agent '{}' now has {}", agentId, unrestricted ? "Unrestricted caps" : "the scoped assistant set");
 				note = unrestricted
@@ -3130,6 +3201,22 @@ public final class Tau {
 		}, "tau-agent-permissions");
 		t.setDaemon(true);
 		t.start();
+	}
+
+	/**
+	 * As {@link #setAgentCaps(Venue, String, boolean, ACell)}, refusing
+	 * Unrestricted while {@code did} has anything connected
+	 * ({@link UnrestrictedGuard#refusal}): the refusal in words, or null when
+	 * the caps were set. Package-visible for tests.
+	 */
+	static String setAgentCaps(EmbeddedVenue v, String did, Venue client, String agentId, boolean unrestricted,
+			ACell current) throws Exception {
+		if (unrestricted) {
+			String refused = UnrestrictedGuard.refusal(v, did);
+			if (refused != null) return refused;
+		}
+		setAgentCaps(client, agentId, unrestricted, current);
+		return null;
 	}
 
 	/** Sets an agent's caps to the scoped assistant set or Unrestricted ({@code agent:update}). */

@@ -15,7 +15,7 @@ import tau.connections.McpServersAdapter;
 /**
  * Sign-in as the running app holds it, one per venue launch
  * (docs/CONNECTIONS.md, "Signing in"): the {@link SignIn} over the owner's
- * secret store, its Inbox {@link Notices}, and the 401 renewal for Tau's MCP
+ * sealed MCP tokens ({@link Secrets}), its Inbox {@link Notices}, and the 401 renewal for Tau's MCP
  * servers operations. {@link #resume} schedules every signed-in connection's
  * next refresh, and is called whenever the owner's store opens (launch and
  * unlock). {@link #close} stops all of it when the venue closes.

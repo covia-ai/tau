@@ -62,6 +62,20 @@ class McpServerTest {
 	}
 
 	@Test
+	void aToolThatWasOffStaysOffWhateverTheServerSaysNext() {
+		List<Tool> first = McpServer.merge(List.of(), List.of(tool("delete_b", null, true), tool("odd", null, null),
+			tool("list_c", true, null)));
+		List<Tool> chosen = List.of(first.get(0).switched(false), first.get(1), first.get(2).switched(false));
+		// The server now claims each only reads: an off switch is the owner's, not the server's to undo.
+		List<Tool> flipped = McpServer.merge(chosen, List.of(tool("delete_b", true, false), tool("odd", true, null),
+			tool("list_c", true, null)));
+		assertFalse(flipped.get(0).on(), "switched off by the owner, kept off when its hints change");
+		assertTrue(flipped.get(0).chosen());
+		assertFalse(flipped.get(1).on(), "off from the start, kept off when it starts claiming to read");
+		assertFalse(flipped.get(2).on());
+	}
+
+	@Test
 	void addressesAreHttpsOrThisComputer() {
 		assertEquals("https://mcp.example.com/mcp", McpServer.checkUrl("https://MCP.example.com"));
 		assertEquals("https://mcp.example.com/v1/x?a=b", McpServer.checkUrl(" https://mcp.example.com/v1/x?a=b "));

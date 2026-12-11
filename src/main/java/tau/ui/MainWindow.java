@@ -2497,6 +2497,7 @@ public final class MainWindow extends JFrame {
 				return List.of("Couldn't read the adapters: " + tau.ui.Problems.describe(e).what());
 			}
 		}
+		@Override public List<String> storedTokens() { return app.storedTokens(); }
 		@Override public java.nio.file.Path configFile() { return app.configFile(); }
 		@Override public java.nio.file.Path logFile() { return app.config().home().resolve("logs").resolve("tau.log"); }
 		@Override public tau.Diagnostics.Posture posture() {
