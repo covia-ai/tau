@@ -87,6 +87,91 @@ what to do. Neither the token nor the response body is shown or written to a
 job record; the record at `w/connections/<platform>` keeps the outcome and the
 account name.
 
+## Signing in
+
+Some services connect with a browser sign-in instead of a pasted token: their
+remote MCP servers, and Google Workspace. Tau runs the sign-in itself
+(`tau.connections.signin`), so no outside app or helper is involved.
+
+1. Tau finds where to sign in. It asks the server for its protected resource
+   metadata (RFC 9728), then the sign-in server's own metadata (RFC 8414),
+   and refuses one that isn't https, doesn't name itself as it should, or
+   doesn't offer PKCE with S256.
+2. It registers itself with the sign-in server (RFC 7591) where the server
+   allows that, as a desktop app with no secret. Where it doesn't, the owner
+   brings a client of their own (Google, below).
+3. It opens the provider's page in your browser, with a PKCE challenge and a
+   random state, and listens once on `127.0.0.1` on a free port. The first
+   answer with the right state ends the listening; a second is refused, and
+   the listener closes after five minutes if nothing comes. If Tau can't
+   open the browser, it shows the address to copy.
+4. It exchanges the code for tokens, stores them (see
+   [SECURITY.md](SECURITY.md#runtime-secret-handling)), and hands the server
+   to the MCP servers tab, which registers it with `auth: s/MCP_<NAME>` and
+   gives the assistant use of that one secret, bound to the server's address.
+
+Tau renews the access token on its own a few minutes before it ends (a tenth
+of its life, between one and five minutes, with up to 30 seconds of jitter),
+when the computer wakes from sleep, and when a server answers 401. The
+venue's MCP client reads the bearer secret on every call, so a renewed token
+is used from the next call with nothing re-registered. When the provider
+refuses the renewal (`invalid_grant`) or the client (`invalid_client`), the
+connection shows *Sign in again* and one notice goes to the Inbox; a network
+failure is tried again later instead. *Sign out* revokes the token at the
+provider (RFC 7009) where it can, then deletes what Tau stored.
+
+The wording for a failed sign-in names what happened: the browser closed or
+the five minutes ran out, you chose not to allow it, the provider didn't
+accept Tau's client, or the browser's answer never arrived.
+
+### One-click servers
+
+| Service | Server | |
+|---|---|---|
+| Notion | `https://mcp.notion.com/mcp` | One click |
+| Linear | `https://mcp.linear.app/mcp` | One click |
+| Sentry | `https://mcp.sentry.dev/mcp` | One click |
+| Atlassian | `https://mcp.atlassian.com/v1/mcp/authv2` | One click. Your site admin may need to allow new apps first. |
+| Cloudflare | `https://mcp.cloudflare.com/mcp` | One click |
+| Vercel | `https://mcp.vercel.com` | Not yet: Vercel only lets in clients it has reviewed. Use a token on the Platforms tab. |
+
+Each address comes from the vendor's own documentation, and each one-click
+server's published metadata offers the standard flow (resource metadata,
+S256 and registration). The list is `tau.connections.signin.Providers`.
+
+### Google Workspace
+
+Google's MCP servers for Gmail, Google Calendar and Google Drive need a
+client of your own, because Google doesn't let apps register themselves.
+Google's personal mode makes one in a few minutes, just for your own Google
+Account, with no app verification and no cost:
+
+1. Open
+   [Google's personal setup for a desktop client](https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true)
+   and sign in with the Google Account your agent should use.
+2. Under **Select Project**, pick a project or choose **Create a new
+   project**. Google turns on the Gmail, Calendar and Drive APIs and their MCP
+   servers.
+3. Check the **Application type** is **Desktop app**, give it a **Name** such
+   as Tau, leave **Use this client for an AI-powered agent** selected, accept
+   the Google API Services User Data Policy, and choose **Continue**.
+4. Copy the **Client ID** and **Client Secret** into Tau's Google setup. You
+   can find the client again under Google Auth Platform, then **Clients**.
+
+Tau checks the shape of what you paste (a Client ID ends in
+`.apps.googleusercontent.com`; a Client Secret usually starts `GOCSPX-`),
+then signs in once for all the services you choose. Each gets its own
+server and bearer secret (`MCP_GMAIL`, `MCP_GOOGLE_CALENDAR`,
+`MCP_GOOGLE_DRIVE`).
+
+Read only is chosen to start with, and asks for the narrowest scopes:
+`gmail.readonly`; `calendar.calendarlist.readonly`,
+`calendar.events.freebusy` and `calendar.events.readonly`; `drive.readonly`.
+*Also allow sending and changing* adds `gmail.compose` and `gmail.modify`,
+`calendar.events`, and `drive.file` (only the files the agent makes). Your
+agent can do whatever you allow, as you, in your Google Account; sign in
+again to change the choice.
+
 ## Platforms
 
 | Platform | Secret | Address | What to choose |
@@ -102,9 +187,9 @@ account name.
 | Trello | `TRELLO_AUTH` | `api.trello.com` | An API key from a Power-Up you own, then a token for it with read access only (scope=read). |
 | Notion | `NOTION_TOKEN` | `api.notion.com` | An internal integration with Read content only, then share just the pages it needs with it. |
 | Confluence | `CONFLUENCE_AUTH` | your site under `.atlassian.net` | A classic API token. It acts with your own Confluence permissions, so a read-only account keeps your agent read-only. |
-| Google Drive | not yet |  | Coming soon: Tau will sign in for you. |
-| Gmail | not yet |  | Coming soon: Tau will sign in for you. |
-| Google Calendar | not yet |  | Coming soon: Tau will sign in for you. |
+| Google Drive | signs in |  | Through Google's MCP server with your own Google client ([Signing in](#google-workspace)). |
+| Gmail | signs in |  | Through Google's MCP server with your own Google client ([Signing in](#google-workspace)). |
+| Google Calendar | signs in |  | Through Google's MCP server with your own Google client ([Signing in](#google-workspace)). |
 | Calendly | `CALENDLY_TOKEN` | `api.calendly.com` | A personal access token, from Integrations, then API and webhooks. |
 | Slack | `SLACK_USER_TOKEN`, `SLACK_BOT_TOKEN` | `slack.com` | A bot token (xoxb-) from an app you install, with channels:read, channels:history and users:read. Add chat:write only if your agent should post. A user token (xoxp-) sees what you see. |
 | Discord | `DISCORD_BOT_TOKEN` | `discord.com` | Set up on the Discord tab ([CONFIGURATION.md](CONFIGURATION.md#discord)). |
@@ -153,7 +238,10 @@ chat catches it.
 
 ## Known limits
 
-- Platforms that need a browser sign-in (the Google ones) show *Coming soon*.
+- Google Workspace needs a client of your own; Tau can't register with
+  Google for you ([Signing in](#google-workspace)).
+- Servers that let in only reviewed clients (Vercel) can't be signed in to
+  yet.
 - Datadog's test and skill use the US1 site (`api.datadoghq.com`).
 - Discord's bot token is set on the Discord tab, which runs the bot; its card
   links there.

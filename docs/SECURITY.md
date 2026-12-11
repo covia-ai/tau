@@ -372,6 +372,20 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   address, with no redirects, and only the outcome is kept
   ([CONNECTIONS.md](CONNECTIONS.md#testing)).
 
+- A browser sign-in ([CONNECTIONS.md](CONNECTIONS.md#signing-in)) keeps
+  two things in the owner's encrypted venue secret store, written through
+  the store directly and not through an operation. The access token goes in
+  the server's bearer secret (`MCP_<NAME>`), the only one the assistant is
+  given use of. Everything else (the refresh token, the client secret, the
+  sign-in, token and revocation addresses, and the scopes) is sealed
+  together in `OAUTH_<ID>`, which no agent is granted and which an agent
+  can't point elsewhere. A renewed refresh token is saved before the new
+  access token. Tokens never appear in logs, job records or diagnostics;
+  `KeyShapes` masks Google's client secret, access token and refresh token
+  shapes. The listener for the browser's answer binds only `127.0.0.1`,
+  takes one answer with the right state and Host, and closes. *Sign out*
+  revokes at the provider and deletes both.
+
 - Passphrase and temporary seed arrays are cleared on the paths that expose
   them, best-effort. Java strings, UI components, the clipboard, provider SDKs
   and JVM copies cannot be reliably zeroed; use seed export and token copy only
