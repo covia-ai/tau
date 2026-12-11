@@ -20,9 +20,9 @@ import com.formdev.flatlaf.FlatClientProperties;
  *
  * <p>The page was called Integrations; the class, {@code Tab.INTEGRATIONS}
  * and {@code Page.INTEGRATIONS} keep that name to limit churn, and the
- * screen's search still answers to it. Remote MCP servers get a tab of their
- * own next, between Platforms and Discord: add it in {@link #TABS} order and
- * give it a name for {@link #show}.</p>
+ * screen's search still answers to it. <b>MCP servers</b> sits between
+ * Platforms and Discord: the remote MCP servers the owner adds and the tools
+ * of each their agents may use ({@link ConnectionsMcpPanel}).</p>
  */
 @SuppressWarnings("serial")
 public final class IntegrationsPanel extends JPanel {
@@ -30,9 +30,12 @@ public final class IntegrationsPanel extends JPanel {
 	/** The tabs {@link #show} answers to, in order. */
 	public static final String PLATFORMS = "platforms", DISCORD = "discord", MOLTBOOK = "moltbook",
 		CLAUDE_CODE = "claude-code";
-	static final String[] TABS = { PLATFORMS, DISCORD, MOLTBOOK, CLAUDE_CODE };
+	/** The MCP servers tab, for {@link #show}. */
+	public static final String MCP_SERVERS = "mcp-servers";
+	static final String[] TABS = { PLATFORMS, MCP_SERVERS, DISCORD, MOLTBOOK, CLAUDE_CODE };
 
 	private final ConnectionsPlatformsPanel platforms;
+	private final ConnectionsMcpPanel mcp;
 	private final DiscordPanel discord;
 	private final MoltbookPanel moltbook;
 	private final ClaudeCodePanel claudeCode;
@@ -40,13 +43,20 @@ public final class IntegrationsPanel extends JPanel {
 
 	public IntegrationsPanel(ConnectionsPlatformsPanel.Host platformsHost, DiscordPanel.Host discordHost,
 			MoltbookPanel.Host moltbookHost, ClaudeCodePanel.Host claudeCodeHost) {
+		this(platformsHost, ConnectionsMcpPanel.Host.NONE, discordHost, moltbookHost, claudeCodeHost);
+	}
+
+	public IntegrationsPanel(ConnectionsPlatformsPanel.Host platformsHost, ConnectionsMcpPanel.Host mcpHost,
+			DiscordPanel.Host discordHost, MoltbookPanel.Host moltbookHost, ClaudeCodePanel.Host claudeCodeHost) {
 		super(new BorderLayout());
 		platforms = new ConnectionsPlatformsPanel(platformsHost);
+		mcp = new ConnectionsMcpPanel(mcpHost);
 		discord = new DiscordPanel(discordHost);
 		moltbook = new MoltbookPanel(moltbookHost);
 		claudeCode = new ClaudeCodePanel(claudeCodeHost);
 		tabs.putClientProperty(FlatClientProperties.TABBED_PANE_TAB_AREA_INSETS, new Insets(8, 20, 0, 20));
 		tabs.addTab("Platforms", platforms);
+		tabs.addTab("MCP servers", mcp);
 		tabs.addTab("Discord", discord);
 		tabs.addTab("Moltbook", moltbook);
 		tabs.addTab("Claude Code", claudeCode);
@@ -68,6 +78,10 @@ public final class IntegrationsPanel extends JPanel {
 		return platforms;
 	}
 
+	public ConnectionsMcpPanel mcp() {
+		return mcp;
+	}
+
 	public DiscordPanel discord() {
 		return discord;
 	}
@@ -83,6 +97,7 @@ public final class IntegrationsPanel extends JPanel {
 	/** Nothing to show on any tab (no venue or no user). */
 	public void clearSensitive() {
 		platforms.clearSensitive();
+		mcp.clearSensitive();
 		discord.clearSensitive();
 		moltbook.clearSensitive();
 	}

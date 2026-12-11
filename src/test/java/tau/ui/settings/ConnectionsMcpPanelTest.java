@@ -1,0 +1,238 @@
+package tau.ui.settings;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.awt.Component;
+import java.awt.Container;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.SwingUtilities;
+
+import org.junit.jupiter.api.Test;
+
+import tau.connections.McpConfigImport;
+import tau.connections.McpProbe;
+import tau.connections.McpServer;
+import tau.connections.McpServers;
+import tau.ui.ReadsLook;
+
+/**
+ * Settings → Connections → MCP servers: empty, it says what the tab is for
+ * and lists the presets, sign-in ones as coming soon; a server shows its
+ * tools with switches that start where the server's hints put them, and a
+ * switch goes to the app; a failed add says why and keeps nothing; the
+ * server's own text is never rendered as markup; Remove needs the warning;
+ * an import ticks only the remote servers; and nothing on the page ever
+ * shows a token. Headless, with a host standing in for the app.
+ */
+@ReadsLook
+class ConnectionsMcpPanelTest {
+
+	static final String TOKEN = "test-mcp-token-123";
+
+	private final Map<String, McpServer> servers = new LinkedHashMap<>();
+	private final List<String> calls = new ArrayList<>();
+	private McpProbe.Result answer = ok();
+	private boolean unrestricted;
+
+	private static McpServer.Tool tool(String name, Boolean ro, Boolean destructive, String description) {
+		return new McpServer.Tool(name, null, description, ro, destructive,
+			McpServer.defaultOn(McpServer.kind(name, ro, destructive)), false, null);
+	}
+
+	private static List<McpServer.Tool> tools() {
+		return List.of(tool("list_issues", true, null, "Lists issues."),
+			tool("delete_repo", null, true, "<html><b>Deletes</b> a repository.</html>"));
+	}
+
+	private static McpProbe.Result ok() {
+		return new McpProbe.Result(McpProbe.Outcome.OK, "Stub tools", "1.0", tools(), "Working",
+			"Stub tools 1.0 answered with 2 tools.");
+	}
+
+	private final ConnectionsMcpPanel.Host host = new ConnectionsMcpPanel.Host() {
+		public List<McpServer> servers() { return List.copyOf(servers.values()); }
+		public String problem(String label, String url) { return null; }
+		public McpServers.Outcome add(String label, String url, String token) {
+			calls.add("add " + label + " " + url + " " + (token != null));
+			if (!answer.ok()) return new McpServers.Outcome(null, answer, null);
+			String name = McpServer.slug(label);
+			McpServer s = new McpServer(name, label, url, token == null ? null : McpServer.secretName(name), "Stub tools",
+				"1.0", answer.tools(), true, 1L);
+			servers.put(name, s);
+			return new McpServers.Outcome(s, answer, null);
+		}
+		public McpServers.Outcome test(String name) {
+			calls.add("test " + name);
+			return new McpServers.Outcome(servers.get(name), answer, null);
+		}
+		public McpServer setTool(String name, String tool, boolean on) {
+			calls.add("switch " + name + " " + tool + " " + on);
+			McpServer s = servers.get(name).switched(tool, on);
+			servers.put(name, s);
+			return s;
+		}
+		public McpServers.Outcome replaceToken(String name, String token) {
+			return new McpServers.Outcome(servers.get(name), answer, null);
+		}
+		public boolean remove(String name) {
+			calls.add("remove " + name);
+			return servers.remove(name) != null;
+		}
+		public boolean assistantUnrestricted() { return unrestricted; }
+	};
+
+	private static void await(CompletableFuture<?> f) throws Exception {
+		f.get(5, TimeUnit.SECONDS);
+		SwingUtilities.invokeAndWait(() -> { });
+		SwingUtilities.invokeAndWait(() -> { });
+	}
+
+	private ConnectionsMcpPanel loaded() throws Exception {
+		ConnectionsMcpPanel panel = new ConnectionsMcpPanel(host);
+		panel.reload();
+		await(panel.work());
+		return panel;
+	}
+
+	@Test
+	void emptyItSaysWhatItIsForAndListsThePresets() throws Exception {
+		ConnectionsMcpPanel panel = loaded();
+		String text = panel.allText();
+		assertTrue(text.contains("Add the MCP servers you use"));
+		assertTrue(text.contains("GitHub") && text.contains("Linear"));
+		assertTrue(text.contains("Sign-in coming soon"), "a server needing a browser sign-in can't be added yet");
+		assertFalse(text.contains("Your servers"));
+	}
+
+	@Test
+	void aServerShowsItsToolsAndASwitchGoesToTheApp() throws Exception {
+		await(new ConnectionsMcpPanel(host).addNow(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", TOKEN)));
+		ConnectionsMcpPanel panel = loaded();
+		assertTrue(panel.switchFor("stub", "list_issues").isSelected(), "it only reads");
+		assertFalse(panel.switchFor("stub", "delete_repo").isSelected(), "it changes things");
+		String text = panel.allText();
+		assertTrue(text.contains("1 of 2 tools on"), text);
+		assertTrue(text.contains(ConnectionsMcpPanel.FROM_SERVER));
+		assertTrue(text.contains("Changes things") && text.contains("Reads"));
+
+		await(panel.setSwitch("stub", "delete_repo", true));
+		assertTrue(calls.contains("switch stub delete_repo true"));
+		assertTrue(servers.get("stub").tool("delete_repo").on());
+		assertTrue(panel.switchFor("stub", "delete_repo").isSelected());
+		assertFalse(panel.allText().contains(TOKEN), "no token anywhere on the page");
+	}
+
+	@Test
+	void theServersTextIsNeverRenderedAsMarkup() throws Exception {
+		servers.put("stub", new McpServer("stub", "<html><i>Stub</i></html>", "https://mcp.example.com/mcp", null,
+			"<html>Evil</html>", "1", tools(), true, 1L));
+		ConnectionsMcpPanel panel = loaded();
+		for (Component c : all(panel)) {
+			if (c instanceof JLabel l && l.getText() != null && l.getText().contains("<html>")) {
+				assertEquals(Boolean.TRUE, l.getClientProperty("html.disable"), "shown literally: " + l.getText());
+			}
+		}
+		assertTrue(panel.allText().contains("<html><b>Deletes</b> a repository.</html>"), "shown as written");
+	}
+
+	@Test
+	void aFailedAddSaysWhyAndKeepsNothing() throws Exception {
+		answer = new McpProbe.Result(McpProbe.Outcome.REFUSED, null, null, List.of(), "The token was refused",
+			"mcp.example.com refused the token. Check it, or create a new one.");
+		ConnectionsMcpPanel panel = loaded();
+		await(panel.addNow(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", TOKEN)));
+		String text = panel.allText();
+		assertTrue(text.contains("Couldn't add Stub: the token was refused"), text);
+		assertTrue(text.contains("Nothing was saved."));
+		assertTrue(servers.isEmpty());
+		assertFalse(text.contains(TOKEN));
+	}
+
+	@Test
+	void removeNeedsTheWarning() throws Exception {
+		servers.put("stub", new McpServer("stub", "Stub", "https://mcp.example.com/mcp", "MCP_STUB", "Stub tools", "1",
+			tools(), true, 1L));
+		ConnectionsMcpPanel panel = loaded();
+		panel.confirmRemove = (p, s) -> false;
+		JComponent remove = find(panel, "Remove…");
+		assertNotNull(remove);
+		((javax.swing.AbstractButton) remove).doClick();
+		await(panel.work());
+		assertTrue(servers.containsKey("stub"), "not without the warning");
+		await(panel.removeNow("stub"));
+		assertTrue(calls.contains("remove stub"));
+		assertFalse(panel.allText().contains("Your servers"));
+	}
+
+	@Test
+	void anImportTicksOnlyTheRemoteServers() throws Exception {
+		List<McpConfigImport.Entry> found = McpConfigImport.parse("{\"mcpServers\": {\"remote\": {\"url\": "
+			+ "\"https://mcp.example.com/mcp\", \"headers\": {\"Authorization\": \"Bearer " + TOKEN + "\"}}, "
+			+ "\"local\": {\"command\": \"npx\", \"args\": [\"x\"]}}}");
+		ConnectionsMcpPanel.ImportForm form = ConnectionsMcpPanel.importForm(found);
+		assertEquals(List.of("remote"), form.chosen().stream().map(McpConfigImport.Entry::key).toList());
+		StringBuilder b = new StringBuilder();
+		for (Component c : all(form.panel())) if (c instanceof JLabel l) b.append(l.getText()).append('\n');
+			else if (c instanceof javax.swing.text.JTextComponent t) b.append(t.getText()).append('\n');
+		assertTrue(b.toString().contains(McpConfigImport.LOCAL_WORDS), b.toString());
+		assertFalse(b.toString().contains(TOKEN), "the token isn't shown");
+
+		ConnectionsMcpPanel panel = loaded();
+		await(panel.importNow(form.chosen()));
+		assertEquals(List.of("add remote https://mcp.example.com/mcp true"), calls);
+	}
+
+	@Test
+	void testAllWorksBeforeTheTabHasLoaded() throws Exception {
+		servers.put("stub", new McpServer("stub", "Stub", "https://mcp.example.com/mcp", null, "Stub tools", "1",
+			tools(), true, 1L));
+		ConnectionsMcpPanel panel = new ConnectionsMcpPanel(host); // as the palette finds it: never reloaded
+		await(panel.testAll());
+		assertTrue(calls.contains("test stub"), String.valueOf(calls));
+		assertEquals("All 1 server working.", panel.noteText());
+	}
+
+	@Test
+	void theFormSaysWhatsWrongBeforeTesting() throws Exception {
+		servers.put("stub", new McpServer("stub", "Stub", "https://mcp.example.com/mcp", null, "Stub tools", "1",
+			tools(), true, 1L));
+		ConnectionsMcpPanel panel = loaded();
+		assertNull(panel.problem(new ConnectionsMcpPanel.AddRequest("Other", "https://mcp.example.org/mcp", null)));
+		assertNotNull(panel.problem(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.org/mcp", null)), "taken");
+		assertNotNull(panel.problem(new ConnectionsMcpPanel.AddRequest("Plain", "http://mcp.example.org/mcp", null)));
+		assertNull(panel.problem(new ConnectionsMcpPanel.AddRequest("Local", "http://localhost:3333/mcp", null)));
+		assertTrue(calls.isEmpty(), "no call to the app");
+	}
+
+	@Test
+	void whileUnrestrictedItSaysSo() throws Exception {
+		unrestricted = true;
+		assertTrue(loaded().allText().contains("Use the safer permissions first"));
+	}
+
+	private static List<Component> all(Component c) {
+		List<Component> out = new ArrayList<>();
+		out.add(c);
+		if (c instanceof Container k) for (Component x : k.getComponents()) out.addAll(all(x));
+		return out;
+	}
+
+	private static JComponent find(Component root, String text) {
+		for (Component c : all(root)) {
+			if (c instanceof javax.swing.AbstractButton b && text.equals(b.getText())) return b;
+		}
+		return null;
+	}
+}

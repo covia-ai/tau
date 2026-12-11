@@ -36,7 +36,7 @@ public final class ShellCommands {
 
 		void settings(Page page);
 
-		/** Settings → Connections with tab {@code tab} in front: platforms, discord, moltbook or claude-code. */
+		/** Settings → Connections with tab {@code tab} in front: platforms, mcp-servers, discord, moltbook or claude-code. */
 		void connections(String tab);
 
 		/** Settings → Connections → Platforms, with platform {@code id}'s Connect dialog open. */
@@ -44,6 +44,16 @@ public final class ShellCommands {
 
 		/** Settings → Connections → Platforms, testing every connected platform. */
 		void testConnections();
+
+		/** Settings → Connections → MCP servers, with the Add form open. */
+		default void addMcpServer() {
+			connections("mcp-servers");
+		}
+
+		/** Settings → Connections → MCP servers, testing every server. */
+		default void testMcpServers() {
+			connections("mcp-servers");
+		}
 
 		void openSettings();
 
@@ -207,6 +217,10 @@ public final class ShellCommands {
 			() -> a.connections("claude-code"), "Integrations Claude Code");
 		c.add("test-connections", "Test connections", "Settings → Connections → Platforms", null, null,
 			a::testConnections, "Check connections", "Test platforms");
+		c.add("add-mcp-server", "Add an MCP server…", "Settings → Connections → MCP servers", null, null,
+			a::addMcpServer, "MCP server", "Add MCP server", "Remote MCP");
+		c.add("test-mcp-servers", "Test MCP servers", "Settings → Connections → MCP servers", null, null,
+			a::testMcpServers, "Check MCP servers");
 		// Connect <Platform>…, for every card that has a Connect (Discord's opens its own tab).
 		for (tau.connections.Platform p : tau.connections.Catalogue.get().platforms()) {
 			if (p.route() == tau.connections.Platform.Route.SIGN_IN) continue;
