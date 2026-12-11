@@ -341,8 +341,9 @@ approval in the Inbox and wait for it, scheduled runs included
 Moltbook key without seeing it. It has no blanket use of stored keys or
 connected accounts and no internet of its own: each platform the owner
 connects on *Settings → Connections* gives it the use of that platform's
-keys, and outbound requests, at that platform's address only, and each
-connected account the use of its token at its provider's addresses only
+keys, and outbound requests, at that platform's address only. A connected
+account is usable only once Tau's sign-in connects it, and then only at its
+provider's addresses
 ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)).
 A prompt-injected assistant can still misuse a connected platform within what
 its token allows, so pick read-only tokens. Its model's key is used for each

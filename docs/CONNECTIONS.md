@@ -54,22 +54,15 @@ checked against the platform's own domain, never from the record or anything
 else an agent can write. The assistant's caps view lists each binding in words ("Use the key
 GITHUB_TOKEN without seeing it, only with api.github.com").
 
-**Connected accounts.** An account connected through the venue's `oauth`
-adapter (signing in at a provider, rather than pasting a token) lives at
-`x/oauth/<provider>`, and its token is sent with `bearerSecret:
-"oauth/<provider>"`. The assistant holds no grant on connected accounts by
-default. Connecting one adds `oauth/use` on `x/oauth/<provider>`, bound with
-`nb.url` to each of that provider's API addresses, and `outbound/http` to
-each; disconnecting takes them away, keeping an outbound grant another
-connection still uses (`Grants.connectAccount` and `disconnectAccount`, and
-`syncAccounts` to match what `oauth:status` lists). The addresses are fixed
-in `Grants`: GitHub `https://api.github.com/`, Google
-`https://www.googleapis.com/` and `https://gmail.googleapis.com/`, Microsoft
-`https://graph.microsoft.com/`. A provider with none listed gets no grant, so
-its token goes nowhere through the assistant. The caps view says "Use your
-connected google account without seeing its token, only with
-www.googleapis.com". Narrowing removes the unbound `oauth/use` older
-assistants held.
+**Connected accounts.** An account the owner connects by signing in at a
+provider (the venue's `oauth` adapter, at `x/oauth/<provider>`) is bound the
+same way. The assistant holds no use of connected accounts of its own. When
+Tau's sign-in connects one, it adds `oauth/use` on that account, bound with
+`nb.url` to each of the provider's API addresses, with outbound there, and
+disconnecting takes them away (`Grants`). The addresses are fixed in Tau for
+GitHub, Google and Microsoft; a provider without them gets no grant, so its
+token goes nowhere through the assistant. Until the sign-in is wired, the
+assistant cannot use a connected account.
 
 The one stored key the assistant uses without a binding is its Moltbook key,
 which Tau's own adapter resolves and sends to Moltbook alone. Model keys are
