@@ -118,7 +118,7 @@ class GoogleAndProvidersTest {
 		SignedInServers.Connecting c = SignedInServers.connect(signIn, servers, p, null);
 		ExecutionException e = assertThrows(ExecutionException.class, () -> c.added().get(10, TimeUnit.SECONDS));
 		SignedInServers.NotAdded n = assertInstanceOf(SignedInServers.NotAdded.class, e.getCause());
-		assertEquals("The server didn't list any tools.", n.failed().get("stub"));
+		assertEquals("The server didn't list any tools.", n.failed().get("Stub"), "by its label");
 		assertTrue(secrets.map.isEmpty(), "signed out again: " + secrets.map.keySet());
 		assertEquals(1, stub.revoked.size());
 

@@ -120,7 +120,11 @@ class AssistantScopeTest {
 		// bound to its address (ConnectionGrantsTest), or Moltbook's.
 		assertThrows(Exception.class, () -> engine().resolveSecret("s/SCOPE_KEY", tau), "no blanket use of stored keys");
 		allowed("v/ops/secret/set", Maps.of("name", Moltbook.KEY_SECRET, "value", "not-a-real-key"), tau);
-		assertEquals("not-a-real-key", engine().resolveSecret("s/" + Moltbook.KEY_SECRET, tau), "Moltbook's key, used unseen");
+		assertEquals("not-a-real-key", engine().resolveSecret("s/" + Moltbook.KEY_SECRET, tau, Moltbook.API + "/"),
+			"Moltbook's key, used unseen at Moltbook");
+		assertThrows(Exception.class, () -> engine().resolveSecret("s/" + Moltbook.KEY_SECRET, tau), "and nowhere unnamed");
+		assertThrows(Exception.class, () -> engine().resolveSecret("s/" + Moltbook.KEY_SECRET, tau, "https://api.github.com/"),
+			"nor at another platform");
 		// A connection's record, which its skill reads for the site.
 		run("v/ops/covia/write", Maps.of("path", "w/connections/jira", "value",
 			Maps.of("host", "example.atlassian.net", "baseUrl", "https://example.atlassian.net")), RequestContext.of(owner));

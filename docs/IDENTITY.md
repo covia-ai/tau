@@ -147,10 +147,10 @@ the computer. See [PRIVACY-ON-YOUR-MACHINE.md](PRIVACY-ON-YOUR-MACHINE.md).
 call, each run under the set by `AssistantScopeTest` and every shipped tool
 placed by `AssistantInventoryTest`: the base above; gated writes and deletes
 in the workspace, the file roots and the owner's drives (the vault among
-them); its Moltbook key, used without being seen; each connected platform's
-keys, used without being seen and only at that platform's address (a
-connected account's token likewise, at its provider's, once Tau's sign-in
-connects it);
+them); its Moltbook key, used without being seen and only at Moltbook; each
+connected platform's keys, used without being seen and only at that
+platform's address (a connected account's token likewise, at its
+provider's, once Tau completes its connection);
 listing keys, and storing a new key (replacing one asks); making agents (asks when it gives one permissions), asking and
 messaging them, and changing them and their conversations (asks before
 changing what one may do, or deleting); reading the Inbox; running and

@@ -36,7 +36,8 @@ import tau.Moltbook;
  * beside it. So every change here first narrows the set: the blanket uses go,
  * and the one secret the assistant uses without sending it anywhere it
  * chooses (its Moltbook key, which Tau's own adapter sends to Moltbook alone)
- * keeps its own unbound grant. The functions are pure and idempotent: they
+ * keeps its own grant, bound to Moltbook's site, which the adapter names as
+ * the key's destination. The functions are pure and idempotent: they
  * take an agent's caps and return the new ones, keeping everything else the
  * owner gave it.</p>
  */
@@ -54,8 +55,15 @@ public final class Grants {
 	public static final String OUTBOUND = "outbound/http";
 	/** The resource outbound abilities are checked on. */
 	public static final String OUTBOUND_RESOURCE = "outbound";
-	/** The one secret the assistant uses unbound: Tau's Moltbook adapter resolves it with no destination. */
+	/** The assistant's Moltbook key, which Tau's Moltbook adapter sends to Moltbook alone. */
 	public static final String MOLTBOOK_SECRET = "s/" + Moltbook.KEY_SECRET;
+	/** Where the Moltbook key may go: the adapter resolves it for its API under this site. */
+	public static final String MOLTBOOK_SITE = Moltbook.SITE + "/";
+
+	/** The assistant's use of its Moltbook key, at Moltbook alone. */
+	public static AMap<AString, ACell> moltbookUse() {
+		return cap(MOLTBOOK_SECRET, SECRET_USE, MOLTBOOK_SITE);
+	}
 
 	/**
 	 * The origin a connection's caps are bound to, with its trailing slash, so
@@ -88,15 +96,16 @@ public final class Grants {
 
 	/**
 	 * {@code caps} without a blanket secret use or an unbound connected-account
-	 * use, and with the Moltbook key's own grant. Unrestricted stays as it is.
+	 * use, and with the Moltbook key's own grant bound to Moltbook, in place of
+	 * the unbound one older assistants hold. Unrestricted stays as it is.
 	 */
 	public static ACell narrow(ACell caps) {
 		AVector<ACell> list = RT.ensureVector(caps);
 		if (list == null) return caps;
 		List<ACell> out = new ArrayList<>();
-		AMap<AString, ACell> moltbook = cap(MOLTBOOK_SECRET, SECRET_USE, null);
+		AMap<AString, ACell> moltbook = moltbookUse();
 		for (ACell c : list) {
-			if (blanketSecretUse(c) || unboundAccountUse(c)) continue;
+			if (blanketSecretUse(c) || unboundAccountUse(c) || unboundMoltbookUse(c)) continue;
 			if (out.contains(c)) continue;
 			out.add(c);
 		}
@@ -234,6 +243,11 @@ public final class Grants {
 	/** Whether {@code c} lets an agent use every stored secret, anywhere. */
 	static boolean blanketSecretUse(ACell c) {
 		return SECRET_USE.equals(can(c)) && url(c) == null && ("s/".equals(with(c)) || "s".equals(with(c)));
+	}
+
+	/** Whether {@code c} is an older assistant's use of its Moltbook key with no address. */
+	static boolean unboundMoltbookUse(ACell c) {
+		return SECRET_USE.equals(can(c)) && MOLTBOOK_SECRET.equals(with(c)) && url(c) == null;
 	}
 
 	/** Whether {@code c} lets an agent use a connected account with no address: an {@code oauth/use} not bound with {@code nb.url}. */

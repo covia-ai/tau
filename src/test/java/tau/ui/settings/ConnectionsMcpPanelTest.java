@@ -173,13 +173,13 @@ class ConnectionsMcpPanelTest {
 		signedIn = new CompletableFuture<>();
 		await(panel.signInAgain("notion"));
 		signedIn.complete(new SignedInServers.Added(List.of("gmail"),
-			Map.of("google-drive", "It took too long to answer.", "google-calendar", "The address answered, but not as an MCP server."),
+			Map.of("Google Drive", "It took too long to answer.", "Google Calendar", "The address answered, but not as an MCP server."),
 			List.of()));
 		SwingUtilities.invokeAndWait(() -> { });
 		await(panel.work());
 		text = panel.allText();
-		assertTrue(text.contains("google-drive: It took too long to answer."), text);
-		assertTrue(text.contains("google-calendar: The address answered, but not as an MCP server."), text);
+		assertTrue(text.contains("Google Drive: It took too long to answer."), text);
+		assertTrue(text.contains("Google Calendar: The address answered, but not as an MCP server."), text);
 	}
 
 	@Test

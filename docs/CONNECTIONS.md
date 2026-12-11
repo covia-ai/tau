@@ -57,16 +57,26 @@ GITHUB_TOKEN without seeing it, only with api.github.com").
 **Connected accounts.** An account the owner connects by signing in at a
 provider (the venue's `oauth` adapter, at `x/oauth/<provider>`) is bound the
 same way. The assistant holds no use of connected accounts of its own. When
-Tau's sign-in connects one, it adds `oauth/use` on that account, bound with
-`nb.url` to each of the provider's API addresses, with outbound there, and
-disconnecting takes them away (`Grants`). The addresses are fixed in Tau for
-GitHub, Google and Microsoft; a provider without them gets no grant, so its
-token goes nowhere through the assistant. Until the sign-in is wired, the
-assistant cannot use a connected account.
+Tau completes a connection for the owner (`Tau.completeAccount`, after
+`oauth:complete`), it adds `oauth/use` on that account, bound with `nb.url`
+to each of the provider's API addresses, with outbound there, and
+disconnecting it through Tau (`Tau.disconnectAccount`) takes them away
+(`Grants`). Each launch, and each switch to the scoped set, binds the
+accounts exactly as `oauth:status` lists them, so one connected or
+disconnected elsewhere (another of the owner's apps, or Thor) is caught then;
+when the venue can't say, no account binding moves. The addresses are fixed
+in Tau for GitHub, Google and Microsoft; a provider without them gets no
+grant, so its token goes nowhere through the assistant. Tau's own screens
+don't start a connected account yet. These accounts are separate from the
+MCP servers Tau signs in to ([Signing in](#signing-in)), which no agent is
+granted.
 
-The one stored key the assistant uses without a binding is its Moltbook key,
-which Tau's own adapter resolves and sends to Moltbook alone. Model keys are
-used by the harness that runs the model, not by the assistant's caps.
+The assistant's Moltbook key has its own grant, bound to
+`https://www.moltbook.com/`: Tau's own adapter names Moltbook's API as the
+key's destination, so the key can't be named for any other address. An
+older assistant's unbound Moltbook grant becomes the bound one when its caps
+are next narrowed. Model keys are used by the harness that runs the model,
+not by the assistant's caps.
 
 **An Unrestricted assistant.** Grants bind nothing for an agent that may do
 everything its owner can. While the owner's assistant is Unrestricted the

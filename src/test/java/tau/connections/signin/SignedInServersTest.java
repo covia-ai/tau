@@ -75,8 +75,8 @@ class SignedInServersTest {
 		};
 		SignedInServers.Added a = signInGoogle(EnumSet.allOf(Google.Service.class), false);
 		assertEquals(List.of("google-calendar"), a.added());
-		assertEquals("The token was refused.", a.failed().get("gmail"));
-		assertEquals("It took too long to answer.", a.failed().get("google-drive"));
+		assertEquals("The token was refused.", a.failed().get("Gmail"), "by the name the owner knows");
+		assertEquals("It took too long to answer.", a.failed().get("Google Drive"));
 
 		// None added on a first sign-in: every reason, and signed out again.
 		signIn.disconnect(Google.ID);
@@ -86,8 +86,8 @@ class SignedInServersTest {
 			() -> SignedInServers.signInAndAdd(signIn, servers, google(EnumSet.of(Google.Service.GMAIL, Google.Service.DRIVE), false),
 				Google.servers(EnumSet.of(Google.Service.GMAIL, Google.Service.DRIVE)), null).added().get(10, TimeUnit.SECONDS));
 		SignedInServers.NotAdded n = assertInstanceOf(SignedInServers.NotAdded.class, e.getCause());
-		assertEquals("No good: gmail", n.failed().get("gmail"));
-		assertEquals("No good: google-drive", n.failed().get("google-drive"));
+		assertEquals("No good: gmail", n.failed().get("Gmail"));
+		assertEquals("No good: google-drive", n.failed().get("Google Drive"));
 		assertEquals(SignIn.State.NOT_CONNECTED, signIn.status(Google.ID).state());
 	}
 

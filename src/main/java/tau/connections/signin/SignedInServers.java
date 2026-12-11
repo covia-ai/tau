@@ -129,7 +129,7 @@ public interface SignedInServers {
 					why = "Couldn't add it.";
 				}
 				if (why == null) added.add(srv.name());
-				else failed.put(srv.name(), why);
+				else failed.put(srv.label() == null ? srv.name() : srv.label(), why); // as the owner knows it
 			}
 			// A server the earlier sign-in kept and this one doesn't: sign-in has deleted its secret; forget its record.
 			List<String> removed = new ArrayList<>();
