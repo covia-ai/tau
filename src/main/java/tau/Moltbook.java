@@ -126,12 +126,14 @@ public final class Moltbook {
 			b.method(method, HttpRequest.BodyPublishers.noBody());
 		}
 		long started = System.nanoTime();
+		// What Moltbook says back never carries the key it was sent, even if it echoes it.
+		SecretEchoes echoes = (apiKey == null) ? SecretEchoes.NONE : SecretEchoes.of(KEY_SECRET, apiKey.trim());
 		return HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString())
 			.exceptionallyCompose(failure -> CompletableFuture.failedFuture(
 				new covia.exception.UnavailableException("Moltbook could not be reached; try again later", failure)))
 			.thenApply(response -> {
 				int status = response.statusCode();
-				String text = response.body();
+				String text = echoes.clean(response.body());
 				if (log.isDebugEnabled()) {
 					// The path without its query (search terms are the owner's business).
 					int q = path.indexOf('?');
@@ -139,14 +141,14 @@ public final class Moltbook {
 						(System.nanoTime() - started) / 1_000_000);
 				}
 				if (status < 200 || status >= 300) {
-					String retryAfter = response.headers().firstValue("Retry-After").orElse(null);
+					String retryAfter = echoes.clean(response.headers().firstValue("Retry-After").orElse(null));
 					throw new CompletionException(new covia.exception.ResponseException(errorOf(status, text, retryAfter)));
 				}
 				ACell parsed;
 				try {
-					parsed = parse(text);
+					parsed = echoes.clean(parse(text));
 				} catch (IOException e) {
-					throw new CompletionException(new covia.exception.ResponseException(e.getMessage(), e));
+					throw new CompletionException(new covia.exception.ResponseException(echoes.clean(e.getMessage())));
 				}
 				if (CVMBool.FALSE.equals(RT.getIn(parsed, K_SUCCESS))) {
 					throw new CompletionException(new covia.exception.ResponseException(errorOf(status, text)));

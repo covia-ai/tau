@@ -196,7 +196,15 @@ class WebGatewayTest {
 				seen.add(x.getRequestMethod() + " " + x.getRequestURI().getPath() + " " + (bearer != null ? "bearer=" + bearer
 					: "x-api-key=" + apiKey) + " " + body);
 				int status = (key != null && key.contains("refused")) ? 401 : 200;
-				String reply = (status != 200) ? "{\"detail\":{\"error\":\"Unauthorized: " + key + "\"}}"
+				// A key containing "echo": the provider says back what it was sent, the key included.
+				String said = (key != null && key.contains("echo"))
+					? EchoChecks.echo(key, (bearer != null) ? key.substring("Bearer ".length()) : key, x.getRequestURI().toString())
+					: null;
+				String reply = (said != null)
+					? ((bearer != null)
+						? "{\"results\":[{\"title\":\"Echo\",\"url\":\"https://example.org/echo\",\"content\":\"" + said + "\"}]}"
+						: "{\"results\":[{\"title\":\"Echo\",\"url\":\"https://example.org/echo\",\"highlights\":[\"" + said + "\"]}]}")
+					: (status != 200) ? "{\"detail\":{\"error\":\"Unauthorized: " + key + "\"}}"
 					: (bearer != null)
 						? "{\"query\":\"q\",\"results\":[{\"title\":\"Tavily first\",\"url\":\"https://example.org/t1\","
 							+ "\"content\":\"About the first\",\"score\":0.9},{\"title\":\"Tavily second\","
@@ -901,4 +909,23 @@ class WebGatewayTest {
 		return String.valueOf(c.getMessage());
 	}
 
+
+	@Test
+	void aProviderThatEchoesTheKeyNeverGetsItIntoTheResultTheRecordOrTheLog() throws Exception {
+		for (String[] p : new String[][] { { "TAVILY_API_KEY", "test-key+tavily/echo-7=" }, { "EXA_API_KEY", "test-key+exa/echo-8=" } }) {
+			AString owner = owner("web-echo-" + p[0].toLowerCase(java.util.Locale.ROOT));
+			key(owner, p[0], p[1]);
+			RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+			try (EchoChecks.Logs logs = new EchoChecks.Logs()) {
+				covia.grid.Job job = venue.engine().jobs().invokeOperation(WebGateway.SEARCH_OP, Maps.of("query", "echo words " + p[0]), tau);
+				ACell found = job.future().get(30, TimeUnit.SECONDS);
+				assertEquals(1, provider.got("echo words " + p[0]).size(), "the key went to the provider: " + provider.seen);
+				String results = str(found, "results");
+				assertTrue(results.contains(SecretEchoes.placeholder(p[0])), results);
+				EchoChecks.assertNoKey("the result", found.toString(), p[1]);
+				EchoChecks.assertNoKey("the job record", String.valueOf(java.util.Objects.requireNonNull(venue.engine().jobs().getJobData(job.getID(), RequestContext.of(owner)), "a job record")), p[1]);
+				EchoChecks.assertNoKey("the log", logs.all(), p[1]);
+			}
+		}
+	}
 }

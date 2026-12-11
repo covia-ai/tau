@@ -276,6 +276,8 @@ public final class McpServersAdapter extends AAdapter {
 		}
 		MCPAdapter mcp = (MCPAdapter) engine.getAdapter("mcp");
 		long started = System.nanoTime();
+		// A server that echoes the request gives back the token it was sent: never in the result or a failure.
+		tau.SecretEchoes echoes = tau.SecretEchoes.of(s.secret(), token);
 		try {
 			ACell result;
 			try {
@@ -286,16 +288,17 @@ public final class McpServersAdapter extends AAdapter {
 				if (s.secret() == null || r == null || !unauthorised(e) || !r.renew(owner, s.secret())) throw e;
 				String fresh = token(owner, s.secret());
 				if (fresh == null || fresh.equals(token)) throw e;
+				echoes = echoes.and(s.secret(), fresh);
 				log.info("mcp-servers:{}/{} renewed its token after a 401; trying once more", name, tool);
 				result = mcp.callMCPTool(as, Strings.create(url), tool, args, fresh);
 			}
 			log.info("mcp-servers:{}/{} ok in {} ms", name, tool, (System.nanoTime() - started) / 1_000_000);
 			AMap<AString, ACell> out = Maps.of("server", name, "tool", tool, "from", "the MCP server " + s.host(),
 				"notice", NOTICE);
-			return (result == null) ? out : out.assoc(Strings.create("result"), result);
+			return (result == null) ? out : out.assoc(Strings.create("result"), echoes.clean(result));
 		} catch (RuntimeException e) {
 			log.info("mcp-servers:{}/{} failed in {} ms", name, tool, (System.nanoTime() - started) / 1_000_000);
-			throw e;
+			throw echoes.clean(e);
 		}
 	}
 

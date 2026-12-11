@@ -219,6 +219,8 @@ public final class McpProbe {
 		private final HttpClient client;
 		private final URI endpoint;
 		private final String bearer;
+		/** The token, should the server echo it into its name or a tool's description. */
+		private final tau.SecretEchoes echoes;
 		private String sessionId;
 		private int next = 1;
 
@@ -226,6 +228,7 @@ public final class McpProbe {
 			this.client = client;
 			this.endpoint = URI.create(endpoint);
 			this.bearer = (bearer == null || bearer.isBlank()) ? null : bearer.strip();
+			this.echoes = tau.SecretEchoes.of("token", this.bearer);
 		}
 
 		private HttpRequest.Builder request() {
@@ -259,7 +262,7 @@ public final class McpProbe {
 			if (reply == null || !"2.0".equals(text(RT.getIn(reply, "jsonrpc")))) throw new Failure(Outcome.NOT_MCP);
 			ACell result = RT.getIn(reply, "result");
 			if (result == null) throw new Failure(Outcome.NOT_MCP);
-			return result;
+			return echoes.clean(result);
 		}
 
 		void notify(String method) throws IOException, InterruptedException {

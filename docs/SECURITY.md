@@ -418,6 +418,11 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   takes one answer with the right state and Host, and closes. *Sign out*
   revokes at the provider and deletes both.
 
+- Where Tau itself sends one of the owner's secrets (its MCP servers
+  operations and their Test, web search through the owner's provider,
+  Moltbook), it removes that secret from the reply before an agent sees it
+  (`SecretEchoes`).
+
 - Passphrase and temporary seed arrays are cleared on the paths that expose
   them, best-effort. Java strings, UI components, the clipboard, provider SDKs
   and JVM copies cannot be reliably zeroed; use seed export and token copy only
