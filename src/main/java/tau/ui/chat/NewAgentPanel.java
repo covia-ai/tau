@@ -207,8 +207,10 @@ public final class NewAgentPanel extends JPanel {
 		openConnections.setVisible(unrestrictedBlocked.isVisible() && toConnections != null);
 		updatePermissions();
 		revalidate();
+		// Only an open form: the answer can land after the dialog closed, and
+		// packing a disposed dialog would make its native window again.
 		java.awt.Window w = SwingUtilities.getWindowAncestor(this);
-		if (w != null) w.pack();
+		if (w != null && w.isShowing()) w.pack();
 	}
 
 	/** What keeps Unrestricted off now; empty when nothing does. For tests. */

@@ -157,6 +157,8 @@ the design; the docs say how things are, this file says what changed. Add to
   with a heading line, and names its buttons for what they do (*Remove*,
   *Sign out*, *Revoke*, *Make a new key*); a question that can't be undone
   defaults to Cancel. The *Add a trusted site* form's problem line wraps.
+- Closing *New agent* before it has read what is connected no longer leaves a
+  hidden native window behind when the answer arrives (`NewAgentPanel`).
 - A platform card on *Connections → Platforms* keeps its *Connected* chip
   beside the name and wraps its *Try asking* line, so in a narrow window the
   chip never slides under the *Test* button.
