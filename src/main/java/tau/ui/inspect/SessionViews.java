@@ -104,24 +104,25 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	}
 
 	/**
-	 * Set by {@link #revealPermissions} while a reading of this agent is to
-	 * come: that reading scrolls to its permissions. Any reading of it, read
-	 * or not, and a move to another agent clear it.
+	 * The agent whose next reading scrolls to its permissions: set by
+	 * {@link #revealPermissions} while a reading of it is to come, and
+	 * cleared by any reading of it, read or not, or a move to another agent.
+	 * Rebinding the same agent (through no agent) keeps it.
 	 */
-	private boolean toPermissions;
+	private String toPermissions;
 
 	/**
 	 * Brings the Agent tab to the agent's permissions: now, if it shows a
 	 * reading, and again when a reading still to come arrives.
 	 */
 	public void revealPermissions() {
-		toPermissions = agentId != null && agentShown != agentVersion;
+		toPermissions = (agentId != null && agentShown != agentVersion) ? agentId : null;
 		scrollToPermissions();
 	}
 
 	/** Whether the next reading of the agent will scroll to its permissions; for tests. */
 	boolean revealingPermissions() {
-		return toPermissions;
+		return toPermissions != null;
 	}
 
 	private void scrollToPermissions() {
@@ -629,7 +630,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	public void setAgent(String agentId) {
 		if (Objects.equals(agentId, this.agentId)) return;
 		this.agentId = agentId;
-		toPermissions = false; // asked of the agent before
+		if (agentId != null && !agentId.equals(toPermissions)) toPermissions = null; // asked of another agent
 		agentVersion++;
 		noteAgent((agentId == null) ? SessionViews::noAgent : SessionViews::reading);
 		if (current() == View.AGENT) readAgent();
@@ -705,8 +706,8 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 			info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
 				blockers, host::openConnections) : null));
 		// Answered either way: a reading that couldn't be made leaves no scroll for a later opening.
-		boolean reveal = toPermissions && info != null;
-		toPermissions = false;
+		boolean reveal = agentId.equals(toPermissions) && info != null;
+		toPermissions = null;
 		if (reveal) scrollToPermissions();
 		if (current() == View.AGENT) readAgent();
 	}

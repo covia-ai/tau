@@ -81,6 +81,15 @@ class SessionViewsTest {
 			views.revealPermissions();
 			views.setAgent("b");
 			assertFalse(views.revealingPermissions(), "another agent's page opens at its top");
+
+			// As the window opens another agent's permissions: its page first, then the
+			// switch to that agent rebinds the view (through no agent) before the reading comes.
+			views.revealPermissions();
+			views.setAgent(null);
+			views.setAgent("b");
+			assertTrue(views.revealingPermissions(), "still waiting for b's reading");
+			views.showAgent("b", host.agentVersion, null, null, false);
+			assertFalse(views.revealingPermissions());
 		});
 	}
 
