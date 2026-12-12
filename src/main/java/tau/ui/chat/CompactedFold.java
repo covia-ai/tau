@@ -62,7 +62,7 @@ final class CompactedFold extends JPanel {
 		body.setBorder(BorderFactory.createEmptyBorder(2, 12, 6, 4));
 		body.add(summary);
 		if (onEarlier != null && !s.earlier().isEmpty()) {
-			body.add(Buttons.link(earlierShown ? "Hide the earlier conversation" : "Show the earlier conversation",
+			body.add(Buttons.quiet(earlierShown ? "Hide the earlier conversation" : "Show the earlier conversation",
 				onEarlier));
 		}
 

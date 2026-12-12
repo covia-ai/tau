@@ -125,7 +125,7 @@ public final class PlanPanel extends JPanel {
 		form.add(actions, "gaptop 12");
 		form.add(note("Opens your browser to sign up and pay. Card details never reach Tau."), "wmin 0, w 10::");
 		form.add(note("Free needs no account. " + name() + " uses an email address for billing."), "wmin 0, w 10::");
-		form.add(Buttons.link("See what's included", () -> browser.accept(state.settings().appLink("plan"))),
+		form.add(Buttons.web("See what's included", () -> browser.accept(state.settings().appLink("plan"))),
 			"growx 0, gaptop 4");
 	}
 
@@ -243,7 +243,7 @@ public final class PlanPanel extends JPanel {
 		form.add(actions, "gaptop 16");
 		form.add(note("What you send to an included model goes through Covia to that model's provider. Covia keeps "
 			+ "the time, the model, and the usage for billing, and never your messages."), "wmin 0, w 10::, gaptop 8");
-		form.add(Buttons.link("Where messages go", () -> browser.accept(state.settings().appLink("plan-data"))),
+		form.add(Buttons.web("Where messages go", () -> browser.accept(state.settings().appLink("plan-data"))),
 			"growx 0");
 		form.add(details(s), "growx, gaptop 12");
 	}

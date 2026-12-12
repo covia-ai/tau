@@ -40,6 +40,36 @@ class UnverifiedReplyTest {
 		assertNull(onEdt(() -> panel.unbacked(elsewhere)), "a reply the transcript does not list is not judged");
 	}
 
+	@Test
+	void aWaitingStepShowsTheAnswerOnceTheChatCarriesOn() throws Exception {
+		SessionHistory.Step wait = new SessionHistory.Step(true, "covia_write",
+			tau.WebGateway.APPROVAL_PREFIX + " to replace plan. Nothing was changed.", true, "{}");
+		SessionHistory.Activity asked = new SessionHistory.Activity(List.of(wait));
+		SessionHistory.Message stop = new SessionHistory.Message("assistant", "It's in your Inbox.");
+		SessionHistory.Message carried = new SessionHistory.Message("user",
+			"You approved this in the Inbox: replace plan. If it's still needed, make the same call again.", "Inbox", false);
+		ChatPanel panel = onEdt(ChatPanel::new);
+		List<String> before = onEdt(() -> {
+			panel.restore(List.of(asked, stop));
+			return badges(panel);
+		});
+		assertEquals(true, before.contains(ExpandableActivity.WAITING_FOR_YOU), before.toString());
+		List<String> after = onEdt(() -> {
+			panel.restore(List.of(asked, stop, carried));
+			return badges(panel);
+		});
+		assertEquals(true, after.contains(tau.WebGateway.ANSWER_APPROVED), after.toString());
+	}
+
+	private static List<String> badges(java.awt.Container c) {
+		List<String> out = new ArrayList<>();
+		for (java.awt.Component k : c.getComponents()) {
+			if (k instanceof tau.ui.components.StatusBadge b) out.add(b.getText());
+			if (k instanceof java.awt.Container sub) out.addAll(badges(sub));
+		}
+		return out;
+	}
+
 	private static <T> T onEdt(Supplier<T> work) throws Exception {
 		List<T> out = new ArrayList<>(1);
 		SwingUtilities.invokeAndWait(() -> out.add(work.get()));

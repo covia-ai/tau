@@ -28,6 +28,30 @@ public final class UnrestrictedGuard {
 	public static final String REFUSAL = "An Unrestricted agent could send your connections' keys and tokens to any "
 		+ "address, so no agent can be made Unrestricted while something is connected. Disconnect it first: ";
 
+	/** The heading of every pop-up that says Unrestricted can't be had now. */
+	public static final String UNAVAILABLE = "Unrestricted isn't available";
+
+	/**
+	 * Why Unrestricted can't be had while {@code what} is connected, in a line
+	 * for Agent info, New agent and their pop-ups: what is connected, named
+	 * from the same list the guard checks, and what an Unrestricted agent
+	 * could do with it.
+	 */
+	public static String unavailable(List<String> what) {
+		return "Not available while " + listed(what) + (what.size() == 1 ? " is" : " are") + " connected, because an "
+			+ "Unrestricted agent could send their keys anywhere. To use it, disconnect "
+			+ (what.size() == 1 ? "it" : "them") + " in Connections first.";
+	}
+
+	/** {@code items} in a sentence: "A", "A and B", "A, B, and C". */
+	public static String listed(List<String> items) {
+		int n = items.size();
+		if (n == 0) return "";
+		if (n == 1) return items.get(0);
+		if (n == 2) return items.get(0) + " and " + items.get(1);
+		return String.join(", ", items.subList(0, n - 1)) + ", and " + items.get(n - 1);
+	}
+
 	/** Why nothing is connected while an agent is Unrestricted; followed by the agents. */
 	public static final String CONNECT_REFUSAL = "An Unrestricted agent could send a connected token anywhere. Give it "
 		+ "scoped permissions first (the assistant's page offers them; Odin can for another agent), or delete it: ";

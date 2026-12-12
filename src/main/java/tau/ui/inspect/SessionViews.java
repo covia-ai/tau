@@ -97,6 +97,28 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		/** Open the record of what was done (Jobs, until the Record view lands). */
 		default void openRecord() {
 		}
+
+		/** Open Settings → Connections, where what stops Unrestricted is disconnected. */
+		default void openConnections() {
+		}
+	}
+
+	/** Set by {@link #revealPermissions}: the Agent tab's next reading scrolls to its permissions. */
+	private boolean toPermissions;
+
+	/**
+	 * Brings the Agent tab to the agent's permissions: now, if it shows a
+	 * reading, and again when the next reading arrives.
+	 */
+	public void revealPermissions() {
+		toPermissions = true;
+		scrollToPermissions();
+	}
+
+	private void scrollToPermissions() {
+		JComponent shown = (JComponent) (slots.get(View.AGENT).getComponentCount() > 0
+			? slots.get(View.AGENT).getComponent(0) : null);
+		if (shown != null) javax.swing.SwingUtilities.invokeLater(() -> AgentInspector.revealPermissions(shown));
 	}
 
 	/** The top row, in order: the chat, the conversation's overview and context, its agent. */
@@ -658,13 +680,24 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	 */
 	public void showAgent(String agentId, int version, AgentInfo.Summary info, tau.chat.AgentActivity.Call call,
 			boolean editable) {
+		showAgent(agentId, version, info, call, editable, List.of());
+	}
+
+	/** As above; {@code blockers}: what is connected, so Unrestricted isn't offered (empty when nothing is). */
+	public void showAgent(String agentId, int version, AgentInfo.Summary info, tau.chat.AgentActivity.Call call,
+			boolean editable, List<String> blockers) {
 		if (!Objects.equals(agentId, this.agentId) || version != agentVersion) return;
 		agentShown = version;
 		if (info == null) noteAgent(() -> unreadable("Couldn't read this agent"));
 		else fill(slots.get(View.AGENT), AgentInspector.view(info, call,
 			editable ? text -> host.saveInstructions(agentId, text) : null,
 			() -> host.stopAgent(agentId),
-			info.standard() ? unrestricted -> host.setUnrestricted(agentId, unrestricted) : null));
+			info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
+				blockers, host::openConnections) : null));
+		if (toPermissions && info != null) {
+			toPermissions = false;
+			scrollToPermissions();
+		}
 		if (current() == View.AGENT) readAgent();
 	}
 

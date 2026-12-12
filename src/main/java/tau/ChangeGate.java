@@ -66,6 +66,8 @@ final class ChangeGate {
 		final Job job;
 		final long since;
 		volatile long waitedUntil;
+		/** Who takes the answer: a check still waiting on it, or, once one gave up, the chat ({@link #answered}). */
+		final java.util.concurrent.atomic.AtomicInteger turn = new java.util.concurrent.atomic.AtomicInteger(WAITING_TURN);
 
 		Pending(Job job, long since) {
 			this.job = job;
@@ -81,6 +83,19 @@ final class ChangeGate {
 		}
 	}
 
+	private static final int WAITING_TURN = 0, TAKEN = 1, GAVE_UP = 2;
+
+	/** The refusal while the owner has not answered: Tau carries the chat on with the answer. */
+	/** How every wait for the owner's approval begins, so the chat can show the step as waiting. */
+	public static final String WAITING_PREFIX = WebGateway.APPROVAL_PREFIX;
+	public static final String WAITING = WAITING_PREFIX + " to %s. Nothing was changed. "
+		+ WebGateway.CARRIED_ON;
+
+	/** The line Tau adds to the chat when the owner approves in the Inbox; {@code %s}: what was asked, "delete notes.md". */
+	static final String RESUME_APPROVED = "You approved this in the Inbox: %s. If it's still needed, make the same call again.";
+	/** As {@link #RESUME_APPROVED}, when the owner declines. */
+	static final String RESUME_DECLINED = "You declined this in the Inbox: %s. Don't try it again.";
+
 	/** A check within this long of the last wait on the same request refuses at once rather than waiting again. */
 	static final long REWAIT_MILLIS = 5_000;
 
@@ -90,10 +105,15 @@ final class ChangeGate {
 
 	/** Rules on one invocation, {@code {operation, input, caller}} as Covia hands a gate. */
 	CompletableFuture<ACell> check(ACell gateInput) {
-		return CompletableFuture.supplyAsync(() -> decide(gateInput), r -> Thread.ofVirtual().start(r));
+		return check(gateInput, null);
 	}
 
-	private ACell decide(ACell gateInput) {
+	/** As above; {@code ctx}: the gate's call, which tells the chat to carry on when the owner answers late (null: none). */
+	CompletableFuture<ACell> check(ACell gateInput, RequestContext ctx) {
+		return CompletableFuture.supplyAsync(() -> decide(gateInput, ctx), r -> Thread.ofVirtual().start(r));
+	}
+
+	private ACell decide(ACell gateInput, RequestContext ctx) {
 		String op = str(RT.getIn(gateInput, Fields.OPERATION));
 		ACell input = RT.getIn(gateInput, Fields.INPUT);
 		String caller = str(RT.getIn(gateInput, Fields.CALLER));
@@ -123,15 +143,27 @@ final class ChangeGate {
 		Long no = declined.get(key);
 		if (no != null && no > now) throw new AuthException("The owner declined to " + what + ". Nothing was changed.");
 		declined.remove(key);
-		Pending pending = asked.compute(key, (k, p) -> (p == null || now - p.since() > ASK_EXPIRES)
-			? new Pending(ask(caller, owner, change, op == null ? "an operation" : op, target, caps), now) : p);
+		boolean[] raised = { false };
+		Pending pending = asked.compute(key, (k, p) -> {
+			if (p != null && now - p.since() <= ASK_EXPIRES) return p;
+			raised[0] = true;
+			return new Pending(ask(caller, owner, change, op == null ? "an operation" : op, target, caps), now);
+		});
+		if (raised[0] && ctx != null) {
+			WebGateway web = engine.findAdapter(WebGateway.class);
+			WebGateway.Caller chat = (web == null) ? null : web.attendedChat(ctx);
+			if (chat != null) pending.job().future().whenComplete((out, e) -> answered(web, chat, pending, what));
+		}
+		pending.turn.compareAndSet(GAVE_UP, WAITING_TURN);
 		// A call checks more than once: only the first check waits; the next refuses at once if still unanswered.
 		boolean waitedJustNow = System.currentTimeMillis() - pending.waitedUntil < REWAIT_MILLIS;
 		Boolean answer = answer(pending.job(), waitedJustNow ? 0 : waitMillis);
 		pending.waitedUntil = System.currentTimeMillis();
+		if (answer == null && !pending.turn.compareAndSet(WAITING_TURN, GAVE_UP)) {
+			answer = answer(pending.job(), PUBLISH_MILLIS); // answered just as this gave up: it goes on with it
+		}
 		if (answer == null) {
-			throw new AuthException("Waiting for the owner's approval in the Inbox to " + what
-				+ ". Nothing was changed; try the same call again once they approve.");
+			throw new AuthException(WAITING.formatted(what));
 		}
 		asked.remove(key);
 		if (!answer) {
@@ -142,6 +174,25 @@ final class ChangeGate {
 		// One approval covers this call's checks (an adapter may check twice), for a short while only.
 		approved.put(key, System.currentTimeMillis() + approvedMillis);
 		return Maps.of("allowed", CVMBool.TRUE, "approved", CVMBool.TRUE);
+	}
+
+	/**
+	 * The owner answered a card no check was still waiting on: the chat is
+	 * carried on with a line in Tau's own words. The approval itself is
+	 * still taken by the same call made again, once, as before; a card
+	 * closed unanswered carries nothing on.
+	 */
+	private void answered(WebGateway web, WebGateway.Caller chat, Pending pending, String what) {
+		Boolean answer;
+		try {
+			answer = answer(pending.job(), 0);
+		} catch (RuntimeException e) {
+			answer = null;
+		}
+		if (answer == null || !pending.turn.compareAndSet(GAVE_UP, TAKEN)) return;
+		// A closed card (withdrawn, expired) reads as no: only a real decline is said as one.
+		if (!answer && !pending.job().isComplete()) return;
+		web.resume(chat.owner(), chat.agent(), chat.chat(), (answer ? RESUME_APPROVED : RESUME_DECLINED).formatted(what));
 	}
 
 	/** Verbs that only add to what is there, never replace it: they go ahead. */
@@ -279,6 +330,48 @@ final class ChangeGate {
 		return false;
 	}
 
+	/**
+	 * The card's first line in plain words: "Tau wants to replace your note
+	 * plan", "Tau wants to delete your file report.md". The exact path and
+	 * operation follow under Details.
+	 */
+	static String plainAsk(String agent, Change change, String op, String target) {
+		if (change == Change.PERMISSIONS) return agent + " wants to give " + target + " permissions.";
+		return agent + " wants to " + plainVerb(change) + " " + plainTarget(op, target) + ".";
+	}
+
+	/** The card's title in plain words: "Replace your note plan?". */
+	static String plainTitle(Change change, String op, String target) {
+		if (change == Change.PERMISSIONS) return "Give " + target + " permissions?";
+		String verb = plainVerb(change);
+		return Character.toUpperCase(verb.charAt(0)) + verb.substring(1) + " " + plainTarget(op, target) + "?";
+	}
+
+	private static String plainVerb(Change change) {
+		return (change == Change.DELETE) ? "delete" : "replace";
+	}
+
+	/** What a change acts on, as the owner knows it: "your note plan", "your file report.md in the vault". */
+	static String plainTarget(String op, String target) {
+		String t = (target == null) ? "" : target;
+		String drive = null;
+		int colon = t.indexOf(':');
+		if (colon > 0 && !t.startsWith("did:")) {
+			drive = t.substring(0, colon);
+			t = t.substring(colon + 1);
+		}
+		String name = t.contains("/") ? t.substring(t.lastIndexOf('/') + 1) : t;
+		if (name.isEmpty()) name = t;
+		String o = (op == null) ? "" : op;
+		if (o.contains("secret")) return "your stored key " + name;
+		if (o.contains("/agent/")) return "your agent " + name;
+		if (t.startsWith("w/notes/") || t.startsWith("notes/")) return "your note " + name;
+		if ("vault".equals(drive)) return "your file " + name + " in the vault";
+		if (drive != null) return "your file " + name + " in " + drive;
+		if (t.contains("/")) return "your file " + name;
+		return name;
+	}
+
 	/** Raises the approval in the owner's Inbox, as the agent, and returns its job. */
 	private Job ask(String caller, String owner, Change change, String op, String target, ACell caps) {
 		String agent = caller.contains(":g:") ? caller.substring(caller.indexOf(":g:") + 3) : caller;
@@ -288,13 +381,13 @@ final class ChangeGate {
 			default -> "Overwrite";
 		};
 		RequestContext as = engine.context(Strings.create(owner), Strings.create(caller));
-		String title = (change == Change.PERMISSIONS) ? "Give " + target + " permissions?" : verb + " " + target + "?";
-		String what = agent + " wants to " + verb.toLowerCase(java.util.Locale.ROOT) + " " + target + " (" + op + ").";
+		String title = plainTitle(change, op, target);
+		String what = plainAsk(agent, change, op, target);
 		if (caps != null) {
 			what += " It would be able to: " + String.join("; ", tau.model.AgentPermissions.words(caps)) + ".";
 		}
 		ACell request = Hitl.request(title)
-			.description(what + " Nothing changes until you approve.")
+			.description(what + " Nothing changes until you approve.\n\nDetails: " + target + "  ·  " + op)
 			.ask(Hitl.approval("ok", "Allow it?"))
 			.build();
 		request = OwnAsks.mark(request, OwnAsks.CHANGE);

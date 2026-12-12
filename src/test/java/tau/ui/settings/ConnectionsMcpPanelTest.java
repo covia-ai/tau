@@ -256,7 +256,10 @@ class ConnectionsMcpPanelTest {
 		String text = panel.allText();
 		assertTrue(text.contains("1 of 2 tools on"), text);
 		assertTrue(text.contains(ConnectionsMcpPanel.FROM_SERVER));
-		assertTrue(text.contains("Changes things") && text.contains("Reads"));
+		assertTrue(text.contains(ConnectionsMcpPanel.CAN_CHANGE) && text.contains(ConnectionsMcpPanel.ONLY_READS), text);
+		assertEquals("Update page", ConnectionsMcpPanel.plainToolName("notion-update-page", "Notion"));
+		assertEquals("List issues", ConnectionsMcpPanel.plainToolName("list_issues", "Stub"));
+		assertEquals("Search the docs", ConnectionsMcpPanel.plainToolName("Search the docs", "Stub"), "a server's title is kept");
 
 		await(panel.setSwitch("stub", "delete_repo", true));
 		settle(panel);

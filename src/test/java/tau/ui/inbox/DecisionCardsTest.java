@@ -82,6 +82,32 @@ class DecisionCardsTest {
 	}
 
 	@Test
+	void anAnsweredCardKeepsItsAnswerAndDropsItsChoices() {
+		Inbox.Ask ask = new Inbox.Ask("ok", "approval", "Allow it?", true, true, List.of(), List.of(), List.of());
+		Inbox.Response said = new Inbox.Response("answered", java.util.Map.of("ok", "true"), null, List.of());
+		Inbox.Request done = new Inbox.Request("r9", "did:a", "Tau", "Overwrite w/notes/plan?",
+			"Tau wants to replace your note plan. Nothing changes until you approve.\n\nDetails: w/notes/plan  ·  v/ops/covia/write",
+			List.of(ask), "answered", NOW, 0, said, null);
+		RequestForm form = new RequestForm(done, null);
+		List<String> texts = texts(form);
+		assertTrue(texts.stream().anyMatch(t -> t.contains("Allow it?") && t.contains("Approved")), texts.toString());
+		assertFalse(form.input("ok").isShowing() || form.isAncestorOf(form.input("ok")), "no choices on an answered card");
+		assertEquals("Tau wants to replace your note plan. Nothing changes until you approve.",
+			RequestForm.splitDetails(done.description())[0]);
+		assertEquals("w/notes/plan  ·  v/ops/covia/write", RequestForm.splitDetails(done.description())[1]);
+	}
+
+	private static List<String> texts(java.awt.Container c) {
+		List<String> out = new ArrayList<>();
+		for (java.awt.Component k : c.getComponents()) {
+			if (k instanceof javax.swing.text.JTextComponent t) out.add(t.getText());
+			else if (k instanceof javax.swing.JLabel l) out.add(l.getText());
+			if (k instanceof java.awt.Container sub) out.addAll(texts(sub));
+		}
+		return out;
+	}
+
+	@Test
 	void aRenderWhileAnAnswerIsSendingLeavesItsButtonsOff() {
 		screen.setRequests(List.of(approval("r1", "did:a", 0)));
 		screen.renderNow();

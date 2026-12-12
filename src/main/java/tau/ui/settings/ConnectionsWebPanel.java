@@ -110,8 +110,8 @@ public final class ConnectionsWebPanel extends SettingsPage {
 	Function<Component, String> askSite = this::siteDialog;
 	/** Asks before removing a site. */
 	BiPredicate<Component, String> confirmRemove = (parent, site) -> Dialogs.confirmDanger(parent, "Remove " + site,
-		"Remove " + site + " from your trusted sites? Chats that have used your private data will ask again before "
-		+ "opening it.");
+		Dialogs.message("Remove " + site + " from your trusted sites?", "Chats that have used your private data will "
+			+ "ask again before opening it."), "Remove");
 
 	public ConnectionsWebPanel(Host host) {
 		super("Add site…");
@@ -356,7 +356,7 @@ public final class ConnectionsWebPanel extends SettingsPage {
 	// ------------------------------------------------------------------
 
 	/** The Add form: one field, its hint, and where a problem shows. */
-	record Form(JPanel panel, JTextField field, JLabel problem) {
+	record Form(JPanel panel, JTextField field, SelectableText problem) {
 	}
 
 	static Form form() {
@@ -368,9 +368,10 @@ public final class ConnectionsWebPanel extends SettingsPage {
 		panel.add(field, "wmin 280, wmax 400");
 		panel.add(new JLabel());
 		panel.add(SelectableText.description(ADD_HINT).small().muted().wrapAt(400), "wmin 0, wmax 400");
-		JLabel problem = Labels.small(" ", Styles.ERROR);
+		// Why a site was refused can run to a few lines ("…for example…"): it wraps under the field.
+		SelectableText problem = new SelectableText(" ").small().tone(Styles.ERROR).wrapAt(400);
 		problem.setVisible(false);
-		panel.add(problem, "span 2, wmin 0, wmax 520");
+		panel.add(problem, "skip 1, wmin 0, wmax 400");
 		return new Form(panel, field, problem);
 	}
 

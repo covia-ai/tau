@@ -207,6 +207,57 @@ class McpServersTest {
 	}
 
 	@Test
+	void theListNamesEachServerByTheOwnersNameAndAddressOnly() throws Exception {
+		Owner o = owner("mcp-list");
+		try (McpStub stub = new McpStub(McpStub.standardTools())) {
+			assertTrue(o.servers().add("Notes", stub.url(), TOKEN).ok());
+			McpServer s = o.servers().get("notes");
+			ACell listed = run(McpServersAdapter.LIST_OP, Maps.empty(), o.assistant());
+			ACell first = RT.ensureVector(RT.getIn(listed, "servers")).get(0);
+			assertEquals("notes", RT.getIn(first, "name").toString());
+			assertEquals(s.host(), RT.getIn(first, "host").toString());
+			assertEquals(s.tools().stream().filter(McpServer.Tool::on).count(),
+				((convex.core.data.prim.CVMLong) RT.getIn(first, "toolsOn")).longValue());
+			assertEquals(McpServersAdapter.ABOUT, RT.getIn(listed, "about").toString());
+			assertFalse(listed.toString().contains(s.serverName()), "nothing the server says about itself");
+			assertFalse(listed.toString().contains(TOKEN));
+			assertTrue(o.servers().remove("notes"));
+			listed = run(McpServersAdapter.LIST_OP, Maps.empty(), o.assistant());
+			assertEquals(0, RT.ensureVector(RT.getIn(listed, "servers")).count(), "gone on the next read");
+		}
+	}
+
+	@Test
+	void anAgentThatMayNotRunThemIsToldNoneAndNeverRefused() throws Exception {
+		Owner o = owner("mcp-list-private");
+		Owner other = owner("mcp-list-other");
+		try (McpStub stub = new McpStub(McpStub.standardTools())) {
+			assertTrue(o.servers().add("Notes", stub.url(), TOKEN).ok());
+			run("v/ops/agent/create", Maps.of("agentId", "Local", "config", Maps.of("caps",
+				tau.model.PrivateAgent.CAPS)), RequestContext.of(o.did()));
+			RequestContext local = venue.engine().context(o.did(), Principals.agentDID(o.did(), Strings.create("Local")));
+			ACell listed = run(McpServersAdapter.LIST_OP, Maps.empty(), local);
+			assertEquals(0, RT.ensureVector(RT.getIn(listed, "servers")).count());
+			assertEquals(McpServersAdapter.NONE_FOR_YOU, RT.getIn(listed, "about").toString());
+			ACell theirs = run(McpServersAdapter.LIST_OP, Maps.empty(), other.assistant());
+			assertEquals(0, RT.ensureVector(RT.getIn(theirs, "servers")).count(), "another person sees none of them");
+		}
+	}
+
+	@Test
+	void everyAgentHasTheListPinnedAndItKeepsAChatClean() {
+		AMap<AString, ACell> config = tau.chat.AgentSetup.config("v/ops/llmagent/chat", AppConfig.ECHO_LLM_OPERATION,
+			"prompt", null, null, null, null);
+		ACell pinned = null;
+		for (ACell e : RT.ensureVector(config.get(Strings.create("context")))) {
+			if (McpServersAdapter.LIST_OP.equals(String.valueOf(RT.getIn(e, "op")))) pinned = e;
+		}
+		assertNotNull(pinned, "the list is pinned into every turn");
+		assertNull(RT.getIn(pinned, "volatile"), "watched: run again before each turn");
+		assertFalse(PrivateChats.declaresPrivate(pinned, path -> true), "naming the servers reads no owner data");
+	}
+
+	@Test
 	void anotherPersonCanNeitherSeeNorCallThem() throws Exception {
 		Owner a = owner("mcp-person-a");
 		Owner b = owner("mcp-person-b");

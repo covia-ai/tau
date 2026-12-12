@@ -38,6 +38,10 @@ public final class Styles {
 	public static final String SECONDARY = "secondary";
 	public static final String TINTED = "tinted";
 	public static final String LINK = "link";
+	/** A small outlined button for an action inside the app ({@link Buttons#action}). */
+	public static final String ACTION = "action";
+	/** With {@link #ACTION}: one that removes or ends something. */
+	public static final String ACTION_DANGER = "action danger";
 	public static final String NAVIGATION = "navigation";
 	public static final String NAVIGATION_ACTIVE = "navigationActive";
 

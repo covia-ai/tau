@@ -85,6 +85,11 @@ public final class AgentsScreen extends JPanel {
 
 		void info(Row agent);
 
+		/** Agent info, brought to its permissions. */
+		default void permissions(Row agent) {
+			info(agent);
+		}
+
 		/** Already confirmed. */
 		void delete(Row agent);
 
@@ -726,6 +731,9 @@ public final class AgentsScreen extends JPanel {
 			JMenuItem info = new JMenuItem("Agent info");
 			info.addActionListener(e -> host.info(row));
 			menu.add(info);
+			JMenuItem permissions = new JMenuItem("Permissions…");
+			permissions.addActionListener(e -> host.permissions(row));
+			menu.add(permissions);
 		}
 		JMenuItem copy = new JMenuItem("Copy id");
 		copy.addActionListener(e -> host.copy(row.id()));

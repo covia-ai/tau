@@ -41,6 +41,19 @@ understand a consequence before acting; fold one-time setup instructions away.
 Use grouping, labels and icons to make choices legible rather than adding
 more tiles or banners.
 
+Everyday text uses two sizes, body and small; headings use lead, section and
+title, and the largest, display, is for onboarding only. Drawn marks keep
+their own sizes. Colour has one meaning each: green for what is good or
+done, amber (with a lock or an hourglass) for what needs the owner or isn't
+available, red for danger and failure, sky for actions, and grey for hints
+only. Controls look like what they do (`Buttons`): an action inside the app
+(Change permissions, Open Connections, Show in Jobs) is a small outlined
+button; one that removes or ends something (Remove…, Sign out…) has red text
+on its outline; only a link that leaves the app for a web page or a doc is
+underlined; and showing more of what is on screen (Show more, a breadcrumb)
+is quiet text in the accent. Pop-up text wraps no wider than 520 and is
+narrowed a little when its last line would hold one word.
+
 ## Identity and first use
 
 The owner chooses a display name. Renaming it must not change the principal
@@ -67,7 +80,14 @@ A reply may say it did something only when a step backs it. When a reply
 claims an act that changes something outside the conversation ("I've sent
 it", "the meeting has been booked") and no tool in that turn succeeded, the
 chat shows the reply as written with a quiet "Unverified" note under it, so
-the owner checks before relying on it (`ClaimCheck`). Any successful tool
+the owner checks before relying on it (`ClaimCheck`). A turn that stopped to
+wait for the owner in the Inbox gets no such note: its step shows *Waiting
+for you*, in amber with an hourglass, never a red *Failed*, since Tau knows
+the wait from its own refusal's opening words. Once the owner answers and
+Tau carries the chat on with the line saying what they chose, the step shows
+that answer instead: *Approved* or *Allowed* in green, *Declined* or
+*Blocked* in red. Each such line answers the earliest step still waiting
+(`WaitAnswers`). Any successful tool
 step in the turn counts as backing, since the check cannot tell which tool
 would have done the act. The exchanges the venue makes itself, recorded as
 tool steps though the agent did nothing, do not: context deliveries

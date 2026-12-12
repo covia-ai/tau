@@ -169,6 +169,8 @@ catalogue under `v/` and `a/`), memory, the Inbox, rooms, jobs, a connected
 platform or any `http` call, a tool server call (`v/ops/mcp-servers/call`,
 `o/...`), another agent's conversation, or a tool Tau cannot place. A
 message from another agent counts too. What the owner types does not.
+The chat's header shows an amber *Private* chip once Tau counts it so
+(`WebGateway.chatIsPrivate`), and the chip stays for the rest of the chat.
 
 What the agent has pinned counts as well, because the venue puts it into
 every turn without a tool call: a chat whose pins carry the owner's data is
@@ -231,8 +233,9 @@ Until then nothing asks. Afterwards, in that chat:
   what the chat has sent it, in addresses (path and query), past 2,000
   characters (`WebGateway.ADDRESS_ALLOWANCE`), counted from when the chat
   turned private or the site was last allowed for it, with the running total
-  on the card; *Allow this site* starts a new allowance, *Allow once* does
-  not;
+  on the card; *Allow this site* starts a new allowance, once per card, so
+  an answer taken both by the waiting request and by the late-answer path
+  never restarts it after pages were counted; *Allow once* does not;
 - every search asks.
 
 This bounds a slow leak to an allowed site and makes it visible; it does not
@@ -243,7 +246,17 @@ The card shows the full address or the search words in monospace, with any
 hidden character written out, and offers **Allow once**, **Allow this site for
 this chat** (for a page) and **Block**. Allow once covers that one request;
 Allow this site adds the site to the chat until the chat is closed or Tau
-restarts; a blocked request stays blocked in that chat. The sites each chat
+restarts; a blocked request stays blocked in that chat. An answer given after
+the agent's call has stopped waiting is kept at once: *Allow this site*
+adds the site, *Block* blocks the request, and *Allow once* stays for the
+same request made again. Tau then carries that chat on with one line in the
+owner's name, sent through the Inbox (`WebGateway.RESUME_*`), saying what
+was allowed or blocked, so the agent picks the work up without the owner
+typing anything. The change gate does the same for overwrites and deletes
+(`ChangeGate.RESUME_APPROVED`, `RESUME_DECLINED`): an approval is still
+taken only by the same call made again, once. Nothing is carried on for a
+chat that has been closed, a task, a run with nobody there, an answer that
+came while the call was still waiting, or a card closed without an answer. The sites each chat
 was allowed, with the pages and characters it sent them, are on *Settings →
 Connections → Web reading*, where *Forget* makes that chat ask again. A run with nobody there to answer, such as a scheduled task or work
 handed over by another agent, is refused and leaves a note in the Inbox

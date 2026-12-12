@@ -43,6 +43,14 @@ The screen keeps unchanged cards and drafts by request owner and ID; switching
 principal discards drafts. The badge and tray mark reflect open requests, and
 only newly arrived requests trigger notifications. Lock clears the tray mark.
 
+A card's first line says in plain words what it asks: one of Tau's checks
+before a change reads "Tau wants to replace your note plan" or "Tau wants
+to delete your file report.md in the vault", with the exact path and
+operation kept under a folded *Details* line. *Approve* is the primary,
+*Decline* the secondary and *Reject…* a small button. An answered card keeps
+its answer line ("Allow it? → Approved") and any comment, and drops the
+choices it offered.
+
 ## Answering
 
 Only an open request in the current snapshot may supply the authority for an
@@ -51,6 +59,11 @@ refresh instead of answering it. The answer goes through the venue's HITL
 operation as the request's owner. Its completion belongs to the binding that
 sent it, so it cannot update a different principal's view, and the inbox is
 read again at once.
+
+An answer to one of Tau's own asks whose waiting call has already given up
+is acted on at once and carries the chat on: Tau sends that chat one line in
+the owner's name, marked as coming from the Inbox, saying what the owner
+chose ([SKILLS.md](SKILLS.md#reading-the-web)).
 
 ## After a restart
 

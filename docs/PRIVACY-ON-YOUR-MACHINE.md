@@ -67,6 +67,11 @@ of its chats asks from the start.
 - With nothing remembered, an ordinary chat asks nothing until it uses your
   data.
 
+You can see when this applies: a chat that has used your private data
+shows an amber *Private* chip with a lock in its header, and clicking it
+opens *Settings → Connections → Web reading*. The chip only shows what Tau
+already does; there is no switch.
+
 This is deliberate: Tau never guesses which memories are safe to send. The
 full rule is in [SKILLS.md](SKILLS.md#reading-the-web).
 
@@ -113,7 +118,7 @@ with its time, agent, destination and kind:
   site it was sent on to is listed too, in order, even if Tau then stopped;
   a page or search Tau held for your answer, or that you blocked, before
   anything went out sent nothing and is not listed;
-- a tool server call shows the server's host;
+- a tool server call shows the server's host, and a call to one added in Tau shows the name it was given there with its host ("notion · mcp.notion.com");
 - a Claude Code run shows "Claude Code (its own model provider)";
 - a remote agent, another venue or a message shows where it went;
 - an operation Tau does not know as staying here shows as "Other operation".

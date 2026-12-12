@@ -104,7 +104,17 @@ Unrestricted agent and the owner's connections be there together
   *Make it Unrestricted* on the assistant's page, the Unrestricted choice
   for a new agent, and a god's `agent:create` with no caps or `agent:update`
   to Unrestricted through its bridge are refused, naming what is connected,
-  until the owner disconnects it.
+  until the owner disconnects it. Tau says so before anyone asks: while
+  something is connected, the New agent form shows the Unrestricted choice
+  greyed out with the reason beneath it in amber ("Not available while
+  GitHub and Tavily are connected, because an Unrestricted agent could send
+  their keys anywhere. To use it, disconnect them in Connections first.") and an *Open Connections* button,
+  and an agent's page shows *Unrestricted: Not available* with the same
+  words and an *Open Connections* button in place of *Make it
+  Unrestricted…*. A refusal that still happens (the
+  connection was made after the form opened) shows a pop-up as well as the
+  line in the chat: a new agent is offered with the scoped set instead, and
+  a change to an existing agent offers *Open Connections*.
 
 The MCP servers' tokens need neither: they are sealed apart from the owner's
 store ([MCP servers](#mcp-servers)). The switch back to the scoped set binds
@@ -372,7 +382,14 @@ Linear and Cloudflare can be added either way, not both: each way uses the
 server name and secret the other would.
 
 **Tool switches.** Each server lists its tools with the server's own
-description, marked as the server's words, and a switch. A tool starts **on**
+description, marked as the server's words, and a switch. A tool shows by a
+plain label made from its name ("notion-update-page" under Notion reads
+*Update page*; a title the server gives is kept), with its exact name on
+hover, and a chip for what it does: *Can make changes* (amber), *Only reads*
+(green) or *Not sure* (amber), each explaining itself on hover with the
+server's own name. A description shows
+its first two lines, with *Show more* for the rest (`ClampedText`), since a
+server's descriptions can run long. A tool starts **on**
 when the server says it only reads (`readOnlyHint`), and **off** when the
 server says it changes or deletes things (`destructiveHint` wins over
 `readOnlyHint`). With no hint, a plain reading verb at the start of its name
@@ -382,6 +399,18 @@ refreshes the tools and keeps the owner's own choices, except that a tool
 that stops saying it only reads is switched off. A tool that is off stays
 off at a refresh whatever the server now says about it, so a server can't
 switch one on by changing its hints.
+
+**How agents know them.** A third operation, `v/ops/mcp-servers/list`, names
+the owner's servers by the name the owner gave each, with its host and how
+many of its tools are on, and says that they are reached through the
+`mcp-servers` skill, not through platform connections. It is pinned into
+every one of the owner's agents' context (`AgentSetup`) and runs again before
+each turn, so an agent knows them without the owner naming one, and a server
+added or removed shows from the next turn. Nothing a server says about
+itself (its name, version or descriptions) goes in, and it reads no owner
+data, so it doesn't make a chat private ([SKILLS.md](SKILLS.md)). It never
+refuses: an agent whose authority doesn't reach the servers' calls (a private
+agent) is told it can't use them, and another person's agents see none.
 
 **How agents use them.** Agents never call a server directly. Tau's own
 adapter offers two operations, in the `mcp-servers` skill:

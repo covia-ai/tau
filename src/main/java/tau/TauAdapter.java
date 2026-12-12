@@ -504,7 +504,7 @@ public class TauAdapter extends AAdapter {
 			return handleContext(ctx, input);
 		}
 		if ("confirm-change".equals(op)) {
-			return changeGate().check(input);
+			return changeGate().check(input, ctx);
 		}
 		if ("trusted-sites".equals(op)) {
 			// The owner's change on the Web reading tab, as a recorded job; refused without the screen's ticket.

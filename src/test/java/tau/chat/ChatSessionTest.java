@@ -149,10 +149,12 @@ class ChatSessionTest {
 		new ChatSession(venue, echoChat(agentId)).ensureAgent();
 
 		ACell context = RT.getIn(agentInfo(agentId), Fields.CONFIG, "context");
-		assertTrue(context instanceof AVector<?> v && v.count() == 2, String.valueOf(context));
-		// What the owner is like, shared by all their assistants, then this one's own.
+		assertTrue(context instanceof AVector<?> v && v.count() == 3, String.valueOf(context));
+		// What the owner is like, shared by all their assistants, then this one's own, then the owner's MCP servers.
+		AVector<ACell> pins = (AVector<ACell>) context;
+		assertEquals(Strings.create(tau.connections.McpServersAdapter.LIST_OP), RT.getIn(pins.get(2), "op"));
 		List<String> paths = new java.util.ArrayList<>();
-		for (ACell pin : (AVector<ACell>) context) {
+		for (ACell pin : pins.subVector(0, 2)) {
 			assertEquals(Strings.create(ChatSession.MEMORY_RECALL_OP), RT.getIn(pin, "op"));
 			paths.add(String.valueOf(RT.getIn(pin, "input", "path")));
 		}
@@ -165,6 +167,8 @@ class ChatSessionTest {
 		ACell assembled = venue.invoke("v/ops/agent/context", Maps.of("agentId", "bs-memory-other"))
 			.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 		assertTrue(String.valueOf(assembled).contains("Prefers British English"), "the other assistant sees it");
+		assertTrue(String.valueOf(assembled).contains(tau.connections.McpServersAdapter.ABOUT),
+			"the MCP servers list is in the assembled context, run without refusing");
 
 		// A context entry runs before every inference, and the venue admits only
 		// an op declared readOnly there (covia#465): the read/write memory tool

@@ -49,6 +49,7 @@ import tau.ui.components.Labels;
 import tau.ui.components.Links;
 import tau.ui.components.Lucide;
 import tau.ui.components.Scrolls;
+import tau.ui.components.ClampedText;
 import tau.ui.components.SelectableText;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
@@ -304,12 +305,13 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	Function<McpServer, String> askToken = this::tokenDialog;
 	/** Asks before removing. */
 	BiPredicate<Component, McpServer> confirmRemove = (parent, s) -> Dialogs.confirmDanger(parent, "Remove " + label(s),
-		"Remove " + label(s) + "? Your agents can no longer use its tools, and its token is deleted from this computer. "
-		+ "The token itself still works at the server until you revoke it there.");
+		Dialogs.message("Remove " + label(s) + "?", "Your agents can no longer use its tools, and its token is deleted "
+			+ "from this computer. The token itself still works at the server until you revoke it there."), "Remove");
 	/** Asks before signing out of {@code provider}, whose servers are named. */
 	BiPredicate<String, List<String>> confirmSignOut = (provider, names) -> Dialogs.confirmDanger(this, "Sign out of " + provider,
-		"Sign out of " + provider + "? " + (names.isEmpty() ? "" : "Your agents can no longer use " + String.join(", ", names)
-			+ ". ") + "Tau asks " + provider + " to end the sign-in and deletes it from this computer.");
+		Dialogs.message("Sign out of " + provider + "?", (names.isEmpty() ? "" : "Your agents can no longer use "
+			+ String.join(", ", names) + ". ") + "Tau asks " + provider + " to end the sign-in and deletes it from this "
+			+ "computer."), "Sign out");
 
 	public ConnectionsMcpPanel(Host host) {
 		super("Test all servers");
@@ -479,10 +481,10 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 			String provider = (by.provider() == null) ? "the provider" : by.provider();
 			text.add(SelectableText.description("Signed in with " + provider + ". Tau renews access on its own.").small(),
 				"growx, wmin 0, w 10::, gaptop 2");
-			actions.add(Buttons.inlineLink("Sign out…", () -> openSignOut(by)));
+			actions.add(Buttons.danger("Sign out…", () -> openSignOut(by)));
 		} else {
 			actions.add(Buttons.inlineLink(s.secret() == null ? "Add a token…" : "Replace token…", () -> openReplace(s)));
-			actions.add(Buttons.inlineLink("Remove…", () -> openRemove(s)));
+			actions.add(Buttons.danger("Remove…", () -> openRemove(s)));
 		}
 		text.add(Buttons.linkRow(actions), "gaptop 2, " + Buttons.flush(actions.get(0)));
 		head.add(text, "growx, wmin 0");
@@ -522,23 +524,61 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		box.addActionListener(e -> toggle(s.name(), t.name(), box));
 		switches.put(s.name() + "/" + t.name(), box);
 		row.add(box, "spany, aligny top, gaptop 1");
-		JLabel name = Labels.text(t.shown());
-		Styles.classes(name, Styles.MONOSPACED);
+		// A plain label; the tool's own name, as the server calls it, on hover.
+		JLabel name = Labels.text(plainToolName(t.shown(), label(s)));
+		name.setToolTipText(t.name());
 		row.add(name, "split 2, growx 0");
-		row.add(kindChip(t.kind()), "gapleft 8, growx 0, wrap");
+		row.add(kindChip(t.kind(), label(s)), "gapleft 8, growx 0, wrap");
 		if (t.description() != null) {
-			row.add(SelectableText.description(t.description()).small(), "skip 1, growx, wmin 0, w 10::");
+			// A server's descriptions can run to many lines: two show, the rest behind Show more.
+			row.add(new ClampedText(SelectableText.description(t.description()).small(), 2), "skip 1, growx, wmin 0, w 10::");
 		}
 		return row;
 	}
 
-	static Chip kindChip(McpServer.Kind k) {
+	/** What a tool's chip says it does. */
+	static final String CAN_CHANGE = "Can make changes", ONLY_READS = "Only reads", NOT_SURE = "Not sure";
+
+	/** What a tool does, in a chip with its reason on hover; {@code server} is the server's own name. */
+	static Chip kindChip(McpServer.Kind k, String server) {
+		Chip c = switch (k) {
+			case READS -> new Chip(ONLY_READS, "circle-check", Tone.SUCCESS);
+			case CHANGES -> new Chip(CAN_CHANGE, "circle-alert", Tone.WARNING);
+			case UNKNOWN -> new Chip(NOT_SURE, "circle-alert", Tone.WARNING);
+		};
+		c.setToolTipText(kindTip(k, server));
+		return c;
+	}
+
+	/** Why a tool's chip says what it does. */
+	static String kindTip(McpServer.Kind k, String server) {
 		return switch (k) {
-			case READS -> new Chip("Reads", null, Tone.MUTED);
-			case CHANGES -> new Chip("Changes things", null, Tone.WARNING);
-			case UNKNOWN -> new Chip("Unclear", null, Tone.MUTED);
+			case READS -> "This tool only reads from " + server + ".";
+			case CHANGES -> "This tool can add, edit, move or delete things in " + server + ". It starts switched off; "
+				+ "switch it on only if you want your agents to do that.";
+			case UNKNOWN -> "The server doesn't say whether this tool changes anything. It starts switched off.";
 		};
 	}
+
+	/**
+	 * A tool's name as words: "notion-update-page" reads "Update page" under
+	 * Notion. A title the server gives is kept as it is.
+	 */
+	static String plainToolName(String shown, String server) {
+		if (shown == null || shown.isBlank() || shown.contains(" ")) return shown;
+		String[] words = shown.split("[-_./]+");
+		StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < words.length; i++) {
+			// A leading server prefix ("notion-…") adds nothing under the server's own heading.
+			if (i == 0 && words.length > 1 && server != null
+				&& server.toLowerCase(java.util.Locale.ROOT).startsWith(words[0].toLowerCase(java.util.Locale.ROOT))) continue;
+			if (words[i].isEmpty()) continue;
+			sb.append(sb.length() == 0 ? words[i] : " " + words[i]);
+		}
+		String s = sb.length() == 0 ? shown : sb.toString().toLowerCase(java.util.Locale.ROOT);
+		return Character.toUpperCase(s.charAt(0)) + s.substring(1);
+	}
+
 
 	private JComponent presets() {
 		Card card = new Card();
@@ -1034,7 +1074,7 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 			panel.add(SelectableText.description(preset.tokenHint()).small().wrapAt(400), "wmin 0, wmax 400");
 			if (preset.tokenUrl() != null) {
 				panel.add(new JLabel());
-				panel.add(Buttons.link("Create a token at " + preset.label(), () -> host.openLink(preset.tokenUrl())), "growx 0");
+				panel.add(Buttons.web("Create a token at " + preset.label(), () -> host.openLink(preset.tokenUrl())), "growx 0");
 			}
 		}
 		JLabel alert = new JLabel(Lucide.icon("circle-alert", 14, Theme::warning));

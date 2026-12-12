@@ -142,7 +142,7 @@ public final class GoogleSetupPanel extends JPanel {
 		text.add(heading);
 		text.add(SelectableText.description(s.words()).small().muted(), "growx, wmin 0, w 10::");
 		if (s.link() != null) {
-			JComponent link = Buttons.inlineLink(s.linkText(), () -> open.accept(s.link()));
+			JComponent link = Buttons.web(s.linkText(), () -> open.accept(s.link()));
 			link.getAccessibleContext().setAccessibleName(s.linkText() + " (opens your browser)");
 			text.add(Buttons.linkRow(List.of(link)), "growx 0, gaptop 2, " + SignInCard.flush(link));
 		}

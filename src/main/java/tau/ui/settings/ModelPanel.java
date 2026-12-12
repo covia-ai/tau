@@ -50,7 +50,7 @@ public final class ModelPanel extends SettingsPage {
 	private final Handler handler;
 	private final ModelSelector modelSelector = new ModelSelector();
 	private final JPasswordField keyField = Fields.secret(new JPasswordField(24));
-	private final PressButton keyLink = Buttons.link("Get an API key →", this::openKeyPage);
+	private final PressButton keyLink = Buttons.web("Get an API key →", this::openKeyPage);
 	private final KeyTest keyTest = new KeyTest(this::keyTestCall);
 
 	private boolean unsavedNote;

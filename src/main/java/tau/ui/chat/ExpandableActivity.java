@@ -62,6 +62,11 @@ final class ExpandableActivity extends JPanel {
 		default tau.ui.orbit.OrbitPainter.State state(tau.ui.orbit.Orbit.Node agent) {
 			return null;
 		}
+
+		/** What the owner answered {@code step}, a wait for them in the Inbox, or null while they haven't. */
+		default String answered(SessionHistory.Step step) {
+			return null;
+		}
 	}
 
 	private final Asks asks;
@@ -169,7 +174,7 @@ final class ExpandableActivity extends JPanel {
 		row.setAlignmentX(LEFT_ALIGNMENT);
 		row.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
 		row.add(Styles.classes(Labels.small(homeCount(count) + " · "), Styles.SMALL, Styles.MUTED));
-		row.add(tau.ui.components.Buttons.link(homeOpen ? "Hide" : "Show", () -> {
+		row.add(tau.ui.components.Buttons.quiet(homeOpen ? "Hide" : "Show", () -> {
 			homeOpen = !homeOpen;
 			update(latest);
 		}));
@@ -367,7 +372,7 @@ final class ExpandableActivity extends JPanel {
 	 * colour alone): Running until its result arrives, then Done or Failed, or
  * Finished later for a call whose outcome came with a later reply.
 	 */
-	private static JPanel stepHeader(SessionHistory.Step s) {
+	private static JPanel stepHeader(SessionHistory.Step s, java.util.function.Function<SessionHistory.Step, String> answers) {
 		JPanel row = Panels.row();
 		boolean home = SessionHistory.fromHome(s);
 		// A step from Home reads in words (its venue name stays on the tooltip and Copy tool name).
@@ -377,7 +382,7 @@ final class ExpandableActivity extends JPanel {
 		name.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 8));
 		row.add(name);
 		// A step from Home is the venue's own, not the agent's work: tagged so, not Done.
-		row.add(home ? new tau.ui.components.StatusBadge("Home", "house", tau.ui.components.Tone.MUTED) : statusBadge(s));
+		row.add(home ? new tau.ui.components.StatusBadge("Home", "house", tau.ui.components.Tone.MUTED) : statusBadge(s, answers));
 		return row;
 	}
 
@@ -390,13 +395,30 @@ final class ExpandableActivity extends JPanel {
 		return venueName;
 	}
 
+	/** A step that waits for the owner's answer in the Inbox. */
+	static final String WAITING_FOR_YOU = "Waiting for you";
+
 	/** A step's status as a badge. */
 	static tau.ui.components.StatusBadge statusBadge(SessionHistory.Step s) {
+		return statusBadge(s, null);
+	}
+
+	/** As above; {@code answers}: what the owner answered a waiting step, or null while they haven't. */
+	static tau.ui.components.StatusBadge statusBadge(SessionHistory.Step s,
+			java.util.function.Function<SessionHistory.Step, String> answers) {
 		if (running(s)) return tau.ui.components.StatusBadge.running();
 		// A call still running past its time limit carries on as a job, its outcome to come.
 		if (s.error() && stillRunning(s.detail())) return tau.ui.components.StatusBadge.running();
 		// Its outcome shows as Done or Failed under the reply it led to, so not twice.
 		if (s.settledLater()) return new tau.ui.components.StatusBadge("Finished later", "clock", tau.ui.components.Tone.MUTED);
+		if (tau.chat.ClaimCheck.waitingForOwner(s)) {
+			String answer = (answers == null) ? null : answers.apply(s);
+			if (tau.WebGateway.ANSWER_APPROVED.equals(answer) || tau.WebGateway.ANSWER_ALLOWED.equals(answer)) {
+				return new tau.ui.components.StatusBadge(answer, "circle-check", tau.ui.components.Tone.SUCCESS);
+			}
+			if (answer != null) return new tau.ui.components.StatusBadge(answer, "circle-x", tau.ui.components.Tone.ERROR);
+			return new tau.ui.components.StatusBadge(WAITING_FOR_YOU, "hourglass", tau.ui.components.Tone.WARNING);
+		}
 		return s.error() ? new tau.ui.components.StatusBadge("Failed", "circle-alert", tau.ui.components.Tone.ERROR)
 			: new tau.ui.components.StatusBadge("Done", "circle-check", tau.ui.components.Tone.SUCCESS);
 	}
@@ -492,7 +514,8 @@ final class ExpandableActivity extends JPanel {
 		}
 
 		ToolStep(SessionHistory.Step s, RouteHeader route) {
-			super(route != null ? route : stepHeader(s), stepDetail(s), CHEVRON);
+			super(route != null ? route : stepHeader(s, ExpandableActivity.this.asks == null ? null
+				: ExpandableActivity.this.asks::answered), stepDetail(s), CHEVRON);
 			this.step = s;
 			this.route = route;
 			if (route != null) header().getAccessibleContext().setAccessibleName(route.sentence());

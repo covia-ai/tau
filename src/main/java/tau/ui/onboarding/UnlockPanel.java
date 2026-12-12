@@ -92,7 +92,7 @@ public final class UnlockPanel extends JPanel {
 		status.setAlignmentX(CENTER_ALIGNMENT);
 		status.setHorizontalAlignment(SwingConstants.CENTER);
 
-		PressButton forgot = Buttons.link("Forgot passphrase?", listener::onForgot);
+		PressButton forgot = Buttons.quiet("Forgot passphrase?", listener::onForgot);
 		forgot.setAlignmentX(CENTER_ALIGNMENT);
 
 		col.add(mark);

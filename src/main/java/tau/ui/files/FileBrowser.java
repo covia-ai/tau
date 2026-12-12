@@ -757,7 +757,7 @@ public final class FileBrowser extends JPanel {
 			if (i < parts.length - 2) {
 				if (i == parts.length - 3) {
 					breadcrumbs.add(Labels.icon(Lucide.icon("chevron-right", 12, Theme::muted)));
-					breadcrumbs.add(Buttons.link("…", () -> navigate(target, true)));
+					breadcrumbs.add(Buttons.quiet("…", () -> navigate(target, true)));
 				}
 				continue;
 			}
@@ -770,7 +770,7 @@ public final class FileBrowser extends JPanel {
 	}
 
 	private void crumb(String name, Location target, boolean open) {
-		breadcrumbs.add(open ? Labels.heading(name) : Buttons.link(name, () -> navigate(target, true)));
+		breadcrumbs.add(open ? Labels.heading(name) : Buttons.quiet(name, () -> navigate(target, true)));
 	}
 
 	private void goBack() { if (!refreshing && !history.isEmpty()) navigate(history.pop(), false); }

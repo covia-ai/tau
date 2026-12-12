@@ -300,6 +300,22 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void openAgentInfo() {
+				showAgentView(currentAgentId);
+			}
+
+			@Override
+			public boolean chatUsedPrivateData(String sessionId) {
+				String agent = currentAgentId;
+				return agent != null && app.chatIsPrivate(agent, sessionId);
+			}
+
+			@Override
+			public void openWebReading() {
+				showConnections(IntegrationsPanel.WEB_READING);
+			}
+
+			@Override
 			public void askPrivateAgent(String agentId, String text) {
 				privateHandoff.ask(agentId, text, currentAgentId, app::switchAgent, chatPanel::sendAsOwner);
 			}
@@ -321,6 +337,12 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void onAgentInfo(String agentId) {
 				showAgentView(agentId);
+			}
+
+			@Override
+			public void onAgentPermissions(String agentId) {
+				showAgentView(agentId);
+				views.revealPermissions();
 			}
 
 			@Override
@@ -361,6 +383,11 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void setUnrestricted(String agentId, boolean unrestricted) {
 				app.setAgentPermissions(agentId, unrestricted);
+			}
+
+			@Override
+			public void openConnections() {
+				MainWindow.this.openConnections();
 			}
 
 			@Override
@@ -1581,7 +1608,18 @@ public final class MainWindow extends JFrame {
 	 */
 	public void showAgentInfo(String agentId, int version, tau.AgentInfo.Summary info,
 			tau.chat.AgentActivity.Call call, boolean editable) {
-		views.showAgent(agentId, version, info, call, editable);
+		showAgentInfo(agentId, version, info, call, editable, List.of());
+	}
+
+	/** As above; {@code blockers}: what is connected, so Unrestricted isn't offered (empty when nothing is). */
+	public void showAgentInfo(String agentId, int version, tau.AgentInfo.Summary info,
+			tau.chat.AgentActivity.Call call, boolean editable, List<String> blockers) {
+		views.showAgent(agentId, version, info, call, editable, blockers);
+	}
+
+	/** Settings → Connections, on its Platforms tab: where what stops Unrestricted is disconnected. */
+	public void openConnections() {
+		showConnections(tau.ui.settings.IntegrationsPanel.PLATFORMS);
 	}
 
 	/** The agent on screen changed: its Agent tab is read again. */
@@ -1799,10 +1837,11 @@ public final class MainWindow extends JFrame {
 	/** The New agent dialog: from the Agents list's + Agent, File → New agent, and the palette. */
 	private void newAgent() {
 		NewAgentPanel.Options options = NewAgentPanel.showDialog(this, app.currentModelOp(), servedModels, ollama,
-			app::checkOllama);
+			app::checkOllama, app.unrestrictedBlockers(), this::openConnections);
 		if (options != null) {
+			// Should Unrestricted be refused after all, the scoped set is offered in its place.
 			app.createAgent(options.name(), options.modelOp(), options.systemPrompt(), options.template().skill(),
-				options.caps(), options.isPrivate());
+				options.caps(), options.isPrivate(), tau.model.AgentPermissions.caps(options.template(), false));
 		}
 	}
 
@@ -2161,6 +2200,10 @@ public final class MainWindow extends JFrame {
 		}
 
 		@Override public void info(tau.ui.agents.AgentsScreen.Row agent) { showAgentView(agent.id()); }
+		@Override public void permissions(tau.ui.agents.AgentsScreen.Row agent) {
+			showAgentView(agent.id());
+			views.revealPermissions();
+		}
 		@Override public void delete(tau.ui.agents.AgentsScreen.Row agent) { app.deleteAgent(agent.id()); }
 		@Override public void createHere() { newAgent(); }
 

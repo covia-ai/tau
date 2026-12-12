@@ -94,6 +94,16 @@ Settings and `config.json`, and a god's is fixed. What it knows of the owner
 in `w/memory` it shares with their other agents. Each turn, the read-only
 `brightside:context` load tells it who its owner is.
 
+An agent's page, its Agent tab, reads in three blocks. At the top, who it
+is: its mark, name and run state, its permissions as a chip (*Scoped* in
+green, *Unrestricted* in amber) with a *Change permissions* button, and its
+model. Then what it may do, with the buttons that change it. Everything
+technical (Id, Agent ID, owner, operation, tasks, timeline, the system
+prompt, what is in every turn, always-on tools, skill libraries and the raw
+summary) is kept under a *Details* fold; *Unavailable* stays in view, in
+red, whenever it has entries. In a chat, the agent's name in the header and
+the info button beside it open this page, as Cmd-I (Ctrl-I) does.
+
 An agent has no independent identity key. It acts within its configured
 capabilities and its owner's authority, which may include using that owner's
 credentials. Tau's default owner agent holds the scoped assistant set on a new

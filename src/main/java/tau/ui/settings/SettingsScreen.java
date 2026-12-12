@@ -151,7 +151,6 @@ public final class SettingsScreen extends JPanel {
 			b.setIconTextGap(10);
 			b.setHorizontalAlignment(SwingConstants.LEFT);
 			b.setMargin(new Insets(4, 8, 4, 16)); // the tile carries its own padding
-			Styles.style(b, "font: +1");
 			b.listRow();
 			b.setAlignmentX(LEFT_ALIGNMENT);
 			// As wide as the column; the column hugs the top, so each is as tall as it prefers.

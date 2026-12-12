@@ -1,5 +1,7 @@
 package tau;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.concurrent.CompletableFuture;
@@ -60,5 +62,17 @@ class ChangeGateAnswerTest {
 	void anUnansweredRequestIsNoAnswerYet() {
 		assertNull(ChangeGate.answer(publishedLate(Status.STARTED, null, -1), 0));
 		assertNull(ChangeGate.answer(publishedLate(Status.STARTED, null, -1), 1));
+	}
+
+	@Test
+	void theCardSaysWhatChangesInPlainWords() {
+		assertEquals("Tau wants to replace your note plan.",
+			ChangeGate.plainAsk("Tau", ChangeGate.Change.OVERWRITE, "v/ops/covia/write", "w/notes/plan"));
+		assertEquals("Tau wants to delete your file report.md in the vault.",
+			ChangeGate.plainAsk("Tau", ChangeGate.Change.DELETE, "v/ops/file/delete", "vault:reports/report.md"));
+		assertEquals("Tau wants to replace your stored key OPENAI.",
+			ChangeGate.plainAsk("Tau", ChangeGate.Change.OVERWRITE, "v/ops/secret/set", "OPENAI"));
+		assertEquals("Replace your note plan?", ChangeGate.plainTitle(ChangeGate.Change.OVERWRITE, "v/ops/covia/write", "w/notes/plan"));
+		assertEquals("Delete your file report.md?", ChangeGate.plainTitle(ChangeGate.Change.DELETE, "v/ops/file/delete", "docs/report.md"));
 	}
 }

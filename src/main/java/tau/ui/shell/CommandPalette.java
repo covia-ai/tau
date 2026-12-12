@@ -69,7 +69,7 @@ public final class CommandPalette extends JPanel {
 		setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
 		field.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Jump to a screen, setting, or action");
 		field.getAccessibleContext().setAccessibleName("Command palette search");
-		Styles.style(field, "font: +2");
+		Styles.classes(field, Styles.LEAD);
 		list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 		list.setCellRenderer(new Row());
 		list.setVisibleRowCount(9);

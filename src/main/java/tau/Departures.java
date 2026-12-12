@@ -110,6 +110,11 @@ public final class Departures {
 			return false;
 		}
 
+		/** The host of the owner's MCP server added in Tau under {@code name}, or null if unknown. */
+		default String tauServerHost(String name) {
+			return null;
+		}
+
 		/** The site Tau's web search goes to, or null when none is set. */
 		default String searchHost() {
 			return null;
@@ -208,7 +213,11 @@ public final class Departures {
 				};
 			case "mcpservers", "mcp-servers":
 				// Tau's own MCP servers: a call names the server, whose address the owner set on Settings.
-				return "call".equals(sub) ? new Where(Kind.TOOL_SERVER, orUnknown(text(input, "server"))) : null;
+				// Shown by the owner's name for it and its host: "notion · mcp.notion.com".
+				if (!"call".equals(sub)) return null;
+				String server = text(input, "server");
+				String host = (server == null) ? null : lookup.tauServerHost(server);
+				return new Where(Kind.TOOL_SERVER, (host == null) ? orUnknown(server) : server + " · " + host);
 			case "claudecode":
 				return ("run".equals(sub) || "session".equals(sub)) ? new Where(Kind.CLAUDE_CODE, CLAUDE_CODE) : null;
 			case "langchain":

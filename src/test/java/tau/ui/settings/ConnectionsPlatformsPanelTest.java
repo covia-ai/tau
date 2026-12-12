@@ -199,4 +199,52 @@ class ConnectionsPlatformsPanelTest {
 		}
 		return null;
 	}
+
+	@Test
+	void inANarrowWindowTheTestButtonNeverCoversTheCard() throws Exception {
+		store.put("TAVILY_API_KEY", TOKEN);
+		ConnectionsPlatformsPanel panel = loaded();
+		await(panel.testNow(platform("tavily")));
+		SwingUtilities.invokeAndWait(() -> {
+			javax.swing.JButton test = panel.primaryFor("tavily");
+			java.awt.Container row = test.getParent();
+			for (int pass = 0; pass < 3; pass++) {
+				panel.setSize(420, Math.max(400, panel.getPreferredSize().height));
+				layout(panel);
+			}
+			java.awt.Component text = null;
+			for (java.awt.Component c : row.getComponents()) {
+				if (c instanceof javax.swing.JPanel) text = c;
+			}
+			assertNotNull(text);
+			java.awt.Component chip = find(text, tau.ui.components.Chip.class);
+			assertNotNull(chip, "the Connected chip");
+			int chipRight = SwingUtilities.convertPoint(chip.getParent(), chip.getX() + chip.getWidth(), 0, row).x;
+			assertTrue(chipRight <= test.getX(), "the chip ends at " + chipRight + ", the button starts at " + test.getX());
+			assertTrue(text.getX() + text.getWidth() <= test.getX(),
+				"the card's text ends at " + (text.getX() + text.getWidth()) + ", the button starts at " + test.getX());
+			int right = SwingUtilities.convertPoint(row, test.getX() + test.getWidth(), 0, panel).x;
+			assertTrue(right <= 421, "the button stays inside the window: its right edge is at " + right + " of 420");
+		});
+	}
+
+	private static java.awt.Component find(java.awt.Component c, Class<?> type) {
+		if (type.isInstance(c)) return c;
+		if (c instanceof java.awt.Container k) {
+			for (java.awt.Component child : k.getComponents()) {
+				java.awt.Component f = find(child, type);
+				if (f != null) return f;
+			}
+		}
+		return null;
+	}
+
+	private static void layout(java.awt.Component c) {
+		c.invalidate();
+		c.validate();
+		if (c instanceof java.awt.Container k) {
+			k.doLayout();
+			for (java.awt.Component child : k.getComponents()) layout(child);
+		}
+	}
 }

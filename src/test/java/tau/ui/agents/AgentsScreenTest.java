@@ -51,7 +51,7 @@ class AgentsScreenTest {
 	void todaysAgentActionsAreKept() {
 		screen.setRows(List.of(tau, scribe, relay), "Tau");
 		JPopupMenu menu = screen.menuFor(scribe);
-		assertEquals(List.of("Open", "Agent info", "Copy id", "Delete…"), labels(menu));
+		assertEquals(List.of("Open", "Agent info", "Permissions…", "Copy id", "Delete…"), labels(menu));
 		assertFalse(item(screen.menuFor(tau), "Delete…").isEnabled(), "the standard agent can't be deleted");
 		item(menu, "Open").doClick();
 		item(menu, "Agent info").doClick();

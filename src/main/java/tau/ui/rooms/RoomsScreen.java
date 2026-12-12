@@ -627,7 +627,7 @@ public final class RoomsScreen extends JPanel {
 		private final JLabel rate = Labels.small(" ");
 		private final JCheckBox pause = new JCheckBox("Pause live updates");
 		private final JButton pill = Buttons.small(" ");
-		private final tau.ui.components.PressButton earlier = Buttons.link("Show earlier posts", this::earlier);
+		private final tau.ui.components.PressButton earlier = Buttons.quiet("Show earlier posts", this::earlier);
 		private final JLabel prunedNote = Labels.small(" ");
 		private final JTextArea draft = new JTextArea(3, 20);
 		private final JLabel composerHint = Labels.small(" ");
@@ -1417,7 +1417,7 @@ public final class RoomsScreen extends JPanel {
 			setComponentPopupMenu(menu);
 			if (folds) {
 				tau.ui.components.PressButton[] more = new tau.ui.components.PressButton[1];
-				more[0] = Buttons.link(String.format("Show the whole post · %,d characters", full.length()), () -> {
+				more[0] = Buttons.quiet(String.format("Show the whole post · %,d characters", full.length()), () -> {
 					text.setText(PlainText.visible(full));
 					more[0].setVisible(false);
 					revalidate();

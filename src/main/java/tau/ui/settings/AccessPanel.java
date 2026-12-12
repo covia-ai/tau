@@ -967,14 +967,15 @@ public final class AccessPanel extends SettingsPage {
 			});
 		});
 		renew.addActionListener(e -> {
-			if (!Dialogs.confirmDanger(this, "New key", "Give \"" + row.name() + "\" a new key, " + lasts + "? "
-				+ "The old key stops working at once, and so does work it started: paste the new one into the tool using it.")) return;
+			if (!Dialogs.confirmDanger(this, "New key", Dialogs.message("Give \"" + row.name() + "\" a new key, " + lasts
+				+ "?", "The old key stops working at once, and so does work it started: paste the new one into the tool "
+				+ "using it."), "Make a new key")) return;
 			act(() -> host.newTokenKey(row.name()), k -> showMade("New key for " + row.name(),
 				"It works " + lasts.replaceFirst("^(lasting|working) ", "") + ". Paste it into the tool in place of the old one.", k, k));
 		});
 		revoke.addActionListener(e -> {
-			if (!Dialogs.confirmDanger(this, "Revoke token", "Revoke \"" + row.name() + "\"? "
-				+ "Its key stops working at once, on work it already started too.")) return;
+			if (!Dialogs.confirmDanger(this, "Revoke token", Dialogs.message("Revoke \"" + row.name() + "\"?",
+				"Its key stops working at once, on work it already started too."), "Revoke")) return;
 			act(() -> {
 				host.revokeToken(row.name());
 				return null;

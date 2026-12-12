@@ -108,9 +108,20 @@ public final class WebGateway extends AAdapter {
 	public static final String OPENED = "Sent before stopping [%s].";
 	/** Ends every refusal that stopped before anything left, so "Left this computer" can leave it out. */
 	public static final String NOTHING_SENT = "Nothing was sent.";
+	/**
+	 * What a waiting refusal tells the agent about the answer: Tau carries an
+	 * open chat on with it ({@link #resume}), so the agent needn't ask the
+	 * owner to come back and say they answered.
+	 */
+	public static final String CARRIED_ON = "Tell the owner it's in their Inbox and stop there. While this chat is open, "
+		+ "Tau tells you here when they answer, so don't ask them to come back and tell you.";
 	/** The refusal while the owner has not answered. */
-	public static final String WAITING = "Waiting for the owner's answer in the Inbox before %s. Try the same request "
-		+ "again once they answer. " + NOTHING_SENT;
+	/** How every wait for the owner's answer begins, so the chat can show the step as waiting. */
+	public static final String WAITING_PREFIX = "Waiting for the owner's answer in the Inbox";
+	/** How every wait for the owner's approval of a change begins ({@code ChangeGate.WAITING}). */
+	public static final String APPROVAL_PREFIX = "Waiting for the owner's approval in the Inbox";
+	public static final String WAITING = WAITING_PREFIX + " before %s. " + CARRIED_ON + " "
+		+ NOTHING_SENT;
 	public static final String BLOCKED = "The owner blocked %s in this chat. " + NOTHING_SENT;
 	public static final String UNATTENDED = "Not done: this chat has used the owner's private data and nobody is here "
 		+ "to approve %s. The owner has a note about it in the Inbox. " + NOTHING_SENT;
@@ -173,8 +184,80 @@ public final class WebGateway extends AAdapter {
 	private record Ticket(String owner, String action, String value, long issued) {
 	}
 
-	private record Pending(Job job, long since) {
+	/**
+	 * A card standing for one request. {@code turn} says who takes its
+	 * answer: the request still waiting on it ({@link #WAITING_TURN}), or,
+	 * once that gave up, the chat ({@link #GAVE_UP}), which Tau carries on
+	 * when the owner answers ({@link #answered}).
+	 */
+	/** One open card; {@code allowed}: its Allow this site has been recorded, so a second taker of the answer adds nothing. */
+	private record Pending(Job job, long since, java.util.concurrent.atomic.AtomicInteger turn,
+			java.util.concurrent.atomic.AtomicBoolean allowed) {
+		Pending(Job job, long since) {
+			this(job, since, new java.util.concurrent.atomic.AtomicInteger(WAITING_TURN),
+				new java.util.concurrent.atomic.AtomicBoolean());
+		}
 	}
+
+	private static final int WAITING_TURN = 0, TAKEN = 1, GAVE_UP = 2;
+
+	/** What carries a chat on after the owner answers a card it gave up waiting for. */
+	/** What a waiting step became once the owner answered: the words its chip shows. */
+	public static final String ANSWER_APPROVED = "Approved", ANSWER_ALLOWED = "Allowed", ANSWER_DECLINED = "Declined",
+		ANSWER_BLOCKED = "Blocked";
+
+	/**
+	 * The owner's answer that a carry-on line in a chat reports ({@link #ANSWER_APPROVED},
+	 * {@link #ANSWER_ALLOWED}, {@link #ANSWER_DECLINED} or {@link #ANSWER_BLOCKED}), or null when
+	 * {@code line} is not one: matched on the lines' own wording up to what
+	 * they name.
+	 */
+	public static String answerIn(String line) {
+		if (line == null) return null;
+		if (line.startsWith(lead(ChangeGate.RESUME_APPROVED))) return ANSWER_APPROVED;
+		if (line.startsWith(lead(ChangeGate.RESUME_DECLINED))) return ANSWER_DECLINED;
+		for (String f : new String[] { RESUME_SITE, RESUME_PAGE_ONCE, RESUME_SEARCH_ONCE }) {
+			if (line.startsWith(lead(f)) && line.endsWith(tail(f))) return ANSWER_ALLOWED;
+		}
+		for (String f : new String[] { RESUME_PAGE_BLOCKED, RESUME_SEARCH_BLOCKED }) {
+			if (line.startsWith(lead(f)) && line.endsWith(tail(f))) return ANSWER_BLOCKED;
+		}
+		return null;
+	}
+
+	private static String lead(String format) {
+		return format.substring(0, format.indexOf("%s"));
+	}
+
+	private static String tail(String format) {
+		return format.substring(format.indexOf("%s") + 2);
+	}
+
+	public record Resumed(String owner, String agent, String chat, String text) {
+	}
+
+	/** The line Tau adds to a chat when the owner answers its card in the Inbox; {@code %s}: the site. */
+	public static final String RESUME_SITE = "You allowed %s for this chat in the Inbox. If it's still needed, go ahead.";
+	/** As {@link #RESUME_SITE}, for Allow once of a page; {@code %s}: the address. */
+	public static final String RESUME_PAGE_ONCE = "You allowed opening %s once in the Inbox. If it's still needed, "
+		+ "make the same request again.";
+	/** As {@link #RESUME_SITE}, for Allow once of a search; {@code %s}: the search's words. */
+	public static final String RESUME_SEARCH_ONCE = "You allowed the search '%s' once in the Inbox. If it's still "
+		+ "needed, run the same search again.";
+	/** As {@link #RESUME_SITE}, for Block of a page; {@code %s}: the address. */
+	public static final String RESUME_PAGE_BLOCKED = "You blocked opening %s in the Inbox. Don't try it again.";
+	/** As {@link #RESUME_SITE}, for Block of a search; {@code %s}: the search's words. */
+	public static final String RESUME_SEARCH_BLOCKED = "You blocked the search '%s' in the Inbox. Don't try it again.";
+
+	/**
+	 * Carries a chat on: by default a message to the agent in that chat, as
+	 * the owner, marked as coming from the Inbox. Tests watch it instead.
+	 */
+	volatile java.util.function.Consumer<Resumed> resumer = this::sendResume;
+	/** Whether a chat is still open, so carrying it on makes sense; tests stand in for the venue's sessions. */
+	volatile java.util.function.Predicate<Caller> chatOpen = c -> isSession(c.owner(), c.agent(), c.chat());
+	/** Runs once a card's answer has been dealt with; tests wait on it. */
+	volatile Runnable afterAnswer = () -> { };
 
 	/** The provider client: never follows a redirect, which would send the key where the answer said. */
 	private static final java.net.http.HttpClient PROVIDER_HTTP = java.net.http.HttpClient.newBuilder()
@@ -222,6 +305,19 @@ public final class WebGateway extends AAdapter {
 	@Override
 	public void deleteUserState(AString did, AdapterState state) {
 		state.delete(state.userPath(did, ""));
+	}
+
+	/**
+	 * Whether {@code owner}'s agent's chat {@code sessionId} has used private
+	 * data, as the gateway judges it before reading the web: for the chat's
+	 * Private chip. False before the gateway has started.
+	 */
+	public boolean chatIsPrivate(String owner, String agentId, String sessionId) {
+		PrivateChats c = chats;
+		if (c == null || owner == null || agentId == null || sessionId == null) return false;
+		// Live calls name the chat by the session's hex without a prefix; the screen may carry one.
+		String hex = sessionId.startsWith("0x") ? sessionId.substring(2) : sessionId;
+		return c.isPrivate(owner, agentId, Strings.create(hex), hex);
 	}
 
 	/** Which chats have used private data; for tests and the docs' checks. */
@@ -581,9 +677,8 @@ public final class WebGateway extends AAdapter {
 				return;
 			}
 		}
-		String answer = ask(caller, "fetch", uri.toString(), site, reason, redirect);
+		ask(caller, "fetch", uri.toString(), site, reason, redirect);
 		synchronized (web) {
-			if (SITE.equals(answer)) web.allow(site);
 			if (!trustedSite) web.count(site, chars, true);
 		}
 	}
@@ -615,12 +710,28 @@ public final class WebGateway extends AAdapter {
 			throw new AuthException(UNATTENDED.formatted(what));
 		}
 		long now = System.currentTimeMillis();
-		Pending pending = asked.compute(key, (k, p) -> (p == null || now - p.since() > ASK_EXPIRES)
-			? new Pending(card(caller, kind, exact, site, reason, redirect), now) : p);
+		boolean[] raised = { false };
+		Pending pending = asked.compute(key, (k, p) -> {
+			if (p != null && now - p.since() <= ASK_EXPIRES) return p;
+			raised[0] = true;
+			return new Pending(card(caller, kind, exact, site, reason, redirect), now);
+		});
+		if (raised[0]) {
+			// The answer counts the moment it is given, whoever is still waiting for it.
+			pending.job().future().whenComplete((out, e) -> answered(caller, kind, exact, site, key, pending));
+		}
+		// This request waits on the card again (a repeat after a first gave up).
+		pending.turn().compareAndSet(GAVE_UP, WAITING_TURN);
 		String answer = answer(pending.job(), ChangeGate.waitMillis);
-		if (answer == null) throw new AuthException(WAITING.formatted(what));
+		if (answer == null) {
+			// Gave up: the chat takes the answer when it comes, unless it came just now.
+			if (pending.turn().compareAndSet(WAITING_TURN, GAVE_UP)) throw new AuthException(WAITING.formatted(what));
+			answer = answer(pending.job(), ChangeGate.PUBLISH_MILLIS);
+			if (answer == null) throw new AuthException(WAITING.formatted(what));
+		}
 		// One answer, one request: Allow once lets exactly this one through.
 		asked.remove(key);
+		if (SITE.equals(answer) && "fetch".equals(kind)) allowOnce(caller, site, pending);
 		if (ONCE.equals(answer) || (SITE.equals(answer) && "fetch".equals(kind))) {
 			log.info("The owner allowed {} for {} ({})", what, caller.agent(), answer);
 			return answer;
@@ -628,6 +739,109 @@ public final class WebGateway extends AAdapter {
 		block(caller, request);
 		log.info("The owner blocked {} for {}", what, caller.agent());
 		throw new AuthException(BLOCKED.formatted(what));
+	}
+
+	/**
+	 * Records one card's Allow this site for the chat, once: the request that
+	 * waited and the answer's own handler both take the answer, and the later
+	 * of the two must not start the site's allowance again after pages were
+	 * already counted against it.
+	 */
+	private void allowOnce(Caller caller, String site, Pending pending) {
+		ChatWeb web = web(caller);
+		// Under the chat's lock, so whoever takes the answer first has recorded it before any page is counted.
+		synchronized (web) {
+			if (pending.allowed().compareAndSet(false, true)) web.allow(site);
+		}
+	}
+
+	/**
+	 * The owner answered (or the card closed): Allow this site is recorded for
+	 * the chat at once, so Web reading shows it, and Block is kept at once.
+	 * If the request that asked has given up waiting, the chat is carried on
+	 * with a line in Tau's own words ({@link #RESUME_SITE} and the rest),
+	 * unless the chat has closed since. A card closed unanswered (withdrawn at
+	 * a restart, expired) records nothing and carries nothing on.
+	 */
+	void answered(Caller caller, String kind, String exact, String site, String key, Pending pending) {
+		try {
+			takeAnswer(caller, kind, exact, site, key, pending);
+		} finally {
+			afterAnswer.run();
+		}
+	}
+
+	private void takeAnswer(Caller caller, String kind, String exact, String site, String key, Pending pending) {
+		String answer;
+		try {
+			answer = answer(pending.job(), 0);
+		} catch (RuntimeException e) {
+			answer = null;
+		}
+		boolean search = "search".equals(kind);
+		String request = kind + " " + exact;
+		String line;
+		if (SITE.equals(answer) && !search) {
+			allowOnce(caller, site, pending);
+			// Recorded in full: should the owner Forget the chat's sites, the next request asks afresh.
+			asked.remove(key, pending);
+			line = RESUME_SITE.formatted(site);
+		} else if (ONCE.equals(answer)) {
+			line = (search ? RESUME_SEARCH_ONCE : RESUME_PAGE_ONCE).formatted(WebRules.visible(exact));
+		} else if (BLOCK.equals(answer)) {
+			block(caller, request);
+			asked.remove(key, pending);
+			line = (search ? RESUME_SEARCH_BLOCKED : RESUME_PAGE_BLOCKED).formatted(WebRules.visible(exact));
+		} else {
+			return;
+		}
+		log.info("The owner answered {}'s card about {} in the Inbox ({})", caller.agent(), site, answer);
+		// The request that asked is still waiting: it goes on with the answer itself, so no second turn.
+		if (!pending.turn().compareAndSet(GAVE_UP, TAKEN)) return;
+		if (caller.unattended()) return;
+		resume(caller.owner(), caller.agent(), caller.chat(), line);
+	}
+
+	/**
+	 * Carries {@code owner}'s agent's chat on with {@code line}, unless it is
+	 * a task's (handed over or scheduled, which leave notes instead) or the
+	 * chat has closed since. For this gateway's cards and the change gate's.
+	 */
+	void resume(String owner, String agent, String chat, String line) {
+		if (owner == null || agent == null || chat == null || chat.startsWith("task:") || "none".equals(chat)) return;
+		if (!chatOpen.test(new Caller(owner, agent, chat, false, false))) return; // closed since
+		try {
+			resumer.accept(new Resumed(owner, agent, chat, line));
+		} catch (RuntimeException e) {
+			log.warn("Could not carry {}'s chat on after the Inbox answer: {}", agent, e.toString());
+		}
+	}
+
+	/**
+	 * The chat {@code ctx} works in, for the change gate: its owner, agent
+	 * and chat when someone is there to answer in it, else null (no agent, a
+	 * task, nobody there).
+	 */
+	Caller attendedChat(RequestContext ctx) {
+		try {
+			AString user = ctx.getUserDID();
+			RequestContext.ExecutionScope scope = ctx.getExecutionScope();
+			AString agentId = (scope != null && scope.agentId() != null) ? scope.agentId() : ctx.getAgentId();
+			String chat = PrivateChats.chatOf(ctx);
+			if (user == null || agentId == null || chat == null || chat.startsWith("task:")) return null;
+			String owner = user.toString();
+			if (chats.unattended(owner, agentId.toString(), ctx)) return null;
+			return new Caller(owner, agentId.toString(), chat, false, false);
+		} catch (RuntimeException e) {
+			return null;
+		}
+	}
+
+	/** Tau's line to the agent in its chat, as the owner, marked as from the Inbox; queued behind a reply in progress. */
+	private void sendResume(Resumed r) {
+		ACell message = Maps.of("text", r.text(), "via", Maps.of("channel", "inbox"));
+		engine.jobs().invokeOperation("v/ops/agent/message", Maps.of("agentId", r.agent(), "sessionId", r.chat(),
+			"message", message), RequestContext.of(Strings.create(r.owner())));
 	}
 
 	/** Raises the card in the owner's Inbox, as the agent. */

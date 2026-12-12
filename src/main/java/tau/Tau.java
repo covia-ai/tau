@@ -1130,6 +1130,15 @@ public final class Tau {
 			public String searchHost() {
 				return WebGateway.searchHost(v.engine(), did);
 			}
+
+			@Override
+			public String tauServerHost(String name) {
+				if (!(v.engine().getAdapter(tau.connections.McpServersAdapter.NAME) instanceof tau.connections.McpServersAdapter a)) {
+					return null;
+				}
+				tau.connections.McpServer s = a.server(Strings.create(did), name);
+				return (s == null) ? null : s.host();
+			}
 		};
 	}
 
@@ -2830,6 +2839,12 @@ public final class Tau {
 		return (v == null) ? null : secretsDID(v);
 	}
 
+	/** Whether the owner's agent's chat {@code sessionId} has used private data, for the chat's Private chip. */
+	public boolean chatIsPrivate(String agentId, String sessionId) {
+		WebGateway web = webGateway();
+		return web != null && web.chatIsPrivate(webOwner(), agentId, sessionId);
+	}
+
 	private WebGateway webGateway() {
 		EmbeddedVenue v = venue;
 		return (v == null) ? null : v.engine().findAdapter(WebGateway.class);
@@ -3046,6 +3061,16 @@ public final class Tau {
 	/** As above; {@code privateAgent}: made from the private template, so marked as such in its record. */
 	public void createAgent(String rawName, String modelOp, String systemPrompt, String skill, ACell caps,
 			boolean privateAgent) {
+		createAgent(rawName, modelOp, systemPrompt, skill, caps, privateAgent, null);
+	}
+
+	/**
+	 * As above; {@code scoped}: the caps to offer instead when Unrestricted is
+	 * refused because something is connected ("Create it scoped"), null to
+	 * offer nothing.
+	 */
+	public void createAgent(String rawName, String modelOp, String systemPrompt, String skill, ACell caps,
+			boolean privateAgent, ACell scoped) {
 		String name = (rawName != null) ? rawName.trim() : "";
 		String aid = slug(name);
 		EmbeddedVenue v = venue;
@@ -3065,10 +3090,22 @@ public final class Tau {
 		AppConfig.Chat chosen = new AppConfig.Chat(aid, base.operation(), chosenModel, chosenPrompt);
 		Thread t = new Thread(() -> {
 			// An Unrestricted agent could send the owner's connections' keys anywhere: not while any is connected.
-			String refused = UnrestrictedGuard.unrestricted(caps) ? UnrestrictedGuard.refusal(v, did) : null;
-			if (refused != null) {
-				SwingUtilities.invokeLater(() -> window.showSystemMessage(
-					"I didn't create " + name + " Unrestricted. " + refused));
+			java.util.List<String> connected = UnrestrictedGuard.unrestricted(caps)
+				? UnrestrictedGuard.exposed(v, did) : java.util.List.of();
+			if (!connected.isEmpty()) {
+				String why = UnrestrictedGuard.unavailable(connected);
+				SwingUtilities.invokeLater(() -> {
+					// Said where the owner clicked, with the way on; the chat keeps one line of it.
+					noteRefusal("I didn't create " + name + " Unrestricted. " + why);
+					if (scoped == null) {
+						tau.ui.components.Dialogs.warn(window, UnrestrictedGuard.UNAVAILABLE,
+							tau.ui.components.Dialogs.message("Tau didn't create " + name, why));
+					} else if (tau.ui.components.Dialogs.confirm(window, "New agent",
+						tau.ui.components.Dialogs.message("Create " + name + " with the scoped set?", why),
+						"Create it scoped")) {
+						createAgent(rawName, modelOp, systemPrompt, skill, scoped, privateAgent, null);
+					}
+				});
 				return;
 			}
 			try {
@@ -3088,6 +3125,28 @@ public final class Tau {
 		t.start();
 	}
 
+	/** The last refusal put in the chat, so trying again doesn't stack identical lines. */
+	private String lastRefusal;
+
+	/** Puts {@code line} in the chat as the record of a refusal, once: a repeat of the last one adds nothing. */
+	private void noteRefusal(String line) {
+		if (line.equals(lastRefusal)) return;
+		lastRefusal = line;
+		window.showSystemMessage(line);
+	}
+
+	/**
+	 * What would stop a new agent being made Unrestricted now (empty when
+	 * nothing would), read off the event thread for the New agent form.
+	 */
+	public java.util.concurrent.CompletableFuture<java.util.List<String>> unrestrictedBlockers() {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null) return java.util.concurrent.CompletableFuture.completedFuture(java.util.List.of());
+		String did = actingDID(id, v);
+		return java.util.concurrent.CompletableFuture.supplyAsync(() -> UnrestrictedGuard.exposed(v, did));
+	}
+
 	/** Show the agent info screen for {@code agentId}. */
 	public void showAgentInfo(String agentId, int version) {
 		Venue c = client;
@@ -3101,7 +3160,9 @@ public final class Tau {
 			// Null when it could not be read: the Agent view says so.
 			AgentInfo.Summary info = AgentInfo.load(c, v.agentRecord(did, agentId), agentId, did, id.name(), standard);
 			tau.chat.AgentActivity.Call call = v.toolCall(did, agentId);
-			SwingUtilities.invokeLater(() -> window.showAgentInfo(agentId, version, info, call, editable));
+			// What would stop Unrestricted, read now so Agent info says it before the owner tries.
+			java.util.List<String> blockers = standard ? UnrestrictedGuard.exposed(v, secretsDID(v)) : java.util.List.of();
+			SwingUtilities.invokeLater(() -> window.showAgentInfo(agentId, version, info, call, editable, blockers));
 		}, "tau-agent-info");
 		t.setDaemon(true);
 		t.start();
@@ -3230,9 +3291,15 @@ public final class Tau {
 				EmbeddedVenue v = venue;
 				String refused = setAgentCaps(v, (v == null) ? null : secretsDID(v), c, agentId, unrestricted, assistantCaps());
 				if (refused != null) {
+					java.util.List<String> connected = UnrestrictedGuard.exposed(v, secretsDID(v));
+					String why = connected.isEmpty() ? refused : UnrestrictedGuard.unavailable(connected);
 					SwingUtilities.invokeLater(() -> {
 						window.agentChanged();
-						window.showSystemMessage(refused);
+						noteRefusal(refused);
+						if (tau.ui.components.Dialogs.warnWithAction(window, UnrestrictedGuard.UNAVAILABLE,
+							tau.ui.components.Dialogs.message("Tau kept " + name + " scoped", why), "Open Connections")) {
+							window.openConnections();
+						}
 					});
 					return;
 				}

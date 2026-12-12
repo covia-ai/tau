@@ -52,7 +52,16 @@ public final class McpServersAdapter extends AAdapter {
 	/** The adapter's name, and the operations' prefix in the catalogue. */
 	public static final String NAME = "mcpservers";
 	/** The operations, as installed under {@code v/ops/mcp-servers/}. */
-	public static final String TOOLS_OP = "v/ops/mcp-servers/tools", CALL_OP = "v/ops/mcp-servers/call";
+	public static final String TOOLS_OP = "v/ops/mcp-servers/tools", CALL_OP = "v/ops/mcp-servers/call",
+		LIST_OP = "v/ops/mcp-servers/list";
+
+	/** What an agent that may not run the owner's MCP servers is told in place of the list. */
+	public static final String NONE_FOR_YOU = "You can't use the owner's MCP servers.";
+
+	/** What the agent is told, with the list, about how these servers are reached. */
+	public static final String ABOUT = "These are the MCP servers the owner has connected for you. They are not "
+		+ "platform connections, so the connections list doesn't show them: before saying a service isn't connected, "
+		+ "check here. Load the mcp-servers skill to list a server's switched-on tools and call one.";
 	private static final AString INVOKE = Strings.intern("invoke");
 
 	/** What the agent is told about everything a server returns or says. */
@@ -102,6 +111,7 @@ public final class McpServersAdapter extends AAdapter {
 	protected void installAssets() {
 		installAsset("mcp-servers/tools", "/adapters/mcpservers/tools.json");
 		installAsset("mcp-servers/call", "/adapters/mcpservers/call.json");
+		installAsset("mcp-servers/list", "/adapters/mcpservers/list.json");
 	}
 
 	// ------------------------------------------------------------------
@@ -217,6 +227,13 @@ public final class McpServersAdapter extends AAdapter {
 			if (owner == null) throw new InvalidInputException("MCP servers belong to a person; there is none here.");
 			// The caller's own authority must reach this operation: the owner, or an agent or token granted it.
 			// A token scoped narrower (Read only, say) acts as the owner but can't run the owner's servers.
+			// The list is pinned into every turn and run without the venue's own check, so it never
+			// refuses: an agent that may not run the servers (a private agent) is simply told none.
+			if ("list".equals(op)) {
+				boolean usable = engine.authorityCovers(ctx, Strings.create(LIST_OP), INVOKE)
+					&& engine.authorityCovers(ctx, Strings.create(CALL_OP), INVOKE);
+				return CompletableFuture.completedFuture(list(owner, usable));
+			}
 			AString self = Strings.create("call".equals(op) ? CALL_OP : TOOLS_OP);
 			if (!engine.authorityCovers(ctx, self, INVOKE)) {
 				throw new AuthException("This sign-in can't use the owner's MCP servers.");
@@ -229,6 +246,24 @@ public final class McpServersAdapter extends AAdapter {
 		} catch (RuntimeException e) {
 			return CompletableFuture.failedFuture(e);
 		}
+	}
+
+	/**
+	 * The owner's servers by the name the owner gave each, its address and how
+	 * many tools are switched on: pinned into every turn of the owner's
+	 * agents, so an agent knows them without being told their names. Nothing
+	 * the server says about itself goes in. An agent that may not run the
+	 * servers ({@code usable} false: a private agent, say) is told none.
+	 */
+	ACell list(AString owner, boolean usable) {
+		AVector<ACell> out = Vectors.empty();
+		if (usable) {
+			for (McpServer s : servers(owner)) {
+				long on = s.tools().stream().filter(McpServer.Tool::on).count();
+				out = out.conj(Maps.of("name", s.name(), "host", s.host(), "toolsOn", on));
+			}
+		}
+		return Maps.of("servers", out, "about", usable ? ABOUT : NONE_FOR_YOU);
 	}
 
 	/** Every switched-on tool, by server, or one server's. */

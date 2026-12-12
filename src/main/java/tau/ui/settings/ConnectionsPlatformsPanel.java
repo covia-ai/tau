@@ -148,8 +148,9 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 	Function<Platform, Map<String, String>> askConnect = this::connectDialog;
 	/** Asks before removing; a test answers instead of the dialog. */
 	BiPredicate<Component, Platform> confirmRemove = (parent, p) -> Dialogs.confirmDanger(parent, "Remove " + p.name(),
-		"Remove your " + p.name() + " connection? Its token is deleted from this computer and your agent can no "
-		+ "longer use " + p.name() + ". The token itself still works at " + p.name() + " until you revoke it there.");
+		Dialogs.message("Remove your " + p.name() + " connection?", "Its token is deleted from this computer and your "
+			+ "agent can no longer use " + p.name() + ". The token itself still works at " + p.name() + " until you "
+			+ "revoke it there."), "Remove");
 
 	public ConnectionsPlatformsPanel(Host host) {
 		super("Test connections");
@@ -304,8 +305,13 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		JLabel name = Labels.heading(p.name());
 		Chip chip = chip(p, s);
 		if (chip != null) {
-			text.add(name, "split 2, growx 0");
-			text.add(chip, "gapleft 8, growx 0");
+			// The chip sits just after the name, in a line of its own, so it
+			// never drifts right and under the card's button.
+			JPanel title = new JPanel(new MigLayout("insets 0, gapx 8", "[][]", "[]"));
+			title.setOpaque(false);
+			title.add(name);
+			title.add(chip, "aligny center");
+			text.add(title, "growx 0, align left");
 			chips.put(p.id(), chip);
 		} else {
 			text.add(name);
@@ -318,7 +324,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 			text.add(line, "growx, wmin 0, w 10::, gaptop 2");
 		}
 		JComponent links = links(p, s);
-		if (links != null) text.add(links, "gaptop 2");
+		if (links != null) text.add(links, "growx, wmin 0, gaptop 2");
 		row.add(text, "growx, wmin 0");
 
 		JButton action = action(p, s);
@@ -367,16 +373,19 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		if (!s.connected() || p.route() != Platform.Route.TOKEN) return null;
 		List<JComponent> actions = new ArrayList<>();
 		if (s.last() != null && s.last().link() != null) {
-			actions.add(Buttons.inlineLink("Create a new token", () -> host.openLink(s.last().link())));
+			actions.add(Buttons.web("Create a new token", () -> host.openLink(s.last().link())));
 		}
 		actions.add(Buttons.inlineLink("Replace token…", () -> openConnect(p)));
-		actions.add(Buttons.inlineLink("Remove…", () -> openRemove(p)));
+		actions.add(Buttons.danger("Remove…", () -> openRemove(p)));
 		JPanel links = Buttons.linkRow(actions);
-		JPanel column = new JPanel(new MigLayout("insets 0, wrap 1, gapy 4", "[]", ""));
+		// The prompts wrap, so a narrow window never pushes the card's text
+		// under its Test button (and over the Connected chip beside the name).
+		JPanel column = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 4", "[grow,fill]", ""));
 		column.setOpaque(false);
-		column.add(links, Buttons.flush(actions.get(0)));
+		column.add(links, Buttons.flush(actions.get(0)) + ", growx 0");
 		if (s.last() != null && s.last().ok() && !p.prompts().isEmpty()) {
-			column.add(Labels.small("Try asking: " + String.join(" · ", p.prompts().subList(0, Math.min(2, p.prompts().size())))));
+			column.add(SelectableText.description("Try asking: "
+				+ String.join(" · ", p.prompts().subList(0, Math.min(2, p.prompts().size())))).small(), "growx, wmin 0, w 10::");
 		}
 		return column;
 	}
@@ -573,7 +582,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 			fields.put(f.id(), field);
 		}
 		panel.add(new JLabel());
-		panel.add(Buttons.link("Create a token at " + p.name(), () -> host.openLink(p.tokenUrl())), "growx 0, gaptop 2");
+		panel.add(Buttons.web("Create a token at " + p.name(), () -> host.openLink(p.tokenUrl())), "growx 0, gaptop 2");
 		JLabel scopesLabel = Labels.text("Choose");
 		panel.add(scopesLabel, "aligny top, gaptop 10");
 		panel.add(SelectableText.description(p.scopes()).small().wrapAt(400), "wmin 0, wmax 400, gaptop 10");

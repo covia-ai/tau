@@ -34,6 +34,11 @@ class DeparturesTest {
 		public String toolOperation(String toolName) {
 			return "http_get".equals(toolName) ? "v/ops/http/get" : null;
 		}
+
+		@Override
+		public String tauServerHost(String name) {
+			return "notion".equals(name) ? "mcp.notion.com" : null;
+		}
 	};
 
 	@Test
@@ -46,6 +51,12 @@ class DeparturesTest {
 			Departures.classify("o/mcp/docs/search", Maps.of("q", "x"), SERVERS));
 		assertEquals(new Where(Kind.TOOL_SERVER, "mcp.docs.example.com"),
 			Departures.classify("v/ops/mcp/docs/search", Maps.empty(), SERVERS));
+		assertEquals(new Where(Kind.TOOL_SERVER, "notion · mcp.notion.com"),
+			Departures.classify("v/ops/mcp-servers/call", Maps.of("server", "notion", "tool", "notion-search"), SERVERS),
+			"one of the owner's servers in Tau: its name and its host");
+		assertEquals(new Where(Kind.TOOL_SERVER, "gone"),
+			Departures.classify("v/ops/mcp-servers/call", Maps.of("server", "gone"), SERVERS), "removed since: its name");
+		assertNull(Departures.classify("v/ops/mcp-servers/list", Maps.empty(), SERVERS), "listing them sends nothing");
 		assertEquals(new Where(Kind.CLAUDE_CODE, Departures.CLAUDE_CODE),
 			Departures.classify("v/ops/claudecode/run", Maps.of("project", "tau"), SERVERS));
 		assertEquals(Kind.REMOTE_AGENT, Departures.classify("v/ops/a2a/send", Maps.of("url", "https://agent.example.net/a2a"),
