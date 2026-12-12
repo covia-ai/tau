@@ -35,6 +35,22 @@ catalogue path. The adapter's catalogue view remains under `v/adapters/brightsid
 per-user view retain the same id ([APP_STATE.md](APP_STATE.md)). Java classes
 and packaged resources use `tau` independently of these public addresses.
 
+## Tau's own adapters
+
+`EmbeddedVenue` registers these beside Covia's own, before the venue starts.
+Each owns its state in the venue ([APP_STATE.md](APP_STATE.md)); the doc in
+the last column owns the detail.
+
+| Adapter (name) | Class | What it does | See |
+|---|---|---|---|
+| `brightside` | `TauAdapter` | the app's operations (`v/ops/tau/...`) and state | [APP_STATE.md](APP_STATE.md) |
+| `tauskills` | `TauSkillsAdapter` | the shipped skills, platform skills among them | [SKILLS.md](SKILLS.md) |
+| `tauweb` | `WebGateway` | reading pages and searching, with the private-chat checks | [SKILLS.md](SKILLS.md#reading-the-web) |
+| `mcpservers` | `tau.connections.McpServersAdapter` | the owner's remote MCP servers, their sealed tokens and sign-ins | [CONNECTIONS.md](CONNECTIONS.md#mcp-servers) |
+| `moltbook` | `MoltbookAdapter` | the owner's Moltbook record | [CONFIGURATION.md](CONFIGURATION.md#moltbook) |
+| `treasury` | `tau.treasury.TreasuryAdapter` | rails, accounts, limits and payments | [TREASURY.md](TREASURY.md) |
+| `room` | `RoomAdapter` | collaboration rooms | [ROOMS.md](ROOMS.md) |
+
 ## The shape of it
 
 ```

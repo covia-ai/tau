@@ -1,7 +1,7 @@
 name: CI
 
-# Every push builds and tests on Linux, runs the jar's self-test and scans for
-# secrets and unreviewed images. The other platforms, the
+# Every push builds and tests on Linux, runs the jar's self-test, checks the docs
+# are mapped and linked, and scans for secrets and unreviewed images. The other platforms, the
 # screenshot harness and the dependency scan are the Platforms workflow's, for
 # a release or a QA build. A pull request runs only from a fork: one from a
 # branch here already ran on its push, so each job skips it.
@@ -62,6 +62,19 @@ jobs:
           name: tau-jar
           path: target/tau.jar
           retention-days: 14
+
+  docs:
+    name: Docs mapped and linked
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the docs
+        run: scripts/check-docs.sh
 
   secret-scan:
     name: Secret scan

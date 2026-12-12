@@ -35,14 +35,15 @@ owns it.
 |---|---|
 | Product principles | `DESIGN.md` |
 | Process shape, reads versus actions, boundaries, packaging | `ARCHITECTURE.md` |
-| Skills, tools and memory | `SKILLS.md` |
+| Skills, tools and memory; reading the web and when a chat counts as private | `SKILLS.md` |
 | Startup, takeover, restart and relaunch, store repair, tray, exit | `LAUNCH.md` |
 | Venue, user and agent principals | `IDENTITY.md` |
 | The gods; Odin, Thor, Njord, Eir, Hermod; the treasury | `GODS.md`, `ODIN.md`, `THOR.md`, `NJORD.md`, `EIR.md`, `HERMOD.md`, `TREASURY.md`, `PAYMENTS.md` |
 | Vault, keys, recovery, network exposure | `SECURITY.md` |
 | First run, unlock, recovery, settings | `ONBOARDING.md` |
 | `config.json`, files, integrations, reaching the venue from other tools | `CONFIGURATION.md` |
-| Connections: platforms, their tokens, grants bound to each platform, testing | `CONNECTIONS.md` |
+| Connections: platforms, their tokens, grants bound to each platform, testing, MCP servers, browser sign-in, web search, the Web reading tab | `CONNECTIONS.md` |
+| What stays on the computer and what leaves, private agents, the Record's "Left this computer" | `PRIVACY-ON-YOUR-MACHINE.md` |
 | Tau's own state in the venue | `APP_STATE.md` |
 | Views following the lattice; the Jobs page; the Inbox | `WATCHER.md`, `JOBS.md`, `INBOX.md` |
 | Collaboration rooms, where outside agents and the owner's agents talk | `ROOMS.md` |
@@ -53,8 +54,20 @@ owns it.
 | The shipped skills and Tau's operations | `TauSkillsAdapter`, `TauAdapter` |
 | Covia's conventions, vocabulary and design | `../covia/AGENTS.md`, `../covia/venue/docs/` |
 
-When a change moves a decision or a name, fix the doc that owns it in the same
-commit.
+## Keeping the docs true
+
+Documentation is part of every change, not a later pass, so that anyone
+(Covia's maintainers, or an agent on any coding platform) can pick Tau up from
+the repository alone:
+
+- When a change moves a decision or a name, fix the doc that owns it in the
+  same commit (the `design-docs` skill says which).
+- Add a line to **Unreleased** in `CHANGELOG.md` for anything a user, a
+  maintainer or another agent would notice, naming the doc that explains it.
+- A new doc goes in the table above and in the `design-docs` skill's table;
+  a new adapter of Tau's goes in `ARCHITECTURE.md`.
+- `scripts/check-docs.sh` checks that every doc is mapped and every link and
+  anchor resolves; CI runs it on every push. Run it before committing.
 
 ## Conventions
 

@@ -14,7 +14,7 @@ guide and points here.
 | Read | For |
 |---|---|
 | `docs/DESIGN.md` | product principles: a self-sovereign personal agent, no jargon, machinery hidden not removed |
-| `docs/ARCHITECTURE.md` | the one-process shape, the reads-versus-actions rule, runtime boundaries and key decisions, packaging |
+| `docs/ARCHITECTURE.md` | the one-process shape, Tau's own adapters, the reads-versus-actions rule, runtime boundaries and key decisions, packaging |
 | `docs/SKILLS.md` | how the assistant gets abilities: namespaces, what it starts with, how a load works, the shape of the shipped library, growing and feedback |
 | `docs/IDENTITY.md` | venue, user and agent principals; one root identity; switching user; known limits |
 | `docs/GODS.md` | the gods as a whole: venue-owned agents with specialist authority, when a job deserves one, the team, and what every god shares (bridges, overseer, a user of its own, asking the owner, deliberate stops) |
@@ -30,7 +30,7 @@ guide and points here.
 | `docs/ONBOARDING.md` | first run, unlock, recovery from the phrase, settings afterwards |
 | `docs/LAUNCH.md` | startup order, taking over a running instance, restart and relaunch, tray, exit |
 | `docs/CONFIGURATION.md` | the reference: files under `~/.tau/`, `config.json`, API keys, Discord, Moltbook, Claude Code, identity, reaching the venue from other tools |
-| `docs/CONNECTIONS.md` | Settings → Connections → Platforms: connecting a platform, the grants bound to its address, testing, every platform's secret and scopes, adding a platform |
+| `docs/CONNECTIONS.md` | Settings → Connections: connecting a platform, the grants bound to its address, testing, every platform's secret and scopes, adding a platform, web search, signing in, MCP servers, the Web reading tab |
 | `docs/NETWORK.md` | target state once venues meet venues; deliberately ahead of the code |
 | `docs/PEERS.md` | the Peers map: peer data versus map settings, where nodes come from, the steps from preview to live nodes; ahead of the code |
 | `docs/WATCHER.md` | how views follow the lattice: watching a component, observing off screen, the shared pass, lifetime, absent values |
@@ -83,8 +83,11 @@ A change that moves a decision or a name has a doc to keep true:
 - a god's powers or judgement → that god's own doc (`ODIN.md`, `THOR.md`,
   `NJORD.md`, `EIR.md`, `HERMOD.md`); what every god shares, or a new god → `GODS.md`, and a new
   god gets a doc of its own with its motivation
+- a new adapter of Tau's → the adapters table in `ARCHITECTURE.md`
 - a new doc → add it to the table above and to the map in `AGENTS.md`
+- anything a user, maintainer or agent would notice → a line under
+  **Unreleased** in `CHANGELOG.md`
 
-Fix the doc in the same commit as the code. Before committing a doc change,
+Fix the doc in the same commit as the code, and run `scripts/check-docs.sh`. Before committing a doc change,
 read the top of the doc as a stranger: overview, bullets, then sections; no
 stale claim, no duplicated fact, a link where another doc owns the detail.
