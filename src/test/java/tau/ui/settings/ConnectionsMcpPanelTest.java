@@ -69,6 +69,10 @@ class ConnectionsMcpPanelTest {
 	/** When set, reading the servers takes its snapshot, counts {@link #readTaken} down, then waits on it. */
 	private volatile java.util.concurrent.CountDownLatch readGate;
 	private final java.util.concurrent.CountDownLatch readTaken = new java.util.concurrent.CountDownLatch(1);
+	/** When set, the move to the safer permissions waits on it; {@link #saferStarted} counts down as it starts. */
+	private volatile java.util.concurrent.CountDownLatch saferGate;
+	private final java.util.concurrent.CountDownLatch saferStarted = new java.util.concurrent.CountDownLatch(1);
+	private final java.util.concurrent.atomic.AtomicInteger safer = new java.util.concurrent.atomic.AtomicInteger();
 
 	private static void hold(java.util.concurrent.CountDownLatch gate) {
 		if (gate == null) return;
@@ -144,6 +148,12 @@ class ConnectionsMcpPanelTest {
 			return servers.remove(name) != null;
 		}
 		public boolean assistantUnrestricted() { return unrestricted; }
+		public void useSaferPermissions() {
+			safer.incrementAndGet();
+			saferStarted.countDown();
+			hold(saferGate);
+			unrestricted = false;
+		}
 		public List<SignIn.Status> signIns() { return List.copyOf(signIns); }
 		public SignedInServers.Connecting connect(Providers.Provider p, java.util.function.Consumer<SignIn.Progress> pr) {
 			calls.add("connect " + p.id());
@@ -514,6 +524,26 @@ class ConnectionsMcpPanelTest {
 		await(first);
 		assertEquals(1, calls.stream().filter("test stub"::equals).count(), "one test, not two at once");
 		assertNotNull(find(panel, "Test", "Stub"));
+	}
+
+	@Test
+	void theSaferButtonWaitsUntilTheSwitchIsDone() throws Exception {
+		unrestricted = true;
+		ConnectionsMcpPanel panel = loaded();
+		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+		saferGate = gate;
+		SwingUtilities.invokeAndWait(() -> ((javax.swing.AbstractButton) find(panel, "Use the safer permissions")).doClick());
+		CompletableFuture<?> switching = panel.work();
+		assertTrue(saferStarted.await(5, TimeUnit.SECONDS));
+		await(panel.reload()); // as the window's agentChanged does meanwhile
+		JComponent again = find(panel, "Use the safer permissions");
+		assertNotNull(again, "still Unrestricted, so the notice stays");
+		assertFalse(again.isEnabled(), "the redrawn notice's button waits");
+		gate.countDown();
+		await(switching);
+		settle(panel);
+		assertEquals(1, safer.get(), "one switch, not two");
+		assertNull(find(panel, "Use the safer permissions"), "the notice goes once the switch is done");
 	}
 
 	@Test

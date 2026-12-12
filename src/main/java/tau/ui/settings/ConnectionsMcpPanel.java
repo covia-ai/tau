@@ -309,6 +309,8 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	 * draw the switches as they were.
 	 */
 	private volatile int changes;
+	/** Whether the move to the safer permissions is under way, so a redraw keeps its button waiting. Event thread. */
+	private boolean switching;
 	/**
 	 * Bumped when the page is cleared (no venue or no user): work started
 	 * before then lands for someone no longer acting, so it draws nothing.
@@ -392,6 +394,7 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		writing.clear();
 		wanted.clear();
 		changes++;
+		switching = false;
 		failed = null;
 		signInFailed = null;
 		googleSetup = false;
@@ -447,19 +450,34 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		text.add(SelectableText.description(McpServers.UNRESTRICTED).small(), "growx, wmin 0, w 10::");
 		card.add(text, "growx, wmin 0");
 		JButton safer = Buttons.primary("Use the safer permissions");
-		safer.addActionListener(e -> {
-			safer.setEnabled(false);
-			run(() -> {
-				host.useSaferPermissions();
-				return null;
-			}, x -> {
-				setNote("Switching your assistant to the safer permissions…", false);
-				reload();
-			});
-		});
+		safer.setEnabled(!switching);
+		safer.addActionListener(e -> useSafer());
 		card.add(safer, "aligny top");
 		card.getAccessibleContext().setAccessibleName("Use the safer permissions first");
 		return card;
+	}
+
+	/**
+	 * Moves the assistant to the safer permissions: the host blocks until the
+	 * change is written or refused, then the page reads where it ended. The
+	 * button waits meanwhile, through any redraw.
+	 */
+	CompletableFuture<?> useSafer() {
+		if (switching) return CompletableFuture.completedFuture(null);
+		switching = true;
+		rebuild();
+		setNote("Switching your assistant to the safer permissions…", false);
+		return run(() -> {
+			host.useSaferPermissions();
+			return null;
+		}, x -> {
+			switching = false;
+			clearNote();
+			reload();
+		}, () -> {
+			switching = false;
+			rebuild();
+		});
 	}
 
 	private JComponent failedCard(Failed f) {

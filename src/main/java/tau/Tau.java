@@ -1949,9 +1949,14 @@ public final class Tau {
 		return caps != null && tau.model.AgentPermissions.unrestricted(caps);
 	}
 
-	/** Moves the main assistant onto the scoped set, keeping its connections, on the owner's click. */
+	/**
+	 * Moves the main assistant onto the scoped set, keeping its connections,
+	 * on the owner's click. Blocks until the change is written or refused, as
+	 * the Connections tabs' hosts promise, so the tab's reload afterwards reads
+	 * where it ended. Off the event thread.
+	 */
 	public void useSaferPermissions() {
-		setAgentPermissions(mainAgentId(), false);
+		setAgentPermissions(mainAgentId(), false).join();
 	}
 
 	/**
@@ -3279,48 +3284,64 @@ public final class Tau {
 	/**
 	 * Switches the main assistant between the scoped assistant set and
 	 * Unrestricted, on the owner's word from its page: {@code agent:update}
-	 * of its caps, as the owner. Other agents are left as they are.
+	 * of its caps, as the owner. Other agents are left as they are. Returns at
+	 * once; the future completes once the change is written, refused or has
+	 * failed (the window is told on the event thread).
 	 */
-	public void setAgentPermissions(String agentId, boolean unrestricted) {
+	public java.util.concurrent.CompletableFuture<Void> setAgentPermissions(String agentId, boolean unrestricted) {
+		java.util.concurrent.CompletableFuture<Void> done = new java.util.concurrent.CompletableFuture<>();
 		Venue c = client;
-		if (c == null || agentId == null || !agentId.equals(defaultAgentId())) return;
+		if (c == null || agentId == null || !agentId.equals(defaultAgentId())) {
+			done.complete(null);
+			return done;
+		}
 		String name = displayNameFor(agentId);
 		Thread t = new Thread(() -> {
-			String note;
 			try {
-				EmbeddedVenue v = venue;
-				String refused = setAgentCaps(v, (v == null) ? null : secretsDID(v), c, agentId, unrestricted, assistantCaps());
-				if (refused != null) {
-					java.util.List<String> connected = UnrestrictedGuard.exposed(v, secretsDID(v));
-					String why = connected.isEmpty() ? refused : UnrestrictedGuard.unavailable(connected);
-					SwingUtilities.invokeLater(() -> {
-						window.agentChanged();
-						noteRefusal(refused);
-						if (tau.ui.components.Dialogs.warnWithAction(window, UnrestrictedGuard.UNAVAILABLE,
-							tau.ui.components.Dialogs.message("Tau kept " + name + " scoped", why), "Open Connections")) {
-							window.openConnections();
-						}
-					});
-					return;
-				}
-				if (!unrestricted) bindConnections(); // stored tokens of fixed-address platforms, bound at once
-				log.info("Agent '{}' now has {}", agentId, unrestricted ? "Unrestricted caps" : "the scoped assistant set");
-				note = unrestricted
-					? name + " is Unrestricted: its deletes and overwrites won't ask you first."
-					: name + " now uses the scoped set: overwrites and deletes ask you first.";
-			} catch (Exception e) {
-				log.warn("Could not change the permissions of agent {}: {}", agentId, e.toString());
-				note = "Couldn't change " + name + "'s permissions (" + rootMessage(e)
-					+ "). If it is replying, try again once it is done.";
+				changePermissions(c, agentId, name, unrestricted);
+			} finally {
+				done.complete(null);
 			}
-			String text = note;
-			SwingUtilities.invokeLater(() -> {
-				window.agentChanged();
-				window.showSystemMessage(text);
-			});
 		}, "tau-agent-permissions");
 		t.setDaemon(true);
 		t.start();
+		return done;
+	}
+
+	/** The work of {@link #setAgentPermissions}, on its own thread. */
+	private void changePermissions(Venue c, String agentId, String name, boolean unrestricted) {
+		String note;
+		try {
+			EmbeddedVenue v = venue;
+			String refused = setAgentCaps(v, (v == null) ? null : secretsDID(v), c, agentId, unrestricted, assistantCaps());
+			if (refused != null) {
+				java.util.List<String> connected = UnrestrictedGuard.exposed(v, secretsDID(v));
+				String why = connected.isEmpty() ? refused : UnrestrictedGuard.unavailable(connected);
+				SwingUtilities.invokeLater(() -> {
+					window.agentChanged();
+					noteRefusal(refused);
+					if (tau.ui.components.Dialogs.warnWithAction(window, UnrestrictedGuard.UNAVAILABLE,
+						tau.ui.components.Dialogs.message("Tau kept " + name + " scoped", why), "Open Connections")) {
+						window.openConnections();
+					}
+				});
+				return;
+			}
+			if (!unrestricted) bindConnections(); // stored tokens of fixed-address platforms, bound at once
+			log.info("Agent '{}' now has {}", agentId, unrestricted ? "Unrestricted caps" : "the scoped assistant set");
+			note = unrestricted
+				? name + " is Unrestricted: its deletes and overwrites won't ask you first."
+				: name + " now uses the scoped set: overwrites and deletes ask you first.";
+		} catch (Exception e) {
+			log.warn("Could not change the permissions of agent {}: {}", agentId, e.toString());
+			note = "Couldn't change " + name + "'s permissions (" + rootMessage(e)
+				+ "). If it is replying, try again once it is done.";
+		}
+		String text = note;
+		SwingUtilities.invokeLater(() -> {
+			window.agentChanged();
+			window.showSystemMessage(text);
+		});
 	}
 
 	/**

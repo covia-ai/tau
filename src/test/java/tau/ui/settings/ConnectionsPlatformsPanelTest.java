@@ -49,6 +49,9 @@ class ConnectionsPlatformsPanelTest {
 	private boolean safer;
 	/** When set, a Test fails with an exception, as a broken app call would. */
 	private volatile boolean testThrows;
+	/** When set, the move to the safer permissions waits on it; {@link #saferStarted} counts down as it starts. */
+	private volatile java.util.concurrent.CountDownLatch saferGate;
+	private final java.util.concurrent.CountDownLatch saferStarted = new java.util.concurrent.CountDownLatch(1);
 	/** When set, reading the secret names takes its snapshot, counts {@link #readTaken} down, then waits on it. */
 	private volatile java.util.concurrent.CountDownLatch readGate;
 	private final java.util.concurrent.CountDownLatch readTaken = new java.util.concurrent.CountDownLatch(1);
@@ -83,7 +86,19 @@ class ConnectionsPlatformsPanelTest {
 		}
 		public boolean assistantUnrestricted() { return unrestricted; }
 		public boolean usable(Platform p) { return usable; }
-		public void useSaferPermissions() { safer = true; }
+		public void useSaferPermissions() {
+			safer = true;
+			saferStarted.countDown();
+			java.util.concurrent.CountDownLatch gate = saferGate;
+			if (gate != null) {
+				try {
+					gate.await(5, TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}
+			unrestricted = false;
+		}
 	};
 
 	private static Platform platform(String id) {
@@ -234,6 +249,27 @@ class ConnectionsPlatformsPanelTest {
 		SwingUtilities.invokeAndWait(button::doClick);
 		await(panel.work());
 		assertTrue(safer, "one click asks the app to switch");
+	}
+
+	@Test
+	void theSaferButtonWaitsUntilTheSwitchIsDone() throws Exception {
+		unrestricted = true;
+		ConnectionsPlatformsPanel panel = loaded();
+		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+		saferGate = gate;
+		SwingUtilities.invokeAndWait(() -> find(panel, "Use the safer permissions").doClick());
+		java.util.concurrent.CompletableFuture<?> switching = panel.work();
+		assertTrue(saferStarted.await(5, TimeUnit.SECONDS));
+		panel.reload(); // as the window's agentChanged does meanwhile
+		await(panel.work());
+		javax.swing.JButton again = find(panel, "Use the safer permissions");
+		assertNotNull(again, "still Unrestricted, so the notice stays");
+		assertFalse(again.isEnabled(), "the redrawn notice's button waits");
+		gate.countDown();
+		await(switching);
+		await(panel.work());
+		assertFalse(panel.blocked(), "read again once the switch is done");
+		assertNull(find(panel, "Use the safer permissions"));
 	}
 
 	private static javax.swing.JButton find(java.awt.Container c, String text) {

@@ -95,7 +95,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 			return true;
 		}
 
-		/** Moves the assistant onto the safer, scoped permissions; the page reloads afterwards. */
+		/** Moves the assistant onto the safer, scoped permissions, returning once that is written or refused; the page reloads afterwards. */
 		default void useSaferPermissions() {
 		}
 
@@ -143,6 +143,8 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 	private final Map<String, Chip> chips = new LinkedHashMap<>();
 	/** The platforms whose Test is running, so a redraw keeps their Test button waiting. Event thread. */
 	private final java.util.Set<String> testing = new java.util.HashSet<>();
+	/** Whether the move to the safer permissions is under way, so a redraw keeps its button waiting. Event thread. */
+	private boolean switching;
 	/** The latest work started: a reload, a connect, a test or a remove. Tests wait on it. */
 	private volatile CompletableFuture<?> work = CompletableFuture.completedFuture(null);
 	/**
@@ -205,6 +207,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		generation.incrementAndGet();
 		states.clear();
 		testing.clear();
+		switching = false;
 		unrestricted = false;
 		primary.setEnabled(true);
 		rebuild();
@@ -260,16 +263,34 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		text.add(SelectableText.description(UNRESTRICTED).small().muted(), "growx, wmin 0, w 10::");
 		card.add(text, "growx, wmin 0");
 		JButton safer = Buttons.primary("Use the safer permissions");
-		safer.addActionListener(e -> {
-			safer.setEnabled(false);
-			run(() -> {
-				host.useSaferPermissions();
-				return null;
-			}, x -> setNote("Switching your assistant to the safer permissions…", false));
-		});
+		safer.setEnabled(!switching);
+		safer.addActionListener(e -> useSafer());
 		card.add(safer, "aligny top");
 		card.getAccessibleContext().setAccessibleName("Use the safer permissions first");
 		return card;
+	}
+
+	/**
+	 * Moves the assistant to the safer permissions: the host blocks until the
+	 * change is written or refused, then the page reads where it ended. The
+	 * button waits meanwhile, through any redraw (a search, say).
+	 */
+	CompletableFuture<?> useSafer() {
+		if (switching) return CompletableFuture.completedFuture(null);
+		switching = true;
+		rebuild();
+		setNote("Switching your assistant to the safer permissions…", false);
+		return run(() -> {
+			host.useSaferPermissions();
+			return null;
+		}, x -> {
+			switching = false;
+			clearNote();
+			reload();
+		}, () -> {
+			switching = false;
+			rebuild();
+		});
 	}
 
 	/** Whether the assistant is Unrestricted, as the page last read it: for tests. */

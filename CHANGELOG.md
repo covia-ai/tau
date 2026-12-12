@@ -61,6 +61,11 @@ the design; the docs say how things are, this file says what changed. Add to
   and blocks signing in to another provider, and its ending no longer reloads
   the tab under whoever is acting next; a read on any Connections tab that
   lands after a log-out draws nothing ([CONNECTIONS.md](docs/CONNECTIONS.md)).
+- *Use the safer permissions* on the Platforms and MCP servers tabs waits
+  until the switch is written, and the notice goes once it is; before, the MCP
+  servers tab read too soon and offered the button again, and a second press
+  started a second switch. Changing the assistant's permissions now also
+  re-reads the MCP servers tab ([CONNECTIONS.md](docs/CONNECTIONS.md)).
 
 ### Reading the web
 
