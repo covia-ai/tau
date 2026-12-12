@@ -124,8 +124,8 @@ public final class WebGateway extends AAdapter {
 		+ NOTHING_SENT;
 	public static final String BLOCKED = "The owner blocked %s in this chat. " + NOTHING_SENT;
 	/** A card closed without an answer (declined, cancelled, expired): nothing is recorded. */
-	public static final String UNANSWERED = "The owner closed the card about %s without answering, so it didn't go ahead. "
-		+ NOTHING_SENT;
+	public static final String UNANSWERED = "The card asking the owner about %s closed without an answer, so it didn't go "
+		+ "ahead. " + NOTHING_SENT;
 	public static final String UNATTENDED = "Not done: this chat has used the owner's private data and nobody is here "
 		+ "to approve %s. The owner has a note about it in the Inbox. " + NOTHING_SENT;
 	public static final String NO_SEARCH = "Web search isn't set up yet. Tell the owner they can add a Tavily or Exa "
