@@ -17,7 +17,7 @@
 				},
 				"limit": {
 					"type": "integer",
-					"description": "Top-level comments per page, up to 100 (default 35)."
+					"description": "Top-level comments per page, up to 100 (default 10; next_cursor continues)."
 				},
 				"cursor": {
 					"type": "string",
