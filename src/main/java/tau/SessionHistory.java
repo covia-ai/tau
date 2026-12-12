@@ -371,7 +371,7 @@ public final class SessionHistory {
 			ACell envelope = (ACell) pending.get(i);
 			ACell raw = RT.getIn(envelope, "message");
 			String text = contentText(raw);
-			if (notBlank(text)) items.add(new Message(ROLE_USER, text, origin(raw, text), true, isRequest(envelope)));
+			if (notBlank(text)) items.add(new Message(ROLE_USER, text, origin(raw, text, isRequest(envelope)), true, isRequest(envelope)));
 		}
 	}
 
@@ -485,6 +485,16 @@ public final class SessionHistory {
 	}
 
 	/** Whether a turn or pending envelope came in as an agent request, by the source the venue records on it. */
+	/**
+	 * Whether the venue wrote this user turn itself (a task handed in, or the
+	 * turn its run loop composes), rather than carrying a chat message or a
+	 * post as sent: only such a turn's task line can name a token.
+	 */
+	private static boolean venueWritten(ACell turn) {
+		ACell source = RT.getIn(turn, Agent.K_SOURCE);
+		return Agent.SOURCE_REQUEST.equals(source) || Agent.SOURCE_TRANSITION.equals(source);
+	}
+
 	private static boolean isRequest(ACell turnOrEnvelope) {
 		return Agent.SOURCE_REQUEST.equals(RT.getIn(turnOrEnvelope, Agent.K_SOURCE));
 	}
@@ -495,16 +505,23 @@ public final class SessionHistory {
 	 * ("… via token (access token x/token/claude-code, …)"), so the chat can
 	 * say "via claude-code". Null when it was typed here.
 	 */
-	static String origin(ACell content, String text) {
+	static String origin(ACell content, String text, boolean request) {
 		String via = originOf(content);
-		if (via != null || text == null) return via;
+		// Only a turn the venue wrote itself carries its task line; a chat
+		// message or a room post could open with a copy of one.
+		if (via != null || text == null || !request) return via;
 		java.util.regex.Matcher m = TOKEN_LINE.matcher(text);
-		return m.find() ? m.group(1) : null;
+		return m.lookingAt() ? m.group(1) : null;
 	}
 
-	/** The token the venue names on a task's provenance line. */
-	private static final java.util.regex.Pattern TOKEN_LINE =
-		java.util.regex.Pattern.compile("access token x/token/([a-z0-9][a-z0-9-]{0,63})");
+	/**
+	 * The token the venue names on a task's provenance line: only the line the
+	 * venue writes first, and only inside its "(from: …)" part, never the
+	 * sender's own words after it, so a message cannot caption itself as a
+	 * token it merely names.
+	 */
+	private static final java.util.regex.Pattern TOKEN_LINE = java.util.regex.Pattern.compile(
+		"\\A\\[Tasks assigned to you\\]\\R- Task 0x[0-9a-f]+ \\(from: [^():\\r\\n]*\\(access token x/token/([a-z0-9][a-z0-9-]{0,63}),");
 
 	/**
 	 * Where a structured inbound message came from, from its {@code via}
@@ -632,7 +649,7 @@ public final class SessionHistory {
 					// where it came from.
 					ACell raw = RT.getIn(turn, "content");
 					String text = contentText(raw);
-					if (notBlank(text)) items.add(new Message(ROLE_USER, text, origin(raw, text), false, isRequest(turn)));
+					if (notBlank(text)) items.add(new Message(ROLE_USER, text, origin(raw, text, venueWritten(turn)), false, isRequest(turn)));
 				}
 				case ROLE_ASSISTANT -> {
 					if (hasToolCalls(turn)) {

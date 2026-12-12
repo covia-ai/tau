@@ -93,6 +93,16 @@ the design; the docs say how things are, this file says what changed. Add to
 - Deletes, overwrites and giving an agent permissions ask the owner first;
   new main assistants are scoped ([IDENTITY.md](docs/IDENTITY.md)).
 - Wide permissions can't be given through the gods.
+- Odin's approval card for adding a user or issuing a grant shows everything
+  Covia would act on: the bridge refuses any other field, a sign-in key with a
+  new user, and proofs passed on with a grant, and names a user by
+  `username` as well as by DID. A god's sudo reaches only a registered user,
+  so it never brings one into being ([ODIN.md](docs/ODIN.md),
+  [GODS.md](docs/GODS.md)).
+- A chat captions a message *via* a token only from the venue's own line at
+  the head of a task, on a turn the venue wrote, so a post or chat message that
+  names a token, or copies that line, is not shown as coming through that token
+  ([CONFIGURATION.md](docs/CONFIGURATION.md)).
 
 ### Screens and behaviour
 
