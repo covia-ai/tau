@@ -1,6 +1,8 @@
 package tau.ui.inspect;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
@@ -62,14 +64,37 @@ class SessionViewsTest {
 		});
 	}
 
-	/** A host that reads nothing. */
+	@Test
+	void revealingPermissionsEndsWithTheReadingItWaitedFor() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			Idle host = new Idle();
+			SessionViews views = new SessionViews(new ChatPanel(), host);
+			views.setTabsVisible(true);
+			views.setAgent("a");
+			views.select(View.AGENT);
+			views.revealPermissions();
+			assertTrue(views.revealingPermissions(), "a reading is to come");
+			views.showAgent("a", host.agentVersion, null, null, false);
+			assertFalse(views.revealingPermissions(), "an agent that couldn't be read leaves nothing for the next opening");
+
+			views.agentChanged(); // read again
+			views.revealPermissions();
+			views.setAgent("b");
+			assertFalse(views.revealingPermissions(), "another agent's page opens at its top");
+		});
+	}
+
+	/** A host that reads nothing, keeping the version of the last agent asked for. */
 	private static final class Idle implements SessionViews.Host {
+		int agentVersion = -1;
+
 		@Override
 		public void loadSession(String sessionId, int version) {
 		}
 
 		@Override
 		public void loadAgent(String agentId, int version) {
+			agentVersion = version;
 		}
 
 		@Override

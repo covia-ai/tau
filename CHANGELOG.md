@@ -159,6 +159,8 @@ the design; the docs say how things are, this file says what changed. Add to
   defaults to Cancel. The *Add a trusted site* form's problem line wraps.
 - Closing *New agent* before it has read what is connected no longer leaves a
   hidden native window behind when the answer arrives (`NewAgentPanel`).
+- *Permissions…* on an agent that can't be read no longer makes the next
+  plain opening of an agent's page jump to its permissions (`SessionViews`).
 - A platform card on *Connections → Platforms* keeps its *Connected* chip
   beside the name and wraps its *Try asking* line, so in a narrow window the
   chip never slides under the *Test* button.

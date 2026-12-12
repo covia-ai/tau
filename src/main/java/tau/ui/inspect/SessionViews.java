@@ -103,16 +103,25 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		}
 	}
 
-	/** Set by {@link #revealPermissions}: the Agent tab's next reading scrolls to its permissions. */
+	/**
+	 * Set by {@link #revealPermissions} while a reading of this agent is to
+	 * come: that reading scrolls to its permissions. Any reading of it, read
+	 * or not, and a move to another agent clear it.
+	 */
 	private boolean toPermissions;
 
 	/**
 	 * Brings the Agent tab to the agent's permissions: now, if it shows a
-	 * reading, and again when the next reading arrives.
+	 * reading, and again when a reading still to come arrives.
 	 */
 	public void revealPermissions() {
-		toPermissions = true;
+		toPermissions = agentId != null && agentShown != agentVersion;
 		scrollToPermissions();
+	}
+
+	/** Whether the next reading of the agent will scroll to its permissions; for tests. */
+	boolean revealingPermissions() {
+		return toPermissions;
 	}
 
 	private void scrollToPermissions() {
@@ -620,6 +629,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	public void setAgent(String agentId) {
 		if (Objects.equals(agentId, this.agentId)) return;
 		this.agentId = agentId;
+		toPermissions = false; // asked of the agent before
 		agentVersion++;
 		noteAgent((agentId == null) ? SessionViews::noAgent : SessionViews::reading);
 		if (current() == View.AGENT) readAgent();
@@ -694,10 +704,10 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 			() -> host.stopAgent(agentId),
 			info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
 				blockers, host::openConnections) : null));
-		if (toPermissions && info != null) {
-			toPermissions = false;
-			scrollToPermissions();
-		}
+		// Answered either way: a reading that couldn't be made leaves no scroll for a later opening.
+		boolean reveal = toPermissions && info != null;
+		toPermissions = false;
+		if (reveal) scrollToPermissions();
 		if (current() == View.AGENT) readAgent();
 	}
 
