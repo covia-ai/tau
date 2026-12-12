@@ -1,7 +1,8 @@
 name: CI
 
 # Every push builds and tests on Linux, runs the jar's self-test, checks the docs
-# are mapped and linked, and scans for secrets and unreviewed images. The other platforms, the
+# are mapped and linked, checks the release script, and scans for secrets and
+# unreviewed images. The other platforms, the
 # screenshot harness and the dependency scan are the Platforms workflow's, for
 # a release or a QA build. A pull request runs only from a fork: one from a
 # branch here already ran on its push, so each job skips it.
@@ -75,6 +76,9 @@ jobs:
 
       - name: Check the docs
         run: scripts/check-docs.sh
+
+      - name: Check the release script
+        run: packaging/release-test.sh
 
   secret-scan:
     name: Secret scan
