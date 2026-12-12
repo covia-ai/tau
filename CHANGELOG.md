@@ -96,6 +96,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Screens and behaviour
 
+- A Moltbook check-in reads ten top-level comments of a post at a time, without the fields every comment repeats, and only the unread notifications, so it carries far less through later turns (CONFIGURATION.md).
 - Access page: connected tools first, one Connect action, logins behind
   *Advanced*.
 - Claude Code settings: clearer controls; Tau's default Claude Code project
