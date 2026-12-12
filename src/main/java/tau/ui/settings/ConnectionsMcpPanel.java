@@ -293,6 +293,8 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	private List<SignIn.Status> signIns = List.of();
 	private volatile boolean unrestricted;
 	private final Map<String, JCheckBox> switches = new LinkedHashMap<>();
+	/** The servers whose Test is running, so a redraw keeps their Test button waiting. Event thread. */
+	private final java.util.Set<String> testing = new java.util.HashSet<>();
 	private volatile CompletableFuture<?> work = CompletableFuture.completedFuture(null);
 
 	/** Asks for a new server, pre-filled from {@code start}; null when cancelled. A test answers instead. */
@@ -336,8 +338,8 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	}
 
 	/** Reads the servers off the event thread and redraws. */
-	public void reload() {
-		run(() -> new Read(host.assistantUnrestricted(), host.servers(), host.signIns()), got -> {
+	public CompletableFuture<?> reload() {
+		return run(() -> new Read(host.assistantUnrestricted(), host.servers(), host.signIns()), got -> {
 			unrestricted = got.unrestricted();
 			servers = got.servers();
 			signIns = got.signIns();
@@ -488,9 +490,11 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		}
 		text.add(Buttons.linkRow(actions), "gaptop 2, " + Buttons.flush(actions.get(0)));
 		head.add(text, "growx, wmin 0");
-		JButton test = Buttons.plain("Test");
+		boolean busy = testing.contains(s.name());
+		JButton test = Buttons.plain(busy ? "Testing…" : "Test");
+		test.setEnabled(!busy);
 		test.getAccessibleContext().setAccessibleName("Test " + label(s));
-		test.addActionListener(e -> testNow(s.name(), test));
+		test.addActionListener(e -> testNow(s.name()));
 		head.add(test, "aligny top");
 		head.getAccessibleContext().setAccessibleName(label(s) + ", " + chip.getText());
 		card.add(head, "growx, wmin 0");
@@ -776,18 +780,24 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		rebuild();
 	}
 
-	/** Tests one server again: for the button and tests. */
-	CompletableFuture<?> testNow(String name, JButton button) {
-		if (button != null) {
-			button.setEnabled(false);
-			button.setText("Testing…");
-		}
+	/**
+	 * Tests one server again: for the button and tests. While it runs the
+	 * server's Test button waits, through any redraw, and a second press does
+	 * nothing; it comes back however the test ends.
+	 */
+	CompletableFuture<?> testNow(String name) {
+		if (!testing.add(name)) return CompletableFuture.completedFuture(null);
+		rebuild();
 		return run(() -> host.test(name), out -> {
+			testing.remove(name);
 			if (out.test() != null) lastTests.put(name, out.test());
 			if (out.server() != null) replace(out.server());
 			else rebuild();
 			setNote(out.problem() != null ? out.problem() : out.test().ok() ? out.test().words() : out.test().headline() + ".",
 				!out.ok());
+		}, () -> {
+			testing.remove(name);
+			rebuild();
 		});
 	}
 
@@ -1015,11 +1025,22 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	}
 
 	private <T> CompletableFuture<Void> run(Supplier<T> background, java.util.function.Consumer<T> then) {
+		return run(background, then, () -> {
+		});
+	}
+
+	/**
+	 * Runs {@code background} off the event thread, then {@code then} on it;
+	 * when either fails, {@code failed} puts back on the event thread what the
+	 * action held (a button waiting, say) and the note says so.
+	 */
+	private <T> CompletableFuture<Void> run(Supplier<T> background, java.util.function.Consumer<T> then, Runnable failed) {
 		CompletableFuture<Void> f = CompletableFuture.supplyAsync(background, w -> Thread.ofVirtual().start(w))
 			.thenAcceptAsync(then, SwingUtilities::invokeLater)
 			.exceptionally(e -> {
 				SwingUtilities.invokeLater(() -> {
 					primary.setEnabled(true);
+					failed.run();
 					setNote("Something went wrong; nothing was shown. Try again.", true);
 				});
 				return null;

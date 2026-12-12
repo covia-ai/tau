@@ -141,6 +141,8 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 	/** The platform each card's primary button belongs to, for tests. */
 	private final Map<String, JButton> primaries = new LinkedHashMap<>();
 	private final Map<String, Chip> chips = new LinkedHashMap<>();
+	/** The platforms whose Test is running, so a redraw keeps their Test button waiting. Event thread. */
+	private final java.util.Set<String> testing = new java.util.HashSet<>();
 	/** The latest work started: a reload, a connect, a test or a remove. Tests wait on it. */
 	private volatile CompletableFuture<?> work = CompletableFuture.completedFuture(null);
 
@@ -406,9 +408,10 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 				return b;
 			}
 			default: {
-				JButton b = Buttons.plain(s.connected() ? "Test" : "Connect…");
+				boolean busy = testing.contains(p.id());
+				JButton b = Buttons.plain(busy ? "Testing…" : s.connected() ? "Test" : "Connect…");
 				// Test runs in Tau, not through the assistant, so it stays on; Connect waits.
-				b.setEnabled(s.connected() || !unrestricted);
+				b.setEnabled(!busy && (s.connected() || !unrestricted));
 				b.getAccessibleContext().setAccessibleName((s.connected() ? "Test " : "Connect ") + p.name());
 				b.addActionListener(e -> {
 					if (state(p).connected()) testNow(p);
@@ -465,18 +468,23 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		});
 	}
 
-	/** Tests {@code p} again with what is stored: for the button and tests. */
+	/**
+	 * Tests {@code p} again with what is stored: for the button and tests.
+	 * While it runs its Test button waits, through any redraw, and a second
+	 * press does nothing; it comes back however the test ends.
+	 */
 	CompletableFuture<?> testNow(Platform p) {
-		JButton b = primaries.get(p.id());
-		if (b != null) {
-			b.setEnabled(false);
-			b.setText("Testing…");
-		}
+		if (!testing.add(p.id())) return CompletableFuture.completedFuture(null);
+		rebuild();
 		return run(() -> host.test(p), r -> {
+			testing.remove(p.id());
 			State old = state(p);
 			states.put(p.id(), new State(r.outcome() != PlatformTest.Outcome.NOT_CONNECTED || old.connected(), old.record(), r,
 				old.usable()));
 			setNote(r.headline(), !r.ok());
+			rebuild();
+		}, () -> {
+			testing.remove(p.id());
 			rebuild();
 		});
 	}
@@ -534,11 +542,22 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 
 	/** Runs {@code background} off the event thread, then {@code then} on it. */
 	private <T> CompletableFuture<Void> run(java.util.function.Supplier<T> background, java.util.function.Consumer<T> then) {
+		return run(background, then, () -> {
+		});
+	}
+
+	/**
+	 * As above; when either fails, {@code failed} puts back on the event
+	 * thread what the action held (a button waiting, say) and the note says so.
+	 */
+	private <T> CompletableFuture<Void> run(java.util.function.Supplier<T> background, java.util.function.Consumer<T> then,
+			Runnable failed) {
 		CompletableFuture<Void> f = CompletableFuture.supplyAsync(background, w -> Thread.ofVirtual().start(w))
 			.thenAcceptAsync(then, SwingUtilities::invokeLater)
 			.exceptionally(e -> {
 				SwingUtilities.invokeLater(() -> {
 					primary.setEnabled(true);
+					failed.run();
 					setNote("Something went wrong; nothing was shown. Try again.", true);
 				});
 				return null;

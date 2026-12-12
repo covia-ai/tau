@@ -50,6 +50,9 @@ the design; the docs say how things are, this file says what changed. Add to
   ([SECURITY.md](docs/SECURITY.md)).
 - **Web search platform.** Bring your own Tavily or Exa key; searches go only
   through Tau's search operation.
+- A server's or platform's *Test* button comes back when the test fails
+  outright, and stays *Testing…* through a redraw, so the same test never runs
+  twice at once ([CONNECTIONS.md](docs/CONNECTIONS.md)).
 
 ### Reading the web
 

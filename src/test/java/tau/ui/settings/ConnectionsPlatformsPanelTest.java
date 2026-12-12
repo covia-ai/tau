@@ -47,6 +47,8 @@ class ConnectionsPlatformsPanelTest {
 	private boolean unrestricted;
 	private boolean usable = true;
 	private boolean safer;
+	/** When set, a Test fails with an exception, as a broken app call would. */
+	private volatile boolean testThrows;
 
 	private final ConnectionsPlatformsPanel.Host host = new ConnectionsPlatformsPanel.Host() {
 		public List<String> secretNames() { return List.copyOf(store.keySet()); }
@@ -56,7 +58,10 @@ class ConnectionsPlatformsPanelTest {
 			store.putAll(p.secretValues(inputs));
 			return null;
 		}
-		public PlatformTest.Result test(Platform p) { return answer; }
+		public PlatformTest.Result test(Platform p) {
+			if (testThrows) throw new IllegalStateException("the app broke");
+			return answer;
+		}
 		public boolean remove(Platform p) {
 			removed.add(p.id());
 			return p.secretNames().stream().map(store::remove).anyMatch(v -> v != null);
@@ -110,6 +115,18 @@ class ConnectionsPlatformsPanelTest {
 		await(panel.testNow(platform("github")));
 		assertEquals("Check this", panel.chipFor("github"));
 		assertTrue(panel.allText().contains("didn't accept"), "the plain reason is shown");
+	}
+
+	@Test
+	void aTestThatFailsGivesItsButtonBack() throws Exception {
+		store.put("GITHUB_TOKEN", TOKEN);
+		ConnectionsPlatformsPanel panel = loaded();
+		testThrows = true;
+		List<java.util.concurrent.CompletableFuture<?>> f = new ArrayList<>();
+		SwingUtilities.invokeAndWait(() -> f.add(panel.testNow(platform("github"))));
+		await(f.get(0));
+		assertEquals("Test", panel.primaryFor("github").getText(), "not left saying Testing…");
+		assertTrue(panel.primaryFor("github").isEnabled());
 	}
 
 	@Test

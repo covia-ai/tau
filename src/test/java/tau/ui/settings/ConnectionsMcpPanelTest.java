@@ -58,6 +58,11 @@ class ConnectionsMcpPanelTest {
 	private CompletableFuture<SignedInServers.Added> signedIn = new CompletableFuture<>();
 	private java.util.function.Consumer<SignIn.Progress> progress;
 	private boolean canAgain = true;
+	/** When set, a Test fails with an exception, as a broken app call would. */
+	private volatile boolean testThrows;
+	/** When set, a Test waits on it; {@link #testStarted} counts down as one starts. */
+	private volatile java.util.concurrent.CountDownLatch testGate;
+	private final java.util.concurrent.CountDownLatch testStarted = new java.util.concurrent.CountDownLatch(1);
 
 	private static McpServer.Tool tool(String name, Boolean ro, Boolean destructive, String description) {
 		return new McpServer.Tool(name, null, description, ro, destructive,
@@ -88,6 +93,16 @@ class ConnectionsMcpPanelTest {
 		}
 		public McpServers.Outcome test(String name) {
 			calls.add("test " + name);
+			if (testThrows) throw new IllegalStateException("the app broke");
+			testStarted.countDown();
+			java.util.concurrent.CountDownLatch gate = testGate;
+			if (gate != null) {
+				try {
+					gate.await(5, TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}
 			return new McpServers.Outcome(servers.get(name), answer, null);
 		}
 		public McpServer setTool(String name, String tool, boolean on) {
@@ -357,6 +372,46 @@ class ConnectionsMcpPanelTest {
 		assertNotNull(panel.problem(new ConnectionsMcpPanel.AddRequest("Plain", "http://mcp.example.org/mcp", null)));
 		assertNull(panel.problem(new ConnectionsMcpPanel.AddRequest("Local", "http://localhost:3333/mcp", null)));
 		assertTrue(calls.isEmpty(), "no call to the app");
+	}
+
+	/** Starts {@code server}'s Test on the event thread, as its button does. */
+	private static CompletableFuture<?> testOn(ConnectionsMcpPanel panel, String server) throws Exception {
+		List<CompletableFuture<?>> out = new ArrayList<>();
+		SwingUtilities.invokeAndWait(() -> out.add(panel.testNow(server)));
+		return out.get(0);
+	}
+
+	@Test
+	void aTestThatFailsGivesItsButtonBack() throws Exception {
+		servers.put("stub", new McpServer("stub", "Stub", "https://mcp.example.com/mcp", null, "Stub tools", "1",
+			tools(), true, 1L));
+		ConnectionsMcpPanel panel = loaded();
+		testThrows = true;
+		await(testOn(panel, "stub"));
+		JComponent test = find(panel, "Test", "Stub");
+		assertNotNull(test, "not left saying Testing…");
+		assertTrue(test.isEnabled());
+	}
+
+	@Test
+	void aRedrawDuringATestKeepsItsButtonWaiting() throws Exception {
+		servers.put("stub", new McpServer("stub", "Stub", "https://mcp.example.com/mcp", null, "Stub tools", "1",
+			tools(), true, 1L));
+		ConnectionsMcpPanel panel = loaded();
+		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+		testGate = gate;
+		CompletableFuture<?> first = testOn(panel, "stub");
+		assertTrue(testStarted.await(5, TimeUnit.SECONDS));
+		await(panel.reload());
+		assertNull(find(panel, "Test", "Stub"), "the redrawn card's Test still waits");
+		JComponent waiting = find(panel, "Testing…", "Stub");
+		assertNotNull(waiting);
+		assertFalse(waiting.isEnabled());
+		await(testOn(panel, "stub")); // a second press while the first runs
+		gate.countDown();
+		await(first);
+		assertEquals(1, calls.stream().filter("test stub"::equals).count(), "one test, not two at once");
+		assertNotNull(find(panel, "Test", "Stub"));
 	}
 
 	@Test
