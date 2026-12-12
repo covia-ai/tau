@@ -20,7 +20,6 @@ import convex.core.data.prim.CVMBool;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
-import covia.adapter.agent.GoalTreeContext;
 import tau.model.PrivateAgent;
 import tau.model.Providers;
 
@@ -296,15 +295,21 @@ public final class Departures {
 	// The records
 	// ------------------------------------------------------------------
 
-	/** Where Tau's web reading says a redirect took it: the list in its result or its refusal. */
+	/**
+	 * Where Tau's web reading says a redirect took it: the list its gateway
+	 * puts at the very end of its {@code redirects} field or its refusal.
+	 * Anchored at the end, so text the page or a site wrote earlier in the
+	 * same words is never read as the gateway's.
+	 */
 	private static final java.util.regex.Pattern HOPS = java.util.regex.Pattern.compile("(?:"
 		+ java.util.regex.Pattern.quote(WebGateway.REDIRECTED.substring(0, WebGateway.REDIRECTED.indexOf("[%s]"))) + "|"
-		+ java.util.regex.Pattern.quote(WebGateway.OPENED.substring(0, WebGateway.OPENED.indexOf("[%s]"))) + ")\\[([^\\]]*)\\]");
+		+ java.util.regex.Pattern.quote(WebGateway.OPENED.substring(0, WebGateway.OPENED.indexOf("[%s]"))) + ")\\[([^\\]]*)\\]\\.\\s*\\z");
 
 	/**
 	 * The other hosts Tau's web reading sent to on one call, besides
-	 * {@code listed}: each redirect hop's, in order, as its result or refusal
-	 * names them; this computer is left out, as for any web call.
+	 * {@code listed}: each redirect hop's, in order, as the gateway's own
+	 * words name them ({@code said}: its result's {@code redirects} field, or
+	 * its refusal); this computer is left out, as for any web call.
 	 */
 	static List<String> webHops(String op, String result, String listed) {
 		List<String> out = new ArrayList<>();
@@ -325,9 +330,39 @@ public final class Departures {
 			|| op.endsWith("tauweb/search"));
 	}
 
-	/** Whether {@code op} is Tau's web reading and {@code result} is its refusal before anything was sent. */
+	/**
+	 * Whether {@code op} is Tau's web reading and {@code result} is its
+	 * refusal before anything was sent: every such refusal ends with
+	 * {@link WebGateway#NOTHING_SENT}, so only its ending is read.
+	 */
 	static boolean webRefused(String op, String result) {
-		return result != null && result.contains(WebGateway.NOTHING_SENT) && isWeb(op);
+		return result != null && result.strip().endsWith(WebGateway.NOTHING_SENT) && isWeb(op);
+	}
+
+	/** How the venue's own refusal of a call under the caller's capabilities begins (Engine, CapabilityChecker). */
+	static final String DENIED = "Capability denied";
+
+	/**
+	 * Whether a tool result is the venue's capability refusal: a failure
+	 * ({@code isError}, or Covia's {@code "Error: "} form) whose text begins
+	 * with {@link #DENIED}. A failure that only quotes those words, such as a
+	 * tool server's own error text, is not one: that call reached the server.
+	 */
+	static boolean denied(ACell toolTurn) {
+		String text = text(toolTurn, "content");
+		if (text == null) return false;
+		boolean failed = CVMBool.TRUE.equals(RT.getIn(toolTurn, "isError")) || text.startsWith("Error:");
+		if (!failed) return false;
+		String said = text.startsWith("Error:") ? text.substring("Error:".length()).strip() : text.strip();
+		return said.startsWith(DENIED);
+	}
+
+	/** What the gateway said on one call: its refusal or result text, else its result's {@code redirects} field. */
+	static String said(ACell toolTurn) {
+		if (toolTurn == null) return null;
+		String text = text(toolTurn, "content");
+		if (text != null) return text;
+		return text(RT.getIn(toolTurn, "structuredContent"), "redirects");
 	}
 
 	/**
@@ -346,8 +381,10 @@ public final class Departures {
 			if (job.starter() == JobList.Starter.AGENTS) continue;
 			Where where = classify(job.operation(), record.get(covia.api.Fields.INPUT), lookup);
 			if (where == null) continue;
-			if (webRefused(job.operation(), text(record, "error"))) continue;
-			String said = String.valueOf(record.get(covia.api.Fields.OUTPUT)) + " " + text(record, "error");
+			String error = text(record, "error");
+			if (webRefused(job.operation(), error)) continue;
+			// The gateway's own words only: its refusal, or its result's redirects field, never the page.
+			String said = (error != null) ? error : text(record.get(covia.api.Fields.OUTPUT), "redirects");
 			String who = (job.starter() == JobList.Starter.YOU) ? JobList.Starter.YOU.label
 				: (job.agent() != null ? job.agent() : lastSegment(job.caller()));
 			out.add(new Step(job.created(), who, where.kind(), where.destination(), job.operation(), job.id()));
@@ -373,7 +410,7 @@ public final class Departures {
 			AVector<ACell> conversation = conversation(session);
 			if (conversation == null) continue;
 			Lookup tools = withToolIndex(session, lookup);
-			Map<String, String> results = results(conversation);
+			Map<String, ACell> results = results(conversation);
 			for (long j = 0; j < conversation.count(); j++) {
 				ACell turn = conversation.get(j);
 				if (!"assistant".equals(text(turn, "role"))) continue;
@@ -388,8 +425,9 @@ public final class Departures {
 					ACell call = (ACell) calls.get(k);
 					String name = text(call, "name");
 					if (name == null || HARNESS.contains(name) || (!"invoke_tool".equals(name) && tools.harness(name))) continue;
-					String result = results.get(text(call, "id"));
-					if (result != null && result.contains("Capability denied")) continue;
+					ACell outcome = results.get(text(call, "id"));
+					if (denied(outcome)) continue;
+					String result = said(outcome);
 					ACell args = arguments(RT.getIn(call, "arguments"));
 					String op;
 					ACell input;
@@ -426,16 +464,9 @@ public final class Departures {
 
 	// ------------------------------------------------------------------
 
+	/** Every turn of a session, as PrivateChats reads it: each frame's, compacted stretches opened. */
 	private static AVector<ACell> conversation(ACell session) {
-		if (!(RT.getIn(session, "frames") instanceof AVector<?> frames) || frames.isEmpty()) return null;
-		if (!(frames.get(0) instanceof AMap<?, ?> root)) return null;
-		try {
-			@SuppressWarnings("unchecked")
-			AVector<ACell> c = GoalTreeContext.archivedConversation((AMap<AString, ACell>) root);
-			return c;
-		} catch (RuntimeException e) {
-			return null;
-		}
+		return PrivateChats.conversation(session);
 	}
 
 	/** The session's own map of tool names to operations, ahead of {@code lookup}'s. */
@@ -479,16 +510,14 @@ public final class Departures {
 		};
 	}
 
-	/** Each tool result's text by its call id. */
-	private static Map<String, String> results(AVector<ACell> conversation) {
-		Map<String, String> out = new HashMap<>();
+	/** Each tool result turn by its call id. */
+	private static Map<String, ACell> results(AVector<ACell> conversation) {
+		Map<String, ACell> out = new HashMap<>();
 		for (long i = 0; i < conversation.count(); i++) {
 			ACell turn = conversation.get(i);
 			if (!"tool".equals(text(turn, "role"))) continue;
 			String id = text(turn, "id");
-			ACell content = RT.getIn(turn, "content");
-			if (id != null) out.put(id, (content != null) ? content.toString()
-				: (CVMBool.TRUE.equals(RT.getIn(turn, "isError")) ? "error" : ""));
+			if (id != null) out.put(id, turn);
 		}
 		return out;
 	}

@@ -220,7 +220,10 @@ over from, followed back through any chain of hand-overs; one whose
 hand-over Tau cannot read counts as private. A task the owner set, such as a
 schedule they wrote, starts clean.
 Tau notes this from the venue's live tool events and from the conversation
-as kept, so it holds across a restart (`PrivateChats`).
+as kept, compacted stretches and running subgoals included, so it holds
+across a restart (`PrivateChats`). A message a schedule sends into an
+existing chat is a run with nobody there: Covia records the scheduler on the
+message's route, even for a schedule the owner wrote.
 
 Until then nothing asks. Afterwards, in that chat:
 

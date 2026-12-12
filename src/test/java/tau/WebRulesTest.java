@@ -119,7 +119,10 @@ class WebRulesTest {
 		for (String[] c : calls) {
 			turns = turns.conj(Maps.of("role", "assistant", "source", "toolOutcome", "toolCalls", convex.core.data.Vectors.of(
 				Maps.of("id", c[0], "name", "invoke_tool", "arguments", Maps.of("name", WebGateway.FETCH_OP, "input", Maps.of("url", c[1]))))));
-			turns = turns.conj(Maps.of("role", "tool", "id", c[0], "content", c[2]));
+			// A page's result is a map, which Covia keeps under structuredContent; a refusal is text.
+			turns = turns.conj(c[2].startsWith("{redirects ") ? Maps.of("role", "tool", "id", c[0], "structuredContent",
+				Maps.of("site", "cdn.example", "redirects", c[2].substring("{redirects ".length(), c[2].length() - 1)))
+				: Maps.of("role", "tool", "id", c[0], "content", c[2]));
 		}
 		var record = Maps.of("sessions", Maps.of("s1", Maps.of("frames", convex.core.data.Vectors.of(Maps.of("conversation", turns)))));
 		List<String> hosts = Departures.fromAgent("Tau", record, lookup).stream().map(Departures.Step::destination).toList();
