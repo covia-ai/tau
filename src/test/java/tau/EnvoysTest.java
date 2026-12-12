@@ -43,7 +43,7 @@ class EnvoysTest {
 	/** The gods, as every class that needs them makes them, so an envoy can tell Thor. */
 	@BeforeAll
 	static void gods() {
-		Gods.ensureAll(shared.venue(), "v/test/ops/taskllm");
+		Gods.ensureAll(shared.venue(), SharedVenue.GOD_LLM);
 	}
 
 	private static final List<String> TOKEN_TOOLS = List.of("agent_chat", "agent_request", "agent_history",

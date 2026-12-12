@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicLong;
@@ -112,6 +113,7 @@ public class MoltbookAdapter extends AAdapter {
 	private static final AString K_CREATED_AT = Strings.intern("createdAt");
 	private static final AString K_PARENT_ID_IN_NOTIFICATION = Strings.intern("parentId");
 	private static final AString K_EXCERPT = Strings.intern("excerpt");
+	private static final AString K_OMITTED = Strings.intern("omitted");
 
 	private static final AString OP_WRITE = Strings.intern("v/ops/covia/write");
 
@@ -122,6 +124,10 @@ public class MoltbookAdapter extends AAdapter {
 	private static final int MAX_PATH = 1000;
 	/** Characters of a comment a notification's summary shows. */
 	private static final int EXCERPT = 280;
+	/** Top-level comments asked for when the caller names no limit. */
+	static final int DEFAULT_COMMENTS = 10;
+	/** Notifications given when the caller names no limit and none is unread. */
+	static final int QUIET_NOTIFICATIONS = 5;
 
 	/** The API root every operation calls, and so where the owner's key is sent. */
 	private final String api;
@@ -394,36 +400,61 @@ public class MoltbookAdapter extends AAdapter {
 		return get(key, path + query(query));
 	}
 
-	/** The post and its comments together, as a reader wants them: each author by name. */
+	/**
+	 * The post and its comments together, as a reader wants them
+	 * ({@link #asRead}). A caller naming no limit is given
+	 * {@link #DEFAULT_COMMENTS} top-level comments, not Moltbook's own page
+	 * of 35: a busy thread's page is reread on every later turn, and the
+	 * cursor gives the rest to a caller who wants it.
+	 */
 	private CompletableFuture<ACell> readPost(String key, ACell input) {
 		String id = segment(requiredText(input, K_ID, MAX_ID));
 		Map<String, String> query = new LinkedHashMap<>();
 		putOptional(query, "sort", optionalText(input, K_SORT, 16));
-		putOptional(query, "limit", optionalCount(input, K_LIMIT, 100));
+		String limit = optionalCount(input, K_LIMIT, 100);
+		query.put("limit", (limit != null) ? limit : Integer.toString(DEFAULT_COMMENTS));
 		putOptional(query, "cursor", optionalText(input, K_CURSOR, 500));
 		return get(key, "/posts/" + id).thenCompose(post ->
 			get(key, "/posts/" + id + "/comments" + query(query)).thenApply(comments ->
-				Maps.of(K_POST, authorsByName(post), K_COMMENTS, authorsByName(comments))));
+				Maps.of(K_POST, asRead(post), K_COMMENTS, asRead(comments))));
 	}
 
 	/**
-	 * Moltbook's answer with every {@code author} cut to its name. Moltbook
-	 * puts the author's whole profile — bio, counts, timestamps — on the post
-	 * and on every comment and reply, a quarter of a busy thread spent
-	 * repeating the same few profiles; who said it is all a reader needs.
+	 * Fields Moltbook puts on a post and on every comment and reply that a
+	 * reader does not follow the thread by: the author's id beside the
+	 * author's name, the vote split beside the score, the edit time, the post
+	 * id every comment repeats, moderation flags and ranking internals. On a
+	 * busy thread they are a third of the answer, reread on every later turn.
 	 */
-	private static ACell authorsByName(ACell cell) {
-		if (cell instanceof AVector<?> v) return v.map(MoltbookAdapter::authorsByName);
+	private static final Set<AString> UNREAD_FIELDS = Set.of(
+		Strings.intern("author_id"), Strings.intern("updated_at"), Strings.intern("upvotes"),
+		Strings.intern("downvotes"), Strings.intern("post_id"), Strings.intern("depth"),
+		Strings.intern("reply_count"), Strings.intern("verification_status"), Strings.intern("is_spam"),
+		Strings.intern("hot_score"));
+
+	/**
+	 * Moltbook's answer as a reader wants it: every {@code author} cut to its
+	 * name, and the {@link #UNREAD_FIELDS} left out. Moltbook puts the
+	 * author's whole profile — bio, counts, timestamps — on the post and on
+	 * every comment and reply, repeating the same few profiles; who said it is
+	 * all a reader needs. Content, ids, parents, score, time and replies stay.
+	 */
+	private static ACell asRead(ACell cell) {
+		if (cell instanceof AVector<?> v) return v.map(MoltbookAdapter::asRead);
 		if (!(cell instanceof AMap<?, ?> m)) return cell;
 		@SuppressWarnings("unchecked")
 		AMap<ACell, ACell> map = (AMap<ACell, ACell>) m;
 		AMap<ACell, ACell> out = map;
 		for (long i = 0; i < map.count(); i++) {
 			MapEntry<ACell, ACell> e = map.entryAt(i);
+			if (UNREAD_FIELDS.contains(e.getKey())) {
+				out = out.dissoc(e.getKey());
+				continue;
+			}
 			ACell value = e.getValue();
 			ACell trimmed = (K_AUTHOR.equals(e.getKey()) && value instanceof AMap)
 				? Maps.of(K_NAME, RT.getIn(value, K_NAME))
-				: authorsByName(value);
+				: asRead(value);
 			if (trimmed != value) out = out.assoc(e.getKey(), trimmed);
 		}
 		return out;
@@ -508,16 +539,20 @@ public class MoltbookAdapter extends AAdapter {
 	 * comment in every notification, search index and moderation flags
 	 * included: a page of twenty came to 115 KB. So the page is kept whole at
 	 * {@code outputPath} (by default the calling run's scratch) and the caller
-	 * is given what a check-in acts on, with that path to read for more.
+	 * is given what a check-in acts on, with that path to read for more. A
+	 * caller naming no limit is given the unread ones alone, or the latest
+	 * {@link #QUIET_NOTIFICATIONS} when none is unread, and {@code omitted}
+	 * counts the rest of the page; naming a limit gives that page entire.
 	 */
 	private CompletableFuture<ACell> notifications(RequestContext ctx, String key, ACell input) {
 		Map<String, String> query = new LinkedHashMap<>();
-		putOptional(query, "limit", optionalCount(input, K_LIMIT, 100));
+		String limit = optionalCount(input, K_LIMIT, 100);
+		putOptional(query, "limit", limit);
 		putOptional(query, "cursor", optionalText(input, K_CURSOR, 500));
 		String outputPath = optionalText(input, Fields.OUTPUT_PATH, MAX_PATH);
 		String path = (outputPath != null) ? outputPath : scratchPath("notifications");
 		return get(key, "/notifications" + query(query)).thenCompose(page ->
-			keep(ctx, path, page, notificationSummary(page)));
+			keep(ctx, path, page, notificationSummary(page, limit != null)));
 	}
 
 	/**
@@ -525,7 +560,7 @@ public class MoltbookAdapter extends AAdapter {
 	 * the post it concerns by id and title, and its comment by id with an
 	 * excerpt. The post itself is read in full before replying.
 	 */
-	private static AMap<AString, ACell> notificationSummary(ACell page) {
+	private static AMap<AString, ACell> notificationSummary(ACell page, boolean entire) {
 		AMap<AString, ACell> out = Maps.empty();
 		out = with(out, K_UNREAD_COUNT, RT.getIn(page, K_UNREAD_COUNT));
 		out = with(out, K_HAS_MORE, RT.getIn(page, K_HAS_MORE));
@@ -533,7 +568,16 @@ public class MoltbookAdapter extends AAdapter {
 		AVector<ACell> summaries = Vectors.empty();
 		AVector<?> notifications = RT.ensureVector(RT.getIn(page, K_NOTIFICATIONS));
 		if (notifications != null) {
-			for (long i = 0; i < notifications.count(); i++) summaries = summaries.conj(notificationSummaryOf(notifications.get(i)));
+			AVector<ACell> unread = Vectors.empty();
+			for (long i = 0; i < notifications.count(); i++) {
+				ACell notification = notifications.get(i);
+				ACell summary = notificationSummaryOf(notification);
+				if (entire || summaries.count() < QUIET_NOTIFICATIONS) summaries = summaries.conj(summary);
+				if (CVMBool.FALSE.equals(RT.getIn(notification, K_IS_READ))) unread = unread.conj(summary);
+			}
+			if (!entire && !unread.isEmpty()) summaries = unread;
+			long omitted = notifications.count() - summaries.count();
+			if (omitted > 0) out = out.assoc(K_OMITTED, CVMLong.create(omitted));
 		}
 		return out.assoc(K_NOTIFICATIONS, summaries);
 	}

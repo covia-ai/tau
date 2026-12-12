@@ -13,6 +13,12 @@ named principal, with an agent on that venue. It is a product, not a demo
   in-process `covia-*` modules) installed from `../covia`: `-pl venue -am`
   alone leaves the others stale.
 - `mvn package` → `target/tau.jar`; `mvn test`; `mvn exec:java`.
+- `mvn verify` adds the `*IT` classes: process- and store-level checks such
+  as a crashed child JVM, subprocesses, upgrades and compaction across
+  launches, a local Convex network and takeover. CI on each push leaves
+  them to the QA run (the Platforms workflow). A test is an `*IT` only when
+  it needs a process or launches of its own; everything else stays a unit
+  test.
 - Tests boot real venues headless and never put a window or tray icon on a
   desktop. Chat tests use the echo LLM `v/test/ops/llm`, so no API key. Test
   mechanism (wiring, state, behaviour), never UI or prose content.

@@ -198,11 +198,20 @@ class RecordScreenTest {
 		});
 	}
 
+	/**
+	 * Runs {@code work} on the event thread and waits, as a click does: the
+	 * filter reads what left asynchronously and hands it back on the event
+	 * thread, so driving it from the test thread would race that hand-back.
+	 */
+	private static void onEdt(Runnable work) throws Exception {
+		javax.swing.SwingUtilities.invokeAndWait(work);
+	}
+
 	@Test
 	void theFilterShowsWhereEachStepWentAndExportWritesIt(@TempDir Path dir) throws Exception {
 		RecordScreen s = leftScreen(List.of(MODEL, WEB));
 		AbstractButton filter = button(s, RecordScreen.LEFT_FILTER);
-		filter.doClick();
+		onEdt(filter::doClick);
 		settle();
 		assertTrue(s.showingLeft());
 		assertEquals(List.of("Time", "Agent", "Destination", "Kind"), List.of(s.table().getColumnName(0),
@@ -221,7 +230,7 @@ class RecordScreenTest {
 			.anyMatch(c -> c instanceof AbstractButton b && "Open in Jobs".equals(b.getText())), "an agent's own call has no job");
 
 		// The chosen hour narrows the steps too, and Export writes the steps shown with their destinations.
-		s.hours().choose(14);
+		onEdt(() -> s.hours().choose(14));
 		assertEquals(List.of(WEB), s.leftRows());
 		Path file = dir.resolve("left.json");
 		RecordScreen.writeLeft(file, s.leftRows(), n -> {
@@ -230,7 +239,7 @@ class RecordScreenTest {
 		assertTrue(json.contains("\"destination\":\"api.example.com\"") && json.contains("\"kind\":\"Web or API call\""), json);
 		assertFalse(json.contains("Anthropic"), json);
 
-		filter.doClick();
+		onEdt(filter::doClick);
 		assertFalse(s.showingLeft());
 		assertEquals("Started by", s.table().getColumnName(1), "every job again");
 	}
@@ -238,7 +247,7 @@ class RecordScreenTest {
 	@Test
 	void whenNothingLeftItSaysSo() throws Exception {
 		RecordScreen s = leftScreen(List.of());
-		s.showLeft(true);
+		onEdt(() -> s.showLeft(true));
 		settle();
 		assertEquals(0, s.table().getRowCount());
 		assertEquals(RecordScreen.NOTHING_LEFT, s.stateText());

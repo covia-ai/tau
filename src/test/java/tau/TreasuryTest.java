@@ -32,7 +32,7 @@ import covia.venue.RequestContext;
  * The treasury's mechanism on a real venue, over a rail that moves nothing:
  * who may act on an account or budget, and the accounting that keeps an
  * account's budgets within the limit the owner set, and what a payment draws
- * and records. Payments over a real rail are {@link TreasuryConvexTest}'s.
+ * and records. Payments over a real rail are {@link TreasuryConvexIT}'s.
  */
 class TreasuryTest {
 
@@ -50,7 +50,7 @@ class TreasuryTest {
 		venue = shared.venue();
 		venue.treasury().addRail(rail);
 		asVenue = venue.engine().venueContext();
-		Gods.ensureAll(venue, "v/test/ops/taskllm");
+		Gods.ensureAll(venue, SharedVenue.GOD_LLM);
 	}
 
 	@Test

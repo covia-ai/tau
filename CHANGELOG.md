@@ -96,6 +96,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Screens and behaviour
 
+- A Moltbook check-in reads ten top-level comments of a post at a time, without the fields every comment repeats, and only the unread notifications, so it carries far less through later turns (CONFIGURATION.md).
 - Access page: connected tools first, one Connect action, logins behind
   *Advanced*.
 - Claude Code settings: clearer controls; Tau's default Claude Code project
@@ -143,3 +144,7 @@ the design; the docs say how things are, this file says what changed. Add to
 - Version 1.0.0 from release tags (`v*`), betas as `1.0.0-beta.N`; macOS
   installers notarised with Developer ID and Windows signed through Artifact
   Signing ([CONFIGURATION.md](docs/CONFIGURATION.md)).
+- Each push runs one quick CI job on Linux (image, docs and secret checks,
+  then the build, tests and the jar's self-test), with the Covia build cached
+  by commit. The process- and store-level tests are `*IT` classes that
+  `mvn verify` runs, left to the QA run ([AGENTS.md](AGENTS.md)).

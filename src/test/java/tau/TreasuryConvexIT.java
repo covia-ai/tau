@@ -41,10 +41,9 @@ import covia.venue.RequestContext;
  * refuses gives the budget its draw back; one without a clear answer stays
  * drawn.
  */
-class TreasuryConvexTest {
+class TreasuryConvexIT {
 
 	private static final long TIMEOUT_SECONDS = 30;
-	private static final String TASK_LLM = "v/test/ops/taskllm";
 	private static final String KEY = "TREASURY_CONVEX_KEY";
 	private static final long FLOAT = 1_000_000_000L;
 
@@ -74,7 +73,7 @@ class TreasuryConvexTest {
 		venue = EmbeddedVenue.launch(RT.castMap(RT.assocIn(SharedVenue.config(home),
 			Strings.create(endpoint), Strings.create("adapters"), Strings.create("convex"), Strings.create("peer"))));
 		asVenue = venue.engine().venueContext();
-		Gods.ensureAll(venue, TASK_LLM);
+		Gods.ensureAll(venue, SharedVenue.GOD_LLM);
 		// A key in Njord's treasury, made as he would make it, for an account the test funds.
 		RequestContext njord = GodContexts.of(venue, Njord.AGENT_ID);
 		ACell made = venue.engine().jobs().invokeOperation(Njord.OP_RUN, Maps.of("operation", "v/ops/convex/generate-key",
