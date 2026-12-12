@@ -348,10 +348,11 @@ success flag are in the answer, and which headers carry scopes and expiry.
 A platform Covia's own `connections` adapter knows uses that skill
 (`ConnectionsCoverageTest` keeps every one of them on the page). For any
 other, add a Tau skill beside the others in `src/main/resources/tau/skills/`
-with a `connection` block naming its secret, and add it to
-`TauSkillsAdapter.SHIPPED`. `CatalogueTest` checks every entry: an https
-host, secrets named the way the skills read them, a test that only names its
-own secrets. A new search provider needs a `SearchProvider` beside Tavily and
+with a `connection` block naming its secret and its `baseUrl`, the bare
+host or site with no path (paths in the skill start at its root, as the
+`test` path does), and add it to `TauSkillsAdapter.SHIPPED`. `CatalogueTest`
+checks every entry: an https host, a skill base with no path, secrets named
+the way the skills read them, a test that only names its own secrets. A new search provider needs a `SearchProvider` beside Tavily and
 Exa as well as its entry. If the platform's tokens have a well-known prefix, add the shape
 to `KeyShapes` under the catalogue's secret name, so diagnostics mask it and
 chat catches it.
