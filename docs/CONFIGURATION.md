@@ -831,7 +831,7 @@ Use Java 25 or later, giving its executable's absolute path if the client
 cannot find `java`. For an installed copy, use its bundled Java and jar from
 [installed copies](#installed-copies).
 
-1. Set up Tau and unlock it once with *Remember me* enabled if you want
+1. Set up Tau and unlock it once with *Store my passphrase in plaintext on this computer* ticked if you want
    MCP clients to start it automatically.
 2. Tick *Settings → Access → Keep a login as you for local tools*.
 3. Add the command to your client's MCP configuration and connect.

@@ -27,7 +27,7 @@ final class McpStartup {
 	static final String KEEP_TOOL_TOKEN_PREF = "toolToken.keep";
 	static final Duration TIMEOUT = Duration.ofSeconds(30);
 	static final String SETUP_REQUIRED = "To start " + APP_NAME + " automatically, unlock it once with "
-		+ "'Remember me' enabled and tick 'Keep a login as you for local tools' in Settings > Access.";
+		+ "'Store my passphrase in plaintext on this computer' ticked and tick 'Keep a login as you for local tools' in Settings > Access.";
 	static final String START_FAILED = APP_NAME + " could not start automatically. "
 		+ "Open it to check the saved passphrase and see the logs.";
 	static final String TIMED_OUT = APP_NAME + " is still starting. Reconnect the MCP client once it is ready.";

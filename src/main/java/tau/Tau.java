@@ -306,7 +306,7 @@ public final class Tau {
 			remembered = (mode == Mode.UNLOCK) ? RememberedPassphrase.load(config.home()) : null;
 			if (remembered == null) {
 				String why = (mode == Mode.ONBOARD) ? APP_NAME + " is not set up yet; run it without --unlock first."
-					: "No passphrase is remembered; unlock once with Remember me ticked, or run without --unlock.";
+					: "No passphrase is remembered; unlock once with 'Store my passphrase in plaintext on this computer' ticked, or run without --unlock.";
 				log.error("--unlock: {}", why);
 				System.err.println(why);
 				System.exit(1);
@@ -838,7 +838,7 @@ public final class Tau {
 				if (runningSeed != null && !runningSeed.equals(seedHex)) {
 					throw new IOException("The unlocked identity does not match the running venue");
 				}
-				// Only now that the passphrase is proven correct: honour Remember me.
+				// Only now that the passphrase is proven correct: honour the remember choice.
 				if (remember) {
 					try {
 						RememberedPassphrase.store(home, passphrase);
