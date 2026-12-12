@@ -181,8 +181,12 @@ class ConnectionsPlatformsPanelTest {
 		store.put("GITHUB_TOKEN", TOKEN);
 		ConnectionsPlatformsPanel panel = new ConnectionsPlatformsPanel(host); // its first reload not yet landed
 		List<java.util.concurrent.CompletableFuture<?>> f = new ArrayList<>();
-		SwingUtilities.invokeAndWait(() -> f.add(panel.testAll()));
+		SwingUtilities.invokeAndWait(() -> {
+			f.add(panel.testAll());
+			assertFalse(panel.primary.isEnabled(), "waits from the read on, so a second press starts nothing");
+		});
 		await(f.get(0));
+		assertTrue(panel.primary.isEnabled());
 		assertEquals(List.of("github"), tested, "the connected platform is tested");
 		assertEquals("Connected as @stub", panel.chipFor("github"));
 	}

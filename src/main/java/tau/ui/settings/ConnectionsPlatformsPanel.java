@@ -544,6 +544,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 	public CompletableFuture<?> testAll() {
 		CompletableFuture<CompletableFuture<?>> tests = new CompletableFuture<>();
 		CompletableFuture<?> none = CompletableFuture.completedFuture(null);
+		primary.setEnabled(false); // from the read on, so a second press doesn't start a second run
 		return run(this::read, got -> {
 			apply(got);
 			rebuild();
@@ -556,6 +557,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		List<Platform> connected = catalogue.platforms().stream()
 			.filter(p -> p.pastes() && state(p).connected()).toList();
 		if (connected.isEmpty()) {
+			primary.setEnabled(true);
 			setNote("Nothing is connected yet.", false);
 			return CompletableFuture.completedFuture(null);
 		}
