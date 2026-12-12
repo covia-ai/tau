@@ -6,6 +6,10 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ## Unreleased (1.0.0)
 
+### Wording
+
+- Messages in the app, the start-up dialogs and the comments in a new `config.json` use commas, colons and full stops in place of dashes (DESIGN.md).
+
 ### Calmer screens
 
 - A calmer look: everyday text in two sizes, one meaning per colour, small outlined buttons for actions inside the app with red text for removals, and underlines only for links that leave the app (DESIGN.md).

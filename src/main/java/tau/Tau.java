@@ -516,7 +516,7 @@ public final class Tau {
 				} catch (Exception e) {
 					log.warn("Could not take over the running instance on port {}: {}", port, e.toString());
 					startupFailed(APP_NAME + " is already running on this computer and couldn't be taken over"
-						+ " — please quit it (tray icon ▸ Quit) and try again.");
+						+ ". Quit it (tray icon ▸ Quit) and try again.");
 					return;
 				}
 				if (!proceed) {
@@ -786,7 +786,7 @@ public final class Tau {
 			return;
 		}
 		SwingUtilities.invokeLater(() -> {
-			if (unlockDialog != null) unlockDialog.showError("Sorry — " + APP_NAME + " couldn't start up. See the logs.");
+			if (unlockDialog != null) unlockDialog.showError("Sorry, " + APP_NAME + " couldn't start up. See the logs.");
 			else window.startupFailed(t);
 		});
 	}
@@ -1004,7 +1004,7 @@ public final class Tau {
 				launchVenueWith(venueConfig, this::unlocked);
 			} catch (Exception e) {
 				log.error("Recovery failed", e);
-				SwingUtilities.invokeLater(() -> unlockFailed("Recovery failed — see the logs."));
+				SwingUtilities.invokeLater(() -> unlockFailed("Recovery failed. See the logs."));
 			} finally {
 				java.util.Arrays.fill(passphrase, '\0');
 			}
@@ -1602,7 +1602,7 @@ public final class Tau {
 			try {
 				Moltbook.Registration r = Moltbook.register(name, description);
 				keepMoltbookKey(v, id, r.apiKey(), name, r.claimUrl(), r.verificationCode());
-				note = "Registered. Open the claim page and finish as the owner — an email, then a tweet.";
+				note = "Registered. Open the claim page and finish as the owner: an email, then a tweet.";
 			} catch (Exception e) {
 				log.warn("Could not register on Moltbook", e);
 				note = "Couldn't register: " + rootMessage(e);
@@ -2489,7 +2489,7 @@ public final class Tau {
 			SwingUtilities.invokeAndWait(() -> JOptionPane.showMessageDialog(null,
 				APP_NAME + " seems to be running on this computer already"
 					+ " (something answers on port " + config.port() + ").\n\n"
-					+ "Quit it (tray icon ▸ Quit) before setting up a new " + APP_NAME + " here — or, to run two,\n"
+					+ "Quit it (tray icon ▸ Quit) before setting up a new " + APP_NAME + " here. To run two,\n"
 					+ "give this one another port in config.json.",
 				APP_NAME, JOptionPane.INFORMATION_MESSAGE));
 		} catch (Exception e) {
@@ -3080,7 +3080,7 @@ public final class Tau {
 		if (v.agentRecord(did, aid) != null) {
 			switchAgent(aid);
 			SwingUtilities.invokeLater(() -> window.showSystemMessage(
-				"An agent called " + displayNameFor(aid) + " already exists — opening it."));
+				"An agent called " + displayNameFor(aid) + " already exists, so here it is."));
 			return;
 		}
 		AppConfig.Chat base = effectiveChat();
@@ -3114,7 +3114,7 @@ public final class Tau {
 			} catch (Exception e) {
 				log.warn("Could not create agent {}: {}", aid, e.toString());
 				SwingUtilities.invokeLater(() -> window.showSystemMessage(
-					"Sorry — I couldn't create " + name + " (" + rootMessage(e) + ")."));
+					"Sorry, I couldn't create " + name + " (" + rootMessage(e) + ")."));
 				return;
 			}
 			log.info("Created agent '{}' ({})", aid, name);
@@ -3185,7 +3185,7 @@ public final class Tau {
 				deleteAgent(c, agentId);
 			} catch (Exception e) {
 				log.warn("Could not delete agent {}: {}", agentId, e.toString());
-				SwingUtilities.invokeLater(() -> window.showSystemMessage("Sorry — I couldn't delete " + name + "."));
+				SwingUtilities.invokeLater(() -> window.showSystemMessage("Sorry, I couldn't delete " + name + "."));
 				return;
 			}
 			log.info("Deleted agent '{}'", agentId);
@@ -3471,7 +3471,7 @@ public final class Tau {
 				note = done;
 			} catch (Exception e) {
 				log.warn("Could not respond to request {}: {}", request.id(), e.toString());
-				note = "Sorry — that didn't go through: " + rootMessage(e);
+				note = "Sorry, that didn't go through: " + rootMessage(e);
 			}
 			String n = note;
 			SwingUtilities.invokeLater(() -> {

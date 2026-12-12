@@ -83,7 +83,7 @@ public final class AppConfig {
 	/** Written to a fresh config file so users have a commented starting point. */
 	public static final String DEFAULT_TEMPLATE = """
 		{
-			// Tau configuration — edit and restart Tau to apply.
+			// Tau configuration: edit and restart Tau to apply.
 			// Every key is optional; delete this file to restore the defaults.
 			// Your chosen name is kept in the venue store (not here).
 
@@ -109,7 +109,7 @@ public final class AppConfig {
 				"name": "Tau",
 				"port": 8085
 				// Model API keys do NOT belong in this file. Enter them in the app
-				// (Settings → Models) — they are stored encrypted in the vault
+				// (Settings → Models): they are stored encrypted in the vault
 				// and provisioned into the encrypted venue store at launch. Exporting
 				// e.g. ANTHROPIC_API_KEY before launching also works.
 			},

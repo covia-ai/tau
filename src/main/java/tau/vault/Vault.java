@@ -287,7 +287,7 @@ public final class Vault {
 			byte[] salt = Files.readAllBytes(saltFile);
 			if (salt.length != SALT_LEN) {
 				throw new IOException(SALT_FILE + " is malformed (" + salt.length + " bytes, expected "
-					+ SALT_LEN + ") — not overwriting it; restore it from a backup");
+					+ SALT_LEN + "), so it is left as it is. Restore it from a backup");
 			}
 			return salt;
 		}
