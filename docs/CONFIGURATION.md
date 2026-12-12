@@ -94,7 +94,8 @@ version (`v1.0.0` gives 1.0.0, `v1.0.0-beta.1` gives 1.0.0-beta.1), so the jar,
 *About* and the installers' file names carry it. macOS refuses a version
 starting with 0, so a 0.x version would show there as 1.x.
 
-Installers are signed when the repository's secrets allow: on macOS a
+Installers are signed when the secrets of the repository's protected
+`release` environment allow, which only a `v*` tag's run can use: on macOS a
 Developer ID certificate, notarised and stapled (`MACOS_CERTIFICATE_P12`,
 `MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGNING_IDENTITY`, `APPLE_ID`,
 `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`); on Windows, Microsoft Artifact Signing
@@ -102,7 +103,8 @@ Developer ID certificate, notarised and stapled (`MACOS_CERTIFICATE_P12`,
 `ARTIFACT_SIGNING_ENDPOINT`, `ARTIFACT_SIGNING_ACCOUNT`,
 `ARTIFACT_SIGNING_PROFILE`) or else a certificate file
 (`WINDOWS_CERTIFICATE_PFX`, `WINDOWS_CERTIFICATE_PASSWORD`). Without them the
-installers are built unsigned, and the systems warn on first launch.
+installers are built unsigned, and the systems warn on first launch, as
+they are from every run that isn't on a `v*` tag.
 
 ## Selecting an existing installation
 
@@ -720,7 +722,10 @@ set, written as tools and permissions when *Custom…* is the access chosen.
 Beside *Ask the assistant* the dialog says that the assistant can run
 commands on this computer through Claude Code, so whoever holds the key can
 ask it to; no scoped preset names Claude Code's own tools. An outside tool's
-messages show in the chat as *via* its token's name. It expires after the
+messages show in the chat as *via* its token's name, read only from the line
+the venue writes at the head of a task on a turn the venue composed itself,
+never from the words sent with it, so a chat message or a post that names a
+token, or opens with a copy of that line, is not captioned as that token. It expires after the
 lifetime chosen (1, 7, 30 or 90 days), and revoking ends it sooner; among the
 advanced options it can also last until it is revoked.
 

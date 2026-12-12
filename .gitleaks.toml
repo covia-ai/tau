@@ -31,6 +31,10 @@ regexes = [
 	'''PRIVATE KEY-----\\nMIIEowIBAAKCAQEA1?seeded''',
 	# The made-up plan key PlanPanelTest links with.
 	'''tpk_0123456789abcdef0123456789abcdef''',
+	# The made-up Vercel token DiagnosticsTest stores to prove a bare one is masked, and the
+	# made-up GitHub token OdinTest stores to prove an Unrestricted agent cannot route it away.
+	'''VERCEL_TOKEN", "Zz9Yy8Xx7Ww6Vv5Uu4Tt3Ss2''',
+	'''GITHUB_TOKEN", "ghp_odin_route_1''',
 	# An agent id in OrbitTest ("did:key:zThem/g/scout"), not a key.
 	'''key:zThem/''',
 	# The other owner's agent id AgentsRefusalTest used before 3c2b57c ("did:key:zOther/g/scout"),

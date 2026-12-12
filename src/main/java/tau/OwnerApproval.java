@@ -43,7 +43,12 @@ final class OwnerApproval {
 	 * {@code input}; completes once they answer yes, and fails otherwise.
 	 */
 	static CompletableFuture<Void> ask(Engine engine, RequestContext asker, String who, String operation, ACell input) {
-		String title = title(operation, input);
+		try {
+			check(operation, input);
+		} catch (RuntimeException refused) {
+			return CompletableFuture.failedFuture(refused);
+		}
+		String title = title(operation, input, engine.getDIDString().toString());
 		ACell request = Hitl.request(title)
 			.description(who + " wants to " + lower(title) + " (" + operation + ")." + grants(operation, input)
 				+ " Nothing changes until you approve.")
@@ -61,32 +66,60 @@ final class OwnerApproval {
 		});
 	}
 
+	/**
+	 * The fields of each call the owner is asked about that the card shows in
+	 * full: exactly those Covia reads. Anything else is refused before a card
+	 * is raised, so the card can never show one thing while Covia runs another:
+	 * a decoy field Covia ignores, a sign-in key riding along with a new user
+	 * ({@code authenticationKeys}, which stays with the owner's own screens),
+	 * or proofs the venue would pass on ({@code prf}).
+	 */
+	private static final java.util.Map<String, java.util.Set<String>> SHOWN = java.util.Map.of(
+		"v/ops/user/create", java.util.Set.of("did", "username"),
+		"v/ops/ucan/issue", java.util.Set.of("aud", "att", "exp"));
+
+	/** Refuses an input with a field the card would not show. */
+	static void check(String operation, ACell input) {
+		java.util.Set<String> shown = SHOWN.get(operation);
+		if (shown == null) throw new AuthException("No approval card for " + operation);
+		if (input == null) return;
+		if (!(input instanceof convex.core.data.AMap<?, ?> map)) {
+			throw new covia.exception.InvalidInputException(operation + " takes an object");
+		}
+		for (long i = 0; i < map.count(); i++) {
+			String k = str(map.entryAt(i).getKey());
+			if (!shown.contains(k)) {
+				throw new covia.exception.InvalidInputException("Odin cannot pass '" + k + "' to " + operation
+					+ ": the owner's approval card would not show it (only " + String.join(", ", new java.util.TreeSet<>(shown)) + ")");
+			}
+		}
+	}
+
 	/** The card's title: what the call would do, in the owner's words. */
-	static String title(String operation, ACell input) {
+	static String title(String operation, ACell input, String venueDID) {
 		if (operation.contains("/ucan/")) return "Issue a grant to " + audience(input) + "?";
-		if (operation.contains("/user/")) return "Add the user " + user(input) + "?";
+		if (operation.contains("/user/")) return "Add the user " + user(input, venueDID) + "?";
 		return "Run " + operation + "?";
 	}
 
-	/** The user a user operation names, by its DID's last part where it has one. */
-	static String user(ACell input) {
-		for (String k : new String[] { "did", "id", "name", "user" }) {
-			String v = str(RT.getIn(input, k));
-			if (v != null) {
-				int u = v.lastIndexOf(":u:");
-				return (u >= 0) ? v.substring(u + 3) : v;
-			}
-		}
-		return "a new user";
+	/**
+	 * The user {@code user/create} names, as Covia reads it: by name when it is
+	 * one of this venue's own ({@code username}, or a DID under the venue's
+	 * {@code :u:}), any other DID in full, so it never passes for a local one.
+	 */
+	static String user(ACell input, String venueDID) {
+		String username = str(RT.getIn(input, "username"));
+		if (username != null) return username;
+		String did = str(RT.getIn(input, "did"));
+		if (did == null) return "a new user";
+		String local = venueDID + ":u:";
+		return did.startsWith(local) ? did.substring(local.length()) : did;
 	}
 
-	/** Who a grant is for, as {@code ucan/issue} names them, or "someone" when it doesn't. */
+	/** Who a grant is for, as {@code ucan/issue} reads it, or "someone" when it doesn't say. */
 	static String audience(ACell input) {
-		for (String k : new String[] { "aud", "audience", "to" }) {
-			String v = str(RT.getIn(input, k));
-			if (v != null) return v;
-		}
-		return "someone";
+		String v = str(RT.getIn(input, "aud"));
+		return (v != null) ? v : "someone";
 	}
 
 	/**

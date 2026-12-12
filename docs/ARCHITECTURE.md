@@ -151,6 +151,18 @@ happens between the image and the installer so the launcher inside is signed
 too. `.github/workflows/installers.yml` runs it on each platform; the
 installers own only their program folder and never touch the data directory.
 
+A release starts from a `v*` tag, which sets the version and gives the macOS
+and Windows jobs the signing secrets
+([CONFIGURATION.md](CONFIGURATION.md#installed-copies)). The workflow's last
+job, `packaging/release.sh`, takes every platform's installers, checks each
+against its own checksums, the tag's version, and its architecture, adds the
+jar, writes one `SHA256SUMS.txt` and notes from this version's section of
+`CHANGELOG.md`, and makes a draft GitHub release, a pre-release when the
+version has a suffix (`1.0.0-beta.2`). A person publishes it. A run started by
+hand from a branch makes the same checks against the pom's version and makes
+no release; one started by hand on a tag redoes that tag's draft.
+`packaging/release-test.sh`, run by CI, checks the script against made-up runs.
+
 The icon is painted by `tau.ui.Icons`: the τ as the app draws it (Inter
 Bold, in the τ gradient) on a navy tile, for the Dock, taskbar and title
 bars. On macOS the menu-bar tray shows a black τ marked as a template image
