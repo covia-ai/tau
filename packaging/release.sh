@@ -139,7 +139,7 @@ if state="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)"; t
 	gh release upload "$TAG" --clobber "$OUT"/assets/*
 	gh release edit "$TAG" --notes-file "$OUT/notes.md" --prerelease="$prerelease"
 else
-	args=(--draft --verify-tag --title "Tau $version" --notes-file "$OUT/notes.md")
+	args=(--draft --verify-tag --title "Tau by Covia $version" --notes-file "$OUT/notes.md")
 	[[ "$prerelease" == true ]] && args+=(--prerelease)
 	gh release create "$TAG" "${args[@]}" "$OUT"/assets/*
 fi

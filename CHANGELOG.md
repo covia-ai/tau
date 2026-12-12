@@ -155,7 +155,7 @@ the design; the docs say how things are, this file says what changed. Add to
   Signing ([CONFIGURATION.md](docs/CONFIGURATION.md)).
 - A `v*` tag ends in a draft GitHub release: every platform's installers, the
   jar, and one `SHA256SUMS.txt`, checked against each run's checksums, the
-  tag's version, and each file's architecture, with notes from this file; a
+  tag's version, and each file's architecture, with notes from this file, titled "Tau by Covia" and the version; a
   pre-release for a beta. Signing secrets live in a `release` environment
   that only tags use ([ARCHITECTURE.md](docs/ARCHITECTURE.md#packaging),
   [CONFIGURATION.md](docs/CONFIGURATION.md#installed-copies)).

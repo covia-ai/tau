@@ -484,7 +484,6 @@ public final class SessionHistory {
 		return (text != null) ? text : str(RT.getIn(content, "task"));
 	}
 
-	/** Whether a turn or pending envelope came in as an agent request, by the source the venue records on it. */
 	/**
 	 * Whether the venue wrote this user turn itself (a task handed in, or the
 	 * turn its run loop composes), rather than carrying a chat message or a
@@ -495,6 +494,7 @@ public final class SessionHistory {
 		return Agent.SOURCE_REQUEST.equals(source) || Agent.SOURCE_TRANSITION.equals(source);
 	}
 
+	/** Whether a turn or pending envelope came in as an agent request, by the source the venue records on it. */
 	private static boolean isRequest(ACell turnOrEnvelope) {
 		return Agent.SOURCE_REQUEST.equals(RT.getIn(turnOrEnvelope, Agent.K_SOURCE));
 	}

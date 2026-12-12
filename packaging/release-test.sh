@@ -132,7 +132,7 @@ check "a published release is never changed" published_untouched
 fake_run "$in" 1.0.0
 launch_created() {
 	release none "$in" v1.0.0 || return 1
-	[[ "$(create_call)" == "release create v1.0.0 --draft --verify-tag --title Tau 1.0.0 "* && "$(create_call)" != *--prerelease* ]]
+	[[ "$(create_call)" == "release create v1.0.0 --draft --verify-tag --title Tau by Covia 1.0.0 "* && "$(create_call)" != *--prerelease* ]]
 }
 check "a launch tag makes a draft that is not a pre-release" launch_created
 
