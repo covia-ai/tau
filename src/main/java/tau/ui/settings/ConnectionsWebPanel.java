@@ -105,6 +105,11 @@ public final class ConnectionsWebPanel extends SettingsPage {
 	private final Map<String, JButton> removes = new LinkedHashMap<>();
 	private final Map<String, JButton> forgets = new LinkedHashMap<>();
 	private volatile CompletableFuture<?> work = CompletableFuture.completedFuture(null);
+	/**
+	 * Bumped when the page is cleared (no venue or no user): work started
+	 * before then lands for someone no longer acting, so it draws nothing.
+	 */
+	private final java.util.concurrent.atomic.AtomicInteger generation = new java.util.concurrent.atomic.AtomicInteger();
 
 	/** Asks for a site to add; null when cancelled. A test answers instead of the dialog. */
 	Function<Component, String> askSite = this::siteDialog;
@@ -138,8 +143,9 @@ public final class ConnectionsWebPanel extends SettingsPage {
 	private record Read(List<String> trusted, String provider, List<WebGateway.ChatSites> allowed) {
 	}
 
-	/** Nothing to show: no venue or no user. */
+	/** Nothing to show: no venue or no user. Work started before now draws nothing when it lands. */
 	public void clearSensitive() {
+		generation.incrementAndGet();
 		trusted = List.of();
 		provider = null;
 		allowed = List.of();
@@ -336,10 +342,15 @@ public final class ConnectionsWebPanel extends SettingsPage {
 
 	/** Runs {@code background} off the event thread, then {@code then} on it. */
 	private <T> CompletableFuture<Void> run(java.util.function.Supplier<T> background, java.util.function.Consumer<T> then) {
+		int gen = generation.get();
 		CompletableFuture<Void> f = CompletableFuture.supplyAsync(background, w -> Thread.ofVirtual().start(w))
-			.thenAcceptAsync(then, SwingUtilities::invokeLater)
+			.thenAcceptAsync(x -> {
+				if (gen == generation.get()) then.accept(x);
+			}, SwingUtilities::invokeLater)
 			.exceptionally(e -> {
-				SwingUtilities.invokeLater(() -> setNote("Something went wrong; nothing was changed. Try again.", true));
+				SwingUtilities.invokeLater(() -> {
+					if (gen == generation.get()) setNote("Something went wrong; nothing was changed. Try again.", true);
+				});
 				return null;
 			});
 		work = f;

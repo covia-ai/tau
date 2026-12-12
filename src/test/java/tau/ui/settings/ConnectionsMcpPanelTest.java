@@ -441,6 +441,41 @@ class ConnectionsMcpPanelTest {
 		assertTrue(panel.switchFor("stub", "delete_repo").isSelected(), "not redrawn from the read before the switch");
 	}
 
+	@Test
+	void loggingOutMidSignInEndsItSoAnotherCanStart() throws Exception {
+		ConnectionsMcpPanel panel = loaded();
+		CompletableFuture<SignedInServers.Added> first = signedIn;
+		await(panel.startConnect(Providers.byId("notion")));
+		settle(panel);
+		SwingUtilities.invokeAndWait(panel::clearSensitive);
+		assertNull(find(panel, "Cancel"), "the sign-in panel has gone");
+
+		signedIn = new CompletableFuture<>();
+		await(panel.startConnect(Providers.byId("linear")));
+		settle(panel);
+		assertTrue(calls.contains("connect linear"), "not blocked by the sign-in before: " + calls);
+		first.complete(new SignedInServers.Added(List.of("notion"), Map.of(), List.of()));
+		SwingUtilities.invokeAndWait(() -> { });
+		SwingUtilities.invokeAndWait(() -> { });
+		assertFalse(panel.noteText().contains("Notion"), "the old sign-in's ending says nothing: " + panel.noteText());
+		assertNotNull(find(panel, "Cancel"), "Linear's sign-in is still the one under way");
+	}
+
+	@Test
+	void aReloadThatLandsAfterLoggingOutDrawsNothing() throws Exception {
+		servers.put("stub", new McpServer("stub", "Stub", "https://mcp.example.com/mcp", null, "Stub tools", "1",
+			tools(), true, 1L));
+		ConnectionsMcpPanel panel = loaded();
+		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+		readGate = gate;
+		CompletableFuture<?> late = panel.reload();
+		assertTrue(readTaken.await(5, TimeUnit.SECONDS));
+		SwingUtilities.invokeAndWait(panel::clearSensitive);
+		gate.countDown();
+		await(late);
+		assertFalse(panel.allText().contains("Your servers"), "the previous person's servers stay off the page");
+	}
+
 	/** Starts {@code server}'s Test on the event thread, as its button does. */
 	private static CompletableFuture<?> testOn(ConnectionsMcpPanel panel, String server) throws Exception {
 		List<CompletableFuture<?>> out = new ArrayList<>();

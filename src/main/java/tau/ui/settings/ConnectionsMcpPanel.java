@@ -309,6 +309,11 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	 * draw the switches as they were.
 	 */
 	private volatile int changes;
+	/**
+	 * Bumped when the page is cleared (no venue or no user): work started
+	 * before then lands for someone no longer acting, so it draws nothing.
+	 */
+	private final java.util.concurrent.atomic.AtomicInteger generation = new java.util.concurrent.atomic.AtomicInteger();
 	private volatile CompletableFuture<?> work = CompletableFuture.completedFuture(null);
 
 	/** Asks for a new server, pre-filled from {@code start}; null when cancelled. A test answers instead. */
@@ -370,14 +375,27 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	private record Read(boolean unrestricted, List<McpServer> servers, List<SignIn.Status> signIns) {
 	}
 
-	/** Nothing to show: no venue or no user. */
+	/**
+	 * Nothing to show: no venue or no user. A sign-in under way is cancelled,
+	 * and work started before now draws nothing when it lands.
+	 */
 	public void clearSensitive() {
+		generation.incrementAndGet();
+		Signing s = signing;
+		signing = null;
+		if (s != null && s.connecting() != null) s.connecting().cancel();
 		servers = List.of();
 		signIns = List.of();
+		unrestricted = false;
 		lastTests.clear();
+		testing.clear();
+		writing.clear();
+		wanted.clear();
+		changes++;
 		failed = null;
 		signInFailed = null;
 		googleSetup = false;
+		primary.setEnabled(true);
 		rebuild();
 		clearNote();
 	}
@@ -956,6 +974,7 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 				rebuild();
 			}
 		});
+		// Not dropped after a clear: a sign-in that started meanwhile is cancelled here.
 		return run(() -> start.apply(progress), c -> {
 			if (signing == null || signing.key() != key) {
 				if (c != null) c.cancel();
@@ -972,7 +991,12 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 			}
 			signing = new Signing(key, provider, signing.progress(), c);
 			c.added().whenComplete((added, err) -> SwingUtilities.invokeLater(() -> finished(key, provider, added, err)));
-		});
+		}, () -> {
+			if (signing != null && signing.key() == key) {
+				signing = null;
+				rebuild();
+			}
+		}, false);
 	}
 
 	private void finished(Object key, String provider, SignedInServers.Added added, Throwable err) {
@@ -1079,10 +1103,20 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	 * action held (a button waiting, say) and the note says so.
 	 */
 	private <T> CompletableFuture<Void> run(Supplier<T> background, java.util.function.Consumer<T> then, Runnable failed) {
+		return run(background, then, failed, true);
+	}
+
+	/** As above; {@code current}: dropped if the page is cleared before it lands ({@link #clearSensitive}). */
+	private <T> CompletableFuture<Void> run(Supplier<T> background, java.util.function.Consumer<T> then, Runnable failed,
+			boolean current) {
+		int gen = generation.get();
 		CompletableFuture<Void> f = CompletableFuture.supplyAsync(background, w -> Thread.ofVirtual().start(w))
-			.thenAcceptAsync(then, SwingUtilities::invokeLater)
+			.thenAcceptAsync(x -> {
+				if (!current || gen == generation.get()) then.accept(x);
+			}, SwingUtilities::invokeLater)
 			.exceptionally(e -> {
 				SwingUtilities.invokeLater(() -> {
+					if (current && gen != generation.get()) return;
 					primary.setEnabled(true);
 					failed.run();
 					setNote("Something went wrong; nothing was shown. Try again.", true);

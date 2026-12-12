@@ -145,6 +145,11 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 	private final java.util.Set<String> testing = new java.util.HashSet<>();
 	/** The latest work started: a reload, a connect, a test or a remove. Tests wait on it. */
 	private volatile CompletableFuture<?> work = CompletableFuture.completedFuture(null);
+	/**
+	 * Bumped when the page is cleared (no venue or no user): work started
+	 * before then lands for someone no longer acting, so it draws nothing.
+	 */
+	private final java.util.concurrent.atomic.AtomicInteger generation = new java.util.concurrent.atomic.AtomicInteger();
 
 	/** Asks for {@code p}'s inputs; null when cancelled. A test answers instead of the dialog. */
 	Function<Platform, Map<String, String>> askConnect = this::connectDialog;
@@ -195,9 +200,13 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		});
 	}
 
-	/** Nothing to show: no venue or no user. */
+	/** Nothing to show: no venue or no user. Work started before now draws nothing when it lands. */
 	public void clearSensitive() {
+		generation.incrementAndGet();
 		states.clear();
+		testing.clear();
+		unrestricted = false;
+		primary.setEnabled(true);
 		rebuild();
 		clearNote();
 	}
@@ -552,10 +561,14 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 	 */
 	private <T> CompletableFuture<Void> run(java.util.function.Supplier<T> background, java.util.function.Consumer<T> then,
 			Runnable failed) {
+		int gen = generation.get();
 		CompletableFuture<Void> f = CompletableFuture.supplyAsync(background, w -> Thread.ofVirtual().start(w))
-			.thenAcceptAsync(then, SwingUtilities::invokeLater)
+			.thenAcceptAsync(x -> {
+				if (gen == generation.get()) then.accept(x);
+			}, SwingUtilities::invokeLater)
 			.exceptionally(e -> {
 				SwingUtilities.invokeLater(() -> {
+					if (gen != generation.get()) return;
 					primary.setEnabled(true);
 					failed.run();
 					setNote("Something went wrong; nothing was shown. Try again.", true);

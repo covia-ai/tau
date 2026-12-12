@@ -49,9 +49,24 @@ class ConnectionsPlatformsPanelTest {
 	private boolean safer;
 	/** When set, a Test fails with an exception, as a broken app call would. */
 	private volatile boolean testThrows;
+	/** When set, reading the secret names takes its snapshot, counts {@link #readTaken} down, then waits on it. */
+	private volatile java.util.concurrent.CountDownLatch readGate;
+	private final java.util.concurrent.CountDownLatch readTaken = new java.util.concurrent.CountDownLatch(1);
 
 	private final ConnectionsPlatformsPanel.Host host = new ConnectionsPlatformsPanel.Host() {
-		public List<String> secretNames() { return List.copyOf(store.keySet()); }
+		public List<String> secretNames() {
+			List<String> read = List.copyOf(store.keySet());
+			java.util.concurrent.CountDownLatch gate = readGate;
+			if (gate != null) {
+				readTaken.countDown();
+				try {
+					gate.await(5, TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}
+			return read;
+		}
 		public Records.Record record(Platform p) { return null; }
 		public String connect(Platform p, Map<String, String> inputs) {
 			// As the app does: the platform turns what was typed into what is stored.
@@ -127,6 +142,21 @@ class ConnectionsPlatformsPanelTest {
 		await(f.get(0));
 		assertEquals("Test", panel.primaryFor("github").getText(), "not left saying Testing…");
 		assertTrue(panel.primaryFor("github").isEnabled());
+	}
+
+	@Test
+	void aReloadThatLandsAfterLoggingOutDrawsNothing() throws Exception {
+		store.put("GITHUB_TOKEN", TOKEN);
+		ConnectionsPlatformsPanel panel = loaded();
+		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+		readGate = gate;
+		panel.reload();
+		java.util.concurrent.CompletableFuture<?> late = panel.work();
+		assertTrue(readTaken.await(5, TimeUnit.SECONDS));
+		SwingUtilities.invokeAndWait(panel::clearSensitive);
+		gate.countDown();
+		await(late);
+		assertNull(panel.chipFor("github"), "the previous person's connection stays off the page");
 	}
 
 	@Test

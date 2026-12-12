@@ -57,6 +57,10 @@ the design; the docs say how things are, this file says what changed. Add to
   quick on-then-off can no longer leave the tool on while the screen shows it
   off, and a reload that read the servers before the save reads them again
   ([CONNECTIONS.md](docs/CONNECTIONS.md#mcp-servers)).
+- Logging out mid sign-in cancels the sign-in, so its panel no longer stays
+  and blocks signing in to another provider, and its ending no longer reloads
+  the tab under whoever is acting next; a read on any Connections tab that
+  lands after a log-out draws nothing ([CONNECTIONS.md](docs/CONNECTIONS.md)).
 
 ### Reading the web
 
