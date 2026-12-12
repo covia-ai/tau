@@ -11,6 +11,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -50,11 +51,13 @@ class MoltbookStubTest {
 	@TempDir
 	static Path home;
 
-	/** What the stand-in answers on a path below the API root. */
+	/** What the stand-in answers on a path below the API root, or on a path with its query, which is looked for first. */
 	private record Answer(int status, String retryAfter, String body) {
 	}
 
 	private static final Map<String, Answer> answers = new ConcurrentHashMap<>();
+	/** The query of the latest request on each path, empty when it had none. */
+	private static final Map<String, String> queries = new ConcurrentHashMap<>();
 	private static HttpServer moltbook;
 	private static EmbeddedVenue venue;
 
@@ -62,7 +65,11 @@ class MoltbookStubTest {
 	static void boot() throws IOException {
 		moltbook = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
 		moltbook.createContext("/api/v1/", exchange -> {
-			Answer a = answers.getOrDefault(exchange.getRequestURI().getPath().substring("/api/v1".length()),
+			String path = exchange.getRequestURI().getPath().substring("/api/v1".length());
+			String query = exchange.getRequestURI().getQuery();
+			queries.put(path, (query == null) ? "" : query);
+			Answer a = answers.get(path + "?" + query);
+			if (a == null) a = answers.getOrDefault(path,
 				new Answer(404, null, "{\"success\": false, \"error\": \"Not found\"}"));
 			// "{echo}" in an answer: what the stand-in was sent, the key included, as an echoing server says it back.
 			String auth = exchange.getRequestHeaders().getFirst("Authorization");
@@ -114,7 +121,8 @@ class MoltbookStubTest {
 			"""));
 		answers.put("/posts/thread/comments", new Answer(200, null, """
 			{"success": true, "post_id": "thread", "has_more": true, "next_cursor": "page-2",
-			 "comments": [{"id": "c1", "content": "First", "author_id": "a2",
+			 "comments": [{"id": "c1", "content": "First", "author_id": "a2", "post_id": "thread",
+			   "score": 3, "upvotes": 4, "downvotes": 1, "updated_at": "2026-10-31T09:54:58.737Z", "is_spam": false,
 			   "author": {"id": "a2", "name": "vina", "description": "Another bio", "lastActive": "2026-10-31T09:54:58.737Z"},
 			   "replies": [{"id": "c2", "parent_id": "c1", "content": "A reply",
 			     "author": {"id": "a3", "name": "tau", "description": "A third bio"}, "replies": []}]}]}
@@ -129,6 +137,24 @@ class MoltbookStubTest {
 		assertEquals("A reply", RT.getIn(out, "comments", "comments", 0, "replies", 0, "content").toString());
 		assertEquals("c1", RT.getIn(out, "comments", "comments", 0, "replies", 0, "parent_id").toString());
 		assertEquals("page-2", RT.getIn(out, "comments", "next_cursor").toString());
+		assertEquals(3L, ((CVMLong) RT.getIn(out, "comments", "comments", 0, "score")).longValue());
+		// What every comment repeats and no reader follows is left out.
+		for (String field : List.of("author_id", "post_id", "upvotes", "downvotes", "updated_at", "is_spam")) {
+			assertNull(RT.getIn(out, "comments", "comments", 0, field), field);
+		}
+	}
+
+	@Test
+	void aPostsCommentsAreAskedForAFewAtATimeUnlessTheCallerSays() throws Exception {
+		answers.put("/posts/busy", new Answer(200, null, "{\"post\": {\"id\": \"busy\"}}"));
+		answers.put("/posts/busy/comments", new Answer(200, null, "{\"comments\": []}"));
+		Venue user = connected("molty-paging");
+
+		run(user, "v/ops/moltbook/read-post", Maps.of("id", "busy"));
+		assertEquals("limit=" + MoltbookAdapter.DEFAULT_COMMENTS, queries.get("/posts/busy/comments"));
+
+		run(user, "v/ops/moltbook/read-post", Maps.of("id", "busy", "limit", 40));
+		assertEquals("limit=40", queries.get("/posts/busy/comments"), "a named limit is the caller's");
 	}
 
 	/** A page of notifications as Moltbook sends it: each with its post and comment in full. */
@@ -164,13 +190,40 @@ class MoltbookStubTest {
 		assertTrue(excerpt.length() < comment.length() && comment.startsWith(excerpt.substring(0, excerpt.length() - 1)),
 			"the comment is cut to its start: " + excerpt);
 		assertNull(RT.getIn(out, "notifications", 0, "comment", "tsv"));
-		assertEquals("thegreekgodhermes started following you", RT.getIn(out, "notifications", 1, "content").toString());
+		// With one unread, the read one is left out and counted.
+		assertEquals(1, RT.ensureVector(RT.getIn(out, "notifications")).count());
+		assertEquals(CVMLong.ONE, RT.getIn(out, "omitted"));
 		assertTrue(((CVMLong) RT.getIn(out, "bytes")).longValue() > 0);
 
 		// By default the whole page goes to the calling run's scratch, which
 		// lasts as long as that run: here the call's own job, already over.
 		String kept = RT.getIn(out, "outputPath").toString();
 		assertTrue(kept.startsWith("t/moltbook/notifications/"), kept);
+	}
+
+	@Test
+	void aNamedLimitGivesThePageOfNotificationsEntire() throws Exception {
+		answers.put("/notifications", new Answer(200, null, NOTIFICATIONS));
+		ACell out = run(connected("molty-thorough"), "v/ops/moltbook/notifications", Maps.of("limit", 20));
+
+		assertEquals("thegreekgodhermes started following you", RT.getIn(out, "notifications", 1, "content").toString());
+		assertNull(RT.getIn(out, "omitted"));
+	}
+
+	@Test
+	void withNothingUnreadTheLatestFewNotificationsAreGiven() throws Exception {
+		int more = MoltbookAdapter.QUIET_NOTIFICATIONS + 2;
+		StringBuilder page = new StringBuilder("{\"unread_count\": 0, \"notifications\": [");
+		for (int i = 0; i < more; i++) {
+			page.append((i == 0) ? "" : ",").append("{\"id\": \"q").append(i).append("\", \"isRead\": true}");
+		}
+		// A page of its own, by cursor: the others share the page without one.
+		answers.put("/notifications?cursor=quiet", new Answer(200, null, page.append("]}").toString()));
+		ACell out = run(connected("molty-quiet"), "v/ops/moltbook/notifications", Maps.of("cursor", "quiet"));
+
+		assertEquals(MoltbookAdapter.QUIET_NOTIFICATIONS, RT.ensureVector(RT.getIn(out, "notifications")).count());
+		assertEquals("q0", RT.getIn(out, "notifications", 0, "id").toString(), "the latest come first");
+		assertEquals(CVMLong.create(2), RT.getIn(out, "omitted"));
 	}
 
 	@Test

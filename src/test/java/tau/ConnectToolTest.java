@@ -118,7 +118,8 @@ class ConnectToolTest {
 				while (!server.isClosed()) {
 					try (java.net.Socket s = server.accept()) {
 						int n = accepted.incrementAndGet();
-						// Read the request line and headers before answering or dropping, as a server would.
+						// Read the whole request before answering or dropping, as a server would: closing
+						// with the body still unread resets the connection, and the 401 may never be seen.
 						java.io.InputStream in = s.getInputStream();
 						byte[] buf = new byte[8192];
 						StringBuilder head = new StringBuilder();
@@ -126,6 +127,15 @@ class ConnectToolTest {
 							int r = in.read(buf);
 							if (r < 0) break;
 							head.append(new String(buf, 0, r, java.nio.charset.StandardCharsets.ISO_8859_1));
+						}
+						java.util.regex.Matcher length = java.util.regex.Pattern
+							.compile("(?im)^content-length:\\s*(\\d+)").matcher(head);
+						int end = head.indexOf("\r\n\r\n");
+						int unread = (length.find() && end >= 0) ? Integer.parseInt(length.group(1)) - (head.length() - end - 4) : 0;
+						while (unread > 0) {
+							int r = in.read(buf, 0, Math.min(buf.length, unread));
+							if (r < 0) break;
+							unread -= r;
 						}
 						if (n <= drops) {
 							s.setSoLinger(true, 0); // closes with a reset

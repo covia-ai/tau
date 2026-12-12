@@ -42,7 +42,7 @@ import convex.core.data.Strings;
  * venue is taken down by the test, so it is the test's own.
  */
 @Execution(ExecutionMode.CONCURRENT)
-class TakeoverTest {
+class TakeoverIT {
 
 	@TempDir
 	Path home;

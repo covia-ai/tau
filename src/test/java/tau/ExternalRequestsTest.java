@@ -207,7 +207,7 @@ class ExternalRequestsTest {
 	@Test
 	void askingAGodPreservesTheTokenRouteAndTheActingAgent() throws Exception {
 		AString owner = owner("god-routes");
-		Odin.ensure(shared.venue(), "v/test/ops/taskllm");
+		Odin.ensure(shared.venue(), SharedVenue.GOD_LLM);
 		var issued = new Tokens(engine(), owner).create("god-request", TokenPreset.UNRESTRICTED.scope("helper"));
 		RequestContext token = engine().requestContext(owner, engine().tokens().lookup(issued.bearer()));
 		ACell snapshot = run(Odin.OP_ASK, Maps.of("request", "Inspect this request.", "timeout", 0L), token);
