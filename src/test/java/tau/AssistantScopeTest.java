@@ -145,7 +145,8 @@ class AssistantScopeTest {
 		allowed("v/ops/agent/request", Maps.of("agentId", "child", "input", "hello", "wait", 15_000L), tau);
 		allowed("v/ops/agent/message", Maps.of("agentId", "child", "message", "hello again"), tau);
 		allowed("v/ops/agent/sessions", Maps.of("agentId", "Tau"), tau);
-		Gods.ensureAll(engine(), AppConfig.ECHO_LLM_OPERATION);
+		// The gods are venue-wide on the shared venue: set up as every other class sets them (SharedVenue).
+		Gods.ensureAll(engine(), SharedVenue.GOD_LLM);
 		allowed("v/ops/tau/ask-odin", Maps.of("request", "Relaunch into the new build, please.", "timeout", 15_000L), tau);
 		allowed("v/ops/scheduler/schedule", Maps.of("operation", "v/ops/tau/info", "input", Maps.empty(),
 			"after", 3_600_000L), tau);

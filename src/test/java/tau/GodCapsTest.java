@@ -45,7 +45,6 @@ import covia.venue.RequestContext;
 class GodCapsTest {
 
 	private static final long TIMEOUT_SECONDS = 30;
-	private static final String TASK_LLM = "v/test/ops/taskllm";
 
 	@TempDir
 	static Path home;
@@ -55,7 +54,7 @@ class GodCapsTest {
 	@BeforeAll
 	static void boot() throws Exception {
 		venue = EmbeddedVenue.launch(SharedVenue.config(home));
-		Gods.ensureAll(venue, TASK_LLM);
+		Gods.ensureAll(venue, SharedVenue.GOD_LLM);
 	}
 
 	@AfterAll

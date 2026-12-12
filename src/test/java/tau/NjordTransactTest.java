@@ -44,8 +44,6 @@ import covia.venue.RequestContext;
 class NjordTransactTest {
 
 	private static final long TIMEOUT_SECONDS = 30;
-	/** Completes any task it is given — the venue's own test model. */
-	private static final String TASK_LLM = "v/test/ops/taskllm";
 	private static final String KEY = "NJORD_PAYMENTS";
 	/** What the treasury's account is opened with, and what Njord pays from it, in copper. */
 	private static final long FLOAT = 100_000_000L;
@@ -75,7 +73,7 @@ class NjordTransactTest {
 
 		venue = EmbeddedVenue.launch(RT.castMap(RT.assocIn(SharedVenue.config(home),
 			Strings.create(endpoint), Strings.create("adapters"), Strings.create("convex"), Strings.create("peer"))));
-		Gods.ensureAll(venue, TASK_LLM);
+		Gods.ensureAll(venue, SharedVenue.GOD_LLM);
 	}
 
 	@AfterAll

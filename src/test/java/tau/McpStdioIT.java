@@ -35,7 +35,7 @@ import convex.core.util.JSON;
 
 /** Real subprocesses ensure library startup cannot contaminate the MCP stdout. */
 @Execution(ExecutionMode.CONCURRENT)
-class McpStdioTest {
+class McpStdioIT {
 
 	@RegisterExtension
 	static final SharedVenue shared = new SharedVenue();

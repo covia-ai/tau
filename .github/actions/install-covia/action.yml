@@ -4,7 +4,8 @@ description: >
   release comes from Maven Central and needs nothing here. A SNAPSHOT is built
   from the Covia repository's develop branch and installed into the local
   Maven repository, with Convex first when Covia itself names a Convex
-  SNAPSHOT.
+  SNAPSHOT. The build is cached by the Covia and Convex commits, so it runs
+  only when one of them has moved.
 
 inputs:
   covia-ref:
@@ -20,7 +21,7 @@ outputs:
     value: ${{ steps.version.outputs.covia }}
   covia-commit:
     description: The Covia commit installed, or empty for a release.
-    value: ${{ steps.covia.outputs.commit }}
+    value: ${{ steps.commits.outputs.covia }}
 
 runs:
   using: composite
@@ -37,44 +38,82 @@ runs:
         echo "covia=$version" >> "$GITHUB_OUTPUT"
         echo "Covia version: $version"
 
-    - name: Build and install the Covia SNAPSHOT
-      id: covia
+    # The commits the refs name now: the cache key, and what is built on a miss.
+    - name: Find the Covia and Convex commits
+      id: commits
       if: endsWith(steps.version.outputs.covia, '-SNAPSHOT')
       shell: bash
       env:
         COVIA_REF: ${{ inputs.covia-ref }}
         CONVEX_REF: ${{ inputs.convex-ref }}
+      run: |
+        set -euo pipefail
+        commit() { # repository, ref: the commit a branch or tag names, else the ref itself (a commit)
+          local sha
+          sha="$(git ls-remote "$1" "refs/heads/$2" "refs/tags/$2" | head -1 | cut -f1)"
+          echo "${sha:-$2}"
+        }
+        covia="$(commit https://github.com/covia-ai/covia.git "$COVIA_REF")"
+        convex="$(commit https://github.com/Convex-Dev/convex.git "$CONVEX_REF")"
+        echo "covia=$covia" >> "$GITHUB_OUTPUT"
+        echo "convex=$convex" >> "$GITHUB_OUTPUT"
+        echo "Covia $COVIA_REF at $covia, Convex $CONVEX_REF at $convex"
+
+    - name: Restore a cached build
+      id: cache
+      if: endsWith(steps.version.outputs.covia, '-SNAPSHOT')
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.m2/repository/ai/covia
+          ~/.m2/repository/world/convex
+        key: covia-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.covia }}-${{ steps.commits.outputs.covia }}-${{ steps.commits.outputs.convex }}
+
+    - name: Build and install the Covia SNAPSHOT
+      if: endsWith(steps.version.outputs.covia, '-SNAPSHOT') && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        COVIA_COMMIT: ${{ steps.commits.outputs.covia }}
+        CONVEX_COMMIT: ${{ steps.commits.outputs.convex }}
         COVIA_VERSION: ${{ steps.version.outputs.covia }}
       run: |
         set -euo pipefail
         work="$RUNNER_TEMP/upstream"
         mkdir -p "$work"
 
-        fetch() { # repository, ref, directory
+        fetch() { # repository, commit, directory
           git init -q "$3"
           git -C "$3" remote add origin "$1"
           git -C "$3" fetch -q --depth 1 origin "$2"
           git -C "$3" checkout -q FETCH_HEAD
         }
 
-        fetch https://github.com/covia-ai/covia.git "$COVIA_REF" "$work/covia"
-        commit="$(git -C "$work/covia" rev-parse HEAD)"
-        echo "commit=$commit" >> "$GITHUB_OUTPUT"
-        echo "Covia $COVIA_REF at $commit"
+        fetch https://github.com/covia-ai/covia.git "$COVIA_COMMIT" "$work/covia"
 
         built="$(sed -n '/<parent>/,/<\/parent>/d; s:.*<version>\(.*\)</version>.*:\1:p' "$work/covia/pom.xml" | head -1)"
         if [[ "$built" != "$COVIA_VERSION" ]]; then
-          echo "::error file=pom.xml::pom.xml names Covia $COVIA_VERSION but $COVIA_REF is $built"
+          echo "::error file=pom.xml::pom.xml names Covia $COVIA_VERSION but Covia $COVIA_COMMIT is $built"
           exit 1
         fi
 
+        # Tests are compiled, since modules use each other's test jars, but none is run.
         convex="$(sed -n 's:.*<convex.version>\(.*\)</convex.version>.*:\1:p' "$work/covia/pom.xml" | head -1)"
         if [[ "$convex" == *-SNAPSHOT ]]; then
-          echo "Covia names Convex $convex: building Convex $CONVEX_REF first"
-          fetch https://github.com/Convex-Dev/convex.git "$CONVEX_REF" "$work/convex"
-          mvn -B -ntp -f "$work/convex/pom.xml" install -DskipTests
+          echo "Covia names Convex $convex: building Convex $CONVEX_COMMIT first"
+          fetch https://github.com/Convex-Dev/convex.git "$CONVEX_COMMIT" "$work/convex"
+          mvn -B -ntp -f "$work/convex/pom.xml" install -DskipTests -DskipITs
         fi
 
         mvn -B -ntp -f "$work/covia/pom.xml" \
           -pl venue,workbench,covia-discord,covia-telegram,covia-claude-code,covia-speech -am \
-          install -DskipTests
+          install -DskipTests -DskipITs
+
+    # Saved as soon as it is built, so a later failing step still leaves it for the next run.
+    - name: Cache the build
+      if: endsWith(steps.version.outputs.covia, '-SNAPSHOT') && steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.m2/repository/ai/covia
+          ~/.m2/repository/world/convex
+        key: ${{ steps.cache.outputs.cache-primary-key }}

@@ -255,6 +255,29 @@
 				</configuration>
 			</plugin>
 
+			<!-- *IT classes run in verify, not in test: the process- and
+			     store-level checks (a crashed child JVM, the MCP stdio bridge
+			     as subprocesses, compaction and upgrades across launches, a
+			     local Convex network, takeover). The QA run does them. -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-failsafe-plugin</artifactId>
+				<version>3.6.1</version>
+				<configuration>
+					<argLine>-Djava.awt.headless=true --enable-native-access=ALL-UNNAMED</argLine>
+					<!-- The compiled classes, not the shaded jar that replaces the main artifact. -->
+					<classesDirectory>${project.build.outputDirectory}</classesDirectory>
+				</configuration>
+				<executions>
+					<execution>
+						<goals>
+							<goal>integration-test</goal>
+							<goal>verify</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
+
 			<!-- Runnable fat jar at target/tau.jar. Shade (rather than the
 			     assembly plugin) so that META-INF/services entries from Jetty,
 			     Javalin, LangChain4j and friends are merged instead of clobbered. -->
