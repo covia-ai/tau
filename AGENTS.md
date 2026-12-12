@@ -15,7 +15,7 @@ named principal, with an agent on that venue. It is a product, not a demo
 - `mvn package` → `target/tau.jar`; `mvn test`; `mvn exec:java`.
 - `mvn verify` adds the `*IT` classes: process- and store-level checks such
   as a crashed child JVM, subprocesses, upgrades and compaction across
-  launches, a local Convex network and takeover. CI on each push leaves
+  launches, a local Convex network, and takeover. CI on each push leaves
   them to the QA run (the Platforms workflow). A test is an `*IT` only when
   it needs a process or launches of its own; everything else stays a unit
   test.
