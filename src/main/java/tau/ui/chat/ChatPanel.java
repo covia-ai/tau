@@ -97,6 +97,16 @@ public final class ChatPanel extends JPanel {
 		void stopAgent(String agentId);
 
 		/**
+		 * Stop one running tool call, the step named {@code label}, by
+		 * cancelling its job {@code job} as the owner with Tau's stop reason;
+		 * the agent's turn carries on without its result. Runs
+		 * {@code notStopped} on the event thread if the stop fails.
+		 */
+		default void stopStep(String job, String label, Runnable notStopped) {
+			notStopped.run();
+		}
+
+		/**
 		 * Stores {@code value} in your encrypted store as {@code name}, or under a
 		 * free name beside it when {@code name} holds another value: a secret
 		 * already stored is never replaced. Called off the event thread.
@@ -391,7 +401,7 @@ public final class ChatPanel extends JPanel {
 		startRow.add(modelChip);
 		// A private agent's chat says so beside its model, while it stays private.
 		privateChip.setToolTipText("This agent runs on a model on this computer and cannot reach the internet, "
-			+ "tool servers, Claude Code or your other agents");
+			+ "tool servers, Claude Code, or your other agents");
 		privateChip.getAccessibleContext().setAccessibleName(tau.model.PrivateAgent.CHIP);
 		privateChipHolder.setOpaque(false);
 		privateChipHolder.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 0));
@@ -1579,6 +1589,7 @@ public final class ChatPanel extends JPanel {
 		thinkingBubble = new ThinkingBubble(liveTurn.status(), this::confirmStop);
 		LiveTurn following = liveTurn;
 		thinkingBubble.followRunning(following::longestRunning);
+		offerStopStep(thinkingBubble, host);
 		JPanel row = new JPanel(new BorderLayout());
 		row.setOpaque(false);
 		row.setBorder(BorderFactory.createEmptyBorder(4, 2, 4, 2));
@@ -1594,6 +1605,17 @@ public final class ChatPanel extends JPanel {
 		} else {
 			row.add(thinkingBubble, BorderLayout.WEST);
 		}
+		// As wide as the chat allows beside the figure, so the step row's Stop step is never off the edge.
+		ThinkingBubble fitting = thinkingBubble;
+		tau.ui.character.CharacterView standing = figure;
+		fitting.fitWithin(() -> {
+			int viewport = scroll.getViewport().getWidth();
+			if (viewport <= 0) return 0;
+			java.awt.Insets c = column.getInsets(), r = row.getInsets();
+			int taken = c.left + c.right + r.left + r.right;
+			if (standing != null) taken += standing.getPreferredSize().width + 3 * com.formdev.flatlaf.util.UIScale.scale(8);
+			return viewport - taken;
+		});
 		thinkingRow = row;
 		column.add(row);
 		column.revalidate();
@@ -1605,6 +1627,12 @@ public final class ChatPanel extends JPanel {
 			tau.ui.character.CharacterView f = figure;
 			SwingUtilities.invokeLater(() -> tau.ui.character.Sparks.fly(yours, f));
 		}
+	}
+
+	/** Stop step in {@code bubble} goes to {@code host}, which gives the button back if the stop fails. */
+	static void offerStopStep(ThinkingBubble bubble, Host host) {
+		if (host == null) return;
+		bubble.onStopStep(step -> host.stopStep(step.job(), step.label(), () -> bubble.stepNotStopped(step.id())));
 	}
 
 	private void hideThinking() {

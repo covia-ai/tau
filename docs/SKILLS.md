@@ -33,7 +33,7 @@ and execution.
 | Namespace | Purpose | Written by |
 |---|---|---|
 | `v/skills/tau/…` | Tau's shipped skills | `TauSkillsAdapter`, at venue launch |
-| `v/skills/root` | the venue's own library — its entry points, each opening a family | the venue |
+| `v/skills/root` | the venue's own library: its entry points, each opening a family | the venue |
 | `w/skills` | the owner's agent's own skills, including imported `SKILL.md` folders | the agent, `FilesystemSkills` |
 | `w/skill-feedback/<id>` | append-only reports of concrete skill-system misses | the scoped feedback operation |
 | `w/memory` | what the owner is like and prefers, shared by all their assistants | the assistants |
@@ -62,8 +62,10 @@ until then, scheduled runs and other channels use the one last applied:
   `research`, `coding` and `writing`, and the pin stays as the owner's.
 - **Tools:** read-only lattice inspection, memory editing, the scoped feedback
   reporter and compaction. Optional tools arrive through skills.
-- **Context:** shared `w/memory`, private `n/memory`, and the `tau-context`
-  operation load with the owner's identity, model route and current time.
+- **Context:** shared `w/memory`, private `n/memory`, the list of the
+  owner's MCP servers by name and address (`v/ops/mcp-servers/list`, read
+  again before every turn), and the `tau-context` operation load with the
+  owner's identity, model route and current time.
   Pinned memory is budgeted and can be truncated; keep it short.
 
 Mutable memory, including the gods' memory, enters the model as structured
@@ -182,6 +184,8 @@ lists:
   agent's own `n/memory`; an empty one delivers nothing;
 - Tau's own context load (the model, the owner's name, the product) never
   counts: it is on every agent and the owner chose the name it tells;
+- the pinned list of the owner's MCP servers never counts: it names each
+  server and its address, and nothing a server holds;
 - a skill or path counts unless it is public (`v/` or `a/`), so a shipped
   skill does not and the owner's own does;
 - pinned text, another job's output, any other operation that reads private
@@ -296,8 +300,8 @@ the provider's or the search site's
 
 - Folders of `SKILL.md` files under `~/.tau/skills/` are imported into
   `w/skills` at launch (`FilesystemSkills`), unchanged when nothing changed.
-- A narrow always-on operation appends concrete misses — a failed load, a
-  missing skill, an instruction that contradicts observed tools — under
+- A narrow always-on operation appends concrete misses (a failed load, a
+  missing skill, an instruction that contradicts observed tools) under
   `w/skill-feedback/<job-id>`. It chooses the path itself and cannot write
   elsewhere. Ordinary task failures are not backlog; an improvement worth
   making to Tau is, under its own category. The self-improvement loop works

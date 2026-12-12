@@ -37,6 +37,13 @@ improvement loop, brings in a build or starts Tau without holding any login:
 the new process unlocks with the remembered passphrase and authorises the
 takeover with the venue's key. Without a remembered passphrase it refuses.
 
+An argument that is not an option names the configuration file (by default
+`config.json` in the data directory). An unknown option prints the options and
+exits with 64; a configuration file that cannot be read is shown in a dialog
+and exits with 66. `--unlock` with nothing set up, or with no remembered
+passphrase, prints why and exits with 1; finding a Tau already running, it
+says so and exits with 0.
+
 Startup follows this order:
 
 1. Read configuration, initialise logging and theme, and check for an existing
@@ -71,14 +78,17 @@ The default listener is authenticated loopback; configuration can override it
 An unattended launch with missing setup or an invalid remembered passphrase
 fails without a window. If it has already displaced the previous instance,
 it reports a subsequent failure in a dialog where possible. Settings → General
-→ Startup controls ordinary-launch preferences; command-line modes override
-them. Lock always asks for the passphrase and leaves the venue running: named
+→ Startup controls ordinary-launch preferences (*Take over a Tau that is
+already running, without asking* and *Open Tau with my stored passphrase,
+without asking*); command-line modes override them. Lock always asks for
+the passphrase and leaves the venue running: named
 tokens made for outside tools keep working while Tau is locked, and a kept
 local login is removed until Tau is next opened with the passphrase.
 
 ### Starting at Windows sign-in
 
-The opt-in setting under General → Startup requires a remembered passphrase
+The opt-in setting under General → Startup, *Start Tau when I sign in to
+Windows*, requires a remembered passphrase
 and a jar launch. It installs a per-user Windows `Run` entry using `--unlock`;
 Task Manager can disable it. Each successful start updates the entry to the
 Java executable and jar actually running, including a build selected by Odin.
@@ -187,13 +197,15 @@ whose class path cannot start independently.
 
 ## Tray, minimise, close, quit
 
-- Minimise goes to the taskbar. *Send to the tray when minimised* is an opt-in
-  under Settings → General.
-- Close quits. *Keep running in the tray on close* is an opt-in. Closing the
-  unlock dialog follows the same rule.
-- *Hide to tray* (Settings → General, or the hide shortcut) hides the window and
-  keeps the venue running; the tray icon brings it back.
-- Quit (tray menu or Settings → General) always flushes and exits.
+- Minimise goes to the taskbar. *Send Tau to the tray when minimised* is an
+  opt-in under Settings → General → System tray.
+- Close quits. *Keep running in the tray when I close the window* is an
+  opt-in. Closing the unlock dialog follows the same rule.
+- *Hide to tray* (Settings → General, or Cmd-H / Ctrl-H) hides the window and
+  keeps the venue running; the tray icon, or its *Show Tau*, brings it back.
+  The tray menu also has *Open dashboard in browser*.
+- Quit (*Exit* in the tray menu, or *Quit Tau* in Settings → General →
+  Application) always flushes and exits.
 - Without a tray (unsupported desktop, or `TAU_NO_TRAY=1`) there is
   nowhere to hide: close quits, minimise minimises.
 
@@ -213,7 +225,9 @@ Etch refuses a writable open after an unclean stop. With `repairStore` enabled,
 the new file fails, it attempts to restore the original.
 
 Repair restores the last checkpoint, not necessarily every published change.
-Keep the preserved file until the recovered data is verified. The notice and
+Keep the preserved file until the recovered data is verified; Settings →
+General → Data store shows how much the kept files take, and *Remove kept
+files…* deletes them, which cannot be undone. The notice and
 the log both name what the check found (the first few problems, and how many
 more), not only how many there were. Set `repairStore: false` to stop instead and restore a
 backup manually. Interrupted collection has additional limits below.
@@ -229,7 +243,8 @@ target was checkpointed and then changed can leave dirty files the
 launch-time repair cannot put right. The start is the safe point: nothing
 holds the store and nothing writes to it.
 
-So compaction is asked for, from Settings → General → Data store or by Odin
+So compaction is asked for, from Settings → General → Data store (*Compact it
+the next time Tau starts*) or by Odin
 (`brightside:storage`), and leaves a `venue.etch.compact` request beside the
 store. The next launch spends the request before anything else, so a
 compaction cut short is not tried again at every start; `StoreSpace` then
@@ -241,6 +256,13 @@ the compacted one under its own name and Etch swaps them at the next start.
 
 How much disk comes back depends on how much was garbage: Etch grows a file in
 steps as it writes, so a small store stays near the size of its last step.
+
+## Updating
+
+Tau does not check for or fetch new versions. A new version comes by
+installing its installer over the old one, which never touches `~/.tau`
+([README.md](../README.md#installers)), or by a [relaunch](#relaunch) into a
+newer jar. Its first launch opens the store as below.
 
 ## Opening a store an older build wrote
 
@@ -286,7 +308,7 @@ and on every installer after installing it ([README.md](../README.md#installers)
 
 `Venue failed to start` in the log names the cause. `File lock failed on
 venue.etch` means another process still holds the store without answering on
-the port — one stopped dead mid-exit, or a different tool holding the file:
+the port: one stopped dead mid-exit, or a different tool holding the file:
 wait a moment, or quit it. A wrong passphrase is reported on the unlock screen,
 not in the log.
 

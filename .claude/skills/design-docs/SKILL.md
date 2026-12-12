@@ -1,6 +1,6 @@
 ---
 name: design-docs
-description: Tau's design documents under docs/ — which one answers what, and the rules for writing or changing one. Use when reading, editing or adding documentation in this repository, or when a code change makes a doc wrong.
+description: Tau's design documents under docs/, which one answers what, and the rules for writing or changing one. Use when reading, editing or adding documentation in this repository, or when a code change makes a doc wrong.
 ---
 
 # Tau design docs

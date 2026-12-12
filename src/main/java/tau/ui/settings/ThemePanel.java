@@ -214,7 +214,7 @@ public final class ThemePanel extends JPanel {
 		open.addActionListener(e -> host.openThemesFolder());
 		own.add(open, "gaptop 12, split 2");
 		JButton pack = Buttons.secondary("Add character pack…");
-		pack.setToolTipText("Choose a character pack, its folder or its zip; " + APP_NAME + " keeps a copy in its data folder");
+		pack.setToolTipText("Choose a character pack, its folder, or its zip; " + APP_NAME + " keeps a copy in its data folder");
 		pack.addActionListener(e -> host.addCharacterPack());
 		own.add(pack, "gaptop 12, gapleft 8");
 		form.add(own, "growx, wmin 0");

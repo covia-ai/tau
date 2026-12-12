@@ -105,8 +105,9 @@ Unrestricted agent and the owner's connections be there together
 - While anything is connected (a catalogue platform's key stored, the
   Moltbook key, or a connected account), no agent is made Unrestricted:
   *Make it Unrestricted* on the assistant's page, the Unrestricted choice
-  for a new agent, and a god's `agent:create` with no caps or `agent:update`
-  to Unrestricted through its bridge are refused, naming what is connected,
+  for a new agent, and a god's `agent:create` with no caps, or `agent:create`
+  or `agent:update` with caps that would use the owner's keys or accounts at
+  any address, through its bridge are refused, naming what is connected,
   until the owner disconnects it. Tau says so before anyone asks: while
   something is connected, the New agent form shows the Unrestricted choice
   greyed out with the reason beneath it in amber ("Not available while
@@ -257,7 +258,7 @@ S256 and registration). The list is `tau.connections.signin.Providers`.
 
 ### Google Workspace
 
-Google's MCP servers for Gmail, Google Calendar and Google Drive need a
+Google's MCP servers for Gmail, Google Calendar, and Google Drive need a
 client of your own, because Google doesn't let apps register themselves.
 Google's personal mode makes one in a few minutes, just for your own Google
 Account, with no app verification and no cost:
@@ -340,10 +341,13 @@ either a fixed `host` or a `site` suffix. `fields` are what the
 Connect form asks for; `secrets` turn them into stored values (`{token}`,
 `Bearer {token}`, `Basic b64({email}:{token})`, and `whenPrefix` to choose
 between names by the token's prefix). `test` is the one read request
-`PlatformTest` makes: its method and path on the connection's address, its
-headers (which may name stored secrets), where the account name and the
+`PlatformTest` makes: its method and path on the connection's address (a path
+may name a stored secret, as Telegram's does; a failure never quotes the
+address), its headers (which may name stored secrets), where the account name and the
 success flag are in the answer, and which headers carry scopes and expiry.
-`tokenUrl` and `scopes` feed the form.
+`tokenUrl` and `scopes` feed the form. Beside the entries, `groups` names
+the groups the page lists platforms under, and `popular` the platforms shown
+first, as *Most used*.
 
 A platform Covia's own `connections` adapter knows uses that skill
 (`ConnectionsCoverageTest` keeps every one of them on the page). For any
@@ -477,7 +481,8 @@ nor anything the server said is quoted in a failure.
 ### Importing a configuration
 
 *Paste a configuration…* takes the `mcpServers` JSON that many apps use (a
-`servers` object works too) and lists what it found. An entry with a `url`
+`servers` or `mcp.servers` object, or a bare object of servers, works too)
+and lists what it found. An entry with a `url`
 becomes a server to add, through the same checks and test as *Add*; a bearer
 token in its `Authorization` header is stored as that server's secret and
 kept nowhere else. Other headers aren't supported yet. An entry that starts a
@@ -502,7 +507,9 @@ the web through Tau ([SKILLS.md](SKILLS.md#reading-the-web)).
   to ask ([SKILLS.md](SKILLS.md#reading-the-web)).
   *Remove* asks first. It is the same list as `trustedSites` in `config.json`
   ([CONFIGURATION.md](CONFIGURATION.md#reading-the-web)); a change made here
-  applies to the next request, with no restart.
+  applies to the next request, with no restart. The changes are kept in
+  `trusted-sites.json` beside `config.json`; if Tau can't read that file at
+  launch, no site is trusted for that run, so every site asks.
 - **Web search** says which key searches use (Tavily, Exa, or none) and opens
   its card on Platforms, where the key is added, tested or removed.
 - **Sites allowed in chats** lists, read only, the sites each chat was
@@ -533,6 +540,6 @@ change it.
   computer can be tested, but agents reach it only when the venue allows
   local addresses.
 - When a sign-in adds some of its servers and not others, the token for one
-  not added stays in the owner's store, unused by any agent, until that
-  sign-in is signed out.
+  not added stays sealed in Tau's MCP servers state, unused by any agent,
+  until that sign-in is signed out.
 - An MCP server's switches apply to all of the owner's agents alike.

@@ -43,13 +43,34 @@ The screen keeps unchanged cards and drafts by request owner and ID; switching
 principal discards drafts. The badge and tray mark reflect open requests, and
 only newly arrived requests trigger notifications. Lock clears the tray mark.
 
-A card's first line says in plain words what it asks: one of Tau's checks
-before a change reads "Tau wants to replace your note plan" or "Tau wants
-to delete your file report.md in the vault", with the exact path and
-operation kept under a folded *Details* line. *Approve* is the primary,
-*Decline* the secondary and *Reject…* a small button. An answered card keeps
-its answer line ("Allow it? → Approved") and any comment, and drops the
-choices it offered.
+The screen's header says when the next open request expires ("Next
+expires in 28 min"); with no requests it reads *Nothing is waiting for
+you*. Beside a chat, the Inbox panel reads *Inbox · 2 waiting* and each
+request there offers *Answer in Inbox*.
+
+A card's header is the request's title, who asked and when, and while it is
+open how long it has left ("Asked by Odin · 27 Aug 2026, 14:02 · expires in
+2 h"), with an amber *Waiting on you* badge; afterwards it shows the outcome:
+*Answered*, *Rejected*, *Expired* or *Withdrawn*. An open card also shows a
+route line from the asker to the owner. A card's title says in plain words
+what it asks: one of Tau's checks before a change reads "Replace your note
+plan?" or "Delete your file report.md in the vault?", its description names
+the agent ("Tau wants to replace your note plan."), and the exact path and
+operation are kept under a folded *Details* line. *Approve* is the primary,
+*Decline* the secondary and *Reject…* a small button, which asks for an
+optional reason. An answered card keeps its answer line ("Allow it? →
+Approved") and any comment, and drops the choices it offered.
+
+The cards the owner meets:
+
+| Card | Raised by | Choices |
+|---|---|---|
+| A question from an agent or a god | its `v/ops/hitl/request` | each ask in turn: free text, *Approve* or *Decline*, one of several options, or checkboxes; *Answer* sends them all with an optional comment, and *Reject…* turns the request down. A single yes-or-no ask gets *Approve* and *Decline* buttons instead. An ask for a token says Tau can't sign one yet, and a grant offered with an answer is conferred only if its *Also grant …* box is ticked |
+| "Replace …?", "Delete …?" or "Give … permissions?" | the change gate ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)); a permissions card lists what the agent would be able to do | *Approve*, *Decline*, *Reject…* |
+| "Add the user …?" or "Issue a grant to …?" | a god's bridge, before a call that widens access (`OwnerApproval`) | *Approve*, *Decline*, *Reject…*; expires after 24 hours |
+| "Open a page on …?" or "Search the web from this chat?" | the web gateway ([SKILLS.md](SKILLS.md#reading-the-web)), the address or words in monospace | *Allow once*, *Allow this site for this chat* (a page only), *Block*; expires after 24 hours |
+| "A page on … was not opened" or "A search was not run" | the web gateway, in a run with nobody there to ask | *Got it*; expires after 7 days |
+| "Sign in to … again" | sign-in, when a connection needs it | *Approve* opens the connection's card in Settings and starts its sign-in; expires after 7 days |
 
 ## Answering
 

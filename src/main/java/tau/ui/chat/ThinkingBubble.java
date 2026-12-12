@@ -2,17 +2,24 @@ package tau.ui.chat;
 
 import java.awt.BorderLayout;
 import java.awt.Component;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.JButton;
 import javax.swing.JLabel;
+import javax.swing.JPanel;
 import javax.swing.Timer;
 
+import tau.chat.LiveTurn;
+import tau.ui.components.Borders;
 import tau.ui.components.Buttons;
 import tau.ui.components.Card;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
+import tau.ui.components.PressButton;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 
@@ -25,42 +32,80 @@ import tau.ui.components.Theme;
  *
  * <p>A reply has no deadline — a turn takes as long as it takes — so once one
  * has run for a while the bubble offers a small stop control. What stopping
- * means is the owner's call ({@code ChatPanel} confirms, then cancels the chat
- * job); this component only shows the control and reports the press.
+ * means is the owner's call ({@code ChatPanel} asks which); this component
+ * only shows the control and reports the press.
+ *
+ * <p>Once a tool call has run {@link #LONG_STEP_MS}, a step row under a
+ * hairline names it with its own time, while the top line keeps the turn's.
+ * When the call's job is known and the owner can stop a step, the row offers
+ * {@link #STOP_STEP}, which ends that call alone; the press is reported and
+ * the button waits as {@link #STOPPING} until the call returns.
  */
 @SuppressWarnings("serial")
 final class ThinkingBubble extends Card {
 
-	private static final long SHOW_ELAPSED_AFTER_MS = 8_000;
+	static final long SHOW_ELAPSED_AFTER_MS = 8_000;
 	/** A turn this long is worth a way out. */
-	private static final long SHOW_STOP_AFTER_MS = 20_000;
-	/** A tool step this long is named with its own time, and can be stopped. */
+	static final long SHOW_STOP_AFTER_MS = 20_000;
+	/** A tool step this long gets a row of its own, with its own time, and can be stopped. */
 	static final long LONG_STEP_MS = 10_000;
 	/** Room for a long step's name beside its time. */
-	private static final int STEP_LABEL_CHARS = 32;
+	static final int STEP_LABEL_CHARS = 32;
 
+	static final String STOP_REPLY_TIP = "Stop this reply";
+	static final String TURN_TIME_TIP = "How long this reply has taken";
+	static final String STEP_TIME_TIP = "How long this step has been running";
+	/** The step row's name when the summary already names the step. */
+	static final String THIS_STEP = "This step";
+	/** A step whose label never came. */
+	static final String A_STEP = "A step";
+	static final String STOP_STEP = "Stop step";
+	static final String STOP_STEP_TIP = "End this step alone; the reply carries on without its result";
+	static final String STOPPING = "Stopping…";
+
+	private final LongSupplier now;
 	private final TypingIndicator indicator = new TypingIndicator();
 	private final JLabel summary = Styles.classes(Labels.text(""), Styles.SMALL);
-	private final JLabel elapsed = Labels.small("");
+	final JLabel elapsed = Labels.small("");
 	private final Component stopGap = Box.createHorizontalStrut(6);
-	private final JButton stop;
+	final JButton stop;
 	private final Timer clock;
 	private long startedAt;
 	/** The tool call running longest this turn, or null: read on each tick. */
-	private java.util.function.Supplier<tau.chat.LiveTurn.Running> longestRunning = () -> null;
+	private Supplier<LiveTurn.Running> longestRunning = () -> null;
+
+	final JPanel stepRow = new JPanel(new BorderLayout(8, 0));
+	final JLabel stepName = Styles.classes(Labels.text(""), Styles.SMALL);
+	final JLabel stepTime = Labels.small("");
+	final PressButton stopStep;
+	/** The widest the bubble may be, read on layout; zero or less for no limit. */
+	private java.util.function.IntSupplier room = () -> 0;
+	/** Where a press of Stop step goes, or null while the owner cannot stop a step. */
+	private Consumer<LiveTurn.Running> onStopStep;
+	/** The step shown in the row, as of the last tick. */
+	private LiveTurn.Running shown;
+	/** The call whose stop was asked for, until it returns or the stop fails. */
+	private String stopping;
 
 	/**
 	 * @param onStop called on the event thread when the stop control is pressed
 	 */
 	ThinkingBubble(String initialSummary, Runnable onStop) {
+		this(initialSummary, onStop, System::nanoTime);
+	}
+
+	ThinkingBubble(String initialSummary, Runnable onStop, LongSupplier nanoClock) {
 		super(20);
-		setLayout(new BorderLayout(10, 0));
+		this.now = nanoClock;
+		setLayout(new BorderLayout(0, 8));
 		setBorder(BorderFactory.createEmptyBorder(10, 14, 10, 14));
 
 		setSummary(initialSummary);
+		summary.setMinimumSize(new java.awt.Dimension(0, 0));
 		elapsed.setVisible(false);
+		elapsed.setToolTipText(TURN_TIME_TIP);
 
-		stop = Buttons.icon(Lucide.icon("x", 14, Theme::muted), "Stop this reply");
+		stop = Buttons.icon(Lucide.icon("x", 14, Theme::muted), STOP_REPLY_TIP);
 		// Compact enough to sit on the text line without growing the bubble, and
 		// never the focus owner: the composer keeps it either way.
 		Styles.style(stop, "toolbar.margin: 1,1,1,1");
@@ -74,19 +119,45 @@ final class ThinkingBubble extends Card {
 		trailing.add(stopGap);
 		trailing.add(stop);
 
-		add(indicator, BorderLayout.WEST);
-		add(summary, BorderLayout.CENTER);
-		add(trailing, BorderLayout.EAST);
+		JPanel top = new JPanel(new BorderLayout(10, 0));
+		top.setOpaque(false);
+		top.add(indicator, BorderLayout.WEST);
+		top.add(summary, BorderLayout.CENTER);
+		top.add(trailing, BorderLayout.EAST);
+		add(top, BorderLayout.NORTH);
+
+		Box name = Box.createHorizontalBox();
+		name.add(Labels.icon(Lucide.icon("wrench", 14, Theme::muted)));
+		name.add(Box.createHorizontalStrut(8));
+		// In a narrow chat the name gives way, cut with "…", before its time or Stop step does.
+		stepName.setMinimumSize(new java.awt.Dimension(0, 0));
+		name.add(stepName);
+		name.add(Box.createHorizontalStrut(6));
+		stepTime.setToolTipText(STEP_TIME_TIP);
+		name.add(stepTime);
+		name.add(Box.createHorizontalGlue());
+		stopStep = Buttons.danger(STOP_STEP, this::pressStopStep);
+		stopStep.setToolTipText(STOP_STEP_TIP);
+		stopStep.setFocusable(false);
+		stopStep.setVisible(false);
+		stepRow.setOpaque(false);
+		stepRow.setBorder(BorderFactory.createCompoundBorder(Borders.hairlineTop(),
+			BorderFactory.createEmptyBorder(8, 0, 0, 0)));
+		stepRow.add(name, BorderLayout.CENTER);
+		stepRow.add(stopStep, BorderLayout.EAST);
+		stepRow.setVisible(false);
+		add(stepRow, BorderLayout.CENTER);
 
 		clock = new Timer(1_000, e -> tick());
 	}
 
 	void start() {
-		startedAt = System.nanoTime();
+		startedAt = now.getAsLong();
 		elapsed.setVisible(false);
 		elapsed.setText("");
 		stop.setVisible(false);
 		stopGap.setVisible(false);
+		showStep(null);
 		indicator.start();
 		clock.start();
 	}
@@ -96,9 +167,43 @@ final class ThinkingBubble extends Card {
 		indicator.stop();
 	}
 
+	/**
+	 * Where the bubble reads the widest it may be, on each layout: the chat's
+	 * width less what sits beside it. Narrower than it would like, the summary
+	 * and the step's name are cut with "…"; the times and stop controls stay whole.
+	 */
+	void fitWithin(java.util.function.IntSupplier width) {
+		room = (width != null) ? width : () -> 0;
+	}
+
+	@Override
+	public java.awt.Dimension getPreferredSize() {
+		java.awt.Dimension d = super.getPreferredSize();
+		int max = room.getAsInt();
+		if (max > 0 && d.width > max) d.width = Math.max(max, getMinimumSize().width);
+		return d;
+	}
+
 	/** Where the bubble reads the turn's longest-running tool call, on each tick. */
-	void followRunning(java.util.function.Supplier<tau.chat.LiveTurn.Running> source) {
+	void followRunning(Supplier<LiveTurn.Running> source) {
 		longestRunning = (source != null) ? source : () -> null;
+	}
+
+	/**
+	 * Where a press of Stop step goes, on the event thread, with the step as
+	 * the row showed it; null takes the button away. The button shows only
+	 * for a step whose job is known.
+	 */
+	void onStopStep(Consumer<LiveTurn.Running> action) {
+		onStopStep = action;
+		showStep(shown);
+	}
+
+	/** The stop of call {@code id} did not happen: Stop step comes back, if the call still runs. */
+	void stepNotStopped(String id) {
+		if (id == null || !id.equals(stopping)) return;
+		stopping = null;
+		showStep(shown);
 	}
 
 	/** Replace the brief display-safe description of the current real activity. */
@@ -109,15 +214,20 @@ final class ThinkingBubble extends Card {
 		repaint();
 	}
 
-	private void tick() {
-		long ms = (System.nanoTime() - startedAt) / 1_000_000;
-		tau.chat.LiveTurn.Running step = longestRunning.get();
+	void tick() {
+		long ms = (now.getAsLong() - startedAt) / 1_000_000;
+		LiveTurn.Running step = longestRunning.get();
 		boolean longStep = step != null && step.millis() >= LONG_STEP_MS;
-		if (ms < SHOW_ELAPSED_AFTER_MS && !longStep) return;
-		String text = longStep ? stepText(step, summary.getText()) : clock(ms);
-		boolean changed = !text.equals(elapsed.getText());
-		elapsed.setText(text);
-		elapsed.setToolTipText(longStep ? "How long this step has been running" : "How long this reply has taken");
+		boolean changed = showStep(longStep ? step : null);
+		if (ms < SHOW_ELAPSED_AFTER_MS && !longStep) {
+			if (changed) revalidate();
+			return;
+		}
+		String text = clock(ms);
+		if (!text.equals(elapsed.getText())) {
+			elapsed.setText(text);
+			changed = true;
+		}
 		if (!elapsed.isVisible()) {
 			elapsed.setVisible(true);
 			changed = true;
@@ -130,25 +240,74 @@ final class ThinkingBubble extends Card {
 		if (changed) revalidate();
 	}
 
+	/** Shows {@code step} in the step row, or hides the row for null. @return whether anything changed */
+	private boolean showStep(LiveTurn.Running step) {
+		LiveTurn.Running was = shown;
+		shown = step;
+		if (step == null) {
+			stopping = null;
+			if (!stepRow.isVisible()) return false;
+			stepRow.setVisible(false);
+			return true;
+		}
+		// A different call in the row: any stop asked for was for the one before.
+		if (stopping != null && !stopping.equals(step.id())) stopping = null;
+		boolean changed = !stepRow.isVisible() || was == null || !java.util.Objects.equals(was.id(), step.id());
+		changed |= set(stepName, stepName(step, summary.getText()));
+		stepName.setToolTipText(step.tool());
+		changed |= set(stepTime, stepTime(step));
+		boolean offer = onStopStep != null && step.job() != null;
+		if (stopStep.isVisible() != offer) {
+			stopStep.setVisible(offer);
+			changed = true;
+		}
+		boolean waiting = stopping != null;
+		changed |= set(stopStep, waiting ? STOPPING : STOP_STEP);
+		stopStep.setEnabled(!waiting);
+		stepRow.setVisible(true);
+		return changed;
+	}
+
+	private void pressStopStep() {
+		LiveTurn.Running step = shown;
+		if (step == null || step.job() == null || onStopStep == null || stopping != null) return;
+		stopping = step.id();
+		showStep(step);
+		revalidate();
+		onStopStep.accept(step);
+	}
+
+	private static boolean set(JLabel label, String text) {
+		if (text.equals(label.getText())) return false;
+		label.setText(text);
+		return true;
+	}
+
+	private static boolean set(javax.swing.AbstractButton button, String text) {
+		if (text.equals(button.getText())) return false;
+		button.setText(text);
+		return true;
+	}
+
 	/**
-	 * A long-running step as the bubble shows it beside {@code summary}: only
-	 * its own time when the summary already names it, else its name, cut to
-	 * fit, then its time.
+	 * A long-running step's name in its row: {@link #THIS_STEP} when the
+	 * summary already names it, so the name shows once, else its label cut to
+	 * fit.
 	 */
-	static String stepText(tau.chat.LiveTurn.Running step, String summary) {
+	static String stepName(LiveTurn.Running step, String summary) {
 		String label = step.label();
-		if (label != null && !label.isBlank() && summary != null && summary.startsWith(label)) return clock(step.millis());
-		return stepText(step);
+		if (label == null || label.isBlank()) return A_STEP;
+		if (summary != null && summary.startsWith(label)) return THIS_STEP;
+		if (label.length() > STEP_LABEL_CHARS) return label.substring(0, STEP_LABEL_CHARS - 1).stripTrailing() + "…";
+		return label;
 	}
 
-	/** A long-running step by name, cut to fit, then its own time. */
-	static String stepText(tau.chat.LiveTurn.Running step) {
-		String name = (step.label() == null || step.label().isBlank()) ? "A step" : step.label();
-		if (name.length() > STEP_LABEL_CHARS) name = name.substring(0, STEP_LABEL_CHARS - 1).stripTrailing() + "…";
-		return name + " · " + clock(step.millis());
+	/** A long-running step's own time, after its name. */
+	static String stepTime(LiveTurn.Running step) {
+		return "· " + clock(step.millis());
 	}
 
-	private static String clock(long ms) {
+	static String clock(long ms) {
 		long seconds = ms / 1_000;
 		return String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
 	}

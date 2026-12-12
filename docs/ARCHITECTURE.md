@@ -51,6 +51,13 @@ the last column owns the detail.
 | `treasury` | `tau.treasury.TreasuryAdapter` | rails, accounts, limits and payments | [TREASURY.md](TREASURY.md) |
 | `room` | `RoomAdapter` | collaboration rooms | [ROOMS.md](ROOMS.md) |
 
+Covia's Discord, Telegram, Claude Code and speech adapters are registered the
+same way, from the in-process `covia-*` modules rather than as module jars. A
+mistake in the `claudecode` or `speech` block of `config.json` is logged and
+leaves that adapter out of the launch rather than failing it
+([CONFIGURATION.md](CONFIGURATION.md#claude-code),
+[voice typing](CONFIGURATION.md#voice-typing)).
+
 ## The shape of it
 
 ```
@@ -66,8 +73,9 @@ External clients ──► HTTP / MCP on loopback
 ```
 
 For MCP clients that launch a stdio subprocess, `Main` selects `McpStdio`
-before loading the desktop app. It bridges to the venue using the existing
-local-tool token, starting the desktop app separately when needed;
+before loading the desktop app. It bridges to the venue using the local-tool
+login, or a named token's key when `TAU_MCP_TOKEN` carries one, starting the
+desktop app separately when needed;
 the MCP SDK handles HTTP sessions and streams.
 The bridge owns no venue or store. Setup is in
 [CONFIGURATION.md](CONFIGURATION.md#from-a-stdio-mcp-client).

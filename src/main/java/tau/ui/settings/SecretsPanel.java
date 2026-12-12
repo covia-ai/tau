@@ -73,7 +73,7 @@ public final class SecretsPanel extends SettingsPage {
 		addSpan(rows);
 		group(null);
 		addField("Name",
-			"Letters, digits, dots, dashes and underscores. Operations and skills refer to the secret by this name (s/<name>).", nameField);
+			"Letters, digits, dots, dashes, and underscores. Operations and skills refer to the secret by this name (s/<name>).", nameField);
 		// The action belongs beside the fields it acts on: adding the primary
 		// button here re-parents it out of the bottom action bar, which then
 		// carries only the status note.

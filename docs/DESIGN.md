@@ -33,7 +33,10 @@ with the raw text behind *Details*. A refusal names only the refused ability
 and resource, never the caller's other rights, and anything shaped like a key
 is masked. Raw exception text never goes into a chat, a dialog, or a toast by
 itself; the words Tau's own checks write for the owner ("That name is already
-in use.") are shown as written.
+in use.") are shown as written. Text the owner reads, from a dialog to the
+comments in a new `config.json`, is in British English and joins its clauses
+with commas, colons, semicolons, and full stops, never a dash, and a list
+of three or more takes a comma before its last *and* or *or*.
 
 Settings pages show controls, not introductory essays. Place an explanation
 beside the control it explains. Keep a visible warning when someone needs to
@@ -51,7 +54,7 @@ only. Controls look like what they do (`Buttons`): an action inside the app
 button; one that removes or ends something (Remove…, Sign out…) has red text
 on its outline; only a link that leaves the app for a web page or a doc is
 underlined; and showing more of what is on screen (Show more, a breadcrumb)
-is quiet text in the accent. Pop-up text wraps no wider than 520 and is
+is quiet text in the accent. Pop-up text wraps no wider than 440 (`Dialogs`) and is
 narrowed a little when its last line would hold one word.
 
 ## Identity and first use
@@ -103,6 +106,11 @@ reads Finished later, greyed, with the outcome inside, so nothing reads as
 running once it has finished and Done or Failed shows only once, under the
 reply it led to. It backs nothing in its own turn, whose reply was written
 before the job ended.
+A step the owner stopped reads *Stopped*, greyed with a square, never a red
+*Failed*, since stopping was their own choice: Tau cancels the call with a
+reason of its own (`LiveTurn.STOP_REASON`), the venue returns that reason as
+the call's result, and Tau knows the stop by it. Its tooltip says the
+assistant went on without its result, and it backs nothing.
 The venue's own exchanges (`SessionHistory.VENUE_DELIVERIES`) are not the
 agent's work, so the chat folds them away as steps from Home: a reply's opened
 steps end with "2 steps from Home · Show", which shows them greyed with a

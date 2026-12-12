@@ -306,7 +306,7 @@ public final class Tau {
 			remembered = (mode == Mode.UNLOCK) ? RememberedPassphrase.load(config.home()) : null;
 			if (remembered == null) {
 				String why = (mode == Mode.ONBOARD) ? APP_NAME + " is not set up yet; run it without --unlock first."
-					: "No passphrase is remembered; unlock once with Remember me ticked, or run without --unlock.";
+					: "No passphrase is remembered; unlock once with 'Store my passphrase in plaintext on this computer' ticked, or run without --unlock.";
 				log.error("--unlock: {}", why);
 				System.err.println(why);
 				System.exit(1);
@@ -516,7 +516,7 @@ public final class Tau {
 				} catch (Exception e) {
 					log.warn("Could not take over the running instance on port {}: {}", port, e.toString());
 					startupFailed(APP_NAME + " is already running on this computer and couldn't be taken over"
-						+ " — please quit it (tray icon ▸ Quit) and try again.");
+						+ ". Quit it (tray icon ▸ Quit) and try again.");
 					return;
 				}
 				if (!proceed) {
@@ -786,7 +786,7 @@ public final class Tau {
 			return;
 		}
 		SwingUtilities.invokeLater(() -> {
-			if (unlockDialog != null) unlockDialog.showError("Sorry — " + APP_NAME + " couldn't start up. See the logs.");
+			if (unlockDialog != null) unlockDialog.showError("Sorry, " + APP_NAME + " couldn't start up. See the logs.");
 			else window.startupFailed(t);
 		});
 	}
@@ -838,7 +838,7 @@ public final class Tau {
 				if (runningSeed != null && !runningSeed.equals(seedHex)) {
 					throw new IOException("The unlocked identity does not match the running venue");
 				}
-				// Only now that the passphrase is proven correct: honour Remember me.
+				// Only now that the passphrase is proven correct: honour the remember choice.
 				if (remember) {
 					try {
 						RememberedPassphrase.store(home, passphrase);
@@ -982,6 +982,7 @@ public final class Tau {
 				} else {
 					toolTokenWithdrawn = true; // the store is not open yet: withdrawn once it is
 				}
+				mirrorKeepToolToken(prefs, false);
 				ToolToken.USER.clear(home);
 				ToolToken.OPERATOR.clear(home);
 				v.storeSeed(seedHex); // re-encrypt the seed under the new passphrase
@@ -1004,7 +1005,7 @@ public final class Tau {
 				launchVenueWith(venueConfig, this::unlocked);
 			} catch (Exception e) {
 				log.error("Recovery failed", e);
-				SwingUtilities.invokeLater(() -> unlockFailed("Recovery failed — see the logs."));
+				SwingUtilities.invokeLater(() -> unlockFailed("Recovery failed. See the logs."));
 			} finally {
 				java.util.Arrays.fill(passphrase, '\0');
 			}
@@ -1602,7 +1603,7 @@ public final class Tau {
 			try {
 				Moltbook.Registration r = Moltbook.register(name, description);
 				keepMoltbookKey(v, id, r.apiKey(), name, r.claimUrl(), r.verificationCode());
-				note = "Registered. Open the claim page and finish as the owner — an email, then a tweet.";
+				note = "Registered. Open the claim page and finish as the owner: an email, then a tweet.";
 			} catch (Exception e) {
 				log.warn("Could not register on Moltbook", e);
 				note = "Couldn't register: " + rootMessage(e);
@@ -2488,7 +2489,7 @@ public final class Tau {
 			SwingUtilities.invokeAndWait(() -> JOptionPane.showMessageDialog(null,
 				APP_NAME + " seems to be running on this computer already"
 					+ " (something answers on port " + config.port() + ").\n\n"
-					+ "Quit it (tray icon ▸ Quit) before setting up a new " + APP_NAME + " here — or, to run two,\n"
+					+ "Quit it (tray icon ▸ Quit) before setting up a new " + APP_NAME + " here. To run two,\n"
 					+ "give this one another port in config.json.",
 				APP_NAME, JOptionPane.INFORMATION_MESSAGE));
 		} catch (Exception e) {
@@ -3079,7 +3080,7 @@ public final class Tau {
 		if (v.agentRecord(did, aid) != null) {
 			switchAgent(aid);
 			SwingUtilities.invokeLater(() -> window.showSystemMessage(
-				"An agent called " + displayNameFor(aid) + " already exists — opening it."));
+				"An agent called " + displayNameFor(aid) + " already exists, so here it is."));
 			return;
 		}
 		AppConfig.Chat base = effectiveChat();
@@ -3113,7 +3114,7 @@ public final class Tau {
 			} catch (Exception e) {
 				log.warn("Could not create agent {}: {}", aid, e.toString());
 				SwingUtilities.invokeLater(() -> window.showSystemMessage(
-					"Sorry — I couldn't create " + name + " (" + rootMessage(e) + ")."));
+					"Sorry, I couldn't create " + name + " (" + rootMessage(e) + ")."));
 				return;
 			}
 			log.info("Created agent '{}' ({})", aid, name);
@@ -3184,7 +3185,7 @@ public final class Tau {
 				deleteAgent(c, agentId);
 			} catch (Exception e) {
 				log.warn("Could not delete agent {}: {}", agentId, e.toString());
-				SwingUtilities.invokeLater(() -> window.showSystemMessage("Sorry — I couldn't delete " + name + "."));
+				SwingUtilities.invokeLater(() -> window.showSystemMessage("Sorry, I couldn't delete " + name + "."));
 				return;
 			}
 			log.info("Deleted agent '{}'", agentId);
@@ -3364,6 +3365,38 @@ public final class Tau {
 	 * step, a tool call that will not return among them, and
 	 * {@code agent:resume} leaves it free for the next message.
 	 */
+	/**
+	 * Stops one running tool call: cancels its job {@code job} as the
+	 * principal the chat acts as, with {@link tau.chat.LiveTurn#STOP_REASON}, so the agent's turn carries
+	 * on without the call's result, and the step reads Stopped. On failure the
+	 * chat says so and {@code notStopped} runs on the event thread.
+	 */
+	public void stopStep(String job, String label, Runnable notStopped) {
+		EmbeddedVenue v = venue;
+		// The principal the chat acts as, whose agent's call this is, as the chat's own client.
+		String did = locked ? null : userDID;
+		String name = (label == null || label.isBlank()) ? "the step" : label;
+		Thread t = new Thread(() -> {
+			String failure = null;
+			try {
+				if (v == null || did == null || job == null) throw new IllegalStateException(JobList.NO_SUCH_JOB);
+				JobList.stop(v.engine(), did, job, tau.chat.LiveTurn.STOP_REASON);
+				log.info("Stopped a tool call's job {} at the owner's request", job);
+			} catch (Exception e) {
+				log.warn("Could not stop the tool call's job {}: {}", job, e.toString());
+				failure = "Couldn't stop " + name + " (" + rootMessage(e) + ").";
+			}
+			if (failure == null) return;
+			String text = failure;
+			SwingUtilities.invokeLater(() -> {
+				window.showSystemMessage(text);
+				notStopped.run();
+			});
+		}, "tau-step-stop");
+		t.setDaemon(true);
+		t.start();
+	}
+
 	static void stopAgent(Venue client, String agentId) throws Exception {
 		invokeOp(client, "v/ops/agent/suspend", Maps.of("agentId", agentId, "reason", "Stopped by the owner"));
 		invokeOp(client, "v/ops/agent/resume", Maps.of("agentId", agentId));
@@ -3470,7 +3503,7 @@ public final class Tau {
 				note = done;
 			} catch (Exception e) {
 				log.warn("Could not respond to request {}: {}", request.id(), e.toString());
-				note = "Sorry — that didn't go through: " + rootMessage(e);
+				note = "Sorry, that didn't go through: " + rootMessage(e);
 			}
 			String n = note;
 			SwingUtilities.invokeLater(() -> {
@@ -3803,7 +3836,6 @@ public final class Tau {
 		if (app == null) return;
 		adoptFlag(app, "voice.readRepliesAloud", TauAdapter.READ_ALOUD);
 		adoptFlag(app, "tray.minimise", TauAdapter.MINIMISE_TO_TRAY);
-		adoptFlag(app, "toolToken.keep", TauAdapter.KEEP_TOOL_TOKEN);
 		String pause = prefs.getString("voice.sendAfterPauseSeconds", null);
 		if (pause != null) {
 			try {
@@ -3818,6 +3850,26 @@ public final class Tau {
 			app.saveFlag(TauAdapter.KEEP_OPERATOR_TOKEN, false);
 			toolTokenWithdrawn = false;
 		}
+		adoptKeepToolToken(prefs, app);
+	}
+
+	/** Writes the owner's "keep a login for local tools" where the MCP bridge reads it before the store opens. */
+	static void mirrorKeepToolToken(Prefs prefs, boolean keep) {
+		prefs.setBool(McpStartup.KEEP_TOOL_TOKEN_PREF, keep);
+	}
+
+	/**
+	 * Adopts an earlier install's "keep a login for local tools" into the
+	 * store, where it is decided from then on, and mirrors the store's choice
+	 * back to prefs.properties for the MCP bridge, which reads it before any
+	 * store is open ({@link McpStartup}).
+	 */
+	static void adoptKeepToolToken(Prefs prefs, TauAdapter app) {
+		String value = prefs.getString(McpStartup.KEEP_TOOL_TOKEN_PREF, null);
+		if (value != null && app.flag(TauAdapter.KEEP_TOOL_TOKEN) == null) {
+			app.saveFlag(TauAdapter.KEEP_TOOL_TOKEN, Boolean.parseBoolean(value.strip()));
+		}
+		mirrorKeepToolToken(prefs, Boolean.TRUE.equals(app.flag(TauAdapter.KEEP_TOOL_TOKEN)));
 	}
 
 	private void adoptFlag(TauAdapter app, String pref, String key) {
@@ -3883,6 +3935,7 @@ public final class Tau {
 
 	public void setKeepToolToken(boolean value) {
 		setFlag(TauAdapter.KEEP_TOOL_TOKEN, value);
+		mirrorKeepToolToken(prefs, value);
 		renewToolToken();
 	}
 

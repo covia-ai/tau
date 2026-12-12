@@ -31,8 +31,23 @@ The rail reads balances, submits payments and reports their outcomes.
 
 The wider design allows bank rails, tokens and other currencies, using
 standard asset and account identifiers where available. Only Convex CVM is
-implemented. Account credentials currently live in Njord's treasury user,
-where his raw signing operations can also use them.
+implemented. An account names its signing key by secret reference in the
+store of one of the venue's users, its custody, usually Njord's treasury
+user, where his raw signing operations can also use it.
+
+A Convex account (rail `convex`) gives its network as a Convex CAIP-2 id
+such as `convex:main`, its address as `#n`, its credential as `s/NAME`, its
+custody as the user's DID, and optionally a peer. Its currency is the
+network's native coin, `<network>/slip44:864`. A payment is a transfer to a
+parsed `#n` address, signed where the key is kept; the treasury never sees
+the key. Convex's refusal of the transaction (insufficient funds, or a bad
+sequence number, for example) counts as not paid; no clear answer, or an
+error Convex does not count as a refusal, counts as unknown.
+
+Ids of accounts and budgets are lower-case letters, digits, and hyphens,
+starting with a letter or digit, up to 64 characters. Amounts are whole numbers in the currency's smallest
+unit. A budget's purpose is at most 500 characters and a payment's reason
+at most 1000.
 
 ## Spend limits
 
@@ -48,8 +63,8 @@ treasury control or Inbox approval that applies a limit increase.
 ## Budgets
 
 Each budget belongs to one account. Creating it reserves part of that account's
-limit; creating another cannot overcommit the limit. A budget can be lowered
-only to at least what it has drawn. Cancelling it releases its unused allowance.
+limit; creating another cannot overcommit the limit. A budget can be lowered,
+never raised, and only to at least what it has drawn. Cancelling it releases its unused allowance.
 
 Budgets may exceed the funds actually held on the network, so an allowed
 payment may still fail for insufficient funds. Moving budgets between accounts
@@ -64,6 +79,15 @@ rail. The outcome is:
 - **Paid:** the draw remains and the rail's result is recorded.
 - **Not paid:** the rail confirms nothing moved; the draw is returned.
 - **Unknown:** the rail cannot establish the outcome; the draw remains.
+
+The ledger line's `status` is `pending`, then `paid`, `not-paid`, or
+`unknown`. `pay` returns the line when paid and fails otherwise, saying
+either that the budget has the amount back or that whether it was paid is
+not known, with the ledger line's number. It is refused before anything is
+drawn when the budget has too little left ("Budget *id* has *n* left"), or
+when the payment would take the account past its limit ("… past its limit
+of *n*; the owner raises a limit"). Creating a budget past what the limit
+has left is refused the same way.
 
 A process stop can also leave an entry pending. There is no automatic
 reconciliation or duplicate-payment protection: repeating `pay` is a new
@@ -98,6 +122,18 @@ one except `limit-set`, with a grant for the resource each call needs.
 Njord judges requests and uses budgets where possible. Mutating calls through
 his bridge require a reason and attempt to report their result to Odin. That
 review follows the action; it is not a transaction approval or rollback.
+
+## In Settings
+
+*Settings → Treasury* (`TreasuryPanel`) shows no accounts, budgets, or
+ledger yet. Its **Plan** part shows the Free plan, or the Paid plan when Tau
+is started with `-Dtau.plan=paid`, a stand-in for trying the paid screens
+that also adds an empty *Included with your plan* group to *Settings →
+Models*. Its **See plans** or **Manage plan** button only says that choosing
+and managing a plan is coming; plans are Covia's billing, and Tau never asks
+for card details. Its **Payments** part says that spending limits per agent
+are coming. The plan itself, behind `plan.enabled`, is *Settings → Plan*
+([CONFIGURATION.md](CONFIGURATION.md#plan)).
 
 ## Not built yet
 

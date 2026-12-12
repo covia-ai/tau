@@ -58,7 +58,7 @@ public final class ProfilePanel extends SettingsPage {
 	private static final String NONE = "—";
 
 	private static final String SWITCH_HINT = "Who " + APP_NAME + " acts as. Choose yourself for everyday use. Choose the operator only to look after "
-		+ "your Home itself: its built-in agents (Odin, Thor, Njord, Eir and Hermod) and its Inbox. "
+		+ "your Home itself: its built-in agents (Odin, Thor, Njord, Eir, and Hermod) and its Inbox. "
 		+ APP_NAME + " starts as you every time.";
 	private static final String NAME_HINT = "What " + APP_NAME + " and other people call you. Changing it does not change "
 		+ "your identity.";

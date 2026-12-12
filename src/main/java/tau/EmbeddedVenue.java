@@ -167,7 +167,7 @@ public final class EmbeddedVenue implements AutoCloseable {
 		try {
 			engine.registerAdapter(new covia.adapter.claudecode.ClaudeCodeAdapter());
 		} catch (covia.exception.ConfigurationException | IllegalArgumentException | IllegalStateException e) {
-			log.warn("Claude Code is not available this launch — check venue.adapters.claudecode in config.json: {}",
+			log.warn("Claude Code is not available this launch; check venue.adapters.claudecode in config.json: {}",
 				e.getMessage());
 		}
 		// Covia's speech module, for voice typing in the chat (see
@@ -177,7 +177,7 @@ public final class EmbeddedVenue implements AutoCloseable {
 		try {
 			engine.registerAdapter(new covia.adapter.speech.SpeechAdapter());
 		} catch (covia.exception.ConfigurationException | IllegalArgumentException | IllegalStateException e) {
-			log.warn("Voice typing is not available this launch — check venue.adapters.speech in config.json: {}",
+			log.warn("Voice typing is not available this launch; check venue.adapters.speech in config.json: {}",
 				e.getMessage());
 		}
 		// Registration and the startup pass are synchronous: nothing

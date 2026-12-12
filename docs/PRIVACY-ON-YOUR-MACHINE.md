@@ -47,7 +47,15 @@ Tau itself, outside any agent:
   (`tau.plan.PlanClient`);
 - reaches Moltbook when you register or check a Moltbook account in Settings;
 - keeps a Discord bot you set up in Settings connected to Discord, which
-  sends its replies there.
+  sends its replies there;
+- tests a platform connection or an MCP server when you connect, add or test
+  it: one request to that platform's or server's own address, with your token
+  ([CONNECTIONS.md](CONNECTIONS.md#testing));
+- runs a browser sign-in to a service you choose, renews its token at that
+  provider while you stay signed in, and revokes it there when you sign out
+  ([CONNECTIONS.md](CONNECTIONS.md#signing-in));
+- downloads the speech model and its engine libraries once you agree, sending
+  nothing of yours ([CONFIGURATION.md](CONFIGURATION.md#voice-typing)).
 
 Its other connections are to its own venue on this computer.
 
@@ -109,7 +117,7 @@ the venue's records show sending something off the computer, newest first,
 with its time, agent, destination and kind:
 
 - a model call shows the provider and model; Ollama on this computer is not
-  listed;
+  listed, and Ollama elsewhere shows as "Ollama at" its host;
 - a web or API call shows the host only, never the full address, its query
   string, headers or body;
 - reading a web page shows the page's host, and a search the host it went to
@@ -120,7 +128,10 @@ with its time, agent, destination and kind:
   anything went out sent nothing and is not listed;
 - a tool server call shows the server's host, and a call to one added in Tau shows the name it was given there with its host ("notion · mcp.notion.com");
 - a Claude Code run shows "Claude Code (its own model provider)";
-- a remote agent, another venue or a message shows where it went;
+- a remote agent, another venue or a message shows where it went, and
+  completing a connected account shows its provider;
+- a payment, and a Convex query or transaction, show with an unknown
+  destination;
 - an operation Tau does not know as staying here shows as "Other operation".
 
 A step whose destination cannot be read shows **Unknown destination**; it is

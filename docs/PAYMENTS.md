@@ -71,7 +71,7 @@ Each ledger line names the payable it settled.
 
 ## Approval
 
-A payment Njord judges new to the owner — a new recipient, an unusual sum —
+A payment Njord judges new to the owner (a new recipient, an unusual sum)
 goes to the Inbox as the payable itself. On the owner's approval the app pays
 exactly that payable, so nothing can change between what is shown and what
 is sent.

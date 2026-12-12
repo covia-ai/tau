@@ -268,7 +268,7 @@ public final class Moltbook {
 		if (error == null || error.isBlank()) message = "Moltbook answered HTTP " + status;
 		else message = (hint != null && !hint.isBlank()) ? error + " (" + hint + ")" : error;
 		String wait = waitOf(parsed, retryAfter);
-		return (wait != null) ? message + " — try again in " + wait : message;
+		return (wait != null) ? message + "; try again in " + wait : message;
 	}
 
 	/** The wait a refusal names, in words, or null. */

@@ -6,6 +6,13 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ## Unreleased (1.0.0)
 
+### Wording
+
+- Messages in the app, the start-up dialogs, and the comments in a new `config.json` use commas, colons, and full stops in place of dashes (DESIGN.md).
+- *Settings → Access* says what an operator login can do in plain words: managing users, connections, and the venue's secrets (CONFIGURATION.md).
+- Five shipped skills (convex, files, moltbook-setup, security, and self-improvement) describe themselves on the Skills screen without dashes (SKILLS.md, DESIGN.md).
+- Lists in Settings, Connections, New agent, Agent info, the Record, and the chat take a comma before their last *and* or *or* (DESIGN.md).
+
 ### Calmer screens
 
 - A calmer look: everyday text in two sizes, one meaning per colour, small outlined buttons for actions inside the app with red text for removals, and underlines only for links that leave the app (DESIGN.md).
@@ -16,6 +23,9 @@ the design; the docs say how things are, this file says what changed. Add to
 - Inbox cards from Tau's change checks say what changes in plain words, with the path and operation under *Details*; answered cards keep their answer and drop their choices (INBOX.md).
 - Tool server tools show plain labels and chips that explain themselves: *Can make changes*, *Only reads*, *Not sure* (CONNECTIONS.md).
 - Pop-up text is narrowed a little rather than end on a single word (DESIGN.md).
+- A tool call running for ten seconds gets a row of its own in the reply's progress bubble, with its name and its own time, while the bubble keeps the reply's time; the bubble now fits a narrow chat (CONFIGURATION.md).
+- A tool step the owner stopped shows a muted *Stopped* badge instead of a red *Failed* (DESIGN.md).
+- *Stop step* in that row ends one running tool call and lets the reply carry on; it shows once the venue names the call's job on its live events (CONFIGURATION.md, JOBS.md).
 
 ### Connections
 
@@ -129,6 +139,8 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Screens and behaviour
 
+- Messages that send you to remember the passphrase name the checkbox as the unlock screen shows it, *Store my passphrase in plaintext on this computer*, instead of an older label (CONFIGURATION.md).
+- The `--mcp-stdio` bridge starts Tau again when it isn't running: *Keep a login as you for local tools* had moved into the store, out of reach of the bridge before unlock, so every unattended start was refused. Tau now copies the choice to `prefs.properties` at each start and each change (CONFIGURATION.md).
 - A Moltbook check-in reads ten top-level comments of a post at a time, without the fields every comment repeats, and only the unread notifications, so it carries far less through later turns (CONFIGURATION.md).
 - Access page: connected tools first, one Connect action, logins behind
   *Advanced*.
@@ -166,6 +178,14 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Docs
 
+- The README says how to connect a coding agent (*Connect a tool…* on Settings → Access) and where Connections are, and that a new install's assistant is scoped, with overwrites, deletes and grants asking first (IDENTITY.md, CONNECTIONS.md).
+- The docs were checked against the launch build end to end:
+  - INBOX.md lists every Inbox card with its choices and how long it waits; ONBOARDING.md uses the screens' exact labels and no longer describes a raw-seed import or a change-passphrase screen, which do not exist.
+  - LAUNCH.md uses the exact tray and Settings labels and adds the launch exit codes and how updates arrive; IDENTITY.md lists everything the scoped set needs an extra grant for.
+  - CONFIGURATION.md lists every file in the data folder and every `prefs.properties` key, the Jobs timeline and the *Timed out* filter, and how to check a release download against `SHA256SUMS.txt`; JOBS.md gives the jobs operation's inputs and limits.
+  - SECURITY.md lists exactly what a backup copies (not `trusted-sites.json`) and how Odin's approval cards and a god's bridge are limited; PRIVACY-ON-YOUR-MACHINE.md adds connection tests, sign-ins, and speech downloads to what Tau itself sends.
+  - GODS.md gives the ask bridge's size, wait, and grant limits; TREASURY.md describes account custody, id and amount rules, ledger statuses, `pay`'s messages, and Settings → Treasury; HERMOD.md gives extend's range; NJORD.md says who asked comes from the verified From line.
+  - ROOMS.md gives the room operations and their limits; PEERS.md describes *Show examples*, the preview chip, and the map actions that work today; AGENTS.md and the README describe the single CI job and the release scripts.
 - `CHANGELOG.md` (this file), a table of Tau's own adapters in
   [ARCHITECTURE.md](docs/ARCHITECTURE.md), and `scripts/check-docs.sh`, which
   CI runs on every push: every doc mapped in `AGENTS.md` and the
@@ -185,7 +205,7 @@ the design; the docs say how things are, this file says what changed. Add to
 - `packaging/package.sh` retries unmounting the dmg while macOS reports the
   fresh volume busy, so a local dmg build no longer stops before the
   Applications shortcut is saved ([ARCHITECTURE.md](docs/ARCHITECTURE.md#packaging)).
-- Each push runs one quick CI job on Linux (image, docs and secret checks,
-  then the build, tests and the jar's self-test), with the Covia build cached
+- Each push runs one quick CI job on Linux (image, docs, and secret checks,
+  then the build, tests, and the jar's self-test), with the Covia build cached
   by commit. The process- and store-level tests are `*IT` classes that
   `mvn verify` runs, left to the QA run ([AGENTS.md](AGENTS.md)).

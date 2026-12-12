@@ -440,7 +440,7 @@ public final class NewAgentPanel extends JPanel {
 			permissions.setText(tau.model.AgentPermissions.UNRESTRICTED_WORDS);
 		} else if (isPrivate()) {
 			permissions.setText("It can read your workspace and files, keep its own notes, and ask you things in the Inbox. "
-				+ "It has no internet, tool servers, Claude Code, keys or other agents, and it checks with you before it "
+				+ "It has no internet, tool servers, Claude Code, keys, or other agents, and it checks with you before it "
 				+ "overwrites or deletes a file.");
 		} else {
 			permissions.setText("It can read your workspace and files, keep notes, and ask you things in the Inbox."
