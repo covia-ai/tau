@@ -59,6 +59,8 @@ the design; the docs say how things are, this file says what changed. Add to
   the bare site as the base and their paths from its root, so an agent no
   longer builds addresses such as `/wiki/wiki/…`
   ([CONNECTIONS.md](docs/CONNECTIONS.md#platforms)).
+- Google's setup now says the client secret is kept encrypted apart from
+  your secret store, which is where it is ([SECURITY.md](docs/SECURITY.md)).
 - MCP tokens and sign-ins are sealed in the MCP servers adapter's own state
   under a key derived for it alone, moved there once from the vault
   ([SECURITY.md](docs/SECURITY.md)).
