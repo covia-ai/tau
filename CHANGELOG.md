@@ -45,6 +45,9 @@ the design; the docs say how things are, this file says what changed. Add to
   Workspace with the owner's own Google client: code and PKCE on a loopback
   address, discovery, registration, and tokens kept fresh. A sign-in that
   needs the owner again leaves an Inbox notice.
+- Cancelling a browser sign-in after the browser came back keeps nothing:
+  before, the tokens were still stored and kept fresh with no server added
+  ([CONNECTIONS.md](docs/CONNECTIONS.md#signing-in)).
 - MCP tokens and sign-ins are sealed in the MCP servers adapter's own state
   under a key derived for it alone, moved there once from the vault
   ([SECURITY.md](docs/SECURITY.md)).

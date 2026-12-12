@@ -274,6 +274,45 @@ class SignInFlowTest {
 	}
 
 	@Test
+	void cancellingOnceTheBrowserIsBackTradesNothingAndKeepsNothing() throws Exception {
+		AtomicReference<SignIn.Attempt> attempt = new AtomicReference<>();
+		CompletableFuture<Void> started = new CompletableFuture<>();
+		SignIn.Attempt a = signIn.start(request(), p -> {
+			if (p.phase() == SignIn.Phase.FINISHING) {
+				started.join();
+				attempt.get().cancel();
+			}
+		});
+		attempt.set(a);
+		started.complete(null);
+		assertEquals(Failure.CANCELLED, failure(a.result()));
+		a.finished().get(10, TimeUnit.SECONDS);
+		assertTrue(stub.tokenRequests.isEmpty(), "the code is never traded");
+		assertTrue(secrets.map.isEmpty(), "nothing sealed, no bearer written");
+		assertTrue(scheduler.tasks.isEmpty(), "no refresh scheduled");
+	}
+
+	@Test
+	void cancellingWhileTheCodeIsTradedRevokesWhatCameBackAndKeepsNothing() throws Exception {
+		AtomicReference<SignIn.Attempt> attempt = new AtomicReference<>();
+		CompletableFuture<Void> started = new CompletableFuture<>();
+		stub.onToken = () -> {
+			started.join();
+			attempt.get().cancel();
+		};
+		SignIn.Attempt a = signIn.start(request(), null);
+		attempt.set(a);
+		started.complete(null);
+		assertEquals(Failure.CANCELLED, failure(a.result()));
+		a.finished().get(10, TimeUnit.SECONDS);
+		assertEquals(1, stub.tokenRequests.size());
+		assertTrue(secrets.map.isEmpty(), "nothing sealed, no bearer written");
+		assertTrue(scheduler.tasks.isEmpty(), "no refresh scheduled");
+		assertEquals(1, stub.revoked.size(), "the refresh token that came back is revoked at the provider");
+		assertTrue(stub.revoked.get(0).startsWith("stubrefresh"));
+	}
+
+	@Test
 	void aProviderWithoutRegistrationNeedsAClientOfYourOwn() {
 		stub.dcr = false;
 		assertEquals(Failure.NEEDS_CLIENT, failure(signIn.start(request(), null).result()));

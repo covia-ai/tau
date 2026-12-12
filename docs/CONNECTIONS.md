@@ -204,6 +204,10 @@ Unrestricted, as it refuses to add a server with a token.
    tools start with the same switches as a server added with a token, and
    agents reach it only through Tau's own two operations. No agent is
    granted its token, its address or anything sign-in keeps.
+   Cancelling before Tau keeps the tokens keeps nothing: the code is not
+   traded, or when it already was, what came back is revoked at the
+   provider where it can be. Once the tokens are kept it is too late to
+   cancel, and the servers are added.
 
 A signed-in server is renewed by signing in again, which keeps the owner's
 switches, and removed by *Sign out…*, which removes every server that
