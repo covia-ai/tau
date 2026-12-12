@@ -132,6 +132,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Docs
 
+- The README says how to connect a coding agent (*Connect a tool…* on Settings → Access) and where Connections are, and that a new install's assistant is scoped, with overwrites, deletes and grants asking first (IDENTITY.md, CONNECTIONS.md).
 - `CHANGELOG.md` (this file), a table of Tau's own adapters in
   [ARCHITECTURE.md](docs/ARCHITECTURE.md), and `scripts/check-docs.sh`, which
   CI runs on every push: every doc mapped in `AGENTS.md` and the

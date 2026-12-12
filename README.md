@@ -47,13 +47,16 @@ agents and seeing in the Record what left this computer.
 For coding agents and the people who run them: the user documentation is at
 <https://docs.covia.ai/tau>, with an index for language models at
 <https://docs.covia.ai/tau/llms.txt> and every page in one file at
-<https://docs.covia.ai/tau/llms-full.txt>. To connect a coding agent, give it a
-named token from *Settings → Access* with the narrowest preset that does the
-job.
+<https://docs.covia.ai/tau/llms-full.txt>. To connect a coding agent, choose
+*Connect a tool…* under *Settings → Access* and pick the narrowest access that
+does the job. To give your assistant the tools you already use (platforms,
+remote MCP servers and a web search key), open *Settings → Connections*
+([CONNECTIONS.md](docs/CONNECTIONS.md)).
 
 Skills organise tools and instructions; they are not permission boundaries.
-The default assistant has broad authority within your user namespace.
-Specialist agents have narrower capabilities, with the limits described in
+A new install's assistant holds a scoped set of permissions: overwrites,
+deletes and giving an agent permissions ask you first in the Inbox
+([IDENTITY.md](docs/IDENTITY.md#what-an-agent-may-do)). Specialist agents have narrower capabilities, with the limits described in
 [GODS.md](docs/GODS.md).
 
 ## Where this is going
