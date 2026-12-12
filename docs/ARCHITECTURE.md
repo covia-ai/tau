@@ -160,7 +160,9 @@ jar, writes one `SHA256SUMS.txt` and notes from this version's section of
 `CHANGELOG.md`, and makes a draft GitHub release, a pre-release when the
 version has a suffix (`1.0.0-beta.2`). A person publishes it. A run started by
 hand from a branch makes the same checks against the pom's version and makes
-no release; one started by hand on a tag redoes that tag's draft.
+no release; one started by hand on a tag redoes that tag's draft, removing any
+file on it that the run did not make, so the draft holds only what
+`SHA256SUMS.txt` lists.
 `packaging/release-test.sh`, run by CI, checks the script against made-up runs.
 
 The icon is painted by `tau.ui.Icons`: the τ as the app draws it (Inter

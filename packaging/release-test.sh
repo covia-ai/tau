@@ -88,10 +88,12 @@ case "$1 $2" in
 	"release view")
 		case "$FAKE_RELEASE" in
 			none) exit 1 ;;
-			draft) [[ "$*" == *isDraft* ]] && echo true || echo "https://example.invalid/draft" ;;
+			draft) if [[ "$*" == *isDraft* ]]; then echo true
+				elif [[ "$*" == *assets* ]]; then printf '%s\n' $FAKE_ASSETS
+				else echo "https://example.invalid/draft"; fi ;;
 			published) echo false ;;
 		esac ;;
-	"release create" | "release upload" | "release edit") ;;
+	"release create" | "release upload" | "release edit" | "release delete-asset") ;;
 	*) echo "unexpected gh $*" >&2; exit 9 ;;
 esac
 EOF
@@ -124,6 +126,12 @@ draft_replaced() {
 		&& [[ -z "$(create_call)" ]]
 }
 check "a draft for the tag has its files replaced" draft_replaced
+stray_removed() {
+	FAKE_ASSETS="tau-1.0.0-beta.1-mac-arm64.dmg Tau-Setup-fix.exe SHA256SUMS.txt" release draft "$in" v1.0.0-beta.1 || return 1
+	grep -q '^release delete-asset v1.0.0-beta.1 Tau-Setup-fix.exe --yes' "$work/gh.log" \
+		&& ! grep -qE '^release delete-asset v1.0.0-beta.1 (tau-1.0.0-beta.1-mac-arm64.dmg|SHA256SUMS.txt)' "$work/gh.log"
+}
+check "a draft keeps only this run's files" stray_removed
 published_untouched() {
 	! release published "$in" v1.0.0-beta.1 && ! grep -qE '^release (create|upload|edit)' "$work/gh.log"
 }

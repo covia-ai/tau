@@ -15,7 +15,8 @@
 # TAG is v<version>, as packaging/set-version.sh takes it. Without a tag
 # (a hand-started run) pass the pom's version with DRY_RUN=1, so the gathering
 # is still checked. Re-running for a tag whose release is still a draft
-# replaces its files and notes; a published release is never changed.
+# replaces its files and notes and removes any file this run did not make; a
+# published release is never changed.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -137,6 +138,11 @@ if state="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)"; t
 	[[ "$state" == true ]] || die "$TAG is already published: delete it by hand to release again"
 	echo "Replacing the files of the draft $TAG"
 	gh release upload "$TAG" --clobber "$OUT"/assets/*
+	# Only this run's files: anything else on the draft was not built here and
+	# is not in SHA256SUMS.txt, so it would be published beside the installers.
+	for name in $(gh release view "$TAG" --json assets --jq '.assets[].name'); do
+		[[ -e "$OUT/assets/$name" ]] || gh release delete-asset "$TAG" "$name" --yes
+	done
 	gh release edit "$TAG" --notes-file "$OUT/notes.md" --prerelease="$prerelease"
 else
 	args=(--draft --verify-tag --title "Tau by Covia $version" --notes-file "$OUT/notes.md")
