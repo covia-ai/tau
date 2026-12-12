@@ -140,9 +140,11 @@ The data home is the directory holding `config.json`, by default
 | `unlock.passphrase` | **plaintext**, after explicit opt-in | Anyone who reads it can unlock the vault. Exclude from ordinary backups; cleared on recovery |
 | `tool-token.json` | **plaintext** user bearer token, after explicit opt-in | Anyone who reads it can act as the user until it expires (a day at most). Not needed for recovery; removed on quit and on recovery |
 | `operator-token.json` | **plaintext** venue operator bearer token, after explicit opt-in | Anyone who reads it can act as the venue itself until it expires (a day at most): its users, adapters and secrets, and relaunching Tau into any jar. Not needed for recovery; removed on quit and on recovery |
-| `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json` | plaintext, no secrets; folder overrides include local paths and access choices; trusted sites are the owner's changes to `trustedSites` | Back up when customised |
+| `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json` | plaintext, no secrets; folder overrides include local paths and access choices; trusted sites are the owner's changes to `trustedSites` | Back up when customised; a snapshot copies all but `trusted-sites.json` ([Backups](#backups)) |
+| `backups/` | copies of `venue.etch`, `identity.enc`, `vault.salt`, `config.json`, `prefs.properties` and `file-roots.json`; the store and envelope stay encrypted, the settings files plain | The last five snapshots ([Backups](#backups)); a copy of the store is as sensitive as the store |
 | `skills/`, `files/`, `code/` | plaintext, the owner's own | Outside the encrypted store; back up if they matter. Review third-party skill instructions and the tools they expose; `code/tau` is a checkout Claude Code works in without asking (auto mode), as your OS user ([CONFIGURATION.md](CONFIGURATION.md#claude-code)) |
 | `logs/` | plaintext, rotated | Not needed; may contain operational detail |
+| `run/` | a copy of the jar a relaunch started from another build | Not needed; it is code that runs as the OS user ([LAUNCH.md](LAUNCH.md#relaunch)) |
 | `cache/speech/` | public downloads, each pinned by SHA-256: the speech model and sherpa-onnx's native libraries, which load into the process | Not needed; fetched again only once the owner agrees ([CONFIGURATION.md](CONFIGURATION.md#voice-typing)) |
 
 Sensitive files are set to mode `0600` where the filesystem supports it; on
@@ -157,8 +159,10 @@ legacy mode.
 folder: before a new build first opens the store (when any schema upgrade
 runs, with the store still closed; a build is known by its version and when
 it was built, recorded in `last-build`), and when the owner chooses *Back up now* (*Settings → General → Data store*). A
-snapshot holds `venue.etch`, `identity.enc`, `vault.salt` and the plain
-settings files. It never holds `unlock.passphrase`, `tool-token.json`,
+snapshot holds `venue.etch`, `identity.enc`, `vault.salt`, `config.json`,
+`prefs.properties` and `file-roots.json` (`Backups.FILES`). It does not hold
+`trusted-sites.json`, so back that up separately if the owner changed the
+trusted sites. It never holds `unlock.passphrase`, `tool-token.json`,
 `operator-token.json` or `keys.enc`, so opening a snapshot takes the
 passphrase or the recovery phrase, as the store itself does. The last five are
 kept. `skills/`, `files/` and `code/` are outside the store and outside
@@ -295,6 +299,11 @@ as a venue-verified `From` label for the model. The route names authenticated
 principals and handovers through tokens, channels, agents and sudo. A token
 identifies its issuer, not the person holding it. A copied label in message
 text cannot replace the recorded route. Unreadable routes are marked unknown.
+In the chat, a message an outside tool sent through a named token shows *via*
+that token's name. Tau reads the name only from the line the venue writes at
+the head of a task, on a turn the venue wrote itself, never from the words
+sent with it
+([CONFIGURATION.md](CONFIGURATION.md#reaching-the-venue-from-other-tools)).
 
 **A signed owner login does not identify an external tool.** An MCP request
 using one, including Tau's optional local-tool login, has the same `auth`
@@ -375,6 +384,17 @@ ask an Unrestricted agent of the owner's, or a god, to do what it may not, and
 that agent acts under its own caps. An older install's assistant keeps Unrestricted until the owner chooses
 *Use the scoped set* on its page; *Make it Unrestricted* there is labelled
 with what it gives up. The gods keep their own caps.
+
+A god's bridge, run as one of the venue's users through Covia's `user:sudo`
+([GODS.md](GODS.md#the-bridges)), reaches only a user this venue has
+registered and not deleted, so sudo never brings a principal into being. Odin adds a user
+(`user/create`) or issues a grant over the venue's resources (`ucan/issue`) only once
+the owner approves that call in the Inbox. The approval card shows every field
+Covia reads for the call (`did` or `username` for a user; `aud`, `att` and
+`exp` for a grant), naming a user of this venue by name and any other DID in
+full, and the bridge refuses any other field before it raises the card
+(`OwnerApproval`): a sign-in key never rides along with a new user, and a
+grant never passes on proofs ([ODIN.md](ODIN.md#how-he-judges)).
 
 Covia's `test` adapter is off in a real install, and on only while the owner's
 model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).

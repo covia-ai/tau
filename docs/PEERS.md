@@ -71,7 +71,10 @@ The map reads one source, which can be swapped or combined, and refreshes
 when the source says something changed:
 
 1. **Samples**, currently used for remote nodes. Keep the preview indication
-   while any source is synthetic.
+   while any source is synthetic: the *Preview · sample homes* chip shows
+   while they are on, and *Show examples* in the Peers header hides them,
+   remembered on this computer
+   ([CONFIGURATION.md](CONFIGURATION.md#the-file)).
 2. **Your venue**, live now: the embedded venue, its operator, you and their
    agents, read in-process.
 3. **Local services.** Tau already talks to real services: the model
@@ -125,7 +128,10 @@ the operator keeps a separate arrangement.
    conflating them; the underlying authority model needs agreement first.
 6. **Agents and traffic.** Moons from the agents a peer lets you see; packets
    from real remote jobs and messages.
-7. **Actions.** The card's Message and Manage access become real.
+7. **Actions.** The card's Message and Manage access become real. Today
+   they are shown disabled; the map's menus already switch between you and
+   the operator, open a chat with an agent on your venue, visit, track and
+   put back a node, and reset the layout.
 
 ## Open decisions
 

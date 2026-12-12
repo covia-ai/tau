@@ -34,7 +34,8 @@ allowed actions, such as deleting data, are not inherently reversible.
 
 The owner's assistants report what they suspect with `brightside:alert-thor`;
 the `security` skill teaches them when ([SKILLS.md](SKILLS.md)). Odin reports
-a request that looks like an attack, Njord a payment request that does, and
+a request that looks like an attack, Njord a payment request that does,
+Hermod an envoy that is misused, and an envoy a remote agent it suspects;
 the owner may tell him directly.
 
 Each report should describe a concrete incident, once. Ordinary mistakes,

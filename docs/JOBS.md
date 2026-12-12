@@ -25,6 +25,10 @@ job model is in [Covia Jobs](https://github.com/covia-ai/covia/blob/develop/venu
   `fields` asks for them, and large values shortened as `covia_inspect`
   shortens them. Thor and Odin run it inside a user's namespace through their
   bridges.
+  It takes `start` (an ISO-8601 time, a date, or epoch milliseconds; without
+  one, the latest jobs), `status` (one or a list), `caller`, `limit` (1 to
+  200, default 50) and `fields` (at most 16), lists oldest first, and refuses
+  any other input, so a misnamed `since` fails rather than listing everything.
 
 ## The list
 
@@ -32,6 +36,17 @@ job model is in [Covia Jobs](https://github.com/covia-ai/covia/blob/develop/venu
 time range seeks by time-ordered job ID without reading records. Status and
 caller filters must scan records within that range. Row summaries are built
 on demand, and selection follows the job ID across refreshed indexes.
+
+## The timeline
+
+`JobLanes` draws the jobs above the list, when *Show timeline* opens it, as
+bars in lanes: one per agent, Tau's own first in the sidebar's order, then
+the principal, then everyone else, across the last hour, the last two hours,
+today, or the span of the jobs shown. A bar runs from submission to its end,
+or to now while it is going, with a mark for its state. It summarises the list
+and never replaces it: a bar selects its row, a selected row marks its bar,
+and Enter or a double-click opens the detail. Whether it is open is kept as
+`ui.reveal.jobs.timeline` in `prefs.properties`.
 
 ## The detail
 

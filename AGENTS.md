@@ -1,4 +1,4 @@
-# AGENTS.md — Tau
+# AGENTS.md: Tau
 
 Tau is a self-sovereign personal agent: a Swing/FlatLaf desktop app that
 runs a complete Covia venue in its own process and chats, as the owner's own
@@ -15,10 +15,17 @@ named principal, with an agent on that venue. It is a product, not a demo
 - `mvn package` → `target/tau.jar`; `mvn test`; `mvn exec:java`.
 - `mvn verify` adds the `*IT` classes: process- and store-level checks such
   as a crashed child JVM, subprocesses, upgrades and compaction across
-  launches, a local Convex network, and takeover. CI on each push leaves
-  them to the QA run (the Platforms workflow). A test is an `*IT` only when
-  it needs a process or launches of its own; everything else stays a unit
-  test.
+  launches, a local Convex network, and takeover (failsafe). CI on each push
+  is one Linux job (`.github/workflows/ci.yml`): the image, docs, and
+  release-script checks, a secret scan, `mvn package` and the jar's
+  self-test. It leaves the `*IT` classes to the QA run (the Platforms
+  workflow). A test is an `*IT` only when it needs a process or launches of
+  its own; everything else stays a unit test.
+- Installers and releases: `packaging/package.sh all` builds this platform's
+  installers into `target/installer/`. A `v*` tag runs the Installers
+  workflow, which sets the version (`packaging/set-version.sh`) and drafts
+  the release (`packaging/release.sh`, checked on every push by
+  `packaging/release-test.sh`); see `ARCHITECTURE.md` (Packaging).
 - Tests boot real venues headless and never put a window or tray icon on a
   desktop. Chat tests use the echo LLM `v/test/ops/llm`, so no API key. Test
   mechanism (wiring, state, behaviour), never UI or prose content.
@@ -91,7 +98,7 @@ the repository alone:
 ## Git
 
 Remote `https://github.com/covia-ai/tau`. `develop` is the default
-and working branch — commit there and merge to `master`.
+and working branch: commit there and merge to `master`.
 
 ## When Tau runs you
 
