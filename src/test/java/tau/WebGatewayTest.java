@@ -547,6 +547,22 @@ class WebGatewayTest {
 	}
 
 	@Test
+	void allowThisSiteAnsweredLateLetsAnAddressPastTheWholeAllowanceThroughOnce() throws Exception {
+		AString owner = owner("web-late-huge");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		// Longer than a site's whole allowance, so it asks even right after the site is allowed.
+		String hugeUrl = b.origin() + "late-huge-" + owner.hashCode() + "?q=" + "y".repeat(WebGateway.ADDRESS_ALLOWANCE + 100);
+		try (Carried carried = new Carried(true)) {
+			lateAnswer(owner, WebGateway.SITE, () -> run(WebGateway.FETCH_OP, Maps.of("url", hugeUrl), tau));
+			int cards = all(owner).size();
+			run(WebGateway.FETCH_OP, Maps.of("url", hugeUrl), tau);
+			assertTrue(b.got("late-huge-" + owner.hashCode()), "sent on the retry");
+			assertEquals(cards, all(owner).size(), "no new card");
+		}
+	}
+
+	@Test
 	void blockAnsweredLateIsKeptAtOnceAndAllowOnceStaysOneRequest() throws Exception {
 		AString owner = owner("web-late-block");
 		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);

@@ -667,9 +667,10 @@ public final class WebGateway extends AAdapter {
 				if (!trustedSite) web.count(site, chars, false);
 				return;
 			}
-			reason = web.approved.remove(uri.toString()) ? null
-				: WebRules.mustAsk(true, uri, trustedSite, web.used.contains(site));
-			if (reason == null && !trustedSite) {
+			// An address the owner approved on its card goes through once, as it would had they answered in time.
+			boolean approved = web.approved.remove(uri.toString());
+			reason = approved ? null : WebRules.mustAsk(true, uri, trustedSite, web.used.contains(site));
+			if (reason == null && !trustedSite && !approved) {
 				Use u = web.use(site);
 				if (u.sinceAllowed + chars > ADDRESS_ALLOWANCE) {
 					reason = PAST_ALLOWANCE.formatted(number(ADDRESS_ALLOWANCE), number(u.sent));
