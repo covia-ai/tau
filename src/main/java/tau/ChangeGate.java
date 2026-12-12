@@ -228,6 +228,11 @@ final class ChangeGate {
 		if (CVMBool.TRUE.equals(RT.getIn(input, "overwrite"))) return Change.OVERWRITE;
 		// A stored key replaced is an overwrite; secrets have no read, so their names are listed.
 		if (op.contains("/secret/") && name.equals("set")) {
+			// Connections and an Unrestricted agent never coexist, whoever stores the key (UnrestrictedGuard).
+			if (UnrestrictedGuard.connectionKey(str(RT.getIn(input, "name")))) {
+				String refused = UnrestrictedGuard.connectRefusal(engine, owner);
+				if (refused != null) throw new AuthException(refused + " Nothing was changed.");
+			}
 			if (secretExists(op, input, owner)) return Change.OVERWRITE;
 			return (connects(str(RT.getIn(input, "name"))) != null) ? Change.CONNECT : Change.NEW;
 		}

@@ -75,4 +75,20 @@ class ChangeGateOwnNotesTest {
 		assertEquals(ChangeGate.Change.NEW, change("v/ops/secret/set", Maps.of("name", "MY_OWN_NOTE_KEY", "value", "x")),
 			"a key no platform binds is still stored without asking");
 	}
+
+	@Test
+	void noConnectionKeyIsStoredBesideAnUnrestrictedAgent() throws Exception {
+		String owner = shared.venue().did() + ":u:gate-wide-keys";
+		convex.core.data.AString o = convex.core.data.Strings.create(owner);
+		shared.venue().engine().getVenueState().users().ensure(owner);
+		shared.venue().engine().jobs().invokeInternal("v/ops/agent/create",
+			Maps.of("agentId", "Wide", "config", Maps.of("caps", covia.venue.Config.UNRESTRICTED)),
+			shared.venue().engine().context(o, o)).get(20, java.util.concurrent.TimeUnit.SECONDS);
+		ChangeGate gate = new ChangeGate(shared.venue().engine());
+		org.junit.jupiter.api.Assertions.assertThrows(covia.exception.AuthException.class,
+			() -> gate.change("v/ops/secret/set", Maps.of("name", "GITHUB_TOKEN", "value", "x"), owner),
+			"an agent's key for a platform is refused while an Unrestricted agent exists");
+		assertEquals(ChangeGate.Change.NEW, gate.change("v/ops/secret/set", Maps.of("name", "MY_NOTE_KEY", "value", "x"), owner),
+			"a key of no connection is stored as before");
+	}
 }

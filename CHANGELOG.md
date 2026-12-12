@@ -93,6 +93,13 @@ the design; the docs say how things are, this file says what changed. Add to
 - Deletes, overwrites and giving an agent permissions ask the owner first;
   new main assistants are scoped ([IDENTITY.md](docs/IDENTITY.md)).
 - Wide permissions can't be given through the gods.
+- No connection's key is stored while an Unrestricted agent exists, by an
+  agent's own `secret:set` or a god's sudo, as the owner's screens already
+  refused ([CONNECTIONS.md](docs/CONNECTIONS.md)).
+- Removing an MCP server, or switching one of its tools off, while a Test,
+  a token replacement or a sign-in is probing it now stands: the probe no
+  longer saves its earlier copy over the change
+  ([CONNECTIONS.md](docs/CONNECTIONS.md#mcp-servers)).
 - An agent storing a new key under a platform's name (one Tau binds at
   launch, such as `TELEGRAM_BOT_TOKEN`) now asks the owner first, naming the
   platform it would connect ([CONNECTIONS.md](docs/CONNECTIONS.md)).

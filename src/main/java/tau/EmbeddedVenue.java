@@ -232,8 +232,13 @@ public final class EmbeddedVenue implements AutoCloseable {
 	 * knowledge lives here. Empty before the user exists.
 	 */
 	public java.util.List<String> agents(String userDID) {
+		return agents(engine(), userDID);
+	}
+
+	/** As {@link #agents(String)}, on {@code engine}: for Tau's own adapters. */
+	static java.util.List<String> agents(Engine engine, String userDID) {
 		try {
-			covia.adapter.AgentAdapter adapter = (covia.adapter.AgentAdapter) engine().getAdapter("agent");
+			covia.adapter.AgentAdapter adapter = (covia.adapter.AgentAdapter) engine.getAdapter("agent");
 			if (adapter == null) return java.util.List.of();
 			ACell out = adapter.listAgents(RequestContext.of(Strings.create(userDID)), false, false);
 			java.util.List<String> ids = new java.util.ArrayList<>();

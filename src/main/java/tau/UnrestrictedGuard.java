@@ -91,10 +91,15 @@ public final class UnrestrictedGuard {
 
 	/** The ids of {@code did}'s agents whose caps let them do everything the owner can. */
 	public static List<String> unrestrictedAgents(EmbeddedVenue v, String did) {
+		return (v == null) ? new ArrayList<>() : unrestrictedAgents(v.engine(), did);
+	}
+
+	/** As {@link #unrestrictedAgents(EmbeddedVenue, String)}, on {@code engine}: for Tau's own adapters. */
+	public static List<String> unrestrictedAgents(covia.venue.Engine engine, String did) {
 		List<String> out = new ArrayList<>();
-		if (v == null || did == null) return out;
-		for (String id : v.agents(did)) {
-			ACell record = v.agentRecord(did, id);
+		if (engine == null || did == null) return out;
+		for (String id : EmbeddedVenue.agents(engine, did)) {
+			ACell record = EmbeddedVenue.agentRecord(engine, did, id);
 			if (record == null) continue;
 			ACell caps = RT.getIn(record, "config", "caps");
 			// Covia keeps Unrestricted as no caps entry.
@@ -105,8 +110,23 @@ public final class UnrestrictedGuard {
 
 	/** Why nothing may be connected for {@code did} now, naming the Unrestricted agents, or null when there are none. */
 	public static String connectRefusal(EmbeddedVenue v, String did) {
-		List<String> wide = unrestrictedAgents(v, did);
+		return (v == null) ? null : connectRefusal(v.engine(), did);
+	}
+
+	/** As {@link #connectRefusal(EmbeddedVenue, String)}, on {@code engine}: for Tau's own adapters. */
+	public static String connectRefusal(covia.venue.Engine engine, String did) {
+		List<String> wide = unrestrictedAgents(engine, did);
 		return wide.isEmpty() ? null : CONNECT_REFUSAL + String.join(", ", wide) + ".";
+	}
+
+	/**
+	 * Whether a secret of this name connects something an Unrestricted agent
+	 * could use anywhere: a catalogue platform's key, or Moltbook's. Storing
+	 * one, by any route, is refused while such an agent exists.
+	 */
+	public static boolean connectionKey(String name) {
+		if (name == null) return false;
+		return Moltbook.KEY_SECRET.equals(name) || tau.connections.Catalogue.get().bySecret(name) != null;
 	}
 
 	/**

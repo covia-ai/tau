@@ -270,6 +270,23 @@ class OdinTest {
 	}
 
 	@Test
+	void odinStoresNoPlatformKeyBesideAnUnrestrictedAgent() throws Exception {
+		// Connections and an Unrestricted agent never coexist: the owner's screens refuse it, and so does sudo.
+		AString user = Strings.create(venue.did() + ":u:odin-wide-keys");
+		venue.engine().getVenueState().users().ensure(user.toString());
+		venue.engine().jobs().invokeInternal("v/ops/agent/create",
+			Maps.of("agentId", "Wide", "config", Maps.of("caps", covia.venue.Config.UNRESTRICTED)),
+			venue.engine().context(user, user)).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		assertTrue(UnrestrictedGuard.unrestrictedAgents(venue, user.toString()).contains("Wide"), "an Unrestricted agent exists");
+		assertThrows(Exception.class, () -> asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/secret/set",
+			"input", Maps.of("name", "GITHUB_TOKEN", "value", "ghp_test_only_wide"), "user", user)),
+			"a platform's key is refused while an Unrestricted agent exists");
+		assertFalse(UnrestrictedGuard.exposed(venue, user.toString()).contains("GitHub"), "and nothing was stored");
+		asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/secret/set",
+			"input", Maps.of("name", "MY_NOTE_KEY", "value", "x"), "user", user));
+	}
+
+	@Test
 	void odinCannotAnswerHisOwnApproval() throws Exception {
 		AString asked = Strings.create(venue.did() + ":u:odin-self-answer");
 		Job waiting = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/user/create", "input", Maps.of("did", asked)));
