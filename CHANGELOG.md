@@ -55,6 +55,10 @@ the design; the docs say how things are, this file says what changed. Add to
 - A tool you switched off on an MCP server stays off even when one refresh
   doesn't list it; before, it came back on at its default when it reappeared
   ([CONNECTIONS.md](docs/CONNECTIONS.md#mcp-servers)).
+- The Confluence, Jira, Zendesk, Shopify, Cloudflare and Trello skills name
+  the bare site as the base and their paths from its root, so an agent no
+  longer builds addresses such as `/wiki/wiki/…`
+  ([CONNECTIONS.md](docs/CONNECTIONS.md#platforms)).
 - MCP tokens and sign-ins are sealed in the MCP servers adapter's own state
   under a key derived for it alone, moved there once from the vault
   ([SECURITY.md](docs/SECURITY.md)).
