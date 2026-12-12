@@ -156,7 +156,8 @@ the results point to. Otherwise it is a GET to the search address, as a
 page is. Redirects are
 followed one at a time, up to five, and each is checked again as below. A page
 is read for at most 20 seconds and 1 MB by default (4 MB at most), HTML comes
-back as readable text with its links written out, and every result is labelled
+back as readable text with its links written out (read in one pass, so a page
+of tags that never close takes no longer than any other), and every result is labelled
 as outside content to be read, not obeyed. Only http and https addresses with
 no user name or password are opened, and the venue's address policy refuses
 this computer and the local network, for every hop. The venue's resolver holds

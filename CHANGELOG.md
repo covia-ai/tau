@@ -93,6 +93,10 @@ the design; the docs say how things are, this file says what changed. Add to
   address the card was about through when the agent tries again; a long or
   encoded address no longer raises the same card in a loop
   ([SKILLS.md](docs/SKILLS.md#reading-the-web)).
+- Pages and feeds are turned into text in one pass, so a page made of
+  opening tags that never close (megabytes of `<svg `) no longer holds a
+  processor for minutes after it was read; a normal page reads exactly as
+  before (`WebPages`; [SKILLS.md](docs/SKILLS.md#reading-the-web)).
 
 ### Privacy
 
