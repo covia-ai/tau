@@ -206,7 +206,7 @@ public final class RecordScreen extends JPanel {
 		left.setIcon(tau.ui.components.Lucide.icon("globe", 14, Theme::muted));
 		left.setIconTextGap(6);
 		left.setToolTipText("Show only the steps that sent something off this computer: model calls, web and API calls, "
-			+ "tool servers, Claude Code, remote agents and messages");
+			+ "tool servers, Claude Code, remote agents, and messages");
 		left.addActionListener(e -> leftChanged());
 		JPanel leftHolder = new JPanel(new BorderLayout());
 		leftHolder.setOpaque(false);

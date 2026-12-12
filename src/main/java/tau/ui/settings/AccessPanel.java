@@ -407,7 +407,7 @@ public final class AccessPanel extends SettingsPage {
 		connectForm.add(connectName, "wmax 400");
 		connectForm.add(new JLabel());
 		connectForm.add(nameCheck, "wmin 0, wmax 400");
-		connectName.setToolTipText("Lower-case letters, digits and hyphens. What the tool does is shown under this name.");
+		connectName.setToolTipText("Lower-case letters, digits, and hyphens. What the tool does is shown under this name.");
 		connectName.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
 			public void insertUpdate(javax.swing.event.DocumentEvent e) { typed(); }
 			public void removeUpdate(javax.swing.event.DocumentEvent e) { typed(); }
@@ -436,7 +436,7 @@ public final class AccessPanel extends SettingsPage {
 	/** Why {@code name} won't do as a new token's name, or null when it will. */
 	String nameProblem(String name) {
 		if (name.isEmpty()) return "Give it a name, such as claude-code.";
-		if (!name.matches(NAME_PATTERN)) return "Lower-case letters, digits and hyphens only, up to 64.";
+		if (!name.matches(NAME_PATTERN)) return "Lower-case letters, digits, and hyphens only, up to 64.";
 		if (listed.contains(name)) return "A token already has this name: choose another, or revoke that one first.";
 		return null;
 	}

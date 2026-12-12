@@ -99,7 +99,7 @@ is: its mark, name and run state, its permissions as a chip (*Scoped* in
 green, *Unrestricted* in amber) with a *Change permissions* button, and its
 model. Then what it may do, with the buttons that change it. Everything
 technical (Id, Agent ID, owner, operation, tasks, timeline, the system
-prompt, what is in every turn, always-on tools, skill libraries and the raw
+prompt, what is in every turn, always-on tools, skill libraries, and the raw
 summary) is kept under a *Details* fold; *Unavailable* stays in view, in
 red, whenever it has entries. In a chat, the agent's name in the header and
 the info button beside it open this page, as Cmd-I (Ctrl-I) does.
