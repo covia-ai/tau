@@ -86,6 +86,9 @@ the design; the docs say how things are, this file says what changed. Add to
   use, and the sites each chat was allowed, with *Forget*. Changes run as the
   owner's own job with a one-time ticket.
 - The address the reader reaches is the one it checked, for every redirect.
+- A web card closed without an answer (declined, withdrawn, expired) no
+  longer blocks the request: only *Block* blocks, and the same request asks
+  again with a new card ([SKILLS.md](docs/SKILLS.md#reading-the-web)).
 
 ### Privacy
 

@@ -553,6 +553,56 @@ class WebGatewayTest {
 	}
 
 	@Test
+	void aCardClosedWithoutAnAnswerBlocksNothing() throws Exception {
+		AString owner = owner("web-unanswered");
+		WebGateway web = venue.engine().findAdapter(WebGateway.class);
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		Venue client = venue.clientAs(owner.toString());
+		String url = b.origin() + "unanswered-" + owner.hashCode();
+		java.util.concurrent.CountDownLatch[] dealt = { new java.util.concurrent.CountDownLatch(1) };
+		web.afterAnswer = () -> dealt[0].countDown();
+		try {
+			// Closed as the request waits on it (or just after it gave up).
+			List<String> before = all(owner).stream().map(Inbox.Request::id).toList();
+			CompletableFuture<Void> closer = CompletableFuture.runAsync(() -> {
+				long until = System.currentTimeMillis() + 10_000;
+				while (System.currentTimeMillis() < until) {
+					for (Inbox.Request r : all(owner)) {
+						if (r.open() && !before.contains(r.id())) {
+							try {
+								Inbox.reject(client, r.id(), "not now");
+							} catch (Exception e) {
+								throw new RuntimeException(e);
+							}
+							return;
+						}
+					}
+					Thread.onSpinWait();
+				}
+				throw new AssertionError("no card was raised");
+			});
+			String refusal = attempt(() -> run(WebGateway.FETCH_OP, Maps.of("url", url), tau));
+			closer.get(15, TimeUnit.SECONDS);
+			assertTrue(dealt[0].await(10, TimeUnit.SECONDS), "the close was taken");
+			assertFalse(refusal.contains("blocked"), refusal);
+			// Closed after the request gave up waiting: nothing recorded, and the closed card isn't waited on again.
+			dealt[0] = new java.util.concurrent.CountDownLatch(1);
+			refusal = attempt(() -> run(WebGateway.FETCH_OP, Maps.of("url", url), tau));
+			assertTrue(refusal.startsWith(WAITING_PREFIX), "a new card, waited on: " + refusal);
+			Inbox.reject(client, card(owner).id(), "not now");
+			assertTrue(dealt[0].await(10, TimeUnit.SECONDS), "the close was taken");
+		} finally {
+			web.afterAnswer = () -> { };
+		}
+		// Neither close blocked it: the same address raises a new card, which the owner can answer.
+		int cards = all(owner).size();
+		answering(owner, WebGateway.ONCE, () -> run(WebGateway.FETCH_OP, Maps.of("url", url), tau));
+		assertEquals(cards + 1, all(owner).size(), "a new card");
+		assertTrue(b.got("GET /unanswered-" + owner.hashCode()));
+	}
+
+	@Test
 	void aClosedChatOrAnAnswerInTimeIsNotCarriedOn() throws Exception {
 		AString owner = owner("web-late-closed");
 		WebGateway web = venue.engine().findAdapter(WebGateway.class);

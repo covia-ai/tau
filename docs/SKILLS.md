@@ -246,7 +246,9 @@ The card shows the full address or the search words in monospace, with any
 hidden character written out, and offers **Allow once**, **Allow this site for
 this chat** (for a page) and **Block**. Allow once covers that one request;
 Allow this site adds the site to the chat until the chat is closed or Tau
-restarts; a blocked request stays blocked in that chat. An answer given after
+restarts; a blocked request stays blocked in that chat. Only *Block*
+blocks: a card closed without an answer (declined, withdrawn, expired)
+records nothing, and the same request made again raises a new card. An answer given after
 the agent's call has stopped waiting is kept at once: *Allow this site*
 adds the site, *Block* blocks the request, and *Allow once* stays for the
 same request made again. Tau then carries that chat on with one line in the
