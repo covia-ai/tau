@@ -199,6 +199,61 @@ class OdinTest {
 	}
 
 	@Test
+	void odinsCardShowsAllThatWouldBeAdded() throws Exception {
+		// A sign-in key rides along with a new user only from the owner's own screens.
+		AString keyed = Strings.create(venue.did() + ":u:odin-keyed");
+		Job withKey = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/user/create",
+			"input", Maps.of("username", "odin-keyed", "authenticationKeys", Vectors.of("z6MkOdinKeyedTestKey"))));
+		refusedAtOnce(withKey, "a user with a sign-in key is refused before any card");
+		assertNull(venue.engine().getVenueState().users().user(keyed), "no user");
+
+		// A field Covia ignores could put a harmless name on the card over the real one.
+		Job decoy = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/user/create",
+			"input", Maps.of("username", "odin-decoy-real", "name", "odin-decoy-shown")));
+		refusedAtOnce(decoy, "an input Covia does not read is refused before any card");
+		assertNull(venue.engine().getVenueState().users().user(Strings.create(venue.did() + ":u:odin-decoy-real")));
+
+		// A grant passing on proofs it carries is not one the owner can judge from the card.
+		Job proved = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/ucan/issue", "input", Maps.of(
+			"aud", "did:key:odin-prf", "att", Vectors.of(Maps.of("with", "w/x", "can", "crud/read")),
+			"prf", Vectors.of("not.a.jwt"))));
+		refusedAtOnce(proved, "a grant with prf is refused before any card");
+
+		// The card shows the user by name only under this venue; any other DID in full.
+		Job named = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/user/create",
+			"input", Maps.of("username", "odin-by-name")));
+		Inbox.answer(venue.operator(), card("odin-by-name").id(), new Inbox.Answer(Map.of("ok", false), Map.of(), List.of(), null));
+		assertThrows(Exception.class, () -> named.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "declined");
+		String foreign = "did:web:elsewhere.example:u:odin-foreign";
+		Job abroad = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/user/create", "input", Maps.of("did", foreign)));
+		Inbox.answer(venue.operator(), card(foreign).id(), new Inbox.Answer(Map.of("ok", false), Map.of(), List.of(), null));
+		assertThrows(Exception.class, () -> abroad.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "declined");
+	}
+
+	@Test
+	void odinsSudoRegistersNoOne() throws Exception {
+		AString stranger = Strings.create(venue.did() + ":u:odin-sudo-stranger");
+		assertThrows(Exception.class, () -> asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/agent/create",
+			"input", Maps.of("agentId", "Stray", "config", Maps.of("caps", Vectors.of(Maps.of("with", "w/", "can", "*")))),
+			"user", stranger)), "sudo reaches only a registered user");
+		assertNull(venue.engine().getVenueState().users().user(stranger), "and registers no one");
+		assertNull(venue.agentRecord(stranger.toString(), "Stray"), "nor makes them an assistant");
+	}
+
+	@Test
+	void odinCannotAnswerHisOwnApproval() throws Exception {
+		AString asked = Strings.create(venue.did() + ":u:odin-self-answer");
+		Job waiting = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/user/create", "input", Maps.of("did", asked)));
+		Inbox.Request card = card("odin-self-answer");
+		assertThrows(Exception.class, () -> asOdin("v/ops/hitl/respond", Maps.of("id", card.id(),
+			"response", Maps.of("ok", true))), "the owner answers, never Odin");
+		assertFalse(waiting.isComplete(), "still waiting on the owner");
+		assertNull(venue.engine().getVenueState().users().user(asked), "no user");
+		Inbox.answer(venue.operator(), card.id(), new Inbox.Answer(Map.of("ok", false), Map.of(), List.of(), null));
+		assertThrows(Exception.class, () -> waiting.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "declined");
+	}
+
+	@Test
 	void onlyOdinsBridgeRunsWhatWidensAccess() {
 		for (God god : Gods.ALL) {
 			if (god == Odin.GOD) continue;
@@ -370,6 +425,13 @@ class OdinTest {
 		assertTrue(Inbox.parse(venue.inbox(venue.did()), venue.did()).stream()
 			.noneMatch(r -> id.equals(r.id()) && r.open()), "and the request is no longer open in the Inbox");
 		assertThrows(Exception.class, () -> asOdin(Odin.OP_RUN, withdraw), "nor can it be withdrawn twice");
+	}
+
+	/** The job failed (not still waiting on a card) and raised none. */
+	private static void refusedAtOnce(Job job, String why) {
+		assertThrows(java.util.concurrent.ExecutionException.class,
+			() -> job.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), why);
+		assertTrue(job.isFinished(), why);
 	}
 
 	private static ACell run(Venue client, String op, AMap<AString, ACell> input) throws Exception {

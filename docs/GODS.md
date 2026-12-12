@@ -119,7 +119,8 @@ Without a user it runs one of the god's venue operations: for Thor and Eir,
 a change Odin must hear of (below); for Odin, what needs a check Covia does
 not make or would need a cap far wider than the act ([ODIN.md](ODIN.md)).
 What a god's caps let it do itself, its bridge does not lend. With a user,
-one of this venue's own, it runs one of the god's namespace operations
+one of this venue's own that the venue has registered (an unregistered or
+deleted one is refused, so sudo never brings a principal into being), it runs one of the god's namespace operations
 inside that user's namespace on their behalf through Covia's `user:sudo`. A
 per-call delegation lets the god enter as that user, with the user's whole
 authority. The bridge's operation allowlist bounds what it may run there;
