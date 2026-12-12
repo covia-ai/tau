@@ -52,8 +52,8 @@ owner may ask her too.
 ## What she can repair
 
 Inside any of this venue's users' namespaces she can read what a diagnosis
-needs — agents, their sessions and context, skills, workspace data, secret
-names, schedules — and repair agents (re-apply or change a configuration,
+needs (agents, their sessions and context, skills, workspace data, secret
+names, schedules, Inbox requests, and connected accounts' status) and repair agents (re-apply or change a configuration,
 resume, reload context, compact or delete a conversation, cancel a task,
 stop one, bring one Tau made onto its current setup), skills (import,
 write, delete) and workspace data. Under her own caps she reads the venue's

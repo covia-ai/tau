@@ -82,8 +82,8 @@ whether it is stopped and why, and its token and when it ends.
 - **suspend** it, which stops it acting;
 - **resume** it, only when a fault stopped it: a stop by Thor, the owner or
   himself stays ([GODS.md](GODS.md#deliberate-stops));
-- **extend** its token on the same key, so the remote agent needs nothing
-  new;
+- **extend** its token on the same key, to 1 to 90 days from now (30 by
+  default), so the remote agent needs nothing new;
 - **refresh** its tools to what envoys are given now, keeping its reach;
 - **end** it: revoke its token, then delete the envoy, its conversations and
   Tau's record of it.

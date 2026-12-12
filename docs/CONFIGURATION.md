@@ -21,6 +21,7 @@ hand-edited file and its comments stay intact.
 | Path | What it is |
 |---|---|
 | `~/.tau/config.json` | Settings (JSON5 — comments allowed). Hand-edited. |
+| `~/.tau/prefs.properties` | Choices that act before the store opens or belong to this computer: the look, the window, startup and the tray ([below](#theme)); written by Tau, safe to delete. |
 | `~/.tau/file-roots.json` | Folder access overrides saved from the Files screen; applied over configured roots at once and at each launch. |
 | `~/.tau/trusted-sites.json` | Trusted sites added or removed on *Settings → Connections → Web reading*; applied over `config.json`'s list at once and at each launch. |
 | `~/.tau/venue.etch` | The encrypted lattice store: conversations, memory, skills, agent state and personal drives. |
@@ -29,12 +30,22 @@ hand-edited file and its comments stay intact.
 | `~/.tau/vault.salt` | The non-secret salt for passphrase hardening. |
 | `~/.tau/identity.enc` | The AES-GCM-encrypted Ed25519 identity seed. |
 | `~/.tau/keys.enc` | Normally absent. Provider keys an older install kept here are moved into the venue's encrypted secret stores at launch, and the file deleted. |
+| `~/.tau/identity.json` | Normally absent. The name an older install kept here is moved into the venue store at launch, and the file deleted. |
 | `~/.tau/unlock.passphrase` | Optional remembered passphrase, stored as plaintext after explicit opt-in; exclude it from ordinary vault backups. |
 | `~/.tau/tool-token.json` | Optional: while Tau runs, a login as you for local tools, renewed hourly, after explicit opt-in ([From Claude Code](#from-claude-code)). |
 | `~/.tau/operator-token.json` | Optional: while Tau runs, a venue operator login for local tools, renewed hourly, after its own explicit opt-in ([From Claude Code](#from-claude-code)). |
 | `~/.tau/files/` | Tau-managed local files; exposed to the assistant as the confined writable `files` root. |
 | `~/.tau/code/` | Source checkouts the assistant works on, as the writable `code` root; `code/tau` is Tau's own source, a [Claude Code](#claude-code) project by default. The self-improvement loop keeps `last-good.jar` and `.covia-installed` beside it ([SELF_IMPROVEMENT.md](SELF_IMPROVEMENT.md)). |
-| `~/.tau/logs/` | Plaintext rolling logs; exposed to the assistant as the server-enforced read-only `logs` root. |
+| `~/.tau/logs/` | Plaintext rolling logs (`tau.log`, `audit.log` and `access.log`, each rolled daily); exposed to the assistant as the server-enforced read-only `logs` root. |
+| `~/.tau/skills/` | Optional: skill folders with a `SKILL.md`, or single `.md` files, imported into the assistant's own skills at start ([SKILLS.md](SKILLS.md)). |
+| `~/.tau/themes/` | Optional: extra `.theme.json` files for *Settings → Theme* ([`theme`](#theme)). |
+| `~/.tau/backups/` | Snapshots of the store, taken before a new build first opens it and by *Back up now*; the last five are kept ([SECURITY.md](SECURITY.md#backups)). |
+| `~/.tau/last-build` | The build that last opened the store, so the next new build knows to take a snapshot first. |
+| `~/.tau/mcp-startup.lock` | Coordinates [stdio MCP bridges](#from-a-stdio-mcp-client) starting Tau; holds no credentials. |
+
+A folder given to `--self-test` holds a data directory of its own, with
+`.tau-self-test` marking it as the self-test's and `self-test-report.txt`
+([LAUNCH.md](LAUNCH.md#self-test)); it is never `~/.tau`.
 | `~/.tau/run/` | The copy of the jar a relaunch started from another build ([LAUNCH.md](LAUNCH.md#relaunch)); earlier copies go at the next relaunch. |
 | `~/.tau/character/` | Optional: the τ character's art pack, put there by Settings → Theme → Add character pack… and used when nothing else names one ([CHARACTER.md](CHARACTER.md)). Deleting it brings the τ glyph back. |
 | `~/.tau/cache/speech/` | The speech models and engine libraries [voice typing](#voice-typing) and [reading aloud](#reading-replies-aloud) download once you agree; safe to delete. |
@@ -106,6 +117,14 @@ Developer ID certificate, notarised and stapled (`MACOS_CERTIFICATE_P12`,
 installers are built unsigned, and the systems warn on first launch, as
 they are from every run that isn't on a `v*` tag.
 
+A `v*` tag's run also gathers every installer, the jar as
+`tau-<version>.jar` and one `SHA256SUMS.txt` into a draft GitHub release,
+titled *Tau by Covia* and the version, which a maintainer publishes
+([ARCHITECTURE.md](ARCHITECTURE.md#packaging)). To check a download, run
+`shasum -a 256 -c SHA256SUMS.txt --ignore-missing` on macOS or
+`sha256sum -c SHA256SUMS.txt --ignore-missing` on Linux in the folder
+holding both.
+
 ## Selecting an existing installation
 
 Tau defaults to `~/.tau`, `code/tau`, `target/tau.jar` and agent id `Tau`.
@@ -160,7 +179,8 @@ FlatLaf's, the IntelliJ theme pack (Dracula, Nord, One Dark, Solarized, …) and
 any `.theme.json` in the same format you drop into `themes/` beside this file
 (*Open themes folder* on that page; restart to pick new files up), so each
 mode keeps its own theme and the switch flips between them; on Tau's and
-FlatLaf's own themes there is an accent colour too. Choices apply at once and
+FlatLaf's own themes there is an accent colour too (Tau's own, the default, or
+Sky, Teal, Leaf, Amber, Rose, or *Custom…*). Choices apply at once and
 are remembered in `prefs.properties` (`ui.mode`, which may also be `system`
 to follow the operating system's dark or light setting, `ui.theme.dark`,
 `ui.theme.light`, and `ui.accent` as `#RRGGBB`), which then take precedence
@@ -191,6 +211,18 @@ the menu bar, with its shortcut. On macOS the system's application menu, named
 Tau, holds About, Settings… (⌘,) and Quit (⌘Q), so there is no second Tau
 menu; Lock and Hide to tray sit at the foot of File, Hide to tray without ⌘H,
 which the system's Hide owns.
+
+The rest of `prefs.properties` is written by Tau as you choose: `ui.homeSteps`
+(`shown` shows the steps from Home in every chat, *View → Steps from Home*),
+`ui.reveal.<name>` (which folding panels, such as the Jobs timeline, were left
+open), `tray.keepOpen`, `startup.takeOver`, `startup.unlock` and
+`startup.atSignIn` (*Settings → General → System tray* and *Startup*;
+[LAUNCH.md](LAUNCH.md#startup)), and `plan.linked` and `plan.status`
+([`plan`](#plan)). Other choices made in Settings, such as *Send to the tray
+when minimised*, *Read replies aloud*, *Send when I pause* and the kept logins
+for local tools, are kept in the venue store instead
+([APP_STATE.md](APP_STATE.md)); an older install's copies of them in
+`prefs.properties` are moved there at launch.
 
 ### `repairStore`
 
@@ -253,7 +285,7 @@ Startup can submit separate work for the gods ([LAUNCH.md](LAUNCH.md#the-startup
 |---|---|
 | `agentId` | The agent's id under your namespace — `<venueDID>:u:<name>/g/<agentId>`. Fresh and implicit defaults are described in [Agent identity](IDENTITY.md#agent-identity). |
 | `operation` | The transition operation driving each turn. Default `v/ops/llmagent/chat`. |
-| `llmOperation` | The model operation. Default `v/models/anthropic/claude-sonnet-5-5`. OpenRouter and Ollama serve more models than the venue catalogues: `v/models/openrouter/<vendor>/<model>` or `v/models/ollama/<model>` names any of them, and one the catalogue lacks runs through the provider's own operation with that model. |
+| `llmOperation` | The model operation. Default `v/models/anthropic/claude-sonnet-5-5`. A model saved under *Settings → Models* is kept in the venue store and takes precedence over this key. OpenRouter and Ollama serve more models than the venue catalogues: `v/models/openrouter/<vendor>/<model>` or `v/models/ollama/<model>` names any of them, and one the catalogue lacks runs through the provider's own operation with that model. |
 | `systemPrompt` | The assistant's identity, role and tone; absent, the default persona under the name the app shows for the assistant, not its `agentId`. Dynamic owner/model context comes from Tau's read-only context operation; task detail belongs in on-demand skills. |
 
 A reply has no time limit. A turn takes as long as its model and tool calls
@@ -278,7 +310,7 @@ no call until you start a sign-up.
 | `enabled` | Whether Settings → Plan, the picker's included entry, and refusal cards exist. Default `false`. |
 | `url` | The plan service, for its signed calls and the included-model route. Default `https://plan.covia.ai`. |
 | `siteUrl` | The site. Every page Tau opens for the plan, other than the sign-up page and the billing page the service hands back, is a `{siteUrl}/app/...` link (`plan`, `upgrade`, `account`, `plan-data`). Default `https://tau.covia.ai`. |
-| `name` | The plan's name as shown before the service is reached. |
+| `name` | The plan's name as shown before the service is reached. Default `Tau Plus`. |
 
 How it works:
 
@@ -432,7 +464,10 @@ unasked. Why it waits for a start is in [LAUNCH.md](LAUNCH.md#compacting-the-sto
 
 The same section lists the files kept from earlier repairs, when there are
 any, and *Remove kept files…* deletes them after asking; keep them if
-anything has seemed missing since a repair.
+anything has seemed missing since a repair. *Back up now* copies the store,
+and what opening it needs, into a snapshot under `backups/` and says where;
+the passphrase and access tokens are never copied
+([SECURITY.md](SECURITY.md#backups)).
 
 Odin can do both for the owner's assistants through `brightside:storage`
 ([ODIN.md](ODIN.md)); his judgement puts anything hard to undo, such as
@@ -1021,10 +1056,16 @@ schedule instead.
 *Jobs* (in the sidebar, and in Settings) lists everything that has run or is running for the acting
 principal: chats, agent tasks, scheduled runs, tool calls that were kept,
 anything run through the venue. The newest are first. Filter by how a job
-stands (all, or one of active, waiting for you, failed, completed and
-cancelled), by who started it (you, your agents, or others acting for you, such as
-the gods) and by when (today, this week, all time). A scheduled run counts as
-whoever scheduled it. How the page works is in [JOBS.md](JOBS.md).
+stands (all statuses, or one of active, waiting on you, failed, timed out,
+completed and cancelled), by who started it (anyone, you, your agents, or
+others acting for you, such as the gods) and by when (today, this week, the
+default, or all time). A scheduled run counts as whoever scheduled it.
+
+Above the list, *Show timeline* opens a timeline that draws the jobs as
+bars in lanes: one for each agent, then you, then everyone else, across the
+last hour, the last two hours, today, or just the span the jobs shown take
+(*Fit*). Clicking a bar selects its job in the list, and the timeline stays
+open or closed as you left it. How the page works is in [JOBS.md](JOBS.md).
 
 Each row shows the job's status, what it was for, what it ran, who started it,
 when, and for how long. Select one to act on it from the bar below the list,
@@ -1073,6 +1114,7 @@ check that none survives.
 |---|---|
 | `ANTHROPIC_API_KEY` | Key for the default model operation. |
 | `TAU_NO_TRAY=1` | Skip the system tray; closing the window quits. |
+| `OLLAMA_BASE_URL` | Where Ollama answers, when `venue.adapters.langchain.ollamaUrl` does not say; without either, Ollama's default on this computer ([PRIVACY-ON-YOUR-MACHINE.md](PRIVACY-ON-YOUR-MACHINE.md)). |
 | `TAU_MCP_TOKEN` | A named token's key for the `--mcp-stdio` bridge, which then sends it instead of the local login in `tool-token.json` (what *Connect a tool* writes for stdio clients); also an optional home for the token a `.mcp.json` can reference as `${TAU_MCP_TOKEN}` instead of embedding it. |
 | `TAU_CHARACTER_DIR` | The directory holding the character's art pack (or the system property `tau.character.dir`); without one, the pack in `<data folder>/character/` (which Settings → Theme → Add character pack… fills), and without that the τ glyph stands in. See [CHARACTER.md](CHARACTER.md). |
 

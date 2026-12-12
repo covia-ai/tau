@@ -37,9 +37,9 @@ agents and seeing in the Record what left this computer.
   from `~/.tau/skills/` at launch.
 - Offers voice typing, reading aloud, and connections to the tools you use
   (GitHub, Slack, Linear, Notion, Jira and more), Discord and Claude Code.
-- Brings requests for decisions to an Inbox. Four specialist agents handle
-  administration, security reports, treasury requests and repairs
-  ([the gods](docs/GODS.md)).
+- Brings requests for decisions to an Inbox. Five specialist agents handle
+  administration, security reports, treasury requests, repairs and remote
+  agents' envoys ([the gods](docs/GODS.md)).
 - Exposes HTTP and MCP interfaces, authenticated and bound to loopback by
   default, for other tools on your computer. A2A is not configured in Tau
   yet.
@@ -69,9 +69,7 @@ Ideas and disagreement are welcome in issues.
 
 ## Try it
 
-You need **Java 25+** and **Maven 3.9+**. When `covia.version` in `pom.xml` is
-a SNAPSHOT, install Covia first, as *Building against a local Covia checkout*
-below describes.
+You need **Java 25+** and **Maven 3.9+**.
 
 ```bash
 git clone https://github.com/covia-ai/tau.git
@@ -117,7 +115,7 @@ checksums. A `v*` tag also gathers them, with the jar and one
 
 Tau is a desktop app: phones and tablets (iOS, iPadOS, Android) are not a
 target, and there is no mobile build.
-They are unsigned until signing credentials are configured, so macOS and
+The installers are unsigned until signing credentials are configured, so macOS and
 Windows warn on first launch. Installing, upgrading or uninstalling never
 touches `~/.tau`.
 
@@ -158,14 +156,15 @@ desktop application. Skills are stored as data; the tools they expose may
 execute code or act on external services. Configuration is a JSON5 file with
 defaults for every key.
 
-- [docs/DESIGN.md](docs/DESIGN.md) — the product principles
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — the shape and the decisions behind it
-- [docs/SKILLS.md](docs/SKILLS.md) — how the assistant gets its abilities
-- [docs/GODS.md](docs/GODS.md) — the team of super-user agents
-- [docs/SECURITY.md](docs/SECURITY.md) — keys, recovery and what is encrypted
+- [docs/DESIGN.md](docs/DESIGN.md): the product principles
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the shape and the decisions behind it
+- [docs/SKILLS.md](docs/SKILLS.md): how the assistant gets its abilities
+- [docs/GODS.md](docs/GODS.md): the team of super-user agents
+- [docs/SECURITY.md](docs/SECURITY.md): keys, recovery and what is encrypted
 - [docs/PRIVACY-ON-YOUR-MACHINE.md](docs/PRIVACY-ON-YOUR-MACHINE.md): what stays here, what leaves, private agents
-- [docs/CONFIGURATION.md](docs/CONFIGURATION.md) — every file and setting, and reaching your agent from other tools
-- [docs/NETWORK.md](docs/NETWORK.md) — where this is going
+- [docs/CONFIGURATION.md](docs/CONFIGURATION.md): every file and setting, and reaching your agent from other tools
+- [docs/NETWORK.md](docs/NETWORK.md): where this is going
+- [AGENTS.md](AGENTS.md#where-the-detail-lives): the map of every doc
 
 ## Data and model choices
 
@@ -188,8 +187,11 @@ mvn package   # → target/tau.jar
 mvn verify    # also the process- and store-level integration tests
 ```
 
-CI builds and tests every push on Linux, runs the jar's self-test and scans
-the whole history for committed secrets (`.github/workflows/ci.yml`). Images
+CI runs one job on Linux for every push: it checks the images, the docs map
+and links (`scripts/check-docs.sh`) and the release script
+(`packaging/release-test.sh`), scans the whole history for committed secrets,
+then builds and tests with `mvn package` and runs the jar's self-test
+(`.github/workflows/ci.yml`). Images
 other than the app icon, the Lucide icons and the documentation screenshots
 fail CI until they are added to `packaging/allowed-images.txt`. A release or
 QA build, started by a version tag or by running the workflows by hand, also
@@ -200,12 +202,12 @@ known vulnerabilities (`.github/workflows/platforms.yml`) and builds the
 installers.
 
 Branch from `develop` and PR into it. [AGENTS.md](AGENTS.md) is the short
-guide for anyone — human or AI — working here; read it and
+guide for anyone, human or AI, working here; read it and
 [docs/DESIGN.md](docs/DESIGN.md) before a first PR. The `docs/` folder explains
 *why* things are the way they are.
 
 ## Licence
 
-Eclipse Public License 2.0 — see [LICENSE](LICENSE).
+Eclipse Public License 2.0: see [LICENSE](LICENSE).
 
 Built on the [Covia Grid](https://covia.ai) and [Convex](https://convex.world).

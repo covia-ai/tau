@@ -144,6 +144,13 @@ the design; the docs say how things are, this file says what changed. Add to
 ### Docs
 
 - The README says how to connect a coding agent (*Connect a tool…* on Settings → Access) and where Connections are, and that a new install's assistant is scoped, with overwrites, deletes and grants asking first (IDENTITY.md, CONNECTIONS.md).
+- The docs were checked against the launch build end to end:
+  - INBOX.md lists every Inbox card with its choices and how long it waits; ONBOARDING.md uses the screens' exact labels and no longer describes a raw-seed import or a change-passphrase screen, which do not exist.
+  - LAUNCH.md uses the exact tray and Settings labels and adds the launch exit codes and how updates arrive; IDENTITY.md lists everything the scoped set needs an extra grant for.
+  - CONFIGURATION.md lists every file in the data folder and every `prefs.properties` key, the Jobs timeline and the *Timed out* filter, and how to check a release download against `SHA256SUMS.txt`; JOBS.md gives the jobs operation's inputs and limits.
+  - SECURITY.md lists exactly what a backup copies (not `trusted-sites.json`) and how Odin's approval cards and a god's bridge are limited; PRIVACY-ON-YOUR-MACHINE.md adds connection tests, sign-ins, and speech downloads to what Tau itself sends.
+  - GODS.md gives the ask bridge's size, wait, and grant limits; TREASURY.md describes account custody, id and amount rules, ledger statuses, `pay`'s messages, and Settings → Treasury; HERMOD.md gives extend's range; NJORD.md says who asked comes from the verified From line.
+  - ROOMS.md gives the room operations and their limits; PEERS.md describes *Show examples*, the preview chip, and the map actions that work today; AGENTS.md and the README describe the single CI job and the release scripts.
 - `CHANGELOG.md` (this file), a table of Tau's own adapters in
   [ARCHITECTURE.md](docs/ARCHITECTURE.md), and `scripts/check-docs.sh`, which
   CI runs on every push: every doc mapped in `AGENTS.md` and the

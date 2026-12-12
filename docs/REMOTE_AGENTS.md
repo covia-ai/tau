@@ -75,7 +75,8 @@ change it, and it goes when the owner's account does.
 ## Renewing and ending
 
 An envoy's token expires. Making it, or giving it longer, schedules a reminder
-that tells Hermod a week before it ends, so he can ask the owner what to do.
+that tells Hermod a week before it ends (a quarter of its life before, for a
+token of under four weeks), so he can ask the owner what to do.
 `brightside:manage-envoy` changes an envoy and refuses anything Tau has not
 recorded as one, and `brightside:list-envoys` shows them with their records;
 both act entirely as their caller. Giving the token longer keeps its key, so
@@ -89,7 +90,7 @@ as gone until ending it clears the rest. A different reach means a new envoy.
 
 ## Reaching the venue
 
-The venue listens only on loopback. A remote agent on the owner's tailnet
+The venue listens only on loopback by default. A remote agent on the owner's tailnet
 reaches it through Tailscale on this computer
 ([CONFIGURATION.md](CONFIGURATION.md#from-another-computer-over-tailscale)).
 

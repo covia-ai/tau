@@ -51,7 +51,7 @@ only. Controls look like what they do (`Buttons`): an action inside the app
 button; one that removes or ends something (Remove…, Sign out…) has red text
 on its outline; only a link that leaves the app for a web page or a doc is
 underlined; and showing more of what is on screen (Show more, a breadcrumb)
-is quiet text in the accent. Pop-up text wraps no wider than 520 and is
+is quiet text in the accent. Pop-up text wraps no wider than 440 (`Dialogs`) and is
 narrowed a little when its last line would hold one word.
 
 ## Identity and first use
