@@ -279,7 +279,9 @@ the call's job as you ([JOBS.md](JOBS.md#actions)), the assistant goes on
 without its result, and the step then reads *Stopped*
 ([DESIGN.md](DESIGN.md#the-assistant)). The button reads *Stopping…* until
 the call returns; if the stop fails, the chat says so and the button comes
-back. The venue does not name the job yet, so Stop step does not show for now.
+back. The venue does not name the job yet
+([covia#778](https://github.com/covia-ai/covia/issues/778)), so Stop step does
+not show for now.
 
 ### `plan`
 

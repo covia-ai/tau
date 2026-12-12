@@ -42,7 +42,8 @@ public final class LiveTurn {
 	/**
 	 * The field of a {@code tool:start} or {@code tool:progress} event that
 	 * names the call's job, so the owner can stop that call alone. The venue
-	 * does not send it yet; until it does, no call has a job here.
+	 * does not send it yet (covia-ai/covia#778); until it does, no call has a
+	 * job here.
 	 */
 	public static final String JOB = "job";
 	/**
