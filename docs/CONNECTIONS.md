@@ -394,7 +394,9 @@ when the server says it only reads (`readOnlyHint`), and **off** when the
 server says it changes or deletes things (`destructiveHint` wins over
 `readOnlyHint`). With no hint, a plain reading verb at the start of its name
 (`list_`, `get_`, `search_`…) starts it on and anything else starts it off.
-Hints choose only where a switch starts; the owner decides. A *Test* again
+Hints choose only where a switch starts; the owner decides. A click saves
+at once; while it is being saved that server's switches wait, so its writes
+never cross and the screen ends showing what the venue kept. A *Test* again
 refreshes the tools and keeps the owner's own choices, except that a tool
 that stops saying it only reads is switched off. A tool that is off stays
 off at a refresh whatever the server now says about it, so a server can't

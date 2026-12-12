@@ -295,6 +295,20 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	private final Map<String, JCheckBox> switches = new LinkedHashMap<>();
 	/** The servers whose Test is running, so a redraw keeps their Test button waiting. Event thread. */
 	private final java.util.Set<String> testing = new java.util.HashSet<>();
+	/**
+	 * The servers with a switch being saved: one write per server at a time,
+	 * its switches off until it lands, so the last click is the one the venue
+	 * keeps. Event thread.
+	 */
+	private final java.util.Set<String> writing = new java.util.HashSet<>();
+	/** What each switch being saved was set to, by server/tool, so a redraw meanwhile shows the click. Event thread. */
+	private final Map<String, Boolean> wanted = new LinkedHashMap<>();
+	/**
+	 * Counts switch writes starting and landing (event thread): a reload that
+	 * read the servers before a write landed reads them again rather than
+	 * draw the switches as they were.
+	 */
+	private volatile int changes;
 	private volatile CompletableFuture<?> work = CompletableFuture.completedFuture(null);
 
 	/** Asks for a new server, pre-filled from {@code start}; null when cancelled. A test answers instead. */
@@ -339,7 +353,12 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 
 	/** Reads the servers off the event thread and redraws. */
 	public CompletableFuture<?> reload() {
+		int at = changes;
 		return run(() -> new Read(host.assistantUnrestricted(), host.servers(), host.signIns()), got -> {
+			if (at != changes) {
+				reload(); // a switch was saved while this read: what it read may be from before
+				return;
+			}
 			unrestricted = got.unrestricted();
 			servers = got.servers();
 			signIns = got.signIns();
@@ -521,7 +540,8 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		JPanel row = new JPanel(new MigLayout("insets 6 0 6 0, fillx, gapy 2", "[]8[grow,fill]", "[]"));
 		row.setOpaque(false);
 		JCheckBox box = Labels.plain(new JCheckBox());
-		box.setSelected(t.on());
+		box.setSelected(wanted.getOrDefault(s.name() + "/" + t.name(), t.on()));
+		box.setEnabled(!writing.contains(s.name()));
 		box.setOpaque(false);
 		box.getAccessibleContext().setAccessibleName("Allow " + t.shown() + " from " + label(s));
 		if (t.description() != null) box.getAccessibleContext().setAccessibleDescription("The server says: " + t.description());
@@ -752,16 +772,41 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		});
 	}
 
-	private void toggle(String server, String tool, JCheckBox box) {
+	/**
+	 * Saves a switch: the server's switches wait until it lands, so writes to
+	 * one server never cross and the screen ends as the venue does. A click
+	 * while one is saving (only a test can make one) is put back.
+	 */
+	private CompletableFuture<?> toggle(String server, String tool, JCheckBox box) {
 		boolean on = box.isSelected();
-		run(() -> host.setTool(server, tool, on), s -> {
+		if (writing.contains(server)) {
+			box.setSelected(!on);
+			return CompletableFuture.completedFuture(null);
+		}
+		String key = server + "/" + tool;
+		writing.add(server);
+		wanted.put(key, on);
+		changes++;
+		for (Map.Entry<String, JCheckBox> e : switches.entrySet()) {
+			if (e.getKey().startsWith(server + "/")) e.getValue().setEnabled(false);
+		}
+		Runnable landed = () -> {
+			writing.remove(server);
+			wanted.remove(key);
+			changes++;
+		};
+		return run(() -> host.setTool(server, tool, on), s -> {
+			landed.run();
 			if (s == null) {
-				box.setSelected(!on);
+				rebuild(); // as the venue still has it
 				setNote("Couldn't change that switch.", true);
 				return;
 			}
 			replace(s);
 			setNote((on ? "Your assistant may now use " : "Your assistant can no longer use ") + tool + ".", false);
+		}, () -> {
+			landed.run();
+			rebuild();
 		});
 	}
 
@@ -769,8 +814,7 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	CompletableFuture<?> setSwitch(String server, String tool, boolean on) {
 		JCheckBox box = switches.get(server + "/" + tool);
 		box.setSelected(on);
-		toggle(server, tool, box);
-		return work;
+		return toggle(server, tool, box);
 	}
 
 	private void replace(McpServer s) {

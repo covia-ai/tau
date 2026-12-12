@@ -63,6 +63,21 @@ class ConnectionsMcpPanelTest {
 	/** When set, a Test waits on it; {@link #testStarted} counts down as one starts. */
 	private volatile java.util.concurrent.CountDownLatch testGate;
 	private final java.util.concurrent.CountDownLatch testStarted = new java.util.concurrent.CountDownLatch(1);
+	/** When set, a switch's write waits on it before saving; {@link #switchStarted} counts down as one starts. */
+	private volatile java.util.concurrent.CountDownLatch switchGate;
+	private final java.util.concurrent.CountDownLatch switchStarted = new java.util.concurrent.CountDownLatch(1);
+	/** When set, reading the servers takes its snapshot, counts {@link #readTaken} down, then waits on it. */
+	private volatile java.util.concurrent.CountDownLatch readGate;
+	private final java.util.concurrent.CountDownLatch readTaken = new java.util.concurrent.CountDownLatch(1);
+
+	private static void hold(java.util.concurrent.CountDownLatch gate) {
+		if (gate == null) return;
+		try {
+			gate.await(5, TimeUnit.SECONDS);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+	}
 
 	private static McpServer.Tool tool(String name, Boolean ro, Boolean destructive, String description) {
 		return new McpServer.Tool(name, null, description, ro, destructive,
@@ -80,7 +95,15 @@ class ConnectionsMcpPanelTest {
 	}
 
 	private final ConnectionsMcpPanel.Host host = new ConnectionsMcpPanel.Host() {
-		public List<McpServer> servers() { return List.copyOf(servers.values()); }
+		public List<McpServer> servers() {
+			List<McpServer> read = List.copyOf(servers.values());
+			java.util.concurrent.CountDownLatch gate = readGate;
+			if (gate != null) {
+				readTaken.countDown();
+				hold(gate);
+			}
+			return read;
+		}
 		public String problem(String label, String url) { return null; }
 		public McpServers.Outcome add(String label, String url, String token) {
 			calls.add("add " + label + " " + url + " " + (token != null));
@@ -107,6 +130,8 @@ class ConnectionsMcpPanelTest {
 		}
 		public McpServer setTool(String name, String tool, boolean on) {
 			calls.add("switch " + name + " " + tool + " " + on);
+			switchStarted.countDown();
+			hold(switchGate);
 			McpServer s = servers.get(name).switched(tool, on);
 			servers.put(name, s);
 			return s;
@@ -372,6 +397,48 @@ class ConnectionsMcpPanelTest {
 		assertNotNull(panel.problem(new ConnectionsMcpPanel.AddRequest("Plain", "http://mcp.example.org/mcp", null)));
 		assertNull(panel.problem(new ConnectionsMcpPanel.AddRequest("Local", "http://localhost:3333/mcp", null)));
 		assertTrue(calls.isEmpty(), "no call to the app");
+	}
+
+	@Test
+	void aServersSwitchesWaitWhileOneIsSaved() throws Exception {
+		await(new ConnectionsMcpPanel(host).addNow(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", TOKEN)));
+		ConnectionsMcpPanel panel = loaded();
+		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+		switchGate = gate;
+		SwingUtilities.invokeAndWait(() -> panel.switchFor("stub", "delete_repo").doClick());
+		CompletableFuture<?> saving = panel.work();
+		assertTrue(switchStarted.await(5, TimeUnit.SECONDS));
+		SwingUtilities.invokeAndWait(() -> {
+			assertFalse(panel.switchFor("stub", "delete_repo").isEnabled(), "off until the write lands");
+			assertFalse(panel.switchFor("stub", "list_issues").isEnabled(), "the server's other switches too");
+			panel.switchFor("stub", "delete_repo").doClick(); // a second click meanwhile
+		});
+		gate.countDown();
+		await(saving);
+		settle(panel);
+		assertEquals(1, calls.stream().filter(c -> c.startsWith("switch ")).count(), String.valueOf(calls));
+		assertTrue(servers.get("stub").tool("delete_repo").on());
+		assertTrue(panel.switchFor("stub", "delete_repo").isSelected(), "the screen shows what the venue keeps");
+		assertTrue(panel.switchFor("stub", "delete_repo").isEnabled());
+	}
+
+	@Test
+	void aReloadThatReadBeforeASwitchLandedReadsAgain() throws Exception {
+		await(new ConnectionsMcpPanel(host).addNow(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", TOKEN)));
+		ConnectionsMcpPanel panel = loaded();
+		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+		readGate = gate;
+		CompletableFuture<?> stale = panel.reload();
+		assertTrue(readTaken.await(5, TimeUnit.SECONDS), "the reload has read the switch off");
+		readGate = null;
+		List<CompletableFuture<?>> f = new ArrayList<>();
+		SwingUtilities.invokeAndWait(() -> f.add(panel.setSwitch("stub", "delete_repo", true)));
+		await(f.get(0));
+		gate.countDown();
+		await(stale);
+		settle(panel);
+		assertTrue(servers.get("stub").tool("delete_repo").on());
+		assertTrue(panel.switchFor("stub", "delete_repo").isSelected(), "not redrawn from the read before the switch");
 	}
 
 	/** Starts {@code server}'s Test on the event thread, as its button does. */
