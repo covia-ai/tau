@@ -50,7 +50,7 @@ final class OwnerApproval {
 		}
 		String title = title(operation, input, engine.getDIDString().toString());
 		ACell request = Hitl.request(title)
-			.description(who + " wants to " + lower(title) + " (" + operation + ")." + grants(operation, input)
+			.description(who + " wants to " + lower(title) + " (" + operation + ")." + grants(engine, operation, input)
 				+ " Nothing changes until you approve.")
 			.ask(Hitl.approval("ok", "Allow it?"))
 			.timeout(EXPIRES_SECONDS)
@@ -92,6 +92,28 @@ final class OwnerApproval {
 				throw new covia.exception.InvalidInputException("Odin cannot pass '" + k + "' to " + operation
 					+ ": the owner's approval card would not show it (only " + String.join(", ", new java.util.TreeSet<>(shown)) + ")");
 			}
+		}		if (operation.contains("/ucan/")) checkGrants(operation, RT.getIn(input, "att"));
+	}
+
+	/** What a grant's entry may carry: the card shows its {@code with} and {@code can}, and nothing else. */
+	private static final java.util.Set<String> ENTRY = java.util.Set.of("with", "can");
+
+	private static void checkGrants(String operation, ACell att) {
+		if (att == null) return;
+		if (!(att instanceof convex.core.data.AVector<?> entries)) {
+			throw new covia.exception.InvalidInputException(operation + " takes its grants as a list");
+		}
+		for (long i = 0; i < entries.count(); i++) {
+			if (!(entries.get(i) instanceof convex.core.data.AMap<?, ?> entry)) {
+				throw new covia.exception.InvalidInputException(operation + " takes each grant as an object");
+			}
+			for (long j = 0; j < entry.count(); j++) {
+				String k = str(entry.entryAt(j).getKey());
+				if (!ENTRY.contains(k)) {
+					throw new covia.exception.InvalidInputException("Odin cannot pass '" + k + "' in a grant to " + operation
+						+ ": the owner's approval card would not show it (only can, with)");
+				}
+			}
 		}
 	}
 
@@ -126,7 +148,7 @@ final class OwnerApproval {
 	 * For a grant, what it would allow and until when, so the owner never
 	 * approves one blind; empty for any other call.
 	 */
-	static String grants(String operation, ACell input) {
+	static String grants(Engine engine, String operation, ACell input) {
 		if (!operation.contains("/ucan/")) return "";
 		StringBuilder sb = new StringBuilder(" It would allow: ");
 		convex.core.data.AVector<ACell> att = RT.ensureVector(RT.getIn(input, "att"));
@@ -136,12 +158,25 @@ final class OwnerApproval {
 			for (long i = 0; i < att.count(); i++) {
 				if (i > 0) sb.append("; ");
 				ACell a = att.get(i);
-				sb.append(str(RT.getIn(a, "can"))).append(" on ").append(str(RT.getIn(a, "with")));
+				sb.append(str(RT.getIn(a, "can"))).append(" on ").append(resource(engine, RT.getIn(a, "with")));
 			}
 		}
 		Long exp = (RT.getIn(input, "exp") instanceof convex.core.data.prim.CVMLong l) ? l.longValue() : null;
 		sb.append(exp == null ? ". It never expires." : ". It expires " + java.time.Instant.ofEpochSecond(exp) + ".");
 		return sb.toString();
+	}
+
+	/**
+	 * A grant's resource as Covia signs it: a bare path is the venue's own, so
+	 * the card names it under the venue's DID rather than as if it were the owner's.
+	 */
+	static String resource(Engine engine, ACell with) {
+		if (!(with instanceof AString w)) return str(with);
+		try {
+			return covia.lattice.CapabilityChecker.canonicalResource(engine.expandPath(w).toString(), engine.getDIDString());
+		} catch (RuntimeException unreadable) {
+			return w.toString();
+		}
 	}
 
 	private static boolean approves(ACell out) {

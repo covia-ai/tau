@@ -183,7 +183,7 @@ class OdinTest {
 		AMap<AString, ACell> grant = Maps.of("aud", to, "att", Vectors.of(Maps.of("with", "w/odin-grant", "can", "crud/read")));
 		Job allowed = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/ucan/issue", "input", grant));
 		Inbox.Request asked = card(to);
-		assertTrue(String.valueOf(asked.description()).contains("crud/read on w/odin-grant"),
+		assertTrue(String.valueOf(asked.description()).contains("crud/read on " + venue.did() + "/w/odin-grant"),
 			"the card says what the grant allows: " + asked.description());
 		Inbox.answer(venue.operator(), asked.id(), new Inbox.Answer(Map.of("ok", true), Map.of(), List.of(), null));
 		assertNotNull(allowed.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "issued once approved");
@@ -219,6 +219,11 @@ class OdinTest {
 			"prf", Vectors.of("not.a.jwt"))));
 		refusedAtOnce(proved, "a grant with prf is refused before any card");
 
+		// Covia keeps every field of a grant's entry in the token it signs; the card shows with and can.
+		Job caveated = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/ucan/issue", "input", Maps.of(
+			"aud", "did:key:odin-nb", "att", Vectors.of(Maps.of("with", "w/x", "can", "crud/read", "nb", Maps.of("note", "x"))))));
+		refusedAtOnce(caveated, "a grant entry with a field the card does not show is refused before any card");
+
 		// The card shows the user by name only under this venue; any other DID in full.
 		Job named = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/user/create",
 			"input", Maps.of("username", "odin-by-name")));
@@ -228,6 +233,19 @@ class OdinTest {
 		Job abroad = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/user/create", "input", Maps.of("did", foreign)));
 		Inbox.answer(venue.operator(), card(foreign).id(), new Inbox.Answer(Map.of("ok", false), Map.of(), List.of(), null));
 		assertThrows(Exception.class, () -> abroad.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "declined");
+	}
+
+	@Test
+	void odinsGrantCardNamesWhoseResourceItIs() throws Exception {
+		// A bare path is the venue's own, as Covia signs it: the card names it in full, never as if the owner's.
+		String aud = "did:key:odin-whose";
+		Job asked = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/ucan/issue", "input", Maps.of(
+			"aud", aud, "att", Vectors.of(Maps.of("with", "w/odin-whose", "can", "crud/read")))));
+		Inbox.Request card = card(aud);
+		assertTrue(String.valueOf(card.description()).contains("crud/read on " + venue.did() + "/w/odin-whose"),
+			"the card names the resource as Covia signs it: " + card.description());
+		Inbox.answer(venue.operator(), card.id(), new Inbox.Answer(Map.of("ok", false), Map.of(), List.of(), null));
+		assertThrows(Exception.class, () -> asked.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "declined");
 	}
 
 	@Test

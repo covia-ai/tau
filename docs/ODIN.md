@@ -85,7 +85,11 @@ only the fields the card shows, exactly those Covia reads (`did` or
 `username` for a user; `aud`, `att` and `exp` for a grant), and refuses any
 other before raising a card, so a field Covia ignores cannot put a harmless
 name on the card, a sign-in key (`authenticationKeys`) never rides along
-with a new user, and a grant never passes on proofs (`prf`).
+with a new user, and a grant never passes on proofs (`prf`). Each entry of
+a grant may carry only its `with` and `can`, since Covia signs every other
+field of an entry into the token. The card names each resource as Covia signs
+it: a bare path such as `w/notes` is the venue's own, so the card shows it in
+full under the venue's DID.
 His tool call stops waiting after five minutes and says the call is still
 running; the call itself goes on waiting for the owner, so asking again
 raises a second card for the same thing. So asking first is

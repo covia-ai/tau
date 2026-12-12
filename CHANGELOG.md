@@ -93,6 +93,9 @@ the design; the docs say how things are, this file says what changed. Add to
 - Deletes, overwrites and giving an agent permissions ask the owner first;
   new main assistants are scoped ([IDENTITY.md](docs/IDENTITY.md)).
 - Wide permissions can't be given through the gods.
+- Odin's grant card names each resource in full under the venue's DID, as
+  Covia signs it, and the bridge refuses a grant entry carrying anything but
+  `with` and `can` ([ODIN.md](docs/ODIN.md)).
 - Odin's approval card for adding a user or issuing a grant shows everything
   Covia would act on: the bridge refuses any other field, a sign-in key with a
   new user, and proofs passed on with a grant, and names a user by
