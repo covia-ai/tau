@@ -122,7 +122,7 @@ These calls deliberately use `v/ops/brightside/info` and
 `v/ops/brightside/shutdown` so an older running instance can be replaced.
 The newcomer waits for the listener, process and store lock to be released:
 a closed port alone does not mean the store has finished flushing. Only then
-does it open the venue. `TakeoverTest` exercises the private-venue handshake.
+does it open the venue. `TakeoverIT` exercises the private-venue handshake.
 
 ## Restart and relaunch
 
@@ -251,7 +251,7 @@ refuses it unchanged.
 
 Do not assume an older jar can undo an upgrade. Builds predating version
 checks may not refuse newer data safely, and migrated stores may be unreadable
-to earlier builds. Keep a pre-upgrade store backup. `CoviaMigrationTest`
+to earlier builds. Keep a pre-upgrade store backup. `CoviaMigrationIT`
 exercises an installation written by an older build.
 
 ## Self-test
