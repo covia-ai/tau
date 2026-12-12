@@ -274,6 +274,45 @@ class SignInFlowTest {
 	}
 
 	@Test
+	void cancellingOnceTheBrowserIsBackTradesNothingAndKeepsNothing() throws Exception {
+		AtomicReference<SignIn.Attempt> attempt = new AtomicReference<>();
+		CompletableFuture<Void> started = new CompletableFuture<>();
+		SignIn.Attempt a = signIn.start(request(), p -> {
+			if (p.phase() == SignIn.Phase.FINISHING) {
+				started.join();
+				attempt.get().cancel();
+			}
+		});
+		attempt.set(a);
+		started.complete(null);
+		assertEquals(Failure.CANCELLED, failure(a.result()));
+		a.finished().get(10, TimeUnit.SECONDS);
+		assertTrue(stub.tokenRequests.isEmpty(), "the code is never traded");
+		assertTrue(secrets.map.isEmpty(), "nothing sealed, no bearer written");
+		assertTrue(scheduler.tasks.isEmpty(), "no refresh scheduled");
+	}
+
+	@Test
+	void cancellingWhileTheCodeIsTradedRevokesWhatCameBackAndKeepsNothing() throws Exception {
+		AtomicReference<SignIn.Attempt> attempt = new AtomicReference<>();
+		CompletableFuture<Void> started = new CompletableFuture<>();
+		stub.onToken = () -> {
+			started.join();
+			attempt.get().cancel();
+		};
+		SignIn.Attempt a = signIn.start(request(), null);
+		attempt.set(a);
+		started.complete(null);
+		assertEquals(Failure.CANCELLED, failure(a.result()));
+		a.finished().get(10, TimeUnit.SECONDS);
+		assertEquals(1, stub.tokenRequests.size());
+		assertTrue(secrets.map.isEmpty(), "nothing sealed, no bearer written");
+		assertTrue(scheduler.tasks.isEmpty(), "no refresh scheduled");
+		assertEquals(1, stub.revoked.size(), "the refresh token that came back is revoked at the provider");
+		assertTrue(stub.revoked.get(0).startsWith("stubrefresh"));
+	}
+
+	@Test
 	void aProviderWithoutRegistrationNeedsAClientOfYourOwn() {
 		stub.dcr = false;
 		assertEquals(Failure.NEEDS_CLIENT, failure(signIn.start(request(), null).result()));
@@ -434,6 +473,44 @@ class SignInFlowTest {
 	// ------------------------------------------------------------------
 	// Disconnecting, and what is never written down
 	// ------------------------------------------------------------------
+
+	@Test
+	void aTokenEndpointThatNeverFinishesItsAnswerTimesOut() throws Exception {
+		java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+		com.sun.net.httpserver.HttpServer stall = com.sun.net.httpserver.HttpServer
+			.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+		stall.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
+		stall.createContext("/", x -> {
+			// Headers at once, then a body that never ends.
+			x.getResponseHeaders().add("Content-Type", "application/json");
+			x.sendResponseHeaders(200, 0);
+			x.getResponseBody().write("{\"access_token\":".getBytes());
+			x.getResponseBody().flush();
+			try {
+				release.await();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+			x.close();
+		});
+		stall.start();
+		try {
+			OAuthHttp http = new OAuthHttp(stub.http,
+				u -> URI.create("http://127.0.0.1:" + stall.getAddress().getPort() + u.getRawPath()), Duration.ofMillis(500));
+			CompletableFuture<Failure> f = CompletableFuture.supplyAsync(() -> {
+				try {
+					http.postForm(URI.create(StubProvider.ISSUER + "/token"), Map.of("grant_type", "refresh_token"), null);
+					return null;
+				} catch (SignInException e) {
+					return e.failure();
+				}
+			});
+			assertEquals(Failure.UNREACHABLE, f.get(5, TimeUnit.SECONDS));
+		} finally {
+			release.countDown();
+			stall.stop(0);
+		}
+	}
 
 	@Test
 	void disconnectRevokesAtTheProviderAndRemovesEverySecret() throws Exception {

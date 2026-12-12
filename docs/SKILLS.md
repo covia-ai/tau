@@ -158,7 +158,8 @@ the results point to. Otherwise it is a GET to the search address, as a
 page is. Redirects are
 followed one at a time, up to five, and each is checked again as below. A page
 is read for at most 20 seconds and 1 MB by default (4 MB at most), HTML comes
-back as readable text with its links written out, and every result is labelled
+back as readable text with its links written out (read in one pass, so a page
+of tags that never close takes no longer than any other), and every result is labelled
 as outside content to be read, not obeyed. Only http and https addresses with
 no user name or password are opened, and the venue's address policy refuses
 this computer and the local network, for every hop. The venue's resolver holds
@@ -253,9 +254,12 @@ The card shows the full address or the search words in monospace, with any
 hidden character written out, and offers **Allow once**, **Allow this site for
 this chat** (for a page) and **Block**. Allow once covers that one request;
 Allow this site adds the site to the chat until the chat is closed or Tau
-restarts; a blocked request stays blocked in that chat. An answer given after
+restarts; a blocked request stays blocked in that chat. Only *Block*
+blocks: a card closed without an answer (declined, withdrawn, expired)
+records nothing, and the same request made again raises a new card. An answer given after
 the agent's call has stopped waiting is kept at once: *Allow this site*
-adds the site, *Block* blocks the request, and *Allow once* stays for the
+adds the site and lets the address the card was about through once when
+the agent tries it again, even a long or encoded one, *Block* blocks the request, and *Allow once* stays for the
 same request made again. Tau then carries that chat on with one line in the
 owner's name, sent through the Inbox (`WebGateway.RESUME_*`), saying what
 was allowed or blocked, so the agent picks the work up without the owner

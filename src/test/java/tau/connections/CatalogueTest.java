@@ -133,6 +133,12 @@ class CatalogueTest {
 				String base = RT.getIn(skill, "connection", "baseUrl").toString();
 				assertEquals(p.host(), URI.create(base).getHost(), p.id() + " skill's base is the card's host");
 			}
+			if (p.skill().startsWith(TauSkillsAdapter.SKILLSET + "/")) {
+				// The site record's baseUrl is the bare site, and the skill's paths (like the card's test) start at its root.
+				String base = RT.getIn(skill, "connection", "baseUrl").toString();
+				String path = URI.create(base.replace("<", "").replace(">", "")).getRawPath();
+				assertTrue(path == null || path.isEmpty() || path.equals("/"), p.id() + " skill's base has no path: " + base);
+			}
 		}
 	}
 

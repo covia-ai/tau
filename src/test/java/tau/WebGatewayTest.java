@@ -528,6 +528,41 @@ class WebGatewayTest {
 	}
 
 	@Test
+	void allowThisSiteAnsweredLateLetsTheLongAddressItWasAskedForThroughOnce() throws Exception {
+		AString owner = owner("web-late-long");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		String longUrl = b.origin() + "late-long-" + owner.hashCode() + "?q=" + "z".repeat(120);
+		try (Carried carried = new Carried(true)) {
+			lateAnswer(owner, WebGateway.SITE, () -> run(WebGateway.FETCH_OP, Maps.of("url", longUrl), tau));
+			int cards = all(owner).size();
+			// The agent goes on, as the line carried on says: the address the card was about goes through.
+			run(WebGateway.FETCH_OP, Maps.of("url", longUrl), tau);
+			assertTrue(b.got("late-long-" + owner.hashCode()), "sent on the retry: " + b.seen);
+			assertEquals(cards, all(owner).size(), "no new card");
+		}
+		// Once: a long address on an allowed site still asks next time.
+		blocked(owner, () -> run(WebGateway.FETCH_OP, Maps.of("url", longUrl), tau));
+		assertEquals(1, b.seen.stream().filter(x -> x.contains("late-long-" + owner.hashCode())).count());
+	}
+
+	@Test
+	void allowThisSiteAnsweredLateLetsAnAddressPastTheWholeAllowanceThroughOnce() throws Exception {
+		AString owner = owner("web-late-huge");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		// Longer than a site's whole allowance, so it asks even right after the site is allowed.
+		String hugeUrl = b.origin() + "late-huge-" + owner.hashCode() + "?q=" + "y".repeat(WebGateway.ADDRESS_ALLOWANCE + 100);
+		try (Carried carried = new Carried(true)) {
+			lateAnswer(owner, WebGateway.SITE, () -> run(WebGateway.FETCH_OP, Maps.of("url", hugeUrl), tau));
+			int cards = all(owner).size();
+			run(WebGateway.FETCH_OP, Maps.of("url", hugeUrl), tau);
+			assertTrue(b.got("late-huge-" + owner.hashCode()), "sent on the retry");
+			assertEquals(cards, all(owner).size(), "no new card");
+		}
+	}
+
+	@Test
 	void blockAnsweredLateIsKeptAtOnceAndAllowOnceStaysOneRequest() throws Exception {
 		AString owner = owner("web-late-block");
 		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
@@ -550,6 +585,56 @@ class WebGatewayTest {
 			blocked(owner, () -> run(WebGateway.FETCH_OP, Maps.of("url", url), tau));
 			assertEquals(1, b.seen.stream().filter(x -> x.contains("late-once-" + owner.hashCode())).count());
 		}
+	}
+
+	@Test
+	void aCardClosedWithoutAnAnswerBlocksNothing() throws Exception {
+		AString owner = owner("web-unanswered");
+		WebGateway web = venue.engine().findAdapter(WebGateway.class);
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		Venue client = venue.clientAs(owner.toString());
+		String url = b.origin() + "unanswered-" + owner.hashCode();
+		java.util.concurrent.CountDownLatch[] dealt = { new java.util.concurrent.CountDownLatch(1) };
+		web.afterAnswer = () -> dealt[0].countDown();
+		try {
+			// Closed as the request waits on it (or just after it gave up).
+			List<String> before = all(owner).stream().map(Inbox.Request::id).toList();
+			CompletableFuture<Void> closer = CompletableFuture.runAsync(() -> {
+				long until = System.currentTimeMillis() + 10_000;
+				while (System.currentTimeMillis() < until) {
+					for (Inbox.Request r : all(owner)) {
+						if (r.open() && !before.contains(r.id())) {
+							try {
+								Inbox.reject(client, r.id(), "not now");
+							} catch (Exception e) {
+								throw new RuntimeException(e);
+							}
+							return;
+						}
+					}
+					Thread.onSpinWait();
+				}
+				throw new AssertionError("no card was raised");
+			});
+			String refusal = attempt(() -> run(WebGateway.FETCH_OP, Maps.of("url", url), tau));
+			closer.get(15, TimeUnit.SECONDS);
+			assertTrue(dealt[0].await(10, TimeUnit.SECONDS), "the close was taken");
+			assertFalse(refusal.contains("blocked"), refusal);
+			// Closed after the request gave up waiting: nothing recorded, and the closed card isn't waited on again.
+			dealt[0] = new java.util.concurrent.CountDownLatch(1);
+			refusal = attempt(() -> run(WebGateway.FETCH_OP, Maps.of("url", url), tau));
+			assertTrue(refusal.startsWith(WAITING_PREFIX), "a new card, waited on: " + refusal);
+			Inbox.reject(client, card(owner).id(), "not now");
+			assertTrue(dealt[0].await(10, TimeUnit.SECONDS), "the close was taken");
+		} finally {
+			web.afterAnswer = () -> { };
+		}
+		// Neither close blocked it: the same address raises a new card, which the owner can answer.
+		int cards = all(owner).size();
+		answering(owner, WebGateway.ONCE, () -> run(WebGateway.FETCH_OP, Maps.of("url", url), tau));
+		assertEquals(cards + 1, all(owner).size(), "a new card");
+		assertTrue(b.got("GET /unanswered-" + owner.hashCode()));
 	}
 
 	@Test

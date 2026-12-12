@@ -47,10 +47,17 @@ final class OAuthHttp {
 
 	private final HttpClient http;
 	private final UnaryOperator<URI> route;
+	private final Duration timeout;
 
 	OAuthHttp(HttpClient http, UnaryOperator<URI> route) {
+		this(http, route, REQUEST_TIMEOUT);
+	}
+
+	/** With a time for each whole answer other than {@link #REQUEST_TIMEOUT}: for tests. */
+	OAuthHttp(HttpClient http, UnaryOperator<URI> route, Duration timeout) {
 		this.http = http;
 		this.route = route;
+		this.timeout = timeout;
 	}
 
 	/** An answer: its status, its body as JSON when it was JSON (else null), and one header Tau reads. */
@@ -114,13 +121,14 @@ final class OAuthHttp {
 
 	private HttpRequest.Builder base(URI url) throws SignInException {
 		URI checked = https(url.toString());
-		return HttpRequest.newBuilder(route.apply(checked)).timeout(REQUEST_TIMEOUT).header("User-Agent", "Tau");
+		return HttpRequest.newBuilder(route.apply(checked)).timeout(timeout).header("User-Agent", "Tau");
 	}
 
 	private Answer send(HttpRequest req) throws SignInException {
 		HttpResponse<byte[]> res;
 		try {
-			res = http.send(req, HttpResponse.BodyHandlers.ofByteArray());
+			// The whole answer within the time, and no more of it than could be parsed (one byte over says too much).
+			res = tau.connections.WholeAnswer.send(http, req, MAX_BODY + 1, timeout);
 		} catch (IOException e) {
 			// Never the exception's message: it can carry the address.
 			throw new SignInException(Failure.UNREACHABLE);

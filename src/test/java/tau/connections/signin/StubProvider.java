@@ -57,6 +57,7 @@ final class StubProvider implements AutoCloseable {
 	volatile String configuredClient, configuredSecret;
 	volatile String challengeScope; // a scope the 401 asks for, null for none
 	volatile boolean offerOffline; // offline_access in the sign-in server's scopes
+	volatile Runnable onToken; // run as a token request arrives, before it is answered
 
 	// What it saw.
 	final List<Map<String, String>> authorizeRequests = new CopyOnWriteArrayList<>();
@@ -205,6 +206,8 @@ final class StubProvider implements AutoCloseable {
 	private void token(HttpExchange x) throws IOException {
 		Map<String, String> f = OAuthHttp.query(body(x));
 		tokenRequests.add(f);
+		Runnable hook = onToken;
+		if (hook != null) hook.run();
 		if (tokenStatus != 0) {
 			reply(x, tokenStatus, "text/plain", "busy");
 			return;

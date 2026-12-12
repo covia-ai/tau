@@ -191,25 +191,46 @@ public final class SignIn implements AutoCloseable {
 	/** A sign-in under way: its outcome, and how to stop it. */
 	public static final class Attempt {
 		private final CompletableFuture<Status> result = new CompletableFuture<>();
+		private final CompletableFuture<Void> finished = new CompletableFuture<>();
 		private volatile Loopback loopback;
 		private volatile boolean cancelled;
+		private boolean kept; // guarded by this: the tokens are being kept, too late to cancel
 
 		/** Completes with the connected status, or fails with a {@link SignInException}. */
 		public CompletableFuture<Status> result() {
 			return result;
 		}
 
-		/** Stops the sign-in: the listener closes and the result fails as cancelled. */
+		/**
+		 * Stops the sign-in: the listener closes and the result fails as
+		 * cancelled, and nothing is kept. Once the tokens are being kept it
+		 * is too late, and the sign-in completes.
+		 */
 		public void cancel() {
-			cancelled = true;
+			synchronized (this) {
+				if (kept) return;
+				cancelled = true;
+			}
 			Loopback l = loopback;
 			if (l != null) l.fail(Failure.CANCELLED);
 			result.completeExceptionally(new SignInException(Failure.CANCELLED));
 		}
 
+		/** Takes the sign-in past cancelling, so its tokens can be kept; false when it was cancelled first. */
+		private synchronized boolean keep() {
+			if (cancelled) return false;
+			kept = true;
+			return true;
+		}
+
 		/** The loopback listener, once open: for tests. */
 		Loopback loopback() {
 			return loopback;
+		}
+
+		/** Completes once the sign-in's own thread has stopped, whatever the outcome: for tests. */
+		CompletableFuture<Void> finished() {
+			return finished;
 		}
 	}
 
@@ -298,6 +319,8 @@ public final class SignIn implements AutoCloseable {
 			} catch (RuntimeException e) {
 				log.warn("A sign-in to {} stopped: {}", req.provider(), e.getClass().getSimpleName());
 				attempt.result.completeExceptionally(new SignInException(Failure.PROVIDER_ERROR));
+			} finally {
+				attempt.finished.complete(null);
 			}
 		});
 		return attempt;
@@ -344,8 +367,17 @@ public final class SignIn implements AutoCloseable {
 			progress.accept(new Progress(Phase.IN_BROWSER, page, opened));
 			String code = await(loopback);
 			progress.accept(new Progress(Phase.FINISHING, null, opened));
+			if (attempt.cancelled) throw new SignInException(Failure.CANCELLED);
 			String resource = req.sendResource() ? as.resource() : null;
 			OAuthClient.TokenSet t = oauth.exchange(as.tokenEndpoint(), client, code, pkce.verifier(), redirect, resource);
+			if (!attempt.keep()) {
+				// Cancelled while the code was traded: nothing is kept, and what came back is given up at the provider.
+				if (as.revocationEndpoint() != null) {
+					if (t.refresh() != null) oauth.revoke(as.revocationEndpoint(), client, t.refresh(), "refresh_token");
+					else oauth.revoke(as.revocationEndpoint(), client, t.access(), "access_token");
+				}
+				throw new SignInException(Failure.CANCELLED);
+			}
 			Sealed sealed = new Sealed(req.id(), req.provider(), req.resourceUrl(), as.issuer(),
 				as.authorizationEndpoint().toString(), as.tokenEndpoint().toString(),
 				(as.revocationEndpoint() == null) ? null : as.revocationEndpoint().toString(), client.id(), client.secret(),

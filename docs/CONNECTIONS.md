@@ -213,6 +213,13 @@ Unrestricted, as it refuses to add a server with a token.
    tools start with the same switches as a server added with a token, and
    agents reach it only through Tau's own two operations. No agent is
    granted its token, its address or anything sign-in keeps.
+   Cancelling before Tau keeps the tokens keeps nothing: the code is not
+   traded, or when it already was, what came back is revoked at the
+   provider where it can be. Once the tokens are kept it is too late to
+   cancel, and the servers are added.
+   Every answer from the sign-in server, headers and body, has to come
+   within 15 seconds, so a token endpoint that stalls can't hold a
+   renewal, or *Sign out* waiting behind it, for ever.
 
 A signed-in server is renewed by signing in again, which keeps the owner's
 switches, and removed by *Sign out…*, which removes every server that
@@ -353,10 +360,11 @@ first, as *Most used*.
 A platform Covia's own `connections` adapter knows uses that skill
 (`ConnectionsCoverageTest` keeps every one of them on the page). For any
 other, add a Tau skill beside the others in `src/main/resources/tau/skills/`
-with a `connection` block naming its secret, and add it to
-`TauSkillsAdapter.SHIPPED`. `CatalogueTest` checks every entry: an https
-host, secrets named the way the skills read them, a test that only names its
-own secrets. A new search provider needs a `SearchProvider` beside Tavily and
+with a `connection` block naming its secret and its `baseUrl`, the bare
+host or site with no path (paths in the skill start at its root, as the
+`test` path does), and add it to `TauSkillsAdapter.SHIPPED`. `CatalogueTest`
+checks every entry: an https host, a skill base with no path, secrets named
+the way the skills read them, a test that only names its own secrets. A new search provider needs a `SearchProvider` beside Tavily and
 Exa as well as its entry. If the platform's tokens have a well-known prefix, add the shape
 to `KeyShapes` under the catalogue's secret name, so diagnostics mask it and
 chat catches it.
@@ -412,7 +420,9 @@ never cross and the screen ends showing what the venue kept. A *Test* again
 refreshes the tools and keeps the owner's own choices, except that a tool
 that stops saying it only reads is switched off. A tool that is off stays
 off at a refresh whatever the server now says about it, so a server can't
-switch one on by changing its hints.
+switch one on by changing its hints. A tool the owner switched off that a
+refresh doesn't list is kept, still off, so it can't come back on by
+missing one listing; any other tool the server stops listing is dropped.
 
 **How agents know them.** A third operation, `v/ops/mcp-servers/list`, names
 the owner's servers by the name the owner gave each, with its host and how
@@ -474,7 +484,8 @@ open this tab with the Add form or a Test of every server.
 
 *Test* runs inside Tau, as a platform's does. It speaks MCP over Streamable
 HTTP to the server's address (`initialize`, then `tools/list` page by page),
-follows no redirect, gives up after a few seconds, and shows the server's own
+follows no redirect, gives up when a whole answer hasn't come within a few
+seconds (an answer that starts and never ends counts), and shows the server's own
 name and version and how many tools it has. A failure says which kind it
 was: nothing answered, the secure connection failed, the token was refused
 (401), the token can't use the server (403), the address answered but not as

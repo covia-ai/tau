@@ -123,6 +123,9 @@ public final class WebGateway extends AAdapter {
 	public static final String WAITING = WAITING_PREFIX + " before %s. " + CARRIED_ON + " "
 		+ NOTHING_SENT;
 	public static final String BLOCKED = "The owner blocked %s in this chat. " + NOTHING_SENT;
+	/** A card closed without an answer (declined, cancelled, expired): nothing is recorded. */
+	public static final String UNANSWERED = "The card asking the owner about %s closed without an answer, so it didn't go "
+		+ "ahead. " + NOTHING_SENT;
 	public static final String UNATTENDED = "Not done: this chat has used the owner's private data and nobody is here "
 		+ "to approve %s. The owner has a note about it in the Inbox. " + NOTHING_SENT;
 	public static final String NO_SEARCH = "Web search isn't set up yet. Tell the owner they can add a Tavily or Exa "
@@ -664,8 +667,10 @@ public final class WebGateway extends AAdapter {
 				if (!trustedSite) web.count(site, chars, false);
 				return;
 			}
-			reason = WebRules.mustAsk(true, uri, trustedSite, web.used.contains(site));
-			if (reason == null && !trustedSite) {
+			// An address the owner approved on its card goes through once, as it would had they answered in time.
+			boolean approved = web.approved.remove(uri.toString());
+			reason = approved ? null : WebRules.mustAsk(true, uri, trustedSite, web.used.contains(site));
+			if (reason == null && !trustedSite && !approved) {
 				Use u = web.use(site);
 				if (u.sinceAllowed + chars > ADDRESS_ALLOWANCE) {
 					reason = PAST_ALLOWANCE.formatted(number(ADDRESS_ALLOWANCE), number(u.sent));
@@ -736,6 +741,8 @@ public final class WebGateway extends AAdapter {
 			log.info("The owner allowed {} for {} ({})", what, caller.agent(), answer);
 			return answer;
 		}
+		// Only Block blocks: a card closed without an answer records nothing.
+		if (!BLOCK.equals(answer)) throw new AuthException(UNANSWERED.formatted(what));
 		block(caller, request);
 		log.info("The owner blocked {} for {}", what, caller.agent());
 		throw new AuthException(BLOCKED.formatted(what));
@@ -793,11 +800,20 @@ public final class WebGateway extends AAdapter {
 			asked.remove(key, pending);
 			line = (search ? RESUME_SEARCH_BLOCKED : RESUME_PAGE_BLOCKED).formatted(WebRules.visible(exact));
 		} else {
+			// Closed without an answer: nothing recorded, and the closed card is not waited on again.
+			asked.remove(key, pending);
 			return;
 		}
 		log.info("The owner answered {}'s card about {} in the Inbox ({})", caller.agent(), site, answer);
 		// The request that asked is still waiting: it goes on with the answer itself, so no second turn.
 		if (!pending.turn().compareAndSet(GAVE_UP, TAKEN)) return;
+		if (SITE.equals(answer) && !search) {
+			// The address the card was about goes through when the agent tries it again, as the line carried on says.
+			ChatWeb web = web(caller);
+			synchronized (web) {
+				web.approved.add(exact);
+			}
+		}
 		if (caller.unattended()) return;
 		resume(caller.owner(), caller.agent(), caller.chat(), line);
 	}
@@ -959,6 +975,12 @@ public final class WebGateway extends AAdapter {
 		final Set<String> used = new java.util.LinkedHashSet<>();
 		final Set<String> allowed = new java.util.LinkedHashSet<>();
 		final Map<String, Use> sites = new java.util.LinkedHashMap<>();
+		/**
+		 * Addresses the owner answered Allow this site for after the request had
+		 * stopped waiting: each goes through once when the agent tries it again,
+		 * even one that is long or encoded, which every other time asks.
+		 */
+		final Set<String> approved = new java.util.HashSet<>();
 
 		ChatWeb(String owner, String agent, String chat, boolean session) {
 			this.owner = owner;

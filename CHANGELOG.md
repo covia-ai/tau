@@ -55,6 +55,22 @@ the design; the docs say how things are, this file says what changed. Add to
   Workspace with the owner's own Google client: code and PKCE on a loopback
   address, discovery, registration, and tokens kept fresh. A sign-in that
   needs the owner again leaves an Inbox notice.
+- Cancelling a browser sign-in after the browser came back keeps nothing:
+  before, the tokens were still stored and kept fresh with no server added
+  ([CONNECTIONS.md](docs/CONNECTIONS.md#signing-in)).
+- An MCP server or sign-in server that sends its headers and then never
+  finishes its answer no longer holds *Add*, *Test*, *Replace token*, a
+  token renewal or *Sign out* for ever: the whole answer must come in time
+  (`WholeAnswer`; [CONNECTIONS.md](docs/CONNECTIONS.md#testing-a-server)).
+- A tool you switched off on an MCP server stays off even when one refresh
+  doesn't list it; before, it came back on at its default when it reappeared
+  ([CONNECTIONS.md](docs/CONNECTIONS.md#mcp-servers)).
+- The Confluence, Jira, Zendesk, Shopify, Cloudflare and Trello skills name
+  the bare site as the base and their paths from its root, so an agent no
+  longer builds addresses such as `/wiki/wiki/…`
+  ([CONNECTIONS.md](docs/CONNECTIONS.md#platforms)).
+- Google's setup now says the client secret is kept encrypted apart from
+  your secret store, which is where it is ([SECURITY.md](docs/SECURITY.md)).
 - MCP tokens and sign-ins are sealed in the MCP servers adapter's own state
   under a key derived for it alone, moved there once from the vault
   ([SECURITY.md](docs/SECURITY.md)).
@@ -100,6 +116,17 @@ the design; the docs say how things are, this file says what changed. Add to
   use, and the sites each chat was allowed, with *Forget*. Changes run as the
   owner's own job with a one-time ticket.
 - The address the reader reaches is the one it checked, for every redirect.
+- A web card closed without an answer (declined, withdrawn, expired) no
+  longer blocks the request: only *Block* blocks, and the same request asks
+  again with a new card ([SKILLS.md](docs/SKILLS.md#reading-the-web)).
+- *Allow this site* answered after the agent stopped waiting lets the
+  address the card was about through when the agent tries again; a long or
+  encoded address no longer raises the same card in a loop
+  ([SKILLS.md](docs/SKILLS.md#reading-the-web)).
+- Pages and feeds are turned into text in one pass, so a page made of
+  opening tags that never close (megabytes of `<svg `) no longer holds a
+  processor for minutes after it was read; a normal page reads exactly as
+  before (`WebPages`; [SKILLS.md](docs/SKILLS.md#reading-the-web)).
 
 ### Privacy
 

@@ -124,7 +124,11 @@ public record McpServer(String name, String label, String url, String secret, St
 	 * carried over by name. A tool that was off stays off, so a server can't
 	 * switch one on by changing its hints; an owner's on survives only while
 	 * the tool's kind is unchanged, and a tool that stops saying it only
-	 * reads is switched off.
+	 * reads is switched off. A tool the owner switched off that this listing
+	 * leaves out (a flaky listing, more pages than Tau reads, a tool only
+	 * some sessions see) is kept, still off, after the listed ones, so it
+	 * can't come back on by missing one refresh; any other tool the listing
+	 * leaves out is gone.
 	 */
 	public static List<Tool> merge(List<Tool> earlier, List<Tool> fresh) {
 		Map<String, Tool> old = new LinkedHashMap<>();
@@ -145,6 +149,8 @@ public record McpServer(String name, String label, String url, String secret, St
 			out.add(new Tool(f.name(), f.title(), f.description(), f.readOnlyHint(), f.destructiveHint(), on, chosen,
 				f.inputSchema()));
 		}
+		for (Tool f : fresh) old.remove(f.name());
+		for (Tool before : old.values()) if (before.chosen() && !before.on()) out.add(before);
 		return out;
 	}
 
