@@ -143,3 +143,6 @@ the design; the docs say how things are, this file says what changed. Add to
 - Version 1.0.0 from release tags (`v*`), betas as `1.0.0-beta.N`; macOS
   installers notarised with Developer ID and Windows signed through Artifact
   Signing ([CONFIGURATION.md](docs/CONFIGURATION.md)).
+- `packaging/package.sh` retries unmounting the dmg while macOS reports the
+  fresh volume busy, so a local dmg build no longer stops before the
+  Applications shortcut is saved ([ARCHITECTURE.md](docs/ARCHITECTURE.md#packaging)).
