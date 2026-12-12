@@ -129,7 +129,9 @@ class RingMapTest {
 			assertTrue(screen.bandShown());
 			screen.setSize(need + beside, 600);
 			screen.dispatchEvent(new java.awt.event.ComponentEvent(screen, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
-			assertTrue(screen.ringShown());
+			// The measurements, for the failure seen once in a full run (tau#59).
+			assertTrue(screen.ringShown(), () -> "need " + need + ", table needs " + screen.tableNeed() + " now, beside "
+				+ beside + " then and " + UIScale.scale(AgentsScreen.RING_BESIDE) + " now, width " + screen.getWidth());
 		});
 	}
 
