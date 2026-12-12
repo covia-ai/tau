@@ -262,12 +262,12 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	/** What each sign-in card says the connection gives the agent. */
 	static final Map<String, String> SIGN_IN_DOES = Map.of(
 		"notion", "Pages and databases.",
-		"linear", "Issues, projects and cycles.",
-		"sentry", "Issues, errors and releases.",
+		"linear", "Issues, projects, and cycles.",
+		"sentry", "Issues, errors, and releases.",
 		"atlassian", "Jira and Confluence.",
 		"cloudflare", "Your Cloudflare account.",
 		"vercel", "Projects and deployments.",
-		Google.ID, "Gmail, Google Calendar and Google Drive, with a Google client of your own.");
+		Google.ID, "Gmail, Google Calendar, and Google Drive, with a Google client of your own.");
 	static final String SIGN_IN_INTRO = "Sign in once in your browser. Tau keeps the sign-in fresh, and your assistant "
 		+ "can use only the tools you switch on. Tools that change things start off.";
 
@@ -554,7 +554,7 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	static String kindTip(McpServer.Kind k, String server) {
 		return switch (k) {
 			case READS -> "This tool only reads from " + server + ".";
-			case CHANGES -> "This tool can add, edit, move or delete things in " + server + ". It starts switched off; "
+			case CHANGES -> "This tool can add, edit, move, or delete things in " + server + ". It starts switched off; "
 				+ "switch it on only if you want your agents to do that.";
 			case UNKNOWN -> "The server doesn't say whether this tool changes anything. It starts switched off.";
 		};

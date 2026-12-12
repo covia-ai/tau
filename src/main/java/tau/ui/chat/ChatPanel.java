@@ -401,7 +401,7 @@ public final class ChatPanel extends JPanel {
 		startRow.add(modelChip);
 		// A private agent's chat says so beside its model, while it stays private.
 		privateChip.setToolTipText("This agent runs on a model on this computer and cannot reach the internet, "
-			+ "tool servers, Claude Code or your other agents");
+			+ "tool servers, Claude Code, or your other agents");
 		privateChip.getAccessibleContext().setAccessibleName(tau.model.PrivateAgent.CHIP);
 		privateChipHolder.setOpaque(false);
 		privateChipHolder.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 0));

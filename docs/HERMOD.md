@@ -3,7 +3,7 @@
 Hermod keeps the connections between remote agents and the owner's agents. An
 envoy asks him when it is unsure, he hears when an envoy's token nears its
 end, and he can stop, cut off and look after envoys. He is one of the gods;
-what they share — the bridges, asking the owner, answering to Odin — is in
+what they share (the bridges, asking the owner, answering to Odin) is in
 [GODS.md](GODS.md), and envoys themselves are in
 [REMOTE_AGENTS.md](REMOTE_AGENTS.md). This is what is his alone. Code:
 `Hermod`, and `Envoys` for the envoy operations.
@@ -49,8 +49,8 @@ his bridge.
 
 ## Answering an envoy
 
-He answers from Tau's record of the envoy — the remote agent it is for and
-the purpose the owner gave — its reach, the decisions he has recorded about
+He answers from Tau's record of the envoy (the remote agent it is for and
+the purpose the owner gave) its reach, the decisions he has recorded about
 it, and what the owner would plainly want: pass it on, and to which of that
 envoy's agents; decline; or the owner's word is needed. When he cannot tell,
 he asks the owner through the Inbox and records the answer, so the next ask is

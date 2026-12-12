@@ -15,11 +15,11 @@ and retained store.
 
 ## Three entry states
 
-- **First run** — no encrypted identity on disk: the first-run wizard, in the
+- **First run**: no encrypted identity on disk: the first-run wizard, in the
   main window.
-- **Returning** — the identity exists: the unlock dialog on its own, and the
+- **Returning**: the identity exists: the unlock dialog on its own, and the
   main window only once the passphrase is accepted and the venue is up.
-- **Running** — later changes go through Settings.
+- **Running**: later changes go through Settings.
 
 The identity seed and the store key are needed before the venue can launch, so
 the wizard and unlock both run before it; the model is chosen after, with the
@@ -66,7 +66,7 @@ restores the identity only.
 
 ## Settings afterwards
 
-- **Model** — provider, model and key. The model choice persists in
+- **Model**: provider, model and key. The model choice persists in
   Tau's venue state ([APP_STATE.md](APP_STATE.md)) and applies on the
   next message; the key goes to the venue's
   secret stores at once and never to `config.json`. Stored values are viewable,
@@ -79,9 +79,9 @@ restores the identity only.
   error (`KeyCheck`). When the app recognises that reason (a refused or
   missing key, no credit, a model the key can't use, a busy or unreachable
   provider), a line between them says what to try.
-- **Identity** — name, DIDs, public key, the seed behind the passphrase, and
+- **Identity**: name, DIDs, public key, the seed behind the passphrase, and
   switching to the operator ([IDENTITY.md](IDENTITY.md)).
-- **Advanced** — change passphrase, view the recovery phrase behind the
+- **Advanced**: change passphrase, view the recovery phrase behind the
   passphrase.
 
 The model catalogue and discovery rules are owned by `model/Providers` and

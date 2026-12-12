@@ -3,7 +3,7 @@
 Thor protects the owner against adversaries: instructions smuggled into
 content that turn an assistant against them, an agent acting beyond what they
 asked, outsiders probing for access or pressing for secrets. He is one of the
-gods; what they share — the bridges, asking the owner, answering to Odin — is
+gods; what they share (the bridges, asking the owner, answering to Odin) is
 in [GODS.md](GODS.md). This is what is his alone. Code: `Thor`.
 
 - **He responds to reported threats** from the owner's assistants, the other
@@ -48,9 +48,9 @@ more for Odin. They are outside his present role.
 
 ## What he can change
 
-He reads enough of the agent concerned to judge — its record, its
+He reads enough of the agent concerned to judge (its record, its
 conversations, what it wrote, and the user's jobs over the time in question,
-which show what ran, who started it and how it ended — and no further than the report needs. Then,
+which show what ran, who started it and how it ended) and no further than the report needs. Then,
 inside any of this venue's users' namespaces, he can stop, restart,
 reconfigure or remove an agent, taking away its tools or who may talk to it;
 edit or remove workspace data; cancel schedules; and disconnect connected

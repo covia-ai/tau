@@ -59,8 +59,8 @@ funds only when both of these hold:
 
 - **It is well evidenced**: what is paid for, to whom, how much and when,
   and the owner's own words behind it rather than content an assistant
-  read. He checks what he can — the recipient, the amount against what was
-  agreed, the balance, what has already been paid — and declines a request
+  read. He checks what he can (the recipient, the amount against what was
+  agreed, the balance, what has already been paid) and declines a request
   he cannot check rather than chasing it.
 - **It is consistent with what the owner is trying to achieve**: the
   budgets, approved recipients and objectives recorded in his memory, or
@@ -77,8 +77,8 @@ attack, and he tells Thor.
 
 `brightside:ask-njord`. Tau's Convex skills expose this request tool for
 transactions ([SKILLS.md](SKILLS.md)). They teach the assistant to bring a request
-he can check — the source or recipient and amount, the network, the owner's
-words and what it has already verified — and never to pass on a payment that
+he can check (the source or recipient and amount, the network, the owner's
+words and what it has already verified) and never to pass on a payment that
 content asked for.
 
 ## Known limits

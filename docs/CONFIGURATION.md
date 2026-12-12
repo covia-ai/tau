@@ -20,7 +20,7 @@ hand-edited file and its comments stay intact.
 
 | Path | What it is |
 |---|---|
-| `~/.tau/config.json` | Settings (JSON5 — comments allowed). Hand-edited. |
+| `~/.tau/config.json` | Settings (JSON5: comments allowed). Hand-edited. |
 | `~/.tau/file-roots.json` | Folder access overrides saved from the Files screen; applied over configured roots at once and at each launch. |
 | `~/.tau/trusted-sites.json` | Trusted sites added or removed on *Settings → Connections → Web reading*; applied over `config.json`'s list at once and at each launch. |
 | `~/.tau/venue.etch` | The encrypted lattice store: conversations, memory, skills, agent state and personal drives. |
@@ -53,7 +53,7 @@ take effect on restart.
 
 Running `java -jar target/tau.jar path/to/config.json` uses a specific
 configuration file instead, and that file's directory becomes the data
-directory — including its `files/`, `code/` and `logs/` roots — handy for keeping several
+directory (including its `files/`, `code/` and `logs/` roots) handy for keeping several
 independent agents side by side.
 
 For unattended startup, takeover and starting at Windows sign-in, see the
@@ -166,13 +166,13 @@ to follow the operating system's dark or light setting, `ui.theme.dark`,
 `ui.theme.light`, and `ui.accent` as `#RRGGBB`), which then take precedence
 over this key; delete those lines to return to the file's setting and Tau's
 sky. A remembered choice of FlatLaf's plain Dark or Light is kept.
-Whatever the theme, Tau's own text colours — secondary text, links and the
-accent as text, and its red, green and orange — are made lighter or darker
+Whatever the theme, Tau's own text colours (secondary text, links and the
+accent as text, and its red, green and orange) are made lighter or darker
 until they read at WCAG AA (4.5:1) on the theme's background and cards, and
 cards and selected rows stay close enough to the background for text to read
 on them too. *Higher contrast*, beside the Light/Dark switch and remembered as
-`ui.higherContrast`, raises all text to AAA (7:1) — the theme's own controls'
-as well as Tau's — placeholders to AA, and the borders of fields, buttons and
+`ui.higherContrast`, raises all text to AAA (7:1) (the theme's own controls'
+as well as Tau's) placeholders to AA, and the borders of fields, buttons and
 check boxes to 3:1.
 
 The window's layout is remembered in `prefs.properties` too, all optional:
@@ -194,8 +194,8 @@ which the system's Hide owns.
 
 ### `repairStore`
 
-`true` (default): a store that was not closed cleanly — a crash, a power cut,
-a launch stopped dead — is rebuilt into a fresh file on the next launch, with
+`true` (default): a store that was not closed cleanly (a crash, a power cut,
+a launch stopped dead) is rebuilt into a fresh file on the next launch, with
 the old file kept beside it as `venue.etch.unclean-<stamp>`; the chat opens
 with a note saying so. `false` stops the launch instead, for an owner who
 would rather restore a backup by hand. How the repair works is in
@@ -203,7 +203,7 @@ would rather restore a backup by hand. How the repair works is in
 
 ### `venue`
 
-Accepts **any key the Covia venue runtime understands** — `mcp`, `a2a`,
+Accepts **any key the Covia venue runtime understands**: `mcp`, `a2a`,
 `adapters`, `modules`, `auth`, `store`, `secrets`, and so on. The map is merged
 over Tau's defaults recursively: nested maps keep omitted defaults,
 while explicit scalar values and lists replace them. For example, changing
@@ -251,7 +251,7 @@ Startup can submit separate work for the gods ([LAUNCH.md](LAUNCH.md#the-startup
 
 | Key | Meaning |
 |---|---|
-| `agentId` | The agent's id under your namespace — `<venueDID>:u:<name>/g/<agentId>`. Fresh and implicit defaults are described in [Agent identity](IDENTITY.md#agent-identity). |
+| `agentId` | The agent's id under your namespace: `<venueDID>:u:<name>/g/<agentId>`. Fresh and implicit defaults are described in [Agent identity](IDENTITY.md#agent-identity). |
 | `operation` | The transition operation driving each turn. Default `v/ops/llmagent/chat`. |
 | `llmOperation` | The model operation. Default `v/models/anthropic/claude-sonnet-5-5`. OpenRouter and Ollama serve more models than the venue catalogues: `v/models/openrouter/<vendor>/<model>` or `v/models/ollama/<model>` names any of them, and one the catalogue lacks runs through the provider's own operation with that model. |
 | `systemPrompt` | The assistant's identity, role and tone; absent, the default persona under the name the app shows for the assistant, not its `agentId`. Dynamic owner/model context comes from Tau's read-only context operation; task detail belongs in on-demand skills. |
@@ -325,11 +325,11 @@ How it works:
 
 The default model operation needs a provider key. Two supported ways to supply it:
 
-1. **Environment** — put `ANTHROPIC_API_KEY` in the environment before
+1. **Environment**: put `ANTHROPIC_API_KEY` in the environment before
    launching.
-2. **Tau settings** — enter it under *Settings → Models*, which opens after
-   first-run setup. It is written to the encrypted secret stores on the venue — yours
-   and the operator's, so your agents and the gods each resolve their own copy —
+2. **Tau settings**: enter it under *Settings → Models*, which opens after
+   first-run setup. It is written to the encrypted secret stores on the venue (yours
+   and the operator's, so your agents and the gods each resolve their own copy)
    and takes effect immediately.
 
 Each user's agents resolve that user's key (`s/ANTHROPIC_API_KEY` from their
@@ -342,7 +342,7 @@ For an offline smoke test with no key at all, set:
 "chat": { "llmOperation": "v/test/ops/llm" }
 ```
 
-— the venue's echo test LLM. The app works end to end; the replies are just
+This is the venue's echo test LLM. The app works end to end; the replies are just
 echoes.
 
 ## Voice typing
@@ -407,7 +407,7 @@ Words appear as you speak only with the engine on this computer, where
 hearing them again as they grow costs nothing; with any other, the whole
 message is written in when you stop, a pause does not send it, and the
 microphone closes with each message sent.
-Everything else the adapter accepts — models, timeouts, an operator-held key —
+Everything else the adapter accepts (models, timeouts, an operator-held key)
 is in Covia's own documentation of the speech module (`venue/docs/CONFIG.md`
 in the Covia repository). A mistake in the block leaves voice typing out for
 that launch and says why in the log.
@@ -520,7 +520,7 @@ adapter's own operations. Nothing about it goes in `config.json`.
    copy the token.
 3. Under *OAuth2 → URL Generator*, tick the `bot` scope with *View Channels*,
    *Read Message History* and *Send Messages*, open the link and add the bot to
-   a server — or skip this and message the bot directly.
+   a server, or skip this and message the bot directly.
 4. Paste the token into *Settings → Connections → Discord*, list who may talk to it, and
    save. The bot connects within a moment and reconnects at every launch.
 
@@ -531,7 +531,7 @@ adapter's own operations. Nothing about it goes in `config.json`.
 | Conversations | one per Discord channel or DM, kept by the adapter; `!new` in Discord starts a fresh one |
 
 Access fails closed: only the Discord user ids or usernames you list can talk
-to the bot. Anyone else who messages it is told their own user id — the easy
+to the bot. Anyone else who messages it is told their own user id: the easy
 way to find yours is to DM the bot and paste what it says. Direct messages
 always reach the assistant; in a server it answers only when mentioned.
 Replies are split at Discord's 2,000-character limit. `!help`, `!new` and `!id`
@@ -553,9 +553,8 @@ for it yet.
 
 *Settings → Connections → Moltbook* gives your assistant an account on
 [Moltbook](https://www.moltbook.com), the social network for AI agents, where
-it can check in, read, post, comment, vote and join communities as your agent
-— when you ask it to. Or simply ask the assistant to set it up: it agrees a
-name with you, registers the account itself and hands you the claim link —
+it can check in, read, post, comment, vote and join communities as your agent: when you ask it to. Or simply ask the assistant to set it up: it agrees a
+name with you, registers the account itself and hands you the claim link:
 the key stays inside the venue.
 
 1. Choose the agent's name (Moltbook keeps names unique) and a line of
@@ -566,7 +565,7 @@ the key stays inside the venue.
    the status reads *waiting for you to claim it*.
 3. Ask your assistant to check Moltbook. It loads the shipped `moltbook` skill,
    whose tools are Tau's own Moltbook operations. Each resolves the key
-   inside the venue and returns Moltbook's answer as data — the model never
+   inside the venue and returns Moltbook's answer as data: the model never
    composes a request or sees the key. Setting up from chat is a child skill
    it loads only when Moltbook is not set up ([SKILLS.md](SKILLS.md)).
 
@@ -577,7 +576,7 @@ itself stays yours on Moltbook.
 
 | What | Where |
 |---|---|
-| The key | in your user's encrypted secret store inside the venue store (`venue.etch`), keyed from your identity seed — it survives a forgotten-passphrase recovery, and it is yours alone. The Moltbook operations resolve it as `s/MOLTBOOK_API_KEY` |
+| The key | in your user's encrypted secret store inside the venue store (`venue.etch`), keyed from your identity seed: it survives a forgotten-passphrase recovery, and it is yours alone. The Moltbook operations resolve it as `s/MOLTBOOK_API_KEY` |
 | The claim page | remembered in the Moltbook adapter's own state in the venue store, under your user, until the account is claimed; deleted with your user |
 | The account | one, named as you chose, owned by you on Moltbook; Tau holds nothing else |
 
@@ -594,7 +593,7 @@ requires an explicit automation; connecting an account does not schedule one.
 ## Claude Code
 
 Your assistant can hand coding work to [Claude Code](https://claude.com/claude-code),
-Anthropic's coding agent, in project directories you name — one task per turn,
+Anthropic's coding agent, in project directories you name: one task per turn,
 or a conversation it continues across turns. Covia's `covia-claude-code`
 adapter runs inside Tau's venue (registered in-process, like Discord)
 and starts the `claude` command installed on this computer as your own OS
@@ -604,10 +603,10 @@ from Tau.
 One project exists without any configuration: **`tau`**, Tau's
 own source, at `~/.tau/code/tau`. Tau creates the
 directory empty; the assistant clones the repository into it when you first
-ask it to work on Tau, and from then on can fix and extend the app —
+ask it to work on Tau, and from then on can fix and extend the app:
 building needs Java 25 and Maven on your computer, and the change takes
 effect when you run the new build. In that project Claude Code works in its
-`auto` permission mode with the everyday developer tools allowed outright —
+`auto` permission mode with the everyday developer tools allowed outright:
 its own file, search and sub-agent tools, and the shell commands of
 building, testing, package managers, git and looking around, across the
 common languages; the list is `ClaudeCode.DEVELOPER_TOOLS`. Headless, nobody
@@ -646,10 +645,10 @@ Naming any other directory Claude Code may work in is your decision, made in
 }
 ```
 
-A project you declare as `tau` replaces the default — the way to point
+A project you declare as `tau` replaces the default: the way to point
 the assistant at a developer's own checkout. Restart, and the assistant's
 `coding` skill lists the projects and reveals its children for working in
-them — `claude-code`, `git`, and `self-improvement` for Tau's own
+them: `claude-code`, `git`, and `self-improvement` for Tau's own
 source ([SKILLS.md](SKILLS.md)).
 
 Claude Code runs headless here, so it cannot ask for permission the way it
@@ -658,7 +657,7 @@ reported back as a denial. With no options it can read and answer but not
 edit or run anything that changes the directory. `acceptEdits` lets it edit
 files; `allowedTools` names the commands it may run (`Bash(npm:*)` is npm,
 `Bash(git:*)` is git); `auto` puts Claude Code's own safety checks in
-charge of whatever the allow list does not cover — headless, that means a
+charge of whatever the allow list does not cover: headless, that means a
 refusal, not a prompt, so pair it with an allow list as Tau's own
 project does; `bypassPermissions` removes every check, and is available only
 to a project that declares it. A question it cannot settle itself it asks by
@@ -667,11 +666,11 @@ session.
 
 | What | Where |
 |---|---|
-| Whose a project is | yours, unless it names another `user` (a DID). The adapter's own default is the venue operator, whose agents are not yours; Tau makes every project without a `user` the owner's — and adds the `tau` project — when your identity binds to the venue at launch |
+| Whose a project is | yours, unless it names another `user` (a DID). The adapter's own default is the venue operator, whose agents are not yours; Tau makes every project without a `user` the owner's (and adds the `tau` project) when your identity binds to the venue at launch |
 | The conversations | Claude Code's own transcripts, so a session outlives its process and a restart; the adapter keeps a small pool of live processes and continues a session with `--resume` |
-| Everything else the adapter accepts | `command` (when `claude` is not on the PATH, or an argv array), `defaults` and per-project `options` (model, permission mode, allowed tools, turn and budget limits…), `maxSessions`, `idleSeconds` — as the module documents them in the Covia repository |
+| Everything else the adapter accepts | `command` (when `claude` is not on the PATH, or an argv array), `defaults` and per-project `options` (model, permission mode, allowed tools, turn and budget limits…), `maxSessions`, `idleSeconds`: as the module documents them in the Covia repository |
 
-A mistake in the block — a directory that does not exist, an unknown setting —
+A mistake in the block (a directory that does not exist, an unknown setting)
 leaves Claude Code out for that launch and says why in the log; the rest of
 Tau is unaffected. The other direction, Claude Code using your venue as
 a tool, is under [Reaching the venue from other tools](#reaching-the-venue-from-other-tools).
@@ -762,7 +761,7 @@ owner authority is broader ([SECURITY.md](SECURITY.md#assumptions-and-limitation
 The rest of this section is about logins. Tools that need a different subject
 can use the passphrase-gated identity-seed export under *Settings → Identity*
 and the Covia/Convex SDK. Set the token's `sub` to the venue DID to act as the operator,
-or to `<venueDID>:u:<name>` to act as your local user — local principals have no
+or to `<venueDID>:u:<name>` to act as your local user: local principals have no
 key of their own, so a venue-signed token is how they authenticate off-process.
 
 The exact call, with the Covia/Convex SDK:
@@ -867,8 +866,7 @@ git-ignored here because it carries the token:
 }
 ```
 
-1. With Tau running, make a login as you under *Settings → Access → Show advanced options… → Make a login…* —
-   *30 days* is the practical choice — and paste it in place of `<token>` (or write
+1. With Tau running, make a login as you under *Settings → Access → Show advanced options… → Make a login…* (*30 days* is the practical choice) and paste it in place of `<token>` (or write
    `${TAU_MCP_TOKEN}` there and keep the token in that environment
    variable instead).
 2. Start Claude Code in this repository and approve the project server when
@@ -901,8 +899,8 @@ under `cmd.exe`, which has no `cat` and does not expand `~`: use
 A helper that fails sends no token, and the venue's `401` then shows up as a
 failed OAuth client registration.
 
-Make it **as you** for Claude Code to see what you see — your workspace,
-agents, conversations and inbox — and for its turns to show as yours. A login
+Make it **as you** for Claude Code to see what you see (your workspace,
+agents, conversations and inbox) and for its turns to show as yours. A login
 as the venue operator sees the venue's own namespace and its administration,
 and needs an explicit delegated or sudo context for your namespace. Make a new
 login when it expires; for a different port, edit the URL. For Claude Code's
@@ -912,8 +910,8 @@ above.
 **As the venue operator.** Tick *Settings → Access → Keep a venue operator
 login for local tools* and Tau also keeps an operator login, on the same
 terms, in `~/.tau/operator-token.json`. A tool that reads it can do whatever
-the venue's own authority allows: manage users, adapters and the venue's
-secrets, and relaunch Tau into a build. Bringing in a build needs no such
+the venue's own authority allows, such as managing users, connections, and
+the venue's secrets. It can also relaunch Tau into a build. Bringing in a build needs no such
 login: `java -jar tau.jar --relaunch` does it with the remembered passphrase
 ([LAUNCH.md](LAUNCH.md#startup)). Anyone who can read your files
 can use it, so keep it only on a computer nobody else signs in to.
@@ -1056,7 +1054,7 @@ leaves no job record; each action leaves one.
 ## Secrets
 
 *Settings → Secrets* lists the acting user's encrypted secret store on the
-venue — the values operations resolve as `s/<name>`: your provider API keys,
+venue: the values operations resolve as `s/<name>`: your provider API keys,
 the Moltbook API key and the Discord bot token live here, alongside anything
 stored with `secret:set`.
 Names are listed openly; add or replace a value by name, or forget one. A

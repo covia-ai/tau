@@ -33,7 +33,7 @@ and execution.
 | Namespace | Purpose | Written by |
 |---|---|---|
 | `v/skills/tau/…` | Tau's shipped skills | `TauSkillsAdapter`, at venue launch |
-| `v/skills/root` | the venue's own library — its entry points, each opening a family | the venue |
+| `v/skills/root` | the venue's own library: its entry points, each opening a family | the venue |
 | `w/skills` | the owner's agent's own skills, including imported `SKILL.md` folders | the agent, `FilesystemSkills` |
 | `w/skill-feedback/<id>` | append-only reports of concrete skill-system misses | the scoped feedback operation |
 | `w/memory` | what the owner is like and prefers, shared by all their assistants | the assistants |
@@ -293,8 +293,8 @@ the provider's or the search site's
 
 - Folders of `SKILL.md` files under `~/.tau/skills/` are imported into
   `w/skills` at launch (`FilesystemSkills`), unchanged when nothing changed.
-- A narrow always-on operation appends concrete misses — a failed load, a
-  missing skill, an instruction that contradicts observed tools — under
+- A narrow always-on operation appends concrete misses (a failed load, a
+  missing skill, an instruction that contradicts observed tools) under
   `w/skill-feedback/<job-id>`. It chooses the path itself and cannot write
   elsewhere. Ordinary task failures are not backlog; an improvement worth
   making to Tau is, under its own category. The self-improvement loop works

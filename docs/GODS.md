@@ -14,7 +14,7 @@ here in `God` and `Gods`.
   already held.
 - **Ask for the owner's decisions.** Gods use the venue Inbox, which the
   desktop combines with the user's Inbox.
-- **Review after action.** Thor, Njord, Eir and Hermod report changes made
+- **Review after action.** Thor, Njord, Eir, and Hermod report changes made
   through their run bridges to Odin. A reporting failure is logged; it does not undo
   the change.
 - **Respect the process boundary.** Capabilities do not confine native code
@@ -34,7 +34,7 @@ They work as one team. An assistant that meets an attack tells Thor. One that
 needs a change it cannot make asks Odin, one that needs to pay asks Njord,
 one that meets a fault in Tau asks Eir, and an envoy that is unsure asks
 Hermod. Odin and Njord tell Thor when a request looks like an attack, Thor
-asks Hermod to cut off a misused envoy, and Thor, Njord, Eir and Hermod
+asks Hermod to cut off a misused envoy, and Thor, Njord, Eir, and Hermod
 answer to Odin for what they do.
 
 ## When a job deserves a god
@@ -149,7 +149,7 @@ caps are the owner's design call, so the improvement loop leaves them alone.
 
 A god may have an overseer; Thor's, Njord's, Eir's and Hermod's is Odin. Then a call through its run bridge that the
 venue does not declare read-only needs a reason. Once it is done, the run
-bridge reports it — operation, input, outcome and reason — to the overseer
+bridge reports it (operation, input, outcome and reason) to the overseer
 through the overseer's ask bridge, as the god, without waiting for a
 verdict. A report that cannot be sent is logged; the change stands either
 way.

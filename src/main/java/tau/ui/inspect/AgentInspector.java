@@ -108,7 +108,7 @@ public final class AgentInspector {
 		if (!actions.isEmpty()) body.add(Buttons.linkRow(actions), "gapleft 24, gaptop 2, gapbottom 6");
 		Disclosure details = new Disclosure(Labels.heading(DETAILS), detailsDocument(a, saveInstructions)).compact();
 		details.header().setToolTipText("Its identity, model and queue, instructions, what is pinned into every turn, "
-			+ "always-on tools, skill libraries and the venue's raw summary.");
+			+ "always-on tools, skill libraries, and the venue's raw summary.");
 		body.add(details, "growx, wmin 0, gapleft 14, gapright 14, gaptop 6, gapbottom 14");
 		view.add(Scrolls.vertical(body), BorderLayout.CENTER);
 		return view;

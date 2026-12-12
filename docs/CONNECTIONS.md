@@ -250,7 +250,7 @@ S256 and registration). The list is `tau.connections.signin.Providers`.
 
 ### Google Workspace
 
-Google's MCP servers for Gmail, Google Calendar and Google Drive need a
+Google's MCP servers for Gmail, Google Calendar, and Google Drive need a
 client of your own, because Google doesn't let apps register themselves.
 Google's personal mode makes one in a few minutes, just for your own Google
 Account, with no app verification and no cost:

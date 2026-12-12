@@ -155,14 +155,14 @@ desktop application. Skills are stored as data; the tools they expose may
 execute code or act on external services. Configuration is a JSON5 file with
 defaults for every key.
 
-- [docs/DESIGN.md](docs/DESIGN.md) — the product principles
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — the shape and the decisions behind it
-- [docs/SKILLS.md](docs/SKILLS.md) — how the assistant gets its abilities
-- [docs/GODS.md](docs/GODS.md) — the team of super-user agents
-- [docs/SECURITY.md](docs/SECURITY.md) — keys, recovery and what is encrypted
+- [docs/DESIGN.md](docs/DESIGN.md): the product principles
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the shape and the decisions behind it
+- [docs/SKILLS.md](docs/SKILLS.md): how the assistant gets its abilities
+- [docs/GODS.md](docs/GODS.md): the team of super-user agents
+- [docs/SECURITY.md](docs/SECURITY.md): keys, recovery and what is encrypted
 - [docs/PRIVACY-ON-YOUR-MACHINE.md](docs/PRIVACY-ON-YOUR-MACHINE.md): what stays here, what leaves, private agents
-- [docs/CONFIGURATION.md](docs/CONFIGURATION.md) — every file and setting, and reaching your agent from other tools
-- [docs/NETWORK.md](docs/NETWORK.md) — where this is going
+- [docs/CONFIGURATION.md](docs/CONFIGURATION.md): every file and setting, and reaching your agent from other tools
+- [docs/NETWORK.md](docs/NETWORK.md): where this is going
 
 ## Data and model choices
 
@@ -197,12 +197,12 @@ known vulnerabilities (`.github/workflows/platforms.yml`) and builds the
 installers.
 
 Branch from `develop` and PR into it. [AGENTS.md](AGENTS.md) is the short
-guide for anyone — human or AI — working here; read it and
+guide for anyone, human or AI, working here; read it and
 [docs/DESIGN.md](docs/DESIGN.md) before a first PR. The `docs/` folder explains
 *why* things are the way they are.
 
 ## Licence
 
-Eclipse Public License 2.0 — see [LICENSE](LICENSE).
+Eclipse Public License 2.0; see [LICENSE](LICENSE).
 
 Built on the [Covia Grid](https://covia.ai) and [Convex](https://convex.world).

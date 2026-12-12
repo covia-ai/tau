@@ -1,4 +1,4 @@
-# Trust — who speaks for the owner
+# Trust: who speaks for the owner
 
 This proposal separates a message's authenticated route from its claims
 about the sender. Route standings and their management are not implemented;

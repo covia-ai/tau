@@ -6,6 +6,13 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ## Unreleased (1.0.0)
 
+### Wording
+
+- Messages in the app, the start-up dialogs, and the comments in a new `config.json` use commas, colons, and full stops in place of dashes (DESIGN.md).
+- *Settings → Access* says what an operator login can do in plain words: managing users, connections, and the venue's secrets (CONFIGURATION.md).
+- Five shipped skills (convex, files, moltbook-setup, security, and self-improvement) describe themselves on the Skills screen without dashes (SKILLS.md, DESIGN.md).
+- Lists in Settings, Connections, New agent, Agent info, the Record, and the chat take a comma before their last *and* or *or* (DESIGN.md).
+
 ### Calmer screens
 
 - A calmer look: everyday text in two sizes, one meaning per colour, small outlined buttons for actions inside the app with red text for removals, and underlines only for links that leave the app (DESIGN.md).
@@ -165,7 +172,7 @@ the design; the docs say how things are, this file says what changed. Add to
 - `packaging/package.sh` retries unmounting the dmg while macOS reports the
   fresh volume busy, so a local dmg build no longer stops before the
   Applications shortcut is saved ([ARCHITECTURE.md](docs/ARCHITECTURE.md#packaging)).
-- Each push runs one quick CI job on Linux (image, docs and secret checks,
-  then the build, tests and the jar's self-test), with the Covia build cached
+- Each push runs one quick CI job on Linux (image, docs, and secret checks,
+  then the build, tests, and the jar's self-test), with the Covia build cached
   by commit. The process- and store-level tests are `*IT` classes that
   `mvn verify` runs, left to the QA run ([AGENTS.md](AGENTS.md)).
