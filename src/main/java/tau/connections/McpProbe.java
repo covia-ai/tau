@@ -1,7 +1,6 @@
 package tau.connections;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.ConnectException;
 import java.net.URI;
 import java.net.UnknownHostException;
@@ -243,13 +242,9 @@ public final class McpProbe {
 		ACell call(String method, ACell params) throws IOException, InterruptedException, Failure {
 			int id = next++;
 			AMap<AString, ACell> msg = Maps.of("jsonrpc", "2.0", "id", id, "method", method, "params", params);
-			HttpResponse<InputStream> r = client.send(request().POST(body(msg)).build(),
-				HttpResponse.BodyHandlers.ofInputStream());
+			HttpResponse<byte[]> r = WholeAnswer.send(client, request().POST(body(msg)).build(), MAX_BODY, answer);
 			int status = r.statusCode();
-			String body;
-			try (InputStream in = r.body()) {
-				body = new String(in.readNBytes(MAX_BODY), StandardCharsets.UTF_8);
-			}
+			String body = new String(r.body(), StandardCharsets.UTF_8);
 			if (status == 401) throw new Failure(Outcome.REFUSED);
 			if (status == 403) throw new Failure(Outcome.FORBIDDEN);
 			if (status >= 300 && status < 400) throw new Failure(Outcome.MOVED);
@@ -267,14 +262,14 @@ public final class McpProbe {
 
 		void notify(String method) throws IOException, InterruptedException {
 			AMap<AString, ACell> msg = Maps.of("jsonrpc", "2.0", "method", method);
-			client.send(request().POST(body(msg)).build(), HttpResponse.BodyHandlers.discarding());
+			WholeAnswer.send(client, request().POST(body(msg)).build(), 0, answer);
 		}
 
 		/** Ends the session where the server gave one; a server that doesn't support it is no failure. */
 		void close() {
 			if (sessionId == null) return;
 			try {
-				client.send(request().DELETE().build(), HttpResponse.BodyHandlers.discarding());
+				WholeAnswer.send(client, request().DELETE().build(), 0, answer);
 			} catch (IOException e) {
 				// best effort
 			} catch (InterruptedException e) {

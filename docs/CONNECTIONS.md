@@ -208,6 +208,9 @@ Unrestricted, as it refuses to add a server with a token.
    traded, or when it already was, what came back is revoked at the
    provider where it can be. Once the tokens are kept it is too late to
    cancel, and the servers are added.
+   Every answer from the sign-in server, headers and body, has to come
+   within 15 seconds, so a token endpoint that stalls can't hold a
+   renewal, or *Sign out* waiting behind it, for ever.
 
 A signed-in server is renewed by signing in again, which keeps the owner's
 switches, and removed by *Sign out…*, which removes every server that
@@ -461,7 +464,8 @@ open this tab with the Add form or a Test of every server.
 
 *Test* runs inside Tau, as a platform's does. It speaks MCP over Streamable
 HTTP to the server's address (`initialize`, then `tools/list` page by page),
-follows no redirect, gives up after a few seconds, and shows the server's own
+follows no redirect, gives up when a whole answer hasn't come within a few
+seconds (an answer that starts and never ends counts), and shows the server's own
 name and version and how many tools it has. A failure says which kind it
 was: nothing answered, the secure connection failed, the token was refused
 (401), the token can't use the server (403), the address answered but not as

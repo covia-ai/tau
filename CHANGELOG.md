@@ -48,6 +48,10 @@ the design; the docs say how things are, this file says what changed. Add to
 - Cancelling a browser sign-in after the browser came back keeps nothing:
   before, the tokens were still stored and kept fresh with no server added
   ([CONNECTIONS.md](docs/CONNECTIONS.md#signing-in)).
+- An MCP server or sign-in server that sends its headers and then never
+  finishes its answer no longer holds *Add*, *Test*, *Replace token*, a
+  token renewal or *Sign out* for ever: the whole answer must come in time
+  (`WholeAnswer`; [CONNECTIONS.md](docs/CONNECTIONS.md#testing-a-server)).
 - MCP tokens and sign-ins are sealed in the MCP servers adapter's own state
   under a key derived for it alone, moved there once from the vault
   ([SECURITY.md](docs/SECURITY.md)).

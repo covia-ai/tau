@@ -31,7 +31,7 @@ import convex.core.util.JSON;
 public final class McpStub implements AutoCloseable {
 
 	/** How the stub answers. */
-	public enum Mode { MCP, REFUSE_401, REFUSE_403, NOT_MCP, SLOW, REDIRECT }
+	public enum Mode { MCP, REFUSE_401, REFUSE_403, NOT_MCP, SLOW, REDIRECT, STALL }
 
 	/** One tool the stub lists: its name, description and annotations (any may be null). */
 	public record Tool(String name, String description, Boolean readOnly, Boolean destructive) {
@@ -43,6 +43,8 @@ public final class McpStub implements AutoCloseable {
 	/** The tools/call names the stub was asked to run. */
 	public final ConcurrentLinkedQueue<String> called = new ConcurrentLinkedQueue<>();
 	public volatile Mode mode = Mode.MCP;
+	/** Holds {@link Mode#STALL}'s answers open until the stub closes. */
+	private final java.util.concurrent.CountDownLatch closing = new java.util.concurrent.CountDownLatch(1);
 	public volatile String serverName = "Stub tools";
 	public volatile String serverVersion = "1.2.3";
 	public volatile String requiredBearer;
@@ -114,6 +116,19 @@ public final class McpStub implements AutoCloseable {
 				case REDIRECT -> {
 					x.getResponseHeaders().add("Location", redirectTo);
 					x.sendResponseHeaders(307, -1);
+					return;
+				}
+				case STALL -> {
+					// Headers at once, then an event stream that never ends.
+					x.getResponseHeaders().add("Content-Type", "text/event-stream");
+					x.sendResponseHeaders(200, 0);
+					x.getResponseBody().write(": waiting\n\n".getBytes(StandardCharsets.UTF_8));
+					x.getResponseBody().flush();
+					try {
+						closing.await();
+					} catch (InterruptedException e) {
+						Thread.currentThread().interrupt();
+					}
 					return;
 				}
 				case SLOW -> {
@@ -196,6 +211,7 @@ public final class McpStub implements AutoCloseable {
 
 	@Override
 	public void close() {
+		closing.countDown();
 		server.stop(0);
 	}
 }

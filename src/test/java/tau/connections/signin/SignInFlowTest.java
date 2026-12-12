@@ -475,6 +475,44 @@ class SignInFlowTest {
 	// ------------------------------------------------------------------
 
 	@Test
+	void aTokenEndpointThatNeverFinishesItsAnswerTimesOut() throws Exception {
+		java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+		com.sun.net.httpserver.HttpServer stall = com.sun.net.httpserver.HttpServer
+			.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+		stall.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
+		stall.createContext("/", x -> {
+			// Headers at once, then a body that never ends.
+			x.getResponseHeaders().add("Content-Type", "application/json");
+			x.sendResponseHeaders(200, 0);
+			x.getResponseBody().write("{\"access_token\":".getBytes());
+			x.getResponseBody().flush();
+			try {
+				release.await();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+			x.close();
+		});
+		stall.start();
+		try {
+			OAuthHttp http = new OAuthHttp(stub.http,
+				u -> URI.create("http://127.0.0.1:" + stall.getAddress().getPort() + u.getRawPath()), Duration.ofMillis(500));
+			CompletableFuture<Failure> f = CompletableFuture.supplyAsync(() -> {
+				try {
+					http.postForm(URI.create(StubProvider.ISSUER + "/token"), Map.of("grant_type", "refresh_token"), null);
+					return null;
+				} catch (SignInException e) {
+					return e.failure();
+				}
+			});
+			assertEquals(Failure.UNREACHABLE, f.get(5, TimeUnit.SECONDS));
+		} finally {
+			release.countDown();
+			stall.stop(0);
+		}
+	}
+
+	@Test
 	void disconnectRevokesAtTheProviderAndRemovesEverySecret() throws Exception {
 		signedIn();
 		String refresh = Sealed.fromJson(secrets.get("OAUTH_STUB")).refreshToken();
