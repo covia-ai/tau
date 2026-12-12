@@ -1594,6 +1594,17 @@ public final class ChatPanel extends JPanel {
 		} else {
 			row.add(thinkingBubble, BorderLayout.WEST);
 		}
+		// As wide as the chat allows beside the figure, so the step row's Stop step is never off the edge.
+		ThinkingBubble fitting = thinkingBubble;
+		tau.ui.character.CharacterView standing = figure;
+		fitting.fitWithin(() -> {
+			int viewport = scroll.getViewport().getWidth();
+			if (viewport <= 0) return 0;
+			java.awt.Insets c = column.getInsets(), r = row.getInsets();
+			int taken = c.left + c.right + r.left + r.right;
+			if (standing != null) taken += standing.getPreferredSize().width + 3 * com.formdev.flatlaf.util.UIScale.scale(8);
+			return viewport - taken;
+		});
 		thinkingRow = row;
 		column.add(row);
 		column.revalidate();

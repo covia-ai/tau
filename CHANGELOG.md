@@ -16,6 +16,7 @@ the design; the docs say how things are, this file says what changed. Add to
 - Inbox cards from Tau's change checks say what changes in plain words, with the path and operation under *Details*; answered cards keep their answer and drop their choices (INBOX.md).
 - Tool server tools show plain labels and chips that explain themselves: *Can make changes*, *Only reads*, *Not sure* (CONNECTIONS.md).
 - Pop-up text is narrowed a little rather than end on a single word (DESIGN.md).
+- A tool call running for ten seconds gets a row of its own in the reply's progress bubble, with its name and its own time, while the bubble keeps the reply's time; the bubble now fits a narrow chat (CONFIGURATION.md).
 
 ### Connections
 
