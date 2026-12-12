@@ -528,6 +528,25 @@ class WebGatewayTest {
 	}
 
 	@Test
+	void allowThisSiteAnsweredLateLetsTheLongAddressItWasAskedForThroughOnce() throws Exception {
+		AString owner = owner("web-late-long");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		String longUrl = b.origin() + "late-long-" + owner.hashCode() + "?q=" + "z".repeat(120);
+		try (Carried carried = new Carried(true)) {
+			lateAnswer(owner, WebGateway.SITE, () -> run(WebGateway.FETCH_OP, Maps.of("url", longUrl), tau));
+			int cards = all(owner).size();
+			// The agent goes on, as the line carried on says: the address the card was about goes through.
+			run(WebGateway.FETCH_OP, Maps.of("url", longUrl), tau);
+			assertTrue(b.got("late-long-" + owner.hashCode()), "sent on the retry: " + b.seen);
+			assertEquals(cards, all(owner).size(), "no new card");
+		}
+		// Once: a long address on an allowed site still asks next time.
+		blocked(owner, () -> run(WebGateway.FETCH_OP, Maps.of("url", longUrl), tau));
+		assertEquals(1, b.seen.stream().filter(x -> x.contains("late-long-" + owner.hashCode())).count());
+	}
+
+	@Test
 	void blockAnsweredLateIsKeptAtOnceAndAllowOnceStaysOneRequest() throws Exception {
 		AString owner = owner("web-late-block");
 		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);

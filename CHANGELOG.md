@@ -89,6 +89,10 @@ the design; the docs say how things are, this file says what changed. Add to
 - A web card closed without an answer (declined, withdrawn, expired) no
   longer blocks the request: only *Block* blocks, and the same request asks
   again with a new card ([SKILLS.md](docs/SKILLS.md#reading-the-web)).
+- *Allow this site* answered after the agent stopped waiting lets the
+  address the card was about through when the agent tries again; a long or
+  encoded address no longer raises the same card in a loop
+  ([SKILLS.md](docs/SKILLS.md#reading-the-web)).
 
 ### Privacy
 

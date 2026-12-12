@@ -250,7 +250,8 @@ restarts; a blocked request stays blocked in that chat. Only *Block*
 blocks: a card closed without an answer (declined, withdrawn, expired)
 records nothing, and the same request made again raises a new card. An answer given after
 the agent's call has stopped waiting is kept at once: *Allow this site*
-adds the site, *Block* blocks the request, and *Allow once* stays for the
+adds the site and lets the address the card was about through once when
+the agent tries it again, even a long or encoded one, *Block* blocks the request, and *Allow once* stays for the
 same request made again. Tau then carries that chat on with one line in the
 owner's name, sent through the Inbox (`WebGateway.RESUME_*`), saying what
 was allowed or blocked, so the agent picks the work up without the owner

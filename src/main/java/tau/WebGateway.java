@@ -667,7 +667,8 @@ public final class WebGateway extends AAdapter {
 				if (!trustedSite) web.count(site, chars, false);
 				return;
 			}
-			reason = WebRules.mustAsk(true, uri, trustedSite, web.used.contains(site));
+			reason = web.approved.remove(uri.toString()) ? null
+				: WebRules.mustAsk(true, uri, trustedSite, web.used.contains(site));
 			if (reason == null && !trustedSite) {
 				Use u = web.use(site);
 				if (u.sinceAllowed + chars > ADDRESS_ALLOWANCE) {
@@ -805,6 +806,13 @@ public final class WebGateway extends AAdapter {
 		log.info("The owner answered {}'s card about {} in the Inbox ({})", caller.agent(), site, answer);
 		// The request that asked is still waiting: it goes on with the answer itself, so no second turn.
 		if (!pending.turn().compareAndSet(GAVE_UP, TAKEN)) return;
+		if (SITE.equals(answer) && !search) {
+			// The address the card was about goes through when the agent tries it again, as the line carried on says.
+			ChatWeb web = web(caller);
+			synchronized (web) {
+				web.approved.add(exact);
+			}
+		}
 		if (caller.unattended()) return;
 		resume(caller.owner(), caller.agent(), caller.chat(), line);
 	}
@@ -966,6 +974,12 @@ public final class WebGateway extends AAdapter {
 		final Set<String> used = new java.util.LinkedHashSet<>();
 		final Set<String> allowed = new java.util.LinkedHashSet<>();
 		final Map<String, Use> sites = new java.util.LinkedHashMap<>();
+		/**
+		 * Addresses the owner answered Allow this site for after the request had
+		 * stopped waiting: each goes through once when the agent tries it again,
+		 * even one that is long or encoded, which every other time asks.
+		 */
+		final Set<String> approved = new java.util.HashSet<>();
 
 		ChatWeb(String owner, String agent, String chat, boolean session) {
 			this.owner = owner;
