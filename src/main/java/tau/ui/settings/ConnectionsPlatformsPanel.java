@@ -179,27 +179,39 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 
 	/** Reads which platforms are connected, off the event thread, and redraws the cards. */
 	public void reload() {
-		run(() -> {
-			List<String> names = host.secretNames();
-			Map<String, State> read = new HashMap<>();
-			boolean wide = host.assistantUnrestricted();
-			for (Platform p : catalogue.platforms()) {
-				boolean on = p.secretNames().stream().anyMatch(names::contains);
-				boolean token = on && p.pastes();
-				read.put(p.id(), new State(on, token ? host.record(p) : null, null, !token || wide || host.usable(p)));
-			}
-			return Map.entry(wide, read);
-		}, got -> {
-			unrestricted = got.getKey();
-			for (Map.Entry<String, State> e : got.getValue().entrySet()) {
-				State old = states.get(e.getKey());
-				State now = e.getValue();
-				// This run's Test stays while the platform stays connected.
-				PlatformTest.Result last = (old != null && now.connected()) ? old.last() : null;
-				states.put(e.getKey(), new State(now.connected(), now.record(), last, now.usable()));
-			}
+		run(this::read, got -> {
+			apply(got);
 			rebuild();
 		});
+	}
+
+	/** Which platforms are connected and whether the assistant is Unrestricted, as read off the event thread. */
+	private record Read(boolean unrestricted, Map<String, State> states) {
+	}
+
+	/** Reads where each platform stands; blocks, off the event thread. */
+	private Read read() {
+		List<String> names = host.secretNames();
+		Map<String, State> read = new HashMap<>();
+		boolean wide = host.assistantUnrestricted();
+		for (Platform p : catalogue.platforms()) {
+			boolean on = p.secretNames().stream().anyMatch(names::contains);
+			boolean token = on && p.pastes();
+			read.put(p.id(), new State(on, token ? host.record(p) : null, null, !token || wide || host.usable(p)));
+		}
+		return new Read(wide, read);
+	}
+
+	/** Takes in what was read, on the event thread. */
+	private void apply(Read got) {
+		unrestricted = got.unrestricted();
+		for (Map.Entry<String, State> e : got.states().entrySet()) {
+			State old = states.get(e.getKey());
+			State now = e.getValue();
+			// This run's Test stays while the platform stays connected.
+			PlatformTest.Result last = (old != null && now.connected()) ? old.last() : null;
+			states.put(e.getKey(), new State(now.connected(), now.record(), last, now.usable()));
+		}
 	}
 
 	/** Nothing to show: no venue or no user. Work started before now draws nothing when it lands. */
@@ -456,7 +468,12 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 	// Connect, test, remove
 	// ------------------------------------------------------------------
 
-	/** Opens {@code id}'s Connect dialog: for the palette. False when there is no such card to connect. */
+	/**
+	 * Opens {@code id}'s Connect dialog: for the palette. False when there is
+	 * no such card to connect. The page reads where things stand first (the
+	 * palette may open the tab and ask at once), so the dialog never opens
+	 * while the assistant is Unrestricted.
+	 */
 	public boolean openConnect(String id) {
 		Platform p = catalogue.byId(id);
 		if (p == null) return false;
@@ -465,11 +482,12 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 			return true;
 		}
 		if (!p.pastes()) return false;
-		if (unrestricted) {
-			setNote(tau.Tau.UNRESTRICTED_REFUSAL, true);
-			return true;
-		}
-		openConnect(p);
+		run(this::read, got -> {
+			apply(got);
+			rebuild();
+			if (unrestricted) setNote(tau.Tau.UNRESTRICTED_REFUSAL, true);
+			else SwingUtilities.invokeLater(() -> openConnect(p)); // the dialog waits after this work, not inside it
+		});
 		return true;
 	}
 
@@ -519,8 +537,22 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		});
 	}
 
-	/** Tests every connected platform, one after another. */
+	/**
+	 * Tests every connected platform, one after another, reading which are
+	 * connected first (the palette may open the tab and ask at once).
+	 */
 	public CompletableFuture<?> testAll() {
+		CompletableFuture<CompletableFuture<?>> tests = new CompletableFuture<>();
+		CompletableFuture<?> none = CompletableFuture.completedFuture(null);
+		return run(this::read, got -> {
+			apply(got);
+			rebuild();
+			tests.complete(testConnected());
+		}).thenCompose(x -> tests.getNow(none).thenApply(y -> (Object) y)); // none when the page was cleared meanwhile
+	}
+
+	/** Tests every platform the page shows connected. */
+	private CompletableFuture<?> testConnected() {
 		List<Platform> connected = catalogue.platforms().stream()
 			.filter(p -> p.pastes() && state(p).connected()).toList();
 		if (connected.isEmpty()) {

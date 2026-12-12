@@ -49,6 +49,7 @@ class ConnectionsPlatformsPanelTest {
 	private boolean safer;
 	/** When set, a Test fails with an exception, as a broken app call would. */
 	private volatile boolean testThrows;
+	private final List<String> tested = new java.util.concurrent.CopyOnWriteArrayList<>();
 	/** When set, the move to the safer permissions waits on it; {@link #saferStarted} counts down as it starts. */
 	private volatile java.util.concurrent.CountDownLatch saferGate;
 	private final java.util.concurrent.CountDownLatch saferStarted = new java.util.concurrent.CountDownLatch(1);
@@ -77,6 +78,7 @@ class ConnectionsPlatformsPanelTest {
 			return null;
 		}
 		public PlatformTest.Result test(Platform p) {
+			tested.add(p.id());
 			if (testThrows) throw new IllegalStateException("the app broke");
 			return answer;
 		}
@@ -172,6 +174,39 @@ class ConnectionsPlatformsPanelTest {
 		gate.countDown();
 		await(late);
 		assertNull(panel.chipFor("github"), "the previous person's connection stays off the page");
+	}
+
+	@Test
+	void testAllFromThePaletteReadsWhatIsConnectedFirst() throws Exception {
+		store.put("GITHUB_TOKEN", TOKEN);
+		ConnectionsPlatformsPanel panel = new ConnectionsPlatformsPanel(host); // its first reload not yet landed
+		List<java.util.concurrent.CompletableFuture<?>> f = new ArrayList<>();
+		SwingUtilities.invokeAndWait(() -> f.add(panel.testAll()));
+		await(f.get(0));
+		assertEquals(List.of("github"), tested, "the connected platform is tested");
+		assertEquals("Connected as @stub", panel.chipFor("github"));
+	}
+
+	@Test
+	void connectFromThePaletteWaitsForWhetherTheAssistantIsUnrestricted() throws Exception {
+		unrestricted = true;
+		ConnectionsPlatformsPanel panel = new ConnectionsPlatformsPanel(host); // its first reload not yet landed
+		List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+		panel.askConnect = p -> {
+			asked.add(p.id());
+			return null;
+		};
+		SwingUtilities.invokeAndWait(() -> assertTrue(panel.openConnect("github")));
+		await(panel.work());
+		SwingUtilities.invokeAndWait(() -> { });
+		assertEquals(List.of(), asked, "no Connect dialog while Unrestricted");
+		assertEquals(tau.Tau.UNRESTRICTED_REFUSAL, panel.note.getText());
+
+		unrestricted = false;
+		SwingUtilities.invokeAndWait(() -> panel.openConnect("github"));
+		await(panel.work());
+		SwingUtilities.invokeAndWait(() -> { });
+		assertEquals(List.of("github"), asked, "the dialog opens once the page knows");
 	}
 
 	@Test

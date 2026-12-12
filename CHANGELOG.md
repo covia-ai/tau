@@ -66,6 +66,10 @@ the design; the docs say how things are, this file says what changed. Add to
   servers tab read too soon and offered the button again, and a second press
   started a second switch. Changing the assistant's permissions now also
   re-reads the MCP servers tab ([CONNECTIONS.md](docs/CONNECTIONS.md)).
+- *Test connections* and *Connect* from the command palette read the
+  Platforms tab first, so on the first visit they test what is connected
+  rather than saying nothing is, and Connect never opens while the assistant
+  is Unrestricted ([CONNECTIONS.md](docs/CONNECTIONS.md)).
 
 ### Reading the web
 
