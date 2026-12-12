@@ -53,7 +53,7 @@ public final class UnrestrictedGuard {
 	}
 
 	/** Why nothing is connected while an agent is Unrestricted; followed by the agents. */
-	public static final String CONNECT_REFUSAL = "An Unrestricted agent could send a connected token anywhere. Give it "
+	public static final String CONNECT_REFUSAL = "An Unrestricted agent (or one free to use your keys anywhere) could send a connected token anywhere. Give it "
 		+ "scoped permissions first (the assistant's page offers them; Odin can for another agent), or delete it: ";
 
 	/**
@@ -89,7 +89,12 @@ public final class UnrestrictedGuard {
 		return what.isEmpty() ? null : REFUSAL + String.join(", ", what) + ".";
 	}
 
-	/** The ids of {@code did}'s agents whose caps let them do everything the owner can. */
+	/**
+	 * The ids of {@code did}'s agents whose caps let them use the owner's keys
+	 * or connected accounts at any address: Unrestricted, or caps as wide in
+	 * effect ({@link #wide}), as a god's bridge refuses to give while anything
+	 * is connected.
+	 */
 	public static List<String> unrestrictedAgents(EmbeddedVenue v, String did) {
 		return (v == null) ? new ArrayList<>() : unrestrictedAgents(v.engine(), did);
 	}
@@ -102,8 +107,8 @@ public final class UnrestrictedGuard {
 			ACell record = EmbeddedVenue.agentRecord(engine, did, id);
 			if (record == null) continue;
 			ACell caps = RT.getIn(record, "config", "caps");
-			// Covia keeps Unrestricted as no caps entry.
-			if (caps == null || tau.model.AgentPermissions.unrestricted(caps)) out.add(id);
+			// Covia keeps Unrestricted as no caps entry; wide() counts that too.
+			if (wide(caps)) out.add(id);
 		}
 		return out;
 	}

@@ -164,7 +164,12 @@ snapshot holds `venue.etch`, `identity.enc`, `vault.salt`, `config.json`,
 `trusted-sites.json`, so back that up separately if the owner changed the
 trusted sites. It never holds `unlock.passphrase`, `tool-token.json`,
 `operator-token.json` or `keys.enc`, so opening a snapshot takes the
-passphrase or the recovery phrase, as the store itself does. The last five are
+passphrase or the recovery phrase, as the store itself does. A snapshot's
+`identity.enc` stays under the passphrase it was taken with: after recovery
+sets a new one, an older snapshot still opens with the old passphrase, so
+delete the snapshots if the old one may be known to someone else. Snapshot
+folders and files are the owner's alone (`rwx------`, `rw-------`) where the
+filesystem has POSIX permissions. The last five are
 kept. `skills/`, `files/` and `code/` are outside the store and outside
 snapshots; back them up separately if they matter.
 

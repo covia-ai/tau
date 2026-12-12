@@ -106,6 +106,13 @@ the design; the docs say how things are, this file says what changed. Add to
 - Deletes, overwrites and giving an agent permissions ask the owner first;
   new main assistants are scoped ([IDENTITY.md](docs/IDENTITY.md)).
 - Wide permissions can't be given through the gods.
+- A task an outside tool hands in is captioned with the token the venue names,
+  even when the message carries `via` details naming another
+  ([CONFIGURATION.md](docs/CONFIGURATION.md)).
+- An agent whose caps let it use the owner's keys at any address now blocks
+  connecting as an Unrestricted one does ([CONNECTIONS.md](docs/CONNECTIONS.md)).
+- Backup snapshots and their folder are now readable by the owner alone,
+  rather than taking the default mode ([SECURITY.md](docs/SECURITY.md#backups)).
 - No connection's key is stored while an Unrestricted agent exists, by an
   agent's own `secret:set` or a god's sudo, as the owner's screens already
   refused ([CONNECTIONS.md](docs/CONNECTIONS.md)).

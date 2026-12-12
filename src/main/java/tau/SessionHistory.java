@@ -500,18 +500,20 @@ public final class SessionHistory {
 	}
 
 	/**
-	 * Where a message came from: its {@code via} metadata, else the access
-	 * token named on the venue's line for a task an outside tool handed in
+	 * Where a message came from: the access token named on the venue's line
+	 * for a task an outside tool handed in, else its {@code via} metadata
 	 * ("… via token (access token x/token/claude-code, …)"), so the chat can
 	 * say "via claude-code". Null when it was typed here.
 	 */
 	static String origin(ACell content, String text, boolean request) {
-		String via = originOf(content);
 		// Only a turn the venue wrote itself carries its task line; a chat
-		// message or a room post could open with a copy of one.
-		if (via != null || text == null || !request) return via;
-		java.util.regex.Matcher m = TOKEN_LINE.matcher(text);
-		return m.lookingAt() ? m.group(1) : null;
+		// message or a room post could open with a copy of one. That line is
+		// the venue's word, so it wins over via metadata the sender supplied.
+		if (request && text != null) {
+			java.util.regex.Matcher m = TOKEN_LINE.matcher(text);
+			if (m.lookingAt()) return m.group(1);
+		}
+		return originOf(content);
 	}
 
 	/**

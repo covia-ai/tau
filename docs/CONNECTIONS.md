@@ -94,7 +94,8 @@ through any operation that resolves one (`http`, `mcp/tools-call`, a bridged
 Unrestricted agent and the owner's connections be there together
 (`UnrestrictedGuard`), whichever comes first:
 
-- While any of the owner's agents is Unrestricted, nothing is connected: a
+- While any of the owner's agents is Unrestricted, or holds caps as wide in
+  effect (use of the owner's keys or accounts bound to no address), nothing is connected: a
   platform's *Connect* and a connected account's completion are refused,
   naming the agent. While the assistant is the one, the Platforms tab says
   so, keeps *Connect…* off, and offers *Use the safer permissions*; chat and
