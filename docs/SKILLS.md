@@ -193,6 +193,26 @@ Memory or other data the venue delivered as a data result is also judged from
 the conversation as kept, so it keeps that chat private after a restart even
 if it is later forgotten.
 
+This is strict on purpose. Pinned memory reaches the model on every turn
+without a tool call, so Tau cannot tell which turn used it: a model that has
+read the owner's name, employer or plans can put them into a search or an
+address in any later turn. Judging each memory entry as harmless or not would
+be a guess, and a wrong guess sends the owner's data off the computer with
+nothing asked. So the rule is the one that never guesses, and the owner pays
+for it in questions, not in leaks:
+
+- in a chat the owner is in, the first page on a new site and every search
+  ask once; *Allow this site for this chat* keeps the rest of the chat quiet
+  for that site;
+- a scheduled run can read the owner's trusted sites, which never ask (a long
+  or encoded address apart), and nothing else new; it cannot search. A
+  schedule that needs a site needs that site trusted
+  ([CONNECTIONS.md](CONNECTIONS.md#web-reading));
+- each refusal in a run leaves a note in the Inbox, so the owner sees what
+  did not happen and why;
+- forgetting memory makes new chats clean again once both memory lists are
+  empty; a chat that already had memory delivered stays private.
+
 A task one agent hands another starts as private as the chat it was handed
 over from, followed back through any chain of hand-overs; one whose
 hand-over Tau cannot read counts as private. A task the owner set, such as a

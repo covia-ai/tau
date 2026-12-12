@@ -458,6 +458,9 @@ the web through Tau ([SKILLS.md](SKILLS.md#reading-the-web)).
   A name many unrelated sites share, such as a country's `co.uk` or a hosting
   service's `github.io`, is refused, here and in `config.json`, in favour of
   the exact site (`yourname.github.io`).
+  Trusting a site is also the only way a scheduled task of an assistant that
+  remembers anything can read it, since such a run is private and has nobody
+  to ask ([SKILLS.md](SKILLS.md#reading-the-web)).
   *Remove* asks first. It is the same list as `trustedSites` in `config.json`
   ([CONFIGURATION.md](CONFIGURATION.md#reading-the-web)); a change made here
   applies to the next request, with no restart.

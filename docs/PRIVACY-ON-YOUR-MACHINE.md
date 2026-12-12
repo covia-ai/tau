@@ -51,6 +51,25 @@ Tau itself, outside any agent:
 
 Its other connections are to its own venue on this computer.
 
+## When reading the web asks first
+
+Once a chat has used your private data, it asks you before it opens a new
+site or runs a search, so your data can't leave in an address or in search
+words without you seeing it. Anything your assistant remembers counts: memory
+goes into every turn, so once an assistant remembers anything about you, each
+of its chats asks from the start.
+
+- In a chat you are in, you answer a card once per new site, or once per
+  search.
+- A scheduled task has nobody to ask, so it can read only the sites you
+  trusted on *Settings → Connections → Web reading*, and it cannot search.
+  What it was refused is noted in the Inbox.
+- With nothing remembered, an ordinary chat asks nothing until it uses your
+  data.
+
+This is deliberate: Tau never guesses which memories are safe to send. The
+full rule is in [SKILLS.md](SKILLS.md#reading-the-web).
+
 ## Making a private agent
 
 Choose **Private (stays on this computer)** as the template when you make an
