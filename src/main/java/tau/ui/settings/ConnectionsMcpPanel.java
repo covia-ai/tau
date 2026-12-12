@@ -293,6 +293,29 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	private List<SignIn.Status> signIns = List.of();
 	private volatile boolean unrestricted;
 	private final Map<String, JCheckBox> switches = new LinkedHashMap<>();
+	/** The servers whose Test is running, so a redraw keeps their Test button waiting. Event thread. */
+	private final java.util.Set<String> testing = new java.util.HashSet<>();
+	/**
+	 * The servers with a switch being saved: one write per server at a time,
+	 * its switches off until it lands, so the last click is the one the venue
+	 * keeps. Event thread.
+	 */
+	private final java.util.Set<String> writing = new java.util.HashSet<>();
+	/** What each switch being saved was set to, by server/tool, so a redraw meanwhile shows the click. Event thread. */
+	private final Map<String, Boolean> wanted = new LinkedHashMap<>();
+	/**
+	 * Counts switch writes starting and landing (event thread): a reload that
+	 * read the servers before a write landed reads them again rather than
+	 * draw the switches as they were.
+	 */
+	private volatile int changes;
+	/** Whether the move to the safer permissions is under way, so a redraw keeps its button waiting. Event thread. */
+	private boolean switching;
+	/**
+	 * Bumped when the page is cleared (no venue or no user): work started
+	 * before then lands for someone no longer acting, so it draws nothing.
+	 */
+	private final java.util.concurrent.atomic.AtomicInteger generation = new java.util.concurrent.atomic.AtomicInteger();
 	private volatile CompletableFuture<?> work = CompletableFuture.completedFuture(null);
 
 	/** Asks for a new server, pre-filled from {@code start}; null when cancelled. A test answers instead. */
@@ -336,8 +359,13 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	}
 
 	/** Reads the servers off the event thread and redraws. */
-	public void reload() {
-		run(() -> new Read(host.assistantUnrestricted(), host.servers(), host.signIns()), got -> {
+	public CompletableFuture<?> reload() {
+		int at = changes;
+		return run(() -> new Read(host.assistantUnrestricted(), host.servers(), host.signIns()), got -> {
+			if (at != changes) {
+				reload(); // a switch was saved while this read: what it read may be from before
+				return;
+			}
 			unrestricted = got.unrestricted();
 			servers = got.servers();
 			signIns = got.signIns();
@@ -349,14 +377,28 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	private record Read(boolean unrestricted, List<McpServer> servers, List<SignIn.Status> signIns) {
 	}
 
-	/** Nothing to show: no venue or no user. */
+	/**
+	 * Nothing to show: no venue or no user. A sign-in under way is cancelled,
+	 * and work started before now draws nothing when it lands.
+	 */
 	public void clearSensitive() {
+		generation.incrementAndGet();
+		Signing s = signing;
+		signing = null;
+		if (s != null && s.connecting() != null) s.connecting().cancel();
 		servers = List.of();
 		signIns = List.of();
+		unrestricted = false;
 		lastTests.clear();
+		testing.clear();
+		writing.clear();
+		wanted.clear();
+		changes++;
+		switching = false;
 		failed = null;
 		signInFailed = null;
 		googleSetup = false;
+		primary.setEnabled(true);
 		rebuild();
 		clearNote();
 	}
@@ -408,19 +450,34 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		text.add(SelectableText.description(McpServers.UNRESTRICTED).small(), "growx, wmin 0, w 10::");
 		card.add(text, "growx, wmin 0");
 		JButton safer = Buttons.primary("Use the safer permissions");
-		safer.addActionListener(e -> {
-			safer.setEnabled(false);
-			run(() -> {
-				host.useSaferPermissions();
-				return null;
-			}, x -> {
-				setNote("Switching your assistant to the safer permissions…", false);
-				reload();
-			});
-		});
+		safer.setEnabled(!switching);
+		safer.addActionListener(e -> useSafer());
 		card.add(safer, "aligny top");
 		card.getAccessibleContext().setAccessibleName("Use the safer permissions first");
 		return card;
+	}
+
+	/**
+	 * Moves the assistant to the safer permissions: the host blocks until the
+	 * change is written or refused, then the page reads where it ended. The
+	 * button waits meanwhile, through any redraw.
+	 */
+	CompletableFuture<?> useSafer() {
+		if (switching) return CompletableFuture.completedFuture(null);
+		switching = true;
+		rebuild();
+		setNote("Switching your assistant to the safer permissions…", false);
+		return run(() -> {
+			host.useSaferPermissions();
+			return null;
+		}, x -> {
+			switching = false;
+			clearNote();
+			reload();
+		}, () -> {
+			switching = false;
+			rebuild();
+		});
 	}
 
 	private JComponent failedCard(Failed f) {
@@ -488,9 +545,11 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		}
 		text.add(Buttons.linkRow(actions), "gaptop 2, " + Buttons.flush(actions.get(0)));
 		head.add(text, "growx, wmin 0");
-		JButton test = Buttons.plain("Test");
+		boolean busy = testing.contains(s.name());
+		JButton test = Buttons.plain(busy ? "Testing…" : "Test");
+		test.setEnabled(!busy);
 		test.getAccessibleContext().setAccessibleName("Test " + label(s));
-		test.addActionListener(e -> testNow(s.name(), test));
+		test.addActionListener(e -> testNow(s.name()));
 		head.add(test, "aligny top");
 		head.getAccessibleContext().setAccessibleName(label(s) + ", " + chip.getText());
 		card.add(head, "growx, wmin 0");
@@ -517,7 +576,8 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		JPanel row = new JPanel(new MigLayout("insets 6 0 6 0, fillx, gapy 2", "[]8[grow,fill]", "[]"));
 		row.setOpaque(false);
 		JCheckBox box = Labels.plain(new JCheckBox());
-		box.setSelected(t.on());
+		box.setSelected(wanted.getOrDefault(s.name() + "/" + t.name(), t.on()));
+		box.setEnabled(!writing.contains(s.name()));
 		box.setOpaque(false);
 		box.getAccessibleContext().setAccessibleName("Allow " + t.shown() + " from " + label(s));
 		if (t.description() != null) box.getAccessibleContext().setAccessibleDescription("The server says: " + t.description());
@@ -748,16 +808,41 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		});
 	}
 
-	private void toggle(String server, String tool, JCheckBox box) {
+	/**
+	 * Saves a switch: the server's switches wait until it lands, so writes to
+	 * one server never cross and the screen ends as the venue does. A click
+	 * while one is saving (only a test can make one) is put back.
+	 */
+	private CompletableFuture<?> toggle(String server, String tool, JCheckBox box) {
 		boolean on = box.isSelected();
-		run(() -> host.setTool(server, tool, on), s -> {
+		if (writing.contains(server)) {
+			box.setSelected(!on);
+			return CompletableFuture.completedFuture(null);
+		}
+		String key = server + "/" + tool;
+		writing.add(server);
+		wanted.put(key, on);
+		changes++;
+		for (Map.Entry<String, JCheckBox> e : switches.entrySet()) {
+			if (e.getKey().startsWith(server + "/")) e.getValue().setEnabled(false);
+		}
+		Runnable landed = () -> {
+			writing.remove(server);
+			wanted.remove(key);
+			changes++;
+		};
+		return run(() -> host.setTool(server, tool, on), s -> {
+			landed.run();
 			if (s == null) {
-				box.setSelected(!on);
+				rebuild(); // as the venue still has it
 				setNote("Couldn't change that switch.", true);
 				return;
 			}
 			replace(s);
 			setNote((on ? "Your assistant may now use " : "Your assistant can no longer use ") + tool + ".", false);
+		}, () -> {
+			landed.run();
+			rebuild();
 		});
 	}
 
@@ -765,8 +850,7 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	CompletableFuture<?> setSwitch(String server, String tool, boolean on) {
 		JCheckBox box = switches.get(server + "/" + tool);
 		box.setSelected(on);
-		toggle(server, tool, box);
-		return work;
+		return toggle(server, tool, box);
 	}
 
 	private void replace(McpServer s) {
@@ -776,18 +860,24 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		rebuild();
 	}
 
-	/** Tests one server again: for the button and tests. */
-	CompletableFuture<?> testNow(String name, JButton button) {
-		if (button != null) {
-			button.setEnabled(false);
-			button.setText("Testing…");
-		}
+	/**
+	 * Tests one server again: for the button and tests. While it runs the
+	 * server's Test button waits, through any redraw, and a second press does
+	 * nothing; it comes back however the test ends.
+	 */
+	CompletableFuture<?> testNow(String name) {
+		if (!testing.add(name)) return CompletableFuture.completedFuture(null);
+		rebuild();
 		return run(() -> host.test(name), out -> {
+			testing.remove(name);
 			if (out.test() != null) lastTests.put(name, out.test());
 			if (out.server() != null) replace(out.server());
 			else rebuild();
 			setNote(out.problem() != null ? out.problem() : out.test().ok() ? out.test().words() : out.test().headline() + ".",
 				!out.ok());
+		}, () -> {
+			testing.remove(name);
+			rebuild();
 		});
 	}
 
@@ -902,6 +992,7 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 				rebuild();
 			}
 		});
+		// Not dropped after a clear: a sign-in that started meanwhile is cancelled here.
 		return run(() -> start.apply(progress), c -> {
 			if (signing == null || signing.key() != key) {
 				if (c != null) c.cancel();
@@ -918,7 +1009,12 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 			}
 			signing = new Signing(key, provider, signing.progress(), c);
 			c.added().whenComplete((added, err) -> SwingUtilities.invokeLater(() -> finished(key, provider, added, err)));
-		});
+		}, () -> {
+			if (signing != null && signing.key() == key) {
+				signing = null;
+				rebuild();
+			}
+		}, false);
 	}
 
 	private void finished(Object key, String provider, SignedInServers.Added added, Throwable err) {
@@ -1015,11 +1111,32 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	}
 
 	private <T> CompletableFuture<Void> run(Supplier<T> background, java.util.function.Consumer<T> then) {
+		return run(background, then, () -> {
+		});
+	}
+
+	/**
+	 * Runs {@code background} off the event thread, then {@code then} on it;
+	 * when either fails, {@code failed} puts back on the event thread what the
+	 * action held (a button waiting, say) and the note says so.
+	 */
+	private <T> CompletableFuture<Void> run(Supplier<T> background, java.util.function.Consumer<T> then, Runnable failed) {
+		return run(background, then, failed, true);
+	}
+
+	/** As above; {@code current}: dropped if the page is cleared before it lands ({@link #clearSensitive}). */
+	private <T> CompletableFuture<Void> run(Supplier<T> background, java.util.function.Consumer<T> then, Runnable failed,
+			boolean current) {
+		int gen = generation.get();
 		CompletableFuture<Void> f = CompletableFuture.supplyAsync(background, w -> Thread.ofVirtual().start(w))
-			.thenAcceptAsync(then, SwingUtilities::invokeLater)
+			.thenAcceptAsync(x -> {
+				if (!current || gen == generation.get()) then.accept(x);
+			}, SwingUtilities::invokeLater)
 			.exceptionally(e -> {
 				SwingUtilities.invokeLater(() -> {
+					if (current && gen != generation.get()) return;
 					primary.setEnabled(true);
+					failed.run();
 					setNote("Something went wrong; nothing was shown. Try again.", true);
 				});
 				return null;

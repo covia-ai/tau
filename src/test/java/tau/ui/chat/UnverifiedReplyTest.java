@@ -61,6 +61,34 @@ class UnverifiedReplyTest {
 		assertEquals(true, after.contains(tau.WebGateway.ANSWER_APPROVED), after.toString());
 	}
 
+	@Test
+	void inAnOpenChatTheBadgeFollowsTheCarryOnOnceItSettles() throws Exception {
+		String waiting = tau.WebGateway.APPROVAL_PREFIX + " to replace plan. Nothing was changed.";
+		SessionHistory.Message stop = new SessionHistory.Message("assistant", "It's in your Inbox.");
+		String line = "You approved this in the Inbox: replace plan. If it's still needed, make the same call again.";
+		ChatPanel panel = onEdt(ChatPanel::new);
+		onEdt(() -> {
+			panel.restore(List.of(new SessionHistory.Activity(List.of(new SessionHistory.Step(true, "covia_write", waiting, true, "{}"))),
+				stop));
+			return null;
+		});
+		// The watcher's reads of the open chat: fresh items each time, as the venue's record is parsed again.
+		List<SessionHistory.Item> carried = List.of(
+			new SessionHistory.Activity(List.of(new SessionHistory.Step(true, "covia_write", waiting, true, "{}"))),
+			stop, new SessionHistory.Message("user", line, "Inbox", false));
+		List<String> running = onEdt(() -> {
+			panel.refreshTo(carried, true);
+			return badges(panel);
+		});
+		assertEquals(true, running.contains(ExpandableActivity.WAITING_FOR_YOU), "unchanged while the carried-on turn runs");
+		List<String> settled = onEdt(() -> {
+			panel.refreshTo(carried, false);
+			return badges(panel);
+		});
+		assertEquals(true, settled.contains(tau.WebGateway.ANSWER_APPROVED), settled.toString());
+		assertEquals(false, settled.contains(ExpandableActivity.WAITING_FOR_YOU), settled.toString());
+	}
+
 	private static List<String> badges(java.awt.Container c) {
 		List<String> out = new ArrayList<>();
 		for (java.awt.Component k : c.getComponents()) {

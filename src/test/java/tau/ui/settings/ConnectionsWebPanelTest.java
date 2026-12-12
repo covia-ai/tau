@@ -36,8 +36,24 @@ class ConnectionsWebPanelTest {
 	private List<WebGateway.ChatSites> allowed = List.of(new WebGateway.ChatSites("owner|Tau|01", "Tau", false, 1L,
 		List.of(new WebGateway.SiteUse("docs.python.org", 3, 1_234))));
 
+	/** When set, reading the trusted sites takes its snapshot, counts {@link #readTaken} down, then waits on it. */
+	private volatile java.util.concurrent.CountDownLatch readGate;
+	private final java.util.concurrent.CountDownLatch readTaken = new java.util.concurrent.CountDownLatch(1);
+
 	private final ConnectionsWebPanel.Host host = new ConnectionsWebPanel.Host() {
-		public List<String> trustedSites() { return List.copyOf(trusted); }
+		public List<String> trustedSites() {
+			List<String> read = List.copyOf(trusted);
+			java.util.concurrent.CountDownLatch gate = readGate;
+			if (gate != null) {
+				readTaken.countDown();
+				try {
+					gate.await(5, TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}
+			return read;
+		}
 		public String addTrusted(String site) { calls.add("add " + site); trusted.add(site); return null; }
 		public String removeTrusted(String site) { calls.add("remove " + site); trusted.remove(site); return null; }
 		public String searchProvider() { return provider; }
@@ -88,6 +104,20 @@ class ConnectionsWebPanelTest {
 		panel.askSite = parent -> null;
 		SwingUtilities.invokeAndWait(() -> panel.primary.doClick());
 		assertEquals(1, calls.size());
+	}
+
+	@Test
+	void aReloadThatLandsAfterLoggingOutDrawsNothing() throws Exception {
+		ConnectionsWebPanel panel = loaded();
+		assertNotNull(panel.removeFor("en.wikipedia.org"), "shown before");
+		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+		readGate = gate;
+		CompletableFuture<?> late = panel.reload();
+		assertTrue(readTaken.await(5, TimeUnit.SECONDS));
+		SwingUtilities.invokeAndWait(panel::clearSensitive);
+		gate.countDown();
+		await(late);
+		assertNull(panel.removeFor("en.wikipedia.org"), "the previous person's sites stay off the page");
 	}
 
 	@Test

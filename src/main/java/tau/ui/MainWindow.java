@@ -1627,10 +1627,11 @@ public final class MainWindow extends JFrame {
 		showConnections(tau.ui.settings.IntegrationsPanel.PLATFORMS);
 	}
 
-	/** The agent on screen changed: its Agent tab is read again. */
+	/** The agent on screen changed: its Agent tab, and the Connections tabs that show its permissions, are read again. */
 	public void agentChanged() {
 		views.agentChanged();
 		settingsScreen.integrations().platforms().reload();
+		settingsScreen.integrations().mcp().reload();
 	}
 
 	/** Replace the Skills screen's tree: {@code agentName}'s skillsets (the roots, in search order) over what they reach. */

@@ -60,6 +60,26 @@ the design; the docs say how things are, this file says what changed. Add to
   ([SECURITY.md](docs/SECURITY.md)).
 - **Web search platform.** Bring your own Tavily or Exa key; searches go only
   through Tau's search operation.
+- A server's or platform's *Test* button comes back when the test fails
+  outright, and stays *Testing…* through a redraw, so the same test never runs
+  twice at once ([CONNECTIONS.md](docs/CONNECTIONS.md)).
+- An MCP server's tool switches wait while one of them is being saved, so a
+  quick on-then-off can no longer leave the tool on while the screen shows it
+  off, and a reload that read the servers before the save reads them again
+  ([CONNECTIONS.md](docs/CONNECTIONS.md#mcp-servers)).
+- Logging out mid sign-in cancels the sign-in, so its panel no longer stays
+  and blocks signing in to another provider, and its ending no longer reloads
+  the tab under whoever is acting next; a read on any Connections tab that
+  lands after a log-out draws nothing ([CONNECTIONS.md](docs/CONNECTIONS.md)).
+- *Use the safer permissions* on the Platforms and MCP servers tabs waits
+  until the switch is written, and the notice goes once it is; before, the MCP
+  servers tab read too soon and offered the button again, and a second press
+  started a second switch. Changing the assistant's permissions now also
+  re-reads the MCP servers tab ([CONNECTIONS.md](docs/CONNECTIONS.md)).
+- *Test connections* and *Connect* from the command palette read the
+  Platforms tab first, so on the first visit they test what is connected
+  rather than saying nothing is, and Connect never opens while the assistant
+  is Unrestricted ([CONNECTIONS.md](docs/CONNECTIONS.md)).
 
 ### Reading the web
 
@@ -149,6 +169,10 @@ the design; the docs say how things are, this file says what changed. Add to
   with a heading line, and names its buttons for what they do (*Remove*,
   *Sign out*, *Revoke*, *Make a new key*); a question that can't be undone
   defaults to Cancel. The *Add a trusted site* form's problem line wraps.
+- Closing *New agent* before it has read what is connected no longer leaves a
+  hidden native window behind when the answer arrives (`NewAgentPanel`).
+- *Permissions…* on an agent that can't be read no longer makes the next
+  plain opening of an agent's page jump to its permissions (`SessionViews`).
 - A platform card on *Connections → Platforms* keeps its *Connected* chip
   beside the name and wraps its *Try asking* line, so in a narrow window the
   chip never slides under the *Test* button.

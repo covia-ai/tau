@@ -103,16 +103,26 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		}
 	}
 
-	/** Set by {@link #revealPermissions}: the Agent tab's next reading scrolls to its permissions. */
-	private boolean toPermissions;
+	/**
+	 * The agent whose next reading scrolls to its permissions: set by
+	 * {@link #revealPermissions} while a reading of it is to come, and
+	 * cleared by any reading of it, read or not, or a move to another agent.
+	 * Rebinding the same agent (through no agent) keeps it.
+	 */
+	private String toPermissions;
 
 	/**
 	 * Brings the Agent tab to the agent's permissions: now, if it shows a
-	 * reading, and again when the next reading arrives.
+	 * reading, and again when a reading still to come arrives.
 	 */
 	public void revealPermissions() {
-		toPermissions = true;
+		toPermissions = (agentId != null && agentShown != agentVersion) ? agentId : null;
 		scrollToPermissions();
+	}
+
+	/** Whether the next reading of the agent will scroll to its permissions; for tests. */
+	boolean revealingPermissions() {
+		return toPermissions != null;
 	}
 
 	private void scrollToPermissions() {
@@ -620,6 +630,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	public void setAgent(String agentId) {
 		if (Objects.equals(agentId, this.agentId)) return;
 		this.agentId = agentId;
+		if (agentId != null && !agentId.equals(toPermissions)) toPermissions = null; // asked of another agent
 		agentVersion++;
 		noteAgent((agentId == null) ? SessionViews::noAgent : SessionViews::reading);
 		if (current() == View.AGENT) readAgent();
@@ -694,10 +705,10 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 			() -> host.stopAgent(agentId),
 			info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
 				blockers, host::openConnections) : null));
-		if (toPermissions && info != null) {
-			toPermissions = false;
-			scrollToPermissions();
-		}
+		// Answered either way: a reading that couldn't be made leaves no scroll for a later opening.
+		boolean reveal = agentId.equals(toPermissions) && info != null;
+		toPermissions = null;
+		if (reveal) scrollToPermissions();
 		if (current() == View.AGENT) readAgent();
 	}
 
