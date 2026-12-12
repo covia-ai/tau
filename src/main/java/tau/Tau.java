@@ -2024,12 +2024,11 @@ public final class Tau {
 		if (accounts != null) next = tau.connections.Grants.syncAccounts(next, accounts);
 		for (tau.connections.Platform p : tau.connections.Catalogue.get().platforms()) {
 			// A web search key is Tau's to send for the owner, never an agent's to use.
-			if (!p.pastes() || p.webSearch()) continue;
-			List<String> held = p.secretNames().stream().filter(names::contains).toList();
-			if (held.isEmpty() || tau.connections.Grants.boundOrigin(next, held.get(0)) != null) continue;
 			// A site-based platform's address comes only from the owner's Connect, never from
 			// the workspace record an agent could write: left unbound, its card asks to connect again.
-			if (p.siteBased()) continue;
+			if (!p.bindsAtLaunch()) continue;
+			List<String> held = p.secretNames().stream().filter(names::contains).toList();
+			if (held.isEmpty() || tau.connections.Grants.boundOrigin(next, held.get(0)) != null) continue;
 			next = tau.connections.Grants.connect(next, held, tau.connections.Grants.origin(p.host()));
 		}
 		return next;

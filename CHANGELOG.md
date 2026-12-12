@@ -93,6 +93,13 @@ the design; the docs say how things are, this file says what changed. Add to
 - Deletes, overwrites and giving an agent permissions ask the owner first;
   new main assistants are scoped ([IDENTITY.md](docs/IDENTITY.md)).
 - Wide permissions can't be given through the gods.
+- An agent storing a new key under a platform's name (one Tau binds at
+  launch, such as `TELEGRAM_BOT_TOKEN`) now asks the owner first, naming the
+  platform it would connect ([CONNECTIONS.md](docs/CONNECTIONS.md)).
+- A write under a path that only looks like an agent's own notes or the shared
+  memory (`n/../Documents/report.docx` in a file root, or a folder named `n`
+  in a drive or the vault) now asks like any other overwrite
+  ([SKILLS.md](docs/SKILLS.md)).
 - Redoing a tag's draft release removes any file on the draft that the run
   did not make, so when the run ends the draft holds only what
   `SHA256SUMS.txt` lists ([ARCHITECTURE.md](docs/ARCHITECTURE.md)).

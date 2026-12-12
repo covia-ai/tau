@@ -120,7 +120,11 @@ The MCP servers' tokens need neither: they are sealed apart from the owner's
 store ([MCP servers](#mcp-servers)). The switch back to the scoped set binds
 every stored token of a platform with a fixed address, and a site-based
 platform (Jira, Confluence, Zendesk, Shopify) asks to be connected again,
-since its site is taken only from the owner's Connect. What Tau can't hold
+since its site is taken only from the owner's Connect. Because a stored
+token of such a platform is bound at the next launch whoever stored it, an
+agent storing a new key under one of those names (`TELEGRAM_BOT_TOKEN`,
+`SLACK_BOT_TOKEN` and the like) asks the owner first: the card names the
+platform it would connect (`ChangeGate`, [SKILLS.md](SKILLS.md)). What Tau can't hold
 this way: an assistant an older install left Unrestricted beside tokens
 stored before these refusals (its page offers the scoped set), and access
 tokens and logins with the owner's whole authority, which act as the owner (see [SECURITY.md](SECURITY.md#what-the-main-assistant-may-do)).
