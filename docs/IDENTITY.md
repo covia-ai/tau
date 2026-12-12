@@ -17,9 +17,9 @@ secrets; the root seed does not replace them.
 | Principal | Form | Key | State |
 |---|---|---|---|
 | Venue | `did:key:z6Mk…` | the identity seed | `venue.etch`; the `v/` catalogue |
-| User (the owner) | `<venueDID>:u:<slug>` | none — the venue signs for it | `w/`, `g/`, `s/`, `h/` under the user |
-| Treasury | `<venueDID>:u:njord--treasury` | none — reached only through Njord's bridge | the signing keys in its `s/` |
-| Agent | `<userDID>:g:<agentId>` | none — acts under the owner, capability-scoped | `<userDID>/g/<agentId>`; `n/` while it runs |
+| User (the owner) | `<venueDID>:u:<slug>` | none: the venue signs for it | `w/`, `g/`, `s/`, `h/` under the user |
+| Treasury | `<venueDID>:u:njord--treasury` | none: reached only through Njord's bridge | the signing keys in its `s/` |
+| Agent | `<userDID>:g:<agentId>` | none: acts under the owner, capability-scoped | `<userDID>/g/<agentId>`; `n/` while it runs |
 | Anonymous | `<venueDID>:public` | none | none; public access is off by default |
 
 ## Venue identity
@@ -56,7 +56,7 @@ aid, not a substitute for checking the value.
 
 **Switching user.** *Settings → Identity → Switch user* switches the app to
 the venue principal itself for the session: the agents pane lists the venue's
-own agents — [the gods](GODS.md), Odin first — the chat talks to them and the Inbox is
+own agents ([the gods](GODS.md), Odin first) the chat talks to them and the Inbox is
 the venue's. The operator has a display name of its own, kept in
 the same record as `operator`; it is a label only, since the operator is the
 venue itself and has no slug or user DID. Every launch starts as the user.

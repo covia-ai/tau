@@ -1,4 +1,4 @@
-# Advanced memory — proposals for consideration
+# Advanced memory: proposals for consideration
 
 This proposal explores searchable episodic memory alongside a small curated
 core. None of these extensions is implemented. Current memory behaviour is

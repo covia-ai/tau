@@ -1,4 +1,4 @@
-# Peers — from a preview to live nodes
+# Peers: from a preview to live nodes
 
 How the Peers tab gets from sample data to the real network: what Tau
 holds about other nodes, where that comes from, and how the map's own settings

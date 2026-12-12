@@ -286,7 +286,7 @@ and on every installer after installing it ([README.md](../README.md#installers)
 
 `Venue failed to start` in the log names the cause. `File lock failed on
 venue.etch` means another process still holds the store without answering on
-the port — one stopped dead mid-exit, or a different tool holding the file:
+the port: one stopped dead mid-exit, or a different tool holding the file:
 wait a moment, or quit it. A wrong passphrase is reported on the unlock screen,
 not in the log.
 
