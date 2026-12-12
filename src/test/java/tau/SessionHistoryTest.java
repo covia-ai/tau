@@ -421,16 +421,28 @@ class SessionHistoryTest {
 	@Test
 	void aFrameKeepingHistoryReadsAsItsConversationDid() {
 		// Covia's two storage formats for the same exchange, the second begun at its first turn.
+		// It holds each kind of turn: typed, heard, a tool's work, and one ended without a reply.
 		ACell turns = Vectors.of(
 			Maps.of("role", "user", "content", "start the work", "ts", 1000L),
-			Maps.of("role", "assistant", "content", "on it", "ts", 1001L));
+			Maps.of("role", "assistant", "content", "Reading it first.", "ts", 1001L,
+				"toolCalls", Vectors.of(Maps.of("id", "c1", "name", "covia_read",
+					"arguments", Maps.of("path", "w/notes")))),
+			Maps.of("role", "tool", "id", "c1", "name", "covia_read", "content", "the notes", "ts", 1002L),
+			Maps.of("role", "assistant", "content", "on it", "ts", 1003L),
+			Maps.of("role", "user", "content", Maps.of("text", "and then",
+				"via", Maps.of("channel", "voice", "sent", "pause")), "ts", 1004L),
+			Maps.of("role", "assistant", "ts", 1005L));
 		ACell record = Maps.of("sessions", Maps.of(
 			Blob.fromHex("0e01"), Maps.of("frames", Vectors.of(Maps.of("conversation", turns))),
 			Blob.fromHex("0e02"), Maps.of("frames", Vectors.of(
 				Maps.of("historyVersion", 1L, "history", turns, "contextStart", 0L)))));
 		List<SessionHistory.Item> items = SessionHistory.snapshotOf(record, "0e01").items();
-		assertEquals(2, items.size());
+		assertEquals(new SessionHistory.Message("user", "start the work"), items.get(0));
+		assertTrue(items.stream().anyMatch(SessionHistory.Activity.class::isInstance), "the tool's work is there");
+		assertEquals(new SessionHistory.Message("user", "and then", "Voice"), items.get(items.size() - 2));
+		assertEquals(new SessionHistory.Message("assistant", ""), items.get(items.size() - 1));
 		assertEquals(items, SessionHistory.snapshotOf(record, "0e02").items());
+		assertEquals(SessionHistory.sessionsOf(record).get(0).title(), SessionHistory.sessionsOf(record).get(1).title());
 	}
 
 	@Test
