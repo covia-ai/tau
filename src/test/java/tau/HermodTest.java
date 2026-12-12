@@ -36,21 +36,20 @@ import tau.chat.ChatSession;
 class HermodTest {
 
 	private static final long WAIT = 20;
-	private static final String TASK_LLM = "v/test/ops/taskllm";
 
 	@RegisterExtension
 	static final SharedVenue shared = new SharedVenue();
 
 	@BeforeAll
 	static void gods() {
-		Gods.ensureAll(shared.venue(), TASK_LLM);
+		Gods.ensureAll(shared.venue(), SharedVenue.GOD_LLM);
 	}
 
 	@Test
 	void hermodIsOneOfTheVenuesGodsAndStaysConfigured() {
 		ACell record = EmbeddedVenue.agentRecord(engine(), shared.venue().did(), Hermod.AGENT_ID);
 		assertNotNull(record, "created under the venue principal");
-		assertTrue(God.configured(record, Hermod.GOD.config(TASK_LLM)), "configured as ensured");
+		assertTrue(God.configured(record, Hermod.GOD.config(SharedVenue.GOD_LLM)), "configured as ensured");
 	}
 
 	@Test

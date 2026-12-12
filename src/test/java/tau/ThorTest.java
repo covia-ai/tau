@@ -39,8 +39,6 @@ import covia.venue.RequestContext;
 class ThorTest {
 
 	private static final long TIMEOUT_SECONDS = 30;
-	/** Completes any task it is given — the venue's own test model. */
-	private static final String TASK_LLM = "v/test/ops/taskllm";
 
 	@RegisterExtension
 	static final SharedVenue shared = new SharedVenue();
@@ -54,7 +52,7 @@ class ThorTest {
 		venue = shared.venue();
 		userDID = Identity.of("thor-owner").userDID(venue.did());
 		user = venue.clientAs(userDID);
-		Gods.ensureAll(venue, TASK_LLM);
+		Gods.ensureAll(venue, SharedVenue.GOD_LLM);
 	}
 
 	@Test
@@ -66,7 +64,7 @@ class ThorTest {
 			"his bridge is among his tools: " + RT.getIn(record, Fields.CONFIG, "tools"));
 		// The venue keeps the configuration as given, so a later ensure finds
 		// nothing to change and submits nothing.
-		assertTrue(God.configured(record, Thor.GOD.config(TASK_LLM)), "configured as ensured");
+		assertTrue(God.configured(record, Thor.GOD.config(SharedVenue.GOD_LLM)), "configured as ensured");
 	}
 
 	/**
@@ -78,7 +76,7 @@ class ThorTest {
 	void aGodStoredWithoutCapsIsNarrowedToItsOwn() {
 		AString caps = Strings.create("caps");
 		for (God god : Gods.ALL) {
-			AMap<AString, ACell> config = god.config(TASK_LLM);
+			AMap<AString, ACell> config = god.config(SharedVenue.GOD_LLM);
 			assertFalse(God.configured(Maps.of(Fields.CONFIG, config.dissoc(caps)), config), god.id());
 		}
 	}
