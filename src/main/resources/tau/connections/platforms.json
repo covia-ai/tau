@@ -14,7 +14,7 @@
   "platforms": [
     {
       "id": "github", "name": "GitHub", "group": "code", "route": "token",
-      "does": "Read your repositories, issues and pull requests, and work on them if you allow it",
+      "does": "Read your repositories, issues, and pull requests, and work on them if you allow it",
       "skill": "v/skills/connections/github", "core": "github",
       "host": "api.github.com",
       "fields": [ { "id": "token", "label": "Token", "secret": true, "placeholder": "github_pat_… or ghp_…" } ],
@@ -29,12 +29,12 @@
         "expiryHeader": "github-authentication-token-expiration"
       },
       "tokenUrl": "https://github.com/settings/personal-access-tokens/new",
-      "scopes": "A fine-grained token for only the repositories you choose, with read-only access to Contents, Issues, Pull requests and Metadata.",
+      "scopes": "A fine-grained token for only the repositories you choose, with read-only access to Contents, Issues, Pull requests, and Metadata.",
       "prompts": ["List my open pull requests", "What issues were opened on my repositories this week?", "Summarise the latest changes in one of my repositories"]
     },
     {
       "id": "gitlab", "name": "GitLab", "group": "code", "route": "token",
-      "does": "Read your projects, merge requests and issues on GitLab.com",
+      "does": "Read your projects, merge requests, and issues on GitLab.com",
       "skill": "v/skills/connections/gitlab", "core": "gitlab",
       "host": "gitlab.com",
       "fields": [ { "id": "token", "label": "Token", "secret": true, "placeholder": "glpat-…" } ],
@@ -50,7 +50,7 @@
     },
     {
       "id": "linear", "name": "Linear", "group": "issues", "route": "token",
-      "does": "Read and update your Linear issues, projects and cycles",
+      "does": "Read and update your Linear issues, projects, and cycles",
       "skill": "v/skills/connections/linear", "core": "linear",
       "host": "api.linear.app",
       "fields": [ { "id": "token", "label": "API key", "secret": true, "placeholder": "lin_api_…" } ],
@@ -103,7 +103,7 @@
     },
     {
       "id": "clickup", "name": "ClickUp", "group": "issues", "route": "token",
-      "does": "Read and update your ClickUp tasks, lists and spaces",
+      "does": "Read and update your ClickUp tasks, lists, and spaces",
       "skill": "v/skills/connections/clickup", "core": "clickup",
       "host": "api.clickup.com",
       "fields": [ { "id": "token", "label": "API token", "secret": true, "placeholder": "pk_…" } ],
@@ -152,7 +152,7 @@
     },
     {
       "id": "trello", "name": "Trello", "group": "issues", "route": "token",
-      "does": "Read and update your Trello boards, lists and cards",
+      "does": "Read and update your Trello boards, lists, and cards",
       "skill": "v/skills/tau/platforms/trello",
       "host": "api.trello.com",
       "fields": [
@@ -385,7 +385,7 @@
     },
     {
       "id": "datadog", "name": "Datadog", "group": "monitoring", "route": "token",
-      "does": "Read monitors, dashboards and recent events on Datadog's US1 site",
+      "does": "Read monitors, dashboards, and recent events on Datadog's US1 site",
       "skill": "v/skills/tau/platforms/datadog",
       "host": "api.datadoghq.com",
       "fields": [
@@ -407,7 +407,7 @@
     },
     {
       "id": "cloudflare", "name": "Cloudflare", "group": "deploy", "route": "token",
-      "does": "See your zones, DNS records and Workers, and change them if you allow it",
+      "does": "See your zones, DNS records, and Workers, and change them if you allow it",
       "skill": "v/skills/tau/platforms/cloudflare",
       "host": "api.cloudflare.com",
       "fields": [ { "id": "token", "label": "API token", "secret": true, "placeholder": "A user API token" } ],
@@ -418,7 +418,7 @@
         "ok": "/success"
       },
       "tokenUrl": "https://dash.cloudflare.com/profile/api-tokens",
-      "scopes": "A custom user token with read permissions only, such as Zone Read, DNS Read and Workers Scripts Read.",
+      "scopes": "A custom user token with read permissions only, such as Zone Read, DNS Read, and Workers Scripts Read.",
       "prompts": ["List my Cloudflare zones", "Show the DNS records for one of my domains"]
     },
     {
@@ -439,7 +439,7 @@
     },
     {
       "id": "stripe", "name": "Stripe", "group": "business", "route": "token",
-      "does": "Look up payments, customers and balances",
+      "does": "Look up payments, customers, and balances",
       "skill": "v/skills/connections/stripe", "core": "stripe",
       "host": "api.stripe.com",
       "fields": [ { "id": "token", "label": "Restricted key", "secret": true, "placeholder": "rk_live_… or rk_test_…" } ],
@@ -453,12 +453,12 @@
         }
       },
       "tokenUrl": "https://dashboard.stripe.com/apikeys",
-      "scopes": "A restricted key with Read access to the resources your agent needs, such as Balance, Charges and Customers. Avoid your full secret key.",
+      "scopes": "A restricted key with Read access to the resources your agent needs, such as Balance, Charges, and Customers. Avoid your full secret key.",
       "prompts": ["What were my payments yesterday?", "Show my current balance"]
     },
     {
       "id": "hubspot", "name": "HubSpot", "group": "business", "route": "token",
-      "does": "Look up contacts, companies and deals",
+      "does": "Look up contacts, companies, and deals",
       "skill": "v/skills/connections/hubspot", "core": "hubspot",
       "host": "api.hubapi.com",
       "fields": [ { "id": "token", "label": "Access token", "secret": true, "placeholder": "pat-…" } ],
@@ -474,7 +474,7 @@
     },
     {
       "id": "shopify", "name": "Shopify", "group": "business", "route": "token",
-      "does": "Look up orders, products and customers in your shop",
+      "does": "Look up orders, products, and customers in your shop",
       "skill": "v/skills/tau/platforms/shopify",
       "site": { "suffix": ".myshopify.com", "example": "yourshop.myshopify.com" },
       "fields": [
@@ -488,7 +488,7 @@
         "account": ["/shop/name"]
       },
       "tokenUrl": "https://help.shopify.com/en/manual/apps/app-types/custom-apps",
-      "scopes": "An Admin API token from a custom app with read_orders, read_products and read_customers only.",
+      "scopes": "An Admin API token from a custom app with read_orders, read_products, and read_customers only.",
       "prompts": ["How many orders came in today?", "Which products are low on stock?"]
     },
     {
