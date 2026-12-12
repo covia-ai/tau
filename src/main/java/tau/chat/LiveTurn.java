@@ -45,6 +45,17 @@ public final class LiveTurn {
 	 * does not send it yet; until it does, no call has a job here.
 	 */
 	public static final String JOB = "job";
+	/**
+	 * Why Tau cancels a call the owner stopped. The venue makes it the job's
+	 * error and the call's result, so the model, the Jobs screen and the
+	 * turn's steps all read it; Tau knows a step was stopped, not failed, by it.
+	 */
+	public static final String STOP_REASON = "Stopped by the owner in the chat";
+
+	/** Whether a finished tool step was one the owner stopped. */
+	public static boolean stopped(SessionHistory.Step s) {
+		return s != null && s.tool() && s.error() && s.detail() != null && s.detail().contains(STOP_REASON);
+	}
 
 	private final List<SessionHistory.Step> steps = new ArrayList<>();
 	/** Tool call id → index of its running step, until its result arrives. */

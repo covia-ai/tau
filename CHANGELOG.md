@@ -17,6 +17,7 @@ the design; the docs say how things are, this file says what changed. Add to
 - Tool server tools show plain labels and chips that explain themselves: *Can make changes*, *Only reads*, *Not sure* (CONNECTIONS.md).
 - Pop-up text is narrowed a little rather than end on a single word (DESIGN.md).
 - A tool call running for ten seconds gets a row of its own in the reply's progress bubble, with its name and its own time, while the bubble keeps the reply's time; the bubble now fits a narrow chat (CONFIGURATION.md).
+- A tool step the owner stopped shows a muted *Stopped* badge instead of a red *Failed* (DESIGN.md).
 
 ### Connections
 
