@@ -100,8 +100,8 @@ the design; the docs say how things are, this file says what changed. Add to
   so it never brings one into being ([ODIN.md](docs/ODIN.md),
   [GODS.md](docs/GODS.md)).
 - A chat captions a message *via* a token only from the venue's own line at
-  the head of the task, so a post or message that names a token in its text is
-  not shown as coming through that token
+  the head of a task, on a turn the venue wrote, so a post or chat message that
+  names a token, or copies that line, is not shown as coming through that token
   ([CONFIGURATION.md](docs/CONFIGURATION.md)).
 
 ### Screens and behaviour

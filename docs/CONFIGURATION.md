@@ -700,8 +700,9 @@ Beside *Ask the assistant* the dialog says that the assistant can run
 commands on this computer through Claude Code, so whoever holds the key can
 ask it to; no scoped preset names Claude Code's own tools. An outside tool's
 messages show in the chat as *via* its token's name, read only from the line
-the venue writes at the head of the task, never from the words sent with it,
-so a message that merely names a token is not captioned as that token. It expires after the
+the venue writes at the head of a task on a turn the venue composed itself,
+never from the words sent with it, so a chat message or a post that names a
+token, or opens with a copy of that line, is not captioned as that token. It expires after the
 lifetime chosen (1, 7, 30 or 90 days), and revoking ends it sooner; among the
 advanced options it can also last until it is revoked.
 
