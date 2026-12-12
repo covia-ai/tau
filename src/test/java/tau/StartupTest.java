@@ -48,7 +48,7 @@ class StartupTest {
 				assertNull(first.startupRepair(), "nor is Eir asked anything");
 
 				first.tau().saveModel(TASK_LLM);
-				Gods.ensureAll(first, TASK_LLM);
+				Gods.ensureAll(first, SharedVenue.GOD_LLM);
 				// Thor as every god was stored before caps mattered, and an older build.
 				first.operator().invoke("v/ops/agent/update", Maps.of(Fields.AGENT_ID, Thor.AGENT_ID,
 					Fields.CONFIG, Maps.of("caps", Config.UNRESTRICTED))).get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -65,11 +65,11 @@ class StartupTest {
 					"this start's setup is recorded");
 				assertTrue(report.problems().isEmpty(), "and every god checks out: " + report.problems());
 				ACell thor = second.agentRecord(second.did(), Thor.AGENT_ID);
-				assertTrue(God.configured(thor, Thor.GOD.config(TASK_LLM)), "Thor is back to his own caps");
+				assertTrue(God.configured(thor, Thor.GOD.config(SharedVenue.GOD_LLM)), "Thor is back to his own caps");
 				assertThrows(ExecutionException.class, () -> second.engine().jobs()
 					.invokeOperation("v/ops/treasury/account-list", Maps.empty(), GodContexts.of(second, Thor.AGENT_ID))
 					.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "so the venue's treasury is out of his reach");
-				assertTrue(God.configured(second.agentRecord(second.did(), Odin.AGENT_ID), Odin.GOD.config(TASK_LLM)),
+				assertTrue(God.configured(second.agentRecord(second.did(), Odin.AGENT_ID), Odin.GOD.config(SharedVenue.GOD_LLM)),
 					"Odin is as he should be");
 				assertEquals(report.to(), second.tau().startupVersions(), "this start's versions are recorded");
 				assertNotNull(second.startupRepair(), "an upgrade asks Eir to check the owner's account");

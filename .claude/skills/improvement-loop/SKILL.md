@@ -74,7 +74,8 @@ say in the report that the store moved.
 
 To upgrade: note the installed commit `status` printed, then
 `$S/covia.sh install`; set `covia.version` in `pom.xml` if
-Covia's version changed; `mvn -q -o clean test` in `$W`; fix what broke,
+Covia's version changed; `mvn -q -o clean verify` in `$W`, which adds the
+store-upgrade and repair integration tests; fix what broke,
 adopting new Covia features where that is more idiomatic; commit. Relaunch
 and check it (step 5) before improving, so a failure is the upgrade's alone;
 then go on to step 4. Compile errors in files nobody touched mean

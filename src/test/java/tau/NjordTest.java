@@ -33,8 +33,6 @@ import covia.venue.RequestContext;
 class NjordTest {
 
 	private static final long TIMEOUT_SECONDS = 30;
-	/** Completes any task it is given — the venue's own test model. */
-	private static final String TASK_LLM = "v/test/ops/taskllm";
 	private static final String KEY = "NJORD_TEST_KEY";
 
 	@RegisterExtension
@@ -51,7 +49,7 @@ class NjordTest {
 		userDID = Identity.of("njord-owner").userDID(venue.did());
 		user = venue.clientAs(userDID);
 		treasury = Njord.treasury(venue.did());
-		Gods.ensureAll(venue, TASK_LLM);
+		Gods.ensureAll(venue, SharedVenue.GOD_LLM);
 		// The test's own key, made once through the bridge as the god himself would.
 		asNjord(Maps.of("operation", "v/ops/convex/generate-key", "user", Njord.TREASURY,
 			"input", Maps.of("name", KEY, "overwrite", true), "reason", "A key for the test treasury."));

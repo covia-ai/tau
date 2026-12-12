@@ -143,3 +143,7 @@ the design; the docs say how things are, this file says what changed. Add to
 - Version 1.0.0 from release tags (`v*`), betas as `1.0.0-beta.N`; macOS
   installers notarised with Developer ID and Windows signed through Artifact
   Signing ([CONFIGURATION.md](docs/CONFIGURATION.md)).
+- Each push runs one quick CI job on Linux (image, docs and secret checks,
+  then the build, tests and the jar's self-test), with the Covia build cached
+  by commit. The process- and store-level tests are `*IT` classes that
+  `mvn verify` runs, left to the QA run ([AGENTS.md](AGENTS.md)).
