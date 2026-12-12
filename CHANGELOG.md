@@ -184,6 +184,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Security
 
+- The paid plan's `url` must be https, or plain http to this computer for a local plan service; any other http url leaves the plan off, so its signed calls and key never travel in the clear (CONFIGURATION.md).
 - No Unrestricted agent while anything is connected, and no connection while
   an Unrestricted agent exists (`UnrestrictedGuard`).
 - The owner's secrets are removed from replies that echo them, in raw,

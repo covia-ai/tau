@@ -398,7 +398,7 @@ no call until you start a sign-up.
 | Key | Meaning |
 |---|---|
 | `enabled` | Whether Settings → Plan, the picker's included entry, and refusal cards exist. Default `false`. |
-| `url` | The plan service, for its signed calls and the included-model route. Default `https://plan.covia.ai`. |
+| `url` | The plan service, for its signed calls and the included-model route. Default `https://plan.covia.ai`. It must be `https`, or plain `http` to this computer (`localhost`, `127.0.0.1`, `[::1]`) for a local service; any other `http` url leaves the plan off and logs why. |
 | `siteUrl` | The site. Every page Tau opens for the plan, other than the sign-up page and the billing page the service hands back, is a `{siteUrl}/app/...` link (`plan`, `upgrade`, `account`, `plan-data`). Default `https://tau.covia.ai`. |
 | `name` | The plan's name as shown before the service is reached. Default `Tau Plus`. |
 
