@@ -370,7 +370,8 @@ final class ExpandableActivity extends JPanel {
 	 * The header of a tool step, one line of the turn's timeline: the tool's
 	 * name in mono, then its status as a badge (icon, word and colour, never
 	 * colour alone): Running until its result arrives, then Done or Failed, or
- * Finished later for a call whose outcome came with a later reply.
+ * Finished later for a call whose outcome came with a later reply, or
+ * Stopped for one the owner stopped.
 	 */
 	private static JPanel stepHeader(SessionHistory.Step s, java.util.function.Function<SessionHistory.Step, String> answers) {
 		JPanel row = Panels.row();
@@ -397,6 +398,9 @@ final class ExpandableActivity extends JPanel {
 
 	/** A step that waits for the owner's answer in the Inbox. */
 	static final String WAITING_FOR_YOU = "Waiting for you";
+	/** A step the owner stopped. */
+	static final String STOPPED = "Stopped";
+	static final String STOPPED_TIP = "You stopped this step. The assistant went on without its result.";
 
 	/** A step's status as a badge. */
 	static tau.ui.components.StatusBadge statusBadge(SessionHistory.Step s) {
@@ -411,6 +415,12 @@ final class ExpandableActivity extends JPanel {
 		if (s.error() && stillRunning(s.detail())) return tau.ui.components.StatusBadge.running();
 		// Its outcome shows as Done or Failed under the reply it led to, so not twice.
 		if (s.settledLater()) return new tau.ui.components.StatusBadge("Finished later", "clock", tau.ui.components.Tone.MUTED);
+		// The owner's own choice, so muted, never Failed.
+		if (tau.chat.LiveTurn.stopped(s)) {
+			tau.ui.components.StatusBadge b = new tau.ui.components.StatusBadge(STOPPED, "square", tau.ui.components.Tone.MUTED);
+			b.setToolTipText(STOPPED_TIP);
+			return b;
+		}
 		if (tau.chat.ClaimCheck.waitingForOwner(s)) {
 			String answer = (answers == null) ? null : answers.apply(s);
 			if (tau.WebGateway.ANSWER_APPROVED.equals(answer) || tau.WebGateway.ANSWER_ALLOWED.equals(answer)) {

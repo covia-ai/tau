@@ -103,6 +103,11 @@ reads Finished later, greyed, with the outcome inside, so nothing reads as
 running once it has finished and Done or Failed shows only once, under the
 reply it led to. It backs nothing in its own turn, whose reply was written
 before the job ended.
+A step the owner stopped reads *Stopped*, greyed with a square, never a red
+*Failed*, since stopping was their own choice: Tau cancels the call with a
+reason of its own (`LiveTurn.STOP_REASON`), the venue returns that reason as
+the call's result, and Tau knows the stop by it. Its tooltip says the
+assistant went on without its result, and it backs nothing.
 The venue's own exchanges (`SessionHistory.VENUE_DELIVERIES`) are not the
 agent's work, so the chat folds them away as steps from Home: a reply's opened
 steps end with "2 steps from Home · Show", which shows them greyed with a

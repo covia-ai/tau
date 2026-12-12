@@ -295,6 +295,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void stopStep(String job, String label, Runnable notStopped) {
+				app.stopStep(job, label, notStopped);
+			}
+
+			@Override
 			public String privateAgentId() {
 				return tau.ui.chat.PrivateHandoff.choose(lastAgents, app::agentRecord, currentAgentId);
 			}

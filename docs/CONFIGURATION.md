@@ -259,12 +259,29 @@ Startup can submit separate work for the gods ([LAUNCH.md](LAUNCH.md#the-startup
 A reply has no time limit. A turn takes as long as its model and tool calls
 take: the venue bounds each model call, and Tau lets each tool call run
 for up to an hour, so delegated work such as a Claude Code turn comes back with
-its result. A turn that runs long shows a stop control in the chat, and so
-does a tool call that has run for ten seconds: the reply's progress line then
-names that step and how long it has been running, or gives just its time
-when the step line beside it already names it. Stopping
-cancels the chat job, not the agent: you can carry on at once, and anything the
-assistant still finishes appears in the conversation.
+its result. After eight seconds the reply's progress bubble shows how long
+the reply has taken, and after twenty a stop control, which asks what to stop.
+*Stop waiting* cancels the chat job: you can carry on at once, the assistant's
+work runs on, and anything it finishes appears in the conversation. *Stop the
+assistant* also ends what the agent is doing now, in every conversation, and
+frees it for your next message.
+
+Once a tool call has run for ten seconds, the bubble gives it a row of its own
+under a hairline: the step's name, or *This step* when the line above already
+names it, with the tool's own name in its tooltip, and how long the step has
+been running. The line above keeps the reply's time, and the stop control
+shows from then on. In a narrow chat the step's name is cut short first, so
+its time and Stop step stay whole.
+
+When the venue names the call's job on its live events, the row also offers
+*Stop step*. It ends that call alone, with no question asked: Tau cancels
+the call's job as you ([JOBS.md](JOBS.md#actions)), the assistant goes on
+without its result, and the step then reads *Stopped*
+([DESIGN.md](DESIGN.md#the-assistant)). The button reads *Stopping…* until
+the call returns; if the stop fails, the chat says so and the button comes
+back. The venue does not name the job yet
+([covia#778](https://github.com/covia-ai/covia/issues/778)), so Stop step does
+not show for now.
 
 ### `plan`
 
