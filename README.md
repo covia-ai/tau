@@ -102,7 +102,9 @@ arm64 where the platform has both. Each run of the *Installers* workflow
 installs every one the way a person would, runs the installed app's
 [self-test](docs/LAUNCH.md#self-test) twice, uninstalls it and checks the data
 folder was left alone, then attaches the installers as artefacts with SHA-256
-checksums.
+checksums. A `v*` tag also gathers them, with the jar and one
+`SHA256SUMS.txt`, into a draft GitHub release that a maintainer publishes
+([ARCHITECTURE.md](docs/ARCHITECTURE.md#packaging)).
 
 | Platform | Architectures | Built and tested on |
 |---|---|---|
