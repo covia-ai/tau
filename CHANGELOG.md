@@ -9,6 +9,7 @@ the design; the docs say how things are, this file says what changed. Add to
 ### Wording
 
 - Messages in the app, the start-up dialogs and the comments in a new `config.json` use commas, colons and full stops in place of dashes (DESIGN.md).
+- *Settings → Access* says what an operator login can do in plain words: managing users, connections, and the venue's secrets (CONFIGURATION.md).
 
 ### Calmer screens
 

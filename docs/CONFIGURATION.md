@@ -890,8 +890,8 @@ above.
 **As the venue operator.** Tick *Settings → Access → Keep a venue operator
 login for local tools* and Tau also keeps an operator login, on the same
 terms, in `~/.tau/operator-token.json`. A tool that reads it can do whatever
-the venue's own authority allows: manage users, adapters and the venue's
-secrets, and relaunch Tau into a build. Bringing in a build needs no such
+the venue's own authority allows, such as managing users, connections, and
+the venue's secrets. It can also relaunch Tau into a build. Bringing in a build needs no such
 login: `java -jar tau.jar --relaunch` does it with the remembered passphrase
 ([LAUNCH.md](LAUNCH.md#startup)). Anyone who can read your files
 can use it, so keep it only on a computer nobody else signs in to.

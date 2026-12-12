@@ -322,9 +322,9 @@ public final class AccessPanel extends SettingsPage {
 		keepOperatorToken.setOpaque(false);
 		keepOperatorToken.setToolTipText("Renewed every hour while " + APP_NAME + " runs, and removed when it quits");
 		addField("Operator", "While " + APP_NAME + " runs, keeps a venue operator login, valid for a day, in "
-			+ "operator-token.json in your data folder. A tool that reads it can do whatever the venue itself may: "
-			+ "manage users, adapters and the venue's secrets, and relaunch " + APP_NAME + ", as the daily "
-			+ "self-improvement loop does.", keepOperatorToken);
+			+ "operator-token.json in your data folder. A tool that reads it can do whatever the venue itself may, "
+			+ "such as managing users, connections, and the venue's secrets. It can also relaunch " + APP_NAME
+			+ ", as the daily self-improvement loop does.", keepOperatorToken);
 		JLabel operatorWarning = new JLabel("Acts as the venue itself: anyone who can read your files can use it");
 		warn(operatorWarning, "Keep it only on a computer nobody else signs in to");
 		addSpan(operatorWarning);
