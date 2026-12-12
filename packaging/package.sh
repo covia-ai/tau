@@ -213,13 +213,24 @@ dmg_applications_link() {
 	[[ -e "$mnt/Applications" ]] || ln -s /Applications "$mnt/Applications"
 	local ok=0
 	[[ -e "$mnt/Applications" || -L "$mnt/Applications" ]] && ok=1
-	hdiutil detach "$mnt" -quiet
+	detach "$mnt"
 	rmdir "$mnt" 2>/dev/null || true
 	[[ "$ok" == 1 ]] || { echo "Could not add the Applications shortcut to $dmg" >&2; exit 1; }
 	rm -f "$dmg"
 	hdiutil convert "$rw" -format UDZO -imagekey zlib-level=9 -o "$dmg" -quiet
 	rm -f "$rw"
 	echo "Applications shortcut added to $dmg"
+}
+
+# Unmounts a disk image. Spotlight or Finder can hold a fresh volume for a
+# moment, so detach reports it busy; try again, and force it as a last resort.
+detach() {
+	local tries
+	for tries in 1 2 3 4 5; do
+		hdiutil detach "$1" -quiet 2>/dev/null && return 0
+		sleep "$tries"
+	done
+	hdiutil detach "$1" -force -quiet
 }
 
 # This machine's architecture as installer names give it: x64 or arm64.

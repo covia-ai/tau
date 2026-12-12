@@ -42,7 +42,7 @@ class OwnAsksRestartTest {
 				owner = Identity.of("restart-owner").userDID(venue.did());
 				engine.getVenueState().users().ensure(owner);
 				RequestContext me = RequestContext.of(Strings.create(owner));
-				CompletableFuture<Void> waiting = OwnerApproval.ask(engine, me, "Odin", "v/ops/admin/user/create",
+				CompletableFuture<Void> waiting = OwnerApproval.ask(engine, me, "Odin", "v/ops/user/create",
 					Maps.of("did", "did:key:someone"));
 				approval = latest(engine, owner);
 				assertEquals(OwnAsks.APPROVAL, OwnAsks.open(engine, Strings.create(owner)).get(0).marked("kind"),

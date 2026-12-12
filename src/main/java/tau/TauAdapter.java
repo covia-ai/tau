@@ -1078,6 +1078,11 @@ public class TauAdapter extends AAdapter {
 			if (!user.toString().startsWith(venueDID + ":u:")) {
 				throw new InvalidInputException("sudo is limited to this venue's own users; not " + user);
 			}
+			// Only a user the venue has registered: acting in a namespace nobody holds would bring
+			// a principal into being without the owner's approval that adding a user needs.
+			if (engine.getVenueState().users().user(user) == null || engine.getVenueState().users().isDeleted(user)) {
+				throw new InvalidInputException("sudo reaches only a registered user of this venue; not " + user);
+			}
 			// A user a god keeps for itself is that god's alone: its secrets are
 			// usable only as that user, so this is what keeps Njord's treasury his.
 			for (God keeper : Gods.ALL) {

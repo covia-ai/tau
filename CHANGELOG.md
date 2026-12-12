@@ -8,9 +8,9 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Wording
 
-- Messages in the app, the start-up dialogs and the comments in a new `config.json` use commas, colons and full stops in place of dashes (DESIGN.md).
+- Messages in the app, the start-up dialogs, and the comments in a new `config.json` use commas, colons, and full stops in place of dashes (DESIGN.md).
 - *Settings → Access* says what an operator login can do in plain words: managing users, connections, and the venue's secrets (CONFIGURATION.md).
-- Five shipped skills (convex, files, moltbook-setup, security and self-improvement) describe themselves on the Skills screen without dashes (SKILLS.md, DESIGN.md).
+- Five shipped skills (convex, files, moltbook-setup, security, and self-improvement) describe themselves on the Skills screen without dashes (SKILLS.md, DESIGN.md).
 - Lists in Settings, Connections, New agent, Agent info, the Record, and the chat take a comma before their last *and* or *or* (DESIGN.md).
 
 ### Calmer screens
@@ -100,6 +100,16 @@ the design; the docs say how things are, this file says what changed. Add to
 - Deletes, overwrites and giving an agent permissions ask the owner first;
   new main assistants are scoped ([IDENTITY.md](docs/IDENTITY.md)).
 - Wide permissions can't be given through the gods.
+- Odin's approval card for adding a user or issuing a grant shows everything
+  Covia would act on: the bridge refuses any other field, a sign-in key with a
+  new user, and proofs passed on with a grant, and names a user by
+  `username` as well as by DID. A god's sudo reaches only a registered user,
+  so it never brings one into being ([ODIN.md](docs/ODIN.md),
+  [GODS.md](docs/GODS.md)).
+- A chat captions a message *via* a token only from the venue's own line at
+  the head of a task, on a turn the venue wrote, so a post or chat message that
+  names a token, or copies that line, is not shown as coming through that token
+  ([CONFIGURATION.md](docs/CONFIGURATION.md)).
 
 ### Screens and behaviour
 
@@ -150,6 +160,15 @@ the design; the docs say how things are, this file says what changed. Add to
 - Version 1.0.0 from release tags (`v*`), betas as `1.0.0-beta.N`; macOS
   installers notarised with Developer ID and Windows signed through Artifact
   Signing ([CONFIGURATION.md](docs/CONFIGURATION.md)).
+- A `v*` tag ends in a draft GitHub release: every platform's installers, the
+  jar, and one `SHA256SUMS.txt`, checked against each run's checksums, the
+  tag's version, and each file's architecture, with notes from this file, titled "Tau by Covia" and the version; a
+  pre-release for a beta. Signing secrets live in a `release` environment
+  that only tags use ([ARCHITECTURE.md](docs/ARCHITECTURE.md#packaging),
+  [CONFIGURATION.md](docs/CONFIGURATION.md#installed-copies)).
+- `packaging/package.sh` retries unmounting the dmg while macOS reports the
+  fresh volume busy, so a local dmg build no longer stops before the
+  Applications shortcut is saved ([ARCHITECTURE.md](docs/ARCHITECTURE.md#packaging)).
 - Each push runs one quick CI job on Linux (image, docs, and secret checks,
   then the build, tests, and the jar's self-test), with the Covia build cached
   by commit. The process- and store-level tests are `*IT` classes that

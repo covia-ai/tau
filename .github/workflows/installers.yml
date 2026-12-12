@@ -6,6 +6,13 @@ name: Installers
 # operating-system warnings on first launch. Like the Platforms workflow, this
 # is for a release or a QA build: a version tag runs it, or Run workflow by
 # hand, never an ordinary push.
+#
+# A v* tag sets the version from the tag, gives the macOS and Windows jobs the
+# signing secrets of the protected `release` environment, and ends with a draft
+# GitHub release of every installer, the jar, and one SHA256SUMS.txt
+# (packaging/release.sh), a pre-release when the version has a suffix. A person
+# publishes it. A run by hand from a branch checks the same gathering without a
+# release; one started by hand on a tag redoes that tag's draft.
 
 on:
   push:
@@ -32,6 +39,9 @@ jobs:
             arch: x64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    # The signing secrets live in the `release` environment, which only v* tags
+    # may use; any other run builds unsigned.
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
     # Secrets are given only to the steps that use them, never to the job: the
     # job builds Covia and Convex from their own repositories with Maven.
     steps:
@@ -183,6 +193,9 @@ jobs:
             jdk: microsoft
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    # The signing secrets live in the `release` environment, which only v* tags
+    # may use; any other run builds unsigned.
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
     # Secrets are given only to the steps that use them, as on macOS.
     env:
       WINDOWS_TIMESTAMP_URL: http://timestamp.digicert.com
@@ -479,3 +492,47 @@ jobs:
           path: target/installer/
           if-no-files-found: error
           retention-days: 14
+
+      # One jar for the release: it runs anywhere with Java 25, so one build of it is enough.
+      - name: Keep the jar
+        if: matrix.arch == 'x64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jar
+          path: target/tau.jar
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Draft the release
+    needs: [macos, windows, linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the installers and the jar
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          # Every artefact of a run that got this far: tau-<os>-<arch> and jar.
+          path: target/release-in
+
+      # On a tag (pushed, or chosen in Run workflow): a draft release. From a branch: the same
+      # checks against the pom's version, and no release.
+      - name: Check and draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          if [ "$IS_TAG" = true ]; then
+            packaging/release.sh target/release-in "$GITHUB_REF_NAME"
+          else
+            DRY_RUN=1 packaging/release.sh target/release-in "$(sed -n '/<artifactId>tau<\/artifactId>/,/<\/version>/s:.*<version>\(.*\)</version>.*:\1:p' pom.xml | head -1)"
+          fi
+          cat target/release/notes.md >> "$GITHUB_STEP_SUMMARY"

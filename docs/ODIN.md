@@ -79,7 +79,13 @@ His bridge runs `user/create` and `ucan/issue` only once the owner approves
 that call in the Inbox: he raises the approval and the call waits for the
 answer. Declined, withdrawn, or unanswered for a day, nothing is created
 ([tau#28](https://github.com/covia-ai/tau/issues/28)). The card names
-the user, or for a grant who it is for, what it allows and when it expires.
+the user, or for a grant who it is for, what it allows and when it expires:
+a user of this venue by name, any other DID in full. The bridge passes on
+only the fields the card shows, exactly those Covia reads (`did` or
+`username` for a user; `aud`, `att` and `exp` for a grant), and refuses any
+other before raising a card, so a field Covia ignores cannot put a harmless
+name on the card, a sign-in key (`authenticationKeys`) never rides along
+with a new user, and a grant never passes on proofs (`prf`).
 His tool call stops waiting after five minutes and says the call is still
 running; the call itself goes on waiting for the owner, so asking again
 raises a second card for the same thing. So asking first is
