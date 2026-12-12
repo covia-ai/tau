@@ -54,7 +54,7 @@ import covia.venue.VenueState;
  * <li>closed and opened again.</li>
  * </ol>
  */
-class CoviaMigrationTest {
+class CoviaMigrationIT {
 
 	private static final String FIXTURE = "/tau/v0-install/";
 	private static final AString CONVERSATION = Strings.create("conversation");
@@ -201,13 +201,13 @@ class CoviaMigrationTest {
 	}
 
 	private static List<String> expected() throws Exception {
-		try (InputStream in = CoviaMigrationTest.class.getResourceAsStream(FIXTURE + V0Install.EXPECTED)) {
+		try (InputStream in = CoviaMigrationIT.class.getResourceAsStream(FIXTURE + V0Install.EXPECTED)) {
 			return new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
 		}
 	}
 
 	private static void unzip(String resource, Path into) throws Exception {
-		try (ZipInputStream zip = new ZipInputStream(CoviaMigrationTest.class.getResourceAsStream(resource))) {
+		try (ZipInputStream zip = new ZipInputStream(CoviaMigrationIT.class.getResourceAsStream(resource))) {
 			for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
 				Files.copy(zip, into.resolve(entry.getName()));
 			}

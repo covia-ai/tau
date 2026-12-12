@@ -41,7 +41,7 @@ import covia.venue.RequestContext;
  * refuses gives the budget its draw back; one without a clear answer stays
  * drawn.
  */
-class TreasuryConvexTest {
+class TreasuryConvexIT {
 
 	private static final long TIMEOUT_SECONDS = 30;
 	private static final String TASK_LLM = "v/test/ops/taskllm";

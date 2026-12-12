@@ -1,7 +1,7 @@
 # The v0 install
 
 A Brightside store written by a build from before Covia versioned its venue
-state or its conversations, for `CoviaMigrationTest` to upgrade.
+state or its conversations, for `CoviaMigrationIT` to upgrade.
 
 - Written by Brightside `54158a9` on Covia 0.9.11 (the release), by
   `V0Install` copied into that checkout.

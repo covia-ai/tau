@@ -176,6 +176,7 @@ Contributions are very welcome, especially now.
 ```bash
 mvn test      # boots real venues, headless; no API key needed
 mvn package   # → target/tau.jar
+mvn verify    # also the process- and store-level integration tests
 ```
 
 CI builds and tests every push on Linux, runs the jar's self-test and scans
@@ -183,8 +184,8 @@ the whole history for committed secrets (`.github/workflows/ci.yml`). Images
 other than the app icon, the Lucide icons and the documentation screenshots
 fail CI until they are added to `packaging/allowed-images.txt`. A release or
 QA build, started by a version tag or by running the workflows by hand, also
-builds and tests on each platform and architecture in the table above,
-renders every screen at four window sizes in dark and light with the
+builds and tests on each platform and architecture in the table above, with
+the integration tests, renders every screen at four window sizes in dark and light with the
 screenshot harness (kept as artefacts), scans the shipped dependencies for
 known vulnerabilities (`.github/workflows/platforms.yml`) and builds the
 installers.

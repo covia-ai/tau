@@ -32,7 +32,7 @@ import covia.venue.Config;
  * and what is in use is still there. The originals repairs keep are listed
  * and removed only when asked.
  */
-class StoreSpaceTest {
+class StoreSpaceIT {
 
 	@Test
 	void compactionIsAskedForAndTheNextStartDoesItOnce() throws Exception {
@@ -81,7 +81,7 @@ class StoreSpaceTest {
 	void anEncryptedStoreIsCompactedWithItsKey() throws Exception {
 		try (StoreTestDirectory directory = new StoreTestDirectory()) {
 			Path store = directory.path().resolve("venue.etch");
-			AMap<AString, ACell> config = StoreRepairTest.venueConfig(store, "00".repeat(32));
+			AMap<AString, ACell> config = StoreRepairIT.venueConfig(store, "00".repeat(32));
 			EtchStore written = EtchStore.create(store.toFile(), new Config(config).getEtchConfig());
 			written.setRootData(Blob.createRandom(new Random(2), 4 << 20));
 			written.flush();

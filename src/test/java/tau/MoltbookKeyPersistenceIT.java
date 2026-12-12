@@ -28,7 +28,7 @@ import tau.vault.Vault;
  * record, by the same resolution the Moltbook operations and the Settings page
  * use. Two real launches of the encrypted store, nothing mocked.
  */
-class MoltbookKeyPersistenceTest {
+class MoltbookKeyPersistenceIT {
 
 	/** Any 32 bytes are an Ed25519 seed; this one stands in for the owner's. */
 	private static final String SEED = "7f".repeat(32);

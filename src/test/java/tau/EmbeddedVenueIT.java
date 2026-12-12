@@ -31,7 +31,7 @@ import convex.etch.EtchStore;
  * Boots a real venue server from Tau's default config (temp store,
  * ephemeral port) — the launch itself, so this venue is the test's own.
  */
-class EmbeddedVenueTest {
+class EmbeddedVenueIT {
 
 	@TempDir
 	Path home;

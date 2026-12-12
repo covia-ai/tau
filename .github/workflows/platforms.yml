@@ -1,7 +1,8 @@
 name: Platforms
 
 # The heavier checks for a release or a QA build: build and test on every
-# platform and architecture, the screenshot harness on each, and the shipped
+# platform and architecture, with the process- and store-level integration
+# tests that CI leaves out, the screenshot harness on each, and the shipped
 # dependencies scanned for known vulnerabilities. A version tag runs them, or
 # Run workflow by hand; a push runs only CI. The installers have a workflow
 # of their own on the same triggers.
@@ -60,9 +61,10 @@ jobs:
       - name: Install Covia
         uses: ./.github/actions/install-covia
 
+      # The unit tests, then the process- and store-level *IT classes.
       - name: Build and test
         shell: bash
-        run: mvn -B -ntp package
+        run: mvn -B -ntp verify
 
       - name: Keep test reports
         # Evidence only: a failed upload (often a GitHub network error) must not fail a build that passed.
@@ -71,7 +73,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports-${{ matrix.name }}
-          path: target/surefire-reports/
+          path: |
+            target/surefire-reports/
+            target/failsafe-reports/
           retention-days: 7
 
       - name: Self-test the jar

@@ -29,7 +29,7 @@ import covia.venue.Config;
  * and the old file kept beside it. The crash is real: a child JVM writes,
  * syncs, writes again and halts without closing.
  */
-class StoreRepairTest {
+class StoreRepairIT {
 
 	/** Writes to the store and dies without closing it — what a crash or a stopped launch leaves behind. */
 	public static final class Crash {

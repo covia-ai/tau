@@ -23,7 +23,7 @@ import covia.api.Fields;
 import covia.grid.Venue;
 
 /**
- * Makes the Tau install that {@link CoviaMigrationTest} upgrades: a
+ * Makes the Tau install that {@link CoviaMigrationIT} upgrades: a
  * store written by a build from before Covia versioned its venue state and
  * its conversations ({@code src/test/resources/tau/v0-install}).
  *
