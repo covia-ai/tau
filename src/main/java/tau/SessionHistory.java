@@ -499,12 +499,17 @@ public final class SessionHistory {
 		String via = originOf(content);
 		if (via != null || text == null) return via;
 		java.util.regex.Matcher m = TOKEN_LINE.matcher(text);
-		return m.find() ? m.group(1) : null;
+		return m.lookingAt() ? m.group(1) : null;
 	}
 
-	/** The token the venue names on a task's provenance line. */
-	private static final java.util.regex.Pattern TOKEN_LINE =
-		java.util.regex.Pattern.compile("access token x/token/([a-z0-9][a-z0-9-]{0,63})");
+	/**
+	 * The token the venue names on a task's provenance line: only the line the
+	 * venue writes first, and only inside its "(from: …)" part, never the
+	 * sender's own words after it, so a message cannot caption itself as a
+	 * token it merely names.
+	 */
+	private static final java.util.regex.Pattern TOKEN_LINE = java.util.regex.Pattern.compile(
+		"\\A\\[Tasks assigned to you\\]\\R- Task 0x[0-9a-f]+ \\(from: [^():\\r\\n]*\\(access token x/token/([a-z0-9][a-z0-9-]{0,63}),");
 
 	/**
 	 * Where a structured inbound message came from, from its {@code via}

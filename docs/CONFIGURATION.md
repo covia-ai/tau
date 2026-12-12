@@ -699,7 +699,9 @@ set, written as tools and permissions when *Custom…* is the access chosen.
 Beside *Ask the assistant* the dialog says that the assistant can run
 commands on this computer through Claude Code, so whoever holds the key can
 ask it to; no scoped preset names Claude Code's own tools. An outside tool's
-messages show in the chat as *via* its token's name. It expires after the
+messages show in the chat as *via* its token's name, read only from the line
+the venue writes at the head of the task, never from the words sent with it,
+so a message that merely names a token is not captioned as that token. It expires after the
 lifetime chosen (1, 7, 30 or 90 days), and revoking ends it sooner; among the
 advanced options it can also last until it is revoked.
 
