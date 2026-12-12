@@ -83,6 +83,15 @@ public record Platform(String id, String name, String group, Route route, String
 		return site != null;
 	}
 
+	/**
+	 * Whether a stored secret of its name is bound to the assistant at launch
+	 * (secret use and outbound calls to its fixed host): a pasted token of a
+	 * fixed-address platform that is not a web search key.
+	 */
+	public boolean bindsAtLaunch() {
+		return pastes() && !webSearch() && !siteBased();
+	}
+
 	/** Every secret name it may be stored under, in the catalogue's order. */
 	public List<String> secretNames() {
 		return secrets.stream().map(Secret::name).toList();

@@ -45,7 +45,13 @@ final class ChangeGate {
 	enum Change {
 		NEW, OVERWRITE, DELETE,
 		/** Giving an agent permissions (an agent made or updated with caps): it always asks. */
-		PERMISSIONS
+		PERMISSIONS,
+		/**
+		 * A new key stored under a platform's name, which Tau binds to the
+		 * assistant at the next launch, so it gives the agent that platform:
+		 * it always asks.
+		 */
+		CONNECT
 	}
 
 	/** How long an approval holds once given: long enough for the one call's checks, never days. */
@@ -138,6 +144,7 @@ final class ChangeGate {
 		String what = switch (change) {
 			case DELETE -> "delete " + target;
 			case PERMISSIONS -> "give " + target + " permissions";
+			case CONNECT -> "store " + target;
 			default -> "change " + target;
 		};
 		Long no = declined.get(key);
@@ -221,19 +228,48 @@ final class ChangeGate {
 		if (CVMBool.TRUE.equals(RT.getIn(input, "overwrite"))) return Change.OVERWRITE;
 		// A stored key replaced is an overwrite; secrets have no read, so their names are listed.
 		if (op.contains("/secret/") && name.equals("set")) {
-			return secretExists(op, input, owner) ? Change.OVERWRITE : Change.NEW;
+			// Connections and an Unrestricted agent never coexist, whoever stores the key (UnrestrictedGuard).
+			if (UnrestrictedGuard.connectionKey(str(RT.getIn(input, "name")))) {
+				String refused = UnrestrictedGuard.connectRefusal(engine, owner);
+				if (refused != null) throw new AuthException(refused + " Nothing was changed.");
+			}
+			if (secretExists(op, input, owner)) return Change.OVERWRITE;
+			return (connects(str(RT.getIn(input, "name"))) != null) ? Change.CONNECT : Change.NEW;
 		}
 		if (op.contains("/agent/")) return Change.NEW;
 		// Its own notes and the shared memory never ask, whatever the verb (memory's remember and forget among them).
-		if (ownNotesOrMemory(str(RT.getIn(input, "path")))) return Change.NEW;
+		if (ownNotesOrMemory(op, input)) return Change.NEW;
 		if (ADDITIVE.contains(name)) return Change.NEW;
 		if (REPLACING.contains(name)) return exists(op, input, owner) ? Change.OVERWRITE : Change.NEW;
 		return Change.OVERWRITE;
 	}
 
-	/** Whether {@code path} is the shared memory or an agent's own notes, which never ask. */
+	/** The platform a key of this name would connect at the next launch, or null. */
+	static tau.connections.Platform connects(String secretName) {
+		if (secretName == null) return null;
+		tau.connections.Platform p = tau.connections.Catalogue.get().bySecret(secretName);
+		return (p != null && p.bindsAtLaunch()) ? p : null;
+	}
+
+	/**
+	 * Whether a call writes the shared memory or an agent's own notes, which
+	 * never ask: workspace paths only, so a file root, a drive or the vault
+	 * holding a folder of that name is the owner's like any other, and never
+	 * a path with a {@code .} or {@code ..} step, which could climb out of them.
+	 */
+	static boolean ownNotesOrMemory(String op, ACell input) {
+		// The workspace's own operations and memory's: never a file root, a drive or the vault.
+		if (!op.startsWith("v/ops/covia/") && !op.equals("v/ops/memory") && !op.startsWith("v/ops/memory-")) return false;
+		if (RT.getIn(input, "root") != null || RT.getIn(input, "drive") != null) return false;
+		return ownNotesOrMemory(str(RT.getIn(input, "path")));
+	}
+
+	/** Whether {@code path}, a workspace path, is the shared memory or an agent's own notes. */
 	static boolean ownNotesOrMemory(String path) {
 		if (path == null) return false;
+		for (String step : path.split("/", -1)) {
+			if (step.equals(".") || step.equals("..")) return false;
+		}
 		return path.equals("w/memory") || path.startsWith("w/memory/") || path.startsWith("n/");
 	}
 
@@ -337,14 +373,30 @@ final class ChangeGate {
 	 */
 	static String plainAsk(String agent, Change change, String op, String target) {
 		if (change == Change.PERMISSIONS) return agent + " wants to give " + target + " permissions.";
+		if (change == Change.CONNECT) {
+			tau.connections.Platform p = connects(keyName(target));
+			return agent + " wants to store " + plainTarget(op, target) + ", which would let it use "
+				+ (p == null ? "a connected platform" : p.name()) + " with that key from Tau's next start.";
+		}
 		return agent + " wants to " + plainVerb(change) + " " + plainTarget(op, target) + ".";
 	}
 
 	/** The card's title in plain words: "Replace your note plan?". */
 	static String plainTitle(Change change, String op, String target) {
 		if (change == Change.PERMISSIONS) return "Give " + target + " permissions?";
+		if (change == Change.CONNECT) {
+			tau.connections.Platform p = connects(keyName(target));
+			return "Store " + plainTarget(op, target) + " and connect " + (p == null ? "a platform" : p.name()) + "?";
+		}
 		String verb = plainVerb(change);
 		return Character.toUpperCase(verb.charAt(0)) + verb.substring(1) + " " + plainTarget(op, target) + "?";
+	}
+
+	/** The last step of a target, as a secret's name is named. */
+	private static String keyName(String target) {
+		if (target == null) return null;
+		String t = target.contains(":") && !target.startsWith("did:") ? target.substring(target.indexOf(':') + 1) : target;
+		return t.contains("/") ? t.substring(t.lastIndexOf('/') + 1) : t;
 	}
 
 	private static String plainVerb(Change change) {
@@ -378,6 +430,7 @@ final class ChangeGate {
 		String verb = switch (change) {
 			case DELETE -> "Delete";
 			case PERMISSIONS -> "Give permissions to";
+			case CONNECT -> "Store and connect";
 			default -> "Overwrite";
 		};
 		RequestContext as = engine.context(Strings.create(owner), Strings.create(caller));

@@ -1101,6 +1101,12 @@ public class TauAdapter extends AAdapter {
 				String refused = UnrestrictedGuard.refusal(engine, user.toString());
 				if (refused != null) throw new covia.exception.AuthException(refused);
 			}
+			// And the other way round: no connection's key is stored while an Unrestricted agent exists.
+			if ("v/ops/secret/set".equals(policyOperation(operation))
+					&& UnrestrictedGuard.connectionKey(String.valueOf(RT.getIn(operationInput, "name")))) {
+				String refused = UnrestrictedGuard.connectRefusal(engine, user.toString());
+				if (refused != null) throw new covia.exception.AuthException(refused);
+			}
 			// Sudo lends the target user's whole authority. The operation allowlist
 			// above bounds its use; the grant authorises entry, not a narrower scope.
 			// Keep the god's identity and route through Covia's recorded sudo handover.

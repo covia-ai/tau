@@ -94,11 +94,15 @@ through any operation that resolves one (`http`, `mcp/tools-call`, a bridged
 Unrestricted agent and the owner's connections be there together
 (`UnrestrictedGuard`), whichever comes first:
 
-- While any of the owner's agents is Unrestricted, nothing is connected: a
+- While any of the owner's agents is Unrestricted, or holds caps as wide in
+  effect (use of the owner's keys or accounts bound to no address), nothing is connected: a
   platform's *Connect* and a connected account's completion are refused,
   naming the agent. While the assistant is the one, the Platforms tab says
   so, keeps *Connect…* off, and offers *Use the safer permissions*; chat and
-  the palette refuse too.
+  the palette refuse too. So does storing a connection's key any other way:
+  an agent's `secret:set` through the change gate, and a god's sudo
+  `secret:set`, are refused for a catalogue platform's key or Moltbook's,
+  naming the agent.
 - While anything is connected (a catalogue platform's key stored, the
   Moltbook key, or a connected account), no agent is made Unrestricted:
   *Make it Unrestricted* on the assistant's page, the Unrestricted choice
@@ -121,7 +125,11 @@ The MCP servers' tokens need neither: they are sealed apart from the owner's
 store ([MCP servers](#mcp-servers)). The switch back to the scoped set binds
 every stored token of a platform with a fixed address, and a site-based
 platform (Jira, Confluence, Zendesk, Shopify) asks to be connected again,
-since its site is taken only from the owner's Connect. What Tau can't hold
+since its site is taken only from the owner's Connect. Because a stored
+token of such a platform is bound at the next launch whoever stored it, an
+agent storing a new key under one of those names (`TELEGRAM_BOT_TOKEN`,
+`SLACK_BOT_TOKEN` and the like) asks the owner first: the card names the
+platform it would connect (`ChangeGate`, [SKILLS.md](SKILLS.md)). What Tau can't hold
 this way: an assistant an older install left Unrestricted beside tokens
 stored before these refusals (its page offers the scoped set), and access
 tokens and logins with the owner's whole authority, which act as the owner (see [SECURITY.md](SECURITY.md#what-the-main-assistant-may-do)).
@@ -454,7 +462,10 @@ not add bridged operations (`o/mcp/`).
 
 **Remove…** deletes the record, so no agent can use the server's tools, and
 the server's token. The token keeps working at the server's own end until it
-is revoked there.
+is revoked there. A Test, a token replacement or a sign-in that is still probing
+the server when it is removed, or when a switch is turned off, saves nothing
+over that: the probe's result is merged into the record as it is then, and a
+server removed meanwhile stays removed, with no token stored (`McpServers`).
 
 The command palette has *Add an MCP server…* and *Test MCP servers*, which
 open this tab with the Add form or a Test of every server.

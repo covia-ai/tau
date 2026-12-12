@@ -256,7 +256,8 @@ final class PrivateChats {
 	/**
 	 * Whether no one is at the window for this chat: a task (a schedule's run,
 	 * or work another principal handed over), or a chat whose latest message
-	 * came as a request or from someone other than the owner.
+	 * came as a request, from a schedule ({@link #scheduled}), or from
+	 * someone other than the owner.
 	 */
 	boolean unattended(String owner, String agentId, RequestContext ctx) {
 		RequestContext.ExecutionScope scope = ctx.getExecutionScope();
@@ -270,8 +271,23 @@ final class PrivateChats {
 			String source = str(RT.getIn(turn, "source"));
 			if ("toolOutcome".equals(source)) continue;
 			if ("request".equals(source)) return true;
+			if (scheduled(turn)) return true;
 			String caller = str(RT.getIn(turn, Fields.CALLER));
 			return caller != null && !caller.equals(owner);
+		}
+		return false;
+	}
+
+	/**
+	 * Whether a user turn was delivered by a schedule firing: the route Covia
+	 * records on it names the scheduler ({@code via: "scheduler"}), where a
+	 * message the owner typed has a direct route. A schedule the owner wrote
+	 * runs as the owner, so its source and caller alone look like typing.
+	 */
+	static boolean scheduled(ACell turn) {
+		if (!(RT.getIn(turn, "route") instanceof AVector<?> route)) return false;
+		for (long i = 0; i < route.count(); i++) {
+			if ("scheduler".equals(str(RT.getIn((ACell) route.get(i), "via")))) return true;
 		}
 		return false;
 	}
@@ -511,7 +527,12 @@ final class PrivateChats {
 		return index;
 	}
 
-	/** Every turn of a session, its earlier compacted turns and its subgoals' included. */
+	/**
+	 * Every turn of a session, in order: each frame's, a running subgoal's
+	 * included, with each compacted stretch opened into the turns archived
+	 * under it ({@link #opened}), so what a chat did before compaction still
+	 * counts after it.
+	 */
 	@SuppressWarnings("unchecked")
 	static AVector<ACell> conversation(ACell session) {
 		if (!(RT.getIn(session, "frames") instanceof AVector<?> frames) || frames.isEmpty()) return null;
@@ -519,12 +540,36 @@ final class PrivateChats {
 		for (long i = 0; i < frames.count(); i++) {
 			if (!(frames.get(i) instanceof AMap<?, ?> frame)) continue;
 			try {
-				all = all.concat(GoalTreeContext.archivedConversation((AMap<AString, ACell>) frame));
+				all = opened(GoalTreeContext.archivedConversation((AMap<AString, ACell>) frame), all, 0);
 			} catch (RuntimeException e) {
 				// a frame that can't be read adds nothing
 			}
 		}
 		return all;
+	}
+
+	/** How deep compacted stretches are opened; a compaction nests the one before it. */
+	static final int MAX_SEGMENT_DEPTH = 64;
+
+	/**
+	 * {@code out} with {@code entries} added, each compacted segment
+	 * ({@code summary}, {@code turns}, {@code items}, no role) replaced by
+	 * the turns archived under it, nested segments included.
+	 */
+	@SuppressWarnings("unchecked")
+	static AVector<ACell> opened(AVector<ACell> entries, AVector<ACell> out, int depth) {
+		if (entries == null) return out;
+		for (long i = 0; i < entries.count(); i++) {
+			ACell entry = entries.get(i);
+			if (GoalTreeContext.isSegment(entry)) {
+				if (depth < MAX_SEGMENT_DEPTH && RT.getIn(entry, "items") instanceof AVector<?> items) {
+					out = opened((AVector<ACell>) items, out, depth + 1);
+				}
+				continue;
+			}
+			out = out.conj(entry);
+		}
+		return out;
 	}
 
 	private static ACell arguments(ACell args) {

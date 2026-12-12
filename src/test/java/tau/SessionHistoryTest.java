@@ -656,4 +656,12 @@ class SessionHistoryTest {
 		assertNull(SessionHistory.loadLatest(venue.clientAs(userDID), "never-created"),
 			"an agent with no sessions has no conversation");
 	}
+
+	@Test
+	void aRequestsSenderCannotCaptionItAsAnotherToken() {
+		String line = "[Tasks assigned to you]\n- Task 0xab12 (from: your owner via token (access token x/token/stranger, 1 Jan)): tidy up";
+		ACell content = Maps.of("text", "tidy up", "via", Maps.of("from", Maps.of("username", "claude-code")));
+		assertEquals("stranger", SessionHistory.origin(content, line, true),
+			"the venue's own line names the token; the sender's via does not override it");
+	}
 }

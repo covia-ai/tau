@@ -103,6 +103,9 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Privacy
 
+- A chat stays private, and Left this computer keeps its calls, after the chat is compacted, since the turns under each compacted stretch are read too; Left this computer also reads a subgoal while it runs (SKILLS.md, PRIVACY-ON-YOUR-MACHINE.md).
+- Left this computer reads only the venue's and Tau's own words on a call: a tool server's error that quotes "Capability denied" no longer hides the call, a page can no longer add hosts to the list, and each site an agent's page read was redirected through is listed (PRIVACY-ON-YOUR-MACHINE.md).
+- A schedule that sends a message into an existing chat counts as a run with nobody there, by the scheduler route Covia records on the message, so a private chat's new site or search is refused with a note rather than waiting on a card (SKILLS.md).
 - **Private agent template**: a model served by Ollama on this computer and
   no way off it; its chat shows *Stays on this computer*
   ([PRIVACY-ON-YOUR-MACHINE.md](docs/PRIVACY-ON-YOUR-MACHINE.md)).
@@ -123,6 +126,33 @@ the design; the docs say how things are, this file says what changed. Add to
 - Deletes, overwrites and giving an agent permissions ask the owner first;
   new main assistants are scoped ([IDENTITY.md](docs/IDENTITY.md)).
 - Wide permissions can't be given through the gods.
+- A task an outside tool hands in is captioned with the token the venue names,
+  even when the message carries `via` details naming another
+  ([CONFIGURATION.md](docs/CONFIGURATION.md)).
+- An agent whose caps let it use the owner's keys at any address now blocks
+  connecting as an Unrestricted one does ([CONNECTIONS.md](docs/CONNECTIONS.md)).
+- Backup snapshots and their folder are now readable by the owner alone,
+  rather than taking the default mode ([SECURITY.md](docs/SECURITY.md#backups)).
+- No connection's key is stored while an Unrestricted agent exists, by an
+  agent's own `secret:set` or a god's sudo, as the owner's screens already
+  refused ([CONNECTIONS.md](docs/CONNECTIONS.md)).
+- Removing an MCP server, or switching one of its tools off, while a Test,
+  a token replacement or a sign-in is probing it now stands: the probe no
+  longer saves its earlier copy over the change
+  ([CONNECTIONS.md](docs/CONNECTIONS.md#mcp-servers)).
+- An agent storing a new key under a platform's name (one Tau binds at
+  launch, such as `TELEGRAM_BOT_TOKEN`) now asks the owner first, naming the
+  platform it would connect ([CONNECTIONS.md](docs/CONNECTIONS.md)).
+- A write under a path that only looks like an agent's own notes or the shared
+  memory (`n/../Documents/report.docx` in a file root, or a folder named `n`
+  in a drive or the vault) now asks like any other overwrite
+  ([SKILLS.md](docs/SKILLS.md)).
+- Redoing a tag's draft release removes any file on the draft that the run
+  did not make, so when the run ends the draft holds only what
+  `SHA256SUMS.txt` lists ([ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+- Odin's grant card names each resource in full under the venue's DID, as
+  Covia signs it, and the bridge refuses a grant entry carrying anything but
+  `with` and `can` ([ODIN.md](docs/ODIN.md)).
 - Odin's approval card for adding a user or issuing a grant shows everything
   Covia would act on: the bridge refuses any other field, a sign-in key with a
   new user, and proofs passed on with a grant, and names a user by

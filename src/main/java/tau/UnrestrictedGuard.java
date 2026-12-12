@@ -53,7 +53,7 @@ public final class UnrestrictedGuard {
 	}
 
 	/** Why nothing is connected while an agent is Unrestricted; followed by the agents. */
-	public static final String CONNECT_REFUSAL = "An Unrestricted agent could send a connected token anywhere. Give it "
+	public static final String CONNECT_REFUSAL = "An Unrestricted agent (or one free to use your keys anywhere) could send a connected token anywhere. Give it "
 		+ "scoped permissions first (the assistant's page offers them; Odin can for another agent), or delete it: ";
 
 	/**
@@ -89,24 +89,49 @@ public final class UnrestrictedGuard {
 		return what.isEmpty() ? null : REFUSAL + String.join(", ", what) + ".";
 	}
 
-	/** The ids of {@code did}'s agents whose caps let them do everything the owner can. */
+	/**
+	 * The ids of {@code did}'s agents whose caps let them use the owner's keys
+	 * or connected accounts at any address: Unrestricted, or caps as wide in
+	 * effect ({@link #wide}), as a god's bridge refuses to give while anything
+	 * is connected.
+	 */
 	public static List<String> unrestrictedAgents(EmbeddedVenue v, String did) {
+		return (v == null) ? new ArrayList<>() : unrestrictedAgents(v.engine(), did);
+	}
+
+	/** As {@link #unrestrictedAgents(EmbeddedVenue, String)}, on {@code engine}: for Tau's own adapters. */
+	public static List<String> unrestrictedAgents(covia.venue.Engine engine, String did) {
 		List<String> out = new ArrayList<>();
-		if (v == null || did == null) return out;
-		for (String id : v.agents(did)) {
-			ACell record = v.agentRecord(did, id);
+		if (engine == null || did == null) return out;
+		for (String id : EmbeddedVenue.agents(engine, did)) {
+			ACell record = EmbeddedVenue.agentRecord(engine, did, id);
 			if (record == null) continue;
 			ACell caps = RT.getIn(record, "config", "caps");
-			// Covia keeps Unrestricted as no caps entry.
-			if (caps == null || tau.model.AgentPermissions.unrestricted(caps)) out.add(id);
+			// Covia keeps Unrestricted as no caps entry; wide() counts that too.
+			if (wide(caps)) out.add(id);
 		}
 		return out;
 	}
 
 	/** Why nothing may be connected for {@code did} now, naming the Unrestricted agents, or null when there are none. */
 	public static String connectRefusal(EmbeddedVenue v, String did) {
-		List<String> wide = unrestrictedAgents(v, did);
+		return (v == null) ? null : connectRefusal(v.engine(), did);
+	}
+
+	/** As {@link #connectRefusal(EmbeddedVenue, String)}, on {@code engine}: for Tau's own adapters. */
+	public static String connectRefusal(covia.venue.Engine engine, String did) {
+		List<String> wide = unrestrictedAgents(engine, did);
 		return wide.isEmpty() ? null : CONNECT_REFUSAL + String.join(", ", wide) + ".";
+	}
+
+	/**
+	 * Whether a secret of this name connects something an Unrestricted agent
+	 * could use anywhere: a catalogue platform's key, or Moltbook's. Storing
+	 * one, by any route, is refused while such an agent exists.
+	 */
+	public static boolean connectionKey(String name) {
+		if (name == null) return false;
+		return Moltbook.KEY_SECRET.equals(name) || tau.connections.Catalogue.get().bySecret(name) != null;
 	}
 
 	/**

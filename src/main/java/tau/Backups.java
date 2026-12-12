@@ -65,16 +65,31 @@ public final class Backups {
 		Path to = dir(home).resolve(name);
 		for (int i = 2; Files.exists(to); i++) to = dir(home).resolve(name + "-" + i);
 		Files.createDirectories(to);
-		if (store != null && Files.isRegularFile(store)) {
-			Files.copy(store, to.resolve(store.getFileName()), StandardCopyOption.REPLACE_EXISTING);
-		}
+		ownerOnly(dir(home), "rwx------");
+		ownerOnly(to, "rwx------");
+		if (store != null && Files.isRegularFile(store)) copy(store, to.resolve(store.getFileName()));
 		for (String f : FILES) {
 			Path from = home.resolve(f);
-			if (Files.isRegularFile(from)) Files.copy(from, to.resolve(f), StandardCopyOption.REPLACE_EXISTING);
+			if (Files.isRegularFile(from)) copy(from, to.resolve(f));
 		}
 		prune(home);
 		log.info("Backed up the data store to {}", to);
 		return to;
+	}
+
+	/** Copies {@code from} to {@code to}, readable by the owner alone whatever the original's mode. */
+	private static void copy(Path from, Path to) throws IOException {
+		Files.copy(from, to, StandardCopyOption.REPLACE_EXISTING);
+		ownerOnly(to, "rw-------");
+	}
+
+	/** Sets owner-only permissions where the filesystem has POSIX ones; elsewhere the user's own ACL applies. */
+	private static void ownerOnly(Path p, String perms) throws IOException {
+		try {
+			Files.setPosixFilePermissions(p, java.nio.file.attribute.PosixFilePermissions.fromString(perms));
+		} catch (UnsupportedOperationException notPosix) {
+			// Windows/NTFS: no POSIX permissions; the folder inherits the user's ACL.
+		}
 	}
 
 	/** The snapshots there are, newest first. */

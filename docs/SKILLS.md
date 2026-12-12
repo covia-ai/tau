@@ -224,7 +224,10 @@ over from, followed back through any chain of hand-overs; one whose
 hand-over Tau cannot read counts as private. A task the owner set, such as a
 schedule they wrote, starts clean.
 Tau notes this from the venue's live tool events and from the conversation
-as kept, so it holds across a restart (`PrivateChats`).
+as kept, compacted stretches and running subgoals included, so it holds
+across a restart (`PrivateChats`). A message a schedule sends into an
+existing chat is a run with nobody there: Covia records the scheduler on the
+message's route, even for a schedule the owner wrote.
 
 Until then nothing asks. Afterwards, in that chat:
 
@@ -329,10 +332,15 @@ refused. Unanswered, the call is refused with "waiting for your approval", and
 the same call goes ahead once the owner approves, so scheduled runs wait in
 the Inbox. One approval or one no covers the call's own checks for a minute
 and no longer, and only a call's first check waits: a second check of the same
-unanswered request refuses at once. The agent's own notes and the shared memory never ask.
+unanswered request refuses at once. The agent's own notes and the shared memory never ask:
+that holds for the workspace's own operations and memory's, on a path with no `.` or `..`
+step, never for a file root, a drive or the vault that holds a folder named `n` or
+`w/memory`.
 
 The gate also asks before an agent replaces a stored key (a `secret:set` of
-a name already stored, or any call told to `overwrite`), and before it gives
+a name already stored, or any call told to `overwrite`), before it stores a
+new key under a name Tau binds to a platform at launch (the card says which
+platform it would connect), and before it gives
 an agent permissions: making or updating an agent with caps confers them, and
 Covia checks the author holds each one through this gate. The card names
 what the agent would be able to do, and the approval holds for exactly those

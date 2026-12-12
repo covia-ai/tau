@@ -145,7 +145,10 @@ says "Nothing has left this computer in this period."
 The steps come from two records the venue keeps: the job record, for what you,
 a schedule or a god ran directly, and each agent's conversations, for the
 model and tool calls it made, which leave no job record of their own. The
-gods' conversations are included, since they act for you.
+gods' conversations are included, since they act for you, and so are the
+turns kept under each compacted stretch and a subgoal while it runs. Only the
+venue's and Tau's own words on a call decide whether it is left out or which
+redirects it went through, never text a page or a server sent back.
 
 ## Limits
 
@@ -153,7 +156,9 @@ gods' conversations are included, since they act for you.
   agent's model as it is set now, so an agent whose model was changed shows
   its earlier calls under the new one. The Record says so above the table.
 - **Some sends are not listed.** What Tau itself sends (above) and a bot's
-  replies are not in the records read.
+  replies are not in the records read. A subgoal's calls are read while it
+  runs; once it finishes, the venue keeps them only in the agent's timeline,
+  which is not read yet.
 - **Some listed steps sent nothing.** A call that was stopped before sending,
   for example a Claude Code run for a project that does not exist, is still
   listed. A call refused by an agent's permissions, or a web call to this

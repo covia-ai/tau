@@ -73,6 +73,16 @@ class ChangeGateResumeTest {
 		assertEquals(ChangeGate.RESUME_DECLINED.formatted("delete w/notes/old"), carried.get(10, TimeUnit.SECONDS).text());
 	}
 
+	@Test
+	void theAssistantMintingAnMcpTokenAsksFirst() throws Exception {
+		AString owner = owner("gate-mcp-token");
+		RequestContext tau = inChat(owner);
+		Exception waiting = assertThrows(Exception.class, () -> run("v/ops/mcp/create-token",
+			Maps.of("name", "helper", "tools", convex.core.data.Vectors.of("v/ops/covia/read")), tau));
+		assertTrue(String.valueOf(rootMessage(waiting)).contains("Waiting for the owner's approval"), rootMessage(waiting));
+		assertEquals(1, open(owner), "a card asks the owner before any token is made");
+	}
+
 	/** Runs {@code body} while catching what Tau carries on for {@code owner}'s chats, treated as open; others pass through. */
 	private static CompletableFuture<WebGateway.Resumed> watching(AString owner, Body body) throws Exception {
 		WebGateway web = shared.venue().engine().findAdapter(WebGateway.class);

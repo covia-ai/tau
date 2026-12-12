@@ -250,6 +250,18 @@ class ConnectedAccountGrantsTest {
 	}
 
 	@Test
+	void anAgentAsWideAsUnrestrictedAlsoBlocksConnecting() throws Exception {
+		// Unbound secret/use on the owner's keys sends them anywhere, as Unrestricted does.
+		AString owner = owner("accounts-wide-in-effect");
+		String did = owner.toString();
+		agentWith(owner, "Tau", AgentPermissions.ASSISTANT);
+		agentWith(owner, "KeyUser", convex.core.data.Vectors.of(Maps.of("with", "s/", "can", "secret/use")));
+		assertTrue(UnrestrictedGuard.wide(RT.getIn(venue.agentRecord(did, "KeyUser"), "config", "caps")), "its caps are as wide as Unrestricted for keys");
+		String refusal = UnrestrictedGuard.connectRefusal(venue, did);
+		assertTrue(refusal != null && refusal.contains("KeyUser"), "connecting is refused, naming it: " + refusal);
+	}
+
+	@Test
 	void nothingIsConnectedWhileAnyAgentIsUnrestricted() throws Exception {
 		AString owner = owner("accounts-other-wide");
 		String did = owner.toString();

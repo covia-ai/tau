@@ -761,7 +761,11 @@ ask it to; no scoped preset names Claude Code's own tools. An outside tool's
 messages show in the chat as *via* its token's name, read only from the line
 the venue writes at the head of a task on a turn the venue composed itself,
 never from the words sent with it, so a chat message or a post that names a
-token, or opens with a copy of that line, is not captioned as that token. It expires after the
+token, or opens with a copy of that line, is not captioned as that token. Where
+the venue's line is there, it wins over any `via` details sent with the
+message. A message with no such line (a chat message, a room post) is captioned
+from the `via` details it carries, which its sender supplies, so that caption
+says where the sender says it came from, not which token sent it. It expires after the
 lifetime chosen (1, 7, 30 or 90 days), and revoking ends it sooner; among the
 advanced options it can also last until it is revoked.
 

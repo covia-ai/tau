@@ -224,7 +224,7 @@ public final class AgentPermissions {
 		return switch (can) {
 			case "agent/create" -> "asks you first when it gives one permissions";
 			case "agent/write" -> "asks you first before changing what one may do, or deleting";
-			case "secret/write" -> "asks you first before replacing one";
+			case "secret/write" -> "asks you first before replacing one, or storing one that connects a platform";
 			case "mcp/token" -> "asks you first";
 			default -> "asks you first before overwriting or deleting";
 		};

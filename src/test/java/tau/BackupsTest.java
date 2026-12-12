@@ -59,4 +59,22 @@ class BackupsTest {
 		assertFalse(Backups.upgradeDue(home, store, "1.0"), "the same build again");
 		assertTrue(Backups.upgradeDue(home, store, "1.1"), "a new build");
 	}
+
+	@Test
+	void aSnapshotIsTheOwnersAlone() throws Exception {
+		org.junit.jupiter.api.Assumptions.assumeTrue(
+			java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix"), "POSIX permissions");
+		var ownerOnly = java.nio.file.attribute.PosixFilePermissions.fromString("rw-------");
+		Path store = home.resolve("venue.etch");
+		Files.writeString(store, "store");
+		Files.writeString(home.resolve("identity.enc"), "envelope");
+		Files.setPosixFilePermissions(home.resolve("identity.enc"), ownerOnly);
+		Path snap = Backups.snapshot(home, store, "test");
+		assertEquals(java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"),
+			Files.getPosixFilePermissions(Backups.dir(home)), "the backups folder");
+		assertEquals(java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(snap));
+		for (String f : List.of("venue.etch", "identity.enc")) {
+			assertEquals(ownerOnly, Files.getPosixFilePermissions(snap.resolve(f)), f + " in a snapshot is the owner's alone");
+		}
+	}
 }
