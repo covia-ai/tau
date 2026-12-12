@@ -2,6 +2,7 @@ package tau.ui.chat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -81,8 +82,8 @@ class StoppedStepTest {
 	 * can find the call's job (Tau reads it from the live events once the
 	 * venue names it there). The call waits at a gate, a stranger's stop is
 	 * refused, the owner stops its job with Tau's reason, and the step that
-	 * comes back reads as Stopped. The reply still arrives and the job is
-	 * Cancelled with the reason as its error.
+	 * comes back reads as Stopped. The reply still arrives, the agent is not
+	 * suspended, and the job is Cancelled with the reason as its error.
 	 */
 	@Test
 	void aToolCallTheOwnerStopsReadsAsStopped() throws Exception {
@@ -108,7 +109,7 @@ class StoppedStepTest {
 			Blob call = runningCall(owner);
 			assertNotNull(call, "the running call's job is in the owner's index");
 			String stranger = Identity.of("stopped-step-stranger").userDID(venue.did());
-			assertThrows(RuntimeException.class,
+			assertThrows(covia.exception.AuthException.class,
 				() -> JobList.stop(venue.engine(), stranger, call.toHexString(), LiveTurn.STOP_REASON),
 				"no one else may stop the owner's step");
 			assertFalse(Job.isFinished(user.getJobStatus(call).get(T, TimeUnit.SECONDS)), "and it runs on");
@@ -123,6 +124,8 @@ class StoppedStepTest {
 			assertTrue(step.detail().contains(LiveTurn.STOP_REASON), step.detail());
 			assertEquals(ExpandableActivity.STOPPED, ExpandableActivity.statusBadge(step).getText());
 
+			assertNotEquals(covia.venue.Agent.SUSPENDED, RT.getIn(venue.agentRecord(userDID, agent), Fields.STATUS),
+				"stopping a step leaves the agent running");
 			AMap<AString, ACell> record = user.getJobStatus(call).get(T, TimeUnit.SECONDS);
 			assertEquals("CANCELLED", String.valueOf(RT.getIn(record, Fields.STATUS)));
 			assertEquals(LiveTurn.STOP_REASON, String.valueOf(RT.getIn(record, Fields.ERROR)));

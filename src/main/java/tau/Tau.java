@@ -3366,14 +3366,15 @@ public final class Tau {
 	 * {@code agent:resume} leaves it free for the next message.
 	 */
 	/**
-	 * Stops one running tool call: cancels its job {@code job} as the owner
-	 * with {@link tau.chat.LiveTurn#STOP_REASON}, so the agent's turn carries
+	 * Stops one running tool call: cancels its job {@code job} as the
+	 * principal the chat acts as, with {@link tau.chat.LiveTurn#STOP_REASON}, so the agent's turn carries
 	 * on without the call's result, and the step reads Stopped. On failure the
 	 * chat says so and {@code notStopped} runs on the event thread.
 	 */
 	public void stopStep(String job, String label, Runnable notStopped) {
 		EmbeddedVenue v = venue;
-		String did = (v == null) ? null : ownerDID(v);
+		// The principal the chat acts as, whose agent's call this is, as the chat's own client.
+		String did = locked ? null : userDID;
 		String name = (label == null || label.isBlank()) ? "the step" : label;
 		Thread t = new Thread(() -> {
 			String failure = null;
