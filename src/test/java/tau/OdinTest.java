@@ -186,7 +186,15 @@ class OdinTest {
 		assertTrue(String.valueOf(asked.description()).contains("crud/read on " + venue.did() + "/w/odin-grant"),
 			"the card says what the grant allows: " + asked.description());
 		Inbox.answer(venue.operator(), asked.id(), new Inbox.Answer(Map.of("ok", true), Map.of(), List.of(), null));
-		assertNotNull(allowed.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "issued once approved");
+		ACell issued = allowed.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		assertNotNull(issued, "issued once approved");
+		// The card names what Covia signed: the token's own resource, not our rendering of it.
+		String jwt = String.valueOf(RT.getIn(issued, "token"));
+		String claims = new String(java.util.Base64.getUrlDecoder().decode(jwt.split("\\.")[1]), java.nio.charset.StandardCharsets.UTF_8);
+		java.util.regex.Matcher signed = java.util.regex.Pattern.compile("\"with\":\"([^\"]+)\"").matcher(claims);
+		assertTrue(signed.find(), "the token names a resource: " + claims);
+		assertTrue(String.valueOf(asked.description()).contains("crud/read on " + signed.group(1) + "."),
+			"the card shows the resource the token was signed for (" + signed.group(1) + "): " + asked.description());
 	}
 
 	@Test
@@ -223,6 +231,9 @@ class OdinTest {
 		Job caveated = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/ucan/issue", "input", Maps.of(
 			"aud", "did:key:odin-nb", "att", Vectors.of(Maps.of("with", "w/x", "can", "crud/read", "nb", Maps.of("note", "x"))))));
 		refusedAtOnce(caveated, "a grant entry with a field the card does not show is refused before any card");
+		Job untyped = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/ucan/issue", "input", Maps.of(
+			"aud", "did:key:odin-untyped", "att", Vectors.of(Maps.of("with", Vectors.of("w/x"), "can", "crud/read")))));
+		refusedAtOnce(untyped, "a grant whose resource is not text is refused before any card");
 
 		// The card shows the user by name only under this venue; any other DID in full.
 		Job named = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/user/create",

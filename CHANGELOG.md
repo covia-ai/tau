@@ -94,8 +94,8 @@ the design; the docs say how things are, this file says what changed. Add to
   new main assistants are scoped ([IDENTITY.md](docs/IDENTITY.md)).
 - Wide permissions can't be given through the gods.
 - Redoing a tag's draft release removes any file on the draft that the run
-  did not make, so nothing unlisted in `SHA256SUMS.txt` is published beside
-  the installers ([ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+  did not make, so when the run ends the draft holds only what
+  `SHA256SUMS.txt` lists ([ARCHITECTURE.md](docs/ARCHITECTURE.md)).
 - Odin's grant card names each resource in full under the venue's DID, as
   Covia signs it, and the bridge refuses a grant entry carrying anything but
   `with` and `can` ([ODIN.md](docs/ODIN.md)).

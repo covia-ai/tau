@@ -140,9 +140,10 @@ if state="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)"; t
 	gh release upload "$TAG" --clobber "$OUT"/assets/*
 	# Only this run's files: anything else on the draft was not built here and
 	# is not in SHA256SUMS.txt, so it would be published beside the installers.
-	for name in $(gh release view "$TAG" --json assets --jq '.assets[].name'); do
-		[[ -e "$OUT/assets/$name" ]] || gh release delete-asset "$TAG" "$name" --yes
-	done
+	on_draft="$(gh release view "$TAG" --json assets --jq '.assets[].name')" || die "Could not list the files of the draft $TAG"
+	while IFS= read -r name; do
+		[[ -z "$name" || -f "$OUT/assets/$name" ]] || gh release delete-asset "$TAG" --yes -- "$name"
+	done <<< "$on_draft"
 	gh release edit "$TAG" --notes-file "$OUT/notes.md" --prerelease="$prerelease"
 else
 	args=(--draft --verify-tag --title "Tau by Covia $version" --notes-file "$OUT/notes.md")

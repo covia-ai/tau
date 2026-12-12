@@ -43,15 +43,18 @@ final class OwnerApproval {
 	 * {@code input}; completes once they answer yes, and fails otherwise.
 	 */
 	static CompletableFuture<Void> ask(Engine engine, RequestContext asker, String who, String operation, ACell input) {
+		String title;
+		String description;
 		try {
 			check(operation, input);
+			title = title(operation, input, engine.getDIDString().toString());
+			description = who + " wants to " + lower(title) + " (" + operation + ")." + grants(engine, operation, input)
+				+ " Nothing changes until you approve.";
 		} catch (RuntimeException refused) {
 			return CompletableFuture.failedFuture(refused);
 		}
-		String title = title(operation, input, engine.getDIDString().toString());
 		ACell request = Hitl.request(title)
-			.description(who + " wants to " + lower(title) + " (" + operation + ")." + grants(engine, operation, input)
-				+ " Nothing changes until you approve.")
+			.description(description)
 			.ask(Hitl.approval("ok", "Allow it?"))
 			.timeout(EXPIRES_SECONDS)
 			.build();
@@ -109,6 +112,9 @@ final class OwnerApproval {
 			}
 			for (long j = 0; j < entry.count(); j++) {
 				String k = str(entry.entryAt(j).getKey());
+				if (ENTRY.contains(k) && !(entry.entryAt(j).getValue() instanceof AString)) {
+					throw new covia.exception.InvalidInputException("A grant's " + k + " must be text");
+				}
 				if (!ENTRY.contains(k)) {
 					throw new covia.exception.InvalidInputException("Odin cannot pass '" + k + "' in a grant to " + operation
 						+ ": the owner's approval card would not show it (only can, with)");
@@ -171,11 +177,14 @@ final class OwnerApproval {
 	 * the card names it under the venue's DID rather than as if it were the owner's.
 	 */
 	static String resource(Engine engine, ACell with) {
-		if (!(with instanceof AString w)) return str(with);
+		if (!(with instanceof AString w)) {
+			throw new covia.exception.InvalidInputException("A grant's resource (with) must be a path or DID");
+		}
 		try {
 			return covia.lattice.CapabilityChecker.canonicalResource(engine.expandPath(w).toString(), engine.getDIDString());
 		} catch (RuntimeException unreadable) {
-			return w.toString();
+			// The card must name what Covia would sign; if it cannot, there is no card.
+			throw new covia.exception.InvalidInputException("Cannot read the grant's resource " + w + ": " + unreadable.getMessage());
 		}
 	}
 
