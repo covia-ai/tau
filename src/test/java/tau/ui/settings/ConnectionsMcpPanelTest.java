@@ -58,6 +58,8 @@ class ConnectionsMcpPanelTest {
 	private CompletableFuture<SignedInServers.Added> signedIn = new CompletableFuture<>();
 	private java.util.function.Consumer<SignIn.Progress> progress;
 	private boolean canAgain = true;
+	/** The browser sign-in each connect hands back, so a test can see it cancelled. */
+	private volatile SignIn.Attempt attempt;
 	/** When set, a Test fails with an exception, as a broken app call would. */
 	private volatile boolean testThrows;
 	/** When set, a Test waits on it; {@link #testStarted} counts down as one starts. */
@@ -158,7 +160,7 @@ class ConnectionsMcpPanelTest {
 		public SignedInServers.Connecting connect(Providers.Provider p, java.util.function.Consumer<SignIn.Progress> pr) {
 			calls.add("connect " + p.id());
 			progress = pr;
-			return new SignedInServers.Connecting(null, signedIn);
+			return new SignedInServers.Connecting(attempt, signedIn);
 		}
 		public SignedInServers.Connecting again(String id, java.util.function.Consumer<SignIn.Progress> pr) {
 			calls.add("again " + id);
@@ -455,10 +457,14 @@ class ConnectionsMcpPanelTest {
 	void loggingOutMidSignInEndsItSoAnotherCanStart() throws Exception {
 		ConnectionsMcpPanel panel = loaded();
 		CompletableFuture<SignedInServers.Added> first = signedIn;
+		SignIn.Attempt notion = new SignIn.Attempt();
+		attempt = notion;
 		await(panel.startConnect(Providers.byId("notion")));
 		settle(panel);
 		SwingUtilities.invokeAndWait(panel::clearSensitive);
 		assertNull(find(panel, "Cancel"), "the sign-in panel has gone");
+		assertTrue(notion.result().isCompletedExceptionally(), "the browser sign-in is cancelled");
+		attempt = null;
 
 		signedIn = new CompletableFuture<>();
 		await(panel.startConnect(Providers.byId("linear")));
