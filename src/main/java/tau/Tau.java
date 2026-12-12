@@ -982,6 +982,7 @@ public final class Tau {
 				} else {
 					toolTokenWithdrawn = true; // the store is not open yet: withdrawn once it is
 				}
+				mirrorKeepToolToken(prefs, false);
 				ToolToken.USER.clear(home);
 				ToolToken.OPERATOR.clear(home);
 				v.storeSeed(seedHex); // re-encrypt the seed under the new passphrase
@@ -3836,7 +3837,6 @@ public final class Tau {
 		if (app == null) return;
 		adoptFlag(app, "voice.readRepliesAloud", TauAdapter.READ_ALOUD);
 		adoptFlag(app, "tray.minimise", TauAdapter.MINIMISE_TO_TRAY);
-		adoptFlag(app, "toolToken.keep", TauAdapter.KEEP_TOOL_TOKEN);
 		String pause = prefs.getString("voice.sendAfterPauseSeconds", null);
 		if (pause != null) {
 			try {
@@ -3851,6 +3851,26 @@ public final class Tau {
 			app.saveFlag(TauAdapter.KEEP_OPERATOR_TOKEN, false);
 			toolTokenWithdrawn = false;
 		}
+		adoptKeepToolToken(prefs, app);
+	}
+
+	/** Writes the owner's "keep a login for local tools" where the MCP bridge reads it before the store opens. */
+	static void mirrorKeepToolToken(Prefs prefs, boolean keep) {
+		prefs.setBool(McpStartup.KEEP_TOOL_TOKEN_PREF, keep);
+	}
+
+	/**
+	 * Adopts an earlier install's "keep a login for local tools" into the
+	 * store, where it is decided from then on, and mirrors the store's choice
+	 * back to prefs.properties for the MCP bridge, which reads it before any
+	 * store is open ({@link McpStartup}).
+	 */
+	static void adoptKeepToolToken(Prefs prefs, TauAdapter app) {
+		String value = prefs.getString(McpStartup.KEEP_TOOL_TOKEN_PREF, null);
+		if (value != null && app.flag(TauAdapter.KEEP_TOOL_TOKEN) == null) {
+			app.saveFlag(TauAdapter.KEEP_TOOL_TOKEN, Boolean.parseBoolean(value.strip()));
+		}
+		mirrorKeepToolToken(prefs, Boolean.TRUE.equals(app.flag(TauAdapter.KEEP_TOOL_TOKEN)));
 	}
 
 	private void adoptFlag(TauAdapter app, String pref, String key) {
@@ -3916,6 +3936,7 @@ public final class Tau {
 
 	public void setKeepToolToken(boolean value) {
 		setFlag(TauAdapter.KEEP_TOOL_TOKEN, value);
+		mirrorKeepToolToken(prefs, value);
 		renewToolToken();
 	}
 

@@ -19,6 +19,12 @@ import java.util.function.BooleanSupplier;
 final class McpStartup {
 
 	static final String LOCK_FILE = "mcp-startup.lock";
+	/**
+	 * The prefs.properties key that says the owner keeps a login for local
+	 * tools: read here, before any store is open, so the bridge knows it may
+	 * start Tau. The store's own flag is the source; Tau mirrors it here.
+	 */
+	static final String KEEP_TOOL_TOKEN_PREF = "toolToken.keep";
 	static final Duration TIMEOUT = Duration.ofSeconds(30);
 	static final String SETUP_REQUIRED = "To start " + APP_NAME + " automatically, unlock it once with "
 		+ "'Remember me' enabled and tick 'Keep a login as you for local tools' in Settings > Access.";
@@ -37,7 +43,7 @@ final class McpStartup {
 	static void ensureRunning(Path config, int port, BooleanSupplier ready) throws Exception {
 		Path home = config.toAbsolutePath().getParent();
 		ensureRunning(home, () -> Takeover.isRunning(port), ready, () -> {
-			if (!Prefs.load(home).getBool("toolToken.keep", false) || !RememberedPassphrase.exists(home)) {
+			if (!Prefs.load(home).getBool(KEEP_TOOL_TOKEN_PREF, false) || !RememberedPassphrase.exists(home)) {
 				throw new IOException(SETUP_REQUIRED);
 			}
 			return Relaunch.start(config, UNATTENDED);

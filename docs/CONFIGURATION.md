@@ -841,7 +841,10 @@ MCP messages to the running app on loopback, reads the local token afresh for
 each HTTP request, and preserves the same tools and user permissions as HTTP.
 The HTTP endpoint still requires authentication. When the app is not running,
 the bridge starts the same installation with `--unlock` and waits up to
-30 seconds for authenticated access. Concurrent connections share that
+30 seconds for authenticated access. It does so only when the passphrase is
+remembered and *Keep a login as you for local tools* is on: the store holds
+that choice, and Tau copies it to `prefs.properties` (`toolToken.keep`), which
+the bridge can read before anything is unlocked. Concurrent connections share that
 startup. Each client gets its own connection; the bridge never opens the venue
 store or takes over an existing app. A running but locked app needs you to
 unlock it.
