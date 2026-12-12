@@ -402,6 +402,10 @@ no call until you start a sign-up.
 | `siteUrl` | The site. Every page Tau opens for the plan, other than the sign-up page and the billing page the service hands back, is a `{siteUrl}/app/...` link (`plan`, `upgrade`, `account`, `plan-data`). Default `https://tau.covia.ai`. |
 | `name` | The plan's name as shown before the service is reached. Default `Tau Plus`. |
 
+A plan service on this computer, for a local test, also needs `localhost` in
+`venue.adapters.http.allowedHosts`: the venue refuses model calls to this
+computer's own addresses unless that list names the host.
+
 How it works:
 
 - **Sign-up.** Settings → Plan → **Get …** makes a call signed with the
