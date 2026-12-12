@@ -1,20 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  The Tau mark — the same geometry tau.ui.Icons paints:
-  a Covia-purple moon (radius 46 in a 100-unit box, 4% padding) with its bright
-  phase lit from the upper right. The phase's outer limb and its elliptical
-  terminator (minor radius 0.28 of the moon's) meet at the same two antipodal
-  points, so the light spans a true diameter; KAPPA = 0.5522847498 gives the
-  cubic quarter-circles. Scale freely; the PNGs alongside are rendered from
-  the Java painter at the common sizes.
+  Tau's app icon, as tau.ui.Icons paints it: the τ (Inter Bold, its ink
+  centred, 0.56 of the tile tall) in the τ gradient on a navy tile with
+  corners 0.225 of its side, on the 1024 macOS grid (tile inset 100).
+  Written by packaging/IconExport.java; regenerate rather than edit.
 -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">
-  <circle cx="50" cy="50" r="46" fill="#6B46C1"/>
-  <path fill="#FFC83D" transform="rotate(-45 50 50)"
-        d="M50 4
-           C75.4051 4 96 24.5949 96 50
-           C96 75.4051 75.4051 96 50 96
-           C57.1134 96 62.88 75.4051 62.88 50
-           C62.88 24.5949 57.1134 4 50 4
-           Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="tau" gradientUnits="userSpaceOnUse" x1="307.6" y1="281.3" x2="716.4" y2="742.7">
+    <stop offset="0.00" stop-color="#72C0FD"/>
+    <stop offset="0.20" stop-color="#7FB3FD"/>
+    <stop offset="0.40" stop-color="#8D99FC"/>
+    <stop offset="0.60" stop-color="#9D84FC"/>
+    <stop offset="0.80" stop-color="#A975FA"/>
+    <stop offset="1.00" stop-color="#B070FC"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185.4" fill="#1E2642"/>
+  <path fill="url(#tau)" d="M591.9 742.7Q523.6 742.7 487.4 709.6Q451.2 676.4 451.2 613.7L451.2 377.4L307.6 377.4L307.6 281.3L716.4 281.3L716.4 377.4L573.2 377.4L573.2 603.1Q573.2 645.5 614.3 645.5Q621.6 645.5 634.0 643.6Q646.5 641.8 653.4 640.1L670.5 731.8Q650.5 737.4 630.6 740.0Q610.7 742.7 591.9 742.7Z"/>
 </svg>

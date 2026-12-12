@@ -69,4 +69,23 @@ it", "the meeting has been booked") and no tool in that turn succeeded, the
 chat shows the reply as written with a quiet "Unverified" note under it, so
 the owner checks before relying on it (`ClaimCheck`). Any successful tool
 step in the turn counts as backing, since the check cannot tell which tool
-would have done the act.
+would have done the act. The exchanges the venue makes itself, recorded as
+tool steps though the agent did nothing, do not: context deliveries
+(`pinned_context`, `loaded_context`), which come on a chat's first turn and
+after its pinned memory changes, and the names the venue gives earlier jobs'
+outcomes in the model's prompt (`get_job_results`, `tool_call_outcome`). A call
+that outlives its time limit is a failed step reading "still running"; its
+outcome arrives later as a user turn the venue marks `toolOutcome`, and the chat
+shows it as a step of the reply it leads to, named by the tool, Done when the
+job completed and Failed otherwise (`SessionHistory.lateOutcome`). Only a
+completed one backs a claim. The earlier step that read "still running" then
+reads Finished later, greyed, with the outcome inside, so nothing reads as
+running once it has finished and Done or Failed shows only once, under the
+reply it led to. It backs nothing in its own turn, whose reply was written
+before the job ended.
+The venue's own exchanges (`SessionHistory.VENUE_DELIVERIES`) are not the
+agent's work, so the chat folds them away as steps from Home: a reply's opened
+steps end with "2 steps from Home · Show", which shows them greyed with a
+Home tag, and View → "Steps from Home: show or hide" (⇧⌘.) shows them in every
+reply, including one with no steps of its own, and is remembered on this
+computer (`HomeSteps`). Context → Raw shows every stored turn as it is.

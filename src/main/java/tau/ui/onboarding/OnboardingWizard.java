@@ -117,6 +117,9 @@ public final class OnboardingWizard extends JPanel {
 	/** The identity being made, shown on the name card the moment it exists. */
 	private final JLabel identityMark = new JLabel();
 	private final JLabel identityPrint = Labels.small(" ");
+	/** The orbit as the steps build it: under the τ on Welcome, beside the form after. */
+	private final tau.ui.orbit.FirstRunOrbit orbit = new tau.ui.orbit.FirstRunOrbit();
+	private final JPanel headerOrbit = column(), sideOrbit = new JPanel(new GridBagLayout());
 
 	public OnboardingWizard(Listener listener) {
 		super(new BorderLayout());
@@ -147,6 +150,16 @@ public final class OnboardingWizard extends JPanel {
 			}
 		});
 		show(Step.WELCOME);
+		addComponentListener(new java.awt.event.ComponentAdapter() {
+			@Override
+			public void componentResized(java.awt.event.ComponentEvent e) {
+				boolean room = step == Step.WELCOME && roomForOrbit();
+				if (headerOrbit.isVisible() != room) {
+					headerOrbit.setVisible(room);
+					revalidate();
+				}
+			}
+		});
 	}
 
 	// ------------------------------------------------------------------
@@ -162,6 +175,8 @@ public final class OnboardingWizard extends JPanel {
 		p.add(mark);
 		p.add(Box.createVerticalStrut(6));
 		p.add(word);
+		headerOrbit.setBorder(BorderFactory.createEmptyBorder(12, 0, 0, 0));
+		p.add(headerOrbit);
 		return p;
 	}
 
@@ -182,6 +197,9 @@ public final class OnboardingWizard extends JPanel {
 		tau.ui.components.Card card = new tau.ui.components.Card(20).fill(Theme::card).outline(Theme::line);
 		card.setLayout(new BorderLayout());
 		card.add(col, BorderLayout.CENTER);
+		sideOrbit.setOpaque(false);
+		sideOrbit.setBorder(BorderFactory.createEmptyBorder(26, 28, 26, 0));
+		card.add(sideOrbit, BorderLayout.WEST);
 		wrap.add(card);
 		return wrap;
 	}
@@ -329,6 +347,7 @@ public final class OnboardingWizard extends JPanel {
 		nameField.setMaximumSize(new Dimension(320, nameField.getPreferredSize().height + 12));
 		nameField.setAlignmentX(CENTER_ALIGNMENT);
 		nameField.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Your name");
+		Documents.onChange(nameField, () -> orbit.setName(nameField.getText()));
 		c.add(nameField);
 		// The identity just made: its mark and short fingerprint, in mono.
 		identityMark.setAlignmentX(CENTER_ALIGNMENT);
@@ -381,6 +400,47 @@ public final class OnboardingWizard extends JPanel {
 		back.setVisible(s != Step.WELCOME);
 		greet(s == Step.WELCOME);
 		if (s == Step.NAME) showIdentity();
+		placeOrbit(s);
+	}
+
+	/** What the orbit holds on each step: the steps that show the recovery phrase add nothing. */
+	static tau.ui.orbit.FirstRunOrbit.Stage stage(Step s) {
+		return switch (s) {
+			case WELCOME -> tau.ui.orbit.FirstRunOrbit.Stage.FIELD;
+			case PASSPHRASE -> tau.ui.orbit.FirstRunOrbit.Stage.RING;
+			case IDENTITY, RECOVERY, CONFIRM, IMPORT -> tau.ui.orbit.FirstRunOrbit.Stage.CORE;
+			case NAME -> tau.ui.orbit.FirstRunOrbit.Stage.NAME;
+		};
+	}
+
+	/** Small under the τ on Welcome; full size beside the form on every other step. */
+	private void placeOrbit(Step s) {
+		boolean welcome = s == Step.WELCOME;
+		JPanel to = welcome ? headerOrbit : sideOrbit;
+		if (orbit.getParent() != to) {
+			if (orbit.getParent() != null) orbit.getParent().remove(orbit);
+			orbit.setAlignmentX(CENTER_ALIGNMENT);
+			to.add(orbit);
+		}
+		orbit.setSmall(welcome);
+		headerOrbit.setVisible(welcome && roomForOrbit());
+		sideOrbit.setVisible(!welcome);
+		orbit.setStage(stage(s));
+		revalidate();
+		repaint();
+	}
+
+	/** Whether the window is tall enough for the orbit under the greeting as well as the Welcome card. */
+	private boolean roomForOrbit() {
+		return getHeight() == 0 || getHeight() >= com.formdev.flatlaf.util.UIScale.scale(ORBIT_ROOM);
+	}
+
+	/** The window height, in points, below which Welcome leaves the orbit out so its card fits. */
+	static final int ORBIT_ROOM = 700;
+
+	/** The orbit, for tests. */
+	tau.ui.orbit.FirstRunOrbit orbit() {
+		return orbit;
 	}
 
 	private static int phase(Step s) {

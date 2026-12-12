@@ -256,11 +256,21 @@ public final class ChatSession {
 		if (agentReady) return true;
 		ACell info = agentInfo();
 		String status = agentStatus(info);
+		// A default prompt never overwrites one the owner wrote; an earlier default nobody edited takes the current one.
+		AString storedCell = RT.ensureString(RT.getIn(info, Fields.CONFIG, "systemPrompt"));
+		String stored = (storedCell == null) ? null : storedCell.toString();
+		String prompt = (status == null) ? config.systemPrompt()
+			: tau.model.Persona.toStore(stored, config.systemPrompt(), agentName, config.agentId());
 		AMap<AString, ACell> agentConfig = AgentSetup.config(config.operation(), config.llmOperation(),
-			config.systemPrompt(), userName, agentName, pinnedSkill, configuredLoads(info));
+			prompt, userName, agentName, pinnedSkill, configuredLoads(info));
 		AMap<AString, ACell> input = Maps.of(Fields.AGENT_ID, config.agentId(), Fields.CONFIG, agentConfig);
 		if (status != null) {
-			if (!updateExisting) return ready();
+			if (!updateExisting) {
+				// Left as configured, except a prompt still equal to an earlier default, which takes the current one.
+				if (prompt != null && !prompt.equals(stored) && tau.model.Persona.isDefault(stored, agentName, config.agentId())
+					&& tau.model.Persona.isDefault(prompt, agentName, config.agentId())) updatePrompt(prompt);
+				return ready();
+			}
 			// Authority is an explicit owner/admin decision. Omit caps from the
 			// merge so even a concurrent restriction survives ordinary chat setup.
 			input = input.assoc(Fields.CONFIG, agentConfig.dissoc(Fields.CAPS));
@@ -289,6 +299,17 @@ public final class ChatSession {
 			log.info("Created chat agent '{}' ({} via {})", config.agentId(), config.operation(), config.llmOperation());
 		}
 		return ready();
+	}
+
+	/** Replaces only the agent's stored prompt; a failure leaves the old one, tried again next session. */
+	private void updatePrompt(String prompt) {
+		try {
+			run(OP_UPDATE, Maps.of(Fields.AGENT_ID, config.agentId(), Fields.CONFIG, Maps.of("systemPrompt", prompt)),
+				ADMIN_TIMEOUT_SECONDS);
+			log.info("Brought agent '{}' to the current default prompt", config.agentId());
+		} catch (Exception e) {
+			log.warn("Could not update agent '{}' prompt (will retry next session): {}", config.agentId(), e.getMessage());
+		}
 	}
 
 	/** Marks the agent ready and runs the {@link #whenReady} hook the first time. */

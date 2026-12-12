@@ -100,6 +100,51 @@ public final class AgentsScreen extends JPanel {
 		/** Opens a room on the Rooms screen. */
 		default void openRoom(String name) {
 		}
+
+		/** Opens the Rooms screen, for the orbit map's "+N" rooms. */
+		default void openRooms() {
+		}
+	}
+
+	/** A room of yours, for the orbit map's outer orbit. */
+	public record RoomRef(String name, boolean anyoneReads) {
+	}
+
+	/**
+	 * What your agents are doing, for the orbit map: each agent's run state by
+	 * id ({@code RUNNING}, {@code SLEEPING}, {@code SUSPENDED}), the agents with
+	 * an open Inbox request, the agents Tau is asking for help in a turn in
+	 * flight, and your rooms. Only what the venue and the chat already record.
+	 */
+	public record Activity(java.util.Map<String, String> runs, java.util.Set<String> waiting, java.util.Set<String> asking,
+			List<RoomRef> rooms, java.util.Map<String, String> refused) {
+
+		public static final Activity NONE = new Activity(null, null, null, null, null);
+
+		/**
+		 * @param refused your agents whose request from Tau in the open chat was refused, by agent id, each with the
+		 *                permission that was missing ("" when the refusal names none)
+		 */
+		public Activity {
+			runs = (runs == null) ? java.util.Map.of() : java.util.Map.copyOf(runs);
+			waiting = (waiting == null) ? java.util.Set.of() : java.util.Set.copyOf(waiting);
+			asking = (asking == null) ? java.util.Set.of() : java.util.Set.copyOf(asking);
+			rooms = (rooms == null) ? List.of() : List.copyOf(rooms);
+			refused = (refused == null) ? java.util.Map.of() : java.util.Map.copyOf(refused);
+		}
+
+		public Activity(java.util.Map<String, String> runs, java.util.Set<String> waiting, java.util.Set<String> asking,
+				List<RoomRef> rooms) {
+			this(runs, waiting, asking, rooms, null);
+		}
+
+		/** The same, with {@code more} refusals beneath its own: its own, from the open chat, win. */
+		Activity withRefusals(java.util.Map<String, String> more) {
+			if (more == null || more.isEmpty()) return this;
+			java.util.Map<String, String> all = new java.util.HashMap<>(more);
+			all.putAll(refused);
+			return new Activity(runs, waiting, asking, rooms, all);
+		}
 	}
 
 	/** For each connected token, by name, the rooms it has posted in. */
@@ -127,11 +172,32 @@ public final class AgentsScreen extends JPanel {
 	private final JTable table = new JTable(model);
 	private final JLabel empty = Labels.small(" ");
 	private final tau.ui.components.PressButton bringIn;
+	/** The width the orbit map takes beside the table: the panel and its margin. */
+	static final int RING_BESIDE = tau.ui.orbit.RingMap.PANEL_WIDTH + 20;
 	private final JPanel tableArea = new JPanel(new BorderLayout());
 	private final JScrollPane scroll;
 	private List<Row> all = List.of();
 	private String defaultId;
 	private Filter filter = Filter.ALL;
+	/** The orbit map: beside the table in a wide window, else a band above it. */
+	private final tau.ui.orbit.RingMap ring = new tau.ui.orbit.RingMap();
+	private final JPanel ringBox = new JPanel(new BorderLayout());
+	/** The table with the band above it, when the map is a band. */
+	private final JPanel centre = new JPanel(new BorderLayout());
+	private Activity activity = Activity.NONE;
+	private final java.util.Map<Filter, JToggleButton> tabButtons = new java.util.EnumMap<>(Filter.class);
+	/** The window's width, which decides between the side panel and the band. */
+	java.util.function.IntSupplier windowWidth = () -> {
+		java.awt.Window w = javax.swing.SwingUtilities.getWindowAncestor(this);
+		return (w != null) ? w.getWidth() : getWidth() + UIScale.scale(tau.ui.shell.ShellLayout.RAIL);
+	};
+	/** Your agents whose last job was refused, by agent id, and the watch on the jobs that says so. */
+	private java.util.Map<String, String> jobRefused = java.util.Map.of();
+	private tau.ui.binding.Watcher.Watch<?> jobWatch;
+	/** Set while the map selects a row or clears the selection, so the row does not mark the map back. */
+	private boolean fromMap;
+	/** The acting principal, whose agents the inner ring's colours are keyed by. */
+	private String owner;
 
 	public AgentsScreen(Host host) {
 		super(new BorderLayout());
@@ -150,7 +216,7 @@ public final class AgentsScreen extends JPanel {
 		ButtonGroup group = new ButtonGroup();
 		for (Filter f : Filter.values()) {
 			JToggleButton t = new JToggleButton(f.label, f == filter);
-			if (f == Filter.OUTSIDE) t.setIcon(Lucide.icon("cable", 14, Theme::blue));
+			if (f == Filter.OUTSIDE) t.setIcon(Lucide.icon("cable", 14, Theme::muted));
 			t.putClientProperty("JButton.buttonType", "tab");
 			t.addActionListener(e -> {
 				filter = f;
@@ -158,6 +224,7 @@ public final class AgentsScreen extends JPanel {
 			});
 			group.add(t);
 			tabs.add(t);
+			tabButtons.put(f, t);
 		}
 		JLabel note = Labels.small("Agents over A2A and peers' agents are coming.");
 		Styles.classes(note, Styles.SMALL, Styles.MUTED);
@@ -209,7 +276,9 @@ public final class AgentsScreen extends JPanel {
 		scroll.setBorder(BorderFactory.createEmptyBorder(0, 20, 0, 20));
 		tableArea.setOpaque(false);
 		tableArea.add(scroll, BorderLayout.CENTER);
-		body.add(tableArea, BorderLayout.CENTER);
+		centre.setOpaque(false);
+		centre.add(tableArea, BorderLayout.CENTER);
+		body.add(centre, BorderLayout.CENTER);
 		empty.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
 		// A quiet way in while the roster is all but empty.
 		bringIn = Buttons.link("Add an agent to bring your other agents in", () -> addMenu().show(empty, 0, 0));
@@ -221,13 +290,350 @@ public final class AgentsScreen extends JPanel {
 		tableArea.add(foot, BorderLayout.SOUTH);
 		add(header, BorderLayout.NORTH);
 		add(body, BorderLayout.CENTER);
+
+		ring.onSelect(this::selectPlanet);
+		ring.onMark(this::selectRow);
+		ring.onMore(this::showAll);
+		// A row chosen in the table marks its planet on the map; the map's own marks select rows without telling it back.
+		// While the map has the keyboard, a refresh that clears the table's selection leaves its mark be; a row chosen
+		// meanwhile (a click on the table before the keyboard has moved) still marks its planet.
+		table.getSelectionModel().addListSelectionListener(e -> {
+			if (e.getValueIsAdjusting() || fromMap) return;
+			Row r = selected();
+			if (r == null && ring.isFocusOwner()) return;
+			ring.setMarked(planetFor(r));
+		});
+		ringBox.setOpaque(false);
+		ringBox.add(ring, BorderLayout.NORTH);
+		ringBox.setVisible(false);
+		body.add(ringBox, BorderLayout.EAST);
+		addComponentListener(new java.awt.event.ComponentAdapter() {
+			@Override
+			public void componentResized(java.awt.event.ComponentEvent e) {
+				fitRing();
+			}
+		});
+	}
+
+	/**
+	 * Whether the orbit map fits beside the table on a main column {@code width}
+	 * pixels wide: only while the table keeps at least the main column's floor.
+	 */
+	public static boolean ringFits(int width) {
+		return width - UIScale.scale(RING_BESIDE) >= UIScale.scale(tau.ui.shell.ShellLayout.MAIN_FLOOR);
+	}
+
+	/**
+	 * Where the orbit map goes: beside the table from a 1440 point window, while
+	 * the table still keeps the main column's floor and every cell whole; a band
+	 * above the table otherwise; and nowhere while there is nothing to draw.
+	 */
+	private void fitRing() {
+		int[] widths = columnNeeds();
+		for (int c = 0; c < widths.length; c++) {
+			javax.swing.table.TableColumn col = table.getColumnModel().getColumn(c);
+			if (col.getPreferredWidth() != widths[c]) col.setPreferredWidth(widths[c]);
+		}
+		boolean any = !ring.isEmpty();
+		boolean panel = any && windowWidth.getAsInt() >= UIScale.scale(tau.ui.shell.ShellLayout.DOCK_FROM)
+			&& ringFits(getWidth()) && getWidth() - UIScale.scale(RING_BESIDE) >= tableNeed(widths);
+		tau.ui.orbit.RingMap.Placement want = panel ? tau.ui.orbit.RingMap.Placement.PANEL : tau.ui.orbit.RingMap.Placement.BAND;
+		java.awt.Container now = ring.getParent();
+		java.awt.Container should = panel ? ringBox : centre;
+		boolean changed = ring.placement() != want || now != should || ringBox.isVisible() != panel || ring.isVisible() != any;
+		if (!changed) return;
+		ring.setPlacement(want);
+		if (now != should) {
+			if (now != null) now.remove(ring);
+			if (panel) {
+				ringBox.add(ring, BorderLayout.NORTH);
+				ringBox.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 20));
+			} else {
+				centre.add(ring, BorderLayout.NORTH);
+			}
+		}
+		ring.setBorder(panel ? null : BorderFactory.createEmptyBorder(0, 20, 8, 20));
+		ringBox.setVisible(panel);
+		ring.setVisible(any);
+		revalidate();
+		repaint();
+	}
+
+	/**
+	 * Each column's widest header or cell, with its spacing. These become the
+	 * columns' preferred widths, so the table shares out spare width on top of
+	 * them and a long cell (an access grant) stays whole while the total fits.
+	 */
+	private int[] columnNeeds() {
+		int[] widths = new int[table.getColumnCount()];
+		for (int c = 0; c < widths.length; c++) {
+			javax.swing.table.TableColumn col = table.getColumnModel().getColumn(c);
+			javax.swing.table.TableCellRenderer hr = col.getHeaderRenderer() != null ? col.getHeaderRenderer()
+				: table.getTableHeader().getDefaultRenderer();
+			int w = hr.getTableCellRendererComponent(table, col.getHeaderValue(), false, false, -1, c).getPreferredSize().width;
+			for (int r = 0; r < table.getRowCount(); r++) {
+				w = Math.max(w, table.prepareRenderer(table.getCellRenderer(r, c), r, c).getPreferredSize().width);
+			}
+			widths[c] = w + table.getIntercellSpacing().width + UIScale.scale(8);
+		}
+		return widths;
+	}
+
+	/**
+	 * The width the roster needs to show every cell whole: the columns' needs
+	 * plus the scroll pane's insets. Beside the ring map the table keeps at
+	 * least this much, so the map gives way first.
+	 */
+	int tableNeed() {
+		return tableNeed(columnNeeds());
+	}
+
+	private int tableNeed(int[] widths) {
+		int need = 0;
+		for (int w : widths) need += w;
+		java.awt.Insets in = scroll.getInsets();
+		return need + in.left + in.right;
+	}
+
+	/** The acting principal, whose agents the ring map's inner ring holds. */
+	public void setOwner(String owner) {
+		this.owner = owner;
+	}
+
+	/** The orbit map, for tests. */
+	public tau.ui.orbit.RingMap ring() {
+		return ring;
+	}
+
+	/** Whether the orbit map is showing beside the table. */
+	public boolean ringShown() {
+		return ring.isVisible() && ringBox.isVisible() && ring.getParent() == ringBox;
+	}
+
+	/** Whether the orbit map is showing as a band above the table. */
+	public boolean bandShown() {
+		return ring.isVisible() && ring.getParent() == centre;
+	}
+
+	/** What your agents are doing, for the orbit map. */
+	public void setActivity(Activity next) {
+		activity = (next == null) ? Activity.NONE : next;
+		updateRing();
+	}
+
+	/**
+	 * A planet chosen on the map: its row selected in the table (without taking
+	 * the keyboard from the map), or its room opened.
+	 */
+	private void selectPlanet(tau.ui.orbit.OrbitPainter.Planet p) {
+		selectRow(p);
+		ring.setMarked(p.id());
+		if (p.kind() == tau.ui.orbit.OrbitPainter.Kind.ROOM) host.openRoom(ownId(p));
+	}
+
+	/**
+	 * A planet's id on the map: its kind and then the id it is known by (the
+	 * agent id, the token's name, or the room's name), so an agent, a token,
+	 * and a room that share a name never share a planet. The name under the
+	 * planet is still the display name.
+	 */
+	static String planetId(tau.ui.orbit.OrbitPainter.Kind kind, String id) {
+		return kind.name().toLowerCase(java.util.Locale.ROOT) + ":" + id;
+	}
+
+	/** The id a planet is known by off the map: its agent id, token name, or room name. */
+	static String ownId(tau.ui.orbit.OrbitPainter.Planet p) {
+		String id = p.id();
+		return id.substring(id.indexOf(':') + 1);
+	}
+
+	/** The planet a row is drawn as, or null (Tau itself is the centre, not a planet). */
+	private String planetFor(Row r) {
+		if (r == null) return null;
+		tau.ui.orbit.OrbitPainter.Kind want = (r.kind() == Kind.OUTSIDE_MCP) ? tau.ui.orbit.OrbitPainter.Kind.CLIENT
+			: tau.ui.orbit.OrbitPainter.Kind.AGENT;
+		String id = planetId(want, r.id());
+		return (ring.model().planet(id) != null) ? id : null;
+	}
+
+	/**
+	 * Selects the planet's row in the table, leaving the keyboard where it is.
+	 * A room has no row, so for a room the table's selection clears: no agent's
+	 * row stays chosen while the map marks the room.
+	 */
+	private void selectRow(tau.ui.orbit.OrbitPainter.Planet p) {
+		if (p.kind() == tau.ui.orbit.OrbitPainter.Kind.ROOM) {
+			fromMap = true;
+			try {
+				table.clearSelection();
+			} finally {
+				fromMap = false;
+			}
+			return;
+		}
+		Filter needed = (p.kind() == tau.ui.orbit.OrbitPainter.Kind.CLIENT) ? Filter.OUTSIDE : Filter.YOURS;
+		if (filter != Filter.ALL && filter != needed) showFilter(Filter.ALL);
+		for (int i = 0; i < model.rows.size(); i++) {
+			Row r = model.rows.get(i);
+			if (r.id().equals(ownId(p)) && (r.kind() == Kind.OUTSIDE_MCP) == (p.kind() == tau.ui.orbit.OrbitPainter.Kind.CLIENT)) {
+				int v = table.convertRowIndexToView(i);
+				fromMap = true;
+				try {
+					table.setRowSelectionInterval(v, v);
+				} finally {
+					fromMap = false;
+				}
+				table.scrollRectToVisible(table.getCellRect(v, 0, true));
+				return;
+			}
+		}
+	}
+
+	/** An orbit's "+N": your agents or the connected tools in the table, or the Rooms screen for rooms. */
+	private void showAll(tau.ui.orbit.OrbitPainter.Kind kind) {
+		switch (kind) {
+			case AGENT -> showFilter(Filter.YOURS);
+			case CLIENT -> showFilter(Filter.OUTSIDE);
+			case ROOM -> host.openRooms();
+		}
+	}
+
+	private void showFilter(Filter f) {
+		filter = f;
+		JToggleButton t = tabButtons.get(f);
+		if (t != null) t.setSelected(true);
+		refilter();
+	}
+
+	/** The selected row's id, for tests. */
+	public String selectedId() {
+		Row r = selected();
+		return (r == null) ? null : r.id();
+	}
+
+	/**
+	 * The map's planets: your agents but the main one (Tau, the centre) on the
+	 * inner orbit, the connected tools on the middle one under their token's
+	 * name, and your rooms on the outer one; each agent in the state the venue
+	 * and the chat record for it.
+	 */
+	static tau.ui.orbit.OrbitPainter.Model orbitModel(List<Row> rows, String defaultId, String owner, Activity a) {
+		List<tau.ui.orbit.OrbitPainter.Planet> planets = new ArrayList<>();
+		List<tau.ui.orbit.OrbitPainter.Route> routes = new ArrayList<>();
+		for (Row r : rows) {
+			if (r.kind() == Kind.YOURS && !r.id().equals(defaultId)) {
+				String key = (owner != null) ? owner + "/g/" + r.id() : (r.did() != null ? r.did() : r.id());
+				tau.ui.orbit.OrbitPainter.State st = agentState(r.id(), a);
+				String id = planetId(tau.ui.orbit.OrbitPainter.Kind.AGENT, r.id());
+				String missing = (st == tau.ui.orbit.OrbitPainter.State.REFUSED) ? a.refused().get(r.id()) : null;
+				planets.add(new tau.ui.orbit.OrbitPainter.Planet(id, r.name(), tau.ui.orbit.OrbitPainter.Kind.AGENT, st,
+					r.grant() == null ? null : r.grant().toLowerCase(java.util.Locale.ROOT), key, null,
+					(missing == null || missing.isBlank()) ? null : missing));
+				if (st == tau.ui.orbit.OrbitPainter.State.ASKING) routes.add(new tau.ui.orbit.OrbitPainter.Route(id, 0, false));
+			} else if (r.kind() == Kind.OUTSIDE_MCP) {
+				String key = (r.did() != null) ? r.did() : "token/" + r.id();
+				planets.add(new tau.ui.orbit.OrbitPainter.Planet(planetId(tau.ui.orbit.OrbitPainter.Kind.CLIENT, r.id()), r.name(),
+					tau.ui.orbit.OrbitPainter.Kind.CLIENT,
+					tau.ui.orbit.OrbitPainter.State.IDLE, "token " + r.id(), key, r.id(), null));
+			}
+		}
+		for (RoomRef room : a.rooms()) {
+			planets.add(new tau.ui.orbit.OrbitPainter.Planet(planetId(tau.ui.orbit.OrbitPainter.Kind.ROOM, room.name()), room.name(),
+				tau.ui.orbit.OrbitPainter.Kind.ROOM,
+				tau.ui.orbit.OrbitPainter.State.IDLE, room.anyoneReads() ? "public room" : "private room", "room/" + room.name(), null,
+				null));
+		}
+		return new tau.ui.orbit.OrbitPainter.Model(planets, routes);
+	}
+
+	/**
+	 * An agent's state: waiting on you first, then asked for help, then at
+	 * work, then suspended, then refused (its last job, or Tau's request to it
+	 * in the open chat, refused for a missing permission).
+	 */
+	static tau.ui.orbit.OrbitPainter.State agentState(String id, Activity a) {
+		if (a.waiting().contains(id)) return tau.ui.orbit.OrbitPainter.State.WAITING;
+		if (a.asking().contains(id)) return tau.ui.orbit.OrbitPainter.State.ASKING;
+		String run = a.runs().get(id);
+		if ("RUNNING".equals(run)) return tau.ui.orbit.OrbitPainter.State.WORKING;
+		if ("SUSPENDED".equals(run)) return tau.ui.orbit.OrbitPainter.State.SUSPENDED;
+		if (a.refused().containsKey(id)) return tau.ui.orbit.OrbitPainter.State.REFUSED;
+		return tau.ui.orbit.OrbitPainter.State.IDLE;
+	}
+
+	/**
+	 * {@code byKey}'s entries for {@code owner}'s own agents ({@code <owner>/g/<id>}), by agent id: the chat
+	 * keys its refusals by colour key, and another Home's agent is not on this map.
+	 */
+	public static java.util.Map<String, String> yoursByKey(java.util.Map<String, String> byKey, String owner) {
+		java.util.Map<String, String> out = new java.util.HashMap<>();
+		if (byKey == null || owner == null) return out;
+		String prefix = owner + "/g/";
+		byKey.forEach((k, v) -> {
+			if (k.startsWith(prefix) && k.length() > prefix.length()) out.put(k.substring(prefix.length()), v == null ? "" : v);
+		});
+		return out;
+	}
+
+	/** The most recent jobs read for refusals: an agent's last job is among them while it has worked lately. */
+	static final int JOBS_READ = 200;
+
+	/**
+	 * Your agents whose last job was refused for a missing permission, by
+	 * agent id, each with the permission ("" when the refusal names none):
+	 * from {@code jobs}, oldest first. A later job that was not refused clears
+	 * the agent. Jobs others started for you are left out, as the Jobs lanes
+	 * leave them out of an agent's lane.
+	 */
+	static java.util.Map<String, String> jobRefusals(List<tau.JobList.Job> jobs) {
+		java.util.Map<String, String> out = new java.util.HashMap<>();
+		for (tau.JobList.Job j : jobs) {
+			if (j.agent() == null || j.starter() == tau.JobList.Starter.OTHERS) continue;
+			if (tau.ui.jobs.JobsScreen.mark(j) == tau.ui.orbit.JobLanes.Mark.REFUSED) {
+				String ability = tau.ui.jobs.JobsScreen.refusedAbility(j);
+				out.put(j.agent(), ability == null ? "" : ability);
+			} else {
+				out.remove(j.agent());
+			}
+		}
+		return out;
+	}
+
+	/** {@code owner}'s jobs, watched while the screen is showing, for the agents whose last job was refused; null for none. */
+	public void setJobs(covia.venue.Jobs jobs, String owner) {
+		clearJobs();
+		if (jobs == null) return;
+		jobWatch = tau.ui.binding.Watcher.watch(this, jobs,
+			index -> setJobRefusals(jobRefusals(tau.JobList.from(index, owner, 0, java.util.Set.of(), null, JOBS_READ))));
+	}
+
+	/** Stops watching the jobs and forgets their refusals, as when the principal changes or the app locks. */
+	public void clearJobs() {
+		if (jobWatch != null) jobWatch.close();
+		jobWatch = null;
+		setJobRefusals(java.util.Map.of());
+	}
+
+	/** The agents whose last job was refused, by agent id: what the job index says. */
+	void setJobRefusals(java.util.Map<String, String> next) {
+		java.util.Map<String, String> r = (next == null) ? java.util.Map.of() : java.util.Map.copyOf(next);
+		if (r.equals(jobRefused)) return;
+		jobRefused = r;
+		updateRing();
+	}
+
+	private void updateRing() {
+		ring.setModel(orbitModel(all, defaultId, owner, activity.withRefusals(jobRefused)));
+		fitRing();
 	}
 
 	/** Replace the rows; {@code defaultId} is the standard agent, which can't be deleted. */
 	public void setRows(List<Row> rows, String defaultId) {
 		this.all = List.copyOf(rows);
 		this.defaultId = defaultId;
+		updateRing();
 		refilter();
+		fitRing();
 	}
 
 	/** The rows on view, for tests. */
@@ -288,7 +694,7 @@ public final class AgentsScreen extends JPanel {
 		here.addActionListener(e -> host.createHere());
 		menu.add(here);
 		JMenuItem mcp = new JMenuItem("Connected · MCP: give it a named token");
-		mcp.setIcon(Lucide.icon("cable", 14, Theme::blue));
+		mcp.setIcon(Lucide.icon("cable", 14, Theme::muted));
 		mcp.setToolTipText("For an agent you already use: a token with only the access you choose (Settings → Access)");
 		mcp.addActionListener(e -> host.connectOutside());
 		menu.add(mcp);
@@ -301,7 +707,8 @@ public final class AgentsScreen extends JPanel {
 		return menu;
 	}
 
-	JPopupMenu menuFor(Row row) {
+	/** The roster's menu for {@code row}: also the sidebar's "With you" rows' context menu. */
+	public JPopupMenu menuFor(Row row) {
 		JPopupMenu menu = new JPopupMenu();
 		if (row.kind() == Kind.OUTSIDE_MCP) {
 			JMenuItem manage = new JMenuItem("Manage its access");

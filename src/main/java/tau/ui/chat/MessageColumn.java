@@ -6,6 +6,7 @@ import java.awt.Rectangle;
 
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
+import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.Scrollable;
 
@@ -16,6 +17,16 @@ final class MessageColumn extends JPanel implements Scrollable {
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setOpaque(false);
 		setBorder(BorderFactory.createEmptyBorder(8, 4, 8, 4));
+	}
+
+	/**
+	 * Every row lines up on the left edge. A box layout aligns rows on a shared axis, so one row left
+	 * at the default centre alignment moves that axis and shifts every other row across.
+	 */
+	@Override
+	protected void addImpl(Component row, Object constraints, int index) {
+		if (row instanceof JComponent c) c.setAlignmentX(Component.LEFT_ALIGNMENT);
+		super.addImpl(row, constraints, index);
 	}
 
 	void setAvailableWidth(int viewportWidth) {

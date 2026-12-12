@@ -405,7 +405,7 @@ public final class SchedulePanel extends SettingsPage {
 			item(m, details.isVisible() ? "Hide details" : "Show details", null, this::toggle);
 			if (event.lastSession() != null) {
 				item(m, "Open conversation", "message-square", this::openConversation)
-					.setToolTipText("The conversation " + event.lastAgent() + " had on the last run");
+					.setToolTipText("The conversation " + tau.ui.orbit.Orbit.agentName(event.lastAgent()) + " had on the last run");
 			}
 			item(m, "New from this…", "plus", () -> newEvent(Draft.like(event), null, Fault.NONE))
 				.setToolTipText("A new event with this one's operation, input, and timing");
@@ -624,7 +624,7 @@ public final class SchedulePanel extends SettingsPage {
 		if (e.lastJob() != null) detail(d, "Last job", e.lastJob(), true);
 		if (e.lastSession() != null) {
 			d.add(Labels.small("Conversation"), "aligny top");
-			JButton open = new JButton("Open " + e.lastAgent() + "'s conversation",
+			JButton open = new JButton("Open " + tau.ui.orbit.Orbit.agentName(e.lastAgent()) + "'s conversation",
 				Lucide.icon("message-square", 14, Theme::muted));
 			open.setToolTipText("What the last run did, step by step, as the chat shows it");
 			open.addActionListener(a -> host.openConversation(e.lastAgent(), e.lastSession()));

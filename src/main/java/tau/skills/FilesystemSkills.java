@@ -250,8 +250,10 @@ public final class FilesystemSkills {
 
 		    Keep it to five bullets, lead with wins, plain language, no filler.
 
-		`name` and `description` are required — the description is the trigger, so say
-		what the skill does *and* when to use it. To grant Covia tools, add a `tools:`
+		Tau needs a `description`: it is the trigger, so say what the skill does
+		*and* when to use it. The skill takes its name from the folder or file
+		name (lower-case letters, digits and hyphens), so keep `name` the same as
+		the folder for other tools that read it. To grant Covia tools, add a `tools:`
 		list of operation paths (e.g. `tools: [v/ops/http/get]`). Imported skills land
 		in your agent's own `w/skills`, so it can discover and load them by name.
 		""";

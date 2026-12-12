@@ -20,22 +20,28 @@ import tau.ui.components.Clipboard;
 import tau.ui.components.Disclosure;
 import tau.ui.components.Labels;
 import tau.ui.components.Panels;
+import tau.ui.components.Reveal;
 import tau.ui.components.SelectableText;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 
 /**
- * A collapsed "N tool steps" chip that expands to show a turn's intermediate
- * work — the assistant's "let me try…" narration and, for each tool call, a
- * further expandable row revealing the call's arguments and its result.
- * Collapsed by default so the final reply is what the eye lands on, with the
- * detail one (or two) clicks away. Both levels are {@link Disclosure}s;
- * narration and results are {@link SelectableText} so they can be selected
- * and copied; each step's status is a badge with its icon and word.
+ * One quiet summary line under a reply, "Used 3 tools · Show steps", that
+ * opens to show the turn's intermediate work inline: the assistant's "let me
+ * try…" narration and, for each tool call, a further expandable row
+ * revealing the call's arguments and its result, or its route when it asked
+ * another agent. Closed by default, and each message's line opens on its own,
+ * so the final reply is what the eye lands on, with the detail one (or two)
+ * clicks away. The line is a {@link Reveal}; each step is a
+ * {@link Disclosure}; narration and results are {@link SelectableText} so
+ * they can be selected and copied; each step's status is a badge with its
+ * icon and word.
  *
- * <p>The same chip shows the turn in flight: {@link #update} grows it step by
- * step from the live turn, a running tool step marked … until its result
- * arrives, and it then stays as the turn's record once the reply lands.
+ * <p>The same line shows the turn in flight: it reads "Using a tool…" while a
+ * step runs, and {@link #update} grows the steps from the live turn, a running
+ * tool step marked … until its result arrives. It then stays as the turn's
+ * record once the reply lands. Closed, its routes are not on screen, so none
+ * of them animates.
  */
 @SuppressWarnings("serial")
 final class ExpandableActivity extends JPanel {
@@ -44,12 +50,33 @@ final class ExpandableActivity extends JPanel {
 	private static final int CHEVRON = 12;
 	private static final int DETAIL_LIMIT = 1000;
 
+	/**
+	 * Which agent a tool step asked, and how that agent stands now, so the
+	 * step can draw its route: null asks for plain rows.
+	 */
+	interface Asks {
+		/** The agent {@code step} asked by name, or null. */
+		tau.ui.orbit.Orbit.Node asked(SessionHistory.Step step);
+
+		/** How {@code agent} stands as the window knows it (waiting on you), or null. */
+		default tau.ui.orbit.OrbitPainter.State state(tau.ui.orbit.Orbit.Node agent) {
+			return null;
+		}
+	}
+
+	private final Asks asks;
 	private final Runnable onToggle;
 	private final Consumer<JTextArea> selectionSink;
 	private final JPanel body = Panels.column();
-	private final JLabel summary = Labels.small("");
+	private final Reveal line;
 	/** The steps as shown, in body order, so an update touches only what changed. */
 	private final List<SessionHistory.Step> shown = new ArrayList<>();
+	/** The turn as last given, so the steps from Home can be shown or folded again. */
+	private SessionHistory.Activity latest;
+	/** Whether the owner opened this turn's steps from Home with its link. */
+	private boolean homeOpen;
+	/** The link offering the steps from Home, last in the body; null when none. */
+	private Component homeLink;
 
 	/**
 	 * @param a             the grouped narration and tool steps for one turn
@@ -58,6 +85,12 @@ final class ExpandableActivity extends JPanel {
 	 *                      the panel's copy shortcut can pick it up
 	 */
 	ExpandableActivity(SessionHistory.Activity a, Runnable onToggle, Consumer<JTextArea> selectionSink) {
+		this(a, onToggle, selectionSink, null);
+	}
+
+	/** @param asks which agent each tool step asked, for its route; null for plain rows */
+	ExpandableActivity(SessionHistory.Activity a, Runnable onToggle, Consumer<JTextArea> selectionSink, Asks asks) {
+		this.asks = asks;
 		this.onToggle = onToggle;
 		this.selectionSink = selectionSink;
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
@@ -65,11 +98,11 @@ final class ExpandableActivity extends JPanel {
 		setAlignmentX(LEFT_ALIGNMENT);
 
 		body.setBorder(BorderFactory.createEmptyBorder(2, 12, 6, 4));
-		Disclosure chip = new Disclosure(summary, body, CHEVRON)
-			.compact()
-			.onToggle(this::relayout);
-		chip.header().setMargin(new Insets(2, 6, 2, 6));
-		add(chip);
+		line = new Reveal("steps", body).onChange(open -> relayout());
+		line.setAlignmentX(LEFT_ALIGNMENT);
+		add(line);
+		add(line.body());
+		HomeSteps.track(this);
 		update(a);
 	}
 
@@ -80,7 +113,18 @@ final class ExpandableActivity extends JPanel {
 	 * finished self, and new steps are appended.
 	 */
 	void update(SessionHistory.Activity a) {
-		List<SessionHistory.Step> steps = a.steps();
+		latest = a;
+		List<SessionHistory.Step> all = a.steps();
+		int home = (int) all.stream().filter(SessionHistory::fromHome).count();
+		int work = all.size() - home;
+		// The steps from Home are folded away unless the owner asked for them.
+		boolean withHome = HomeSteps.shown() || homeOpen;
+		List<SessionHistory.Step> steps = withHome ? all
+			: all.stream().filter(st -> !SessionHistory.fromHome(st)).toList();
+		if (homeLink != null) {
+			body.remove(homeLink);
+			homeLink = null;
+		}
 		for (int i = 0; i < steps.size(); i++) {
 			SessionHistory.Step s = steps.get(i);
 			if (i >= shown.size()) {
@@ -98,19 +142,200 @@ final class ExpandableActivity extends JPanel {
 			body.add(now, i);
 			shown.set(i, s);
 		}
-		int toolCount = (int) shown.stream().filter(SessionHistory.Step::tool).count();
-		summary.setText(summary(toolCount));
+		while (shown.size() > steps.size()) {
+			body.remove(shown.size() - 1);
+			shown.remove(shown.size() - 1);
+		}
+		if (home > 0 && !HomeSteps.shown()) {
+			homeLink = homeLink(home);
+			body.add(homeLink);
+		}
+		int toolCount = (int) shown.stream().filter(st -> st.tool() && !SessionHistory.fromHome(st)).count();
+		boolean going = shown.stream().anyMatch(st -> running(st) || st.error() && stillRunning(st.detail()));
+		line.lead(summary(toolCount, going, (work == 0) ? home : 0));
+		// A turn whose only steps are from Home shows no steps line unless they are asked for.
+		setVisible(work > 0 || HomeSteps.shown());
 		relayout();
 	}
 
-	private Component row(SessionHistory.Step s) {
-		return s.tool() ? new ToolStep(s) : selectable(s.detail(), true);
+	/** Redraws after the View menu shows or folds away the steps from Home. */
+	void homeStepsChanged() {
+		if (latest != null) update(latest);
 	}
 
-	private static String summary(int toolCount) {
-		if (toolCount == 1) return "1 tool step";
-		if (toolCount > 1) return toolCount + " tool steps";
-		return "details";
+	/** "2 steps from Home · Show" under the turn's own steps; Hide once open. */
+	private Component homeLink(int count) {
+		JPanel row = Panels.row();
+		row.setAlignmentX(LEFT_ALIGNMENT);
+		row.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
+		row.add(Styles.classes(Labels.small(homeCount(count) + " · "), Styles.SMALL, Styles.MUTED));
+		row.add(tau.ui.components.Buttons.link(homeOpen ? "Hide" : "Show", () -> {
+			homeOpen = !homeOpen;
+			update(latest);
+		}));
+		return row;
+	}
+
+	/** "1 step from Home", "2 steps from Home". */
+	static String homeCount(int count) {
+		return count + (count == 1 ? " step" : " steps") + " from Home";
+	}
+
+	private Component row(SessionHistory.Step s) {
+		if (!s.tool()) return selectable(s.detail(), true);
+		tau.ui.orbit.Orbit.Node asked = (asks != null) ? asks.asked(s) : null;
+		if (asked == null) return new ToolStep(s);
+		return new ToolStep(s, routeHeader(s, asked, asks.state(asked)));
+	}
+
+	/** Redraws the routes' names, as when your agents' display names change. */
+	void renamed() {
+		for (Component c : body.getComponents()) {
+			if (c instanceof ToolStep t && t.route != null) {
+				t.route.rename();
+				t.header().getAccessibleContext().setAccessibleName(t.route.sentence());
+			}
+		}
+	}
+
+	/**
+	 * A step's route header: Tau's core, a curve and the agent's planet, then
+	 * "Asked Scout" (with the token for one that came through a token), the
+	 * outcome on a second line, and the state's pill at the right. Its
+	 * accessible name is the sentence: "Asked Scout, waiting on you".
+	 */
+	static RouteHeader routeHeader(SessionHistory.Step s, tau.ui.orbit.Orbit.Node agent, tau.ui.orbit.OrbitPainter.State now) {
+		return new RouteHeader(s, agent, now);
+	}
+
+	/** The pill's words for a step that asked {@code agent}: never "answered" for a failure. */
+	static String pillWords(SessionHistory.Step s, tau.ui.orbit.OrbitPainter.State now) {
+		if (running(s) || s.error() && stillRunning(s.detail())) {
+			return (now == tau.ui.orbit.OrbitPainter.State.WAITING) ? "waiting on you" : "working";
+		}
+		if (s.error()) {
+			tau.ui.Problems.Problem p = (s.detail() == null) ? null : tau.ui.Problems.classify(s.detail());
+			if (p != null && p.kind() == tau.ui.Problems.Kind.REFUSED) {
+				return (p.ability() == null) ? "refused" : "refused: " + p.ability();
+			}
+			return "failed";
+		}
+		return "answered";
+	}
+
+	/** The outcome line under "Asked Scout": the result's first line, the refusal, or that it is still going. */
+	static String outcome(SessionHistory.Step s, tau.ui.orbit.OrbitPainter.State now) {
+		if (running(s) || s.error() && stillRunning(s.detail())) {
+			return (now == tau.ui.orbit.OrbitPainter.State.WAITING) ? "Waiting for your answer" : "Working on it";
+		}
+		if (s.error() && s.detail() != null) {
+			tau.ui.Problems.Problem p = tau.ui.Problems.classify(s.detail());
+			if (p.kind() == tau.ui.Problems.Kind.REFUSED) return p.what();
+		}
+		String text = said(s.detail());
+		text = tau.KeyShapes.mask(text.replaceAll("\\s+", " ").strip().replaceFirst("^[-*•]\\s+", ""));
+		return (text.length() > 90) ? text.substring(0, 89).strip() + "…" : text;
+	}
+
+	/** The words of a result: an agent's reply as its JSON carries it ("response", "output", "text"…), else the text itself. */
+	static String said(String result) {
+		if (result == null) return "";
+		String t = result.strip();
+		if (t.startsWith("{")) {
+			try {
+				String found = words(convex.core.lang.RT.ensureMap(convex.core.util.JSON.parse(t)), 0);
+				if (found != null) return found;
+			} catch (RuntimeException e) {
+				// not JSON after all: the text as it is
+			}
+		}
+		return t;
+	}
+
+	private static final String[] SAID = { "response", "output", "result", "answer", "text", "message", "content" };
+
+	private static String words(convex.core.data.AMap<?, ?> m, int depth) {
+		if (m == null || depth > 2) return null;
+		for (String k : SAID) {
+			convex.core.data.ACell v = m.get(convex.core.data.Strings.create(k));
+			if (v instanceof convex.core.data.AString str && !str.toString().isBlank()) return str.toString();
+			if (v instanceof convex.core.data.AMap<?, ?> inner) {
+				String w = words(inner, depth + 1);
+				if (w != null) return w;
+			}
+		}
+		return null;
+	}
+
+	/** The header of a step that asked an agent. */
+	@SuppressWarnings("serial")
+	static final class RouteHeader extends JPanel {
+		final tau.ui.orbit.Orbit.Node agent;
+		final tau.ui.orbit.StepRoute mark;
+		final JLabel who = new JLabel();
+		final JLabel what;
+		final tau.ui.orbit.StepRoute.Pill pill;
+
+		RouteHeader(SessionHistory.Step s, tau.ui.orbit.Orbit.Node agent, tau.ui.orbit.OrbitPainter.State now) {
+			super(new java.awt.BorderLayout(8, 0));
+			setOpaque(false);
+			this.agent = agent;
+			boolean going = running(s) || s.error() && stillRunning(s.detail());
+			String words = pillWords(s, now);
+			tau.ui.orbit.OrbitPainter.State drawn = !going ? (words.startsWith("refused")
+				? tau.ui.orbit.OrbitPainter.State.REFUSED : tau.ui.orbit.OrbitPainter.State.IDLE)
+				: (now == tau.ui.orbit.OrbitPainter.State.WAITING ? now : tau.ui.orbit.OrbitPainter.State.WORKING);
+			mark = new tau.ui.orbit.StepRoute(tau.ui.orbit.Orbit.planet(agent, drawn,
+				words.startsWith("refused: ") ? words.substring(9) : null), going);
+			add(mark, java.awt.BorderLayout.WEST);
+			JPanel text = Panels.column();
+			Styles.classes(who, Styles.SMALL, Styles.STRONG);
+			text.add(who);
+			what = Styles.classes(Labels.small(outcome(s, now)), Styles.SMALL, Styles.MUTED);
+			text.add(what);
+			add(text, java.awt.BorderLayout.CENTER);
+			pill = new tau.ui.orbit.StepRoute.Pill(words, "waiting on you".equals(words));
+			JPanel right = new JPanel(new java.awt.GridBagLayout());
+			right.setOpaque(false);
+			right.add(pill);
+			add(right, java.awt.BorderLayout.EAST);
+			rename();
+		}
+
+		/** The agent's display name as the sidebar gives it now. */
+		void rename() {
+			String name = tau.ui.orbit.Orbit.nameOf(agent.colourKey(), agent.name());
+			who.setText("Asked " + name + (agent.token() != null ? " · token " + agent.token() : ""));
+			getAccessibleContext().setAccessibleName(sentence());
+		}
+
+		/** The row read out: "Asked Scout, waiting on you". */
+		String sentence() {
+			return who.getText() + ", " + pill.text();
+		}
+	}
+
+	/** The words before "Show steps": "Using a tool… · " while one runs, then "Used 3 tools · ". */
+	static String summary(int toolCount, boolean going, int homeOnly) {
+		if (!going && toolCount == 0 && homeOnly > 0) return homeCount(homeOnly) + " · ";
+		return summary(toolCount, going);
+	}
+
+	static String summary(int toolCount, boolean going) {
+		if (going) return "Using a tool… · ";
+		if (toolCount == 1) return "Used 1 tool · ";
+		if (toolCount > 1) return "Used " + toolCount + " tools · ";
+		return "";
+	}
+
+	/** The summary line, for tests. */
+	Reveal line() {
+		return line;
+	}
+
+	/** The opened steps' rows, for tests. */
+	JPanel body() {
+		return body;
 	}
 
 	/** Re-lay out this chip and let the host column reflow around it. */
@@ -139,15 +364,30 @@ final class ExpandableActivity extends JPanel {
 	/**
 	 * The header of a tool step, one line of the turn's timeline: the tool's
 	 * name in mono, then its status as a badge (icon, word and colour, never
-	 * colour alone): Running until its result arrives, then Done or Failed.
+	 * colour alone): Running until its result arrives, then Done or Failed, or
+ * Finished later for a call whose outcome came with a later reply.
 	 */
 	private static JPanel stepHeader(SessionHistory.Step s) {
 		JPanel row = Panels.row();
-		JLabel name = Styles.classes(Labels.text(s.title()), Styles.SMALL, Styles.MONOSPACED);
+		boolean home = SessionHistory.fromHome(s);
+		// A step from Home reads in words (its venue name stays on the tooltip and Copy tool name).
+		JLabel name = home ? Styles.classes(Labels.text(homeLabel(s.title())), Styles.SMALL, Styles.MUTED)
+			: Styles.classes(Labels.text(s.title()), Styles.SMALL, Styles.MONOSPACED);
+		if (home) name.setToolTipText(s.title());
 		name.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 8));
 		row.add(name);
-		row.add(statusBadge(s));
+		// A step from Home is the venue's own, not the agent's work: tagged so, not Done.
+		row.add(home ? new tau.ui.components.StatusBadge("Home", "house", tau.ui.components.Tone.MUTED) : statusBadge(s));
 		return row;
+	}
+
+	/** A step from Home in words: what the venue handed the assistant, not the name it records it under. */
+	static String homeLabel(String venueName) {
+		if (covia.adapter.agent.ContextAssembler.PINNED_CONTEXT_TOOL.equals(venueName)) return "Pinned memory";
+		if (covia.adapter.agent.ContextAssembler.LOADED_CONTEXT_TOOL.equals(venueName)) return "Loaded context";
+		if (covia.adapter.agent.ContextAssembler.GET_JOB_RESULTS_TOOL.equals(venueName)) return "Results of earlier jobs";
+		if (covia.adapter.agent.ContextAssembler.TOOL_CALL_OUTCOME_TOOL.equals(venueName)) return "Outcome of an earlier call";
+		return venueName;
 	}
 
 	/** A step's status as a badge. */
@@ -155,6 +395,8 @@ final class ExpandableActivity extends JPanel {
 		if (running(s)) return tau.ui.components.StatusBadge.running();
 		// A call still running past its time limit carries on as a job, its outcome to come.
 		if (s.error() && stillRunning(s.detail())) return tau.ui.components.StatusBadge.running();
+		// Its outcome shows as Done or Failed under the reply it led to, so not twice.
+		if (s.settledLater()) return new tau.ui.components.StatusBadge("Finished later", "clock", tau.ui.components.Tone.MUTED);
 		return s.error() ? new tau.ui.components.StatusBadge("Failed", "circle-alert", tau.ui.components.Tone.ERROR)
 			: new tau.ui.components.StatusBadge("Done", "circle-check", tau.ui.components.Tone.SUCCESS);
 	}
@@ -220,6 +462,18 @@ final class ExpandableActivity extends JPanel {
 		return (s.length() <= DETAIL_LIMIT) ? s : s.substring(0, DETAIL_LIMIT) + "…";
 	}
 
+	/** No wider than the row it sits in, so an opened route's outcome gives way and its pill stays in view. */
+	@Override
+	public Dimension getPreferredSize() {
+		Dimension p = super.getPreferredSize();
+		java.awt.Container row = getParent();
+		if (row != null && row.getWidth() > 0) {
+			java.awt.Insets in = row.getInsets();
+			p.width = Math.min(p.width, Math.max(0, row.getWidth() - in.left - in.right));
+		}
+		return p;
+	}
+
 	@Override
 	public Dimension getMaximumSize() {
 		Dimension p = getPreferredSize();
@@ -230,10 +484,18 @@ final class ExpandableActivity extends JPanel {
 	private final class ToolStep extends Disclosure {
 
 		private final SessionHistory.Step step;
+		/** Its route header, for a step that asked an agent; else null. */
+		final RouteHeader route;
 
 		ToolStep(SessionHistory.Step s) {
-			super(stepHeader(s), stepDetail(s), CHEVRON);
+			this(s, null);
+		}
+
+		ToolStep(SessionHistory.Step s, RouteHeader route) {
+			super(route != null ? route : stepHeader(s), stepDetail(s), CHEVRON);
 			this.step = s;
+			this.route = route;
+			if (route != null) header().getAccessibleContext().setAccessibleName(route.sentence());
 			compact();
 			onToggle(ExpandableActivity.this::relayout);
 			onPopup(this::menu);

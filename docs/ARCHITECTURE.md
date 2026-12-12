@@ -7,7 +7,7 @@ Venue API within that process, with direct access to venue state and services.
 
 - **The Embedded Venue API is the application API.** Tau deliberately
   couples to the venue's Java APIs, immutable lattice values, services and live
-  events. The remote HTTP, MCP and A2A APIs serve external clients; they do not
+  events. The remote HTTP and MCP APIs serve external clients; they do not
   define or limit the desktop application's integration.
 - **The venue owns application state and behaviour.** Views read state directly
   and perform actions through the appropriate embedded APIs. Chat uses the
@@ -46,7 +46,7 @@ Tau application ──► Embedded Venue API (in-process Java)
                                  embedded Covia venue
                                  lattice state → venue.etch
                                          │
-External clients ──► HTTP / MCP / A2A on loopback
+External clients ──► HTTP / MCP on loopback
 ```
 
 For MCP clients that launch a stdio subprocess, `Main` selects `McpStdio`
@@ -134,3 +134,15 @@ finds plus those libraries load reflectively), keeping its `java` command for
 happens between the image and the installer so the launcher inside is signed
 too. `.github/workflows/installers.yml` runs it on each platform; the
 installers own only their program folder and never touch the data directory.
+
+The icon is painted by `tau.ui.Icons`: the τ as the app draws it (Inter
+Bold, in the τ gradient) on a navy tile, for the Dock, taskbar and title
+bars. On macOS the menu-bar tray shows a black τ marked as a template image
+(`apple.awt.enableTemplateImages`), so the system tints it for a light or dark
+bar, and a waiting decision shows as a dot cut free of it. Elsewhere the tray
+shows the tile, with a red dot. The installers' `.icns` and `.ico` are built
+from `src/main/resources/icons/tau/tau-<size>.png`, which
+`packaging/IconExport.java` writes from the same painter, along with `tau.svg`. The dmg carries an
+Applications shortcut beside `Tau.app`, added by `package.sh` after jpackage,
+whose own Finder-scripted layout fails quietly where the build may not drive
+Finder.

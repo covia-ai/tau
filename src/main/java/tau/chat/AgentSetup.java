@@ -119,7 +119,7 @@ public final class AgentSetup {
 			// namespace. This is a creation default, never a routine authority reset.
 			"caps", Config.UNRESTRICTED);
 		if (agentName != null) config = config.assoc(Strings.create("name"), Strings.create(agentName));
-		return config;
+		return tau.plan.IncludedModels.apply(config, llmOperation);
 	}
 
 	/** Owner pins plus the Tau context load, which tells the agent its model and the owner's name. */

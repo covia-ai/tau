@@ -29,6 +29,10 @@ public final class ModelSelector extends JPanel {
 	private final List<Runnable> listeners = new ArrayList<>();
 	private Map<String, List<String>> offered = Map.of();
 	private boolean syncing;
+	/** The plan's entry in the provider list, while the plan is on; null otherwise. */
+	private Providers.Provider included;
+	private Runnable seePlan;
+	private Providers.Provider lastChosen;
 
 	public ModelSelector() {
 		super(new MigLayout("insets 0, fillx, wrap 2", "[]12[grow,fill]", ""));
@@ -72,7 +76,19 @@ public final class ModelSelector extends JPanel {
 	public void selectModelOp(String modelOp) {
 		syncing = true;
 		String providerId = Providers.providerOf(modelOp);
-		Providers.Provider selected = (providerId != null) ? Providers.byId(providerId) : null;
+		Providers.Provider selected = (providerId != null) ? listedProvider(providerId) : null;
+		// An included model in force while the plan offers none (paused, ended, not linked here):
+		// it stays shown as the choice in force, marked, never swapped for another.
+		if (selected != null && selected == included && included.models().isEmpty()) {
+			DefaultComboBoxModel<Providers.Provider> list = (DefaultComboBoxModel<Providers.Provider>) provider.getModel();
+			int at = list.getIndexOf(included);
+			String id = tau.plan.IncludedModels.modelOf(modelOp);
+			included = new Providers.Provider(tau.plan.IncludedModels.PROVIDER, "Included with your plan", null, null,
+				List.of(new Providers.Model(id, tau.plan.IncludedModels.label(modelOp) + " · Not in your plan")), false);
+			list.removeElementAt(at);
+			list.insertElementAt(included, at);
+			selected = included;
+		}
 		provider.setSelectedItem((selected != null) ? selected : Providers.defaultProvider());
 		reloadModels();
 		String modelId = (selected != null) ? Providers.modelOf(modelOp) : null;
@@ -131,8 +147,69 @@ public final class ModelSelector extends JPanel {
 	}
 
 	private void providerChanged() {
+		Providers.Provider p = selectedProvider();
+		// The free row in the plan's place is a way to the plan, never a choice.
+		if (!syncing && p != null && p == included && p.models().isEmpty()) {
+			provider.setSelectedItem(lastChosen != null ? lastChosen : Providers.defaultProvider());
+			if (seePlan != null) seePlan.run();
+			return;
+		}
+		lastChosen = p;
 		reloadModels();
 		fireSelectionChanged();
+	}
+
+	/**
+	 * The plan's included models as an entry in the provider list, just before
+	 * the echo bot: {@code models} when the plan is linked and working, or,
+	 * with none, one row reading {@code freeRow} that runs {@code seePlan}.
+	 * Null {@code freeRow} and no models takes the entry away. Never called
+	 * while the plan is off, so the list is then exactly as before.
+	 */
+	public void offerIncluded(List<Providers.Model> models, String freeRow, Runnable seePlan) {
+		this.seePlan = seePlan;
+		DefaultComboBoxModel<Providers.Provider> list = (DefaultComboBoxModel<Providers.Provider>) provider.getModel();
+		Object chosen = list.getSelectedItem();
+		boolean wasIncluded = chosen != null && chosen == included;
+		syncing = true;
+		if (included != null) list.removeElement(included);
+		included = null;
+		if (!models.isEmpty() || freeRow != null) {
+			included = new Providers.Provider(tau.plan.IncludedModels.PROVIDER,
+				models.isEmpty() ? freeRow : "Included with your plan", null, null, List.copyOf(models), false);
+			int at = list.getSize();
+			if (at > 0 && Providers.ECHO.equals(list.getElementAt(at - 1).id())) at--;
+			list.insertElementAt(included, at);
+		}
+		if (wasIncluded) {
+			if (included != null && !included.models().isEmpty()) {
+				Providers.Model was = (Providers.Model) model.getSelectedItem();
+				provider.setSelectedItem(included);
+				reloadModels();
+				if (was != null) {
+					Providers.Model again = listed(was.id());
+					// A model that left the plan stays shown as the choice in force, never swapped.
+					if (again == null) {
+						again = new Providers.Model(was.id(), was.label());
+						((DefaultComboBoxModel<Providers.Model>) model.getModel()).addElement(again);
+					}
+					model.setSelectedItem(again);
+				}
+			} else {
+				provider.setSelectedItem(chosen);
+			}
+		} else {
+			list.setSelectedItem(chosen);
+		}
+		syncing = false;
+	}
+
+	/** The provider in the list with this id (the plan's entry included), or null. */
+	private Providers.Provider listedProvider(String id) {
+		for (int i = 0; i < provider.getItemCount(); i++) {
+			if (provider.getItemAt(i).id().equals(id)) return provider.getItemAt(i);
+		}
+		return null;
 	}
 
 	private void reloadModels() {

@@ -24,7 +24,7 @@ public enum Tone {
 	MUTED(Styles.MUTED, Theme::muted, "Tau.muted.tint"),
 	/** Running, queued: a blue dot on a light blue ground. */
 	RUNNING(null, () -> status("running", "iconColor"), "Tau.status.running.background", "running"),
-	/** Recorded and signed, or answered: a check on a light purple ground. */
+	/** Recorded and signed, or answered: a check on a faint periwinkle ground. */
 	SIGNED(null, () -> status("signed", "iconColor"), "Tau.status.signed.background", "signed"),
 	/** Needs you: an Inbox request open, a job paused for approval. Navy on amber. */
 	WAITING(null, () -> status("waiting", "iconColor"), "Tau.status.waiting.background", "waiting"),

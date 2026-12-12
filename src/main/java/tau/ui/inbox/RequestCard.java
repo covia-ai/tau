@@ -35,6 +35,7 @@ final class RequestCard extends Card {
 	private final Inbox.Request request;
 	private final RequestForm form;
 	private final Disclosure disclosure;
+	private final tau.ui.orbit.RouteLine route;
 
 	RequestCard(Inbox.Request request, RequestForm.Listener listener, boolean expanded) {
 		super(tau.ui.components.Theme.cardArc());
@@ -59,7 +60,28 @@ final class RequestCard extends Card {
 		disclosure.header().setMargin(new Insets(10, 12, 10, 12));
 		disclosure.header().setToolTipText(request.open() ? "Show or hide this request" : "Show or hide the resolved request");
 		disclosure.setExpanded(expanded);
+		// Where an open request came from: the asker's node, a line, then yours.
+		tau.ui.orbit.Orbit.Node asker = request.open() ? tau.ui.orbit.Orbit.asker(request, request.owner()) : null;
+		route = (asker != null) ? new tau.ui.orbit.RouteLine(asker) : null;
+		if (route != null) {
+			JPanel top = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0)) {
+				@Override
+				public Dimension getMaximumSize() {
+					return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+				}
+			};
+			top.setOpaque(false);
+			top.setAlignmentX(disclosure.getAlignmentX());
+			top.setBorder(BorderFactory.createEmptyBorder(10, 12, 0, 12));
+			top.add(route);
+			add(top);
+		}
 		add(disclosure);
+	}
+
+	/** The route line at the top of an open request, or null. */
+	tau.ui.orbit.RouteLine route() {
+		return route;
 	}
 
 	Inbox.Request request() {

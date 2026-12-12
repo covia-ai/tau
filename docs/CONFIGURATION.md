@@ -137,7 +137,7 @@ key derivation is also unchanged ([SECURITY.md](SECURITY.md)).
 
 `"dark"` (default) or `"light"`: the mode to start in, in Tau's own theme for
 that mode: Tau Dark (the navy field) or Tau Light (the gold-ground system),
-both with Tau's Royal Purple accent. *Settings → Theme* has the Light/Dark
+both with Tau's sky accent (#72C0FD, the start of the τ mark's gradient). *Settings → Theme* has the Light/Dark
 switch, and under it the themes of that mode on offer: Tau's own first, then
 FlatLaf's, the IntelliJ theme pack (Dracula, Nord, One Dark, Solarized, …) and
 any `.theme.json` in the same format you drop into `themes/` beside this file
@@ -148,7 +148,7 @@ are remembered in `prefs.properties` (`ui.mode`, which may also be `system`
 to follow the operating system's dark or light setting, `ui.theme.dark`,
 `ui.theme.light`, and `ui.accent` as `#RRGGBB`), which then take precedence
 over this key; delete those lines to return to the file's setting and Tau's
-purple. A remembered choice of FlatLaf's plain Dark or Light is kept.
+sky. A remembered choice of FlatLaf's plain Dark or Light is kept.
 Whatever the theme, Tau's own text colours — secondary text, links and the
 accent as text, and its red, green and orange — are made lighter or darker
 until they read at WCAG AA (4.5:1) on the theme's background and cards, and
@@ -166,9 +166,14 @@ Sidebar*), `ui.density` (`comfortable` or `compact` rows in tables and lists,
 *Settings → Theme → Density* or *View → Density*), `ui.window.bounds` and
 `ui.window.maximised` (the window's last size and place; without them it
 opens at about 1200 × 800), and `ui.peers.examples` (`off` hides the example
-homes on the Peers map, *Show examples*; `on`, the default, shows them).
+homes on the Peers map, *Show examples*; `on`, the default, shows them), and `ui.developerMenu` (`shown` puts the Developer menu in the
+menu bar, *Settings → Developer → Developer menu*; hidden by default, its
+commands always in the palette).
 Every screen is in the command palette (⌘K, Ctrl+K on Windows and Linux) and
-the menu bar, with its shortcut.
+the menu bar, with its shortcut. On macOS the system's application menu, named
+Tau, holds About, Settings… (⌘,) and Quit (⌘Q), so there is no second Tau
+menu; Lock and Hide to tray sit at the foot of File, Hide to tray without ⌘H,
+which the system's Hide owns.
 
 ### `repairStore`
 
@@ -239,9 +244,48 @@ take: the venue bounds each model call, and Tau lets each tool call run
 for up to an hour, so delegated work such as a Claude Code turn comes back with
 its result. A turn that runs long shows a stop control in the chat, and so
 does a tool call that has run for ten seconds: the reply's progress line then
-names that step and how long it has been running. Stopping
+names that step and how long it has been running, or gives just its time
+when the step line beside it already names it. Stopping
 cancels the chat job, not the agent: you can carry on at once, and anything the
 assistant still finishes appears in the conversation.
+
+### `plan`
+
+The paid plan: models included through the plan service, beside your own keys.
+Off unless `enabled` is true. While it is off Tau shows nothing of the plan and
+never contacts the plan service; with it on and no plan linked, it still makes
+no call until you start a sign-up.
+
+| Key | Meaning |
+|---|---|
+| `enabled` | Whether Settings → Plan, the picker's included entry, and refusal cards exist. Default `false`. |
+| `url` | The plan service, for its signed calls and the included-model route. Default `https://plan.covia.ai`. |
+| `siteUrl` | The site. Every page Tau opens for the plan, other than the sign-up page and the billing page the service hands back, is a `{siteUrl}/app/...` link (`plan`, `upgrade`, `account`, `plan-data`). Default `https://tau.covia.ai`. |
+| `name` | The plan's name as shown before the service is reached. |
+
+How it works:
+
+- **Sign-up.** Settings → Plan → **Get …** makes a call signed with the
+  Home's venue key (an EdDSA JWT whose subject is your Agent ID, bound to the
+  method, path, and body) and opens the service's sign-up page, which shows
+  the same six-character code and fingerprint as Tau. Payment happens in the
+  browser; no card detail reaches Tau. Tau checks every three seconds, for
+  up to fifteen minutes.
+- **The plan key.** On payment the service hands over a key once. Tau keeps
+  it as the encrypted secret `TAU_PLAN_KEY`; it never appears in the
+  configuration or the prefs. **I already have a plan** fetches a fresh key
+  (after a reinstall, say), and the old one stops.
+- **Included models** are named `v/models/included/<vendor>/<model>`. An
+  agent on one runs through `v/ops/langchain/openrouter` with `url` set to
+  `{url}/v1` and `apiKey` set to `s/TAU_PLAN_KEY`, so every request passes
+  the service's checks. Choosing any other model clears that `url` and key
+  from the agent.
+- **What is kept locally.** The key (encrypted) and the last plan status, in
+  `prefs.properties`, to draw the screen offline. The status is display only:
+  the service enforces every limit.
+- **Refusals.** A request the plan refuses (limit reached, model not
+  included, plan paused, plan ended, or key revoked) is refused before anything is
+  sent to the model, and the chat says so with a next step.
 
 ## Model API keys
 
@@ -554,7 +598,7 @@ has its own display label. Principal forms and authority are documented in
 
 ## Reaching the venue from other tools
 
-The venue speaks HTTP, MCP and A2A on loopback. Anonymous access is disabled, so
+The venue speaks HTTP and MCP on loopback (Tau does not configure A2A). Anonymous access is disabled, so
 a tool needs a key.
 
 **Connect a tool** (*Settings → Access*, also *Vault → Access*) is the usual

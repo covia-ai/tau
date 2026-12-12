@@ -232,7 +232,21 @@ public final class MainWindow extends JFrame {
 			chatBeat = b;
 			showPresence();
 		});
+		chatPanel.orbitFor(app::actingPrincipal, () -> currentAgentId, this::openOrbitNode);
+		chatPanel.onAsking(ids -> {
+			lastAsking = ids;
+			showAgentsActivity();
+		});
+		chatPanel.onRefused(keys -> {
+			lastRefused = keys;
+			showAgentsActivity();
+		});
 		chatPanel.setHost(new ChatPanel.Host() {
+			@Override
+			public tau.ui.components.Reveal.Memory memory() {
+				return reveals();
+			}
+
 			@Override
 			public String storeNewSecret(String name, String value) {
 				return app.storeNewSecret(name, value);
@@ -544,6 +558,7 @@ public final class MainWindow extends JFrame {
 			public void setMotion(tau.ui.character.Motion motion) {
 				app.setUiPref(MOTION_PREF, motion == null ? "system" : motion.name().toLowerCase(java.util.Locale.ROOT));
 				tau.ui.character.Motion.choose(motion);
+				tau.ui.orbit.OrbitClock.poke(MainWindow.this.getRootPane());
 				repaint();
 			}
 		});
@@ -563,6 +578,11 @@ public final class MainWindow extends JFrame {
 			@Override
 			public KeyCheck.Result testModel(String providerId, String modelId, String apiKey) {
 				return app.testModel(providerId, modelId, apiKey);
+			}
+
+			@Override
+			public boolean hasKey(String providerId) {
+				return app.hasApiKey(providerId);
 			}
 		}, app.currentModelOp());
 		ProfilePanel profilePanel = new ProfilePanel(new ProfilePanel.Host() {
@@ -686,6 +706,11 @@ public final class MainWindow extends JFrame {
 			public void openRoom(String name) {
 				MainWindow.this.openRoom(name);
 			}
+
+			@Override
+			public tau.ui.components.Reveal.Memory memory() {
+				return reveals();
+			}
 		});
 		VaultPanel vaultPanel = new VaultPanel(app::forgetRememberedPassphrase);
 		AccessPanel accessPanel = new AccessPanel(new AccessPanel.Host() {
@@ -713,6 +738,22 @@ public final class MainWindow extends JFrame {
 			@Override
 			public List<AccessPanel.Row> tokens() {
 				return app.listTokens();
+			}
+
+			@Override
+			public java.util.Map<String, tau.Tokens.Scope> tokenScopes() {
+				return app.tokenScopes();
+			}
+
+			@Override
+			public tau.ui.components.Reveal.Memory memory() {
+				return reveals();
+			}
+
+			@Override
+			public String agentName(String id) {
+				String owner = app.actingPrincipal();
+				return (owner == null) ? id : tau.ui.orbit.Orbit.nameOf(owner + "/g/" + id, id);
 			}
 
 			@Override
@@ -885,7 +926,7 @@ public final class MainWindow extends JFrame {
 
 		navBar = new NavBar(this::selectTab);
 		mainDeck.add(new FeedScreen(), MAIN_FEED);
-		agentsScreen = new tau.ui.agents.AgentsScreen(new AgentsHost());
+		agentsScreen = new tau.ui.agents.AgentsScreen(agentsHost);
 		mainDeck.add(agentsScreen, MAIN_AGENTS);
 		jobsHolder.add(new tau.ui.components.ScreenHeader("Jobs"), BorderLayout.NORTH);
 		mainDeck.add(jobsHolder, MAIN_JOBS);
@@ -901,6 +942,11 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void copy(String text) {
 				tau.ui.components.Clipboard.copy(text, getRootPane());
+			}
+
+			@Override
+			public tau.ui.components.Reveal.Memory memory() {
+				return reveals();
 			}
 		});
 		mainDeck.add(recordScreen, MAIN_RECORD);
@@ -988,6 +1034,9 @@ public final class MainWindow extends JFrame {
 		updateModelChip();
 		selectTab(NavBar.Tab.HOME);
 		show(CARD_CHAT);
+		// The plan, when it is on: its page, picker entry, and cards; a status check only if a plan is linked.
+		tau.ui.settings.PlanPanel plan = planPage();
+		if (plan != null) plan.refresh();
 		app.refreshServedModels(); // answers through showServedModels, off the event thread
 	}
 
@@ -1057,9 +1106,12 @@ public final class MainWindow extends JFrame {
 
 	/** Replace the agents pane's list, highlighting the current agent; {@code defaultId} is the standard agent. */
 	public void setAgents(List<tau.model.AgentRef> agents, String selectedId, String defaultId) {
+		// Before anything redraws, so every drawing names agents as the sidebar does.
+		boolean renamed = tau.ui.orbit.Orbit.setAgents(app.actingPrincipal(), defaultId, agents);
 		agentList.setAgents(agents, selectedId, defaultId);
 		lastAgents = List.copyOf(agents);
 		lastDefaultAgent = defaultId;
+		showWithYou();
 		if (agentsScreen != null && destination == Destination.AGENTS) refreshAgentsScreen();
 		// The welcome greets by the current agent's name, and follows a rename.
 		String name = null;
@@ -1067,6 +1119,8 @@ public final class MainWindow extends JFrame {
 			if (a.id().equals(selectedId)) name = a.name();
 		}
 		chatPanel.setAgentName((name != null && !name.isBlank()) ? name : selectedId);
+		// A strip drawn before these names arrived still shows ids: redraw it.
+		if (renamed) chatPanel.redrawOrbit();
 		if (java.util.Objects.equals(selectedId, currentAgentId)) views.agentChanged();
 		else views.setAgent(selectedId);
 		currentAgentId = selectedId;
@@ -1171,6 +1225,8 @@ public final class MainWindow extends JFrame {
 		String name = (identity != null) ? identity.name() : null;
 		String venueDid = (venue != null) ? venue.did() : null;
 		String userDid = (identity != null && venueDid != null) ? identity.userDID(venueDid) : null;
+		tau.ui.settings.PlanPanel plan = planPage();
+		if (plan != null) plan.refresh();
 		settingsScreen.general().refresh(app.hasTray(), app.keepInTray(), app.minimiseToTray(),
 			identity != null, venue != null);
 		settingsScreen.general().refreshStartup(app.takeOverWithoutAsking(), app.unlockWithoutAsking(),
@@ -1217,9 +1273,93 @@ public final class MainWindow extends JFrame {
 	}
 
 	private void showSettings(SettingsScreen.Tab tab) {
+		if (tab == SettingsScreen.Tab.PLAN) planPage();
 		boolean elsewhere = settingsScreen.isElsewhere(tab);
 		settingsScreen.select(tab); // a page with a screen of its own opens there
 		if (!elsewhere) selectTab(NavBar.Tab.SETTINGS);
+	}
+
+	private tau.ui.settings.PlanPanel planPanel;
+
+	/**
+	 * Settings → Plan, installed the first time it is needed while the plan is
+	 * on and the Home is open; null otherwise, and then the section is not
+	 * listed at all.
+	 */
+	private tau.ui.settings.PlanPanel planPage() {
+		if (planPanel != null) return planPanel;
+		tau.plan.PlanState state = app.planState();
+		if (state == null || identity == null || venue == null) return null;
+		planPanel = new tau.ui.settings.PlanPanel(state, identity.userDID(venue.did()), tau.ui.components.Links::open);
+		settingsScreen.install(SettingsScreen.Tab.PLAN, planPanel);
+		state.addListener(() -> javax.swing.SwingUtilities.invokeLater(() -> {
+			offerIncluded(state);
+			updateModelChip();
+		}));
+		offerIncluded(state);
+		chatPanel.setPlanCards(new ChatPanel.PlanCards() {
+			@Override
+			public tau.plan.PlanStatus status() {
+				// A refusal is a moment the plan's own account is worth reading again.
+				planCall(state::refresh);
+				return state.status();
+			}
+
+			@Override
+			public void act(tau.plan.PlanRefusal.Action action) {
+				switch (action) {
+					case OWN_KEY, CHOOSE_MODEL -> showModelSettings();
+					case SEE_PLAN -> tau.ui.components.Links.open(state.settings().appLink("plan"));
+					case LINK_AGAIN -> showPlanSettings();
+					case RAISE_TODAY -> planCall(() -> state.setDailyLimit(100));
+					case MANAGE_BILLING -> planCall(() -> {
+						try {
+							tau.ui.components.Links.open(state.billingUrl());
+						} catch (tau.plan.PlanClient.Failure f) {
+							tau.ui.components.Links.open(state.settings().appLink("account"));
+						}
+					});
+				}
+			}
+		});
+		return planPanel;
+	}
+
+	/** The picker's included entry from the plan as it stands: its models, or the free row. No call is made for it. */
+	private void offerIncluded(tau.plan.PlanState state) {
+		tau.plan.PlanStatus s = state.status();
+		java.util.List<tau.model.Providers.Model> models = new java.util.ArrayList<>();
+		if (s != null) tau.plan.IncludedModels.remember(s.models());
+		if (state.includedUsable()) {
+			for (tau.plan.PlanStatus.IncludedModel m : s.models()) {
+				models.add(new tau.model.Providers.Model(m.id(), m.label() + (m.maker() == null ? "" : " · " + m.maker())));
+			}
+		}
+		String free = models.isEmpty()
+			? "Frontier models are included with " + state.settings().name() + ". See Plan" : null;
+		settingsScreen.model().offerIncluded(models, free, () -> showSettings(SettingsScreen.Tab.PLAN));
+	}
+
+	private interface PlanCall {
+		void run() throws Exception;
+	}
+
+	/** A plan call off the event thread; its failure shows on Settings → Plan when next drawn. */
+	private void planCall(PlanCall call) {
+		Thread t = new Thread(() -> {
+			try {
+				call.run();
+			} catch (Exception e) {
+				log.info("Plan call failed: {}", e.getMessage());
+			}
+		}, "plan-action");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/** Opens Settings → Plan, when the plan is on. */
+	public void showPlanSettings() {
+		showSettings(SettingsScreen.Tab.PLAN);
 	}
 
 	/** Programmatic entry points into the Settings screen's sections. */
@@ -1289,6 +1429,8 @@ public final class MainWindow extends JFrame {
 
 	/** Replace the Inbox's requests (open first) and badge the tab with the number waiting. */
 	public void setInbox(List<tau.Inbox.Request> requests) {
+		lastRequests = List.copyOf(requests);
+		showWithYou();
 		inboxScreen.setRequests(requests);
 		int waiting = tau.Inbox.pending(requests);
 		navBar.setBadge(NavBar.Tab.INBOX, waiting);
@@ -1300,14 +1442,18 @@ public final class MainWindow extends JFrame {
 	public void setJobs(covia.venue.Jobs jobs, String owner) {
 		settingsScreen.jobs().setJobs(jobs, owner);
 		recordScreen.setJobs(jobs, owner);
+		if (agentsScreen != null) agentsScreen.setJobs(jobs, owner);
 	}
 
 	public void clearJobs() {
 		settingsScreen.jobs().clear();
 		recordScreen.clear();
+		if (agentsScreen != null) agentsScreen.clearJobs();
 	}
 
 	public void clearInbox() {
+		lastRequests = List.of();
+		showWithYou();
 		inboxScreen.clear();
 		navBar.setBadge(NavBar.Tab.INBOX, 0);
 		setWaiting(0);
@@ -1404,27 +1550,54 @@ public final class MainWindow extends JFrame {
 		if (CARD_WELCOME.equals(currentCard)) welcomePanel.focusField();
 	}
 
+	/**
+	 * About Tau: the mark, the name, what it is and which build, laid out as a
+	 * card; the technical lines (address, identity, type licences) behind Show
+	 * details, selectable for a bug report. On macOS the application menu's
+	 * About opens this too ({@link #installMacAppMenu}).
+	 */
 	private void showAbout() {
+		JPanel card = new JPanel();
+		card.setOpaque(false);
+		card.setLayout(new javax.swing.BoxLayout(card, javax.swing.BoxLayout.Y_AXIS));
+		// The character at rest when there is art for it (docs/CHARACTER.md); else the brand τ.
+		javax.swing.Icon mark = tau.ui.character.CharacterArt.get().present()
+			? new tau.ui.character.CharacterView(160, tau.ui.components.TauMark.brand(112)).asIcon()
+			: tau.ui.components.TauMark.brand(112);
+		java.util.List<JComponent> rows = new java.util.ArrayList<>();
+		rows.add(tau.ui.components.Labels.icon(mark));
+		rows.add(tau.ui.components.Labels.title(Tau.APP_NAME));
+		rows.add(tau.ui.components.Labels.muted("Your personal assistant, running privately on your own computer."));
+		rows.add(tau.ui.components.Labels.small("Version " + tau.BuildInfo.version() + " · Covia " + tau.BuildInfo.coviaVersion()));
+		int[] gaps = { 0, 12, 4, 8 };
+		for (int i = 0; i < rows.size(); i++) {
+			if (gaps[i] > 0) card.add(javax.swing.Box.createVerticalStrut(com.formdev.flatlaf.util.UIScale.scale(gaps[i])));
+			JComponent c = rows.get(i);
+			c.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
+			card.add(c);
+		}
+
 		StringBuilder sb = new StringBuilder();
-		sb.append(Tau.APP_NAME).append('\n');
-		sb.append("Your personal assistant, running privately on your own computer.\n\n");
-		sb.append("Powered by the Covia Grid, an open platform for AI agents and data.\n");
-		// Which build, so a bug report can name it.
-		sb.append("\nVersion ").append(tau.BuildInfo.version())
-			.append(" · Covia ").append(tau.BuildInfo.coviaVersion()).append('\n');
-		sb.append("\nType: Inter and Inconsolata, each under the SIL Open Font License 1.1.\n");
+		sb.append("Powered by the Covia Grid, an open platform for AI agents and data.");
 		if (identity != null) sb.append("\nYou are: ").append(identity.name());
 		if (venue != null) {
-			// The technical identity, kept for the curious — this is the "settings" surface.
 			sb.append("\nRunning locally at ").append(venue.url());
 			if (venue.did() != null) sb.append("\nIdentity: ").append(identity != null
 				? identity.userDID(venue.did()) : venue.did());
 		}
-		// The character at rest when there is art for it (docs/CHARACTER.md); else the brand τ, as before.
-		javax.swing.Icon mark = tau.ui.character.CharacterArt.get().present()
-			? new tau.ui.character.CharacterView(160, tau.ui.components.TauMark.brand(128)).asIcon()
-			: tau.ui.components.TauMark.brand(128);
-		Dialogs.info(this, "About " + Tau.APP_NAME, new SelectableText(sb.toString()).wrapAt(420), mark);
+		sb.append("\nType: Inter and Inconsolata, each under the SIL Open Font License 1.1.");
+		tau.ui.components.Reveal details = new tau.ui.components.Reveal("details",
+			new SelectableText(sb.toString()).small().wrapAt(420));
+		details.onChange(open -> {
+			java.awt.Window w = javax.swing.SwingUtilities.getWindowAncestor(details);
+			if (w != null) w.pack();
+		});
+		card.add(javax.swing.Box.createVerticalStrut(com.formdev.flatlaf.util.UIScale.scale(16)));
+		details.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
+		details.body().setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
+		card.add(details);
+		card.add(details.body());
+		Dialogs.plain(this, "About " + Tau.APP_NAME, card);
 	}
 
 
@@ -1464,14 +1637,34 @@ public final class MainWindow extends JFrame {
 		palette = new CommandPalette(commands);
 		for (Commands.Command c : commands.all()) if (c.id().equals("palette")) strip.setSearchKey(keyText(c.key()));
 		setJMenuBar(menuBar());
+		installMacAppMenu(host);
 		railCollapsedByChoice = "true".equals(app.uiPref("rail.collapsed", "false"));
 		applyShell(!"classic".equals(app.uiPref("shell", "rail")));
 		applyDensity("compact".equals(app.uiPref("density", "comfortable")));
 		tau.ui.character.Motion.choose(tau.ui.character.Motion.parse(app.uiPref(MOTION_PREF, "system")));
+		tau.ui.chat.HomeSteps.show(HOME_STEPS_SHOWN.equals(app.uiPref(HOME_STEPS_PREF, null)));
+	}
+
+	/** Where the screens remember which of their visuals were left open: {@code ui.reveal.*} in prefs.properties. */
+	private tau.ui.components.Reveal.Memory reveals() {
+		return new tau.ui.components.Reveal.Memory() {
+			@Override
+			public String get(String key) {
+				return app.uiPref("reveal." + key, null);
+			}
+
+			@Override
+			public void put(String key, String value) {
+				app.setUiPref("reveal." + key, value);
+			}
+		};
 	}
 
 	/** Where the Motion choice is kept: {@code ui.motion} in prefs.properties ({@code system}, {@code full}, {@code reduced}, {@code off}). */
 	static final String MOTION_PREF = "motion";
+	/** Whether every reply shows its steps from Home: {@code ui.homeSteps} is "shown" or absent. */
+	static final String HOME_STEPS_PREF = "homeSteps";
+	static final String HOME_STEPS_SHOWN = "shown";
 
 	/** {@code true}: the sidebar and status strip; {@code false}: the classic bottom bar. Live, remembered by the caller. */
 	private void applyShell(boolean railShell) {
@@ -1651,7 +1844,7 @@ public final class MainWindow extends JFrame {
 				} catch (RuntimeException e) {
 					tokens = List.of(); // no token store yet (still starting): the roster shows the agents alone
 				}
-				return new RosterRead(app.agentStatuses(), tokens, roomsByToken());
+				return new RosterRead(app.agentStatuses(), tokens, roomsByToken(), roomRefs());
 			}
 
 			@Override
@@ -1662,14 +1855,15 @@ public final class MainWindow extends JFrame {
 					read = get();
 				} catch (InterruptedException | java.util.concurrent.ExecutionException e) {
 					log.warn("Couldn't read the Agents roster's states: {}", e.toString());
-					read = new RosterRead(java.util.Map.of(), List.of(), java.util.Map.of());
+					read = new RosterRead(null, List.of(), java.util.Map.of(), List.of()); // no states read: rows say Unknown
 				}
 				List<tau.ui.agents.AgentsScreen.Row> rows = new java.util.ArrayList<>();
 				for (tau.model.AgentRef a : agents) {
 					String role = operator ? godRole(a.id()) : null;
 					rows.add(new tau.ui.agents.AgentsScreen.Row(a.id(), a.name(),
 						role != null ? tau.ui.agents.AgentsScreen.Kind.VENUE : tau.ui.agents.AgentsScreen.Kind.YOURS,
-						"This computer", tau.AgentInfo.state(read.statuses().get(a.id())),
+						"This computer", tau.AgentInfo.rosterState(read.statuses() == null ? null : read.statuses().get(a.id()),
+						read.statuses() != null),
 						role != null ? "Looks after this computer" : "Acts for you", role, agentDID(a.id())));
 				}
 				long now = System.currentTimeMillis();
@@ -1683,7 +1877,10 @@ public final class MainWindow extends JFrame {
 						tau.ui.agents.AgentsScreen.Kind.OUTSIDE_MCP, "A local client",
 						t.expired(now) ? "Token expired" : "Token active", grant, null));
 				}
+				agentsScreen.setOwner(app.actingPrincipal());
+				lastRooms = read.rooms();
 				agentsScreen.setRows(rows, defaultAgent);
+				showAgentsActivity();
 			}
 		}.execute();
 	}
@@ -1693,7 +1890,41 @@ public final class MainWindow extends JFrame {
 	 * rooms each token has posted in.
 	 */
 	private record RosterRead(java.util.Map<String, String> statuses, List<AccessPanel.Row> tokens,
-			java.util.Map<String, List<String>> roomsByToken) {
+			java.util.Map<String, List<String>> roomsByToken, List<tau.ui.agents.AgentsScreen.RoomRef> rooms) {
+	}
+
+	/** Your rooms by name, for the Agents map's outer orbit: a read off the event thread. */
+	private List<tau.ui.agents.AgentsScreen.RoomRef> roomRefs() {
+		List<tau.ui.agents.AgentsScreen.RoomRef> out = new java.util.ArrayList<>();
+		tau.rooms.Rooms rooms = rooms();
+		if (rooms == null) return out;
+		for (tau.rooms.Rooms.Room r : tau.rooms.Rooms.rooms(rooms.view())) {
+			out.add(new tau.ui.agents.AgentsScreen.RoomRef(r.name(), r.anyoneReads()));
+		}
+		return out;
+	}
+
+	/** The agents Tau is asking for help in the chat's turn in flight, and your rooms, for the Agents map. */
+	private java.util.Set<String> lastAsking = java.util.Set.of();
+	/** Whose request from Tau in the open chat was refused, by colour key, with the missing permission. */
+	private java.util.Map<String, String> lastRefused = java.util.Map.of();
+	private List<tau.ui.agents.AgentsScreen.RoomRef> lastRooms = List.of();
+
+	/** Tells the Agents map what your agents are doing: their run states, open requests, and who Tau is asking. */
+	private void showAgentsActivity() {
+		if (agentsScreen == null) return;
+		java.util.Set<String> waiting = new java.util.HashSet<>();
+		for (tau.Inbox.Request r : lastRequests) if (r.open() && r.agent() != null) waiting.add(r.agent());
+		agentsScreen.setActivity(new tau.ui.agents.AgentsScreen.Activity(lastStatuses, waiting, lastAsking, lastRooms,
+			tau.ui.agents.AgentsScreen.yoursByKey(lastRefused, app.actingPrincipal())));
+		java.util.Map<String, String> runs = lastStatuses;
+		java.util.function.Function<tau.ui.orbit.Orbit.Node, tau.ui.orbit.OrbitPainter.State> states = n -> {
+			if (!"your agent".equals(n.kind())) return tau.ui.orbit.OrbitPainter.State.IDLE;
+			if (waiting.contains(n.id())) return tau.ui.orbit.OrbitPainter.State.WAITING;
+			return "RUNNING".equals(runs.get(n.id())) ? tau.ui.orbit.OrbitPainter.State.WORKING : tau.ui.orbit.OrbitPainter.State.IDLE;
+		};
+		if (chatPanel != null) chatPanel.orbitStates(states);
+		if (roomsScreen != null) roomsScreen.orbitStates(states);
 	}
 
 	/** The DID of the acting principal's agent {@code aid}, {@code <owner>:g:<id>}, or null before an identity is bound. */
@@ -1730,9 +1961,12 @@ public final class MainWindow extends JFrame {
 		};
 	}
 
+	private final AgentsHost agentsHost = new AgentsHost();
+
 	/** What the Agents roster asks of the window. */
 	private final class AgentsHost implements tau.ui.agents.AgentsScreen.Host {
 		@Override public void openRoom(String name) { MainWindow.this.openRoom(name); }
+		@Override public void openRooms() { go(Destination.ROOMS); }
 
 		@Override
 		public void open(tau.ui.agents.AgentsScreen.Row agent) {
@@ -1868,6 +2102,7 @@ public final class MainWindow extends JFrame {
 	/** The acting identity or the venue changed: the strip, the sidebar's identity menu, and the venue chip follow. */
 	private void identityChanged() {
 		followRooms(app.venue(), app.actingPrincipal());
+		followAgentStates(app.venue(), app.actingPrincipal());
 		if (rail == null) return;
 		String name = (identity != null) ? (app.actingAsOperator() ? app.operatorName() : identity.name()) : null;
 		rail.setIdentity(name);
@@ -1932,19 +2167,56 @@ public final class MainWindow extends JFrame {
 		return tau.ui.shell.Keys.text(k);
 	}
 
-	/** The menu bar, from the same registry as the palette: every shortcut shows here. */
+	/** Whether the menu bar shows the Developer menu: {@code ui.developerMenu} is "shown"; hidden by default. */
+	static final String DEVELOPER_MENU_PREF = "developerMenu";
+
+	/** Shows or hides the Developer menu, remembered on this computer. Its commands stay in the palette either way. */
+	public void setDeveloperMenu(boolean shown) {
+		app.setUiPref(DEVELOPER_MENU_PREF, shown ? HOME_STEPS_SHOWN : null);
+		setJMenuBar(menuBar());
+		JMenuBar bar = getJMenuBar();
+		if (bar != null) bar.revalidate();
+	}
+
+	/** Whether the Developer menu is shown. */
+	public boolean developerMenuShown() {
+		return HOME_STEPS_SHOWN.equals(app.uiPref(DEVELOPER_MENU_PREF, null));
+	}
+
+	/**
+	 * The menu bar, from the same registry as the palette: every shortcut shows here.
+	 * On macOS the system's own application menu, named Tau, holds About, Settings…
+	 * and Quit (through {@link #installMacAppMenu}), so there is no second Tau menu;
+	 * Lock and Hide to tray move to the foot of File. The Developer menu shows only
+	 * when it is turned on in Settings → Developer.
+	 */
 	private JMenuBar menuBar() {
 		JMenuBar bar = new JMenuBar();
+		boolean mac = tau.ui.shell.Keys.mac();
 		for (String name : ShellCommands.MENUS) {
+			if (mac && ShellCommands.TAU.equals(name)) continue;
+			if (ShellCommands.DEVELOPER.equals(name) && !developerMenuShown()) continue;
 			JMenu menu = new JMenu(name);
 			String group = null;
-			for (Commands.Command c : commands.menu(name)) {
+			List<Commands.Command> items = new java.util.ArrayList<>(commands.menu(name));
+			if (mac && ShellCommands.FILE.equals(name)) {
+				for (Commands.Command c : commands.menu(ShellCommands.TAU)) {
+					if (ShellCommands.MAC_FILE_EXTRAS.contains(c.id())) items.add(c);
+				}
+			}
+			for (Commands.Command c : items) {
 				JMenuItem item = new JMenuItem(c.name());
-				if (c.key() != null) item.setAccelerator(c.key());
+				// The system's Hide owns Cmd-H on macOS; Hide to tray keeps its place in the menu without it.
+				boolean systemOwns = mac && "hide".equals(c.id());
+				if (c.key() != null && !systemOwns) item.setAccelerator(c.key());
+				if (mac && ShellCommands.MAC_FILE_EXTRAS.contains(c.id()) && group != null && !group.equals("app")) {
+					menu.addSeparator();
+					group = "app";
+				}
 				item.setToolTipText(c.where());
 				item.addActionListener(e -> c.action().run());
 				// A rule between the destinations and the rest of View.
-				String g = c.id().startsWith("go:") ? "go" : "rest";
+				String g = c.id().startsWith("go:") ? "go" : (mac && ShellCommands.MAC_FILE_EXTRAS.contains(c.id())) ? "app" : "rest";
 				if (group != null && !group.equals(g)) menu.addSeparator();
 				group = g;
 				menu.add(item);
@@ -1952,6 +2224,35 @@ public final class MainWindow extends JFrame {
 			bar.add(menu);
 		}
 		return bar;
+	}
+
+	/**
+	 * On macOS, points the system's application menu at Tau's own About,
+	 * Settings… (Cmd-comma) and Quit (Cmd-Q, the Dock's Quit too), so the native
+	 * About panel, with the bundle's version and icon, never shows beside Tau's.
+	 * The handlers run on the event thread. Elsewhere, and where the desktop
+	 * offers none of this, nothing changes.
+	 */
+	private static void installMacAppMenu(Shell host) {
+		if (!tau.ui.shell.Keys.mac() || !java.awt.Desktop.isDesktopSupported()) return;
+		try {
+			java.awt.Desktop d = java.awt.Desktop.getDesktop();
+			if (d.isSupported(java.awt.Desktop.Action.APP_ABOUT)) {
+				d.setAboutHandler(e -> javax.swing.SwingUtilities.invokeLater(host::about));
+			}
+			if (d.isSupported(java.awt.Desktop.Action.APP_PREFERENCES)) {
+				d.setPreferencesHandler(e -> javax.swing.SwingUtilities.invokeLater(host::openSettings));
+			}
+			if (d.isSupported(java.awt.Desktop.Action.APP_QUIT_HANDLER)) {
+				// Tau quits in its own way, closing the venue and sessions, then ends the process itself.
+				d.setQuitHandler((e, response) -> {
+					response.cancelQuit();
+					javax.swing.SwingUtilities.invokeLater(host::quit);
+				});
+			}
+		} catch (RuntimeException e) {
+			// The menu still works through the registry's own commands; this is the system's polish.
+		}
 	}
 
 	/** Remembers the window's size, place and maximised state, as it stands. Event thread. */
@@ -2028,6 +2329,8 @@ public final class MainWindow extends JFrame {
 
 	/** What Settings → Developer reads and does. */
 	private final class DeveloperHost implements tau.ui.settings.DeveloperPanel.Host {
+		@Override public boolean developerMenu() { return developerMenuShown(); }
+		@Override public void setDeveloperMenu(boolean shown) { MainWindow.this.setDeveloperMenu(shown); }
 		@Override public String tauVersion() { return tau.BuildInfo.version(); }
 		@Override public String coviaVersion() { return tau.BuildInfo.coviaVersion(); }
 		@Override public String venueUrl() {
@@ -2078,6 +2381,68 @@ public final class MainWindow extends JFrame {
 		roomsVenue = venue;
 		roomsOwner = owner;
 		roomsScreen.follow((venue == null || owner == null) ? null : new tau.rooms.Rooms(venue.engine(), owner));
+	}
+
+	/** The Inbox's latest requests and each agent's latest run state, which "With you" is built from. */
+	private List<tau.Inbox.Request> lastRequests = List.of();
+	private java.util.Map<String, String> lastStatuses = java.util.Map.of();
+	private tau.ui.binding.Watcher.Watch<?> statesWatch;
+	private EmbeddedVenue statesVenue;
+	private String statesOwner;
+
+	/**
+	 * Follows the acting principal's agents' run states through the shared
+	 * watcher, so the sidebar's "With you" shows who is at work as the venue
+	 * reports it.
+	 */
+	private void followAgentStates(EmbeddedVenue venue, String owner) {
+		if (venue == statesVenue && java.util.Objects.equals(owner, statesOwner)) return;
+		statesVenue = venue;
+		statesOwner = owner;
+		if (statesWatch != null) statesWatch.close();
+		statesWatch = null;
+		lastStatuses = java.util.Map.of();
+		showWithYou();
+		if (venue == null || owner == null) return;
+		statesWatch = tau.ui.binding.Watcher.observe(() -> statesCell(venue, owner), value -> {
+			java.util.Map<String, String> states = new java.util.LinkedHashMap<>();
+			if (value instanceof convex.core.data.AMap<?, ?> m) {
+				for (var e : m.entrySet()) states.put(e.getKey().toString(), e.getValue().toString());
+			}
+			lastStatuses = java.util.Map.copyOf(states);
+			showWithYou();
+		});
+	}
+
+	/** Each agent's run state by id, as a lattice value the watcher can compare between passes. */
+	private static convex.core.data.ACell statesCell(EmbeddedVenue venue, String owner) {
+		convex.core.data.AMap<convex.core.data.ACell, convex.core.data.ACell> out = convex.core.data.Maps.empty();
+		for (java.util.Map.Entry<String, String> e : venue.agentStatuses(owner).entrySet()) {
+			out = out.assoc(convex.core.data.Strings.create(e.getKey()), convex.core.data.Strings.create(e.getValue()));
+		}
+		return out;
+	}
+
+	/** The sidebar's "With you", from the agents, their run states and the Inbox's requests. */
+	private void showWithYou() {
+		showAgentsActivity();
+		if (rail == null) return;
+		rail.setWithYou(tau.ui.shell.WithYou.of(app.actingPrincipal(), lastDefaultAgent, lastAgents, lastStatuses, lastRequests));
+	}
+
+	/** Agent {@code id} as the Agents roster shows it, for its menu; null when it is not one of the acting principal's. */
+	private tau.ui.agents.AgentsScreen.Row agentRow(String id) {
+		if (lastAgents == null) return null;
+		boolean operator = app.actingAsOperator();
+		for (tau.model.AgentRef a : lastAgents) {
+			if (!a.id().equals(id)) continue;
+			String role = operator ? godRole(a.id()) : null;
+			return new tau.ui.agents.AgentsScreen.Row(a.id(), a.name(),
+				role != null ? tau.ui.agents.AgentsScreen.Kind.VENUE : tau.ui.agents.AgentsScreen.Kind.YOURS,
+				"This computer", tau.AgentInfo.state(lastStatuses.get(a.id())),
+				role != null ? "Looks after this computer" : "Acts for you", role, agentDID(a.id()));
+		}
+		return null;
 	}
 
 	/** Opens room {@code name} on the Rooms screen, as from Jobs, Agents, and notifications. */
@@ -2145,11 +2510,33 @@ public final class MainWindow extends JFrame {
 		}
 
 		@Override public void notify(String text) { app.notifyRoom(text); }
+		@Override public void openAgent(tau.ui.orbit.Orbit.Node node) { openOrbitNode(node); }
+		@Override public String mainAgent() { return lastDefaultAgent; }
+	}
+
+	/** Opens an agent drawn on an orbit strip: one of yours on its Agents page, anything else on Agents. */
+	private void openOrbitNode(tau.ui.orbit.Orbit.Node node) {
+		String owner = app.actingPrincipal();
+		tau.ui.agents.AgentsScreen.Row row = (owner != null && node.colourKey().startsWith(owner + "/g/")) ? agentRow(node.id()) : null;
+		if (row != null) agentsHost.open(row);
+		else go(Destination.AGENTS);
 	}
 
 	private final class Shell implements ShellCommands.Actions, Rail.Host, StatusStrip.Host {
 		@Override public void go(Destination d) { MainWindow.this.go(d); }
 		@Override public void openSettings() { selectTab(NavBar.Tab.SETTINGS); }
+
+		@Override
+		public void openAgent(String id) {
+			tau.ui.agents.AgentsScreen.Row row = agentRow(id);
+			if (row != null) agentsHost.open(row);
+		}
+
+		@Override
+		public JPopupMenu agentMenu(String id) {
+			tau.ui.agents.AgentsScreen.Row row = agentRow(id);
+			return (row == null || agentsScreen == null) ? null : agentsScreen.menuFor(row);
+		}
 
 		@Override
 		public void settings(ShellCommands.Page page) {
@@ -2219,6 +2606,13 @@ public final class MainWindow extends JFrame {
 		public void setDensity(boolean compact) {
 			app.setUiPref("density", compact ? "compact" : "comfortable");
 			applyDensity(compact);
+		}
+
+		@Override
+		public void toggleHomeSteps() {
+			boolean on = !tau.ui.chat.HomeSteps.shown();
+			app.setUiPref(HOME_STEPS_PREF, on ? HOME_STEPS_SHOWN : null);
+			tau.ui.chat.HomeSteps.show(on);
 		}
 
 		@Override public void setMode(boolean dark) { app.setMode(dark ? LAF.DARK : LAF.LIGHT); }

@@ -24,7 +24,9 @@ import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
 import covia.adapter.agent.GoalTreeContext;
+import covia.api.Fields;
 import covia.exception.InvalidInputException;
+import covia.grid.Status;
 import covia.grid.Venue;
 import covia.venue.Agent;
 
@@ -139,10 +141,30 @@ public final class SessionHistory {
 	 * ({@code tool=true}, {@code title} = tool name, {@code call} = the call's
 	 * arguments, {@code detail} = the result, {@code error} = whether it failed).
 	 * {@code call} is null for narration steps and for tool results with no
-	 * captured arguments.
+	 * captured arguments. {@code settledLater} marks a call that was still
+	 * running when its turn ended and whose outcome has since arrived: it shows
+	 * that outcome, but it was not done when its turn's reply was written, so
+	 * it backs nothing in that turn.
 	 */
-	public record Step(boolean tool, String title, String detail, boolean error, String call) {
+	public record Step(boolean tool, String title, String detail, boolean error, String call, boolean settledLater) {
+		public Step(boolean tool, String title, String detail, boolean error, String call) {
+			this(tool, title, detail, error, call, false);
+		}
 	}
+
+	/**
+	 * Tool exchanges the venue makes itself, named by Covia's own constants:
+	 * context deliveries on a chat's first turn and after its pinned memory
+	 * changes, and the names it gives earlier jobs' outcomes in the model's
+	 * prompt. Recorded as tool steps, they are not the agent doing anything:
+	 * they back no claim, and the chat folds them away as steps from Home,
+	 * shown when the owner asks ({@link #fromHome}).
+	 */
+	public static final java.util.Set<String> VENUE_DELIVERIES = java.util.Set.of(
+		covia.adapter.agent.ContextAssembler.PINNED_CONTEXT_TOOL,
+		covia.adapter.agent.ContextAssembler.LOADED_CONTEXT_TOOL,
+		covia.adapter.agent.ContextAssembler.GET_JOB_RESULTS_TOOL,
+		covia.adapter.agent.ContextAssembler.TOOL_CALL_OUTCOME_TOOL);
 
 	/**
 	 * The agent value at read time, the most-recently-active session id, and its
@@ -595,6 +617,15 @@ public final class SessionHistory {
 
 			switch (role) {
 				case ROLE_USER -> {
+					// A tracked call's late outcome comes as a user turn the venue marks:
+					// it is a step of the work, shown with the reply it leads to.
+					Step late = Agent.SOURCE_TOOL_OUTCOME.equals(RT.getIn(turn, Agent.K_SOURCE))
+						? lateOutcome(RT.getIn(turn, "content")) : null;
+					if (late != null) {
+						settle(items, pending, RT.getIn(turn, "content"), late);
+						pending.add(late);
+						continue;
+					}
 					flush(items, pending);
 					// A channel-delivered message (Discord, Telegram …) is stored as a
 					// structured {text, via} map, not a string: show its text and say
@@ -628,6 +659,65 @@ public final class SessionHistory {
 		}
 		flush(items, pending);
 		return items;
+	}
+
+	/**
+	 * A tracked call's late outcome as the step it completes: named by the tool
+	 * the model called (else its operation), showing the result, or the error
+	 * when the job did not complete, which makes it a failed step. Null when
+	 * the content is not an outcome record.
+	 */
+	/** Whether {@code s} is one of the venue's own exchanges ({@link #VENUE_DELIVERIES}), not the agent's work. */
+	public static boolean fromHome(Step s) {
+		return s.tool() && s.title() != null && VENUE_DELIVERIES.contains(s.title());
+	}
+
+	/**
+	 * The earlier step a late outcome completes, the call that was still
+	 * running as that job, now shows the outcome too, as {@code settledLater},
+	 * so it no longer reads as running. Matched by the job id, which the
+	 * venue's "still running as job" result names.
+	 */
+	private static void settle(List<Item> items, List<Step> pending, ACell content, Step late) {
+		String job = Ids.text(RT.getIn(content, "jobId"));
+		if (job == null) return;
+		String hex = job.toLowerCase(java.util.Locale.ROOT);
+		if (hex.startsWith("0x")) hex = hex.substring(2);
+		if (hex.isEmpty()) return;
+		if (settleIn(pending, hex, late)) return;
+		for (int i = items.size() - 1; i >= 0; i--) {
+			if (items.get(i) instanceof Activity a) {
+				List<Step> steps = new ArrayList<>(a.steps());
+				if (settleIn(steps, hex, late)) {
+					items.set(i, new Activity(List.copyOf(steps)));
+					return;
+				}
+			}
+		}
+	}
+
+	private static boolean settleIn(List<Step> steps, String jobHex, Step late) {
+		for (int i = steps.size() - 1; i >= 0; i--) {
+			Step s = steps.get(i);
+			if (s.tool() && s.error() && !s.settledLater() && s.detail() != null
+					&& s.detail().toLowerCase(java.util.Locale.ROOT).contains(jobHex)) {
+				steps.set(i, new Step(true, s.title(), late.detail(), late.error(), s.call(), true));
+				return true;
+			}
+		}
+		return false;
+	}
+
+	static Step lateOutcome(ACell content) {
+		if (!(content instanceof AMap<?, ?>)) return null;
+		String status = str(RT.getIn(content, Fields.STATUS));
+		if (status == null) return null;
+		String tool = str(RT.getIn(content, Fields.TOOL_NAME));
+		if (tool == null) tool = str(RT.getIn(content, Fields.OPERATION));
+		boolean complete = Status.COMPLETE.toString().equals(status);
+		ACell shown = RT.getIn(content, complete ? Fields.RESULT : Fields.ERROR);
+		String detail = (shown != null) ? renderContent(shown) : status;
+		return new Step(true, (tool != null) ? tool : "tool", detail, !complete, null);
 	}
 
 	/** Captures {@code id -> call} for each call on an assistant turn. */

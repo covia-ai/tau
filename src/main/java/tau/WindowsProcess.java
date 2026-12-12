@@ -103,7 +103,16 @@ final class WindowsProcess extends Process {
 		this.handle = handle;
 		this.pid = pid;
 		this.brokeAway = brokeAway;
-		CLEANER.register(this, () -> close(handle));
+		if (!ended()) CLEANER.register(this, () -> close(handle));
+	}
+
+	/**
+	 * Whether WMI started it and it ran to its end before it could be opened:
+	 * it did run, outside the job, so it is not started again; there is no
+	 * handle, so nothing to wait for and no exit code to read.
+	 */
+	private boolean ended() {
+		return handle.equals(MemorySegment.NULL);
 	}
 
 	static boolean isWindows() {
@@ -179,7 +188,9 @@ final class WindowsProcess extends Process {
 			throw new IOException("Could not call Windows to open process " + pid, t);
 		}
 		if (handle.equals(MemorySegment.NULL)) {
-			throw new IOException("WMI started process " + pid + ", which ended before it could be opened");
+			// It ran, outside the job, and has already finished. Starting it again
+			// in the job would run the command twice, so it is reported as ended.
+			log.info("WMI started process {}, which ended before it could be opened", pid);
 		}
 		return new WindowsProcess(handle, pid, true);
 	}
@@ -251,23 +262,25 @@ final class WindowsProcess extends Process {
 
 	@Override
 	public boolean isAlive() {
-		return waitMillis(0) == WAIT_TIMEOUT;
+		return !ended() && waitMillis(0) == WAIT_TIMEOUT;
 	}
 
 	@Override
 	public int waitFor() {
-		waitMillis(INFINITE);
+		if (!ended()) waitMillis(INFINITE);
 		return exitValue();
 	}
 
 	@Override
 	public boolean waitFor(long timeout, TimeUnit unit) {
+		if (ended()) return true;
 		long millis = Math.min(unit.toMillis(timeout), Integer.MAX_VALUE - 1L);
 		return waitMillis((int) Math.max(0, millis)) == WAIT_OBJECT_0;
 	}
 
 	@Override
 	public int exitValue() {
+		if (ended()) throw new IllegalStateException("process " + pid + " ended before it could be opened, so its exit code is unknown");
 		try (Arena arena = Arena.ofConfined()) {
 			MemorySegment code = arena.allocate(JAVA_INT);
 			int ok = (int) Kernel32.EXIT_CODE.invokeExact(handle, code);
@@ -283,6 +296,7 @@ final class WindowsProcess extends Process {
 
 	@Override
 	public void destroy() {
+		if (ended()) return;
 		try {
 			int ignored = (int) Kernel32.TERMINATE.invokeExact(handle, 1);
 		} catch (RuntimeException | Error e) {

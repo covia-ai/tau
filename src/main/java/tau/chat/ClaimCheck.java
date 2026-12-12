@@ -13,7 +13,11 @@ import tau.SessionHistory;
  * turn that succeeded. The chat then marks the reply as unverified, so
  * the owner checks before relying on it. Only what the venue recorded counts:
  * a successful tool step anywhere in the turn backs the reply, since the
- * check cannot tell which tool would have done the act. No Swing here.
+ * check cannot tell which tool would have done the act. The exchanges the
+ * venue makes itself ({@link #VENUE_DELIVERIES}) are recorded as tool steps
+ * but are not the agent acting, so they back nothing; nor does a call that
+ * finished only after its turn ({@link SessionHistory.Step#settledLater}).
+ * No Swing here.
  */
 public final class ClaimCheck {
 
@@ -33,6 +37,9 @@ public final class ClaimCheck {
 	private static final Pattern PASSIVE = Pattern.compile(
 		"(?i)\\b(?:has|have|'ve|’ve) been (?:successfully )?(" + ACTS + ")\\b");
 
+	/** The venue's own exchanges, which back nothing: {@link SessionHistory#VENUE_DELIVERIES}. */
+	static final java.util.Set<String> VENUE_DELIVERIES = SessionHistory.VENUE_DELIVERIES;
+
 	private ClaimCheck() {
 	}
 
@@ -48,7 +55,7 @@ public final class ClaimCheck {
 		for (SessionHistory.Item it : turn) {
 			if (it instanceof SessionHistory.Activity a) {
 				for (SessionHistory.Step s : a.steps()) {
-					if (s.tool() && !s.error()) return null;
+					if (s.tool() && !s.error() && !s.settledLater() && !VENUE_DELIVERIES.contains(s.title())) return null;
 				}
 			}
 		}

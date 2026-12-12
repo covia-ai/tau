@@ -108,4 +108,10 @@ class ProvidersTest {
 		assertEquals("XAI_API_KEY", Providers.byId("xai").secretName());
 		assertEquals("anthropic", Providers.defaultProvider().id());
 	}
+
+	@Test
+	void shortLabelDropsThePickersExplanation() {
+		assertEquals("Echo bot", Providers.shortLabel(Providers.ECHO_OPERATION));
+		assertEquals("Claude Opus 5.5", Providers.shortLabel("v/models/anthropic/claude-opus-5-5"));
+	}
 }
