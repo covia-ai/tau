@@ -405,7 +405,9 @@ Hints choose only where a switch starts; the owner decides. A *Test* again
 refreshes the tools and keeps the owner's own choices, except that a tool
 that stops saying it only reads is switched off. A tool that is off stays
 off at a refresh whatever the server now says about it, so a server can't
-switch one on by changing its hints.
+switch one on by changing its hints. A tool the owner switched off that a
+refresh doesn't list is kept, still off, so it can't come back on by
+missing one listing; any other tool the server stops listing is dropped.
 
 **How agents know them.** A third operation, `v/ops/mcp-servers/list`, names
 the owner's servers by the name the owner gave each, with its host and how

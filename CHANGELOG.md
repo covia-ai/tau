@@ -52,6 +52,9 @@ the design; the docs say how things are, this file says what changed. Add to
   finishes its answer no longer holds *Add*, *Test*, *Replace token*, a
   token renewal or *Sign out* for ever: the whole answer must come in time
   (`WholeAnswer`; [CONNECTIONS.md](docs/CONNECTIONS.md#testing-a-server)).
+- A tool you switched off on an MCP server stays off even when one refresh
+  doesn't list it; before, it came back on at its default when it reappeared
+  ([CONNECTIONS.md](docs/CONNECTIONS.md#mcp-servers)).
 - MCP tokens and sign-ins are sealed in the MCP servers adapter's own state
   under a key derived for it alone, moved there once from the vault
   ([SECURITY.md](docs/SECURITY.md)).

@@ -2,6 +2,7 @@ package tau.connections;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -73,6 +74,21 @@ class McpServerTest {
 		assertTrue(flipped.get(0).chosen());
 		assertFalse(flipped.get(1).on(), "off from the start, kept off when it starts claiming to read");
 		assertFalse(flipped.get(2).on());
+	}
+
+	@Test
+	void aToolTheOwnerSwitchedOffStaysOffThroughAListingThatMissesIt() {
+		List<Tool> first = McpServer.merge(List.of(), List.of(tool("list_a", true, null), tool("list_b", true, null)));
+		List<Tool> chosen = List.of(first.get(0).switched(false), first.get(1));
+		// One listing leaves list_a out (a flaky listing, too many pages, a tool behind a session).
+		List<Tool> missing = McpServer.merge(chosen, List.of(tool("list_b", true, null)));
+		Tool kept = missing.stream().filter(t -> t.name().equals("list_a")).findFirst().orElse(null);
+		assertNotNull(kept, "the owner's off choice is kept");
+		assertFalse(kept.on());
+		List<Tool> back = McpServer.merge(missing, List.of(tool("list_a", true, null), tool("list_b", true, null)));
+		assertEquals(List.of("list_a", "list_b"), back.stream().map(Tool::name).toList());
+		assertFalse(back.get(0).on(), "back in the listing, still off");
+		assertTrue(back.get(0).chosen());
 	}
 
 	@Test
