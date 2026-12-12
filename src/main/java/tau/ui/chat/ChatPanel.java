@@ -97,6 +97,16 @@ public final class ChatPanel extends JPanel {
 		void stopAgent(String agentId);
 
 		/**
+		 * Stop one running tool call, the step named {@code label}, by
+		 * cancelling its job {@code job} as the owner with Tau's stop reason;
+		 * the agent's turn carries on without its result. Runs
+		 * {@code notStopped} on the event thread if the stop fails.
+		 */
+		default void stopStep(String job, String label, Runnable notStopped) {
+			notStopped.run();
+		}
+
+		/**
 		 * Stores {@code value} in your encrypted store as {@code name}, or under a
 		 * free name beside it when {@code name} holds another value: a secret
 		 * already stored is never replaced. Called off the event thread.
@@ -1579,6 +1589,7 @@ public final class ChatPanel extends JPanel {
 		thinkingBubble = new ThinkingBubble(liveTurn.status(), this::confirmStop);
 		LiveTurn following = liveTurn;
 		thinkingBubble.followRunning(following::longestRunning);
+		offerStopStep(thinkingBubble, host);
 		JPanel row = new JPanel(new BorderLayout());
 		row.setOpaque(false);
 		row.setBorder(BorderFactory.createEmptyBorder(4, 2, 4, 2));
@@ -1616,6 +1627,12 @@ public final class ChatPanel extends JPanel {
 			tau.ui.character.CharacterView f = figure;
 			SwingUtilities.invokeLater(() -> tau.ui.character.Sparks.fly(yours, f));
 		}
+	}
+
+	/** Stop step in {@code bubble} goes to {@code host}, which gives the button back if the stop fails. */
+	static void offerStopStep(ThinkingBubble bubble, Host host) {
+		if (host == null) return;
+		bubble.onStopStep(step -> host.stopStep(step.job(), step.label(), () -> bubble.stepNotStopped(step.id())));
 	}
 
 	private void hideThinking() {

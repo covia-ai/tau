@@ -3365,6 +3365,37 @@ public final class Tau {
 	 * step, a tool call that will not return among them, and
 	 * {@code agent:resume} leaves it free for the next message.
 	 */
+	/**
+	 * Stops one running tool call: cancels its job {@code job} as the owner
+	 * with {@link tau.chat.LiveTurn#STOP_REASON}, so the agent's turn carries
+	 * on without the call's result, and the step reads Stopped. On failure the
+	 * chat says so and {@code notStopped} runs on the event thread.
+	 */
+	public void stopStep(String job, String label, Runnable notStopped) {
+		EmbeddedVenue v = venue;
+		String did = (v == null) ? null : ownerDID(v);
+		String name = (label == null || label.isBlank()) ? "the step" : label;
+		Thread t = new Thread(() -> {
+			String failure = null;
+			try {
+				if (v == null || did == null || job == null) throw new IllegalStateException(JobList.NO_SUCH_JOB);
+				JobList.stop(v.engine(), did, job, tau.chat.LiveTurn.STOP_REASON);
+				log.info("Stopped a tool call's job {} at the owner's request", job);
+			} catch (Exception e) {
+				log.warn("Could not stop the tool call's job {}: {}", job, e.toString());
+				failure = "Couldn't stop " + name + " (" + rootMessage(e) + ").";
+			}
+			if (failure == null) return;
+			String text = failure;
+			SwingUtilities.invokeLater(() -> {
+				window.showSystemMessage(text);
+				notStopped.run();
+			});
+		}, "tau-step-stop");
+		t.setDaemon(true);
+		t.start();
+	}
+
 	static void stopAgent(Venue client, String agentId) throws Exception {
 		invokeOp(client, "v/ops/agent/suspend", Maps.of("agentId", agentId, "reason", "Stopped by the owner"));
 		invokeOp(client, "v/ops/agent/resume", Maps.of("agentId", agentId));

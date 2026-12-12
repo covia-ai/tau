@@ -124,6 +124,57 @@ class ThinkingBubbleStepTest {
 		});
 	}
 
+	@Test
+	void stopStepGoesToTheHostWhichGivesItBackIfTheStopFails() throws Exception {
+		Fixture f = new Fixture();
+		on(() -> {
+			List<String> asked = new ArrayList<>();
+			AtomicReference<Runnable> notStopped = new AtomicReference<>();
+			ChatPanel.offerStopStep(f.bubble, new ChatPanel.Host() {
+				@Override
+				public void newConversation() {
+				}
+
+				@Override
+				public void inspectConversation(String sessionId) {
+				}
+
+				@Override
+				public void showInSessions(String sessionId) {
+				}
+
+				@Override
+				public void stopAgent(String agentId) {
+					throw new AssertionError("Stop step stops the step, not the agent");
+				}
+
+				@Override
+				public void stopStep(String job, String label, Runnable failed) {
+					asked.add(job + " " + label);
+					notStopped.set(failed);
+				}
+			});
+			f.step.set(new LiveTurn.Running("a", "Searching the web", "web_search", 11_000, "0x01a2"));
+			f.at(11_000);
+			f.bubble.stopStep.doClick();
+			assertEquals(List.of("0x01a2 Searching the web"), asked);
+			assertEquals(ThinkingBubble.STOPPING, f.bubble.stopStep.getText());
+			notStopped.get().run();
+			assertEquals(ThinkingBubble.STOP_STEP, f.bubble.stopStep.getText());
+		});
+	}
+
+	@Test
+	void withNoHostThereIsNoStopStep() throws Exception {
+		Fixture f = new Fixture();
+		on(() -> {
+			ChatPanel.offerStopStep(f.bubble, null);
+			f.step.set(new LiveTurn.Running("a", "Searching the web", "web_search", 11_000, "0x01a2"));
+			f.at(11_000);
+			assertFalse(f.bubble.stopStep.isVisible());
+		});
+	}
+
 	/** A bubble on a clock the test moves, reading the step the test sets. */
 	private static final class Fixture {
 		final long[] now = { 0 };

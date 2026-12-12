@@ -1,7 +1,9 @@
 package tau.ui.chat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.CountDownLatch;
@@ -28,6 +30,7 @@ import covia.venue.RequestContext;
 import tau.AppConfig;
 import tau.EmbeddedVenue;
 import tau.Identity;
+import tau.JobList;
 import tau.SessionHistory;
 import tau.SharedVenue;
 import tau.chat.LiveTurn;
@@ -37,8 +40,8 @@ import tau.ui.components.Tone;
 
 /**
  * A tool call the owner stopped reads as Stopped, muted, never Failed: Tau's
- * stop reason, given to the venue's cancel, comes back as the call's result,
- * and the step is known by it.
+ * stop reason, given to the owner's stop ({@link JobList#stop}), comes back
+ * as the call's result, and the step is known by it. No one else may stop it.
  */
 @ReadsLook
 class StoppedStepTest {
@@ -74,14 +77,15 @@ class StoppedStepTest {
 	}
 
 	/**
-	 * Against the venue: the agent records its tool calls (only so the test
-	 * can find the call's job; the owner's stop names it from the live
-	 * events), the call waits at a gate, the owner cancels its job with Tau's
-	 * reason, and the step that comes back reads as Stopped. The reply still
-	 * arrives and the job is Cancelled with the reason as its error.
+	 * Against the venue: the agent records its tool calls, only so the test
+	 * can find the call's job (Tau reads it from the live events once the
+	 * venue names it there). The call waits at a gate, a stranger's stop is
+	 * refused, the owner stops its job with Tau's reason, and the step that
+	 * comes back reads as Stopped. The reply still arrives and the job is
+	 * Cancelled with the reason as its error.
 	 */
 	@Test
-	void aToolCallCancelledWithTheStopReasonReadsAsStopped() throws Exception {
+	void aToolCallTheOwnerStopsReadsAsStopped() throws Exception {
 		String agent = "stopped-step";
 		run("v/ops/agent/create", Maps.of(Fields.AGENT_ID, agent, Fields.CONFIG,
 			Maps.of(Fields.OPERATION, AppConfig.DEFAULT_OPERATION, "llmOperation", "v/test/ops/nevertoolllm",
@@ -103,7 +107,12 @@ class StoppedStepTest {
 			RequestContext owner = RequestContext.of(Strings.create(userDID));
 			Blob call = runningCall(owner);
 			assertNotNull(call, "the running call's job is in the owner's index");
-			venue.engine().jobs().cancelJob(call, owner, LiveTurn.STOP_REASON);
+			String stranger = Identity.of("stopped-step-stranger").userDID(venue.did());
+			assertThrows(RuntimeException.class,
+				() -> JobList.stop(venue.engine(), stranger, call.toHexString(), LiveTurn.STOP_REASON),
+				"no one else may stop the owner's step");
+			assertFalse(Job.isFinished(user.getJobStatus(call).get(T, TimeUnit.SECONDS)), "and it runs on");
+			JobList.stop(venue.engine(), userDID, call.toHexString(), LiveTurn.STOP_REASON);
 
 			assertTrue(returned.await(T, TimeUnit.SECONDS), "the stopped call returned");
 			chat.future().get(T, TimeUnit.SECONDS);
@@ -118,6 +127,13 @@ class StoppedStepTest {
 			assertEquals("CANCELLED", String.valueOf(RT.getIn(record, Fields.STATUS)));
 			assertEquals(LiveTurn.STOP_REASON, String.valueOf(RT.getIn(record, Fields.ERROR)));
 		}
+	}
+
+	@Test
+	void stoppingAJobTheVenueHasNoRecordOfSaysSo() {
+		IllegalStateException e = assertThrows(IllegalStateException.class,
+			() -> JobList.stop(venue.engine(), userDID, "0x01a2000000000000", LiveTurn.STOP_REASON));
+		assertEquals(JobList.NO_SUCH_JOB, e.getMessage());
 	}
 
 	/** The gated call's job, still running, from the owner's job index. */

@@ -269,7 +269,15 @@ under a hairline: the step's name, or *This step* when the line above already
 names it, with the tool's own name in its tooltip, and how long the step has
 been running. The line above keeps the reply's time, and the stop control
 shows from then on. In a narrow chat the step's name is cut short first, so
-its time stays whole.
+its time and Stop step stay whole.
+
+When the venue names the call's job on its live events, the row also offers
+*Stop step*. It ends that call alone, with no question asked: Tau cancels
+the call's job as you ([JOBS.md](JOBS.md#actions)), the assistant goes on
+without its result, and the step then reads *Stopped*
+([DESIGN.md](DESIGN.md#the-assistant)). The button reads *Stopping…* until
+the call returns; if the stop fails, the chat says so and the button comes
+back. The venue does not name the job yet, so Stop step does not show for now.
 
 ### `plan`
 
