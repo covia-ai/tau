@@ -210,4 +210,4 @@ guide for anyone, human or AI, working here; read it and
 
 Eclipse Public License 2.0: see [LICENSE](LICENSE).
 
-Built on the [Covia Grid](https://covia.ai) and [Convex](https://convex.world).
+Built on the [Covia Grid](https://covia.ai).

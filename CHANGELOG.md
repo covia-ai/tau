@@ -12,6 +12,7 @@ the design; the docs say how things are, this file says what changed. Add to
 - *Settings → Access* says what an operator login can do in plain words: managing users, connections, and the venue's secrets (CONFIGURATION.md).
 - Five shipped skills (convex, files, moltbook-setup, security, and self-improvement) describe themselves on the Skills screen without dashes (SKILLS.md, DESIGN.md).
 - Lists in Settings, Connections, New agent, Agent info, the Record, and the chat take a comma before their last *and* or *or* (DESIGN.md).
+- *Recover Tau* says that the recovery phrase reopens saved API keys along with chats and memory, as ONBOARDING.md and SECURITY.md already said, and an IT checks that a provider key still resolves for the owner's agents and the gods after a recovery (ONBOARDING.md).
 
 ### Calmer screens
 
@@ -244,6 +245,8 @@ the design; the docs say how things are, this file says what changed. Add to
   - SECURITY.md lists exactly what a backup copies (not `trusted-sites.json`) and how Odin's approval cards and a god's bridge are limited; PRIVACY-ON-YOUR-MACHINE.md adds connection tests, sign-ins, and speech downloads to what Tau itself sends.
   - GODS.md gives the ask bridge's size, wait, and grant limits; TREASURY.md describes account custody, id and amount rules, ledger statuses, `pay`'s messages, and Settings → Treasury; HERMOD.md gives extend's range; NJORD.md says who asked comes from the verified From line.
   - ROOMS.md gives the room operations and their limits; PEERS.md describes *Show examples*, the preview chip, and the map actions that work today; AGENTS.md and the README describe the single CI job and the release scripts.
+- CONFIGURATION.md and a new `config.json`'s comments say that an `ANTHROPIC_API_KEY` in the environment reaches only the gods, and only while the venue's own store has no key; the assistant needs the key entered in Settings → Models (CONFIGURATION.md).
+- AGENTS.md tells a Claude Code session that Tau runs to commit on the branch the checkout is on, as the self-improvement skill does; the README's closing line names the Covia Grid alone.
 - `CHANGELOG.md` (this file), a table of Tau's own adapters in
   [ARCHITECTURE.md](docs/ARCHITECTURE.md), and `scripts/check-docs.sh`, which
   CI runs on every push: every doc mapped in `AGENTS.md` and the

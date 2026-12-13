@@ -109,9 +109,10 @@ public final class AppConfig {
 				"name": "Tau",
 				"port": 8085
 				// Model API keys do NOT belong in this file. Enter them in the app
-				// (Settings → Models): they are stored encrypted in the vault
-				// and provisioned into the encrypted venue store at launch. Exporting
-				// e.g. ANTHROPIC_API_KEY before launching also works.
+				// (Settings → Models): they are stored in the encrypted secret
+				// stores on the venue. An ANTHROPIC_API_KEY exported before
+				// launching reaches only the gods, and only while the venue's
+				// own store has no key (docs/CONFIGURATION.md).
 			},
 
 			// The agent the chat window talks to. Created on first use at

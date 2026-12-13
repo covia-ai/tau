@@ -970,9 +970,9 @@ public final class Tau {
 				if (runningSeed == null) {
 					v.verifyStoreAccess(config.venueConfig(), seedHex);
 				}
-				// The old API-key store was encrypted under the forgotten passphrase and
-				// can't be read now; drop it (keys can be re-entered in Settings). The
-				// venue store itself is keyed to the seed, so it stays and reopens intact.
+				// A keys.enc left by an earlier build was encrypted under the forgotten
+				// passphrase and can't be read now; drop it. Provider keys live in the
+				// venue's secret stores, which are keyed to the seed, so they reopen intact.
 				Files.deleteIfExists(home.resolve(Vault.KEYS_FILE));
 				forgetRememberedPassphrase();
 				// Like the remembered passphrase, the logins for local tools are something to opt back into.

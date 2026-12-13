@@ -355,14 +355,18 @@ How it works:
 
 ## Model API keys
 
-The default model operation needs a provider key. Two supported ways to supply it:
+The default model operation needs a provider key. Enter it under
+*Settings → Models*, which opens after first-run setup. It is written to the
+encrypted secret stores on the venue (yours and the operator's, so your agents
+and the gods each resolve their own copy) and takes effect immediately.
 
-1. **Environment**: put `ANTHROPIC_API_KEY` in the environment before
-   launching.
-2. **Tau settings**: enter it under *Settings → Models*, which opens after
-   first-run setup. It is written to the encrypted secret stores on the venue (yours
-   and the operator's, so your agents and the gods each resolve their own copy)
-   and takes effect immediately.
+The process environment is a second source for the gods only. Covia reads a
+secret from the environment only for the venue principal, whose agents are the
+gods ([GODS.md](GODS.md)), and only when the venue's own store holds no secret
+of that name. So `ANTHROPIC_API_KEY` set before launching reaches Odin and the
+other gods until a key is saved in *Settings → Models*. Your assistant and your
+other agents resolve keys from your own store alone, so they still need the key
+entered in the app, and *Settings → Models* shows no key until it is.
 
 Each user's agents resolve that user's key (`s/ANTHROPIC_API_KEY` from their
 own store), so different users on the venue can use different keys; manage
@@ -1134,7 +1138,7 @@ check that none survives.
 
 | Variable | Effect |
 |---|---|
-| `ANTHROPIC_API_KEY` | Key for the default model operation. |
+| `ANTHROPIC_API_KEY` | Key for the default model operation, for the gods only, and only while the venue's own store has none ([Model API keys](#model-api-keys)). Your assistant needs the key entered in *Settings → Models*. |
 | `TAU_NO_TRAY=1` | Skip the system tray; closing the window quits. |
 | `OLLAMA_BASE_URL` | Where Ollama answers, when `venue.adapters.langchain.ollamaUrl` does not say; without either, Ollama's default on this computer ([PRIVACY-ON-YOUR-MACHINE.md](PRIVACY-ON-YOUR-MACHINE.md)). |
 | `TAU_MCP_TOKEN` | A named token's key for the `--mcp-stdio` bridge, which then sends it instead of the local login in `tool-token.json` (what *Connect a tool* writes for stdio clients); also an optional home for the token a `.mcp.json` can reference as `${TAU_MCP_TOKEN}` instead of embedding it. |
