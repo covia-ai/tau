@@ -65,6 +65,11 @@ the design; the docs say how things are, this file says what changed. Add to
 - Cancelling a browser sign-in after the browser came back keeps nothing:
   before, the tokens were still stored and kept fresh with no server added
   ([CONNECTIONS.md](docs/CONNECTIONS.md#signing-in)).
+- Cancelling *Sign in again* after the browser came back no longer revokes
+  the new tokens, which at some providers ended the connection that still
+  worked: they are dropped and the earlier connection is kept. A cancelled
+  first sign-in still revokes them
+  ([CONNECTIONS.md](docs/CONNECTIONS.md#signing-in)).
 - An MCP server or sign-in server that sends its headers and then never
   finishes its answer no longer holds *Add*, *Test*, *Replace token*, a
   token renewal or *Sign out* for ever: the whole answer must come in time
@@ -134,6 +139,10 @@ the design; the docs say how things are, this file says what changed. Add to
   opening tags that never close (megabytes of `<svg `) no longer holds a
   processor for minutes after it was read; a normal page reads exactly as
   before (`WebPages`; [SKILLS.md](docs/SKILLS.md#reading-the-web)).
+- A web card's wait can be set for one gateway (`WebGateway.approvalWait`),
+  with the change gate's wait still the default, so `WebGatewayTest`'s steps
+  meant to go unanswered give up at once and the class runs in about 5
+  seconds rather than 19 ([SKILLS.md](docs/SKILLS.md#reading-the-web)).
 
 ### Privacy
 

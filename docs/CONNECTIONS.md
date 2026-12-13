@@ -217,9 +217,14 @@ Unrestricted, as it refuses to add a server with a token.
    agents reach it only through Tau's own two operations. No agent is
    granted its token, its address or anything sign-in keeps.
    Cancelling before Tau keeps the tokens keeps nothing: the code is not
-   traded, or when it already was, what came back is revoked at the
-   provider where it can be. Once the tokens are kept it is too late to
-   cancel, and the servers are added.
+   traded, or when it already was, what came back is dropped. On a first
+   sign-in it is also revoked at the provider where it can be. Signing in
+   again, it is dropped without being revoked, and the earlier connection
+   stays as it was: at a provider where one revoke ends the whole grant,
+   revoking the new tokens could cut off the old ones that still work. This
+   is the same rule as a first sign-in where no server could be added (below).
+   Once the tokens are kept it is too late to cancel, and the servers are
+   added.
    Every answer from the sign-in server, headers and body, has to come
    within 15 seconds, so a token endpoint that stalls can't hold a
    renewal, or *Sign out* waiting behind it, for ever.

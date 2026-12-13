@@ -293,7 +293,7 @@ class SignInFlowTest {
 	}
 
 	@Test
-	void cancellingWhileTheCodeIsTradedRevokesWhatCameBackAndKeepsNothing() throws Exception {
+	void cancellingAFirstSignInWhileTheCodeIsTradedRevokesWhatCameBackAndKeepsNothing() throws Exception {
 		AtomicReference<SignIn.Attempt> attempt = new AtomicReference<>();
 		CompletableFuture<Void> started = new CompletableFuture<>();
 		stub.onToken = () -> {
@@ -310,6 +310,31 @@ class SignInFlowTest {
 		assertTrue(scheduler.tasks.isEmpty(), "no refresh scheduled");
 		assertEquals(1, stub.revoked.size(), "the refresh token that came back is revoked at the provider");
 		assertTrue(stub.revoked.get(0).startsWith("stubrefresh"));
+	}
+
+	@Test
+	void cancellingASignInAgainWhileTheCodeIsTradedRevokesNothingAndKeepsTheConnection() throws Exception {
+		signedIn();
+		String bearer = secrets.get("MCP_STUB"), sealed = secrets.get("OAUTH_STUB");
+		int scheduled = (int) scheduler.tasks.stream().filter(t -> !t.cancelled()[0]).count();
+		AtomicReference<SignIn.Attempt> attempt = new AtomicReference<>();
+		CompletableFuture<Void> started = new CompletableFuture<>();
+		stub.onToken = () -> {
+			started.join();
+			attempt.get().cancel();
+		};
+		SignIn.Attempt a = signIn.start(request(), null);
+		attempt.set(a);
+		started.complete(null);
+		assertEquals(Failure.CANCELLED, failure(a.result()));
+		a.finished().get(10, TimeUnit.SECONDS);
+		assertEquals(2, stub.tokenRequests.size(), "the second code was traded");
+		// At a provider where one revoke ends the whole grant, revoking the new tokens could end the old ones too.
+		assertTrue(stub.revoked.isEmpty(), "nothing revoked: " + stub.revoked);
+		assertEquals(bearer, secrets.get("MCP_STUB"), "the working bearer is kept");
+		assertEquals(sealed, secrets.get("OAUTH_STUB"), "the sealed sign-in is kept");
+		assertEquals(SignIn.State.CONNECTED, signIn.status("stub").state());
+		assertEquals(scheduled, scheduler.tasks.stream().filter(t -> !t.cancelled()[0]).count(), "its renewal still scheduled");
 	}
 
 	@Test

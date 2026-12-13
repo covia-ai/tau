@@ -264,7 +264,9 @@ this chat** (for a page) and **Block**. Allow once covers that one request;
 Allow this site adds the site to the chat until the chat is closed or Tau
 restarts; a blocked request stays blocked in that chat. Only *Block*
 blocks: a card closed without an answer (declined, withdrawn, expired)
-records nothing, and the same request made again raises a new card. An answer given after
+records nothing, and the same request made again raises a new card. The
+agent's call waits on the card as long as the change gate waits
+(`ChangeGate.waitMillis`), then stops waiting. An answer given after
 the agent's call has stopped waiting is kept at once: *Allow this site*
 adds the site and lets the address the card was about through once when
 the agent tries it again, even a long or encoded one, *Block* blocks the request, and *Allow once* stays for the

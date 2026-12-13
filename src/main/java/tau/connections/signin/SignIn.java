@@ -371,8 +371,10 @@ public final class SignIn implements AutoCloseable {
 			String resource = req.sendResource() ? as.resource() : null;
 			OAuthClient.TokenSet t = oauth.exchange(as.tokenEndpoint(), client, code, pkce.verifier(), redirect, resource);
 			if (!attempt.keep()) {
-				// Cancelled while the code was traded: nothing is kept, and what came back is given up at the provider.
-				if (as.revocationEndpoint() != null) {
+				// Cancelled while the code was traded: nothing is kept. On a first sign-in what came back is given up
+				// at the provider; signing in again, it is only dropped, since at a provider where one revoke ends the
+				// whole grant it could take the connection that still works with it (as SignedInServers' clean-up).
+				if (before == null && as.revocationEndpoint() != null) {
 					if (t.refresh() != null) oauth.revoke(as.revocationEndpoint(), client, t.refresh(), "refresh_token");
 					else oauth.revoke(as.revocationEndpoint(), client, t.access(), "access_token");
 				}
