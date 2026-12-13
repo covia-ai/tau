@@ -303,7 +303,9 @@ workflow_rules() { # workflow file, then the scripts it runs
 		echo "a password is an argument of a command"; problems=1
 	fi
 	for job in macos windows; do
-		job_lines "$wf" | awk -F'\t' -v j="$job" '$1 == j { print $2 }' | grep -q 'A release tag is signed' \
+		# Read whole, then matched: grep -q would stop reading early, and the
+		# broken pipe fails the pipeline under pipefail.
+		[[ "$(job_lines "$wf" | awk -F'\t' -v j="$job" '$1 == j { print $2 }')" == *'A release tag is signed'* ]] \
 			|| { echo "job $job does not stop a release tag without credentials"; problems=1; }
 	done
 	return "$problems"

@@ -46,7 +46,8 @@ if [[ "${2:-}" == --add-to-search-list ]]; then
 	security list-keychains -d user -s "$keychain" "${existing[@]}"
 fi
 
-if ! security find-identity -p codesigning "$keychain" | grep -qF -- "$MACOS_SIGNING_IDENTITY"; then
+identities="$(security find-identity -p codesigning "$keychain")"
+if ! grep -qF -- "$MACOS_SIGNING_IDENTITY" <<< "$identities"; then
 	echo "::error::The certificate holds no code-signing identity named by MACOS_SIGNING_IDENTITY" >&2
 	exit 1
 fi
