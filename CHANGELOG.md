@@ -58,6 +58,11 @@ the design; the docs say how things are, this file says what changed. Add to
 - Cancelling a browser sign-in after the browser came back keeps nothing:
   before, the tokens were still stored and kept fresh with no server added
   ([CONNECTIONS.md](docs/CONNECTIONS.md#signing-in)).
+- Cancelling *Sign in again* after the browser came back no longer revokes
+  the new tokens, which at some providers ended the connection that still
+  worked: they are dropped and the earlier connection is kept. A cancelled
+  first sign-in still revokes them
+  ([CONNECTIONS.md](docs/CONNECTIONS.md#signing-in)).
 - An MCP server or sign-in server that sends its headers and then never
   finishes its answer no longer holds *Add*, *Test*, *Replace token*, a
   token renewal or *Sign out* for ever: the whole answer must come in time
