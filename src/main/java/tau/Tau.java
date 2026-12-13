@@ -3747,6 +3747,8 @@ public final class Tau {
 				}
 			};
 			planState = new tau.plan.PlanState(settings, client, keys, cache);
+			// The plan key is replaced every day, so a copy taken off this computer soon stops working.
+			planState.startRotating();
 			// Work that runs without the owner hears about a plan refusal once a day (docs/INBOX.md).
 			tau.plan.PlanState st = planState;
 			planNotices = new tau.plan.PlanNotices(v.engine(), () -> userDid, st::status,

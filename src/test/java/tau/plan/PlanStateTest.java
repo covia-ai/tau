@@ -187,15 +187,17 @@ class PlanStateTest {
 	}
 
 	@Test
-	void aRotatedKeyThatCouldNotBeKeptAsksToLinkAgain() throws Exception {
+	void aRotatedKeyThatCouldNotBeKeptLeavesTheOldOneInUse() throws Exception {
 		try (PlanStub stub = new PlanStub()) {
 			stub.answer("/v1/key/rotate", 200, "{\"planKey\":\"tpk_fresh\"}");
 			PlanStub.Memory mem = linkedMemory();
+			String old = mem.key;
 			mem.refuseStore = true;
 			PlanState st = state(stub, true, mem);
-			PlanClient.Failure f = assertThrows(PlanClient.Failure.class, st::rotate);
-			assertFalse(f.unreachable(), "the service was reached and has already retired the old key");
-			assertEquals(PlanState.Phase.RELINK, st.phase());
+			assertThrows(IllegalStateException.class, st::rotate);
+			// The service keeps the old key working for a few minutes: still linked, tried again at the next check.
+			assertEquals(old, mem.key);
+			assertEquals(PlanState.Phase.LINKED, st.phase());
 		}
 	}
 

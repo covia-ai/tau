@@ -451,6 +451,16 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   takes one answer with the right state and Host, and closes. *Sign out*
   revokes at the provider and deletes both.
 
+- The paid plan's key (`TAU_PLAN_KEY`, in the owner's secret store) is
+  replaced every day, so a copy taken off the computer stops working within
+  a day of being taken, once the plan service's few minutes of overlap end.
+  A rotation needs both the key and a call signed with the Home's venue key,
+  so whoever holds only a copy of the key cannot rotate it away; the service
+  refuses a key presented by another identity and flags the account. A
+  rotation that fails part way never leaves the computer without a working
+  key: the old key works through the overlap, and after it Tau restores the
+  plan with a signed call ([CONFIGURATION.md](CONFIGURATION.md#plan)).
+
 - Where Tau itself sends one of the owner's secrets (its MCP servers
   operations and their Test, web search through the owner's provider,
   Moltbook), it removes that secret from the reply before an agent sees it

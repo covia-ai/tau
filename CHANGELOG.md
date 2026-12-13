@@ -184,6 +184,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Security
 
+- With the paid plan on, the plan key is replaced every day, so a copy taken off the computer stops working within a day. A rotation that fails part way keeps the old key in use and tries again, and one whose old key has already stopped restores the plan, so a rotation never asks you to link again; Rotate now works the same way (CONFIGURATION.md, SECURITY.md).
 - The paid plan's `url` must be https, or plain http to this computer for a local plan service; any other http url leaves the plan off, so its signed calls and key never travel in the clear (CONFIGURATION.md).
 - No Unrestricted agent while anything is connected, and no connection while
   an Unrestricted agent exists (`UnrestrictedGuard`).

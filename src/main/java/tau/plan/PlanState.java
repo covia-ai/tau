@@ -1,5 +1,7 @@
 package tau.plan;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -15,6 +17,13 @@ import java.util.concurrent.TimeUnit;
  * opens at once and offline. The cache is never trusted: every limit is the
  * service's, and a cache that says linked with no key behind it shows the
  * relink state. With the plan off, or nothing linked, this makes no calls.
+ * <p>
+ * The key is replaced every day ({@link #rotateIfDue}), so a copy taken off
+ * this computer stops working within a day. A rotation never strands the
+ * computer: the service keeps the old key working for a few minutes after it
+ * hands over the new one, and a key that stopped before a new one was kept is
+ * replaced by restoring, which the Home's signature alone allows
+ * (docs/SECURITY.md, "Runtime secret handling").
  */
 public final class PlanState {
 
@@ -29,6 +38,15 @@ public final class PlanState {
 
 	static final String CACHE_LINKED = "plan.linked";
 	static final String CACHE_STATUS = "plan.status";
+	/** When the key was last replaced (an ISO instant), so a rotation is due a day later across restarts. */
+	static final String CACHE_ROTATED = "plan.keyRotated";
+	/** "true" from asking for a new key until one is stored here: the key here may be about to stop. */
+	static final String CACHE_ROTATING = "plan.keyRotating";
+
+	/** How long a plan key lasts before Tau replaces it. */
+	public static final Duration ROTATE_EVERY = Duration.ofHours(24);
+	/** How often Tau looks whether a rotation is due, or one is still to finish. */
+	static final Duration CHECK_EVERY = Duration.ofHours(1);
 
 	/** What the screen shows. */
 	public enum Phase {
@@ -62,6 +80,9 @@ public final class PlanState {
 	private final PlanClient client;
 	private final Keys keys;
 	private final Cache cache;
+	private final Clock clock;
+	/** Held for a whole rotation, so the daily one and Rotate now never cross. */
+	private final Object rotation = new Object();
 	private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
 	private volatile Phase phase;
@@ -71,8 +92,15 @@ public final class PlanState {
 	private volatile String notice;
 	private ScheduledExecutorService poller;
 	private ScheduledFuture<?> polling;
+	private ScheduledFuture<?> rotating;
 
 	public PlanState(PlanSettings settings, PlanClient client, Keys keys, Cache cache) {
+		this(settings, client, keys, cache, Clock.systemUTC());
+	}
+
+	/** With a clock of its own: for tests. */
+	PlanState(PlanSettings settings, PlanClient client, Keys keys, Cache cache, Clock clock) {
+		this.clock = clock;
 		this.settings = settings;
 		this.client = client;
 		this.keys = keys;
@@ -146,8 +174,43 @@ public final class PlanState {
 		try {
 			accept(client.status(key));
 		} catch (PlanClient.Failure f) {
-			failed(f);
+			String now = recovered(key, f);
+			if (now == null) {
+				failed(f);
+				return;
+			}
+			try {
+				accept(client.status(now));
+			} catch (PlanClient.Failure again) {
+				failed(again);
+			}
 		}
+	}
+
+	/**
+	 * A key to try again with when {@code f} refused {@code sent}: the one a
+	 * rotation stored meanwhile, or, while a rotation is unfinished (its new
+	 * key never kept, the old one past its overlap), a restored one. Null when
+	 * the refusal stands.
+	 */
+	private String recovered(String sent, PlanClient.Failure f) {
+		if (!keyRefused(f)) return null;
+		synchronized (rotation) {
+			String now = keys.read();
+			if (now != null && !now.equals(sent)) return now;
+			if (!"true".equals(cache.get(CACHE_ROTATING))) return null;
+			try {
+				restore();
+			} catch (PlanClient.Failure | RuntimeException e) {
+				return null;
+			}
+			now = keys.read();
+			return (now == null || now.equals(sent)) ? null : now;
+		}
+	}
+
+	private static boolean keyRefused(PlanClient.Failure f) {
+		return f.status == 401 && PlanRefusal.KEY_INVALID.equals(f.code);
 	}
 
 	/** Starts a sign-up: returns the page to open in the browser. */
@@ -234,6 +297,15 @@ public final class PlanState {
 	/** Checks the open sign-up every three seconds for up to fifteen minutes, then stops waiting. */
 	public synchronized void pollLink() {
 		stopPolling();
+		Instant until = Instant.now().plusSeconds(15 * 60);
+		polling = scheduler().scheduleWithFixedDelay(() -> {
+			if (pollOnce()) stopPolling();
+			else if (Instant.now().isAfter(until)) stopWaiting();
+		}, 3, 3, TimeUnit.SECONDS);
+	}
+
+	/** The one thread the sign-up poll and the rotation check run on. */
+	private synchronized ScheduledExecutorService scheduler() {
 		if (poller == null) {
 			poller = Executors.newSingleThreadScheduledExecutor(r -> {
 				Thread t = new Thread(r, "plan-link");
@@ -241,11 +313,7 @@ public final class PlanState {
 				return t;
 			});
 		}
-		Instant until = Instant.now().plusSeconds(15 * 60);
-		polling = poller.scheduleWithFixedDelay(() -> {
-			if (pollOnce()) stopPolling();
-			else if (Instant.now().isAfter(until)) stopWaiting();
-		}, 3, 3, TimeUnit.SECONDS);
+		return poller;
 	}
 
 	public synchronized void stopPolling() {
@@ -279,6 +347,7 @@ public final class PlanState {
 			keys.delete();
 			cache.set(CACHE_LINKED, "false");
 			cache.set(CACHE_STATUS, "");
+			cache.set(CACHE_ROTATING, "false");
 			status = null;
 			phase = Phase.FREE;
 			changed();
@@ -300,16 +369,109 @@ public final class PlanState {
 		return (k == null || k.length() < 8) ? null : "tpk_…" + k.substring(k.length() - 4);
 	}
 
-	/** Replaces the plan key with a fresh one; the old one stops at once. */
+	/**
+	 * Replaces the plan key now (Rotate now). The old key keeps working for a
+	 * few minutes, so a rotation that fails part way leaves this computer
+	 * linked. Throws {@link IllegalStateException} when the new key could not
+	 * be stored here.
+	 */
 	public void rotate() throws PlanClient.Failure {
-		withKey(k -> {
-			String fresh = client.rotate(k);
-			// The service has already retired the old key: this computer needs linking again.
-			if (fresh == null || !keys.store(fresh)) {
-				throw new PlanClient.Failure(401, PlanRefusal.KEY_INVALID, "Could not keep the new key");
+		requireEnabled();
+		if (phase != Phase.LINKED) throw new IllegalStateException("No plan linked");
+		rotateKey(true);
+	}
+
+	/**
+	 * Replaces the plan key when the last one is a day old, or when a rotation
+	 * never kept its key. True when a new key was kept.
+	 * No call at all while the plan is off or nothing is linked; a failure
+	 * keeps the key in use and is tried again at the next check.
+	 */
+	public boolean rotateIfDue() {
+		if (!enabled() || phase != Phase.LINKED) return false;
+		try {
+			return rotateKey(false);
+		} catch (PlanClient.Failure | RuntimeException e) {
+			return false;
+		}
+	}
+
+	/** Checks for a due rotation every hour, starting a minute from now, until {@link #stopRotating}. */
+	public synchronized void startRotating() {
+		if (rotating != null || !enabled()) return;
+		rotating = scheduler().scheduleWithFixedDelay(this::rotateIfDue, 60, CHECK_EVERY.toSeconds(), TimeUnit.SECONDS);
+	}
+
+	public synchronized void stopRotating() {
+		if (rotating != null) rotating.cancel(false);
+		rotating = null;
+	}
+
+	private boolean rotateKey(boolean force) throws PlanClient.Failure {
+		synchronized (rotation) {
+			if (!enabled() || phase != Phase.LINKED) return false;
+			String key = keys.read();
+			if (key == null) {
+				relink();
+				return false;
 			}
+			// A rotation that never kept its key is tried again at once, a day old or not.
+			boolean unfinished = "true".equals(cache.get(CACHE_ROTATING));
+			if (!force && !unfinished && !due()) return false;
+			cache.set(CACHE_ROTATING, "true");
+			String fresh;
+			try {
+				fresh = askForKey(key);
+			} catch (PlanClient.Failure f) {
+				if (!keyRefused(f)) {
+					failed(f);
+					throw f;
+				}
+				// The key here stopped before a new one was kept (its overlap passed): restoring links afresh.
+				try {
+					restore();
+				} catch (PlanClient.Failure g) {
+					failed(g);
+					if (g.status == 404) relink();
+					throw g;
+				}
+				return phase == Phase.LINKED;
+			}
+			if (fresh == null || fresh.isBlank()) throw new IllegalStateException("The plan service gave no key");
+			if (!keys.store(fresh)) {
+				// The old key keeps working for a few minutes; the next check rotates again or restores.
+				throw new IllegalStateException("Could not keep the new plan key");
+			}
+			cache.set(CACHE_ROTATED, clock.instant().toString());
+			cache.set(CACHE_ROTATING, "false");
 			changed();
-		});
+			return true;
+		}
+	}
+
+	/**
+	 * A new key for {@code key}. An answer that never arrived is asked for again
+	 * once, at once, with the same key: the service then drops the key it gave
+	 * in the lost answer, and the one here keeps its overlap.
+	 */
+	private String askForKey(String key) throws PlanClient.Failure {
+		try {
+			return client.rotate(key);
+		} catch (PlanClient.Failure f) {
+			if (!f.unreachable()) throw f;
+			return client.rotate(key);
+		}
+	}
+
+	/** Whether the key is a day old, or its age was never recorded (a key linked before rotation began). */
+	private boolean due() {
+		String at = cache.get(CACHE_ROTATED);
+		if (at == null || at.isBlank()) return true;
+		try {
+			return !clock.instant().isBefore(Instant.parse(at).plus(ROTATE_EVERY));
+		} catch (RuntimeException e) {
+			return true;
+		}
 	}
 
 	/** The payment provider's billing page for card, invoices, and cancelling. */
@@ -338,8 +500,17 @@ public final class PlanState {
 		try {
 			call.run(key);
 		} catch (PlanClient.Failure f) {
-			failed(f);
-			throw f;
+			String now = recovered(key, f);
+			if (now == null) {
+				failed(f);
+				throw f;
+			}
+			try {
+				call.run(now);
+			} catch (PlanClient.Failure again) {
+				failed(again);
+				throw again;
+			}
 		}
 	}
 
@@ -354,6 +525,9 @@ public final class PlanState {
 		waiting = null;
 		notice = null;
 		cache.set(CACHE_LINKED, "true");
+		// A key just handed over is a fresh one: the next rotation is a day from now.
+		cache.set(CACHE_ROTATED, clock.instant().toString());
+		cache.set(CACHE_ROTATING, "false");
 		phase = Phase.LINKED;
 		if (plan != null) accept(plan);
 		else changed();
