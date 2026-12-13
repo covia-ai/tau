@@ -1745,6 +1745,10 @@ public final class ChatPanel extends JPanel {
 			return false;
 		}
 
+		/** A card has just been shown in the chat. */
+		default void shown() {
+		}
+
 		/** Runs {@code r} once, when the status next comes back from the service. */
 		default void onRefreshed(Runnable r) {
 		}
@@ -1780,6 +1784,7 @@ public final class ChatPanel extends JPanel {
 		tau.plan.PlanRefusal card = planCard(code, cards.status());
 		if (card == null) return false;
 		JPanel box = appendPlanCard(card, cards);
+		cards.shown();
 		// The status read with the card may be stale: draw it again from the refreshed one.
 		cards.onRefreshed(() -> SwingUtilities.invokeLater(() -> {
 			if (Boolean.TRUE.equals(box.getClientProperty("plan-settled"))) return;

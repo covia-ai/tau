@@ -28,6 +28,20 @@ id in two inboxes stays two requests. Reading an account that does not exist
 yet reads as absent and creates nothing, and a deleted account clears only its
 own part of the list.
 
+### The plan's daily note
+
+With the paid plan on, work that runs without the owner (a scheduled task,
+or an agent working on its own) may be refused by the plan with nobody
+there to see the chat's card. `PlanNotices` follows every job's change
+(`JobManager`'s update listener); on the first failed job of a UTC day that
+is the owner's or one of their agents' (`<owner>:g:<id>`) and carries a
+plan refusal, it raises one note in the owner's Inbox, titled "Scheduled
+tasks stopped", in the chat card's words with **Got it**, and one
+notification. A refusal the chat showed as a card within half a minute
+leaves no note, and the venue's own helpers never do. The day is held in
+memory, so a restart may note the same day again; the note expires after a
+day ([CONFIGURATION.md](CONFIGURATION.md#plan)).
+
 ## Observing
 
 `ui/inbox/InboxBinding` observes the source through the

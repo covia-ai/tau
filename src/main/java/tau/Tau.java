@@ -3682,6 +3682,12 @@ public final class Tau {
 	// ------------------------------------------------------------------
 
 	private volatile tau.plan.PlanState planState;
+	private volatile tau.plan.PlanNotices planNotices;
+
+	/** The plan's daily note for work that runs without the owner, or null while there is no plan. */
+	public tau.plan.PlanNotices planNotices() {
+		return planNotices;
+	}
 
 	/**
 	 * This Home's plan, or null while the plan is off or the Home is locked.
@@ -3739,6 +3745,11 @@ public final class Tau {
 				}
 			};
 			planState = new tau.plan.PlanState(settings, client, keys, cache);
+			// Work that runs without the owner hears about a plan refusal once a day (docs/INBOX.md).
+			tau.plan.PlanState st = planState;
+			planNotices = new tau.plan.PlanNotices(v.engine(), () -> userDid, st::status,
+				text -> SwingUtilities.invokeLater(() -> notifyRoom(text)));
+			v.engine().jobs().addJobUpdateListener(planNotices::updated);
 			return planState;
 		}
 	}

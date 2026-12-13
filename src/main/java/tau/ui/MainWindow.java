@@ -1525,6 +1525,12 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void shown() {
+				tau.plan.PlanNotices n = app.planNotices();
+				if (n != null) n.shownInChat();
+			}
+
+			@Override
 			public void onRefreshed(Runnable r) {
 				java.util.concurrent.atomic.AtomicBoolean ran = new java.util.concurrent.atomic.AtomicBoolean();
 				Runnable[] once = new Runnable[1];
