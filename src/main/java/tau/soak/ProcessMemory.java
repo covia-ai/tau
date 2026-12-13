@@ -70,13 +70,14 @@ public final class ProcessMemory {
 	}
 
 	private static String run(List<String> command) throws IOException, InterruptedException {
+		// The answer is one short line, well inside the pipe's buffer, so waiting first
+		// cannot block the command, and a command that hangs cannot hold the sampler.
 		Process p = new ProcessBuilder(command).redirectErrorStream(true).start();
 		p.getOutputStream().close();
-		byte[] out = p.getInputStream().readAllBytes();
 		if (!p.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
 			p.destroyForcibly();
 			return "";
 		}
-		return new String(out, StandardCharsets.UTF_8);
+		return new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
 	}
 }

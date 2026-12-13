@@ -45,7 +45,7 @@ hand-edited file and its comments stay intact.
 | `~/.tau/run/` | The copy of the jar a relaunch started from another build ([LAUNCH.md](LAUNCH.md#relaunch)); earlier copies go at the next relaunch. |
 | `~/.tau/character/` | Optional: the τ character's art pack, put there by Settings → Theme → Add character pack… and used when nothing else names one ([CHARACTER.md](CHARACTER.md)). Deleting it brings the τ glyph back. |
 | `~/.tau/cache/speech/` | The speech models and engine libraries [voice typing](#voice-typing) and [reading aloud](#reading-replies-aloud) download once you agree; safe to delete. |
-| `<data folder>/soak/` | Only where [`soak`](#soak) is on: the soak's samples, events, daily summaries and report ([LAUNCH.md](LAUNCH.md#soak-recording)); safe to delete. |
+| `<data folder>/soak/` | Only where [`soak`](#soak) is on: the soak's samples, events, daily summaries, and report ([LAUNCH.md](LAUNCH.md#soak-recording)); safe to delete. |
 
 A folder given to `--self-test` holds a data directory of its own, with
 `.tau-self-test` marking it as the self-test's and `self-test-report.txt`
@@ -155,7 +155,7 @@ Builds from before the rename kept their data in `~/.brightside`
 (`%USERPROFILE%\.brightside` on Windows). Tau reads only `~/.tau`, never the old
 folder, and moves nothing by itself: opened on a computer with only the old
 folder, it starts first-run setup with a new identity and leaves the old folder
-alone. To keep the old identity, chats, memory, skills and keys, move the
+alone. To keep the old identity, chats, memory, skills, and keys, move the
 folder before the first open:
 
 1. **Quit the old build completely**, with Quit rather than closing to the
@@ -204,8 +204,8 @@ Remove the copy once Tau has run well for a while.
 
 To try the new build on the old folder without moving it, pass its
 configuration file instead, as [above](#selecting-an-existing-installation):
-`tau ~/.brightside/config.json`. Every plain launch still opens `~/.tau`, so this
-suits a trial, not everyday use.
+`tau ~/.brightside/config.json`. Every plain launch still opens `~/.tau`, so
+use this only for a trial.
 
 ## The file
 

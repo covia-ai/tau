@@ -82,6 +82,15 @@ public final class StallWatch {
 	/** The event thread ran the ping at {@code now}. */
 	public synchronized List<Event> answered(long now) {
 		if (pingSent < 0) return List.of();
+		if (lastTick >= 0 && now - lastTick >= pauseMillis) {
+			// Answered on waking, before the watchdog's first tick: the wait was the
+			// whole process's, not the event thread's. A freeze already under way
+			// ended no later than the last tick before the pause.
+			Event ended = freezeReported ? new FreezeEnded(pingSent, Math.max(0, lastTick - pingSent)) : null;
+			pingSent = -1;
+			freezeReported = false;
+			return (ended != null) ? List.of(ended) : List.of();
+		}
 		long latency = Math.max(0, now - pingSent);
 		maxLatency = Math.max(maxLatency, latency);
 		Event ended = freezeReported ? new FreezeEnded(pingSent, latency) : null;

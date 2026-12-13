@@ -94,6 +94,35 @@ class SoakRecorderTest {
 	}
 
 	@Test
+	void aFreezeSoonAfterAWakeSaysSo() throws IOException {
+		try (SoakRecorder r = recorder()) {
+			r.watchTick();
+			clock.addAndGet(600_000); // asleep for ten minutes
+			for (int i = 0; i < 12; i++) {
+				r.watchTick();
+				clock.addAndGet(250);
+			}
+			Entry freeze = SoakLog.open(home).events().stream().filter(e -> e.kind().equals(SoakLog.FREEZE))
+				.findFirst().orElseThrow();
+			assertTrue(freeze.detail().contains(SoakRecorder.AFTER_WAKE), freeze.detail());
+		}
+	}
+
+	@Test
+	void startingTapsTheLog() throws IOException {
+		SoakRecorder r = SoakRecorder.start(home, closedPort());
+		try {
+			String mark = "soak tap check " + System.nanoTime();
+			org.slf4j.LoggerFactory.getLogger("tau.soak.TapCheck").error(mark);
+			assertTrue(SoakLog.open(home).events().stream().anyMatch(e -> e.kind().equals(SoakLog.ERROR)
+				&& e.detail().equals("tau.soak.TapCheck: " + mark)), "the running app's log reaches the soak");
+		} finally {
+			r.close();
+		}
+		assertEquals(SoakLog.STOP, SoakLog.open(home).events().getLast().kind());
+	}
+
+	@Test
 	void theLogIsReadForErrorsRepairsAndForks() {
 		assertEquals(SoakLog.ERROR, SoakRecorder.classify(Level.ERROR, "anything at all"));
 		assertNull(SoakRecorder.classify(Level.WARN, "a warning of no interest"));

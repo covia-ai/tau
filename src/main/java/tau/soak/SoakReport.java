@@ -51,10 +51,31 @@ public final class SoakReport {
 	static final double MIN_COVERAGE = 0.5;
 	static final int OUTAGE_SAMPLES = 3;
 	static final Duration SLEEP = Duration.ofMinutes(1);
+	/** A run that has written nothing for this long, and left no stop line, is no longer recording. */
+	static final Duration STALE = Duration.ofMinutes(15);
 	private static final DateTimeFormatter KEPT_STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 	private static final String KEPT = "venue.etch.unclean-";
 
 	public enum Verdict { PASS, FAIL, INCOMPLETE }
+
+	/** One process's part of the soak, from its start line. */
+	private static final class Run {
+		final long pid;
+		Instant lastSeen;
+		boolean stopped;
+
+		Run(long pid, Instant started) {
+			this.pid = pid;
+			this.lastSeen = started;
+		}
+	}
+
+	private static Run latest(List<Run> runs, long pid) {
+		for (int i = runs.size() - 1; i >= 0; i--) {
+			if (runs.get(i).pid == pid) return runs.get(i);
+		}
+		return null;
+	}
 
 	private final Path home;
 	private final Instant now;
@@ -74,7 +95,7 @@ public final class SoakReport {
 		this.events = events;
 		Instant f = null, l = null;
 		for (Entry e : events) {
-			if (f == null && e.kind().equals(SoakLog.START)) f = e.utc();
+			if (e.kind().equals(SoakLog.START) && (f == null || e.utc().isBefore(f))) f = e.utc();
 			l = later(l, e.utc());
 		}
 		for (Sample s : samples) l = later(l, s.utc());
@@ -83,25 +104,41 @@ public final class SoakReport {
 		this.first = f;
 		this.last = l;
 
-		// Each start is a run; a run whose process left no stop line ended unexpectedly.
-		int ends = 0;
-		Entry open = null;
-		boolean stopped = false;
+		// Each start line opens a run of its process. A second launch on the same
+		// configuration, which steps aside or takes over, is a run of its own, so
+		// runs are told apart by process, never by order. A run ended unexpectedly
+		// when its process left no stop line and is gone, or has written nothing
+		// for longer than a sample's worth of slack (hung, or its number reused).
+		List<Run> runs = new ArrayList<>();
 		for (Entry e : events) {
 			if (e.kind().equals(SoakLog.START)) {
-				if (open != null && !stopped) ends++;
-				open = e;
-				stopped = false;
-			} else if (e.kind().equals(SoakLog.STOP) && open != null && e.pid() == open.pid()) {
-				stopped = true;
+				runs.add(new Run(e.pid(), e.utc()));
+			} else {
+				Run r = latest(runs, e.pid());
+				if (r != null) {
+					r.lastSeen = later(r.lastSeen, e.utc());
+					if (e.kind().equals(SoakLog.STOP)) r.stopped = true;
+				}
 			}
 		}
-		if (open != null && !stopped && !alive.test(open.pid())) ends++;
+		for (Sample smp : samples) {
+			Run r = latest(runs, smp.pid());
+			if (r != null) r.lastSeen = later(r.lastSeen, smp.utc());
+		}
+		int ends = 0;
+		Run running = null;
+		for (Run r : runs) {
+			if (r.stopped) continue;
+			boolean stale = Duration.between(r.lastSeen, now).compareTo(STALE) > 0;
+			if (!alive.test(r.pid) || stale) ends++;
+			else running = r;
+		}
 		this.unexpectedEnds = ends;
-		this.state = (open == null) ? "no start recorded"
-			: stopped ? "stopped cleanly (process " + open.pid() + ")"
-			: alive.test(open.pid()) ? "running (process " + open.pid() + ")"
-			: "ended without stopping (process " + open.pid() + ")";
+		Run lastRun = runs.isEmpty() ? null : runs.get(runs.size() - 1);
+		this.state = (running != null) ? "running (process " + running.pid + ")"
+			: (lastRun == null) ? "no start recorded"
+			: lastRun.stopped ? "stopped cleanly (process " + lastRun.pid + ")"
+			: "ended, or stopped recording, without its stop line (process " + lastRun.pid + ")";
 
 		this.repairs = (int) Math.max(count(SoakLog.REPAIR), keptSince(home, first));
 
@@ -180,9 +217,11 @@ public final class SoakReport {
 		return (first == null || last == null) ? Duration.ZERO : Duration.between(first, last);
 	}
 
+	/** The share of the covered minutes with a sample in which the venue answered: a soak sitting at setup covers nothing. */
 	private double coverage() {
 		long minutes = covered().toMinutes();
-		return (minutes <= 0) ? 0 : Math.min(1.0, (double) samples.size() * SoakRecorder.SAMPLE_SECONDS / 60 / minutes);
+		long up = samples.stream().filter(Sample::venue).count();
+		return (minutes <= 0) ? 0 : Math.min(1.0, (double) up * SoakRecorder.SAMPLE_SECONDS / 60 / minutes);
 	}
 
 	public Verdict verdict() {
@@ -204,9 +243,11 @@ public final class SoakReport {
 		bar(sb, "Freezes (the event thread unanswered for 2 s or more)", freezes());
 		bar(sb, "Store repairs", repairs);
 		bar(sb, "Forks (the venue's record changed by another writer)", forks());
-		bar(sb, "Times Tau ended without stopping", unexpectedEnds);
+		bar(sb, "Times Tau ended, or stopped recording, without its stop line", unexpectedEnds);
 		bar(sb, "Times the venue did not answer " + OUTAGE_SAMPLES + " samples running", outages);
-		sb.append(String.format(Locale.ROOT, "  %-58s %.1f of %d days, samples for %d%% of the minutes%s%n",
+		events.stream().filter(e -> e.kind().equals(SoakLog.FREEZE))
+			.forEach(e -> sb.append("    freeze at ").append(e.utc()).append(": ").append(e.detail()).append('\n'));
+		sb.append(String.format(Locale.ROOT, "  %-58s %.1f of %d days, the venue answering for %d%% of the minutes%s%n",
 			"Time covered", covered().toMinutes() / 1440.0, REQUIRED.toDays(), Math.round(coverage() * 100),
 			covered().compareTo(REQUIRED) < 0 || coverage() < MIN_COVERAGE ? "  NOT YET" : ""));
 

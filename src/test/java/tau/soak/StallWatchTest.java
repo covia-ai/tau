@@ -95,4 +95,13 @@ class StallWatchTest {
 		assertEquals(1, events.stream().filter(e -> e instanceof FreezeStarted).count());
 		assertFalse(watch.shouldPing(), "one ping out at a time");
 	}
+
+	@Test
+	void anAnswerAfterASleepBeforeTheWatchdogWakesIsNoLatency() {
+		tick();
+		now += 3_600_000; // the event thread runs the ping before the watchdog's first tick after waking
+		events.addAll(watch.answered(now));
+		assertTrue(events.isEmpty(), events.toString());
+		assertEquals(0, watch.takeMaxLatency(), "the hour asleep is not the event thread's");
+	}
 }

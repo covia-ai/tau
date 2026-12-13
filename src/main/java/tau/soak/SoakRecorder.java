@@ -56,6 +56,10 @@ public final class SoakRecorder implements AutoCloseable {
 	static final long PAUSE_MILLIS = 1_000;
 	/** Covia's words when a venue's record was changed by another writer (its {@code VenueState.FORKED}). */
 	static final String FORK_PHRASE = " was changed by another writer while it ran";
+	/** What a freeze's detail adds when it began soon after the process woke: a likely side effect of waking. */
+	static final String AFTER_WAKE = "after a sleep or pause";
+	/** How soon after waking a freeze is marked as such. */
+	static final long WAKE_WINDOW_MILLIS = 60_000;
 	private static final int DETAIL_LIMIT = 300;
 	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS")
 		.withZone(ZoneOffset.UTC);
@@ -69,6 +73,7 @@ public final class SoakRecorder implements AutoCloseable {
 	private final long pid = ProcessHandle.current().pid();
 	private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 	private LocalDate day;
+	private long lastWake = -1;
 	private boolean closed;
 	private ScheduledExecutorService threads;
 	private Tap tap;
@@ -161,11 +166,18 @@ public final class SoakRecorder implements AutoCloseable {
 
 	private void seen(StallWatch.Event e) {
 		switch (e) {
-			case StallWatch.Gap g -> record(SoakLog.GAP, Long.toString(g.to() - g.from()));
+			case StallWatch.Gap g -> {
+				lastWake = g.to();
+				record(SoakLog.GAP, Long.toString(g.to() - g.from()));
+			}
 			case StallWatch.FreezeStarted f -> {
 				String stack = writeStacks(f.since());
+				// Waking can stall the event thread for a moment; say so, and leave the judgement to a person.
+				long sinceWake = (lastWake >= 0) ? f.since() - lastWake : Long.MAX_VALUE;
+				String woke = (sinceWake >= 0 && sinceWake <= WAKE_WINDOW_MILLIS)
+					? "; began " + sinceWake / 1000 + " s " + AFTER_WAKE : "";
 				record(SoakLog.FREEZE, "the event thread has not answered for " + FREEZE_MILLIS / 1000
-					+ " s; every thread's stack is in " + stack);
+					+ " s" + woke + "; every thread's stack is in " + stack);
 			}
 			case StallWatch.FreezeEnded f -> record(SoakLog.FREEZE_END, Long.toString(f.millis()));
 		}

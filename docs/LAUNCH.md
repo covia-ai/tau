@@ -20,7 +20,7 @@ how it stops or restarts. Code: `Tau`, `Takeover`, `Relaunch`,
 - **The store is compacted only when asked**, at the start of the next
   launch, before the venue holds it.
 - **A soak records itself** when its configuration asks, and a report
-  command judges the recording against the bar: no freeze, no store repair.
+  command judges the recording against the bar: no freeze and no store repair.
 
 ## Startup
 
@@ -325,7 +325,7 @@ the recording. Nothing else needs installing on any system.
   folder: `samples.tsv`, one row a minute (heap in use, resident memory,
   threads, the size of the `venue.etch` files, whether the venue answers on
   loopback, and the longest the event thread took to answer), and
-  `events.tsv`, a row for each start and clean stop, freeze, sleep or pause,
+  `events.tsv`, a row for each start, clean stop, freeze, sleep or pause,
   store repair, fork, and logged error. After midnight UTC it writes
   `day-<date>.txt`, the day's summary.
 - **Freezes and sleeps.** A watchdog thread keeps one ping on the event
@@ -333,16 +333,20 @@ the recording. Nothing else needs installing on any system.
   the watchdog keeps time is a freeze, and every thread's stack is saved as
   `freeze-<stamp>.txt`. When the watchdog's own tick is late, the whole process
   stood still (the computer slept, or the system paused it): that is recorded
-  as a gap and never counted as a freeze. Both are judged by the wall clock,
-  since whether Java's monotonic clock runs during sleep differs between
-  systems.
+  as a gap and never counted as a freeze. A freeze that begins within a
+  minute of waking says so, since waking can stall the event thread for a
+  moment. Both are judged by the wall clock, since whether Java's monotonic
+  clock runs during sleep differs between systems.
 - **Repairs and forks.** A launch that finds the store not closed cleanly
   logs that it is repairing it, and the repair keeps the old file as
   `venue.etch.unclean-<stamp>`; either counts. A fork is Covia's error that
-  the venue's record was changed by another writer: the venue closes, and
-  inside Tau the process stays up, so the venue then stops answering too.
-- **Death.** A run with a start line and no stop line, whose process is gone,
-  ended without stopping: a crash, a kill or a power cut.
+  the venue's record was changed by another writer, and that error line alone
+  counts: the venue closes, while inside Tau the process stays up.
+- **Runs and deaths.** Each launch on the soak's configuration writes a start
+  line, and a launch that steps aside for, or takes over from, a running one
+  is a run of its own. A run without a stop line whose process is gone, or
+  that has written nothing for fifteen minutes, ended or stopped recording
+  without stopping: a crash, a kill, a hang, or a power cut.
 - **The report.** `tau --soak-report <data folder>` (the installed launcher,
   or `java -jar tau.jar`) reads the recording, writes `report.txt` and every
   day's summary beside it, prints the report and exits 0 for a pass, 1 for a
@@ -354,9 +358,9 @@ The report fails on any freeze, store repair, fork, run that ended without
 stopping, or three samples running in which the venue did not answer after
 it had first answered (setup and unlock wait for the owner first). It is
 incomplete, never a pass, until seven days are covered with samples for at
-least half of the minutes. Log errors, sleeps, and growth in memory, threads
-or store size are listed for a person to judge, and a large growth is marked
-REVIEW. Resident memory comes from `/proc` on Linux, `ps` on macOS and
+least half of the minutes in which the venue answered. Log errors, sleeps,
+and growth in memory, threads, or store size are listed for a person to judge,
+and a large growth is marked REVIEW. Resident memory comes from `/proc` on Linux, `ps` on macOS and
 `tasklist` on Windows, and is shown as unknown where the system does not say;
 heap and threads come from Java itself.
 

@@ -144,6 +144,58 @@ class SoakReportTest {
 	}
 
 	@Test
+	void aSecondLaunchThatStepsAsideIsNoDeath() throws IOException {
+		log.event(new Entry(START.plusSeconds(30), PID + 1, SoakLog.START, "Tau test"));
+		log.event(new Entry(START.plusSeconds(31), PID + 1, SoakLog.STOP, ""));
+		Instant last = quietRun(PID, START, Duration.ofDays(7));
+		SoakReport r = SoakReport.build(home, last.plusSeconds(30), pid -> pid == PID);
+		assertEquals(0, r.unexpectedEnds(), r.text());
+		assertEquals(Verdict.PASS, r.verdict());
+		assertTrue(r.text().contains("running (process " + PID + ")"), r.text());
+	}
+
+	@Test
+	void aTakeoverHandsOverCleanly() throws IOException {
+		Instant handover = quietRun(PID, START, Duration.ofDays(2));
+		log.event(new Entry(handover.plusSeconds(5), PID + 1, SoakLog.START, "Tau test"));
+		log.event(new Entry(handover.plusSeconds(10), PID, SoakLog.STOP, ""));
+		List<Sample> rows = new ArrayList<>();
+		for (long m = 1; m <= 5 * 1440 + 60; m++) {
+			rows.add(new Sample(handover.plusSeconds(10 + 60 * m), PID + 1, 1, 1, 1, 60, 1, true, 1));
+		}
+		log.samples(rows);
+		SoakReport r = SoakReport.build(home, rows.get(rows.size() - 1).utc().plusSeconds(30), pid -> pid == PID + 1);
+		assertEquals(0, r.unexpectedEnds(), r.text());
+		assertEquals(Verdict.PASS, r.verdict());
+	}
+
+	@Test
+	void aProcessThatStoppedRecordingWhileStillThereFails() throws IOException {
+		Instant last = quietRun(PID, START, Duration.ofDays(7));
+		SoakReport r = report(last.plus(Duration.ofHours(1)), true);
+		assertEquals(1, r.unexpectedEnds(), "an hour with no sample and no stop line: hung, or the number was reused");
+		assertEquals(Verdict.FAIL, r.verdict());
+	}
+
+	@Test
+	void aWakeJustBeforeTheReportIsNotStale() throws IOException {
+		Instant last = quietRun(PID, START, Duration.ofDays(7));
+		Instant woke = last.plus(Duration.ofHours(8));
+		log.event(new Entry(woke, PID, SoakLog.GAP, Long.toString(Duration.ofHours(8).toMillis())));
+		assertEquals(Verdict.PASS, report(woke.plusSeconds(20), true).verdict());
+	}
+
+	@Test
+	void aVenueThatNeverAnsweredIsIncomplete() throws IOException {
+		log.event(new Entry(START, PID, SoakLog.START, "Tau test"));
+		List<Sample> rows = new ArrayList<>();
+		for (long m = 1; m <= 7 * 1440 + 10; m++) rows.add(new Sample(START.plusSeconds(60 * m), PID, 1, 1, 1, 60, 1, false, 1));
+		log.samples(rows);
+		SoakReport r = report(rows.get(rows.size() - 1).utc().plusSeconds(30), true);
+		assertEquals(Verdict.INCOMPLETE, r.verdict(), "left at the setup wizard for a week is no soak: " + r.text());
+	}
+
+	@Test
 	void theVenueDownForThreeSamplesRunningFails() throws IOException {
 		Instant last = quietRun(PID, START, Duration.ofDays(7));
 		for (int i = 1; i <= 3; i++) {
