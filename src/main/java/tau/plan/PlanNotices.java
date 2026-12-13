@@ -45,6 +45,11 @@ public final class PlanNotices {
 	/** How long after a failure Tau waits for the chat to show its card. */
 	static final long DEFAULT_DELAY_MILLIS = 5_000;
 
+	/** The refusals that stop work until something changes; busy, a fault, or Covia's own account pass. */
+	static final java.util.Set<String> LASTING = java.util.Set.of(PlanRefusal.LIMIT, PlanRefusal.DAILY_LIMIT,
+		PlanRefusal.MODEL_NOT_INCLUDED, PlanRefusal.INACTIVE, PlanRefusal.PAUSED, PlanRefusal.STOPPED,
+		PlanRefusal.KEY_INVALID, PlanRefusal.NOT_LINKED);
+
 	private final Engine engine;
 	private final Supplier<String> owner;
 	private final Supplier<PlanStatus> status;
@@ -90,7 +95,7 @@ public final class PlanNotices {
 			return CompletableFuture.completedFuture(false);
 		}
 		String code = PlanRefusal.classify(job.getErrorMessage(), false);
-		if (code == null) return CompletableFuture.completedFuture(false);
+		if (code == null || !LASTING.contains(code)) return CompletableFuture.completedFuture(false);
 		Instant at = now.get();
 		return CompletableFuture.supplyAsync(() -> raise(did, code, at), later);
 	}

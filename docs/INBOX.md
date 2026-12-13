@@ -35,7 +35,9 @@ or an agent working on its own) may be refused by the plan with nobody
 there to see the chat's card. `PlanNotices` follows every job's change
 (`JobManager`'s update listener); on the first failed job of a UTC day that
 is the owner's or one of their agents' (`<owner>:g:<id>`) and carries a
-plan refusal, it raises one note in the owner's Inbox, titled "Scheduled
+plan refusal that lasts (a limit, a model not included, a plan paused,
+stopped or ended, or a missing or refused key; a busy service, a fault or
+a failure of Covia's own account passes and keeps the day's note), it raises one note in the owner's Inbox, titled "Scheduled
 tasks stopped", in the chat card's words with **Got it**, and one
 notification. A refusal the chat showed as a card within half a minute
 leaves no note, and the venue's own helpers never do. The day is held in

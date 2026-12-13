@@ -2663,6 +2663,8 @@ public final class Tau {
 		ClaudeCode.own(v, bound.did(), config.home());
 		renewToolToken(); // unlocked again: local tools need not wait for the hour
 		resumeSignIns(v);
+		// Unattended work hears a plan refusal even when no window ever opens.
+		planState();
 		return bound;
 	}
 

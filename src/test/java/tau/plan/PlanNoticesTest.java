@@ -83,8 +83,38 @@ class PlanNoticesTest {
 	void onlyThePlansFailuresOfTheOwnersOwnWorkCount() throws Exception {
 		Setup s = setup("plan-notices-other");
 		assertFalse(s.notices().failed(failed(s.did(), "HTTP 500 upstream")).get(10, TimeUnit.SECONDS));
+		for (String passing : new String[] { "(HTTP 429, plan_rate_limited: x)", "(HTTP 500, plan_unavailable: x)",
+			"(HTTP 503, plan_upstream_unavailable: x)" }) {
+			assertFalse(s.notices().failed(failed(s.did(), passing)).get(10, TimeUnit.SECONDS),
+				"a passing failure stops nothing and keeps the day's note: " + passing);
+		}
 		assertFalse(s.notices().failed(failed("did:key:z6MkSomeoneElse", REFUSED)).get(10, TimeUnit.SECONDS),
 			"the venue's own helpers are not the owner's tasks");
 		assertEquals(0, notes(shared.venue(), s.did()));
+	}
+
+	@Test
+	void aRealAgentTurnRefusedForWantOfThePlanKeyLeavesANote() throws Exception {
+		EmbeddedVenue venue = shared.venue();
+		Setup s = setup("plan-notices-agent");
+		java.util.concurrent.CompletableFuture<Boolean> raised = new java.util.concurrent.CompletableFuture<>();
+		java.util.function.Consumer<Job> listener = j -> {
+			if (covia.grid.Status.FAILED.equals(j.getStatus())) s.notices().failed(j).thenAccept(r -> {
+				if (r) raised.complete(true);
+			});
+		};
+		venue.engine().jobs().addJobUpdateListener(listener);
+		try {
+			tau.chat.ChatSession chat = new tau.chat.ChatSession(venue.clientAs(s.did()), new tau.AppConfig.Chat(
+				"plan-notices-agent", tau.AppConfig.DEFAULT_OPERATION, IncludedModels.OPERATION, "Echo the user."));
+			assertThrows(Exception.class, () -> chat.send("one"));
+			venue.clientAs(s.did()).run("v/ops/agent/update", Maps.of(Fields.AGENT_ID, "plan-notices-agent", Fields.CONFIG,
+				Maps.of("model", "anthropic/claude-haiku-5.5", "apiKey", IncludedModels.KEY_REF))).get(30, TimeUnit.SECONDS);
+			assertThrows(Exception.class, () -> chat.send("two"));
+			assertTrue(raised.get(30, TimeUnit.SECONDS), "a failed job of the owner's agent carried the plan's refusal");
+			assertEquals(1, notes(venue, s.did()));
+		} finally {
+			venue.engine().jobs().removeJobUpdateListener(listener);
+		}
 	}
 }
