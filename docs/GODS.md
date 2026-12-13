@@ -102,8 +102,10 @@ judgement, not for reconstructing facts the application can read directly.
 Each god has two narrow Tau operations for what caps do not cover.
 
 **Ask** (`brightside:ask-odin`, `brightside:alert-thor`,
-`brightside:ask-njord`, `brightside:ask-eir`, `brightside:ask-hermod`) is callable by any authenticated user of the venue,
-or their agents. It mints a short-lived, venue-rooted grant letting the
+`brightside:ask-njord`, `brightside:ask-eir`, `brightside:ask-hermod`) is callable by this Tau's owner
+(in person, through their agents, or through a token they made, which acts in
+their namespace) and by the venue itself, so a god can report to its overseer.
+Any other user of the venue is refused before anything is lent. It mints a short-lived, venue-rooted grant letting the
 acting principal make a request of the god. It preserves that principal and
 the request's route and token context. The request is at most 4000
 characters, with optional context of at most 8000; the bridge waits for
