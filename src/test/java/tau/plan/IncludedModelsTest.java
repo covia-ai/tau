@@ -18,6 +18,14 @@ class IncludedModelsTest {
 	private static final PlanSettings ON = new PlanSettings(true, "https://plan.example", PlanSettings.DEFAULT_SITE, "Plan");
 
 	@Test
+	void anAgentIsOnThePlanWhenItsRouteCarriesThePlanKey() {
+		AMap<AString, ACell> plain = Maps.of("llmOperation", "v/ops/langchain/openrouter", "model", "anthropic/claude-sonnet-5.5");
+		assertFalse(IncludedModels.onPlan(plain), "the owner's own OpenRouter key");
+		assertTrue(IncludedModels.onPlan(IncludedModels.apply(plain, "v/models/included/anthropic/claude-sonnet-5.5", ON)));
+		assertFalse(IncludedModels.onPlan(null));
+	}
+
+	@Test
 	void offLeavesEveryAgentConfigurationAsItWas() {
 		// Tests never turn the plan on globally: the default is off.
 		assertFalse(IncludedModels.settings().enabled());

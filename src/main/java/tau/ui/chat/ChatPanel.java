@@ -1744,6 +1744,15 @@ public final class ChatPanel extends JPanel {
 		default boolean includedInUse() {
 			return false;
 		}
+
+		/** Runs {@code r} once, when the status next comes back from the service. */
+		default void onRefreshed(Runnable r) {
+		}
+
+		/** Raises today's limit back to the default; completes true once the service has it. */
+		default java.util.concurrent.CompletionStage<Boolean> raiseToday() {
+			return java.util.concurrent.CompletableFuture.completedFuture(false);
+		}
 	}
 
 	private PlanCards planCards;
@@ -1766,12 +1775,22 @@ public final class ChatPanel extends JPanel {
 		for (Throwable t = failure; t != null && text.length() < 4000; t = t.getCause()) {
 			if (t.getMessage() != null) text.append(t.getMessage()).append('\n');
 		}
-		String code = tau.plan.PlanRefusal.codeIn(text.toString());
-		if (code == null && cards.includedInUse() && tau.plan.PlanRefusal.unreachable(text.toString())) {
-			code = tau.plan.PlanRefusal.UNREACHABLE;
-		}
+		String code = tau.plan.PlanRefusal.classify(text.toString(), cards.includedInUse());
 		if (code == null) return false;
-		tau.plan.PlanStatus s = cards.status();
+		tau.plan.PlanRefusal card = planCard(code, cards.status());
+		if (card == null) return false;
+		JPanel box = appendPlanCard(card, cards);
+		// The status read with the card may be stale: draw it again from the refreshed one.
+		cards.onRefreshed(() -> SwingUtilities.invokeLater(() -> {
+			if (Boolean.TRUE.equals(box.getClientProperty("plan-settled"))) return;
+			tau.plan.PlanRefusal again = planCard(code, cards.status());
+			if (again != null) fillPlanCard(box, again, cards);
+		}));
+		return true;
+	}
+
+	/** The card for {@code code}, drawn from the plan's status as it stands (null when not known). */
+	private static tau.plan.PlanRefusal planCard(String code, tau.plan.PlanStatus s) {
 		java.time.Instant resets = null;
 		String model = null;
 		if (s != null && s.lastRefusal() != null && code.equals(s.lastRefusal().code())) {
@@ -1782,19 +1801,34 @@ public final class ChatPanel extends JPanel {
 			resets = tau.plan.PlanRefusal.DAILY_LIMIT.equals(code) ? s.dayResetsAt() : s.resetsAt();
 		}
 		if (model != null) model = tau.plan.IncludedModels.label(tau.plan.IncludedModels.modelOp(model));
-		tau.plan.PlanRefusal card = tau.plan.PlanRefusal.of(code, model, resets, s == null ? null : s.pausedReason(),
+		tau.plan.PlanRefusal.Context c = tau.plan.PlanRefusal.Context.of(model, resets, s == null ? null : s.pausedReason(),
 			java.time.ZoneId.systemDefault());
-		if (card == null) return false;
-		appendPlanCard(card, cards);
-		return true;
+		if (s != null) c = c.dailyLimitPercent(s.dailyLimitPercent()).stopped(s.serviceStopped()).named(s.planName());
+		return tau.plan.PlanRefusal.of(code, c);
 	}
 
-	private void appendPlanCard(tau.plan.PlanRefusal card, PlanCards cards) {
+	private JPanel appendPlanCard(tau.plan.PlanRefusal card, PlanCards cards) {
 		hideEmptyState();
 		JPanel box = new JPanel();
 		box.setLayout(new javax.swing.BoxLayout(box, javax.swing.BoxLayout.Y_AXIS));
 		box.setOpaque(false);
 		box.setName("plan-refusal");
+		fillPlanCard(box, card, cards);
+		JPanel row = new JPanel(new BorderLayout());
+		row.setOpaque(false);
+		row.setBorder(BorderFactory.createEmptyBorder(6, 24, 6, 24));
+		row.add(box, BorderLayout.CENTER);
+		row.setAlignmentX(Component.LEFT_ALIGNMENT);
+		addNote(row);
+		column.revalidate();
+		scrollToBottom();
+		return box;
+	}
+
+	/** Draws {@code card} into {@code box}: the badge, its words, and its next steps. */
+	private void fillPlanCard(JPanel box, tau.plan.PlanRefusal card, PlanCards cards) {
+		box.removeAll();
+		box.putClientProperty("plan-code", card.code());
 		// A limit is the plan doing its job, not a fault: calm, never the error colour.
 		tau.ui.components.StatusBadge badge = new tau.ui.components.StatusBadge("Included models", "wallet",
 			tau.ui.components.Tone.REFUSED);
@@ -1808,21 +1842,36 @@ public final class ChatPanel extends JPanel {
 		actions.setAlignmentX(Component.LEFT_ALIGNMENT);
 		boolean first = true;
 		for (tau.plan.PlanRefusal.Action a : card.actions()) {
-			javax.swing.JButton b = first ? tau.ui.components.Buttons.secondary(a.label)
-				: tau.ui.components.Buttons.plain(a.label);
-			b.addActionListener(e -> cards.act(a));
+			javax.swing.JButton b = first ? tau.ui.components.Buttons.secondary(card.label(a))
+				: tau.ui.components.Buttons.plain(card.label(a));
+			b.setName("plan-action-" + a.name());
+			if (a == tau.plan.PlanRefusal.Action.RAISE_TODAY) b.addActionListener(e -> raiseToday(box, cards, b));
+			else b.addActionListener(e -> cards.act(a));
 			actions.add(b);
 			first = false;
 		}
 		box.add(actions);
-		JPanel row = new JPanel(new BorderLayout());
-		row.setOpaque(false);
-		row.setBorder(BorderFactory.createEmptyBorder(6, 24, 6, 24));
-		row.add(box, BorderLayout.CENTER);
-		row.setAlignmentX(Component.LEFT_ALIGNMENT);
-		addNote(row);
-		column.revalidate();
-		scrollToBottom();
+		box.revalidate();
+		box.repaint();
+	}
+
+	/** Raises today's limit; once raised, the card's next steps give way to one line saying so. */
+	private void raiseToday(JPanel box, PlanCards cards, javax.swing.JButton button) {
+		button.setEnabled(false);
+		cards.raiseToday().whenComplete((raised, failure) -> SwingUtilities.invokeLater(() -> {
+			if (!Boolean.TRUE.equals(raised)) {
+				button.setEnabled(true);
+				return;
+			}
+			box.putClientProperty("plan-settled", true);
+			box.removeAll();
+			SelectableText done = new SelectableText("Today's limit is back to its full amount. Send your message again.")
+				.small();
+			done.setAlignmentX(Component.LEFT_ALIGNMENT);
+			box.add(done);
+			box.revalidate();
+			box.repaint();
+		}));
 	}
 
 	public void appendError(String text) {

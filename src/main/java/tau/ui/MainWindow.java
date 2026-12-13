@@ -1518,7 +1518,36 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public boolean includedInUse() {
-				return tau.plan.IncludedModels.isIncluded(app.currentModelOp());
+				// The open chat's agent: another agent runs on its own model, read from its record.
+				convex.core.data.ACell agent = app.openAgentConfig();
+				return agent == null ? tau.plan.IncludedModels.isIncluded(app.currentModelOp())
+					: tau.plan.IncludedModels.onPlan(agent);
+			}
+
+			@Override
+			public void onRefreshed(Runnable r) {
+				java.util.concurrent.atomic.AtomicBoolean ran = new java.util.concurrent.atomic.AtomicBoolean();
+				Runnable[] once = new Runnable[1];
+				once[0] = () -> {
+					if (ran.compareAndSet(false, true)) {
+						state.removeListener(once[0]);
+						r.run();
+					}
+				};
+				state.addListener(once[0]);
+			}
+
+			@Override
+			public java.util.concurrent.CompletionStage<Boolean> raiseToday() {
+				return java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+					try {
+						state.setDailyLimit(100);
+						return true;
+					} catch (Exception e) {
+						log.info("Raising today's limit failed: {}", e.getMessage());
+						return false;
+					}
+				});
 			}
 
 			@Override
@@ -1526,7 +1555,7 @@ public final class MainWindow extends JFrame {
 				switch (action) {
 					case OWN_KEY, CHOOSE_MODEL -> showModelSettings();
 					case SEE_PLAN -> tau.ui.components.Links.open(state.settings().appLink("plan"));
-					case LINK_AGAIN -> showPlanSettings();
+					case LINK_AGAIN, GET_PLAN -> showPlanSettings();
 					case RAISE_TODAY -> planCall(() -> state.setDailyLimit(100));
 					case MANAGE_BILLING -> planCall(() -> {
 						try {

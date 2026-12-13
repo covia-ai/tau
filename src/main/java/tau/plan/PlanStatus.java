@@ -9,11 +9,12 @@ import java.util.Map;
  * The plan as the service last described it ({@code GET /v1/plan}): what
  * Settings → Plan, the picker, and refusal cards are drawn from. Display only:
  * the service enforces every limit, so an edited copy changes nothing.
+ * {@code serviceStopped} is the operator's stop switch, on for every account.
  */
 public record PlanStatus(String planName, State state, boolean cancelAtPeriodEnd, Instant periodEnd, Instant graceUntil,
 		String pausedReason, int monthPercent, int dayPercent, Instant resetsAt, Instant dayResetsAt,
 		int dailyLimitPercent, boolean backgroundAllowed, List<IncludedModel> models, Refusal lastRefusal,
-		Instant fetchedAt, String raw) {
+		Instant fetchedAt, String raw, boolean serviceStopped) {
 
 	public enum State {
 		ACTIVE, PAST_DUE, PAUSED, ENDED;
@@ -62,7 +63,8 @@ public record PlanStatus(String planName, State state, boolean cancelAtPeriodEnd
 			time(m, "periodEnd"), time(m, "graceUntil"), str(m, "pausedReason"), num(usage, "monthPercent"),
 			num(usage, "dayPercent"), time(usage, "resetsAt"), time(usage, "dayResetsAt"),
 			usage.containsKey("dailyLimitPercent") ? num(usage, "dailyLimitPercent") : 100,
-			!Boolean.FALSE.equals(m.get("backgroundAllowed")), List.copyOf(models), refusal, time(m, "fetchedAt"), json);
+			!Boolean.FALSE.equals(m.get("backgroundAllowed")), List.copyOf(models), refusal, time(m, "fetchedAt"), json,
+			Boolean.TRUE.equals(m.get("serviceStopped")));
 	}
 
 	@SuppressWarnings("unchecked")

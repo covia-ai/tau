@@ -433,7 +433,22 @@ How it works:
   the service enforces every limit.
 - **Refusals.** A request the plan refuses (limit reached, model not
   included, plan paused, plan ended, or key revoked) is refused before anything is
-  sent to the model, and the chat says so with a next step.
+  sent to the model, and the chat says so with a next step. The card is drawn
+  from the plan's status as Tau last read it and drawn again when the
+  service's fresh status comes back. Today's limit resets at 00:00 UTC, shown
+  as a time today or tomorrow where you are; **Raise today's limit** is
+  offered only when today's limit is set below the default, and once raised
+  the card says to send the message again. An ended plan offers **Get …**
+  and your own keys, never billing. The operator's stop switch (the
+  service's `serviceStopped`) has its own card with only your own keys, so
+  it never reads as a billing problem. An included model on a computer with
+  no plan key says so and offers **Link again**.
+- **The provider's own account.** When the provider refuses the service's
+  own account, the service answers `503 plan_upstream_unavailable`, never
+  charged, and the card says the problem is on Covia's side. On an included
+  model Tau never uses the key or credit wording for a failure with no plan
+  code: a provider `401` or `402` gets the same card. A moderation refusal or
+  a context that is too long keeps the chat's usual problem.
 - **Answers.** Each answer from the service, headers and body, has to come
   within twenty seconds, and Tau reads at most a megabyte of it. A late
   answer counts as the service being unreachable; a longer one is an answer
@@ -445,7 +460,11 @@ How it works:
   makes no claim about what was sent, since it may come after forwarding.
   When Tau cannot connect to the service at all on an included model, a
   card says so; the same failure on your own OpenRouter key keeps the
-  chat's usual problem. Each card offers your own keys as the next step.
+  chat's usual problem. A reply that did not come in time on an included
+  model gets the fault's card, since a connect timeout and a reply that
+  never came read the same. Whether the chat is on an included model is
+  read from the open chat's agent. Each card offers your own keys as the
+  next step.
 
 ## Model API keys
 
