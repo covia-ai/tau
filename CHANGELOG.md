@@ -78,6 +78,10 @@ the design; the docs say how things are, this file says what changed. Add to
   and never ends, or reads one without limit: the whole answer must come
   within the time, and Tau reads at most a megabyte of it
   ([CONNECTIONS.md](docs/CONNECTIONS.md#testing)).
+- *Test connection* on *Settings → Access* gives up when the venue's whole
+  answer hasn't come within ten seconds, and doesn't ask a second time when
+  the answer started and stalled
+  ([CONFIGURATION.md](docs/CONFIGURATION.md#reaching-the-venue-from-other-tools)).
 - A tool you switched off on an MCP server stays off even when one refresh
   doesn't list it; before, it came back on at its default when it reappeared
   ([CONNECTIONS.md](docs/CONNECTIONS.md#mcp-servers)).
