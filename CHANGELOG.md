@@ -296,7 +296,7 @@ the design; the docs say how things are, this file says what changed. Add to
   then the build, tests, and the jar's self-test), with the Covia build cached
   by commit. The process- and store-level tests are `*IT` classes that
   `mvn verify` runs, left to the QA run ([AGENTS.md](AGENTS.md)).
-- The unit run takes about nine seconds on a laptop instead of about
-  seventeen: tests end the jobs they leave running, give up at once on
-  approval cards they answer late, click without the press delay, and run on
-  the C1 compiler alone; no test was removed or weakened ([AGENTS.md](AGENTS.md)).
+- The unit run is markedly shorter: tests end the jobs they leave running,
+  give up at once on approval cards they answer late, click without the press
+  delay, and run on the C1 compiler alone; no test was removed or weakened
+  ([AGENTS.md](AGENTS.md)).
