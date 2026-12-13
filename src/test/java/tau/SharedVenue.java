@@ -129,7 +129,13 @@ public final class SharedVenue implements BeforeAllCallback, AfterAllCallback {
 			} catch (IOException e) {
 				throw new UncheckedIOException(e);
 			}
-			venue = CompletableFuture.supplyAsync(() -> EmbeddedVenue.launch(config(home)),
+			venue = CompletableFuture.supplyAsync(() -> {
+					EmbeddedVenue v = EmbeddedVenue.launch(config(home));
+					// Each class acts as an owner of its own here, and the owner is venue-wide,
+					// so every user may ask the gods; GodAskersTest checks the rule itself.
+					v.tau().anyUserAsksTheGods = true;
+					return v;
+				},
 				launch -> Thread.ofPlatform().name("shared-venue-launch").start(launch));
 		}
 
