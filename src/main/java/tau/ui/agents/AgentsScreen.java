@@ -170,6 +170,9 @@ public final class AgentsScreen extends JPanel {
 		}
 	}
 
+	/** The State column's words for an agent with an open question, as the map and the sidebar say it. */
+	static final String WAITING_ON_YOU = "Waiting on you";
+
 	private static final String[] COLUMNS = { "Agent", "Kind", "Lives on", "State", "Access" };
 
 	private final Host host;
@@ -424,6 +427,18 @@ public final class AgentsScreen extends JPanel {
 	public void setActivity(Activity next) {
 		activity = (next == null) ? Activity.NONE : next;
 		updateRing();
+		// The State column follows the open questions; rows updated, not replaced, so the selection stays.
+		if (model.getRowCount() > 0) model.fireTableRowsUpdated(0, model.getRowCount() - 1);
+	}
+
+	/**
+	 * A row's State column: "Waiting on you" while one of your agents has an
+	 * open question, as the map (the same {@link #agentState}) and the sidebar
+	 * say, else its run state.
+	 */
+	static String stateWords(Row row, Activity a) {
+		boolean waiting = row.kind() == Kind.YOURS && agentState(row.id(), a) == tau.ui.orbit.OrbitPainter.State.WAITING;
+		return waiting ? WAITING_ON_YOU : row.state();
 	}
 
 	/**
@@ -646,6 +661,11 @@ public final class AgentsScreen extends JPanel {
 		return model.rows;
 	}
 
+	/** What the State column shows for the {@code r}th row on view: for tests. */
+	Object stateAt(int r) {
+		return table.getValueAt(table.convertRowIndexToView(r), 3);
+	}
+
 	private void refilter() {
 		List<Row> out = new ArrayList<>();
 		for (Row r : all) {
@@ -758,7 +778,7 @@ public final class AgentsScreen extends JPanel {
 		return menu;
 	}
 
-	private static final class Model extends AbstractTableModel {
+	private final class Model extends AbstractTableModel {
 		List<Row> rows = List.of();
 
 		@Override
@@ -783,7 +803,7 @@ public final class AgentsScreen extends JPanel {
 				case 0 -> row;
 				case 1 -> row.role() != null ? row.kind().label + " · " + row.role() : row.kind().label;
 				case 2 -> row.venue();
-				case 3 -> row.state();
+				case 3 -> stateWords(row, activity);
 				default -> row.grant();
 			};
 		}

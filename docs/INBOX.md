@@ -42,6 +42,9 @@ and goes to the log.
 The screen keeps unchanged cards and drafts by request owner and ID; switching
 principal discards drafts. The badge and tray mark reflect open requests, and
 only newly arrived requests trigger notifications. Lock clears the tray mark.
+An agent of the owner's with an open request reads *Waiting on you* in the
+sidebar, on the Agents map, and in the Agents table's State column, which
+goes back to its run state once the request is answered.
 
 The screen's header says when the next open request expires ("Next
 expires in 28 min"); with no requests it reads *Nothing is waiting for

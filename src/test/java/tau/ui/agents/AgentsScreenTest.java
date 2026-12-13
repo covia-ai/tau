@@ -95,6 +95,42 @@ class AgentsScreenTest {
 		assertEquals(List.of("copy " + did), calls);
 	}
 
+	/**
+	 * QA V-15: while an agent has an open question the map and the sidebar say
+	 * it is waiting on you, so the State column says so too, whatever its run
+	 * state, and goes back to the run state once the question is answered.
+	 */
+	@Test
+	void anAgentWithAnOpenQuestionIsWaitingOnYouInTheTable() {
+		Row asleep = new Row("Tau", "Tau", Kind.YOURS, "This computer", "Asleep", "Acts for you", null);
+		Row scout = new Row("scout", "Scout", Kind.YOURS, "This computer", "Asleep", "Acts for you", null);
+		Row token = new Row("scout", "scout", Kind.OUTSIDE_MCP, "A local client", "Token active", "Read only", null);
+		screen.setRows(List.of(asleep, scout, scribe, token), "Tau");
+		screen.setActivity(new AgentsScreen.Activity(null, java.util.Set.of("Tau", "scout"), null, null));
+		assertEquals(AgentsScreen.WAITING_ON_YOU, state(Kind.YOURS, "Tau"), "the main agent, which the map draws at its centre");
+		assertEquals(AgentsScreen.WAITING_ON_YOU, state(Kind.YOURS, "scout"));
+		assertEquals("Ready", state(Kind.YOURS, "scribe"), "an agent with nothing open keeps its run state");
+		assertEquals("Token active", state(Kind.OUTSIDE_MCP, "scout"), "a token of the same name is not the agent");
+		screen.setActivity(AgentsScreen.Activity.NONE);
+		assertEquals("Asleep", state(Kind.YOURS, "Tau"), "answered: back to its run state");
+	}
+
+	@Test
+	void theWaitingStateHoldsWhicheverArrivesFirst() {
+		screen.setActivity(new AgentsScreen.Activity(null, java.util.Set.of("scribe"), null, null));
+		screen.setRows(List.of(tau, scribe), "Tau");
+		assertEquals(AgentsScreen.WAITING_ON_YOU, state(Kind.YOURS, "scribe"));
+		assertEquals("Ready", state(Kind.YOURS, "Tau"));
+	}
+
+	private String state(Kind kind, String id) {
+		List<Row> rows = screen.visibleRows();
+		for (int r = 0; r < rows.size(); r++) {
+			if (rows.get(r).kind() == kind && rows.get(r).id().equals(id)) return String.valueOf(screen.stateAt(r));
+		}
+		throw new AssertionError("no row " + kind + " " + id);
+	}
+
 	private static List<String> labels(JPopupMenu menu) {
 		List<String> out = new ArrayList<>();
 		for (var c : menu.getComponents()) if (c instanceof JMenuItem i) out.add(i.getText());
