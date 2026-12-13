@@ -4,6 +4,7 @@ import java.util.Locale;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -32,7 +33,7 @@ public final class Problems {
 	/** Which failure it is. */
 	public enum Kind {
 		MODEL_AUTH, NO_KEY, QUOTA, RATE_LIMITED, MODEL_NOT_FOUND, PROVIDER_DOWN, VENUE_NOT_READY, TOOL_FAILED, REFUSED,
-		NETWORK, OTHER
+		CONTEXT_TOO_LONG, DECLINED, EMPTY_ANSWER, PROVIDER_UNREACHABLE, OLLAMA_NOT_RUNNING, MODEL_TOO_SLOW, NETWORK, OTHER
 	}
 
 	/**
@@ -80,7 +81,33 @@ public final class Problems {
 		return classify(raw, null, null);
 	}
 
+	/**
+	 * Added to the missing-key line when the environment holds an Anthropic
+	 * key: Covia reads the environment only for the venue's own principal, so
+	 * the gods answer on it and the owner's agents never see it
+	 * (CONFIGURATION.md, Model API keys).
+	 */
+	static final String ENV_KEY_REACH = "ANTHROPIC_API_KEY in the environment reaches only " + tau.Tau.APP_NAME
+		+ "'s own helpers. Add the key in Settings → Models for your assistant.";
+
+	/**
+	 * The provider an unreachable-provider failure names, as Settings → Models
+	 * shows it, or its id when Tau doesn't list it; null when the failure names
+	 * none.
+	 */
+	static String providerName(String raw) {
+		Matcher m = PROVIDER_UNREACHABLE.matcher((raw == null) ? "" : raw);
+		if (!m.find()) return null;
+		tau.model.Providers.Provider p = tau.model.Providers.byId(m.group(1).toLowerCase(Locale.ROOT));
+		return (p != null) ? p.label() : m.group(1);
+	}
+
 	static Problem classify(String raw, Throwable root, String ref) {
+		return classify(raw, root, ref, System::getenv);
+	}
+
+	/** As {@link #classify(String)}, reading the environment through {@code env}. */
+	static Problem classify(String raw, Throwable root, String ref, Function<String, String> env) {
 		String text = (raw == null) ? "" : raw;
 		String e = text.toLowerCase(Locale.ROOT);
 		String type = (root == null) ? "" : root.getClass().getSimpleName().toLowerCase(Locale.ROOT);
@@ -103,8 +130,39 @@ public final class Problems {
 			return new Problem(Kind.VENUE_NOT_READY, "Tau is still starting up.",
 				"Wait a moment and try again; if it keeps happening, restart " + tau.Tau.APP_NAME + ".", where, details, null, null);
 		}
+		// Covia's own framing of a model failure, before any provider pattern:
+		// the provider's words and the exception class names further down the
+		// chain would otherwise decide it.
+		if (CONTEXT_TOO_LONG.matcher(text).find()) {
+			return new Problem(Kind.CONTEXT_TOO_LONG, "This conversation is too long for the model.",
+				"Start a new chat, or choose a model with a larger context in Settings → Models.", where, details, null, null);
+		}
+		if (DECLINED.matcher(text).find() || REFUSED_403.matcher(text).find() && !BAD_KEY.matcher(e).find()) {
+			return new Problem(Kind.DECLINED, "The model declined to answer this message.",
+				"Rephrase it, or choose another model.", where, details, null, null);
+		}
+		if (NO_ANSWER.matcher(text).find()) {
+			return new Problem(Kind.EMPTY_ANSWER, "The model sent back an empty answer.", "Try again.", where, details, null,
+				null);
+		}
+		if (OLLAMA_UNREACHABLE.matcher(text).find()) {
+			return new Problem(Kind.OLLAMA_NOT_RUNNING, "Ollama isn't running on this computer.",
+				"Start Ollama, then send again.", where, details, null, null);
+		}
+		String provider = providerName(text);
+		if (provider != null) {
+			return new Problem(Kind.PROVIDER_UNREACHABLE, tau.Tau.APP_NAME + " couldn't reach " + provider + ".",
+				"Check your connection, then try again.", where, details, null, null);
+		}
+		if (MODEL_CALL_TIMED_OUT.matcher(text).find()) {
+			return new Problem(Kind.MODEL_TOO_SLOW, "The model took too long to answer, so " + tau.Tau.APP_NAME
+				+ " stopped waiting.", "Try again, or ask for a shorter reply.", where, details, null, null);
+		}
 		if (NO_KEY.matcher(e).find()) {
-			return new Problem(Kind.NO_KEY, "No model key is set.", "Add one in Settings → Models.", where, details, null, null);
+			String tryThis = "Add one in Settings → Models.";
+			String envKey = env.apply("ANTHROPIC_API_KEY");
+			if (ANTHROPIC_KEY.matcher(e).find() && envKey != null && !envKey.isBlank()) tryThis = ENV_KEY_REACH;
+			return new Problem(Kind.NO_KEY, "No model key is set.", tryThis, where, details, null, null);
 		}
 		if (RATE_PER_PERIOD.matcher(e).find()) return rateLimited(where, details);
 		if (HTTP_AUTH.matcher(e).find() || FORBIDDEN.matcher(e).find() || BAD_KEY.matcher(e).find() && !NO_CREDIT.matcher(e).find()) {
@@ -146,10 +204,15 @@ public final class Problems {
 	// Refusals
 	// ------------------------------------------------------------------
 
-	/** Covia's capability refusal: "Capability denied: requires <ability> on <resource>". */
-	private static final Pattern REFUSAL = Pattern.compile(
-		"(?i)capability denied|requires ([a-z0-9_/:*-]+) on (\\S+)|denied by gate|not permitted");
-	private static final Pattern REQUIRES = Pattern.compile("(?i)requires ([a-z0-9_/:*-]+) on (\\S+?)(?=[.,;]?(\\s|$))");
+	/**
+	 * Covia's capability refusal: "Capability denied: requires <ability> on
+	 * <resource>", or "Capability denied by gate: …". Anchored to Covia's own
+	 * words, so a provider's text that happens to say "requires X on Y" is
+	 * never read as one.
+	 */
+	private static final Pattern REFUSAL = Pattern.compile("(?i)capability denied|not permitted");
+	private static final Pattern REQUIRES = Pattern.compile(
+		"(?i)capability denied: requires ([a-z0-9_/:*-]+) on (\\S+?)(?=[.,;]?(\\s|$))");
 	/** The rooms' own refusals, and the venue's for an owner's moderation. */
 	private static final Pattern ROOM_REFUSAL = Pattern.compile(
 		"This request may not (create|post in|read) room ([a-z0-9-]+)|Only the owner of room ([a-z0-9-]+)");
@@ -186,6 +249,32 @@ public final class Problems {
 	// ------------------------------------------------------------------
 	// Patterns: the model-key test's, most specific first
 	// ------------------------------------------------------------------
+
+	// Covia's model failures (LangChainAdapter, ProviderStop, AbstractLLMAdapter),
+	// matched on Covia's framing and never on the provider's words inside it.
+
+	/** A context the provider refused as too large, as the operation and the agent loop each word it. */
+	private static final Pattern CONTEXT_TOO_LONG = Pattern.compile(
+		"The context is larger than the model accepts|LLM provider rejected the context as too large");
+	/** A reply the provider declined to give (a content filter or a refusal). */
+	private static final Pattern DECLINED = Pattern.compile("Model provider \\S+ declined to answer for model ");
+	/**
+	 * A request refused with a 403: Covia reads only a 401 as a refused key,
+	 * so a 403 is about the request itself, and moderation is what sends one
+	 * back. The provider's own words for it are not matched.
+	 */
+	private static final Pattern REFUSED_403 = Pattern.compile(
+		"Model provider \\S+ refused the request for model \\S+ \\(HTTP 403\\b");
+	/** A response with no answer in it. */
+	private static final Pattern NO_ANSWER = Pattern.compile("Model provider \\S+ gave no answer for model ");
+	private static final Pattern OLLAMA_UNREACHABLE = Pattern.compile("Ollama not reachable at ");
+	/** A provider the venue couldn't reach; the group is its id. */
+	private static final Pattern PROVIDER_UNREACHABLE = Pattern.compile(
+		"Could not reach model provider (\\S+) for model ");
+	/** The agent loop's limit on one model call, not a tool's ("tool call timed out after"). */
+	private static final Pattern MODEL_CALL_TIMED_OUT = Pattern.compile("LLM call timed out after ");
+	/** A missing key that is Anthropic's, the one an environment variable might hold. */
+	private static final Pattern ANTHROPIC_KEY = Pattern.compile("provider 'anthropic'|anthropic_api_key");
 
 	private static final Pattern VENUE = Pattern.compile(
 		"venue (is )?(not|isn't) (ready|running|started)|venue (is )?(starting|closed|closing|shut)|engine (is )?(closed|shut)|not (yet )?unlocked|no venue");

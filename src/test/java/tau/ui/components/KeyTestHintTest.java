@@ -21,6 +21,9 @@ class KeyTestHintTest {
 		assertNotNull(KeyTest.hint(result(Outcome.SETUP, "No API key provided")));
 		assertNotNull(KeyTest.hint(result(Outcome.SETUP, "insufficient_quota: You exceeded your current quota")));
 		assertNotNull(KeyTest.hint(result(Outcome.SETUP, "model_not_found: The model does not exist")));
+		assertNotNull(KeyTest.hint(result(Outcome.FAILED,
+			"Could not reach model provider mistral for model mistral-medium-latest, or the connection failed")));
+		assertNotNull(KeyTest.hint(result(Outcome.FAILED, "Ollama not reachable at http://localhost:11434")));
 	}
 
 	@Test
