@@ -919,7 +919,7 @@ public final class ChatPanel extends JPanel {
 
 	private Component rowFor(SessionHistory.Item it) {
 		if (it instanceof SessionHistory.Message m) {
-			return messageRow(m.role(), m.text(), caption(m.origin(), m.waiting()), m.request(), unbacked(m));
+			return messageRow(m.role(), m.text(), caption(m.origin(), m.waiting(), m.claimed()), m.request(), unbacked(m));
 		}
 		if (it instanceof SessionHistory.Activity a) return activityRow(a);
 		if (it instanceof SessionHistory.Summary s) {
@@ -1560,7 +1560,12 @@ public final class ChatPanel extends JPanel {
 	 * the line goes once the venue has taken it into the conversation.
 	 */
 	static String caption(String origin, boolean waiting) {
-		String via = (origin != null) ? "via " + origin : null;
+		return caption(origin, waiting, false);
+	}
+
+	/** As {@link #caption(String, boolean)}; a {@code claimed} origin is the sender's own word, and says so. */
+	static String caption(String origin, boolean waiting, boolean claimed) {
+		String via = (origin == null) ? null : claimed ? "says it came from " + origin : "via " + origin;
 		if (!waiting) return via;
 		String queued = "Queued: read when the current reply is done";
 		return (via != null) ? via + " · " + queued : queued;

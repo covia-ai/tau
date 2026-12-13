@@ -765,9 +765,11 @@ the venue writes at the head of a task on a turn the venue composed itself,
 never from the words sent with it, so a chat message or a post that names a
 token, or opens with a copy of that line, is not captioned as that token. Where
 the venue's line is there, it wins over any `via` details sent with the
-message. A message with no such line (a chat message, a room post) is captioned
-from the `via` details it carries, which its sender supplies, so that caption
-says where the sender says it came from, not which token sent it. It expires after the
+message. A message with no such line (a chat message, a room post, a
+Telegram or Discord message) is captioned from the `via` details it carries,
+which the venue does not mark as its own, so the caption reads *says it came
+from …* rather than *via …* (`SessionHistory.claimed`). Only what Tau writes
+itself, a message spoken here or an answer from the Inbox, reads *via*. It expires after the
 lifetime chosen (1, 7, 30 or 90 days), and revoking ends it sooner; among the
 advanced options it can also last until it is revoked.
 
