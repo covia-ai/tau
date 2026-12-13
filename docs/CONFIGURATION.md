@@ -901,7 +901,9 @@ for it and shows, on a card at the top of the page until *Done*, the exact
 settings for that client with the key in them; *Copy* clears the clipboard
 after a minute, and *Test connection* lists the tools the key reaches at the
 MCP endpoint, as the client would, giving up when the whole answer hasn't
-come within ten seconds. HTTP clients carry the key as a fixed
+come within ten seconds. A connection dropped before any answer is tried
+once more on a fresh one; an answer that started and ran out of time is
+not, however the timeout reaches Tau. HTTP clients carry the key as a fixed
 `Authorization: Bearer` header; Claude Desktop and other stdio clients run
 Tau's `--mcp-stdio` bridge with the key in `TAU_MCP_TOKEN`, so the bridge
 sends that scoped key instead of a login. The shapes are:

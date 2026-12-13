@@ -149,6 +149,18 @@ class ConnectToolTest {
 		}
 	}
 
+	@Test
+	void aTimeoutTheClientWrapsIsStillATimeout() {
+		// What the client throws when its own timer ends a chunked answer part way: the timeout two causes down.
+		java.io.IOException wrapped = new java.io.IOException("chunked transfer encoding, state: READING_LENGTH",
+			new java.io.IOException("connection closed locally", new java.net.http.HttpTimeoutException("request timed out")));
+		assertTrue(ConnectTool.timedOut(wrapped), "so the answer that started is not asked for again");
+		assertTrue(ConnectTool.timedOut(new java.net.http.HttpTimeoutException("no whole answer in time")));
+		assertFalse(ConnectTool.timedOut(new java.io.IOException("connection reset", new java.net.SocketException("reset"))),
+			"a reset is a drop, tried once more");
+		assertFalse(ConnectTool.timedOut(new java.net.ConnectException("refused")));
+	}
+
 	/** A local server that resets the first {@code drops} connections, then answers 401. */
 	private static final class Dropping implements AutoCloseable {
 		final java.net.ServerSocket server = new java.net.ServerSocket(0, 50, java.net.InetAddress.getLoopbackAddress());
