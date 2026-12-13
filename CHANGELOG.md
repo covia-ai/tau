@@ -257,6 +257,9 @@ the design; the docs say how things are, this file says what changed. Add to
 - A platform card on *Connections → Platforms* keeps its *Connected* chip
   beside the name and wraps its *Try asking* line, so in a narrow window the
   chip never slides under the *Test* button.
+- Leaving a room on the Rooms screen ends the wait that followed it, which
+  before ran on as a job for up to a minute and held the venue's close for
+  its shutdown grace ([ROOMS.md](docs/ROOMS.md#the-rooms-screen)).
 
 ### Docs
 
