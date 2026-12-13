@@ -106,9 +106,9 @@ class RoomsTest {
 	void onlyTheOwnerModeratesAndATokenOfTheirsNeedsAdminRoom() throws Exception {
 		AString owner = owner("rooms-mod");
 		RequestContext me = RequestContext.of(owner);
-		run("create", Maps.of("room", "mod"), me);
+		run("create", Maps.of("room", "mod", "public", Vectors.of(Strings.create(RoomAdapter.PUBLIC_POST))), me);
 		RequestContext other = RequestContext.of(owner("rooms-mod-other"));
-		post(other, "mod", "anyone in person may post in a venue room");
+		post(other, "mod", "anyone may post in a room its owner opened to posts");
 		assertRefused(AuthException.class, () -> run("prune", Maps.of("room", "mod", "before", 1L), other));
 		RequestContext collaborator = token(owner, "helper", TokenPreset.COLLABORATE.scope("Tau"));
 		assertRefused(AuthException.class, () -> run("delete", Maps.of("room", "mod"), collaborator));
@@ -147,7 +147,9 @@ class RoomsTest {
 		RequestContext me = RequestContext.of(owner);
 		new ChatSession(shared.venue().clientAs(owner.toString()), new AppConfig.Chat("watcher", AppConfig.DEFAULT_OPERATION,
 			AppConfig.ECHO_LLM_OPERATION, "Echo."), "watcher").ensureAgent();
-		ACell made = run("create", Maps.of("room", "told", "notify", Maps.of("agentId", "watcher")), me);
+		// Open to posts, so a user who is not the owner may post without a grant of the owner's.
+		ACell made = run("create", Maps.of("room", "told", "notify", Maps.of("agentId", "watcher"),
+			"public", Vectors.of(Strings.create(RoomAdapter.PUBLIC_POST))), me);
 		assertNotNull(RT.getIn(made, "notify", "sessionId"), "the subscriber's notice starts the session posts go to");
 		post(me, "told", "the owner's own post tells nobody");
 		RequestContext watcher = engine().context(owner, Principals.agentDID(owner, Strings.create("watcher")));

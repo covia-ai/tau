@@ -3,6 +3,7 @@ package tau;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.CompletableFuture;
@@ -35,7 +36,7 @@ class RoomListingAndWaitsTest {
 	static final SharedVenue shared = new SharedVenue();
 
 	@Test
-	void theRoomsViewShowsTheOwnerEveryRoom() throws Exception {
+	void theRoomsViewShowsTheOwnerTheRoomsTheyMayRead() throws Exception {
 		AString me = user("rooms-list-me");
 		AString other = user("rooms-list-other");
 		internal("create", Maps.of("room", "list-mine"), RequestContext.of(me));
@@ -44,8 +45,8 @@ class RoomListingAndWaitsTest {
 		ACell view = shared.venue().resolve(me.toString(), "x/room");
 		assertNotNull(view, "the owner reads the rooms view");
 		assertNotNull(RT.getIn(view, "list-mine"), "their own room");
-		assertNotNull(RT.getIn(view, "list-theirs"), "and another user's private room: the view is the venue's");
-		assertNotNull(RT.getIn(view, "list-theirs", "owner"), "each with its owner, so the screen can tell whose it is");
+		assertNull(RT.getIn(view, "list-theirs"), "not another user's private room, which needs that user's grant");
+		assertNotNull(RT.getIn(view, "list-mine", "owner"), "each with its owner, so the screen can tell whose it is");
 	}
 
 	@Test
