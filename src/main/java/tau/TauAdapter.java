@@ -371,6 +371,8 @@ public class TauAdapter extends AAdapter {
 	static final String CLAUDE_CODE_REVIEWED = "claudeCode/reviewed";
 	static final String CLAUDE_CODE_GITHUB = "claudeCode/github";
 	static final String CLAUDE_CODE_INTERNET = "claudeCode/internet";
+	/** Claude Code's {@code auto} mode in the default project, an owner's choice ({@link ClaudeCode.Choices}). */
+	static final String CLAUDE_CODE_AUTO = "claudeCode/auto";
 	static final String CLAUDE_CODE_BUDGET = "claudeCode/budgetUsd";
 	/** How long a pause after speaking sends the message, in seconds. */
 	static final String SEND_AFTER_PAUSE = "voice/sendAfterPauseSeconds";
