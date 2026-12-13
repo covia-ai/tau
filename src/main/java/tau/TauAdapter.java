@@ -221,6 +221,13 @@ public class TauAdapter extends AAdapter {
 
 	/** The app this venue runs in; null off the desktop. */
 	private final App app;
+	/**
+	 * Tests only: lets every user of a test venue shared by many classes, each
+	 * acting as an owner of its own, ask the gods. Never set by the app;
+	 * {@code GodAskersTest} checks the real rule on a venue of its own.
+	 */
+	volatile boolean anyUserAsksTheGods;
+
 	/** One relaunch at a time, so two cannot both start a successor. */
 	private final Object relaunchLock = new Object();
 	/** The successor the last relaunch started; guarded by {@link #relaunchLock}. */
@@ -973,6 +980,16 @@ public class TauAdapter extends AAdapter {
 			AString user = (ctx != null) ? ctx.getUserDID() : null;
 			if (user == null || engine.isPublicPrincipal(user)) {
 				throw new covia.exception.AuthException(god.ask() + " requires an authenticated user of this venue");
+			}
+			// The gods take work from this Tau's owner (in person, or through their agents and
+			// tokens, which act in the owner's namespace) and from the venue itself (a god
+			// reporting to its overseer), never from another user of the venue: the bridge
+			// lends a venue-signed proof, so it is refused before that.
+			String venueDID = engine.getDIDString().toString();
+			Identity owner = Identity.fromCell(owner());
+			if (!anyUserAsksTheGods && !user.toString().equals(venueDID)
+					&& (owner == null || !user.toString().equals(owner.userDID(venueDID)))) {
+				throw new covia.exception.AuthException(god.ask() + " is for this " + APP_NAME + "'s owner and their agents only");
 			}
 			String request = requiredText(input, K_REQUEST, 4000);
 			AString context = optionalText(input, K_CONTEXT, 8000);
