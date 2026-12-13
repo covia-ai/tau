@@ -42,13 +42,14 @@ hand-edited file and its comments stay intact.
 | `~/.tau/backups/` | Snapshots of the store, taken before a new build first opens it and by *Back up now*; the last five are kept ([SECURITY.md](SECURITY.md#backups)). |
 | `~/.tau/last-build` | The build that last opened the store, so the next new build knows to take a snapshot first. |
 | `~/.tau/mcp-startup.lock` | Coordinates [stdio MCP bridges](#from-a-stdio-mcp-client) starting Tau; holds no credentials. |
+| `~/.tau/run/` | The copy of the jar a relaunch started from another build ([LAUNCH.md](LAUNCH.md#relaunch)); earlier copies go at the next relaunch. |
+| `~/.tau/character/` | Optional: the τ character's art pack, put there by Settings → Theme → Add character pack… and used when nothing else names one ([CHARACTER.md](CHARACTER.md)). Deleting it brings the τ glyph back. |
+| `~/.tau/cache/speech/` | The speech models and engine libraries [voice typing](#voice-typing) and [reading aloud](#reading-replies-aloud) download once you agree; safe to delete. |
+| `<data folder>/soak/` | Only where [`soak`](#soak) is on: the soak's samples, events, daily summaries and report ([LAUNCH.md](LAUNCH.md#soak-recording)); safe to delete. |
 
 A folder given to `--self-test` holds a data directory of its own, with
 `.tau-self-test` marking it as the self-test's and `self-test-report.txt`
 ([LAUNCH.md](LAUNCH.md#self-test)); it is never `~/.tau`.
-| `~/.tau/run/` | The copy of the jar a relaunch started from another build ([LAUNCH.md](LAUNCH.md#relaunch)); earlier copies go at the next relaunch. |
-| `~/.tau/character/` | Optional: the τ character's art pack, put there by Settings → Theme → Add character pack… and used when nothing else names one ([CHARACTER.md](CHARACTER.md)). Deleting it brings the τ glyph back. |
-| `~/.tau/cache/speech/` | The speech models and engine libraries [voice typing](#voice-typing) and [reading aloud](#reading-replies-aloud) download once you agree; safe to delete. |
 
 To reset Tau completely, remove the whole data directory while
 Tau is stopped.
@@ -232,6 +233,20 @@ the old file kept beside it as `venue.etch.unclean-<stamp>`; the chat opens
 with a note saying so. `false` stops the launch instead, for an owner who
 would rather restore a backup by hand. How the repair works is in
 [LAUNCH.md](LAUNCH.md).
+
+### `soak`
+
+`false` (default). `true` makes every launch on this file record a soak under
+`soak/` beside the store, and `tau --soak-report <data folder>` judges it
+([LAUNCH.md](LAUNCH.md#soak-recording)). Meant for a data folder and port kept
+for the soak, so the owner's own Tau is never part of it:
+
+```json5
+{
+  "soak": true,
+  "venue": { "name": "Tau soak", "port": 18190 }
+}
+```
 
 ### `venue`
 

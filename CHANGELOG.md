@@ -6,6 +6,10 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ## Unreleased (1.0.0)
 
+### Stability
+
+- A soak records itself: with `"soak": true` in its `config.json`, Tau writes a sample a minute and every freeze, sleep, store repair, fork, and logged error under `soak/`, with a summary each day, and `tau --soak-report <data folder>` judges the run against the bar of no freezes and no store repairs over seven days (LAUNCH.md, CONFIGURATION.md).
+
 ### Wording
 
 - Messages in the app, the start-up dialogs, and the comments in a new `config.json` use commas, colons, and full stops in place of dashes (DESIGN.md).

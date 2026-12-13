@@ -260,6 +260,8 @@ public final class Tau {
 			System.exit(66); // EX_NOINPUT, as the Covia venue does
 			return;
 		}
+		// A soak run records itself beside the store (docs/LAUNCH.md#soak-recording).
+		if (config.soak()) tau.soak.SoakRecorder.start(config.home(), config.port());
 		// A character pack in the data folder, when nothing names another (docs/CHARACTER.md).
 		tau.ui.character.CharacterArt.useDataFolder(config.home());
 		// The look chosen in Settings → Theme (remembered in prefs) wins over config.json's light/dark.
@@ -574,7 +576,7 @@ public final class Tau {
 						+ " in config.json to have it repaired on launch, or restore a backup of venue.etch.");
 					return;
 				}
-				log.warn("The store was not closed cleanly; repairing it before launch");
+				log.warn(StoreRepair.REPAIRING);
 				progress("Checking the data store…");
 				try {
 					repaired = StoreRepair.repair(venueConfig);

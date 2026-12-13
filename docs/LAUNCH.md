@@ -19,6 +19,8 @@ how it stops or restarts. Code: `Tau`, `Takeover`, `Relaunch`,
   always flushes state, and waits for a launch in progress first.
 - **The store is compacted only when asked**, at the start of the next
   launch, before the venue holds it.
+- **A soak records itself** when its configuration asks, and a report
+  command judges the recording against the bar: no freeze, no store repair.
 
 ## Startup
 
@@ -303,6 +305,57 @@ self-test made (it holds `.tau-self-test`),
 and is never the default data directory. The passphrase is a fixed throwaway
 one: the folder holds nothing worth protecting. CI runs it on the built jar,
 and on every installer after installing it ([README.md](../README.md#installers)).
+
+## Soak recording
+
+A soak leaves a real, installed Tau idle for a week and checks it stays
+healthy: the bar is no freeze and no store repair. Tau records its own soak,
+because only the process itself can see its heap, its threads and whether its
+event thread answers; and a report command, shipped in the same jar, judges
+the recording. Nothing else needs installing on any system.
+
+- **Switching it on.** `"soak": true` in a `config.json` makes every launch
+  on that file record ([CONFIGURATION.md](CONFIGURATION.md#soak)). A soak
+  runs on a data folder and port of its own, named by passing that file to
+  the launcher, so the owner's own Tau and data are never touched.
+- **What it writes.** `SoakRecorder` writes only under `soak/` in the data
+  folder: `samples.tsv`, one row a minute (heap in use, resident memory,
+  threads, the size of the `venue.etch` files, whether the venue answers on
+  loopback, and the longest the event thread took to answer), and
+  `events.tsv`, a row for each start and clean stop, freeze, sleep or pause,
+  store repair, fork, and logged error. After midnight UTC it writes
+  `day-<date>.txt`, the day's summary.
+- **Freezes and sleeps.** A watchdog thread keeps one ping on the event
+  thread and ticks four times a second. A ping unanswered for 2 seconds while
+  the watchdog keeps time is a freeze, and every thread's stack is saved as
+  `freeze-<stamp>.txt`. When the watchdog's own tick is late, the whole process
+  stood still (the computer slept, or the system paused it): that is recorded
+  as a gap and never counted as a freeze. Both are judged by the wall clock,
+  since whether Java's monotonic clock runs during sleep differs between
+  systems.
+- **Repairs and forks.** A launch that finds the store not closed cleanly
+  logs that it is repairing it, and the repair keeps the old file as
+  `venue.etch.unclean-<stamp>`; either counts. A fork is Covia's error that
+  the venue's record was changed by another writer: the venue closes, and
+  inside Tau the process stays up, so the venue then stops answering too.
+- **Death.** A run with a start line and no stop line, whose process is gone,
+  ended without stopping: a crash, a kill or a power cut.
+- **The report.** `tau --soak-report <data folder>` (the installed launcher,
+  or `java -jar tau.jar`) reads the recording, writes `report.txt` and every
+  day's summary beside it, prints the report and exits 0 for a pass, 1 for a
+  failure, 3 while not yet enough is recorded, 2 when the folder holds no soak
+  and 64 when no folder is named. It opens no store, so it can run while the
+  soak does.
+
+The report fails on any freeze, store repair, fork, run that ended without
+stopping, or three samples running in which the venue did not answer after
+it had first answered (setup and unlock wait for the owner first). It is
+incomplete, never a pass, until seven days are covered with samples for at
+least half of the minutes. Log errors, sleeps, and growth in memory, threads
+or store size are listed for a person to judge, and a large growth is marked
+REVIEW. Resident memory comes from `/proc` on Linux, `ps` on macOS and
+`tasklist` on Windows, and is shown as unknown where the system does not say;
+heap and threads come from Java itself.
 
 ## When launch fails
 

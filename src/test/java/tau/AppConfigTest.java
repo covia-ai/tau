@@ -23,6 +23,12 @@ class AppConfigTest {
 	Path home;
 
 	@Test
+	void soakRecordingIsOffUnlessAsked() {
+		assertFalse(AppConfig.parse("{}", home).soak());
+		assertTrue(AppConfig.parse("{ soak: true }", home).soak());
+	}
+
+	@Test
 	void emptyConfigIsAllDefaults() {
 		AppConfig c = AppConfig.parse("{}", home);
 		assertEquals(AppConfig.DEFAULT_PORT, c.port());

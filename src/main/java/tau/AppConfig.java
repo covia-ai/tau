@@ -135,6 +135,7 @@ public final class AppConfig {
 	private final Path home;
 	private final String theme;
 	private final boolean repairStore;
+	private final boolean soak;
 	private final AMap<AString, ACell> venue;
 	/** The venue map as config.json and Tau's defaults give it, before the changes made in Settings. */
 	private final AMap<AString, ACell> configuredVenue;
@@ -147,6 +148,7 @@ public final class AppConfig {
 		this.home = home;
 		this.theme = string(raw, "theme", DEFAULT_THEME);
 		this.repairStore = bool(raw, "repairStore", true);
+		this.soak = bool(raw, "soak", false);
 		this.configuredVenue = merge(defaultVenue(home), RT.ensureMap(raw.get(Strings.create("venue"))));
 		this.venue = TrustedSites.apply(FileRoots.apply(configuredVenue, home), home);
 		AMap<AString, ACell> c = RT.ensureMap(raw.get(Strings.create("chat")));
@@ -323,6 +325,11 @@ public final class AppConfig {
 	 */
 	public boolean repairStore() {
 		return repairStore;
+	}
+
+	/** Whether this run records a soak under {@code soak/} beside the store ({@code tau.soak.SoakRecorder}). */
+	public boolean soak() {
+		return soak;
 	}
 
 	/**

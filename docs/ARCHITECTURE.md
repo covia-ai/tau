@@ -80,6 +80,11 @@ the MCP SDK handles HTTP sessions and streams.
 The bridge owns no venue or store. Setup is in
 [CONFIGURATION.md](CONFIGURATION.md#from-a-stdio-mcp-client).
 
+`Main` likewise runs `--self-test` and `--soak-report` headless, before
+anything loads AWT, and exits: the self-test in a throwaway folder of its own,
+the soak report reading a recorded soak without opening its store
+([LAUNCH.md](LAUNCH.md#soak-recording)).
+
 ## Reads
 
 Read application state through the Embedded Venue API. Direct lattice reads
