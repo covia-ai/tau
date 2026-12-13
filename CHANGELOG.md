@@ -74,6 +74,10 @@ the design; the docs say how things are, this file says what changed. Add to
   finishes its answer no longer holds *Add*, *Test*, *Replace token*, a
   token renewal or *Sign out* for ever: the whole answer must come in time
   (`WholeAnswer`; [CONNECTIONS.md](docs/CONNECTIONS.md#testing-a-server)).
+- A platform's *Test* no longer waits for ever on an answer that starts
+  and never ends, or reads one without limit: the whole answer must come
+  within the time, and Tau reads at most a megabyte of it
+  ([CONNECTIONS.md](docs/CONNECTIONS.md#testing)).
 - A tool you switched off on an MCP server stays off even when one refresh
   doesn't list it; before, it came back on at its default when it reappeared
   ([CONNECTIONS.md](docs/CONNECTIONS.md#mcp-servers)).

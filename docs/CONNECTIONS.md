@@ -171,7 +171,8 @@ fixed read request to the platform's own address (GitHub `GET /user`, Slack
 `auth.test`, and so on), and reports only the answer: who the token belongs to,
 what it can do when the platform says, and when it expires. The request is
 https only, goes to the connection's address and nowhere else, follows no
-redirect, and gives up after a few seconds. A site-based platform's site is the one bound
+redirect, reads at most a megabyte of the answer, and gives up when the whole
+answer, headers and body, hasn't come within a few seconds. A site-based platform's site is the one bound
 in the assistant's permissions at *Connect*, never the record at
 `w/connections/<platform>`, which an agent can write; with none bound, the
 Test says Tau doesn't know the site and sends nothing. A failure says which kind it was
