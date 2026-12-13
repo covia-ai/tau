@@ -8,6 +8,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Stability
 
+- `PlanClientTest` no longer fails on a loaded Windows runner: its over-size answer had the stalled answer's 300 ms deadline, which a mebibyte over a busy loopback can outlast, so it was judged late. That answer now has a deadline no load can eat, and a new test sends an over-size answer slowly, in pieces, to show the cap decides and not the time (CONFIGURATION.md).
 - `RingMapTest` no longer fails now and then in a full parallel run: another test class measuring HTML labels off the event thread could make the Agents table's width come out a few pixels different between two measurements. A class whose assertions rest on exact text widths now wears `@MeasuresText` and runs with no other Swing test alongside (AGENTS.md).
 - *Test connection* asks the venue once when its answer starts and then runs out of time: on Java 26, whose HTTP client times the body as well as the headers, a timeout it reports wrapped inside a broken chunked body was taken for a dropped connection and asked again. Java 25, which Tau ships with, reports it unwrapped (CONFIGURATION.md).
 - Voice typing hears from the start: the short hush that keeps a reply being read aloud out of the microphone could also apply before Tau had said anything, just after the computer started (CONFIGURATION.md).

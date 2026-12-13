@@ -140,8 +140,12 @@ class PlanClientTest {
 		try {
 			for (String root : java.util.List.of("/stall", "/long")) {
 				String url = "http://127.0.0.1:" + server.getAddress().getPort() + root;
+				// The stall is judged by its deadline. Too long is judged by the cap, so it gets a deadline no
+				// load can eat: a mebibyte over a loaded loopback can take longer than 300 ms (Windows CI did).
+				// It still returns as soon as the cap is reached; without the cap it would end late, and fail.
+				java.time.Duration within = java.time.Duration.ofMillis(root.equals("/stall") ? 300 : 10_000);
 				PlanClient client = new PlanClient(new PlanSettings(true, url, PlanSettings.DEFAULT_SITE, "Plan"),
-					PlanStub.signer(), java.time.Duration.ofMillis(300));
+					PlanStub.signer(), within);
 				Throwable t = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
 					try {
 						client.status("pk_test");
@@ -149,11 +153,49 @@ class PlanClientTest {
 					} catch (Throwable e) {
 						return e;
 					}
-				}).get(5, java.util.concurrent.TimeUnit.SECONDS);
+				}).get(20, java.util.concurrent.TimeUnit.SECONDS);
 				PlanClient.Failure f = assertInstanceOf(PlanClient.Failure.class, t, root);
 				// Late is unreachable, to be tried again; too long is an answer Tau can't read.
 				assertEquals(root.equals("/stall"), f.unreachable(), root);
 			}
+		} finally {
+			release.countDown();
+			server.stop(0);
+		}
+	}
+
+	/** An answer over the cap that arrives slowly, in pieces, is too long: the cap decides, not how long it took. */
+	@Test
+	void anAnswerOverTheCapThatArrivesSlowlyIsTooLong() throws Exception {
+		java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+		com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer
+			.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+		server.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
+		server.createContext("/", x -> {
+			x.getRequestBody().readAllBytes();
+			x.sendResponseHeaders(200, 0);
+			java.io.OutputStream o = x.getResponseBody();
+			byte[] chunk = new byte[64 * 1024];
+			java.util.Arrays.fill(chunk, (byte) ' ');
+			try {
+				// One piece more than the cap holds, each sent on its own after a pause, then held open.
+				for (int i = 0; i <= PlanClient.MAX_ANSWER / chunk.length; i++) {
+					o.write(chunk);
+					o.flush();
+					Thread.sleep(10);
+				}
+				release.await();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+			x.close();
+		});
+		server.start();
+		try {
+			PlanClient client = new PlanClient(new PlanSettings(true, "http://127.0.0.1:" + server.getAddress().getPort(),
+				PlanSettings.DEFAULT_SITE, "Plan"), PlanStub.signer(), java.time.Duration.ofSeconds(10));
+			PlanClient.Failure f = assertThrows(PlanClient.Failure.class, () -> client.status("pk_test"));
+			assertEquals(false, f.unreachable(), "an answer Tau can't read, not one to try again");
 		} finally {
 			release.countDown();
 			server.stop(0);
