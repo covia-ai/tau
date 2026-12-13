@@ -53,6 +53,22 @@ final class OwnerApproval {
 		} catch (RuntimeException refused) {
 			return CompletableFuture.failedFuture(refused);
 		}
+		return raise(engine, asker, who, title, description);
+	}
+
+	/**
+	 * Asks the owner, as {@code asker}, the yes-or-no question a card with
+	 * {@code title} and {@code description} shows; completes once they answer
+	 * yes, and fails otherwise. For calls whose card the caller words itself
+	 * (a relaunch from another build, say), the description saying exactly
+	 * what will run.
+	 */
+	static CompletableFuture<Void> askPlain(Engine engine, RequestContext asker, String who, String title, String description) {
+		return raise(engine, asker, who, title, description);
+	}
+
+	private static CompletableFuture<Void> raise(Engine engine, RequestContext asker, String who, String title,
+			String description) {
 		ACell request = Hitl.request(title)
 			.description(description)
 			.ask(Hitl.approval("ok", "Allow it?"))

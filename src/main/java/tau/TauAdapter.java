@@ -860,30 +860,67 @@ public class TauAdapter extends AAdapter {
 			requireProcessAuthority(ctx);
 			if (app == null) throw new ConflictException("This venue has no app to start again");
 			AString jarRef = optionalText(input, K_JAR, 2000);
-			ProcessHandle started;
-			synchronized (relaunchLock) {
-				if (successor != null && successor.isAlive()) {
-					throw new ConflictException("A relaunch is already under way: the new " + APP_NAME + " (process "
-						+ successor.pid() + ") is starting, or waiting for the passphrase");
-				}
-				AContent jar = null;
-				if (jarRef != null) {
-					ContentProvider.Resolved resolved;
-					try {
-						resolved = engine.resolveContent(jarRef, ctx);
-					} catch (java.nio.file.NoSuchFileException e) {
-						throw new covia.exception.NotFoundException("Nothing to relaunch from at " + jarRef, jarRef.toString());
-					}
-					if (resolved == null) throw new InvalidInputException("Nothing to relaunch from at " + jarRef);
-					jar = resolved.content();
-				}
-				started = app.relaunch(jar);
-				successor = started;
+			if (jarRef == null) return CompletableFuture.completedFuture(startSuccessor(null));
+			requireNoSuccessor();
+			ContentProvider.Resolved resolved;
+			try {
+				resolved = engine.resolveContent(jarRef, ctx);
+			} catch (java.nio.file.NoSuchFileException e) {
+				throw new covia.exception.NotFoundException("Nothing to relaunch from at " + jarRef, jarRef.toString());
 			}
-			log.info("Relaunching: the new instance is process {}", started.pid());
-			return CompletableFuture.completedFuture(Maps.of(K_ACCEPTED, CVMBool.TRUE, K_PID, CVMLong.create(started.pid())));
+			if (resolved == null) throw new InvalidInputException("Nothing to relaunch from at " + jarRef);
+			// Read once: the hash the owner approves is of these bytes, and these are what start.
+			Blob bytes = resolved.content().getBlob().toFlatBlob();
+			AContent jar = covia.grid.impl.BlobContent.of(bytes);
+			String sha = sha256(bytes);
+			if (sha.equals(Relaunch.runningJarSha256())) return CompletableFuture.completedFuture(startSuccessor(jar));
+			String who = String.valueOf(ctx.getAuthorityDID());
+			return OwnerApproval.askPlain(engine, ctx, who, "Relaunch " + APP_NAME + " from another build",
+				who + " wants to relaunch " + APP_NAME + " from " + jarRef + ", a build that is not the one running now."
+					+ " Its SHA-256 is " + sha + " (" + bytes.count() + " bytes). It would run as you, with your"
+					+ " vault unlocked if your passphrase is remembered. Allow it only if you made or trust this build;"
+					+ " nothing starts until you approve.")
+				.thenApply(approved -> {
+					try {
+						return startSuccessor(jar);
+					} catch (Exception e) {
+						throw new java.util.concurrent.CompletionException(e);
+					}
+				});
 		} catch (Exception e) {
 			return CompletableFuture.failedFuture(e);
+		}
+	}
+
+	/** Refuses while the successor an earlier relaunch started is still running here. */
+	private void requireNoSuccessor() {
+		synchronized (relaunchLock) {
+			if (successor != null && successor.isAlive()) {
+				throw new ConflictException("A relaunch is already under way: the new " + APP_NAME + " (process "
+					+ successor.pid() + ") is starting, or waiting for the passphrase");
+			}
+		}
+	}
+
+	/** Starts the successor from {@code jar}, or this program when null, one at a time. */
+	private ACell startSuccessor(AContent jar) throws Exception {
+		ProcessHandle started;
+		synchronized (relaunchLock) {
+			requireNoSuccessor();
+			started = app.relaunch(jar);
+			successor = started;
+		}
+		log.info("Relaunching: the new instance is process {}", started.pid());
+		return Maps.of(K_ACCEPTED, CVMBool.TRUE, K_PID, CVMLong.create(started.pid()));
+	}
+
+	/** The SHA-256 of {@code bytes}, as lower-case hex. */
+	static String sha256(Blob bytes) {
+		try {
+			return java.util.HexFormat.of().formatHex(
+				java.security.MessageDigest.getInstance("SHA-256").digest(bytes.getBytes()));
+		} catch (java.security.NoSuchAlgorithmException e) {
+			throw new IllegalStateException(e);
 		}
 	}
 
