@@ -87,6 +87,8 @@ class PlanPanelTest {
 		assertEquals(PlanPanel.Trouble.CLOCK, PlanPanel.trouble(failure(401, "plan_signature_invalid")));
 		assertEquals(PlanPanel.Trouble.NOT_FOUND, PlanPanel.trouble(failure(404, "plan_not_found")));
 		assertEquals(PlanPanel.Trouble.REFUSED, PlanPanel.trouble(failure(403, "plan_forbidden")));
+		assertEquals(PlanPanel.Trouble.LINK_STOPPED, PlanPanel.trouble(failure(401, "plan_key_invalid")));
+		assertNull(PlanPanel.words(PlanPanel.Trouble.LINK_STOPPED), "the Link stopped page says it: no line that it was refused");
 		java.util.Set<String> words = new java.util.HashSet<>();
 		for (PlanPanel.Trouble t : PlanPanel.Trouble.values()) words.add(PlanPanel.words(t));
 		assertEquals(PlanPanel.Trouble.values().length, words.size(), "each has its own line");

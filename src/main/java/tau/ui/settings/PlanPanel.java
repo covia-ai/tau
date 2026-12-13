@@ -369,13 +369,14 @@ public final class PlanPanel extends JPanel {
 
 	/** What kind of failure a call met, by its status and code. */
 	enum Trouble {
-		UNREACHABLE, BUSY, FAULT, CLOCK, NOT_FOUND, REFUSED
+		UNREACHABLE, BUSY, FAULT, CLOCK, NOT_FOUND, REFUSED, LINK_STOPPED
 	}
 
 	static Trouble trouble(PlanClient.Failure f) {
 		if (f.unreachable()) return Trouble.UNREACHABLE;
 		if ("plan_signature_invalid".equals(f.code)) return Trouble.CLOCK;
 		if ("plan_not_found".equals(f.code)) return Trouble.NOT_FOUND;
+		if ("plan_key_invalid".equals(f.code)) return Trouble.LINK_STOPPED;
 		if (f.status == 429) return Trouble.BUSY;
 		if (f.status >= 500) return Trouble.FAULT;
 		return Trouble.REFUSED;
@@ -391,6 +392,8 @@ public final class PlanPanel extends JPanel {
 				+ "then try again.";
 			case NOT_FOUND -> "No plan found for this identity.";
 			case REFUSED -> "The plan service refused that. Nothing was changed.";
+			// The Link stopped page says what happened and offers Link again.
+			case LINK_STOPPED -> null;
 		};
 	}
 
