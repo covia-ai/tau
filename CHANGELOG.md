@@ -244,6 +244,7 @@ the design; the docs say how things are, this file says what changed. Add to
   - SECURITY.md lists exactly what a backup copies (not `trusted-sites.json`) and how Odin's approval cards and a god's bridge are limited; PRIVACY-ON-YOUR-MACHINE.md adds connection tests, sign-ins, and speech downloads to what Tau itself sends.
   - GODS.md gives the ask bridge's size, wait, and grant limits; TREASURY.md describes account custody, id and amount rules, ledger statuses, `pay`'s messages, and Settings → Treasury; HERMOD.md gives extend's range; NJORD.md says who asked comes from the verified From line.
   - ROOMS.md gives the room operations and their limits; PEERS.md describes *Show examples*, the preview chip, and the map actions that work today; AGENTS.md and the README describe the single CI job and the release scripts.
+- CONFIGURATION.md and a new `config.json`'s comments say that an `ANTHROPIC_API_KEY` in the environment reaches only the gods, and only while the venue's own store has no key; the assistant needs the key entered in Settings → Models (CONFIGURATION.md).
 - `CHANGELOG.md` (this file), a table of Tau's own adapters in
   [ARCHITECTURE.md](docs/ARCHITECTURE.md), and `scripts/check-docs.sh`, which
   CI runs on every push: every doc mapped in `AGENTS.md` and the
