@@ -352,6 +352,10 @@ How it works:
 - **Refusals.** A request the plan refuses (limit reached, model not
   included, plan paused, plan ended, or key revoked) is refused before anything is
   sent to the model, and the chat says so with a next step.
+- **Answers.** Each answer from the service, headers and body, has to come
+  within twenty seconds, and Tau reads at most a megabyte of it. A late
+  answer counts as the service being unreachable; a longer one is an answer
+  Tau can't read.
 
 ## Model API keys
 
@@ -611,6 +615,9 @@ the key stays inside the venue.
    inside the venue and returns Moltbook's answer as data: the model never
    composes a request or sees the key. Setting up from chat is a child skill
    it loads only when Moltbook is not set up ([SKILLS.md](SKILLS.md)).
+   Each of Moltbook's answers, headers and body, has to come within thirty
+   seconds, and Tau reads at most four megabytes of it, so a stalled answer
+   fails the operation rather than holding it.
 
 Registered elsewhere, or rotated the key on the owner dashboard
 (`https://www.moltbook.com/login`)? Paste the key under *Existing key* and
@@ -744,7 +751,8 @@ lifetime (30 days by default) and the token's name, pre-filled from the tool
 for it and shows, on a card at the top of the page until *Done*, the exact
 settings for that client with the key in them; *Copy* clears the clipboard
 after a minute, and *Test connection* lists the tools the key reaches at the
-MCP endpoint, as the client would. HTTP clients carry the key as a fixed
+MCP endpoint, as the client would, giving up when the whole answer hasn't
+come within ten seconds. HTTP clients carry the key as a fixed
 `Authorization: Bearer` header; Claude Desktop and other stdio clients run
 Tau's `--mcp-stdio` bridge with the key in `TAU_MCP_TOKEN`, so the bridge
 sends that scoped key instead of a login. The shapes are:
@@ -855,7 +863,8 @@ MCP messages to the running app on loopback, reads the local token afresh for
 each HTTP request, and preserves the same tools and user permissions as HTTP.
 The HTTP endpoint still requires authentication. When the app is not running,
 the bridge starts the same installation with `--unlock` and waits up to
-30 seconds for authenticated access. It does so only when the passphrase is
+30 seconds for authenticated access; each check counts only a whole answer
+that comes within two seconds. It does so only when the passphrase is
 remembered and *Keep a login as you for local tools* is on: the store holds
 that choice, and Tau copies it to `prefs.properties` (`toolToken.keep`), which
 the bridge can read before anything is unlocked. Concurrent connections share that

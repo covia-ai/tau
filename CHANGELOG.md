@@ -74,6 +74,22 @@ the design; the docs say how things are, this file says what changed. Add to
   finishes its answer no longer holds *Add*, *Test*, *Replace token*, a
   token renewal or *Sign out* for ever: the whole answer must come in time
   (`WholeAnswer`; [CONNECTIONS.md](docs/CONNECTIONS.md#testing-a-server)).
+- A platform's *Test* no longer waits for ever on an answer that starts
+  and never ends, or reads one without limit: the whole answer must come
+  within the time, and Tau reads at most a megabyte of it
+  ([CONNECTIONS.md](docs/CONNECTIONS.md#testing)).
+- *Test connection* on *Settings → Access* gives up when the venue's whole
+  answer hasn't come within ten seconds, and doesn't ask a second time when
+  the answer started and stalled
+  ([CONFIGURATION.md](docs/CONFIGURATION.md#reaching-the-venue-from-other-tools)).
+- A plan service that sends its headers and then never finishes its answer
+  no longer holds Settings → Plan for ever: the whole answer must come within
+  twenty seconds, and Tau reads at most a megabyte of it
+  ([CONFIGURATION.md](docs/CONFIGURATION.md#plan)).
+- A Moltbook operation no longer waits for ever on an answer that starts and
+  never ends, or reads one without limit: the whole answer must come within
+  thirty seconds, and Tau reads at most four megabytes of it
+  ([CONFIGURATION.md](docs/CONFIGURATION.md#moltbook)).
 - A tool you switched off on an MCP server stays off even when one refresh
   doesn't list it; before, it came back on at its default when it reappeared
   ([CONNECTIONS.md](docs/CONNECTIONS.md#mcp-servers)).
@@ -257,6 +273,18 @@ the design; the docs say how things are, this file says what changed. Add to
 - A platform card on *Connections → Platforms* keeps its *Connected* chip
   beside the name and wraps its *Try asking* line, so in a narrow window the
   chip never slides under the *Test* button.
+- Taking over a running instance no longer waits for ever on something on
+  the port that sends its headers and then never finishes its answer: each
+  whole answer must come in time, and at most a megabyte of it is read
+  ([LAUNCH.md](docs/LAUNCH.md#taking-over-a-running-instance)).
+- The `--mcp-stdio` bridge's check that Tau is up no longer waits for ever on
+  something on the port that never finishes its answer: only a whole answer
+  within two seconds counts
+  ([CONFIGURATION.md](docs/CONFIGURATION.md#from-a-stdio-mcp-client)).
+- On Windows, a relaunch whose PowerShell helper hangs no longer waits for
+  ever: its answer must come within a minute, or the helper is stopped and
+  the relaunch carries on as when WMI fails
+  ([LAUNCH.md](docs/LAUNCH.md#restart-and-relaunch)).
 
 ### Docs
 
