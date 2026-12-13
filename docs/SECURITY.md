@@ -439,7 +439,8 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   of a sign-in (the refresh token, the client secret, the sign-in, token and
   revocation addresses, and the scopes) is sealed together as `OAUTH_<ID>`
   beside it. An older install's tokens move there from the owner's store when
-  it next opens. A renewed refresh token is saved before the new
+  it next opens. A sign-in moved that way needs signing in again, since an
+  agent could have written its addresses there. A renewed refresh token is saved before the new
   access token. Tokens never appear in logs, job records or diagnostics;
   `KeyShapes` masks Google's client secret, access token and refresh token
   shapes, and Vercel's prefixed tokens (`vcp_`, `vci_`, `vca_`, `vcr_`,

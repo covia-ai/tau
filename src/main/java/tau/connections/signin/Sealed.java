@@ -54,6 +54,19 @@ record Sealed(String id, String provider, String resourceUrl, String issuer, Str
 			expiresAt, Status.NEEDS_SIGN_IN, why, signedInAt, registered);
 	}
 
+	/**
+	 * As moved from an older install's secret store, where an agent could
+	 * have written it: nothing it names is trusted as a place to send to, so
+	 * it keeps no refresh token, revocation address, client secret or
+	 * registration, and needs signing in again, which finds the addresses
+	 * afresh from the server.
+	 */
+	Sealed movedFromVault() {
+		return new Sealed(id, provider, resourceUrl, issuer, authorizationEndpoint, tokenEndpoint, null, clientId, null,
+			authMethod, redirectPort, sendResource, resource, scopes, bearerSecrets, null, expiresAt, Status.NEEDS_SIGN_IN,
+			SignInException.Failure.SIGNED_OUT.name(), signedInAt, false);
+	}
+
 	String toJson() {
 		Map<String, Object> m = new LinkedHashMap<>();
 		m.put("v", 1L);

@@ -82,8 +82,12 @@ public interface Secrets {
 	 * holding its own id) one of whose access tokens a recorded server names.
 	 * Only names the server record (which only Tau writes) gives are taken,
 	 * so a record an agent planted in the store moves none of the owner's
-	 * other keys. Each is kept sealed first, then deleted from the secret
-	 * store. Run whenever the owner's store opens; how many it moved.
+	 * other keys. A sign-in record moves needing sign-in again, with no
+	 * refresh token, revocation address or client secret
+	 * ({@link Sealed#movedFromVault}): an agent could have written it, so
+	 * nothing it names is sent to. Each is kept sealed first, then deleted
+	 * from the secret store. Run whenever the owner's store opens; how many
+	 * it moved.
 	 */
 	public static int moveFromVault(EmbeddedVenue venue, String did) {
 		tau.connections.McpServersAdapter a = (venue == null || did == null) ? null : venue.mcpServers();
@@ -106,6 +110,7 @@ public interface Secrets {
 		for (String n : names) {
 			String value = open(vault, venue, n);
 			if (value == null) continue;
+			if (n.startsWith(Sealed.PREFIX)) value = Sealed.fromJson(value).movedFromVault().toJson();
 			try {
 				a.putToken(owner, n, value);
 			} catch (IllegalArgumentException badName) {
