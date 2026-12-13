@@ -82,6 +82,10 @@ the design; the docs say how things are, this file says what changed. Add to
   answer hasn't come within ten seconds, and doesn't ask a second time when
   the answer started and stalled
   ([CONFIGURATION.md](docs/CONFIGURATION.md#reaching-the-venue-from-other-tools)).
+- A plan service that sends its headers and then never finishes its answer
+  no longer holds Settings → Plan for ever: the whole answer must come within
+  twenty seconds, and Tau reads at most a megabyte of it
+  ([CONFIGURATION.md](docs/CONFIGURATION.md#plan)).
 - A tool you switched off on an MCP server stays off even when one refresh
   doesn't list it; before, it came back on at its default when it reappeared
   ([CONNECTIONS.md](docs/CONNECTIONS.md#mcp-servers)).

@@ -352,6 +352,10 @@ How it works:
 - **Refusals.** A request the plan refuses (limit reached, model not
   included, plan paused, plan ended, or key revoked) is refused before anything is
   sent to the model, and the chat says so with a next step.
+- **Answers.** Each answer from the service, headers and body, has to come
+  within twenty seconds, and Tau reads at most a megabyte of it. A late
+  answer counts as the service being unreachable; a longer one is an answer
+  Tau can't read.
 
 ## Model API keys
 
