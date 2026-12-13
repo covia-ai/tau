@@ -11,6 +11,11 @@
 # in JAVA_HOME. Output goes to target/installer/. Signing is applied between
 # `image` and `installer` by the CI workflow when its secrets are present;
 # set TAU_MAC_SIGN_IDENTITY to have jpackage sign on macOS.
+#
+# TAU_CHARACTER_PACK names a character pack (a directory holding
+# character.json and its images) for `image` to lay in the application image
+# beside tau.jar, where an installed Tau finds it (docs/CHARACTER.md). Release
+# builds set it; without it the image carries no art and shows the τ glyph.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -131,6 +136,7 @@ image() {
 	rm -rf "$input" "$WORK/image"
 	mkdir -p "$input" "$WORK/image"
 	cp target/tau.jar "$input/"
+	bundle_character "$input"
 
 	local args=(
 		--type app-image
@@ -155,7 +161,25 @@ image() {
 		fi
 	fi
 	"${BIN}jpackage" "${args[@]}"
+	if [[ -n "${TAU_CHARACTER_PACK:-}" ]]; then
+		local index
+		index="$(find "$(image_dir)" -path '*/character/character.json' | head -1)"
+		[[ -n "$index" ]] || { echo "The character pack is missing from the image" >&2; exit 1; }
+		echo "Character pack: $(dirname "$index")"
+	fi
 	echo "Image: $(image_dir)"
+}
+
+# Copies the pack TAU_CHARACTER_PACK names, its index and images only, into
+# a character/ directory of the image's input, so it lands beside tau.jar.
+bundle_character() {
+	local pack="${TAU_CHARACTER_PACK:-}"
+	[[ -n "$pack" ]] || { echo "No character pack: the image shows the τ glyph"; return 0; }
+	[[ -f "$pack/character.json" ]] || { echo "TAU_CHARACTER_PACK names no pack: $pack has no character.json" >&2; exit 1; }
+	mkdir -p "$1/character"
+	cp "$pack/character.json" "$1/character/"
+	find "$pack" -maxdepth 1 -type f -name '*.png' -exec cp {} "$1/character/" \;
+	echo "Character pack bundled from $pack ($(find "$1/character" -type f | wc -l | tr -d ' ') files)"
 }
 
 installer() {

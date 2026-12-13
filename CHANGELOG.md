@@ -325,6 +325,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Release
 
+- Release installers carry the τ character: a tag's run reads the pack from its private repository with the `release` environment's `TAU_CHARACTER_TOKEN` and lays it beside the jar, where an installed Tau finds it when nothing else names a pack. The installed app's `--self-test` reports the pack it decodes, and the end-to-end check holds a bundled pack to that. Builds without the token, forks included, show the glyph as before ([CHARACTER.md](docs/CHARACTER.md#release-builds), [ARCHITECTURE.md](docs/ARCHITECTURE.md#packaging)).
 - Version 1.0.0 from release tags (`v*`), betas as `1.0.0-beta.N`; macOS
   installers notarised with Developer ID and Windows signed through Artifact
   Signing ([CONFIGURATION.md](docs/CONFIGURATION.md)).

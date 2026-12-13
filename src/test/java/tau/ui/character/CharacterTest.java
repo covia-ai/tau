@@ -197,6 +197,11 @@ class CharacterTest {
 				String rel = main.relativize(f).toString().replace('\\', '/');
 				if (rel.startsWith("ui/character/")) continue;
 				String src = Files.readString(f);
+				// The headless self-test decodes the pack to report it and shows nothing.
+				if (rel.equals("SelfTest.java")) {
+					assertFalse(src.contains("CharacterView"), "the self-test shows no character");
+					continue;
+				}
 				// Saying where the pack is (Tau.java) shows nothing; making a view or reading the art does.
 				if (src.contains("CharacterView") || src.contains("CharacterArt.get()")) {
 					assertTrue(allowed.contains(rel), rel + " makes the character but is not one of its slots");

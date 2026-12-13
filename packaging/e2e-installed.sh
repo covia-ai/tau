@@ -9,6 +9,9 @@
 #   packaging/e2e-installed.sh deb      target/installer/tau-*.deb
 #   packaging/e2e-installed.sh appimage target/installer/tau-*.AppImage
 #
+# E2E_CHARACTER=bundled requires the installed app to decode the character
+# pack it carries; otherwise it must carry none and show the τ glyph.
+#
 # Writes into E2E_DIR (default target/e2e): the self-test folder and its
 # report and logs, for upload when a step fails. Installing a deb needs sudo.
 # The check that ~/.tau survives uninstalling runs only in CI (GITHUB_ACTIONS),
@@ -95,6 +98,13 @@ grep -q '^PASS history:' "$report" || die "The reopen run did not find the first
 runtime_line="$(grep -m1 '^PASS runtime:' "$report")"
 echo "$runtime_line"
 [[ "$runtime_line" == *"$runtime"* ]] || die "The self-test ran on another Java, not the bundled runtime ($runtime)"
+character_line="$(grep -m1 ' character:' "$report" || true)"
+echo "$character_line"
+if [[ "${E2E_CHARACTER:-}" == bundled ]]; then
+	[[ "$character_line" == "PASS character:"* ]] || die "The installed app did not decode the character pack it should carry"
+else
+	[[ "$character_line" == "SKIP character:"* ]] || die "The installed app should carry no character pack and show the glyph"
+fi
 
 step "Uninstall"
 uninstall
