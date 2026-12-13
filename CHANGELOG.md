@@ -242,6 +242,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Security
 
+- Claude Code in Tau's own project refuses whatever its allow list does not cover (`dontAsk`), and the list no longer allows interpreters, runners of downloaded packages, wrappers that run another command, or general file readers and writers. *Settings → Connections → Claude Code → Other commands* turns on Claude Code's `auto` mode instead, as the owner's choice (CONFIGURATION.md).
 - A relaunch into a jar other than the one running waits for the owner's yes on an Inbox card that names the jar, its SHA-256 and its size, and starts exactly the bytes the card showed (LAUNCH.md, ODIN.md).
 - A room's rights are its owner's to give: another user reads, waits on or posts in a private room only with the owner's grant or the room's public rights, and reading `x/room` shows each caller only the rooms they may read (ROOMS.md).
 - Only the owner (in person, through their agents, or through their tokens) and the venue itself can put a task to a god; another user of the venue is refused before the bridge lends anything (GODS.md).

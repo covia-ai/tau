@@ -106,6 +106,37 @@ class ClaudeCodeTest {
 		assertEquals(cfg, ClaudeCode.withDefaultProject(cfg, home, null));
 	}
 
+	/**
+	 * Commands that run any code or read and write any file, wherever it is:
+	 * interpreters, runners of downloaded packages, wrappers that run another
+	 * command, and general file readers and writers. None is allowed outright.
+	 */
+	static final java.util.Set<String> NEVER_OUTRIGHT = java.util.Set.of(
+		"python", "python3", "node", "deno", "bun", "perl", "ruby", "php", "java", "jshell", "kotlin", "scala",
+		"clojure", "clj", "elixir", "swift", "npx", "pipx", "uv", "conda",
+		"xargs", "timeout", "command", "env", "sh", "bash", "zsh", "eval", "exec",
+		"cat", "head", "tail", "less", "cp", "mv", "tee", "sed", "awk", "find", "tar", "zip", "unzip", "gzip", "gunzip",
+		"rm", "curl", "wget", "ssh", "scp");
+
+	@Test
+	void nothingThatRunsAnyCodeOrReachesAnyFileIsAllowedOutright() {
+		for (String rule : ClaudeCode.DEVELOPER_TOOLS) {
+			if (!rule.startsWith("Bash(")) continue;
+			String command = rule.substring(5, rule.length() - 1).split("[: ]", 2)[0];
+			assertFalse(NEVER_OUTRIGHT.contains(command), "allowed outright: " + rule);
+		}
+	}
+
+	@Test
+	void theDefaultProjectRefusesWhatItsListDoesNotAllow() {
+		assertEquals(Strings.create("dontAsk"), ClaudeCode.options(REVIEWED).get(Strings.create("permissionMode")),
+			"headless, anything off the list is refused rather than judged");
+		ClaudeCode.Choices judged = REVIEWED.withAuto(true);
+		assertEquals(Strings.create("auto"), ClaudeCode.options(judged).get(Strings.create("permissionMode")),
+			"the owner's choice: Claude Code's own checks judge the rest");
+		assertEquals(ClaudeCode.Choices.DEFAULTS.auto(), false, "off until the owner turns it on");
+	}
+
 	@Test
 	void theOwnersChoicesShapeTheOptions() {
 		// Defaults once reviewed: GitHub sign-in withheld, internet on, a cap.
@@ -149,8 +180,8 @@ class ClaudeCodeTest {
 		AMap<AString, ACell> cfg = ClaudeCode.withDefaultProject(Maps.of("command", "claude"), home, REVIEWED);
 		assertTrue(Files.isDirectory(dir), "created empty, for the assistant to clone into");
 		assertEquals(Strings.create(dir.toString()), RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "path"));
-		assertEquals(Strings.create("auto"), RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "permissionMode"),
-			"works without asking in its own checkout");
+		assertEquals(Strings.create("dontAsk"), RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "permissionMode"),
+			"works without asking in its own checkout, refusing the rest");
 		String allowed = String.valueOf(RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "allowedTools"));
 		for (String rule : new String[] { "Edit", "Write", "Bash(git:*)", "Bash(mvn:*)" }) {
 			assertTrue(allowed.contains(rule), "the developer tools are allowed: " + rule);

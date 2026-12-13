@@ -117,9 +117,10 @@ its fixes; `master` holds what shipped ([RELEASE.md](docs/RELEASE.md)).
 If `COVIA_PROJECT` is set, Tau's own assistant is driving you, headless,
 in its checkout at `~/.tau/code/tau`: the app improving itself.
 Editing, building, testing, git and looking around are allowed outright and
-nobody sees a permission prompt, so none will be waited on; your own safety
-checks judge anything else, and a blocked action is reported, never worked
-around. To ask something, end the turn with the question: the assistant
+nobody sees a permission prompt, so none will be waited on; anything else
+(an interpreter, a general file command, a download) is refused unless the
+owner chose Claude Code's `auto` mode, and a blocked action is reported,
+never worked around. To ask something, end the turn with the question: the assistant
 answers on the next turn of the same session, taking it to the owner when it
 is theirs to decide. Only the final message comes back, so make it a faithful
 report of what was done, which tests ran and what remains. Never launch

@@ -54,6 +54,7 @@ public final class ClaudeCodePanel extends SettingsPage {
 	private final JButton turn = Buttons.secondary("Review and turn on…");
 	private final JCheckBox github = new JCheckBox("Allow");
 	private final JCheckBox internet = new JCheckBox("Allow");
+	private final JCheckBox judged = new JCheckBox("Let Claude Code decide");
 	private final JComboBox<String> cap = new JComboBox<>();
 	private final SelectableText folder = new SelectableText(" ");
 	private boolean syncing;
@@ -78,15 +79,15 @@ public final class ClaudeCodePanel extends SettingsPage {
 		addField("Coding jobs", "The assistant can hand coding jobs to Claude Code only while this is on.", state);
 		turn.addActionListener(e -> {
 			ClaudeCode.Choices c = host.claudeCodeChoices();
-			if (c.reviewed()) save(new ClaudeCode.Choices(false, c.github(), c.internet(), c.budgetUsd()));
-			else if (review(this, c, host.claudeCodeFolder())) save(new ClaudeCode.Choices(true, c.github(), c.internet(), c.budgetUsd()));
+			if (c.reviewed()) save(new ClaudeCode.Choices(false, c.github(), c.internet(), c.budgetUsd(), c.auto()));
+			else if (review(this, c, host.claudeCodeFolder())) save(new ClaudeCode.Choices(true, c.github(), c.internet(), c.budgetUsd(), c.auto()));
 		});
 
 		for (double usd : CAPS) cap.addItem(capLabel(usd));
 		cap.addActionListener(e -> {
 			if (syncing) return;
 			ClaudeCode.Choices c = host.claudeCodeChoices();
-			save(new ClaudeCode.Choices(c.reviewed(), c.github(), c.internet(), CAPS[cap.getSelectedIndex()]));
+			save(new ClaudeCode.Choices(c.reviewed(), c.github(), c.internet(), CAPS[cap.getSelectedIndex()], c.auto()));
 		});
 		addValueRow("Your Claude account",
 			"Jobs use the account Claude Code is signed in with on this computer. With a Claude plan they count towards its usage limits; with an API key they are charged to that key.",
@@ -94,14 +95,22 @@ public final class ClaudeCodePanel extends SettingsPage {
 		addField("Spending limit",
 			"A job stops once it has used this much, as Claude Code estimates it in US dollars. On a Claude plan nothing extra is charged: it limits how much of your plan one job can use.",
 			cap);
-		addField("Folder", "Jobs work in this folder. Claude Code's own checks judge anything outside it.", folder);
+		addField("Folder", "Jobs work in this folder. Anything outside it is refused unless Other commands is on.", folder);
 		addValueRow("Commands", "Building, testing, editing files, and git in that folder run without asking.",
 			Labels.text("Allowed"));
+		judged.setOpaque(false);
+		judged.addActionListener(e -> {
+			if (syncing) return;
+			save(host.claudeCodeChoices().withAuto(judged.isSelected()));
+		});
+		addField("Other commands",
+			"Off: any other command, such as running a script with python or node or reading a file outside the folder, is refused. On: Claude Code's own safety checks decide, and an allowed script can do anything you can.",
+			judged);
 		github.setOpaque(false);
 		github.addActionListener(e -> {
 			if (syncing) return;
 			ClaudeCode.Choices c = host.claudeCodeChoices();
-			save(new ClaudeCode.Choices(c.reviewed(), github.isSelected(), c.internet(), c.budgetUsd()));
+			save(new ClaudeCode.Choices(c.reviewed(), github.isSelected(), c.internet(), c.budgetUsd(), c.auto()));
 		});
 		addField("Your GitHub sign-in",
 			"On: jobs can push and open pull requests as you. Off: your stored git and GitHub sign-ins are withheld.", github);
@@ -109,7 +118,7 @@ public final class ClaudeCodePanel extends SettingsPage {
 		internet.addActionListener(e -> {
 			if (syncing) return;
 			ClaudeCode.Choices c = host.claudeCodeChoices();
-			save(new ClaudeCode.Choices(c.reviewed(), c.github(), internet.isSelected(), c.budgetUsd()));
+			save(new ClaudeCode.Choices(c.reviewed(), c.github(), internet.isSelected(), c.budgetUsd(), c.auto()));
 		});
 		addField("Internet", "Web search and package installs. Most builds need this to download what a project depends on.",
 			internet);
@@ -148,6 +157,7 @@ public final class ClaudeCodePanel extends SettingsPage {
 			((javax.swing.JLabel) status).setText(available && c.reviewed() ? "On" : "Off");
 			github.setSelected(c.github());
 			internet.setSelected(c.internet());
+			judged.setSelected(c.auto());
 			cap.setSelectedIndex(capIndex(c.budgetUsd()));
 			Path dir = host.claudeCodeFolder();
 			folder.setText(dir == null ? " " : dir.toString());
