@@ -13,6 +13,8 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -93,6 +95,19 @@ class SoakReportTest {
 		SoakReport r = report(last.plusSeconds(30), true);
 		assertEquals(Verdict.FAIL, r.verdict());
 		assertEquals(0, r.closesConfirmed(), "the quit left the store unclean");
+	}
+
+	@Test
+	void aReopenWhoseRepairOnlyItsKeptFileShowsIsNoCleanClose() throws IOException {
+		Instant quit = quietRun(PID, START, Duration.ofDays(7));
+		Instant last = quitAndReopen(quit, false);
+		// The repair's kept file, stamped in local time between the quit and the reopen's first answer
+		String stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneId.systemDefault()).format(quit.plusSeconds(70));
+		Path kept = Files.writeString(home.resolve("venue.etch.unclean-" + stamp), "x");
+		Files.setLastModifiedTime(kept, FileTime.from(quit.plusSeconds(70)));
+		SoakReport r = report(last.plusSeconds(30), true);
+		assertEquals(0, r.closesConfirmed(), r.text());
+		assertEquals(Verdict.FAIL, r.verdict(), r.text());
 	}
 
 	@Test
