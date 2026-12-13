@@ -304,7 +304,10 @@ public final class PlanState {
 	public void rotate() throws PlanClient.Failure {
 		withKey(k -> {
 			String fresh = client.rotate(k);
-			if (fresh == null || !keys.store(fresh)) throw new PlanClient.Failure(0, null, "Could not keep the new key");
+			// The service has already retired the old key: this computer needs linking again.
+			if (fresh == null || !keys.store(fresh)) {
+				throw new PlanClient.Failure(401, PlanRefusal.KEY_INVALID, "Could not keep the new key");
+			}
 			changed();
 		});
 	}
@@ -364,10 +367,12 @@ public final class PlanState {
 	}
 
 	private void failed(PlanClient.Failure f) {
-		if (f.status == 401) {
+		// Only a refused key is a stopped link: a refused signature is this computer's clock.
+		if (f.status == 401 && !"plan_signature_invalid".equals(f.code)) {
 			relink();
 		} else {
-			offline = f.unreachable();
+			// Out of reach, busy, or a fault: the status shown is the cached one.
+			offline = f.unreachable() || f.status == 429 || f.status >= 500;
 			changed();
 		}
 	}

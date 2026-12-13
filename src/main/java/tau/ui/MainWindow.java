@@ -1561,7 +1561,8 @@ public final class MainWindow extends JFrame {
 						try {
 							tau.ui.components.Links.open(state.billingUrl());
 						} catch (tau.plan.PlanClient.Failure f) {
-							tau.ui.components.Links.open(state.settings().appLink("account"));
+							// The site's account page sends the owner back here for billing: say it, never loop.
+							javax.swing.SwingUtilities.invokeLater(() -> chatPanel.appendSystem(tau.ui.settings.PlanPanel.BILLING_FAILED));
 						}
 					});
 				}

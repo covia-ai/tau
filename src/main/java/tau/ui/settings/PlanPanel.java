@@ -182,12 +182,14 @@ public final class PlanPanel extends JPanel {
 			}
 			case PAUSED -> {
 				form.add(row(title, Tone.WARNING), "growx 0");
-				form.add(note("Included models are paused: " + paused(s.pausedReason()) + "."), "wmin 0, w 10::");
+				form.add(note(paused(s.pausedReason())), "wmin 0, w 10::");
 			}
 			case PAST_DUE -> {
 				form.add(row(title, Tone.WARNING), "growx 0");
-				form.add(note("Your last payment didn't go through. Included models keep working until "
-					+ date(s.graceUntil()) + "."), "wmin 0, w 10::");
+				// Past its grace the service refuses as paused: never a date gone by, or "until ." with none.
+				form.add(note(graceOver(s, Instant.now()) ? paused(PAYMENT_FAILED)
+					: "Your last payment didn't go through. Included models keep working until " + date(s.graceUntil()) + "."),
+					"wmin 0, w 10::");
 			}
 			case ACTIVE -> {
 				form.add(row(title, Tone.SIGNED), "growx 0");
@@ -195,6 +197,7 @@ public final class PlanPanel extends JPanel {
 					+ date(s.periodEnd())), "wmin 0, w 10::");
 			}
 		}
+		if (s.serviceStopped()) form.add(note(STOPPED), "wmin 0, w 10::, gaptop 4");
 		if (state.offline()) form.add(note("Can't check your plan right now. Included models keep working if your plan "
 			+ "is active."), "wmin 0, w 10::, gaptop 4");
 
@@ -239,7 +242,7 @@ public final class PlanPanel extends JPanel {
 			int ok = JOptionPane.showConfirmDialog(this,
 				"Included models stop working on this computer. Your plan and billing are not changed.",
 				"Unlink this computer", JOptionPane.OK_CANCEL_OPTION);
-			if (ok == JOptionPane.OK_OPTION) background(state::unlink);
+			if (ok == JOptionPane.OK_OPTION) unlink();
 		});
 		actions.add(billing);
 		actions.add(unlink);
@@ -271,27 +274,43 @@ public final class PlanPanel extends JPanel {
 		return new Disclosure(Labels.text("Details"), body).compact();
 	}
 
-	private String paused(String reason) {
-		if (reason == null || reason.isBlank()) return "see billing";
-		return switch (reason) {
-			case "unpaid" -> "the last payment didn't go through";
-			case "dispute" -> "a payment is disputed";
-			case "suspended" -> "the account is on hold";
-			case "service" -> "included models are stopped for everyone just now";
-			default -> reason;
-		};
+	/** The service's reason for a payment that didn't go through, as its status words it. */
+	static final String PAYMENT_FAILED = "the last payment didn't go through";
+	static final String STOPPED = "Included models are paused for everyone while Covia fixes a problem. "
+		+ "Use one of your own keys, or try again later.";
+	public static final String BILLING_FAILED = "Tau couldn't open billing just now. Try again in a moment, or open your account "
+		+ "from the receipt email.";
+	static final String UNLINKED_OFFLINE = "This computer is unlinked. Tau couldn't tell the plan service, so the old key "
+		+ "stops working when this computer is next linked.";
+
+	/** The paused line: the service's own words for the reason, or a next step when it gave none. */
+	private static String paused(String reason) {
+		// The status words its reason ("see billing" when it has none).
+		if (reason == null || reason.isBlank() || reason.equals("see billing")) {
+			return "Included models are paused. Check billing, or use one of your own keys.";
+		}
+		return "Included models are paused: " + reason + ".";
 	}
 
-	private void startLink() {
-		background(() -> {
+	/** Whether a past-due plan is beyond its grace, or has no date to keep working until. */
+	static boolean graceOver(PlanStatus s, Instant now) {
+		return s.graceUntil() == null || !s.graceUntil().isAfter(now);
+	}
+
+	String problem() {
+		return problem;
+	}
+
+	Thread startLink() {
+		return background(() -> {
 			try {
 				PlanClient.Started s = state.startLink();
 				if (s == null) return; // this Tau already had a plan: restored, no checkout
 				browser.accept(s.checkoutUrl());
 				state.pollLink();
 			} catch (PlanClient.Failure f) {
-				// Linking is closed (before launch) or the service can't be reached: the site explains the plan.
-				if (f.unreachable() || "plan_not_open".equals(f.code)) {
+				// Linking is closed (before launch): the site explains the plan. Out of reach, the page says so.
+				if ("plan_not_open".equals(f.code)) {
 					browser.accept(state.settings().appLink("upgrade"));
 					return;
 				}
@@ -300,12 +319,24 @@ public final class PlanPanel extends JPanel {
 		});
 	}
 
-	private void openBilling() {
-		background(() -> {
+	Thread openBilling() {
+		return background(() -> {
 			try {
 				browser.accept(state.billingUrl());
 			} catch (PlanClient.Failure f) {
-				browser.accept(state.settings().appLink("account"));
+				// The site's account page sends the owner back here for billing: say it, never loop.
+				problem = BILLING_FAILED;
+			}
+		});
+	}
+
+	Thread unlink() {
+		return background(() -> {
+			try {
+				state.unlink();
+			} catch (PlanClient.Failure f) {
+				// The key is gone from this computer whatever the service heard.
+				problem = UNLINKED_OFFLINE;
 			}
 		});
 	}
@@ -315,8 +346,8 @@ public final class PlanPanel extends JPanel {
 	}
 
 	/** Runs a call off the event thread; a failure becomes a line on the page. */
-	private void background(Call call) {
-		if (busy) return;
+	private Thread background(Call call) {
+		if (busy) return new Thread(() -> { });
 		busy = true;
 		problem = null;
 		Thread t = new Thread(() -> {
@@ -333,13 +364,38 @@ public final class PlanPanel extends JPanel {
 		}, "plan-settings");
 		t.setDaemon(true);
 		t.start();
+		return t;
+	}
+
+	/** What kind of failure a call met, by its status and code. */
+	enum Trouble {
+		UNREACHABLE, BUSY, FAULT, CLOCK, NOT_FOUND, REFUSED
+	}
+
+	static Trouble trouble(PlanClient.Failure f) {
+		if (f.unreachable()) return Trouble.UNREACHABLE;
+		if ("plan_signature_invalid".equals(f.code)) return Trouble.CLOCK;
+		if ("plan_not_found".equals(f.code)) return Trouble.NOT_FOUND;
+		if (f.status == 429) return Trouble.BUSY;
+		if (f.status >= 500) return Trouble.FAULT;
+		return Trouble.REFUSED;
+	}
+
+	static String words(Trouble t) {
+		return switch (t) {
+			case UNREACHABLE -> "Tau couldn't reach the plan service. Nothing was changed. Check your connection, then try "
+				+ "again in a moment.";
+			case BUSY -> "The plan service is busy. Nothing was changed. Try again in a moment.";
+			case FAULT -> "The plan service hit a problem. Try again in a moment.";
+			case CLOCK -> "The plan service didn't accept this computer's clock. Set the clock to update automatically, "
+				+ "then try again.";
+			case NOT_FOUND -> "No plan found for this identity.";
+			case REFUSED -> "The plan service refused that. Nothing was changed.";
+		};
 	}
 
 	static String words(PlanClient.Failure f) {
-		if (f.unreachable()) return "Can't reach the plan service. Nothing was changed.";
-		if ("plan_not_found".equals(f.code)) return "No plan found for this identity.";
-		if ("plan_rate_limited".equals(f.code)) return "Too many requests just now. Try again in a minute.";
-		return "The plan service refused that. Nothing was changed.";
+		return words(trouble(f));
 	}
 
 	private String date(Instant t) {

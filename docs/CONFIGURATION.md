@@ -430,7 +430,20 @@ How it works:
   from the agent.
 - **What is kept locally.** The key (encrypted) and the last plan status, in
   `prefs.properties`, to draw the screen offline. The status is display only:
-  the service enforces every limit.
+  the service enforces every limit. When the service is out of reach, busy,
+  or at fault, Settings → Plan shows the cached status as offline.
+- **Settings → Plan after a failure** says which it was, by status and
+  code: out of reach, busy, a fault on the service, or this computer's clock
+  (a refused signature, which never shows the link as stopped; only a
+  refused key does). A past-due plan beyond its grace, or with no date,
+  reads as paused. The operator's stop switch has its own line. **Manage
+  billing** that cannot open says so in Tau, in Settings and on the card,
+  and never falls back to the site's account page; a sign-up that cannot
+  reach the service says so instead of opening the site. Unlinking while
+  the service is away still unlinks this computer, and the page says the
+  old key stops when this computer is next linked. A rotated key Tau could
+  not keep asks to link again, since the service has already retired the
+  old one.
 - **Refusals.** A request the plan refuses (limit reached, model not
   included, plan paused, plan ended, or key revoked) is refused before anything is
   sent to the model, and the chat says so with a next step. The card is drawn

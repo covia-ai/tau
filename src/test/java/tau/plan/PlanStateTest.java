@@ -153,6 +153,52 @@ class PlanStateTest {
 		}
 	}
 
+	private static PlanStub.Memory linkedMemory() {
+		PlanStub.Memory mem = new PlanStub.Memory();
+		mem.key = "tpk_k";
+		mem.cache.put(PlanState.CACHE_LINKED, "true");
+		mem.cache.put(PlanState.CACHE_STATUS, PlanStub.status("active", 10));
+		return mem;
+	}
+
+	@Test
+	void aClockTheServiceRefusesIsNeverAStoppedLink() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/key/rotate", 401,
+				"{\"error\":{\"code\":\"plan_signature_invalid\",\"message\":\"plan_signature_invalid: x\"}}");
+			PlanState st = state(stub, true, linkedMemory());
+			PlanClient.Failure f = assertThrows(PlanClient.Failure.class, st::rotate);
+			assertEquals("plan_signature_invalid", f.code);
+			assertEquals(PlanState.Phase.LINKED, st.phase(), "the key still works: only the clock is off");
+		}
+	}
+
+	@Test
+	void aStatusTheServiceCouldNotGiveShowsTheCachedOneAsOffline() throws Exception {
+		for (int status : new int[] { 500, 429 }) {
+			try (PlanStub stub = new PlanStub()) {
+				stub.answer("/v1/plan", status, "{\"error\":{\"code\":\"plan_unavailable\",\"message\":\"x\"}}");
+				PlanState st = state(stub, true, linkedMemory());
+				st.refresh();
+				assertTrue(st.offline(), status + " is not a current status");
+				assertEquals(PlanState.Phase.LINKED, st.phase());
+			}
+		}
+	}
+
+	@Test
+	void aRotatedKeyThatCouldNotBeKeptAsksToLinkAgain() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/key/rotate", 200, "{\"planKey\":\"tpk_fresh\"}");
+			PlanStub.Memory mem = linkedMemory();
+			mem.refuseStore = true;
+			PlanState st = state(stub, true, mem);
+			PlanClient.Failure f = assertThrows(PlanClient.Failure.class, st::rotate);
+			assertFalse(f.unreachable(), "the service was reached and has already retired the old key");
+			assertEquals(PlanState.Phase.RELINK, st.phase());
+		}
+	}
+
 	@Test
 	void aCacheSayingLinkedWithNoKeyIsNotBelieved() throws Exception {
 		try (PlanStub stub = new PlanStub()) {
