@@ -168,6 +168,13 @@ public final class WebGateway extends AAdapter {
 	/** How long a ticket the screen was given stays good. */
 	static final long TICKET_MILLIS = 60_000;
 
+	/**
+	 * How long a request waits on its card before it gives up; null waits as
+	 * long as the change gate ({@code ChangeGate.waitMillis}). Tests shorten
+	 * it for one gateway alone ({@link #approvalWait(Long)}).
+	 */
+	private volatile Long approvalWaitMillis;
+
 	private volatile PrivateChats chats;
 	/** The card each pending request raised: chat, kind and the exact address or query. */
 	private final Map<String, Pending> asked = new ConcurrentHashMap<>();
@@ -727,7 +734,8 @@ public final class WebGateway extends AAdapter {
 		}
 		// This request waits on the card again (a repeat after a first gave up).
 		pending.turn().compareAndSet(GAVE_UP, WAITING_TURN);
-		String answer = answer(pending.job(), ChangeGate.waitMillis);
+		Long wait = approvalWaitMillis;
+		String answer = answer(pending.job(), (wait != null) ? wait : ChangeGate.waitMillis);
 		if (answer == null) {
 			// Gave up: the chat takes the answer when it comes, unless it came just now.
 			if (pending.turn().compareAndSet(WAITING_TURN, GAVE_UP)) throw new AuthException(WAITING.formatted(what));
@@ -746,6 +754,11 @@ public final class WebGateway extends AAdapter {
 		block(caller, request);
 		log.info("The owner blocked {} for {}", what, caller.agent());
 		throw new AuthException(BLOCKED.formatted(what));
+	}
+
+	/** Sets how long this gateway's requests wait on their cards; null goes back to the change gate's wait. */
+	void approvalWait(Long millis) {
+		approvalWaitMillis = millis;
 	}
 
 	/**

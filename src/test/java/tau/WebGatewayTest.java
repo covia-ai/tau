@@ -409,8 +409,8 @@ class WebGatewayTest {
 
 		// A site this chat used before it turned private doesn't ask; a new one does, and waits.
 		run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "again"), tau);
-		Exception waiting = assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "page"), tau));
-		assertTrue(rootMessage(waiting).startsWith(WAITING_PREFIX), rootMessage(waiting));
+		String waiting = unanswered(() -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "page"), tau));
+		assertTrue(waiting.startsWith(WAITING_PREFIX), waiting);
 		assertFalse(b.got("/page"), "nothing sent while waiting");
 		Inbox.Request card = card(owner);
 		assertEquals(b.origin() + "page", card.asks().get(0).prompt(), "the full address, as sent");
@@ -470,7 +470,7 @@ class WebGatewayTest {
 		java.util.concurrent.CountDownLatch dealt = new java.util.concurrent.CountDownLatch(1);
 		web.afterAnswer = dealt::countDown;
 		try {
-			String refusal = attempt(call);
+			String refusal = unanswered(call);
 			assertTrue(refusal.startsWith(WAITING_PREFIX), "gave up waiting: " + refusal);
 			answer(venue.clientAs(owner.toString()), card(owner), choice);
 			assertTrue(dealt.await(10, TimeUnit.SECONDS), "the answer was taken");
@@ -623,7 +623,7 @@ class WebGatewayTest {
 			assertFalse(refusal.contains("blocked"), refusal);
 			// Closed after the request gave up waiting: nothing recorded, and the closed card isn't waited on again.
 			dealt[0] = new java.util.concurrent.CountDownLatch(1);
-			refusal = attempt(() -> run(WebGateway.FETCH_OP, Maps.of("url", url), tau));
+			refusal = unanswered(() -> run(WebGateway.FETCH_OP, Maps.of("url", url), tau));
 			assertTrue(refusal.startsWith(WAITING_PREFIX), "a new card, waited on: " + refusal);
 			Inbox.reject(client, card(owner).id(), "not now");
 			assertTrue(dealt[0].await(10, TimeUnit.SECONDS), "the close was taken");
@@ -1129,9 +1129,9 @@ class WebGatewayTest {
 		assertEquals(0, open(owner));
 
 		// The agent reads the workspace (through invoke_tool), then, in the same turn, opens a new site: it asks.
-		chat.send(WebModel.steps(
+		givingUpSoon(() -> chat.send(WebModel.steps(
 			new String[] { "invoke_tool", "{\"name\":\"v/ops/covia/read\",\"input\":{\"path\":\"w/notes/plan\"}}" },
-			new String[] { "invoke_tool", "{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + b.origin() + "chat-private\"}}" }));
+			new String[] { "invoke_tool", "{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + b.origin() + "chat-private\"}}" })));
 		assertFalse(b.got("/chat-private"), "asked first: " + b.seen);
 		assertEquals(1, open(owner), "one card");
 
@@ -1182,8 +1182,8 @@ class WebGatewayTest {
 		run("v/ops/memory", Maps.of("command", "remember", "path", ChatSession.SHARED_MEMORY_PATH, "text", "Sam's bank is Example Bank"),
 			RequestContext.of(owner));
 		chat.reset();
-		chat.send(WebModel.steps(new String[] { "invoke_tool",
-			"{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + b.origin() + "pinned-private\"}}" }));
+		givingUpSoon(() -> chat.send(WebModel.steps(new String[] { "invoke_tool",
+			"{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + b.origin() + "pinned-private\"}}" })));
 		assertFalse(b.got("/pinned-private"), "asked first: " + b.seen);
 		assertEquals(1, open(owner), "one card");
 
@@ -1405,6 +1405,31 @@ class WebGatewayTest {
 	}
 
 	private static final String WAITING_PREFIX = WebGateway.WAITING.substring(0, WebGateway.WAITING.indexOf('%'));
+
+	/**
+	 * How long this class's gateway waits on a card that nobody answers in
+	 * time: a step meant to give up does so at once, while answers that must
+	 * come in time keep the longer wait of {@link ShortGateWaits}.
+	 */
+	private static final long GIVE_UP_MILLIS = 100;
+
+	/** Runs {@code call}, a step that waits on a card nobody answers while it waits, with the short wait; returns its refusal. */
+	private static String unanswered(ThrowingRunnable call) throws Exception {
+		String[] refusal = { null };
+		givingUpSoon(() -> refusal[0] = attempt(call));
+		return refusal[0];
+	}
+
+	/** Runs {@code call} with the short wait, letting what it throws through. */
+	private static void givingUpSoon(ThrowingRunnable call) throws Exception {
+		WebGateway web = venue.engine().findAdapter(WebGateway.class);
+		web.approvalWait(GIVE_UP_MILLIS);
+		try {
+			call.run();
+		} finally {
+			web.approvalWait(null);
+		}
+	}
 
 	private static String attempt(ThrowingRunnable call) {
 		try {

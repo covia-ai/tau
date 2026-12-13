@@ -132,6 +132,10 @@ the design; the docs say how things are, this file says what changed. Add to
   opening tags that never close (megabytes of `<svg `) no longer holds a
   processor for minutes after it was read; a normal page reads exactly as
   before (`WebPages`; [SKILLS.md](docs/SKILLS.md#reading-the-web)).
+- A web card's wait can be set for one gateway (`WebGateway.approvalWait`),
+  with the change gate's wait still the default, so `WebGatewayTest`'s steps
+  meant to go unanswered give up at once and the class runs in about 5
+  seconds rather than 19 ([SKILLS.md](docs/SKILLS.md#reading-the-web)).
 
 ### Privacy
 
