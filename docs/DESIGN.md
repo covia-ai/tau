@@ -111,6 +111,10 @@ A step the owner stopped reads *Stopped*, greyed with a square, never a red
 reason of its own (`LiveTurn.STOP_REASON`), the venue returns that reason as
 the call's result, and Tau knows the stop by it. Its tooltip says the
 assistant went on without its result, and it backs nothing.
+A step where the chat's agent asked another of the owner's agents names its
+own state in its pill, apart from the asked agent's state now: done, it reads
+*Answered Tau*, naming the agent that asked, so it never contradicts the
+sidebar when that agent has since asked the owner something and is waiting.
 The venue's own exchanges (`SessionHistory.VENUE_DELIVERIES`) are not the
 agent's work, so the chat folds them away as steps from Home: a reply's opened
 steps end with "2 steps from Home · Show", which shows them greyed with a

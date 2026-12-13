@@ -67,6 +67,11 @@ final class ExpandableActivity extends JPanel {
 		default String answered(SessionHistory.Step step) {
 			return null;
 		}
+
+		/** The name of the agent this chat talks with, who asked the other agents, as the chat gives it now; or null. */
+		default String asker() {
+			return null;
+		}
 	}
 
 	private final Asks asks;
@@ -190,7 +195,7 @@ final class ExpandableActivity extends JPanel {
 		if (!s.tool()) return selectable(s.detail(), true);
 		tau.ui.orbit.Orbit.Node asked = (asks != null) ? asks.asked(s) : null;
 		if (asked == null) return new ToolStep(s);
-		return new ToolStep(s, routeHeader(s, asked, asks.state(asked)));
+		return new ToolStep(s, new RouteHeader(s, asked, asks.state(asked), asks::asker));
 	}
 
 	/** Redraws the routes' names, as when your agents' display names change. */
@@ -210,11 +215,17 @@ final class ExpandableActivity extends JPanel {
 	 * accessible name is the sentence: "Asked Scout, waiting on you".
 	 */
 	static RouteHeader routeHeader(SessionHistory.Step s, tau.ui.orbit.Orbit.Node agent, tau.ui.orbit.OrbitPainter.State now) {
-		return new RouteHeader(s, agent, now);
+		return new RouteHeader(s, agent, now, () -> null);
 	}
 
-	/** The pill's words for a step that asked {@code agent}: never "answered" for a failure. */
-	static String pillWords(SessionHistory.Step s, tau.ui.orbit.OrbitPainter.State now) {
+	/**
+	 * The pill's words for a step that asked {@code agent}. A finished step
+	 * names its own state, "Answered Tau" with {@code asker} the agent that
+	 * asked, so it never reads as the agent's state now (Scout may have
+	 * answered and then asked the owner something). Never "Answered" for a
+	 * failure.
+	 */
+	static String pillWords(SessionHistory.Step s, tau.ui.orbit.OrbitPainter.State now, String asker) {
 		if (running(s) || s.error() && stillRunning(s.detail())) {
 			return (now == tau.ui.orbit.OrbitPainter.State.WAITING) ? "waiting on you" : "working";
 		}
@@ -225,7 +236,7 @@ final class ExpandableActivity extends JPanel {
 			}
 			return "failed";
 		}
-		return "answered";
+		return (asker == null || asker.isBlank()) ? "Answered" : "Answered " + asker.strip();
 	}
 
 	/** The outcome line under "Asked Scout": the result's first line, the refusal, or that it is still going. */
@@ -279,14 +290,23 @@ final class ExpandableActivity extends JPanel {
 		final tau.ui.orbit.StepRoute mark;
 		final JLabel who = new JLabel();
 		final JLabel what;
-		final tau.ui.orbit.StepRoute.Pill pill;
+		tau.ui.orbit.StepRoute.Pill pill;
+		private final SessionHistory.Step step;
+		private final tau.ui.orbit.OrbitPainter.State now;
+		/** The name of the agent that asked, as the chat gives it now. */
+		private final java.util.function.Supplier<String> asker;
+		private final JPanel right = new JPanel(new java.awt.GridBagLayout());
 
-		RouteHeader(SessionHistory.Step s, tau.ui.orbit.Orbit.Node agent, tau.ui.orbit.OrbitPainter.State now) {
+		RouteHeader(SessionHistory.Step s, tau.ui.orbit.Orbit.Node agent, tau.ui.orbit.OrbitPainter.State now,
+				java.util.function.Supplier<String> asker) {
 			super(new java.awt.BorderLayout(8, 0));
 			setOpaque(false);
 			this.agent = agent;
+			this.step = s;
+			this.now = now;
+			this.asker = asker;
 			boolean going = running(s) || s.error() && stillRunning(s.detail());
-			String words = pillWords(s, now);
+			String words = pillWords(s, now, asker.get());
 			tau.ui.orbit.OrbitPainter.State drawn = !going ? (words.startsWith("refused")
 				? tau.ui.orbit.OrbitPainter.State.REFUSED : tau.ui.orbit.OrbitPainter.State.IDLE)
 				: (now == tau.ui.orbit.OrbitPainter.State.WAITING ? now : tau.ui.orbit.OrbitPainter.State.WORKING);
@@ -300,23 +320,31 @@ final class ExpandableActivity extends JPanel {
 			text.add(what);
 			add(text, java.awt.BorderLayout.CENTER);
 			pill = new tau.ui.orbit.StepRoute.Pill(words, "waiting on you".equals(words));
-			JPanel right = new JPanel(new java.awt.GridBagLayout());
 			right.setOpaque(false);
 			right.add(pill);
 			add(right, java.awt.BorderLayout.EAST);
 			rename();
 		}
 
-		/** The agent's display name as the sidebar gives it now. */
+		/** The agents' display names as the sidebar gives them now: the one asked, and in the pill the one that asked. */
 		void rename() {
 			String name = tau.ui.orbit.Orbit.nameOf(agent.colourKey(), agent.name());
 			who.setText("Asked " + name + (agent.token() != null ? " · token " + agent.token() : ""));
+			String words = pillWords(step, now, asker.get());
+			if (!words.equals(pill.text())) {
+				right.remove(pill);
+				pill = new tau.ui.orbit.StepRoute.Pill(words, pill.amber());
+				right.add(pill);
+				right.revalidate();
+				right.repaint();
+			}
 			getAccessibleContext().setAccessibleName(sentence());
 		}
 
-		/** The row read out: "Asked Scout, waiting on you". */
+		/** The row read out: "Asked Scout, waiting on you", "Asked Scout, answered Tau". */
 		String sentence() {
-			return who.getText() + ", " + pill.text();
+			String state = pill.text();
+			return who.getText() + ", " + (state.isEmpty() ? state : Character.toLowerCase(state.charAt(0)) + state.substring(1));
 		}
 	}
 
