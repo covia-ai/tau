@@ -459,7 +459,8 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 
 	/**
 	 * Moves the assistant to the safer permissions: the host blocks until the
-	 * change is written or refused, then the page reads where it ended. The
+	 * change is written or refused, then the page reads where it ended, with a
+	 * line saying so if the assistant is still Unrestricted. The
 	 * button waits meanwhile, through any redraw.
 	 */
 	CompletableFuture<?> useSafer() {
@@ -469,10 +470,11 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		setNote("Switching your assistant to the safer permissions…", false);
 		return run(() -> {
 			host.useSaferPermissions();
-			return null;
-		}, x -> {
+			return host.assistantUnrestricted(); // still Unrestricted: the switch was refused, and the chat says why
+		}, refused -> {
 			switching = false;
-			clearNote();
+			if (refused) setNote(ConnectionsPlatformsPanel.SAFER_REFUSED, true);
+			else clearNote();
 			reload();
 		}, () -> {
 			switching = false;

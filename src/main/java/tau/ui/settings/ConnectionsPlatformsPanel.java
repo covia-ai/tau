@@ -129,6 +129,8 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		+ "address. Switch it to the safer permissions before connecting a platform: they keep each token to its own platform.";
 
 	/** The message under every Connect form. */
+	/** The tab's line when the switch to the safer permissions was refused; the chat says why. */
+	static final String SAFER_REFUSED = "Couldn't switch to the safer permissions; see the chat.";
 	static final String HONEST = "Your assistant can do whatever this token allows. Pick read-only unless you want it to make changes.";
 
 	private final Host host;
@@ -284,7 +286,8 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 
 	/**
 	 * Moves the assistant to the safer permissions: the host blocks until the
-	 * change is written or refused, then the page reads where it ended. The
+	 * change is written or refused, then the page reads where it ended, with a
+	 * line saying so if the assistant is still Unrestricted. The
 	 * button waits meanwhile, through any redraw (a search, say).
 	 */
 	CompletableFuture<?> useSafer() {
@@ -294,10 +297,11 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		setNote("Switching your assistant to the safer permissions…", false);
 		return run(() -> {
 			host.useSaferPermissions();
-			return null;
-		}, x -> {
+			return host.assistantUnrestricted(); // still Unrestricted: the switch was refused, and the chat says why
+		}, refused -> {
 			switching = false;
-			clearNote();
+			if (refused) setNote(SAFER_REFUSED, true);
+			else clearNote();
 			reload();
 		}, () -> {
 			switching = false;
@@ -308,6 +312,11 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 	/** Whether the assistant is Unrestricted, as the page last read it: for tests. */
 	boolean blocked() {
 		return unrestricted;
+	}
+
+	/** The note under the page, for tests. */
+	String noteText() {
+		return note.getText();
 	}
 
 	static boolean matches(Platform p, String q) {

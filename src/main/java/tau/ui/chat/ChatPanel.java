@@ -256,6 +256,11 @@ public final class ChatPanel extends JPanel {
 		public String answered(SessionHistory.Step step) {
 			return waitAnswers.get(step);
 		}
+
+		@Override
+		public String asker() {
+			return agentName;
+		}
 	};
 	/** What the owner answered each waiting step, read from the whole transcript at each rebuild. */
 	private java.util.Map<SessionHistory.Step, String> waitAnswers = java.util.Map.of();
@@ -2031,10 +2036,12 @@ public final class ChatPanel extends JPanel {
 
 	/** The agent on the line, by name, for the composer's hint and the welcome before a first turn (null: none yet). */
 	public void setAgentName(String name) {
+		String was = agentName;
 		agentName = (name == null || name.isBlank()) ? EmptyChatState.DEFAULT_NAME : name.trim();
 		headName.setText(agentName);
 		emptyState.setAgentName(agentName);
 		updateHint();
+		if (!agentName.equals(was)) renamed(column); // the steps' "Answered Tau" names it
 	}
 
 	private void showEmptyState() {

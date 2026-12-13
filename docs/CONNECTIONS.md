@@ -98,8 +98,9 @@ Unrestricted agent and the owner's connections be there together
   effect (use of the owner's keys or accounts bound to no address), nothing is connected: a
   platform's *Connect* and a connected account's completion are refused,
   naming the agent. While the assistant is the one, the Platforms tab says
-  so, keeps *Connect…* off, and offers *Use the safer permissions*; chat and
-  the palette refuse too. So does storing a connection's key any other way:
+  so, keeps *Connect…* off, and offers *Use the safer permissions*. If that
+  switch is refused, the tab that offered it (Platforms or MCP servers) says
+  so in one line, and the chat gives the reason. Chat and the palette refuse too. So does storing a connection's key any other way:
   an agent's `secret:set` through the change gate, and a god's sudo
   `secret:set`, are refused for a catalogue platform's key or Moltbook's,
   naming the agent.

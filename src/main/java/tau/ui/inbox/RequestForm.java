@@ -129,15 +129,15 @@ public final class RequestForm extends JPanel {
 			add(Labels.small("Comment (optional)"));
 			add(comment);
 			add(gap(8));
+			// The labelled box is the card's one comment: each question's own comment field stands down.
+			for (AskInput in : inputs.values()) if (in.comment != null) in.comment.setVisible(false);
 			// One approval: verb buttons, Approve and Decline, which choose and send in one go.
 			if (request.asks().size() == 1 && inputs.values().iterator().next() instanceof ApprovalInput a) {
 				single = a;
 				answerButton.setText("Approve");
-				// One question, one answer: the verb buttons choose, and the comment below is the
-				// only one; the radio choices and the question's own comment field stand down.
+				// One question, one answer: the verb buttons choose, and the radio choices stand down.
 				single.yes.setVisible(false);
 				single.no.setVisible(false);
-				if (single.comment != null) single.comment.setVisible(false);
 				answerButton.setToolTipText("Answer yes and send");
 				declineButton.setToolTipText("Answer no and send: the agent is told you declined");
 				declineButton.addActionListener(e -> {
@@ -287,7 +287,9 @@ public final class RequestForm extends JPanel {
 			}
 			answers.put(in.ask.id(), value);
 			echoes.addAll(in.echoes());
-			if (in.comment != null && !in.comment.getText().isBlank()) comments.put(in.ask.id(), in.comment.getText().trim());
+			if (in.comment != null && in.comment.isVisible() && !in.comment.getText().isBlank()) {
+				comments.put(in.ask.id(), in.comment.getText().trim());
+			}
 		}
 		status.setText(" ");
 		return new Inbox.Answer(answers, comments, echoes, comment.getText());
