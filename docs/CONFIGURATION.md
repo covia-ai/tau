@@ -433,6 +433,14 @@ How it works:
   within twenty seconds, and Tau reads at most a megabyte of it. A late
   answer counts as the service being unreachable; a longer one is an answer
   Tau can't read.
+- **A busy or unreachable service.** A busy service answers `429
+  plan_rate_limited`, also before anything is sent, and the chat shows a
+  card saying the service is busy and to try again in a moment; `402` stays
+  for billing. A fault in the service (`plan_unavailable`) gets a card that
+  makes no claim about what was sent, since it may come after forwarding.
+  When Tau cannot connect to the service at all on an included model, a
+  card says so; the same failure on your own OpenRouter key keeps the
+  chat's usual problem. Each card offers your own keys as the next step.
 
 ## Model API keys
 

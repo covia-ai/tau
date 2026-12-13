@@ -1517,6 +1517,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public boolean includedInUse() {
+				return tau.plan.IncludedModels.isIncluded(app.currentModelOp());
+			}
+
+			@Override
 			public void act(tau.plan.PlanRefusal.Action action) {
 				switch (action) {
 					case OWN_KEY, CHOOSE_MODEL -> showModelSettings();

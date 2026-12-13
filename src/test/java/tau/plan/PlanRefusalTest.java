@@ -18,8 +18,19 @@ class PlanRefusalTest {
 		assertNull(PlanRefusal.codeIn("HTTP 402, insufficient_credits"));
 		assertNull(PlanRefusal.codeIn("HTTP 500 upstream"));
 		assertNull(PlanRefusal.codeIn(null));
-		// Rate limiting is retried, never carded.
-		assertNull(PlanRefusal.codeIn("HTTP 429, plan_rate_limited"));
+		// A busy service and a service fault are the plan's own answers too (G-202).
+		assertEquals("plan_rate_limited", PlanRefusal.codeIn(
+			"Model provider openrouter rate-limited the request for model m (HTTP 429, plan_rate_limited: Too many); retry later"));
+		assertEquals("plan_unavailable", PlanRefusal.codeIn("(HTTP 500, plan_unavailable: The plan service hit a problem.)"));
+	}
+
+	@Test
+	void aFailedConnectionToTheGatewayIsTheUnreachableCase() {
+		assertTrue(PlanRefusal.unreachable("LLM call failed (v/ops/langchain/openrouter): Could not reach model provider "
+			+ "openrouter for model anthropic/claude-haiku-5.5, or the connection failed; check the url and retry"));
+		assertFalse(PlanRefusal.unreachable("Could not reach model provider anthropic for model m, or the connection failed"));
+		assertFalse(PlanRefusal.unreachable("HTTP 500 upstream"));
+		assertFalse(PlanRefusal.unreachable(null));
 	}
 
 	@Test
@@ -35,7 +46,13 @@ class PlanRefusalTest {
 			PlanRefusal.of(PlanRefusal.KEY_INVALID, null, null, null, ZoneOffset.UTC).actions());
 		assertEquals(PlanRefusal.Action.MANAGE_BILLING,
 			PlanRefusal.of(PlanRefusal.PAUSED, null, null, null, ZoneOffset.UTC).actions().get(0));
-		assertNull(PlanRefusal.of("plan_rate_limited", null, null, null, ZoneOffset.UTC));
+		assertEquals(java.util.List.of(PlanRefusal.Action.OWN_KEY),
+			PlanRefusal.of(PlanRefusal.RATE_LIMITED, null, null, null, ZoneOffset.UTC).actions());
+		assertEquals(java.util.List.of(PlanRefusal.Action.OWN_KEY),
+			PlanRefusal.of(PlanRefusal.UNAVAILABLE, null, null, null, ZoneOffset.UTC).actions());
+		assertEquals(java.util.List.of(PlanRefusal.Action.OWN_KEY),
+			PlanRefusal.of(PlanRefusal.UNREACHABLE, null, null, null, ZoneOffset.UTC).actions());
+		assertNull(PlanRefusal.of("plan_something_else", null, null, null, ZoneOffset.UTC));
 		assertTrue(PlanRefusal.of(PlanRefusal.LIMIT, null, reset, null, ZoneOffset.UTC).text().contains("1 February"));
 	}
 }

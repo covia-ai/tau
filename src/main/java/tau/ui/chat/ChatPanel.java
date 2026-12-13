@@ -1739,6 +1739,11 @@ public final class ChatPanel extends JPanel {
 
 		/** Runs a card's action. */
 		void act(tau.plan.PlanRefusal.Action action);
+
+		/** Whether the chat's model is one included in the plan, so a failed connection to the gateway is the plan's. */
+		default boolean includedInUse() {
+			return false;
+		}
 	}
 
 	private PlanCards planCards;
@@ -1762,6 +1767,9 @@ public final class ChatPanel extends JPanel {
 			if (t.getMessage() != null) text.append(t.getMessage()).append('\n');
 		}
 		String code = tau.plan.PlanRefusal.codeIn(text.toString());
+		if (code == null && cards.includedInUse() && tau.plan.PlanRefusal.unreachable(text.toString())) {
+			code = tau.plan.PlanRefusal.UNREACHABLE;
+		}
 		if (code == null) return false;
 		tau.plan.PlanStatus s = cards.status();
 		java.time.Instant resets = null;

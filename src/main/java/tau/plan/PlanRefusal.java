@@ -10,10 +10,11 @@ import java.util.regex.Pattern;
 
 /**
  * A refused included-model request, in the words the chat shows: what failed,
- * that nothing was sent to the model (true for every plan code: the service
- * refuses before forwarding), and what to do next. Only the plan's own codes
- * make one; any other failure is the provider's, and keeps the chat's usual
- * error, since something may have been sent.
+ * whether anything was sent to the model, and what to do next. The service
+ * refuses before forwarding for every plan code but {@code plan_unavailable},
+ * a fault that may come after it; a gateway Tau could not connect to received
+ * nothing. Only the plan's own codes and that failed connection make a card;
+ * any other failure is the provider's, and keeps the chat's usual error.
  */
 public record PlanRefusal(String code, String text, List<Action> actions) {
 
@@ -35,8 +36,23 @@ public record PlanRefusal(String code, String text, List<Action> actions) {
 	public static final String INACTIVE = "plan_inactive";
 	public static final String PAUSED = "plan_paused";
 	public static final String KEY_INVALID = "plan_key_invalid";
+	public static final String RATE_LIMITED = "plan_rate_limited";
+	public static final String UNAVAILABLE = "plan_unavailable";
+	/** Tau's own name for a gateway it could not connect to; the service never sends it. */
+	public static final String UNREACHABLE = "plan_unreachable";
 
-	static final Pattern CODE = Pattern.compile("\\b(plan_(?:limit_reached|daily_limit_reached|model_not_included|inactive|paused|key_invalid))\\b");
+	/** The model call's failure when it could not connect to OpenRouter's route, the one included models take. */
+	static final String NO_CONNECTION = "Could not reach model provider openrouter ";
+
+	/**
+	 * Whether a failed model call could not connect to the included-model route at all.
+	 * Only a card on an included model: on the owner's own OpenRouter key it is the provider's.
+	 */
+	public static boolean unreachable(String failureMessage) {
+		return failureMessage != null && failureMessage.contains(NO_CONNECTION);
+	}
+
+	static final Pattern CODE = Pattern.compile("\\b(plan_(?:limit_reached|daily_limit_reached|model_not_included|inactive|paused|key_invalid|rate_limited|unavailable))\\b");
 
 	/** The plan code in a failed job's message ({@code HTTP 402, plan_limit_reached: …}), or null. */
 	public static String codeIn(String failureMessage) {
@@ -70,6 +86,12 @@ public record PlanRefusal(String code, String text, List<Action> actions) {
 				+ ". Nothing was sent.", List.of(Action.MANAGE_BILLING, Action.OWN_KEY));
 			case KEY_INVALID -> new PlanRefusal(code, "This computer's plan link stopped working. Nothing was sent.",
 				List.of(Action.LINK_AGAIN));
+			case RATE_LIMITED -> new PlanRefusal(code, "The plan service is busy. Nothing was sent. "
+				+ "Try again in a moment.", List.of(Action.OWN_KEY));
+			case UNAVAILABLE -> new PlanRefusal(code, "The plan service hit a problem with this message. "
+				+ "Try again in a moment.", List.of(Action.OWN_KEY));
+			case UNREACHABLE -> new PlanRefusal(code, "Tau couldn't reach the plan service. Nothing was sent. "
+				+ "Check your connection, then try again in a moment.", List.of(Action.OWN_KEY));
 			default -> null;
 		};
 	}
