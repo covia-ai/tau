@@ -37,11 +37,11 @@ import covia.venue.Engine;
  *   <li><b>Tau's own source is a project by default</b>: {@value #PROJECT}
  *       at {@code <home>/code/tau}, a directory Tau creates empty
  *       for the assistant to clone {@value #REPOSITORY} into, where Claude Code
- *       works in its {@code auto} permission mode with the everyday developer
- *       tools allowed ({@link #DEVELOPER_TOOLS}): headless, nobody can answer
- *       a prompt, so building, testing, git and editing go through without
- *       one, and Claude Code's own safety checks judge anything else —
- *       network transfers, deletions, the unusual. It loads no MCP servers:
+ *       works with the everyday developer tools allowed
+ *       ({@link #DEVELOPER_TOOLS}): headless, nobody can answer a prompt, so
+ *       building, testing, git and editing go through without one and
+ *       anything else is refused ({@code dontAsk}), unless the owner chose
+ *       Claude Code's {@code auto} mode, whose own checks then judge it. It loads no MCP servers:
  *       not the owner's own Claude Code ones, which would otherwise reach
  *       their signed-in accounts from an unattended task. That is how the assistant
  *       improves Tau itself. The owner keeps the name by
@@ -68,17 +68,25 @@ public final class ClaudeCode {
 	public static final String CODE_DIR = "code";
 
 	/**
-	 * What a coding agent needs without asking, as Claude Code allow rules: its
-	 * own file, search and sub-agent tools, and the shell commands of building,
-	 * testing, package management, version control and looking around a
-	 * checkout, across the common languages. The list is deliberately broad:
-	 * an agent stopped for permission it cannot be given is no developer tool.
-	 * Deliberately absent — so that Claude Code's own safety checks judge them
-	 * — are the ways to move data out ({@code curl}, {@code wget}, {@code ssh},
-	 * {@code scp}, fetching a URL, environment dumps), to destroy ({@code rm},
-	 * {@code rmdir}, {@code chmod}, {@code kill}) and to wrap a command in
-	 * another shell; git and the build tools can still do damage, which is
-	 * what the assistant's git skill is for.
+	 * What a coding agent may do without asking, as Claude Code allow rules:
+	 * its own file, search and sub-agent tools, which Claude Code confines to
+	 * the project, and the shell commands of building, testing, package
+	 * management, version control and looking around a checkout, across the
+	 * common languages.
+	 *
+	 * <p>Absent on purpose: commands that run arbitrary code or reach any file
+	 * wherever it is. That is interpreters and REPLs ({@code python},
+	 * {@code node}, {@code java}, {@code jshell} and the like), runners of
+	 * downloaded packages ({@code npx}, {@code pipx}, {@code uv},
+	 * {@code conda}), wrappers that run another command ({@code xargs},
+	 * {@code timeout}, {@code command}), general file readers and writers
+	 * ({@code cat}, {@code head}, {@code tail}, {@code cp}, {@code mv},
+	 * {@code tee}, {@code sed}, {@code awk}, {@code find}, archive tools), and
+	 * the ways to move data out or destroy ({@code curl}, {@code ssh},
+	 * {@code rm}). In the default mode ({@link #options}) whatever is not on
+	 * the list is refused. This is a narrowing, not a sandbox: a build tool
+	 * runs the project's own build scripts, and git runs its hooks, so a
+	 * checkout the agent may change can still run code as the owner.</p>
 	 *
 	 * <p>The rules address Claude Code's Bash tool. Its PowerShell tool (on
 	 * Windows) accepts no per-command rules in the current CLI — only the whole
@@ -92,26 +100,24 @@ public final class ClaudeCode {
 		"Bash(git:*)", "Bash(gh:*)", "Bash(patch:*)",
 		// build and test, by ecosystem
 		"Bash(mvn:*)", "Bash(./mvnw:*)", "Bash(mvnw:*)", "Bash(gradle:*)", "Bash(./gradlew:*)", "Bash(gradlew:*)",
-		"Bash(ant:*)", "Bash(java:*)", "Bash(javac:*)", "Bash(jar:*)", "Bash(jshell:*)", "Bash(kotlin:*)", "Bash(kotlinc:*)",
-		"Bash(sbt:*)", "Bash(scala:*)", "Bash(lein:*)", "Bash(clojure:*)", "Bash(clj:*)",
+		"Bash(ant:*)", "Bash(javac:*)", "Bash(jar:*)", "Bash(kotlinc:*)",
+		"Bash(sbt:*)", "Bash(lein:*)",
 		"Bash(make:*)", "Bash(cmake:*)", "Bash(ninja:*)", "Bash(meson:*)", "Bash(bazel:*)",
 		"Bash(gcc:*)", "Bash(g++:*)", "Bash(clang:*)", "Bash(clang++:*)", "Bash(zig:*)",
-		"Bash(node:*)", "Bash(npm:*)", "Bash(npx:*)", "Bash(pnpm:*)", "Bash(yarn:*)", "Bash(bun:*)", "Bash(deno:*)", "Bash(tsc:*)",
-		"Bash(python:*)", "Bash(python3:*)", "Bash(pip:*)", "Bash(pip3:*)", "Bash(pipx:*)", "Bash(uv:*)", "Bash(poetry:*)",
-		"Bash(conda:*)", "Bash(pytest:*)",
-		"Bash(cargo:*)", "Bash(rustc:*)", "Bash(rustup:*)", "Bash(go:*)", "Bash(dotnet:*)", "Bash(swift:*)",
-		"Bash(ruby:*)", "Bash(gem:*)", "Bash(bundle:*)", "Bash(php:*)", "Bash(composer:*)", "Bash(perl:*)",
-		"Bash(mix:*)", "Bash(elixir:*)", "Bash(ghc:*)", "Bash(cabal:*)", "Bash(stack:*)",
+		"Bash(npm:*)", "Bash(pnpm:*)", "Bash(yarn:*)", "Bash(tsc:*)",
+		"Bash(pip:*)", "Bash(pip3:*)", "Bash(poetry:*)", "Bash(pytest:*)",
+		"Bash(cargo:*)", "Bash(rustc:*)", "Bash(rustup:*)", "Bash(go:*)", "Bash(dotnet:*)",
+		"Bash(gem:*)", "Bash(bundle:*)", "Bash(composer:*)",
+		"Bash(mix:*)", "Bash(ghc:*)", "Bash(cabal:*)", "Bash(stack:*)",
 		// looking around, and ordinary file handling inside the checkout
-		"Bash(ls:*)", "Bash(dir:*)", "Bash(pwd)", "Bash(cd:*)", "Bash(tree:*)", "Bash(find:*)", "Bash(which:*)", "Bash(where:*)",
-		"Bash(type:*)", "Bash(command:*)", "Bash(stat:*)", "Bash(file:*)", "Bash(du:*)", "Bash(df:*)",
+		"Bash(ls:*)", "Bash(dir:*)", "Bash(pwd)", "Bash(cd:*)", "Bash(tree:*)", "Bash(which:*)", "Bash(where:*)",
+		"Bash(type:*)", "Bash(stat:*)", "Bash(file:*)", "Bash(du:*)", "Bash(df:*)",
 		"Bash(basename:*)", "Bash(dirname:*)", "Bash(realpath:*)", "Bash(readlink:*)",
-		"Bash(cat:*)", "Bash(head:*)", "Bash(tail:*)", "Bash(less:*)", "Bash(wc:*)", "Bash(diff:*)", "Bash(grep:*)", "Bash(rg:*)",
-		"Bash(sort:*)", "Bash(uniq:*)", "Bash(cut:*)", "Bash(tr:*)", "Bash(sed:*)", "Bash(awk:*)", "Bash(jq:*)", "Bash(xargs:*)",
-		"Bash(tee:*)", "Bash(echo:*)", "Bash(printf:*)", "Bash(date:*)", "Bash(test:*)", "Bash(true)", "Bash(false)",
-		"Bash(sleep:*)", "Bash(timeout:*)", "Bash(ps:*)", "Bash(export:*)",
-		"Bash(mkdir:*)", "Bash(touch:*)", "Bash(cp:*)", "Bash(mv:*)",
-		"Bash(tar:*)", "Bash(zip:*)", "Bash(unzip:*)", "Bash(gzip:*)", "Bash(gunzip:*)");
+		"Bash(wc:*)", "Bash(diff:*)", "Bash(grep:*)", "Bash(rg:*)",
+		"Bash(sort:*)", "Bash(uniq:*)", "Bash(cut:*)", "Bash(tr:*)", "Bash(jq:*)",
+		"Bash(echo:*)", "Bash(printf:*)", "Bash(date:*)", "Bash(test:*)", "Bash(true)", "Bash(false)",
+		"Bash(sleep:*)", "Bash(ps:*)",
+		"Bash(mkdir:*)", "Bash(touch:*)");
 
 	private static final AString PROJECTS = Strings.create("projects");
 	private static final AString PATH = Strings.create("path");
@@ -131,12 +137,24 @@ public final class ClaudeCode {
 	 * @param github    jobs may use the owner's git and GitHub sign-ins (push, open pull requests)
 	 * @param internet  jobs may search the web and install packages
 	 * @param budgetUsd the most one job may use, as Claude Code estimates it, in US dollars; 0 for no cap
+	 * @param auto      Claude Code's own {@code auto} checks judge what the allow list does not cover; off,
+	 *                  anything not on it is refused ({@code dontAsk})
 	 */
-	public record Choices(boolean reviewed, boolean github, boolean internet, double budgetUsd) {
+	public record Choices(boolean reviewed, boolean github, boolean internet, double budgetUsd, boolean auto) {
 		/** The default spending limit per job, in US dollars. */
 		public static final double DEFAULT_BUDGET_USD = 5.0;
 		/** Before the owner has chosen anything. */
-		public static final Choices DEFAULTS = new Choices(false, false, true, DEFAULT_BUDGET_USD);
+		public static final Choices DEFAULTS = new Choices(false, false, true, DEFAULT_BUDGET_USD, false);
+
+		/** The choices with Claude Code's {@code auto} mode off. */
+		public Choices(boolean reviewed, boolean github, boolean internet, double budgetUsd) {
+			this(reviewed, github, internet, budgetUsd, false);
+		}
+
+		/** These choices with {@code auto} mode as given. */
+		public Choices withAuto(boolean on) {
+			return new Choices(reviewed, github, internet, budgetUsd, on);
+		}
 
 		/** The owner's choices as Tau's state holds them, defaults for any never made. */
 		public static Choices of(TauAdapter app) {
@@ -144,11 +162,13 @@ public final class ClaudeCode {
 			Boolean reviewed = app.flag(TauAdapter.CLAUDE_CODE_REVIEWED);
 			Boolean github = app.flag(TauAdapter.CLAUDE_CODE_GITHUB);
 			Boolean internet = app.flag(TauAdapter.CLAUDE_CODE_INTERNET);
+			Boolean auto = app.flag(TauAdapter.CLAUDE_CODE_AUTO);
 			Double budget = app.claudeCodeBudgetUsd();
 			return new Choices(reviewed != null ? reviewed : DEFAULTS.reviewed(),
 				github != null ? github : DEFAULTS.github(),
 				internet != null ? internet : DEFAULTS.internet(),
-				budget != null ? budget : DEFAULTS.budgetUsd());
+				budget != null ? budget : DEFAULTS.budgetUsd(),
+				auto != null ? auto : DEFAULTS.auto());
 		}
 
 		/** Keeps these choices in Tau's state. */
@@ -156,6 +176,7 @@ public final class ClaudeCode {
 			app.saveFlag(TauAdapter.CLAUDE_CODE_REVIEWED, reviewed);
 			app.saveFlag(TauAdapter.CLAUDE_CODE_GITHUB, github);
 			app.saveFlag(TauAdapter.CLAUDE_CODE_INTERNET, internet);
+			app.saveFlag(TauAdapter.CLAUDE_CODE_AUTO, auto);
 			app.saveClaudeCodeBudgetUsd(budgetUsd);
 		}
 	}
@@ -234,8 +255,8 @@ public final class ClaudeCode {
 	/**
 	 * The adapter configuration with the default {@value #PROJECT} project added
 	 * when none of that name is declared: {@link #checkoutDir}, created empty if
-	 * need be, with Claude Code in its {@code auto} permission mode and the
-	 * developer tools allowed there.
+	 * need be, with the developer tools allowed there and anything else refused,
+	 * or judged by Claude Code's {@code auto} mode when the owner chose it.
 	 * Unchanged when {@code home} is null or the directory cannot be created.
 	 */
 	static AMap<AString, ACell> withDefaultProject(AMap<AString, ACell> config, Path home, Choices choices) {
@@ -253,7 +274,8 @@ public final class ClaudeCode {
 		}
 		AMap<AString, ACell> spec = Maps.of(
 			PATH, Strings.create(dir.toString()),
-			DESCRIPTION, Strings.create(APP_NAME + "'s own source, worked on without asking (auto mode, developer tools allowed). Empty until cloned from "
+			DESCRIPTION, Strings.create(APP_NAME + "'s own source, worked on without asking (developer tools allowed"
+				+ (choices.auto() ? "; Claude Code's auto mode judges the rest" : "; anything else is refused") + "). Empty until cloned from "
 				+ REPOSITORY + " (git clone " + REPOSITORY + " .); then build with mvn package and run its tests with mvn test."),
 			OPTIONS, options(choices));
 		return config.assoc(PROJECTS, projects.assoc(Strings.create(PROJECT), spec));
@@ -288,7 +310,10 @@ public final class ClaudeCode {
 			denied.addAll(INTERNET_TOOLS);
 		}
 		AMap<AString, ACell> options = Maps.of(
-			Strings.create("permissionMode"), Strings.create("auto"),
+			// Headless, nobody can answer a prompt: dontAsk refuses whatever the
+			// list does not allow; auto, an owner's choice, lets Claude Code's
+			// own checks judge it.
+			Strings.create("permissionMode"), Strings.create(choices.auto() ? "auto" : "dontAsk"),
 			Strings.create("allowedTools"), RT.cvm(allowed),
 			// Only the MCP servers named here, which is none: without this a task
 			// inherits every server the owner has signed in to in Claude Code
