@@ -68,6 +68,9 @@ public final class Speaker {
 	Speaker(Output output, long tailMillis) {
 		this.output = output;
 		this.tailNanos = tailMillis * 1_000_000;
+		// The clock's zero is arbitrary (often when the computer booted), so a new speaker counts its tail
+		// as already over; from zero, a computer up for less than the tail would hush the microphone.
+		this.quietFrom = System.nanoTime() - tailNanos;
 	}
 
 	/**
