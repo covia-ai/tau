@@ -440,7 +440,14 @@ How it works:
   agent on one runs through `v/ops/langchain/openrouter` with `url` set to
   `{url}/v1` and `apiKey` set to `s/TAU_PLAN_KEY`, so every request passes
   the service's checks. Choosing any other model clears that `url` and key
-  from the agent.
+  from the agent. The model picker lists them as their own entry, *Included
+  with your plan*, in its provider list; *Settings → Models* gives them a
+  group of that name below your own providers, with one choice in force
+  across the two, and no key field for an included model. *New agent* offers
+  them too while a plan is linked and working, and its note then says the
+  agent uses a model included with your plan. Without a working plan
+  *Settings → Models* shows one row in the group that opens Settings → Plan,
+  and *New agent* offers none.
 - **What is kept locally.** The key (encrypted) and the last plan status, in
   `prefs.properties`, to draw the screen offline. The status is display only:
   the service enforces every limit. When the service is out of reach, busy,

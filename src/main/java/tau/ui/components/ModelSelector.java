@@ -270,7 +270,8 @@ public final class ModelSelector extends JPanel {
 	}
 
 	/** Labels for providers and models; a typed id shows as itself. */
-	private static DefaultListCellRenderer renderer() {
+	/** How a provider or model reads in a list: its label. */
+	public static DefaultListCellRenderer renderer() {
 		return new DefaultListCellRenderer() {
 			@Override
 			public java.awt.Component getListCellRendererComponent(javax.swing.JList<?> list, Object value,

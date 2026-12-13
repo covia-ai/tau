@@ -5,6 +5,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
 
+import javax.swing.DefaultComboBoxModel;
+import javax.swing.JComboBox;
 import javax.swing.JPasswordField;
 
 import com.formdev.flatlaf.FlatClientProperties;
@@ -28,6 +30,12 @@ import tau.ui.components.Styles;
  * disabled until something changes. <b>Test</b> sends the selected model one
  * short request with the key in the field, or the stored key when the field is
  * blank, and saves no key or setting.
+ * <p>
+ * With the paid plan on, its included models have a group of their own,
+ * below your own providers, as in the model picker. One choice is in force
+ * across the two groups: choosing an included model clears the own-keys
+ * choice from the page's selection, and choosing a provider or model of your
+ * own clears the included one.
  */
 @SuppressWarnings("serial")
 public final class ModelPanel extends SettingsPage {
@@ -52,6 +60,19 @@ public final class ModelPanel extends SettingsPage {
 	private final JPasswordField keyField = Fields.secret(new JPasswordField(24));
 	private final PressButton keyLink = Buttons.web("Get an API key →", this::openKeyPage);
 	private final KeyTest keyTest = new KeyTest(this::keyTestCall);
+	/** The plan's included models, in their own group. */
+	private final JComboBox<Providers.Model> includedField = new JComboBox<>();
+	/** The plan's row when it offers no models: a way to Settings → Plan. */
+	private final PressButton freeRow = Buttons.web(" ", () -> { });
+	private Rows includedSection;
+	private Rows includedRows;
+	private Runnable seePlan;
+	/** The included model in force on the page, or null while one of your own is. */
+	private Providers.Model includedChoice;
+	/** The free row's words, or null when the plan offers models or the group is away. */
+	private String freeText;
+	/** How an included model in force reads once the plan no longer offers it, as in the picker. */
+	private static final String NOT_IN_PLAN = " · Not in your plan";
 
 	private boolean unsavedNote;
 	private boolean wasShowing;
@@ -79,7 +100,7 @@ public final class ModelPanel extends SettingsPage {
 	private void build() {
 		keyField.setToolTipText("Your provider's API key. Stored encrypted in your Home and used from your next message.");
 		Styles.classes(keyField, Styles.MONOSPACED);
-		modelSelector.addSelectionListener(this::onModelSelection);
+		modelSelector.addSelectionListener(this::onOwnSelection);
 		Documents.onChange(keyField, this::updateDirty);
 		Documents.onChange(keyField, keyTest::reset);
 
@@ -87,19 +108,25 @@ public final class ModelPanel extends SettingsPage {
 		primary.setToolTipText("Apply the selected model and store any new key");
 		onPrimary(this::onSave);
 
-		// Models come two ways: included with a paid plan, and through your own keys.
-		if (TreasuryPanel.Plan.stub() == TreasuryPanel.Plan.PAID) {
-			group("Included with your plan");
-			addSpan(tau.ui.components.SelectableText.description("Models included with your plan "
-				+ "appear here once your plan is linked.").small(),
-				"wmin 0, w 10::");
-		}
+		// Models come two ways: through your own keys, and included with a paid plan (only while it is on).
 		group("Model");
 		addField("Provider", modelSelector.providerField());
 		addField("Model", modelSelector.modelField());
 		addField("API key", keyField);
 		addField("", keyLink);
 		addField("", keyTest);
+		includedField.setRenderer(ModelSelector.renderer());
+		includedField.setToolTipText("Which model to use");
+		includedField.addActionListener(e -> onIncludedSelection());
+		freeRow.addActionListener(e -> {
+			if (seePlan != null) seePlan.run();
+		});
+		includedSection = section(() -> {
+			group("Included with your plan");
+			includedRows = rows(() -> addField("Model", includedField));
+			addSpanLeft(freeRow);
+		});
+		includedSection.setVisible(false);
 	}
 
 	/** Read on the event thread when Test is pressed: the selection and any typed key. */
@@ -113,7 +140,7 @@ public final class ModelPanel extends SettingsPage {
 
 	/** Where the selected provider hands out API keys, in the browser. */
 	private void openKeyPage() {
-		Providers.Provider p = modelSelector.selectedProvider();
+		Providers.Provider p = selectedProvider();
 		if (p != null && p.consoleUrl() != null) Links.open(p.consoleUrl());
 	}
 
@@ -123,8 +150,41 @@ public final class ModelPanel extends SettingsPage {
 		return "Get " + (vowel ? "an " : "a ") + label + " key →";
 	}
 
+	/** A provider or model of your own chosen: it takes over from an included model. */
+	private void onOwnSelection() {
+		if (!syncing && includedChoice != null) {
+			includedChoice = null;
+			syncing = true;
+			includedField.setSelectedIndex(-1);
+			syncing = false;
+		}
+		onModelSelection();
+	}
+
+	/** An included model chosen in its group. */
+	private void onIncludedSelection() {
+		if (syncing) return;
+		Providers.Model m = (Providers.Model) includedField.getSelectedItem();
+		if (m == null) return;
+		includedChoice = m;
+		onModelSelection();
+	}
+
+	/** The provider in force on the page: the plan's while an included model is chosen. */
+	private Providers.Provider selectedProvider() {
+		if (includedChoice != null) {
+			return new Providers.Provider(tau.plan.IncludedModels.PROVIDER, "Included with your plan", null, null,
+				List.of(includedChoice), false);
+		}
+		return modelSelector.selectedProvider();
+	}
+
+	private Providers.Model selectedModel() {
+		return (includedChoice != null) ? includedChoice : modelSelector.selectedModel();
+	}
+
 	private void onModelSelection() {
-		Providers.Provider p = modelSelector.selectedProvider();
+		Providers.Provider p = selectedProvider();
 		if (p == null) return;
 		boolean needsKey = p.secretName() != null;
 		keyField.setEnabled(needsKey);
@@ -143,21 +203,103 @@ public final class ModelPanel extends SettingsPage {
 		return stored ? "A key is stored; paste a new one to replace it" : "Paste your " + p.label() + " API key";
 	}
 
-	/** The paid plan's entry in the provider list (only while the plan is on); see {@link ModelSelector#offerIncluded}. */
+	/**
+	 * The paid plan's group (only while the plan is on): {@code models} to
+	 * choose from when the plan is linked and working, or, with none, one row
+	 * reading {@code freeRow} that runs {@code seePlan}. Null {@code freeRow}
+	 * and no models takes the group away. An included model in force stays
+	 * shown as the choice, marked when the plan no longer offers it.
+	 */
 	public void offerIncluded(List<Providers.Model> models, String freeRow, Runnable seePlan) {
-		modelSelector.offerIncluded(models, freeRow, seePlan);
+		this.seePlan = seePlan;
+		syncing = true;
+		DefaultComboBoxModel<Providers.Model> list = new DefaultComboBoxModel<>(models.toArray(new Providers.Model[0]));
+		includedField.setModel(list);
+		includedChoice = (includedChoice == null) ? null : includedRow(list, includedChoice.id(), includedChoice.label());
+		includedField.setSelectedItem(includedChoice);
+		if (includedChoice == null) includedField.setSelectedIndex(-1);
+		freeText = freeRow;
+		showIncluded();
+		syncing = false;
 		onModelSelection();
+	}
+
+	/** The group as the plan stands: its models to choose (the one in force among them), and the free row. */
+	private void showIncluded() {
+		boolean models = includedField.getItemCount() > 0;
+		freeRow.setText(freeText == null ? " " : freeText);
+		includedSection.setVisible(models || freeText != null);
+		includedRows.setVisible(models);
+		freeRow.setVisible(freeText != null);
+	}
+
+	/**
+	 * The row in {@code list} for the included model {@code id}, added (marked
+	 * as not in the plan) when the plan does not offer it: the choice in force
+	 * is shown, never swapped for another.
+	 */
+	private static Providers.Model includedRow(DefaultComboBoxModel<Providers.Model> list, String id, String label) {
+		for (int i = 0; i < list.getSize(); i++) {
+			if (list.getElementAt(i).id().equals(id)) return list.getElementAt(i);
+		}
+		String marked = label.endsWith(NOT_IN_PLAN) ? label : label + NOT_IN_PLAN;
+		Providers.Model m = new Providers.Model(id, marked);
+		list.addElement(m);
+		return m;
+	}
+
+	/** The included models' list, for tests. */
+	JComboBox<Providers.Model> includedField() {
+		return includedField;
+	}
+
+	/** Whether the included group is on the page, for tests. */
+	boolean includedShown() {
+		return includedSection != null && freeRowOrModels();
+	}
+
+	private boolean freeRowOrModels() {
+		return freeText != null || includedField.getItemCount() > 0;
+	}
+
+	/** The plan's row when it offers no models, for tests. */
+	PressButton freeRow() {
+		return freeRow;
+	}
+
+	/** Your own providers' picker, for tests. */
+	ModelSelector ownModels() {
+		return modelSelector;
+	}
+
+	/** The API key field, for tests. */
+	JPasswordField keyField() {
+		return keyField;
 	}
 
 	/** Offers the models the venue reports each provider serving right now, by provider id. */
 	public void offer(Map<String, List<String>> served) {
+		// The venue's list changes your own providers' models, never which group's choice is in force.
+		boolean was = syncing;
+		syncing = true;
 		modelSelector.offer(served);
+		syncing = was;
 	}
 
 	/** Preselect the provider/model for {@code modelOp} and re-baseline (Save disabled). */
 	public void preselect(String modelOp) {
 		syncing = true;
-		modelSelector.selectModelOp(modelOp);
+		if (tau.plan.IncludedModels.isIncluded(modelOp)) {
+			// An included model in force sits in its own group; your own providers keep their last choice.
+			DefaultComboBoxModel<Providers.Model> list = (DefaultComboBoxModel<Providers.Model>) includedField.getModel();
+			includedChoice = includedRow(list, tau.plan.IncludedModels.modelOf(modelOp), tau.plan.IncludedModels.label(modelOp));
+			includedField.setSelectedItem(includedChoice);
+			showIncluded();
+		} else {
+			includedChoice = null;
+			includedField.setSelectedIndex(-1);
+			modelSelector.selectModelOp(modelOp);
+		}
 		keyField.setText("");
 		baselineProvider = currentProviderId();
 		baselineModel = currentModelId();
@@ -176,7 +318,7 @@ public final class ModelPanel extends SettingsPage {
 		// A different model chosen but not saved: say so, since the chat keeps the saved one until Save.
 		boolean unsavedModel = modelChanged();
 		if (unsavedModel) {
-			Providers.Model m = modelSelector.selectedModel();
+			Providers.Model m = selectedModel();
 			setNote("Not saved yet: press Save to use " + ((m != null) ? m.label() : "this model") + ".", false);
 			unsavedNote = true;
 		} else if (unsavedNote) {
@@ -202,7 +344,7 @@ public final class ModelPanel extends SettingsPage {
 		// Only when the owner moved elsewhere in the window: not while it hides, locks or quits.
 		java.awt.Window w = javax.swing.SwingUtilities.getWindowAncestor(this);
 		if (w == null || !w.isShowing()) return;
-		Providers.Model m = modelSelector.selectedModel();
+		Providers.Model m = selectedModel();
 		String name = (m != null) ? m.label() : "the model you chose";
 		boolean save = tau.ui.components.Dialogs.choose(this, "Use " + name + "?",
 			"You chose " + name + " in Settings → Models but didn't save it,\nso your chats still use the model saved before.",
@@ -212,18 +354,18 @@ public final class ModelPanel extends SettingsPage {
 	}
 
 	private String currentProviderId() {
-		Providers.Provider p = modelSelector.selectedProvider();
+		Providers.Provider p = selectedProvider();
 		return (p != null) ? p.id() : null;
 	}
 
 	private String currentModelId() {
-		Providers.Model m = modelSelector.selectedModel();
+		Providers.Model m = selectedModel();
 		return (m != null) ? m.id() : null;
 	}
 
 	private void onSave() {
-		Providers.Provider p = modelSelector.selectedProvider();
-		Providers.Model m = modelSelector.selectedModel();
+		Providers.Provider p = selectedProvider();
+		Providers.Model m = selectedModel();
 		if (p == null || m == null) return;
 		// The key first: applying a model whose provider has no key yet only saves it.
 		char[] key = keyField.getPassword();

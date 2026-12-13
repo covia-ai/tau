@@ -102,6 +102,8 @@ public final class NewAgentPanel extends JPanel {
 	private Supplier<CompletableFuture<PrivateAgent.Ollama>> recheck;
 	/** The text last filled from the template: while the area still holds it, the owner has not edited it. */
 	private String filled = "";
+	/** The model in force when the form opened, chosen again once the plan's models are offered. */
+	private final String currentModelOp;
 
 	/** {@code served}: the models the venue catalogues and serves for each provider, by provider id. */
 	public NewAgentPanel(String currentModelOp, Map<String, List<String>> served) {
@@ -119,6 +121,7 @@ public final class NewAgentPanel extends JPanel {
 		setOpaque(false);
 		this.ollama = (ollama != null) ? ollama : PrivateAgent.Ollama.UNKNOWN;
 		this.recheck = recheck;
+		this.currentModelOp = currentModelOp;
 		name.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "e.g. Research partner");
 		name.setToolTipText("The name shown in the agent list");
 		template.setToolTipText("A starting role and working style; the agent can grow from here");
@@ -138,6 +141,7 @@ public final class NewAgentPanel extends JPanel {
 		});
 		model.offer(served);
 		model.selectModelOp(currentModelOp);
+		model.addSelectionListener(this::updateNote);
 
 		localModel.setToolTipText("A model Ollama has on this computer");
 		guidePanel.setOpaque(false);
@@ -259,7 +263,16 @@ public final class NewAgentPanel extends JPanel {
 	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<String>> served,
 			PrivateAgent.Ollama ollama, Supplier<CompletableFuture<PrivateAgent.Ollama>> recheck,
 			CompletableFuture<List<String>> blockers, Runnable openConnections) {
+		return showDialog(parent, currentModelOp, served, ollama, recheck, blockers, openConnections, List.of());
+	}
+
+	/** As above; {@code included}: the linked plan's included models to offer (empty: none). */
+	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<String>> served,
+			PrivateAgent.Ollama ollama, Supplier<CompletableFuture<PrivateAgent.Ollama>> recheck,
+			CompletableFuture<List<String>> blockers, Runnable openConnections,
+			List<tau.model.Providers.Model> included) {
 		NewAgentPanel panel = new NewAgentPanel(currentModelOp, served, ollama, recheck);
+		panel.offerIncluded(included);
 		panel.offerConnections(openConnections);
 		if (blockers != null) {
 			blockers.thenAccept(list -> SwingUtilities.invokeLater(() -> panel.blockUnrestricted(list)));
@@ -360,6 +373,33 @@ public final class NewAgentPanel extends JPanel {
 		return (ollama.usable() && chosen != null) ? PrivateAgent.modelOp(chosen.toString()) : null;
 	}
 
+	/**
+	 * Offers the paid plan's included models in the picker, as Settings →
+	 * Models does; only while a plan is linked and working, so with none (or
+	 * the plan off) the picker is as before.
+	 */
+	public void offerIncluded(List<tau.model.Providers.Model> included) {
+		if (included == null || included.isEmpty()) return;
+		model.offerIncluded(included, null, null);
+		model.selectModelOp(currentModelOp);
+		updateNote();
+	}
+
+	/** Where the model's key comes from: Ollama on this computer, the plan, or the key saved in Settings. */
+	private void updateNote() {
+		boolean included = tau.plan.IncludedModels.isIncluded(model.selectedModelOp());
+		note.setText(isPrivate()
+			? "Its model runs in Ollama on this computer, so your messages stay here. You can change the instructions later on the Agent tab."
+			: included
+				? "It uses a model included with your plan. You can change the instructions later on the Agent tab."
+				: "It uses the model key you saved in Settings. You can change the instructions later on the Agent tab.");
+	}
+
+	/** The note under the form, for tests. */
+	String noteText() {
+		return note.getText();
+	}
+
 	/** The private template's model, guidance and note in place of the picker and Unrestricted, or the reverse. */
 	private void updatePrivate() {
 		boolean priv = isPrivate();
@@ -382,9 +422,7 @@ public final class NewAgentPanel extends JPanel {
 		guidePanel.setVisible(guide.isVisible());
 		guide.setText(guidance(ollama, recheck != null));
 		checkAgain.setVisible(recheck != null);
-		note.setText(priv
-			? "Its model runs in Ollama on this computer, so your messages stay here. You can change the instructions later on the Agent tab."
-			: "It uses the model key you saved in Settings. You can change the instructions later on the Agent tab.");
+		updateNote();
 		boolean can = canCreate();
 		for (Consumer<Boolean> c : List.copyOf(canCreate)) c.accept(can);
 		revalidate();

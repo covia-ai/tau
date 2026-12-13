@@ -1580,16 +1580,23 @@ public final class MainWindow extends JFrame {
 	/** The picker's included entry from the plan as it stands: its models, or the free row. No call is made for it. */
 	private void offerIncluded(tau.plan.PlanState state) {
 		tau.plan.PlanStatus s = state.status();
-		java.util.List<tau.model.Providers.Model> models = new java.util.ArrayList<>();
 		if (s != null) tau.plan.IncludedModels.remember(s.models());
-		if (state.includedUsable()) {
+		java.util.List<tau.model.Providers.Model> models = includedModels(state);
+		String free = models.isEmpty()
+			? "Frontier models are included with " + state.settings().name() + ". See Plan" : null;
+		settingsScreen.model().offerIncluded(models, free, () -> showSettings(SettingsScreen.Tab.PLAN));
+	}
+
+	/** The plan's included models as the pickers list them, while the plan is linked and working; else none. */
+	private static java.util.List<tau.model.Providers.Model> includedModels(tau.plan.PlanState state) {
+		java.util.List<tau.model.Providers.Model> models = new java.util.ArrayList<>();
+		tau.plan.PlanStatus s = state.status();
+		if (state.includedUsable() && s != null) {
 			for (tau.plan.PlanStatus.IncludedModel m : s.models()) {
 				models.add(new tau.model.Providers.Model(m.id(), m.label() + (m.maker() == null ? "" : " · " + m.maker())));
 			}
 		}
-		String free = models.isEmpty()
-			? "Frontier models are included with " + state.settings().name() + ". See Plan" : null;
-		settingsScreen.model().offerIncluded(models, free, () -> showSettings(SettingsScreen.Tab.PLAN));
+		return models;
 	}
 
 	private interface PlanCall {
@@ -1895,8 +1902,10 @@ public final class MainWindow extends JFrame {
 
 	/** The New agent dialog: from the Agents list's + Agent, File → New agent, and the palette. */
 	private void newAgent() {
+		tau.plan.PlanState plan = app.planState();
 		NewAgentPanel.Options options = NewAgentPanel.showDialog(this, app.currentModelOp(), servedModels, ollama,
-			app::checkOllama, app.unrestrictedBlockers(), this::openConnections);
+			app::checkOllama, app.unrestrictedBlockers(), this::openConnections,
+			plan == null ? java.util.List.of() : includedModels(plan));
 		if (options != null) {
 			// Should Unrestricted be refused after all, the scoped set is offered in its place.
 			app.createAgent(options.name(), options.modelOp(), options.systemPrompt(), options.template().skill(),
