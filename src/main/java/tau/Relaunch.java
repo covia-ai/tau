@@ -127,6 +127,20 @@ final class Relaunch {
 		}
 	}
 
+	/** The SHA-256 of the jar this process runs, as lower-case hex; null when it runs from classes or cannot be read. */
+	static String runningJarSha256() {
+		Path jar = runningJar();
+		if (jar == null) return null;
+		try (InputStream in = Files.newInputStream(jar)) {
+			java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+			byte[] buffer = new byte[1 << 16];
+			for (int n; (n = in.read(buffer)) > 0;) digest.update(buffer, 0, n);
+			return java.util.HexFormat.of().formatHex(digest.digest());
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
 	/** The jar this process runs, or null when it runs from classes. */
 	static Path runningJar() {
 		try {

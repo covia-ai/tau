@@ -227,6 +227,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Security
 
+- A relaunch into a jar other than the one running waits for the owner's yes on an Inbox card that names the jar, its SHA-256 and its size, and starts exactly the bytes the card showed (LAUNCH.md, ODIN.md).
 - Sign-in sends only to addresses the venue's own address check passes, so a server's metadata can't point it at this computer, the owner's network, or a host the operator blocked (CONNECTIONS.md).
 - With the paid plan on, the plan key is replaced every day while Tau runs, so a copy taken off the computer stops working at the next rotation. A rotation that fails part way keeps the old key in use and tries again every minute while it still works, and one whose old key has already stopped restores the plan, so a rotation never asks you to link again; Rotate now works the same way, and an ended plan's key is left alone (CONFIGURATION.md, SECURITY.md).
 - The paid plan's `url` must be https, or plain http to this computer for a local plan service; any other http url leaves the plan off, so its signed calls and key never travel in the clear (CONFIGURATION.md).

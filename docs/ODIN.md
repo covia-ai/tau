@@ -129,5 +129,7 @@ that a slow answer is normal while the owner is being asked.
 - Inside a user's namespace he acts through his bridge's sudo, since no
   standing cap reaches another user's resources.
 - Loading a module and relaunching into a jar run new code in the venue's
-  process, and code there is not bounded by caps. His caps keep the rest
+  process, and code there is not bounded by caps. A relaunch into a jar
+  other than the running one waits for the owner's yes on an Inbox card
+  showing its SHA-256 ([LAUNCH.md](LAUNCH.md#relaunch)). His caps keep the rest
   out of his reach only as far as his judgement keeps him from those two.

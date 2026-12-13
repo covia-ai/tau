@@ -139,7 +139,7 @@ The data home is the directory holding `config.json`, by default
 | `keys.enc` | provider keys from an older install, AES-GCM | Normally absent; moved at launch into the stores inside `venue.etch` |
 | `unlock.passphrase` | **plaintext**, after explicit opt-in | Anyone who reads it can unlock the vault. Exclude from ordinary backups; cleared on recovery |
 | `tool-token.json` | **plaintext** user bearer token, after explicit opt-in | Anyone who reads it can act as the user until it expires (a day at most). Not needed for recovery; removed on quit and on recovery |
-| `operator-token.json` | **plaintext** venue operator bearer token, after explicit opt-in | Anyone who reads it can act as the venue itself until it expires (a day at most): its users, adapters and secrets, and relaunching Tau into any jar. Not needed for recovery; removed on quit and on recovery |
+| `operator-token.json` | **plaintext** venue operator bearer token, after explicit opt-in | Anyone who reads it can act as the venue itself until it expires (a day at most): its users, adapters and secrets, and relaunching Tau into any jar, since the venue's authority also answers the relaunch card. Not needed for recovery; removed on quit and on recovery |
 | `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json` | plaintext, no secrets; folder overrides include local paths and access choices; trusted sites are the owner's changes to `trustedSites` | Back up when customised; a snapshot copies them all ([Backups](#backups)) |
 | `backups/` | copies of `venue.etch`, `identity.enc`, `vault.salt`, `config.json`, `prefs.properties`, `file-roots.json` and `trusted-sites.json`; the store and envelope stay encrypted, the settings files plain | The last five snapshots ([Backups](#backups)); a copy of the store is as sensitive as the store |
 | `skills/`, `files/`, `code/` | plaintext, the owner's own | Outside the encrypted store; back up if they matter. Review third-party skill instructions and the tools they expose; `code/tau` is a checkout Claude Code works in without asking (auto mode), as your OS user ([CONFIGURATION.md](CONFIGURATION.md#claude-code)) |
@@ -532,7 +532,8 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   make one, approved in the Inbox, waits for an ask that runs one exact call
   on approval ([covia#592](https://github.com/covia-ai/covia/issues/592)).
 - Capabilities constrain venue operations, not native code. Odin can load
-  modules and relaunch into another jar; Claude Code runs as the OS user.
+  modules and relaunch into another jar, the latter only once the owner
+  approves its SHA-256 on an Inbox card; Claude Code runs as the OS user.
   Those paths can reach data and keys outside venue capability checks.
 - Web reading bounds a slow leak to a site a chat was allowed, and makes it
   visible; it does not stop one. A chat that has used private data can still
