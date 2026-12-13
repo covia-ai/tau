@@ -8,6 +8,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Stability
 
+- `RingMapTest` no longer fails now and then in a full parallel run: another test class measuring HTML labels off the event thread could make the Agents table's width come out a few pixels different between two measurements. A class whose assertions rest on exact text widths now wears `@MeasuresText` and runs with no other Swing test alongside (AGENTS.md).
 - *Test connection* asks the venue once when its answer starts and then runs out of time: a timeout that Java's HTTP client reports wrapped inside a broken chunked body was taken for a dropped connection and asked again (CONFIGURATION.md).
 - Voice typing hears from the start: the short hush that keeps a reply being read aloud out of the microphone could also apply before Tau had said anything, just after the computer started (CONFIGURATION.md).
 - A soak records itself: with `"soak": true` in its `config.json`, Tau writes a sample a minute, including CPU and how the venue answered, and every freeze, sleep, silence of the venue (with every thread's stack), store repair, fork, and logged error under `soak/`, with a summary each day. `tau --soak-report <data folder>` judges the run against the bar of no freezes and no store repairs over seven days, and a quit that a later launch found closed cleanly (LAUNCH.md, CONFIGURATION.md).

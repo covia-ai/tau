@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import com.formdev.flatlaf.util.UIScale;
 
-import tau.ui.ReadsLook;
+import tau.ui.MeasuresText;
 import tau.ui.agents.AgentsScreen.Activity;
 import tau.ui.agents.AgentsScreen.Kind;
 import tau.ui.agents.AgentsScreen.RoomRef;
@@ -34,8 +34,10 @@ import tau.ui.shell.ShellLayout;
  * side panel beside the table from a 1440 window while every cell stays
  * whole and the main column keeps its floor, a band above the table
  * otherwise; and a click selecting the row without taking the keyboard.
+ * The map's place changes at exactly the width the table needs, so the
+ * class measures text with no other Swing test alongside.
  */
-@ReadsLook
+@MeasuresText
 class RingMapTest {
 
 	private final List<String> opened = new ArrayList<>();

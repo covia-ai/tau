@@ -34,8 +34,10 @@ named principal, with an agent on that venue. It is a product, not a demo
   use `StoreTestDirectory`; an expected failure hides its logs with
   `ExpectedLogs`. A class that installs a look and feel wears `@ChangesLook`,
   not `@Isolated`, and one that builds Swing components or reads the look
-  wears `@ReadsLook`. A negative check follows the asynchronous step's future
-  or latch, never a pause. A class ends the jobs it leaves running, since a
+  wears `@ReadsLook`; one whose assertions rest on text measured to the
+  pixel wears `@MeasuresText`, since readers measure HTML labels off the
+  event thread and Swing's HTML shares state across threads. A negative
+  check follows the asynchronous step's future or latch, never a pause. A class ends the jobs it leaves running, since a
   venue's close waits out its grace for them; a test that answers gate cards
   late gives up at once through `ShortGateWaits.givingUpSoon`, and a refused
   connection uses a port from `ClosedPorts`. The test JVM runs the C1
