@@ -84,6 +84,11 @@ fake_run "$in" 1.0.0
 echo tampered >> "$in/tau-linux-x64/tau-1.0.0-linux-x64.deb"
 expect fail "an installer that does not match its checksums is refused" packaging/release.sh "$in" v1.0.0
 
+# Git Bash's sha256sum on the Windows runners marks each name binary: "<hash> *<name>".
+fake_run "$in" 1.0.0
+sed -i.bak 's/  tau-/ *tau-/' "$in/tau-windows-x64/SHA256SUMS-windows-x64.txt" && rm "$in/tau-windows-x64/SHA256SUMS-windows-x64.txt.bak"
+expect pass "checksums in the binary-mode form are read" packaging/release.sh "$in" v1.0.0
+
 fake_run "$in" 1.0.0
 (cd "$in/tau-linux-x64" && sha256 -- tau-1.0.0-linux-x64.deb > SHA256SUMS-linux-x64.txt)
 expect fail "an installer missing from its checksums is refused" packaging/release.sh "$in" v1.0.0
