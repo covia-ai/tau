@@ -126,7 +126,7 @@ public final class KeyTest extends JPanel {
 			case MODEL_AUTH -> "Check the key for this provider, or paste a new one.";
 			case NO_KEY -> "Paste a key for this provider, or choose the echo bot, which needs none.";
 			case QUOTA, MODEL_NOT_FOUND, RATE_LIMITED, PROVIDER_DOWN, PROVIDER_UNREACHABLE, OLLAMA_NOT_RUNNING, MODEL_TOO_SLOW,
-				NETWORK -> p.tryThis();
+				PROVIDER_TIMED_OUT, UNREADABLE_ANSWER, OLLAMA_MODEL_MISSING, NETWORK -> p.tryThis();
 			default -> null;
 		};
 	}

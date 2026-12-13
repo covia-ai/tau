@@ -178,6 +178,46 @@ class ProblemsTest {
 	}
 
 	@Test
+	void aProviderThatDidNotAnswerInTimeIsItsOwnKind() {
+		String late = AbstractLLMAdapter.LLM_CALL_FAILED.formatted("v/ops/langchain/anthropic",
+			LangChainAdapter.PROVIDER_TIMED_OUT.formatted("anthropic", "claude-opus-5-5", ""));
+		assertEquals(Problems.Kind.PROVIDER_TIMED_OUT, Problems.classify(late).kind());
+		assertEquals(Problems.Kind.PROVIDER_TIMED_OUT, described(new CannotContinueException(late,
+			new UnavailableException(late, new dev.langchain4j.exception.TimeoutException(
+				new java.net.http.HttpConnectTimeoutException("HTTP connect timed out"))))), "not the network line");
+		assertEquals("Anthropic", Problems.named(late).provider());
+	}
+
+	@Test
+	void anUnreadableResponseIsItsOwnKind() {
+		String unreadable = LangChainAdapter.MALFORMED_RESPONSE.formatted("openrouter", "openai/gpt-5.4-mini");
+		assertEquals(Problems.Kind.UNREADABLE_ANSWER, Problems.classify(unreadable).kind());
+		assertEquals(Problems.Kind.UNREADABLE_ANSWER, described(new ResponseException(unreadable,
+			new dev.langchain4j.exception.JsonReadException("Unexpected character", new java.io.IOException("bad json")))));
+	}
+
+	@Test
+	void aModelTheProviderDoesNotHaveIsNamedAndOllamaSaysToPullIt() {
+		String gone = AbstractLLMAdapter.LLM_CALL_FAILED.formatted("v/ops/langchain/anthropic",
+			LangChainAdapter.MODEL_NOT_FOUND.formatted("anthropic", "claude-opus-5",
+				" (HTTP 404, not_found_error: model: claude-opus-5)"));
+		assertEquals(Problems.Kind.MODEL_NOT_FOUND, Problems.classify(gone).kind());
+		assertEquals(Problems.Kind.MODEL_NOT_FOUND, described(new CannotContinueException(gone,
+			new ConfigurationException(gone, new dev.langchain4j.exception.ModelNotFoundException("404")))));
+		Problems.Named named = Problems.named(gone);
+		assertEquals("Anthropic", named.provider());
+		assertEquals("Claude Opus 5 (previous)", named.model(), "a listed model as Settings → Models names it");
+		assertEquals("acme-9", Problems.named(LangChainAdapter.MODEL_NOT_FOUND.formatted("openai", "acme-9", "")).model(),
+			"an unlisted one by its id");
+		assertEquals(null, Problems.named("unknown model"));
+
+		String unpulled = LangChainAdapter.MODEL_NOT_FOUND.formatted("ollama", "llama3.3:70b",
+			" (HTTP 404: model \"llama3.3:70b\" not found, try pulling it first)");
+		assertEquals(Problems.Kind.OLLAMA_MODEL_MISSING, Problems.classify(unpulled).kind());
+		assertEquals("llama3.3:70b", Problems.named(unpulled).modelId(), "the id ollama pull takes");
+	}
+
+	@Test
 	void coviaFramedFailuresKeepTheirOlderKinds() {
 		assertEquals(Problems.Kind.QUOTA, Problems.classify(LangChainAdapter.REQUEST_REFUSED.formatted("anthropic",
 			"claude-opus-5-5", " (HTTP 400, invalid_request_error: Your credit balance is too low)")).kind());
@@ -264,6 +304,9 @@ class ProblemsTest {
 			case PROVIDER_UNREACHABLE -> "Could not reach model provider x for model y, or the connection failed";
 			case OLLAMA_NOT_RUNNING -> "Ollama not reachable at http://localhost:11434";
 			case MODEL_TOO_SLOW -> "LLM call timed out after 120000ms (v/ops/x)";
+			case PROVIDER_TIMED_OUT -> "Model provider x did not answer in time for model y; retry later";
+			case UNREADABLE_ANSWER -> "Model provider x answered for model y with a response the venue could not read";
+			case OLLAMA_MODEL_MISSING -> "Model provider ollama has no model y, or the url names no model API";
 			case OTHER -> "odd";
 		};
 	}

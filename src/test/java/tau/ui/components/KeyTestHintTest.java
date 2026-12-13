@@ -24,6 +24,10 @@ class KeyTestHintTest {
 		assertNotNull(KeyTest.hint(result(Outcome.FAILED,
 			"Could not reach model provider mistral for model mistral-medium-latest, or the connection failed")));
 		assertNotNull(KeyTest.hint(result(Outcome.FAILED, "Ollama not reachable at http://localhost:11434")));
+		assertNotNull(KeyTest.hint(result(Outcome.FAILED,
+			"Model provider ollama has no model qwen3:8b, or the url names no model API; check the model id and the url")));
+		assertNotNull(KeyTest.hint(result(Outcome.FAILED,
+			"Model provider mistral did not answer in time for model mistral-medium-latest; retry later")));
 	}
 
 	@Test

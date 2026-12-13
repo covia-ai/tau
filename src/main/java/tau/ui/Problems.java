@@ -33,7 +33,8 @@ public final class Problems {
 	/** Which failure it is. */
 	public enum Kind {
 		MODEL_AUTH, NO_KEY, QUOTA, RATE_LIMITED, MODEL_NOT_FOUND, PROVIDER_DOWN, VENUE_NOT_READY, TOOL_FAILED, REFUSED,
-		CONTEXT_TOO_LONG, DECLINED, EMPTY_ANSWER, PROVIDER_UNREACHABLE, OLLAMA_NOT_RUNNING, MODEL_TOO_SLOW, NETWORK, OTHER
+		CONTEXT_TOO_LONG, DECLINED, EMPTY_ANSWER, PROVIDER_UNREACHABLE, OLLAMA_NOT_RUNNING, MODEL_TOO_SLOW,
+		PROVIDER_TIMED_OUT, UNREADABLE_ANSWER, OLLAMA_MODEL_MISSING, NETWORK, OTHER
 	}
 
 	/**
@@ -97,9 +98,31 @@ public final class Problems {
 	 */
 	static String providerName(String raw) {
 		Matcher m = PROVIDER_UNREACHABLE.matcher((raw == null) ? "" : raw);
-		if (!m.find()) return null;
-		tau.model.Providers.Provider p = tau.model.Providers.byId(m.group(1).toLowerCase(Locale.ROOT));
-		return (p != null) ? p.label() : m.group(1);
+		return m.find() ? named(m.group(1), m.group(2)).provider() : null;
+	}
+
+	/**
+	 * The provider and model a failure in Covia's words names: each as
+	 * Settings → Models shows it, or by its id when Tau doesn't list it, and
+	 * the model's id as the provider knows it.
+	 */
+	record Named(String provider, String model, String modelId) {
+	}
+
+	/** The provider and model Covia's framing of {@code raw} names, or null when it names none. */
+	static Named named(String raw) {
+		String text = (raw == null) ? "" : raw;
+		for (Pattern p : new Pattern[] { PROVIDER_UNREACHABLE, HAS_NO_MODEL, FOR_MODEL }) {
+			Matcher m = p.matcher(text);
+			if (m.find()) return named(m.group(1), m.group(2));
+		}
+		return null;
+	}
+
+	private static Named named(String providerId, String modelId) {
+		tau.model.Providers.Provider p = tau.model.Providers.byId(providerId.toLowerCase(Locale.ROOT));
+		tau.model.Providers.Model m = (p != null) ? p.model(modelId) : null;
+		return new Named((p != null) ? p.label() : providerId, (m != null) ? m.label() : modelId, modelId);
 	}
 
 	static Problem classify(String raw, Throwable root, String ref) {
@@ -148,6 +171,24 @@ public final class Problems {
 		if (OLLAMA_UNREACHABLE.matcher(text).find()) {
 			return new Problem(Kind.OLLAMA_NOT_RUNNING, "Ollama isn't running on this computer.",
 				"Start Ollama, then send again.", where, details, null, null);
+		}
+		Matcher missing = HAS_NO_MODEL.matcher(text);
+		if (missing.find()) {
+			Named n = named(missing.group(1), missing.group(2));
+			if ("ollama".equals(missing.group(1))) {
+				return new Problem(Kind.OLLAMA_MODEL_MISSING, "Ollama doesn't have " + n.modelId() + " yet.",
+					"Run ollama pull " + n.modelId() + ", then send again.", where, details, null, null);
+			}
+			return new Problem(Kind.MODEL_NOT_FOUND, n.model() + " isn't available from " + n.provider() + " any more.",
+				"Choose another model in Settings → Models.", where, details, null, null);
+		}
+		if (TIMED_OUT.matcher(text).find()) {
+			return new Problem(Kind.PROVIDER_TIMED_OUT, named(text).provider() + " didn't answer in time.",
+				"Check your connection, then try again.", where, details, null, null);
+		}
+		if (UNREADABLE.matcher(text).find()) {
+			return new Problem(Kind.UNREADABLE_ANSWER, "The model's answer couldn't be read.",
+				"Try again, or choose another model.", where, details, null, null);
 		}
 		String provider = providerName(text);
 		if (provider != null) {
@@ -270,9 +311,24 @@ public final class Problems {
 	/** A response with no answer in it. */
 	private static final Pattern NO_ANSWER = Pattern.compile("Model provider \\S+ gave no answer for model ");
 	private static final Pattern OLLAMA_UNREACHABLE = Pattern.compile("Ollama not reachable at ");
-	/** A provider the venue couldn't reach; the group is its id. */
+	/** A provider the venue couldn't reach; the groups are its id and the model's. */
 	private static final Pattern PROVIDER_UNREACHABLE = Pattern.compile(
-		"Could not reach model provider (\\S+) for model ");
+		"Could not reach model provider (\\S+) for model ([^\\s;,]+)");
+	/**
+	 * A model the provider doesn't have (a 404, or a model it has retired, or
+	 * one Ollama hasn't pulled); the groups are the provider's id and the model's.
+	 */
+	private static final Pattern HAS_NO_MODEL = Pattern.compile("Model provider (\\S+) has no model ([^\\s;,]+)");
+	/** Any of Covia's provider failures that names the model after "for model". */
+	private static final Pattern FOR_MODEL = Pattern.compile("Model provider (\\S+) [^;]*?for model ([^\\s;,]+)");
+	/**
+	 * The provider library's own time limit, which also covers a connection
+	 * that never opened, so it can't be told from the network from Covia's text.
+	 */
+	private static final Pattern TIMED_OUT = Pattern.compile("Model provider \\S+ did not answer in time for model ");
+	/** A response the venue couldn't read. */
+	private static final Pattern UNREADABLE = Pattern.compile(
+		"Model provider \\S+ answered for model \\S+ with a response the venue could not read");
 	/** The agent loop's limit on one model call, not a tool's ("tool call timed out after"). */
 	private static final Pattern MODEL_CALL_TIMED_OUT = Pattern.compile("LLM call timed out after ");
 	/** A missing key that is Anthropic's, the one an environment variable might hold. */
