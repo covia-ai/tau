@@ -115,6 +115,7 @@ Tau from the checkout (`mvn exec:java`, `java -jar`): the instance
 driving you is running on this machine, and a second launch would take it
 over. Build with `mvn package` and say that Tau must be relaunched into
 that build, which the owner, or Odin on their behalf, does.
-Commit on `develop` after each meaningful, tested chunk of work; pushing,
+Commit on the branch the checkout is on after each meaningful, tested
+chunk of work; pushing,
 merging to `master` and releasing need the owner's explicit word, relayed in
 the prompt.
