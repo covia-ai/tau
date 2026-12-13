@@ -163,9 +163,10 @@ A release starts from a `v*` tag, which sets the version and gives the macOS
 and Windows jobs the signing secrets
 ([CONFIGURATION.md](CONFIGURATION.md#installed-copies)). The workflow's last
 job, `packaging/release.sh`, takes every platform's installers, checks each
-against its own checksums, the tag's version, and its architecture, adds the
+against its own checksums (an installer its checksums do not list is
+refused), the tag's version, and its architecture, adds the
 jar, writes one `SHA256SUMS.txt` and notes from this version's section of
-`CHANGELOG.md`, and makes a draft GitHub release, a pre-release when the
+`CHANGELOG.md` (or Unreleased, whatever its line endings), and makes a draft GitHub release, a pre-release when the
 version has a suffix (`1.0.0-beta.2`). A person publishes it. A run started by
 hand from a branch makes the same checks against the pom's version and makes
 no release; one started by hand on a tag redoes that tag's draft, removing any

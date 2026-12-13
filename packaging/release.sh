@@ -11,6 +11,7 @@
 #   DRY_RUN=1   check and stage everything in OUT, but make no release
 #   OUT         staging folder (default target/release)
 #   GH_REPO     the repository to release in (gh's default otherwise)
+#   CHANGELOG   the changelog the notes are taken from (default CHANGELOG.md)
 #
 # TAG is v<version>, as packaging/set-version.sh takes it. Without a tag
 # (a hand-started run) pass the pom's version with DRY_RUN=1, so the gathering
@@ -23,6 +24,7 @@ cd "$(dirname "$0")/.."
 IN="${1:?usage: packaging/release.sh <artefacts folder> <tag>}"
 TAG="${2:?usage: packaging/release.sh <artefacts folder> <tag>}"
 OUT="${OUT:-target/release}"
+CHANGELOG="${CHANGELOG:-CHANGELOG.md}"
 PLATFORMS=(macos-arm64 macos-x64 windows-x64 windows-arm64 linux-x64 linux-arm64)
 
 die() { echo "::error::$*" >&2; exit 1; }
@@ -65,6 +67,10 @@ for p in "${PLATFORMS[@]}"; do
 	for t in $(types "$p"); do
 		want="tau-$version-$(os_name "$p")-${p#*-}.$t"
 		[[ -f "$dir/$want" ]] || die "tau-$p has no $want (found: $(cd "$dir" && printf '%s ' *))"
+		# sha256 -c checks only the files its list names: an installer left off
+		# the list would be released unchecked, under a checksum made here.
+		awk '{ n = $2; sub(/^\*/, "", n); print n }' "${sums[0]}" | grep -qxF "$want" \
+			|| die "tau-$p's checksums do not list $want"
 		[[ ! -e "$OUT/assets/$want" ]] || die "Two artefacts hold $want"
 		cp "$dir/$want" "$OUT/assets/"
 	done
@@ -84,15 +90,17 @@ cp "$jar" "$OUT/assets/tau-$version.jar"
 
 # The notes: the changelog's section for this version (or Unreleased, while
 # the version has none of its own), then what to download and how to check it.
+# Line endings are dropped first: a checkout with core.autocrlf gives the
+# changelog CRLF, and a heading with a CR would match nothing.
 base="${version%%-*}"
-changes="$(awk -v v="$version" -v b="$base" '
+changes="$(tr -d '\r' < "$CHANGELOG" | awk -v v="$version" -v b="$base" '
 	/^## / {
 		if (found) exit
 		h = substr($0, 4)
 		if (h == v || index(h, v " ") == 1 || h == "Unreleased (" b ")" || h == "Unreleased") { found = 1; next }
 	}
 	found { print }
-' CHANGELOG.md)"
+')"
 label() {
 	case "$1" in
 		*-mac-arm64.dmg) echo "macOS, Apple silicon" ;;

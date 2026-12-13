@@ -289,6 +289,10 @@ the design; the docs say how things are, this file says what changed. Add to
 - `packaging/package.sh` retries unmounting the dmg while macOS reports the
   fresh volume busy, so a local dmg build no longer stops before the
   Applications shortcut is saved ([ARCHITECTURE.md](docs/ARCHITECTURE.md#packaging)).
+- The release job refuses an installer that its platform's checksums do not
+  list, instead of releasing it unchecked, and the release notes keep this
+  file's section when the checkout gives it Windows line endings
+  ([ARCHITECTURE.md](docs/ARCHITECTURE.md#packaging)).
 - Each push runs one quick CI job on Linux (image, docs, and secret checks,
   then the build, tests, and the jar's self-test), with the Covia build cached
   by commit. The process- and store-level tests are `*IT` classes that

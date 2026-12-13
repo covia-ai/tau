@@ -51,6 +51,20 @@ expect pass "a beta tag's run is gathered" packaging/release.sh "$in" v1.0.0-bet
 (cd "$work/out/assets" && sha256 -c SHA256SUMS.txt >/dev/null) || { echo "FAIL SHA256SUMS.txt matches the files"; failures=$((failures + 1)); }
 [[ -f "$work/out/assets/tau-1.0.0-beta.1.jar" ]] || { echo "FAIL the jar carries the version"; failures=$((failures + 1)); }
 grep -q "tau-1.0.0-beta.1-windows-arm64.msi" "$work/out/notes.md" || { echo "FAIL the notes list the files"; failures=$((failures + 1)); }
+
+# The notes carry the changelog's section for the version, or Unreleased while
+# it has none, whatever line endings the checkout gave the changelog.
+printf '%s\n' '# Changelog' '' '## Unreleased (1.0.0)' '' '- New in the beta' '' '## 0.9.0' '' '- Older' > "$work/changes.md"
+sed 's/$/\r/' "$work/changes.md" > "$work/changes-crlf.md"
+for log in changes changes-crlf; do
+	if CHANGELOG="$work/$log.md" OUT="$work/out" DRY_RUN=1 packaging/release.sh "$in" v1.0.0-beta.1 > "$work/log" 2>&1 \
+		&& grep -q '^## What.s new' "$work/out/notes.md" && grep -q 'New in the beta' "$work/out/notes.md" \
+		&& ! grep -q 'Older' "$work/out/notes.md"; then
+		echo "ok   the notes carry the Unreleased section ($log)"
+	else
+		echo "FAIL the notes carry the Unreleased section ($log)"; sed 's/^/     /' "$work/log" "$work/out/notes.md"; failures=$((failures + 1))
+	fi
+done
 expect fail "a run built at another version is refused" packaging/release.sh "$in" v1.0.0
 
 fake_run "$in" 1.0.0
@@ -69,6 +83,10 @@ expect fail "an installer named for another architecture is refused" packaging/r
 fake_run "$in" 1.0.0
 echo tampered >> "$in/tau-linux-x64/tau-1.0.0-linux-x64.deb"
 expect fail "an installer that does not match its checksums is refused" packaging/release.sh "$in" v1.0.0
+
+fake_run "$in" 1.0.0
+(cd "$in/tau-linux-x64" && sha256 -- tau-1.0.0-linux-x64.deb > SHA256SUMS-linux-x64.txt)
+expect fail "an installer missing from its checksums is refused" packaging/release.sh "$in" v1.0.0
 
 fake_run "$in" 1.0.0
 rm -rf "$in/tau-macos-x64"
