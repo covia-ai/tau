@@ -366,7 +366,9 @@ gods ([GODS.md](GODS.md)), and only when the venue's own store holds no secret
 of that name. So `ANTHROPIC_API_KEY` set before launching reaches Odin and the
 other gods until a key is saved in *Settings → Models*. Your assistant and your
 other agents resolve keys from your own store alone, so they still need the key
-entered in the app, and *Settings → Models* shows no key until it is.
+entered in the app, and *Settings → Models* shows no key until it is. When
+your assistant has no Anthropic key and `ANTHROPIC_API_KEY` is set, its failed
+reply says that the environment key reaches only Tau's own helpers.
 
 Each user's agents resolve that user's key (`s/ANTHROPIC_API_KEY` from their
 own store), so different users on the venue can use different keys; manage

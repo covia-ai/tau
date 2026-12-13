@@ -31,8 +31,14 @@ in the logs or an expandable view. `tau.ui.Problems` does this for every
 failure it is given: what happened, what to try, and where its log line is,
 with the raw text behind *Details*. A refusal names only the refused ability
 and resource, never the caller's other rights, and anything shaped like a key
-is masked. Raw exception text never goes into a chat, a dialog, or a toast by
-itself; the words Tau's own checks write for the owner ("That name is already
+is masked. The common model failures each have a line of their own: a
+conversation too long for the model, a reply it declined, left empty or sent
+in a form Covia couldn't read, a provider or Ollama out of reach, a provider
+that didn't answer in time, a model call past its time limit, a model the
+provider no longer has, and one Ollama hasn't pulled. They,
+and a refusal, are recognised by Covia's own wording (its "Capability denied"
+and other "denied" messages for a refusal), since a provider's words vary. Raw
+exception text never goes into a chat, a dialog, or a toast by itself; the words Tau's own checks write for the owner ("That name is already
 in use.") are shown as written. Text the owner reads, from a dialog to the
 comments in a new `config.json`, is in British English and joins its clauses
 with commas, colons, semicolons, and full stops, never a dash, and a list
