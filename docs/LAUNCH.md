@@ -127,6 +127,11 @@ requires a matching Tau identity and obtains the process and store details,
 including the store's format, then requests authenticated shutdown. If that
 format is newer than the newcomer reads, it refuses and leaves the incumbent
 running, since nothing else could open the store.
+Each answer from the port, headers and body, has to come within its time
+(two seconds for the status, ten for the operator calls), and the newcomer
+reads at most a megabyte of it: whatever holds the port may be wedged, or not
+Tau at all, so an answer that starts and never ends is refused like no
+answer.
 
 These calls deliberately use `v/ops/brightside/info` and
 `v/ops/brightside/shutdown` so an older running instance can be replaced.

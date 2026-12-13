@@ -1,0 +1,96 @@
+package tau;
+
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import com.sun.net.httpserver.HttpServer;
+
+/**
+ * Something on the port that sends its headers and then never finishes its
+ * answer, a body that stops or one that goes on: asking it what it is, its
+ * DID, or to stop, each ends in time.
+ */
+class TakeoverTest {
+
+	private static final String SEED = "11".repeat(32);
+	private static final Duration QUICK = Duration.ofMillis(300);
+
+	private final CountDownLatch release = new CountDownLatch(1);
+	private HttpServer server;
+	/** Whether the stub's body goes on past what Tau reads rather than stopping. */
+	private volatile boolean longBody;
+
+	@BeforeEach
+	void up() throws Exception {
+		server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+		server.createContext("/", x -> {
+			x.getRequestBody().readAllBytes();
+			x.sendResponseHeaders(200, 0);
+			OutputStream o = x.getResponseBody();
+			if (longBody) {
+				byte[] chunk = new byte[64 * 1024];
+				Arrays.fill(chunk, (byte) ' ');
+				for (int i = 0; i < 40; i++) o.write(chunk);
+			} else {
+				o.write("{\"app\":".getBytes(StandardCharsets.UTF_8));
+			}
+			o.flush();
+			try {
+				release.await();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+			x.close();
+		});
+		server.start();
+	}
+
+	@AfterEach
+	void down() {
+		release.countDown();
+		server.stop(0);
+	}
+
+	private static Throwable failure(Callable<?> call) throws Exception {
+		return CompletableFuture.supplyAsync(() -> {
+			try {
+				call.call();
+				return null;
+			} catch (Throwable t) {
+				return t;
+			}
+		}).get(5, TimeUnit.SECONDS);
+	}
+
+	@Test
+	void anAnswerThatNeverEndsEndsInTime() throws Exception {
+		int port = server.getAddress().getPort();
+		for (boolean isLong : List.of(false, true)) {
+			longBody = isLong;
+			assertInstanceOf(Takeover.Refused.class, failure(() -> Takeover.identify(port, SEED, QUICK)), "long " + isLong);
+			assertNotNull(failure(() -> {
+				Takeover.requestShutdown(port, null, SEED, QUICK);
+				return null;
+			}), "long " + isLong);
+			assertNull(CompletableFuture.supplyAsync(() -> Takeover.venueDID(port, QUICK)).get(5, TimeUnit.SECONDS));
+		}
+	}
+}

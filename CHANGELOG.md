@@ -86,6 +86,10 @@ the design; the docs say how things are, this file says what changed. Add to
   no longer holds Settings → Plan for ever: the whole answer must come within
   twenty seconds, and Tau reads at most a megabyte of it
   ([CONFIGURATION.md](docs/CONFIGURATION.md#plan)).
+- Taking over a running instance no longer waits for ever on something on
+  the port that sends its headers and then never finishes its answer: each
+  whole answer must come in time, and at most a megabyte of it is read
+  ([LAUNCH.md](docs/LAUNCH.md#taking-over-a-running-instance)).
 - A tool you switched off on an MCP server stays off even when one refresh
   doesn't list it; before, it came back on at its default when it reappeared
   ([CONNECTIONS.md](docs/CONNECTIONS.md#mcp-servers)).
