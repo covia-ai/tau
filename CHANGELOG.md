@@ -196,6 +196,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Screens and behaviour
 
+- An Inbox question card has one comment box, the labelled *Comment (optional)* under the choices; each question's own unlabelled field is gone (INBOX.md).
 - The Agents table's State column reads *Waiting on you* for an agent with an open question, as the map and the sidebar do, in place of *Asleep* (INBOX.md).
 - A finished step where Tau asked another of your agents reads *Answered Tau* in place of *answered*, so it no longer seems to contradict the sidebar when that agent is waiting on you (DESIGN.md).
 - Messages that send you to remember the passphrase name the checkbox as the unlock screen shows it, *Store my passphrase in plaintext on this computer*, instead of an older label (CONFIGURATION.md).

@@ -68,7 +68,7 @@ The cards the owner meets:
 
 | Card | Raised by | Choices |
 |---|---|---|
-| A question from an agent or a god | its `v/ops/hitl/request` | each ask in turn: free text, *Approve* or *Decline*, one of several options, or checkboxes; *Answer* sends them all with an optional comment, and *Reject…* turns the request down. A single yes-or-no ask gets *Approve* and *Decline* buttons instead. An ask for a token says Tau can't sign one yet, and a grant offered with an answer is conferred only if its *Also grant …* box is ticked |
+| A question from an agent or a god | its `v/ops/hitl/request` | each ask in turn: free text, *Approve* or *Decline*, one of several options, or checkboxes; *Answer* sends them all with an optional comment, from the card's one labelled comment box, and *Reject…* turns the request down. A single yes-or-no ask gets *Approve* and *Decline* buttons instead. An ask for a token says Tau can't sign one yet, and a grant offered with an answer is conferred only if its *Also grant …* box is ticked |
 | "Replace …?", "Delete …?" or "Give … permissions?" | the change gate ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)); a permissions card lists what the agent would be able to do | *Approve*, *Decline*, *Reject…* |
 | "Add the user …?" or "Issue a grant to …?" | a god's bridge, before a call that widens access (`OwnerApproval`) | *Approve*, *Decline*, *Reject…*; expires after 24 hours |
 | "Open a page on …?" or "Search the web from this chat?" | the web gateway ([SKILLS.md](SKILLS.md#reading-the-web)), the address or words in monospace | *Allow once*, *Allow this site for this chat* (a page only), *Block*; expires after 24 hours |

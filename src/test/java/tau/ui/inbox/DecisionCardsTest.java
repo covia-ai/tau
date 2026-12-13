@@ -127,6 +127,51 @@ class DecisionCardsTest {
 		assertEquals(null, InboxScreen.summary(List.of(approval("a", "x", 0)), NOW));
 	}
 
+	/** An open question from {@code agent} with {@code asks}, each taking a comment of its own. */
+	private static Inbox.Request question(Inbox.Ask... asks) {
+		return new Inbox.Request("q1", "did:a", "scout", "Which day?", "Scout needs a day for the review.",
+			List.of(asks), covia.grid.hitl.Hitl.OPEN.toString(), NOW, 0, null, null);
+	}
+
+	private static Inbox.Ask choice(String id) {
+		return new Inbox.Ask(id, "choice", "Which day suits you?", true, true,
+			List.of(new Inbox.Option("tue", "Tuesday", List.of()), new Inbox.Option("wed", "Wednesday", List.of())),
+			List.of(), List.of());
+	}
+
+	/** QA V-22: a question card offers one comment box, the labelled one under the choices, and it carries the comment. */
+	@Test
+	void aQuestionCardHasOneCommentBox() {
+		RequestForm form = new RequestForm(question(choice("day")), null);
+		List<javax.swing.text.JTextComponent> boxes = commentBoxes(form);
+		assertEquals(1, boxes.size(), "one comment box");
+		assertTrue(boxes.get(0) == form.comment, "the card's own, labelled one");
+		((RequestForm.ChoiceInput) form.input("day")).buttons.get("tue").setSelected(true);
+		form.comment.setText("Morning, please.");
+		Inbox.Answer a = form.collect();
+		assertEquals("tue", a.answers().get("day"));
+		assertEquals("Morning, please.", a.comment());
+		assertTrue(a.comments().isEmpty(), "no second comment rides along");
+	}
+
+	@Test
+	void aCardWithSeveralQuestionsStillHasOneCommentBox() {
+		RequestForm form = new RequestForm(question(choice("day"), choice("backup")), null);
+		List<javax.swing.text.JTextComponent> boxes = commentBoxes(form);
+		assertEquals(1, boxes.size(), "one comment box");
+		assertTrue(boxes.get(0) == form.comment, "the card's own, labelled one");
+	}
+
+	/** The text boxes the owner can type in, as far as the tree shows them. */
+	private static List<javax.swing.text.JTextComponent> commentBoxes(Container c) {
+		List<javax.swing.text.JTextComponent> out = new ArrayList<>();
+		for (Component k : c.getComponents()) {
+			if (k instanceof javax.swing.text.JTextComponent t && t.isEditable() && visibleInTree(t)) out.add(t);
+			if (k instanceof Container sub) out.addAll(commentBoxes(sub));
+		}
+		return out;
+	}
+
 	private static int filledPrimaries(Component c) {
 		int n = 0;
 		if (c instanceof AbstractButton b && c instanceof JComponent j
