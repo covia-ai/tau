@@ -2208,7 +2208,6 @@ public final class Tau {
 		EmbeddedVenue v = venue;
 		String did = (v == null) ? null : secretsDID(v);
 		Map<String, String> stored = new java.util.HashMap<>();
-		tau.connections.Records.Record record = null;
 		if (did != null) {
 			try {
 				covia.venue.SecretStore store = v.secrets(did, false);
@@ -2218,23 +2217,11 @@ public final class Tau {
 					AString value = store.decrypt(n, v.secretKey());
 					if (value != null) stored.put(n, value.toString());
 				}
-				record = tau.connections.Records.read(v.clientAs(did), p);
 			} catch (Exception e) {
 				log.warn("Could not read the {} connection: {}", p.id(), e.toString());
 			}
 		}
-		String site = tau.connections.Records.siteHost(p, record);
-		if (p.siteBased()) {
-			// The binding in the assistant's caps is the owner's; the record is workspace data.
-			ACell caps = assistantCaps();
-			String origin = (caps == null) ? null : p.secretNames().stream()
-				.map(n -> tau.connections.Grants.boundOrigin(caps, n)).filter(java.util.Objects::nonNull)
-				.findFirst().orElse(null);
-			if (origin != null) {
-				String bound = origin.replaceFirst("^https://", "").replaceFirst("/$", "");
-				site = p.allowsHost(bound) ? bound : null;
-			}
-		}
+		String site = tau.connections.Records.testSite(p, p.siteBased() ? assistantCaps() : null);
 		tau.connections.PlatformTest.Result result = tau.connections.PlatformTest.STRICT.run(p, stored, site);
 		String host = p.siteBased() ? site : p.host();
 		if (did != null && host != null && !stored.isEmpty()) {

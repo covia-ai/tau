@@ -29,6 +29,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Connections
 
+- Testing a site-based platform (Jira, Confluence, Zendesk, Shopify) sends only to the site bound at Connect, never to the site in its workspace record, which an agent can write (CONNECTIONS.md).
 - A browser sign-in moved out of an older install's secret store needs signing in again: Tau no longer refreshes or revokes at addresses an agent could have written there (CONNECTIONS.md, SECURITY.md).
 - **Settings → Connections**, with Platforms, MCP servers and Web reading
   tabs beside the Discord, Moltbook and Claude Code ones
