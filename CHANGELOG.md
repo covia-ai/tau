@@ -12,6 +12,7 @@ the design; the docs say how things are, this file says what changed. Add to
 - *Settings → Access* says what an operator login can do in plain words: managing users, connections, and the venue's secrets (CONFIGURATION.md).
 - Five shipped skills (convex, files, moltbook-setup, security, and self-improvement) describe themselves on the Skills screen without dashes (SKILLS.md, DESIGN.md).
 - Lists in Settings, Connections, New agent, Agent info, the Record, and the chat take a comma before their last *and* or *or* (DESIGN.md).
+- *Recover Tau* says that the recovery phrase reopens saved API keys along with chats and memory, as ONBOARDING.md and SECURITY.md already said, and an IT checks that a provider key still resolves for the owner's agents and the gods after a recovery (ONBOARDING.md).
 
 ### Calmer screens
 
