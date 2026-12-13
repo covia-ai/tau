@@ -114,9 +114,10 @@ Developer ID certificate, notarised and stapled (`MACOS_CERTIFICATE_P12`,
 (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`,
 `ARTIFACT_SIGNING_ENDPOINT`, `ARTIFACT_SIGNING_ACCOUNT`,
 `ARTIFACT_SIGNING_PROFILE`) or else a certificate file
-(`WINDOWS_CERTIFICATE_PFX`, `WINDOWS_CERTIFICATE_PASSWORD`). Without them the
-installers are built unsigned, and the systems warn on first launch, as
-they are from every run that isn't on a `v*` tag. The same environment holds
+(`WINDOWS_CERTIFICATE_PFX`, `WINDOWS_CERTIFICATE_PASSWORD`). A `v*` tag's
+run without them fails and drafts no release. Every run that isn't on a `v*`
+tag builds unsigned installers, marked UNSIGNED in its log, and the systems
+warn on their first launch. The same environment holds
 `TAU_CHARACTER_TOKEN`, a fine-grained token that can only read the contents
 of the private `covia-ai/tau-character` repository; with it every platform's
 installers carry the τ character, and without it they show the glyph

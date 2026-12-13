@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # Checks packaging/release.sh against made-up artefacts: a complete run
 # passes, each way a run can be wrong is refused, and the release calls go to
-# a stand-in gh, so nothing is released. CI runs it on every push; it needs
-# only bash and a sha256 tool.
+# a stand-in gh, so nothing is released. Then the rest of the release path
+# that can be checked without a certificate: the Covia a tag may be built on
+# (packaging/covia-record.sh), the signing of native libraries inside the jar
+# with a stand-in codesign (packaging/macos/sign-jar-natives.sh), and the
+# Installers workflow's own rules. CI runs it on every push; it needs bash,
+# a sha256 tool, zip and unzip.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -30,7 +34,15 @@ fake_run() {
 	done
 	mkdir -p "$in/jar"
 	echo jar > "$in/jar/tau.jar"
+	# The record of the Covia the jar holds: a released one unless FAKE_COVIA
+	# names another, or none.
+	if [[ "${FAKE_COVIA:-0.13.0}" != none ]]; then
+		packaging/covia-record.sh write "$in/jar/covia-build.txt" "${FAKE_COVIA:-0.13.0}" \
+			"${FAKE_COVIA_COMMIT-$covia_commit}" "$convex_commit" > /dev/null
+	fi
 }
+covia_commit=0123456789abcdef0123456789abcdef01234567
+convex_commit=89abcdef0123456789abcdef0123456789abcdef
 
 expect() {
 	local want="$1" what="$2"; shift 2
@@ -172,6 +184,155 @@ check "a launch tag makes a draft that is not a pre-release" launch_created
 fake_run "$in" 1.0.0-SNAPSHOT
 snapshot_refused() { ! release none "$in" 1.0.0-SNAPSHOT && [[ -z "$(create_call)" ]]; }
 check "a SNAPSHOT is never released" snapshot_refused
+
+# The Covia a tag is built on. A released Covia passes and the notes name it;
+# a SNAPSHOT is refused unless ALLOW_SNAPSHOT_COVIA=true, and then only with
+# its commit on record, which the notes carry. A branch's run is not held to it.
+fake_run "$in" 1.0.0
+# shellcheck disable=SC2016 # the inner script expands its own arguments
+check "the notes name the Covia a tag was built on" \
+	bash -c 'OUT="$1" DRY_RUN=1 packaging/release.sh "$2" v1.0.0 > "$3" 2>&1 && grep -q "^## Built with" "$1/notes.md" && grep -q "Covia 0.13.0\." "$1/notes.md"' _ "$work/out" "$in" "$work/log"
+FAKE_COVIA=none fake_run "$in" 1.0.0
+expect fail "a tag with no record of its Covia is refused" packaging/release.sh "$in" v1.0.0
+FAKE_COVIA=0.13.0-SNAPSHOT fake_run "$in" 1.0.0-beta.1
+expect fail "a tag built on a SNAPSHOT Covia is refused" packaging/release.sh "$in" v1.0.0-beta.1
+expect fail "only true allows a SNAPSHOT Covia" env ALLOW_SNAPSHOT_COVIA=false packaging/release.sh "$in" v1.0.0-beta.1
+expect pass "a SNAPSHOT Covia is allowed when asked for" env ALLOW_SNAPSHOT_COVIA=true packaging/release.sh "$in" v1.0.0-beta.1
+check "the notes name a SNAPSHOT Covia's commits" \
+	grep -q "built from covia-ai/covia at \`$covia_commit\`" "$work/out/notes.md"
+check "the notes name the Convex commit" grep -q "$convex_commit" "$work/out/notes.md"
+FAKE_COVIA=0.13.0-SNAPSHOT FAKE_COVIA_COMMIT="" fake_run "$in" 1.0.0-beta.1
+expect fail "a SNAPSHOT Covia with no commit on record is refused" env ALLOW_SNAPSHOT_COVIA=true packaging/release.sh "$in" v1.0.0-beta.1
+FAKE_COVIA=0.13.0-SNAPSHOT fake_run "$in" 1.0.0-SNAPSHOT
+expect pass "a branch's run on a SNAPSHOT Covia is still checked" packaging/release.sh "$in" 1.0.0-SNAPSHOT
+expect fail "the jar job refuses a SNAPSHOT Covia for a tag before building" packaging/covia-record.sh check-version 0.13.0-SNAPSHOT
+expect pass "the jar job allows a released Covia" packaging/covia-record.sh check-version 0.13.0
+expect pass "the jar job allows a SNAPSHOT Covia when asked for" env ALLOW_SNAPSHOT_COVIA=true packaging/covia-record.sh check-version 0.13.0-SNAPSHOT
+
+# The macOS native libraries inside the jar, signed through a stand-in
+# codesign that marks a file it signs and reports what it marked.
+cat > "$work/bin/codesign" <<'EOF'
+#!/usr/bin/env bash
+file="${!#}"
+case " $* " in
+	*" --verify "*) grep -aq 'SIGNED-BY' "$file" ;;
+	*" -dvv "*)
+		grep -aq 'SIGNED-BY' "$file" || { echo "$file: code object is not signed at all" >&2; exit 1; }
+		if grep -aq 'SIGNED-BY:-' "$file"; then echo "Signature=adhoc" >&2; fi
+		if grep -aq 'SIGNED-BY:.*runtime' "$file"; then echo "CodeDirectory v=20500 flags=0x10000(runtime)" >&2
+		else echo "CodeDirectory v=20500 flags=0x0(none)" >&2; fi
+		if grep -aq 'SIGNED-BY:.*timestamp' "$file"; then echo "Timestamp=today" >&2; fi ;;
+	*)
+		identity="" options=""
+		while (( $# > 1 )); do
+			case "$1" in
+				--sign) identity="$2"; shift ;;
+				--options) options+=" $2"; shift ;;
+				--timestamp) options+=" timestamp" ;;
+				--keychain) shift ;;
+			esac
+			shift
+		done
+		printf '\nSIGNED-BY:%s%s\n' "$identity" "$options" >> "$file" ;;
+esac
+EOF
+chmod +x "$work/bin/codesign"
+natives="$work/natives"
+rm -rf "$natives"; mkdir -p "$natives/natives/darwin" "$natives/natives/linux" "$natives/com/sun/jna/darwin" "$natives/tau"
+printf '\xcf\xfa\xed\xfe macho' > "$natives/natives/darwin/libopus.dylib"
+printf '\xca\xfe\xba\xbe universal' > "$natives/com/sun/jna/darwin/libjnidispatch.jnilib"
+printf '\xfe\xed\xfa\xcf no name' > "$natives/natives/darwin/plain"
+printf '\xca\xfe\xba\xbe class' > "$natives/tau/Main.class"
+printf '\x7fELF linux' > "$natives/natives/linux/libopus.so"
+printf 'Main-Class: tau.Main\n' > "$natives/MANIFEST.MF"
+(cd "$natives" && zip -qr "$work/natives.jar" .)
+entries() { unzip -Z1 "$1" | sort; }
+cp "$work/natives.jar" "$work/signed.jar"
+natives_signed() {
+	PATH="$work/bin:$PATH" packaging/macos/sign-jar-natives.sh "$work/signed.jar" "Developer ID Application: Test" > "$work/log" 2>&1 || return 1
+	grep -q '3 native libraries signed' "$work/log" \
+		&& [[ "$(entries "$work/signed.jar")" == "$(entries "$work/natives.jar")" ]] \
+		&& unzip -p "$work/signed.jar" natives/darwin/libopus.dylib | grep -aq 'SIGNED-BY:Developer ID Application: Test runtime timestamp' \
+		&& unzip -p "$work/signed.jar" com/sun/jna/darwin/libjnidispatch.jnilib | grep -aq 'SIGNED-BY' \
+		&& unzip -p "$work/signed.jar" natives/darwin/plain | grep -aq 'SIGNED-BY' \
+		&& ! unzip -p "$work/signed.jar" tau/Main.class | grep -aq 'SIGNED-BY' \
+		&& ! unzip -p "$work/signed.jar" natives/linux/libopus.so | grep -aq 'SIGNED-BY' \
+		&& cmp -s <(unzip -p "$work/signed.jar" MANIFEST.MF) <(unzip -p "$work/natives.jar" MANIFEST.MF)
+}
+check "every Mach-O library in the jar is signed, and nothing else changes" natives_signed
+signed_passes() { PATH="$work/bin:$PATH" packaging/macos/sign-jar-natives.sh --verify "$work/signed.jar" > "$work/log" 2>&1; }
+check "the signed jar passes the check" signed_passes
+unsigned_refused() { ! PATH="$work/bin:$PATH" packaging/macos/sign-jar-natives.sh --verify "$work/natives.jar" > "$work/log" 2>&1; }
+check "an unsigned library in the jar fails the check" unsigned_refused
+cp "$work/natives.jar" "$work/adhoc.jar"
+adhoc_refused() {
+	PATH="$work/bin:$PATH" TAU_CODESIGN_TIMESTAMP=0 packaging/macos/sign-jar-natives.sh "$work/adhoc.jar" - > "$work/log" 2>&1 || return 1
+	! PATH="$work/bin:$PATH" TAU_CODESIGN_TIMESTAMP=0 packaging/macos/sign-jar-natives.sh --verify "$work/adhoc.jar" >> "$work/log" 2>&1
+}
+check "a library signed ad hoc fails the check" adhoc_refused
+cp "$work/natives.jar" "$work/nots.jar"
+no_timestamp_refused() {
+	PATH="$work/bin:$PATH" TAU_CODESIGN_TIMESTAMP=0 packaging/macos/sign-jar-natives.sh "$work/nots.jar" "Developer ID Application: Test" > "$work/log" 2>&1 || return 1
+	! PATH="$work/bin:$PATH" packaging/macos/sign-jar-natives.sh --verify "$work/nots.jar" >> "$work/log" 2>&1
+}
+check "a library signed without a timestamp fails the check" no_timestamp_refused
+
+# The Installers workflow's own rules, read from the file: the signing
+# secrets keep their names, the jobs that can hold them build nothing from
+# source and restore no cache, no password is ever an argument of a command,
+# and a release tag without credentials stops the run. Each rule is also shown
+# to catch a broken copy.
+secret_names="APPLE_APP_PASSWORD APPLE_ID APPLE_TEAM_ID ARTIFACT_SIGNING_ACCOUNT ARTIFACT_SIGNING_ENDPOINT ARTIFACT_SIGNING_PROFILE AZURE_CLIENT_ID AZURE_CLIENT_SECRET AZURE_TENANT_ID MACOS_CERTIFICATE_P12 MACOS_CERTIFICATE_PASSWORD MACOS_SIGNING_IDENTITY TAU_CHARACTER_TOKEN WINDOWS_CERTIFICATE_PASSWORD WINDOWS_CERTIFICATE_PFX"
+release_env="environment: \${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}"
+# Each line of a workflow's jobs, prefixed with the job it belongs to.
+job_lines() { awk '/^jobs:/ { j = 1; next } j && /^  [A-Za-z0-9_-]+:[[:space:]]*$/ { job = $1; sub(/:$/, "", job) } j && job != "" { print job "\t" $0 }' "$1"; }
+workflow_rules() { # workflow file, then the scripts it runs
+	local wf="$1" job problems=0
+	shift
+	[[ "$(grep -o 'secrets\.[A-Za-z0-9_]*' "$wf" | sed 's/^secrets\.//' | sort -u | paste -sd' ' -)" == "$secret_names" ]] \
+		|| { echo "the secret names changed"; problems=1; }
+	grep -E '^[[:space:]]+environment:' "$wf" | sed 's/^[[:space:]]*//' | grep -vxF "$release_env" \
+		&& { echo "an environment other than release, for tags only"; problems=1; }
+	for job in $(job_lines "$wf" | awk -F'\t' '$2 ~ /^[[:space:]]+environment:/ { print $1 }' | sort -u); do
+		if job_lines "$wf" | awk -F'\t' -v j="$job" '$1 == j { print $2 }' | grep -nE 'install-covia|mvn |cache: maven|actions/cache|setup-maven'; then
+			echo "job $job can hold secrets and builds from source or restores a cache"; problems=1
+		fi
+	done
+	# shellcheck disable=SC2016 # the patterns are literal text
+	if grep -nE -- '--password|[[:space:]]-P[[:space:]]+"?\$|[[:space:]]/p[[:space:]]+\$|(create|unlock)-keychain[[:space:]]+-p|[[:space:]]-k[[:space:]]+"?\$[A-Za-z_]*password' "$wf" "$@"; then
+		echo "a password is an argument of a command"; problems=1
+	fi
+	for job in macos windows; do
+		job_lines "$wf" | awk -F'\t' -v j="$job" '$1 == j { print $2 }' | grep -q 'A release tag is signed' \
+			|| { echo "job $job does not stop a release tag without credentials"; problems=1; }
+	done
+	return "$problems"
+}
+pipeline_scripts=()
+for f in packaging/*.sh packaging/macos/*.sh; do [[ "$f" == */release-test.sh ]] || pipeline_scripts+=("$f"); done
+check "the Installers workflow keeps its rules" workflow_rules .github/workflows/installers.yml "${pipeline_scripts[@]}"
+broken() { # what, sed script, the rule's complaint: a copy broken that way fails that rule
+	local what="$1"
+	sed "$2" .github/workflows/installers.yml > "$work/broken.yml"
+	if workflow_rules "$work/broken.yml" > "$work/log" 2>&1 || ! grep -q "$3" "$work/log"; then
+		echo "FAIL the workflow rules catch $what"; sed 's/^/     /' "$work/log"; failures=$((failures + 1))
+	else
+		echo "ok   the workflow rules catch $what"
+	fi
+}
+broken "a renamed secret" 's/secrets\.APPLE_ID }}/secrets.APPLE_ID_NEW }}/' 'secret names changed'
+broken "a Maven cache in a signing job" '/name: Install WiX/i\
+      - uses: actions/setup-java@v6\
+        with:\
+          cache: maven
+' 'job windows can hold secrets'
+broken "a Maven build in a signing job" '/name: Build the msi/i\
+      - run: mvn -B package
+' 'job windows can hold secrets'
+# shellcheck disable=SC2016 # literal text for sed
+broken "a password on a command line" 's/xcrun notarytool "\$@"/xcrun notarytool "$@" --password "$APPLE_APP_PASSWORD"/' 'password is an argument'
+broken "an environment for any ref" "s/&& 'release' || ''/\&\& 'release' || 'release'/" 'environment other than release'
+broken "a tag that goes on unsigned" 's/A release tag is signed/Signing is skipped/' 'does not stop a release tag'
 
 if (( failures > 0 )); then
 	echo "$failures check(s) failed"

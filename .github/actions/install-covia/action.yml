@@ -22,6 +22,11 @@ outputs:
   covia-commit:
     description: The Covia commit installed, or empty for a release.
     value: ${{ steps.commits.outputs.covia }}
+  convex-commit:
+    description: >
+      The Convex commit built when Covia names a Convex SNAPSHOT, or empty for
+      a Covia release.
+    value: ${{ steps.commits.outputs.convex }}
 
 runs:
   using: composite

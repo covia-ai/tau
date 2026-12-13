@@ -1,25 +1,41 @@
 name: Installers
 
 # Native installers with a bundled Java runtime, built by packaging/package.sh.
-# Signing and notarisation run only when their secrets are configured; without
-# them the installers are built unsigned, which suits testing but shows
-# operating-system warnings on first launch. Like the Platforms workflow, this
-# is for a release or a QA build: a version tag runs it, or Run workflow by
-# hand, never an ordinary push.
+# Like the Platforms workflow, this is for a release or a QA build: a version
+# tag runs it, or Run workflow by hand, never an ordinary push.
 #
-# A v* tag sets the version from the tag, gives the macOS and Windows jobs the
-# signing secrets of the protected `release` environment, gives every job the
-# token that reads the character pack from its private repository (without
-# it the installers show the τ glyph), and ends with a draft
-# GitHub release of every installer, the jar, and one SHA256SUMS.txt
-# (packaging/release.sh), a pre-release when the version has a suffix. A person
-# publishes it. A run by hand from a branch checks the same gathering without a
+# One job builds tau.jar, with Maven and the Covia it names, and holds no
+# secret. Each platform's job then packages that same jar: it runs no Maven,
+# builds nothing from source and restores no cache, so the jobs that hold the
+# signing secrets of the protected `release` environment (v* tags only) run
+# only the packaging tools, the signing tools, and the jar they sign.
+#
+# On a v* tag the run fails closed: a platform whose signing credentials are
+# missing, or whose signatures do not verify, fails, and no release is
+# drafted. A release tag is also built on a released Covia; a SNAPSHOT Covia
+# is refused unless the run was started by hand on the tag with
+# allow-snapshot-covia, and the notes then name the Covia commit
+# (packaging/covia-record.sh). The tag sets the version, gives every job the
+# token that reads the character pack from its private repository (without it
+# the installers show the τ glyph), and ends with a draft GitHub release of
+# every installer, the jar, and one SHA256SUMS.txt (packaging/release.sh), a
+# pre-release when the version has a suffix. A person publishes it.
+#
+# Any other run builds unsigned installers, labelled UNSIGNED in its log and
+# summary: a run by hand from a branch checks the same gathering without a
 # release; one started by hand on a tag redoes that tag's draft.
 
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      allow-snapshot-covia:
+        description: >-
+          On a tag only: release on the SNAPSHOT Covia that pom.xml names,
+          built from its develop branch now. The release notes name the commit.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,8 +45,75 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Builds the one jar every platform packages, from Tau's sources and the
+  # Covia they name. No environment, so no secret.
+  jar:
+    name: Build the jar
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
+      ALLOW_SNAPSHOT_COVIA: ${{ inputs.allow-snapshot-covia == true }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Take the version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: packaging/set-version.sh "${GITHUB_REF_NAME#v}"
+
+      # Before anything is built: a tag needs a Covia a release may be built on.
+      - name: Check the Covia version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: packaging/covia-record.sh check-version "$(sed -n 's:.*<covia.version>\(.*\)</covia.version>.*:\1:p' pom.xml | head -1)"
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Install Covia
+        id: covia
+        uses: ./.github/actions/install-covia
+
+      - name: Build the jar
+        shell: bash
+        run: mvn -B -ntp package -DskipTests
+
+      # Which Covia the jar holds, for the release notes; a tag is checked again here.
+      - name: Record the Covia
+        shell: bash
+        env:
+          COVIA_VERSION: ${{ steps.covia.outputs.covia-version }}
+          COVIA_COMMIT: ${{ steps.covia.outputs.covia-commit }}
+          CONVEX_COMMIT: ${{ steps.covia.outputs.convex-commit }}
+        run: |
+          set -euo pipefail
+          packaging/covia-record.sh write target/covia-build.txt "$COVIA_VERSION" "$COVIA_COMMIT" "$CONVEX_COMMIT"
+          if [ "$IS_TAG" = true ]; then packaging/covia-record.sh check target/covia-build.txt; fi
+          {
+            echo "### Covia"
+            echo
+            sed 's/^/    /' target/covia-build.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jar
+          path: |
+            target/tau.jar
+            target/covia-build.txt
+          if-no-files-found: error
+          retention-days: 14
+
   macos:
     name: macOS (${{ matrix.arch }})
+    needs: jar
     strategy:
       fail-fast: false
       matrix:
@@ -42,10 +125,11 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     # The signing secrets live in the `release` environment, which only v* tags
-    # may use; any other run builds unsigned.
+    # may use; any other run builds unsigned. Secrets are given only to the
+    # steps that use them, never to the job.
     environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
-    # Secrets are given only to the steps that use them, never to the job: the
-    # job builds Covia and Convex from their own repositories with Maven.
+    env:
+      IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,19 +140,18 @@ jobs:
         shell: bash
         run: packaging/set-version.sh "${GITHUB_REF_NAME#v}"
 
+      # The JDK's packaging tools only: no Maven cache is restored here.
       - name: Set up JDK 25
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
 
-      - name: Install Covia
-        uses: ./.github/actions/install-covia
-
-      - name: Build the jar
-        shell: bash
-        run: mvn -B -ntp package -DskipTests
+      - name: Fetch the jar
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: jar
+          path: target
 
       # The character's art lives in the private covia-ai/tau-character
       # repository, never in this one (docs/CHARACTER.md). A v* tag reads it
@@ -109,25 +192,45 @@ jobs:
           echo "TAU_CHARACTER_PACK=target/character-pack" >> "$GITHUB_ENV"
           echo "E2E_CHARACTER=bundled" >> "$GITHUB_ENV"
 
+      # A release tag must be signed and notarised: missing credentials stop
+      # the run here. Any other run carries on unsigned, and says so. Only the
+      # names of missing secrets are printed, never a value.
       - name: Look for signing credentials
         id: credentials
         shell: bash
         env:
           MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
           MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
+          missing=()
+          for name in MACOS_CERTIFICATE_P12 MACOS_CERTIFICATE_PASSWORD MACOS_SIGNING_IDENTITY; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
           sign=false; notarise=false
-          if [ -n "$MACOS_CERTIFICATE_P12" ] && [ -n "$MACOS_SIGNING_IDENTITY" ]; then sign=true; fi
-          if [ "$sign" = true ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_TEAM_ID" ] && [ -n "$APPLE_APP_PASSWORD" ]; then notarise=true; fi
+          if [ "${#missing[@]}" -eq 0 ]; then sign=true; fi
+          for name in APPLE_ID APPLE_TEAM_ID APPLE_APP_PASSWORD; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ "$sign" = true ] && [ "${#missing[@]}" -eq 0 ]; then notarise=true; fi
           echo "sign=$sign" >> "$GITHUB_OUTPUT"
           echo "notarise=$notarise" >> "$GITHUB_OUTPUT"
+          if [ "$notarise" = true ]; then exit 0; fi
+          if [ "$IS_TAG" = true ]; then
+            echo "::error::A release tag is signed and notarised, and the release environment lacks: ${missing[*]}. No release is drafted."
+            exit 1
+          fi
+          if [ "$sign" = true ]; then what="signed but not notarised"; else what="not signed or notarised"; fi
+          echo "::warning::UNSIGNED build: this run is not a release tag, so the dmg is $what, and macOS warns on first launch."
+          echo "**UNSIGNED:** the macOS ${{ matrix.arch }} dmg of this run is $what." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Import the Developer ID certificate
         if: steps.credentials.outputs.sign == 'true'
         shell: bash
+        timeout-minutes: 5
         env:
           MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
@@ -135,27 +238,13 @@ jobs:
         run: |
           set -euo pipefail
           keychain="$RUNNER_TEMP/signing.keychain-db"
-          keychain_password="$(openssl rand -hex 24)"
-          echo "$MACOS_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
-          security create-keychain -p "$keychain_password" "$keychain"
-          security set-keychain-settings -lut 21600 "$keychain"
-          security unlock-keychain -p "$keychain_password" "$keychain"
-          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" \
-            -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain"
-          existing=()
-          while IFS= read -r line; do existing+=("$line"); done < <(security list-keychains -d user | tr -d '" ')
-          security list-keychains -d user -s "$keychain" "${existing[@]}"
-          rm -f "$RUNNER_TEMP/certificate.p12"
+          # Recorded first, so the keychain is removed even if the import fails.
           echo "TAU_MAC_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          packaging/macos/import-certificate.sh "$keychain" --add-to-search-list
           echo "TAU_MAC_SIGN_IDENTITY=$MACOS_SIGNING_IDENTITY" >> "$GITHUB_ENV"
 
-      - name: Skip signing
-        if: steps.credentials.outputs.sign != 'true'
-        shell: bash
-        run: |
-          echo "::notice::No Developer ID certificate configured: the dmg is unsigned."
-
+      # With an identity, package.sh signs the native libraries inside the
+      # jar, then the image (jpackage), then the dmg.
       - name: Build the application image
         shell: bash
         run: packaging/package.sh image
@@ -164,27 +253,54 @@ jobs:
         shell: bash
         run: packaging/package.sh installer dmg
 
+      - name: Check the signatures
+        if: steps.credentials.outputs.sign == 'true'
+        shell: bash
+        # The dmg, then the Tau.app it ships (not the image it was made from).
+        run: |
+          set -euo pipefail
+          for dmg in target/installer/*.dmg; do
+            codesign --verify --strict --verbose=2 "$dmg"
+            mnt="$(mktemp -d)"
+            hdiutil attach "$dmg" -readonly -nobrowse -noautoopen -mountpoint "$mnt" -quiet
+            app="$mnt/Tau.app"
+            ok=true
+            codesign --verify --deep --strict --verbose=2 "$app" || ok=false
+            details="$(codesign -dvv "$app" 2>&1 || true)"
+            grep -q '^CodeDirectory .*(runtime)' <<< "$details" || { echo "::error::Tau.app lacks the hardened runtime"; ok=false; }
+            packaging/macos/sign-jar-natives.sh --verify "$app/Contents/app/tau.jar" || ok=false
+            hdiutil detach "$mnt" -quiet || hdiutil detach "$mnt" -force -quiet
+            [ "$ok" = true ] || exit 1
+          done
+
+      # The app-specific password reaches notarytool on its standard input,
+      # never as an argument. A submission that is not Accepted fails the job
+      # and prints Apple's log.
       - name: Notarise and staple
         if: steps.credentials.outputs.notarise == 'true'
         shell: bash
+        timeout-minutes: 45
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
           set -euo pipefail
+          notarytool() { printf '%s\n' "$APPLE_APP_PASSWORD" | xcrun notarytool "$@" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID"; }
           for dmg in target/installer/*.dmg; do
-            xcrun notarytool submit "$dmg" --wait \
-              --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+            result="$(notarytool submit "$dmg" --wait --output-format json)" || true
+            id="$(jq -r '.id // empty' <<< "$result" 2>/dev/null || true)"
+            status="$(jq -r '.status // empty' <<< "$result" 2>/dev/null || true)"
+            echo "Notarisation of $(basename "$dmg"): ${status:-no answer} ${id}"
+            if [ "$status" != Accepted ]; then
+              [ -n "$id" ] && notarytool log "$id" || true
+              echo "::error::Notarisation of $(basename "$dmg") was not accepted (${status:-no answer})"
+              exit 1
+            fi
             xcrun stapler staple "$dmg"
             xcrun stapler validate "$dmg"
+            spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
           done
-
-      - name: Skip notarisation
-        if: steps.credentials.outputs.notarise != 'true'
-        shell: bash
-        run: |
-          echo "::notice::Signing or notarisation credentials missing: the dmg is not notarised."
 
       - name: Remove the signing keychain
         if: always() && env.TAU_MAC_KEYCHAIN != ''
@@ -221,6 +337,7 @@ jobs:
 
   windows:
     name: Windows (${{ matrix.arch }})
+    needs: jar
     strategy:
       fail-fast: false
       matrix:
@@ -239,6 +356,7 @@ jobs:
     environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
     # Secrets are given only to the steps that use them, as on macOS.
     env:
+      IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
       WINDOWS_TIMESTAMP_URL: http://timestamp.digicert.com
       WIX_VERSION: 5.0.2
     steps:
@@ -251,12 +369,12 @@ jobs:
         shell: bash
         run: packaging/set-version.sh "${GITHUB_REF_NAME#v}"
 
+      # The JDK's packaging tools only: no Maven cache is restored here.
       - name: Set up JDK 25
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: ${{ matrix.jdk }}
           java-version: '25'
-          cache: maven
 
       - name: Install WiX
         shell: pwsh
@@ -268,12 +386,11 @@ jobs:
           wix extension add -g WixToolset.Util.wixext/$env:WIX_VERSION WixToolset.UI.wixext/$env:WIX_VERSION
           wix --version
 
-      - name: Install Covia
-        uses: ./.github/actions/install-covia
-
-      - name: Build the jar
-        shell: bash
-        run: mvn -B -ntp package -DskipTests
+      - name: Fetch the jar
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: jar
+          path: target
 
       # The character's art lives in the private covia-ai/tau-character
       # repository, never in this one (docs/CHARACTER.md). A v* tag reads it
@@ -320,7 +437,9 @@ jobs:
 
       # Two ways to sign, tried in order: Microsoft Artifact Signing (the
       # ARTIFACT_SIGNING_* and AZURE_* secrets), or a certificate file
-      # (WINDOWS_CERTIFICATE_PFX and its password). With neither, unsigned.
+      # (WINDOWS_CERTIFICATE_PFX and its password). A release tag must use
+      # one of them, or the run stops here; any other run carries on unsigned,
+      # and says so. Only the names of missing secrets are printed.
       - name: Look for signing credentials
         id: credentials
         shell: bash
@@ -328,37 +447,51 @@ jobs:
           ARTIFACT_SIGNING_ENDPOINT: ${{ secrets.ARTIFACT_SIGNING_ENDPOINT }}
           ARTIFACT_SIGNING_ACCOUNT: ${{ secrets.ARTIFACT_SIGNING_ACCOUNT }}
           ARTIFACT_SIGNING_PROFILE: ${{ secrets.ARTIFACT_SIGNING_PROFILE }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
           WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
-          if [ -n "$ARTIFACT_SIGNING_ENDPOINT" ] && [ -n "$ARTIFACT_SIGNING_ACCOUNT" ] \
-            && [ -n "$ARTIFACT_SIGNING_PROFILE" ] && [ -n "$AZURE_CLIENT_ID" ]; then
+          lacking() { local n out=(); for n in "$@"; do [ -n "${!n}" ] || out+=("$n"); done; echo "${out[*]}"; }
+          artifact="$(lacking ARTIFACT_SIGNING_ENDPOINT ARTIFACT_SIGNING_ACCOUNT ARTIFACT_SIGNING_PROFILE AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET)"
+          pfx="$(lacking WINDOWS_CERTIFICATE_PFX WINDOWS_CERTIFICATE_PASSWORD)"
+          if [ -z "$artifact" ]; then
             echo "sign=artifact" >> "$GITHUB_OUTPUT"
-          elif [ -n "$WINDOWS_CERTIFICATE_PFX" ]; then
+          elif [ -z "$pfx" ]; then
             echo "sign=pfx" >> "$GITHUB_OUTPUT"
           else
             echo "sign=none" >> "$GITHUB_OUTPUT"
+            if [ "$IS_TAG" = true ]; then
+              echo "::error::A release tag is signed, and the release environment has neither way to sign. Artifact Signing lacks: $artifact. A certificate file lacks: $pfx. No release is drafted."
+              exit 1
+            fi
+            echo "::warning::UNSIGNED build: this run is not a release tag, so the msi and Tau.exe are unsigned, and Windows warns on first launch."
+            echo "**UNSIGNED:** the Windows ${{ matrix.arch }} msi of this run is not signed." >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      # The certificate goes into this user's store from memory: its password
+      # reaches .NET through the environment and signtool picks the
+      # certificate by thumbprint, so no password is an argument of a command
+      # and the certificate file is never written to disk.
       - name: Prepare signing
         if: steps.credentials.outputs.sign == 'pfx'
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
-          $pfx = Join-Path $env:RUNNER_TEMP 'certificate.pfx'
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_PFX))
+          $flags = [Security.Cryptography.X509Certificates.X509KeyStorageFlags]'UserKeySet,PersistKeySet'
+          $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new(
+            [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_PFX), $env:WINDOWS_CERTIFICATE_PASSWORD, $flags)
+          if (-not $cert.HasPrivateKey) { throw 'The certificate file holds no private key' }
+          $store = [Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
+          $store.Open('ReadWrite'); $store.Add($cert); $store.Close()
+          "TAU_CERT_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
           $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter signtool.exe |
             Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1
           if (-not $signtool) { throw 'signtool.exe not found' }
           "TAU_SIGNTOOL=$($signtool.FullName)" >> $env:GITHUB_ENV
-          "TAU_PFX=$pfx" >> $env:GITHUB_ENV
-
-      - name: Skip signing
-        if: steps.credentials.outputs.sign == 'none'
-        shell: bash
-        run: |
-          echo "::notice::No code-signing credentials configured: the msi and Tau.exe are unsigned."
 
       # The launcher is signed inside the image before the MSI is made from
       # it, so both the installer and the program it installs carry the
@@ -380,11 +513,9 @@ jobs:
       - name: Sign the launcher
         if: steps.credentials.outputs.sign == 'pfx'
         shell: pwsh
-        env:
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
           & $env:TAU_SIGNTOOL sign /fd SHA256 /td SHA256 /tr $env:WINDOWS_TIMESTAMP_URL `
-            /f $env:TAU_PFX /p $env:WINDOWS_CERTIFICATE_PASSWORD target\jpackage\image\Tau\Tau.exe
+            /s My /sha1 $env:TAU_CERT_THUMBPRINT target\jpackage\image\Tau\Tau.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build the msi
@@ -409,19 +540,41 @@ jobs:
       - name: Sign the msi
         if: steps.credentials.outputs.sign == 'pfx'
         shell: pwsh
-        env:
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
           Get-ChildItem target\installer\*.msi | ForEach-Object {
             & $env:TAU_SIGNTOOL sign /fd SHA256 /td SHA256 /tr $env:WINDOWS_TIMESTAMP_URL `
-              /f $env:TAU_PFX /p $env:WINDOWS_CERTIFICATE_PASSWORD $_.FullName
+              /s My /sha1 $env:TAU_CERT_THUMBPRINT $_.FullName
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
-      - name: Remove the certificate
-        if: always() && env.TAU_PFX != ''
+      # A signed run proves its signatures before anything else uses them.
+      - name: Check the signatures
+        if: steps.credentials.outputs.sign != 'none'
         shell: pwsh
-        run: Remove-Item -Force -ErrorAction SilentlyContinue $env:TAU_PFX
+        run: |
+          $files = @(Get-Item target\jpackage\image\Tau\Tau.exe) + @(Get-ChildItem target\installer\*.msi)
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature -FilePath $f.FullName
+            "$($f.Name): $($sig.Status) $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne 'Valid') { throw "$($f.Name) is not validly signed: $($sig.StatusMessage)" }
+            if (-not $sig.TimeStamperCertificate) { throw "$($f.Name) carries no timestamp" }
+          }
+
+      - name: Remove the certificate
+        if: always() && env.TAU_CERT_THUMBPRINT != ''
+        shell: pwsh
+        run: |
+          $store = [Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
+          $store.Open('ReadWrite')
+          foreach ($cert in @($store.Certificates.Find('FindByThumbprint', $env:TAU_CERT_THUMBPRINT, $false))) {
+            try {
+              $key = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
+              if ($key -is [Security.Cryptography.RSACng]) { $key.Key.Delete() }
+              elseif ($key -is [Security.Cryptography.RSACryptoServiceProvider]) { $key.PersistKeyInCsp = $false; $key.Clear() }
+            } catch { Write-Warning "The certificate's key could not be removed: $($_.Exception.Message)" }
+            $store.Remove($cert)
+          }
+          $store.Close()
 
       - name: Install, self-test and uninstall
         shell: pwsh
@@ -453,6 +606,7 @@ jobs:
 
   linux:
     name: Linux (${{ matrix.arch }})
+    needs: jar
     strategy:
       fail-fast: false
       matrix:
@@ -486,12 +640,12 @@ jobs:
         shell: bash
         run: packaging/set-version.sh "${GITHUB_REF_NAME#v}"
 
+      # The JDK's packaging tools only: no Maven cache is restored here.
       - name: Set up JDK 25
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
 
       - name: Install packaging tools
         shell: bash
@@ -507,12 +661,11 @@ jobs:
           # Runners have no FUSE, so the tool runs from its extracted self.
           echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
 
-      - name: Install Covia
-        uses: ./.github/actions/install-covia
-
-      - name: Build the jar
-        shell: bash
-        run: mvn -B -ntp package -DskipTests
+      - name: Fetch the jar
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: jar
+          path: target
 
       # The character's art lives in the private covia-ai/tau-character
       # repository, never in this one (docs/CHARACTER.md). A v* tag reads it
@@ -615,16 +768,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # One jar for the release: it runs anywhere with Java 25, so one build of it is enough.
-      - name: Keep the jar
-        if: matrix.arch == 'x64'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: jar
-          path: target/tau.jar
-          if-no-files-found: error
-          retention-days: 14
-
   release:
     name: Draft the release
     needs: [macos, windows, linux]
@@ -640,7 +783,8 @@ jobs:
       - name: Fetch the installers and the jar
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          # Every artefact of a run that got this far: tau-<os>-<arch> and jar.
+          # Every artefact of a run that got this far: tau-<os>-<arch>, and
+          # jar with the record of its Covia.
           path: target/release-in
 
       # On a tag (pushed, or chosen in Run workflow): a draft release. From a branch: the same
@@ -651,6 +795,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          ALLOW_SNAPSHOT_COVIA: ${{ inputs.allow-snapshot-covia == true }}
         run: |
           if [ "$IS_TAG" = true ]; then
             packaging/release.sh target/release-in "$GITHUB_REF_NAME"

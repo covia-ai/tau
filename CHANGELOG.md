@@ -6,6 +6,10 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ## Unreleased (1.0.0)
 
+### Releases
+
+- The release pipeline fails closed: a `v*` tag whose signing secrets are missing, or whose signatures do not verify, stops and drafts no release, and other runs are marked UNSIGNED. The jar is built once in a job with no secrets, and the signing jobs only package and sign it. Passwords reach the signing tools on standard input or through the certificate store, never as arguments. The native libraries inside `tau.jar` and the dmg are signed on macOS. A tag refuses a SNAPSHOT Covia unless started by hand with `allow-snapshot-covia`, and the release notes name the Covia it was built on (ARCHITECTURE.md, CONFIGURATION.md).
+
 ### Stability
 
 - Voice typing hears from the start: the short hush that keeps a reply being read aloud out of the microphone could also apply before Tau had said anything, just after the computer started (CONFIGURATION.md).
