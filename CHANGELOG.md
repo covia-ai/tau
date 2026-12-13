@@ -293,6 +293,9 @@ the design; the docs say how things are, this file says what changed. Add to
   list, instead of releasing it unchecked, and the release notes keep this
   file's section when the checkout gives it Windows line endings
   ([ARCHITECTURE.md](docs/ARCHITECTURE.md#packaging)).
+- The Linux desktop file stays LF in every checkout, so an AppImage built
+  from a checkout that converts line endings passes `desktop-file-validate`
+  ([ARCHITECTURE.md](docs/ARCHITECTURE.md#packaging)).
 - Each push runs one quick CI job on Linux (image, docs, and secret checks,
   then the build, tests, and the jar's self-test), with the Covia build cached
   by commit. The process- and store-level tests are `*IT` classes that
