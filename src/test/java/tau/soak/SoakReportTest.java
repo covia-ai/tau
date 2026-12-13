@@ -52,17 +52,76 @@ class SoakReportTest {
 		return t;
 	}
 
+	/**
+	 * The end of a soak as the run sheet asks: Tau quit, then opened again on
+	 * the same folder until its venue answered. Returns the last sample's time.
+	 */
+	private Instant quitAndReopen(Instant last, boolean repaired) throws IOException {
+		log.event(new Entry(last.plusSeconds(10), PID, SoakLog.STOP, ""));
+		log.event(new Entry(last.plusSeconds(60), PID + 9, SoakLog.START, "Tau test"));
+		if (repaired) log.event(new Entry(last.plusSeconds(61), PID + 9, SoakLog.REPAIR, "repairing"));
+		Instant up = last.plusSeconds(120);
+		log.sample(new Sample(up, PID + 9, 1, 1, 1, 60, 1, true, 1));
+		return up;
+	}
+
 	private SoakReport report(Instant now, boolean alive) {
 		return SoakReport.build(home, now, pid -> alive);
 	}
 
 	@Test
-	void sevenQuietDaysStillRunningPass() throws IOException {
-		Instant last = quietRun(PID, START, Duration.ofDays(7));
+	void sevenQuietDaysThenACleanQuitPass() throws IOException {
+		Instant last = quitAndReopen(quietRun(PID, START, Duration.ofDays(7)), false);
 		SoakReport r = report(last.plusSeconds(30), true);
 		assertEquals(Verdict.PASS, r.verdict(), r.text());
+		assertEquals(1, r.closesConfirmed());
 		assertEquals(0, r.freezes());
 		assertEquals(0, r.repairs());
+	}
+
+	@Test
+	void sevenDaysWithoutAQuitAndReopenAreNotYetAPass() throws IOException {
+		Instant last = quietRun(PID, START, Duration.ofDays(7));
+		SoakReport r = report(last.plusSeconds(30), true);
+		assertEquals(Verdict.INCOMPLETE, r.verdict(), "a clean close on quit is part of the bar: " + r.text());
+		assertEquals(0, r.closesConfirmed());
+	}
+
+	@Test
+	void aReopenThatHadToRepairTheStoreFails() throws IOException {
+		Instant last = quitAndReopen(quietRun(PID, START, Duration.ofDays(7)), true);
+		SoakReport r = report(last.plusSeconds(30), true);
+		assertEquals(Verdict.FAIL, r.verdict());
+		assertEquals(0, r.closesConfirmed(), "the quit left the store unclean");
+	}
+
+	@Test
+	void cpuIsAveragedOverAwakeTimeAndHighIdleUseIsMarked() throws IOException {
+		log.event(new Entry(START, PID, SoakLog.START, "Tau test"));
+		List<Sample> rows = new ArrayList<>();
+		for (long m = 1; m <= 7 * 1440 + 10; m++) {
+			// 1.8 s of CPU a minute is 3% of one core; an eight-hour sleep in the middle adds no CPU
+			long t = 60 * m + (m > 3000 ? 8 * 3600 : 0);
+			rows.add(new Sample(START.plusSeconds(t), PID, 1, 1, 1, 60, 1, SoakLog.UP, 1, 1_800 * m));
+		}
+		log.samples(rows);
+		Instant last = quitAndReopen(rows.get(rows.size() - 1).utc(), false);
+		SoakReport r = report(last.plusSeconds(30), true);
+		assertEquals(3.0, r.cpuPercent(), 0.01, "the sleep is not idle time: " + r.text());
+		assertTrue(r.text().contains("REVIEW"), r.text());
+	}
+
+	@Test
+	void shortEventThreadStallsAreCountedForReview() throws IOException {
+		log.event(new Entry(START, PID, SoakLog.START, "Tau test"));
+		List<Sample> rows = new ArrayList<>();
+		for (long m = 1; m <= 7 * 1440 + 10; m++) {
+			rows.add(new Sample(START.plusSeconds(60 * m), PID, 1, 1, 1, 60, 1, SoakLog.UP, m % 1000 == 0 ? 900 : 4, 0));
+		}
+		log.samples(rows);
+		SoakReport r = report(quitAndReopen(rows.get(rows.size() - 1).utc(), false).plusSeconds(30), true);
+		assertEquals(Verdict.PASS, r.verdict(), "under 2 s is not a freeze");
+		assertEquals(10, r.stalls());
 	}
 
 	@Test
@@ -105,7 +164,7 @@ class SoakReportTest {
 		Path kept = Files.writeString(home.resolve("venue.etch.unclean-20261201-101500"), "x");
 		Files.setLastModifiedTime(kept, FileTime.from(START.minus(Duration.ofDays(5))));
 		Instant last = quietRun(PID, START, Duration.ofDays(7));
-		assertEquals(Verdict.PASS, report(last.plusSeconds(30), true).verdict());
+		assertEquals(Verdict.PASS, report(last.plusSeconds(30), true).idleVerdict());
 	}
 
 	@Test
@@ -140,7 +199,7 @@ class SoakReportTest {
 		log.event(new Entry(last.plusSeconds(10), PID, SoakLog.STOP, ""));
 		SoakReport r = report(last.plusSeconds(3600), false);
 		assertEquals(0, r.unexpectedEnds());
-		assertEquals(Verdict.PASS, r.verdict(), r.text());
+		assertEquals(Verdict.PASS, r.idleVerdict(), r.text());
 	}
 
 	@Test
@@ -150,7 +209,7 @@ class SoakReportTest {
 		Instant last = quietRun(PID, START, Duration.ofDays(7));
 		SoakReport r = SoakReport.build(home, last.plusSeconds(30), pid -> pid == PID);
 		assertEquals(0, r.unexpectedEnds(), r.text());
-		assertEquals(Verdict.PASS, r.verdict());
+		assertEquals(Verdict.PASS, r.idleVerdict());
 		assertTrue(r.text().contains("running (process " + PID + ")"), r.text());
 	}
 
@@ -166,7 +225,7 @@ class SoakReportTest {
 		log.samples(rows);
 		SoakReport r = SoakReport.build(home, rows.get(rows.size() - 1).utc().plusSeconds(30), pid -> pid == PID + 1);
 		assertEquals(0, r.unexpectedEnds(), r.text());
-		assertEquals(Verdict.PASS, r.verdict());
+		assertEquals(Verdict.PASS, r.idleVerdict());
 	}
 
 	@Test
@@ -182,7 +241,7 @@ class SoakReportTest {
 		Instant last = quietRun(PID, START, Duration.ofDays(7));
 		Instant woke = last.plus(Duration.ofHours(8));
 		log.event(new Entry(woke, PID, SoakLog.GAP, Long.toString(Duration.ofHours(8).toMillis())));
-		assertEquals(Verdict.PASS, report(woke.plusSeconds(20), true).verdict());
+		assertEquals(Verdict.PASS, report(woke.plusSeconds(20), true).idleVerdict());
 	}
 
 	@Test
@@ -214,7 +273,7 @@ class SoakReportTest {
 		for (int m = 6; m <= 6 + 7 * 1440; m++) up.add(new Sample(START.plusSeconds(60L * m), PID, 1, 1, 1, 60, 1, true, 1));
 		log.samples(up);
 		SoakReport r = report(up.get(up.size() - 1).utc().plusSeconds(30), true);
-		assertEquals(Verdict.PASS, r.verdict(), "the wizard or unlock was still open: " + r.text());
+		assertEquals(Verdict.PASS, r.idleVerdict(), "the wizard or unlock was still open: " + r.text());
 	}
 
 	@Test
@@ -224,7 +283,7 @@ class SoakReportTest {
 		log.event(new Entry(START.plusSeconds(700), PID, SoakLog.ERROR, "tau.Foo: something broke"));
 		log.event(new Entry(START.plusSeconds(900), PID, SoakLog.GAP, "3600000"));
 		SoakReport r = report(last.plusSeconds(30), true);
-		assertEquals(Verdict.PASS, r.verdict());
+		assertEquals(Verdict.PASS, r.idleVerdict());
 		assertEquals(2, r.errors());
 		assertEquals(1, r.sleeps());
 		assertTrue(r.text().contains("tau.Foo: something broke"), r.text());

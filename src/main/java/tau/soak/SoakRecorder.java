@@ -23,6 +23,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 import org.slf4j.LoggerFactory;
 
@@ -58,6 +59,8 @@ public final class SoakRecorder implements AutoCloseable {
 	static final String FORK_PHRASE = " was changed by another writer while it ran";
 	/** What a freeze's detail adds when it began soon after the process woke: a likely side effect of waking. */
 	static final String AFTER_WAKE = "after a sleep or pause";
+	/** Samples running without an answer, after the venue first answered, before its silence is recorded. */
+	static final int SILENT_SAMPLES = 2;
 	/** How soon after waking a freeze is marked as such. */
 	static final long WAKE_WINDOW_MILLIS = 60_000;
 	private static final int DETAIL_LIMIT = 300;
@@ -68,21 +71,28 @@ public final class SoakRecorder implements AutoCloseable {
 	private final int port;
 	private final LongSupplier clock;
 	private final Executor eventQueue;
+	private final Supplier<String> probe;
 	private final SoakLog log;
 	private final StallWatch watch = new StallWatch(FREEZE_MILLIS, PAUSE_MILLIS);
 	private final long pid = ProcessHandle.current().pid();
 	private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 	private LocalDate day;
 	private long lastWake = -1;
+	private boolean venueAnswered;
+	private int silentSamples;
+	private boolean silentReported;
+	private long lastSilentStacks = -1;
 	private boolean closed;
 	private ScheduledExecutorService threads;
 	private Tap tap;
 
-	private SoakRecorder(Path home, int port, LongSupplier clock, Executor eventQueue, SoakLog log) {
+	private SoakRecorder(Path home, int port, LongSupplier clock, Executor eventQueue, Supplier<String> probe,
+			SoakLog log) {
 		this.home = home;
 		this.port = port;
 		this.clock = clock;
 		this.eventQueue = eventQueue;
+		this.probe = (probe != null) ? probe : this::askVenue;
 		this.log = log;
 		this.day = dayOf(clock.getAsLong());
 	}
@@ -94,7 +104,13 @@ public final class SoakRecorder implements AutoCloseable {
 	 * nothing until {@link #sample} and {@link #watchTick} are called.
 	 */
 	static SoakRecorder open(Path home, int port, LongSupplier clock, Executor eventQueue) throws IOException {
-		SoakRecorder r = new SoakRecorder(home, port, clock, eventQueue, SoakLog.open(home));
+		return open(home, port, clock, eventQueue, null);
+	}
+
+	/** As {@link #open(Path, int, LongSupplier, Executor)}, asking {@code probe} how the venue answered instead of its port. */
+	static SoakRecorder open(Path home, int port, LongSupplier clock, Executor eventQueue, Supplier<String> probe)
+			throws IOException {
+		SoakRecorder r = new SoakRecorder(home, port, clock, eventQueue, probe, SoakLog.open(home));
 		r.record(SoakLog.START, "Tau " + BuildInfo.version() + ", Covia " + BuildInfo.coviaVersion() + ", Java "
 			+ Runtime.version() + ", " + System.getProperty("os.name") + " " + System.getProperty("os.version") + " "
 			+ System.getProperty("os.arch"));
@@ -132,10 +148,12 @@ public final class SoakRecorder implements AutoCloseable {
 		long now = clock.getAsLong();
 		MemoryUsage heap = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
 		long max = heap.getMax() > 0 ? heap.getMax() : heap.getCommitted();
+		String venue = probe.get();
 		Sample s = new Sample(Instant.ofEpochMilli(now), pid, heap.getUsed(), max, ProcessMemory.current(),
-			ManagementFactory.getThreadMXBean().getThreadCount(), storeBytes(home), venueAnswers(),
-			watch.takeMaxLatency());
+			ManagementFactory.getThreadMXBean().getThreadCount(), storeBytes(home), venue, watch.takeMaxLatency(),
+			cpuMillis());
 		log.sample(s);
+		venueSeen(venue, now);
 		LocalDate today = dayOf(now);
 		if (!today.equals(day)) {
 			LocalDate finished = day;
@@ -171,7 +189,7 @@ public final class SoakRecorder implements AutoCloseable {
 				record(SoakLog.GAP, Long.toString(g.to() - g.from()));
 			}
 			case StallWatch.FreezeStarted f -> {
-				String stack = writeStacks(f.since());
+				String stack = writeStacks("freeze-", f.since(), "Event thread unanswered since " + Instant.ofEpochMilli(f.since()));
 				// Waking can stall the event thread for a moment; say so, and leave the judgement to a person.
 				long sinceWake = (lastWake >= 0) ? f.since() - lastWake : Long.MAX_VALUE;
 				String woke = (sinceWake >= 0 && sinceWake <= WAKE_WINDOW_MILLIS)
@@ -208,11 +226,10 @@ public final class SoakRecorder implements AutoCloseable {
 		}
 	}
 
-	/** Every thread's stack, the event thread's first, in a file of its own; its name. */
-	private String writeStacks(long since) {
-		String name = "freeze-" + STAMP.format(Instant.ofEpochMilli(since)) + ".txt";
-		StringBuilder sb = new StringBuilder("Event thread unanswered since ").append(Instant.ofEpochMilli(since))
-			.append("\n\n");
+	/** Every thread's stack, the event thread's first, in a file of its own under {@code heading}; its name. */
+	private String writeStacks(String prefix, long at, String heading) {
+		String name = prefix + STAMP.format(Instant.ofEpochMilli(at)) + ".txt";
+		StringBuilder sb = new StringBuilder(heading).append("\n\n");
 		Map<Thread, StackTraceElement[]> all = Thread.getAllStackTraces();
 		all.entrySet().stream()
 			.sorted((a, b) -> Boolean.compare(!isEventThread(a.getKey()), !isEventThread(b.getKey())))
@@ -233,17 +250,62 @@ public final class SoakRecorder implements AutoCloseable {
 		return t.getName().startsWith("AWT-EventQueue");
 	}
 
-	private boolean venueAnswers() {
+	/**
+	 * Follows the venue's answers. A venue that answered once and then gives
+	 * no answer for {@value #SILENT_SAMPLES} samples running has fallen silent
+	 * while the app may still look alive: every thread's stack is saved then,
+	 * at most once an hour, as the evidence. Before its first answer the venue
+	 * is still waiting on setup or unlock, which is no silence.
+	 */
+	private void venueSeen(String venue, long now) {
+		if (SoakLog.UP.equals(venue)) {
+			if (silentReported) record(SoakLog.ANSWERING, "the venue answers again");
+			venueAnswered = true;
+			silentSamples = 0;
+			silentReported = false;
+			return;
+		}
+		if (!venueAnswered) return;
+		silentSamples++;
+		if (silentSamples >= SILENT_SAMPLES && !silentReported) {
+			silentReported = true;
+			String stacks = "(not saved: one was saved within the hour)";
+			if (lastSilentStacks < 0 || now - lastSilentStacks >= 3_600_000) {
+				lastSilentStacks = now;
+				stacks = writeStacks("venue-silent-", now, "The venue's status route has not answered (" + venue + ") for "
+					+ silentSamples + " samples, at " + Instant.ofEpochMilli(now));
+			}
+			record(SoakLog.SILENT, "the venue has not answered (" + venue + ") for " + silentSamples
+				+ " samples; every thread's stack is in " + stacks);
+		}
+	}
+
+	/** How the venue's open status route answered on loopback: {@link SoakLog#UP}, or why not. */
+	private String askVenue() {
 		try {
 			HttpRequest req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/status"))
 				.timeout(Duration.ofSeconds(10)).GET().build();
-			return http.send(req, HttpResponse.BodyHandlers.discarding()).statusCode() == 200;
+			int code = http.send(req, HttpResponse.BodyHandlers.discarding()).statusCode();
+			return (code == 200) ? SoakLog.UP : "status-" + code;
+		} catch (java.net.http.HttpTimeoutException e) {
+			return SoakLog.TIMEOUT;
+		} catch (java.net.ConnectException e) {
+			return SoakLog.REFUSED;
 		} catch (IOException e) {
-			return false;
+			return SoakLog.ERRORED;
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
-			return false;
+			return SoakLog.ERRORED;
 		}
+	}
+
+	/** The CPU time this process has used, in milliseconds, or -1 where Java cannot say. */
+	static long cpuMillis() {
+		if (ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean os) {
+			long nanos = os.getProcessCpuTime();
+			return (nanos < 0) ? -1 : nanos / 1_000_000;
+		}
+		return -1;
 	}
 
 	/** The size of every {@code venue.etch} file in {@code home}: the store and anything a repair or compaction left. */

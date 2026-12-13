@@ -123,6 +123,46 @@ class SoakRecorderTest {
 	}
 
 	@Test
+	void aSampleCountsTheCpuUsedAndWhyTheVenueWasSilent() throws IOException {
+		try (SoakRecorder r = recorder()) {
+			r.sample();
+			Sample s = SoakLog.open(home).samples().get(0);
+			assertTrue(s.cpuMillis() >= 0, "this JVM reports its CPU time: " + s);
+			assertEquals(SoakLog.REFUSED, s.venueState(), "nothing listens on the port");
+		}
+	}
+
+	@Test
+	void aVenueThatFallsSilentLeavesEveryThreadsStackOnce() throws IOException {
+		java.util.ArrayDeque<String> answers = new java.util.ArrayDeque<>(
+			List.of(SoakLog.UP, SoakLog.TIMEOUT, SoakLog.TIMEOUT, SoakLog.TIMEOUT, SoakLog.UP));
+		try (SoakRecorder r = SoakRecorder.open(home, 0, clock::get, task -> { }, answers::poll)) {
+			for (int i = 0; i < 5; i++) {
+				r.sample();
+				clock.addAndGet(60_000);
+			}
+			List<Entry> events = SoakLog.open(home).events();
+			List<String> kinds = events.stream().map(Entry::kind).toList();
+			assertEquals(1, kinds.stream().filter(SoakLog.SILENT::equals).count(), kinds.toString());
+			assertEquals(1, kinds.stream().filter(SoakLog.ANSWERING::equals).count(), kinds.toString());
+			try (Stream<Path> files = Files.list(home.resolve(SoakLog.FOLDER))) {
+				assertEquals(1, files.filter(p -> p.getFileName().toString().startsWith("venue-silent-")).count());
+			}
+		}
+	}
+
+	@Test
+	void aVenueSilentBeforeItEverAnsweredLeavesNoStack() throws IOException {
+		java.util.ArrayDeque<String> answers = new java.util.ArrayDeque<>(
+			List.of(SoakLog.REFUSED, SoakLog.REFUSED, SoakLog.REFUSED, SoakLog.UP));
+		try (SoakRecorder r = SoakRecorder.open(home, 0, clock::get, task -> { }, answers::poll)) {
+			for (int i = 0; i < 4; i++) r.sample();
+			assertFalse(SoakLog.open(home).events().stream().anyMatch(e -> e.kind().equals(SoakLog.SILENT)),
+				"setup or unlock was still waiting for the owner");
+		}
+	}
+
+	@Test
 	void theLogIsReadForErrorsRepairsAndForks() {
 		assertEquals(SoakLog.ERROR, SoakRecorder.classify(Level.ERROR, "anything at all"));
 		assertNull(SoakRecorder.classify(Level.WARN, "a warning of no interest"));

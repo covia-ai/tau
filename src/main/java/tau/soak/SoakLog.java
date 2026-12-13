@@ -24,28 +24,46 @@ public final class SoakLog {
 
 	/** Event kinds. */
 	public static final String START = "start", STOP = "stop", FREEZE = "freeze", FREEZE_END = "freeze-end",
-		GAP = "gap", REPAIR = "repair", FORK = "fork", ERROR = "error";
+		GAP = "gap", REPAIR = "repair", FORK = "fork", ERROR = "error", SILENT = "venue-silent",
+		ANSWERING = "venue-answering";
 
-	static final String SAMPLES_HEADER = "utc\tpid\theap_used\theap_max\trss\tthreads\tstore\tvenue\tevent_thread_max_ms";
+	/** How the venue answered its status route: it did; nothing listened; no answer in time; another status; another failure. */
+	public static final String UP = "up", REFUSED = "refused", TIMEOUT = "timeout", ERRORED = "error";
+
+	static final String SAMPLES_HEADER = "utc\tpid\theap_used\theap_max\trss\tthreads\tstore\tvenue\tevent_thread_max_ms\tcpu_ms";
 	static final String EVENTS_HEADER = "utc\tpid\tkind\tdetail";
 
 	/**
 	 * One minute's sample: the process, its heap in use and its ceiling, its
 	 * resident memory ({@link ProcessMemory#UNKNOWN} when the system would not
-	 * say), its threads, the store's size, whether the venue answered, and the
-	 * longest the event thread took to answer a ping since the last sample.
+	 * say), its threads, the store's size, how the venue answered
+	 * ({@link #UP}, or why not), the longest the event thread took to answer a
+	 * ping since the last sample, and the CPU time the process has used, in
+	 * milliseconds (-1 when Java cannot say).
 	 */
 	public record Sample(Instant utc, long pid, long heapUsed, long heapMax, long rss, int threads, long store,
-			boolean venue, long eventThreadMaxMillis) {
+			String venueState, long eventThreadMaxMillis, long cpuMillis) {
+
+		/** A sample that only says whether the venue answered, with no CPU time. */
+		public Sample(Instant utc, long pid, long heapUsed, long heapMax, long rss, int threads, long store,
+				boolean venue, long eventThreadMaxMillis) {
+			this(utc, pid, heapUsed, heapMax, rss, threads, store, venue ? UP : ERRORED, eventThreadMaxMillis, -1);
+		}
+
+		/** Whether the venue answered. */
+		public boolean venue() {
+			return UP.equals(venueState);
+		}
 
 		String row() {
 			return utc + "\t" + pid + "\t" + heapUsed + "\t" + heapMax + "\t" + rss + "\t" + threads + "\t" + store
-				+ "\t" + (venue ? "up" : "down") + "\t" + eventThreadMaxMillis;
+				+ "\t" + oneLine(venueState) + "\t" + eventThreadMaxMillis + "\t" + cpuMillis;
 		}
 
 		static Sample parse(String[] f) {
 			return new Sample(Instant.parse(f[0]), Long.parseLong(f[1]), Long.parseLong(f[2]), Long.parseLong(f[3]),
-				Long.parseLong(f[4]), Integer.parseInt(f[5]), Long.parseLong(f[6]), "up".equals(f[7]), Long.parseLong(f[8]));
+				Long.parseLong(f[4]), Integer.parseInt(f[5]), Long.parseLong(f[6]), f[7], Long.parseLong(f[8]),
+				Long.parseLong(f[9]));
 		}
 	}
 
@@ -104,7 +122,7 @@ public final class SoakLog {
 		List<Sample> out = new ArrayList<>();
 		for (String[] f : rows(SAMPLES)) {
 			// A row cut short by a crash mid-write is skipped, never a reason to give up.
-			if (f.length >= 9) {
+			if (f.length >= 10) {
 				try {
 					out.add(Sample.parse(f));
 				} catch (RuntimeException e) {

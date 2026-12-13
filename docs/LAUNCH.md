@@ -312,10 +312,11 @@ and on every installer after installing it ([README.md](../README.md#installers)
 ## Soak recording
 
 A soak leaves a real, installed Tau idle for a week and checks it stays
-healthy: the bar is no freeze and no store repair. Tau records its own soak,
-because only the process itself can see its heap, its threads and whether its
-event thread answers; and a report command, shipped in the same jar, judges
-the recording. Nothing else needs installing on any system.
+healthy: the bar is no freeze and no store repair, with the store closed
+cleanly on quit. Tau records its own soak, because only the process itself
+can see its heap, its threads and whether its event thread answers; and a
+report command, shipped in the same jar, judges the recording. Nothing else
+needs installing on any system.
 
 - **Switching it on.** `"soak": true` in a `config.json` makes every launch
   on that file record ([CONFIGURATION.md](CONFIGURATION.md#soak)). A soak
@@ -323,11 +324,11 @@ the recording. Nothing else needs installing on any system.
   the launcher, so the owner's own Tau and data are never touched.
 - **What it writes.** `SoakRecorder` writes only under `soak/` in the data
   folder: `samples.tsv`, one row a minute (heap in use, resident memory,
-  threads, the size of the `venue.etch` files, whether the venue answers on
-  loopback, and the longest the event thread took to answer), and
-  `events.tsv`, a row for each start, clean stop, freeze, sleep or pause,
-  store repair, fork, and logged error. After midnight UTC it writes
-  `day-<date>.txt`, the day's summary.
+  threads, the size of the `venue.etch` files, how the venue answered on
+  loopback, the longest the event thread took to answer, and the CPU time
+  used), and `events.tsv`, a row for each start, clean stop, freeze, sleep or
+  pause, silence of the venue, store repair, fork, and logged error. After
+  midnight UTC it writes `day-<date>.txt`, the day's summary.
 - **Freezes and sleeps.** A watchdog thread keeps one ping on the event
   thread and ticks four times a second. A ping unanswered for 2 seconds while
   the watchdog keeps time is a freeze, and every thread's stack is saved as
@@ -337,6 +338,12 @@ the recording. Nothing else needs installing on any system.
   minute of waking says so, since waking can stall the event thread for a
   moment. Both are judged by the wall clock, since whether Java's monotonic
   clock runs during sleep differs between systems.
+- **A silent venue.** Each sample asks the venue's open status route on
+  loopback and records the answer: up, refused, a timeout, or another status.
+  A venue that answered once and then stays silent for two samples has
+  stopped serving while the window may still look alive, and every thread's
+  stack is saved as `venue-silent-<stamp>.txt`, at most once an hour. Before
+  its first answer the venue is still waiting on setup or unlock.
 - **Repairs and forks.** A launch that finds the store not closed cleanly
   logs that it is repairing it, and the repair keeps the old file as
   `venue.etch.unclean-<stamp>`; either counts. A fork is Covia's error that
@@ -347,6 +354,10 @@ the recording. Nothing else needs installing on any system.
   is a run of its own. A run without a stop line whose process is gone, or
   that has written nothing for fifteen minutes, ended or stopped recording
   without stopping: a crash, a kill, a hang, or a power cut.
+- **Closing cleanly.** A stop line says only that the process chose to exit.
+  The store's own flag says whether it closed cleanly, and only the next
+  launch reads it. So a quit counts as a clean close once a later launch on
+  the same folder reached the venue answering without repairing the store.
 - **The report.** `tau --soak-report <data folder>` (the installed launcher,
   or `java -jar tau.jar`) reads the recording, writes `report.txt` and every
   day's summary beside it, prints the report and exits 0 for a pass, 1 for a
@@ -354,15 +365,40 @@ the recording. Nothing else needs installing on any system.
   and 64 when no folder is named. It opens no store, so it can run while the
   soak does.
 
-The report fails on any freeze, store repair, fork, run that ended without
-stopping, or three samples running in which the venue did not answer after
-it had first answered (setup and unlock wait for the owner first). It is
-incomplete, never a pass, until seven days are covered with samples for at
-least half of the minutes in which the venue answered. Log errors, sleeps,
-and growth in memory, threads, or store size are listed for a person to judge,
-and a large growth is marked REVIEW. Resident memory comes from `/proc` on Linux, `ps` on macOS and
+The report fails on any freeze, store repair, fork, or run that ended or went
+quiet without its stop line, and on three samples running in which the venue
+did not answer after it had first answered. It is incomplete, never a pass,
+until seven days are covered with the venue answering for at least half of
+the minutes, and a quit has been followed by a launch that found the store
+closed cleanly. Log errors, sleeps, event-thread stalls of half a second or
+more, CPU while awake, and growth in memory, threads, or store size are listed
+for a person to judge; CPU above 2% of one core and large growth are marked
+REVIEW. Resident memory comes from `/proc` on Linux, `ps` on macOS and
 `tasklist` on Windows, and is shown as unknown where the system does not say;
-heap and threads come from Java itself.
+heap, threads and CPU time come from Java itself.
+
+### What a soak cannot see
+
+- **A freeze shorter than 2 seconds** is not a freeze; the longest wait each
+  minute is recorded, and waits of half a second or more are counted.
+- **A freeze while the system throttles a hidden window** (macOS App Nap)
+  looks like a pause of the whole process and is not counted: keep the soak's
+  window open and visible.
+- **A store that is damaged but still reads** is not checked: a soak sees
+  only what Etch reports when the store is next opened, which is why the bar
+  asks for a quit and a reopen.
+- **Losing power while asleep, or a kill.** A soak records that the process
+  ended without stopping; whether the last checkpoint survived shows only at
+  the next launch, as a repair or none. Deliberate kills and power cuts are
+  tested by `StoreRepairIT` instead.
+- **Which way the process was asked to stop.** Quit, closing the window and
+  SIGTERM all end with the same stop line, so a run sheet that checks each
+  notes the times.
+- **A hang of the whole process** stops the recording itself: it shows as a
+  run that went quiet, with no stacks, since nothing inside can write them.
+- **Wording.** Forks and repairs are recognised by the log lines Covia and
+  Tau write; tests tie both to the exact text, so a change of wording fails
+  a test rather than the soak.
 
 ## When launch fails
 

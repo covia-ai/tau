@@ -34,11 +34,13 @@ import tau.soak.SoakLog.Sample;
  * app is still running.
  *
  * <p>The bar: no freeze, no store repair, no fork of the venue's record, the
- * process never ending without its stop line, and the venue never failing to
- * answer three samples running. Seven days must be covered, with samples for
- * at least half of the minutes; less is {@link Verdict#INCOMPLETE}, never a
- * pass. Log errors, sleeps and growth in memory, threads or store are listed
- * for a person to judge.
+ * process never ending or going quiet without its stop line, and the venue,
+ * once it has answered, never failing to answer three samples running. Seven
+ * days must be covered with the venue answering for at least half of the
+ * minutes, and at least one quit must be followed by a launch that found the
+ * store closed cleanly; less is {@link Verdict#INCOMPLETE}, never a pass. Log
+ * errors, sleeps, short stalls, CPU, and growth in memory, threads, or store
+ * are listed for a person to judge.
  */
 public final class SoakReport {
 
@@ -51,6 +53,10 @@ public final class SoakReport {
 	static final double MIN_COVERAGE = 0.5;
 	static final int OUTAGE_SAMPLES = 3;
 	static final Duration SLEEP = Duration.ofMinutes(1);
+	/** An event-thread answer this slow is a stall worth a look, short of a freeze. */
+	static final long STALL_MILLIS = 500;
+	/** Idle CPU above this share of one core is marked for review. */
+	static final double CPU_REVIEW = 2.0;
 	/** A run that has written nothing for this long, and left no stop line, is no longer recording. */
 	static final Duration STALE = Duration.ofMinutes(15);
 	private static final DateTimeFormatter KEPT_STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
@@ -61,11 +67,16 @@ public final class SoakReport {
 	/** One process's part of the soak, from its start line. */
 	private static final class Run {
 		final long pid;
+		final Instant started;
 		Instant lastSeen;
+		Instant stoppedAt;
+		Instant firstAnswer;
 		boolean stopped;
+		boolean repaired;
 
 		Run(long pid, Instant started) {
 			this.pid = pid;
+			this.started = started;
 			this.lastSeen = started;
 		}
 	}
@@ -87,6 +98,7 @@ public final class SoakReport {
 	private final int repairs;
 	private final int outages;
 	private final String state;
+	private final List<Run> runs;
 
 	private SoakReport(Path home, Instant now, List<Sample> samples, List<Entry> events, LongPredicate alive) {
 		this.home = home;
@@ -117,13 +129,20 @@ public final class SoakReport {
 				Run r = latest(runs, e.pid());
 				if (r != null) {
 					r.lastSeen = later(r.lastSeen, e.utc());
-					if (e.kind().equals(SoakLog.STOP)) r.stopped = true;
+					if (e.kind().equals(SoakLog.STOP)) {
+						r.stopped = true;
+						r.stoppedAt = e.utc();
+					}
+					if (e.kind().equals(SoakLog.REPAIR)) r.repaired = true;
 				}
 			}
 		}
 		for (Sample smp : samples) {
 			Run r = latest(runs, smp.pid());
-			if (r != null) r.lastSeen = later(r.lastSeen, smp.utc());
+			if (r != null) {
+				r.lastSeen = later(r.lastSeen, smp.utc());
+				if (smp.venue() && r.firstAnswer == null) r.firstAnswer = smp.utc();
+			}
 		}
 		int ends = 0;
 		Run running = null;
@@ -134,6 +153,7 @@ public final class SoakReport {
 			else running = r;
 		}
 		this.unexpectedEnds = ends;
+		this.runs = runs;
 		Run lastRun = runs.isEmpty() ? null : runs.get(runs.size() - 1);
 		this.state = (running != null) ? "running (process " + running.pid + ")"
 			: (lastRun == null) ? "no start recorded"
@@ -224,10 +244,78 @@ public final class SoakReport {
 		return (minutes <= 0) ? 0 : Math.min(1.0, (double) up * SoakRecorder.SAMPLE_SECONDS / 60 / minutes);
 	}
 
-	public Verdict verdict() {
+	/** The idle part of the bar: seven days covered with nothing failing, before the close is checked. */
+	public Verdict idleVerdict() {
 		if (freezes() > 0 || repairs > 0 || forks() > 0 || unexpectedEnds > 0 || outages > 0) return Verdict.FAIL;
 		if (covered().compareTo(REQUIRED) < 0 || coverage() < MIN_COVERAGE) return Verdict.INCOMPLETE;
 		return Verdict.PASS;
+	}
+
+	/**
+	 * The whole bar: the idle part, and at least one quit whose store a later
+	 * launch opened as closed cleanly. Only reopening the store proves the close;
+	 * the stop line alone says only that the process chose to exit.
+	 */
+	public Verdict verdict() {
+		Verdict idle = idleVerdict();
+		if (idle != Verdict.PASS) return idle;
+		return (closesConfirmed() > 0) ? Verdict.PASS : Verdict.INCOMPLETE;
+	}
+
+	/**
+	 * Stops followed by a launch whose venue answered without repairing the
+	 * store first: each a clean close, proved by the store reopening.
+	 */
+	public int closesConfirmed() {
+		int n = 0;
+		for (Run r : runs) {
+			if (!r.stopped || r.stoppedAt == null) continue;
+			Run next = null;
+			for (Run c : runs) {
+				if (c != r && !c.started.isBefore(r.stoppedAt) && (next == null || c.started.isBefore(next.started))) next = c;
+			}
+			if (next != null && next.firstAnswer != null && !next.repaired
+					&& keptBetween(home, r.stoppedAt, next.firstAnswer.plusSeconds(60)) == 0) {
+				n++;
+			}
+		}
+		return n;
+	}
+
+	/** Stops not yet followed by a launch that got as far as the venue answering. */
+	private int closesUnchecked() {
+		int n = 0;
+		for (Run r : runs) {
+			if (!r.stopped || r.stoppedAt == null) continue;
+			boolean checked = runs.stream().anyMatch(c -> c != r && !c.started.isBefore(r.stoppedAt) && c.firstAnswer != null);
+			if (!checked) n++;
+		}
+		return n;
+	}
+
+	/** The CPU the process used while awake, as a percentage of one core: pairs of samples across a sleep are left out. */
+	public double cpuPercent() {
+		return cpuPercent(samples);
+	}
+
+	private static double cpuPercent(List<Sample> list) {
+		long cpu = 0, wall = 0;
+		for (int i = 1; i < list.size(); i++) {
+			Sample a = list.get(i - 1), b = list.get(i);
+			long dt = Duration.between(a.utc(), b.utc()).toMillis();
+			if (a.pid() != b.pid() || a.cpuMillis() < 0 || b.cpuMillis() < a.cpuMillis() || dt <= 0
+					|| dt > 3 * SoakRecorder.SAMPLE_SECONDS * 1000) {
+				continue;
+			}
+			cpu += b.cpuMillis() - a.cpuMillis();
+			wall += dt;
+		}
+		return (wall == 0) ? -1 : 100.0 * cpu / wall;
+	}
+
+	/** Samples in which the event thread took half a second or more to answer: short of a freeze, worth a look. */
+	public int stalls() {
+		return (int) samples.stream().filter(x -> x.eventThreadMaxMillis() >= STALL_MILLIS).count();
 	}
 
 	/** The report, as written to {@value #REPORT}. */
@@ -247,6 +335,10 @@ public final class SoakReport {
 		bar(sb, "Times the venue did not answer " + OUTAGE_SAMPLES + " samples running", outages);
 		events.stream().filter(e -> e.kind().equals(SoakLog.FREEZE))
 			.forEach(e -> sb.append("    freeze at ").append(e.utc()).append(": ").append(e.detail()).append('\n'));
+		int confirmed = closesConfirmed(), unchecked = closesUnchecked();
+		sb.append(String.format(Locale.ROOT, "  %-58s %d%s%n", "Quits a later launch found closed cleanly", confirmed,
+			confirmed == 0 ? "  NOT YET: quit Tau, open it again on this folder, then run the report" : ""));
+		if (unchecked > 0) sb.append("    ").append(unchecked).append(" stop(s) not yet followed by a launch\n");
 		sb.append(String.format(Locale.ROOT, "  %-58s %.1f of %d days, the venue answering for %d%% of the minutes%s%n",
 			"Time covered", covered().toMinutes() / 1440.0, REQUIRED.toDays(), Math.round(coverage() * 100),
 			covered().compareTo(REQUIRED) < 0 || coverage() < MIN_COVERAGE ? "  NOT YET" : ""));
@@ -265,6 +357,14 @@ public final class SoakReport {
 		sb.append('\n');
 		sb.append("  Shorter pauses (the whole process late by a second or more): ").append(gaps.size() - sleeps())
 			.append('\n');
+		double cpu = cpuPercent();
+		sb.append("  CPU while awake: ").append(cpu < 0 ? "not known" : String.format(Locale.ROOT, "%.2f%% of one core", cpu));
+		if (cpu >= CPU_REVIEW) sb.append("  REVIEW: more than ").append((int) CPU_REVIEW).append("% while idle");
+		sb.append('\n');
+		sb.append("  Event-thread stalls of ").append(STALL_MILLIS).append(" ms or more, short of a freeze: ").append(stalls())
+			.append(" minutes\n");
+		long silences = count(SoakLog.SILENT);
+		if (silences > 0) sb.append("  The venue fell silent ").append(silences).append(" time(s); the stacks are in venue-silent-*.txt\n");
 		Map<LocalDate, List<Sample>> days = byDay();
 		if (!days.isEmpty()) {
 			List<Sample> a = days.values().iterator().next(), z = ((TreeMap<LocalDate, List<Sample>>) days).lastEntry().getValue();
@@ -306,8 +406,10 @@ public final class SoakReport {
 				min(s, Sample::rss) > 0 ? mb(min(s, Sample::rss)) + "–" + mb(max(s, Sample::rss)) : "unknown",
 				min(s, x -> x.threads()), max(s, x -> x.threads()), mb(s.get(s.size() - 1).store()),
 				max(s, Sample::eventThreadMaxMillis));
-		return String.format(Locale.ROOT, "%s: %d samples, %d freezes, %d repairs, %d forks, %d errors, %d sleeps, venue down %d; %s",
-			d, s.size(), freezes, repairs, forks, errors, sleeps, down, mem);
+		double cpu = cpuPercent(s);
+		return String.format(Locale.ROOT, "%s: %d samples, %d freezes, %d repairs, %d forks, %d errors, %d sleeps, venue down %d, CPU %s; %s",
+			d, s.size(), freezes, repairs, forks, errors, sleeps, down,
+			cpu < 0 ? "unknown" : String.format(Locale.ROOT, "%.2f%%", cpu), mem);
 	}
 
 	/** Writes the report and every day's summary into the soak folder of {@code home}. */
@@ -361,12 +463,18 @@ public final class SoakReport {
 
 	/** Store files a repair kept, made at or after {@code since}: their names carry the local time of the repair. */
 	static long keptSince(Path home, Instant since) {
-		if (since == null) return 0;
+		return keptBetween(home, since, Instant.MAX);
+	}
+
+	/** Store files a repair kept, made from {@code from} to {@code to}. */
+	static long keptBetween(Path home, Instant from, Instant to) {
+		if (from == null) return 0;
 		long n = 0;
 		try (DirectoryStream<Path> files = Files.newDirectoryStream(home, KEPT + "*")) {
 			for (Path f : files) {
 				Instant made = keptTime(f);
-				if (made != null && !made.isBefore(since)) n++;
+				// The name's stamp is to the second, in local time.
+				if (made != null && !made.isBefore(from.minusSeconds(1)) && !made.isAfter(to)) n++;
 			}
 		} catch (IOException e) {
 			return 0;

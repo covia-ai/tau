@@ -8,7 +8,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Stability
 
-- A soak records itself: with `"soak": true` in its `config.json`, Tau writes a sample a minute and every freeze, sleep, store repair, fork, and logged error under `soak/`, with a summary each day, and `tau --soak-report <data folder>` judges the run against the bar of no freezes and no store repairs over seven days (LAUNCH.md, CONFIGURATION.md).
+- A soak records itself: with `"soak": true` in its `config.json`, Tau writes a sample a minute, including CPU and how the venue answered, and every freeze, sleep, silence of the venue (with every thread's stack), store repair, fork, and logged error under `soak/`, with a summary each day. `tau --soak-report <data folder>` judges the run against the bar of no freezes and no store repairs over seven days, and a quit that a later launch found closed cleanly (LAUNCH.md, CONFIGURATION.md).
 - Moving an install from before the rename, from `~/.brightside` to `~/.tau`, is written down with a copy to go back to and how to undo it (CONFIGURATION.md).
 
 ### Wording
