@@ -242,6 +242,7 @@ the design; the docs say how things are, this file says what changed. Add to
 - Messages that send you to remember the passphrase name the checkbox as the unlock screen shows it, *Store my passphrase in plaintext on this computer*, instead of an older label (CONFIGURATION.md).
 - The `--mcp-stdio` bridge starts Tau again when it isn't running: *Keep a login as you for local tools* had moved into the store, out of reach of the bridge before unlock, so every unattended start was refused. Tau now copies the choice to `prefs.properties` at each start and each change (CONFIGURATION.md).
 - With the paid plan on, a busy plan service, a fault in it, and a plan service Tau cannot reach each show a calm card in the chat with your own keys as the next step, in place of the generic error (CONFIGURATION.md).
+- A plan sign-up that Tau stops waiting for no longer says nothing was charged: Tau looks once for a plan paid late and links it, or says how to finish linking if you paid; the waiting page says when the plan service cannot be reached (CONFIGURATION.md).
 - A Moltbook check-in reads ten top-level comments of a post at a time, without the fields every comment repeats, and only the unread notifications, so it carries far less through later turns (CONFIGURATION.md).
 - Access page: connected tools first, one Connect action, logins behind
   *Advanced*.

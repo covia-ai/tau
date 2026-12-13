@@ -141,6 +141,9 @@ public final class PlanPanel extends JPanel {
 		form.add(id, "growx 0");
 		form.add(note("Check the page in your browser shows this same code."), "wmin 0, w 10::");
 		form.add(Styles.classes(Labels.text("Waiting for payment to finish…"), Styles.STRONG), "gaptop 8");
+		if (state.offline()) {
+			form.add(note("Tau couldn't reach the plan service just now. It keeps checking while you wait."), "wmin 0, w 10::");
+		}
 		JPanel actions = actions();
 		JButton again = Buttons.secondary("Open the page again");
 		again.addActionListener(e -> {

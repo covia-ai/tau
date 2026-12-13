@@ -23,6 +23,10 @@ public final class PlanState {
 	static final String ALREADY_ACTIVE = "plan_already_active";
 	public static final String KEY_SECRET = "TAU_PLAN_KEY";
 
+	/** The line once Tau stops waiting for a sign-up with no plan found: it never claims what was charged. */
+	public static final String STOPPED_WAITING = "Tau stopped waiting for your sign-up. If you paid, choose I already "
+		+ "have a plan to finish linking. If you didn't pay, nothing was charged.";
+
 	static final String CACHE_LINKED = "plan.linked";
 	static final String CACHE_STATUS = "plan.status";
 
@@ -184,7 +188,7 @@ public final class PlanState {
 				}
 				return true;
 			case "expired":
-				cancelLink("The sign-up timed out. Nothing was charged.");
+				stopWaiting();
 				return true;
 			default:
 				cancelLink(null);
@@ -192,7 +196,42 @@ public final class PlanState {
 		}
 	}
 
-	/** Checks the open sign-up every three seconds for up to fifteen minutes. */
+	/**
+	 * Stops waiting for the open sign-up. Tau's own wait says nothing about what
+	 * was charged (a checkout can be paid after it, or while Tau could not ask),
+	 * so it looks once for a plan this identity has; with none, it goes back to
+	 * free saying how to finish linking if the owner did pay.
+	 */
+	public void stopWaiting() {
+		stopPolling();
+		if (phase != Phase.WAITING) return;
+		try {
+			restore();
+		} catch (PlanClient.Failure | RuntimeException e) {
+			cancelLink(STOPPED_WAITING);
+		}
+	}
+
+	/**
+	 * One poll of the open sign-up; true once it has finished. A poll that fails
+	 * keeps waiting, marked offline when the service could not be reached.
+	 */
+	public boolean pollOnce() {
+		try {
+			boolean done = checkLink();
+			if (offline) {
+				offline = false;
+				changed();
+			}
+			return done;
+		} catch (PlanClient.Failure f) {
+			offline = f.unreachable();
+			changed();
+			return false;
+		}
+	}
+
+	/** Checks the open sign-up every three seconds for up to fifteen minutes, then stops waiting. */
 	public synchronized void pollLink() {
 		stopPolling();
 		if (poller == null) {
@@ -204,15 +243,8 @@ public final class PlanState {
 		}
 		Instant until = Instant.now().plusSeconds(15 * 60);
 		polling = poller.scheduleWithFixedDelay(() -> {
-			try {
-				if (checkLink() || Instant.now().isAfter(until)) {
-					if (phase == Phase.WAITING) cancelLink("The sign-up timed out. Nothing was charged.");
-					stopPolling();
-				}
-			} catch (PlanClient.Failure f) {
-				offline = f.unreachable();
-				changed();
-			}
+			if (pollOnce()) stopPolling();
+			else if (Instant.now().isAfter(until)) stopWaiting();
 		}, 3, 3, TimeUnit.SECONDS);
 	}
 

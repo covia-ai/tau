@@ -413,7 +413,12 @@ How it works:
   method, path, and body) and opens the service's sign-up page, which shows
   the same six-character code and fingerprint as Tau. Payment happens in the
   browser; no card detail reaches Tau. Tau checks every three seconds, for
-  up to fifteen minutes.
+  up to fifteen minutes, and the page says so while the service cannot be
+  reached. When Tau stops waiting (the code expired, or the fifteen minutes
+  passed) it never says what was charged: a checkout stays open at the
+  service for thirty minutes after its code expires and can still be paid,
+  so Tau looks once for a plan (as **I already have a plan** does) and links
+  it if there is one. With none, it says how to finish linking if you paid.
 - **The plan key.** On payment the service hands over a key once. Tau keeps
   it as the encrypted secret `TAU_PLAN_KEY`; it never appears in the
   configuration or the prefs. **I already have a plan** fetches a fresh key

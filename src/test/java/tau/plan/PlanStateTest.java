@@ -74,8 +74,12 @@ class PlanStateTest {
 		}
 	}
 
+	private static long restores(PlanStub stub) {
+		return stub.requests.stream().filter(r -> r.path().equals("/v1/link/restore")).count();
+	}
+
 	@Test
-	void anExpiredSignUpGoesBackToFree() throws Exception {
+	void anExpiredSignUpWithNoPlanGoesBackToFreeAfterOneRestore() throws Exception {
 		try (PlanStub stub = new PlanStub()) {
 			stub.answer("/v1/link/start", 200, "{\"code\":\"AAAAAA\",\"checkoutUrl\":\"u\",\"fingerprint\":\"1-2\"}");
 			stub.answer("/v1/link/status", 200, "{\"state\":\"expired\"}");
@@ -84,9 +88,54 @@ class PlanStateTest {
 			st.startLink();
 			assertTrue(st.checkLink());
 			assertEquals(PlanState.Phase.FREE, st.phase());
-			assertNotNull(st.notice());
+			assertEquals(1, restores(stub), "a plan paid late is looked for once");
+			assertSame(PlanState.STOPPED_WAITING, st.notice(), "Tau never claims the charge from its own wait");
 			assertNull(mem.key);
 		}
+	}
+
+	@Test
+	void anExpiredSignUpThatWasPaidAfterAllIsLinked() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/link/start", 200, "{\"code\":\"AAAAAA\",\"checkoutUrl\":\"u\",\"fingerprint\":\"1-2\"}");
+			stub.answer("/v1/link/status", 200, "{\"state\":\"expired\"}");
+			stub.answer("/v1/link/restore", 200,
+				"{\"state\":\"active\",\"planKey\":\"tpk_0123456789abcdef0123456789abcdef\",\"plan\":" + PlanStub.status("active", 0) + "}");
+			PlanStub.Memory mem = new PlanStub.Memory();
+			PlanState st = state(stub, true, mem);
+			st.startLink();
+			assertTrue(st.checkLink());
+			assertEquals(PlanState.Phase.LINKED, st.phase());
+			assertEquals("tpk_0123456789abcdef0123456789abcdef", mem.key);
+			assertNull(st.notice());
+		}
+	}
+
+	@Test
+	void stoppingTheWaitLooksForAPlanOnceAndOnlyThenGoesBackToFree() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/link/start", 200, "{\"code\":\"AAAAAA\",\"checkoutUrl\":\"u\",\"fingerprint\":\"1-2\"}");
+			PlanStub.Memory mem = new PlanStub.Memory();
+			PlanState st = state(stub, true, mem);
+			st.startLink();
+			st.stopWaiting();
+			assertEquals(PlanState.Phase.FREE, st.phase());
+			assertEquals(1, restores(stub));
+			assertSame(PlanState.STOPPED_WAITING, st.notice());
+		}
+	}
+
+	@Test
+	void aPollThatCannotReachTheServiceShowsOfflineAndKeepsWaiting() throws Exception {
+		PlanStub stub = new PlanStub();
+		stub.answer("/v1/link/start", 200, "{\"code\":\"AAAAAA\",\"checkoutUrl\":\"u\",\"fingerprint\":\"1-2\"}");
+		PlanStub.Memory mem = new PlanStub.Memory();
+		PlanState st = state(stub, true, mem);
+		st.startLink();
+		stub.close();
+		assertFalse(st.pollOnce(), "an unreachable poll does not end the wait");
+		assertTrue(st.offline());
+		assertEquals(PlanState.Phase.WAITING, st.phase());
 	}
 
 	@Test
