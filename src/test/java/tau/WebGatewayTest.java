@@ -157,6 +157,9 @@ class WebGatewayTest {
 		adapters = adapters.assoc(Strings.create(WebGateway.NAME), Maps.of(
 			"trustedSites", Vectors.of(trusted.site()),
 			"searchUrl", search.origin() + "search?q={query}"));
+		// The helpers' turns here never end (v/test/ops/never), so the tasks stay open: nothing waits
+		// on them at the class's close, where the shutdown grace would hold them two seconds.
+		config = config.assoc(Config.SHUTDOWN, Maps.of(Config.GRACE_MS, 0L));
 		venue = EmbeddedVenue.launch(config.assoc(Config.ADAPTERS, adapters));
 		venue.engine().registerAdapter(new WebModel());
 		// The providers' checked addresses go to a local stub instead, after the host check.

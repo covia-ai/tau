@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.net.ServerSocket;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -86,10 +85,7 @@ class ConnectToolTest {
 		tokens.revoke("cursor");
 		assertEquals(ConnectTool.Outcome.KEY_REFUSED, ConnectTool.test(mcp, key).outcome(), "a revoked key");
 
-		int closed;
-		try (ServerSocket s = new ServerSocket(0)) {
-			closed = s.getLocalPort();
-		}
+		int closed = ClosedPorts.closed();
 		assertEquals(ConnectTool.Outcome.NOT_RUNNING, ConnectTool.test("http://127.0.0.1:" + closed + "/mcp", key).outcome());
 	}
 

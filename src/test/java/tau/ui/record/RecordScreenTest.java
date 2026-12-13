@@ -136,7 +136,7 @@ class RecordScreenTest {
 		screen.setRows(day);
 		assertEquals(2, screen.rows().size());
 
-		button(screen, "Clear").doClick();
+		button(screen, "Clear").doClick(0);
 		assertEquals(-1, screen.hours().selected());
 		assertEquals(6, screen.rows().size());
 		assertEquals("", screen.showingText());

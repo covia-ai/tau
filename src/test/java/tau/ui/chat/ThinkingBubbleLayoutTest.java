@@ -98,7 +98,7 @@ class ThinkingBubbleLayoutTest {
 		b.stop();
 		now[0] = 812_000_000_000L;
 		b.tick();
-		if (stopping) b.stopStep.doClick();
+		if (stopping) b.stopStep.doClick(0);
 		return b;
 	}
 

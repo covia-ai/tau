@@ -96,12 +96,12 @@ class ThinkingBubbleStepTest {
 			f.step.set(new LiveTurn.Running("a", "Searching the web", "web_search", 11_000, "0x01a2"));
 			f.at(11_000);
 
-			f.bubble.stopStep.doClick();
+			f.bubble.stopStep.doClick(0);
 			assertEquals(1, asked.size());
 			assertEquals("0x01a2", asked.get(0).job());
 			assertEquals(ThinkingBubble.STOPPING, f.bubble.stopStep.getText());
 			assertFalse(f.bubble.stopStep.isEnabled());
-			f.bubble.stopStep.doClick();
+			f.bubble.stopStep.doClick(0);
 			assertEquals(1, asked.size(), "one press while stopping");
 
 			f.at(12_000);
@@ -111,7 +111,7 @@ class ThinkingBubbleStepTest {
 			assertEquals(ThinkingBubble.STOP_STEP, f.bubble.stopStep.getText(), "a failed stop gives the button back");
 			assertTrue(f.bubble.stopStep.isEnabled());
 
-			f.bubble.stopStep.doClick();
+			f.bubble.stopStep.doClick(0);
 			f.step.set(new LiveTurn.Running("b", "Reading a file", "file_read", 10_500, "0x02b3"));
 			f.at(13_000);
 			assertEquals("Reading a file", f.bubble.stepName.getText());
@@ -156,7 +156,7 @@ class ThinkingBubbleStepTest {
 			});
 			f.step.set(new LiveTurn.Running("a", "Searching the web", "web_search", 11_000, "0x01a2"));
 			f.at(11_000);
-			f.bubble.stopStep.doClick();
+			f.bubble.stopStep.doClick(0);
 			assertEquals(List.of("0x01a2 Searching the web"), asked);
 			assertEquals(ThinkingBubble.STOPPING, f.bubble.stopStep.getText());
 			notStopped.get().run();

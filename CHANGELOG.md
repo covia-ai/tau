@@ -285,6 +285,9 @@ the design; the docs say how things are, this file says what changed. Add to
   ever: its answer must come within a minute, or the helper is stopped and
   the relaunch carries on as when WMI fails
   ([LAUNCH.md](docs/LAUNCH.md#restart-and-relaunch)).
+- Leaving a room on the Rooms screen ends the wait that followed it, which
+  before ran on as a job for up to a minute and held the venue's close for
+  its shutdown grace ([ROOMS.md](docs/ROOMS.md#the-rooms-screen)).
 
 ### Docs
 
@@ -321,3 +324,7 @@ the design; the docs say how things are, this file says what changed. Add to
   then the build, tests, and the jar's self-test), with the Covia build cached
   by commit. The process- and store-level tests are `*IT` classes that
   `mvn verify` runs, left to the QA run ([AGENTS.md](AGENTS.md)).
+- The unit run is markedly shorter: tests end the jobs they leave running,
+  give up at once on approval cards they answer late, click without the press
+  delay, and run on the C1 compiler alone; no test was removed or weakened
+  ([AGENTS.md](AGENTS.md)).

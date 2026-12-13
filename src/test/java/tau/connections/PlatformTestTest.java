@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
-import java.net.ServerSocket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -29,6 +28,8 @@ import org.junit.jupiter.api.Test;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+
+import tau.ClosedPorts;
 
 /**
  * Test, against a local stub standing in for each platform: the account and
@@ -154,10 +155,7 @@ class PlatformTestTest {
 
 	@Test
 	void noNetworkReadsAsUnreachable() throws IOException {
-		int closed;
-		try (ServerSocket s = new ServerSocket(0)) {
-			closed = s.getLocalPort();
-		}
+		int closed = ClosedPorts.closed();
 		PlatformTest offline = new PlatformTest(PlatformTest.client(), uri -> reroute(uri, closed));
 		PlatformTest.Result r = offline.run(cat.byId("telegram"), Map.of("TELEGRAM_BOT_TOKEN", TOKEN), null);
 		assertEquals(PlatformTest.Outcome.UNREACHABLE, r.outcome());

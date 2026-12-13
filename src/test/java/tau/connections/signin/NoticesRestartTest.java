@@ -9,6 +9,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 import convex.core.data.ACell;
 import convex.core.data.AMap;
@@ -30,8 +32,10 @@ import tau.StoreTestDirectory;
  * "Sign in again" notices across a restart, on a persistent store: the next
  * run takes up a notice whose connection still needs signing in, so a yes
  * opens that sign-in and signing in withdraws it, raises no second notice for
- * it, and closes a notice whose connection no longer needs one.
+ * it, and closes a notice whose connection no longer needs one. Each test has
+ * a store of its own, so the tests run side by side.
  */
+@Execution(ExecutionMode.CONCURRENT)
 class NoticesRestartTest {
 
 	@Test

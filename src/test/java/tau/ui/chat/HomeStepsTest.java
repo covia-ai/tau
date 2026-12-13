@@ -43,7 +43,7 @@ class HomeStepsTest {
 				assertEquals(2, mixed.body().getComponentCount(), "the agent's step and the link");
 				AbstractButton show = button(mixed.body(), "Show");
 				assertNotNull(show, "the link offers the steps from Home");
-				show.doClick();
+				show.doClick(0);
 				assertEquals(3, mixed.body().getComponentCount(), "both steps and the link");
 				assertNotNull(button(mixed.body(), "Hide"));
 

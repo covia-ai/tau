@@ -35,7 +35,11 @@ named principal, with an agent on that venue. It is a product, not a demo
   `ExpectedLogs`. A class that installs a look and feel wears `@ChangesLook`,
   not `@Isolated`, and one that builds Swing components or reads the look
   wears `@ReadsLook`. A negative check follows the asynchronous step's future
-  or latch, never a pause. Keep the run under ten seconds.
+  or latch, never a pause. A class ends the jobs it leaves running, since a
+  venue's close waits out its grace for them; a test that answers gate cards
+  late gives up at once through `ShortGateWaits.givingUpSoon`, and a refused
+  connection uses a port from `ClosedPorts`. The test JVM runs the C1
+  compiler alone (`argLine` in `pom.xml`). Keep the run under ten seconds.
 
 ## Where the detail lives
 

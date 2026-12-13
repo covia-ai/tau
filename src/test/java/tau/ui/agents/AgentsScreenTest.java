@@ -53,8 +53,8 @@ class AgentsScreenTest {
 		JPopupMenu menu = screen.menuFor(scribe);
 		assertEquals(List.of("Open", "Agent info", "Permissions…", "Copy id", "Delete…"), labels(menu));
 		assertFalse(item(screen.menuFor(tau), "Delete…").isEnabled(), "the standard agent can't be deleted");
-		item(menu, "Open").doClick();
-		item(menu, "Agent info").doClick();
+		item(menu, "Open").doClick(0);
+		item(menu, "Agent info").doClick(0);
 		assertEquals(List.of("open scribe", "info scribe"), calls);
 	}
 
@@ -63,7 +63,7 @@ class AgentsScreenTest {
 		screen.setRows(List.of(tau, relay), "Tau");
 		JPopupMenu menu = screen.menuFor(relay);
 		assertEquals(List.of("Manage its access", "Copy id"), labels(menu));
-		item(menu, "Manage its access").doClick();
+		item(menu, "Manage its access").doClick(0);
 		assertEquals(List.of("manage relay"), calls);
 	}
 
@@ -77,8 +77,8 @@ class AgentsScreenTest {
 		assertFalse(((JMenuItem) menu.getComponent(2)).isEnabled());
 		assertTrue(l.get(2).contains("coming"));
 		assertFalse(((JMenuItem) menu.getComponent(3)).isEnabled());
-		item(menu, "Create here").doClick();
-		((JMenuItem) menu.getComponent(1)).doClick();
+		item(menu, "Create here").doClick(0);
+		((JMenuItem) menu.getComponent(1)).doClick(0);
 		assertEquals(List.of("create", "outside"), calls);
 	}
 
@@ -91,7 +91,7 @@ class AgentsScreenTest {
 		assertEquals(fp, IdentityMark.fingerprint(did), "the same identity, the same fingerprint");
 		assertTrue(!fp.equals(IdentityMark.fingerprint(did + "x")));
 		screen.setRows(List.of(withId), "Tau");
-		item(screen.menuFor(withId), "Copy Agent ID (DID)").doClick();
+		item(screen.menuFor(withId), "Copy Agent ID (DID)").doClick(0);
 		assertEquals(List.of("copy " + did), calls);
 	}
 

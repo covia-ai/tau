@@ -76,15 +76,15 @@ class SignInViewsTest {
 		for (JTextField f : all(p, JTextField.class)) assertEquals("", f.getText(), "emptied once taken");
 		for (JPasswordField f : all(p, JPasswordField.class)) assertEquals(0, f.getPassword().length);
 
-		for (Google.Service s : Google.Service.values()) p.serviceBox(s).doClick();
+		for (Google.Service s : Google.Service.values()) p.serviceBox(s).doClick(0);
 		assertFalse(button(p, "Sign in with Google").isEnabled(), "nothing chosen, nothing to sign in to");
-		p.serviceBox(Google.Service.DRIVE).doClick();
+		p.serviceBox(Google.Service.DRIVE).doClick(0);
 		p.fill(CLIENT, SECRET, true);
 		p.submit(taken::add);
 		assertEquals(EnumSet.of(Google.Service.DRIVE), taken.get(1).services());
 		assertTrue(taken.get(1).allowChanges());
 
-		button(p, "Open Google Cloud (opens your browser)").doClick();
+		button(p, "Open Google Cloud (opens your browser)").doClick(0);
 		assertEquals(List.of(Google.QUICK_SETUP), opened);
 	}
 
@@ -105,7 +105,7 @@ class SignInViewsTest {
 		SignInCard connected = new SignInCard("Gmail", "inbox", "Read your email", on, a);
 		assertNull(connected.primary(), "nothing to do while signed in");
 		assertNotNull(connected.chipText());
-		button(connected, "Sign out of Gmail").doClick();
+		button(connected, "Sign out of Gmail").doClick(0);
 		assertEquals(1, out.get());
 
 		SignIn.Status off = new SignIn.Status("notion", "Notion", SignIn.State.NEEDS_SIGN_IN, null,
@@ -113,7 +113,7 @@ class SignInViewsTest {
 		SignInCard again = new SignInCard("Notion", "book-open", "Read your pages", off, a);
 		assertNotNull(again.chipText());
 		assertNotEquals(connected.chipText(), again.chipText(), "the chip tells the two apart");
-		again.primary().doClick();
+		again.primary().doClick(0);
 		assertEquals(1, in.get());
 		assertTrue(all(again, JTextComponent.class).stream().anyMatch(t -> t.getText().equals(off.words())), "says why");
 
@@ -130,7 +130,7 @@ class SignInViewsTest {
 		SigningInPanel opened = new SigningInPanel("Notion", new SignIn.Progress(SignIn.Phase.IN_BROWSER, page, true),
 			cancelled::incrementAndGet);
 		assertNull(button(opened, "Copy the Notion sign-in address"));
-		opened.cancelButton().doClick();
+		opened.cancelButton().doClick(0);
 		assertEquals(1, cancelled.get());
 
 		SigningInPanel copy = new SigningInPanel("Notion", new SignIn.Progress(SignIn.Phase.IN_BROWSER, page, false), () -> {});

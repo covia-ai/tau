@@ -8,6 +8,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -28,6 +30,7 @@ import covia.api.Fields;
 import covia.exception.AuthException;
 import covia.exception.InvalidInputException;
 import covia.exception.NotFoundException;
+import covia.grid.Job;
 import covia.venue.Engine;
 import covia.venue.RequestContext;
 
@@ -209,12 +212,28 @@ public final class Rooms {
 	 * The posts after {@code after}, or the room's next post when it is null:
 	 * at once if there are any, else when one arrives or {@code timeoutMillis}
 	 * passes, with none. Made in process, so it leaves no job; cancel the
-	 * future to stop waiting.
+	 * future to stop waiting, which cancels the wait's job too, so a wait
+	 * given up on holds nothing open (the venue's close waits on running jobs).
 	 */
 	public CompletableFuture<Page> await(String room, Long after, long timeoutMillis) {
+		return await(room, after, timeoutMillis, j -> {
+		});
+	}
+
+	/** As {@link #await(String, Long, long)}, showing {@code watch} the wait's job before it starts; for tests. */
+	CompletableFuture<Page> await(String room, Long after, long timeoutMillis, Consumer<Job> watch) {
 		AMap<AString, ACell> in = Maps.of("room", room, "timeout", timeoutMillis, "limit", 200L);
 		if (after != null) in = in.assoc(Strings.create("after"), CVMLong.create(after));
-		return engine.jobs().invokeInternal(OPS + "wait", in, inPerson()).thenApply(Rooms::page);
+		AtomicReference<Job> job = new AtomicReference<>();
+		CompletableFuture<Page> page = engine.jobs().invokeInternal(Strings.create(OPS + "wait"), in, inPerson(), j -> {
+			job.set(j);
+			watch.accept(j);
+		}).thenApply(Rooms::page);
+		page.whenComplete((p, e) -> {
+			Job j = job.get();
+			if (page.isCancelled() && j != null) j.cancel();
+		});
+		return page;
 	}
 
 	/** Posts {@code text} as the acting principal, in person. */

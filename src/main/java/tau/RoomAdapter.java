@@ -276,11 +276,13 @@ public class RoomAdapter extends AAdapter {
 			forget(name, arrived);
 			return CompletableFuture.completedFuture(now);
 		}
-		return arrived.completeOnTimeout(true, timeout, TimeUnit.MILLISECONDS).thenApply(present -> {
-			forget(name, arrived);
+		CompletableFuture<ACell> answer = arrived.completeOnTimeout(true, timeout, TimeUnit.MILLISECONDS).thenApply(present -> {
 			if (!present) throw new NotFoundException(DELETED.formatted(name), name.toString());
 			return (ACell) page(name, room(name), next, limit);
 		});
+		// However the wait ends, its job cancelled included, the room stops holding it
+		answer.whenComplete((out, e) -> forget(name, arrived));
+		return answer;
 	}
 
 	private CompletableFuture<ACell> update(RequestContext ctx, ACell input) {
