@@ -149,7 +149,7 @@ public final class AppConfig {
 		this.theme = string(raw, "theme", DEFAULT_THEME);
 		this.repairStore = bool(raw, "repairStore", true);
 		this.soak = bool(raw, "soak", false);
-		this.configuredVenue = merge(defaultVenue(home), RT.ensureMap(raw.get(Strings.create("venue"))));
+		this.configuredVenue = noAutoCreateBeyondLoopback(merge(defaultVenue(home), RT.ensureMap(raw.get(Strings.create("venue")))));
 		this.venue = TrustedSites.apply(FileRoots.apply(configuredVenue, home), home);
 		AMap<AString, ACell> c = RT.ensureMap(raw.get(Strings.create("chat")));
 		this.configuredSystemPrompt = string(c, "systemPrompt", null);
@@ -211,7 +211,11 @@ public final class AppConfig {
 			// Persistent Etch store. Vault injects its encryption key and identity
 			// seed in memory before launch; neither is written here in plaintext.
 			Config.STORE, home.resolve("venue.etch").toString(),
-			Config.USERS, Maps.of(Config.AUTO_CREATE, true),
+			// Only the owner and the users the owner adds are users: a key
+			// that signs its own login is refused, as Covia does by default.
+			// The app's own clients register this venue's local users
+			// (EmbeddedVenue.clientAs); other tools use a token the owner makes.
+			Config.USERS, Maps.of(Config.AUTO_CREATE, false),
 			// This is a private personal venue: HTTP and MCP require authentication.
 			Config.AUTH, Maps.of(Config.PUBLIC, Maps.of(Config.ENABLED, false)),
 			// Browser pages may call the venue only from this computer: Covia's
@@ -353,12 +357,20 @@ public final class AppConfig {
 	}
 
 	/**
-	 * Whether the venue listens on this computer alone: bound to a loopback
-	 * address. Unset, Covia binds every interface; a host name other than
-	 * {@code localhost} is not known to be this computer without looking it up.
+	 * {@code venue} with {@code users.autoCreate} off unless the venue listens
+	 * on this computer alone: an owner may turn it on for local testing, but
+	 * a venue reachable from elsewhere never registers whoever signs in.
 	 */
-	public boolean listensLocallyOnly() {
-		AString bind = RT.ensureString(venue.get(Config.BIND_ADDRESS));
+	static AMap<AString, ACell> noAutoCreateBeyondLoopback(AMap<AString, ACell> venue) {
+		if (!CVMBool.TRUE.equals(RT.getIn(venue, Config.USERS, Config.AUTO_CREATE))) return venue;
+		if (loopback(RT.ensureString(venue.get(Config.BIND_ADDRESS)))) return venue;
+		log.warn("users.autoCreate is ignored: the venue listens beyond this computer, so only the owner and the users they add may sign in");
+		AMap<AString, ACell> users = RT.ensureMap(venue.get(Config.USERS));
+		return venue.assoc(Config.USERS, users.assoc(Config.AUTO_CREATE, CVMBool.FALSE));
+	}
+
+	/** Whether {@code bind} is a loopback address; unset binds every interface. */
+	private static boolean loopback(AString bind) {
 		if (bind == null) return false;
 		if (bind.toString().equalsIgnoreCase("localhost")) return true;
 		try {
@@ -366,6 +378,15 @@ public final class AppConfig {
 		} catch (IllegalArgumentException notALiteral) {
 			return false;
 		}
+	}
+
+	/**
+	 * Whether the venue listens on this computer alone: bound to a loopback
+	 * address. Unset, Covia binds every interface; a host name other than
+	 * {@code localhost} is not known to be this computer without looking it up.
+	 */
+	public boolean listensLocallyOnly() {
+		return loopback(RT.ensureString(venue.get(Config.BIND_ADDRESS)));
 	}
 
 	/** HTTP port the venue will listen on. */

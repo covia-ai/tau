@@ -327,7 +327,14 @@ Tau's defaults:
 - a persistent encrypted store at `~/.tau/venue.etch`, with its identity
   and encryption material injected only into the in-memory venue configuration
 - anonymous HTTP and MCP access disabled; local tools must authenticate
-- auto-create users
+- no users created on first sign-in (`users.autoCreate` false, Covia's own
+  default): the venue's users are the owner and the users the owner adds, and
+  a key that signs its own login is refused. Tau registers its own local
+  users (`<venueDID>:u:<name>`) as it first acts for them
+  (`EmbeddedVenue.clientAs`). Other tools act through a named token or a
+  login the owner makes ([From Claude Code](#from-claude-code)). An owner may
+  set `autoCreate` true for local testing; Tau ignores it, with a warning,
+  while the venue is bound beyond loopback
 - the MCP endpoint enabled at `http://127.0.0.1:8085/mcp`
 - `maxToolIterations` 1000, so an agent's turn is not cut off after Covia's
   default of 30 tool calls

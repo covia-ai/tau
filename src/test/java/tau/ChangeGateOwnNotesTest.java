@@ -22,6 +22,8 @@ class ChangeGateOwnNotesTest {
 	static final String OWNER = "did:key:z6MkOwnNotesNobody";
 
 	private static ChangeGate.Change change(String op, ACell input) {
+		// A registered user: the gate treats an unregistered caller's keys as existing (it asks).
+		shared.venue().engine().getVenueState().users().create(convex.core.data.Strings.create(OWNER));
 		return new ChangeGate(shared.venue().engine()).change(op, input, OWNER);
 	}
 
