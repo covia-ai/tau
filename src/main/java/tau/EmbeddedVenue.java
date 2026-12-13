@@ -514,9 +514,13 @@ public final class EmbeddedVenue implements AutoCloseable {
 	}
 
 	/**
-	 * A trusted in-process client acting as {@code userDID}. With
-	 * {@code users.autoCreate} the user is registered on first use, so a
-	 * freshly chosen {@code <venueDID>:u:<name>} principal just works.
+	 * A trusted in-process client acting as {@code userDID}. A local user of
+	 * this venue ({@code <venueDID>:u:<name>}, which has no key and signs in
+	 * from elsewhere only with a token the venue signs) is registered on first
+	 * use, so the owner and the users the app makes just work. Any other DID
+	 * acts only once registered: the venue never creates users on first
+	 * sign-in ({@link AppConfig#defaultVenue}), so a key that signs its own
+	 * login is no user here, and naming it here does not make it one.
 	 */
 	public Venue clientAs(String userDID) {
 		return clientAs(engine(), userDID);
@@ -524,9 +528,29 @@ public final class EmbeddedVenue implements AutoCloseable {
 
 	/** As {@link #clientAs(String)}, on {@code engine} — usable in the launch hook. */
 	static Venue clientAs(Engine engine, String userDID) {
+		registerLocalUser(engine, userDID);
 		LocalVenue local = LocalVenue.create(engine);
 		local.setUser(userDID);
 		return local;
+	}
+
+	/**
+	 * Registers {@code did} when it is a local user of this venue not yet
+	 * registered: {@code <venueDID>:u:<name>} with no further sub-principal.
+	 * A deleted user stays deleted. Anything else is left to the venue's
+	 * admission, which refuses an unregistered DID.
+	 */
+	static void registerLocalUser(Engine engine, String did) {
+		AString venueDID = engine.getDIDString();
+		if (did == null || venueDID == null) return;
+		String prefix = venueDID + Identity.USER_SEP;
+		if (!did.startsWith(prefix)) return;
+		String name = did.substring(prefix.length());
+		if (name.isEmpty() || name.indexOf(':') >= 0) return;
+		AString d = Strings.create(did);
+		covia.venue.Users users = engine.getVenueState().users();
+		if (users.user(d) != null || users.isDeleted(d)) return;
+		users.create(d);
 	}
 
 	/**

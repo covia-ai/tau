@@ -179,6 +179,7 @@ class TauAdapterTest {
 	void contextOperationNamesTheOwnerNotTheAgentActingForThem() throws Exception {
 		String userDID = Identity.of("context-owner").userDID(venue.did());
 		String agentDID = userDID + ":g:Tau";
+		venue.clientAs(userDID); // the owner is registered, as the app registers it
 		RequestContext agentCtx = RequestContext.ofAgent(Strings.create(userDID), Strings.create("Tau"));
 		Job job = venue.engine().jobs().invokeOperation("v/ops/brightside/context",
 			Maps.of("userName", "Context Owner", "modelOperation", AppConfig.ECHO_LLM_OPERATION), agentCtx);

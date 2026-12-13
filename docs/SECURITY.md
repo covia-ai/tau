@@ -267,7 +267,12 @@ any website a person visits read the venue's discovery route
 identity and its version). These are defaults: `config.json` overrides the
 venue map, including bind, CORS and authentication. The endpoint is plain
 HTTP; binding beyond loopback needs a TLS boundary and restrictive policy, and
-a reviewer inspects the effective configuration first. Reaching it from
+a reviewer inspects the effective configuration first. Authenticating is
+not admission: the venue creates no user on first sign-in, so a process on
+this computer that signs its own login with a fresh key is refused, and only
+the owner, the users the owner adds and the named tokens and logins the owner
+makes can act ([CONFIGURATION.md](CONFIGURATION.md#venue)). Tau never turns
+that on while the venue is bound beyond loopback. Reaching it from
 another computer does not need that: Tailscale's serve, run on this computer,
 leaves the venue on loopback and carries HTTPS to the tailnet devices its
 policy admits, each request still needing a key

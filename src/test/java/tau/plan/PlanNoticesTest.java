@@ -50,6 +50,7 @@ class PlanNoticesTest {
 	private static Setup setup(String name) {
 		EmbeddedVenue venue = shared.venue();
 		String did = Identity.of(name).userDID(venue.did());
+		venue.clientAs(did); // registers this local user, as the app does for its owner
 		List<String> notified = new CopyOnWriteArrayList<>();
 		AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2027-01-14T09:00:00Z"));
 		PlanNotices n = new PlanNotices(venue.engine(), () -> did, () -> null, notified::add, now::get, 0);
