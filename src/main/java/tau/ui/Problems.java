@@ -34,7 +34,7 @@ public final class Problems {
 	public enum Kind {
 		MODEL_AUTH, NO_KEY, QUOTA, RATE_LIMITED, MODEL_NOT_FOUND, PROVIDER_DOWN, VENUE_NOT_READY, TOOL_FAILED, REFUSED,
 		CONTEXT_TOO_LONG, DECLINED, EMPTY_ANSWER, PROVIDER_UNREACHABLE, OLLAMA_NOT_RUNNING, MODEL_TOO_SLOW,
-		PROVIDER_TIMED_OUT, UNREADABLE_ANSWER, OLLAMA_MODEL_MISSING, NETWORK, OTHER
+		PROVIDER_TIMED_OUT, UNREADABLE_ANSWER, OLLAMA_MODEL_MISSING, PLAN, NETWORK, OTHER
 	}
 
 	/**
@@ -47,7 +47,7 @@ public final class Problems {
 
 		/** Whether it shows in the calm Refused style, never the error colour: a refusal is not a fault. */
 		public boolean calm() {
-			return kind == Kind.REFUSED;
+			return kind == Kind.REFUSED || kind == Kind.PLAN;
 		}
 
 		/** What happened and what to try, on one line: for a note, a toast or a dialog. */
@@ -137,6 +137,16 @@ public final class Problems {
 		String where = (ref == null) ? "The log has the details: " + LOG + "."
 			: "The log has the details: " + LOG + ", under " + ref + ".";
 		String details = clean(text);
+
+		// The paid plan's refusals and its missing key, in the chat card's words (CONFIGURATION.md#plan).
+		String plan = tau.plan.PlanRefusal.classify(text, false);
+		tau.plan.PlanRefusal card = tau.plan.PlanRefusal.of(plan, null, null, null, java.time.ZoneId.systemDefault());
+		if (card != null) {
+			// The card's last sentence is its next step.
+			int cut = card.text().lastIndexOf(". ", card.text().length() - 2);
+			return new Problem(Kind.PLAN, card.text().substring(0, cut + 1), card.text().substring(cut + 2), where, details,
+				null, null);
+		}
 
 		Matcher refused = REFUSAL.matcher(text);
 		if (type.equals("authexception") && !MODEL_HINT.matcher(e).find() || refused.find() || ROOM_REFUSAL.matcher(text).find()) {

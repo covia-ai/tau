@@ -448,18 +448,12 @@ public final class ScreenShots {
 				for (Dimension size : sizes) {
 					screens.resize(size);
 					screens.settings("MODEL");
-					// The plan's entry chosen in the provider list, beside your own keys.
+					// An included model chosen in the plan's own group, below your own providers.
 					Screens.onEdt(() -> {
 						Object settings = Screens.field(window, "settingsScreen");
 						Object model = settings.getClass().getMethod("model").invoke(settings);
-						Object selector = Screens.field(model, "modelSelector");
-						javax.swing.JComboBox<?> box = (javax.swing.JComboBox<?>) selector.getClass()
-							.getMethod("providerField").invoke(selector);
-						for (int i = 0; i < box.getItemCount(); i++) {
-							if (((tau.model.Providers.Provider) box.getItemAt(i)).id().equals(tau.plan.IncludedModels.PROVIDER)) {
-								box.setSelectedIndex(i);
-							}
-						}
+						javax.swing.JComboBox<?> box = (javax.swing.JComboBox<?>) Screens.field(model, "includedField");
+						if (box.getItemCount() > 0) box.setSelectedIndex(0);
 						return null;
 					});
 					shoot(window, out, mode, "plan-models-included", size);

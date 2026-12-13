@@ -1517,17 +1517,58 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public boolean includedInUse() {
+				// The open chat's agent: another agent runs on its own model, read from its record.
+				convex.core.data.ACell agent = app.openAgentConfig();
+				return agent == null ? tau.plan.IncludedModels.isIncluded(app.currentModelOp())
+					: tau.plan.IncludedModels.onPlan(agent);
+			}
+
+			@Override
+			public void shown() {
+				tau.plan.PlanNotices n = app.planNotices();
+				if (n != null) n.shownInChat();
+			}
+
+			@Override
+			public void onRefreshed(Runnable r) {
+				java.util.concurrent.atomic.AtomicBoolean ran = new java.util.concurrent.atomic.AtomicBoolean();
+				Runnable[] once = new Runnable[1];
+				once[0] = () -> {
+					if (ran.compareAndSet(false, true)) {
+						state.removeListener(once[0]);
+						r.run();
+					}
+				};
+				state.addListener(once[0]);
+			}
+
+			@Override
+			public java.util.concurrent.CompletionStage<Boolean> raiseToday() {
+				return java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+					try {
+						state.setDailyLimit(100);
+						return true;
+					} catch (Exception e) {
+						log.info("Raising today's limit failed: {}", e.getMessage());
+						return false;
+					}
+				});
+			}
+
+			@Override
 			public void act(tau.plan.PlanRefusal.Action action) {
 				switch (action) {
 					case OWN_KEY, CHOOSE_MODEL -> showModelSettings();
 					case SEE_PLAN -> tau.ui.components.Links.open(state.settings().appLink("plan"));
-					case LINK_AGAIN -> showPlanSettings();
+					case LINK_AGAIN, GET_PLAN -> showPlanSettings();
 					case RAISE_TODAY -> planCall(() -> state.setDailyLimit(100));
 					case MANAGE_BILLING -> planCall(() -> {
 						try {
 							tau.ui.components.Links.open(state.billingUrl());
 						} catch (tau.plan.PlanClient.Failure f) {
-							tau.ui.components.Links.open(state.settings().appLink("account"));
+							// The site's account page sends the owner back here for billing: say it, never loop.
+							javax.swing.SwingUtilities.invokeLater(() -> chatPanel.appendSystem(tau.ui.settings.PlanPanel.BILLING_FAILED));
 						}
 					});
 				}
@@ -1539,16 +1580,23 @@ public final class MainWindow extends JFrame {
 	/** The picker's included entry from the plan as it stands: its models, or the free row. No call is made for it. */
 	private void offerIncluded(tau.plan.PlanState state) {
 		tau.plan.PlanStatus s = state.status();
-		java.util.List<tau.model.Providers.Model> models = new java.util.ArrayList<>();
 		if (s != null) tau.plan.IncludedModels.remember(s.models());
-		if (state.includedUsable()) {
+		java.util.List<tau.model.Providers.Model> models = includedModels(state);
+		String free = models.isEmpty()
+			? "Frontier models are included with " + state.settings().name() + ". See Plan" : null;
+		settingsScreen.model().offerIncluded(models, free, () -> showSettings(SettingsScreen.Tab.PLAN));
+	}
+
+	/** The plan's included models as the pickers list them, while the plan is linked and working; else none. */
+	private static java.util.List<tau.model.Providers.Model> includedModels(tau.plan.PlanState state) {
+		java.util.List<tau.model.Providers.Model> models = new java.util.ArrayList<>();
+		tau.plan.PlanStatus s = state.status();
+		if (state.includedUsable() && s != null) {
 			for (tau.plan.PlanStatus.IncludedModel m : s.models()) {
 				models.add(new tau.model.Providers.Model(m.id(), m.label() + (m.maker() == null ? "" : " · " + m.maker())));
 			}
 		}
-		String free = models.isEmpty()
-			? "Frontier models are included with " + state.settings().name() + ". See Plan" : null;
-		settingsScreen.model().offerIncluded(models, free, () -> showSettings(SettingsScreen.Tab.PLAN));
+		return models;
 	}
 
 	private interface PlanCall {
@@ -1854,8 +1902,10 @@ public final class MainWindow extends JFrame {
 
 	/** The New agent dialog: from the Agents list's + Agent, File → New agent, and the palette. */
 	private void newAgent() {
+		tau.plan.PlanState plan = app.planState();
 		NewAgentPanel.Options options = NewAgentPanel.showDialog(this, app.currentModelOp(), servedModels, ollama,
-			app::checkOllama, app.unrestrictedBlockers(), this::openConnections);
+			app::checkOllama, app.unrestrictedBlockers(), this::openConnections,
+			plan == null ? java.util.List.of() : includedModels(plan));
 		if (options != null) {
 			// Should Unrestricted be refused after all, the scoped set is offered in its place.
 			app.createAgent(options.name(), options.modelOp(), options.systemPrompt(), options.template().skill(),

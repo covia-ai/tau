@@ -142,4 +142,47 @@ class NewAgentPanelTest {
 		}
 		return null;
 	}
+
+	private static boolean offersIncluded(NewAgentPanel panel) {
+		var providers = panel.modelField().providerField();
+		for (int i = 0; i < providers.getItemCount(); i++) {
+			if (tau.plan.IncludedModels.PROVIDER.equals(providers.getItemAt(i).id())) return true;
+		}
+		return false;
+	}
+
+	private static final List<tau.model.Providers.Model> INCLUDED = List.of(
+		new tau.model.Providers.Model("anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5"));
+
+	@Test
+	void withNoPlanLinkedTheIncludedModelsAreNotOffered() {
+		NewAgentPanel panel = new NewAgentPanel(null, Map.of());
+		panel.offerIncluded(List.of());
+		assertFalse(offersIncluded(panel));
+	}
+
+	@Test
+	void aLinkedPlansModelsAreOfferedAndCreateAnAgentOnThePlan() {
+		String op = tau.plan.IncludedModels.modelOp("anthropic/claude-sonnet-5.5");
+		NewAgentPanel panel = new NewAgentPanel("v/models/anthropic/claude-opus-5-5", Map.of());
+		panel.offerIncluded(INCLUDED);
+		assertTrue(offersIncluded(panel));
+		panel.modelField().selectModelOp(op);
+		panel.nameField().setText("Planner");
+		assertEquals(op, panel.options().modelOp());
+		// The agent made from it runs on the plan, as one switched to an included model does.
+		var config = tau.plan.IncludedModels.apply(convex.core.data.Maps.empty(), panel.options().modelOp(),
+			new tau.plan.PlanSettings(true, "https://plan.example", tau.plan.PlanSettings.DEFAULT_SITE, "Plan"));
+		assertTrue(tau.plan.IncludedModels.onPlan(config));
+		assertFalse(panel.noteText().contains("key you saved"), "the plan holds the key, not Settings");
+	}
+
+	@Test
+	void anIncludedModelInForceIsTheNewAgentsModelToo() {
+		String op = tau.plan.IncludedModels.modelOp("anthropic/claude-sonnet-5.5");
+		NewAgentPanel panel = new NewAgentPanel(op, Map.of());
+		panel.offerIncluded(INCLUDED);
+		panel.nameField().setText("Planner");
+		assertEquals(op, panel.options().modelOp());
+	}
 }

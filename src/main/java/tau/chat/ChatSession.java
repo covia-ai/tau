@@ -387,12 +387,26 @@ public final class ChatSession {
 		ACell info = agentInfo();
 		if (!Suspension.byFault(info)) return;
 		AString error = RT.ensureString(RT.getIn(info, Fields.ERROR));
+		if (plans(failure, error)) {
+			// The plan refused, or its key or service is missing: nothing in the agent to repair.
+			log.info("Agent '{}' stopped on a plan failure; not asking Eir", config.agentId());
+			return;
+		}
 		String request = Eir.afterFault(config.agentId(), (error != null) ? error.toString() : failure.getMessage());
 		log.warn("Agent '{}' is still stopped by a fault after resuming; asking Eir", config.agentId());
 		repair = Eir.ask(venue, request, null).exceptionally(e -> {
 			log.warn("Could not ask Eir to repair '{}': {}", config.agentId(), e.toString());
 			return null;
 		});
+	}
+
+	/** Whether a failure is the paid plan's (its codes, its key, its service), from its causes or the agent's error. */
+	static boolean plans(Throwable failure, AString agentError) {
+		StringBuilder text = new StringBuilder(agentError == null ? "" : agentError.toString());
+		for (Throwable t = failure; t != null && text.length() < 8000; t = (t.getCause() == t) ? null : t.getCause()) {
+			if (t.getMessage() != null) text.append('\n').append(t.getMessage());
+		}
+		return tau.plan.PlanRefusal.plans(text.toString());
 	}
 
 	/**

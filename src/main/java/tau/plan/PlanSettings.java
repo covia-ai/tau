@@ -29,6 +29,26 @@ public record PlanSettings(boolean enabled, String url, String siteUrl, String n
 		return trimmed(url) + "/v1";
 	}
 
+	/**
+	 * Whether {@code url} may carry the plan's signed calls and its key: https,
+	 * or plain http only to this computer ({@code localhost}, {@code 127.0.0.1},
+	 * {@code [::1]}).
+	 */
+	public static boolean reachableSafely(String url) {
+		if (url == null) return false;
+		java.net.URI u;
+		try {
+			u = new java.net.URI(url.trim());
+		} catch (java.net.URISyntaxException e) {
+			return false;
+		}
+		String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(java.util.Locale.ROOT);
+		String host = u.getHost() == null ? "" : u.getHost().toLowerCase(java.util.Locale.ROOT);
+		if (host.isEmpty()) return false;
+		if (scheme.equals("https")) return true;
+		return scheme.equals("http") && (host.equals("localhost") || host.equals("127.0.0.1") || host.equals("[::1]"));
+	}
+
 	static String trimmed(String u) {
 		return u.endsWith("/") ? u.substring(0, u.length() - 1) : u;
 	}

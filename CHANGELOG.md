@@ -184,6 +184,8 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Security
 
+- With the paid plan on, the plan key is replaced every day while Tau runs, so a copy taken off the computer stops working at the next rotation. A rotation that fails part way keeps the old key in use and tries again every minute while it still works, and one whose old key has already stopped restores the plan, so a rotation never asks you to link again; Rotate now works the same way, and an ended plan's key is left alone (CONFIGURATION.md, SECURITY.md).
+- The paid plan's `url` must be https, or plain http to this computer for a local plan service; any other http url leaves the plan off, so its signed calls and key never travel in the clear (CONFIGURATION.md).
 - No Unrestricted agent while anything is connected, and no connection while
   an Unrestricted agent exists (`UnrestrictedGuard`).
 - The owner's secrets are removed from replies that echo them, in raw,
@@ -240,6 +242,14 @@ the design; the docs say how things are, this file says what changed. Add to
 - A finished step where Tau asked another of your agents reads *Answered Tau* in place of *answered*, so it no longer seems to contradict the sidebar when that agent is waiting on you (DESIGN.md).
 - Messages that send you to remember the passphrase name the checkbox as the unlock screen shows it, *Store my passphrase in plaintext on this computer*, instead of an older label (CONFIGURATION.md).
 - The `--mcp-stdio` bridge starts Tau again when it isn't running: *Keep a login as you for local tools* had moved into the store, out of reach of the bridge before unlock, so every unattended start was refused. Tau now copies the choice to `prefs.properties` at each start and each change (CONFIGURATION.md).
+- With the paid plan on, Settings → Models shows the included models in their own *Included with your plan* group, below your own providers and never under the API key, and New agent offers them while a plan is linked (CONFIGURATION.md).
+- With the paid plan on, a busy plan service, a fault in it, and a plan service Tau cannot reach each show a calm card in the chat with your own keys as the next step, in place of the generic error (CONFIGURATION.md).
+- With the paid plan on, the chat's plan cards follow the approved wording: an ended plan, the operator's stop switch, a computer with no plan key, and a refusal of the service's own provider account each have their own card; today's limit shows today or tomorrow; Raise today's limit is offered only below the default; a card is drawn again when the plan's fresh status comes back (CONFIGURATION.md).
+- A paid-plan refusal on the Jobs page and in notes reads in the chat card's words, calmly (DESIGN.md).
+- With the paid plan on, work that runs without you and is refused by the plan leaves one Inbox note a day, in the chat card's words, and one notification (INBOX.md).
+- Settings → Plan names what went wrong (out of reach, busy, a service fault, or this computer's clock), shows the cached status as offline after a fault or busy answer, reads a past-due plan beyond its grace as paused, shows the operator's stop switch, and says when billing cannot open instead of sending you to the site; a clock the service refuses no longer shows the link as stopped (CONFIGURATION.md).
+- A failure that is the paid plan's (a refusal, its missing key, its service out of reach) no longer asks Eir to repair the agent, which is not broken (EIR.md).
+- A plan sign-up that Tau stops waiting for no longer says nothing was charged: Tau looks once for a plan paid late and links it, or says how to finish linking if you paid; the waiting page says when the plan service cannot be reached (CONFIGURATION.md).
 - A Moltbook check-in reads ten top-level comments of a post at a time, without the fields every comment repeats, and only the unread notifications, so it carries far less through later turns (CONFIGURATION.md).
 - Access page: connected tools first, one Connect action, logins behind
   *Advanced*.
@@ -306,6 +316,8 @@ the design; the docs say how things are, this file says what changed. Add to
   - ROOMS.md gives the room operations and their limits; PEERS.md describes *Show examples*, the preview chip, and the map actions that work today; AGENTS.md and the README describe the single CI job and the release scripts.
 - CONFIGURATION.md and a new `config.json`'s comments say that an `ANTHROPIC_API_KEY` in the environment reaches only the gods, and only while the venue's own store has no key; the assistant needs the key entered in Settings → Models (CONFIGURATION.md).
 - AGENTS.md tells a Claude Code session that Tau runs to commit on the branch the checkout is on, as the self-improvement skill does; the README's closing line names the Covia Grid alone.
+- CONFIGURATION.md says what a local plan service needs: `localhost` in `venue.adapters.http.allowedHosts`, or included-model calls to it are refused.
+- CONFIGURATION.md says what a local plan service needs: `localhost` in `venue.adapters.http.allowedHosts`, or included-model calls to it are refused. A test holds that the list in config.json reaches the venue.
 - `CHANGELOG.md` (this file), a table of Tau's own adapters in
   [ARCHITECTURE.md](docs/ARCHITECTURE.md), and `scripts/check-docs.sh`, which
   CI runs on every push: every doc mapped in `AGENTS.md` and the

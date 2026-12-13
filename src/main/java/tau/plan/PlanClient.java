@@ -108,6 +108,10 @@ public final class PlanClient {
 		return link(signed("/v1/link/restore", Map.of()));
 	}
 
+	/**
+	 * Asks for a new plan key. The key presented keeps working for a few
+	 * minutes after (the service's overlap), then stops.
+	 */
 	public String rotate(String planKey) throws Failure {
 		return str(call("POST", "/v1/key/rotate", Map.of(), true, planKey, true), "planKey");
 	}

@@ -61,6 +61,26 @@ class ProblemsTest {
 	}
 
 	@Test
+	void thePlansRefusalsAreThePlansKindInTheCardsWords() {
+		String raw = "Job failed: LLM call failed: (HTTP 402, plan_limit_reached: Monthly limit)";
+		Problems.Problem p = Problems.classify(raw);
+		assertEquals(Problems.Kind.PLAN, p.kind());
+		assertTrue(p.calm(), "a limit is the plan doing its job, not a fault");
+		assertEquals(tau.plan.PlanRefusal.of(tau.plan.PlanRefusal.LIMIT, null, null, null, java.time.ZoneOffset.UTC).text(),
+			p.line(), "the same words as the chat's card");
+		assertEquals(Problems.Kind.PLAN, Problems.classify("(HTTP 503, plan_upstream_unavailable: x)").kind(),
+			"never the provider's own 503");
+		assertEquals(Problems.Kind.PLAN,
+			Problems.classify("API key not found for provider 'openrouter' at s/TAU_PLAN_KEY").kind(), "never No key");
+	}
+
+	@Test
+	void aModelThatTookTooLongIsNotTheNetwork() {
+		assertEquals(Problems.Kind.MODEL_TOO_SLOW, Problems.classify("LLM call timed out after 120000ms").kind());
+		assertEquals(Problems.Kind.NETWORK, Problems.classify("connect timed out").kind());
+	}
+
+	@Test
 	void aRefusalShowsOnlyTheRefusedAbilityAndResource() {
 		String raw = "Capability denied: requires secret/use on did:key:z6MkVenue:u:sam/s/MODEL_PROVIDER_KEY. "
 			+ "Your capabilities are: invoke on v/ops/, crud/read on w/, agent/request on g/Tau, secret/extract on s/";
@@ -308,6 +328,7 @@ class ProblemsTest {
 			case UNREADABLE_ANSWER -> "Model provider x answered for model y with a response the venue could not read";
 			case OLLAMA_MODEL_MISSING -> "Model provider ollama has no model y, or the url names no model API";
 			case OTHER -> "odd";
+			case PLAN -> "(HTTP 402, plan_paused: x)";
 		};
 	}
 }

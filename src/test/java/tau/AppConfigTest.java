@@ -183,4 +183,12 @@ class AppConfigTest {
 		assertThrows(IllegalArgumentException.class, () -> AppConfig.parse("[1, 2]", home));
 	}
 
+	/** A local plan service relies on this: the venue's outbound allow list in config.json reaches the venue. */
+	@Test
+	void venueOutboundAllowListReachesTheVenue() {
+		AppConfig c = AppConfig.parse("{venue:{adapters:{http:{allowedHosts:[\"localhost\"]}}}}", home);
+		convex.core.data.ACell hosts = convex.core.lang.RT.getIn(c.venueConfig(), "adapters", "http", "allowedHosts");
+		assertEquals(convex.core.data.Vectors.of("localhost"), hosts);
+	}
+
 }

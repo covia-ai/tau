@@ -92,6 +92,8 @@ public final class PlanStub implements AutoCloseable {
 	/** Keys and cache in memory. */
 	public static final class Memory implements PlanState.Keys, PlanState.Cache {
 		public volatile String key;
+		/** Whether storing a key fails, as a locked vault would. */
+		public volatile boolean refuseStore;
 		public final Map<String, String> cache = new ConcurrentHashMap<>();
 
 		public String read() {
@@ -99,6 +101,7 @@ public final class PlanStub implements AutoCloseable {
 		}
 
 		public boolean store(String planKey) {
+			if (refuseStore) return false;
 			key = planKey;
 			return true;
 		}

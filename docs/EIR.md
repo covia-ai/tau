@@ -43,7 +43,10 @@ Tau asks her by itself, as the venue operator or as the owner:
   up to date with it.
 - **When the owner's assistant stays stopped by a fault** after Tau resumed it
   and retried the message (`ChatSession`). While she is on it, the same fault
-  does not ask her again.
+  does not ask her again. A failure that is the paid plan's (one of its
+  refusal codes, its missing key, or its service out of reach) never asks
+  her: nothing in the agent is broken, and the chat shows the plan's card
+  ([CONFIGURATION.md](CONFIGURATION.md#plan)).
 
 The owner's assistants ask her with `brightside:ask-eir`; the `diagnostics`
 skill teaches them when ([SKILLS.md](SKILLS.md)). The other gods and the

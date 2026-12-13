@@ -159,9 +159,16 @@ public final class AppConfig {
 			string(c, "llmOperation", DEFAULT_LLM_OPERATION),
 			systemPromptFor(APP_NAME));
 		AMap<AString, ACell> p = RT.ensureMap(raw.get(Strings.create("plan")));
+		String planUrl = string(p, "url", tau.plan.PlanSettings.DEFAULT_URL);
+		boolean planOn = bool(p, "enabled", false);
+		if (planOn && !tau.plan.PlanSettings.reachableSafely(planUrl)) {
+			// The signed calls and the plan key never travel in the clear to another host.
+			log.warn("plan.url must be https, or http to this computer; the plan stays off");
+			planOn = false;
+		}
 		this.plan = new tau.plan.PlanSettings(
-			bool(p, "enabled", false),
-			string(p, "url", tau.plan.PlanSettings.DEFAULT_URL),
+			planOn,
+			planUrl,
 			string(p, "siteUrl", tau.plan.PlanSettings.DEFAULT_SITE),
 			string(p, "name", tau.plan.PlanSettings.DEFAULT_NAME));
 	}
