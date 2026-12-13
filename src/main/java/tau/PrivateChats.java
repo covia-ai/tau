@@ -324,6 +324,9 @@ final class PrivateChats {
 			}
 			if ("tool".equals(role)) {
 				if (deliveredPrivate(turn)) return true;
+				// A finished subgoal: Covia keeps only its status and result, not
+				// what it ran, so Tau cannot tell what it read and counts it.
+				if ("subgoal".equals(str(RT.getIn(turn, "name")))) return true;
 				continue;
 			}
 			if (!"assistant".equals(role)) continue;
