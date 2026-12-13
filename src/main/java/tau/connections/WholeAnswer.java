@@ -10,6 +10,7 @@ import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow;
@@ -52,6 +53,29 @@ public final class WholeAnswer {
 			if (c instanceof RuntimeException r) throw r;
 			throw new IOException(c);
 		}
+	}
+
+	/**
+	 * {@link #send} without blocking: the future fails with
+	 * {@link HttpTimeoutException} when the whole answer hasn't come within
+	 * {@code within}, and the exchange is given up then, or when the future is
+	 * cancelled.
+	 */
+	public static CompletableFuture<HttpResponse<byte[]>> sendAsync(HttpClient client, HttpRequest req, int max,
+		Duration within) {
+		CompletableFuture<HttpResponse<byte[]>> exchange = client.sendAsync(req, info -> limited(max));
+		CompletableFuture<HttpResponse<byte[]>> answer = new CompletableFuture<>();
+		exchange.whenComplete((r, t) -> {
+			if (t == null) answer.complete(r);
+			else answer.completeExceptionally((t instanceof CompletionException && t.getCause() != null) ? t.getCause() : t);
+		});
+		CompletableFuture.delayedExecutor(within.toNanos(), TimeUnit.NANOSECONDS)
+			.execute(() -> answer.completeExceptionally(new HttpTimeoutException("no whole answer in time")));
+		// However the answer ends early (late, or cancelled by the caller), the exchange is given up with it.
+		answer.whenComplete((r, t) -> {
+			if (t != null) exchange.cancel(true);
+		});
+		return answer;
 	}
 
 	/** A body of at most {@code max} bytes: once it has them it stops reading. */

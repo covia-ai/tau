@@ -111,4 +111,13 @@ class WholeAnswerTest {
 		}).get(10, TimeUnit.SECONDS));
 		assertTrue(e.getCause().getCause() instanceof java.io.IOException, String.valueOf(e.getCause()));
 	}
+
+	@Test
+	void sentWithoutWaitingABodyThatStopsShortFailsInTimeAndALongOneIsCut() throws Exception {
+		ExecutionException e = assertThrows(ExecutionException.class,
+			() -> WholeAnswer.sendAsync(client, get("/stall"), 5000, Duration.ofMillis(300)).get(5, TimeUnit.SECONDS));
+		assertTrue(e.getCause() instanceof HttpTimeoutException, String.valueOf(e.getCause()));
+		HttpResponse<byte[]> r = WholeAnswer.sendAsync(client, get("/long"), 5000, Duration.ofSeconds(30)).get(5, TimeUnit.SECONDS);
+		assertEquals(5000, r.body().length);
+	}
 }

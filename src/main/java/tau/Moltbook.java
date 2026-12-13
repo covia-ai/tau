@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -60,6 +59,8 @@ public final class Moltbook {
 	private static final String OP_DELETE = "v/ops/covia/delete";
 	/** How long a call to Moltbook may take, the first one's setup of the HTTP client included. */
 	static final long TIMEOUT_SECONDS = 30;
+	/** The most of an answer Tau reads from Moltbook. */
+	static final int MAX_ANSWER = 4 << 20;
 
 	private static final AString K_NAME = Strings.intern("name");
 	private static final AString K_CLAIM_URL = Strings.intern("claimUrl");
@@ -114,8 +115,13 @@ public final class Moltbook {
 
 	/** {@link #call(String, String, String, ACell)} on the API root {@code api}. */
 	static CompletableFuture<ACell> call(String api, String method, String path, String apiKey, ACell body) {
+		return call(api, method, path, apiKey, body, Duration.ofSeconds(TIMEOUT_SECONDS));
+	}
+
+	/** {@link #call(String, String, String, String, ACell)} with a time for the whole answer other than {@link #TIMEOUT_SECONDS}: for tests. */
+	static CompletableFuture<ACell> call(String api, String method, String path, String apiKey, ACell body, Duration within) {
 		HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(api + path))
-			.timeout(Duration.ofSeconds(TIMEOUT_SECONDS))
+			.timeout(within)
 			.header("User-Agent", USER_AGENT)
 			.header("Accept", "application/json");
 		if (apiKey != null) b.header("Authorization", "Bearer " + apiKey.trim());
@@ -128,12 +134,16 @@ public final class Moltbook {
 		long started = System.nanoTime();
 		// What Moltbook says back never carries the key it was sent, even if it echoes it.
 		SecretEchoes echoes = (apiKey == null) ? SecretEchoes.NONE : SecretEchoes.of(KEY_SECRET, apiKey.trim());
-		return HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString())
+		// The whole answer within the time, and no more of it than Tau reads (one byte over says too much).
+		return tau.connections.WholeAnswer.sendAsync(HTTP, b.build(), MAX_ANSWER + 1, within)
 			.exceptionallyCompose(failure -> CompletableFuture.failedFuture(
 				new covia.exception.UnavailableException("Moltbook could not be reached; try again later", failure)))
 			.thenApply(response -> {
 				int status = response.statusCode();
-				String text = echoes.clean(response.body());
+				if (response.body().length > MAX_ANSWER) {
+					throw new CompletionException(new covia.exception.ResponseException("Moltbook answered with more than Tau reads"));
+				}
+				String text = echoes.clean(new String(response.body(), java.nio.charset.StandardCharsets.UTF_8));
 				if (log.isDebugEnabled()) {
 					// The path without its query (search terms are the owner's business).
 					int q = path.indexOf('?');

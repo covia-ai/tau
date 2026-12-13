@@ -615,6 +615,9 @@ the key stays inside the venue.
    inside the venue and returns Moltbook's answer as data: the model never
    composes a request or sees the key. Setting up from chat is a child skill
    it loads only when Moltbook is not set up ([SKILLS.md](SKILLS.md)).
+   Each of Moltbook's answers, headers and body, has to come within thirty
+   seconds, and Tau reads at most four megabytes of it, so a stalled answer
+   fails the operation rather than holding it.
 
 Registered elsewhere, or rotated the key on the owner dashboard
 (`https://www.moltbook.com/login`)? Paste the key under *Existing key* and
