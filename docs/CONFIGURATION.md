@@ -43,7 +43,7 @@ hand-edited file and its comments stay intact.
 | `~/.tau/last-build` | The build that last opened the store, so the next new build knows to take a snapshot first. |
 | `~/.tau/mcp-startup.lock` | Coordinates [stdio MCP bridges](#from-a-stdio-mcp-client) starting Tau; holds no credentials. |
 | `~/.tau/run/` | The copy of the jar a relaunch started from another build ([LAUNCH.md](LAUNCH.md#relaunch)); earlier copies go at the next relaunch. |
-| `~/.tau/character/` | Optional: the τ character's art pack, put there by Settings → Theme → Add character pack… and used when nothing else names one ([CHARACTER.md](CHARACTER.md)). Deleting it brings the τ glyph back. |
+| `~/.tau/character/` | Optional: the τ character's art pack, put there by Settings → Theme → Add character pack… and used when nothing else names one ([CHARACTER.md](CHARACTER.md)). Deleting it brings back the pack an installed release carries, or else the τ glyph. |
 | `~/.tau/cache/speech/` | The speech models and engine libraries [voice typing](#voice-typing) and [reading aloud](#reading-replies-aloud) download once you agree; safe to delete. |
 | `<data folder>/soak/` | Only where [`soak`](#soak) is on: the soak's samples, events, daily summaries, and report ([LAUNCH.md](LAUNCH.md#soak-recording)); safe to delete. |
 
@@ -116,7 +116,11 @@ Developer ID certificate, notarised and stapled (`MACOS_CERTIFICATE_P12`,
 `ARTIFACT_SIGNING_PROFILE`) or else a certificate file
 (`WINDOWS_CERTIFICATE_PFX`, `WINDOWS_CERTIFICATE_PASSWORD`). Without them the
 installers are built unsigned, and the systems warn on first launch, as
-they are from every run that isn't on a `v*` tag.
+they are from every run that isn't on a `v*` tag. The same environment holds
+`TAU_CHARACTER_TOKEN`, a fine-grained token that can only read the contents
+of the private `covia-ai/tau-character` repository; with it every platform's
+installers carry the τ character, and without it they show the glyph
+([CHARACTER.md](CHARACTER.md#release-builds)).
 
 A `v*` tag's run also gathers every installer, the jar as
 `tau-<version>.jar` and one `SHA256SUMS.txt` into a draft GitHub release,
@@ -1230,7 +1234,7 @@ check that none survives.
 | `TAU_NO_TRAY=1` | Skip the system tray; closing the window quits. |
 | `OLLAMA_BASE_URL` | Where Ollama answers, when `venue.adapters.langchain.ollamaUrl` does not say; without either, Ollama's default on this computer ([PRIVACY-ON-YOUR-MACHINE.md](PRIVACY-ON-YOUR-MACHINE.md)). |
 | `TAU_MCP_TOKEN` | A named token's key for the `--mcp-stdio` bridge, which then sends it instead of the local login in `tool-token.json` (what *Connect a tool* writes for stdio clients); also an optional home for the token a `.mcp.json` can reference as `${TAU_MCP_TOKEN}` instead of embedding it. |
-| `TAU_CHARACTER_DIR` | The directory holding the character's art pack (or the system property `tau.character.dir`); without one, the pack in `<data folder>/character/` (which Settings → Theme → Add character pack… fills), and without that the τ glyph stands in. See [CHARACTER.md](CHARACTER.md). |
+| `TAU_CHARACTER_DIR` | The directory holding the character's art pack (or the system property `tau.character.dir`); without one, the pack in `<data folder>/character/` (which Settings → Theme → Add character pack… fills), and without that the pack an installed release carries beside its jar; with none, the τ glyph stands in. See [CHARACTER.md](CHARACTER.md). |
 
 *Settings → Theme → Motion* sets how much the character moves: *Match the
 system*, *Full*, *Reduced*, or *Off*, kept as `ui.motion` in

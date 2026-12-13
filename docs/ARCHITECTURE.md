@@ -163,6 +163,10 @@ finds plus those libraries load reflectively), keeping its `java` command for
 happens between the image and the installer so the launcher inside is signed
 too. `.github/workflows/installers.yml` runs it on each platform; the
 installers own only their program folder and never touch the data directory.
+A tag's run also lays the τ character's pack from its private repository in
+the image beside the jar, read with the `release` environment's
+`TAU_CHARACTER_TOKEN`; without the token the image carries no art and shows
+the glyph ([CHARACTER.md](CHARACTER.md#release-builds)).
 
 A release starts from a `v*` tag, which sets the version and gives the macOS
 and Windows jobs the signing secrets

@@ -2,10 +2,10 @@
 
 The character is Tau's figure beside your work: a few signed poses and the
 eyes that move over them, played by a small Swing player. Its art is not in
-this repository; a build without it shows the τ glyph in every place the
-character would stand.
+this repository; release builds bring it in from a private one, and a build
+without it shows the τ glyph in every place the character would stand.
 
-- **The art lives outside the app.** A pack of images is named at run time; without one, everything falls back to the τ glyph, and nothing else changes.
+- **The art lives outside the app.** A pack of images is found at run time, named, added by the owner, or bundled by a release build; without one, everything falls back to the τ glyph, and nothing else changes.
 - **Signed poses only.** Poses are crossfaded, never rotated or re-drawn; the eyes are their own layer, so they can look, squash, and blink.
 - **Motion reports a fact.** The figure changes because Tau's work did: a request arrives, the model thinks, a tool runs, another agent is asked, something waits on you.
 - **Few places, and never in some.** Chats, the sidebar status, first launch, greeting empty states, and About; never the Record, the Vault, the Constellation, Rooms, agent rows or profiles, refusals, or errors.
@@ -23,7 +23,9 @@ larger than 2048 px a side is refused from its header, before it is decoded.
 Tau reads the directory named by the system property `tau.character.dir`, or
 else the environment variable `TAU_CHARACTER_DIR`. With neither, it reads the
 pack in the data folder's `character/` directory (`~/.tau/character/` by
-default) when that holds a `character.json`. A pack that is named wins even
+default) when that holds a `character.json`, and else the pack bundled in a
+`character/` directory beside the jar Tau runs from, as an installed release
+carries it. A pack that is named wins even
 when it can't be read, so naming one is never silently overridden; a value
 that is no usable path (a quoted Windows path, say) names nothing, and the log
 says so once. With no pack, or with one that is missing, unreadable, refused,
@@ -45,8 +47,23 @@ property or the environment names a pack, that one stays in use and the
 dialog says that too. Uninstalling Tau leaves the data folder, and so the
 pack, where it is.
 
-Builds made from this repository carry no pack, and its tests run without one;
-they make stand-in shapes of their own where they need art.
+## Release builds
+
+The art is kept in the private repository `covia-ai/tau-character`, never in
+this public one. On a `v*` tag the Installers workflow checks it out with a
+read-only token, the `TAU_CHARACTER_TOKEN` secret of the `release`
+environment, and `packaging/package.sh image` lays it in the application image
+beside `tau.jar` (`TAU_CHARACTER_PACK` names the pack to it, and only
+`character.json` and its images are copied; the jar holds none of them). The installed
+app's `--self-test` decodes every pose of the pack it finds, and the
+end-to-end check requires that when the pack was bundled and the glyph when it
+was not ([ARCHITECTURE.md](ARCHITECTURE.md#packaging)). A run without the
+token, which is every run that isn't on a tag and every fork, builds and
+passes with the glyph; on a tag it warns. A pack the owner adds still wins
+over the bundled one.
+
+Every other build made from this repository carries no pack, and its tests
+run without one; they make stand-in shapes of their own where they need art.
 
 ## Beats and poses
 
