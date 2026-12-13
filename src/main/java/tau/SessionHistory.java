@@ -74,11 +74,18 @@ public final class SessionHistory {
 	 * this app (e.g. {@code "Discord · #general · quark"}), else null.
 	 * {@code waiting}: the venue holds it for the assistant's next turn, behind
 	 * one still running, and it is not yet in the conversation.
+	 * {@code claimed}: its origin is the sender's own {@code via} metadata,
+	 * not the venue's word, so the chat says where it says it came from.
 	 * {@code request}: it arrived as an agent request — a scheduled run, or a
 	 * task another principal sent — rather than as words typed to the agent.
 	 * An assistant message with empty text is a turn it ended without a reply.
 	 */
-	public record Message(String role, String text, String origin, boolean waiting, boolean request) implements Item {
+	public record Message(String role, String text, String origin, boolean waiting, boolean request, boolean claimed)
+		implements Item {
+		public Message(String role, String text, String origin, boolean waiting, boolean request) {
+			this(role, text, origin, waiting, request, false);
+		}
+
 		public Message(String role, String text) {
 			this(role, text, null);
 		}
@@ -371,7 +378,8 @@ public final class SessionHistory {
 			ACell envelope = (ACell) pending.get(i);
 			ACell raw = RT.getIn(envelope, "message");
 			String text = contentText(raw);
-			if (notBlank(text)) items.add(new Message(ROLE_USER, text, origin(raw, text), true, isRequest(envelope)));
+			if (notBlank(text)) items.add(new Message(ROLE_USER, text, origin(raw, text, isRequest(envelope)), true, isRequest(envelope),
+				claimed(raw, text, isRequest(envelope))));
 		}
 	}
 
@@ -438,7 +446,8 @@ public final class SessionHistory {
 		for (Item it : items) {
 			if (it instanceof Message m) {
 				String who = ROLE_USER.equals(m.role())
-					? (m.origin() != null ? m.origin() : "You") : APP_NAME;
+					? (m.origin() == null ? "You" : m.claimed() ? "Says it came from " + m.origin() : m.origin())
+					: APP_NAME;
 				String text = m.text().isBlank() ? "(no reply)" : m.text();
 				sb.append(who).append(": ").append(text).append("\n\n");
 			} else if (it instanceof Summary s) {
@@ -484,27 +493,61 @@ public final class SessionHistory {
 		return (text != null) ? text : str(RT.getIn(content, "task"));
 	}
 
+	/**
+	 * Whether the venue wrote this user turn itself (a task handed in, or the
+	 * turn its run loop composes), rather than carrying a chat message or a
+	 * post as sent: only such a turn's task line can name a token.
+	 */
+	private static boolean venueWritten(ACell turn) {
+		ACell source = RT.getIn(turn, Agent.K_SOURCE);
+		return Agent.SOURCE_REQUEST.equals(source) || Agent.SOURCE_TRANSITION.equals(source);
+	}
+
 	/** Whether a turn or pending envelope came in as an agent request, by the source the venue records on it. */
 	private static boolean isRequest(ACell turnOrEnvelope) {
 		return Agent.SOURCE_REQUEST.equals(RT.getIn(turnOrEnvelope, Agent.K_SOURCE));
 	}
 
 	/**
-	 * Where a message came from: its {@code via} metadata, else the access
-	 * token named on the venue's line for a task an outside tool handed in
+	 * Where a message came from: the access token named on the venue's line
+	 * for a task an outside tool handed in, else its {@code via} metadata
 	 * ("… via token (access token x/token/claude-code, …)"), so the chat can
 	 * say "via claude-code". Null when it was typed here.
 	 */
-	static String origin(ACell content, String text) {
-		String via = originOf(content);
-		if (via != null || text == null) return via;
-		java.util.regex.Matcher m = TOKEN_LINE.matcher(text);
-		return m.find() ? m.group(1) : null;
+	static String origin(ACell content, String text, boolean request) {
+		// Only a turn the venue wrote itself carries its task line; a chat
+		// message or a room post could open with a copy of one. That line is
+		// the venue's word, so it wins over via metadata the sender supplied.
+		if (request && text != null) {
+			java.util.regex.Matcher m = TOKEN_LINE.matcher(text);
+			if (m.lookingAt()) return m.group(1);
+		}
+		return originOf(content);
 	}
 
-	/** The token the venue names on a task's provenance line. */
-	private static final java.util.regex.Pattern TOKEN_LINE =
-		java.util.regex.Pattern.compile("access token x/token/([a-z0-9][a-z0-9-]{0,63})");
+	/** The channels Tau writes on a message itself: the owner speaking here, and an Inbox answer. */
+	static final java.util.Set<String> OWN_CHANNELS = java.util.Set.of("voice", "inbox");
+
+	/**
+	 * Whether {@link #origin} took its answer from via metadata a sender
+	 * supplied: anything but the venue's task line and Tau's own channels.
+	 * The venue does not mark which via its channel adapters wrote, so until
+	 * it does a channel's caption is what the message says of itself.
+	 */
+	static boolean claimed(ACell content, String text, boolean request) {
+		if (request && text != null && TOKEN_LINE.matcher(text).lookingAt()) return false;
+		if (originOf(content) == null) return false;
+		return !OWN_CHANNELS.contains(String.valueOf(str(RT.getIn(content, "via", "channel"))).toLowerCase(java.util.Locale.ROOT));
+	}
+
+	/**
+	 * The token the venue names on a task's provenance line: only the line the
+	 * venue writes first, and only inside its "(from: …)" part, never the
+	 * sender's own words after it, so a message cannot caption itself as a
+	 * token it merely names.
+	 */
+	private static final java.util.regex.Pattern TOKEN_LINE = java.util.regex.Pattern.compile(
+		"\\A\\[Tasks assigned to you\\]\\R- Task 0x[0-9a-f]+ \\(from: [^():\\r\\n]*\\(access token x/token/([a-z0-9][a-z0-9-]{0,63}),");
 
 	/**
 	 * Where a structured inbound message came from, from its {@code via}
@@ -632,7 +675,8 @@ public final class SessionHistory {
 					// where it came from.
 					ACell raw = RT.getIn(turn, "content");
 					String text = contentText(raw);
-					if (notBlank(text)) items.add(new Message(ROLE_USER, text, origin(raw, text), false, isRequest(turn)));
+					if (notBlank(text)) items.add(new Message(ROLE_USER, text, origin(raw, text, venueWritten(turn)), false,
+						isRequest(turn), claimed(raw, text, venueWritten(turn))));
 				}
 				case ROLE_ASSISTANT -> {
 					if (hasToolCalls(turn)) {

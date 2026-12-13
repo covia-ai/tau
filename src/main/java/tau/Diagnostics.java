@@ -69,6 +69,17 @@ public final class Diagnostics {
 	/** The report, redacted throughout. */
 	public static String report(String tauVersion, String coviaVersion, String venueUrl, Posture posture,
 			List<String> adapters, String logTail) {
+		return report(tauVersion, coviaVersion, venueUrl, posture, adapters, logTail, List.of());
+	}
+
+	/**
+	 * The report, redacted throughout, with every value in {@code stored} (the
+	 * owner's connection tokens) masked wherever it appears as well: a token
+	 * with no shape of its own, such as an older Vercel token, is masked by
+	 * being one the owner stored.
+	 */
+	public static String report(String tauVersion, String coviaVersion, String venueUrl, Posture posture,
+			List<String> adapters, String logTail, java.util.Collection<String> stored) {
 		StringBuilder sb = new StringBuilder();
 		sb.append(Tau.APP_NAME).append(" diagnostics\n\n");
 		sb.append("Version: ").append(tauVersion).append(" · Covia ").append(coviaVersion).append('\n');
@@ -82,7 +93,7 @@ public final class Diagnostics {
 		for (String a : adapters) sb.append("- ").append(a).append('\n');
 		sb.append("\nLog (last ").append(LOG_LINES).append(" lines)\n");
 		sb.append(logTail == null ? "(no log)" : logTail).append('\n');
-		return redact(sb.toString());
+		return redact(sb.toString(), stored);
 	}
 
 	private static final List<Pattern> SECRETS = List.of(
@@ -98,6 +109,24 @@ public final class Diagnostics {
 		Pattern.compile("(?i)\\b(passphrase|password|secret|api[_-]?key|token)\\b(\\s*[=:]\\s*|\\s+)\"?[^\\s\",}]{4,}"),
 		// Email addresses.
 		Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"));
+
+	/** The shortest stored value masked by matching it: shorter ones could be ordinary words. */
+	static final int STORED_MIN = 16;
+
+	/**
+	 * As {@link #redact(String)}, with every value in {@code stored} of at
+	 * least {@link #STORED_MIN} characters replaced first, wherever it appears.
+	 */
+	public static String redact(String text, java.util.Collection<String> stored) {
+		if (text == null) return "";
+		String out = text;
+		if (stored != null) {
+			for (String v : stored) {
+				if (v != null && v.strip().length() >= STORED_MIN) out = out.replace(v.strip(), tau.KeyShapes.MASK);
+			}
+		}
+		return redact(out);
+	}
 
 	/** {@code text} with every secret shape replaced: what may leave this computer in a bug report. */
 	public static String redact(String text) {

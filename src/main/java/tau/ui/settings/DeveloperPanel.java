@@ -70,6 +70,15 @@ public final class DeveloperPanel extends SettingsPage {
 		/** Shows what the model receives for the chat on screen (the Context tab's raw view). */
 		void showRawContext();
 
+		/**
+		 * The owner's connection tokens, opened in memory for masking only: the
+		 * report masks each wherever it appears, so a token with no shape of its
+		 * own never leaves in it. Empty when none or while locked.
+		 */
+		default List<String> storedTokens() {
+			return List.of();
+		}
+
 		/** Whether the menu bar shows the Developer menu. */
 		default boolean developerMenu() {
 			return false;
@@ -103,7 +112,7 @@ public final class DeveloperPanel extends SettingsPage {
 		group("Menu");
 		javax.swing.JCheckBox menu = new javax.swing.JCheckBox("Show the Developer menu in the menu bar", host.developerMenu());
 		menu.addActionListener(e -> host.setDeveloperMenu(menu.isSelected()));
-		addField("Developer menu", "Raw context, the dashboard, files, logs and addresses; always in the command palette", menu);
+		addField("Developer menu", "Raw context, the dashboard, files, logs, and addresses; always in the command palette", menu);
 
 		group("Venue");
 		addValueRow("Status", "Where the venue answers, and what it is bound to", venue);
@@ -210,7 +219,7 @@ public final class DeveloperPanel extends SettingsPage {
 	String diagnostics() {
 		String logTail = Diagnostics.tail(host.logFile(), Diagnostics.LOG_LINES);
 		return Diagnostics.report(host.tauVersion(), host.coviaVersion(), host.venueUrl(), host.posture(), host.adapters(),
-			logTail);
+			logTail, host.storedTokens());
 	}
 
 	private void copyDiagnostics(JButton from) {

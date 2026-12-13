@@ -34,6 +34,8 @@ public class SelectableText extends JTextArea {
 	private boolean mono;
 	private float sizeDelta;
 	private int wrapWidth;
+	/** While above zero, the preferred height is held to this many lines ({@link ClampedText}). */
+	private int clampLines;
 	private boolean built;
 
 	public SelectableText(String text) {
@@ -166,9 +168,45 @@ public class SelectableText extends JTextArea {
 
 	@Override
 	public Dimension getPreferredSize() {
-		if (wrapWidth <= 0) return super.getPreferredSize();
-		setSize(wrapWidth, Short.MAX_VALUE);
-		return new Dimension(wrapWidth, super.getPreferredSize().height);
+		Dimension d;
+		if (wrapWidth <= 0) {
+			d = super.getPreferredSize();
+		} else {
+			setSize(wrapWidth, Short.MAX_VALUE);
+			d = new Dimension(wrapWidth, super.getPreferredSize().height);
+		}
+		return (clampLines > 0) ? new Dimension(d.width, Math.min(d.height, linesHeight(clampLines))) : d;
+	}
+
+	@Override
+	public Dimension getMinimumSize() {
+		Dimension d = super.getMinimumSize();
+		return (clampLines > 0) ? new Dimension(d.width, Math.min(d.height, linesHeight(clampLines))) : d;
+	}
+
+	/** Holds the preferred height to {@code lines} lines, or lets it go with 0 ({@link ClampedText}). */
+	SelectableText clampLines(int lines) {
+		if (lines != clampLines) {
+			clampLines = Math.max(0, lines);
+			revalidate();
+		}
+		return this;
+	}
+
+	/** The height of {@code n} lines in this text's face, with its insets. */
+	int linesHeight(int n) {
+		java.awt.Insets in = getInsets();
+		return n * getFontMetrics(getFont()).getHeight() + in.top + in.bottom;
+	}
+
+	/** The height the whole text needs at its current width; 0 before it has one. */
+	int fullHeight() {
+		int w = getWidth();
+		if (w <= 0) return 0;
+		java.awt.Insets in = getInsets();
+		javax.swing.text.View root = getUI().getRootView(this);
+		root.setSize(Math.max(1, w - in.left - in.right), Integer.MAX_VALUE);
+		return (int) Math.ceil(root.getPreferredSpan(javax.swing.text.View.Y_AXIS)) + in.top + in.bottom;
 	}
 
 	@Override

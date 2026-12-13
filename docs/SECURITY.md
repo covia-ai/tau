@@ -140,9 +140,11 @@ The data home is the directory holding `config.json`, by default
 | `unlock.passphrase` | **plaintext**, after explicit opt-in | Anyone who reads it can unlock the vault. Exclude from ordinary backups; cleared on recovery |
 | `tool-token.json` | **plaintext** user bearer token, after explicit opt-in | Anyone who reads it can act as the user until it expires (a day at most). Not needed for recovery; removed on quit and on recovery |
 | `operator-token.json` | **plaintext** venue operator bearer token, after explicit opt-in | Anyone who reads it can act as the venue itself until it expires (a day at most): its users, adapters and secrets, and relaunching Tau into any jar. Not needed for recovery; removed on quit and on recovery |
-| `config.json`, `prefs.properties`, `file-roots.json` | plaintext, no secrets; folder overrides include local paths and access choices | Back up when customised |
+| `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json` | plaintext, no secrets; folder overrides include local paths and access choices; trusted sites are the owner's changes to `trustedSites` | Back up when customised; a snapshot copies them all ([Backups](#backups)) |
+| `backups/` | copies of `venue.etch`, `identity.enc`, `vault.salt`, `config.json`, `prefs.properties`, `file-roots.json` and `trusted-sites.json`; the store and envelope stay encrypted, the settings files plain | The last five snapshots ([Backups](#backups)); a copy of the store is as sensitive as the store |
 | `skills/`, `files/`, `code/` | plaintext, the owner's own | Outside the encrypted store; back up if they matter. Review third-party skill instructions and the tools they expose; `code/tau` is a checkout Claude Code works in without asking (auto mode), as your OS user ([CONFIGURATION.md](CONFIGURATION.md#claude-code)) |
 | `logs/` | plaintext, rotated | Not needed; may contain operational detail |
+| `run/` | a copy of the jar a relaunch started from another build | Not needed; it is code that runs as the OS user ([LAUNCH.md](LAUNCH.md#relaunch)) |
 | `cache/speech/` | public downloads, each pinned by SHA-256: the speech model and sherpa-onnx's native libraries, which load into the process | Not needed; fetched again only once the owner agrees ([CONFIGURATION.md](CONFIGURATION.md#voice-typing)) |
 
 Sensitive files are set to mode `0600` where the filesystem supports it; on
@@ -157,10 +159,17 @@ legacy mode.
 folder: before a new build first opens the store (when any schema upgrade
 runs, with the store still closed; a build is known by its version and when
 it was built, recorded in `last-build`), and when the owner chooses *Back up now* (*Settings → General → Data store*). A
-snapshot holds `venue.etch`, `identity.enc`, `vault.salt` and the plain
-settings files. It never holds `unlock.passphrase`, `tool-token.json`,
+snapshot holds `venue.etch`, `identity.enc`, `vault.salt`, `config.json`,
+`prefs.properties`, `file-roots.json` and `trusted-sites.json`
+(`Backups.FILES`). It never holds `unlock.passphrase`, `tool-token.json`,
 `operator-token.json` or `keys.enc`, so opening a snapshot takes the
-passphrase or the recovery phrase, as the store itself does. The last five are
+passphrase or the recovery phrase, as the store itself does. A snapshot's
+`identity.enc` stays under the passphrase it was taken with: after recovery
+sets a new one, an older snapshot still opens with the old passphrase, so
+delete the snapshots if the old one may be known to someone else: *Delete
+backups…* beside *Back up now* removes them all, after asking. Snapshot
+folders and files are the owner's alone (`rwx------`, `rw-------`) where the
+filesystem has POSIX permissions. The last five are
 kept. `skills/`, `files/` and `code/` are outside the store and outside
 snapshots; back them up separately if they matter.
 
@@ -295,6 +304,11 @@ as a venue-verified `From` label for the model. The route names authenticated
 principals and handovers through tokens, channels, agents and sudo. A token
 identifies its issuer, not the person holding it. A copied label in message
 text cannot replace the recorded route. Unreadable routes are marked unknown.
+In the chat, a message an outside tool sent through a named token shows *via*
+that token's name. Tau reads the name only from the line the venue writes at
+the head of a task, on a turn the venue wrote itself, never from the words
+sent with it
+([CONFIGURATION.md](CONFIGURATION.md#reaching-the-venue-from-other-tools)).
 
 **A signed owner login does not identify an external tool.** An MCP request
 using one, including Tau's optional local-tool login, has the same `auth`
@@ -350,20 +364,42 @@ It reads public web pages and searches through Tau, holding no key for either
 [CONNECTIONS.md](CONNECTIONS.md#web-search)): once a chat
 has used the owner's private data, Tau asks before it opens a new site, a
 long or encoded address, or sends a search, and a run with nobody there is
-refused with an Inbox note ([SKILLS.md](SKILLS.md#reading-the-web)).
+refused with an Inbox note ([SKILLS.md](SKILLS.md#reading-the-web)). The
+trusted sites that never ask are changed only by the owner, on the Web
+reading tab, each change a recorded job no agent can make
+([CONNECTIONS.md](CONNECTIONS.md#web-reading)). A site the chat may open
+that is not trusted asks again before an address that would take what the
+chat has sent it past 2,000 characters, counted from when it turned private
+or the site was last allowed for the chat, showing the running total; the
+allowance ends with the chat or a restart.
 A prompt-injected assistant can still misuse a connected platform within what
 its token allows, so pick read-only tokens. Its model's key is used for each
 turn by the agent loop, not by the assistant's tools, so it needs no grant.
 It cannot sign with a stored seed (Njord signs, from his own treasury) or set
 up a Discord or Telegram bot (the owner does); a bot's token is used as its
-owner. A platform can't be connected while the assistant is Unrestricted, and
-tokens stored before then stay usable by it, unbound, until it is switched to
-the scoped set. It cannot widen its own caps,
+owner. An Unrestricted agent could send any stored key or connected
+account's token anywhere, which no grant can carve out, so nothing is
+connected while any of the owner's agents is Unrestricted, and no agent is
+made Unrestricted while anything is connected
+([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)); an older
+install's Unrestricted assistant can still use tokens stored before then,
+unbound, until it is switched to the scoped set. It cannot widen its own caps,
 take its own gates off, or make an agent with more than it holds; it can still
 ask an Unrestricted agent of the owner's, or a god, to do what it may not, and
 that agent acts under its own caps. An older install's assistant keeps Unrestricted until the owner chooses
 *Use the scoped set* on its page; *Make it Unrestricted* there is labelled
 with what it gives up. The gods keep their own caps.
+
+A god's bridge, run as one of the venue's users through Covia's `user:sudo`
+([GODS.md](GODS.md#the-bridges)), reaches only a user this venue has
+registered and not deleted, so sudo never brings a principal into being. Odin adds a user
+(`user/create`) or issues a grant over the venue's resources (`ucan/issue`) only once
+the owner approves that call in the Inbox. The approval card shows every field
+Covia reads for the call (`did` or `username` for a user; `aud`, `att` and
+`exp` for a grant), naming a user of this venue by name and any other DID in
+full, and the bridge refuses any other field before it raises the card
+(`OwnerApproval`): a sign-in key never rides along with a new user, and a
+grant never passes on proofs ([ODIN.md](ODIN.md#how-he-judges)).
 
 Covia's `test` adapter is off in a real install, and on only while the owner's
 model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
@@ -391,20 +427,34 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   address, with no redirects, and only the outcome is kept
   ([CONNECTIONS.md](CONNECTIONS.md#testing)).
 
-- A browser sign-in ([CONNECTIONS.md](CONNECTIONS.md#signing-in)) keeps
-  two things in the owner's encrypted venue secret store, written through
-  the store directly and not through an operation. The access token goes in
-  the server's bearer secret (`MCP_<NAME>`), which Tau's own MCP servers
-  operations read as the owner, sending it only to the address the owner's
-  record holds; no agent is granted it or that address. Everything else (the
-  refresh token, the client secret, the sign-in, token and revocation
-  addresses, and the scopes) is sealed together in `OAUTH_<ID>`, which no
-  agent is granted and which an agent can't point elsewhere. A renewed refresh token is saved before the new
+- An MCP server's token, pasted or from a browser sign-in
+  ([CONNECTIONS.md](CONNECTIONS.md#signing-in)), is kept sealed in Tau's own
+  `McpServersAdapter` state under a key derived for it alone
+  (`SecretStore.sealingKeys` with `tau/mcp-servers/tokens/v1`), written and
+  read directly and never through an operation. It is not in the owner's
+  secret store, so no `secret/use`, Unrestricted included, can name it: the
+  owner's tool switches hold for every agent. The access token is kept as the
+  server's `MCP_<NAME>`, which Tau's own MCP servers operations read,
+  sending it only to the address the owner's record holds. Everything else
+  of a sign-in (the refresh token, the client secret, the sign-in, token and
+  revocation addresses, and the scopes) is sealed together as `OAUTH_<ID>`
+  beside it. An older install's tokens move there from the owner's store when
+  it next opens. A sign-in moved that way needs signing in again, since an
+  agent could have written its addresses there. A renewed refresh token is saved before the new
   access token. Tokens never appear in logs, job records or diagnostics;
   `KeyShapes` masks Google's client secret, access token and refresh token
-  shapes. The listener for the browser's answer binds only `127.0.0.1`,
+  shapes, and Vercel's prefixed tokens (`vcp_`, `vci_`, `vca_`, `vcr_`,
+  `vck_`). An older Vercel token is 24 letters and digits with nothing of its
+  own, like many ordinary ids, so *Copy diagnostics* masks it, and every
+  other connection token, by matching the values the owner stored for the
+  catalogue's platforms and the MCP servers' sealed tokens, not by shape. The listener for the browser's answer binds only `127.0.0.1`,
   takes one answer with the right state and Host, and closes. *Sign out*
   revokes at the provider and deletes both.
+
+- Where Tau itself sends one of the owner's secrets (its MCP servers
+  operations and their Test, web search through the owner's provider,
+  Moltbook), it removes that secret from the reply before an agent sees it
+  (`SecretEchoes`).
 
 - Passphrase and temporary seed arrays are cleared on the paths that expose
   them, best-effort. Java strings, UI components, the clipboard, provider SDKs
@@ -449,6 +499,12 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
 - Capabilities constrain venue operations, not native code. Odin can load
   modules and relaunch into another jar; Claude Code runs as the OS user.
   Those paths can reach data and keys outside venue capability checks.
+- Web reading bounds a slow leak to a site a chat was allowed, and makes it
+  visible; it does not stop one. A chat that has used private data can still
+  send up to 2,000 characters in addresses to each site it was allowed before
+  Tau asks again, and an address can carry data in ways no check of its shape
+  will catch. The running total for each site shows on the approval card and
+  under *Sites allowed in chats*.
 - External-message caution is prompt policy. Route-specific delegated
   authority is proposed in [TRUST.md](TRUST.md), not enforced today.
 - Separating the signing seed from the store key, and transactional rekey, are

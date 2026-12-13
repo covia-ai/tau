@@ -101,7 +101,14 @@ public final class AgentSetup {
 					"trusted", CVMBool.FALSE,
 					"input", Maps.of("path", ChatSession.MEMORY_PATH),
 					"label", "Your private memory of the user, empty until you record something — edit with path "
-						+ ChatSession.MEMORY_PATH)),
+						+ ChatSession.MEMORY_PATH),
+				// The owner's MCP servers by name and address, run again before every
+				// turn, so the agent knows them without the owner naming one. Nothing a
+				// server says about itself is in it, and it reads no owner data.
+				Maps.of(
+					"op", tau.connections.McpServersAdapter.LIST_OP,
+					"trusted", CVMBool.FALSE,
+					"label", "The MCP servers the owner has connected for you")),
 			// No Tau skill is pinned by default. The one app-owned load is a
 			// read-only context operation; owner pins are preserved and shipped skills
 			// are selected from their descriptions on demand.

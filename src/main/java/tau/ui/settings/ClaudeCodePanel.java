@@ -95,7 +95,7 @@ public final class ClaudeCodePanel extends SettingsPage {
 			"A job stops once it has used this much, as Claude Code estimates it in US dollars. On a Claude plan nothing extra is charged: it limits how much of your plan one job can use.",
 			cap);
 		addField("Folder", "Jobs work in this folder. Claude Code's own checks judge anything outside it.", folder);
-		addValueRow("Commands", "Building, testing, editing files and git in that folder run without asking.",
+		addValueRow("Commands", "Building, testing, editing files, and git in that folder run without asking.",
 			Labels.text("Allowed"));
 		github.setOpaque(false);
 		github.addActionListener(e -> {
@@ -114,12 +114,12 @@ public final class ClaudeCodePanel extends SettingsPage {
 		addField("Internet", "Web search and package installs. Most builds need this to download what a project depends on.",
 			internet);
 		addValueRow("Your accounts in Claude Code",
-			"Jobs can't use Gmail, Slack or any other account you've signed in to in Claude Code.", Labels.text("All off"));
+			"Jobs can't use Gmail, Slack, or any other account you've signed in to in Claude Code.", Labels.text("All off"));
 		addValueRow("Environment variables",
 			"Jobs see the environment " + APP_NAME + " started with, including any keys set in your shell.",
 			Labels.muted("Can't limit this yet"));
 		addValueRow("Claude Code's own settings",
-			"Your Claude Code settings, hooks and plugins load as usual, and hooks can run commands.",
+			"Your Claude Code settings, hooks, and plugins load as usual, and hooks can run commands.",
 			Labels.muted("Can't limit this yet"));
 		endGroup();
 
@@ -172,12 +172,12 @@ public final class ClaudeCodePanel extends SettingsPage {
 			"",
 			"• Your Claude account: the one Claude Code is signed in with. Spending limit: " + capLabel(choices.budgetUsd()) + ".",
 			"• One folder: " + folder + ".",
-			"• Commands without asking: building, testing, editing files and git.",
+			"• Commands without asking: building, testing, editing files, and git.",
 			"• Your GitHub sign-in: " + (choices.github() ? "on (it can push and open pull requests as you)." : "off."),
 			"• Internet: " + (choices.internet() ? "on (web search and package installs)." : "off."),
-			"• Your accounts in Claude Code (Gmail, Slack and others): all off.",
+			"• Your accounts in Claude Code (Gmail, Slack, and others): all off.",
 			"• Your environment variables, including keys set in your shell: " + APP_NAME + " can't limit this yet.",
-			"• Claude Code's own settings, hooks and plugins: " + APP_NAME + " can't limit this yet.",
+			"• Claude Code's own settings, hooks, and plugins: " + APP_NAME + " can't limit this yet.",
 			"",
 			"You can change these any time in Settings, Connections, Claude Code.");
 		return Dialogs.choose(parent, "What Claude Code can use", message, "Turn on coding jobs", "Not now");

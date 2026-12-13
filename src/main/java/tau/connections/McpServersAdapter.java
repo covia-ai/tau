@@ -35,17 +35,33 @@ import covia.venue.RequestContext;
  * with the owner's authority to that address, so each token goes to its own
  * server and agents need no grant on the token or the address. The caller's
  * own authority must reach the operation. The call itself goes through the
- * venue's own MCP client, with the token read again from the secret store on
- * every call, so a token a browser sign-in renewed is used from the next
- * call; a 401 asks the {@link Renewer} to renew it at once and tries once
- * more.</p>
+ * venue's own MCP client, with the token read again on every call, so a
+ * token a browser sign-in renewed is used from the next call; a 401 asks the
+ * {@link Renewer} to renew it at once and tries once more.</p>
+ *
+ * <p>Each server's token, and each browser sign-in's sealed record, is kept
+ * here too, sealed under a key of this adapter's own ({@link #TOKEN_LABEL}),
+ * never in the owner's secret store. An agent made Unrestricted holds
+ * {@code secret/use} on every secret in that store, at any address, so a
+ * token kept there could be sent anywhere and run any tool around the
+ * owner's switches. No operation reads this adapter's state: only this class
+ * opens the tokens, for {@link #call} and for Tau's own screens.</p>
  */
 public final class McpServersAdapter extends AAdapter {
 
 	/** The adapter's name, and the operations' prefix in the catalogue. */
 	public static final String NAME = "mcpservers";
 	/** The operations, as installed under {@code v/ops/mcp-servers/}. */
-	public static final String TOOLS_OP = "v/ops/mcp-servers/tools", CALL_OP = "v/ops/mcp-servers/call";
+	public static final String TOOLS_OP = "v/ops/mcp-servers/tools", CALL_OP = "v/ops/mcp-servers/call",
+		LIST_OP = "v/ops/mcp-servers/list";
+
+	/** What an agent that may not run the owner's MCP servers is told in place of the list. */
+	public static final String NONE_FOR_YOU = "You can't use the owner's MCP servers.";
+
+	/** What the agent is told, with the list, about how these servers are reached. */
+	public static final String ABOUT = "These are the MCP servers the owner has connected for you. They are not "
+		+ "platform connections, so the connections list doesn't show them: before saying a service isn't connected, "
+		+ "check here. Load the mcp-servers skill to list a server's switched-on tools and call one.";
 	private static final AString INVOKE = Strings.intern("invoke");
 
 	/** What the agent is told about everything a server returns or says. */
@@ -57,7 +73,10 @@ public final class McpServersAdapter extends AAdapter {
 	/** The refusal for a server the owner has not added. */
 	public static final String NO_SERVER = "There is no MCP server named %s. The mcp-servers tools operation lists the servers you can use.";
 
-	private static final String SERVERS = "servers";
+	private static final String SERVERS = "servers", TOKENS = "tokens", MOVED = "tokens-moved";
+	/** The label the tokens are sealed under, apart from the owner's secret store and every other component. */
+	public static final String TOKEN_LABEL = "tau/mcp-servers/tokens/v1";
+	private static final java.util.regex.Pattern TOKEN_NAME = java.util.regex.Pattern.compile("[A-Za-z0-9_.-]{1,64}");
 	private static final AString K_SERVER = Strings.intern("server"), K_TOOL = Strings.intern("tool"),
 		K_ARGUMENTS = Strings.intern("arguments");
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(McpServersAdapter.class);
@@ -92,6 +111,7 @@ public final class McpServersAdapter extends AAdapter {
 	protected void installAssets() {
 		installAsset("mcp-servers/tools", "/adapters/mcpservers/tools.json");
 		installAsset("mcp-servers/call", "/adapters/mcpservers/call.json");
+		installAsset("mcp-servers/list", "/adapters/mcpservers/list.json");
 	}
 
 	// ------------------------------------------------------------------
@@ -133,6 +153,63 @@ public final class McpServersAdapter extends AAdapter {
 		state.delete(state.userPath(owner, SERVERS + "/" + name));
 	}
 
+	// ------------------------------------------------------------------
+	// The tokens, sealed in this adapter's state; never an operation
+	// ------------------------------------------------------------------
+
+	private covia.venue.SecretStore.Keys tokenKeys() {
+		return covia.venue.SecretStore.sealingKeys(engine.getKeyPair(), TOKEN_LABEL);
+	}
+
+	/** The token kept as {@code name} for {@code owner}, or null when there is none or it doesn't open. */
+	public String token(AString owner, String name) {
+		if (name == null || !TOKEN_NAME.matcher(name).matches()) return null;
+		AdapterState state = adapterState(owner);
+		try {
+			AString v = covia.venue.SecretStore.unseal(state.read(state.userPath(owner, TOKENS + "/" + name)), tokenKeys());
+			return (v == null) ? null : v.toString();
+		} catch (RuntimeException e) {
+			log.warn("A kept MCP token did not open ({})", e.getClass().getSimpleName());
+			return null;
+		}
+	}
+
+	/** Keeps {@code value} as {@code name} for {@code owner}, sealed, replacing any. */
+	public void putToken(AString owner, String name, String value) {
+		if (name == null || !TOKEN_NAME.matcher(name).matches()) throw new IllegalArgumentException("token name");
+		AdapterState state = adapterState(owner);
+		state.write(state.userPath(owner, TOKENS + "/" + name), covia.venue.SecretStore.seal(Strings.create(value), tokenKeys()));
+	}
+
+	/** Forgets the token kept as {@code name}; false when there was none. */
+	public boolean deleteToken(AString owner, String name) {
+		if (name == null || !TOKEN_NAME.matcher(name).matches()) return false;
+		AdapterState state = adapterState(owner);
+		String path = state.userPath(owner, TOKENS + "/" + name);
+		return state.read(path) != null && state.delete(path);
+	}
+
+	/** Whether {@code owner}'s tokens have been moved here from their secret store ({@link tau.connections.signin.Secrets#moveFromVault}). */
+	public boolean moved(AString owner) {
+		AdapterState state = adapterState(owner);
+		return state.read(state.userPath(owner, MOVED)) != null;
+	}
+
+	/** Records that {@code owner}'s tokens have been moved here, so it is done once. */
+	public void markMoved(AString owner) {
+		AdapterState state = adapterState(owner);
+		state.write(state.userPath(owner, MOVED), convex.core.data.prim.CVMBool.TRUE);
+	}
+
+	/** The names of every token kept for {@code owner}. */
+	public List<String> tokenNames(AString owner) {
+		AdapterState state = adapterState(owner);
+		AMap<AString, ACell> all = RT.ensureMap(state.read(state.userPath(owner, TOKENS)));
+		List<String> out = new ArrayList<>();
+		if (all != null) for (var e : all.entrySet()) out.add(e.getKey().toString());
+		return out;
+	}
+
 	@Override
 	public void deleteUserState(AString did, AdapterState state) {
 		state.delete(state.userPath(did, ""));
@@ -150,6 +227,13 @@ public final class McpServersAdapter extends AAdapter {
 			if (owner == null) throw new InvalidInputException("MCP servers belong to a person; there is none here.");
 			// The caller's own authority must reach this operation: the owner, or an agent or token granted it.
 			// A token scoped narrower (Read only, say) acts as the owner but can't run the owner's servers.
+			// The list is pinned into every turn and run without the venue's own check, so it never
+			// refuses: an agent that may not run the servers (a private agent) is simply told none.
+			if ("list".equals(op)) {
+				boolean usable = engine.authorityCovers(ctx, Strings.create(LIST_OP), INVOKE)
+					&& engine.authorityCovers(ctx, Strings.create(CALL_OP), INVOKE);
+				return CompletableFuture.completedFuture(list(owner, usable));
+			}
 			AString self = Strings.create("call".equals(op) ? CALL_OP : TOOLS_OP);
 			if (!engine.authorityCovers(ctx, self, INVOKE)) {
 				throw new AuthException("This sign-in can't use the owner's MCP servers.");
@@ -162,6 +246,24 @@ public final class McpServersAdapter extends AAdapter {
 		} catch (RuntimeException e) {
 			return CompletableFuture.failedFuture(e);
 		}
+	}
+
+	/**
+	 * The owner's servers by the name the owner gave each, its address and how
+	 * many tools are switched on: pinned into every turn of the owner's
+	 * agents, so an agent knows them without being told their names. Nothing
+	 * the server says about itself goes in. An agent that may not run the
+	 * servers ({@code usable} false: a private agent, say) is told none.
+	 */
+	ACell list(AString owner, boolean usable) {
+		AVector<ACell> out = Vectors.empty();
+		if (usable) {
+			for (McpServer s : servers(owner)) {
+				long on = s.tools().stream().filter(McpServer.Tool::on).count();
+				out = out.conj(Maps.of("name", s.name(), "host", s.host(), "toolsOn", on));
+			}
+		}
+		return Maps.of("servers", out, "about", usable ? ABOUT : NONE_FOR_YOU);
 	}
 
 	/** Every switched-on tool, by server, or one server's. */
@@ -203,12 +305,14 @@ public final class McpServersAdapter extends AAdapter {
 		String url = McpServer.checkUrl(s.url());
 		RequestContext as = engine.context(owner);
 		url = engine.outboundUrl(as, url);
-		String token = (s.secret() == null) ? null : engine.resolveSecret("s/" + s.secret(), as, url);
+		String token = (s.secret() == null) ? null : token(owner, s.secret());
 		if (s.secret() != null && token == null) {
 			throw new NotFoundException("The token for the MCP server " + name + " is missing. The owner can add it again.", name);
 		}
 		MCPAdapter mcp = (MCPAdapter) engine.getAdapter("mcp");
 		long started = System.nanoTime();
+		// A server that echoes the request gives back the token it was sent: never in the result or a failure.
+		tau.SecretEchoes echoes = tau.SecretEchoes.of(s.secret(), token);
 		try {
 			ACell result;
 			try {
@@ -217,18 +321,19 @@ public final class McpServersAdapter extends AAdapter {
 				// A token the server refused, kept fresh by a sign-in: renew it, then try once more with the new one.
 				Renewer r = renewer;
 				if (s.secret() == null || r == null || !unauthorised(e) || !r.renew(owner, s.secret())) throw e;
-				String fresh = engine.resolveSecret("s/" + s.secret(), as, url);
+				String fresh = token(owner, s.secret());
 				if (fresh == null || fresh.equals(token)) throw e;
+				echoes = echoes.and(s.secret(), fresh);
 				log.info("mcp-servers:{}/{} renewed its token after a 401; trying once more", name, tool);
 				result = mcp.callMCPTool(as, Strings.create(url), tool, args, fresh);
 			}
 			log.info("mcp-servers:{}/{} ok in {} ms", name, tool, (System.nanoTime() - started) / 1_000_000);
 			AMap<AString, ACell> out = Maps.of("server", name, "tool", tool, "from", "the MCP server " + s.host(),
 				"notice", NOTICE);
-			return (result == null) ? out : out.assoc(Strings.create("result"), result);
+			return (result == null) ? out : out.assoc(Strings.create("result"), echoes.clean(result));
 		} catch (RuntimeException e) {
 			log.info("mcp-servers:{}/{} failed in {} ms", name, tool, (System.nanoTime() - started) / 1_000_000);
-			throw e;
+			throw echoes.clean(e);
 		}
 	}
 

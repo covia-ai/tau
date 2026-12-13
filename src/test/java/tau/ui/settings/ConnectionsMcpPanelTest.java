@@ -58,6 +58,34 @@ class ConnectionsMcpPanelTest {
 	private CompletableFuture<SignedInServers.Added> signedIn = new CompletableFuture<>();
 	private java.util.function.Consumer<SignIn.Progress> progress;
 	private boolean canAgain = true;
+	/** The browser sign-in each connect hands back, so a test can see it cancelled. */
+	private volatile SignIn.Attempt attempt;
+	/** When set, a Test fails with an exception, as a broken app call would. */
+	private volatile boolean testThrows;
+	/** When set, a Test waits on it; {@link #testStarted} counts down as one starts. */
+	private volatile java.util.concurrent.CountDownLatch testGate;
+	private final java.util.concurrent.CountDownLatch testStarted = new java.util.concurrent.CountDownLatch(1);
+	/** When set, a switch's write waits on it before saving; {@link #switchStarted} counts down as one starts. */
+	private volatile java.util.concurrent.CountDownLatch switchGate;
+	private final java.util.concurrent.CountDownLatch switchStarted = new java.util.concurrent.CountDownLatch(1);
+	/** When set, reading the servers takes its snapshot, counts {@link #readTaken} down, then waits on it. */
+	private volatile java.util.concurrent.CountDownLatch readGate;
+	private final java.util.concurrent.CountDownLatch readTaken = new java.util.concurrent.CountDownLatch(1);
+	/** When set, the move to the safer permissions waits on it; {@link #saferStarted} counts down as it starts. */
+	private volatile java.util.concurrent.CountDownLatch saferGate;
+	private final java.util.concurrent.CountDownLatch saferStarted = new java.util.concurrent.CountDownLatch(1);
+	private final java.util.concurrent.atomic.AtomicInteger safer = new java.util.concurrent.atomic.AtomicInteger();
+	/** When set, the move to the safer permissions is refused: the assistant stays Unrestricted. */
+	private volatile boolean saferRefused;
+
+	private static void hold(java.util.concurrent.CountDownLatch gate) {
+		if (gate == null) return;
+		try {
+			gate.await(5, TimeUnit.SECONDS);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+	}
 
 	private static McpServer.Tool tool(String name, Boolean ro, Boolean destructive, String description) {
 		return new McpServer.Tool(name, null, description, ro, destructive,
@@ -75,7 +103,15 @@ class ConnectionsMcpPanelTest {
 	}
 
 	private final ConnectionsMcpPanel.Host host = new ConnectionsMcpPanel.Host() {
-		public List<McpServer> servers() { return List.copyOf(servers.values()); }
+		public List<McpServer> servers() {
+			List<McpServer> read = List.copyOf(servers.values());
+			java.util.concurrent.CountDownLatch gate = readGate;
+			if (gate != null) {
+				readTaken.countDown();
+				hold(gate);
+			}
+			return read;
+		}
 		public String problem(String label, String url) { return null; }
 		public McpServers.Outcome add(String label, String url, String token) {
 			calls.add("add " + label + " " + url + " " + (token != null));
@@ -88,10 +124,22 @@ class ConnectionsMcpPanelTest {
 		}
 		public McpServers.Outcome test(String name) {
 			calls.add("test " + name);
+			if (testThrows) throw new IllegalStateException("the app broke");
+			testStarted.countDown();
+			java.util.concurrent.CountDownLatch gate = testGate;
+			if (gate != null) {
+				try {
+					gate.await(5, TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}
 			return new McpServers.Outcome(servers.get(name), answer, null);
 		}
 		public McpServer setTool(String name, String tool, boolean on) {
 			calls.add("switch " + name + " " + tool + " " + on);
+			switchStarted.countDown();
+			hold(switchGate);
 			McpServer s = servers.get(name).switched(tool, on);
 			servers.put(name, s);
 			return s;
@@ -104,11 +152,17 @@ class ConnectionsMcpPanelTest {
 			return servers.remove(name) != null;
 		}
 		public boolean assistantUnrestricted() { return unrestricted; }
+		public void useSaferPermissions() {
+			safer.incrementAndGet();
+			saferStarted.countDown();
+			hold(saferGate);
+			if (!saferRefused) unrestricted = false;
+		}
 		public List<SignIn.Status> signIns() { return List.copyOf(signIns); }
 		public SignedInServers.Connecting connect(Providers.Provider p, java.util.function.Consumer<SignIn.Progress> pr) {
 			calls.add("connect " + p.id());
 			progress = pr;
-			return new SignedInServers.Connecting(null, signedIn);
+			return new SignedInServers.Connecting(attempt, signedIn);
 		}
 		public SignedInServers.Connecting again(String id, java.util.function.Consumer<SignIn.Progress> pr) {
 			calls.add("again " + id);
@@ -231,7 +285,7 @@ class ConnectionsMcpPanelTest {
 		ConnectionsMcpPanel panel = loaded();
 		JComponent again = find(panel, "Sign in again");
 		assertNotNull(again);
-		((javax.swing.AbstractButton) again).doClick();
+		((javax.swing.AbstractButton) again).doClick(0);
 		await(panel.work());
 		assertTrue(calls.contains("again linear"), String.valueOf(calls));
 	}
@@ -256,7 +310,10 @@ class ConnectionsMcpPanelTest {
 		String text = panel.allText();
 		assertTrue(text.contains("1 of 2 tools on"), text);
 		assertTrue(text.contains(ConnectionsMcpPanel.FROM_SERVER));
-		assertTrue(text.contains("Changes things") && text.contains("Reads"));
+		assertTrue(text.contains(ConnectionsMcpPanel.CAN_CHANGE) && text.contains(ConnectionsMcpPanel.ONLY_READS), text);
+		assertEquals("Update page", ConnectionsMcpPanel.plainToolName("notion-update-page", "Notion"));
+		assertEquals("List issues", ConnectionsMcpPanel.plainToolName("list_issues", "Stub"));
+		assertEquals("Search the docs", ConnectionsMcpPanel.plainToolName("Search the docs", "Stub"), "a server's title is kept");
 
 		await(panel.setSwitch("stub", "delete_repo", true));
 		settle(panel);
@@ -301,7 +358,7 @@ class ConnectionsMcpPanelTest {
 		panel.confirmRemove = (p, s) -> false;
 		JComponent remove = find(panel, "Remove…");
 		assertNotNull(remove);
-		((javax.swing.AbstractButton) remove).doClick();
+		((javax.swing.AbstractButton) remove).doClick(0);
 		await(panel.work());
 		assertTrue(servers.containsKey("stub"), "not without the warning");
 		await(panel.removeNow("stub"));
@@ -354,6 +411,164 @@ class ConnectionsMcpPanelTest {
 		assertNotNull(panel.problem(new ConnectionsMcpPanel.AddRequest("Plain", "http://mcp.example.org/mcp", null)));
 		assertNull(panel.problem(new ConnectionsMcpPanel.AddRequest("Local", "http://localhost:3333/mcp", null)));
 		assertTrue(calls.isEmpty(), "no call to the app");
+	}
+
+	@Test
+	void aServersSwitchesWaitWhileOneIsSaved() throws Exception {
+		await(new ConnectionsMcpPanel(host).addNow(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", TOKEN)));
+		ConnectionsMcpPanel panel = loaded();
+		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+		switchGate = gate;
+		SwingUtilities.invokeAndWait(() -> panel.switchFor("stub", "delete_repo").doClick(0));
+		CompletableFuture<?> saving = panel.work();
+		assertTrue(switchStarted.await(5, TimeUnit.SECONDS));
+		SwingUtilities.invokeAndWait(() -> {
+			assertFalse(panel.switchFor("stub", "delete_repo").isEnabled(), "off until the write lands");
+			assertFalse(panel.switchFor("stub", "list_issues").isEnabled(), "the server's other switches too");
+			panel.switchFor("stub", "delete_repo").doClick(0); // a second click meanwhile
+		});
+		gate.countDown();
+		await(saving);
+		settle(panel);
+		assertEquals(1, calls.stream().filter(c -> c.startsWith("switch ")).count(), String.valueOf(calls));
+		assertTrue(servers.get("stub").tool("delete_repo").on());
+		assertTrue(panel.switchFor("stub", "delete_repo").isSelected(), "the screen shows what the venue keeps");
+		assertTrue(panel.switchFor("stub", "delete_repo").isEnabled());
+	}
+
+	@Test
+	void aReloadThatReadBeforeASwitchLandedReadsAgain() throws Exception {
+		await(new ConnectionsMcpPanel(host).addNow(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", TOKEN)));
+		ConnectionsMcpPanel panel = loaded();
+		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+		readGate = gate;
+		CompletableFuture<?> stale = panel.reload();
+		assertTrue(readTaken.await(5, TimeUnit.SECONDS), "the reload has read the switch off");
+		readGate = null;
+		List<CompletableFuture<?>> f = new ArrayList<>();
+		SwingUtilities.invokeAndWait(() -> f.add(panel.setSwitch("stub", "delete_repo", true)));
+		await(f.get(0));
+		gate.countDown();
+		await(stale);
+		settle(panel);
+		assertTrue(servers.get("stub").tool("delete_repo").on());
+		assertTrue(panel.switchFor("stub", "delete_repo").isSelected(), "not redrawn from the read before the switch");
+	}
+
+	@Test
+	void loggingOutMidSignInEndsItSoAnotherCanStart() throws Exception {
+		ConnectionsMcpPanel panel = loaded();
+		CompletableFuture<SignedInServers.Added> first = signedIn;
+		SignIn.Attempt notion = new SignIn.Attempt();
+		attempt = notion;
+		await(panel.startConnect(Providers.byId("notion")));
+		settle(panel);
+		SwingUtilities.invokeAndWait(panel::clearSensitive);
+		assertNull(find(panel, "Cancel"), "the sign-in panel has gone");
+		assertTrue(notion.result().isCompletedExceptionally(), "the browser sign-in is cancelled");
+		attempt = null;
+
+		signedIn = new CompletableFuture<>();
+		await(panel.startConnect(Providers.byId("linear")));
+		settle(panel);
+		assertTrue(calls.contains("connect linear"), "not blocked by the sign-in before: " + calls);
+		first.complete(new SignedInServers.Added(List.of("notion"), Map.of(), List.of()));
+		SwingUtilities.invokeAndWait(() -> { });
+		SwingUtilities.invokeAndWait(() -> { });
+		assertFalse(panel.noteText().contains("Notion"), "the old sign-in's ending says nothing: " + panel.noteText());
+		assertNotNull(find(panel, "Cancel"), "Linear's sign-in is still the one under way");
+	}
+
+	@Test
+	void aReloadThatLandsAfterLoggingOutDrawsNothing() throws Exception {
+		servers.put("stub", new McpServer("stub", "Stub", "https://mcp.example.com/mcp", null, "Stub tools", "1",
+			tools(), true, 1L));
+		ConnectionsMcpPanel panel = loaded();
+		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+		readGate = gate;
+		CompletableFuture<?> late = panel.reload();
+		assertTrue(readTaken.await(5, TimeUnit.SECONDS));
+		SwingUtilities.invokeAndWait(panel::clearSensitive);
+		gate.countDown();
+		await(late);
+		assertFalse(panel.allText().contains("Your servers"), "the previous person's servers stay off the page");
+	}
+
+	/** Starts {@code server}'s Test on the event thread, as its button does. */
+	private static CompletableFuture<?> testOn(ConnectionsMcpPanel panel, String server) throws Exception {
+		List<CompletableFuture<?>> out = new ArrayList<>();
+		SwingUtilities.invokeAndWait(() -> out.add(panel.testNow(server)));
+		return out.get(0);
+	}
+
+	@Test
+	void aTestThatFailsGivesItsButtonBack() throws Exception {
+		servers.put("stub", new McpServer("stub", "Stub", "https://mcp.example.com/mcp", null, "Stub tools", "1",
+			tools(), true, 1L));
+		ConnectionsMcpPanel panel = loaded();
+		testThrows = true;
+		await(testOn(panel, "stub"));
+		JComponent test = find(panel, "Test", "Stub");
+		assertNotNull(test, "not left saying Testing…");
+		assertTrue(test.isEnabled());
+	}
+
+	@Test
+	void aRedrawDuringATestKeepsItsButtonWaiting() throws Exception {
+		servers.put("stub", new McpServer("stub", "Stub", "https://mcp.example.com/mcp", null, "Stub tools", "1",
+			tools(), true, 1L));
+		ConnectionsMcpPanel panel = loaded();
+		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+		testGate = gate;
+		CompletableFuture<?> first = testOn(panel, "stub");
+		assertTrue(testStarted.await(5, TimeUnit.SECONDS));
+		await(panel.reload());
+		assertNull(find(panel, "Test", "Stub"), "the redrawn card's Test still waits");
+		JComponent waiting = find(panel, "Testing…", "Stub");
+		assertNotNull(waiting);
+		assertFalse(waiting.isEnabled());
+		await(testOn(panel, "stub")); // a second press while the first runs
+		gate.countDown();
+		await(first);
+		assertEquals(1, calls.stream().filter("test stub"::equals).count(), "one test, not two at once");
+		assertNotNull(find(panel, "Test", "Stub"));
+	}
+
+	@Test
+	void theSaferButtonWaitsUntilTheSwitchIsDone() throws Exception {
+		unrestricted = true;
+		ConnectionsMcpPanel panel = loaded();
+		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+		saferGate = gate;
+		SwingUtilities.invokeAndWait(() -> ((javax.swing.AbstractButton) find(panel, "Use the safer permissions")).doClick(0));
+		CompletableFuture<?> switching = panel.work();
+		assertTrue(saferStarted.await(5, TimeUnit.SECONDS));
+		await(panel.reload()); // as the window's agentChanged does meanwhile
+		JComponent again = find(panel, "Use the safer permissions");
+		assertNotNull(again, "still Unrestricted, so the notice stays");
+		assertFalse(again.isEnabled(), "the redrawn notice's button waits");
+		gate.countDown();
+		await(switching);
+		settle(panel);
+		assertEquals(1, safer.get(), "one switch, not two");
+		assertNull(find(panel, "Use the safer permissions"), "the notice goes once the switch is done");
+	}
+
+	@Test
+	void aRefusedSwitchLeavesTheTabSayingSo() throws Exception {
+		unrestricted = true;
+		saferRefused = true;
+		ConnectionsMcpPanel panel = loaded();
+		SwingUtilities.invokeAndWait(() -> ((javax.swing.AbstractButton) find(panel, "Use the safer permissions")).doClick(0));
+		await(panel.work());
+		settle(panel);
+		assertEquals(1, safer.get(), "the app was asked");
+		assertEquals(ConnectionsPlatformsPanel.SAFER_REFUSED, panel.noteText(), "the tab says the switch was refused");
+		JComponent again = find(panel, "Use the safer permissions");
+		assertNotNull(again, "still Unrestricted, so the notice stays");
+		assertTrue(again.isEnabled(), "the button is free to try again");
+		await(panel.reload()); // as the window's agentChanged does afterwards
+		assertEquals(ConnectionsPlatformsPanel.SAFER_REFUSED, panel.noteText(), "a redraw keeps the line");
 	}
 
 	@Test

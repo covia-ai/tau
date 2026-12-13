@@ -48,7 +48,7 @@ final class RequestCard extends Card {
 		JLabel title = Labels.text(request.title());
 		// Two points of slack, so a width rounded down never cuts the title's last letter.
 		title.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 2));
-		Styles.style(title, request.open() ? "font: bold -1" : "font: -1");
+		if (request.open()) Styles.classes(title, Styles.STRONG);
 		JPanel text = Panels.column();
 		text.add(title);
 		text.add(Labels.small(RequestForm.meta(request)));

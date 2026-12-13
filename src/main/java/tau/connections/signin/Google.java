@@ -95,8 +95,8 @@ public final class Google {
 					+ "AI-powered agent selected. Accept the Google API Services User Data Policy, then choose Continue.",
 				null, null),
 			new Step("Copy the Client ID and Client Secret",
-				"Google shows both once the client is made. Paste them below. Tau keeps the secret in your encrypted secret "
-					+ "store and never shows it again. You can find the client later under Google Auth Platform, then Clients.",
+				"Google shows both once the client is made. Paste them below. Tau keeps the secret encrypted, apart from your secret "
+					+ "store, and never shows it again. You can find the client later under Google Auth Platform, then Clients.",
 				CLIENTS, "Open Clients"));
 	}
 

@@ -98,4 +98,47 @@ class MoltbookTest {
 			"{\"success\": false, \"error\": \"You can only post once every 30 minutes\", \"retry_after_minutes\": 28}", "1680");
 		assertTrue(refusal.contains("28 minutes"), refusal);
 	}
+
+	/** Moltbook sending its headers and then never finishing: a body that stops, or one that goes on. */
+	@Test
+	void anAnswerThatNeverEndsFailsInTime() throws Exception {
+		java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+		com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer
+			.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+		server.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
+		server.createContext("/", x -> {
+			x.getResponseHeaders().add("Content-Type", "application/json");
+			x.sendResponseHeaders(200, 0);
+			java.io.OutputStream o = x.getResponseBody();
+			if (x.getRequestURI().getPath().equals("/long")) {
+				byte[] chunk = new byte[1 << 20];
+				java.util.Arrays.fill(chunk, (byte) ' ');
+				for (int i = 0; i < 10; i++) o.write(chunk);
+			} else {
+				o.write("{\"success\":".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+			}
+			o.flush();
+			try {
+				release.await();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+			x.close();
+		});
+		server.start();
+		String api = "http://127.0.0.1:" + server.getAddress().getPort();
+		try {
+			for (String path : java.util.List.of("/stall", "/long")) {
+				java.util.concurrent.CompletableFuture<ACell> f = Moltbook.call(api, "GET", path, null, null,
+					java.time.Duration.ofMillis(300));
+				// Failed, not waiting: the future ends on its own, whoever waits on it.
+				java.util.concurrent.ExecutionException e = assertThrows(java.util.concurrent.ExecutionException.class,
+					() -> f.get(5, java.util.concurrent.TimeUnit.SECONDS), path);
+				assertTrue(e.getCause() instanceof covia.exception.CoviaException, path + ": " + e.getCause());
+			}
+		} finally {
+			release.countDown();
+			server.stop(0);
+		}
+	}
 }

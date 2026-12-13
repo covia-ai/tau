@@ -17,9 +17,9 @@ secrets; the root seed does not replace them.
 | Principal | Form | Key | State |
 |---|---|---|---|
 | Venue | `did:key:z6Mk…` | the identity seed | `venue.etch`; the `v/` catalogue |
-| User (the owner) | `<venueDID>:u:<slug>` | none — the venue signs for it | `w/`, `g/`, `s/`, `h/` under the user |
-| Treasury | `<venueDID>:u:njord--treasury` | none — reached only through Njord's bridge | the signing keys in its `s/` |
-| Agent | `<userDID>:g:<agentId>` | none — acts under the owner, capability-scoped | `<userDID>/g/<agentId>`; `n/` while it runs |
+| User (the owner) | `<venueDID>:u:<slug>` | none: the venue signs for it | `w/`, `g/`, `s/`, `h/` under the user |
+| Treasury | `<venueDID>:u:njord--treasury` | none: reached only through Njord's bridge | the signing keys in its `s/` |
+| Agent | `<userDID>:g:<agentId>` | none: acts under the owner, capability-scoped | `<userDID>/g/<agentId>`; `n/` while it runs |
 | Anonymous | `<venueDID>:public` | none | none; public access is off by default |
 
 ## Venue identity
@@ -56,7 +56,7 @@ aid, not a substitute for checking the value.
 
 **Switching user.** *Settings → Identity → Switch user* switches the app to
 the venue principal itself for the session: the agents pane lists the venue's
-own agents — [the gods](GODS.md), Odin first — the chat talks to them and the Inbox is
+own agents ([the gods](GODS.md), Odin first), the chat talks to them and the Inbox is
 the venue's. The operator has a display name of its own, kept in
 the same record as `operator`; it is a label only, since the operator is the
 venue itself and has no slug or user DID. Every launch starts as the user.
@@ -92,7 +92,17 @@ agent's system prompt in the New agent dialog, starting from a template, and
 can change it later on the agent's Agent tab; the standard agent's follows
 Settings and `config.json`, and a god's is fixed. What it knows of the owner
 in `w/memory` it shares with their other agents. Each turn, the read-only
-`brightside:context` load tells it who its owner is.
+`tau-context` load (`v/ops/tau/context`) tells it who its owner is.
+
+An agent's page, its Agent tab, reads in three blocks. At the top, who it
+is: its mark, name and run state, its permissions as a chip (*Scoped* in
+green, *Unrestricted* in amber) with a *Change permissions* button (*See
+what it may do* when there is no choice to offer), and its model. Then what it may do, with the buttons that change it. Everything
+technical (Id, Agent ID, owner, operation, tasks, timeline, the system
+prompt, what is in every turn, always-on tools, skill libraries, and the raw
+summary) is kept under a *Details* fold; *Unavailable* stays in view, in
+red, whenever it has entries. In a chat, the agent's name in the header and
+the info button beside it open this page, as Cmd-I (Ctrl-I) does.
 
 An agent has no independent identity key. It acts within its configured
 capabilities and its owner's authority, which may include using that owner's
@@ -170,23 +180,30 @@ so neither needs more. It cannot widen its own caps: Covia refuses caps their
 author does not hold, and an agent it makes without caps gets none.
 
 What the set does not cover, listed on the agent's page as *Needs an extra
-grant*: copying an agent (`agent:fork`), deleting a stored key, seeing a
-stored key's value (no agent ever can), adding or removing tool servers,
-disconnecting a connected account, handing out access (`ucan:issue`), reading
-the venue's settings, and running the venue (people, adapters, restarts, and
-relaunches), which Odin does when asked. What it does without asking: making
-something new, its own notes and the shared memory, running or cancelling one
-of the owner's schedules, and Claude Code's own edits inside its project.
+grant*: copying an agent (`agent:fork`), deleting a stored key, using a stored
+key or connected account it was not given, signing with a stored seed (Njord
+signs) or setting up a Discord or Telegram bot, seeing a stored key's value
+(no agent ever can), adding or removing tool servers, reaching the internet
+directly, disconnecting a connected account, handing out access
+(`ucan:issue`), reading the venue's settings, and running the venue (people,
+adapters, restarts, and relaunches), which Odin does when asked. What it does
+without asking, listed as *Doesn't ask first*: making something new, its own
+notes and the shared memory, running or cancelling one of the owner's
+schedules, reading public pages and searching through Tau until a chat has
+used private data ([SKILLS.md](SKILLS.md#reading-the-web)), and Claude Code's
+own edits inside its project.
 
 *Unrestricted* is an explicit, labelled choice: in the New agent dialog, and
 for the main assistant on its page (*Make it Unrestricted…*), which says that
-its deletes and overwrites will not ask, scheduled runs included. An
+its deletes and overwrites will not ask, scheduled runs included. Neither is
+taken while the owner has anything connected, since an Unrestricted agent
+could send its keys anywhere ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)). An
 assistant from an older install keeps the caps it has; its page offers *Use
 the scoped set…* in one click, listing what changes. The agent's page (*Agent
 info*) lists what it may do in plain words. Caps are an owner's decision:
 setting up an existing agent never changes them.
 
-Covia can issue a UCAN to an agent DID after an Inbox approval, but the agent
+Covia can issue a UCAN to an agent's Agent ID after an Inbox approval, but the agent
 cannot yet present that grant on later calls (see below). Tau's `hitl` skill
 therefore offers no grants. An Inbox answer is not a general interception or
 approval mechanism for tool calls. Per-agent keys and accounts are a proposal

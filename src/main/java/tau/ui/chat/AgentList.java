@@ -50,6 +50,11 @@ public final class AgentList extends JPanel {
 		/** Show what the agent is: identity, status, model, instructions, capabilities. */
 		void onAgentInfo(String agentId);
 
+		/** Agent info, brought to its permissions. */
+		default void onAgentPermissions(String agentId) {
+			onAgentInfo(agentId);
+		}
+
 		/** Delete the agent outright — record, conversations and memory. Already confirmed. */
 		void onDeleteAgent(String agentId);
 	}
@@ -194,6 +199,10 @@ public final class AgentList extends JPanel {
 		JMenuItem info = new JMenuItem("Agent info");
 		info.addActionListener(e -> listener.onAgentInfo(aid));
 		menu.add(info);
+
+		JMenuItem permissions = new JMenuItem("Permissions…");
+		permissions.addActionListener(e -> listener.onAgentPermissions(aid));
+		menu.add(permissions);
 
 		menu.addSeparator();
 

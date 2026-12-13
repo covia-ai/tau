@@ -9,12 +9,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
-import java.net.ServerSocket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.AfterAll;
@@ -23,6 +28,8 @@ import org.junit.jupiter.api.Test;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+
+import tau.ClosedPorts;
 
 /**
  * Test, against a local stub standing in for each platform: the account and
@@ -148,10 +155,7 @@ class PlatformTestTest {
 
 	@Test
 	void noNetworkReadsAsUnreachable() throws IOException {
-		int closed;
-		try (ServerSocket s = new ServerSocket(0)) {
-			closed = s.getLocalPort();
-		}
+		int closed = ClosedPorts.closed();
 		PlatformTest offline = new PlatformTest(PlatformTest.client(), uri -> reroute(uri, closed));
 		PlatformTest.Result r = offline.run(cat.byId("telegram"), Map.of("TELEGRAM_BOT_TOKEN", TOKEN), null);
 		assertEquals(PlatformTest.Outcome.UNREACHABLE, r.outcome());
@@ -193,5 +197,50 @@ class PlatformTestTest {
 		f.setAccessible(true);
 		URI u = URI.create("https://api.github.com/user");
 		assertEquals(u, ((java.util.function.UnaryOperator<URI>) f.get(PlatformTest.STRICT)).apply(u));
+	}
+	/**
+	 * A platform that sends its headers and then never finishes: a body that
+	 * stops, or one that goes on past what Tau reads. Neither holds the test.
+	 */
+	@Test
+	void anAnswerThatNeverEndsDoesNotHoldTheTest() throws Exception {
+		CountDownLatch release = new CountDownLatch(1);
+		HttpServer endless = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		endless.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+		endless.createContext("/", ex -> {
+			ex.sendResponseHeaders(200, 0);
+			OutputStream o = ex.getResponseBody();
+			if (ex.getRequestURI().getPath().startsWith("/slack.com")) {
+				o.write("{\"ok\":".getBytes(StandardCharsets.UTF_8));
+			} else {
+				byte[] chunk = new byte[64 * 1024];
+				Arrays.fill(chunk, (byte) ' ');
+				for (int i = 0; i < 40; i++) o.write(chunk);
+			}
+			o.flush();
+			try {
+				release.await();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+			ex.close();
+		});
+		endless.start();
+		int port = endless.getAddress().getPort();
+		PlatformTest quick = new PlatformTest(PlatformTest.client(), uri -> reroute(uri, port), Duration.ofMillis(300));
+		try {
+			PlatformTest.Result stalled = CompletableFuture
+				.supplyAsync(() -> quick.run(cat.byId("slack"), Map.of("SLACK_BOT_TOKEN", "xoxb-good"), null))
+				.get(5, TimeUnit.SECONDS);
+			assertEquals(PlatformTest.Outcome.UNREACHABLE, stalled.outcome());
+
+			PlatformTest.Result endlessBody = CompletableFuture
+				.supplyAsync(() -> quick.run(cat.byId("github"), Map.of("GITHUB_TOKEN", TOKEN), null))
+				.get(5, TimeUnit.SECONDS);
+			assertEquals(PlatformTest.Outcome.FAILED, endlessBody.outcome(), endlessBody.words());
+		} finally {
+			release.countDown();
+			endless.stop(0);
+		}
 	}
 }

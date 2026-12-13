@@ -860,12 +860,12 @@ public final class JobsScreen extends JPanel {
 		if (trail.isEmpty()) {
 			if (ownHeading) crumbs.add(Labels.title("Jobs"));
 		} else {
-			crumbs.add(Buttons.link("Jobs", this::showList));
+			crumbs.add(Buttons.quiet("Jobs", this::showList));
 			for (int i = 0; i < trail.size() - 1; i++) {
 				int depth = i + 1;
 				JobList.Job step = jobAt(trail.get(i));
 				crumbs.add(Labels.muted("›"));
-				crumbs.add(Buttons.link(step != null ? step.title() : "Job", () -> {
+				crumbs.add(Buttons.quiet(step != null ? step.title() : "Job", () -> {
 					while (trail.size() > depth) trail.remove(trail.size() - 1);
 					showDetail();
 				}));

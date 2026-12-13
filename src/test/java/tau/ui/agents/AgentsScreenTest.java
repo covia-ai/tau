@@ -51,10 +51,10 @@ class AgentsScreenTest {
 	void todaysAgentActionsAreKept() {
 		screen.setRows(List.of(tau, scribe, relay), "Tau");
 		JPopupMenu menu = screen.menuFor(scribe);
-		assertEquals(List.of("Open", "Agent info", "Copy id", "Delete…"), labels(menu));
+		assertEquals(List.of("Open", "Agent info", "Permissions…", "Copy id", "Delete…"), labels(menu));
 		assertFalse(item(screen.menuFor(tau), "Delete…").isEnabled(), "the standard agent can't be deleted");
-		item(menu, "Open").doClick();
-		item(menu, "Agent info").doClick();
+		item(menu, "Open").doClick(0);
+		item(menu, "Agent info").doClick(0);
 		assertEquals(List.of("open scribe", "info scribe"), calls);
 	}
 
@@ -63,7 +63,7 @@ class AgentsScreenTest {
 		screen.setRows(List.of(tau, relay), "Tau");
 		JPopupMenu menu = screen.menuFor(relay);
 		assertEquals(List.of("Manage its access", "Copy id"), labels(menu));
-		item(menu, "Manage its access").doClick();
+		item(menu, "Manage its access").doClick(0);
 		assertEquals(List.of("manage relay"), calls);
 	}
 
@@ -77,8 +77,8 @@ class AgentsScreenTest {
 		assertFalse(((JMenuItem) menu.getComponent(2)).isEnabled());
 		assertTrue(l.get(2).contains("coming"));
 		assertFalse(((JMenuItem) menu.getComponent(3)).isEnabled());
-		item(menu, "Create here").doClick();
-		((JMenuItem) menu.getComponent(1)).doClick();
+		item(menu, "Create here").doClick(0);
+		((JMenuItem) menu.getComponent(1)).doClick(0);
 		assertEquals(List.of("create", "outside"), calls);
 	}
 
@@ -91,8 +91,44 @@ class AgentsScreenTest {
 		assertEquals(fp, IdentityMark.fingerprint(did), "the same identity, the same fingerprint");
 		assertTrue(!fp.equals(IdentityMark.fingerprint(did + "x")));
 		screen.setRows(List.of(withId), "Tau");
-		item(screen.menuFor(withId), "Copy Agent ID (DID)").doClick();
+		item(screen.menuFor(withId), "Copy Agent ID (DID)").doClick(0);
 		assertEquals(List.of("copy " + did), calls);
+	}
+
+	/**
+	 * QA V-15: while an agent has an open question the map and the sidebar say
+	 * it is waiting on you, so the State column says so too, whatever its run
+	 * state, and goes back to the run state once the question is answered.
+	 */
+	@Test
+	void anAgentWithAnOpenQuestionIsWaitingOnYouInTheTable() {
+		Row asleep = new Row("Tau", "Tau", Kind.YOURS, "This computer", "Asleep", "Acts for you", null);
+		Row scout = new Row("scout", "Scout", Kind.YOURS, "This computer", "Asleep", "Acts for you", null);
+		Row token = new Row("scout", "scout", Kind.OUTSIDE_MCP, "A local client", "Token active", "Read only", null);
+		screen.setRows(List.of(asleep, scout, scribe, token), "Tau");
+		screen.setActivity(new AgentsScreen.Activity(null, java.util.Set.of("Tau", "scout"), null, null));
+		assertEquals(AgentsScreen.WAITING_ON_YOU, state(Kind.YOURS, "Tau"), "the main agent, which the map draws at its centre");
+		assertEquals(AgentsScreen.WAITING_ON_YOU, state(Kind.YOURS, "scout"));
+		assertEquals("Ready", state(Kind.YOURS, "scribe"), "an agent with nothing open keeps its run state");
+		assertEquals("Token active", state(Kind.OUTSIDE_MCP, "scout"), "a token of the same name is not the agent");
+		screen.setActivity(AgentsScreen.Activity.NONE);
+		assertEquals("Asleep", state(Kind.YOURS, "Tau"), "answered: back to its run state");
+	}
+
+	@Test
+	void theWaitingStateHoldsWhicheverArrivesFirst() {
+		screen.setActivity(new AgentsScreen.Activity(null, java.util.Set.of("scribe"), null, null));
+		screen.setRows(List.of(tau, scribe), "Tau");
+		assertEquals(AgentsScreen.WAITING_ON_YOU, state(Kind.YOURS, "scribe"));
+		assertEquals("Ready", state(Kind.YOURS, "Tau"));
+	}
+
+	private String state(Kind kind, String id) {
+		List<Row> rows = screen.visibleRows();
+		for (int r = 0; r < rows.size(); r++) {
+			if (rows.get(r).kind() == kind && rows.get(r).id().equals(id)) return String.valueOf(screen.stateAt(r));
+		}
+		throw new AssertionError("no row " + kind + " " + id);
 	}
 
 	private static List<String> labels(JPopupMenu menu) {

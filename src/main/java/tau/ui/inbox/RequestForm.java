@@ -66,7 +66,7 @@ public final class RequestForm extends JPanel {
 	private final JLabel status = Labels.small(" ");
 	final JTextArea comment = textArea(2);
 	final JButton answerButton = Buttons.primary("Answer");
-	final JButton rejectButton = Buttons.plain("Reject…");
+	final JButton rejectButton = Buttons.small("Reject…");
 	/** For a request that is one approval: Decline answers it with no, beside Approve. */
 	final JButton declineButton = Buttons.secondary("Decline");
 	private ApprovalInput single;
@@ -82,7 +82,15 @@ public final class RequestForm extends JPanel {
 		// The title and provenance are the card's header; the body starts with
 		// the description, which may be long.
 		if (request.description() != null && !request.description().isBlank()) {
-			add(body(request.description(), false));
+			String[] parts = splitDetails(request.description());
+			add(body(parts[0], false));
+			if (parts[1] != null) {
+				// The exact path and operation, kept, folded under the plain words.
+				tau.ui.components.Disclosure details = new tau.ui.components.Disclosure(Labels.small(DETAILS),
+					body(parts[1], false), 12).compact();
+				details.setAlignmentX(LEFT_ALIGNMENT);
+				add(details);
+			}
 			add(gap(6));
 			add(Panels.rule());
 		}
@@ -99,12 +107,17 @@ public final class RequestForm extends JPanel {
 				default -> new TokenInput(ask);
 			};
 			inputs.put(ask.id(), input);
+			// An answered request keeps its answer line below and drops the choices.
+			if (!request.open() && !web) continue;
 			add(gap(10));
 			add(input);
 		}
 
-		add(gap(10));
-		add(Panels.rule());
+		// An answered request shows no choices, so no second rule under its description.
+		if (request.open() || web) {
+			add(gap(10));
+			add(Panels.rule());
+		}
 		if (request.open() && web) {
 			add(gap(10));
 			add(webButtons((ExactInput) inputs.values().iterator().next()));
@@ -116,15 +129,15 @@ public final class RequestForm extends JPanel {
 			add(Labels.small("Comment (optional)"));
 			add(comment);
 			add(gap(8));
+			// The labelled box is the card's one comment: each question's own comment field stands down.
+			for (AskInput in : inputs.values()) if (in.comment != null) in.comment.setVisible(false);
 			// One approval: verb buttons, Approve and Decline, which choose and send in one go.
 			if (request.asks().size() == 1 && inputs.values().iterator().next() instanceof ApprovalInput a) {
 				single = a;
 				answerButton.setText("Approve");
-				// One question, one answer: the verb buttons choose, and the comment below is the
-				// only one; the radio choices and the question's own comment field stand down.
+				// One question, one answer: the verb buttons choose, and the radio choices stand down.
 				single.yes.setVisible(false);
 				single.no.setVisible(false);
-				if (single.comment != null) single.comment.setVisible(false);
 				answerButton.setToolTipText("Answer yes and send");
 				declineButton.setToolTipText("Answer no and send: the agent is told you declined");
 				declineButton.addActionListener(e -> {
@@ -274,7 +287,9 @@ public final class RequestForm extends JPanel {
 			}
 			answers.put(in.ask.id(), value);
 			echoes.addAll(in.echoes());
-			if (in.comment != null && !in.comment.getText().isBlank()) comments.put(in.ask.id(), in.comment.getText().trim());
+			if (in.comment != null && in.comment.isVisible() && !in.comment.getText().isBlank()) {
+				comments.put(in.ask.id(), in.comment.getText().trim());
+			}
 		}
 		status.setText(" ");
 		return new Inbox.Answer(answers, comments, echoes, comment.getText());
@@ -305,13 +320,38 @@ public final class RequestForm extends JPanel {
 					// Tau's web check: the choice by its button's words; the exact address is shown above.
 					p.add(body(ask.option(a).label(), false));
 				} else {
-					p.add(body(ask.prompt() + "  →  " + a, false));
+					p.add(body(ask.prompt() + "  →  " + answerWords(ask, a), false));
 				}
 			}
-			if (resp.comment() != null) p.add(body("Comment: " + resp.comment(), false));
+			// A withdrawn request's line says why it was closed, in Tau's words rather than the owner's.
+			if (resp.comment() != null) {
+				p.add(body(("cancelled".equals(r.status()) ? "" : "Comment: ") + resp.comment(), false));
+			}
 			for (Inbox.Grant g : resp.grants()) p.add(body("Granted " + grantLabel(g), false));
 		}
 		return p;
+	}
+
+	/** The fold under a card's plain first line that keeps its exact path and operation. */
+	static final String DETAILS = "Details";
+	/** Where a description's details begin: what follows it is folded under {@link #DETAILS}. */
+	static final String DETAILS_MARK = "\n\nDetails: ";
+
+	/** {@code description} as its plain words and its folded details (null when it has none). */
+	static String[] splitDetails(String description) {
+		int at = description.indexOf(DETAILS_MARK);
+		if (at < 0) return new String[] { description, null };
+		return new String[] { description.substring(0, at), description.substring(at + DETAILS_MARK.length()) };
+	}
+
+	/** An answer as the owner gave it: Approved or Declined for a yes or no, an option by its words. */
+	static String answerWords(Inbox.Ask ask, String a) {
+		if ("approval".equals(ask.type())) {
+			if ("true".equalsIgnoreCase(a)) return "Approved";
+			if ("false".equalsIgnoreCase(a)) return "Declined";
+		}
+		if (ask.option(a) != null) return ask.option(a).label();
+		return a;
 	}
 
 	private static String outcomeLabel(Inbox.Request r) {

@@ -35,6 +35,29 @@ catalogue path. The adapter's catalogue view remains under `v/adapters/brightsid
 per-user view retain the same id ([APP_STATE.md](APP_STATE.md)). Java classes
 and packaged resources use `tau` independently of these public addresses.
 
+## Tau's own adapters
+
+`EmbeddedVenue` registers these beside Covia's own, before the venue starts.
+Each owns its state in the venue ([APP_STATE.md](APP_STATE.md)); the doc in
+the last column owns the detail.
+
+| Adapter (name) | Class | What it does | See |
+|---|---|---|---|
+| `brightside` | `TauAdapter` | the app's operations (`v/ops/tau/...`) and state | [APP_STATE.md](APP_STATE.md) |
+| `tauskills` | `TauSkillsAdapter` | the shipped skills, platform skills among them | [SKILLS.md](SKILLS.md) |
+| `tauweb` | `WebGateway` | reading pages and searching, with the private-chat checks | [SKILLS.md](SKILLS.md#reading-the-web) |
+| `mcpservers` | `tau.connections.McpServersAdapter` | the owner's remote MCP servers, their sealed tokens and sign-ins | [CONNECTIONS.md](CONNECTIONS.md#mcp-servers) |
+| `moltbook` | `MoltbookAdapter` | the owner's Moltbook record | [CONFIGURATION.md](CONFIGURATION.md#moltbook) |
+| `treasury` | `tau.treasury.TreasuryAdapter` | rails, accounts, limits and payments | [TREASURY.md](TREASURY.md) |
+| `room` | `RoomAdapter` | collaboration rooms | [ROOMS.md](ROOMS.md) |
+
+Covia's Discord, Telegram, Claude Code and speech adapters are registered the
+same way, from the in-process `covia-*` modules rather than as module jars. A
+mistake in the `claudecode` or `speech` block of `config.json` is logged and
+leaves that adapter out of the launch rather than failing it
+([CONFIGURATION.md](CONFIGURATION.md#claude-code),
+[voice typing](CONFIGURATION.md#voice-typing)).
+
 ## The shape of it
 
 ```
@@ -50,11 +73,17 @@ External clients ──► HTTP / MCP on loopback
 ```
 
 For MCP clients that launch a stdio subprocess, `Main` selects `McpStdio`
-before loading the desktop app. It bridges to the venue using the existing
-local-tool token, starting the desktop app separately when needed;
+before loading the desktop app. It bridges to the venue using the local-tool
+login, or a named token's key when `TAU_MCP_TOKEN` carries one, starting the
+desktop app separately when needed;
 the MCP SDK handles HTTP sessions and streams.
 The bridge owns no venue or store. Setup is in
 [CONFIGURATION.md](CONFIGURATION.md#from-a-stdio-mcp-client).
+
+`Main` likewise runs `--self-test` and `--soak-report` headless, before
+anything loads AWT, and exits: the self-test in a throwaway folder of its own,
+the soak report reading a recorded soak without opening its store
+([LAUNCH.md](LAUNCH.md#soak-recording)).
 
 ## Reads
 
@@ -134,6 +163,22 @@ finds plus those libraries load reflectively), keeping its `java` command for
 happens between the image and the installer so the launcher inside is signed
 too. `.github/workflows/installers.yml` runs it on each platform; the
 installers own only their program folder and never touch the data directory.
+
+A release starts from a `v*` tag, which sets the version and gives the macOS
+and Windows jobs the signing secrets
+([CONFIGURATION.md](CONFIGURATION.md#installed-copies)). The workflow's last
+job, `packaging/release.sh`, takes every platform's installers, checks each
+against its own checksums (an installer its checksums do not list is
+refused), the tag's version, and its architecture, adds the
+jar, writes one `SHA256SUMS.txt` and notes from this version's section of
+`CHANGELOG.md` (or Unreleased, whatever its line endings), and makes a draft GitHub release, a pre-release when the
+version has a suffix (`1.0.0-beta.2`). A person publishes it. A run started by
+hand from a branch makes the same checks against the pom's version and makes
+no release; one started by hand on a tag redoes that tag's draft, removing any
+file on it that the run did not make, so when the run ends the draft holds only
+what `SHA256SUMS.txt` lists. A file added to the draft by hand is removed too,
+and a file added after the run is the publisher's to check.
+`packaging/release-test.sh`, run by CI, checks the script against made-up runs.
 
 The icon is painted by `tau.ui.Icons`: the τ as the app draws it (Inter
 Bold, in the τ gradient) on a navy tile, for the Dock, taskbar and title

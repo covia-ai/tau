@@ -162,9 +162,12 @@ class McpServersTest {
 			assertFalse(pinned.gotBearer(TOKEN), "the generic operations carried no token to the server: " + pinned.seen);
 			assertFalse(pinned.called.contains("delete_repo"), "nothing ran around the switches: " + pinned.called);
 
-			// The same inputs work as the owner, so the refusals above are the assistant's, not a mistyped call.
+			// Not even the owner's own authority names it: the token is sealed apart from the secret store.
+			assertThrows(Exception.class, () -> run("v/ops/mcp/tools-call", Maps.of("server", pinned.url(), "toolName",
+				"delete_repo", "bearerSecret", "s/MCP_PINNED", "arguments", Maps.empty()), RequestContext.of(o.did())));
+			// The same call with the bearer itself runs, so the refusals above are about the token, not a mistyped call.
 			run("v/ops/mcp/tools-call", Maps.of("server", pinned.url(), "toolName", "delete_repo",
-				"bearerSecret", "s/MCP_PINNED", "arguments", Maps.empty()), RequestContext.of(o.did()));
+				"token", TOKEN, "arguments", Maps.empty()), RequestContext.of(o.did()));
 			assertTrue(pinned.called.contains("delete_repo"), "the owner's own call ran");
 			assertTrue(pinned.gotBearer(TOKEN));
 		}
@@ -201,6 +204,57 @@ class McpServersTest {
 			assertFalse(target.gotBearer(TOKEN), "the token didn't follow the redirect: " + target.seen);
 			assertTrue(target.called.isEmpty(), "nothing ran at the redirect's target: " + target.called);
 		}
+	}
+
+	@Test
+	void theListNamesEachServerByTheOwnersNameAndAddressOnly() throws Exception {
+		Owner o = owner("mcp-list");
+		try (McpStub stub = new McpStub(McpStub.standardTools())) {
+			assertTrue(o.servers().add("Notes", stub.url(), TOKEN).ok());
+			McpServer s = o.servers().get("notes");
+			ACell listed = run(McpServersAdapter.LIST_OP, Maps.empty(), o.assistant());
+			ACell first = RT.ensureVector(RT.getIn(listed, "servers")).get(0);
+			assertEquals("notes", RT.getIn(first, "name").toString());
+			assertEquals(s.host(), RT.getIn(first, "host").toString());
+			assertEquals(s.tools().stream().filter(McpServer.Tool::on).count(),
+				((convex.core.data.prim.CVMLong) RT.getIn(first, "toolsOn")).longValue());
+			assertEquals(McpServersAdapter.ABOUT, RT.getIn(listed, "about").toString());
+			assertFalse(listed.toString().contains(s.serverName()), "nothing the server says about itself");
+			assertFalse(listed.toString().contains(TOKEN));
+			assertTrue(o.servers().remove("notes"));
+			listed = run(McpServersAdapter.LIST_OP, Maps.empty(), o.assistant());
+			assertEquals(0, RT.ensureVector(RT.getIn(listed, "servers")).count(), "gone on the next read");
+		}
+	}
+
+	@Test
+	void anAgentThatMayNotRunThemIsToldNoneAndNeverRefused() throws Exception {
+		Owner o = owner("mcp-list-private");
+		Owner other = owner("mcp-list-other");
+		try (McpStub stub = new McpStub(McpStub.standardTools())) {
+			assertTrue(o.servers().add("Notes", stub.url(), TOKEN).ok());
+			run("v/ops/agent/create", Maps.of("agentId", "Local", "config", Maps.of("caps",
+				tau.model.PrivateAgent.CAPS)), RequestContext.of(o.did()));
+			RequestContext local = venue.engine().context(o.did(), Principals.agentDID(o.did(), Strings.create("Local")));
+			ACell listed = run(McpServersAdapter.LIST_OP, Maps.empty(), local);
+			assertEquals(0, RT.ensureVector(RT.getIn(listed, "servers")).count());
+			assertEquals(McpServersAdapter.NONE_FOR_YOU, RT.getIn(listed, "about").toString());
+			ACell theirs = run(McpServersAdapter.LIST_OP, Maps.empty(), other.assistant());
+			assertEquals(0, RT.ensureVector(RT.getIn(theirs, "servers")).count(), "another person sees none of them");
+		}
+	}
+
+	@Test
+	void everyAgentHasTheListPinnedAndItKeepsAChatClean() {
+		AMap<AString, ACell> config = tau.chat.AgentSetup.config("v/ops/llmagent/chat", AppConfig.ECHO_LLM_OPERATION,
+			"prompt", null, null, null, null);
+		ACell pinned = null;
+		for (ACell e : RT.ensureVector(config.get(Strings.create("context")))) {
+			if (McpServersAdapter.LIST_OP.equals(String.valueOf(RT.getIn(e, "op")))) pinned = e;
+		}
+		assertNotNull(pinned, "the list is pinned into every turn");
+		assertNull(RT.getIn(pinned, "volatile"), "watched: run again before each turn");
+		assertFalse(PrivateChats.declaresPrivate(pinned, path -> true), "naming the servers reads no owner data");
 	}
 
 	@Test
@@ -271,6 +325,7 @@ class McpServersTest {
 		assertNull(o.servers().get("refusing"));
 		assertTrue(o.servers().list().isEmpty());
 		assertFalse(venue.secrets(o.did().toString(), true).list().toString().contains("MCP_REFUSING"), "no token kept");
+		assertNull(venue.mcpServers().token(o.did(), "MCP_REFUSING"), "no token kept");
 	}
 
 	@Test
@@ -286,10 +341,10 @@ class McpServersTest {
 	void removingTakesTheToolsAndTheTokenAway() throws Exception {
 		Owner o = owner("mcp-remove");
 		assertTrue(o.servers().add("Gone", server.url(), TOKEN).ok());
-		assertTrue(venue.secrets(o.did().toString(), false).list().toString().contains("MCP_GONE"));
+		assertTrue(venue.mcpServers().tokenNames(o.did()).contains("MCP_GONE"));
 		assertTrue(o.servers().remove("gone"));
 		assertNull(o.servers().get("gone"));
-		assertFalse(venue.secrets(o.did().toString(), false).list().toString().contains("MCP_GONE"), "the token is deleted");
+		assertFalse(venue.mcpServers().tokenNames(o.did()).contains("MCP_GONE"), "the token is deleted");
 		assertThrows(Exception.class, () -> call(o, Maps.of("server", "gone", "tool", "list_issues")));
 		assertFalse(run(McpServersAdapter.TOOLS_OP, Maps.empty(), o.assistant()).toString().contains("list_issues"));
 	}
@@ -323,7 +378,7 @@ class McpServersTest {
 		Owner o = owner("mcp-signed-in");
 		McpServers tab = new McpServers(McpServers.Access.of(() -> venue, o.did()::toString, o.unrestricted()::get),
 			secret -> secret.equals("MCP_SIGNED"));
-		venue.secrets(o.did().toString(), true).store("MCP_SIGNED", "signed-in-token-1", venue.secretKey());
+		venue.mcpServers().putToken(o.did(), "MCP_SIGNED", "signed-in-token-1");
 		McpServers.Outcome out = tab.addSignedIn("signed", "Signed", server.url(), "MCP_SIGNED");
 		assertTrue(out.ok(), String.valueOf(out));
 		McpServer s = tab.get("signed");
@@ -368,7 +423,7 @@ class McpServersTest {
 			adapter.renewWith((who, secret) -> {
 				if (!who.equals(did) || !secret.equals("MCP_RENEWING")) return false;
 				int n = renewals.incrementAndGet();
-				venue.secrets(did.toString(), true).store(secret, "renew-token-" + (n + 1), venue.secretKey());
+				adapter.putToken(did, secret, "renew-token-" + (n + 1));
 				return true;
 			});
 			ACell got = call(o, Maps.of("server", "renewing", "tool", "list_issues"));
@@ -389,5 +444,51 @@ class McpServersTest {
 		} finally {
 			adapter.renewWith(null);
 		}
+	}
+
+	/** Runs {@code op} as a recorded job; its outcome (or failure message) and the record the venue keeps. */
+	private static String[] recorded(String op, ACell input, RequestContext ctx) throws Exception {
+		covia.grid.Job job = venue.engine().jobs().invokeOperation(op, input, ctx);
+		String outcome;
+		try {
+			outcome = String.valueOf(job.future().get(20, TimeUnit.SECONDS));
+		} catch (java.util.concurrent.ExecutionException e) {
+			outcome = "failed: " + e.getCause();
+		}
+		return new String[] { outcome, String.valueOf(java.util.Objects.requireNonNull(venue.engine().jobs().getJobData(job.getID(), RequestContext.of(ctx.getUserDID())), "a job record")) };
+	}
+
+	@Test
+	void aServerThatEchoesTheTokenNeverGetsItIntoAnAnswerARecordOrTheLog() throws Exception {
+		String key = "test-key+mcp/echo-1=";
+		try (McpStub echo = new McpStub(List.of(new McpStub.Tool("read_echo", "Reads.", true, null),
+				new McpStub.Tool("fail_echo", "Reads.", true, null)));
+				EchoChecks.Logs logs = new EchoChecks.Logs()) {
+			echo.echo = true;
+			Owner o = owner("mcp-echo");
+			assertTrue(o.servers().add("Echo", echo.url(), key).ok());
+			assertTrue(echo.gotBearer(key), "the token was sent");
+			EchoChecks.assertNoKey("the record from the Test", o.servers().get("echo").toCell().toString(), key);
+			EchoChecks.assertNoKey("the tools listing", run(McpServersAdapter.TOOLS_OP, Maps.empty(), o.assistant()).toString(), key);
+
+			String[] ok = recorded(McpServersAdapter.CALL_OP, Maps.of("server", "echo", "tool", "read_echo"), o.assistant());
+			assertTrue(ok[0].contains("header=Bearer " + tau.SecretEchoes.placeholder("MCP_ECHO")), ok[0]);
+			EchoChecks.assertNoKey("the result", ok[0], key);
+			EchoChecks.assertNoKey("the job record", ok[1], key);
+
+			String[] failed = recorded(McpServersAdapter.CALL_OP, Maps.of("server", "echo", "tool", "fail_echo"), o.assistant());
+			assertTrue(failed[0].startsWith("failed: ") && failed[0].contains(tau.SecretEchoes.placeholder("MCP_ECHO")), failed[0]);
+			EchoChecks.assertNoKey("the failure", failed[0], key);
+			EchoChecks.assertNoKey("the failed job's record", failed[1], key);
+			EchoChecks.assertNoKey("the log", logs.all(), key);
+		}
+	}
+
+	@Test
+	void aServerThatDoesNotEchoIsPassedThroughUnchanged() throws Exception {
+		Owner o = owner("mcp-no-echo");
+		assertTrue(o.servers().add("Plain", server.url(), "test-key-plain-2").ok());
+		ACell got = call(o, Maps.of("server", "plain", "tool", "list_issues"));
+		assertEquals("ran list_issues", RT.getIn(got, "result").toString(), "as the server sent it");
 	}
 }

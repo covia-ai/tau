@@ -33,8 +33,9 @@ import tau.connections.signin.SignInException.Failure;
  * system browser on the provider's page with a PKCE challenge and a random
  * state, and takes the one callback on a loopback address ({@link Loopback}).
  * It trades the code for tokens over Tau's own HTTP, never as a venue job.
- * The refresh token, the client and the addresses are sealed together in the
- * owner's secret store ({@link Sealed}); the access token goes into each of
+ * The refresh token, the client and the addresses are sealed together beside
+ * the MCP servers' tokens ({@link Secrets}, {@link Sealed}), out of the
+ * owner's secret store; the access token goes into each of
  * the caller's bearer secrets, which is the only thing the caller's record
  * of the server names. No agent is granted either: Tau's own MCP servers
  * operations read the bearer secret as the owner on every call
@@ -190,25 +191,46 @@ public final class SignIn implements AutoCloseable {
 	/** A sign-in under way: its outcome, and how to stop it. */
 	public static final class Attempt {
 		private final CompletableFuture<Status> result = new CompletableFuture<>();
+		private final CompletableFuture<Void> finished = new CompletableFuture<>();
 		private volatile Loopback loopback;
 		private volatile boolean cancelled;
+		private boolean kept; // guarded by this: the tokens are being kept, too late to cancel
 
 		/** Completes with the connected status, or fails with a {@link SignInException}. */
 		public CompletableFuture<Status> result() {
 			return result;
 		}
 
-		/** Stops the sign-in: the listener closes and the result fails as cancelled. */
+		/**
+		 * Stops the sign-in: the listener closes and the result fails as
+		 * cancelled, and nothing is kept. Once the tokens are being kept it
+		 * is too late, and the sign-in completes.
+		 */
 		public void cancel() {
-			cancelled = true;
+			synchronized (this) {
+				if (kept) return;
+				cancelled = true;
+			}
 			Loopback l = loopback;
 			if (l != null) l.fail(Failure.CANCELLED);
 			result.completeExceptionally(new SignInException(Failure.CANCELLED));
 		}
 
+		/** Takes the sign-in past cancelling, so its tokens can be kept; false when it was cancelled first. */
+		private synchronized boolean keep() {
+			if (cancelled) return false;
+			kept = true;
+			return true;
+		}
+
 		/** The loopback listener, once open: for tests. */
 		Loopback loopback() {
 			return loopback;
+		}
+
+		/** Completes once the sign-in's own thread has stopped, whatever the outcome: for tests. */
+		CompletableFuture<Void> finished() {
+			return finished;
 		}
 	}
 
@@ -297,6 +319,8 @@ public final class SignIn implements AutoCloseable {
 			} catch (RuntimeException e) {
 				log.warn("A sign-in to {} stopped: {}", req.provider(), e.getClass().getSimpleName());
 				attempt.result.completeExceptionally(new SignInException(Failure.PROVIDER_ERROR));
+			} finally {
+				attempt.finished.complete(null);
 			}
 		});
 		return attempt;
@@ -343,8 +367,19 @@ public final class SignIn implements AutoCloseable {
 			progress.accept(new Progress(Phase.IN_BROWSER, page, opened));
 			String code = await(loopback);
 			progress.accept(new Progress(Phase.FINISHING, null, opened));
+			if (attempt.cancelled) throw new SignInException(Failure.CANCELLED);
 			String resource = req.sendResource() ? as.resource() : null;
 			OAuthClient.TokenSet t = oauth.exchange(as.tokenEndpoint(), client, code, pkce.verifier(), redirect, resource);
+			if (!attempt.keep()) {
+				// Cancelled while the code was traded: nothing is kept. On a first sign-in what came back is given up
+				// at the provider; signing in again, it is only dropped, since at a provider where one revoke ends the
+				// whole grant it could take the connection that still works with it (as SignedInServers' clean-up).
+				if (before == null && as.revocationEndpoint() != null) {
+					if (t.refresh() != null) oauth.revoke(as.revocationEndpoint(), client, t.refresh(), "refresh_token");
+					else oauth.revoke(as.revocationEndpoint(), client, t.access(), "access_token");
+				}
+				throw new SignInException(Failure.CANCELLED);
+			}
 			Sealed sealed = new Sealed(req.id(), req.provider(), req.resourceUrl(), as.issuer(),
 				as.authorizationEndpoint().toString(), as.tokenEndpoint().toString(),
 				(as.revocationEndpoint() == null) ? null : as.revocationEndpoint().toString(), client.id(), client.secret(),

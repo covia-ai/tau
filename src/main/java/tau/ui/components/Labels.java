@@ -44,9 +44,9 @@ public final class Labels {
 		return Styles.classes(text(text), Styles.SMALL, tone);
 	}
 
-	/** The smallest, muted: a caption over a detail. */
+	/** Small and muted: a caption over a detail. */
 	public static JLabel caption(String text) {
-		return Styles.classes(text(text), Styles.MINI, Styles.MUTED);
+		return Styles.classes(text(text), Styles.SMALL, Styles.MUTED);
 	}
 
 	/** A bold line at text size: a heading inside a block. */

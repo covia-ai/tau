@@ -128,7 +128,7 @@ class AgentInfoTest {
 				"tools", Vectors.of(Strings.create("v/test/ops/hold")),
 				"caps", Config.UNRESTRICTED,
 				"toolCallTimeoutMs", 3_600_000L)));
-			client.invoke("v/ops/agent/chat", Maps.of(Fields.AGENT_ID, agentId, "message", "go"))
+			covia.grid.Job chat = client.invoke("v/ops/agent/chat", Maps.of(Fields.AGENT_ID, agentId, "message", "go"))
 				.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 			assertTrue(gate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS), "the tool call is in flight");
 
@@ -146,6 +146,9 @@ class AgentInfoTest {
 			assertTrue(timeline instanceof AVector<?> v && v.count() == 1
 				&& CVMBool.TRUE.equals(RT.getIn((ACell) v.get(0), "cancelled")),
 				"the one turn was cut short: " + timeline);
+			// The stopped turn leaves its chat call waiting for a reply; this test ends the call it made,
+			// or the shared venue's close waits out its grace on it.
+			client.cancelJob(chat.getID());
 		}
 	}
 

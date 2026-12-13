@@ -47,23 +47,62 @@ class ConnectionsPlatformsPanelTest {
 	private boolean unrestricted;
 	private boolean usable = true;
 	private boolean safer;
+	/** When set, the move to the safer permissions is refused: the assistant stays Unrestricted. */
+	private volatile boolean saferRefused;
+	/** When set, a Test fails with an exception, as a broken app call would. */
+	private volatile boolean testThrows;
+	private final List<String> tested = new java.util.concurrent.CopyOnWriteArrayList<>();
+	/** When set, the move to the safer permissions waits on it; {@link #saferStarted} counts down as it starts. */
+	private volatile java.util.concurrent.CountDownLatch saferGate;
+	private final java.util.concurrent.CountDownLatch saferStarted = new java.util.concurrent.CountDownLatch(1);
+	/** When set, reading the secret names takes its snapshot, counts {@link #readTaken} down, then waits on it. */
+	private volatile java.util.concurrent.CountDownLatch readGate;
+	private final java.util.concurrent.CountDownLatch readTaken = new java.util.concurrent.CountDownLatch(1);
 
 	private final ConnectionsPlatformsPanel.Host host = new ConnectionsPlatformsPanel.Host() {
-		public List<String> secretNames() { return List.copyOf(store.keySet()); }
+		public List<String> secretNames() {
+			List<String> read = List.copyOf(store.keySet());
+			java.util.concurrent.CountDownLatch gate = readGate;
+			if (gate != null) {
+				readTaken.countDown();
+				try {
+					gate.await(5, TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}
+			return read;
+		}
 		public Records.Record record(Platform p) { return null; }
 		public String connect(Platform p, Map<String, String> inputs) {
 			// As the app does: the platform turns what was typed into what is stored.
 			store.putAll(p.secretValues(inputs));
 			return null;
 		}
-		public PlatformTest.Result test(Platform p) { return answer; }
+		public PlatformTest.Result test(Platform p) {
+			tested.add(p.id());
+			if (testThrows) throw new IllegalStateException("the app broke");
+			return answer;
+		}
 		public boolean remove(Platform p) {
 			removed.add(p.id());
 			return p.secretNames().stream().map(store::remove).anyMatch(v -> v != null);
 		}
 		public boolean assistantUnrestricted() { return unrestricted; }
 		public boolean usable(Platform p) { return usable; }
-		public void useSaferPermissions() { safer = true; }
+		public void useSaferPermissions() {
+			safer = true;
+			saferStarted.countDown();
+			java.util.concurrent.CountDownLatch gate = saferGate;
+			if (gate != null) {
+				try {
+					gate.await(5, TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}
+			if (!saferRefused) unrestricted = false;
+		}
 	};
 
 	private static Platform platform(String id) {
@@ -73,6 +112,16 @@ class ConnectionsPlatformsPanelTest {
 	private static void await(java.util.concurrent.CompletableFuture<?> f) throws Exception {
 		f.get(5, TimeUnit.SECONDS);
 		SwingUtilities.invokeAndWait(() -> { }); // the redraw queued after it
+	}
+
+	/** Waits until the panel's work stops starting more (a switch, then its reload). */
+	private static void settle(ConnectionsPlatformsPanel panel) throws Exception {
+		for (int i = 0; i < 20; i++) {
+			java.util.concurrent.CompletableFuture<?> w = panel.work();
+			await(w);
+			if (panel.work() == w) return;
+		}
+		throw new AssertionError("the panel kept starting new work");
 	}
 
 	private ConnectionsPlatformsPanel loaded() throws Exception {
@@ -110,6 +159,70 @@ class ConnectionsPlatformsPanelTest {
 		await(panel.testNow(platform("github")));
 		assertEquals("Check this", panel.chipFor("github"));
 		assertTrue(panel.allText().contains("didn't accept"), "the plain reason is shown");
+	}
+
+	@Test
+	void aTestThatFailsGivesItsButtonBack() throws Exception {
+		store.put("GITHUB_TOKEN", TOKEN);
+		ConnectionsPlatformsPanel panel = loaded();
+		testThrows = true;
+		List<java.util.concurrent.CompletableFuture<?>> f = new ArrayList<>();
+		SwingUtilities.invokeAndWait(() -> f.add(panel.testNow(platform("github"))));
+		await(f.get(0));
+		assertEquals("Test", panel.primaryFor("github").getText(), "not left saying Testing…");
+		assertTrue(panel.primaryFor("github").isEnabled());
+	}
+
+	@Test
+	void aReloadThatLandsAfterLoggingOutDrawsNothing() throws Exception {
+		store.put("GITHUB_TOKEN", TOKEN);
+		ConnectionsPlatformsPanel panel = loaded();
+		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+		readGate = gate;
+		panel.reload();
+		java.util.concurrent.CompletableFuture<?> late = panel.work();
+		assertTrue(readTaken.await(5, TimeUnit.SECONDS));
+		SwingUtilities.invokeAndWait(panel::clearSensitive);
+		gate.countDown();
+		await(late);
+		assertNull(panel.chipFor("github"), "the previous person's connection stays off the page");
+	}
+
+	@Test
+	void testAllFromThePaletteReadsWhatIsConnectedFirst() throws Exception {
+		store.put("GITHUB_TOKEN", TOKEN);
+		ConnectionsPlatformsPanel panel = new ConnectionsPlatformsPanel(host); // its first reload not yet landed
+		List<java.util.concurrent.CompletableFuture<?>> f = new ArrayList<>();
+		SwingUtilities.invokeAndWait(() -> {
+			f.add(panel.testAll());
+			assertFalse(panel.primary.isEnabled(), "waits from the read on, so a second press starts nothing");
+		});
+		await(f.get(0));
+		assertTrue(panel.primary.isEnabled());
+		assertEquals(List.of("github"), tested, "the connected platform is tested");
+		assertEquals("Connected as @stub", panel.chipFor("github"));
+	}
+
+	@Test
+	void connectFromThePaletteWaitsForWhetherTheAssistantIsUnrestricted() throws Exception {
+		unrestricted = true;
+		ConnectionsPlatformsPanel panel = new ConnectionsPlatformsPanel(host); // its first reload not yet landed
+		List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+		panel.askConnect = p -> {
+			asked.add(p.id());
+			return null;
+		};
+		SwingUtilities.invokeAndWait(() -> assertTrue(panel.openConnect("github")));
+		await(panel.work());
+		SwingUtilities.invokeAndWait(() -> { });
+		assertEquals(List.of(), asked, "no Connect dialog while Unrestricted");
+		assertEquals(tau.Tau.UNRESTRICTED_REFUSAL, panel.note.getText());
+
+		unrestricted = false;
+		SwingUtilities.invokeAndWait(() -> panel.openConnect("github"));
+		await(panel.work());
+		SwingUtilities.invokeAndWait(() -> { });
+		assertEquals(List.of("github"), asked, "the dialog opens once the page knows");
 	}
 
 	@Test
@@ -189,6 +302,53 @@ class ConnectionsPlatformsPanelTest {
 		assertTrue(safer, "one click asks the app to switch");
 	}
 
+	@Test
+	void theSaferButtonWaitsUntilTheSwitchIsDone() throws Exception {
+		unrestricted = true;
+		ConnectionsPlatformsPanel panel = loaded();
+		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+		saferGate = gate;
+		SwingUtilities.invokeAndWait(() -> find(panel, "Use the safer permissions").doClick(0));
+		java.util.concurrent.CompletableFuture<?> switching = panel.work();
+		assertTrue(saferStarted.await(5, TimeUnit.SECONDS));
+		panel.reload(); // as the window's agentChanged does meanwhile
+		await(panel.work());
+		javax.swing.JButton again = find(panel, "Use the safer permissions");
+		assertNotNull(again, "still Unrestricted, so the notice stays");
+		assertFalse(again.isEnabled(), "the redrawn notice's button waits");
+		gate.countDown();
+		await(switching);
+		await(panel.work());
+		assertFalse(panel.blocked(), "read again once the switch is done");
+		assertNull(find(panel, "Use the safer permissions"));
+	}
+
+	@Test
+	void aRefusedSwitchLeavesTheTabSayingSo() throws Exception {
+		unrestricted = true;
+		saferRefused = true;
+		ConnectionsPlatformsPanel panel = loaded();
+		SwingUtilities.invokeAndWait(() -> find(panel, "Use the safer permissions").doClick(0));
+		settle(panel); // the switch, then the reload after it
+		assertTrue(safer, "the app was asked");
+		assertTrue(panel.blocked(), "still Unrestricted");
+		assertEquals(ConnectionsPlatformsPanel.SAFER_REFUSED, panel.noteText(), "the tab says the switch was refused");
+		assertTrue(find(panel, "Use the safer permissions").isEnabled(), "the button is free to try again");
+		panel.reload(); // as the window's agentChanged does afterwards
+		await(panel.work());
+		assertEquals(ConnectionsPlatformsPanel.SAFER_REFUSED, panel.noteText(), "a redraw keeps the line");
+	}
+
+	@Test
+	void aSwitchThatLandsClearsTheTabsNote() throws Exception {
+		unrestricted = true;
+		ConnectionsPlatformsPanel panel = loaded();
+		SwingUtilities.invokeAndWait(() -> find(panel, "Use the safer permissions").doClick(0));
+		settle(panel);
+		assertFalse(panel.blocked());
+		assertTrue(panel.noteText().isBlank(), "nothing to say once it is done");
+	}
+
 	private static javax.swing.JButton find(java.awt.Container c, String text) {
 		for (java.awt.Component k : c.getComponents()) {
 			if (k instanceof javax.swing.JButton b && text.equals(b.getText())) return b;
@@ -198,5 +358,53 @@ class ConnectionsPlatformsPanelTest {
 			}
 		}
 		return null;
+	}
+
+	@Test
+	void inANarrowWindowTheTestButtonNeverCoversTheCard() throws Exception {
+		store.put("TAVILY_API_KEY", TOKEN);
+		ConnectionsPlatformsPanel panel = loaded();
+		await(panel.testNow(platform("tavily")));
+		SwingUtilities.invokeAndWait(() -> {
+			javax.swing.JButton test = panel.primaryFor("tavily");
+			java.awt.Container row = test.getParent();
+			for (int pass = 0; pass < 3; pass++) {
+				panel.setSize(420, Math.max(400, panel.getPreferredSize().height));
+				layout(panel);
+			}
+			java.awt.Component text = null;
+			for (java.awt.Component c : row.getComponents()) {
+				if (c instanceof javax.swing.JPanel) text = c;
+			}
+			assertNotNull(text);
+			java.awt.Component chip = find(text, tau.ui.components.Chip.class);
+			assertNotNull(chip, "the Connected chip");
+			int chipRight = SwingUtilities.convertPoint(chip.getParent(), chip.getX() + chip.getWidth(), 0, row).x;
+			assertTrue(chipRight <= test.getX(), "the chip ends at " + chipRight + ", the button starts at " + test.getX());
+			assertTrue(text.getX() + text.getWidth() <= test.getX(),
+				"the card's text ends at " + (text.getX() + text.getWidth()) + ", the button starts at " + test.getX());
+			int right = SwingUtilities.convertPoint(row, test.getX() + test.getWidth(), 0, panel).x;
+			assertTrue(right <= 421, "the button stays inside the window: its right edge is at " + right + " of 420");
+		});
+	}
+
+	private static java.awt.Component find(java.awt.Component c, Class<?> type) {
+		if (type.isInstance(c)) return c;
+		if (c instanceof java.awt.Container k) {
+			for (java.awt.Component child : k.getComponents()) {
+				java.awt.Component f = find(child, type);
+				if (f != null) return f;
+			}
+		}
+		return null;
+	}
+
+	private static void layout(java.awt.Component c) {
+		c.invalidate();
+		c.validate();
+		if (c instanceof java.awt.Container k) {
+			k.doLayout();
+			for (java.awt.Component child : k.getComponents()) layout(child);
+		}
 	}
 }

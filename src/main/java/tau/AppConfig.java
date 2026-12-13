@@ -83,7 +83,7 @@ public final class AppConfig {
 	/** Written to a fresh config file so users have a commented starting point. */
 	public static final String DEFAULT_TEMPLATE = """
 		{
-			// Tau configuration — edit and restart Tau to apply.
+			// Tau configuration: edit and restart Tau to apply.
 			// Every key is optional; delete this file to restore the defaults.
 			// Your chosen name is kept in the venue store (not here).
 
@@ -109,9 +109,10 @@ public final class AppConfig {
 				"name": "Tau",
 				"port": 8085
 				// Model API keys do NOT belong in this file. Enter them in the app
-				// (Settings → Models) — they are stored encrypted in the vault
-				// and provisioned into the encrypted venue store at launch. Exporting
-				// e.g. ANTHROPIC_API_KEY before launching also works.
+				// (Settings → Models): they are stored in the encrypted secret
+				// stores on the venue. An ANTHROPIC_API_KEY exported before
+				// launching reaches only the gods, and only while the venue's
+				// own store has no key (docs/CONFIGURATION.md).
 			},
 
 			// The agent the chat window talks to. Created on first use at
@@ -134,7 +135,10 @@ public final class AppConfig {
 	private final Path home;
 	private final String theme;
 	private final boolean repairStore;
+	private final boolean soak;
 	private final AMap<AString, ACell> venue;
+	/** The venue map as config.json and Tau's defaults give it, before the changes made in Settings. */
+	private final AMap<AString, ACell> configuredVenue;
 	private final Chat chat;
 	private final tau.plan.PlanSettings plan;
 	/** The system prompt config.json sets, or null for the default persona. */
@@ -144,7 +148,9 @@ public final class AppConfig {
 		this.home = home;
 		this.theme = string(raw, "theme", DEFAULT_THEME);
 		this.repairStore = bool(raw, "repairStore", true);
-		this.venue = FileRoots.apply(merge(defaultVenue(home), RT.ensureMap(raw.get(Strings.create("venue")))), home);
+		this.soak = bool(raw, "soak", false);
+		this.configuredVenue = merge(defaultVenue(home), RT.ensureMap(raw.get(Strings.create("venue"))));
+		this.venue = TrustedSites.apply(FileRoots.apply(configuredVenue, home), home);
 		AMap<AString, ACell> c = RT.ensureMap(raw.get(Strings.create("chat")));
 		this.configuredSystemPrompt = string(c, "systemPrompt", null);
 		this.chat = new Chat(
@@ -319,6 +325,19 @@ public final class AppConfig {
 	 */
 	public boolean repairStore() {
 		return repairStore;
+	}
+
+	/** Whether this run records a soak under {@code soak/} beside the store ({@code tau.soak.SoakRecorder}). */
+	public boolean soak() {
+		return soak;
+	}
+
+	/**
+	 * The owner's trusted sites for web reading: config.json's list with the
+	 * changes made on screen kept beside it ({@link TrustedSites}).
+	 */
+	public TrustedSites trustedSites() {
+		return new TrustedSites(home, configuredVenue);
 	}
 
 	/** The complete venue config to launch: defaults with the user's keys applied. */

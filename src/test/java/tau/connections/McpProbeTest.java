@@ -98,6 +98,15 @@ class McpProbeTest {
 	}
 
 	@Test
+	void anAnswerThatNeverEndsTimesOut() throws Exception {
+		try (McpStub s = fresh(McpStub.Mode.STALL)) {
+			java.util.concurrent.CompletableFuture<McpProbe.Result> r = java.util.concurrent.CompletableFuture
+				.supplyAsync(() -> FAST.run(s.url(), TOKEN));
+			assertEquals(Outcome.TIMEOUT, r.get(5, java.util.concurrent.TimeUnit.SECONDS).outcome());
+		}
+	}
+
+	@Test
 	void aRedirectIsNotFollowedWithTheToken() throws Exception {
 		try (McpStub target = new McpStub(McpStub.standardTools())) {
 			HttpServer mover = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

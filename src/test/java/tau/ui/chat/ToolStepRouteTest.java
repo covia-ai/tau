@@ -2,7 +2,6 @@ package tau.ui.chat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
@@ -25,7 +24,8 @@ import tau.ui.orbit.StepRoute;
  * The opened tool steps: a step where Tau asked another agent draws its
  * route, its outcome, and its state's pill, and reads out as one sentence; a
  * plain tool call keeps its text row and never draws a curve; a token's step
- * names the token; a failure never says "answered". Headless.
+ * names the token; a finished step names who it answered ("Answered Tau"),
+ * and a failure never says so. Headless.
  */
 @ChangesLook
 class ToolStepRouteTest {
@@ -42,7 +42,15 @@ class ToolStepRouteTest {
 		public OrbitPainter.State state(Orbit.Node agent) {
 			return "scout".equals(agent.id()) ? OrbitPainter.State.WAITING : null;
 		}
+
+		@Override
+		public String asker() {
+			return asker;
+		}
 	};
+
+	/** The name of the agent this chat talks with, as the chat gives it now. */
+	private static volatile String asker = "Tau";
 
 	private static SessionHistory.Step step(String name, String result, boolean error, String call) {
 		return new SessionHistory.Step(true, name, result, error, call);
@@ -75,7 +83,7 @@ class ToolStepRouteTest {
 		List<ExpandableActivity.RouteHeader> headers = all(a, ExpandableActivity.RouteHeader.class);
 		assertEquals("Asked relay", headers.get(0).who.getText());
 		assertEquals("Here is the order.", headers.get(0).what.getText());
-		assertEquals("Asked relay, answered", headers.get(0).sentence());
+		assertEquals("Asked relay, answered Tau", headers.get(0).sentence());
 	}
 
 	@Test
@@ -99,11 +107,44 @@ class ToolStepRouteTest {
 		assertEquals("refused: agent/request", pills.get(0).text());
 		assertEquals("failed", pills.get(1).text());
 		for (StepRoute.Pill p : pills) {
-			assertNotEquals("answered", p.text());
+			assertFalse(p.text().startsWith("Answered"), p.text());
 			assertFalse(p.amber());
 		}
 		assertEquals(OrbitPainter.State.REFUSED, all(a, StepRoute.class).get(0).planet().state(),
 			"the refused planet wears its mark");
+	}
+
+	/**
+	 * QA V-04: Scout answered Tau and then asked the owner something, so the
+	 * agent waits while the step is done. The step names its own state, who it
+	 * answered, and leaves "waiting" to the agent.
+	 */
+	@Test
+	void aFinishedStepNamesWhoItAnsweredWhileTheAgentWaits() throws Exception {
+		ExpandableActivity a = chip(step("agent_request", "Tuesday works.", false, "{\"agentId\":\"scout\"}"));
+		StepRoute route = all(a, StepRoute.class).get(0);
+		assertFalse(route.live(), "the step is over");
+		assertEquals(OrbitPainter.State.IDLE, route.planet().state(), "the step's planet rests, whatever the agent does now");
+		StepRoute.Pill pill = all(a, StepRoute.Pill.class).get(0);
+		assertEquals("Answered Tau", pill.text(), "the step's state, naming who asked");
+		assertFalse(pill.amber(), "waiting is the agent's state, not the step's");
+		assertEquals("Asked scout, answered Tau", all(a, ExpandableActivity.RouteHeader.class).get(0).sentence());
+	}
+
+	@Test
+	void theAnsweredPillFollowsTheChatAgentsName() throws Exception {
+		ExpandableActivity a = chip(step("agent_request", "Done.", false, "{\"agentId\":\"relay\"}"));
+		try {
+			asker = "Sol";
+			SwingUtilities.invokeAndWait(a::renamed);
+			assertEquals("Answered Sol", all(a, StepRoute.Pill.class).get(0).text());
+			assertEquals("Asked relay, answered Sol", all(a, ExpandableActivity.RouteHeader.class).get(0).sentence());
+			asker = null;
+			SwingUtilities.invokeAndWait(a::renamed);
+			assertEquals("Answered", all(a, StepRoute.Pill.class).get(0).text(), "no name to give: the state alone");
+		} finally {
+			asker = "Tau";
+		}
 	}
 
 	@Test

@@ -295,8 +295,29 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void stopStep(String job, String label, Runnable notStopped) {
+				app.stopStep(job, label, notStopped);
+			}
+
+			@Override
 			public String privateAgentId() {
 				return tau.ui.chat.PrivateHandoff.choose(lastAgents, app::agentRecord, currentAgentId);
+			}
+
+			@Override
+			public void openAgentInfo() {
+				showAgentView(currentAgentId);
+			}
+
+			@Override
+			public boolean chatUsedPrivateData(String sessionId) {
+				String agent = currentAgentId;
+				return agent != null && app.chatIsPrivate(agent, sessionId);
+			}
+
+			@Override
+			public void openWebReading() {
+				showConnections(IntegrationsPanel.WEB_READING);
 			}
 
 			@Override
@@ -321,6 +342,12 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void onAgentInfo(String agentId) {
 				showAgentView(agentId);
+			}
+
+			@Override
+			public void onAgentPermissions(String agentId) {
+				showAgentView(agentId);
+				views.revealPermissions();
 			}
 
 			@Override
@@ -361,6 +388,11 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void setUnrestricted(String agentId, boolean unrestricted) {
 				app.setAgentPermissions(agentId, unrestricted);
+			}
+
+			@Override
+			public void openConnections() {
+				MainWindow.this.openConnections();
 			}
 
 			@Override
@@ -496,6 +528,18 @@ public final class MainWindow extends JFrame {
 				return "Backups are in " + dir + " (" + (n == 0 ? "none yet" : n + " kept") + "). One is made "
 					+ "before a new build first opens the store and before a relaunch; the last " + tau.Backups.KEEP
 					+ " are kept.";
+			}
+
+			@Override
+			public void deleteBackups() {
+				int n = tau.Backups.list(app.config().home()).size();
+				if (n == 0) return;
+				if (Dialogs.confirmDanger(MainWindow.this, "Delete backups",
+						"Delete " + ((n == 1) ? "the backup" : "all " + n + " backups") + " in " + app.backupsDir() + "?\n"
+							+ "Each opens with the passphrase it was taken with, even after you set a new one."
+							+ " This can't be undone.")) {
+					tau.Backups.deleteAll(app.config().home());
+				}
 			}
 
 			@Override
@@ -684,6 +728,45 @@ public final class MainWindow extends JFrame {
 			}
 		}, tau.ui.settings.ConnectionsMcpPanel.Host.of(app::mcpServers, app::connectionSignIn, app::assistantUnrestricted,
 			app::useSaferPermissions),
+		new tau.ui.settings.ConnectionsWebPanel.Host() {
+			@Override
+			public List<String> trustedSites() {
+				return app.trustedSites();
+			}
+
+			@Override
+			public String addTrusted(String site) {
+				return app.addTrustedSite(site);
+			}
+
+			@Override
+			public String removeTrusted(String site) {
+				return app.removeTrustedSite(site);
+			}
+
+			@Override
+			public String searchProvider() {
+				return app.webSearchProvider();
+			}
+
+			@Override
+			public List<tau.WebGateway.ChatSites> allowed() {
+				return app.sitesAllowedInChats();
+			}
+
+			@Override
+			public String forget(String chat) {
+				return app.forgetChatSites(chat);
+			}
+
+			@Override
+			public void openPlatforms(String provider) {
+				javax.swing.SwingUtilities.invokeLater(() -> {
+					showConnections(IntegrationsPanel.PLATFORMS);
+					settingsScreen.integrations().showPlatforms(provider == null ? "Web search" : provider);
+				});
+			}
+		},
 		new DiscordPanel.Host() {
 			@Override
 			public void saveDiscord(String token, List<String> allow) {
@@ -1358,6 +1441,7 @@ public final class MainWindow extends JFrame {
 		settingsScreen.secrets().refresh(app.listSecretNames());
 		settingsScreen.integrations().platforms().reload();
 		settingsScreen.integrations().mcp().reload();
+		settingsScreen.integrations().web().reload();
 		settingsScreen.vault().refresh(app.hasRememberedPassphrase());
 		settingsScreen.access().bind();
 		skillFeedbackPanel.bind();
@@ -1541,13 +1625,25 @@ public final class MainWindow extends JFrame {
 	 */
 	public void showAgentInfo(String agentId, int version, tau.AgentInfo.Summary info,
 			tau.chat.AgentActivity.Call call, boolean editable) {
-		views.showAgent(agentId, version, info, call, editable);
+		showAgentInfo(agentId, version, info, call, editable, List.of());
 	}
 
-	/** The agent on screen changed: its Agent tab is read again. */
+	/** As above; {@code blockers}: what is connected, so Unrestricted isn't offered (empty when nothing is). */
+	public void showAgentInfo(String agentId, int version, tau.AgentInfo.Summary info,
+			tau.chat.AgentActivity.Call call, boolean editable, List<String> blockers) {
+		views.showAgent(agentId, version, info, call, editable, blockers);
+	}
+
+	/** Settings → Connections, on its Platforms tab: where what stops Unrestricted is disconnected. */
+	public void openConnections() {
+		showConnections(tau.ui.settings.IntegrationsPanel.PLATFORMS);
+	}
+
+	/** The agent on screen changed: its Agent tab, and the Connections tabs that show its permissions, are read again. */
 	public void agentChanged() {
 		views.agentChanged();
 		settingsScreen.integrations().platforms().reload();
+		settingsScreen.integrations().mcp().reload();
 	}
 
 	/** Replace the Skills screen's tree: {@code agentName}'s skillsets (the roots, in search order) over what they reach. */
@@ -1759,10 +1855,11 @@ public final class MainWindow extends JFrame {
 	/** The New agent dialog: from the Agents list's + Agent, File → New agent, and the palette. */
 	private void newAgent() {
 		NewAgentPanel.Options options = NewAgentPanel.showDialog(this, app.currentModelOp(), servedModels, ollama,
-			app::checkOllama);
+			app::checkOllama, app.unrestrictedBlockers(), this::openConnections);
 		if (options != null) {
+			// Should Unrestricted be refused after all, the scoped set is offered in its place.
 			app.createAgent(options.name(), options.modelOp(), options.systemPrompt(), options.template().skill(),
-				options.caps(), options.isPrivate());
+				options.caps(), options.isPrivate(), tau.model.AgentPermissions.caps(options.template(), false));
 		}
 	}
 
@@ -2121,6 +2218,10 @@ public final class MainWindow extends JFrame {
 		}
 
 		@Override public void info(tau.ui.agents.AgentsScreen.Row agent) { showAgentView(agent.id()); }
+		@Override public void permissions(tau.ui.agents.AgentsScreen.Row agent) {
+			showAgentView(agent.id());
+			views.revealPermissions();
+		}
 		@Override public void delete(tau.ui.agents.AgentsScreen.Row agent) { app.deleteAgent(agent.id()); }
 		@Override public void createHere() { newAgent(); }
 
@@ -2497,6 +2598,7 @@ public final class MainWindow extends JFrame {
 				return List.of("Couldn't read the adapters: " + tau.ui.Problems.describe(e).what());
 			}
 		}
+		@Override public List<String> storedTokens() { return app.storedTokens(); }
 		@Override public java.nio.file.Path configFile() { return app.configFile(); }
 		@Override public java.nio.file.Path logFile() { return app.config().home().resolve("logs").resolve("tau.log"); }
 		@Override public tau.Diagnostics.Posture posture() {

@@ -1,4 +1,4 @@
-# AGENTS.md — Tau
+# AGENTS.md: Tau
 
 Tau is a self-sovereign personal agent: a Swing/FlatLaf desktop app that
 runs a complete Covia venue in its own process and chats, as the owner's own
@@ -15,10 +15,17 @@ named principal, with an agent on that venue. It is a product, not a demo
 - `mvn package` → `target/tau.jar`; `mvn test`; `mvn exec:java`.
 - `mvn verify` adds the `*IT` classes: process- and store-level checks such
   as a crashed child JVM, subprocesses, upgrades and compaction across
-  launches, a local Convex network and takeover. CI on each push leaves
-  them to the QA run (the Platforms workflow). A test is an `*IT` only when
-  it needs a process or launches of its own; everything else stays a unit
-  test.
+  launches, a local Convex network, and takeover (failsafe). CI on each push
+  is one Linux job (`.github/workflows/ci.yml`): the image, docs, and
+  release-script checks, a secret scan, `mvn package` and the jar's
+  self-test. It leaves the `*IT` classes to the QA run (the Platforms
+  workflow). A test is an `*IT` only when it needs a process or launches of
+  its own; everything else stays a unit test.
+- Installers and releases: `packaging/package.sh all` builds this platform's
+  installers into `target/installer/`. A `v*` tag runs the Installers
+  workflow, which sets the version (`packaging/set-version.sh`) and drafts
+  the release (`packaging/release.sh`, checked on every push by
+  `packaging/release-test.sh`); see `ARCHITECTURE.md` (Packaging).
 - Tests boot real venues headless and never put a window or tray icon on a
   desktop. Chat tests use the echo LLM `v/test/ops/llm`, so no API key. Test
   mechanism (wiring, state, behaviour), never UI or prose content.
@@ -28,7 +35,11 @@ named principal, with an agent on that venue. It is a product, not a demo
   `ExpectedLogs`. A class that installs a look and feel wears `@ChangesLook`,
   not `@Isolated`, and one that builds Swing components or reads the look
   wears `@ReadsLook`. A negative check follows the asynchronous step's future
-  or latch, never a pause. Keep the run under ten seconds.
+  or latch, never a pause. A class ends the jobs it leaves running, since a
+  venue's close waits out its grace for them; a test that answers gate cards
+  late gives up at once through `ShortGateWaits.givingUpSoon`, and a refused
+  connection uses a port from `ClosedPorts`. The test JVM runs the C1
+  compiler alone (`argLine` in `pom.xml`). Keep the run under ten seconds.
 
 ## Where the detail lives
 
@@ -41,14 +52,15 @@ owns it.
 |---|---|
 | Product principles | `DESIGN.md` |
 | Process shape, reads versus actions, boundaries, packaging | `ARCHITECTURE.md` |
-| Skills, tools and memory | `SKILLS.md` |
+| Skills, tools and memory; reading the web and when a chat counts as private | `SKILLS.md` |
 | Startup, takeover, restart and relaunch, store repair, tray, exit | `LAUNCH.md` |
 | Venue, user and agent principals | `IDENTITY.md` |
 | The gods; Odin, Thor, Njord, Eir, Hermod; the treasury | `GODS.md`, `ODIN.md`, `THOR.md`, `NJORD.md`, `EIR.md`, `HERMOD.md`, `TREASURY.md`, `PAYMENTS.md` |
 | Vault, keys, recovery, network exposure | `SECURITY.md` |
 | First run, unlock, recovery, settings | `ONBOARDING.md` |
 | `config.json`, files, integrations, reaching the venue from other tools | `CONFIGURATION.md` |
-| Connections: platforms, their tokens, grants bound to each platform, testing | `CONNECTIONS.md` |
+| Connections: platforms, their tokens, grants bound to each platform, testing, MCP servers, browser sign-in, web search, the Web reading tab | `CONNECTIONS.md` |
+| What stays on the computer and what leaves, private agents, the Record's "Left this computer" | `PRIVACY-ON-YOUR-MACHINE.md` |
 | Tau's own state in the venue | `APP_STATE.md` |
 | Views following the lattice; the Jobs page; the Inbox | `WATCHER.md`, `JOBS.md`, `INBOX.md` |
 | Collaboration rooms, where outside agents and the owner's agents talk | `ROOMS.md` |
@@ -59,8 +71,20 @@ owns it.
 | The shipped skills and Tau's operations | `TauSkillsAdapter`, `TauAdapter` |
 | Covia's conventions, vocabulary and design | `../covia/AGENTS.md`, `../covia/venue/docs/` |
 
-When a change moves a decision or a name, fix the doc that owns it in the same
-commit.
+## Keeping the docs true
+
+Documentation is part of every change, not a later pass, so that anyone
+(Covia's maintainers, or an agent on any coding platform) can pick Tau up from
+the repository alone:
+
+- When a change moves a decision or a name, fix the doc that owns it in the
+  same commit (the `design-docs` skill says which).
+- Add a line to **Unreleased** in `CHANGELOG.md` for anything a user, a
+  maintainer or another agent would notice, naming the doc that explains it.
+- A new doc goes in the table above and in the `design-docs` skill's table;
+  a new adapter of Tau's goes in `ARCHITECTURE.md`.
+- `scripts/check-docs.sh` checks that every doc is mapped and every link and
+  anchor resolves; CI runs it on every push. Run it before committing.
 
 ## Conventions
 
@@ -78,7 +102,7 @@ commit.
 ## Git
 
 Remote `https://github.com/covia-ai/tau`. `develop` is the default
-and working branch — commit there and merge to `master`.
+and working branch: commit there and merge to `master`.
 
 ## When Tau runs you
 
@@ -95,6 +119,7 @@ Tau from the checkout (`mvn exec:java`, `java -jar`): the instance
 driving you is running on this machine, and a second launch would take it
 over. Build with `mvn package` and say that Tau must be relaunched into
 that build, which the owner, or Odin on their behalf, does.
-Commit on `develop` after each meaningful, tested chunk of work; pushing,
+Commit on the branch the checkout is on after each meaningful, tested
+chunk of work; pushing,
 merging to `master` and releasing need the owner's explicit word, relayed in
 the prompt.

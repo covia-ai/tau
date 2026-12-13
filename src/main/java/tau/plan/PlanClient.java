@@ -71,9 +71,22 @@ public final class PlanClient {
 	private final Signer signer;
 	private final HttpClient http;
 
+	/** The time for each whole answer from the plan service, headers and body. */
+	static final Duration ANSWER_TIMEOUT = Duration.ofSeconds(20);
+	/** The most of an answer Tau reads: the service's answers are a few hundred bytes. */
+	static final int MAX_ANSWER = 1 << 20;
+
+	private final Duration within;
+
 	public PlanClient(PlanSettings settings, Signer signer) {
+		this(settings, signer, ANSWER_TIMEOUT);
+	}
+
+	/** With a time for each whole answer other than {@link #ANSWER_TIMEOUT}: for tests. */
+	PlanClient(PlanSettings settings, Signer signer, Duration within) {
 		this.settings = settings;
 		this.signer = signer;
+		this.within = within;
 		this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 	}
 
@@ -143,19 +156,24 @@ public final class PlanClient {
 			boolean keyHeader) throws Failure {
 		byte[] bytes = body == null ? new byte[0] : convex.core.util.JSON.toString(body).getBytes(StandardCharsets.UTF_8);
 		URI uri = URI.create(PlanSettings.trimmed(settings.url()) + path);
-		HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20)).header("Content-Type", "application/json");
+		HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(within).header("Content-Type", "application/json");
 		if (sign) b.header("Authorization", sign(signer, method, uri.getPath(), bytes, Instant.now().getEpochSecond()));
 		if (planKey != null) b.header(keyHeader ? "X-Plan-Key" : "Authorization", keyHeader ? planKey : "Bearer " + planKey);
 		b.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofByteArray(bytes));
-		HttpResponse<String> r;
+		HttpResponse<byte[]> answer;
 		try {
-			r = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+			// The whole answer within the time, and no more of it than Tau reads (one byte over says too much).
+			answer = tau.connections.WholeAnswer.send(http, b.build(), MAX_ANSWER + 1, within);
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 			throw new Failure(0, null, "Interrupted");
 		} catch (Exception e) {
 			throw new Failure(0, null, "Can't reach the plan service");
 		}
+		if (answer.body().length > MAX_ANSWER) {
+			throw new Failure(answer.statusCode(), null, "Plan service answered with more than Tau reads");
+		}
+		Answer r = new Answer(answer.statusCode(), new String(answer.body(), StandardCharsets.UTF_8));
 		if (r.statusCode() / 100 != 2) {
 			String code = null;
 			try {
@@ -167,6 +185,10 @@ public final class PlanClient {
 			throw new Failure(r.statusCode(), code, "Plan service answered HTTP " + r.statusCode());
 		}
 		return r.body();
+	}
+
+	/** A whole answer, read. */
+	private record Answer(int statusCode, String body) {
 	}
 
 	/** The signed-call header (docs/API.md, "Authentication"). */

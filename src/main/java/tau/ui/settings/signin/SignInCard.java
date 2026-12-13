@@ -58,7 +58,7 @@ public final class SignInCard extends JPanel {
 			text.add(line, "growx, wmin 0, w 10::, gaptop 2");
 		}
 		if (status.state() != SignIn.State.NOT_CONNECTED) {
-			JComponent out = Buttons.inlineLink("Sign out…", actions::signOut);
+			JComponent out = Buttons.danger("Sign out…", actions::signOut);
 			out.getAccessibleContext().setAccessibleName("Sign out of " + name);
 			text.add(Buttons.linkRow(java.util.List.of(out)), "gaptop 2, growx 0, " + flush(out));
 		}

@@ -13,6 +13,7 @@ import java.net.http.HttpResponse;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -72,6 +73,8 @@ public final class Takeover {
 	private static final InetAddress LOOPBACK = InetAddress.ofLiteral("127.0.0.1");
 	private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(2);
 	private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
+	/** The most of an answer read from the port: a venue's own answers are a few hundred bytes. */
+	private static final int MAX_ANSWER = 1 << 20;
 	private static final long TOKEN_SECONDS = 300;
 	private static final String DID_KEY = "did:key:";
 	// Use the retained addresses so a new build can take over from an existing process.
@@ -157,7 +160,12 @@ public final class Takeover {
 	 * talk to strangers — in which case {@link #venueDIDFor} supplies it.
 	 */
 	public static String venueDID(int port) {
-		Probe probe = probe(port);
+		return venueDID(port, PROBE_TIMEOUT);
+	}
+
+	/** {@link #venueDID(int)} with a time for the whole answer other than {@link #PROBE_TIMEOUT}: for tests. */
+	static String venueDID(int port, Duration within) {
+		Probe probe = probe(port, within);
 		ACell did = (probe != null && probe.status() == 200) ? RT.getIn(probe.body(), "did") : null;
 		return (did != null) ? did.toString() : null;
 	}
@@ -181,14 +189,19 @@ public final class Takeover {
 	 * (something else on the port).
 	 */
 	public static Instance identify(int port, String seedHex) throws Refused {
+		return identify(port, seedHex, REQUEST_TIMEOUT);
+	}
+
+	/** {@link #identify(int, String)} with a time for the whole answer other than {@link #REQUEST_TIMEOUT}: for tests. */
+	static Instance identify(int port, String seedHex, Duration within) throws Refused {
 		if (seedHex == null || seedHex.isBlank()) {
 			throw new IllegalStateException("no venue key available to identify the running instance");
 		}
 		AKeyPair keyPair = keyPair(seedHex);
 		String did = DID.forKey(keyPair.getAccountKey()).toString();
-		HttpResponse<String> response;
+		Reply response;
 		try {
-			response = run(port, token(did, keyPair), OP_INFO);
+			response = run(port, token(did, keyPair), OP_INFO, within);
 		} catch (Exception e) {
 			throw new Refused("Something is listening on port " + port + " but it isn't answering as " + APP_NAME + "."
 				+ " Stop it, or change the port in config.json, and try again.");
@@ -224,6 +237,11 @@ public final class Takeover {
 	 * operation ({@code 400}), or the op being unavailable on an older instance.
 	 */
 	public static void requestShutdown(int port, String venueDID, String seedHex) throws Exception {
+		requestShutdown(port, venueDID, seedHex, REQUEST_TIMEOUT);
+	}
+
+	/** {@link #requestShutdown(int, String, String)} with a time for the whole answer other than {@link #REQUEST_TIMEOUT}: for tests. */
+	static void requestShutdown(int port, String venueDID, String seedHex, Duration within) throws Exception {
 		if (seedHex == null || seedHex.isBlank()) {
 			throw new IllegalStateException("no venue key available to authorise the shutdown");
 		}
@@ -233,7 +251,8 @@ public final class Takeover {
 			throw new IllegalStateException("the running instance has a different identity (" + venueDID + ")");
 		}
 		String did = (venueDID != null) ? venueDID : ours;
-		HttpResponse<String> response = run(port, token(did, keyPair), OP_SHUTDOWN);
+		Reply response = run(port, token(did, keyPair), OP_SHUTDOWN, within);
+		if (response.body() == null) throw new IllegalStateException("shutdown request answered with more than Tau reads");
 		if (response.statusCode() != 200) {
 			throw new IllegalStateException("shutdown request rejected: HTTP "
 				+ response.statusCode() + " " + response.body());
@@ -320,15 +339,26 @@ public final class Takeover {
 	}
 
 	/** {@code POST /api/v1/run} of {@code operation} with no input, as the bearer of {@code token}. */
-	private static HttpResponse<String> run(int port, String token, String operation) throws Exception {
+	private static Reply run(int port, String token, String operation, Duration within) throws Exception {
 		String body = JSON.toStringPretty(Maps.of("operation", operation, "input", Maps.empty()));
 		HttpRequest request = HttpRequest.newBuilder(URI.create(base(port) + "/api/v1/run"))
-			.timeout(REQUEST_TIMEOUT)
+			.timeout(within)
 			.header("Authorization", "Bearer " + token)
 			.header("Content-Type", "application/json")
 			.POST(HttpRequest.BodyPublishers.ofString(body))
 			.build();
-		return CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+		return send(request, within);
+	}
+
+	/** An answer from the port: its status, and its body when it was no longer than Tau reads (else null). */
+	private record Reply(int statusCode, String body) {
+	}
+
+	/** The whole answer to {@code request} within {@code within}, headers and body: whatever is on the port may never finish. */
+	private static Reply send(HttpRequest request, Duration within) throws IOException, InterruptedException {
+		HttpResponse<byte[]> r = tau.connections.WholeAnswer.send(CLIENT, request, MAX_ANSWER + 1, within);
+		byte[] b = r.body();
+		return new Reply(r.statusCode(), (b.length > MAX_ANSWER) ? null : new String(b, StandardCharsets.UTF_8));
 	}
 
 	private static String text(ACell cell) {
@@ -344,11 +374,11 @@ public final class Takeover {
 	}
 
 	/** The venue's answer on the port, or null when there is none in time. */
-	private static Probe probe(int port) {
+	private static Probe probe(int port, Duration within) {
 		try {
 			HttpRequest request = HttpRequest.newBuilder(URI.create(base(port) + "/api/v1/status"))
-				.timeout(PROBE_TIMEOUT).GET().build();
-			HttpResponse<String> response = CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+				.timeout(within).GET().build();
+			Reply response = send(request, within);
 			ACell body = null;
 			if (response.statusCode() == 200) {
 				try {

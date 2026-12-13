@@ -63,6 +63,10 @@ import covia.venue.storage.ContentProvider;
  *   <li>{@code brightside:storage} — the disk the store takes
  *       ({@link StoreSpace}): compaction at the next start, and the originals
  *       repairs kept; venue-operator only, so Odin's to run.</li>
+ *   <li>{@code brightside:trusted-sites}: the owner's change on the Web
+ *       reading tab (a trusted site added or removed, a chat's allowed sites
+ *       forgotten), made as a recorded job; refused without the one-time
+ *       ticket the screen is given inside the app ({@link WebGateway#change}).</li>
  *   <li>{@code brightside:jobs} — the acting user's jobs from a start time,
  *       or the latest, each a view of its record for an agent
  *       ({@link JobsOperation}).</li>
@@ -433,7 +437,7 @@ public class TauAdapter extends AAdapter {
 	protected void installAssets() {
 		for (String op : List.of("info", "context", "delete-skill", "report-skill-feedback",
 			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "make-envoy", "list-envoys",
-			"manage-envoy", "confirm-change")) installAppOperation(op);
+			"manage-envoy", "confirm-change", "trusted-sites")) installAppOperation(op);
 		for (God god : Gods.ALL) {
 			installAppOperation(god.ask());
 			installAppOperation(god.run());
@@ -500,7 +504,13 @@ public class TauAdapter extends AAdapter {
 			return handleContext(ctx, input);
 		}
 		if ("confirm-change".equals(op)) {
-			return changeGate().check(input);
+			return changeGate().check(input, ctx);
+		}
+		if ("trusted-sites".equals(op)) {
+			// The owner's change on the Web reading tab, as a recorded job; refused without the screen's ticket.
+			WebGateway web = engine.findAdapter(WebGateway.class);
+			if (web == null) return CompletableFuture.failedFuture(new covia.exception.UnsupportedException("Web reading is off."));
+			return CompletableFuture.supplyAsync(() -> web.change(ctx, input), VIRTUAL_EXECUTOR);
 		}
 		// The rest act for the caller, some through a god or another venue, so a private
 		// agent, whose work stays on this computer, runs none of them.
@@ -1068,6 +1078,11 @@ public class TauAdapter extends AAdapter {
 			if (!user.toString().startsWith(venueDID + ":u:")) {
 				throw new InvalidInputException("sudo is limited to this venue's own users; not " + user);
 			}
+			// Only a user the venue has registered: acting in a namespace nobody holds would bring
+			// a principal into being without the owner's approval that adding a user needs.
+			if (engine.getVenueState().users().user(user) == null || engine.getVenueState().users().isDeleted(user)) {
+				throw new InvalidInputException("sudo reaches only a registered user of this venue; not " + user);
+			}
 			// A user a god keeps for itself is that god's alone: its secrets are
 			// usable only as that user, so this is what keeps Njord's treasury his.
 			for (God keeper : Gods.ALL) {
@@ -1080,6 +1095,18 @@ public class TauAdapter extends AAdapter {
 					&& !user.toString().equals(god.kept(venueDID.toString()))) {
 				throw new InvalidInputException(god.id() + " makes keys only in " + god.keeps());
 			}
+			// An Unrestricted agent could send the user's connections' keys anywhere: a god makes
+			// none while anything is connected, as the owner's own screens don't (UnrestrictedGuard).
+			if (makesUnrestricted(policyOperation(operation), operationInput)) {
+				String refused = UnrestrictedGuard.refusal(engine, user.toString());
+				if (refused != null) throw new covia.exception.AuthException(refused);
+			}
+			// And the other way round: no connection's key is stored while an Unrestricted agent exists.
+			if ("v/ops/secret/set".equals(policyOperation(operation))
+					&& UnrestrictedGuard.connectionKey(String.valueOf(RT.getIn(operationInput, "name")))) {
+				String refused = UnrestrictedGuard.connectRefusal(engine, user.toString());
+				if (refused != null) throw new covia.exception.AuthException(refused);
+			}
 			// Sudo lends the target user's whole authority. The operation allowlist
 			// above bounds its use; the grant authorises entry, not a narrower scope.
 			// Keep the god's identity and route through Covia's recorded sudo handover.
@@ -1090,6 +1117,23 @@ public class TauAdapter extends AAdapter {
 		} catch (Exception e) {
 			return CompletableFuture.failedFuture(e);
 		}
+	}
+
+	/**
+	 * Whether {@code operation} with {@code input} would leave an agent able
+	 * to use the owner's keys anywhere: {@code agent:create} with no caps
+	 * (Covia's default), or {@code agent:create} or {@code agent:update} with
+	 * caps {@link UnrestrictedGuard#wide}.
+	 * Package-visible for tests.
+	 */
+	static boolean makesUnrestricted(String operation, ACell input) {
+		boolean create = "v/ops/agent/create".equals(operation);
+		if (!create && !"v/ops/agent/update".equals(operation)) return false;
+		ACell config = RT.getIn(input, "config");
+		boolean named = (config instanceof AMap<?, ?> m) && m.containsKey(Strings.create("caps"));
+		ACell caps = RT.getIn(config, "caps");
+		if (create && !named) return true;
+		return named && UnrestrictedGuard.wide(caps);
 	}
 
 	/**

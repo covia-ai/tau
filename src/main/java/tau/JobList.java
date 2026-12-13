@@ -42,7 +42,9 @@ import covia.venue.Users;
  *
  * <p>Looking is a read and leaves no job record. {@link #cancel},
  * {@link #pause}, {@link #resume} and {@link #message} are actions through
- * Covia's Job tools, as the principal, and leave one each.
+ * Covia's Job tools, as the principal, and leave one each. {@link #stop}
+ * cancels with a reason, through the engine's authorised cancel, since the
+ * Job tools take none; it leaves no record of its own.
  */
 public final class JobList {
 
@@ -408,6 +410,24 @@ public final class JobList {
 	/** Cancels job {@code id} as {@code client}'s principal; an existing outcome stands. */
 	public static void cancel(Venue client, String id) throws Exception {
 		control(client, OP_CANCEL, Maps.of(Fields.ID, id));
+	}
+
+	/** Why a stop found nothing to cancel. */
+	public static final String NO_SUCH_JOB = "the venue has no record of its job";
+
+	/**
+	 * Cancels job {@code id} as {@code ownerDID}, with {@code reason} as its
+	 * error, so the call waiting on it gets the reason as its result. The
+	 * engine checks that the owner may manage the job; an existing outcome
+	 * stands.
+	 *
+	 * @throws IllegalStateException with {@link #NO_SUCH_JOB} when the owner has no such job
+	 * @throws RuntimeException when the venue refuses the cancel
+	 */
+	public static void stop(covia.venue.Engine engine, String ownerDID, String id, String reason) {
+		Blob key = Blob.fromHex(id.startsWith("0x") ? id.substring(2) : id);
+		covia.venue.RequestContext owner = covia.venue.RequestContext.of(Strings.create(ownerDID));
+		if (engine.jobs().cancelJob(key, owner, reason) == null) throw new IllegalStateException(NO_SUCH_JOB);
 	}
 
 	/** Pauses job {@code id}, where the work supports pausing. */

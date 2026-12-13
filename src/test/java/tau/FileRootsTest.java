@@ -12,6 +12,8 @@ import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 import convex.core.data.Maps;
 import convex.core.data.ACell;
@@ -22,6 +24,8 @@ import convex.core.lang.RT;
 import tau.files.FileSource;
 import tau.files.VenueFiles;
 
+/** Each test has a home of its own, so the tests run side by side. */
+@Execution(ExecutionMode.CONCURRENT)
 class FileRootsTest {
 
 	@TempDir Path home;

@@ -71,7 +71,11 @@ class MoltbookStubTest {
 			Answer a = answers.get(path + "?" + query);
 			if (a == null) a = answers.getOrDefault(path,
 				new Answer(404, null, "{\"success\": false, \"error\": \"Not found\"}"));
-			byte[] body = a.body().getBytes(StandardCharsets.UTF_8);
+			// "{echo}" in an answer: what the stand-in was sent, the key included, as an echoing server says it back.
+			String auth = exchange.getRequestHeaders().getFirst("Authorization");
+			String said = EchoChecks.echo(auth, (auth == null) ? null : auth.substring("Bearer ".length()),
+				exchange.getRequestURI().toString());
+			byte[] body = a.body().replace("{echo}", said).getBytes(StandardCharsets.UTF_8);
 			exchange.getResponseHeaders().add("Content-Type", "application/json");
 			if (a.retryAfter() != null) exchange.getResponseHeaders().add("Retry-After", a.retryAfter());
 			exchange.sendResponseHeaders(a.status(), body.length);
@@ -304,6 +308,37 @@ class MoltbookStubTest {
 		assertTrue(badPage.contains("positive whole number"), "notification pages are checked: " + badPage);
 	}
 
+	@Test
+	void anAnswerOrRefusalThatEchoesTheKeyNeverCarriesIt() throws Exception {
+		String key = "test-key+moltbook/echo-9=";
+		answers.put("/home", new Answer(200, null, "{\"success\": true, \"said\": \"{echo}\"}"));
+		answers.put("/posts/echoed/upvote", new Answer(400, null, "{\"success\": false, \"error\": \"{echo}\"}"));
+		Venue user = connected("molty-echo", key);
+		try (EchoChecks.Logs logs = new EchoChecks.Logs()) {
+			Job job = user.invoke("v/ops/moltbook/home", Maps.empty()).get(WAIT_SECONDS, TimeUnit.SECONDS);
+			ACell out = job.future().get(WAIT_SECONDS, TimeUnit.SECONDS);
+			String said = RT.getIn(out, "said").toString();
+			assertTrue(said.contains("header=Bearer " + SecretEchoes.placeholder(Moltbook.KEY_SECRET)), said);
+			EchoChecks.assertNoKey("the answer", out.toString(), key);
+			EchoChecks.assertNoKey("the job record",
+				String.valueOf(java.util.Objects.requireNonNull(venue.engine().jobs().getJobData(job.getID(), covia.venue.RequestContext.of(convex.core.data.Strings.create(Identity.of("molty-echo").userDID(venue.did())))), "a job record")), key);
+
+			Job refused = user.invoke("v/ops/moltbook/vote", Maps.of("target", "post", "id", "echoed"))
+				.get(WAIT_SECONDS, TimeUnit.SECONDS);
+			String why = failure(user, "v/ops/moltbook/vote", Maps.of("target", "post", "id", "echoed"));
+			assertTrue(why.contains(SecretEchoes.placeholder(Moltbook.KEY_SECRET)), why);
+			EchoChecks.assertNoKey("the refusal", why, key);
+			try {
+				refused.future().get(WAIT_SECONDS, TimeUnit.SECONDS);
+			} catch (ExecutionException expected) {
+				// its record is what matters
+			}
+			EchoChecks.assertNoKey("the refused job's record",
+				String.valueOf(java.util.Objects.requireNonNull(venue.engine().jobs().getJobData(refused.getID(), covia.venue.RequestContext.of(convex.core.data.Strings.create(Identity.of("molty-echo").userDID(venue.did())))), "a job record")), key);
+			EchoChecks.assertNoKey("the log", logs.all(), key);
+		}
+	}
+
 	/** The value at {@code path}, read as the caller. */
 	private static ACell read(Venue client, String path) throws Exception {
 		ACell out = run(client, "v/ops/covia/read", Maps.of("path", path));
@@ -313,8 +348,12 @@ class MoltbookStubTest {
 
 	/** A user with a Moltbook key in their own secret store. */
 	private static Venue connected(String name) throws Exception {
+		return connected(name, "moltbook_test_only");
+	}
+
+	private static Venue connected(String name, String key) throws Exception {
 		Venue user = venue.clientAs(Identity.of(name).userDID(venue.did()));
-		run(user, "v/ops/secret/set", Maps.of("name", Moltbook.KEY_SECRET, "value", "moltbook_test_only"));
+		run(user, "v/ops/secret/set", Maps.of("name", Moltbook.KEY_SECRET, "value", key));
 		return user;
 	}
 

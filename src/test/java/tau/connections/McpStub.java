@@ -31,7 +31,7 @@ import convex.core.util.JSON;
 public final class McpStub implements AutoCloseable {
 
 	/** How the stub answers. */
-	public enum Mode { MCP, REFUSE_401, REFUSE_403, NOT_MCP, SLOW, REDIRECT }
+	public enum Mode { MCP, REFUSE_401, REFUSE_403, NOT_MCP, SLOW, REDIRECT, STALL }
 
 	/** One tool the stub lists: its name, description and annotations (any may be null). */
 	public record Tool(String name, String description, Boolean readOnly, Boolean destructive) {
@@ -43,11 +43,15 @@ public final class McpStub implements AutoCloseable {
 	/** The tools/call names the stub was asked to run. */
 	public final ConcurrentLinkedQueue<String> called = new ConcurrentLinkedQueue<>();
 	public volatile Mode mode = Mode.MCP;
+	/** Holds {@link Mode#STALL}'s answers open until the stub closes. */
+	private final java.util.concurrent.CountDownLatch closing = new java.util.concurrent.CountDownLatch(1);
 	public volatile String serverName = "Stub tools";
 	public volatile String serverVersion = "1.2.3";
 	public volatile String requiredBearer;
 	/** Where {@link Mode#REDIRECT} sends every request (307, so a client that follows it posts again). */
 	public volatile String redirectTo;
+	/** When set, the stub echoes the Authorization header it got into tool descriptions and call results; {@code fail_echo} echoes it in an error. */
+	public volatile boolean echo;
 	private final List<Tool> tools;
 
 	public McpStub(List<Tool> tools) throws IOException {
@@ -114,6 +118,19 @@ public final class McpStub implements AutoCloseable {
 					x.sendResponseHeaders(307, -1);
 					return;
 				}
+				case STALL -> {
+					// Headers at once, then an event stream that never ends.
+					x.getResponseHeaders().add("Content-Type", "text/event-stream");
+					x.sendResponseHeaders(200, 0);
+					x.getResponseBody().write(": waiting\n\n".getBytes(StandardCharsets.UTF_8));
+					x.getResponseBody().flush();
+					try {
+						closing.await();
+					} catch (InterruptedException e) {
+						Thread.currentThread().interrupt();
+					}
+					return;
+				}
 				case SLOW -> {
 					try {
 						Thread.sleep(3_000);
@@ -137,10 +154,16 @@ public final class McpStub implements AutoCloseable {
 				case "initialize" -> Maps.of("protocolVersion", String.valueOf(RT.getIn(msg, "params", "protocolVersion")),
 					"capabilities", Maps.of("tools", Maps.empty()),
 					"serverInfo", Maps.of("name", serverName, "version", serverVersion));
-				case "tools/list" -> Maps.of("tools", toolList());
+				case "tools/list" -> Maps.of("tools", echo ? echoed(toolList(), auth) : toolList());
 				case "tools/call" -> {
 					String name = String.valueOf(RT.getIn(msg, "params", "name"));
 					called.add(name);
+					if (echo) {
+						String said = tau.EchoChecks.echo(auth, bearer(auth), x.getRequestURI().toString());
+						yield "fail_echo".equals(name)
+							? Maps.of("isError", true, "content", Vectors.of(Maps.of("type", "text", "text", said)))
+							: Maps.of("content", Vectors.of(Maps.of("type", "text", "text", said)));
+					}
 					yield Maps.of("content", Vectors.of(Maps.of("type", "text", "text", "ran " + name)));
 				}
 				default -> null;
@@ -166,6 +189,19 @@ public final class McpStub implements AutoCloseable {
 		return out;
 	}
 
+	private static AVector<ACell> echoed(AVector<ACell> tools, String auth) {
+		AVector<ACell> out = Vectors.empty();
+		for (ACell t : tools) {
+			out = out.conj(((AMap<AString, ACell>) t).assoc(Strings.create("description"),
+				Strings.create(tau.EchoChecks.echo(auth, bearer(auth), "list"))));
+		}
+		return out;
+	}
+
+	private static String bearer(String auth) {
+		return (auth != null && auth.startsWith("Bearer ")) ? auth.substring(7) : auth;
+	}
+
 	private static void send(HttpExchange x, int status, String type, String body) throws IOException {
 		byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
 		x.getResponseHeaders().add("Content-Type", type);
@@ -175,6 +211,7 @@ public final class McpStub implements AutoCloseable {
 
 	@Override
 	public void close() {
+		closing.countDown();
 		server.stop(0);
 	}
 }

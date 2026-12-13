@@ -16,6 +16,8 @@ is in [DESIGN.md](DESIGN.md); how the gods ask is in
   bound are a quiet starting point; each open request notifies once.
 - **An answer needs a request that is still open.** It goes through the venue's
   HITL operation as the request's owner.
+- **No dead buttons after a restart.** Tau's own asks either take up their
+  answer again or are closed as no longer needed, keeping their record.
 
 ## Where requests come from
 
@@ -40,6 +42,38 @@ and goes to the log.
 The screen keeps unchanged cards and drafts by request owner and ID; switching
 principal discards drafts. The badge and tray mark reflect open requests, and
 only newly arrived requests trigger notifications. Lock clears the tray mark.
+An agent of the owner's with an open request reads *Waiting on you* in the
+sidebar, on the Agents map, and in the Agents table's State column, which
+goes back to its run state once the request is answered.
+
+The screen's header says when the next open request expires ("Next
+expires in 28 min"); with no requests it reads *Nothing is waiting for
+you*. Beside a chat, the Inbox panel reads *Inbox · 2 waiting* and each
+request there offers *Answer in Inbox*.
+
+A card's header is the request's title, who asked and when, and while it is
+open how long it has left ("Asked by Odin · 27 Aug 2026, 14:02 · expires in
+2 h"), with an amber *Waiting on you* badge; afterwards it shows the outcome:
+*Answered*, *Rejected*, *Expired* or *Withdrawn*. An open card also shows a
+route line from the asker to the owner. A card's title says in plain words
+what it asks: one of Tau's checks before a change reads "Replace your note
+plan?" or "Delete your file report.md in the vault?", its description names
+the agent ("Tau wants to replace your note plan."), and the exact path and
+operation are kept under a folded *Details* line. *Approve* is the primary,
+*Decline* the secondary and *Reject…* a small button, which asks for an
+optional reason. An answered card keeps its answer line ("Allow it? →
+Approved") and any comment, and drops the choices it offered.
+
+The cards the owner meets:
+
+| Card | Raised by | Choices |
+|---|---|---|
+| A question from an agent or a god | its `v/ops/hitl/request` | each ask in turn: free text, *Approve* or *Decline*, one of several options, or checkboxes; *Answer* sends them all with an optional comment, from the card's one labelled comment box, and *Reject…* turns the request down. A single yes-or-no ask gets *Approve* and *Decline* buttons instead. An ask for a token says Tau can't sign one yet, and a grant offered with an answer is conferred only if its *Also grant …* box is ticked |
+| "Replace …?", "Delete …?" or "Give … permissions?" | the change gate ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)); a permissions card lists what the agent would be able to do | *Approve*, *Decline*, *Reject…* |
+| "Add the user …?" or "Issue a grant to …?" | a god's bridge, before a call that widens access (`OwnerApproval`) | *Approve*, *Decline*, *Reject…*; expires after 24 hours |
+| "Open a page on …?" or "Search the web from this chat?" | the web gateway ([SKILLS.md](SKILLS.md#reading-the-web)), the address or words in monospace | *Allow once*, *Allow this site for this chat* (a page only), *Block*; expires after 24 hours |
+| "A page on … was not opened" or "A search was not run" | the web gateway, in a run with nobody there to ask | *Got it*; expires after 7 days |
+| "Sign in to … again" | sign-in, when a connection needs it | *Approve* opens the connection's card in Settings and starts its sign-in; expires after 7 days |
 
 ## Answering
 
@@ -49,3 +83,28 @@ refresh instead of answering it. The answer goes through the venue's HITL
 operation as the request's owner. Its completion belongs to the binding that
 sent it, so it cannot update a different principal's view, and the inbox is
 read again at once.
+
+An answer to one of Tau's own asks whose waiting call has already given up
+is acted on at once and carries the chat on: Tau sends that chat one line in
+the owner's name, marked as coming from the Inbox, saying what the owner
+chose ([SKILLS.md](SKILLS.md#reading-the-web)).
+
+## After a restart
+
+The venue keeps an open request and its job across a restart, and an agent's
+own ask has its answer carried back to its session by Covia. Some asks are
+Tau's own, waited on by the running app: the web gateway's cards, the change
+gate's and the gods' bridge approvals, and sign-in's *Sign in again* notice.
+Each carries a mark in its request saying which it is (`OwnAsks`). Their
+waiter goes with the process, so:
+
+- **Asks whose waiting call has ended are closed.** A web card, a change
+  approval or a bridge approval left open by the last run is closed when the
+  venue next launches: the record keeps what was asked and shows why it was
+  closed, and its job is cancelled with the same line. The call asks again if
+  it is made again. A web note ("Got it") needs no waiter and stays.
+- **Sign-in notices are taken up again.** When the owner's store opens, each
+  open notice is matched to the connection it records (`Notices`). One still
+  needing a sign-in is listened to again, so a yes opens its sign-in, signing
+  in withdraws it, and no second notice is raised for it; one that no longer
+  needs it, or whose connection is gone, is closed with its reason.

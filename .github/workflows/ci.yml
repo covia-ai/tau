@@ -1,9 +1,9 @@
 name: CI
 
-# Every push runs one quick job on Linux: the image and secret checks, then
-# the build with Tau's tests and the jar's self-test. The other platforms,
-# the screenshot harness and the dependency scan are the Platforms
-# workflow's, for a release or a QA build. A pull request runs only from a
+# Every push runs one quick job on Linux: the image, docs, release-script, and
+# secret checks, then the build with Tau's tests and the jar's self-test. The
+# other platforms, the screenshot harness and the dependency scan are the
+# Platforms workflow's, for a release or a QA build. A pull request runs only from a
 # fork: one from a branch here already ran on its push, so the job skips it.
 on:
   push:
@@ -38,6 +38,16 @@ jobs:
       # other image needs adding to packaging/allowed-images.txt in review.
       - name: Check that every image is on the allowed list
         run: packaging/check-images.sh
+
+      # Every doc is mapped in AGENTS.md and the design-docs skill, and every
+      # link and anchor in them resolves.
+      - name: Check the docs are mapped and linked
+        run: scripts/check-docs.sh
+
+      # packaging/release.sh, which drafts a tag's release, against made-up
+      # runs and a stand-in gh, so nothing is released.
+      - name: Check the release script
+        run: packaging/release-test.sh
 
       - name: Install gitleaks
         run: |

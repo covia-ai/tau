@@ -58,6 +58,44 @@ final class WindowsProcess extends Process {
 	private static final int PROCESS_TERMINATE = 0x0001;
 	/** How long PowerShell may take to have WMI start a process. */
 	private static final long WMI_SECONDS = 60;
+	/** The most of PowerShell's answer read: it prints one short line. */
+	private static final int MAX_ANSWER = 64 * 1024;
+
+	/**
+	 * What a helper process printed, at most {@code max} bytes, read within
+	 * {@code within}: a helper that hangs, or prints without end, is stopped
+	 * with {@code stop} and fails as an {@link IOException}.
+	 */
+	static String answer(InputStream out, int max, java.time.Duration within, Runnable stop) throws IOException {
+		java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+		java.util.concurrent.atomic.AtomicBoolean late = new java.util.concurrent.atomic.AtomicBoolean();
+		// At the deadline, stop the helper and close its output, which ends the read below.
+		java.util.concurrent.CompletableFuture.delayedExecutor(within.toNanos(), TimeUnit.NANOSECONDS).execute(() -> {
+			if (!done.compareAndSet(false, true)) return;
+			late.set(true);
+			stop.run();
+			try {
+				out.close();
+			} catch (IOException e) {
+				// closing only
+			}
+		});
+		byte[] b;
+		try (out) {
+			b = out.readNBytes(max + 1);
+		} catch (IOException e) {
+			if (late.get()) throw new IOException("the helper did not answer in " + within.toSeconds() + " s", e);
+			throw e;
+		} finally {
+			done.set(true);
+		}
+		if (late.get()) throw new IOException("the helper did not answer in " + within.toSeconds() + " s");
+		if (b.length > max) {
+			stop.run();
+			throw new IOException("the helper printed more than " + max + " bytes");
+		}
+		return new String(b, StandardCharsets.UTF_8);
+	}
 	private static final int WAIT_OBJECT_0 = 0;
 	private static final int WAIT_TIMEOUT = 0x102;
 	private static final int INFINITE = -1;
@@ -160,10 +198,9 @@ final class WindowsProcess extends Process {
 		try (OutputStream in = ps.getOutputStream()) {
 			in.write(script.getBytes(StandardCharsets.US_ASCII));
 		}
-		String answer;
-		try (InputStream out = ps.getInputStream()) {
-			answer = new String(out.readAllBytes(), StandardCharsets.UTF_8).strip();
-		}
+		// Read within the same time as the wait below: a hung PowerShell would otherwise hold this read for ever.
+		String answer = answer(ps.getInputStream(), MAX_ANSWER, java.time.Duration.ofSeconds(WMI_SECONDS),
+			ps::destroyForcibly).strip();
 		try {
 			if (!ps.waitFor(WMI_SECONDS, TimeUnit.SECONDS)) {
 				ps.destroyForcibly();

@@ -60,7 +60,7 @@ final class RelaunchCommand {
 		Path home = config.toAbsolutePath().normalize().getParent();
 		if (!RememberedPassphrase.exists(home)) {
 			errors.println("No passphrase is remembered in " + home + ", so a new " + APP_NAME
-				+ " could not unlock by itself: unlock once with Remember me ticked.");
+				+ " could not unlock by itself: unlock once with 'Store my passphrase in plaintext on this computer' ticked.");
 			return 1;
 		}
 		try {

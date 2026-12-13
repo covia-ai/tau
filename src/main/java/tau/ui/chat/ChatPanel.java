@@ -97,6 +97,16 @@ public final class ChatPanel extends JPanel {
 		void stopAgent(String agentId);
 
 		/**
+		 * Stop one running tool call, the step named {@code label}, by
+		 * cancelling its job {@code job} as the owner with Tau's stop reason;
+		 * the agent's turn carries on without its result. Runs
+		 * {@code notStopped} on the event thread if the stop fails.
+		 */
+		default void stopStep(String job, String label, Runnable notStopped) {
+			notStopped.run();
+		}
+
+		/**
 		 * Stores {@code value} in your encrypted store as {@code name}, or under a
 		 * free name beside it when {@code name} holds another value: a secret
 		 * already stored is never replaced. Called off the event thread.
@@ -133,6 +143,23 @@ public final class ChatPanel extends JPanel {
 		 */
 		default tau.connections.PlatformTest.Result connectPasted(tau.connections.Platform p, String value) {
 			return null;
+		}
+
+		/** Opens Agent info for the agent of this chat; nothing by default. */
+		default void openAgentInfo() {
+		}
+
+		/**
+		 * Whether chat {@code sessionId} has used the owner's private data, so
+		 * Tau asks before it searches the web or opens a new site. Called off
+		 * the event thread. False by default.
+		 */
+		default boolean chatUsedPrivateData(String sessionId) {
+			return false;
+		}
+
+		/** Opens Settings → Connections → Web reading; nothing by default. */
+		default void openWebReading() {
 		}
 
 		/** Where the agents row remembers whether it was left open; nothing by default. */
@@ -179,6 +206,20 @@ public final class ChatPanel extends JPanel {
 	private final tau.ui.components.Chip privateChip = new tau.ui.components.Chip(tau.model.PrivateAgent.CHIP, "lock",
 		tau.ui.components.Tone.SUCCESS);
 	private final JPanel privateChipHolder = new JPanel(new BorderLayout());
+	/** What the chat's Private chip says. */
+	public static final String PRIVATE_CHAT = "Private";
+	/** Why a chat is marked Private, on its chip. */
+	public static final String PRIVATE_CHAT_TIP = "This chat has used your private data, so " + APP_NAME
+		+ " asks you before it searches the web or opens a new site.";
+	/** The chat's header: the agent's name and an info button, both opening Agent info, and the Private chip. */
+	private final JPanel chatHead = new JPanel(new net.miginfocom.swing.MigLayout("insets 6 14 2 14, gapx 4, fillx",
+		"[][][grow][]", "[]"));
+	private final tau.ui.components.PressButton headName = new tau.ui.components.PressButton(EmptyChatState.DEFAULT_NAME);
+	private final JButton headInfo = Buttons.icon(Lucide.icon("info", 16, Theme::muted), "Agent info");
+	private final tau.ui.components.Chip chatPrivate = new tau.ui.components.Chip(PRIVATE_CHAT, "lock",
+		tau.ui.components.Tone.WARNING);
+	/** Bumped on every check, so an answer that arrives late for an earlier chat is dropped. */
+	private int privateCheck;
 	private Runnable onModelChip;
 	private final JButton more = Buttons.icon(Lucide.icon("ellipsis", 18, Theme::muted), "Conversation options");
 	/** Replies read aloud, one at a time; shared with voice typing, whose microphone must not hear it. */
@@ -210,7 +251,19 @@ public final class ChatPanel extends JPanel {
 		public tau.ui.orbit.OrbitPainter.State state(tau.ui.orbit.Orbit.Node agent) {
 			return orbitStates.apply(agent);
 		}
+
+		@Override
+		public String answered(SessionHistory.Step step) {
+			return waitAnswers.get(step);
+		}
+
+		@Override
+		public String asker() {
+			return agentName;
+		}
 	};
+	/** What the owner answered each waiting step, read from the whole transcript at each rebuild. */
+	private java.util.Map<SessionHistory.Step, String> waitAnswers = java.util.Map.of();
 	/** Told the ids of your agents Tau is asking for help now, as a turn's steps start and finish. */
 	private java.util.function.Consumer<java.util.Set<String>> askingNow = ids -> {
 	};
@@ -256,7 +309,6 @@ public final class ChatPanel extends JPanel {
 
 		input.setLineWrap(true);
 		input.setWrapStyleWord(true);
-		Styles.style(input, "font: +1");
 		input.setBorder(BorderFactory.createEmptyBorder(9, 12, 9, 12));
 		input.getInputMap(JComponent.WHEN_FOCUSED)
 			.put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "send");
@@ -354,7 +406,7 @@ public final class ChatPanel extends JPanel {
 		startRow.add(modelChip);
 		// A private agent's chat says so beside its model, while it stays private.
 		privateChip.setToolTipText("This agent runs on a model on this computer and cannot reach the internet, "
-			+ "tool servers, Claude Code or your other agents");
+			+ "tool servers, Claude Code, or your other agents");
 		privateChip.getAccessibleContext().setAccessibleName(tau.model.PrivateAgent.CHIP);
 		privateChipHolder.setOpaque(false);
 		privateChipHolder.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 0));
@@ -380,7 +432,15 @@ public final class ChatPanel extends JPanel {
 		agentsHead.add(agents.body(), "wmin 0");
 		agentsHead.setVisible(false);
 		agents.onChange(open -> updateOrbit());
-		add(agentsHead, BorderLayout.NORTH);
+		buildChatHead();
+		JPanel top = new JPanel();
+		top.setLayout(new javax.swing.BoxLayout(top, javax.swing.BoxLayout.Y_AXIS));
+		top.setOpaque(false);
+		chatHead.setAlignmentX(Component.LEFT_ALIGNMENT);
+		agentsHead.setAlignmentX(Component.LEFT_ALIGNMENT);
+		top.add(chatHead);
+		top.add(agentsHead);
+		add(top, BorderLayout.NORTH);
 		add(scroll, BorderLayout.CENTER);
 		add(bottom, BorderLayout.SOUTH);
 		showEmptyState();
@@ -418,6 +478,8 @@ public final class ChatPanel extends JPanel {
 	public void setSession(ChatSession session) {
 		this.session = session;
 		bindingVersion++;
+		chatPrivate.setVisible(false);
+		refreshPrivate();
 		busy = false;
 		acceptedSession = null;
 		deliveryTail = CompletableFuture.completedFuture(null);
@@ -790,6 +852,7 @@ public final class ChatPanel extends JPanel {
 		column.clear();
 		displayed.clear();
 		if (!keepNotes) notes.clear();
+		waitAnswers = tau.chat.WaitAnswers.of(items);
 		int next = 0;
 		for (SessionHistory.Item it : items) {
 			for (; next < notes.size() && notes.get(next).after() <= displayed.size(); next++) column.add(notes.get(next).row());
@@ -861,7 +924,7 @@ public final class ChatPanel extends JPanel {
 
 	private Component rowFor(SessionHistory.Item it) {
 		if (it instanceof SessionHistory.Message m) {
-			return messageRow(m.role(), m.text(), caption(m.origin(), m.waiting()), m.request(), unbacked(m));
+			return messageRow(m.role(), m.text(), caption(m.origin(), m.waiting(), m.claimed()), m.request(), unbacked(m));
 		}
 		if (it instanceof SessionHistory.Activity a) return activityRow(a);
 		if (it instanceof SessionHistory.Summary s) {
@@ -890,6 +953,7 @@ public final class ChatPanel extends JPanel {
 		if (busy || sessionActive) return;
 		if (live.equals(displayed)) return;
 		rebuild(live, true);
+		refreshPrivate();
 	}
 
 	public void clearMessages() {
@@ -1412,6 +1476,69 @@ public final class ChatPanel extends JPanel {
 		addTurn(role, text, null, false);
 	}
 
+	/** The header over the chat: who it is with, the way to its page, and whether the chat is private. */
+	private void buildChatHead() {
+		chatHead.setOpaque(false);
+		Styles.classes(headName, Styles.STRONG);
+		String key = (!GraphicsEnvironment.isHeadless()
+			&& Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx() == InputEvent.META_DOWN_MASK) ? "Cmd-I" : "Ctrl-I";
+		String tip = "Agent info (" + key + ")";
+		headName.setToolTipText(tip);
+		headName.onPress(() -> {
+			if (host != null) host.openAgentInfo();
+		});
+		headInfo.setToolTipText(tip);
+		headInfo.addActionListener(e -> {
+			if (host != null) host.openAgentInfo();
+		});
+		chatPrivate.setToolTipText(PRIVATE_CHAT_TIP);
+		chatPrivate.getAccessibleContext().setAccessibleName(PRIVATE_CHAT);
+		chatPrivate.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+		chatPrivate.addMouseListener(new MouseAdapter() {
+			@Override
+			public void mouseClicked(MouseEvent e) {
+				if (host != null) host.openWebReading();
+			}
+		});
+		chatPrivate.setVisible(false);
+		chatHead.add(headName, "wmin 0");
+		chatHead.add(headInfo);
+		chatHead.add(Box.createHorizontalGlue(), "growx");
+		chatHead.add(chatPrivate, "hidemode 2");
+	}
+
+	/**
+	 * Asks the host, off the event thread, whether this chat has used private
+	 * data, and shows the Private chip when it has. Once shown it stays for the
+	 * chat: a chat never becomes public again.
+	 */
+	private void refreshPrivate() {
+		ChatSession s = session;
+		Host h = host;
+		int check = ++privateCheck;
+		String id = (s == null) ? null : s.sessionId();
+		if (h == null || id == null) {
+			chatPrivate.setVisible(false);
+			return;
+		}
+		CompletableFuture.supplyAsync(() -> h.chatUsedPrivateData(id)).whenComplete((priv, failure) ->
+			SwingUtilities.invokeLater(() -> {
+				if (check != privateCheck) return;
+				boolean shown = Boolean.TRUE.equals(priv) || (failure == null && chatPrivate.isVisible() && id.equals(privateFor));
+				privateFor = id;
+				chatPrivate.setVisible(shown);
+				chatHead.revalidate();
+			}));
+	}
+
+	/** The chat the Private chip was last worked out for. */
+	private String privateFor;
+
+	/** Whether the Private chip shows; for tests. */
+	boolean chatMarkedPrivate() {
+		return chatPrivate.isVisible();
+	}
+
 	/**
 	 * @param origin  where the message came from, as the transcript shows it; null for none
 	 * @param waiting whether it waits in the venue's queue behind the reply in progress
@@ -1424,8 +1551,10 @@ public final class ChatPanel extends JPanel {
 		displayed.add(added);
 		hideEmptyState();
 		Component row = messageRow(role, text, caption(origin, waiting), false, unbacked(added));
-		if ("assistant".equals(role)) underReply(row);
-		else column.add(row);
+		if ("assistant".equals(role)) {
+			underReply(row);
+			refreshPrivate();
+		} else column.add(row);
 		column.revalidate();
 		scrollToBottom();
 	}
@@ -1436,7 +1565,12 @@ public final class ChatPanel extends JPanel {
 	 * the line goes once the venue has taken it into the conversation.
 	 */
 	static String caption(String origin, boolean waiting) {
-		String via = (origin != null) ? "via " + origin : null;
+		return caption(origin, waiting, false);
+	}
+
+	/** As {@link #caption(String, boolean)}; a {@code claimed} origin is the sender's own word, and says so. */
+	static String caption(String origin, boolean waiting, boolean claimed) {
+		String via = (origin == null) ? null : claimed ? "says it came from " + origin : "via " + origin;
 		if (!waiting) return via;
 		String queued = "Queued: read when the current reply is done";
 		return (via != null) ? via + " · " + queued : queued;
@@ -1465,6 +1599,7 @@ public final class ChatPanel extends JPanel {
 		thinkingBubble = new ThinkingBubble(liveTurn.status(), this::confirmStop);
 		LiveTurn following = liveTurn;
 		thinkingBubble.followRunning(following::longestRunning);
+		offerStopStep(thinkingBubble, host);
 		JPanel row = new JPanel(new BorderLayout());
 		row.setOpaque(false);
 		row.setBorder(BorderFactory.createEmptyBorder(4, 2, 4, 2));
@@ -1480,6 +1615,17 @@ public final class ChatPanel extends JPanel {
 		} else {
 			row.add(thinkingBubble, BorderLayout.WEST);
 		}
+		// As wide as the chat allows beside the figure, so the step row's Stop step is never off the edge.
+		ThinkingBubble fitting = thinkingBubble;
+		tau.ui.character.CharacterView standing = figure;
+		fitting.fitWithin(() -> {
+			int viewport = scroll.getViewport().getWidth();
+			if (viewport <= 0) return 0;
+			java.awt.Insets c = column.getInsets(), r = row.getInsets();
+			int taken = c.left + c.right + r.left + r.right;
+			if (standing != null) taken += standing.getPreferredSize().width + 3 * com.formdev.flatlaf.util.UIScale.scale(8);
+			return viewport - taken;
+		});
 		thinkingRow = row;
 		column.add(row);
 		column.revalidate();
@@ -1491,6 +1637,12 @@ public final class ChatPanel extends JPanel {
 			tau.ui.character.CharacterView f = figure;
 			SwingUtilities.invokeLater(() -> tau.ui.character.Sparks.fly(yours, f));
 		}
+	}
+
+	/** Stop step in {@code bubble} goes to {@code host}, which gives the button back if the stop fails. */
+	static void offerStopStep(ThinkingBubble bubble, Host host) {
+		if (host == null) return;
+		bubble.onStopStep(step -> host.stopStep(step.job(), step.label(), () -> bubble.stepNotStopped(step.id())));
 	}
 
 	private void hideThinking() {
@@ -1884,9 +2036,12 @@ public final class ChatPanel extends JPanel {
 
 	/** The agent on the line, by name, for the composer's hint and the welcome before a first turn (null: none yet). */
 	public void setAgentName(String name) {
+		String was = agentName;
 		agentName = (name == null || name.isBlank()) ? EmptyChatState.DEFAULT_NAME : name.trim();
+		headName.setText(agentName);
 		emptyState.setAgentName(agentName);
 		updateHint();
+		if (!agentName.equals(was)) renamed(column); // the steps' "Answered Tau" names it
 	}
 
 	private void showEmptyState() {

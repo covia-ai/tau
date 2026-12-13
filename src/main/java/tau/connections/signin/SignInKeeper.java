@@ -15,10 +15,11 @@ import tau.connections.McpServersAdapter;
 /**
  * Sign-in as the running app holds it, one per venue launch
  * (docs/CONNECTIONS.md, "Signing in"): the {@link SignIn} over the owner's
- * secret store, its Inbox {@link Notices}, and the 401 renewal for Tau's MCP
+ * sealed MCP tokens ({@link Secrets}), its Inbox {@link Notices}, and the 401 renewal for Tau's MCP
  * servers operations. {@link #resume} schedules every signed-in connection's
  * next refresh, and is called whenever the owner's store opens (launch and
- * unlock). {@link #close} stops all of it when the venue closes.
+ * unlock), after taking up the sign-in notices an earlier run left open
+ * ({@link Notices#adopt}). {@link #close} stops all of it when the venue closes.
  */
 public final class SignInKeeper implements AutoCloseable {
 
@@ -59,6 +60,12 @@ public final class SignInKeeper implements AutoCloseable {
 	/** Schedules every signed-in connection's next refresh: at launch and at unlock, once the owner's store is open. */
 	public void resume() {
 		if (owner.get() == null) return;
+		try {
+			// The last run's notices first, so a lapse the resume finds raises no second one.
+			notices.adopt(Notices.Lookup.of(signIn));
+		} catch (RuntimeException e) {
+			log.warn("Couldn't take up the last run's sign-in notices: {}", e.getClass().getSimpleName());
+		}
 		try {
 			signIn.resume();
 		} catch (RuntimeException e) {

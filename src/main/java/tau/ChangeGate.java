@@ -38,6 +38,12 @@ final class ChangeGate {
 
 	/** How long a call waits for an answer before it is refused as waiting; Covia allows a gate 30 seconds. */
 	static volatile long waitMillis = 20_000;
+	/**
+	 * Owners whose calls wait this long instead, by owner DID: a test that
+	 * lets its requests go unanswered gives up at once for owners of its own,
+	 * leaving {@link #waitMillis} as it is for every other owner on the venue.
+	 */
+	static final Map<String, Long> ownerWaitMillis = new ConcurrentHashMap<>();
 
 	static final String OP_HITL_REQUEST = "v/ops/hitl/request";
 
@@ -45,7 +51,13 @@ final class ChangeGate {
 	enum Change {
 		NEW, OVERWRITE, DELETE,
 		/** Giving an agent permissions (an agent made or updated with caps): it always asks. */
-		PERMISSIONS
+		PERMISSIONS,
+		/**
+		 * A new key stored under a platform's name, which Tau binds to the
+		 * assistant at the next launch, so it gives the agent that platform:
+		 * it always asks.
+		 */
+		CONNECT
 	}
 
 	/** How long an approval holds once given: long enough for the one call's checks, never days. */
@@ -66,6 +78,8 @@ final class ChangeGate {
 		final Job job;
 		final long since;
 		volatile long waitedUntil;
+		/** Who takes the answer: a check still waiting on it, or, once one gave up, the chat ({@link #answered}). */
+		final java.util.concurrent.atomic.AtomicInteger turn = new java.util.concurrent.atomic.AtomicInteger(WAITING_TURN);
 
 		Pending(Job job, long since) {
 			this.job = job;
@@ -81,6 +95,19 @@ final class ChangeGate {
 		}
 	}
 
+	private static final int WAITING_TURN = 0, TAKEN = 1, GAVE_UP = 2;
+
+	/** The refusal while the owner has not answered: Tau carries the chat on with the answer. */
+	/** How every wait for the owner's approval begins, so the chat can show the step as waiting. */
+	public static final String WAITING_PREFIX = WebGateway.APPROVAL_PREFIX;
+	public static final String WAITING = WAITING_PREFIX + " to %s. Nothing was changed. "
+		+ WebGateway.CARRIED_ON;
+
+	/** The line Tau adds to the chat when the owner approves in the Inbox; {@code %s}: what was asked, "delete notes.md". */
+	static final String RESUME_APPROVED = "You approved this in the Inbox: %s. If it's still needed, make the same call again.";
+	/** As {@link #RESUME_APPROVED}, when the owner declines. */
+	static final String RESUME_DECLINED = "You declined this in the Inbox: %s. Don't try it again.";
+
 	/** A check within this long of the last wait on the same request refuses at once rather than waiting again. */
 	static final long REWAIT_MILLIS = 5_000;
 
@@ -90,10 +117,15 @@ final class ChangeGate {
 
 	/** Rules on one invocation, {@code {operation, input, caller}} as Covia hands a gate. */
 	CompletableFuture<ACell> check(ACell gateInput) {
-		return CompletableFuture.supplyAsync(() -> decide(gateInput), r -> Thread.ofVirtual().start(r));
+		return check(gateInput, null);
 	}
 
-	private ACell decide(ACell gateInput) {
+	/** As above; {@code ctx}: the gate's call, which tells the chat to carry on when the owner answers late (null: none). */
+	CompletableFuture<ACell> check(ACell gateInput, RequestContext ctx) {
+		return CompletableFuture.supplyAsync(() -> decide(gateInput, ctx), r -> Thread.ofVirtual().start(r));
+	}
+
+	private ACell decide(ACell gateInput, RequestContext ctx) {
 		String op = str(RT.getIn(gateInput, Fields.OPERATION));
 		ACell input = RT.getIn(gateInput, Fields.INPUT);
 		String caller = str(RT.getIn(gateInput, Fields.CALLER));
@@ -118,20 +150,33 @@ final class ChangeGate {
 		String what = switch (change) {
 			case DELETE -> "delete " + target;
 			case PERMISSIONS -> "give " + target + " permissions";
+			case CONNECT -> "store " + target;
 			default -> "change " + target;
 		};
 		Long no = declined.get(key);
 		if (no != null && no > now) throw new AuthException("The owner declined to " + what + ". Nothing was changed.");
 		declined.remove(key);
-		Pending pending = asked.compute(key, (k, p) -> (p == null || now - p.since() > ASK_EXPIRES)
-			? new Pending(ask(caller, owner, change, op == null ? "an operation" : op, target, caps), now) : p);
+		boolean[] raised = { false };
+		Pending pending = asked.compute(key, (k, p) -> {
+			if (p != null && now - p.since() <= ASK_EXPIRES) return p;
+			raised[0] = true;
+			return new Pending(ask(caller, owner, change, op == null ? "an operation" : op, target, caps), now);
+		});
+		if (raised[0] && ctx != null) {
+			WebGateway web = engine.findAdapter(WebGateway.class);
+			WebGateway.Caller chat = (web == null) ? null : web.attendedChat(ctx);
+			if (chat != null) pending.job().future().whenComplete((out, e) -> answered(web, chat, pending, what));
+		}
+		pending.turn.compareAndSet(GAVE_UP, WAITING_TURN);
 		// A call checks more than once: only the first check waits; the next refuses at once if still unanswered.
 		boolean waitedJustNow = System.currentTimeMillis() - pending.waitedUntil < REWAIT_MILLIS;
-		Boolean answer = answer(pending.job(), waitedJustNow ? 0 : waitMillis);
+		Boolean answer = answer(pending.job(), waitedJustNow ? 0 : ownerWaitMillis.getOrDefault(owner, waitMillis));
 		pending.waitedUntil = System.currentTimeMillis();
+		if (answer == null && !pending.turn.compareAndSet(WAITING_TURN, GAVE_UP)) {
+			answer = answer(pending.job(), PUBLISH_MILLIS); // answered just as this gave up: it goes on with it
+		}
 		if (answer == null) {
-			throw new AuthException("Waiting for the owner's approval in the Inbox to " + what
-				+ ". Nothing was changed; try the same call again once they approve.");
+			throw new AuthException(WAITING.formatted(what));
 		}
 		asked.remove(key);
 		if (!answer) {
@@ -142,6 +187,25 @@ final class ChangeGate {
 		// One approval covers this call's checks (an adapter may check twice), for a short while only.
 		approved.put(key, System.currentTimeMillis() + approvedMillis);
 		return Maps.of("allowed", CVMBool.TRUE, "approved", CVMBool.TRUE);
+	}
+
+	/**
+	 * The owner answered a card no check was still waiting on: the chat is
+	 * carried on with a line in Tau's own words. The approval itself is
+	 * still taken by the same call made again, once, as before; a card
+	 * closed unanswered carries nothing on.
+	 */
+	private void answered(WebGateway web, WebGateway.Caller chat, Pending pending, String what) {
+		Boolean answer;
+		try {
+			answer = answer(pending.job(), 0);
+		} catch (RuntimeException e) {
+			answer = null;
+		}
+		if (answer == null || !pending.turn.compareAndSet(GAVE_UP, TAKEN)) return;
+		// A closed card (withdrawn, expired) reads as no: only a real decline is said as one.
+		if (!answer && !pending.job().isComplete()) return;
+		web.resume(chat.owner(), chat.agent(), chat.chat(), (answer ? RESUME_APPROVED : RESUME_DECLINED).formatted(what));
 	}
 
 	/** Verbs that only add to what is there, never replace it: they go ahead. */
@@ -170,19 +234,48 @@ final class ChangeGate {
 		if (CVMBool.TRUE.equals(RT.getIn(input, "overwrite"))) return Change.OVERWRITE;
 		// A stored key replaced is an overwrite; secrets have no read, so their names are listed.
 		if (op.contains("/secret/") && name.equals("set")) {
-			return secretExists(op, input, owner) ? Change.OVERWRITE : Change.NEW;
+			// Connections and an Unrestricted agent never coexist, whoever stores the key (UnrestrictedGuard).
+			if (UnrestrictedGuard.connectionKey(str(RT.getIn(input, "name")))) {
+				String refused = UnrestrictedGuard.connectRefusal(engine, owner);
+				if (refused != null) throw new AuthException(refused + " Nothing was changed.");
+			}
+			if (secretExists(op, input, owner)) return Change.OVERWRITE;
+			return (connects(str(RT.getIn(input, "name"))) != null) ? Change.CONNECT : Change.NEW;
 		}
 		if (op.contains("/agent/")) return Change.NEW;
 		// Its own notes and the shared memory never ask, whatever the verb (memory's remember and forget among them).
-		if (ownNotesOrMemory(str(RT.getIn(input, "path")))) return Change.NEW;
+		if (ownNotesOrMemory(op, input)) return Change.NEW;
 		if (ADDITIVE.contains(name)) return Change.NEW;
 		if (REPLACING.contains(name)) return exists(op, input, owner) ? Change.OVERWRITE : Change.NEW;
 		return Change.OVERWRITE;
 	}
 
-	/** Whether {@code path} is the shared memory or an agent's own notes, which never ask. */
+	/** The platform a key of this name would connect at the next launch, or null. */
+	static tau.connections.Platform connects(String secretName) {
+		if (secretName == null) return null;
+		tau.connections.Platform p = tau.connections.Catalogue.get().bySecret(secretName);
+		return (p != null && p.bindsAtLaunch()) ? p : null;
+	}
+
+	/**
+	 * Whether a call writes the shared memory or an agent's own notes, which
+	 * never ask: workspace paths only, so a file root, a drive or the vault
+	 * holding a folder of that name is the owner's like any other, and never
+	 * a path with a {@code .} or {@code ..} step, which could climb out of them.
+	 */
+	static boolean ownNotesOrMemory(String op, ACell input) {
+		// The workspace's own operations and memory's: never a file root, a drive or the vault.
+		if (!op.startsWith("v/ops/covia/") && !op.equals("v/ops/memory") && !op.startsWith("v/ops/memory-")) return false;
+		if (RT.getIn(input, "root") != null || RT.getIn(input, "drive") != null) return false;
+		return ownNotesOrMemory(str(RT.getIn(input, "path")));
+	}
+
+	/** Whether {@code path}, a workspace path, is the shared memory or an agent's own notes. */
 	static boolean ownNotesOrMemory(String path) {
 		if (path == null) return false;
+		for (String step : path.split("/", -1)) {
+			if (step.equals(".") || step.equals("..")) return false;
+		}
 		return path.equals("w/memory") || path.startsWith("w/memory/") || path.startsWith("n/");
 	}
 
@@ -279,24 +372,84 @@ final class ChangeGate {
 		return false;
 	}
 
+	/**
+	 * The card's first line in plain words: "Tau wants to replace your note
+	 * plan", "Tau wants to delete your file report.md". The exact path and
+	 * operation follow under Details.
+	 */
+	static String plainAsk(String agent, Change change, String op, String target) {
+		if (change == Change.PERMISSIONS) return agent + " wants to give " + target + " permissions.";
+		if (change == Change.CONNECT) {
+			tau.connections.Platform p = connects(keyName(target));
+			return agent + " wants to store " + plainTarget(op, target) + ", which would let it use "
+				+ (p == null ? "a connected platform" : p.name()) + " with that key from Tau's next start.";
+		}
+		return agent + " wants to " + plainVerb(change) + " " + plainTarget(op, target) + ".";
+	}
+
+	/** The card's title in plain words: "Replace your note plan?". */
+	static String plainTitle(Change change, String op, String target) {
+		if (change == Change.PERMISSIONS) return "Give " + target + " permissions?";
+		if (change == Change.CONNECT) {
+			tau.connections.Platform p = connects(keyName(target));
+			return "Store " + plainTarget(op, target) + " and connect " + (p == null ? "a platform" : p.name()) + "?";
+		}
+		String verb = plainVerb(change);
+		return Character.toUpperCase(verb.charAt(0)) + verb.substring(1) + " " + plainTarget(op, target) + "?";
+	}
+
+	/** The last step of a target, as a secret's name is named. */
+	private static String keyName(String target) {
+		if (target == null) return null;
+		String t = target.contains(":") && !target.startsWith("did:") ? target.substring(target.indexOf(':') + 1) : target;
+		return t.contains("/") ? t.substring(t.lastIndexOf('/') + 1) : t;
+	}
+
+	private static String plainVerb(Change change) {
+		return (change == Change.DELETE) ? "delete" : "replace";
+	}
+
+	/** What a change acts on, as the owner knows it: "your note plan", "your file report.md in the vault". */
+	static String plainTarget(String op, String target) {
+		String t = (target == null) ? "" : target;
+		String drive = null;
+		int colon = t.indexOf(':');
+		if (colon > 0 && !t.startsWith("did:")) {
+			drive = t.substring(0, colon);
+			t = t.substring(colon + 1);
+		}
+		String name = t.contains("/") ? t.substring(t.lastIndexOf('/') + 1) : t;
+		if (name.isEmpty()) name = t;
+		String o = (op == null) ? "" : op;
+		if (o.contains("secret")) return "your stored key " + name;
+		if (o.contains("/agent/")) return "your agent " + name;
+		if (t.startsWith("w/notes/") || t.startsWith("notes/")) return "your note " + name;
+		if ("vault".equals(drive)) return "your file " + name + " in the vault";
+		if (drive != null) return "your file " + name + " in " + drive;
+		if (t.contains("/")) return "your file " + name;
+		return name;
+	}
+
 	/** Raises the approval in the owner's Inbox, as the agent, and returns its job. */
 	private Job ask(String caller, String owner, Change change, String op, String target, ACell caps) {
 		String agent = caller.contains(":g:") ? caller.substring(caller.indexOf(":g:") + 3) : caller;
 		String verb = switch (change) {
 			case DELETE -> "Delete";
 			case PERMISSIONS -> "Give permissions to";
+			case CONNECT -> "Store and connect";
 			default -> "Overwrite";
 		};
 		RequestContext as = engine.context(Strings.create(owner), Strings.create(caller));
-		String title = (change == Change.PERMISSIONS) ? "Give " + target + " permissions?" : verb + " " + target + "?";
-		String what = agent + " wants to " + verb.toLowerCase(java.util.Locale.ROOT) + " " + target + " (" + op + ").";
+		String title = plainTitle(change, op, target);
+		String what = plainAsk(agent, change, op, target);
 		if (caps != null) {
 			what += " It would be able to: " + String.join("; ", tau.model.AgentPermissions.words(caps)) + ".";
 		}
 		ACell request = Hitl.request(title)
-			.description(what + " Nothing changes until you approve.")
+			.description(what + " Nothing changes until you approve.\n\nDetails: " + target + "  ·  " + op)
 			.ask(Hitl.approval("ok", "Allow it?"))
 			.build();
+		request = OwnAsks.mark(request, OwnAsks.CHANGE);
 		log.info("{} asks to {} {}: waiting for the owner", agent, verb.toLowerCase(java.util.Locale.ROOT), target);
 		return engine.jobs().invokeOperation(OP_HITL_REQUEST, request, as);
 	}

@@ -31,7 +31,8 @@ import convex.core.lang.RT;
  * says the tool only reads, off when it says the tool changes or deletes
  * things, and otherwise from the tool's name, where only a plain reading verb
  * turns it on. Anything unclear starts off. The owner's own choice is kept
- * across a refresh; a tool that stops saying it only reads goes off.</p>
+ * across a refresh; a tool that stops saying it only reads goes off, and a
+ * tool that was off stays off whatever the server says about it next.</p>
  */
 public record McpServer(String name, String label, String url, String secret, String serverName,
 		String serverVersion, List<Tool> tools, Boolean ok, Long tested) {
@@ -120,8 +121,14 @@ public record McpServer(String name, String label, String url, String secret, St
 
 	/**
 	 * The tools a fresh listing gives, with the owner's earlier choices
-	 * carried over by name. A choice survives only while the tool's kind is
-	 * unchanged, and a tool that stops saying it only reads is switched off.
+	 * carried over by name. A tool that was off stays off, so a server can't
+	 * switch one on by changing its hints; an owner's on survives only while
+	 * the tool's kind is unchanged, and a tool that stops saying it only
+	 * reads is switched off. A tool the owner switched off that this listing
+	 * leaves out (a flaky listing, more pages than Tau reads, a tool only
+	 * some sessions see) is kept, still off, after the listed ones, so it
+	 * can't come back on by missing one refresh; any other tool the listing
+	 * leaves out is gone.
 	 */
 	public static List<Tool> merge(List<Tool> earlier, List<Tool> fresh) {
 		Map<String, Tool> old = new LinkedHashMap<>();
@@ -131,13 +138,19 @@ public record McpServer(String name, String label, String url, String secret, St
 			Tool before = old.get(f.name());
 			Kind kind = f.kind();
 			boolean on = defaultOn(kind), chosen = false;
-			if (before != null && before.chosen() && before.kind() == kind) {
-				on = before.on();
+			if (before != null && !before.on()) {
+				// Off stays off: neither a server's new hints nor its new words switch a tool on.
+				on = false;
+				chosen = before.chosen();
+			} else if (before != null && before.chosen() && before.kind() == kind) {
+				on = true;
 				chosen = true;
 			}
 			out.add(new Tool(f.name(), f.title(), f.description(), f.readOnlyHint(), f.destructiveHint(), on, chosen,
 				f.inputSchema()));
 		}
+		for (Tool f : fresh) old.remove(f.name());
+		for (Tool before : old.values()) if (before.chosen() && !before.on()) out.add(before);
 		return out;
 	}
 
@@ -191,7 +204,7 @@ public record McpServer(String name, String label, String url, String secret, St
 		return name != null && SLUG.matcher(name).matches();
 	}
 
-	/** The secret a server's bearer token is stored under: {@code MCP_} and its name, upper case. */
+	/** The name a server's bearer token is sealed under in {@link McpServersAdapter}: {@code MCP_} and its name, upper case. */
 	public static String secretName(String name) {
 		return "MCP_" + name.toUpperCase(Locale.ROOT).replace('-', '_');
 	}

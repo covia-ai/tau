@@ -60,7 +60,7 @@ class WebCheckCardTest {
 		assertEquals(List.of("Allow once", "Allow this site for this chat", "Block"),
 			buttons.stream().map(AbstractButton::getText).toList(), "no radio buttons, no Reject: the three choices");
 		assertTrue(texts(form).contains(URL), "the address in full");
-		buttons.get(1).doClick();
+		buttons.get(1).doClick(0);
 		assertEquals(List.of("r1 {" + WebGateway.ASK + "=" + WebGateway.SITE + "}"), answered);
 	}
 
@@ -70,7 +70,7 @@ class WebCheckCardTest {
 			Hitl.OPEN.toString(), null), listener);
 		List<AbstractButton> buttons = buttons(form);
 		assertEquals(List.of("Got it"), buttons.stream().map(AbstractButton::getText).toList());
-		buttons.get(0).doClick();
+		buttons.get(0).doClick(0);
 		assertEquals(List.of("r2 {" + WebGateway.ASK + "=" + WebGateway.SEEN + "}"), answered);
 	}
 

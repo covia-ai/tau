@@ -50,6 +50,20 @@ class NewAgentPanelTest {
 		List.of("qwen3:8b", "llama3.2"));
 
 	@Test
+	void whileSomethingIsConnectedUnrestrictedIsOffAndSaysWhy() {
+		NewAgentPanel panel = new NewAgentPanel("v/models/anthropic/claude-opus-5-5", Map.of());
+		panel.nameField().setText("f1");
+		panel.unrestrictedField().setSelected(true);
+		panel.blockUnrestricted(java.util.List.of("GitHub", "Tavily"));
+		assertFalse(panel.unrestrictedField().isEnabled());
+		assertFalse(panel.unrestrictedField().isSelected(), "a choice made before is let go");
+		assertFalse(panel.options().unrestricted());
+		assertEquals(java.util.List.of("GitHub", "Tavily"), panel.unrestrictedBlockers());
+		panel.blockUnrestricted(java.util.List.of());
+		assertTrue(panel.unrestrictedField().isEnabled(), "offered again once nothing is connected");
+	}
+
+	@Test
 	void thePrivateTemplateOffersOnlyLocalModelsAndNoUnrestricted() {
 		NewAgentPanel panel = new NewAgentPanel("v/models/anthropic/claude-opus-5-5", Map.of(), READY, null);
 		panel.nameField().setText("Quiet");
@@ -106,5 +120,26 @@ class NewAgentPanelTest {
 		assertTrue(away.contains("gpu-box.lan"));
 		assertEquals(3, java.util.Set.of(none, empty, away).size());
 		assertFalse(NewAgentPanel.guidance(PrivateAgent.Ollama.UNKNOWN, false).contains("Check again"));
+	}
+
+	@Test
+	void openConnectionsShowsOnlyWhileSomethingConnectedKeepsUnrestrictedOff() {
+		NewAgentPanel form = new NewAgentPanel("v/models/anthropic/claude-opus-5-5", java.util.Map.of());
+		form.offerConnections(() -> { });
+		form.blockUnrestricted(java.util.List.of("GitHub"));
+		org.junit.jupiter.api.Assertions.assertTrue(button(form, "Open Connections").isVisible());
+		form.blockUnrestricted(java.util.List.of());
+		org.junit.jupiter.api.Assertions.assertFalse(button(form, "Open Connections").isVisible());
+	}
+
+	private static javax.swing.AbstractButton button(java.awt.Container c, String text) {
+		for (java.awt.Component k : c.getComponents()) {
+			if (k instanceof javax.swing.AbstractButton b && text.equals(b.getText())) return b;
+			if (k instanceof java.awt.Container sub) {
+				javax.swing.AbstractButton found = button(sub, text);
+				if (found != null) return found;
+			}
+		}
+		return null;
 	}
 }

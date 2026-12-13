@@ -49,6 +49,7 @@ import tau.ui.components.Labels;
 import tau.ui.components.Links;
 import tau.ui.components.Lucide;
 import tau.ui.components.Scrolls;
+import tau.ui.components.ClampedText;
 import tau.ui.components.SelectableText;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
@@ -261,12 +262,12 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	/** What each sign-in card says the connection gives the agent. */
 	static final Map<String, String> SIGN_IN_DOES = Map.of(
 		"notion", "Pages and databases.",
-		"linear", "Issues, projects and cycles.",
-		"sentry", "Issues, errors and releases.",
+		"linear", "Issues, projects, and cycles.",
+		"sentry", "Issues, errors, and releases.",
 		"atlassian", "Jira and Confluence.",
 		"cloudflare", "Your Cloudflare account.",
 		"vercel", "Projects and deployments.",
-		Google.ID, "Gmail, Google Calendar and Google Drive, with a Google client of your own.");
+		Google.ID, "Gmail, Google Calendar, and Google Drive, with a Google client of your own.");
 	static final String SIGN_IN_INTRO = "Sign in once in your browser. Tau keeps the sign-in fresh, and your assistant "
 		+ "can use only the tools you switch on. Tools that change things start off.";
 
@@ -292,6 +293,29 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	private List<SignIn.Status> signIns = List.of();
 	private volatile boolean unrestricted;
 	private final Map<String, JCheckBox> switches = new LinkedHashMap<>();
+	/** The servers whose Test is running, so a redraw keeps their Test button waiting. Event thread. */
+	private final java.util.Set<String> testing = new java.util.HashSet<>();
+	/**
+	 * The servers with a switch being saved: one write per server at a time,
+	 * its switches off until it lands, so the last click is the one the venue
+	 * keeps. Event thread.
+	 */
+	private final java.util.Set<String> writing = new java.util.HashSet<>();
+	/** What each switch being saved was set to, by server/tool, so a redraw meanwhile shows the click. Event thread. */
+	private final Map<String, Boolean> wanted = new LinkedHashMap<>();
+	/**
+	 * Counts switch writes starting and landing (event thread): a reload that
+	 * read the servers before a write landed reads them again rather than
+	 * draw the switches as they were.
+	 */
+	private volatile int changes;
+	/** Whether the move to the safer permissions is under way, so a redraw keeps its button waiting. Event thread. */
+	private boolean switching;
+	/**
+	 * Bumped when the page is cleared (no venue or no user): work started
+	 * before then lands for someone no longer acting, so it draws nothing.
+	 */
+	private final java.util.concurrent.atomic.AtomicInteger generation = new java.util.concurrent.atomic.AtomicInteger();
 	private volatile CompletableFuture<?> work = CompletableFuture.completedFuture(null);
 
 	/** Asks for a new server, pre-filled from {@code start}; null when cancelled. A test answers instead. */
@@ -304,12 +328,13 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	Function<McpServer, String> askToken = this::tokenDialog;
 	/** Asks before removing. */
 	BiPredicate<Component, McpServer> confirmRemove = (parent, s) -> Dialogs.confirmDanger(parent, "Remove " + label(s),
-		"Remove " + label(s) + "? Your agents can no longer use its tools, and its token is deleted from this computer. "
-		+ "The token itself still works at the server until you revoke it there.");
+		Dialogs.message("Remove " + label(s) + "?", "Your agents can no longer use its tools, and its token is deleted "
+			+ "from this computer. The token itself still works at the server until you revoke it there."), "Remove");
 	/** Asks before signing out of {@code provider}, whose servers are named. */
 	BiPredicate<String, List<String>> confirmSignOut = (provider, names) -> Dialogs.confirmDanger(this, "Sign out of " + provider,
-		"Sign out of " + provider + "? " + (names.isEmpty() ? "" : "Your agents can no longer use " + String.join(", ", names)
-			+ ". ") + "Tau asks " + provider + " to end the sign-in and deletes it from this computer.");
+		Dialogs.message("Sign out of " + provider + "?", (names.isEmpty() ? "" : "Your agents can no longer use "
+			+ String.join(", ", names) + ". ") + "Tau asks " + provider + " to end the sign-in and deletes it from this "
+			+ "computer."), "Sign out");
 
 	public ConnectionsMcpPanel(Host host) {
 		super("Test all servers");
@@ -334,8 +359,13 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	}
 
 	/** Reads the servers off the event thread and redraws. */
-	public void reload() {
-		run(() -> new Read(host.assistantUnrestricted(), host.servers(), host.signIns()), got -> {
+	public CompletableFuture<?> reload() {
+		int at = changes;
+		return run(() -> new Read(host.assistantUnrestricted(), host.servers(), host.signIns()), got -> {
+			if (at != changes) {
+				reload(); // a switch was saved while this read: what it read may be from before
+				return;
+			}
 			unrestricted = got.unrestricted();
 			servers = got.servers();
 			signIns = got.signIns();
@@ -347,14 +377,28 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	private record Read(boolean unrestricted, List<McpServer> servers, List<SignIn.Status> signIns) {
 	}
 
-	/** Nothing to show: no venue or no user. */
+	/**
+	 * Nothing to show: no venue or no user. A sign-in under way is cancelled,
+	 * and work started before now draws nothing when it lands.
+	 */
 	public void clearSensitive() {
+		generation.incrementAndGet();
+		Signing s = signing;
+		signing = null;
+		if (s != null && s.connecting() != null) s.connecting().cancel();
 		servers = List.of();
 		signIns = List.of();
+		unrestricted = false;
 		lastTests.clear();
+		testing.clear();
+		writing.clear();
+		wanted.clear();
+		changes++;
+		switching = false;
 		failed = null;
 		signInFailed = null;
 		googleSetup = false;
+		primary.setEnabled(true);
 		rebuild();
 		clearNote();
 	}
@@ -406,19 +450,36 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		text.add(SelectableText.description(McpServers.UNRESTRICTED).small(), "growx, wmin 0, w 10::");
 		card.add(text, "growx, wmin 0");
 		JButton safer = Buttons.primary("Use the safer permissions");
-		safer.addActionListener(e -> {
-			safer.setEnabled(false);
-			run(() -> {
-				host.useSaferPermissions();
-				return null;
-			}, x -> {
-				setNote("Switching your assistant to the safer permissions…", false);
-				reload();
-			});
-		});
+		safer.setEnabled(!switching);
+		safer.addActionListener(e -> useSafer());
 		card.add(safer, "aligny top");
 		card.getAccessibleContext().setAccessibleName("Use the safer permissions first");
 		return card;
+	}
+
+	/**
+	 * Moves the assistant to the safer permissions: the host blocks until the
+	 * change is written or refused, then the page reads where it ended, with a
+	 * line saying so if the assistant is still Unrestricted. The
+	 * button waits meanwhile, through any redraw.
+	 */
+	CompletableFuture<?> useSafer() {
+		if (switching) return CompletableFuture.completedFuture(null);
+		switching = true;
+		rebuild();
+		setNote("Switching your assistant to the safer permissions…", false);
+		return run(() -> {
+			host.useSaferPermissions();
+			return host.assistantUnrestricted(); // still Unrestricted: the switch was refused, and the chat says why
+		}, refused -> {
+			switching = false;
+			if (refused) setNote(ConnectionsPlatformsPanel.SAFER_REFUSED, true);
+			else clearNote();
+			reload();
+		}, () -> {
+			switching = false;
+			rebuild();
+		});
 	}
 
 	private JComponent failedCard(Failed f) {
@@ -479,16 +540,18 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 			String provider = (by.provider() == null) ? "the provider" : by.provider();
 			text.add(SelectableText.description("Signed in with " + provider + ". Tau renews access on its own.").small(),
 				"growx, wmin 0, w 10::, gaptop 2");
-			actions.add(Buttons.inlineLink("Sign out…", () -> openSignOut(by)));
+			actions.add(Buttons.danger("Sign out…", () -> openSignOut(by)));
 		} else {
 			actions.add(Buttons.inlineLink(s.secret() == null ? "Add a token…" : "Replace token…", () -> openReplace(s)));
-			actions.add(Buttons.inlineLink("Remove…", () -> openRemove(s)));
+			actions.add(Buttons.danger("Remove…", () -> openRemove(s)));
 		}
 		text.add(Buttons.linkRow(actions), "gaptop 2, " + Buttons.flush(actions.get(0)));
 		head.add(text, "growx, wmin 0");
-		JButton test = Buttons.plain("Test");
+		boolean busy = testing.contains(s.name());
+		JButton test = Buttons.plain(busy ? "Testing…" : "Test");
+		test.setEnabled(!busy);
 		test.getAccessibleContext().setAccessibleName("Test " + label(s));
-		test.addActionListener(e -> testNow(s.name(), test));
+		test.addActionListener(e -> testNow(s.name()));
 		head.add(test, "aligny top");
 		head.getAccessibleContext().setAccessibleName(label(s) + ", " + chip.getText());
 		card.add(head, "growx, wmin 0");
@@ -515,30 +578,69 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		JPanel row = new JPanel(new MigLayout("insets 6 0 6 0, fillx, gapy 2", "[]8[grow,fill]", "[]"));
 		row.setOpaque(false);
 		JCheckBox box = Labels.plain(new JCheckBox());
-		box.setSelected(t.on());
+		box.setSelected(wanted.getOrDefault(s.name() + "/" + t.name(), t.on()));
+		box.setEnabled(!writing.contains(s.name()));
 		box.setOpaque(false);
 		box.getAccessibleContext().setAccessibleName("Allow " + t.shown() + " from " + label(s));
 		if (t.description() != null) box.getAccessibleContext().setAccessibleDescription("The server says: " + t.description());
 		box.addActionListener(e -> toggle(s.name(), t.name(), box));
 		switches.put(s.name() + "/" + t.name(), box);
 		row.add(box, "spany, aligny top, gaptop 1");
-		JLabel name = Labels.text(t.shown());
-		Styles.classes(name, Styles.MONOSPACED);
+		// A plain label; the tool's own name, as the server calls it, on hover.
+		JLabel name = Labels.text(plainToolName(t.shown(), label(s)));
+		name.setToolTipText(t.name());
 		row.add(name, "split 2, growx 0");
-		row.add(kindChip(t.kind()), "gapleft 8, growx 0, wrap");
+		row.add(kindChip(t.kind(), label(s)), "gapleft 8, growx 0, wrap");
 		if (t.description() != null) {
-			row.add(SelectableText.description(t.description()).small(), "skip 1, growx, wmin 0, w 10::");
+			// A server's descriptions can run to many lines: two show, the rest behind Show more.
+			row.add(new ClampedText(SelectableText.description(t.description()).small(), 2), "skip 1, growx, wmin 0, w 10::");
 		}
 		return row;
 	}
 
-	static Chip kindChip(McpServer.Kind k) {
+	/** What a tool's chip says it does. */
+	static final String CAN_CHANGE = "Can make changes", ONLY_READS = "Only reads", NOT_SURE = "Not sure";
+
+	/** What a tool does, in a chip with its reason on hover; {@code server} is the server's own name. */
+	static Chip kindChip(McpServer.Kind k, String server) {
+		Chip c = switch (k) {
+			case READS -> new Chip(ONLY_READS, "circle-check", Tone.SUCCESS);
+			case CHANGES -> new Chip(CAN_CHANGE, "circle-alert", Tone.WARNING);
+			case UNKNOWN -> new Chip(NOT_SURE, "circle-alert", Tone.WARNING);
+		};
+		c.setToolTipText(kindTip(k, server));
+		return c;
+	}
+
+	/** Why a tool's chip says what it does. */
+	static String kindTip(McpServer.Kind k, String server) {
 		return switch (k) {
-			case READS -> new Chip("Reads", null, Tone.MUTED);
-			case CHANGES -> new Chip("Changes things", null, Tone.WARNING);
-			case UNKNOWN -> new Chip("Unclear", null, Tone.MUTED);
+			case READS -> "This tool only reads from " + server + ".";
+			case CHANGES -> "This tool can add, edit, move, or delete things in " + server + ". It starts switched off; "
+				+ "switch it on only if you want your agents to do that.";
+			case UNKNOWN -> "The server doesn't say whether this tool changes anything. It starts switched off.";
 		};
 	}
+
+	/**
+	 * A tool's name as words: "notion-update-page" reads "Update page" under
+	 * Notion. A title the server gives is kept as it is.
+	 */
+	static String plainToolName(String shown, String server) {
+		if (shown == null || shown.isBlank() || shown.contains(" ")) return shown;
+		String[] words = shown.split("[-_./]+");
+		StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < words.length; i++) {
+			// A leading server prefix ("notion-…") adds nothing under the server's own heading.
+			if (i == 0 && words.length > 1 && server != null
+				&& server.toLowerCase(java.util.Locale.ROOT).startsWith(words[0].toLowerCase(java.util.Locale.ROOT))) continue;
+			if (words[i].isEmpty()) continue;
+			sb.append(sb.length() == 0 ? words[i] : " " + words[i]);
+		}
+		String s = sb.length() == 0 ? shown : sb.toString().toLowerCase(java.util.Locale.ROOT);
+		return Character.toUpperCase(s.charAt(0)) + s.substring(1);
+	}
+
 
 	private JComponent presets() {
 		Card card = new Card();
@@ -708,16 +810,41 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		});
 	}
 
-	private void toggle(String server, String tool, JCheckBox box) {
+	/**
+	 * Saves a switch: the server's switches wait until it lands, so writes to
+	 * one server never cross and the screen ends as the venue does. A click
+	 * while one is saving (only a test can make one) is put back.
+	 */
+	private CompletableFuture<?> toggle(String server, String tool, JCheckBox box) {
 		boolean on = box.isSelected();
-		run(() -> host.setTool(server, tool, on), s -> {
+		if (writing.contains(server)) {
+			box.setSelected(!on);
+			return CompletableFuture.completedFuture(null);
+		}
+		String key = server + "/" + tool;
+		writing.add(server);
+		wanted.put(key, on);
+		changes++;
+		for (Map.Entry<String, JCheckBox> e : switches.entrySet()) {
+			if (e.getKey().startsWith(server + "/")) e.getValue().setEnabled(false);
+		}
+		Runnable landed = () -> {
+			writing.remove(server);
+			wanted.remove(key);
+			changes++;
+		};
+		return run(() -> host.setTool(server, tool, on), s -> {
+			landed.run();
 			if (s == null) {
-				box.setSelected(!on);
+				rebuild(); // as the venue still has it
 				setNote("Couldn't change that switch.", true);
 				return;
 			}
 			replace(s);
 			setNote((on ? "Your assistant may now use " : "Your assistant can no longer use ") + tool + ".", false);
+		}, () -> {
+			landed.run();
+			rebuild();
 		});
 	}
 
@@ -725,8 +852,7 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	CompletableFuture<?> setSwitch(String server, String tool, boolean on) {
 		JCheckBox box = switches.get(server + "/" + tool);
 		box.setSelected(on);
-		toggle(server, tool, box);
-		return work;
+		return toggle(server, tool, box);
 	}
 
 	private void replace(McpServer s) {
@@ -736,18 +862,24 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		rebuild();
 	}
 
-	/** Tests one server again: for the button and tests. */
-	CompletableFuture<?> testNow(String name, JButton button) {
-		if (button != null) {
-			button.setEnabled(false);
-			button.setText("Testing…");
-		}
+	/**
+	 * Tests one server again: for the button and tests. While it runs the
+	 * server's Test button waits, through any redraw, and a second press does
+	 * nothing; it comes back however the test ends.
+	 */
+	CompletableFuture<?> testNow(String name) {
+		if (!testing.add(name)) return CompletableFuture.completedFuture(null);
+		rebuild();
 		return run(() -> host.test(name), out -> {
+			testing.remove(name);
 			if (out.test() != null) lastTests.put(name, out.test());
 			if (out.server() != null) replace(out.server());
 			else rebuild();
 			setNote(out.problem() != null ? out.problem() : out.test().ok() ? out.test().words() : out.test().headline() + ".",
 				!out.ok());
+		}, () -> {
+			testing.remove(name);
+			rebuild();
 		});
 	}
 
@@ -862,6 +994,7 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 				rebuild();
 			}
 		});
+		// Not dropped after a clear: a sign-in that started meanwhile is cancelled here.
 		return run(() -> start.apply(progress), c -> {
 			if (signing == null || signing.key() != key) {
 				if (c != null) c.cancel();
@@ -878,7 +1011,12 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 			}
 			signing = new Signing(key, provider, signing.progress(), c);
 			c.added().whenComplete((added, err) -> SwingUtilities.invokeLater(() -> finished(key, provider, added, err)));
-		});
+		}, () -> {
+			if (signing != null && signing.key() == key) {
+				signing = null;
+				rebuild();
+			}
+		}, false);
 	}
 
 	private void finished(Object key, String provider, SignedInServers.Added added, Throwable err) {
@@ -975,11 +1113,32 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	}
 
 	private <T> CompletableFuture<Void> run(Supplier<T> background, java.util.function.Consumer<T> then) {
+		return run(background, then, () -> {
+		});
+	}
+
+	/**
+	 * Runs {@code background} off the event thread, then {@code then} on it;
+	 * when either fails, {@code failed} puts back on the event thread what the
+	 * action held (a button waiting, say) and the note says so.
+	 */
+	private <T> CompletableFuture<Void> run(Supplier<T> background, java.util.function.Consumer<T> then, Runnable failed) {
+		return run(background, then, failed, true);
+	}
+
+	/** As above; {@code current}: dropped if the page is cleared before it lands ({@link #clearSensitive}). */
+	private <T> CompletableFuture<Void> run(Supplier<T> background, java.util.function.Consumer<T> then, Runnable failed,
+			boolean current) {
+		int gen = generation.get();
 		CompletableFuture<Void> f = CompletableFuture.supplyAsync(background, w -> Thread.ofVirtual().start(w))
-			.thenAcceptAsync(then, SwingUtilities::invokeLater)
+			.thenAcceptAsync(x -> {
+				if (!current || gen == generation.get()) then.accept(x);
+			}, SwingUtilities::invokeLater)
 			.exceptionally(e -> {
 				SwingUtilities.invokeLater(() -> {
+					if (current && gen != generation.get()) return;
 					primary.setEnabled(true);
+					failed.run();
 					setNote("Something went wrong; nothing was shown. Try again.", true);
 				});
 				return null;
@@ -1034,7 +1193,7 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 			panel.add(SelectableText.description(preset.tokenHint()).small().wrapAt(400), "wmin 0, wmax 400");
 			if (preset.tokenUrl() != null) {
 				panel.add(new JLabel());
-				panel.add(Buttons.link("Create a token at " + preset.label(), () -> host.openLink(preset.tokenUrl())), "growx 0");
+				panel.add(Buttons.web("Create a token at " + preset.label(), () -> host.openLink(preset.tokenUrl())), "growx 0");
 			}
 		}
 		JLabel alert = new JLabel(Lucide.icon("circle-alert", 14, Theme::warning));

@@ -47,9 +47,41 @@ Tau itself, outside any agent:
   (`tau.plan.PlanClient`);
 - reaches Moltbook when you register or check a Moltbook account in Settings;
 - keeps a Discord bot you set up in Settings connected to Discord, which
-  sends its replies there.
+  sends its replies there;
+- tests a platform connection or an MCP server when you connect, add or test
+  it: one request to that platform's or server's own address, with your token
+  ([CONNECTIONS.md](CONNECTIONS.md#testing));
+- runs a browser sign-in to a service you choose, renews its token at that
+  provider while you stay signed in, and revokes it there when you sign out
+  ([CONNECTIONS.md](CONNECTIONS.md#signing-in));
+- downloads the speech model and its engine libraries once you agree, sending
+  nothing of yours ([CONFIGURATION.md](CONFIGURATION.md#voice-typing)).
 
 Its other connections are to its own venue on this computer.
+
+## When reading the web asks first
+
+Once a chat has used your private data, it asks you before it opens a new
+site or runs a search, so your data can't leave in an address or in search
+words without you seeing it. Anything your assistant remembers counts: memory
+goes into every turn, so once an assistant remembers anything about you, each
+of its chats asks from the start.
+
+- In a chat you are in, you answer a card once per new site, or once per
+  search.
+- A scheduled task has nobody to ask, so it can read only the sites you
+  trusted on *Settings → Connections → Web reading*, and it cannot search.
+  What it was refused is noted in the Inbox.
+- With nothing remembered, an ordinary chat asks nothing until it uses your
+  data.
+
+You can see when this applies: a chat that has used your private data
+shows an amber *Private* chip with a lock in its header, and clicking it
+opens *Settings → Connections → Web reading*. The chip only shows what Tau
+already does; there is no switch.
+
+This is deliberate: Tau never guesses which memories are safe to send. The
+full rule is in [SKILLS.md](SKILLS.md#reading-the-web).
 
 ## Making a private agent
 
@@ -85,7 +117,7 @@ the venue's records show sending something off the computer, newest first,
 with its time, agent, destination and kind:
 
 - a model call shows the provider and model; Ollama on this computer is not
-  listed;
+  listed, and Ollama elsewhere shows as "Ollama at" its host;
 - a web or API call shows the host only, never the full address, its query
   string, headers or body;
 - reading a web page shows the page's host, and a search the host it went to
@@ -94,9 +126,12 @@ with its time, agent, destination and kind:
   site it was sent on to is listed too, in order, even if Tau then stopped;
   a page or search Tau held for your answer, or that you blocked, before
   anything went out sent nothing and is not listed;
-- a tool server call shows the server's host;
+- a tool server call shows the server's host, and a call to one added in Tau shows the name it was given there with its host ("notion · mcp.notion.com");
 - a Claude Code run shows "Claude Code (its own model provider)";
-- a remote agent, another venue or a message shows where it went;
+- a remote agent, another venue or a message shows where it went, and
+  completing a connected account shows its provider;
+- a payment, and a Convex query or transaction, show with an unknown
+  destination;
 - an operation Tau does not know as staying here shows as "Other operation".
 
 A step whose destination cannot be read shows **Unknown destination**; it is
@@ -110,7 +145,10 @@ says "Nothing has left this computer in this period."
 The steps come from two records the venue keeps: the job record, for what you,
 a schedule or a god ran directly, and each agent's conversations, for the
 model and tool calls it made, which leave no job record of their own. The
-gods' conversations are included, since they act for you.
+gods' conversations are included, since they act for you, and so are the
+turns kept under each compacted stretch and a subgoal while it runs. Only the
+venue's and Tau's own words on a call decide whether it is left out or which
+redirects it went through, never text a page or a server sent back.
 
 ## Limits
 
@@ -118,7 +156,10 @@ gods' conversations are included, since they act for you.
   agent's model as it is set now, so an agent whose model was changed shows
   its earlier calls under the new one. The Record says so above the table.
 - **Some sends are not listed.** What Tau itself sends (above) and a bot's
-  replies are not in the records read.
+  replies are not in the records read. A subgoal's calls are read while it
+  runs; once it finishes, the venue keeps them only in the agent's timeline,
+  which is not read yet. Meanwhile a chat with a finished subgoal counts as
+  private ([SKILLS.md](SKILLS.md#reading-the-web)).
 - **Some listed steps sent nothing.** A call that was stopped before sending,
   for example a Claude Code run for a project that does not exist, is still
   listed. A call refused by an agent's permissions, or a web call to this

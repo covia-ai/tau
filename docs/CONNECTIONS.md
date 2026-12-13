@@ -2,8 +2,10 @@
 
 *Settings → Connections* is where the owner gives their assistant the tools
 they already use. Its **Platforms** tab holds one card per platform Tau knows,
-and its **MCP servers** tab the remote MCP servers the owner adds
-([MCP servers](#mcp-servers)); the Discord, Moltbook and Claude Code tabs beside them are unchanged and
+its **MCP servers** tab the remote MCP servers the owner adds
+([MCP servers](#mcp-servers)), and its **Web reading** tab the trusted sites,
+the search key in use and the sites each chat was allowed
+([Web reading](#web-reading)); the Discord, Moltbook and Claude Code tabs beside them are unchanged and
 described in [CONFIGURATION.md](CONFIGURATION.md). The page was called
 Integrations, and search and the command palette still find it by that name.
 
@@ -83,16 +85,55 @@ older assistant's unbound Moltbook grant becomes the bound one when its caps
 are next narrowed. Model keys are used by the harness that runs the model,
 not by the assistant's caps.
 
-**An Unrestricted assistant.** Grants bind nothing for an agent that may do
-everything its owner can. While the owner's assistant is Unrestricted the
-Platforms tab says so, keeps *Connect…* off, and offers *Use the safer
-permissions*. Tau refuses to connect a platform for an Unrestricted assistant
-from chat and the palette too. Tokens stored before the switch stay usable by
-it, with no binding, until it is switched; the switch then binds every stored
-token of a platform with a fixed address, and a site-based platform (Jira,
-Confluence, Zendesk, Shopify) asks to be connected again, since its site is
-taken only from the owner's Connect. Other agents and access tokens the owner made
-Unrestricted are the owner's choice and can use every stored key.
+**An Unrestricted agent.** Grants bind nothing for an agent that may do
+everything its owner can: Covia's Unrestricted covers `secret/use` and
+`oauth/use` on everything the owner holds, at any address, so such an agent
+could send a connected platform's key or a connected account's token anywhere
+through any operation that resolves one (`http`, `mcp/tools-call`, a bridged
+`o/mcp/` operation). No grant can carve that out, so Tau never lets an
+Unrestricted agent and the owner's connections be there together
+(`UnrestrictedGuard`), whichever comes first:
+
+- While any of the owner's agents is Unrestricted, or holds caps as wide in
+  effect (use of the owner's keys or accounts bound to no address), nothing is connected: a
+  platform's *Connect* and a connected account's completion are refused,
+  naming the agent. While the assistant is the one, the Platforms tab says
+  so, keeps *Connect…* off, and offers *Use the safer permissions*. If that
+  switch is refused, the tab that offered it (Platforms or MCP servers) says
+  so in one line, and the chat gives the reason. Chat and the palette refuse too. So does storing a connection's key any other way:
+  an agent's `secret:set` through the change gate, and a god's sudo
+  `secret:set`, are refused for a catalogue platform's key or Moltbook's,
+  naming the agent.
+- While anything is connected (a catalogue platform's key stored, the
+  Moltbook key, or a connected account), no agent is made Unrestricted:
+  *Make it Unrestricted* on the assistant's page, the Unrestricted choice
+  for a new agent, and a god's `agent:create` with no caps, or `agent:create`
+  or `agent:update` with caps that would use the owner's keys or accounts at
+  any address, through its bridge are refused, naming what is connected,
+  until the owner disconnects it. Tau says so before anyone asks: while
+  something is connected, the New agent form shows the Unrestricted choice
+  greyed out with the reason beneath it in amber ("Not available while
+  GitHub and Tavily are connected, because an Unrestricted agent could send
+  their keys anywhere. To use it, disconnect them in Connections first.") and an *Open Connections* button,
+  and an agent's page shows *Unrestricted: Not available* with the same
+  words and an *Open Connections* button in place of *Make it
+  Unrestricted…*. A refusal that still happens (the
+  connection was made after the form opened) shows a pop-up as well as the
+  line in the chat: a new agent is offered with the scoped set instead, and
+  a change to an existing agent offers *Open Connections*.
+
+The MCP servers' tokens need neither: they are sealed apart from the owner's
+store ([MCP servers](#mcp-servers)). The switch back to the scoped set binds
+every stored token of a platform with a fixed address, and a site-based
+platform (Jira, Confluence, Zendesk, Shopify) asks to be connected again,
+since its site is taken only from the owner's Connect. Because a stored
+token of such a platform is bound at the next launch whoever stored it, an
+agent storing a new key under one of those names (`TELEGRAM_BOT_TOKEN`,
+`SLACK_BOT_TOKEN` and the like) asks the owner first: the card names the
+platform it would connect (`ChangeGate`, [SKILLS.md](SKILLS.md)). What Tau can't hold
+this way: an assistant an older install left Unrestricted beside tokens
+stored before these refusals (its page offers the scoped set), and access
+tokens and logins with the owner's whole authority, which act as the owner (see [SECURITY.md](SECURITY.md#what-the-main-assistant-may-do)).
 
 **Read-only tokens.** A connection gives the assistant whatever the token
 allows at that platform. The scopes on each card are the narrowest that let
@@ -130,7 +171,11 @@ fixed read request to the platform's own address (GitHub `GET /user`, Slack
 `auth.test`, and so on), and reports only the answer: who the token belongs to,
 what it can do when the platform says, and when it expires. The request is
 https only, goes to the connection's address and nowhere else, follows no
-redirect, and gives up after a few seconds. A failure says which kind it was
+redirect, reads at most a megabyte of the answer, and gives up when the whole
+answer, headers and body, hasn't come within a few seconds. A site-based platform's site is the one bound
+in the assistant's permissions at *Connect*, never the record at
+`w/connections/<platform>`, which an agent can write; with none bound, the
+Test says Tau doesn't know the site and sends nothing. A failure says which kind it was
 (not accepted, missing a permission, wrong site, unreachable, redirected) and
 what to do. Neither the token nor the response body is shown or written to a
 job record; the record at `w/connections/<platform>` keeps the outcome and the
@@ -168,11 +213,23 @@ Unrestricted, as it refuses to add a server with a token.
 4. It exchanges the code for tokens, stores them (see
    [SECURITY.md](SECURITY.md#runtime-secret-handling)), and hands each
    server to the MCP servers tab, which tests it with the new token and
-   records it as one of the owner's servers, its token in `MCP_<NAME>`
-   ([MCP servers](#mcp-servers)). From there it is an ordinary server: its
+   records it as one of the owner's servers, its token sealed as
+   `MCP_<NAME>` ([MCP servers](#mcp-servers)). From there it is an ordinary server: its
    tools start with the same switches as a server added with a token, and
    agents reach it only through Tau's own two operations. No agent is
    granted its token, its address or anything sign-in keeps.
+   Cancelling before Tau keeps the tokens keeps nothing: the code is not
+   traded, or when it already was, what came back is dropped. On a first
+   sign-in it is also revoked at the provider where it can be. Signing in
+   again, it is dropped without being revoked, and the earlier connection
+   stays as it was: at a provider where one revoke ends the whole grant,
+   revoking the new tokens could cut off the old ones that still work. This
+   is the same rule as a first sign-in where no server could be added (below).
+   Once the tokens are kept it is too late to cancel, and the servers are
+   added.
+   Every answer from the sign-in server, headers and body, has to come
+   within 15 seconds, so a token endpoint that stalls can't hold a
+   renewal, or *Sign out* waiting behind it, for ever.
 
 A signed-in server is renewed by signing in again, which keeps the owner's
 switches, and removed by *Sign out…*, which removes every server that
@@ -185,15 +242,16 @@ services dropped, with their switches and their tokens.
 Tau renews the access token on its own a few minutes before it ends (a tenth
 of its life, between one and five minutes, with up to 30 seconds of jitter),
 and when the computer wakes from sleep, starting from each launch and unlock
-(`SignInKeeper`). Tau's `v/ops/mcp-servers/call` reads the bearer secret
-from the owner's store on every call, so a renewed token is used from the
+(`SignInKeeper`). Tau's `v/ops/mcp-servers/call` reads the sealed bearer
+token on every call, so a renewed token is used from the
 next call with nothing recorded again; a call the server refuses with a 401
 asks for a renewal at once and is tried once more with the new token. When
 the provider refuses the renewal (`invalid_grant`) or the client
 (`invalid_client`), the connection shows *Sign in again* and one notice goes
 to the Inbox; answering yes opens the MCP servers tab and signs in again
 there (Google with the owner's stored client, the same services and the same
-choice of read only or changes). A network failure is tried again later
+choice of read only or changes). The notice holds across a restart
+([INBOX.md](INBOX.md#after-a-restart)); signing in withdraws it. A network failure is tried again later
 instead. *Sign out* revokes the token at the provider (RFC 7009) where it
 can, then deletes what Tau stored and the servers it kept.
 
@@ -218,7 +276,7 @@ S256 and registration). The list is `tau.connections.signin.Providers`.
 
 ### Google Workspace
 
-Google's MCP servers for Gmail, Google Calendar and Google Drive need a
+Google's MCP servers for Gmail, Google Calendar, and Google Drive need a
 client of your own, because Google doesn't let apps register themselves.
 Google's personal mode makes one in a few minutes, just for your own Google
 Account, with no app verification and no cost:
@@ -301,18 +359,22 @@ either a fixed `host` or a `site` suffix. `fields` are what the
 Connect form asks for; `secrets` turn them into stored values (`{token}`,
 `Bearer {token}`, `Basic b64({email}:{token})`, and `whenPrefix` to choose
 between names by the token's prefix). `test` is the one read request
-`PlatformTest` makes: its method and path on the connection's address, its
-headers (which may name stored secrets), where the account name and the
+`PlatformTest` makes: its method and path on the connection's address (a path
+may name a stored secret, as Telegram's does; a failure never quotes the
+address), its headers (which may name stored secrets), where the account name and the
 success flag are in the answer, and which headers carry scopes and expiry.
-`tokenUrl` and `scopes` feed the form.
+`tokenUrl` and `scopes` feed the form. Beside the entries, `groups` names
+the groups the page lists platforms under, and `popular` the platforms shown
+first, as *Most used*.
 
 A platform Covia's own `connections` adapter knows uses that skill
 (`ConnectionsCoverageTest` keeps every one of them on the page). For any
 other, add a Tau skill beside the others in `src/main/resources/tau/skills/`
-with a `connection` block naming its secret, and add it to
-`TauSkillsAdapter.SHIPPED`. `CatalogueTest` checks every entry: an https
-host, secrets named the way the skills read them, a test that only names its
-own secrets. A new search provider needs a `SearchProvider` beside Tavily and
+with a `connection` block naming its secret and its `baseUrl`, the bare
+host or site with no path (paths in the skill start at its root, as the
+`test` path does), and add it to `TauSkillsAdapter.SHIPPED`. `CatalogueTest`
+checks every entry: an https host, a skill base with no path, secrets named
+the way the skills read them, a test that only names its own secrets. A new search provider needs a `SearchProvider` beside Tavily and
 Exa as well as its entry. If the platform's tokens have a well-known prefix, add the shape
 to `KeyShapes` under the catalogue's secret name, so diagnostics mask it and
 chat catches it.
@@ -329,8 +391,9 @@ and, if it needs one, a bearer token. The address must be `https://`; plain
 reach such a server only when the venue allows local addresses, which it does
 not by default. A literal address on the owner's own network is refused. Tau
 tests the server first ([Testing a server](#testing-a-server)); only when the
-test passes does it store the token, under `MCP_<NAME>` in the owner's
-encrypted secret store, and record the server. A failed add keeps nothing.
+test passes does it keep the token, sealed as `MCP_<NAME>` in Tau's own
+adapter (not the owner's secret store; see [How agents use
+them](#mcp-servers)), and record the server. A failed add keeps nothing.
 While the owner's assistant is Unrestricted, a server with a token can't be
 added, as a platform can't be connected. The presets under *With a token*
 fill in the address of a well-known server that works with a pasted token
@@ -349,14 +412,39 @@ Linear and Cloudflare can be added either way, not both: each way uses the
 server name and secret the other would.
 
 **Tool switches.** Each server lists its tools with the server's own
-description, marked as the server's words, and a switch. A tool starts **on**
+description, marked as the server's words, and a switch. A tool shows by a
+plain label made from its name ("notion-update-page" under Notion reads
+*Update page*; a title the server gives is kept), with its exact name on
+hover, and a chip for what it does: *Can make changes* (amber), *Only reads*
+(green) or *Not sure* (amber), each explaining itself on hover with the
+server's own name. A description shows
+its first two lines, with *Show more* for the rest (`ClampedText`), since a
+server's descriptions can run long. A tool starts **on**
 when the server says it only reads (`readOnlyHint`), and **off** when the
 server says it changes or deletes things (`destructiveHint` wins over
 `readOnlyHint`). With no hint, a plain reading verb at the start of its name
 (`list_`, `get_`, `search_`…) starts it on and anything else starts it off.
-Hints choose only where a switch starts; the owner decides. A *Test* again
+Hints choose only where a switch starts; the owner decides. A click saves
+at once; while it is being saved that server's switches wait, so its writes
+never cross and the screen ends showing what the venue kept. A *Test* again
 refreshes the tools and keeps the owner's own choices, except that a tool
-that stops saying it only reads is switched off.
+that stops saying it only reads is switched off. A tool that is off stays
+off at a refresh whatever the server now says about it, so a server can't
+switch one on by changing its hints. A tool the owner switched off that a
+refresh doesn't list is kept, still off, so it can't come back on by
+missing one listing; any other tool the server stops listing is dropped.
+
+**How agents know them.** A third operation, `v/ops/mcp-servers/list`, names
+the owner's servers by the name the owner gave each, with its host and how
+many of its tools are on, and says that they are reached through the
+`mcp-servers` skill, not through platform connections. It is pinned into
+every one of the owner's agents' context (`AgentSetup`) and runs again before
+each turn, so an agent knows them without the owner naming one, and a server
+added or removed shows from the next turn. Nothing a server says about
+itself (its name, version or descriptions) goes in, and it reads no owner
+data, so it doesn't make a chat private ([SKILLS.md](SKILLS.md)). It never
+refuses: an agent whose authority doesn't reach the servers' calls (a private
+agent) is told it can't use them, and another person's agents see none.
 
 **How agents use them.** Agents never call a server directly. Tau's own
 adapter offers two operations, in the `mcp-servers` skill:
@@ -373,8 +461,19 @@ narrowly (Read only, say) does not.
 
 Agents get no grant on a server's token or its address: they reach an MCP
 server only through these two operations, and a tool that is off can't be
-run. An assistant switched to *Unrestricted* can do everything the owner
-can, so the tab says so and offers the safer permissions first.
+run, for every caller, an Unrestricted agent and the owner included. The
+switches hold for Unrestricted agents because the tokens are out of their
+reach: each server's token, and each browser sign-in's sealed record with the
+access tokens it keeps fresh, is sealed in `McpServersAdapter`'s own state
+under a key of its own (`SecretStore.sealingKeys`), never in the owner's
+secret store, where Unrestricted would let an agent name it in
+`mcp/tools-call`, `mcp/add-server` or `http` and send it anywhere. No
+operation reads that state. An older install's tokens are moved there from
+the owner's store when it next opens (`Secrets.moveFromVault`). A sign-in record moved that way needs signing in
+again: an agent could have written it there, so Tau keeps no refresh token,
+revocation address or client secret from it and sends nothing where it points. A server
+with no token is public: an Unrestricted agent, which may reach any address,
+can call it directly, so its switches bind only the owner's other agents.
 
 **The record.** Each server (its address, the secret name, what the last
 test learned, and every tool's switch) lives in `McpServersAdapter`'s own
@@ -385,7 +484,10 @@ not add bridged operations (`o/mcp/`).
 
 **Remove…** deletes the record, so no agent can use the server's tools, and
 the server's token. The token keeps working at the server's own end until it
-is revoked there.
+is revoked there. A Test, a token replacement or a sign-in that is still probing
+the server when it is removed, or when a switch is turned off, saves nothing
+over that: the probe's result is merged into the record as it is then, and a
+server removed meanwhile stays removed, with no token stored (`McpServers`).
 
 The command palette has *Add an MCP server…* and *Test MCP servers*, which
 open this tab with the Add form or a Test of every server.
@@ -394,7 +496,8 @@ open this tab with the Add form or a Test of every server.
 
 *Test* runs inside Tau, as a platform's does. It speaks MCP over Streamable
 HTTP to the server's address (`initialize`, then `tools/list` page by page),
-follows no redirect, gives up after a few seconds, and shows the server's own
+follows no redirect, gives up when a whole answer hasn't come within a few
+seconds (an answer that starts and never ends counts), and shows the server's own
 name and version and how many tools it has. A failure says which kind it
 was: nothing answered, the secure connection failed, the token was refused
 (401), the token can't use the server (403), the address answered but not as
@@ -404,13 +507,49 @@ nor anything the server said is quoted in a failure.
 ### Importing a configuration
 
 *Paste a configuration…* takes the `mcpServers` JSON that many apps use (a
-`servers` object works too) and lists what it found. An entry with a `url`
+`servers` or `mcp.servers` object, or a bare object of servers, works too)
+and lists what it found. An entry with a `url`
 becomes a server to add, through the same checks and test as *Add*; a bearer
 token in its `Authorization` header is stored as that server's secret and
 kept nowhere else. Other headers aren't supported yet. An entry that starts a
 program (`command`) is listed as *Local servers aren't supported yet*: Tau
 never runs it, and keeps neither its command, its arguments nor its
 environment.
+
+## Web reading
+
+The **Web reading** tab, after MCP servers, shows how the owner's agents read
+the web through Tau ([SKILLS.md](SKILLS.md#reading-the-web)).
+
+- **Trusted sites** is the list chats open without asking, even after using
+  private data (a long or encoded address still asks). *Add site…* takes a
+  site name alone, such as `docs.python.org`: no scheme, path, user name,
+  password, wildcard, port or IP address. An entry covers its subdomains.
+  A name many unrelated sites share, such as a country's `co.uk` or a hosting
+  service's `github.io`, is refused, here and in `config.json`, in favour of
+  the exact site (`yourname.github.io`).
+  Trusting a site is also the only way a scheduled task of an assistant that
+  remembers anything can read it, since such a run is private and has nobody
+  to ask ([SKILLS.md](SKILLS.md#reading-the-web)).
+  *Remove* asks first. It is the same list as `trustedSites` in `config.json`
+  ([CONFIGURATION.md](CONFIGURATION.md#reading-the-web)); a change made here
+  applies to the next request, with no restart. The changes are kept in
+  `trusted-sites.json` beside `config.json`; if Tau can't read that file at
+  launch, no site is trusted for that run, so every site asks.
+- **Web search** says which key searches use (Tavily, Exa, or none) and opens
+  its card on Platforms, where the key is added, tested or removed.
+- **Sites allowed in chats** lists, read only, the sites each chat was
+  allowed from an approval card this run, with the pages it opened and the
+  characters it sent in addresses to each. *Forget* clears that chat's
+  allowed sites, so it asks again.
+
+Only the owner changes the trusted list, from this tab. Each change (a site
+added or removed, a chat forgotten) runs as the owner's own job,
+`v/ops/tau/trusted-sites`, so it is in the Record; the job carries a one-time
+ticket Tau issues inside the app for that change, and the operation refuses
+any call without it, from an agent, a god, a sign-in or another tool. The
+gateway holds the list itself: reconfiguring its adapter at run time does not
+change it.
 
 ## Known limits
 
@@ -427,6 +566,6 @@ environment.
   computer can be tested, but agents reach it only when the venue allows
   local addresses.
 - When a sign-in adds some of its servers and not others, the token for one
-  not added stays in the owner's store, unused by any agent, until that
-  sign-in is signed out.
+  not added stays sealed in Tau's MCP servers state, unused by any agent,
+  until that sign-in is signed out.
 - An MCP server's switches apply to all of the owner's agents alike.

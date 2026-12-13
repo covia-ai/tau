@@ -97,6 +97,38 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		/** Open the record of what was done (Jobs, until the Record view lands). */
 		default void openRecord() {
 		}
+
+		/** Open Settings → Connections, where what stops Unrestricted is disconnected. */
+		default void openConnections() {
+		}
+	}
+
+	/**
+	 * The agent whose next reading scrolls to its permissions: set by
+	 * {@link #revealPermissions} while a reading of it is to come, and
+	 * cleared by any reading of it, read or not, or a move to another agent.
+	 * Rebinding the same agent (through no agent) keeps it.
+	 */
+	private String toPermissions;
+
+	/**
+	 * Brings the Agent tab to the agent's permissions: now, if it shows a
+	 * reading, and again when a reading still to come arrives.
+	 */
+	public void revealPermissions() {
+		toPermissions = (agentId != null && agentShown != agentVersion) ? agentId : null;
+		scrollToPermissions();
+	}
+
+	/** Whether the next reading of the agent will scroll to its permissions; for tests. */
+	boolean revealingPermissions() {
+		return toPermissions != null;
+	}
+
+	private void scrollToPermissions() {
+		JComponent shown = (JComponent) (slots.get(View.AGENT).getComponentCount() > 0
+			? slots.get(View.AGENT).getComponent(0) : null);
+		if (shown != null) javax.swing.SwingUtilities.invokeLater(() -> AgentInspector.revealPermissions(shown));
 	}
 
 	/** The top row, in order: the chat, the conversation's overview and context, its agent. */
@@ -598,6 +630,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	public void setAgent(String agentId) {
 		if (Objects.equals(agentId, this.agentId)) return;
 		this.agentId = agentId;
+		if (agentId != null && !agentId.equals(toPermissions)) toPermissions = null; // asked of another agent
 		agentVersion++;
 		noteAgent((agentId == null) ? SessionViews::noAgent : SessionViews::reading);
 		if (current() == View.AGENT) readAgent();
@@ -658,13 +691,24 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	 */
 	public void showAgent(String agentId, int version, AgentInfo.Summary info, tau.chat.AgentActivity.Call call,
 			boolean editable) {
+		showAgent(agentId, version, info, call, editable, List.of());
+	}
+
+	/** As above; {@code blockers}: what is connected, so Unrestricted isn't offered (empty when nothing is). */
+	public void showAgent(String agentId, int version, AgentInfo.Summary info, tau.chat.AgentActivity.Call call,
+			boolean editable, List<String> blockers) {
 		if (!Objects.equals(agentId, this.agentId) || version != agentVersion) return;
 		agentShown = version;
 		if (info == null) noteAgent(() -> unreadable("Couldn't read this agent"));
 		else fill(slots.get(View.AGENT), AgentInspector.view(info, call,
 			editable ? text -> host.saveInstructions(agentId, text) : null,
 			() -> host.stopAgent(agentId),
-			info.standard() ? unrestricted -> host.setUnrestricted(agentId, unrestricted) : null));
+			info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
+				blockers, host::openConnections) : null));
+		// Answered either way: a reading that couldn't be made leaves no scroll for a later opening.
+		boolean reveal = agentId.equals(toPermissions) && info != null;
+		toPermissions = null;
+		if (reveal) scrollToPermissions();
 		if (current() == View.AGENT) readAgent();
 	}
 

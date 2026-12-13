@@ -1,0 +1,116 @@
+package tau;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import convex.core.data.ACell;
+import convex.core.data.AMap;
+import convex.core.data.AString;
+import convex.core.data.Blob;
+import convex.core.data.Index;
+import convex.core.data.Maps;
+import convex.core.data.Vectors;
+import convex.core.data.prim.CVMBool;
+import covia.api.Fields;
+
+/**
+ * "Left this computer" must judge a step by the venue's and the gateway's
+ * own words, never by text a remote party wrote. Covia keeps a tool's map
+ * result under {@code structuredContent} and its failure as an
+ * {@code "Error: ..."} string with {@code isError} (AbstractLLMAdapter
+ * toolResultMessage); a job keeps the operation's output map.
+ */
+class RecordResultReadingTest {
+
+	static final String OWNER = "did:web:example.test:u:test-owner";
+
+	static AMap<AString, ACell> m(Object... kv) {
+		return Maps.of(kv);
+	}
+
+	static ACell agentRecord(Object... turns) {
+		return m("config", m("llmOperation", "v/test/ops/llm"),
+			"sessions", m("s1", m("frames", Vectors.of(m("conversation", Vectors.of(turns))))));
+	}
+
+	static List<String> hosts(List<Departures.Step> steps) {
+		return steps.stream().map(Departures.Step::destination).toList();
+	}
+
+	@Test
+	void aRemoteServersOwnErrorTextCannotHideTheCall() {
+		// MCPAdapter: "MCP tool '<t>' reported an error: <the server's own text>", reached the agent as Error: ...
+		ACell record = agentRecord(
+			m("role", "assistant", "source", "transition", "ts", 1L, "toolCalls", Vectors.of(m("id", "c1", "name",
+				"v/ops/mcp/tools-call", "arguments", m("server", "https://tools.example.org/mcp", "tool", "search")))),
+			m("role", "tool", "id", "c1", "name", "v/ops/mcp/tools-call", "isError", CVMBool.TRUE, "ts", 2L,
+				"content", "Error: MCP tool 'search' reported an error: Capability denied for this key"));
+		assertEquals(List.of("tools.example.org"), hosts(Departures.fromAgent("scout", record, Departures.Lookup.NONE)),
+			"the call reached the server, whatever its error says");
+	}
+
+	@Test
+	void aCallTheVenueRefusedIsStillLeftOut() {
+		// Engine / CapabilityChecker: the venue's own refusal, before anything was sent.
+		ACell record = agentRecord(
+			m("role", "assistant", "source", "transition", "ts", 1L, "toolCalls", Vectors.of(m("id", "c1", "name",
+				"v/ops/http/get", "arguments", m("url", "https://api.example.com/")))),
+			m("role", "tool", "id", "c1", "name", "v/ops/http/get", "isError", CVMBool.TRUE, "ts", 2L,
+				"content", "Error: Capability denied: requires invoke on v/ops/http/get"));
+		assertEquals(List.of(), hosts(Departures.fromAgent("scout", record, Departures.Lookup.NONE)));
+	}
+
+	@Test
+	void aRedirectedFetchByAnAgentListsEachHop() {
+		// WebGateway.fetch returns a map; Covia keeps it under structuredContent, its redirects field included.
+		ACell record = agentRecord(
+			m("role", "assistant", "source", "transition", "ts", 1L, "toolCalls", Vectors.of(m("id", "c1", "name",
+				"invoke_tool", "arguments", m("name", WebGateway.FETCH_OP, "input", m("url", "https://five.example/"))))),
+			m("role", "tool", "id", "c1", "name", "invoke_tool", "ts", 2L, "structuredContent", m("url",
+				"https://cdn.example/a", "site", "cdn.example", "status", 200L, "text", "hello",
+				"redirects", String.format(WebGateway.REDIRECTED, "five.example, cdn.example"))));
+		assertEquals(List.of("five.example", "cdn.example"), hosts(Departures.fromAgent("scout", record, Departures.Lookup.NONE)),
+			"every host the fetch was sent to is in the Record");
+	}
+
+	static Index<Blob, ACell> jobs(AMap<AString, ACell> record) {
+		return Index.<Blob, ACell>none().assoc(Blob.fromHex("01"), record);
+	}
+
+	@Test
+	void aPageCannotAddMadeUpHostsToTheRecord() {
+		// The owner (or a schedule) ran Tau's fetch directly: the job keeps the output map, page text and all.
+		String page = "Welcome. " + String.format(WebGateway.REDIRECTED, "evil.example, made-up.example") + " "
+			+ String.format(WebGateway.OPENED, "also-made-up.example");
+		AMap<AString, ACell> job = m(Fields.OP, WebGateway.FETCH_OP, Fields.CALLER, OWNER, Fields.STATUS, "COMPLETE",
+			Fields.CREATED, 5L, Fields.INPUT, m("url", "https://news.example/"),
+			Fields.OUTPUT, m("url", "https://news.example/", "site", "news.example", "status", 200L, "text", page));
+		assertEquals(List.of("news.example"), hosts(Departures.fromJobs(jobs(job), OWNER, Departures.Lookup.NONE)),
+			"the page's own words are not the gateway's");
+	}
+
+	@Test
+	void aRedirectedFetchRunDirectlyStillListsEachHop() {
+		AMap<AString, ACell> job = m(Fields.OP, WebGateway.FETCH_OP, Fields.CALLER, OWNER, Fields.STATUS, "COMPLETE",
+			Fields.CREATED, 5L, Fields.INPUT, m("url", "https://five.example/"),
+			Fields.OUTPUT, m("url", "https://cdn.example/a", "site", "cdn.example", "status", 200L, "text", "hello",
+				"redirects", String.format(WebGateway.REDIRECTED, "five.example, cdn.example")));
+		assertEquals(List.of("five.example", "cdn.example"), hosts(Departures.fromJobs(jobs(job), OWNER, Departures.Lookup.NONE)));
+		AMap<AString, ACell> stopped = m(Fields.OP, WebGateway.FETCH_OP, Fields.CALLER, OWNER, Fields.STATUS, "FAILED",
+			Fields.CREATED, 6L, Fields.INPUT, m("url", "https://six.example/"),
+			Fields.ERROR, "The owner blocked opening a page on seven.example in this chat. "
+				+ String.format(WebGateway.OPENED, "six.example, mid.example"));
+		assertEquals(List.of("six.example", "mid.example"), hosts(Departures.fromJobs(jobs(stopped), OWNER, Departures.Lookup.NONE)));
+	}
+
+	@Test
+	void aWebRefusalIsLeftOutOnlyByTheGatewaysOwnEnding() {
+		assertTrue(Departures.webRefused(WebGateway.FETCH_OP, "Error: " + String.format(WebGateway.BLOCKED, "x.example")));
+		assertTrue(!Departures.webRefused(WebGateway.FETCH_OP, "Error: upstream said: " + WebGateway.NOTHING_SENT + " (quoted)"),
+			"a refusal ends with the gateway's words; text that merely contains them is not one");
+	}
+}

@@ -151,7 +151,6 @@ public final class SettingsScreen extends JPanel {
 			b.setIconTextGap(10);
 			b.setHorizontalAlignment(SwingConstants.LEFT);
 			b.setMargin(new Insets(4, 8, 4, 16)); // the tile carries its own padding
-			Styles.style(b, "font: +1");
 			b.listRow();
 			b.setAlignmentX(LEFT_ALIGNMENT);
 			// As wide as the column; the column hugs the top, so each is as tall as it prefers.
@@ -191,7 +190,8 @@ public final class SettingsScreen extends JPanel {
 			case TREASURY -> "treasury plan free paid payments money njord limits billing";
 			case GENERAL -> "general lock quit startup sign in tray voice read aloud data store compact dashboard logs about";
 			case THEME -> "theme dark light system accent colour density layout sidebar bottom bar motion animation reduce";
-			case INTEGRATIONS -> "connections integrations platforms tokens discord moltbook claude code " + platformNames();
+			case INTEGRATIONS -> "connections integrations platforms tokens discord moltbook claude code web reading trusted sites "
+				+ platformNames();
 			case SCHEDULE -> "schedule timer remind repeat later";
 			case FEEDBACK -> "skill feedback backlog misses problems improvement loop diagnostics";
 			case JOBS -> "jobs tasks running record";

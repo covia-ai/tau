@@ -95,7 +95,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 			return true;
 		}
 
-		/** Moves the assistant onto the safer, scoped permissions; the page reloads afterwards. */
+		/** Moves the assistant onto the safer, scoped permissions, returning once that is written or refused; the page reloads afterwards. */
 		default void useSaferPermissions() {
 		}
 
@@ -129,6 +129,8 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		+ "address. Switch it to the safer permissions before connecting a platform: they keep each token to its own platform.";
 
 	/** The message under every Connect form. */
+	/** The tab's line when the switch to the safer permissions was refused; the chat says why. */
+	static final String SAFER_REFUSED = "Couldn't switch to the safer permissions; see the chat.";
 	static final String HONEST = "Your assistant can do whatever this token allows. Pick read-only unless you want it to make changes.";
 
 	private final Host host;
@@ -141,15 +143,25 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 	/** The platform each card's primary button belongs to, for tests. */
 	private final Map<String, JButton> primaries = new LinkedHashMap<>();
 	private final Map<String, Chip> chips = new LinkedHashMap<>();
+	/** The platforms whose Test is running, so a redraw keeps their Test button waiting. Event thread. */
+	private final java.util.Set<String> testing = new java.util.HashSet<>();
+	/** Whether the move to the safer permissions is under way, so a redraw keeps its button waiting. Event thread. */
+	private boolean switching;
 	/** The latest work started: a reload, a connect, a test or a remove. Tests wait on it. */
 	private volatile CompletableFuture<?> work = CompletableFuture.completedFuture(null);
+	/**
+	 * Bumped when the page is cleared (no venue or no user): work started
+	 * before then lands for someone no longer acting, so it draws nothing.
+	 */
+	private final java.util.concurrent.atomic.AtomicInteger generation = new java.util.concurrent.atomic.AtomicInteger();
 
 	/** Asks for {@code p}'s inputs; null when cancelled. A test answers instead of the dialog. */
 	Function<Platform, Map<String, String>> askConnect = this::connectDialog;
 	/** Asks before removing; a test answers instead of the dialog. */
 	BiPredicate<Component, Platform> confirmRemove = (parent, p) -> Dialogs.confirmDanger(parent, "Remove " + p.name(),
-		"Remove your " + p.name() + " connection? Its token is deleted from this computer and your agent can no "
-		+ "longer use " + p.name() + ". The token itself still works at " + p.name() + " until you revoke it there.");
+		Dialogs.message("Remove your " + p.name() + " connection?", "Its token is deleted from this computer and your "
+			+ "agent can no longer use " + p.name() + ". The token itself still works at " + p.name() + " until you "
+			+ "revoke it there."), "Remove");
 
 	public ConnectionsPlatformsPanel(Host host) {
 		super("Test connections");
@@ -169,32 +181,49 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 
 	/** Reads which platforms are connected, off the event thread, and redraws the cards. */
 	public void reload() {
-		run(() -> {
-			List<String> names = host.secretNames();
-			Map<String, State> read = new HashMap<>();
-			boolean wide = host.assistantUnrestricted();
-			for (Platform p : catalogue.platforms()) {
-				boolean on = p.secretNames().stream().anyMatch(names::contains);
-				boolean token = on && p.pastes();
-				read.put(p.id(), new State(on, token ? host.record(p) : null, null, !token || wide || host.usable(p)));
-			}
-			return Map.entry(wide, read);
-		}, got -> {
-			unrestricted = got.getKey();
-			for (Map.Entry<String, State> e : got.getValue().entrySet()) {
-				State old = states.get(e.getKey());
-				State now = e.getValue();
-				// This run's Test stays while the platform stays connected.
-				PlatformTest.Result last = (old != null && now.connected()) ? old.last() : null;
-				states.put(e.getKey(), new State(now.connected(), now.record(), last, now.usable()));
-			}
+		run(this::read, got -> {
+			apply(got);
 			rebuild();
 		});
 	}
 
-	/** Nothing to show: no venue or no user. */
+	/** Which platforms are connected and whether the assistant is Unrestricted, as read off the event thread. */
+	private record Read(boolean unrestricted, Map<String, State> states) {
+	}
+
+	/** Reads where each platform stands; blocks, off the event thread. */
+	private Read read() {
+		List<String> names = host.secretNames();
+		Map<String, State> read = new HashMap<>();
+		boolean wide = host.assistantUnrestricted();
+		for (Platform p : catalogue.platforms()) {
+			boolean on = p.secretNames().stream().anyMatch(names::contains);
+			boolean token = on && p.pastes();
+			read.put(p.id(), new State(on, token ? host.record(p) : null, null, !token || wide || host.usable(p)));
+		}
+		return new Read(wide, read);
+	}
+
+	/** Takes in what was read, on the event thread. */
+	private void apply(Read got) {
+		unrestricted = got.unrestricted();
+		for (Map.Entry<String, State> e : got.states().entrySet()) {
+			State old = states.get(e.getKey());
+			State now = e.getValue();
+			// This run's Test stays while the platform stays connected.
+			PlatformTest.Result last = (old != null && now.connected()) ? old.last() : null;
+			states.put(e.getKey(), new State(now.connected(), now.record(), last, now.usable()));
+		}
+	}
+
+	/** Nothing to show: no venue or no user. Work started before now draws nothing when it lands. */
 	public void clearSensitive() {
+		generation.incrementAndGet();
 		states.clear();
+		testing.clear();
+		switching = false;
+		unrestricted = false;
+		primary.setEnabled(true);
 		rebuild();
 		clearNote();
 	}
@@ -248,21 +277,46 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		text.add(SelectableText.description(UNRESTRICTED).small().muted(), "growx, wmin 0, w 10::");
 		card.add(text, "growx, wmin 0");
 		JButton safer = Buttons.primary("Use the safer permissions");
-		safer.addActionListener(e -> {
-			safer.setEnabled(false);
-			run(() -> {
-				host.useSaferPermissions();
-				return null;
-			}, x -> setNote("Switching your assistant to the safer permissions…", false));
-		});
+		safer.setEnabled(!switching);
+		safer.addActionListener(e -> useSafer());
 		card.add(safer, "aligny top");
 		card.getAccessibleContext().setAccessibleName("Use the safer permissions first");
 		return card;
 	}
 
+	/**
+	 * Moves the assistant to the safer permissions: the host blocks until the
+	 * change is written or refused, then the page reads where it ended, with a
+	 * line saying so if the assistant is still Unrestricted. The
+	 * button waits meanwhile, through any redraw (a search, say).
+	 */
+	CompletableFuture<?> useSafer() {
+		if (switching) return CompletableFuture.completedFuture(null);
+		switching = true;
+		rebuild();
+		setNote("Switching your assistant to the safer permissions…", false);
+		return run(() -> {
+			host.useSaferPermissions();
+			return host.assistantUnrestricted(); // still Unrestricted: the switch was refused, and the chat says why
+		}, refused -> {
+			switching = false;
+			if (refused) setNote(SAFER_REFUSED, true);
+			else clearNote();
+			reload();
+		}, () -> {
+			switching = false;
+			rebuild();
+		});
+	}
+
 	/** Whether the assistant is Unrestricted, as the page last read it: for tests. */
 	boolean blocked() {
 		return unrestricted;
+	}
+
+	/** The note under the page, for tests. */
+	String noteText() {
+		return note.getText();
 	}
 
 	static boolean matches(Platform p, String q) {
@@ -304,8 +358,13 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		JLabel name = Labels.heading(p.name());
 		Chip chip = chip(p, s);
 		if (chip != null) {
-			text.add(name, "split 2, growx 0");
-			text.add(chip, "gapleft 8, growx 0");
+			// The chip sits just after the name, in a line of its own, so it
+			// never drifts right and under the card's button.
+			JPanel title = new JPanel(new MigLayout("insets 0, gapx 8", "[][]", "[]"));
+			title.setOpaque(false);
+			title.add(name);
+			title.add(chip, "aligny center");
+			text.add(title, "growx 0, align left");
 			chips.put(p.id(), chip);
 		} else {
 			text.add(name);
@@ -318,7 +377,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 			text.add(line, "growx, wmin 0, w 10::, gaptop 2");
 		}
 		JComponent links = links(p, s);
-		if (links != null) text.add(links, "gaptop 2");
+		if (links != null) text.add(links, "growx, wmin 0, gaptop 2");
 		row.add(text, "growx, wmin 0");
 
 		JButton action = action(p, s);
@@ -367,16 +426,19 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		if (!s.connected() || p.route() != Platform.Route.TOKEN) return null;
 		List<JComponent> actions = new ArrayList<>();
 		if (s.last() != null && s.last().link() != null) {
-			actions.add(Buttons.inlineLink("Create a new token", () -> host.openLink(s.last().link())));
+			actions.add(Buttons.web("Create a new token", () -> host.openLink(s.last().link())));
 		}
 		actions.add(Buttons.inlineLink("Replace token…", () -> openConnect(p)));
-		actions.add(Buttons.inlineLink("Remove…", () -> openRemove(p)));
+		actions.add(Buttons.danger("Remove…", () -> openRemove(p)));
 		JPanel links = Buttons.linkRow(actions);
-		JPanel column = new JPanel(new MigLayout("insets 0, wrap 1, gapy 4", "[]", ""));
+		// The prompts wrap, so a narrow window never pushes the card's text
+		// under its Test button (and over the Connected chip beside the name).
+		JPanel column = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 4", "[grow,fill]", ""));
 		column.setOpaque(false);
-		column.add(links, Buttons.flush(actions.get(0)));
+		column.add(links, Buttons.flush(actions.get(0)) + ", growx 0");
 		if (s.last() != null && s.last().ok() && !p.prompts().isEmpty()) {
-			column.add(Labels.small("Try asking: " + String.join(" · ", p.prompts().subList(0, Math.min(2, p.prompts().size())))));
+			column.add(SelectableText.description("Try asking: "
+				+ String.join(" · ", p.prompts().subList(0, Math.min(2, p.prompts().size())))).small(), "growx, wmin 0, w 10::");
 		}
 		return column;
 	}
@@ -397,9 +459,10 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 				return b;
 			}
 			default: {
-				JButton b = Buttons.plain(s.connected() ? "Test" : "Connect…");
+				boolean busy = testing.contains(p.id());
+				JButton b = Buttons.plain(busy ? "Testing…" : s.connected() ? "Test" : "Connect…");
 				// Test runs in Tau, not through the assistant, so it stays on; Connect waits.
-				b.setEnabled(s.connected() || !unrestricted);
+				b.setEnabled(!busy && (s.connected() || !unrestricted));
 				b.getAccessibleContext().setAccessibleName((s.connected() ? "Test " : "Connect ") + p.name());
 				b.addActionListener(e -> {
 					if (state(p).connected()) testNow(p);
@@ -414,7 +477,12 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 	// Connect, test, remove
 	// ------------------------------------------------------------------
 
-	/** Opens {@code id}'s Connect dialog: for the palette. False when there is no such card to connect. */
+	/**
+	 * Opens {@code id}'s Connect dialog: for the palette. False when there is
+	 * no such card to connect. The page reads where things stand first (the
+	 * palette may open the tab and ask at once), so the dialog never opens
+	 * while the assistant is Unrestricted.
+	 */
 	public boolean openConnect(String id) {
 		Platform p = catalogue.byId(id);
 		if (p == null) return false;
@@ -423,11 +491,12 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 			return true;
 		}
 		if (!p.pastes()) return false;
-		if (unrestricted) {
-			setNote(tau.Tau.UNRESTRICTED_REFUSAL, true);
-			return true;
-		}
-		openConnect(p);
+		run(this::read, got -> {
+			apply(got);
+			rebuild();
+			if (unrestricted) setNote(tau.Tau.UNRESTRICTED_REFUSAL, true);
+			else SwingUtilities.invokeLater(() -> openConnect(p)); // the dialog waits after this work, not inside it
+		});
 		return true;
 	}
 
@@ -456,27 +525,48 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		});
 	}
 
-	/** Tests {@code p} again with what is stored: for the button and tests. */
+	/**
+	 * Tests {@code p} again with what is stored: for the button and tests.
+	 * While it runs its Test button waits, through any redraw, and a second
+	 * press does nothing; it comes back however the test ends.
+	 */
 	CompletableFuture<?> testNow(Platform p) {
-		JButton b = primaries.get(p.id());
-		if (b != null) {
-			b.setEnabled(false);
-			b.setText("Testing…");
-		}
+		if (!testing.add(p.id())) return CompletableFuture.completedFuture(null);
+		rebuild();
 		return run(() -> host.test(p), r -> {
+			testing.remove(p.id());
 			State old = state(p);
 			states.put(p.id(), new State(r.outcome() != PlatformTest.Outcome.NOT_CONNECTED || old.connected(), old.record(), r,
 				old.usable()));
 			setNote(r.headline(), !r.ok());
 			rebuild();
+		}, () -> {
+			testing.remove(p.id());
+			rebuild();
 		});
 	}
 
-	/** Tests every connected platform, one after another. */
+	/**
+	 * Tests every connected platform, one after another, reading which are
+	 * connected first (the palette may open the tab and ask at once).
+	 */
 	public CompletableFuture<?> testAll() {
+		CompletableFuture<CompletableFuture<?>> tests = new CompletableFuture<>();
+		CompletableFuture<?> none = CompletableFuture.completedFuture(null);
+		primary.setEnabled(false); // from the read on, so a second press doesn't start a second run
+		return run(this::read, got -> {
+			apply(got);
+			rebuild();
+			tests.complete(testConnected());
+		}).thenCompose(x -> tests.getNow(none).thenApply(y -> (Object) y)); // none when the page was cleared meanwhile
+	}
+
+	/** Tests every platform the page shows connected. */
+	private CompletableFuture<?> testConnected() {
 		List<Platform> connected = catalogue.platforms().stream()
 			.filter(p -> p.pastes() && state(p).connected()).toList();
 		if (connected.isEmpty()) {
+			primary.setEnabled(true);
 			setNote("Nothing is connected yet.", false);
 			return CompletableFuture.completedFuture(null);
 		}
@@ -525,11 +615,26 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 
 	/** Runs {@code background} off the event thread, then {@code then} on it. */
 	private <T> CompletableFuture<Void> run(java.util.function.Supplier<T> background, java.util.function.Consumer<T> then) {
+		return run(background, then, () -> {
+		});
+	}
+
+	/**
+	 * As above; when either fails, {@code failed} puts back on the event
+	 * thread what the action held (a button waiting, say) and the note says so.
+	 */
+	private <T> CompletableFuture<Void> run(java.util.function.Supplier<T> background, java.util.function.Consumer<T> then,
+			Runnable failed) {
+		int gen = generation.get();
 		CompletableFuture<Void> f = CompletableFuture.supplyAsync(background, w -> Thread.ofVirtual().start(w))
-			.thenAcceptAsync(then, SwingUtilities::invokeLater)
+			.thenAcceptAsync(x -> {
+				if (gen == generation.get()) then.accept(x);
+			}, SwingUtilities::invokeLater)
 			.exceptionally(e -> {
 				SwingUtilities.invokeLater(() -> {
+					if (gen != generation.get()) return;
 					primary.setEnabled(true);
+					failed.run();
 					setNote("Something went wrong; nothing was shown. Try again.", true);
 				});
 				return null;
@@ -573,7 +678,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 			fields.put(f.id(), field);
 		}
 		panel.add(new JLabel());
-		panel.add(Buttons.link("Create a token at " + p.name(), () -> host.openLink(p.tokenUrl())), "growx 0, gaptop 2");
+		panel.add(Buttons.web("Create a token at " + p.name(), () -> host.openLink(p.tokenUrl())), "growx 0, gaptop 2");
 		JLabel scopesLabel = Labels.text("Choose");
 		panel.add(scopesLabel, "aligny top, gaptop 10");
 		panel.add(SelectableText.description(p.scopes()).small().wrapAt(400), "wmin 0, wmax 400, gaptop 10");

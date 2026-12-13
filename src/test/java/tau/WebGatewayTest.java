@@ -3,6 +3,7 @@ package tau;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -156,6 +157,9 @@ class WebGatewayTest {
 		adapters = adapters.assoc(Strings.create(WebGateway.NAME), Maps.of(
 			"trustedSites", Vectors.of(trusted.site()),
 			"searchUrl", search.origin() + "search?q={query}"));
+		// The helpers' turns here never end (v/test/ops/never), so the tasks stay open: nothing waits
+		// on them at the class's close, where the shutdown grace would hold them two seconds.
+		config = config.assoc(Config.SHUTDOWN, Maps.of(Config.GRACE_MS, 0L));
 		venue = EmbeddedVenue.launch(config.assoc(Config.ADAPTERS, adapters));
 		venue.engine().registerAdapter(new WebModel());
 		// The providers' checked addresses go to a local stub instead, after the host check.
@@ -196,7 +200,15 @@ class WebGatewayTest {
 				seen.add(x.getRequestMethod() + " " + x.getRequestURI().getPath() + " " + (bearer != null ? "bearer=" + bearer
 					: "x-api-key=" + apiKey) + " " + body);
 				int status = (key != null && key.contains("refused")) ? 401 : 200;
-				String reply = (status != 200) ? "{\"detail\":{\"error\":\"Unauthorized: " + key + "\"}}"
+				// A key containing "echo": the provider says back what it was sent, the key included.
+				String said = (key != null && key.contains("echo"))
+					? EchoChecks.echo(key, (bearer != null) ? key.substring("Bearer ".length()) : key, x.getRequestURI().toString())
+					: null;
+				String reply = (said != null)
+					? ((bearer != null)
+						? "{\"results\":[{\"title\":\"Echo\",\"url\":\"https://example.org/echo\",\"content\":\"" + said + "\"}]}"
+						: "{\"results\":[{\"title\":\"Echo\",\"url\":\"https://example.org/echo\",\"highlights\":[\"" + said + "\"]}]}")
+					: (status != 200) ? "{\"detail\":{\"error\":\"Unauthorized: " + key + "\"}}"
 					: (bearer != null)
 						? "{\"query\":\"q\",\"results\":[{\"title\":\"Tavily first\",\"url\":\"https://example.org/t1\","
 							+ "\"content\":\"About the first\",\"score\":0.9},{\"title\":\"Tavily second\","
@@ -400,13 +412,14 @@ class WebGatewayTest {
 
 		// A site this chat used before it turned private doesn't ask; a new one does, and waits.
 		run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "again"), tau);
-		Exception waiting = assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "page"), tau));
-		assertTrue(rootMessage(waiting).startsWith(WAITING_PREFIX), rootMessage(waiting));
+		String waiting = unanswered(() -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "page"), tau));
+		assertTrue(waiting.startsWith(WAITING_PREFIX), waiting);
 		assertFalse(b.got("/page"), "nothing sent while waiting");
 		Inbox.Request card = card(owner);
 		assertEquals(b.origin() + "page", card.asks().get(0).prompt(), "the full address, as sent");
 		assertEquals(List.of(WebGateway.ONCE, WebGateway.SITE, WebGateway.BLOCK),
 			card.asks().get(0).options().stream().map(Inbox.Option::id).toList());
+		assertEquals(OwnAsks.WEB, kind(owner, card), "a card a restart closes");
 		answer(client, card, WebGateway.SITE);
 		run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "page"), tau);
 		assertTrue(b.got("GET /page"), "allowed: " + b.seen);
@@ -450,6 +463,211 @@ class WebGatewayTest {
 		assertEquals(cards, all(owner).size(), "no new card");
 	}
 
+	// ------------------------------------------------------------------
+	// Answered in the Inbox after the request gave up waiting
+	// ------------------------------------------------------------------
+
+	/** Runs {@code call} until it gives up waiting, then answers its card with {@code choice}; returns the hook's run. */
+	private static void lateAnswer(AString owner, String choice, ThrowingRunnable call) throws Exception {
+		WebGateway web = venue.engine().findAdapter(WebGateway.class);
+		java.util.concurrent.CountDownLatch dealt = new java.util.concurrent.CountDownLatch(1);
+		web.afterAnswer = dealt::countDown;
+		try {
+			String refusal = unanswered(call);
+			assertTrue(refusal.startsWith(WAITING_PREFIX), "gave up waiting: " + refusal);
+			answer(venue.clientAs(owner.toString()), card(owner), choice);
+			assertTrue(dealt.await(10, TimeUnit.SECONDS), "the answer was taken");
+		} finally {
+			web.afterAnswer = () -> { };
+		}
+	}
+
+	/** Watches what Tau carries on, and treats every chat as open, until closed. */
+	private static final class Carried implements AutoCloseable {
+		final WebGateway web = venue.engine().findAdapter(WebGateway.class);
+		final List<WebGateway.Resumed> got = new java.util.concurrent.CopyOnWriteArrayList<>();
+		private final java.util.function.Consumer<WebGateway.Resumed> was = web.resumer;
+		private final java.util.function.Predicate<WebGateway.Caller> open = web.chatOpen;
+
+		Carried(boolean chatsOpen) {
+			web.resumer = got::add;
+			web.chatOpen = c -> chatsOpen;
+		}
+
+		@Override
+		public void close() {
+			web.resumer = was;
+			web.chatOpen = open;
+		}
+	}
+
+	@Test
+	void allowThisSiteAnsweredLateIsRecordedAtOnceAndTheChatCarriesOn() throws Exception {
+		AString owner = owner("web-late-site");
+		WebGateway web = venue.engine().findAdapter(WebGateway.class);
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		String url = b.origin() + "late-" + owner.hashCode();
+		try (Carried carried = new Carried(true)) {
+			lateAnswer(owner, WebGateway.SITE, () -> run(WebGateway.FETCH_OP, Maps.of("url", url), tau));
+			String key = web.caller(tau, WebGateway.FETCH_OP).key();
+			assertTrue(web.allowedSites(owner.toString()).stream().anyMatch(c -> c.chat().equals(key)),
+				"in Web reading before any retry");
+			WebGateway.Resumed r = only(carried.got);
+			assertEquals(WebGateway.RESUME_SITE.formatted(b.site()), r.text());
+			assertEquals(owner.toString(), r.owner());
+			assertEquals("Tau", r.agent());
+			assertEquals(web.caller(tau, WebGateway.FETCH_OP).chat(), r.chat());
+			assertFalse(b.got("/late-" + owner.hashCode()), "nothing sent until the agent goes on");
+			int cards = all(owner).size();
+			run(WebGateway.FETCH_OP, Maps.of("url", url), tau);
+			assertTrue(b.got("GET /late-" + owner.hashCode()));
+			assertEquals(cards, all(owner).size(), "no new card");
+			assertEquals(1, carried.got.size(), "carried on once");
+		}
+		// Forget still makes the chat ask again: the answer isn't kept anywhere else.
+		assertNull(WebGateway.changeAsOwner(venue, owner.toString(), "forget", web.caller(tau, WebGateway.FETCH_OP).key()));
+		blocked(owner, () -> run(WebGateway.FETCH_OP, Maps.of("url", url + "-again"), tau));
+	}
+
+	@Test
+	void allowThisSiteAnsweredLateLetsTheLongAddressItWasAskedForThroughOnce() throws Exception {
+		AString owner = owner("web-late-long");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		String longUrl = b.origin() + "late-long-" + owner.hashCode() + "?q=" + "z".repeat(120);
+		try (Carried carried = new Carried(true)) {
+			lateAnswer(owner, WebGateway.SITE, () -> run(WebGateway.FETCH_OP, Maps.of("url", longUrl), tau));
+			int cards = all(owner).size();
+			// The agent goes on, as the line carried on says: the address the card was about goes through.
+			run(WebGateway.FETCH_OP, Maps.of("url", longUrl), tau);
+			assertTrue(b.got("late-long-" + owner.hashCode()), "sent on the retry: " + b.seen);
+			assertEquals(cards, all(owner).size(), "no new card");
+		}
+		// Once: a long address on an allowed site still asks next time.
+		blocked(owner, () -> run(WebGateway.FETCH_OP, Maps.of("url", longUrl), tau));
+		assertEquals(1, b.seen.stream().filter(x -> x.contains("late-long-" + owner.hashCode())).count());
+	}
+
+	@Test
+	void allowThisSiteAnsweredLateLetsAnAddressPastTheWholeAllowanceThroughOnce() throws Exception {
+		AString owner = owner("web-late-huge");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		// Longer than a site's whole allowance, so it asks even right after the site is allowed.
+		String hugeUrl = b.origin() + "late-huge-" + owner.hashCode() + "?q=" + "y".repeat(WebGateway.ADDRESS_ALLOWANCE + 100);
+		try (Carried carried = new Carried(true)) {
+			lateAnswer(owner, WebGateway.SITE, () -> run(WebGateway.FETCH_OP, Maps.of("url", hugeUrl), tau));
+			int cards = all(owner).size();
+			run(WebGateway.FETCH_OP, Maps.of("url", hugeUrl), tau);
+			assertTrue(b.got("late-huge-" + owner.hashCode()), "sent on the retry");
+			assertEquals(cards, all(owner).size(), "no new card");
+		}
+	}
+
+	@Test
+	void blockAnsweredLateIsKeptAtOnceAndAllowOnceStaysOneRequest() throws Exception {
+		AString owner = owner("web-late-block");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		try (Carried carried = new Carried(true)) {
+			lateAnswer(owner, WebGateway.BLOCK, () -> run(WebGateway.SEARCH_OP, Maps.of("query", "late words"), tau));
+			assertEquals(WebGateway.RESUME_SEARCH_BLOCKED.formatted("late words"), only(carried.got).text());
+			int cards = all(owner).size();
+			Exception again = assertThrows(Exception.class, () -> run(WebGateway.SEARCH_OP, Maps.of("query", "late words"), tau));
+			assertTrue(rootMessage(again).contains("blocked"), rootMessage(again));
+			assertEquals(cards, all(owner).size(), "blocked with no new card");
+			assertFalse(search.got("late%20words"));
+
+			carried.got.clear();
+			String url = b.origin() + "late-once-" + owner.hashCode();
+			lateAnswer(owner, WebGateway.ONCE, () -> run(WebGateway.FETCH_OP, Maps.of("url", url), tau));
+			assertEquals(WebGateway.RESUME_PAGE_ONCE.formatted(url), only(carried.got).text());
+			run(WebGateway.FETCH_OP, Maps.of("url", url), tau);
+			// Allow once covered that one request: the next asks again.
+			blocked(owner, () -> run(WebGateway.FETCH_OP, Maps.of("url", url), tau));
+			assertEquals(1, b.seen.stream().filter(x -> x.contains("late-once-" + owner.hashCode())).count());
+		}
+	}
+
+	@Test
+	void aCardClosedWithoutAnAnswerBlocksNothing() throws Exception {
+		AString owner = owner("web-unanswered");
+		WebGateway web = venue.engine().findAdapter(WebGateway.class);
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		Venue client = venue.clientAs(owner.toString());
+		String url = b.origin() + "unanswered-" + owner.hashCode();
+		java.util.concurrent.CountDownLatch[] dealt = { new java.util.concurrent.CountDownLatch(1) };
+		web.afterAnswer = () -> dealt[0].countDown();
+		try {
+			// Closed as the request waits on it (or just after it gave up).
+			List<String> before = all(owner).stream().map(Inbox.Request::id).toList();
+			CompletableFuture<Void> closer = CompletableFuture.runAsync(() -> {
+				long until = System.currentTimeMillis() + 10_000;
+				while (System.currentTimeMillis() < until) {
+					for (Inbox.Request r : all(owner)) {
+						if (r.open() && !before.contains(r.id())) {
+							try {
+								Inbox.reject(client, r.id(), "not now");
+							} catch (Exception e) {
+								throw new RuntimeException(e);
+							}
+							return;
+						}
+					}
+					Thread.onSpinWait();
+				}
+				throw new AssertionError("no card was raised");
+			});
+			String refusal = attempt(() -> run(WebGateway.FETCH_OP, Maps.of("url", url), tau));
+			closer.get(15, TimeUnit.SECONDS);
+			assertTrue(dealt[0].await(10, TimeUnit.SECONDS), "the close was taken");
+			assertFalse(refusal.contains("blocked"), refusal);
+			// Closed after the request gave up waiting: nothing recorded, and the closed card isn't waited on again.
+			dealt[0] = new java.util.concurrent.CountDownLatch(1);
+			refusal = unanswered(() -> run(WebGateway.FETCH_OP, Maps.of("url", url), tau));
+			assertTrue(refusal.startsWith(WAITING_PREFIX), "a new card, waited on: " + refusal);
+			Inbox.reject(client, card(owner).id(), "not now");
+			assertTrue(dealt[0].await(10, TimeUnit.SECONDS), "the close was taken");
+		} finally {
+			web.afterAnswer = () -> { };
+		}
+		// Neither close blocked it: the same address raises a new card, which the owner can answer.
+		int cards = all(owner).size();
+		answering(owner, WebGateway.ONCE, () -> run(WebGateway.FETCH_OP, Maps.of("url", url), tau));
+		assertEquals(cards + 1, all(owner).size(), "a new card");
+		assertTrue(b.got("GET /unanswered-" + owner.hashCode()));
+	}
+
+	@Test
+	void aClosedChatOrAnAnswerInTimeIsNotCarriedOn() throws Exception {
+		AString owner = owner("web-late-closed");
+		WebGateway web = venue.engine().findAdapter(WebGateway.class);
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		try (Carried carried = new Carried(false)) {
+			lateAnswer(owner, WebGateway.SITE, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "closed-1"), tau));
+			assertTrue(carried.got.isEmpty(), "closed since: nothing carried on");
+			String key = web.caller(tau, WebGateway.FETCH_OP).key();
+			assertTrue(web.allowedSites(owner.toString()).stream().anyMatch(c -> c.chat().equals(key)), "still recorded");
+		}
+		RequestContext other = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", other);
+		try (Carried carried = new Carried(true)) {
+			java.util.concurrent.CountDownLatch dealt = new java.util.concurrent.CountDownLatch(1);
+			web.afterAnswer = dealt::countDown;
+			try {
+				// Answered while the request still waits: it goes on itself, with no second turn.
+				answering(owner, WebGateway.SITE, () -> run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "in-time"), other));
+				assertTrue(dealt.await(10, TimeUnit.SECONDS));
+			} finally {
+				web.afterAnswer = () -> { };
+			}
+			assertTrue(carried.got.isEmpty(), carried.got.toString());
+		}
+	}
+
 	@Test
 	void anUnattendedRunIsRefusedWithANote() throws Exception {
 		AString owner = owner("web-unattended");
@@ -464,6 +682,7 @@ class WebGatewayTest {
 		assertFalse(a.got("unattended-x"), "nothing sent");
 		Inbox.Request note = card(owner);
 		assertEquals(List.of(WebGateway.SEEN), note.asks().get(0).options().stream().map(Inbox.Option::id).toList());
+		assertNull(kind(owner, note), "a note a restart leaves alone");
 		assertEquals(a.origin() + "unattended-x", note.asks().get(0).prompt());
 		assertThrows(Exception.class, () -> run(WebGateway.SEARCH_OP, Maps.of("query", "scheduled"), task));
 		assertEquals(2, open(owner), "one note each, never silent");
@@ -497,6 +716,260 @@ class WebGatewayTest {
 		assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP, Maps.of("url", trusted.origin() + "p/"
 			+ "SGVsbG8gV29ybGQgc2VjcmV0IGRhdGE1234"), second));
 		assertFalse(trusted.got("SGVsbG8"), "an encoded address in the passed-on task was not sent");
+	}
+
+	// ------------------------------------------------------------------
+	// The trusted list: the owner's screen alone changes it
+	// ------------------------------------------------------------------
+
+	@Test
+	void aSiteAddedOnScreenIsTrustedByTheNextFetchWithoutARestart() throws Exception {
+		AString owner = owner("web-trust-add");
+		WebGateway web = venue.engine().findAdapter(WebGateway.class);
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		WebGateway.Caller caller = web.caller(tau, WebGateway.FETCH_OP);
+		java.net.URI page = WebRules.address("https://api.trusted-" + owner.hashCode() + ".example.org/reference");
+		// Not trusted: a private chat asks before a site it has not used (here the owner blocks it).
+		blocked(owner, () -> web.admit(caller, page, false));
+
+		long jobs = RecordedJobs.of(venue, owner.toString());
+		String site = "Trusted-" + owner.hashCode() + ".Example.org";
+		assertNull(WebGateway.changeAsOwner(venue, owner.toString(), "add", site));
+		String kept = site.toLowerCase(java.util.Locale.ROOT);
+		assertTrue(web.trustedSites().contains(kept), web.trustedSites().toString());
+		// The very next request on the site, a subdomain included, goes ahead: no restart.
+		web.admit(caller, page, false);
+		assertEquals(jobs + 1, RecordedJobs.of(venue, owner.toString()), "the change is a job in the Record");
+		assertTrue(changes(owner).stream().anyMatch(r -> kept.equals(str(r, "site")) && "add".equals(str(r, "action"))),
+			"recorded as the owner's change: " + changes(owner));
+
+		// A typed address, a port or an IP address is refused and changes nothing.
+		for (String bad : List.of("https://docs.python.org/3/", "docs.python.org:8080", "127.0.0.1", "*.python.org")) {
+			assertNotNull(WebGateway.changeAsOwner(venue, owner.toString(), "add", bad), bad);
+		}
+		assertFalse(web.trustedSites().stream().anyMatch(t -> t.contains("python") || t.contains("127.")), web.trustedSites().toString());
+
+		// Removed, it asks again at once.
+		assertNull(WebGateway.changeAsOwner(venue, owner.toString(), "remove", kept));
+		assertFalse(web.trustedSites().contains(kept));
+		blocked(owner, () -> web.admit(caller, WebRules.address("https://api." + kept + "/other"), false));
+	}
+
+	@Test
+	void noAgentGodOrOtherCallerCanWriteTheTrustedList() throws Exception {
+		AString owner = owner("web-trust-who");
+		WebGateway web = venue.engine().findAdapter(WebGateway.class);
+		List<String> before = web.trustedSites();
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+
+		// Reconfiguring the adapter, as the venue's administration (and so a god) can, leaves the list alone,
+		// and so does restarting it, or disabling and enabling it, afterwards.
+		AMap<AString, ACell> was = venue.engine().adapterConfig(WebGateway.NAME);
+		RequestContext admin = venue.engine().venueContext();
+		try {
+			run("v/ops/venue/adapter/configure", Maps.of("name", WebGateway.NAME, "merge", true,
+				"config", Maps.of("trustedSites", Vectors.of(b.site()))), admin);
+			assertEquals(before, web.trustedSites());
+			blocked(owner, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "who"), tau));
+			assertFalse(b.got("/who"), "still asks, and nothing was sent");
+			run("v/ops/venue/adapter/restart", Maps.of("name", WebGateway.NAME), admin);
+			assertEquals(before, web.trustedSites(), "after a restart of the adapter");
+			run("v/ops/venue/adapter/disable", Maps.of("name", WebGateway.NAME), admin);
+			run("v/ops/venue/adapter/enable", Maps.of("name", WebGateway.NAME), admin);
+			assertEquals(before, web.trustedSites(), "after disable and enable");
+			blocked(owner, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "who-again"), tau));
+			assertFalse(b.got("/who-again"), "still asks, and nothing was sent");
+			// A site the owner added survives a restart of the adapter too.
+			String kept = "kept-" + Integer.toHexString(System.identityHashCode(this)) + ".example.org";
+			assertNull(WebGateway.changeAsOwner(venue, owner.toString(), "add", kept));
+			run("v/ops/venue/adapter/restart", Maps.of("name", WebGateway.NAME), admin);
+			assertTrue(web.trustedSites().contains(kept), "the owner's addition, after a restart");
+			assertNull(WebGateway.changeAsOwner(venue, owner.toString(), "remove", kept));
+		} finally {
+			venue.engine().configureAdapter(WebGateway.NAME, was);
+		}
+
+		// The change operation itself: an agent, the owner's own sign-in without the screen's ticket, a forged
+		// ticket, and the venue's administration are each refused, and nothing changes.
+		AMap<AString, ACell> add = Maps.of("action", "add", "site", "evil.example.org", "ticket", "forged");
+		for (RequestContext ctx : List.of(tau, RequestContext.of(owner), venue.engine().venueContext(),
+			venue.engine().context(owner, Principals.agentDID(owner, Strings.create("Tau"))))) {
+			Exception refused = assertThrows(Exception.class, () -> run(WebGateway.CHANGE_OP, add, ctx));
+			assertEquals(WebGateway.OWNER_ONLY, rootMessage(refused));
+			Exception noTicket = assertThrows(Exception.class,
+				() -> run(WebGateway.CHANGE_OP, Maps.of("action", "add", "site", "evil.example.org"), ctx));
+			assertTrue(rootMessage(noTicket).contains("ticket") || WebGateway.OWNER_ONLY.equals(rootMessage(noTicket)),
+				rootMessage(noTicket));
+		}
+		assertEquals(before, web.trustedSites());
+		// The gateway's own operations read the web and nothing else.
+		assertEquals(List.of("tauweb:fetch", "tauweb:search"), installed(web));
+	}
+
+	// ------------------------------------------------------------------
+	// Slow leaks to an allowed site: a running count per chat and per site
+	// ------------------------------------------------------------------
+
+	/** A path of exactly {@code n} characters that looks neither long nor encoded. */
+	private static String path(String prefix, int n) {
+		StringBuilder p = new StringBuilder("/" + prefix + "-");
+		while (p.length() < n) p.append(p.length() % 10 == 0 ? '/' : 'x');
+		return p.substring(0, n);
+	}
+
+	@Test
+	void anAllowedSiteAsksAgainPastItsAllowanceWithTheTotalOnTheCard() throws Exception {
+		AString owner = owner("web-allowance");
+		WebGateway web = venue.engine().findAdapter(WebGateway.class);
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		String first = path("a1", 90);
+		answering(owner, WebGateway.SITE, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + first.substring(1)), tau));
+		long sent = 90;
+		// Under the allowance nothing asks: 21 pages of 90 characters is 1,890 of the 2,000.
+		for (int i = 0; i < 20; i++) {
+			String p = path("u" + i, 90);
+			run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + p.substring(1)), tau);
+			sent += 90;
+		}
+		assertEquals(0, open(owner), "nothing asked under the allowance");
+		assertEquals(1_890, sent);
+
+		// The next address would take it past: it asks, with the running total on the card, and sends nothing first.
+		String over = path("over", 120 - 30);
+		List<Inbox.Request> seen = new ArrayList<>();
+		String refusal = answering(owner, WebGateway.SITE, () -> run(WebGateway.FETCH_OP,
+			Maps.of("url", b.origin() + over.substring(1) + "?q=" + "y".repeat(40)), tau), seen);
+		assertEquals("", refusal);
+		assertTrue(seen.get(0).description().contains("past 2,000 characters"), seen.get(0).description());
+		assertTrue(seen.get(0).description().contains("1,890 characters in addresses so far"), seen.get(0).description());
+		assertEquals(b.origin() + over.substring(1) + "?q=" + "y".repeat(40), seen.get(0).asks().get(0).prompt());
+		sent += 90 + 3 + 40;
+
+		// Allowing the site again starts a new allowance: another 1,800 go without a card.
+		for (int i = 0; i < 20; i++) {
+			run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + path("v" + i, 90).substring(1)), tau);
+			sent += 90;
+		}
+		assertEquals(0, open(owner), "a new allowance");
+
+		// Allow once lets one request through without starting a new allowance: the next asks again.
+		answering(owner, WebGateway.ONCE, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + path("w1", 90).substring(1)), tau));
+		sent += 90;
+		blocked(owner, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + path("w2", 90).substring(1)), tau));
+
+		WebGateway.ChatSites chat = only(web.allowedSites(owner.toString()));
+		assertEquals(List.of(new WebGateway.SiteUse(b.site(), 43, sent)), chat.sites(),
+			"pages and characters sent; the request the owner blocked was never sent, so never counted");
+	}
+
+	@Test
+	void countsArePerChatAndPerSite() throws Exception {
+		AString owner = owner("web-per-chat");
+		WebGateway web = venue.engine().findAdapter(WebGateway.class);
+		RequestContext one = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		RequestContext two = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", one);
+		readsAFile(owner, "Tau", two);
+		answering(owner, WebGateway.SITE, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + path("one", 90).substring(1)), one));
+		for (int i = 0; i < 20; i++) run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + path("o" + i, 90).substring(1)), one);
+		// The other chat has its own allowance for the same site, and the first chat another for another site.
+		answering(owner, WebGateway.SITE, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + path("two", 90).substring(1)), two));
+		for (int i = 0; i < 20; i++) run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + path("t" + i, 90).substring(1)), two);
+		answering(owner, WebGateway.SITE, () -> run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + path("a", 90).substring(1)), one));
+		for (int i = 0; i < 20; i++) run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + path("s" + i, 90).substring(1)), one);
+		assertEquals(0, open(owner), "each under its own allowance");
+
+		List<WebGateway.ChatSites> chats = web.allowedSites(owner.toString());
+		assertEquals(2, chats.size(), chats.toString());
+		for (WebGateway.ChatSites c : chats) {
+			for (WebGateway.SiteUse u : c.sites()) assertEquals(new WebGateway.SiteUse(u.site(), 21, 1_890), u, c.toString());
+		}
+		// A trusted site is never counted against an allowance, nor listed.
+		for (int i = 0; i < 30; i++) run(WebGateway.FETCH_OP, Maps.of("url", trusted.origin() + path("tr" + i, 90).substring(1)), one);
+		assertEquals(0, open(owner));
+		assertFalse(web.allowedSites(owner.toString()).toString().contains(trusted.site()));
+	}
+
+	@Test
+	void aHandedOverTaskCountsItsOwnAndARunPastTheAllowanceIsRefusedWithANote() throws Exception {
+		AString owner = owner("web-allowance-task");
+		WebGateway web = venue.engine().findAdapter(WebGateway.class);
+		// Handed over from a chat that is clean at first: the task uses the site while clean, which costs no allowance.
+		RequestContext source = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		RequestContext task = task(owner, request(owner, source));
+		for (int i = 0; i < 5; i++) run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + path("c" + i, 90).substring(1)), task);
+		// The chat it came from turns private, and the task with it: nobody is there to ask from now on.
+		readsAFile(owner, "Tau", source);
+		for (int i = 0; i < 22; i++) run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + path("p" + i, 90).substring(1)), task);
+		assertEquals(0, open(owner), "under the allowance: 22 pages of 90 is 1,980");
+		Exception refused = assertThrows(Exception.class,
+			() -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + path("past", 90).substring(1)), task));
+		assertTrue(rootMessage(refused).contains("nobody is here"), rootMessage(refused));
+		assertFalse(b.got("/past-"), "nothing sent");
+		Inbox.Request note = card(owner);
+		assertEquals(List.of(WebGateway.SEEN), note.asks().get(0).options().stream().map(Inbox.Option::id).toList());
+		// The task's count is its own: the chat it came from sent nothing and was allowed nothing.
+		String sourceKey = web.caller(source, WebGateway.FETCH_OP).key();
+		assertFalse(web.allowedSites(owner.toString()).stream().anyMatch(c -> c.chat().equals(sourceKey)));
+	}
+
+	@Test
+	void forgetMakesThatChatAskAgain() throws Exception {
+		AString owner = owner("web-forget");
+		WebGateway web = venue.engine().findAdapter(WebGateway.class);
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		RequestContext other = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", tau);
+		readsAFile(owner, "Tau", other);
+		answering(owner, WebGateway.SITE, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "forget-1"), tau));
+		answering(owner, WebGateway.SITE, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "forget-2"), other));
+		run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "forget-3"), tau);
+		assertEquals(0, open(owner));
+		String key = web.caller(tau, WebGateway.FETCH_OP).key();
+		assertTrue(web.allowedSites(owner.toString()).stream().anyMatch(c -> c.chat().equals(key)));
+
+		// Another owner can't forget it; the owner can, as a recorded change.
+		assertNotNull(WebGateway.changeAsOwner(venue, owner("web-forget-other").toString(), "forget", key));
+		assertNull(WebGateway.changeAsOwner(venue, owner.toString(), "forget", key));
+		assertTrue(changes(owner).stream().anyMatch(r -> "forget".equals(str(r, "action"))), changes(owner).toString());
+		assertFalse(web.allowedSites(owner.toString()).stream().anyMatch(c -> c.chat().equals(key)));
+
+		// That chat asks again; the other chat keeps its allowance.
+		blocked(owner, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "forget-4"), tau));
+		assertFalse(b.got("/forget-4"));
+		run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "forget-5"), other);
+		assertTrue(b.got("GET /forget-5"));
+	}
+
+	private static <T> T only(List<T> list) {
+		assertEquals(1, list.size(), list.toString());
+		return list.get(0);
+	}
+
+	/** The inputs of {@code owner}'s recorded web reading changes. */
+	private static List<ACell> changes(AString owner) {
+		List<ACell> out = new ArrayList<>();
+		convex.core.data.Index<Blob, ACell> jobs = venue.engine().jobs().getJobs(RequestContext.of(owner));
+		if (jobs == null) return out;
+		for (long i = 0; i < jobs.count(); i++) {
+			ACell rec = jobs.entryAt(i).getValue();
+			String op = String.valueOf(RT.getIn(rec, Fields.OP));
+			if (op.contains("trusted-sites")) out.add(RT.getIn(rec, Fields.INPUT));
+		}
+		return out;
+	}
+
+	/** The gateway's own installed operations, by the adapter operation each runs. */
+	private static List<String> installed(WebGateway web) {
+		List<String> out = new ArrayList<>();
+		for (var e : web.getInstalledAssets().entrySet()) {
+			out.add(String.valueOf(RT.getIn(JSON.parse(e.getValue().toString()), "operation", "adapter")));
+		}
+		java.util.Collections.sort(out);
+		return out;
 	}
 
 	/** A request for {@code owner}'s helper made as {@code from}; the helper's turn never ends, so the task stays open. */
@@ -659,9 +1132,9 @@ class WebGatewayTest {
 		assertEquals(0, open(owner));
 
 		// The agent reads the workspace (through invoke_tool), then, in the same turn, opens a new site: it asks.
-		chat.send(WebModel.steps(
+		givingUpSoon(() -> chat.send(WebModel.steps(
 			new String[] { "invoke_tool", "{\"name\":\"v/ops/covia/read\",\"input\":{\"path\":\"w/notes/plan\"}}" },
-			new String[] { "invoke_tool", "{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + b.origin() + "chat-private\"}}" }));
+			new String[] { "invoke_tool", "{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + b.origin() + "chat-private\"}}" })));
 		assertFalse(b.got("/chat-private"), "asked first: " + b.seen);
 		assertEquals(1, open(owner), "one card");
 
@@ -682,6 +1155,99 @@ class WebGatewayTest {
 		// WebRulesTest checks how a real site and a search are listed.
 		List<Departures.Step> steps = Tau.departures(venue, did, false);
 		assertTrue(steps.stream().noneMatch(s -> "localhost".equals(s.destination())), "nothing went off this computer: " + steps);
+	}
+
+	@Test
+	void pinnedMemoryMakesAChatPrivateFromItsFirstTurn() throws Exception {
+		// Tau's own setup with nothing remembered yet: the first turn is clean.
+		AString owner = owner("web-pinned");
+		String did = owner.toString();
+		ChatSession chat = new ChatSession(venue.clientAs(did),
+			new AppConfig.Chat("Tau", AppConfig.DEFAULT_OPERATION, WebModel.OPERATION, "You are Tau."), "Sam")
+			.withCaps(AgentPermissions.ASSISTANT);
+		chat.send(WebModel.steps(new String[] { "invoke_tool",
+			"{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + a.origin() + "pinned-clean\"}}" }));
+		assertTrue(a.got("GET /pinned-clean"), a.seen.toString());
+		assertEquals(0, open(owner), "nothing asked");
+		// A second turn, after loading a shipped skill: its recorded deliveries bring nothing private.
+		chat.send(WebModel.steps(new String[] { "skill_load", "{\"name\":\"research\"}" }, new String[] { "invoke_tool",
+			"{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + b.origin() + "pinned-turn2\"}}" }));
+		chat.send(WebModel.steps(new String[] { "invoke_tool",
+			"{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + trusted.origin() + "pinned-turn3\"}}" }));
+		assertTrue(b.got("GET /pinned-turn2"), b.seen.toString());
+		assertEquals(0, open(owner), "still nothing asked");
+		PrivateChats chats = venue.engine().findAdapter(WebGateway.class).chats();
+		ACell cleanSession = chats.session(did, "Tau", Strings.create(chat.sessionId()));
+		assertNotNull(cleanSession);
+		assertFalse(chats.transcriptPrivate(did, cleanSession), "the kept conversation is clean");
+
+		// Something remembered about the owner, pinned into every turn: the next chat is private from its first.
+		run("v/ops/memory", Maps.of("command", "remember", "path", ChatSession.SHARED_MEMORY_PATH, "text", "Sam's bank is Example Bank"),
+			RequestContext.of(owner));
+		chat.reset();
+		givingUpSoon(() -> chat.send(WebModel.steps(new String[] { "invoke_tool",
+			"{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + b.origin() + "pinned-private\"}}" })));
+		assertFalse(b.got("/pinned-private"), "asked first: " + b.seen);
+		assertEquals(1, open(owner), "one card");
+
+		// Forgotten afterwards, the conversation as kept still shows it was delivered: what a restart reads.
+		run("v/ops/memory", Maps.of("command", "forget", "path", ChatSession.SHARED_MEMORY_PATH, "n", 1L), RequestContext.of(owner));
+		assertFalse(chats.pinnedPrivate(did, "Tau"), "nothing pinned holds anything now");
+		ACell session = chats.session(did, "Tau", Strings.create(chat.sessionId()));
+		assertNotNull(session);
+		assertTrue(chats.transcriptPrivate(did, session), "the delivery is in the conversation");
+		AMap<AString, ACell> empty = Maps.of("role", "tool", "name", "pinned_context", "structuredContent", Vectors.of(
+			Maps.of("absent", true, "op", "v/ops/memory-recall", "input", Maps.of("path", "w/memory")),
+			Maps.of("content", "Model and owner", "op", ChatSession.CONTEXT_OP)));
+		assertFalse(PrivateChats.deliveredPrivate(empty), "empty memory and Tau's own context deliver nothing private");
+
+		// An agent made with a shipped skill pinned, nothing remembered: clean over two turns.
+		ChatSession researcher = new ChatSession(venue.clientAs(did),
+			new AppConfig.Chat("researcher", AppConfig.DEFAULT_OPERATION, WebModel.OPERATION, "You research."), "Sam")
+			.withCaps(AgentPermissions.caps(AgentTemplate.RESEARCH)).pinning(AgentTemplate.RESEARCH.skill());
+		for (String page : new String[] { "researcher-1", "researcher-2" }) {
+			researcher.send(WebModel.steps(new String[] { "invoke_tool",
+				"{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + a.origin() + page + "\"}}" }));
+			assertTrue(a.got("GET /" + page), a.seen.toString());
+		}
+		assertFalse(chats.pinnedPrivate(did, "researcher"), "a shipped skill pinned");
+		assertFalse(chats.transcriptPrivate(did, chats.session(did, "researcher", Strings.create(researcher.sessionId()))));
+	}
+
+	@Test
+	void anAgentsOwnPinnedMemoryCountsAndShippedPinsDoNot() throws Exception {
+		AString owner = owner("web-pins");
+		String did = owner.toString();
+		PrivateChats chats = venue.engine().findAdapter(WebGateway.class).chats();
+		AString agent = Strings.create("noter");
+		run("v/ops/agent/create", Maps.of("agentId", agent, "config", Maps.of("caps", AgentPermissions.ASSISTANT,
+			"context", Vectors.of(Maps.of("op", "v/ops/memory-recall", "input", Maps.of("path", ChatSession.MEMORY_PATH))),
+			"loads", Maps.of(
+				"v/skills/tau/research", Maps.of("skill", true),
+				ChatSession.CONTEXT_LOAD_KEY, Maps.of("op", ChatSession.CONTEXT_OP, "input", Maps.of())))),
+			RequestContext.of(owner));
+		assertFalse(chats.pinnedPrivate(did, "noter"), "empty memory, a shipped skill and Tau's context load");
+
+		// The agent's own memory (n/), written as the agent.
+		RequestContext asAgent = venue.engine().context(owner, Principals.agentDID(owner, agent));
+		run("v/ops/memory", Maps.of("command", "remember", "path", ChatSession.MEMORY_PATH, "text", "prefers mornings"), asAgent);
+		assertTrue(chats.pinnedPrivate(did, "noter"), "its own memory holds something");
+		RequestContext tau = scoped(owner, "noter", AgentPermissions.ASSISTANT,
+			Blob.fromHex(String.format("%016x", sessions.incrementAndGet())), null);
+		assertTrue(blocked(owner, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "pins-" + owner.hashCode()), tau))
+			.contains("blocked"));
+		assertFalse(b.got("pins-" + owner.hashCode()), "nothing sent");
+
+		// Other pins, each by its form.
+		java.util.function.Predicate<String> empty = p -> false;
+		assertTrue(PrivateChats.declaresPrivate(Strings.create("w/notes/plan"), empty), "a private path");
+		assertFalse(PrivateChats.declaresPrivate(Strings.create("v/skills/tau/research"), empty), "a public one");
+		assertTrue(PrivateChats.declaresPrivate(Maps.of("text", "my address"), empty), "text written in");
+		assertTrue(PrivateChats.declaresPrivate(Maps.of("ref", "n/notes"), empty));
+		assertTrue(PrivateChats.declaresPrivate(Maps.of("op", "v/ops/vault/read"), empty));
+		assertTrue(PrivateChats.declaresPrivate(Maps.of("op", "memory:recall"), p -> p.equals("w/memory")), "the default list");
+		assertTrue(PrivateChats.loadPrivate("w/skills/mine", Maps.of("skill", true), empty), "the owner's own skill");
+		assertTrue(PrivateChats.loadPrivate("w/notes", Maps.of("label", "notes"), empty), "a path pinned by its key");
 	}
 
 	@Test
@@ -776,6 +1342,18 @@ class WebGatewayTest {
 		}
 	}
 
+	@Test
+	void theScreenSeesAChatTurnPrivateByTheIdItShows() throws Exception {
+		AString owner = owner("web-private-chip");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		String hex = tau.getExecutionScope().sessionId().toHexString();
+		WebGateway web = venue.engine().findAdapter(WebGateway.class);
+		assertFalse(web.chatIsPrivate(owner.toString(), "Tau", hex), "a fresh chat is not private");
+		readsAFile(owner, "Tau", tau);
+		assertTrue(web.chatIsPrivate(owner.toString(), "Tau", hex));
+		assertTrue(web.chatIsPrivate(owner.toString(), "Tau", "0x" + hex), "with the prefix the screen may carry");
+	}
+
 	/** Makes {@code owner}'s agent's chat private, as the venue's live events show the agent reading a file. */
 	private static void readsAFile(AString owner, String agentId, RequestContext ctx) {
 		Blob sid = ctx.getExecutionScope().sessionId();
@@ -831,6 +1409,31 @@ class WebGatewayTest {
 
 	private static final String WAITING_PREFIX = WebGateway.WAITING.substring(0, WebGateway.WAITING.indexOf('%'));
 
+	/**
+	 * How long this class's gateway waits on a card that nobody answers in
+	 * time: a step meant to give up does so at once, while answers that must
+	 * come in time keep the longer wait of {@link ShortGateWaits}.
+	 */
+	private static final long GIVE_UP_MILLIS = 100;
+
+	/** Runs {@code call}, a step that waits on a card nobody answers while it waits, with the short wait; returns its refusal. */
+	private static String unanswered(ThrowingRunnable call) throws Exception {
+		String[] refusal = { null };
+		givingUpSoon(() -> refusal[0] = attempt(call));
+		return refusal[0];
+	}
+
+	/** Runs {@code call} with the short wait, letting what it throws through. */
+	private static void givingUpSoon(ThrowingRunnable call) throws Exception {
+		WebGateway web = venue.engine().findAdapter(WebGateway.class);
+		web.approvalWait(GIVE_UP_MILLIS);
+		try {
+			call.run();
+		} finally {
+			web.approvalWait(null);
+		}
+	}
+
 	private static String attempt(ThrowingRunnable call) {
 		try {
 			call.run();
@@ -869,6 +1472,14 @@ class WebGatewayTest {
 		return Inbox.parse(venue.inbox(owner.toString()), owner.toString());
 	}
 
+	/** Which of Tau's own asks {@code r} counts as after a restart ({@link OwnAsks}), or null. */
+	private static String kind(AString owner, Inbox.Request r) {
+		for (OwnAsks.Open o : OwnAsks.open(venue.engine(), owner)) {
+			if (o.id().toHexString().equalsIgnoreCase(r.id().replaceFirst("^0x", ""))) return o.kind();
+		}
+		throw new AssertionError("not open: " + r.id());
+	}
+
 	private static int open(AString owner) {
 		return Inbox.pending(all(owner));
 	}
@@ -901,4 +1512,23 @@ class WebGatewayTest {
 		return String.valueOf(c.getMessage());
 	}
 
+
+	@Test
+	void aProviderThatEchoesTheKeyNeverGetsItIntoTheResultTheRecordOrTheLog() throws Exception {
+		for (String[] p : new String[][] { { "TAVILY_API_KEY", "test-key+tavily/echo-7=" }, { "EXA_API_KEY", "test-key+exa/echo-8=" } }) {
+			AString owner = owner("web-echo-" + p[0].toLowerCase(java.util.Locale.ROOT));
+			key(owner, p[0], p[1]);
+			RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+			try (EchoChecks.Logs logs = new EchoChecks.Logs()) {
+				covia.grid.Job job = venue.engine().jobs().invokeOperation(WebGateway.SEARCH_OP, Maps.of("query", "echo words " + p[0]), tau);
+				ACell found = job.future().get(30, TimeUnit.SECONDS);
+				assertEquals(1, provider.got("echo words " + p[0]).size(), "the key went to the provider: " + provider.seen);
+				String results = str(found, "results");
+				assertTrue(results.contains(SecretEchoes.placeholder(p[0])), results);
+				EchoChecks.assertNoKey("the result", found.toString(), p[1]);
+				EchoChecks.assertNoKey("the job record", String.valueOf(java.util.Objects.requireNonNull(venue.engine().jobs().getJobData(job.getID(), RequestContext.of(owner)), "a job record")), p[1]);
+				EchoChecks.assertNoKey("the log", logs.all(), p[1]);
+			}
+		}
+	}
 }

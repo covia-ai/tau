@@ -2,8 +2,8 @@
 
 Odin is the god the owner's assistants turn to for changes that need
 administrator rights, and the wiser head the other gods answer to. He is one
-of the gods; what they share — the bridges, asking the owner, deliberate
-stops — is in [GODS.md](GODS.md). This is what is his alone. Code: `Odin`.
+of the gods; what they share (the bridges, asking the owner, deliberate
+stops) is in [GODS.md](GODS.md). This is what is his alone. Code: `Odin`.
 
 - **He holds the venue's administration**: integrations, modules and MCP
   servers, users, access grants, the data store's disk, restarting and
@@ -41,7 +41,7 @@ relaunch, a new instance taking over, which can run a new build
 one of the venue's users'
 namespaces, on their behalf: their workspace data, their assistants and past
 sessions (changing, suspending and deleting them), their skills and their
-secrets — enough to look after an owner's assistants. Acting for a user he
+secrets: enough to look after an owner's assistants. Acting for a user he
 holds their namespace and nothing beyond it, so an assistant he creates for
 them is confined to it too. He never deletes the owner's own account, or a
 user another god keeps.
@@ -54,7 +54,7 @@ rather than for want of trust in him:
 - answering an Inbox, which stays the owner's decision even when a god asked,
   and reading a secret's value;
 - money, which is Njord's: transactions, signing, keys and his treasury;
-- the venue's own agents — the gods, which hold rights the assistants lack — and the
+- the venue's own agents (the gods, which hold rights the assistants lack) and the
   skill library and operation catalogue they load;
 - copying a user whole, which carries their secrets, and adding a way to sign
   in as someone, which stays with the owner;
@@ -79,7 +79,18 @@ His bridge runs `user/create` and `ucan/issue` only once the owner approves
 that call in the Inbox: he raises the approval and the call waits for the
 answer. Declined, withdrawn, or unanswered for a day, nothing is created
 ([tau#28](https://github.com/covia-ai/tau/issues/28)). The card names
-the user, or for a grant who it is for, what it allows and when it expires.
+the user, or for a grant who it is for, what it allows and when it expires:
+a user of this venue by name, any other DID in full. The bridge passes on
+only the fields the card shows, exactly those Covia reads (`did` or
+`username` for a user; `aud`, `att` and `exp` for a grant), and refuses any
+other before raising a card, so a field Covia ignores cannot put a harmless
+name on the card, a sign-in key (`authenticationKeys`) never rides along
+with a new user, and a grant never passes on proofs (`prf`). Each entry of
+a grant may carry only its `with` and `can`, since Covia signs every other
+field of an entry into the token. The card names each resource as Covia signs
+it: a bare path such as `w/notes` is the venue's own, so the card shows it in
+full under the venue's DID, and a grant whose resource it cannot name that way
+raises no card.
 His tool call stops waiting after five minutes and says the call is still
 running; the call itself goes on waiting for the owner, so asking again
 raises a second card for the same thing. So asking first is
@@ -88,8 +99,8 @@ enforced for these, never left to his judgement alone.
 The other gods' reports reach him as tasks from the venue, naming the god.
 He asks whether the evidence supports the change, whether it is
 proportionate, and whether it serves the owner. If it holds, he says so
-briefly. If not, he puts it to the owner through the Inbox — what was done,
-what he would do instead, and why — so two gods never undo each other and
+briefly. If not, he puts it to the owner through the Inbox (what was done,
+what he would do instead, and why) so two gods never undo each other and
 the owner breaks the tie.
 
 ## How assistants reach him

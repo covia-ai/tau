@@ -6,6 +6,8 @@ import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -96,6 +98,8 @@ public final class PlatformTest {
 
 	static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
 	static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
+	/** The most of an answer Tau reads; a longer one is no check Tau can judge. */
+	static final int MAX_BODY = 1 << 20;
 	/** The longest account name shown; a platform's reply is untrusted. */
 	private static final int ACCOUNT_MAX = 60;
 
@@ -105,10 +109,18 @@ public final class PlatformTest {
 	private final HttpClient http;
 	/** Where an already-checked address is sent: itself in the app, a local stub in tests. */
 	private final UnaryOperator<URI> route;
+	/** The time for the whole answer, headers and body. */
+	private final Duration timeout;
 
 	PlatformTest(HttpClient http, UnaryOperator<URI> route) {
+		this(http, route, REQUEST_TIMEOUT);
+	}
+
+	/** With a time for the whole answer other than {@link #REQUEST_TIMEOUT}: for tests. */
+	PlatformTest(HttpClient http, UnaryOperator<URI> route, Duration timeout) {
 		this.http = http;
 		this.route = route;
+		this.timeout = timeout;
 	}
 
 	/** An HTTP client that never follows a redirect and gives up connecting after a few seconds. */
@@ -146,7 +158,7 @@ public final class PlatformTest {
 		if (!"https".equals(uri.getScheme()) || !host.equalsIgnoreCase(uri.getHost()) || uri.getPort() != -1
 			|| uri.getRawUserInfo() != null) return refused(p);
 
-		HttpRequest.Builder req = HttpRequest.newBuilder(route.apply(uri)).timeout(REQUEST_TIMEOUT)
+		HttpRequest.Builder req = HttpRequest.newBuilder(route.apply(uri)).timeout(timeout)
 			.header("User-Agent", "Tau");
 		try {
 			for (Map.Entry<String, String> h : t.headers().entrySet()) {
@@ -161,9 +173,12 @@ public final class PlatformTest {
 			req.GET();
 		}
 
-		HttpResponse<String> res;
+		HttpResponse<byte[]> res;
 		try {
-			res = http.send(req.build(), HttpResponse.BodyHandlers.ofString());
+			// The whole answer within the time, and no more of it than Tau reads (one byte over says too much).
+			res = WholeAnswer.send(http, req.build(), MAX_BODY + 1, timeout);
+		} catch (HttpTimeoutException e) {
+			return Result.of(Outcome.UNREACHABLE, p.name() + " took too long to answer.", "Try again later.", null);
 		} catch (IOException e) {
 			// Never the exception's message: it can carry the address, and Telegram's has the token in it.
 			return Result.of(Outcome.UNREACHABLE, "Couldn't reach " + p.name() + ".",
@@ -181,7 +196,7 @@ public final class PlatformTest {
 	}
 
 	/** What the platform's answer means. */
-	static Result judge(Platform p, Map<String, String> stored, String host, HttpResponse<String> res) {
+	static Result judge(Platform p, Map<String, String> stored, String host, HttpResponse<byte[]> res) {
 		Platform.Test t = p.test();
 		int code = res.statusCode();
 		String renew = p.tokenUrl();
@@ -206,9 +221,12 @@ public final class PlatformTest {
 			return Result.of(Outcome.FAILED, p.name() + " didn't accept the check.", "Try again later.", null);
 		}
 
+		if (res.body().length > MAX_BODY) {
+			return Result.of(Outcome.FAILED, p.name() + " sent more than Tau reads for a check.", "Try again later.", null);
+		}
 		ACell body;
 		try {
-			String text = res.body();
+			String text = new String(res.body(), StandardCharsets.UTF_8);
 			body = (text == null || text.isBlank()) ? null : JSON.parse(text);
 		} catch (RuntimeException e) {
 			body = null;
@@ -250,7 +268,7 @@ public final class PlatformTest {
 	}
 
 	/** The permission a refusal names, where the platform says: Slack's {@code needed}, GitHub's accepted-permissions header. */
-	private static String needed(HttpResponse<String> res, String fromBody) {
+	private static String needed(HttpResponse<?> res, String fromBody) {
 		String n = clean(fromBody);
 		if (n == null) n = clean(res.headers().firstValue("X-Accepted-GitHub-Permissions").orElse(null));
 		if (n == null) n = clean(res.headers().firstValue("X-Accepted-OAuth-Scopes").orElse(null));
@@ -258,7 +276,7 @@ public final class PlatformTest {
 	}
 
 	/** What the token can do, in words, where the platform reports its scopes, or the key's own prefix warns. */
-	static String abilities(Platform p, Map<String, String> stored, HttpResponse<String> res, ACell body) {
+	static String abilities(Platform p, Map<String, String> stored, HttpResponse<?> res, ACell body) {
 		Platform.Test t = p.test();
 		String first = null;
 		for (String n : p.secretNames()) {
@@ -300,7 +318,7 @@ public final class PlatformTest {
 	}
 
 	/** When the token stops working, where the platform says (GitHub's fine-grained tokens). */
-	static String expires(Platform.Test t, HttpResponse<String> res) {
+	static String expires(Platform.Test t, HttpResponse<?> res) {
 		if (t.expiryHeader() == null) return null;
 		String v = res.headers().firstValue(t.expiryHeader()).orElse(null);
 		if (v == null || v.length() < 10) return null;

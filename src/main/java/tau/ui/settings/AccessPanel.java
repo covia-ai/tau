@@ -322,9 +322,9 @@ public final class AccessPanel extends SettingsPage {
 		keepOperatorToken.setOpaque(false);
 		keepOperatorToken.setToolTipText("Renewed every hour while " + APP_NAME + " runs, and removed when it quits");
 		addField("Operator", "While " + APP_NAME + " runs, keeps a venue operator login, valid for a day, in "
-			+ "operator-token.json in your data folder. A tool that reads it can do whatever the venue itself may: "
-			+ "manage users, adapters and the venue's secrets, and relaunch " + APP_NAME + ", as the daily "
-			+ "self-improvement loop does.", keepOperatorToken);
+			+ "operator-token.json in your data folder. A tool that reads it can do whatever the venue itself may, "
+			+ "such as managing users, connections, and the venue's secrets. It can also relaunch " + APP_NAME
+			+ ", as the daily self-improvement loop does.", keepOperatorToken);
 		JLabel operatorWarning = new JLabel("Acts as the venue itself: anyone who can read your files can use it");
 		warn(operatorWarning, "Keep it only on a computer nobody else signs in to");
 		addSpan(operatorWarning);
@@ -407,7 +407,7 @@ public final class AccessPanel extends SettingsPage {
 		connectForm.add(connectName, "wmax 400");
 		connectForm.add(new JLabel());
 		connectForm.add(nameCheck, "wmin 0, wmax 400");
-		connectName.setToolTipText("Lower-case letters, digits and hyphens. What the tool does is shown under this name.");
+		connectName.setToolTipText("Lower-case letters, digits, and hyphens. What the tool does is shown under this name.");
 		connectName.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
 			public void insertUpdate(javax.swing.event.DocumentEvent e) { typed(); }
 			public void removeUpdate(javax.swing.event.DocumentEvent e) { typed(); }
@@ -436,7 +436,7 @@ public final class AccessPanel extends SettingsPage {
 	/** Why {@code name} won't do as a new token's name, or null when it will. */
 	String nameProblem(String name) {
 		if (name.isEmpty()) return "Give it a name, such as claude-code.";
-		if (!name.matches(NAME_PATTERN)) return "Lower-case letters, digits and hyphens only, up to 64.";
+		if (!name.matches(NAME_PATTERN)) return "Lower-case letters, digits, and hyphens only, up to 64.";
 		if (listed.contains(name)) return "A token already has this name: choose another, or revoke that one first.";
 		return null;
 	}
@@ -967,14 +967,15 @@ public final class AccessPanel extends SettingsPage {
 			});
 		});
 		renew.addActionListener(e -> {
-			if (!Dialogs.confirmDanger(this, "New key", "Give \"" + row.name() + "\" a new key, " + lasts + "? "
-				+ "The old key stops working at once, and so does work it started: paste the new one into the tool using it.")) return;
+			if (!Dialogs.confirmDanger(this, "New key", Dialogs.message("Give \"" + row.name() + "\" a new key, " + lasts
+				+ "?", "The old key stops working at once, and so does work it started: paste the new one into the tool "
+				+ "using it."), "Make a new key")) return;
 			act(() -> host.newTokenKey(row.name()), k -> showMade("New key for " + row.name(),
 				"It works " + lasts.replaceFirst("^(lasting|working) ", "") + ". Paste it into the tool in place of the old one.", k, k));
 		});
 		revoke.addActionListener(e -> {
-			if (!Dialogs.confirmDanger(this, "Revoke token", "Revoke \"" + row.name() + "\"? "
-				+ "Its key stops working at once, on work it already started too.")) return;
+			if (!Dialogs.confirmDanger(this, "Revoke token", Dialogs.message("Revoke \"" + row.name() + "\"?",
+				"Its key stops working at once, on work it already started too."), "Revoke")) return;
 			act(() -> {
 				host.revokeToken(row.name());
 				return null;

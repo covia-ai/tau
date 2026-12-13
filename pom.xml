@@ -250,8 +250,11 @@
 				<artifactId>maven-surefire-plugin</artifactId>
 				<version>3.6.1</version>
 				<configuration>
-					<!-- Tests boot real venue engines; keep the desktop out of it. -->
-					<argLine>-Djava.awt.headless=true --enable-native-access=ALL-UNNAMED</argLine>
+					<!-- Tests boot real venue engines; keep the desktop out of it.
+					     The run is a few seconds of short-lived code: C1 alone compiles it,
+					     where the optimising C2 compiler spent about half the run's CPU on
+					     code that finished before it paid back. -->
+					<argLine>-Djava.awt.headless=true --enable-native-access=ALL-UNNAMED -XX:TieredStopAtLevel=1</argLine>
 				</configuration>
 			</plugin>
 

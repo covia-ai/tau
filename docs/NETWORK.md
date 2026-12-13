@@ -1,4 +1,4 @@
-# The networked agent — target state
+# The networked agent: target state
 
 This proposal describes device sync, shared spaces and work between people's
 agents. These are product goals, not implemented guarantees or a committed
