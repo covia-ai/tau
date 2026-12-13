@@ -285,7 +285,7 @@ class ConnectionsMcpPanelTest {
 		ConnectionsMcpPanel panel = loaded();
 		JComponent again = find(panel, "Sign in again");
 		assertNotNull(again);
-		((javax.swing.AbstractButton) again).doClick();
+		((javax.swing.AbstractButton) again).doClick(0);
 		await(panel.work());
 		assertTrue(calls.contains("again linear"), String.valueOf(calls));
 	}
@@ -358,7 +358,7 @@ class ConnectionsMcpPanelTest {
 		panel.confirmRemove = (p, s) -> false;
 		JComponent remove = find(panel, "Remove…");
 		assertNotNull(remove);
-		((javax.swing.AbstractButton) remove).doClick();
+		((javax.swing.AbstractButton) remove).doClick(0);
 		await(panel.work());
 		assertTrue(servers.containsKey("stub"), "not without the warning");
 		await(panel.removeNow("stub"));
@@ -419,13 +419,13 @@ class ConnectionsMcpPanelTest {
 		ConnectionsMcpPanel panel = loaded();
 		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
 		switchGate = gate;
-		SwingUtilities.invokeAndWait(() -> panel.switchFor("stub", "delete_repo").doClick());
+		SwingUtilities.invokeAndWait(() -> panel.switchFor("stub", "delete_repo").doClick(0));
 		CompletableFuture<?> saving = panel.work();
 		assertTrue(switchStarted.await(5, TimeUnit.SECONDS));
 		SwingUtilities.invokeAndWait(() -> {
 			assertFalse(panel.switchFor("stub", "delete_repo").isEnabled(), "off until the write lands");
 			assertFalse(panel.switchFor("stub", "list_issues").isEnabled(), "the server's other switches too");
-			panel.switchFor("stub", "delete_repo").doClick(); // a second click meanwhile
+			panel.switchFor("stub", "delete_repo").doClick(0); // a second click meanwhile
 		});
 		gate.countDown();
 		await(saving);
@@ -540,7 +540,7 @@ class ConnectionsMcpPanelTest {
 		ConnectionsMcpPanel panel = loaded();
 		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
 		saferGate = gate;
-		SwingUtilities.invokeAndWait(() -> ((javax.swing.AbstractButton) find(panel, "Use the safer permissions")).doClick());
+		SwingUtilities.invokeAndWait(() -> ((javax.swing.AbstractButton) find(panel, "Use the safer permissions")).doClick(0));
 		CompletableFuture<?> switching = panel.work();
 		assertTrue(saferStarted.await(5, TimeUnit.SECONDS));
 		await(panel.reload()); // as the window's agentChanged does meanwhile
@@ -559,7 +559,7 @@ class ConnectionsMcpPanelTest {
 		unrestricted = true;
 		saferRefused = true;
 		ConnectionsMcpPanel panel = loaded();
-		SwingUtilities.invokeAndWait(() -> ((javax.swing.AbstractButton) find(panel, "Use the safer permissions")).doClick());
+		SwingUtilities.invokeAndWait(() -> ((javax.swing.AbstractButton) find(panel, "Use the safer permissions")).doClick(0));
 		await(panel.work());
 		settle(panel);
 		assertEquals(1, safer.get(), "the app was asked");

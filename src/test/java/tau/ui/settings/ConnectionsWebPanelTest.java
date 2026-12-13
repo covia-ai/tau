@@ -95,14 +95,14 @@ class ConnectionsWebPanelTest {
 		assertEquals(List.of(), calls, "nothing refused reached the app");
 
 		panel.askSite = parent -> "Docs.Python.org";
-		SwingUtilities.invokeAndWait(() -> panel.primary.doClick());
+		SwingUtilities.invokeAndWait(() -> panel.primary.doClick(0));
 		settle(panel);
 		assertEquals(List.of("add docs.python.org"), calls);
 		assertNotNull(panel.removeFor("docs.python.org"), "listed once added");
 
 		// A cancelled dialog adds nothing.
 		panel.askSite = parent -> null;
-		SwingUtilities.invokeAndWait(() -> panel.primary.doClick());
+		SwingUtilities.invokeAndWait(() -> panel.primary.doClick(0));
 		assertEquals(1, calls.size());
 	}
 
@@ -124,10 +124,10 @@ class ConnectionsWebPanelTest {
 	void removeAsksFirst() throws Exception {
 		ConnectionsWebPanel panel = loaded();
 		panel.confirmRemove = (parent, site) -> false;
-		SwingUtilities.invokeAndWait(() -> panel.removeFor("en.wikipedia.org").doClick());
+		SwingUtilities.invokeAndWait(() -> panel.removeFor("en.wikipedia.org").doClick(0));
 		assertEquals(List.of(), calls, "declined: nothing removed");
 		panel.confirmRemove = (parent, site) -> true;
-		SwingUtilities.invokeAndWait(() -> panel.removeFor("en.wikipedia.org").doClick());
+		SwingUtilities.invokeAndWait(() -> panel.removeFor("en.wikipedia.org").doClick(0));
 		settle(panel);
 		assertEquals(List.of("remove en.wikipedia.org"), calls);
 		assertNull(panel.removeFor("en.wikipedia.org"));
@@ -152,7 +152,7 @@ class ConnectionsWebPanelTest {
 		assertTrue(panel.allText().contains(ConnectionsWebPanel.usage(new WebGateway.SiteUse("docs.python.org", 3, 1_234))));
 		assertEquals("3 pages · 1,234 characters sent", ConnectionsWebPanel.usage(new WebGateway.SiteUse("x", 3, 1_234)));
 		assertEquals("1 page · 1 character sent", ConnectionsWebPanel.usage(new WebGateway.SiteUse("x", 1, 1)));
-		SwingUtilities.invokeAndWait(() -> panel.forgetFor("owner|Tau|01").doClick());
+		SwingUtilities.invokeAndWait(() -> panel.forgetFor("owner|Tau|01").doClick(0));
 		settle(panel);
 		assertEquals(List.of("forget owner|Tau|01"), calls);
 		assertNull(panel.forgetFor("owner|Tau|01"));

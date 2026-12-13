@@ -308,7 +308,7 @@ class ConnectionsPlatformsPanelTest {
 		ConnectionsPlatformsPanel panel = loaded();
 		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
 		saferGate = gate;
-		SwingUtilities.invokeAndWait(() -> find(panel, "Use the safer permissions").doClick());
+		SwingUtilities.invokeAndWait(() -> find(panel, "Use the safer permissions").doClick(0));
 		java.util.concurrent.CompletableFuture<?> switching = panel.work();
 		assertTrue(saferStarted.await(5, TimeUnit.SECONDS));
 		panel.reload(); // as the window's agentChanged does meanwhile
@@ -328,7 +328,7 @@ class ConnectionsPlatformsPanelTest {
 		unrestricted = true;
 		saferRefused = true;
 		ConnectionsPlatformsPanel panel = loaded();
-		SwingUtilities.invokeAndWait(() -> find(panel, "Use the safer permissions").doClick());
+		SwingUtilities.invokeAndWait(() -> find(panel, "Use the safer permissions").doClick(0));
 		settle(panel); // the switch, then the reload after it
 		assertTrue(safer, "the app was asked");
 		assertTrue(panel.blocked(), "still Unrestricted");
@@ -343,7 +343,7 @@ class ConnectionsPlatformsPanelTest {
 	void aSwitchThatLandsClearsTheTabsNote() throws Exception {
 		unrestricted = true;
 		ConnectionsPlatformsPanel panel = loaded();
-		SwingUtilities.invokeAndWait(() -> find(panel, "Use the safer permissions").doClick());
+		SwingUtilities.invokeAndWait(() -> find(panel, "Use the safer permissions").doClick(0));
 		settle(panel);
 		assertFalse(panel.blocked());
 		assertTrue(panel.noteText().isBlank(), "nothing to say once it is done");

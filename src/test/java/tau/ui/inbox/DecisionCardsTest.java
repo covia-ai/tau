@@ -77,7 +77,7 @@ class DecisionCardsTest {
 		assertEquals("Approve", form.answerButton.getText());
 		assertEquals("Decline", form.declineButton.getText());
 		assertTrue(!form.single().yes.isVisible() && !form.single().no.isVisible(), "the verb buttons answer it");
-		form.declineButton.doClick();
+		form.declineButton.doClick(0);
 		assertEquals(List.of("r1 {ok=false}"), answered);
 	}
 
