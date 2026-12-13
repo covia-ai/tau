@@ -18,9 +18,11 @@ named principal, with an agent on that venue. It is a product, not a demo
   launches, a local Convex network, and takeover (failsafe). CI on each push
   is one Linux job (`.github/workflows/ci.yml`): the image, docs, and
   release-script checks, a secret scan, `mvn package` and the jar's
-  self-test. It leaves the `*IT` classes to the QA run (the Platforms
-  workflow). A test is an `*IT` only when it needs a process or launches of
-  its own; everything else stays a unit test.
+  self-test. A push to `develop` and each pull request into it also run
+  `mvn verify`, with the `*IT` classes, on Linux, macOS, and Windows; the
+  other architectures and the screenshot harness stay with the QA run (the
+  Platforms workflow). A test is an `*IT` only when it needs a process or
+  launches of its own; everything else stays a unit test.
 - Installers and releases: `packaging/package.sh all` builds this platform's
   installers into `target/installer/`. A `v*` tag runs the Installers
   workflow, which sets the version (`packaging/set-version.sh`) and drafts

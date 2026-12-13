@@ -2,10 +2,11 @@ name: Platforms
 
 # The heavier checks for a release or a QA build: build and test on every
 # platform and architecture, with the process- and store-level integration
-# tests that CI leaves out, the screenshot harness on each, and the shipped
-# dependencies scanned for known vulnerabilities. A version tag runs them, or
-# Run workflow by hand; a push runs only CI. The installers have a workflow
-# of their own on the same triggers.
+# tests, the screenshot harness on each, and the shipped dependencies scanned
+# for known vulnerabilities. A version tag runs them, or Run workflow by
+# hand. A push runs only CI, which on develop and pull requests into it also
+# runs the integration tests on linux-x64, macos-arm64, and windows-x64. The
+# installers have a workflow of their own on the same triggers.
 on:
   push:
     tags: ['v*']

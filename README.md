@@ -211,7 +211,9 @@ CI runs one job on Linux for every push: it checks the images, the docs map
 and links (`scripts/check-docs.sh`) and the release script
 (`packaging/release-test.sh`), scans the whole history for committed secrets,
 then builds and tests with `mvn package` and runs the jar's self-test
-(`.github/workflows/ci.yml`). Images
+(`.github/workflows/ci.yml`). A push to `develop`, and each pull request
+into it, also runs `mvn verify` with the integration tests on Linux, macOS
+(Apple silicon), and Windows (x64). Images
 other than the app icon, the Lucide icons and the documentation screenshots
 fail CI until they are added to `packaging/allowed-images.txt`. A release or
 QA build, started by a version tag or by running the workflows by hand, also

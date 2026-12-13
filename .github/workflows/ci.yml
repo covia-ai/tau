@@ -1,10 +1,13 @@
 name: CI
 
 # Every push runs one quick job on Linux: the image, docs, release-script, and
-# secret checks, then the build with Tau's tests and the jar's self-test. The
-# other platforms, the screenshot harness and the dependency scan are the
-# Platforms workflow's, for a release or a QA build. A pull request runs only from a
-# fork: one from a branch here already ran on its push, so the job skips it.
+# secret checks, then the build with Tau's tests and the jar's self-test.
+# A push to develop, and every pull request into it, also runs the
+# process- and store-level *IT classes on Linux, macOS, and Windows. The
+# other architectures, the screenshot harness, and the dependency scan are the
+# Platforms workflow's, for a release or a QA build. The quick job skips a
+# pull request from a branch here, which already ran it on its push; one from
+# a fork runs it.
 on:
   push:
   pull_request:
@@ -13,8 +16,10 @@ on:
 permissions:
   contents: read
 
+# A newer push to a branch or pull request replaces the run in progress. On
+# develop each commit has a group of its own, so every merge keeps its run.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref == 'refs/heads/develop' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -101,6 +106,68 @@ jobs:
           retention-days: 7
 
       - name: Self-test the jar
+        run: |
+          java -jar target/tau.jar --self-test "$RUNNER_TEMP/tau-self-test"
+          java -jar target/tau.jar --self-test "$RUNNER_TEMP/tau-self-test"
+
+  # The unit tests and the *IT classes (mvn verify) with the jar's self-test,
+  # on each desktop OS Tau ships for: Linux and Windows on x64, macOS on
+  # Apple silicon. The ITs cover what differs between them (crashed child
+  # JVMs, subprocesses, file locks, and upgrades and compaction across
+  # launches), so they run here; Linux arm64, Intel macOS, Windows on ARM,
+  # the screenshot harness, and the dependency scan stay with Platforms.
+  verify:
+    name: Verify with the ITs (${{ matrix.name }})
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'push' && github.ref == 'refs/heads/develop')
+      || (github.event_name == 'pull_request' && github.base_ref == 'develop')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            runner: ubuntu-latest
+          - name: macos-arm64
+            runner: macos-latest
+          - name: windows-x64
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Install Covia
+        uses: ./.github/actions/install-covia
+
+      - name: Build and test, with the ITs
+        id: build
+        shell: bash
+        run: mvn -B -ntp verify
+
+      - name: Keep test reports
+        # Evidence only: a failed upload (often a GitHub network error) must not fail a build that passed.
+        continue-on-error: true
+        if: failure() && steps.build.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verify-reports-${{ matrix.name }}
+          path: |
+            target/surefire-reports/
+            target/failsafe-reports/
+          retention-days: 7
+
+      - name: Self-test the jar
+        shell: bash
         run: |
           java -jar target/tau.jar --self-test "$RUNNER_TEMP/tau-self-test"
           java -jar target/tau.jar --self-test "$RUNNER_TEMP/tau-self-test"
