@@ -308,6 +308,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Docs
 
+- `AGENTS.md` states the house rules for anyone working here, people or agents: what never to do, running the full build twice, trying an unreviewed Covia in a separate Maven repository, the writing rules, the names never renamed, and that releases come from tags (AGENTS.md).
 - The README says how to connect a coding agent (*Connect a tool…* on Settings → Access) and where Connections are, and that a new install's assistant is scoped, with overwrites, deletes and grants asking first (IDENTITY.md, CONNECTIONS.md).
 - The docs were checked against the launch build end to end:
   - INBOX.md lists every Inbox card with its choices and how long it waits; ONBOARDING.md uses the screens' exact labels and no longer describes a raw-seed import or a change-passphrase screen, which do not exist.

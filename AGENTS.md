@@ -6,13 +6,34 @@ named principal, with an agent on that venue. It is a product, not a demo
 (`docs/DESIGN.md`). One Maven module, `ai.covia:tau`; launcher
 `tau.Main`, desktop app `tau.Tau`.
 
+## Never
+
+- Launch Tau from a checkout (`mvn exec:java`, `java -jar target/tau.jar`)
+  on a machine where Tau is installed and running: a second launch takes
+  over the running instance.
+- Skip, disable or weaken a test to make a build pass. A flaky test is fixed
+  at its cause.
+- Put a security finding in a public issue, PR, commit message or code
+  comment. Findings go to the maintainers privately, as `SECURITY.md` says,
+  each with its exploit path and a test that the fix keeps.
+- Install a Covia build you are only trying out into the shared local Maven
+  repository (see Build and test).
+- Push, tag or release without the maintainers' word.
+
 ## Build and test
 
 - Java 25+, Maven 3.9+. `covia.version` in `pom.xml` names the Covia line. A
   SNAPSHOT needs every Covia module the pom names (`venue`, `workbench` and the
   in-process `covia-*` modules) installed from `../covia`: `-pl venue -am`
   alone leaves the others stale.
-- `mvn package` → `target/tau.jar`; `mvn test`; `mvn exec:java`.
+- `mvn package` → `target/tau.jar`; `mvn test`. `mvn exec:java` runs the
+  app, so only where no other Tau is running (see Never).
+- Before calling work done, run `mvn -B -ntp clean verify` twice. A test that
+  fails once in two runs is a defect to fix.
+- To try Tau against Covia `develop`, or any Covia you have not reviewed,
+  build that Covia into a separate Maven repository
+  (`-Dmaven.repo.local=<folder>` on both builds), never into the shared one
+  other work depends on.
 - `mvn verify` adds the `*IT` classes: process- and store-level checks such
   as a crashed child JVM, subprocesses, upgrades and compaction across
   launches, a local Convex network, and takeover (failsafe). CI on each push
@@ -101,11 +122,34 @@ the repository alone:
   from `Theme`.
 - Change case with `toLowerCase(Locale.ROOT)` and `toUpperCase(Locale.ROOT)`,
   never the bare forms, which follow the computer's language.
+- The fundamental names (venue, operation, job, task, session, agent, vault
+  and the operator) are never renamed, in code or on screen, without the
+  product owner's explicit agreement.
+
+## Writing
+
+These apply to UI text, docs, code comments, commit messages and PR bodies:
+
+- British English, the Oxford comma, and no em dashes: use a comma, colon,
+  semicolon, full stop or brackets.
+- Say what a thing is. Avoid "not X, but Y" and "isn't X, it's Y".
+- Never number or count principles, pillars or similar lists.
+- Name another product only where the reader connects to, chooses or
+  recognises it (a model provider, a client to set up, a protocol), never in
+  a comparison or a claim.
+- No speed or memory figures, and no claim of automatic retry, rollback,
+  undo or exactly-once delivery. For the record, say what it holds today:
+  every job is recorded in order, timestamped and attributed, and the venue
+  signs its state with its own key.
+- The public repository carries no private identifiers, planning paths or
+  security detail.
 
 ## Git
 
 Remote `https://github.com/covia-ai/tau`. `develop` is the default
-and working branch: commit there and merge to `master`.
+and working branch: commit there and merge to `master`. Releases come from
+`v*` tags (see Build and test, on installers and releases); the workflow
+drafts the release, and publishing the draft is the maintainers' check.
 
 ## When Tau runs you
 
