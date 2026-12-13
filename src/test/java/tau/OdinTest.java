@@ -340,25 +340,27 @@ class OdinTest {
 
 	@Test
 	void odinCreatesAssistantsConfinedToTheOwnersData() throws Exception {
-		AMap<AString, ACell> confined = Maps.of("caps", Vectors.of(Maps.of("with", "w/", "can", "*")));
-		asOdin(Odin.OP_RUN, Maps.of(
+		AMap<AString, ACell> confined = Maps.of("caps", Vectors.of(Maps.of("with", "w/", "can", "crud/write",
+			"nb", Maps.of("gate", tau.model.AgentPermissions.GATE))));
+		approvedAsOdin(userDID, Maps.of(
 			"operation", "v/ops/agent/create",
 			"input", Maps.of("agentId", "OdinMade", "config", confined),
 			"user", userDID));
-		assertNotNull(venue.agentRecord(userDID, "OdinMade"), "an assistant in the owner's namespace");
+		var agent = venue.engine().getVenueState().users().user(userDID).agent("OdinMade");
+		assertNotNull(agent, "an assistant in the owner's namespace");
 		assertNull(venue.agentRecord(venue.did(), "OdinMade"), "not one of the venue's own");
-
-		// An omitted scope inherits the owner's authority, never Odin's venue authority.
-		asOdin(Odin.OP_RUN, Maps.of(
-			"operation", "v/ops/agent/create",
-			"input", Maps.of("agentId", "OdinUnbounded"),
-			"user", userDID));
-		var agent = venue.engine().getVenueState().users().user(userDID).agent("OdinUnbounded");
 		assertEquals(Strings.create(userDID), agent.getController());
-		RequestContext created = venue.engine().context(Strings.create(userDID), Strings.create(userDID + ":g:OdinUnbounded"));
+		RequestContext created = venue.engine().context(Strings.create(userDID), Strings.create(userDID + ":g:OdinMade"));
 		assertThrows(covia.exception.AuthException.class,
 			() -> venue.engine().requireUserPath(created, Strings.create(venue.did() + "/w/private"),
 				convex.auth.ucan.Capability.CRUD_READ, false), "no access to the venue owner's workspace");
+
+		// An omitted scope would hold the owner's whole authority: only the owner makes such an agent.
+		assertThrows(Exception.class, () -> asOdin(Odin.OP_RUN, Maps.of(
+			"operation", "v/ops/agent/create",
+			"input", Maps.of("agentId", "OdinUnbounded"),
+			"user", userDID)));
+		assertNull(venue.agentRecord(userDID, "OdinUnbounded"));
 	}
 
 	@Test
@@ -371,9 +373,11 @@ class OdinTest {
 		assertThrows(Exception.class, () -> asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/agent/create",
 			"input", Maps.of("agentId", "OdinWide"), "user", wide)));
 		assertNull(venue.agentRecord(wide, "OdinWide"));
-		asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/agent/create",
+		approvedAsOdin(wide, Maps.of("operation", "v/ops/agent/create",
 			"input", Maps.of("agentId", "OdinScoped", "config", confined), "user", wide));
-		assertNotNull(venue.agentRecord(wide, "OdinScoped"), "a scoped one is fine");
+		assertNotNull(venue.agentRecord(wide, "OdinScoped"), "a scoped one is fine, with the user's yes");
+		// The refusals below need no card; any that would raise one gives up at once.
+		ShortGateWaits.givingUpSoon(Strings.create(wide));
 		assertThrows(Exception.class, () -> asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/agent/update",
 			"input", Maps.of("agentId", "OdinScoped", "config", Maps.of("caps", "unrestricted")), "user", wide)));
 		assertEquals(confined.get(Strings.create("caps")), RT.getIn(venue.agentRecord(wide, "OdinScoped"), "config", "caps"),
@@ -399,11 +403,13 @@ class OdinTest {
 
 		// With nothing connected the same update goes through, so the refusals above are the guard's.
 		venue.secrets(wide, false).delete("GITHUB_TOKEN");
-		asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/agent/update",
-			"input", Maps.of("agentId", "OdinScoped", "config", Maps.of("caps", Vectors.of(Maps.of("with", "", "can", "*")))),
+		ChangeGate.ownerWaitMillis.remove(wide);
+		AVector<ACell> everything = Vectors.of(Maps.of("with", "", "can", "*",
+			"nb", Maps.of("gate", tau.model.AgentPermissions.GATE)));
+		approvedAsOdin(wide, Maps.of("operation", "v/ops/agent/update",
+			"input", Maps.of("agentId", "OdinScoped", "config", Maps.of("caps", everything)),
 			"user", wide));
-		assertEquals(Vectors.of(Maps.of("with", "", "can", "*")),
-			RT.getIn(venue.agentRecord(wide, "OdinScoped"), "config", "caps"));
+		assertEquals(everything, RT.getIn(venue.agentRecord(wide, "OdinScoped"), "config", "caps"));
 	}
 
 	@Test
@@ -495,6 +501,24 @@ class OdinTest {
 			Thread.onSpinWait();
 		}
 		throw new AssertionError("no Inbox card naming " + name);
+	}
+
+	/** Runs a change through Odin's sudo for {@code owner}, approving the card it raises in their Inbox. */
+	private static ACell approvedAsOdin(String owner, AMap<AString, ACell> input) throws Exception {
+		java.util.Set<String> before = new java.util.HashSet<>();
+		for (Inbox.Request r : Inbox.parse(venue.inbox(owner), owner)) before.add(r.id());
+		Job job = odinJob(Odin.OP_RUN, input);
+		long until = System.currentTimeMillis() + TIMEOUT_SECONDS * 1000;
+		Inbox.Request open = null;
+		while (open == null && System.currentTimeMillis() < until) {
+			for (Inbox.Request r : Inbox.parse(venue.inbox(owner), owner)) {
+				if (r.open() && !before.contains(r.id())) open = r;
+			}
+			if (open == null) Thread.sleep(20);
+		}
+		if (open == null) throw new AssertionError("no card in " + owner + "'s Inbox");
+		Inbox.answer(venue.clientAs(owner), open.id(), new Inbox.Answer(Map.of("ok", true), Map.of(), List.of(), null));
+		return job.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 	}
 
 	/** Invokes as Odin's own sub-principal — exactly the context his run loop gives his tool calls. */

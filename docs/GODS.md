@@ -130,7 +130,9 @@ per-call delegation lets the god enter as that user, with the user's whole
 authority. The bridge's operation allowlist bounds what it may run there;
 the grant does not narrow the authority inside sudo, so an operation that
 must reach only some of a user's things checks that itself, as Hermod's
-envoy operations do ([HERMOD.md](HERMOD.md)). While anything of the
+envoy operations do ([HERMOD.md](HERMOD.md)). Odin's changes there wait
+for that user's yes in their Inbox, as their own assistants' do
+([ODIN.md](ODIN.md)). While anything of the
 user's is connected, the bridge refuses to create an agent with no caps or
 to give one caps that make it Unrestricted, naming what is connected
 ([CONNECTIONS.md](CONNECTIONS.md)). Covia records the

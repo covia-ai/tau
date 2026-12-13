@@ -122,10 +122,20 @@ final class ChangeGate {
 
 	/** As above; {@code ctx}: the gate's call, which tells the chat to carry on when the owner answers late (null: none). */
 	CompletableFuture<ACell> check(ACell gateInput, RequestContext ctx) {
-		return CompletableFuture.supplyAsync(() -> decide(gateInput, ctx), r -> Thread.ofVirtual().start(r));
+		return CompletableFuture.supplyAsync(() -> decide(gateInput, ctx, false), r -> Thread.ofVirtual().start(r));
 	}
 
-	private ACell decide(ACell gateInput, RequestContext ctx) {
+	/**
+	 * Rules on a change a god makes in a user's namespace through its bridge's
+	 * sudo, {@code caller} naming it as {@code <user>:g:<god>}: the god is no
+	 * agent of that user, so the card is raised as the user, and its approval
+	 * is kept apart from any agent of the user's that shares the god's name.
+	 */
+	CompletableFuture<ACell> checkForGod(ACell gateInput, RequestContext ctx) {
+		return CompletableFuture.supplyAsync(() -> decide(gateInput, ctx, true), r -> Thread.ofVirtual().start(r));
+	}
+
+	private ACell decide(ACell gateInput, RequestContext ctx, boolean god) {
 		String op = str(RT.getIn(gateInput, Fields.OPERATION));
 		ACell input = RT.getIn(gateInput, Fields.INPUT);
 		String caller = str(RT.getIn(gateInput, Fields.CALLER));
@@ -133,7 +143,7 @@ final class ChangeGate {
 		String owner = owner(caller);
 		String target = target(input);
 		// No operation named (a call by its metadata): what it does can't be told, so ask.
-		Change change = (op == null) ? Change.OVERWRITE : change(op, input, owner);
+		Change change = (op == null) ? Change.OVERWRITE : change(op, input, owner, god);
 		if (change == Change.NEW) return Maps.of("allowed", CVMBool.TRUE);
 		ACell caps = (change == Change.PERMISSIONS) ? RT.getIn(input, "config", "caps") : null;
 		if (change == Change.PERMISSIONS) {
@@ -141,7 +151,7 @@ final class ChangeGate {
 			if (why != null) throw new AuthException("Refused: " + why + ". Nothing was changed.");
 		}
 		// An approval of permissions is for exactly those caps, never others given under the same name.
-		String key = caller + "|" + op + "|" + target
+		String key = (god ? "sudo|" : "") + caller + "|" + op + "|" + target
 			+ (caps == null ? "" : "|" + caps.getHash().toHexString());
 		long now = System.currentTimeMillis();
 		Long until = approved.get(key);
@@ -160,7 +170,7 @@ final class ChangeGate {
 		Pending pending = asked.compute(key, (k, p) -> {
 			if (p != null && now - p.since() <= ASK_EXPIRES) return p;
 			raised[0] = true;
-			return new Pending(ask(caller, owner, change, op == null ? "an operation" : op, target, caps), now);
+			return new Pending(ask(caller, owner, change, op == null ? "an operation" : op, target, caps, god), now);
 		});
 		if (raised[0] && ctx != null) {
 			WebGateway web = engine.findAdapter(WebGateway.class);
@@ -225,6 +235,11 @@ final class ChangeGate {
 	 * only adds go ahead; any other verb, whose effect can't be told, asks.
 	 */
 	Change change(String op, ACell input, String owner) {
+		return change(op, input, owner, false);
+	}
+
+	/** As above; {@code god}: a god's change through its sudo, to whom the user's notes and memory are the user's like any other data. */
+	Change change(String op, ACell input, String owner, boolean god) {
 		String name = op.substring(op.lastIndexOf('/') + 1).toLowerCase(java.util.Locale.ROOT);
 		// Making or updating an agent with caps confers authority (Covia checks the author holds each
 		// grant, through this gate): asked every time, so no agent gets a write or delete that does not ask.
@@ -244,7 +259,7 @@ final class ChangeGate {
 		}
 		if (op.contains("/agent/")) return Change.NEW;
 		// Its own notes and the shared memory never ask, whatever the verb (memory's remember and forget among them).
-		if (ownNotesOrMemory(op, input)) return Change.NEW;
+		if (!god && ownNotesOrMemory(op, input)) return Change.NEW;
 		if (ADDITIVE.contains(name)) return Change.NEW;
 		if (REPLACING.contains(name)) return exists(op, input, owner) ? Change.OVERWRITE : Change.NEW;
 		return Change.OVERWRITE;
@@ -431,7 +446,7 @@ final class ChangeGate {
 	}
 
 	/** Raises the approval in the owner's Inbox, as the agent, and returns its job. */
-	private Job ask(String caller, String owner, Change change, String op, String target, ACell caps) {
+	private Job ask(String caller, String owner, Change change, String op, String target, ACell caps, boolean god) {
 		String agent = caller.contains(":g:") ? caller.substring(caller.indexOf(":g:") + 3) : caller;
 		String verb = switch (change) {
 			case DELETE -> "Delete";
@@ -439,7 +454,10 @@ final class ChangeGate {
 			case CONNECT -> "Store and connect";
 			default -> "Overwrite";
 		};
-		RequestContext as = engine.context(Strings.create(owner), Strings.create(caller));
+		// A god acting through its sudo is no agent of the owner's: the card is raised as the owner,
+		// and its words still name the god.
+		RequestContext as = god ? engine.context(Strings.create(owner))
+			: engine.context(Strings.create(owner), Strings.create(caller));
 		String title = plainTitle(change, op, target);
 		String what = plainAsk(agent, change, op, target);
 		if (caps != null) {

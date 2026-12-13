@@ -1113,6 +1113,30 @@ public class TauAdapter extends AAdapter {
 			ACell proof = venueGrant(ctx.getAuthorityDID(), Vectors.of(cap(user, Abilities.ADMIN_SUDO)));
 			RequestContext operator = ctx.withProofs(Vectors.of(proof));
 			AMap<AString, ACell> sudo = Maps.of(K_DID_FIELD, user, K_OPERATION, operation, K_INPUT, operationInput);
+			// Odin answers to the user he acts for: a delete, an overwrite or an agent's permissions
+			// changed through his sudo waits for that user's yes, as their own gated assistants' do.
+			if (god == Odin.GOD && changesState(operation)) {
+				// An agent with no list of permissions holds the user's whole authority, past every gate:
+				// only the user makes one, never Odin for them.
+				String policy = policyOperation(operation);
+				// An update merges its config over the agent's, so only one that names caps can widen it.
+				ACell given = RT.getIn(operationInput, Fields.CONFIG);
+				AMap<AString, ACell> config = RT.ensureMap(given);
+				if (given != null && config == null && policy.startsWith("v/ops/agent/")) {
+					// A config by reference could carry caps no check here or at the gate can read.
+					throw new covia.exception.AuthException("Odin gives an agent its config inline. Nothing was changed.");
+				}
+				boolean namesCaps = config != null && config.containsKey(Fields.CAPS);
+				if (("v/ops/agent/create".equals(policy) || ("v/ops/agent/update".equals(policy) && namesCaps))
+						&& RT.ensureVector(RT.getIn(config, Fields.CAPS)) == null) {
+					throw new covia.exception.AuthException("Odin gives an agent a list of permissions; one with "
+						+ user + "'s whole authority is made only by them. Nothing was changed.");
+				}
+				AString asGod = Strings.create(user + ":g:" + god.id());
+				return changeGate().checkForGod(Maps.of(Fields.OPERATION, Strings.create(operation), Fields.INPUT, operationInput,
+						Fields.CALLER, asGod), ctx)
+					.thenCompose(allowed -> engine.jobs().invokeInternal(OP_USER_SUDO, sudo, operator));
+			}
 			return engine.jobs().invokeInternal(OP_USER_SUDO, sudo, operator);
 		} catch (Exception e) {
 			return CompletableFuture.failedFuture(e);
