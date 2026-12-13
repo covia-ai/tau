@@ -146,9 +146,9 @@ class OrbitPainterTest {
 		Model m = OrbitLayoutTest.sample(5);
 		Style s = Style.map(Palette.LIGHT, 177, true);
 		frame(m, s, 0);
-		int drawn = OrbitPainter.fieldsDrawn;
+		int drawn = OrbitPainter.fieldsDrawn();
 		for (int i = 1; i < 20; i++) frame(m, s, i);
-		assertEquals(drawn, OrbitPainter.fieldsDrawn, "later frames reuse the field");
+		assertEquals(drawn, OrbitPainter.fieldsDrawn(), "later frames reuse the field");
 	}
 
 	@Test
