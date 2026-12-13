@@ -205,14 +205,16 @@ public final class Problems {
 	// ------------------------------------------------------------------
 
 	/**
-	 * Covia's capability refusal: "Capability denied: requires <ability> on
-	 * <resource>", or "Capability denied by gate: …". Anchored to Covia's own
-	 * words, so a provider's text that happens to say "requires X on Y" is
-	 * never read as one.
+	 * Covia's refusals, anchored to its own words so a provider's text that
+	 * says "requires X on Y" or "not permitted" is never read as one: the
+	 * capability refusal ("Capability denied: requires <ability> on
+	 * <resource>", or "Capability denied by gate: …"), the venue's sudo and
+	 * administration refusals in the same shape, and a cross-user drive refusal.
 	 */
-	private static final Pattern REFUSAL = Pattern.compile("(?i)capability denied|not permitted");
+	private static final Pattern REFUSAL = Pattern.compile(
+		"(?i)(capability|sudo|venue administration) denied|access is not permitted for '");
 	private static final Pattern REQUIRES = Pattern.compile(
-		"(?i)capability denied: requires ([a-z0-9_/:*-]+) on (\\S+?)(?=[.,;]?(\\s|$))");
+		"(?i)(?:capability|sudo|venue administration) denied: requires ([a-z0-9_/:*-]+) on (\\S+?)(?=[.,;]?(\\s|$))");
 	/** The rooms' own refusals, and the venue's for an owner's moderation. */
 	private static final Pattern ROOM_REFUSAL = Pattern.compile(
 		"This request may not (create|post in|read) room ([a-z0-9-]+)|Only the owner of room ([a-z0-9-]+)");

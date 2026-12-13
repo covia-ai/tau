@@ -34,9 +34,9 @@ and resource, never the caller's other rights, and anything shaped like a key
 is masked. The common model failures each have a line of their own: a
 conversation too long for the model, a reply it declined or left empty, a
 provider or Ollama out of reach, and a model call past its time limit. They,
-and a refusal, are recognised by Covia's own wording ("Capability denied" for a
-refusal), since a provider's words vary. Raw exception text never goes into a chat, a dialog, or a toast by
-itself; the words Tau's own checks write for the owner ("That name is already
+and a refusal, are recognised by Covia's own wording (its "Capability denied"
+and other "denied" messages for a refusal), since a provider's words vary. Raw
+exception text never goes into a chat, a dialog, or a toast by itself; the words Tau's own checks write for the owner ("That name is already
 in use.") are shown as written. Text the owner reads, from a dialog to the
 comments in a new `config.json`, is in British English and joins its clauses
 with commas, colons, semicolons, and full stops, never a dash, and a list

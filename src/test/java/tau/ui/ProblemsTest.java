@@ -20,6 +20,7 @@ import covia.exception.InvalidInputException;
 import covia.exception.JobFailedException;
 import covia.exception.ResponseException;
 import covia.exception.UnavailableException;
+import covia.venue.Engine;
 import dev.langchain4j.exception.AuthenticationException;
 import dev.langchain4j.exception.ContentFilteredException;
 import dev.langchain4j.exception.InternalServerException;
@@ -195,9 +196,25 @@ class ProblemsTest {
 		assertNotEquals(Problems.Kind.REFUSED, Problems.classify(provider).kind(), "the provider's words");
 		assertNotEquals(Problems.Kind.REFUSED, Problems.classify(LangChainAdapter.REQUEST_REFUSED.formatted("openrouter",
 			"openai/gpt-5.4-mini", " (HTTP 403: Your chosen model requires moderation on input)")).kind());
+		assertEquals(Problems.Kind.DECLINED, Problems.classify(LangChainAdapter.REQUEST_REFUSED.formatted("openrouter",
+			"openai/gpt-5.4-mini", " (HTTP 403: This request is not permitted by the model's policy)")).kind());
 		Problems.Problem gate = Problems.classify("Capability denied by gate: v/ops/x refused. The grant covering invoke "
 			+ "on v/ops/y is conditional on its gate operation succeeding.");
 		assertEquals(Problems.Kind.REFUSED, gate.kind());
+		// Covia's own refusals keep their kind and their ability, whatever wraps them.
+		Problems.Problem key = Problems.classify(AbstractLLMAdapter.LLM_CALL_FAILED.formatted(OP,
+			"Capability denied: requires secret/use on did:key:z6MkVenue:u:sam/s/OPENROUTER_API_KEY. Your capabilities are: x"));
+		assertEquals(Problems.Kind.REFUSED, key.kind());
+		assertEquals("secret/use", key.ability());
+		Problems.Problem sudo = Problems.classify(Engine.SUDO_DENIED.formatted("did:key:z6MkVenue:u:bob"));
+		assertEquals(Problems.Kind.REFUSED, sudo.kind());
+		assertEquals("admin/sudo", sudo.ability());
+		Problems.Problem admin = Problems.classify(Engine.VENUE_AUTHORITY_DENIED + ": requires admin/users on "
+			+ "did:key:z6MkVenue/users from the venue");
+		assertEquals(Problems.Kind.REFUSED, admin.kind());
+		assertEquals("admin/users", admin.ability());
+		assertEquals(Problems.Kind.REFUSED,
+			Problems.classify("Cross-user DLFS access is not permitted for 'write' on another user's drive").kind());
 	}
 
 	@Test
