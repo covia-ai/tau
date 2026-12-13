@@ -902,7 +902,9 @@ for it and shows, on a card at the top of the page until *Done*, the exact
 settings for that client with the key in them; *Copy* clears the clipboard
 after a minute, and *Test connection* lists the tools the key reaches at the
 MCP endpoint, as the client would, giving up when the whole answer hasn't
-come within ten seconds. HTTP clients that support Streamable HTTP connect directly to
+come within ten seconds. A connection dropped before any answer is tried
+once more on a fresh one; an answer that started and ran out of time is
+not, however the timeout reaches Tau. HTTP clients that support Streamable HTTP connect directly to
 `http://127.0.0.1:8085/mcp` with a fixed `Authorization: Bearer <key>` header —
 no local proxy or extra process is needed. Reserve Tau's `--mcp-stdio` bridge
 for stdio-only clients such as Claude Desktop, passing the key in

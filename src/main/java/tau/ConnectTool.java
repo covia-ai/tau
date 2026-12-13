@@ -188,7 +188,7 @@ public final class ConnectTool {
 			} catch (java.io.IOException dropped) {
 				if (refused(dropped)) return new Test(Outcome.NOT_RUNNING, 0);
 				// An answer that started and didn't end in time was not dropped: asking again would only wait again.
-				if (dropped instanceof java.net.http.HttpTimeoutException) return new Test(Outcome.FAILED, 0);
+				if (timedOut(dropped)) return new Test(Outcome.FAILED, 0);
 				// Accepted, then dropped: once more, on a connection of its own.
 				return once(mcpUrl, key, within);
 			}
@@ -200,6 +200,19 @@ public final class ConnectTool {
 		} catch (RuntimeException e) {
 			return new Test(Outcome.FAILED, 0);
 		}
+	}
+
+	/**
+	 * Whether {@code e} says the time ran out. The client's own timer can end
+	 * an answer while its body is being read, and then the timeout arrives
+	 * wrapped: a chunked body's {@code IOException}, caused by the connection
+	 * closed locally, caused by the {@code HttpTimeoutException}.
+	 */
+	static boolean timedOut(Throwable e) {
+		for (Throwable c = e; c != null; c = (c.getCause() == c) ? null : c.getCause()) {
+			if (c instanceof java.net.http.HttpTimeoutException) return true;
+		}
+		return false;
 	}
 
 	/** Whether {@code e} says nothing accepted the connection at all: refused, or no answer to connect. */
