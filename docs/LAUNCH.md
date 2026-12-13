@@ -193,8 +193,10 @@ read the store's format refuses the takeover, and this instance runs on.
 On Windows the successor leaves the parent's process job, so ending a coding
 session, or the Claude desktop app around it, does not end Tau: it breaks
 away where the job allows, and otherwise WMI starts it, outside every job of
-the parent's, with the user's own environment. Only if both fail does it stay
-in the job, which is logged. `WindowsProcess` owns the platform mechanism.
+the parent's, with the user's own environment. WMI is asked through
+PowerShell, whose answer must come within a minute, or PowerShell is stopped
+and WMI counts as failed. Only if both fail does it stay in the job, which is
+logged. `WindowsProcess` owns the platform mechanism.
 
 Relaunch is refused while locked, while an earlier successor remains pending,
 without a desktop app, or from an embedded launcher such as `mvn exec:java`

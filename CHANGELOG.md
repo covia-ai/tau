@@ -98,6 +98,10 @@ the design; the docs say how things are, this file says what changed. Add to
   something on the port that never finishes its answer: only a whole answer
   within two seconds counts
   ([CONFIGURATION.md](docs/CONFIGURATION.md#from-a-stdio-mcp-client)).
+- On Windows, a relaunch whose PowerShell helper hangs no longer waits for
+  ever: its answer must come within a minute, or the helper is stopped and
+  the relaunch carries on as when WMI fails
+  ([LAUNCH.md](docs/LAUNCH.md#restart-and-relaunch)).
 - A tool you switched off on an MCP server stays off even when one refresh
   doesn't list it; before, it came back on at its default when it reappeared
   ([CONNECTIONS.md](docs/CONNECTIONS.md#mcp-servers)).

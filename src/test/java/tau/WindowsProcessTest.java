@@ -21,7 +21,8 @@ import org.junit.jupiter.api.io.TempDir;
  * whose job forbids breaking away, through WMI. Run from the desktop, a child
  * WMI starts joins the desktop's own job, which this process is also in, so
  * where it lands is not asserted here.
- * Starts one short-lived Java process; Windows only.
+ * Starts one short-lived Java process; Windows only. Reading a helper's
+ * answer within its time is checked on every platform.
  */
 class WindowsProcessTest {
 
@@ -57,5 +58,41 @@ class WindowsProcessTest {
 		assertFalse(child.isAlive());
 		assertEquals(0, child.exitValue());
 		assertEquals(args, Files.readAllLines(out, StandardCharsets.UTF_8));
+	}
+
+	/** A helper that hangs, or prints without end, is stopped in time: on any platform, with no process. */
+	@Test
+	void aHelperThatNeverFinishesIsStoppedInTime() throws Exception {
+		for (boolean endless : List.of(false, true)) {
+			java.util.concurrent.CountDownLatch closed = new java.util.concurrent.CountDownLatch(1);
+			java.util.concurrent.atomic.AtomicBoolean stopped = new java.util.concurrent.atomic.AtomicBoolean();
+			java.io.InputStream out = new java.io.InputStream() {
+				@Override
+				public int read() throws java.io.IOException {
+					if (endless) return 'x';
+					try {
+						closed.await();
+					} catch (InterruptedException e) {
+						Thread.currentThread().interrupt();
+					}
+					throw new java.io.IOException("closed");
+				}
+
+				@Override
+				public void close() {
+					closed.countDown();
+				}
+			};
+			Throwable t = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+				try {
+					WindowsProcess.answer(out, 1000, java.time.Duration.ofMillis(300), () -> stopped.set(true));
+					return null;
+				} catch (Throwable e) {
+					return e;
+				}
+			}).get(5, TimeUnit.SECONDS);
+			assertTrue(t instanceof java.io.IOException, "endless " + endless + ": " + t);
+			assertTrue(stopped.get(), "endless " + endless + ": the helper is stopped");
+		}
 	}
 }
