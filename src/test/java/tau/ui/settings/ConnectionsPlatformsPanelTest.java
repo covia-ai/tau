@@ -47,6 +47,8 @@ class ConnectionsPlatformsPanelTest {
 	private boolean unrestricted;
 	private boolean usable = true;
 	private boolean safer;
+	/** When set, the move to the safer permissions is refused: the assistant stays Unrestricted. */
+	private volatile boolean saferRefused;
 	/** When set, a Test fails with an exception, as a broken app call would. */
 	private volatile boolean testThrows;
 	private final List<String> tested = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -99,7 +101,7 @@ class ConnectionsPlatformsPanelTest {
 					Thread.currentThread().interrupt();
 				}
 			}
-			unrestricted = false;
+			if (!saferRefused) unrestricted = false;
 		}
 	};
 
@@ -110,6 +112,16 @@ class ConnectionsPlatformsPanelTest {
 	private static void await(java.util.concurrent.CompletableFuture<?> f) throws Exception {
 		f.get(5, TimeUnit.SECONDS);
 		SwingUtilities.invokeAndWait(() -> { }); // the redraw queued after it
+	}
+
+	/** Waits until the panel's work stops starting more (a switch, then its reload). */
+	private static void settle(ConnectionsPlatformsPanel panel) throws Exception {
+		for (int i = 0; i < 20; i++) {
+			java.util.concurrent.CompletableFuture<?> w = panel.work();
+			await(w);
+			if (panel.work() == w) return;
+		}
+		throw new AssertionError("the panel kept starting new work");
 	}
 
 	private ConnectionsPlatformsPanel loaded() throws Exception {
@@ -309,6 +321,32 @@ class ConnectionsPlatformsPanelTest {
 		await(panel.work());
 		assertFalse(panel.blocked(), "read again once the switch is done");
 		assertNull(find(panel, "Use the safer permissions"));
+	}
+
+	@Test
+	void aRefusedSwitchLeavesTheTabSayingSo() throws Exception {
+		unrestricted = true;
+		saferRefused = true;
+		ConnectionsPlatformsPanel panel = loaded();
+		SwingUtilities.invokeAndWait(() -> find(panel, "Use the safer permissions").doClick());
+		settle(panel); // the switch, then the reload after it
+		assertTrue(safer, "the app was asked");
+		assertTrue(panel.blocked(), "still Unrestricted");
+		assertEquals(ConnectionsPlatformsPanel.SAFER_REFUSED, panel.noteText(), "the tab says the switch was refused");
+		assertTrue(find(panel, "Use the safer permissions").isEnabled(), "the button is free to try again");
+		panel.reload(); // as the window's agentChanged does afterwards
+		await(panel.work());
+		assertEquals(ConnectionsPlatformsPanel.SAFER_REFUSED, panel.noteText(), "a redraw keeps the line");
+	}
+
+	@Test
+	void aSwitchThatLandsClearsTheTabsNote() throws Exception {
+		unrestricted = true;
+		ConnectionsPlatformsPanel panel = loaded();
+		SwingUtilities.invokeAndWait(() -> find(panel, "Use the safer permissions").doClick());
+		settle(panel);
+		assertFalse(panel.blocked());
+		assertTrue(panel.noteText().isBlank(), "nothing to say once it is done");
 	}
 
 	private static javax.swing.JButton find(java.awt.Container c, String text) {

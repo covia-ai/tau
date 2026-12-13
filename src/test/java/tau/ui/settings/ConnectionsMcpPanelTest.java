@@ -75,6 +75,8 @@ class ConnectionsMcpPanelTest {
 	private volatile java.util.concurrent.CountDownLatch saferGate;
 	private final java.util.concurrent.CountDownLatch saferStarted = new java.util.concurrent.CountDownLatch(1);
 	private final java.util.concurrent.atomic.AtomicInteger safer = new java.util.concurrent.atomic.AtomicInteger();
+	/** When set, the move to the safer permissions is refused: the assistant stays Unrestricted. */
+	private volatile boolean saferRefused;
 
 	private static void hold(java.util.concurrent.CountDownLatch gate) {
 		if (gate == null) return;
@@ -154,7 +156,7 @@ class ConnectionsMcpPanelTest {
 			safer.incrementAndGet();
 			saferStarted.countDown();
 			hold(saferGate);
-			unrestricted = false;
+			if (!saferRefused) unrestricted = false;
 		}
 		public List<SignIn.Status> signIns() { return List.copyOf(signIns); }
 		public SignedInServers.Connecting connect(Providers.Provider p, java.util.function.Consumer<SignIn.Progress> pr) {
@@ -550,6 +552,23 @@ class ConnectionsMcpPanelTest {
 		settle(panel);
 		assertEquals(1, safer.get(), "one switch, not two");
 		assertNull(find(panel, "Use the safer permissions"), "the notice goes once the switch is done");
+	}
+
+	@Test
+	void aRefusedSwitchLeavesTheTabSayingSo() throws Exception {
+		unrestricted = true;
+		saferRefused = true;
+		ConnectionsMcpPanel panel = loaded();
+		SwingUtilities.invokeAndWait(() -> ((javax.swing.AbstractButton) find(panel, "Use the safer permissions")).doClick());
+		await(panel.work());
+		settle(panel);
+		assertEquals(1, safer.get(), "the app was asked");
+		assertEquals(ConnectionsPlatformsPanel.SAFER_REFUSED, panel.noteText(), "the tab says the switch was refused");
+		JComponent again = find(panel, "Use the safer permissions");
+		assertNotNull(again, "still Unrestricted, so the notice stays");
+		assertTrue(again.isEnabled(), "the button is free to try again");
+		await(panel.reload()); // as the window's agentChanged does afterwards
+		assertEquals(ConnectionsPlatformsPanel.SAFER_REFUSED, panel.noteText(), "a redraw keeps the line");
 	}
 
 	@Test

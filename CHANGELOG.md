@@ -96,6 +96,9 @@ the design; the docs say how things are, this file says what changed. Add to
   Platforms tab first, so on the first visit they test what is connected
   rather than saying nothing is, and Connect never opens while the assistant
   is Unrestricted ([CONNECTIONS.md](docs/CONNECTIONS.md)).
+- When *Use the safer permissions* is refused, the Platforms or MCP servers
+  tab says so in one line and points to the chat, which gives the reason
+  ([CONNECTIONS.md](docs/CONNECTIONS.md)).
 
 ### Reading the web
 
