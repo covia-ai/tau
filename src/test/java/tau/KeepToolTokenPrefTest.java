@@ -8,13 +8,17 @@ import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 /**
  * The MCP bridge starts Tau unattended only when the owner keeps a login for
  * local tools, and it reads that before any store is open, from
  * prefs.properties. The store's flag is the source; the pref must follow it,
- * including after an earlier install's pref is adopted into the store.
+ * including after an earlier install's pref is adopted into the store. Each
+ * test has a home of its own, so the tests run side by side.
  */
+@Execution(ExecutionMode.CONCURRENT)
 class KeepToolTokenPrefTest {
 
 	@Test
