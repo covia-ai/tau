@@ -38,6 +38,12 @@ final class ChangeGate {
 
 	/** How long a call waits for an answer before it is refused as waiting; Covia allows a gate 30 seconds. */
 	static volatile long waitMillis = 20_000;
+	/**
+	 * Owners whose calls wait this long instead, by owner DID: a test that
+	 * lets its requests go unanswered gives up at once for owners of its own,
+	 * leaving {@link #waitMillis} as it is for every other owner on the venue.
+	 */
+	static final Map<String, Long> ownerWaitMillis = new ConcurrentHashMap<>();
 
 	static final String OP_HITL_REQUEST = "v/ops/hitl/request";
 
@@ -164,7 +170,7 @@ final class ChangeGate {
 		pending.turn.compareAndSet(GAVE_UP, WAITING_TURN);
 		// A call checks more than once: only the first check waits; the next refuses at once if still unanswered.
 		boolean waitedJustNow = System.currentTimeMillis() - pending.waitedUntil < REWAIT_MILLIS;
-		Boolean answer = answer(pending.job(), waitedJustNow ? 0 : waitMillis);
+		Boolean answer = answer(pending.job(), waitedJustNow ? 0 : ownerWaitMillis.getOrDefault(owner, waitMillis));
 		pending.waitedUntil = System.currentTimeMillis();
 		if (answer == null && !pending.turn.compareAndSet(WAITING_TURN, GAVE_UP)) {
 			answer = answer(pending.job(), PUBLISH_MILLIS); // answered just as this gave up: it goes on with it

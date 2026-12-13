@@ -418,7 +418,8 @@ class AssistantScopeTest {
 	private static AString owner(String name) {
 		AString did = Strings.create(Identity.of(name).userDID(shared.venue().did()));
 		engine().getVenueState().users().ensure(did.toString());
-		return did;
+		// Every card here is answered after the call gave up, never while it waits.
+		return ShortGateWaits.givingUpSoon(did);
 	}
 
 	private static Engine engine() {
