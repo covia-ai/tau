@@ -184,8 +184,14 @@ drafts. The desktop uses the same operation as Odin, with no replacement jar.
 path, or with another Tau jar supplied as a caller-readable content reference.
 For example, `file://code/tau/target/tau.jar` selects a local build.
 The jar is copied under `run/` so Windows file locking does not prevent later
-builds; its main class must be Tau's. This check is not a code signature or
-a sandbox.
+builds; its main class must be Tau's. A jar whose SHA-256 differs from the
+one this process runs waits for the owner: an Inbox card names the reference,
+the hash and the size, and nothing starts before a yes. The operation reads
+the jar once, hashes those bytes, and starts exactly them, so a file changed
+while the card waits does not change what runs. Neither check is a code
+signature or a sandbox; a holder of the venue's own authority (the operator
+login) can also answer the card. Relaunching the program already running, or
+`--relaunch` from the owner's own shell, asks nothing.
 
 The successor uses takeover and preserves whether the app was visible or in
 the tray. Without a remembered passphrase it asks for one. The incumbent

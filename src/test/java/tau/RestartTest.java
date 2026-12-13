@@ -134,7 +134,12 @@ class RestartTest {
 			assertEquals(1, starts.get(), "before the app is asked");
 
 			refuse.set(false);
-			ACell started = asOdin(venue, OP_RELAUNCH, Maps.of("jar", "file://code/tau/target/tau.jar"));
+			// Not this program's jar, so the owner is asked first (RelaunchApprovalTest).
+			Odin.ensure(venue, AppConfig.ECHO_LLM_OPERATION);
+			Job asked = venue.engine().jobs().invokeOperation(OP_RELAUNCH, Maps.of("jar", "file://code/tau/target/tau.jar"),
+				GodContexts.of(venue, Odin.AGENT_ID));
+			approveRelaunch(venue);
+			ACell started = asked.future().get(10, TimeUnit.SECONDS);
 			assertEquals(CVMLong.create(ProcessHandle.current().pid()), RT.getIn(started, "pid"),
 				"Odin's relaunch answers with the new instance's process: " + started);
 			assertEquals(Blob.wrap(build), given.get(), "the app is handed the jar the reference names");
@@ -225,6 +230,22 @@ class RestartTest {
 		}
 		assertEquals(config.toString(), Relaunch.command(Main.class, config, List.of("--takeover")).getLast(),
 			"this process's own program is started again");
+	}
+
+	/** Says yes to the open relaunch card in the venue's Inbox. */
+	private static void approveRelaunch(EmbeddedVenue venue) throws Exception {
+		long until = System.currentTimeMillis() + 10_000;
+		while (System.currentTimeMillis() < until) {
+			for (Inbox.Request r : Inbox.parse(venue.inbox(venue.did()), venue.did())) {
+				if (r.open() && String.valueOf(r.title()).startsWith("Relaunch")) {
+					Inbox.answer(venue.operator(), r.id(),
+						new Inbox.Answer(java.util.Map.of("ok", true), java.util.Map.of(), List.of(), null));
+					return;
+				}
+			}
+			Thread.onSpinWait();
+		}
+		throw new AssertionError("no relaunch card");
 	}
 
 	private static ACell run(Venue client, String op) throws Exception {
