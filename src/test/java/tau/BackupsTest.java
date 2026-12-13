@@ -77,4 +77,26 @@ class BackupsTest {
 			assertEquals(ownerOnly, Files.getPosixFilePermissions(snap.resolve(f)), f + " in a snapshot is the owner's alone");
 		}
 	}
+
+	@Test
+	void aSnapshotKeepsTheOwnersTrustedSites() throws Exception {
+		Path store = home.resolve("venue.etch");
+		Files.writeString(store, "store");
+		Files.writeString(home.resolve("trusted-sites.json"), "{\"add\":[\"example.org\"]}");
+		Path snap = Backups.snapshot(home, store, "test");
+		assertEquals("{\"add\":[\"example.org\"]}", Files.readString(snap.resolve("trusted-sites.json")));
+	}
+
+	@Test
+	void deletingBackupsRemovesEverySnapshotAndNothingElse() throws Exception {
+		Path store = home.resolve("venue.etch");
+		Files.writeString(store, "store");
+		Files.writeString(home.resolve("identity.enc"), "envelope");
+		Backups.snapshot(home, store, "one");
+		Backups.snapshot(home, store, "two");
+		assertEquals(2, Backups.list(home).size());
+		assertEquals(2, Backups.deleteAll(home));
+		assertTrue(Backups.list(home).isEmpty(), "no snapshot is left");
+		assertTrue(Files.isRegularFile(store) && Files.isRegularFile(home.resolve("identity.enc")), "the store itself is untouched");
+	}
 }

@@ -93,7 +93,9 @@ restores the identity only.
 - **Passphrase and phrase:** there is no screen to change the passphrase or
   show the recovery phrase again: *Forgot passphrase?* on the unlock window
   sets a new passphrase from the phrase, and *Settings → Identity* shows the
-  seed behind the passphrase.
+  seed behind the passphrase. Backups made before a new passphrase still open
+  with the old one; *Settings → General → Delete backups…* removes them
+  ([SECURITY.md](SECURITY.md#backups)).
 
 The model catalogue and discovery rules are owned by `model/Providers` and
 the venue. The app also offers provider-discovered models, including installed

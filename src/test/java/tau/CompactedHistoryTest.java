@@ -1,5 +1,7 @@
 package tau;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -129,5 +131,21 @@ class CompactedHistoryTest {
 				&& "user".equals(String.valueOf(RT.getIn(seen.get(i), "role")));
 		}
 		assertTrue(request, "unattended() walks this list for the latest user turn; it must see the archived request: " + seen);
+	}
+
+	@Test
+	void aFinishedSubgoalCountsAsPrivate() {
+		// Covia keeps only {status, result} of a finished subgoal; what it ran is no longer in any frame.
+		AMap<AString, ACell> root = GoalTreeContext.appendTurns(GoalTreeContext.createFrame("chat"), Vectors.of(
+			m("role", "user", "content", "research this", "caller", OWNER, "source", "chat", "ts", 1L),
+			m("role", "assistant", "source", "transition", "ts", 2L, "toolCalls", Vectors.of(m("id", "g1", "name", "subgoal",
+				"arguments", m("description", "look it up")))),
+			m("role", "tool", "id", "g1", "name", "subgoal", "structuredContent", m("status", "complete", "result", "found it"),
+				"ts", 3L)));
+		assertTrue(chats.transcriptPrivate(OWNER, m("frames", Vectors.of(root))),
+			"what the finished subgoal read can't be seen, so the chat counts as private");
+		AMap<AString, ACell> asked = GoalTreeContext.appendTurns(GoalTreeContext.createFrame("chat"), Vectors.of(
+			m("role", "user", "content", "hello", "caller", OWNER, "source", "chat", "ts", 1L)));
+		assertFalse(chats.transcriptPrivate(OWNER, m("frames", Vectors.of(asked))), "a plain chat stays clean");
 	}
 }

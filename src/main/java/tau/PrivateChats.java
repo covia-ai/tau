@@ -324,6 +324,9 @@ final class PrivateChats {
 			}
 			if ("tool".equals(role)) {
 				if (deliveredPrivate(turn)) return true;
+				// A finished subgoal: Covia keeps only its status and result, not
+				// what it ran, so Tau cannot tell what it read and counts it.
+				if ("subgoal".equals(str(RT.getIn(turn, "name")))) return true;
 				continue;
 			}
 			if (!"assistant".equals(role)) continue;
@@ -412,9 +415,26 @@ final class PrivateChats {
 		"slack", "whatsapp", "treasury");
 
 	/**
+	 * Operations that bring nothing of the owner's back to the model: pure
+	 * functions of their input, steps that only write or tidy up, speech out
+	 * and model calls. As {@code adapter} (all its operations) or
+	 * {@code adapter/operation}. Any operation not here and not decided above
+	 * counts as private, and one here still counts when its input names a
+	 * path that is not public ({@link #namesPrivatePath}).
+	 */
+	static final Set<String> SAFE_OPERATIONS = Set.of("schema", "json", "jvm", "langchain", "llmagent/chat",
+		"skills/list", "skills/parse", "skills/read", "speech/say", "speech/speak", "speech/engines", "speech/prepare",
+		"speech/skill", "documents/skill", "sql/skill", "sonnylabs/skill", "crypto/hash", "crypto/verify",
+		"crypto/jwt-decode", "crypto/jwt-verify", "crypto/validate-mnemonic", "ucan/verify", "auth/whoami",
+		"secret/set", "secret/delete", "scheduler/schedule", "scheduler/cancel", "asset/store", "asset/pin",
+		"agent/completeTask", "agent/failTask", "agent/parkTask", "agent/cancelTask", "agent/renameSession",
+		"agent/compactSession", "agent/deleteSession", "agent/delete", "agent/suspend", "agent/resume");
+
+	/**
 	 * Whether running {@code op} with {@code input} reads private data. An
-	 * operation not listed here as safe counts as private when it reads a
-	 * path that is not public (the venue's catalogue and assets are).
+	 * operation not decided here, and not in {@link #SAFE_OPERATIONS}, counts
+	 * as private; one in it counts when it names a path that is not public
+	 * (the venue's catalogue and assets are).
 	 */
 	static boolean privateOperation(String op, ACell input) {
 		if (op.startsWith("o/")) return true;
@@ -427,20 +447,39 @@ final class PrivateChats {
 		return switch (adapter) {
 			case "mcp-servers", "mcpservers" -> "call".equals(sub);
 			case "hitl" -> "list".equals(sub);
-			case "agent" -> Set.of("chat", "request", "message", "history", "sessionRead", "query", "context",
-				"summarise", "trigger", "fork").contains(sub);
+			case "agent" -> !SAFE_OPERATIONS.contains("agent/" + sub) || namesPrivatePath(input);
 			case "tau", "brightside" -> sub.equals("jobs") || sub.startsWith("ask-") || sub.endsWith("-run");
 			case "job" -> true;
 			// A write, append or delete reads nothing back; any other reads what its path names.
 			case "covia" -> !Set.of("write", "append", "delete").contains(sub) && privatePaths(input);
-			default -> false;
+			default -> !(SAFE_OPERATIONS.contains(adapter) || SAFE_OPERATIONS.contains(adapter + "/" + sub))
+				|| namesPrivatePath(input);
 		};
+	}
+
+	/**
+	 * Whether {@code input} names a path or a {@code ref} that is not public.
+	 * A ref may lead with the owner's DID ({@code <did>/dlfs/...}), which is
+	 * never public. Unlike {@link #privatePaths}, an input naming no path is
+	 * not counted.
+	 */
+	static boolean namesPrivatePath(ACell input) {
+		for (String k : new String[] { "path", "from", "paths", "source", "ref" }) {
+			ACell v = RT.getIn(input, k);
+			if (v == null) continue;
+			if (v instanceof AVector<?> vs) {
+				for (long i = 0; i < vs.count(); i++) if (!publicPath(str((ACell) vs.get(i)))) return true;
+			} else if (!publicPath(str(v))) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Whether an input names a path to read that is not public, or names none that can be told. */
 	static boolean privatePaths(ACell input) {
 		boolean named = false;
-		for (String k : new String[] { "path", "from", "paths", "source", "id", "job" }) {
+		for (String k : new String[] { "path", "from", "paths", "source", "ref", "id", "job" }) {
 			ACell v = RT.getIn(input, k);
 			if (v == null) continue;
 			named = true;

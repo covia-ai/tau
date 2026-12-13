@@ -30,6 +30,12 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Connections
 
+- A message captioned from its own `via` details (a Telegram or Discord message, a room post) now reads *says it came from …*, since the sender supplies them; a spoken message, an Inbox answer and a token the venue names still read *via* ([CONFIGURATION.md](docs/CONFIGURATION.md)).
+- Backups now include `trusted-sites.json`, and *Settings → General* offers *Delete backups…*: each snapshot still opens with the passphrase it was taken with ([SECURITY.md](docs/SECURITY.md#backups)).
+- A chat with a finished subgoal counts as private after a restart, since the venue keeps only the subgoal's result and not what it read ([SKILLS.md](docs/SKILLS.md#reading-the-web)).
+- An operation Tau has not decided on now makes a chat private unless it is on a short safe list, and a listed one still does when it names a private path or `ref`; listing agents, chats, schedules or secret names, or transcribing a recording, counted as nothing before ([SKILLS.md](docs/SKILLS.md#reading-the-web)).
+- Testing a site-based platform (Jira, Confluence, Zendesk, Shopify) sends only to the site bound at Connect, never to the site in its workspace record, which an agent can write (CONNECTIONS.md).
+- A browser sign-in moved out of an older install's secret store needs signing in again: Tau no longer refreshes or revokes at addresses an agent could have written there (CONNECTIONS.md, SECURITY.md).
 - **Settings → Connections**, with Platforms, MCP servers and Web reading
   tabs beside the Discord, Moltbook and Claude Code ones
   ([CONNECTIONS.md](docs/CONNECTIONS.md)).

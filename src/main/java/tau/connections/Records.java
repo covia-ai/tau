@@ -60,21 +60,20 @@ public final class Records {
 		owner.run("v/ops/covia/delete", Maps.of("path", p.recordPath())).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 	}
 
-	/** The site host in {@code record} (its baseUrl's, else its host), checked against the platform's suffix; null when there is none or it doesn't fit. */
-	public static String siteHost(Platform p, Record record) {
-		if (record == null || !p.siteBased()) return null;
-		// The address the skill sends to is the baseUrl, so that is what is tested.
-		String h = record.host();
-		if (record.baseUrl() != null) {
-			try {
-				java.net.URI u = java.net.URI.create(record.baseUrl());
-				if (!"https".equals(u.getScheme()) || u.getPort() != -1 || u.getRawUserInfo() != null) return null;
-				h = u.getHost();
-			} catch (IllegalArgumentException e) {
-				return null;
-			}
-		}
-		return p.allowsHost(h) ? h : null;
+	/**
+	 * The site a Test of {@code p} is sent to: only the address bound in the
+	 * assistant's {@code caps} for its secrets, which the owner's Connect set.
+	 * Never the site in the record here, which is workspace data an agent
+	 * can write. Null for a platform with no site, or when none is bound (the
+	 * Test then asks the owner to connect again).
+	 */
+	public static String testSite(Platform p, ACell caps) {
+		if (!p.siteBased() || caps == null) return null;
+		String origin = p.secretNames().stream().map(n -> Grants.boundOrigin(caps, n))
+			.filter(java.util.Objects::nonNull).findFirst().orElse(null);
+		if (origin == null) return null;
+		String bound = origin.replaceFirst("^https://", "").replaceFirst("/$", "");
+		return p.allowsHost(bound) ? bound : null;
 	}
 
 	private static String str(ACell cell, String key) {

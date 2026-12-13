@@ -158,7 +158,8 @@ redirects it went through, never text a page or a server sent back.
 - **Some sends are not listed.** What Tau itself sends (above) and a bot's
   replies are not in the records read. A subgoal's calls are read while it
   runs; once it finishes, the venue keeps them only in the agent's timeline,
-  which is not read yet.
+  which is not read yet. Meanwhile a chat with a finished subgoal counts as
+  private ([SKILLS.md](SKILLS.md#reading-the-web)).
 - **Some listed steps sent nothing.** A call that was stopped before sending,
   for example a Claude Code run for a project that does not exist, is still
   listed. A call refused by an agent's permissions, or a web call to this
