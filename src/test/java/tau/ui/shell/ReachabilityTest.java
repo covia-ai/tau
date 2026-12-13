@@ -120,9 +120,27 @@ class ReachabilityTest {
 		assertPalette("Model", "settings:model");
 		assertPalette("Discord", "integrations-discord");
 		assertPalette("Moltbook", "integrations-moltbook");
-		assertRuns("integrations-discord", "settings INTEGRATIONS");
+		assertRuns("integrations-discord", "connections discord");
+		assertRuns("integrations-moltbook", "connections moltbook");
 		assertRuns("schedule", "settings SCHEDULE");
 		assertInMenu("schedule", ShellCommands.FILE);
+	}
+
+	@Test
+	void connectionsAnswerToTheOldNameAndEachPlatform() {
+		assertPalette("Connections", "settings:integrations");
+		assertPalette("Integrations", "settings:integrations");
+		assertRuns("settings:integrations", "settings INTEGRATIONS");
+		assertPalette("Test connections", "test-connections");
+		assertRuns("test-connections", "testConnections");
+		for (tau.connections.Platform p : tau.connections.Catalogue.get().platforms()) {
+			if (p.route() == tau.connections.Platform.Route.SIGN_IN) {
+				assertNull(commands.get("connect:" + p.id()), p.id() + " has nothing to connect yet");
+				continue;
+			}
+			assertPalette("Connect " + p.name(), "connect:" + p.id());
+			assertRuns("connect:" + p.id(), "connectPlatform " + p.id());
+		}
 	}
 
 	@Test
@@ -296,6 +314,9 @@ class ReachabilityTest {
 	private final class Recorder implements ShellCommands.Actions {
 		@Override public void go(Destination d) { calls.add("go " + d); }
 		@Override public void settings(Page page) { calls.add("settings " + page); }
+		@Override public void connections(String tab) { calls.add("connections " + tab); }
+		@Override public void connectPlatform(String id) { calls.add("connectPlatform " + id); }
+		@Override public void testConnections() { calls.add("testConnections"); }
 		@Override public void openSettings() { calls.add("openSettings"); }
 		@Override public void newChat() { calls.add("newChat"); }
 		@Override public void newAgent() { calls.add("newAgent"); }

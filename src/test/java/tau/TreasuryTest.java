@@ -50,7 +50,7 @@ class TreasuryTest {
 		venue = shared.venue();
 		venue.treasury().addRail(rail);
 		asVenue = venue.engine().venueContext();
-		Gods.ensureAll(venue, "v/test/ops/taskllm");
+		Gods.ensureAll(venue, SharedVenue.GOD_LLM);
 	}
 
 	@Test

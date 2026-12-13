@@ -38,9 +38,6 @@ public final class ProfilePanel extends SettingsPage {
 
 		String revealPrimarySeed(char[] passphrase) throws Exception;
 
-		/** The passphrase remembered in plaintext on this computer, a fresh copy (null: none); the page wipes it. */
-		char[] rememberedPassphrase();
-
 		/** Switch to acting as the venue operator ({@code true}) or as the named user. */
 		void actAs(boolean operator);
 	}
@@ -60,13 +57,13 @@ public final class ProfilePanel extends SettingsPage {
 	private static final String MASK = "•".repeat(64);
 	private static final String NONE = "—";
 
-	private static final String SWITCH_HINT = "Who " + APP_NAME + " acts as: you, for everyday use, or the operator, who runs this Home/venue "
-		+ "(advanced): the venue's own agents (the gods: Odin, Thor, Njord, Eir and Hermod) and the venue's Inbox. Everything else is as yourself; "
-		+ APP_NAME + " starts as you on every launch.";
+	private static final String SWITCH_HINT = "Who " + APP_NAME + " acts as. Choose yourself for everyday use. Choose the operator only to look after "
+		+ "your Home itself: its built-in agents (Odin, Thor, Njord, Eir and Hermod) and its Inbox. "
+		+ APP_NAME + " starts as you every time.";
 	private static final String NAME_HINT = "What " + APP_NAME + " and other people call you. Changing it does not change "
 		+ "your identity.";
-	private static final String OPERATOR_NAME_HINT = "What " + APP_NAME + " calls the venue operator: a label only; the "
-		+ "operator is the identity that runs this Home/venue.";
+	private static final String OPERATOR_NAME_HINT = "What " + APP_NAME + " calls the operator, the identity that runs your Home. "
+		+ "Changing it only changes the label.";
 	private static final String USER_DID_HINT = "Your Covia user DID: the stable identity peers use for you. Your home "
 		+ "venue controls it; changing your name does not change it.";
 	private static final String OPERATOR_DID_HINT = "The venue's own DID: the identity the operator acts under.";
@@ -75,6 +72,9 @@ public final class ProfilePanel extends SettingsPage {
 	private static final String SEED_HINT = "The primary seed is the master secret for your venue identity: anyone "
 		+ "who has it can act as you and decrypt a copied vault. Reveal it only for recovery or advanced tools, and "
 		+ "never share it. Your recovery phrase reproduces the same seed.";
+
+	static final String SEED_WARNING = "Anyone with this seed can act as you and open a copy of your vault. "
+		+ "Enter your passphrase to show it.";
 
 	private final Host host;
 	private final JTextField nameField = new JTextField(18);
@@ -86,9 +86,9 @@ public final class ProfilePanel extends SettingsPage {
 	private final ConvexIdenticon venueDidIcon = new ConvexIdenticon();
 	private final ConvexIdenticon publicKeyIcon = new ConvexIdenticon();
 	private final ConvexIdenticon seedIcon = new ConvexIdenticon();
-	private final EyeButton reveal = new EyeButton("Reveal the primary seed (behind your passphrase)",
+	private final EyeButton reveal = new EyeButton("Show the primary seed (asks for your passphrase)",
 		"Hide the primary seed", 16);
-	private final JButton copySeed = Buttons.copy("the primary seed", () -> this.seedHex);
+	private final JButton copySeed = Buttons.copySecret("the primary seed", () -> this.seedHex);
 	/** Switch user: the named user (everyday) or the venue operator (advanced). */
 	private final JComboBox<Principal> principal = new JComboBox<>();
 	private HintLabel nameLabel;
@@ -235,18 +235,14 @@ public final class ProfilePanel extends SettingsPage {
 		}
 		if (!seedAvailable) return;
 
-		// A passphrase remembered in plaintext on this computer passes the gate
-		// unasked: anyone who can read the file already has it.
-		char[] remembered = host.rememberedPassphrase();
-		char[] typed = null;
-		if (remembered == null) {
-			JPasswordField passphrase = new JPasswordField(24);
-			if (!Dialogs.confirmDanger(this, "Enter your " + APP_NAME + " passphrase to reveal the primary seed", passphrase)) return;
-			typed = passphrase.getPassword();
-			passphrase.setText("");
-			if (typed.length == 0) return;
-		}
-		char[] entered = (remembered != null) ? remembered : typed;
+		// Always typed, even when the passphrase is remembered on this computer:
+		// the seed is the master secret, so showing it takes a deliberate step
+		// by someone who knows the passphrase, not one click at an open window.
+		JPasswordField passphrase = new JPasswordField(24);
+		if (!Dialogs.confirmDanger(this, "Show your primary seed", new Object[] { SEED_WARNING, passphrase })) return;
+		char[] entered = passphrase.getPassword();
+		passphrase.setText("");
+		if (entered.length == 0) return;
 		long version = identityVersion;
 
 		reveal.setEnabled(false);
@@ -273,7 +269,7 @@ public final class ProfilePanel extends SettingsPage {
 					showEye(true);
 					seedV.setText(seedHex);
 					copySeed.setEnabled(true);
-					setNote("Primary seed revealed for this session only.", false);
+					setNote("Primary seed shown. If you copy it, it is cleared from the clipboard after " + tau.ui.components.Clipboard.SECRET_SECONDS + " seconds.", false);
 				} catch (Exception e) {
 					hidePrimarySeed();
 					setNote("That passphrase isn't the one for this identity.", true);

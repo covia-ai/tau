@@ -5,6 +5,7 @@ import static tau.Tau.APP_NAME;
 import java.util.List;
 import java.util.function.Consumer;
 
+import javax.swing.ButtonGroup;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -12,10 +13,13 @@ import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
+import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 
+import tau.ConnectTool;
 import tau.TokenPreset;
 import tau.Tokens;
 import tau.ui.binding.Watcher;
@@ -23,7 +27,6 @@ import tau.ui.components.Buttons;
 import tau.ui.components.Clipboard;
 import tau.ui.components.Dialogs;
 import tau.ui.components.EyeButton;
-import tau.ui.components.Fields;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
 import tau.ui.components.SelectableText;
@@ -31,8 +34,6 @@ import tau.ui.components.Styles;
 import tau.ui.components.TextArea;
 import tau.ui.components.Theme;
 import tau.ui.components.Times;
-import tau.ui.components.Toast;
-import tau.ui.components.Tone;
 import convex.core.data.ACell;
 import convex.core.data.AVector;
 import convex.core.data.Strings;
@@ -42,20 +43,22 @@ import convex.lattice.ALatticeComponent;
 import net.miginfocom.swing.MigLayout;
 
 /**
- * The <b>Access</b> settings page: every way another program reaches this
- * venue, each saying how it appears there. Its list is the owner's named
- * tokens ({@link Tokens}), followed live from the venue's token store, each
- * with its key (behind the passphrase, as a secret is), a new key and revoke.
- * <b>New access</b> starts with the kind: a named token for a tool, whose turns
- * name the token; a login as the owner, whose turns are the owner's; or a
- * login as the venue operator. A named token's key is kept by the venue and
- * shown again from the list; a login is shown once and kept nowhere. Below,
- * the login for local tools that {@link tau.ToolToken} keeps fresh.
+ * The <b>Access</b> settings page: every tool that reaches this venue with a
+ * named token ({@link Tokens}), listed first and followed live from the
+ * venue's token store, each with its key (behind the passphrase, as a secret
+ * is), a new key and revoke, and their reach folded beneath. The page's one
+ * action, <b>Connect a tool…</b>, asks for the tool, its access, its lifetime
+ * and its name, makes the named token, and shows the settings to paste with a
+ * connection test. Custom tools and permissions are one of its access
+ * choices. Logins (as the owner or as the venue operator), the Unrestricted
+ * preset, keys that last until revoked, and the logins kept for local tools
+ * ({@link tau.ToolToken}) are behind <b>Show advanced options…</b>, with its
+ * warning and confirmation. A key or login just made shows on a card at the
+ * top of the page until dismissed; a login is kept nowhere.
  */
 @SuppressWarnings("serial")
 public final class AccessPanel extends SettingsPage {
 
-	/** One of the owner's tokens, as the list shows it; {@code unrestricted} when it can do all the owner can. */
 	/** A named token as listed; {@code expires} is in milliseconds since the epoch, or null for until revoked. */
 	public record Row(String name, String scope, long created, String madeBy, boolean unrestricted, Long expires) {
 		/** Whether it has stopped working by {@code now}, as the venue judges a key ({@code expires} is when it stops). */
@@ -67,6 +70,11 @@ public final class AccessPanel extends SettingsPage {
 		public Long lifetime() {
 			Long seconds = Tokens.lifetimeSeconds(expires, created);
 			return (seconds == null) ? null : seconds * 1000;
+		}
+
+		/** Whether the owner made it, so can give it a new key: a token an agent made is the agent's to renew. */
+		public boolean madeByOwner() {
+			return "you".equals(madeBy);
 		}
 	}
 
@@ -139,37 +147,14 @@ public final class AccessPanel extends SettingsPage {
 		}
 
 		/** Whether {@code key} works at the MCP endpoint, as a client would find. */
-		default tau.ConnectTool.Test testConnection(String key) {
+		default ConnectTool.Test testConnection(String key) {
 			String url = mcpUrl();
-			return (url == null) ? new tau.ConnectTool.Test(tau.ConnectTool.Outcome.NOT_RUNNING, 0)
-				: tau.ConnectTool.test(url, key);
+			return (url == null) ? new ConnectTool.Test(ConnectTool.Outcome.NOT_RUNNING, 0)
+				: ConnectTool.test(url, key);
 		}
 	}
 
-	/** A kind of access, with how it appears to the venue. */
-	private enum Kind {
-		TOKEN("Named token for a tool (MCP)", "A key for one tool, with the tools and access you choose. "
-			+ "Its turns show as the token's name, so you can tell them apart. It stops working when it expires, or when you revoke it."),
-		LOGIN("Login as you", "A login that appears as you, with everything you can do. "
-			+ "Shown once and kept nowhere; it stops working when it expires."),
-		OPERATOR("Venue operator login (advanced)", "A login as the operator, the identity that runs this Home/venue, for administration only. "
-			+ "Shown once and kept nowhere; it stops working when it expires.");
-
-		final String label;
-		final String hint;
-
-		Kind(String label, String hint) {
-			this.label = label;
-			this.hint = hint;
-		}
-
-		@Override
-		public String toString() {
-			return label;
-		}
-	}
-
-	/** A lifetime choice; {@code seconds} is null for until revoked, which only named tokens offer. */
+	/** A lifetime choice; {@code seconds} is null for until revoked, which only the advanced options offer. */
 	private record Exp(String label, Long seconds) {
 		@Override
 		public String toString() {
@@ -177,12 +162,20 @@ public final class AccessPanel extends SettingsPage {
 		}
 	}
 
-	/** The scope picker's entries: the presets, then custom. */
+	/** The access picker's last entry: write the tools and permissions. */
 	private static final String CUSTOM = "Custom…";
 	private static final String MASK = "••••••••••••";
+	/** A token's name, as the venue accepts it. */
+	private static final String NAME_PATTERN = "[a-z0-9-]{1,64}";
+	/** The tools the Tool list offers by name; any other MCP client is one of the two generic entries. */
+	private static final ConnectTool.Client[] TOOLS = { ConnectTool.Client.CLAUDE_CODE,
+		ConnectTool.Client.CLAUDE_DESKTOP, ConnectTool.Client.OTHER_HTTP, ConnectTool.Client.OTHER_STDIO };
+	private static final String JSON_FORMAT = "JSON (most clients)";
+	private static final String TOML_FORMAT = "TOML (clients set up in a .toml file)";
+	private static final Exp UNTIL_REVOKED = new Exp("Until revoked", null);
 
 	private final Host host;
-	/** What the named tokens reach, above their list. */
+	/** What the named tokens reach, below their list. */
 	private final tau.ui.orbit.ReachMap reachMap = new tau.ui.orbit.ReachMap();
 	/** The quiet row that shows or hides the map: closed until opened, and remembered. */
 	private final tau.ui.components.Reveal reach = new tau.ui.components.Reveal("reach", reachMap);
@@ -192,47 +185,57 @@ public final class AccessPanel extends SettingsPage {
 	private final java.util.Map<String, JLabel> rowLabels = new java.util.HashMap<>();
 	private final JPanel tokenList = new JPanel(new MigLayout(
 		"insets 0, fillx, wrap 6, gapy 4", "[grow 25,fill]12[grow 75,fill]8[]2[]6[]4[]", ""));
-	private final JComboBox<Kind> kind = new JComboBox<>(Kind.values());
-	private final JLabel kindHint = Labels.allowHtml(Labels.small(" ")); // wraps its escaped hint
-	private final JTextField name = new JTextField(16);
-	private final JComboBox<Object> preset = new JComboBox<>();
-	private final JLabel presetHint = Labels.allowHtml(Labels.small(" ")); // wraps its escaped hint
+
+	// What was just made: a card at the top until dismissed
+	private final tau.ui.components.Card made = new tau.ui.components.Card();
+	private final JLabel madeTitle = Labels.allowHtml(Labels.text(" "));
+	private final SelectableText madeWhere = SelectableText.description(" ").small();
+	private final TextArea madeText = new TextArea(5, 34);
+	private final JButton madeCopy = Buttons.small("Copy");
+	private final JButton madeTest = Buttons.small("Test connection");
+	private final JLabel madeResult = Labels.small(" ");
+	private final JButton madeDone = Buttons.small("Done");
+	/** The key the card's connection test uses: the token just made, or null when the card shows a login. */
+	private String madeKey;
+
+	// Connect a tool: the dialog's form
+	private final JPanel connectForm = new JPanel(new MigLayout("insets 0, wrap 2, fillx, hidemode 3, gapy 6",
+		"[]12[grow,fill]", ""));
+	private final JComboBox<ConnectTool.Client> client = new JComboBox<>(TOOLS);
+	private final JComboBox<String> format = new JComboBox<>(new String[] { JSON_FORMAT, TOML_FORMAT });
+	private final JLabel formatLabel = Labels.text("Format");
+	private final JLabel clientHint = Labels.allowHtml(Labels.small(" "));
+	private final JComboBox<Object> connectPreset = new JComboBox<>();
+	private final JLabel connectPresetHint = Labels.allowHtml(Labels.small(" "));
 	private final TextArea tools = new TextArea(4, 34).placeholder("One operation per line, such as v/ops/covia/read");
 	private final TextArea caps = new TextArea(4, 34).placeholder("A list of permissions, each {\"with\": a path, \"can\": an ability}");
-	private final JComboBox<Exp> expiry = new JComboBox<>();
-	/** A named token's lifetime; seconds null means until revoked. */
-	private final JComboBox<Exp> tokenExpiry = new JComboBox<>();
-	private final TextArea issued = new TextArea(3, 34).placeholder("The new key or login appears here");
-	private final JButton copy = Buttons.small("Copy");
-	private final JCheckBox keepToolToken = new JCheckBox("Keep a login as you for local tools");
-	private final JCheckBox keepOperatorToken = new JCheckBox("Keep a venue operator login for local tools");
-	// Connect a tool
-	private final JComboBox<tau.ConnectTool.Client> client = new JComboBox<>(tau.ConnectTool.Client.values());
-	private final JComboBox<TokenPreset> connectPreset = new JComboBox<>(TokenPreset.scoped().toArray(TokenPreset[]::new));
-	private final JLabel connectPresetHint = Labels.allowHtml(Labels.small(" "));
+	private final JLabel toolsLabel = Labels.text("Tools");
+	private final JLabel capsLabel = Labels.text("Permissions");
+	private JScrollPane toolsScroll;
+	private JScrollPane capsScroll;
 	private final JComboBox<Exp> connectExpiry = new JComboBox<>();
-	private final JButton connect = Buttons.primary("Make a token and its settings");
-	private final JLabel connectWhere = Labels.small(" ");
-	private final TextArea connectConfig = new TextArea(7, 34).placeholder("The settings for the tool appear here");
-	private final JButton connectCopy = Buttons.small("Copy settings");
-	private final JButton connectTest = Buttons.small("Test connection");
-	private final JLabel connectResult = Labels.small(" ");
-	private String connectKey;
-	private Rows connectOutput;
+	private final JTextField connectName = new JTextField(16);
+	private final JLabel nameCheck = Labels.small(" ");
+	/** Whether the owner typed a name, so choosing another tool leaves it alone. */
+	private boolean nameTyped;
+	/** Set while the page itself fills the name, so that doesn't count as typing. */
+	private boolean fillingName;
+
 	// Advanced
 	private boolean advanced;
 	private Rows advancedRows;
 	private final JButton showAdvanced = Buttons.plain("Show advanced options…");
+	private final JButton makeLogin = Buttons.plain("Make a login…");
+	private final JCheckBox keepToolToken = new JCheckBox("Keep a login as you for local tools");
+	private final JCheckBox keepOperatorToken = new JCheckBox("Keep a venue operator login for local tools");
 	/** The names of the tokens listed now, so a new token's name doesn't clash. */
 	private java.util.Set<String> listed = java.util.Set.of();
-	/** The form's parts for each kind, shown and hidden as one. */
-	private Rows tokenRows, customRows, loginRows;
 	private Watcher.Watch<?> watch;
 	/** Bumped on every rebuild of the list, so a slow reveal never lands on replaced rows. */
 	private long version;
 
 	public AccessPanel(Host host) {
-		super("Create");
+		super("Connect a tool…");
 		this.host = host;
 		build();
 		if (host.keepingToolToken() || host.keepingOperatorToken()) showAdvanced(); // a choice made already stays in view
@@ -243,9 +246,11 @@ public final class AccessPanel extends SettingsPage {
 	}
 
 	private void build() {
-		buildConnect();
+		buildMade();
+
 		tokenList.setOpaque(false);
-		group("Named tokens");
+		group("Connected tools");
+		addSpan(tokenList);
 		reachMap.onSelect(this::markRow);
 		reach.setToolTipText("What each named token's tools may reach");
 		reach.remembered(host.memory(), "access.reach");
@@ -253,68 +258,13 @@ public final class AccessPanel extends SettingsPage {
 		reachSection.add(reach.body());
 		reachSection.setVisible(false);
 		addSpan(reachSection);
-		addSpan(tokenList);
-
-		group("New access");
-		kind.setModel(new DefaultComboBoxModel<>(new Kind[] { Kind.TOKEN }));
-		kind.addActionListener(e -> showKind());
-		addField("Kind", kind);
-		addSpan(kindHint);
-
-		preset.addActionListener(e -> showPreset());
-		tokenRows = rows(() -> {
-			addField("Name", "Lower-case letters, digits, and hyphens, such as claude-code: the name its turns show", name);
-			addField("Access", "What the token's tools are, and what they may reach", preset);
-			addSpan(presetHint);
-			addField("Expires in", "How long the token works; a new key starts it again, and revoking ends it sooner", tokenExpiry);
-		});
-		JScrollPane toolsScroll = new JScrollPane(tools);
-		JScrollPane capsScroll = new JScrollPane(caps);
-		customRows = rows(() -> {
-			addFieldTop("Tools", toolsScroll);
-			addFieldTop("Permissions", capsScroll);
-		});
-		Styles.classes(tools, Styles.MONOSPACED);
-		Styles.classes(caps, Styles.MONOSPACED);
-
-		expiry.setModel(new DefaultComboBoxModel<>(new Exp[] {
-			new Exp("5 minutes", 300L),
-			new Exp("1 hour", 3600L),
-			new Exp("1 day", 86_400L),
-			new Exp("30 days", 2_592_000L),
-		}));
-		expiry.setSelectedIndex(1);
-		tokenExpiry.setModel(new DefaultComboBoxModel<>(new Exp[] {
-			new Exp("1 day", 86_400L),
-			new Exp("7 days", 604_800L),
-			new Exp("30 days", Tokens.DEFAULT_LIFETIME_SECONDS),
-			new Exp("90 days", 7_776_000L),
-			new Exp("Until revoked", null),
-		}));
-		tokenExpiry.setSelectedIndex(2);
-		loginRows = rows(() -> addField("Expires in", "How long the login stays valid", expiry));
-
-		issued.setEditable(false);
-		issued.setLineWrap(true);
-		Styles.classes(issued, Styles.MONOSPACED);
-		JScrollPane issuedScroll = new JScrollPane(issued);
-		addSpan(issuedScroll, "h 72!, gaptop 6");
-		JPanel issuedRow = new JPanel(new MigLayout("insets 0", "[]8[]", ""));
-		issuedRow.setOpaque(false);
-		issuedRow.add(copy);
-		issuedRow.add(primary);
-		addSpanLeft(issuedRow);
-		copy.setEnabled(false);
-		copy.setToolTipText("Copy it to the clipboard");
-		copy.addActionListener(e -> Clipboard.copy(issued.getText(), copy));
-		primary.setToolTipText("Create the access chosen above");
-		onPrimary(this::onCreate);
 
 		group("Advanced");
 		JLabel advancedWarning = Labels.allowHtml(new JLabel());
 		warn(advancedWarning, "Anyone holding one of these acts as you in all but name");
-		advancedWarning.setText("<html>" + Labels.escape("Logins as you or as the venue, and the Unrestricted preset, "
-			+ "can do everything you can. Give a tool a named token above instead whenever it will do.") + "</html>");
+		advancedWarning.setText("<html>" + Labels.escape("Logins as you or as the venue, the Unrestricted preset, "
+			+ "and keys that last until revoked. A login or Unrestricted can do everything you can: "
+			+ "connect a tool with a named token instead whenever it will do.") + "</html>");
 		addSpan(advancedWarning);
 		showAdvanced.addActionListener(e -> {
 			if (Dialogs.confirmDanger(this, "Show advanced options",
@@ -323,14 +273,46 @@ public final class AccessPanel extends SettingsPage {
 		});
 		addSpanLeft(showAdvanced);
 		endGroup();
-		advancedRows = section(this::buildLocalTools);
+		advancedRows = section(this::buildAdvanced);
 		advancedRows.setVisible(false);
 
-		fillPresets();
-		showKind();
+		buildConnectForm();
+		primary.setToolTipText("Make a named token for a tool, with only the access you choose, and get its settings");
+		onPrimary(this::openConnect);
 	}
 
-	private void buildLocalTools() {
+	/** The card for what was just made: its key or login, copy, and for a tool its connection test. */
+	private void buildMade() {
+		made.setLayout(new MigLayout("insets 12 16 12 16, fillx, wrap 1, gapy 8", "[grow,fill]", ""));
+		made.add(madeTitle, "wmin 0");
+		made.add(madeWhere, "growx, wmin 0, w 10::");
+		madeText.setEditable(false);
+		madeText.setLineWrap(true);
+		Styles.classes(madeText, Styles.MONOSPACED);
+		made.add(new JScrollPane(madeText), "h 130!, wmin 0");
+		JPanel buttons = new JPanel(new MigLayout("insets 0, hidemode 3", "[]8[]12[grow,fill]12[]", ""));
+		buttons.setOpaque(false);
+		buttons.add(madeCopy);
+		buttons.add(madeTest);
+		buttons.add(madeResult, "wmin 0");
+		buttons.add(madeDone);
+		made.add(buttons, "growx");
+		madeCopy.setToolTipText("Copy it; the clipboard is cleared after " + Clipboard.SECRET_SECONDS + " seconds");
+		madeCopy.addActionListener(e -> Clipboard.copySecret(madeText.getText(), madeCopy));
+		madeTest.addActionListener(e -> onTestConnection());
+		madeDone.setToolTipText("Hide it from this page");
+		madeDone.addActionListener(e -> clearMade());
+		made.setVisible(false);
+		// Hidden, it takes no room at the top of the page.
+		addSpan(made, "hidemode 3, wmax 720, gapbottom 20");
+	}
+
+	private void buildAdvanced() {
+		group("Logins");
+		addField("Login", "A login as you, or as the venue operator, for a tool that needs everything you can do. "
+			+ "Shown once and kept nowhere; it stops working when it expires.", makeLogin);
+		makeLogin.addActionListener(e -> openLogin());
+		endGroup();
 		keepToolToken.setOpaque(false);
 		keepToolToken.setToolTipText("Renewed every hour while " + APP_NAME + " runs, and removed when it quits");
 		group("Local tools");
@@ -349,17 +331,18 @@ public final class AccessPanel extends SettingsPage {
 		endGroup();
 	}
 
-	/** Reveals the advanced kinds, the Unrestricted preset, and the local-tool logins, after the warning. */
+	/** Reveals logins, the Unrestricted preset, keys until revoked, and the local-tool logins, after the warning. */
 	void showAdvanced() {
 		if (advanced) return;
 		advanced = true;
-		kind.setModel(new DefaultComboBoxModel<>(Kind.values()));
-		Object chosen = preset.getSelectedItem();
+		Object chosen = connectPreset.getSelectedItem();
 		fillPresets();
-		if (chosen != null) preset.setSelectedItem(chosen);
+		if (chosen != null) connectPreset.setSelectedItem(chosen);
+		fillExpiries();
 		showAdvanced.setVisible(false);
 		advancedRows.setVisible(true);
-		showKind();
+		revalidate();
+		repaint();
 	}
 
 	/** Whether the advanced options show, for tests. */
@@ -367,173 +350,103 @@ public final class AccessPanel extends SettingsPage {
 		return advanced;
 	}
 
-	/** The kinds of access and the presets offered now, by their constants' names, for tests. */
+	/**
+	 * What the page offers now, for tests: each access preset Connect offers,
+	 * by its constant's name, then LOGIN and OPERATOR while logins can be made.
+	 */
 	java.util.List<String> offered() {
 		java.util.List<String> out = new java.util.ArrayList<>();
-		for (int i = 0; i < kind.getItemCount(); i++) out.add(kind.getItemAt(i).name());
-		for (int i = 0; i < preset.getItemCount(); i++) {
-			if (preset.getItemAt(i) instanceof TokenPreset p) out.add(p.name());
+		for (int i = 0; i < connectPreset.getItemCount(); i++) {
+			if (connectPreset.getItemAt(i) instanceof TokenPreset p) out.add(p.name());
 		}
+		if (advanced) out.addAll(List.of("LOGIN", "OPERATOR"));
 		return out;
+	}
+
+	/** Whether Connect offers keys that last until revoked, for tests. */
+	boolean offersUntilRevoked() {
+		for (int i = 0; i < connectExpiry.getItemCount(); i++) {
+			if (connectExpiry.getItemAt(i).seconds() == null) return true;
+		}
+		return false;
 	}
 
 	// ------------------------------------------------------------------
 	// Connect a tool
 	// ------------------------------------------------------------------
 
-	private void buildConnect() {
-		group("Connect a tool");
-		addSpan(Labels.allowHtml(Labels.small("<html>" + Labels.escape("Pick the tool. " + APP_NAME + " makes it a "
-			+ "named token with only the access you choose, and gives you its settings to paste.") + "</html>")));
-		addField("Tool", client);
-		connectPreset.setSelectedItem(tau.ConnectTool.DEFAULT_PRESET);
+	private void buildConnectForm() {
+		connectForm.add(Labels.text("Tool"));
+		connectForm.add(client, "wmax 400");
+		connectForm.add(new JLabel());
+		connectForm.add(clientHint, "wmin 0, wmax 400");
+		connectForm.add(formatLabel);
+		connectForm.add(format, "wmax 400");
+		client.addActionListener(e -> showClient());
+		format.addActionListener(e -> showClient());
+
+		connectForm.add(Labels.text("Access"));
+		connectForm.add(connectPreset, "wmax 400");
+		connectForm.add(new JLabel());
+		connectForm.add(connectPresetHint, "wmin 0, wmax 400");
 		connectPreset.addActionListener(e -> showConnectPreset());
-		addField("Access", "What the token's tools are, and what they may reach", connectPreset);
-		addSpan(connectPresetHint);
-		connectExpiry.setModel(new DefaultComboBoxModel<>(new Exp[] {
-			new Exp("1 day", 86_400L),
-			new Exp("7 days", 604_800L),
-			new Exp("30 days", Tokens.DEFAULT_LIFETIME_SECONDS),
-			new Exp("90 days", 7_776_000L),
-		}));
-		connectExpiry.setSelectedIndex(2);
-		addField("Expires in", "How long the token works before you make a new one; revoking ends it sooner", connectExpiry);
-		connect.addActionListener(e -> onConnect());
-		addSpanLeft(connect);
-		connectConfig.setEditable(false);
-		connectConfig.setLineWrap(true);
-		Styles.classes(connectConfig, Styles.MONOSPACED);
-		connectCopy.addActionListener(e -> Clipboard.copy(connectConfig.getText(), connectCopy));
-		connectTest.addActionListener(e -> onTestConnection());
-		connectOutput = rows(() -> {
-			addSpan(connectWhere);
-			addSpan(new JScrollPane(connectConfig), "h 150!");
-			JPanel buttons = new JPanel(new MigLayout("insets 0", "[]8[]12[grow,fill]", ""));
-			buttons.setOpaque(false);
-			buttons.add(connectCopy);
-			buttons.add(connectTest);
-			buttons.add(connectResult, "wmin 0");
-			addSpan(buttons);
+		toolsScroll = new JScrollPane(tools);
+		capsScroll = new JScrollPane(caps);
+		Styles.classes(tools, Styles.MONOSPACED);
+		Styles.classes(caps, Styles.MONOSPACED);
+		connectForm.add(toolsLabel, "aligny top, gaptop 3");
+		connectForm.add(toolsScroll, "wmin 0, wmax 400");
+		connectForm.add(capsLabel, "aligny top, gaptop 3");
+		connectForm.add(capsScroll, "wmin 0, wmax 400");
+
+		connectForm.add(Labels.text("Expires in"));
+		connectForm.add(connectExpiry, "wmax 400");
+		fillExpiries();
+
+		connectForm.add(Labels.text("Name"));
+		connectForm.add(connectName, "wmax 400");
+		connectForm.add(new JLabel());
+		connectForm.add(nameCheck, "wmin 0, wmax 400");
+		connectName.setToolTipText("Lower-case letters, digits and hyphens. What the tool does is shown under this name.");
+		connectName.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+			public void insertUpdate(javax.swing.event.DocumentEvent e) { typed(); }
+			public void removeUpdate(javax.swing.event.DocumentEvent e) { typed(); }
+			public void changedUpdate(javax.swing.event.DocumentEvent e) { typed(); }
 		});
-		connectOutput.setVisible(false);
+
+		fillPresets();
+		connectPreset.setSelectedItem(ConnectTool.DEFAULT_PRESET);
+		showClient();
 		showConnectPreset();
 	}
 
-	private void showConnectPreset() {
-		TokenPreset p = (TokenPreset) connectPreset.getSelectedItem();
-		if (p == null) return;
-		String words = p.description() + (p.asksTheAssistant() ? ". " + TokenPreset.RUNS_COMMANDS : ".");
-		connectPresetHint.setText("<html>" + Labels.escape(words) + "</html>");
-		Styles.classes(connectPresetHint, Styles.SMALL, Styles.MUTED);
-		connectPresetHint.setIcon(null);
-		if (p.asksTheAssistant()) warn(connectPresetHint, TokenPreset.RUNS_COMMANDS);
+	private void typed() {
+		if (!fillingName) nameTyped = true;
+		checkName();
 	}
 
-	/** A name for {@code c}'s token that no listed token has: its own, then -2, -3… */
-	String connectName(tau.ConnectTool.Client c) {
-		String base = c.tokenName;
-		if (!listed.contains(base)) return base;
-		for (int i = 2;; i++) if (!listed.contains(base + "-" + i)) return base + "-" + i;
+	/** Says under the name whether it will do: the venue's pattern, and no clash with a token listed. */
+	private void checkName() {
+		String problem = nameProblem(connectName.getText().trim());
+		nameCheck.setIcon(null);
+		nameCheck.setText(problem == null ? "What the tool does is shown under this name." : problem);
+		Styles.classes(nameCheck, Styles.SMALL, problem == null ? Styles.MUTED : Styles.ERROR);
 	}
 
-	/** Chooses a tool to connect, for tests and screenshots. */
-	void chooseClient(tau.ConnectTool.Client c) {
-		client.setSelectedItem(c);
-	}
-
-	private void onConnect() {
-		tau.ConnectTool.Client c = (tau.ConnectTool.Client) client.getSelectedItem();
-		TokenPreset p = (TokenPreset) connectPreset.getSelectedItem();
-		Exp lifetime = (Exp) connectExpiry.getSelectedItem();
-		String url = host.mcpUrl();
-		if (url == null) {
-			setNote("Couldn't make a token: the venue isn't ready. Nothing was made; try again in a moment.", true);
-			return;
-		}
-		String tokenName = connectName(c);
-		Tokens.Scope scope = p.scope(host.chatAgentId());
-		connect.setEnabled(false);
-		new SwingWorker<String, Void>() {
-			@Override
-			protected String doInBackground() throws Exception {
-				return host.createToken(tokenName, scope, lifetime.seconds());
-			}
-
-			@Override
-			protected void done() {
-				connect.setEnabled(true);
-				try {
-					showConnected(c, tokenName, url, get());
-				} catch (java.util.concurrent.ExecutionException e) {
-					problem(null, e);
-				} catch (InterruptedException e) {
-					Thread.currentThread().interrupt();
-				}
-				reload();
-			}
-		}.execute();
-	}
-
-	/** Shows {@code c}'s settings for the token just made. */
-	void showConnected(tau.ConnectTool.Client c, String tokenName, String url, String key) {
-		connectKey = key;
-		connectConfig.setText(tau.ConnectTool.config(c, url, key, tau.ConnectTool.javaPath(), tau.ConnectTool.jarPath()));
-		connectConfig.setCaretPosition(0);
-		connectWhere.setText(c.where + ". Its turns show as " + tokenName + ".");
-		connectResult.setText(" ");
-		connectOutput.setVisible(true);
-		setNote("Made " + tokenName + ". The settings carry its key: keep them out of shared files.", false);
-		revalidate();
-		repaint();
-	}
-
-	/** Connects the chosen tool as the button does: for tests and screenshots. */
-	void connectNow() {
-		onConnect();
-	}
-
-	/** Tests the connection as the button does: for screenshots. */
-	void testNow() {
-		onTestConnection();
-	}
-
-	/** The settings shown for the last tool connected, for tests. */
-	String connectSettings() {
-		return connectConfig.getText();
-	}
-
-	private void onTestConnection() {
-		String key = connectKey;
-		if (key == null) return;
-		connectTest.setEnabled(false);
-		connectResult.setText("Testing…");
-		new SwingWorker<tau.ConnectTool.Test, Void>() {
-			@Override
-			protected tau.ConnectTool.Test doInBackground() {
-				return host.testConnection(key);
-			}
-
-			@Override
-			protected void done() {
-				connectTest.setEnabled(true);
-				try {
-					tau.ConnectTool.Test t = get();
-					connectResult.setText(t.words());
-					Styles.classes(connectResult, Styles.SMALL,
-						t.outcome() == tau.ConnectTool.Outcome.WORKS ? Styles.SUCCESS : Styles.ERROR);
-				} catch (Exception e) {
-					connectResult.setText(tau.ui.Problems.describe(e).line());
-				}
-			}
-		}.execute();
+	/** Why {@code name} won't do as a new token's name, or null when it will. */
+	String nameProblem(String name) {
+		if (name.isEmpty()) return "Give it a name, such as claude-code.";
+		if (!name.matches(NAME_PATTERN)) return "Lower-case letters, digits and hyphens only, up to 64.";
+		if (listed.contains(name)) return "A token already has this name: choose another, or revoke that one first.";
+		return null;
 	}
 
 	private void fillPresets() {
 		DefaultComboBoxModel<Object> model = new DefaultComboBoxModel<>();
 		for (TokenPreset p : advanced ? java.util.List.of(TokenPreset.values()) : TokenPreset.scoped()) model.addElement(p);
 		model.addElement(CUSTOM);
-		preset.setModel(model);
-		preset.setRenderer(new javax.swing.DefaultListCellRenderer() {
+		connectPreset.setModel(model);
+		connectPreset.setRenderer(new javax.swing.DefaultListCellRenderer() {
 			@Override
 			public java.awt.Component getListCellRendererComponent(javax.swing.JList<?> list, Object value, int index,
 					boolean selected, boolean focused) {
@@ -542,7 +455,333 @@ public final class AccessPanel extends SettingsPage {
 				return this;
 			}
 		});
-		preset.setSelectedIndex(0);
+		connectPreset.setSelectedIndex(0);
+	}
+
+	private void fillExpiries() {
+		Exp chosen = (Exp) connectExpiry.getSelectedItem();
+		DefaultComboBoxModel<Exp> model = new DefaultComboBoxModel<>(new Exp[] {
+			new Exp("1 day", 86_400L),
+			new Exp("7 days", 604_800L),
+			new Exp("30 days", Tokens.DEFAULT_LIFETIME_SECONDS),
+			new Exp("90 days", 7_776_000L),
+		});
+		if (advanced) model.addElement(UNTIL_REVOKED);
+		connectExpiry.setModel(model);
+		connectExpiry.setSelectedIndex(2);
+		if (chosen != null) {
+			for (int i = 0; i < model.getSize(); i++) {
+				if (model.getElementAt(i).label().equals(chosen.label())) connectExpiry.setSelectedIndex(i);
+			}
+		}
+	}
+
+	/** The client whose settings to write: a generic HTTP client in TOML writes them as Codex reads them. */
+	ConnectTool.Client chosenClient() {
+		ConnectTool.Client c = (ConnectTool.Client) client.getSelectedItem();
+		return (c == ConnectTool.Client.OTHER_HTTP && TOML_FORMAT.equals(format.getSelectedItem()))
+			? ConnectTool.Client.CODEX : c;
+	}
+
+	/** Where {@code c}'s settings go, in words that name no tool the list doesn't name. */
+	private static String where(ConnectTool.Client c) {
+		return switch (c) {
+			case CODEX -> "Add this to the client's TOML settings file, then restart it";
+			case CURSOR -> ConnectTool.Client.OTHER_HTTP.where;
+			default -> c.where;
+		};
+	}
+
+	/** The name a tool's token starts with: the generic clients share one. */
+	private static String baseName(ConnectTool.Client c) {
+		return switch (c) {
+			case CODEX, CURSOR -> ConnectTool.Client.OTHER_HTTP.tokenName;
+			default -> c.tokenName;
+		};
+	}
+
+	private void showClient() {
+		ConnectTool.Client c = (ConnectTool.Client) client.getSelectedItem();
+		boolean generic = c == ConnectTool.Client.OTHER_HTTP || c == ConnectTool.Client.OTHER_STDIO;
+		clientHint.setText("<html>" + Labels.escape(generic
+			? "Any tool that supports MCP, for example coding agents and editors."
+			+ (c == ConnectTool.Client.OTHER_STDIO ? " It starts " + APP_NAME + "'s bridge on this computer." : "")
+			: "You get its settings to paste once the token is made.") + "</html>");
+		Styles.classes(clientHint, Styles.SMALL, Styles.MUTED);
+		boolean http = c == ConnectTool.Client.OTHER_HTTP;
+		formatLabel.setVisible(http);
+		format.setVisible(http);
+		if (!nameTyped) {
+			fillingName = true;
+			connectName.setText(connectName(chosenClient()));
+			fillingName = false;
+		}
+		checkName();
+		packForm();
+	}
+
+	private void showConnectPreset() {
+		Object chosen = connectPreset.getSelectedItem();
+		boolean custom = CUSTOM.equals(chosen);
+		connectPresetHint.setIcon(null);
+		connectPresetHint.setToolTipText(null);
+		Styles.classes(connectPresetHint, Styles.SMALL, Styles.MUTED);
+		if (chosen instanceof TokenPreset p) {
+			String words = p.description() + (p.asksTheAssistant() ? ". " + TokenPreset.RUNS_COMMANDS : ".");
+			connectPresetHint.setText("<html>" + Labels.escape(words) + "</html>");
+			if (p.dangerous() || p.asksTheAssistant()) warn(connectPresetHint, p.asksTheAssistant() ? TokenPreset.RUNS_COMMANDS : null);
+			Tokens.Scope scope = p.scope(host.chatAgentId());
+			tools.setText(String.join("\n", scope.tools().stream().map(String::valueOf).toList()));
+			caps.setText(JSON.toStringPretty(scope.caps()));
+		} else {
+			connectPresetHint.setText("<html>" + Labels.escape(
+				"Any tools, within the permissions you write; it starts from the preset you last chose.") + "</html>");
+		}
+		toolsLabel.setVisible(custom);
+		toolsScroll.setVisible(custom);
+		capsLabel.setVisible(custom);
+		capsScroll.setVisible(custom);
+		packForm();
+	}
+
+	/** Fits the Connect dialog to the form after a part shows or hides. */
+	private void packForm() {
+		connectForm.revalidate();
+		java.awt.Window w = SwingUtilities.getWindowAncestor(connectForm);
+		if (w != null) w.pack();
+	}
+
+	/** A name for {@code c}'s token that no listed token has: its own, then -2, -3… */
+	String connectName(ConnectTool.Client c) {
+		String base = baseName(c);
+		if (!listed.contains(base)) return base;
+		for (int i = 2;; i++) if (!listed.contains(base + "-" + i)) return base + "-" + i;
+	}
+
+	/** Chooses a tool to connect, for tests and screenshots; Codex and Cursor are the generic HTTP client. */
+	void chooseClient(ConnectTool.Client c) {
+		switch (c) {
+			case CODEX -> {
+				client.setSelectedItem(ConnectTool.Client.OTHER_HTTP);
+				format.setSelectedItem(TOML_FORMAT);
+			}
+			case CURSOR -> {
+				client.setSelectedItem(ConnectTool.Client.OTHER_HTTP);
+				format.setSelectedItem(JSON_FORMAT);
+			}
+			default -> client.setSelectedItem(c);
+		}
+	}
+
+	/** Opens Connect a tool: the form in a dialog, asked again until what's in it will do, then makes the token. */
+	private void openConnect() {
+		nameTyped = false;
+		showClient();
+		while (true) {
+			if (!Dialogs.form(this, "Connect a tool", connectForm)) return;
+			String problem = connectProblem();
+			if (problem == null) break;
+			nameCheck.setText(problem);
+			Styles.classes(nameCheck, Styles.SMALL, Styles.ERROR);
+		}
+		connectNow();
+	}
+
+	/** Why the form won't make a token as it stands, or null when it will. */
+	private String connectProblem() {
+		String problem = nameProblem(connectName.getText().trim());
+		if (problem != null) return problem;
+		try {
+			chosenScope();
+			return null;
+		} catch (IllegalArgumentException e) {
+			return e.getMessage();
+		}
+	}
+
+	/** Makes the token the form describes and shows its settings: for the dialog, tests and screenshots. */
+	void connectNow() {
+		ConnectTool.Client c = chosenClient();
+		Exp lifetime = (Exp) connectExpiry.getSelectedItem();
+		String url = host.mcpUrl();
+		if (url == null) {
+			setNote("Couldn't make a token: your Home isn't running yet. Nothing was made; try again in a moment.", true);
+			return;
+		}
+		String tokenName = connectName.getText().trim();
+		if (nameProblem(tokenName) != null) tokenName = connectName(c);
+		Tokens.Scope scope;
+		try {
+			scope = chosenScope();
+		} catch (IllegalArgumentException e) {
+			setNote(e.getMessage(), true);
+			return;
+		}
+		String name = tokenName;
+		primary.setEnabled(false);
+		new SwingWorker<String, Void>() {
+			@Override
+			protected String doInBackground() throws Exception {
+				return host.createToken(name, scope, lifetime.seconds());
+			}
+
+			@Override
+			protected void done() {
+				primary.setEnabled(true);
+				try {
+					showConnected(c, name, url, get());
+				} catch (java.util.concurrent.ExecutionException e) {
+					problem("Couldn't make the token.", e);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+				reload();
+			}
+		}.execute();
+	}
+
+	/** Shows {@code c}'s settings for the token just made, on the card at the top. */
+	void showConnected(ConnectTool.Client c, String tokenName, String url, String key) {
+		showMade("Made " + tokenName, where(c) + ". What it does is shown as " + tokenName
+			+ ". The settings carry its key: keep them out of shared files.",
+			ConnectTool.config(c, url, key, ConnectTool.javaPath(), ConnectTool.jarPath()), key);
+		setNote("Made " + tokenName + ". Paste its settings into the tool, then test the connection.", false);
+	}
+
+	/** Tests the connection as the button does: for screenshots. */
+	void testNow() {
+		onTestConnection();
+	}
+
+	/** The settings, key or login on the card now, for tests. */
+	String connectSettings() {
+		return madeText.getText();
+	}
+
+	/** Whether the card for what was just made shows, for tests. */
+	boolean madeShown() {
+		return !madeText.getText().isEmpty();
+	}
+
+	private void onTestConnection() {
+		String key = madeKey;
+		if (key == null) return;
+		madeTest.setEnabled(false);
+		madeResult.setText("Testing…");
+		Styles.classes(madeResult, Styles.SMALL, Styles.MUTED);
+		new SwingWorker<ConnectTool.Test, Void>() {
+			@Override
+			protected ConnectTool.Test doInBackground() {
+				return host.testConnection(key);
+			}
+
+			@Override
+			protected void done() {
+				madeTest.setEnabled(true);
+				try {
+					ConnectTool.Test t = get();
+					madeResult.setText(t.words());
+					Styles.classes(madeResult, Styles.SMALL,
+						t.outcome() == ConnectTool.Outcome.WORKS ? Styles.SUCCESS : Styles.ERROR);
+				} catch (Exception e) {
+					madeResult.setText(tau.ui.Problems.describe(e).line());
+				}
+			}
+		}.execute();
+	}
+
+	/** The scope chosen: a preset's, or the custom tools and caps as written. */
+	private Tokens.Scope chosenScope() {
+		Object chosen = connectPreset.getSelectedItem();
+		if (chosen instanceof TokenPreset p) return p.scope(host.chatAgentId());
+		AVector<ACell> ops = Vectors.empty();
+		for (String line : tools.getText().split("\\R")) {
+			if (!line.isBlank()) ops = ops.conj(Strings.create(line.trim()));
+		}
+		if (ops.isEmpty()) throw new IllegalArgumentException("A custom token needs at least one tool.");
+		ACell parsed;
+		try {
+			parsed = JSON.parse(caps.getText().trim());
+		} catch (RuntimeException e) {
+			throw new IllegalArgumentException("The permissions aren't valid JSON: check the brackets and quotes.", e);
+		}
+		if (parsed == null) throw new IllegalArgumentException("A custom token needs its permissions: \"unrestricted\" or a list.");
+		return new Tokens.Scope(ops, parsed);
+	}
+
+	// ------------------------------------------------------------------
+	// Logins (advanced)
+	// ------------------------------------------------------------------
+
+	private void openLogin() {
+		JRadioButton asYou = new JRadioButton("As you", true);
+		JRadioButton asOperator = new JRadioButton("As the venue operator");
+		ButtonGroup who = new ButtonGroup();
+		who.add(asYou);
+		who.add(asOperator);
+		asYou.setOpaque(false);
+		asOperator.setOpaque(false);
+		JComboBox<Exp> expiry = new JComboBox<>(new Exp[] {
+			new Exp("5 minutes", 300L),
+			new Exp("1 hour", 3600L),
+			new Exp("1 day", 86_400L),
+			new Exp("30 days", 2_592_000L),
+		});
+		expiry.setSelectedIndex(1);
+		JLabel warning = Labels.allowHtml(new JLabel());
+		warn(warning, null);
+		warning.setText("<html>" + Labels.escape("A login can do everything you can, and an operator login whatever "
+			+ "the venue itself may. It is shown once and kept nowhere.") + "</html>");
+		JPanel form = new JPanel(new MigLayout("insets 0, wrap 2, fillx, gapy 6", "[]12[grow,fill]", ""));
+		form.add(Labels.text("Login"));
+		form.add(asYou, "split 2");
+		form.add(asOperator);
+		form.add(Labels.text("Expires in"));
+		form.add(expiry);
+		form.add(warning, "span 2, wmin 0, wmax 440");
+		if (!Dialogs.confirmDanger(this, "Make a login", form)) return;
+		Exp sel = (Exp) expiry.getSelectedItem();
+		makeLogin(asOperator.isSelected(), sel.seconds(), sel.label());
+	}
+
+	/** Makes a login and shows it on the card: for the dialog and tests. */
+	void makeLogin(boolean asOperator, long seconds, String lasting) {
+		String jwt = host.mintLogin(seconds, asOperator);
+		if (jwt == null) {
+			setNote("Couldn't make a login: your Home isn't running yet. Nothing was made; try again in a moment.", true);
+			return;
+		}
+		showMade("Login " + (asOperator ? "as the venue operator" : "as you") + ", valid for " + lasting,
+			"Treat it like a password: it isn't kept, and it can't be shown again.", jwt, null);
+		clearNote();
+	}
+
+	// ------------------------------------------------------------------
+	// The card for what was just made
+	// ------------------------------------------------------------------
+
+	/** Shows {@code text} on the card with its title and where it goes; {@code testKey} offers a connection test. */
+	private void showMade(String title, String where, String text, String testKey) {
+		madeKey = testKey;
+		madeTitle.setText(title);
+		madeWhere.setText(where);
+		madeText.setText(text);
+		madeText.setCaretPosition(0);
+		madeTest.setVisible(testKey != null);
+		madeResult.setText(" ");
+		made.setVisible(true);
+		revalidate();
+		repaint();
+	}
+
+	private void clearMade() {
+		madeKey = null;
+		madeText.setText("");
+		madeResult.setText(" ");
+		made.setVisible(false);
+		clearNote();
+		revalidate();
+		repaint();
 	}
 
 	private static javax.swing.Icon warningIcon() {
@@ -556,37 +795,9 @@ public final class AccessPanel extends SettingsPage {
 		label.setToolTipText(why);
 	}
 
-	private void showKind() {
-		Kind k = (Kind) kind.getSelectedItem();
-		kindHint.setText("<html>" + Labels.escape(k.hint) + "</html>");
-		boolean token = k == Kind.TOKEN;
-		tokenRows.setVisible(token);
-		loginRows.setVisible(!token);
-		showPreset();
-	}
-
-	/** Shows the chosen preset's line; choosing custom opens its tools and caps, starting from the last preset. */
-	private void showPreset() {
-		boolean token = kind.getSelectedItem() == Kind.TOKEN;
-		Object chosen = preset.getSelectedItem();
-		boolean custom = CUSTOM.equals(chosen);
-		presetHint.setIcon(null);
-		Styles.classes(presetHint, Styles.SMALL, Styles.MUTED);
-		presetHint.setToolTipText(null);
-		if (chosen instanceof TokenPreset p) {
-			String words = p.description() + (p.asksTheAssistant() ? ". " + TokenPreset.RUNS_COMMANDS : "");
-			presetHint.setText("<html>" + Labels.escape(words) + "</html>");
-			if (p.dangerous() || p.asksTheAssistant()) warn(presetHint, null);
-			Tokens.Scope scope = p.scope(host.chatAgentId());
-			tools.setText(String.join("\n", scope.tools().stream().map(String::valueOf).toList()));
-			caps.setText(JSON.toStringPretty(scope.caps()));
-		} else {
-			presetHint.setText("Any tools, within the permissions you write; it starts from the preset you last chose.");
-		}
-		customRows.setVisible(token && custom);
-		revalidate();
-		repaint();
-	}
+	// ------------------------------------------------------------------
+	// The list
+	// ------------------------------------------------------------------
 
 	/** Follows the token store while the page shows, re-reading the list off the event thread on each change. */
 	public void bind() {
@@ -667,18 +878,32 @@ public final class AccessPanel extends SettingsPage {
 		return reachSection.isVisible();
 	}
 
+	/** The names of the rows that offer a new key, for tests: the tokens the owner made. */
+	java.util.Set<String> renewable() {
+		java.util.Set<String> out = new java.util.HashSet<>();
+		for (java.awt.Component c : tokenList.getComponents()) {
+			if (c instanceof JButton b && "New key".equals(b.getText()) && b.getClientProperty("token") != null) {
+				out.add((String) b.getClientProperty("token"));
+			}
+		}
+		return out;
+	}
+
 	private void show(List<Row> tokens) {
 		version++;
 		listed = tokens.stream().map(Row::name).collect(java.util.stream.Collectors.toSet());
 		tokenList.removeAll();
 		rowLabels.clear();
 		if (tokens.isEmpty()) {
-			tokenList.add(Labels.small("No named tokens yet: make one below, under New access."), "span 6");
+			tokenList.add(Labels.small("No tools connected yet. Connect one to use your Home from Claude Code "
+				+ "or any tool that supports MCP."), "span 6, split 2, wmin 0");
+			tokenList.add(Buttons.link("Connect a tool…", this::openConnect), "growx 0, wmin pref");
 		} else {
 			for (Row row : tokens) addRow(row);
 		}
 		tokenList.revalidate();
 		tokenList.repaint();
+		checkName();
 	}
 
 	private void addRow(Row row) {
@@ -697,18 +922,21 @@ public final class AccessPanel extends SettingsPage {
 			+ " · " + (row.expires() == null ? "until revoked"
 				: (expired ? "expired " : "expires ") + Times.absolute(row.expires())));
 		if (row.unrestricted()) warn(details, "It can do everything you can: keep its key like your passphrase");
+		else if (expired) warn(details, "Its key no longer works: give it a new key, or revoke it");
 		if (host.reachesRooms(row.name())) {
 			// A token on the Collaborate preset reads and posts in every room: say so, a step from Rooms.
 			details.setText(details.getText() + " · reaches every room");
 		}
 		SelectableText key = new SelectableText(MASK).mono().muted();
-		EyeButton eye = new EyeButton("Show the key (behind your passphrase)", "Hide the key", 16);
+		EyeButton eye = new EyeButton("Show the key (asks for your passphrase)", "Hide the key", 16);
 		JButton copyKey = Buttons.icon(Lucide.icon("copy", 16, Theme::muted),
-			"Copy the key (behind your passphrase while it is hidden)");
+			"Copy the key (asks for your passphrase while it is hidden); the clipboard is cleared after "
+			+ Clipboard.SECRET_SECONDS + " seconds");
 		// A new key makes the token afresh: its lifetime starts again, expired or not.
 		String lasts = (row.lifetime() == null) ? "lasting until you revoke it"
 			: "working for " + Times.elapsed(row.lifetime()) + " from now";
 		JButton renew = Buttons.small("New key");
+		renew.putClientProperty("token", row.name());
 		renew.setToolTipText("A new key for this token, " + lasts + ". The old key, and work it started, stop at once, so the tool needs the new one.");
 		JButton revoke = Buttons.small("Revoke");
 		revoke.setToolTipText("Stop this token working, on work it already started too");
@@ -725,25 +953,24 @@ public final class AccessPanel extends SettingsPage {
 				shown[0] = k;
 				key.setText(k);
 				eye.setShown(true);
-				setNote("Shown for this sitting only.", false);
+				setNote("Shown until you hide it or leave this page.", false);
 			});
 		});
 		copyKey.addActionListener(e -> {
 			if (shown[0] != null) {
-				Clipboard.copy(shown[0], copyKey);
+				Clipboard.copySecret(shown[0], copyKey);
 				return;
 			}
 			fetchGated(row.name(), "copy the key of", copyKey, k -> {
-				Clipboard.copy(k);
 				clearNote();
-				Toast.show(copyKey, "Copied without showing it", "check", Tone.SUCCESS);
+				Clipboard.copySecret(k, copyKey);
 			});
 		});
 		renew.addActionListener(e -> {
 			if (!Dialogs.confirmDanger(this, "New key", "Give \"" + row.name() + "\" a new key, " + lasts + "? "
 				+ "The old key stops working at once, and so does work it started: paste the new one into the tool using it.")) return;
-			act(() -> host.newTokenKey(row.name()), k -> showIssued(k,
-				"New key for " + row.name() + ", " + lasts + ". Paste it into the tool in place of the old one."));
+			act(() -> host.newTokenKey(row.name()), k -> showMade("New key for " + row.name(),
+				"It works " + lasts.replaceFirst("^(lasting|working) ", "") + ". Paste it into the tool in place of the old one.", k, k));
 		});
 		revoke.addActionListener(e -> {
 			if (!Dialogs.confirmDanger(this, "Revoke token", "Revoke \"" + row.name() + "\"? "
@@ -758,7 +985,12 @@ public final class AccessPanel extends SettingsPage {
 		tokenList.add(key, "growx, wmin 0");
 		tokenList.add(eye);
 		tokenList.add(copyKey);
-		tokenList.add(renew);
+		if (row.madeByOwner()) {
+			tokenList.add(renew);
+		} else {
+			// The agent that made it renews it; here it can only be revoked.
+			tokenList.add(new JLabel());
+		}
 		tokenList.add(revoke);
 		if (host.reachesRooms(row.name())) {
 			tokenList.add(details, "span 6, split 2, gaptop 0, gapbottom 8, wmin 0");
@@ -767,60 +999,6 @@ public final class AccessPanel extends SettingsPage {
 		} else {
 			tokenList.add(details, "span 6, gaptop 0, gapbottom 8, wmin 0");
 		}
-	}
-
-	private void onCreate() {
-		Kind k = (Kind) kind.getSelectedItem();
-		if (k != Kind.TOKEN) {
-			Exp sel = (Exp) expiry.getSelectedItem();
-			String jwt = host.mintLogin(sel.seconds(), k == Kind.OPERATOR);
-			if (jwt == null) {
-				clearIssued();
-				setNote("Couldn't make a login: the venue isn't ready. Nothing was made; try again in a moment.", true);
-				return;
-			}
-			showIssued(jwt, "A login " + (k == Kind.OPERATOR ? "as the venue operator" : "as you")
-				+ ", valid for " + sel.label() + ". Treat it like a password: it isn't kept.");
-			return;
-		}
-		String tokenName = name.getText().trim();
-		if (!tokenName.matches("[a-z0-9-]{1,64}")) {
-			setNote("A token's name is lower-case letters, digits, and hyphens.", true);
-			Fields.flag(name);
-			return;
-		}
-		Tokens.Scope scope;
-		try {
-			scope = chosenScope();
-		} catch (IllegalArgumentException e) {
-			setNote(e.getMessage(), true);
-			return;
-		}
-		Exp lifetime = (Exp) tokenExpiry.getSelectedItem();
-		act(() -> host.createToken(tokenName, scope, lifetime.seconds()), key -> {
-			name.setText("");
-			showIssued(key, "Made " + tokenName + ". Paste the key into the tool's MCP settings as "
-				+ "Authorization: Bearer; it is shown again from the list.");
-		});
-	}
-
-	/** The scope chosen: a preset's, or the custom tools and caps as written. */
-	private Tokens.Scope chosenScope() {
-		Object chosen = preset.getSelectedItem();
-		if (chosen instanceof TokenPreset p) return p.scope(host.chatAgentId());
-		AVector<ACell> ops = Vectors.empty();
-		for (String line : tools.getText().split("\\R")) {
-			if (!line.isBlank()) ops = ops.conj(Strings.create(line.trim()));
-		}
-		if (ops.isEmpty()) throw new IllegalArgumentException("A custom token needs at least one tool.");
-		ACell parsed;
-		try {
-			parsed = JSON.parse(caps.getText().trim());
-		} catch (RuntimeException e) {
-			throw new IllegalArgumentException("The permissions aren't valid JSON: " + "check the brackets and quotes.", e);
-		}
-		if (parsed == null) throw new IllegalArgumentException("A custom token needs its permissions: \"unrestricted\" or a list.");
-		return new Tokens.Scope(ops, parsed);
 	}
 
 	/** Runs {@code call} off the event thread, then hands its result to {@code then}, or shows its failure. */
@@ -838,25 +1016,13 @@ public final class AccessPanel extends SettingsPage {
 				try {
 					then.accept(get());
 				} catch (java.util.concurrent.ExecutionException e) {
-					problem("That didn't work.", e);
+					problem("Couldn't make that change.", e);
 				} catch (InterruptedException e) {
 					Thread.currentThread().interrupt();
 				}
 				reload();
 			}
 		}.execute();
-	}
-
-	private void showIssued(String key, String what) {
-		issued.setText(key);
-		issued.setCaretPosition(0);
-		copy.setEnabled(true);
-		setNote(what, false);
-	}
-
-	private void clearIssued() {
-		issued.setText("");
-		copy.setEnabled(false);
 	}
 
 	/**
@@ -919,7 +1085,6 @@ public final class AccessPanel extends SettingsPage {
 		tokenList.removeAll();
 		tokenList.revalidate();
 		tokenList.repaint();
-		clearIssued();
-		clearNote();
+		clearMade();
 	}
 }

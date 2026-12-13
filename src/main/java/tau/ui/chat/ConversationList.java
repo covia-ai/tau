@@ -224,7 +224,7 @@ public final class ConversationList extends JPanel {
 
 		JMenuItem rename = new JMenuItem("Rename…");
 		rename.addActionListener(e -> {
-			String input = Dialogs.prompt(this, "Rename conversation", "Rename this conversation:", s.title());
+			String input = Dialogs.prompt(this, "Rename chat", "Rename this chat:", s.title());
 			if (input != null) listener.onRenameSession(sid, input.trim());
 		});
 		menu.add(rename);
@@ -234,12 +234,12 @@ public final class ConversationList extends JPanel {
 		menu.add(copy);
 
 		JMenuItem summarise = new JMenuItem("Summarise");
-		summarise.setToolTipText(APP_NAME + "'s summary of this conversation; the conversation itself is unchanged");
+		summarise.setToolTipText(APP_NAME + "'s summary of this chat; the chat itself is unchanged");
 		summarise.addActionListener(e -> listener.onSummariseSession(sid));
 		menu.add(summarise);
 
 		JMenuItem compact = new JMenuItem("Compact…");
-		compact.setToolTipText("Carry this conversation on from a summary, keeping every message beneath it");
+		compact.setToolTipText("Shorten this chat to a summary so it stays quick; every message is still kept");
 		compact.addActionListener(e -> listener.onCompactSession(sid));
 		menu.add(compact);
 
@@ -251,7 +251,7 @@ public final class ConversationList extends JPanel {
 
 		JMenuItem delete = new JMenuItem("Delete");
 		delete.addActionListener(e -> {
-			if (Dialogs.confirmDanger(this, "Delete conversation", "Delete this conversation? This can't be undone.")) {
+			if (Dialogs.confirmDanger(this, "Delete chat", "Delete this chat? This can't be undone.")) {
 				listener.onDeleteSession(sid);
 			}
 		});

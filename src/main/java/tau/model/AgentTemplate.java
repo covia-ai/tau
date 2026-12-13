@@ -33,6 +33,12 @@ public enum AgentTemplate {
 	BLANK("Blank slate",
 		"Only a private-agent identity and the standard " + APP_NAME + " capabilities.",
 		"You are %s, a private AI agent running on the user's own computer. Follow the user's instructions carefully.",
+		null),
+	PRIVATE("Private (stays on this computer)",
+		"Runs on a model on this computer and cannot reach the internet, tool servers, Claude Code or your other agents.",
+		"You are %s, an assistant that runs entirely on the user's computer, with no internet, tool servers, keys "
+			+ "or other agents. Work from what the user gives you, their files and your notes; when a task needs more, "
+			+ "say so plainly.",
 		null);
 
 	private final String label;

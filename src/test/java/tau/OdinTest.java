@@ -63,7 +63,7 @@ class OdinTest {
 		venue = shared.venue();
 		userDID = Identity.of("odin-owner").userDID(venue.did());
 		user = venue.clientAs(userDID);
-		Odin.ensure(venue, TASK_LLM);
+		Odin.ensure(venue, SharedVenue.GOD_LLM);
 	}
 
 	@Test
@@ -73,7 +73,7 @@ class OdinTest {
 		assertTrue(venue.agentsForMap(venue.did(), null).stream().anyMatch(a -> a.id().equals(Odin.AGENT_ID)),
 			"the Peers map finds him as the admin's moon");
 
-		Odin.ensure(venue, TASK_LLM); // again, on an existing agent: nothing to change
+		Odin.ensure(venue, SharedVenue.GOD_LLM); // again, on an existing agent: nothing to change
 		ACell record = venue.agentRecord(venue.did(), Odin.AGENT_ID);
 		assertTrue(String.valueOf(RT.getIn(record, Fields.CONFIG, "tools")).contains(Odin.OP_RUN),
 			"his bridge is among his tools: " + RT.getIn(record, Fields.CONFIG, "tools"));
@@ -89,12 +89,12 @@ class OdinTest {
 	@Test
 	void anUpdatedOdinStillMatchesHisConfig(@TempDir Path home) throws Exception {
 		try (EmbeddedVenue own = EmbeddedVenue.launch(SharedVenue.config(home))) {
-			Odin.ensure(own, TASK_LLM);
+			Odin.ensure(own, SharedVenue.GOD_LLM);
 			Odin.ensure(own, "v/test/ops/llm");
 			assertTrue(God.configured(own.agentRecord(own.did(), Odin.AGENT_ID), Odin.GOD.config("v/test/ops/llm")),
 				"configured after an update");
-			Odin.ensure(own, TASK_LLM);
-			assertTrue(God.configured(own.agentRecord(own.did(), Odin.AGENT_ID), Odin.GOD.config(TASK_LLM)));
+			Odin.ensure(own, SharedVenue.GOD_LLM);
+			assertTrue(God.configured(own.agentRecord(own.did(), Odin.AGENT_ID), Odin.GOD.config(SharedVenue.GOD_LLM)));
 		}
 	}
 
@@ -302,7 +302,7 @@ class OdinTest {
 
 	@Test
 	void aGodWithdrawsOnlyAnInboxRequestItMadeItself() throws Exception {
-		Thor.GOD.ensure(venue, TASK_LLM); // another god, able to reach his own bridge
+		Thor.GOD.ensure(venue, SharedVenue.GOD_LLM); // another god, able to reach his own bridge
 		Job asked = odinJob("v/ops/hitl/request", Hitl.request("Relaunch into the new build?")
 			.ask(Hitl.approval("ok", "Allow?")).build());
 		String id = asked.getID().toHexString();

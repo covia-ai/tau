@@ -241,11 +241,14 @@ policy admits, each request still needing a key
 ([CONFIGURATION.md](CONFIGURATION.md#from-another-computer-over-tailscale)).
 
 *Settings → Access* makes two kinds of access, and says which it is making.
-Outside tools get named tokens: *Connect a tool* makes one with a scoped
-preset and gives the tool's settings. Logins, and the *Unrestricted* preset,
-which carry everything the user can do, sit behind *Show advanced options*
-with a warning and a confirmation, and show at once only when a local login is
-already kept. No scoped preset names Claude Code's tools; a preset that can
+Outside tools get named tokens: *Connect a tool…*, the page's one action,
+makes one with a scoped preset and gives the tool's settings. Logins, the
+*Unrestricted* preset and keys that last until revoked, which carry everything
+the user can do or never stop on their own, sit behind *Show advanced
+options* with a warning and a confirmation, each login in a dialog of its own
+behind a second warning, and show at once only when a local login is already
+kept. A key or login copied from the page is cleared from the clipboard after
+a minute if nothing else was copied meanwhile. No scoped preset names Claude Code's tools; a preset that can
 hand the assistant work says beside it that the assistant can run commands.
 
 - **A login** is an Ed25519-signed bearer token for the current user or, as an
@@ -313,8 +316,11 @@ source that influenced it.
 **Provenance informs judgement; it does not confine the agent.** An admitted
 request can cause the assistant to use its own authority. Its caps are checked
 at actions, but they are not automatically reduced to the external sender's
-caps. New owner assistants default to unrestricted caps; routine chat setup
-preserves subsequent restrictions ([SKILLS.md](SKILLS.md)). A model persuaded
+caps. A new install's assistant holds the scoped assistant set, whose
+overwrites, deletes, and grants of permissions ask the owner first, scheduled
+runs included ([IDENTITY.md](IDENTITY.md#what-an-agent-may-do)); an older
+install's keeps Unrestricted until the owner switches it on its page. Routine
+chat setup preserves the caps an agent has ([SKILLS.md](SKILLS.md)). A model persuaded
 by hostile content can still misuse any power it holds. Native code running
 in the process is outside that boundary ([ARCHITECTURE.md](ARCHITECTURE.md)).
 
@@ -324,7 +330,81 @@ restrictions. They do not establish resistance to every prompt injection or
 test a production model's judgement. Enforced approval for consequential
 actions and route-specific trust remain design work in [TRUST.md](TRUST.md).
 
+## What the main assistant may do
+
+A new install's assistant holds the scoped assistant set, not Unrestricted
+([IDENTITY.md](IDENTITY.md#what-an-agent-may-do)): everything its shipped
+skills and tools use, within the owner's namespace. Its overwrites and
+deletes, replacing a stored key, and giving another agent permissions raise an
+approval in the Inbox and wait for it, scheduled runs included
+([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)). It may use its
+Moltbook key without seeing it, at Moltbook only. It has no blanket use of stored keys or
+connected accounts and no internet of its own: each platform the owner
+connects on *Settings → Connections* gives it the use of that platform's
+keys, and outbound requests, at that platform's address only. A connected
+account is usable only once Tau completes its connection, and then only at
+its provider's addresses
+([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)).
+It reads public web pages and searches through Tau, holding no key for either
+(a search provider's key is used by Tau itself, at that provider alone,
+[CONNECTIONS.md](CONNECTIONS.md#web-search)): once a chat
+has used the owner's private data, Tau asks before it opens a new site, a
+long or encoded address, or sends a search, and a run with nobody there is
+refused with an Inbox note ([SKILLS.md](SKILLS.md#reading-the-web)).
+A prompt-injected assistant can still misuse a connected platform within what
+its token allows, so pick read-only tokens. Its model's key is used for each
+turn by the agent loop, not by the assistant's tools, so it needs no grant.
+It cannot sign with a stored seed (Njord signs, from his own treasury) or set
+up a Discord or Telegram bot (the owner does); a bot's token is used as its
+owner. A platform can't be connected while the assistant is Unrestricted, and
+tokens stored before then stay usable by it, unbound, until it is switched to
+the scoped set. It cannot widen its own caps,
+take its own gates off, or make an agent with more than it holds; it can still
+ask an Unrestricted agent of the owner's, or a god, to do what it may not, and
+that agent acts under its own caps. An older install's assistant keeps Unrestricted until the owner chooses
+*Use the scoped set* on its page; *Make it Unrestricted* there is labelled
+with what it gives up. The gods keep their own caps.
+
+Covia's `test` adapter is off in a real install, and on only while the owner's
+model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
+
 ## Runtime secret handling
+
+- A chat message is checked before it is sent. Text shaped like a key
+  (`KeyShapes`) can be stored as a secret instead. Personal data
+  (`PersonalData`: a card number passing Luhn, an IBAN passing its check, a
+  Singapore NRIC or FIN with its check letter, a US social security number
+  written ddd-dd-dddd, a UK National Insurance number) stops the message until
+  the owner chooses to send it anyway, remove it, or, when they have a private
+  agent that keeps its work on this computer, ask that agent instead. The
+  agent offered is one other than the chat on screen whose record is still
+  private (`PrivateAgent.state`); of several, the one used last, else the
+  first by name. Choosing it switches the chat to that agent's latest
+  conversation and sends the message there as the owner's, only once that
+  chat is bound (`PrivateHandoff`); it never reaches the agent the owner was
+  talking to, and a switch that fails or lands elsewhere sends nothing.
+  Detection is by form and checksum only, so it misses what is written
+  differently; it is a guard against accidents, not a filter.
+
+- A connection's test runs in Tau, not through an agent: the stored token is
+  decrypted in memory for one fixed https read to the connection's own
+  address, with no redirects, and only the outcome is kept
+  ([CONNECTIONS.md](CONNECTIONS.md#testing)).
+
+- A browser sign-in ([CONNECTIONS.md](CONNECTIONS.md#signing-in)) keeps
+  two things in the owner's encrypted venue secret store, written through
+  the store directly and not through an operation. The access token goes in
+  the server's bearer secret (`MCP_<NAME>`), which Tau's own MCP servers
+  operations read as the owner, sending it only to the address the owner's
+  record holds; no agent is granted it or that address. Everything else (the
+  refresh token, the client secret, the sign-in, token and revocation
+  addresses, and the scopes) is sealed together in `OAUTH_<ID>`, which no
+  agent is granted and which an agent can't point elsewhere. A renewed refresh token is saved before the new
+  access token. Tokens never appear in logs, job records or diagnostics;
+  `KeyShapes` masks Google's client secret, access token and refresh token
+  shapes. The listener for the browser's answer binds only `127.0.0.1`,
+  takes one answer with the right state and Host, and closes. *Sign out*
+  revokes at the provider and deletes both.
 
 - Passphrase and temporary seed arrays are cleared on the paths that expose
   them, best-effort. Java strings, UI components, the clipboard, provider SDKs

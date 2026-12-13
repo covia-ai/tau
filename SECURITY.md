@@ -58,4 +58,6 @@ If you are unsure where a problem lives, report it to us and we will route it.
 
 ## Security properties as implemented
 
+[docs/PRIVACY-ON-YOUR-MACHINE.md](docs/PRIVACY-ON-YOUR-MACHINE.md) says what stays on the computer, what leaves it and when, how a private agent is kept to the computer, and how the Record shows what left.
+
 [docs/SECURITY.md](docs/SECURITY.md) describes the vault, the recovery invariant, the authenticated loopback defaults and the separation of principals as implemented. It is the reference for reviewers and for anyone testing whether an installation can be recovered.

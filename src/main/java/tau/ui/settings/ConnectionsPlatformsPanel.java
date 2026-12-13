@@ -1,0 +1,679 @@
+package tau.ui.settings;
+
+import java.awt.Component;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BiPredicate;
+import java.util.function.Function;
+
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JPasswordField;
+import javax.swing.JSeparator;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import javax.swing.text.JTextComponent;
+
+import com.formdev.flatlaf.FlatClientProperties;
+
+import tau.connections.Catalogue;
+import tau.connections.Platform;
+import tau.connections.PlatformTest;
+import tau.connections.Records;
+import tau.ui.components.Buttons;
+import tau.ui.components.Card;
+import tau.ui.components.Chip;
+import tau.ui.components.Dialogs;
+import tau.ui.components.Documents;
+import tau.ui.components.EmptyState;
+import tau.ui.components.IconTile;
+import tau.ui.components.Labels;
+import tau.ui.components.Links;
+import tau.ui.components.Lucide;
+import tau.ui.components.SelectableText;
+import tau.ui.components.Styles;
+import tau.ui.components.Theme;
+import tau.ui.components.Tone;
+import net.miginfocom.swing.MigLayout;
+
+/**
+ * The <b>Platforms</b> tab of Settings → Connections: one card per platform
+ * in the {@link Catalogue}, grouped, with a search above them. A card says
+ * what the agent can do with the platform and where it stands: not
+ * connected (<b>Connect…</b>), connected (who as, after a good Test, and what
+ * the token can do), needing a look (the plain reason and the fix), or, for
+ * the platforms that sign in through the browser (Google's), <b>Sign in…</b>,
+ * which opens the MCP servers tab where that sign-in lives. Whether a
+ * platform is connected comes from the owner's secret names, so a key saved
+ * earlier under the skill's name shows as connected with nothing to enter.
+ *
+ * <p>Connect asks for the platform's inputs with where to make a token and
+ * the narrow scopes to choose, stores the secret through the app, writes the
+ * platform's record, and tests at once. A saved token is never shown again:
+ * Replace starts empty, and Test runs inside the app, which hands back only
+ * the answer ({@link PlatformTest}). Remove deletes the secret and the
+ * record after a warning.</p>
+ */
+@SuppressWarnings("serial")
+public final class ConnectionsPlatformsPanel extends SettingsPage {
+
+	/** What the tab needs from the app; every call blocks and is made off the event thread. */
+	public interface Host {
+		/** The names in the owner's secret store. */
+		List<String> secretNames();
+
+		/** {@code p}'s record, or null. */
+		Records.Record record(Platform p);
+
+		/** Stores what the owner typed as {@code p}'s secrets, and its record; null when done, else why not. */
+		String connect(Platform p, Map<String, String> inputs);
+
+		/** Tests {@code p} with what is stored for it. */
+		PlatformTest.Result test(Platform p);
+
+		/** Deletes {@code p}'s secrets and record. */
+		boolean remove(Platform p);
+
+		/** Opens another tab of Connections (Discord's card). */
+		default void openTab(String tab) {
+		}
+
+		/** Whether the owner's assistant is Unrestricted: then nothing may be connected until it is not. */
+		default boolean assistantUnrestricted() {
+			return false;
+		}
+
+		/** Whether the assistant may use {@code p}'s stored token, bound to the platform's address. */
+		default boolean usable(Platform p) {
+			return true;
+		}
+
+		/** Moves the assistant onto the safer, scoped permissions; the page reloads afterwards. */
+		default void useSaferPermissions() {
+		}
+
+		/** Opens a web page. */
+		default void openLink(String url) {
+			Links.open(url);
+		}
+	}
+
+	/**
+	 * Where one platform stands: stored or not, its record, this run's last
+	 * Test, and whether the assistant may use it (its token bound to the
+	 * platform's address).
+	 */
+	record State(boolean connected, Records.Record record, PlatformTest.Result last, boolean usable) {
+		static final State NONE = new State(false, null, null, true);
+
+		State(boolean connected, Records.Record record, PlatformTest.Result last) {
+			this(connected, record, last, true);
+		}
+
+		State with(PlatformTest.Result r) {
+			return new State(connected, record, r, usable);
+		}
+	}
+
+	/** The words on a card whose token the assistant may not use yet. */
+	static final String UNUSABLE = "Saved, but your assistant can't use it yet. Connect it again to fix that.";
+	/** The notice over the cards while the assistant is Unrestricted. */
+	static final String UNRESTRICTED = "Your assistant is Unrestricted, so it could send any stored token to any "
+		+ "address. Switch it to the safer permissions before connecting a platform: they keep each token to its own platform.";
+
+	/** The message under every Connect form. */
+	static final String HONEST = "Your assistant can do whatever this token allows. Pick read-only unless you want it to make changes.";
+
+	private final Host host;
+	private final Catalogue catalogue = Catalogue.get();
+	private final JTextField search = new JTextField();
+	private final JPanel body = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 0, hidemode 3", "[grow,fill]", ""));
+	private final Map<String, State> states = new HashMap<>();
+	/** Whether the assistant is Unrestricted, as last read. */
+	private volatile boolean unrestricted;
+	/** The platform each card's primary button belongs to, for tests. */
+	private final Map<String, JButton> primaries = new LinkedHashMap<>();
+	private final Map<String, Chip> chips = new LinkedHashMap<>();
+	/** The latest work started: a reload, a connect, a test or a remove. Tests wait on it. */
+	private volatile CompletableFuture<?> work = CompletableFuture.completedFuture(null);
+
+	/** Asks for {@code p}'s inputs; null when cancelled. A test answers instead of the dialog. */
+	Function<Platform, Map<String, String>> askConnect = this::connectDialog;
+	/** Asks before removing; a test answers instead of the dialog. */
+	BiPredicate<Component, Platform> confirmRemove = (parent, p) -> Dialogs.confirmDanger(parent, "Remove " + p.name(),
+		"Remove your " + p.name() + " connection? Its token is deleted from this computer and your agent can no "
+		+ "longer use " + p.name() + ". The token itself still works at " + p.name() + " until you revoke it there.");
+
+	public ConnectionsPlatformsPanel(Host host) {
+		super("Test connections");
+		this.host = host;
+		search.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Search platforms");
+		search.putClientProperty(FlatClientProperties.TEXT_FIELD_LEADING_ICON, Lucide.icon("search", 14, Theme::muted));
+		search.putClientProperty(FlatClientProperties.TEXT_FIELD_SHOW_CLEAR_BUTTON, true);
+		search.getAccessibleContext().setAccessibleName("Search platforms");
+		Documents.onChange(search, this::rebuild);
+		addSpan(search, "wmax 720, gapbottom 16");
+		body.setOpaque(false);
+		addSpan(body, "wmax 720");
+		primary.setToolTipText("Test every connected platform again");
+		onPrimary(this::testAll);
+		rebuild();
+	}
+
+	/** Reads which platforms are connected, off the event thread, and redraws the cards. */
+	public void reload() {
+		run(() -> {
+			List<String> names = host.secretNames();
+			Map<String, State> read = new HashMap<>();
+			boolean wide = host.assistantUnrestricted();
+			for (Platform p : catalogue.platforms()) {
+				boolean on = p.secretNames().stream().anyMatch(names::contains);
+				boolean token = on && p.pastes();
+				read.put(p.id(), new State(on, token ? host.record(p) : null, null, !token || wide || host.usable(p)));
+			}
+			return Map.entry(wide, read);
+		}, got -> {
+			unrestricted = got.getKey();
+			for (Map.Entry<String, State> e : got.getValue().entrySet()) {
+				State old = states.get(e.getKey());
+				State now = e.getValue();
+				// This run's Test stays while the platform stays connected.
+				PlatformTest.Result last = (old != null && now.connected()) ? old.last() : null;
+				states.put(e.getKey(), new State(now.connected(), now.record(), last, now.usable()));
+			}
+			rebuild();
+		});
+	}
+
+	/** Nothing to show: no venue or no user. */
+	public void clearSensitive() {
+		states.clear();
+		rebuild();
+		clearNote();
+	}
+
+	// ------------------------------------------------------------------
+	// Cards
+	// ------------------------------------------------------------------
+
+	State state(Platform p) {
+		return states.getOrDefault(p.id(), State.NONE);
+	}
+
+	private void rebuild() {
+		body.removeAll();
+		primaries.clear();
+		chips.clear();
+		String q = search.getText().strip().toLowerCase(Locale.ROOT);
+		List<Platform> all = catalogue.platforms();
+		if (unrestricted) body.add(unrestrictedNotice(), "growx, wmin 0, gapbottom 4");
+		if (!q.isEmpty()) {
+			List<Platform> hits = all.stream().filter(p -> matches(p, q)).toList();
+			if (hits.isEmpty()) body.add(Labels.small("No platform matches that search."), "gapleft 4");
+			groups(hits);
+		} else {
+			List<Platform> connected = all.stream().filter(p -> state(p).connected()).toList();
+			List<Platform> rest = new ArrayList<>(all);
+			if (connected.isEmpty()) {
+				body.add(new EmptyState("plug", Tone.ACCENT, "Connect the tools you already use",
+					"Paste a token once and your assistant can work with it. " + tau.Tau.APP_NAME
+					+ " tests it and never shows it again."), "gapbottom 4");
+				section("Most used", catalogue.popular());
+				rest.removeAll(catalogue.popular());
+			} else {
+				section("Connected", connected);
+				rest.removeAll(connected);
+			}
+			groups(rest);
+		}
+		body.revalidate();
+		body.repaint();
+	}
+
+	/** The notice while the assistant is Unrestricted, with the one action that ends it. */
+	private JComponent unrestrictedNotice() {
+		Card card = new Card();
+		card.setLayout(new MigLayout("insets 14 16 14 16, fillx", "[]12[grow,fill]12[]", "[]"));
+		card.add(new IconTile("lock", IconTile.Family.NEUTRAL, 32), "aligny top");
+		JPanel text = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 3", "[grow,fill]", ""));
+		text.setOpaque(false);
+		text.add(Labels.heading("Use the safer permissions first"));
+		text.add(SelectableText.description(UNRESTRICTED).small().muted(), "growx, wmin 0, w 10::");
+		card.add(text, "growx, wmin 0");
+		JButton safer = Buttons.primary("Use the safer permissions");
+		safer.addActionListener(e -> {
+			safer.setEnabled(false);
+			run(() -> {
+				host.useSaferPermissions();
+				return null;
+			}, x -> setNote("Switching your assistant to the safer permissions…", false));
+		});
+		card.add(safer, "aligny top");
+		card.getAccessibleContext().setAccessibleName("Use the safer permissions first");
+		return card;
+	}
+
+	/** Whether the assistant is Unrestricted, as the page last read it: for tests. */
+	boolean blocked() {
+		return unrestricted;
+	}
+
+	static boolean matches(Platform p, String q) {
+		String group = Catalogue.get().group(p.group()).name();
+		return (p.name() + " " + p.id() + " " + group + " " + p.does()).toLowerCase(Locale.ROOT).contains(q);
+	}
+
+	private void groups(List<Platform> platforms) {
+		for (Catalogue.Group g : catalogue.groups()) {
+			List<Platform> in = platforms.stream().filter(p -> p.group().equals(g.id())).toList();
+			if (!in.isEmpty()) section(g.name(), in);
+		}
+	}
+
+	/** A heading and one card holding {@code platforms}, each row ruled off from the one above. */
+	private void section(String title, List<Platform> platforms) {
+		boolean first = body.getComponentCount() == 0;
+		body.add(Labels.heading(title), "gapbottom 6, gapleft 2" + (first ? "" : ", gaptop 20"));
+		Card card = new Card();
+		card.setLayout(new MigLayout("insets 4 16 4 16, fillx, wrap 1, gapy 0", "[grow,fill]", ""));
+		for (int i = 0; i < platforms.size(); i++) {
+			if (i > 0) card.add(new JSeparator(), "growx");
+			card.add(row(platforms.get(i)), "growx, wmin 0");
+		}
+		body.add(card, "growx, wmin 0");
+	}
+
+	/** One platform's row: its tile, name and status, what it does, where it stands, and its actions. */
+	private JComponent row(Platform p) {
+		State s = state(p);
+		JPanel row = new JPanel(new MigLayout("insets 10 0 10 0, fillx, hidemode 3, gapy 2",
+			"[]12[grow,fill]12[]", "[]"));
+		row.setOpaque(false);
+		Catalogue.Group g = catalogue.group(p.group());
+		row.add(new IconTile(g.icon(), IconTile.Family.NEUTRAL, 32), "spany, aligny top");
+
+		JPanel text = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 3, hidemode 3", "[grow,fill]", ""));
+		text.setOpaque(false);
+		JLabel name = Labels.heading(p.name());
+		Chip chip = chip(p, s);
+		if (chip != null) {
+			text.add(name, "split 2, growx 0");
+			text.add(chip, "gapleft 8, growx 0");
+			chips.put(p.id(), chip);
+		} else {
+			text.add(name);
+		}
+		text.add(SelectableText.description(p.does()).small().muted(), "growx, wmin 0, w 10::");
+		String words = words(p, s);
+		if (words != null) {
+			SelectableText line = SelectableText.description(words).small();
+			if (!s.usable() || (s.last() != null && !s.last().ok())) line.tone(Styles.WARNING);
+			text.add(line, "growx, wmin 0, w 10::, gaptop 2");
+		}
+		JComponent links = links(p, s);
+		if (links != null) text.add(links, "gaptop 2");
+		row.add(text, "growx, wmin 0");
+
+		JButton action = action(p, s);
+		if (action != null) {
+			primaries.put(p.id(), action);
+			row.add(action, "aligny top");
+		}
+		row.getAccessibleContext().setAccessibleName(p.name() + ((chip != null) ? ", " + chip.getText() : ", not connected"));
+		return row;
+	}
+
+	/** The status chip: who it is connected as, a warning, or none. */
+	static Chip chip(Platform p, State s) {
+		if (p.route() == Platform.Route.SIGN_IN) return null; // signed in on the MCP servers tab, which says so
+		if (!s.connected()) return null;
+		if (p.route() == Platform.Route.TAB) return new Chip("Connected", "circle-check", Tone.SUCCESS);
+		String text = s.usable() ? chipText(s) : "Check this";
+		boolean ok = !"Check this".equals(text);
+		return new Chip(text, ok ? "circle-check" : "circle-alert", ok ? Tone.SUCCESS : Tone.WARNING);
+	}
+
+	/** The chip's words for a connected token platform: from this run's Test, else the record's, else Connected. */
+	static String chipText(State s) {
+		if (s.last() != null) return (s.last().chip() != null) ? s.last().chip() : "Check this";
+		Records.Record r = s.record();
+		if (r != null && r.ok() != null) {
+			if (!r.ok()) return "Check this";
+			return (r.account() != null) ? "Connected as " + r.account() : "Connected";
+		}
+		return "Connected";
+	}
+
+	/** The line under what it does: this run's Test, the last one's outcome, or a hint to test. */
+	static String words(Platform p, State s) {
+		if (!s.connected() || p.route() != Platform.Route.TOKEN) return null;
+		if (!s.usable()) return UNUSABLE;
+		if (s.last() != null) return s.last().words();
+		Records.Record r = s.record();
+		if (r != null && Boolean.FALSE.equals(r.ok())) return "The last test didn't pass. Test it to see why.";
+		if (r == null || r.ok() == null) return "Saved. Test it to check it works.";
+		return null;
+	}
+
+	/** The quiet actions beside the main one: Replace token… and Remove…, a renew link after a failure, prompts to try. */
+	private JComponent links(Platform p, State s) {
+		if (!s.connected() || p.route() != Platform.Route.TOKEN) return null;
+		List<JComponent> actions = new ArrayList<>();
+		if (s.last() != null && s.last().link() != null) {
+			actions.add(Buttons.inlineLink("Create a new token", () -> host.openLink(s.last().link())));
+		}
+		actions.add(Buttons.inlineLink("Replace token…", () -> openConnect(p)));
+		actions.add(Buttons.inlineLink("Remove…", () -> openRemove(p)));
+		JPanel links = Buttons.linkRow(actions);
+		JPanel column = new JPanel(new MigLayout("insets 0, wrap 1, gapy 4", "[]", ""));
+		column.setOpaque(false);
+		column.add(links, Buttons.flush(actions.get(0)));
+		if (s.last() != null && s.last().ok() && !p.prompts().isEmpty()) {
+			column.add(Labels.small("Try asking: " + String.join(" · ", p.prompts().subList(0, Math.min(2, p.prompts().size())))));
+		}
+		return column;
+	}
+
+	/** The card's one action. */
+	private JButton action(Platform p, State s) {
+		switch (p.route()) {
+			case SIGN_IN: {
+				// Google signs in once, with the owner's own client, on the MCP servers tab.
+				JButton b = Buttons.plain("Sign in…");
+				b.getAccessibleContext().setAccessibleName("Sign in to " + p.name() + " on the MCP servers tab");
+				b.addActionListener(e -> host.openTab(IntegrationsPanel.MCP_SERVERS));
+				return b;
+			}
+			case TAB: {
+				JButton b = Buttons.plain("Open " + p.name() + " settings");
+				b.addActionListener(e -> host.openTab(p.tab()));
+				return b;
+			}
+			default: {
+				JButton b = Buttons.plain(s.connected() ? "Test" : "Connect…");
+				// Test runs in Tau, not through the assistant, so it stays on; Connect waits.
+				b.setEnabled(s.connected() || !unrestricted);
+				b.getAccessibleContext().setAccessibleName((s.connected() ? "Test " : "Connect ") + p.name());
+				b.addActionListener(e -> {
+					if (state(p).connected()) testNow(p);
+					else openConnect(p);
+				});
+				return b;
+			}
+		}
+	}
+
+	// ------------------------------------------------------------------
+	// Connect, test, remove
+	// ------------------------------------------------------------------
+
+	/** Opens {@code id}'s Connect dialog: for the palette. False when there is no such card to connect. */
+	public boolean openConnect(String id) {
+		Platform p = catalogue.byId(id);
+		if (p == null) return false;
+		if (p.route() == Platform.Route.TAB) {
+			host.openTab(p.tab());
+			return true;
+		}
+		if (!p.pastes()) return false;
+		if (unrestricted) {
+			setNote(tau.Tau.UNRESTRICTED_REFUSAL, true);
+			return true;
+		}
+		openConnect(p);
+		return true;
+	}
+
+	private void openConnect(Platform p) {
+		Map<String, String> inputs = askConnect.apply(p);
+		if (inputs != null) connectNow(p, inputs);
+	}
+
+	/** Stores what was typed for {@code p}, then tests it: for the dialog and tests. */
+	CompletableFuture<?> connectNow(Platform p, Map<String, String> inputs) {
+		setNote("Saving and testing " + p.name() + "…", false);
+		return run(() -> {
+			String problem = host.connect(p, inputs);
+			if (problem != null) return new Object[] { problem, null, false };
+			return new Object[] { null, host.test(p), host.usable(p) };
+		}, got -> {
+			if (got[0] != null) {
+				setNote((String) got[0], true);
+				reload(); // what was saved before the stop shows as it is
+				return;
+			}
+			PlatformTest.Result r = (PlatformTest.Result) got[1];
+			states.put(p.id(), new State(true, null, r, (Boolean) got[2]));
+			setNote(r.ok() ? p.name() + " is connected." : p.name() + " is saved, but needs a look.", !r.ok());
+			rebuild();
+		});
+	}
+
+	/** Tests {@code p} again with what is stored: for the button and tests. */
+	CompletableFuture<?> testNow(Platform p) {
+		JButton b = primaries.get(p.id());
+		if (b != null) {
+			b.setEnabled(false);
+			b.setText("Testing…");
+		}
+		return run(() -> host.test(p), r -> {
+			State old = state(p);
+			states.put(p.id(), new State(r.outcome() != PlatformTest.Outcome.NOT_CONNECTED || old.connected(), old.record(), r,
+				old.usable()));
+			setNote(r.headline(), !r.ok());
+			rebuild();
+		});
+	}
+
+	/** Tests every connected platform, one after another. */
+	public CompletableFuture<?> testAll() {
+		List<Platform> connected = catalogue.platforms().stream()
+			.filter(p -> p.pastes() && state(p).connected()).toList();
+		if (connected.isEmpty()) {
+			setNote("Nothing is connected yet.", false);
+			return CompletableFuture.completedFuture(null);
+		}
+		primary.setEnabled(false);
+		setNote("Testing " + connected.size() + (connected.size() == 1 ? " connection…" : " connections…"), false);
+		return run(() -> {
+			Map<String, PlatformTest.Result> out = new LinkedHashMap<>();
+			for (Platform p : connected) out.put(p.id(), host.test(p));
+			return out;
+		}, out -> {
+			primary.setEnabled(true);
+			int good = 0;
+			for (Map.Entry<String, PlatformTest.Result> e : out.entrySet()) {
+				State old = states.getOrDefault(e.getKey(), State.NONE);
+				states.put(e.getKey(), old.with(e.getValue()));
+				if (e.getValue().ok()) good++;
+			}
+			int bad = out.size() - good;
+			setNote(bad == 0 ? "All " + plural(out.size()) + " working." : good + " working, " + bad + " need"
+				+ (bad == 1 ? "s" : "") + " a look.", bad > 0);
+			rebuild();
+		});
+	}
+
+	private static String plural(int n) {
+		return (n == 1) ? "1 connection" : n + " connections";
+	}
+
+	/** Asks before removing {@code p}, then removes it: the Remove link, and tests. */
+	void requestRemove(Platform p) {
+		openRemove(p);
+	}
+
+	private void openRemove(Platform p) {
+		if (confirmRemove.test(this, p)) removeNow(p);
+	}
+
+	/** Deletes {@code p}'s secret and record: for the dialog and tests. */
+	CompletableFuture<?> removeNow(Platform p) {
+		return run(() -> host.remove(p), removed -> {
+			states.put(p.id(), State.NONE);
+			setNote(removed ? "Removed your " + p.name() + " connection." : p.name() + " wasn't connected.", false);
+			rebuild();
+		});
+	}
+
+	/** Runs {@code background} off the event thread, then {@code then} on it. */
+	private <T> CompletableFuture<Void> run(java.util.function.Supplier<T> background, java.util.function.Consumer<T> then) {
+		CompletableFuture<Void> f = CompletableFuture.supplyAsync(background, w -> Thread.ofVirtual().start(w))
+			.thenAcceptAsync(then, SwingUtilities::invokeLater)
+			.exceptionally(e -> {
+				SwingUtilities.invokeLater(() -> {
+					primary.setEnabled(true);
+					setNote("Something went wrong; nothing was shown. Try again.", true);
+				});
+				return null;
+			});
+		work = f;
+		return f;
+	}
+
+	/** The latest work started, for tests. */
+	CompletableFuture<?> work() {
+		return work;
+	}
+
+	// ------------------------------------------------------------------
+	// The Connect dialog
+	// ------------------------------------------------------------------
+
+	/** The Connect form for {@code p}, its fields by input id; every field starts empty. */
+	record Form(JPanel panel, Map<String, JTextComponent> fields, JLabel problem) {
+		Map<String, String> values() {
+			Map<String, String> out = new LinkedHashMap<>();
+			fields.forEach((id, f) -> out.put(id, (f instanceof JPasswordField pw) ? new String(pw.getPassword()) : f.getText()));
+			return out;
+		}
+
+		/** Empties every field, so nothing typed outlives the dialog. */
+		void clear() {
+			fields.values().forEach(f -> f.setText(""));
+		}
+	}
+
+	Form form(Platform p) {
+		JPanel panel = new JPanel(new MigLayout("insets 0, wrap 2, fillx, gapy 8, hidemode 3", "[]12[grow,fill]", ""));
+		Map<String, JTextComponent> fields = new LinkedHashMap<>();
+		for (Platform.Field f : p.fields()) {
+			JTextComponent field = f.secret() ? new JPasswordField(28) : new JTextField(28);
+			if (f.placeholder() != null) field.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, f.placeholder());
+			field.getAccessibleContext().setAccessibleName(f.label());
+			panel.add(Labels.text(f.label()));
+			panel.add(field, "wmin 280, wmax 400");
+			fields.put(f.id(), field);
+		}
+		panel.add(new JLabel());
+		panel.add(Buttons.link("Create a token at " + p.name(), () -> host.openLink(p.tokenUrl())), "growx 0, gaptop 2");
+		JLabel scopesLabel = Labels.text("Choose");
+		panel.add(scopesLabel, "aligny top, gaptop 10");
+		panel.add(SelectableText.description(p.scopes()).small().wrapAt(400), "wmin 0, wmax 400, gaptop 10");
+		JLabel alert = new JLabel(Lucide.icon("circle-alert", 14, Theme::warning));
+		panel.add(alert, "aligny top, gaptop 8, align right");
+		panel.add(SelectableText.description(HONEST).small().tone(Styles.WARNING).wrapAt(400), "wmin 0, wmax 400, gaptop 6");
+		JLabel problem = Labels.small(" ", Styles.ERROR);
+		problem.setVisible(false);
+		panel.add(problem, "span 2, wmin 0, wmax 520");
+		return new Form(panel, fields, problem);
+	}
+
+	/** Why what was typed won't do, or null when it will: an empty field, or a site that isn't the platform's. */
+	static String problem(Platform p, Map<String, String> values) {
+		try {
+			for (Platform.Field f : p.fields()) {
+				String v = values.get(f.id());
+				if (v == null || v.isBlank()) return "Fill in " + f.label() + ".";
+				if (f.site()) p.siteHost(v);
+			}
+			p.secretValues(values);
+			return null;
+		} catch (IllegalArgumentException e) {
+			return e.getMessage();
+		}
+	}
+
+	private Map<String, String> connectDialog(Platform p) {
+		Form form = form(p);
+		try {
+			while (true) {
+				if (!Dialogs.form(this, (state(p).connected() ? "Replace your " : "Connect ") + p.name() + " token", form.panel())) {
+					return null;
+				}
+				Map<String, String> values = form.values();
+				String problem = problem(p, values);
+				if (problem == null) return values;
+				form.problem().setText(problem);
+				form.problem().setVisible(true);
+			}
+		} finally {
+			form.clear();
+		}
+	}
+
+	// ------------------------------------------------------------------
+	// For tests and captures
+	// ------------------------------------------------------------------
+
+	/** The card's primary button for {@code id}, or null. */
+	JButton primaryFor(String id) {
+		return primaries.get(id);
+	}
+
+	/** The chip's words for {@code id}, or null when it has none. */
+	String chipFor(String id) {
+		Chip c = chips.get(id);
+		return (c == null) ? null : c.getText();
+	}
+
+	/** The platforms whose cards are on the page now, in order. */
+	List<String> shown() {
+		List<String> out = new ArrayList<>();
+		collect(body, out);
+		return out;
+	}
+
+	private static void collect(Component c, List<String> out) {
+		if (c instanceof JPanel panel) {
+			String name = panel.getAccessibleContext().getAccessibleName();
+			if (name != null && panel.getLayout() instanceof MigLayout && name.contains(",")) {
+				out.add(name.substring(0, name.indexOf(',')));
+				return;
+			}
+			for (Component k : panel.getComponents()) collect(k, out);
+		}
+	}
+
+	/** Types into the search, for tests. */
+	void search(String text) {
+		search.setText(text);
+	}
+
+	/** Shows {@code p} as having been tested with {@code r}: for captures. */
+	void showResult(Platform p, PlatformTest.Result r) {
+		states.put(p.id(), new State(true, null, r));
+		rebuild();
+	}
+
+	/** Every piece of text on the page, for tests that nothing shows a token. */
+	String allText() {
+		StringBuilder b = new StringBuilder();
+		text(this, b);
+		return b.toString();
+	}
+
+	private static void text(Component c, StringBuilder b) {
+		if (c instanceof JLabel l && l.getText() != null) b.append(l.getText()).append('\n');
+		if (c instanceof javax.swing.AbstractButton a && a.getText() != null) b.append(a.getText()).append('\n');
+		if (c instanceof JTextComponent t) b.append(t.getText()).append('\n');
+		if (c instanceof java.awt.Container k) for (Component x : k.getComponents()) text(x, b);
+	}
+}

@@ -267,6 +267,19 @@ public final class Providers {
 		return offered;
 	}
 
+	/**
+	 * An agent record's model as the choice it was made from: its
+	 * {@code llmOperation}, or, when that is a provider's own operation with a
+	 * {@code model} id ({@link #route}), {@code v/models/<provider>/<id>}.
+	 */
+	public static String fromRoute(String llmOperation, String model) {
+		String prefix = "v/ops/langchain/";
+		if (llmOperation != null && model != null && !model.isBlank() && llmOperation.startsWith(prefix)) {
+			return modelOp(llmOperation.substring(prefix.length()), model);
+		}
+		return llmOperation;
+	}
+
 	/** The default provider (Anthropic). */
 	public static Provider defaultProvider() {
 		return ALL.get(0);

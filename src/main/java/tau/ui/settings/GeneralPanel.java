@@ -160,7 +160,7 @@ public final class GeneralPanel extends SettingsPage {
 		takeOver.setOpaque(false);
 		unlock.setOpaque(false);
 		takeOver.setToolTipText("At launch, it hands over to this one; queued work survives the restart");
-		unlock.setToolTipText("At launch only: Lock still asks for the passphrase");
+		unlock.setToolTipText("Anyone signed in to this computer account can then open " + APP_NAME + ". Lock still asks for the passphrase.");
 		takeOver.addActionListener(e -> {
 			if (!syncing) host.setTakeOverWithoutAsking(takeOver.isSelected());
 		});
@@ -184,7 +184,8 @@ public final class GeneralPanel extends SettingsPage {
 		addSpan(atSignInNote);
 
 		readAloud.setOpaque(false);
-		readAloud.setToolTipText("Spoken on this computer: nothing it says leaves it");
+		readAloud.setToolTipText("Reads each reply aloud: on this computer when its speech model is here, "
+			+ "otherwise the reply's text goes to your speech provider");
 		readAloud.addActionListener(e -> {
 			if (!syncing) host.setReadRepliesAloud(readAloud.isSelected());
 		});

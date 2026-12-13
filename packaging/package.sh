@@ -47,9 +47,9 @@ else
 	BIN=""
 fi
 
-# The version installers carry: numeric only, so 0.1.0-SNAPSHOT becomes 0.1.0.
-# macOS refuses a first number of 0, so there the 0.x preview line is shown as
-# 1.x (0.1.0 becomes 1.1.0); elsewhere the plain version is used.
+# The version installers carry: numeric only, so 1.0.0-SNAPSHOT and
+# 1.0.0-beta.2 become 1.0.0. macOS refuses a first number of 0, so there a
+# 0.x version would be shown as 1.x; elsewhere the plain version is used.
 # TAU_APP_VERSION overrides both. The version Tau reports in About comes from
 # the jar (tau.BuildInfo), not from this.
 pom_version() {

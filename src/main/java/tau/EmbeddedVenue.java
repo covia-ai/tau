@@ -142,6 +142,10 @@ public final class EmbeddedVenue implements AutoCloseable {
 		engine.registerAdapter(new TauSkillsAdapter());
 		// Moltbook as typed operations; idle until the owner connects an account.
 		engine.registerAdapter(new MoltbookAdapter());
+		// Remote MCP servers the owner added, and their switched-on tools (docs/CONNECTIONS.md).
+		engine.registerAdapter(new tau.connections.McpServersAdapter());
+		// Web pages and searches for the owner's agents, fetched by Tau under its rules (docs/SKILLS.md).
+		engine.registerAdapter(new WebGateway());
 		// The treasury Njord spends through: limits and budgets over accounts on rails.
 		engine.registerAdapter(new TreasuryAdapter());
 		// Collaboration rooms shared across the venue (docs/ROOMS.md).
@@ -338,6 +342,11 @@ public final class EmbeddedVenue implements AutoCloseable {
 	/** Tau's Moltbook adapter, which keeps the owner's Moltbook record; null if it isn't registered. */
 	public MoltbookAdapter moltbook() {
 		return (engine().getAdapter("moltbook") instanceof MoltbookAdapter adapter) ? adapter : null;
+	}
+
+	/** The record of the owner's MCP servers and the one way agents call them; null if it isn't registered. */
+	public tau.connections.McpServersAdapter mcpServers() {
+		return (engine().getAdapter(tau.connections.McpServersAdapter.NAME) instanceof tau.connections.McpServersAdapter a) ? a : null;
 	}
 
 	/** The treasury; null if it isn't registered. */

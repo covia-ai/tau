@@ -36,21 +36,20 @@ import tau.chat.ChatSession;
 class HermodTest {
 
 	private static final long WAIT = 20;
-	private static final String TASK_LLM = "v/test/ops/taskllm";
 
 	@RegisterExtension
 	static final SharedVenue shared = new SharedVenue();
 
 	@BeforeAll
 	static void gods() {
-		Gods.ensureAll(shared.venue(), TASK_LLM);
+		Gods.ensureAll(shared.venue(), SharedVenue.GOD_LLM);
 	}
 
 	@Test
 	void hermodIsOneOfTheVenuesGodsAndStaysConfigured() {
 		ACell record = EmbeddedVenue.agentRecord(engine(), shared.venue().did(), Hermod.AGENT_ID);
 		assertNotNull(record, "created under the venue principal");
-		assertTrue(God.configured(record, Hermod.GOD.config(TASK_LLM)), "configured as ensured");
+		assertTrue(God.configured(record, Hermod.GOD.config(SharedVenue.GOD_LLM)), "configured as ensured");
 	}
 
 	@Test
@@ -232,9 +231,10 @@ class HermodTest {
 	}
 
 	/** One of the owner's agents, made as Tau makes them, on the echo model; its context. */
+	/** An agent the owner made Unrestricted: making envoys needs that while the default assistant is scoped. */
 	private static RequestContext agent(AString owner, String id) throws Exception {
 		new ChatSession(shared.venue().clientAs(owner.toString()), new AppConfig.Chat(id, AppConfig.DEFAULT_OPERATION,
-			AppConfig.ECHO_LLM_OPERATION, "Echo."), id).ensureAgent();
+			AppConfig.ECHO_LLM_OPERATION, "Echo."), id).withCaps(covia.venue.Config.UNRESTRICTED).ensureAgent();
 		return engine().context(owner, Principals.agentDID(owner, Strings.create(id)));
 	}
 

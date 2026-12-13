@@ -363,6 +363,11 @@ public class TauAdapter extends AAdapter {
 	static final String MINIMISE_TO_TRAY = "tray/minimise";
 	static final String KEEP_TOOL_TOKEN = "toolToken/keep";
 	static final String KEEP_OPERATOR_TOKEN = "toolToken/operator";
+	/** What the owner allows jobs handed to Claude Code ({@link ClaudeCode.Choices}). */
+	static final String CLAUDE_CODE_REVIEWED = "claudeCode/reviewed";
+	static final String CLAUDE_CODE_GITHUB = "claudeCode/github";
+	static final String CLAUDE_CODE_INTERNET = "claudeCode/internet";
+	static final String CLAUDE_CODE_BUDGET = "claudeCode/budgetUsd";
 	/** How long a pause after speaking sends the message, in seconds. */
 	static final String SEND_AFTER_PAUSE = "voice/sendAfterPauseSeconds";
 
@@ -373,6 +378,16 @@ public class TauAdapter extends AAdapter {
 
 	public void saveFlag(String key, boolean value) {
 		adapterState().write(key, CVMBool.of(value));
+	}
+
+	/** The spending limit per Claude Code job, in US dollars, or null if never chosen. */
+	public Double claudeCodeBudgetUsd() {
+		ACell v = adapterState().read(CLAUDE_CODE_BUDGET);
+		return (v instanceof convex.core.data.prim.ANumeric n) ? n.doubleValue() : null;
+	}
+
+	public void saveClaudeCodeBudgetUsd(double usd) {
+		adapterState().write(CLAUDE_CODE_BUDGET, convex.core.data.prim.CVMDouble.create(Math.max(0, usd)));
 	}
 
 	/** How long a pause after speaking sends the message, in seconds, or null if never chosen. */
@@ -418,7 +433,7 @@ public class TauAdapter extends AAdapter {
 	protected void installAssets() {
 		for (String op : List.of("info", "context", "delete-skill", "report-skill-feedback",
 			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "make-envoy", "list-envoys",
-			"manage-envoy")) installAppOperation(op);
+			"manage-envoy", "confirm-change")) installAppOperation(op);
 		for (God god : Gods.ALL) {
 			installAppOperation(god.ask());
 			installAppOperation(god.run());
@@ -445,6 +460,36 @@ public class TauAdapter extends AAdapter {
 		return operation.startsWith(prefix) ? "v/ops/tau/" + operation.substring(prefix.length()) : operation;
 	}
 
+	/** The gate on agents' writes and deletes, made on first use. */
+	private volatile ChangeGate changeGate;
+
+	private ChangeGate changeGate() {
+		ChangeGate g = changeGate;
+		if (g == null) {
+			synchronized (this) {
+				if (changeGate == null) changeGate = new ChangeGate(engine);
+				g = changeGate;
+			}
+		}
+		return g;
+	}
+
+	/**
+	 * Refuses a private agent ({@link tau.model.PrivateAgent}): an agent whose
+	 * caps are the private template's, or fewer. Tau's own operations that act
+	 * for the caller carry grants of their own (a god's bridge, an envoy), which
+	 * Covia's caps on the caller do not see, so this is where they are kept from it.
+	 */
+	static void refusePrivate(covia.venue.Engine engine, RequestContext ctx) {
+		if (ctx == null || ctx.getAgentId() == null || ctx.getUserDID() == null) return;
+		ACell record = EmbeddedVenue.agentRecord(engine, ctx.getUserDID().toString(), ctx.getAgentId().toString());
+		ACell caps = RT.getIn(record, Fields.CONFIG, Fields.CAPS);
+		if (caps != null && tau.model.PrivateAgent.withinCaps(caps)) {
+			throw new covia.exception.AuthException("Capability denied: " + ctx.getOp()
+				+ " is not for a private agent, whose work stays on this computer");
+		}
+	}
+
 	@Override
 	public CompletableFuture<ACell> invokeFuture(RequestContext ctx, AMap<AString, ACell> meta, ACell input) {
 		String op = getSubOperation(meta);
@@ -453,6 +498,16 @@ public class TauAdapter extends AAdapter {
 		}
 		if ("context".equals(op)) {
 			return handleContext(ctx, input);
+		}
+		if ("confirm-change".equals(op)) {
+			return changeGate().check(input);
+		}
+		// The rest act for the caller, some through a god or another venue, so a private
+		// agent, whose work stays on this computer, runs none of them.
+		try {
+			refusePrivate(engine, ctx);
+		} catch (Exception e) {
+			return CompletableFuture.failedFuture(e);
 		}
 		if ("delete-skill".equals(op)) {
 			return handleDeleteSkill(ctx, input);

@@ -137,6 +137,96 @@ class KeyCatchTest {
 		assertEquals("use " + KEY, onEdt(panel.input::getText), "the owner's words are kept");
 	}
 
+	@Test
+	void aPlatformsTokenCanBeSavedAsItsConnection() throws Exception {
+		String github = "ghp_" + "a1".repeat(18);
+		String slackUser = "xoxp-" + "1a".repeat(10);
+		assertEquals("github", ChatPanel.pastePlatform(tau.KeyShapes.find(github)).id());
+		assertEquals("slack", ChatPanel.pastePlatform(tau.KeyShapes.find(slackUser)).id());
+		assertNull(ChatPanel.pastePlatform(tau.KeyShapes.find(KEY)), "a model key is no connection");
+		assertNull(ChatPanel.pastePlatform(tau.KeyShapes.find("ATATT3" + "x1".repeat(30))),
+			"a token that needs a site and an email is connected on the Platforms tab");
+
+		List<String> saved = new CopyOnWriteArrayList<>();
+		List<String> asked = new CopyOnWriteArrayList<>();
+		ChatPanel panel = onEdt(ChatPanel::new);
+		panel.setHost(new ChatPanel.Host() {
+			public void newConversation() { }
+			public void inspectConversation(String sessionId) { }
+			public void showInSessions(String sessionId) { }
+			public void stopAgent(String agentId) { }
+			@Override public boolean platformConnected(tau.connections.Platform p) { return true; }
+			@Override public tau.connections.PlatformTest.Result connectPasted(tau.connections.Platform p, String value) {
+				saved.add(p.id() + " " + value);
+				return new tau.connections.PlatformTest.Result(tau.connections.PlatformTest.Outcome.CONNECTED, "@sam",
+					"Connected as @sam.", null, null, null, null);
+			}
+		});
+		onEdt(() -> panel.confirmReplace = p -> {
+			asked.add(p.id());
+			return false;
+		});
+		assertFalse(send(panel, "use " + slackUser, ChatPanel.KeyChoice.CONNECT));
+		assertEquals(List.of("slack"), asked, "replacing a stored token asks first");
+		assertTrue(saved.isEmpty(), "and a no saves nothing");
+
+		onEdt(() -> panel.confirmReplace = p -> true);
+		assertFalse(send(panel, "use " + slackUser + " please", ChatPanel.KeyChoice.CONNECT), "saved, not sent");
+		assertEquals("SLACK_USER_TOKEN", stored(panel), "under the name its skill reads, by its prefix");
+		assertEquals(List.of("slack " + slackUser), saved);
+		String box = onEdt(panel.input::getText);
+		assertFalse(box.contains(slackUser), box);
+	}
+
+	@Test
+	void personalDataWaitsForTheOwnersChoice() throws Exception {
+		String card = "4111 1111 1111 1111";
+		List<String> privately = new CopyOnWriteArrayList<>();
+		String[] privateAgent = { null };
+		ChatPanel panel = onEdt(ChatPanel::new);
+		panel.setHost(new ChatPanel.Host() {
+			public void newConversation() { }
+			public void inspectConversation(String sessionId) { }
+			public void showInSessions(String sessionId) { }
+			public void stopAgent(String agentId) { }
+			@Override public String privateAgentId() { return privateAgent[0]; }
+			@Override public void askPrivateAgent(String agentId, String text) { privately.add(agentId + ": " + text); }
+		});
+		List<Boolean> offered = new CopyOnWriteArrayList<>();
+		java.util.function.Function<ChatPanel.PersonalChoice, Boolean> send = choice -> {
+			try {
+				return onEdt(() -> {
+					panel.input.setText("pay with " + card + " please");
+					panel.askAboutPersonal = (found, agent) -> {
+						offered.add(agent != null);
+						assertEquals("a card number", found.kind());
+						return choice;
+					};
+					return panel.keyChecked(panel.input.getText().trim());
+				});
+			} catch (Exception e) {
+				throw new AssertionError(e);
+			}
+		};
+		assertTrue(onEdt(() -> {
+			panel.askAboutPersonal = (f, a) -> fail("asked about " + f.kind());
+			return panel.keyChecked("order 1234567890 ships on 2026-12-11 for £12.99");
+		}), "ordinary text is never stopped");
+
+		assertFalse(send.apply(ChatPanel.PersonalChoice.KEEP), "nothing is sent until the owner chooses");
+		assertEquals(List.of(false), offered, "no private agent: no such choice");
+		assertTrue(send.apply(ChatPanel.PersonalChoice.SEND), "sent when the owner says so");
+		assertFalse(send.apply(ChatPanel.PersonalChoice.REMOVE));
+		assertEquals("pay with please", onEdt(panel.input::getText), "removed from the box, the rest kept");
+
+		privateAgent[0] = "Vault";
+		assertFalse(send.apply(ChatPanel.PersonalChoice.PRIVATE), "not sent here");
+		assertEquals(List.of("Vault: pay with " + card + " please"), privately, "asked of the private agent instead");
+		assertTrue(offered.get(offered.size() - 1), "offered once a private agent exists");
+		assertTrue(ChatPanel.personalQuestion(tau.PersonalData.find(card), true)
+			.startsWith("This looks like a card number. Send anyway, remove it, or ask your private agent instead."));
+	}
+
 	private static <T> T onEdt(Supplier<T> work) throws Exception {
 		List<T> out = new ArrayList<>(1);
 		SwingUtilities.invokeAndWait(() -> out.add(work.get()));

@@ -249,7 +249,7 @@ final class VoiceInput {
 	private boolean confirmDownload(Voice.Engine engine) {
 		long mb = Math.max(10, Math.round(engine.bytes() / 1e7) * 10);
 		return Dialogs.choose(SwingUtilities.getWindowAncestor(button), "Set up voice typing?",
-			"Voice typing works on this computer, so what you say never leaves it.\n"
+			"Voice typing will run on this computer, so what you say stays on it.\n"
 			+ "It needs a one-off download of about " + mb + " MB for the speech model.",
 			"Download", "Not now");
 	}
@@ -409,9 +409,18 @@ final class VoiceInput {
 		else if (r != null) listening.setText(listeningText(r.seconds()));
 	}
 
-	private static String listeningText(double seconds) {
+	private String listeningText(double seconds) {
+		return listeningText(seconds, engine == null || engine.local());
+	}
+
+	/**
+	 * What the line says while recording: the time so far and, when the
+	 * recording goes to a speech provider elsewhere, that it does.
+	 */
+	static String listeningText(double seconds, boolean onThisComputer) {
 		int s = (int) seconds;
-		return String.format("Listening… %d:%02d", s / 60, s % 60);
+		return String.format("Listening… %d:%02d", s / 60, s % 60)
+			+ (onThisComputer ? "" : " · sent to your speech provider to write down");
 	}
 
 	/**

@@ -958,7 +958,7 @@ public final class RoomsScreen extends JPanel {
 						deleted();
 						return;
 					}
-					status("New posts will appear when your Home/venue answers again.", false);
+					status("New posts will appear when your Home answers again.", false);
 					javax.swing.Timer again = new javax.swing.Timer(5000, e -> follow());
 					again.setRepeats(false);
 					again.start();
@@ -1120,7 +1120,7 @@ public final class RoomsScreen extends JPanel {
 				case INVALID -> status(f.message() == null ? "That wasn't accepted. Nothing was posted."
 					: f.message() + ". Nothing was posted.", true);
 				default -> status((posting ? "Couldn't post. " : "Couldn't read the room. ")
-					+ "The room didn't answer: your Home/venue isn't ready. Nothing was posted, and your draft is still "
+					+ "The room didn't answer: your Home isn't ready. Nothing was posted, and your draft is still "
 					+ "in the box.", true);
 			}
 		}

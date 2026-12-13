@@ -257,7 +257,7 @@ public final class SchedulePanel extends SettingsPage {
 		final JLabel lastWhen = Labels.small("");
 		final JLabel outcome;
 		final JButton run = Buttons.icon(Lucide.icon("play", 16, Theme::muted), "Run now");
-		final JButton cancel = Buttons.icon(Lucide.icon("trash-2", 16, Theme::muted), "Cancel…");
+		final JButton cancel = Buttons.icon(Lucide.icon("trash-2", 16, Theme::muted), "Remove from schedule…");
 		final JButton fold = Buttons.icon(null, null);
 		final JPanel details;
 
@@ -383,11 +383,10 @@ public final class SchedulePanel extends SettingsPage {
 		}
 
 		void onCancel() {
-			String what = event.recurring() ? "It stops repeating and will not run again."
-				: "It will not run.";
-			if (!Dialogs.confirmDanger(SchedulePanel.this, "Cancel scheduled run",
-				"Cancel \"" + event.title() + "\"? " + what)) return;
-			busy(true, "Cancelling " + event.title() + "…");
+			String what = event.recurring() ? "It won't run again." : "It won't run.";
+			if (!Dialogs.choose(SchedulePanel.this, "Remove from schedule",
+				"Remove \"" + event.title() + "\"? " + what, "Remove", "Keep")) return;
+			busy(true, "Removing " + event.title() + "…");
 			host.cancel(event, this::finished);
 		}
 
@@ -415,7 +414,7 @@ public final class SchedulePanel extends SettingsPage {
 			if (event.lastJob() != null) item(m, "Copy last job id", null, () -> Clipboard.copy(event.lastJob(), card));
 			if (event.lastError() != null) item(m, "Copy error", null, () -> Clipboard.copy(event.lastError(), card));
 			m.addSeparator();
-			item(m, "Cancel…", "trash-2", this::onCancel).setEnabled(cancel.isEnabled());
+			item(m, "Remove from schedule…", "trash-2", this::onCancel).setEnabled(cancel.isEnabled());
 			return m;
 		}
 

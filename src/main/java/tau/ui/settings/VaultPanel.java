@@ -45,7 +45,7 @@ public final class VaultPanel extends SettingsPage {
 
 	private void build() {
 		remember.setOpaque(false);
-		remember.setToolTipText("Anyone who can read the file as your OS account can open " + APP_NAME);
+		remember.setToolTipText("Anyone who can use your computer account can open " + APP_NAME + " without the passphrase");
 		remember.addActionListener(e -> primary.setEnabled(remember.isSelected() != baseline));
 
 		primary.setEnabled(false);

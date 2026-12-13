@@ -25,7 +25,7 @@ import tau.ui.components.Theme;
 /**
  * The <b>Settings</b> screen: a vertical section nav on the left, each section
  * with its icon, in three groups — you and the app (Identity, General, Theme),
- * what the assistant runs on and reaches (Model, Integrations, Files,
+ * what the assistant runs on and reaches (Model, Connections, Files,
  * Schedule), and keys and access (Secrets, Vault, Access) — selecting the
  * content shown on the right. One consistent place to find
  * application actions and configuration. Identity comes first: who the app
@@ -45,7 +45,8 @@ public final class SettingsScreen extends JPanel {
 		// The app.
 		GENERAL("General", "sliders-horizontal", IconTile.Family.NEUTRAL, true),
 		THEME("Theme", "palette", IconTile.Family.NEUTRAL, false),
-		INTEGRATIONS("Integrations", IconTile.Concept.INTEGRATIONS, false),
+		/** Connections, which was Integrations: the constant keeps the old name, and search still finds it by it. */
+		INTEGRATIONS("Connections", IconTile.Concept.INTEGRATIONS, false),
 		SCHEDULE("Schedule", IconTile.Concept.SCHEDULE, false),
 		FEEDBACK("Skill feedback", "message-square-text", IconTile.Family.NEUTRAL, false),
 		// On screens of their own in the sidebar layout.
@@ -190,7 +191,7 @@ public final class SettingsScreen extends JPanel {
 			case TREASURY -> "treasury plan free paid payments money njord limits billing";
 			case GENERAL -> "general lock quit startup sign in tray voice read aloud data store compact dashboard logs about";
 			case THEME -> "theme dark light system accent colour density layout sidebar bottom bar motion animation reduce";
-			case INTEGRATIONS -> "integrations discord moltbook connections";
+			case INTEGRATIONS -> "connections integrations platforms tokens discord moltbook claude code " + platformNames();
 			case SCHEDULE -> "schedule timer remind repeat later";
 			case FEEDBACK -> "skill feedback backlog misses problems improvement loop diagnostics";
 			case JOBS -> "jobs tasks running record";
@@ -199,6 +200,15 @@ public final class SettingsScreen extends JPanel {
 			case ACCESS -> "access tokens token mcp login permissions connect";
 			case DEVELOPER -> "developer logs log diagnostics venue status adapters version config raw context dashboard debug";
 		};
+	}
+
+	/** Every platform's name on Connections, lower-cased, so searching for one finds the page. */
+	private static String platformNames() {
+		StringBuilder b = new StringBuilder();
+		for (tau.connections.Platform p : tau.connections.Catalogue.get().platforms()) {
+			b.append(p.name().toLowerCase(java.util.Locale.ROOT)).append(' ');
+		}
+		return b.toString();
 	}
 
 	/** Shows the sections whose name or keywords match the search; all of them when it is empty. */

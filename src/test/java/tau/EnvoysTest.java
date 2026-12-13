@@ -43,7 +43,7 @@ class EnvoysTest {
 	/** The gods, as every class that needs them makes them, so an envoy can tell Thor. */
 	@BeforeAll
 	static void gods() {
-		Gods.ensureAll(shared.venue(), "v/test/ops/taskllm");
+		Gods.ensureAll(shared.venue(), SharedVenue.GOD_LLM);
 	}
 
 	private static final List<String> TOKEN_TOOLS = List.of("agent_chat", "agent_request", "agent_history",
@@ -209,9 +209,24 @@ class EnvoysTest {
 	}
 
 	/** One of the owner's agents, made as Tau makes them, on the echo model; its context. */
+	@Test
+	void theScopedDefaultAssistantCannotMakeAnEnvoy() throws Exception {
+		AString owner = owner("envoys-scoped");
+		new ChatSession(shared.venue().clientAs(owner.toString()), new AppConfig.Chat("plain", AppConfig.DEFAULT_OPERATION,
+			AppConfig.ECHO_LLM_OPERATION, "Echo."), "plain").ensureAgent();
+		RequestContext scoped = engine().context(owner, Principals.agentDID(owner, Strings.create("plain")));
+		agent(owner, "worker");
+		java.util.concurrent.ExecutionException e = org.junit.jupiter.api.Assertions.assertThrows(
+			java.util.concurrent.ExecutionException.class,
+			() -> make(scoped, Maps.of("name", "Muse envoy", "remote", "Muse", "agents", Vectors.of("worker"), "days", 7L)));
+		org.junit.jupiter.api.Assertions.assertInstanceOf(covia.exception.AuthException.class, e.getCause());
+		assertEquals(null, token(owner, "muse-envoy"), "nothing is handed out");
+	}
+
+	/** An agent the owner made Unrestricted: making envoys needs that while the default assistant is scoped. */
 	private static RequestContext agent(AString owner, String id) throws Exception {
 		new ChatSession(shared.venue().clientAs(owner.toString()), new AppConfig.Chat(id, AppConfig.DEFAULT_OPERATION,
-			AppConfig.ECHO_LLM_OPERATION, "Echo."), id).ensureAgent();
+			AppConfig.ECHO_LLM_OPERATION, "Echo."), id).withCaps(covia.venue.Config.UNRESTRICTED).ensureAgent();
 		return engine().context(owner, Principals.agentDID(owner, Strings.create(id)));
 	}
 

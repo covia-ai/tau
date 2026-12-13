@@ -77,7 +77,7 @@ public final class ModelPanel extends SettingsPage {
 	}
 
 	private void build() {
-		keyField.setToolTipText("The provider's API key, stored encrypted on the venue and used from the next message");
+		keyField.setToolTipText("Your provider's API key. Stored encrypted in your Home and used from your next message.");
 		Styles.classes(keyField, Styles.MONOSPACED);
 		modelSelector.addSelectionListener(this::onModelSelection);
 		Documents.onChange(keyField, this::updateDirty);
@@ -90,11 +90,11 @@ public final class ModelPanel extends SettingsPage {
 		// Models come two ways: included with a paid plan, and through your own keys.
 		if (TreasuryPanel.Plan.stub() == TreasuryPanel.Plan.PAID) {
 			group("Included with your plan");
-			addSpan(tau.ui.components.SelectableText.description("Frontier models included through Covia "
-				+ "appear here once the plan service is connected; choose one and it is marked Included.").small(),
+			addSpan(tau.ui.components.SelectableText.description("Models included with your plan "
+				+ "appear here once your plan is linked.").small(),
 				"wmin 0, w 10::");
 		}
-		group("Your keys");
+		group("Model");
 		addField("Provider", modelSelector.providerField());
 		addField("Model", modelSelector.modelField());
 		addField("API key", keyField);
@@ -237,7 +237,7 @@ public final class ModelPanel extends SettingsPage {
 		keyField.setText("");
 		baselineProvider = p.id();
 		baselineModel = m.id();
-		setNote(!keyOk ? "Couldn't store the key."
+		setNote(!keyOk ? "Model saved, but the key couldn't be stored. Paste it again and press Save."
 			: keyStored ? "Saved. The new key applies from the next message." : "Saved.", !keyOk);
 		if (!keyOk) Fields.flag(keyField);
 		updateDirty();

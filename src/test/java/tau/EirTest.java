@@ -39,8 +39,6 @@ import covia.venue.RequestContext;
 class EirTest {
 
 	private static final long TIMEOUT_SECONDS = 30;
-	/** Completes any task it is given — the venue's own test model. */
-	private static final String TASK_LLM = "v/test/ops/taskllm";
 
 	@RegisterExtension
 	static final SharedVenue shared = new SharedVenue();
@@ -54,7 +52,7 @@ class EirTest {
 		venue = shared.venue();
 		userDID = Identity.of("eir-owner").userDID(venue.did());
 		user = venue.clientAs(userDID);
-		Gods.ensureAll(venue, TASK_LLM);
+		Gods.ensureAll(venue, SharedVenue.GOD_LLM);
 	}
 
 	@Test
@@ -63,7 +61,7 @@ class EirTest {
 		assertNotNull(record, "created under the venue principal");
 		assertTrue(String.valueOf(RT.getIn(record, Fields.CONFIG, "tools")).contains(Eir.OP_RUN),
 			"her bridge is among her tools: " + RT.getIn(record, Fields.CONFIG, "tools"));
-		assertTrue(God.configured(record, Eir.GOD.config(TASK_LLM)), "configured as ensured");
+		assertTrue(God.configured(record, Eir.GOD.config(SharedVenue.GOD_LLM)), "configured as ensured");
 	}
 
 	@Test
