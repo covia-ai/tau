@@ -149,6 +149,64 @@ the new `v/ops/tau` paths and `tau_` tool names
 ([ARCHITECTURE.md](ARCHITECTURE.md#operation-addresses)); the encrypted-store
 key derivation is also unchanged ([SECURITY.md](SECURITY.md)).
 
+## Moving an older install to `~/.tau`
+
+Builds from before the rename kept their data in `~/.brightside`
+(`%USERPROFILE%\.brightside` on Windows). Tau reads only `~/.tau`, never the old
+folder, and moves nothing by itself: opened on a computer with only the old
+folder, it starts first-run setup with a new identity and leaves the old folder
+alone. To keep the old identity, chats, memory, skills and keys, move the
+folder before the first open:
+
+1. **Quit the old build completely**, with Quit rather than closing to the
+   tray, so its store is closed cleanly and nothing holds it.
+2. **Copy the folder first.** This copy is the way back:
+   - macOS and Linux: `cp -a ~/.brightside ~/.brightside-before-tau`
+   - Windows (PowerShell): `Copy-Item "$env:USERPROFILE\.brightside" "$env:USERPROFILE\.brightside-before-tau" -Recurse`
+3. **Windows, if the old build started at sign-in:** turn its entry off in
+   Task Manager → Startup apps. Tau only ever changes its own entry
+   ([LAUNCH.md](LAUNCH.md#starting-at-windows-sign-in)), so the old one would
+   keep starting the old build.
+4. **Make sure `~/.tau` does not exist.** If a trial run made one, rename it
+   aside (`mv ~/.tau ~/.tau-trial`). Never merge two data folders.
+5. **Move the folder:**
+   - macOS and Linux: `mv ~/.brightside ~/.tau`
+   - Windows (PowerShell): `Rename-Item "$env:USERPROFILE\.brightside" .tau`
+6. **Open Tau.** It asks for the same passphrase as before; the recovery phrase
+   is unchanged. Before it first opens the moved store it takes a snapshot into
+   `backups/` ([SECURITY.md](SECURITY.md#backups)).
+
+After the first open, check:
+
+- **The assistant.** An older `config.json` may name it `Brightside` in
+  `chat.agentId`. Leave that as it is: changing it makes a new, empty assistant
+  beside the old one.
+- **Tools connected from outside**, such as Claude Code or Claude Desktop: point
+  any configuration that names the old folder at `~/.tau`, for example
+  `~/.tau/tool-token.json`, and check each on *Settings → Access*.
+- **A Discord bot** the old build ran: remove it through Settings →
+  Connections before making a new one, or both connect.
+- **The model** in Settings → Models: pick and save it again if it is not the
+  one you used.
+- **Claude Code's project**: Tau's own source is expected at `code/tau`. Rename
+  an old `code/brightside` only if it is a clean checkout; otherwise let Tau
+  make a fresh one.
+
+**To undo**, quit Tau, set the moved folder aside and put the copy back:
+
+- macOS and Linux: `mv ~/.tau ~/.tau-failed && mv ~/.brightside-before-tau ~/.brightside`
+- Windows (PowerShell): `Rename-Item "$env:USERPROFILE\.tau" .tau-failed; Rename-Item "$env:USERPROFILE\.brightside-before-tau" .brightside`
+
+Then open the old build. Always go back to the copy, never to the moved
+folder: Tau may have upgraded the store in it, and an older build cannot be
+relied on to read it ([LAUNCH.md](LAUNCH.md#opening-a-store-an-older-build-wrote)).
+Remove the copy once Tau has run well for a while.
+
+To try the new build on the old folder without moving it, pass its
+configuration file instead, as [above](#selecting-an-existing-installation):
+`tau ~/.brightside/config.json`. Every plain launch still opens `~/.tau`, so this
+suits a trial, not everyday use.
+
 ## The file
 
 ```json5

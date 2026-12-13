@@ -264,7 +264,10 @@ steps as it writes, so a small store stays near the size of its last step.
 Tau does not check for or fetch new versions. A new version comes by
 installing its installer over the old one, which never touches `~/.tau`
 ([README.md](../README.md#installers)), or by a [relaunch](#relaunch) into a
-newer jar. Its first launch opens the store as below.
+newer jar. Its first launch opens the store as below. An install from before
+the rename keeps its data in `~/.brightside`, which Tau does not read: moving
+it, with a copy to go back to, is in
+[CONFIGURATION.md](CONFIGURATION.md#moving-an-older-install-to-tau).
 
 ## Opening a store an older build wrote
 
