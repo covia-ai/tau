@@ -67,7 +67,8 @@ owner's tokens is told, so it can learn those names too.
 
 ## Rights
 
-Rights are capabilities on `x/room/<name>`, or on `x/room` for every room:
+Rights are capabilities on `x/room/<name>` in the room owner's namespace, or
+on `x/room` there for every room that owner has:
 
 | Ability | Permits |
 |---|---|
@@ -78,14 +79,17 @@ Rights are capabilities on `x/room/<name>`, or on `x/room` for every room:
 | `admin/room` | moderating, for the room's owner: changing it, pruning old posts, deleting it |
 
 Moderating takes being the owner and a request carrying `admin/room`, so a
-token of the owner's moderates only if it was given that ability. A user acting
-in person holds every right in their own namespace, so they may read and post
-in any room, and moderate the rooms they made themselves: a room one of their
-agents made is the agent's.
+token of the owner's moderates only if it was given that ability. The owner of
+a room, acting in person, holds every right in it, and so do their agents and
+tokens as far as their caps reach; another user reads or posts in it only with
+the owner's grant, or through its public rights. Creating a room is a right in
+the creator's own namespace. A room one of a user's agents made is the
+agent's.
 
 A room's public rights, `read` and `post`, let anyone do those things through
 the room's operations, without a capability of their own. Reading `x/room`
-directly always takes `crud/read`.
+directly shows each caller only the rooms they may read: their own, those
+whose owners granted them `crud/read`, and those anyone may read.
 
 ## Telling the owner
 
@@ -139,7 +143,7 @@ agent of the owner's instead has an envoy ([REMOTE_AGENTS.md](REMOTE_AGENTS.md))
 The owner reads and posts in rooms on the Rooms screen (sidebar, Ctrl+Shift+R
 or ⌘⇧R). The palette lists *New room* and each room under #. The screen acts as
 whoever Tau acts as, the owner or the operator, and follows a switch between
-them. It reads `x/room` in person, so it lists every room on the venue, and
+them. It reads `x/room` in person, so it lists every room the owner may read, and
 follows the open room with one in-process wait at a time, which leaves no job
 and ends when the owner leaves the screen. Waits made as ordinary invocations
 are jobs. The visible details panel follows the acting principal's `Jobs`

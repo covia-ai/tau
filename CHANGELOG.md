@@ -242,6 +242,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Security
 
+- A room's rights are its owner's to give: another user reads, waits on or posts in a private room only with the owner's grant or the room's public rights, and reading `x/room` shows each caller only the rooms they may read (ROOMS.md).
 - Only the owner (in person, through their agents, or through their tokens) and the venue itself can put a task to a god; another user of the venue is refused before the bridge lends anything (GODS.md).
 - The venue no longer creates a user for any key that signs in: only the owner, the users the owner adds, and the named tokens and logins the owner makes can act, so another program on the computer can no longer make itself a user. `users.autoCreate` set in `config.json` is ignored while the venue listens beyond this computer (CONFIGURATION.md, SECURITY.md).
 - Sign-in sends only to addresses the venue's own address check passes, so a server's metadata can't point it at this computer, the owner's network, or a host the operator blocked (CONNECTIONS.md).

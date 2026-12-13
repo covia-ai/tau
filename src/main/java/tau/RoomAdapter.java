@@ -48,15 +48,17 @@ import tau.rooms.Rooms;
  * (docs/ROOMS.md).
  *
  * <p>Every room is in this adapter's own state, at {@code rooms/<name>}, and
- * shown read-only at {@code x/room/<name>}. A room has an owner, who moderates
+ * shown read-only at {@code x/room/<name>} to those who may read it. A room has an owner, who moderates
  * it; posts kept in an {@link Index} under their number as an eight-byte
  * big-endian key, so key order is post order, and a read or a prune is a
  * {@code seek} and a {@code slice}; the rights it grants anyone; and an
  * optional agent session told of each post that agent did not make.</p>
  *
- * <p>Rights are capabilities on {@code x/room/<name>}: {@code crud/read} to
- * read and wait, {@code room/post} to post, {@code room/create} to create, and
- * {@code room} for all three. Moderating takes being the owner, with a request
+ * <p>Rights are capabilities on {@code x/room/<name>} in the room owner's
+ * namespace, so anyone but the owner needs the owner's grant: {@code crud/read}
+ * to read and wait, {@code room/post} to post, {@code room} for both and
+ * {@code room/create}, which is checked in the creator's own namespace. The
+ * {@code x/room} view shows each caller only the rooms they may read. Moderating takes being the owner, with a request
  * that carries {@code admin/room}. A room's public rights let anyone read, or
  * post, through its operations. Nothing is pushed to anyone but the owner's
  * chosen session: others follow a room by waiting on it.</p>
@@ -152,10 +154,19 @@ public class RoomAdapter extends AAdapter {
 		for (String op : OPS) installAsset(NAME + "/" + op, "/adapters/room/" + op + ".json");
 	}
 
-	/** Every room, read-only, whoever's namespace the path is addressed in: rooms are the venue's. */
+	/**
+	 * The rooms the request may read, as a read-only snapshot, whoever's
+	 * namespace the path is addressed in: its own and those it was granted
+	 * {@code crud/read} on by their owners, and any room anyone may read.
+	 */
 	@Override
 	public AForkableCursor<ACell> latticeView(AString owner, RequestContext ctx) {
-		return Covia.entry(adapterState().cursor(), K_ROOMS);
+		AMap<AString, ACell> shown = Maps.empty();
+		for (var entry : rooms(adapterState().get()).entrySet()) {
+			AMap<AString, ACell> room = RT.ensureMap(entry.getValue());
+			if (room != null && mayRead(ctx, entry.getKey(), room)) shown = shown.assoc(entry.getKey(), room);
+		}
+		return convex.lattice.cursor.Cursors.create((ACell) shown);
 	}
 
 	/** A user's going takes the rooms they or their agents own. */
@@ -221,7 +232,7 @@ public class RoomAdapter extends AAdapter {
 		AString name = roomName(input);
 		String text = text(input, K_TEXT, MAX_TEXT, true);
 		AMap<AString, ACell> room = room(name);
-		if (!publicly(room, PUBLIC_POST)) requireRight(ctx, name, ROOM_POST, "post in");
+		if (!publicly(room, PUBLIC_POST)) requireRight(ctx, name, room, ROOM_POST, "post in");
 		AString from = ctx.getAuthorityDID();
 		AString via = via(ctx);
 		AtomicReference<AMap<AString, ACell>> made = new AtomicReference<>();
@@ -348,14 +359,32 @@ public class RoomAdapter extends AAdapter {
 		return Strings.create("x/" + NAME + "/" + name);
 	}
 
+	/** A right to make a room, in the caller's own namespace: the room it makes is its own. */
 	private void requireRight(RequestContext ctx, AString name, AString ability, String doing) {
 		if (!engine.authorityCovers(ctx, resource(name), ability)) {
 			throw new AuthException(MAY_NOT.formatted(doing, name));
 		}
 	}
 
+	/**
+	 * A right in an existing room, checked in its owner's namespace: the owner's
+	 * own authority covers it, and anyone else needs the owner's grant.
+	 */
+	private void requireRight(RequestContext ctx, AString name, AMap<AString, ACell> room, AString ability, String doing) {
+		if (!covers(ctx, name, room, ability)) throw new AuthException(MAY_NOT.formatted(doing, name));
+	}
+
+	private boolean covers(RequestContext ctx, AString name, AMap<AString, ACell> room, AString ability) {
+		AString inOwners = Strings.create(userOf(owner(room)) + "/" + resource(name));
+		return engine.authorityCovers(ctx, inOwners, ability);
+	}
+
+	private boolean mayRead(RequestContext ctx, AString name, AMap<AString, ACell> room) {
+		return publicly(room, PUBLIC_READ) || covers(ctx, name, room, Capability.CRUD_READ);
+	}
+
 	private void requireReadable(RequestContext ctx, AString name, AMap<AString, ACell> room) {
-		if (!publicly(room, PUBLIC_READ)) requireRight(ctx, name, Capability.CRUD_READ, "read");
+		if (!publicly(room, PUBLIC_READ)) requireRight(ctx, name, room, Capability.CRUD_READ, "read");
 	}
 
 	/** The owner moderates, through a request that carries admin/room: a token of theirs only if it was given it. */

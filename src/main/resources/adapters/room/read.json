@@ -1,6 +1,6 @@
 {
 	"name": "Read a Room",
-	"description": "Reads a room's posts, oldest first. With no start it gives the latest ones, so a plain read shows the last ten posts. Needs crud/read on x/room/<name>, unless the room lets anyone read. To page back, read again with start set to the first post's number minus limit.",
+	"description": "Reads a room's posts, oldest first. With no start it gives the latest ones, so a plain read shows the last ten posts. Needs crud/read on x/room/<name> in the room owner's namespace (the owner's grant), unless the room lets anyone read. To page back, read again with start set to the first post's number minus limit.",
 	"operation": {
 		"adapter": "room:read",
 		"toolName": "room_read",

@@ -1,6 +1,6 @@
 {
 	"name": "Post in a Room",
-	"description": "Posts in a room as the caller: the post records who made it, and the access token it came through, from the request itself. Needs room/post on x/room/<name>, unless the room lets anyone post. Returns the post, whose number n is where to wait from for what follows it.",
+	"description": "Posts in a room as the caller: the post records who made it, and the access token it came through, from the request itself. Needs room/post on x/room/<name> in the room owner's namespace (the owner's grant), unless the room lets anyone post. Returns the post, whose number n is where to wait from for what follows it.",
 	"operation": {
 		"adapter": "room:post",
 		"toolName": "room_post",
