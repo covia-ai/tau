@@ -14,6 +14,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Wording
 
+- The README says where Tau is today: an early preview until the first release, what has landed (connections bound to their platform, scoped access for coding agents, what left this computer, long tool calls), that a source build shows the τ glyph and that there is no update check yet; the user-docs links point at `docs/` until docs.covia.ai/tau is published. `AGENTS.md` adds a README check before each release tag (README.md, AGENTS.md).
 - Messages in the app, the start-up dialogs, and the comments in a new `config.json` use commas, colons, and full stops in place of dashes (DESIGN.md).
 - *Settings → Access* says what an operator login can do in plain words: managing users, connections, and the venue's secrets (CONFIGURATION.md).
 - Five shipped skills (convex, files, moltbook-setup, security, and self-improvement) describe themselves on the Skills screen without dashes (SKILLS.md, DESIGN.md).

@@ -17,7 +17,8 @@
 
 Tau (τ, two times π) is a desktop personal agent built on Covia. It runs a
 venue on your computer and keeps conversations, memory and skills in a local
-encrypted store. It is an early preview, in daily use by its author.
+encrypted store. It is an early preview, in daily use by the people building
+it: things will change until the first release.
 
 Model providers receive the context sent to them; tools and integrations can
 send data to other services. Tau has no telemetry. Local storage does not mean
@@ -40,14 +41,27 @@ agents and seeing in the Record what left this computer.
 - Brings requests for decisions to an Inbox. Five specialist agents handle
   administration, security reports, treasury requests, repairs and remote
   agents' envoys ([the gods](docs/GODS.md)).
+- Connects the platforms you already use (GitHub, Linear, Jira, Notion, Slack
+  and more) and remote MCP servers. Every stored key and signed-in account is
+  bound to its own platform's addresses, so it can't be sent anywhere else,
+  and an MCP server's tools that make changes stay off until you switch them
+  on ([CONNECTIONS.md](docs/CONNECTIONS.md)).
+- Gives Claude Code, Codex and Cursor their own scoped, expiring access under
+  *Settings → Access*, with the narrowest choice first
+  ([CONFIGURATION.md](docs/CONFIGURATION.md)).
+- Shows in the Record every call that left this computer, to a model, a
+  platform or an MCP server, by name and host
+  ([PRIVACY-ON-YOUR-MACHINE.md](docs/PRIVACY-ON-YOUR-MACHINE.md)).
+- Shows a tool call that runs for more than ten seconds on its own row, with
+  its own time ([CONFIGURATION.md](docs/CONFIGURATION.md)).
 - Exposes HTTP and MCP interfaces, authenticated and bound to loopback by
   default, for other tools on your computer. A2A is not configured in Tau
   yet.
 
-For coding agents and the people who run them: the user documentation is at
-<https://docs.covia.ai/tau>, with an index for language models at
-<https://docs.covia.ai/tau/llms.txt> and every page in one file at
-<https://docs.covia.ai/tau/llms-full.txt>. To connect a coding agent, choose
+For coding agents and the people who run them: the design documents are in
+[`docs/`](docs/), and [AGENTS.md](AGENTS.md#where-the-detail-lives) maps every
+one. The user documentation will be published at docs.covia.ai/tau with the
+first release. To connect a coding agent, choose
 *Connect a tool…* under *Settings → Access* and pick the narrowest access that
 does the job. To give your assistant the tools you already use (platforms,
 remote MCP servers and a web search key), open *Settings → Connections*
@@ -64,7 +78,8 @@ deletes and giving an agent permissions ask you first in the Inbox
 Federation, skill sharing and delegated payments are proposals, not finished
 features ([NETWORK.md](docs/NETWORK.md)). The Peers view has a live home node
 and sample remote nodes. Other planned work includes signed installer releases,
-Telegram setup in the app, richer messages and an offline model default.
+an update check, a receipt for each job that you can verify, Telegram setup in
+the app, richer messages and an offline model default.
 Ideas and disagreement are welcome in issues.
 
 ## Try it
@@ -94,6 +109,10 @@ end, with echoed replies.
 conversation or an agent for what you can do with it; everything else is under
 **Settings**.
 
+A build from source shows the τ glyph wherever Tau's character would appear.
+Release installers carry the character, and *Settings → Theme → Add character
+pack…* adds one to any copy ([CHARACTER.md](docs/CHARACTER.md)).
+
 ### Installers
 
 CI builds native installers with their own Java runtime, so no separate Java
@@ -117,7 +136,8 @@ Tau is a desktop app: phones and tablets (iOS, iPadOS, Android) are not a
 target, and there is no mobile build.
 The installers are unsigned until signing credentials are configured, so macOS and
 Windows warn on first launch. Installing, upgrading or uninstalling never
-touches `~/.tau`.
+touches `~/.tau`. Tau doesn't check for updates yet: watch the repository's
+releases for a new version.
 
 To build the installer for your own platform after `mvn package`:
 
