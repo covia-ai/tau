@@ -203,10 +203,11 @@ public final class ConnectTool {
 	}
 
 	/**
-	 * Whether {@code e} says the time ran out. The client's own timer can end
-	 * an answer while its body is being read, and then the timeout arrives
-	 * wrapped: a chunked body's {@code IOException}, caused by the connection
-	 * closed locally, caused by the {@code HttpTimeoutException}.
+	 * Whether {@code e} says the time ran out. Where the client's own timer
+	 * covers the body as well as the headers (Java 26), it can end an answer
+	 * while the body is being read, and then the timeout arrives wrapped: a
+	 * chunked body's {@code IOException}, caused by the connection closed
+	 * locally, caused by the {@code HttpTimeoutException}.
 	 */
 	static boolean timedOut(Throwable e) {
 		for (Throwable c = e; c != null; c = (c.getCause() == c) ? null : c.getCause()) {
