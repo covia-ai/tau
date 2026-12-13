@@ -32,7 +32,7 @@ public final class Backups {
 
 	/** What a snapshot copies from the data folder, besides the store, when present. */
 	static final List<String> FILES = List.of("identity.enc", "vault.salt", "config.json", "prefs.properties",
-		"file-roots.json");
+		"file-roots.json", "trusted-sites.json");
 
 	/** What a snapshot never copies: plaintext secrets and transient key staging. */
 	public static final Set<String> NEVER = Set.of("unlock.passphrase", "tool-token.json", "operator-token.json",
@@ -106,15 +106,34 @@ public final class Backups {
 		return out;
 	}
 
+	/**
+	 * Deletes every snapshot, as the owner may want after recovery sets a new
+	 * passphrase: each snapshot's identity.enc still opens with the
+	 * passphrase it was taken with.
+	 *
+	 * @return how many were deleted
+	 */
+	public static int deleteAll(Path home) {
+		int n = 0;
+		for (Path p : list(home)) if (remove(p)) n++;
+		log.info("Deleted {} backup(s)", n);
+		return n;
+	}
+
 	/** Keeps the newest {@value #KEEP} snapshots. */
 	static void prune(Path home) {
 		List<Path> all = list(home);
-		for (Path old : all.subList(Math.min(KEEP, all.size()), all.size())) {
-			try (var walk = Files.walk(old)) {
-				for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
-			} catch (IOException e) {
-				log.warn("Could not remove the old backup {}: {}", old.getFileName(), e.toString());
-			}
+		for (Path old : all.subList(Math.min(KEEP, all.size()), all.size())) remove(old);
+	}
+
+	/** Removes one snapshot folder; false when it could not be. */
+	private static boolean remove(Path snapshot) {
+		try (var walk = Files.walk(snapshot)) {
+			for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
+			return true;
+		} catch (IOException e) {
+			log.warn("Could not remove the backup {}: {}", snapshot.getFileName(), e.toString());
+			return false;
 		}
 	}
 

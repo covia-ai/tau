@@ -483,7 +483,9 @@ The same section lists the files kept from earlier repairs, when there are
 any, and *Remove kept files…* deletes them after asking; keep them if
 anything has seemed missing since a repair. *Back up now* copies the store,
 and what opening it needs, into a snapshot under `backups/` and says where;
-the passphrase and access tokens are never copied
+the passphrase and access tokens are never copied. *Delete backups…*
+removes every snapshot after asking; each opens with the passphrase it was
+taken with, so delete them after setting a new one
 ([SECURITY.md](SECURITY.md#backups)).
 
 Odin can do both for the owner's assistants through `brightside:storage`

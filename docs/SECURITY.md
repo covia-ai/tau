@@ -140,8 +140,8 @@ The data home is the directory holding `config.json`, by default
 | `unlock.passphrase` | **plaintext**, after explicit opt-in | Anyone who reads it can unlock the vault. Exclude from ordinary backups; cleared on recovery |
 | `tool-token.json` | **plaintext** user bearer token, after explicit opt-in | Anyone who reads it can act as the user until it expires (a day at most). Not needed for recovery; removed on quit and on recovery |
 | `operator-token.json` | **plaintext** venue operator bearer token, after explicit opt-in | Anyone who reads it can act as the venue itself until it expires (a day at most): its users, adapters and secrets, and relaunching Tau into any jar. Not needed for recovery; removed on quit and on recovery |
-| `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json` | plaintext, no secrets; folder overrides include local paths and access choices; trusted sites are the owner's changes to `trustedSites` | Back up when customised; a snapshot copies all but `trusted-sites.json` ([Backups](#backups)) |
-| `backups/` | copies of `venue.etch`, `identity.enc`, `vault.salt`, `config.json`, `prefs.properties` and `file-roots.json`; the store and envelope stay encrypted, the settings files plain | The last five snapshots ([Backups](#backups)); a copy of the store is as sensitive as the store |
+| `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json` | plaintext, no secrets; folder overrides include local paths and access choices; trusted sites are the owner's changes to `trustedSites` | Back up when customised; a snapshot copies them all ([Backups](#backups)) |
+| `backups/` | copies of `venue.etch`, `identity.enc`, `vault.salt`, `config.json`, `prefs.properties`, `file-roots.json` and `trusted-sites.json`; the store and envelope stay encrypted, the settings files plain | The last five snapshots ([Backups](#backups)); a copy of the store is as sensitive as the store |
 | `skills/`, `files/`, `code/` | plaintext, the owner's own | Outside the encrypted store; back up if they matter. Review third-party skill instructions and the tools they expose; `code/tau` is a checkout Claude Code works in without asking (auto mode), as your OS user ([CONFIGURATION.md](CONFIGURATION.md#claude-code)) |
 | `logs/` | plaintext, rotated | Not needed; may contain operational detail |
 | `run/` | a copy of the jar a relaunch started from another build | Not needed; it is code that runs as the OS user ([LAUNCH.md](LAUNCH.md#relaunch)) |
@@ -160,14 +160,14 @@ folder: before a new build first opens the store (when any schema upgrade
 runs, with the store still closed; a build is known by its version and when
 it was built, recorded in `last-build`), and when the owner chooses *Back up now* (*Settings → General → Data store*). A
 snapshot holds `venue.etch`, `identity.enc`, `vault.salt`, `config.json`,
-`prefs.properties` and `file-roots.json` (`Backups.FILES`). It does not hold
-`trusted-sites.json`, so back that up separately if the owner changed the
-trusted sites. It never holds `unlock.passphrase`, `tool-token.json`,
+`prefs.properties`, `file-roots.json` and `trusted-sites.json`
+(`Backups.FILES`). It never holds `unlock.passphrase`, `tool-token.json`,
 `operator-token.json` or `keys.enc`, so opening a snapshot takes the
 passphrase or the recovery phrase, as the store itself does. A snapshot's
 `identity.enc` stays under the passphrase it was taken with: after recovery
 sets a new one, an older snapshot still opens with the old passphrase, so
-delete the snapshots if the old one may be known to someone else. Snapshot
+delete the snapshots if the old one may be known to someone else: *Delete
+backups…* beside *Back up now* removes them all, after asking. Snapshot
 folders and files are the owner's alone (`rwx------`, `rw-------`) where the
 filesystem has POSIX permissions. The last five are
 kept. `skills/`, `files/` and `code/` are outside the store and outside

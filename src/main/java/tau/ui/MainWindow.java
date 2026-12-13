@@ -531,6 +531,18 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void deleteBackups() {
+				int n = tau.Backups.list(app.config().home()).size();
+				if (n == 0) return;
+				if (Dialogs.confirmDanger(MainWindow.this, "Delete backups",
+						"Delete " + ((n == 1) ? "the backup" : "all " + n + " backups") + " in " + app.backupsDir() + "?\n"
+							+ "Each opens with the passphrase it was taken with, even after you set a new one."
+							+ " This can't be undone.")) {
+					tau.Backups.deleteAll(app.config().home());
+				}
+			}
+
+			@Override
 			public void removeKeptOriginals() {
 				StoreSpace.Report report = app.storeReport();
 				if (report == null || report.keptOriginals().isEmpty()) return;
