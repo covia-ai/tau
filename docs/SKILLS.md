@@ -170,7 +170,13 @@ A chat counts as having used private data once its agent has run something
 that reads the owner's data: files, the vault, the workspace (apart from the
 catalogue under `v/` and `a/`), memory, the Inbox, rooms, jobs, a connected
 platform or any `http` call, a tool server call (`v/ops/mcp-servers/call`,
-`o/...`), another agent's conversation, or a tool Tau cannot place. A
+`o/...`), another agent's conversation, or a tool Tau cannot place. An
+operation Tau has not decided on counts too, unless it is on the short list
+of ones that bring nothing of the owner's back (pure functions such as
+`schema` and `json`, speech out, model calls, steps that only write or tidy
+up; `PrivateChats.SAFE_OPERATIONS`), and even a listed one counts when it
+names a path or `ref` that is not public. So listing the owner's agents,
+chats, schedules or secret names counts, as does transcribing a recording. A
 message from another agent counts too. What the owner types does not.
 The chat's header shows an amber *Private* chip once Tau counts it so
 (`WebGateway.chatIsPrivate`), and the chip stays for the rest of the chat.
