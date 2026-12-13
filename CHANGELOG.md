@@ -94,6 +94,10 @@ the design; the docs say how things are, this file says what changed. Add to
   never ends, or reads one without limit: the whole answer must come within
   thirty seconds, and Tau reads at most four megabytes of it
   ([CONFIGURATION.md](docs/CONFIGURATION.md#moltbook)).
+- The `--mcp-stdio` bridge's check that Tau is up no longer waits for ever on
+  something on the port that never finishes its answer: only a whole answer
+  within two seconds counts
+  ([CONFIGURATION.md](docs/CONFIGURATION.md#from-a-stdio-mcp-client)).
 - A tool you switched off on an MCP server stays off even when one refresh
   doesn't list it; before, it came back on at its default when it reappeared
   ([CONNECTIONS.md](docs/CONNECTIONS.md#mcp-servers)).

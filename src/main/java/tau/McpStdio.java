@@ -10,7 +10,6 @@ import java.io.PrintStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -103,17 +102,38 @@ final class McpStdio {
 
 	/** A stale token left by a crashed app must not count as startup readiness. */
 	private boolean ready(HttpClient client, int port, Path token) {
+		String authorization;
+		try {
+			authorization = authorization(token);
+		} catch (Exception e) {
+			return false;
+		}
+		int status = status(client, port, authorization, READY_TIMEOUT);
+		// A named token is accepted at the MCP endpoint alone, so any answer from the venue means it is up.
+		return status == 200 || (status > 0 && scopedKey() != null && status < 500);
+	}
+
+	/** The time for the whole answer to a readiness check, headers and body. */
+	static final Duration READY_TIMEOUT = Duration.ofSeconds(2);
+	/** The most of the status answer read: past it, the answer counts as whole. */
+	private static final int READY_MAX = 1 << 20;
+
+	/**
+	 * The status the port answers {@code /api/v1/status} with, or -1 when no
+	 * whole answer comes within {@code within}: whatever holds the port may
+	 * never finish an answer.
+	 */
+	static int status(HttpClient client, int port, String authorization, Duration within) {
 		try {
 			HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/status"))
-				.timeout(Duration.ofSeconds(2))
-				.header("Authorization", authorization(token))
+				.timeout(within)
+				.header("Authorization", authorization)
 				.GET().build();
-			int status = client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
-			// A named token is accepted at the MCP endpoint alone, so any answer from the venue means it is up.
-			return status == 200 || (scopedKey() != null && status < 500);
+			// The whole status answer, a few hundred bytes from a venue, or none.
+			return tau.connections.WholeAnswer.send(client, request, READY_MAX, within).statusCode();
 		} catch (Exception e) {
 			if (e instanceof InterruptedException) Thread.currentThread().interrupt();
-			return false;
+			return -1;
 		}
 	}
 
