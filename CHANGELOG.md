@@ -6,6 +6,11 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ## Unreleased (1.0.0)
 
+### Stability
+
+- A soak records itself: with `"soak": true` in its `config.json`, Tau writes a sample a minute, including CPU and how the venue answered, and every freeze, sleep, silence of the venue (with every thread's stack), store repair, fork, and logged error under `soak/`, with a summary each day. `tau --soak-report <data folder>` judges the run against the bar of no freezes and no store repairs over seven days, and a quit that a later launch found closed cleanly (LAUNCH.md, CONFIGURATION.md).
+- Moving an install from before the rename, from `~/.brightside` to `~/.tau`, is written down with a copy to go back to and how to undo it (CONFIGURATION.md).
+
 ### Wording
 
 - Messages in the app, the start-up dialogs, and the comments in a new `config.json` use commas, colons, and full stops in place of dashes (DESIGN.md).

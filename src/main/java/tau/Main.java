@@ -15,6 +15,10 @@ public final class Main {
 			// installed copy in a throwaway folder (SelfTest).
 			System.setProperty("java.awt.headless", "true");
 			System.exit(SelfTest.run(args, System.out, System.err));
+		} else if (Arrays.asList(args).contains(tau.soak.SoakReport.OPTION)) {
+			// Headless and read-only: the report on a soak, safe beside the running app.
+			System.setProperty("java.awt.headless", "true");
+			System.exit(tau.soak.SoakReport.run(args, System.out, System.err));
 		} else if (Arrays.asList(args).contains("--mcp-stdio")) {
 			PrintStream protocol = System.out;
 			// Reserve the original stdout exclusively for MCP, including during

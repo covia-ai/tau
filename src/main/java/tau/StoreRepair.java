@@ -40,6 +40,8 @@ public final class StoreRepair {
 	static final String UNCLEAN = "not cleanly closed";
 	/** How Etch refuses a store a crash caught mid-collection, which a repair of one file cannot put right. */
 	static final String INTERRUPTED_COLLECTION = "GC recovery requires a cleanly closed file";
+	/** What the log says when a launch finds the store not closed cleanly and repairs it (read by the soak). */
+	public static final String REPAIRING = "The store was not closed cleanly; repairing it before launch";
 	/** What a kept original's name adds to the store's, before its date. */
 	static final String KEPT = ".unclean-";
 	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");

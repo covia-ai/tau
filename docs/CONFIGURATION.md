@@ -42,13 +42,14 @@ hand-edited file and its comments stay intact.
 | `~/.tau/backups/` | Snapshots of the store, taken before a new build first opens it and by *Back up now*; the last five are kept ([SECURITY.md](SECURITY.md#backups)). |
 | `~/.tau/last-build` | The build that last opened the store, so the next new build knows to take a snapshot first. |
 | `~/.tau/mcp-startup.lock` | Coordinates [stdio MCP bridges](#from-a-stdio-mcp-client) starting Tau; holds no credentials. |
+| `~/.tau/run/` | The copy of the jar a relaunch started from another build ([LAUNCH.md](LAUNCH.md#relaunch)); earlier copies go at the next relaunch. |
+| `~/.tau/character/` | Optional: the τ character's art pack, put there by Settings → Theme → Add character pack… and used when nothing else names one ([CHARACTER.md](CHARACTER.md)). Deleting it brings the τ glyph back. |
+| `~/.tau/cache/speech/` | The speech models and engine libraries [voice typing](#voice-typing) and [reading aloud](#reading-replies-aloud) download once you agree; safe to delete. |
+| `<data folder>/soak/` | Only where [`soak`](#soak) is on: the soak's samples, events, daily summaries, and report ([LAUNCH.md](LAUNCH.md#soak-recording)); safe to delete. |
 
 A folder given to `--self-test` holds a data directory of its own, with
 `.tau-self-test` marking it as the self-test's and `self-test-report.txt`
 ([LAUNCH.md](LAUNCH.md#self-test)); it is never `~/.tau`.
-| `~/.tau/run/` | The copy of the jar a relaunch started from another build ([LAUNCH.md](LAUNCH.md#relaunch)); earlier copies go at the next relaunch. |
-| `~/.tau/character/` | Optional: the τ character's art pack, put there by Settings → Theme → Add character pack… and used when nothing else names one ([CHARACTER.md](CHARACTER.md)). Deleting it brings the τ glyph back. |
-| `~/.tau/cache/speech/` | The speech models and engine libraries [voice typing](#voice-typing) and [reading aloud](#reading-replies-aloud) download once you agree; safe to delete. |
 
 To reset Tau completely, remove the whole data directory while
 Tau is stopped.
@@ -148,6 +149,64 @@ the new `v/ops/tau` paths and `tau_` tool names
 ([ARCHITECTURE.md](ARCHITECTURE.md#operation-addresses)); the encrypted-store
 key derivation is also unchanged ([SECURITY.md](SECURITY.md)).
 
+## Moving an older install to `~/.tau`
+
+Builds from before the rename kept their data in `~/.brightside`
+(`%USERPROFILE%\.brightside` on Windows). Tau reads only `~/.tau`, never the old
+folder, and moves nothing by itself: opened on a computer with only the old
+folder, it starts first-run setup with a new identity and leaves the old folder
+alone. To keep the old identity, chats, memory, skills, and keys, move the
+folder before the first open:
+
+1. **Quit the old build completely**, with Quit rather than closing to the
+   tray, so its store is closed cleanly and nothing holds it.
+2. **Copy the folder first.** This copy is the way back:
+   - macOS and Linux: `cp -a ~/.brightside ~/.brightside-before-tau`
+   - Windows (PowerShell): `Copy-Item "$env:USERPROFILE\.brightside" "$env:USERPROFILE\.brightside-before-tau" -Recurse`
+3. **Windows, if the old build started at sign-in:** turn its entry off in
+   Task Manager → Startup apps. Tau only ever changes its own entry
+   ([LAUNCH.md](LAUNCH.md#starting-at-windows-sign-in)), so the old one would
+   keep starting the old build.
+4. **Make sure `~/.tau` does not exist.** If a trial run made one, rename it
+   aside (`mv ~/.tau ~/.tau-trial`). Never merge two data folders.
+5. **Move the folder:**
+   - macOS and Linux: `mv ~/.brightside ~/.tau`
+   - Windows (PowerShell): `Rename-Item "$env:USERPROFILE\.brightside" .tau`
+6. **Open Tau.** It asks for the same passphrase as before; the recovery phrase
+   is unchanged. Before it first opens the moved store it takes a snapshot into
+   `backups/` ([SECURITY.md](SECURITY.md#backups)).
+
+After the first open, check:
+
+- **The assistant.** An older `config.json` may name it `Brightside` in
+  `chat.agentId`. Leave that as it is: changing it makes a new, empty assistant
+  beside the old one.
+- **Tools connected from outside**, such as Claude Code or Claude Desktop: point
+  any configuration that names the old folder at `~/.tau`, for example
+  `~/.tau/tool-token.json`, and check each on *Settings → Access*.
+- **A Discord bot** the old build ran: remove it through Settings →
+  Connections before making a new one, or both connect.
+- **The model** in Settings → Models: pick and save it again if it is not the
+  one you used.
+- **Claude Code's project**: Tau's own source is expected at `code/tau`. Rename
+  an old `code/brightside` only if it is a clean checkout; otherwise let Tau
+  make a fresh one.
+
+**To undo**, quit Tau, set the moved folder aside and put the copy back:
+
+- macOS and Linux: `mv ~/.tau ~/.tau-failed && mv ~/.brightside-before-tau ~/.brightside`
+- Windows (PowerShell): `Rename-Item "$env:USERPROFILE\.tau" .tau-failed; Rename-Item "$env:USERPROFILE\.brightside-before-tau" .brightside`
+
+Then open the old build. Always go back to the copy, never to the moved
+folder: Tau may have upgraded the store in it, and an older build cannot be
+relied on to read it ([LAUNCH.md](LAUNCH.md#opening-a-store-an-older-build-wrote)).
+Remove the copy once Tau has run well for a while.
+
+To try the new build on the old folder without moving it, pass its
+configuration file instead, as [above](#selecting-an-existing-installation):
+`tau ~/.brightside/config.json`. Every plain launch still opens `~/.tau`, so
+use this only for a trial.
+
 ## The file
 
 ```json5
@@ -232,6 +291,20 @@ the old file kept beside it as `venue.etch.unclean-<stamp>`; the chat opens
 with a note saying so. `false` stops the launch instead, for an owner who
 would rather restore a backup by hand. How the repair works is in
 [LAUNCH.md](LAUNCH.md).
+
+### `soak`
+
+`false` (default). `true` makes every launch on this file record a soak under
+`soak/` beside the store, and `tau --soak-report <data folder>` judges it
+([LAUNCH.md](LAUNCH.md#soak-recording)). Meant for a data folder and port kept
+for the soak, so the owner's own Tau is never part of it:
+
+```json5
+{
+  "soak": true,
+  "venue": { "name": "Tau soak", "port": 18190 }
+}
+```
 
 ### `venue`
 
