@@ -39,6 +39,10 @@ final class KeyService implements AutoCloseable {
 	volatile String current;
 	private String previous;
 	private Instant previousUntil;
+	/** The plan's state as its status gives it. */
+	volatile String planState = "active";
+	/** An HTTP status for the next restore to fail with (0: none). */
+	volatile int restoreFault;
 	/** How many rotation answers to lose from now on. */
 	final AtomicInteger loseRotations = new AtomicInteger();
 	/** Run before a status answer is given, with the key that asked: for interleaving a rotation. */
@@ -125,8 +129,13 @@ final class KeyService implements AutoCloseable {
 				send(x, 200, "{\"planKey\":\"" + key + "\",\"previousKeyExpiresAt\":\"" + clock.instant().plus(overlap) + "\"}");
 			}
 			case "/v1/link/restore" -> {
-				if (!signedByHome(auth)) {
+				if (!signedByHome(auth) || planState.equals("ended")) {
 					send(x, 404, error("plan_not_found"));
+					return;
+				}
+				if (restoreFault != 0) {
+					send(x, restoreFault, error("plan_unavailable"));
+					restoreFault = 0;
 					return;
 				}
 				send(x, 200, "{\"state\":\"active\",\"planKey\":\"" + restore() + "\",\"plan\":" + PlanStub.status("active", 5) + "}");
@@ -142,7 +151,7 @@ final class KeyService implements AutoCloseable {
 					send(x, 401, error("plan_key_invalid"));
 					return;
 				}
-				send(x, 200, PlanStub.status("active", 5));
+				send(x, 200, PlanStub.status(planState, 5));
 			}
 			default -> send(x, 404, error("plan_not_found"));
 		}

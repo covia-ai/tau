@@ -40,13 +40,20 @@ public final class PlanState {
 	static final String CACHE_STATUS = "plan.status";
 	/** When the key was last replaced (an ISO instant), so a rotation is due a day later across restarts. */
 	static final String CACHE_ROTATED = "plan.keyRotated";
-	/** "true" from asking for a new key until one is stored here: the key here may be about to stop. */
+	/**
+	 * When Tau asked for a new key (an ISO instant), until one is stored here:
+	 * the key here may be about to stop. Empty or "false" when no rotation is under way.
+	 */
 	static final String CACHE_ROTATING = "plan.keyRotating";
 
 	/** How long a plan key lasts before Tau replaces it. */
 	public static final Duration ROTATE_EVERY = Duration.ofHours(24);
 	/** How often Tau looks whether a rotation is due, or one is still to finish. */
 	static final Duration CHECK_EVERY = Duration.ofHours(1);
+	/** How soon Tau tries again while an unfinished rotation's old key is in its overlap. */
+	static final Duration RETRY_SOON = Duration.ofMinutes(1);
+	/** How long Tau counts on the old key after asking for a new one: the service's overlap is five minutes. */
+	static final Duration OVERLAP = Duration.ofMinutes(5);
 
 	/** What the screen shows. */
 	public enum Phase {
@@ -174,7 +181,12 @@ public final class PlanState {
 		try {
 			accept(client.status(key));
 		} catch (PlanClient.Failure f) {
-			String now = recovered(key, f);
+			String now;
+			try {
+				now = recovered(key, f);
+			} catch (PlanClient.Failure g) {
+				return; // a restore that could not finish: shown offline, tried again
+			}
 			if (now == null) {
 				failed(f);
 				return;
@@ -193,19 +205,35 @@ public final class PlanState {
 	 * key never kept, the old one past its overlap), a restored one. Null when
 	 * the refusal stands.
 	 */
-	private String recovered(String sent, PlanClient.Failure f) {
+	private String recovered(String sent, PlanClient.Failure f) throws PlanClient.Failure {
 		if (!keyRefused(f)) return null;
 		synchronized (rotation) {
 			String now = keys.read();
 			if (now != null && !now.equals(sent)) return now;
-			if (!"true".equals(cache.get(CACHE_ROTATING))) return null;
+			if (rotatingSince() == null) return null;
 			try {
 				restore();
-			} catch (PlanClient.Failure | RuntimeException e) {
+			} catch (PlanClient.Failure g) {
+				// No plan to restore: the refusal stands. Out of reach or at fault: still linked, tried again.
+				if (g.status == 404) return null;
+				failed(g);
+				throw g;
+			} catch (RuntimeException e) {
 				return null;
 			}
 			now = keys.read();
 			return (now == null || now.equals(sent)) ? null : now;
+		}
+	}
+
+	/** When the rotation under way asked for its key, or null when none is under way. */
+	private Instant rotatingSince() {
+		String v = cache.get(CACHE_ROTATING);
+		if (v == null || v.isBlank() || v.equals("false")) return null;
+		try {
+			return Instant.parse(v);
+		} catch (RuntimeException e) {
+			return Instant.EPOCH; // an older mark ("true"): under way, since an unknown time
 		}
 	}
 
@@ -341,16 +369,19 @@ public final class PlanState {
 	/** Unlinks this computer: the key is revoked at the service and deleted here. */
 	public void unlink() throws PlanClient.Failure {
 		requireEnabled();
-		try {
-			client.unlink();
-		} finally {
-			keys.delete();
-			cache.set(CACHE_LINKED, "false");
-			cache.set(CACHE_STATUS, "");
-			cache.set(CACHE_ROTATING, "false");
-			status = null;
-			phase = Phase.FREE;
-			changed();
+		// Never beside a rotation, which could otherwise store a key after this deletes it.
+		synchronized (rotation) {
+			try {
+				client.unlink();
+			} finally {
+				keys.delete();
+				cache.set(CACHE_LINKED, "false");
+				cache.set(CACHE_STATUS, "");
+				cache.set(CACHE_ROTATING, "false");
+				status = null;
+				phase = Phase.FREE;
+				changed();
+			}
 		}
 	}
 
@@ -396,15 +427,36 @@ public final class PlanState {
 		}
 	}
 
-	/** Checks for a due rotation every hour, starting a minute from now, until {@link #stopRotating}. */
+	/**
+	 * Checks for a due rotation every hour, starting a minute from now, until
+	 * {@link #stopRotating}; every minute instead while an unfinished
+	 * rotation's old key is still in its overlap ({@link #nextCheck}).
+	 */
 	public synchronized void startRotating() {
 		if (rotating != null || !enabled()) return;
-		rotating = scheduler().scheduleWithFixedDelay(this::rotateIfDue, 60, CHECK_EVERY.toSeconds(), TimeUnit.SECONDS);
+		rotating = scheduler().schedule(this::check, RETRY_SOON.toSeconds(), TimeUnit.SECONDS);
 	}
 
 	public synchronized void stopRotating() {
 		if (rotating != null) rotating.cancel(false);
 		rotating = null;
+	}
+
+	private void check() {
+		rotateIfDue();
+		synchronized (this) {
+			if (rotating != null) rotating = scheduler().schedule(this::check, nextCheck().toSeconds(), TimeUnit.SECONDS);
+		}
+	}
+
+	/**
+	 * How long until the next check: a minute while a rotation is unfinished
+	 * and its old key is still in the overlap, so the next try comes while
+	 * that key works; an hour otherwise.
+	 */
+	Duration nextCheck() {
+		Instant since = rotatingSince();
+		return (since != null && clock.instant().isBefore(since.plus(OVERLAP))) ? RETRY_SOON : CHECK_EVERY;
 	}
 
 	private boolean rotateKey(boolean force) throws PlanClient.Failure {
@@ -416,14 +468,22 @@ public final class PlanState {
 				return false;
 			}
 			// A rotation that never kept its key is tried again at once, a day old or not.
-			boolean unfinished = "true".equals(cache.get(CACHE_ROTATING));
-			if (!force && !unfinished && !due()) return false;
-			cache.set(CACHE_ROTATING, "true");
+			Instant since = rotatingSince();
+			if (!force && since == null && !due()) return false;
+			// An ended plan's key reads only its status: it is not replaced on a timer.
+			PlanStatus s = status;
+			if (!force && s != null && s.state() == PlanStatus.State.ENDED) return false;
+			// The first ask of a rotation marks when; a try again within the overlap keeps the mark, so it is counted from it.
+			if (since == null || !clock.instant().isBefore(since.plus(OVERLAP))) {
+				cache.set(CACHE_ROTATING, clock.instant().toString());
+			}
 			String fresh;
 			try {
 				fresh = askForKey(key);
 			} catch (PlanClient.Failure f) {
 				if (!keyRefused(f)) {
+					// A refusal leaves the key here as it was; only a lost answer may have left a rotation under way.
+					if (!f.unreachable() && f.status < 500 && f.status != 429) cache.set(CACHE_ROTATING, "false");
 					failed(f);
 					throw f;
 				}
@@ -515,6 +575,12 @@ public final class PlanState {
 	}
 
 	private void linked(String planKey, PlanStatus plan) {
+		synchronized (rotation) {
+			linkedLocked(planKey, plan);
+		}
+	}
+
+	private void linkedLocked(String planKey, PlanStatus plan) {
 		if (!keys.store(planKey)) {
 			notice = "The plan is paid, but Tau could not store its key. Use I already have a plan.";
 			phase = Phase.FREE;

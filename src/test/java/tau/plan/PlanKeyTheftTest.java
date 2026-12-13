@@ -218,6 +218,55 @@ class PlanKeyTheftTest {
 	}
 
 	@Test
+	void aRestoreThatCannotFinishLeavesTheComputerLinkedAndIsTriedAgain() throws Exception {
+		try (Home h = new Home()) {
+			h.clock.forward(Duration.ofDays(1));
+			h.mem.refuseStore = true;
+			assertFalse(h.state.rotateIfDue());
+			h.mem.refuseStore = false;
+			h.clock.forward(OVERLAP);
+			h.service.restoreFault = 500;
+			h.state.refresh();
+			assertEquals(PlanState.Phase.LINKED, h.state.phase(), "a fault at the service is never a stopped link");
+			assertTrue(h.state.offline());
+
+			h.clock.forward(Duration.ofHours(1));
+			assertTrue(h.state.rotateIfDue(), "the next check restores");
+			assertEquals(PlanState.Phase.LINKED, h.state.phase());
+			assertTrue(h.keyWorks());
+		}
+	}
+
+	@Test
+	void anUnfinishedRotationIsTriedAgainWhileItsOldKeyStillWorks() throws Exception {
+		try (Home h = new Home()) {
+			assertEquals(PlanState.CHECK_EVERY, h.state.nextCheck());
+			h.clock.forward(Duration.ofDays(1));
+			h.mem.refuseStore = true;
+			assertFalse(h.state.rotateIfDue());
+			assertTrue(h.state.nextCheck().compareTo(OVERLAP) < 0, "the next try comes inside the overlap");
+			h.mem.refuseStore = false;
+			h.clock.forward(h.state.nextCheck());
+			assertTrue(h.state.rotateIfDue());
+			assertEquals(0, h.service.restores.get(), "finished with a rotation, never a restore");
+			assertEquals(PlanState.CHECK_EVERY, h.state.nextCheck());
+		}
+	}
+
+	@Test
+	void anEndedPlansKeyIsNotRotatedOnATimer() throws Exception {
+		try (Home h = new Home()) {
+			h.service.planState = "ended";
+			h.state.refresh();
+			h.clock.forward(Duration.ofDays(2));
+			int before = h.service.requests.get();
+			assertFalse(h.state.rotateIfDue());
+			assertEquals(before, h.service.requests.get());
+			assertNotEquals(PlanState.Phase.RELINK, h.state.phase(), "the ended page stays the ended page");
+		}
+	}
+
+	@Test
 	void aRefusedKeyWithNoRotationUnderWayStillShowsTheRelinkState() throws Exception {
 		try (Home h = new Home()) {
 			// A key the service no longer takes (revoked elsewhere): no restore is tried behind the owner's back.

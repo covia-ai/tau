@@ -423,19 +423,24 @@ How it works:
   it as the encrypted secret `TAU_PLAN_KEY`; it never appears in the
   configuration or the prefs. **I already have a plan** fetches a fresh key
   (after a reinstall, say), and the old one stops.
-- **Daily rotation.** Tau replaces the plan key once it is a day old,
-  looking every hour, so a copy taken off this computer stops working within
-  a day. It asks the service for a new key with a call signed by the Home and
-  the key it holds, stores the new key, and uses it from then on; the old key
-  keeps working for the service's few minutes of overlap, so calls already
-  under way finish. An answer that never arrives is asked for again at once
-  with the same key. A key that could not be stored leaves the old one in
-  use, and the next check rotates again. Should the old key stop before a new
-  one is kept (the overlap passed), Tau restores the plan with a signed call,
-  as **I already have a plan** does, so a rotation never asks you to link
-  again. **Rotate now** under *Details* does the same at once. The time of the
-  last rotation is kept in the prefs as `plan.keyRotated`, and
-  `plan.keyRotating` marks one that has not kept its key yet.
+- **Daily rotation.** While Tau runs it replaces the plan key once it is a
+  day old, looking every hour, so a copy taken off this computer stops
+  working within a day of Tau running (a key copied while Tau was closed
+  stops at the first rotation after it starts). It asks the service for a
+  new key with a call signed by the Home and the key it holds, stores the new
+  key, and uses it from then on; the old key keeps working for the service's
+  five minutes of overlap, so calls already under way finish. An answer that
+  never arrives is asked for again at once with the same key. A key that
+  could not be stored leaves the old one in use, and Tau tries again every
+  minute while the overlap lasts. Should the old key stop before a new one is
+  kept, Tau restores the plan with a signed call, as **I already have a
+  plan** does, at the next check or as soon as a call is refused; a restore
+  that cannot reach the service leaves the plan linked, shown offline, and is
+  tried again, so a rotation never asks you to link again. An ended plan's
+  key is not rotated on the timer. **Rotate now** under *Details* rotates at
+  once in the same way. The time of the last rotation is kept in the prefs as
+  `plan.keyRotated`, and `plan.keyRotating` holds when a rotation that has
+  not kept its key yet asked for it.
 - **Included models** are named `v/models/included/<vendor>/<model>`. An
   agent on one runs through `v/ops/langchain/openrouter` with `url` set to
   `{url}/v1` and `apiKey` set to `s/TAU_PLAN_KEY`, so every request passes
