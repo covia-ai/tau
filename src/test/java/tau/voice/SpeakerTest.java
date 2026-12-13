@@ -154,4 +154,10 @@ class SpeakerTest {
 		speaker.say(List.of("Hi."), text -> CompletableFuture.completedFuture(wav(pcm(100, 1), 16_000))).get(10, TimeUnit.SECONDS);
 		assertTrue(speaker.speaking(), "the room may still carry the last word");
 	}
+
+	@Test
+	void aNewSpeakerIsSilentHoweverLongTheTail() {
+		long tenYears = 10L * 365 * 24 * 60 * 60 * 1_000;
+		assertFalse(new Speaker(new Kept(), tenYears).speaking(), "nothing has been said, so the microphone hears");
+	}
 }
