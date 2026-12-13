@@ -258,9 +258,7 @@ restarts; a blocked request stays blocked in that chat. Only *Block*
 blocks: a card closed without an answer (declined, withdrawn, expired)
 records nothing, and the same request made again raises a new card. The
 agent's call waits on the card as long as the change gate waits
-(`ChangeGate.waitMillis`), then stops waiting; a test shortens that for one
-gateway alone (`WebGateway.approvalWait`), so a step meant to go unanswered
-gives up at once. An answer given after
+(`ChangeGate.waitMillis`), then stops waiting. An answer given after
 the agent's call has stopped waiting is kept at once: *Allow this site*
 adds the site and lets the address the card was about through once when
 the agent tries it again, even a long or encoded one, *Block* blocks the request, and *Allow once* stays for the
