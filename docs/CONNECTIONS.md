@@ -201,7 +201,10 @@ Unrestricted, as it refuses to add a server with a token.
 1. Tau finds where to sign in. It asks the server for its protected resource
    metadata (RFC 9728), then the sign-in server's own metadata (RFC 8414),
    and refuses one that isn't https, doesn't name itself as it should, or
-   doesn't offer PKCE with S256.
+   doesn't offer PKCE with S256. Every address sign-in sends to, including
+   each one a server's answers name, must also pass the venue's own address
+   check, so a server can't point sign-in at this computer, the owner's
+   network, or a host the operator blocked.
 2. It registers itself with the sign-in server (RFC 7591) where the server
    allows that, as a desktop app with no secret. Where it doesn't, the owner
    brings a client of their own (Google, below).
