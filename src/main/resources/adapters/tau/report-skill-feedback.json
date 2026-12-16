@@ -13,10 +13,10 @@
 					"type": "string",
 					"enum": ["failed-load", "missing-skill", "instruction-conflict", "missing-capability", "improvement", "other"]
 				},
-				"summary": { "type": "string", "minLength": 1, "maxLength": 500 },
-				"details": { "type": "string", "maxLength": 4000 },
-				"failedAction": { "type": "string", "maxLength": 256 },
-				"error": { "type": "string", "maxLength": 2000 }
+				"summary": { "type": "string", "minLength": 1, "maxLength": 500, "description": "The miss or improvement in a sentence or two, at most 500 characters. The rest goes in details." },
+				"details": { "type": "string", "maxLength": 4000, "description": "The evidence and the smallest fix, at most 4000 characters." },
+				"failedAction": { "type": "string", "maxLength": 256, "description": "The call that shows it, so it can be run again to check a fix: the operation and its input, at most 256 characters." },
+				"error": { "type": "string", "maxLength": 2000, "description": "The error that came back, at most 2000 characters." }
 			},
 			"required": ["category", "summary"],
 			"additionalProperties": false

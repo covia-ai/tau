@@ -9,19 +9,19 @@
 			"properties": {
 				"name": {
 					"type": "string",
-					"description": "The envoy's name. In lower case with hyphens for other characters, it is also the id of the envoy, its folder and its token.",
+					"description": "The envoy's name, at most 100 characters. In lower case with hyphens for other characters, it is also the id of the envoy, its folder and its token.",
 					"minLength": 1,
 					"maxLength": 100
 				},
 				"remote": {
 					"type": "string",
-					"description": "The remote agent the envoy deals with, as the envoy will call it, e.g. \"Muse\". Required when making an envoy.",
+					"description": "The remote agent the envoy deals with, as the envoy will call it, e.g. \"Muse\", at most 100 characters. Required when making an envoy.",
 					"minLength": 1,
 					"maxLength": 100
 				},
 				"purpose": {
 					"type": "string",
-					"description": "What the owner wants the envoy for, in their words, e.g. \"research help for the book\". The envoy and Hermod judge by it.",
+					"description": "What the owner wants the envoy for, in their words, e.g. \"research help for the book\". The envoy and Hermod judge by it. At most 500 characters.",
 					"maxLength": 500
 				},
 				"agents": {

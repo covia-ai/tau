@@ -16,7 +16,7 @@
 				"description": {
 					"type": "string",
 					"maxLength": 1000,
-					"description": "What the room is for, shown to everyone who can read it. An empty string removes it."
+					"description": "What the room is for, in at most 1000 characters, shown to everyone who can read it. An empty string removes it."
 				},
 				"public": {
 					"type": "array",

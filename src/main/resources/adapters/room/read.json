@@ -22,7 +22,7 @@
 					"type": "integer",
 					"minimum": 1,
 					"maximum": 200,
-					"description": "How many posts at most. Optional, 10 by default."
+					"description": "How many posts at most, from 1 to 200. Optional, 10 by default."
 				}
 			},
 			"required": [
