@@ -142,7 +142,6 @@ public final class EmbeddedVenue implements AutoCloseable {
 		// Tau's venue adapters: operations, and the default skill library.
 		TauAdapter tau = new TauAdapter(app);
 		engine.registerAdapter(tau);
-		engine.registerAdapter(new TauSkillsAdapter());
 		// Moltbook as typed operations; idle until the owner connects an account.
 		engine.registerAdapter(new MoltbookAdapter());
 		// Remote MCP servers the owner added, and their switched-on tools (docs/CONNECTIONS.md).
@@ -180,6 +179,8 @@ public final class EmbeddedVenue implements AutoCloseable {
 			log.warn("Voice typing is not available this launch; check venue.adapters.speech in config.json: {}",
 				e.getMessage());
 		}
+		// Assemble the assistant's skillsets from the adapters that actually installed.
+		engine.registerAdapter(new TauSkillsAdapter());
 		// Registration and the startup pass are synchronous: nothing
 		// asynchronous for the venue to await.
 		startup.set(Startup.run(engine, tau));

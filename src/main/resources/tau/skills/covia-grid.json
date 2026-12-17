@@ -1,0 +1,30 @@
+{
+  "name": "covia-grid",
+  "description": "Find and run operations across venues, follow jobs, verify results and work with Covia adapters, assets and lattice data.",
+  "content": {
+    "contentType": "text/markdown",
+    "inline": "# Working across the Covia grid\n\nIdentify the principal, the venue hosting the work and where the data belongs. Prefer a local read if it answers the question. Inspect the venue's catalogue for operations and adapters, or inspect a known job for progress. A venue identity alone gives neither a reachable address nor a grant.\n\nFor remote work, inspect what the destination offers. Choose the smallest authorised input. Agree on the result, the evidence, the deadline and any cost before dispatch. Use grid for an operation, interactions for a conversation or agent handoff. Use remote-work for failure recovery across venues.\n\nFollow the destination job separately from local submission. When a reply goes missing, recover the existing handle. Reconcile before repeating any effect. Use provenance to check claims against records.\n\nChoose workspace or lattice for scoped state, assets for a fixed version, convex-lattice for replication and merge. Public consensus and transactions belong under convex.\n"
+  },
+  "skill": {
+    "tools": [
+      "v/ops/auth/whoami",
+      "v/ops/covia/inspect",
+      "v/ops/job/status"
+    ],
+    "skills": [
+      "v/skills/root/covia",
+      "v/skills/root/grid",
+      "v/skills/root/venue",
+      "v/skills/root/discovery",
+      "v/skills/root/jobs",
+      "v/skills/root/workspace",
+      "v/skills/root/agents",
+      "v/skills/root/auth",
+      "v/skills/ops-tools/provenance",
+      "v/skills/data/assets",
+      "v/skills/tau/lattice",
+      "v/skills/tau/convex/convex-lattice",
+      "v/skills/tau/remote-work"
+    ]
+  }
+}

@@ -240,8 +240,7 @@ public final class SkillsScreen extends JPanel {
 	private static Readout missing(SkillTree.Node n) {
 		Readout d = new Readout();
 		d.pair("Path", n.path(), Styles.MUTED);
-		d.note("The revealing skill names this, but the index has nothing for it: it could not be read, "
-			+ "or it is the same skill as one listed under another path.");
+		d.note("The assistant could not find or read this skill or directory.");
 		return d;
 	}
 

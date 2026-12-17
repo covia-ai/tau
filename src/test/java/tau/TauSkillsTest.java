@@ -104,9 +104,7 @@ class TauSkillsTest {
 	 * is a bare router, which the library does not ship.
 	 */
 	private static void everyTopLevelSkillIsAUsefulFirstLoad() throws Exception {
-		for (String path : TauSkillsAdapter.SHIPPED) {
-			if (!path.substring(TauSkillsAdapter.SKILLSET.length() + 1).equals(
-					path.substring(path.lastIndexOf('/') + 1))) continue;   // a child
+		for (String path : TauSkillsAdapter.ENTRIES) {
 			ACell skill = readSkill(path, path + " is not a loadable skill");
 			boolean reveals = !strings(RT.getIn(skill, "skills")).isEmpty()
 				|| !strings(RT.getIn(skill, "skillsets")).isEmpty();
@@ -116,18 +114,14 @@ class TauSkillsTest {
 		}
 	}
 
-	/** Every child a shipped skill reveals that is not itself shipped by Tau. */
+	/** Check one route to each distinct venue skill, including indirect reveals. */
 	private static List<String> revealedVenueSkills() {
+		Set<String> names = new HashSet<>();
+		for (String path : TauSkillsAdapter.SHIPPED) names.add(SkillLibrary.name(path));
+		ACell record = Maps.of("config", Maps.of("skillsets", convex.core.data.Vectors.of(TauSkillsAdapter.ROOT)));
 		List<String> out = new ArrayList<>();
-		try {
-			for (String path : TauSkillsAdapter.SHIPPED) {
-				ACell skill = run("v/ops/skills/read", Maps.of("skill", path));
-				for (String child : strings(RT.getIn(skill, "skills"))) {
-					if (!child.startsWith(TauSkillsAdapter.SKILLSET + "/") && !out.contains(child)) out.add(child);
-				}
-			}
-		} catch (Exception e) {
-			throw new AssertionError("could not read the shipped skills' children", e);
+		for (var skill : SkillIndex.of(venue, userDID, record)) {
+			if (names.add(skill.name())) out.add(skill.path());
 		}
 		assertFalse(out.isEmpty(), "some shipped skill reveals a venue skill");
 		return out;

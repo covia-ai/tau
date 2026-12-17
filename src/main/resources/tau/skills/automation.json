@@ -15,7 +15,8 @@
     "skills": [
       "v/skills/agents/tasks",
       "v/skills/building/orchestration",
-      "v/skills/tau/hitl"
+      "v/skills/tau/hitl",
+      "v/skills/ops-tools/scheduling"
     ]
   }
 }

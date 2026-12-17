@@ -12,7 +12,8 @@
     "skills": [
       "v/skills/tau/coding/claude-code",
       "v/skills/tau/coding/git",
-      "v/skills/tau/coding/self-improvement"
+      "v/skills/tau/coding/self-improvement",
+      "v/skills/tau/files"
     ]
   }
 }

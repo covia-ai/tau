@@ -113,8 +113,8 @@ class ChatSessionTest {
 
 		ACell info = agentInfo(agentId);
 		assertTrue(vectorContains(RT.getIn(info, Fields.CONFIG, "skillsets"),
-			Strings.create(TauSkillsAdapter.SKILLSET)),
-			"the complete Tau skillset is an on-demand source");
+			Strings.create(TauSkillsAdapter.ROOT)),
+			"the curated Tau skillset is an on-demand source");
 		assertTrue(vectorContains(RT.getIn(info, Fields.CONFIG, "tools"),
 			Strings.create("v/ops/tau/report-skill-feedback")),
 			"the narrow feedback channel is always available");

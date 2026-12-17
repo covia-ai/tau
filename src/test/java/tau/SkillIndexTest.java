@@ -14,6 +14,10 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import tau.chat.ChatSession;
 import convex.core.data.ACell;
 import convex.core.data.Maps;
+import convex.core.data.Strings;
+import convex.core.data.Vectors;
+import covia.adapter.agent.Skills;
+import covia.venue.RequestContext;
 import covia.grid.Venue;
 
 /**
@@ -45,56 +49,46 @@ class SkillIndexTest {
 			.get(5, TimeUnit.SECONDS).future().get(5, TimeUnit.SECONDS);
 		ACell record = venue.agentRecord(did, "skilled-agent");
 
-		assertEquals(List.of(ChatSession.USER_SKILLSET, TauSkillsAdapter.SKILLSET, ChatSession.VENUE_SKILLSET),
-			SkillIndex.skillsetsOf(record), "the record's skillsets, in the order the index searches them");
-
+		assertEquals(List.of(ChatSession.USER_SKILLSET, TauSkillsAdapter.ROOT), SkillIndex.skillsetsOf(record));
 		long jobsBefore = RecordedJobs.of(venue, did);
 		List<SkillIndex.Skill> skills = SkillIndex.of(venue, did, record);
 		assertEquals(jobsBefore, RecordedJobs.of(venue, did), "a lattice read: no job record");
+		assertEquals(7, skills.stream().filter(s -> TauSkillsAdapter.ROOT.equals(s.skillset())).count());
+		assertFalse(one(skills, "coding", ChatSession.USER_SKILLSET).shadowed());
+		assertTrue(one(skills, "coding", "v/skills/tau-work").shadowed());
+		assertTrue(one(skills, "moltbook", "v/skills/tau-integrations").tools().contains("v/ops/moltbook/home"));
+		assertTrue(one(skills, "moltbook-setup", "v/skills/tau-moltbook").tools().contains("v/ops/moltbook/register"));
+		assertFalse(one(skills, "convex-lattice", "v/skills/tau-harness").shadowed());
+		assertFalse(one(skills, "convex-lattice", "v/skills/tau-convex").shadowed());
+		assertEquals("w/skills/coding", load(did, "work", "coding").path().toString());
+	}
 
-		// Configured skillsets first, in order; the index keeps the first name.
-		SkillIndex.Skill own = one(skills, "coding", ChatSession.USER_SKILLSET);
-		SkillIndex.Skill shipped = one(skills, "coding", TauSkillsAdapter.SKILLSET);
-		assertFalse(own.shadowed());
-		assertTrue(shipped.shadowed());
-		assertTrue(skills.indexOf(own) < skills.indexOf(shipped), "skillset order is kept");
-		assertTrue(one(skills, "skills", ChatSession.VENUE_SKILLSET).shadowed(),
-			"Tau's skills comes before the venue's");
+	@Test
+	void namedLoadsUseTheSameVariantsThroughEveryParent() {
+		String did = Identity.of("skill-routes").userDID(venue.did());
+		var tokens = load(did, "covia-grid", "discovery", "mcp-tokens");
+		assertEquals(load(did, "security", "mcp-tokens").id(), tokens.id());
+		assertTrue(tokens.toolOps().contains(Strings.create("v/ops/token/delete")));
+		assertFalse(tokens.toolOps().contains(Strings.create("v/ops/mcp/create-token")));
+		assertEquals(load(did, "integrations", "platforms", "jira").id(),
+			load(did, "integrations", "connections", "jira").id());
+		assertFalse(load(did, "integrations", "connections", "telegram").id().equals(
+			load(did, "integrations", "messaging", "telegram-bot").id()));
+		load(did, "integrations", "messaging", "telegram-bot", "telegram-bot-management");
+		load(did, "interactions", "collaborators", "codex");
+		load(did, "covia-grid", "convex-lattice", "shared-data");
+	}
 
-		// A useful first load with a child for a sub-issue: the parent has the
-		// tools, and the child is listed under the parent's own path, after the
-		// configured skillsets, never at the top level.
-		SkillIndex.Skill moltbook = one(skills, "moltbook", TauSkillsAdapter.SKILLSET);
-		assertTrue(moltbook.tools().contains("v/ops/moltbook/home"), "the first load is useful: " + moltbook.tools());
-		assertTrue(moltbook.tools().contains("v/ops/moltbook/notifications"),
-			"a check-in can read its notifications: " + moltbook.tools());
-		assertEquals(List.of(TauSkillsAdapter.MOLTBOOK_SETUP), moltbook.children());
-		SkillIndex.Skill setup = one(skills, "moltbook-setup", TauSkillsAdapter.MOLTBOOK);
-		assertTrue(setup.tools().contains("v/ops/moltbook/register"));
-		assertFalse(setup.shadowed());
-		assertTrue(skills.indexOf(setup) > skills.indexOf(moltbook));
-		assertTrue(skills.stream().noneMatch(s -> "moltbook-setup".equals(s.name())
-			&& TauSkillsAdapter.SKILLSET.equals(s.skillset())));
-
-		// The venue's entry points reveal their families in turn.
-		SkillIndex.Skill agents = one(skills, "agents", ChatSession.VENUE_SKILLSET);
-		assertEquals(List.of("v/skills/agents"), agents.children());
-		assertTrue(skills.stream().noneMatch(s -> "agents".equals(s.name()) && !s.equals(agents)),
-			"the same skill at its family address is listed once, not as a shadow");
-
-		// Reveals across libraries: automation points at the venue's tasks
-		// skill, research at its http skill.
-		assertFalse(one(skills, "tasks", "v/skills/agents").tools().isEmpty());
-		assertTrue(one(skills, "http", "v/skills/ops-tools").tools().contains("v/ops/http/get"));
-
-		// Tokens by name are Tau's, which never hands the model a key;
-		// the venue's namesake, whose create returns one, is shadowed.
-		SkillIndex.Skill tokens = one(skills, "mcp-tokens", TauSkillsAdapter.SKILLSET);
-		assertFalse(tokens.shadowed());
-		assertTrue(tokens.tools().contains("v/ops/token/delete"), "the assistant can revoke: " + tokens.tools());
-		assertFalse(tokens.tools().contains("v/ops/token/create"), "nor create, which returns the key");
-		assertFalse(tokens.tools().contains("v/ops/mcp/create-token"), "nor create, which returns the key");
-		assertTrue(one(skills, "mcp-tokens", "v/skills/ops-tools").shadowed());
+	private static Skills.ResolvedSkill load(String did, String... route) {
+		var ctx = RequestContext.of(Strings.create(did));
+		var sources = Skills.SkillSources.ofSkillsets(Vectors.of(ChatSession.USER_SKILLSET, TauSkillsAdapter.ROOT));
+		Skills.ResolvedSkill skill = null;
+		for (String name : route) {
+			skill = Skills.resolveByName(venue.engine(), ctx, sources, name);
+			sources = Skills.effectiveSources(sources,
+				Maps.of(skill.path(), Maps.of("skills", skill.skills(), "skillsets", skill.skillsets())));
+		}
+		return skill;
 	}
 
 	private static SkillIndex.Skill one(List<SkillIndex.Skill> skills, String name, String skillset) {

@@ -32,6 +32,8 @@ and execution.
 
 | Namespace | Purpose | Written by |
 |---|---|---|
+| `v/skills/tau-root` | the seven entry points for the owner's assistants | `TauSkillsAdapter` |
+| `v/skills/tau-<parent>` | a loaded skill's immediate children | `SkillLibrary`, at venue launch |
 | `v/skills/tau/…` | Tau's shipped skills | `TauSkillsAdapter`, at venue launch |
 | `v/skills/root` | the venue's own library: its entry points, each opening a family | the venue |
 | `w/skills` | the owner's agent's own skills, including imported `SKILL.md` folders | the agent, `FilesystemSkills` |
@@ -56,8 +58,9 @@ template, gets the same setup from `AgentSetup`. `ChatSession` applies it to the
 main assistant on the owner's first message from the app after each launch;
 until then, scheduled runs and other channels use the one last applied:
 
-- **Skillsets** `w/skills`, `v/skills/tau`, `v/skills/root`, in that
-  order. No skill is pinned, except in an agent made from a template for one
+- **Skillsets** start with `w/skills`, then `v/skills/tau-root`.
+  The seven shipped entries are `interactions`, `work`, `integrations`,
+  `covia-grid`, `convex`, `system` and `security`. No skill is pinned, except in an agent made from a template for one
   kind of work: Research, Software development and Writing & editing pin
   `research`, `coding` and `writing`, and the pin stays as the owner's.
 - **Tools:** read-only lattice inspection, memory editing, the scoped feedback
@@ -106,9 +109,21 @@ is the reference for those details.
 
 ## The shipped library
 
-The [skill discovery plan](SKILL_DISCOVERY.md) maps both libraries to seven
-proposed entry points and sets out how to check that a change preserves what
-agents can do. The setup described here is the one in use.
+The [skill map](SKILL_DISCOVERY.md) shows which expertise Tau takes
+from Covia and how to reach it. A chat can specialise in a few loads, then
+reuse them. For example, `interactions` opens `collaborators`, which opens
+`codex`. For a job on another venue, `covia-grid` opens `remote-work`,
+`jobs` and `provenance` independently.
+
+`SkillLibrary` builds these directories from active adapter declarations
+during launch. It translates individual child references and whole skillsets
+to one directory per parent. Covia resolves individual refs before any
+directory, so using directories throughout keeps personal skills first
+even on deeper loads. The original venue library stays available to the
+gods and other clients. The owner's assistants reach the Tau variant by
+every route, including through Covia's discovery and workspace skills.
+Changes to the installed adapter set take effect in this map at the next
+venue launch.
 
 The source of truth is `TauSkillsAdapter` and the resources under
 `src/main/resources/tau/skills/`. The Skills screen shows what the assistant
@@ -124,8 +139,9 @@ skill sends token creation to Settings, apart from an envoy's token, which
 `brightside:make-envoy` makes without the key reaching the assistant. These are instructions and tool choices,
 not restrictions on all operations an owner-authorised agent could discover.
 
-Connected platforms sit under one top-level skill, `platforms`, so the
-platforms Tau adds cost one index line rather than one each. Its children are
+Under `integrations`, `connections` opens Covia's providers and
+`messaging` distinguishes venue bots (`discord-bot`, `telegram-bot`) from
+provider accounts (`discord`, `telegram`). The children of `platforms` are
 skills for the platforms Covia's connections family lacks (Confluence, Zendesk,
 Shopify, Trello, Datadog, Cloudflare, Vercel) and a Jira that knows the owner's
 own site; each has a `connection` block in Covia's shape. A site-based child
@@ -333,7 +349,9 @@ the provider's or the search site's
 `TauSkillsTest` is driven by the shipped list: every skill resolves,
 every tool it declares exists, every child it reveals loads with its tools
 including the venue skills it points at, and no top-level skill reveals
-children without tools of its own. Nothing asserts prose.
+children without tools of its own. `SkillIndexTest` follows named loads
+through the resolver, including personal overrides, bot identities and
+token guidance reached through different parents.
 
 ## Deletes and overwrites wait for you
 

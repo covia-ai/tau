@@ -1,0 +1,20 @@
+{
+  "name": "remote-work",
+  "description": "Submit work to another venue, track separate jobs and recover after a timeout, partial failure or lost reply.",
+  "content": {
+    "contentType": "text/markdown",
+    "inline": "# Following work between venues\n\nBefore submitting, check the destination's identity and address, supported operation, schema, effects and grants. Confirm any onward disclosure or charge. Prefer a harmless inspection first. A refusal and a network failure tell you different things about reachability.\n\nKeep the purpose, destination, caller, input version, local submission handle and destination job or task handle together in the work record. Keep credentials out. Submission success only establishes that work was accepted. Use the destination's result as evidence.\n\nIf observation fails, recover the handle from the original request, receipt or records. Inspect status where the job lives. If a reply was lost after a possible change, reconcile the actual effect with the recipient. Keep an unresolved result open. Never resubmit a mutation simply because a wait timed out.\n\nAfter a stop, check both jobs. Identify completed side effects, continuing work and any remaining grant. Before a dependent step, validate the output against the requested identity and version.\n"
+  },
+  "skill": {
+    "tools": [
+      "v/ops/job/status",
+      "v/ops/job/result"
+    ],
+    "skills": [
+      "v/skills/root/grid",
+      "v/skills/root/jobs",
+      "v/skills/root/discovery",
+      "v/skills/ops-tools/provenance"
+    ]
+  }
+}

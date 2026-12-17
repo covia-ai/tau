@@ -1170,7 +1170,8 @@ class WebGatewayTest {
 		assertTrue(a.got("GET /pinned-clean"), a.seen.toString());
 		assertEquals(0, open(owner), "nothing asked");
 		// A second turn, after loading a shipped skill: its recorded deliveries bring nothing private.
-		chat.send(WebModel.steps(new String[] { "skill_load", "{\"name\":\"research\"}" }, new String[] { "invoke_tool",
+		chat.send(WebModel.steps(new String[] { "skill_load", "{\"name\":\"work\"}" },
+			new String[] { "skill_load", "{\"name\":\"research\"}" }, new String[] { "invoke_tool",
 			"{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + b.origin() + "pinned-turn2\"}}" }));
 		chat.send(WebModel.steps(new String[] { "invoke_tool",
 			"{\"name\":\"v/ops/tau/fetch\",\"input\":{\"url\":\"" + trusted.origin() + "pinned-turn3\"}}" }));

@@ -73,16 +73,6 @@ public final class ChatSession {
 	public static final String SHARED_MEMORY_PATH = "w/memory";
 	/** The user's own skills — discoverable, theirs to grow. */
 	public static final String USER_SKILLSET = "w/skills";
-	/**
-	 * The venue's shipped skill library. {@code v/skills/root} is the usable
-	 * skillset level — the per-family entry points (agents, grid, auth,
-	 * connections, venue, discovery…), each revealing its family when loaded.
-	 * Each is a useful first load for its family and reveals the rest, which is
-	 * the shape Tau's own skills follow too. (Pointing at bare
-	 * {@code v/skills} would be silently useless: it holds skillsets, not
-	 * skills.)
-	 */
-	public static final String VENUE_SKILLSET = "v/skills/root";
 	static final String MEMORY_OP = "v/ops/memory";
 	/**
 	 * The bounded, hierarchical read: one call renders a subtree's shape and

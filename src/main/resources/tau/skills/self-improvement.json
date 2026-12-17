@@ -8,6 +8,10 @@
   "skill": {
     "tools": [
       "v/ops/tau/info"
+    ],
+    "skills": [
+      "v/skills/tau/coding/git",
+      "v/skills/tau/coding/claude-code"
     ]
   }
 }

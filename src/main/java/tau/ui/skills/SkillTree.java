@@ -28,7 +28,7 @@ public final class SkillTree {
 		SKILLSET,
 		/** One skill. */
 		SKILL,
-		/** A reveal the index has nothing for: unreadable, or the same skill listed under another path. */
+		/** A reveal the index has nothing for: a missing or unreadable source. */
 		MISSING
 	}
 

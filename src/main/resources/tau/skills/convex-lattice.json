@@ -9,6 +9,9 @@
     "tools": [
       "v/ops/covia/inspect",
       "v/ops/covia/read"
+    ],
+    "skills": [
+      "v/skills/tau/shared-data"
     ]
   }
 }

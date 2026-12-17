@@ -1,0 +1,22 @@
+{
+  "name": "system",
+  "description": "Understand Tau, diagnose a fault, inspect logs, change settings, learn a skill or improve Tau itself.",
+  "content": {
+    "contentType": "text/markdown",
+    "inline": "# Looking after Tau\n\nStart with the owner's intended behaviour, what actually happened and the evidence available here. Check the running identity and installed capabilities. Distinguish missing setup, missing permission, a failed job and a fault in Tau. A failed call by itself is no reason to repeat a change.\n\nUse diagnostics for job records, exact session context, logs and asking Eir for repair. Use harness to understand the embedded engine and store. Use administration to ask Odin about changes beyond your own authority. Security covers suspect activity and access.\n\nFor a repeatable method, use skills to find, author or import it. For an implementation change, use self-improvement and work with the owner's project. Keep edits, building, testing and switching the running application separate. Respect the owner's decision about restarts and releases.\n"
+  },
+  "skill": {
+    "tools": [
+      "v/ops/auth/whoami",
+      "v/ops/covia/inspect"
+    ],
+    "skills": [
+      "v/skills/tau/administration",
+      "v/skills/tau/diagnostics",
+      "v/skills/tau/harness",
+      "v/skills/tau/skills",
+      "v/skills/tau/coding/self-improvement",
+      "v/skills/tau/security"
+    ]
+  }
+}

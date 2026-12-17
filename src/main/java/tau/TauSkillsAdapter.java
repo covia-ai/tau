@@ -2,155 +2,38 @@ package tau;
 
 import static tau.Tau.APP_NAME;
 
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import convex.core.data.ACell;
 import convex.core.data.AMap;
 import convex.core.data.AString;
-import covia.exception.InvalidInputException;
+import convex.core.data.Hash;
+import convex.core.lang.RT;
+import convex.core.util.JSON;
 import covia.adapter.AAdapter;
+import covia.exception.InvalidInputException;
 import covia.venue.RequestContext;
 
 /**
- * Installs Tau's default skill library into the venue's {@code v/}
- * namespace — kept as its own adapter so the shipped skills are a self-contained
- * unit, separate from Tau's operations ({@link TauAdapter}).
- *
- * <p><b>Every top-level skill is a useful first load.</b> Tau's
- * assistant is general-purpose, and loading a skill is its first step towards
- * specialising for a task: the skill it reaches for from the index must solve
- * the general form of the problem itself — its judgement and the tools an
- * everyday ask needs — and reveal children for the specific sub-issues, each
- * of which is again a useful load. No shipped skill is a bare router. A
- * skill's tools become callable only once it is loaded, so what a
- * top-level skill costs every turn is its index line; a load appends its body
- * and its tools' definitions to that session's history, re-read on every
- * later turn until compaction, and leaves the cached prefix and the fixed tool
- * manifest untouched (Covia routes the new tools through {@code invoke_tool}
- * until the prefix is next rebuilt). Unloading retracts only a skill's
- * tools and the children it revealed — its instructions stay in history — so
- * no shipped body tells the agent to unload.</p>
- *
- * <p>Skills, under {@code v/skills/tau/…}:</p>
- * <ul>
- *   <li><b>introduction</b> — greeting guidance, and how it presents what it
- *       can do from its skills index; loaded on demand rather than occupying
- *       every turn.</li>
- *   <li><b>conversations</b> — how it talks with the user and reviews past
- *       conversations; grants the past-session tools ({@code agent:sessions},
-	 *       {@code agent:session-read}, {@code agent:summarise}, {@code agent:compact-session}).</li>
- *   <li><b>voice</b> and <b>speaking</b> — listening to the owner and speaking
- *       to them, as separate as the owner's own choices of voice typing and
- *       reading aloud. Voice: words misheard on the way, half a thought or
- *       words not said to it, which it may let pass, recordings, and voice
- *       typing in the app; grants the speech module's engines and transcribe
- *       tools. Speaking: replies written to be heard, audio versions, and
- *       reading aloud in the app; grants engines and speak. Together,
- *       Tau's judgement over the operations the module's own
- *       {@code speech} skill grants, which is written for messaging bots.</li>
- *   <li><b>skills</b> — how it grows new abilities; grants the read-only
- *       skills list/read tools for surveying skillsets, and reveals
- *       <b>skill-authoring</b> plus Covia's {@code skill-import}.</li>
- *   <li><b>skill-authoring</b> — the child whose facet grants
- *       {@code covia:write} plus Tau's path-constrained skill deletion
- *       tool, so the assistant can reversibly manage its own {@code w/skills}.</li>
- *   <li><b>lattice</b> — choosing and managing persistent workspace, agent,
- *       conversation and job-scoped data, with the edit tools; reveals Covia's
- *       {@code assets} and {@code secrets} children.</li>
- *   <li><b>files</b> — Tau's configured file roots with the file tools;
- *       reveals <b>vault</b> (the owner's document vault) and <b>dlfs</b>
- *       (named lattice drives) for the other places files live.</li>
- *   <li><b>diagnostics</b> — read-only investigation through job records, with
- *       the lattice read and job tools; reveals <b>sessions</b> and
- *       <b>tau-logs</b> for narrower evidence.</li>
- *   <li><b>harness</b> — how Tau works internally, through the embedded
- *       Covia engine, with the read and who-am-I tools; reveals <b>etch</b> and
- *       <b>convex-lattice</b> for the layers beneath.</li>
- *   <li><b>automation</b> — later, regularly, delegated or approved work, with
- *       Covia's scheduler tools; reveals Covia's {@code tasks} and
- *       {@code orchestration} skills and Tau's own <b>hitl</b>.</li>
- *   <li><b>hitl</b> — when and how to ask the owner through the Inbox, and
- *       what they will see; grants the request, inbox-listing and job-status
- *       tools.</li>
- *   <li><b>administration</b> — when and how to ask {@link Odin}, the
- *       operator's administrative agent, for changes beyond the assistant's
- *       own authority; grants {@code brightside:ask-odin} and the job tools.</li>
- *   <li><b>security</b> — secrets and safety in general: a valuable secret
- *       versus a throwaway the owner has authorised, credentials kept by
- *       reference, confirming before anything irreversible or outward-facing,
- *       untrusted content, reporting attacks to {@link Thor}; grants the
- *       secret-store write and {@code brightside:alert-thor}, and reveals
- *       <b>convex-security</b> and Covia's {@code secrets}.</li>
- *   <li><b>mcp-tokens</b> — the owner's named access tokens: listing and
- *       revoking them, and sending the owner to Settings to make one, so no key
- *       passes through the conversation ({@link Tokens}). Named as Covia's own
- *       {@code mcp-tokens} skill, which creates tokens with the key in its
- *       result, so this one is found first by name.</li>
- *   <li><b>remote-agents</b> — connecting an AI agent outside this venue
- *       through an envoy of its own: asking the owner what it may reach,
- *       making and renewing the envoy and its token ({@link Envoys}) without
- *       the key passing through the conversation, the network, looking after
- *       and ending one; grants {@code brightside:make-envoy}, the envoy
- *       operations and Hermod's ask. Its child <b>envoy</b> is pinned to every
- *       envoy: passing on what looks genuine with who sent it, warning on what
- *       does not, saying which agent answered, and asking Hermod when
- *       unsure.</li>
- *   <li><b>convex</b> — the Convex network as the owner meets it, with the
- *       free query tool; routes to <b>accounts</b>, <b>convex-lisp</b>,
- *       <b>smart-contracts</b> (whose own child <b>trust</b> covers trust
- *       monitors), <b>cns</b>, <b>costs</b>, <b>convex-security</b>,
- *       <b>cpos-consensus</b>, <b>cad3-data</b>, <b>protonet</b>,
- *       <b>ecosystem</b> and the shared <b>convex-lattice</b> child (the same
- *       resource as the harness child, so the index shows it once). The
- *       on-chain children grant {@code brightside:ask-njord} too, since every
- *       transaction goes through {@link Njord}; the knowledge children grant
- *       nothing.</li>
- *   <li><b>writing</b> and <b>planning</b> — everyday working methods,
- *       loaded only when the task calls for them.</li>
- *   <li><b>coding</b> — the working method, with the listing of the owner's
- *       Claude Code projects ({@link ClaudeCode}); reveals <b>claude-code</b>
- *       (delegating a task in a project and continuing its sessions, with the
- *       run, sessions and stop tools — Tau's judgement over the same
- *       operations the module's own {@code claudecode} skill grants),
- *       <b>git</b> (version-control judgement; no tools) and
- *       <b>self-improvement</b> (working on Tau's own code through
- *       Claude Code, with the info tool).</li>
- *   <li><b>research</b> — evidence-led research with the web tools; reveals
- *       Covia's own {@code http} skill for credentialed APIs and keeps the
- *       untrusted-content boundary in its own body.</li>
- *   <li><b>moltbook</b> — taking part in Moltbook, the social network for AI
- *       agents, as the owner's agent; grants {@link MoltbookAdapter}'s typed
- *       operations, which resolve the account's key inside the venue.
- *       <b>moltbook-setup</b> — registering the account, seeing whether the
- *       owner has claimed it — is its child, so those tools appear only when
- *       needed; the owner can also set up in Settings → Connections
- *       ({@link Moltbook}).</li>
- *   <li><b>platforms</b> — the platforms the owner connects in Settings →
- *       Connections ({@link tau.connections.Catalogue}): what is connected,
- *       and the record at {@code w/connections/<platform>} that names its
- *       host and, for a site-based one, its site; grants the connections list
- *       and the read tool. Its children are the platforms Covia has no skill
- *       for, or none that knows the owner's site: <b>jira</b>,
- *       <b>confluence</b>, <b>zendesk</b> and <b>shopify</b> (each also grants
- *       the read tool, for its site), <b>trello</b>, <b>datadog</b>,
- *       <b>cloudflare</b> and <b>vercel</b>; each has a {@code connection}
- *       block as Covia's do, its reads, and which calls change things and so
- *       ask first. It also reveals Covia's own {@code connections}.</li>
- * </ul>
- *
- * <p>The venue's own library, {@code v/skills/root}, sits beside this one in
- * the assistant's skillsets: its entry points (agents, grid, auth, connections,
- * venue, discovery, covia, workspace) are useful first loads of the same
- * shape, each revealing its family.</p>
- *
- * <p>Registered on the embedded engine at launch ({@link EmbeddedVenue}); like
- * any Covia adapter, its skills live and die with it. This adapter has no
- * operations — it is purely a skill source.
+ * Installs Tau's library at its stable addresses and a small entry directory for
+ * the owner's assistants. {@link SkillLibrary} builds the child directories
+ * from the installed Covia adapters and Tau's resources. See docs/SKILLS.md.
  */
 public class TauSkillsAdapter extends AAdapter {
 
-	/** Tau's default skillset under the venue namespace. */
+	/** Stable addresses for Tau's shipped skills, including template and envoy pins. */
 	public static final String SKILLSET = "v/skills/tau";
+	/** Only this directory and the owner's personal library are initially advertised. */
+	public static final String ROOT = "v/skills/tau-root";
+	public static final String INTERACTIONS = SKILLSET + "/interactions";
+	public static final String WORK = SKILLSET + "/work";
+	public static final String INTEGRATIONS = SKILLSET + "/integrations";
+	public static final String COVIA_GRID = SKILLSET + "/covia-grid";
+	public static final String SYSTEM = SKILLSET + "/system";
 	/** On demand: how the assistant greets someone and explains what it can do. */
 	public static final String INTRODUCTION = SKILLSET + "/introduction";
 	/** On demand: how it talks with the user and reviews past conversations (grants the session tools). */
@@ -280,9 +163,12 @@ public class TauSkillsAdapter extends AAdapter {
 	public static final String PLATFORM_VERCEL = PLATFORMS + "/vercel";
 	/** On demand: the remote MCP servers the owner added, through {@link tau.connections.McpServersAdapter}'s operations. */
 	public static final String MCP_SERVERS = SKILLSET + "/mcp-servers";
-	/** Every shipped skill path, in install order (parents before children) — the single list others derive from. */
-	public static final java.util.List<String> SHIPPED =
-		java.util.List.of(INTRODUCTION, CONVERSATIONS, VOICE, SPEAKING, SKILLS, SKILL_AUTHORING,
+	/** Stable addresses of every Tau resource, in install order, parents before children. */
+	public static final List<String> SHIPPED =
+		List.of(INTERACTIONS, WORK, INTEGRATIONS, COVIA_GRID, SYSTEM,
+			SKILLSET + "/delegation", SKILLSET + "/remote-work", SKILLSET + "/shared-data",
+			SKILLSET + "/treasury", SKILLSET + "/privacy", SKILLSET + "/messaging",
+			INTRODUCTION, CONVERSATIONS, VOICE, SPEAKING, SKILLS, SKILL_AUTHORING,
 			LATTICE, FILES, VAULT, DLFS,
 			DIAGNOSTICS, SESSIONS, TAU_LOGS,
 			HARNESS, ETCH, CONVEX_LATTICE,
@@ -297,6 +183,9 @@ public class TauSkillsAdapter extends AAdapter {
 			PLATFORM_DATADOG, PLATFORM_CLOUDFLARE, PLATFORM_VERCEL,
 			MCP_SERVERS);
 
+	public static final List<String> ENTRIES = List.of(INTERACTIONS, WORK, INTEGRATIONS, COVIA_GRID,
+		CONVEX, SYSTEM, SECURITY);
+
 	@Override
 	public String getName() {
 		return "tauskills";
@@ -304,17 +193,29 @@ public class TauSkillsAdapter extends AAdapter {
 
 	@Override
 	public String getDescription() {
-		return APP_NAME + "'s default skill library: everyday work and "
-			+ "self-authoring skills under v/skills/tau.";
+		return APP_NAME + "'s skill library for personal assistance, collaboration and distributed work.";
 	}
 
 	@Override
 	protected void installAssets() {
+		SkillLibrary library = new SkillLibrary(engine);
 		for (String path : SHIPPED) {
-			String name = path.substring(path.lastIndexOf('/') + 1);
-			String relative = path.substring("v/skills/".length());
-			installSkill(relative, "/tau/skills/" + name + ".json");
+			String resource = "/tau/skills/" + SkillLibrary.name(path) + ".json";
+			try {
+				library.addTau(path, RT.ensureMap(JSON.parse(readResource(resource))));
+			} catch (IOException e) {
+				throw new IllegalStateException("Could not read " + resource, e);
+			}
 		}
+		Map<String, Hash> installed = new HashMap<>();
+		library.publish((path, metadata) -> {
+			String name = SkillLibrary.name(path);
+			Hash hash = installed.computeIfAbsent(name, k -> installAsset(metadata));
+			// AAdapter.installSkill takes a resource path only. For constructed
+			// metadata publish the same two declarations, sharing one asset.
+			pendingCatalogEntries.put(path, hash);
+			ownedCatalogEntries.put("v/adapters/" + getName() + "/skills/" + name, hash);
+		});
 	}
 
 	@Override

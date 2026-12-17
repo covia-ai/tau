@@ -24,8 +24,8 @@ import convex.core.lang.RT;
  * descriptions, in the order the index searches — followed by the hierarchy
  * beneath it, which the index shows only as parents are loaded. A later
  * namesake is marked {@linkplain Skill#shadowed shadowed} because the index
- * keeps the first; the same skill installed at a second address is listed
- * once. A skill's tools and what it reveals come from its {@code skill} block.
+ * keeps the first. Shared definitions keep every address so the tree can
+ * show each route. A skill's tools and reveals come from its {@code skill} block.
  */
 public final class SkillIndex {
 
@@ -38,9 +38,7 @@ public final class SkillIndex {
 	 *                    one, or the parent skill whose map holds it
 	 * @param description its one-line description, as the index shows it
 	 * @param tools       the operations it grants when loaded
-	 * @param children    what it reveals when loaded — its {@code skill.skills} (individual
-	 *                    skills, which Tau's routers use) then its {@code skill.skillsets}
-	 *                    (directories of skills, which the venue's entry points use)
+	 * @param children    revealed skills and directories, with Tau's generated branches expanded
 	 * @param shadowed    an earlier skill has this name, so the index shows that one
 	 */
 	public record Skill(String name, String path, String skillset, String description,
@@ -67,7 +65,9 @@ public final class SkillIndex {
 		for (String skillset : skillsetsOf(agentRecord)) walk.pending.add(new Ref(true, skillset));
 		walk.run();
 		List<Skill> out = new ArrayList<>();
-		walk.groups.values().forEach(out::addAll);
+		for (List<Skill> group : walk.groups.values()) {
+			for (Skill skill : group) out.add(walk.expandBranch(skill));
+		}
 		return List.copyOf(out);
 	}
 
@@ -90,6 +90,15 @@ public final class SkillIndex {
 		Walk(EmbeddedVenue venue, String userDID) {
 			this.venue = venue;
 			this.userDID = userDID;
+		}
+
+		/** Show the next load directly in the tree and context inspector. */
+		private Skill expandBranch(Skill skill) {
+			String dir = SkillLibrary.BRANCH + skill.name();
+			if (!skill.children().equals(List.of(dir)) || !groups.containsKey(dir)) return skill;
+			List<String> paths = groups.get(dir).stream().map(Skill::path).toList();
+			return new Skill(skill.name(), skill.path(), skill.skillset(), skill.description(),
+				skill.tools(), paths, skill.shadowed());
 		}
 
 		void run() {
@@ -132,12 +141,11 @@ public final class SkillIndex {
 		private void place(Found f) {
 			Skill s = f.skill();
 			ACell prior = named.putIfAbsent(s.name(), f.cell());
-			if (prior != null && prior.equals(f.cell())) return;   // the same skill at another address
-			boolean shadowed = prior != null;
+			boolean shadowed = prior != null && !prior.equals(f.cell());
 			groups.computeIfAbsent(s.skillset(), k -> new ArrayList<>()).add(shadowed
 				? new Skill(s.name(), s.path(), s.skillset(), s.description(), s.tools(), s.children(), true)
 				: s);
-			if (!shadowed) pending.addAll(f.reveals());
+			if (prior == null) pending.addAll(f.reveals());
 		}
 	}
 

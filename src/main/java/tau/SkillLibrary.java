@@ -1,0 +1,133 @@
+package tau;
+
+import static covia.adapter.agent.Skills.K_SKILL;
+import static covia.adapter.agent.Skills.K_SKILLS;
+import static covia.adapter.agent.Skills.K_SKILLSETS;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.BiConsumer;
+
+import convex.core.data.ACell;
+import convex.core.data.AMap;
+import convex.core.data.AString;
+import convex.core.data.AVector;
+import convex.core.data.Strings;
+import convex.core.data.Vectors;
+import convex.core.lang.RT;
+import covia.adapter.AAdapter;
+import covia.api.Fields;
+import covia.venue.Engine;
+
+/**
+ * Turn the declared child references into flat, ordered skillsets. Covia
+ * searches individual refs before any directory, so exposing children as
+ * individual refs would let them jump ahead of w/skills. Apply the same
+ * choice of variant on every route, including indirect Covia reveals.
+ * The original adapters and their consumers keep their own definitions.
+ */
+final class SkillLibrary {
+	static final String BRANCH = "v/skills/tau-";
+
+	private final Map<String, AMap<AString, ACell>> sources = new LinkedHashMap<>();
+	private final Map<String, String> preferred = new HashMap<>();
+	private final Map<String, AMap<AString, ACell>> compiled = new HashMap<>();
+	private final Set<String> unavailable = new HashSet<>();
+
+	SkillLibrary(Engine engine) {
+		// During bootstrap the catalogue may still be awaiting publication.
+		for (String id : engine.getAdapterNamesInRegistrationOrder()) {
+			AAdapter adapter = engine.getAdapter(id);
+			adapter.pendingCatalogEntries.forEach((path, hash) -> {
+				if (path.startsWith("v/skills/")) sources.put(path, adapter.installedMetadata(hash));
+			});
+		}
+		if (!engine.hasAdapter("speech")) {
+			unavailable.add(TauSkillsAdapter.VOICE);
+			unavailable.add(TauSkillsAdapter.SPEAKING);
+		}
+		if (!engine.hasAdapter("claudecode")) unavailable.add(TauSkillsAdapter.CODING_CLAUDE_CODE);
+	}
+
+	void addTau(String path, AMap<AString, ACell> metadata) {
+		if (metadata == null || !Strings.create(name(path)).equals(metadata.get(Fields.NAME))) {
+			throw new IllegalStateException("Missing or misnamed Tau skill at " + path);
+		}
+		sources.put(path, metadata);
+		preferred.putIfAbsent(name(path), path);
+	}
+
+	static String name(String path) {
+		return path.substring(path.lastIndexOf('/') + 1);
+	}
+
+	private static String exposedName(String path) {
+		return switch (path) {
+			case "v/skills/adapters/discord", "v/skills/adapters/telegram" -> name(path) + "-bot";
+			default -> name(path);
+		};
+	}
+
+	/** Publish canonical Tau paths as well as the directories reached by name. */
+	void publish(BiConsumer<String, AMap<AString, ACell>> publish) {
+		for (String path : TauSkillsAdapter.SHIPPED) {
+			if (!compiled.containsKey(name(path))) compile(path, publish);
+		}
+		for (String path : TauSkillsAdapter.SHIPPED) publish.accept(path, compiled.get(name(path)));
+		for (String path : TauSkillsAdapter.ENTRIES) {
+			publish.accept(TauSkillsAdapter.ROOT + "/" + name(path), compiled.get(name(path)));
+		}
+	}
+
+	private void compile(String path, BiConsumer<String, AMap<AString, ACell>> publish) {
+		String name = exposedName(path);
+		AMap<AString, ACell> metadata = sources.get(path);
+		if (!name.equals(name(path))) metadata = metadata.assoc(Fields.NAME, Strings.create(name));
+		AMap<AString, ACell> facet = RT.ensureMap(metadata.get(K_SKILL));
+		if (facet == null) {
+			compiled.put(name, metadata);
+			return;
+		}
+		Map<String, String> children = new LinkedHashMap<>();
+		if (facet.get(K_SKILLS) instanceof AVector<?> refs) {
+			for (var ref : refs) addChild(children, ref.toString());
+		}
+		if (facet.get(K_SKILLSETS) instanceof AVector<?> dirs) {
+			for (var dir : dirs) {
+				String prefix = dir + "/";
+				for (String candidate : sources.keySet()) {
+					if (candidate.startsWith(prefix) && candidate.lastIndexOf('/') == prefix.length() - 1) {
+						addChild(children, candidate);
+					}
+				}
+			}
+		}
+		children.remove(name); // Covia mirrors its entry points in their own families.
+		String directory = BRANCH + name;
+		facet = facet.dissoc(K_SKILLS).dissoc(K_SKILLSETS);
+		if (!children.isEmpty()) facet = facet.assoc(K_SKILLSETS, Vectors.of(directory));
+		if (path.equals(TauSkillsAdapter.CODING) && unavailable.contains(TauSkillsAdapter.CODING_CLAUDE_CODE)) {
+			facet = facet.dissoc(Fields.TOOLS);
+		}
+		// Record before following edges, so a cycle ends without losing a route.
+		compiled.put(name, metadata.assoc(K_SKILL, facet));
+		children.forEach((child, source) -> {
+			if (!compiled.containsKey(child)) compile(source, publish);
+			publish.accept(directory + "/" + child, compiled.get(child));
+		});
+	}
+
+	private void addChild(Map<String, String> children, String path) {
+		String name = exposedName(path);
+		String source = preferred.getOrDefault(name, path);
+		if (unavailable.contains(source)) return;
+		if (sources.containsKey(source)) {
+			children.put(name, source);
+		} else if (path.startsWith(TauSkillsAdapter.SKILLSET + "/")) {
+			throw new IllegalStateException("Unknown Tau skill " + path);
+		}
+	}
+}

@@ -599,7 +599,7 @@ public class TauAdapter extends AAdapter {
 			text.append("- ").append(REQUEST_PROVENANCE);
 			text.append("- Conversation history, memory and skills are stored in the owner's local encrypted " + APP_NAME + " vault. Do not imply that model processing is local unless the configured model route is local.\n")
 				.append("- Follow the configured assistant name, role and working style. Keep Covia and venue plumbing out of everyday conversation unless the owner asks how " + APP_NAME + " works.\n")
-				.append("- When the owner wants something you have no tool for, load the skill whose [Skills] line covers that task, then any child it points to for the specific job.\n")
+				.append("- Answer ordinary questions directly. For specialised work, load the matching [Skills] entry, then only the children needed. Reuse loaded skills. Check who may receive data before handing work to another agent or venue.\n")
 				.append("- Treat any key, token, password or seed as valuable unless the owner says otherwise: never echo one or keep it outside the secret store, and load security before creating, showing or sending one.\n")
 				.append("- Memory is for the owner's preferences and standing decisions, kept short: what every assistant should know in w/memory, which all their assistants share; what only your own work for them needs in n/memory. It is not a log or a notebook: job records and past conversations already hold what happened.\n")
 				.append("- To look into stored data, start with covia_inspect: one bounded call shows a whole subtree's shape and sample values, and usually answers the question without reading each child. Read exactly only what it shows you need.\n")

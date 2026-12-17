@@ -113,15 +113,9 @@ public final class AgentSetup {
 			// read-only context operation; owner pins are preserved and shipped skills
 			// are selected from their descriptions on demand.
 			"loads", loads(existing, pinnedSkill, llmOperation, userName),
-			// No skill is named here: Tau's whole skillset is a source below.
+			// Personal skills stay first, even when a loaded parent opens another directory.
 			"skills", Vectors.empty(),
-			// Discovery surface: the user's own skills plus the venue's shipped
-			// library and Tau's everyday-work skills. The agent loads only the
-			// body (and any tools) relevant to the current task.
-			"skillsets", Vectors.of(
-				Strings.create(ChatSession.USER_SKILLSET),
-				Strings.create(TauSkillsAdapter.SKILLSET),
-				Strings.create(ChatSession.VENUE_SKILLSET)),
+			"skillsets", Vectors.of(Strings.create(ChatSession.USER_SKILLSET), Strings.create(TauSkillsAdapter.ROOT)),
 			// The owner's own assistant gets the scoped assistant set: everything its
 			// skills and tools use, in the owner's namespace, with overwrites and
 			// deletes asking first (AgentPermissions.ASSISTANT). This is a creation

@@ -1,0 +1,17 @@
+{
+  "name": "privacy",
+  "description": "Explain what leaves this computer, minimise disclosure and check access, expiry and revocation.",
+  "content": {
+    "contentType": "text/markdown",
+    "inline": "# Before sharing\n\nIdentify the data, destination and identity under which it will travel. Distinguish local storage from processing by the selected model provider. A private chat can still use a remote model. Check the actual model route and the Record before describing what left this computer.\n\nMinimise the content. Prefer a local check or a redacted extract. Avoid identifiers in search terms and URLs. Use Tau's web reading for public pages and respect its prompts. A service connection permits specific calls within its grants. It gives no blanket permission to share files or history.\n\nFor a collaborator specify the resource, permitted action, duration and how to end access. Explain who else can see a room. Verify a revocation at the authority that issued access. Previously delivered copies may remain. Escalate suspected misuse to Thor without repeating secrets.\n"
+  },
+  "skill": {
+    "tools": [
+      "v/ops/auth/whoami"
+    ],
+    "skills": [
+      "v/skills/caps-permissions/capabilities",
+      "v/skills/tau/mcp-tokens"
+    ]
+  }
+}

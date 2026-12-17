@@ -262,13 +262,14 @@ class PrivateAgentTest {
 	/**
 	 * A scripted model: asked to fetch, it calls {@code v/ops/http/get} on a
 	 * local address through invoke_tool; asked to load a skill, it loads
-	 * {@code writing}; then it answers in a line.
+	 * {@code work} then {@code writing}; then it answers in a line.
 	 */
 	public static final class FetchingModel extends AAdapter {
 		static final String OPERATION = "v/ops/privatescript/llm";
 		static final String ASK = "Please fetch the page for me.";
 		static final String SKILL_ASK = "Help me tidy a paragraph.";
 		static final String FETCH_ID = "private-fetch";
+		static final String WORK_ID = "private-work";
 		static final String SKILL_ID = "private-skill";
 		static final String CODE_ASK = "Ask Claude Code to look.";
 		static final String CODE_ID = "private-code";
@@ -299,6 +300,7 @@ class PrivateAgentTest {
 			AVector<?> messages = (RT.getIn(input, "messages") instanceof AVector<?> v) ? v : Vectors.empty();
 			String lastUser = null;
 			boolean answered = false;
+			boolean workLoaded = false;
 			for (long i = 0; i < messages.count(); i++) {
 				ACell m = (ACell) messages.get(i);
 				String role = String.valueOf(RT.getIn(m, "role"));
@@ -306,6 +308,9 @@ class PrivateAgentTest {
 				if ("user".equals(role)) {
 					lastUser = String.valueOf(RT.getIn(m, "content"));
 					answered = false;
+					workLoaded = false;
+				} else if ("tool".equals(role) && WORK_ID.equals(id)) {
+					workLoaded = true;
 				} else if ("tool".equals(role) && (FETCH_ID.equals(id) || SKILL_ID.equals(id) || CODE_ID.equals(id) || NAMED_ID.equals(id))) {
 					answered = true;
 				}
@@ -331,6 +336,7 @@ class PrivateAgentTest {
 					"{\"name\":\"v/ops/claudecode/run\",\"input\":{\"project\":\"no-such-project\",\"prompt\":\"look\"}}"));
 			}
 			if (!answered && lastUser != null && lastUser.contains(SKILL_ASK)) {
+				if (!workLoaded) return CompletableFuture.completedFuture(call(WORK_ID, "skill_load", "{\"name\":\"work\"}"));
 				return CompletableFuture.completedFuture(call(SKILL_ID, "skill_load", "{\"name\":\"writing\"}"));
 			}
 			return CompletableFuture.completedFuture(Maps.of("role", "assistant", "content", "Done."));
