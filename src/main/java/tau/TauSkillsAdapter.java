@@ -202,6 +202,8 @@ public class TauSkillsAdapter extends AAdapter {
 	public static final String REMOTE_AGENTS = SKILLSET + "/remote-agents";
 	/** Child, pinned to every envoy: dealing with a remote agent for the owner, with attribution and warnings. */
 	public static final String ENVOY = REMOTE_AGENTS + "/envoy";
+	/** On demand: collaborating with external agents over A2A (import, card, send, get-task, cancel). */
+	public static final String A2A = SKILLSET + "/a2a";
 	/** On demand: the Convex network, with the free query tool — routes to topic children. */
 	public static final String CONVEX = SKILLSET + "/convex";
 	/** Accounts, balances, transfers, creating an account (query + ask Njord). */
@@ -272,7 +274,7 @@ public class TauSkillsAdapter extends AAdapter {
 			LATTICE, FILES, VAULT, DLFS,
 			DIAGNOSTICS, SESSIONS, TAU_LOGS,
 			HARNESS, ETCH, CONVEX_LATTICE,
-			AUTOMATION, HITL, ADMINISTRATION, SECURITY, MCP_TOKENS, REMOTE_AGENTS, ENVOY,
+			AUTOMATION, HITL, ADMINISTRATION, SECURITY, MCP_TOKENS, REMOTE_AGENTS, ENVOY, A2A,
 			CONVEX, CONVEX_ACCOUNTS, CONVEX_LISP, CONVEX_SMART_CONTRACTS, CONVEX_TRUST, CONVEX_CNS,
 			CONVEX_COSTS, CONVEX_SECURITY, CONVEX_CPOS, CONVEX_CAD3, CONVEX_PROTONET,
 			CONVEX_LATTICE_CHILD, CONVEX_ECOSYSTEM,

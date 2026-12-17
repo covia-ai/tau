@@ -15,6 +15,7 @@ import convex.core.data.Strings;
 import convex.core.data.Vectors;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
+import covia.adapter.A2AAdapter;
 import covia.adapter.MCPAdapter;
 import covia.adapter.token.AccessToken;
 import covia.adapter.token.AccessTokens;
@@ -39,7 +40,7 @@ class TokensTest {
 		Issued issued = tokens.create("claude-code", TokenPreset.READ_ONLY.scope("Tau"));
 		AccessToken token = issued.token();
 		assertEquals(owner, token.issuer(), "a token the owner makes is issued as the owner");
-		assertEquals(java.util.Set.of(MCPAdapter.ACCESS_POINT), token.accessPoints(), "accepted at MCP alone");
+		assertEquals(java.util.Set.of(MCPAdapter.ACCESS_POINT, A2AAdapter.ACCESS_POINT), token.accessPoints(), "accepted at MCP and A2A");
 		assertNull(token.expires(), "a named token lasts until revoked");
 		assertEquals(List.of("claude-code"), names(tokens.list()));
 		assertEquals(issued.bearer(), tokens.key("claude-code"), "the venue keeps the key to show again");
@@ -168,7 +169,7 @@ class TokensTest {
 		RequestContext assistant = engine().context(owner, Principals.agentDID(owner, Strings.create("helper")));
 		// The assistant's delete asks the owner first; approved, the same call goes ahead.
 		java.util.concurrent.CompletableFuture<convex.core.data.ACell> revoke = engine().jobs()
-			.invokeInternal("v/ops/mcp/delete-token", Maps.of(Fields.NAME, "tool"), assistant);
+			.invokeInternal("v/ops/token/delete", Maps.of(Fields.NAME, "tool"), assistant);
 		Inbox.Request card = null;
 		long until = System.currentTimeMillis() + 10_000;
 		while (card == null && System.currentTimeMillis() < until) {
@@ -190,7 +191,7 @@ class TokensTest {
 				.stream().anyMatch(r -> r.open() && r.id().equals(answered))) {
 				Thread.onSpinWait();
 			}
-			engine().jobs().invokeInternal("v/ops/mcp/delete-token", Maps.of(Fields.NAME, "tool"), assistant).get(30, TimeUnit.SECONDS);
+			engine().jobs().invokeInternal("v/ops/token/delete", Maps.of(Fields.NAME, "tool"), assistant).get(30, TimeUnit.SECONDS);
 		}
 		assertTrue(tokens.list().isEmpty(), "the skill's revoke deletes the owner's token");
 		assertNull(store().lookup(bearer));

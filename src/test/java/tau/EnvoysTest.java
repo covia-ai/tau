@@ -57,6 +57,7 @@ class EnvoysTest {
 		ACell made = make(assistant, Maps.of("name", "Muse envoy", "remote", "Muse", "agents", Vectors.of("worker"), "days", 7L));
 		assertEquals(Strings.create("muse-envoy"), RT.getIn(made, "agentId"));
 		assertEquals(Strings.create("w/envoys/muse-envoy"), RT.getIn(made, "folder"));
+		assertEquals(Strings.create("/a2a/" + owner + "/g/muse-envoy"), RT.getIn(made, "a2aPath"));
 		assertEquals(TOKEN_TOOLS, strings(RT.getIn(made, "tools")));
 		assertFalse(JSON.toString(made).contains("cvtok_"), "the key is never in the result: " + made);
 		long days = (RT.ensureLong(RT.getIn(made, "expires")).longValue() - System.currentTimeMillis()) / 86_400_000L;
@@ -87,6 +88,16 @@ class EnvoysTest {
 			ACell followed = call(http, key, "agent_history", Maps.of("agentId", "muse-envoy", "sessionId", taskSession));
 			assertTrue(RT.ensureVector(RT.getIn(followed, "result", "structuredContent", "entries")).count() > 1,
 				"the task and the envoy's answer are in its history: " + followed);
+
+			// The same envoy token works over A2A against the envoy alone, and is refused on other agents.
+			String envoyA2a = "http://127.0.0.1:" + shared.venue().port() + "/a2a/" + owner + "/g/muse-envoy";
+			String workerA2a = "http://127.0.0.1:" + shared.venue().port() + "/a2a/" + owner + "/g/worker";
+			assertEquals(200, http.send(HttpRequest.newBuilder(URI.create(envoyA2a + "/.well-known/agent-card.json"))
+				.header("Authorization", "Bearer " + key).timeout(Duration.ofSeconds(10)).GET().build(),
+				HttpResponse.BodyHandlers.ofString()).statusCode(), "envoy A2A card");
+			assertEquals(403, http.send(HttpRequest.newBuilder(URI.create(workerA2a + "/.well-known/agent-card.json"))
+				.header("Authorization", "Bearer " + key).timeout(Duration.ofSeconds(10)).GET().build(),
+				HttpResponse.BodyHandlers.ofString()).statusCode(), "other agent A2A card refused");
 
 			assertTrue(isError(call(http, key, "agent_chat", Maps.of("agentId", "worker", "message", "past the envoy"))),
 				"not another agent");
@@ -187,7 +198,7 @@ class EnvoysTest {
 		}
 		assertRefused(ConflictException.class, () -> make(assistant, Maps.of("name", "renewed")));
 
-		run("v/ops/mcp/delete-token", Maps.of("name", "renewed"), assistant);
+		run("v/ops/token/delete", Maps.of("name", "renewed"), assistant);
 		ACell again = make(assistant, Maps.of("name", "renewed"));
 		assertEquals(CVMBool.TRUE, RT.getIn(again, "renewed"));
 		String second = new Tokens(engine(), owner).key("renewed");

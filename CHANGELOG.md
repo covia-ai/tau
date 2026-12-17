@@ -37,6 +37,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Connections
 
+- A2A (Agent2Agent) endpoints (`/a2a` and `/a2a/<ownerDID>/g/<agentId>`) are now enabled by default on loopback alongside MCP; named tokens and envoy tokens are accepted at both MCP and A2A within their scoped capabilities, and a shipped `a2a` skill guides agents in calling external A2A agents ([CONFIGURATION.md](docs/CONFIGURATION.md), [REMOTE_AGENTS.md](docs/REMOTE_AGENTS.md), [SKILLS.md](docs/SKILLS.md)).
 - A message captioned from its own `via` details (a Telegram or Discord message, a room post) now reads *says it came from …*, since the sender supplies them; a spoken message, an Inbox answer and a token the venue names still read *via* ([CONFIGURATION.md](docs/CONFIGURATION.md)).
 - Backups now include `trusted-sites.json`, and *Settings → General* offers *Delete backups…*: each snapshot still opens with the passphrase it was taken with ([SECURITY.md](docs/SECURITY.md#backups)).
 - A chat with a finished subgoal counts as private after a restart, since the venue keeps only the subgoal's result and not what it read ([SKILLS.md](docs/SKILLS.md#reading-the-web)).

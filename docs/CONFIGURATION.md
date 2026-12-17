@@ -328,7 +328,7 @@ Tau's defaults:
   and encryption material injected only into the in-memory venue configuration
 - anonymous HTTP and MCP access disabled; local tools must authenticate
 - auto-create users
-- the MCP endpoint enabled at `http://127.0.0.1:8085/mcp`
+- the MCP endpoint enabled at `http://127.0.0.1:8085/mcp` and the A2A endpoints enabled at `http://127.0.0.1:8085/a2a` and `/a2a/<ownerDID>/g/<agentId>`
 - `maxToolIterations` 1000, so an agent's turn is not cut off after Covia's
   default of 30 tool calls
 - `corsOrigins` `"loopback"`: a browser page may call the venue only from
@@ -887,8 +887,8 @@ has its own display label. Principal forms and authority are documented in
 
 ## Reaching the venue from other tools
 
-The venue speaks HTTP and MCP on loopback (Tau does not configure A2A). Anonymous access is disabled, so
-a tool needs a key.
+The venue speaks HTTP, MCP and A2A on loopback. Anonymous access is disabled, so
+a tool needs a key. Named tokens created in Settings and for envoys are accepted at both MCP and A2A within their capabilities.
 
 **Connect a tool…** (*Settings → Access*, also *Vault → Access*) is the
 page's one action, and the way to give any outside tool access. The page lists
@@ -901,13 +901,16 @@ for it and shows, on a card at the top of the page until *Done*, the exact
 settings for that client with the key in them; *Copy* clears the clipboard
 after a minute, and *Test connection* lists the tools the key reaches at the
 MCP endpoint, as the client would, giving up when the whole answer hasn't
-come within ten seconds. HTTP clients carry the key as a fixed
-`Authorization: Bearer` header; Claude Desktop and other stdio clients run
-Tau's `--mcp-stdio` bridge with the key in `TAU_MCP_TOKEN`, so the bridge
-sends that scoped key instead of a login. The shapes are:
+come within ten seconds. HTTP clients that support Streamable HTTP connect directly to
+`http://127.0.0.1:8085/mcp` with a fixed `Authorization: Bearer <key>` header —
+no local proxy or extra process is needed. Reserve Tau's `--mcp-stdio` bridge
+for stdio-only clients such as Claude Desktop, passing the key in
+`TAU_MCP_TOKEN` so the bridge sends that scoped key instead of a login. The
+shapes are:
 
 | Tool | Where it goes | Shape |
 |---|---|---|
+| Antigravity | `~/.gemini/config/mcp_config.json` | `mcpServers.tau` with `url` and `headers.Authorization` |
 | Claude Code | a terminal | `claude mcp add --transport http --scope local tau <url> --header "Authorization: Bearer <key>"` |
 | Codex | `~/.codex/config.toml` | `[mcp_servers.tau]` with `url` and `http_headers = { "Authorization" = "Bearer <key>" }` |
 | Cursor | `~/.cursor/mcp.json` (or `.cursor/mcp.json`) | `mcpServers.tau` with `url` and `headers.Authorization` |
@@ -980,6 +983,39 @@ user's workspace as its own namespace. Authenticate as the intended user:
 the venue operator has a different namespace and uses explicit delegation or
 sudo to act within a user's. This is a permission boundary inside the venue,
 not isolation from the application process that holds the signing key.
+
+### From a Streamable HTTP MCP client
+
+Prefer direct Streamable HTTP whenever your client supports it (Antigravity,
+Cursor, Claude Code, Codex, and most modern MCP clients): the client talks
+straight to Tau's running venue on loopback with no local proxy or extra JVM
+process.
+
+1. Create a scoped named token in *Settings → Access → Connect a tool…*, or
+   have your assistant make an envoy (`tau_make_envoy`, [REMOTE_AGENTS.md](REMOTE_AGENTS.md))
+   and copy its key from *Settings → Access*.
+2. Add the server to your client's MCP configuration (for Antigravity,
+   `~/.gemini/config/mcp_config.json`; for Cursor, `~/.cursor/mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "tau": {
+      "url": "http://127.0.0.1:8085/mcp",
+      "headers": {
+        "Authorization": "Bearer <token>"
+      }
+    }
+  }
+}
+```
+
+Named and envoy tokens last for their chosen lifetime (30–90 days, or until
+revoked), so they need no hourly refresh helper. The same `Authorization:
+Bearer <token>` header also authenticates A2A v1.0 requests against any agent
+the token's capabilities cover, at
+`http://127.0.0.1:8085/a2a/<ownerDID>/g/<agentId>` (Agent Card at
+`/.well-known/agent-card.json` relative to that URL).
 
 ### From a stdio MCP client
 

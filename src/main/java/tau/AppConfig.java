@@ -249,8 +249,9 @@ public final class AppConfig {
 					"path", logs.toString(),
 					Config.READ_ONLY, true,
 					"description", APP_NAME + " operational logs (read-only)"))),
-			// MCP endpoint so local agent tooling can connect to the venue.
+			// MCP and A2A endpoints so local and remote agent tooling can connect to the venue.
 			Fields.MCP, Maps.of(),
+			Strings.intern("a2a"), Maps.of(),
 			// Voice typing transcribes on this computer, so what the owner says
 			// never leaves it. The venue may fetch sherpa-onnx's pinned native
 			// libraries with the model; neither is fetched until the owner agrees

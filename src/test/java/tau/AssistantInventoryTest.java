@@ -98,6 +98,7 @@ class AssistantInventoryTest {
 		Map.entry("v/ops/connections/", "reads of the owner's connections"),
 		Map.entry("v/ops/oauth/", "connected-account reads; complete follows a connect the owner started"),
 		Map.entry("v/ops/mcp/", "token list and revoke; tool listing runs operations"),
+		Map.entry("v/ops/token/", "token list and revoke under x/token (TokensTest)"),
 		Map.entry("v/ops/ucan/", "verifying runs operations"),
 		Map.entry("v/ops/room/", "room create, post and read"));
 

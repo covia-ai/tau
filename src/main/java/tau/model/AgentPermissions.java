@@ -117,7 +117,7 @@ public final class AgentPermissions {
 		tau.connections.Grants.moltbookUse(),
 		cap("s/", "crud/read"), gated("s/", "secret/write"),
 		cap("x/oauth/", "crud/read"),
-		cap("x/token", "crud/read"), gated("x/token", "mcp/token"),
+		cap("x/token", "crud/read"), gated("x/token", "mcp/token"), gated("x/token", "admin/token"),
 		cap("a/", "asset/store"),
 		cap("g/", "crud/read"), gated("g/", "agent/create"), cap("g/", "agent/request"), cap("g/", "agent/message"),
 		gated("g/", "agent/write"),
@@ -225,7 +225,7 @@ public final class AgentPermissions {
 			case "agent/create" -> "asks you first when it gives one permissions";
 			case "agent/write" -> "asks you first before changing what one may do, or deleting";
 			case "secret/write" -> "asks you first before replacing one, or storing one that connects a platform";
-			case "mcp/token" -> "asks you first";
+			case "mcp/token", "admin/token" -> "asks you first";
 			default -> "asks you first before overwriting or deleting";
 		};
 	}
@@ -270,7 +270,7 @@ public final class AgentPermissions {
 			case "oauth/use" -> "Use " + where;
 			case "secret/write" -> "Store " + where;
 			case "asset/store" -> "Store assets";
-			case "mcp/token" -> "Revoke " + where;
+			case "mcp/token", "admin/token" -> "Manage " + where;
 			case "schedule/manage" -> "Run and cancel " + where;
 			case "room/post" -> "Post in " + where;
 			case "room/create" -> "Create " + where;

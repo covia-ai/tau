@@ -21,6 +21,8 @@ import convex.core.data.prim.CVMBool;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import covia.adapter.AAdapter;
+import covia.adapter.A2AAdapter;
+import covia.adapter.MCPAdapter;
 import covia.adapter.token.AccessToken;
 import covia.api.Abilities;
 import covia.api.Fields;
@@ -96,6 +98,7 @@ final class Envoys {
 	private static final AString K_GONE = Strings.intern("gone");
 	private static final AString K_AGENTS = Strings.intern("agents");
 	private static final AString K_DAYS = Strings.intern("days");
+	private static final AString K_A2A_PATH = Strings.intern("a2aPath");
 	private static final AString K_TOOLS = Strings.intern("tools");
 	private static final AString K_CAPS = Strings.intern("caps");
 	private static final AString K_EXPIRES = Strings.intern("expires");
@@ -185,7 +188,12 @@ final class Envoys {
 			log.info("Made envoy {} to {}, reaching {}", id, remote, reach);
 		}
 		try {
-			run("v/ops/mcp/create-token", Maps.of(K_NAME, id, K_TOOLS, ops(TOKEN_TOOLS), K_CAPS, tokenCaps,
+			run("v/ops/token/create", Maps.of(
+				K_NAME, id,
+				Fields.ACCESS, Maps.of(
+					MCPAdapter.ACCESS_POINT, Maps.of(K_TOOLS, ops(TOKEN_TOOLS)),
+					A2AAdapter.ACCESS_POINT, Maps.empty()),
+				K_CAPS, tokenCaps,
 				K_EXPIRES, CVMLong.create(expires)), ctx);
 		} catch (RuntimeException e) {
 			if (!renewing) {
@@ -206,7 +214,7 @@ final class Envoys {
 		AVector<ACell> toolNames = Vectors.empty();
 		for (String op : TOKEN_TOOLS) toolNames = toolNames.conj(Strings.create(toolName(op, ctx)));
 		return Maps.of(Fields.AGENT_ID, id, K_FOLDER, FOLDERS + id, K_TOKEN, id, K_EXPIRES, CVMLong.create(expires),
-			K_TOOLS, toolNames, K_RENEWED, CVMBool.create(renewing));
+			K_TOOLS, toolNames, K_A2A_PATH, "/a2a/" + owner + "/g/" + id, K_RENEWED, CVMBool.create(renewing));
 	}
 
 	/** {@code brightside:list-envoys}: the caller's envoys, with what each is for, its reach, state and token. */
@@ -270,7 +278,7 @@ final class Envoys {
 		if ("end".equals(action)) {
 			// The token goes first: an envoy deleted while its token stands would
 			// leave the token reaching any later agent of the same id.
-			if (tokenExpiries(ctx).containsKey(Strings.create(id))) run("v/ops/mcp/delete-token", Maps.of(K_NAME, id), ctx);
+			if (tokenExpiries(ctx).containsKey(Strings.create(id))) run("v/ops/token/delete", Maps.of(K_NAME, id), ctx);
 			if (EmbeddedVenue.agentRecord(engine, owner.toString(), id) != null) {
 				run("v/ops/agent/delete", agent.assoc(K_REMOVE, CVMBool.TRUE), ctx);
 			}
@@ -291,11 +299,11 @@ final class Envoys {
 				if (!Suspension.byFault(info)) throw new ConflictException(id + " is not stopped");
 				run("v/ops/agent/resume", agent, ctx);
 			}
-			case "revoke" -> run("v/ops/mcp/delete-token", Maps.of(K_NAME, id), ctx);
+			case "revoke" -> run("v/ops/token/delete", Maps.of(K_NAME, id), ctx);
 			case "extend" -> {
 				int days = days(input);
 				long expires = System.currentTimeMillis() + days * 86_400_000L;
-				run("v/ops/mcp/update-token", Maps.of(K_NAME, id, K_EXPIRES, CVMLong.create(expires)), ctx);
+				run("v/ops/token/update", Maps.of(K_NAME, id, K_EXPIRES, CVMLong.create(expires)), ctx);
 				remindBeforeEnd(ctx, id, expires, days * 86_400_000L);
 				done = done.assoc(K_EXPIRES, CVMLong.create(expires));
 			}
@@ -348,10 +356,10 @@ final class Envoys {
 		}
 	}
 
-	/** The caller's MCP tokens by name, each with when it ends (null for never), as {@code ctx} sees them. */
+	/** The caller's tokens by name, each with when it ends (null for never), as {@code ctx} sees them. */
 	private AMap<AString, ACell> tokenExpiries(RequestContext ctx) {
 		AMap<AString, ACell> expiries = Maps.empty();
-		AVector<ACell> tokens = RT.ensureVector(RT.getIn(run("v/ops/mcp/list-tokens", Maps.empty(), ctx), K_TOKENS));
+		AVector<ACell> tokens = RT.ensureVector(RT.getIn(run("v/ops/token/list", Maps.empty(), ctx), K_TOKENS));
 		if (tokens != null) for (ACell token : tokens) {
 			AString name = RT.ensureString(RT.getIn(token, K_NAME));
 			if (name != null) expiries = expiries.assoc(name, RT.getIn(token, K_EXPIRES));

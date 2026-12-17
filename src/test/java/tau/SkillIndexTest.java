@@ -91,7 +91,8 @@ class SkillIndexTest {
 		// the venue's namesake, whose create returns one, is shadowed.
 		SkillIndex.Skill tokens = one(skills, "mcp-tokens", TauSkillsAdapter.SKILLSET);
 		assertFalse(tokens.shadowed());
-		assertTrue(tokens.tools().contains("v/ops/mcp/delete-token"), "the assistant can revoke: " + tokens.tools());
+		assertTrue(tokens.tools().contains("v/ops/token/delete"), "the assistant can revoke: " + tokens.tools());
+		assertFalse(tokens.tools().contains("v/ops/token/create"), "nor create, which returns the key");
 		assertFalse(tokens.tools().contains("v/ops/mcp/create-token"), "nor create, which returns the key");
 		assertTrue(one(skills, "mcp-tokens", "v/skills/ops-tools").shadowed());
 	}

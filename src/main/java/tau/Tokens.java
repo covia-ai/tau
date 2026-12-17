@@ -13,6 +13,7 @@ import convex.core.data.Vectors;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import convex.lattice.ALatticeComponent;
+import covia.adapter.A2AAdapter;
 import covia.adapter.MCPAdapter;
 import covia.adapter.token.AccessToken;
 import covia.adapter.token.TokenAdapter;
@@ -136,16 +137,22 @@ public final class Tokens {
 		return adapter().tokens();
 	}
 
-	/** What {@code token} offers at the MCP endpoint, or null when it is accepted elsewhere too, or not at MCP. */
+	/** What {@code token} offers at MCP (and optionally A2A), or null when it is accepted elsewhere too, or not at MCP. */
 	public static Scope scope(AccessToken token) {
-		if (!Set.of(MCPAdapter.ACCESS_POINT).equals(token.accessPoints())) return null;
+		Set<AString> points = token.accessPoints();
+		if (!Set.of(MCPAdapter.ACCESS_POINT).equals(points)
+				&& !Set.of(MCPAdapter.ACCESS_POINT, A2AAdapter.ACCESS_POINT).equals(points)) {
+			return null;
+		}
 		AVector<ACell> tools = RT.ensureVector(RT.getIn(token.access(), MCPAdapter.ACCESS_POINT, Fields.TOOLS));
 		return new Scope((tools == null) ? Vectors.empty() : tools, TokenAdapter.shownCaps(token));
 	}
 
-	/** The MCP entry for {@code scope}: the token is accepted there alone, offering its tools. */
+	/** The access entries for {@code scope}: accepted at MCP (offering its tools) and A2A (bounded by its caps). */
 	static ACell access(Scope scope) {
-		return Maps.of(MCPAdapter.ACCESS_POINT, Maps.of(Fields.TOOLS, scope.tools()));
+		return Maps.of(
+			MCPAdapter.ACCESS_POINT, Maps.of(Fields.TOOLS, scope.tools()),
+			A2AAdapter.ACCESS_POINT, Maps.empty());
 	}
 
 	/**

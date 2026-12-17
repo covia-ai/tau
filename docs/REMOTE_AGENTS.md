@@ -5,9 +5,9 @@ owner uses, that works with the owner's agents here. It deals with one envoy:
 an agent of the owner's made for that remote agent alone, which acts for the
 owner towards it.
 
-- The remote agent reaches the venue's MCP endpoint with a token that offers
-  the envoy and nothing else: talking to it, handing it tasks, reading its
-  record, and one shared folder.
+- The remote agent reaches the venue's MCP (`/mcp`) or A2A (`/a2a/<ownerDID>/g/<envoyId>`)
+  endpoint with a token that offers the envoy and nothing else: talking to it,
+  handing it tasks, reading its record, and one shared folder.
 - The envoy passes what it is asked on to the agents the owner chose, and
   their answers back, saying which agent answered. It could be as capable as
   any agent; it is made narrow, its caps naming exactly those agents and its
@@ -36,8 +36,8 @@ all as the assistant:
   earlier envoy left;
 - Tau's record of the envoy;
 - the envoy, through Covia's `agent:create`;
-- the token, through Covia's `mcp:create-token`, its key left out of the
-  result.
+- the token, through Covia's `token:create` (accepted at both `mcp` and `a2a`),
+  its key left out of the result.
 
 The envoy's name gives one id for the envoy, its record, its folder and its
 token. The caller must be able to grant every capability the envoy and its
