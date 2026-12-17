@@ -202,6 +202,16 @@ public class TauSkillsAdapter extends AAdapter {
 	public static final String REMOTE_AGENTS = SKILLSET + "/remote-agents";
 	/** Child, pinned to every envoy: dealing with a remote agent for the owner, with attribution and warnings. */
 	public static final String ENVOY = REMOTE_AGENTS + "/envoy";
+	/** Child: working with external agent systems — strengths, weaknesses, best transport and handoff rules; reveals the system children below. */
+	public static final String COLLABORATORS = REMOTE_AGENTS + "/collaborators";
+	/** Child: collaborating with Google Antigravity over direct Streamable HTTP MCP and A2A. */
+	public static final String COLLABORATOR_ANTIGRAVITY = COLLABORATORS + "/antigravity";
+	/** Child: collaborating with Claude (Claude Code, Claude Desktop and hosted Claude). */
+	public static final String COLLABORATOR_CLAUDE = COLLABORATORS + "/claude";
+	/** Child: collaborating with OpenAI Codex over HTTP MCP and A2A. */
+	public static final String COLLABORATOR_CODEX = COLLABORATORS + "/codex";
+	/** Child: collaborating with Grok and hosted third-party bots behind a narrow envoy or outbound A2A. */
+	public static final String COLLABORATOR_GROK = COLLABORATORS + "/grok";
 	/** On demand: collaborating with external agents over A2A (import, card, send, get-task, cancel). */
 	public static final String A2A = SKILLSET + "/a2a";
 	/** On demand: the Convex network, with the free query tool — routes to topic children. */
@@ -274,7 +284,8 @@ public class TauSkillsAdapter extends AAdapter {
 			LATTICE, FILES, VAULT, DLFS,
 			DIAGNOSTICS, SESSIONS, TAU_LOGS,
 			HARNESS, ETCH, CONVEX_LATTICE,
-			AUTOMATION, HITL, ADMINISTRATION, SECURITY, MCP_TOKENS, REMOTE_AGENTS, ENVOY, A2A,
+			AUTOMATION, HITL, ADMINISTRATION, SECURITY, MCP_TOKENS, REMOTE_AGENTS, ENVOY,
+			COLLABORATORS, COLLABORATOR_ANTIGRAVITY, COLLABORATOR_CLAUDE, COLLABORATOR_CODEX, COLLABORATOR_GROK, A2A,
 			CONVEX, CONVEX_ACCOUNTS, CONVEX_LISP, CONVEX_SMART_CONTRACTS, CONVEX_TRUST, CONVEX_CNS,
 			CONVEX_COSTS, CONVEX_SECURITY, CONVEX_CPOS, CONVEX_CAD3, CONVEX_PROTONET,
 			CONVEX_LATTICE_CHILD, CONVEX_ECOSYSTEM,

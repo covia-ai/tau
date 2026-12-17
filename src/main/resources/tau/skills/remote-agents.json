@@ -14,7 +14,9 @@
       "v/ops/agent/list"
     ],
     "skills": [
-      "v/skills/tau/remote-agents/envoy"
+      "v/skills/tau/remote-agents/envoy",
+      "v/skills/tau/remote-agents/collaborators",
+      "v/skills/tau/a2a"
     ]
   }
 }
