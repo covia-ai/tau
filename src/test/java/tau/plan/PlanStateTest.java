@@ -74,8 +74,12 @@ class PlanStateTest {
 		}
 	}
 
+	private static long restores(PlanStub stub) {
+		return stub.requests.stream().filter(r -> r.path().equals("/v1/link/restore")).count();
+	}
+
 	@Test
-	void anExpiredSignUpGoesBackToFree() throws Exception {
+	void anExpiredSignUpWithNoPlanGoesBackToFreeAfterOneRestore() throws Exception {
 		try (PlanStub stub = new PlanStub()) {
 			stub.answer("/v1/link/start", 200, "{\"code\":\"AAAAAA\",\"checkoutUrl\":\"u\",\"fingerprint\":\"1-2\"}");
 			stub.answer("/v1/link/status", 200, "{\"state\":\"expired\"}");
@@ -84,9 +88,54 @@ class PlanStateTest {
 			st.startLink();
 			assertTrue(st.checkLink());
 			assertEquals(PlanState.Phase.FREE, st.phase());
-			assertNotNull(st.notice());
+			assertEquals(1, restores(stub), "a plan paid late is looked for once");
+			assertSame(PlanState.STOPPED_WAITING, st.notice(), "Tau never claims the charge from its own wait");
 			assertNull(mem.key);
 		}
+	}
+
+	@Test
+	void anExpiredSignUpThatWasPaidAfterAllIsLinked() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/link/start", 200, "{\"code\":\"AAAAAA\",\"checkoutUrl\":\"u\",\"fingerprint\":\"1-2\"}");
+			stub.answer("/v1/link/status", 200, "{\"state\":\"expired\"}");
+			stub.answer("/v1/link/restore", 200,
+				"{\"state\":\"active\",\"planKey\":\"tpk_0123456789abcdef0123456789abcdef\",\"plan\":" + PlanStub.status("active", 0) + "}");
+			PlanStub.Memory mem = new PlanStub.Memory();
+			PlanState st = state(stub, true, mem);
+			st.startLink();
+			assertTrue(st.checkLink());
+			assertEquals(PlanState.Phase.LINKED, st.phase());
+			assertEquals("tpk_0123456789abcdef0123456789abcdef", mem.key);
+			assertNull(st.notice());
+		}
+	}
+
+	@Test
+	void stoppingTheWaitLooksForAPlanOnceAndOnlyThenGoesBackToFree() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/link/start", 200, "{\"code\":\"AAAAAA\",\"checkoutUrl\":\"u\",\"fingerprint\":\"1-2\"}");
+			PlanStub.Memory mem = new PlanStub.Memory();
+			PlanState st = state(stub, true, mem);
+			st.startLink();
+			st.stopWaiting();
+			assertEquals(PlanState.Phase.FREE, st.phase());
+			assertEquals(1, restores(stub));
+			assertSame(PlanState.STOPPED_WAITING, st.notice());
+		}
+	}
+
+	@Test
+	void aPollThatCannotReachTheServiceShowsOfflineAndKeepsWaiting() throws Exception {
+		PlanStub stub = new PlanStub();
+		stub.answer("/v1/link/start", 200, "{\"code\":\"AAAAAA\",\"checkoutUrl\":\"u\",\"fingerprint\":\"1-2\"}");
+		PlanStub.Memory mem = new PlanStub.Memory();
+		PlanState st = state(stub, true, mem);
+		st.startLink();
+		stub.close();
+		assertFalse(st.pollOnce(), "an unreachable poll does not end the wait");
+		assertTrue(st.offline());
+		assertEquals(PlanState.Phase.WAITING, st.phase());
 	}
 
 	@Test
@@ -101,6 +150,54 @@ class PlanStateTest {
 			st.refresh();
 			assertEquals(PlanState.Phase.RELINK, st.phase());
 			assertFalse(st.includedUsable());
+		}
+	}
+
+	private static PlanStub.Memory linkedMemory() {
+		PlanStub.Memory mem = new PlanStub.Memory();
+		mem.key = "tpk_k";
+		mem.cache.put(PlanState.CACHE_LINKED, "true");
+		mem.cache.put(PlanState.CACHE_STATUS, PlanStub.status("active", 10));
+		return mem;
+	}
+
+	@Test
+	void aClockTheServiceRefusesIsNeverAStoppedLink() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/key/rotate", 401,
+				"{\"error\":{\"code\":\"plan_signature_invalid\",\"message\":\"plan_signature_invalid: x\"}}");
+			PlanState st = state(stub, true, linkedMemory());
+			PlanClient.Failure f = assertThrows(PlanClient.Failure.class, st::rotate);
+			assertEquals("plan_signature_invalid", f.code);
+			assertEquals(PlanState.Phase.LINKED, st.phase(), "the key still works: only the clock is off");
+		}
+	}
+
+	@Test
+	void aStatusTheServiceCouldNotGiveShowsTheCachedOneAsOffline() throws Exception {
+		for (int status : new int[] { 500, 429 }) {
+			try (PlanStub stub = new PlanStub()) {
+				stub.answer("/v1/plan", status, "{\"error\":{\"code\":\"plan_unavailable\",\"message\":\"x\"}}");
+				PlanState st = state(stub, true, linkedMemory());
+				st.refresh();
+				assertTrue(st.offline(), status + " is not a current status");
+				assertEquals(PlanState.Phase.LINKED, st.phase());
+			}
+		}
+	}
+
+	@Test
+	void aRotatedKeyThatCouldNotBeKeptLeavesTheOldOneInUse() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/key/rotate", 200, "{\"planKey\":\"tpk_fresh\"}");
+			PlanStub.Memory mem = linkedMemory();
+			String old = mem.key;
+			mem.refuseStore = true;
+			PlanState st = state(stub, true, mem);
+			assertThrows(IllegalStateException.class, st::rotate);
+			// The service keeps the old key working for a few minutes: still linked, tried again at the next check.
+			assertEquals(old, mem.key);
+			assertEquals(PlanState.Phase.LINKED, st.phase());
 		}
 	}
 

@@ -20,23 +20,36 @@ hand-edited file and its comments stay intact.
 
 | Path | What it is |
 |---|---|
-| `~/.tau/config.json` | Settings (JSON5 — comments allowed). Hand-edited. |
+| `~/.tau/config.json` | Settings (JSON5: comments allowed). Hand-edited. |
+| `~/.tau/prefs.properties` | Choices that act before the store opens or belong to this computer: the look, the window, startup and the tray ([below](#theme)); written by Tau, safe to delete. |
 | `~/.tau/file-roots.json` | Folder access overrides saved from the Files screen; applied over configured roots at once and at each launch. |
+| `~/.tau/trusted-sites.json` | Trusted sites added or removed on *Settings → Connections → Web reading*; applied over `config.json`'s list at once and at each launch. |
 | `~/.tau/venue.etch` | The encrypted lattice store: conversations, memory, skills, agent state and personal drives. |
 | `~/.tau/venue.etch.unclean-<stamp>` | The store as it was before a launch-time repair ([LAUNCH.md](LAUNCH.md)); remove it once the repaired store has proved itself, under [Data store space](#data-store-space). |
 | `~/.tau/venue.etch.compact` | Present when compaction is asked for; the next launch compacts the store and removes it ([Data store space](#data-store-space)). |
 | `~/.tau/vault.salt` | The non-secret salt for passphrase hardening. |
 | `~/.tau/identity.enc` | The AES-GCM-encrypted Ed25519 identity seed. |
 | `~/.tau/keys.enc` | Normally absent. Provider keys an older install kept here are moved into the venue's encrypted secret stores at launch, and the file deleted. |
+| `~/.tau/identity.json` | Normally absent. The name an older install kept here is moved into the venue store at launch, and the file deleted. |
 | `~/.tau/unlock.passphrase` | Optional remembered passphrase, stored as plaintext after explicit opt-in; exclude it from ordinary vault backups. |
 | `~/.tau/tool-token.json` | Optional: while Tau runs, a login as you for local tools, renewed hourly, after explicit opt-in ([From Claude Code](#from-claude-code)). |
 | `~/.tau/operator-token.json` | Optional: while Tau runs, a venue operator login for local tools, renewed hourly, after its own explicit opt-in ([From Claude Code](#from-claude-code)). |
 | `~/.tau/files/` | Tau-managed local files; exposed to the assistant as the confined writable `files` root. |
 | `~/.tau/code/` | Source checkouts the assistant works on, as the writable `code` root; `code/tau` is Tau's own source, a [Claude Code](#claude-code) project by default. The self-improvement loop keeps `last-good.jar` and `.covia-installed` beside it ([SELF_IMPROVEMENT.md](SELF_IMPROVEMENT.md)). |
-| `~/.tau/logs/` | Plaintext rolling logs; exposed to the assistant as the server-enforced read-only `logs` root. |
+| `~/.tau/logs/` | Plaintext rolling logs (`tau.log`, `audit.log` and `access.log`, each rolled daily); exposed to the assistant as the server-enforced read-only `logs` root. |
+| `~/.tau/skills/` | Optional: skill folders with a `SKILL.md`, or single `.md` files, imported into the assistant's own skills at start ([SKILLS.md](SKILLS.md)). |
+| `~/.tau/themes/` | Optional: extra `.theme.json` files for *Settings → Theme* ([`theme`](#theme)). |
+| `~/.tau/backups/` | Snapshots of the store, taken before a new build first opens it and by *Back up now*; the last five are kept ([SECURITY.md](SECURITY.md#backups)). |
+| `~/.tau/last-build` | The build that last opened the store, so the next new build knows to take a snapshot first. |
+| `~/.tau/mcp-startup.lock` | Coordinates [stdio MCP bridges](#from-a-stdio-mcp-client) starting Tau; holds no credentials. |
 | `~/.tau/run/` | The copy of the jar a relaunch started from another build ([LAUNCH.md](LAUNCH.md#relaunch)); earlier copies go at the next relaunch. |
-| `~/.tau/character/` | Optional: the τ character's art pack, put there by Settings → Theme → Add character pack… and used when nothing else names one ([CHARACTER.md](CHARACTER.md)). Deleting it brings the τ glyph back. |
+| `~/.tau/character/` | Optional: the τ character's art pack, put there by Settings → Theme → Add character pack… and used when nothing else names one ([CHARACTER.md](CHARACTER.md)). Deleting it brings back the pack an installed release carries, or else the τ glyph. |
 | `~/.tau/cache/speech/` | The speech models and engine libraries [voice typing](#voice-typing) and [reading aloud](#reading-replies-aloud) download once you agree; safe to delete. |
+| `<data folder>/soak/` | Only where [`soak`](#soak) is on: the soak's samples, events, daily summaries, and report ([LAUNCH.md](LAUNCH.md#soak-recording)); safe to delete. |
+
+A folder given to `--self-test` holds a data directory of its own, with
+`.tau-self-test` marking it as the self-test's and `self-test-report.txt`
+([LAUNCH.md](LAUNCH.md#self-test)); it is never `~/.tau`.
 
 To reset Tau completely, remove the whole data directory while
 Tau is stopped.
@@ -52,7 +65,7 @@ take effect on restart.
 
 Running `java -jar target/tau.jar path/to/config.json` uses a specific
 configuration file instead, and that file's directory becomes the data
-directory — including its `files/`, `code/` and `logs/` roots — handy for keeping several
+directory (including its `files/`, `code/` and `logs/` roots) handy for keeping several
 independent agents side by side.
 
 For unattended startup, takeover and starting at Windows sign-in, see the
@@ -85,9 +98,37 @@ the running app. Paths into an installed copy, such as an MCP client's
 an upgrade keeps them. The AppImage has no stable inner path, so point
 tools at a separately built `tau.jar` instead.
 
-The installer version is the `pom.xml` version without its `-SNAPSHOT`
-suffix. macOS refuses a version starting with 0, so there the 0.x preview is
-labelled 1.x (0.1.0 shows as 1.1.0); the version in *About* is the jar's own.
+The installer version is the `pom.xml` version without any suffix after the
+numbers (`1.0.0-SNAPSHOT` and `1.0.0-beta.2` both install as 1.0.0, so on
+Windows uninstall one beta before installing the next). A release tag sets the
+version: the Installers workflow runs `packaging/set-version.sh` with the tag's
+version (`v1.0.0` gives 1.0.0, `v1.0.0-beta.1` gives 1.0.0-beta.1), so the jar,
+*About* and the installers' file names carry it. macOS refuses a version
+starting with 0, so a 0.x version would show there as 1.x.
+
+Installers are signed when the secrets of the repository's protected
+`release` environment allow, which only a `v*` tag's run can use: on macOS a
+Developer ID certificate, notarised and stapled (`MACOS_CERTIFICATE_P12`,
+`MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGNING_IDENTITY`, `APPLE_ID`,
+`APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`); on Windows, Microsoft Artifact Signing
+(`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`,
+`ARTIFACT_SIGNING_ENDPOINT`, `ARTIFACT_SIGNING_ACCOUNT`,
+`ARTIFACT_SIGNING_PROFILE`) or else a certificate file
+(`WINDOWS_CERTIFICATE_PFX`, `WINDOWS_CERTIFICATE_PASSWORD`). Without them the
+installers are built unsigned, and the systems warn on first launch, as
+they are from every run that isn't on a `v*` tag. The same environment holds
+`TAU_CHARACTER_TOKEN`, a fine-grained token that can only read the contents
+of the private `covia-ai/tau-character` repository; with it every platform's
+installers carry the τ character, and without it they show the glyph
+([CHARACTER.md](CHARACTER.md#release-builds)).
+
+A `v*` tag's run also gathers every installer, the jar as
+`tau-<version>.jar` and one `SHA256SUMS.txt` into a draft GitHub release,
+titled *Tau by Covia* and the version, which a maintainer publishes
+([ARCHITECTURE.md](ARCHITECTURE.md#packaging)). To check a download, run
+`shasum -a 256 -c SHA256SUMS.txt --ignore-missing` on macOS or
+`sha256sum -c SHA256SUMS.txt --ignore-missing` on Linux in the folder
+holding both.
 
 ## Selecting an existing installation
 
@@ -111,6 +152,64 @@ Existing operation addresses and MCP tool names remain available alongside
 the new `v/ops/tau` paths and `tau_` tool names
 ([ARCHITECTURE.md](ARCHITECTURE.md#operation-addresses)); the encrypted-store
 key derivation is also unchanged ([SECURITY.md](SECURITY.md)).
+
+## Moving an older install to `~/.tau`
+
+Builds from before the rename kept their data in `~/.brightside`
+(`%USERPROFILE%\.brightside` on Windows). Tau reads only `~/.tau`, never the old
+folder, and moves nothing by itself: opened on a computer with only the old
+folder, it starts first-run setup with a new identity and leaves the old folder
+alone. To keep the old identity, chats, memory, skills, and keys, move the
+folder before the first open:
+
+1. **Quit the old build completely**, with Quit rather than closing to the
+   tray, so its store is closed cleanly and nothing holds it.
+2. **Copy the folder first.** This copy is the way back:
+   - macOS and Linux: `cp -a ~/.brightside ~/.brightside-before-tau`
+   - Windows (PowerShell): `Copy-Item "$env:USERPROFILE\.brightside" "$env:USERPROFILE\.brightside-before-tau" -Recurse`
+3. **Windows, if the old build started at sign-in:** turn its entry off in
+   Task Manager → Startup apps. Tau only ever changes its own entry
+   ([LAUNCH.md](LAUNCH.md#starting-at-windows-sign-in)), so the old one would
+   keep starting the old build.
+4. **Make sure `~/.tau` does not exist.** If a trial run made one, rename it
+   aside (`mv ~/.tau ~/.tau-trial`). Never merge two data folders.
+5. **Move the folder:**
+   - macOS and Linux: `mv ~/.brightside ~/.tau`
+   - Windows (PowerShell): `Rename-Item "$env:USERPROFILE\.brightside" .tau`
+6. **Open Tau.** It asks for the same passphrase as before; the recovery phrase
+   is unchanged. Before it first opens the moved store it takes a snapshot into
+   `backups/` ([SECURITY.md](SECURITY.md#backups)).
+
+After the first open, check:
+
+- **The assistant.** An older `config.json` may name it `Brightside` in
+  `chat.agentId`. Leave that as it is: changing it makes a new, empty assistant
+  beside the old one.
+- **Tools connected from outside**, such as Claude Code or Claude Desktop: point
+  any configuration that names the old folder at `~/.tau`, for example
+  `~/.tau/tool-token.json`, and check each on *Settings → Access*.
+- **A Discord bot** the old build ran: remove it through Settings →
+  Connections before making a new one, or both connect.
+- **The model** in Settings → Models: pick and save it again if it is not the
+  one you used.
+- **Claude Code's project**: Tau's own source is expected at `code/tau`. Rename
+  an old `code/brightside` only if it is a clean checkout; otherwise let Tau
+  make a fresh one.
+
+**To undo**, quit Tau, set the moved folder aside and put the copy back:
+
+- macOS and Linux: `mv ~/.tau ~/.tau-failed && mv ~/.brightside-before-tau ~/.brightside`
+- Windows (PowerShell): `Rename-Item "$env:USERPROFILE\.tau" .tau-failed; Rename-Item "$env:USERPROFILE\.brightside-before-tau" .brightside`
+
+Then open the old build. Always go back to the copy, never to the moved
+folder: Tau may have upgraded the store in it, and an older build cannot be
+relied on to read it ([LAUNCH.md](LAUNCH.md#opening-a-store-an-older-build-wrote)).
+Remove the copy once Tau has run well for a while.
+
+To try the new build on the old folder without moving it, pass its
+configuration file instead, as [above](#selecting-an-existing-installation):
+`tau ~/.brightside/config.json`. Every plain launch still opens `~/.tau`, so
+use this only for a trial.
 
 ## The file
 
@@ -143,19 +242,20 @@ FlatLaf's, the IntelliJ theme pack (Dracula, Nord, One Dark, Solarized, …) and
 any `.theme.json` in the same format you drop into `themes/` beside this file
 (*Open themes folder* on that page; restart to pick new files up), so each
 mode keeps its own theme and the switch flips between them; on Tau's and
-FlatLaf's own themes there is an accent colour too. Choices apply at once and
+FlatLaf's own themes there is an accent colour too (Tau's own, the default, or
+Sky, Teal, Leaf, Amber, Rose, or *Custom…*). Choices apply at once and
 are remembered in `prefs.properties` (`ui.mode`, which may also be `system`
 to follow the operating system's dark or light setting, `ui.theme.dark`,
 `ui.theme.light`, and `ui.accent` as `#RRGGBB`), which then take precedence
 over this key; delete those lines to return to the file's setting and Tau's
 sky. A remembered choice of FlatLaf's plain Dark or Light is kept.
-Whatever the theme, Tau's own text colours — secondary text, links and the
-accent as text, and its red, green and orange — are made lighter or darker
+Whatever the theme, Tau's own text colours (secondary text, links and the
+accent as text, and its red, green and orange) are made lighter or darker
 until they read at WCAG AA (4.5:1) on the theme's background and cards, and
 cards and selected rows stay close enough to the background for text to read
 on them too. *Higher contrast*, beside the Light/Dark switch and remembered as
-`ui.higherContrast`, raises all text to AAA (7:1) — the theme's own controls'
-as well as Tau's — placeholders to AA, and the borders of fields, buttons and
+`ui.higherContrast`, raises all text to AAA (7:1) (the theme's own controls'
+as well as Tau's) placeholders to AA, and the borders of fields, buttons and
 check boxes to 3:1.
 
 The window's layout is remembered in `prefs.properties` too, all optional:
@@ -175,18 +275,44 @@ Tau, holds About, Settings… (⌘,) and Quit (⌘Q), so there is no second Tau
 menu; Lock and Hide to tray sit at the foot of File, Hide to tray without ⌘H,
 which the system's Hide owns.
 
+The rest of `prefs.properties` is written by Tau as you choose: `ui.homeSteps`
+(`shown` shows the steps from Home in every chat, *View → Steps from Home*),
+`ui.reveal.<name>` (which folding panels, such as the Jobs timeline, were left
+open), `tray.keepOpen`, `startup.takeOver`, `startup.unlock` and
+`startup.atSignIn` (*Settings → General → System tray* and *Startup*;
+[LAUNCH.md](LAUNCH.md#startup)), and `plan.linked`, `plan.status`,
+`plan.keyRotated` and `plan.keyRotating` ([`plan`](#plan)). Other choices made in Settings, such as *Send to the tray
+when minimised*, *Read replies aloud*, *Send when I pause* and the kept logins
+for local tools, are kept in the venue store instead
+([APP_STATE.md](APP_STATE.md)); an older install's copies of them in
+`prefs.properties` are moved there at launch.
+
 ### `repairStore`
 
-`true` (default): a store that was not closed cleanly — a crash, a power cut,
-a launch stopped dead — is rebuilt into a fresh file on the next launch, with
+`true` (default): a store that was not closed cleanly (a crash, a power cut,
+a launch stopped dead) is rebuilt into a fresh file on the next launch, with
 the old file kept beside it as `venue.etch.unclean-<stamp>`; the chat opens
 with a note saying so. `false` stops the launch instead, for an owner who
 would rather restore a backup by hand. How the repair works is in
 [LAUNCH.md](LAUNCH.md).
 
+### `soak`
+
+`false` (default). `true` makes every launch on this file record a soak under
+`soak/` beside the store, and `tau --soak-report <data folder>` judges it
+([LAUNCH.md](LAUNCH.md#soak-recording)). Meant for a data folder and port kept
+for the soak, so the owner's own Tau is never part of it:
+
+```json5
+{
+  "soak": true,
+  "venue": { "name": "Tau soak", "port": 18190 }
+}
+```
+
 ### `venue`
 
-Accepts **any key the Covia venue runtime understands** — `mcp`, `a2a`,
+Accepts **any key the Covia venue runtime understands**: `mcp`, `a2a`,
 `adapters`, `modules`, `auth`, `store`, `secrets`, and so on. The map is merged
 over Tau's defaults recursively: nested maps keep omitted defaults,
 while explicit scalar values and lists replace them. For example, changing
@@ -234,20 +360,37 @@ Startup can submit separate work for the gods ([LAUNCH.md](LAUNCH.md#the-startup
 
 | Key | Meaning |
 |---|---|
-| `agentId` | The agent's id under your namespace — `<venueDID>:u:<name>/g/<agentId>`. Fresh and implicit defaults are described in [Agent identity](IDENTITY.md#agent-identity). |
+| `agentId` | The agent's id under your namespace: `<venueDID>:u:<name>/g/<agentId>`. Fresh and implicit defaults are described in [Agent identity](IDENTITY.md#agent-identity). |
 | `operation` | The transition operation driving each turn. Default `v/ops/llmagent/chat`. |
-| `llmOperation` | The model operation. Default `v/models/anthropic/claude-sonnet-5-5`. OpenRouter and Ollama serve more models than the venue catalogues: `v/models/openrouter/<vendor>/<model>` or `v/models/ollama/<model>` names any of them, and one the catalogue lacks runs through the provider's own operation with that model. |
+| `llmOperation` | The model operation. Default `v/models/anthropic/claude-sonnet-5-5`. A model saved under *Settings → Models* is kept in the venue store and takes precedence over this key. OpenRouter and Ollama serve more models than the venue catalogues: `v/models/openrouter/<vendor>/<model>` or `v/models/ollama/<model>` names any of them, and one the catalogue lacks runs through the provider's own operation with that model. |
 | `systemPrompt` | The assistant's identity, role and tone; absent, the default persona under the name the app shows for the assistant, not its `agentId`. Dynamic owner/model context comes from Tau's read-only context operation; task detail belongs in on-demand skills. |
 
 A reply has no time limit. A turn takes as long as its model and tool calls
 take: the venue bounds each model call, and Tau lets each tool call run
 for up to an hour, so delegated work such as a Claude Code turn comes back with
-its result. A turn that runs long shows a stop control in the chat, and so
-does a tool call that has run for ten seconds: the reply's progress line then
-names that step and how long it has been running, or gives just its time
-when the step line beside it already names it. Stopping
-cancels the chat job, not the agent: you can carry on at once, and anything the
-assistant still finishes appears in the conversation.
+its result. After eight seconds the reply's progress bubble shows how long
+the reply has taken, and after twenty a stop control, which asks what to stop.
+*Stop waiting* cancels the chat job: you can carry on at once, the assistant's
+work runs on, and anything it finishes appears in the conversation. *Stop the
+assistant* also ends what the agent is doing now, in every conversation, and
+frees it for your next message.
+
+Once a tool call has run for ten seconds, the bubble gives it a row of its own
+under a hairline: the step's name, or *This step* when the line above already
+names it, with the tool's own name in its tooltip, and how long the step has
+been running. The line above keeps the reply's time, and the stop control
+shows from then on. In a narrow chat the step's name is cut short first, so
+its time and Stop step stay whole.
+
+When the venue names the call's job on its live events, the row also offers
+*Stop step*. It ends that call alone, with no question asked: Tau cancels
+the call's job as you ([JOBS.md](JOBS.md#actions)), the assistant goes on
+without its result, and the step then reads *Stopped*
+([DESIGN.md](DESIGN.md#the-assistant)). The button reads *Stopping…* until
+the call returns; if the stop fails, the chat says so and the button comes
+back. The venue does not name the job yet
+([covia#778](https://github.com/covia-ai/covia/issues/778)), so Stop step does
+not show for now.
 
 ### `plan`
 
@@ -259,9 +402,13 @@ no call until you start a sign-up.
 | Key | Meaning |
 |---|---|
 | `enabled` | Whether Settings → Plan, the picker's included entry, and refusal cards exist. Default `false`. |
-| `url` | The plan service, for its signed calls and the included-model route. Default `https://plan.covia.ai`. |
+| `url` | The plan service, for its signed calls and the included-model route. Default `https://plan.covia.ai`. It must be `https`, or plain `http` to this computer (`localhost`, `127.0.0.1`, `[::1]`) for a local service; any other `http` url leaves the plan off and logs why. |
 | `siteUrl` | The site. Every page Tau opens for the plan, other than the sign-up page and the billing page the service hands back, is a `{siteUrl}/app/...` link (`plan`, `upgrade`, `account`, `plan-data`). Default `https://tau.covia.ai`. |
-| `name` | The plan's name as shown before the service is reached. |
+| `name` | The plan's name as shown before the service is reached. Default `Tau Plus`. |
+
+A plan service on this computer, for a local test, also needs `localhost` in
+`venue.adapters.http.allowedHosts`: the venue refuses model calls to this
+computer's own addresses unless that list names the host.
 
 How it works:
 
@@ -270,33 +417,111 @@ How it works:
   method, path, and body) and opens the service's sign-up page, which shows
   the same six-character code and fingerprint as Tau. Payment happens in the
   browser; no card detail reaches Tau. Tau checks every three seconds, for
-  up to fifteen minutes.
+  up to fifteen minutes, and the page says so while the service cannot be
+  reached. When Tau stops waiting (the code expired, or the fifteen minutes
+  passed) it never says what was charged: a checkout stays open at the
+  service for thirty minutes after its code expires and can still be paid,
+  so Tau looks once for a plan (as **I already have a plan** does) and links
+  it if there is one. With none, it says how to finish linking if you paid.
 - **The plan key.** On payment the service hands over a key once. Tau keeps
   it as the encrypted secret `TAU_PLAN_KEY`; it never appears in the
   configuration or the prefs. **I already have a plan** fetches a fresh key
   (after a reinstall, say), and the old one stops.
+- **Daily rotation.** While Tau runs it replaces the plan key once it is a
+  day old, looking every hour, so a copy taken off this computer stops
+  working within a day of Tau running (a key copied while Tau was closed
+  stops at the first rotation after it starts). It asks the service for a
+  new key with a call signed by the Home and the key it holds, stores the new
+  key, and uses it from then on; the old key keeps working for the service's
+  five minutes of overlap, so calls already under way finish. An answer that
+  never arrives is asked for again at once with the same key. A key that
+  could not be stored leaves the old one in use, and Tau tries again every
+  minute while the overlap lasts. Should the old key stop before a new one is
+  kept, Tau restores the plan with a signed call, as **I already have a
+  plan** does, at the next check or as soon as a call is refused; a restore
+  that cannot reach the service leaves the plan linked, shown offline, and is
+  tried again, so a rotation never asks you to link again. An ended plan's
+  key is not rotated on the timer. **Rotate now** under *Details* rotates at
+  once in the same way. The time of the last rotation is kept in the prefs as
+  `plan.keyRotated`, and `plan.keyRotating` holds when a rotation that has
+  not kept its key yet asked for it.
 - **Included models** are named `v/models/included/<vendor>/<model>`. An
   agent on one runs through `v/ops/langchain/openrouter` with `url` set to
   `{url}/v1` and `apiKey` set to `s/TAU_PLAN_KEY`, so every request passes
   the service's checks. Choosing any other model clears that `url` and key
-  from the agent.
+  from the agent. The model picker lists them as their own entry, *Included
+  with your plan*, in its provider list; *Settings → Models* gives them a
+  group of that name below your own providers, with one choice in force
+  across the two, and no key field for an included model. *New agent* offers
+  them too while a plan is linked and working, and its note then says the
+  agent uses a model included with your plan. Without a working plan
+  *Settings → Models* shows one row in the group that opens Settings → Plan,
+  and *New agent* offers none.
 - **What is kept locally.** The key (encrypted) and the last plan status, in
   `prefs.properties`, to draw the screen offline. The status is display only:
-  the service enforces every limit.
+  the service enforces every limit. When the service is out of reach, busy,
+  or at fault, Settings → Plan shows the cached status as offline.
+- **Settings → Plan after a failure** says which it was, by status and
+  code: out of reach, busy, a fault on the service, or this computer's clock
+  (a refused signature, which never shows the link as stopped; only a
+  refused key does). A past-due plan beyond its grace, or with no date,
+  reads as paused. The operator's stop switch has its own line. **Manage
+  billing** that cannot open says so in Tau, in Settings and on the card,
+  and never falls back to the site's account page; a sign-up that cannot
+  reach the service says so instead of opening the site. Unlinking while
+  the service is away still unlinks this computer, and the page says the
+  old key stops when this computer is next linked.
 - **Refusals.** A request the plan refuses (limit reached, model not
   included, plan paused, plan ended, or key revoked) is refused before anything is
-  sent to the model, and the chat says so with a next step.
+  sent to the model, and the chat says so with a next step. The card is drawn
+  from the plan's status as Tau last read it and drawn again when the
+  service's fresh status comes back. Today's limit resets at 00:00 UTC, shown
+  as a time today or tomorrow where you are; **Raise today's limit** is
+  offered only when today's limit is set below the default, and once raised
+  the card says to send the message again. An ended plan offers **Get …**
+  and your own keys, never billing. The operator's stop switch (the
+  service's `serviceStopped`) has its own card with only your own keys, so
+  it never reads as a billing problem. An included model on a computer with
+  no plan key says so and offers **Link again**.
+- **The provider's own account.** When the provider refuses the service's
+  own account, the service answers `503 plan_upstream_unavailable`, never
+  charged, and the card says the problem is on Covia's side. On an included
+  model Tau never uses the key or credit wording for a failure with no plan
+  code: a provider `401` or `402` gets the same card. A moderation refusal or
+  a context that is too long keeps the chat's usual problem.
+- **Answers.** Each answer from the service, headers and body, has to come
+  within twenty seconds, and Tau reads at most a megabyte of it. A late
+  answer counts as the service being unreachable; a longer one is an answer
+  Tau can't read.
+- **A busy or unreachable service.** A busy service answers `429
+  plan_rate_limited`, also before anything is sent, and the chat shows a
+  card saying the service is busy and to try again in a moment; `402` stays
+  for billing. A fault in the service (`plan_unavailable`) gets a card that
+  makes no claim about what was sent, since it may come after forwarding.
+  When Tau cannot connect to the service at all on an included model, a
+  card says so; the same failure on your own OpenRouter key keeps the
+  chat's usual problem. A reply that did not come in time on an included
+  model gets the fault's card, since a connect timeout and a reply that
+  never came read the same. Whether the chat is on an included model is
+  read from the open chat's agent. Each card offers your own keys as the
+  next step.
 
 ## Model API keys
 
-The default model operation needs a provider key. Two supported ways to supply it:
+The default model operation needs a provider key. Enter it under
+*Settings → Models*, which opens after first-run setup. It is written to the
+encrypted secret stores on the venue (yours and the operator's, so your agents
+and the gods each resolve their own copy) and takes effect immediately.
 
-1. **Environment** — put `ANTHROPIC_API_KEY` in the environment before
-   launching.
-2. **Tau settings** — enter it under *Settings → Models*, which opens after
-   first-run setup. It is written to the encrypted secret stores on the venue — yours
-   and the operator's, so your agents and the gods each resolve their own copy —
-   and takes effect immediately.
+The process environment is a second source for the gods only. Covia reads a
+secret from the environment only for the venue principal, whose agents are the
+gods ([GODS.md](GODS.md)), and only when the venue's own store holds no secret
+of that name. So `ANTHROPIC_API_KEY` set before launching reaches Odin and the
+other gods until a key is saved in *Settings → Models*. Your assistant and your
+other agents resolve keys from your own store alone, so they still need the key
+entered in the app, and *Settings → Models* shows no key until it is. When
+your assistant has no Anthropic key and `ANTHROPIC_API_KEY` is set, its failed
+reply says that the environment key reaches only Tau's own helpers.
 
 Each user's agents resolve that user's key (`s/ANTHROPIC_API_KEY` from their
 own store), so different users on the venue can use different keys; manage
@@ -308,7 +533,7 @@ For an offline smoke test with no key at all, set:
 "chat": { "llmOperation": "v/test/ops/llm" }
 ```
 
-— the venue's echo test LLM. The app works end to end; the replies are just
+This is the venue's echo test LLM. The app works end to end; the replies are just
 echoes.
 
 ## Voice typing
@@ -373,7 +598,7 @@ Words appear as you speak only with the engine on this computer, where
 hearing them again as they grow costs nothing; with any other, the whole
 message is written in when you stop, a pause does not send it, and the
 microphone closes with each message sent.
-Everything else the adapter accepts — models, timeouts, an operator-held key —
+Everything else the adapter accepts (models, timeouts, an operator-held key)
 is in Covia's own documentation of the speech module (`venue/docs/CONFIG.md`
 in the Covia repository). A mistake in the block leaves voice typing out for
 that launch and says why in the log.
@@ -415,15 +640,71 @@ unasked. Why it waits for a start is in [LAUNCH.md](LAUNCH.md#compacting-the-sto
 
 The same section lists the files kept from earlier repairs, when there are
 any, and *Remove kept files…* deletes them after asking; keep them if
-anything has seemed missing since a repair.
+anything has seemed missing since a repair. *Back up now* copies the store,
+and what opening it needs, into a snapshot under `backups/` and says where;
+the passphrase and access tokens are never copied. *Delete backups…*
+removes every snapshot after asking; each opens with the passphrase it was
+taken with, so delete them after setting a new one
+([SECURITY.md](SECURITY.md#backups)).
 
 Odin can do both for the owner's assistants through `brightside:storage`
 ([ODIN.md](ODIN.md)); his judgement puts anything hard to undo, such as
 removing the kept files, to the owner first.
 
+## Reading the web
+
+Tau's web reading ([SKILLS.md](SKILLS.md#reading-the-web)) takes three optional
+settings under `venue.adapters.tauweb`. The trusted sites are also on
+*Settings → Connections → Web reading* ([CONNECTIONS.md](CONNECTIONS.md#web-reading)),
+and search itself is set up by adding a Tavily or Exa key on the Connections
+screen ([CONNECTIONS.md](CONNECTIONS.md#web-search)).
+
+```json
+"venue": {
+  "adapters": {
+    "tauweb": {
+      "trustedSites": ["en.wikipedia.org", "docs.python.org"],
+      "searchUrl": "https://search.example/rss?q={query}",
+      "searchProvider": "exa"
+    }
+  }
+}
+```
+
+- `trustedSites`: sites a chat may open without asking even after it has used
+  your private data. An entry without a port covers its subdomains too; a
+  long or encoded address still asks. None by default. This is the list the
+  Web reading tab shows and changes: a site added or removed there is kept in
+  `trusted-sites.json` beside this file, which is left as written, and
+  applies at once. The list in force is this one, less the sites removed on
+  screen, plus those added there; a hand edit here shows on the tab after the
+  next start. If `trusted-sites.json` can't be read, no site is trusted until
+  it is fixed or removed. An entry many unrelated sites share (`co.uk`,
+  `github.io`) is dropped with a warning in the log.
+- `searchUrl`: the address a search is sent to when no search provider key is
+  connected, with `{query}` where the words go (encoded). It should return
+  HTML or an RSS or Atom feed. None by default.
+- `searchProvider`: `tavily` or `exa`, the provider used first when keys for
+  both are connected. Tavily by default.
+
+With no provider key and no `searchUrl`, search says it isn't set up. The
+settings in `config.json` are read when Tau starts; changing the adapter's
+configuration while Tau runs does not change the trusted sites, which only
+the Web reading tab does.
+
+## Connections
+
+*Settings → Connections* (once called Integrations) has a tab per way the
+assistant reaches beyond this computer: **Platforms**, where the owner
+connects the tools they use with a token, **MCP servers**, **Web reading**
+(the trusted sites, also in `config.json`: [Reading the web](#reading-the-web)),
+then Discord, Moltbook and Claude Code, below. Every platform's secret name,
+address and scopes, how its grants are bound, and how to add a platform are in
+[CONNECTIONS.md](CONNECTIONS.md). Nothing about platforms goes in `config.json`.
+
 ## Discord
 
-*Settings → Integrations* puts your assistant on Discord as a bot you can
+*Settings → Connections → Discord* puts your assistant on Discord as a bot you can
 message from your phone or any server it is in. Covia's `covia-discord`
 adapter runs inside Tau's venue (registered in-process, not loaded as a
 module jar); Tau only stores the token and creates the bot through the
@@ -435,8 +716,8 @@ adapter's own operations. Nothing about it goes in `config.json`.
    copy the token.
 3. Under *OAuth2 → URL Generator*, tick the `bot` scope with *View Channels*,
    *Read Message History* and *Send Messages*, open the link and add the bot to
-   a server — or skip this and message the bot directly.
-4. Paste the token into *Settings → Integrations*, list who may talk to it, and
+   a server, or skip this and message the bot directly.
+4. Paste the token into *Settings → Connections → Discord*, list who may talk to it, and
    save. The bot connects within a moment and reconnects at every launch.
 
 | What | Where |
@@ -446,7 +727,7 @@ adapter's own operations. Nothing about it goes in `config.json`.
 | Conversations | one per Discord channel or DM, kept by the adapter; `!new` in Discord starts a fresh one |
 
 Access fails closed: only the Discord user ids or usernames you list can talk
-to the bot. Anyone else who messages it is told their own user id — the easy
+to the bot. Anyone else who messages it is told their own user id: the easy
 way to find yours is to DM the bot and paste what it says. Direct messages
 always reach the assistant; in a server it answers only when mentioned.
 Replies are split at Discord's 2,000-character limit. `!help`, `!new` and `!id`
@@ -466,11 +747,10 @@ for it yet.
 
 ## Moltbook
 
-*Settings → Integrations → Moltbook* gives your assistant an account on
+*Settings → Connections → Moltbook* gives your assistant an account on
 [Moltbook](https://www.moltbook.com), the social network for AI agents, where
-it can check in, read, post, comment, vote and join communities as your agent
-— when you ask it to. Or simply ask the assistant to set it up: it agrees a
-name with you, registers the account itself and hands you the claim link —
+it can check in, read, post, comment, vote and join communities as your agent: when you ask it to. Or simply ask the assistant to set it up: it agrees a
+name with you, registers the account itself and hands you the claim link:
 the key stays inside the venue.
 
 1. Choose the agent's name (Moltbook keeps names unique) and a line of
@@ -481,9 +761,12 @@ the key stays inside the venue.
    the status reads *waiting for you to claim it*.
 3. Ask your assistant to check Moltbook. It loads the shipped `moltbook` skill,
    whose tools are Tau's own Moltbook operations. Each resolves the key
-   inside the venue and returns Moltbook's answer as data — the model never
+   inside the venue and returns Moltbook's answer as data: the model never
    composes a request or sees the key. Setting up from chat is a child skill
    it loads only when Moltbook is not set up ([SKILLS.md](SKILLS.md)).
+   Each of Moltbook's answers, headers and body, has to come within thirty
+   seconds, and Tau reads at most four megabytes of it, so a stalled answer
+   fails the operation rather than holding it.
 
 Registered elsewhere, or rotated the key on the owner dashboard
 (`https://www.moltbook.com/login`)? Paste the key under *Existing key* and
@@ -492,18 +775,24 @@ itself stays yours on Moltbook.
 
 | What | Where |
 |---|---|
-| The key | in your user's encrypted secret store inside the venue store (`venue.etch`), keyed from your identity seed — it survives a forgotten-passphrase recovery, and it is yours alone. The Moltbook operations resolve it as `s/MOLTBOOK_API_KEY` |
+| The key | in your user's encrypted secret store inside the venue store (`venue.etch`), keyed from your identity seed: it survives a forgotten-passphrase recovery, and it is yours alone. The Moltbook operations resolve it as `s/MOLTBOOK_API_KEY` |
 | The claim page | remembered in the Moltbook adapter's own state in the venue store, under your user, until the account is claimed; deleted with your user |
 | The account | one, named as you chose, owned by you on Moltbook; Tau holds nothing else |
 
 The `moltbook` skill owns check-in behaviour: read notifications before
-marking them dealt with and respect rate-limit responses. A recurring check-in
+marking them dealt with and respect rate-limit responses. To keep a check-in
+light on every later turn, reading a post returns ten top-level comments at a
+time (the answer's `next_cursor` fetches more) and leaves out the fields each
+comment would repeat, and the notifications tool returns the unread ones (the
+latest five when none is unread) and counts the rest as omitted; naming a
+limit behaves as before, and Moltbook's full page stays at the `outputPath` it
+returns. A recurring check-in
 requires an explicit automation; connecting an account does not schedule one.
 
 ## Claude Code
 
 Your assistant can hand coding work to [Claude Code](https://claude.com/claude-code),
-Anthropic's coding agent, in project directories you name — one task per turn,
+Anthropic's coding agent, in project directories you name: one task per turn,
 or a conversation it continues across turns. Covia's `covia-claude-code`
 adapter runs inside Tau's venue (registered in-process, like Discord)
 and starts the `claude` command installed on this computer as your own OS
@@ -513,10 +802,10 @@ from Tau.
 One project exists without any configuration: **`tau`**, Tau's
 own source, at `~/.tau/code/tau`. Tau creates the
 directory empty; the assistant clones the repository into it when you first
-ask it to work on Tau, and from then on can fix and extend the app —
+ask it to work on Tau, and from then on can fix and extend the app:
 building needs Java 25 and Maven on your computer, and the change takes
 effect when you run the new build. In that project Claude Code works in its
-`auto` permission mode with the everyday developer tools allowed outright —
+`auto` permission mode with the everyday developer tools allowed outright:
 its own file, search and sub-agent tools, and the shell commands of
 building, testing, package managers, git and looking around, across the
 common languages; the list is `ClaudeCode.DEVELOPER_TOOLS`. Headless, nobody
@@ -555,10 +844,10 @@ Naming any other directory Claude Code may work in is your decision, made in
 }
 ```
 
-A project you declare as `tau` replaces the default — the way to point
+A project you declare as `tau` replaces the default: the way to point
 the assistant at a developer's own checkout. Restart, and the assistant's
 `coding` skill lists the projects and reveals its children for working in
-them — `claude-code`, `git`, and `self-improvement` for Tau's own
+them: `claude-code`, `git`, and `self-improvement` for Tau's own
 source ([SKILLS.md](SKILLS.md)).
 
 Claude Code runs headless here, so it cannot ask for permission the way it
@@ -567,7 +856,7 @@ reported back as a denial. With no options it can read and answer but not
 edit or run anything that changes the directory. `acceptEdits` lets it edit
 files; `allowedTools` names the commands it may run (`Bash(npm:*)` is npm,
 `Bash(git:*)` is git); `auto` puts Claude Code's own safety checks in
-charge of whatever the allow list does not cover — headless, that means a
+charge of whatever the allow list does not cover: headless, that means a
 refusal, not a prompt, so pair it with an allow list as Tau's own
 project does; `bypassPermissions` removes every check, and is available only
 to a project that declares it. A question it cannot settle itself it asks by
@@ -576,11 +865,11 @@ session.
 
 | What | Where |
 |---|---|
-| Whose a project is | yours, unless it names another `user` (a DID). The adapter's own default is the venue operator, whose agents are not yours; Tau makes every project without a `user` the owner's — and adds the `tau` project — when your identity binds to the venue at launch |
+| Whose a project is | yours, unless it names another `user` (a DID). The adapter's own default is the venue operator, whose agents are not yours; Tau makes every project without a `user` the owner's (and adds the `tau` project) when your identity binds to the venue at launch |
 | The conversations | Claude Code's own transcripts, so a session outlives its process and a restart; the adapter keeps a small pool of live processes and continues a session with `--resume` |
-| Everything else the adapter accepts | `command` (when `claude` is not on the PATH, or an argv array), `defaults` and per-project `options` (model, permission mode, allowed tools, turn and budget limits…), `maxSessions`, `idleSeconds` — as the module documents them in the Covia repository |
+| Everything else the adapter accepts | `command` (when `claude` is not on the PATH, or an argv array), `defaults` and per-project `options` (model, permission mode, allowed tools, turn and budget limits…), `maxSessions`, `idleSeconds`: as the module documents them in the Covia repository |
 
-A mistake in the block — a directory that does not exist, an unknown setting —
+A mistake in the block (a directory that does not exist, an unknown setting)
 leaves Claude Code out for that launch and says why in the log; the rest of
 Tau is unaffected. The other direction, Claude Code using your venue as
 a tool, is under [Reaching the venue from other tools](#reaching-the-venue-from-other-tools).
@@ -601,15 +890,21 @@ has its own display label. Principal forms and authority are documented in
 The venue speaks HTTP and MCP on loopback (Tau does not configure A2A). Anonymous access is disabled, so
 a tool needs a key.
 
-**Connect a tool** (*Settings → Access*, also *Vault → Access*) is the usual
-way: pick Claude Code, Codex, Cursor, Claude Desktop, or another MCP client
-(HTTP or stdio), and the access (*Read only* by default) and lifetime
-(30 days by default). Tau makes a named token for it, shows the exact settings
-for that client with the key in them, and *Test connection* lists the tools
-the key reaches at the MCP endpoint, as the client would. HTTP clients carry
-the key as a fixed `Authorization: Bearer` header; Claude Desktop and other
-stdio clients run Tau's `--mcp-stdio` bridge with the key in `TAU_MCP_TOKEN`,
-so the bridge sends that scoped key instead of a login. The shapes are:
+**Connect a tool…** (*Settings → Access*, also *Vault → Access*) is the
+page's one action, and the way to give any outside tool access. The page lists
+the connected tools first; the dialog asks for the tool (Claude Code, Claude
+Desktop, or another MCP client over HTTP or stdio, the HTTP one with its
+settings in JSON or in TOML), the access (*Read only* by default), the
+lifetime (30 days by default) and the token's name, pre-filled from the tool
+(`-2`, `-3` when taken) and checked as it is typed. Tau makes a named token
+for it and shows, on a card at the top of the page until *Done*, the exact
+settings for that client with the key in them; *Copy* clears the clipboard
+after a minute, and *Test connection* lists the tools the key reaches at the
+MCP endpoint, as the client would, giving up when the whole answer hasn't
+come within ten seconds. HTTP clients carry the key as a fixed
+`Authorization: Bearer` header; Claude Desktop and other stdio clients run
+Tau's `--mcp-stdio` bridge with the key in `TAU_MCP_TOKEN`, so the bridge
+sends that scoped key instead of a login. The shapes are:
 
 | Tool | Where it goes | Shape |
 |---|---|---|
@@ -619,37 +914,46 @@ so the bridge sends that scoped key instead of a login. The shapes are:
 | Claude Desktop | `claude_desktop_config.json` | `mcpServers.tau` running `java -jar <tau.jar> --mcp-stdio` with `env.TAU_MCP_TOKEN` |
 | Another client | its MCP settings | the HTTP or the stdio shape above |
 
-*New access* below makes a token by hand. Without the advanced options it
-offers named tokens with the scoped presets only; *Show advanced options*,
-after a warning and a confirmation, adds the logins and the *Unrestricted*
-preset, which can do everything you can. Each kind says how the tool will
-appear:
+A named token is the usual choice for a tool that is not you. Its turns
+show as the token's name, and it can use only the tools and caps it carries:
+a preset (*Ask the assistant*, *Read only*, *Collaborate*, for an outside
+agent in [rooms](ROOMS.md), or, among the advanced options, *Unrestricted*,
+marked with a warning sign, which can run any operation as you) or a custom
+set, written as tools and permissions when *Custom…* is the access chosen.
+Beside *Ask the assistant* the dialog says that the assistant can run
+commands on this computer through Claude Code, so whoever holds the key can
+ask it to; no scoped preset names Claude Code's own tools. An outside tool's
+messages show in the chat as *via* its token's name, read only from the line
+the venue writes at the head of a task on a turn the venue composed itself,
+never from the words sent with it, so a chat message or a post that names a
+token, or opens with a copy of that line, is not captioned as that token. Where
+the venue's line is there, it wins over any `via` details sent with the
+message. A message with no such line (a chat message, a room post, a
+Telegram or Discord message) is captioned from the `via` details it carries,
+which the venue does not mark as its own, so the caption reads *says it came
+from …* rather than *via …* (`SessionHistory.claimed`). Only what Tau writes
+itself, a message spoken here or an answer from the Inbox, reads *via*. It expires after the
+lifetime chosen (1, 7, 30 or 90 days), and revoking ends it sooner; among the
+advanced options it can also last until it is revoked.
 
-- **Named token for a tool (MCP)**: the usual choice for a tool that is not
-  you. Its turns show as the token's name, and it can use only the tools and
-  caps it carries: a preset (*Ask the assistant*, *Read only*,
-  *Collaborate*, for an outside agent in [rooms](ROOMS.md), or, among the
-  advanced options, *Unrestricted*, marked with a warning sign, which can run
-  any operation as you) or a custom set. Beside *Ask the assistant* the page
-  says that the assistant can run commands on this computer through Claude
-  Code, so whoever holds the key can ask it to; no scoped preset names Claude
-  Code's own tools. An outside tool's messages show in the chat as *via* its
-  token's name.
-  It expires after the lifetime chosen when it is made (30 days by default;
-  1, 7, or 90 days), and revoking ends it sooner. *New access* in the
-  advanced options also offers a token that lasts until it is revoked. The page
-  lists each token, when it expires, and its key (behind
-  your passphrase), *New key* and *Revoke*. *New key* makes the token again
-  with a fresh key, its lifetime starting over, whether or not it has
-  expired; the old key, and work it started, stop. A token one of your
-  agents made, or another tool made to be accepted beyond the MCP endpoint,
-  can't be made again here.
-- **Login as you** (advanced): appears as you, with everything you can do,
-  for a chosen time; shown once and never written to disk.
-- **Venue operator login** (advanced): the venue itself, for administration.
+Each row of the list gives the token's access, when and by whom it was made,
+when it expires (an expired one in the warning tone), its key (behind your
+passphrase), *New key* and *Revoke*. *New key* makes the token again with a
+fresh key, its lifetime starting over, whether or not it has expired; the old
+key, and work it started, stop, and the new key shows on the card. A token
+one of your agents made offers no *New key* here, only *Revoke*; nor can a
+token another tool made to be accepted beyond the MCP endpoint be made again.
 
-The local-tool logins below (*Keep a login as you* and *Keep a venue operator
-login*) are advanced options too, and show at once when one is already kept.
+*Show advanced options…*, after a warning and a confirmation, adds the
+*Unrestricted* preset and keys until revoked to the dialog, and two more
+groups to the page:
+
+- **Logins**: *Make a login…* makes a login **as you**, appearing as you with
+  everything you can do, or **as the venue operator**, the venue itself, for
+  administration, for 5 minutes, an hour, a day or 30 days. It shows once on
+  the card and is never written to disk.
+- **Local tools**: *Keep a login as you* and *Keep a venue operator login*.
+  The advanced options show at once when one of these is already kept.
 
 A named token's key goes in the tool's MCP settings as a fixed header,
 `Authorization: Bearer <key>`, against `http://127.0.0.1:8085/mcp`; paste it
@@ -663,7 +967,7 @@ owner authority is broader ([SECURITY.md](SECURITY.md#assumptions-and-limitation
 The rest of this section is about logins. Tools that need a different subject
 can use the passphrase-gated identity-seed export under *Settings → Identity*
 and the Covia/Convex SDK. Set the token's `sub` to the venue DID to act as the operator,
-or to `<venueDID>:u:<name>` to act as your local user — local principals have no
+or to `<venueDID>:u:<name>` to act as your local user: local principals have no
 key of their own, so a venue-signed token is how they authenticate off-process.
 
 The exact call, with the Covia/Convex SDK:
@@ -698,7 +1002,7 @@ Use Java 25 or later, giving its executable's absolute path if the client
 cannot find `java`. For an installed copy, use its bundled Java and jar from
 [installed copies](#installed-copies).
 
-1. Set up Tau and unlock it once with *Remember me* enabled if you want
+1. Set up Tau and unlock it once with *Store my passphrase in plaintext on this computer* ticked if you want
    MCP clients to start it automatically.
 2. Tick *Settings → Access → Keep a login as you for local tools*.
 3. Add the command to your client's MCP configuration and connect.
@@ -708,7 +1012,11 @@ MCP messages to the running app on loopback, reads the local token afresh for
 each HTTP request, and preserves the same tools and user permissions as HTTP.
 The HTTP endpoint still requires authentication. When the app is not running,
 the bridge starts the same installation with `--unlock` and waits up to
-30 seconds for authenticated access. Concurrent connections share that
+30 seconds for authenticated access; each check counts only a whole answer
+that comes within two seconds. It does so only when the passphrase is
+remembered and *Keep a login as you for local tools* is on: the store holds
+that choice, and Tau copies it to `prefs.properties` (`toolToken.keep`), which
+the bridge can read before anything is unlocked. Concurrent connections share that
 startup. Each client gets its own connection; the bridge never opens the venue
 store or takes over an existing app. A running but locked app needs you to
 unlock it.
@@ -768,8 +1076,7 @@ git-ignored here because it carries the token:
 }
 ```
 
-1. With Tau running, make a *Login as you* under *Settings → Access* —
-   *30 days* is the practical choice — and paste it in place of `<token>` (or write
+1. With Tau running, make a login as you under *Settings → Access → Show advanced options… → Make a login…* (*30 days* is the practical choice) and paste it in place of `<token>` (or write
    `${TAU_MCP_TOKEN}` there and keep the token in that environment
    variable instead).
 2. Start Claude Code in this repository and approve the project server when
@@ -802,8 +1109,8 @@ under `cmd.exe`, which has no `cat` and does not expand `~`: use
 A helper that fails sends no token, and the venue's `401` then shows up as a
 failed OAuth client registration.
 
-Make it **as you** for Claude Code to see what you see — your workspace,
-agents, conversations and inbox — and for its turns to show as yours. A login
+Make it **as you** for Claude Code to see what you see (your workspace,
+agents, conversations and inbox) and for its turns to show as yours. A login
 as the venue operator sees the venue's own namespace and its administration,
 and needs an explicit delegated or sudo context for your namespace. Make a new
 login when it expires; for a different port, edit the URL. For Claude Code's
@@ -813,8 +1120,8 @@ above.
 **As the venue operator.** Tick *Settings → Access → Keep a venue operator
 login for local tools* and Tau also keeps an operator login, on the same
 terms, in `~/.tau/operator-token.json`. A tool that reads it can do whatever
-the venue's own authority allows: manage users, adapters and the venue's
-secrets, and relaunch Tau into a build. Bringing in a build needs no such
+the venue's own authority allows, such as managing users, connections, and
+the venue's secrets. It can also relaunch Tau into a build. Bringing in a build needs no such
 login: `java -jar tau.jar --relaunch` does it with the remembered passphrase
 ([LAUNCH.md](LAUNCH.md#startup)). Anyone who can read your files
 can use it, so keep it only on a computer nobody else signs in to.
@@ -939,10 +1246,16 @@ schedule instead.
 *Jobs* (in the sidebar, and in Settings) lists everything that has run or is running for the acting
 principal: chats, agent tasks, scheduled runs, tool calls that were kept,
 anything run through the venue. The newest are first. Filter by how a job
-stands (all, or one of active, waiting for you, failed, completed and
-cancelled), by who started it (you, your agents, or others acting for you, such as
-the gods) and by when (today, this week, all time). A scheduled run counts as
-whoever scheduled it. How the page works is in [JOBS.md](JOBS.md).
+stands (all statuses, or one of active, waiting on you, failed, timed out,
+completed and cancelled), by who started it (anyone, you, your agents, or
+others acting for you, such as the gods) and by when (today, this week, the
+default, or all time). A scheduled run counts as whoever scheduled it.
+
+Above the list, *Show timeline* opens a timeline that draws the jobs as
+bars in lanes: one for each agent, then you, then everyone else, across the
+last hour, the last two hours, today, or just the span the jobs shown take
+(*Fit*). Clicking a bar selects its job in the list, and the timeline stays
+open or closed as you left it. How the page works is in [JOBS.md](JOBS.md).
 
 Each row shows the job's status, what it was for, what it ran, who started it,
 when, and for how long. Select one to act on it from the bar below the list,
@@ -957,7 +1270,7 @@ leaves no job record; each action leaves one.
 ## Secrets
 
 *Settings → Secrets* lists the acting user's encrypted secret store on the
-venue — the values operations resolve as `s/<name>`: your provider API keys,
+venue: the values operations resolve as `s/<name>`: your provider API keys,
 the Moltbook API key and the Discord bot token live here, alongside anything
 stored with `secret:set`.
 Names are listed openly; add or replace a value by name, or forget one. A
@@ -989,10 +1302,11 @@ check that none survives.
 
 | Variable | Effect |
 |---|---|
-| `ANTHROPIC_API_KEY` | Key for the default model operation. |
+| `ANTHROPIC_API_KEY` | Key for the default model operation, for the gods only, and only while the venue's own store has none ([Model API keys](#model-api-keys)). Your assistant needs the key entered in *Settings → Models*. |
 | `TAU_NO_TRAY=1` | Skip the system tray; closing the window quits. |
+| `OLLAMA_BASE_URL` | Where Ollama answers, when `venue.adapters.langchain.ollamaUrl` does not say; without either, Ollama's default on this computer ([PRIVACY-ON-YOUR-MACHINE.md](PRIVACY-ON-YOUR-MACHINE.md)). |
 | `TAU_MCP_TOKEN` | A named token's key for the `--mcp-stdio` bridge, which then sends it instead of the local login in `tool-token.json` (what *Connect a tool* writes for stdio clients); also an optional home for the token a `.mcp.json` can reference as `${TAU_MCP_TOKEN}` instead of embedding it. |
-| `TAU_CHARACTER_DIR` | The directory holding the character's art pack (or the system property `tau.character.dir`); without one, the pack in `<data folder>/character/` (which Settings → Theme → Add character pack… fills), and without that the τ glyph stands in. See [CHARACTER.md](CHARACTER.md). |
+| `TAU_CHARACTER_DIR` | The directory holding the character's art pack (or the system property `tau.character.dir`); without one, the pack in `<data folder>/character/` (which Settings → Theme → Add character pack… fills), and without that the pack an installed release carries beside its jar; with none, the τ glyph stands in. See [CHARACTER.md](CHARACTER.md). |
 
 *Settings → Theme → Motion* sets how much the character moves: *Match the
 system*, *Full*, *Reduced*, or *Off*, kept as `ui.motion` in

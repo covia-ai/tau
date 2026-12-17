@@ -28,13 +28,14 @@ import convex.core.util.JSON;
 
 /**
  * The character's art, read at run time from a pack outside the app: the
- * character is never in this repository or in a public build
- * (docs/CHARACTER.md). The pack's directory is named by the system property
+ * character is never in this repository or in the jar, and only a release
+ * build lays a pack beside the jar (docs/CHARACTER.md). The pack's directory is named by the system property
  * {@value #PROPERTY} or, failing that, the environment variable {@value #ENV}.
  * With neither, the pack in the data folder's {@value #FOLDER} directory is
- * used when there is one. With none, or with a pack that is missing or
- * unreadable, {@link #get()} is {@link #NONE} and every slot shows the τ glyph
- * instead.
+ * used when there is one, and else the pack a release build lays in a
+ * {@value #FOLDER} directory beside the jar. With none, or with a pack that is
+ * missing or unreadable, {@link #get()} is {@link #NONE} and every slot shows
+ * the τ glyph instead.
  *
  * <p>A pack is a directory holding {@code character.json} and its images:
  * per pose a transparent square base and, for poses whose eyes move, a
@@ -120,25 +121,49 @@ public final class CharacterArt {
 		return named(System.getProperty(PROPERTY), System.getenv(ENV)) != null;
 	}
 
-	/** Finds the pack named by the property or the environment, else the data folder's, or {@link #NONE}. */
+	/** Finds the pack named by the property or the environment, else the data folder's, else the bundled one, or {@link #NONE}. */
 	static CharacterArt find() {
-		return find(System.getProperty(PROPERTY), System.getenv(ENV), dataFolder);
+		return find(System.getProperty(PROPERTY), System.getenv(ENV), dataFolder, bundled());
+	}
+
+	/** As {@link #find(String, String, Path, Path)} with no bundled pack. */
+	static CharacterArt find(String property, String env, Path home) {
+		return find(property, env, home, null);
 	}
 
 	/**
 	 * The pack named by {@code property}, else by {@code env}; with neither, the
-	 * one in {@code home}'s {@value #FOLDER} directory when it has an index. A
-	 * named pack wins even when it can't be read, so naming one is never
-	 * silently overridden; a value that is not a usable path names nothing.
+	 * one in {@code home}'s {@value #FOLDER} directory when it has an index,
+	 * else the one in {@code bundled} when it has an index. A named pack wins
+	 * even when it can't be read, so naming one is never silently overridden; a
+	 * value that is not a usable path names nothing. A pack added to the data
+	 * folder wins over the bundled one, so the owner's choice stands.
 	 */
-	static CharacterArt find(String property, String env, Path home) {
+	static CharacterArt find(String property, String env, Path home, Path bundled) {
 		Path named = named(property, env);
 		if (named != null) return load(named);
-		if (home == null) return NONE;
-		Path dir = folderIn(home);
-		// No pack in the data folder is the usual case: no log line for it.
-		if (!Files.isRegularFile(dir.resolve(INDEX))) return NONE;
-		return load(dir);
+		// No pack in the data folder, or beside the jar, is the usual case: no log line for it.
+		if (home != null && Files.isRegularFile(folderIn(home).resolve(INDEX))) return load(folderIn(home));
+		if (bundled != null && Files.isRegularFile(bundled.resolve(INDEX))) return load(bundled);
+		return NONE;
+	}
+
+	/** The pack a release build bundles: {@value #FOLDER} beside the jar Tau runs from, or null when it runs from classes. */
+	static Path bundled() {
+		try {
+			var source = CharacterArt.class.getProtectionDomain().getCodeSource();
+			if (source == null || source.getLocation() == null) return null;
+			return besideJar(Path.of(source.getLocation().toURI()));
+		} catch (RuntimeException | java.net.URISyntaxException e) {
+			return null;
+		}
+	}
+
+	/** The {@value #FOLDER} directory beside {@code jar} when it is a jar file, else null. */
+	static Path besideJar(Path jar) {
+		if (jar == null || !Files.isRegularFile(jar) || jar.getParent() == null) return null;
+		if (!jar.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".jar")) return null;
+		return jar.getParent().resolve(FOLDER);
 	}
 
 	/** The directory {@code property} names, else the one {@code env} names, or null. */
@@ -251,6 +276,11 @@ public final class CharacterArt {
 		return dir != null;
 	}
 
+	/** The pack's directory, or null for {@link #NONE}. */
+	public Path dir() {
+		return dir;
+	}
+
 	/** Whether the pack has {@code pose}. */
 	public boolean has(String pose) {
 		return specs.containsKey(pose);
@@ -265,6 +295,27 @@ public final class CharacterArt {
 			log.warn("Could not read the {} pose: the τ glyph stands in ({})", name, e.toString());
 			return null;
 		}
+	}
+
+	/**
+	 * Decodes every pose the pack has, as the self-test does to prove a
+	 * bundled pack is whole: their names, in the order {@link Presence#POSES}
+	 * gives, and none for {@link #NONE}.
+	 *
+	 * @throws IOException naming the first pose whose images can't be read
+	 */
+	public synchronized List<String> decodeEvery() throws IOException {
+		List<String> names = new ArrayList<>();
+		for (String name : Presence.POSES) {
+			if (!specs.containsKey(name)) continue;
+			try {
+				decode(name);
+			} catch (IOException | RuntimeException e) {
+				throw new IOException("the " + name + " pose can't be read (" + e.getMessage() + ")", e);
+			}
+			names.add(name);
+		}
+		return List.copyOf(names);
 	}
 
 	/** The pose the pack has as {@code name}, decoded on first use. */

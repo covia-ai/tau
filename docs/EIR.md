@@ -2,15 +2,15 @@
 
 Eir repairs Tau itself: an agent stopped by a fault in the harness, a setup
 that no longer works, a skill that does not load, what an upgrade leaves out
-of date. She is one of the gods; what they share — the bridges, asking the
-owner, answering to Odin — is in [GODS.md](GODS.md). This is what is hers
+of date. She is one of the gods; what they share (the bridges, asking the
+owner, answering to Odin) is in [GODS.md](GODS.md). This is what is hers
 alone. Code: `Eir`.
 
 - **She mends faults, not mistakes.** A fault is in the harness or the setup;
   a task an assistant got wrong, or a tool that rejected bad input, is not
   one, and she closes such a request without a change.
 - **Tau calls her when its own cure fails**, as well as anyone asking. Tau's
-  first cure — re-applying a configuration and resuming — is free; Eir costs
+  first cure (re-applying a configuration and resuming) is free; Eir costs
   model calls, so she comes in only when that has not worked.
 - **She diagnoses before she repairs**, and fixes the cause: the agent's
   record and error, its session and context, the venue's setup, Tau's log.
@@ -43,7 +43,10 @@ Tau asks her by itself, as the venue operator or as the owner:
   up to date with it.
 - **When the owner's assistant stays stopped by a fault** after Tau resumed it
   and retried the message (`ChatSession`). While she is on it, the same fault
-  does not ask her again.
+  does not ask her again. A failure that is the paid plan's (one of its
+  refusal codes, its missing key, or its service out of reach) never asks
+  her: nothing in the agent is broken, and the chat shows the plan's card
+  ([CONFIGURATION.md](CONFIGURATION.md#plan)).
 
 The owner's assistants ask her with `brightside:ask-eir`; the `diagnostics`
 skill teaches them when ([SKILLS.md](SKILLS.md)). The other gods and the
@@ -52,8 +55,8 @@ owner may ask her too.
 ## What she can repair
 
 Inside any of this venue's users' namespaces she can read what a diagnosis
-needs — agents, their sessions and context, skills, workspace data, secret
-names, schedules — and repair agents (re-apply or change a configuration,
+needs (agents, their sessions and context, skills, workspace data, secret
+names, schedules, Inbox requests, and connected accounts' status) and repair agents (re-apply or change a configuration,
 resume, reload context, compact or delete a conversation, cancel a task,
 stop one, bring one Tau made onto its current setup), skills (import,
 write, delete) and workspace data. Under her own caps she reads the venue's
@@ -61,16 +64,16 @@ setup, its users and Tau's log (the read-only `logs` file root). Through her
 bridge, so Odin hears of each, she can see the adapters (Covia guards seeing
 them with the same right as changing them), enable, disable or configure
 one, refresh an MCP server, compact the store at the next start, and restart
-or relaunch Tau — the start that brings the gods back, since they are beyond
+or relaunch Tau: the start that brings the gods back, since they are beyond
 her reach.
 
 Her prompt permits routine repairs without asking: resuming an agent stopped by
 a fault, re-applying its configuration, reloading context, re-importing a
 skill unchanged, refreshing an MCP server, restarting or relaunching into the
 same build. A restart cuts short whatever is running, so she prefers the
-smallest repair that works. Everything else — overwriting or deleting a skill
+smallest repair that works. Everything else (overwriting or deleting a skill
 of the owner's, deleting or compacting a conversation, changing an agent's
-tools, model or instructions, disabling or reconfiguring an adapter — she asks
+tools, model or instructions, disabling or reconfiguring an adapter) she asks
 the owner first, saying exactly what would change.
 
 ### Upgrades
@@ -96,14 +99,14 @@ she upgrades is a change Odin is told about.
 Nothing she can run reveals or sets a secret, grants access, creates or
 deletes an agent, schedules, talks to an agent as the user, or answers the
 user's Inbox. A missing or rejected API key is the owner's to set in
-Settings → Models; she says which. Changes to Tau itself — users,
-integrations, grants — are Odin's, and she asks him. A fault in Tau's code is
+Settings → Models; she says which. Changes to Tau itself (users,
+integrations, grants) are Odin's, and she asks him. A fault in Tau's code is
 the owner's: she says what fails and where.
 
 ## Known limits
 
-- She thinks with the chat's model, so a fault in the model itself — no key,
-  a provider down — stops her too. Tau warns about a missing key at start.
+- She thinks with the chat's model, so a fault in the model itself (no key,
+  a provider down) stops her too. Tau warns about a missing key at start.
 - A fault that stops the venue from starting is beyond any god; store repair
   and the last good build handle that ([LAUNCH.md](LAUNCH.md)).
 - Chat setup preserves caps, but refreshes the main assistant's configured

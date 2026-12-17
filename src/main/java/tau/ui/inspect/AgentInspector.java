@@ -20,7 +20,9 @@ import tau.ui.components.Borders;
 import tau.ui.components.Buttons;
 import tau.ui.components.Chip;
 import tau.ui.components.Dialogs;
+import tau.ui.components.Disclosure;
 import tau.ui.components.Labels;
+import tau.ui.components.PressButton;
 import tau.ui.components.Readout;
 import tau.ui.components.Scrolls;
 import tau.ui.components.StatusLabel;
@@ -52,11 +54,69 @@ public final class AgentInspector {
 	 */
 	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
 			Runnable stop) {
+		return view(a, call, saveInstructions, stop, (Choice) null);
+	}
+
+	/**
+	 * As {@link #view(AgentInfo.Summary, AgentActivity.Call, Consumer, Runnable)}; {@code setUnrestricted},
+	 * for the main assistant, switches it between the scoped set (false) and
+	 * Unrestricted (true) once the owner confirms; null when not offered.
+	 */
+	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
+			Runnable stop, Consumer<Boolean> setUnrestricted) {
+		return view(a, call, saveInstructions, stop,
+			(setUnrestricted == null) ? null : new Choice(setUnrestricted, List.of(), null));
+	}
+
+	/**
+	 * The main assistant's permission choice: {@code set} switches it
+	 * (true: Unrestricted); {@code blockers} names what is connected, which
+	 * keeps Unrestricted from being offered (empty when nothing is);
+	 * {@code openConnections} goes to where they are disconnected (null: no link).
+	 */
+	public record Choice(Consumer<Boolean> set, List<String> blockers, Runnable openConnections) {
+	}
+
+	/** The button that offers Unrestricted, shown only when nothing connected stops it. */
+	static final String MAKE_UNRESTRICTED = "Make it Unrestricted…";
+	/** The button beside the permissions chip that goes to what it may do. */
+	static final String CHANGE_PERMISSIONS = "Change permissions";
+	/** The button that goes back to the scoped set from Unrestricted. */
+	static final String USE_SCOPED = "Use the scoped set…";
+	/** The button that goes to where connected things are disconnected. */
+	static final String OPEN_CONNECTIONS = "Open Connections";
+	/** What the Unrestricted row says while something connected keeps it off. */
+	static final String NOT_AVAILABLE = "Not available";
+	/** The fold that holds everything technical. */
+	static final String DETAILS = "Details";
+
+	/** The anchor of the permissions, for {@link #revealPermissions}. */
+	static final String PERMISSIONS = "permissions";
+	private static final String DOCUMENT = "tau.agent.document";
+
+	/** As above, with the permission choice in full; {@code choice} null when not offered. */
+	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
+			Runnable stop, Choice choice) {
 		JPanel view = new JPanel(new BorderLayout());
 		view.setOpaque(false);
-		view.add(header(a, call, stop), BorderLayout.NORTH);
-		view.add(Scrolls.vertical(document(a, saveInstructions)), BorderLayout.CENTER);
+		Readout doc = document(a, saveInstructions, choice);
+		view.add(header(a, call, stop, choice, () -> doc.scrollTo(PERMISSIONS)), BorderLayout.NORTH);
+		view.putClientProperty(DOCUMENT, doc);
+		Column body = new Column();
+		body.add(doc, "growx, wmin 0, w 10::");
+		List<PressButton> actions = choiceActions(view, a, choice);
+		if (!actions.isEmpty()) body.add(Buttons.linkRow(actions), "gapleft 24, gaptop 2, gapbottom 6");
+		Disclosure details = new Disclosure(Labels.heading(DETAILS), detailsDocument(a, saveInstructions)).compact();
+		details.header().setToolTipText("Its identity, model and queue, instructions, what is pinned into every turn, "
+			+ "always-on tools, skill libraries, and the venue's raw summary.");
+		body.add(details, "growx, wmin 0, gapleft 14, gapright 14, gaptop 6, gapbottom 14");
+		view.add(Scrolls.vertical(body), BorderLayout.CENTER);
 		return view;
+	}
+
+	/** Scrolls an agent {@link #view} to its permissions; false when {@code view} isn't one. */
+	public static boolean revealPermissions(JComponent view) {
+		return view.getClientProperty(DOCUMENT) instanceof Readout d && d.scrollTo(PERMISSIONS);
 	}
 
 	/**
@@ -67,6 +127,15 @@ public final class AgentInspector {
 	 * will not return among them.
 	 */
 	static JComponent header(AgentInfo.Summary a, AgentActivity.Call call, Runnable stop) {
+		return header(a, call, stop, null, null);
+	}
+
+	/**
+	 * As above, with what it may do in a word and its model under the name:
+	 * the permissions chip, a button that goes to them ({@code reveal}), and
+	 * the model it replies through.
+	 */
+	static JComponent header(AgentInfo.Summary a, AgentActivity.Call call, Runnable stop, Choice choice, Runnable reveal) {
 		JPanel h = new JPanel(new MigLayout("insets 18 24 14 24, fillx, gapy 2", "[]12[grow,fill]", ""));
 		h.setOpaque(false);
 		h.setBorder(Borders.hairline(false, false, true, false));
@@ -111,7 +180,21 @@ public final class AgentInspector {
 		}
 		// These wrap, so the header reads in full in the docked inspector too.
 		h.add(tau.ui.components.SelectableText.description("Lives on this computer · " + activity(a)).small(),
-			"growx, wmin 0, w 10::");
+			"growx, wmin 0, w 10::, wrap");
+		if (reveal != null) {
+			boolean wide = unrestricted(a);
+			JPanel facts = new JPanel(new MigLayout("insets 0, gapx 8, gapy 4", "[][]", ""));
+			facts.setOpaque(false);
+			facts.add(Labels.muted("Permissions"));
+			Chip permissions = new Chip(wide ? "Unrestricted" : "Scoped", wide ? "circle-alert" : "circle-check",
+				wide ? Tone.WARNING : Tone.SUCCESS);
+			permissions.setToolTipText(permissionsTip(wide));
+			facts.add(permissions, "split 2");
+			facts.add(Buttons.action(choice != null ? CHANGE_PERMISSIONS : "See what it may do", reveal), "wrap");
+			facts.add(Labels.muted("Model"));
+			facts.add(Labels.text(orDash(a.model())));
+			h.add(facts, "skip, growx, wmin 0, gaptop 8");
+		}
 		return h;
 	}
 
@@ -128,10 +211,46 @@ public final class AgentInspector {
 	}
 
 	static Readout document(AgentInfo.Summary a, Consumer<String> saveInstructions) {
+		return document(a, saveInstructions, (Choice) null);
+	}
+
+	static Readout document(AgentInfo.Summary a, Consumer<String> saveInstructions, Consumer<Boolean> setUnrestricted) {
+		return document(a, saveInstructions, (setUnrestricted == null) ? null : new Choice(setUnrestricted, List.of(), null));
+	}
+
+	static Readout document(AgentInfo.Summary a, Consumer<String> saveInstructions, Choice choice) {
 		Readout d = new Readout();
 		if (a.error() != null) {
 			d.pair("Last error", a.error(), Styles.ERROR).tip("What stopped the agent, as the venue reports it.");
 		}
+		d.anchor(PERMISSIONS).section("What it may do").tip("Its permissions, as the venue checks them on every call. Overwrites and "
+			+ "deletes that ask you first wait for your approval in the Inbox.");
+		boolean wide = unrestricted(a);
+		d.pair("Permissions", wide ? "Unrestricted" : "Scoped", wide ? Styles.WARNING : Styles.SUCCESS).tip(permissionsTip(wide));
+		String privacy = privacyLine(a.privacy());
+		if (privacy != null) {
+			d.pair("Privacy", privacy, a.privacy() == tau.model.PrivateAgent.State.PRIVATE ? Styles.SUCCESS : Styles.WARNING)
+				.tip("Made from the private template: it stays on this computer while its permissions are the template's "
+					+ "(or fewer) and its model is an Ollama model here.");
+		}
+		if (a.permissions() != null) {
+			for (String p : a.permissions()) {
+				if (tau.model.AgentPermissions.UNRESTRICTED_WORDS.equals(p)) d.pair("Permissions", p, Styles.WARNING);
+				else d.prose(p);
+			}
+		}
+		permissionChoice(d, a, choice);
+		if (!a.unavailable().isEmpty()) {
+			// Something is wrong, so it stays in view rather than under Details.
+			d.section("Unavailable", Styles.ERROR).tip("Configured entries that did not resolve.");
+			list(d, a.unavailable(), "");
+		}
+		return d;
+	}
+
+	/** Everything technical about the agent, for the Details fold: nothing that was on the page is dropped. */
+	static Readout detailsDocument(AgentInfo.Summary a, Consumer<String> saveInstructions) {
+		Readout d = new Readout();
 		d.pair("Id", a.id()).tip("The name the venue knows the agent by. Its record lives under it in the owner's namespace.");
 		d.pair("Agent ID", a.did()).tip("The agent's own identifier (its DID), distinct from its owner's: the address it acts as. It has no key of its own; it acts under its owner's identity, within its capabilities.");
 		d.pair("Owner", a.ownerName() + "  ·  " + a.ownerDID()).tip("The user the agent belongs to and acts for.");
@@ -162,10 +281,6 @@ public final class AgentInspector {
 		d.section("Skill libraries").tip("The skillsets the agent searches for skills, in order; the first skill "
 			+ "of a name wins.");
 		list(d, a.skillsets(), "None: the agent cannot discover skills.");
-		if (!a.unavailable().isEmpty()) {
-			d.section("Unavailable", Styles.ERROR).tip("Configured entries that did not resolve.");
-			list(d, a.unavailable(), "");
-		}
 		d.note("Everything else arrives by loading a skill that grants it.");
 
 		d.section("Raw").tip("The venue's own summary of the agent, as JSON.");
@@ -174,6 +289,142 @@ public final class AgentInspector {
 	}
 
 	/** Asks for new instructions, starting from the current ones, and saves them unless cancelled, blank or unchanged. */
+	/** What the agent page says about a private agent, or null for one not made private. */
+	static String privacyLine(tau.model.PrivateAgent.State state) {
+		if (state == null) return null;
+		return switch (state) {
+			case PRIVATE -> tau.model.PrivateAgent.CHIP + ": a model here, no internet, tool servers, Claude Code, keys "
+				+ "or other agents.";
+			case NO_LONGER_PRIVATE -> "No longer private: its permissions were widened or its model no longer runs on "
+				+ "this computer, so what it handles may leave it.";
+			case NOT_PRIVATE -> null;
+		};
+	}
+
+	/** Whether {@code a}'s permissions read as everything its owner can do. */
+	static boolean unrestricted(AgentInfo.Summary a) {
+		return a.permissions() == null || a.permissions().equals(List.of(tau.model.AgentPermissions.UNRESTRICTED_WORDS));
+	}
+
+	/**
+	 * The main assistant's choice between the scoped set and Unrestricted:
+	 * Unrestricted is offered the scoped set in one click, listing what
+	 * changes; the scoped set lists what it does not cover and offers
+	 * Unrestricted, labelled with what that gives up.
+	 */
+	private static void permissionChoice(Readout d, AgentInfo.Summary a, Choice choice) {
+		if (choice == null) return;
+		Consumer<Boolean> set = choice.set();
+		if (unrestricted(a)) {
+			d.note("Its deletes and overwrites don't ask you first, scheduled runs included.");
+			return;
+		}
+		boolean assistantSet = tau.model.AgentPermissions.words(tau.model.AgentPermissions.ASSISTANT).equals(a.permissions());
+		if (assistantSet) {
+			d.section("Doesn't ask first").tip("What it does without waiting for you.");
+			for (String s : tau.model.AgentPermissions.DOES_NOT_ASK) d.prose(s);
+			d.section("Needs an extra grant").tip("What the scoped set doesn't cover: you add the grant, or a god does it.");
+			for (String s : tau.model.AgentPermissions.NEEDS_MORE) d.prose(s);
+		}
+		List<String> blockers = (choice.blockers() == null) ? List.of() : choice.blockers();
+		if (!blockers.isEmpty()) {
+			// Said before the owner tries, naming what the guard checks: no option that is bound to be refused.
+			d.pair("Unrestricted", NOT_AVAILABLE, Styles.WARNING).tip(tau.UnrestrictedGuard.unavailable(blockers));
+			d.prose(tau.UnrestrictedGuard.unavailable(blockers));
+		}
+	}
+
+	/**
+	 * The buttons under what it may do, for the main assistant's choice: Use
+	 * the scoped set… while it is Unrestricted; Open Connections while
+	 * something connected keeps Unrestricted off; else Make it Unrestricted….
+	 * Empty when no choice is offered.
+	 */
+	static List<PressButton> choiceActions(JComponent parent, AgentInfo.Summary a, Choice choice) {
+		if (choice == null) return List.of();
+		Consumer<Boolean> set = choice.set();
+		if (unrestricted(a)) {
+			return List.of(Buttons.action(USE_SCOPED, () -> {
+				if (Dialogs.confirm(parent, "Permissions", Dialogs.message("Use the scoped set for " + a.name() + "?",
+					scopedChanges(a.name())), "Use the scoped set")) {
+					set.accept(false);
+				}
+			}));
+		}
+		List<String> blockers = (choice.blockers() == null) ? List.of() : choice.blockers();
+		if (!blockers.isEmpty()) {
+			return (choice.openConnections() == null) ? List.of()
+				: List.of(Buttons.action(OPEN_CONNECTIONS, choice.openConnections()));
+		}
+		return List.of(Buttons.danger(MAKE_UNRESTRICTED, () -> {
+			if (Dialogs.confirmDanger(parent, "Permissions",
+				Dialogs.message("Make " + a.name() + " Unrestricted?", unrestrictedWarning(a.name())), "Make it Unrestricted")) {
+				set.accept(true);
+			}
+		}));
+	}
+
+	/** What the permissions chip and row say on hover. */
+	private static String permissionsTip(boolean wide) {
+		return wide ? "It can do everything you can, and its deletes and overwrites don't ask you first."
+			: "It can do what its permissions list, and overwrites and deletes ask you first.";
+	}
+
+	/**
+	 * A column that is always as wide as its viewport, so the documents in it
+	 * wrap their text rather than widening the page.
+	 */
+	@SuppressWarnings("serial")
+	private static final class Column extends JPanel implements javax.swing.Scrollable {
+		Column() {
+			super(new MigLayout("insets 0, fillx, wrap 1, gapy 0", "[grow,fill]", ""));
+			setOpaque(false);
+		}
+
+		@Override
+		public java.awt.Dimension getPreferredScrollableViewportSize() {
+			return getPreferredSize();
+		}
+
+		@Override
+		public int getScrollableUnitIncrement(java.awt.Rectangle visible, int orientation, int direction) {
+			return com.formdev.flatlaf.util.UIScale.scale(16);
+		}
+
+		@Override
+		public int getScrollableBlockIncrement(java.awt.Rectangle visible, int orientation, int direction) {
+			return Math.max(visible.height - com.formdev.flatlaf.util.UIScale.scale(32), 16);
+		}
+
+		@Override
+		public boolean getScrollableTracksViewportWidth() {
+			return true;
+		}
+
+		@Override
+		public boolean getScrollableTracksViewportHeight() {
+			return false;
+		}
+	}
+
+
+	/** What making the assistant Unrestricted gives up, for the confirmation. */
+	public static String unrestrictedWarning(String name) {
+		return name + " will be able to do everything you can, and its deletes and overwrites won't ask you first, "
+			+ "scheduled runs included.";
+	}
+
+	/** What switching an Unrestricted assistant to the scoped set changes, for the confirmation. */
+	public static String scopedChanges(String name) {
+		StringBuilder sb = new StringBuilder(name).append(" keeps everything its skills and tools use. What changes:\n\n");
+		sb.append("Overwrites and deletes ask you first in the Inbox, scheduled runs included, and so does "
+			+ "giving another agent permissions or replacing a stored key.\n\n");
+		sb.append("It needs an extra grant to:\n");
+		for (String s : tau.model.AgentPermissions.NEEDS_MORE) sb.append("  • ").append(s).append('\n');
+		sb.append("\nYou can make it Unrestricted again from this page.");
+		return sb.toString();
+	}
+
 	private static void editInstructions(JComponent parent, AgentInfo.Summary a, Consumer<String> save) {
 		TextArea area = new TextArea(16, 60);
 		area.setLineWrap(true);

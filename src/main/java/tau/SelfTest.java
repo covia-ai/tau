@@ -150,6 +150,7 @@ public final class SelfTest {
 		log("Tau self-test " + BuildInfo.version() + " at " + Instant.now() + (reopen ? ", reopening" : ", first run"));
 		log("Data folder: " + home);
 		pass("runtime", "Java " + Runtime.version() + " from " + System.getProperty("java.home"));
+		report(character(tau.ui.character.CharacterArt.get()));
 
 		EmbeddedVenue venue = null;
 		try {
@@ -353,6 +354,33 @@ public final class SelfTest {
 		boolean found = latest != null && latest.items().stream()
 			.anyMatch(i -> i instanceof SessionHistory.Message m && m.text() != null && m.text().contains(GREETING));
 		check(found, "history", "the first run's chat turn is in the reopened store", "the first run's chat turn is missing");
+	}
+
+	/** One step's outcome: PASS, FAIL or SKIP, and what it found. */
+	record Step(String result, String name, String detail) {
+	}
+
+	/**
+	 * The character pack this run finds (docs/CHARACTER.md): every pose of it
+	 * decoded, and where it is, so an installed release can show the pack it
+	 * carries. No pack is a skip, as in every build from the repository.
+	 */
+	static Step character(tau.ui.character.CharacterArt art) {
+		if (!art.present()) return new Step("SKIP", "character", "no character pack: the τ glyph stands in");
+		try {
+			int poses = art.decodeEvery().size();
+			return new Step("PASS", "character", poses + " pose" + (poses == 1 ? "" : "s") + " decoded from the pack at " + art.dir());
+		} catch (IOException e) {
+			return new Step("FAIL", "character", "the pack at " + art.dir() + ": " + e.getMessage());
+		}
+	}
+
+	private void report(Step step) {
+		switch (step.result()) {
+			case "PASS" -> pass(step.name(), step.detail());
+			case "SKIP" -> skip(step.name(), step.detail());
+			default -> fail(step.name(), step.detail());
+		}
 	}
 
 	private static int freePort() throws IOException {

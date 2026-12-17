@@ -58,6 +58,12 @@ public final class IncludedModels {
 		return id == null ? null : labels.getOrDefault(id, id);
 	}
 
+	/** Whether an agent's configuration runs it on the plan: its route carries the plan key. */
+	public static boolean onPlan(ACell agentConfig) {
+		return agentConfig != null
+			&& Strings.create(KEY_REF).equals(convex.core.lang.RT.getIn(agentConfig, K_API_KEY));
+	}
+
 	public static boolean isIncluded(String modelOp) {
 		return modelOp != null && modelOp.startsWith(PREFIX) && modelOp.length() > PREFIX.length();
 	}

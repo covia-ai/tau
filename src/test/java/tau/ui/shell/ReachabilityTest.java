@@ -120,9 +120,27 @@ class ReachabilityTest {
 		assertPalette("Model", "settings:model");
 		assertPalette("Discord", "integrations-discord");
 		assertPalette("Moltbook", "integrations-moltbook");
-		assertRuns("integrations-discord", "settings INTEGRATIONS");
+		assertRuns("integrations-discord", "connections discord");
+		assertRuns("integrations-moltbook", "connections moltbook");
 		assertRuns("schedule", "settings SCHEDULE");
 		assertInMenu("schedule", ShellCommands.FILE);
+	}
+
+	@Test
+	void connectionsAnswerToTheOldNameAndEachPlatform() {
+		assertPalette("Connections", "settings:integrations");
+		assertPalette("Integrations", "settings:integrations");
+		assertRuns("settings:integrations", "settings INTEGRATIONS");
+		assertPalette("Test connections", "test-connections");
+		assertRuns("test-connections", "testConnections");
+		for (tau.connections.Platform p : tau.connections.Catalogue.get().platforms()) {
+			if (p.route() == tau.connections.Platform.Route.SIGN_IN) {
+				assertNull(commands.get("connect:" + p.id()), p.id() + " has nothing to connect yet");
+				continue;
+			}
+			assertPalette("Connect " + p.name(), "connect:" + p.id());
+			assertRuns("connect:" + p.id(), "connectPlatform " + p.id());
+		}
 	}
 
 	@Test
@@ -209,10 +227,10 @@ class ReachabilityTest {
 			assertTrue(row.isFocusable(), "a row takes keyboard focus");
 		}
 		assertEquals("scout 0, at work", rail.withYouRows().get(1).getAccessibleContext().getAccessibleName());
-		rail.withYouRows().get(1).doClick();
+		rail.withYouRows().get(1).doClick(0);
 		assertEquals("open a0", opened.get(opened.size() - 1));
 		assertTrue(rail.withYouMore().getText().contains("2 more"));
-		rail.withYouMore().doClick();
+		rail.withYouMore().doClick(0);
 		assertEquals("go AGENTS", opened.get(opened.size() - 1));
 		// Collapsed, the rows are a stack of nodes, each still named.
 		rail.setCollapsed(true);
@@ -231,10 +249,10 @@ class ReachabilityTest {
 		for (Destination d : Destination.values()) {
 			assertNotNull(rail.item(d), d.name());
 			assertTrue(rail.item(d).getAccessibleContext().getAccessibleName().startsWith(d.label));
-			rail.item(d).doClick();
+			rail.item(d).doClick(0);
 			assertEquals(d, rail.active());
 		}
-		rail.settingsButton().doClick();
+		rail.settingsButton().doClick(0);
 		assertEquals("settings", went.get(went.size() - 1));
 		assertEquals(Destination.values().length + 1, went.size());
 		// Collapsed, each label moves to the tooltip and the accessible name.
@@ -296,6 +314,9 @@ class ReachabilityTest {
 	private final class Recorder implements ShellCommands.Actions {
 		@Override public void go(Destination d) { calls.add("go " + d); }
 		@Override public void settings(Page page) { calls.add("settings " + page); }
+		@Override public void connections(String tab) { calls.add("connections " + tab); }
+		@Override public void connectPlatform(String id) { calls.add("connectPlatform " + id); }
+		@Override public void testConnections() { calls.add("testConnections"); }
 		@Override public void openSettings() { calls.add("openSettings"); }
 		@Override public void newChat() { calls.add("newChat"); }
 		@Override public void newAgent() { calls.add("newAgent"); }

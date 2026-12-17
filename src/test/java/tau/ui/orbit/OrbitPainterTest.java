@@ -25,6 +25,7 @@ import tau.ui.orbit.OrbitPainter.Planet;
 import tau.ui.orbit.OrbitPainter.Route;
 import tau.ui.orbit.OrbitPainter.State;
 import tau.ui.orbit.OrbitPainter.Style;
+import tau.ui.ReadsLook;
 import tau.ui.peers.Colours;
 
 /**
@@ -33,6 +34,7 @@ import tau.ui.peers.Colours;
  * time; the frame rate follows what moves; the field is drawn once; and every
  * identity colour shows at 3:1 on both fields.
  */
+@ReadsLook
 class OrbitPainterTest {
 
 	private static final Rectangle2D B = new Rectangle2D.Double(0, 0, 420, 300);
@@ -144,9 +146,9 @@ class OrbitPainterTest {
 		Model m = OrbitLayoutTest.sample(5);
 		Style s = Style.map(Palette.LIGHT, 177, true);
 		frame(m, s, 0);
-		int drawn = OrbitPainter.fieldsDrawn;
+		int drawn = OrbitPainter.fieldsDrawn();
 		for (int i = 1; i < 20; i++) frame(m, s, i);
-		assertEquals(drawn, OrbitPainter.fieldsDrawn, "later frames reuse the field");
+		assertEquals(drawn, OrbitPainter.fieldsDrawn(), "later frames reuse the field");
 	}
 
 	@Test

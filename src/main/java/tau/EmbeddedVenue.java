@@ -47,8 +47,9 @@ public final class EmbeddedVenue implements AutoCloseable {
 	}
 
 	/** The venue just launched: asks Eir about what its startup pass found, if anything. */
-	private static EmbeddedVenue started(VenueServer server, Startup.Report startup) {
+	private static EmbeddedVenue started(VenueServer server, Startup.Report startup, List<OwnAsks.Open> leftovers) {
 		EmbeddedVenue venue = new EmbeddedVenue(server, startup);
+		OwnAsks.closeLeftovers(venue.engine(), leftovers);
 		venue.repair = venue.askEir();
 		return venue;
 	}
@@ -117,8 +118,9 @@ public final class EmbeddedVenue implements AutoCloseable {
 	 */
 	public static EmbeddedVenue launch(AMap<AString, ACell> config, TauAdapter.App app) {
 		AtomicReference<Startup.Report> startup = new AtomicReference<>();
-		VenueServer server = VenueServer.launch(config, List.of(), engine -> install(engine, app, startup));
-		return started(server, startup.get());
+		AtomicReference<List<OwnAsks.Open>> leftovers = new AtomicReference<>(List.of());
+		VenueServer server = VenueServer.launch(config, List.of(), engine -> install(engine, app, startup, leftovers));
+		return started(server, startup.get(), leftovers.get());
 	}
 
 	/**
@@ -129,19 +131,24 @@ public final class EmbeddedVenue implements AutoCloseable {
 	 */
 	public static EmbeddedVenue launch(AMap<AString, ACell> config, AStore store, TauAdapter.App app) {
 		AtomicReference<Startup.Report> startup = new AtomicReference<>();
-		VenueServer server = VenueServer.launch(config, store, List.of(), engine -> install(engine, app, startup));
-		return started(server, startup.get());
+		AtomicReference<List<OwnAsks.Open>> leftovers = new AtomicReference<>(List.of());
+		VenueServer server = VenueServer.launch(config, store, List.of(), engine -> install(engine, app, startup, leftovers));
+		return started(server, startup.get(), leftovers.get());
 	}
 
 	/** Tau's part of the launch, in Covia's pre-start hook (see {@link #launch(AMap, TauAdapter.App)}). */
 	private static CompletableFuture<Void> install(Engine engine, TauAdapter.App app,
-			AtomicReference<Startup.Report> startup) {
+			AtomicReference<Startup.Report> startup, AtomicReference<List<OwnAsks.Open>> leftovers) {
 		// Tau's venue adapters: operations, and the default skill library.
 		TauAdapter tau = new TauAdapter(app);
 		engine.registerAdapter(tau);
 		engine.registerAdapter(new TauSkillsAdapter());
 		// Moltbook as typed operations; idle until the owner connects an account.
 		engine.registerAdapter(new MoltbookAdapter());
+		// Remote MCP servers the owner added, and their switched-on tools (docs/CONNECTIONS.md).
+		engine.registerAdapter(new tau.connections.McpServersAdapter());
+		// Web pages and searches for the owner's agents, fetched by Tau under its rules (docs/SKILLS.md).
+		engine.registerAdapter(new WebGateway());
 		// The treasury Njord spends through: limits and budgets over accounts on rails.
 		engine.registerAdapter(new TreasuryAdapter());
 		// Collaboration rooms shared across the venue (docs/ROOMS.md).
@@ -160,7 +167,7 @@ public final class EmbeddedVenue implements AutoCloseable {
 		try {
 			engine.registerAdapter(new covia.adapter.claudecode.ClaudeCodeAdapter());
 		} catch (covia.exception.ConfigurationException | IllegalArgumentException | IllegalStateException e) {
-			log.warn("Claude Code is not available this launch — check venue.adapters.claudecode in config.json: {}",
+			log.warn("Claude Code is not available this launch; check venue.adapters.claudecode in config.json: {}",
 				e.getMessage());
 		}
 		// Covia's speech module, for voice typing in the chat (see
@@ -170,12 +177,19 @@ public final class EmbeddedVenue implements AutoCloseable {
 		try {
 			engine.registerAdapter(new covia.adapter.speech.SpeechAdapter());
 		} catch (covia.exception.ConfigurationException | IllegalArgumentException | IllegalStateException e) {
-			log.warn("Voice typing is not available this launch — check venue.adapters.speech in config.json: {}",
+			log.warn("Voice typing is not available this launch; check venue.adapters.speech in config.json: {}",
 				e.getMessage());
 		}
 		// Registration and the startup pass are synchronous: nothing
 		// asynchronous for the venue to await.
 		startup.set(Startup.run(engine, tau));
+		// Tau's own Inbox asks the last run left open, read before any job or agent is restored, so
+		// none raised by this launch is among them; closed once the venue serves (docs/INBOX.md).
+		try {
+			leftovers.set(OwnAsks.leftovers(engine));
+		} catch (RuntimeException e) {
+			log.warn("Couldn't read the Inbox requests the last run left open: {}", e.toString());
+		}
 		return CompletableFuture.completedFuture(null);
 	}
 
@@ -218,8 +232,13 @@ public final class EmbeddedVenue implements AutoCloseable {
 	 * knowledge lives here. Empty before the user exists.
 	 */
 	public java.util.List<String> agents(String userDID) {
+		return agents(engine(), userDID);
+	}
+
+	/** As {@link #agents(String)}, on {@code engine}: for Tau's own adapters. */
+	static java.util.List<String> agents(Engine engine, String userDID) {
 		try {
-			covia.adapter.AgentAdapter adapter = (covia.adapter.AgentAdapter) engine().getAdapter("agent");
+			covia.adapter.AgentAdapter adapter = (covia.adapter.AgentAdapter) engine.getAdapter("agent");
 			if (adapter == null) return java.util.List.of();
 			ACell out = adapter.listAgents(RequestContext.of(Strings.create(userDID)), false, false);
 			java.util.List<String> ids = new java.util.ArrayList<>();
@@ -338,6 +357,11 @@ public final class EmbeddedVenue implements AutoCloseable {
 	/** Tau's Moltbook adapter, which keeps the owner's Moltbook record; null if it isn't registered. */
 	public MoltbookAdapter moltbook() {
 		return (engine().getAdapter("moltbook") instanceof MoltbookAdapter adapter) ? adapter : null;
+	}
+
+	/** The record of the owner's MCP servers and the one way agents call them; null if it isn't registered. */
+	public tau.connections.McpServersAdapter mcpServers() {
+		return (engine().getAdapter(tau.connections.McpServersAdapter.NAME) instanceof tau.connections.McpServersAdapter a) ? a : null;
 	}
 
 	/** The treasury; null if it isn't registered. */

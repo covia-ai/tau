@@ -31,15 +31,39 @@ in the logs or an expandable view. `tau.ui.Problems` does this for every
 failure it is given: what happened, what to try, and where its log line is,
 with the raw text behind *Details*. A refusal names only the refused ability
 and resource, never the caller's other rights, and anything shaped like a key
-is masked. Raw exception text never goes into a chat, a dialog, or a toast by
-itself; the words Tau's own checks write for the owner ("That name is already
-in use.") are shown as written.
+is masked. The common model failures each have a line of their own: a
+conversation too long for the model, a reply it declined, left empty or sent
+in a form Covia couldn't read, a provider or Ollama out of reach, a provider
+that didn't answer in time, a model call past its time limit, a model the
+provider no longer has, and one Ollama hasn't pulled. They,
+and a refusal, are recognised by Covia's own wording (its "Capability denied"
+and other "denied" messages for a refusal), since a provider's words vary. A
+paid-plan refusal reads in the chat card's words and in the calm style,
+wherever it shows ([CONFIGURATION.md](CONFIGURATION.md#plan)). Raw
+exception text never goes into a chat, a dialog, or a toast by itself; the words Tau's own checks write for the owner ("That name is already
+in use.") are shown as written. Text the owner reads, from a dialog to the
+comments in a new `config.json`, is in British English and joins its clauses
+with commas, colons, semicolons, and full stops, never a dash, and a list
+of three or more takes a comma before its last *and* or *or*.
 
 Settings pages show controls, not introductory essays. Place an explanation
 beside the control it explains. Keep a visible warning when someone needs to
 understand a consequence before acting; fold one-time setup instructions away.
 Use grouping, labels and icons to make choices legible rather than adding
 more tiles or banners.
+
+Everyday text uses two sizes, body and small; headings use lead, section and
+title, and the largest, display, is for onboarding only. Drawn marks keep
+their own sizes. Colour has one meaning each: green for what is good or
+done, amber (with a lock or an hourglass) for what needs the owner or isn't
+available, red for danger and failure, sky for actions, and grey for hints
+only. Controls look like what they do (`Buttons`): an action inside the app
+(Change permissions, Open Connections, Show in Jobs) is a small outlined
+button; one that removes or ends something (Remove…, Sign out…) has red text
+on its outline; only a link that leaves the app for a web page or a doc is
+underlined; and showing more of what is on screen (Show more, a breadcrumb)
+is quiet text in the accent. Pop-up text wraps no wider than 440 (`Dialogs`) and is
+narrowed a little when its last line would hold one word.
 
 ## Identity and first use
 
@@ -67,7 +91,14 @@ A reply may say it did something only when a step backs it. When a reply
 claims an act that changes something outside the conversation ("I've sent
 it", "the meeting has been booked") and no tool in that turn succeeded, the
 chat shows the reply as written with a quiet "Unverified" note under it, so
-the owner checks before relying on it (`ClaimCheck`). Any successful tool
+the owner checks before relying on it (`ClaimCheck`). A turn that stopped to
+wait for the owner in the Inbox gets no such note: its step shows *Waiting
+for you*, in amber with an hourglass, never a red *Failed*, since Tau knows
+the wait from its own refusal's opening words. Once the owner answers and
+Tau carries the chat on with the line saying what they chose, the step shows
+that answer instead: *Approved* or *Allowed* in green, *Declined* or
+*Blocked* in red. Each such line answers the earliest step still waiting
+(`WaitAnswers`). Any successful tool
 step in the turn counts as backing, since the check cannot tell which tool
 would have done the act. The exchanges the venue makes itself, recorded as
 tool steps though the agent did nothing, do not: context deliveries
@@ -83,6 +114,15 @@ reads Finished later, greyed, with the outcome inside, so nothing reads as
 running once it has finished and Done or Failed shows only once, under the
 reply it led to. It backs nothing in its own turn, whose reply was written
 before the job ended.
+A step the owner stopped reads *Stopped*, greyed with a square, never a red
+*Failed*, since stopping was their own choice: Tau cancels the call with a
+reason of its own (`LiveTurn.STOP_REASON`), the venue returns that reason as
+the call's result, and Tau knows the stop by it. Its tooltip says the
+assistant went on without its result, and it backs nothing.
+A step where the chat's agent asked another of the owner's agents names its
+own state in its pill, apart from the asked agent's state now: done, it reads
+*Answered Tau*, naming the agent that asked, so it never contradicts the
+sidebar when that agent has since asked the owner something and is waiting.
 The venue's own exchanges (`SessionHistory.VENUE_DELIVERIES`) are not the
 agent's work, so the chat folds them away as steps from Home: a reply's opened
 steps end with "2 steps from Home · Show", which shows them greyed with a

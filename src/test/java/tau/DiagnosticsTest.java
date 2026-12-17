@@ -96,6 +96,41 @@ class DiagnosticsTest {
 	}
 
 	@Test
+	void aBareVercelTokenIsMaskedByItsShapeOrByWhatIsStored() {
+		// The prefixed kinds Vercel issues now: masked by their shape alone.
+		for (String key : new String[] { "vcp_SeededSeededSeeded0123", "vci_SeededSeededSeeded0123",
+			"vca_SeededSeededSeeded0123", "vcr_SeededSeededSeeded0123", "vck_SeededSeededSeeded0123" }) {
+			String redacted = Diagnostics.redact("10:00:00.000 INFO  tau.X - before " + key + " after");
+			assertFalse(redacted.toLowerCase(Locale.ROOT).contains("seeded"), redacted);
+			assertTrue(redacted.contains("before") && redacted.contains("after"), redacted);
+		}
+		// The older kind is 24 letters and digits with nothing of its own, as ordinary ids are:
+		// masked when it is a token the owner stored, and ordinary ids of that shape left alone.
+		String legacy = "Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8";
+		String id = "5f1d7c2e9a3b4c6d8e0f1a2b", word = "internationalisationsXYZ";
+		String line = "10:00:00.000 INFO  tau.X - deployed with " + legacy + " for job " + id + " and " + word;
+		String redacted = Diagnostics.redact(line, java.util.List.of(legacy, "short"));
+		assertFalse(redacted.contains(legacy), redacted);
+		assertTrue(redacted.contains(id) && redacted.contains(word), "ordinary ids and words stay: " + redacted);
+		assertTrue(Diagnostics.redact(line).contains(id), "without stored values nothing else changes");
+		assertTrue(Diagnostics.redact("a short value", java.util.List.of("short")).contains("short"),
+			"a stored value too short to be a token masks nothing");
+	}
+
+	@Test
+	void theStoredTokensMaskedAreTheOwnersConnectionsOnly() {
+		EmbeddedVenue v = shared.venue();
+		String did = Identity.of("diagnostics-stored").userDID(v.did());
+		var vault = v.secrets(did, true);
+		vault.store("VERCEL_TOKEN", "Zz9Yy8Xx7Ww6Vv5Uu4Tt3Ss2", v.secretKey());
+		vault.store("MY_NOTE", "not-a-connection-value", v.secretKey());
+		v.mcpServers().putToken(convex.core.data.Strings.create(did), "MCP_DIAG", "mcp-diag-token-123456");
+		java.util.List<String> stored = Tau.storedTokens(v, did);
+		assertTrue(stored.contains("Zz9Yy8Xx7Ww6Vv5Uu4Tt3Ss2") && stored.contains("mcp-diag-token-123456"), stored.toString());
+		assertFalse(stored.contains("not-a-connection-value"), "only connection tokens");
+	}
+
+	@Test
 	void theLogViewerFiltersByLevelAndText() {
 		String tail = "10:00 INFO  a - hello\n10:01 WARN  b - careful\n10:02 ERROR c - broken model\n10:03 INFO  d - model ok\n";
 		assertEquals(4, lines(Diagnostics.filter(tail, "All", "")));

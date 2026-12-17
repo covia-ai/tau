@@ -73,4 +73,62 @@ class PlanPanelTest {
 		noKey.key = null;
 		assertTrue(new PlanPanel(state(noKey), "a", u -> { }, ZoneOffset.UTC).text().contains("Link again"));
 	}
+
+	private static PlanClient.Failure failure(int status, String code) {
+		return new PlanClient.Failure(status, code, "x");
+	}
+
+	@Test
+	void eachFailureIsReadByItsStatusAndCode() {
+		assertEquals(PlanPanel.Trouble.UNREACHABLE, PlanPanel.trouble(failure(0, null)));
+		assertEquals(PlanPanel.Trouble.BUSY, PlanPanel.trouble(failure(429, "plan_rate_limited")));
+		assertEquals(PlanPanel.Trouble.FAULT, PlanPanel.trouble(failure(500, "plan_unavailable")));
+		assertEquals(PlanPanel.Trouble.FAULT, PlanPanel.trouble(failure(503, null)), "a fault is never a refusal");
+		assertEquals(PlanPanel.Trouble.CLOCK, PlanPanel.trouble(failure(401, "plan_signature_invalid")));
+		assertEquals(PlanPanel.Trouble.NOT_FOUND, PlanPanel.trouble(failure(404, "plan_not_found")));
+		assertEquals(PlanPanel.Trouble.REFUSED, PlanPanel.trouble(failure(403, "plan_forbidden")));
+		assertEquals(PlanPanel.Trouble.LINK_STOPPED, PlanPanel.trouble(failure(401, "plan_key_invalid")));
+		assertNull(PlanPanel.words(PlanPanel.Trouble.LINK_STOPPED), "the Link stopped page says it: no line that it was refused");
+		java.util.Set<String> words = new java.util.HashSet<>();
+		for (PlanPanel.Trouble t : PlanPanel.Trouble.values()) words.add(PlanPanel.words(t));
+		assertEquals(PlanPanel.Trouble.values().length, words.size(), "each has its own line");
+	}
+
+	@Test
+	void pastDueBeyondItsGraceReadsAsPaused() {
+		java.time.Instant now = java.time.Instant.parse("2027-01-20T00:00:00Z");
+		String within = PlanStub.status("past_due", 10).replace("\"graceUntil\":null", "\"graceUntil\":\"2027-01-27T00:00:00Z\"");
+		String beyond = PlanStub.status("past_due", 10).replace("\"graceUntil\":null", "\"graceUntil\":\"2027-01-17T00:00:00Z\"");
+		assertFalse(PlanPanel.graceOver(tau.plan.PlanStatus.parse(within), now));
+		assertTrue(PlanPanel.graceOver(tau.plan.PlanStatus.parse(beyond), now));
+		assertTrue(PlanPanel.graceOver(tau.plan.PlanStatus.parse(PlanStub.status("past_due", 10)), now),
+			"with no date there is no until to show");
+	}
+
+	@Test
+	void billingThatCannotOpenSaysSoAndOpensNothing() throws Exception {
+		List<String> opened = new ArrayList<>();
+		PlanPanel p = new PlanPanel(state(linked(PlanStub.status("active", 10))), "a", opened::add, ZoneOffset.UTC);
+		p.openBilling().join();
+		assertTrue(opened.isEmpty(), "no silent fallback to the site");
+		assertEquals(PlanPanel.BILLING_FAILED, p.problem());
+	}
+
+	@Test
+	void aSignUpThatCannotReachTheServiceSaysSoAndOpensNothing() throws Exception {
+		List<String> opened = new ArrayList<>();
+		PlanPanel p = new PlanPanel(state(new PlanStub.Memory()), "a", opened::add, ZoneOffset.UTC);
+		p.startLink().join();
+		assertTrue(opened.isEmpty());
+		assertEquals(PlanPanel.words(PlanPanel.Trouble.UNREACHABLE), p.problem());
+	}
+
+	@Test
+	void unlinkingWhileTheServiceIsAwaySaysThisComputerIsUnlinked() throws Exception {
+		PlanState st = state(linked(PlanStub.status("active", 10)));
+		PlanPanel p = new PlanPanel(st, "a", u -> { }, ZoneOffset.UTC);
+		p.unlink().join();
+		assertEquals(PlanState.Phase.FREE, st.phase());
+		assertEquals(PlanPanel.UNLINKED_OFFLINE, p.problem());
+	}
 }

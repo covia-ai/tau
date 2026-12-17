@@ -64,6 +64,10 @@ public final class GeneralPanel extends SettingsPage {
 			return null;
 		}
 
+		/** Deletes every backup once the owner confirms; nothing when they don't. */
+		default void deleteBackups() {
+		}
+
 		/** Where backups are kept, and how many are kept. */
 		default String backupsWhere() {
 			return null;
@@ -160,7 +164,7 @@ public final class GeneralPanel extends SettingsPage {
 		takeOver.setOpaque(false);
 		unlock.setOpaque(false);
 		takeOver.setToolTipText("At launch, it hands over to this one; queued work survives the restart");
-		unlock.setToolTipText("At launch only: Lock still asks for the passphrase");
+		unlock.setToolTipText("Anyone signed in to this computer account can then open " + APP_NAME + ". Lock still asks for the passphrase.");
 		takeOver.addActionListener(e -> {
 			if (!syncing) host.setTakeOverWithoutAsking(takeOver.isSelected());
 		});
@@ -184,7 +188,8 @@ public final class GeneralPanel extends SettingsPage {
 		addSpan(atSignInNote);
 
 		readAloud.setOpaque(false);
-		readAloud.setToolTipText("Spoken on this computer: nothing it says leaves it");
+		readAloud.setToolTipText("Reads each reply aloud: on this computer when its speech model is here, "
+			+ "otherwise the reply's text goes to your speech provider");
 		readAloud.addActionListener(e -> {
 			if (!syncing) host.setReadRepliesAloud(readAloud.isSelected());
 		});
@@ -233,6 +238,11 @@ public final class GeneralPanel extends SettingsPage {
 		JPanel backupRow = buttons();
 		backupButton = action(backupRow, "Back up now", "Copy the data store and what opening it needs into a "
 			+ "snapshot; your passphrase and access tokens are never copied", this::backUpNow);
+		action(backupRow, "Delete backups…", "Delete every snapshot; each still opens with the passphrase it was "
+			+ "taken with, so delete them after setting a new one", () -> {
+				host.deleteBackups();
+				showBackupsWhere();
+			});
 		addSpan(backupWhere);
 		Styles.classes(backupWhere, Styles.SMALL, Styles.MUTED);
 		showBackupsWhere();

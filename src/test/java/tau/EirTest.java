@@ -39,8 +39,6 @@ import covia.venue.RequestContext;
 class EirTest {
 
 	private static final long TIMEOUT_SECONDS = 30;
-	/** Completes any task it is given — the venue's own test model. */
-	private static final String TASK_LLM = "v/test/ops/taskllm";
 
 	@RegisterExtension
 	static final SharedVenue shared = new SharedVenue();
@@ -54,7 +52,7 @@ class EirTest {
 		venue = shared.venue();
 		userDID = Identity.of("eir-owner").userDID(venue.did());
 		user = venue.clientAs(userDID);
-		Gods.ensureAll(venue, TASK_LLM);
+		Gods.ensureAll(venue, SharedVenue.GOD_LLM);
 	}
 
 	@Test
@@ -63,7 +61,7 @@ class EirTest {
 		assertNotNull(record, "created under the venue principal");
 		assertTrue(String.valueOf(RT.getIn(record, Fields.CONFIG, "tools")).contains(Eir.OP_RUN),
 			"her bridge is among her tools: " + RT.getIn(record, Fields.CONFIG, "tools"));
-		assertTrue(God.configured(record, Eir.GOD.config(TASK_LLM)), "configured as ensured");
+		assertTrue(God.configured(record, Eir.GOD.config(SharedVenue.GOD_LLM)), "configured as ensured");
 	}
 
 	@Test
@@ -170,6 +168,24 @@ class EirTest {
 		assertThrows(Exception.class, () -> chat.send("again"), "resuming does not mend a broken model");
 		assertNotNull(chat.repair(), "so Eir is asked");
 		assertNotNull(chat.repair().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "and she answers");
+	}
+
+	@Test
+	void aPlanFailureIsNeverHandedToEir() throws Exception {
+		// An agent on the plan's route on a computer with no plan key: the plan's problem, not the agent's.
+		AppConfig.Chat onPlan = new AppConfig.Chat("eir-plan", AppConfig.DEFAULT_OPERATION,
+			tau.plan.IncludedModels.OPERATION, "Echo the user.");
+		ChatSession chat = new ChatSession(user, onPlan);
+		assertThrows(Exception.class, () -> chat.send("one"));
+		run(user, "v/ops/agent/update", Maps.of(Fields.AGENT_ID, "eir-plan", Fields.CONFIG,
+			Maps.of("model", "anthropic/claude-haiku-5.5", "apiKey", tau.plan.IncludedModels.KEY_REF)));
+		assertThrows(Exception.class, () -> chat.send("two"));
+		Exception again = assertThrows(Exception.class, () -> chat.send("three"));
+		assertTrue(tau.ui.Problems.describe(again).details().contains(tau.plan.IncludedModels.KEY_REF),
+			"the turn failed on the missing plan key");
+		assertTrue(Suspension.byFault(run(user, "v/ops/agent/info", Maps.of(Fields.AGENT_ID, "eir-plan"))),
+			"and left the agent stopped by a fault, which would ask Eir");
+		assertNull(chat.repair(), "a plan failure is never Eir's to repair");
 	}
 
 	@Test

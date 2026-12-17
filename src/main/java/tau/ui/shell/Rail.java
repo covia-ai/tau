@@ -107,7 +107,7 @@ public final class Rail extends JPanel {
 		more.setHorizontalAlignment(SwingConstants.LEFT);
 		more.setAlignmentX(LEFT_ALIGNMENT);
 		more.setMargin(new Insets(2, 14, 2, 10));
-		Styles.style(more, "font: -1; foreground: $Tau.muted");
+		Styles.classes(more, Styles.SMALL, Styles.MUTED);
 		more.addActionListener(e -> host.go(Destination.AGENTS));
 		top.add(placesHeader);
 		int shortcut = Keys.menu();

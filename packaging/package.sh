@@ -11,6 +11,11 @@
 # in JAVA_HOME. Output goes to target/installer/. Signing is applied between
 # `image` and `installer` by the CI workflow when its secrets are present;
 # set TAU_MAC_SIGN_IDENTITY to have jpackage sign on macOS.
+#
+# TAU_CHARACTER_PACK names a character pack (a directory holding
+# character.json and its images) for `image` to lay in the application image
+# beside tau.jar, where an installed Tau finds it (docs/CHARACTER.md). Release
+# builds set it; without it the image carries no art and shows the τ glyph.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -47,9 +52,9 @@ else
 	BIN=""
 fi
 
-# The version installers carry: numeric only, so 0.1.0-SNAPSHOT becomes 0.1.0.
-# macOS refuses a first number of 0, so there the 0.x preview line is shown as
-# 1.x (0.1.0 becomes 1.1.0); elsewhere the plain version is used.
+# The version installers carry: numeric only, so 1.0.0-SNAPSHOT and
+# 1.0.0-beta.2 become 1.0.0. macOS refuses a first number of 0, so there a
+# 0.x version would be shown as 1.x; elsewhere the plain version is used.
 # TAU_APP_VERSION overrides both. The version Tau reports in About comes from
 # the jar (tau.BuildInfo), not from this.
 pom_version() {
@@ -131,6 +136,7 @@ image() {
 	rm -rf "$input" "$WORK/image"
 	mkdir -p "$input" "$WORK/image"
 	cp target/tau.jar "$input/"
+	bundle_character "$input"
 
 	local args=(
 		--type app-image
@@ -155,7 +161,25 @@ image() {
 		fi
 	fi
 	"${BIN}jpackage" "${args[@]}"
+	if [[ -n "${TAU_CHARACTER_PACK:-}" ]]; then
+		local index
+		index="$(find "$(image_dir)" -path '*/character/character.json' | head -1)"
+		[[ -n "$index" ]] || { echo "The character pack is missing from the image" >&2; exit 1; }
+		echo "Character pack: $(dirname "$index")"
+	fi
 	echo "Image: $(image_dir)"
+}
+
+# Copies the pack TAU_CHARACTER_PACK names, its index and images only, into
+# a character/ directory of the image's input, so it lands beside tau.jar.
+bundle_character() {
+	local pack="${TAU_CHARACTER_PACK:-}"
+	[[ -n "$pack" ]] || { echo "No character pack: the image shows the τ glyph"; return 0; }
+	[[ -f "$pack/character.json" ]] || { echo "TAU_CHARACTER_PACK names no pack: $pack has no character.json" >&2; exit 1; }
+	mkdir -p "$1/character"
+	cp "$pack/character.json" "$1/character/"
+	find "$pack" -maxdepth 1 -type f -name '*.png' -exec cp {} "$1/character/" \;
+	echo "Character pack bundled from $pack ($(find "$1/character" -type f | wc -l | tr -d ' ') files)"
 }
 
 installer() {
@@ -213,13 +237,24 @@ dmg_applications_link() {
 	[[ -e "$mnt/Applications" ]] || ln -s /Applications "$mnt/Applications"
 	local ok=0
 	[[ -e "$mnt/Applications" || -L "$mnt/Applications" ]] && ok=1
-	hdiutil detach "$mnt" -quiet
+	detach "$mnt"
 	rmdir "$mnt" 2>/dev/null || true
 	[[ "$ok" == 1 ]] || { echo "Could not add the Applications shortcut to $dmg" >&2; exit 1; }
 	rm -f "$dmg"
 	hdiutil convert "$rw" -format UDZO -imagekey zlib-level=9 -o "$dmg" -quiet
 	rm -f "$rw"
 	echo "Applications shortcut added to $dmg"
+}
+
+# Unmounts a disk image. Spotlight or Finder can hold a fresh volume for a
+# moment, so detach reports it busy; try again, and force it as a last resort.
+detach() {
+	local tries
+	for tries in 1 2 3 4 5; do
+		hdiutil detach "$1" -quiet 2>/dev/null && return 0
+		sleep "$tries"
+	done
+	hdiutil detach "$1" -force -quiet
 }
 
 # This machine's architecture as installer names give it: x64 or arm64.

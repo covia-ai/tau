@@ -63,7 +63,7 @@ class OdinTest {
 		venue = shared.venue();
 		userDID = Identity.of("odin-owner").userDID(venue.did());
 		user = venue.clientAs(userDID);
-		Odin.ensure(venue, TASK_LLM);
+		Odin.ensure(venue, SharedVenue.GOD_LLM);
 	}
 
 	@Test
@@ -73,7 +73,7 @@ class OdinTest {
 		assertTrue(venue.agentsForMap(venue.did(), null).stream().anyMatch(a -> a.id().equals(Odin.AGENT_ID)),
 			"the Peers map finds him as the admin's moon");
 
-		Odin.ensure(venue, TASK_LLM); // again, on an existing agent: nothing to change
+		Odin.ensure(venue, SharedVenue.GOD_LLM); // again, on an existing agent: nothing to change
 		ACell record = venue.agentRecord(venue.did(), Odin.AGENT_ID);
 		assertTrue(String.valueOf(RT.getIn(record, Fields.CONFIG, "tools")).contains(Odin.OP_RUN),
 			"his bridge is among his tools: " + RT.getIn(record, Fields.CONFIG, "tools"));
@@ -89,12 +89,12 @@ class OdinTest {
 	@Test
 	void anUpdatedOdinStillMatchesHisConfig(@TempDir Path home) throws Exception {
 		try (EmbeddedVenue own = EmbeddedVenue.launch(SharedVenue.config(home))) {
-			Odin.ensure(own, TASK_LLM);
+			Odin.ensure(own, SharedVenue.GOD_LLM);
 			Odin.ensure(own, "v/test/ops/llm");
 			assertTrue(God.configured(own.agentRecord(own.did(), Odin.AGENT_ID), Odin.GOD.config("v/test/ops/llm")),
 				"configured after an update");
-			Odin.ensure(own, TASK_LLM);
-			assertTrue(God.configured(own.agentRecord(own.did(), Odin.AGENT_ID), Odin.GOD.config(TASK_LLM)));
+			Odin.ensure(own, SharedVenue.GOD_LLM);
+			assertTrue(God.configured(own.agentRecord(own.did(), Odin.AGENT_ID), Odin.GOD.config(SharedVenue.GOD_LLM)));
 		}
 	}
 
@@ -183,10 +183,18 @@ class OdinTest {
 		AMap<AString, ACell> grant = Maps.of("aud", to, "att", Vectors.of(Maps.of("with", "w/odin-grant", "can", "crud/read")));
 		Job allowed = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/ucan/issue", "input", grant));
 		Inbox.Request asked = card(to);
-		assertTrue(String.valueOf(asked.description()).contains("crud/read on w/odin-grant"),
+		assertTrue(String.valueOf(asked.description()).contains("crud/read on " + venue.did() + "/w/odin-grant"),
 			"the card says what the grant allows: " + asked.description());
 		Inbox.answer(venue.operator(), asked.id(), new Inbox.Answer(Map.of("ok", true), Map.of(), List.of(), null));
-		assertNotNull(allowed.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "issued once approved");
+		ACell issued = allowed.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		assertNotNull(issued, "issued once approved");
+		// The card names what Covia signed: the token's own resource, not our rendering of it.
+		String jwt = String.valueOf(RT.getIn(issued, "token"));
+		String claims = new String(java.util.Base64.getUrlDecoder().decode(jwt.split("\\.")[1]), java.nio.charset.StandardCharsets.UTF_8);
+		java.util.regex.Matcher signed = java.util.regex.Pattern.compile("\"with\":\"([^\"]+)\"").matcher(claims);
+		assertTrue(signed.find(), "the token names a resource: " + claims);
+		assertTrue(String.valueOf(asked.description()).contains("crud/read on " + signed.group(1) + "."),
+			"the card shows the resource the token was signed for (" + signed.group(1) + "): " + asked.description());
 	}
 
 	@Test
@@ -196,6 +204,99 @@ class OdinTest {
 		asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/job/cancel", "input", Maps.of("id", card("odin-withdrawn").id())));
 		assertThrows(Exception.class, () -> waiting.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "withdrawn");
 		assertNull(venue.engine().getVenueState().users().user(user), "no user");
+	}
+
+	@Test
+	void odinsCardShowsAllThatWouldBeAdded() throws Exception {
+		// A sign-in key rides along with a new user only from the owner's own screens.
+		AString keyed = Strings.create(venue.did() + ":u:odin-keyed");
+		Job withKey = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/user/create",
+			"input", Maps.of("username", "odin-keyed", "authenticationKeys", Vectors.of("z6MkOdinKeyedTestKey"))));
+		refusedAtOnce(withKey, "a user with a sign-in key is refused before any card");
+		assertNull(venue.engine().getVenueState().users().user(keyed), "no user");
+
+		// A field Covia ignores could put a harmless name on the card over the real one.
+		Job decoy = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/user/create",
+			"input", Maps.of("username", "odin-decoy-real", "name", "odin-decoy-shown")));
+		refusedAtOnce(decoy, "an input Covia does not read is refused before any card");
+		assertNull(venue.engine().getVenueState().users().user(Strings.create(venue.did() + ":u:odin-decoy-real")));
+
+		// A grant passing on proofs it carries is not one the owner can judge from the card.
+		Job proved = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/ucan/issue", "input", Maps.of(
+			"aud", "did:key:odin-prf", "att", Vectors.of(Maps.of("with", "w/x", "can", "crud/read")),
+			"prf", Vectors.of("not.a.jwt"))));
+		refusedAtOnce(proved, "a grant with prf is refused before any card");
+
+		// Covia keeps every field of a grant's entry in the token it signs; the card shows with and can.
+		Job caveated = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/ucan/issue", "input", Maps.of(
+			"aud", "did:key:odin-nb", "att", Vectors.of(Maps.of("with", "w/x", "can", "crud/read", "nb", Maps.of("note", "x"))))));
+		refusedAtOnce(caveated, "a grant entry with a field the card does not show is refused before any card");
+		Job untyped = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/ucan/issue", "input", Maps.of(
+			"aud", "did:key:odin-untyped", "att", Vectors.of(Maps.of("with", Vectors.of("w/x"), "can", "crud/read")))));
+		refusedAtOnce(untyped, "a grant whose resource is not text is refused before any card");
+
+		// The card shows the user by name only under this venue; any other DID in full.
+		Job named = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/user/create",
+			"input", Maps.of("username", "odin-by-name")));
+		Inbox.answer(venue.operator(), card("odin-by-name").id(), new Inbox.Answer(Map.of("ok", false), Map.of(), List.of(), null));
+		assertThrows(Exception.class, () -> named.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "declined");
+		String foreign = "did:web:elsewhere.example:u:odin-foreign";
+		Job abroad = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/user/create", "input", Maps.of("did", foreign)));
+		Inbox.answer(venue.operator(), card(foreign).id(), new Inbox.Answer(Map.of("ok", false), Map.of(), List.of(), null));
+		assertThrows(Exception.class, () -> abroad.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "declined");
+	}
+
+	@Test
+	void odinsGrantCardNamesWhoseResourceItIs() throws Exception {
+		// A bare path is the venue's own, as Covia signs it: the card names it in full, never as if the owner's.
+		String aud = "did:key:odin-whose";
+		Job asked = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/ucan/issue", "input", Maps.of(
+			"aud", aud, "att", Vectors.of(Maps.of("with", "w/odin-whose", "can", "crud/read")))));
+		Inbox.Request card = card(aud);
+		assertTrue(String.valueOf(card.description()).contains("crud/read on " + venue.did() + "/w/odin-whose"),
+			"the card names the resource as Covia signs it: " + card.description());
+		Inbox.answer(venue.operator(), card.id(), new Inbox.Answer(Map.of("ok", false), Map.of(), List.of(), null));
+		assertThrows(Exception.class, () -> asked.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "declined");
+	}
+
+	@Test
+	void odinsSudoRegistersNoOne() throws Exception {
+		AString stranger = Strings.create(venue.did() + ":u:odin-sudo-stranger");
+		assertThrows(Exception.class, () -> asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/agent/create",
+			"input", Maps.of("agentId", "Stray", "config", Maps.of("caps", Vectors.of(Maps.of("with", "w/", "can", "*")))),
+			"user", stranger)), "sudo reaches only a registered user");
+		assertNull(venue.engine().getVenueState().users().user(stranger), "and registers no one");
+		assertNull(venue.agentRecord(stranger.toString(), "Stray"), "nor makes them an assistant");
+	}
+
+	@Test
+	void odinStoresNoPlatformKeyBesideAnUnrestrictedAgent() throws Exception {
+		// Connections and an Unrestricted agent never coexist: the owner's screens refuse it, and so does sudo.
+		AString user = Strings.create(venue.did() + ":u:odin-wide-keys");
+		venue.engine().getVenueState().users().ensure(user.toString());
+		venue.engine().jobs().invokeInternal("v/ops/agent/create",
+			Maps.of("agentId", "Wide", "config", Maps.of("caps", covia.venue.Config.UNRESTRICTED)),
+			venue.engine().context(user, user)).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		assertTrue(UnrestrictedGuard.unrestrictedAgents(venue, user.toString()).contains("Wide"), "an Unrestricted agent exists");
+		assertThrows(Exception.class, () -> asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/secret/set",
+			"input", Maps.of("name", "GITHUB_TOKEN", "value", "ghp_test_only_wide"), "user", user)),
+			"a platform's key is refused while an Unrestricted agent exists");
+		assertFalse(UnrestrictedGuard.exposed(venue, user.toString()).contains("GitHub"), "and nothing was stored");
+		asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/secret/set",
+			"input", Maps.of("name", "MY_NOTE_KEY", "value", "x"), "user", user));
+	}
+
+	@Test
+	void odinCannotAnswerHisOwnApproval() throws Exception {
+		AString asked = Strings.create(venue.did() + ":u:odin-self-answer");
+		Job waiting = odinJob(Odin.OP_RUN, Maps.of("operation", "v/ops/user/create", "input", Maps.of("did", asked)));
+		Inbox.Request card = card("odin-self-answer");
+		assertThrows(Exception.class, () -> asOdin("v/ops/hitl/respond", Maps.of("id", card.id(),
+			"response", Maps.of("ok", true))), "the owner answers, never Odin");
+		assertFalse(waiting.isComplete(), "still waiting on the owner");
+		assertNull(venue.engine().getVenueState().users().user(asked), "no user");
+		Inbox.answer(venue.operator(), card.id(), new Inbox.Answer(Map.of("ok", false), Map.of(), List.of(), null));
+		assertThrows(Exception.class, () -> waiting.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), "declined");
 	}
 
 	@Test
@@ -261,6 +362,51 @@ class OdinTest {
 	}
 
 	@Test
+	void odinMakesNoUnrestrictedAgentWhileTheUserHasAConnection() throws Exception {
+		String wide = Identity.of("odin-wide").userDID(venue.did());
+		venue.engine().getVenueState().users().ensure(wide);
+		venue.secrets(wide, true).store("GITHUB_TOKEN", "ghp_odin_route_1", venue.secretKey());
+		AMap<AString, ACell> confined = Maps.of("caps", Vectors.of(Maps.of("with", "w/", "can", "crud/read")));
+		// With no caps an agent has the user's whole authority, so it could send the key anywhere.
+		assertThrows(Exception.class, () -> asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/agent/create",
+			"input", Maps.of("agentId", "OdinWide"), "user", wide)));
+		assertNull(venue.agentRecord(wide, "OdinWide"));
+		asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/agent/create",
+			"input", Maps.of("agentId", "OdinScoped", "config", confined), "user", wide));
+		assertNotNull(venue.agentRecord(wide, "OdinScoped"), "a scoped one is fine");
+		assertThrows(Exception.class, () -> asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/agent/update",
+			"input", Maps.of("agentId", "OdinScoped", "config", Maps.of("caps", "unrestricted")), "user", wide)));
+		assertEquals(confined.get(Strings.create("caps")), RT.getIn(venue.agentRecord(wide, "OdinScoped"), "config", "caps"),
+			"still scoped");
+		// Nor caps that cover the stored keys without an address, however they are spelt.
+		for (ACell caps : new ACell[] { Vectors.of(Maps.of("with", "", "can", "*")),
+			Vectors.of(Maps.of("with", "s/", "can", "secret/use")), Vectors.of(Maps.of("with", "s", "can", "secret")),
+			Vectors.of(Maps.of("with", "x/oauth/", "can", "oauth/use")) }) {
+			assertThrows(Exception.class, () -> asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/agent/update",
+				"input", Maps.of("agentId", "OdinScoped", "config", Maps.of("caps", caps)), "user", wide)), caps.toString());
+		}
+		// Nor by writing or deleting the agent's record directly.
+		for (String op : new String[] { "v/ops/covia/delete", "v/ops/covia/write" }) {
+			try {
+				asOdin(Odin.OP_RUN, Maps.of("operation", op, "input", Maps.of("path", "g/OdinScoped/config/caps",
+					"value", "unrestricted"), "user", wide));
+			} catch (Exception refused) {
+				// refused; what matters is the record
+			}
+		}
+		assertEquals(confined.get(Strings.create("caps")), RT.getIn(venue.agentRecord(wide, "OdinScoped"), "config", "caps"),
+			"still scoped after every try");
+
+		// With nothing connected the same update goes through, so the refusals above are the guard's.
+		venue.secrets(wide, false).delete("GITHUB_TOKEN");
+		asOdin(Odin.OP_RUN, Maps.of("operation", "v/ops/agent/update",
+			"input", Maps.of("agentId", "OdinScoped", "config", Maps.of("caps", Vectors.of(Maps.of("with", "", "can", "*")))),
+			"user", wide));
+		assertEquals(Vectors.of(Maps.of("with", "", "can", "*")),
+			RT.getIn(venue.agentRecord(wide, "OdinScoped"), "config", "caps"));
+	}
+
+	@Test
 	void odinSudoActsInsideTheUsersNamespace() throws Exception {
 		run(user, "v/ops/covia/write", Maps.of("path", "w/odin-probe", "value", "hello"));
 
@@ -302,7 +448,7 @@ class OdinTest {
 
 	@Test
 	void aGodWithdrawsOnlyAnInboxRequestItMadeItself() throws Exception {
-		Thor.GOD.ensure(venue, TASK_LLM); // another god, able to reach his own bridge
+		Thor.GOD.ensure(venue, SharedVenue.GOD_LLM); // another god, able to reach his own bridge
 		Job asked = odinJob("v/ops/hitl/request", Hitl.request("Relaunch into the new build?")
 			.ask(Hitl.approval("ok", "Allow?")).build());
 		String id = asked.getID().toHexString();
@@ -325,6 +471,13 @@ class OdinTest {
 		assertTrue(Inbox.parse(venue.inbox(venue.did()), venue.did()).stream()
 			.noneMatch(r -> id.equals(r.id()) && r.open()), "and the request is no longer open in the Inbox");
 		assertThrows(Exception.class, () -> asOdin(Odin.OP_RUN, withdraw), "nor can it be withdrawn twice");
+	}
+
+	/** The job failed (not still waiting on a card) and raised none. */
+	private static void refusedAtOnce(Job job, String why) {
+		assertThrows(java.util.concurrent.ExecutionException.class,
+			() -> job.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS), why);
+		assertTrue(job.isFinished(), why);
 	}
 
 	private static ACell run(Venue client, String op, AMap<AString, ACell> input) throws Exception {

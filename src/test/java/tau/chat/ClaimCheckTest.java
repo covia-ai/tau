@@ -1,6 +1,8 @@
 package tau.chat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.List;
@@ -34,6 +36,18 @@ class ClaimCheckTest {
 			"delivering context to the model backs nothing");
 		assertEquals("sent", ClaimCheck.unbacked("I've sent it.", List.of(LATE_FAILURE)),
 			"a venue-delivered job outcome backs nothing, even a failed one shown as a successful step");
+	}
+
+	@Test
+	void aTurnThatStoppedToWaitForTheOwnerIsNotUnverified() {
+		SessionHistory.Step web = new SessionHistory.Step(true, "web_fetch",
+			"refused: " + tau.WebGateway.WAITING.formatted("fetching example.com"), true, "{}");
+		SessionHistory.Step change = new SessionHistory.Step(true, "covia_write",
+			tau.WebGateway.APPROVAL_PREFIX + " to replace plan. Nothing was changed.", true, "{}");
+		assertTrue(ClaimCheck.waitingForOwner(web));
+		assertTrue(ClaimCheck.waitingForOwner(change));
+		assertFalse(ClaimCheck.waitingForOwner(FAILED.steps().get(0)), "an ordinary refusal is still a failure");
+		assertNull(ClaimCheck.unbacked("I've sent it.", List.of(new SessionHistory.Activity(List.of(web)))));
 	}
 
 	@Test

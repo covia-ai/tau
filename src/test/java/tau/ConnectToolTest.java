@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.net.ServerSocket;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -86,10 +85,7 @@ class ConnectToolTest {
 		tokens.revoke("cursor");
 		assertEquals(ConnectTool.Outcome.KEY_REFUSED, ConnectTool.test(mcp, key).outcome(), "a revoked key");
 
-		int closed;
-		try (ServerSocket s = new ServerSocket(0)) {
-			closed = s.getLocalPort();
-		}
+		int closed = ClosedPorts.closed();
 		assertEquals(ConnectTool.Outcome.NOT_RUNNING, ConnectTool.test("http://127.0.0.1:" + closed + "/mcp", key).outcome());
 	}
 
@@ -104,6 +100,52 @@ class ConnectToolTest {
 		try (Dropping venue = new Dropping(Integer.MAX_VALUE)) {
 			assertEquals(ConnectTool.Outcome.FAILED, ConnectTool.test(venue.url(), "any").outcome());
 			assertEquals(2, venue.accepted.get(), "and only once more");
+		}
+	}
+
+	@Test
+	void anAnswerThatNeverEndsFailsOnceAndInTime() throws Exception {
+		java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+		java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
+		com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer
+			.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+		server.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
+		server.createContext("/", x -> {
+			asked.incrementAndGet();
+			x.getRequestBody().readAllBytes();
+			x.getResponseHeaders().add("Content-Type", "text/event-stream");
+			x.sendResponseHeaders(200, 0);
+			java.io.OutputStream o = x.getResponseBody();
+			if (x.getRequestURI().getPath().equals("/long")) {
+				// More than Tau reads, then held open.
+				byte[] chunk = new byte[1 << 20];
+				java.util.Arrays.fill(chunk, (byte) ' ');
+				for (int i = 0; i < 20; i++) o.write(chunk);
+			} else {
+				o.write("data: {\"jsonrpc\":".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+			}
+			o.flush();
+			try {
+				release.await();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+			x.close();
+		});
+		server.start();
+		String base = "http://127.0.0.1:" + server.getAddress().getPort();
+		try {
+			for (String path : List.of("/stall", "/long")) {
+				asked.set(0);
+				ConnectTool.Test t = java.util.concurrent.CompletableFuture
+					.supplyAsync(() -> ConnectTool.test(base + path, "any", java.time.Duration.ofMillis(300)))
+					.get(5, java.util.concurrent.TimeUnit.SECONDS);
+				assertEquals(ConnectTool.Outcome.FAILED, t.outcome(), path);
+				assertEquals(1, asked.get(), path + ": an answer that started is not a dropped connection, so not asked again");
+			}
+		} finally {
+			release.countDown();
+			server.stop(0);
 		}
 	}
 

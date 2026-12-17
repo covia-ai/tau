@@ -11,7 +11,7 @@ import tau.ui.components.Labels;
  * The <b>Vault</b> settings page: how Tau is secured at rest. Shows the
  * encryption summary and whether a passphrase is remembered on this computer;
  * unticking that and pressing <b>Save</b> forgets it. (Re-enable it from the unlock
- * screen's "Remember me".)
+ * screen's "Store my passphrase in plaintext on this computer".)
  */
 @SuppressWarnings("serial")
 public final class VaultPanel extends SettingsPage {
@@ -37,7 +37,7 @@ public final class VaultPanel extends SettingsPage {
 		baseline = isRemembered;
 		remember.setSelected(isRemembered);
 		remember.setEnabled(isRemembered); // can only be turned OFF here
-		hint.setText("To remember it, tick \"Remember me\" on the Welcome back screen.");
+		hint.setText("To remember it, tick \"Store my passphrase in plaintext on this computer\" on the Welcome back screen.");
 		hint.setVisible(!isRemembered);
 		clearNote();
 		primary.setEnabled(false);
@@ -45,7 +45,7 @@ public final class VaultPanel extends SettingsPage {
 
 	private void build() {
 		remember.setOpaque(false);
-		remember.setToolTipText("Anyone who can read the file as your OS account can open " + APP_NAME);
+		remember.setToolTipText("Anyone who can use your computer account can open " + APP_NAME + " without the passphrase");
 		remember.addActionListener(e -> primary.setEnabled(remember.isSelected() != baseline));
 
 		primary.setEnabled(false);

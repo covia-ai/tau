@@ -23,6 +23,12 @@ class AppConfigTest {
 	Path home;
 
 	@Test
+	void soakRecordingIsOffUnlessAsked() {
+		assertFalse(AppConfig.parse("{}", home).soak());
+		assertTrue(AppConfig.parse("{ soak: true }", home).soak());
+	}
+
+	@Test
 	void emptyConfigIsAllDefaults() {
 		AppConfig c = AppConfig.parse("{}", home);
 		assertEquals(AppConfig.DEFAULT_PORT, c.port());
@@ -175,6 +181,14 @@ class AppConfigTest {
 	@Test
 	void rejectsNonObjectConfig() {
 		assertThrows(IllegalArgumentException.class, () -> AppConfig.parse("[1, 2]", home));
+	}
+
+	/** A local plan service relies on this: the venue's outbound allow list in config.json reaches the venue. */
+	@Test
+	void venueOutboundAllowListReachesTheVenue() {
+		AppConfig c = AppConfig.parse("{venue:{adapters:{http:{allowedHosts:[\"localhost\"]}}}}", home);
+		convex.core.data.ACell hosts = convex.core.lang.RT.getIn(c.venueConfig(), "adapters", "http", "allowedHosts");
+		assertEquals(convex.core.data.Vectors.of("localhost"), hosts);
 	}
 
 }

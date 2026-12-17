@@ -19,6 +19,8 @@ how it stops or restarts. Code: `Tau`, `Takeover`, `Relaunch`,
   always flushes state, and waits for a launch in progress first.
 - **The store is compacted only when asked**, at the start of the next
   launch, before the venue holds it.
+- **A soak records itself** when its configuration asks, and a report
+  command judges the recording against the bar: no freeze and no store repair.
 
 ## Startup
 
@@ -36,6 +38,13 @@ prints the new process id and exits. It is how a local tool, such as the
 improvement loop, brings in a build or starts Tau without holding any login:
 the new process unlocks with the remembered passphrase and authorises the
 takeover with the venue's key. Without a remembered passphrase it refuses.
+
+An argument that is not an option names the configuration file (by default
+`config.json` in the data directory). An unknown option prints the options and
+exits with 64; a configuration file that cannot be read is shown in a dialog
+and exits with 66. `--unlock` with nothing set up, or with no remembered
+passphrase, prints why and exits with 1; finding a Tau already running, it
+says so and exits with 0.
 
 Startup follows this order:
 
@@ -71,14 +80,17 @@ The default listener is authenticated loopback; configuration can override it
 An unattended launch with missing setup or an invalid remembered passphrase
 fails without a window. If it has already displaced the previous instance,
 it reports a subsequent failure in a dialog where possible. Settings → General
-→ Startup controls ordinary-launch preferences; command-line modes override
-them. Lock always asks for the passphrase and leaves the venue running: named
+→ Startup controls ordinary-launch preferences (*Take over a Tau that is
+already running, without asking* and *Open Tau with my stored passphrase,
+without asking*); command-line modes override them. Lock always asks for
+the passphrase and leaves the venue running: named
 tokens made for outside tools keep working while Tau is locked, and a kept
 local login is removed until Tau is next opened with the passphrase.
 
 ### Starting at Windows sign-in
 
-The opt-in setting under General → Startup requires a remembered passphrase
+The opt-in setting under General → Startup, *Start Tau when I sign in to
+Windows*, requires a remembered passphrase
 and a jar launch. It installs a per-user Windows `Run` entry using `--unlock`;
 Task Manager can disable it. Each successful start updates the entry to the
 Java executable and jar actually running, including a build selected by Odin.
@@ -117,6 +129,11 @@ requires a matching Tau identity and obtains the process and store details,
 including the store's format, then requests authenticated shutdown. If that
 format is newer than the newcomer reads, it refuses and leaves the incumbent
 running, since nothing else could open the store.
+Each answer from the port, headers and body, has to come within its time
+(two seconds for the status, ten for the operator calls), and the newcomer
+reads at most a megabyte of it: whatever holds the port may be wedged, or not
+Tau at all, so an answer that starts and never ends is refused like no
+answer.
 
 These calls deliberately use `v/ops/brightside/info` and
 `v/ops/brightside/shutdown` so an older running instance can be replaced.
@@ -178,8 +195,10 @@ read the store's format refuses the takeover, and this instance runs on.
 On Windows the successor leaves the parent's process job, so ending a coding
 session, or the Claude desktop app around it, does not end Tau: it breaks
 away where the job allows, and otherwise WMI starts it, outside every job of
-the parent's, with the user's own environment. Only if both fail does it stay
-in the job, which is logged. `WindowsProcess` owns the platform mechanism.
+the parent's, with the user's own environment. WMI is asked through
+PowerShell, whose answer must come within a minute, or PowerShell is stopped
+and WMI counts as failed. Only if both fail does it stay in the job, which is
+logged. `WindowsProcess` owns the platform mechanism.
 
 Relaunch is refused while locked, while an earlier successor remains pending,
 without a desktop app, or from an embedded launcher such as `mvn exec:java`
@@ -187,13 +206,15 @@ whose class path cannot start independently.
 
 ## Tray, minimise, close, quit
 
-- Minimise goes to the taskbar. *Send to the tray when minimised* is an opt-in
-  under Settings → General.
-- Close quits. *Keep running in the tray on close* is an opt-in. Closing the
-  unlock dialog follows the same rule.
-- *Hide to tray* (Settings → General, or the hide shortcut) hides the window and
-  keeps the venue running; the tray icon brings it back.
-- Quit (tray menu or Settings → General) always flushes and exits.
+- Minimise goes to the taskbar. *Send Tau to the tray when minimised* is an
+  opt-in under Settings → General → System tray.
+- Close quits. *Keep running in the tray when I close the window* is an
+  opt-in. Closing the unlock dialog follows the same rule.
+- *Hide to tray* (Settings → General, or Cmd-H / Ctrl-H) hides the window and
+  keeps the venue running; the tray icon, or its *Show Tau*, brings it back.
+  The tray menu also has *Open dashboard in browser*.
+- Quit (*Exit* in the tray menu, or *Quit Tau* in Settings → General →
+  Application) always flushes and exits.
 - Without a tray (unsupported desktop, or `TAU_NO_TRAY=1`) there is
   nowhere to hide: close quits, minimise minimises.
 
@@ -213,7 +234,9 @@ Etch refuses a writable open after an unclean stop. With `repairStore` enabled,
 the new file fails, it attempts to restore the original.
 
 Repair restores the last checkpoint, not necessarily every published change.
-Keep the preserved file until the recovered data is verified. The notice and
+Keep the preserved file until the recovered data is verified; Settings →
+General → Data store shows how much the kept files take, and *Remove kept
+files…* deletes them, which cannot be undone. The notice and
 the log both name what the check found (the first few problems, and how many
 more), not only how many there were. Set `repairStore: false` to stop instead and restore a
 backup manually. Interrupted collection has additional limits below.
@@ -229,7 +252,8 @@ target was checkpointed and then changed can leave dirty files the
 launch-time repair cannot put right. The start is the safe point: nothing
 holds the store and nothing writes to it.
 
-So compaction is asked for, from Settings → General → Data store or by Odin
+So compaction is asked for, from Settings → General → Data store (*Compact it
+the next time Tau starts*) or by Odin
 (`brightside:storage`), and leaves a `venue.etch.compact` request beside the
 store. The next launch spends the request before anything else, so a
 compaction cut short is not tried again at every start; `StoreSpace` then
@@ -241,6 +265,16 @@ the compacted one under its own name and Etch swaps them at the next start.
 
 How much disk comes back depends on how much was garbage: Etch grows a file in
 steps as it writes, so a small store stays near the size of its last step.
+
+## Updating
+
+Tau does not check for or fetch new versions. A new version comes by
+installing its installer over the old one, which never touches `~/.tau`
+([README.md](../README.md#installers)), or by a [relaunch](#relaunch) into a
+newer jar. Its first launch opens the store as below. An install from before
+the rename keeps its data in `~/.brightside`, which Tau does not read: moving
+it, with a copy to go back to, is in
+[CONFIGURATION.md](CONFIGURATION.md#moving-an-older-install-to-tau).
 
 ## Opening a store an older build wrote
 
@@ -282,11 +316,102 @@ and is never the default data directory. The passphrase is a fixed throwaway
 one: the folder holds nothing worth protecting. CI runs it on the built jar,
 and on every installer after installing it ([README.md](../README.md#installers)).
 
+## Soak recording
+
+A soak leaves a real, installed Tau idle for a week and checks it stays
+healthy: the bar is no freeze and no store repair, with the store closed
+cleanly on quit. Tau records its own soak, because only the process itself
+can see its heap, its threads and whether its event thread answers; and a
+report command, shipped in the same jar, judges the recording. Nothing else
+needs installing on any system.
+
+- **Switching it on.** `"soak": true` in a `config.json` makes every launch
+  on that file record ([CONFIGURATION.md](CONFIGURATION.md#soak)). A soak
+  runs on a data folder and port of its own, named by passing that file to
+  the launcher, so the owner's own Tau and data are never touched.
+- **What it writes.** `SoakRecorder` writes only under `soak/` in the data
+  folder: `samples.tsv`, one row a minute (heap in use, resident memory,
+  threads, the size of the `venue.etch` files, how the venue answered on
+  loopback, the longest the event thread took to answer, and the CPU time
+  used), and `events.tsv`, a row for each start, clean stop, freeze, sleep or
+  pause, silence of the venue, store repair, fork, and logged error. After
+  midnight UTC it writes `day-<date>.txt`, the day's summary.
+- **Freezes and sleeps.** A watchdog thread keeps one ping on the event
+  thread and ticks four times a second. A ping unanswered for 2 seconds while
+  the watchdog keeps time is a freeze, and every thread's stack is saved as
+  `freeze-<stamp>.txt`. When the watchdog's own tick is late, the whole process
+  stood still (the computer slept, or the system paused it): that is recorded
+  as a gap and never counted as a freeze. A freeze that begins within a
+  minute of waking says so, since waking can stall the event thread for a
+  moment. Both are judged by the wall clock, since whether Java's monotonic
+  clock runs during sleep differs between systems.
+- **A silent venue.** Each sample asks the venue's open status route on
+  loopback and records the answer: up, refused, a timeout, or another status.
+  A venue that answered once and then stays silent for two samples has
+  stopped serving while the window may still look alive, and every thread's
+  stack is saved as `venue-silent-<stamp>.txt`, at most once an hour. Before
+  its first answer the venue is still waiting on setup or unlock.
+- **Repairs and forks.** A launch that finds the store not closed cleanly
+  logs that it is repairing it, and the repair keeps the old file as
+  `venue.etch.unclean-<stamp>`; either counts. A fork is Covia's error that
+  the venue's record was changed by another writer, and that error line alone
+  counts: the venue closes, while inside Tau the process stays up.
+- **Runs and deaths.** Each launch on the soak's configuration writes a start
+  line, and a launch that steps aside for, or takes over from, a running one
+  is a run of its own. A run without a stop line whose process is gone, or
+  that has written nothing for fifteen minutes, ended or stopped recording
+  without stopping: a crash, a kill, a hang, or a power cut.
+- **Closing cleanly.** A stop line says only that the process chose to exit.
+  The store's own flag says whether it closed cleanly, and only the next
+  launch reads it. So a quit counts as a clean close once a later launch on
+  the same folder reached the venue answering without repairing the store.
+- **The report.** `tau --soak-report <data folder>` (the installed launcher,
+  or `java -jar tau.jar`) reads the recording, writes `report.txt` and every
+  day's summary beside it, prints the report and exits 0 for a pass, 1 for a
+  failure, 3 while not yet enough is recorded, 2 when the folder holds no soak
+  and 64 when no folder is named. It opens no store, so it can run while the
+  soak does.
+
+The report fails on any freeze, store repair, fork, or run that ended or went
+quiet without its stop line, and on three samples running in which the venue
+did not answer after it had first answered. It is incomplete, never a pass,
+until seven days are covered with the venue answering for at least half of
+the minutes, and a quit has been followed by a launch that found the store
+closed cleanly. Log errors, sleeps, event-thread stalls of half a second or
+more, CPU while awake, and growth in memory, threads, or store size are listed
+for a person to judge; CPU above 2% of one core and large growth are marked
+REVIEW. Resident memory comes from `/proc` on Linux, `ps` on macOS and
+`tasklist` on Windows, and is shown as unknown where the system does not say;
+heap, threads and CPU time come from Java itself.
+
+### What a soak cannot see
+
+- **A freeze shorter than 2 seconds** is not a freeze; the longest wait each
+  minute is recorded, and waits of half a second or more are counted.
+- **A freeze while the system throttles a hidden window** (macOS App Nap)
+  looks like a pause of the whole process and is not counted: keep the soak's
+  window open and visible.
+- **A store that is damaged but still reads** is not checked: a soak sees
+  only what Etch reports when the store is next opened, which is why the bar
+  asks for a quit and a reopen.
+- **Losing power while asleep, or a kill.** A soak records that the process
+  ended without stopping; whether the last checkpoint survived shows only at
+  the next launch, as a repair or none. Deliberate kills and power cuts are
+  tested by `StoreRepairIT` instead.
+- **Which way the process was asked to stop.** Quit, closing the window and
+  SIGTERM all end with the same stop line, so a run sheet that checks each
+  notes the times.
+- **A hang of the whole process** stops the recording itself: it shows as a
+  run that went quiet, with no stacks, since nothing inside can write them.
+- **Wording.** Forks and repairs are recognised by the log lines Covia and
+  Tau write; tests tie both to the exact text, so a change of wording fails
+  a test rather than the soak.
+
 ## When launch fails
 
 `Venue failed to start` in the log names the cause. `File lock failed on
 venue.etch` means another process still holds the store without answering on
-the port — one stopped dead mid-exit, or a different tool holding the file:
+the port: one stopped dead mid-exit, or a different tool holding the file:
 wait a moment, or quit it. A wrong passphrase is reported on the unlock screen,
 not in the log.
 

@@ -216,7 +216,7 @@ public final class ContextInspector {
 		card.add(new Badge("sparkles", Tone.ACCENT, 30), "spany 2, aligny top, gapright 10");
 		// The model by name; when the report names none, say what the card is about.
 		SelectableText model = new SelectableText(r.model().isBlank() ? "This chat's context" : r.model()).bold();
-		Styles.style(model, "font: +2");
+		Styles.classes(model, Styles.LEAD);
 		model.setToolTipText(TIP_MODEL);
 		card.add(model, "growx, wmin 0, w 10::");
 		SelectableText tokens = new SelectableText((r.sessionTokens() != null) ? "Session tokens: " + r.sessionTokens()

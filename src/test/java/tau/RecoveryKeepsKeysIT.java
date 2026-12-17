@@ -21,20 +21,21 @@ import covia.venue.RequestContext;
 import tau.vault.Vault;
 
 /**
- * The Moltbook key outlives the vault. Tau keeps it in the owner's
- * secret store inside the venue store, which is keyed from the identity seed
- * — so a forgotten-passphrase recovery (a new passphrase, {@code keys.enc}
- * deleted) reopens the same store and still finds the key and the claim
- * record, by the same resolution the Moltbook operations and the Settings page
- * use. Two real launches of the encrypted store, nothing mocked.
+ * Keys outlive the vault. Tau keeps provider keys and the Moltbook key in the
+ * secret stores inside the venue store, which is keyed from the identity seed,
+ * so a forgotten-passphrase recovery (a new passphrase, {@code keys.enc}
+ * deleted) reopens the same store and still finds them: the provider key for
+ * the owner's agents and for the gods, the Moltbook key and its claim record,
+ * by the same resolution the operations and the Settings pages use. Two real
+ * launches of the encrypted store, nothing mocked.
  */
-class MoltbookKeyPersistenceIT {
+class RecoveryKeepsKeysIT {
 
 	/** Any 32 bytes are an Ed25519 seed; this one stands in for the owner's. */
 	private static final String SEED = "7f".repeat(32);
 
 	@Test
-	void theKeyAndRecordSurviveAForgottenPassphrase() throws Exception {
+	void keysAndRecordSurviveAForgottenPassphrase() throws Exception {
 		try (StoreTestDirectory directory = new StoreTestDirectory()) {
 			keyAndRecordRoundTrip(directory.path());
 		}
@@ -48,6 +49,8 @@ class MoltbookKeyPersistenceIT {
 			Moltbook.storeKey(user, "moltbook_persisted");
 			first.venue().moltbook().saveRecord(Strings.create(userDID),
 				Moltbook.record("Molty", "https://www.moltbook.com/claim/molty", "code-1"));
+			// Where Settings → Models puts a provider key: the owner's store and the operator's.
+			storeProviderKey(first.venue(), userDID, "sk-ant-persisted");
 		}
 
 		// Recovery: keys.enc goes, the seed is re-encrypted under a new passphrase,
@@ -62,7 +65,21 @@ class MoltbookKeyPersistenceIT {
 			ACell record = second.venue().moltbook().record(Strings.create(userDID));
 			assertNotNull(record, "the claim record is still there");
 			assertEquals(Strings.create("Molty"), RT.getIn(record, "name"));
+			assertEquals("sk-ant-persisted", second.venue().engine().resolveSecret("s/" + PROVIDER_KEY,
+				RequestContext.of(Strings.create(userDID))), "the owner's agents still resolve the provider key");
+			assertEquals("sk-ant-persisted", second.venue().engine().resolveSecret("s/" + PROVIDER_KEY,
+				RequestContext.of(Strings.create(second.venue().did()))), "the gods still resolve the provider key");
 		}
+	}
+
+	private static final String PROVIDER_KEY = "ANTHROPIC_API_KEY";
+
+	private static void storeProviderKey(EmbeddedVenue v, String userDID, String value) {
+		v.engine().getVenueState().execute(state -> {
+			state.users().ensure(Strings.create(userDID)).secrets().store(PROVIDER_KEY, value, v.secretKey());
+			state.users().ensure(Strings.create(v.did())).secrets().store(PROVIDER_KEY, value, v.secretKey());
+		});
+		v.durable();
 	}
 
 	private record Launched(EmbeddedVenue venue) implements AutoCloseable {

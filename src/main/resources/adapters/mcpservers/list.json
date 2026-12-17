@@ -1,0 +1,18 @@
+{
+	"name": "MCP servers connected",
+	"description": "The MCP servers the owner has connected in Settings, Connections, MCP servers, that you may use: each by the name the owner gave it, its address and how many of its tools the owner has switched on for you. Their tools are reached through the mcp-servers skill, never through platform connections. Empty when none is connected or you may not use them.",
+	"operation": {
+		"adapter": "mcpservers:list",
+		"toolName": "mcp_servers_list",
+		"readOnly": true,
+		"input": {
+			"type": "object",
+			"properties": {}
+		},
+		"output": {
+			"type": "object",
+			"description": "servers: each with name, host and toolsOn; about: how these servers are reached.",
+			"additionalProperties": true
+		}
+	}
+}

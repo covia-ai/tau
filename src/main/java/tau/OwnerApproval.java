@@ -43,13 +43,22 @@ final class OwnerApproval {
 	 * {@code input}; completes once they answer yes, and fails otherwise.
 	 */
 	static CompletableFuture<Void> ask(Engine engine, RequestContext asker, String who, String operation, ACell input) {
-		String title = title(operation, input);
+		String title;
+		String description;
+		try {
+			check(operation, input);
+			title = title(operation, input, engine.getDIDString().toString());
+			description = who + " wants to " + lower(title) + " (" + operation + ")." + grants(engine, operation, input)
+				+ " Nothing changes until you approve.";
+		} catch (RuntimeException refused) {
+			return CompletableFuture.failedFuture(refused);
+		}
 		ACell request = Hitl.request(title)
-			.description(who + " wants to " + lower(title) + " (" + operation + ")." + grants(operation, input)
-				+ " Nothing changes until you approve.")
+			.description(description)
 			.ask(Hitl.approval("ok", "Allow it?"))
 			.timeout(EXPIRES_SECONDS)
 			.build();
+		request = OwnAsks.mark(request, OwnAsks.APPROVAL);
 		log.info("{} asks the owner: {}", who, title);
 		Job job = engine.jobs().invokeOperation(OP_HITL_REQUEST, request, asker);
 		return job.future().handle((out, failed) -> {
@@ -60,39 +69,92 @@ final class OwnerApproval {
 		});
 	}
 
+	/**
+	 * The fields of each call the owner is asked about that the card shows in
+	 * full: exactly those Covia reads. Anything else is refused before a card
+	 * is raised, so the card can never show one thing while Covia runs another:
+	 * a decoy field Covia ignores, a sign-in key riding along with a new user
+	 * ({@code authenticationKeys}, which stays with the owner's own screens),
+	 * or proofs the venue would pass on ({@code prf}).
+	 */
+	private static final java.util.Map<String, java.util.Set<String>> SHOWN = java.util.Map.of(
+		"v/ops/user/create", java.util.Set.of("did", "username"),
+		"v/ops/ucan/issue", java.util.Set.of("aud", "att", "exp"));
+
+	/** Refuses an input with a field the card would not show. */
+	static void check(String operation, ACell input) {
+		java.util.Set<String> shown = SHOWN.get(operation);
+		if (shown == null) throw new AuthException("No approval card for " + operation);
+		if (input == null) return;
+		if (!(input instanceof convex.core.data.AMap<?, ?> map)) {
+			throw new covia.exception.InvalidInputException(operation + " takes an object");
+		}
+		for (long i = 0; i < map.count(); i++) {
+			String k = str(map.entryAt(i).getKey());
+			if (!shown.contains(k)) {
+				throw new covia.exception.InvalidInputException("Odin cannot pass '" + k + "' to " + operation
+					+ ": the owner's approval card would not show it (only " + String.join(", ", new java.util.TreeSet<>(shown)) + ")");
+			}
+		}		if (operation.contains("/ucan/")) checkGrants(operation, RT.getIn(input, "att"));
+	}
+
+	/** What a grant's entry may carry: the card shows its {@code with} and {@code can}, and nothing else. */
+	private static final java.util.Set<String> ENTRY = java.util.Set.of("with", "can");
+
+	private static void checkGrants(String operation, ACell att) {
+		if (att == null) return;
+		if (!(att instanceof convex.core.data.AVector<?> entries)) {
+			throw new covia.exception.InvalidInputException(operation + " takes its grants as a list");
+		}
+		for (long i = 0; i < entries.count(); i++) {
+			if (!(entries.get(i) instanceof convex.core.data.AMap<?, ?> entry)) {
+				throw new covia.exception.InvalidInputException(operation + " takes each grant as an object");
+			}
+			for (long j = 0; j < entry.count(); j++) {
+				String k = str(entry.entryAt(j).getKey());
+				if (ENTRY.contains(k) && !(entry.entryAt(j).getValue() instanceof AString)) {
+					throw new covia.exception.InvalidInputException("A grant's " + k + " must be text");
+				}
+				if (!ENTRY.contains(k)) {
+					throw new covia.exception.InvalidInputException("Odin cannot pass '" + k + "' in a grant to " + operation
+						+ ": the owner's approval card would not show it (only can, with)");
+				}
+			}
+		}
+	}
+
 	/** The card's title: what the call would do, in the owner's words. */
-	static String title(String operation, ACell input) {
+	static String title(String operation, ACell input, String venueDID) {
 		if (operation.contains("/ucan/")) return "Issue a grant to " + audience(input) + "?";
-		if (operation.contains("/user/")) return "Add the user " + user(input) + "?";
+		if (operation.contains("/user/")) return "Add the user " + user(input, venueDID) + "?";
 		return "Run " + operation + "?";
 	}
 
-	/** The user a user operation names, by its DID's last part where it has one. */
-	static String user(ACell input) {
-		for (String k : new String[] { "did", "id", "name", "user" }) {
-			String v = str(RT.getIn(input, k));
-			if (v != null) {
-				int u = v.lastIndexOf(":u:");
-				return (u >= 0) ? v.substring(u + 3) : v;
-			}
-		}
-		return "a new user";
+	/**
+	 * The user {@code user/create} names, as Covia reads it: by name when it is
+	 * one of this venue's own ({@code username}, or a DID under the venue's
+	 * {@code :u:}), any other DID in full, so it never passes for a local one.
+	 */
+	static String user(ACell input, String venueDID) {
+		String username = str(RT.getIn(input, "username"));
+		if (username != null) return username;
+		String did = str(RT.getIn(input, "did"));
+		if (did == null) return "a new user";
+		String local = venueDID + ":u:";
+		return did.startsWith(local) ? did.substring(local.length()) : did;
 	}
 
-	/** Who a grant is for, as {@code ucan/issue} names them, or "someone" when it doesn't. */
+	/** Who a grant is for, as {@code ucan/issue} reads it, or "someone" when it doesn't say. */
 	static String audience(ACell input) {
-		for (String k : new String[] { "aud", "audience", "to" }) {
-			String v = str(RT.getIn(input, k));
-			if (v != null) return v;
-		}
-		return "someone";
+		String v = str(RT.getIn(input, "aud"));
+		return (v != null) ? v : "someone";
 	}
 
 	/**
 	 * For a grant, what it would allow and until when, so the owner never
 	 * approves one blind; empty for any other call.
 	 */
-	static String grants(String operation, ACell input) {
+	static String grants(Engine engine, String operation, ACell input) {
 		if (!operation.contains("/ucan/")) return "";
 		StringBuilder sb = new StringBuilder(" It would allow: ");
 		convex.core.data.AVector<ACell> att = RT.ensureVector(RT.getIn(input, "att"));
@@ -102,12 +164,28 @@ final class OwnerApproval {
 			for (long i = 0; i < att.count(); i++) {
 				if (i > 0) sb.append("; ");
 				ACell a = att.get(i);
-				sb.append(str(RT.getIn(a, "can"))).append(" on ").append(str(RT.getIn(a, "with")));
+				sb.append(str(RT.getIn(a, "can"))).append(" on ").append(resource(engine, RT.getIn(a, "with")));
 			}
 		}
 		Long exp = (RT.getIn(input, "exp") instanceof convex.core.data.prim.CVMLong l) ? l.longValue() : null;
 		sb.append(exp == null ? ". It never expires." : ". It expires " + java.time.Instant.ofEpochSecond(exp) + ".");
 		return sb.toString();
+	}
+
+	/**
+	 * A grant's resource as Covia signs it: a bare path is the venue's own, so
+	 * the card names it under the venue's DID rather than as if it were the owner's.
+	 */
+	static String resource(Engine engine, ACell with) {
+		if (!(with instanceof AString w)) {
+			throw new covia.exception.InvalidInputException("A grant's resource (with) must be a path or DID");
+		}
+		try {
+			return covia.lattice.CapabilityChecker.canonicalResource(engine.expandPath(w).toString(), engine.getDIDString());
+		} catch (RuntimeException unreadable) {
+			// The card must name what Covia would sign; if it cannot, there is no card.
+			throw new covia.exception.InvalidInputException("Cannot read the grant's resource " + w + ": " + unreadable.getMessage());
+		}
 	}
 
 	private static boolean approves(ACell out) {

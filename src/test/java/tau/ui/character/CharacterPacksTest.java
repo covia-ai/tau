@@ -61,6 +61,44 @@ class CharacterPacksTest {
 	}
 
 	@Test
+	void thePackBesideTheJarIsUsedLast() throws IOException {
+		Path home = dir.resolve("home");
+		Path bundled = dir.resolve("app").resolve(CharacterArt.FOLDER);
+		assertSame(CharacterArt.NONE, CharacterArt.find(null, null, home, bundled), "no pack beside the jar: the glyph");
+		pack(bundled);
+		assertTrue(CharacterArt.find(null, null, home, bundled).present(), "the pack beside the jar");
+		assertTrue(CharacterArt.find(null, null, null, bundled).present(), "with no data folder too");
+
+		Path named = dir.resolve("named");
+		assertSame(CharacterArt.NONE, CharacterArt.find(named.toString(), null, home, bundled),
+			"a named pack wins over the bundled one even when it is missing");
+		assertSame(CharacterArt.NONE, CharacterArt.find(null, named.toString(), home, bundled),
+			"so does one the environment names");
+		pack(CharacterArt.folderIn(home));
+		assertEquals(CharacterArt.folderIn(home), CharacterArt.find(null, null, home, bundled).dir(),
+			"a pack added to the data folder wins over the bundled one");
+		assertEquals(bundled, CharacterArt.find(null, null, null, bundled).dir());
+
+		// The jar's own folder holds the bundled pack; a classes directory, as in a build or a test, has none.
+		Path jar = dir.resolve("app").resolve("tau.jar");
+		Files.writeString(jar, "");
+		assertEquals(bundled, CharacterArt.besideJar(jar));
+		assertNull(CharacterArt.besideJar(Files.createDirectories(dir.resolve("classes"))), "not a jar");
+		assertNull(CharacterArt.besideJar(null), "no code source");
+	}
+
+	@Test
+	void everyPoseIsDecodedOrTheFirstThatIsNotIsNamed() throws IOException {
+		Path p = dir.resolve("pack");
+		pack(p);
+		assertEquals(List.of("rest", "thinking"), CharacterArt.load(p).decodeEvery());
+		assertEquals(List.of(), CharacterArt.NONE.decodeEvery(), "no pack, nothing to decode");
+		Files.writeString(p.resolve("thinking.png"), "not an image");
+		IOException e = assertThrows(IOException.class, () -> CharacterArt.load(p).decodeEvery());
+		assertTrue(e.getMessage().contains("thinking"), e.getMessage());
+	}
+
+	@Test
 	void addingAFolderOrAZipCopiesThePackIn() throws IOException {
 		Path home = dir.resolve("home");
 		Path folder = dir.resolve("pack");

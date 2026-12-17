@@ -7,10 +7,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.ConnectException;
 import java.util.concurrent.CompletionException;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 
+import covia.adapter.LangChainAdapter;
+import covia.adapter.agent.AbstractLLMAdapter;
+import covia.adapter.agent.CannotContinueException;
 import covia.exception.AuthException;
+import covia.exception.ConfigurationException;
+import covia.exception.InvalidInputException;
+import covia.exception.JobFailedException;
+import covia.exception.ResponseException;
+import covia.exception.UnavailableException;
+import covia.venue.Engine;
+import dev.langchain4j.exception.AuthenticationException;
+import dev.langchain4j.exception.ContentFilteredException;
+import dev.langchain4j.exception.InternalServerException;
+import dev.langchain4j.exception.InvalidRequestException;
 import tau.ExpectedLogs;
 
 /**
@@ -44,6 +58,26 @@ class ProblemsTest {
 			assertFalse(p.what().isBlank() || p.tryThis().isBlank(), k.toString());
 			assertTrue(p.where().contains(Problems.LOG), "and where the log is");
 		}
+	}
+
+	@Test
+	void thePlansRefusalsAreThePlansKindInTheCardsWords() {
+		String raw = "Job failed: LLM call failed: (HTTP 402, plan_limit_reached: Monthly limit)";
+		Problems.Problem p = Problems.classify(raw);
+		assertEquals(Problems.Kind.PLAN, p.kind());
+		assertTrue(p.calm(), "a limit is the plan doing its job, not a fault");
+		assertEquals(tau.plan.PlanRefusal.of(tau.plan.PlanRefusal.LIMIT, null, null, null, java.time.ZoneOffset.UTC).text(),
+			p.line(), "the same words as the chat's card");
+		assertEquals(Problems.Kind.PLAN, Problems.classify("(HTTP 503, plan_upstream_unavailable: x)").kind(),
+			"never the provider's own 503");
+		assertEquals(Problems.Kind.PLAN,
+			Problems.classify("API key not found for provider 'openrouter' at s/TAU_PLAN_KEY").kind(), "never No key");
+	}
+
+	@Test
+	void aModelThatTookTooLongIsNotTheNetwork() {
+		assertEquals(Problems.Kind.MODEL_TOO_SLOW, Problems.classify("LLM call timed out after 120000ms").kind());
+		assertEquals(Problems.Kind.NETWORK, Problems.classify("connect timed out").kind());
 	}
 
 	@Test
@@ -87,6 +121,191 @@ class ProblemsTest {
 		}
 	}
 
+	// ------------------------------------------------------------------
+	// Model failures in Covia's own words (LangChainAdapter, ProviderStop,
+	// AbstractLLMAdapter), as the agent loop hands them on: the operation's
+	// failure inside "LLM call failed (op): …", the provider's exception below
+	// it. Each is checked as text alone and as the whole cause chain, whose
+	// class names (AuthenticationException, ConnectException, …) the older
+	// patterns would otherwise catch first.
+	// ------------------------------------------------------------------
+
+	private static final String OP = "v/ops/langchain/openrouter";
+
+	@Test
+	void aContextTooLongForTheModelIsItsOwnKind() {
+		String reason = LangChainAdapter.PROVIDER_CONTEXT_TOO_LARGE.formatted("openrouter", "anthropic/claude-sonnet-5",
+			" (HTTP 400: This endpoint's maximum context length is 200000 tokens)");
+		String advice = AbstractLLMAdapter.CONTEXT_TOO_LARGE_ADVICE.formatted(OP, 912_345, reason);
+		assertEquals(Problems.Kind.CONTEXT_TOO_LONG, Problems.classify(advice).kind());
+		assertEquals(Problems.Kind.CONTEXT_TOO_LONG, Problems.classify(reason).kind(), "the operation's own reason too");
+		assertEquals(Problems.Kind.CONTEXT_TOO_LONG, described(failedJob(advice,
+			new InvalidInputException(reason, new InvalidRequestException("400 Bad Request")))));
+	}
+
+	@Test
+	void aDeclinedOrModeratedReplyIsItsOwnKind() {
+		// ProviderStop is package-private in Covia: its DECLINED format, by hand.
+		String declined = "Model provider anthropic declined to answer for model claude-opus-5-5 (refusal, category cyber)";
+		assertEquals(Problems.Kind.DECLINED, Problems.classify(declined).kind());
+		assertEquals(Problems.Kind.DECLINED, described(new ResponseException(declined,
+			new ContentFilteredException("content_filter"))));
+		// A 403 is a refused request, never a refused key (providerFailure), and
+		// moderation is what sends one back; the provider's words are not matched.
+		String moderated = LangChainAdapter.REQUEST_REFUSED.formatted("openrouter", "openai/gpt-5.4-mini",
+			" (HTTP 403: Your chosen model requires moderation and your input was flagged)");
+		String failed = AbstractLLMAdapter.LLM_CALL_FAILED.formatted(OP, moderated);
+		assertEquals(Problems.Kind.DECLINED, Problems.classify(failed).kind());
+		assertEquals(Problems.Kind.DECLINED, described(new CannotContinueException(failed,
+			new ConfigurationException(moderated, new AuthenticationException("403 Forbidden")))));
+	}
+
+	@Test
+	void anEmptyAnswerIsItsOwnKind() {
+		String empty = "Model provider openrouter gave no answer for model openai/gpt-5.4-mini (error, no content)";
+		assertEquals(Problems.Kind.EMPTY_ANSWER, Problems.classify(empty).kind());
+		assertEquals(Problems.Kind.EMPTY_ANSWER, described(new ResponseException(empty,
+			new InternalServerException("no choices"))), "not the provider's 5xx");
+	}
+
+	@Test
+	void anUnreachableProviderIsNamedAndOllamaIsItsOwnKind() {
+		String unreachable = AbstractLLMAdapter.LLM_CALL_FAILED.formatted("v/ops/langchain/anthropic",
+			LangChainAdapter.PROVIDER_UNREACHABLE.formatted("anthropic", "claude-opus-5-5"));
+		assertEquals(Problems.Kind.PROVIDER_UNREACHABLE, Problems.classify(unreachable).kind());
+		assertEquals(Problems.Kind.PROVIDER_UNREACHABLE, described(new CannotContinueException(unreachable,
+			new UnavailableException(unreachable, new RuntimeException(new ConnectException("Connection refused"))))));
+		assertEquals("Anthropic", Problems.providerName(unreachable), "the provider as Settings → Models names it");
+		assertEquals("acme", Problems.providerName(LangChainAdapter.PROVIDER_UNREACHABLE.formatted("acme", "m1")),
+			"one Tau doesn't list, by its id");
+		assertEquals(null, Problems.providerName("connection refused"));
+
+		String ollama = AbstractLLMAdapter.LLM_CALL_FAILED.formatted("v/ops/langchain/ollama",
+			LangChainAdapter.OLLAMA_UNREACHABLE.formatted("http://localhost:11434"));
+		assertEquals(Problems.Kind.OLLAMA_NOT_RUNNING, Problems.classify(ollama).kind());
+		assertEquals(Problems.Kind.OLLAMA_NOT_RUNNING, described(new CannotContinueException(ollama,
+			new UnavailableException(ollama, new RuntimeException(new ConnectException("Connection refused"))))));
+	}
+
+	@Test
+	void aModelCallThatOutlastsItsLimitIsSlowNotOffline() {
+		String timedOut = AbstractLLMAdapter.LLM_TIMEOUT_PREFIX + "120000ms (" + OP + ")";
+		assertEquals(Problems.Kind.MODEL_TOO_SLOW, Problems.classify(timedOut).kind());
+		assertEquals(Problems.Kind.MODEL_TOO_SLOW, described(failedJob(timedOut,
+			new java.util.concurrent.TimeoutException())));
+		assertNotEquals(Problems.Kind.MODEL_TOO_SLOW,
+			Problems.classify("Error: tool call timed out after 30000ms").kind(), "a tool's limit is not the model's");
+	}
+
+	@Test
+	void aProviderThatDidNotAnswerInTimeIsItsOwnKind() {
+		String late = AbstractLLMAdapter.LLM_CALL_FAILED.formatted("v/ops/langchain/anthropic",
+			LangChainAdapter.PROVIDER_TIMED_OUT.formatted("anthropic", "claude-opus-5-5", ""));
+		assertEquals(Problems.Kind.PROVIDER_TIMED_OUT, Problems.classify(late).kind());
+		assertEquals(Problems.Kind.PROVIDER_TIMED_OUT, described(new CannotContinueException(late,
+			new UnavailableException(late, new dev.langchain4j.exception.TimeoutException(
+				new java.net.http.HttpConnectTimeoutException("HTTP connect timed out"))))), "not the network line");
+		assertEquals("Anthropic", Problems.named(late).provider());
+	}
+
+	@Test
+	void anUnreadableResponseIsItsOwnKind() {
+		String unreadable = LangChainAdapter.MALFORMED_RESPONSE.formatted("openrouter", "openai/gpt-5.4-mini");
+		assertEquals(Problems.Kind.UNREADABLE_ANSWER, Problems.classify(unreadable).kind());
+		assertEquals(Problems.Kind.UNREADABLE_ANSWER, described(new ResponseException(unreadable,
+			new dev.langchain4j.exception.JsonReadException("Unexpected character", new java.io.IOException("bad json")))));
+	}
+
+	@Test
+	void aModelTheProviderDoesNotHaveIsNamedAndOllamaSaysToPullIt() {
+		String gone = AbstractLLMAdapter.LLM_CALL_FAILED.formatted("v/ops/langchain/anthropic",
+			LangChainAdapter.MODEL_NOT_FOUND.formatted("anthropic", "claude-opus-5",
+				" (HTTP 404, not_found_error: model: claude-opus-5)"));
+		assertEquals(Problems.Kind.MODEL_NOT_FOUND, Problems.classify(gone).kind());
+		assertEquals(Problems.Kind.MODEL_NOT_FOUND, described(new CannotContinueException(gone,
+			new ConfigurationException(gone, new dev.langchain4j.exception.ModelNotFoundException("404")))));
+		Problems.Named named = Problems.named(gone);
+		assertEquals("Anthropic", named.provider());
+		assertEquals("Claude Opus 5 (previous)", named.model(), "a listed model as Settings → Models names it");
+		assertEquals("acme-9", Problems.named(LangChainAdapter.MODEL_NOT_FOUND.formatted("openai", "acme-9", "")).model(),
+			"an unlisted one by its id");
+		assertEquals(null, Problems.named("unknown model"));
+
+		String unpulled = LangChainAdapter.MODEL_NOT_FOUND.formatted("ollama", "llama3.3:70b",
+			" (HTTP 404: model \"llama3.3:70b\" not found, try pulling it first)");
+		assertEquals(Problems.Kind.OLLAMA_MODEL_MISSING, Problems.classify(unpulled).kind());
+		assertEquals("llama3.3:70b", Problems.named(unpulled).modelId(), "the id ollama pull takes");
+	}
+
+	@Test
+	void coviaFramedFailuresKeepTheirOlderKinds() {
+		assertEquals(Problems.Kind.QUOTA, Problems.classify(LangChainAdapter.REQUEST_REFUSED.formatted("anthropic",
+			"claude-opus-5-5", " (HTTP 400, invalid_request_error: Your credit balance is too low)")).kind());
+		assertEquals(Problems.Kind.MODEL_AUTH, Problems.classify(LangChainAdapter.CALLER_KEY_REFUSED.formatted("anthropic",
+			"claude-opus-5-5", " (HTTP 401, authentication_error: invalid x-api-key)")).kind());
+		assertEquals(Problems.Kind.RATE_LIMITED, Problems.classify(LangChainAdapter.PROVIDER_RATE_LIMITED.formatted(
+			"anthropic", "claude-opus-5-5", " (HTTP 429)")).kind());
+		assertEquals(Problems.Kind.MODEL_AUTH, Problems.classify(LangChainAdapter.REQUEST_REFUSED.formatted("acme",
+			"m1", " (HTTP 403: invalid api key)")).kind(), "a 403 that says the key is wrong");
+	}
+
+	@Test
+	void onlyCoviasCapabilityRefusalReadsAsARefusal() {
+		String provider = LangChainAdapter.REQUEST_REFUSED.formatted("openrouter", "openai/gpt-5.4-mini",
+			" (HTTP 400: this model requires tools on every request)");
+		assertNotEquals(Problems.Kind.REFUSED, Problems.classify(provider).kind(), "the provider's words");
+		assertNotEquals(Problems.Kind.REFUSED, Problems.classify(LangChainAdapter.REQUEST_REFUSED.formatted("openrouter",
+			"openai/gpt-5.4-mini", " (HTTP 403: Your chosen model requires moderation on input)")).kind());
+		assertEquals(Problems.Kind.DECLINED, Problems.classify(LangChainAdapter.REQUEST_REFUSED.formatted("openrouter",
+			"openai/gpt-5.4-mini", " (HTTP 403: This request is not permitted by the model's policy)")).kind());
+		Problems.Problem gate = Problems.classify("Capability denied by gate: v/ops/x refused. The grant covering invoke "
+			+ "on v/ops/y is conditional on its gate operation succeeding.");
+		assertEquals(Problems.Kind.REFUSED, gate.kind());
+		// Covia's own refusals keep their kind and their ability, whatever wraps them.
+		Problems.Problem key = Problems.classify(AbstractLLMAdapter.LLM_CALL_FAILED.formatted(OP,
+			"Capability denied: requires secret/use on did:key:z6MkVenue:u:sam/s/OPENROUTER_API_KEY. Your capabilities are: x"));
+		assertEquals(Problems.Kind.REFUSED, key.kind());
+		assertEquals("secret/use", key.ability());
+		Problems.Problem sudo = Problems.classify(Engine.SUDO_DENIED.formatted("did:key:z6MkVenue:u:bob"));
+		assertEquals(Problems.Kind.REFUSED, sudo.kind());
+		assertEquals("admin/sudo", sudo.ability());
+		Problems.Problem admin = Problems.classify(Engine.VENUE_AUTHORITY_DENIED + ": requires admin/users on "
+			+ "did:key:z6MkVenue/users from the venue");
+		assertEquals(Problems.Kind.REFUSED, admin.kind());
+		assertEquals("admin/users", admin.ability());
+		assertEquals(Problems.Kind.REFUSED,
+			Problems.classify("Cross-user DLFS access is not permitted for 'write' on another user's drive").kind());
+	}
+
+	@Test
+	void aMissingAnthropicKeySaysWhereAnEnvironmentKeyReaches() {
+		String missing = AbstractLLMAdapter.LLM_CALL_FAILED.formatted("v/ops/langchain/anthropic",
+			"API key not found for provider 'anthropic' at s/ANTHROPIC_API_KEY");
+		Function<String, String> set = name -> "ANTHROPIC_API_KEY".equals(name) ? "sk-ant-api03-x" : null;
+		Function<String, String> unset = name -> null;
+		Function<String, String> blank = name -> " ";
+		Problems.Problem withEnv = Problems.classify(missing, null, null, set);
+		assertEquals(Problems.Kind.NO_KEY, withEnv.kind());
+		assertTrue(withEnv.tryThis().contains(Problems.ENV_KEY_REACH), withEnv.tryThis());
+		assertFalse(Problems.classify(missing, null, null, unset).tryThis().contains(Problems.ENV_KEY_REACH));
+		assertFalse(Problems.classify(missing, null, null, blank).tryThis().contains(Problems.ENV_KEY_REACH));
+		assertFalse(Problems.classify("API key not found for provider 'openai' at s/OPENAI_API_KEY", null, null, set)
+			.tryThis().contains(Problems.ENV_KEY_REACH), "another provider's key");
+	}
+
+	/** The kind a failure and its whole cause chain are described as, as a future hands it on. */
+	private static Problems.Kind described(Throwable failure) {
+		try (var logs = ExpectedLogs.warn(Problems.class, "problem")) {
+			return Problems.describe(new CompletionException(failure)).kind();
+		}
+	}
+
+	private static JobFailedException failedJob(String message, Throwable cause) {
+		JobFailedException failure = new JobFailedException(message);
+		failure.initCause(cause);
+		return failure;
+	}
+
 	private static String sample(Problems.Kind k) {
 		return switch (k) {
 			case MODEL_AUTH -> "401 Unauthorized";
@@ -99,7 +318,17 @@ class ProblemsTest {
 			case TOOL_FAILED -> "tool failure";
 			case REFUSED -> "Capability denied: requires invoke on v/ops/x";
 			case NETWORK -> "connection refused";
+			case CONTEXT_TOO_LONG -> "The context is larger than the model accepts";
+			case DECLINED -> "Model provider x declined to answer for model y";
+			case EMPTY_ANSWER -> "Model provider x gave no answer for model y";
+			case PROVIDER_UNREACHABLE -> "Could not reach model provider x for model y, or the connection failed";
+			case OLLAMA_NOT_RUNNING -> "Ollama not reachable at http://localhost:11434";
+			case MODEL_TOO_SLOW -> "LLM call timed out after 120000ms (v/ops/x)";
+			case PROVIDER_TIMED_OUT -> "Model provider x did not answer in time for model y; retry later";
+			case UNREADABLE_ANSWER -> "Model provider x answered for model y with a response the venue could not read";
+			case OLLAMA_MODEL_MISSING -> "Model provider ollama has no model y, or the url names no model API";
 			case OTHER -> "odd";
+			case PLAN -> "(HTTP 402, plan_paused: x)";
 		};
 	}
 }

@@ -6,6 +6,15 @@ name: Installers
 # operating-system warnings on first launch. Like the Platforms workflow, this
 # is for a release or a QA build: a version tag runs it, or Run workflow by
 # hand, never an ordinary push.
+#
+# A v* tag sets the version from the tag, gives the macOS and Windows jobs the
+# signing secrets of the protected `release` environment, gives every job the
+# token that reads the character pack from its private repository (without
+# it the installers show the τ glyph), and ends with a draft
+# GitHub release of every installer, the jar, and one SHA256SUMS.txt
+# (packaging/release.sh), a pre-release when the version has a suffix. A person
+# publishes it. A run by hand from a branch checks the same gathering without a
+# release; one started by hand on a tag redoes that tag's draft.
 
 on:
   push:
@@ -32,12 +41,20 @@ jobs:
             arch: x64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    # The signing secrets live in the `release` environment, which only v* tags
+    # may use; any other run builds unsigned.
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
     # Secrets are given only to the steps that use them, never to the job: the
     # job builds Covia and Convex from their own repositories with Maven.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Take the version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: packaging/set-version.sh "${GITHUB_REF_NAME#v}"
 
       - name: Set up JDK 25
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -52,6 +69,45 @@ jobs:
       - name: Build the jar
         shell: bash
         run: mvn -B -ntp package -DskipTests
+
+      # The character's art lives in the private covia-ai/tau-character
+      # repository, never in this one (docs/CHARACTER.md). A v* tag reads it
+      # with the TAU_CHARACTER_TOKEN secret of the `release` environment and
+      # lays it in the image; any other run, and any fork, has no secret and
+      # builds with the τ glyph.
+      - name: Look for the character pack
+        id: character
+        shell: bash
+        env:
+          TAU_CHARACTER_TOKEN: ${{ secrets.TAU_CHARACTER_TOKEN }}
+          IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          if [ -n "$TAU_CHARACTER_TOKEN" ]; then
+            echo "fetch=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fetch=false" >> "$GITHUB_OUTPUT"
+            if [ "$IS_TAG" = true ]; then
+              echo "::warning::No TAU_CHARACTER_TOKEN: this release carries no character and shows the τ glyph."
+            else
+              echo "::notice::No character pack for this run: the installers show the τ glyph."
+            fi
+          fi
+
+      - name: Check out the character pack
+        if: steps.character.outputs.fetch == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: covia-ai/tau-character
+          token: ${{ secrets.TAU_CHARACTER_TOKEN }}
+          path: target/character-pack
+          persist-credentials: false
+
+      - name: Bundle the character pack
+        if: steps.character.outputs.fetch == 'true'
+        shell: bash
+        run: |
+          echo "TAU_CHARACTER_PACK=target/character-pack" >> "$GITHUB_ENV"
+          echo "E2E_CHARACTER=bundled" >> "$GITHUB_ENV"
 
       - name: Look for signing credentials
         id: credentials
@@ -178,6 +234,9 @@ jobs:
             jdk: microsoft
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    # The signing secrets live in the `release` environment, which only v* tags
+    # may use; any other run builds unsigned.
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
     # Secrets are given only to the steps that use them, as on macOS.
     env:
       WINDOWS_TIMESTAMP_URL: http://timestamp.digicert.com
@@ -186,6 +245,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Take the version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: packaging/set-version.sh "${GITHUB_REF_NAME#v}"
 
       - name: Set up JDK 25
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -211,20 +275,73 @@ jobs:
         shell: bash
         run: mvn -B -ntp package -DskipTests
 
+      # The character's art lives in the private covia-ai/tau-character
+      # repository, never in this one (docs/CHARACTER.md). A v* tag reads it
+      # with the TAU_CHARACTER_TOKEN secret of the `release` environment and
+      # lays it in the image; any other run, and any fork, has no secret and
+      # builds with the τ glyph.
+      - name: Look for the character pack
+        id: character
+        shell: bash
+        env:
+          TAU_CHARACTER_TOKEN: ${{ secrets.TAU_CHARACTER_TOKEN }}
+          IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          if [ -n "$TAU_CHARACTER_TOKEN" ]; then
+            echo "fetch=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fetch=false" >> "$GITHUB_OUTPUT"
+            if [ "$IS_TAG" = true ]; then
+              echo "::warning::No TAU_CHARACTER_TOKEN: this release carries no character and shows the τ glyph."
+            else
+              echo "::notice::No character pack for this run: the installers show the τ glyph."
+            fi
+          fi
+
+      - name: Check out the character pack
+        if: steps.character.outputs.fetch == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: covia-ai/tau-character
+          token: ${{ secrets.TAU_CHARACTER_TOKEN }}
+          path: target/character-pack
+          persist-credentials: false
+
+      - name: Bundle the character pack
+        if: steps.character.outputs.fetch == 'true'
+        shell: bash
+        run: |
+          echo "TAU_CHARACTER_PACK=target/character-pack" >> "$GITHUB_ENV"
+          echo "E2E_CHARACTER=bundled" >> "$GITHUB_ENV"
+
       - name: Build the application image
         shell: bash
         run: packaging/package.sh image
 
-      - name: Look for a signing certificate
+      # Two ways to sign, tried in order: Microsoft Artifact Signing (the
+      # ARTIFACT_SIGNING_* and AZURE_* secrets), or a certificate file
+      # (WINDOWS_CERTIFICATE_PFX and its password). With neither, unsigned.
+      - name: Look for signing credentials
         id: credentials
         shell: bash
         env:
+          ARTIFACT_SIGNING_ENDPOINT: ${{ secrets.ARTIFACT_SIGNING_ENDPOINT }}
+          ARTIFACT_SIGNING_ACCOUNT: ${{ secrets.ARTIFACT_SIGNING_ACCOUNT }}
+          ARTIFACT_SIGNING_PROFILE: ${{ secrets.ARTIFACT_SIGNING_PROFILE }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
         run: |
-          if [ -n "$WINDOWS_CERTIFICATE_PFX" ]; then echo "sign=true" >> "$GITHUB_OUTPUT"; else echo "sign=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$ARTIFACT_SIGNING_ENDPOINT" ] && [ -n "$ARTIFACT_SIGNING_ACCOUNT" ] \
+            && [ -n "$ARTIFACT_SIGNING_PROFILE" ] && [ -n "$AZURE_CLIENT_ID" ]; then
+            echo "sign=artifact" >> "$GITHUB_OUTPUT"
+          elif [ -n "$WINDOWS_CERTIFICATE_PFX" ]; then
+            echo "sign=pfx" >> "$GITHUB_OUTPUT"
+          else
+            echo "sign=none" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Prepare signing
-        if: steps.credentials.outputs.sign == 'true'
+        if: steps.credentials.outputs.sign == 'pfx'
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
@@ -238,16 +355,30 @@ jobs:
           "TAU_PFX=$pfx" >> $env:GITHUB_ENV
 
       - name: Skip signing
-        if: steps.credentials.outputs.sign != 'true'
+        if: steps.credentials.outputs.sign == 'none'
         shell: bash
         run: |
-          echo "::notice::No code-signing certificate configured: the msi and Tau.exe are unsigned."
+          echo "::notice::No code-signing credentials configured: the msi and Tau.exe are unsigned."
 
       # The launcher is signed inside the image before the MSI is made from
       # it, so both the installer and the program it installs carry the
       # signature.
+      - name: Sign the launcher (Artifact Signing)
+        if: steps.credentials.outputs.sign == 'artifact'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.ARTIFACT_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\target\jpackage\image\Tau\Tau.exe
+          file-digest: SHA256
+          timestamp-digest: SHA256
+
       - name: Sign the launcher
-        if: steps.credentials.outputs.sign == 'true'
+        if: steps.credentials.outputs.sign == 'pfx'
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
@@ -260,8 +391,23 @@ jobs:
         shell: bash
         run: packaging/package.sh installer msi
 
+      - name: Sign the msi (Artifact Signing)
+        if: steps.credentials.outputs.sign == 'artifact'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.ARTIFACT_SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\target\installer
+          files-folder-filter: msi
+          file-digest: SHA256
+          timestamp-digest: SHA256
+
       - name: Sign the msi
-        if: steps.credentials.outputs.sign == 'true'
+        if: steps.credentials.outputs.sign == 'pfx'
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
@@ -323,6 +469,9 @@ jobs:
     # AppImage's launcher suit the widest range of distributions.
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    # The character pack's token lives in the `release` environment, which
+    # only v* tags may use; any other run builds without the character.
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
     env:
       APPIMAGETOOL_VERSION: 1.9.1
       APPIMAGETOOL_FILE: ${{ matrix.appimagetool }}
@@ -331,6 +480,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Take the version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: packaging/set-version.sh "${GITHUB_REF_NAME#v}"
 
       - name: Set up JDK 25
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -359,6 +513,45 @@ jobs:
       - name: Build the jar
         shell: bash
         run: mvn -B -ntp package -DskipTests
+
+      # The character's art lives in the private covia-ai/tau-character
+      # repository, never in this one (docs/CHARACTER.md). A v* tag reads it
+      # with the TAU_CHARACTER_TOKEN secret of the `release` environment and
+      # lays it in the image; any other run, and any fork, has no secret and
+      # builds with the τ glyph.
+      - name: Look for the character pack
+        id: character
+        shell: bash
+        env:
+          TAU_CHARACTER_TOKEN: ${{ secrets.TAU_CHARACTER_TOKEN }}
+          IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          if [ -n "$TAU_CHARACTER_TOKEN" ]; then
+            echo "fetch=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fetch=false" >> "$GITHUB_OUTPUT"
+            if [ "$IS_TAG" = true ]; then
+              echo "::warning::No TAU_CHARACTER_TOKEN: this release carries no character and shows the τ glyph."
+            else
+              echo "::notice::No character pack for this run: the installers show the τ glyph."
+            fi
+          fi
+
+      - name: Check out the character pack
+        if: steps.character.outputs.fetch == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: covia-ai/tau-character
+          token: ${{ secrets.TAU_CHARACTER_TOKEN }}
+          path: target/character-pack
+          persist-credentials: false
+
+      - name: Bundle the character pack
+        if: steps.character.outputs.fetch == 'true'
+        shell: bash
+        run: |
+          echo "TAU_CHARACTER_PACK=target/character-pack" >> "$GITHUB_ENV"
+          echo "E2E_CHARACTER=bundled" >> "$GITHUB_ENV"
 
       - name: Build the application image
         shell: bash
@@ -421,3 +614,47 @@ jobs:
           path: target/installer/
           if-no-files-found: error
           retention-days: 14
+
+      # One jar for the release: it runs anywhere with Java 25, so one build of it is enough.
+      - name: Keep the jar
+        if: matrix.arch == 'x64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jar
+          path: target/tau.jar
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Draft the release
+    needs: [macos, windows, linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the installers and the jar
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          # Every artefact of a run that got this far: tau-<os>-<arch> and jar.
+          path: target/release-in
+
+      # On a tag (pushed, or chosen in Run workflow): a draft release. From a branch: the same
+      # checks against the pom's version, and no release.
+      - name: Check and draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          if [ "$IS_TAG" = true ]; then
+            packaging/release.sh target/release-in "$GITHUB_REF_NAME"
+          else
+            DRY_RUN=1 packaging/release.sh target/release-in "$(sed -n '/<artifactId>tau<\/artifactId>/,/<\/version>/s:.*<version>\(.*\)</version>.*:\1:p' pom.xml | head -1)"
+          fi
+          cat target/release/notes.md >> "$GITHUB_STEP_SUMMARY"

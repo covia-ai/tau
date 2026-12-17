@@ -26,14 +26,14 @@ class ThemePanelTest {
 			List<String> modes = new ArrayList<>();
 			ThemePanel page = new ThemePanel(new Recorder(modes));
 			page.refresh(LAF.DARK, null, null, false);
-			button(page, "Dark").doClick();
+			button(page, "Dark").doClick(0);
 			assertEquals(List.of(), modes, "Dark already in force: nothing to do");
 
 			// Following a dark system: Dark is the mode shown, and choosing it stops following.
 			page.refreshSystem(true);
 			page.refresh(LAF.DARK, null, null, false); // as after a change of accent or look
 			assertTrue(button(page, "Match the system").isSelected(), "the switch still shows it follows the system");
-			button(page, "Dark").doClick();
+			button(page, "Dark").doClick(0);
 			assertEquals(List.of(LAF.DARK), modes);
 		});
 	}

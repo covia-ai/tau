@@ -14,7 +14,7 @@ here in `God` and `Gods`.
   already held.
 - **Ask for the owner's decisions.** Gods use the venue Inbox, which the
   desktop combines with the user's Inbox.
-- **Review after action.** Thor, Njord, Eir and Hermod report changes made
+- **Review after action.** Thor, Njord, Eir, and Hermod report changes made
   through their run bridges to Odin. A reporting failure is logged; it does not undo
   the change.
 - **Respect the process boundary.** Capabilities do not confine native code
@@ -33,8 +33,9 @@ here in `God` and `Gods`.
 They work as one team. An assistant that meets an attack tells Thor. One that
 needs a change it cannot make asks Odin, one that needs to pay asks Njord,
 one that meets a fault in Tau asks Eir, and an envoy that is unsure asks
-Hermod. Odin and Njord tell Thor when a request looks like an attack, Thor
-asks Hermod to cut off a misused envoy, and Thor, Njord, Eir and Hermod
+Hermod. Odin, Njord, Hermod, and an envoy tell Thor when a request looks like
+an attack, Thor
+asks Hermod to cut off a misused envoy, and Thor, Njord, Eir, and Hermod
 answer to Odin for what they do.
 
 ## When a job deserves a god
@@ -104,7 +105,10 @@ Each god has two narrow Tau operations for what caps do not cover.
 `brightside:ask-njord`, `brightside:ask-eir`, `brightside:ask-hermod`) is callable by any authenticated user of the venue,
 or their agents. It mints a short-lived, venue-rooted grant letting the
 acting principal make a request of the god. It preserves that principal and
-the request's route and token context. The grant adds this one request right
+the request's route and token context. The request is at most 4000
+characters, with optional context of at most 8000; the bridge waits for
+the outcome 30 seconds by default (`timeout`, in milliseconds, at most five
+minutes, 0 not at all), and the grant lasts five minutes. The grant adds this one request right
 even if the token's own caps do not include it: invoking the bridge is access
 to its mediation, not merely an alias for `agent:request`. The task belongs to the
 caller's account; an agent is identified as that agent, not promoted to its
@@ -115,17 +119,21 @@ outcome, or a started snapshot while the god is still deciding.
 **Run** (`brightside:odin-run`, `brightside:thor-run`,
 `brightside:njord-run`, `brightside:eir-run`, `brightside:hermod-run`) is callable by that god alone. It lends the
 venue's authority where standing caps cannot yet say what the god may do.
-Without a user it runs one of the god's venue operations: for Thor and Eir,
-a change Odin must hear of (below); for Odin, what needs a check Covia does
+Without a user it runs one of the god's venue operations: for Eir, a
+change Odin must hear of (below); Thor, Njord, and Hermod have none; for Odin, what needs a check Covia does
 not make or would need a cap far wider than the act ([ODIN.md](ODIN.md)).
 What a god's caps let it do itself, its bridge does not lend. With a user,
-one of this venue's own, it runs one of the god's namespace operations
+one of this venue's own that the venue has registered (an unregistered or
+deleted one is refused, so sudo never brings a principal into being), it runs one of the god's namespace operations
 inside that user's namespace on their behalf through Covia's `user:sudo`. A
 per-call delegation lets the god enter as that user, with the user's whole
 authority. The bridge's operation allowlist bounds what it may run there;
 the grant does not narrow the authority inside sudo, so an operation that
 must reach only some of a user's things checks that itself, as Hermod's
-envoy operations do ([HERMOD.md](HERMOD.md)). Covia records the
+envoy operations do ([HERMOD.md](HERMOD.md)). While anything of the
+user's is connected, the bridge refuses to create an agent with no caps or
+to give one caps that make it Unrestricted, naming what is connected
+([CONNECTIONS.md](CONNECTIONS.md)). Covia records the
 god-to-user handover in the route. A seed
 goes by reference only; the bridge refuses a literal one. A god may also have
 granted operations, which run as the god itself under a grant the venue signs
@@ -148,7 +156,7 @@ caps are the owner's design call, so the improvement loop leaves them alone.
 
 A god may have an overseer; Thor's, Njord's, Eir's and Hermod's is Odin. Then a call through its run bridge that the
 venue does not declare read-only needs a reason. Once it is done, the run
-bridge reports it — operation, input, outcome and reason — to the overseer
+bridge reports it (operation, input, outcome and reason) to the overseer
 through the overseer's ask bridge, as the god, without waiting for a
 verdict. A report that cannot be sent is logged; the change stands either
 way.

@@ -214,7 +214,7 @@ public final class ThemePanel extends JPanel {
 		open.addActionListener(e -> host.openThemesFolder());
 		own.add(open, "gaptop 12, split 2");
 		JButton pack = Buttons.secondary("Add character pack…");
-		pack.setToolTipText("Choose a character pack, its folder or its zip; " + APP_NAME + " keeps a copy in its data folder");
+		pack.setToolTipText("Choose a character pack, its folder, or its zip; " + APP_NAME + " keeps a copy in its data folder");
 		pack.addActionListener(e -> host.addCharacterPack());
 		own.add(pack, "gaptop 12, gapleft 8");
 		form.add(own, "growx, wmin 0");
@@ -339,7 +339,7 @@ public final class ThemePanel extends JPanel {
 			// A colour from the chooser shows on the Custom button instead.
 			custom.setIcon(core && match == null ? new Dot(Color.decode(currentAccent), () -> true, () -> true) : null);
 			// Says why the swatches are disabled; nothing to say when they work.
-			accentNote.setText(core ? " " : "This theme sets its own colours; the accent applies to FlatLaf's own themes.");
+			accentNote.setText(core ? " " : "This theme sets its own colours, so the accent colour has no effect.");
 		} finally {
 			syncing = false;
 		}

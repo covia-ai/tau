@@ -55,11 +55,22 @@ public final class ClaimCheck {
 		for (SessionHistory.Item it : turn) {
 			if (it instanceof SessionHistory.Activity a) {
 				for (SessionHistory.Step s : a.steps()) {
+					// The turn ended waiting for the owner: its step says so, not a warning under the reply.
+					if (waitingForOwner(s)) return null;
 					if (s.tool() && !s.error() && !s.settledLater() && !VENUE_DELIVERIES.contains(s.title())) return null;
 				}
 			}
 		}
 		return act;
+	}
+
+	/**
+	 * Whether {@code s} stopped to wait for the owner's answer or approval in
+	 * the Inbox, which Tau's refusal says in its own opening words.
+	 */
+	public static boolean waitingForOwner(SessionHistory.Step s) {
+		if (!s.error() || s.detail() == null) return false;
+		return s.detail().contains(tau.WebGateway.WAITING_PREFIX) || s.detail().contains(tau.WebGateway.APPROVAL_PREFIX);
 	}
 
 	/** The first act {@code reply} claims to have done, in lower case, or null. */

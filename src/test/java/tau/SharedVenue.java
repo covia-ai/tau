@@ -53,6 +53,14 @@ import covia.venue.Config;
 public final class SharedVenue implements BeforeAllCallback, AfterAllCallback {
 
 	/** One venue for the whole run, rather than one per class. */
+	/**
+	 * The model every class sets the gods up with on the shared venue: the
+	 * venue's own test model, which completes any task it is given. The gods
+	 * are venue-wide, so a class that set them up with another would change them
+	 * under a class asserting their configuration at the same time.
+	 */
+	public static final String GOD_LLM = "v/test/ops/taskllm";
+
 	static final boolean ACROSS_RUN = !"false".equals(System.getProperty("tau.tests.sharedVenue"));
 
 	private static final Namespace NAMESPACE = Namespace.create(SharedVenue.class);

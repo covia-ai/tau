@@ -616,8 +616,15 @@ public final class OrbitPainter {
 			return size() > 6;
 		}
 	};
-	/** How many times a field has been drawn, for tests: it should not grow while nothing changes. */
-	static int fieldsDrawn;
+	/**
+	 * How many fields the calling thread has drawn, for tests: it should not grow while nothing changes. It counts
+	 * per thread so that a test counting its own frames is not thrown by other classes painting maps at the same time.
+	 */
+	private static final ThreadLocal<int[]> FIELDS_DRAWN = ThreadLocal.withInitial(() -> new int[1]);
+
+	static int fieldsDrawn() {
+		return FIELDS_DRAWN.get()[0];
+	}
 
 	private static void background(Graphics2D g, Rectangle2D b, OrbitLayout.Frame f, Style s) {
 		double scale = deviceScale(g);
@@ -643,7 +650,7 @@ public final class OrbitPainter {
 	}
 
 	private static BufferedImage drawField(FieldKey k, Style s, GraphicsConfiguration gc) {
-		fieldsDrawn++;
+		FIELDS_DRAWN.get()[0]++;
 		int pw = (int) Math.ceil(k.w() * k.scale()), ph = (int) Math.ceil(k.h() * k.scale());
 		BufferedImage img = (gc != null && !GraphicsEnvironment.isHeadless())
 			? gc.createCompatibleImage(pw, ph, Transparency.TRANSLUCENT)

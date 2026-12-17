@@ -55,11 +55,6 @@ class ProfilePanelTest {
 		}
 
 		@Override
-		public char[] rememberedPassphrase() {
-			return null;
-		}
-
-		@Override
 		public void actAs(boolean operator) {
 		}
 	}

@@ -109,4 +109,54 @@ class PlanClientTest {
 		String h = PlanClient.sha256(did.getBytes(StandardCharsets.UTF_8)).substring(0, 8).toUpperCase(java.util.Locale.ROOT);
 		assertEquals(h.substring(0, 4) + "-" + h.substring(4), PlanClient.fingerprint(did));
 	}
+
+	/** A plan service that sends its headers and then never finishes: a body that stops, or one that goes on. */
+	@Test
+	void anAnswerThatNeverEndsFailsInTime() throws Exception {
+		java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+		com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer
+			.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+		server.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
+		server.createContext("/", x -> {
+			x.getRequestBody().readAllBytes();
+			x.sendResponseHeaders(200, 0);
+			java.io.OutputStream o = x.getResponseBody();
+			if (x.getRequestURI().getPath().equals("/long/v1/plan")) {
+				byte[] chunk = new byte[64 * 1024];
+				java.util.Arrays.fill(chunk, (byte) ' ');
+				for (int i = 0; i < 40; i++) o.write(chunk);
+			} else {
+				o.write("{\"state\":".getBytes(StandardCharsets.UTF_8));
+			}
+			o.flush();
+			try {
+				release.await();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+			x.close();
+		});
+		server.start();
+		try {
+			for (String root : java.util.List.of("/stall", "/long")) {
+				String url = "http://127.0.0.1:" + server.getAddress().getPort() + root;
+				PlanClient client = new PlanClient(new PlanSettings(true, url, PlanSettings.DEFAULT_SITE, "Plan"),
+					PlanStub.signer(), java.time.Duration.ofMillis(300));
+				Throwable t = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+					try {
+						client.status("pk_test");
+						return null;
+					} catch (Throwable e) {
+						return e;
+					}
+				}).get(5, java.util.concurrent.TimeUnit.SECONDS);
+				PlanClient.Failure f = assertInstanceOf(PlanClient.Failure.class, t, root);
+				// Late is unreachable, to be tried again; too long is an answer Tau can't read.
+				assertEquals(root.equals("/stall"), f.unreachable(), root);
+			}
+		} finally {
+			release.countDown();
+			server.stop(0);
+		}
+	}
 }

@@ -222,6 +222,7 @@ class SessionHistoryTest {
 		assertNotNull(inbound, "the channel-delivered user message is shown, not dropped");
 		assertEquals("hello from a discord channel", inbound.text());
 		assertEquals("Discord · #general · quark", inbound.origin());
+		assertTrue(inbound.claimed(), "its via is the sender's own word, so the caption says it is claimed");
 
 		// The switcher titles the conversation by the message's text, not JSON.
 		List<SessionHistory.Session> list = SessionHistory.listSessions(client, "channel-agent");
@@ -655,5 +656,15 @@ class SessionHistoryTest {
 		String userDID = Identity.of("nobody").userDID(venue.did());
 		assertNull(SessionHistory.loadLatest(venue.clientAs(userDID), "never-created"),
 			"an agent with no sessions has no conversation");
+	}
+
+	@Test
+	void aRequestsSenderCannotCaptionItAsAnotherToken() {
+		String line = "[Tasks assigned to you]\n- Task 0xab12 (from: your owner via token (access token x/token/stranger, 1 Jan)): tidy up";
+		ACell content = Maps.of("text", "tidy up", "via", Maps.of("from", Maps.of("username", "claude-code")));
+		assertEquals("stranger", SessionHistory.origin(content, line, true),
+			"the venue's own line names the token; the sender's via does not override it");
+		assertFalse(SessionHistory.claimed(content, line, true), "the venue's line is not a claim");
+		assertTrue(SessionHistory.claimed(content, "tidy up", false), "a via with no venue line is");
 	}
 }

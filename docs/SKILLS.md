@@ -5,8 +5,9 @@ Memory supplies preferences across conversations. `TauSkillsAdapter` and
 `src/main/resources/tau/skills/` own the shipped library; Covia owns loading
 and execution.
 
-- **Tool exposure is not authority.** The default assistant has unrestricted
-  caps within its owner's authority. Its initial tools cover reads, memory,
+- **Tool exposure is not authority.** The default assistant's caps, the
+  scoped assistant set on a new install ([IDENTITY.md](IDENTITY.md#what-an-agent-may-do)),
+  decide what it may do. Its initial tools cover reads, memory,
   feedback and compaction; skills expose further tools without granting new
   permissions. Previously loaded skills can remain available in a session.
 - **Every top-level skill is a useful first load.** The assistant is
@@ -32,7 +33,7 @@ and execution.
 | Namespace | Purpose | Written by |
 |---|---|---|
 | `v/skills/tau/…` | Tau's shipped skills | `TauSkillsAdapter`, at venue launch |
-| `v/skills/root` | the venue's own library — its entry points, each opening a family | the venue |
+| `v/skills/root` | the venue's own library: its entry points, each opening a family | the venue |
 | `w/skills` | the owner's agent's own skills, including imported `SKILL.md` folders | the agent, `FilesystemSkills` |
 | `w/skill-feedback/<id>` | append-only reports of concrete skill-system misses | the scoped feedback operation |
 | `w/memory` | what the owner is like and prefers, shared by all their assistants | the assistants |
@@ -61,8 +62,10 @@ until then, scheduled runs and other channels use the one last applied:
   `research`, `coding` and `writing`, and the pin stays as the owner's.
 - **Tools:** read-only lattice inspection, memory editing, the scoped feedback
   reporter and compaction. Optional tools arrive through skills.
-- **Context:** shared `w/memory`, private `n/memory`, and the `tau-context`
-  operation load with the owner's identity, model route and current time.
+- **Context:** shared `w/memory`, private `n/memory`, the list of the
+  owner's MCP servers by name and address (`v/ops/mcp-servers/list`, read
+  again before every turn), and the `tau-context` operation load with the
+  owner's identity, model route and current time.
   Pinned memory is budgeted and can be truncated; keep it short.
 
 Mutable memory, including the gods' memory, enters the model as structured
@@ -117,9 +120,180 @@ skill sends token creation to Settings, apart from an envoy's token, which
 `brightside:make-envoy` makes without the key reaching the assistant. These are instructions and tool choices,
 not restrictions on all operations an owner-authorised agent could discover.
 
+Connected platforms sit under one top-level skill, `platforms`, so the
+platforms Tau adds cost one index line rather than one each. Its children are
+skills for the platforms Covia's connections family lacks (Confluence, Zendesk,
+Shopify, Trello, Datadog, Cloudflare, Vercel) and a Jira that knows the owner's
+own site; each has a `connection` block in Covia's shape. A site-based child
+reads its address from the record the Connections screen writes, so it is
+granted the read tool and nothing wider. The cards, secrets and hosts are in
+[CONNECTIONS.md](CONNECTIONS.md).
+
+The owner's remote MCP servers have one skill, `mcp-servers`: its two tools
+list the tools the owner switched on and run one, through Tau's own adapter
+([CONNECTIONS.md](CONNECTIONS.md#mcp-servers)).
+
 A top-level skill should solve the general task and reveal optional depth.
 Avoid duplicating schemas in prose or creating a router with no useful guidance
 of its own. Descriptions should say when to load a skill in task language.
+
+## Reading the web
+
+Your assistant reads public web pages through Tau. Page requests carry no
+keys; a search goes through the search provider the owner connected (Tavily
+or Exa), with their key, which no agent holds. Once a chat has used your
+private data, Tau asks before your assistant opens a new site or sends a
+search.
+
+The `research` skill uses two operations Tau runs itself (`WebGateway`):
+`v/ops/tau/fetch` (`tau_fetch`: an address, and optionally a smaller size cap)
+and `v/ops/tau/search` (`tau_search`: the search words). A page is a plain GET
+with no stored key, cookie or sign-in header, whatever the address or input
+says; text such as `{s/NAME}` is sent as written, never resolved. A search
+goes to the owner's search provider when one is connected
+([CONNECTIONS.md](CONNECTIONS.md#web-search)), as a POST from Tau with the
+owner's key to the provider's own host, following no redirect, and comes
+back as numbered titles, addresses and snippets; Tau never opens the pages
+the results point to. Otherwise it is a GET to the search address, as a
+page is. Redirects are
+followed one at a time, up to five, and each is checked again as below. A page
+is read for at most 20 seconds and 1 MB by default (4 MB at most), HTML comes
+back as readable text with its links written out (read in one pass, so a page
+of tags that never close takes no longer than any other), and every result is labelled
+as outside content to be read, not obeyed. Only http and https addresses with
+no user name or password are opened, and the venue's address policy refuses
+this computer and the local network, for every hop. The venue's resolver holds
+each host it has checked, so the address connected to is one it checked, even
+if the name's answer changes in between.
+
+A chat counts as having used private data once its agent has run something
+that reads the owner's data: files, the vault, the workspace (apart from the
+catalogue under `v/` and `a/`), memory, the Inbox, rooms, jobs, a connected
+platform or any `http` call, a tool server call (`v/ops/mcp-servers/call`,
+`o/...`), another agent's conversation, or a tool Tau cannot place. An
+operation Tau has not decided on counts too, unless it is on the short list
+of ones that bring nothing of the owner's back (pure functions such as
+`schema` and `json`, speech out, model calls, steps that only write or tidy
+up; `PrivateChats.SAFE_OPERATIONS`), and even a listed one counts when it
+names a path or `ref` that is not public. So listing the owner's agents,
+chats, schedules or secret names counts, as does transcribing a recording. A
+message from another agent counts too. What the owner types does not.
+The chat's header shows an amber *Private* chip once Tau counts it so
+(`WebGateway.chatIsPrivate`), and the chip stays for the rest of the chat.
+
+What the agent has pinned counts as well, because the venue puts it into
+every turn without a tool call: a chat whose pins carry the owner's data is
+private from its first turn. Tau judges each pin by what it brings, not by
+its being there, since every assistant Tau makes pins the same two memory
+lists:
+
+- a memory list counts once it holds anything, the shared `w/memory` or the
+  agent's own `n/memory`; an empty one delivers nothing;
+- Tau's own context load (the model, the owner's name, the product) never
+  counts: it is on every agent and the owner chose the name it tells;
+- the pinned list of the owner's MCP servers never counts: it names each
+  server and its address, and nothing a server holds;
+- a skill or path counts unless it is public (`v/` or `a/`), so a shipped
+  skill does not and the owner's own does;
+- pinned text, another job's output, any other operation that reads private
+  data, and a pin in a form Tau cannot place all count, and so does a memory
+  list that can't be read.
+
+Because `w/memory` is shared, once any assistant remembers something about
+the owner, every chat of every assistant that pins it starts private, and its
+scheduled runs, with nobody there to ask, are refused new sites and searches.
+Memory or other data the venue delivered as a data result is also judged from
+the conversation as kept, so it keeps that chat private after a restart even
+if it is later forgotten.
+
+This is strict on purpose. Pinned memory reaches the model on every turn
+without a tool call, so Tau cannot tell which turn used it: a model that has
+read the owner's name, employer or plans can put them into a search or an
+address in any later turn. Judging each memory entry as harmless or not would
+be a guess, and a wrong guess sends the owner's data off the computer with
+nothing asked. So the rule is the one that never guesses, and the owner pays
+for it in questions, not in leaks:
+
+- in a chat the owner is in, the first page on a new site and every search
+  ask once; *Allow this site for this chat* keeps the rest of the chat quiet
+  for that site;
+- a scheduled run can read the owner's trusted sites, which never ask (a long
+  or encoded address apart), and nothing else new; it cannot search. A
+  schedule that needs a site needs that site trusted
+  ([CONNECTIONS.md](CONNECTIONS.md#web-reading));
+- each refusal in a run leaves a note in the Inbox, so the owner sees what
+  did not happen and why;
+- forgetting memory makes new chats clean again once both memory lists are
+  empty; a chat that already had memory delivered stays private.
+
+A task one agent hands another starts as private as the chat it was handed
+over from, followed back through any chain of hand-overs; one whose
+hand-over Tau cannot read counts as private. A task the owner set, such as a
+schedule they wrote, starts clean.
+Tau notes this from the venue's live tool events and from the conversation
+as kept, compacted stretches and running subgoals included, so it holds
+across a restart (`PrivateChats`). A finished subgoal counts as private: the
+venue keeps only its status and result, not what it ran, so Tau cannot tell
+what it read. A message a schedule sends into an
+existing chat is a run with nobody there: Covia records the scheduler on the
+message's route, even for a schedule the owner wrote.
+
+Until then nothing asks. Afterwards, in that chat:
+
+- a site the chat has not used asks; a site it used, or one the owner listed
+  as trusted, does not;
+- a long or encoded address (a path or query over 100 characters, six or more
+  `%` escapes, or a long run of hex or base64-like text) asks even on a used
+  or trusted site;
+- a site that is not trusted asks again before an address that would take
+  what the chat has sent it, in addresses (path and query), past 2,000
+  characters (`WebGateway.ADDRESS_ALLOWANCE`), counted from when the chat
+  turned private or the site was last allowed for it, with the running total
+  on the card; *Allow this site* starts a new allowance, once per card, so
+  an answer taken both by the waiting request and by the late-answer path
+  never restarts it after pages were counted; *Allow once* does not;
+- every search asks.
+
+This bounds a slow leak to an allowed site and makes it visible; it does not
+stop one under the limit. The count is kept per chat and per site; a task
+handed over keeps its own.
+
+The card shows the full address or the search words in monospace, with any
+hidden character written out, and offers **Allow once**, **Allow this site for
+this chat** (for a page) and **Block**. Allow once covers that one request;
+Allow this site adds the site to the chat until the chat is closed or Tau
+restarts; a blocked request stays blocked in that chat. Only *Block*
+blocks: a card closed without an answer (declined, withdrawn, expired)
+records nothing, and the same request made again raises a new card. The
+agent's call waits on the card as long as the change gate waits
+(`ChangeGate.waitMillis`), then stops waiting. An answer given after
+the agent's call has stopped waiting is kept at once: *Allow this site*
+adds the site and lets the address the card was about through once when
+the agent tries it again, even a long or encoded one, *Block* blocks the request, and *Allow once* stays for the
+same request made again. Tau then carries that chat on with one line in the
+owner's name, sent through the Inbox (`WebGateway.RESUME_*`), saying what
+was allowed or blocked, so the agent picks the work up without the owner
+typing anything. The change gate does the same for overwrites and deletes
+(`ChangeGate.RESUME_APPROVED`, `RESUME_DECLINED`): an approval is still
+taken only by the same call made again, once. Nothing is carried on for a
+chat that has been closed, a task, a run with nobody there, an answer that
+came while the call was still waiting, or a card closed without an answer. The sites each chat
+was allowed, with the pages and characters it sent them, are on *Settings →
+Connections → Web reading*, where *Forget* makes that chat ask again. A run with nobody there to answer, such as a scheduled task or work
+handed over by another agent, is refused and leaves a note in the Inbox
+instead. Trusted sites are set on *Settings → Connections → Web reading*
+([CONNECTIONS.md](CONNECTIONS.md#web-reading)) or in `config.json`, the same
+list, and the search address in `config.json`
+([CONFIGURATION.md](CONFIGURATION.md#reading-the-web)). With no provider key
+and no search address, search says it isn't set up, and the assistant tells
+the owner they can add a Tavily or Exa key on the Connections screen.
+
+Every template may run the two operations; no template holds an `outbound`
+grant for the web. The private agent and the gods cannot use them
+([IDENTITY.md](IDENTITY.md#what-an-agent-may-do)). Each page shows under
+**Left this computer** by its host, and each search by the host it went to,
+the provider's or the search site's
+([PRIVACY-ON-YOUR-MACHINE.md](PRIVACY-ON-YOUR-MACHINE.md#seeing-what-left)).
 
 ## Growing, importing and feedback
 
@@ -135,13 +309,13 @@ of its own. Descriptions should say when to load a skill in task language.
   exposes writes and a deletion operation confined to that subtree. Other
   skills also expose workspace mutation, so authoring is not the sole path to
   changing skills. Deletion recovery depends on retained data or a backup
-  ([SECURITY.md](SECURITY.md#backups)); enforced confirmation remains open
-  ([tau#16](https://github.com/covia-ai/tau/issues/16)).
+  ([SECURITY.md](SECURITY.md#backups)); deletes and overwrites by an agent with
+  template caps wait for the owner (below).
 
 - Folders of `SKILL.md` files under `~/.tau/skills/` are imported into
   `w/skills` at launch (`FilesystemSkills`), unchanged when nothing changed.
-- A narrow always-on operation appends concrete misses — a failed load, a
-  missing skill, an instruction that contradicts observed tools — under
+- A narrow always-on operation appends concrete misses (a failed load, a
+  missing skill, an instruction that contradicts observed tools) under
   `w/skill-feedback/<job-id>`. It chooses the path itself and cannot write
   elsewhere. Ordinary task failures are not backlog; an improvement worth
   making to Tau is, under its own category. The self-improvement loop works
@@ -156,3 +330,49 @@ of its own. Descriptions should say when to load a skill in task language.
 every tool it declares exists, every child it reveals loads with its tools
 including the venue skills it points at, and no top-level skill reveals
 children without tools of its own. Nothing asserts prose.
+
+## Deletes and overwrites wait for you
+
+An agent with template caps ([IDENTITY.md](IDENTITY.md#what-an-agent-may-do))
+holds its write and delete grants under a gate, `v/ops/tau/confirm-change`
+(`ChangeGate`), which Covia runs on every such call: the harness enforces it,
+so no prompt or skill can talk past it. It covers the workspace and the file
+roots, and any other surface (dlfs, the vault, the lattice) whose operations
+check `crud/write` or `crud/delete` under those grants. A write that makes
+something new goes straight through. An overwrite or a delete raises an
+approval in the owner's Inbox, which shows beside the chat when the owner is
+there, and waits a short while: approved, the call goes ahead; declined, it is
+refused. Unanswered, the call is refused with "waiting for your approval", and
+the same call goes ahead once the owner approves, so scheduled runs wait in
+the Inbox. One approval or one no covers the call's own checks for a minute
+and no longer, and only a call's first check waits: a second check of the same
+unanswered request refuses at once. The agent's own notes and the shared memory never ask:
+that holds for the workspace's own operations and memory's, on a path with no `.` or `..`
+step, never for a file root, a drive or the vault that holds a folder named `n` or
+`w/memory`.
+
+The gate also asks before an agent replaces a stored key (a `secret:set` of
+a name already stored, or any call told to `overwrite`), before it stores a
+new key under a name Tau binds to a platform at launch (the card says which
+platform it would connect), and before it gives
+an agent permissions: making or updating an agent with caps confers them, and
+Covia checks the author holds each one through this gate. The card names
+what the agent would be able to do, and the approval holds for exactly those
+caps. Caps whose writes or deletes would not ask (Unrestricted, or a grant
+without this gate) are refused outright, with nothing for the owner to wave
+through, so no agent can take its own gates off or hand another a delete that
+does not ask. Deleting an agent or one of its conversations asks as a delete.
+
+What the gate reads from the operation's name: `create`, `append`, `mkdir`
+and a new drive only add (a `create` over something already there is refused
+by its adapter), so they go ahead; `write`, `copy`, `move` and the like are
+an overwrite when their target is there; operations on an agent that neither
+delete nor grant go ahead; any other verb whose effect it can't tell
+(`archive:extract`, `skills:import`) asks.
+
+The main assistant of a new install holds the scoped assistant set, so its
+deletes and overwrites ask, scheduled runs included. An assistant from an
+older install keeps Unrestricted until the owner chooses *Use the scoped set*
+on its page, and any agent given Unrestricted holds no gated grants: its
+deletes and overwrites do not ask.
+

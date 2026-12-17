@@ -139,6 +139,8 @@ public final class MainWindow extends JFrame {
 	private tau.ui.agents.AgentsScreen agentsScreen;
 	/** The agents as last reported, for the Agents roster. */
 	private List<tau.model.AgentRef> lastAgents = List.of();
+	/** A message from the check-before-you-send card, waiting for the chat to reach the private agent. */
+	private final tau.ui.chat.PrivateHandoff privateHandoff = new tau.ui.chat.PrivateHandoff();
 	/** Bumped by each refresh of the Agents roster, so only the latest one's token read lands. */
 	private long agentsVersion;
 	private String lastDefaultAgent;
@@ -159,6 +161,8 @@ public final class MainWindow extends JFrame {
 	private Identity identity;
 	/** What the venue last reported each provider serving, for the new-agent dialog. */
 	private Map<String, List<String>> servedModels = Map.of();
+	/** What Ollama has on this computer, as the venue last reported it: for the private template. */
+	private tau.model.PrivateAgent.Ollama ollama = tau.model.PrivateAgent.Ollama.UNKNOWN;
 	private String currentCard;
 
 	public MainWindow(Tau app) {
@@ -248,6 +252,23 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public boolean platformConnected(tau.connections.Platform p) {
+				return p.secretNames().stream().anyMatch(app.listSecretNames()::contains);
+			}
+
+			@Override
+			public tau.connections.PlatformTest.Result connectPasted(tau.connections.Platform p, String value) {
+				String problem = app.connectPlatform(p, Map.of(p.fields().get(0).id(), value));
+				if (problem != null) {
+					return new tau.connections.PlatformTest.Result(tau.connections.PlatformTest.Outcome.FAILED, null, problem,
+						null, null, null, null);
+				}
+				tau.connections.PlatformTest.Result r = app.testPlatform(p);
+				javax.swing.SwingUtilities.invokeLater(() -> settingsScreen.integrations().platforms().reload());
+				return r;
+			}
+
+			@Override
 			public String storeNewSecret(String name, String value) {
 				return app.storeNewSecret(name, value);
 			}
@@ -272,6 +293,37 @@ public final class MainWindow extends JFrame {
 			public void stopAgent(String agentId) {
 				app.stopAgent(agentId);
 			}
+
+			@Override
+			public void stopStep(String job, String label, Runnable notStopped) {
+				app.stopStep(job, label, notStopped);
+			}
+
+			@Override
+			public String privateAgentId() {
+				return tau.ui.chat.PrivateHandoff.choose(lastAgents, app::agentRecord, currentAgentId);
+			}
+
+			@Override
+			public void openAgentInfo() {
+				showAgentView(currentAgentId);
+			}
+
+			@Override
+			public boolean chatUsedPrivateData(String sessionId) {
+				String agent = currentAgentId;
+				return agent != null && app.chatIsPrivate(agent, sessionId);
+			}
+
+			@Override
+			public void openWebReading() {
+				showConnections(IntegrationsPanel.WEB_READING);
+			}
+
+			@Override
+			public void askPrivateAgent(String agentId, String text) {
+				privateHandoff.ask(agentId, text, currentAgentId, app::switchAgent, chatPanel::sendAsOwner);
+			}
 		});
 
 		// Agents pane (left) beside the sessions list — together the split's left
@@ -290,6 +342,12 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void onAgentInfo(String agentId) {
 				showAgentView(agentId);
+			}
+
+			@Override
+			public void onAgentPermissions(String agentId) {
+				showAgentView(agentId);
+				views.revealPermissions();
 			}
 
 			@Override
@@ -325,6 +383,16 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void saveInstructions(String agentId, String instructions) {
 				app.setAgentInstructions(agentId, instructions);
+			}
+
+			@Override
+			public void setUnrestricted(String agentId, boolean unrestricted) {
+				app.setAgentPermissions(agentId, unrestricted);
+			}
+
+			@Override
+			public void openConnections() {
+				MainWindow.this.openConnections();
 			}
 
 			@Override
@@ -463,6 +531,18 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void deleteBackups() {
+				int n = tau.Backups.list(app.config().home()).size();
+				if (n == 0) return;
+				if (Dialogs.confirmDanger(MainWindow.this, "Delete backups",
+						"Delete " + ((n == 1) ? "the backup" : "all " + n + " backups") + " in " + app.backupsDir() + "?\n"
+							+ "Each opens with the passphrase it was taken with, even after you set a new one."
+							+ " This can't be undone.")) {
+					tau.Backups.deleteAll(app.config().home());
+				}
+			}
+
+			@Override
 			public void removeKeptOriginals() {
 				StoreSpace.Report report = app.storeReport();
 				if (report == null || report.keptOriginals().isEmpty()) return;
@@ -597,16 +677,97 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public char[] rememberedPassphrase() {
-				return app.rememberedPassphrase();
-			}
-
-			@Override
 			public void actAs(boolean operator) {
 				app.actAs(operator);
 			}
 		});
-		IntegrationsPanel integrationsPanel = new IntegrationsPanel(new DiscordPanel.Host() {
+		IntegrationsPanel integrationsPanel = new IntegrationsPanel(new tau.ui.settings.ConnectionsPlatformsPanel.Host() {
+			@Override
+			public List<String> secretNames() {
+				return app.listSecretNames();
+			}
+
+			@Override
+			public tau.connections.Records.Record record(tau.connections.Platform p) {
+				return app.platformRecord(p);
+			}
+
+			@Override
+			public String connect(tau.connections.Platform p, Map<String, String> inputs) {
+				return app.connectPlatform(p, inputs);
+			}
+
+			@Override
+			public tau.connections.PlatformTest.Result test(tau.connections.Platform p) {
+				return app.testPlatform(p);
+			}
+
+			@Override
+			public boolean remove(tau.connections.Platform p) {
+				return app.removePlatform(p);
+			}
+
+			@Override
+			public void openTab(String tab) {
+				javax.swing.SwingUtilities.invokeLater(() -> showConnections(tab));
+			}
+
+			@Override
+			public boolean assistantUnrestricted() {
+				return app.assistantUnrestricted();
+			}
+
+			@Override
+			public boolean usable(tau.connections.Platform p) {
+				return app.platformBound(p);
+			}
+
+			@Override
+			public void useSaferPermissions() {
+				app.useSaferPermissions();
+			}
+		}, tau.ui.settings.ConnectionsMcpPanel.Host.of(app::mcpServers, app::connectionSignIn, app::assistantUnrestricted,
+			app::useSaferPermissions),
+		new tau.ui.settings.ConnectionsWebPanel.Host() {
+			@Override
+			public List<String> trustedSites() {
+				return app.trustedSites();
+			}
+
+			@Override
+			public String addTrusted(String site) {
+				return app.addTrustedSite(site);
+			}
+
+			@Override
+			public String removeTrusted(String site) {
+				return app.removeTrustedSite(site);
+			}
+
+			@Override
+			public String searchProvider() {
+				return app.webSearchProvider();
+			}
+
+			@Override
+			public List<tau.WebGateway.ChatSites> allowed() {
+				return app.sitesAllowedInChats();
+			}
+
+			@Override
+			public String forget(String chat) {
+				return app.forgetChatSites(chat);
+			}
+
+			@Override
+			public void openPlatforms(String provider) {
+				javax.swing.SwingUtilities.invokeLater(() -> {
+					showConnections(IntegrationsPanel.PLATFORMS);
+					settingsScreen.integrations().showPlatforms(provider == null ? "Web search" : provider);
+				});
+			}
+		},
+		new DiscordPanel.Host() {
 			@Override
 			public void saveDiscord(String token, List<String> allow) {
 				app.saveDiscord(token, allow);
@@ -635,6 +796,26 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void refreshMoltbookStatus() {
 				app.refreshMoltbookStatus();
+			}
+		}, new tau.ui.settings.ClaudeCodePanel.Host() {
+			@Override
+			public boolean claudeCodeAvailable() {
+				return app.claudeCodeAvailable();
+			}
+
+			@Override
+			public tau.ClaudeCode.Choices claudeCodeChoices() {
+				return app.claudeCodeChoices();
+			}
+
+			@Override
+			public void saveClaudeCodeChoices(tau.ClaudeCode.Choices choices) {
+				app.saveClaudeCodeChoices(choices);
+			}
+
+			@Override
+			public java.nio.file.Path claudeCodeFolder() {
+				return tau.ClaudeCode.checkoutDir(app.config().home());
 			}
 		});
 		SecretsPanel secretsPanel = new SecretsPanel(new SecretsPanel.Host() {
@@ -948,6 +1129,11 @@ public final class MainWindow extends JFrame {
 			public tau.ui.components.Reveal.Memory memory() {
 				return reveals();
 			}
+
+			@Override
+			public java.util.concurrent.CompletableFuture<List<tau.Departures.Step>> departures() {
+				return app.departures();
+			}
 		});
 		mainDeck.add(recordScreen, MAIN_RECORD);
 		roomsScreen = new tau.ui.rooms.RoomsScreen(new RoomsHost());
@@ -1029,6 +1215,7 @@ public final class MainWindow extends JFrame {
 		this.venue = venue;
 		this.identity = identity;
 		updateWho();
+		privateHandoff.drop();
 		chatPanel.restore(history);
 		chatPanel.setSession(session);
 		updateModelChip();
@@ -1049,12 +1236,15 @@ public final class MainWindow extends JFrame {
 		chatPanel.appendSystem(history.isEmpty() ? "New conversation with " + agentName + "."
 			: "Now chatting with " + agentName + ".");
 		show(CARD_CHAT);
+		// Asked of the private agent from another chat's check before you send: it goes now, here.
+		privateHandoff.bound(session.config().agentId(), chatPanel::sendAsOwner);
 	}
 
 	/** The name changed: rebind the chat to that user and their conversation. */
 	public void userChanged(ChatSession session, Identity identity, List<SessionHistory.Item> history) {
 		this.identity = identity;
 		updateWho();
+		privateHandoff.drop();
 		chatPanel.restore(history);
 		chatPanel.setSession(session);
 		chatPanel.appendSystem("Okay, I'll call you " + identity.name() + " from now on.");
@@ -1119,6 +1309,8 @@ public final class MainWindow extends JFrame {
 			if (a.id().equals(selectedId)) name = a.name();
 		}
 		chatPanel.setAgentName((name != null && !name.isBlank()) ? name : selectedId);
+		// The roster follows the lattice, so a model or permissions change shows here too.
+		updateModelChip();
 		// A strip drawn before these names arrived still shows ids: redraw it.
 		if (renamed) chatPanel.redrawOrbit();
 		if (java.util.Objects.equals(selectedId, currentAgentId)) views.agentChanged();
@@ -1247,6 +1439,9 @@ public final class MainWindow extends JFrame {
 		app.refreshMoltbookStatus(); // likewise, through showMoltbookStatus
 		app.refreshSchedule(); // answers through showSchedule, off the event thread
 		settingsScreen.secrets().refresh(app.listSecretNames());
+		settingsScreen.integrations().platforms().reload();
+		settingsScreen.integrations().mcp().reload();
+		settingsScreen.integrations().web().reload();
 		settingsScreen.vault().refresh(app.hasRememberedPassphrase());
 		settingsScreen.access().bind();
 		skillFeedbackPanel.bind();
@@ -1270,6 +1465,22 @@ public final class MainWindow extends JFrame {
 				javax.swing.SwingUtilities.updateComponentTreeUI(part);
 			}
 		}
+	}
+
+	/** Settings → Connections with tab {@code tab} in front (IntegrationsPanel's names). */
+	/**
+	 * Opens Settings → Connections → MCP servers on sign-in {@code id}, as the
+	 * Inbox notice for a lapsed sign-in asks: signing in again there, or the
+	 * Google setup when Tau no longer has the owner's client. Event thread.
+	 */
+	public void openMcpSignIn(String id) {
+		showConnections(IntegrationsPanel.MCP_SERVERS);
+		settingsScreen.integrations().mcp().signInAgain(id);
+	}
+
+	private void showConnections(String tab) {
+		settingsScreen.integrations().show(tab);
+		showSettings(SettingsScreen.Tab.INTEGRATIONS);
 	}
 
 	private void showSettings(SettingsScreen.Tab tab) {
@@ -1306,17 +1517,58 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public boolean includedInUse() {
+				// The open chat's agent: another agent runs on its own model, read from its record.
+				convex.core.data.ACell agent = app.openAgentConfig();
+				return agent == null ? tau.plan.IncludedModels.isIncluded(app.currentModelOp())
+					: tau.plan.IncludedModels.onPlan(agent);
+			}
+
+			@Override
+			public void shown() {
+				tau.plan.PlanNotices n = app.planNotices();
+				if (n != null) n.shownInChat();
+			}
+
+			@Override
+			public void onRefreshed(Runnable r) {
+				java.util.concurrent.atomic.AtomicBoolean ran = new java.util.concurrent.atomic.AtomicBoolean();
+				Runnable[] once = new Runnable[1];
+				once[0] = () -> {
+					if (ran.compareAndSet(false, true)) {
+						state.removeListener(once[0]);
+						r.run();
+					}
+				};
+				state.addListener(once[0]);
+			}
+
+			@Override
+			public java.util.concurrent.CompletionStage<Boolean> raiseToday() {
+				return java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+					try {
+						state.setDailyLimit(100);
+						return true;
+					} catch (Exception e) {
+						log.info("Raising today's limit failed: {}", e.getMessage());
+						return false;
+					}
+				});
+			}
+
+			@Override
 			public void act(tau.plan.PlanRefusal.Action action) {
 				switch (action) {
 					case OWN_KEY, CHOOSE_MODEL -> showModelSettings();
 					case SEE_PLAN -> tau.ui.components.Links.open(state.settings().appLink("plan"));
-					case LINK_AGAIN -> showPlanSettings();
+					case LINK_AGAIN, GET_PLAN -> showPlanSettings();
 					case RAISE_TODAY -> planCall(() -> state.setDailyLimit(100));
 					case MANAGE_BILLING -> planCall(() -> {
 						try {
 							tau.ui.components.Links.open(state.billingUrl());
 						} catch (tau.plan.PlanClient.Failure f) {
-							tau.ui.components.Links.open(state.settings().appLink("account"));
+							// The site's account page sends the owner back here for billing: say it, never loop.
+							javax.swing.SwingUtilities.invokeLater(() -> chatPanel.appendSystem(tau.ui.settings.PlanPanel.BILLING_FAILED));
 						}
 					});
 				}
@@ -1328,16 +1580,23 @@ public final class MainWindow extends JFrame {
 	/** The picker's included entry from the plan as it stands: its models, or the free row. No call is made for it. */
 	private void offerIncluded(tau.plan.PlanState state) {
 		tau.plan.PlanStatus s = state.status();
-		java.util.List<tau.model.Providers.Model> models = new java.util.ArrayList<>();
 		if (s != null) tau.plan.IncludedModels.remember(s.models());
-		if (state.includedUsable()) {
+		java.util.List<tau.model.Providers.Model> models = includedModels(state);
+		String free = models.isEmpty()
+			? "Frontier models are included with " + state.settings().name() + ". See Plan" : null;
+		settingsScreen.model().offerIncluded(models, free, () -> showSettings(SettingsScreen.Tab.PLAN));
+	}
+
+	/** The plan's included models as the pickers list them, while the plan is linked and working; else none. */
+	private static java.util.List<tau.model.Providers.Model> includedModels(tau.plan.PlanState state) {
+		java.util.List<tau.model.Providers.Model> models = new java.util.ArrayList<>();
+		tau.plan.PlanStatus s = state.status();
+		if (state.includedUsable() && s != null) {
 			for (tau.plan.PlanStatus.IncludedModel m : s.models()) {
 				models.add(new tau.model.Providers.Model(m.id(), m.label() + (m.maker() == null ? "" : " · " + m.maker())));
 			}
 		}
-		String free = models.isEmpty()
-			? "Frontier models are included with " + state.settings().name() + ". See Plan" : null;
-		settingsScreen.model().offerIncluded(models, free, () -> showSettings(SettingsScreen.Tab.PLAN));
+		return models;
 	}
 
 	private interface PlanCall {
@@ -1375,7 +1634,12 @@ public final class MainWindow extends JFrame {
 		showSettings(SettingsScreen.Tab.PROFILE);
 	}
 
-	/** The owner's Discord bot as the venue reports it (null: none), with an optional note for Settings → Integrations. */
+	/** What Ollama has on this computer, as the venue reports it, for the new-agent dialog's private template. */
+	public void showOllama(tau.model.PrivateAgent.Ollama now) {
+		ollama = (now != null) ? now : tau.model.PrivateAgent.Ollama.UNKNOWN;
+	}
+
+	/** The owner's Discord bot as the venue reports it (null: none), with an optional note for Settings → Connections. */
 	/** The models the venue reports each provider serving right now, by provider id, for the model pickers. */
 	public void showServedModels(Map<String, List<String>> served) {
 		servedModels = served;
@@ -1391,7 +1655,7 @@ public final class MainWindow extends JFrame {
 		settingsScreen.schedule().show(events, error);
 	}
 
-	/** The owner's Moltbook account as Tau reads it (null: none), with an optional note for Settings → Integrations. */
+	/** The owner's Moltbook account as Tau reads it (null: none), with an optional note for Settings → Connections. */
 	public void showMoltbookStatus(tau.Moltbook.Account account, String note) {
 		settingsScreen.integrations().moltbook().showStatus(account, note);
 	}
@@ -1409,12 +1673,25 @@ public final class MainWindow extends JFrame {
 	 */
 	public void showAgentInfo(String agentId, int version, tau.AgentInfo.Summary info,
 			tau.chat.AgentActivity.Call call, boolean editable) {
-		views.showAgent(agentId, version, info, call, editable);
+		showAgentInfo(agentId, version, info, call, editable, List.of());
 	}
 
-	/** The agent on screen changed: its Agent tab is read again. */
+	/** As above; {@code blockers}: what is connected, so Unrestricted isn't offered (empty when nothing is). */
+	public void showAgentInfo(String agentId, int version, tau.AgentInfo.Summary info,
+			tau.chat.AgentActivity.Call call, boolean editable, List<String> blockers) {
+		views.showAgent(agentId, version, info, call, editable, blockers);
+	}
+
+	/** Settings → Connections, on its Platforms tab: where what stops Unrestricted is disconnected. */
+	public void openConnections() {
+		showConnections(tau.ui.settings.IntegrationsPanel.PLATFORMS);
+	}
+
+	/** The agent on screen changed: its Agent tab, and the Connections tabs that show its permissions, are read again. */
 	public void agentChanged() {
 		views.agentChanged();
+		settingsScreen.integrations().platforms().reload();
+		settingsScreen.integrations().mcp().reload();
 	}
 
 	/** Replace the Skills screen's tree: {@code agentName}'s skillsets (the roots, in search order) over what they reach. */
@@ -1523,6 +1800,7 @@ public final class MainWindow extends JFrame {
 		if (CARD_WELCOME.equals(currentCard)) {
 			welcomePanel.setError("Sorry, " + APP_NAME + " couldn't start up.");
 		}
+		privateHandoff.drop();
 		chatPanel.appendError(message);
 	}
 
@@ -1607,16 +1885,31 @@ public final class MainWindow extends JFrame {
 
 	/** The composer's model chip follows the model the chat runs on. */
 	public void updateModelChip() {
-		String op = app.currentModelOp();
+		// Another agent runs on its own model, read from its record, and a private one says so.
+		convex.core.data.ACell agent = app.openAgentConfig();
+		String own = (agent == null) ? null : tau.model.Providers.fromRoute(
+			str(convex.core.lang.RT.getIn(agent, "llmOperation")), str(convex.core.lang.RT.getIn(agent, "model")));
+		String op = (own != null) ? own : app.currentModelOp();
 		chatPanel.setModel(tau.model.Providers.label(op), tau.model.Providers.marker(op),
 			() -> showSettings(SettingsScreen.Tab.MODEL));
+		chatPanel.setStaysOnComputer(tau.model.PrivateAgent.state(agent) == tau.model.PrivateAgent.State.PRIVATE);
+	}
+
+	private static String str(convex.core.data.ACell c) {
+		convex.core.data.AString s = convex.core.lang.RT.ensureString(c);
+		return (s == null) ? null : s.toString();
 	}
 
 	/** The New agent dialog: from the Agents list's + Agent, File → New agent, and the palette. */
 	private void newAgent() {
-		NewAgentPanel.Options options = NewAgentPanel.showDialog(this, app.currentModelOp(), servedModels);
+		tau.plan.PlanState plan = app.planState();
+		NewAgentPanel.Options options = NewAgentPanel.showDialog(this, app.currentModelOp(), servedModels, ollama,
+			app::checkOllama, app.unrestrictedBlockers(), this::openConnections,
+			plan == null ? java.util.List.of() : includedModels(plan));
 		if (options != null) {
-			app.createAgent(options.name(), options.modelOp(), options.systemPrompt(), options.template().skill());
+			// Should Unrestricted be refused after all, the scoped set is offered in its place.
+			app.createAgent(options.name(), options.modelOp(), options.systemPrompt(), options.template().skill(),
+				options.caps(), options.isPrivate(), tau.model.AgentPermissions.caps(options.template(), false));
 		}
 	}
 
@@ -1975,6 +2268,10 @@ public final class MainWindow extends JFrame {
 		}
 
 		@Override public void info(tau.ui.agents.AgentsScreen.Row agent) { showAgentView(agent.id()); }
+		@Override public void permissions(tau.ui.agents.AgentsScreen.Row agent) {
+			showAgentView(agent.id());
+			views.revealPermissions();
+		}
 		@Override public void delete(tau.ui.agents.AgentsScreen.Row agent) { app.deleteAgent(agent.id()); }
 		@Override public void createHere() { newAgent(); }
 
@@ -2351,6 +2648,7 @@ public final class MainWindow extends JFrame {
 				return List.of("Couldn't read the adapters: " + tau.ui.Problems.describe(e).what());
 			}
 		}
+		@Override public List<String> storedTokens() { return app.storedTokens(); }
 		@Override public java.nio.file.Path configFile() { return app.configFile(); }
 		@Override public java.nio.file.Path logFile() { return app.config().home().resolve("logs").resolve("tau.log"); }
 		@Override public tau.Diagnostics.Posture posture() {
@@ -2548,6 +2846,35 @@ public final class MainWindow extends JFrame {
 				default -> destination;
 			};
 			showSettings(t);
+		}
+
+		@Override
+		public void connections(String tab) {
+			showConnections(tab);
+		}
+
+		@Override
+		public void connectPlatform(String id) {
+			showConnections(IntegrationsPanel.PLATFORMS);
+			settingsScreen.integrations().platforms().openConnect(id);
+		}
+
+		@Override
+		public void testConnections() {
+			showConnections(IntegrationsPanel.PLATFORMS);
+			settingsScreen.integrations().platforms().testAll();
+		}
+
+		@Override
+		public void addMcpServer() {
+			showConnections(IntegrationsPanel.MCP_SERVERS);
+			javax.swing.SwingUtilities.invokeLater(() -> settingsScreen.integrations().mcp().openAdd());
+		}
+
+		@Override
+		public void testMcpServers() {
+			showConnections(IntegrationsPanel.MCP_SERVERS);
+			settingsScreen.integrations().mcp().testAll();
 		}
 
 		@Override public void newChat() { showNewChat(); }

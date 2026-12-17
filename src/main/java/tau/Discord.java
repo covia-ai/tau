@@ -25,7 +25,7 @@ import covia.grid.Venue;
  * asked to create, re-arming it at every launch. Tau adds only what a
  * desktop owner needs: the token lives in the owner's encrypted secret store on
  * the venue (as {@code DISCORD_BOT_TOKEN}, referenced by the bot record as
- * {@code s/DISCORD_BOT_TOKEN}), and Settings → Integrations creates, shows and
+ * {@code s/DISCORD_BOT_TOKEN}), and Settings → Connections creates, shows and
  * removes the bot through the adapter's own operations. Nothing is written to
  * {@code config.json}.
  *

@@ -16,7 +16,7 @@ public final class BuildInfo {
 
 	private BuildInfo() {}
 
-	/** Tau's version, for example {@code 0.1.0-SNAPSHOT}. */
+	/** Tau's version, for example {@code 1.0.0-SNAPSHOT}. */
 	public static String version() {
 		return value("version");
 	}

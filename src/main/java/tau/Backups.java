@@ -32,7 +32,7 @@ public final class Backups {
 
 	/** What a snapshot copies from the data folder, besides the store, when present. */
 	static final List<String> FILES = List.of("identity.enc", "vault.salt", "config.json", "prefs.properties",
-		"file-roots.json");
+		"file-roots.json", "trusted-sites.json");
 
 	/** What a snapshot never copies: plaintext secrets and transient key staging. */
 	public static final Set<String> NEVER = Set.of("unlock.passphrase", "tool-token.json", "operator-token.json",
@@ -65,16 +65,31 @@ public final class Backups {
 		Path to = dir(home).resolve(name);
 		for (int i = 2; Files.exists(to); i++) to = dir(home).resolve(name + "-" + i);
 		Files.createDirectories(to);
-		if (store != null && Files.isRegularFile(store)) {
-			Files.copy(store, to.resolve(store.getFileName()), StandardCopyOption.REPLACE_EXISTING);
-		}
+		ownerOnly(dir(home), "rwx------");
+		ownerOnly(to, "rwx------");
+		if (store != null && Files.isRegularFile(store)) copy(store, to.resolve(store.getFileName()));
 		for (String f : FILES) {
 			Path from = home.resolve(f);
-			if (Files.isRegularFile(from)) Files.copy(from, to.resolve(f), StandardCopyOption.REPLACE_EXISTING);
+			if (Files.isRegularFile(from)) copy(from, to.resolve(f));
 		}
 		prune(home);
 		log.info("Backed up the data store to {}", to);
 		return to;
+	}
+
+	/** Copies {@code from} to {@code to}, readable by the owner alone whatever the original's mode. */
+	private static void copy(Path from, Path to) throws IOException {
+		Files.copy(from, to, StandardCopyOption.REPLACE_EXISTING);
+		ownerOnly(to, "rw-------");
+	}
+
+	/** Sets owner-only permissions where the filesystem has POSIX ones; elsewhere the user's own ACL applies. */
+	private static void ownerOnly(Path p, String perms) throws IOException {
+		try {
+			Files.setPosixFilePermissions(p, java.nio.file.attribute.PosixFilePermissions.fromString(perms));
+		} catch (UnsupportedOperationException notPosix) {
+			// Windows/NTFS: no POSIX permissions; the folder inherits the user's ACL.
+		}
 	}
 
 	/** The snapshots there are, newest first. */
@@ -91,15 +106,34 @@ public final class Backups {
 		return out;
 	}
 
+	/**
+	 * Deletes every snapshot, as the owner may want after recovery sets a new
+	 * passphrase: each snapshot's identity.enc still opens with the
+	 * passphrase it was taken with.
+	 *
+	 * @return how many were deleted
+	 */
+	public static int deleteAll(Path home) {
+		int n = 0;
+		for (Path p : list(home)) if (remove(p)) n++;
+		log.info("Deleted {} backup(s)", n);
+		return n;
+	}
+
 	/** Keeps the newest {@value #KEEP} snapshots. */
 	static void prune(Path home) {
 		List<Path> all = list(home);
-		for (Path old : all.subList(Math.min(KEEP, all.size()), all.size())) {
-			try (var walk = Files.walk(old)) {
-				for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
-			} catch (IOException e) {
-				log.warn("Could not remove the old backup {}: {}", old.getFileName(), e.toString());
-			}
+		for (Path old : all.subList(Math.min(KEEP, all.size()), all.size())) remove(old);
+	}
+
+	/** Removes one snapshot folder; false when it could not be. */
+	private static boolean remove(Path snapshot) {
+		try (var walk = Files.walk(snapshot)) {
+			for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
+			return true;
+		} catch (IOException e) {
+			log.warn("Could not remove the backup {}: {}", snapshot.getFileName(), e.toString());
+			return false;
 		}
 	}
 

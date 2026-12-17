@@ -17,11 +17,14 @@
 
 Tau (τ, two times π) is a desktop personal agent built on Covia. It runs a
 venue on your computer and keeps conversations, memory and skills in a local
-encrypted store. It is an early preview, in daily use by its author.
+encrypted store. It is an early preview, in daily use by the people building
+it: things will change until the first release.
 
 Model providers receive the context sent to them; tools and integrations can
 send data to other services. Tau has no telemetry. Local storage does not mean
-all processing is local: see [security and its limits](docs/SECURITY.md).
+all processing is local: see [security and its limits](docs/SECURITY.md) and
+[privacy on your machine](docs/PRIVACY-ON-YOUR-MACHINE.md), which covers private
+agents and seeing in the Record what left this computer.
 
 <div align="center">
 <img src="docs/images/screenshot.png" alt="Tau stellar map" width="820">
@@ -33,24 +36,41 @@ all processing is local: see [security and its limits](docs/SECURITY.md).
   per-agent memory across sessions.
 - Loads skills for a task and can write its own. Imports `SKILL.md` folders
   from `~/.tau/skills/` at launch.
-- Offers voice typing, reading aloud, Discord and Claude Code integration.
-- Brings requests for decisions to an Inbox. Four specialist agents handle
-  administration, security reports, treasury requests and repairs
-  ([the gods](docs/GODS.md)).
+- Offers voice typing, reading aloud, and connections to the tools you use
+  (GitHub, Slack, Linear, Notion, Jira and more), Discord and Claude Code.
+- Brings requests for decisions to an Inbox. Five specialist agents handle
+  administration, security reports, treasury requests, repairs and remote
+  agents' envoys ([the gods](docs/GODS.md)).
+- Connects the platforms you already use (GitHub, Linear, Jira, Notion, Slack
+  and more) and remote MCP servers. Every stored key and signed-in account is
+  bound to its own platform's addresses, so it can't be sent anywhere else,
+  and an MCP server's tools that make changes stay off until you switch them
+  on ([CONNECTIONS.md](docs/CONNECTIONS.md)).
+- Gives Claude Code, Codex and Cursor their own scoped, expiring access under
+  *Settings → Access*, with the narrowest choice first
+  ([CONFIGURATION.md](docs/CONFIGURATION.md)).
+- Shows in the Record every call that left this computer, to a model, a
+  platform or an MCP server, by name and host
+  ([PRIVACY-ON-YOUR-MACHINE.md](docs/PRIVACY-ON-YOUR-MACHINE.md)).
+- Shows a tool call that runs for more than ten seconds on its own row, with
+  its own time ([CONFIGURATION.md](docs/CONFIGURATION.md)).
 - Exposes HTTP and MCP interfaces, authenticated and bound to loopback by
   default, for other tools on your computer. A2A is not configured in Tau
   yet.
 
-For coding agents and the people who run them: the user documentation is at
-<https://docs.covia.ai/tau>, with an index for language models at
-<https://docs.covia.ai/tau/llms.txt> and every page in one file at
-<https://docs.covia.ai/tau/llms-full.txt>. To connect a coding agent, give it a
-named token from *Settings → Access* with the narrowest preset that does the
-job.
+For coding agents and the people who run them: the design documents are in
+[`docs/`](docs/), and [AGENTS.md](AGENTS.md#where-the-detail-lives) maps every
+one. The user documentation will be published at docs.covia.ai/tau with the
+first release. To connect a coding agent, choose
+*Connect a tool…* under *Settings → Access* and pick the narrowest access that
+does the job. To give your assistant the tools you already use (platforms,
+remote MCP servers and a web search key), open *Settings → Connections*
+([CONNECTIONS.md](docs/CONNECTIONS.md)).
 
 Skills organise tools and instructions; they are not permission boundaries.
-The default assistant has broad authority within your user namespace.
-Specialist agents have narrower capabilities, with the limits described in
+A new install's assistant holds a scoped set of permissions: overwrites,
+deletes and giving an agent permissions ask you first in the Inbox
+([IDENTITY.md](docs/IDENTITY.md#what-an-agent-may-do)). Specialist agents have narrower capabilities, with the limits described in
 [GODS.md](docs/GODS.md).
 
 ## Where this is going
@@ -58,14 +78,13 @@ Specialist agents have narrower capabilities, with the limits described in
 Federation, skill sharing and delegated payments are proposals, not finished
 features ([NETWORK.md](docs/NETWORK.md)). The Peers view has a live home node
 and sample remote nodes. Other planned work includes signed installer releases,
-Telegram setup in the app, richer messages and an offline model default.
+an update check, a receipt for each job that you can verify, Telegram setup in
+the app, richer messages and an offline model default.
 Ideas and disagreement are welcome in issues.
 
 ## Try it
 
-You need **Java 25+** and **Maven 3.9+**. When `covia.version` in `pom.xml` is
-a SNAPSHOT, install Covia first, as *Building against a local Covia checkout*
-below describes.
+You need **Java 25+** and **Maven 3.9+**.
 
 ```bash
 git clone https://github.com/covia-ai/tau.git
@@ -90,6 +109,10 @@ end, with echoed replies.
 conversation or an agent for what you can do with it; everything else is under
 **Settings**.
 
+A build from source shows the τ glyph wherever Tau's character would appear.
+Release installers carry the character, and *Settings → Theme → Add character
+pack…* adds one to any copy ([CHARACTER.md](docs/CHARACTER.md)).
+
 ### Installers
 
 CI builds native installers with their own Java runtime, so no separate Java
@@ -99,7 +122,9 @@ arm64 where the platform has both. Each run of the *Installers* workflow
 installs every one the way a person would, runs the installed app's
 [self-test](docs/LAUNCH.md#self-test) twice, uninstalls it and checks the data
 folder was left alone, then attaches the installers as artefacts with SHA-256
-checksums.
+checksums. A `v*` tag also gathers them, with the jar and one
+`SHA256SUMS.txt`, into a draft GitHub release that a maintainer publishes
+([ARCHITECTURE.md](docs/ARCHITECTURE.md#packaging)).
 
 | Platform | Architectures | Built and tested on |
 |---|---|---|
@@ -109,9 +134,10 @@ checksums.
 
 Tau is a desktop app: phones and tablets (iOS, iPadOS, Android) are not a
 target, and there is no mobile build.
-They are unsigned until signing credentials are configured, so macOS and
+The installers are unsigned until signing credentials are configured, so macOS and
 Windows warn on first launch. Installing, upgrading or uninstalling never
-touches `~/.tau`.
+touches `~/.tau`. Tau doesn't check for updates yet: watch the repository's
+releases for a new version.
 
 To build the installer for your own platform after `mvn package`:
 
@@ -150,13 +176,15 @@ desktop application. Skills are stored as data; the tools they expose may
 execute code or act on external services. Configuration is a JSON5 file with
 defaults for every key.
 
-- [docs/DESIGN.md](docs/DESIGN.md) — the product principles
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — the shape and the decisions behind it
-- [docs/SKILLS.md](docs/SKILLS.md) — how the assistant gets its abilities
-- [docs/GODS.md](docs/GODS.md) — the team of super-user agents
-- [docs/SECURITY.md](docs/SECURITY.md) — keys, recovery and what is encrypted
-- [docs/CONFIGURATION.md](docs/CONFIGURATION.md) — every file and setting, and reaching your agent from other tools
-- [docs/NETWORK.md](docs/NETWORK.md) — where this is going
+- [docs/DESIGN.md](docs/DESIGN.md): the product principles
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the shape and the decisions behind it
+- [docs/SKILLS.md](docs/SKILLS.md): how the assistant gets its abilities
+- [docs/GODS.md](docs/GODS.md): the team of super-user agents
+- [docs/SECURITY.md](docs/SECURITY.md): keys, recovery and what is encrypted
+- [docs/PRIVACY-ON-YOUR-MACHINE.md](docs/PRIVACY-ON-YOUR-MACHINE.md): what stays here, what leaves, private agents
+- [docs/CONFIGURATION.md](docs/CONFIGURATION.md): every file and setting, and reaching your agent from other tools
+- [docs/NETWORK.md](docs/NETWORK.md): where this is going
+- [AGENTS.md](AGENTS.md#where-the-detail-lives): the map of every doc
 
 ## Data and model choices
 
@@ -179,8 +207,11 @@ mvn package   # → target/tau.jar
 mvn verify    # also the process- and store-level integration tests
 ```
 
-CI builds and tests every push on Linux, runs the jar's self-test and scans
-the whole history for committed secrets (`.github/workflows/ci.yml`). Images
+CI runs one job on Linux for every push: it checks the images, the docs map
+and links (`scripts/check-docs.sh`) and the release script
+(`packaging/release-test.sh`), scans the whole history for committed secrets,
+then builds and tests with `mvn package` and runs the jar's self-test
+(`.github/workflows/ci.yml`). Images
 other than the app icon, the Lucide icons and the documentation screenshots
 fail CI until they are added to `packaging/allowed-images.txt`. A release or
 QA build, started by a version tag or by running the workflows by hand, also
@@ -191,12 +222,12 @@ known vulnerabilities (`.github/workflows/platforms.yml`) and builds the
 installers.
 
 Branch from `develop` and PR into it. [AGENTS.md](AGENTS.md) is the short
-guide for anyone — human or AI — working here; read it and
+guide for anyone, human or AI, working here; read it and
 [docs/DESIGN.md](docs/DESIGN.md) before a first PR. The `docs/` folder explains
 *why* things are the way they are.
 
 ## Licence
 
-Eclipse Public License 2.0 — see [LICENSE](LICENSE).
+Eclipse Public License 2.0: see [LICENSE](LICENSE).
 
-Built on the [Covia Grid](https://covia.ai) and [Convex](https://convex.world).
+Built on the [Covia Grid](https://covia.ai).

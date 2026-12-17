@@ -65,6 +65,11 @@ public final class ConnectTool {
 	 */
 	public static final TokenPreset DEFAULT_PRESET = TokenPreset.READ_ONLY;
 
+	/** The time for the venue's whole answer to the connection test, headers and body. */
+	static final Duration ANSWER_TIMEOUT = Duration.ofSeconds(10);
+	/** The most of the venue's answer the test reads: a long tool list fits many times over. */
+	static final int MAX_ANSWER = 8 << 20;
+
 	private ConnectTool() {
 	}
 
@@ -163,13 +168,20 @@ public final class ConnectTool {
 	 * once more on a fresh connection, and what that answers decides.
 	 */
 	public static Test test(String mcpUrl, String key) {
+		return test(mcpUrl, key, ANSWER_TIMEOUT);
+	}
+
+	/** {@link #test(String, String)} with a time for each whole answer other than {@link #ANSWER_TIMEOUT}: for tests. */
+	static Test test(String mcpUrl, String key, Duration within) {
 		try {
 			try {
-				return once(mcpUrl, key);
+				return once(mcpUrl, key, within);
 			} catch (java.io.IOException dropped) {
 				if (refused(dropped)) return new Test(Outcome.NOT_RUNNING, 0);
+				// An answer that started and didn't end in time was not dropped: asking again would only wait again.
+				if (dropped instanceof java.net.http.HttpTimeoutException) return new Test(Outcome.FAILED, 0);
 				// Accepted, then dropped: once more, on a connection of its own.
-				return once(mcpUrl, key);
+				return once(mcpUrl, key, within);
 			}
 		} catch (java.io.IOException e) {
 			return new Test(refused(e) ? Outcome.NOT_RUNNING : Outcome.FAILED, 0);
@@ -193,18 +205,19 @@ public final class ConnectTool {
 	}
 
 	/** One request on a client of its own, so no connection is reused from an earlier one. */
-	private static Test once(String mcpUrl, String key) throws java.io.IOException, InterruptedException {
+	private static Test once(String mcpUrl, String key, Duration within) throws java.io.IOException, InterruptedException {
 		try (HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build()) {
-			HttpRequest request = HttpRequest.newBuilder(URI.create(mcpUrl)).timeout(Duration.ofSeconds(10))
+			HttpRequest request = HttpRequest.newBuilder(URI.create(mcpUrl)).timeout(within)
 				.header("Content-Type", "application/json").header("Accept", "application/json, text/event-stream")
 				.header("Authorization", "Bearer " + key)
 				.POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
 				.build();
-			HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+			// The whole answer within the time, and no more of it than the test reads (one byte over says too much).
+			HttpResponse<byte[]> response = tau.connections.WholeAnswer.send(http, request, MAX_ANSWER + 1, within);
 			int status = response.statusCode();
 			if (status == 401 || status == 403) return new Test(Outcome.KEY_REFUSED, 0);
-			if (status != 200) return new Test(Outcome.FAILED, 0);
-			String body = response.body();
+			if (status != 200 || response.body().length > MAX_ANSWER) return new Test(Outcome.FAILED, 0);
+			String body = new String(response.body(), java.nio.charset.StandardCharsets.UTF_8);
 			int start = body.indexOf('{');
 			if (start < 0) return new Test(Outcome.FAILED, 0);
 			// A streamed reply carries the JSON on its data line.

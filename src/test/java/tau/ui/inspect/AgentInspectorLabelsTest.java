@@ -1,6 +1,7 @@
 package tau.ui.inspect;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -18,8 +19,8 @@ class AgentInspectorLabelsTest {
 	@Test
 	void theAgentsDetailsCallItsIdentifierAgentId() throws Exception {
 		AgentInfo.Summary a = new AgentInfo.Summary("scout", "scout", "did:key:zScout", "did:key:zMe", "Sam", true, "SLEEPING",
-			null, 0, 0, null, null, null, true, List.of(), List.of(), List.of(), List.of(), List.of(), 0, 0, "{}");
-		Readout d = AgentInspector.document(a, s -> {
+			null, 0, 0, null, null, null, true, List.of(), List.of(), List.of(), List.of(), List.of(), 0, 0, "{}", List.of());
+		Readout d = AgentInspector.detailsDocument(a, s -> {
 		});
 		java.lang.reflect.Method render = Readout.class.getDeclaredMethod("render");
 		render.setAccessible(true);
@@ -27,5 +28,83 @@ class AgentInspectorLabelsTest {
 		String text = d.getDocument().getText(0, d.getDocument().getLength());
 		assertTrue(text.contains("Agent ID"), text);
 		assertFalse(text.contains("Agent DID"), text);
+	}
+
+	@Test
+	void thePagePrivacyLineFollowsTheState() {
+		org.junit.jupiter.api.Assertions.assertNull(AgentInspector.privacyLine(tau.model.PrivateAgent.State.NOT_PRIVATE));
+		String now = AgentInspector.privacyLine(tau.model.PrivateAgent.State.PRIVATE);
+		String gone = AgentInspector.privacyLine(tau.model.PrivateAgent.State.NO_LONGER_PRIVATE);
+		org.junit.jupiter.api.Assertions.assertNotNull(now);
+		org.junit.jupiter.api.Assertions.assertNotNull(gone);
+		org.junit.jupiter.api.Assertions.assertNotEquals(now, gone);
+	}
+
+	private static String rendered(Readout d) throws Exception {
+		java.lang.reflect.Method render = Readout.class.getDeclaredMethod("render");
+		render.setAccessible(true);
+		render.invoke(d);
+		return d.getDocument().getText(0, d.getDocument().getLength());
+	}
+
+	private static AgentInfo.Summary scoped() {
+		return new AgentInfo.Summary("Tau", "Tau", "did:key:zTau", "did:key:zMe", "Sam", true, "SLEEPING",
+			null, 0, 0, null, null, null, true, List.of("Read your workspace"), List.of(), List.of(), List.of(), List.of(),
+			0, 0, "{}", List.of());
+	}
+
+	@Test
+	void unrestrictedIsOfferedOnlyWhenNothingConnectedStopsIt() throws Exception {
+		javax.swing.JPanel parent = new javax.swing.JPanel();
+		AgentInspector.Choice free = new AgentInspector.Choice(b -> { }, List.of(), () -> { });
+		assertEquals(List.of(AgentInspector.MAKE_UNRESTRICTED), labels(AgentInspector.choiceActions(parent, scoped(), free)));
+		List<String> connected = List.of("GitHub", "Tavily");
+		AgentInspector.Choice held = new AgentInspector.Choice(b -> { }, connected, () -> { });
+		assertEquals(List.of(AgentInspector.OPEN_CONNECTIONS), labels(AgentInspector.choiceActions(parent, scoped(), held)),
+			"no option that is bound to be refused, and the way to what stops it");
+		String locked = rendered(AgentInspector.document(scoped(), null, held));
+		assertTrue(locked.contains(tau.UnrestrictedGuard.unavailable(connected)), "says why, from the guard's own list");
+	}
+
+	@Test
+	void technicalDetailsLeaveTheMainPageAndNothingIsDropped() throws Exception {
+		String main = rendered(AgentInspector.document(scoped(), null, (AgentInspector.Choice) null));
+		String details = rendered(AgentInspector.detailsDocument(scoped(), null));
+		for (String key : List.of("Agent ID", "Owner", "Operation", "Tasks", "Timeline", "System prompt", "Raw")) {
+			assertFalse(main.contains(key), key + " is under Details: " + main);
+			assertTrue(details.contains(key), key + " is still shown: " + details);
+		}
+		assertTrue(main.contains("What it may do"), main);
+	}
+
+	@Test
+	void inAppActionsAreOutlinedButtonsAndWebLinksAreNot() {
+		javax.swing.JComponent action = tau.ui.components.Buttons.action("Open Connections", () -> { });
+		javax.swing.JComponent danger = tau.ui.components.Buttons.danger("Remove…", () -> { });
+		javax.swing.JComponent web = tau.ui.components.Buttons.web("Get an API key", () -> { });
+		assertTrue(classes(action).contains(tau.ui.components.Styles.ACTION));
+		assertTrue(classes(danger).contains("danger"));
+		assertFalse(classes(web).contains(tau.ui.components.Styles.ACTION));
+		assertTrue(classes(web).contains(tau.ui.components.Styles.LINK));
+		javax.swing.JComponent quiet = tau.ui.components.Buttons.quiet("Show more", () -> { });
+		assertEquals(quiet.getFont().getSize2D(), web.getFont().getSize2D(),
+			"the theme's styling reaches the web link as it does the quiet one: " + javax.swing.UIManager.getLookAndFeel());
+	}
+
+	private static String classes(javax.swing.JComponent c) {
+		Object v = c.getClientProperty(com.formdev.flatlaf.FlatClientProperties.STYLE_CLASS);
+		return (v == null) ? "" : v.toString();
+	}
+
+	private static List<String> labels(List<tau.ui.components.PressButton> buttons) {
+		return buttons.stream().map(javax.swing.AbstractButton::getText).toList();
+	}
+
+	@Test
+	void connectedThingsAreListedAsASentence() {
+		org.junit.jupiter.api.Assertions.assertEquals("GitHub", tau.UnrestrictedGuard.listed(List.of("GitHub")));
+		org.junit.jupiter.api.Assertions.assertEquals("GitHub and Tavily", tau.UnrestrictedGuard.listed(List.of("GitHub", "Tavily")));
+		org.junit.jupiter.api.Assertions.assertEquals("GitHub, Tavily, and Moltbook",
+			tau.UnrestrictedGuard.listed(List.of("GitHub", "Tavily", "Moltbook")));
 	}
 }
