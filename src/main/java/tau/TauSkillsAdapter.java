@@ -214,6 +214,8 @@ public class TauSkillsAdapter extends AAdapter {
 	public static final String COLLABORATOR_GROK = COLLABORATORS + "/grok";
 	/** On demand: collaborating with external agents over A2A (import, card, send, get-task, cancel). */
 	public static final String A2A = SKILLSET + "/a2a";
+	/** On demand: collaboration rooms for multi-agent and owner-shared threads (create, read, wait, post, moderate). */
+	public static final String ROOMS = SKILLSET + "/rooms";
 	/** On demand: the Convex network, with the free query tool — routes to topic children. */
 	public static final String CONVEX = SKILLSET + "/convex";
 	/** Accounts, balances, transfers, creating an account (query + ask Njord). */
@@ -285,7 +287,7 @@ public class TauSkillsAdapter extends AAdapter {
 			DIAGNOSTICS, SESSIONS, TAU_LOGS,
 			HARNESS, ETCH, CONVEX_LATTICE,
 			AUTOMATION, HITL, ADMINISTRATION, SECURITY, MCP_TOKENS, REMOTE_AGENTS, ENVOY,
-			COLLABORATORS, COLLABORATOR_ANTIGRAVITY, COLLABORATOR_CLAUDE, COLLABORATOR_CODEX, COLLABORATOR_GROK, A2A,
+			COLLABORATORS, COLLABORATOR_ANTIGRAVITY, COLLABORATOR_CLAUDE, COLLABORATOR_CODEX, COLLABORATOR_GROK, A2A, ROOMS,
 			CONVEX, CONVEX_ACCOUNTS, CONVEX_LISP, CONVEX_SMART_CONTRACTS, CONVEX_TRUST, CONVEX_CNS,
 			CONVEX_COSTS, CONVEX_SECURITY, CONVEX_CPOS, CONVEX_CAD3, CONVEX_PROTONET,
 			CONVEX_LATTICE_CHILD, CONVEX_ECOSYSTEM,

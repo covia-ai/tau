@@ -89,15 +89,17 @@ class EnvoysTest {
 			assertTrue(RT.ensureVector(RT.getIn(followed, "result", "structuredContent", "entries")).count() > 1,
 				"the task and the envoy's answer are in its history: " + followed);
 
-			// The same envoy token works over A2A against the envoy alone, and is refused on other agents.
-			String envoyA2a = "http://127.0.0.1:" + shared.venue().port() + "/a2a/" + owner + "/g/muse-envoy";
-			String workerA2a = "http://127.0.0.1:" + shared.venue().port() + "/a2a/" + owner + "/g/worker";
-			assertEquals(200, http.send(HttpRequest.newBuilder(URI.create(envoyA2a + "/.well-known/agent-card.json"))
-				.header("Authorization", "Bearer " + key).timeout(Duration.ofSeconds(10)).GET().build(),
-				HttpResponse.BodyHandlers.ofString()).statusCode(), "envoy A2A card");
-			assertEquals(403, http.send(HttpRequest.newBuilder(URI.create(workerA2a + "/.well-known/agent-card.json"))
-				.header("Authorization", "Bearer " + key).timeout(Duration.ofSeconds(10)).GET().build(),
-				HttpResponse.BodyHandlers.ofString()).statusCode(), "other agent A2A card refused");
+			// When the venue's A2A adapter accepts tokens, the same envoy token works over A2A against the envoy alone.
+			if (covia.adapter.token.TokenAdapter.accessPoint(engine(), Tokens.A2A_ACCESS_POINT) != null) {
+				String envoyA2a = "http://127.0.0.1:" + shared.venue().port() + "/a2a/" + owner + "/g/muse-envoy";
+				String workerA2a = "http://127.0.0.1:" + shared.venue().port() + "/a2a/" + owner + "/g/worker";
+				assertEquals(200, http.send(HttpRequest.newBuilder(URI.create(envoyA2a + "/.well-known/agent-card.json"))
+					.header("Authorization", "Bearer " + key).timeout(Duration.ofSeconds(10)).GET().build(),
+					HttpResponse.BodyHandlers.ofString()).statusCode(), "envoy A2A card");
+				assertEquals(403, http.send(HttpRequest.newBuilder(URI.create(workerA2a + "/.well-known/agent-card.json"))
+					.header("Authorization", "Bearer " + key).timeout(Duration.ofSeconds(10)).GET().build(),
+					HttpResponse.BodyHandlers.ofString()).statusCode(), "other agent A2A card refused");
+			}
 
 			assertTrue(isError(call(http, key, "agent_chat", Maps.of("agentId", "worker", "message", "past the envoy"))),
 				"not another agent");

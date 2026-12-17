@@ -27,11 +27,15 @@ public final class ConnectTool {
 
 	/** A tool to connect: its name, the name its token gets, and where its configuration goes. */
 	public enum Client {
+		ANTIGRAVITY("Antigravity", "antigravity",
+			"Add this to ~/.gemini/config/mcp_config.json, then refresh under Plugins → Installed → MCP Servers"),
 		CLAUDE_CODE("Claude Code", "claude-code", "Run this in a terminal, in the project you want it in"),
 		CODEX("Codex", "codex", "Add this to ~/.codex/config.toml, then restart Codex; codex mcp list shows it"),
 		CURSOR("Cursor", "cursor", "Add this to ~/.cursor/mcp.json (or .cursor/mcp.json in one project)"),
 		CLAUDE_DESKTOP("Claude Desktop", "claude-desktop",
 			"Add this to claude_desktop_config.json (Settings → Developer → Edit config), then restart Claude Desktop"),
+		A2A("A2A agent", "a2a-agent",
+			"Point your A2A v1.0 client at this endpoint with the Bearer header (Agent Card at /.well-known/agent-card.json)"),
 		OTHER_HTTP("Another MCP client (HTTP)", "mcp-client", "Add this to the client's MCP settings"),
 		OTHER_STDIO("Another MCP client (stdio)", "mcp-stdio", "Add this to the client's MCP settings");
 
@@ -86,13 +90,18 @@ public final class ConnectTool {
 			case CODEX -> "[mcp_servers." + SERVER + "]\n"
 				+ "url = " + json(mcpUrl) + "\n"
 				+ "http_headers = { \"Authorization\" = " + json(auth) + " }\n";
-			case CURSOR, OTHER_HTTP -> "{\n"
+			case ANTIGRAVITY, CURSOR, OTHER_HTTP -> "{\n"
 				+ "  \"mcpServers\": {\n"
 				+ "    " + json(SERVER) + ": {\n"
 				+ "      \"url\": " + json(mcpUrl) + ",\n"
 				+ "      \"headers\": { \"Authorization\": " + json(auth) + " }\n"
 				+ "    }\n"
 				+ "  }\n"
+				+ "}\n";
+			case A2A -> "{\n"
+				+ "  \"url\": " + json(mcpUrl) + ",\n"
+				+ "  \"agentCard\": " + json(mcpUrl + "/.well-known/agent-card.json") + ",\n"
+				+ "  \"headers\": { \"Authorization\": " + json(auth) + " }\n"
 				+ "}\n";
 			case CLAUDE_DESKTOP, OTHER_STDIO -> "{\n"
 				+ "  \"mcpServers\": {\n"

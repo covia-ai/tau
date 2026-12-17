@@ -892,8 +892,8 @@ a tool needs a key. Named tokens created in Settings and for envoys are accepted
 
 **Connect a tool…** (*Settings → Access*, also *Vault → Access*) is the
 page's one action, and the way to give any outside tool access. The page lists
-the connected tools first; the dialog asks for the tool (Claude Code, Claude
-Desktop, or another MCP client over HTTP or stdio, the HTTP one with its
+the connected tools first; the dialog asks for the tool (Antigravity, Claude Code, Claude
+Desktop, an A2A agent, or another MCP client over HTTP or stdio, the HTTP one with its
 settings in JSON or in TOML), the access (*Read only* by default), the
 lifetime (30 days by default) and the token's name, pre-filled from the tool
 (`-2`, `-3` when taken) and checked as it is typed. Tau makes a named token
@@ -915,6 +915,7 @@ shapes are:
 | Codex | `~/.codex/config.toml` | `[mcp_servers.tau]` with `url` and `http_headers = { "Authorization" = "Bearer <key>" }` |
 | Cursor | `~/.cursor/mcp.json` (or `.cursor/mcp.json`) | `mcpServers.tau` with `url` and `headers.Authorization` |
 | Claude Desktop | `claude_desktop_config.json` | `mcpServers.tau` running `java -jar <tau.jar> --mcp-stdio` with `env.TAU_MCP_TOKEN` |
+| A2A agent | its A2A client settings | `url`, `agentCard` (`/.well-known/agent-card.json`) and `headers.Authorization` |
 | Another client | its MCP settings | the HTTP or the stdio shape above |
 
 A named token is the usual choice for a tool that is not you. Its turns

@@ -21,8 +21,8 @@ import convex.core.data.prim.CVMBool;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import covia.adapter.AAdapter;
-import covia.adapter.A2AAdapter;
 import covia.adapter.MCPAdapter;
+import covia.adapter.token.TokenAdapter;
 import covia.adapter.token.AccessToken;
 import covia.api.Abilities;
 import covia.api.Fields;
@@ -188,11 +188,13 @@ final class Envoys {
 			log.info("Made envoy {} to {}, reaching {}", id, remote, reach);
 		}
 		try {
+			AMap<AString, ACell> access = Maps.of(MCPAdapter.ACCESS_POINT, Maps.of(K_TOOLS, ops(TOKEN_TOOLS)));
+			if (TokenAdapter.accessPoint(engine, Tokens.A2A_ACCESS_POINT) != null) {
+				access = access.assoc(Tokens.A2A_ACCESS_POINT, Maps.empty());
+			}
 			run("v/ops/token/create", Maps.of(
 				K_NAME, id,
-				Fields.ACCESS, Maps.of(
-					MCPAdapter.ACCESS_POINT, Maps.of(K_TOOLS, ops(TOKEN_TOOLS)),
-					A2AAdapter.ACCESS_POINT, Maps.empty()),
+				Fields.ACCESS, access,
 				K_CAPS, tokenCaps,
 				K_EXPIRES, CVMLong.create(expires)), ctx);
 		} catch (RuntimeException e) {

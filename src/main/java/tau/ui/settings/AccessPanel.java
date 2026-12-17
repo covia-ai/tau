@@ -146,6 +146,12 @@ public final class AccessPanel extends SettingsPage {
 			return null;
 		}
 
+		/** The per-agent A2A endpoint for the owner's assistant, or null while the venue is not up. */
+		default String a2aUrl() {
+			String mcp = mcpUrl();
+			return (mcp == null) ? null : mcp.replaceAll("/mcp$", "/a2a");
+		}
+
 		/** Whether {@code key} works at the MCP endpoint, as a client would find. */
 		default ConnectTool.Test testConnection(String key) {
 			String url = mcpUrl();
@@ -168,8 +174,9 @@ public final class AccessPanel extends SettingsPage {
 	/** A token's name, as the venue accepts it. */
 	private static final String NAME_PATTERN = "[a-z0-9-]{1,64}";
 	/** The tools the Tool list offers by name; any other MCP client is one of the two generic entries. */
-	private static final ConnectTool.Client[] TOOLS = { ConnectTool.Client.CLAUDE_CODE,
-		ConnectTool.Client.CLAUDE_DESKTOP, ConnectTool.Client.OTHER_HTTP, ConnectTool.Client.OTHER_STDIO };
+	private static final ConnectTool.Client[] TOOLS = { ConnectTool.Client.ANTIGRAVITY, ConnectTool.Client.CLAUDE_CODE,
+		ConnectTool.Client.CLAUDE_DESKTOP, ConnectTool.Client.A2A, ConnectTool.Client.OTHER_HTTP,
+		ConnectTool.Client.OTHER_STDIO };
 	private static final String JSON_FORMAT = "JSON (most clients)";
 	private static final String TOML_FORMAT = "TOML (clients set up in a .toml file)";
 	private static final Exp UNTIL_REVOKED = new Exp("Until revoked", null);
@@ -642,9 +649,10 @@ public final class AccessPanel extends SettingsPage {
 
 	/** Shows {@code c}'s settings for the token just made, on the card at the top. */
 	void showConnected(ConnectTool.Client c, String tokenName, String url, String key) {
+		String endpoint = (c == ConnectTool.Client.A2A && host.a2aUrl() != null) ? host.a2aUrl() : url;
 		showMade("Made " + tokenName, where(c) + ". What it does is shown as " + tokenName
 			+ ". The settings carry its key: keep them out of shared files.",
-			ConnectTool.config(c, url, key, ConnectTool.javaPath(), ConnectTool.jarPath()), key);
+			ConnectTool.config(c, endpoint, key, ConnectTool.javaPath(), ConnectTool.jarPath()), key);
 		setNote("Made " + tokenName + ". Paste its settings into the tool, then test the connection.", false);
 	}
 

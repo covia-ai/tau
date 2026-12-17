@@ -5,7 +5,8 @@
 # changelog has an Unreleased section. Run from anywhere; exits 1 on a problem.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-exec python3 -I - <<'PY'
+py=$(command -v python3 || command -v python)
+exec "$py" -I - <<'PY'
 import os, re, sys, unicodedata
 
 problems = []

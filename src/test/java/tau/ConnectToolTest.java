@@ -45,11 +45,16 @@ class ConnectToolTest {
 		assertTrue(codex.startsWith("[mcp_servers.tau]"), codex);
 		assertTrue(codex.contains("url = \"" + URL + "\"") && codex.contains("\"Bearer abc\""), codex);
 
-		for (ConnectTool.Client c : List.of(ConnectTool.Client.CURSOR, ConnectTool.Client.OTHER_HTTP)) {
+		for (ConnectTool.Client c : List.of(ConnectTool.Client.ANTIGRAVITY, ConnectTool.Client.CURSOR, ConnectTool.Client.OTHER_HTTP)) {
 			ACell server = server(ConnectTool.config(c, URL, KEY, "java", "tau.jar"));
 			assertEquals(URL, String.valueOf(RT.getIn(server, "url")), c.label);
 			assertEquals("Bearer " + KEY, String.valueOf(RT.getIn(server, "headers", "Authorization")), "escaped, and whole");
 		}
+		String a2aUrl = "http://127.0.0.1:8085/a2a/did:key:z123:u:alice/g/Tau";
+		ACell a2a = JSON.parse(ConnectTool.config(ConnectTool.Client.A2A, a2aUrl, KEY, "java", "tau.jar"));
+		assertEquals(a2aUrl, String.valueOf(RT.getIn(a2a, "url")));
+		assertEquals(a2aUrl + "/.well-known/agent-card.json", String.valueOf(RT.getIn(a2a, "agentCard")));
+		assertEquals("Bearer " + KEY, String.valueOf(RT.getIn(a2a, "headers", "Authorization")));
 		for (ConnectTool.Client c : List.of(ConnectTool.Client.CLAUDE_DESKTOP, ConnectTool.Client.OTHER_STDIO)) {
 			assertTrue(c.stdio());
 			ACell server = server(ConnectTool.config(c, URL, KEY, "/opt/java/bin/java", "C:\\Apps\\Tau\\tau.jar"));

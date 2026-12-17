@@ -13,7 +13,6 @@ import convex.core.data.Vectors;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import convex.lattice.ALatticeComponent;
-import covia.adapter.A2AAdapter;
 import covia.adapter.MCPAdapter;
 import covia.adapter.token.AccessToken;
 import covia.adapter.token.TokenAdapter;
@@ -61,6 +60,8 @@ public final class Tokens {
 
 	/** How long a named token lasts unless the owner chooses otherwise: 30 days. */
 	public static final long DEFAULT_LIFETIME_SECONDS = 30L * 24 * 3600;
+	/** The A2A access point name, included on tokens whenever the venue's A2A adapter accepts them. */
+	public static final AString A2A_ACCESS_POINT = Strings.intern("a2a");
 
 	/** Makes token {@code name} with {@code scope}, lasting until revoked, and returns it with its key. */
 	public Issued create(String name, Scope scope) {
@@ -75,7 +76,7 @@ public final class Tokens {
 		if (lifetimeSeconds != null && lifetimeSeconds <= 0) throw new IllegalArgumentException("A token's lifetime must be positive");
 		ACell expires = (lifetimeSeconds == null) ? null
 			: CVMLong.create(System.currentTimeMillis() + lifetimeSeconds * 1000);
-		return adapter().create(inPerson(), Strings.create(name), access(scope), scope.caps(), expires,
+		return adapter().create(inPerson(), Strings.create(name), accessForVenue(scope), scope.caps(), expires,
 			adapter().administration());
 	}
 
@@ -141,18 +142,25 @@ public final class Tokens {
 	public static Scope scope(AccessToken token) {
 		Set<AString> points = token.accessPoints();
 		if (!Set.of(MCPAdapter.ACCESS_POINT).equals(points)
-				&& !Set.of(MCPAdapter.ACCESS_POINT, A2AAdapter.ACCESS_POINT).equals(points)) {
+				&& !Set.of(MCPAdapter.ACCESS_POINT, A2A_ACCESS_POINT).equals(points)) {
 			return null;
 		}
 		AVector<ACell> tools = RT.ensureVector(RT.getIn(token.access(), MCPAdapter.ACCESS_POINT, Fields.TOOLS));
 		return new Scope((tools == null) ? Vectors.empty() : tools, TokenAdapter.shownCaps(token));
 	}
 
-	/** The access entries for {@code scope}: accepted at MCP (offering its tools) and A2A (bounded by its caps). */
+	/** The MCP entry for {@code scope}. */
 	static ACell access(Scope scope) {
-		return Maps.of(
-			MCPAdapter.ACCESS_POINT, Maps.of(Fields.TOOLS, scope.tools()),
-			A2AAdapter.ACCESS_POINT, Maps.empty());
+		return Maps.of(MCPAdapter.ACCESS_POINT, Maps.of(Fields.TOOLS, scope.tools()));
+	}
+
+	/** The access entries for {@code scope}: MCP (offering its tools), plus A2A when the venue's A2A adapter accepts tokens. */
+	private ACell accessForVenue(Scope scope) {
+		var map = Maps.of(MCPAdapter.ACCESS_POINT, Maps.of(Fields.TOOLS, scope.tools()));
+		if (TokenAdapter.accessPoint(engine, A2A_ACCESS_POINT) != null) {
+			map = map.assoc(A2A_ACCESS_POINT, Maps.empty());
+		}
+		return map;
 	}
 
 	/**

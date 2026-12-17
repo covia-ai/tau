@@ -15,7 +15,6 @@ import convex.core.data.Strings;
 import convex.core.data.Vectors;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
-import covia.adapter.A2AAdapter;
 import covia.adapter.MCPAdapter;
 import covia.adapter.token.AccessToken;
 import covia.adapter.token.AccessTokens;
@@ -40,7 +39,10 @@ class TokensTest {
 		Issued issued = tokens.create("claude-code", TokenPreset.READ_ONLY.scope("Tau"));
 		AccessToken token = issued.token();
 		assertEquals(owner, token.issuer(), "a token the owner makes is issued as the owner");
-		assertEquals(java.util.Set.of(MCPAdapter.ACCESS_POINT, A2AAdapter.ACCESS_POINT), token.accessPoints(), "accepted at MCP and A2A");
+		java.util.Set<AString> expectedPoints = (TokenAdapter.accessPoint(engine(), Tokens.A2A_ACCESS_POINT) != null)
+			? java.util.Set.of(MCPAdapter.ACCESS_POINT, Tokens.A2A_ACCESS_POINT)
+			: java.util.Set.of(MCPAdapter.ACCESS_POINT);
+		assertEquals(expectedPoints, token.accessPoints(), "accepted at MCP (and A2A when supported)");
 		assertNull(token.expires(), "a named token lasts until revoked");
 		assertEquals(List.of("claude-code"), names(tokens.list()));
 		assertEquals(issued.bearer(), tokens.key("claude-code"), "the venue keeps the key to show again");

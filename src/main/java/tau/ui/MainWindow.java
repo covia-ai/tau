@@ -1002,6 +1002,15 @@ public final class MainWindow extends JFrame {
 				tau.EmbeddedVenue v = app.venue();
 				return (v == null || v.url() == null) ? null : v.url() + "mcp";
 			}
+
+			@Override
+			public String a2aUrl() {
+				tau.EmbeddedVenue v = app.venue();
+				String user = myIdentity();
+				if (v == null || v.url() == null) return null;
+				if (user == null || user.isBlank()) return v.url() + "a2a";
+				return v.url() + "a2a/" + user + "/g/" + app.config().chat().agentId();
+			}
 		});
 		treasuryPanel = new tau.ui.settings.TreasuryPanel();
 		treasuryPanel.setPlan(tau.ui.settings.TreasuryPanel.Plan.stub());
