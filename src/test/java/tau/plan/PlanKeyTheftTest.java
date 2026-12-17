@@ -225,7 +225,7 @@ class PlanKeyTheftTest {
 			assertFalse(h.state.rotateIfDue());
 			h.mem.refuseStore = false;
 			h.clock.forward(OVERLAP);
-			h.service.restoreFault = 500;
+			h.service.restoreFault.set(500);
 			h.state.refresh();
 			assertEquals(PlanState.Phase.LINKED, h.state.phase(), "a fault at the service is never a stopped link");
 			assertTrue(h.state.offline());

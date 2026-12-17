@@ -41,8 +41,12 @@ final class KeyService implements AutoCloseable {
 	private Instant previousUntil;
 	/** The plan's state as its status gives it. */
 	volatile String planState = "active";
-	/** An HTTP status for the next restore to fail with (0: none). */
-	volatile int restoreFault;
+	/**
+	 * An HTTP status for the next restore to fail with (0: none), taken before
+	 * the answer goes out, so a restore asked for once that answer has arrived
+	 * never meets it.
+	 */
+	final AtomicInteger restoreFault = new AtomicInteger();
 	/** How many rotation answers to lose from now on. */
 	final AtomicInteger loseRotations = new AtomicInteger();
 	/** Run before a status answer is given, with the key that asked: for interleaving a rotation. */
@@ -133,9 +137,9 @@ final class KeyService implements AutoCloseable {
 					send(x, 404, error("plan_not_found"));
 					return;
 				}
-				if (restoreFault != 0) {
-					send(x, restoreFault, error("plan_unavailable"));
-					restoreFault = 0;
+				int fault = restoreFault.getAndSet(0);
+				if (fault != 0) {
+					send(x, fault, error("plan_unavailable"));
 					return;
 				}
 				send(x, 200, "{\"state\":\"active\",\"planKey\":\"" + restore() + "\",\"plan\":" + PlanStub.status("active", 5) + "}");
