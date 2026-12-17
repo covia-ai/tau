@@ -40,7 +40,7 @@ public final class SignInKeeper implements AutoCloseable {
 	 * owner answers its notice with yes; the app opens its card there.
 	 */
 	public static SignInKeeper start(EmbeddedVenue venue, Supplier<String> owner, Consumer<String> onYes) {
-		return new SignInKeeper(new SignIn(Secrets.of(venue, owner)), venue.engine(), venue.mcpServers(), owner, onYes);
+		return new SignInKeeper(new SignIn(Secrets.of(venue, owner), venue.engine()), venue.engine(), venue.mcpServers(), owner, onYes);
 	}
 
 	SignInKeeper(SignIn signIn, Engine engine, McpServersAdapter adapter, Supplier<String> owner, Consumer<String> onYes) {

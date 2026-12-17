@@ -172,6 +172,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Privacy
 
+- The privacy page says that asking before a private chat reads a new site covers web reading only, and that what the owner connects (a tool server, a platform, Claude Code) gets what the assistant sends without a card (PRIVACY-ON-YOUR-MACHINE.md).
 - A chat stays private, and Left this computer keeps its calls, after the chat is compacted, since the turns under each compacted stretch are read too; Left this computer also reads a subgoal while it runs (SKILLS.md, PRIVACY-ON-YOUR-MACHINE.md).
 - Left this computer reads only the venue's and Tau's own words on a call: a tool server's error that quotes "Capability denied" no longer hides the call, a page can no longer add hosts to the list, and each site an agent's page read was redirected through is listed (PRIVACY-ON-YOUR-MACHINE.md).
 - A schedule that sends a message into an existing chat counts as a run with nobody there, by the scheduler route Covia records on the message, so a private chat's new site or search is refused with a note rather than waiting on a card (SKILLS.md).
@@ -186,6 +187,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Security
 
+- Sign-in sends only to addresses the venue's own address check passes, so a server's metadata can't point it at this computer, the owner's network, or a host the operator blocked (CONNECTIONS.md).
 - With the paid plan on, the plan key is replaced every day while Tau runs, so a copy taken off the computer stops working at the next rotation. A rotation that fails part way keeps the old key in use and tries again every minute while it still works, and one whose old key has already stopped restores the plan, so a rotation never asks you to link again; Rotate now works the same way, and an ended plan's key is left alone (CONFIGURATION.md, SECURITY.md).
 - The paid plan's `url` must be https, or plain http to this computer for a local plan service; any other http url leaves the plan off, so its signed calls and key never travel in the clear (CONFIGURATION.md).
 - No Unrestricted agent while anything is connected, and no connection while

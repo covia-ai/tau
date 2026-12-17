@@ -234,9 +234,12 @@ class PlatformTestTest {
 				.get(5, TimeUnit.SECONDS);
 			assertEquals(PlatformTest.Outcome.UNREACHABLE, stalled.outcome());
 
+			// Past what Tau reads, the test ends at the size cap, not the deadline, so no deadline may decide it:
+			// reading the megabyte can take longer than the stalled case's 300 ms on a busy machine.
+			PlatformTest patient = new PlatformTest(PlatformTest.client(), uri -> reroute(uri, port), Duration.ofMinutes(1));
 			PlatformTest.Result endlessBody = CompletableFuture
-				.supplyAsync(() -> quick.run(cat.byId("github"), Map.of("GITHUB_TOKEN", TOKEN), null))
-				.get(5, TimeUnit.SECONDS);
+				.supplyAsync(() -> patient.run(cat.byId("github"), Map.of("GITHUB_TOKEN", TOKEN), null))
+				.get(2, TimeUnit.MINUTES);
 			assertEquals(PlatformTest.Outcome.FAILED, endlessBody.outcome(), endlessBody.words());
 		} finally {
 			release.countDown();

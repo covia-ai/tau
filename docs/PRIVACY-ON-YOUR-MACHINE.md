@@ -67,6 +67,10 @@ words without you seeing it. Anything your assistant remembers counts: memory
 goes into every turn, so once an assistant remembers anything about you, each
 of its chats asks from the start.
 
+This covers reading the web only. What you connect yourself, such as a tool
+server, a platform or Claude Code, gets what your assistant sends it without
+a card, private chat or not.
+
 - In a chat you are in, you answer a card once per new site, or once per
   search.
 - A scheduled task has nobody to ask, so it can read only the sites you

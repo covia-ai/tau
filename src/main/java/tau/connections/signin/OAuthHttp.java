@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
 import convex.core.data.ACell;
@@ -20,12 +21,17 @@ import convex.core.data.AString;
 import convex.core.data.AVector;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
+import covia.exception.ConfigurationException;
+import covia.exception.InvalidInputException;
+import covia.venue.Engine;
 import tau.connections.signin.SignInException.Failure;
 
 /**
  * Tau's own HTTP for signing in: metadata reads, token exchange, refresh,
  * registration and revocation. Every address is checked before anything is
- * sent: https only, no user part, no fragment. A redirect is never
+ * sent: https only, no user part, no fragment, and in the app the venue's own
+ * address guard, since a server's answers name the next addresses Tau sends
+ * to and must not point it at this computer or the owner's network. A redirect is never
  * followed, since following one would send a code, a refresh token or a
  * client secret to whatever address the reply named. Nothing here logs a
  * request, a body or an address with its query.
@@ -40,24 +46,38 @@ final class OAuthHttp {
 	/** The most of an answer read: metadata and token answers are small. */
 	static final int MAX_BODY = 256 * 1024;
 
-	/** The app's: https to the address itself, nothing rerouted. */
-	static final OAuthHttp STRICT = new OAuthHttp(
-		HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).connectTimeout(CONNECT_TIMEOUT).build(),
-		UnaryOperator.identity());
+	/**
+	 * The app's: https to the address itself, nothing rerouted, and only to
+	 * an address {@code engine}'s guard passes (not private or internal, not
+	 * blocked by the operator).
+	 */
+	static OAuthHttp strict(Engine engine) {
+		return new OAuthHttp(
+			HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).connectTimeout(CONNECT_TIMEOUT).build(),
+			UnaryOperator.identity(), REQUEST_TIMEOUT, engine::requireSafeUrl);
+	}
 
 	private final HttpClient http;
 	private final UnaryOperator<URI> route;
 	private final Duration timeout;
+	private final Consumer<String> guard;
 
+	/** Without the venue's guard, reaching local stubs through {@code route}: for tests. */
 	OAuthHttp(HttpClient http, UnaryOperator<URI> route) {
 		this(http, route, REQUEST_TIMEOUT);
 	}
 
 	/** With a time for each whole answer other than {@link #REQUEST_TIMEOUT}: for tests. */
 	OAuthHttp(HttpClient http, UnaryOperator<URI> route, Duration timeout) {
+		this(http, route, timeout, url -> {});
+	}
+
+	/** {@code guard} refuses an address by throwing, as {@link Engine#requireSafeUrl(String)} does. */
+	OAuthHttp(HttpClient http, UnaryOperator<URI> route, Duration timeout, Consumer<String> guard) {
 		this.http = http;
 		this.route = route;
 		this.timeout = timeout;
+		this.guard = guard;
 	}
 
 	/** An answer: its status, its body as JSON when it was JSON (else null), and one header Tau reads. */
@@ -121,6 +141,12 @@ final class OAuthHttp {
 
 	private HttpRequest.Builder base(URI url) throws SignInException {
 		URI checked = https(url.toString());
+		try {
+			guard.accept(checked.toString());
+		} catch (InvalidInputException | ConfigurationException e) {
+			// A private, internal or blocked address, or a guard that cannot run: nothing is sent.
+			throw new SignInException(Failure.NOT_SUPPORTED, "an address Tau does not send to");
+		}
 		return HttpRequest.newBuilder(route.apply(checked)).timeout(timeout).header("User-Agent", "Tau");
 	}
 

@@ -255,9 +255,12 @@ public final class SignIn implements AutoCloseable {
 	private volatile long lastWall, lastMono;
 	private volatile Duration browserTimeout = BROWSER_TIMEOUT;
 
-	/** The app's: the owner's {@code secrets}, the system browser, strict https, a daemon scheduler and a wake check. */
-	public SignIn(Secrets secrets) {
-		this(secrets, Browser.SYSTEM, OAuthHttp.STRICT, System::currentTimeMillis, () -> System.nanoTime() / 1_000_000, null);
+	/**
+	 * The app's: the owner's {@code secrets}, the system browser, strict https
+	 * to addresses {@code engine}'s guard passes, a daemon scheduler and a wake check.
+	 */
+	public SignIn(Secrets secrets, covia.venue.Engine engine) {
+		this(secrets, Browser.SYSTEM, OAuthHttp.strict(engine), System::currentTimeMillis, () -> System.nanoTime() / 1_000_000, null);
 	}
 
 	SignIn(Secrets secrets, Browser browser, OAuthHttp http, LongSupplier wall, LongSupplier mono, Scheduler scheduler) {
