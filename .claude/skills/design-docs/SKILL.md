@@ -16,6 +16,7 @@ guide and points here.
 | `docs/DESIGN.md` | product principles: a self-sovereign personal agent, no jargon, machinery hidden not removed |
 | `docs/ARCHITECTURE.md` | the one-process shape, Tau's own adapters, the reads-versus-actions rule, runtime boundaries and key decisions, packaging |
 | `docs/SKILLS.md` | how the assistant gets abilities: namespaces, what it starts with, how a load works, the shape of the shipped library, growing and feedback |
+| `docs/SKILL_DISCOVERY.md` | proposed seven entry points, mapping the Tau and Covia libraries, preserving capabilities and testing discovery |
 | `docs/IDENTITY.md` | venue, user and agent principals; one root identity; switching user; known limits |
 | `docs/GODS.md` | the gods as a whole: venue-owned agents with specialist authority, when a job deserves one, the team, and what every god shares (bridges, overseer, a user of its own, asking the owner, deliberate stops) |
 | `docs/ODIN.md` | Odin, a sub-article of GODS.md: why an administrator, what he may do, how he judges, checking the other gods |

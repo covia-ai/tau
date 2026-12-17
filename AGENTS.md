@@ -53,6 +53,7 @@ owns it.
 | Product principles | `DESIGN.md` |
 | Process shape, reads versus actions, boundaries, packaging | `ARCHITECTURE.md` |
 | Skills, tools and memory; reading the web and when a chat counts as private | `SKILLS.md` |
+| Proposed skill discovery, the Tau and Covia skill map, and migration checks | `SKILL_DISCOVERY.md` |
 | Startup, takeover, restart and relaunch, store repair, tray, exit | `LAUNCH.md` |
 | Venue, user and agent principals | `IDENTITY.md` |
 | The gods; Odin, Thor, Njord, Eir, Hermod; the treasury | `GODS.md`, `ODIN.md`, `THOR.md`, `NJORD.md`, `EIR.md`, `HERMOD.md`, `TREASURY.md`, `PAYMENTS.md` |

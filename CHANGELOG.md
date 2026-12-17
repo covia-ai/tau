@@ -313,6 +313,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Docs
 
+- The [skill discovery plan](docs/SKILL_DISCOVERY.md) maps Tau and Covia skills to seven proposed entry points and sets out how to preserve existing agents, tools and permissions.
 - The README says how to connect a coding agent (*Connect a tool…* on Settings → Access) and where Connections are, and that a new install's assistant is scoped, with overwrites, deletes and grants asking first (IDENTITY.md, CONNECTIONS.md).
 - The docs were checked against the launch build end to end:
   - INBOX.md lists every Inbox card with its choices and how long it waits; ONBOARDING.md uses the screens' exact labels and no longer describes a raw-seed import or a change-passphrase screen, which do not exist.

@@ -106,6 +106,10 @@ is the reference for those details.
 
 ## The shipped library
 
+The [skill discovery plan](SKILL_DISCOVERY.md) maps both libraries to seven
+proposed entry points and sets out how to check that a change preserves what
+agents can do. The setup described here is the one in use.
+
 The source of truth is `TauSkillsAdapter` and the resources under
 `src/main/resources/tau/skills/`. The Skills screen shows what the assistant
 can discover; a session's *Context* view shows what it has loaded (*Skills* and *Loaded*).
