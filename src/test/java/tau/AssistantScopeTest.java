@@ -193,6 +193,11 @@ class AssistantScopeTest {
 		needsMore("v/ops/venue/show-config", Maps.empty(), tau);
 		needsMore("v/ops/venue/adapters", Maps.empty(), tau);
 		needsMore("v/ops/user/list", Maps.empty(), tau);
+		needsMore("v/ops/websocket/connect", Maps.of("name", "feed", "url", "wss://feed.example.com/"), tau);
+		needsMore("v/ops/websocket/send", Maps.of("name", "feed", "message", "x"), tau);
+		needsMore("v/ops/websocket/receive", Maps.of("name", "feed"), tau);
+		needsMore("v/ops/websocket/close", Maps.of("name", "feed"), tau);
+		allowed("v/ops/websocket/list", Maps.empty(), tau);
 		assertEquals(AgentPermissions.NEEDS_MORE.size(), 11, "the page lists each of these (stored keys and signing: StoredKeyToolsTest)");
 	}
 

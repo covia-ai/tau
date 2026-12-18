@@ -67,6 +67,14 @@ class DeparturesTest {
 		assertEquals(Kind.MODEL, Departures.classify("v/ops/langchain/openai", Maps.of("model", "gpt-5.4-mini"), SERVERS).kind());
 		assertEquals(new Where(Kind.MODEL, Departures.UNKNOWN), Departures.classify("v/ops/speech/transcribe", Maps.empty(), SERVERS),
 			"the speech engine may be a provider's, so it is shown");
+		assertEquals(new Where(Kind.WEB, "feed.example.com"),
+			Departures.classify("v/ops/websocket/connect", Maps.of("name", "feed", "url", "wss://feed.example.com/live?key=abc"), SERVERS));
+		assertEquals(new Where(Kind.WEB, Departures.UNKNOWN),
+			Departures.classify("v/ops/websocket/send", Maps.of("name", "bank-example-com", "message", "x"), SERVERS),
+			"a socket's name is the agent's word, not where the message went");
+		for (String op : List.of("receive", "list", "close")) {
+			assertNull(Departures.classify("v/ops/websocket/" + op, Maps.of("name", "feed"), SERVERS), op);
+		}
 	}
 
 	@Test

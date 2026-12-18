@@ -26,8 +26,10 @@ import tau.ui.chat.ConversationList;
 import tau.voice.Voice;
 import convex.core.data.ACell;
 import convex.core.data.AMap;
+import convex.core.data.AString;
 import convex.core.data.Blob;
 import convex.core.data.Maps;
+import convex.core.data.Strings;
 import convex.core.data.Vectors;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
@@ -664,7 +666,38 @@ class SessionHistoryTest {
 		ACell content = Maps.of("text", "tidy up", "via", Maps.of("from", Maps.of("username", "claude-code")));
 		assertEquals("stranger", SessionHistory.origin(content, line, true),
 			"the venue's own line names the token; the sender's via does not override it");
-		assertFalse(SessionHistory.claimed(content, line, true), "the venue's line is not a claim");
-		assertTrue(SessionHistory.claimed(content, "tidy up", false), "a via with no venue line is");
+		assertFalse(SessionHistory.claimed(Maps.empty(), content, line, true), "the venue's line is not a claim");
+		assertTrue(SessionHistory.claimed(Maps.empty(), content, "tidy up", false), "a via with no venue line is");
+	}
+
+	@Test
+	void onlyAMessageSentHereIsCaptionedAsSpokenHere() throws Exception {
+		AString owner = Strings.create(Identity.of("caption-owner").userDID(venue.did()));
+		Venue client = venue.clientAs(owner.toString());
+		ChatSession s = new ChatSession(client, new AppConfig.Chat("captions", AppConfig.DEFAULT_OPERATION,
+			AppConfig.ECHO_LLM_OPERATION, "Echo the user."), "Captions");
+		s.send(Voice.spoken("said here", null, false, Voice.Sent.PAUSE), sid -> {
+		});
+		String bearer = new Tokens(venue.engine(), owner).create("outside", TokenPreset.UNRESTRICTED.scope("captions")).bearer();
+		covia.venue.RequestContext token = venue.engine().tokenContext(((covia.adapter.token.TokenAdapter) venue.engine()
+			.getAdapter(covia.adapter.token.TokenAdapter.NAME)).tokens().lookup(bearer));
+		venue.engine().jobs().invokeInternal("v/ops/agent/chat", Maps.of("agentId", "captions", "message",
+			Maps.of("text", "sent in", "via", Maps.of("channel", "voice"))), token).get(20, java.util.concurrent.TimeUnit.SECONDS);
+
+		java.util.Map<String, Boolean> claimed = new java.util.HashMap<>();
+		for (SessionHistory.Session each : SessionHistory.listSessions(client, "captions")) {
+			for (SessionHistory.Item it : SessionHistory.load(client, "captions", each.sessionId()).items()) {
+				if (it instanceof SessionHistory.Message m && "user".equals(m.role())) claimed.put(m.text(), m.claimed());
+			}
+		}
+		assertEquals(java.util.Map.of("said here", false, "sent in", true), claimed);
+
+		ACell content = Maps.of("text", "x", "via", Maps.of("channel", "inbox"));
+		AString agent = covia.grid.Principals.agentDID(owner, Strings.create("other"));
+		ACell direct = Maps.of("principal", agent, "direct", true);
+		assertTrue(SessionHistory.claimed(Maps.of("caller", agent, "route", Vectors.of(direct)), content, "x", false),
+			"another agent's message is not the owner's answer");
+		assertTrue(SessionHistory.claimed(Maps.of("caller", owner, "route", Vectors.empty()), content, "x", false),
+			"nor is one the venue cannot say the way of");
 	}
 }

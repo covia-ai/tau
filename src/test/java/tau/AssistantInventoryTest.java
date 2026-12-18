@@ -45,7 +45,8 @@ class AssistantInventoryTest {
 		"v/ops/agent/create", "v/ops/agent/request", "v/ops/agent/message",
 		"v/ops/agent/sessions", "v/ops/tau/ask-odin", "v/ops/scheduler/schedule",
 		"v/ops/scheduler/list", "v/ops/scheduler/trigger", "v/ops/hitl/list", "v/ops/skills/list", "v/ops/skills/read",
-		"v/ops/tau/info", "v/ops/speech/engines", "v/ops/claudecode/projects", "v/ops/claudecode/sessions");
+		"v/ops/tau/info", "v/ops/speech/engines", "v/ops/claudecode/projects", "v/ops/claudecode/sessions",
+		"v/ops/websocket/list");
 
 	/** Run in AssistantScopeTest under the set: each raises one Inbox card, and goes ahead once approved. */
 	static final Set<String> ASKS = Set.of("v/ops/covia/delete", "v/ops/agent/update", "v/ops/mcp/delete-token",
@@ -64,7 +65,8 @@ class AssistantInventoryTest {
 		"v/ops/venue/adapter/disable", "v/ops/venue/adapter/restart", "v/ops/venue/module/load", "v/ops/venue/module/unload", "v/ops/venue/restart",
 		"v/ops/venue/gc", "v/ops/user/list", "v/ops/user/info", "v/ops/user/create", "v/ops/user/delete",
 		"v/ops/user/sudo", "v/ops/user/import", "v/ops/user/clone", "v/ops/user/authentication-add",
-		"v/ops/user/authentication-list", "v/ops/user/authentication-revoke");
+		"v/ops/user/authentication-list", "v/ops/user/authentication-revoke",
+		"v/ops/websocket/connect", "v/ops/websocket/send", "v/ops/websocket/receive", "v/ops/websocket/close");
 
 	/**
 	 * Adapters whose every operation checks a grant a run above exercises (the

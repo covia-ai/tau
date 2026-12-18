@@ -8,7 +8,6 @@ import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-import org.slf4j.LoggerFactory;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -51,7 +50,7 @@ public final class EchoChecks {
 	/** The log lines, with any stack trace's messages, written while open. */
 	public static final class Logs extends AppenderBase<ILoggingEvent> implements AutoCloseable {
 		private final List<String> lines = new CopyOnWriteArrayList<>();
-		private final Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+		private final Logger root = ExpectedLogs.logger(org.slf4j.Logger.ROOT_LOGGER_NAME);
 
 		public Logs() {
 			setContext(root.getLoggerContext());

@@ -939,7 +939,8 @@ message. A message with no such line (a chat message, a room post, a
 Telegram or Discord message) is captioned from the `via` details it carries,
 which the venue does not mark as its own, so the caption reads *says it came
 from …* rather than *via …* (`SessionHistory.claimed`). Only what Tau writes
-itself, a message spoken here or an answer from the Inbox, reads *via*. It expires after the
+itself, a message spoken here or an answer from the Inbox, reads *via*, and only
+when the venue's own record of the message says it was sent here directly. It expires after the
 lifetime chosen (1, 7, 30 or 90 days), and revoking ends it sooner; among the
 advanced options it can also last until it is revoked.
 

@@ -379,7 +379,7 @@ public final class SessionHistory {
 			ACell raw = RT.getIn(envelope, "message");
 			String text = contentText(raw);
 			if (notBlank(text)) items.add(new Message(ROLE_USER, text, origin(raw, text, isRequest(envelope)), true, isRequest(envelope),
-				claimed(raw, text, isRequest(envelope))));
+				claimed(envelope, raw, text, isRequest(envelope))));
 		}
 	}
 
@@ -530,14 +530,34 @@ public final class SessionHistory {
 
 	/**
 	 * Whether {@link #origin} took its answer from via metadata a sender
-	 * supplied: anything but the venue's task line and Tau's own channels.
-	 * The venue does not mark which via its channel adapters wrote, so until
-	 * it does a channel's caption is what the message says of itself.
+	 * supplied: anything but the venue's task line, and Tau's own channels on
+	 * a message sent here. The venue does not mark which via its channel
+	 * adapters wrote, so until it does a channel's caption is what the message
+	 * says of itself. {@code turn}: the turn or waiting envelope that holds the
+	 * message, with the venue's record of how it came.
 	 */
-	static boolean claimed(ACell content, String text, boolean request) {
+	static boolean claimed(ACell turn, ACell content, String text, boolean request) {
 		if (request && text != null && TOKEN_LINE.matcher(text).lookingAt()) return false;
 		if (originOf(content) == null) return false;
-		return !OWN_CHANNELS.contains(String.valueOf(str(RT.getIn(content, "via", "channel"))).toLowerCase(java.util.Locale.ROOT));
+		String channel = String.valueOf(str(RT.getIn(content, "via", "channel"))).toLowerCase(java.util.Locale.ROOT);
+		return !(OWN_CHANNELS.contains(channel) && sentHere(turn));
+	}
+
+	/**
+	 * Whether the venue records a message as sent by a person directly, as
+	 * Tau sends the owner's: one step, marked direct, by the caller itself,
+	 * and no agent. A token, a schedule, a channel or an agent adds a step of
+	 * its own. A turn from before the venue kept routes has none to read, and
+	 * counts as sent here.
+	 */
+	private static boolean sentHere(ACell turn) {
+		ACell route = RT.getIn(turn, "route");
+		if (route == null) return true;
+		if (!(route instanceof AVector<?> steps) || steps.count() != 1) return false;
+		ACell step = (ACell) steps.get(0);
+		AString caller = RT.ensureString(RT.getIn(turn, "caller"));
+		return CVMBool.TRUE.equals(RT.getIn(step, "direct")) && caller != null && caller.equals(RT.getIn(step, "principal"))
+			&& !covia.grid.Principals.isAgentDID(caller);
 	}
 
 	/**
@@ -676,7 +696,7 @@ public final class SessionHistory {
 					ACell raw = RT.getIn(turn, "content");
 					String text = contentText(raw);
 					if (notBlank(text)) items.add(new Message(ROLE_USER, text, origin(raw, text, venueWritten(turn)), false,
-						isRequest(turn), claimed(raw, text, venueWritten(turn))));
+						isRequest(turn), claimed(turn, raw, text, venueWritten(turn))));
 				}
 				case ROLE_ASSISTANT -> {
 					if (hasToolCalls(turn)) {
