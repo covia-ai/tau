@@ -32,6 +32,12 @@ public final class ShellCommands {
 
 	/** What the commands do, implemented by the window. */
 	public interface Actions {
+		/** To where the owner just was. */
+		void back();
+
+		/** Forward again after {@link #back}. */
+		void forward();
+
 		void go(Destination d);
 
 		void settings(Page page);
@@ -163,7 +169,9 @@ public final class ShellCommands {
 		c.add("copy-identity", "Copy my identity", "The identity menu at the foot of the sidebar", EDIT, null,
 			a::copyMyIdentity, "Copy my DID", "DID");
 
-		// View: every destination, then the panes and looks.
+		// View: the way back, every destination, then the panes and looks.
+		c.add("back", "Back", "The arrow at the top of every screen", VIEW, Keys.back(), a::back, "Previous screen", "Return");
+		c.add("forward", "Forward", "View", VIEW, Keys.forward(), a::forward, "Next screen");
 		for (Destination d : Destination.values()) {
 			c.add("go:" + d.name().toLowerCase(java.util.Locale.ROOT), d.label, "Sidebar", VIEW,
 				d.keyStroke(cmd), () -> a.go(d), aliases(d));

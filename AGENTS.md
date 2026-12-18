@@ -64,6 +64,7 @@ owns it.
 | Connections: platforms, their tokens, grants bound to each platform, testing, MCP servers, browser sign-in, web search, the Web reading tab | `CONNECTIONS.md` |
 | What stays on the computer and what leaves, private agents, the Record's "Left this computer" | `PRIVACY-ON-YOUR-MACHINE.md` |
 | Tau's own state in the venue | `APP_STATE.md` |
+| Moving between screens: Back, breadcrumbs, and the address every place has | `NAVIGATION.md` |
 | Views following the lattice; the Jobs page; the Inbox | `WATCHER.md`, `JOBS.md`, `INBOX.md` |
 | Collaboration rooms, where outside agents and the owner's agents talk | `ROOMS.md` |
 | Remote agents, each working with the owner's agents through an envoy of its own | `REMOTE_AGENTS.md` |

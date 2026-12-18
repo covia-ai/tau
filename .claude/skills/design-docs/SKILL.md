@@ -35,6 +35,7 @@ guide and points here.
 | `docs/NETWORK.md` | target state once venues meet venues; deliberately ahead of the code |
 | `docs/PEERS.md` | the Peers map: peer data versus map settings, where nodes come from, the steps from preview to live nodes; ahead of the code |
 | `docs/WATCHER.md` | how views follow the lattice: watching a component, observing off screen, the shared pass, lifetime, absent values |
+| `docs/NAVIGATION.md` | moving between screens: one history, Back and breadcrumbs, the address every place has, what counts as a step |
 | `docs/JOBS.md` | the Jobs page: Covia's `Jobs` and `JobRecord` as its model, time ranges by seek, rows built only on screen, actions, known limits |
 | `docs/INBOX.md` | the Inbox: the composed source, observing whatever is on screen, one projection for cards, badge, tray mark and notifications, answering |
 | `docs/ROOMS.md` | collaboration rooms: posts and reading, waiting, rights and public rooms, the owner as moderator, telling the owner, letting an outside agent in |
@@ -74,6 +75,7 @@ A change that moves a decision or a name has a doc to keep true:
 - a new connection platform, or a change to how connections are stored, bound or tested → `CONNECTIONS.md`
 - a new screen, integration or configuration key → `CONFIGURATION.md`, and
   `ARCHITECTURE.md` if runtime boundaries or entry points changed
+- how you move between screens, or a new screen, tab or page → `NAVIGATION.md`
 - how a view follows the lattice → `WATCHER.md`; the Jobs page → `JOBS.md`;
   the Inbox → `INBOX.md`
 - anything about keys, files or recovery → `SECURITY.md`, and `ONBOARDING.md`

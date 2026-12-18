@@ -90,6 +90,7 @@ import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 import tau.ui.components.Toast;
 import tau.ui.components.Tone;
+import tau.ui.nav.Navigator;
 import net.miginfocom.swing.MigLayout;
 
 /** Lazy directory tree, folder contents and literal previews, independent of storage providers. */
@@ -128,6 +129,9 @@ public final class FileBrowser extends JPanel {
 	private final PlaceActions placeActions;
 	private final JSplitPane folderSplit;
 	private final ArrayDeque<Location> history = new ArrayDeque<>();
+	/** The window's way back, which Files' own leads on to; null outside a window. */
+	private Navigator nav;
+	private final Runnable followNav = this::buttons;
 	private final Set<Location> expanded = new HashSet<>();
 	private DirectoryCache reads;
 	private FileChanges changes;
@@ -773,11 +777,32 @@ public final class FileBrowser extends JPanel {
 		breadcrumbs.add(open ? Labels.heading(name) : Buttons.quiet(name, () -> navigate(target, true)));
 	}
 
-	private void goBack() { if (!refreshing && !history.isEmpty()) navigate(history.pop(), false); }
+	/** To the last folder, then to the screen Files was opened from. */
+	private void goBack() {
+		if (refreshing) return;
+		if (!history.isEmpty()) navigate(history.pop(), false);
+		else if (nav != null) nav.back();
+	}
+
+	@Override
+	public void addNotify() {
+		super.addNotify();
+		nav = Navigator.of(this);
+		if (nav != null) nav.addListener(followNav);
+		buttons();
+	}
+
+	@Override
+	public void removeNotify() {
+		if (nav != null) nav.removeListener(followNav);
+		nav = null;
+		super.removeNotify();
+	}
+
 	private void buttons() {
 		tree.setEnabled(reads != null && !refreshing);
 		refresh.setEnabled(reads != null && !refreshing);
-		back.setEnabled(!refreshing && !history.isEmpty());
+		back.setEnabled(!refreshing && (!history.isEmpty() || (nav != null && nav.canGoBack())));
 		up.setEnabled(!refreshing && current != null && !current.path().isEmpty());
 		filter.setEnabled(!refreshing && current != null);
 	}

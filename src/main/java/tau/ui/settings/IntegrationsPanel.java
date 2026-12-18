@@ -8,6 +8,9 @@ import javax.swing.JTabbedPane;
 
 import com.formdev.flatlaf.FlatClientProperties;
 
+import tau.ui.nav.NavPage;
+import tau.ui.nav.Navigator;
+
 /**
  * The <b>Connections</b> settings page: one tab per way the assistant reaches
  * beyond this computer. <b>Platforms</b> comes first (the tools the owner
@@ -27,7 +30,7 @@ import com.formdev.flatlaf.FlatClientProperties;
  * the sites each chat was allowed ({@link ConnectionsWebPanel}).</p>
  */
 @SuppressWarnings("serial")
-public final class IntegrationsPanel extends JPanel {
+public final class IntegrationsPanel extends JPanel implements NavPage {
 
 	/** The tabs {@link #show} answers to, in order. */
 	public static final String PLATFORMS = "platforms", DISCORD = "discord", MOLTBOOK = "moltbook",
@@ -77,6 +80,7 @@ public final class IntegrationsPanel extends JPanel {
 		// What chats were allowed changes as they run: read afresh each time the tab is opened.
 		tabs.addChangeListener(e -> {
 			if (tabs.getSelectedComponent() == web) web.reload();
+			Navigator.moved(this);
 		});
 	}
 
@@ -89,6 +93,32 @@ public final class IntegrationsPanel extends JPanel {
 	/** The tab in front, by its name. */
 	public String showing() {
 		return TABS[tabs.getSelectedIndex()];
+	}
+
+	@Override
+	public String at() {
+		return showing();
+	}
+
+	@Override
+	public void open(String step) {
+		show(step);
+	}
+
+	@Override
+	public String name(String step) {
+		int i = steps().indexOf(step);
+		return (i < 0) ? step : tabs.getTitleAt(i);
+	}
+
+	@Override
+	public java.util.List<String> steps() {
+		return java.util.List.of(TABS);
+	}
+
+	@Override
+	public NavPage inside(String step) {
+		return MCP_SERVERS.equals(step) ? mcp : null;
 	}
 
 	public ConnectionsPlatformsPanel platforms() {

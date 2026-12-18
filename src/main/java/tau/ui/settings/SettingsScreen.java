@@ -18,9 +18,13 @@ import tau.ui.components.Borders;
 import tau.ui.components.IconTile;
 import tau.ui.components.Panels;
 import tau.ui.components.PressButton;
+import tau.ui.components.ScreenHeader;
 import tau.ui.components.Scrolls;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
+import tau.ui.nav.NavPage;
+import tau.ui.nav.NavPoint;
+import tau.ui.nav.Navigator;
 
 /**
  * The <b>Settings</b> screen: a vertical section nav on the left, each section
@@ -32,7 +36,7 @@ import tau.ui.components.Theme;
  * is acting as frames everything below it.
  */
 @SuppressWarnings("serial")
-public final class SettingsScreen extends JPanel {
+public final class SettingsScreen extends JPanel implements NavPage {
 
 	public enum Tab {
 		// Who you are, what you run on, who you know, and what you pay with.
@@ -172,6 +176,7 @@ public final class SettingsScreen extends JPanel {
 		navHolder.getVerticalScrollBar().setUnitIncrement(UIScale.scale(16));
 		navHolder.setBorder(Borders.hairlineRight());
 
+		add(new ScreenHeader("Settings"), BorderLayout.NORTH);
 		add(navHolder, BorderLayout.WEST);
 		add(content, BorderLayout.CENTER);
 		select(Tab.values()[0]);
@@ -284,6 +289,53 @@ public final class SettingsScreen extends JPanel {
 			Styles.classes(e.getValue());
 		}
 		cards.show(content, t.name());
+		Navigator.moved(this);
+	}
+
+	/**
+	 * Whether {@code tab} belongs to a place of its own, Jobs or the Vault, in
+	 * either layout: it has that place's address, not one in Settings.
+	 */
+	public static boolean hasOwnPlace(Tab tab) {
+		return tab == Tab.JOBS || tab == Tab.SECRETS || tab == Tab.VAULT || tab == Tab.ACCESS;
+	}
+
+	/** {@code tab}'s address within Settings. */
+	public static String step(Tab tab) {
+		return NavPoint.slug(tab.label);
+	}
+
+	private Tab section(String step) {
+		for (Tab t : Tab.values()) if (!hasOwnPlace(t) && step(t).equals(step)) return t;
+		return null;
+	}
+
+	@Override
+	public String at() {
+		return step(selected);
+	}
+
+	@Override
+	public void open(String step) {
+		Tab t = (step == null) ? Tab.values()[0] : section(step);
+		if (t != null) select(t);
+	}
+
+	@Override
+	public String name(String step) {
+		Tab t = section(step);
+		return (t == null) ? step : t.label;
+	}
+
+	@Override
+	public java.util.List<String> steps() {
+		return java.util.Arrays.stream(Tab.values()).filter(t -> !hasOwnPlace(t) && !absent.contains(t))
+			.map(SettingsScreen::step).toList();
+	}
+
+	@Override
+	public NavPage inside(String step) {
+		return step(Tab.INTEGRATIONS).equals(step) ? integrations : null;
 	}
 
 	public ModelPanel model() {

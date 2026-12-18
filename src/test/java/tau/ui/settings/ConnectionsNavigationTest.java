@@ -1,0 +1,129 @@
+package tau.ui.settings;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Container;
+import java.util.ArrayList;
+import java.util.List;
+
+import javax.swing.JButton;
+import javax.swing.JPanel;
+import javax.swing.JTextField;
+
+import org.junit.jupiter.api.Test;
+
+import tau.ui.OnEventThread;
+import tau.ui.ReadsLook;
+import tau.ui.components.PressButton;
+import tau.ui.components.ScreenHeader;
+import tau.ui.nav.NavPage;
+import tau.ui.nav.NavPoint;
+import tau.ui.nav.Navigator;
+
+/**
+ * Finding the way around Connections: each tab and Google's setup is a step
+ * Back returns from, with the breadcrumbs saying where it is, and the setup
+ * keeps what was pasted until it is cancelled.
+ */
+@ReadsLook
+@OnEventThread
+class ConnectionsNavigationTest {
+
+	private static final NavPoint CONNECTIONS = NavPoint.of("connections"), SERVERS = CONNECTIONS.to(IntegrationsPanel.MCP_SERVERS),
+		DISCORD = CONNECTIONS.to(IntegrationsPanel.DISCORD), GOOGLE = SERVERS.to("google");
+
+	private final IntegrationsPanel connections = new IntegrationsPanel(null, ConnectionsMcpPanel.Host.NONE, null, null, null);
+	private final ScreenHeader header = new ScreenHeader("Connections");
+	private final Navigator nav = new Navigator(new NavPage() {
+		@Override public String at() { return "connections"; }
+		@Override public void open(String step) { }
+		@Override public String name(String step) { return "Connections"; }
+		@Override public NavPage inside(String step) { return connections; }
+	});
+
+	ConnectionsNavigationTest() {
+		JPanel window = new JPanel(new BorderLayout());
+		window.add(header, BorderLayout.NORTH);
+		window.add(connections, BorderLayout.CENTER);
+		nav.install(window);
+		header.addNotify();
+	}
+
+	@Test
+	void everyTabHasAnAddressThatOpensIt() {
+		for (String tab : connections.steps()) {
+			nav.go(CONNECTIONS.to(tab));
+			assertEquals(tab, connections.showing());
+			assertEquals(CONNECTIONS.to(tab), nav.current());
+		}
+	}
+
+	@Test
+	void googlesSetupIsAPageBackLeavesAndForwardFindsAsItWas() {
+		nav.go(DISCORD);
+		connections.show(IntegrationsPanel.MCP_SERVERS);
+		assertEquals(SERVERS, nav.current(), "a tab chosen on the page is a step");
+		connections.mcp().showGoogleSetup(true);
+		assertEquals(GOOGLE, nav.current());
+		clientId().setText("123.apps.googleusercontent.com");
+		nav.back();
+		assertEquals(SERVERS, nav.current());
+		assertFalse(find(connections, JTextField.class).stream().anyMatch(ConnectionsNavigationTest::isClientId), "the servers are on view");
+		nav.back();
+		assertEquals(DISCORD, nav.current());
+		nav.forward();
+		nav.forward();
+		assertEquals("123.apps.googleusercontent.com", clientId().getText());
+	}
+
+	@Test
+	void aCancelledSetupIsNotReturnedTo() {
+		nav.go(DISCORD);
+		nav.go(SERVERS);
+		connections.mcp().showGoogleSetup(true);
+		find(connections, PressButton.class).stream()
+			.filter(b -> "Cancel the Google setup".equals(b.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow().doClick();
+		assertEquals(SERVERS, nav.current());
+		nav.back();
+		assertEquals(DISCORD, nav.current());
+	}
+
+	@Test
+	void theHeaderLeadsBackAndUp() {
+		JButton back = find(header, JButton.class).getFirst();
+		assertTrue(back.isVisible());
+		assertFalse(back.isEnabled(), "nowhere to return to yet");
+		nav.go(GOOGLE);
+		assertTrue(back.isEnabled());
+		List<PressButton> above = find(header, PressButton.class);
+		assertEquals(2, above.size(), "Connections and MCP servers, above the page itself");
+		above.get(1).doClick();
+		assertEquals(SERVERS, nav.current());
+		back.doClick();
+		assertEquals(GOOGLE, nav.current());
+	}
+
+	private JTextField clientId() {
+		JTextField f = find(connections, JTextField.class).stream().filter(ConnectionsNavigationTest::isClientId).findFirst().orElse(null);
+		assertNotNull(f, "Google's setup is on view");
+		return f;
+	}
+
+	private static boolean isClientId(JTextField f) {
+		return "Google Client ID".equals(f.getAccessibleContext().getAccessibleName());
+	}
+
+	private static <T extends Component> List<T> find(Container root, Class<T> type) {
+		List<T> out = new ArrayList<>();
+		for (Component c : root.getComponents()) {
+			if (type.isInstance(c)) out.add(type.cast(c));
+			if (c instanceof Container k) out.addAll(find(k, type));
+		}
+		return out;
+	}
+}

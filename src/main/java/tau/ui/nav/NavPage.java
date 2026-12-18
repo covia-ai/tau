@@ -1,0 +1,32 @@
+package tau.ui.nav;
+
+import java.util.List;
+
+/**
+ * A screen with places of its own inside it: the window with its screens,
+ * Settings with its sections, Connections with its tabs. It names each by a
+ * step of the address ({@link NavPoint}), opens one when asked, and says which
+ * is on view. A page that moves by itself, as when a tab is chosen on it, says
+ * so through {@link Navigator#moved}. Event thread.
+ */
+public interface NavPage {
+
+	/** The step on view, or null for the page itself. */
+	String at();
+
+	/** Shows {@code step}, or the page as it first opens for null. One that isn't there changes nothing. */
+	void open(String step);
+
+	/** {@code step}'s name on screen. */
+	String name(String step);
+
+	/** The steps always on offer here, in their order on screen. */
+	default List<String> steps() {
+		return List.of();
+	}
+
+	/** The page inside {@code step}, or null when nothing is further in. */
+	default NavPage inside(String step) {
+		return null;
+	}
+}

@@ -36,6 +36,8 @@ import tau.connections.signin.Providers;
 import tau.connections.signin.SignIn;
 import tau.connections.signin.SignInException;
 import tau.connections.signin.SignedInServers;
+import tau.ui.nav.NavPage;
+import tau.ui.nav.Navigator;
 import tau.ui.settings.signin.GoogleSetupPanel;
 import tau.ui.settings.signin.SignInCard;
 import tau.ui.settings.signin.SigningInPanel;
@@ -73,7 +75,7 @@ import tau.ui.components.Tone;
  * a way to try again, and keeps nothing.</p>
  */
 @SuppressWarnings("serial")
-public final class ConnectionsMcpPanel extends SettingsPage {
+public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 
 	/** What the tab needs from the app; every call blocks and is made off the event thread. */
 	public interface Host {
@@ -283,14 +285,18 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		+ "Tools that only read start on; tools that change things stay off until you switch them on.";
 
 	private final Host host;
+	/** Add a server and Paste a configuration, above the servers. */
+	private final JPanel serverActions = new JPanel(new MigLayout("insets 0, gapx 8", "[][]push", ""));
 	private final JPanel body = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 0, hidemode 3", "[grow,fill]", ""));
 	private List<McpServer> servers = List.of();
 	private final Map<String, McpProbe.Result> lastTests = new LinkedHashMap<>();
 	private Failed failed;
 	private SignInFailed signInFailed;
 	private Signing signing;
-	/** Google's setup while it is open, kept through every redraw with what was typed in it; null when closed. */
+	/** Google's setup, kept with what was typed in it, on view or not, until it is used or cancelled; null when there is none. */
 	private GoogleSetupPanel googleSetup;
+	/** Whether Google's setup is on view, as a page of its own in place of the servers. */
+	private boolean onGoogleSetup;
 	private List<SignIn.Status> signIns = List.of();
 	private volatile boolean unrestricted;
 	private final Map<String, JCheckBox> switches = new LinkedHashMap<>();
@@ -349,11 +355,10 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		JButton paste = Buttons.plain("Paste a configuration…", Lucide.icon("file-braces", 14, Theme::muted));
 		paste.addActionListener(e -> openImport());
 		paste.getAccessibleContext().setAccessibleName("Paste an MCP configuration");
-		JPanel actions = new JPanel(new MigLayout("insets 0, gapx 8", "[][]push", ""));
-		actions.setOpaque(false);
-		actions.add(add);
-		actions.add(paste);
-		addSpan(actions, "wmax 720, gapbottom 16");
+		serverActions.setOpaque(false);
+		serverActions.add(add);
+		serverActions.add(paste);
+		addSpan(serverActions, "wmax 720, gapbottom 16, hidemode 3");
 		body.setOpaque(false);
 		addSpan(body, "wmax 720");
 		rebuild();
@@ -399,6 +404,7 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		failed = null;
 		signInFailed = null;
 		googleSetup = null;
+		onGoogleSetup = false;
 		primary.setEnabled(true);
 		rebuild();
 		clearNote();
@@ -417,13 +423,15 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		if (signing != null) {
 			body.add(new SigningInPanel(signing.provider(), signing.progress(), this::cancelSigning), "growx, wmin 0, gapbottom 12");
 		}
-		if (googleSetup != null) {
-			JComponent setup = googleSetupCard();
-			setup.setVisible(signing == null); // out of sight, not closed, while another sign-in is under way
-			body.add(setup, "growx, wmin 0, gapbottom 12");
+		serverActions.setVisible(!onGoogleSetup);
+		if (onGoogleSetup) {
+			if (signing == null) body.add(googleSetupCard(), "growx, wmin 0"); // one sign-in at a time
+			body.revalidate();
+			body.repaint();
+			return;
 		}
 		if (servers.isEmpty()) {
-			if (signing == null && googleSetup == null) {
+			if (signing == null) {
 				body.add(new EmptyState("cable", Tone.ACCENT, "Add the MCP servers you use", EMPTY_BODY), "gapbottom 4");
 			}
 		} else {
@@ -745,14 +753,11 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		return row;
 	}
 
-	/** Google's guided setup (its own cards), with a way back. */
+	/** Google's guided setup (its own cards), with a way to drop it. */
 	private JComponent googleSetupCard() {
 		JPanel card = column(0);
 		card.add(googleSetup, "growx, wmin 0");
-		JComponent back = Buttons.inlineLink("Cancel", () -> {
-			googleSetup = null;
-			rebuild();
-		});
+		JComponent back = Buttons.inlineLink("Cancel", this::closeGoogleSetup);
 		back.getAccessibleContext().setAccessibleName("Cancel the Google setup");
 		card.add(Buttons.linkRow(List.of(back)), "growx 0, gaptop 10, " + Buttons.flush(back));
 		return card;
@@ -949,7 +954,7 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 
 	/** Signs in to Google with the owner's choice from the setup. */
 	CompletableFuture<?> startGoogle(GoogleSetupPanel.Choice c) {
-		googleSetup = null;
+		closeGoogleSetup();
 		return begin(Google.PROVIDER, progress -> host.google(c, progress));
 	}
 
@@ -965,9 +970,35 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	}
 
 	private void openGoogleSetup() {
-		if (googleSetup == null) googleSetup = new GoogleSetupPanel(this::startGoogle, host::openLink);
 		signInFailed = null;
+		open(Google.ID);
+		Navigator.moved(this);
+	}
+
+	/** Done with Google's setup, used or cancelled: what was typed goes, and the servers are back on view. */
+	private void closeGoogleSetup() {
+		googleSetup = null;
+		open(null);
+		Navigator.closed(this);
+	}
+
+	// Google's setup is a page of its own inside this one. Leaving it keeps what was typed for the way back.
+
+	@Override
+	public String at() {
+		return onGoogleSetup ? Google.ID : null;
+	}
+
+	@Override
+	public void open(String step) {
+		onGoogleSetup = Google.ID.equals(step);
+		if (onGoogleSetup && googleSetup == null) googleSetup = new GoogleSetupPanel(this::startGoogle, host::openLink);
 		rebuild();
+	}
+
+	@Override
+	public String name(String step) {
+		return Google.ID.equals(step) ? "Google sign-in" : step;
 	}
 
 	private CompletableFuture<?> begin(String provider, Function<Consumer<SignIn.Progress>, SignedInServers.Connecting> start) {
@@ -1365,9 +1396,8 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 
 	/** Shows Google's setup, for captures. */
 	void showGoogleSetup(boolean on) {
-		googleSetup = null;
 		if (on) openGoogleSetup();
-		else rebuild();
+		else closeGoogleSetup();
 	}
 
 	/** Shows a sign-in that didn't add everything, for captures. */

@@ -29,6 +29,18 @@ public final class Keys {
 		return mac() ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK;
 	}
 
+	/** Back to the last place: ⌘[ on macOS, Alt+Left elsewhere, as browsers have it. */
+	public static KeyStroke back() {
+		return mac() ? KeyStroke.getKeyStroke(KeyEvent.VK_OPEN_BRACKET, menu())
+			: KeyStroke.getKeyStroke(KeyEvent.VK_LEFT, InputEvent.ALT_DOWN_MASK);
+	}
+
+	/** Forward again after {@link #back}. */
+	public static KeyStroke forward() {
+		return mac() ? KeyStroke.getKeyStroke(KeyEvent.VK_CLOSE_BRACKET, menu())
+			: KeyStroke.getKeyStroke(KeyEvent.VK_RIGHT, InputEvent.ALT_DOWN_MASK);
+	}
+
 	/** A shortcut as the platform writes it: ⌘K on macOS, Ctrl+K elsewhere. */
 	public static String text(KeyStroke k) {
 		if (k == null) return "";

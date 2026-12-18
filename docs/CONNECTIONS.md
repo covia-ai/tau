@@ -295,8 +295,8 @@ Account, with no app verification and no cost:
    the Google API Services User Data Policy, and choose **Continue**.
 4. Copy the **Client ID** and **Client Secret** into Tau's Google setup. You
    can find the client again under Google Auth Platform, then **Clients**. The
-   setup keeps what you paste while you look at other pages, until you sign in,
-   cancel, or lock Tau.
+   setup is a page of its own that [Back](NAVIGATION.md) leaves, and it keeps
+   what you paste until you sign in, cancel, or lock Tau.
 
 Tau checks the shape of what you paste (a Client ID ends in
 `.apps.googleusercontent.com`; a Client Secret usually starts `GOCSPX-`),

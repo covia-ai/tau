@@ -312,6 +312,8 @@ class ReachabilityTest {
 	}
 
 	private final class Recorder implements ShellCommands.Actions {
+		@Override public void back() { calls.add("back"); }
+		@Override public void forward() { calls.add("forward"); }
 		@Override public void go(Destination d) { calls.add("go " + d); }
 		@Override public void settings(Page page) { calls.add("settings " + page); }
 		@Override public void connections(String tab) { calls.add("connections " + tab); }

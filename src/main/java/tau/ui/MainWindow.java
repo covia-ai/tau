@@ -55,6 +55,9 @@ import tau.ui.settings.SecretsPanel;
 import tau.ui.settings.SettingsScreen;
 import tau.ui.settings.ThemePanel;
 import tau.ui.settings.VaultPanel;
+import tau.ui.nav.NavPage;
+import tau.ui.nav.NavPoint;
+import tau.ui.nav.Navigator;
 import tau.ui.shell.CommandPalette;
 import tau.ui.shell.Commands;
 import tau.ui.shell.Destination;
@@ -285,7 +288,7 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public void showInSessions(String sessionId) {
-				selectTab(NavBar.Tab.SESSIONS);
+				nav.go(INSPECT);
 				conversations.reveal(sessionId);
 			}
 
@@ -417,7 +420,7 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public void showSkill(String path) {
-				selectTab(NavBar.Tab.SKILLS);
+				go(Destination.SKILLS);
 				skillsScreen.reveal(path);
 			}
 		});
@@ -1108,13 +1111,13 @@ public final class MainWindow extends JFrame {
 				@Override
 				public void chat(boolean operator, String agentId) {
 					app.chatWith(operator, agentId);
-					selectTab(NavBar.Tab.HOME);
+					go(Destination.HOME);
 				}
 			});
 		peersScreen.onExamplesChanged(on -> app.setUiPref("peers.examples", on ? "on" : "off"));
 		mainDeck.add(peersScreen, MAIN_PEERS);
 
-		navBar = new NavBar(this::selectTab);
+		navBar = new NavBar(this::goToTab);
 		mainDeck.add(new FeedScreen(), MAIN_FEED);
 		agentsScreen = new tau.ui.agents.AgentsScreen(agentsHost);
 		mainDeck.add(agentsScreen, MAIN_AGENTS);
@@ -1152,6 +1155,9 @@ public final class MainWindow extends JFrame {
 			go(Destination.INBOX);
 			inboxScreen.focus(r);
 		});
+		nav = new Navigator(new Places());
+		nav.install(mainDeck);
+		followMouseButtons();
 		installShell();
 
 		deck.add(onboarding, CARD_ONBOARD);
@@ -1200,7 +1206,7 @@ public final class MainWindow extends JFrame {
 	 * bound — the composer's hint alone says the app is still starting.
 	 */
 	public void showChatStartup() {
-		selectTab(NavBar.Tab.HOME);
+		nav.start(NavPoint.of(NavPoint.HOME));
 		chatPanel.setStartingUp(true);
 		show(CARD_CHAT);
 	}
@@ -1211,7 +1217,7 @@ public final class MainWindow extends JFrame {
 
 
 	private void showNewChat() {
-		selectTab(NavBar.Tab.HOME);
+		go(Destination.HOME);
 		views.newConversation();
 	}
 
@@ -1228,7 +1234,7 @@ public final class MainWindow extends JFrame {
 		chatPanel.restore(history);
 		chatPanel.setSession(session);
 		updateModelChip();
-		selectTab(NavBar.Tab.HOME);
+		nav.start(NavPoint.of(NavPoint.HOME));
 		show(CARD_CHAT);
 		// The plan, when it is on: its page, picker entry, and cards; a status check only if a plan is linked.
 		tau.ui.settings.PlanPanel plan = planPage();
@@ -1279,6 +1285,7 @@ public final class MainWindow extends JFrame {
 		filesVenue = null;
 		settingsScreen.access().clearSensitive();
 		settingsScreen.general().refresh(app.hasTray(), app.keepInTray(), app.minimiseToTray(), false, venue != null);
+		nav.clear();
 	}
 
 	/** The session view owns selection, live reads and subscriptions. */
@@ -1288,6 +1295,7 @@ public final class MainWindow extends JFrame {
 		// Every bind names the acting principal, so Rooms follows a switch to or from the operator too.
 		followRooms(venue, owner);
 		if (filesVenue != venue || !java.util.Objects.equals(filesOwner, owner)) {
+			if (filesOwner != null) nav.clear(); // the way back was another user's
 			filesVenue = venue;
 			filesOwner = owner;
 			fileBrowser.bind(new tau.files.VenueFiles(venue, owner));
@@ -1332,7 +1340,7 @@ public final class MainWindow extends JFrame {
 	 * is not the one on screen) and the chosen view comes to the front.
 	 */
 	private void showSessionView(String sessionId, SessionViews.View view) {
-		selectTab(NavBar.Tab.SESSIONS);
+		nav.go(INSPECT);
 		if (sessionId != null) {
 			views.openSession(sessionId);
 			conversations.reveal(sessionId);
@@ -1342,7 +1350,7 @@ public final class MainWindow extends JFrame {
 
 	/** Show an agent on Sessions: the chat switches to it (if it is not the current one) and its view comes to the front. */
 	private void showAgentView(String agentId) {
-		selectTab(NavBar.Tab.SESSIONS);
+		nav.go(INSPECT);
 		if (agentId != null && !agentId.equals(currentAgentId)) app.switchAgent(agentId);
 		views.setAgent(agentId);
 		views.select(SessionViews.View.AGENT);
@@ -1354,12 +1362,12 @@ public final class MainWindow extends JFrame {
 	 */
 	public void openConversation(String agentId, String sessionId) {
 		if (agentId == null || sessionId == null) return;
-		selectTab(NavBar.Tab.SESSIONS);
+		nav.go(INSPECT);
 		if (agentId.equals(currentAgentId)) views.openSession(sessionId);
 		else app.switchAgent(agentId, sessionId);
 	}
 
-	/** Switch the bottom-nav content between the chat screens and settings. */
+	/** Puts {@code tab}'s screen on view: how {@link Places} shows a place. To go to one, ask {@link #nav}. */
 	private void selectTab(NavBar.Tab tab) {
 		// Entering Home keeps the conversation in progress; only the explicit
 		// new-chat control starts a fresh one.
@@ -1476,7 +1484,6 @@ public final class MainWindow extends JFrame {
 		}
 	}
 
-	/** Settings → Connections with tab {@code tab} in front (IntegrationsPanel's names). */
 	/**
 	 * Opens Settings → Connections → MCP servers on sign-in {@code id}, as the
 	 * Inbox notice for a lapsed sign-in asks: signing in again there, or the
@@ -1487,16 +1494,29 @@ public final class MainWindow extends JFrame {
 		settingsScreen.integrations().mcp().signInAgain(id);
 	}
 
+	/** Settings → Connections with tab {@code tab} in front (IntegrationsPanel's names). */
 	private void showConnections(String tab) {
-		settingsScreen.integrations().show(tab);
-		showSettings(SettingsScreen.Tab.INTEGRATIONS);
+		nav.go(SETTINGS.to(SettingsScreen.step(SettingsScreen.Tab.INTEGRATIONS)).to(tab));
 	}
 
+	/** Goes to {@code tab}: its section of Settings, or its own place when it has one. */
 	private void showSettings(SettingsScreen.Tab tab) {
 		if (tab == SettingsScreen.Tab.PLAN) planPage();
-		boolean elsewhere = settingsScreen.isElsewhere(tab);
-		settingsScreen.select(tab); // a page with a screen of its own opens there
-		if (!elsewhere) selectTab(NavBar.Tab.SETTINGS);
+		nav.go(switch (tab) {
+			case JOBS -> Places.point(Destination.JOBS);
+			case SECRETS, ACCESS, VAULT -> Places.point(Destination.VAULT).to(vaultPage(tab).step());
+			default -> nav.asLeft(SETTINGS.to(SettingsScreen.step(tab)));
+		});
+	}
+
+	/** The Vault's page for Settings' section {@code tab}, or null for another section. */
+	private static tau.ui.vault.VaultScreen.Page vaultPage(SettingsScreen.Tab tab) {
+		return switch (tab) {
+			case SECRETS -> tau.ui.vault.VaultScreen.Page.SECRETS;
+			case ACCESS -> tau.ui.vault.VaultScreen.Page.ACCESS;
+			case VAULT -> tau.ui.vault.VaultScreen.Page.PASSPHRASE;
+			default -> null;
+		};
 	}
 
 	private tau.ui.settings.PlanPanel planPanel;
@@ -1752,7 +1772,7 @@ public final class MainWindow extends JFrame {
 
 	/** Switch to the Inbox tab. */
 	public void showInbox() {
-		selectTab(NavBar.Tab.INBOX);
+		go(Destination.INBOX);
 	}
 
 	/** Show the name screen so the person can change how they're addressed. */
@@ -1980,9 +2000,8 @@ public final class MainWindow extends JFrame {
 		sidebarWidth = railShell ? ShellLayout.LIST : SIDEBAR_WIDTH;
 		if (sessionsPane.isVisible()) split.setDividerLocation(sidebarWidth);
 		sessionsPane.revalidate();
-		SettingsScreen.Tab settingsShown = settingsScreen.isVisible() ? settingsScreen.selected() : null;
-		placeMovedPages(railShell);
-		followMovedPage(railShell, settingsShown);
+		nav.quietly(() -> placeMovedPages(railShell));
+		boolean first = chatCard.getComponentCount() == 0;
 		chatCard.removeAll();
 		if (railShell) {
 			JPanel content = new JPanel(new BorderLayout());
@@ -1997,6 +2016,7 @@ public final class MainWindow extends JFrame {
 		}
 		chatCard.revalidate();
 		chatCard.repaint();
+		if (!first) nav.show(); // where the page on view now lives, not the empty place it left
 		relayout();
 	}
 
@@ -2082,31 +2102,175 @@ public final class MainWindow extends JFrame {
 			|| d == Destination.ROOMS);
 	}
 
-	/** Goes to a sidebar destination; Jobs, Record and the Vault open their Settings pages until their screens land. */
+	/** The navigator: every move between screens goes through it ({@code docs/NAVIGATION.md}). */
+	private Navigator nav;
+	private static final NavPoint SETTINGS = NavPoint.of(NavPoint.SETTINGS);
+	private static final NavPoint INSPECT = NavPoint.of(NavPoint.HOME, NavPoint.INSPECT);
+
+	/** Goes to a sidebar destination; the Vault opens on the page it was left on. */
 	public void go(Destination d) {
-		// Leaving Rooms stops following the open room; the list keeps following for notifications.
-		if (d != Destination.ROOMS && destination == Destination.ROOMS && roomsScreen != null) roomsScreen.close();
+		nav.go((d == Destination.VAULT) ? nav.asLeft(Places.point(d)) : Places.point(d));
+	}
+
+	/** Goes to a place of the classic layout's bottom bar; Settings opens on the section it was left on. */
+	private void goToTab(NavBar.Tab tab) {
+		switch (tab) {
+			case HOME -> go(Destination.HOME);
+			case SESSIONS -> nav.go(INSPECT);
+			case PEERS -> go(Destination.PEERS);
+			case FILES -> go(Destination.FILES);
+			case INBOX -> go(Destination.INBOX);
+			case SKILLS -> go(Destination.SKILLS);
+			case SETTINGS -> nav.go(nav.asLeft(SETTINGS));
+		}
+	}
+
+	private void goBack() {
+		if (CARD_CHAT.equals(currentCard)) nav.back();
+	}
+
+	private void goForward() {
+		if (CARD_CHAT.equals(currentCard)) nav.forward();
+	}
+
+	/** The mouse's back and forward buttons, anywhere in this window. */
+	private void followMouseButtons() {
+		java.awt.Toolkit.getDefaultToolkit().addAWTEventListener(event -> {
+			if (!(event instanceof java.awt.event.MouseEvent e) || e.getID() != java.awt.event.MouseEvent.MOUSE_PRESSED) return;
+			if (e.getButton() != 4 && e.getButton() != 5) return;
+			if (javax.swing.SwingUtilities.getWindowAncestor(e.getComponent()) != this) return;
+			e.consume();
+			if (e.getButton() == 4) goBack();
+			else goForward();
+		}, java.awt.AWTEvent.MOUSE_EVENT_MASK);
+	}
+
+	/**
+	 * The window's places: the sidebar's, and Settings. Jobs, the Record and the
+	 * Vault keep their own addresses in the classic layout, where Settings shows them.
+	 */
+	private final class Places implements NavPage {
+
+		static NavPoint point(Destination d) {
+			return NavPoint.of(step(d));
+		}
+
+		static String step(Destination d) {
+			return d.name().toLowerCase(java.util.Locale.ROOT);
+		}
+
+		private static Destination destination(String step) {
+			for (Destination d : Destination.values()) if (step(d).equals(step)) return d;
+			return null;
+		}
+
+		@Override
+		public String at() {
+			if (activeTab == NavBar.Tab.SESSIONS) return NavPoint.HOME;
+			if (activeTab != NavBar.Tab.SETTINGS) return step(destination);
+			SettingsScreen.Tab section = settingsScreen.selected();
+			if (section == SettingsScreen.Tab.JOBS) return step(destination == Destination.RECORD ? Destination.RECORD : Destination.JOBS);
+			return (vaultPage(section) != null) ? step(Destination.VAULT) : NavPoint.SETTINGS;
+		}
+
+		@Override
+		public void open(String step) {
+			// Leaving Rooms stops following the open room; the list keeps following for notifications.
+			if (step(Destination.ROOMS).equals(at()) && !step(Destination.ROOMS).equals(step)) roomsScreen.close();
+			Destination d = (step == null) ? Destination.HOME : destination(step);
+			if (d != null) show(d);
+			else if (NavPoint.SETTINGS.equals(step)) selectTab(NavBar.Tab.SETTINGS);
+		}
+
+		@Override
+		public String name(String step) {
+			Destination d = destination(step);
+			return (d != null) ? d.label : NavPoint.SETTINGS.equals(step) ? "Settings" : step;
+		}
+
+		@Override
+		public List<String> steps() {
+			List<String> out = new java.util.ArrayList<>();
+			for (Destination d : Destination.values()) out.add(step(d));
+			out.add(NavPoint.SETTINGS);
+			return out;
+		}
+
+		@Override
+		public NavPage inside(String step) {
+			if (NavPoint.HOME.equals(step)) return chatPages;
+			if (NavPoint.SETTINGS.equals(step)) return settingsScreen;
+			if (step(Destination.VAULT).equals(step)) return railShell ? vaultScreen : classicVault;
+			return null;
+		}
+	}
+
+	/** Home: the chat, or the chat with its Overview, Context and Agent views. */
+	private final NavPage chatPages = new NavPage() {
+		@Override
+		public String at() {
+			return (activeTab == NavBar.Tab.SESSIONS) ? NavPoint.INSPECT : null;
+		}
+
+		@Override
+		public void open(String step) {
+			NavBar.Tab tab = NavPoint.INSPECT.equals(step) ? NavBar.Tab.SESSIONS : NavBar.Tab.HOME;
+			if (activeTab != tab) selectTab(tab);
+		}
+
+		@Override
+		public String name(String step) {
+			return NavPoint.INSPECT.equals(step) ? "Inspect" : step;
+		}
+
+		@Override
+		public List<String> steps() {
+			return List.of(NavPoint.INSPECT);
+		}
+	};
+
+	/** The Vault's pages in the classic layout, where they are sections of Settings. */
+	private final NavPage classicVault = new NavPage() {
+		@Override
+		public String at() {
+			tau.ui.vault.VaultScreen.Page p = vaultPage(settingsScreen.selected());
+			return (p == null) ? null : p.step();
+		}
+
+		@Override
+		public void open(String step) {
+			tau.ui.vault.VaultScreen.Page p = tau.ui.vault.VaultScreen.Page.at(step);
+			for (SettingsScreen.Tab t : SettingsScreen.Tab.values()) if (p != null && vaultPage(t) == p) settingsScreen.select(t);
+		}
+
+		@Override
+		public String name(String step) {
+			return vaultScreen.name(step);
+		}
+
+		@Override
+		public List<String> steps() {
+			return vaultScreen.steps();
+		}
+	};
+
+	/** Puts {@code d}'s screen on view. In the classic layout Jobs, the Record and the Vault are sections of Settings. */
+	private void show(Destination d) {
 		destination = d;
 		switch (d) {
-			case HOME -> selectTab(NavBar.Tab.HOME);
+			case HOME -> {
+				// The chat with its views is on Home too: which of the two is for the page inside to say.
+				if (activeTab != NavBar.Tab.SESSIONS) selectTab(NavBar.Tab.HOME);
+			}
 			case AGENTS -> {
-				selectTab(NavBar.Tab.HOME);
 				app.refreshAgents(); // agents can change out of band: re-read on entry
 				refreshAgentsScreen();
-				mainCards.show(mainDeck, MAIN_AGENTS);
+				openOwnScreen(MAIN_AGENTS);
 			}
-			case FEED -> {
-				selectTab(NavBar.Tab.HOME);
-				mainCards.show(mainDeck, MAIN_FEED);
-				markDestination(Destination.FEED);
-			}
-			case JOBS -> {
-				if (railShell) openOwnScreen(MAIN_JOBS);
-				else showSettings(SettingsScreen.Tab.JOBS);
-			}
-			case RECORD -> {
-				if (railShell) openOwnScreen(MAIN_RECORD);
-				else showSettings(SettingsScreen.Tab.JOBS);
+			case FEED -> openOwnScreen(MAIN_FEED);
+			case JOBS, RECORD -> {
+				if (railShell) openOwnScreen(d == Destination.JOBS ? MAIN_JOBS : MAIN_RECORD);
+				else showInSettings(SettingsScreen.Tab.JOBS);
 			}
 			case INBOX -> selectTab(NavBar.Tab.INBOX);
 			case ROOMS -> openOwnScreen(MAIN_ROOMS);
@@ -2118,11 +2282,16 @@ public final class MainWindow extends JFrame {
 					refreshVault();
 					openOwnScreen(MAIN_VAULT);
 				} else {
-					showSettings(SettingsScreen.Tab.SECRETS);
+					showInSettings(SettingsScreen.Tab.SECRETS);
 				}
 			}
 		}
-		if (d != Destination.FEED) markDestination(d);
+		markDestination(d);
+	}
+
+	private void showInSettings(SettingsScreen.Tab tab) {
+		settingsScreen.select(tab);
+		selectTab(NavBar.Tab.SETTINGS);
 	}
 
 	/**
@@ -2286,7 +2455,6 @@ public final class MainWindow extends JFrame {
 
 		@Override
 		public void connectOutside() {
-			destination = Destination.VAULT;
 			showSettings(SettingsScreen.Tab.ACCESS);
 		}
 
@@ -2300,7 +2468,7 @@ public final class MainWindow extends JFrame {
 
 	/** The open chat with its inspect tabs (Chat, Overview, Context, Agent) on view. */
 	private void inspectChat(boolean raw) {
-		selectTab(NavBar.Tab.SESSIONS);
+		nav.go(INSPECT);
 		if (raw) {
 			views.select(SessionViews.View.CONTEXT);
 			views.select(SessionViews.Part.RAW);
@@ -2326,45 +2494,20 @@ public final class MainWindow extends JFrame {
 			tau.ui.components.Panels.adopt(jobsHolder, settingsScreen.jobs(), BorderLayout.CENTER);
 			settingsScreen.jobs().setOwnHeading(false); // the Jobs screen's header already says it
 			vaultScreen.adopt(settingsScreen.secrets(), settingsScreen.access(), settingsScreen.vault());
-			settingsScreen.livesElsewhere(SettingsScreen.Tab.JOBS, () -> go(Destination.JOBS));
-			settingsScreen.livesElsewhere(SettingsScreen.Tab.SECRETS, () -> openVault(tau.ui.vault.VaultScreen.Page.SECRETS));
-			settingsScreen.livesElsewhere(SettingsScreen.Tab.ACCESS, () -> openVault(tau.ui.vault.VaultScreen.Page.ACCESS));
-			settingsScreen.livesElsewhere(SettingsScreen.Tab.VAULT, () -> openVault(tau.ui.vault.VaultScreen.Page.PASSPHRASE));
+			for (SettingsScreen.Tab t : SettingsScreen.Tab.values()) {
+				if (SettingsScreen.hasOwnPlace(t)) settingsScreen.livesElsewhere(t, () -> showSettings(t));
+			}
 		} else {
 			settingsScreen.restore(SettingsScreen.Tab.JOBS, settingsScreen.jobs());
 			settingsScreen.jobs().setOwnHeading(true);
 			settingsScreen.restore(SettingsScreen.Tab.SECRETS, settingsScreen.secrets());
 			settingsScreen.restore(SettingsScreen.Tab.ACCESS, settingsScreen.access());
 			settingsScreen.restore(SettingsScreen.Tab.VAULT, settingsScreen.vault());
-			for (SettingsScreen.Tab t : List.of(SettingsScreen.Tab.JOBS, SettingsScreen.Tab.SECRETS,
-					SettingsScreen.Tab.ACCESS, SettingsScreen.Tab.VAULT)) {
-				settingsScreen.livesElsewhere(t, null);
+			for (SettingsScreen.Tab t : SettingsScreen.Tab.values()) {
+				if (SettingsScreen.hasOwnPlace(t)) settingsScreen.livesElsewhere(t, null);
 			}
 		}
 		jobsHolder.revalidate();
-	}
-
-	/**
-	 * The page on screen moved with the layout: show it where it now lives,
-	 * not the empty place it left (the Jobs or Vault screen, or Settings' entry).
-	 * {@code settingsShown}: the Settings section on screen before the move, or null.
-	 */
-	private void followMovedPage(boolean railShell, SettingsScreen.Tab settingsShown) {
-		if (!railShell) {
-			if (jobsHolder.isVisible()) showSettings(SettingsScreen.Tab.JOBS);
-			else if (vaultScreen.isVisible()) showSettings(switch (vaultScreen.selected()) {
-				case SECRETS -> SettingsScreen.Tab.SECRETS;
-				case ACCESS -> SettingsScreen.Tab.ACCESS;
-				case PASSPHRASE -> SettingsScreen.Tab.VAULT;
-			});
-		} else if (settingsShown != null && settingsScreen.isElsewhere(settingsShown)) {
-			showSettings(settingsShown); // its entry opens its own screen now
-		}
-	}
-
-	private void openVault(tau.ui.vault.VaultScreen.Page page) {
-		go(Destination.VAULT);
-		vaultScreen.select(page);
 	}
 
 	/** The Vault's pages read afresh, as Settings does on entry. */
@@ -2609,7 +2752,7 @@ public final class MainWindow extends JFrame {
 			if (c.key() != null) sb.append(keyText(c.key())).append("   ").append(c.name()).append('\n');
 		}
 		sb.append("\nIn the chat: Enter sends; Shift+Enter or Ctrl+Enter adds a line; Esc stops.\n");
-		sb.append("Files keeps its own keys: Enter, F2, Delete, Shift+F10, Alt+Left.");
+		sb.append("Files keeps its own keys: Enter, F2, Delete, Shift+F10.");
 		Dialogs.info(this, "Keyboard shortcuts", new SelectableText(sb.toString()), null);
 	}
 
@@ -2808,12 +2951,7 @@ public final class MainWindow extends JFrame {
 
 		@Override
 		public void openAccess() {
-			if (railShell) {
-				go(Destination.VAULT);
-				vaultScreen.select(tau.ui.vault.VaultScreen.Page.ACCESS);
-			} else {
-				showSettings(SettingsScreen.Tab.ACCESS);
-			}
+			showSettings(SettingsScreen.Tab.ACCESS);
 		}
 
 		@Override public void notify(String text) { app.notifyRoom(text); }
@@ -2831,7 +2969,9 @@ public final class MainWindow extends JFrame {
 
 	private final class Shell implements ShellCommands.Actions, Rail.Host, StatusStrip.Host {
 		@Override public void go(Destination d) { MainWindow.this.go(d); }
-		@Override public void openSettings() { selectTab(NavBar.Tab.SETTINGS); }
+		@Override public void back() { goBack(); }
+		@Override public void forward() { goForward(); }
+		@Override public void openSettings() { goToTab(NavBar.Tab.SETTINGS); }
 
 		@Override
 		public void openAgent(String id) {
@@ -2847,14 +2987,7 @@ public final class MainWindow extends JFrame {
 
 		@Override
 		public void settings(ShellCommands.Page page) {
-			SettingsScreen.Tab t = SettingsScreen.Tab.valueOf(page.name());
-			// Pages that moved keep their new home active in the sidebar.
-			destination = switch (t) {
-				case JOBS -> Destination.JOBS;
-				case SECRETS, VAULT, ACCESS -> Destination.VAULT;
-				default -> destination;
-			};
-			showSettings(t);
+			showSettings(SettingsScreen.Tab.valueOf(page.name()));
 		}
 
 		@Override
