@@ -15,26 +15,35 @@ every place in the window is named.
 - **Your agents can ask where you are**, to help with the screen you are on.
   They cannot move you.
 - **Nothing is kept.** The history is in memory, holds places and never
-  content, and is emptied when you lock Tau or switch user.
+  what they show, and is emptied when you lock Tau or switch user.
 
 ## Addresses
 
 An address (`NavPoint`) is a place, then a page, a tab or an item on it. The
 places are the sidebar's (`home`, `agents`, `feed`, `jobs`, `inbox`, `rooms`,
 `record`, `peers`, `skills`, `files`, `vault`) and `settings`. A page has one
-address: Jobs, the Record and the Vault keep theirs in the bottom-bar layout,
-where Settings shows them.
+address: Jobs and the Vault keep theirs in the bottom-bar layout, where
+Settings shows them, and going to the Record there leads to Jobs.
+
+An item is addressed by what identifies it and shown by its name:
+
+| Address | Shows |
+|---|---|
+| `jobs/<id>` | that job, by its title |
+| `rooms/<name>` | that room |
+| `files/<place>/<folder>/…` | that folder of a personal drive (`dlfs:<name>`) or a folder on this computer (`file:<name>`) |
 
 A screen with places inside it is a `NavPage`: the window, Settings with its
-sections, Connections with its tabs, the Vault with its pages, and Home with
-its inspect views. A `NavPage` names its steps, opens one when asked, and says
+sections, Connections with its tabs, the Vault with its pages, Home with its
+inspect views, Jobs, Rooms, and Files with each of its folders. A `NavPage`
+names its steps, opens one when asked, and says
 which is on view. Where you are is always what the pages say is on view, never
 a second record that could disagree with the screen.
 
 ## What counts as a step
 
-A step is a new screen, section, tab or page, whether you followed a link,
-used a shortcut, or chose a tab. Typing, filtering, scrolling and pop-ups are
+A step is a new screen, section, tab, page, job, room or folder, whether you
+followed a link, used a shortcut, or chose a tab. Typing, filtering, scrolling and pop-ups are
 not. Neither is what Tau does by itself, such as showing Home once it has
 started. Going where you already are shows it afresh and adds nothing.
 
@@ -43,10 +52,18 @@ started. Going where you already are shows it afresh and adds nothing.
 - A page that finishes and closes itself, as Google's setup does when you
   sign in or cancel, says so too (`Navigator.closed`), and Back does not open
   it again.
-- Something that has gone is passed over: you land on what took its place, or
+- A page whose content has loaded, or been renamed, says so
+  (`Navigator.settled`), and the breadcrumbs follow with no step added.
+- A folder deleted, renamed or moved in Files is taken out of the history
+  (`Navigator.forget`).
+- Something else that has gone is passed over: you land on what took its place, or
   one step further back.
 - Going back does not read the whole screen again when only the page inside
   it changed.
+
+The sidebar's Jobs and Rooms open their lists; the Vault, Files and Settings
+open where you left them. Leaving a room keeps what you had typed and not
+posted until you open it again, or lock Tau or switch user.
 
 Back is the arrow at the top of every screen, *View → Back*, Alt+Left (⌘[ on
 macOS), and the mouse's back button. Forward is beside it in the menu, on
@@ -59,8 +76,8 @@ view, by address and by the names on screen, and on request every place there
 is with what it is for (`WindowOperation`). The `interface` skill teaches an
 agent to guide you with it.
 
-- It says where you are, never what the page shows. The Vault names its pages
-  and no secret.
+- It says where you are, down to the job, room or folder open, and never what
+  the page shows. The Vault names its pages and no secret.
 - It answers only agents of whoever the window is open for. While Tau is
   locked it says so and nothing else.
 - It is read when asked. Where you go is not logged, and no agent is told as
@@ -73,7 +90,6 @@ seeing. There is none today.
 
 ## Known limits
 
-- Files steps back through its own folders first, then to the screen you came
-  from. Jobs and Rooms have their own way back from a job and a room, and
-  neither is an address yet.
 - The chat on view and the inspect view in front are not addresses.
+- A folder deleted by another program is still returned to, and Files says it
+  can't be read.

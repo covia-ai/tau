@@ -436,6 +436,36 @@ class RoomsScreenTest {
 	}
 
 	@Test
+	void aRoomIsAPlaceBackLeavesAndWhatWasTypedWaitsInIt() throws Exception {
+		AString me = user("rooms-places");
+		Rooms rooms = new Rooms(engine(), me.toString());
+		rooms.create("one", null, false, false, null, null);
+		rooms.create("two", null, false, false, null, null);
+		RoomsScreen screen = screen(rooms);
+		tau.ui.nav.TestWindow window = edt(() -> new tau.ui.nav.TestWindow("rooms", screen));
+		edt(() -> {
+			screen.viewChanged(rooms.view());
+			window.nav.go(window.place.to("one"));
+			assertEquals(List.of("rooms", "one"), window.names());
+			screen.openRoom().draft("half a thought");
+			screen.open("two");
+			assertEquals("", screen.openRoom().draft(), "another room's box is its own");
+			window.nav.back();
+			assertEquals("one", screen.openRoomName());
+			assertEquals("half a thought", screen.openRoom().draft());
+			window.nav.go(window.place);
+			assertNull(screen.openRoom(), "the breadcrumb leads to the list");
+			window.nav.back();
+			assertEquals("half a thought", screen.openRoom().draft());
+			screen.close();
+			assertEquals(window.place, window.nav.current());
+			window.nav.back();
+			assertEquals(tau.ui.nav.TestWindow.HOME, window.nav.current(), "a room closed is not returned to");
+			return null;
+		});
+	}
+
+	@Test
 	void leavingTheScreenStopsFollowingTheRoom() throws Exception {
 		AString me = user("rooms-leaving");
 		Rooms rooms = new Rooms(engine(), me.toString());

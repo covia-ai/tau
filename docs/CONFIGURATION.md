@@ -1196,8 +1196,9 @@ The **Files** tab browses the running installation's folders and the acting
 user's personal drives. The sidebar groups them into an expandable directory
 tree; folders load on demand, and a folder gains its arrow once it has been
 opened and found to hold folders. Select a directory in the tree or double-click
-one in the contents view (Enter works too). Click a breadcrumb to return to an
-ancestor, or use Back and Up. The filter searches names in the current folder.
+one in the contents view (Enter works too). The breadcrumbs at the top lead to
+each folder above, Up (Alt+Up) to the one it is in, and Back to the last place
+you were ([NAVIGATION.md](NAVIGATION.md)). The filter searches names in the current folder.
 
 Select a file for details and a literal UTF-8 text preview, limited to the
 first 64 KiB; select several with Ctrl or Shift and the preview says what they
@@ -1303,8 +1304,8 @@ or right-click it: pause or resume it where the work supports that, cancel it,
 send it a message (an answer it asked for, or a word for the agent running
 it), open the agent conversation it worked in, or copy its id or error.
 Double-click a job, or press Enter, for its detail: every field of its record,
-with its input, output, error and history in full, each copyable. The
-breadcrumb leads back to the list, and through the jobs it ran inside. Looking
+with its input, output, error and history in full, each copyable, and a link
+to the job it ran inside. Back and the breadcrumbs lead out of it. Looking
 leaves no job record; each action leaves one.
 
 ## Secrets

@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
 import java.awt.Container;
@@ -22,9 +21,8 @@ import convex.core.data.Maps;
 import covia.api.Fields;
 
 /**
- * The Jobs list: its own title only where no screen header says Jobs, and
- * bar buttons that are unavailable, and say why, until a job that can take
- * them is selected. Headless.
+ * The Jobs list's bar: buttons that are unavailable, and say why, until a job
+ * that can take them is selected. Headless.
  */
 @ChangesLook
 class JobsBarTest {
@@ -42,16 +40,6 @@ class JobsBarTest {
 			}
 		}));
 		return s[0];
-	}
-
-	@Test
-	void theTitleShowsOnceWhereverTheListSits() throws Exception {
-		JobsScreen s = screen();
-		assertTrue(s.ownHeading(), "in Settings the list names itself");
-		SwingUtilities.invokeAndWait(() -> s.setOwnHeading(false));
-		assertFalse(s.ownHeading(), "on the Jobs screen its header already does");
-		SwingUtilities.invokeAndWait(() -> s.setOwnHeading(true));
-		assertTrue(s.ownHeading());
 	}
 
 	@Test

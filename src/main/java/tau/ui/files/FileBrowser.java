@@ -7,7 +7,6 @@ import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
@@ -18,7 +17,6 @@ import java.awt.event.MouseEvent;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayDeque;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
@@ -31,7 +29,6 @@ import java.util.stream.IntStream;
 
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
-import javax.swing.Box;
 import javax.swing.DefaultListModel;
 import javax.swing.DropMode;
 import javax.swing.Icon;
@@ -85,17 +82,20 @@ import tau.ui.components.Loading;
 import tau.ui.components.Lucide;
 import tau.ui.components.Panels;
 import tau.ui.components.Readout;
+import tau.ui.components.ScreenHeader;
 import tau.ui.components.Scrolls;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 import tau.ui.components.Toast;
 import tau.ui.components.Tone;
+import tau.ui.nav.NavPage;
+import tau.ui.nav.NavPoint;
 import tau.ui.nav.Navigator;
 import net.miginfocom.swing.MigLayout;
 
 /** Lazy directory tree, folder contents and literal previews, independent of storage providers. */
 @SuppressWarnings("serial")
-public final class FileBrowser extends JPanel {
+public final class FileBrowser extends JPanel implements NavPage {
 
 	private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").withZone(ZoneId.systemDefault());
 	private final DefaultMutableTreeNode treeRoot = new DefaultMutableTreeNode();
@@ -114,24 +114,18 @@ public final class FileBrowser extends JPanel {
 	};
 	private final FileActions actions = new FileActions(this);
 	private final JTextField filter = new JTextField();
-	private final JPanel breadcrumbs = panel(new MigLayout("insets 0, gap 0, aligny center", "", ""));
 	/** The line under the list: how many items, and any warning the listing carries. */
 	private final JLabel status = Labels.small(" ");
 	/** What the folder area shows instead of the list: loading, empty, or why it can't be read. */
 	private final JPanel empty = panel(new java.awt.GridBagLayout());
 	private final JPanel contents = new JPanel(new CardLayout());
 	private final JPanel detail = panel(new BorderLayout());
-	private final JButton back = iconButton("arrow-left", "Back (Alt+Left)");
 	private final JButton up = iconButton("arrow-up", "Parent folder (Alt+Up)");
 	private final JButton refresh = iconButton("refresh-cw", "Refresh files (F5)");
 	private final EyeButton previewToggle = new EyeButton("Show file preview", "Hide file preview", 18);
 	private final JPanel sidebar = panel(new BorderLayout());
 	private final PlaceActions placeActions;
 	private final JSplitPane folderSplit;
-	private final ArrayDeque<Location> history = new ArrayDeque<>();
-	/** The window's way back, which Files' own leads on to; null outside a window. */
-	private Navigator nav;
-	private final Runnable followNav = this::buttons;
 	private final Set<Location> expanded = new HashSet<>();
 	private DirectoryCache reads;
 	private FileChanges changes;
@@ -162,7 +156,7 @@ public final class FileBrowser extends JPanel {
 		tree.getSelectionModel().setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
 		ToolTipManager.sharedInstance().registerComponent(tree);
 		tree.addTreeSelectionListener(e -> {
-			if (!selectingTree && tree.getLastSelectedPathComponent() instanceof Directory node) navigate(node.location, true);
+			if (!selectingTree && tree.getLastSelectedPathComponent() instanceof Directory node) go(node.location);
 		});
 		tree.addMouseListener(new MouseAdapter() {
 			@Override public void mousePressed(MouseEvent e) { treeMenu(e); }
@@ -190,27 +184,14 @@ public final class FileBrowser extends JPanel {
 		sidebar.add(Scrolls.both(tree), BorderLayout.CENTER);
 		sidebar.setMinimumSize(new Dimension(UIScale.scale(150), 0));
 
-		// One toolbar over the folder: where you are on the left, the filter and
-		// the view's actions on the right. The breadcrumb is the folder's title.
-		JPanel toolbar = panel(new BorderLayout(8, 0));
-		toolbar.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 12));
-		JPanel travel = panel(new MigLayout("insets 0, gap 0, aligny center", "", ""));
-		travel.add(back);
-		travel.add(up);
-		toolbar.add(travel, BorderLayout.WEST);
-		toolbar.add(breadcrumbs, BorderLayout.CENTER);
+		// The header's breadcrumbs lead down to the open folder, its title; the filter and the view's actions are beside it.
 		filter.setColumns(14);
 		filter.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Filter this folder…");
 		filter.putClientProperty(FlatClientProperties.TEXT_FIELD_LEADING_ICON, Lucide.icon("search", 16, Theme::muted));
 		filter.putClientProperty(FlatClientProperties.TEXT_FIELD_SHOW_CLEAR_BUTTON, true);
 		filter.getAccessibleContext().setAccessibleName("Filter this folder");
-		JPanel tools = panel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
-		tools.add(filter);
-		tools.add(Box.createHorizontalStrut(UIScale.scale(4)));
-		tools.add(refresh);
 		previewToggle.setShown(previewShown);
-		tools.add(previewToggle);
-		toolbar.add(tools, BorderLayout.EAST);
+		add(new ScreenHeader("Files").action(filter).action(up).action(refresh).action(previewToggle), BorderLayout.NORTH);
 
 		JPanel directory = panel(new BorderLayout());
 		directory.setBorder(BorderFactory.createEmptyBorder(4, 12, 8, 12));
@@ -241,7 +222,7 @@ public final class FileBrowser extends JPanel {
 		key(files, "CONTEXT_MENU", "menu", this::menuAtSelection);
 		// Drag rows onto a folder, in the list or the sidebar; drop files from
 		// this computer anywhere in the folder, an empty one included.
-		files.setDragEnabled(true);
+		if (!java.awt.GraphicsEnvironment.isHeadless()) files.setDragEnabled(true); // Swing refuses it with no screen
 		files.setDropMode(DropMode.ON);
 		files.setTransferHandler(new FileTransfer(this::selection, this::listTarget, actions));
 		contents.setTransferHandler(new FileTransfer(List::of, s -> (changes == null || refreshing) ? null : current, actions));
@@ -261,7 +242,6 @@ public final class FileBrowser extends JPanel {
 		detail.setMinimumSize(new Dimension(UIScale.scale(220), UIScale.scale(140)));
 		folderSplit = split(directory, detail, 0.55);
 		JPanel workspace = panel(new BorderLayout());
-		workspace.add(toolbar, BorderLayout.NORTH);
 		workspace.add(folderSplit, BorderLayout.CENTER);
 		JSplitPane layout = split(sidebar, workspace, 0);
 		layout.setDividerLocation(UIScale.scale(230));
@@ -269,12 +249,10 @@ public final class FileBrowser extends JPanel {
 		addComponentListener(new ComponentAdapter() {
 			@Override public void componentResized(ComponentEvent e) { responsive(); }
 		});
-		back.addActionListener(e -> goBack());
-		up.addActionListener(e -> { if (current != null) navigate(current.parent(), true); });
+		up.addActionListener(e -> { if (current != null) go(current.parent()); });
 		refresh.addActionListener(e -> refresh());
 		previewToggle.addActionListener(e -> setPreviewShown(!previewShown));
-		shortcut("alt LEFT", "back", this::goBack);
-		shortcut("alt UP", "up", () -> { if (current != null) navigate(current.parent(), true); });
+		shortcut("alt UP", "up", () -> { if (current != null) go(current.parent()); });
 		shortcut("F5", "refresh", this::refresh);
 		shortcut("ctrl shift N", "newFolder", () -> { if (current != null && !refreshing) actions.newFolder(current); });
 		filter.getDocument().addDocumentListener(new DocumentListener() {
@@ -297,17 +275,16 @@ public final class FileBrowser extends JPanel {
 		listing = null;
 		refreshing = false;
 		roots = List.of();
-		history.clear();
 		expanded.clear();
 		treeRoot.removeAllChildren();
 		treeModel.reload();
 		entries.clear();
 		filter.setText("");
-		breadcrumbs.removeAll();
 		show(new EmptyState("folder", Tone.MUTED, "Your files", "Choose a folder from the sidebar.").bare());
 		resetPreview();
 		status(null);
 		buttons();
+		Navigator.settled(this);
 	}
 
 	public void refresh() {
@@ -351,23 +328,21 @@ public final class FileBrowser extends JPanel {
 			for (Directory node : rootNodes()) if (expanded.contains(node.location)) { load(node); tree.expandPath(new TreePath(node.getPath())); }
 			if (roots.isEmpty()) {
 				current = null;
-				history.clear();
-				breadcrumbs.removeAll();
 				show(new EmptyState("hard-drive", Tone.ACCENT, "No storage yet",
 					"Add a folder on this computer, or make a personal drive with + beside Locations.")
 					.bare().action("Add a folder…", placeActions::addFolder));
 				status(null);
 				buttons();
+				Navigator.settled(this);
 			} else {
-				Root made = roots.stream().filter(r -> r.id().equals(opening)).findFirst().orElse(null);
+				Root made = root(opening);
 				opening = null;
-				if (made != null) {
-					current = new Location(made, "");
-				} else if (current == null || !roots.contains(current.root())) {
-					history.clear();
-					current = rootNodes().get(0).location;
+				Root same = (current == null) ? null : root(current.root().id());
+				if (made != null) go(new Location(made, ""));
+				else {
+					navigate((same == null) ? rootNodes().get(0).location : new Location(same, current.path()));
+					Navigator.settled(this);
 				}
-				navigate(current, false);
 			}
 		}));
 	}
@@ -426,17 +401,23 @@ public final class FileBrowser extends JPanel {
 		return pending;
 	}
 
-	private void navigate(Location next, boolean remember) {
-		if (reads == null || refreshing) return;
-		if (compact() && previewShown) setPreviewShown(false);
-		if (remember && current != null && !current.equals(next)) history.push(current);
+	/** To {@code next}, as the owner chose: a step Back returns from. */
+	private void go(Location next) {
+		navigate(next);
+		Navigator.moved(this);
+	}
+
+	/** Shows {@code next}, or while the places are being read, has it shown once they have been. */
+	private void navigate(Location next) {
+		if (reads == null) return;
 		current = next;
+		if (refreshing) return;
+		if (compact() && previewShown) setPreviewShown(false);
 		long version = ++navigation;
 		listing = null;
 		entries.clear();
 		filter.setText("");
 		resetPreview();
-		crumbs();
 		loading("Loading folder…");
 		status(next.root().kind());
 		buttons();
@@ -587,7 +568,7 @@ public final class FileBrowser extends JPanel {
 
 	Location current() { return current; }
 
-	void open(Location folder) { navigate(folder, true); }
+	void open(Location folder) { go(folder); }
 
 	/** The status line says what a change is doing until it is done. */
 	void working(String doing) { status(doing); }
@@ -608,7 +589,7 @@ public final class FileBrowser extends JPanel {
 		for (Location gone : outcome.gone()) {
 			reads.forget(gone);
 			expanded.removeIf(l -> l.within(gone));
-			history.removeIf(l -> l.within(gone));
+			Navigator.forget(this, point(gone));
 		}
 		for (Location folder : outcome.changed()) reads.forget(folder);
 		reloadTree(outcome.changed());
@@ -621,8 +602,10 @@ public final class FileBrowser extends JPanel {
 			away = followed ? new Location(into.root(), into.child(outcome.done().get(0)).path()
 				+ current.path().substring(gone.path().length())) : gone.parent();
 		}
-		if (away != null) navigate(away, false);
-		else if (outcome.changed().contains(current)) relist(current.equals(into) ? outcome.done() : List.of());
+		if (away != null) {
+			navigate(away);
+			Navigator.settled(this);
+		} else if (outcome.changed().contains(current)) relist(current.equals(into) ? outcome.done() : List.of());
 		else counts();
 	}
 
@@ -668,7 +651,7 @@ public final class FileBrowser extends JPanel {
 		Location target = current.child(entry.name());
 		if (entry.directory()) {
 			JButton open = Buttons.plain("Open folder");
-			open.addActionListener(e -> navigate(target, true));
+			open.addActionListener(e -> go(target));
 			showDetail(entry, Panels.centred(open));
 			return;
 		}
@@ -744,65 +727,82 @@ public final class FileBrowser extends JPanel {
 		return Panels.centred(Labels.small(text));
 	}
 
-	/**
-	 * The path as the folder's title: each folder above a link to it, the one
-	 * open in bold. A deep path shows its root, an ellipsis to the folder above
-	 * the last two, and the last two.
-	 */
-	private void crumbs() {
-		breadcrumbs.removeAll();
-		Location root = new Location(current.root(), "");
-		String[] parts = current.path().isEmpty() ? new String[0] : current.path().split("/");
-		crumb(root.name(), root, parts.length == 0);
-		Location path = root;
-		for (int i = 0; i < parts.length; i++) {
-			path = path.child(parts[i]);
-			Location target = path;
-			if (i < parts.length - 2) {
-				if (i == parts.length - 3) {
-					breadcrumbs.add(Labels.icon(Lucide.icon("chevron-right", 12, Theme::muted)));
-					breadcrumbs.add(Buttons.quiet("…", () -> navigate(target, true)));
-				}
-				continue;
-			}
-			breadcrumbs.add(Labels.icon(Lucide.icon("chevron-right", 12, Theme::muted)));
-			crumb(parts[i], target, i == parts.length - 1);
+	// Where this is in the window: a place files live, by its id, then each folder by name.
+
+	/** The place files live with {@code id}, or null. */
+	private Root root(String id) {
+		return roots.stream().filter(r -> r.id().equals(id)).findFirst().orElse(null);
+	}
+
+	@Override
+	public String at() {
+		return (current == null) ? null : current.root().id();
+	}
+
+	/** The top of place {@code id}, or of the first one listed for null. */
+	@Override
+	public void open(String id) {
+		List<Directory> places = rootNodes();
+		Root root = (id == null) ? (places.isEmpty() ? null : places.get(0).location.root()) : root(id);
+		if (root != null) go(new Location(root, ""));
+	}
+
+	@Override
+	public String name(String id) {
+		Root root = root(id);
+		return (root == null) ? id : root.name();
+	}
+
+	@Override
+	public NavPage inside(String id) {
+		Root root = root(id);
+		return (root == null) ? null : new Folder(new Location(root, ""));
+	}
+
+	/** {@code folder}'s address in the window. */
+	private static NavPoint point(Location folder) {
+		NavPoint p = NavPoint.of(NavPoint.FILES, folder.root().id());
+		if (!folder.path().isEmpty()) for (String name : folder.path().split("/")) p = p.to(name);
+		return p;
+	}
+
+	/** A folder as a page whose steps are the folders in it: on the way to the open one, or the open one itself. */
+	private final class Folder implements NavPage {
+		private final Location location;
+
+		Folder(Location location) {
+			this.location = location;
 		}
-		breadcrumbs.setToolTipText(current.root().name() + "/" + current.path());
-		breadcrumbs.revalidate();
-		breadcrumbs.repaint();
-	}
 
-	private void crumb(String name, Location target, boolean open) {
-		breadcrumbs.add(open ? Labels.heading(name) : Buttons.quiet(name, () -> navigate(target, true)));
-	}
+		@Override
+		public String at() {
+			// By id: a place whose access has just changed is the same place.
+			if (current == null || !current.root().id().equals(location.root().id())) return null;
+			String prefix = location.path().isEmpty() ? "" : location.path() + "/";
+			if (current.path().length() <= prefix.length() || !current.path().startsWith(prefix)) return null;
+			int end = current.path().indexOf('/', prefix.length());
+			return current.path().substring(prefix.length(), (end < 0) ? current.path().length() : end);
+		}
 
-	/** To the last folder, then to the screen Files was opened from. */
-	private void goBack() {
-		if (refreshing) return;
-		if (!history.isEmpty()) navigate(history.pop(), false);
-		else if (nav != null) nav.back();
-	}
+		@Override
+		public void open(String name) {
+			go((name == null) ? location : location.child(name));
+		}
 
-	@Override
-	public void addNotify() {
-		super.addNotify();
-		nav = Navigator.of(this);
-		if (nav != null) nav.addListener(followNav);
-		buttons();
-	}
+		@Override
+		public String name(String name) {
+			return name;
+		}
 
-	@Override
-	public void removeNotify() {
-		if (nav != null) nav.removeListener(followNav);
-		nav = null;
-		super.removeNotify();
+		@Override
+		public NavPage inside(String name) {
+			return new Folder(location.child(name));
+		}
 	}
 
 	private void buttons() {
 		tree.setEnabled(reads != null && !refreshing);
 		refresh.setEnabled(reads != null && !refreshing);
-		back.setEnabled(!refreshing && (!history.isEmpty() || (nav != null && nav.canGoBack())));
 		up.setEnabled(!refreshing && current != null && !current.path().isEmpty());
 		filter.setEnabled(!refreshing && current != null);
 	}

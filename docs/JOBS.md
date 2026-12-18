@@ -51,7 +51,8 @@ and Enter or a double-click opens the detail. Whether it is open is kept as
 ## The detail
 
 `JobDetail` follows a `JobRecord` and shows its status, attribution, input,
-result, error and history. Reading an unavailable job shows “not found”. A
+result, error and history. Each job is a place of its own, by its id
+([NAVIGATION.md](NAVIGATION.md)). Reading an unavailable job shows “not found”. A
 record deleted after opening can leave stale detail visible; see
 [Watcher’s absent values](WATCHER.md#absent-values-and-failures).
 

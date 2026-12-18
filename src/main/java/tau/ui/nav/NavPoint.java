@@ -15,6 +15,8 @@ public record NavPoint(List<String> steps) {
 
 	public static final String SETTINGS = "settings";
 	public static final String HOME = "home";
+	/** The Files screen, whose steps are a place files live, then each folder down to the one open. */
+	public static final String FILES = "files";
 	/** On {@link #HOME}: the chat with its Overview, Context and Agent views. */
 	public static final String INSPECT = "inspect";
 

@@ -25,9 +25,10 @@ import tau.ui.nav.Place;
  * The window operation ({@code v/ops/tau/window}): where the owner is in
  * Tau's window, so an agent can help with what they are looking at
  * ({@code docs/NAVIGATION.md}). It says which place is on view, by address and
- * name, and on request every place there is; never what a page shows. Only for
- * whoever the window is acting as: to anyone else it is another person's
- * screen. It reads and cannot move the window.
+ * name, down to the job, room or folder open, and on request every place there
+ * is; never what a page shows. Only for whoever the window is acting as: to
+ * anyone else it is another person's screen. It reads and cannot move the
+ * window.
  */
 final class WindowOperation {
 

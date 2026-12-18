@@ -1,6 +1,6 @@
 {
 	"name": "Where the owner is",
-	"description": "Says which screen of Tau's window the owner is looking at, so you can help with it: its address, such as settings/connections/mcp-servers, and the names of each level as shown on screen. map: true adds every place in the window, by address and name, with what it is for. It says where the owner is, not what the screen shows, and it cannot move them: give directions by the names on screen. Only for the person the window is open for.",
+	"description": "Says which screen of Tau's window the owner is looking at, so you can help with it: its address, such as settings/connections/mcp-servers, and the names of each level as shown on screen. map: true adds every place in the window, by address and name, with what it is for. An open job, room, or folder is part of where they are, so it is in the address, and named. It says where the owner is, not what the screen shows, and it cannot move them: give directions by the names on screen. Only for the person the window is open for.",
 	"operation": {
 		"adapter": "brightside:window",
 		"readOnly": true,

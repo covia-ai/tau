@@ -42,6 +42,8 @@ import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 import tau.ui.components.Times;
 import tau.ui.components.Tone;
+import tau.ui.nav.NavPage;
+import tau.ui.nav.Navigator;
 import convex.core.data.ACell;
 import convex.core.data.Blob;
 import convex.core.data.Index;
@@ -57,8 +59,8 @@ import net.miginfocom.swing.MigLayout;
  * row's job is selected by click or keys; the bar below the list, the
  * right-click menu and the detail act on it — pause, resume, cancel, send it a
  * message, open the agent conversation it worked in. Double-click or Enter
- * opens the detail, with a breadcrumb back to the list and through the jobs a
- * job ran inside.
+ * opens the detail, a place of its own by the job's id, which Back and the
+ * breadcrumbs of the screen it sits in lead out of ({@link NavPage}).
  *
  * <p>The app hands it the principal's {@link Jobs}, Covia's lattice component
  * for their job index ({@link #setJobs}). The list watches it while on screen
@@ -67,7 +69,7 @@ import net.miginfocom.swing.MigLayout;
  * {@code JobRecord}.
  */
 @SuppressWarnings("serial")
-public final class JobsScreen extends JPanel {
+public final class JobsScreen extends JPanel implements NavPage {
 
 	/** What can be done to a job. */
 	public enum Control {
@@ -104,11 +106,7 @@ public final class JobsScreen extends JPanel {
 	private final Host host;
 	private final CardLayout cards = new CardLayout();
 	private final JPanel deck = new JPanel(cards);
-	private final JPanel crumbs = new JPanel(new MigLayout("insets 18 28 6 28, gap 6", "", ""));
-	/** The breadcrumb and the note beside it: hidden while it would hold neither. */
-	private final JPanel top = new JPanel(new BorderLayout());
-	/** Whether the list shows its own "Jobs" title: in Settings, yes; on a screen with its own header, no. */
-	private boolean ownHeading = true;
+	/** How the last action went, above the page; hidden while there is nothing to say. */
 	private final JLabel note = Labels.small(" ");
 
 	private final JComboBox<Object> status = new JComboBox<>();
@@ -132,8 +130,10 @@ public final class JobsScreen extends JPanel {
 
 	private final JPanel detailHolder = new JPanel(new BorderLayout());
 	private JobDetail detail;
-	/** The jobs opened from the list down to the one in the detail, by id. */
-	private final List<String> trail = new ArrayList<>();
+	/** The job in the detail, by id; null while the list is on view. */
+	private String openId;
+	/** Its name as last told to the window's breadcrumbs. */
+	private String named;
 
 	/** The lanes over the list: the jobs in a window of time, by agent. */
 	private final JobLanes lanes = new JobLanes();
@@ -146,8 +146,6 @@ public final class JobsScreen extends JPanel {
 	private boolean selectingFromLanes;
 
 	private final JComponent listPage;
-	/** The current job's name in the breadcrumb, kept current by its detail. */
-	private JLabel here;
 
 	private Jobs jobs;
 	private Watcher.Watch<Index<Blob, ACell>> listWatch;
@@ -161,13 +159,10 @@ public final class JobsScreen extends JPanel {
 		this.host = host;
 		setOpaque(false);
 
-		// The breadcrumb, with the note from the last action beside it.
-		crumbs.setOpaque(false);
-		top.setOpaque(false);
-		top.add(crumbs, BorderLayout.CENTER);
-		note.setBorder(javax.swing.BorderFactory.createEmptyBorder(18, 0, 6, 28));
-		top.add(note, BorderLayout.EAST);
-		add(top, BorderLayout.NORTH);
+		note.setBorder(javax.swing.BorderFactory.createEmptyBorder(12, 28, 2, 28));
+		note.setHorizontalAlignment(javax.swing.SwingConstants.TRAILING);
+		note.setVisible(false);
+		add(note, BorderLayout.NORTH);
 
 		deck.setOpaque(false);
 		listPage = listPage();
@@ -221,27 +216,29 @@ public final class JobsScreen extends JPanel {
 		lanes.setModel(JobLanes.Model.EMPTY);
 		showList();
 		setNote(" ", false);
+		Navigator.closed(this);
 	}
 
-	/**
-	 * Shows or hides the list's own "Jobs" title: hidden where the screen
-	 * around it already says Jobs (the sidebar's Jobs screen), shown in Settings.
-	 */
-	public void setOwnHeading(boolean shown) {
-		ownHeading = shown;
-		if (trail.isEmpty()) buildCrumbs(null);
-	}
-
-	/** Whether the list shows its own title, for tests. */
-	boolean ownHeading() {
-		return ownHeading && crumbs.isVisible();
-	}
-
-	/** Opens job {@code id}'s detail, as from a link elsewhere; the breadcrumb leads back to the list. */
+	/** Job {@code id}'s detail, from the list or a link, or the list for null. */
+	@Override
 	public void open(String id) {
-		trail.clear();
-		trail.add(id);
-		showDetail();
+		openId = (id != null && id.startsWith("0x")) ? id.substring(2) : id; // one address, however the link writes it
+		if (id == null) showList();
+		else showDetail();
+		Navigator.moved(this);
+	}
+
+	@Override
+	public String at() {
+		return openId;
+	}
+
+	/** A job by its title, as the list and its detail show it. */
+	@Override
+	public String name(String id) {
+		JobList.Job job = (detail != null && id.equals(openId)) ? detail.job() : null;
+		if (job == null) job = jobAt(id);
+		return (job == null) ? "Job" : job.title();
 	}
 
 	// ------------------------------------------------------------------
@@ -496,7 +493,7 @@ public final class JobsScreen extends JPanel {
 		refilter();
 	}
 
-	/** The note beside the breadcrumb, for tests. */
+	/** How the last action went, for tests. */
 	String noteText() {
 		return note.getText();
 	}
@@ -779,33 +776,30 @@ public final class JobsScreen extends JPanel {
 	private void setNote(String text, boolean error) {
 		note.setText(text);
 		Styles.classes(note, Styles.SMALL, error ? Styles.ERROR : Styles.MUTED);
-		syncTop();
-	}
-
-	/** Keeps the top row only while it holds a title, a breadcrumb or a note, so no empty band is left. */
-	private void syncTop() {
-		top.setVisible(crumbs.isVisible() || (note.getText() != null && !note.getText().isBlank()));
-		top.revalidate();
+		note.setVisible(text != null && !text.isBlank());
 	}
 
 	// ------------------------------------------------------------------
-	// The detail and the breadcrumb
+	// The list and the detail
 	// ------------------------------------------------------------------
 
 	private void showList() {
-		trail.clear();
+		openId = null;
 		if (detail != null) detail.close();
 		detail = null;
 		detailHolder.removeAll();
 		cards.show(deck, LIST);
-		buildCrumbs(null);
 		list.requestFocusInWindow();
 	}
 
 	private void showDetail() {
-		String id = trail.get(trail.size() - 1);
+		String id = openId;
+		// The list reads only while it is on screen, so a job opened from elsewhere may be newer than its index.
+		Index<Blob, ACell> latest = (jobs == null) ? null : Watcher.valueOf(jobs);
+		if (latest != null) index = latest;
 		if (detail != null) detail.close();
 		detail = null;
+		named = name(id);
 		detailHolder.removeAll();
 		// Not found is decided here, from the jobs the list read: a job that goes
 		// once its detail is open leaves the detail as it was.
@@ -826,8 +820,7 @@ public final class JobsScreen extends JPanel {
 
 				@Override
 				public void openJob(String parent) {
-					trail.add(parent);
-					showDetail();
+					open(parent);
 				}
 
 				@Override
@@ -837,7 +830,9 @@ public final class JobsScreen extends JPanel {
 
 				@Override
 				public void shown(JobList.Job job) {
-					if (here != null) here.setText(job.title());
+					if (job.title().equals(named)) return;
+					named = job.title();
+					Navigator.settled(JobsScreen.this);
 				}
 			});
 			detailHolder.add(Scrolls.vertical(detail), BorderLayout.CENTER);
@@ -845,38 +840,10 @@ public final class JobsScreen extends JPanel {
 		detailHolder.revalidate();
 		detailHolder.repaint();
 		cards.show(deck, DETAIL);
-		buildCrumbs(jobAt(id));
 	}
 
-	/** Job {@code id} as the list last read it, or null; for the breadcrumb's names. */
+	/** Job {@code id} as the jobs were last read, or null. */
 	private JobList.Job jobAt(String id) {
 		return (owner == null) ? null : JobList.find(index, owner, id);
-	}
-
-	/** "Jobs › parent › this one": each step back is a link. */
-	private void buildCrumbs(JobList.Job current) {
-		crumbs.removeAll();
-		here = null;
-		if (trail.isEmpty()) {
-			if (ownHeading) crumbs.add(Labels.title("Jobs"));
-		} else {
-			crumbs.add(Buttons.quiet("Jobs", this::showList));
-			for (int i = 0; i < trail.size() - 1; i++) {
-				int depth = i + 1;
-				JobList.Job step = jobAt(trail.get(i));
-				crumbs.add(Labels.muted("›"));
-				crumbs.add(Buttons.quiet(step != null ? step.title() : "Job", () -> {
-					while (trail.size() > depth) trail.remove(trail.size() - 1);
-					showDetail();
-				}));
-			}
-			crumbs.add(Labels.muted("›"));
-			here = Labels.lead(current != null ? current.title() : "Job");
-			crumbs.add(here, "wmin 0");
-		}
-		crumbs.setVisible(crumbs.getComponentCount() > 0);
-		syncTop();
-		crumbs.revalidate();
-		crumbs.repaint();
 	}
 }

@@ -60,6 +60,22 @@ public final class Navigator {
 		if (n != null) n.closed();
 	}
 
+	/**
+	 * Page {@code c} shows something else, or the same under another name,
+	 * without the owner going anywhere: its content has loaded, or was renamed.
+	 * Where the owner is follows it, with no step added.
+	 */
+	public static void settled(Component c) {
+		Navigator n = of(c);
+		if (n != null) n.settled();
+	}
+
+	/** {@code gone} and everything inside it no longer exists: neither Back nor Forward leads there. */
+	public static void forget(Component c, NavPoint gone) {
+		Navigator n = of(c);
+		if (n != null) n.forget(gone);
+	}
+
 	/** Goes to {@code point}. Going where the owner already is shows it afresh and adds no step. */
 	public void go(NavPoint point) {
 		if (moving) {
@@ -86,13 +102,23 @@ public final class Navigator {
 	}
 
 	void closed() {
-		NavPoint gone = current, now = here();
-		if (moving || now.equals(gone)) return;
-		back.removeIf(p -> p.within(gone));
-		forward.removeIf(p -> p.within(gone));
-		current = now;
+		NavPoint gone = current;
+		if (moving || here().equals(gone)) return;
+		forget(gone);
+		settled();
+	}
+
+	void settled() {
+		if (moving) return; // the move under way says where it ended
+		current = here();
 		while (current.equals(back.peek())) back.pop();
 		while (current.equals(forward.peek())) forward.pop();
+		changed();
+	}
+
+	void forget(NavPoint gone) {
+		back.removeIf(p -> p.within(gone));
+		forward.removeIf(p -> p.within(gone));
 		changed();
 	}
 

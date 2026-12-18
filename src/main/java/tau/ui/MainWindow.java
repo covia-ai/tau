@@ -1128,8 +1128,7 @@ public final class MainWindow extends JFrame {
 		recordScreen = new tau.ui.record.RecordScreen(new tau.ui.record.RecordScreen.Host() {
 			@Override
 			public void openInJobs(String jobId) {
-				go(Destination.JOBS);
-				settingsScreen.jobs().open(jobId);
+				nav.go(Places.point(Destination.JOBS).to(jobId));
 			}
 
 			@Override
@@ -2107,9 +2106,9 @@ public final class MainWindow extends JFrame {
 	private static final NavPoint SETTINGS = NavPoint.of(NavPoint.SETTINGS);
 	private static final NavPoint INSPECT = NavPoint.of(NavPoint.HOME, NavPoint.INSPECT);
 
-	/** Goes to a sidebar destination; the Vault opens on the page it was left on. */
+	/** Goes to a sidebar destination; the Vault opens on the page it was left on, and Files on the folder. */
 	public void go(Destination d) {
-		nav.go((d == Destination.VAULT) ? nav.asLeft(Places.point(d)) : Places.point(d));
+		nav.go((d == Destination.VAULT || d == Destination.FILES) ? nav.asLeft(Places.point(d)) : Places.point(d));
 	}
 
 	/** Goes to a place of the classic layout's bottom bar; Settings opens on the section it was left on. */
@@ -2161,8 +2160,9 @@ public final class MainWindow extends JFrame {
 	}
 
 	/**
-	 * The window's places: the sidebar's, and Settings. Jobs, the Record and the
-	 * Vault keep their own addresses in the classic layout, where Settings shows them.
+	 * The window's places: the sidebar's, and Settings. Jobs and the Vault keep
+	 * their own addresses in the classic layout, where Settings shows them, and
+	 * going to the Record there leads to Jobs.
 	 */
 	private final class Places implements NavPage {
 
@@ -2184,7 +2184,7 @@ public final class MainWindow extends JFrame {
 			if (activeTab == NavBar.Tab.SESSIONS) return NavPoint.HOME;
 			if (activeTab != NavBar.Tab.SETTINGS) return step(destination);
 			SettingsScreen.Tab section = settingsScreen.selected();
-			if (section == SettingsScreen.Tab.JOBS) return step(destination == Destination.RECORD ? Destination.RECORD : Destination.JOBS);
+			if (section == SettingsScreen.Tab.JOBS) return step(Destination.JOBS);
 			return (vaultPage(section) != null) ? step(Destination.VAULT) : NavPoint.SETTINGS;
 		}
 
@@ -2221,8 +2221,15 @@ public final class MainWindow extends JFrame {
 		public NavPage inside(String step) {
 			if (NavPoint.HOME.equals(step)) return chatPages;
 			if (NavPoint.SETTINGS.equals(step)) return settingsScreen;
-			if (step(Destination.VAULT).equals(step)) return railShell ? vaultScreen : classicVault;
-			return null;
+			Destination d = destination(step);
+			return (d == null) ? null : switch (d) {
+				case JOBS -> settingsScreen.jobs();
+				case RECORD -> railShell ? null : settingsScreen.jobs();
+				case ROOMS -> roomsScreen;
+				case FILES -> fileBrowser;
+				case VAULT -> railShell ? vaultScreen : classicVault;
+				default -> null;
+			};
 		}
 	}
 
@@ -2518,14 +2525,12 @@ public final class MainWindow extends JFrame {
 	private void placeMovedPages(boolean railShell) {
 		if (railShell) {
 			tau.ui.components.Panels.adopt(jobsHolder, settingsScreen.jobs(), BorderLayout.CENTER);
-			settingsScreen.jobs().setOwnHeading(false); // the Jobs screen's header already says it
 			vaultScreen.adopt(settingsScreen.secrets(), settingsScreen.access(), settingsScreen.vault());
 			for (SettingsScreen.Tab t : SettingsScreen.Tab.values()) {
 				if (SettingsScreen.hasOwnPlace(t)) settingsScreen.livesElsewhere(t, () -> showSettings(t));
 			}
 		} else {
 			settingsScreen.restore(SettingsScreen.Tab.JOBS, settingsScreen.jobs());
-			settingsScreen.jobs().setOwnHeading(true);
 			settingsScreen.restore(SettingsScreen.Tab.SECRETS, settingsScreen.secrets());
 			settingsScreen.restore(SettingsScreen.Tab.ACCESS, settingsScreen.access());
 			settingsScreen.restore(SettingsScreen.Tab.VAULT, settingsScreen.vault());
@@ -2923,8 +2928,7 @@ public final class MainWindow extends JFrame {
 
 	/** Opens room {@code name} on the Rooms screen, as from Jobs, Agents, and notifications. */
 	public void openRoom(String name) {
-		go(Destination.ROOMS);
-		roomsScreen.open(name);
+		nav.go(Places.point(Destination.ROOMS).to(name));
 	}
 
 	/** What the Rooms screen asks of the window. */
@@ -3050,13 +3054,13 @@ public final class MainWindow extends JFrame {
 
 		@Override
 		public void newRoom() {
-			go(Destination.ROOMS);
+			nav.go(nav.asLeft(Places.point(Destination.ROOMS)));
 			roomsScreen.newRoom();
 		}
 
 		@Override
 		public void roomSettings() {
-			go(Destination.ROOMS);
+			nav.go(nav.asLeft(Places.point(Destination.ROOMS)));
 			roomsScreen.openSettings();
 		}
 		@Override public void refresh() { app.refreshNow(); }

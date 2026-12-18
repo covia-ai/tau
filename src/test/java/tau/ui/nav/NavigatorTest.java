@@ -163,6 +163,28 @@ class NavigatorTest {
 	}
 
 	@Test
+	void aPageThatSettlesOnSomethingElseAddsNoStep() {
+		nav.go(SETTINGS);
+		settings.open("theme");
+		nav.settled();
+		assertEquals(THEME, nav.current());
+		nav.back();
+		assertEquals(HOME, nav.current(), "not where it stood before it settled");
+	}
+
+	@Test
+	void whatIsForgottenIsInNeitherDirection() {
+		nav.go(GOOGLE);
+		nav.go(THEME);
+		nav.go(SERVERS);
+		nav.back();
+		nav.forget(SERVERS);
+		assertFalse(nav.canGoForward());
+		nav.back();
+		assertEquals(HOME, nav.current(), "past the page inside it too");
+	}
+
+	@Test
 	void aPageThatSendsItsVisitorOnIsOneMove() {
 		window.pages.put("jobs", new Page(false, "list") {
 			@Override

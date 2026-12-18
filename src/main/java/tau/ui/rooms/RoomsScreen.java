@@ -64,6 +64,8 @@ import tau.ui.components.StatusBadge;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 import tau.ui.components.Tone;
+import tau.ui.nav.NavPage;
+import tau.ui.nav.Navigator;
 import tau.ui.shell.ShellLayout;
 
 /**
@@ -80,7 +82,7 @@ import tau.ui.shell.ShellLayout;
  * the owner can act on. No character appears anywhere on this screen.</p>
  */
 @SuppressWarnings("serial")
-public final class RoomsScreen extends JPanel {
+public final class RoomsScreen extends JPanel implements NavPage {
 
 	/** What the screen needs from the rest of the app; the rooms themselves come through {@link RoomsScreen#follow}. */
 	public interface Host {
@@ -164,11 +166,11 @@ public final class RoomsScreen extends JPanel {
 	private final JPanel detailsPane = new JPanel(new BorderLayout());
 	private final JPanel body = new JPanel();
 	private final ScreenHeader header = new ScreenHeader("Rooms");
-	private final JButton back = Buttons.plain("‹ Rooms");
 	private RoomView open;
+	/** What the owner had typed and not posted in the rooms they left, by room. */
+	private final Map<String, String> drafts = new HashMap<>();
 	private JDialog sheet;
 	private boolean onePane;
-	private boolean showingRoom;
 	/** Asks the owner before waits are cancelled: the sheet, or an answer a test gives. */
 	java.util.function.BiPredicate<String, Integer> askCancel = (room, waits) -> RoomDialogs.confirmCancel(this, room, waits);
 
@@ -180,9 +182,6 @@ public final class RoomsScreen extends JPanel {
 
 		JButton newRoom = Buttons.primary("New room");
 		newRoom.addActionListener(e -> newRoom());
-		back.addActionListener(e -> showList());
-		back.setVisible(false);
-		header.detail(back);
 		header.action(newRoom);
 		add(header, BorderLayout.NORTH);
 
@@ -219,6 +218,7 @@ public final class RoomsScreen extends JPanel {
 		close();
 		this.rooms = rooms;
 		toOpen = null;
+		drafts.clear();
 		seenEnd.clear();
 		all = List.of();
 		refreshList();
@@ -347,7 +347,7 @@ public final class RoomsScreen extends JPanel {
 			reselecting = false;
 		}
 		selectRow(open == null ? null : open.room.name(), false);
-		if (open == null && !showingRoom) showNothingOpen();
+		if (open == null) showNothingOpen();
 		list.repaint();
 	}
 
@@ -433,7 +433,7 @@ public final class RoomsScreen extends JPanel {
 		body.removeAll();
 		body.setLayout(new BorderLayout());
 		if (onePane) {
-			body.add(showingRoom && open != null ? roomPane : listPane, BorderLayout.CENTER);
+			body.add(open != null ? roomPane : listPane, BorderLayout.CENTER);
 		} else {
 			body.add(listPane, BorderLayout.WEST);
 			body.add(roomPane, BorderLayout.CENTER);
@@ -442,7 +442,6 @@ public final class RoomsScreen extends JPanel {
 				body.add(detailsPane, BorderLayout.EAST);
 			}
 		}
-		back.setVisible(onePane && showingRoom);
 		if (dock && sheet != null) closeSheet();
 		if (open != null) open.setDetailsDocked(dock);
 		body.revalidate();
@@ -457,11 +456,6 @@ public final class RoomsScreen extends JPanel {
 	/** Whether only one pane shows, for tests. */
 	boolean onePane() {
 		return onePane;
-	}
-
-	private void showList() {
-		showingRoom = false;
-		relayout();
 	}
 
 	// ------------------------------------------------------------------
@@ -489,17 +483,25 @@ public final class RoomsScreen extends JPanel {
 	// Opening a room
 	// ------------------------------------------------------------------
 
-	/** Opens room {@code name}, as from the palette, a notification, or a link from Jobs. */
+	/** Opens room {@code name}, as from the palette, a notification, or a link from Jobs; null leaves the open one. */
+	@Override
 	public void open(String name) {
-		Rooms.Room r = find(name);
-		if (r == null) return;
-		if (open == null || !open.room.name().equals(name)) {
-			openRoom(r);
-		} else if (!showingRoom) {
-			// Already open behind the list, on a narrow window: bring it forward rather than read it again.
-			showingRoom = true;
-			relayout();
+		if (name == null) {
+			if (open != null) close();
+			return;
 		}
+		Rooms.Room r = find(name);
+		if (r != null && !name.equals(openRoomName())) openRoom(r);
+	}
+
+	@Override
+	public String at() {
+		return openRoomName();
+	}
+
+	@Override
+	public String name(String room) {
+		return PlainText.visible(room);
 	}
 
 	private void openRoom(Rooms.Room r) {
@@ -507,16 +509,18 @@ public final class RoomsScreen extends JPanel {
 		leaveRoom();
 		seenEnd.put(r.name(), r.end());
 		open = new RoomView(rooms, r);
+		String unsent = drafts.remove(r.name());
+		if (unsent != null) open.draft(unsent);
 		roomPane.removeAll();
 		roomPane.add(open, "room");
 		((CardLayout) roomPane.getLayout()).show(roomPane, "room");
 		detailsPane.removeAll();
 		detailsPane.add(Scrolls.vertical(open.details), BorderLayout.CENTER);
-		showingRoom = true;
 		selectRow(r.name(), true);
 		relayout();
 		open.start();
 		list.repaint();
+		Navigator.moved(this);
 	}
 
 	/**
@@ -530,13 +534,19 @@ public final class RoomsScreen extends JPanel {
 		selectRow(null, false);
 		showNothingOpen();
 		relayout();
+		Navigator.closed(this);
 	}
 
-	/** Stops following the open room, leaving the list's selection to whoever called. */
+	/**
+	 * Stops following the open room, leaving the list's selection to whoever
+	 * called. What was typed and not posted waits for the room to be opened again.
+	 */
 	private void leaveRoom() {
-		if (open != null) open.stop();
+		if (open != null) {
+			open.stop();
+			if (!open.gone && !open.posting && !open.draft().isBlank()) drafts.put(open.room.name(), open.draft());
+		}
 		open = null;
-		showingRoom = false;
 		closeSheet();
 	}
 
@@ -645,6 +655,8 @@ public final class RoomsScreen extends JPanel {
 		private long lastN = -1;
 		private int missed;
 		private boolean gone;
+		/** While what is in the box is being posted. */
+		private boolean posting;
 		private boolean detailsDocked;
 		private CompletableFuture<Rooms.Page> waiting;
 		private volatile boolean running;
@@ -1085,13 +1097,18 @@ public final class RoomsScreen extends JPanel {
 				return;
 			}
 			postButton.setEnabled(false);
+			posting = true;
 			String name = room.name();
 			Background.run("tau-room-post", () -> rooms.post(name, text), made -> {
+				posting = false;
 				draft.setText("");
 				clearStatus();
 				count();
 				onPosted.accept(null);
 			}, e -> {
+				posting = false;
+				// Left before the refusal came back: the text waits with the room's other drafts.
+				if (open != this && rooms == RoomsScreen.this.rooms) drafts.putIfAbsent(name, text);
 				failed(e, true);
 				count();
 				onPosted.accept(e);
@@ -1133,10 +1150,7 @@ public final class RoomsScreen extends JPanel {
 			status.removeAll();
 			status.add(PlainText.small(room.name() + " was deleted by its owner. Posts already shown stay on screen until you "
 				+ "leave."));
-			status.add(Buttons.link("Back to Rooms", () -> {
-				close();
-				showList();
-			}), "growx 0");
+			status.add(Buttons.link("Back to Rooms", RoomsScreen.this::close), "growx 0");
 			status.setVisible(true);
 			status.revalidate();
 		}
