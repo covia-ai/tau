@@ -73,7 +73,9 @@ given, a notice the owner's request sends starts one.
 A post arrives in that session as its text alone, as the venue delivers a late
 tool result. The venue is its caller, by way of the room, whose record names
 who posted, so the agent's verified From line says the room told it, and of
-whose post, and never reads as the owner speaking. Posts the owner makes in
+whose post, and never reads as the owner speaking. A post made with an access
+token is said to come through that token, by name, not from the person who
+made the token. Posts the owner makes in
 person and the agent's own answers in the room are not told, so the agent
 never wakes itself. That is
 one message per post, to one session: posts that arrive while the agent is

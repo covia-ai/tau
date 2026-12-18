@@ -130,8 +130,12 @@ final class ChangeGate {
 		ACell input = RT.getIn(gateInput, Fields.INPUT);
 		String caller = str(RT.getIn(gateInput, Fields.CALLER));
 		if (caller == null) throw new AuthException("The change gate needs its caller");
+		// Covia runs the gate as the principal it names; a call made by hand may speak only for itself.
+		if (ctx != null && !caller.equals(str(ctx.getAuthorityDID()))) {
+			throw new AuthException("The change gate answers only for the caller itself");
+		}
 		String owner = owner(caller);
-		String target = target(input);
+		String target = target(op, input);
 		// No operation named (a call by its metadata): what it does can't be told, so ask.
 		Change change = (op == null) ? Change.OVERWRITE : change(op, input, owner);
 		if (change == Change.NEW) return Maps.of("allowed", CVMBool.TRUE);
@@ -267,7 +271,7 @@ final class ChangeGate {
 		// The workspace's own operations and memory's: never a file root, a drive or the vault.
 		if (!op.startsWith("v/ops/covia/") && !op.equals("v/ops/memory") && !op.startsWith("v/ops/memory-")) return false;
 		if (RT.getIn(input, "root") != null || RT.getIn(input, "drive") != null) return false;
-		return ownNotesOrMemory(str(RT.getIn(input, "path")));
+		return ownNotesOrMemory(str(place(op, input)));
 	}
 
 	/** Whether {@code path}, a workspace path, is the shared memory or an agent's own notes. */
@@ -321,8 +325,7 @@ final class ChangeGate {
 			ACell v = RT.getIn(input, k);
 			if (v != null) probe = probe.assoc(Strings.create(k), v);
 		}
-		ACell where = RT.getIn(input, "to");
-		if (where == null) where = RT.getIn(input, "path");
+		ACell where = place(op, input);
 		if (where == null) return true;
 		probe = probe.assoc(Strings.create("path"), where);
 		RequestContext me = RequestContext.of(Strings.create(owner));
@@ -492,14 +495,33 @@ final class ChangeGate {
 		return (g > 0) ? caller.substring(0, g) : caller;
 	}
 
-	/** What a call acts on, in words: its path, with the root or drive it names. */
-	static String target(ACell input) {
+	/** Verbs that act on what {@code to} names; every other verb acts on its {@code path}. */
+	private static final java.util.Set<String> TO_A_PLACE = java.util.Set.of("copy", "move", "rename");
+
+	/**
+	 * Where {@code op} makes its change: a copy's or a move's destination,
+	 * any other call's path. A field the operation would ignore never stands
+	 * in for the one it acts on. Null when the call names neither.
+	 */
+	static ACell place(String op, ACell input) {
+		boolean to = op != null && TO_A_PLACE.contains(op.substring(op.lastIndexOf('/') + 1).toLowerCase(java.util.Locale.ROOT));
+		ACell first = RT.getIn(input, to ? "to" : "path");
+		return (first != null) ? first : RT.getIn(input, to ? "path" : "to");
+	}
+
+	/** What a call acts on, in words: the agent or secret it names, or its place with the root or drive. */
+	static String target(String op, ACell input) {
+		String own = (op == null) ? null : op.contains("/agent/") ? "agentId" : op.contains("/secret/") ? "name" : null;
+		String named = (own == null) ? null : str(RT.getIn(input, own));
+		if (named != null) return named;
 		StringBuilder sb = new StringBuilder();
 		for (String k : new String[] { "root", "drive" }) {
 			String v = str(RT.getIn(input, k));
 			if (v != null) sb.append(v).append(':');
 		}
-		for (String k : new String[] { "path", "to", "file", "agentId", "name", "id" }) {
+		String place = str(place(op, input));
+		if (place != null) return sb.append(place).toString();
+		for (String k : new String[] { "file", "agentId", "name", "id" }) {
 			String v = str(RT.getIn(input, k));
 			if (v != null) return sb.append(v).toString();
 		}

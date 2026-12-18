@@ -55,6 +55,43 @@ class ChangeGateOwnNotesTest {
 	}
 
 	@Test
+	void aFieldTheOperationIgnoresNeverStandsInForItsTarget() throws Exception {
+		convex.core.data.AString owner = convex.core.data.Strings.create(shared.venue().did() + ":u:gate-decoys");
+		var engine = shared.venue().engine();
+		engine.getVenueState().users().ensure(owner.toString());
+		engine.jobs().invokeInternal("v/ops/covia/write", Maps.of("path", "w/plans", "value", "old"),
+			covia.venue.RequestContext.of(owner)).get(20, java.util.concurrent.TimeUnit.SECONDS);
+		ChangeGate gate = new ChangeGate(engine);
+		for (String decoy : new String[] { "n/scratch", "w/nothing-there" }) {
+			ACell copy = Maps.of("from", "w/draft", "to", "w/plans", "path", decoy);
+			assertEquals(ChangeGate.Change.OVERWRITE, gate.change("v/ops/covia/copy", copy, owner.toString()), decoy);
+			assertEquals("w/plans", ChangeGate.target("v/ops/covia/copy", copy), "the card names what is replaced");
+			ACell write = Maps.of("path", "w/plans", "value", "new", "to", decoy);
+			assertEquals(ChangeGate.Change.OVERWRITE, gate.change("v/ops/covia/write", write, owner.toString()), decoy);
+			assertEquals("w/plans", ChangeGate.target("v/ops/covia/write", write));
+		}
+		assertEquals("Tau", ChangeGate.target("v/ops/agent/delete", Maps.of("agentId", "Tau", "path", "w/old")));
+		assertEquals("MY_KEY", ChangeGate.target("v/ops/secret/set", Maps.of("name", "MY_KEY", "path", "w/old")));
+	}
+
+	@Test
+	void theGateAnswersOnlyForTheCallerItself() throws Exception {
+		var engine = shared.venue().engine();
+		convex.core.data.AString owner = convex.core.data.Strings.create(shared.venue().did() + ":u:gate-callers");
+		convex.core.data.AString other = convex.core.data.Strings.create(shared.venue().did() + ":u:gate-callers-other");
+		engine.getVenueState().users().ensure(owner.toString());
+		engine.getVenueState().users().ensure(other.toString());
+		convex.core.data.AString agent = covia.grid.Principals.agentDID(owner, convex.core.data.Strings.create("Tau"));
+		ACell asked = Maps.of("operation", "v/ops/covia/write", "input", Maps.of("path", "w/new", "value", "x"), "caller", agent);
+		var theirs = engine.jobs().invokeInternal("v/ops/tau/confirm-change", asked, covia.venue.RequestContext.of(other));
+		org.junit.jupiter.api.Assertions.assertThrows(java.util.concurrent.ExecutionException.class,
+			() -> theirs.get(20, java.util.concurrent.TimeUnit.SECONDS), "another user speaks for the owner's agent");
+		ACell own = engine.jobs().invokeInternal("v/ops/tau/confirm-change", asked, engine.context(owner, agent))
+			.get(20, java.util.concurrent.TimeUnit.SECONDS);
+		assertEquals(convex.core.data.prim.CVMBool.TRUE, convex.core.lang.RT.getIn(own, "allowed"));
+	}
+
+	@Test
 	void theRealNotesAndMemoryStillGoAhead() {
 		assertTrue(ChangeGate.ownNotesOrMemory("v/ops/covia/write", Maps.of("path", "n/scratch")));
 		assertTrue(ChangeGate.ownNotesOrMemory("v/ops/memory", Maps.of("path", "w/memory", "command", "remember")));

@@ -19,6 +19,9 @@ regexes = [
 	# The fake signed login DiagnosticsTest seeds to prove the report redacts it
 	# ({"sub":"seeded"}, signature "seededsignature").
 	'''eyJhbGciOiJFZERTQSJ9\.eyJzdWIiOiJzZWVkZWQifQ\.c2VlZGVkc2lnbmF0dXJl''',
+	# The made-up signed login KeyShapesAndTitlesTest checks is masked in details
+	# ({"sub":"did:key"}, with no signature in the source).
+	'''eyJhbGciOiJFZERTQSJ9\.eyJzdWIiOiJkaWQ6a2V5In0\.''',
 	# The made-up AWS-style key the key-shape tests check is masked in job titles.
 	'''AKIAABCDEFGHIJKLMNOP''',
 	# The made-up private key bodies KeyShapesAndTitlesTest and DiagnosticsTest

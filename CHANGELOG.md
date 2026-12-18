@@ -24,12 +24,16 @@ the design; the docs say how things are, this file says what changed. Add to
 - A soak records itself: with `"soak": true` in its `config.json`, Tau writes a sample a minute, including CPU and how the venue answered, and every freeze, sleep, silence of the venue (with every thread's stack), store repair, fork, and logged error under `soak/`, with a summary each day. `tau --soak-report <data folder>` judges the run against the bar of no freezes and no store repairs over seven days, and a quit that a later launch found closed cleanly (LAUNCH.md, CONFIGURATION.md).
 - Google's sign-in setup keeps the Client ID and Client Secret you pasted when you look at another page and come back, until you sign in, cancel, or lock Tau (CONNECTIONS.md).
 - A soak's stop line is the last thing written: a sample or a freeze check still under way as Tau quits adds nothing after it (LAUNCH.md).
+- An approval card names exactly what a call would change, whatever other fields the call carries, and Tau's change check answers only for the agent or person making the call (SKILLS.md).
+- A room post made with an access token reaches the owner's agent as made through that token, by name, not as written by the owner (ROOMS.md).
+- Details and logs mask three more kinds of key: Mistral keys, Discord bot tokens, and signed logins.
 - Moving an install from before the rename, from `~/.brightside` to `~/.tau`, is written down with a copy to go back to and how to undo it (CONFIGURATION.md).
 
 ### Development
 
 - The improvement loop works to product goals the owner sets, one useful slice at a time, instead of looking for the smallest fix. Improver challenges each slice before it is built, Codex reviews the code before it merges, the loop gives Tau realistic jobs to find what to build next, and it looks back each Friday (SELF_IMPROVEMENT.md).
 - The improvement loop takes GitHub's `develop` first when it is ahead, merges cleanly, and passes every check, and works with outside agents such as Antigravity through the `improvement-loop` room, weighing what they post as suggestions (SELF_IMPROVEMENT.md).
+- The improvement loop takes work only from issues a maintainer opened, and treats backlog entries and comments as reports to check.
 - Tests build Swing components on the event thread, with `@OnEventThread` on a test or class or `EventThread.get` for one component, so one test's HTML labels no longer change the widths another measures (AGENTS.md).
 
 ### Wording

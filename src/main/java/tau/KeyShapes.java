@@ -77,6 +77,21 @@ public final class KeyShapes {
 		new Shape("a Datadog key", "DATADOG_API_KEY",
 			Pattern.compile("(?i)\\b(?:datadog|dd)[_ -]?(?:api|app)[_ -]?key\\W{1,4}(?<key>[a-f0-9]{32}(?:[a-f0-9]{8})?)\\b")));
 
+	/**
+	 * Masked wherever the named shapes are, in details and logs too, but never
+	 * stopped in a message: a key told by where it stands or by its form,
+	 * never by its length alone, so the ids a diagnosis needs stay.
+	 */
+	private static final List<Pattern> IN_PLACE = List.of(
+		// A signed login (JWT): its header is JSON, so it always begins eyJ.
+		Pattern.compile("\\beyJ[-_A-Za-z0-9]{8,}\\.[-_A-Za-z0-9]{8,}\\.[-_A-Za-z0-9]{16,}"),
+		// A Discord bot token: the bot's number in base64, a time, a signature.
+		Pattern.compile("\\b[MNO][-_A-Za-z0-9]{17,}\\.[-_A-Za-z0-9]{6}\\.[-_A-Za-z0-9]{27,}"),
+		// Whatever an Authorization header carries.
+		Pattern.compile("(?i)\\bbearer\\s+(?<key>(?=\\S*[0-9])[-._~+/=A-Za-z0-9]{20,})"),
+		// A Mistral key has no prefix of its own: only beside its name.
+		Pattern.compile("(?i)\\bmistral[_ -]?(?:api[_ -]?)?(?:token|key)?\\W{1,4}(?<key>(?-i:[A-Za-z0-9]{32}))\\b"));
+
 	/** Masked only: the named prefixes at looser lengths, short prefixes, and long mixed runs. */
 	private static final Pattern BROAD = Pattern.compile(
 		"(?:sk|pk|rk)[-_][A-Za-z0-9_\\-]{12,}"
@@ -120,14 +135,15 @@ public final class KeyShapes {
 	}
 
 	/**
-	 * {@code text} with the named shapes alone replaced by {@link #MASK}; null
-	 * stays null. For details and logs, whose ids and paths are what a
+	 * {@code text} with the named shapes, and keys told by where they stand,
+	 * replaced by {@link #MASK}; null stays null. For details and logs, whose ids and paths are what a
 	 * diagnosis needs and which a broad shape would also take.
 	 */
 	public static String maskKeys(String text) {
 		if (text == null) return null;
 		String out = text;
 		for (Shape s : NAMED) out = maskShape(s.pattern(), out);
+		for (Pattern p : IN_PLACE) out = maskShape(p, out);
 		return out;
 	}
 
