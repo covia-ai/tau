@@ -289,7 +289,8 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	private Failed failed;
 	private SignInFailed signInFailed;
 	private Signing signing;
-	private boolean googleSetup;
+	/** Google's setup while it is open, kept through every redraw with what was typed in it; null when closed. */
+	private GoogleSetupPanel googleSetup;
 	private List<SignIn.Status> signIns = List.of();
 	private volatile boolean unrestricted;
 	private final Map<String, JCheckBox> switches = new LinkedHashMap<>();
@@ -397,7 +398,7 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		switching = false;
 		failed = null;
 		signInFailed = null;
-		googleSetup = false;
+		googleSetup = null;
 		primary.setEnabled(true);
 		rebuild();
 		clearNote();
@@ -415,11 +416,14 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 		if (signInFailed != null) body.add(signInFailedCard(signInFailed), "growx, wmin 0, gapbottom 12");
 		if (signing != null) {
 			body.add(new SigningInPanel(signing.provider(), signing.progress(), this::cancelSigning), "growx, wmin 0, gapbottom 12");
-		} else if (googleSetup) {
-			body.add(googleSetupCard(), "growx, wmin 0, gapbottom 12");
+		}
+		if (googleSetup != null) {
+			JComponent setup = googleSetupCard();
+			setup.setVisible(signing == null); // out of sight, not closed, while another sign-in is under way
+			body.add(setup, "growx, wmin 0, gapbottom 12");
 		}
 		if (servers.isEmpty()) {
-			if (signing == null && !googleSetup) {
+			if (signing == null && googleSetup == null) {
 				body.add(new EmptyState("cable", Tone.ACCENT, "Add the MCP servers you use", EMPTY_BODY), "gapbottom 4");
 			}
 		} else {
@@ -744,9 +748,9 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	/** Google's guided setup (its own cards), with a way back. */
 	private JComponent googleSetupCard() {
 		JPanel card = column(0);
-		card.add(new GoogleSetupPanel(this::startGoogle, host::openLink), "growx, wmin 0");
+		card.add(googleSetup, "growx, wmin 0");
 		JComponent back = Buttons.inlineLink("Cancel", () -> {
-			googleSetup = false;
+			googleSetup = null;
 			rebuild();
 		});
 		back.getAccessibleContext().setAccessibleName("Cancel the Google setup");
@@ -945,7 +949,7 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 
 	/** Signs in to Google with the owner's choice from the setup. */
 	CompletableFuture<?> startGoogle(GoogleSetupPanel.Choice c) {
-		googleSetup = false;
+		googleSetup = null;
 		return begin(Google.PROVIDER, progress -> host.google(c, progress));
 	}
 
@@ -961,7 +965,7 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 	}
 
 	private void openGoogleSetup() {
-		googleSetup = true;
+		if (googleSetup == null) googleSetup = new GoogleSetupPanel(this::startGoogle, host::openLink);
 		signInFailed = null;
 		rebuild();
 	}
@@ -1361,8 +1365,9 @@ public final class ConnectionsMcpPanel extends SettingsPage {
 
 	/** Shows Google's setup, for captures. */
 	void showGoogleSetup(boolean on) {
-		googleSetup = on;
-		rebuild();
+		googleSetup = null;
+		if (on) openGoogleSetup();
+		else rebuild();
 	}
 
 	/** Shows a sign-in that didn't add everything, for captures. */

@@ -302,6 +302,36 @@ class ConnectionsMcpPanelTest {
 		assertNotNull(find(panel, "Sign in with Google"), "the setup is open");
 	}
 
+	/** Going to another page and back reads the servers again; what was pasted from Google's console stays. */
+	@Test
+	void theGoogleSetupKeepsWhatWasTypedUntilItCloses() throws Exception {
+		ConnectionsMcpPanel panel = loaded();
+		SwingUtilities.invokeAndWait(() -> {
+			panel.showGoogleSetup(true);
+			googleClientId(panel).setText("123.apps.googleusercontent.com");
+		});
+		await(panel.reload());
+		settle(panel);
+		SwingUtilities.invokeAndWait(() -> assertEquals("123.apps.googleusercontent.com", googleClientId(panel).getText()));
+		SwingUtilities.invokeAndWait(() -> {
+			panel.clearSensitive();
+			assertNull(googleClientId(panel), "closed with the user's other details");
+			panel.showGoogleSetup(true);
+			assertEquals("", googleClientId(panel).getText(), "and empty for whoever opens it next");
+		});
+	}
+
+	private static javax.swing.JTextField googleClientId(java.awt.Container root) {
+		for (Component c : root.getComponents()) {
+			if (c instanceof javax.swing.JTextField f && "Google Client ID".equals(f.getAccessibleContext().getAccessibleName())) return f;
+			if (c instanceof java.awt.Container k) {
+				javax.swing.JTextField f = googleClientId(k);
+				if (f != null) return f;
+			}
+		}
+		return null;
+	}
+
 	@Test
 	void aServerShowsItsToolsAndASwitchGoesToTheApp() throws Exception {
 		await(EventThread.get(() -> new ConnectionsMcpPanel(host)).addNow(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", TOKEN)));
