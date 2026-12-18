@@ -24,6 +24,7 @@ the design; the docs say how things are, this file says what changed. Add to
 - Google's sign-in setup keeps the Client ID and Client Secret you pasted when you look at another page and come back, until you sign in, cancel, or lock Tau (CONNECTIONS.md).
 - A soak's stop line is the last thing written: a sample or a freeze check still under way as Tau quits adds nothing after it (LAUNCH.md).
 - An approval card names exactly what a call would change, whatever other fields the call carries, and Tau's change check answers only for the agent or person making the call (SKILLS.md).
+- A room post made with an access token reaches the owner's agent as made through that token, by name, not as written by the owner (ROOMS.md).
 - Moving an install from before the rename, from `~/.brightside` to `~/.tau`, is written down with a copy to go back to and how to undo it (CONFIGURATION.md).
 
 ### Development

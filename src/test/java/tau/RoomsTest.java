@@ -174,6 +174,9 @@ class RoomsTest {
 		AString venue = engine().getDIDString();
 		assertEquals(venue, RT.getIn(told.get(1), "caller"), "the venue tells the subscriber, not the poster");
 		assertEquals(venue, RT.getIn(told.get(2), "caller"), "even of a post through the owner's own token");
+		String routes = String.valueOf(shared.venue().agentRecord(owner.toString(), "watcher"));
+		assertTrue(routes.contains(String.valueOf(Maps.of("name", "grok"))), "the route names the token: " + routes);
+		assertFalse(routes.contains("posted by \" " + Maps.of("who", owner)), "and never says the owner posted it: " + routes);
 
 		RequestContext creator = token(owner, "creator", new Tokens.Scope(Vectors.of(Strings.create("v/ops/room/create")),
 			Vectors.of(Capability.create(Strings.create("x/room"), RoomAdapter.ROOM_CREATE))));

@@ -403,8 +403,12 @@ public class RoomAdapter extends AAdapter {
 			AgentAdapter agents = (AgentAdapter) engine.getAdapter(AGENT_ADAPTER);
 			Blob session = sessionOf(notify.get(Fields.SESSION_ID));
 			ACell n = post.get(K_N);
-			RequestContext notice = engine.venueContext().via(ROUTE_ADAPTER, Maps.of(K_ROOM, name, K_N, n),
-				RouteText.builder().name(name).text(", posted by ").who(from).build());
+			AString token = RT.ensureString(post.get(K_VIA));
+			RouteText.Builder said = RouteText.builder().name(name);
+			// Whoever holds a token posts as its maker, so the line names the token rather than say they wrote it.
+			said = (token == null) ? said.text(", posted by ").who(from)
+				: said.text(", posted with access token ").name(token).text(" made by ").who(from);
+			RequestContext notice = engine.venueContext().via(ROUTE_ADAPTER, Maps.of(K_ROOM, name, K_N, n), said.build());
 			Boolean delivered = engine.getVenueState().transact(venue -> agents.deliverToWaiter(venue.users(), account,
 				agentId, session, null, notice.getAuthorityDID(), notice.getRoute(), Strings.create(name + "/" + n),
 				post.get(K_TEXT)));
