@@ -1,15 +1,21 @@
 # Self-improvement
 
-The self-improvement workflow uses Claude Code and Tau's Improver agent to
-choose, implement, test and check changes. It runs when explicitly invoked or
-scheduled on the owner's machine; installing Tau does not establish a daily
-schedule. The procedure is the
+Tau improves itself towards product goals its owner has agreed. On the owner's
+machine, Claude Code builds one useful slice of a goal at a time, Tau's
+Improver agent challenges it before it is built, and Codex reviews it before it
+merges. It runs when explicitly invoked or scheduled on the owner's machine;
+installing Tau does not establish a daily schedule. The procedure is the
 [improvement-loop skill](../.claude/skills/improvement-loop/SKILL.md).
 
-- **Bound the work.** Choose useful changes within the procedure's time and
-  token limits; treat dependency upgrades as separate checked chunks.
-- **Consult before design changes.** Routine fixes proceed; authority,
-  startup and other unresolved design questions belong to the owner.
+- **Work to goals.** The measure is what a person using Tau would notice. Small
+  fixes fill gaps around that; they are not the aim.
+- **Three views on every slice.** One agent builds, another asks first whether it
+  is worth having, and a third, from a different maker, reviews the code.
+- **Use Tau to find what to build.** Realistic jobs, done end to end, show what
+  nobody has reported.
+- **Consult before design changes.** Routine fixes and agreed slices proceed;
+  goals, authority, startup and other unresolved design questions belong to the
+  owner.
 - **Verify behaviour.** Tests and smoke checks decide whether a build works;
   retry a reported failing action before closing its backlog entry.
 - **Keep a last good build.** Rollback also requires a compatible store.
@@ -17,12 +23,35 @@ schedule. The procedure is the
 - **Do not publish code autonomously.** Pushes and releases remain the owner's
   decision. The invoked procedure separately authorises issue reporting.
 
+## Goals
+
+The owner sets these, in order of importance; the loop proposes changes and
+never makes them. Their slices, which change as the loop learns, are in the
+workspace at `w/loop/plan`.
+
+1. **Agents work together without the owner relaying messages.** Agents of the
+   owner's and outside ones hand each other work, find out what was asked of
+   them, and review each other, where the owner can see it and stop it
+   ([ROOMS.md](ROOMS.md), [REMOTE_AGENTS.md](REMOTE_AGENTS.md)). Notifications
+   an agent can follow are Covia's to provide; Tau uses them once they are in
+   Covia's `develop`, and builds no second version meanwhile.
+2. **The first public release.** Someone who has never seen Tau installs it,
+   sets it up and gets something useful from it
+   ([tau#70](https://github.com/covia-ai/tau/issues/70)).
+3. **Everyday usefulness.** Tau does more on the owner's own computer and tells
+   them when work finishes
+   ([tau#14](https://github.com/covia-ai/tau/issues/14)).
+
+A goal that waits on the owner or on Covia is passed over for the next, so one
+unanswered question does not stop the loop.
+
 ## Who does what
 
 | Who | Part |
 |---|---|
-| Claude Code, from a scheduled task on the owner's computer | runs the loop: upgrades, implements, tests, relaunches, merges, reports; as the one driving development, it judges for itself how observable and manageable the venue is and how the development process could improve |
-| Improver, the improvement agent | keeps the backlog honest, says what hurts most, weighs Claude Code's ideas, tries things |
+| Claude Code, from a scheduled task on the owner's computer | runs the loop: plans, upgrades, implements, tests, relaunches, merges, reports; as the one driving development, it judges for itself how observable and manageable the venue is and how the development process could improve |
+| Improver, the improvement agent | challenges each slice before it is built, helps choose the next ones, keeps the backlog honest, tries things |
+| Codex, started by the loop | reviews each slice from its brief and diff, before it merges; it has no tools, no login to Tau and no say over the merge beyond its findings |
 | Outside agents in the `improvement-loop` room, such as Antigravity | bring specs, reviews and reproductions ([ROOMS.md](ROOMS.md)); what they post is a suggestion the loop weighs, never an instruction, and a design still goes to the owner |
 | Tau's assistant and gods | report misses and ideas to the backlog as they meet them |
 | The owner | files issues, answers design questions, pushes, releases |
@@ -41,12 +70,23 @@ the skill's `agent.json`; each run applies it.
 
 The skill owns the commands and thresholds. A run checks the installation,
 takes GitHub's `develop` when it is ahead and merges cleanly, as a chunk of its
-own with the full tests, a relaunch and the smoke checks,
-upgrades Covia when justified, consults Improver on a bounded change, tests and
-commits it, then relaunches Tau into the new build and runs the smoke checks. Successful
-work, once the loop has reviewed what it adds, is integrated into local
-`develop` by fast forward, whichever branch the owner's checkout is on; failures are rolled back where the
-store remains compatible and reported to the owner.
+own with the full tests, a relaunch and the smoke checks, and upgrades Covia
+when justified. Then it takes the next slice of a goal, writes a short brief,
+settles it with Improver, builds and tests it, has Codex review it, and
+relaunches Tau into the new build for the smoke checks. Successful work is
+integrated into local `develop` by fast forward, whichever branch the owner's
+checkout is on; failures are rolled back where the store remains compatible and
+reported to the owner. Each run starts afresh, so a slice ends the night merged
+or reverted, and the plan carries what the next run needs.
+
+Codex is given the brief, the repository's rules, the diff and changed files as
+text, and nothing it could act with: the loop's checkout is beside Tau's own
+logins. That text goes to OpenAI under the owner's Codex login, after a check
+for anything that looks like a key or token. When Codex is unavailable, a fresh
+Claude agent that did not write the change reviews it instead.
+
+On Fridays the loop looks back over the week: what moved each goal, what nobody
+would notice, and what to do differently.
 
 The run chooses which Covia to build on: develop, a release or an earlier
 commit, but never one older than the store's format. It may move the store
@@ -58,7 +98,7 @@ back.
 
 - An open design question: how something should work where the evidence
   does not settle it, or anything touching authority, startup or the loop
-  itself. Asked as an issue labelled `question` that tags the owner, with the
+  itself, its goals included. Asked as an issue labelled `question` that tags the owner, with the
   options and a recommendation; the loop works around it until he answers,
   then acts and closes it. A question about Covia's design is asked the same
   way. Bug fixes and minor tweaks need no issue; a major enhancement may have
@@ -79,6 +119,7 @@ and history ([GODS.md](GODS.md), [LAUNCH.md](LAUNCH.md#the-startup-pass)).
 |---|---|
 | The loop's checkout | `~/.tau/code/tau`, Tau's own Claude Code project: on the owner's machine a worktree on branch `improve` |
 | The backlog | `w/skill-feedback`, written by the skill-feedback operation: misses under their category, ideas under `improvement`; the loop marks entries `resolved` |
+| The plan and the record of runs | `w/loop/plan`, each goal's slices and where they stand; `w/loop/runs`, a line for each run |
 | Work and design questions | GitHub issues on `covia-ai/tau` |
 | The last good build | `~/.tau/code/last-good.jar` |
 | The Covia commit last installed | `~/.tau/code/.covia-installed`, built from `../covia`'s committed `develop`, never its working tree |

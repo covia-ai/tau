@@ -28,6 +28,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Development
 
+- The improvement loop works to product goals the owner sets, one useful slice at a time, instead of looking for the smallest fix. Improver challenges each slice before it is built, Codex reviews the code before it merges, the loop gives Tau realistic jobs to find what to build next, and it looks back each Friday (SELF_IMPROVEMENT.md).
 - The improvement loop takes GitHub's `develop` first when it is ahead, merges cleanly, and passes every check, and works with outside agents such as Antigravity through the `improvement-loop` room, weighing what they post as suggestions (SELF_IMPROVEMENT.md).
 - Tests build Swing components on the event thread, with `@OnEventThread` on a test or class or `EventThread.get` for one component, so one test's HTML labels no longer change the widths another measures (AGENTS.md).
 
