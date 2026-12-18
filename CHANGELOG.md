@@ -25,6 +25,7 @@ the design; the docs say how things are, this file says what changed. Add to
 - A soak's stop line is the last thing written: a sample or a freeze check still under way as Tau quits adds nothing after it (LAUNCH.md).
 - An approval card names exactly what a call would change, whatever other fields the call carries, and Tau's change check answers only for the agent or person making the call (SKILLS.md).
 - A room post made with an access token reaches the owner's agent as made through that token, by name, not as written by the owner (ROOMS.md).
+- Details and logs mask three more kinds of key: Mistral keys, Discord bot tokens, and signed logins.
 - Moving an install from before the rename, from `~/.brightside` to `~/.tau`, is written down with a copy to go back to and how to undo it (CONFIGURATION.md).
 
 ### Development

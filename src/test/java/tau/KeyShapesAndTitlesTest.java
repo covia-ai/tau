@@ -109,6 +109,22 @@ class KeyShapesAndTitlesTest {
 	}
 
 	@Test
+	void detailsMaskAKeyToldByWhereItStands() {
+		String did = "did:key:z6Mkqo7U192ywZt3xFCvEpvr9kiwFfTxBM7TRk8q2618NESN";
+		String plain = "a1B2c3D4".repeat(4);
+		String discord = "MTAwMDAwMDAwMDAwMDAwMDAw.GdUmMy." + "a1B2".repeat(9);
+		String login = "eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJkaWQ6a2V5In0." + "a1B2".repeat(8);
+		for (String[] said : new String[][] { { plain, "(Authorization: Bearer " + plain + ")" }, { plain, "MISTRAL_API_KEY=" + plain },
+				{ discord, "(Authorization: Bot " + discord + ")" }, { login, "token " + login + " has expired" } }) {
+			String details = tau.ui.Problems.clean("Refused for " + did + " " + said[1]);
+			assertFalse(details.contains(said[0]), details);
+			assertTrue(details.contains(did), "an id a diagnosis needs stays: " + details);
+		}
+		String prose = "The bearer of this letter asked covia.venue.server.MCPServer for job 0x" + "0123456789abcdef".repeat(2);
+		assertEquals(prose, KeyShapes.maskKeys(prose));
+	}
+
+	@Test
 	void aJobsTitleMasksItsPurpose() {
 		String key = "sk-proj-abcdefghijklmnopqrstuvwxyz0123456789";
 		JobList.Job job = new JobList.Job("1", 0, 0, "chat", "v/ops/chat", "COMPLETED",
