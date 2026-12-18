@@ -34,7 +34,8 @@ named principal, with an agent on that venue. It is a product, not a demo
   use `StoreTestDirectory`; an expected failure hides its logs with
   `ExpectedLogs`. A class that installs a look and feel wears `@ChangesLook`,
   not `@Isolated`, and one that builds Swing components or reads the look
-  wears `@ReadsLook`. A negative check follows the asynchronous step's future
+  wears `@ReadsLook`. Build components on the event thread: `@OnEventThread`
+  on the test or class, or `EventThread.get` where the test waits for work. A negative check follows the asynchronous step's future
   or latch, never a pause. A class ends the jobs it leaves running, since a
   venue's close waits out its grace for them; a test that answers gate cards
   late gives up at once through `ShortGateWaits.givingUpSoon`, and a refused

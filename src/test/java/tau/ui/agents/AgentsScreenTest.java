@@ -12,6 +12,7 @@ import javax.swing.JPopupMenu;
 
 import org.junit.jupiter.api.Test;
 
+import tau.ui.OnEventThread;
 import tau.ui.ReadsLook;
 import tau.ui.agents.AgentsScreen.Kind;
 import tau.ui.components.IdentityMark;
@@ -24,6 +25,7 @@ import tau.ui.agents.AgentsScreen.Row;
  * outside agents their own actions. Headless: no window.
  */
 @ReadsLook
+@OnEventThread
 class AgentsScreenTest {
 
 	private final List<String> calls = new ArrayList<>();

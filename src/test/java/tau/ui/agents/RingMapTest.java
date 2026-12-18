@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import com.formdev.flatlaf.util.UIScale;
 
+import tau.ui.OnEventThread;
 import tau.ui.ReadsLook;
 import tau.ui.agents.AgentsScreen.Activity;
 import tau.ui.agents.AgentsScreen.Kind;
@@ -64,6 +65,7 @@ class RingMapTest {
 	}
 
 	@Test
+	@OnEventThread
 	void yourAgentsToolsAndRoomsEachHaveTheirOrbit() {
 		screen.setOwner("did:key:zMe");
 		screen.setRows(List.of(tau, scribe, relay, odin), "Tau");

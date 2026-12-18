@@ -123,7 +123,7 @@ class RoomsScreenTest {
 				paint(screen);
 				return null;
 			});
-			JLabel positive = new JLabel("<html><img src=" + at + "/control>");
+			JLabel positive = edt(() -> new JLabel("<html><img src=" + at + "/control>"));
 			edt(() -> {
 				positive.setSize(200, 40);
 				paint(positive);

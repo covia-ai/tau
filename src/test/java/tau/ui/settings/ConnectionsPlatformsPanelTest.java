@@ -22,6 +22,7 @@ import tau.connections.Catalogue;
 import tau.connections.Platform;
 import tau.connections.PlatformTest;
 import tau.connections.Records;
+import tau.ui.EventThread;
 import tau.ui.ReadsLook;
 
 /**
@@ -125,7 +126,7 @@ class ConnectionsPlatformsPanelTest {
 	}
 
 	private ConnectionsPlatformsPanel loaded() throws Exception {
-		ConnectionsPlatformsPanel panel = new ConnectionsPlatformsPanel(host);
+		ConnectionsPlatformsPanel panel = EventThread.get(() -> new ConnectionsPlatformsPanel(host));
 		panel.reload();
 		await(panel.work());
 		return panel;
@@ -191,7 +192,7 @@ class ConnectionsPlatformsPanelTest {
 	@Test
 	void testAllFromThePaletteReadsWhatIsConnectedFirst() throws Exception {
 		store.put("GITHUB_TOKEN", TOKEN);
-		ConnectionsPlatformsPanel panel = new ConnectionsPlatformsPanel(host); // its first reload not yet landed
+		ConnectionsPlatformsPanel panel = EventThread.get(() -> new ConnectionsPlatformsPanel(host)); // its first reload not yet landed
 		List<java.util.concurrent.CompletableFuture<?>> f = new ArrayList<>();
 		SwingUtilities.invokeAndWait(() -> {
 			f.add(panel.testAll());
@@ -206,7 +207,7 @@ class ConnectionsPlatformsPanelTest {
 	@Test
 	void connectFromThePaletteWaitsForWhetherTheAssistantIsUnrestricted() throws Exception {
 		unrestricted = true;
-		ConnectionsPlatformsPanel panel = new ConnectionsPlatformsPanel(host); // its first reload not yet landed
+		ConnectionsPlatformsPanel panel = EventThread.get(() -> new ConnectionsPlatformsPanel(host)); // its first reload not yet landed
 		List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
 		panel.askConnect = p -> {
 			asked.add(p.id());
@@ -252,7 +253,7 @@ class ConnectionsPlatformsPanelTest {
 
 	@Test
 	void theFormStartsEmptyAndRefusesWhatWontDo() {
-		ConnectionsPlatformsPanel panel = new ConnectionsPlatformsPanel(host);
+		ConnectionsPlatformsPanel panel = EventThread.get(() -> new ConnectionsPlatformsPanel(host));
 		Platform jira = platform("jira");
 		ConnectionsPlatformsPanel.Form form = panel.form(jira);
 		assertTrue(form.fields().get("token") instanceof JPasswordField, "a token is typed out of sight");

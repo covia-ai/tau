@@ -13,7 +13,8 @@ import org.junit.jupiter.api.parallel.ResourceLock;
  * look ({@code Theme}, {@code UIManager}, {@link LAF}). Readers run alongside
  * one another, never while a {@link ChangesLook} class swaps the look, and pass
  * under whichever look is installed when they start: the JVM's default or the
- * last one a changer left.
+ * last one a changer left. Components are built on the event thread
+ * ({@link OnEventThread}).
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)

@@ -30,6 +30,7 @@ import tau.connections.signin.Providers;
 import tau.connections.signin.SignIn;
 import tau.connections.signin.SignInException;
 import tau.connections.signin.SignedInServers;
+import tau.ui.EventThread;
 import tau.ui.ReadsLook;
 
 /**
@@ -199,7 +200,7 @@ class ConnectionsMcpPanelTest {
 	}
 
 	private ConnectionsMcpPanel loaded() throws Exception {
-		ConnectionsMcpPanel panel = new ConnectionsMcpPanel(host);
+		ConnectionsMcpPanel panel = EventThread.get(() -> new ConnectionsMcpPanel(host));
 		panel.reload();
 		await(panel.work());
 		return panel;
@@ -303,7 +304,7 @@ class ConnectionsMcpPanelTest {
 
 	@Test
 	void aServerShowsItsToolsAndASwitchGoesToTheApp() throws Exception {
-		await(new ConnectionsMcpPanel(host).addNow(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", TOKEN)));
+		await(EventThread.get(() -> new ConnectionsMcpPanel(host)).addNow(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", TOKEN)));
 		ConnectionsMcpPanel panel = loaded();
 		assertTrue(panel.switchFor("stub", "list_issues").isSelected(), "it only reads");
 		assertFalse(panel.switchFor("stub", "delete_repo").isSelected(), "it changes things");
@@ -394,7 +395,7 @@ class ConnectionsMcpPanelTest {
 	void testAllWorksBeforeTheTabHasLoaded() throws Exception {
 		servers.put("stub", new McpServer("stub", "Stub", "https://mcp.example.com/mcp", null, "Stub tools", "1",
 			tools(), true, 1L));
-		ConnectionsMcpPanel panel = new ConnectionsMcpPanel(host); // as the palette finds it: never reloaded
+		ConnectionsMcpPanel panel = EventThread.get(() -> new ConnectionsMcpPanel(host)); // as the palette finds it: never reloaded
 		await(panel.testAll());
 		settle(panel);
 		assertTrue(calls.contains("test stub"), String.valueOf(calls));
@@ -415,7 +416,7 @@ class ConnectionsMcpPanelTest {
 
 	@Test
 	void aServersSwitchesWaitWhileOneIsSaved() throws Exception {
-		await(new ConnectionsMcpPanel(host).addNow(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", TOKEN)));
+		await(EventThread.get(() -> new ConnectionsMcpPanel(host)).addNow(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", TOKEN)));
 		ConnectionsMcpPanel panel = loaded();
 		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
 		switchGate = gate;
@@ -438,7 +439,7 @@ class ConnectionsMcpPanelTest {
 
 	@Test
 	void aReloadThatReadBeforeASwitchLandedReadsAgain() throws Exception {
-		await(new ConnectionsMcpPanel(host).addNow(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", TOKEN)));
+		await(EventThread.get(() -> new ConnectionsMcpPanel(host)).addNow(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", TOKEN)));
 		ConnectionsMcpPanel panel = loaded();
 		java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
 		readGate = gate;

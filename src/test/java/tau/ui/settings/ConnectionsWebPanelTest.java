@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import tau.TrustedSites;
 import tau.WebGateway;
+import tau.ui.EventThread;
 import tau.ui.ReadsLook;
 
 /**
@@ -79,7 +80,7 @@ class ConnectionsWebPanelTest {
 	}
 
 	private ConnectionsWebPanel loaded() throws Exception {
-		ConnectionsWebPanel panel = new ConnectionsWebPanel(host);
+		ConnectionsWebPanel panel = EventThread.get(() -> new ConnectionsWebPanel(host));
 		await(panel.reload());
 		return panel;
 	}

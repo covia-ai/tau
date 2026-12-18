@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import com.formdev.flatlaf.FlatClientProperties;
 
 import tau.Inbox;
+import tau.ui.OnEventThread;
 import tau.ui.ReadsLook;
 
 /**
@@ -25,6 +26,7 @@ import tau.ui.ReadsLook;
  * and the summary of what is waiting. Headless.
  */
 @ReadsLook
+@OnEventThread
 class DecisionCardsTest {
 
 	private static final long NOW = System.currentTimeMillis();

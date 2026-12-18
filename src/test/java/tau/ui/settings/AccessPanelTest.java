@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Test;
 
 import convex.lattice.ALatticeComponent;
 import tau.ConnectTool;
+import tau.ui.EventThread;
+import tau.ui.OnEventThread;
 import tau.ui.ReadsLook;
 import tau.Tokens;
 
@@ -56,6 +58,7 @@ class AccessPanelTest {
 	};
 
 	@Test
+	@OnEventThread
 	void advancedAccessIsBehindItsOwnStep() {
 		AccessPanel panel = new AccessPanel(host);
 		assertFalse(panel.advancedShown());
@@ -72,12 +75,14 @@ class AccessPanelTest {
 	}
 
 	@Test
+	@OnEventThread
 	void aLocalLoginAlreadyKeptStaysInView() {
 		keeping = true;
 		assertTrue(new AccessPanel(host).advancedShown());
 	}
 
 	@Test
+	@OnEventThread
 	void aConnectedToolGetsItsSettingsAndAFreeName() {
 		AccessPanel panel = new AccessPanel(host);
 		assertEquals("claude-code", panel.connectName(ConnectTool.Client.CLAUDE_CODE));
@@ -88,6 +93,7 @@ class AccessPanelTest {
 	}
 
 	@Test
+	@OnEventThread
 	void theGenericClientWritesTomlWhenAsked() {
 		AccessPanel panel = new AccessPanel(host);
 		panel.chooseClient(ConnectTool.Client.CODEX);
@@ -99,7 +105,7 @@ class AccessPanelTest {
 	@Test
 	void aNameMustFitAndBeFree() throws Exception {
 		rows = List.of(new AccessPanel.Row("claude-code", "Read only", 1L, "you", false, null));
-		AccessPanel panel = new AccessPanel(host);
+		AccessPanel panel = EventThread.get(() -> new AccessPanel(host));
 		javax.swing.SwingUtilities.invokeAndWait(panel::bind);
 		awaitListed(panel, "claude-code");
 		assertNotNull(panel.nameProblem("claude-code"), "taken");
@@ -111,7 +117,7 @@ class AccessPanelTest {
 
 	@Test
 	void connectMakesTheNamedToken() throws Exception {
-		AccessPanel panel = new AccessPanel(host);
+		AccessPanel panel = EventThread.get(() -> new AccessPanel(host));
 		javax.swing.SwingUtilities.invokeAndWait(() -> {
 			panel.chooseClient(ConnectTool.Client.CLAUDE_CODE);
 			panel.connectNow();
@@ -121,6 +127,7 @@ class AccessPanelTest {
 	}
 
 	@Test
+	@OnEventThread
 	void aLoginShowsOnceOnTheCard() {
 		AccessPanel panel = new AccessPanel(host);
 		panel.showAdvanced();
@@ -132,7 +139,7 @@ class AccessPanelTest {
 	void onlyTheOwnersTokensOfferANewKey() throws Exception {
 		rows = List.of(new AccessPanel.Row("mine", "Read only", 1L, "you", false, null),
 			new AccessPanel.Row("scout", "Collaborate", 2L, "scout", false, null));
-		AccessPanel panel = new AccessPanel(host);
+		AccessPanel panel = EventThread.get(() -> new AccessPanel(host));
 		javax.swing.SwingUtilities.invokeAndWait(panel::bind);
 		awaitListed(panel, "mine");
 		java.util.Set<String>[] renewable = new java.util.Set[1];

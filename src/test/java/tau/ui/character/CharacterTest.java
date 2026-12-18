@@ -26,6 +26,7 @@ import javax.swing.JLabel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import tau.ui.OnEventThread;
 import tau.ui.character.Presence.Beat;
 import tau.ui.character.Presence.Look;
 import tau.ui.character.Presence.Moment;
@@ -69,6 +70,7 @@ class CharacterTest {
 	}
 
 	@Test
+	@OnEventThread
 	void withoutArtEverySlotFallsBackToTheGlyph() throws IOException {
 		assertSame(CharacterArt.NONE, CharacterArt.load(dir.resolve("absent")), "a missing pack");
 		Files.writeString(dir.resolve("character.json"), "{ not json");
