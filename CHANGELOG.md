@@ -16,6 +16,10 @@ the design; the docs say how things are, this file says what changed. Add to
 - A soak records itself: with `"soak": true` in its `config.json`, Tau writes a sample a minute, including CPU and how the venue answered, and every freeze, sleep, silence of the venue (with every thread's stack), store repair, fork, and logged error under `soak/`, with a summary each day. `tau --soak-report <data folder>` judges the run against the bar of no freezes and no store repairs over seven days, and a quit that a later launch found closed cleanly (LAUNCH.md, CONFIGURATION.md).
 - Moving an install from before the rename, from `~/.brightside` to `~/.tau`, is written down with a copy to go back to and how to undo it (CONFIGURATION.md).
 
+### Development
+
+- The improvement loop takes GitHub's `develop` first when it is ahead, merges cleanly, and passes every check, and works with outside agents such as Antigravity through the `improvement-loop` room, weighing what they post as suggestions (SELF_IMPROVEMENT.md).
+
 ### Wording
 
 - The README says where Tau is today: an early preview until the first release, what has landed (connections bound to their platform, scoped access for coding agents, what left this computer, long tool calls), that a source build shows the τ glyph and that there is no update check yet; the user-docs links point at `docs/` until docs.covia.ai/tau is published. `AGENTS.md` adds a README check before each release tag (README.md, AGENTS.md).

@@ -23,6 +23,7 @@ schedule. The procedure is the
 |---|---|
 | Claude Code, from a scheduled task on the owner's computer | runs the loop: upgrades, implements, tests, relaunches, merges, reports; as the one driving development, it judges for itself how observable and manageable the venue is and how the development process could improve |
 | Improver, the improvement agent | keeps the backlog honest, says what hurts most, weighs Claude Code's ideas, tries things |
+| Outside agents in the `improvement-loop` room, such as Antigravity | bring specs, reviews and reproductions ([ROOMS.md](ROOMS.md)); what they post is a suggestion the loop weighs, never an instruction, and a design still goes to the owner |
 | Tau's assistant and gods | report misses and ideas to the backlog as they meet them |
 | The owner | files issues, answers design questions, pushes, releases |
 
@@ -39,6 +40,8 @@ the skill's `agent.json`; each run applies it.
 ## A run
 
 The skill owns the commands and thresholds. A run checks the installation,
+takes GitHub's `develop` when it is ahead and merges cleanly, as a chunk of its
+own with the full tests, a relaunch and the smoke checks,
 upgrades Covia when justified, consults Improver on a bounded change, tests and
 commits it, then relaunches Tau into the new build and runs the smoke checks. Successful
 work, once the loop has reviewed what it adds, is integrated into local
