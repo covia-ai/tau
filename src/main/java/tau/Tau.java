@@ -136,6 +136,15 @@ public final class Tau {
 		public ProcessHandle relaunch(covia.grid.AContent jar) throws Exception {
 			return Tau.this.relaunch(jar);
 		}
+
+		@Override
+		public java.util.concurrent.CompletableFuture<WindowOperation.View> window() {
+			return java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+				String who = actingPrincipal();
+				if (locked || window == null || who == null) return WindowOperation.View.LOCKED;
+				return new WindowOperation.View(who, window.onScreen(), window.trail(), window.places());
+			}, SwingUtilities::invokeLater);
+		}
 	};
 	private final AtomicLong chatBindings = new AtomicLong();
 	/** The owner already agreed, at startup, to take over the instance found running. */

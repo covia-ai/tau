@@ -37,7 +37,7 @@ say “ask another agent to check this” without knowing a protocol name.
 | `integrations` | Connect or use external services, websites with APIs, messaging bots, connected accounts and MCP tool servers. |
 | `covia-grid` | Find and run operations across venues, follow jobs, verify results and work with Covia adapters, assets and lattice data. |
 | `convex` | Check balances, request payments or explore the Convex network, accounts, contracts, Lisp, consensus and the Convex lattice. |
-| `system` | Understand Tau, diagnose a fault, inspect logs, change settings, learn a skill or improve Tau itself. |
+| `system` | Understand Tau, see which screen the owner is on and guide them, diagnose a fault, inspect logs, change settings, learn a skill or improve Tau itself. |
 | `security` | Protect secrets and privacy, check permissions, manage access tokens, revoke access or respond to suspicious activity. |
 
 The index grows as the session takes on work. For example, loading
@@ -101,7 +101,7 @@ and personal skills can change what an agent sees.
 | `tau/convex` | `accounts`, `convex-lisp`, `smart-contracts`, `cns`, `costs`, `convex-security` | `convex` | Free reads, network and unit checks, signing requests through Njord. |
 | `tau/convex/smart-contracts` | `trust` | `convex → smart-contracts` | Contract trust monitors, distinct from trusting a message sender. |
 | `tau/convex` | `cpos-consensus`, `cad3-data`, `protonet`, `ecosystem`, `convex-lattice` | `convex` | Consensus, encoding, network selection and the distinction between lattice replication and consensus. |
-| `tau` | `administration`, `diagnostics`, `harness`, `skills` | `system` | Odin for administration, Eir for repair, architecture and learning a reusable method. |
+| `tau` | `administration`, `diagnostics`, `harness`, `interface`, `skills` | `system` | Odin for administration, Eir for repair, architecture, the way around Tau's window and learning a reusable method. |
 | `tau/diagnostics` | `sessions`, `tau-logs` | `system → diagnostics` | Read-only evidence, including the actual model context. |
 | `tau/harness` | `etch`, `convex-lattice` | `system → harness` | Local persistence and the other address of the same lattice explanation. |
 | `tau/skills` | `skill-authoring` | `system → skills` | Personal authoring and confined deletion with the owner's gates. |
@@ -251,6 +251,7 @@ separately. Several branches can be appropriate for one request.
 | “Research this, then write a brief.” | `work → research`, then `writing` | Reuse the loaded parent and preserve private-chat web checks. |
 | “Check GitHub, then my Jira site.” | `integrations → connections → github`, then `platforms → jira` | Verify site and credential binding in both orders. |
 | “Have Codex review this public change.” | `interactions → collaborators → codex` | Distinguish advice about setup from a completed handoff. |
+| “I'm lost. Where do I turn this on?” | `system → interface` | Start from the screen they are on, in the words on it. No polling, and nothing about it passed on. |
 | “Teach yourself my review method.” | `system → skills → skill-authoring` | Preserve personal ownership, import options and deletion limits. |
 | “Explain this actor's trust monitor.” | `convex → smart-contracts → trust` | Explain the contract without a transaction. |
 | “Which version of the shared value did we agree on?” | `covia-grid → convex-lattice → shared-data` | Distinguish version identity from agreement. |

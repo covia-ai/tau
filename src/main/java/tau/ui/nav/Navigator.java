@@ -221,6 +221,20 @@ public final class Navigator {
 		return List.copyOf(out);
 	}
 
+	/** Every place there is, each with those inside it. */
+	public List<Place> places() {
+		return places(root, null);
+	}
+
+	private static List<Place> places(NavPage page, NavPoint at) {
+		List<Place> out = new ArrayList<>();
+		if (page != null) for (String step : page.steps()) {
+			NavPoint p = (at == null) ? NavPoint.of(step) : at.to(step);
+			out.add(new Place(p.address(), page.name(step), page.about(step), places(page.inside(step), p)));
+		}
+		return List.copyOf(out);
+	}
+
 	/** Runs {@code listener} after every move, until {@link #removeListener}. */
 	public void addListener(Runnable listener) {
 		listeners.add(listener);

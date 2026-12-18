@@ -334,6 +334,12 @@ public final class SettingsScreen extends JPanel implements NavPage {
 	}
 
 	@Override
+	public String about(String step) {
+		Tab t = section(step);
+		return (t == null) ? null : keywords(t).strip();
+	}
+
+	@Override
 	public NavPage inside(String step) {
 		return step(Tab.INTEGRATIONS).equals(step) ? integrations : null;
 	}

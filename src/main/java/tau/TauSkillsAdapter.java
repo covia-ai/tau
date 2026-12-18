@@ -62,6 +62,8 @@ public class TauSkillsAdapter extends AAdapter {
 	public static final String TAU_LOGS = DIAGNOSTICS + "/tau-logs";
 	/** On demand: how Tau works internally, through its embedded Covia engine. */
 	public static final String HARNESS = SKILLSET + "/harness";
+	/** On demand: the way around Tau's own window, with the tool that says where the owner is. */
+	public static final String INTERFACE = SKILLSET + "/interface";
 	/** Etch persistence-engine child. */
 	public static final String ETCH = HARNESS + "/etch";
 	/** Convex lattice-model child. */
@@ -171,7 +173,7 @@ public class TauSkillsAdapter extends AAdapter {
 			INTRODUCTION, CONVERSATIONS, VOICE, SPEAKING, SKILLS, SKILL_AUTHORING,
 			LATTICE, FILES, VAULT, DLFS,
 			DIAGNOSTICS, SESSIONS, TAU_LOGS,
-			HARNESS, ETCH, CONVEX_LATTICE,
+			HARNESS, ETCH, CONVEX_LATTICE, INTERFACE,
 			AUTOMATION, HITL, ADMINISTRATION, SECURITY, MCP_TOKENS, REMOTE_AGENTS, ENVOY,
 			COLLABORATORS, COLLABORATOR_ANTIGRAVITY, COLLABORATOR_CLAUDE, COLLABORATOR_CODEX, COLLABORATOR_GROK, A2A, ROOMS,
 			CONVEX, CONVEX_ACCOUNTS, CONVEX_LISP, CONVEX_SMART_CONTRACTS, CONVEX_TRUST, CONVEX_CNS,

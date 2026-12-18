@@ -25,6 +25,11 @@ public interface NavPage {
 		return List.of();
 	}
 
+	/** What {@code step} is for, in a few words that also find it, or null when its name says it. */
+	default String about(String step) {
+		return null;
+	}
+
 	/** The page inside {@code step}, or null when nothing is further in. */
 	default NavPage inside(String step) {
 		return null;

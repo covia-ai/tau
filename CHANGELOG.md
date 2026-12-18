@@ -8,6 +8,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Skills
 
+- Your agents can see which screen of Tau you are on, and every screen there is, to guide you: the `interface` skill under `system`, with `tau_window`. It reads places and never what a page shows, answers only for whoever the window is open for, and moves nothing ([NAVIGATION.md](docs/NAVIGATION.md)).
 - The general assistant starts with seven [skill families](docs/SKILL_DISCOVERY.md), alongside the owner's personal skills. It can specialise in delegating work, recovering remote jobs, sharing versioned data, treasury decisions, privacy and messaging as a chat develops. Tau uses the installed Covia skills and distinguishes Discord and Telegram bots from connected accounts ([SKILLS.md](docs/SKILLS.md)).
 
 ### Stability

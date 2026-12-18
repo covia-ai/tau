@@ -70,6 +70,9 @@ import covia.venue.storage.ContentProvider;
  *   <li>{@code brightside:jobs} — the acting user's jobs from a start time,
  *       or the latest, each a view of its record for an agent
  *       ({@link JobsOperation}).</li>
+ *   <li>{@code brightside:window} — which place of the window the acting user
+ *       is looking at, and on request every place there is, for their own
+ *       agents; it reads and moves nothing ({@link WindowOperation}).</li>
  *   <li>{@code brightside:make-envoy} — an envoy for a remote agent, and the
  *       token it reaches the envoy through, made as the caller; and
  *       {@code brightside:list-envoys} and {@code brightside:manage-envoy},
@@ -201,6 +204,11 @@ public class TauAdapter extends AAdapter {
 		 */
 		default ProcessHandle relaunch(AContent jar) throws Exception {
 			throw new ConflictException("This " + APP_NAME + " cannot start itself again");
+		}
+
+		/** The window as it stands ({@code brightside:window}), read on the event thread. */
+		default CompletableFuture<WindowOperation.View> window() {
+			throw new ConflictException("This " + APP_NAME + " has no window");
 		}
 	}
 
@@ -436,7 +444,7 @@ public class TauAdapter extends AAdapter {
 	@Override
 	protected void installAssets() {
 		for (String op : List.of("info", "context", "delete-skill", "report-skill-feedback",
-			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "make-envoy", "list-envoys",
+			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "window", "make-envoy", "list-envoys",
 			"manage-envoy", "confirm-change", "trusted-sites")) installAppOperation(op);
 		for (God god : Gods.ALL) {
 			installAppOperation(god.ask());
@@ -543,6 +551,13 @@ public class TauAdapter extends AAdapter {
 		if ("jobs".equals(op)) {
 			try {
 				return CompletableFuture.completedFuture(new JobsOperation(engine, java.time.ZoneId.systemDefault()).invoke(ctx, input));
+			} catch (Exception e) {
+				return CompletableFuture.failedFuture(e);
+			}
+		}
+		if ("window".equals(op)) {
+			try {
+				return new WindowOperation(app).invoke(ctx, input);
 			} catch (Exception e) {
 				return CompletableFuture.failedFuture(e);
 			}

@@ -1001,6 +1001,16 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 		return Google.ID.equals(step) ? "Google sign-in" : step;
 	}
 
+	@Override
+	public List<String> steps() {
+		return List.of(Google.ID);
+	}
+
+	@Override
+	public String about(String step) {
+		return Google.ID.equals(step) ? "setting up a Google client of your own, for Gmail, Calendar and Drive" : null;
+	}
+
 	private CompletableFuture<?> begin(String provider, Function<Consumer<SignIn.Progress>, SignedInServers.Connecting> start) {
 		return begin(provider, start, null);
 	}

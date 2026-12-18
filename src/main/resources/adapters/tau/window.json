@@ -1,0 +1,24 @@
+{
+	"name": "Where the owner is",
+	"description": "Says which screen of Tau's window the owner is looking at, so you can help with it: its address, such as settings/connections/mcp-servers, and the names of each level as shown on screen. map: true adds every place in the window, by address and name, with what it is for. It says where the owner is, not what the screen shows, and it cannot move them: give directions by the names on screen. Only for the person the window is open for.",
+	"operation": {
+		"adapter": "brightside:window",
+		"readOnly": true,
+		"input": {
+			"type": "object",
+			"properties": {
+				"map": { "type": "boolean", "description": "true adds places: every screen, with the pages inside it." }
+			},
+			"additionalProperties": false
+		},
+		"output": {
+			"type": "object",
+			"properties": {
+				"window": { "type": "string", "enum": ["open", "hidden", "locked"], "description": "open: on screen. hidden: minimised or in the tray. locked: waiting for the passphrase." },
+				"address": { "type": "string", "description": "The place on view. Absent while there is none, as when locked or during first-run setup." },
+				"trail": { "type": "array", "items": { "type": "string" }, "description": "The names on screen from the place down to the page, as its breadcrumbs read." },
+				"places": { "type": "array", "description": "With map: each place's address, name, about where it helps, and the places inside it." }
+			}
+		}
+	}
+}

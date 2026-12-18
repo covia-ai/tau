@@ -24,6 +24,7 @@ import tau.ui.components.ScreenHeader;
 import tau.ui.nav.NavPage;
 import tau.ui.nav.NavPoint;
 import tau.ui.nav.Navigator;
+import tau.ui.nav.Place;
 
 /**
  * Finding the way around Connections: each tab and Google's setup is a step
@@ -43,6 +44,7 @@ class ConnectionsNavigationTest {
 		@Override public String at() { return "connections"; }
 		@Override public void open(String step) { }
 		@Override public String name(String step) { return "Connections"; }
+		@Override public List<String> steps() { return List.of("connections"); }
 		@Override public NavPage inside(String step) { return connections; }
 	});
 
@@ -61,6 +63,13 @@ class ConnectionsNavigationTest {
 			assertEquals(tab, connections.showing());
 			assertEquals(CONNECTIONS.to(tab), nav.current());
 		}
+	}
+
+	@Test
+	void theMapListsEachPlaceOnceWithThoseInsideIt() {
+		Place root = nav.places().getFirst();
+		assertEquals(connections.steps(), root.places().stream().map(p -> p.address().substring("connections/".length())).toList());
+		assertEquals(GOOGLE.address(), root.places().get(1).places().getFirst().address());
 	}
 
 	@Test

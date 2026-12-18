@@ -2125,6 +2125,21 @@ public final class MainWindow extends JFrame {
 		}
 	}
 
+	/** Whether the window is on screen, rather than minimised or in the tray. Event thread. */
+	public boolean onScreen() {
+		return isShowing() && (getExtendedState() & Frame.ICONIFIED) == 0;
+	}
+
+	/** Where the owner is, level by level; empty while setup or the name screen is in the way. Event thread. */
+	public List<tau.ui.nav.Crumb> trail() {
+		return CARD_CHAT.equals(currentCard) ? nav.trail() : List.of();
+	}
+
+	/** Every place in the window. Event thread. */
+	public List<tau.ui.nav.Place> places() {
+		return nav.places();
+	}
+
 	private void goBack() {
 		if (CARD_CHAT.equals(currentCard)) nav.back();
 	}
@@ -2197,6 +2212,12 @@ public final class MainWindow extends JFrame {
 		}
 
 		@Override
+		public String about(String step) {
+			Destination d = destination(step);
+			return (d == null) ? null : d.hint;
+		}
+
+		@Override
 		public NavPage inside(String step) {
 			if (NavPoint.HOME.equals(step)) return chatPages;
 			if (NavPoint.SETTINGS.equals(step)) return settingsScreen;
@@ -2226,6 +2247,11 @@ public final class MainWindow extends JFrame {
 		@Override
 		public List<String> steps() {
 			return List.of(NavPoint.INSPECT);
+		}
+
+		@Override
+		public String about(String step) {
+			return "The open chat beside its Overview, Context, and Agent pages, and the list of chats";
 		}
 	};
 
