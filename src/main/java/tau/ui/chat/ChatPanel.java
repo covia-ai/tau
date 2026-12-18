@@ -1688,6 +1688,7 @@ public final class ChatPanel extends JPanel {
 	/**
 	 * A failure in the chat: what happened and what to try, where the log
 	 * line is, and the raw text (cleaned) behind Details, never by itself.
+	 * One that Settings → Models puts right has a button that opens it.
 	 */
 	public void appendProblem(tau.ui.Problems.Problem p) {
 		hideEmptyState();
@@ -1714,6 +1715,15 @@ public final class ChatPanel extends JPanel {
 		SelectableText where = new SelectableText(p.where()).muted().small();
 		where.setAlignmentX(Component.LEFT_ALIGNMENT);
 		box.add(where);
+		if (p.fixedInModels()) {
+			tau.ui.components.PressButton open = tau.ui.components.Buttons.action("Open Models", () -> {
+				if (onModelChip != null) onModelChip.run();
+			});
+			open.setName("open-models");
+			open.setAlignmentX(Component.LEFT_ALIGNMENT);
+			box.add(javax.swing.Box.createVerticalStrut(6));
+			box.add(open);
+		}
 		if (!p.details().isBlank()) {
 			SelectableText details = new SelectableText(p.details()).mono().muted().small();
 			tau.ui.components.Disclosure more = new tau.ui.components.Disclosure(tau.ui.components.Labels.small("Details"),

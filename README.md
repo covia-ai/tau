@@ -102,8 +102,9 @@ For an existing installation, see [data directories and manual setup](docs/CONFI
 
 On first launch, choose a passphrase, save the recovery phrase and choose what
 it should call you. *Settings → Models* then opens: choose a model, enter its
-key and press *Test*. Without a key, choose the echo bot; the app works end to
-end, with echoed replies.
+key and press *Test*. When the model answers, *Save and start chatting* keeps
+the key and opens the chat; nothing is saved before that. Without a key, choose
+the echo bot; the app works end to end, with echoed replies.
 
 **Enter** sends and **Shift+Enter** starts a new line. Right-click a message, a
 conversation or an agent for what you can do with it; everything else is under

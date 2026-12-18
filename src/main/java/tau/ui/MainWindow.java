@@ -667,6 +667,11 @@ public final class MainWindow extends JFrame {
 			public boolean hasKey(String providerId) {
 				return app.hasApiKey(providerId);
 			}
+
+			@Override
+			public void startChatting() {
+				go(Destination.HOME);
+			}
 		}, app.currentModelOp());
 		ProfilePanel profilePanel = new ProfilePanel(new ProfilePanel.Host() {
 			@Override
@@ -1446,7 +1451,7 @@ public final class MainWindow extends JFrame {
 		settingsScreen.theme().refreshLayout(railShell, tau.ui.components.Density.compact());
 		settingsScreen.theme().refreshMotion(tau.ui.character.Motion.chosen());
 		settingsScreen.theme().refreshSystem(LAF.SYSTEM.equalsIgnoreCase(app.modeChoice()));
-		settingsScreen.model().preselect(app.currentModelOp());
+		settingsScreen.model().refresh(app.currentModelOp());
 		app.refreshServedModels(); // answers through showServedModels, off the event thread
 		settingsScreen.profile().refresh(name, userDid, venueDid, app.publicKeyHex(), app.canRevealPrivateSeed(),
 			app.actingAsOperator(), app.operatorName());

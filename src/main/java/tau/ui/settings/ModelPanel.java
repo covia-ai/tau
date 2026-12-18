@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
+import java.util.function.ToIntBiFunction;
 
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JComboBox;
@@ -29,7 +30,9 @@ import tau.ui.components.Styles;
  * each time. On first run it opens once the chat is up. The <b>Save</b> action stays
  * disabled until something changes. <b>Test</b> sends the selected model one
  * short request with the key in the field, or the stored key when the field is
- * blank, and saves no key or setting.
+ * blank, and saves no key or setting; when it passes, a button beneath the
+ * answer saves what was tested and opens the chat. Leaving with a model or key
+ * not saved asks about it.
  * <p>
  * With the paid plan on, its included models have a group of their own,
  * below your own providers, as in the model picker. One choice is in force
@@ -52,6 +55,10 @@ public final class ModelPanel extends SettingsPage {
 		/** Whether a key is already stored for {@code providerId}, so the field can offer to keep it. */
 		default boolean hasKey(String providerId) {
 			return false;
+		}
+
+		/** Opens the chat, once what was tested is saved. */
+		default void startChatting() {
 		}
 	}
 
@@ -103,10 +110,13 @@ public final class ModelPanel extends SettingsPage {
 		modelSelector.addSelectionListener(this::onOwnSelection);
 		Documents.onChange(keyField, this::updateDirty);
 		Documents.onChange(keyField, keyTest::reset);
+		keyTest.onPass("Save and start chatting", () -> modelChanged() || keyTyped(), () -> {
+			if (onSave()) handler.startChatting();
+		});
 
 		primary.setEnabled(false);
 		primary.setToolTipText("Apply the selected model and store any new key");
-		onPrimary(this::onSave);
+		onPrimary(() -> onSave());
 
 		// Models come two ways: through your own keys, and included with a paid plan (only while it is on).
 		group("Model");
@@ -286,6 +296,11 @@ public final class ModelPanel extends SettingsPage {
 		syncing = was;
 	}
 
+	/** Shows {@code modelOp}, the choice in force, as Settings opens; a model or key not saved yet stays as it is. */
+	public void refresh(String modelOp) {
+		if (!modelChanged() && !keyTyped()) preselect(modelOp);
+	}
+
 	/** Preselect the provider/model for {@code modelOp} and re-baseline (Save disabled). */
 	public void preselect(String modelOp) {
 		syncing = true;
@@ -334,23 +349,53 @@ public final class ModelPanel extends SettingsPage {
 			|| !Objects.equals(currentModelId(), baselineModel));
 	}
 
-	/**
-	 * Leaving the page with a model chosen but not saved: asks whether to use it,
-	 * since otherwise the chat goes on with the saved one and nothing says so.
-	 * Discarding puts the form back as it was.
-	 */
+	/** Whether the form holds a key for the chosen provider, which only Save stores. */
+	private boolean keyTyped() {
+		Providers.Provider p = selectedProvider();
+		return p != null && p.needsApiKey() && keyField.getPassword().length > 0;
+	}
+
+	/** The page has stopped showing: asks about anything not saved ({@link #leaving}). */
 	private void offerToSaveOnLeave() {
-		if (!modelChanged() || java.awt.GraphicsEnvironment.isHeadless()) return;
+		if (java.awt.GraphicsEnvironment.isHeadless()) return;
 		// Only when the owner moved elsewhere in the window: not while it hides, locks or quits.
 		java.awt.Window w = javax.swing.SwingUtilities.getWindowAncestor(this);
 		if (w == null || !w.isShowing()) return;
+		boolean stored = leaving((title, text) -> tau.ui.components.Dialogs.choose(this, title, text,
+			new String[] { "Save", "Discard" }));
+		if (!stored) {
+			tau.ui.components.Dialogs.warn(this, "Key not saved",
+				"The key couldn't be stored. Paste it again in Settings → Models and press Save.");
+		}
+	}
+
+	/**
+	 * Leaving with a model chosen or a key typed but not saved: asks whether to
+	 * save, since otherwise the chat goes on without them and nothing says so.
+	 * {@code ask} takes a title and a question and answers 0 to save, 1 to
+	 * discard, which puts the form back as it was and forgets the key, or
+	 * anything else to leave the form as it stands.
+	 *
+	 * @return false when a key was to be saved and couldn't be
+	 */
+	boolean leaving(ToIntBiFunction<String, String> ask) {
+		boolean model = modelChanged(), key = keyTyped();
+		if (!model && !key) return true;
 		Providers.Model m = selectedModel();
 		String name = (m != null) ? m.label() : "the model you chose";
-		boolean save = tau.ui.components.Dialogs.choose(this, "Use " + name + "?",
-			"You chose " + name + " in Settings → Models but didn't save it,\nso your chats still use the model saved before.",
-			"Save", "Discard");
-		if (save) onSave();
-		else preselect(Providers.modelOp(baselineProvider, baselineModel));
+		String title = model ? "Use " + name + "?" : "Save your " + selectedProvider().label() + " key?";
+		String text = model
+			? "You chose " + name + (key ? " and entered a key" : "") + " in Settings → Models but didn't save "
+				+ (key ? "them" : "it") + ",\nso your chats still use the model saved before."
+			: "You entered a key in Settings → Models but didn't save it,\nso your chats can't use it.";
+		return switch (ask.applyAsInt(title, text)) {
+			case 0 -> onSave();
+			case 1 -> {
+				preselect(Providers.modelOp(baselineProvider, baselineModel));
+				yield true;
+			}
+			default -> true;
+		};
 	}
 
 	private String currentProviderId() {
@@ -363,10 +408,11 @@ public final class ModelPanel extends SettingsPage {
 		return (m != null) ? m.id() : null;
 	}
 
-	private void onSave() {
+	/** Saves the key, if one is typed, then the model; false when the key couldn't be stored. */
+	private boolean onSave() {
 		Providers.Provider p = selectedProvider();
 		Providers.Model m = selectedModel();
-		if (p == null || m == null) return;
+		if (p == null || m == null) return false;
 		// The key first: applying a model whose provider has no key yet only saves it.
 		char[] key = keyField.getPassword();
 		boolean keyStored = false;
@@ -382,6 +428,8 @@ public final class ModelPanel extends SettingsPage {
 		setNote(!keyOk ? "Model saved, but the key couldn't be stored. Paste it again and press Save."
 			: keyStored ? "Saved. The new key applies from the next message." : "Saved.", !keyOk);
 		if (!keyOk) Fields.flag(keyField);
+		keyTest.reset(); // what it offered to save is saved
 		updateDirty();
+		return keyOk;
 	}
 }

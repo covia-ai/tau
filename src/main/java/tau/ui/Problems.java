@@ -50,6 +50,14 @@ public final class Problems {
 			return kind == Kind.REFUSED || kind == Kind.PLAN;
 		}
 
+		/** Whether Settings → Models is where the owner puts it right: the key, its account or the model. */
+		public boolean fixedInModels() {
+			return switch (kind) {
+				case NO_KEY, MODEL_AUTH, QUOTA, MODEL_NOT_FOUND -> true;
+				default -> false;
+			};
+		}
+
 		/** What happened and what to try, on one line: for a note, a toast or a dialog. */
 		public String line() {
 			return what + " " + tryThis;

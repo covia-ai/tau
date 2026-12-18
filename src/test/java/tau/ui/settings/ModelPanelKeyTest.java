@@ -1,0 +1,177 @@
+package tau.ui.settings;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import javax.swing.AbstractButton;
+
+import org.junit.jupiter.api.Test;
+
+import tau.KeyCheck;
+import tau.model.Providers;
+import tau.ui.EventThread;
+import tau.ui.OnEventThread;
+import tau.ui.ReadsLook;
+import tau.ui.components.KeyTest;
+
+/**
+ * A key typed on Settings → Models is never lost without a word: a passed Test
+ * offers to save it and go to the chat, and leaving the page asks.
+ */
+@ReadsLook
+class ModelPanelKeyTest {
+
+	private static final String KEY = "made-up";
+	private static final int SAVE = 0, DISCARD = 1, CLOSED = -1;
+
+	/** Records what the page does, with the outcomes a test chooses. */
+	private static final class Recorded implements ModelPanel.Handler {
+		final List<String> done = new ArrayList<>();
+		boolean stores = true;
+
+		public void applyModel(String providerId, String modelId) {
+			done.add("model");
+		}
+
+		public boolean storeApiKey(String providerId, String apiKey) {
+			done.add("key " + apiKey);
+			return stores;
+		}
+
+		public KeyCheck.Result testModel(String providerId, String modelId, String apiKey) {
+			return new KeyCheck.Result(KeyCheck.Outcome.WORKS, null, 10);
+		}
+
+		public void startChatting() {
+			done.add("chat");
+		}
+	}
+
+	private final Recorded handler = new Recorded();
+	private final ModelPanel page = EventThread.get(() -> new ModelPanel(handler,
+		Providers.modelOp(Providers.defaultProvider().id(), Providers.defaultProvider().defaultModelId())));
+
+	private AbstractButton named(String name) {
+		return (AbstractButton) find(page, name);
+	}
+
+	private static Component find(Container c, String name) {
+		for (Component k : c.getComponents()) {
+			if (name.equals(k.getName())) return k;
+			if (k instanceof Container cc) {
+				Component f = find(cc, name);
+				if (f != null) return f;
+			}
+		}
+		return null;
+	}
+
+	/** Types {@link #KEY} and presses Test, waiting until the passed test offers its next step. */
+	private void passTest() throws InterruptedException {
+		CountDownLatch offered = new CountDownLatch(1);
+		EventThread.get(() -> {
+			page.keyField().setText(KEY);
+			named(KeyTest.NEXT).addComponentListener(new ComponentAdapter() {
+				@Override
+				public void componentShown(ComponentEvent e) {
+					offered.countDown();
+				}
+			});
+			named(KeyTest.TEST).doClick();
+			return null;
+		});
+		assertTrue(offered.await(10, TimeUnit.SECONDS), "a passed test of something unsaved offers the next step");
+	}
+
+	@Test
+	void aPassedTestSavesNothingUntilItsButtonSavesAndOpensTheChat() throws Exception {
+		passTest();
+		assertEquals(List.of(), handler.done, "Test saves nothing by itself");
+		EventThread.get(() -> {
+			named(KeyTest.NEXT).doClick();
+			return null;
+		});
+		assertEquals(List.of("key " + KEY, "model", "chat"), handler.done);
+		EventThread.get(() -> {
+			assertFalse(named(KeyTest.NEXT).isVisible(), "nothing is left to save");
+			page.leaving((title, text) -> fail("nothing is left to ask about"));
+			return null;
+		});
+	}
+
+	@Test
+	void anEditAfterAPassedTestWithdrawsItsButton() throws Exception {
+		passTest();
+		EventThread.get(() -> {
+			page.keyField().setText(KEY + "-edited");
+			assertFalse(named(KeyTest.NEXT).isVisible(), "the new key was never tested");
+			return null;
+		});
+	}
+
+	@Test
+	void aKeyThatCannotBeStoredKeepsThePageOpen() throws Exception {
+		handler.stores = false;
+		passTest();
+		EventThread.get(() -> {
+			named(KeyTest.NEXT).doClick();
+			return null;
+		});
+		assertFalse(handler.done.contains("chat"));
+	}
+
+	@Test
+	@OnEventThread
+	void leavingWithATypedKeyAsksAndSavesIt() {
+		page.keyField().setText(KEY);
+		assertTrue(page.leaving((title, text) -> SAVE));
+		assertEquals(List.of("key " + KEY, "model"), handler.done, "saved, and the person goes where they were going");
+	}
+
+	@Test
+	@OnEventThread
+	void aDiscardedKeyIsForgottenAndAClosedQuestionKeepsIt() {
+		page.keyField().setText(KEY);
+		page.leaving((title, text) -> CLOSED);
+		assertEquals(KEY.length(), page.keyField().getPassword().length, "no answer discards nothing");
+		page.leaving((title, text) -> DISCARD);
+		assertEquals(0, page.keyField().getPassword().length);
+		assertEquals(List.of(), handler.done);
+	}
+
+	@Test
+	@OnEventThread
+	void openingSettingsAgainKeepsAnUnsavedKey() {
+		String own = Providers.modelOp(Providers.defaultProvider().id(), Providers.defaultProvider().defaultModelId());
+		page.keyField().setText(KEY);
+		page.refresh(own);
+		assertEquals(KEY.length(), page.keyField().getPassword().length);
+		page.keyField().setText("");
+		page.refresh(Providers.ECHO_OPERATION);
+		assertEquals(Providers.ECHO, page.ownModels().selectedProvider().id(), "with nothing unsaved it follows the choice in force");
+	}
+
+	@Test
+	@OnEventThread
+	void leavingSaysWhenTheKeyCouldNotBeStored() {
+		handler.stores = false;
+		page.keyField().setText(KEY);
+		assertFalse(page.leaving((title, text) -> SAVE));
+	}
+
+	@Test
+	@OnEventThread
+	void aKeyLeftInTheFieldOfAProviderThatTakesNoneIsNotAskedAbout() {
+		page.preselect(Providers.ECHO_OPERATION);
+		page.keyField().setText(KEY);
+		page.leaving((title, text) -> fail("the echo bot takes no key"));
+	}
+}

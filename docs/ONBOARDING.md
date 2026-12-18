@@ -41,10 +41,13 @@ orchestrating.
 4. **Name** (*What should I call you?*): what the assistant calls the owner.
    *Finish* starts the venue.
 5. **Model:** once the venue is up, the chat opens with *Settings → Models* in
-   front of it, where Test can try a model and key before they are saved.
-   Leaving the page saves nothing: the owner is in either way, and until a
-   model can answer, the dialog after each start says so. The echo bot, in the provider list,
-   needs no key.
+   front of it, where *Test* can try a model and key before they are saved.
+   When it passes, *Save and start chatting* saves what was tested and opens
+   the chat. Nothing is saved without being asked: leaving with a model or key
+   not saved asks whether to keep it, and one still unsaved when Tau quits is
+   gone. The owner is in either way. Until a model can answer, the dialog after
+   each start says so, and a message that fails for it has a button back to
+   *Settings → Models*. The echo bot, in the provider list, needs no key.
 
 *Back* and *Continue* move between the wizard's steps, and Enter presses the
 primary button.

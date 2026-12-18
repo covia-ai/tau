@@ -6,6 +6,10 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ## Unreleased (1.0.0)
 
+### First run
+
+- A key that passes *Test* in *Settings → Models* is no longer lost on the way to the chat: *Save and start chatting* appears under the answer, and leaving the page with a key not saved asks about it, as it did for a model. A chat that fails for want of a working key or model has a button that opens the page ([ONBOARDING.md](docs/ONBOARDING.md)).
+
 ### Skills
 
 - Your agents can see which screen of Tau you are on, and every screen there is, to guide you: the `interface` skill under `system`, with `tau_window`. It reads places and never what a page shows, answers only for whoever the window is open for, and moves nothing ([NAVIGATION.md](docs/NAVIGATION.md)).

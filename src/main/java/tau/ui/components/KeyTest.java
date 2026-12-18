@@ -3,6 +3,7 @@ package tau.ui.components;
 import java.awt.Component;
 import java.util.Locale;
 import java.util.concurrent.ExecutionException;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import javax.swing.Box;
@@ -24,14 +25,22 @@ import tau.ui.Problems;
  * can be selected and copied. What to test is read on the event thread when
  * the button is pressed ({@code prepare}). A change to what the answer
  * describes clears it ({@link #reset}), and drops one still on its way.
- * A failure the app recognises ({@link Problems}) also says what to try.
+ * A failure the app recognises ({@link Problems}) also says what to try, and a
+ * pass may offer a next step ({@link #onPass}).
  */
 @SuppressWarnings("serial")
 public final class KeyTest extends JPanel {
 
 	private static final Logger log = LoggerFactory.getLogger(KeyTest.class);
 
+	/** The names of the Test button and of the next step a pass offers. */
+	public static final String TEST = "key-test", NEXT = "key-test-next";
+
 	private final JButton button = Buttons.small("Test");
+	/** What to do after a pass; hidden unless the last test passed and {@link #offered} held. */
+	private final JButton next = Buttons.small(" ");
+	private BooleanSupplier offered = () -> false;
+	private Runnable step = () -> { };
 	private final StatusLabel status = new StatusLabel(" ", null, Tone.MUTED);
 	/** What to try, for a failure {@link Problems} recognises. */
 	private final SelectableText hint = SelectableText.description("").wrapAt(400);
@@ -48,7 +57,10 @@ public final class KeyTest extends JPanel {
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setOpaque(false);
 		button.setToolTipText("Send the model one short request to check that it and the key work");
+		button.setName(TEST);
+		next.setName(NEXT);
 		button.addActionListener(e -> run());
+		next.addActionListener(e -> step.run());
 		button.setAlignmentX(Component.LEFT_ALIGNMENT);
 		status.setAlignmentX(Component.LEFT_ALIGNMENT);
 		add(button);
@@ -59,6 +71,20 @@ public final class KeyTest extends JPanel {
 		hint.setVisible(false);
 		add(reason);
 		reason.setVisible(false);
+		next.setAlignmentX(Component.LEFT_ALIGNMENT);
+		add(next);
+		next.setVisible(false);
+	}
+
+	/**
+	 * Offers {@code label} under the answer when a test passes while
+	 * {@code offered} holds. It goes with the answer, so it always acts on
+	 * what was tested.
+	 */
+	public void onPass(String label, BooleanSupplier offered, Runnable step) {
+		next.setText(label);
+		this.offered = offered;
+		this.step = step;
 	}
 
 	/** Enables the button, unless a test is already running. */
@@ -94,6 +120,7 @@ public final class KeyTest extends JPanel {
 					KeyCheck.Result r = get();
 					answer(headline(r), r.ok() ? "circle-check" : "circle-alert", r.ok() ? Tone.SUCCESS : Tone.ERROR,
 						hint(r), r.message());
+					next.setVisible(r.ok() && offered.getAsBoolean());
 				} catch (ExecutionException e) {
 					log.warn("The model test could not run", e.getCause());
 					answer("The test couldn't run.", "circle-alert", Tone.ERROR, null, null);
@@ -139,6 +166,7 @@ public final class KeyTest extends JPanel {
 		hint.setVisible(tryThis != null);
 		reason.setText((detail != null) ? detail : "");
 		reason.setVisible(detail != null);
+		next.setVisible(false);
 		revalidate();
 		repaint();
 	}
