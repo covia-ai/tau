@@ -209,6 +209,32 @@ expect fail "the jar job refuses a SNAPSHOT Covia for a tag before building" pac
 expect pass "the jar job allows a released Covia" packaging/covia-record.sh check-version 0.13.0
 expect pass "the jar job allows a SNAPSHOT Covia when asked for" env ALLOW_SNAPSHOT_COVIA=true packaging/covia-record.sh check-version 0.13.0-SNAPSHOT
 
+# Git Bash on Windows has no zip: there Python's zipfile stands in, for the two
+# ways it is called here (-qr JAR . and -q JAR ENTRY...).
+if ! command -v zip > /dev/null; then
+	mkdir -p "$work/zip"
+	cat > "$work/zip/zip" <<'EOF'
+#!/usr/bin/env bash
+exec python -I -c '
+import os, sys, zipfile
+jar, names = sys.argv[2], sys.argv[3:]
+if names == ["."]:
+    names = sorted(os.path.relpath(os.path.join(d, f)).replace(os.sep, "/") for d, _, fs in os.walk(".") for f in fs)
+kept = []
+if os.path.exists(jar):
+    with zipfile.ZipFile(jar) as z:
+        kept = [(i, z.read(i)) for i in z.infolist() if i.filename not in names]
+with zipfile.ZipFile(jar, "w", zipfile.ZIP_DEFLATED) as z:
+    for i, data in kept:
+        z.writestr(i, data)
+    for n in names:
+        z.write(n)
+' "$@"
+EOF
+	chmod +x "$work/zip/zip"
+	export PATH="$work/zip:$PATH"
+fi
+
 # The macOS native libraries inside the jar, signed through a stand-in
 # codesign that marks a file it signs and reports what it marked.
 cat > "$work/bin/codesign" <<'EOF'

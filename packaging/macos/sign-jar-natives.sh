@@ -33,14 +33,15 @@ fi
 work="$(mktemp -d "${TMPDIR:-/tmp}/tau-jar-natives.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
-# Every entry but the class files, then those that are Mach-O.
+# Every entry but the class files, then those that are Mach-O. The search skips
+# class files too: some builds of unzip match -x only at the jar's top level.
 unzip -q "$jar" -x '*.class' -d "$work/x"
 natives=()
 while IFS= read -r -d '' f; do
 	case "$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')" in
 		cffaedfe | feedfacf | cefaedfe | feedface | cafebabe | bebafeca) natives+=("${f#"$work/x/"}") ;;
 	esac
-done < <(find "$work/x" -type f -print0)
+done < <(find "$work/x" -type f ! -name '*.class' -print0)
 (( ${#natives[@]} > 0 )) || { echo "No macOS native libraries in $(basename "$jar")"; exit 0; }
 
 if [[ "$verify" == 1 ]]; then
