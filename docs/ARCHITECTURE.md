@@ -161,8 +161,16 @@ finds plus those libraries load reflectively), keeping its `java` command for
 `Relaunch`, then builds an application image and installers from it with
 `jpackage`: dmg, msi and deb, and an AppImage through `appimagetool`. Signing
 happens between the image and the installer so the launcher inside is signed
-too. `.github/workflows/installers.yml` runs it on each platform; the
-installers own only their program folder and never touch the data directory.
+too. On macOS `package.sh` also signs the native libraries packed inside
+`tau.jar` (`packaging/macos/sign-jar-natives.sh`), which jpackage leaves
+alone and the notary service inspects, and signs the dmg last.
+`.github/workflows/installers.yml` builds `tau.jar` once, in a job that holds
+no secret; each platform's job packages that same jar and builds nothing from
+source, so the jobs that can hold signing secrets run only packaging and
+signing tools. No password is an argument of a command
+(`packaging/macos/import-certificate.sh` on macOS, the certificate store on
+Windows). The installers own only their program folder and never touch the
+data directory.
 A tag's run also lays the τ character's pack from its private repository in
 the image beside the jar, read with the `release` environment's
 `TAU_CHARACTER_TOKEN`; without the token the image carries no art and shows
@@ -170,8 +178,13 @@ the glyph ([CHARACTER.md](CHARACTER.md#release-builds)).
 
 A release starts from a `v*` tag, which sets the version and gives the macOS
 and Windows jobs the signing secrets
-([CONFIGURATION.md](CONFIGURATION.md#installed-copies)). The workflow's last
-job, `packaging/release.sh`, takes every platform's installers, checks each
+([CONFIGURATION.md](CONFIGURATION.md#installed-copies)). A tag's run fails
+closed: missing credentials, or a signature that does not verify, stop it
+before anything is gathered; any other run is marked UNSIGNED. A tag is also
+built on a released Covia: `packaging/covia-record.sh` refuses a SNAPSHOT
+unless the run was started by hand on the tag with `allow-snapshot-covia`,
+and the release notes name the Covia, with its commit for a SNAPSHOT. The
+workflow's last job, `packaging/release.sh`, takes every platform's installers, checks each
 against its own checksums (an installer its checksums do not list is
 refused), the tag's version, and its architecture, adds the
 jar, writes one `SHA256SUMS.txt` and notes from this version's section of
@@ -182,7 +195,9 @@ no release; one started by hand on a tag redoes that tag's draft, removing any
 file on it that the run did not make, so when the run ends the draft holds only
 what `SHA256SUMS.txt` lists. A file added to the draft by hand is removed too,
 and a file added after the run is the publisher's to check.
-`packaging/release-test.sh`, run by CI, checks the script against made-up runs.
+`packaging/release-test.sh`, run by CI, checks the script against made-up
+runs, and the Covia rule, the jar signing, and the workflow's rules for its
+secrets.
 
 The icon is painted by `tau.ui.Icons`: the τ as the app draws it (Inter
 Bold, in the τ gradient) on a navy tile, for the Dock, taskbar and title

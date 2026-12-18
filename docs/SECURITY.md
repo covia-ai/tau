@@ -153,6 +153,29 @@ enter the venue configuration in memory just before launch and are never
 written to `config.json`; there is no plaintext `venue.key` and no plaintext
 legacy mode.
 
+### How vault files are saved
+
+`identity.enc` is the only encrypted copy of the seed, and `vault.salt` and
+`keys.enc` are the only copies of what they hold, so the vault never writes
+any of them in place, and a save survives a crash while saving. Each save
+writes the new bytes to a temporary file beside the target
+(`identity.enc.tau-saving`, owner-only from the moment it exists), asks the
+operating system to flush it to the disk, then renames it over the target in
+one atomic step and flushes the directory where the platform allows (Windows
+does not open a directory for that). Until the rename the previous copy is
+untouched, so a crash, a power cut, or a failed write leaves either the old
+copy or the new one, whole. Where the filesystem cannot rename atomically,
+the old copy is set aside as `identity.enc.tau-previous` while the new one
+moves in, and removed only once the new one is in place and flushed.
+
+Before the vault is read, at start-up and at every unlock or recovery, Tau
+tidies what an interrupted save left. A leftover `.tau-saving` file is
+removed and never used, since a torn copy cannot be told from a whole one
+without the key. A copy left aside as `.tau-previous` is put back, as the
+last one known whole. A first save that never finished therefore leaves no
+vault, and Tau starts onboarding again. How far a flush reaches the disk
+itself is up to the operating system and the drive.
+
 ## Backups
 
 `Backups` snapshots the data store into `backups/<date>-<reason>/` in the data
@@ -524,14 +547,16 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
 
 ## Reviewer verification
 
-`MnemonicTest`, `VaultTest` and `RememberedPassphraseTest` verify
-deterministic phrase-to-seed derivation, authenticated failure on a wrong
-passphrase, preservation of the salt, rejection of a wrong recovery seed,
-reopening the same stored value with the same seed under a new passphrase, and
-the plaintext remembered-unlock contract:
+`MnemonicTest`, `VaultTest`, `VaultSavingTest`, `SafeFileTest`, and
+`RememberedPassphraseTest` verify deterministic phrase-to-seed derivation,
+authenticated failure on a wrong passphrase, preservation of the salt,
+rejection of a wrong recovery seed, reopening the same stored value with the
+same seed under a new passphrase, that a save which fails partway or a
+leftover temporary file leaves the old identity opening, and the plaintext
+remembered-unlock contract:
 
 ```shell
-mvn "-Dtest=MnemonicTest,VaultTest,RememberedPassphraseTest" test
+mvn "-Dtest=MnemonicTest,VaultTest,VaultSavingTest,SafeFileTest,RememberedPassphraseTest" test
 ```
 
 A release review adds a copy-based drill: create a test installation, record

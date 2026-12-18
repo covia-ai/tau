@@ -12,6 +12,12 @@
 #   OUT         staging folder (default target/release)
 #   GH_REPO     the repository to release in (gh's default otherwise)
 #   CHANGELOG   the changelog the notes are taken from (default CHANGELOG.md)
+#   ALLOW_SNAPSHOT_COVIA=true   release a tag built on a SNAPSHOT Covia
+#               (packaging/covia-record.sh); refused otherwise
+#
+# The jar artefact carries covia-build.txt, the record of the Covia the jar
+# was built against. For a tag it must be there and pass
+# packaging/covia-record.sh check, and the notes name it.
 #
 # TAG is v<version>, as packaging/set-version.sh takes it. Without a tag
 # (a hand-started run) pass the pom's version with DRY_RUN=1, so the gathering
@@ -36,6 +42,14 @@ prerelease=false
 [[ "$version" == *-* ]] && prerelease=true
 if [[ -z "${DRY_RUN:-}" && "$version" == *SNAPSHOT* ]]; then
 	die "A SNAPSHOT is never released: tag a version"
+fi
+
+# A tag's build must say which Covia it holds, and that Covia must be one a
+# release may be built on. A hand-started run from a branch passes the pom's
+# version in place of a tag, so this rule does not apply to it.
+record="$IN/jar/covia-build.txt"
+if [[ "$TAG" == v* ]]; then
+	packaging/covia-record.sh check "$record" || exit 1
 fi
 
 # The installer types each platform's artefact must hold, and the name
@@ -127,6 +141,10 @@ label() {
 	echo "Each installer brings its own Java runtime. Check a download with"
 	echo "\`shasum -a 256 -c SHA256SUMS.txt --ignore-missing\` on macOS or"
 	echo "\`sha256sum -c SHA256SUMS.txt --ignore-missing\` on Linux."
+	if [[ -f "$record" ]]; then
+		echo
+		packaging/covia-record.sh notes "$record"
+	fi
 	if [[ -n "$changes" ]]; then
 		echo
 		echo "## What's new"

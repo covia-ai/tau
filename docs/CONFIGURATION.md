@@ -114,9 +114,10 @@ Developer ID certificate, notarised and stapled (`MACOS_CERTIFICATE_P12`,
 (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`,
 `ARTIFACT_SIGNING_ENDPOINT`, `ARTIFACT_SIGNING_ACCOUNT`,
 `ARTIFACT_SIGNING_PROFILE`) or else a certificate file
-(`WINDOWS_CERTIFICATE_PFX`, `WINDOWS_CERTIFICATE_PASSWORD`). Without them the
-installers are built unsigned, and the systems warn on first launch, as
-they are from every run that isn't on a `v*` tag. The same environment holds
+(`WINDOWS_CERTIFICATE_PFX`, `WINDOWS_CERTIFICATE_PASSWORD`). A `v*` tag's
+run without them fails and drafts no release. Every run that isn't on a `v*`
+tag builds unsigned installers, marked UNSIGNED in its log, and the systems
+warn on their first launch. The same environment holds
 `TAU_CHARACTER_TOKEN`, a fine-grained token that can only read the contents
 of the private `covia-ai/tau-character` repository; with it every platform's
 installers carry the τ character, and without it they show the glyph
@@ -901,7 +902,9 @@ for it and shows, on a card at the top of the page until *Done*, the exact
 settings for that client with the key in them; *Copy* clears the clipboard
 after a minute, and *Test connection* lists the tools the key reaches at the
 MCP endpoint, as the client would, giving up when the whole answer hasn't
-come within ten seconds. HTTP clients that support Streamable HTTP connect directly to
+come within ten seconds. A connection dropped before any answer is tried
+once more on a fresh one; an answer that started and ran out of time is
+not, however the timeout reaches Tau. HTTP clients that support Streamable HTTP connect directly to
 `http://127.0.0.1:8085/mcp` with a fixed `Authorization: Bearer <key>` header —
 no local proxy or extra process is needed. Reserve Tau's `--mcp-stdio` bridge
 for stdio-only clients such as Claude Desktop, passing the key in

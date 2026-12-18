@@ -10,7 +10,9 @@
 # Run from the repository root after `mvn package`, with a JDK 25 on PATH or
 # in JAVA_HOME. Output goes to target/installer/. Signing is applied between
 # `image` and `installer` by the CI workflow when its secrets are present;
-# set TAU_MAC_SIGN_IDENTITY to have jpackage sign on macOS.
+# set TAU_MAC_SIGN_IDENTITY (and TAU_MAC_KEYCHAIN) to sign on macOS: the
+# native libraries inside tau.jar, then the image through jpackage, then the
+# dmg.
 #
 # TAU_CHARACTER_PACK names a character pack (a directory holding
 # character.json and its images) for `image` to lay in the application image
@@ -137,6 +139,11 @@ image() {
 	mkdir -p "$input" "$WORK/image"
 	cp target/tau.jar "$input/"
 	bundle_character "$input"
+	# jpackage signs the bundle's own files, not what a jar carries: the
+	# notary service looks inside jars too.
+	if [[ "$OS" == mac && -n "${TAU_MAC_SIGN_IDENTITY:-}" ]]; then
+		packaging/macos/sign-jar-natives.sh "$input/tau.jar" "$TAU_MAC_SIGN_IDENTITY" "${TAU_MAC_KEYCHAIN:-}"
+	fi
 
 	local args=(
 		--type app-image
@@ -219,8 +226,25 @@ installer() {
 	esac
 	"${BIN}jpackage" "${args[@]}"
 	rename_output "$type"
-	[[ "$type" == dmg ]] && dmg_applications_link "$OUT/$PACKAGE_NAME-$(pom_version)-$OS-$(arch_label).dmg"
+	if [[ "$type" == dmg ]]; then
+		local dmg
+		dmg="$OUT/$PACKAGE_NAME-$(pom_version)-$OS-$(arch_label).dmg"
+		dmg_applications_link "$dmg"
+		sign_dmg "$dmg"
+	fi
 	return 0
+}
+
+# Signs the finished dmg. Adding the Applications shortcut rewrites the disk
+# image, which drops any signature jpackage gave it, so this comes last.
+sign_dmg() {
+	[[ -n "${TAU_MAC_SIGN_IDENTITY:-}" ]] || return 0
+	local args=(--force --sign "$TAU_MAC_SIGN_IDENTITY")
+	[[ "${TAU_CODESIGN_TIMESTAMP:-1}" == 0 ]] || args+=(--timestamp)
+	[[ -n "${TAU_MAC_KEYCHAIN:-}" ]] && args+=(--keychain "$TAU_MAC_KEYCHAIN")
+	codesign "${args[@]}" "$1"
+	codesign --verify --strict "$1"
+	echo "Signed: $1"
 }
 
 # Puts the Applications shortcut beside Tau.app in the dmg, so it installs by

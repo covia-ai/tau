@@ -8,3 +8,5 @@ packaging/*.txt text eol=lf
 packaging/linux/deb/* text eol=lf
 # appimagetool and desktop-file-validate refuse a desktop file with CR line endings.
 packaging/linux/*.desktop text eol=lf
+# codesign refuses entitlements with CR line endings.
+packaging/macos/*.plist text eol=lf
