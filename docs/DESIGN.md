@@ -62,9 +62,9 @@ only. Controls look like what they do (`Buttons`): an action inside the app
 button; one that removes or ends something (Remove…, Sign out…) has red text
 on its outline; only a link that leaves the app for a web page or a doc is
 underlined; showing more of what is on screen (Show more) is quiet text in
-the accent; and the breadcrumbs are one path in one font, the levels above
-muted. Pop-up text wraps no wider than 440 (`Dialogs`) and is
-narrowed a little when its last line would hold one word.
+the accent; and the breadcrumbs are one path with every name drawn alike, so
+going further in only adds to its end. Pop-up text wraps no wider than 440
+(`Dialogs`) and is narrowed a little when its last line would hold one word.
 
 ## Identity and first use
 

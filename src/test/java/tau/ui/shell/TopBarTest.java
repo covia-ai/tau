@@ -143,6 +143,47 @@ class TopBarTest {
 	}
 
 	@Test
+	void goingFurtherInAddsToTheEndAndChangesNothingBeforeIt() {
+		for (double scale : new double[] { 1, 1.25, 1.5, 2 }) {
+			for (String next : List.of("a job", "a job whose title goes on and on ".repeat(12))) {
+				nav.go(NavPoint.of("Jobs"));
+				layOut(1200);
+				Component jobs = one(Breadcrumbs.class).getComponent(2);
+				int end = jobs.getX() + jobs.getWidth();
+				java.awt.image.BufferedImage before = painted(end, scale);
+				nav.go(NavPoint.of("Jobs").to(next));
+				layOut(1200);
+				assertEquals(5, one(Breadcrumbs.class).getComponentCount(), "the root, then two names with their chevrons");
+				assertEquals(0, differing(before, painted(end, scale)), "pixels changed at " + scale);
+			}
+		}
+	}
+
+	/** The breadcrumbs' first {@code width} points as a screen scaled by {@code scale} shows them. */
+	private java.awt.image.BufferedImage painted(int width, double scale) {
+		Breadcrumbs crumbs = one(Breadcrumbs.class);
+		java.awt.image.BufferedImage image = new java.awt.image.BufferedImage((int) (width * scale),
+			(int) Math.ceil(crumbs.getHeight() * scale), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+		java.awt.Graphics2D g = image.createGraphics();
+		try {
+			g.scale(scale, scale);
+			crumbs.paint(g);
+		} finally {
+			g.dispose();
+		}
+		return image;
+	}
+
+	private static int differing(java.awt.image.BufferedImage a, java.awt.image.BufferedImage b) {
+		int[] before = a.getRGB(0, 0, a.getWidth(), a.getHeight(), null, 0, a.getWidth());
+		int[] after = b.getRGB(0, 0, b.getWidth(), b.getHeight(), null, 0, b.getWidth());
+		assertTrue(java.util.Arrays.stream(before).distinct().count() > 2, "something was drawn");
+		int n = 0;
+		for (int i = 0; i < before.length; i++) if (before[i] != after[i]) n++;
+		return n;
+	}
+
+	@Test
 	void aScreensBarKeepsEachSideToItsEdgeAndGoesWhenEmpty() {
 		ScreenBar screen = new ScreenBar();
 		JLabel detail = new JLabel("detail");

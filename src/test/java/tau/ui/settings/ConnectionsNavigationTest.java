@@ -114,7 +114,7 @@ class ConnectionsNavigationTest {
 		nav.go(GOOGLE);
 		assertTrue(back.isEnabled());
 		List<PressButton> above = find(crumbs, PressButton.class);
-		assertEquals(3, above.size(), "the root, Connections and MCP servers, above the page itself");
+		assertEquals(4, above.size(), "the root, Connections and MCP servers, then the page itself");
 		above.get(2).doClick();
 		assertEquals(SERVERS, nav.current());
 		assertFalse(forward.isEnabled(), "nothing to go forward to yet");

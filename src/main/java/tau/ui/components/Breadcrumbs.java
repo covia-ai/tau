@@ -5,7 +5,6 @@ import static tau.Tau.APP_NAME;
 import java.awt.Dimension;
 import java.util.List;
 
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 
 import com.formdev.flatlaf.util.UIScale;
@@ -17,10 +16,10 @@ import tau.ui.nav.Navigator;
 
 /**
  * Where the owner is, from the window's {@link Navigator}, as one path read
- * from the left: τ TAU, the root, which is Home; a link to each level above;
- * then the open page's name. On Home it is τ TAU alone. The middle of a deep
- * place is behind an ellipsis, and where there is no room for it all the open
- * page's name is cut short first.
+ * from the left: τ TAU, the root, which is Home, then a link to each level
+ * down to the open page, all drawn alike. On Home it is τ TAU alone. The
+ * middle of a deep place is behind an ellipsis, and where there is no room for
+ * it all the open page's name is cut short first.
  */
 @SuppressWarnings("serial")
 public final class Breadcrumbs extends JPanel {
@@ -69,41 +68,33 @@ public final class Breadcrumbs extends JPanel {
 		if (!trail.isEmpty() && NavPoint.of(NavPoint.HOME).equals(trail.getFirst().point())) trail = trail.subList(1, trail.size());
 		removeAll();
 		add(root);
-		// Room is found column by column: the open page's name takes what is over and gives way first.
+		// Room is found column by column, and the open page's name gives way first.
 		StringBuilder columns = new StringBuilder("[]");
-		int levels = trail.size() - 1;
-		for (int i = 0; i < levels; i++) {
+		int last = trail.size() - 1;
+		for (int i = 0; i <= last; i++) {
 			Crumb c = trail.get(i);
-			if (levels <= ABOVE || i < ABOVE - 1 || i == levels - 1) level(c.name(), c, columns);
-			else if (i == levels - 2) level("…", c, columns);
-		}
-		if (!trail.isEmpty()) {
-			chevron(columns);
-			JLabel here = Labels.text(trail.getLast().name());
-			Styles.style(here, "border: 4,4,4,4");
-			here.setToolTipText(trail.getLast().name());
-			add(here, "growx, wmin 0");
-			columns.append("[grow, shrinkprio 200]");
+			if (last <= ABOVE || i < ABOVE - 1 || i >= last - 1) crumb(c.name(), c);
+			else if (i == last - 2) crumb("…", c);
+			else continue;
+			columns.append((i == last) ? "[][shrinkprio 200]" : "[][]");
 		}
 		layout.setColumnConstraints(columns.toString());
 		revalidate();
 		repaint();
 	}
 
-	private void chevron(StringBuilder columns) {
+	/**
+	 * One step of the path after its chevron. The open page is drawn as the
+	 * levels above it are, so going further in adds to the end of the line and
+	 * changes nothing before it. A name may be the owner's own, such as a
+	 * folder's, so it is never markup.
+	 */
+	private void crumb(String text, Crumb c) {
 		add(Labels.icon(Lucide.icon("chevron-right", 12, Theme::muted)));
-		columns.append("[]");
-	}
-
-	/** A level above, as a link: its name may be the owner's own, such as a folder's, so it is never markup. */
-	private void level(String text, Crumb c, StringBuilder columns) {
-		chevron(columns);
 		Link link = new Link(text, () -> to(c.point()));
-		Styles.classes(link, Styles.MUTED);
 		Styles.style(link, "toolbar.margin: 4,4,4,4");
-		link.setToolTipText("To " + c.name());
+		link.setToolTipText(c.name());
 		add(link, "wmin 0");
-		columns.append("[]");
 	}
 
 	/** It gives way to whatever shares its line. */
@@ -121,6 +112,7 @@ public final class Breadcrumbs extends JPanel {
 			super("");
 			Labels.plain(this);
 			setText(text);
+			setHorizontalAlignment(LEADING); // the width to spare is all after the name
 			onPress(action);
 		}
 
