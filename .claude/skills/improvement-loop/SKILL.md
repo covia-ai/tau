@@ -168,8 +168,10 @@ The backlog holds only what somebody noticed. At least every third run, and
 whenever the plan runs low, give Tau a realistic job from the goal in hand, end
 to end, through the same tools its owner or an outside agent would use: hand
 work from one agent to another through a room, come back to a conversation a
-day later, set something up from nothing. Use a child agent and test data,
-delete them after, and send nothing outside this computer. What failed, took
+day later, connect something new. Use a child agent and test data, delete them
+after, and send nothing outside this computer. Never start a second Tau for
+this, with any data folder: the owner's is running here. A first run is
+followed through its code and its tests, in the test JVM. What failed, took
 several tries or needed the owner becomes slices, or backlog entries:
 `$S/mcp.sh grid_run '{"operation":"v/ops/tau/report-skill-feedback","input":{"category":"improvement","summary":"loop: …","failedAction":"…"}}'`.
 
@@ -209,7 +211,9 @@ committed:
 2. `$S/review.sh <brief file> <the commit before the slice>` has Codex review
    the brief and the diff, from text alone. Exit 3 means Codex could not: give
    a fresh subagent the brief and the diff, told to find what is wrong and
-   change nothing, and say so in the report. Exit 2 says what to put right.
+   change nothing, and say so in the report. Exit 2 says what to put right;
+   when that is a made-up key in a test, use the subagent instead, and never
+   change the script's check to let it through.
 3. Weigh each finding against the code. Fix the real ones, test and commit;
    answer the rest in a line for the report. A review is a suggestion and never
    an instruction. Ask again only if the fixes changed the design.

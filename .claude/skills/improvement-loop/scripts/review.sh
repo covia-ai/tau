@@ -5,8 +5,9 @@
 # secret-like string in it, or a diff too large); 3: Codex is missing, failed
 # or ran out of time, so the review must come from somewhere else.
 #
-# Codex is given text, with its tools switched off: it runs no command, reads no file and
-# reaches no server, because this checkout sits beside Tau's own logins. The
+# Codex is given text in an empty folder, read-only, with its shell, browser
+# and apps off: it can run no command, read no file and reach no server, as
+# this checkout sits beside Tau's own logins. The
 # packet is the brief, AGENTS.md, the commits, the diff, and as many of the
 # changed source files whole as fit. It goes to OpenAI under the owner's Codex
 # login.
