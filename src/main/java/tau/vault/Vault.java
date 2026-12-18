@@ -4,11 +4,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import javax.crypto.Cipher;
@@ -17,6 +17,8 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.bouncycastle.crypto.generators.Argon2BytesGenerator;
 import org.bouncycastle.crypto.params.Argon2Parameters;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import convex.core.data.ACell;
 import convex.core.data.AMap;
@@ -70,17 +72,44 @@ public final class Vault {
 
 	private static final SecureRandom RNG = new SecureRandom();
 
+	private static final Logger log = LoggerFactory.getLogger(Vault.class);
+
+	/** The files a save can leave half done, settled before the vault is read. */
+	private static final List<String> SAVED_FILES = List.of(SALT_FILE, IDENTITY_FILE, KEYS_FILE);
+
 	private final Path home;
 	private final byte[] passKey; // Argon2id(passphrase, salt): protects identity.enc and keys.enc
+	private final SafeFile.Disk disk;
 
-	private Vault(Path home, byte[] passKey) {
+	private Vault(Path home, byte[] passKey, SafeFile.Disk disk) {
 		this.home = home;
 		this.passKey = passKey;
+		this.disk = disk;
 	}
 
-	/** True once a vault has been set up in {@code home} (an encrypted identity exists). */
+	/**
+	 * True once a vault has been set up in {@code home} (an encrypted identity
+	 * exists). A save that a crash interrupted is settled first, so a copy set
+	 * aside while saving counts as the identity it is.
+	 */
 	public static boolean exists(Path home) {
+		try {
+			settle(home);
+		} catch (IOException e) {
+			log.warn("Could not finish tidying the vault after an interrupted save: {}", e.toString());
+			// A copy still set aside is the identity: unlocking reports the problem, onboarding would replace it.
+			if (Files.exists(SafeFile.sibling(home.resolve(IDENTITY_FILE), SafeFile.ASIDE))) return true;
+		}
 		return Files.isRegularFile(home.resolve(IDENTITY_FILE));
+	}
+
+	/**
+	 * Puts each vault file back the way its last finished save left it: a
+	 * temporary file a crash left behind is removed, and a copy set aside is
+	 * restored. The good copy is never the one removed.
+	 */
+	private static void settle(Path home) throws IOException {
+		for (String name : SAVED_FILES) SafeFile.settle(home.resolve(name));
 	}
 
 	/**
@@ -89,15 +118,26 @@ public final class Vault {
 	 * decrypt {@link #seedHex()}.
 	 */
 	public static Vault open(Path home, char[] passphrase) throws IOException {
-		byte[] salt = readOrCreateSalt(home);
-		return new Vault(home, argon2id(passphrase, salt, KEY_LEN));
+		return open(home, passphrase, SafeFile.REAL);
+	}
+
+	/** {@link #open(Path, char[])} saving through {@code disk}: a test's stand-in that fails partway. */
+	static Vault open(Path home, char[] passphrase, SafeFile.Disk disk) throws IOException {
+		settle(home);
+		byte[] salt = readOrCreateSalt(home, disk);
+		return new Vault(home, argon2id(passphrase, salt, KEY_LEN), disk);
+	}
+
+	/** This vault, same key, saving through {@code disk}. */
+	Vault savingThrough(SafeFile.Disk disk) {
+		return new Vault(home, passKey, disk);
 	}
 
 	/** Encrypts and stores the 32-byte Ed25519 {@code seedHex} as {@code identity.enc}. */
 	public void storeSeed(String seedHex) throws IOException {
 		byte[] seed = unhex(seedHex);
 		try {
-			writeOwnerOnly(home.resolve(IDENTITY_FILE), aesGcmEncrypt(passKey, seed));
+			SafeFile.write(home.resolve(IDENTITY_FILE), aesGcmEncrypt(passKey, seed), disk);
 		} finally {
 			Arrays.fill(seed, (byte) 0);
 		}
@@ -159,7 +199,7 @@ public final class Vault {
 			map = map.assoc(Strings.create(e.getKey()), Strings.create(e.getValue()));
 		}
 		byte[] json = JSON.toStringPretty(map).getBytes(StandardCharsets.UTF_8);
-		writeOwnerOnly(home.resolve(KEYS_FILE), aesGcmEncrypt(passKey, json));
+		SafeFile.write(home.resolve(KEYS_FILE), aesGcmEncrypt(passKey, json), disk);
 	}
 
 	/**
@@ -281,7 +321,7 @@ public final class Vault {
 	 * {@code venue.etch} undecryptable even with the right passphrase. A
 	 * malformed salt is therefore an error, not a reason to start afresh.
 	 */
-	private static byte[] readOrCreateSalt(Path home) throws IOException {
+	private static byte[] readOrCreateSalt(Path home, SafeFile.Disk disk) throws IOException {
 		Path saltFile = home.resolve(SALT_FILE);
 		if (Files.exists(saltFile)) {
 			byte[] salt = Files.readAllBytes(saltFile);
@@ -293,20 +333,8 @@ public final class Vault {
 		}
 		byte[] salt = new byte[SALT_LEN];
 		RNG.nextBytes(salt);
-		Files.createDirectories(home);
-		Files.write(saltFile, salt);
+		SafeFile.write(saltFile, salt, disk);
 		return salt;
-	}
-
-	/** Writes owner-only where the filesystem supports POSIX perms; best-effort elsewhere. */
-	private static void writeOwnerOnly(Path file, byte[] bytes) throws IOException {
-		Files.createDirectories(file.getParent());
-		Files.write(file, bytes);
-		try {
-			Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
-		} catch (UnsupportedOperationException ignored) {
-			// Windows/NTFS — no POSIX perms; the file inherits the user's ACL.
-		}
 	}
 
 	static String hex(byte[] bytes) {

@@ -12,6 +12,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Stability
 
+- The vault survives a crash while saving: `identity.enc`, `vault.salt`, and `keys.enc` are written to a temporary file, flushed, and renamed into place, so the previous copy stays whole until the new one is, and the next start tidies anything an interrupted save left (SECURITY.md).
 - Voice typing hears from the start: the short hush that keeps a reply being read aloud out of the microphone could also apply before Tau had said anything, just after the computer started (CONFIGURATION.md).
 - A soak records itself: with `"soak": true` in its `config.json`, Tau writes a sample a minute, including CPU and how the venue answered, and every freeze, sleep, silence of the venue (with every thread's stack), store repair, fork, and logged error under `soak/`, with a summary each day. `tau --soak-report <data folder>` judges the run against the bar of no freezes and no store repairs over seven days, and a quit that a later launch found closed cleanly (LAUNCH.md, CONFIGURATION.md).
 - Google's sign-in setup keeps the Client ID and Client Secret you pasted when you look at another page and come back, until you sign in, cancel, or lock Tau (CONNECTIONS.md).
