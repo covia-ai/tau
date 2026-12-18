@@ -2,6 +2,7 @@ package tau.ui.components;
 
 import static tau.Tau.APP_NAME;
 
+import java.awt.Component;
 import java.awt.Dimension;
 import java.util.List;
 
@@ -17,20 +18,24 @@ import tau.ui.nav.Navigator;
 /**
  * Where the owner is, from the window's {@link Navigator}, as one path read
  * from the left: τ TAU, the root, which is Home, then a link to each level
- * down to the open page, all drawn alike. On Home it is τ TAU alone. The
- * middle of a deep place is behind an ellipsis, and where there is no room for
- * it all the open page's name is cut short first.
+ * down to the open page, all drawn alike. On Home it is τ TAU alone. Where
+ * there is no room for it all the open page's name is cut short first, and
+ * then the middle of a deep place goes behind an ellipsis.
  */
 @SuppressWarnings("serial")
 public final class Breadcrumbs extends JPanel {
 
-	/** The most levels shown above the open page: the first two, then the one it is in. */
+	/** The most levels above the open page when they do not all fit: the first two, then the one it is in. */
 	private static final int ABOVE = 3;
+	/** What the open page's name keeps, if it is that long, before a level above it is hidden. */
+	private static final int NAME = 120;
 
 	private final Runnable follow = this::follow;
 	private final MigLayout layout = new MigLayout("insets 0, gap 0, aligny center", "", "");
 	private final Link root = new Link("τ  " + APP_NAME.toUpperCase(java.util.Locale.ROOT), () -> to(NavPoint.of(NavPoint.HOME)));
 	private Navigator nav;
+	private List<Crumb> trail = List.of();
+	private boolean whole;
 
 	public Breadcrumbs() {
 		setLayout(layout);
@@ -63,9 +68,33 @@ public final class Breadcrumbs extends JPanel {
 	}
 
 	private void follow() {
-		List<Crumb> trail = nav.trail();
+		trail = nav.trail();
 		// Home is the root, which τ TAU already names.
 		if (!trail.isEmpty() && NavPoint.of(NavPoint.HOME).equals(trail.getFirst().point())) trail = trail.subList(1, trail.size());
+		arrange(true);
+		revalidate();
+		repaint();
+	}
+
+	/** Each level is shown if there is room, so the path is settled once its width is known. */
+	@Override
+	public void doLayout() {
+		if (!whole) arrange(true);
+		if (trail.size() - 1 > ABOVE && needed() > getWidth()) arrange(false);
+		super.doLayout();
+	}
+
+	/** The width the whole path takes, its open page's name cut to {@link #NAME}. */
+	private int needed() {
+		int width = 0;
+		for (Component c : getComponents()) width += c.getPreferredSize().width;
+		int name = getComponent(getComponentCount() - 1).getPreferredSize().width;
+		return width - name + Math.min(name, UIScale.scale(NAME));
+	}
+
+	/** The path, every level of it or with the middle of it behind an ellipsis. */
+	private void arrange(boolean whole) {
+		this.whole = whole;
 		removeAll();
 		add(root);
 		// Room is found column by column, and the open page's name gives way first.
@@ -73,14 +102,12 @@ public final class Breadcrumbs extends JPanel {
 		int last = trail.size() - 1;
 		for (int i = 0; i <= last; i++) {
 			Crumb c = trail.get(i);
-			if (last <= ABOVE || i < ABOVE - 1 || i >= last - 1) crumb(c.name(), c);
+			if (whole || i < ABOVE - 1 || i >= last - 1) crumb(c.name(), c);
 			else if (i == last - 2) crumb("…", c);
 			else continue;
 			columns.append((i == last) ? "[][shrinkprio 200]" : "[][]");
 		}
 		layout.setColumnConstraints(columns.toString());
-		revalidate();
-		repaint();
 	}
 
 	/**

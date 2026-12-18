@@ -115,10 +115,10 @@ class TopBarTest {
 		nav.go(NavPoint.of("a place with a rather long name").to("a folder with a rather long name")
 			.to("another folder with a rather long name").to("one more folder with a rather long name")
 			.to("the folder with the longest name of any of them here"));
-		assertEquals(11, one(Breadcrumbs.class).getComponentCount(),
-			"the root, two levels, the ellipsis and the one it is in, and the page, a chevron before each but the root");
 		for (int width : new int[] { 800, 1200 }) {
 			layOut(width);
+			assertEquals(11, one(Breadcrumbs.class).getComponentCount(),
+				"the root, two levels, the ellipsis and the one it is in, and the page, a chevron before each but the root");
 			int from = at(one(Breadcrumbs.class)).x;
 			Rectangle crumbs = at(one(Breadcrumbs.class));
 			for (Component c : one(Breadcrumbs.class).getComponents()) {
@@ -157,6 +157,28 @@ class TopBarTest {
 				assertEquals(0, differing(before, painted(end, scale)), "pixels changed at " + scale);
 			}
 		}
+	}
+
+	@Test
+	void everyLevelOfADeepPlaceShowsWhereThereIsRoom() {
+		NavPoint place = NavPoint.of("Files");
+		Breadcrumbs crumbs = one(Breadcrumbs.class);
+		int end = 0;
+		java.awt.image.BufferedImage before = null;
+		for (String next : List.of("one", "two", "three", "four", "five", "six", "a name that goes on and on ".repeat(20))) {
+			place = place.to(next);
+			nav.go(place);
+			layOut(1600);
+			if (before != null) assertEquals(0, differing(before, painted(end, 1)), "what was there changed on going into " + next);
+			Component last = crumbs.getComponent(crumbs.getComponentCount() - 1);
+			end = last.getX() + last.getWidth();
+			before = painted(end, 1);
+		}
+		assertEquals(1 + 2 * 8, crumbs.getComponentCount(), "the root, then every name with its chevron");
+		layOut(700);
+		assertTrue(crumbs.getComponentCount() < 1 + 2 * 8, "the middle goes when the window narrows");
+		layOut(1600);
+		assertEquals(1 + 2 * 8, crumbs.getComponentCount(), "and comes back with the room");
 	}
 
 	/** The breadcrumbs' first {@code width} points as a screen scaled by {@code scale} shows them. */
