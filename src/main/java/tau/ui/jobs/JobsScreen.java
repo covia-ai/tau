@@ -249,7 +249,7 @@ public final class JobsScreen extends JPanel implements NavPage {
 		JPanel page = new JPanel(new BorderLayout());
 		page.setOpaque(false);
 
-		JPanel filters = new JPanel(new MigLayout("insets 6 28 10 28, gap 6, fillx", "[]push[][]8[]", ""));
+		JPanel filters = new JPanel(new MigLayout("insets 12 28 10 28, gap 6, fillx", "[]push[][]8[]", ""));
 		filters.setOpaque(false);
 		status.addItem(ALL_STATUSES);
 		for (JobList.Group g : JobList.Group.values()) status.addItem(g);

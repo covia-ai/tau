@@ -29,7 +29,7 @@ import tau.ui.components.Chip;
 import tau.ui.components.EmptyState;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
-import tau.ui.components.ScreenHeader;
+import tau.ui.components.ScreenBar;
 import tau.ui.components.Readout;
 import tau.ui.components.Scrolls;
 import tau.ui.components.Styles;
@@ -52,7 +52,7 @@ public final class SkillsScreen extends JPanel {
 
 	private static final int TREE_WIDTH = 340;
 
-	private final ScreenHeader header = new ScreenHeader("Skills");
+	private final ScreenBar header = new ScreenBar();
 	/** Whose skills these are. */
 	private final Chip agent = new Chip(" ");
 	private final DefaultMutableTreeNode root = new DefaultMutableTreeNode();

@@ -18,7 +18,6 @@ import tau.ui.components.Borders;
 import tau.ui.components.IconTile;
 import tau.ui.components.Panels;
 import tau.ui.components.PressButton;
-import tau.ui.components.ScreenHeader;
 import tau.ui.components.Scrolls;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
@@ -176,7 +175,6 @@ public final class SettingsScreen extends JPanel implements NavPage {
 		navHolder.getVerticalScrollBar().setUnitIncrement(UIScale.scale(16));
 		navHolder.setBorder(Borders.hairlineRight());
 
-		add(new ScreenHeader("Settings"), BorderLayout.NORTH);
 		add(navHolder, BorderLayout.WEST);
 		add(content, BorderLayout.CENTER);
 		select(Tab.values()[0]);

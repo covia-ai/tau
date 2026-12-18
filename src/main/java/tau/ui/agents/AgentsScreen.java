@@ -33,7 +33,7 @@ import tau.ui.components.Density;
 import tau.ui.components.Dialogs;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
-import tau.ui.components.ScreenHeader;
+import tau.ui.components.ScreenBar;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 
@@ -215,7 +215,7 @@ public final class AgentsScreen extends JPanel {
 		add.setIcon(Lucide.icon("plus", 16, add::getForeground));
 		add.setToolTipText("Create an agent here, or bring in one you already use");
 		add.addActionListener(e -> addMenu().show(add, 0, add.getHeight()));
-		ScreenHeader header = new ScreenHeader("Agents");
+		ScreenBar header = new ScreenBar();
 		header.action(add);
 
 		JPanel tabs = new JPanel(new FlowLayout(FlowLayout.LEFT, UIScale.scale(4), 0));

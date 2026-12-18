@@ -231,7 +231,7 @@ public final class ThemePanel extends JPanel {
 		shells.add(bottomLayout);
 		densities.add(comfortable);
 		densities.add(compact);
-		sidebarLayout.setToolTipText("Screens in a sidebar on the left, with a status strip across the top");
+		sidebarLayout.setToolTipText("Screens in a sidebar on the left");
 		bottomLayout.setToolTipText("Screens in a bar along the bottom, as before");
 		compact.setToolTipText("Tighter rows in tables and lists; text stays the same size");
 		sidebarLayout.addActionListener(e -> { if (!syncing) host.setShell(true); });

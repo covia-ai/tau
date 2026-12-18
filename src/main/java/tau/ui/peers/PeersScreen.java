@@ -38,7 +38,7 @@ import tau.ui.components.Buttons;
 import tau.ui.components.Chip;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
-import tau.ui.components.ScreenHeader;
+import tau.ui.components.ScreenBar;
 import tau.ui.components.Scrolls;
 import tau.ui.components.SelectableText;
 import tau.ui.components.Styles;
@@ -151,7 +151,7 @@ public final class PeersScreen extends JPanel {
 		saveLater = new Timer(SAVE_AFTER_MS, e -> save());
 		saveLater.setRepeats(false);
 
-		ScreenHeader header = new ScreenHeader("Peers");
+		ScreenBar header = new ScreenBar();
 		ExamplesSource examples = ExamplesSource.find(source);
 		JComponent previewChip = chip("Preview · sample homes",
 			"Connecting to others isn't in this version yet: the other homes are examples of what will appear here");

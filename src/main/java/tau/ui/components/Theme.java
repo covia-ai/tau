@@ -345,7 +345,7 @@ public final class Theme {
 		return FlatUIUtils.getUIColor("Tau.sidebar.selectedBar", accent());
 	}
 
-	/** Chrome: status strip, title bar, toolbars, the Inbox panel. Gold 200 on Light. */
+	/** Chrome: the top line, title bar, toolbars, the Inbox panel. Gold 200 on Light. */
 	public static Color chrome() {
 		return FlatUIUtils.getUIColor("Tau.chrome.background", panel());
 	}

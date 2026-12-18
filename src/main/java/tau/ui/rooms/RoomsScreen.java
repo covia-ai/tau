@@ -58,7 +58,7 @@ import tau.ui.components.EmptyState;
 import tau.ui.components.IdentityMark;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
-import tau.ui.components.ScreenHeader;
+import tau.ui.components.ScreenBar;
 import tau.ui.components.Scrolls;
 import tau.ui.components.StatusBadge;
 import tau.ui.components.Styles;
@@ -165,7 +165,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 	private final JPanel roomPane = new JPanel(new CardLayout());
 	private final JPanel detailsPane = new JPanel(new BorderLayout());
 	private final JPanel body = new JPanel();
-	private final ScreenHeader header = new ScreenHeader("Rooms");
+	private final ScreenBar header = new ScreenBar();
 	private RoomView open;
 	/** What the owner had typed and not posted in the rooms they left, by room. */
 	private final Map<String, String> drafts = new HashMap<>();

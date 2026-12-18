@@ -8,7 +8,7 @@ import tau.ui.nav.Navigator;
 import tau.ui.shell.Keys;
 
 /**
- * Back, in the same place on every screen: to where the owner just was,
+ * Back, in the window's top line: to where the owner just was,
  * which its tooltip names. Out of sight outside a window that navigates
  * ({@link Navigator#of}), and waiting while there is nowhere to return to.
  */

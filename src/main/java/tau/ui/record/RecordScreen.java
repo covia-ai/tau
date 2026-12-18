@@ -41,7 +41,7 @@ import tau.ui.binding.Watcher;
 import tau.ui.components.Buttons;
 import tau.ui.components.Density;
 import tau.ui.components.Labels;
-import tau.ui.components.ScreenHeader;
+import tau.ui.components.ScreenBar;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 import tau.ui.orbit.HourStrip;
@@ -129,7 +129,7 @@ public final class RecordScreen extends JPanel {
 		JButton export = Buttons.secondary("Export…");
 		export.setToolTipText("Save these entries as a JSON file");
 		export.addActionListener(e -> export());
-		ScreenHeader header = new ScreenHeader("Record");
+		ScreenBar header = new ScreenBar();
 		header.action(verify);
 		header.action(export);
 

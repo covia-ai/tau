@@ -82,7 +82,7 @@ import tau.ui.components.Loading;
 import tau.ui.components.Lucide;
 import tau.ui.components.Panels;
 import tau.ui.components.Readout;
-import tau.ui.components.ScreenHeader;
+import tau.ui.components.ScreenBar;
 import tau.ui.components.Scrolls;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
@@ -184,14 +184,14 @@ public final class FileBrowser extends JPanel implements NavPage {
 		sidebar.add(Scrolls.both(tree), BorderLayout.CENTER);
 		sidebar.setMinimumSize(new Dimension(UIScale.scale(150), 0));
 
-		// The header's breadcrumbs lead down to the open folder, its title; the filter and the view's actions are beside it.
+		// The window's breadcrumbs lead down to the open folder; the filter and the view's actions are in the bar.
 		filter.setColumns(14);
 		filter.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Filter this folder…");
 		filter.putClientProperty(FlatClientProperties.TEXT_FIELD_LEADING_ICON, Lucide.icon("search", 16, Theme::muted));
 		filter.putClientProperty(FlatClientProperties.TEXT_FIELD_SHOW_CLEAR_BUTTON, true);
 		filter.getAccessibleContext().setAccessibleName("Filter this folder");
 		previewToggle.setShown(previewShown);
-		add(new ScreenHeader("Files").action(filter).action(up).action(refresh).action(previewToggle), BorderLayout.NORTH);
+		add(new ScreenBar().detail(up).action(filter).action(refresh).action(previewToggle), BorderLayout.NORTH);
 
 		JPanel directory = panel(new BorderLayout());
 		directory.setBorder(BorderFactory.createEmptyBorder(4, 12, 8, 12));

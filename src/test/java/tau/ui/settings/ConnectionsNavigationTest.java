@@ -11,7 +11,6 @@ import java.awt.Container;
 import java.util.ArrayList;
 import java.util.List;
 
-import javax.swing.JButton;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 
@@ -19,8 +18,9 @@ import org.junit.jupiter.api.Test;
 
 import tau.ui.OnEventThread;
 import tau.ui.ReadsLook;
+import tau.ui.components.BackButton;
+import tau.ui.components.Breadcrumbs;
 import tau.ui.components.PressButton;
-import tau.ui.components.ScreenHeader;
 import tau.ui.nav.NavPage;
 import tau.ui.nav.NavPoint;
 import tau.ui.nav.Navigator;
@@ -39,7 +39,8 @@ class ConnectionsNavigationTest {
 		DISCORD = CONNECTIONS.to(IntegrationsPanel.DISCORD), GOOGLE = SERVERS.to("google");
 
 	private final IntegrationsPanel connections = new IntegrationsPanel(null, ConnectionsMcpPanel.Host.NONE, null, null, null);
-	private final ScreenHeader header = new ScreenHeader("Connections");
+	private final BackButton back = new BackButton();
+	private final Breadcrumbs crumbs = new Breadcrumbs();
 	private final Navigator nav = new Navigator(new NavPage() {
 		@Override public String at() { return "connections"; }
 		@Override public void open(String step) { }
@@ -50,10 +51,12 @@ class ConnectionsNavigationTest {
 
 	ConnectionsNavigationTest() {
 		JPanel window = new JPanel(new BorderLayout());
-		window.add(header, BorderLayout.NORTH);
+		window.add(back, BorderLayout.WEST);
+		window.add(crumbs, BorderLayout.NORTH);
 		window.add(connections, BorderLayout.CENTER);
 		nav.install(window);
-		header.addNotify();
+		back.addNotify();
+		crumbs.addNotify();
 	}
 
 	@Test
@@ -103,13 +106,12 @@ class ConnectionsNavigationTest {
 	}
 
 	@Test
-	void theHeaderLeadsBackAndUp() {
-		JButton back = find(header, JButton.class).getFirst();
+	void backReturnsAndTheBreadcrumbsLeadUp() {
 		assertTrue(back.isVisible());
 		assertFalse(back.isEnabled(), "nowhere to return to yet");
 		nav.go(GOOGLE);
 		assertTrue(back.isEnabled());
-		List<PressButton> above = find(header, PressButton.class);
+		List<PressButton> above = find(crumbs, PressButton.class);
 		assertEquals(2, above.size(), "Connections and MCP servers, above the page itself");
 		above.get(1).doClick();
 		assertEquals(SERVERS, nav.current());

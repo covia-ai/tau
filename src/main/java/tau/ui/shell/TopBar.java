@@ -2,31 +2,35 @@ package tau.ui.shell;
 
 import java.awt.Color;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.Graphics;
+import java.awt.Font;
 
 import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
 
 import com.formdev.flatlaf.util.UIScale;
 
+import net.miginfocom.swing.MigLayout;
+import tau.ui.components.BackButton;
+import tau.ui.components.Borders;
+import tau.ui.components.Breadcrumbs;
 import tau.ui.components.Lucide;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 import tau.ui.components.Tone;
 
 /**
- * The status strip across the top of the content: who you are acting as
- * (click for the identity menu), whether this computer's venue is running
- * (its local address on hover, a click copies it), the count of requests
- * waiting (a click opens the Inbox), and search (the command palette). On the
+ * The line across the top of the window, the only one: the TAU wordmark over
+ * the sidebar, Back and the {@linkplain Breadcrumbs breadcrumbs} from where
+ * the content starts, then at the right the count of requests waiting (a click
+ * opens the Inbox), whether this computer's venue is running (its local
+ * address on hover, a click copies it), search (the command palette), and in
+ * the corner who you are acting as (a click opens the identity menu). On the
  * chrome ground: gold 200 in Light, a step up from the field in Dark.
  */
 @SuppressWarnings("serial")
-public final class StatusStrip extends JPanel {
+public final class TopBar extends JPanel {
 
 	public interface Host {
 		void showIdentityMenu(java.awt.Component from);
@@ -37,6 +41,9 @@ public final class StatusStrip extends JPanel {
 
 		void openPalette();
 	}
+
+	/** Below this window width the computer and search are icons alone. */
+	static final int COMPACT_BELOW = 1000;
 
 	/** This computer's venue. */
 	public enum Venue {
@@ -51,6 +58,7 @@ public final class StatusStrip extends JPanel {
 		}
 	}
 
+	private final Wordmark wordmark = new Wordmark();
 	private final JButton acting = chip();
 	private final JButton computer = chip();
 	private final JButton waiting = chip();
@@ -58,10 +66,12 @@ public final class StatusStrip extends JPanel {
 	private Venue venue = Venue.STARTING;
 	private String address;
 	private boolean operator;
+	private boolean compact;
+	private String searchKey = "";
 
-	public StatusStrip(Host host) {
-		setLayout(new BoxLayout(this, BoxLayout.X_AXIS));
-		setBorder(BorderFactory.createEmptyBorder(3, 10, 3, 10));
+	public TopBar(Host host) {
+		super(new MigLayout("insets 4 0 4 10, gapx 6, aligny center, hidemode 3", "", ""));
+		setBorder(Borders.hairline(false, false, true, false));
 		setOpaque(true);
 		acting.addActionListener(e -> host.showIdentityMenu(acting));
 		computer.addActionListener(e -> host.copyLocalAddress());
@@ -71,15 +81,15 @@ public final class StatusStrip extends JPanel {
 		search.setText("Search");
 		Styles.classes(search, Styles.SMALL, Styles.MUTED);
 		search.getAccessibleContext().setAccessibleName("Search: open the command palette");
-		JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, UIScale.scale(6), 0));
-		left.setOpaque(false);
-		left.add(acting);
-		left.add(computer);
-		add(left);
-		add(Box.createHorizontalGlue());
+		wordmark.getAccessibleContext().setAccessibleName(tau.Tau.APP_NAME);
+		add(wordmark);
+		add(new BackButton());
+		add(new Breadcrumbs(), "growx, pushx, wmin 0");
 		add(waiting);
-		add(Box.createHorizontalStrut(UIScale.scale(6)));
+		add(computer);
 		add(search);
+		add(acting);
+		fit(0, Integer.MAX_VALUE);
 		setActing(null, false);
 		setVenue(Venue.STARTING, null);
 		setWaiting(0);
@@ -107,20 +117,21 @@ public final class StatusStrip extends JPanel {
 	public void setActing(String name, boolean operator) {
 		this.operator = operator;
 		String who = (name == null) ? "Not signed in" : name;
-		acting.setText(operator ? "Acting as " + who + " (operator)" : "Acting as " + who);
+		acting.setText(operator ? who + " (operator)" : who);
 		acting.setIcon(Lucide.icon(operator ? "building-2" : "user-round", 14, () -> this.operator ? Theme.yours() : Theme.foreground()));
 		acting.setToolTipText("Who " + tau.Tau.APP_NAME + " acts as: click to switch user, copy your identity, or lock");
-		acting.getAccessibleContext().setAccessibleName(acting.getText());
+		acting.getAccessibleContext().setAccessibleName("Identity menu: acting as " + acting.getText());
 	}
 
 	public void setVenue(Venue venue, String address) {
 		this.venue = venue;
 		this.address = address;
-		computer.setText("This computer · " + venue.word);
+		String words = "This computer · " + venue.word;
+		computer.setText(compact ? null : words);
 		computer.setIcon(Lucide.icon("hard-drive", 14, () -> this.venue.tone.colour()));
 		computer.setToolTipText((address != null) ? "Running locally at " + address + ": click to copy the address"
 			: "This computer's " + tau.Tau.APP_NAME + ": " + venue.word.toLowerCase(java.util.Locale.ROOT));
-		computer.getAccessibleContext().setAccessibleName(computer.getText());
+		computer.getAccessibleContext().setAccessibleName(words);
 	}
 
 	public Venue venue() {
@@ -141,14 +152,52 @@ public final class StatusStrip extends JPanel {
 
 	/** The search chip shows its shortcut once the window knows it. */
 	public void setSearchKey(String keyText) {
-		search.setText("Search  " + keyText);
+		searchKey = keyText;
+		search.setText(compact ? null : "Search  " + keyText);
 		search.setToolTipText("Jump to any screen, chat, agent, setting, or action (" + keyText + ")");
 	}
 
-	@Override
-	protected void paintComponent(Graphics g) {
-		super.paintComponent(g);
-		g.setColor(Theme.line());
-		g.fillRect(0, getHeight() - 1, getWidth(), 1);
+	/**
+	 * Fits the line to a window {@code width} wide whose sidebar is
+	 * {@code sidebar} wide (0 without one): the wordmark stands over the sidebar,
+	 * so the breadcrumbs start where the content does, and on a narrow window the
+	 * computer and search are icons, leaving the breadcrumbs the room.
+	 */
+	public void fit(int sidebar, int width) {
+		wordmark.over(sidebar);
+		compact = width < COMPACT_BELOW;
+		setVenue(venue, address);
+		setSearchKey(searchKey);
+		revalidate();
+	}
+
+	/** τ TAU, or τ alone over a sidebar of icons. */
+	private static final class Wordmark extends JLabel {
+		private int width;
+
+		void over(int sidebar) {
+			width = sidebar;
+			boolean icons = sidebar > 0 && sidebar <= ShellLayout.RAIL_ICONS;
+			setText(icons ? "τ" : "τ  TAU");
+			setHorizontalAlignment(icons ? CENTER : LEADING);
+			setBorder(icons ? null : BorderFactory.createEmptyBorder(0, 16, 0, 8));
+		}
+
+		@Override
+		public void updateUI() {
+			super.updateUI();
+			setFont(javax.swing.UIManager.getFont("Label.font").deriveFont(Font.BOLD, UIScale.scale(18f)));
+		}
+
+		@Override
+		public Dimension getPreferredSize() {
+			Dimension d = super.getPreferredSize();
+			return (width > 0) ? new Dimension(width, d.height) : d;
+		}
+
+		@Override
+		public Dimension getMinimumSize() {
+			return getPreferredSize();
+		}
 	}
 }

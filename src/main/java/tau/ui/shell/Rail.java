@@ -33,15 +33,16 @@ import javax.swing.SwingConstants;
 import com.formdev.flatlaf.ui.FlatUIUtils;
 import com.formdev.flatlaf.util.UIScale;
 
+import tau.ui.components.Borders;
 import tau.ui.components.Lucide;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 
 /**
- * The sidebar: the TAU wordmark, then "With you" (the agents working with
- * you now: Tau, then your agents at work or waiting on you, from
- * {@link WithYou}), then the places in their order, then at the foot the
- * status slot, the identity menu, and the Settings gear. The active place is
+ * The sidebar: "With you" (the agents working with you now: Tau, then your
+ * agents at work or waiting on you, from {@link WithYou}), then the places in
+ * their order, then at the foot the status slot and, ruled off below it,
+ * Settings, an item like the places. The active one is
  * its 3 px accent edge and bold text; network
  * screens carry a globe and private ones a lock, each with its word in the
  * tooltip and accessible name. The Inbox carries the count pill. Collapsed,
@@ -57,9 +58,6 @@ public final class Rail extends JPanel {
 
 		void openSettings();
 
-		/** The identity menu's items, built by the window: Switch user, Copy my identity, Lock. */
-		void fillIdentityMenu(JPopupMenu menu);
-
 		/** Opens agent {@code id}, as the Agents roster's Open does. */
 		default void openAgent(String id) {
 		}
@@ -72,15 +70,12 @@ public final class Rail extends JPanel {
 
 	private final Host host;
 	private final Map<Destination, Item> items = new EnumMap<>(Destination.class);
-	private final JLabel wordmark = new JLabel();
 	private final StatusSlot slot = new StatusSlot();
-	private final JButton identity = new JButton();
-	private final JButton settings = new JButton();
+	private final Item settings;
 	private Destination active = Destination.HOME;
 	private boolean settingsActive;
 	private boolean collapsed;
 	private int inboxCount;
-	private JPanel footRow;
 	private final JLabel withYouHeader = groupLabel("With you");
 	private final JLabel placesHeader = groupLabel("Places");
 	private final JPanel withYouRows = column();
@@ -94,12 +89,7 @@ public final class Rail extends JPanel {
 		setOpaque(true);
 
 		JPanel top = column();
-		wordmark.setText(wordmarkText());
-		wordmark.setFont(wordmark.getFont().deriveFont(Font.BOLD, UIScale.scale(18f)));
-		wordmark.setBorder(BorderFactory.createEmptyBorder(12, 16, 10, 8));
-		wordmark.getAccessibleContext().setAccessibleName(APP_NAME);
-		wordmark.setAlignmentX(LEFT_ALIGNMENT);
-		top.add(wordmark);
+		top.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
 		top.add(withYouHeader);
 		withYouRows.setAlignmentX(LEFT_ALIGNMENT);
 		top.add(withYouRows);
@@ -112,39 +102,34 @@ public final class Rail extends JPanel {
 		top.add(placesHeader);
 		int shortcut = Keys.menu();
 		for (Destination d : Destination.values()) {
-			Item item = new Item(d, d.keyStroke(shortcut));
+			Item item = new Item(d.name().toLowerCase(java.util.Locale.ROOT), d.label, d.icon, d.hint, d.register,
+				d.keyStroke(shortcut), () -> {
+					setActive(d); // a press always lands on the destination
+					host.go(d);
+				});
 			items.put(d, item);
 			top.add(item);
 			top.add(Box.createVerticalStrut(UIScale.scale(2)));
 		}
 
 		JPanel foot = column();
-		foot.setBorder(BorderFactory.createEmptyBorder(6, 8, 8, 8));
-		slot.setAlignmentX(LEFT_ALIGNMENT);
-		foot.add(slot);
-		foot.add(Box.createVerticalStrut(UIScale.scale(8)));
-		JPanel row = new JPanel(new BorderLayout());
-		row.setOpaque(false);
-		row.setAlignmentX(LEFT_ALIGNMENT);
-		identity.setIcon(Lucide.icon("user-round", 16, Theme::foreground));
-		identity.setHorizontalAlignment(SwingConstants.LEFT);
-		identity.putClientProperty("JButton.buttonType", "toolBarButton");
-		identity.setToolTipText("Your identity: switch user, copy it, or lock " + APP_NAME);
-		identity.addActionListener(e -> {
-			JPopupMenu menu = new JPopupMenu();
-			host.fillIdentityMenu(menu);
-			menu.show(identity, 0, -menu.getPreferredSize().height);
-		});
-		settings.setIcon(Lucide.icon("settings", 18, () -> settingsActive ? Theme.accentText() : Theme.foreground()));
-		settings.putClientProperty("JButton.buttonType", "toolBarButton");
-		settings.setToolTipText("Settings (" + keyText(KeyStroke.getKeyStroke(KeyEvent.VK_COMMA, shortcut)) + ")");
-		settings.getAccessibleContext().setAccessibleName("Settings");
-		settings.addActionListener(e -> host.openSettings());
-		footRow = row;
-		row.add(identity, BorderLayout.CENTER);
-		row.add(settings, BorderLayout.EAST);
-		row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
-		foot.add(row);
+		JPanel status = new JPanel(new BorderLayout());
+		status.setOpaque(false);
+		status.setBorder(BorderFactory.createEmptyBorder(6, 8, 8, 8));
+		status.setAlignmentX(LEFT_ALIGNMENT);
+		status.add(slot, BorderLayout.CENTER);
+		foot.add(status);
+		settings = new Item("settings", "Settings", "settings", "How " + APP_NAME + " looks, runs, and connects",
+			Destination.Register.NONE, KeyStroke.getKeyStroke(KeyEvent.VK_COMMA, shortcut), () -> {
+				setSettingsActive();
+				host.openSettings();
+			});
+		JPanel last = new JPanel(new BorderLayout());
+		last.setOpaque(false);
+		last.setBorder(BorderFactory.createCompoundBorder(Borders.hairlineTop(), BorderFactory.createEmptyBorder(6, 0, 8, 0)));
+		last.setAlignmentX(LEFT_ALIGNMENT);
+		last.add(settings, BorderLayout.CENTER);
+		foot.add(last);
 
 		// The destinations scroll if the window is ever too short for them all, so none is out of reach.
 		javax.swing.JScrollPane scroll = new javax.swing.JScrollPane(top,
@@ -162,7 +147,6 @@ public final class Rail extends JPanel {
 		add(scroll, BorderLayout.CENTER);
 		add(foot, BorderLayout.SOUTH);
 		setActive(Destination.HOME);
-		setIdentity(null);
 		setWithYou(WithYou.Rows.NONE);
 	}
 
@@ -226,10 +210,6 @@ public final class Rail extends JPanel {
 		return p;
 	}
 
-	private String wordmarkText() {
-		return collapsed ? "τ" : "τ  TAU";
-	}
-
 	@Override
 	public Color getBackground() {
 		return Theme.sidebar();
@@ -251,17 +231,10 @@ public final class Rail extends JPanel {
 	public void setCollapsed(boolean collapsed) {
 		if (this.collapsed == collapsed) return;
 		this.collapsed = collapsed;
-		wordmark.setText(wordmarkText());
 		for (Item i : items.values()) i.updateLabel();
+		settings.updateLabel();
 		updateGroups();
 		slot.setCollapsed(collapsed);
-		identity.setText(collapsed ? null : identityName);
-		// Collapsed, the identity menu and the gear stack, each a full-width icon.
-		footRow.removeAll();
-		footRow.add(identity, collapsed ? BorderLayout.NORTH : BorderLayout.CENTER);
-		footRow.add(settings, collapsed ? BorderLayout.SOUTH : BorderLayout.EAST);
-		identity.setHorizontalAlignment(collapsed ? SwingConstants.CENTER : SwingConstants.LEFT);
-		footRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, footRow.getPreferredSize().height));
 		revalidate();
 		repaint();
 	}
@@ -274,13 +247,15 @@ public final class Rail extends JPanel {
 		active = d;
 		settingsActive = false;
 		for (Map.Entry<Destination, Item> e : items.entrySet()) e.getValue().setSelected(e.getKey() == d);
+		settings.setSelected(false);
 		repaint();
 	}
 
-	/** Settings is open: no destination is active, the gear is. */
+	/** Settings is open: no destination is active, Settings is. */
 	public void setSettingsActive() {
 		settingsActive = true;
 		for (Item i : items.values()) i.setSelected(false);
+		settings.setSelected(true);
 		repaint();
 	}
 
@@ -298,15 +273,6 @@ public final class Rail extends JPanel {
 		return inboxCount;
 	}
 
-	private String identityName;
-
-	/** The name in the identity menu's button, or null before there is one. */
-	public void setIdentity(String name) {
-		identityName = name;
-		identity.setText(collapsed ? null : name);
-		identity.getAccessibleContext().setAccessibleName("Identity menu" + (name != null ? ": " + name : ""));
-	}
-
 	public StatusSlot slot() {
 		return slot;
 	}
@@ -316,7 +282,7 @@ public final class Rail extends JPanel {
 		return items.get(d);
 	}
 
-	public JButton settingsButton() {
+	public JToggleButton settingsButton() {
 		return settings;
 	}
 
@@ -324,22 +290,26 @@ public final class Rail extends JPanel {
 		return Keys.text(k);
 	}
 
-	/** One destination: icon, label, register marker, and for the Inbox the count pill. */
+	/** One place, or Settings: icon, label, register marker, and for the Inbox the count pill. */
 	private final class Item extends JToggleButton {
-		private final Destination d;
+		private final String label;
+		private final String hint;
+		private final Destination.Register register;
 		private final KeyStroke key;
 		private final Icon on, off;
 		private final Icon marker;
 		/** Focus arrived from the keyboard (Tab and friends): only then does the ring show. */
 		private boolean keyboardFocus;
 
-		Item(Destination d, KeyStroke key) {
-			this.d = d;
+		Item(String place, String label, String icon, String hint, Destination.Register register, KeyStroke key,
+				Runnable open) {
+			this.label = label;
+			this.hint = hint;
+			this.register = register;
 			this.key = key;
-			String place = d.name().toLowerCase(java.util.Locale.ROOT);
-			on = tau.ui.components.PlaceIcons.of(place, d.icon, 18, Theme::accentEdge);
-			off = tau.ui.components.PlaceIcons.of(place, d.icon, 18, Theme::foreground);
-			marker = (d.register.icon != null) ? Lucide.icon(d.register.icon, 12, Theme::muted) : null;
+			on = tau.ui.components.PlaceIcons.of(place, icon, 18, Theme::accentEdge);
+			off = tau.ui.components.PlaceIcons.of(place, icon, 18, Theme::foreground);
+			marker = (register.icon != null) ? Lucide.icon(register.icon, 12, Theme::muted) : null;
 			setContentAreaFilled(false);
 			setBorderPainted(false);
 			setFocusPainted(false);
@@ -367,20 +337,22 @@ public final class Rail extends JPanel {
 					repaint();
 				}
 			});
-			addActionListener(e -> {
-				setActive(d); // a press always lands on the destination
-				host.go(d);
-			});
+			addActionListener(e -> open.run());
 			updateLabel();
 		}
 
+		/** How many wait here: the Inbox's count, and nothing for the others. */
+		private int count() {
+			return (this == items.get(Destination.INBOX)) ? inboxCount : 0;
+		}
+
 		void updateLabel() {
-			setText(collapsed ? null : d.label);
+			setText(collapsed ? null : label);
 			setHorizontalAlignment(collapsed ? SwingConstants.CENTER : SwingConstants.LEFT);
-			String reg = (d.register.word != null) ? " · " + d.register.word : "";
-			String count = (d == Destination.INBOX && inboxCount > 0) ? " · " + inboxCount + " waiting" : "";
-			setToolTipText(d.label + reg + count + ": " + d.hint + " (" + keyText(key) + ")");
-			getAccessibleContext().setAccessibleName(d.label + reg + count);
+			String reg = (register.word != null) ? " · " + register.word : "";
+			String count = (count() > 0) ? " · " + count() + " waiting" : "";
+			setToolTipText(label + reg + count + ": " + hint + " (" + keyText(key) + ")");
+			getAccessibleContext().setAccessibleName(label + reg + count);
 		}
 
 		@Override
@@ -444,8 +416,8 @@ public final class Rail extends JPanel {
 			try {
 				FlatUIUtils.setRenderingHints(g3);
 				int right = getWidth() - UIScale.scale(16);
-				if (d == Destination.INBOX && inboxCount > 0) {
-					right = paintPill(g3, inboxCount > 99 ? "99+" : Integer.toString(inboxCount), right);
+				if (count() > 0) {
+					right = paintPill(g3, count() > 99 ? "99+" : Integer.toString(count()), right);
 				}
 				if (marker != null && !collapsed) {
 					marker.paintIcon(this, g3, right - marker.getIconWidth(), (getHeight() - marker.getIconHeight()) / 2);
@@ -646,15 +618,6 @@ public final class Rail extends JPanel {
 		static Color focus() {
 			Color c = javax.swing.UIManager.getColor("Component.focusColor");
 			return (c != null) ? c : Theme.blue();
-		}
-	}
-
-	@Override
-	public void updateUI() {
-		super.updateUI();
-		if (wordmark != null) {
-			Styles.classes(wordmark);
-			wordmark.setFont(javax.swing.UIManager.getFont("Label.font").deriveFont(Font.BOLD, UIScale.scale(18f)));
 		}
 	}
 }

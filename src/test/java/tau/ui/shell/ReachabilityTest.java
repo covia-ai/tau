@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-import javax.swing.JPopupMenu;
 import javax.swing.KeyStroke;
 
 import org.junit.jupiter.api.Test;
@@ -211,7 +210,6 @@ class ReachabilityTest {
 		Rail rail = new Rail(new Rail.Host() {
 			@Override public void go(Destination d) { opened.add("go " + d.name()); }
 			@Override public void openSettings() { }
-			@Override public void fillIdentityMenu(JPopupMenu menu) { }
 			@Override public void openAgent(String id) { opened.add("open " + id); }
 		});
 		assertTrue(rail.withYouRows().isEmpty(), "nothing to show, no rows");
@@ -244,7 +242,6 @@ class ReachabilityTest {
 		Rail rail = new Rail(new Rail.Host() {
 			@Override public void go(Destination d) { went.add(d.name()); }
 			@Override public void openSettings() { went.add("settings"); }
-			@Override public void fillIdentityMenu(JPopupMenu menu) { }
 		});
 		for (Destination d : Destination.values()) {
 			assertNotNull(rail.item(d), d.name());
@@ -253,6 +250,9 @@ class ReachabilityTest {
 			assertEquals(d, rail.active());
 		}
 		rail.settingsButton().doClick(0);
+		assertEquals(null, rail.active(), "Settings is the one marked, as a place would be");
+		assertTrue(rail.settingsButton().isSelected());
+		for (Destination d : Destination.values()) assertTrue(!rail.item(d).isSelected(), d.name());
 		assertEquals("settings", went.get(went.size() - 1));
 		assertEquals(Destination.values().length + 1, went.size());
 		// Collapsed, each label moves to the tooltip and the accessible name.

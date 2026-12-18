@@ -16,7 +16,7 @@ import tau.ui.components.Chip;
 import tau.ui.components.EmptyState;
 import tau.ui.components.Labels;
 import tau.ui.components.Panels;
-import tau.ui.components.ScreenHeader;
+import tau.ui.components.ScreenBar;
 import tau.ui.components.Scrolls;
 import tau.ui.components.Tone;
 
@@ -36,8 +36,8 @@ public final class InboxScreen extends JPanel {
 
 	private final RequestForm.Listener listener;
 	private final JPanel column = Panels.column();
-	private final ScreenHeader header = new ScreenHeader("Inbox");
-	/** How many requests are open, beside the title; hidden when none are. */
+	private final ScreenBar header = new ScreenBar();
+	/** When the next open request expires; hidden when none does. */
 	private final Chip waiting = new Chip(" ");
 	private final JLabel notice = Labels.small(" ");
 	private final EmptyState empty = new EmptyState("inbox", Tone.MUTED, "Nothing is waiting for you",
@@ -172,7 +172,7 @@ public final class InboxScreen extends JPanel {
 
 	/**
 	 * "Next expires in 28 min": the soonest expiry among the open requests, or
-	 * null when none expires. The count is the status strip's and the sidebar's.
+	 * null when none expires. The count is the top line's and the sidebar's.
 	 */
 	static String summary(List<Inbox.Request> requests, long now) {
 		long next = requests.stream().filter(Inbox.Request::open).mapToLong(Inbox.Request::expires)

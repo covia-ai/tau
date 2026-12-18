@@ -8,7 +8,6 @@ import javax.swing.JTabbedPane;
 
 import com.formdev.flatlaf.FlatClientProperties;
 
-import tau.ui.components.ScreenHeader;
 import tau.ui.nav.NavPage;
 import tau.ui.nav.NavPoint;
 import tau.ui.nav.Navigator;
@@ -50,9 +49,7 @@ public final class VaultScreen extends JPanel implements NavPage {
 
 	public VaultScreen() {
 		super(new BorderLayout());
-		ScreenHeader header = new ScreenHeader("Vault");
 		tabs.putClientProperty(FlatClientProperties.TABBED_PANE_TAB_TYPE, FlatClientProperties.TABBED_PANE_TAB_TYPE_UNDERLINED);
-		add(header, BorderLayout.NORTH);
 		add(tabs, BorderLayout.CENTER);
 		tabs.addChangeListener(e -> Navigator.moved(this));
 	}

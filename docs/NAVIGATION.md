@@ -7,8 +7,10 @@ every place in the window is named.
   (`tau.ui.nav.Navigator`). No screen switches another by itself.
 - **Back returns to where you just were**, not to the level above. The
   breadcrumbs lead up.
-- **The same header on every screen.** Back, then breadcrumbs ending in the
-  open page's name, then what that screen can do.
+- **One line across the top of the window** (`TopBar`), the same on every
+  screen and in both layouts: τ, Back, then breadcrumbs ending in the open
+  page's name, and at the right search and who you are acting as. What only
+  one screen can do is in a bar of that screen's own (`ScreenBar`).
 - **Every place has an address**, such as
   `settings/connections/mcp-servers/google`, that reads as the breadcrumbs do
   and is the same in both layouts.
@@ -65,7 +67,7 @@ The sidebar's Jobs and Rooms open their lists; the Vault, Files and Settings
 open where you left them. Leaving a room keeps what you had typed and not
 posted until you open it again, or lock Tau or switch user.
 
-Back is the arrow at the top of every screen, *View → Back*, Alt+Left (⌘[ on
+Back is the arrow before the breadcrumbs, *View → Back*, Alt+Left (⌘[ on
 macOS), and the mouse's back button. Forward is beside it in the menu, on
 Alt+Right (⌘]), and on the mouse. Both are in the command palette.
 

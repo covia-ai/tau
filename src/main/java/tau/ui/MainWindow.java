@@ -65,7 +65,7 @@ import tau.ui.shell.Rail;
 import tau.ui.shell.ShellCommands;
 import tau.ui.shell.ShellLayout;
 import tau.ui.shell.StatusSlot;
-import tau.ui.shell.StatusStrip;
+import tau.ui.shell.TopBar;
 
 /**
  * The Tau window. Two full-window screens on a {@link CardLayout}: the
@@ -118,7 +118,7 @@ public final class MainWindow extends JFrame {
 	private tau.ui.peers.PeersScreen peersScreen;
 
 	// The Workbench shell (ui.shell = rail, the default; classic keeps the bottom bar):
-	// the sidebar, the status strip, the menu bar and the command palette.
+	// the sidebar, the line across the top, the menu bar and the command palette.
 	private static final String MAIN_FEED = "feed";
 	private static final String MAIN_AGENTS = "agents";
 	private static final String MAIN_JOBS = "jobs";
@@ -150,7 +150,7 @@ public final class MainWindow extends JFrame {
 	/** The window opens at about this size the first time; a remembered size always wins. */
 	static final int DEFAULT_WIDTH = 1200, DEFAULT_HEIGHT = 800;
 	private Rail rail;
-	private StatusStrip strip;
+	private TopBar topBar;
 	private CommandPalette palette;
 	private Commands commands;
 	private JPanel chatCard;
@@ -1121,7 +1121,6 @@ public final class MainWindow extends JFrame {
 		mainDeck.add(new FeedScreen(), MAIN_FEED);
 		agentsScreen = new tau.ui.agents.AgentsScreen(agentsHost);
 		mainDeck.add(agentsScreen, MAIN_AGENTS);
-		jobsHolder.add(new tau.ui.components.ScreenHeader("Jobs"), BorderLayout.NORTH);
 		mainDeck.add(jobsHolder, MAIN_JOBS);
 		vaultScreen = new tau.ui.vault.VaultScreen();
 		mainDeck.add(vaultScreen, MAIN_VAULT);
@@ -1155,7 +1154,7 @@ public final class MainWindow extends JFrame {
 			inboxScreen.focus(r);
 		});
 		nav = new Navigator(new Places());
-		nav.install(mainDeck);
+		nav.install(chatCard);
 		followMouseButtons();
 		installShell();
 
@@ -1476,7 +1475,7 @@ public final class MainWindow extends JFrame {
 	 * panel while undocked. They take it too, so they show in it when they return.
 	 */
 	private void updateDetachedUI() {
-		for (JComponent part : java.util.Arrays.asList(palette, navBar, rail, strip, inboxPanel)) {
+		for (JComponent part : java.util.Arrays.asList(palette, navBar, rail, topBar, inboxPanel)) {
 			if (part != null && javax.swing.SwingUtilities.getWindowAncestor(part) == null) {
 				javax.swing.SwingUtilities.updateComponentTreeUI(part);
 			}
@@ -1941,7 +1940,7 @@ public final class MainWindow extends JFrame {
 		}
 	}
 
-	/** Builds the sidebar, status strip, palette and menu bar, then lays the chat card out for the chosen shell. */
+	/** Builds the sidebar, top line, palette and menu bar, then lays the chat card out for the chosen shell. */
 	private void installShell() {
 		Shell host = new Shell();
 		commands = ShellCommands.build(host);
@@ -1954,9 +1953,9 @@ public final class MainWindow extends JFrame {
 			return out;
 		});
 		rail = new Rail(host);
-		strip = new StatusStrip(host);
+		topBar = new TopBar(host);
 		palette = new CommandPalette(commands);
-		for (Commands.Command c : commands.all()) if (c.id().equals("palette")) strip.setSearchKey(keyText(c.key()));
+		for (Commands.Command c : commands.all()) if (c.id().equals("palette")) topBar.setSearchKey(keyText(c.key()));
 		setJMenuBar(menuBar());
 		installMacAppMenu(host);
 		railCollapsedByChoice = "true".equals(app.uiPref("rail.collapsed", "false"));
@@ -1987,7 +1986,7 @@ public final class MainWindow extends JFrame {
 	static final String HOME_STEPS_PREF = "homeSteps";
 	static final String HOME_STEPS_SHOWN = "shown";
 
-	/** {@code true}: the sidebar and status strip; {@code false}: the classic bottom bar. Live, remembered by the caller. */
+	/** {@code true}: the sidebar; {@code false}: the classic bottom bar, both under the top line. Live, remembered by the caller. */
 	private void applyShell(boolean railShell) {
 		this.railShell = railShell;
 		// The agents and Chats list: one column in the sidebar shell (the picker atop the
@@ -2002,9 +2001,9 @@ public final class MainWindow extends JFrame {
 		nav.quietly(() -> placeMovedPages(railShell));
 		boolean first = chatCard.getComponentCount() == 0;
 		chatCard.removeAll();
+		chatCard.add(topBar, BorderLayout.NORTH);
 		if (railShell) {
 			JPanel content = new JPanel(new BorderLayout());
-			content.add(strip, BorderLayout.NORTH);
 			content.add(mainDeck, BorderLayout.CENTER);
 			railContent = content;
 			chatCard.add(rail, BorderLayout.WEST);
@@ -2045,10 +2044,12 @@ public final class MainWindow extends JFrame {
 		ShellLayout.Plan plan = ShellLayout.plan(width, sidebarWidth, agents && chatsListOpen, inspecting || inboxBeside,
 			railCollapsedByChoice);
 		if (!railShell) {
-			views.setInspectorDocked(false); // the classic layout behaves exactly as before
+			topBar.fit(0, width);
+			views.setInspectorDocked(false);
 			return;
 		}
 		rail.setCollapsed(plan.railCollapsed());
+		topBar.fit(rail.getPreferredSize().width, width);
 		views.setInspectorDocked(inspecting && plan.side() == ShellLayout.Mode.DOCKED);
 		boolean dockInbox = inboxBeside && plan.side() == ShellLayout.Mode.DOCKED;
 		if (railContent != null && dockInbox != (inboxPanel.getParent() == railContent)) {
@@ -2558,7 +2559,7 @@ public final class MainWindow extends JFrame {
 		if (rail == null) return;
 		relayout();
 		rail.setInboxCount(waiting);
-		strip.setWaiting(waiting);
+		topBar.setWaiting(waiting);
 		chatPanel.setWaitingOnYou(waiting > 0);
 		showPresence();
 	}
@@ -2579,15 +2580,14 @@ public final class MainWindow extends JFrame {
 		rail.slot().setActivity(state);
 	}
 
-	/** The acting identity or the venue changed: the strip, the sidebar's identity menu, and the venue chip follow. */
+	/** The acting identity or the venue changed: the identity menu and the venue chip in the top line follow. */
 	private void identityChanged() {
 		followRooms(app.venue(), app.actingPrincipal());
 		followAgentStates(app.venue(), app.actingPrincipal());
 		if (rail == null) return;
 		String name = (identity != null) ? (app.actingAsOperator() ? app.operatorName() : identity.name()) : null;
-		rail.setIdentity(name);
-		strip.setActing(name, app.actingAsOperator());
-		strip.setVenue(venue != null ? StatusStrip.Venue.RUNNING : StatusStrip.Venue.STARTING,
+		topBar.setActing(name, app.actingAsOperator());
+		topBar.setVenue(venue != null ? TopBar.Venue.RUNNING : TopBar.Venue.STARTING,
 			venue != null ? venue.url() : null);
 	}
 
@@ -2799,7 +2799,6 @@ public final class MainWindow extends JFrame {
 	private static final class FeedScreen extends JPanel {
 		FeedScreen() {
 			super(new BorderLayout());
-			add(new tau.ui.components.ScreenHeader("Feed"), BorderLayout.NORTH);
 			tau.ui.components.EmptyState empty = new tau.ui.components.EmptyState("rss",
 				tau.ui.components.Tone.ACCENT, "Coming soon: activity from agents you follow",
 				"Nothing to show here yet.").withMark(104);
@@ -2844,7 +2843,7 @@ public final class MainWindow extends JFrame {
 		@Override public void showRawContext() { inspectChat(true); }
 	}
 
-	/** The shell's hosts: what the sidebar, the strip, the menu bar and the palette ask of the window. */
+	/** The shell's hosts: what the sidebar, the top line, the menu bar and the palette ask of the window. */
 	/** The acting principal's rooms, or null while the venue is not up. */
 	private tau.rooms.Rooms rooms() {
 		tau.EmbeddedVenue v = app.venue();
@@ -2997,7 +2996,7 @@ public final class MainWindow extends JFrame {
 		else go(Destination.AGENTS);
 	}
 
-	private final class Shell implements ShellCommands.Actions, Rail.Host, StatusStrip.Host {
+	private final class Shell implements ShellCommands.Actions, Rail.Host, TopBar.Host {
 		@Override public void go(Destination d) { MainWindow.this.go(d); }
 		@Override public void back() { goBack(); }
 		@Override public void forward() { goForward(); }
@@ -3143,7 +3142,8 @@ public final class MainWindow extends JFrame {
 		@Override public void inspectRaw() { inspectChat(true); }
 
 		@Override
-		public void fillIdentityMenu(JPopupMenu menu) {
+		public void showIdentityMenu(java.awt.Component from) {
+			JPopupMenu menu = new JPopupMenu();
 			JMenuItem who = new JMenuItem(identity != null ? "Signed in as " + identity.name() : "Not signed in");
 			who.setEnabled(false);
 			menu.add(who);
@@ -3159,13 +3159,8 @@ public final class MainWindow extends JFrame {
 			JMenuItem lock = new JMenuItem("Lock");
 			lock.addActionListener(e -> lock());
 			menu.add(lock);
-		}
-
-		@Override
-		public void showIdentityMenu(java.awt.Component from) {
-			JPopupMenu menu = new JPopupMenu();
-			fillIdentityMenu(menu);
-			menu.show(from, 0, from.getHeight());
+			// Under the name in the corner, and within the window.
+			menu.show(from, from.getWidth() - menu.getPreferredSize().width, from.getHeight());
 		}
 
 		@Override public void openInbox() { MainWindow.this.go(Destination.INBOX); }

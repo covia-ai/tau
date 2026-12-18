@@ -143,7 +143,7 @@ public final class ShellCommands {
 
 		// The app.
 		c.add("about", "About " + APP_NAME, advanced, TAU, null, a::about);
-		c.add("settings", "Settings…", "The gear at the foot of the sidebar", TAU,
+		c.add("settings", "Settings…", "Settings, at the foot of the sidebar", TAU,
 			KeyStroke.getKeyStroke(KeyEvent.VK_COMMA, cmd), a::openSettings, "Preferences");
 		c.add("lock", "Lock", "Settings → General → Account", TAU, KeyStroke.getKeyStroke(KeyEvent.VK_L, cmd), a::lock);
 		if (a.hasTray()) {
@@ -166,11 +166,11 @@ public final class ShellCommands {
 		c.add("refresh", "Refresh", "Everywhere", FILE, KeyStroke.getKeyStroke(KeyEvent.VK_R, cmd), a::refresh);
 
 		// Edit.
-		c.add("copy-identity", "Copy my identity", "The identity menu at the foot of the sidebar", EDIT, null,
+		c.add("copy-identity", "Copy my identity", "The identity menu at the top right", EDIT, null,
 			a::copyMyIdentity, "Copy my DID", "DID");
 
 		// View: the way back, every destination, then the panes and looks.
-		c.add("back", "Back", "The arrow at the top of every screen", VIEW, Keys.back(), a::back, "Previous screen", "Return");
+		c.add("back", "Back", "The arrow at the top left", VIEW, Keys.back(), a::back, "Previous screen", "Return");
 		c.add("forward", "Forward", "View", VIEW, Keys.forward(), a::forward, "Next screen");
 		for (Destination d : Destination.values()) {
 			c.add("go:" + d.name().toLowerCase(java.util.Locale.ROOT), d.label, "Sidebar", VIEW,
@@ -197,14 +197,14 @@ public final class ShellCommands {
 			KeyStroke.getKeyStroke(KeyEvent.VK_I, cmd), a::inspect, "Overview", "Context", "Agent info", "Inspector");
 		c.add("inspect-raw", "Show Context → Raw", "Home → the chat's Context tab", DEVELOPER,
 			KeyStroke.getKeyStroke(KeyEvent.VK_I, cmd | InputEvent.SHIFT_DOWN_MASK), a::inspectRaw, "Raw");
-		c.add("palette", "Command palette", "The search in the status strip", VIEW,
+		c.add("palette", "Command palette", "The search at the top right", VIEW,
 			KeyStroke.getKeyStroke(KeyEvent.VK_K, cmd), a::openPalette, "Search");
 
 		// Developer: all already in Settings → General → Advanced, which stays.
 		c.add("dashboard", "Open dashboard in browser", advanced, DEVELOPER, null, a::openDashboard, "Dashboard");
 		c.add("settings-file", "Open settings file", advanced, DEVELOPER, null, a::openSettingsFile, "config.json");
 		c.add("logs", "Open logs folder", advanced, DEVELOPER, null, a::openLogsFolder, "Logs");
-		c.add("copy-address", "Copy local address", "The This computer chip in the status strip", DEVELOPER, null,
+		c.add("copy-address", "Copy local address", "The This computer chip at the top right", DEVELOPER, null,
 			a::copyLocalAddress, "Address", "URL");
 		c.add("copy-did", "Copy my DID", "Settings → Identity → Advanced", DEVELOPER, null, a::copyMyIdentity);
 
