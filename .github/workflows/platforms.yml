@@ -1,14 +1,15 @@
 name: Platforms
 
-# The heavier checks for a release or a QA build: build and test on every
+# The heavier checks on a release under test: build and test on every
 # platform and architecture, with the process- and store-level integration
 # tests that CI leaves out, the screenshot harness on each, and the shipped
-# dependencies scanned for known vulnerabilities. A version tag runs them, or
-# Run workflow by hand; a push runs only CI. The installers have a workflow
-# of their own on the same triggers.
+# dependencies scanned for known vulnerabilities. A push to qa runs them, or
+# Run workflow by hand; any other push runs only CI. A release tag runs the
+# Installers workflow, which refuses a commit these have not passed on
+# (docs/RELEASE.md).
 on:
   push:
-    tags: ['v*']
+    branches: [qa]
   workflow_dispatch:
 
 permissions:

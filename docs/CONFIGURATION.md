@@ -126,7 +126,7 @@ installers carry the τ character, and without it they show the glyph
 A `v*` tag's run also gathers every installer, the jar as
 `tau-<version>.jar` and one `SHA256SUMS.txt` into a draft GitHub release,
 titled *Tau by Covia* and the version, which a maintainer publishes
-([ARCHITECTURE.md](ARCHITECTURE.md#packaging)). To check a download, run
+([RELEASE.md](RELEASE.md)). To check a download, run
 `shasum -a 256 -c SHA256SUMS.txt --ignore-missing` on macOS or
 `sha256sum -c SHA256SUMS.txt --ignore-missing` on Linux in the folder
 holding both.

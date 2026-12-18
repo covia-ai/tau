@@ -1,0 +1,92 @@
+# Releasing Tau
+
+How a commit on `develop` becomes a published release. What ships is the
+commit that was tested.
+
+- **`develop`** takes direct pushes, checked by one quick Linux job.
+- **`qa`** holds the release under test. A push there runs the heavy checks,
+  and after the first it takes only fixes to that release.
+- **A candidate** (`v1.0.0-rc.1`) is tagged on `qa` and tried by hand.
+- **A release** (`v1.0.0`) is tagged on a candidate's commit.
+- A maintainer decides twice: to tag a candidate, and to publish a release.
+
+## What runs when
+
+| You push | What runs |
+|---|---|
+| `develop`, or any branch | *CI*: the image, docs, release-script and secret checks, the unit tests, and the jar's self-test, on Linux |
+| `qa` | *CI*, and *Platforms*: unit and integration tests on all six platforms, every screen drawn in dark and light, and the dependency scan |
+| a `v*` tag | *Installers*: the tag check, then signed installers for every platform, each installed and self-tested, and a draft release |
+
+*Platforms* and *Installers* can also be run by hand on any branch.
+*Installers* then builds unsigned and drafts nothing.
+
+`packaging/release-check.sh` refuses a tag before anything is built unless its
+commit is on `qa` and both *CI* and *Platforms* passed on it. A release also
+needs a candidate of its version built from the same commit. If a tag was
+pushed too early, re-run the failed jobs once the checks are green.
+
+## The steps
+
+1. **Start the test.** Copy a `develop` commit to `qa`, a fast-forward:
+
+   ```shell
+   git push origin <commit>:refs/heads/qa
+   ```
+
+   If it is refused, the last release's fixes were not merged back (step 6).
+2. **Wait for *CI* and *Platforms*** to pass, and look through the screenshots
+   *Platforms* keeps. A failure is fixed on `qa` and the checks run again.
+3. **Tag a candidate**, counting from 1:
+
+   ```shell
+   git push origin <commit>:refs/tags/v1.0.0-rc.1
+   ```
+
+   The signing jobs wait for a maintainer's approval. The run ends in a draft
+   pre-release holding the installers.
+4. **Try the candidate by hand**, from its installers:
+   - install it fresh, set up, chat, quit, and open it again;
+   - install it over the previous release while that is running, and let it
+     take over: the chats, settings, and connections are all still there;
+   - try what this release changes.
+
+   A candidate installs with the release's own number, so on Windows uninstall
+   one before installing the next
+   ([CONFIGURATION.md](CONFIGURATION.md#installed-copies)). A problem is fixed
+   on `qa`, then steps 2 to 4 again with the next candidate.
+5. **Release.** Tag the candidate's commit, then read the draft and publish it:
+
+   ```shell
+   git push origin <commit>:refs/tags/v1.0.0
+   ```
+
+6. **Afterwards**, merge `qa` into `develop` so no fix is lost, and move
+   `master`, which holds what shipped, to the released commit.
+
+## The tag's run
+
+The tag sets the version and gives the macOS and Windows jobs the signing
+secrets ([CONFIGURATION.md](CONFIGURATION.md#installed-copies)). It fails
+closed: missing credentials, or a signature that does not verify, stop it
+before anything is gathered; any run that isn't on a tag is marked UNSIGNED.
+
+A tag is built on a released Covia. `packaging/covia-record.sh` refuses a
+SNAPSHOT unless the run was started by hand on the tag with
+`allow-snapshot-covia`, and the release notes name the Covia, with its commit
+for a SNAPSHOT. Each run then builds that SNAPSHOT from Covia's `develop` as
+it is at the time, so it can differ from the one tested on `qa` or tried in
+the candidate.
+
+The last job, `packaging/release.sh`, takes every platform's installers and
+checks each against its own checksums (an installer its checksums do not list
+is refused), the tag's version, and its architecture. It adds the jar, writes
+one `SHA256SUMS.txt` and notes from this version's section of `CHANGELOG.md`
+(or Unreleased), and makes a draft GitHub release, a pre-release when the
+version has a suffix. Running it again by hand on a tag redoes that tag's
+draft and removes any file on it that the run did not make, so when the run
+ends the draft holds only what `SHA256SUMS.txt` lists. A file added after the
+run is the publisher's to check. A published release is never changed.
+
+`packaging/release-test.sh`, run by CI, checks these scripts against made-up
+runs, and the workflows' rules for tags, `qa`, and secrets.

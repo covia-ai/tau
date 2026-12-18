@@ -5,7 +5,8 @@
 # that can be checked without a certificate: the Covia a tag may be built on
 # (packaging/covia-record.sh), the signing of native libraries inside the jar
 # with a stand-in codesign (packaging/macos/sign-jar-natives.sh), and the
-# Installers workflow's own rules. CI runs it on every push; it needs bash,
+# Installers workflow's own rules. Last, which tags may be released at all
+# (packaging/release-check.sh). CI runs it on every push; it needs bash, git,
 # a sha256 tool, zip and unzip.
 set -euo pipefail
 
@@ -361,6 +362,75 @@ broken "a Maven build in a signing job" '/name: Build the msi/i\
 broken "a password on a command line" 's/xcrun notarytool "\$@"/xcrun notarytool "$@" --password "$APPLE_APP_PASSWORD"/' 'password is an argument'
 broken "an environment for any ref" "s/&& 'release' || ''/\&\& 'release' || 'release'/" 'environment other than release'
 broken "a tag that goes on unsigned" 's/A release tag is signed/Signing is skipped/' 'does not stop a release tag'
+
+# Which tags may be released: a repository of its own with commits on and off
+# qa, and a stand-in gh that knows which workflows passed on which commit, as
+# lines "workflow commit [tag]" in FAKE_RUNS.
+mkdir -p "$work/checkbin"
+cat > "$work/checkbin/gh" <<'EOF'
+#!/usr/bin/env bash
+[[ "$1 $2" == "run list" && -z "${FAKE_GH_FAILS:-}" ]] || exit 1
+shift 2
+while (( $# > 0 )); do
+	case "$1" in
+		--workflow) workflow="$2" ;;
+		--commit) commit="$2" ;;
+		--branch) branch="$2" ;;
+		--status) [[ "$2" == success ]] || exit 1 ;;
+	esac
+	shift 2
+done
+grep -qE "^$workflow $commit${branch:+ $branch}( |\$)" "$FAKE_RUNS" && echo 1
+exit 0
+EOF
+chmod +x "$work/checkbin/gh"
+release_check="$PWD/packaging/release-check.sh"
+repo="$work/repo"
+g() { git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c tag.gpgsign=false "$@"; }
+git init -q "$repo"
+for c in untested tested candidate; do g commit -q --allow-empty -m "$c"; g tag "at-$c"; done
+g update-ref refs/remotes/origin/qa HEAD
+g commit -q --allow-empty -m "develop moved on"; g tag at-develop
+at() { g rev-parse "at-$1"; }
+runs="$work/runs"
+{
+	echo "ci.yml $(at untested)"
+	for c in tested candidate develop; do echo "ci.yml $(at "$c")"; echo "platforms.yml $(at "$c")"; done
+	echo "installers.yml $(at candidate) v1.0.0-rc.2"
+} > "$runs"
+g tag v1.0.0-rc.1 at-tested
+g tag -a -m "candidate 2" v1.0.0-rc.2 at-candidate
+tag_check() { # where, tag
+	g checkout -q --detach "at-$1" && (cd "$repo" && PATH="$work/checkbin:$PATH" FAKE_RUNS="$runs" "$release_check" "$2")
+}
+expect pass "a candidate tested on qa may be built" tag_check tested v1.0.0-rc.1
+expect pass "a release of a candidate's commit may be built" tag_check candidate v1.0.0
+expect fail "a commit Platforms has not passed on is refused" tag_check untested v1.0.0-rc.1
+expect fail "a commit that is not on qa is refused" tag_check develop v1.0.0-rc.3
+expect fail "a release whose candidate was never built is refused" tag_check tested v1.0.0
+expect fail "another version's candidate does not count" tag_check candidate v1.0.1
+expect fail "a tag that is not a version is refused by the check" tag_check tested v1.0
+export FAKE_GH_FAILS=1
+expect fail "no answer from GitHub is a refusal" tag_check tested v1.0.0-rc.1
+unset FAKE_GH_FAILS
+g update-ref -d refs/remotes/origin/qa
+expect fail "with no qa branch, nothing is released" tag_check tested v1.0.0-rc.1
+
+# And the workflows hold a tag to it: the check comes before the jar, on which
+# every other job waits, and a push to qa runs Platforms.
+tag_gate() { # installers workflow, platforms workflow
+	[[ "$(job_lines "$1" | awk -F'\t' '$1 == "check" { print $2 }')" == *'packaging/release-check.sh "$GITHUB_REF_NAME"'* ]] || { echo "no tag check"; return 1; }
+	[[ "$(job_lines "$1" | awk -F'\t' '$1 == "jar" { print $2 }')" == *'needs: check'* ]] || { echo "the jar does not wait for the tag check"; return 1; }
+	local job
+	for job in macos windows linux; do
+		[[ "$(job_lines "$1" | awk -F'\t' -v j="$job" '$1 == j { print $2 }')" == *'needs: jar'* ]] || { echo "$job does not wait for the jar"; return 1; }
+	done
+	grep -qE '^ +branches: \[qa\]' "$2" || { echo "a push to qa does not run Platforms"; return 1; }
+}
+check "a tag is checked before anything is built" tag_gate .github/workflows/installers.yml .github/workflows/platforms.yml
+sed 's/needs: check/needs: []/' .github/workflows/installers.yml > "$work/ungated.yml"
+ungated_caught() { ! tag_gate "$work/ungated.yml" .github/workflows/platforms.yml > "$work/log"; }
+check "a jar that does not wait for the check is caught" ungated_caught
 
 if (( failures > 0 )); then
 	echo "$failures check(s) failed"
