@@ -140,8 +140,11 @@ class PlanClientTest {
 		try {
 			for (String root : java.util.List.of("/stall", "/long")) {
 				String url = "http://127.0.0.1:" + server.getAddress().getPort() + root;
+				// The long answer ends at the size cap, so no deadline may decide it: the megabyte
+				// usually takes 20 ms, but now and then arrives 300 ms or more late.
+				java.time.Duration within = root.equals("/stall") ? java.time.Duration.ofMillis(300) : java.time.Duration.ofMinutes(1);
 				PlanClient client = new PlanClient(new PlanSettings(true, url, PlanSettings.DEFAULT_SITE, "Plan"),
-					PlanStub.signer(), java.time.Duration.ofMillis(300));
+					PlanStub.signer(), within);
 				Throwable t = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
 					try {
 						client.status("pk_test");
@@ -149,7 +152,7 @@ class PlanClientTest {
 					} catch (Throwable e) {
 						return e;
 					}
-				}).get(5, java.util.concurrent.TimeUnit.SECONDS);
+				}).get(2, java.util.concurrent.TimeUnit.MINUTES);
 				PlanClient.Failure f = assertInstanceOf(PlanClient.Failure.class, t, root);
 				// Late is unreachable, to be tried again; too long is an answer Tau can't read.
 				assertEquals(root.equals("/stall"), f.unreachable(), root);
