@@ -152,13 +152,14 @@ public final class SoakRecorder implements AutoCloseable {
 		Sample s = new Sample(Instant.ofEpochMilli(now), pid, heap.getUsed(), max, ProcessMemory.current(),
 			ManagementFactory.getThreadMXBean().getThreadCount(), storeBytes(home), venue, watch.takeMaxLatency(),
 			cpuMillis());
-		log.sample(s);
+		write(() -> log.sample(s));
 		venueSeen(venue, now);
 		LocalDate today = dayOf(now);
 		if (!today.equals(day)) {
 			LocalDate finished = day;
 			day = today;
-			SoakReport.build(home, Instant.ofEpochMilli(now), SoakReport::alive).writeDay(home, finished);
+			SoakReport report = SoakReport.build(home, Instant.ofEpochMilli(now), SoakReport::alive);
+			write(() -> report.writeDay(home, finished));
 		}
 	}
 
@@ -218,9 +219,21 @@ public final class SoakRecorder implements AutoCloseable {
 		return level.isGreaterOrEqual(Level.ERROR) ? SoakLog.ERROR : null;
 	}
 
-	private synchronized void record(String kind, String detail) {
+	private interface Write {
+		void run() throws IOException;
+	}
+
+	/**
+	 * Writes to the soak's files, one write at a time, and nothing once closed:
+	 * a sample or a watchdog tick can outlast {@link #close}.
+	 */
+	private synchronized void write(Write w) throws IOException {
+		if (!closed) w.run();
+	}
+
+	private void record(String kind, String detail) {
 		try {
-			log.event(new Entry(Instant.ofEpochMilli(clock.getAsLong()), pid, kind, detail));
+			write(() -> log.event(new Entry(Instant.ofEpochMilli(clock.getAsLong()), pid, kind, detail)));
 		} catch (IOException e) {
 			System.err.println("Tau: soak event not recorded (" + kind + "): " + e);
 		}
@@ -239,7 +252,7 @@ public final class SoakRecorder implements AutoCloseable {
 				sb.append('\n');
 			});
 		try {
-			Files.writeString(log.folder().resolve(name), sb, StandardCharsets.UTF_8);
+			write(() -> Files.writeString(log.folder().resolve(name), sb, StandardCharsets.UTF_8));
 		} catch (IOException e) {
 			return "(not written: " + e.getMessage() + ")";
 		}
@@ -325,14 +338,14 @@ public final class SoakRecorder implements AutoCloseable {
 		return Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate();
 	}
 
-	/** Writes the stop line, once. The process is exiting by its own choice. */
+	/** Writes the stop line, once, and nothing after it. The process is exiting by its own choice. */
 	@Override
 	public synchronized void close() {
 		if (closed) return;
-		closed = true;
 		if (tap != null) tap.uninstall();
 		if (threads != null) threads.shutdownNow();
 		record(SoakLog.STOP, "");
+		closed = true;
 	}
 
 	/** The recorder's ear on the log: every event reaches {@link #note}. */

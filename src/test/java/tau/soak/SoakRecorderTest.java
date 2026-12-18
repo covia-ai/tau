@@ -122,6 +122,20 @@ class SoakRecorderTest {
 		assertEquals(SoakLog.STOP, SoakLog.open(home).events().getLast().kind());
 	}
 
+	/** The app exits while a sample waits for the venue's answer, which then comes. */
+	@Test
+	void nothingIsWrittenAfterTheStopLine() throws IOException {
+		SoakRecorder[] r = new SoakRecorder[1];
+		r[0] = SoakRecorder.open(home, 0, clock::get, task -> { }, () -> {
+			r[0].close();
+			return SoakLog.UP;
+		});
+		r[0].sample();
+		r[0].note(Level.ERROR, "tau.Example", "Something broke");
+		assertEquals(List.of(), SoakLog.open(home).samples());
+		assertEquals(SoakLog.STOP, SoakLog.open(home).events().getLast().kind());
+	}
+
 	@Test
 	void aSampleCountsTheCpuUsedAndWhyTheVenueWasSilent() throws IOException {
 		try (SoakRecorder r = recorder()) {
