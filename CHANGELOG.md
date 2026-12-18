@@ -26,6 +26,7 @@ the design; the docs say how things are, this file says what changed. Add to
 - An approval card names exactly what a call would change, whatever other fields the call carries, and Tau's change check answers only for the agent or person making the call (SKILLS.md).
 - A room post made with an access token reaches the owner's agent as made through that token, by name, not as written by the owner (ROOMS.md).
 - *Left this computer* lists the WebSockets an agent opens and what it sends on them. The standard assistant has no grant to use one (PRIVACY-ON-YOUR-MACHINE.md).
+- The chat captions a message as spoken here, or as an answer from your Inbox, only when the venue's own record says it was sent here directly (CONFIGURATION.md).
 - Details and logs mask three more kinds of key: Mistral keys, Discord bot tokens, and signed logins.
 - Moving an install from before the rename, from `~/.brightside` to `~/.tau`, is written down with a copy to go back to and how to undo it (CONFIGURATION.md).
 
