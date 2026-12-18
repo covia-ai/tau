@@ -1279,6 +1279,7 @@ public final class MainWindow extends JFrame {
 		agentList.setAgents(List.of(), null, null);
 		currentAgentId = null;
 		clearInbox();
+		settingsScreen.model().clearSensitive();
 		settingsScreen.profile().clearSensitive();
 		settingsScreen.integrations().clearSensitive();
 		settingsScreen.schedule().clear();
@@ -1430,6 +1431,12 @@ public final class MainWindow extends JFrame {
 			split.setDividerLocation(0);
 		}
 		split.revalidate();
+	}
+
+	/** The app acts as somebody else now: what was typed but not saved goes, and every settings page is read again. */
+	public void principalChanged() {
+		settingsScreen.model().clearSensitive();
+		refreshSettings();
 	}
 
 	/** Re-read every settings page from the app's state — on entering Settings, and after the acting principal changes. */

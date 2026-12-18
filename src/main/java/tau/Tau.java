@@ -3004,7 +3004,7 @@ public final class Tau {
 						: "Back to acting as " + id.name() + ".");
 					// The switch is made from Settings → Identity, which is still on
 					// screen: show the identity the app now acts as.
-					window.refreshSettings();
+					window.principalChanged();
 				}
 			}
 			window.bindSessions(v, did, session, sessionList);

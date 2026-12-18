@@ -38,6 +38,7 @@ class ProblemWayOutTest {
 	void aFailureSettingsCannotFixHasNoButton() {
 		assertNull(wayOut("Model provider mistral did not answer in time for model mistral-medium-latest; retry later"));
 		assertNull(wayOut("Could not reach model provider mistral for model mistral-medium-latest, or the connection failed"));
+		assertNull(wayOut("Tool call failed: HTTP 401 Unauthorized"), "a tool's key is not the model's");
 		assertNull(wayOut("zzz"));
 	}
 }

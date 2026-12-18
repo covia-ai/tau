@@ -118,6 +118,17 @@ class ModelPanelKeyTest {
 	}
 
 	@Test
+	void aChangeOfUserForgetsTheKeyAndWithdrawsTheButton() throws Exception {
+		passTest();
+		EventThread.get(() -> {
+			page.clearSensitive();
+			assertEquals(0, page.keyField().getPassword().length);
+			assertFalse(named(KeyTest.NEXT).isVisible());
+			return null;
+		});
+	}
+
+	@Test
 	void aKeyThatCannotBeStoredKeepsThePageOpen() throws Exception {
 		handler.stores = false;
 		passTest();
@@ -154,7 +165,8 @@ class ModelPanelKeyTest {
 		page.keyField().setText(KEY);
 		page.refresh(own);
 		assertEquals(KEY.length(), page.keyField().getPassword().length);
-		page.keyField().setText("");
+		page.clearSensitive();
+		assertEquals(0, page.keyField().getPassword().length, "a change of user does not");
 		page.refresh(Providers.ECHO_OPERATION);
 		assertEquals(Providers.ECHO, page.ownModels().selectedProvider().id(), "with nothing unsaved it follows the choice in force");
 	}

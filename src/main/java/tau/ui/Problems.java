@@ -217,6 +217,11 @@ public final class Problems {
 			return new Problem(Kind.MODEL_TOO_SLOW, "The model took too long to answer, so " + tau.Tau.APP_NAME
 				+ " stopped waiting.", "Try again, or ask for a shorter reply.", where, details, null, null);
 		}
+		// A tool's own failure, before the key patterns: its 401 is not the model key's.
+		if (TOOL.matcher(e).find()) {
+			return new Problem(Kind.TOOL_FAILED, "A tool the assistant used failed.",
+				"Ask it to try another way, or check that tool's settings.", where, details, null, null);
+		}
 		if (NO_KEY.matcher(e).find()) {
 			String tryThis = "Add one in Settings → Models.";
 			String envKey = env.apply("ANTHROPIC_API_KEY");
@@ -240,10 +245,6 @@ public final class Problems {
 		if (PROVIDER_ERROR.matcher(e).find()) {
 			return new Problem(Kind.PROVIDER_DOWN, "The model provider had a problem on its side.",
 				"Try again in a few minutes.", where, details, null, null);
-		}
-		if (TOOL.matcher(e).find()) {
-			return new Problem(Kind.TOOL_FAILED, "A tool the assistant used failed.",
-				"Ask it to try another way, or check that tool's settings.", where, details, null, null);
 		}
 		if (UNREACHABLE.matcher(e).find() || type.contains("unknownhost") || type.contains("connect")
 			|| type.contains("timeout")) {

@@ -301,6 +301,11 @@ public final class ModelPanel extends SettingsPage {
 		if (!modelChanged() && !keyTyped()) preselect(modelOp);
 	}
 
+	/** Forgets a typed key and anything else not saved: whoever uses the form next did not enter it. */
+	public void clearSensitive() {
+		preselect(Providers.modelOp(baselineProvider, baselineModel));
+	}
+
 	/** Preselect the provider/model for {@code modelOp} and re-baseline (Save disabled). */
 	public void preselect(String modelOp) {
 		syncing = true;
@@ -320,6 +325,7 @@ public final class ModelPanel extends SettingsPage {
 		baselineModel = currentModelId();
 		clearNote();
 		syncing = false;
+		keyTest.reset();
 		updateDirty();
 	}
 
@@ -391,7 +397,7 @@ public final class ModelPanel extends SettingsPage {
 		return switch (ask.applyAsInt(title, text)) {
 			case 0 -> onSave();
 			case 1 -> {
-				preselect(Providers.modelOp(baselineProvider, baselineModel));
+				clearSensitive();
 				yield true;
 			}
 			default -> true;
