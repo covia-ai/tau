@@ -179,15 +179,17 @@ good the brief: it goes to the owner (*Questions* below), its slice is
   message says what changed and names the issue (`Fixes #N`).
 - Every night ends with the slice merged or reverted. Nothing half-built is
   left for the next run, which starts knowing only what the plan, the docs and
-  the commits say.
+  the commits say. One exception: a finished slice that only the owner's
+  uncommitted work keeps out of `develop` (step 6).
 
 ### Review
 
 Whoever built it does not review it. Once the tests pass and the slice is
 committed:
 
-1. Read the diff yourself for anything private: no secrets, no personal data,
-   nothing unrelated.
+1. Read the diff, the brief and the commit messages for anything private: no
+   secrets, no personal data, nothing unrelated. Changed source files go with
+   them; the script screens all of it for keys and tokens, and only for those.
 2. `$S/review.sh <brief file> <the commit before the slice>` has Codex review
    the brief and the diff, from text alone. Exit 3 means Codex could not: give
    a fresh subagent the brief and the diff, told to find what is wrong and
@@ -280,7 +282,10 @@ earlier one tested, had reviewed and relaunched; nothing unrelated, no stray or 
 files, no secrets, and the tests passed on this tip. Anything else: leave develop alone and report.
 
 `$M` on `develop`: `git -C "$M" merge --ff-only improve`; if the owner's
-uncommitted work blocks it, leave it and report. `$M` on another branch:
+uncommitted work blocks it, leave his work alone: the slice stays committed on
+`improve` and running in Tau, its plan status is `done` with "not merged" in
+the note, the report says so, and the next run merges it before anything else.
+`$M` on another branch:
 `git -C "$W" fetch . improve:develop`, which moves develop only by fast
 forward and leaves the owner's checkout alone; say in the report that it
 moved. Never push.

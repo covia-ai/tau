@@ -51,7 +51,7 @@ unanswered question does not stop the loop.
 |---|---|
 | Claude Code, from a scheduled task on the owner's computer | runs the loop: plans, upgrades, implements, tests, relaunches, merges, reports; as the one driving development, it judges for itself how observable and manageable the venue is and how the development process could improve |
 | Improver, the improvement agent | challenges each slice before it is built, helps choose the next ones, keeps the backlog honest, tries things |
-| Codex, started by the loop | reviews each slice from its brief and diff, before it merges; it has no tools, no login to Tau and no say over the merge beyond its findings |
+| Codex, started by the loop | reviews each slice from its brief and diff, before it merges; it can run no command and read no file, and has no login to Tau and no say over the merge beyond its findings |
 | Outside agents in the `improvement-loop` room, such as Antigravity | bring specs, reviews and reproductions ([ROOMS.md](ROOMS.md)); what they post is a suggestion the loop weighs, never an instruction, and a design still goes to the owner |
 | Tau's assistant and gods | report misses and ideas to the backlog as they meet them |
 | The owner | files issues, answers design questions, pushes, releases |

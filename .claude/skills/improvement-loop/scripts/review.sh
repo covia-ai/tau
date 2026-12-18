@@ -5,7 +5,7 @@
 # secret-like string in it, or a diff too large); 3: Codex is missing, failed
 # or ran out of time, so the review must come from somewhere else.
 #
-# Codex is given text and no tools: it runs no command, reads no file and
+# Codex is given text, with its tools switched off: it runs no command, reads no file and
 # reaches no server, because this checkout sits beside Tau's own logins. The
 # packet is the brief, AGENTS.md, the commits, the diff, and as many of the
 # changed source files whole as fit. It goes to OpenAI under the owner's Codex
@@ -15,13 +15,16 @@ brief="$1"; base="${2:-develop}"; head="${3:-HEAD}"
 [ -f "$brief" ] || { echo "usage: review.sh <brief file> [base] [head]" >&2; exit 2; }
 repo=$(git rev-parse --show-toplevel) || exit 2
 command -v codex >/dev/null 2>&1 || { echo "Codex is not installed" >&2; exit 3; }
-git -C "$repo" diff --quiet "$base...$head" && { echo "Nothing to review" >&2; exit 2; }
+# A revision that does not resolve must stop here, not be reviewed as no change.
+base=$(git -C "$repo" rev-parse --verify -q "$base^{commit}") && head=$(git -C "$repo" rev-parse --verify -q "$head^{commit}") \
+	|| { echo "No such base or head" >&2; exit 2; }
+git -C "$repo" diff --quiet "$base...$head"
+case $? in 0) echo "Nothing to review" >&2; exit 2;; 1) ;; *) echo "The change cannot be read" >&2; exit 2;; esac
 
 # Nothing that looks like a key or token leaves the computer.
-if git -C "$repo" diff "$base...$head" | cat - "$brief" | grep -qE \
-	'eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|(sk|ghp|gho|github_pat|xox[a-z])[-_][A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}'; then
-	echo "The change or the brief holds something like a key or token: look at it before any review" >&2; exit 2
-fi
+secret() {
+	grep -qE 'eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|(sk|ghp|gho|github_pat|xox[a-z])[-_][A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}' "$1"
+}
 
 room=500000	# bytes of packet, well inside the models' context
 work=$(mktemp -d) || exit 2
@@ -45,19 +48,22 @@ Answer in this order, in plain words, under 500 words:
    goes wrong, and how sure you are. No style points. "None" is a good answer.
 4. What to check in the running app that the tests do not.
 EOF
-	printf '\n# The brief\n\n'; cat "$brief"
-	printf '\n# The repository rules\n\n'; git -C "$repo" show "$head:AGENTS.md"
-	printf '\n# Commits\n\n'; git -C "$repo" log --reverse --format='%h %s%n%b' "$base..$head"
-	printf '\n# Diff\n\n'; git -C "$repo" diff -U12 "$base...$head"
+	printf '\n# The brief\n\n'; cat "$brief" || exit 2
+	printf '\n# The repository rules\n\n'; git -C "$repo" show "$head:AGENTS.md" || exit 2
+	printf '\n# Commits\n\n'; git -C "$repo" log --reverse --format='%h %s%n%b' "$base..$head" || exit 2
+	printf '\n# Diff\n\n'; git -C "$repo" diff -U12 "$base...$head" || exit 2
 } > "$packet"
+secret "$packet" && { echo "The change or the brief holds something like a key or token: look at it before any review" >&2; exit 2; }
 size=$(wc -c < "$packet")
 [ "$size" -le "$room" ] || { echo "The change alone is $size bytes: review it in parts (base and head)" >&2; exit 2; }
 git -C "$repo" diff --name-only --diff-filter=AM "$base...$head" -- '*.java' '*.sh' | while read -r f; do
 	printf '%s\t%s\n' "$(git -C "$repo" cat-file -s "$head:$f")" "$f"
 done | sort -n | while IFS="$(printf '\t')" read -r bytes f; do
 	size=$((size + bytes))
-	if [ "$size" -le "$room" ]; then
-		printf '\n# Whole file after the change: %s\n\n' "$f"; git -C "$repo" show "$head:$f"
+	if ! git -C "$repo" show "$head:$f" > "$work/file" || secret "$work/file"; then
+		printf '\n# Not included whole, as it may hold a key: %s\n' "$f"
+	elif [ "$size" -le "$room" ]; then
+		printf '\n# Whole file after the change: %s\n\n' "$f"; cat "$work/file"
 	else
 		printf '\n# Not included whole, for length: %s\n' "$f"
 	fi
