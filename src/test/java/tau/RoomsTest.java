@@ -174,9 +174,18 @@ class RoomsTest {
 		AString venue = engine().getDIDString();
 		assertEquals(venue, RT.getIn(told.get(1), "caller"), "the venue tells the subscriber, not the poster");
 		assertEquals(venue, RT.getIn(told.get(2), "caller"), "even of a post through the owner's own token");
-		String routes = String.valueOf(shared.venue().agentRecord(owner.toString(), "watcher"));
-		assertTrue(routes.contains(String.valueOf(Maps.of("name", "grok"))), "the route names the token: " + routes);
-		assertFalse(routes.contains("posted by \" " + Maps.of("who", owner)), "and never says the owner posted it: " + routes);
+		// History leaves the route out, so it is read from the turn as the venue keeps it.
+		convex.core.data.AMap<?, ?> sessions = (convex.core.data.AMap<?, ?>) RT.getIn(
+			shared.venue().agentRecord(owner.toString(), "watcher"), "sessions");
+		assertEquals(1, sessions.count(), "the one session the room tells");
+		convex.core.data.AVector<ACell> frames = RT.ensureVector(RT.getIn((ACell) sessions.entryAt(0).getValue(), "frames"));
+		ACell turn = StreamSupport.stream(covia.adapter.agent.GoalTreeContext.archivedConversation(
+				RT.ensureMap(frames.get(0))).spliterator(), false)
+			.filter(t -> "a post through the owner's token".equals(String.valueOf(RT.getIn(t, "content")))
+				&& "user".equals(String.valueOf(RT.getIn(t, "role")))).findFirst().orElseThrow();
+		String route = String.valueOf(RT.getIn(turn, "route"));
+		assertTrue(route.contains(String.valueOf(Maps.of("name", "grok"))), "the route names the token: " + route);
+		assertFalse(route.contains("posted by"), "and never says the owner posted it: " + route);
 
 		RequestContext creator = token(owner, "creator", new Tokens.Scope(Vectors.of(Strings.create("v/ops/room/create")),
 			Vectors.of(Capability.create(Strings.create("x/room"), RoomAdapter.ROOM_CREATE))));

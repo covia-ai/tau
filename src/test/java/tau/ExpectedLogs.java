@@ -21,6 +21,17 @@ public final class ExpectedLogs extends Filter<ILoggingEvent> {
 		return expect(source.getName(), Level.WARN, messagePrefix);
 	}
 
+	/**
+	 * The logger {@code name} as Logback's own, to read or set what it logs.
+	 * While one thread starts SLF4J, under its class's lock, any other that
+	 * asks is handed a placeholder; asking under that lock waits for the start.
+	 */
+	public static ch.qos.logback.classic.Logger logger(String name) {
+		synchronized (org.slf4j.LoggerFactory.class) {
+			return (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(name);
+		}
+	}
+
 	/** Includes worker threads; keep the scope open until the operation has finished. */
 	public static Scope expect(String logger, Level level, String messagePrefix) {
 		Predicate<ILoggingEvent> match = event -> logger.equals(event.getLoggerName())

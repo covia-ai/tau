@@ -28,7 +28,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -551,7 +550,7 @@ class SignInFlowTest {
 	@Test
 	void noTokenCodeOrSecretIsEverLogged() throws Exception {
 		// Every level of this package's loggers, kept off the console while the test runs.
-		Logger root = (Logger) LoggerFactory.getLogger("tau.connections.signin");
+		Logger root = tau.ExpectedLogs.logger("tau.connections.signin");
 		ListAppender<ILoggingEvent> seen = new ListAppender<>();
 		seen.start();
 		root.addAppender(seen);
