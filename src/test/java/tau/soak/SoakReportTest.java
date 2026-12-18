@@ -323,8 +323,9 @@ class SoakReportTest {
 		assertEquals(SoakReport.USAGE, SoakReport.run(new String[] { "--soak-report" }, o, e));
 		Path empty = Files.createDirectory(home.resolve("empty"));
 		assertEquals(SoakReport.NOTHING, SoakReport.run(new String[] { "--soak-report", empty.toString() }, o, e));
-		quietRun(ProcessHandle.current().pid(), START, Duration.ofDays(1));
-		assertEquals(SoakReport.INCOMPLETE_EXIT, SoakReport.run(new String[] { "--soak-report", home.toString() }, o, e));
+		Instant last = quietRun(ProcessHandle.current().pid(), START, Duration.ofDays(1));
+		assertEquals(SoakReport.INCOMPLETE_EXIT,
+			SoakReport.run(new String[] { "--soak-report", home.toString() }, last.plusSeconds(30), o, e));
 		assertTrue(Files.exists(home.resolve(SoakLog.FOLDER).resolve(SoakReport.REPORT)));
 	}
 }

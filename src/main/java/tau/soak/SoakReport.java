@@ -427,6 +427,11 @@ public final class SoakReport {
 
 	/** Entry point from {@code Main}: {@code --soak-report <data folder>}. Returns the exit code. */
 	public static int run(String[] args, PrintStream out, PrintStream err) {
+		return run(args, Instant.now(), out, err);
+	}
+
+	/** The command, judging the soak as of {@code now}. */
+	static int run(String[] args, Instant now, PrintStream out, PrintStream err) {
 		Path folder = null;
 		for (int i = 0; i < args.length; i++) {
 			if (args[i].equals(OPTION) && i + 1 < args.length && !args[i + 1].startsWith("--")) folder = Path.of(args[i + 1]);
@@ -441,7 +446,7 @@ public final class SoakReport {
 			err.println("No soak is recorded in " + home.resolve(SoakLog.FOLDER) + ". Set \"soak\": true in its config.json and run Tau.");
 			return NOTHING;
 		}
-		SoakReport r = build(home, Instant.now(), SoakReport::alive);
+		SoakReport r = build(home, now, SoakReport::alive);
 		String text = r.text();
 		try {
 			r.write(home);
