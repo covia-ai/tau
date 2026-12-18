@@ -10,6 +10,10 @@ the design; the docs say how things are, this file says what changed. Add to
 
 - The general assistant starts with seven [skill families](docs/SKILL_DISCOVERY.md), alongside the owner's personal skills. It can specialise in delegating work, recovering remote jobs, sharing versioned data, treasury decisions, privacy and messaging as a chat develops. Tau uses the installed Covia skills and distinguishes Discord and Telegram bots from connected accounts ([SKILLS.md](docs/SKILLS.md)).
 
+### Releases
+
+- The release pipeline fails closed: a `v*` tag whose signing secrets are missing, or whose signatures do not verify, stops and drafts no release, and other runs are marked UNSIGNED. The jar is built once in a job with no secrets, and the signing jobs only package and sign it. Passwords reach the signing tools on standard input or through the certificate store, never as arguments. The native libraries inside `tau.jar` and the dmg are signed on macOS. A tag refuses a SNAPSHOT Covia unless started by hand with `allow-snapshot-covia`, and the release notes name the Covia it was built on (ARCHITECTURE.md, CONFIGURATION.md).
+
 ### Stability
 
 - The vault survives a crash while saving: `identity.enc`, `vault.salt`, and `keys.enc` are written to a temporary file, flushed, and renamed into place, so the previous copy stays whole until the new one is, and the next start tidies anything an interrupted save left (SECURITY.md).
