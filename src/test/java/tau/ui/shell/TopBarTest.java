@@ -10,6 +10,7 @@ import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.List;
 
+import javax.swing.AbstractButton;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -17,10 +18,11 @@ import javax.swing.SwingUtilities;
 
 import org.junit.jupiter.api.Test;
 
+import tau.ui.ChangesLook;
+import tau.ui.LAF;
 import tau.ui.OnEventThread;
-import tau.ui.ReadsLook;
-import tau.ui.components.BackButton;
 import tau.ui.components.Breadcrumbs;
+import tau.ui.components.HistoryButton;
 import tau.ui.components.ScreenBar;
 import tau.ui.nav.NavPage;
 import tau.ui.nav.NavPoint;
@@ -30,11 +32,16 @@ import tau.ui.nav.Navigator;
  * Where things stand on the window's one top line and on a screen's own bar:
  * each keeps to its edge, whatever the width and however deep the place.
  */
-@ReadsLook
+@ChangesLook
 @OnEventThread
 class TopBarTest {
 
 	private static final int HEIGHT = 44;
+	private static final NavPoint HOME = NavPoint.of(NavPoint.HOME);
+
+	{
+		LAF.init(LAF.TAU_DARK, null, null, false, null); // Tau's own sizes and fonts, before anything is built
+	}
 
 	private final List<Component> menuFrom = new ArrayList<>();
 	private final TopBar bar = new TopBar(new TopBar.Host() {
@@ -44,34 +51,56 @@ class TopBarTest {
 		@Override public void openPalette() { }
 	});
 	private final JPanel window = new JPanel(new BorderLayout());
-	private final Navigator nav = new Navigator(new Deep());
+	private final Navigator nav = new Navigator(new Deep(NavPoint.HOME));
 
 	TopBarTest() {
 		nav.install(window);
 		window.add(bar, BorderLayout.NORTH);
-		for (Component c : all(bar)) if (c instanceof Breadcrumbs || c instanceof BackButton) c.addNotify();
+		for (Component c : all(bar)) if (c instanceof Breadcrumbs || c instanceof HistoryButton) c.addNotify();
 		bar.setActing("Ada", false);
 		bar.setWaiting(3);
 		bar.setSearchKey("Ctrl+K");
 	}
 
 	@Test
-	void theBreadcrumbsStartWhereTheContentDoesAndReadFromTheLeft() {
-		for (int sidebar : new int[] { ShellLayout.RAIL, ShellLayout.RAIL_ICONS }) {
-			for (int width : new int[] { 800, 1200, 2400 }) {
-				layOut(sidebar, width);
-				Rectangle back = at(one(BackButton.class)), crumbs = at(one(Breadcrumbs.class));
-				assertTrue(back.x >= sidebar && back.x < sidebar + 16, "Back stands over the content's edge: " + back);
-				assertTrue(crumbs.x >= back.x + back.width && crumbs.x < back.x + back.width + 16, "the breadcrumbs follow it: " + crumbs);
-				assertEquals(0, one(Breadcrumbs.class).getComponent(0).getX(), "and start at their own left edge at " + width);
+	void theBreadcrumbsAreOnePathFromTheLeftInOneFont() {
+		nav.go(NavPoint.of("jobs").to("a job"));
+		for (int width : new int[] { 800, 1200, 2400 }) {
+			layOut(width);
+			Component[] parts = one(Breadcrumbs.class).getComponents();
+			assertTrue(at(parts[0]).x < 16, "the root is at the left edge at " + width);
+			for (int i = 1; i < parts.length; i++) {
+				int gap = parts[i].getX() - (parts[i - 1].getX() + parts[i - 1].getWidth());
+				assertTrue(gap >= -1 && gap < 8, "each follows the one before at " + width + ": " + gap);
 			}
+			Component jobs = parts[2], job = parts[4];
+			assertEquals(jobs.getFont(), job.getFont(), "a level and the open page look alike");
+			assertEquals(baseline(jobs), baseline(job), 1, "and stand on one line");
 		}
+	}
+
+	@Test
+	void homeIsTheRootAloneAndTheRootLeadsThere() {
+		nav.go(HOME);
+		assertEquals(1, one(Breadcrumbs.class).getComponentCount());
+		nav.go(NavPoint.of("jobs"));
+		((AbstractButton) one(Breadcrumbs.class).getComponent(0)).doClick(0);
+		assertEquals(HOME, nav.current());
+	}
+
+	@Test
+	void backAndForwardStandTogetherApartFromThePath() {
+		layOut(1200);
+		List<Component> history = all(bar).stream().filter(HistoryButton.class::isInstance).toList();
+		Rectangle back = at(history.get(0)), forward = at(history.get(1)), crumbs = at(one(Breadcrumbs.class));
+		assertTrue(back.x >= crumbs.x + crumbs.width && crumbs.width > 400, "past all the room the path has: " + back);
+		assertTrue(forward.x >= back.x + back.width && forward.x < back.x + back.width + 8, "side by side: " + forward);
 	}
 
 	@Test
 	void theIdentityMenuIsInTheCornerAtEveryWidth() {
 		for (int width : new int[] { 800, 1200, 2400 }) {
-			layOut(ShellLayout.RAIL, width);
+			layOut(width);
 			JButton who = identity();
 			Rectangle r = at(who);
 			assertTrue(r.x + r.width <= width && r.x + r.width > width - 16, "in the corner: " + r);
@@ -86,10 +115,10 @@ class TopBarTest {
 		nav.go(NavPoint.of("a place with a rather long name").to("a folder with a rather long name")
 			.to("another folder with a rather long name").to("one more folder with a rather long name")
 			.to("the folder with the longest name of any of them here"));
-		assertEquals(9, one(Breadcrumbs.class).getComponentCount(),
-			"two levels, the ellipsis and the one it is in, each with its chevron, then the page");
+		assertEquals(11, one(Breadcrumbs.class).getComponentCount(),
+			"the root, two levels, the ellipsis and the one it is in, and the page, a chevron before each but the root");
 		for (int width : new int[] { 800, 1200 }) {
-			layOut(ShellLayout.RAIL_ICONS, width);
+			layOut(width);
 			int from = at(one(Breadcrumbs.class)).x;
 			Rectangle crumbs = at(one(Breadcrumbs.class));
 			for (Component c : one(Breadcrumbs.class).getComponents()) {
@@ -101,6 +130,16 @@ class TopBarTest {
 				assertTrue(c.getX() + c.getWidth() <= width, "or pushed off the line");
 			}
 		}
+	}
+
+	@Test
+	void theOpenPagesNameIsCutShortBeforeTheLevelsAboveIt() {
+		nav.go(NavPoint.of("Jobs").to("a job whose title goes on and on ".repeat(12)));
+		layOut(1200);
+		Component jobs = one(Breadcrumbs.class).getComponent(2), title = one(Breadcrumbs.class).getComponent(4);
+		assertEquals(jobs.getPreferredSize().width, jobs.getWidth());
+		assertTrue(title.getWidth() < title.getPreferredSize().width);
+		assertEquals(one(Breadcrumbs.class).getWidth(), title.getX() + title.getWidth(), 1, "the title takes all the room there is");
 	}
 
 	@Test
@@ -120,8 +159,41 @@ class TopBarTest {
 		assertTrue(action.getX() + action.getWidth() > 1600 - 32, "the action is at the right");
 	}
 
-	private void layOut(int sidebar, int width) {
-		bar.fit(sidebar, width);
+	@Test
+	void aNameWithRoomIsNeverCutShortOnAScaledScreen() {
+		List<String> cut = new ArrayList<>();
+		for (String page : List.of("jobs", "Jobs", "Rooms", "Inbox", "Settings", "Files", "Vault", "Record", "Skills", "Peers")) {
+			nav.go(NavPoint.of("Jobs").to(page));
+			layOut(1200);
+			for (Component c : one(Breadcrumbs.class).getComponents()) {
+				for (double scale : new double[] { 1, 1.25, 1.5, 1.75, 2 }) {
+					String shown = drawn((javax.swing.JComponent) c, scale);
+					if (shown.endsWith("...")) cut.add(page + " at " + scale + ": " + shown);
+				}
+			}
+		}
+		assertEquals(List.of(), cut);
+	}
+
+	/** The text {@code c} would draw on a screen scaled by {@code scale}, cut short as Swing cuts it. */
+	private static String drawn(javax.swing.JComponent c, double scale) {
+		String text = (c instanceof JLabel l) ? l.getText() : (c instanceof AbstractButton b) ? b.getText() : null;
+		if (text == null || text.isEmpty()) return "";
+		java.awt.Graphics2D g = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB).createGraphics();
+		try {
+			g.scale(scale, scale);
+			java.awt.Insets in = c.getInsets();
+			Rectangle view = new Rectangle(in.left, in.top, c.getWidth() - in.left - in.right, c.getHeight() - in.top - in.bottom);
+			return SwingUtilities.layoutCompoundLabel(c, g.getFontMetrics(c.getFont()), text, null, javax.swing.SwingConstants.CENTER,
+				javax.swing.SwingConstants.LEADING, javax.swing.SwingConstants.CENTER, javax.swing.SwingConstants.TRAILING, view,
+				new Rectangle(), new Rectangle(), 0);
+		} finally {
+			g.dispose();
+		}
+	}
+
+	private void layOut(int width) {
+		bar.fit(width);
 		window.setSize(width, HEIGHT);
 		bar.setBounds(0, 0, width, HEIGHT);
 		bar.doLayout();
@@ -130,6 +202,10 @@ class TopBarTest {
 
 	private JButton identity() {
 		return (JButton) bar.getComponent(bar.getComponentCount() - 1);
+	}
+
+	private int baseline(Component c) {
+		return at(c).y + c.getBaseline(c.getWidth(), c.getHeight());
 	}
 
 	private Rectangle at(Component c) {
@@ -151,12 +227,18 @@ class TopBarTest {
 
 	/** Places inside places, each shown by its step. */
 	private static final class Deep implements NavPage {
+		private final String closed;
 		private String at;
 		private Deep inside;
 
-		@Override public String at() { return at == null ? "home" : at; }
+		/** Pages that show {@code closed} until one is opened: home in the window, nothing inside a place. */
+		Deep(String closed) {
+			this.closed = closed;
+		}
+
+		@Override public String at() { return at == null ? closed : at; }
 		@Override public void open(String step) {
-			if (step != null && !step.equals(at)) inside = new Deep();
+			if (step != null && !step.equals(at)) inside = new Deep(null);
 			at = step;
 		}
 		@Override public String name(String step) { return step; }

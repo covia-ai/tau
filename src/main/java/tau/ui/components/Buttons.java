@@ -171,7 +171,7 @@ public final class Buttons {
 
 	/**
 	 * Quiet text in the accent that shows or moves within what is already on
-	 * screen: Show more, Show earlier posts, a breadcrumb. Neither an action
+	 * screen: Show more, Show earlier posts. Neither an action
 	 * nor a way out of the app, so neither outlined nor underlined.
 	 */
 	public static PressButton quiet(String text, Runnable action) {

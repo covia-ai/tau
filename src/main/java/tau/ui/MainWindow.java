@@ -2044,12 +2044,12 @@ public final class MainWindow extends JFrame {
 		ShellLayout.Plan plan = ShellLayout.plan(width, sidebarWidth, agents && chatsListOpen, inspecting || inboxBeside,
 			railCollapsedByChoice);
 		if (!railShell) {
-			topBar.fit(0, width);
+			topBar.fit(width);
 			views.setInspectorDocked(false);
 			return;
 		}
 		rail.setCollapsed(plan.railCollapsed());
-		topBar.fit(rail.getPreferredSize().width, width);
+		topBar.fit(width);
 		views.setInspectorDocked(inspecting && plan.side() == ShellLayout.Mode.DOCKED);
 		boolean dockInbox = inboxBeside && plan.side() == ShellLayout.Mode.DOCKED;
 		if (railContent != null && dockInbox != (inboxPanel.getParent() == railContent)) {

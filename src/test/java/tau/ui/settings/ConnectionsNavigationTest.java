@@ -18,8 +18,8 @@ import org.junit.jupiter.api.Test;
 
 import tau.ui.OnEventThread;
 import tau.ui.ReadsLook;
-import tau.ui.components.BackButton;
 import tau.ui.components.Breadcrumbs;
+import tau.ui.components.HistoryButton;
 import tau.ui.components.PressButton;
 import tau.ui.nav.NavPage;
 import tau.ui.nav.NavPoint;
@@ -39,7 +39,7 @@ class ConnectionsNavigationTest {
 		DISCORD = CONNECTIONS.to(IntegrationsPanel.DISCORD), GOOGLE = SERVERS.to("google");
 
 	private final IntegrationsPanel connections = new IntegrationsPanel(null, ConnectionsMcpPanel.Host.NONE, null, null, null);
-	private final BackButton back = new BackButton();
+	private final HistoryButton back = HistoryButton.back(), forward = HistoryButton.forward();
 	private final Breadcrumbs crumbs = new Breadcrumbs();
 	private final Navigator nav = new Navigator(new NavPage() {
 		@Override public String at() { return "connections"; }
@@ -52,10 +52,12 @@ class ConnectionsNavigationTest {
 	ConnectionsNavigationTest() {
 		JPanel window = new JPanel(new BorderLayout());
 		window.add(back, BorderLayout.WEST);
+		window.add(forward, BorderLayout.EAST);
 		window.add(crumbs, BorderLayout.NORTH);
 		window.add(connections, BorderLayout.CENTER);
 		nav.install(window);
 		back.addNotify();
+		forward.addNotify();
 		crumbs.addNotify();
 	}
 
@@ -112,11 +114,14 @@ class ConnectionsNavigationTest {
 		nav.go(GOOGLE);
 		assertTrue(back.isEnabled());
 		List<PressButton> above = find(crumbs, PressButton.class);
-		assertEquals(2, above.size(), "Connections and MCP servers, above the page itself");
-		above.get(1).doClick();
+		assertEquals(3, above.size(), "the root, Connections and MCP servers, above the page itself");
+		above.get(2).doClick();
 		assertEquals(SERVERS, nav.current());
+		assertFalse(forward.isEnabled(), "nothing to go forward to yet");
 		back.doClick();
 		assertEquals(GOOGLE, nav.current());
+		forward.doClick();
+		assertEquals(SERVERS, nav.current());
 	}
 
 	private JTextField clientId() {

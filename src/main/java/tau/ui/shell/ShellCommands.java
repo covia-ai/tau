@@ -170,8 +170,8 @@ public final class ShellCommands {
 			a::copyMyIdentity, "Copy my DID", "DID");
 
 		// View: the way back, every destination, then the panes and looks.
-		c.add("back", "Back", "The arrow at the top left", VIEW, Keys.back(), a::back, "Previous screen", "Return");
-		c.add("forward", "Forward", "View", VIEW, Keys.forward(), a::forward, "Next screen");
+		c.add("back", "Back", "The left arrow at the top right", VIEW, Keys.back(), a::back, "Previous screen", "Return");
+		c.add("forward", "Forward", "The right arrow at the top right", VIEW, Keys.forward(), a::forward, "Next screen");
 		for (Destination d : Destination.values()) {
 			c.add("go:" + d.name().toLowerCase(java.util.Locale.ROOT), d.label, "Sidebar", VIEW,
 				d.keyStroke(cmd), () -> a.go(d), aliases(d));

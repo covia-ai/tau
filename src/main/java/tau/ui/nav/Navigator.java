@@ -230,6 +230,11 @@ public final class Navigator {
 		return back.isEmpty() ? null : trail(back.peek()).getLast().name();
 	}
 
+	/** The name of where Forward leads, or null. */
+	public String forwardName() {
+		return forward.isEmpty() ? null : trail(forward.peek()).getLast().name();
+	}
+
 	/** Where the owner is, from the place down to the page or item, each level by its name. */
 	public List<Crumb> trail() {
 		return trail(current);

@@ -2,29 +2,23 @@ package tau.ui.shell;
 
 import java.awt.Color;
 import java.awt.Dimension;
-import java.awt.Font;
 
-import javax.swing.BorderFactory;
 import javax.swing.JButton;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 
-import com.formdev.flatlaf.util.UIScale;
-
 import net.miginfocom.swing.MigLayout;
-import tau.ui.components.BackButton;
 import tau.ui.components.Borders;
 import tau.ui.components.Breadcrumbs;
+import tau.ui.components.HistoryButton;
 import tau.ui.components.Lucide;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 import tau.ui.components.Tone;
 
 /**
- * The line across the top of the window, the only one: the TAU wordmark over
- * the sidebar, Back and the {@linkplain Breadcrumbs breadcrumbs} from where
- * the content starts, then at the right the count of requests waiting (a click
- * opens the Inbox), whether this computer's venue is running (its local
+ * The line across the top of the window, the only one: the
+ * {@linkplain Breadcrumbs breadcrumbs} from τ TAU at the left, then at the
+ * right Back and Forward, the count of requests waiting (a click opens the Inbox), whether this computer's venue is running (its local
  * address on hover, a click copies it), search (the command palette), and in
  * the corner who you are acting as (a click opens the identity menu). On the
  * chrome ground: gold 200 in Light, a step up from the field in Dark.
@@ -58,7 +52,6 @@ public final class TopBar extends JPanel {
 		}
 	}
 
-	private final Wordmark wordmark = new Wordmark();
 	private final JButton acting = chip();
 	private final JButton computer = chip();
 	private final JButton waiting = chip();
@@ -70,7 +63,7 @@ public final class TopBar extends JPanel {
 	private String searchKey = "";
 
 	public TopBar(Host host) {
-		super(new MigLayout("insets 4 0 4 10, gapx 6, aligny center, hidemode 3", "", ""));
+		super(new MigLayout("insets 4 10 4 10, gapx 6, aligny center, hidemode 3", "", ""));
 		setBorder(Borders.hairline(false, false, true, false));
 		setOpaque(true);
 		acting.addActionListener(e -> host.showIdentityMenu(acting));
@@ -81,15 +74,14 @@ public final class TopBar extends JPanel {
 		search.setText("Search");
 		Styles.classes(search, Styles.SMALL, Styles.MUTED);
 		search.getAccessibleContext().setAccessibleName("Search: open the command palette");
-		wordmark.getAccessibleContext().setAccessibleName(tau.Tau.APP_NAME);
-		add(wordmark);
-		add(new BackButton());
 		add(new Breadcrumbs(), "growx, pushx, wmin 0");
+		add(HistoryButton.back());
+		add(HistoryButton.forward(), "gapx 0 6");
 		add(waiting);
 		add(computer);
 		add(search);
 		add(acting);
-		fit(0, Integer.MAX_VALUE);
+		fit(Integer.MAX_VALUE);
 		setActing(null, false);
 		setVenue(Venue.STARTING, null);
 		setWaiting(0);
@@ -158,46 +150,13 @@ public final class TopBar extends JPanel {
 	}
 
 	/**
-	 * Fits the line to a window {@code width} wide whose sidebar is
-	 * {@code sidebar} wide (0 without one): the wordmark stands over the sidebar,
-	 * so the breadcrumbs start where the content does, and on a narrow window the
-	 * computer and search are icons, leaving the breadcrumbs the room.
+	 * Fits the line to a window {@code width} wide: on a narrow one the computer
+	 * and search are icons, leaving the breadcrumbs the room.
 	 */
-	public void fit(int sidebar, int width) {
-		wordmark.over(sidebar);
+	public void fit(int width) {
 		compact = width < COMPACT_BELOW;
 		setVenue(venue, address);
 		setSearchKey(searchKey);
 		revalidate();
-	}
-
-	/** τ TAU, or τ alone over a sidebar of icons. */
-	private static final class Wordmark extends JLabel {
-		private int width;
-
-		void over(int sidebar) {
-			width = sidebar;
-			boolean icons = sidebar > 0 && sidebar <= ShellLayout.RAIL_ICONS;
-			setText(icons ? "τ" : "τ  TAU");
-			setHorizontalAlignment(icons ? CENTER : LEADING);
-			setBorder(icons ? null : BorderFactory.createEmptyBorder(0, 16, 0, 8));
-		}
-
-		@Override
-		public void updateUI() {
-			super.updateUI();
-			setFont(javax.swing.UIManager.getFont("Label.font").deriveFont(Font.BOLD, UIScale.scale(18f)));
-		}
-
-		@Override
-		public Dimension getPreferredSize() {
-			Dimension d = super.getPreferredSize();
-			return (width > 0) ? new Dimension(width, d.height) : d;
-		}
-
-		@Override
-		public Dimension getMinimumSize() {
-			return getPreferredSize();
-		}
 	}
 }
