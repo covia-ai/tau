@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import com.sun.net.httpserver.HttpServer;
 
+import tau.ClosedPorts;
 import tau.connections.McpProbe.Outcome;
 
 /**
@@ -27,6 +28,13 @@ class McpProbeTest {
 
 	static final String TOKEN = "test-mcp-token-1";
 	static McpStub stub;
+	/**
+	 * For the servers that answer or fail by themselves, so no deadline decides
+	 * them: the first secure connection in a JVM alone can take seconds on a
+	 * busy machine.
+	 */
+	static final McpProbe PATIENT = McpProbe.withTimeouts(Duration.ofMinutes(1), Duration.ofMinutes(1));
+	/** For the servers that never finish, which only the deadline ends. */
 	static final McpProbe FAST = McpProbe.withTimeouts(Duration.ofSeconds(2), Duration.ofMillis(800));
 
 	@BeforeAll
@@ -47,7 +55,7 @@ class McpProbeTest {
 
 	@Test
 	void aWorkingServerSaysWhoAndWhat() {
-		McpProbe.Result r = FAST.run(stub.url(), TOKEN);
+		McpProbe.Result r = PATIENT.run(stub.url(), TOKEN);
 		assertEquals(Outcome.OK, r.outcome(), r.words());
 		assertEquals("Stub tools", r.serverName());
 		assertEquals("1.2.3", r.serverVersion());
@@ -62,24 +70,20 @@ class McpProbeTest {
 	@Test
 	void eachFailureIsToldApart() throws Exception {
 		try (McpStub s = fresh(McpStub.Mode.REFUSE_401)) {
-			assertEquals(Outcome.REFUSED, FAST.run(s.url(), TOKEN).outcome());
+			assertEquals(Outcome.REFUSED, PATIENT.run(s.url(), TOKEN).outcome());
 		}
 		try (McpStub s = fresh(McpStub.Mode.REFUSE_403)) {
-			assertEquals(Outcome.FORBIDDEN, FAST.run(s.url(), TOKEN).outcome());
+			assertEquals(Outcome.FORBIDDEN, PATIENT.run(s.url(), TOKEN).outcome());
 		}
 		try (McpStub s = fresh(McpStub.Mode.NOT_MCP)) {
-			McpProbe.Result r = FAST.run(s.url(), TOKEN);
+			McpProbe.Result r = PATIENT.run(s.url(), TOKEN);
 			assertEquals(Outcome.NOT_MCP, r.outcome());
 			assertFalse(r.words().contains("Just a web page"), "never quotes the server");
 		}
 		try (McpStub s = fresh(McpStub.Mode.SLOW)) {
 			assertEquals(Outcome.TIMEOUT, FAST.run(s.url(), TOKEN).outcome());
 		}
-		int closed;
-		try (ServerSocket ss = new ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
-			closed = ss.getLocalPort();
-		}
-		assertEquals(Outcome.UNREACHABLE, FAST.run("http://127.0.0.1:" + closed + "/mcp", TOKEN).outcome());
+		assertEquals(Outcome.UNREACHABLE, PATIENT.run("http://127.0.0.1:" + ClosedPorts.closed() + "/mcp", TOKEN).outcome());
 		// https to a server that answers in plain text: the secure connection fails.
 		try (ServerSocket plain = new ServerSocket(0, 5, java.net.InetAddress.getLoopbackAddress())) {
 			Thread.ofVirtual().start(() -> {
@@ -92,9 +96,9 @@ class McpProbeTest {
 					}
 				}
 			});
-			assertEquals(Outcome.TLS, FAST.run("https://localhost:" + plain.getLocalPort() + "/mcp", TOKEN).outcome());
+			assertEquals(Outcome.TLS, PATIENT.run("https://localhost:" + plain.getLocalPort() + "/mcp", TOKEN).outcome());
 		}
-		assertEquals(Outcome.BAD_ADDRESS, FAST.run("http://mcp.example.com/mcp", TOKEN).outcome(), "plain http elsewhere");
+		assertEquals(Outcome.BAD_ADDRESS, PATIENT.run("http://mcp.example.com/mcp", TOKEN).outcome(), "plain http elsewhere");
 	}
 
 	@Test
@@ -117,7 +121,7 @@ class McpProbeTest {
 			});
 			mover.start();
 			try {
-				McpProbe.Result r = FAST.run("http://localhost:" + mover.getAddress().getPort() + "/mcp", TOKEN);
+				McpProbe.Result r = PATIENT.run("http://localhost:" + mover.getAddress().getPort() + "/mcp", TOKEN);
 				assertEquals(Outcome.MOVED, r.outcome());
 				assertTrue(target.seen.isEmpty(), "nothing reached where it pointed: " + target.seen);
 			} finally {
