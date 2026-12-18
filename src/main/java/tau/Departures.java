@@ -155,7 +155,7 @@ public final class Departures {
 	/** The adapters that may send something off this computer, each classified by {@link #classify}. */
 	public static final Set<String> OUTBOUND = Set.of("http", "mcp", "claudecode", "langchain", "a2a", "remoteagent",
 		"grid", "speech", "oauth", "convex", "p2p", "treasury", "callable", "telegram", "discord", "slack", "whatsapp",
-		"moltbook", "mcpservers", "tauweb");
+		"moltbook", "mcpservers", "tauweb", "websocket");
 
 	private static final Map<String, String> MESSAGING = Map.of("telegram", "Telegram", "discord", "Discord",
 		"slack", "Slack", "whatsapp", "WhatsApp", "moltbook", "Moltbook");
@@ -202,6 +202,14 @@ public final class Departures {
 				// The venue's address policy refuses this computer and the local network, so such a call sent nothing.
 				if (PrivateAgent.loopback(url)) return null;
 				return new Where(Kind.WEB, orUnknown(PrivateAgent.host(url)));
+			}
+			case "websocket": {
+				// What has arrived is kept here, so listing, reading and closing send nothing.
+				// A send names only its socket, whose name the agent chose: shown, never taken for where it went.
+				if ("send".equals(sub)) return new Where(Kind.WEB, UNKNOWN);
+				if (!"connect".equals(sub)) return null;
+				String url = text(input, "url");
+				return PrivateAgent.loopback(url) ? null : new Where(Kind.WEB, orUnknown(PrivateAgent.host(url)));
 			}
 			case "mcp":
 				return switch (sub) {

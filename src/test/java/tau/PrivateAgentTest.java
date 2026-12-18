@@ -94,7 +94,7 @@ class PrivateAgentTest {
 		for (String out : List.of("v/ops/http/get", "v/ops/mcp/tools-call", "v/ops/claudecode/run", "v/ops/a2a/send",
 			"v/ops/grid/run", "v/ops/remoteagent/request", "v/ops/telegram/send", "v/ops/discord/send",
 			"v/ops/moltbook/create-post", "v/ops/speech/transcribe", "v/ops/convex/transact", "v/ops/callable/call",
-			"v/ops/treasury/pay", "v/ops/langchain/anthropic")) {
+			"v/ops/treasury/pay", "v/ops/langchain/anthropic", "v/ops/websocket/connect", "v/ops/websocket/send")) {
 			assertNotNull(Departures.classify(out, Maps.of("url", "https://example.com/"), null), out);
 		}
 	}
