@@ -13,7 +13,8 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Releases
 
-- The release pipeline fails closed: a `v*` tag whose signing secrets are missing, or whose signatures do not verify, stops and drafts no release, and other runs are marked UNSIGNED. The jar is built once in a job with no secrets, and the signing jobs only package and sign it. Passwords reach the signing tools on standard input or through the certificate store, never as arguments. The native libraries inside `tau.jar` and the dmg are signed on macOS. A tag refuses a SNAPSHOT Covia unless started by hand with `allow-snapshot-covia`, and the release notes name the Covia it was built on (ARCHITECTURE.md, CONFIGURATION.md).
+- A release is tested on a `qa` branch before it is tagged: a push there runs the tests on every platform, the screens, and the dependency scan. A `v*` tag is refused unless its commit passed them, and a release unless a candidate such as `v1.0.0-rc.1` was built from the same commit. Before, a release could be drafted while those checks were still running or had failed ([RELEASE.md](docs/RELEASE.md)).
+- The release pipeline fails closed: a `v*` tag whose signing secrets are missing, or whose signatures do not verify, stops and drafts no release, and other runs are marked UNSIGNED. The jar is built once in a job with no secrets, and the signing jobs only package and sign it. Passwords reach the signing tools on standard input or through the certificate store, never as arguments. The native libraries inside `tau.jar` and the dmg are signed on macOS. A tag refuses a SNAPSHOT Covia unless started by hand with `allow-snapshot-covia`, and the release notes name the Covia it was built on (RELEASE.md, CONFIGURATION.md).
 
 ### Stability
 

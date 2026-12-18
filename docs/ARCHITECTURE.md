@@ -176,28 +176,8 @@ the image beside the jar, read with the `release` environment's
 `TAU_CHARACTER_TOKEN`; without the token the image carries no art and shows
 the glyph ([CHARACTER.md](CHARACTER.md#release-builds)).
 
-A release starts from a `v*` tag, which sets the version and gives the macOS
-and Windows jobs the signing secrets
-([CONFIGURATION.md](CONFIGURATION.md#installed-copies)). A tag's run fails
-closed: missing credentials, or a signature that does not verify, stop it
-before anything is gathered; any other run is marked UNSIGNED. A tag is also
-built on a released Covia: `packaging/covia-record.sh` refuses a SNAPSHOT
-unless the run was started by hand on the tag with `allow-snapshot-covia`,
-and the release notes name the Covia, with its commit for a SNAPSHOT. The
-workflow's last job, `packaging/release.sh`, takes every platform's installers, checks each
-against its own checksums (an installer its checksums do not list is
-refused), the tag's version, and its architecture, adds the
-jar, writes one `SHA256SUMS.txt` and notes from this version's section of
-`CHANGELOG.md` (or Unreleased, whatever its line endings), and makes a draft GitHub release, a pre-release when the
-version has a suffix (`1.0.0-beta.2`). A person publishes it. A run started by
-hand from a branch makes the same checks against the pom's version and makes
-no release; one started by hand on a tag redoes that tag's draft, removing any
-file on it that the run did not make, so when the run ends the draft holds only
-what `SHA256SUMS.txt` lists. A file added to the draft by hand is removed too,
-and a file added after the run is the publisher's to check.
-`packaging/release-test.sh`, run by CI, checks the script against made-up
-runs, and the Covia rule, the jar signing, and the workflow's rules for its
-secrets.
+A release is tested on the `qa` branch, tagged there, and drafted by that
+workflow on GitHub; the steps and the checks are in [RELEASE.md](RELEASE.md).
 
 The icon is painted by `tau.ui.Icons`: the τ as the app draws it (Inter
 Bold, in the τ gradient) on a navy tile, for the Dock, taskbar and title

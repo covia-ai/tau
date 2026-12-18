@@ -124,7 +124,7 @@ installs every one the way a person would, runs the installed app's
 folder was left alone, then attaches the installers as artefacts with SHA-256
 checksums. A `v*` tag also gathers them, with the jar and one
 `SHA256SUMS.txt`, into a draft GitHub release that a maintainer publishes
-([ARCHITECTURE.md](docs/ARCHITECTURE.md#packaging)).
+([RELEASE.md](docs/RELEASE.md)).
 
 | Platform | Architectures | Built and tested on |
 |---|---|---|
@@ -213,13 +213,14 @@ and links (`scripts/check-docs.sh`) and the release script
 then builds and tests with `mvn package` and runs the jar's self-test
 (`.github/workflows/ci.yml`). Images
 other than the app icon, the Lucide icons and the documentation screenshots
-fail CI until they are added to `packaging/allowed-images.txt`. A release or
-QA build, started by a version tag or by running the workflows by hand, also
-builds and tests on each platform and architecture in the table above, with
-the integration tests, renders every screen at four window sizes in dark and light with the
-screenshot harness (kept as artefacts), scans the shipped dependencies for
-known vulnerabilities (`.github/workflows/platforms.yml`) and builds the
-installers.
+fail CI until they are added to `packaging/allowed-images.txt`.
+
+A release is tested on the `qa` branch first ([RELEASE.md](docs/RELEASE.md)).
+A push there also builds and tests on each platform and architecture in the
+table above, with the integration tests, renders every screen at four window
+sizes in dark and light with the screenshot harness (kept as artefacts), and
+scans the shipped dependencies for known vulnerabilities
+(`.github/workflows/platforms.yml`).
 
 Branch from `develop` and PR into it. [AGENTS.md](AGENTS.md) is the short
 guide for anyone, human or AI, working here; read it and

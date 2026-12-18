@@ -3,8 +3,9 @@ name: CI
 # Every push runs one quick job on Linux: the image, docs, release-script, and
 # secret checks, then the build with Tau's tests and the jar's self-test. The
 # other platforms, the screenshot harness and the dependency scan are the
-# Platforms workflow's, for a release or a QA build. A pull request runs only from a
-# fork: one from a branch here already ran on its push, so the job skips it.
+# Platforms workflow's, on the qa branch (docs/RELEASE.md). A pull request runs
+# only from a fork: one from a branch here already ran on its push, so the job
+# skips it.
 on:
   push:
   pull_request:

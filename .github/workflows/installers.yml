@@ -1,8 +1,11 @@
 name: Installers
 
 # Native installers with a bundled Java runtime, built by packaging/package.sh.
-# Like the Platforms workflow, this is for a release or a QA build: a version
-# tag runs it, or Run workflow by hand, never an ordinary push.
+# A version tag runs it, or Run workflow by hand, never an ordinary push.
+#
+# A tag is checked first (packaging/release-check.sh): its commit is on qa and
+# passed CI and Platforms there, and a release was tried as a candidate. The
+# steps of a release are in docs/RELEASE.md.
 #
 # One job builds tau.jar, with Maven and the Covia it names, and holds no
 # secret. Each platform's job then packages that same jar: it runs no Maven,
@@ -45,10 +48,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A tag that may not be released stops here, before anything is built. Any
+  # other run has nothing to check. It needs every tag and the qa branch, and
+  # reads which runs passed.
+  check:
+    name: Check the tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag may be released
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: packaging/release-check.sh "$GITHUB_REF_NAME"
+
   # Builds the one jar every platform packages, from Tau's sources and the
   # Covia they name. No environment, so no secret.
   jar:
     name: Build the jar
+    needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:

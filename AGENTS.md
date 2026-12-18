@@ -18,14 +18,12 @@ named principal, with an agent on that venue. It is a product, not a demo
   launches, a local Convex network, and takeover (failsafe). CI on each push
   is one Linux job (`.github/workflows/ci.yml`): the image, docs, and
   release-script checks, a secret scan, `mvn package` and the jar's
-  self-test. It leaves the `*IT` classes to the QA run (the Platforms
-  workflow). A test is an `*IT` only when it needs a process or launches of
-  its own; everything else stays a unit test.
+  self-test. It leaves the `*IT` classes to the Platforms workflow, which a
+  push to `qa` runs. A test is an `*IT` only when it needs a process or
+  launches of its own; everything else stays a unit test.
 - Installers and releases: `packaging/package.sh all` builds this platform's
-  installers into `target/installer/`. A `v*` tag runs the Installers
-  workflow, which sets the version (`packaging/set-version.sh`) and drafts
-  the release (`packaging/release.sh`, checked on every push by
-  `packaging/release-test.sh`); see `ARCHITECTURE.md` (Packaging).
+  installers into `target/installer/`. A release is tested on `qa`, tagged
+  there as a candidate, then as itself; see `RELEASE.md`.
 - Tests boot real venues headless and never put a window or tray icon on a
   desktop. Chat tests use the echo LLM `v/test/ops/llm`, so no API key. Test
   mechanism (wiring, state, behaviour), never UI or prose content.
@@ -55,6 +53,7 @@ owns it.
 | Process shape, reads versus actions, boundaries, packaging | `ARCHITECTURE.md` |
 | Skills, tools and memory; reading the web and when a chat counts as private | `SKILLS.md` |
 | The seven skill entry points, Tau and Covia skill map, and discovery checks | `SKILL_DISCOVERY.md` |
+| Releasing: the `qa` branch, candidates, tags and what each runs | `RELEASE.md` |
 | Startup, takeover, restart and relaunch, store repair, tray, exit | `LAUNCH.md` |
 | Venue, user and agent principals | `IDENTITY.md` |
 | The gods; Odin, Thor, Njord, Eir, Hermod; the treasury | `GODS.md`, `ODIN.md`, `THOR.md`, `NJORD.md`, `EIR.md`, `HERMOD.md`, `TREASURY.md`, `PAYMENTS.md` |
@@ -107,8 +106,9 @@ the repository alone:
 
 ## Git
 
-Remote `https://github.com/covia-ai/tau`. `develop` is the default
-and working branch: commit there and merge to `master`.
+Remote `https://github.com/covia-ai/tau`. `develop` is the default and
+working branch: commit there. `qa` holds the release under test and takes only
+its fixes; `master` holds what shipped ([RELEASE.md](docs/RELEASE.md)).
 
 ## When Tau runs you
 
