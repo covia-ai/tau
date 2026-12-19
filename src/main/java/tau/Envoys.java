@@ -174,10 +174,7 @@ final class Envoys {
 			}
 			// Made before the envoy, so the remote agent's first write has somewhere to go.
 			if (held == null) run("v/ops/covia/write", Maps.of(K_PATH, folder, K_VALUE, Maps.empty()), ctx);
-			AMap<AString, ACell> record = Maps.of(K_REMOTE, remote, K_MADE, CVMLong.create(System.currentTimeMillis()),
-				K_MAKER, ctx.getAuthorityDID());
-			if (purpose != null) record = record.assoc(K_PURPOSE, purpose);
-			tau.saveEnvoy(owner, id, record);
+			tau.saveEnvoy(owner, id, record(remote, purpose, ctx.getAuthorityDID(), System.currentTimeMillis()));
 			try {
 				run("v/ops/agent/create", Maps.of(Fields.AGENT_ID, id,
 					Fields.CONFIG, config(name, remote, purpose, id, reach, envoyCaps, callerModel(ctx))), ctx);
@@ -217,6 +214,12 @@ final class Envoys {
 		for (String op : TOKEN_TOOLS) toolNames = toolNames.conj(Strings.create(toolName(op, ctx)));
 		return Maps.of(Fields.AGENT_ID, id, K_FOLDER, FOLDERS + id, K_TOKEN, id, K_EXPIRES, CVMLong.create(expires),
 			K_TOOLS, toolNames, K_A2A_PATH, "/a2a/" + owner + "/g/" + id, K_RENEWED, CVMBool.create(renewing));
+	}
+
+	/** What Tau records of a new envoy: the remote agent it is for, its purpose if given, who made it and when. */
+	static AMap<AString, ACell> record(String remote, AString purpose, AString maker, long made) {
+		AMap<AString, ACell> record = Maps.of(K_REMOTE, remote, K_MADE, CVMLong.create(made), K_MAKER, maker);
+		return (purpose == null) ? record : record.assoc(K_PURPOSE, purpose);
 	}
 
 	/** {@code brightside:list-envoys}: the caller's envoys, with what each is for, its reach, state and token. */

@@ -126,9 +126,10 @@ A returning owner can authorise takeover; a new installation cannot, because
 it does not hold the incumbent's seed. After unlock, the newcomer identifies
 the incumbent using a short-lived operator token signed by that seed. It
 requires a matching Tau identity and obtains the process and store details,
-including the store's format, then requests authenticated shutdown. If that
-format is newer than the newcomer reads, it refuses and leaves the incumbent
-running, since nothing else could open the store.
+including the format of the store and of each adapter's state in it, then
+requests authenticated shutdown. If any of them is newer than the newcomer
+reads, it refuses and leaves the incumbent running, since nothing else could
+open the store.
 Each answer from the port, headers and body, has to come within its time
 (two seconds for the status, ten for the operator calls), and the newcomer
 reads at most a megabyte of it: whatever holds the port may be wedged, or not
@@ -279,9 +280,11 @@ it, with a copy to go back to, is in
 ## Opening a store an older build wrote
 
 Covia migrates versioned venue state transactionally during launch; some
-session data migrates lazily when used. Tau's adapters own their state versions
-and migrations. A build that recognises a newer unsupported state version
-refuses it unchanged.
+session data migrates lazily when used. Then the state of Tau's adapters
+migrates, all in one transaction of its own
+([APP_STATE.md](APP_STATE.md#changing-a-stored-shape)). A build that recognises
+a newer unsupported state version refuses to open the store. When that version
+is an adapter's, Covia's own migration has already run.
 
 Do not assume an older jar can undo an upgrade. Builds predating version
 checks may not refuse newer data safely, and migrated stores may be unreadable

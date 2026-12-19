@@ -51,6 +51,46 @@ class EmbeddedVenueIT {
 		}
 	}
 
+	/** As when a build from before a change to what Tau's adapters store opens a store from after it. */
+	@Test
+	void aStoreWithNewerAdapterStateIsRefusedAndLeftAsItWas() throws Exception {
+		try (StoreTestDirectory directory = new StoreTestDirectory()) {
+			Path file = directory.path().resolve("venue.etch");
+			var config = SharedVenue.config(directory.path())
+				.assoc(covia.venue.Config.STORE, convex.core.data.Strings.create(file.toString()));
+			convex.core.data.AccountKey key;
+			try (EmbeddedVenue venue = EmbeddedVenue.launch(config)) {
+				key = venue.engine().getAccountKey();
+				var versions = venue.engine().getVenueState().cursor().path(covia.lattice.Covia.ADAPTER_VERSIONS);
+				versions.set(convex.core.lang.RT.ensureMap(versions.get())
+					.assoc(convex.core.data.Strings.create("brightside"), convex.core.data.prim.CVMLong.create(1)));
+			}
+			var before = versions(file, key);
+			assertEquals(1L, before.adapters().get("brightside"));
+			Exception failure = assertThrows(Exception.class, () -> EmbeddedVenue.launch(config));
+			assertTrue(EmbeddedVenue.isNewerStore(failure));
+			assertEquals(before, versions(file, key));
+		}
+	}
+
+	@Test
+	void aMistakeInAnAdaptersSettingsLeavesItOutOfTheLaunch() {
+		var config = SharedVenue.config(home);
+		var adapters = convex.core.lang.RT.ensureMap(config.get(covia.venue.Config.ADAPTERS))
+			.assoc(convex.core.data.Strings.create("claudecode"), convex.core.data.Maps.of("projects", "not a list of them"));
+		try (EmbeddedVenue venue = EmbeddedVenue.launch(config.assoc(covia.venue.Config.ADAPTERS, adapters))) {
+			assertNotNull(venue.engine().adapterFailure("claudecode"));
+			assertFalse(venue.engine().hasAdapter("claudecode"));
+			assertNotNull(venue.tau(), "and the venue runs with the rest");
+		}
+	}
+
+	private static covia.venue.VenueState.StoredVersions versions(Path file, convex.core.data.AccountKey key) throws Exception {
+		try (convex.etch.EtchStore store = convex.etch.EtchStore.create(file.toFile())) {
+			return covia.venue.VenueState.peekVersions(store, key).orElseThrow();
+		}
+	}
+
 	/**
 	 * Exit closes the venue on its own thread, and the JVM's shutdown hook closes
 	 * it again; Convex's Etch hook then closes the store file. So a second close

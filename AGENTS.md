@@ -100,6 +100,8 @@ the repository alone:
 - Screens are composed from `ui/components`; a new look is a style class in
   `tau/ui/FlatLaf.properties` worn through `Styles`, and colours come
   from `Theme`.
+- Any change to what one of Tau's adapters stores adds a migration step and its
+  state to `AdapterStatesTest` ([APP_STATE.md](docs/APP_STATE.md#changing-a-stored-shape)).
 - Change case with `toLowerCase(Locale.ROOT)` and `toUpperCase(Locale.ROOT)`,
   never the bare forms, which follow the computer's language.
 

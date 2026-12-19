@@ -32,6 +32,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Development
 
+- What each of Tau's adapters stores is versioned and guarded: any change to it needs a migration step, or the build fails. All of them migrate together at launch or not at all, and a build too old to read one leaves the running Tau alone instead of taking over from it (APP_STATE.md, LAUNCH.md).
 - The improvement loop takes GitHub's `develop` first when it is ahead, merges cleanly, and passes every check, and works with outside agents such as Antigravity through the `improvement-loop` room, weighing what they post as suggestions (SELF_IMPROVEMENT.md).
 - The improvement loop takes work only from issues a maintainer opened, and treats backlog entries and comments as reports to check.
 - Tests build Swing components on the event thread, with `@OnEventThread` on a test or class or `EventThread.get` for one component, so one test's HTML labels no longer change the widths another measures (AGENTS.md).

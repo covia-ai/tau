@@ -80,8 +80,9 @@ class TakeoverIT {
 		assertEquals("temp", me.store(), "the instance names its store");
 		assertNull(me.storePath(), "a temp store is no path to wait on");
 		assertEquals(covia.venue.migration.VenueMigrations.VERSION, me.storeVersion(), "the instance names its store's format");
-		me.requireReadableBy(me.storeVersion());
-		assertThrows(Takeover.Refused.class, () -> me.requireReadableBy(me.storeVersion() - 1),
+		assertEquals(venue.engine().getVenueState().adapterVersions(), me.adapterVersions(), "and each adapter's in it");
+		me.requireReadableBy(me.storeVersion(), EmbeddedVenue.stateVersions());
+		assertThrows(Takeover.Refused.class, () -> me.requireReadableBy(me.storeVersion() - 1, EmbeddedVenue.stateVersions()),
 			"a newcomer that cannot read the store leaves the instance running");
 
 		String strangerSeed = AKeyPair.generate().getSeed().toHexString();

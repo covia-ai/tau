@@ -18,7 +18,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -29,6 +31,7 @@ import convex.auth.did.DID;
 import convex.auth.jwt.JWT;
 import convex.core.crypto.AKeyPair;
 import convex.core.data.ACell;
+import convex.core.data.AMap;
 import convex.core.data.Blob;
 import convex.core.data.Maps;
 import convex.core.data.prim.CVMLong;
@@ -94,22 +97,33 @@ public final class Takeover {
 	/**
 	 * What is running on the port, as {@code brightside:info} reports it: the
 	 * app, its version, the venue DID, the store it holds ({@code temp} or a
-	 * path), its process id and the store's format version — null or zero from
-	 * an instance older than the field.
+	 * path), its process id, the store's format version and the version of each
+	 * adapter's state in it — null, zero or empty from an instance older than
+	 * the field.
 	 */
-	public record Instance(String app, String version, String did, String store, long pid, long storeVersion) {
+	public record Instance(String app, String version, String did, String store, long pid, long storeVersion,
+			Map<String, Long> adapterVersions) {
 
 		/**
-		 * Refused when this instance's store is in a format newer than
-		 * {@code supported}, the newest a newcomer reads: taking over would stop
-		 * this one and leave nothing able to open the store. An unreported
-		 * version (an older instance) is not refused.
+		 * Refused when this instance's store, or an adapter's state in it, is in
+		 * a format newer than {@code supported} and {@code adapters}, the newest
+		 * a newcomer reads: taking over would stop this one and leave nothing
+		 * able to open the store. An unreported version (an older instance) is
+		 * not refused, nor is state of an adapter {@code adapters} doesn't name.
 		 */
-		public void requireReadableBy(long supported) throws Refused {
+		public void requireReadableBy(long supported, Map<String, Long> adapters) throws Refused {
 			if (storeVersion > supported) {
 				throw new Refused("The " + APP_NAME + " already running keeps its data in a newer format (version "
 					+ storeVersion + ") than this build reads (version " + supported + "), so it was left running."
 					+ " Start a build on a newer Covia instead.");
+			}
+			for (Map.Entry<String, Long> held : adapterVersions.entrySet()) {
+				Long reads = adapters.get(held.getKey());
+				if (reads != null && held.getValue() > reads) {
+					throw new Refused("The " + APP_NAME + " already running keeps its " + held.getKey()
+						+ " data in a newer format (version " + held.getValue() + ") than this build reads (version "
+						+ reads + "), so it was left running. Start a newer build instead.");
+				}
 			}
 		}
 
@@ -225,7 +239,19 @@ public final class Takeover {
 		}
 		return new Instance(app.toString(), text(RT.getIn(body, "version")), text(RT.getIn(body, "did")),
 			text(RT.getIn(body, "store")), (RT.getIn(body, "pid") instanceof CVMLong l) ? l.longValue() : 0L,
-			(RT.getIn(body, "storeVersion") instanceof CVMLong v) ? v.longValue() : 0L);
+			(RT.getIn(body, "storeVersion") instanceof CVMLong v) ? v.longValue() : 0L,
+			versions(RT.getIn(body, "adapterVersions")));
+	}
+
+	/** The versions {@code cell} maps names to, without any that is not a number. */
+	private static Map<String, Long> versions(ACell cell) {
+		Map<String, Long> out = new TreeMap<>();
+		AMap<ACell, ACell> map = RT.ensureMap(cell);
+		if (map == null) return out;
+		for (var e : map.entrySet()) {
+			if (e.getValue() instanceof CVMLong v) out.put(String.valueOf(e.getKey()), v.longValue());
+		}
+		return out;
 	}
 
 	/**

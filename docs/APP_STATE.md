@@ -62,9 +62,40 @@ File roles and protection are documented once in
   they go with. Nothing outside the venue is called inside one.
 - **Saved before it is reported.** When the person is told something is
   saved, the venue's durability barrier comes first (`EmbeddedVenue.durable`).
-- **Shapes are versioned.** A change of shape adds a step to the adapter's
-  `stateSteps` (its `stateVersion` is their count), so an older store is
-  brought forward at start-up and a newer one is refused.
+- **Shapes are versioned.** Any change to what an adapter stores raises that
+  adapter's version, as below.
+
+## Changing a stored shape
+
+Each adapter's state has a version, the number of its `stateSteps`, and the
+store records the version it has reached. An adapter with no steps is at
+version 0. The mechanism is Covia's (`venue/docs/ADAPTERS.md`, "Versioned
+state and migration").
+
+A change to what an adapter stores is made in one commit:
+
+1. **Add a step** at the end of the adapter's `stateSteps`: a `MigrationStep`
+   class of its own, a pure function from the old state to the new. A value
+   renamed, moved, given a new meaning or dropped is such a change. So is a
+   new one, whose step may return the state as it is: the version then stops
+   an older build from opening a store whose new values it would not keep true.
+2. **Add the new state** to the adapter's entry in `AdapterStatesTest`, after
+   the old one, and write and read the new value there.
+
+`AdapterStatesTest` holds the state of every adapter at every version, written
+out by hand. It fails when the code reads or writes anything but the newest of
+them, when a step does not lead from each older one to it, and when an adapter
+is added without its state.
+
+- **A step never changes once it is on `develop`**, because builds of `develop`
+  open real stores. A mistake in one is put right by the next step.
+- **At launch, all of Tau's adapters migrate in one transaction**, after
+  Covia's own state and before any of them registers (`EmbeddedVenue.migrate`).
+  If one step fails, or one adapter's state is newer than the build reads, the
+  launch stops and none of their state has changed.
+- **A change that needs more than the adapter's own state**, such as moving a
+  value to or from a person's secrets, is not a step. It belongs in the startup
+  pass ([LAUNCH.md](LAUNCH.md#the-startup-pass)).
 
 ## Known limits
 
