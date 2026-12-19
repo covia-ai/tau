@@ -19,6 +19,9 @@ import net.miginfocom.swing.MigLayout;
  * Shared provider/model picker used by Settings and agent creation.
  * For a provider that takes any model, the model field is editable and holds
  * the model's id: pick a listed one, or type any id the provider serves.
+ * For one that runs only what is installed into it (Ollama), the list is what
+ * the venue says is there; with nothing there, it suggests the model Tau
+ * recommends, and {@link #guide} says how to get it.
  */
 @SuppressWarnings("serial")
 public final class ModelSelector extends JPanel {
@@ -29,6 +32,10 @@ public final class ModelSelector extends JPanel {
 	private final List<Runnable> listeners = new ArrayList<>();
 	private Map<String, List<String>> offered = Map.of();
 	private boolean syncing;
+	/** How to get the chosen model, when it is one to install that isn't there; hidden otherwise. */
+	private final SelectableText guide = SelectableText.description(" ").small().wrapAt(400);
+	/** The model put forward because none is installed, until one is or the owner chooses; null otherwise. */
+	private String suggested;
 	/** The plan's entry in the provider list, while the plan is on; null otherwise. */
 	private Providers.Provider included;
 	private Runnable seePlan;
@@ -51,6 +58,8 @@ public final class ModelSelector extends JPanel {
 		add(provider, "growx, wmin 180");
 		add(new JLabel("Model"));
 		add(model, "growx, wmin 180");
+		guide.setVisible(false);
+		add(guide, "skip, growx, wmin 0, hidemode 3");
 		providerChanged();
 	}
 
@@ -66,6 +75,29 @@ public final class ModelSelector extends JPanel {
 	/** The model picker; as {@link #providerField}. */
 	public JComboBox<Providers.Model> modelField() {
 		return model;
+	}
+
+	/** The line on getting the chosen model; as {@link #providerField}. */
+	public SelectableText guide() {
+		return guide;
+	}
+
+	/** Whether the chosen model has to be installed first, so far as the venue has said. */
+	public boolean needsInstalling() {
+		Providers.Provider p = selectedProvider();
+		Providers.Model m = selectedModel();
+		if (p == null || m == null || !p.runsInstalled()) return false;
+		List<String> installed = offered.get(p.id());
+		return (installed != null) ? !Providers.has(installed, m.id()) : m.id().equals(suggested);
+	}
+
+	private void updateGuide() {
+		boolean needed = needsInstalling();
+		if (needed) {
+			guide.setText("If Ollama isn't running, start it; then run ollama pull " + selectedModel().id()
+				+ " in a terminal.");
+		}
+		guide.setVisible(needed);
 	}
 
 	/**
@@ -93,6 +125,7 @@ public final class ModelSelector extends JPanel {
 		reloadModels();
 		String modelId = (selected != null) ? Providers.modelOf(modelOp) : null;
 		if (modelId != null && !modelId.isEmpty()) {
+			suggested = null; // a choice in force, even when it is the model Tau would suggest
 			Providers.Model current = listed(modelId);
 			if (current == null) {
 				current = new Providers.Model(modelId, modelId);
@@ -109,11 +142,35 @@ public final class ModelSelector extends JPanel {
 	 * ({@link Providers#offered}), keeping the choice as it stands. Ids the
 	 * list lacks are added after the provider's own. For a provider that runs
 	 * only what the venue catalogues, a listed model the venue does not offer
-	 * is dropped, unless it is the choice in force.
+	 * is dropped, unless it is the choice in force. For one that runs what is
+	 * installed, the list is replaced, and a model only suggested gives way to
+	 * one that is there.
 	 */
 	public void offer(Map<String, List<String>> offeredModels) {
 		offered = Map.copyOf(offeredModels);
-		applyOffered(true);
+		Providers.Provider p = selectedProvider();
+		if (p != null && p.runsInstalled()) offerInstalled();
+		else applyOffered(true);
+		updateGuide();
+	}
+
+	/** Lists what is installed now, keeping the choice unless it was only suggested. */
+	private void offerInstalled() {
+		Providers.Model was = selectedModel();
+		boolean wasSuggested = was != null && was.id().equals(suggested);
+		boolean wasListed = was != null && listed(was.id()) != null;
+		boolean before = syncing;
+		syncing = true;
+		reloadModels();
+		if (!wasSuggested) {
+			suggested = null;
+			if (was != null && wasListed && listed(was.id()) == null) {
+				((DefaultComboBoxModel<Providers.Model>) model.getModel()).addElement(was);
+			}
+			model.setSelectedItem(was);
+		}
+		syncing = before;
+		if (wasSuggested && suggested == null) fireSelectionChanged();
 	}
 
 	public Providers.Provider selectedProvider() {
@@ -215,12 +272,21 @@ public final class ModelSelector extends JPanel {
 	private void reloadModels() {
 		Providers.Provider p = selectedProvider();
 		if (p == null) return;
-		model.setModel(new DefaultComboBoxModel<>(p.models().toArray(new Providers.Model[0])));
+		model.setModel(new DefaultComboBoxModel<>(choices(p).toArray(new Providers.Model[0])));
 		model.setEditable(p.anyModel());
 		model.setToolTipText(p.anyModel()
 			? "Which model to use: pick one, or type the id of any model " + p.label() + " serves"
 			: "Which model to use");
 		applyOffered(false);
+	}
+
+	/** The provider's own models; for one that runs what is installed, a suggestion until the venue says what is. */
+	private List<Providers.Model> choices(Providers.Provider p) {
+		suggested = null;
+		if (!p.runsInstalled()) return p.models();
+		if (!offered.getOrDefault(p.id(), List.of()).isEmpty()) return List.of();
+		suggested = tau.model.PrivateAgent.RECOMMENDED_MODEL;
+		return List.of(new Providers.Model(suggested, suggested));
 	}
 
 	/**
@@ -253,6 +319,7 @@ public final class ModelSelector extends JPanel {
 	}
 
 	private void fireSelectionChanged() {
+		updateGuide();
 		if (syncing) return;
 		for (Runnable listener : List.copyOf(listeners)) listener.run();
 	}

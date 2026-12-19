@@ -186,4 +186,21 @@ class ModelPanelKeyTest {
 		page.keyField().setText(KEY);
 		page.leaving((title, text) -> fail("the echo bot takes no key"));
 	}
+
+	@Test
+	@OnEventThread
+	void aSuggestedOllamaModelGivesWayToAnInstalledOneAndIsWhatSaveUses() {
+		page.ownModels().providerField().setSelectedItem(Providers.byId("ollama"));
+		assertTrue(page.ownModels().guide().isVisible());
+		page.offer(java.util.Map.of("ollama", List.of("llama3.2:latest")));
+		assertFalse(page.ownModels().guide().isVisible());
+		assertEquals("v/models/ollama/llama3.2:latest", page.ownModels().selectedModelOp());
+		assertEquals(0, handler.done.size(), "nothing is saved by itself");
+		List<String> asked = new ArrayList<>();
+		page.leaving((title, text) -> {
+			asked.add(title);
+			return CLOSED;
+		});
+		assertTrue(asked.get(0).contains("llama3.2:latest"), "the page asks about the model it now shows");
+	}
 }

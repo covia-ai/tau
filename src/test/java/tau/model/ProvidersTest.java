@@ -81,9 +81,26 @@ class ProvidersTest {
 	@Test
 	void offersTheCatalogueThenWhatIsServedBeyondIt() {
 		Map<String, List<String>> offered = Providers.offered(
-			Map.of("ollama", List.of("qwen")),
-			Map.of("ollama", List.of("qwen", "llama3.2:3b")));
-		assertEquals(List.of("qwen", "llama3.2:3b"), offered.get("ollama"));
+			Map.of("openrouter", List.of("openrouter/auto")),
+			Map.of("openrouter", List.of("openrouter/auto", "vendor/new")));
+		assertEquals(List.of("openrouter/auto", "vendor/new"), offered.get("openrouter"));
+	}
+
+	@Test
+	void offersOllamaOnlyWhatIsInstalled() {
+		Map<String, List<String>> catalogued = Map.of("ollama", List.of("qwen", "qwen2.5"));
+		assertEquals(List.of(PrivateAgent.RECOMMENDED_MODEL, "llama3.2:3b", "zephyr:7b"),
+			Providers.offered(catalogued, Map.of("ollama",
+				List.of("zephyr:7b", PrivateAgent.RECOMMENDED_MODEL, "llama3.2:3b"))).get("ollama"));
+		assertEquals(List.of(), Providers.offered(catalogued, Map.of("ollama", List.of())).get("ollama"), "it has none");
+		assertFalse(Providers.offered(catalogued, Map.of()).containsKey("ollama"), "the venue did not say");
+	}
+
+	@Test
+	void anIdWithoutATagIsTheLatest() {
+		assertTrue(Providers.has(List.of("llama3.2:latest"), "llama3.2"));
+		assertTrue(Providers.has(List.of("llama3.2:3b"), "llama3.2:3b"));
+		assertFalse(Providers.has(List.of("llama3.2:3b"), "llama3.2"));
 	}
 
 	@Test

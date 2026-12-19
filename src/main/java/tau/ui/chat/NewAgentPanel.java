@@ -142,6 +142,18 @@ public final class NewAgentPanel extends JPanel {
 		model.offer(served);
 		model.selectModelOp(currentModelOp);
 		model.addSelectionListener(this::updateNote);
+		// The line on installing a model comes and goes with the choice: the open dialog fits it.
+		model.guide().addComponentListener(new java.awt.event.ComponentAdapter() {
+			@Override
+			public void componentShown(java.awt.event.ComponentEvent e) {
+				fitDialog();
+			}
+
+			@Override
+			public void componentHidden(java.awt.event.ComponentEvent e) {
+				fitDialog();
+			}
+		});
 
 		localModel.setToolTipText("A model Ollama has on this computer");
 		guidePanel.setOpaque(false);
@@ -427,7 +439,11 @@ public final class NewAgentPanel extends JPanel {
 		for (Consumer<Boolean> c : List.copyOf(canCreate)) c.accept(can);
 		revalidate();
 		repaint();
-		// The open dialog fits the rows shown now, so nothing is cut off and no gap is left.
+		fitDialog();
+	}
+
+	/** The open dialog fits the rows shown now, so nothing is cut off and no gap is left. */
+	private void fitDialog() {
 		if (javax.swing.SwingUtilities.getWindowAncestor(this) instanceof JDialog d && d.isShowing()) {
 			javax.swing.SwingUtilities.invokeLater(d::pack);
 		}

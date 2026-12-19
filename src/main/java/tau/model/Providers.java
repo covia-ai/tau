@@ -1,6 +1,7 @@
 package tau.model;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +51,14 @@ public final class Providers {
 			boolean anyModel) {
 		public boolean needsApiKey() {
 			return secretName != null;
+		}
+
+		/**
+		 * Whether it runs only the models installed into it, as Ollama does:
+		 * the venue's catalogue then names models it may not have.
+		 */
+		public boolean runsInstalled() {
+			return anyModel && !needsApiKey();
 		}
 
 		public String defaultModelId() {
@@ -251,20 +260,39 @@ public final class Providers {
 
 	/**
 	 * The models to offer each provider: {@link #catalogued} first, then
-	 * {@link #served} ids not already there.
+	 * {@link #served} ids not already there. One that runs what is installed
+	 * into it is offered only that, by name with Tau's recommended model first:
+	 * an empty list when it has none or is not running, and no entry when the
+	 * venue did not say.
 	 */
 	public static Map<String, List<String>> offered(Map<String, List<String>> catalogued,
 			Map<String, List<String>> served) {
 		Map<String, List<String>> offered = new LinkedHashMap<>();
-		catalogued.forEach((p, ids) -> offered.put(p, new ArrayList<>(ids)));
+		catalogued.forEach((p, ids) -> {
+			if (!runsInstalled(p)) offered.put(p, new ArrayList<>(ids));
+		});
 		served.forEach((p, ids) -> {
 			List<String> list = offered.computeIfAbsent(p, k -> new ArrayList<>());
 			for (String id : ids) {
 				if (!list.contains(id)) list.add(id);
 			}
+			if (runsInstalled(p)) {
+				list.sort(Comparator.comparing((String id) -> !id.equals(PrivateAgent.RECOMMENDED_MODEL))
+					.thenComparing(Comparator.naturalOrder()));
+			}
 		});
 		offered.replaceAll((p, ids) -> List.copyOf(ids));
 		return offered;
+	}
+
+	private static boolean runsInstalled(String providerId) {
+		Provider p = byId(providerId);
+		return p != null && p.runsInstalled();
+	}
+
+	/** Whether {@code installed} has {@code modelId}; an id without a tag is its {@code :latest}, as Ollama reads it. */
+	public static boolean has(List<String> installed, String modelId) {
+		return installed.contains(modelId) || (modelId.indexOf(':') < 0 && installed.contains(modelId + ":latest"));
 	}
 
 	/**

@@ -71,6 +71,8 @@ public final class ModelPanel extends SettingsPage {
 	private final JComboBox<Providers.Model> includedField = new JComboBox<>();
 	/** The plan's row when it offers no models: a way to Settings → Plan. */
 	private final PressButton freeRow = Buttons.web(" ", () -> { });
+	/** How to get a model that isn't installed. */
+	private Rows guideRow;
 	private Rows includedSection;
 	private Rows includedRows;
 	private Runnable seePlan;
@@ -122,6 +124,7 @@ public final class ModelPanel extends SettingsPage {
 		group("Model");
 		addField("Provider", modelSelector.providerField());
 		addField("Model", modelSelector.modelField());
+		guideRow = rows(() -> addField("", modelSelector.guide()));
 		addField("API key", keyField);
 		addField("", keyLink);
 		addField("", keyTest);
@@ -198,13 +201,24 @@ public final class ModelPanel extends SettingsPage {
 		if (p == null) return;
 		boolean needsKey = p.secretName() != null;
 		keyField.setEnabled(needsKey);
-		keyLink.setText(keyLinkText(p.label()));
-		keyLink.setVisible(needsKey && p.consoleUrl() != null);
+		updateGuide();
 		keyField.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, keyPlaceholder(p, needsKey && handler.hasKey(p.id())));
 		keyTest.reset();
 		// An included model is tested by using it: the plan holds the key, not this form.
 		keyTest.setVisible(!tau.plan.IncludedModels.PROVIDER.equals(p.id()));
 		updateDirty();
+	}
+
+	/**
+	 * How to get a model that isn't installed, while one of those is chosen,
+	 * and the link: to the provider's keys, or to what runs the model.
+	 */
+	private void updateGuide() {
+		Providers.Provider p = selectedProvider();
+		boolean install = includedChoice == null && modelSelector.needsInstalling();
+		guideRow.setVisible(install);
+		keyLink.setText(install ? "Get Ollama →" : keyLinkText(p.label()));
+		keyLink.setVisible(p.consoleUrl() != null && (p.needsApiKey() || install));
 	}
 
 	/** The key field's hint: keep a stored key, paste a first one, or none needed. */
@@ -290,10 +304,14 @@ public final class ModelPanel extends SettingsPage {
 	/** Offers the models the venue reports each provider serving right now, by provider id. */
 	public void offer(Map<String, List<String>> served) {
 		// The venue's list changes your own providers' models, never which group's choice is in force.
+		String model = currentModelId();
 		boolean was = syncing;
 		syncing = true;
 		modelSelector.offer(served);
 		syncing = was;
+		// A model only suggested gives way to one that is installed.
+		if (!Objects.equals(model, currentModelId())) onModelSelection();
+		else updateGuide();
 	}
 
 	/** Shows {@code modelOp}, the choice in force, as Settings opens; a model or key not saved yet stays as it is. */

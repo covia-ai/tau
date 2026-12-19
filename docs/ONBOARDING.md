@@ -101,5 +101,8 @@ restores the identity only.
   ([SECURITY.md](SECURITY.md#backups)).
 
 The model catalogue and discovery rules are owned by `model/Providers` and
-the venue. The app also offers provider-discovered models, including installed
-Ollama models, and preserves the current selection if it leaves the catalogue.
+the venue. The app also offers provider-discovered models, and preserves the
+current selection if it leaves the catalogue. For Ollama the list is only what
+is installed there. With nothing installed, or Ollama not running, the picker
+suggests the model Tau recommends and says how to get it; the suggestion gives
+way to an installed model once there is one.

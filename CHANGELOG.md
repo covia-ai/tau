@@ -8,6 +8,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### First run
 
+- Choosing Ollama in *Settings → Models* or a new agent offers the models you have installed, instead of starting with a Qwen you may not have. With none, it suggests one and says how to get it ([ONBOARDING.md](docs/ONBOARDING.md)).
 - A key that passes *Test* in *Settings → Models* is no longer lost on the way to the chat: *Save and start chatting* appears under the answer, and leaving the page with a key not saved asks about it, as it did for a model. A chat that fails for want of a working key or model has a button that opens the page ([ONBOARDING.md](docs/ONBOARDING.md)).
 
 ### Skills
