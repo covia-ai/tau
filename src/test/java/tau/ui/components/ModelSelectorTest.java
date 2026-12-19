@@ -14,10 +14,12 @@ import org.junit.jupiter.api.Test;
 
 import tau.model.PrivateAgent;
 import tau.model.Providers;
+import tau.ui.OnEventThread;
 import tau.ui.ReadsLook;
 
 /** What the model picker offers once the venue's catalogue arrives. Headless: no window is shown. */
 @ReadsLook
+@OnEventThread
 class ModelSelectorTest {
 
 	private static List<String> ids(JComboBox<Providers.Model> field) {
@@ -121,5 +123,15 @@ class ModelSelectorTest {
 		s.offer(Map.of("ollama", List.of("llama3.2:latest", "mistral:latest")));
 		assertEquals("v/models/ollama/mistral", s.selectedModelOp());
 		assertFalse(s.needsInstalling(), "no tag means the latest");
+	}
+
+	@Test
+	void theSuggestedModelTypedByTheOwnerIsTheirChoice() {
+		ModelSelector s = ollama(Map.of());
+		var field = (javax.swing.text.JTextComponent) s.modelField().getEditor().getEditorComponent();
+		field.setText("mistral");
+		field.setText(PrivateAgent.RECOMMENDED_MODEL);
+		s.offer(Map.of("ollama", List.of("llama3.2:latest")));
+		assertEquals(SUGGESTED, s.selectedModelOp());
 	}
 }

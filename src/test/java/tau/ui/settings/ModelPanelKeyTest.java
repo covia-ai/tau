@@ -203,4 +203,15 @@ class ModelPanelKeyTest {
 		});
 		assertTrue(asked.get(0).contains("llama3.2:latest"), "the page asks about the model it now shows");
 	}
+
+	@Test
+	@OnEventThread
+	void aSuggestedOllamaModelOnceSavedStaysTheOneShown() {
+		page.ownModels().providerField().setSelectedItem(Providers.byId("ollama"));
+		String suggested = page.ownModels().selectedModelOp();
+		page.leaving((title, text) -> SAVE);
+		assertEquals(List.of("model"), handler.done);
+		page.offer(java.util.Map.of("ollama", List.of("llama3.2:latest")));
+		assertEquals(suggested, page.ownModels().selectedModelOp(), "the chats use it");
+	}
 }

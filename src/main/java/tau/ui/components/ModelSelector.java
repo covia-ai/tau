@@ -91,6 +91,12 @@ public final class ModelSelector extends JPanel {
 		return (installed != null) ? !Providers.has(installed, m.id()) : m.id().equals(suggested);
 	}
 
+	/** The choice as it stands is now the owner's, so a model only suggested no longer gives way to another. */
+	public void accept() {
+		suggested = null;
+		updateGuide();
+	}
+
 	private void updateGuide() {
 		boolean needed = needsInstalling();
 		if (needed) {
@@ -272,21 +278,23 @@ public final class ModelSelector extends JPanel {
 	private void reloadModels() {
 		Providers.Provider p = selectedProvider();
 		if (p == null) return;
-		model.setModel(new DefaultComboBoxModel<>(choices(p).toArray(new Providers.Model[0])));
+		List<Providers.Model> choices = choices(p);
+		model.setModel(new DefaultComboBoxModel<>(choices.toArray(new Providers.Model[0])));
 		model.setEditable(p.anyModel());
 		model.setToolTipText(p.anyModel()
 			? "Which model to use: pick one, or type the id of any model " + p.label() + " serves"
 			: "Which model to use");
 		applyOffered(false);
+		// Last, as filling the field in reads as typing in it.
+		suggested = (p.runsInstalled() && !choices.isEmpty()) ? choices.get(0).id() : null;
 	}
 
 	/** The provider's own models; for one that runs what is installed, a suggestion until the venue says what is. */
 	private List<Providers.Model> choices(Providers.Provider p) {
-		suggested = null;
 		if (!p.runsInstalled()) return p.models();
 		if (!offered.getOrDefault(p.id(), List.of()).isEmpty()) return List.of();
-		suggested = tau.model.PrivateAgent.RECOMMENDED_MODEL;
-		return List.of(new Providers.Model(suggested, suggested));
+		String recommended = tau.model.PrivateAgent.RECOMMENDED_MODEL;
+		return List.of(new Providers.Model(recommended, recommended));
 	}
 
 	/**
@@ -319,6 +327,11 @@ public final class ModelSelector extends JPanel {
 	}
 
 	private void fireSelectionChanged() {
+		if (!syncing && suggested != null) {
+			// Anything else typed or picked is the owner choosing, even if they come back to the suggestion.
+			Providers.Model m = selectedModel();
+			if (m == null || !m.id().equals(suggested)) suggested = null;
+		}
 		updateGuide();
 		if (syncing) return;
 		for (Runnable listener : List.copyOf(listeners)) listener.run();

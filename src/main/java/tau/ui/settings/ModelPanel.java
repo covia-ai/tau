@@ -446,6 +446,7 @@ public final class ModelPanel extends SettingsPage {
 			keyStored = keyOk;
 		}
 		handler.applyModel(p.id(), m.id());
+		modelSelector.accept();
 		keyField.setText("");
 		baselineProvider = p.id();
 		baselineModel = m.id();
