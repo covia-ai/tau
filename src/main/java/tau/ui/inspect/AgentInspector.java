@@ -13,6 +13,7 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 
+import convex.core.data.ACell;
 import tau.AgentInfo;
 import tau.chat.AgentActivity;
 import tau.ui.components.Badge;
@@ -94,12 +95,21 @@ public final class AgentInspector {
 	static final String PERMISSIONS = "permissions";
 	private static final String DOCUMENT = "tau.agent.document";
 
+	/** The link under a place the owner always allows, which makes the agent ask there again. */
+	static final String ASK_AGAIN = "Ask me first again";
+
 	/** As above, with the permission choice in full; {@code choice} null when not offered. */
 	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
 			Runnable stop, Choice choice) {
+		return view(a, call, saveInstructions, stop, choice, null);
+	}
+
+	/** As above; {@code askAgain} takes back one of the agent's {@code always} rights (null: not offered). */
+	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
+			Runnable stop, Choice choice, Consumer<ACell> askAgain) {
 		JPanel view = new JPanel(new BorderLayout());
 		view.setOpaque(false);
-		Readout doc = document(a, saveInstructions, choice);
+		Readout doc = document(a, choice, askAgain);
 		view.add(header(a, call, stop, choice, () -> doc.scrollTo(PERMISSIONS)), BorderLayout.NORTH);
 		view.putClientProperty(DOCUMENT, doc);
 		Column body = new Column();
@@ -188,7 +198,7 @@ public final class AgentInspector {
 			facts.add(Labels.muted("Permissions"));
 			Chip permissions = new Chip(wide ? "Unrestricted" : "Scoped", wide ? "circle-alert" : "circle-check",
 				wide ? Tone.WARNING : Tone.SUCCESS);
-			permissions.setToolTipText(permissionsTip(wide));
+			permissions.setToolTipText(permissionsTip(wide, a.always()));
 			facts.add(permissions, "split 2");
 			facts.add(Buttons.action(choice != null ? CHANGE_PERMISSIONS : "See what it may do", reveal), "wrap");
 			facts.add(Labels.muted("Model"));
@@ -219,6 +229,10 @@ public final class AgentInspector {
 	}
 
 	static Readout document(AgentInfo.Summary a, Consumer<String> saveInstructions, Choice choice) {
+		return document(a, choice, null);
+	}
+
+	static Readout document(AgentInfo.Summary a, Choice choice, Consumer<ACell> askAgain) {
 		Readout d = new Readout();
 		if (a.error() != null) {
 			d.pair("Last error", a.error(), Styles.ERROR).tip("What stopped the agent, as the venue reports it.");
@@ -226,7 +240,7 @@ public final class AgentInspector {
 		d.anchor(PERMISSIONS).section("What it may do").tip("Its permissions, as the venue checks them on every call. Overwrites and "
 			+ "deletes that ask you first wait for your approval in the Inbox.");
 		boolean wide = unrestricted(a);
-		d.pair("Permissions", wide ? "Unrestricted" : "Scoped", wide ? Styles.WARNING : Styles.SUCCESS).tip(permissionsTip(wide));
+		d.pair("Permissions", wide ? "Unrestricted" : "Scoped", wide ? Styles.WARNING : Styles.SUCCESS).tip(permissionsTip(wide, a.always()));
 		String privacy = privacyLine(a.privacy());
 		if (privacy != null) {
 			d.pair("Privacy", privacy, a.privacy() == tau.model.PrivateAgent.State.PRIVATE ? Styles.SUCCESS : Styles.WARNING)
@@ -237,6 +251,14 @@ public final class AgentInspector {
 			for (String p : a.permissions()) {
 				if (tau.model.AgentPermissions.UNRESTRICTED_WORDS.equals(p)) d.pair("Permissions", p, Styles.WARNING);
 				else d.prose(p);
+			}
+		}
+		if (!a.always().isEmpty()) {
+			d.section("Always allowed").tip("Where you answered Always allow, so it doesn't wait for you there.");
+			for (ACell grant : a.always()) {
+				String what = tau.model.AgentPermissions.alwaysWords(grant);
+				d.prose(Character.toUpperCase(what.charAt(0)) + what.substring(1));
+				if (askAgain != null) d.link(ASK_AGAIN, () -> askAgain.accept(grant));
 			}
 		}
 		permissionChoice(d, a, choice);
@@ -365,9 +387,10 @@ public final class AgentInspector {
 	}
 
 	/** What the permissions chip and row say on hover. */
-	private static String permissionsTip(boolean wide) {
+	private static String permissionsTip(boolean wide, List<ACell> always) {
 		return wide ? "It can do everything you can, and its deletes and overwrites don't ask you first."
-			: "It can do what its permissions list, and overwrites and deletes ask you first.";
+			: "It can do what its permissions list, and overwrites and deletes ask you first"
+				+ (always.isEmpty() ? "." : ", except where you chose Always allow.");
 	}
 
 	/**

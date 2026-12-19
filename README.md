@@ -69,7 +69,8 @@ remote MCP servers and a web search key), open *Settings → Connections*
 
 Skills organise tools and instructions; they are not permission boundaries.
 A new install's assistant holds a scoped set of permissions: overwrites,
-deletes and giving an agent permissions ask you first in the Inbox
+deletes and giving an agent permissions ask you first in the Inbox, where you
+can always allow changes in a folder or drive
 ([IDENTITY.md](docs/IDENTITY.md#what-an-agent-may-do)). Specialist agents have narrower capabilities, with the limits described in
 [GODS.md](docs/GODS.md).
 

@@ -69,7 +69,11 @@ public final class RequestForm extends JPanel {
 	final JButton rejectButton = Buttons.small("Reject…");
 	/** For a request that is one approval: Decline answers it with no, beside Approve. */
 	final JButton declineButton = Buttons.secondary("Decline");
+	/** Beside Approve on a change's card that offers it: approves, and lets such changes there go ahead from now on. */
+	final JButton alwaysButton = Buttons.secondary("Always allow");
 	private ApprovalInput single;
+	/** The card's offer to always allow, or null. */
+	private ApprovalInput always;
 	private boolean primaryActive = true;
 
 	public RequestForm(Inbox.Request request, Listener listener) {
@@ -132,20 +136,32 @@ public final class RequestForm extends JPanel {
 			// The labelled box is the card's one comment: each question's own comment field stands down.
 			for (AskInput in : inputs.values()) if (in.comment != null) in.comment.setVisible(false);
 			// One approval: verb buttons, Approve and Decline, which choose and send in one go.
-			if (request.asks().size() == 1 && inputs.values().iterator().next() instanceof ApprovalInput a) {
+			always = offersAlways(request) ? (ApprovalInput) inputs.get(tau.OwnAsks.ALWAYS) : null;
+			if (request.asks().size() == (always == null ? 1 : 2)
+					&& inputs.values().iterator().next() instanceof ApprovalInput a) {
 				single = a;
 				answerButton.setText("Approve");
 				// One question, one answer: the verb buttons choose, and the radio choices stand down.
-				single.yes.setVisible(false);
-				single.no.setVisible(false);
+				single.hideChoices();
+				if (always != null) {
+					always.hideChoices();
+					alwaysButton.setToolTipText(always.ask.prompt() + ". The agent's page undoes it.");
+					alwaysButton.addActionListener(e -> {
+						always.yes.setSelected(true);
+						single.yes.setSelected(true);
+						send();
+					});
+				}
 				answerButton.setToolTipText("Answer yes and send");
 				declineButton.setToolTipText("Answer no and send: the agent is told you declined");
 				declineButton.addActionListener(e -> {
+					if (always != null) always.clear();
 					single.no.setSelected(true);
 					send();
 				});
 			}
 			answerButton.addActionListener(e -> {
+				if (always != null) always.clear();
 				if (single != null) single.yes.setSelected(true);
 				send();
 			});
@@ -158,6 +174,10 @@ public final class RequestForm extends JPanel {
 			JPanel buttons = Panels.row();
 			buttons.add(answerButton);
 			buttons.add(Box.createHorizontalStrut(8));
+			if (always != null) {
+				buttons.add(alwaysButton);
+				buttons.add(Box.createHorizontalStrut(8));
+			}
 			if (single != null) {
 				buttons.add(declineButton);
 				buttons.add(Box.createHorizontalStrut(8));
@@ -180,6 +200,13 @@ public final class RequestForm extends JPanel {
 			for (AskInput in : inputs.values()) in.setEnabled(false);
 		}
 		refreshGrants();
+	}
+
+	/** Whether {@code r} is an approval with the offer to always allow beside it, as a change's card has. */
+	private static boolean offersAlways(Inbox.Request r) {
+		List<Inbox.Ask> asks = r.asks();
+		return asks.size() == 2 && "approval".equals(asks.get(0).type()) && "approval".equals(asks.get(1).type())
+			&& tau.OwnAsks.ALWAYS.equals(asks.get(1).id());
 	}
 
 	/** The buttons in a row, one per choice, each choosing and sending in one go; the first is the card's primary. */
@@ -263,6 +290,7 @@ public final class RequestForm extends JPanel {
 		answerButton.setEnabled(!busy);
 		for (JButton b : webChoices) b.setEnabled(!busy);
 		rejectButton.setEnabled(!busy);
+		alwaysButton.setEnabled(!busy);
 		declineButton.setEnabled(!busy);
 		Styles.classes(status, Styles.SMALL, busy ? Styles.MUTED : Styles.ERROR);
 		status.setText(busy ? "Sending…" : " ");
@@ -508,10 +536,10 @@ public final class RequestForm extends JPanel {
 	static final class ApprovalInput extends AskInput {
 		final JRadioButton yes = radio("Approve");
 		final JRadioButton no = radio("Decline");
+		private final ButtonGroup group = new ButtonGroup();
 
 		ApprovalInput(Inbox.Ask ask) {
 			super(ask);
-			ButtonGroup group = new ButtonGroup();
 			group.add(yes);
 			group.add(no);
 			yes.addItemListener(e -> onChange());
@@ -520,6 +548,17 @@ public final class RequestForm extends JPanel {
 			add(no);
 			offer(ask.grants(), yes::isSelected);
 			finish();
+		}
+
+		/** The card's buttons choose instead of the radio choices. */
+		void hideChoices() {
+			yes.setVisible(false);
+			no.setVisible(false);
+		}
+
+		/** Leaves the question unanswered again. */
+		void clear() {
+			group.clearSelection();
 		}
 
 		@Override

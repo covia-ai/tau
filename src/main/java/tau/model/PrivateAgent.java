@@ -101,14 +101,20 @@ public final class PrivateAgent {
 		return (caps && local) ? State.PRIVATE : State.NO_LONGER_PRIVATE;
 	}
 
-	/** Whether every grant in {@code caps} is one of {@link #CAPS}: none missing is fine, none added is required. */
+	/**
+	 * Whether every grant in {@code caps} is one of {@link #CAPS}, or one of
+	 * those the owner said need not ask in some place: none missing is fine,
+	 * none added is required.
+	 */
 	public static boolean withinCaps(ACell caps) {
 		AVector<ACell> list = RT.ensureVector(caps);
 		if (list == null) return false; // none at all is Unrestricted
 		Set<ACell> allowed = new HashSet<>();
 		for (long i = 0; i < CAPS.count(); i++) allowed.add(CAPS.get(i));
 		for (long i = 0; i < list.count(); i++) {
-			if (!allowed.contains(list.get(i))) return false;
+			ACell c = list.get(i);
+			// Not having to ask in one of its folders reaches nothing new, and nothing off this computer.
+			if (!allowed.contains(c) && !AgentPermissions.always(c, CAPS)) return false;
 		}
 		return true;
 	}

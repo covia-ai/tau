@@ -120,7 +120,8 @@ and the file roots, and handing work to the owner's other agents; Research
 adds workspace writes; Software development adds file-root writes and deletes
 and workspace writes; Writing & editing adds workspace writes and deletes;
 Blank slate adds nothing; Private takes away (below). Every write and delete grant is gated by
-`v/ops/tau/confirm-change` ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)).
+`v/ops/tau/confirm-change` ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)),
+and the owner's *Always allow* adds an ungated one for a single place.
 
 Reaching the internet takes an `outbound` grant (`outbound/http` on the
 owner's `outbound`) besides the right to run `http:get` and `http:post`. No
@@ -154,8 +155,9 @@ refuse an agent whose caps are within the private set
 Unrestricted is not offered with it. Its model is an Ollama model, chosen from
 those Ollama reports installed, and Ollama must answer at a loopback address.
 The agent is created with `config.privateAgent`; whether it is still private
-is read from its record each time (`PrivateAgent.state`): its caps a subset of
-the template's and its model local. The chat shows "Stays on this computer"
+is read from its record each time (`PrivateAgent.state`): its caps no wider
+than the template's (an *Always allow* in its file folders reaches nothing new)
+and its model local. The chat shows "Stays on this computer"
 while it is, and its page says when it no longer is. `PrivateAgentTest` walks
 the venue's catalogue to show the caps cover no operation that reaches off
 the computer. See [PRIVACY-ON-YOUR-MACHINE.md](PRIVACY-ON-YOUR-MACHINE.md).

@@ -53,6 +53,7 @@ the design; the docs say how things are, this file says what changed. Add to
 - A chat that has used private data shows an amber *Private* chip in its header (SKILLS.md, PRIVACY-ON-YOUR-MACHINE.md).
 - A step waiting for the owner shows *Waiting for you* instead of *Failed*, then *Approved*, *Allowed*, *Declined* or *Blocked* once they answer, and its turn no longer carries an "Unverified" note (DESIGN.md).
 - Inbox cards from Tau's change checks say what changes in plain words, with the path and operation under *Details*; answered cards keep their answer and drop their choices (INBOX.md).
+- A card asking to replace or delete something offers *Always allow*: that agent then makes that kind of change in that place, named on the card, without asking. Its page lists what you always allow, each with *Ask me first again* (SKILLS.md).
 - Tool server tools show plain labels and chips that explain themselves: *Can make changes*, *Only reads*, *Not sure* (CONNECTIONS.md).
 - Pop-up text is narrowed a little rather than end on a single word (DESIGN.md).
 - A tool call running for ten seconds gets a row of its own in the reply's progress bubble, with its name and its own time, while the bubble keeps the reply's time; the bubble now fits a narrow chat (CONFIGURATION.md).

@@ -1975,26 +1975,9 @@ public final class Tau {
 		return changeAgentCaps(v, did, mainAgentId(), change);
 	}
 
-	/**
-	 * Applies {@code change} to agent {@code agentId}'s caps, as read from its
-	 * record, and writes them back as its owner {@code did}. True when written,
-	 * unchanged, or when the agent has no record yet; false when it is
-	 * Unrestricted or the write failed. Package-visible for tests.
-	 */
+	/** As {@link AgentCaps#change}, on {@code v}'s engine. Package-visible for tests. */
 	static boolean changeAgentCaps(EmbeddedVenue v, String did, String agentId, java.util.function.UnaryOperator<ACell> change) {
-		ACell record = v.agentRecord(did, agentId);
-		if (record == null) return true;
-		ACell caps = convex.core.lang.RT.getIn(record, "config", "caps");
-		if (caps == null || tau.model.AgentPermissions.unrestricted(caps)) return false;
-		ACell next = change.apply(caps);
-		if (next.equals(caps)) return true;
-		try {
-			invokeOp(v.clientAs(did), "v/ops/agent/update", Maps.of("agentId", agentId, "config", Maps.of("caps", next)));
-			return true;
-		} catch (Exception e) {
-			log.warn("Could not change the assistant's connection permissions: {}", e.toString());
-			return false;
-		}
+		return AgentCaps.change(v.engine(), did, agentId, change);
 	}
 
 	/**
@@ -3297,6 +3280,28 @@ public final class Tau {
 		t.setDaemon(true);
 		t.start();
 		return done;
+	}
+
+	/**
+	 * Takes back an Always allow the owner gave {@code agentId}, so it asks
+	 * first there again, then reads the agent's page again.
+	 */
+	public void askFirstAgain(String agentId, ACell grant) {
+		EmbeddedVenue v = venue;
+		String did = (v == null) ? null : secretsDID(v);
+		if (did == null || agentId == null) return;
+		String name = displayNameFor(agentId);
+		Thread t = new Thread(() -> {
+			boolean done = changeAgentCaps(v, did, agentId, caps -> tau.model.AgentPermissions.askFirst(caps, grant));
+			SwingUtilities.invokeLater(() -> {
+				window.agentChanged();
+				window.showSystemMessage(done ? name + " asks you first again before it may "
+					+ tau.model.AgentPermissions.alwaysWords(grant) + "."
+					: "Couldn't change " + name + "'s permissions. The log has the details.");
+			});
+		}, "tau-agent-permissions");
+		t.setDaemon(true);
+		t.start();
 	}
 
 	/** The work of {@link #setAgentPermissions}, on its own thread. */

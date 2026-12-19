@@ -192,6 +192,11 @@ public final class AgentPermissions {
 			String with = String.valueOf(RT.getIn(c, "with"));
 			boolean asks = RT.getIn(c, "nb", "gate") != null;
 			ACell url = RT.getIn(c, "nb", "url");
+			if (always(c, list)) {
+				String what = alwaysWords(c);
+				out.add(Character.toUpperCase(what.charAt(0)) + what.substring(1) + " without asking you");
+				continue;
+			}
 			if (url != null) {
 				out.add(bound(can, with, url.toString()));
 				continue;
@@ -200,6 +205,88 @@ public final class AgentPermissions {
 		}
 		return out;
 	}
+
+	/** The two abilities an owner may say need not ask, over a place an agent holds them for under the gate. */
+	public static final String WRITE = "crud/write", DELETE = "crud/delete";
+
+	/** The drive Covia keeps the vault in, unless the venue is configured with another. */
+	public static final String VAULT_DRIVE = "vault";
+
+	/**
+	 * The rights in {@code caps} the owner gave with <em>Always allow</em>: to
+	 * write or delete in one place without asking, beside the gated right that
+	 * still asks everywhere else. Covia takes a right with no condition first,
+	 * so the gate is not run where one of these covers.
+	 */
+	public static List<ACell> always(ACell caps) {
+		AVector<ACell> list = RT.ensureVector(caps);
+		List<ACell> out = new ArrayList<>();
+		if (list == null) return out;
+		for (ACell c : list) if (always(c, list)) out.add(c);
+		return out;
+	}
+
+	/** Whether {@code grant} lets its holder do, without asking, part of what a gated right in {@code caps} covers. */
+	static boolean always(ACell grant, AVector<ACell> caps) {
+		if (RT.getIn(grant, "nb") != null || BASE.contains(grant)) return false;
+		String can = String.valueOf(RT.getIn(grant, "can"));
+		return (WRITE.equals(can) || DELETE.equals(can)) && asks(caps, String.valueOf(RT.getIn(grant, "with")), can);
+	}
+
+	/** Whether {@code caps} hold {@code can} on {@code with} under the gate. */
+	public static boolean asks(ACell caps, String with, String can) {
+		AVector<ACell> list = RT.ensureVector(caps);
+		if (list == null) return false;
+		for (ACell c : list) {
+			if (!GATE.equals(String.valueOf(RT.getIn(c, "nb", "gate")))) continue;
+			if (covia.lattice.Cap.of(RT.ensureMap(c)).covers(Strings.create(with), Strings.create(can))) return true;
+		}
+		return false;
+	}
+
+	/**
+	 * {@code caps} with {@code grant}, a right to write or delete somewhere, added for good. Nothing
+	 * changes unless the gated right it comes from is still held, so a yes
+	 * never gives back what the owner has since taken away.
+	 */
+	public static ACell allowAlways(ACell caps, ACell grant) {
+		AVector<ACell> list = RT.ensureVector(caps);
+		return (list == null || list.contains(grant) || !always(grant, list)) ? caps : list.conj(grant);
+	}
+
+	/** {@code caps} without {@code grant}, one of {@link #always(ACell)}, so its gated right asks there again. */
+	public static ACell askFirst(ACell caps, ACell grant) {
+		AVector<ACell> list = RT.ensureVector(caps);
+		if (list == null || !always(caps).contains(grant)) return caps;
+		List<ACell> kept = new ArrayList<>();
+		for (ACell c : list) if (!c.equals(grant)) kept.add(c);
+		return Vectors.create(kept);
+	}
+
+	/** {@code caps} without any {@link #always(ACell) always allowed} right: what the agent holds before them. */
+	public static ACell withoutAlways(ACell caps) {
+		ACell out = caps;
+		for (ACell grant : always(caps)) out = askFirst(out, grant);
+		return out;
+	}
+
+	/** What an {@link #always(ACell) always allowed} right covers, in plain words: "replace anything in the vault". */
+	public static String alwaysWords(ACell grant) {
+		String verb = DELETE.equals(String.valueOf(RT.getIn(grant, "can"))) ? "delete " : "replace ";
+		String with = String.valueOf(RT.getIn(grant, "with"));
+		String scheme = with.startsWith("file://") ? "file://" : with.startsWith("dlfs/") ? "dlfs/" : "";
+		String path = with.substring(scheme.length());
+		int slash = path.indexOf('/');
+		String holder = (slash < 0) ? path : path.substring(0, slash);
+		String item = (slash < 0) ? "" : path.substring(slash + 1);
+		String where = switch (scheme) {
+			case "file://" -> "your file folder " + holder;
+			case "dlfs/" -> VAULT_DRIVE.equals(holder) ? "the vault" : "your drive " + holder;
+			default -> "w".equals(holder) ? "your workspace" : holder;
+		};
+		return item.isEmpty() ? verb + "anything in " + where : verb + item + " in " + where + ", and anything inside it";
+	}
+
 
 	/** Whether {@code caps} let an agent do everything its owner can. */
 	public static boolean unrestricted(ACell caps) {
@@ -281,7 +368,8 @@ public final class AgentPermissions {
 		};
 	}
 
-	static AMap<AString, ACell> cap(String with, String can) {
+	/** The right to do {@code can} on {@code with}, with no condition. */
+	public static AMap<AString, ACell> cap(String with, String can) {
 		return Maps.of("with", with, "can", can);
 	}
 

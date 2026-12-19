@@ -391,6 +391,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void askFirstAgain(String agentId, convex.core.data.ACell grant) {
+				app.askFirstAgain(agentId, grant);
+			}
+
+			@Override
 			public void openConnections() {
 				MainWindow.this.openConnections();
 			}

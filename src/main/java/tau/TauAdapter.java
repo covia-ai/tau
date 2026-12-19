@@ -467,7 +467,7 @@ public class TauAdapter extends AAdapter {
 	/** The gate on agents' writes and deletes, made on first use. */
 	private volatile ChangeGate changeGate;
 
-	private ChangeGate changeGate() {
+	ChangeGate changeGate() {
 		ChangeGate g = changeGate;
 		if (g == null) {
 			synchronized (this) {
