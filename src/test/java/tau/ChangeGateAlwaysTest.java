@@ -27,9 +27,9 @@ import covia.venue.RequestContext;
 import tau.model.AgentPermissions;
 
 /**
- * Always allow on a change's card: the owner's one answer lets that agent make
- * that kind of change in that place from then on, and nowhere and nothing
- * else, until the owner takes it back.
+ * Always allow on a change's card: the owner's one answer is kept, and the
+ * gate lets that agent make that kind of change in that place from then on,
+ * and nowhere and nothing else, until the owner takes it back.
  */
 class ChangeGateAlwaysTest {
 
@@ -49,7 +49,7 @@ class ChangeGateAlwaysTest {
 	@Test
 	void overwritesInThatWorkspaceFolderStopAskingAndNothingElseDoes() throws Exception {
 		AString owner = owner("always-notes");
-		RequestContext tau = agent(owner, AgentPermissions.ASSISTANT);
+		RequestContext tau = agent(owner, "Tau");
 		for (String p : List.of("w/notes/a", "w/notes/b", "w/notes/deep/c", "w/plans/d", "w/notesmore/e")) write(p, "1", tau);
 
 		asks(owner, () -> write("w/notes/a", "2", tau));
@@ -58,6 +58,8 @@ class ChangeGateAlwaysTest {
 		for (String p : List.of("w/notes/a", "w/notes/b", "w/notes/deep/c")) write(p, "3", tau);
 		run("v/ops/covia/copy", Maps.of("from", "w/plans/d", "to", "w/notes/b"), tau);
 		assertEquals(0, open(owner), "no card for anything in that folder");
+		assertEquals(AgentPermissions.ASSISTANT, RT.getIn(shared.venue().agentRecord(owner.toString(), "Tau"), "config", "caps"),
+			"its rights stay gated: the gate decides");
 
 		asks(owner, () -> write("w/plans/d", "2", tau));
 		answer(owner, false, false);
@@ -68,22 +70,23 @@ class ChangeGateAlwaysTest {
 	}
 
 	@Test
-	void theCardNamesExactlyTheRightItGives() throws Exception {
+	void theCardNamesExactlyWhatItAllows() throws Exception {
 		AString owner = owner("always-said");
-		RequestContext tau = agent(owner, AgentPermissions.ASSISTANT);
+		RequestContext tau = agent(owner, "Tau");
 		write("w/notes/a", "1", tau);
 		asks(owner, () -> run("v/ops/covia/delete", Maps.of("path", "w/notes/a"), tau));
 		String offered = card(owner).asks().get(1).prompt();
 		answer(owner, true, true);
-		List<ACell> given = given(owner);
-		assertEquals(List.of(AgentPermissions.cap("w/notes", "crud/delete")), given);
-		assertTrue(offered.contains(AgentPermissions.alwaysWords(given.get(0))), offered);
+		AllowedChange given = given(owner).get(0);
+		assertTrue(given.delete());
+		assertEquals("w/notes", given.place());
+		assertTrue(offered.contains(given.words()), offered);
 	}
 
 	@Test
 	void anItemInNoFolderIsAllowedOnItsOwn() throws Exception {
 		AString owner = owner("always-item");
-		RequestContext tau = agent(owner, AgentPermissions.ASSISTANT);
+		RequestContext tau = agent(owner, "Tau");
 		write("w/plan", "1", tau);
 		write("w/other", "1", tau);
 		asks(owner, () -> write("w/plan", "2", tau));
@@ -97,31 +100,29 @@ class ChangeGateAlwaysTest {
 	@Test
 	void aFileFolderADriveAndTheVaultEachStopAsking() throws Exception {
 		AString owner = owner("always-files");
-		RequestContext tau = agent(owner, AgentPermissions.ASSISTANT);
+		RequestContext tau = agent(owner, "Tau");
 		run("v/ops/dlfs/create-drive", Maps.of("drive", "papers"), RequestContext.of(owner));
 		String folder = "old reports " + System.nanoTime();
-		record Place(String ops, AMap<AString, ACell> where, String right) { }
+		record Place(String ops, AMap<AString, ACell> where, String name) { }
 		for (Place p : List.of(
-				new Place("v/ops/file/", Maps.of("root", "files"), "file://files/"),
-				new Place("v/ops/dlfs/", Maps.of("drive", "papers"), "dlfs/papers/"),
-				new Place("v/ops/vault/", Maps.empty(), "dlfs/vault/"))) {
+				new Place("v/ops/file/", Maps.of("root", "files"), "file://files"),
+				new Place("v/ops/dlfs/", Maps.of("drive", "papers"), "dlfs/papers"),
+				new Place("v/ops/vault/", Maps.empty(), "dlfs/vault"))) {
 			AMap<AString, ACell> top = in(p.where(), "top-" + folder), a = in(p.where(), folder + "/a"), b = in(p.where(), folder + "/b");
 			run(p.ops() + "mkdir", in(p.where(), folder), tau);
 			for (AMap<AString, ACell> f : List.of(top, a, b)) run(p.ops() + "write", holding(f, "1"), tau);
-
-			// Overwriting: anywhere in the file folder or drive.
 			asks(owner, () -> run(p.ops() + "write", holding(a, "2"), tau));
 			answer(owner, true, true);
-			assertTrue(given(owner).contains(AgentPermissions.cap(p.right(), "crud/write")), p.right() + " in " + given(owner));
 			for (AMap<AString, ACell> f : List.of(top, a, b)) run(p.ops() + "write", holding(f, "3"), tau);
-
-			// Deleting: in that folder only.
 			asks(owner, () -> run(p.ops() + "delete", a, tau));
 			answer(owner, true, true);
-			assertTrue(given(owner).contains(AgentPermissions.cap(p.right() + folder, "crud/delete")), p.right() + " in " + given(owner));
-			run(p.ops() + "delete", a, tau);
-			run(p.ops() + "delete", b, tau);
-			asks(owner, () -> run(p.ops() + "delete", top, tau));
+			for (AMap<AString, ACell> f : List.of(top, a, b)) run(p.ops() + "delete", f, tau);
+			assertEquals(2, places(owner).stream().filter(p.name()::equals).count(), p.name() + " in " + places(owner));
+		}
+		// Dropping a drive is not deleting something in it, whatever is allowed there.
+		for (String drive : List.of("papers", "vault")) {
+			asks(owner, () -> run("v/ops/dlfs/delete-drive", Maps.of("drive", drive), tau));
+			assertEquals(1, card(owner).asks().size(), "nor is it ever offered");
 			answer(owner, false, false);
 		}
 	}
@@ -137,7 +138,7 @@ class ChangeGateAlwaysTest {
 	@Test
 	void aPlainApprovalOrADeclineGivesNothingLasting() throws Exception {
 		AString owner = owner("always-not");
-		RequestContext tau = agent(owner, AgentPermissions.ASSISTANT);
+		RequestContext tau = agent(owner, "Tau");
 		write("w/notes/a", "1", tau);
 		write("w/notes/b", "1", tau);
 		asks(owner, () -> write("w/notes/a", "2", tau));
@@ -153,13 +154,13 @@ class ChangeGateAlwaysTest {
 	@Test
 	void twoAnswersGivenTogetherBothHold() throws Exception {
 		AString owner = owner("always-both");
-		RequestContext tau = agent(owner, AgentPermissions.ASSISTANT);
+		RequestContext tau = agent(owner, "Tau");
 		List<String> folders = List.of("a", "b", "c", "d", "e", "f");
 		for (String f : folders) {
 			write("w/" + f + "/x", "1", tau);
 			assertThrows(Exception.class, () -> write("w/" + f + "/x", "2", tau));
 		}
-		List<CompletableFuture<Void>> acted = new java.util.ArrayList<>();
+		List<CompletableFuture<Boolean>> acted = new java.util.ArrayList<>();
 		for (Inbox.Request r : requests(owner)) acted.add(gate().settled(r.id()));
 		List<CompletableFuture<Void>> answers = requests(owner).stream().map(r -> CompletableFuture.runAsync(() -> {
 			try {
@@ -170,22 +171,21 @@ class ChangeGateAlwaysTest {
 			}
 		}, t -> Thread.ofVirtual().start(t))).toList();
 		for (CompletableFuture<Void> f : answers) f.get(10, TimeUnit.SECONDS);
-		for (CompletableFuture<Void> f : acted) f.get(10, TimeUnit.SECONDS);
+		for (CompletableFuture<Boolean> f : acted) f.get(10, TimeUnit.SECONDS);
 		assertEquals(folders.stream().map(f -> "w/" + f).toList(), places(owner).stream().sorted().toList());
 	}
 
 	@Test
 	void takenBackItAsksThereAgain() throws Exception {
 		AString owner = owner("always-undo");
-		RequestContext tau = agent(owner, AgentPermissions.ASSISTANT);
+		RequestContext tau = agent(owner, "Tau");
 		write("w/notes/a", "1", tau);
 		write("w/notes/b", "1", tau);
 		asks(owner, () -> write("w/notes/a", "2", tau));
 		answer(owner, true, true);
 		write("w/notes/b", "2", tau);
-		ACell right = given(owner).get(0);
-		assertTrue(Tau.changeAgentCaps(shared.venue(), owner.toString(), "Tau", caps -> AgentPermissions.askFirst(caps, right)));
-		assertEquals(AgentPermissions.ASSISTANT, caps(owner), "back to what it was made with");
+		app().askAgain(owner, given(owner).get(0));
+		assertEquals(List.of(), given(owner));
 		asks(owner, () -> write("w/notes/b", "3", tau));
 		answer(owner, false, false);
 		asks(owner, () -> write("w/notes/a", "2", tau));
@@ -193,64 +193,78 @@ class ChangeGateAlwaysTest {
 	}
 
 	@Test
-	void deletingInAPlaceNeverStretchesToTheWholeOfIt() throws Exception {
-		AString owner = owner("always-whole");
-		RequestContext tau = agent(owner, AgentPermissions.ASSISTANT);
-		run("v/ops/dlfs/create-drive", Maps.of("drive", "papers"), RequestContext.of(owner));
-		for (String ops : List.of("v/ops/dlfs/", "v/ops/vault/")) {
-			AMap<AString, ACell> at = ops.contains("dlfs") ? Maps.of("drive", "papers", "path", "a.txt") : Maps.of("path", "a.txt");
-			run(ops + "write", at.assoc(Strings.create("content"), Strings.create("1")), tau);
-			asks(owner, () -> run(ops + "delete", at, tau));
-			answer(owner, true, true);
-		}
-		for (String drive : List.of("papers", "vault")) {
-			asks(owner, () -> run("v/ops/dlfs/delete-drive", Maps.of("drive", drive), tau));
-			assertEquals(1, card(owner).asks().size(), "nor is that ever offered");
-			answer(owner, false, false);
-		}
+	void answeredWhileTheCallWaitsItGoesAheadAndTakenBackLeavesNothingApproved() throws Exception {
+		AString owner = owner("always-in-time");
+		ChangeGate.ownerWaitMillis.put(owner.toString(), 10_000L);
+		RequestContext tau = agent(owner, "Tau");
+		write("w/notes/a", "1", tau);
+		// The gate rules on the calling thread, so the call waits on one of its own.
+		CompletableFuture<Void> waiting = CompletableFuture.runAsync(() -> {
+			try {
+				write("w/notes/a", "2", tau);
+			} catch (Exception e) {
+				throw new java.util.concurrent.CompletionException(e);
+			}
+		}, t -> Thread.ofVirtual().start(t));
+		long until = System.currentTimeMillis() + 10_000;
+		while ((open(owner) == 0 || gate().settled(card(owner).id()) == null) && System.currentTimeMillis() < until) Thread.onSpinWait();
+		answer(owner, true, true);
+		waiting.get(10, TimeUnit.SECONDS);
+		app().askAgain(owner, given(owner).get(0));
+		ShortGateWaits.givingUpSoon(owner);
+		asks(owner, () -> write("w/notes/a", "2", tau));
+		answer(owner, false, false);
 	}
 
 	@Test
-	void aYesAfterTheRightWasTakenAwayGivesNothingBack() throws Exception {
-		AString owner = owner("always-revoked");
-		RequestContext tau = agent(owner, AgentPermissions.ASSISTANT);
+	void itIsForThatAgentAloneAndGoesWithIt() throws Exception {
+		AString owner = owner("always-whose");
+		RequestContext tau = agent(owner, "Tau"), scout = agent(owner, "Scout");
 		write("w/notes/a", "1", tau);
-		asks(owner, () -> write("w/notes/a", "2", tau));
-		ACell reads = Vectors.of(AgentPermissions.cap("v/ops/", "invoke"), AgentPermissions.cap("w/", "crud/read"));
-		assertTrue(Tau.changeAgentCaps(shared.venue(), owner.toString(), "Tau", caps -> reads));
-		answer(owner, true, true);
-		assertEquals(reads, caps(owner));
+		for (RequestContext each : List.of(tau, scout)) {
+			asks(owner, () -> write("w/notes/a", "2", each));
+			answer(owner, true, true);
+			write("w/notes/a", "3", each);
+		}
+		assertEquals(List.of("Tau", "Scout"), given(owner).stream().map(AllowedChange::agent).toList());
+		run("v/ops/agent/delete", Maps.of("agentId", "Scout", "remove", true), RequestContext.of(owner));
+		assertEquals(List.of("Tau"), given(owner).stream().map(AllowedChange::agent).toList());
+		RequestContext another = agent(owner, "Scout");
+		asks(owner, () -> write("w/notes/a", "4", another));
+		answer(owner, false, false);
+	}
+
+	@Test
+	void theListReadsBackButNobodyWritesToItDirectly() throws Exception {
+		AString owner = owner("always-read-only");
+		RequestContext tau = agent(owner, "Tau");
+		AllowedChange given = new AllowedChange("Tau", false, "w/notes", 1), wished = new AllowedChange("Tau", true, "w/notes", 1);
+		app().allow(owner, given);
+		String list = "x/brightside/allowed-changes/Tau/";
+		assertEquals(given.toCell(), RT.getIn(run("v/ops/covia/read", Maps.of("path", list + given.key()), RequestContext.of(owner)), "value"));
+		for (RequestContext who : List.of(tau, RequestContext.of(owner))) {
+			assertThrows(Exception.class, () -> run("v/ops/covia/write", Maps.of("path", list + wished.key(), "value", wished.toCell()), who));
+			assertThrows(Exception.class, () -> run("v/ops/covia/delete", Maps.of("path", list + given.key()), who));
+		}
+		assertEquals(List.of(given), given(owner));
 	}
 
 	@Test
 	void onlyAChangeInAPlaceThatCanBeNamedIsOffered() throws Exception {
 		AString owner = owner("always-offer");
-		RequestContext tau = agent(owner, AgentPermissions.ASSISTANT);
+		RequestContext tau = agent(owner, "Tau");
 		run("v/ops/secret/set", Maps.of("name", "SPARE", "value", "one"), RequestContext.of(owner));
 		asks(owner, () -> run("v/ops/secret/set", Maps.of("name", "SPARE", "value", "two"), tau));
 		assertEquals(1, card(owner).asks().size(), "a stored key is asked about every time");
 		answer(owner, false, false);
 		asks(owner, () -> run("v/ops/agent/create", Maps.of("agentId", "helper", "config",
-			Maps.of("caps", Vectors.of(AgentPermissions.cap("w/", "crud/read")))), tau));
+			Maps.of("caps", Vectors.of(Maps.of("with", "w/", "can", "crud/read")))), tau));
 		assertEquals(1, card(owner).asks().size(), "so is giving another agent permissions");
 		answer(owner, false, false);
 		write("w/plans/../a", "1", tau);
 		asks(owner, () -> write("w/plans/../a", "2", tau));
 		assertEquals(1, card(owner).asks().size(), "and a path with a step that could be read two ways");
 		answer(owner, false, false);
-	}
-
-	@Test
-	void anAgentMayNotHandOnWhatItNeedNotAskFor() throws Exception {
-		AString owner = owner("always-hand-on");
-		RequestContext tau = agent(owner, AgentPermissions.ASSISTANT);
-		write("w/notes/a", "1", tau);
-		asks(owner, () -> write("w/notes/a", "2", tau));
-		answer(owner, true, true);
-		Exception refused = assertThrows(Exception.class, () -> run("v/ops/agent/create", Maps.of("agentId", "helper",
-			"config", Maps.of("caps", Vectors.of(given(owner).get(0)))), tau));
-		assertFalse(rootMessage(refused).contains("Waiting"), rootMessage(refused));
-		assertEquals(0, open(owner));
 	}
 
 	interface Body {
@@ -268,22 +282,23 @@ class ChangeGateAlwaysTest {
 		run("v/ops/covia/write", Maps.of("path", path, "value", value), ctx);
 	}
 
-	/** The owner's assistant, with {@code caps}. */
-	private static RequestContext agent(AString owner, ACell caps) throws Exception {
-		run("v/ops/agent/create", Maps.of("agentId", "Tau", "config", Maps.of("caps", caps)), RequestContext.of(owner));
-		return shared.venue().engine().context(owner, Principals.agentDID(owner, Strings.create("Tau")));
+	/** One of the owner's agents, {@code id}, with the assistant's rights. */
+	private static RequestContext agent(AString owner, String id) throws Exception {
+		run("v/ops/agent/create", Maps.of("agentId", id, "config", Maps.of("caps", AgentPermissions.ASSISTANT)),
+			RequestContext.of(owner));
+		return shared.venue().engine().context(owner, Principals.agentDID(owner, Strings.create(id)));
 	}
 
-	private static ACell caps(AString owner) {
-		return RT.getIn(shared.venue().agentRecord(owner.toString(), "Tau"), "config", "caps");
+	private static TauAdapter app() {
+		return shared.venue().engine().findAdapter(TauAdapter.class);
 	}
 
-	private static List<ACell> given(AString owner) {
-		return AgentPermissions.always(caps(owner));
+	private static List<AllowedChange> given(AString owner) {
+		return app().allowedChanges(owner);
 	}
 
 	private static List<String> places(AString owner) {
-		return given(owner).stream().map(g -> RT.getIn(g, "with").toString()).toList();
+		return given(owner).stream().map(AllowedChange::place).toList();
 	}
 
 	private static List<Inbox.Request> requests(AString owner) {
@@ -299,13 +314,13 @@ class ChangeGateAlwaysTest {
 	}
 
 	private static ChangeGate gate() {
-		return shared.venue().engine().findAdapter(TauAdapter.class).changeGate();
+		return app().changeGate();
 	}
 
 	/** Answers the open card, and returns once the gate has acted on the answer. */
 	private static void answer(AString owner, boolean ok, boolean always) throws Exception {
 		Inbox.Request r = card(owner);
-		CompletableFuture<Void> acted = gate().settled(r.id());
+		CompletableFuture<Boolean> acted = gate().settled(r.id());
 		Inbox.answer(shared.venue().clientAs(owner.toString()), r.id(), new Inbox.Answer(
 			always ? Map.of("ok", ok, OwnAsks.ALWAYS, true) : Map.of("ok", ok), Map.of(), List.of(), null));
 		acted.get(10, TimeUnit.SECONDS);

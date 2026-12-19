@@ -68,11 +68,11 @@ class AgentInspectorLabelsTest {
 
 	@Test
 	void whatTheOwnerAlwaysAllowsIsListedOnTheAgentsPage() throws Exception {
-		convex.core.data.ACell grant = tau.model.AgentPermissions.cap("w/notes", "crud/write");
+		tau.AllowedChange allowed = new tau.AllowedChange("Tau", false, "w/notes", 1);
 		AgentInfo.Summary a = new AgentInfo.Summary("Tau", "Tau", "did:key:zTau", "did:key:zMe", "Sam", true, "SLEEPING",
 			null, 0, 0, null, null, null, true, List.of(), List.of(), List.of(), List.of(), List.of(), 0, 0, "{}",
-			List.of(), tau.model.PrivateAgent.State.NOT_PRIVATE, List.of(grant));
-		String words = tau.model.AgentPermissions.alwaysWords(grant).substring(1);
+			List.of(), tau.model.PrivateAgent.State.NOT_PRIVATE, List.of(allowed));
+		String words = allowed.words().substring(1);
 		String page = rendered(AgentInspector.document(a, (AgentInspector.Choice) null, g -> { }));
 		assertTrue(page.contains(words) && page.contains(AgentInspector.ASK_AGAIN), page);
 		assertFalse(rendered(AgentInspector.document(scoped(), (AgentInspector.Choice) null, g -> { })).contains(AgentInspector.ASK_AGAIN));

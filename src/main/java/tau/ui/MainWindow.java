@@ -391,8 +391,8 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public void askFirstAgain(String agentId, convex.core.data.ACell grant) {
-				app.askFirstAgain(agentId, grant);
+			public void askAgain(tau.AllowedChange change) {
+				app.askAgain(change);
 			}
 
 			@Override

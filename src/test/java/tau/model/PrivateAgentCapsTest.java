@@ -93,16 +93,6 @@ class PrivateAgentCapsTest {
 	}
 
 	@Test
-	void notHavingToAskInItsFoldersKeepsItPrivateAndNothingWiderDoes() {
-		assertTrue(PrivateAgent.withinCaps(PrivateAgent.CAPS.conj(AgentPermissions.cap("file://files/", "crud/write"))));
-		assertTrue(PrivateAgent.withinCaps(PrivateAgent.CAPS.conj(AgentPermissions.cap("file://files/", "crud/delete"))));
-		for (ACell wider : new ACell[] { AgentPermissions.cap("s/", "crud/write"), AgentPermissions.cap("", "crud/write"),
-			AgentPermissions.cap("file://files/", "*"), AgentPermissions.cap("g/", "agent/request") }) {
-			assertFalse(PrivateAgent.withinCaps(PrivateAgent.CAPS.conj(wider)), wider.toString());
-		}
-	}
-
-	@Test
 	void onlyOllamaOnThisComputerIsLocal() {
 		Assumptions.assumeTrue(PrivateAgent.loopback(PrivateAgent.ollamaUrl()), "Ollama is set to another computer here");
 		assertTrue(PrivateAgent.localModel("v/models/ollama/qwen3:8b"));

@@ -1975,9 +1975,26 @@ public final class Tau {
 		return changeAgentCaps(v, did, mainAgentId(), change);
 	}
 
-	/** As {@link AgentCaps#change}, on {@code v}'s engine. Package-visible for tests. */
+	/**
+	 * Applies {@code change} to agent {@code agentId}'s caps, as read from its
+	 * record, and writes them back as its owner {@code did}. True when written,
+	 * unchanged, or when the agent has no record yet; false when it is
+	 * Unrestricted or the write failed. Package-visible for tests.
+	 */
 	static boolean changeAgentCaps(EmbeddedVenue v, String did, String agentId, java.util.function.UnaryOperator<ACell> change) {
-		return AgentCaps.change(v.engine(), did, agentId, change);
+		ACell record = v.agentRecord(did, agentId);
+		if (record == null) return true;
+		ACell caps = convex.core.lang.RT.getIn(record, "config", "caps");
+		if (caps == null || tau.model.AgentPermissions.unrestricted(caps)) return false;
+		ACell next = change.apply(caps);
+		if (next.equals(caps)) return true;
+		try {
+			invokeOp(v.clientAs(did), "v/ops/agent/update", Maps.of("agentId", agentId, "config", Maps.of("caps", next)));
+			return true;
+		} catch (Exception e) {
+			log.warn("Could not change the assistant's connection permissions: {}", e.toString());
+			return false;
+		}
 	}
 
 	/**
@@ -3138,10 +3155,12 @@ public final class Tau {
 		Thread t = new Thread(() -> {
 			// Null when it could not be read: the Agent view says so.
 			AgentInfo.Summary info = AgentInfo.load(c, v.agentRecord(did, agentId), agentId, did, id.name(), standard);
+			if (info != null) info = info.allowing(v.engine().findAdapter(TauAdapter.class).allowedChanges(Strings.create(did)));
+			AgentInfo.Summary read = info;
 			tau.chat.AgentActivity.Call call = v.toolCall(did, agentId);
 			// What would stop Unrestricted, read now so Agent info says it before the owner tries.
 			java.util.List<String> blockers = standard ? UnrestrictedGuard.exposed(v, secretsDID(v)) : java.util.List.of();
-			SwingUtilities.invokeLater(() -> window.showAgentInfo(agentId, version, info, call, editable, blockers));
+			SwingUtilities.invokeLater(() -> window.showAgentInfo(agentId, version, read, call, editable, blockers));
 		}, "tau-agent-info");
 		t.setDaemon(true);
 		t.start();
@@ -3282,22 +3301,26 @@ public final class Tau {
 		return done;
 	}
 
-	/**
-	 * Takes back an Always allow the owner gave {@code agentId}, so it asks
-	 * first there again, then reads the agent's page again.
-	 */
-	public void askFirstAgain(String agentId, ACell grant) {
+	/** Takes back a change the owner always allowed, so its agent asks again, then reads the agent's page again. */
+	public void askAgain(AllowedChange change) {
 		EmbeddedVenue v = venue;
-		String did = (v == null) ? null : secretsDID(v);
-		if (did == null || agentId == null) return;
-		String name = displayNameFor(agentId);
+		String did = userDID;
+		if (v == null || did == null) return;
+		String name = displayNameFor(change.agent());
 		Thread t = new Thread(() -> {
-			boolean done = changeAgentCaps(v, did, agentId, caps -> tau.model.AgentPermissions.askFirst(caps, grant));
+			String note;
+			try {
+				v.engine().findAdapter(TauAdapter.class).askAgain(Strings.create(did), change);
+				v.durable();
+				note = name + " asks you again before it may " + change.words() + ".";
+			} catch (RuntimeException e) {
+				log.warn("Could not take back that {} may always {}: {}", change.agent(), change.words(), e.toString());
+				note = "Couldn't change what " + name + " may do without asking (" + rootMessage(e) + ").";
+			}
+			String text = note;
 			SwingUtilities.invokeLater(() -> {
 				window.agentChanged();
-				window.showSystemMessage(done ? name + " asks you first again before it may "
-					+ tau.model.AgentPermissions.alwaysWords(grant) + "."
-					: "Couldn't change " + name + "'s permissions. The log has the details.");
+				window.showSystemMessage(text);
 			});
 		}, "tau-agent-permissions");
 		t.setDaemon(true);

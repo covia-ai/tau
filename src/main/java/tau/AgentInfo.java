@@ -39,16 +39,16 @@ public final class AgentInfo {
 	/**
 	 * The whole picture. {@code standard} marks Tau's default agent; {@code lastActive}
 	 * is epoch millis, 0 when it has never chatted; {@code rawJson} is the untouched summary.
-	 * {@code always} are the rights the owner gave with Always allow, left out of {@code permissions}.
+	 * {@code always}: the changes the owner always allows it ({@link AllowedChange}).
 	 */
 	public record Summary(String id, String name, String did, String ownerDID, String ownerName, boolean standard,
 			String status, String error, long tasks, long timelineLength,
 			String model, String operation, String systemPrompt,
 			boolean defaultTools, List<String> tools, List<String> skillsets, List<Pin> pins, List<String> context,
 			List<String> unavailable, int conversations, long lastActive, String rawJson, List<String> permissions,
-			tau.model.PrivateAgent.State privacy, List<ACell> always) {
+			tau.model.PrivateAgent.State privacy, List<AllowedChange> always) {
 
-		/** As above, for an agent with nothing the owner always allows. */
+		/** As above, for an agent the owner always allows nothing. */
 		public Summary(String id, String name, String did, String ownerDID, String ownerName, boolean standard,
 				String status, String error, long tasks, long timelineLength,
 				String model, String operation, String systemPrompt,
@@ -58,6 +58,13 @@ public final class AgentInfo {
 			this(id, name, did, ownerDID, ownerName, standard, status, error, tasks, timelineLength, model, operation,
 				systemPrompt, defaultTools, tools, skillsets, pins, context, unavailable, conversations, lastActive,
 				rawJson, permissions, privacy, List.of());
+		}
+
+		/** This, with the changes {@code all} of the owner's agents are always allowed cut down to its own. */
+		public Summary allowing(List<AllowedChange> all) {
+			return new Summary(id, name, did, ownerDID, ownerName, standard, status, error, tasks, timelineLength, model,
+				operation, systemPrompt, defaultTools, tools, skillsets, pins, context, unavailable, conversations,
+				lastActive, rawJson, permissions, privacy, all.stream().filter(a -> a.agent().equals(id)).toList());
 		}
 
 		/** As above, for an agent not made from the private template. */
@@ -134,10 +141,9 @@ public final class AgentInfo {
 			pins(RT.getIn(config, Fields.LOADS)), context(RT.getIn(config, "context")),
 			rendered(RT.getIn(info, Fields.UNAVAILABLE_TOOLS)),
 			sessions.size(), lastActive, JSON.toStringPretty(info),
-			tau.model.AgentPermissions.words(tau.model.AgentPermissions.withoutAlways(RT.getIn(config, Fields.CAPS))),
+			tau.model.AgentPermissions.words(RT.getIn(config, Fields.CAPS)),
 			// The record's own config, so the marker is read where it is written.
-			tau.model.PrivateAgent.state(RT.getIn(record, Fields.CONFIG) != null ? RT.getIn(record, Fields.CONFIG) : config),
-			tau.model.AgentPermissions.always(RT.getIn(config, Fields.CAPS)));
+			tau.model.PrivateAgent.state(RT.getIn(record, Fields.CONFIG) != null ? RT.getIn(record, Fields.CONFIG) : config));
 	}
 
 	/** {@code config.loads}: a map of load key to its entry. */

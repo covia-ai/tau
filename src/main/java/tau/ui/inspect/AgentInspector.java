@@ -13,8 +13,8 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 
-import convex.core.data.ACell;
 import tau.AgentInfo;
+import tau.AllowedChange;
 import tau.chat.AgentActivity;
 import tau.ui.components.Badge;
 import tau.ui.components.Borders;
@@ -104,9 +104,9 @@ public final class AgentInspector {
 		return view(a, call, saveInstructions, stop, choice, null);
 	}
 
-	/** As above; {@code askAgain} takes back one of the agent's {@code always} rights (null: not offered). */
+	/** As above; {@code askAgain} takes back one of the changes the agent is always allowed (null: not offered). */
 	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
-			Runnable stop, Choice choice, Consumer<ACell> askAgain) {
+			Runnable stop, Choice choice, Consumer<AllowedChange> askAgain) {
 		JPanel view = new JPanel(new BorderLayout());
 		view.setOpaque(false);
 		Readout doc = document(a, choice, askAgain);
@@ -232,7 +232,7 @@ public final class AgentInspector {
 		return document(a, choice, null);
 	}
 
-	static Readout document(AgentInfo.Summary a, Choice choice, Consumer<ACell> askAgain) {
+	static Readout document(AgentInfo.Summary a, Choice choice, Consumer<AllowedChange> askAgain) {
 		Readout d = new Readout();
 		if (a.error() != null) {
 			d.pair("Last error", a.error(), Styles.ERROR).tip("What stopped the agent, as the venue reports it.");
@@ -255,10 +255,10 @@ public final class AgentInspector {
 		}
 		if (!a.always().isEmpty()) {
 			d.section("Always allowed").tip("Where you answered Always allow, so it doesn't wait for you there.");
-			for (ACell grant : a.always()) {
-				String what = tau.model.AgentPermissions.alwaysWords(grant);
+			for (AllowedChange allowed : a.always()) {
+				String what = allowed.words();
 				d.prose(Character.toUpperCase(what.charAt(0)) + what.substring(1));
-				if (askAgain != null) d.link(ASK_AGAIN, () -> askAgain.accept(grant));
+				if (askAgain != null) d.link(ASK_AGAIN, () -> askAgain.accept(allowed));
 			}
 		}
 		permissionChoice(d, a, choice);
@@ -387,7 +387,7 @@ public final class AgentInspector {
 	}
 
 	/** What the permissions chip and row say on hover. */
-	private static String permissionsTip(boolean wide, List<ACell> always) {
+	private static String permissionsTip(boolean wide, List<AllowedChange> always) {
 		return wide ? "It can do everything you can, and its deletes and overwrites don't ask you first."
 			: "It can do what its permissions list, and overwrites and deletes ask you first"
 				+ (always.isEmpty() ? "." : ", except where you chose Always allow.");

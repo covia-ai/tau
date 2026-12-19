@@ -294,6 +294,63 @@ public class TauAdapter extends AAdapter {
 		state.delete(state.userPath(userDID, ENVOYS + "/" + id));
 	}
 
+	/** Where what a person always allows sits in this adapter's state, below their DID, by agent and then by change. */
+	static final String ALLOWED_CHANGES = "allowed-changes";
+
+	/**
+	 * The changes a person always allows their agents, oldest first. Kept here
+	 * so that the gate on changes and every screen read one list, which no
+	 * agent can change. An agent's go when it is deleted, so a later one of its
+	 * name starts with none.
+	 */
+	public List<AllowedChange> allowedChanges(AString userDID) {
+		AdapterState state = adapterState(userDID);
+		List<AllowedChange> out = new java.util.ArrayList<>();
+		AMap<AString, ACell> agents = RT.ensureMap(state.read(state.userPath(userDID, ALLOWED_CHANGES)));
+		if (agents == null) return out;
+		for (var agent : agents.entrySet()) {
+			AMap<AString, ACell> changes = RT.ensureMap(agent.getValue());
+			if (changes == null) continue;
+			for (var e : changes.entrySet()) {
+				AllowedChange a = AllowedChange.of(agent.getKey().toString(), e.getValue());
+				if (a != null) out.add(a);
+			}
+		}
+		out.sort(java.util.Comparator.comparingLong(AllowedChange::since).thenComparing(AllowedChange::agent)
+			.thenComparing(AllowedChange::place));
+		return out;
+	}
+
+	/** Whether the person always allows this change, whenever they said so. */
+	boolean allows(AString userDID, AllowedChange change) {
+		AdapterState state = adapterState(userDID);
+		return AllowedChange.of(change.agent(), state.read(state.userPath(userDID, allowedPath(change)))) != null;
+	}
+
+	/** Allows a change from now on. */
+	public void allow(AString userDID, AllowedChange change) {
+		AdapterState state = adapterState(userDID);
+		state.write(state.userPath(userDID, allowedPath(change)), change.toCell());
+	}
+
+	/** Takes an allowed change back, so its agent asks again. */
+	public void askAgain(AString userDID, AllowedChange change) {
+		AdapterState state = adapterState(userDID);
+		state.delete(state.userPath(userDID, allowedPath(change)));
+	}
+
+	private static String allowedPath(AllowedChange change) {
+		return ALLOWED_CHANGES + "/" + change.agent() + "/" + change.key();
+	}
+
+	/** What a person always allowed an agent goes with the agent. */
+	@Override
+	public void deleteAgentState(AString agentDID, AdapterState state) {
+		String did = agentDID.toString();
+		int g = did.indexOf(":g:");
+		if (g > 0) state.delete(state.userPath(Strings.create(did.substring(0, g)), ALLOWED_CHANGES + "/" + did.substring(g + 3)));
+	}
+
 	/** Where the chosen model sits in this adapter's state: one for the installation. */
 	static final String MODEL = "model";
 
@@ -403,7 +460,7 @@ public class TauAdapter extends AAdapter {
 		adapterState().write(SEND_AFTER_PAUSE, CVMLong.create(Math.max(0, seconds)));
 	}
 
-	/** A deleted person's part — their map settings and envoys — goes with them. */
+	/** A deleted person's part — their map settings, envoys and allowed changes — goes with them. */
 	@Override
 	public void deleteUserState(AString did, AdapterState state) {
 		state.delete(state.userPath(did, ""));
@@ -412,7 +469,8 @@ public class TauAdapter extends AAdapter {
 	/**
 	 * {@code x/brightside}: what this installation keeps for the person, read
 	 * only, through the standard accessors, so their agents can see how the
-	 * Peers map is arranged, and Tau's record of their envoys, without a Tau
+	 * Peers map is arranged, Tau's record of their envoys and what they always
+	 * allow, without a Tau
 	 * operation.
 	 */
 	@Override

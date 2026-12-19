@@ -30,6 +30,7 @@ in the Covia repository).
 | Identity, model, startup checks and app preferences | `TauAdapter`, retaining the `brightside` state id |
 | Per-principal Peers map settings | `TauAdapter` |
 | Each person's envoys: the remote agent each is for, its purpose, who made it and when ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)) | `TauAdapter` |
+| The changes each person always allows their agents, by agent ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)) | `TauAdapter` |
 | Moltbook account metadata | `MoltbookAdapter` |
 | Each person's remote MCP servers: address, token's name, last test, tool switches; and their tokens and browser sign-ins, sealed ([CONNECTIONS.md](CONNECTIONS.md#mcp-servers)) | `McpServersAdapter` |
 | Treasury accounts, budgets and payment ledger | `TreasuryAdapter` |
@@ -55,7 +56,7 @@ File roles and protection are documented once in
   Screens and operations call those; nothing else names a key.
 - **A person's part through their view.** Reads and writes for a person use
   the adapter state bound to that person. Each adapter's user-deletion hook
-  removes `users/<did>`.
+  removes `users/<did>`, and its agent-deletion hook what it keeps for one agent.
 - **Several changes, one transaction.** Values that must change together are
   written in one venue transaction, together with any secret or user change
   they go with. Nothing outside the venue is called inside one.

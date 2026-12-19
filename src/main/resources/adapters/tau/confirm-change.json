@@ -1,6 +1,6 @@
 {
 	"name": "Confirm a change",
-	"description": "The gate on an agent's writes and deletes: Covia runs it for each call made through a gated grant. A write that makes something new goes ahead. An overwrite or a delete raises an approval in the owner's Inbox and goes ahead only once the owner approves; until then the call is refused, and nothing changes. Where the owner answered Always allow, the agent holds the right ungated, so the gate is not run.",
+	"description": "The gate on an agent's writes and deletes: Covia runs it for each call made through a gated grant. A write that makes something new goes ahead. An overwrite or a delete raises an approval in the owner's Inbox and goes ahead only once the owner approves; until then the call is refused, and nothing changes. Where the owner answered Always allow for that agent, kind of change and place, it goes ahead without asking.",
 	"operation": {
 		"adapter": "brightside:confirm-change",
 		"readOnly": true,
