@@ -283,8 +283,9 @@ Covia migrates versioned venue state transactionally during launch; some
 session data migrates lazily when used. Then the state of Tau's adapters
 migrates, all in one transaction of its own
 ([APP_STATE.md](APP_STATE.md#changing-a-stored-shape)). A build that recognises
-a newer unsupported state version refuses to open the store. When that version
-is an adapter's, Covia's own migration has already run.
+a newer unsupported state version, Covia's or an adapter's, refuses the store
+before anything in it changes. If a step of Tau's own fails, Covia's migration
+has already run, so going back takes the backup.
 
 Do not assume an older jar can undo an upgrade. Builds predating version
 checks may not refuse newer data safely, and migrated stores may be unreadable

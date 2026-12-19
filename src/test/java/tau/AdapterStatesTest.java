@@ -2,6 +2,7 @@ package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -26,6 +27,7 @@ import convex.core.crypto.AKeyPair;
 import convex.core.data.ACell;
 import convex.core.data.AMap;
 import convex.core.data.AString;
+import convex.core.data.AVector;
 import convex.core.data.Blob;
 import convex.core.data.Index;
 import convex.core.data.Maps;
@@ -49,14 +51,16 @@ import covia.venue.migration.MigrationStep;
  * What each of Tau's adapters stores, at every version of its state: an older
  * store is brought forward, and a stored shape cannot change by accident.
  *
- * <p>{@link #STATES} holds each adapter's state written out, in literals
- * rather than the adapters' own constants, so a renamed key does not rename
- * itself here too. This build has to read the newest and to write exactly it.
- * <b>When one of these fails because a shape changed, do not edit the state it
- * names.</b> Add a step to that adapter's {@link AAdapter#stateSteps}, and the
- * new state after the old one (docs/APP_STATE.md, "Changing a stored shape").
- * A new value an adapter keeps is such a change, and belongs in the new state
- * and in {@link #thisBuildWritesTheNewestState}.</p>
+ * <p>{@link #STATES} holds everything each adapter stores, written out in
+ * literals rather than the adapters' own constants, so a renamed key does not
+ * rename itself here too. This build has to read the newest, to write exactly
+ * it, and to bring every older one into it. <b>When one of these fails because
+ * a shape changed, do not edit the state it names.</b> Add a step to that
+ * adapter's {@link AAdapter#stateSteps}, and the new state after the old one
+ * (docs/APP_STATE.md, "Changing a stored shape").</p>
+ *
+ * <p>Each test has a venue of its own, in memory and never started, because it
+ * replaces the whole state of every adapter.</p>
  */
 class AdapterStatesTest {
 
@@ -66,7 +70,7 @@ class AdapterStatesTest {
 	private static final String VENUE = Takeover.venueDIDFor("11".repeat(32));
 	private static final AString ADA = Strings.create(VENUE + ":u:ada");
 
-	/** Each adapter's state at versions 0 to its current one, oldest first. */
+	/** Everything each adapter stores, as each version of it wrote it: version 0 first, this build's last. */
 	private static final Map<String, List<ACell>> STATES = Map.of(
 		"brightside", List.of(Maps.of(
 			"owner", Maps.of("name", "Ada", "slug", "ada", "did", ADA, "operator", "Root"),
@@ -99,7 +103,11 @@ class AdapterStatesTest {
 		"tauweb", List.of(Maps.of("users", Maps.of(ADA, Maps.of("chats", Maps.of("helper", Maps.of(
 			"0xabcd", Maps.of("blocked", Vectors.of("read example.com")))))))),
 		"treasury", List.of(Maps.of(
-			"accounts", Maps.of("main", Maps.of("id", "main", "rail", "test", "account", "#42", "currency", "test:coin", "limit", 100L)),
+			"accounts", Maps.of(
+				"main", Maps.of("id", "main", "rail", "test", "account", "#42", "currency", "test:coin", "limit", 100L),
+				"ours", Maps.of("id", "ours", "rail", "convex", "account", "convex:main:42", "currency", "convex:main/slip44:864",
+					"limit", 0L, "network", "convex:main", "address", "#42", "credential", "s/CONVEX_KEY", "custody", ADA,
+					"peer", "https://peer.example")),
 			"budgets", Maps.of("ads", Maps.of("id", "ads", "account", "main", "currency", "test:coin", "amount", 30L,
 				"drawn", 20L, "status", "open", "purpose", "Adverts")),
 			"ledger", Vectors.of(
@@ -139,7 +147,15 @@ class AdapterStatesTest {
 				assertEquals(0, adapter.stateVersion(), name + " is not stateless");
 				continue;
 			}
-			assertNull(adapter.checkStateMigration(STATES.getOrDefault(name, List.of())), name);
+			List<ACell> states = STATES.getOrDefault(name, List.of());
+			List<MigrationStep> steps = adapter.stateSteps();
+			assertEquals(steps.size() + 1, states.size(), name + " needs its state at each version, 0 to " + steps.size());
+			for (int from = 0; from < steps.size(); from++) {
+				assertNotEquals(states.get(from), states.get(from + 1), name + " version " + (from + 1) + " changes nothing");
+				ACell state = states.get(from);
+				for (MigrationStep step : steps.subList(from, steps.size())) state = step.apply(state);
+				assertNull(missing(name, state, newest(name)), "version " + from + " brought forward");
+			}
 		}
 		Set<String> named = new HashSet<>(STATES.keySet());
 		named.addAll(STATELESS);
@@ -147,21 +163,32 @@ class AdapterStatesTest {
 	}
 
 	// ------------------------------------------------------------------
-	// Reading: a store as its first version left it, opened by this build
+	// Reading: a store an older build left, and one this build did
 	// ------------------------------------------------------------------
 
 	@Test
-	void anOldStoreIsBroughtForwardAndRead() {
+	void anOldStoreIsBroughtForward() {
+		Engine engine = venue();
+		for (var e : STATES.entrySet()) engine.adapterState(e.getKey()).set(e.getValue().get(0));
+		List<AAdapter> adapters = ours(new TauAdapter());
+		EmbeddedVenue.migrate(engine, adapters);
+		for (AAdapter adapter : adapters) {
+			String name = adapter.getName();
+			assertNull(missing(name, engine.adapterState(name).get(), newest(name)));
+			assertEquals(adapter.stateVersion(), engine.getVenueState().adapterVersions().getOrDefault(name, 0L), name);
+		}
+	}
+
+	@Test
+	void thisBuildReadsTheNewestState() {
 		Engine engine = venue();
 		// As kept: sealed with the venue's own key, under this label.
 		ACell token = SecretStore.seal(Strings.create("not-a-real-token"),
 			SecretStore.sealingKeys(engine.getKeyPair(), "tau/mcp-servers/tokens/v1"));
-		for (var e : STATES.entrySet()) engine.adapterState(e.getKey()).set(withToken(e.getValue().get(0), token));
 		TauAdapter tau = new TauAdapter();
 		List<AAdapter> adapters = ours(tau);
-		EmbeddedVenue.migrate(engine, adapters);
 		for (AAdapter adapter : adapters) engine.registerAdapter(adapter);
-		for (String name : STATES.keySet()) assertEquals(withToken(newest(name), token), engine.adapterState(name).get(), name);
+		for (String name : STATES.keySet()) engine.adapterState(name).set(withToken(newest(name), token));
 
 		Identity owner = Identity.fromCell(tau.owner());
 		assertEquals(List.of("Ada", "ada", ADA.toString(), "Root"),
@@ -200,7 +227,12 @@ class AdapterStatesTest {
 		TreasuryAdapter treasury = find(adapters, TreasuryAdapter.class);
 		treasury.addRail(new TreasuryTest.TestRail());
 		RequestContext asVenue = engine.venueContext();
-		ACell main = RT.getIn(run(treasury, asVenue, "account-list", Maps.empty()), "accounts", 0);
+		ACell main = null, onConvex = null;
+		for (ACell each : RT.ensureVector(RT.getIn(run(treasury, asVenue, "account-list", Maps.empty()), "accounts"))) {
+			if (Strings.create("main").equals(RT.getIn(each, "id"))) main = each;
+			else onConvex = each;
+		}
+		assertEquals(Strings.create("s/CONVEX_KEY"), RT.getIn(onConvex, "credential"));
 		assertEquals(List.of(100L, 30L, 20L), List.of(number(main, "limit"), number(main, "committed"), number(main, "drawn")));
 		ACell ads = RT.getIn(run(treasury, asVenue, "budget-list", Maps.of("account", "main")), "budgets", 0);
 		assertEquals(10L, number(ads, "remaining"));
@@ -264,6 +296,8 @@ class AdapterStatesTest {
 		treasury.addRail(new TreasuryTest.TestRail());
 		RequestContext asVenue = engine.venueContext();
 		run(treasury, asVenue, "account-add", Maps.of("id", "main", "rail", "test", "address", "#42"));
+		run(treasury, asVenue, "account-add", Maps.of("id", "ours", "rail", "convex", "network", "convex:main", "address", "#42",
+			"credential", "s/CONVEX_KEY", "custody", ADA, "peer", "https://peer.example"));
 		run(treasury, asVenue, "limit-set", Maps.of("account", "main", "limit", 100L));
 		run(treasury, asVenue, "budget-create", Maps.of("id", "ads", "account", "main", "amount", 30L, "purpose", "Adverts"));
 		run(treasury, asVenue, "pay", Maps.of("budget", "ads", "recipient", "shop", "amount", 20L, "reason", "Posters"));
@@ -398,6 +432,31 @@ class AdapterStatesTest {
 
 	private static <T extends AAdapter> T find(List<AAdapter> adapters, Class<T> type) {
 		return adapters.stream().filter(type::isInstance).map(type::cast).findFirst().orElseThrow();
+	}
+
+	/**
+	 * The first place {@code whole} does not hold what {@code part} does, or
+	 * null when it holds all of it. It may hold more: what a version added, an
+	 * older store brought forward does not have.
+	 */
+	private static String missing(String at, ACell part, ACell whole) {
+		if (part instanceof AMap<?, ?> p && whole instanceof AMap<?, ?> w) {
+			for (var e : p.entrySet()) {
+				String below = at + "/" + e.getKey();
+				ACell there = RT.getIn(w, e.getKey());
+				String gone = (there == null) ? below : missing(below, e.getValue(), there);
+				if (gone != null) return gone;
+			}
+			return null;
+		}
+		if (part instanceof AVector<?> p && whole instanceof AVector<?> w && p.count() == w.count()) {
+			for (long i = 0; i < p.count(); i++) {
+				String gone = missing(at + "/" + i, p.get(i), w.get(i));
+				if (gone != null) return gone;
+			}
+			return null;
+		}
+		return part.equals(whole) ? null : at;
 	}
 
 	/** {@code state} with the token Ada keeps as {@code sealed}, which no literal can be, where it keeps one. */

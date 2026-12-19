@@ -77,25 +77,30 @@ A change to what an adapter stores is made in one commit:
 1. **Add a step** at the end of the adapter's `stateSteps`: a `MigrationStep`
    class of its own, a pure function from the old state to the new. A value
    renamed, moved, given a new meaning or dropped is such a change. So is a
-   new one, whose step may return the state as it is: the version then stops
-   an older build from opening a store whose new values it would not keep true.
+   new one, whose step may return the state as it is: an older build would not
+   know to keep the new value true, so the version keeps it off that store.
 2. **Add the new state** to the adapter's entry in `AdapterStatesTest`, after
-   the old one, and write and read the new value there.
+   the old one, and write and read what changed there.
 
-`AdapterStatesTest` holds the state of every adapter at every version, written
-out by hand. It fails when the code reads or writes anything but the newest of
-them, when a step does not lead from each older one to it, and when an adapter
-is added without its state.
+`AdapterStatesTest` holds all that each adapter stores at every version,
+written out by hand. It fails when the code reads or writes anything but the
+newest of them, when the steps do not bring an older one into it, and when an
+adapter is added without its state.
 
 - **A step never changes once it is on `develop`**, because builds of `develop`
   open real stores. A mistake in one is put right by the next step.
 - **At launch, all of Tau's adapters migrate in one transaction**, after
   Covia's own state and before any of them registers (`EmbeddedVenue.migrate`).
-  If one step fails, or one adapter's state is newer than the build reads, the
-  launch stops and none of their state has changed.
+  If one step fails, the launch stops and none of their state has changed. State
+  newer than the build reads is refused before the venue opens the store.
+- **An older build cannot go back** to a store whose version has moved, so a
+  rollback past such a change needs the backup made before it.
 - **A change that needs more than the adapter's own state**, such as moving a
   value to or from a person's secrets, is not a step. It belongs in the startup
   pass ([LAUNCH.md](LAUNCH.md#the-startup-pass)).
+- **What is sealed is out of a step's reach**, and out of the test's sight. A
+  browser sign-in is sealed as text with a version of its own (`Sealed`), and its
+  reader has to take every version written.
 
 ## Known limits
 

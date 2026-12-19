@@ -58,18 +58,20 @@ class EmbeddedVenueIT {
 			Path file = directory.path().resolve("venue.etch");
 			var config = SharedVenue.config(directory.path())
 				.assoc(covia.venue.Config.STORE, convex.core.data.Strings.create(file.toString()));
-			convex.core.data.AccountKey key;
 			try (EmbeddedVenue venue = EmbeddedVenue.launch(config)) {
-				key = venue.engine().getAccountKey();
 				var versions = venue.engine().getVenueState().cursor().path(covia.lattice.Covia.ADAPTER_VERSIONS);
 				versions.set(convex.core.lang.RT.ensureMap(versions.get())
 					.assoc(convex.core.data.Strings.create("brightside"), convex.core.data.prim.CVMLong.create(1)));
 			}
-			var before = versions(file, key);
-			assertEquals(1L, before.adapters().get("brightside"));
+			var before = stored(file);
 			Exception failure = assertThrows(Exception.class, () -> EmbeddedVenue.launch(config));
 			assertTrue(EmbeddedVenue.isNewerStore(failure));
-			assertEquals(before, versions(file, key));
+			assertEquals(before, stored(file), "nothing in the store changed");
+
+			// And as a launch that compacted the store first gives it, already open.
+			var open = convex.etch.EtchStore.create(file.toFile());
+			assertTrue(EmbeddedVenue.isNewerStore(assertThrows(Exception.class, () -> EmbeddedVenue.launch(config, open, null))));
+			assertEquals(before, stored(file), "and it was closed");
 		}
 	}
 
@@ -85,9 +87,10 @@ class EmbeddedVenueIT {
 		}
 	}
 
-	private static covia.venue.VenueState.StoredVersions versions(Path file, convex.core.data.AccountKey key) throws Exception {
+	/** The hash of every venue's state in the store. */
+	private static convex.core.data.Hash stored(Path file) throws Exception {
 		try (convex.etch.EtchStore store = convex.etch.EtchStore.create(file.toFile())) {
-			return covia.venue.VenueState.peekVersions(store, key).orElseThrow();
+			return convex.core.lang.RT.getIn(store.getRootData(), covia.lattice.Covia.GRID, covia.lattice.Covia.VENUES).getHash();
 		}
 	}
 

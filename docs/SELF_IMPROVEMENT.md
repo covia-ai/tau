@@ -50,7 +50,8 @@ store remains compatible and reported to the owner.
 
 The run chooses which Covia to build on: develop, a release or an earlier
 commit, but never one older than the store's format. It may move the store
-to a new format; past that point the last good
+to a new format, as may a change to what one of Tau's adapters stores
+([APP_STATE.md](APP_STATE.md#changing-a-stored-shape)); past that point the last good
 build cannot read the store, so a failure is fixed forward rather than rolled
 back.
 

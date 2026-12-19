@@ -1,5 +1,8 @@
 package tau;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -14,10 +17,14 @@ import tau.treasury.TreasuryAdapter;
 import convex.core.data.ACell;
 import convex.core.data.AMap;
 import convex.core.data.AString;
+import convex.core.data.AccountKey;
 import convex.core.data.Strings;
 import convex.core.store.AStore;
+import convex.etch.EtchConfig;
+import convex.etch.EtchStore;
 import covia.adapter.AAdapter;
 import covia.grid.Venue;
+import covia.venue.Config;
 import covia.venue.Engine;
 import covia.venue.LocalVenue;
 import covia.venue.RequestContext;
@@ -122,6 +129,7 @@ public final class EmbeddedVenue implements AutoCloseable {
 	 * exception reaches us, so nothing is left holding the port or the store.
 	 */
 	public static EmbeddedVenue launch(AMap<AString, ACell> config, TauAdapter.App app) {
+		requireReadable(new Config(config));
 		AtomicReference<Startup.Report> startup = new AtomicReference<>();
 		AtomicReference<List<OwnAsks.Open>> leftovers = new AtomicReference<>(List.of());
 		VenueServer server = VenueServer.launch(config, List.of(), engine -> install(engine, app, startup, leftovers));
@@ -135,6 +143,12 @@ public final class EmbeddedVenue implements AutoCloseable {
 	 * from here, and closes it on failure as on {@link #close}.
 	 */
 	public static EmbeddedVenue launch(AMap<AString, ACell> config, AStore store, TauAdapter.App app) {
+		try {
+			requireReadable(store);
+		} catch (RuntimeException e) {
+			store.close();
+			throw e;
+		}
 		AtomicReference<Startup.Report> startup = new AtomicReference<>();
 		AtomicReference<List<OwnAsks.Open>> leftovers = new AtomicReference<>(List.of());
 		VenueServer server = VenueServer.launch(config, store, List.of(), engine -> install(engine, app, startup, leftovers));
@@ -207,6 +221,61 @@ public final class EmbeddedVenue implements AutoCloseable {
 		if (!after.equals(before)) log.info("Adapter state versions: {}, were {}", after, before);
 	}
 
+	/**
+	 * Refuses a store holding state of one of Tau's adapters from a newer build,
+	 * before the venue opens it: Covia checks its own versions as it opens, but
+	 * Tau's adapters join only after it has migrated and written. Reads only. A
+	 * store that does not open here is left for the launch to report.
+	 */
+	private static void requireReadable(Config config) {
+		if (!config.isPersistentFileStore()) return;
+		File file = new File(config.getStore()).getAbsoluteFile();
+		if (!file.isFile()) return;
+		EtchStore store;
+		try {
+			EtchConfig etch = config.getEtchConfig();
+			store = (etch != null) ? EtchStore.create(file, etch) : EtchStore.create(file);
+		} catch (IOException | RuntimeException e) {
+			return;
+		}
+		try (store) {
+			requireReadable(store);
+		}
+	}
+
+	/** As {@link #requireReadable(Config)}, on a store already open. */
+	private static void requireReadable(AStore store) {
+		Map<String, Long> reads = stateVersions();
+		try {
+			for (AccountKey venue : VenueState.peekVenueKeys(store)) {
+				var versions = VenueState.peekVersions(store, venue);
+				if (versions.isEmpty()) continue;
+				String newer = newerThan(reads, versions.get().adapters());
+				if (newer != null) throw new NewerStore(newer);
+			}
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	/** An adapter whose state {@code held} has at a newer version than {@code reads}, or null; one {@code reads} doesn't name is passed over. */
+	static String newerThan(Map<String, Long> reads, Map<String, Long> held) {
+		for (Map.Entry<String, Long> e : held.entrySet()) {
+			Long read = reads.get(e.getKey());
+			if (read != null && e.getValue() > read) return e.getKey();
+		}
+		return null;
+	}
+
+	/** The store holds an adapter's state from a newer build ({@link #isNewerStore}). */
+	private static final class NewerStore extends IllegalStateException {
+		private static final long serialVersionUID = 1L;
+
+		NewerStore(String adapter) {
+			super("The state of adapter '" + adapter + "' is from a newer build");
+		}
+	}
+
 	/** The state version this build reads for each adapter Tau adds to the venue, by name. */
 	static Map<String, Long> stateVersions() {
 		Map<String, Long> versions = new TreeMap<>();
@@ -221,7 +290,7 @@ public final class EmbeddedVenue implements AutoCloseable {
 	/** A newer schema is refused before writing; VenueServer may wrap that refusal. */
 	static boolean isNewerStore(Throwable failure) {
 		for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-			if (cause instanceof covia.venue.UnsupportedVersionException) return true;
+			if (cause instanceof covia.venue.UnsupportedVersionException || cause instanceof NewerStore) return true;
 			if (cause.getCause() == cause) break;
 		}
 		return false;

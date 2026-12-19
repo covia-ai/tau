@@ -86,7 +86,9 @@ version (`VenueMigrations.VERSION`) is below the running store's
 refuses to take over with it. A store-format change is no
 bar, but the last good build cannot read a store the new one has migrated:
 once relaunched across one, a failure is fixed forward, never rolled back, so
-say in the report that the store moved.
+say in the report that the store moved. The same holds when Tau's own change
+raised the state version of one of its adapters (`adapterVersions` in
+`v/ops/tau/info`; `docs/APP_STATE.md`).
 
 To upgrade: note the installed commit `status` printed, then
 `$S/covia.sh install`; set `covia.version` in `pom.xml` if

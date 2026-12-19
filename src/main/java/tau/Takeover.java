@@ -117,13 +117,11 @@ public final class Takeover {
 					+ storeVersion + ") than this build reads (version " + supported + "), so it was left running."
 					+ " Start a build on a newer Covia instead.");
 			}
-			for (Map.Entry<String, Long> held : adapterVersions.entrySet()) {
-				Long reads = adapters.get(held.getKey());
-				if (reads != null && held.getValue() > reads) {
-					throw new Refused("The " + APP_NAME + " already running keeps its " + held.getKey()
-						+ " data in a newer format (version " + held.getValue() + ") than this build reads (version "
-						+ reads + "), so it was left running. Start a newer build instead.");
-				}
+			String newer = EmbeddedVenue.newerThan(adapters, adapterVersions);
+			if (newer != null) {
+				throw new Refused("The " + APP_NAME + " already running keeps its " + newer + " data in a newer format (version "
+					+ adapterVersions.get(newer) + ") than this build reads (version " + adapters.get(newer)
+					+ "), so it was left running. Start a newer build instead.");
 			}
 		}
 
