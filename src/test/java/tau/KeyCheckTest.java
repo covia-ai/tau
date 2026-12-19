@@ -15,6 +15,7 @@ import covia.adapter.TestAdapter;
 import covia.grid.Venue;
 import tau.KeyCheck.Outcome;
 import tau.KeyCheck.Result;
+import tau.ui.Problems;
 
 /**
  * The model test reads a call's outcome as Covia reports it, through the
@@ -43,6 +44,13 @@ class KeyCheckTest {
 		assertNull(stored.message());
 		Result typed = check.check(AppConfig.ECHO_LLM_OPERATION, "  typed-key  ");
 		assertEquals(Outcome.WORKS, typed.outcome(), typed.message());
+	}
+
+	@Test
+	void aModelTheVenueDoesNotCatalogueReachesItsProvider() {
+		// No key is stored, so the provider's operation refuses it before any request leaves.
+		Result r = new KeyCheck(client("key-check-uncatalogued")).check("v/models/openrouter/vendor/not-catalogued", null);
+		assertEquals(Problems.Kind.NO_KEY, Problems.classify(r.message()).kind(), r.message());
 	}
 
 	@Test

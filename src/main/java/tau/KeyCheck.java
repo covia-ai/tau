@@ -20,6 +20,7 @@ import covia.exception.CoviaException;
 import covia.exception.UnavailableException;
 import covia.grid.Status;
 import covia.grid.Venue;
+import tau.model.Providers;
 
 /**
  * Settings → Models's <b>Test</b>: one small call to a model operation as the
@@ -54,6 +55,7 @@ public final class KeyCheck {
 	static final String NO_REASON = "The test call failed in the venue; its log has the details";
 
 	private static final AString API_KEY = Strings.intern("apiKey");
+	private static final AString MODEL = Strings.intern("model");
 
 	/** What the test found. */
 	public enum Outcome {
@@ -83,10 +85,14 @@ public final class KeyCheck {
 
 	/**
 	 * Tests {@code modelOp} with {@code apiKey}, or the stored key when it is
-	 * null or blank. Blocks until the model answers or the test gives up.
+	 * null or blank, run as an agent would run it ({@link Providers#route}):
+	 * an id the venue does not catalogue goes to its provider's operation.
+	 * Blocks until the model answers or the test gives up.
 	 */
 	public Result check(String modelOp, String apiKey) {
-		return run(modelOp, input(apiKey));
+		AMap<AString, ACell> input = input(apiKey);
+		Providers.Route route = Providers.route(modelOp);
+		return run(route.operation(), (route.model() == null) ? input : input.assoc(MODEL, Strings.create(route.model())));
 	}
 
 	/** The test call's input: one short message, room for the reply, and any typed key. */
