@@ -242,6 +242,8 @@ class RoomsTest {
 		RequestContext agent = engine().context(owner, agentDID);
 		assertEquals(agentDID, RT.getIn(run("create", Maps.of("room", "agents"), agent), "owner"));
 		assertEquals(agentDID, post(agent, "agents", "an agent's post").get(Strings.create("from")));
+		assertEquals(List.of("rooms-agent owner"), asked(post(agent, "agents", "@rooms-agent, approve?")),
+			"a room an agent made resolves names against its user's account");
 		assertRefused(AuthException.class, () -> run("prune", Maps.of("room", "agents", "before", 1L), RequestContext.of(owner)));
 	}
 

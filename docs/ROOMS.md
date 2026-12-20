@@ -62,7 +62,8 @@ that is more than one is `ambiguous`; neither can be answered, so both are
 flagged rather than counted as waiting. A visitor is never named, so no name
 matches one. Only the room's own account, in person, through an agent or
 through a token, is given `asked`: anyone else could use it to learn which
-agents and tokens the account has.
+agents and tokens the account has. An outside agent holding one of the
+owner's tokens is told, so it can learn those names too.
 
 ## Rights
 
