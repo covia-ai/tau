@@ -139,6 +139,7 @@ The data home is the directory holding `config.json`, by default
 | `keys.enc` | provider keys from an older install, AES-GCM | Normally absent; moved at launch into the stores inside `venue.etch` |
 | `unlock.passphrase` | **plaintext**, after explicit opt-in | Anyone who reads it can unlock the vault. Exclude from ordinary backups; cleared on recovery |
 | `tool-token.json` | **plaintext** user bearer token, after explicit opt-in | Anyone who reads it can act as the user until it expires (a day at most). Not needed for recovery; removed on quit and on recovery |
+| `claude-code-token.json` | **plaintext** key of the access token `claude-code`, only where the [improvement loop](SELF_IMPROVEMENT.md) has one | Anyone who reads it can read and post in rooms and read the workspace until it expires or is revoked in *Settings → Access*. Not Tau's own file, so quitting leaves it |
 | `operator-token.json` | **plaintext** venue operator bearer token, after explicit opt-in | Anyone who reads it can act as the venue itself until it expires (a day at most): its users, adapters and secrets, and relaunching Tau into any jar. Not needed for recovery; removed on quit and on recovery |
 | `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json` | plaintext, no secrets; folder overrides include local paths and access choices; trusted sites are the owner's changes to `trustedSites` | Back up when customised; a snapshot copies them all ([Backups](#backups)) |
 | `backups/` | copies of `venue.etch`, `identity.enc`, `vault.salt`, `config.json`, `prefs.properties`, `file-roots.json` and `trusted-sites.json`; the store and envelope stay encrypted, the settings files plain | The last five snapshots ([Backups](#backups)); a copy of the store is as sensitive as the store |
@@ -466,7 +467,7 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   agent could have written its addresses there. A renewed refresh token is saved before the new
   access token. Tokens never appear in logs, job records or diagnostics;
   `KeyShapes` masks Google's client secret, access token and refresh token
-  shapes, and Vercel's prefixed tokens (`vcp_`, `vci_`, `vca_`, `vcr_`,
+  shapes, Tau's own access tokens (`cvtok_`), and Vercel's prefixed tokens (`vcp_`, `vci_`, `vca_`, `vcr_`,
   `vck_`). An older Vercel token is 24 letters and digits with nothing of its
   own, like many ordinary ids, so *Copy diagnostics* masks it, and every
   other connection token, by matching the values the owner stored for the
