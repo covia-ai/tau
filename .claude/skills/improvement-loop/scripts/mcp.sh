@@ -1,14 +1,15 @@
 #!/bin/sh
 # Calls one of Tau's MCP tools as the owner and prints its text result.
 #   mcp.sh <tool> '<json arguments>'
+#   TOKEN_FILE=<file> mcp.sh <tool> '<json arguments>'   as that file's login
 # Exit status 1 when the tool reports an error (its text is still printed),
 # 2 when Tau cannot be reached. Reads the owner's login from
 # ~/.tau/tool-token.json (Settings > Access: keep a login as you for local
 # tools), never prints it.
 # MCP_TIMEOUT (seconds, default 900) bounds a long agent turn.
 home="${TAU_HOME:-$HOME/.tau}"
-token="$home/tool-token.json"
-[ -f "$token" ] || { echo "Tau is not running, or this login is not kept (no $token)" >&2; exit 2; }
+token="${TOKEN_FILE:-$home/tool-token.json}"
+[ -f "$token" ] || { echo "Tau is not running, or there is no such login (no $token)" >&2; exit 2; }
 command -v cygpath >/dev/null 2>&1 && token=$(cygpath -w "$token")
 python -I - "$1" "${2:-{\}}" "$token" "${MCP_URL:-http://127.0.0.1:8085/mcp}" "${MCP_TIMEOUT:-900}" <<'EOF'
 import json, sys, urllib.request

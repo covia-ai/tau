@@ -24,7 +24,7 @@ case $? in 0) echo "Nothing to review" >&2; exit 2;; 1) ;; *) echo "The change c
 
 # Nothing that looks like a key or token leaves the computer.
 secret() {
-	grep -qE 'eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|(sk|ghp|gho|github_pat|xox[a-z])[-_][A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}' "$1"
+	grep -qE 'eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|(sk|ghp|gho|github_pat|xox[a-z]|cvtok)[-_][A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}' "$1"
 }
 
 room=500000	# bytes of packet, well inside the models' context

@@ -34,6 +34,8 @@ class KeyShapesAndTitlesTest {
 		assertEquals("GITLAB_TOKEN", KeyShapes.find("glpat-" + "a1".repeat(10)).secretName());
 		assertEquals("STRIPE_KEY", KeyShapes.find("sk_live_" + "a1".repeat(12)).secretName());
 		// Connection tokens, under the names their platforms' skills read.
+		assertEquals("TAU_ACCESS_TOKEN", KeyShapes.find("cvtok_" + "a1".repeat(22)).secretName());
+		assertNull(KeyShapes.find("a key begins cvtok_ and is shown once"), "a prefix alone is no token");
 		assertEquals("SLACK_USER_TOKEN", KeyShapes.find("xoxp-" + "1a".repeat(10)).secretName());
 		assertEquals("SLACK_BOT_TOKEN", KeyShapes.find("xoxb-" + "1a".repeat(10)).secretName());
 		assertEquals("LINEAR_API_KEY", KeyShapes.find("lin_api_" + "a1".repeat(20)).secretName());

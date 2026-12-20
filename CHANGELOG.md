@@ -23,6 +23,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Stability
 
+- Tau knows one of its own access tokens when it sees one: it stops a message holding one before it goes into a chat, and masks it in titles, details and logs, as it does other keys (SECURITY.md).
 - The vault survives a crash while saving: `identity.enc`, `vault.salt`, and `keys.enc` are written to a temporary file, flushed, and renamed into place, so the previous copy stays whole until the new one is, and the next start tidies anything an interrupted save left (SECURITY.md).
 - *Test connection* asks the venue once when its answer starts and then runs out of time: on Java 26, whose HTTP client times the body as well as the headers, a timeout it reports wrapped inside a broken chunked body was taken for a dropped connection and asked again. Java 25, which Tau ships with, reports it unwrapped (CONFIGURATION.md).
 - Voice typing hears from the start: the short hush that keeps a reply being read aloud out of the microphone could also apply before Tau had said anything, just after the computer started (CONFIGURATION.md).
@@ -38,6 +39,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Development
 
+- The improvement loop posts in rooms as `claude-code`, through an access token of its own, not as the owner (SELF_IMPROVEMENT.md).
 - The improvement loop works to product goals the owner sets, one useful slice at a time, instead of looking for the smallest fix. Improver challenges each slice before it is built, Codex reviews the code before it merges, the loop gives Tau realistic jobs to find what to build next, and it looks back each Friday (SELF_IMPROVEMENT.md).
 - What each of Tau's adapters stores is versioned and guarded: any change to it needs a migration step, or the build fails. All of them migrate together at launch or not at all, and a build too old to read one leaves the running Tau alone instead of taking over from it (APP_STATE.md, LAUNCH.md).
 - The improvement loop takes GitHub's `develop` first when it is ahead, merges cleanly, and passes every check, and works with outside agents such as Antigravity through the `improvement-loop` room, weighing what they post as suggestions (SELF_IMPROVEMENT.md).

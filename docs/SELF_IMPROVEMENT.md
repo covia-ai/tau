@@ -122,6 +122,7 @@ and history ([GODS.md](GODS.md), [LAUNCH.md](LAUNCH.md#the-startup-pass)).
 | The backlog | `w/skill-feedback`, written by the skill-feedback operation: misses under their category, ideas under `improvement`; the loop marks entries `resolved` |
 | The plan and the record of runs | `w/loop/plan`, each goal's slices and where they stand; `w/loop/runs`, a line for each run |
 | Work and design questions | GitHub issues on `covia-ai/tau` |
+| Claude Code's own login to rooms | `~/.tau/claude-code-token.json`, the key of the access token `claude-code` (*Collaborate*: rooms, and reading the workspace); the loop posts with it, so the owner sees who wrote what. Revoke it in *Settings → Access* |
 | The last good build | `~/.tau/code/last-good.jar` |
 | The Covia commit last installed | `~/.tau/code/.covia-installed`, built from `../covia`'s committed `develop`, never its working tree |
 | The schedule | configured separately on the owner’s computer; no schedule is installed by this repository |
