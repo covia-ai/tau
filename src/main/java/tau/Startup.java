@@ -21,8 +21,10 @@ import covia.venue.Engine;
  * acts. Three steps, each safe to run on every start:
  * <ol>
  * <li><b>Migrate</b>: compare the versions the store last started under with
- * this build's. Tau's own version-gated steps, which follow Covia's
- * migration, belong here; there are none yet.</li>
+ * this build's. Tau's adapters' own state is already in this build's shape, by
+ * their {@code stateSteps}; a step that needs the venue, such as one that
+ * moves a value between an adapter's state and a person's secrets, belongs
+ * here. There are none yet.</li>
  * <li><b>Repair</b>: bring the gods up to date with the chosen model, their
  * caps included, and resume one stopped by a fault ({@link God#ensure}).</li>
  * <li><b>Verify</b>: check that each god is there, configured as it should be,

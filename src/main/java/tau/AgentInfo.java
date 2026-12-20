@@ -39,13 +39,33 @@ public final class AgentInfo {
 	/**
 	 * The whole picture. {@code standard} marks Tau's default agent; {@code lastActive}
 	 * is epoch millis, 0 when it has never chatted; {@code rawJson} is the untouched summary.
+	 * {@code always}: the changes the owner always allows it ({@link AllowedChange}).
 	 */
 	public record Summary(String id, String name, String did, String ownerDID, String ownerName, boolean standard,
 			String status, String error, long tasks, long timelineLength,
 			String model, String operation, String systemPrompt,
 			boolean defaultTools, List<String> tools, List<String> skillsets, List<Pin> pins, List<String> context,
 			List<String> unavailable, int conversations, long lastActive, String rawJson, List<String> permissions,
-			tau.model.PrivateAgent.State privacy) {
+			tau.model.PrivateAgent.State privacy, List<AllowedChange> always) {
+
+		/** As above, for an agent the owner always allows nothing. */
+		public Summary(String id, String name, String did, String ownerDID, String ownerName, boolean standard,
+				String status, String error, long tasks, long timelineLength,
+				String model, String operation, String systemPrompt,
+				boolean defaultTools, List<String> tools, List<String> skillsets, List<Pin> pins, List<String> context,
+				List<String> unavailable, int conversations, long lastActive, String rawJson, List<String> permissions,
+				tau.model.PrivateAgent.State privacy) {
+			this(id, name, did, ownerDID, ownerName, standard, status, error, tasks, timelineLength, model, operation,
+				systemPrompt, defaultTools, tools, skillsets, pins, context, unavailable, conversations, lastActive,
+				rawJson, permissions, privacy, List.of());
+		}
+
+		/** This, with the changes {@code all} of the owner's agents are always allowed cut down to its own. */
+		public Summary allowing(List<AllowedChange> all) {
+			return new Summary(id, name, did, ownerDID, ownerName, standard, status, error, tasks, timelineLength, model,
+				operation, systemPrompt, defaultTools, tools, skillsets, pins, context, unavailable, conversations,
+				lastActive, rawJson, permissions, privacy, all.stream().filter(a -> a.agent().equals(id)).toList());
+		}
 
 		/** As above, for an agent not made from the private template. */
 		public Summary(String id, String name, String did, String ownerDID, String ownerName, boolean standard,

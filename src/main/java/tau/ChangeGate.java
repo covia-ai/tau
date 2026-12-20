@@ -20,6 +20,7 @@ import covia.grid.Job;
 import covia.grid.hitl.Hitl;
 import covia.venue.Engine;
 import covia.venue.RequestContext;
+import tau.model.AgentPermissions;
 
 /**
  * The gate on an agent's writes and deletes ({@code v/ops/tau/confirm-change},
@@ -31,6 +32,11 @@ import covia.venue.RequestContext;
  * for your approval", and the same call goes ahead once the owner approves.
  * Nothing changes until then. Scheduled runs, with nobody at the window, wait
  * in the Inbox the same way.
+ *
+ * <p>Where a change is in a place that can be named, the card also offers
+ * <em>Always allow</em>. The answer is kept ({@link TauAdapter#allowedChanges}),
+ * and the gate, which still rules on every call, finds it and lets that kind of
+ * change through there. The agent's rights stay as they are.</p>
  */
 final class ChangeGate {
 
@@ -77,13 +83,16 @@ final class ChangeGate {
 	private static final class Pending {
 		final Job job;
 		final long since;
+		/** Done once the answer has been acted on: true when it was Always allow, which is kept by then. */
+		final CompletableFuture<Boolean> settled;
 		volatile long waitedUntil;
 		/** Who takes the answer: a check still waiting on it, or, once one gave up, the chat ({@link #answered}). */
 		final java.util.concurrent.atomic.AtomicInteger turn = new java.util.concurrent.atomic.AtomicInteger(WAITING_TURN);
 
-		Pending(Job job, long since) {
+		Pending(Job job, long since, CompletableFuture<Boolean> settled) {
 			this.job = job;
 			this.since = since;
+			this.settled = settled;
 		}
 
 		Job job() {
@@ -144,6 +153,8 @@ final class ChangeGate {
 			String why = unaskable(caps);
 			if (why != null) throw new AuthException("Refused: " + why + ". Nothing was changed.");
 		}
+		AllowedChange always = always(caller, change, op, input);
+		if (always != null && app().allows(Strings.create(owner), always)) return Maps.of("allowed", CVMBool.TRUE);
 		// An approval of permissions is for exactly those caps, never others given under the same name.
 		String key = caller + "|" + op + "|" + target
 			+ (caps == null ? "" : "|" + caps.getHash().toHexString());
@@ -164,7 +175,8 @@ final class ChangeGate {
 		Pending pending = asked.compute(key, (k, p) -> {
 			if (p != null && now - p.since() <= ASK_EXPIRES) return p;
 			raised[0] = true;
-			return new Pending(ask(caller, owner, change, op == null ? "an operation" : op, target, caps), now);
+			Job job = ask(caller, owner, change, op == null ? "an operation" : op, target, caps, always);
+			return new Pending(job, now, settled(job, key, owner, always));
 		});
 		if (raised[0] && ctx != null) {
 			WebGateway web = engine.findAdapter(WebGateway.class);
@@ -188,9 +200,86 @@ final class ChangeGate {
 			declined.put(key, System.currentTimeMillis() + approvedMillis);
 			throw new AuthException("The owner declined to " + what + ". Nothing was changed.");
 		}
-		// One approval covers this call's checks (an adapter may check twice), for a short while only.
-		approved.put(key, System.currentTimeMillis() + approvedMillis);
+		// One approval covers this call's checks (an adapter may check twice), for a short while only. An
+		// Always allow covers them itself, and once taken back leaves nothing approved.
+		boolean kept = pending.settled.completeOnTimeout(false, SETTLE_MILLIS, TimeUnit.MILLISECONDS).join();
+		if (!kept) approved.put(key, System.currentTimeMillis() + approvedMillis);
 		return Maps.of("allowed", CVMBool.TRUE, "approved", CVMBool.TRUE);
+	}
+
+	/** The longest an approved call waits for an Always allow to be kept: within Covia's limit on a gate. */
+	private static final long SETTLE_MILLIS = 5_000;
+
+	/**
+	 * Keeps {@code always} when {@code job}'s card is answered with Always
+	 * allow, whoever is waiting on it and however late. Its card is then done
+	 * with: what was kept stands in for the answer, so taking it back leaves
+	 * nothing approved.
+	 */
+	private CompletableFuture<Boolean> settled(Job job, String key, String owner, AllowedChange always) {
+		if (always == null) return CompletableFuture.completedFuture(false);
+		return job.future().handleAsync((out, e) -> {
+			if (e != null || !approves(out) || !CVMBool.TRUE.equals(RT.getIn(out, "answers", OwnAsks.ALWAYS))) return false;
+			try {
+				app().allow(Strings.create(owner), always);
+			} catch (RuntimeException failed) {
+				log.warn("Could not keep that {} may always {}: {}", always.agent(), always.words(), failed.toString());
+				return false;
+			}
+			asked.computeIfPresent(key, (k, p) -> (p.job == job) ? null : p);
+			log.info("{} may always {}", always.agent(), always.words());
+			return true;
+		}, r -> Thread.ofVirtual().start(r));
+	}
+
+	/** Done once the answer to request {@code id} has been acted on, or null when nothing waits on one: for tests, which wait on it rather than pause. */
+	CompletableFuture<Boolean> settled(String id) {
+		return asked.values().stream().filter(p -> Ids.text(p.job.getID()).equals(id)).findFirst().map(p -> p.settled).orElse(null);
+	}
+
+	private TauAdapter app() {
+		return engine.findAdapter(TauAdapter.class);
+	}
+
+	/**
+	 * What an Always allow of this call would allow, or null when none can:
+	 * only for an owner's agent, and only for a delete or an overwrite in a
+	 * place that can be named.
+	 */
+	private AllowedChange always(String caller, Change change, String op, ACell input) {
+		if (op == null || agentId(caller) == null || (change != Change.DELETE && change != Change.OVERWRITE)) return null;
+		String place = area(op, input);
+		return (place == null) ? null
+			: new AllowedChange(agentId(caller), change == Change.DELETE, place, System.currentTimeMillis());
+	}
+
+	/**
+	 * The place an Always allow covers: the whole file folder or drive, or
+	 * the item or folder at the top of the workspace with everything inside
+	 * it. Only a write or delete of something in it has one, so dropping a
+	 * drive always asks. Null when it can't be told exactly.
+	 */
+	private String area(String op, ACell input) {
+		int slash = op.lastIndexOf('/');
+		String verb = op.substring(slash + 1);
+		boolean workspace = op.startsWith("v/ops/covia/");
+		if (!verb.equals("write") && !verb.equals("delete") && !(workspace && verb.equals("copy"))) return null;
+		if (!(place(op, input) instanceof AString at)) return null;
+		String[] steps = at.toString().split("/", -1);
+		for (String s : steps) if (s.isEmpty() || s.equals(".") || s.equals("..") || s.indexOf('%') >= 0) return null;
+		return switch (op.substring(0, slash + 1)) {
+			case "v/ops/covia/" -> (steps.length > 1 && steps[0].equals("w")) ? "w/" + steps[1] : null;
+			case "v/ops/file/" -> (RT.getIn(input, "root") != null) ? named("file://", str(RT.getIn(input, "root")))
+				: (steps.length > 2 && steps[0].equals("dlfs")) ? named("dlfs/", steps[1]) : null;
+			case "v/ops/dlfs/" -> named("dlfs/", str(RT.getIn(input, "drive")));
+			case "v/ops/vault/" -> named("dlfs/", "vault");
+			default -> null;
+		};
+	}
+
+	/** {@code name} under {@code kind}, or null when it is not a plain name, such as another user's drive. */
+	private static String named(String kind, String name) {
+		return (name == null || name.isBlank() || name.contains("/") || name.contains(":") || name.contains("%")) ? null : kind + name;
 	}
 
 	/**
@@ -303,7 +392,7 @@ final class ChangeGate {
 			String with = str(RT.getIn(c, "with"));
 			if (can == null || !CHANGING.contains(can)) continue;
 			if ("crud/write".equals(can) && ("n/".equals(with) || "w/memory".equals(with))) continue;
-			if (!tau.model.AgentPermissions.GATE.equals(str(RT.getIn(c, "nb", "gate")))) {
+			if (!AgentPermissions.GATE.equals(str(RT.getIn(c, "nb", "gate")))) {
 				return "an agent may not give another (or itself) " + can + " on " + (with == null || with.isEmpty() ? "anything" : with)
 					+ " without the owner's approval of each change; only the owner can";
 			}
@@ -434,8 +523,8 @@ final class ChangeGate {
 	}
 
 	/** Raises the approval in the owner's Inbox, as the agent, and returns its job. */
-	private Job ask(String caller, String owner, Change change, String op, String target, ACell caps) {
-		String agent = caller.contains(":g:") ? caller.substring(caller.indexOf(":g:") + 3) : caller;
+	private Job ask(String caller, String owner, Change change, String op, String target, ACell caps, AllowedChange always) {
+		String agent = (agentId(caller) != null) ? agentId(caller) : caller;
 		String verb = switch (change) {
 			case DELETE -> "Delete";
 			case PERMISSIONS -> "Give permissions to";
@@ -446,13 +535,16 @@ final class ChangeGate {
 		String title = plainTitle(change, op, target);
 		String what = plainAsk(agent, change, op, target);
 		if (caps != null) {
-			what += " It would be able to: " + String.join("; ", tau.model.AgentPermissions.words(caps)) + ".";
+			what += " It would be able to: " + String.join("; ", AgentPermissions.words(caps)) + ".";
 		}
-		ACell request = Hitl.request(title)
+		var card = Hitl.request(title)
 			.description(what + " Nothing changes until you approve.\n\nDetails: " + target + "  ·  " + op)
-			.ask(Hitl.approval("ok", "Allow it?"))
-			.build();
-		request = OwnAsks.mark(request, OwnAsks.CHANGE);
+			.ask(Hitl.approval("ok", "Allow it?"));
+		if (always != null) {
+			card = card.ask(Hitl.approval(OwnAsks.ALWAYS, "Always allow " + agent + " to "
+				+ always.words() + ", without asking"));
+		}
+		ACell request = OwnAsks.mark(card.build(), OwnAsks.CHANGE);
 		log.info("{} asks to {} {}: waiting for the owner", agent, verb.toLowerCase(java.util.Locale.ROOT), target);
 		return engine.jobs().invokeOperation(OP_HITL_REQUEST, request, as);
 	}
@@ -487,6 +579,12 @@ final class ChangeGate {
 
 	private static boolean approves(ACell out) {
 		return CVMBool.TRUE.equals(RT.getIn(out, "answers", "ok"));
+	}
+
+	/** The name of the agent {@code caller} is ({@code <owner>:g:<id>}), or null for a person. */
+	private static String agentId(String caller) {
+		int g = caller.indexOf(":g:");
+		return (g > 0) ? caller.substring(g + 3) : null;
 	}
 
 	/** The owner of an agent ({@code <owner>:g:<id>}), or the caller itself. */

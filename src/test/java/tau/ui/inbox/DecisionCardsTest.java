@@ -83,6 +83,41 @@ class DecisionCardsTest {
 		assertEquals(List.of("r1 {ok=false}"), answered);
 	}
 
+	private RequestForm offeringAlways() {
+		Inbox.Ask ok = new Inbox.Ask("ok", "approval", "Allow it?", false, false, List.of(), List.of(), List.of());
+		Inbox.Ask always = new Inbox.Ask(tau.OwnAsks.ALWAYS, "approval", "Always allow Tau to replace anything in notes",
+			false, false, List.of(), List.of(), List.of());
+		screen.setRequests(List.of(new Inbox.Request("r1", "did:a", "Tau", "Replace your note plan?", "Ready.",
+			List.of(ok, always), covia.grid.hitl.Hitl.OPEN.toString(), NOW, 0, null, null)));
+		screen.renderNow();
+		answered.clear();
+		return screen.cardsShown().get(0).form();
+	}
+
+	@Test
+	void aCardThatOffersAlwaysAllowAnswersEachButtonInOneGo() {
+		RequestForm form = offeringAlways();
+		assertTrue(form.isAncestorOf(form.alwaysButton), "offered beside Approve");
+		assertTrue(texts(form).stream().anyMatch(t -> t.contains("anything in notes")), "the card says what always covers");
+		form.alwaysButton.doClick(0);
+		assertEquals(List.of("r1 {ok=true, always=true}"), answered);
+		// Not sent after all: the next button's answer carries nothing over from the last.
+		answered.clear();
+		form.setBusy(false);
+		form.answerButton.doClick(0);
+		form.setBusy(false);
+		form.declineButton.doClick(0);
+		assertEquals(List.of("r1 {ok=true}", "r1 {ok=false}"), answered);
+	}
+
+	@Test
+	void aCardWithOneQuestionOffersNoAlwaysAllow() {
+		screen.setRequests(List.of(approval("r1", "did:a", 0)));
+		screen.renderNow();
+		RequestForm form = screen.cardsShown().get(0).form();
+		assertFalse(form.isAncestorOf(form.alwaysButton));
+	}
+
 	@Test
 	void anAnsweredCardKeepsItsAnswerAndDropsItsChoices() {
 		Inbox.Ask ask = new Inbox.Ask("ok", "approval", "Allow it?", true, true, List.of(), List.of(), List.of());

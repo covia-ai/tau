@@ -45,6 +45,12 @@ public final class OwnAsks {
 	/** Which of Tau's own asks a request is. */
 	public static final String WEB = "web", CHANGE = "change", APPROVAL = "approval", SIGNIN = "signin";
 
+	/**
+	 * The second, optional question of a change's card: whether the agent may
+	 * make such changes in that place from now on without asking.
+	 */
+	public static final String ALWAYS = "always";
+
 	/** The line a leftover ask is closed with when the call waiting on it ended with the last run. */
 	public static final String RESTARTED = "No longer needed: Tau restarted after this was asked, so the request "
 		+ "waiting for the answer has ended and nothing was done. If it is still wanted, it will be asked again.";

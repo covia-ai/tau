@@ -956,7 +956,8 @@ public final class WebGateway extends AAdapter {
 		return new ChatState(strings(RT.getIn(cell, "blocked")));
 	}
 
-	private synchronized void block(Caller caller, String request) {
+	/** Keeps a request the owner blocked in the caller's chat, so it stays blocked. */
+	synchronized void block(Caller caller, String request) {
 		ChatState state = state(caller).withBlocked(request);
 		AdapterState st = adapterState(Strings.create(caller.owner()));
 		AVector<ACell> blocked = Vectors.empty();

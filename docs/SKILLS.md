@@ -373,6 +373,19 @@ that holds for the workspace's own operations and memory's, on a path with no `.
 step, never for a file root, a drive or the vault that holds a folder named `n` or
 `w/memory`.
 
+**Always allow.** The card also offers *Always allow*, which approves this
+change and has the gate let the agent make the same kind of change in that
+place from then on. The place is the whole file folder or drive, or the folder
+at the top of the workspace that the item is in, with everything inside it
+(`w/notes` for `w/notes/plan`), or the item itself when it is in none. The card
+names it, and replacing and deleting are allowed separately. The agent's rights
+do not change: the gate still rules on every call and looks the change up in
+the owner's list (`TauAdapter.allowedChanges`), which no agent can change and
+which an agent's entries leave when it is deleted. The agent's page shows its own under *Always allowed*, each with *Ask me first
+again*. It is never offered for dropping a drive, stored keys, access tokens,
+permissions, agents and their conversations, or an operation whose effect or
+place the gate can't tell.
+
 The gate also asks before an agent replaces a stored key (a `secret:set` of
 a name already stored, or any call told to `overwrite`), before it stores a
 new key under a name Tau binds to a platform at launch (the card says which

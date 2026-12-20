@@ -1,6 +1,11 @@
 package tau;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -12,13 +17,20 @@ import tau.treasury.TreasuryAdapter;
 import convex.core.data.ACell;
 import convex.core.data.AMap;
 import convex.core.data.AString;
+import convex.core.data.AccountKey;
 import convex.core.data.Strings;
 import convex.core.store.AStore;
+import convex.etch.EtchConfig;
+import convex.etch.EtchStore;
+import covia.adapter.AAdapter;
 import covia.grid.Venue;
+import covia.venue.Config;
 import covia.venue.Engine;
 import covia.venue.LocalVenue;
 import covia.venue.RequestContext;
+import covia.venue.SecretStore;
 import covia.venue.User;
+import covia.venue.VenueState;
 import covia.venue.server.VenueServer;
 
 /**
@@ -117,6 +129,7 @@ public final class EmbeddedVenue implements AutoCloseable {
 	 * exception reaches us, so nothing is left holding the port or the store.
 	 */
 	public static EmbeddedVenue launch(AMap<AString, ACell> config, TauAdapter.App app) {
+		requireReadable(new Config(config));
 		AtomicReference<Startup.Report> startup = new AtomicReference<>();
 		AtomicReference<List<OwnAsks.Open>> leftovers = new AtomicReference<>(List.of());
 		VenueServer server = VenueServer.launch(config, List.of(), engine -> install(engine, app, startup, leftovers));
@@ -130,6 +143,12 @@ public final class EmbeddedVenue implements AutoCloseable {
 	 * from here, and closes it on failure as on {@link #close}.
 	 */
 	public static EmbeddedVenue launch(AMap<AString, ACell> config, AStore store, TauAdapter.App app) {
+		try {
+			requireReadable(store);
+		} catch (RuntimeException e) {
+			store.close();
+			throw e;
+		}
 		AtomicReference<Startup.Report> startup = new AtomicReference<>();
 		AtomicReference<List<OwnAsks.Open>> leftovers = new AtomicReference<>(List.of());
 		VenueServer server = VenueServer.launch(config, store, List.of(), engine -> install(engine, app, startup, leftovers));
@@ -139,48 +158,10 @@ public final class EmbeddedVenue implements AutoCloseable {
 	/** Tau's part of the launch, in Covia's pre-start hook (see {@link #launch(AMap, TauAdapter.App)}). */
 	private static CompletableFuture<Void> install(Engine engine, TauAdapter.App app,
 			AtomicReference<Startup.Report> startup, AtomicReference<List<OwnAsks.Open>> leftovers) {
-		// Tau's venue adapters: operations, and the default skill library.
 		TauAdapter tau = new TauAdapter(app);
-		engine.registerAdapter(tau);
-		// Moltbook as typed operations; idle until the owner connects an account.
-		engine.registerAdapter(new MoltbookAdapter());
-		// Remote MCP servers the owner added, and their switched-on tools (docs/CONNECTIONS.md).
-		engine.registerAdapter(new tau.connections.McpServersAdapter());
-		// Web pages and searches for the owner's agents, fetched by Tau under its rules (docs/SKILLS.md).
-		engine.registerAdapter(new WebGateway());
-		// The treasury Njord spends through: limits and budgets over accounts on rails.
-		engine.registerAdapter(new TreasuryAdapter());
-		// Collaboration rooms shared across the venue (docs/ROOMS.md).
-		engine.registerAdapter(new RoomAdapter());
-		// Covia's Discord module, in-process rather than as a loaded module jar:
-		// the same adapter, on Tau's own classpath. With no bots it costs
-		// nothing; the owner's bot is created from Settings (see Discord).
-		engine.registerAdapter(new covia.adapter.discord.DiscordAdapter());
-		// Covia's Telegram module, the same way, so it moves with Covia; idle
-		// until a bot is created.
-		engine.registerAdapter(new covia.adapter.telegram.TelegramAdapter());
-		// Covia's Claude Code module, the same way: the owner declares the
-		// project directories in config.json (see ClaudeCode). A mistake in
-		// that block is not worth a failed launch — it is logged and Claude
-		// Code sits this one out.
-		try {
-			engine.registerAdapter(new covia.adapter.claudecode.ClaudeCodeAdapter());
-		} catch (covia.exception.ConfigurationException | IllegalArgumentException | IllegalStateException e) {
-			log.warn("Claude Code is not available this launch; check venue.adapters.claudecode in config.json: {}",
-				e.getMessage());
-		}
-		// Covia's speech module, for voice typing in the chat (see
-		// tau.voice). Tau's default runs it on this computer;
-		// config.json may point it elsewhere, and a mistake there leaves
-		// voice out of this launch rather than failing it.
-		try {
-			engine.registerAdapter(new covia.adapter.speech.SpeechAdapter());
-		} catch (covia.exception.ConfigurationException | IllegalArgumentException | IllegalStateException e) {
-			log.warn("Voice typing is not available this launch; check venue.adapters.speech in config.json: {}",
-				e.getMessage());
-		}
-		// Assemble the assistant's skillsets from the adapters that actually installed.
-		engine.registerAdapter(new TauSkillsAdapter());
+		List<AAdapter> adapters = adapters(tau);
+		migrate(engine, adapters);
+		for (AAdapter adapter : adapters) engine.registerAdapter(adapter);
 		// Registration and the startup pass are synchronous: nothing
 		// asynchronous for the venue to await.
 		startup.set(Startup.run(engine, tau));
@@ -194,6 +175,114 @@ public final class EmbeddedVenue implements AutoCloseable {
 		return CompletableFuture.completedFuture(null);
 	}
 
+	/**
+	 * Every adapter Tau adds to the venue, in registration order: its own, and
+	 * the Covia modules it runs on its own classpath rather than as loaded jars,
+	 * so they move with Covia. The one list of them: a launch registers it,
+	 * {@link #migrate} brings its state forward, and {@link #stateVersions} says
+	 * what this build reads. One that refuses its settings in {@code config.json}
+	 * sits the launch out, which Covia logs, and the venue starts without it.
+	 */
+	static List<AAdapter> adapters(TauAdapter tau) {
+		return List.of(
+			tau,
+			// Moltbook as typed operations; idle until the owner connects an account.
+			new MoltbookAdapter(),
+			// Remote MCP servers the owner added, and their switched-on tools (docs/CONNECTIONS.md).
+			new tau.connections.McpServersAdapter(),
+			// Web pages and searches for the owner's agents, fetched by Tau under its rules (docs/SKILLS.md).
+			new WebGateway(),
+			// The treasury Njord spends through: limits and budgets over accounts on rails.
+			new TreasuryAdapter(),
+			// Collaboration rooms shared across the venue (docs/ROOMS.md).
+			new RoomAdapter(),
+			// Bots, idle until one is created; the owner's is created from Settings (see Discord).
+			new covia.adapter.discord.DiscordAdapter(),
+			new covia.adapter.telegram.TelegramAdapter(),
+			// The owner declares its project directories in config.json (see ClaudeCode).
+			new covia.adapter.claudecode.ClaudeCodeAdapter(),
+			// Voice typing in the chat (see tau.voice), on this computer unless config.json points elsewhere.
+			new covia.adapter.speech.SpeechAdapter(),
+			// Last: it assembles the assistant's skillsets from the adapters that installed.
+			new TauSkillsAdapter());
+	}
+
+	/**
+	 * Brings the state of {@code adapters} to the shapes this build reads, by
+	 * their {@link AAdapter#stateSteps() steps}, in one transaction before any of
+	 * them registers: state from a newer build, or a step that fails, stops the
+	 * launch with none of their state changed (docs/APP_STATE.md).
+	 */
+	static void migrate(Engine engine, List<AAdapter> adapters) {
+		VenueState venue = engine.getVenueState();
+		Map<String, Long> before = venue.adapterVersions();
+		venue.migrate(SecretStore.keys(engine.getKeyPair()), adapters.stream().map(AAdapter::stateMigration).toList());
+		Map<String, Long> after = venue.adapterVersions();
+		if (!after.equals(before)) log.info("Adapter state versions: {}, were {}", after, before);
+	}
+
+	/**
+	 * Refuses a store holding state of one of Tau's adapters from a newer build,
+	 * before the venue opens it: Covia checks its own versions as it opens, but
+	 * Tau's adapters join only after it has migrated and written. Reads only. A
+	 * store that does not open here is left for the launch to report.
+	 */
+	private static void requireReadable(Config config) {
+		if (!config.isPersistentFileStore()) return;
+		File file = new File(config.getStore()).getAbsoluteFile();
+		if (!file.isFile()) return;
+		EtchStore store;
+		try {
+			EtchConfig etch = config.getEtchConfig();
+			store = (etch != null) ? EtchStore.create(file, etch) : EtchStore.create(file);
+		} catch (IOException | RuntimeException e) {
+			return;
+		}
+		try (store) {
+			requireReadable(store);
+		}
+	}
+
+	/** As {@link #requireReadable(Config)}, on a store already open. */
+	private static void requireReadable(AStore store) {
+		Map<String, Long> reads = stateVersions();
+		try {
+			for (AccountKey venue : VenueState.peekVenueKeys(store)) {
+				var versions = VenueState.peekVersions(store, venue);
+				if (versions.isEmpty()) continue;
+				String newer = newerThan(reads, versions.get().adapters());
+				if (newer != null) throw new NewerStore(newer);
+			}
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	/** An adapter whose state {@code held} has at a newer version than {@code reads}, or null; one {@code reads} doesn't name is passed over. */
+	static String newerThan(Map<String, Long> reads, Map<String, Long> held) {
+		for (Map.Entry<String, Long> e : held.entrySet()) {
+			Long read = reads.get(e.getKey());
+			if (read != null && e.getValue() > read) return e.getKey();
+		}
+		return null;
+	}
+
+	/** The store holds an adapter's state from a newer build ({@link #isNewerStore}). */
+	private static final class NewerStore extends IllegalStateException {
+		private static final long serialVersionUID = 1L;
+
+		NewerStore(String adapter) {
+			super("The state of adapter '" + adapter + "' is from a newer build");
+		}
+	}
+
+	/** The state version this build reads for each adapter Tau adds to the venue, by name. */
+	static Map<String, Long> stateVersions() {
+		Map<String, Long> versions = new TreeMap<>();
+		for (AAdapter adapter : adapters(new TauAdapter())) versions.put(adapter.getName(), adapter.stateVersion());
+		return versions;
+	}
+
 	public Engine engine() {
 		return server.getEngine();
 	}
@@ -201,7 +290,7 @@ public final class EmbeddedVenue implements AutoCloseable {
 	/** A newer schema is refused before writing; VenueServer may wrap that refusal. */
 	static boolean isNewerStore(Throwable failure) {
 		for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-			if (cause instanceof covia.venue.UnsupportedVersionException) return true;
+			if (cause instanceof covia.venue.UnsupportedVersionException || cause instanceof NewerStore) return true;
 			if (cause.getCause() == cause) break;
 		}
 		return false;

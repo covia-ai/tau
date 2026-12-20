@@ -104,7 +104,8 @@ agent. Such an agent:
 - has no stored keys, connected accounts, rooms or schedules, cannot hand work
   to your other agents or ask a god, and does not write to the shared
   workspace or shared memory, which agents on cloud models read. It keeps its
-  own notes, and its writes to your folders wait for your approval;
+  own notes, and replacing or deleting something in your folders waits for
+  your approval, unless you always allow it there;
 - cannot be made Unrestricted.
 
 While all that holds, its chat shows **Stays on this computer** beside its

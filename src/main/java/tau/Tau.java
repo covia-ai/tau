@@ -2460,7 +2460,7 @@ public final class Tau {
 		// Who is it? A Tau holding our identity answers brightside:info
 		// to our key and names its store and process; anything else is refused.
 		Takeover.Instance other = Takeover.identify(port, venueSeedHex);
-		other.requireReadableBy(covia.venue.migration.VenueMigrations.VERSION);
+		other.requireReadableBy(covia.venue.migration.VenueMigrations.VERSION, EmbeddedVenue.stateVersions());
 		log.info("Taking over from {} on port {}", other.describe(), port);
 		Path theirs = other.storePath();
 		if (theirs != null && store != null && !theirs.equals(store)) {
@@ -3164,10 +3164,12 @@ public final class Tau {
 		Thread t = new Thread(() -> {
 			// Null when it could not be read: the Agent view says so.
 			AgentInfo.Summary info = AgentInfo.load(c, v.agentRecord(did, agentId), agentId, did, id.name(), standard);
+			if (info != null) info = info.allowing(v.engine().findAdapter(TauAdapter.class).allowedChanges(Strings.create(did)));
+			AgentInfo.Summary read = info;
 			tau.chat.AgentActivity.Call call = v.toolCall(did, agentId);
 			// What would stop Unrestricted, read now so Agent info says it before the owner tries.
 			java.util.List<String> blockers = standard ? UnrestrictedGuard.exposed(v, secretsDID(v)) : java.util.List.of();
-			SwingUtilities.invokeLater(() -> window.showAgentInfo(agentId, version, info, call, editable, blockers));
+			SwingUtilities.invokeLater(() -> window.showAgentInfo(agentId, version, read, call, editable, blockers));
 		}, "tau-agent-info");
 		t.setDaemon(true);
 		t.start();
@@ -3306,6 +3308,32 @@ public final class Tau {
 		t.setDaemon(true);
 		t.start();
 		return done;
+	}
+
+	/** Takes back a change the owner always allowed, so its agent asks again, then reads the agent's page again. */
+	public void askAgain(AllowedChange change) {
+		EmbeddedVenue v = venue;
+		String did = userDID;
+		if (v == null || did == null) return;
+		String name = displayNameFor(change.agent());
+		Thread t = new Thread(() -> {
+			String note;
+			try {
+				v.engine().findAdapter(TauAdapter.class).askAgain(Strings.create(did), change);
+				v.durable();
+				note = name + " asks you again before it may " + change.words() + ".";
+			} catch (RuntimeException e) {
+				log.warn("Could not take back that {} may always {}: {}", change.agent(), change.words(), e.toString());
+				note = "Couldn't change what " + name + " may do without asking (" + rootMessage(e) + ").";
+			}
+			String text = note;
+			SwingUtilities.invokeLater(() -> {
+				window.agentChanged();
+				window.showSystemMessage(text);
+			});
+		}, "tau-agent-permissions");
+		t.setDaemon(true);
+		t.start();
 	}
 
 	/** The work of {@link #setAgentPermissions}, on its own thread. */

@@ -30,6 +30,7 @@ in the Covia repository).
 | Identity, model, startup checks and app preferences | `TauAdapter`, retaining the `brightside` state id |
 | Per-principal Peers map settings | `TauAdapter` |
 | Each person's envoys: the remote agent each is for, its purpose, who made it and when ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)) | `TauAdapter` |
+| The changes each person always allows their agents, by agent ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)) | `TauAdapter` |
 | Moltbook account metadata | `MoltbookAdapter` |
 | Each person's remote MCP servers: address, token's name, last test, tool switches; and their tokens and browser sign-ins, sealed ([CONNECTIONS.md](CONNECTIONS.md#mcp-servers)) | `McpServersAdapter` |
 | Treasury accounts, budgets and payment ledger | `TreasuryAdapter` |
@@ -55,15 +56,51 @@ File roles and protection are documented once in
   Screens and operations call those; nothing else names a key.
 - **A person's part through their view.** Reads and writes for a person use
   the adapter state bound to that person. Each adapter's user-deletion hook
-  removes `users/<did>`.
+  removes `users/<did>`, and its agent-deletion hook what it keeps for one agent.
 - **Several changes, one transaction.** Values that must change together are
   written in one venue transaction, together with any secret or user change
   they go with. Nothing outside the venue is called inside one.
 - **Saved before it is reported.** When the person is told something is
   saved, the venue's durability barrier comes first (`EmbeddedVenue.durable`).
-- **Shapes are versioned.** A change of shape adds a step to the adapter's
-  `stateSteps` (its `stateVersion` is their count), so an older store is
-  brought forward at start-up and a newer one is refused.
+- **Shapes are versioned.** Any change to what an adapter stores raises that
+  adapter's version, as below.
+
+## Changing a stored shape
+
+Each adapter's state has a version, the number of its `stateSteps`, and the
+store records the version it has reached. An adapter with no steps is at
+version 0. The mechanism is Covia's (`venue/docs/ADAPTERS.md`, "Versioned
+state and migration").
+
+A change to what an adapter stores is made in one commit:
+
+1. **Add a step** at the end of the adapter's `stateSteps`: a `MigrationStep`
+   class of its own, a pure function from the old state to the new. A value
+   renamed, moved, given a new meaning or dropped is such a change. So is a
+   new one, whose step may return the state as it is: an older build would not
+   know to keep the new value true, so the version keeps it off that store.
+2. **Add the new state** to the adapter's entry in `AdapterStatesTest`, after
+   the old one, and write and read what changed there.
+
+`AdapterStatesTest` holds all that each adapter stores at every version,
+written out by hand. It fails when the code reads or writes anything but the
+newest of them, when the steps do not bring an older one into it, and when an
+adapter is added without its state.
+
+- **A step never changes once it is on `develop`**, because builds of `develop`
+  open real stores. A mistake in one is put right by the next step.
+- **At launch, all of Tau's adapters migrate in one transaction**, after
+  Covia's own state and before any of them registers (`EmbeddedVenue.migrate`).
+  If one step fails, the launch stops and none of their state has changed. State
+  newer than the build reads is refused before the venue opens the store.
+- **An older build cannot go back** to a store whose version has moved, so a
+  rollback past such a change needs the backup made before it.
+- **A change that needs more than the adapter's own state**, such as moving a
+  value to or from a person's secrets, is not a step. It belongs in the startup
+  pass ([LAUNCH.md](LAUNCH.md#the-startup-pass)).
+- **What is sealed is out of a step's reach**, and out of the test's sight. A
+  browser sign-in is sealed as text with a version of its own (`Sealed`), and its
+  reader has to take every version written.
 
 ## Known limits
 

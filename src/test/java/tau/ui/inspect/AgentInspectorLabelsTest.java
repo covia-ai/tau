@@ -67,6 +67,18 @@ class AgentInspectorLabelsTest {
 	}
 
 	@Test
+	void whatTheOwnerAlwaysAllowsIsListedOnTheAgentsPage() throws Exception {
+		tau.AllowedChange allowed = new tau.AllowedChange("Tau", false, "w/notes", 1);
+		AgentInfo.Summary a = new AgentInfo.Summary("Tau", "Tau", "did:key:zTau", "did:key:zMe", "Sam", true, "SLEEPING",
+			null, 0, 0, null, null, null, true, List.of(), List.of(), List.of(), List.of(), List.of(), 0, 0, "{}",
+			List.of(), tau.model.PrivateAgent.State.NOT_PRIVATE, List.of(allowed));
+		String words = allowed.words().substring(1);
+		String page = rendered(AgentInspector.document(a, (AgentInspector.Choice) null, g -> { }));
+		assertTrue(page.contains(words) && page.contains(AgentInspector.ASK_AGAIN), page);
+		assertFalse(rendered(AgentInspector.document(scoped(), (AgentInspector.Choice) null, g -> { })).contains(AgentInspector.ASK_AGAIN));
+	}
+
+	@Test
 	void technicalDetailsLeaveTheMainPageAndNothingIsDropped() throws Exception {
 		String main = rendered(AgentInspector.document(scoped(), null, (AgentInspector.Choice) null));
 		String details = rendered(AgentInspector.detailsDocument(scoped(), null));

@@ -120,7 +120,8 @@ and the file roots, and handing work to the owner's other agents; Research
 adds workspace writes; Software development adds file-root writes and deletes
 and workspace writes; Writing & editing adds workspace writes and deletes;
 Blank slate adds nothing; Private takes away (below). Every write and delete grant is gated by
-`v/ops/tau/confirm-change` ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)).
+`v/ops/tau/confirm-change`, which asks the owner or finds that they always allow
+the change ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)).
 
 Reaching the internet takes an `outbound` grant (`outbound/http` on the
 owner's `outbound`) besides the right to run `http:get` and `http:post`. No

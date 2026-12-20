@@ -84,6 +84,10 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		default void setUnrestricted(String agentId, boolean unrestricted) {
 		}
 
+		/** Take back an Always allow, so its agent asks there again. */
+		default void askAgain(tau.AllowedChange change) {
+		}
+
 		/** End what the agent is doing now, from its Agent tab. */
 		void stopAgent(String agentId);
 
@@ -704,7 +708,8 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 			editable ? text -> host.saveInstructions(agentId, text) : null,
 			() -> host.stopAgent(agentId),
 			info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
-				blockers, host::openConnections) : null));
+				blockers, host::openConnections) : null,
+			host::askAgain));
 		// Answered either way: a reading that couldn't be made leaves no scroll for a later opening.
 		boolean reveal = agentId.equals(toPermissions) && info != null;
 		toPermissions = null;

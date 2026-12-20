@@ -394,6 +394,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void askAgain(tau.AllowedChange change) {
+				app.askAgain(change);
+			}
+
+			@Override
 			public void openConnections() {
 				MainWindow.this.openConnections();
 			}

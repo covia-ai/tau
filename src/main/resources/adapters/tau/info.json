@@ -17,6 +17,8 @@
 				"did": { "type": "string", "description": "Venue DID" },
 				"skills": { "type": "array", "description": "Tau's default skills, seeded under v/skills/tau" },
 				"store": { "type": "string", "description": "The venue store this instance holds: a file path, or 'temp'" },
+				"storeVersion": { "type": "integer", "description": "The format version of the store" },
+				"adapterVersions": { "type": "object", "description": "The version each adapter's state has reached in the store, by adapter; one that has never changed shape is not listed" },
 				"pid": { "type": "integer", "description": "The operating-system process id of this instance" },
 				"started": { "type": "string", "description": "When this instance's process started (ISO-8601), so a caller can see that a relaunch happened" }
 			}

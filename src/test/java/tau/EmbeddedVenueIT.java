@@ -51,6 +51,49 @@ class EmbeddedVenueIT {
 		}
 	}
 
+	/** As when a build from before a change to what Tau's adapters store opens a store from after it. */
+	@Test
+	void aStoreWithNewerAdapterStateIsRefusedAndLeftAsItWas() throws Exception {
+		try (StoreTestDirectory directory = new StoreTestDirectory()) {
+			Path file = directory.path().resolve("venue.etch");
+			var config = SharedVenue.config(directory.path())
+				.assoc(covia.venue.Config.STORE, convex.core.data.Strings.create(file.toString()));
+			try (EmbeddedVenue venue = EmbeddedVenue.launch(config)) {
+				var versions = venue.engine().getVenueState().cursor().path(covia.lattice.Covia.ADAPTER_VERSIONS);
+				versions.set(convex.core.lang.RT.ensureMap(versions.get())
+					.assoc(convex.core.data.Strings.create("brightside"), convex.core.data.prim.CVMLong.create(1)));
+			}
+			var before = stored(file);
+			Exception failure = assertThrows(Exception.class, () -> EmbeddedVenue.launch(config));
+			assertTrue(EmbeddedVenue.isNewerStore(failure));
+			assertEquals(before, stored(file), "nothing in the store changed");
+
+			// And as a launch that compacted the store first gives it, already open.
+			var open = convex.etch.EtchStore.create(file.toFile());
+			assertTrue(EmbeddedVenue.isNewerStore(assertThrows(Exception.class, () -> EmbeddedVenue.launch(config, open, null))));
+			assertEquals(before, stored(file), "and it was closed");
+		}
+	}
+
+	@Test
+	void aMistakeInAnAdaptersSettingsLeavesItOutOfTheLaunch() {
+		var config = SharedVenue.config(home);
+		var adapters = convex.core.lang.RT.ensureMap(config.get(covia.venue.Config.ADAPTERS))
+			.assoc(convex.core.data.Strings.create("claudecode"), convex.core.data.Maps.of("projects", "not a list of them"));
+		try (EmbeddedVenue venue = EmbeddedVenue.launch(config.assoc(covia.venue.Config.ADAPTERS, adapters))) {
+			assertNotNull(venue.engine().adapterFailure("claudecode"));
+			assertFalse(venue.engine().hasAdapter("claudecode"));
+			assertNotNull(venue.tau(), "and the venue runs with the rest");
+		}
+	}
+
+	/** The hash of every venue's state in the store. */
+	private static convex.core.data.Hash stored(Path file) throws Exception {
+		try (convex.etch.EtchStore store = convex.etch.EtchStore.create(file.toFile())) {
+			return convex.core.lang.RT.getIn(store.getRootData(), covia.lattice.Covia.GRID, covia.lattice.Covia.VENUES).getHash();
+		}
+	}
+
 	/**
 	 * Exit closes the venue on its own thread, and the JVM's shutdown hook closes
 	 * it again; Convex's Etch hook then closes the store file. So a second close

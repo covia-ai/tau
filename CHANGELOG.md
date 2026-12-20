@@ -39,6 +39,7 @@ the design; the docs say how things are, this file says what changed. Add to
 ### Development
 
 - The improvement loop works to product goals the owner sets, one useful slice at a time, instead of looking for the smallest fix. Improver challenges each slice before it is built, Codex reviews the code before it merges, the loop gives Tau realistic jobs to find what to build next, and it looks back each Friday (SELF_IMPROVEMENT.md).
+- What each of Tau's adapters stores is versioned and guarded: any change to it needs a migration step, or the build fails. All of them migrate together at launch or not at all, and a build too old to read one leaves the running Tau alone instead of taking over from it (APP_STATE.md, LAUNCH.md).
 - The improvement loop takes GitHub's `develop` first when it is ahead, merges cleanly, and passes every check, and works with outside agents such as Antigravity through the `improvement-loop` room, weighing what they post as suggestions (SELF_IMPROVEMENT.md).
 - The improvement loop takes work only from issues a maintainer opened, and treats backlog entries and comments as reports to check.
 - Tests build Swing components on the event thread, with `@OnEventThread` on a test or class or `EventThread.get` for one component, so one test's HTML labels no longer change the widths another measures (AGENTS.md).
@@ -60,6 +61,7 @@ the design; the docs say how things are, this file says what changed. Add to
 - A chat that has used private data shows an amber *Private* chip in its header (SKILLS.md, PRIVACY-ON-YOUR-MACHINE.md).
 - A step waiting for the owner shows *Waiting for you* instead of *Failed*, then *Approved*, *Allowed*, *Declined* or *Blocked* once they answer, and its turn no longer carries an "Unverified" note (DESIGN.md).
 - Inbox cards from Tau's change checks say what changes in plain words, with the path and operation under *Details*; answered cards keep their answer and drop their choices (INBOX.md).
+- A card asking to replace or delete something offers *Always allow*: that agent then makes that kind of change in that place, named on the card, without asking. Its page lists what you always allow, each with *Ask me first again* (SKILLS.md).
 - Tool server tools show plain labels and chips that explain themselves: *Can make changes*, *Only reads*, *Not sure* (CONNECTIONS.md).
 - Pop-up text is narrowed a little rather than end on a single word (DESIGN.md).
 - A tool call running for ten seconds gets a row of its own in the reply's progress bubble, with its name and its own time, while the bubble keeps the reply's time; the bubble now fits a narrow chat (CONFIGURATION.md).
