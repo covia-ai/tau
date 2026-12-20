@@ -50,7 +50,7 @@ import covia.venue.RouteText;
  * it; posts kept in an {@link Index} under their number as an eight-byte
  * big-endian key, so key order is post order, and a read or a prune is a
  * {@code seek} and a {@code slice}; the rights it grants anyone; and an
- * optional agent session told of each post its owner did not make.</p>
+ * optional agent session told of each post that agent did not make.</p>
  *
  * <p>Rights are capabilities on {@code x/room/<name>}: {@code crud/read} to
  * read and wait, {@code room/post} to post, {@code room/create} to create, and

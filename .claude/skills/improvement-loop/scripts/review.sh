@@ -70,17 +70,9 @@ done | sort -n | while IFS="$(printf '\t')" read -r bytes f; do
 	fi
 done >> "$packet"
 
-# The owner's model if this Codex offers it, else its strongest coding model at
-# the time of writing, else its own default.
-model=$(python -I -c "import json,os,sys,tomllib
-home = os.path.expanduser('~/.codex/')
-def load(name, reader):
-	try:
-		with open(home + name, 'rb') as f: return reader(f)
-	except Exception: return {}
-chosen = load('config.toml', tomllib.load).get('model')
-offered = [m.get('slug') for m in load('models_cache.json', json.load).get('models', [])]
-print(next((m for m in (sys.argv[1], chosen, 'gpt-6-astra') if m and m in offered), ''))" "${REVIEW_MODEL:-}")
+chosen=$(python -I -c "import os,tomllib
+try: print(tomllib.load(open(os.path.expanduser('~/.codex/config.toml'), 'rb')).get('model') or '')
+except Exception: pass")
 dir="$work/empty"; out="$work/review.md"
 if command -v cygpath >/dev/null 2>&1; then dir=$(cygpath -m "$dir"); out=$(cygpath -m "$out"); fi
 set -- exec --ignore-user-config --ignore-rules --ephemeral --skip-git-repo-check -s read-only -C "$dir" -o "$out" \
@@ -88,9 +80,17 @@ set -- exec --ignore-user-config --ignore-rules --ephemeral --skip-git-repo-chec
 	--disable shell_tool --disable unified_exec --disable apps --disable plugins \
 	--disable browser_use --disable browser_use_external --disable in_app_browser \
 	--disable computer_use --disable view_image --disable image_generation --disable multi_agent
-[ -z "$model" ] || set -- "$@" -m "$model"
-timeout "${REVIEW_TIMEOUT:-900}" codex "$@" - < "$packet" > "$work/log.txt" 2>&1
-code=$?
-[ "$code" = 0 ] && [ -s "$work/review.md" ] && { echo "Reviewed by Codex (${model:-its default model})"; cat "$work/review.md"; exit 0; }
+# The owner's model, else the strongest coding model at the time of writing,
+# else Codex's own default: an account can be refused a model its settings name,
+# and only asking tells.
+for model in "${REVIEW_MODEL:-$chosen}" gpt-6-astra default; do
+	[ -n "$model" ] || continue
+	rm -f "$work/review.md"
+	if [ "$model" = default ]; then timeout "${REVIEW_TIMEOUT:-900}" codex "$@" - < "$packet" > "$work/log.txt" 2>&1
+	else timeout "${REVIEW_TIMEOUT:-900}" codex "$@" -m "$model" - < "$packet" > "$work/log.txt" 2>&1; fi
+	code=$?
+	[ "$code" = 0 ] && [ -s "$work/review.md" ] && { echo "Reviewed by Codex ($model)"; cat "$work/review.md"; exit 0; }
+	grep -q '"model_not_found"' "$work/log.txt" || break
+done
 echo "Codex gave no review (exit $code):" >&2; grep -v '^$' "$work/log.txt" | tail -5 | cut -c1-400 >&2
 exit 3

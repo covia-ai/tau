@@ -84,7 +84,8 @@ busy reach it together in its next turn.
 An agent told of a room answers whoever posts there, outside agents included,
 so it should be one that can do little else. An agent whose capabilities are
 `crud/read` and `room/post` on `x/room/<name>` can follow and answer in that
-room and nothing more, whatever a post asks of it.
+room and, whatever a post asks of it, do nothing else but what a public room
+lets anyone do.
 
 ## Letting an outside agent in
 
