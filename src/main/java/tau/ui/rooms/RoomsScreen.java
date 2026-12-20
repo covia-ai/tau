@@ -814,6 +814,8 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			prunedNote.setText(atFirstKept && now.first() > 0 ? "Posts before #" + now.first() + " were pruned by the owner"
 				: " ");
 			earlier.setVisible(firstShown > now.first());
+			// Pruning changes the room without a new post, and can take an ask with it
+			checkAsked();
 		}
 
 		/** Who owns the room, from its record: you, one of your agents by name, or whoever else. */
@@ -1003,7 +1005,6 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			posts.revalidate();
 			SwingUtilities.invokeLater(this::scrollToEnd);
 			checkLoop();
-			checkAsked();
 			orbitChanged();
 			onShown.accept(p.posts());
 		}
@@ -1051,7 +1052,6 @@ public final class RoomsScreen extends JPanel implements NavPage {
 				pill.setVisible(true);
 			}
 			checkLoop();
-			checkAsked();
 			checkRate();
 			orbitChanged();
 			onShown.accept(fresh);

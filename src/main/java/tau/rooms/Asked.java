@@ -48,7 +48,11 @@ public final class Asked {
 	public record Ask(String name, long post, Kind kind) {
 	}
 
-	/** An {@code @}: at the start of the text or after whitespace or "(", so an email address asks nobody. */
+	/**
+	 * An {@code @}: at the start of the text or after whitespace or "(", so an
+	 * email address asks nobody; the name ends at any character a name cannot
+	 * hold, such as ".", ":" or ",".
+	 */
 	private static final Pattern MENTION = Pattern.compile("(?:^|(?<=[\\s(]))@([A-Za-z0-9_-]+)");
 
 	/** The names one account answers to, by their lower-case form. */
@@ -107,10 +111,8 @@ public final class Asked {
 		Set<String> out = new LinkedHashSet<>();
 		if (text == null) return List.of();
 		Matcher m = MENTION.matcher(text);
-		while (m.find()) {
-			String name = m.group(1).replaceAll("-+$", "");
-			if (!name.isEmpty()) out.add(name);
-		}
+		// Taken as written: a stray character makes another name, which then shows as unknown
+		while (m.find()) out.add(m.group(1));
 		return List.copyOf(out);
 	}
 

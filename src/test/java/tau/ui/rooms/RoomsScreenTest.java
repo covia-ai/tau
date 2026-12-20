@@ -323,6 +323,12 @@ class RoomsScreenTest {
 		shown.await(2);
 		line = edt(() -> screen.openRoom().askedText());
 		assertFalse(line.contains("scout"), "scout has posted since: " + line);
+
+		rooms.prune("asks", 1);
+		assertNull(edt(() -> {
+			screen.viewChanged(rooms.view());
+			return screen.openRoom().askedText();
+		}), "pruning the post that asked takes the ask with it");
 	}
 
 	@Test

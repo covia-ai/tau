@@ -18,11 +18,16 @@ class AskedTest {
 		List.of("antigravity-collab", "claude-code", "Twin"));
 
 	@Test
-	void aNameStartsAfterWhitespaceOrABracketAndLosesTrailingPunctuation() {
+	void aNameStartsAfterWhitespaceOrABracketAndEndsAtPunctuation() {
 		assertEquals(List.of("Claude", "antigravity-collab", "Improver"),
 			Asked.mentions("@Claude — and @antigravity-collab: see (@Improver), @Claude again"));
 		assertEquals(List.of(), Asked.mentions("write to sam@example.com"), "an email address asks nobody");
-		assertEquals(List.of("x"), Asked.mentions("@x-, @-"));
+	}
+
+	@Test
+	void aMistypedNameIsUnknownNotTheNameItResembles() {
+		Rooms.Post typo = post(0, YOU, null, "@antigravity-collab- look");
+		assertEquals(List.of(new Asked.Ask("antigravity-collab-", 0, Asked.Kind.UNKNOWN)), Asked.in(typo, NAMES));
 	}
 
 	@Test
