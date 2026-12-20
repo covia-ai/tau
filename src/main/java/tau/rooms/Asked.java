@@ -1,0 +1,140 @@
+package tau.rooms;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Who was asked something by {@code @name} in a room and has not posted
+ * since: worked out from the posts on every read, never stored
+ * (docs/ROOMS.md, Asked by name). It says nothing about whether a post
+ * answers; only that the one asked has or has not posted since.
+ *
+ * <p>Names resolve against one account, the one that owns the room: its
+ * owner in person by user name, its agents by id, and its access tokens by
+ * name, case ignored. A name that is none of these is unknown, and one that
+ * is more than one is ambiguous; neither can ever be answered, so both are
+ * flagged rather than counted as waiting. A visitor is never named, so no
+ * name can match one.</p>
+ */
+public final class Asked {
+
+	/** What an {@code @name} resolved to. */
+	public enum Kind {
+		OWNER("owner"), AGENT("agent"), OUTSIDE("outside"), UNKNOWN("unknown"), AMBIGUOUS("ambiguous");
+
+		/** How the kind is written in an operation's output. */
+		public final String word;
+
+		Kind(String word) {
+			this.word = word;
+		}
+
+		/** Whether a post can ever answer to this name. */
+		public boolean answerable() {
+			return this == OWNER || this == AGENT || this == OUTSIDE;
+		}
+	}
+
+	/** One name asked: as it resolved (its own spelling, or as written when it did not), the post that asked it, and what it is. */
+	public record Ask(String name, long post, Kind kind) {
+	}
+
+	/** An {@code @}: at the start of the text or after whitespace or "(", so an email address asks nobody. */
+	private static final Pattern MENTION = Pattern.compile("(?:^|(?<=[\\s(]))@([A-Za-z0-9_-]+)");
+
+	/** The names one account answers to, by their lower-case form. */
+	public static final class Names {
+		private final String account;
+		private final Map<String, List<Ask>> byName = new HashMap<>();
+
+		private Names(String account) {
+			this.account = account;
+		}
+
+		/**
+		 * @param account the account's DID, such as {@code did:…:u:mike}
+		 * @param agents  its agents' ids
+		 * @param tokens  its access tokens' names
+		 */
+		public static Names of(String account, Collection<String> agents, Collection<String> tokens) {
+			Names n = new Names(account);
+			int u = account.lastIndexOf(":u:");
+			if (u >= 0) n.add(account.substring(u + 3), Kind.OWNER);
+			for (String a : agents) n.add(a, Kind.AGENT);
+			for (String t : tokens) n.add(t, Kind.OUTSIDE);
+			return n;
+		}
+
+		private void add(String name, Kind kind) {
+			byName.computeIfAbsent(name.toLowerCase(Locale.ROOT), k -> new ArrayList<>()).add(new Ask(name, -1, kind));
+		}
+
+		/** What {@code written}, without its {@code @}, names, asked in post {@code n}. */
+		Ask resolve(String written, long n) {
+			List<Ask> found = byName.getOrDefault(written.toLowerCase(Locale.ROOT), List.of());
+			if (found.isEmpty()) return new Ask(written, n, Kind.UNKNOWN);
+			if (found.size() > 1) return new Ask(written, n, Kind.AMBIGUOUS);
+			return new Ask(found.get(0).name(), n, found.get(0).kind());
+		}
+
+		/** Whether {@code p} was made by the one {@code a} names. */
+		boolean madeBy(Rooms.Post p, Ask a) {
+			String from = (p.from() == null) ? "" : p.from();
+			return switch (a.kind()) {
+				case OWNER -> p.via() == null && from.equals(account);
+				case AGENT -> p.via() == null && from.equals(account + ":g:" + a.name());
+				// A token posts as whoever made it: the owner, or one of the owner's agents
+				case OUTSIDE -> a.name().equals(p.via()) && (from.equals(account) || from.startsWith(account + ":g:"));
+				default -> false;
+			};
+		}
+	}
+
+	private Asked() {
+	}
+
+	/** The names {@code text} asks, without their {@code @}, each once, in the order written. */
+	public static List<String> mentions(String text) {
+		Set<String> out = new LinkedHashSet<>();
+		if (text == null) return List.of();
+		Matcher m = MENTION.matcher(text);
+		while (m.find()) {
+			String name = m.group(1).replaceAll("-+$", "");
+			if (!name.isEmpty()) out.add(name);
+		}
+		return List.copyOf(out);
+	}
+
+	/** What each name {@code post} asks resolves to, leaving out its own maker. */
+	public static List<Ask> in(Rooms.Post post, Names names) {
+		List<Ask> out = new ArrayList<>();
+		for (String m : mentions(post.text())) {
+			Ask a = names.resolve(m, post.n());
+			if (!names.madeBy(post, a)) out.add(a);
+		}
+		return out;
+	}
+
+	/**
+	 * Every name asked in {@code posts} (oldest first) that has not posted
+	 * since it was first asked, with the post that asked it, oldest ask
+	 * first; unknown and ambiguous names are included, flagged by their kind.
+	 */
+	public static List<Ask> waiting(List<Rooms.Post> posts, Names names) {
+		Map<String, Ask> open = new LinkedHashMap<>();
+		for (Rooms.Post p : posts) {
+			open.values().removeIf(a -> names.madeBy(p, a));
+			for (Ask a : in(p, names)) open.putIfAbsent(a.name().toLowerCase(Locale.ROOT), a);
+		}
+		return List.copyOf(open.values());
+	}
+}

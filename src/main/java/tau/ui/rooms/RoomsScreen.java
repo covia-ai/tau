@@ -633,6 +633,8 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		private final JScrollPane scroll;
 		private final JLabel headerName = PlainText.label("");
 		private final JLabel headerFacts = PlainText.small("");
+		/** Who was asked by name and has not posted since; hidden while nobody is. */
+		private final JLabel asked = PlainText.small("");
 		private final JPanel banner = new JPanel(new MigLayout("insets 10 14 10 14, fillx, wrap 1, gapy 4", "[grow,fill]", ""));
 		private final JLabel rate = Labels.small(" ");
 		private final JCheckBox pause = new JCheckBox("Pause live updates");
@@ -694,6 +696,9 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			tools.add(moreButton);
 			top.add(tools, "spany 2, aligny top");
 			top.add(headerFacts, "wmin 0");
+			Styles.classes(asked, Styles.SMALL, Styles.MUTED);
+			asked.setVisible(false);
+			top.add(asked, "span 2, wmin 0, hidemode 3");
 			banner.setVisible(false);
 			banner.setOpaque(true);
 			banner.setBackground(Theme.warmSurface());
@@ -998,6 +1003,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			posts.revalidate();
 			SwingUtilities.invokeLater(this::scrollToEnd);
 			checkLoop();
+			checkAsked();
 			orbitChanged();
 			onShown.accept(p.posts());
 		}
@@ -1045,6 +1051,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 				pill.setVisible(true);
 			}
 			checkLoop();
+			checkAsked();
 			checkRate();
 			orbitChanged();
 			onShown.accept(fresh);
@@ -1285,6 +1292,30 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			}
 			banner.setVisible(true);
 			banner.revalidate();
+		}
+
+		/** Shows who was asked by name and has not posted since, and any name that is no one or more than one. */
+		private void checkAsked() {
+			List<String> waiting = new ArrayList<>();
+			List<String> unclear = new ArrayList<>();
+			for (tau.rooms.Asked.Ask a : rooms.asked(room)) {
+				switch (a.kind()) {
+					case OWNER -> waiting.add("you (#" + a.post() + ")");
+					case AGENT, OUTSIDE -> waiting.add(a.name() + " (#" + a.post() + ")");
+					case UNKNOWN -> unclear.add("@" + a.name() + " is no one here");
+					case AMBIGUOUS -> unclear.add("@" + a.name() + " could be more than one");
+				}
+			}
+			List<String> parts = new ArrayList<>();
+			if (!waiting.isEmpty()) parts.add("Asked by name, not posted since: " + String.join(", ", waiting));
+			parts.addAll(unclear);
+			asked.setText(PlainText.visible(String.join(" · ", parts)));
+			asked.setVisible(!parts.isEmpty());
+		}
+
+		/** The asked-by-name line, for tests: null when none shows. */
+		String askedText() {
+			return asked.isVisible() ? asked.getText() : null;
 		}
 
 		/** The loop banner, for tests: null when none shows. */

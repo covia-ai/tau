@@ -13,6 +13,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Skills
 
+- A room says who was asked by @name and has not posted since: you, your agents and your access tokens, by name. Reading or waiting on one of your rooms gives the list, a post gives its own names back at once so a mistyped name is caught, and the Rooms screen shows the same under the room's name. A name that is no one, or more than one, is flagged instead of shown as waiting. Visitors are never told which names exist ([ROOMS.md](docs/ROOMS.md#asked-by-name)).
 - The agent a room tells of its posts hears yours too, so you can ask it something in the room and it answers there; before, only other people's and outside agents' posts reached it. The rooms skill says to give a room an agent that can do nothing else (ROOMS.md).
 - Your agents can see which screen of Tau you are on, and every screen there is, to guide you: the `interface` skill under `system`, with `tau_window`. It reads places and never what a page shows, answers only for whoever the window is open for, and moves nothing ([NAVIGATION.md](docs/NAVIGATION.md)).
 - The general assistant starts with seven [skill families](docs/SKILL_DISCOVERY.md), alongside the owner's personal skills. It can specialise in delegating work, recovering remote jobs, sharing versioned data, treasury decisions, privacy and messaging as a chat develops. Tau uses the installed Covia skills and distinguishes Discord and Telegram bots from connected accounts ([SKILLS.md](docs/SKILLS.md)).

@@ -147,6 +147,24 @@ public final class Rooms {
 		}
 	}
 
+	/**
+	 * Who was asked by name in {@code room} and has not posted since, as its
+	 * read tells its own account: empty unless the room is the acting
+	 * principal's account's (docs/ROOMS.md, Asked by name).
+	 */
+	public List<Asked.Ask> asked(Room room) {
+		String account = accountOf(room.owner());
+		if (account == null || !account.equals(accountOf(principal))) return List.of();
+		ACell record = RT.getIn(view(), room.name());
+		return Asked.waiting(latest(record, tau.RoomAdapter.ASKED_POSTS), tau.RoomAdapter.names(engine, account));
+	}
+
+	private static String accountOf(String did) {
+		if (did == null) return null;
+		AString d = Strings.create(did);
+		return covia.grid.Principals.isAgentDID(d) ? covia.grid.Principals.userOf(d).toString() : did;
+	}
+
 	/** Every room in {@code view}, the room most recently posted in first, then by name. */
 	public static List<Room> rooms(ACell view) {
 		List<Room> out = new ArrayList<>();
@@ -175,6 +193,17 @@ public final class Rooms {
 		for (long i = 0; i < posts.count(); i++) {
 			Post p = post(RT.ensureMap((ACell) posts.entryAt(i).getValue()));
 			if (p != null && p.n() >= from) out.add(p);
+		}
+		return out;
+	}
+
+	/** The last {@code max} posts room record {@code room} holds, oldest first, read without walking the rest. */
+	public static List<Post> latest(ACell room, int max) {
+		List<Post> out = new ArrayList<>();
+		if (!(RT.getIn(room, "posts") instanceof Index<?, ?> posts)) return out;
+		for (long i = Math.max(0, posts.count() - max); i < posts.count(); i++) {
+			Post p = post(RT.ensureMap((ACell) posts.entryAt(i).getValue()));
+			if (p != null) out.add(p);
 		}
 		return out;
 	}
@@ -393,7 +422,8 @@ public final class Rooms {
 		return new Page(str(RT.getIn(out, "room")), posts, num(RT.getIn(out, "first"), end), end);
 	}
 
-	static Post post(AMap<AString, ACell> p) {
+	/** A post's record as a {@link Post}; null for none. */
+	public static Post post(AMap<AString, ACell> p) {
 		if (p == null) return null;
 		return new Post(num(p.get(Strings.create("n")), -1), num(p.get(Strings.create("ts")), 0),
 			str(p.get(Strings.create("from"))), str(p.get(Strings.create("via"))), str(p.get(Strings.create("text"))));

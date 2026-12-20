@@ -245,6 +245,27 @@ class RoomsTest {
 		assertRefused(AuthException.class, () -> run("prune", Maps.of("room", "agents", "before", 1L), RequestContext.of(owner)));
 	}
 
+	@Test
+	void theRoomsOwnAccountIsToldWhoWasAskedByNameAndNoOneElseIs() throws Exception {
+		AString owner = owner("rooms-asked");
+		RequestContext me = RequestContext.of(owner);
+		run("create", Maps.of("room", "asked", "public", Vectors.of("read", "post")), me);
+		RequestContext helper = token(owner, "helper", TokenPreset.COLLABORATE.scope("Tau"));
+
+		AMap<AString, ACell> mine = post(me, "asked", "@Helper can you look? @nobody too");
+		assertEquals(List.of("helper outside", "nobody unknown"), asked(mine), "a post resolves its own names at once");
+		assertEquals(List.of("helper outside", "nobody unknown"), asked(run("read", Maps.of("room", "asked"), me)));
+
+		post(helper, "asked", "looking");
+		assertEquals(List.of("nobody unknown"), asked(run("read", Maps.of("room", "asked"), helper)),
+			"the token has posted since, and a token of the owner's is told too");
+		assertEquals(List.of("nobody unknown"), asked(run("wait", Maps.of("room", "asked", "after", 0L), me)));
+
+		RequestContext visitor = RequestContext.of(owner("rooms-asked-visitor"));
+		assertNull(RT.getIn(run("read", Maps.of("room", "asked"), visitor), "asked"), "a visitor learns no names");
+		assertNull(post(visitor, "asked", "@helper @guess").get(Strings.create("asked")));
+	}
+
 	/** A failed future's root cause, checked. */
 	private static final class ExecutionFailure {
 		static void assertCause(Class<? extends Throwable> expected, CompletableFuture<ACell> f) {
@@ -288,6 +309,12 @@ class RoomsTest {
 
 	private static AVector<ACell> posts(ACell page) {
 		return RT.ensureVector(RT.getIn(page, "posts"));
+	}
+
+	/** Each name asked in {@code out}, as "name kind". */
+	private static List<String> asked(ACell out) {
+		return StreamSupport.stream(RT.ensureVector(RT.getIn(out, "asked")).spliterator(), false)
+			.map(a -> RT.getIn(a, "name") + " " + RT.getIn(a, "kind")).toList();
 	}
 
 	private static List<Long> numbers(ACell page) {

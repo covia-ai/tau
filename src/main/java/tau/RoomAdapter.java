@@ -39,6 +39,8 @@ import covia.lattice.Covia;
 import covia.venue.AdapterState;
 import covia.venue.RequestContext;
 import covia.venue.RouteText;
+import tau.rooms.Asked;
+import tau.rooms.Rooms;
 
 /**
  * Collaboration rooms: conversations shared across the venue, where people,
@@ -123,6 +125,10 @@ public class RoomAdapter extends AAdapter {
 	private static final AString K_END = Strings.intern("end");
 	private static final AString K_PRUNED = Strings.intern("pruned");
 	private static final AString K_DELETED = Strings.intern("deleted");
+	private static final AString K_ASKED = Strings.intern("asked");
+	private static final AString K_NAME = Strings.intern("name");
+	private static final AString K_POST = Strings.intern("post");
+	private static final AString K_KIND = Strings.intern("kind");
 	/** A room's settings, which an update changes and nothing else. */
 	private static final List<AString> SETTINGS = List.of(Strings.intern("description"), Strings.intern("public"),
 		Strings.intern("notify"));
@@ -236,7 +242,10 @@ public class RoomAdapter extends AAdapter {
 		});
 		release(name, true);
 		tell(name, after.get(), made.get());
-		return CompletableFuture.completedFuture(made.get());
+		AMap<AString, ACell> answer = made.get();
+		Asked.Names names = namesFor(ctx, after.get());
+		if (names != null) answer = answer.assoc(K_ASKED, asked(Asked.in(Rooms.post(answer), names)));
+		return CompletableFuture.completedFuture(answer);
 	}
 
 	private ACell read(RequestContext ctx, ACell input) {
@@ -247,7 +256,7 @@ public class RoomAdapter extends AAdapter {
 		long end = longIn(room, K_NEXT, 0);
 		ACell start = RT.getIn(input, K_START);
 		long from = (start == null) ? Math.max(0, end - limit) : number(start, "start");
-		return page(name, room, from, limit);
+		return withAsked(ctx, room, page(name, room, from, limit));
 	}
 
 	/**
@@ -271,14 +280,16 @@ public class RoomAdapter extends AAdapter {
 			waiting.computeIfAbsent(name, k -> new ArrayList<>()).add(arrived);
 		}
 		// Registered before reading, so a post between the two is not missed
-		AMap<AString, ACell> now = page(name, room(name), next, limit);
+		AMap<AString, ACell> current = room(name);
+		AMap<AString, ACell> now = page(name, current, next, limit);
 		if (!RT.ensureVector(now.get(K_POSTS)).isEmpty() || timeout == 0) {
 			forget(name, arrived);
-			return CompletableFuture.completedFuture(now);
+			return CompletableFuture.completedFuture(withAsked(ctx, current, now));
 		}
 		CompletableFuture<ACell> answer = arrived.completeOnTimeout(true, timeout, TimeUnit.MILLISECONDS).thenApply(present -> {
 			if (!present) throw new NotFoundException(DELETED.formatted(name), name.toString());
-			return (ACell) page(name, room(name), next, limit);
+			AMap<AString, ACell> later = room(name);
+			return (ACell) withAsked(ctx, later, page(name, later, next, limit));
 		});
 		// However the wait ends, its job cancelled included, the room stops holding it
 		answer.whenComplete((out, e) -> forget(name, arrived));
@@ -483,6 +494,52 @@ public class RoomAdapter extends AAdapter {
 		long end = longIn(room, K_NEXT, 0);
 		long first = posts.isEmpty() ? end : longIn(RT.ensureMap(posts.entryAt(0).getValue()), K_N, end);
 		return Maps.of(K_ROOM, name, K_POSTS, shown, K_FIRST, first, K_END, end);
+	}
+
+	// ========== Asked by name ==========
+
+	/** How many of a room's latest posts are searched for names asked. */
+	public static final int ASKED_POSTS = MAX_LIMIT;
+
+	/**
+	 * The names the account owning a room answers to, worked out now: its
+	 * owner, its agents and its access tokens (docs/ROOMS.md, Asked by name).
+	 */
+	public static Asked.Names names(covia.venue.Engine engine, String account) {
+		List<String> tokens = new ArrayList<>();
+		// A venue without the token adapter has no tokens
+		if (engine.getAdapter(covia.adapter.token.TokenAdapter.NAME) != null) {
+			for (var t : new Tokens(engine, Strings.create(account)).list()) tokens.add(String.valueOf(t.name()));
+		}
+		return Asked.Names.of(account, EmbeddedVenue.agents(engine, account), tokens);
+	}
+
+	/**
+	 * The names for a request on {@code room}, or null when the request is not
+	 * the room's account's own (its owner, one of its agents, or a token one of
+	 * them made): no one else learns which names it has.
+	 */
+	private Asked.Names namesFor(RequestContext ctx, AMap<AString, ACell> room) {
+		AString account = userOf(owner(room));
+		AString caller = ctx.getAuthorityDID();
+		if (caller == null || !account.equals(userOf(caller))) return null;
+		return names(engine, account.toString());
+	}
+
+	/** {@code page} with who was asked by name and has not posted since, for the room's own account. */
+	private AMap<AString, ACell> withAsked(RequestContext ctx, AMap<AString, ACell> room, AMap<AString, ACell> page) {
+		Asked.Names names = namesFor(ctx, room);
+		if (names == null) return page;
+		return page.assoc(K_ASKED, asked(Asked.waiting(Rooms.latest(room, ASKED_POSTS), names)));
+	}
+
+	private static AVector<ACell> asked(List<Asked.Ask> asks) {
+		AVector<ACell> out = Vectors.empty();
+		for (Asked.Ask a : asks) {
+			out = out.conj(Maps.of(K_NAME, Strings.create(a.name()), K_POST, CVMLong.create(a.post()),
+				K_KIND, Strings.create(a.kind().word)));
+		}
+		return out;
 	}
 
 	/** What a room's settings and size are, without its posts. */

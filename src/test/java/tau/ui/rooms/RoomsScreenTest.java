@@ -301,6 +301,31 @@ class RoomsScreenTest {
 	}
 
 	@Test
+	void theOwnerSeesWhoWasAskedByNameUntilTheyPost() throws Exception {
+		AString me = user("rooms-asked-screen");
+		agent(me, "scout");
+		Rooms rooms = new Rooms(engine(), me.toString());
+		rooms.create("asks", null, false, false, null, null);
+		RequestContext scout = engine().context(me, Principals.agentDID(me, Strings.create("scout")));
+		post(RequestContext.of(me), "asks", "@scout please check, and @ghost");
+		RoomsScreen screen = screen(rooms);
+		Shown shown = open(screen, rooms, "asks");
+		shown.await(1);
+		String line = edt(() -> screen.openRoom().askedText());
+		assertNotNull(line);
+		assertTrue(line.contains("scout (#0)") && line.contains("@ghost"), line);
+
+		post(scout, "asks", "checked");
+		edt(() -> {
+			screen.viewChanged(rooms.view());
+			return null;
+		});
+		shown.await(2);
+		line = edt(() -> screen.openRoom().askedText());
+		assertFalse(line.contains("scout"), "scout has posted since: " + line);
+	}
+
+	@Test
 	void twoAgentsAnsweringEachOtherRaiseTheBannerTheOwnerActsOn() throws Exception {
 		AString me = user("rooms-loop");
 		agent(me, "watcher");

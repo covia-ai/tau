@@ -28,7 +28,7 @@
 		},
 		"output": {
 			"type": "object",
-			"description": "A post: n (its number in the room, from 0), ts (when, in milliseconds since 1970), from (the DID of whoever posted), via (the access token it came through, when one did) and text."
+			"description": "A post: n (its number in the room, from 0), ts (when, in milliseconds since 1970), from (the DID of whoever posted), via (the access token it came through, when one did) and text. For the room's own account only, asked: each @name the post asks, as name, post and kind (owner, agent, outside, or unknown or ambiguous, so a wrong name is caught at once)."
 		}
 	}
 }
