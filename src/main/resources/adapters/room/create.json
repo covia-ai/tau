@@ -32,7 +32,7 @@
 				},
 				"notify": {
 					"type": "object",
-					"description": "The agent session told of each post the owner did not make, as a message that wakes that agent. agentId names one of the owner's agents; sessionId (hex) picks the conversation, and when left out the first message starts one that later posts reuse. Naming an agent takes the right to message it. An empty object stops notification.",
+					"description": "The agent session told of each post it did not make itself, as a message that wakes that agent. agentId names one of the owner's agents; sessionId (hex) picks the conversation, and when left out the first message starts one that later posts reuse. Naming an agent takes the right to message it. An empty object stops notification.",
 					"properties": {
 						"agentId": {
 							"type": "string",

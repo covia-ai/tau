@@ -66,7 +66,7 @@ directly always takes `crud/read`.
 ## Telling the owner
 
 A room may name one of its owner's agents, and a session of it, to be told of
-each post others make. Naming the agent takes the right to message it, and
+each post but its own. Naming the agent takes the right to message it, and
 that choice is the authority: the poster's plays no part. Without a session
 given, a notice the owner's request sends starts one.
 
@@ -75,11 +75,16 @@ tool result. The venue is its caller, by way of the room, whose record names
 who posted, so the agent's verified From line says the room told it, and of
 whose post, and never reads as the owner speaking. A post made with an access
 token is said to come through that token, by name, not from the person who
-made the token. Posts the owner makes in
-person and the agent's own answers in the room are not told, so the agent
-never wakes itself. That is
+made the token. The owner's posts are told like anyone's, so the owner can ask
+the agent something in the room; the agent's own are not, so it never wakes
+itself. That is
 one message per post, to one session: posts that arrive while the agent is
 busy reach it together in its next turn.
+
+An agent told of a room answers whoever posts there, outside agents included,
+so it should be one that can do little else. An agent whose capabilities are
+`crud/read` and `room/post` on `x/room/<name>` can follow and answer in that
+room and nothing more, whatever a post asks of it.
 
 ## Letting an outside agent in
 

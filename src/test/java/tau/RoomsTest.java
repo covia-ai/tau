@@ -142,16 +142,16 @@ class RoomsTest {
 	}
 
 	@Test
-	void postsTheOwnerDidNotMakeAreToldToTheirChosenSession() throws Exception {
+	void postsTheAgentDidNotMakeAreToldToItsChosenSession() throws Exception {
 		AString owner = owner("rooms-notify");
 		RequestContext me = RequestContext.of(owner);
 		new ChatSession(shared.venue().clientAs(owner.toString()), new AppConfig.Chat("watcher", AppConfig.DEFAULT_OPERATION,
 			AppConfig.ECHO_LLM_OPERATION, "Echo."), "watcher").ensureAgent();
 		ACell made = run("create", Maps.of("room", "told", "notify", Maps.of("agentId", "watcher")), me);
 		assertNotNull(RT.getIn(made, "notify", "sessionId"), "the subscriber's notice starts the session posts go to");
-		post(me, "told", "the owner's own post tells nobody");
+		post(me, "told", "the owner's own post");
 		RequestContext watcher = engine().context(owner, Principals.agentDID(owner, Strings.create("watcher")));
-		post(watcher, "told", "nor does the told agent's own answer, so it never wakes itself");
+		post(watcher, "told", "the told agent's own answer, so it never wakes itself");
 		AString stranger = owner("rooms-notify-other");
 		post(RequestContext.of(stranger), "told", "someone else's post");
 		post(token(owner, "grok", TokenPreset.COLLABORATE.scope("Tau")), "told", "a post through the owner's token");
@@ -159,7 +159,7 @@ class RoomsTest {
 		// An unforced trigger can join a run already past its last cycle and
 		// return while the next run is still taking the last post. Covia follows
 		// a forced trigger's wake to the run that takes it (covia f3ef3242), so
-		// it returns only after a cycle that began after both posts were told.
+		// it returns only after a cycle that began after every post was told.
 		// It waits for that run without a deadline of its own, which would end
 		// the wait with the run still going; the test's own bound is the clock.
 		engine().jobs().invokeInternal("v/ops/agent/trigger", Maps.of("agentId", "watcher", "force", true, "wait", true),
@@ -169,11 +169,11 @@ class RoomsTest {
 		List<ACell> told = StreamSupport.stream(RT.ensureVector(RT.getIn(history, "entries")).spliterator(), false)
 			.filter(e -> "user".equals(String.valueOf(RT.getIn(e, "role")))).toList();
 		List<String> texts = told.stream().map(e -> String.valueOf(RT.getIn(e, "content"))).toList();
-		assertEquals(3, told.size(), "the notice, then the two posts the owner and the agent did not make: " + texts);
-		assertEquals("someone else's post", texts.get(1), "a post arrives as its text alone");
+		assertEquals(List.of("the owner's own post", "someone else's post", "a post through the owner's token"),
+			texts.subList(1, texts.size()), "after the notice, every post but the agent's own, each as its text alone");
 		AString venue = engine().getDIDString();
 		assertEquals(venue, RT.getIn(told.get(1), "caller"), "the venue tells the subscriber, not the poster");
-		assertEquals(venue, RT.getIn(told.get(2), "caller"), "even of a post through the owner's own token");
+		assertEquals(venue, RT.getIn(told.get(3), "caller"), "even of a post through the owner's own token");
 		// History leaves the route out, so it is read from the turn as the venue keeps it.
 		convex.core.data.AMap<?, ?> sessions = (convex.core.data.AMap<?, ?>) RT.getIn(
 			shared.venue().agentRecord(owner.toString(), "watcher"), "sessions");

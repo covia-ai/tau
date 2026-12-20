@@ -86,7 +86,7 @@ final class RoomDialogs {
 		form.add(Labels.text("Tell one of your agents about new posts"), "aligny top");
 		form.add(agent, "split 2");
 		form.add(chat);
-		form.add(Labels.small("It is told of posts others make, never your own or its own."), "skip, wmin 0");
+		form.add(Labels.small("It is told of every post but its own."), "skip, wmin 0");
 		while (Dialogs.choose(parent, "New room", form, "Create room", "Cancel")) {
 			String n = nameFrom(title.getText());
 			String problem = nameProblem(n, existing);

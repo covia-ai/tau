@@ -382,9 +382,8 @@ public class RoomAdapter extends AAdapter {
 	}
 
 	/**
-	 * Tells a room's notify target of a post neither the room's owner, in
-	 * person, nor that agent made, so an agent answering in the room never
-	 * wakes itself. The subscriber authorised this when choosing the target,
+	 * Tells a room's notify target of a post that agent did not make, the
+	 * owner's included, so it hears everyone in the room and never wakes itself. The subscriber authorised this when choosing the target,
 	 * so the poster's authority plays no part: the venue delivers it, as it
 	 * delivers a late tool result, into the session. The message is the post's
 	 * text, from the venue by way of the room, whose record names who posted.
@@ -393,12 +392,10 @@ public class RoomAdapter extends AAdapter {
 	private void tell(AString name, AMap<AString, ACell> room, AMap<AString, ACell> post) {
 		AMap<AString, ACell> notify = RT.ensureMap(room.get(K_NOTIFY));
 		if (notify == null) return;
-		AString owner = owner(room);
-		AString account = userOf(owner);
+		AString account = userOf(owner(room));
 		AString agentId = RT.ensureString(notify.get(Fields.AGENT_ID));
 		AString from = RT.ensureString(post.get(K_FROM));
-		boolean ownersOwn = owner.equals(from) && post.get(K_VIA) == null;
-		if (ownersOwn || Principals.agentDID(account, agentId).equals(from)) return;
+		if (Principals.agentDID(account, agentId).equals(from)) return;
 		try {
 			AgentAdapter agents = (AgentAdapter) engine.getAdapter(AGENT_ADAPTER);
 			Blob session = sessionOf(notify.get(Fields.SESSION_ID));
