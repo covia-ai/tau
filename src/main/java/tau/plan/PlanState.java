@@ -175,6 +175,15 @@ public final class PlanState {
 
 	/** Fetches the status when a plan is linked; nothing at all otherwise. */
 	public void refresh() {
+		refresh(false);
+	}
+
+	/**
+	 * {@link #refresh()}; with {@code quiet}, listeners hear of a read only
+	 * when it changes what the screens show, so a timed read that finds the
+	 * plan as it was redraws nothing.
+	 */
+	private void refresh(boolean quiet) {
 		if (!enabled() || phase != Phase.LINKED) return;
 		String key = keys.read();
 		if (key == null) {
@@ -182,7 +191,7 @@ public final class PlanState {
 			return;
 		}
 		try {
-			accept(client.status(key));
+			accept(client.status(key), quiet);
 		} catch (PlanClient.Failure f) {
 			String now;
 			try {
@@ -195,7 +204,7 @@ public final class PlanState {
 				return;
 			}
 			try {
-				accept(client.status(now));
+				accept(client.status(now), quiet);
 			} catch (PlanClient.Failure again) {
 				failed(again);
 			}
@@ -350,7 +359,7 @@ public final class PlanState {
 		if (watching != null || !enabled()) return;
 		watching = scheduler().scheduleWithFixedDelay(() -> {
 			try {
-				refresh();
+				refresh(true);
 			} catch (RuntimeException e) {
 				// An unexpected fault in one read must not end the watch.
 			}
@@ -635,10 +644,15 @@ public final class PlanState {
 	}
 
 	private void accept(PlanStatus s) {
+		accept(s, false);
+	}
+
+	private void accept(PlanStatus s, boolean quiet) {
+		boolean same = quiet && !offline && status != null && status.shown().equals(s.shown());
 		status = s;
 		offline = false;
 		cache.set(CACHE_STATUS, s.raw());
-		changed();
+		if (!same) changed();
 	}
 
 	private void failed(PlanClient.Failure f) {

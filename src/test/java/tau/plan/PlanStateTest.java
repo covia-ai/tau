@@ -57,9 +57,36 @@ class PlanStateTest {
 				st.unwatch();
 			}
 			assertFalse(st.watching());
+			Thread.sleep(200); // a read already under way when the watch stopped finishes
 			int after = stub.count.get();
-			Thread.sleep(200);
+			Thread.sleep(300);
 			assertEquals(after, stub.count.get(), "no reads once the page is gone");
+		}
+	}
+
+	@Test
+	void aTimedReadThatFindsNothingNewRedrawsNothing() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			// The same plan each time, read at a later moment.
+			stub.answer("/v1/plan", 200, PlanStub.status("active", 5).replace("2027-01-14T09:00:00Z", "2027-01-14T09:05:00Z"));
+			PlanStub.Memory mem = new PlanStub.Memory();
+			mem.key = "tpk_0123456789abcdef0123456789abcdef";
+			mem.cache.put("plan.linked", "true");
+			mem.cache.put("plan.status", PlanStub.status("active", 5));
+			PlanState st = state(stub, true, mem);
+			java.util.concurrent.atomic.AtomicInteger heard = new java.util.concurrent.atomic.AtomicInteger();
+			st.addListener(heard::incrementAndGet);
+			st.watch(java.time.Duration.ofMillis(30));
+			try {
+				long until = System.currentTimeMillis() + 5000;
+				while (stub.count.get() < 3 && System.currentTimeMillis() < until) Thread.sleep(20);
+				assertTrue(stub.count.get() >= 3, "the watch kept reading");
+				assertEquals(0, heard.get(), "the same plan read again redraws nothing");
+			} finally {
+				st.unwatch();
+			}
+			st.refresh();
+			assertEquals(1, heard.get(), "a refresh asked for still tells its listeners, as a refusal card waits for it");
 		}
 	}
 

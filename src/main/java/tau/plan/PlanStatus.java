@@ -58,6 +58,13 @@ public record PlanStatus(String planName, State state, boolean cancelAtPeriodEnd
 		return (periodEnd != null && !periodEnd.isAfter(at)) ? periodEnd : null;
 	}
 
+	/** This status without when it was read: equal for two reads that would draw the same screen. */
+	PlanStatus shown() {
+		return new PlanStatus(planName, state, cancelAtPeriodEnd, periodEnd, graceUntil, pausedReason, monthPercent,
+			dayPercent, resetsAt, dayResetsAt, dailyLimitPercent, backgroundAllowed, models, lastRefusal, null, null,
+			serviceStopped, endedAt);
+	}
+
 	@SuppressWarnings("unchecked")
 	public static PlanStatus parse(String json) {
 		Map<String, Object> m = convex.core.util.JSON.jvm(json);

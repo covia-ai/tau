@@ -462,6 +462,12 @@ How it works:
   `prefs.properties`, to draw the screen offline. The status is display only:
   the service enforces every limit. When the service is out of reach, busy,
   or at fault, Settings → Plan shows the cached status as offline.
+- **Settings → Plan keeps itself current.** While the page is on screen it
+  reads the plan at once and every ten seconds, so a change made in the
+  browser (a cancel, a card fixed, a plan paid for) shows by itself; a read
+  that finds nothing new redraws nothing. An ended plan says the day it
+  ended, from the service's `endedAt`; from a service without it, the
+  period's end once that has passed, and otherwise no date.
 - **Settings → Plan after a failure** says which it was, by status and
   code: out of reach, busy, a fault on the service, or this computer's clock
   (a refused signature, which never shows the link as stopped; only a
