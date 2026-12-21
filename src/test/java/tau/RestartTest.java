@@ -148,6 +148,28 @@ class RestartTest {
 	}
 
 	@Test
+	void theDesktopRelaunchUsesTheCurrentBuildAndSharesTheSuccessorGuard() throws Exception {
+		AtomicInteger starts = new AtomicInteger();
+		TauAdapter.App app = new TauAdapter.App() {
+			@Override public void shutdown() { throw new AssertionError("the successor asks for shutdown"); }
+
+			@Override
+			public ProcessHandle relaunch(AContent jar) {
+				org.junit.jupiter.api.Assertions.assertNull(jar);
+				starts.incrementAndGet();
+				return ProcessHandle.current();
+			}
+		};
+		try (EmbeddedVenue venue = EmbeddedVenue.launch(SharedVenue.config(home), app)) {
+			ACell answer = venue.relaunchApp().get(5, TimeUnit.SECONDS);
+			assertEquals(CVMBool.TRUE, RT.getIn(answer, "accepted"));
+			assertThrows(ExecutionException.class, () -> venue.relaunchApp().get(5, TimeUnit.SECONDS));
+			assertThrows(ExecutionException.class, () -> run(venue.operator(), OP_RELAUNCH));
+			assertEquals(1, starts.get());
+		}
+	}
+
+	@Test
 	void aJarIsCopiedInBeforeItRuns() throws Exception {
 		Path run = Files.createDirectories(home.resolve(Relaunch.RUN_DIR));
 		Path earlier = Files.write(run.resolve("tau-earlier.jar"), new byte[] { 1 });

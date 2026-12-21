@@ -98,6 +98,9 @@ class ReachabilityTest {
 		assertRuns("copy-identity", "copyMyIdentity");
 		assertRuns("lock", "lock");
 		assertKey("lock", KeyEvent.VK_L);
+		assertRuns("relaunch", "relaunch");
+		assertInMenu("relaunch", ShellCommands.TAU);
+		assertPalette("restart", "relaunch");
 		assertRuns("quit", "quit");
 		assertKey("quit", KeyEvent.VK_Q);
 		for (String id : List.of("dashboard", "settings-file", "logs", "copy-address", "copy-did")) {
@@ -328,6 +331,7 @@ class ReachabilityTest {
 		@Override public boolean hasTray() { return true; }
 		@Override public void hideToTray() { calls.add("hideToTray"); }
 		@Override public void lock() { calls.add("lock"); }
+		@Override public void relaunch() { calls.add("relaunch"); }
 		@Override public void quit() { calls.add("quit"); }
 		@Override public void about() { calls.add("about"); }
 		@Override public void openPalette() { calls.add("openPalette"); }

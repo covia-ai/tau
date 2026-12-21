@@ -2683,7 +2683,7 @@ public final class MainWindow extends JFrame {
 	 * The menu bar, from the same registry as the palette: every shortcut shows here.
 	 * On macOS the system's own application menu, named Tau, holds About, Settings…
 	 * and Quit (through {@link #installMacAppMenu}), so there is no second Tau menu;
-	 * Lock and Hide to tray move to the foot of File. The Developer menu shows only
+	 * Lock, Hide to tray and Relaunch move to the foot of File. The Developer menu shows only
 	 * when it is turned on in Settings → Developer.
 	 */
 	private JMenuBar menuBar() {
@@ -3086,6 +3086,24 @@ public final class MainWindow extends JFrame {
 		@Override public void about() { showAbout(); }
 
 		@Override
+		public void relaunch() {
+			String title = "Relaunch " + APP_NAME;
+			EmbeddedVenue current = app.venue();
+			if (current == null || !CARD_CHAT.equals(currentCard)) {
+				Dialogs.warn(MainWindow.this, title, "Wait until Home is ready, then try again.");
+				return;
+			}
+			if (!Dialogs.confirm(MainWindow.this, title,
+				"Reopen this version of " + APP_NAME + "? Unsent drafts and unsaved changes will be lost.", "Relaunch")) return;
+			tau.ui.components.Toast.show(topBar, "Relaunching " + APP_NAME + "…", "refresh-cw", tau.ui.components.Tone.ACCENT);
+			current.relaunchApp().whenCompleteAsync((answer, failure) -> {
+				if (failure == null || current != app.venue() || !isShowing()) return;
+				log.warn("Could not relaunch " + APP_NAME, failure);
+				Dialogs.warn(MainWindow.this, title, APP_NAME + " couldn't relaunch. " + Problems.describe(failure).line());
+			}, javax.swing.SwingUtilities::invokeLater);
+		}
+
+		@Override
 		public void openPalette() {
 			if (CARD_CHAT.equals(currentCard)) palette.open(getRootPane());
 		}
@@ -3175,6 +3193,10 @@ public final class MainWindow extends JFrame {
 			JMenuItem lock = new JMenuItem("Lock");
 			lock.addActionListener(e -> lock());
 			menu.add(lock);
+			Commands.Command relaunch = commands.get("relaunch");
+			JMenuItem again = new JMenuItem(relaunch.name());
+			again.addActionListener(e -> relaunch.action().run());
+			menu.add(again);
 			// Under the name in the corner, and within the window.
 			menu.show(from, from.getWidth() - menu.getPreferredSize().width, from.getHeight());
 		}

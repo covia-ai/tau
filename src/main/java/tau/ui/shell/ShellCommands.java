@@ -81,6 +81,8 @@ public final class ShellCommands {
 
 		void lock();
 
+		void relaunch();
+
 		void quit();
 
 		void about();
@@ -128,7 +130,7 @@ public final class ShellCommands {
 	 * The Tau menu's commands that macOS shows at the foot of File, since there the
 	 * system's application menu takes About, Settings… and Quit.
 	 */
-	public static final java.util.Set<String> MAC_FILE_EXTRAS = java.util.Set.of("lock", "hide");
+	public static final java.util.Set<String> MAC_FILE_EXTRAS = java.util.Set.of("lock", "hide", "relaunch");
 	/** The menus in order. */
 	public static final String[] MENUS = { TAU, FILE, EDIT, VIEW, DEVELOPER, HELP };
 
@@ -150,6 +152,7 @@ public final class ShellCommands {
 			c.add("hide", "Hide to tray", "Settings → General → System tray", TAU,
 				KeyStroke.getKeyStroke(KeyEvent.VK_H, cmd), a::hideToTray);
 		}
+		c.add("relaunch", "Relaunch " + APP_NAME + "…", "Your name at the top right", TAU, null, a::relaunch, "Restart");
 		c.add("quit", "Quit " + APP_NAME, "Settings → General → Application", TAU,
 			KeyStroke.getKeyStroke(KeyEvent.VK_Q, cmd), a::quit, "Exit");
 

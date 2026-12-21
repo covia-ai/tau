@@ -175,6 +175,11 @@ unlocking retries launch; otherwise the owner can quit and start again.
 
 ### Relaunch
 
+Choose *Relaunch Tau…* under your name at the top right to reopen the
+current build. The same command is in the Tau menu (File on macOS) and
+the command palette. Tau asks first so you can save changes and send any
+drafts. The desktop uses the same operation as Odin, with no replacement jar.
+
 `Relaunch` starts the same Java and configuration with the current jar or class
 path, or with another Tau jar supplied as a caller-readable content reference.
 For example, `file://code/tau/target/tau.jar` selects a local build.

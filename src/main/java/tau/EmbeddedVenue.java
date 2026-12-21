@@ -18,6 +18,7 @@ import convex.core.data.ACell;
 import convex.core.data.AMap;
 import convex.core.data.AString;
 import convex.core.data.AccountKey;
+import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.store.AStore;
 import convex.etch.EtchConfig;
@@ -536,6 +537,13 @@ public final class EmbeddedVenue implements AutoCloseable {
 	 */
 	public Venue operator() {
 		return clientAs(did());
+	}
+
+	/** The owner's desktop command. Always the running build, with the operation's single-successor guard. */
+	public CompletableFuture<ACell> relaunchApp() {
+		// The launcher consults the event thread for lock and window state.
+		return CompletableFuture.completedFuture(this).thenComposeAsync(v ->
+			v.operator().run("v/ops/tau/relaunch", Maps.empty()));
 	}
 
 	public int port() {
