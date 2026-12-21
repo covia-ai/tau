@@ -19,8 +19,8 @@ import tau.ui.components.Tone;
 /**
  * The line across the top of the window, the only one: the
  * {@linkplain Breadcrumbs breadcrumbs} from τ at the left, then at the
- * right Back and Forward, the count of requests waiting (a click opens the Inbox), whether this computer's venue is running (its local
- * address on hover, a click copies it), search (the command palette), and in
+ * right Back and Forward, the count of requests waiting (a click opens
+ * the Inbox), search (the command palette), and in
  * the corner who you are acting as (a click opens the identity menu). On the
  * chrome ground: gold 200 in Light, a step up from the field in Dark.
  */
@@ -30,35 +30,17 @@ public final class TopBar extends JPanel {
 	public interface Host {
 		void showIdentityMenu(java.awt.Component from);
 
-		void copyLocalAddress();
-
 		void openInbox();
 
 		void openPalette();
 	}
 
-	/** Below this window width the computer and search are icons alone. */
+	/** Below this window width Search shows just its icon. */
 	static final int COMPACT_BELOW = 1000;
 
-	/** This computer's venue. */
-	public enum Venue {
-		STARTING("Starting", Tone.MUTED), RUNNING("Running", Tone.SUCCESS), STOPPED("Stopped", Tone.MUTED);
-
-		final String word;
-		final Tone tone;
-
-		Venue(String word, Tone tone) {
-			this.word = word;
-			this.tone = tone;
-		}
-	}
-
 	private final JButton acting = Buttons.toolbar();
-	private final JButton computer = Buttons.toolbar();
 	private final JButton waiting = Buttons.toolbar();
 	private final JButton search = Buttons.toolbar();
-	private Venue venue = Venue.STARTING;
-	private String address;
 	private boolean operator;
 	private boolean compact;
 	private String searchKey = "";
@@ -69,7 +51,6 @@ public final class TopBar extends JPanel {
 		setBorder(Borders.hairline(false, false, true, false));
 		setOpaque(true);
 		acting.addActionListener(e -> host.showIdentityMenu(acting));
-		computer.addActionListener(e -> host.copyLocalAddress());
 		waiting.addActionListener(e -> host.openInbox());
 		search.addActionListener(e -> host.openPalette());
 		search.setIcon(Lucide.icon("search", 14, Theme::muted));
@@ -80,12 +61,10 @@ public final class TopBar extends JPanel {
 		add(HistoryButton.back(), ShellCommands.hasMenuBar() ? "" : "gapbefore 40");
 		add(HistoryButton.forward(), "gapx 0 6");
 		add(waiting);
-		add(computer);
 		add(search);
 		add(acting, "wmin 48");
 		setSearchKey("");
 		setActing(null, false);
-		setVenue(Venue.STARTING, null);
 		setWaiting(0);
 	}
 
@@ -118,25 +97,6 @@ public final class TopBar extends JPanel {
 		acting.getAccessibleContext().setAccessibleName("Identity menu: acting as " + acting.getText());
 	}
 
-	public void setVenue(Venue venue, String address) {
-		this.venue = venue;
-		this.address = address;
-		String words = "This computer · " + venue.word;
-		computer.setText(compact ? null : words);
-		computer.setIcon(Lucide.icon("hard-drive", 14, () -> this.venue.tone.colour()));
-		computer.setToolTipText((address != null) ? "Running locally at " + address + ": click to copy the address"
-			: "This computer's " + tau.Tau.APP_NAME + ": " + venue.word.toLowerCase(java.util.Locale.ROOT));
-		computer.getAccessibleContext().setAccessibleName(words);
-	}
-
-	public Venue venue() {
-		return venue;
-	}
-
-	public String address() {
-		return address;
-	}
-
 	public void setWaiting(int count) {
 		waiting.setVisible(count > 0);
 		waiting.setText((count > 99 ? "99+" : Integer.toString(count)) + " waiting");
@@ -152,15 +112,11 @@ public final class TopBar extends JPanel {
 		search.setToolTipText("Jump to any screen, chat, agent, setting, or action (" + keyText + ")");
 	}
 
-	/**
-	 * Fits the line to a window {@code width} wide: on a narrow one the computer
-	 * and search are icons, leaving the breadcrumbs the room.
-	 */
+	/** Leave more room for the breadcrumbs on narrow windows. */
 	public void fit(int width) {
 		boolean narrow = width < COMPACT_BELOW;
 		if (compact == narrow) return;
 		compact = narrow;
-		setVenue(venue, address);
 		setSearchKey(searchKey);
 		revalidate();
 	}

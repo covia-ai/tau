@@ -2605,15 +2605,13 @@ public final class MainWindow extends JFrame {
 		rail.slot().setActivity(state);
 	}
 
-	/** The acting identity or the venue changed: the identity menu and the venue chip in the top line follow. */
+	/** Follow the current principal's rooms and agents and update the identity menu. */
 	private void identityChanged() {
 		followRooms(app.venue(), app.actingPrincipal());
 		followAgentStates(app.venue(), app.actingPrincipal());
 		if (rail == null) return;
 		String name = (identity != null) ? (app.actingAsOperator() ? app.operatorName() : identity.name()) : null;
 		topBar.setActing(name, app.actingAsOperator());
-		topBar.setVenue(venue != null ? TopBar.Venue.RUNNING : TopBar.Venue.STARTING,
-			venue != null ? venue.url() : null);
 	}
 
 	/** Settings → Theme → Add character pack…: a folder or a zip, copied into the data folder. */

@@ -10,7 +10,7 @@ every place in the window is named.
 - **One line across the top of the window** (`TopBar`), the same on every
   screen and in both layouts. The path starts with τ, which leads Home
   and stays in place even on Home itself. Each level adds its name to the
-  right. Back and Forward, requests waiting, this computer, search and who
+  right. Back and Forward, requests waiting, search and who
   you are acting as sit at the other end. A screen's own actions belong in
   its own bar (`ScreenBar`).
 - **Every place has an address**, such as
@@ -45,7 +45,10 @@ the system menu bar.
 
 When space runs short the open page's name shortens first. A deep path can
 fold its middle behind an ellipsis. The full names return as space allows.
-On narrow windows this computer and search keep their icons.
+On narrow windows Search shows just its icon.
+
+To copy the venue's address, open Search and choose *Copy local address*.
+*Settings → Developer → Venue* shows its status and address.
 
 ## Addresses
 

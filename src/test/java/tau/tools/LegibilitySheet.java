@@ -33,7 +33,7 @@ public final class LegibilitySheet {
 		"Asked by Release notes · 20 Nov 2026, 15:28 · expires in 27 min",
 		"09:44:10  scribe a91e…04d  peer.follow docs-bot  Waiting on you",
 		"Running · Signed · Waiting on you · Refused: billing.write",
-		"Acting as Sam · This computer · Running · 12 waiting · Search Cmd+K",
+		"12 waiting · Search Cmd+K · Sam",
 		"did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK · 7f3a…c21",
 		"Letters, digits, dots, dashes, and underscores: how operations reference it",
 		"0123456789  $1,250.00  99+  1.0.12  v0.12.0");

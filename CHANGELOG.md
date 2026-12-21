@@ -59,6 +59,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Calmer screens
 
+- Removed *This computer · Running* from the top bar. Search still offers *Copy local address* ([NAVIGATION.md](docs/NAVIGATION.md#the-top-line)).
 - On Windows, the Home breadcrumb and window buttons share one line. Search (Ctrl+K) has every menu command, and shortcuts still work without a menu bar ([NAVIGATION.md](docs/NAVIGATION.md#the-top-line)).
 - Choose *Relaunch Tau…* under your name at the top right or in the command palette to reopen the current build ([LAUNCH.md](docs/LAUNCH.md#relaunch)).
 - The Home breadcrumb now shows just τ. The top bar stays in place when you press it. Moving the pointer back over it cannot repeat the press or make the path disappear ([NAVIGATION.md](docs/NAVIGATION.md#the-top-line)).

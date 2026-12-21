@@ -212,7 +212,7 @@ public final class ShellCommands {
 		c.add("dashboard", "Open dashboard in browser", advanced, DEVELOPER, null, a::openDashboard, "Dashboard");
 		c.add("settings-file", "Open settings file", advanced, DEVELOPER, null, a::openSettingsFile, "config.json");
 		c.add("logs", "Open logs folder", advanced, DEVELOPER, null, a::openLogsFolder, "Logs");
-		c.add("copy-address", "Copy local address", "The This computer chip at the top right", DEVELOPER, null,
+		c.add("copy-address", "Copy local address", "Settings → Developer → Venue", DEVELOPER, null,
 			a::copyLocalAddress, "Address", "URL");
 		c.add("copy-did", "Copy my DID", "Settings → Identity → Advanced", DEVELOPER, null, a::copyMyIdentity);
 
