@@ -6,3 +6,5 @@ docs/images/*.png
 src/main/resources/icons/tau/tau-*.png
 src/main/resources/icons/tau/tau.svg
 src/main/resources/icons/lucide/*.svg
+# The τ character's art (docs/CHARACTER.md, character/NOTICE.md).
+character/*.png

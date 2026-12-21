@@ -87,8 +87,9 @@ jobs:
 
       # Every screen at the four window sizes, dark and light, through the
       # screenshot harness: it fails on an exception or an unexpected error in
-      # the log. The character's art is never in this repository, so the
-      # screens show the glyph that stands in for it.
+      # the log. The harness runs from classes, with no jar for the
+      # character's pack to sit beside, so the screens show the glyph that
+      # stands in for it.
       - name: Install a virtual display
         if: runner.os == 'Linux'
         shell: bash

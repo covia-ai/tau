@@ -117,11 +117,9 @@ Developer ID certificate, notarised and stapled (`MACOS_CERTIFICATE_P12`,
 (`WINDOWS_CERTIFICATE_PFX`, `WINDOWS_CERTIFICATE_PASSWORD`). A `v*` tag's
 run without them fails and drafts no release. Every run that isn't on a `v*`
 tag builds unsigned installers, marked UNSIGNED in its log, and the systems
-warn on their first launch. The same environment holds
-`TAU_CHARACTER_TOKEN`, a fine-grained token that can only read the contents
-of the private `covia-ai/tau-character` repository; with it every platform's
-installers carry the τ character, and without it they show the glyph
-([CHARACTER.md](CHARACTER.md#release-builds)).
+warn on their first launch. Every installer carries the τ character from
+this repository's `character/` directory, signed or not
+([CHARACTER.md](CHARACTER.md#builds)).
 
 A `v*` tag's run also gathers every installer, the jar as
 `tau-<version>.jar` and one `SHA256SUMS.txt` into a draft GitHub release,

@@ -18,8 +18,8 @@ import tau.ui.character.CharacterArt;
 /**
  * The self-test's character step: a pack in use passes when every pose
  * decodes and names its directory, a pose that will not decode fails, and no
- * pack is a skip, since builds from this repository carry none. Stand-in
- * shapes only.
+ * pack is a skip, as when Tau runs from its classes. Stand-in shapes
+ * only.
  */
 class SelfTestCharacterTest {
 

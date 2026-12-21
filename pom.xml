@@ -284,6 +284,35 @@
 			<!-- Runnable fat jar at target/tau.jar. Shade (rather than the
 			     assembly plugin) so that META-INF/services entries from Jetty,
 			     Javalin, LangChain4j and friends are merged instead of clobbered. -->
+			<!-- The character's art (character/) beside the jar, where Tau finds
+			     it (docs/CHARACTER.md): `java -jar target/tau.jar` shows it, as an
+			     installed Tau does. -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-resources-plugin</artifactId>
+				<version>3.4.0</version>
+				<executions>
+					<execution>
+						<id>character-beside-jar</id>
+						<phase>package</phase>
+						<goals>
+							<goal>copy-resources</goal>
+						</goals>
+						<configuration>
+							<outputDirectory>${project.build.directory}/character</outputDirectory>
+							<resources>
+								<resource>
+									<directory>character</directory>
+									<includes>
+										<include>character.json</include>
+										<include>*.png</include>
+									</includes>
+								</resource>
+							</resources>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-shade-plugin</artifactId>

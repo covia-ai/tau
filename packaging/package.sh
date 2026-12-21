@@ -14,10 +14,10 @@
 # native libraries inside tau.jar, then the image through jpackage, then the
 # dmg.
 #
-# TAU_CHARACTER_PACK names a character pack (a directory holding
-# character.json and its images) for `image` to lay in the application image
-# beside tau.jar, where an installed Tau finds it (docs/CHARACTER.md). Release
-# builds set it; without it the image carries no art and shows the τ glyph.
+# `image` lays the character's art (character/ in this repository) in the
+# application image beside tau.jar, where an installed Tau finds it
+# (docs/CHARACTER.md). TAU_CHARACTER_PACK names another pack (a directory
+# holding character.json and its images) to lay there instead.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -168,21 +168,19 @@ image() {
 		fi
 	fi
 	"${BIN}jpackage" "${args[@]}"
-	if [[ -n "${TAU_CHARACTER_PACK:-}" ]]; then
-		local index
-		index="$(find "$(image_dir)" -path '*/character/character.json' | head -1)"
-		[[ -n "$index" ]] || { echo "The character pack is missing from the image" >&2; exit 1; }
-		echo "Character pack: $(dirname "$index")"
-	fi
+	local index
+	index="$(find "$(image_dir)" -path '*/character/character.json' | head -1)"
+	[[ -n "$index" ]] || { echo "The character pack is missing from the image" >&2; exit 1; }
+	echo "Character pack: $(dirname "$index")"
 	echo "Image: $(image_dir)"
 }
 
-# Copies the pack TAU_CHARACTER_PACK names, its index and images only, into
-# a character/ directory of the image's input, so it lands beside tau.jar.
+# Copies the character pack, this repository's or the one TAU_CHARACTER_PACK
+# names, its index and images only, into a character/ directory of the
+# image's input, so it lands beside tau.jar.
 bundle_character() {
-	local pack="${TAU_CHARACTER_PACK:-}"
-	[[ -n "$pack" ]] || { echo "No character pack: the image shows the τ glyph"; return 0; }
-	[[ -f "$pack/character.json" ]] || { echo "TAU_CHARACTER_PACK names no pack: $pack has no character.json" >&2; exit 1; }
+	local pack="${TAU_CHARACTER_PACK:-character}"
+	[[ -f "$pack/character.json" ]] || { echo "No character pack at $pack: it has no character.json" >&2; exit 1; }
 	mkdir -p "$1/character"
 	cp "$pack/character.json" "$1/character/"
 	find "$pack" -maxdepth 1 -type f -name '*.png' -exec cp {} "$1/character/" \;

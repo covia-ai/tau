@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "size": 1024,
+  "poses": {
+    "rest": { "base": "rest.png", "eyes": [{ "box": [0.4629, 0.3457, 0.5332, 0.4717], "sprite": "rest-eye-0.png" }, { "box": [0.5439, 0.3457, 0.6084, 0.4717], "sprite": "rest-eye-1.png" }] },
+    "thinking": { "base": "thinking.png", "eyes": [{ "box": [0.4629, 0.3457, 0.5332, 0.4717], "sprite": "thinking-eye-0.png" }, { "box": [0.5410, 0.3457, 0.6133, 0.4717], "sprite": "thinking-eye-1.png" }] },
+    "waiting": { "base": "waiting.png", "eyes": [{ "box": [0.4629, 0.3457, 0.5332, 0.4717], "sprite": "waiting-eye-0.png" }, { "box": [0.5439, 0.3457, 0.6084, 0.4717], "sprite": "waiting-eye-1.png" }] },
+    "asleep": { "base": "asleep.png" },
+    "excited": { "base": "excited.png" },
+    "welcoming": { "base": "welcoming.png", "eyes": [{ "box": [0.4629, 0.3457, 0.5332, 0.4717], "sprite": "welcoming-eye-0.png" }, { "box": [0.5439, 0.3457, 0.6084, 0.4717], "sprite": "welcoming-eye-1.png" }] }
+  }
+}
