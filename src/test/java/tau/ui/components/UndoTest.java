@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.awt.event.ActionEvent;
 
+import javax.swing.JPanel;
 import javax.swing.JPasswordField;
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
 import javax.swing.text.PlainDocument;
@@ -57,6 +59,66 @@ class UndoTest {
 			area.setEditable(false);
 			run(area, Undo.UNDO);
 			assertEquals("kept", area.getText());
+		});
+	}
+
+	@Test
+	void settingTheTextStartsAFreshHistory() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			TextArea area = new TextArea(3, 20);
+			area.append("a key");
+			area.setText("s/KEY");
+			run(area, Undo.UNDO);
+			assertEquals("s/KEY", area.getText());
+			area.append(" sent");
+			run(area, Undo.UNDO);
+			run(area, Undo.UNDO);
+			assertEquals("s/KEY", area.getText());
+		});
+	}
+
+	@Test
+	void textSetWhileReadOnlyIsNotRemembered() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			TextArea area = new TextArea(3, 20);
+			area.append("typed");
+			area.setEditable(false);
+			area.append(" shown");
+			area.setEditable(true);
+			run(area, Undo.UNDO);
+			assertEquals("typed shown", area.getText());
+		});
+	}
+
+	@Test
+	void anInputMarkedForASecretKeepsNoHistory() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			TextArea phrase = new TextArea(3, 20);
+			phrase.append("abandon");
+			Undo.keepNoHistory(phrase);
+			phrase.append(" ability");
+			run(phrase, Undo.UNDO);
+			assertEquals("abandon ability", phrase.getText());
+
+			JTextField word = Undo.keepNoHistory(new JTextField());
+			Undo.install(word);
+			assertNull(word.getClientProperty(Undo.KEY));
+		});
+	}
+
+	@Test
+	void everyInputUnderARootForgets() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			JTextField field = new JTextField();
+			Undo.install(field);
+			field.replaceSelection("typed");
+			JPanel inner = new JPanel();
+			inner.add(field);
+			JPanel root = new JPanel();
+			root.add(inner);
+			Undo.forgetAllIn(root);
+			run(field, Undo.UNDO);
+			assertEquals("typed", field.getText());
 		});
 	}
 

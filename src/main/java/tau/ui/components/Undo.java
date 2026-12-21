@@ -1,5 +1,7 @@
 package tau.ui.components;
 
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.GraphicsEnvironment;
 import java.awt.HeadlessException;
 import java.awt.KeyboardFocusManager;
@@ -29,8 +31,18 @@ import javax.swing.undo.UndoManager;
  * component a history the first time it takes focus, so the chat composer,
  * settings fields and dialogs all get it without each wiring its own.
  *
- * <p>Password fields are left alone: a secret is never kept in an undo history.
- * A component that is not editable ignores the keys.
+ * <p>A history holds only what the person at the keyboard typed and may see
+ * again, never a secret:
+ * <ul>
+ * <li>a password field has none, nor has an input marked with
+ * {@link #keepNoHistory}, for a secret that shows as it is typed;
+ * <li>read-only text has none: the app sets it, and it may be a key or a seed;
+ * <li>text the app takes out of an input is forgotten ({@link #forget}), as
+ * {@link TextArea#setText} does, so undo cannot bring back a key moved into a
+ * secret or a message already sent;
+ * <li>a lock forgets every input ({@link #forgetAllIn}), so the next person
+ * cannot bring back what the last one typed.
+ * </ul>
  */
 public final class Undo {
 
@@ -39,6 +51,9 @@ public final class Undo {
 
 	static final String UNDO = "tau-undo";
 	static final String REDO = "tau-redo";
+
+	/** The client property marking an input that keeps no history ({@link #keepNoHistory}). */
+	private static final String NO_HISTORY = "tau.undo.none";
 
 	/** How many edits each input remembers. */
 	private static final int LIMIT = 200;
@@ -59,11 +74,15 @@ public final class Undo {
 
 	/** Gives {@code text} an edit history and binds the platform's undo and redo keys to it; a second call does nothing. */
 	public static void install(JTextComponent text) {
-		if (text instanceof JPasswordField) return;
+		if (!mayKeepHistory(text)) return;
 		if (text.getClientProperty(KEY) != null) return;
 		UndoManager history = new UndoManager();
 		history.setLimit(LIMIT);
-		UndoableEditListener record = e -> history.addEdit(e.getEdit());
+		// An edit that is not remembered also ends the history before it: those edits describe text that has since changed.
+		UndoableEditListener record = e -> {
+			if (text.isEditable() && mayKeepHistory(text)) history.addEdit(e.getEdit());
+			else history.discardAllEdits();
+		};
 		text.getDocument().addUndoableEditListener(record);
 		// A replaced document starts a fresh history: the old edits belong to the old text.
 		text.addPropertyChangeListener("document", e -> {
@@ -102,6 +121,34 @@ public final class Undo {
 		keys.put(KeyStroke.getKeyStroke(KeyEvent.VK_Z, menu | InputEvent.SHIFT_DOWN_MASK), REDO);
 		keys.put(KeyStroke.getKeyStroke(KeyEvent.VK_Y, menu), REDO);
 		text.putClientProperty(KEY, history);
+	}
+
+	/**
+	 * Marks {@code text} as taking a secret that shows as it is typed, such as
+	 * a recovery phrase: it keeps no history and loses any it has. A password
+	 * field needs no mark.
+	 */
+	public static <T extends JTextComponent> T keepNoHistory(T text) {
+		text.putClientProperty(NO_HISTORY, Boolean.TRUE);
+		forget(text);
+		return text;
+	}
+
+	/** Drops what {@code text} remembers, so undo cannot bring back what it held. */
+	public static void forget(JTextComponent text) {
+		if (text.getClientProperty(KEY) instanceof UndoManager history) history.discardAllEdits();
+	}
+
+	/** Drops the history of every text input under {@code root}. */
+	public static void forgetAllIn(Component root) {
+		if (root instanceof JTextComponent text) forget(text);
+		if (root instanceof Container container) {
+			for (Component child : container.getComponents()) forgetAllIn(child);
+		}
+	}
+
+	private static boolean mayKeepHistory(JTextComponent text) {
+		return !(text instanceof JPasswordField) && text.getClientProperty(NO_HISTORY) == null;
 	}
 
 	/**

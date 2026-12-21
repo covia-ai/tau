@@ -56,6 +56,7 @@ import tau.ui.components.SelectableText;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 import tau.ui.components.Tone;
+import tau.ui.components.Undo;
 
 /**
  * The <b>MCP servers</b> tab of Settings → Connections (docs/CONNECTIONS.md,
@@ -1296,7 +1297,8 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 	}
 
 	private String pasteDialog(Component parent) {
-		JTextArea area = new JTextArea();
+		// A pasted configuration carries its servers' tokens.
+		JTextArea area = Undo.keepNoHistory(new JTextArea());
 		try {
 			if (!Dialogs.form(parent, "Paste a configuration", pasteForm(area))) return null;
 			return area.getText();

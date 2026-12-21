@@ -275,7 +275,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Screens and behaviour
 
-- Undo and redo work where you type: Cmd-Z and Cmd-Shift-Z on macOS, Ctrl-Z and Ctrl-Y elsewhere, in the chat composer, settings fields and dialogs. Password fields keep no history.
+- Undo and redo work where you type: Cmd-Z and Cmd-Shift-Z on macOS, Ctrl-Z and Ctrl-Y elsewhere, in the chat composer, settings fields and dialogs. An input that takes a secret, such as a password field or the recovery phrase, keeps no history, and undo cannot bring back a key the message box moved into a secret, nor anything typed before a lock ([SECURITY.md](docs/SECURITY.md#runtime-secret-handling)).
 - Back, on every screen, returns to where you just were: the left arrow at the top right, *View → Back*, Alt+Left (⌘[ on macOS) or the mouse's back button, with Forward beside it. Breadcrumbs show where you are and lead up, and Google's sign-in setup is a page of its own ([NAVIGATION.md](docs/NAVIGATION.md)).
 - One line runs across the top of the window in both layouts: τ TAU, which leads Home, and the breadcrumbs from the left, then Back, Forward and search, and your name in the corner with the menu for switching user. It takes the place of the status strip and of each screen's own title, and your name is no longer in the sidebar too. Settings is an item like the others at the foot of the sidebar ([NAVIGATION.md](docs/NAVIGATION.md)).
 - Each job, room and folder is a place Back returns to, in place of the ways back Jobs, Rooms and Files each had. What you had typed in a room and not posted waits there when you leave it ([NAVIGATION.md](docs/NAVIGATION.md)).

@@ -14,8 +14,11 @@ import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 import javax.swing.SwingUtilities;
+import javax.swing.undo.UndoManager;
 
 import org.junit.jupiter.api.Test;
+
+import tau.ui.components.Undo;
 
 /**
  * A message holding something shaped like a key is caught before it is sent:
@@ -126,6 +129,19 @@ class KeyCatchTest {
 		assertFalse(send(panel, "use " + KEY, ChatPanel.KeyChoice.STORE));
 		assertEquals("ANTHROPIC_API_KEY_2", stored(panel));
 		assertTrue(onEdt(panel.input::getText).contains("s/ANTHROPIC_API_KEY_2"), "the name used, not the one asked for");
+	}
+
+	@Test
+	void undoCannotBringAStoredKeyBackIntoTheBox() throws Exception {
+		ChatPanel panel = chat(name -> name).panel();
+		assertFalse(onEdt(() -> {
+			// Typed, not set, so the box remembers it as it would the owner's own edit.
+			panel.input.replaceSelection("use " + KEY);
+			panel.askAboutKey = found -> ChatPanel.KeyChoice.STORE;
+			return panel.keyChecked(panel.input.getText().trim());
+		}));
+		assertEquals("ANTHROPIC_API_KEY", stored(panel));
+		assertFalse(onEdt(() -> ((UndoManager) panel.input.getClientProperty(Undo.KEY)).canUndo()));
 	}
 
 	@Test

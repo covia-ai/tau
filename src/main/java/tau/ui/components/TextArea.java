@@ -28,6 +28,17 @@ public class TextArea extends JTextArea {
 		Undo.installEverywhere();
 	}
 
+	/**
+	 * Setting the whole text starts a fresh history, as a replaced document
+	 * does: undo steps back through what was typed since, never to text the
+	 * app took away, such as a sent message or a key moved into a secret.
+	 */
+	@Override
+	public void setText(String text) {
+		super.setText(text);
+		Undo.forget(this);
+	}
+
 	/** The hint shown while the area is empty; null for none. */
 	public TextArea placeholder(String text) {
 		this.placeholder = text;
