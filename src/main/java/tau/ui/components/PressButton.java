@@ -1,6 +1,7 @@
 package tau.ui.components;
 
-import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.Graphics;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.function.Supplier;
@@ -10,8 +11,6 @@ import javax.swing.DefaultButtonModel;
 import javax.swing.JPopupMenu;
 import javax.swing.JToggleButton;
 
-import com.formdev.flatlaf.FlatClientProperties;
-
 /**
  * The app's one button-like control for navigation and item lists: the bottom
  * tabs, the Settings sections, the agent and conversation rows. FlatLaf's
@@ -19,9 +18,7 @@ import com.formdev.flatlaf.FlatClientProperties;
  * tint; the control adds what those surfaces need and plain buttons lack.
  *
  * <ul>
- *   <li><b>It acts on the press.</b> Swing reports a click only when press and
- *       release land on the same pixel, so a tap that drifts is lost; here the
- *       {@link #onPress} action runs the moment the button model becomes armed
+ *   <li><b>It acts on the press.</b> The {@link #onPress} action runs the moment the button model becomes armed
  *       and pressed — once per press, by mouse or programmatically.</li>
  *   <li><b>Its selected state belongs to its host.</b> A click never toggles it:
  *       the host marks the current tab or row with {@link #setSelected}, and the
@@ -43,9 +40,8 @@ public class PressButton extends JToggleButton {
 	public PressButton(String text) {
 		super(text);
 		setModel(new DefaultButtonModel());
-		putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
+		Buttons.toolbar(this);
 		setFocusable(false);
-		setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		getModel().addChangeListener(e -> {
 			ButtonModel m = getModel();
 			// Selection can change inside the callback, and a drag can re-arm the same press.
@@ -79,26 +75,18 @@ public class PressButton extends JToggleButton {
 	 */
 	public PressButton listRow() {
 		listRow = true;
-		// Added to any style already set, so a font or margin set earlier is kept.
-		Object was = getClientProperty(com.formdev.flatlaf.FlatClientProperties.STYLE);
-		String row = "toolbar.selectedBackground: $Tau.warmSurface";
-		Styles.style(this, (was instanceof String w && !w.isBlank()) ? w + "; " + row : row);
-		return this;
+		return Styles.add(this, Styles.LIST_ROW);
 	}
 
 	@Override
-	protected void paintComponent(java.awt.Graphics g) {
+	public Dimension getPreferredSize() {
+		return Buttons.labelSize(this, super.getPreferredSize());
+	}
+
+	@Override
+	protected void paintComponent(Graphics g) {
 		super.paintComponent(g);
-		if (!listRow || !isSelected()) return;
-		java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
-		try {
-			com.formdev.flatlaf.ui.FlatUIUtils.setRenderingHints(g2);
-			int w = com.formdev.flatlaf.util.UIScale.scale(3), inset = com.formdev.flatlaf.util.UIScale.scale(6);
-			g2.setColor(Theme.sidebarBar());
-			g2.fillRoundRect(0, inset, w, getHeight() - 2 * inset, w, w);
-		} finally {
-			g2.dispose();
-		}
+		if (listRow && isSelected()) Borders.paintSelection(g, 0, getHeight());
 	}
 
 	/** What a press does. */

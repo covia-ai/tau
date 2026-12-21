@@ -305,8 +305,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		filters.setOpaque(false);
 		ButtonGroup g = new ButtonGroup();
 		for (Filter f : Filter.values()) {
-			JToggleButton b = new JToggleButton(f.label, f == Filter.ALL);
-			b.putClientProperty("JButton.buttonType", "toolBarButton");
+			JToggleButton b = Buttons.filter(f.label, f == filter);
 			b.addActionListener(e -> {
 				filter = f;
 				refreshList();
@@ -393,7 +392,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		private final JLabel register = PlainText.small("");
 
 		RoomRow() {
-			Styles.style(name, "font: bold");
+			Styles.classes(name, Styles.STRONG);
 			Styles.classes(count, Styles.SMALL);
 			row.add(name, "wmin 0");
 			row.add(count);
@@ -646,7 +645,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		private final JLabel counter = Labels.small(" ");
 		private final JButton postButton = Buttons.primary("Post");
 		/** Room settings for the owner; the room's details for anyone else. */
-		private final JButton settingsButton = Buttons.plain("Room settings");
+		private final JButton settingsButton = Buttons.action("Room settings");
 		/** The owner's menu: the details, pruning and deleting, at any width. */
 		private final JButton moreButton = Buttons.icon(Lucide.icon("ellipsis", 16, Theme::muted), "Room options");
 		private final JPanel status = new JPanel(new MigLayout("insets 6 14 6 14, fillx, wrap 1, gapy 2", "[grow,fill]", ""));
@@ -833,7 +832,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			details.removeAll();
 			details.add(Labels.section("About this room"));
 			JLabel name = PlainText.label(room.name());
-			Styles.style(name, "font: bold");
+			Styles.classes(name, Styles.STRONG);
 			details.add(name);
 			if (room.description() != null) details.add(PlainText.body(room.description()), "wmin 0");
 			details.add(PlainText.small("Owner: " + ownerName(room.owner())
@@ -844,7 +843,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			List<String> tokens = host.roomTokens();
 			details.add(PlainText.small(tokens.isEmpty() ? "No access token reaches rooms"
 				: "Access tokens that reach every room: " + String.join(", ", tokens)), "wmin 0");
-			details.add(Buttons.link("Manage in Vault → Access", host::openAccess), "growx 0");
+			details.add(Buttons.action("Manage in Vault → Access", host::openAccess), "growx 0");
 			details.add(Labels.section("Told of new posts"), "gaptop 10");
 			details.add(PlainText.small(room.toldAgent() == null ? "Nobody" : room.toldAgent()
 				+ (room.toldSession() == null ? "" : ", in its chat")));
@@ -852,17 +851,17 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			List<Rooms.Wait> waits = rooms.waits(room.name());
 			details.add(Labels.small(waits.isEmpty() ? "No waits recorded as jobs"
 				: waits.size() + (waits.size() == 1 ? " job" : " jobs") + " waiting"));
-			if (!waits.isEmpty()) details.add(Buttons.link("Show in Jobs", host::openJobs), "growx 0");
+			if (!waits.isEmpty()) details.add(Buttons.action("Show in Jobs", host::openJobs), "growx 0");
 			details.add(Labels.section("Posts kept"), "gaptop 10");
 			details.add(Labels.small(room.kept() == 0 ? "None" : "#" + room.first() + " to #" + (room.end() - 1)));
 			if (owned()) {
 				JPanel actions = new JPanel(new MigLayout("insets 0, gap 8, wrap 2", "", ""));
 				actions.setOpaque(false);
-				JButton settings = Buttons.secondary("Room settings");
+				JButton settings = Buttons.action("Room settings");
 				settings.addActionListener(e -> editSettings());
-				JButton prune = Buttons.plain("Prune…");
+				JButton prune = Buttons.danger("Prune…");
 				prune.addActionListener(e -> prune());
-				JButton delete = Buttons.plain("Delete room…");
+				JButton delete = Buttons.danger("Delete room…");
 				delete.addActionListener(e -> delete());
 				actions.add(settings);
 				actions.add(prune);
@@ -1157,7 +1156,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			status.removeAll();
 			status.add(PlainText.small(room.name() + " was deleted by its owner. Posts already shown stay on screen until you "
 				+ "leave."));
-			status.add(Buttons.link("Back to Rooms", RoomsScreen.this::close), "growx 0");
+			status.add(Buttons.action("Back to Rooms", RoomsScreen.this::close), "growx 0");
 			status.setVisible(true);
 			status.revalidate();
 		}
@@ -1268,7 +1267,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			}
 			JLabel title = PlainText.label(loop.first().name() + " and " + loop.second().name()
 				+ " are answering each other");
-			Styles.style(title, "font: bold");
+			Styles.classes(title, Styles.STRONG);
 			title.setIcon(Lucide.icon(LOOP_ICON, 14, Theme::muted));
 			banner.add(title, "wmin 0");
 			long minutes = Math.max(1, Math.round(loop.millis() / 60_000.0));
@@ -1277,13 +1276,13 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			if (yours()) {
 				JPanel actions = new JPanel(new MigLayout("insets 0, gap 10", "", ""));
 				actions.setOpaque(false);
-				actions.add(Buttons.link("Cancel their waits…", this::cancelWaits));
+				actions.add(Buttons.danger("Cancel their waits…", this::cancelWaits));
 				// Changing the room is moderating it, which only its owner in person may do.
 				if (owned() && room.toldAgent() != null) {
-					actions.add(Buttons.link("Stop telling " + room.toldAgent(), this::stopTelling));
+					actions.add(Buttons.danger("Stop telling " + room.toldAgent(), this::stopTelling));
 				}
-				if (owned() && room.anyonePosts()) actions.add(Buttons.link("Turn off public posting", this::closePosting));
-				actions.add(Buttons.link("Show in Jobs", host::openJobs));
+				if (owned() && room.anyonePosts()) actions.add(Buttons.danger("Turn off public posting", this::closePosting));
+				actions.add(Buttons.action("Show in Jobs", host::openJobs));
 				banner.add(actions);
 				JTextArea hint = PlainText.body("A wait inside an agent's own turn becomes a job only after its tool-call "
 					+ "limit; until then, stop telling it or stop the agent from Agents.");
@@ -1423,7 +1422,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			JPanel line = new JPanel(new MigLayout("insets 0, gap 6", "", ""));
 			line.setOpaque(false);
 			JLabel name = PlainText.label(who.name());
-			Styles.style(name, "font: bold");
+			Styles.classes(name, Styles.STRONG);
 			if (who.kind() != Who.Kind.YOU) name.setIcon(IdentityMark.icon(who.key(), 16));
 			line.add(name);
 			if (who.kind() == Who.Kind.OUTSIDE || who.kind() == Who.Kind.VISITOR) {

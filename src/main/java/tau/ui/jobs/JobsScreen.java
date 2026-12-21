@@ -122,11 +122,12 @@ public final class JobsScreen extends JPanel implements NavPage {
 	private final EmptyState empty = new EmptyState("list-checks", Tone.MUTED, "No jobs",
 		"Nothing matches the time range and filters above.");
 
-	private final JButton openButton = action("Details", "panel-right-open", this::openSelected);
-	private final JButton pauseButton = action("Pause", "circle-pause", () -> controlSelected(Control.PAUSE));
-	private final JButton resumeButton = action("Resume", "play", () -> controlSelected(Control.RESUME));
-	private final JButton messageButton = action("Message…", "message-square-text", () -> controlSelected(Control.MESSAGE));
-	private final JButton cancelButton = action("Cancel…", "circle-x", () -> controlSelected(Control.CANCEL));
+	private final JButton openButton = Buttons.withIcon(Buttons.action("Details"), "panel-right-open", this::openSelected);
+	private final JButton pauseButton = Buttons.withIcon(Buttons.action("Pause"), "circle-pause", () -> controlSelected(Control.PAUSE));
+	private final JButton resumeButton = Buttons.withIcon(Buttons.action("Resume"), "play", () -> controlSelected(Control.RESUME));
+	private final JButton messageButton = Buttons.withIcon(Buttons.action("Message…"), "message-square-text",
+		() -> controlSelected(Control.MESSAGE));
+	private final JButton cancelButton = Buttons.withIcon(Buttons.danger("Cancel…"), "circle-x", () -> controlSelected(Control.CANCEL));
 
 	private final JPanel detailHolder = new JPanel(new BorderLayout());
 	private JobDetail detail;
@@ -434,8 +435,7 @@ public final class JobsScreen extends JPanel implements NavPage {
 		spans.setOpaque(false);
 		javax.swing.ButtonGroup group = new javax.swing.ButtonGroup();
 		for (JobLanes.Span s : JobLanes.Span.values()) {
-			JToggleButton b = new JToggleButton(s.label, s == lanes.span());
-			b.putClientProperty("JButton.buttonType", "toolBarButton");
+			JToggleButton b = Buttons.filter(s.label, s == lanes.span());
 			b.setToolTipText(switch (s) {
 				case FIT -> "Fit the jobs shown";
 				case HOUR -> "The last hour";
@@ -710,14 +710,6 @@ public final class JobsScreen extends JPanel implements NavPage {
 		i.addActionListener(e -> action.run());
 		m.add(i);
 		return i;
-	}
-
-	private static JButton action(String text, String icon, Runnable run) {
-		JButton b = Buttons.plain(text, Lucide.icon(icon, 14, Theme::muted));
-		// The icon fades with the label when the button is unavailable.
-		b.setDisabledIcon(Lucide.icon(icon, 14, () -> Theme.fade(Theme.muted(), 0.4f)));
-		b.addActionListener(e -> run.run());
-		return b;
 	}
 
 	/** Why a bar button is unavailable, for its tooltip; null while it is available. */

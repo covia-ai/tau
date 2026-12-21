@@ -510,7 +510,7 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 		JButton again = Buttons.plain("Try again…");
 		again.addActionListener(e -> openAdd(new AddRequest(f.label(), f.url(), null)));
 		buttons.add(again);
-		buttons.add(Buttons.link("Dismiss", () -> {
+		buttons.add(Buttons.action("Dismiss", () -> {
 			failed = null;
 			rebuild();
 		}), "align center");
@@ -554,7 +554,7 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 				"growx, wmin 0, w 10::, gaptop 2");
 			actions.add(Buttons.danger("Sign out…", () -> openSignOut(by)));
 		} else {
-			actions.add(Buttons.inlineLink(s.secret() == null ? "Add a token…" : "Replace token…", () -> openReplace(s)));
+			actions.add(Buttons.action(s.secret() == null ? "Add a token…" : "Replace token…", () -> openReplace(s)));
 			actions.add(Buttons.danger("Remove…", () -> openRemove(s)));
 		}
 		text.add(Buttons.linkRow(actions), "gaptop 2, " + Buttons.flush(actions.get(0)));
@@ -757,7 +757,7 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 	private JComponent googleSetupCard() {
 		JPanel card = column(0);
 		card.add(googleSetup, "growx, wmin 0");
-		JComponent back = Buttons.inlineLink("Cancel", this::closeGoogleSetup);
+		JComponent back = Buttons.action("Cancel", this::closeGoogleSetup);
 		back.getAccessibleContext().setAccessibleName("Cancel the Google setup");
 		card.add(Buttons.linkRow(List.of(back)), "growx 0, gaptop 10, " + Buttons.flush(back));
 		return card;
@@ -780,7 +780,7 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 		}
 		if (!f.signedIn()) text.add(Labels.small("Nothing was saved."), "gaptop 2");
 		card.add(text, "growx, wmin 0");
-		card.add(Buttons.link("Dismiss", () -> {
+		card.add(Buttons.action("Dismiss", () -> {
 			signInFailed = null;
 			rebuild();
 		}), "aligny top");

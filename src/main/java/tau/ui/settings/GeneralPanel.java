@@ -231,14 +231,14 @@ public final class GeneralPanel extends SettingsPage {
 		addSpan(compact);
 		addSpan(keptNote);
 		keptRow = buttons();
-		action(keptRow, "Remove kept files…", "Delete the files kept from earlier repairs; this can't be undone",
+		action(keptRow, Buttons.danger("Remove kept files…"), "Delete the files kept from earlier repairs; this can't be undone",
 			host::removeKeptOriginals);
 		keptNote.setVisible(false); // until refreshStore finds any
 		keptRow.setVisible(false);
 		JPanel backupRow = buttons();
 		backupButton = action(backupRow, "Back up now", "Copy the data store and what opening it needs into a "
 			+ "snapshot; your passphrase and access tokens are never copied", this::backUpNow);
-		action(backupRow, "Delete backups…", "Delete every snapshot; each still opens with the passphrase it was "
+		action(backupRow, Buttons.danger("Delete backups…"), "Delete every snapshot; each still opens with the passphrase it was "
 			+ "taken with, so delete them after setting a new one", () -> {
 				host.deleteBackups();
 				showBackupsWhere();
@@ -257,8 +257,7 @@ public final class GeneralPanel extends SettingsPage {
 
 		group("Application");
 		JPanel app = buttons();
-		JButton quit = action(app, "Quit " + APP_NAME, "Save everything and stop " + APP_NAME + " completely", host::quit);
-		Styles.classes(quit, Styles.ERROR);
+		action(app, Buttons.danger("Quit " + APP_NAME), "Save everything and stop " + APP_NAME + " completely", host::quit);
 	}
 
 	/** Refreshes enablement and preferences whenever Settings becomes visible. */
@@ -366,7 +365,10 @@ public final class GeneralPanel extends SettingsPage {
 	}
 
 	private static JButton action(JPanel row, String text, String tooltip, Runnable action) {
-		JButton button = Buttons.plain(text);
+		return action(row, Buttons.action(text), tooltip, action);
+	}
+
+	private static JButton action(JPanel row, JButton button, String tooltip, Runnable action) {
 		button.setToolTipText(tooltip);
 		button.addActionListener(e -> action.run());
 		row.add(button);

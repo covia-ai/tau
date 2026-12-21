@@ -269,7 +269,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		column.add(tau.ui.components.SelectableText.description(
 			"Every job your agents run is recorded in Jobs, in order, with who ran it and when.").small(),
 			"growx, wmin 0, w 10::");
-		column.add(tau.ui.components.Buttons.link("Open Jobs", () -> host.openRecord()), "gaptop 8");
+		column.add(tau.ui.components.Buttons.action("Open Jobs", () -> host.openRecord()), "gaptop 8");
 		p.add(column, BorderLayout.NORTH);
 		return p;
 	}

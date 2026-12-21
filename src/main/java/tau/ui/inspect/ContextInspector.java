@@ -238,7 +238,7 @@ public final class ContextInspector {
 		JProgressBar meter = new JProgressBar(0, 100);
 		meter.setValue(Math.min(pct, 100));
 		meter.putClientProperty(FlatClientProperties.PROGRESS_BAR_LARGE_HEIGHT, true);
-		if (over) Styles.style(meter, "foreground: $Tau.warning");
+		if (over) Styles.add(meter, Styles.WARNING);
 		meter.setToolTipText(TIP_BUDGET);
 		card.add(meter, "span 2, growx, gaptop 4");
 		card.add(Labels.small(String.format("%,d of %,d bytes", r.budgetUsed(), r.budgetBytes())), "span 2, gaptop 4");

@@ -146,7 +146,7 @@ public final class Breadcrumbs extends JPanel {
 		@Override
 		public Dimension getPreferredSize() {
 			Dimension d = super.getPreferredSize();
-			return new Dimension(d.width + UIScale.scale(4) + d.width / 10, d.height);
+			return new Dimension(d.width + d.width / 10, d.height);
 		}
 	}
 }

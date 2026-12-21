@@ -159,7 +159,7 @@ public final class NewAgentPanel extends JPanel {
 		guidePanel.setOpaque(false);
 		guide.setRows(2);
 		guide.setColumns(20);
-		guidePanel.add(Buttons.link("Get Ollama", PrivateAgent.OLLAMA_DOWNLOAD), "wmin pref");
+		guidePanel.add(Buttons.web("Get Ollama", PrivateAgent.OLLAMA_DOWNLOAD), "wmin pref");
 		checkAgain.setToolTipText("Ask Ollama again for the models it has");
 		checkAgain.addActionListener(e -> checkAgain());
 		guidePanel.add(checkAgain, "wmin pref");

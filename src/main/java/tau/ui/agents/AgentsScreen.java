@@ -223,9 +223,8 @@ public final class AgentsScreen extends JPanel {
 		tabs.setBorder(BorderFactory.createEmptyBorder(8, 20, 8, 20));
 		ButtonGroup group = new ButtonGroup();
 		for (Filter f : Filter.values()) {
-			JToggleButton t = new JToggleButton(f.label, f == filter);
+			JToggleButton t = Buttons.filter(f.label, f == filter);
 			if (f == Filter.OUTSIDE) t.setIcon(Lucide.icon("cable", 14, Theme::muted));
-			t.putClientProperty("JButton.buttonType", "tab");
 			t.addActionListener(e -> {
 				filter = f;
 				refilter();
@@ -289,7 +288,7 @@ public final class AgentsScreen extends JPanel {
 		body.add(centre, BorderLayout.CENTER);
 		empty.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
 		// A quiet way in while the roster is all but empty.
-		bringIn = Buttons.link("Add an agent to bring your other agents in", () -> addMenu().show(empty, 0, 0));
+		bringIn = Buttons.action("Add an agent to bring your other agents in", () -> addMenu().show(empty, 0, 0));
 		JPanel foot = new JPanel(new BorderLayout());
 		foot.setOpaque(false);
 		foot.setBorder(BorderFactory.createEmptyBorder(4, 20, 12, 20));

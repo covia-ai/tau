@@ -650,7 +650,7 @@ public final class FileBrowser extends JPanel implements NavPage {
 		Entry entry = selected.get(0);
 		Location target = current.child(entry.name());
 		if (entry.directory()) {
-			JButton open = Buttons.plain("Open folder");
+			JButton open = Buttons.action("Open folder");
 			open.addActionListener(e -> go(target));
 			showDetail(entry, Panels.centred(open));
 			return;

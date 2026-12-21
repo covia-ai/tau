@@ -201,7 +201,7 @@ public final class ChatPanel extends JPanel {
 	final TextArea input = new TextArea(1, 20).placeholder(composerHint(EmptyChatState.DEFAULT_NAME));
 	private final JScrollPane inputScroll;
 	private final JButton send = Buttons.primary("Send");
-	private final JButton modelChip = new JButton();
+	private final JButton modelChip = Buttons.toolbar();
 	/** "Stays on this computer", beside the model chip while the agent is private. */
 	private final tau.ui.components.Chip privateChip = new tau.ui.components.Chip(tau.model.PrivateAgent.CHIP, "lock",
 		tau.ui.components.Tone.SUCCESS);
@@ -395,8 +395,6 @@ public final class ChatPanel extends JPanel {
 		north.add(voice.statusLine(), BorderLayout.NORTH);
 		JPanel startRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
 		startRow.setOpaque(false);
-		modelChip.putClientProperty("JButton.buttonType", "toolBarButton");
-		tau.ui.components.Styles.classes(modelChip, tau.ui.components.Styles.SMALL);
 		modelChip.setIcon(tau.ui.components.Lucide.icon("cpu", 14, tau.ui.components.Theme::muted));
 		modelChip.setToolTipText("The model this chat runs on: click to choose another (Settings → Models)");
 		modelChip.setVisible(false);
@@ -2090,8 +2088,7 @@ public final class ChatPanel extends JPanel {
 		} else {
 			// Short status line: a centred, wrapping label. Newlines become <br>.
 			String body = escapeHtml(text).replace("\n", "<br>");
-			JLabel label = Styles.classes(Labels.html(body, 520, SwingConstants.CENTER), Styles.SMALL, tone);
-			if (bold) Styles.style(label, "font: bold -2");
+			JLabel label = Styles.classes(Labels.html(body, 520, SwingConstants.CENTER), bold ? Styles.SMALL_STRONG : Styles.SMALL, tone);
 			content = label;
 		}
 		JPanel row = new JPanel(new BorderLayout());

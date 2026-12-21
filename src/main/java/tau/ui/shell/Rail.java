@@ -34,6 +34,8 @@ import com.formdev.flatlaf.ui.FlatUIUtils;
 import com.formdev.flatlaf.util.UIScale;
 
 import tau.ui.components.Borders;
+import tau.ui.components.Buttons;
+import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
@@ -80,7 +82,7 @@ public final class Rail extends JPanel {
 	private final JLabel placesHeader = groupLabel("Places");
 	private final JPanel withYouRows = column();
 	private final List<CrewRow> crew = new ArrayList<>();
-	private final JButton more = new JButton();
+	private final JButton more = Buttons.toolbar();
 	private WithYou.Rows withYou = WithYou.Rows.NONE;
 
 	public Rail(Host host) {
@@ -93,7 +95,6 @@ public final class Rail extends JPanel {
 		top.add(withYouHeader);
 		withYouRows.setAlignmentX(LEFT_ALIGNMENT);
 		top.add(withYouRows);
-		more.putClientProperty("JButton.buttonType", "toolBarButton");
 		more.setHorizontalAlignment(SwingConstants.LEFT);
 		more.setAlignmentX(LEFT_ALIGNMENT);
 		more.setMargin(new Insets(2, 14, 2, 10));
@@ -152,8 +153,7 @@ public final class Rail extends JPanel {
 
 	/** A small muted label over a group of the sidebar's items. */
 	private static JLabel groupLabel(String text) {
-		JLabel l = new JLabel(text);
-		Styles.style(l, "font: bold -2; foreground: $Tau.muted");
+		JLabel l = Styles.classes(Labels.text(text), Styles.OVERLINE);
 		l.setBorder(BorderFactory.createEmptyBorder(10, 16, 4, 8));
 		l.setAlignmentX(LEFT_ALIGNMENT);
 		return l;
@@ -398,8 +398,7 @@ public final class Rail extends JPanel {
 						g2.setColor(Theme.sidebarSelected());
 						g2.fill(FlatUIUtils.createComponentRectangle(inset, 0, w, h, UIScale.scale(16f)));
 					}
-					g2.setColor(Theme.sidebarBar());
-					g2.fillRect(inset, UIScale.scale(6), UIScale.scale(3), h - UIScale.scale(12));
+					Borders.paintSelection(g2, inset, h);
 				} else if (getModel().isRollover() || (hasFocus() && keyboardFocus)) {
 					g2.setColor(Theme.warmSurface());
 					g2.fill(FlatUIUtils.createComponentRectangle(inset, 0, w, h, UIScale.scale(16f)));

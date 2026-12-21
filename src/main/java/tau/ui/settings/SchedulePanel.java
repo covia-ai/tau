@@ -623,10 +623,9 @@ public final class SchedulePanel extends SettingsPage {
 		if (e.lastJob() != null) detail(d, "Last job", e.lastJob(), true);
 		if (e.lastSession() != null) {
 			d.add(Labels.small("Conversation"), "aligny top");
-			JButton open = new JButton("Open " + tau.ui.orbit.Orbit.agentName(e.lastAgent()) + "'s conversation",
-				Lucide.icon("message-square", 14, Theme::muted));
+			JButton open = Buttons.withIcon(Buttons.action("Open " + tau.ui.orbit.Orbit.agentName(e.lastAgent()) + "'s conversation"),
+				"message-square", () -> host.openConversation(e.lastAgent(), e.lastSession()));
 			open.setToolTipText("What the last run did, step by step, as the chat shows it");
-			open.addActionListener(a -> host.openConversation(e.lastAgent(), e.lastSession()));
 			d.add(open, "growx 0");
 		}
 		if (e.lastError() != null) {

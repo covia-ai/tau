@@ -206,7 +206,7 @@ public final class PlanPanel extends JPanel {
 		JProgressBar month = new JProgressBar(0, 100);
 		month.setValue(s.monthPercent());
 		month.putClientProperty(FlatClientProperties.PROGRESS_BAR_LARGE_HEIGHT, true);
-		if (s.monthPercent() >= 80) Styles.style(month, "foreground: $Tau.warning");
+		if (s.monthPercent() >= 80) Styles.add(month, Styles.WARNING);
 		month.getAccessibleContext().setAccessibleName(s.monthPercent() + "% of this month's included usage");
 		form.add(month, "growx");
 		form.add(Labels.text(s.monthPercent() + "% of this month's included usage"
@@ -237,7 +237,7 @@ public final class PlanPanel extends JPanel {
 		JButton billing = s.state() == PlanStatus.State.PAST_DUE ? Buttons.primary("Update card")
 			: Buttons.secondary("Manage billing");
 		billing.addActionListener(e -> openBilling());
-		JButton unlink = Buttons.plain("Unlink this computer");
+		JButton unlink = Buttons.danger("Unlink this computer");
 		unlink.addActionListener(e -> {
 			int ok = JOptionPane.showConfirmDialog(this,
 				"Included models stop working on this computer. Your plan and billing are not changed.",

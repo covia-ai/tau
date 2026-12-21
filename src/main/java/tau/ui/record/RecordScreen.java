@@ -100,7 +100,7 @@ public final class RecordScreen extends JPanel {
 	private final LeftModel leftModel = new LeftModel();
 	private final JTable table = new JTable(model);
 	/** Shows only the steps that sent something off this computer. */
-	private final javax.swing.JToggleButton left = new javax.swing.JToggleButton(LEFT_FILTER);
+	private final javax.swing.JToggleButton left = Buttons.filter(LEFT_FILTER, false);
 	private final JLabel about = Labels.small(ABOUT);
 	/** Every step read that left, before the chosen hour narrows them. */
 	private List<tau.Departures.Step> allLeft = List.of();
@@ -201,8 +201,6 @@ public final class RecordScreen extends JPanel {
 		byHourRow.setOpaque(false);
 		byHourRow.setBorder(BorderFactory.createEmptyBorder(0, 16, 4, 20));
 		byHourRow.add(byHour);
-		left.putClientProperty("JButton.buttonType", "toolBarButton");
-		Styles.classes(left, Styles.SMALL);
 		left.setIcon(tau.ui.components.Lucide.icon("globe", 14, Theme::muted));
 		left.setIconTextGap(6);
 		left.setToolTipText("Show only the steps that sent something off this computer: model calls, web and API calls, "

@@ -63,7 +63,7 @@ public final class MoltbookPanel extends SettingsPage {
 	private final JButton connect = Buttons.secondary("Connect with key");
 	private final JButton claim = Buttons.secondary("Open claim page");
 	private final JButton refresh = Buttons.secondary("Refresh");
-	private final JButton forget = Buttons.small("Forget");
+	private final JButton forget = Buttons.danger("Forget");
 	private Moltbook.Account account;
 	private boolean busy;
 
@@ -112,7 +112,7 @@ public final class MoltbookPanel extends SettingsPage {
 		actions.add(Box.createHorizontalStrut(8));
 		actions.add(forget);
 		actions.add(Box.createHorizontalStrut(12));
-		PressButton dashboard = Buttons.link("Owner dashboard", Moltbook.OWNER_LOGIN);
+		PressButton dashboard = Buttons.web("Owner dashboard", Moltbook.OWNER_LOGIN);
 		dashboard.setToolTipText("Moltbook's owner dashboard: the account's activity, and rotating its key");
 		actions.add(dashboard);
 

@@ -93,7 +93,7 @@ public final class InboxPanel extends JPanel {
 		JPanel foot = new JPanel(new BorderLayout());
 		foot.setOpaque(false);
 		foot.add(StatusBadge.waiting(), BorderLayout.WEST);
-		foot.add(Buttons.link("Answer in Inbox", () -> open.accept(r)), BorderLayout.EAST);
+		foot.add(Buttons.action("Answer in Inbox", () -> open.accept(r)), BorderLayout.EAST);
 		card.add(foot, BorderLayout.SOUTH);
 		card.setMaximumSize(new Dimension(Integer.MAX_VALUE, card.getPreferredSize().height));
 		return card;

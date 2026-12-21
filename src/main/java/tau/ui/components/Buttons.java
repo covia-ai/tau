@@ -1,27 +1,28 @@
 package tau.ui.components;
 
 import java.awt.Cursor;
+import java.awt.Dimension;
 import java.util.function.Supplier;
 
 import javax.swing.AbstractButton;
 import javax.swing.Icon;
 import javax.swing.JButton;
+import javax.swing.JToggleButton;
 
 import com.formdev.flatlaf.FlatClientProperties;
+import com.formdev.flatlaf.util.UIScale;
 
 /**
- * The app's action buttons, by role. Their looks are FlatLaf style classes
- * ({@code Button.primary}, {@code Button.tinted}, {@code Button.secondary},
- * {@code Button.link} in {@code tau/ui/FlatLaf.properties}) and FlatLaf
- * button types, so the theme paints every state. Navigation and list rows are not buttons in this
- * sense — they are {@link PressButton}s.
+ * The app's buttons by role. FlatLaf paints each state from the active theme.
+ * A JButton takes keyboard focus and fires on release. A PressButton acts on
+ * press and leaves focus in place, like navigation rows.
  */
 public final class Buttons {
 
 	private Buttons() {
 	}
 
-	/** The one call to action on a screen — white on the accent's dark shade: Save, Continue, Send. */
+	/** The one call to action on a screen: Save, Continue, Send. */
 	public static JButton primary(String text) {
 		return hand(Styles.classes(new Labelled(text), Styles.PRIMARY));
 	}
@@ -57,17 +58,36 @@ public final class Buttons {
 		return b;
 	}
 
-	/** A small ordinary button that sits beside a value: Copy, Remove. */
+	/** A small ordinary button that sits beside a value: Copy, Test. */
 	public static JButton small(String text) {
 		return hand(Styles.classes(new Labelled(text), Styles.SMALL));
 	}
 
+	/** A compact toolbar control, with its text and icon supplied by the host. */
+	public static JButton toolbar() {
+		return Styles.classes(toolbar(new Labelled(null)), Styles.SMALL);
+	}
+
+	/** A filter on the current view. Use a ButtonGroup for mutually exclusive choices. */
+	public static JToggleButton filter(String text, boolean selected) {
+		return toolbar(new JToggleButton(text, selected) {
+			@Override
+			public Dimension getPreferredSize() {
+				return labelSize(this, super.getPreferredSize());
+			}
+		});
+	}
+
+	static <B extends AbstractButton> B toolbar(B button) {
+		button.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
+		return hand(button);
+	}
+
 	/** An icon-only button with no chrome until hovered; the tooltip names it. */
 	public static JButton icon(Icon icon, String tooltip) {
-		JButton b = new JButton(icon);
-		b.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
+		JButton b = toolbar(new JButton(icon));
 		b.setToolTipText(tooltip);
-		return hand(b);
+		return b;
 	}
 
 	/**
@@ -103,31 +123,42 @@ public final class Buttons {
 	/** Marks a control that draws an outline, so {@link #flush} leaves its edge on the text's line. */
 	private static final String OUTLINED = "tau.outlined";
 
+	private static <B extends AbstractButton> B outlined(B button, String role) {
+		button.putClientProperty(FlatClientProperties.BUTTON_TYPE, null);
+		button.putClientProperty(OUTLINED, Boolean.TRUE);
+		return Styles.classes(button, role);
+	}
+
+	/** A small outlined action that takes keyboard focus and fires on release. */
+	public static JButton action(String text) {
+		return outlined(hand(new Labelled(text)), Styles.ACTION);
+	}
+
+	/** A removal or other destructive action that fires on release. */
+	public static JButton danger(String text) {
+		return outlined(hand(new Labelled(text)), Styles.ACTION_DANGER);
+	}
+
+	/** A labelled action with a leading icon that fades with the text when unavailable. */
+	public static JButton withIcon(JButton button, String icon, Runnable run) {
+		button.setIcon(Lucide.icon(icon, 14, Theme::muted));
+		button.setDisabledIcon(Lucide.icon(icon, 14, () -> Theme.fade(Theme.muted(), 0.4f)));
+		button.addActionListener(e -> run.run());
+		return button;
+	}
+
 	/**
 	 * An action inside the app: a small outlined button that acts on the
 	 * press, like the app's other navigation (Change permissions, Open
 	 * Connections, Replace token…, Show in Jobs).
 	 */
 	public static PressButton action(String text, Runnable action) {
-		PressButton b = new PressButton(text);
-		// A real button, outline and all: the tool-bar look PressButton starts with paints none.
-		b.putClientProperty(com.formdev.flatlaf.FlatClientProperties.BUTTON_TYPE, null);
-		Styles.classes(b, Styles.ACTION);
-		b.putClientProperty(OUTLINED, Boolean.TRUE);
-		b.onPress(action);
-		return b;
+		return outlined(new PressButton(text), Styles.ACTION).onPress(action);
 	}
 
 	/** As {@link #action}, for one that removes or ends something (Remove…, Sign out…): red text on the outline. */
 	public static PressButton danger(String text, Runnable action) {
-		PressButton b = action(text, action);
-		Styles.classes(b, Styles.ACTION_DANGER);
-		return b;
-	}
-
-	/** An app action; the same as {@link #action}. Web pages and docs take {@link #web}. */
-	public static PressButton link(String text, Runnable action) {
-		return action(text, action);
+		return outlined(new PressButton(text), Styles.ACTION_DANGER).onPress(action);
 	}
 
 	/**
@@ -165,7 +196,7 @@ public final class Buttons {
 	}
 
 	/** A link that opens {@code url} in the browser. */
-	public static PressButton link(String text, String url) {
+	public static PressButton web(String text, String url) {
 		return web(text, () -> Links.open(url));
 	}
 
@@ -181,22 +212,9 @@ public final class Buttons {
 		return b;
 	}
 
-	/**
-	 * An {@link #action} set in a column of text, as a card's actions are: a
-	 * few pixels to spare on the right, since a scaled font can measure wider
-	 * than it was laid out and the label would be cut to "Replace toke…".
-	 */
-	public static PressButton inlineLink(String text, Runnable action) {
-		PressButton b = action(text, action);
-		Styles.style(b, "toolbar.margin: 4,0,4,5");
-		return b;
-	}
-
-	/** As {@link #inlineLink}, quiet: for a disclosure such as Show more. */
+	/** A disclosure in a column of text, such as Show more. */
 	public static PressButton inlineQuiet(String text, Runnable action) {
-		PressButton b = quiet(text, action);
-		Styles.style(b, "toolbar.margin: 4,0,4,5");
-		return b;
+		return Styles.add(quiet(text, action), Styles.INLINE_QUIET);
 	}
 
 	/**
@@ -215,14 +233,13 @@ public final class Buttons {
 	}
 
 	/**
-	 * A row of {@link #inlineLink}s, as a card's actions sit: each a few
-	 * pixels wider than it measures, eight apart. Add it with {@link #flush}
-	 * of its first, so it lines up with the text above.
+	 * A row of actions or links, each following its label and the current theme.
+	 * Add it with {@link #flush} of its first, so it lines up with the text above.
 	 */
 	public static javax.swing.JPanel linkRow(java.util.List<? extends javax.swing.JComponent> links) {
 		javax.swing.JPanel row = new javax.swing.JPanel(new net.miginfocom.swing.MigLayout("insets 0, gapx 8", "", ""));
 		row.setOpaque(false);
-		for (javax.swing.JComponent a : links) row.add(a, "w " + (a.getPreferredSize().width + 4) + "!");
+		for (javax.swing.JComponent a : links) row.add(a, "w pref!");
 		return row;
 	}
 
@@ -232,10 +249,15 @@ public final class Buttons {
 	}
 
 	/**
-	 * A button with a label that asks for two pixels more than it needs:
-	 * layouts can round a width down by a pixel at fractional UI scales, and a
-	 * label one pixel short is cut to "Cre…".
+	 * Allow for the difference between measured and painted text at fractional
+	 * scales. Even a single missing pixel turns a short label into an ellipsis.
+	 * Leave icon-only controls and deliberate sizes alone.
 	 */
+	static Dimension labelSize(AbstractButton button, Dimension size) {
+		if (button.isPreferredSizeSet() || button.getText() == null || button.getText().isEmpty()) return size;
+		return new Dimension(size.width + UIScale.scale(4), size.height);
+	}
+
 	@SuppressWarnings("serial")
 	static final class Labelled extends JButton {
 		Labelled(String text) {
@@ -243,10 +265,8 @@ public final class Buttons {
 		}
 
 		@Override
-		public java.awt.Dimension getPreferredSize() {
-			java.awt.Dimension d = super.getPreferredSize();
-			if (isPreferredSizeSet() || getText() == null || getText().isEmpty()) return d;
-			return new java.awt.Dimension(d.width + 2, d.height);
+		public Dimension getPreferredSize() {
+			return labelSize(this, super.getPreferredSize());
 		}
 	}
 }

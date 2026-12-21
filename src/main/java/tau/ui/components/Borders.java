@@ -2,12 +2,15 @@ package tau.ui.components;
 
 import java.awt.Component;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.Insets;
 
 import javax.swing.BorderFactory;
+import javax.swing.UIManager;
 import javax.swing.border.AbstractBorder;
 import javax.swing.border.Border;
 
+import com.formdev.flatlaf.ui.FlatUIUtils;
 import com.formdev.flatlaf.util.UIScale;
 
 /**
@@ -17,6 +20,21 @@ import com.formdev.flatlaf.util.UIScale;
 public final class Borders {
 
 	private Borders() {
+	}
+
+	/** The leading edge of the selected row in the sidebar, Settings and chat lists. */
+	public static void paintSelection(Graphics g, int x, int height) {
+		Graphics2D copy = (Graphics2D) g.create();
+		try {
+			FlatUIUtils.setRenderingHints(copy);
+			int width = UIManager.getInt("Tau.sidebar.selectedBar.width");
+			int w = UIScale.scale(width > 0 ? width : 3);
+			int inset = UIScale.scale(6);
+			copy.setColor(Theme.sidebarBar());
+			copy.fillRoundRect(x, inset, w, height - 2 * inset, w, w);
+		} finally {
+			copy.dispose();
+		}
 	}
 
 	/** A hairline in the theme's separator colour on the chosen sides, scaled with the UI. */

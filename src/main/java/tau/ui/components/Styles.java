@@ -26,6 +26,7 @@ public final class Styles {
 	public static final String LARGE = "large";
 	public static final String MONOSPACED = "monospaced";
 	public static final String STRONG = "strong";
+	public static final String SMALL_STRONG = "smallStrong";
 	public static final String LEAD = "lead";
 	public static final String SECTION = "section";
 	public static final String TITLE = "title";
@@ -38,6 +39,8 @@ public final class Styles {
 	public static final String SECONDARY = "secondary";
 	public static final String TINTED = "tinted";
 	public static final String LINK = "link";
+	public static final String INLINE_QUIET = "inlineQuiet";
+	public static final String LIST_ROW = "listRow";
 	/** A small outlined button for an action inside the app ({@link Buttons#action}). */
 	public static final String ACTION = "action";
 	/** With {@link #ACTION}: one that removes or ends something. */

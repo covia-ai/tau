@@ -10,11 +10,9 @@ import tau.ui.binding.Watcher;
 import tau.ui.components.Buttons;
 import tau.ui.components.EmptyState;
 import tau.ui.components.Labels;
-import tau.ui.components.Lucide;
 import tau.ui.components.SelectableText;
 import tau.ui.components.StatusLabel;
 import tau.ui.components.Styles;
-import tau.ui.components.Theme;
 import tau.ui.components.Times;
 import tau.ui.components.Tone;
 import convex.core.data.ACell;
@@ -119,11 +117,14 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		StatusLabel status = new StatusLabel(JobLooks.status(job), JobLooks.icon(job), JobLooks.tone(job));
 		standing.add(status);
 		standing.add(running);
-		if (job.canPause()) standing.add(action("Pause", "circle-pause", () -> actions.control(job, JobsScreen.Control.PAUSE)));
-		if (job.canResume()) standing.add(action("Resume", "play", () -> actions.control(job, JobsScreen.Control.RESUME)));
-		if (job.canMessage()) standing.add(action("Send a message…", "message-square-text",
+		if (job.canPause()) standing.add(Buttons.withIcon(Buttons.action("Pause"), "circle-pause",
+			() -> actions.control(job, JobsScreen.Control.PAUSE)));
+		if (job.canResume()) standing.add(Buttons.withIcon(Buttons.action("Resume"), "play",
+			() -> actions.control(job, JobsScreen.Control.RESUME)));
+		if (job.canMessage()) standing.add(Buttons.withIcon(Buttons.action("Send a message…"), "message-square-text",
 			() -> actions.control(job, JobsScreen.Control.MESSAGE)));
-		if (job.canCancel()) standing.add(action("Cancel…", "circle-x", () -> actions.control(job, JobsScreen.Control.CANCEL)));
+		if (job.canCancel()) standing.add(Buttons.withIcon(Buttons.danger("Cancel…"), "circle-x",
+			() -> actions.control(job, JobsScreen.Control.CANCEL)));
 		add(standing, "span, gapbottom 8");
 
 		field("Operation", operationShown(job), operationCopied(job), false);
@@ -144,20 +145,20 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		if (job.agent() != null) field("Agent", agentShown(job), job.agent(), false);
 		if (job.session() != null && job.agent() != null) {
 			add(Labels.small("Conversation"), "aligny top");
-			JButton open = new JButton("Open " + agentShown(job) + "'s conversation", Lucide.icon("message-square", 14, Theme::muted));
+			JButton open = Buttons.withIcon(Buttons.action("Open " + agentShown(job) + "'s conversation"),
+				"message-square", () -> actions.openConversation(job));
 			open.setToolTipText("What the agent did in it, step by step, as the chat shows it");
-			open.addActionListener(e -> actions.openConversation(job));
 			add(open, "growx 0");
 		}
 		if (tau.rooms.Rooms.isWaitOn(job.record(), null)) {
 			// A wait on a room: the room it follows, one step away.
 			String room = String.valueOf(convex.core.lang.RT.getIn(job.record().get(Fields.INPUT), "room"));
 			add(Labels.small("Room"), "aligny top");
-			add(Buttons.link("Open room " + room, () -> actions.openRoom(room)), "growx 0");
+			add(Buttons.action("Open room " + room, () -> actions.openRoom(room)), "growx 0");
 		}
 		if (job.parent() != null) {
 			add(Labels.small("Ran inside"), "aligny top");
-			add(Buttons.link("Job " + job.parent(), () -> actions.openJob(job.parent())), "growx 0");
+			add(Buttons.action("Job " + job.parent(), () -> actions.openJob(job.parent())), "growx 0");
 		}
 		if (job.tokens() > 0) field("Tokens", String.format("%,d", job.tokens()), false);
 		field("Job ID", job.id(), true);
@@ -176,12 +177,6 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		if (job == null) return;
 		running.setText(job.ended() || job.created() <= 0 ? (job.created() > 0 ? "Took " + Times.elapsed(job.elapsed(now)) : " ")
 			: "Running for " + Times.elapsed(job.elapsed(now)));
-	}
-
-	private static JButton action(String text, String icon, Runnable run) {
-		JButton b = Buttons.plain(text, Lucide.icon(icon, 14, Theme::muted));
-		b.addActionListener(e -> run.run());
-		return b;
 	}
 
 	/** The Operation field as shown: the name as the screen words it, then the operation itself. */

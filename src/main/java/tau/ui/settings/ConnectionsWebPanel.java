@@ -200,7 +200,7 @@ public final class ConnectionsWebPanel extends SettingsPage {
 		text.add(Labels.heading(site));
 		text.add(SelectableText.description(covers(site)).small().muted(), "growx, wmin 0, w 10::");
 		row.add(text, "growx, wmin 0");
-		JButton remove = Buttons.plain("Remove");
+		JButton remove = Buttons.danger("Remove");
 		remove.getAccessibleContext().setAccessibleName("Remove " + site);
 		remove.addActionListener(e -> openRemove(site));
 		removes.put(site, remove);
@@ -223,7 +223,7 @@ public final class ConnectionsWebPanel extends SettingsPage {
 		text.add(Labels.heading(searchHeading(provider)));
 		text.add(SelectableText.description(searchLine(provider)).small().muted(), "growx, wmin 0, w 10::");
 		card.add(text, "growx, wmin 0");
-		JButton open = Buttons.plain(provider == null ? "Add a key on Platforms" : "Open on Platforms");
+		JButton open = Buttons.action(provider == null ? "Add a key on Platforms" : "Open on Platforms");
 		open.getAccessibleContext().setAccessibleName(provider == null ? "Add a search key on Platforms"
 			: "Open " + provider + " on Platforms");
 		String to = provider;
@@ -253,7 +253,7 @@ public final class ConnectionsWebPanel extends SettingsPage {
 		text.add(Labels.heading(chatTitle(c)));
 		text.add(SelectableText.description(chatLine(c)).small().muted(), "growx, wmin 0, w 10::");
 		head.add(text, "growx, wmin 0");
-		JButton forget = Buttons.plain("Forget");
+		JButton forget = Buttons.danger("Forget");
 		forget.getAccessibleContext().setAccessibleName("Forget the sites allowed in " + chatTitle(c));
 		forget.setToolTipText("This chat asks again before opening these sites");
 		forget.addActionListener(e -> forgetNow(c.chat()));

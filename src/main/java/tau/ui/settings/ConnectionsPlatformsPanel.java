@@ -428,7 +428,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		if (s.last() != null && s.last().link() != null) {
 			actions.add(Buttons.web("Create a new token", () -> host.openLink(s.last().link())));
 		}
-		actions.add(Buttons.inlineLink("Replace token…", () -> openConnect(p)));
+		actions.add(Buttons.action("Replace token…", () -> openConnect(p)));
 		actions.add(Buttons.danger("Remove…", () -> openRemove(p)));
 		JPanel links = Buttons.linkRow(actions);
 		// The prompts wrap, so a narrow window never pushes the card's text
@@ -454,7 +454,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 				return b;
 			}
 			case TAB: {
-				JButton b = Buttons.plain("Open " + p.name() + " settings");
+				JButton b = Buttons.action("Open " + p.name() + " settings");
 				b.addActionListener(e -> host.openTab(p.tab()));
 				return b;
 			}

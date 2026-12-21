@@ -9,6 +9,7 @@ import javax.swing.JPanel;
 import net.miginfocom.swing.MigLayout;
 import tau.ui.components.Borders;
 import tau.ui.components.Breadcrumbs;
+import tau.ui.components.Buttons;
 import tau.ui.components.HistoryButton;
 import tau.ui.components.Lucide;
 import tau.ui.components.Styles;
@@ -52,10 +53,10 @@ public final class TopBar extends JPanel {
 		}
 	}
 
-	private final JButton acting = chip();
-	private final JButton computer = chip();
-	private final JButton waiting = chip();
-	private final JButton search = chip();
+	private final JButton acting = Buttons.toolbar();
+	private final JButton computer = Buttons.toolbar();
+	private final JButton waiting = Buttons.toolbar();
+	private final JButton search = Buttons.toolbar();
 	private Venue venue = Venue.STARTING;
 	private String address;
 	private boolean operator;
@@ -63,7 +64,8 @@ public final class TopBar extends JPanel {
 	private String searchKey = "";
 
 	public TopBar(Host host) {
-		super(new MigLayout("insets 4 10 4 10, gapx 6, aligny center, hidemode 3", "", ""));
+		// A long path gives up space before the controls at the right lose any of their labels.
+		super(new MigLayout("insets 4 10 4 10, gapx 6, aligny center, hidemode 3", "[shrinkprio 200][]", ""));
 		setBorder(Borders.hairline(false, false, true, false));
 		setOpaque(true);
 		acting.addActionListener(e -> host.showIdentityMenu(acting));
@@ -85,14 +87,6 @@ public final class TopBar extends JPanel {
 		setActing(null, false);
 		setVenue(Venue.STARTING, null);
 		setWaiting(0);
-	}
-
-	private static JButton chip() {
-		JButton b = new JButton();
-		b.putClientProperty("JButton.buttonType", "toolBarButton");
-		b.setFocusable(true);
-		Styles.classes(b, Styles.SMALL);
-		return b;
 	}
 
 	@Override

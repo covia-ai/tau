@@ -117,7 +117,7 @@ public final class SecretsPanel extends SettingsPage {
 		EyeButton eye = new EyeButton("Show the value (asks for your passphrase)", "Hide the value", 16);
 		JButton copy = Buttons.icon(Lucide.icon("copy", 16, Theme::muted),
 			"Copy the value (asks for your passphrase while it is hidden)");
-		JButton forget = Buttons.small("Forget");
+		JButton forget = Buttons.danger("Forget");
 		forget.setToolTipText("Remove this secret from the store");
 		final String[] revealed = { null };
 

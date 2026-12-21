@@ -19,7 +19,6 @@ import tau.ui.components.IconTile;
 import tau.ui.components.Panels;
 import tau.ui.components.PressButton;
 import tau.ui.components.Scrolls;
-import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 import tau.ui.nav.NavPage;
 import tau.ui.nav.NavPoint;
@@ -128,10 +127,7 @@ public final class SettingsScreen extends JPanel implements NavPage {
 		content.add(vault, Tab.VAULT.name());
 		content.add(access, Tab.ACCESS.name());
 
-		// The section nav: one PressButton per section, the same control as the
-		// bottom tabs — hover, pressed and selected looks from the theme, acting
-		// on the press — its icon in the accent with the label when selected,
-		// muted otherwise. The column is as wide as its widest section.
+		// One list row per section. The column is as wide as its widest section.
 		JPanel column = Panels.column();
 		column.setBorder(new FlatEmptyBorder(8, 6, 8, 6));
 		// Search: by a section's name or what is on it ("lock", "passphrase", "token"); Enter opens the first match.
@@ -281,10 +277,7 @@ public final class SettingsScreen extends JPanel implements NavPage {
 		}
 		selected = t;
 		for (Map.Entry<Tab, PressButton> e : nav.entrySet()) {
-			boolean on = e.getKey() == t;
-			e.getValue().setSelected(on);
-			// Navy text on the warm surface, with the bar, as in the sidebar; no accent fill.
-			Styles.classes(e.getValue());
+			e.getValue().setSelected(e.getKey() == t);
 		}
 		cards.show(content, t.name());
 		Navigator.moved(this);

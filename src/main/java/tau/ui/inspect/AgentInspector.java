@@ -166,7 +166,7 @@ public final class AgentInspector {
 			: "Created from the agents pane; it keeps the model and instructions it was given.");
 		title.add(kind);
 		if (stop != null && "RUNNING".equals(a.status())) {
-			JButton button = Buttons.small("Stop");
+			JButton button = Buttons.danger("Stop");
 			button.setToolTipText("End what " + a.name() + " is doing now, even a tool call that will not return."
 				+ " It stays ready for the next message.");
 			button.addActionListener(e -> {

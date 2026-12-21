@@ -57,14 +57,33 @@ title, and the largest, display, is for onboarding only. Drawn marks keep
 their own sizes. Colour has one meaning each: green for what is good or
 done, amber (with a lock or an hourglass) for what needs the owner or isn't
 available, red for danger and failure, sky for actions, and grey for hints
-only. Controls look like what they do (`Buttons`): an action inside the app
-(Change permissions, Open Connections, Show in Jobs) is a small outlined
-button; one that removes or ends something (Remove…, Sign out…) has red text
-on its outline; only a link that leaves the app for a web page or a doc is
-underlined; showing more of what is on screen (Show more) is quiet text in
-the accent; and the breadcrumbs are one path with every name drawn alike, so
-going further in only adds to its end. Pop-up text wraps no wider than 440
-(`Dialogs`) and is narrowed a little when its last line would hold one word.
+only. Pop-up text wraps no wider than 440 (`Dialogs`) and is narrowed a
+little when its last line would hold one word.
+
+## Controls and navigation
+
+Choose a button by what it does. The shared controls in `ui/components`
+take their looks from `Styles` and `FlatLaf.properties`, so the same choice
+follows the theme wherever it appears.
+
+| What the owner does | How it looks |
+|---|---|
+| Follows the main action, such as Save or Continue | One filled primary button, with secondary choices beside it |
+| Starts a chat or adds an item at the head of a list | A tinted button with an icon |
+| Opens another page or acts on an item, such as Show in Jobs | A small outlined action |
+| Removes or ends something, such as Revoke or Sign out | The same outline with a red edge and red text |
+| Follows a link to a web page or document | Underlined text in the accent |
+| Reveals more in place, such as Show more | Quiet accent text without an underline |
+| Filters the current view | A toolbar toggle with a tint while selected |
+
+Ordinary actions in `Buttons` take keyboard focus and fire on release. A
+`PressButton` responds on press while leaving focus where it is. Both use
+the same outline for the same action. The sidebar, Settings sections and
+chat lists mark the selected row with the same accent bar.
+
+The [breadcrumbs](NAVIGATION.md) draw every name alike, so going further in
+only adds to the end of the path. A tab changes the page. A filter changes
+what the page shows and leaves Back and the path alone.
 
 ## Identity and first use
 

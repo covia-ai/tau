@@ -905,7 +905,7 @@ public final class AccessPanel extends SettingsPage {
 		if (tokens.isEmpty()) {
 			tokenList.add(Labels.small("No tools connected yet. Connect one to use your Home from Claude Code "
 				+ "or any tool that supports MCP."), "span 6, split 2, wmin 0");
-			tokenList.add(Buttons.link("Connect a tool…", this::openConnect), "growx 0, wmin pref");
+			tokenList.add(Buttons.action("Connect a tool…", this::openConnect), "growx 0, wmin pref");
 		} else {
 			for (Row row : tokens) addRow(row);
 		}
@@ -946,7 +946,7 @@ public final class AccessPanel extends SettingsPage {
 		JButton renew = Buttons.small("New key");
 		renew.putClientProperty("token", row.name());
 		renew.setToolTipText("A new key for this token, " + lasts + ". The old key, and work it started, stop at once, so the tool needs the new one.");
-		JButton revoke = Buttons.small("Revoke");
+		JButton revoke = Buttons.danger("Revoke");
 		revoke.setToolTipText("Stop this token working, on work it already started too");
 		final String[] shown = { null };
 
@@ -1004,7 +1004,7 @@ public final class AccessPanel extends SettingsPage {
 		if (host.reachesRooms(row.name())) {
 			tokenList.add(details, "span 6, split 2, gaptop 0, gapbottom 8, wmin 0");
 			// The link keeps its whole width; the line beside it gives way.
-			tokenList.add(Buttons.link("Open Rooms", host::openRooms), "gapbottom 8, growx 0, wmin pref");
+			tokenList.add(Buttons.action("Open Rooms", host::openRooms), "gapbottom 8, growx 0, wmin pref");
 		} else {
 			tokenList.add(details, "span 6, gaptop 0, gapbottom 8, wmin 0");
 		}

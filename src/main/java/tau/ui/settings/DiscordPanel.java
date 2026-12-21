@@ -39,7 +39,7 @@ public final class DiscordPanel extends SettingsPage {
 	private final SelectableText status = new SelectableText("—");
 	private final JPasswordField tokenField = Fields.secret(new JPasswordField(24));
 	private final JTextField allowField = new JTextField(24);
-	private final JButton remove = Buttons.small("Disconnect bot");
+	private final JButton remove = Buttons.danger("Disconnect bot");
 	private List<String> baselineAllow = List.of();
 	private boolean hasBot;
 	private boolean busy;

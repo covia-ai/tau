@@ -3,8 +3,6 @@ package tau.ui.components;
 import javax.swing.JButton;
 import javax.swing.KeyStroke;
 
-import com.formdev.flatlaf.FlatClientProperties;
-
 import tau.ui.nav.Navigator;
 import tau.ui.shell.Keys;
 
@@ -24,7 +22,7 @@ public final class HistoryButton extends JButton {
 	private HistoryButton(boolean back) {
 		super(Lucide.icon(back ? "arrow-left" : "arrow-right", 16, Theme::muted));
 		this.back = back;
-		putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
+		Buttons.toolbar(this);
 		addActionListener(e -> {
 			if (nav == null) return;
 			if (back) nav.back();

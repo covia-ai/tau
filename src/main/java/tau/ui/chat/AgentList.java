@@ -16,6 +16,8 @@ import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.SwingConstants;
 
+import com.formdev.flatlaf.FlatClientProperties;
+
 import tau.model.AgentRef;
 import tau.ui.components.Borders;
 import tau.ui.components.Buttons;
@@ -116,13 +118,13 @@ public final class AgentList extends JPanel {
 			// Beside the heading it is a quiet icon: + Chat is the column's main action,
 			// and Add an agent also lives on the Agents page.
 			add.setText(null);
-			add.putClientProperty("JButton.buttonType", "toolBarButton");
+			add.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
 			add.getAccessibleContext().setAccessibleName("New agent");
 			top.add(add, BorderLayout.EAST);
 			setBorder(Borders.hairline(false, false, true, false));
 		} else {
 			add.setText("Agent");
-			add.putClientProperty("JButton.buttonType", null);
+			add.putClientProperty(FlatClientProperties.BUTTON_TYPE, null);
 			bottom.add(add, BorderLayout.CENTER);
 			add(bottom, BorderLayout.SOUTH);
 			setBorder(Borders.hairlineRight());
