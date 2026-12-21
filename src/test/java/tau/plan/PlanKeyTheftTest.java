@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -393,6 +394,33 @@ class PlanKeyTheftTest {
 			assertEquals(1, h.service.rotations.get());
 			h.clock.forward(Duration.ofMinutes(2));
 			assertTrue(h.state.renewExpired(), "a later refusal renews again");
+		}
+	}
+
+	@Test
+	void callsRefusedAtTheSameMomentRenewTheKeyOnce() throws Exception {
+		try (Home h = new Home()) {
+			h.clock.forward(Duration.ofDays(2));
+			CountDownLatch asking = new CountDownLatch(1);
+			CountDownLatch answer = new CountDownLatch(1);
+			h.service.beforeRotate = () -> {
+				asking.countDown();
+				try {
+					answer.await();
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			};
+			CompletableFuture<Boolean> first = CompletableFuture.supplyAsync(h.state::renewExpired);
+			asking.await();
+			// The second refusal arrives while the first renewal waits for its key.
+			Thread second = new Thread(h.state::renewExpired);
+			second.start();
+			while (second.getState() != Thread.State.BLOCKED && second.isAlive()) Thread.onSpinWait();
+			answer.countDown();
+			assertTrue(first.get(10, TimeUnit.SECONDS));
+			second.join();
+			assertEquals(1, h.service.rotations.get(), "the second finds the key the first has just renewed");
 		}
 	}
 

@@ -465,17 +465,20 @@ public final class PlanState {
 	 * True when a new key was kept.
 	 */
 	public boolean renewExpired() {
-		if (!enabled() || phase != Phase.LINKED) return false;
-		String at = cache.get(CACHE_ROTATED);
-		try {
-			if (at != null && !at.isBlank() && clock.instant().isBefore(Instant.parse(at).plus(RETRY_SOON))) return false;
-		} catch (RuntimeException e) {
-			// an unreadable mark: renew
-		}
-		try {
-			return rotateKey(true);
-		} catch (PlanClient.Failure | RuntimeException e) {
-			return false;
+		// Under the rotation's lock, so a refusal that arrives while another renews finds the key it kept.
+		synchronized (rotation) {
+			if (!enabled() || phase != Phase.LINKED) return false;
+			String at = cache.get(CACHE_ROTATED);
+			try {
+				if (at != null && !at.isBlank() && clock.instant().isBefore(Instant.parse(at).plus(RETRY_SOON))) return false;
+			} catch (RuntimeException e) {
+				// an unreadable mark: renew
+			}
+			try {
+				return rotateKey(true);
+			} catch (PlanClient.Failure | RuntimeException e) {
+				return false;
+			}
 		}
 	}
 

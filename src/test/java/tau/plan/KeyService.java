@@ -51,6 +51,8 @@ final class KeyService implements AutoCloseable {
 	final AtomicInteger loseRotations = new AtomicInteger();
 	/** Run before a status answer is given, with the key that asked: for interleaving a rotation. */
 	volatile java.util.function.Consumer<String> beforeStatus;
+	/** Run once before the next rotation is made: for holding it while something else happens. */
+	volatile Runnable beforeRotate;
 	final AtomicInteger rotations = new AtomicInteger();
 	final AtomicInteger restores = new AtomicInteger();
 	final AtomicInteger requests = new AtomicInteger();
@@ -120,6 +122,11 @@ final class KeyService implements AutoCloseable {
 				if (!signedByHome(auth)) {
 					send(x, 403, error("plan_key_shared"));
 					return;
+				}
+				Runnable held = beforeRotate;
+				if (held != null) {
+					beforeRotate = null;
+					held.run();
 				}
 				String key = rotate(planKey);
 				if (key == null) {
