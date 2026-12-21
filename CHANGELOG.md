@@ -59,6 +59,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Calmer screens
 
+- The top bar stays in place when you press τ TAU to go Home. Moving the pointer back over it cannot repeat the press or make the path disappear ([NAVIGATION.md](docs/NAVIGATION.md#the-top-line)).
 - Filters on Agents, Rooms, Jobs and Record use the same selection tint. Settings and chat lists share the sidebar’s selection bar. Buttons use the same styles across screens and allow extra room for labels that could be cut short ([DESIGN.md](docs/DESIGN.md#controls-and-navigation)).
 - A single press opens a destination once, even when it selects a row. The bottom bar shares the sidebar’s place icons and leaves Home unmarked on screens without a tab. Switching layout keeps the breadcrumbs on the page in view ([NAVIGATION.md](docs/NAVIGATION.md)).
 - A calmer look: everyday text in two sizes, one meaning per colour, small outlined buttons for actions inside the app with red text for removals, and underlines only for links that leave the app (DESIGN.md).

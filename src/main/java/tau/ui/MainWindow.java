@@ -2017,8 +2017,14 @@ public final class MainWindow extends JFrame {
 		sessionsPane.revalidate();
 		nav.quietly(() -> placeMovedPages(railShell));
 		boolean first = chatCard.getComponentCount() == 0;
-		chatCard.removeAll();
-		chatCard.add(topBar, BorderLayout.NORTH);
+		// The top line belongs to the window in both layouts. Keep it attached to its navigator.
+		if (first) {
+			chatCard.add(topBar, BorderLayout.NORTH);
+		} else {
+			for (java.awt.Component part : chatCard.getComponents()) {
+				if (part != topBar) chatCard.remove(part);
+			}
+		}
 		if (railShell) {
 			JPanel content = new JPanel(new BorderLayout());
 			content.add(mainDeck, BorderLayout.CENTER);

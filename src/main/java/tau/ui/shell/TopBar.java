@@ -65,7 +65,7 @@ public final class TopBar extends JPanel {
 
 	public TopBar(Host host) {
 		// A long path gives up space before the controls at the right lose any of their labels.
-		super(new MigLayout("insets 4 10 4 10, gapx 6, aligny center, hidemode 3", "[shrinkprio 200][]", ""));
+		super(new MigLayout("insets 4 10 4 10, gapx 6, aligny center, hidemode 3", "[shrinkprio 200][]", "[32::]"));
 		setBorder(Borders.hairline(false, false, true, false));
 		setOpaque(true);
 		acting.addActionListener(e -> host.showIdentityMenu(acting));
@@ -73,7 +73,6 @@ public final class TopBar extends JPanel {
 		waiting.addActionListener(e -> host.openInbox());
 		search.addActionListener(e -> host.openPalette());
 		search.setIcon(Lucide.icon("search", 14, Theme::muted));
-		search.setText("Search");
 		Styles.classes(search, Styles.SMALL, Styles.MUTED);
 		search.getAccessibleContext().setAccessibleName("Search: open the command palette");
 		add(new Breadcrumbs(), "growx, pushx, wmin 0");
@@ -83,7 +82,7 @@ public final class TopBar extends JPanel {
 		add(computer);
 		add(search);
 		add(acting);
-		fit(Integer.MAX_VALUE);
+		setSearchKey("");
 		setActing(null, false);
 		setVenue(Venue.STARTING, null);
 		setWaiting(0);
@@ -148,7 +147,9 @@ public final class TopBar extends JPanel {
 	 * and search are icons, leaving the breadcrumbs the room.
 	 */
 	public void fit(int width) {
-		compact = width < COMPACT_BELOW;
+		boolean narrow = width < COMPACT_BELOW;
+		if (compact == narrow) return;
+		compact = narrow;
 		setVenue(venue, address);
 		setSearchKey(searchKey);
 		revalidate();

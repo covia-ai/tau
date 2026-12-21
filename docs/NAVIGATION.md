@@ -8,10 +8,11 @@ every place in the window is named.
 - **Back returns to where you just were**, not to the level above. The
   breadcrumbs lead up.
 - **One line across the top of the window** (`TopBar`), the same on every
-  screen and in both layouts. From the left it is the breadcrumbs: τ TAU, the
-  root, which is Home, then each level down to the open page's name. At the
-  right are Back and Forward, search, and who you are acting as. What only
-  one screen can do is in a bar of that screen's own (`ScreenBar`).
+  screen and in both layouts. The path starts with τ TAU, which leads Home
+  and stays in place even on Home itself. Each level adds its name to the
+  right. Back and Forward, requests waiting, this computer, search and who
+  you are acting as sit at the other end. A screen's own actions belong in
+  its own bar (`ScreenBar`).
 - **Every place has an address**, such as
   `settings/connections/mcp-servers/google`, that reads as the breadcrumbs do
   and is the same in both layouts.
@@ -19,6 +20,17 @@ every place in the window is named.
   They cannot move you.
 - **Nothing is kept.** The history is in memory, holds places and never
   what they show, and is emptied when you lock Tau or switch user.
+
+## The top line
+
+The window keeps the same header when you switch layouts. A press on the
+path opens that level straight away. Home stays under the pointer throughout
+the press and moving the pointer over it never navigates. On Home, τ TAU
+alone names the path and the controls on the right stay available.
+
+When space runs short the open page's name shortens first. A deep path can
+fold its middle behind an ellipsis. The full names return as space allows.
+On narrow windows this computer and search keep their icons.
 
 ## Addresses
 

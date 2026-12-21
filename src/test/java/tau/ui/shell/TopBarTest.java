@@ -1,12 +1,17 @@
 package tau.ui.shell;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Rectangle;
+import java.awt.event.ContainerAdapter;
+import java.awt.event.ContainerEvent;
+import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -86,6 +91,86 @@ class TopBarTest {
 		nav.go(NavPoint.of("jobs"));
 		((AbstractButton) one(Breadcrumbs.class).getComponent(0)).doClick(0);
 		assertEquals(HOME, nav.current());
+	}
+
+	@Test
+	void pressingHomeAndHoveringAgainKeepsTheRootAttachedAndHistoryUsable() {
+		NavPoint jobs = NavPoint.of("jobs");
+		nav.go(jobs);
+		layOut(1200);
+		Breadcrumbs path = one(Breadcrumbs.class);
+		AbstractButton home = (AbstractButton) path.getComponent(0);
+		List<Component> removed = new ArrayList<>();
+		path.addContainerListener(new ContainerAdapter() {
+			@Override public void componentRemoved(ContainerEvent e) { removed.add(e.getChild()); }
+		});
+		List<NavPoint> visited = new ArrayList<>();
+		nav.addListener(() -> visited.add(nav.current()));
+		mouse(home, MouseEvent.MOUSE_ENTERED);
+		assertTrue(home.getModel().isRollover());
+		mouse(home, MouseEvent.MOUSE_PRESSED);
+		assertEquals(HOME, nav.current());
+		assertFalse(removed.contains(home), "Home must stay under the pointer until release");
+		mouse(home, MouseEvent.MOUSE_RELEASED);
+		mouse(home, MouseEvent.MOUSE_EXITED);
+		mouse(home, MouseEvent.MOUSE_ENTERED);
+		layOut(1200);
+		assertEquals(List.of(HOME), visited);
+		assertSame(home, path.getComponent(0));
+		assertTrue(home.isDisplayable() && home.isVisible() && home.getWidth() > 0);
+		assertFalse(home.getModel().isPressed());
+		one(HistoryButton.class).doClick(0);
+		assertEquals(jobs, nav.current());
+		assertTrue(nav.forward());
+		assertEquals(HOME, nav.current());
+		assertFalse(removed.contains(home));
+	}
+
+	private static void mouse(Component c, int id) {
+		int modifiers = id == MouseEvent.MOUSE_PRESSED ? MouseEvent.BUTTON1_DOWN_MASK : 0;
+		boolean click = id == MouseEvent.MOUSE_PRESSED || id == MouseEvent.MOUSE_RELEASED;
+		c.dispatchEvent(new MouseEvent(c, id, System.currentTimeMillis(), modifiers, 4, 4, 4, 4, click ? 1 : 0,
+			false, click ? MouseEvent.BUTTON1 : MouseEvent.NOBUTTON));
+	}
+
+	@Test
+	void theTopLineAndItsControlsStayPutOnReturningHome() {
+		for (int width : new int[] { 720, 1200 }) {
+			bar.fit(width);
+			window.setSize(width, 600);
+			nav.go(NavPoint.of("settings", "connections", "platforms"));
+			layoutWindow();
+			Rectangle strip = bar.getBounds();
+			Rectangle root = at(one(Breadcrumbs.class).getComponent(0));
+			Rectangle back = at(one(HistoryButton.class));
+			assertTrue(strip.height > 0 && root.width > 0 && back.width > 0);
+			nav.go(HOME);
+			layoutWindow();
+			assertEquals(strip, bar.getBounds());
+			assertEquals(root, at(one(Breadcrumbs.class).getComponent(0)));
+			assertEquals(back, at(one(HistoryButton.class)));
+		}
+	}
+
+	private void layoutWindow() {
+		window.doLayout();
+		bar.doLayout();
+		one(Breadcrumbs.class).doLayout();
+	}
+
+	@Test
+	void thePathKeepsItsButtonsWhenThePageSettlesOrALevelOpensAndCloses() {
+		NavPoint jobs = NavPoint.of("jobs");
+		nav.go(jobs);
+		Breadcrumbs path = one(Breadcrumbs.class);
+		AbstractButton parent = (AbstractButton) path.getComponent(2);
+		nav.go(jobs.to("a job"));
+		assertSame(parent, path.getComponent(2));
+		Navigator.settled(path);
+		assertSame(parent, path.getComponent(2));
+		parent.doClick(0);
+		assertSame(parent, path.getComponent(2));
+		assertEquals(jobs, nav.current());
 	}
 
 	@Test
@@ -177,6 +262,9 @@ class TopBarTest {
 		assertEquals(1 + 2 * 8, crumbs.getComponentCount(), "the root, then every name with its chevron");
 		layOut(700);
 		assertTrue(crumbs.getComponentCount() < 1 + 2 * 8, "the middle goes when the window narrows");
+		List<Component> narrow = List.of(crumbs.getComponents());
+		layOut(700);
+		assertEquals(narrow, List.of(crumbs.getComponents()), "an unchanged width keeps the same buttons");
 		layOut(1600);
 		assertEquals(1 + 2 * 8, crumbs.getComponentCount(), "and comes back with the room");
 	}

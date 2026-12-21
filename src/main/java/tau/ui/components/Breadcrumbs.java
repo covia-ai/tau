@@ -27,6 +27,7 @@ public final class Breadcrumbs extends JPanel {
 
 	/** The most levels above the open page when they do not all fit: the first two, then the one it is in. */
 	private static final int ABOVE = 3;
+	private static final int PREFIX = ABOVE - 1;
 	/** What the open page's name keeps, if it is that long, before a level above it is hidden. */
 	private static final int NAME = 120;
 
@@ -35,12 +36,13 @@ public final class Breadcrumbs extends JPanel {
 	private final Link root = new Link("τ  " + APP_NAME.toUpperCase(java.util.Locale.ROOT), () -> to(NavPoint.of(NavPoint.HOME)));
 	private Navigator nav;
 	private List<Crumb> trail = List.of();
-	private boolean whole;
+	/** While the middle is folded, the width at which the whole path fits again. */
+	private int foldedBelow;
 
 	public Breadcrumbs() {
 		setLayout(layout);
 		setOpaque(false);
-		Styles.style(root, "font: bold +5; toolbar.margin: 2,6,2,6");
+		Styles.classes(root, Styles.HOME);
 		root.setToolTipText("Home");
 		root.getAccessibleContext().setAccessibleName(APP_NAME + ": Home");
 		add(root);
@@ -68,10 +70,19 @@ public final class Breadcrumbs extends JPanel {
 	}
 
 	private void follow() {
-		trail = nav.trail();
+		List<Crumb> next = nav.trail();
 		// Home is the root, which τ TAU already names.
-		if (!trail.isEmpty() && NavPoint.of(NavPoint.HOME).equals(trail.getFirst().point())) trail = trail.subList(1, trail.size());
-		arrange(true);
+		if (!next.isEmpty() && NavPoint.of(NavPoint.HOME).equals(next.getFirst().point())) next = next.subList(1, next.size());
+		if (trail.equals(next)) return;
+
+		// A press navigates before release. Removing the pressed button here clears
+		// its rollover inside that press. Keep Home and every unchanged ancestor.
+		int keep = 0;
+		int limit = Math.min(next.size(), foldedBelow == 0 ? trail.size() : PREFIX);
+		while (keep < limit && trail.get(keep).equals(next.get(keep))) keep++;
+		trail = next;
+		foldedBelow = 0;
+		replaceAfter(keep);
 		revalidate();
 		repaint();
 	}
@@ -79,8 +90,17 @@ public final class Breadcrumbs extends JPanel {
 	/** Each level is shown if there is room, so the path is settled once its width is known. */
 	@Override
 	public void doLayout() {
-		if (!whole) arrange(true);
-		if (trail.size() - 1 > ABOVE && needed() > getWidth()) arrange(false);
+		if (foldedBelow > 0 && getWidth() >= foldedBelow) {
+			foldedBelow = 0;
+			replaceAfter(PREFIX);
+		}
+		if (foldedBelow == 0 && trail.size() - 1 > ABOVE) {
+			int needed = needed();
+			if (needed > getWidth()) {
+				foldedBelow = needed;
+				replaceAfter(PREFIX);
+			}
+		}
 		super.doLayout();
 	}
 
@@ -92,22 +112,17 @@ public final class Breadcrumbs extends JPanel {
 		return width - name + Math.min(name, UIScale.scale(NAME));
 	}
 
-	/** The path, every level of it or with the middle of it behind an ellipsis. */
-	private void arrange(boolean whole) {
-		this.whole = whole;
-		removeAll();
-		add(root);
-		// Room is found column by column, and the open page's name gives way first.
-		StringBuilder columns = new StringBuilder("[]");
+	/** Keep the root and the first {@code keep} chevron and link pairs in place. */
+	private void replaceAfter(int keep) {
+		while (getComponentCount() > 1 + 2 * keep) remove(getComponentCount() - 1);
 		int last = trail.size() - 1;
-		for (int i = 0; i <= last; i++) {
+		for (int i = keep; i <= last; i++) {
 			Crumb c = trail.get(i);
-			if (whole || i < ABOVE - 1 || i >= last - 1) crumb(c.name(), c);
+			if (foldedBelow == 0 || i >= last - 1) crumb(c.name(), c);
 			else if (i == last - 2) crumb("…", c);
-			else continue;
-			columns.append((i == last) ? "[][shrinkprio 200]" : "[][]");
 		}
-		layout.setColumnConstraints(columns.toString());
+		// The open page's name gives way first, never the Home button.
+		layout.setColumnConstraints(trail.isEmpty() ? "[]" : "[]".repeat(getComponentCount() - 1) + "[shrinkprio 200]");
 	}
 
 	/**
@@ -119,7 +134,7 @@ public final class Breadcrumbs extends JPanel {
 	private void crumb(String text, Crumb c) {
 		add(Labels.icon(Lucide.icon("chevron-right", 12, Theme::muted)));
 		Link link = new Link(text, () -> to(c.point()));
-		Styles.style(link, "toolbar.margin: 4,4,4,4");
+		Styles.classes(link, Styles.BREADCRUMB);
 		link.setToolTipText(c.name());
 		add(link, "wmin 0");
 	}

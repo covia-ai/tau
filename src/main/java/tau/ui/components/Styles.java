@@ -41,6 +41,8 @@ public final class Styles {
 	public static final String LINK = "link";
 	public static final String INLINE_QUIET = "inlineQuiet";
 	public static final String LIST_ROW = "listRow";
+	public static final String HOME = "home";
+	public static final String BREADCRUMB = "breadcrumb";
 	/** A small outlined button for an action inside the app ({@link Buttons#action}). */
 	public static final String ACTION = "action";
 	/** With {@link #ACTION}: one that removes or ends something. */
