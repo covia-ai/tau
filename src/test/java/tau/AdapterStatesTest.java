@@ -33,6 +33,7 @@ import convex.core.data.Index;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.data.Vectors;
+import convex.core.data.prim.CVMBool;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import convex.core.store.MemoryStore;
@@ -70,9 +71,8 @@ class AdapterStatesTest {
 	private static final String VENUE = Takeover.venueDIDFor("11".repeat(32));
 	private static final AString ADA = Strings.create(VENUE + ":u:ada");
 
-	/** Everything each adapter stores, as each version of it wrote it: version 0 first, this build's last. */
-	private static final Map<String, List<ACell>> STATES = Map.of(
-		"brightside", List.of(Maps.of(
+	/** {@link TauAdapter}'s state as version 0 wrote it. */
+	private static final AMap<AString, ACell> BRIGHTSIDE_0 = Maps.of(
 			"owner", Maps.of("name", "Ada", "slug", "ada", "did", ADA, "operator", "Root"),
 			"model", "v/models/anthropic/claude-opus-5",
 			"startup", Maps.of("versions", Maps.of("tau", "1.0.0", "covia", "0.12.0"), "setup", "f00d",
@@ -89,7 +89,13 @@ class AdapterStatesTest {
 					"view", Maps.of("zoom", 1.25, "paused", true, "track", "did:key:free")),
 				"envoys", Maps.of("grok-envoy", Maps.of("remote", "Grok", "purpose", "Reviews", "maker", ADA, "made", T)),
 				"allowed-changes", Maps.of("helper", Maps.of(
-					"e7a60fe9692488b7974eee2bf1fb108d0e6c14d688fe12418d544d5bf2a12b2a", Maps.of("change", "delete", "place", "w/notes", "since", T))))))),
+					"e7a60fe9692488b7974eee2bf1fb108d0e6c14d688fe12418d544d5bf2a12b2a", Maps.of("change", "delete", "place", "w/notes", "since", T))))));
+
+	/** Everything each adapter stores, as each version of it wrote it: version 0 first, this build's last. */
+	private static final Map<String, List<ACell>> STATES = Map.of(
+		"brightside", List.of(BRIGHTSIDE_0,
+			// 1: the owner's choice of Claude Code's auto mode (ClaudeCodeAutoStep).
+			RT.assocIn(BRIGHTSIDE_0, CVMBool.TRUE, Strings.create("claudeCode"), Strings.create("auto"))),
 		"moltbook", List.of(Maps.of("users", Maps.of(ADA, Maps.of("record", Maps.of("name", "ada-tau", "registered", T,
 			"claimUrl", "https://www.moltbook.com/claim/x", "verificationCode", "reef-X4B2"))))),
 		"mcpservers", List.of(Maps.of("users", Maps.of(ADA, Maps.of(
@@ -200,6 +206,7 @@ class AdapterStatesTest {
 		assertEquals(List.of(true, false, true, false, true, false, true), List.of(tau.flag(TauAdapter.READ_ALOUD),
 			tau.flag(TauAdapter.MINIMISE_TO_TRAY), tau.flag(TauAdapter.KEEP_TOOL_TOKEN), tau.flag(TauAdapter.KEEP_OPERATOR_TOKEN),
 			tau.flag(TauAdapter.CLAUDE_CODE_REVIEWED), tau.flag(TauAdapter.CLAUDE_CODE_GITHUB), tau.flag(TauAdapter.CLAUDE_CODE_INTERNET)));
+		assertTrue(ClaudeCode.Choices.of(tau).auto(), "the owner's choice of auto mode");
 		assertEquals(4, tau.sendAfterPauseSeconds());
 		assertEquals(2.5, tau.claudeCodeBudgetUsd());
 		MapSettings map = MapSettings.fromCell(tau.mapSettings(ADA));
@@ -265,11 +272,8 @@ class AdapterStatesTest {
 		tau.saveFlag(TauAdapter.MINIMISE_TO_TRAY, false);
 		tau.saveFlag(TauAdapter.KEEP_TOOL_TOKEN, true);
 		tau.saveFlag(TauAdapter.KEEP_OPERATOR_TOKEN, false);
-		tau.saveFlag(TauAdapter.CLAUDE_CODE_REVIEWED, true);
-		tau.saveFlag(TauAdapter.CLAUDE_CODE_GITHUB, false);
-		tau.saveFlag(TauAdapter.CLAUDE_CODE_INTERNET, true);
+		new ClaudeCode.Choices(true, false, true, 2.5, true).save(tau);
 		tau.saveSendAfterPauseSeconds(4);
-		tau.saveClaudeCodeBudgetUsd(2.5);
 		// Rings of one's own are made only by reading them, which the test above checks.
 		tau.saveMapSettings(ADA, MapSettings.fromCell(RT.getIn(newest("brightside"), "users", ADA, "peers-map")).toCell());
 		tau.saveEnvoy(ADA, "grok-envoy", Envoys.record("Grok", Strings.create("Reviews"), ADA, T));

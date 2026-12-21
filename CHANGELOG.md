@@ -45,6 +45,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Development
 
+- Tau's own adapter state is at version 1, which holds the owner's choice of Claude Code's auto mode, so a build from before it leaves a store this one has used alone (APP_STATE.md).
 - The improvement loop posts in rooms as `claude-code`, through an access token of its own, not as the owner (SELF_IMPROVEMENT.md).
 - The improvement loop works to product goals the owner sets, one useful slice at a time, instead of looking for the smallest fix. Improver challenges each slice before it is built, Codex reviews the code before it merges, the loop gives Tau realistic jobs to find what to build next, and it looks back each Friday (SELF_IMPROVEMENT.md).
 - What each of Tau's adapters stores is versioned and guarded: any change to it needs a migration step, or the build fails. All of them migrate together at launch or not at all, and a build too old to read one leaves the running Tau alone instead of taking over from it (APP_STATE.md, LAUNCH.md).

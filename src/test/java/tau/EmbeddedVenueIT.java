@@ -61,7 +61,8 @@ class EmbeddedVenueIT {
 			try (EmbeddedVenue venue = EmbeddedVenue.launch(config)) {
 				var versions = venue.engine().getVenueState().cursor().path(covia.lattice.Covia.ADAPTER_VERSIONS);
 				versions.set(convex.core.lang.RT.ensureMap(versions.get())
-					.assoc(convex.core.data.Strings.create("brightside"), convex.core.data.prim.CVMLong.create(1)));
+					.assoc(convex.core.data.Strings.create("brightside"),
+						convex.core.data.prim.CVMLong.create(EmbeddedVenue.stateVersions().get("brightside") + 1)));
 			}
 			var before = stored(file);
 			Exception failure = assertThrows(Exception.class, () -> EmbeddedVenue.launch(config));

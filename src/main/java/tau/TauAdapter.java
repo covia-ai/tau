@@ -503,6 +503,12 @@ public class TauAdapter extends AAdapter {
 		return "brightside";
 	}
 
+	/** What this adapter stores, version by version (docs/APP_STATE.md, "Changing a stored shape"). */
+	@Override
+	public List<covia.venue.migration.MigrationStep> stateSteps() {
+		return List.of(new ClaudeCodeAutoStep());
+	}
+
 	@Override
 	public String getDescription() {
 		return APP_NAME + " desktop app operations. v/ops/tau/info reports app and "
