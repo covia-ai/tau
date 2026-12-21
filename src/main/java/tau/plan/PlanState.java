@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
  * service's, and a cache that says linked with no key behind it shows the
  * relink state. With the plan off, or nothing linked, this makes no calls.
  * <p>
- * The key is replaced every day ({@link #rotateIfDue}), so a copy taken off
+ * The key is replaced about every 20 hours ({@link #rotateIfDue}), so a copy taken off
  * this computer stops working within a day. A rotation never strands the
  * computer: the service keeps the old key working for a few minutes after it
  * hands over the new one, and a key that stopped before a new one was kept is
@@ -47,7 +47,7 @@ public final class PlanState {
 	static final String CACHE_ROTATING = "plan.keyRotating";
 
 	/** How long a plan key lasts before Tau replaces it. */
-	public static final Duration ROTATE_EVERY = Duration.ofHours(24);
+	public static final Duration ROTATE_EVERY = Duration.ofHours(20);
 	/** How often Tau looks whether a rotation is due, or one is still to finish. */
 	static final Duration CHECK_EVERY = Duration.ofHours(1);
 	/** How often an open Settings → Plan reads the plan again ({@link #watch}). */
@@ -457,7 +457,30 @@ public final class PlanState {
 	}
 
 	/**
-	 * Replaces the plan key when the last one is a day old, or when a rotation
+	 * Renews the plan key after the service refused it as out of date
+	 * ({@code plan_key_expired}: the computer slept past its renewal, so the
+	 * timed check has not run yet). The key can still be rotated, since the
+	 * rotation is signed with this Home's key. Several calls refused together
+	 * renew once: a key replaced within the last minute is left as it is.
+	 * True when a new key was kept.
+	 */
+	public boolean renewExpired() {
+		if (!enabled() || phase != Phase.LINKED) return false;
+		String at = cache.get(CACHE_ROTATED);
+		try {
+			if (at != null && !at.isBlank() && clock.instant().isBefore(Instant.parse(at).plus(RETRY_SOON))) return false;
+		} catch (RuntimeException e) {
+			// an unreadable mark: renew
+		}
+		try {
+			return rotateKey(true);
+		} catch (PlanClient.Failure | RuntimeException e) {
+			return false;
+		}
+	}
+
+	/**
+	 * Replaces the plan key when the last one is 20 hours old, or when a rotation
 	 * never kept its key. True when a new key was kept.
 	 * No call at all while the plan is off or nothing is linked; a failure
 	 * keeps the key in use and is tried again at the next check.

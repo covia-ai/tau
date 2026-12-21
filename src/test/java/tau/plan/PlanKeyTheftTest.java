@@ -97,8 +97,8 @@ class PlanKeyTheftTest {
 			String copied = h.mem.key;
 			assertTrue(h.status(copied), "the copy works until the key rotates");
 
-			h.clock.forward(Duration.ofHours(23));
-			assertFalse(h.state.rotateIfDue(), "not yet a day");
+			h.clock.forward(PlanState.ROTATE_EVERY.minusHours(1));
+			assertFalse(h.state.rotateIfDue(), "not yet due");
 			assertTrue(h.status(copied));
 
 			h.clock.forward(Duration.ofHours(1));
@@ -362,6 +362,51 @@ class PlanKeyTheftTest {
 			assertTrue(h.state.rotateIfDue());
 			assertNotNull(h.mem.cache.get(PlanState.CACHE_ROTATED));
 			assertTrue(h.keyWorks());
+		}
+	}
+
+	@Test
+	void aKeyIsReplacedWellWithinTheServicesDay() {
+		// The service refuses a key older than a day (keyMaxAgeSeconds); with an hourly check, a running Tau stays under it.
+		assertTrue(PlanState.ROTATE_EVERY.plus(Duration.ofHours(1)).compareTo(Duration.ofHours(24)) < 0);
+	}
+
+	@Test
+	void aKeyTheServiceRefusedAsOutOfDateIsRenewedAtOnce() throws Exception {
+		try (Home h = new Home()) {
+			String old = h.mem.key;
+			h.clock.forward(Duration.ofDays(3)); // asleep: no timed check ran
+			assertTrue(h.state.renewExpired());
+			assertNotEquals(old, h.mem.key);
+			assertTrue(h.keyWorks());
+			assertEquals(1, h.service.rotations.get());
+			assertEquals(PlanState.Phase.LINKED, h.state.phase());
+		}
+	}
+
+	@Test
+	void callsRefusedTogetherRenewTheKeyOnce() throws Exception {
+		try (Home h = new Home()) {
+			h.clock.forward(Duration.ofDays(2));
+			assertTrue(h.state.renewExpired());
+			assertFalse(h.state.renewExpired(), "the second refusal finds a key replaced a moment ago");
+			assertEquals(1, h.service.rotations.get());
+			h.clock.forward(Duration.ofMinutes(2));
+			assertTrue(h.state.renewExpired(), "a later refusal renews again");
+		}
+	}
+
+	@Test
+	void renewingCallsNothingWhileThePlanIsOffOrNothingIsLinked() throws Exception {
+		Hands clock = new Hands();
+		try (KeyService service = new KeyService("did:key:none", clock, OVERLAP)) {
+			for (boolean enabled : new boolean[] { false, true }) {
+				PlanSettings s = new PlanSettings(enabled, service.url(), PlanSettings.DEFAULT_SITE, "Plan");
+				PlanStub.Memory mem = new PlanStub.Memory();
+				PlanState st = new PlanState(s, new PlanClient(s, PlanStub.signer()), mem, mem, clock);
+				assertFalse(st.renewExpired());
+			}
+			assertEquals(0, service.requests.get());
 		}
 	}
 }

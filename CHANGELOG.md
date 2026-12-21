@@ -30,6 +30,7 @@ the design; the docs say how things are, this file says what changed. Add to
 ### Stability
 
 - Tau knows one of its own access tokens when it sees one: it stops a message holding one before it goes into a chat, and masks it in titles and in a problem's details, as it does other keys (SECURITY.md).
+- With the paid plan on, Tau replaces its plan key about every 20 hours, inside the day after which the plan service now refuses a key for model calls. A computer that slept past that renews the key on its first refused call (`plan_key_expired`) and says to send the message again (CONFIGURATION.md, SECURITY.md).
 - The vault survives a crash while saving: `identity.enc`, `vault.salt`, and `keys.enc` are written to a temporary file, flushed, and renamed into place, so the previous copy stays whole until the new one is, and the next start tidies anything an interrupted save left (SECURITY.md).
 - *Test connection* asks the venue once when its answer starts and then runs out of time: on Java 26, whose HTTP client times the body as well as the headers, a timeout it reports wrapped inside a broken chunked body was taken for a dropped connection and asked again. Java 25, which Tau ships with, reports it unwrapped (CONFIGURATION.md).
 - Voice typing hears from the start: the short hush that keeps a reply being read aloud out of the microphone could also apply before Tau had said anything, just after the computer started (CONFIGURATION.md).
