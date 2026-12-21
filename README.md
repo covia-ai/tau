@@ -111,9 +111,9 @@ the echo bot; the app works end to end, with echoed replies.
 conversation or an agent for what you can do with it; everything else is under
 **Settings**.
 
-A build from source shows the τ glyph wherever Tau's character would appear.
-Release installers carry the character, and *Settings → Theme → Add character
-pack…* adds one to any copy ([CHARACTER.md](docs/CHARACTER.md)).
+Tau's character comes with every build, from source or an installer, and
+*Settings → Theme → Add character pack…* adds another
+([CHARACTER.md](docs/CHARACTER.md)).
 
 ### Installers
 
@@ -231,6 +231,8 @@ guide for anyone, human or AI, working here; read it and
 
 ## Licence
 
-Eclipse Public License 2.0: see [LICENSE](LICENSE).
+Eclipse Public License 2.0: see [LICENSE](LICENSE). The τ character's art in
+`character/` is © Covia Labs Pte. Ltd., all rights reserved, and is not
+covered by that licence: see [character/NOTICE.md](character/NOTICE.md).
 
 Built on the [Covia Grid](https://covia.ai).

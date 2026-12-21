@@ -171,10 +171,9 @@ signing tools. No password is an argument of a command
 (`packaging/macos/import-certificate.sh` on macOS, the certificate store on
 Windows). The installers own only their program folder and never touch the
 data directory.
-A tag's run also lays the τ character's pack from its private repository in
-the image beside the jar, read with the `release` environment's
-`TAU_CHARACTER_TOKEN`; without the token the image carries no art and shows
-the glyph ([CHARACTER.md](CHARACTER.md#release-builds)).
+Every image also carries the τ character's pack from `character/`, laid
+beside the jar, and the installed-app check requires that it decodes
+([CHARACTER.md](CHARACTER.md#builds)).
 
 A release is tested on the `qa` branch, tagged there, and drafted by that
 workflow on GitHub; the steps and the checks are in [RELEASE.md](RELEASE.md).

@@ -35,7 +35,7 @@ import tau.ui.components.Tone;
 
 /**
  * The character's mechanism, with a stand-in pack of plain shapes made here
- * (the real art is never in this repository): which pose each beat shows,
+ * (the real art, in character/, is checked in CharacterPacksTest): which pose each beat shows,
  * the fallback to the τ glyph with no art, sizes below 32 px, reduced and no
  * motion, the catch, and that the never-list screens have no way to show it.
  */

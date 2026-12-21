@@ -50,6 +50,8 @@ public final class PlanState {
 	public static final Duration ROTATE_EVERY = Duration.ofHours(24);
 	/** How often Tau looks whether a rotation is due, or one is still to finish. */
 	static final Duration CHECK_EVERY = Duration.ofHours(1);
+	/** How often an open Settings → Plan reads the plan again ({@link #watch}). */
+	static final Duration WATCH_EVERY = Duration.ofSeconds(10);
 	/** How soon Tau tries again while an unfinished rotation's old key is in its overlap. */
 	static final Duration RETRY_SOON = Duration.ofMinutes(1);
 	/** How long Tau counts on the old key after asking for a new one: the service's overlap is five minutes. */
@@ -100,6 +102,7 @@ public final class PlanState {
 	private ScheduledExecutorService poller;
 	private ScheduledFuture<?> polling;
 	private ScheduledFuture<?> rotating;
+	private ScheduledFuture<?> watching;
 
 	public PlanState(PlanSettings settings, PlanClient client, Keys keys, Cache cache) {
 		this(settings, client, keys, cache, Clock.systemUTC());
@@ -172,6 +175,15 @@ public final class PlanState {
 
 	/** Fetches the status when a plan is linked; nothing at all otherwise. */
 	public void refresh() {
+		refresh(false);
+	}
+
+	/**
+	 * {@link #refresh()}; with {@code quiet}, listeners hear of a read only
+	 * when it changes what the screens show, so a timed read that finds the
+	 * plan as it was redraws nothing.
+	 */
+	private void refresh(boolean quiet) {
 		if (!enabled() || phase != Phase.LINKED) return;
 		String key = keys.read();
 		if (key == null) {
@@ -179,7 +191,7 @@ public final class PlanState {
 			return;
 		}
 		try {
-			accept(client.status(key));
+			accept(client.status(key), quiet);
 		} catch (PlanClient.Failure f) {
 			String now;
 			try {
@@ -188,13 +200,13 @@ public final class PlanState {
 				return; // a restore that could not finish: shown offline, tried again
 			}
 			if (now == null) {
-				failed(f);
+				failed(f, quiet);
 				return;
 			}
 			try {
-				accept(client.status(now));
+				accept(client.status(now), quiet);
 			} catch (PlanClient.Failure again) {
-				failed(again);
+				failed(again, quiet);
 			}
 		}
 	}
@@ -332,7 +344,39 @@ public final class PlanState {
 		}, 3, 3, TimeUnit.SECONDS);
 	}
 
-	/** The one thread the sign-up poll and the rotation check run on. */
+	/**
+	 * Reads the plan now and then every ten seconds, until {@link #unwatch}:
+	 * for while Settings → Plan is on screen, so a change made in the browser
+	 * (a cancel, a card fixed) shows by itself. Each read is {@link #refresh},
+	 * so nothing is called while the plan is off or nothing is linked.
+	 */
+	public void watch() {
+		watch(WATCH_EVERY);
+	}
+
+	/** {@link #watch()} at another pace: for tests. */
+	synchronized void watch(Duration every) {
+		if (watching != null || !enabled()) return;
+		watching = scheduler().scheduleWithFixedDelay(() -> {
+			try {
+				refresh(true);
+			} catch (RuntimeException e) {
+				// An unexpected fault in one read must not end the watch.
+			}
+		}, 0, every.toMillis(), TimeUnit.MILLISECONDS);
+	}
+
+	public synchronized void unwatch() {
+		if (watching != null) watching.cancel(false);
+		watching = null;
+	}
+
+	/** Whether the plan is being read again on a timer ({@link #watch}). */
+	public synchronized boolean watching() {
+		return watching != null;
+	}
+
+	/** The one thread the sign-up poll, the rotation check, and the watch run on. */
 	private synchronized ScheduledExecutorService scheduler() {
 		if (poller == null) {
 			poller = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -600,20 +644,35 @@ public final class PlanState {
 	}
 
 	private void accept(PlanStatus s) {
+		accept(s, false);
+	}
+
+	private void accept(PlanStatus s, boolean quiet) {
+		boolean same = quiet && !offline && status != null && status.shown().equals(s.shown());
 		status = s;
 		offline = false;
 		cache.set(CACHE_STATUS, s.raw());
-		changed();
+		if (!same) changed();
 	}
 
 	private void failed(PlanClient.Failure f) {
+		failed(f, false);
+	}
+
+	/**
+	 * {@link #failed(PlanClient.Failure)}; with {@code quiet}, listeners hear of
+	 * a failed read only when it changes what the screens show, so a timed read
+	 * that finds the service still out of reach redraws nothing.
+	 */
+	private void failed(PlanClient.Failure f, boolean quiet) {
 		// Only a refused key is a stopped link: a refused signature is this computer's clock.
 		if (f.status == 401 && !"plan_signature_invalid".equals(f.code)) {
 			relink();
 		} else {
 			// Out of reach, busy, or a fault: the status shown is the cached one.
+			boolean was = offline;
 			offline = f.unreachable() || f.status == 429 || f.status >= 500;
-			changed();
+			if (!quiet || offline != was) changed();
 		}
 	}
 

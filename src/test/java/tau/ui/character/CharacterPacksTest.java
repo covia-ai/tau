@@ -30,7 +30,8 @@ import org.junit.jupiter.api.io.TempDir;
  * one winning even when broken and a name that is no path naming nothing, and
  * Add character pack copying a folder or a zip in only when it is a readable
  * pack, never anything outside it, and keeping the old pack when anything
- * fails. Stand-in shapes only; the real art is never in this repository.
+ * fails, and that this repository's own pack is one Tau can play. Stand-in
+ * shapes everywhere else.
  */
 class CharacterPacksTest {
 
@@ -85,6 +86,16 @@ class CharacterPacksTest {
 		assertEquals(bundled, CharacterArt.besideJar(jar));
 		assertNull(CharacterArt.besideJar(Files.createDirectories(dir.resolve("classes"))), "not a jar");
 		assertNull(CharacterArt.besideJar(null), "no code source");
+	}
+
+	/** The pack every build lays beside the jar: every pose there, and every image decodes within the size limit. */
+	@Test
+	void theRepositorysOwnPackHasEveryPoseAndDecodes() throws IOException {
+		Path own = Path.of(CharacterArt.FOLDER);
+		CharacterArt art = CharacterArt.load(own);
+		assertTrue(art.present(), "character/ holds a pack Tau can read");
+		for (String pose : Presence.POSES) assertTrue(art.has(pose), "the pack has the " + pose + " pose");
+		assertEquals(Presence.POSES, art.decodeEvery(), "every pose decodes");
 	}
 
 	@Test

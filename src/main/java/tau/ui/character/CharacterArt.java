@@ -27,12 +27,13 @@ import convex.core.lang.RT;
 import convex.core.util.JSON;
 
 /**
- * The character's art, read at run time from a pack outside the app: the
- * character is never in this repository or in the jar, and only a release
- * build lays a pack beside the jar (docs/CHARACTER.md). The pack's directory is named by the system property
+ * The character's art, read at run time from a pack beside the app: the art
+ * is in this repository's {@code character/} directory, never in the jar,
+ * and every build lays it beside the jar (docs/CHARACTER.md). The pack's
+ * directory is named by the system property
  * {@value #PROPERTY} or, failing that, the environment variable {@value #ENV}.
  * With neither, the pack in the data folder's {@value #FOLDER} directory is
- * used when there is one, and else the pack a release build lays in a
+ * used when there is one, and else the pack a build lays in a
  * {@value #FOLDER} directory beside the jar. With none, or with a pack that is
  * missing or unreadable, {@link #get()} is {@link #NONE} and every slot shows
  * the τ glyph instead.
@@ -148,7 +149,7 @@ public final class CharacterArt {
 		return NONE;
 	}
 
-	/** The pack a release build bundles: {@value #FOLDER} beside the jar Tau runs from, or null when it runs from classes. */
+	/** The pack a build bundles: {@value #FOLDER} beside the jar Tau runs from, or null when it runs from classes. */
 	static Path bundled() {
 		try {
 			var source = CharacterArt.class.getProtectionDomain().getCodeSource();

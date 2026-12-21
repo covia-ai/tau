@@ -6,6 +6,10 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ## Unreleased (1.0.0)
 
+### The character
+
+- Tau's character comes with every build. Its art is in this repository's `character/` directory, `mvn package` lays it beside `target/tau.jar`, and every installer carries it, signed or not; before, only a release tag's installers did, reading it from a private repository with a token. The installed-app check now always requires every pose to decode. The art is © Covia Labs Pte. Ltd., all rights reserved, outside the EPL-2.0 licence (`character/NOTICE.md`) ([CHARACTER.md](docs/CHARACTER.md)).
+
 ### First run
 
 - Choosing Ollama in *Settings → Models* or a new agent offers the models you have installed, instead of starting with a Qwen you may not have. With none, it suggests one and says how to get it. *Test* works for any Ollama or OpenRouter model, not only those Covia lists ([ONBOARDING.md](docs/ONBOARDING.md)).
@@ -303,6 +307,7 @@ the design; the docs say how things are, this file says what changed. Add to
 - The `--mcp-stdio` bridge starts Tau again when it isn't running: *Keep a login as you for local tools* had moved into the store, out of reach of the bridge before unlock, so every unattended start was refused. Tau now copies the choice to `prefs.properties` at each start and each change (CONFIGURATION.md).
 - With the paid plan on, Settings → Models shows the included models in their own *Included with your plan* group, below your own providers and never under the API key, and New agent offers them while a plan is linked (CONFIGURATION.md).
 - With the paid plan on, a busy plan service, a fault in it, and a plan service Tau cannot reach each show a calm card in the chat with your own keys as the next step, in place of the generic error (CONFIGURATION.md).
+- With the paid plan on, Settings → Plan turns to Ended by itself after a cancel in the browser, reading the plan every ten seconds while the page is on screen (a read that changes nothing, including one that finds the service still out of reach, leaves the page as it is), and an ended plan says the day it ended: before, a plan cancelled at once showed the end of a period it never reached ([CONFIGURATION.md](docs/CONFIGURATION.md#plan)).
 - With the paid plan on, the chat's plan cards follow the approved wording: an ended plan, the operator's stop switch, a computer with no plan key, and a refusal of the service's own provider account each have their own card; today's limit shows today or tomorrow; Raise today's limit is offered only below the default; a card is drawn again when the plan's fresh status comes back (CONFIGURATION.md).
 - A paid-plan refusal on the Jobs page and in notes reads in the chat card's words, calmly (DESIGN.md).
 - With the paid plan on, work that runs without you and is refused by the plan leaves one Inbox note a day, in the chat card's words, and one notification (INBOX.md).
@@ -384,7 +389,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Release
 
-- Release installers carry the τ character: a tag's run reads the pack from its private repository with the `release` environment's `TAU_CHARACTER_TOKEN` and lays it beside the jar, where an installed Tau finds it when nothing else names a pack. The installed app's `--self-test` reports the pack it decodes, and the end-to-end check holds a bundled pack to that. Builds without the token, forks included, show the glyph as before ([CHARACTER.md](docs/CHARACTER.md#release-builds), [ARCHITECTURE.md](docs/ARCHITECTURE.md#packaging)).
+- Release installers carry the τ character: a tag's run reads the pack from its private repository with the `release` environment's `TAU_CHARACTER_TOKEN` and lays it beside the jar, where an installed Tau finds it when nothing else names a pack. The installed app's `--self-test` reports the pack it decodes, and the end-to-end check holds a bundled pack to that. Builds without the token, forks included, show the glyph as before ([CHARACTER.md](docs/CHARACTER.md#builds), [ARCHITECTURE.md](docs/ARCHITECTURE.md#packaging)).
 - Version 1.0.0 from release tags (`v*`), betas as `1.0.0-beta.N`; macOS
   installers notarised with Developer ID and Windows signed through Artifact
   Signing ([CONFIGURATION.md](docs/CONFIGURATION.md)).

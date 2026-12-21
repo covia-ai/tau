@@ -35,6 +35,101 @@ class PlanStateTest {
 	}
 
 	@Test
+	void anOpenPlanPageSeesACancelMadeInTheBrowserByItself() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/plan", 200, PlanStub.status("active", 5));
+			PlanStub.Memory mem = new PlanStub.Memory();
+			mem.key = "tpk_0123456789abcdef0123456789abcdef";
+			mem.cache.put("plan.linked", "true");
+			mem.cache.put("plan.status", PlanStub.status("active", 5));
+			PlanState st = state(stub, true, mem);
+			java.util.concurrent.CountDownLatch ended = new java.util.concurrent.CountDownLatch(1);
+			st.addListener(() -> {
+				if (st.status() != null && st.status().state() == PlanStatus.State.ENDED) ended.countDown();
+			});
+			st.watch(java.time.Duration.ofMillis(50));
+			try {
+				assertTrue(st.watching());
+				// The owner cancels in the browser; nothing in Tau is touched.
+				stub.answer("/v1/plan", 200, PlanStub.status("ended", 5));
+				assertTrue(ended.await(5, java.util.concurrent.TimeUnit.SECONDS), "the page turns to Ended by itself");
+			} finally {
+				st.unwatch();
+			}
+			assertFalse(st.watching());
+			Thread.sleep(200); // a read already under way when the watch stopped finishes
+			int after = stub.count.get();
+			Thread.sleep(300);
+			assertEquals(after, stub.count.get(), "no reads once the page is gone");
+		}
+	}
+
+	@Test
+	void aTimedReadThatFindsNothingNewRedrawsNothing() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			// The same plan each time, read at a later moment.
+			stub.answer("/v1/plan", 200, PlanStub.status("active", 5).replace("2027-01-14T09:00:00Z", "2027-01-14T09:05:00Z"));
+			PlanStub.Memory mem = new PlanStub.Memory();
+			mem.key = "tpk_0123456789abcdef0123456789abcdef";
+			mem.cache.put("plan.linked", "true");
+			mem.cache.put("plan.status", PlanStub.status("active", 5));
+			PlanState st = state(stub, true, mem);
+			java.util.concurrent.atomic.AtomicInteger heard = new java.util.concurrent.atomic.AtomicInteger();
+			st.addListener(heard::incrementAndGet);
+			st.watch(java.time.Duration.ofMillis(30));
+			try {
+				long until = System.currentTimeMillis() + 5000;
+				while (stub.count.get() < 3 && System.currentTimeMillis() < until) Thread.sleep(20);
+				assertTrue(stub.count.get() >= 3, "the watch kept reading");
+				assertEquals(0, heard.get(), "the same plan read again redraws nothing");
+			} finally {
+				st.unwatch();
+			}
+			st.refresh();
+			assertEquals(1, heard.get(), "a refresh asked for still tells its listeners, as a refusal card waits for it");
+		}
+	}
+
+	@Test
+	void aTimedReadThatFindsTheServiceStillDownRedrawsOnce() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/plan", 503, "{\"error\":{\"code\":\"plan_upstream_unavailable\",\"message\":\"busy\"}}");
+			PlanStub.Memory mem = new PlanStub.Memory();
+			mem.key = "tpk_0123456789abcdef0123456789abcdef";
+			mem.cache.put("plan.linked", "true");
+			mem.cache.put("plan.status", PlanStub.status("active", 5));
+			PlanState st = state(stub, true, mem);
+			java.util.concurrent.atomic.AtomicInteger heard = new java.util.concurrent.atomic.AtomicInteger();
+			st.addListener(heard::incrementAndGet);
+			st.watch(java.time.Duration.ofMillis(30));
+			try {
+				long until = System.currentTimeMillis() + 5000;
+				while (stub.count.get() < 4 && System.currentTimeMillis() < until) Thread.sleep(20);
+				assertTrue(stub.count.get() >= 4, "the watch kept reading");
+				assertTrue(st.offline(), "shown offline");
+				assertEquals(1, heard.get(), "going offline redraws once; staying offline redraws nothing");
+			} finally {
+				st.unwatch();
+			}
+		}
+	}
+
+	@Test
+	void watchingAFreeOrOffPlanMakesNoCalls() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			PlanStub.Memory mem = new PlanStub.Memory();
+			PlanState off = state(stub, false, mem);
+			off.watch(java.time.Duration.ofMillis(20));
+			assertFalse(off.watching(), "the plan is off: no timer at all");
+			PlanState free = state(stub, true, mem);
+			free.watch(java.time.Duration.ofMillis(20));
+			Thread.sleep(200);
+			free.unwatch();
+			assertEquals(0, stub.count.get(), "a free install never contacts the plan service");
+		}
+	}
+
+	@Test
 	void signingUpWhenThisTauAlreadyHasAPlanRestoresItAndOpensNoCheckout() throws Exception {
 		try (PlanStub stub = new PlanStub()) {
 			stub.answer("/v1/link/start", 409,

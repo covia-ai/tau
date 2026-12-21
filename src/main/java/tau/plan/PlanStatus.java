@@ -10,11 +10,14 @@ import java.util.Map;
  * Settings → Plan, the picker, and refusal cards are drawn from. Display only:
  * the service enforces every limit, so an edited copy changes nothing.
  * {@code serviceStopped} is the operator's stop switch, on for every account.
+ * {@code endedAt} is when an ended plan ended, which for a plan cancelled at
+ * once comes before {@code periodEnd}; null while it runs, or from a service
+ * that does not send it.
  */
 public record PlanStatus(String planName, State state, boolean cancelAtPeriodEnd, Instant periodEnd, Instant graceUntil,
 		String pausedReason, int monthPercent, int dayPercent, Instant resetsAt, Instant dayResetsAt,
 		int dailyLimitPercent, boolean backgroundAllowed, List<IncludedModel> models, Refusal lastRefusal,
-		Instant fetchedAt, String raw, boolean serviceStopped) {
+		Instant fetchedAt, String raw, boolean serviceStopped, Instant endedAt) {
 
 	public enum State {
 		ACTIVE, PAST_DUE, PAUSED, ENDED;
@@ -42,6 +45,26 @@ public record PlanStatus(String planName, State state, boolean cancelAtPeriodEnd
 		return state == State.ACTIVE || state == State.PAST_DUE;
 	}
 
+	/**
+	 * When the plan ended, as far as it is known: {@code endedAt}, or else the
+	 * period's end once that has passed (a plan cancelled at its period's end).
+	 * Null when not known: a service that does not send {@code endedAt}, for a
+	 * plan that ended before its period would have, gives no true date.
+	 */
+	public Instant endedOn(Instant now) {
+		if (state != State.ENDED) return null;
+		if (endedAt != null) return endedAt;
+		Instant at = fetchedAt != null ? fetchedAt : now;
+		return (periodEnd != null && !periodEnd.isAfter(at)) ? periodEnd : null;
+	}
+
+	/** This status without when it was read: equal for two reads that would draw the same screen. */
+	PlanStatus shown() {
+		return new PlanStatus(planName, state, cancelAtPeriodEnd, periodEnd, graceUntil, pausedReason, monthPercent,
+			dayPercent, resetsAt, dayResetsAt, dailyLimitPercent, backgroundAllowed, models, lastRefusal, null, null,
+			serviceStopped, endedAt);
+	}
+
 	@SuppressWarnings("unchecked")
 	public static PlanStatus parse(String json) {
 		Map<String, Object> m = convex.core.util.JSON.jvm(json);
@@ -64,7 +87,7 @@ public record PlanStatus(String planName, State state, boolean cancelAtPeriodEnd
 			num(usage, "dayPercent"), time(usage, "resetsAt"), time(usage, "dayResetsAt"),
 			usage.containsKey("dailyLimitPercent") ? num(usage, "dailyLimitPercent") : 100,
 			!Boolean.FALSE.equals(m.get("backgroundAllowed")), List.copyOf(models), refusal, time(m, "fetchedAt"), json,
-			Boolean.TRUE.equals(m.get("serviceStopped")));
+			Boolean.TRUE.equals(m.get("serviceStopped")), time(m, "endedAt"));
 	}
 
 	@SuppressWarnings("unchecked")

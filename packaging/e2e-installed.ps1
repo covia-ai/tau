@@ -67,12 +67,10 @@ if (-not ($lines | Where-Object { $_ -like 'PASS history:*' })) { Fail "The reop
 $runtimeLine = $lines | Where-Object { $_ -like 'PASS runtime:*' } | Select-Object -First 1
 Write-Host $runtimeLine
 if (-not $runtimeLine.Contains((Join-Path $installDir 'runtime'))) { Fail 'The self-test ran on another Java, not the bundled runtime' }
-# E2E_CHARACTER=bundled requires the installed app to decode the character pack it carries; otherwise it carries none.
+# The installed app must decode the character pack every image carries.
 $characterLine = $lines | Where-Object { $_ -like '* character:*' } | Select-Object -First 1
 Write-Host $characterLine
-if ($env:E2E_CHARACTER -eq 'bundled') {
-	if (-not ($characterLine -like 'PASS character:*')) { Fail 'The installed app did not decode the character pack it should carry' }
-} elseif (-not ($characterLine -like 'SKIP character:*')) { Fail 'The installed app should carry no character pack and show the glyph' }
+if (-not ($characterLine -like 'PASS character:*')) { Fail 'The installed app did not decode the character pack it carries' }
 
 Write-Host '== Uninstall: msiexec /x'
 $code = Msiexec @('/x', "`"$msiPath`"", '/qn', '/norestart', '/l*v', "`"$work\msi-uninstall.log`"")

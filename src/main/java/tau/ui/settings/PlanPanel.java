@@ -1,6 +1,7 @@
 package tau.ui.settings;
 
 import java.awt.BorderLayout;
+import java.awt.event.HierarchyEvent;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -74,6 +75,13 @@ public final class PlanPanel extends JPanel {
 		wrap.add(form, BorderLayout.NORTH);
 		add(tau.ui.components.Scrolls.vertical(wrap), BorderLayout.CENTER);
 		state.addListener(() -> SwingUtilities.invokeLater(this::render));
+		// While the page is on screen the plan is read again every few seconds, so a change made in
+		// the browser (a cancel, a card fixed) shows here by itself, as a finished sign-up does.
+		addHierarchyListener(e -> {
+			if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) == 0) return;
+			if (isShowing()) state.watch();
+			else state.unwatch();
+		});
 		render();
 	}
 
@@ -106,9 +114,11 @@ public final class PlanPanel extends JPanel {
 	}
 
 	private void free(PlanStatus ended) {
-		if (ended != null && ended.state() == PlanStatus.State.ENDED && ended.periodEnd() != null) {
+		if (ended != null && ended.state() == PlanStatus.State.ENDED) {
+			// The day it ended, never the period's end: a plan cancelled at once ended before that.
+			Instant on = ended.endedOn(Instant.now());
 			form.add(row("Ended", Tone.MUTED), "growx 0");
-			form.add(note("Your plan ended on " + date(ended.periodEnd())
+			form.add(note((on == null ? "Your plan has ended" : "Your plan ended on " + date(on))
 				+ ". Your chats, memory, and skills are all still here."), "wmin 0, w 10::");
 		} else {
 			form.add(row("Free", Tone.MUTED), "growx 0");

@@ -309,7 +309,7 @@ check "a library signed without a timestamp fails the check" no_timestamp_refuse
 # source and restore no cache, no password is ever an argument of a command,
 # and a release tag without credentials stops the run. Each rule is also shown
 # to catch a broken copy.
-secret_names="APPLE_APP_PASSWORD APPLE_ID APPLE_TEAM_ID ARTIFACT_SIGNING_ACCOUNT ARTIFACT_SIGNING_ENDPOINT ARTIFACT_SIGNING_PROFILE AZURE_CLIENT_ID AZURE_CLIENT_SECRET AZURE_TENANT_ID MACOS_CERTIFICATE_P12 MACOS_CERTIFICATE_PASSWORD MACOS_SIGNING_IDENTITY TAU_CHARACTER_TOKEN WINDOWS_CERTIFICATE_PASSWORD WINDOWS_CERTIFICATE_PFX"
+secret_names="APPLE_APP_PASSWORD APPLE_ID APPLE_TEAM_ID ARTIFACT_SIGNING_ACCOUNT ARTIFACT_SIGNING_ENDPOINT ARTIFACT_SIGNING_PROFILE AZURE_CLIENT_ID AZURE_CLIENT_SECRET AZURE_TENANT_ID MACOS_CERTIFICATE_P12 MACOS_CERTIFICATE_PASSWORD MACOS_SIGNING_IDENTITY WINDOWS_CERTIFICATE_PASSWORD WINDOWS_CERTIFICATE_PFX"
 release_env="environment: \${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}"
 # Each line of a workflow's jobs, prefixed with the job it belongs to.
 job_lines() { awk '/^jobs:/ { j = 1; next } j && /^  [A-Za-z0-9_-]+:[[:space:]]*$/ { job = $1; sub(/:$/, "", job) } j && job != "" { print job "\t" $0 }' "$1"; }
