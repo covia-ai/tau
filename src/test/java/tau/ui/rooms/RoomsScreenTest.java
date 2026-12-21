@@ -87,7 +87,7 @@ class RoomsScreenTest {
 	@AfterEach
 	void closeScreens() throws Exception {
 		edt(() -> {
-			for (RoomsScreen s : screens) s.follow(null);
+			for (RoomsScreen s : screens) s.follow(null, null);
 			return null;
 		});
 	}
@@ -332,6 +332,49 @@ class RoomsScreenTest {
 	}
 
 	@Test
+	void roomWaitLinksUseTheActingPrincipalsJobRecordsAndExpireOnSwitch() throws Exception {
+		AString me = user("rooms-wait-links"), other = user("rooms-wait-other");
+		Rooms rooms = new Rooms(engine(), me.toString());
+		Rooms asOther = new Rooms(engine(), other.toString());
+		String name = "wait-links";
+		rooms.create(name, null, true, true, null, null);
+		RoomsScreen screen = screen(rooms);
+		open(screen, rooms, name).await(0);
+		var input = Maps.of("room", name, "after", 0L, "timeout", 60_000L);
+		try {
+			engine().jobs().invokeOperation("v/ops/room/wait", input, RequestContext.of(other));
+			var first = engine().jobs().invokeOperation("v/ops/room/wait", input, RequestContext.of(me));
+			LinkedBlockingQueue<Object> acted = new LinkedBlockingQueue<>();
+			edt(() -> {
+				var view = screen.openRoom();
+				view.onActed = e -> acted.add(e == null ? "done" : e);
+				view.showWaits.doClick(0);
+				return null;
+			});
+			assertEquals("done", acted.poll(WAIT, TimeUnit.SECONDS));
+			assertEquals(List.of(first.getID().toHexString()), opened);
+			assertTrue(Rooms.isWaitOn(shared.venue().jobs(me.toString()).at(first.getID()).getRecord(), name));
+
+			engine().jobs().invokeOperation("v/ops/room/wait", input, RequestContext.of(me));
+			var waits = rooms.waits(name);
+			assertEquals(2, waits.size());
+			opened.clear();
+			edt(() -> {
+				var menu = screen.openRoom().waitMenu(waits);
+				((AbstractButton) menu.getComponent(1)).doClick(0);
+				screen.follow(asOther, shared.venue().jobs(asOther.principal()));
+				((AbstractButton) menu.getComponent(0)).doClick(0);
+				return null;
+			});
+			assertEquals(List.of(waits.get(1).id()), opened, "only the chosen wait before the switch");
+		} finally {
+			for (Rooms source : List.of(rooms, asOther)) {
+				for (var wait : source.waits(name)) source.cancel(wait.id());
+			}
+		}
+	}
+
+	@Test
 	void twoAgentsAnsweringEachOtherRaiseTheBannerTheOwnerActsOn() throws Exception {
 		AString me = user("rooms-loop");
 		agent(me, "watcher");
@@ -569,7 +612,7 @@ class RoomsScreenTest {
 		open(screen, asMe, "switching").await(0);
 		assertTrue(edt(() -> screen.openRoom().owned()));
 		edt(() -> {
-			screen.follow(asOther);
+			screen.follow(asOther, shared.venue().jobs(asOther.principal()));
 			return null;
 		});
 		assertNull(edt(screen::openRoom), "a switch leaves the room open as the principal before");
@@ -649,8 +692,8 @@ class RoomsScreenTest {
 				return List.of();
 			}
 
-			public void openJobs() {
-				opened.add("jobs");
+			public void openInJobs(String jobId) {
+				opened.add(jobId);
 			}
 
 			public void openAccess() {
@@ -664,7 +707,7 @@ class RoomsScreenTest {
 		screens.add(s);
 		edt(() -> {
 			s.clock = now::get;
-			s.follow(rooms);
+			s.follow(rooms, shared.venue().jobs(rooms.principal()));
 			return null;
 		});
 		return s;

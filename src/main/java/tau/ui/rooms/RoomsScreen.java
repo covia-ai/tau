@@ -46,7 +46,11 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
 import convex.core.data.ACell;
+import convex.core.data.Blob;
+import convex.core.data.Index;
+import covia.venue.Jobs;
 import net.miginfocom.swing.MigLayout;
+import tau.JobList;
 import tau.rooms.LoopWatch;
 import tau.rooms.Notices;
 import tau.rooms.Rooms;
@@ -63,7 +67,9 @@ import tau.ui.components.Scrolls;
 import tau.ui.components.StatusBadge;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
+import tau.ui.components.Times;
 import tau.ui.components.Tone;
+import tau.ui.jobs.JobLooks;
 import tau.ui.nav.NavPage;
 import tau.ui.nav.Navigator;
 import tau.ui.shell.ShellLayout;
@@ -98,8 +104,8 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		/** The access tokens that reach rooms, as "name (preset)". */
 		List<String> roomTokens();
 
-		/** Opens Jobs, where waits on a room can be cancelled. */
-		void openJobs();
+		/** Opens a recorded wait by its job id. */
+		void openInJobs(String jobId);
 
 		/** Opens Vault → Access, where access tokens are changed. */
 		void openAccess();
@@ -150,6 +156,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 	private List<Rooms.Room> all = List.of();
 	/** The acting principal's rooms, as followed: the list, the open room and the owner's sheets all act through them. */
 	private Rooms rooms;
+	private Jobs jobs;
 	private Notices notices;
 	private Watcher.Watch<ACell> roomsWatch;
 	/** Releases notifications a minute held back when that minute ends, without waiting for another post. */
@@ -209,14 +216,15 @@ public final class RoomsScreen extends JPanel implements NavPage {
 	 * Follows the acting principal's rooms, and acts as that principal
 	 * throughout: the list, unread counts, and notifications, which keep coming
 	 * while the window is hidden, and the room opened, posted in or made. Call
-	 * again whenever the acting principal changes; null stops.
+	 * again with that principal's Jobs whenever the principal changes. Null for both stops.
 	 */
-	public void follow(Rooms rooms) {
+	public void follow(Rooms rooms, Jobs jobs) {
 		if (roomsWatch != null) roomsWatch.close();
 		roomsWatch = null;
 		release.stop();
 		close();
 		this.rooms = rooms;
+		this.jobs = jobs;
 		toOpen = null;
 		drafts.clear();
 		seenEnd.clear();
@@ -628,6 +636,10 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		final Rooms rooms;
 		Rooms.Room room;
 		final JPanel details = new JPanel(new MigLayout("insets 18 18 18 18, fillx, wrap 1, gapy 6", "[grow,fill]", ""));
+		private final JLabel waitCount = Labels.small("No waits recorded as jobs");
+		final JButton showWaits = waitButton();
+		private Watcher.Watch<?> jobsWatch;
+		private int waitRead;
 		private final JPanel posts = new JPanel();
 		private final JScrollPane scroll;
 		private final JLabel headerName = PlainText.label("");
@@ -848,10 +860,8 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			details.add(PlainText.small(room.toldAgent() == null ? "Nobody" : room.toldAgent()
 				+ (room.toldSession() == null ? "" : ", in its chat")));
 			details.add(Labels.section("Waiting on this room"), "gaptop 10");
-			List<Rooms.Wait> waits = rooms.waits(room.name());
-			details.add(Labels.small(waits.isEmpty() ? "No waits recorded as jobs"
-				: waits.size() + (waits.size() == 1 ? " job" : " jobs") + " waiting"));
-			if (!waits.isEmpty()) details.add(Buttons.action("Show in Jobs", host::openJobs), "growx 0");
+			details.add(waitCount);
+			details.add(showWaits, "growx 0, hidemode 3");
 			details.add(Labels.section("Posts kept"), "gaptop 10");
 			details.add(Labels.small(room.kept() == 0 ? "None" : "#" + room.first() + " to #" + (room.end() - 1)));
 			if (owned()) {
@@ -921,6 +931,9 @@ public final class RoomsScreen extends JPanel implements NavPage {
 
 		void start() {
 			running = true;
+			showWaits.setVisible(false);
+			// Waits can start or finish without a post. Only visible details need the count.
+			jobsWatch = Watcher.watch(details, jobs, this::refreshWaits);
 			status("Reading " + room.name() + "…", false);
 			String name = room.name();
 			Background.run("tau-room-read", () -> rooms.read(name, null, Rooms.PAGE), p -> {
@@ -932,6 +945,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 
 		void stop() {
 			running = false;
+			if (jobsWatch != null) jobsWatch.close();
 			stopWaiting();
 		}
 
@@ -1282,7 +1296,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 					actions.add(Buttons.danger("Stop telling " + room.toldAgent(), this::stopTelling));
 				}
 				if (owned() && room.anyonePosts()) actions.add(Buttons.danger("Turn off public posting", this::closePosting));
-				actions.add(Buttons.action("Show in Jobs", host::openJobs));
+				actions.add(waitButton());
 				banner.add(actions);
 				JTextArea hint = PlainText.body("A wait inside an agent's own turn becomes a job only after its tool-call "
 					+ "limit; until then, stop telling it or stop the agent from Agents.");
@@ -1323,22 +1337,83 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			return ((JLabel) banner.getComponent(0)).getText();
 		}
 
+		private JButton waitButton() {
+			JButton button = Buttons.action("Show in Jobs");
+			button.addActionListener(e -> showWaitJobs(button));
+			return button;
+		}
+
+		private void refreshWaits(Index<Blob, ACell> index) {
+			int read = ++waitRead;
+			String name = room.name();
+			Background.run("tau-room-waits", () -> rooms.waits(name, index), waits -> {
+				if (running && !gone && read == waitRead) showCount(waits);
+			}, e -> {
+				if (running && !gone && read == waitRead) waitCount.setText("Couldn't read waiting jobs");
+			});
+		}
+
+		private void showCount(List<JobList.Job> waits) {
+			waitCount.setText(waits.isEmpty() ? "No waits recorded as jobs" : Times.plural(waits.size(), "job") + " waiting");
+			showWaits.setVisible(!waits.isEmpty());
+		}
+
+		/** Read as the room's principal at click time, even when the details panel is closed. */
+		private void withWaits(Consumer<List<JobList.Job>> action) {
+			String name = room.name();
+			int read = ++waitRead;
+			Background.run("tau-room-find-waits", () -> rooms.waits(name), waits -> {
+				if (!running || gone) return;
+				if (read == waitRead) showCount(waits);
+				if (waits.isEmpty()) {
+					status("No waits on " + name + " are recorded as jobs yet.", false);
+					onActed.accept(null);
+				} else action.accept(waits);
+			}, e -> {
+				if (!running || gone) return;
+				status("Couldn't read the waiting jobs.", true);
+				onActed.accept(e);
+			});
+		}
+
+		private void showWaitJobs(JButton from) {
+			withWaits(waits -> {
+				if (waits.size() == 1) host.openInJobs(waits.getFirst().id());
+				else if (from.isShowing()) waitMenu(waits).show(from, 0, from.getHeight());
+				onActed.accept(null);
+			});
+		}
+
+		JPopupMenu waitMenu(List<JobList.Job> waits) {
+			JPopupMenu menu = new JPopupMenu();
+			for (JobList.Job wait : waits) {
+				String who = PlainText.visible(JobLooks.startedBy(wait));
+				String id = wait.id();
+				JMenuItem item = Labels.plain(new JMenuItem());
+				item.setText(who + " · " + Times.exact(wait.created()) + " · " + id.substring(Math.max(0, id.length() - 8)));
+				item.setToolTipText(id);
+				item.addActionListener(e -> {
+					if (running && !gone) host.openInJobs(id);
+				});
+				menu.add(item);
+			}
+			return menu;
+		}
+
 		/** Cancels the waits on the room recorded as jobs, once the owner confirms how many; made off the event thread. */
 		void cancelWaits() {
+			withWaits(this::confirmCancel);
+		}
+
+		private void confirmCancel(List<JobList.Job> waits) {
 			String name = room.name();
-			List<Rooms.Wait> waits = rooms.waits(name);
-			if (waits.isEmpty()) {
-				status("No waits on " + name + " are recorded as jobs yet.", false);
-				onActed.accept(null);
-				return;
-			}
-			if (!askCancel.test(name, waits.size())) return;
+			if (!askCancel.test(name, waits.size()) || !running || gone) return;
 			act("tau-room-cancel-waits", () -> {
 				int cancelled = 0;
 				Exception first = null;
-				for (Rooms.Wait w : waits) {
+				for (JobList.Job w : waits) {
 					try {
-						rooms.cancel(w.jobId());
+						rooms.cancel(w.id());
 						cancelled++;
 					} catch (Exception e) {
 						if (first == null) first = e;
@@ -1348,7 +1423,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 				return cancelled;
 			}, cancelled -> {
 				status("Cancelled " + cancelled + (cancelled == 1 ? " wait" : " waits") + " on " + name + ".", false);
-				buildDetails();
+				jobsWatch.refresh();
 			});
 		}
 

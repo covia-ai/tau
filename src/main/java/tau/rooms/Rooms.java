@@ -33,6 +33,7 @@ import covia.exception.NotFoundException;
 import covia.grid.Job;
 import covia.venue.Engine;
 import covia.venue.RequestContext;
+import tau.JobList;
 
 /**
  * The owner's view of collaboration rooms (docs/ROOMS.md), for the Rooms
@@ -92,10 +93,6 @@ public final class Rooms {
 
 	/** Posts read from a room, oldest first, with the number of the oldest post it holds and the next it will take. */
 	public record Page(String room, List<Post> posts, long first, long end) {
-	}
-
-	/** A recorded wait on a room, which Jobs shows and can cancel. */
-	public record Wait(String jobId, String caller, String agent, long since) {
 	}
 
 	/** Why an operation did not do what was asked. */
@@ -322,22 +319,20 @@ public final class Rooms {
 	// ------------------------------------------------------------------
 
 	/** The waits on {@code room} still open among the acting principal's jobs: what Jobs can cancel. */
-	public List<Wait> waits(String room) {
-		List<Wait> out = new ArrayList<>();
-		Index<Blob, ACell> jobs;
-		try {
-			jobs = engine.jobs().getJobs(inPerson());
-		} catch (Exception e) {
-			return out;
-		}
+	public List<JobList.Job> waits(String room) {
+		return waits(room, engine.jobs().getJobs(inPerson()));
+	}
+
+	/** The same rows as Jobs, projected only for live waits in this principal's index. */
+	public List<JobList.Job> waits(String room, Index<Blob, ACell> jobs) {
+		List<JobList.Job> out = new ArrayList<>();
 		for (long i = 0; i < jobs.count(); i++) {
 			MapEntry<Blob, ACell> e = jobs.entryAt(i);
 			AMap<AString, ACell> rec = RT.ensureMap(e.getValue());
 			if (rec == null || !isWaitOn(rec, room)) continue;
 			String status = str(rec.get(Fields.STATUS));
 			if (!"STARTED".equals(status) && !"PENDING".equals(status)) continue;
-			out.add(new Wait(e.getKey().toHexString(), str(rec.get(Fields.CALLER)), str(rec.get(Fields.AGENT_ID)),
-				num(rec.get(Fields.CREATED), 0)));
+			out.add(JobList.project(e.getKey(), rec, principal));
 		}
 		return out;
 	}

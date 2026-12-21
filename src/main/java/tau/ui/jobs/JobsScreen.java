@@ -615,7 +615,7 @@ public final class JobsScreen extends JPanel implements NavPage {
 			found.putIfAbsent(lane.key(), lane);
 			JobLanes.Mark mark = mark(j);
 			String refused = (mark == JobLanes.Mark.REFUSED) ? refusedAbility(j) : null;
-			bars.add(new JobLanes.Bar(j.id(), lane.key(), j.created(), end, mark, refused, j.title(), JobLooks.status(j)));
+			bars.add(new JobLanes.Bar(j.id(), lane.key(), j.created(), end, mark, refused, j.title(), JobStatus.text(j.status())));
 		}
 		List<JobLanes.Lane> lanes = new ArrayList<>();
 		for (String key : order) if (found.containsKey(key)) lanes.add(found.remove(key));

@@ -1137,7 +1137,7 @@ public final class MainWindow extends JFrame {
 		recordScreen = new tau.ui.record.RecordScreen(new tau.ui.record.RecordScreen.Host() {
 			@Override
 			public void openInJobs(String jobId) {
-				nav.go(Places.point(Destination.JOBS).to(jobId));
+				MainWindow.this.openInJobs(jobId);
 			}
 
 			@Override
@@ -2884,7 +2884,13 @@ public final class MainWindow extends JFrame {
 		if (roomsScreen == null || (venue == roomsVenue && java.util.Objects.equals(owner, roomsOwner))) return;
 		roomsVenue = venue;
 		roomsOwner = owner;
-		roomsScreen.follow((venue == null || owner == null) ? null : new tau.rooms.Rooms(venue.engine(), owner));
+		if (venue == null || owner == null) roomsScreen.follow(null, null);
+		else roomsScreen.follow(new tau.rooms.Rooms(venue.engine(), owner), venue.jobs(owner));
+	}
+
+	/** Record entries and room waits open the same watched job detail, in either layout. */
+	private void openInJobs(String jobId) {
+		nav.go(Places.point(Destination.JOBS).to(jobId));
 	}
 
 	/** The Inbox's latest requests and each agent's latest run state, which "With you" is built from. */
@@ -3000,7 +3006,7 @@ public final class MainWindow extends JFrame {
 			return out;
 		}
 
-		@Override public void openJobs() { go(Destination.JOBS); }
+		@Override public void openInJobs(String jobId) { MainWindow.this.openInJobs(jobId); }
 
 		@Override
 		public void openAccess() {

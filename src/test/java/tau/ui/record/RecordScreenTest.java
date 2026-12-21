@@ -14,6 +14,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 
 import javax.swing.AbstractButton;
 import javax.swing.JPanel;
@@ -22,6 +23,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import tau.ui.ReadsLook;
+import tau.ui.EventThread;
+import tau.ui.OnEventThread;
+import tau.ui.jobs.JobStatus;
 import tau.ui.orbit.HourStrip;
 import tau.ui.vault.VaultScreen;
 
@@ -245,6 +249,40 @@ class RecordScreenTest {
 	}
 
 	@Test
+	void clearingThePrincipalDropsBothKindsOfRowAndAnyLateRead() throws Exception {
+		var pending = new CompletableFuture<List<tau.Departures.Step>>();
+		RecordScreen s = EventThread.get(() -> new RecordScreen(new RecordScreen.Host() {
+			@Override public void openInJobs(String id) { calls.add(id); }
+			@Override public void copy(String text) { calls.add(text); }
+			@Override public CompletableFuture<List<tau.Departures.Step>> departures() { return pending; }
+		}));
+		onEdt(() -> {
+			s.setRows(day);
+			s.setLeft(List.of(MODEL));
+			s.showLeft(true);
+			assertEquals(1, s.table().getRowCount());
+			s.clear();
+			assertTrue(s.rows().isEmpty() && s.leftRows().isEmpty());
+		});
+		pending.complete(List.of(MODEL));
+		onEdt(() -> assertTrue(s.leftRows().isEmpty()));
+	}
+
+	@Test
+	@OnEventThread
+	void aDoubleClickFollowsOnlyTheJobUnderThePointer() {
+		screen.setRows(day);
+		var table = screen.table();
+		table.setSize(700, 500);
+		table.setRowSelectionInterval(0, 0);
+		for (int r : new int[] { 1, day.size() }) {
+			table.dispatchEvent(new java.awt.event.MouseEvent(table, java.awt.event.MouseEvent.MOUSE_CLICKED,
+				0, 0, 10, r * table.getRowHeight() + 1, 2, false, java.awt.event.MouseEvent.BUTTON1));
+		}
+		assertEquals(List.of("open " + day.get(1).id()), calls);
+	}
+
+	@Test
 	void whenNothingLeftItSaysSo() throws Exception {
 		RecordScreen s = leftScreen(List.of());
 		onEdt(() -> s.showLeft(true));
@@ -255,10 +293,17 @@ class RecordScreenTest {
 	}
 
 	@Test
-	void statusesInPlainWords() {
-		assertEquals("Completed", RecordScreen.statusWord("COMPLETE"));
-		assertEquals("Waiting on you", RecordScreen.statusWord("INPUT_REQUIRED"));
-		assertEquals("Timed out", RecordScreen.statusWord("TIMEOUT"));
+	@OnEventThread
+	void theRecordFollowsTheJobsStatusAndKeepsTheOriginalCode() {
+		var table = screen.table();
+		for (String code : List.of("PENDING", "STARTED", "REJECTED", "COMPLETE", "INPUT_REQUIRED", "TIMEOUT", "")) {
+			screen.setRows(List.of(at("a", TODAY_16, code)));
+			JobStatus cell = (JobStatus) table.prepareRenderer(table.getCellRenderer(0, 4), 0, 4);
+			assertEquals(JobStatus.text(code), table.getValueAt(0, 4));
+			assertEquals(new JobStatus(code).tone(), cell.tone());
+			assertEquals(code, screen.rows().getFirst().status());
+		}
+		assertFalse(JobStatus.text("PENDING").equals(JobStatus.text("STARTED")));
 	}
 
 	@Test

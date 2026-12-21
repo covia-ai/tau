@@ -34,8 +34,10 @@ import javax.swing.table.DefaultTableCellRenderer;
 import com.formdev.flatlaf.util.UIScale;
 
 import convex.core.data.ACell;
+import convex.core.data.Blob;
+import convex.core.data.Index;
 import convex.core.util.JSON;
-
+import covia.venue.Jobs;
 import tau.JobList;
 import tau.ui.binding.Watcher;
 import tau.ui.components.Buttons;
@@ -44,11 +46,8 @@ import tau.ui.components.Labels;
 import tau.ui.components.ScreenBar;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
+import tau.ui.jobs.JobStatus;
 import tau.ui.orbit.HourStrip;
-import convex.core.data.ACell;
-import convex.core.data.Blob;
-import convex.core.data.Index;
-import covia.venue.Jobs;
 
 /**
  * The Record: every job run for you on this computer, newest first, each row
@@ -145,9 +144,12 @@ public final class RecordScreen extends JPanel {
 		table.addMouseListener(new MouseAdapter() {
 			@Override
 			public void mouseClicked(MouseEvent e) {
-				if (e.getClickCount() == 2 && selected() != null) host.openInJobs(selected().id());
-				tau.Departures.Step step = selectedLeft();
-				if (e.getClickCount() == 2 && step != null && step.jobId() != null) host.openInJobs(step.jobId());
+				if (e.getClickCount() != 2 || !SwingUtilities.isLeftMouseButton(e)) return;
+				int r = table.rowAtPoint(e.getPoint());
+				if (r < 0) return;
+				int index = table.convertRowIndexToModel(r);
+				String id = left.isSelected() ? leftModel.rows.get(index).jobId() : model.rows.get(index).id();
+				if (id != null) host.openInJobs(id);
 			}
 
 			@Override
@@ -163,11 +165,11 @@ public final class RecordScreen extends JPanel {
 			private void popup(MouseEvent e) {
 				if (!e.isPopupTrigger()) return;
 				int r = table.rowAtPoint(e.getPoint());
-				if (r >= 0) table.setRowSelectionInterval(r, r);
-				Row row = selected();
-				if (row != null) menuFor(row).show(table, e.getX(), e.getY());
-				tau.Departures.Step step = selectedLeft();
-				if (step != null) menuFor(step).show(table, e.getX(), e.getY());
+				if (r < 0) return;
+				table.setRowSelectionInterval(r, r);
+				int index = table.convertRowIndexToModel(r);
+				JPopupMenu menu = left.isSelected() ? menuFor(leftModel.rows.get(index)) : menuFor(model.rows.get(index));
+				menu.show(table, e.getX(), e.getY());
 			}
 		});
 
@@ -237,7 +239,7 @@ public final class RecordScreen extends JPanel {
 		if (jobs == null) return;
 		this.jobs = jobs;
 		this.owner = owner;
-		watch = Watcher.watch(this, jobs, value -> rebuild((Index<Blob, ACell>) value));
+		watch = Watcher.watch(this, jobs, this::rebuild);
 	}
 
 	/** ABOUT for every job; the filter's own words while it is on. */
@@ -296,6 +298,9 @@ public final class RecordScreen extends JPanel {
 		jobs = null;
 		owner = null;
 		generation++;
+		// The filtered table has a separate read that can complete after a principal switch.
+		leftGeneration++;
+		allLeft = List.of();
 		setRows(List.of());
 	}
 
@@ -434,18 +439,6 @@ public final class RecordScreen extends JPanel {
 		setRows(all);
 	}
 
-	private Row selected() {
-		int r = table.getSelectedRow();
-		if (r < 0 || left.isSelected()) return null;
-		return model.rows.get(table.convertRowIndexToModel(r));
-	}
-
-	private tau.Departures.Step selectedLeft() {
-		int r = table.getSelectedRow();
-		if (r < 0 || !left.isSelected()) return null;
-		return leftModel.rows.get(table.convertRowIndexToModel(r));
-	}
-
 	/** A step's actions: open its job, if it has one, and copy it. Nothing that changes the record. */
 	JPopupMenu menuFor(tau.Departures.Step step) {
 		JPopupMenu menu = new JPopupMenu();
@@ -539,7 +532,7 @@ public final class RecordScreen extends JPanel {
 				case 1 -> row.startedBy();
 				case 2 -> agentShown(row.agent());
 				case 3 -> row.what();
-				default -> statusWord(row.status());
+				default -> JobStatus.text(row.status());
 			};
 		}
 	}
@@ -579,27 +572,22 @@ public final class RecordScreen extends JPanel {
 		return (id == null || id.isEmpty()) ? "" : tau.ui.orbit.Orbit.agentName(id);
 	}
 
-	/** A job's status in plain words. */
-	static String statusWord(String status) {
-		return switch (status == null ? "" : status) {
-			case "COMPLETE" -> "Completed";
-			case "FAILED" -> "Failed";
-			case "TIMEOUT" -> "Timed out";
-			case "CANCELLED" -> "Cancelled";
-			case "STARTED", "PENDING" -> "Running";
-			case "PAUSED" -> "Paused";
-			case "INPUT_REQUIRED", "AUTH_REQUIRED" -> "Waiting on you";
-			default -> status;
-		};
-	}
-
 	/** Times and what ran in mono; the rest plain on the card colour. */
 	private static final class Cell extends DefaultTableCellRenderer {
+		private final JobStatus status = new JobStatus(null);
+
 		@Override
 		public Component getTableCellRendererComponent(JTable t, Object value, boolean selected, boolean focus, int r,
 				int c) {
 			super.getTableCellRendererComponent(t, value, selected, focus, r, c);
 			setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
+			if (t.getModel() instanceof Model jobs && c == 4) {
+				status.setStatus(jobs.rows.get(t.convertRowIndexToModel(r)).status());
+				status.setBorder(getBorder());
+				status.setOpaque(true);
+				status.setBackground(selected ? t.getSelectionBackground() : Theme.card());
+				return status;
+			}
 			// Times and what ran in mono; a step that left reads in plain words.
 			boolean leftRows = t.getModel() instanceof LeftModel;
 			if (c == 0 || (c == 3 && !leftRows)) Styles.classes(this, Styles.MONOSPACED);

@@ -85,6 +85,21 @@ The [breadcrumbs](NAVIGATION.md) draw every name alike, so going further in
 only adds to the end of the path. A tab changes the page. A filter changes
 what the page shows and leaves Back and the path alone.
 
+## Showing the same item on different screens
+
+Use the acting principal's lattice component as the source. A visible view
+[watches](WATCHER.md) the component it shows. A list can watch one index
+and draw its rows from that value. A detail view follows the individual
+record. Keep the name and status consistent wherever the item appears.
+The same [job](JOBS.md#the-detail), for example, has the same status in
+Jobs and Record even though the surrounding rows show different facts.
+
+Open the item by its stable identifier through the [navigator](NAVIGATION.md).
+Names, formatted times and shortened identifiers help someone recognise an
+item. They can coincide, so keep the full identifier for the action. When
+several records match, offer a choice. Drop the old view's links and
+pending updates when the principal changes.
+
 ## Identity and first use
 
 The owner chooses a display name. Renaming it must not change the principal

@@ -142,8 +142,15 @@ whoever Tau acts as, the owner or the operator, and follows a switch between
 them. It reads `x/room` in person, so it lists every room on the venue, and
 follows the open room with one in-process wait at a time, which leaves no job
 and ends when the owner leaves the screen. Waits made as ordinary invocations
-are jobs, which the room's details and its loop banner offer to show in Jobs or
-cancel.
+are jobs. The visible details panel follows the acting principal's `Jobs`
+index, so the count changes even without a post. The count and actions use
+the same `JobList` rows as [Jobs](JOBS.md#the-detail).
+
+*Show in Jobs* in the details or loop banner checks the room's current
+waits again. One wait opens its job directly. For several, choose by who
+started the job, the time and the end of its id. The full id opens the
+record. If no wait remains, the room stays open. Leaving the room or
+switching principal ends the watch and invalidates outstanding choices.
 
 Room settings, pruning and deleting are offered only in rooms the acting
 principal made itself, as only there the venue allows them; a room one of its

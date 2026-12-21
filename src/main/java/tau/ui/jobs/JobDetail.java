@@ -11,7 +11,6 @@ import tau.ui.components.Buttons;
 import tau.ui.components.EmptyState;
 import tau.ui.components.Labels;
 import tau.ui.components.SelectableText;
-import tau.ui.components.StatusLabel;
 import tau.ui.components.Styles;
 import tau.ui.components.Times;
 import tau.ui.components.Tone;
@@ -114,8 +113,7 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		add(title, "span, wmin 0");
 		JPanel standing = new JPanel(new MigLayout("insets 0, gap 10", "", ""));
 		standing.setOpaque(false);
-		StatusLabel status = new StatusLabel(JobLooks.status(job), JobLooks.icon(job), JobLooks.tone(job));
-		standing.add(status);
+		standing.add(new JobStatus(job.status()));
 		standing.add(running);
 		if (job.canPause()) standing.add(Buttons.withIcon(Buttons.action("Pause"), "circle-pause",
 			() -> actions.control(job, JobsScreen.Control.PAUSE)));

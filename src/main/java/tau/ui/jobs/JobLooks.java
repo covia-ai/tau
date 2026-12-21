@@ -4,16 +4,15 @@ import tau.JobList;
 import tau.ui.components.Times;
 import tau.ui.components.Tone;
 
-/** How a job's status and circumstances read on screen, shared by its row and its detail. */
-final class JobLooks {
+/** How a job reads in Jobs and the Record, from the same values in the job's record. */
+public final class JobLooks {
 
 	private JobLooks() {
 	}
 
 	/** The status in words. */
-	static String status(JobList.Job job) {
-		String s = job.status();
-		if (s == null) return "Unknown";
+	static String status(String s) {
+		if (s == null || s.isBlank()) return "Unknown";
 		return switch (s) {
 			case "PENDING" -> "Queued";
 			case "STARTED" -> "Running";
@@ -29,11 +28,11 @@ final class JobLooks {
 	}
 
 	/** The {@code Lucide} icon beside the status. */
-	static String icon(JobList.Job job) {
-		JobList.Group g = job.group();
+	static String icon(String status) {
+		JobList.Group g = JobList.Group.of(status);
 		if (g == null) return "history";
 		return switch (g) {
-			case ACTIVE -> "PAUSED".equals(job.status()) ? "circle-pause" : "loader-circle";
+			case ACTIVE -> "PAUSED".equals(status) ? "circle-pause" : "loader-circle";
 			case WAITING -> "circle-pause";
 			case FAILED -> "circle-alert";
 			case TIMED_OUT -> "clock";
@@ -42,11 +41,11 @@ final class JobLooks {
 		};
 	}
 
-	static Tone tone(JobList.Job job) {
-		JobList.Group g = job.group();
+	static Tone tone(String status) {
+		JobList.Group g = JobList.Group.of(status);
 		if (g == null) return Tone.MUTED;
 		return switch (g) {
-			case ACTIVE -> "PAUSED".equals(job.status()) ? Tone.MUTED : Tone.ACCENT;
+			case ACTIVE -> "PAUSED".equals(status) ? Tone.MUTED : Tone.ACCENT;
 			case WAITING -> Tone.WARNING;
 			case FAILED -> Tone.ERROR;
 			case TIMED_OUT -> Tone.TIMED_OUT;
@@ -56,7 +55,7 @@ final class JobLooks {
 	}
 
 	/** Who started it, in words: "You", the agent's name, or the caller. */
-	static String startedBy(JobList.Job job) {
+	public static String startedBy(JobList.Job job) {
 		return switch (job.starter()) {
 			case YOU -> "You";
 			case AGENTS -> (job.agent() != null) ? tau.ui.orbit.Orbit.agentName(job.agent()) : "An agent";

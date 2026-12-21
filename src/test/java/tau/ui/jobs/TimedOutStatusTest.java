@@ -59,12 +59,12 @@ class TimedOutStatusTest {
 		for (String theme : new String[] { LAF.TAU_DARK, LAF.TAU_LIGHT }) {
 			LAF.init(theme, null, null, false, null);
 			JobList.Job t = job("TIMEOUT");
-			assertEquals("Timed out", JobLooks.status(t));
-			assertEquals("clock", JobLooks.icon(t));
-			assertEquals(Tone.TIMED_OUT, JobLooks.tone(t));
+			assertEquals("Timed out", JobStatus.text(t.status()));
+			assertEquals("clock", JobLooks.icon(t.status()));
+			assertEquals(Tone.TIMED_OUT, JobLooks.tone(t.status()));
 			assertNotEquals(Theme.error(), Tone.TIMED_OUT.colour(), theme);
 			assertNotEquals(Theme.error(), Tone.TIMED_OUT.text(), theme);
-			assertEquals(Tone.ERROR, JobLooks.tone(job("FAILED")), "a failure keeps its colour");
+			assertEquals(Tone.ERROR, JobLooks.tone(job("FAILED").status()), "a failure keeps its colour");
 		}
 		LAF.init(LAF.TAU_DARK, null, null, false, null);
 	}

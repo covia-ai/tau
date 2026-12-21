@@ -50,6 +50,18 @@ and Enter or a double-click opens the detail. Whether it is open is kept as
 
 ## The detail
 
+`JobStatus` uses the status code from the job record for the same words,
+icon and colour in the list, the detail and the Record table. A pending
+job is queued, a started job is running. The timeline uses the same words.
+Copy and export keep the original record.
+
+The Record and [room waits](ROOMS.md) open the same `jobs/<id>` address.
+The Jobs screen resolves the full id against the acting principal's
+`Jobs` component, even if a list filter would hide the job.
+When the principal changes, Record clears both its jobs and its *Left
+this computer* entries. Neither table accepts a late read for the
+previous principal.
+
 `JobDetail` follows a `JobRecord` and shows its status, attribution, input,
 result, error and history. Each job is a place of its own, by its id
 ([NAVIGATION.md](NAVIGATION.md)). Reading an unavailable job shows “not found”. A
