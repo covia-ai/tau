@@ -334,7 +334,7 @@ public final class MainWindow extends JFrame {
 		agentList = new tau.ui.chat.AgentList(new tau.ui.chat.AgentList.Listener() {
 			@Override
 			public void onSelectAgent(String agentId) {
-				app.switchAgent(agentId);
+				if (!agentId.equals(currentAgentId)) app.switchAgent(agentId);
 			}
 
 			@Override
@@ -343,19 +343,8 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public void onAgentInfo(String agentId) {
-				showAgentView(agentId);
-			}
-
-			@Override
-			public void onAgentPermissions(String agentId) {
-				showAgentView(agentId);
-				views.revealPermissions();
-			}
-
-			@Override
-			public void onDeleteAgent(String agentId) {
-				app.deleteAgent(agentId);
+			public JPopupMenu agentMenu(String id) {
+				return MainWindow.this.agentMenu(id);
 			}
 		});
 		// Each agent's mini moon in the colour the Peers map draws it.
@@ -859,8 +848,8 @@ public final class MainWindow extends JFrame {
 		});
 		SchedulePanel schedulePanel = new SchedulePanel(new SchedulePanel.Host() {
 			@Override
-			public void refresh() {
-				app.refreshSchedule();
+			public void refresh(java.util.function.BiConsumer<List<tau.Schedule.Event>, String> done) {
+				app.refreshSchedule(done);
 			}
 
 			@Override
@@ -883,6 +872,8 @@ public final class MainWindow extends JFrame {
 			public void openConversation(String agentId, String sessionId) {
 				MainWindow.this.openConversation(agentId, sessionId);
 			}
+
+			@Override public void openInJobs(String id) { MainWindow.this.openInJobs(id); }
 		});
 		tau.ui.jobs.JobsScreen jobsScreen = new tau.ui.jobs.JobsScreen(new tau.ui.jobs.JobsScreen.Host() {
 			@Override
@@ -1287,7 +1278,6 @@ public final class MainWindow extends JFrame {
 		settingsScreen.model().clearSensitive();
 		settingsScreen.profile().clearSensitive();
 		settingsScreen.integrations().clearSensitive();
-		settingsScreen.schedule().clear();
 		settingsScreen.secrets().clearSensitive();
 		fileBrowser.clear();
 		filesOwner = null;
@@ -1441,6 +1431,7 @@ public final class MainWindow extends JFrame {
 	/** The app acts as somebody else now: what was typed but not saved goes, and every settings page is read again. */
 	public void principalChanged() {
 		settingsScreen.model().clearSensitive();
+		settingsScreen.schedule().clear();
 		refreshSettings();
 	}
 
@@ -1469,7 +1460,7 @@ public final class MainWindow extends JFrame {
 			app.actingAsOperator(), app.operatorName());
 		app.refreshDiscordStatus(); // answers through showDiscordStatus, off the event thread
 		app.refreshMoltbookStatus(); // likewise, through showMoltbookStatus
-		app.refreshSchedule(); // answers through showSchedule, off the event thread
+		settingsScreen.schedule().refresh();
 		settingsScreen.secrets().refresh(app.listSecretNames());
 		settingsScreen.integrations().platforms().reload();
 		settingsScreen.integrations().mcp().reload();
@@ -1694,11 +1685,6 @@ public final class MainWindow extends JFrame {
 		settingsScreen.integrations().discord().showStatus(bot, note);
 	}
 
-	/** The acting principal's scheduled operations, soonest first, or the error that stopped the read, for Settings → Schedule. */
-	public void showSchedule(java.util.List<tau.Schedule.Event> events, String error) {
-		settingsScreen.schedule().show(events, error);
-	}
-
 	/** The owner's Moltbook account as Tau reads it (null: none), with an optional note for Settings → Connections. */
 	public void showMoltbookStatus(tau.Moltbook.Account account, String note) {
 		settingsScreen.integrations().moltbook().showStatus(account, note);
@@ -1768,6 +1754,7 @@ public final class MainWindow extends JFrame {
 
 	public void clearJobs() {
 		settingsScreen.jobs().clear();
+		settingsScreen.schedule().clear();
 		recordScreen.clear();
 		if (agentsScreen != null) agentsScreen.clearJobs();
 	}
@@ -2888,7 +2875,7 @@ public final class MainWindow extends JFrame {
 		else roomsScreen.follow(new tau.rooms.Rooms(venue.engine(), owner), venue.jobs(owner));
 	}
 
-	/** Record entries and room waits open the same watched job detail, in either layout. */
+	/** Record entries, scheduled runs and room waits open the same watched job detail, in either layout. */
 	private void openInJobs(String jobId) {
 		nav.go(Places.point(Destination.JOBS).to(jobId));
 	}
@@ -2953,6 +2940,12 @@ public final class MainWindow extends JFrame {
 				role != null ? "Looks after this computer" : "Acts for you", role, agentDID(a.id()));
 		}
 		return null;
+	}
+
+	/** The picker and sidebar can open this before the roster has ever been shown. */
+	private JPopupMenu agentMenu(String id) {
+		var row = agentRow(id);
+		return row == null ? null : agentsScreen.menuFor(row, lastDefaultAgent);
 	}
 
 	/** Opens room {@code name} on the Rooms screen, as from Jobs, Agents, and notifications. */
@@ -3040,8 +3033,7 @@ public final class MainWindow extends JFrame {
 
 		@Override
 		public JPopupMenu agentMenu(String id) {
-			tau.ui.agents.AgentsScreen.Row row = agentRow(id);
-			return (row == null || agentsScreen == null) ? null : agentsScreen.menuFor(row);
+			return MainWindow.this.agentMenu(id);
 		}
 
 		@Override

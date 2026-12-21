@@ -61,6 +61,15 @@ class AgentsScreenTest {
 	}
 
 	@Test
+	void pickerMenuProtectsTheStandardAgentBeforeTheRosterHasOpened() {
+		JPopupMenu menu = screen.menuFor(tau, tau.id());
+		assertFalse(item(menu, "Delete…").isEnabled());
+		item(menu, "Open").doClick(0);
+		item(screen.menuFor(scribe, tau.id()), "Copy id").doClick(0);
+		assertEquals(List.of("open Tau", "copy scribe"), calls);
+	}
+
+	@Test
 	void outsideAgentsAreManagedThroughTheirAccess() {
 		screen.setRows(List.of(tau, relay), "Tau");
 		JPopupMenu menu = screen.menuFor(relay);

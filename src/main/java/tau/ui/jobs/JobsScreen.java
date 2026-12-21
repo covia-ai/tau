@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 
 import javax.swing.AbstractAction;
@@ -24,6 +25,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.Timer;
 
@@ -35,6 +37,7 @@ import tau.ui.components.Buttons;
 import tau.ui.components.Clipboard;
 import tau.ui.components.Dialogs;
 import tau.ui.components.EmptyState;
+import tau.ui.components.EntityLink;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
 import tau.ui.components.Scrolls;
@@ -91,6 +94,14 @@ public final class JobsScreen extends JPanel implements NavPage {
 
 		/** Opens a room on the Rooms screen, for a job that waits on one. */
 		default void openRoom(String name) {
+		}
+
+		default Optional<EntityLink> conversation(JobList.Job job) {
+			return EntityLink.conversation(job.agent(), job.session(), this::openConversation);
+		}
+
+		default Optional<EntityLink> room(JobList.Job job) {
+			return Optional.ofNullable(tau.rooms.Rooms.waitRoom(job.record())).map(name -> EntityLink.room(name, this::openRoom));
 		}
 
 		/** Where the screen remembers whether its timeline was left open; nothing by default. */
@@ -311,7 +322,9 @@ public final class JobsScreen extends JPanel implements NavPage {
 
 			@Override
 			public void mouseClicked(MouseEvent e) {
-				if (e.getClickCount() == 2 && !e.isPopupTrigger() && rowAt(e) >= 0) openSelected();
+				if (e.getClickCount() != 2 || !SwingUtilities.isLeftMouseButton(e)) return;
+				int row = rowAt(e);
+				if (row >= 0) open(model.getElementAt(row).id());
 			}
 
 			private void popup(MouseEvent e) {
@@ -688,12 +701,11 @@ public final class JobsScreen extends JPanel implements NavPage {
 	}
 
 	/** A job's right-click menu: everything the bar and the detail do, and the values worth copying. */
-	private JPopupMenu menu(JobList.Job job) {
+	JPopupMenu menu(JobList.Job job) {
 		JPopupMenu m = new JPopupMenu();
-		item(m, "Details", "panel-right-open", this::openSelected);
-		if (job.session() != null && job.agent() != null) {
-			item(m, "Open conversation", "message-square", () -> host.openConversation(job.agent(), job.session()));
-		}
+		item(m, "Details", "panel-right-open", () -> open(job.id()));
+		host.conversation(job).ifPresent(link -> m.add(link.menuItem()));
+		host.room(job).ifPresent(link -> m.add(link.menuItem()));
 		m.addSeparator();
 		if (job.canPause()) item(m, "Pause", "circle-pause", () -> control(job, Control.PAUSE));
 		if (job.canResume()) item(m, "Resume", "play", () -> control(job, Control.RESUME));
@@ -701,6 +713,7 @@ public final class JobsScreen extends JPanel implements NavPage {
 		if (job.canCancel()) item(m, "Cancel…", "circle-x", () -> control(job, Control.CANCEL));
 		m.addSeparator();
 		item(m, "Copy job ID", "copy", () -> Clipboard.copy(job.id(), list));
+		JobDetail.operation(job).addCopyTo(m, list);
 		if (job.error() != null) item(m, "Copy error", null, () -> Clipboard.copy(job.error(), list));
 		return m;
 	}
@@ -799,25 +812,15 @@ public final class JobsScreen extends JPanel implements NavPage {
 		if (key == null) {
 			detailHolder.add(JobDetail.notFound(), BorderLayout.CENTER);
 		} else {
-			detail = new JobDetail(jobs.at(key), key, owner, new JobDetail.Actions() {
+			detail = new JobDetail(jobs.at(key), key, owner, host, new JobDetail.Actions() {
 				@Override
 				public void control(JobList.Job j, Control c) {
 					JobsScreen.this.control(j, c);
 				}
 
 				@Override
-				public void openConversation(JobList.Job j) {
-					host.openConversation(j.agent(), j.session());
-				}
-
-				@Override
 				public void openJob(String parent) {
 					open(parent);
-				}
-
-				@Override
-				public void openRoom(String name) {
-					host.openRoom(name);
 				}
 
 				@Override

@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
 
+import javax.swing.JMenuItem;
+
 import org.junit.jupiter.api.Test;
 
 import convex.core.data.ACell;
@@ -48,6 +50,16 @@ class JobsNavigationTest {
 		assertEquals(FIRST, jobs.at());
 		window.nav.back();
 		assertEquals(window.place, window.nav.current(), "the list");
+	}
+
+	@Test
+	void aMenuKeepsTheJobItWasOpenedForAfterSelectionChanges() {
+		window.nav.go(window.place);
+		JobList.Job target = JobList.project(Blob.fromHex(FIRST), Maps.of(Fields.NAME, "Same title"), OWNER);
+		var menu = jobs.menu(target);
+		jobs.jobList().clearSelection();
+		((JMenuItem) menu.getComponent(0)).doClick(0);
+		assertEquals(NavPoint.of("jobs", FIRST), window.nav.current());
 	}
 
 	@Test

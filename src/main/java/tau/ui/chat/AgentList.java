@@ -11,7 +11,6 @@ import java.util.function.Function;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
-import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.SwingConstants;
@@ -21,7 +20,6 @@ import com.formdev.flatlaf.FlatClientProperties;
 import tau.model.AgentRef;
 import tau.ui.components.Borders;
 import tau.ui.components.Buttons;
-import tau.ui.components.Dialogs;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
 import tau.ui.components.Panels;
@@ -49,16 +47,8 @@ public final class AgentList extends JPanel {
 
 		void onNewAgent();
 
-		/** Show what the agent is: identity, status, model, instructions, capabilities. */
-		void onAgentInfo(String agentId);
-
-		/** Agent info, brought to its permissions. */
-		default void onAgentPermissions(String agentId) {
-			onAgentInfo(agentId);
-		}
-
-		/** Delete the agent outright — record, conversations and memory. Already confirmed. */
-		void onDeleteAgent(String agentId);
+		/** The same menu as the roster and sidebar, resolved for the current principal. */
+		JPopupMenu agentMenu(String agentId);
 	}
 
 	private static final int WIDTH = 158;
@@ -178,7 +168,7 @@ public final class AgentList extends JPanel {
 		row.setSelected(agent.id().equals(selectedId));
 		row.setToolTipText(details(agent));
 		row.onPress(() -> listener.onSelectAgent(agent.id()));
-		row.onPopup(() -> menuFor(agent));
+		row.onPopup(() -> listener.agentMenu(agent.id()));
 		return row;
 	}
 
@@ -186,38 +176,5 @@ public final class AgentList extends JPanel {
 	private String details(AgentRef agent) {
 		String id = "Agent id: " + agent.id();
 		return agent.id().equals(defaultId) ? id + " (your standard assistant)" : id;
-	}
-
-	/** The right-click menu for one agent. */
-	JPopupMenu menuFor(AgentRef agent) {
-		String aid = agent.id();
-		JPopupMenu menu = new JPopupMenu();
-
-		JMenuItem open = new JMenuItem("Open");
-		open.setEnabled(!aid.equals(selectedId));
-		open.addActionListener(e -> listener.onSelectAgent(aid));
-		menu.add(open);
-
-		JMenuItem info = new JMenuItem("Agent info");
-		info.addActionListener(e -> listener.onAgentInfo(aid));
-		menu.add(info);
-
-		JMenuItem permissions = new JMenuItem("Permissions…");
-		permissions.addActionListener(e -> listener.onAgentPermissions(aid));
-		menu.add(permissions);
-
-		menu.addSeparator();
-
-		JMenuItem delete = new JMenuItem("Delete…");
-		delete.setEnabled(!aid.equals(defaultId));
-		delete.addActionListener(e -> {
-			if (Dialogs.confirmDanger(this, "Delete agent",
-				"Delete " + agent.name() + "? Its conversations and memory will be removed. This can't be undone.")) {
-				listener.onDeleteAgent(aid);
-			}
-		});
-		menu.add(delete);
-
-		return menu;
 	}
 }

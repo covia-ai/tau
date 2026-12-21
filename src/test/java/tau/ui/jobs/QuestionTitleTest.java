@@ -45,11 +45,12 @@ class QuestionTitleTest {
 	@Test
 	void theDetailsOperationFieldReadsAsAQuestionAndKeepsTheOperation() {
 		JobList.Job j = job("HITL Request", null);
-		assertEquals("Question for you (HITL request)  (v/ops/hitl/request)", JobDetail.operationShown(j),
+		assertEquals("Question for you (HITL request)  (v/ops/hitl/request)", JobDetail.operation(j).shown(),
 			"the same words as the title, with the operation still shown");
-		assertEquals("HITL Request  (v/ops/hitl/request)", JobDetail.operationCopied(j), "Copy keeps what Covia records");
+		assertEquals("HITL Request  (v/ops/hitl/request)", JobDetail.operation(j).recorded(), "Copy keeps what Covia records");
+		assertEquals(j.operation(), JobDetail.operation(j).path(), "Copy operation gives just the asset reference");
 		JobList.Job other = new JobList.Job("2", 0, 0, "Request Agent Task", "v/ops/agent/request", "COMPLETE", null,
 			JobList.Starter.YOU, null, null, null, null, null, 0, null);
-		assertEquals("Request Agent Task  (v/ops/agent/request)", JobDetail.operationShown(other), "other names are unchanged");
+		assertEquals("Request Agent Task  (v/ops/agent/request)", JobDetail.operation(other).shown(), "other names are unchanged");
 	}
 }

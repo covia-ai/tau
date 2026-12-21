@@ -8,7 +8,9 @@ import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -26,17 +28,21 @@ import javax.swing.Timer;
 
 import com.formdev.flatlaf.FlatClientProperties;
 
+import tau.JobList;
 import tau.Schedule;
 import tau.ui.components.Badge;
 import tau.ui.components.Buttons;
 import tau.ui.components.Card;
 import tau.ui.components.Chip;
 import tau.ui.components.Clipboard;
+import tau.ui.components.DetailRows;
 import tau.ui.components.Dialogs;
 import tau.ui.components.EmptyState;
+import tau.ui.components.EntityLink;
 import tau.ui.components.Fields;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
+import tau.ui.components.OperationRef;
 import tau.ui.components.SelectableText;
 import tau.ui.components.StatTile;
 import tau.ui.components.StatusLabel;
@@ -45,6 +51,7 @@ import tau.ui.components.TextArea;
 import tau.ui.components.Theme;
 import tau.ui.components.Times;
 import tau.ui.components.Tone;
+import tau.ui.jobs.JobStatus;
 import convex.core.data.ACell;
 import net.miginfocom.swing.MigLayout;
 
@@ -66,8 +73,8 @@ public final class SchedulePanel extends SettingsPage {
 
 	/** What the page asks of the app. Each answers on the event thread. */
 	public interface Host {
-		/** Read the schedule again; the answer arrives through {@link SchedulePanel#show}. */
-		void refresh();
+		/** Read this principal's schedule, returning the events or a failure. */
+		void refresh(BiConsumer<List<Schedule.Event>, String> done);
 
 		/** Fire the event now; {@code done} gets a note and whether it is an error. */
 		void runNow(Schedule.Event event, Result done);
@@ -84,6 +91,8 @@ public final class SchedulePanel extends SettingsPage {
 
 		/** Open the conversation {@code sessionId} of agent {@code agentId}, as the chat shows it. */
 		void openConversation(String agentId, String sessionId);
+
+		void openInJobs(String jobId);
 	}
 
 	/** How an action went: a note for the action bar, and whether it is an error. */
@@ -107,6 +116,8 @@ public final class SchedulePanel extends SettingsPage {
 		"Read the schedule again");
 	private List<Schedule.Event> events = List.of();
 	private boolean refreshPending;
+	/** Invalidates reads and action results when the acting principal changes. */
+	private long generation;
 	/** How the last Run now or Cancel went, kept over the refresh it triggers. */
 	private String actionNote;
 	private boolean actionError;
@@ -116,7 +127,7 @@ public final class SchedulePanel extends SettingsPage {
 		this.host = host;
 		summary.setOpaque(false);
 		list.setOpaque(false);
-		refreshButton.addActionListener(e -> requestRefresh());
+		refreshButton.addActionListener(e -> refresh());
 		JPanel top = new JPanel(new MigLayout("insets 0, fillx", "[grow][]", ""));
 		top.setOpaque(false);
 		top.add(count, "growx");
@@ -143,7 +154,7 @@ public final class SchedulePanel extends SettingsPage {
 	 * {@code error} that stopped the read — the page then says so rather than
 	 * claiming nothing is scheduled.
 	 */
-	public void show(List<Schedule.Event> events, String error) {
+	private void show(List<Schedule.Event> events, String error) {
 		refreshPending = false;
 		refreshButton.setEnabled(true);
 		this.events = (events == null) ? List.of() : List.copyOf(events);
@@ -181,6 +192,12 @@ public final class SchedulePanel extends SettingsPage {
 
 	/** Drops what was shown when the user logs out or switches. */
 	public void clear() {
+		generation++;
+		refreshPending = false;
+		refreshButton.setEnabled(true);
+		primary.setEnabled(true);
+		actionNote = null;
+		count.setText(" ");
 		events = List.of();
 		rows.clear();
 		expanded.clear();
@@ -191,12 +208,15 @@ public final class SchedulePanel extends SettingsPage {
 		repaint();
 	}
 
-	private void requestRefresh() {
+	public void refresh() {
 		if (refreshPending) return;
+		long binding = generation;
 		refreshPending = true;
 		refreshButton.setEnabled(false);
 		setNote("Reading the schedule…", false);
-		host.refresh();
+		host.refresh((events, error) -> {
+			if (binding == generation) show(events, error);
+		});
 	}
 
 	private void tick() {
@@ -204,7 +224,7 @@ public final class SchedulePanel extends SettingsPage {
 		// Something has come due: it has fired (or is firing) and moved on.
 		for (Schedule.Event e : events) {
 			if (e.nextAt() <= now - 2 * SECOND) {
-				requestRefresh();
+				refresh();
 				return;
 			}
 		}
@@ -223,8 +243,7 @@ public final class SchedulePanel extends SettingsPage {
 		Schedule.Event next = events.get(0);
 		long repeating = events.stream().filter(Schedule.Event::recurring).count();
 		long failed = events.stream().filter(Schedule.Event::failed).count();
-		long waiting = events.stream().filter(e -> "INPUT_REQUIRED".equals(e.lastStatus())
-			|| "AUTH_REQUIRED".equals(e.lastStatus())).count();
+		long waiting = events.stream().filter(e -> JobList.Group.of(e.lastStatus()) == JobList.Group.WAITING).count();
 		Schedule.Event longest = events.stream().filter(Schedule.Event::running)
 			.min(java.util.Comparator.comparingLong(Schedule.Event::lastFiredAt)).orElse(null);
 
@@ -249,7 +268,11 @@ public final class SchedulePanel extends SettingsPage {
 	// One event
 	// ------------------------------------------------------------------
 
-	private final class Row {
+	final class Row {
+		private final long binding = generation;
+		private final EntityLink lastJob;
+		private final OperationRef operation;
+		private final Optional<EntityLink> conversation;
 		final Schedule.Event event;
 		final Card card = new Card(14);
 		final JLabel next = Styles.classes(new JLabel(), Styles.STRONG);
@@ -263,6 +286,9 @@ public final class SchedulePanel extends SettingsPage {
 
 		Row(Schedule.Event e) {
 			this.event = e;
+			operation = new OperationRef(e.label(), e.operation());
+			lastJob = e.lastJob() == null || e.lastJob().isBlank() ? null : EntityLink.job(e.lastJob(), host::openInJobs);
+			conversation = EntityLink.conversation(e.lastAgent(), e.lastSession(), host::openConversation);
 			card.setLayout(new MigLayout("insets 12 14 12 10, fillx, hidemode 3, gapy 0",
 				"[]14[grow,fill,180:]16[140!]12[150!]8[]2[]2[]", "[]"));
 
@@ -305,7 +331,7 @@ public final class SchedulePanel extends SettingsPage {
 			card.add(cancel, "aligny center");
 			card.add(fold, "aligny center, wrap");
 
-			details = details(e);
+			details = details(this);
 			card.add(details, "span, growx, wmin 0, gaptop 12");
 			setExpanded(expanded.contains(e.handle()));
 
@@ -355,7 +381,7 @@ public final class SchedulePanel extends SettingsPage {
 			nextAt.setText(Times.absolute(event.nextAt()));
 			nextAt.setToolTipText(Times.exact(event.nextAt()));
 			lastWhen.setText(event.lastFiredAt() > 0 ? Times.relative(event.lastFiredAt(), now) : " ");
-			if (event.running()) outcome.setText("Running for " + Times.elapsed(now - event.lastFiredAt()));
+			if (event.running()) outcome.setText(JobStatus.text(event.lastStatus()) + " for " + Times.elapsed(now - event.lastFiredAt()));
 			lastWhen.setToolTipText(event.lastFiredAt() > 0 ? Times.exact(event.lastFiredAt()) : null);
 		}
 
@@ -391,10 +417,11 @@ public final class SchedulePanel extends SettingsPage {
 		}
 
 		void finished(String note, boolean error) {
+			if (binding != generation) return;
 			busy(false, null);
 			actionNote = note;
 			actionError = error;
-			requestRefresh();
+			refresh();
 		}
 
 		/** The card's right-click menu: everything its buttons do, and the values worth copying. */
@@ -402,24 +429,18 @@ public final class SchedulePanel extends SettingsPage {
 			JPopupMenu m = new JPopupMenu();
 			item(m, "Run now", "play", this::onRun).setEnabled(run.isEnabled());
 			item(m, details.isVisible() ? "Hide details" : "Show details", null, this::toggle);
-			if (event.lastSession() != null) {
-				item(m, "Open conversation", "message-square", this::openConversation)
-					.setToolTipText("The conversation " + tau.ui.orbit.Orbit.agentName(event.lastAgent()) + " had on the last run");
-			}
+			if (lastJob != null) m.add(lastJob.menuItem());
+			conversation.ifPresent(link -> m.add(link.menuItem()));
 			item(m, "New from this…", "plus", () -> newEvent(Draft.like(event), null, Fault.NONE))
 				.setToolTipText("A new event with this one's operation, input, and timing");
 			m.addSeparator();
-			if (event.operation() != null) item(m, "Copy operation", "copy", () -> Clipboard.copy(event.operation(), card));
+			operation.addCopyTo(m, card);
 			item(m, "Copy handle", null, () -> Clipboard.copy(event.handle(), card));
-			if (event.lastJob() != null) item(m, "Copy last job id", null, () -> Clipboard.copy(event.lastJob(), card));
+			if (lastJob != null) item(m, "Copy last job id", null, () -> Clipboard.copy(event.lastJob(), card));
 			if (event.lastError() != null) item(m, "Copy error", null, () -> Clipboard.copy(event.lastError(), card));
 			m.addSeparator();
 			item(m, "Remove from schedule…", "trash-2", this::onCancel).setEnabled(cancel.isEnabled());
 			return m;
-		}
-
-		void openConversation() {
-			host.openConversation(event.lastAgent(), event.lastSession());
 		}
 
 		void busy(boolean on, String note) {
@@ -519,7 +540,9 @@ public final class SchedulePanel extends SettingsPage {
 		long every = typed.repeat() ? typed.everyAmount() * typed.everyUnit().millis : 0;
 		primary.setEnabled(false);
 		setNote("Scheduling " + typed.operation() + "…", false);
+		long binding = generation;
 		host.schedule(typed.operation(), parsed, after, every, typed.track(), (note, failed) -> {
+			if (binding != generation) return;
 			primary.setEnabled(true);
 			if (failed) {
 				clearNote();
@@ -528,7 +551,7 @@ public final class SchedulePanel extends SettingsPage {
 			}
 			actionNote = note;
 			actionError = false;
-			requestRefresh();
+			refresh();
 		});
 	}
 
@@ -607,46 +630,31 @@ public final class SchedulePanel extends SettingsPage {
 		return p;
 	}
 
-	private JPanel details(Schedule.Event e) {
+	private static JPanel details(Row row) {
+		Schedule.Event e = row.event;
 		JPanel d = new JPanel(new MigLayout("insets 12 52 2 0, fillx, wrap 2, gapy 6", "[]16[grow,fill]", ""));
 		d.setName("details");
 		d.setOpaque(false);
 		d.setBorder(tau.ui.components.Borders.hairlineTop());
-		detail(d, "Operation", e.operation(), true);
-		detail(d, "Repeats", e.recurring() ? every(e.everyMillis()) + ", on a fixed grid; missed runs are skipped"
-			: "No, it runs once", false);
-		detail(d, "Next run", Times.exact(e.nextAt()), false);
-		detail(d, "Last run", e.lastFiredAt() > 0 ? Times.exact(e.lastFiredAt()) : "Not yet", false);
-		detail(d, "History", e.tracked() ? "Each run is kept in your job history"
-			: "Runs aren't kept, so how they went isn't known", false);
-		detail(d, "Input", inputText(e.input()).isEmpty() ? null : inputText(e.input()), true);
-		if (e.lastJob() != null) detail(d, "Last job", e.lastJob(), true);
-		if (e.lastSession() != null) {
-			d.add(Labels.small("Conversation"), "aligny top");
-			JButton open = Buttons.withIcon(Buttons.action("Open " + tau.ui.orbit.Orbit.agentName(e.lastAgent()) + "'s conversation"),
-				"message-square", () -> host.openConversation(e.lastAgent(), e.lastSession()));
-			open.setToolTipText("What the last run did, step by step, as the chat shows it");
-			d.add(open, "growx 0");
-		}
+		DetailRows fields = new DetailRows(d);
+		fields.copyable("Operation", row.operation.shown(), row.operation.path());
+		fields.text("Repeats", e.recurring() ? every(e.everyMillis()) + ", on a fixed grid. Missed runs are skipped"
+			: "No, it runs once");
+		fields.text("Next run", Times.exact(e.nextAt()));
+		fields.text("Last run", e.lastFiredAt() > 0 ? Times.exact(e.lastFiredAt()) : "Not yet");
+		fields.text("History", e.tracked() ? "Each run is kept in your job history"
+			: "Runs aren't kept, so how they went isn't known");
+		String input = inputText(e.input());
+		if (!input.isEmpty()) fields.code("Input", input);
+		if (row.lastJob != null) fields.reference("Last job", row.lastJob);
+		row.conversation.ifPresent(link -> fields.link("Conversation", link));
 		if (e.lastError() != null) {
 			d.add(Labels.small("Error"), "aligny top");
 			SelectableText err = new SelectableText(e.lastError()).tone(Styles.ERROR);
 			d.add(err, "growx, wmin 0");
 		}
-		detail(d, "Handle", e.handle(), true);
+		fields.code("Handle", e.handle());
 		return d;
-	}
-
-	private static void detail(JPanel d, String label, String value, boolean copyable) {
-		if (value == null) return;
-		d.add(Labels.small(label), "aligny top");
-		JPanel line = new JPanel(new MigLayout("insets 0, fillx, gap 4", "[grow,fill][]", ""));
-		line.setOpaque(false);
-		SelectableText v = new SelectableText(value);
-		if (copyable) v.mono();
-		line.add(v, "growx, wmin 0");
-		if (copyable) line.add(Buttons.copy("the " + label.toLowerCase(java.util.Locale.ROOT), () -> value));
-		d.add(line, "growx, wmin 0");
 	}
 
 	private static JLabel lastOutcome(Schedule.Event e) {
@@ -660,18 +668,10 @@ public final class SchedulePanel extends SettingsPage {
 			return e.tracked() ? outcome("history", Tone.MUTED, "Ran", null)
 				: outcome("history", Tone.MUTED, "Ran", "Runs aren't kept, so how it went isn't known");
 		}
-		return switch (s) {
-			case "COMPLETE" -> outcome("circle-check", Tone.SUCCESS, "Completed", null);
-			case "FAILED" -> outcome("circle-alert", Tone.ERROR, "Failed", e.lastError());
-			case "TIMEOUT" -> outcome("clock", Tone.TIMED_OUT, "Timed out", e.lastError());
-			case "REJECTED" -> outcome("circle-x", Tone.ERROR, "Refused", e.lastError());
-			case "CANCELLED" -> outcome("circle-x", Tone.MUTED, "Cancelled", null);
-			case "INPUT_REQUIRED", "AUTH_REQUIRED" -> outcome("circle-pause", Tone.WARNING, "Waiting on you",
-				"It asked you something: answer it in your Inbox");
-			case "PAUSED" -> outcome("circle-pause", Tone.MUTED, "Paused", null);
-			case "PENDING", "STARTED" -> outcome("loader-circle", Tone.ACCENT, "Running", null);
-			default -> outcome("history", Tone.MUTED, s.charAt(0) + s.substring(1).toLowerCase(java.util.Locale.ROOT).replace('_', ' '), null);
-		};
+		JobStatus status = new JobStatus(s);
+		if (JobList.Group.of(s) == JobList.Group.WAITING) status.setToolTipText("Answer the question in your Inbox");
+		else if (e.lastError() != null) status.setToolTipText(e.lastError());
+		return status;
 	}
 
 	private static JLabel outcome(String icon, Tone tone, String text, String tooltip) {

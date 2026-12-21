@@ -27,6 +27,7 @@ import tau.SkillIndex;
 import tau.ui.components.Badge;
 import tau.ui.components.Card;
 import tau.ui.components.Deferred;
+import tau.ui.components.EntityLink;
 import tau.ui.components.Labels;
 import tau.ui.components.Readout;
 import tau.ui.components.Scrolls;
@@ -174,7 +175,7 @@ public final class ContextInspector {
 	/** {@code path} as a link: to its entry here when the skill is loaded, else to it in the library. */
 	private Object skillRef(String path) {
 		if (skillPaths.contains(path)) return to(skills, skillAnchor(path), path);
-		return new Readout.Link(path, () -> library.accept(path));
+		return EntityLink.skill(path, library);
 	}
 
 	/** {@code operation} as a link to the tool the model has for it, else as text. */

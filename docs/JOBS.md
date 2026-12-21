@@ -51,11 +51,12 @@ and Enter or a double-click opens the detail. Whether it is open is kept as
 ## The detail
 
 `JobStatus` uses the status code from the job record for the same words,
-icon and colour in the list, the detail and the Record table. A pending
+icon and colour in the list, the detail, the Record table and a tracked
+run in [Schedule](CONFIGURATION.md#schedule). A pending
 job is queued, a started job is running. The timeline uses the same words.
 Copy and export keep the original record.
 
-The Record and [room waits](ROOMS.md) open the same `jobs/<id>` address.
+The Record, Schedule and [room waits](ROOMS.md) open the same `jobs/<id>` address.
 The Jobs screen resolves the full id against the acting principal's
 `Jobs` component, even if a list filter would hide the job.
 When the principal changes, Record clears both its jobs and its *Left
@@ -67,6 +68,13 @@ result, error and history. Each job is a place of its own, by its id
 ([NAVIGATION.md](NAVIGATION.md)). Reading an unavailable job shows “not found”. A
 record deleted after opening can leave stale detail visible; see
 [Watcher’s absent values](WATCHER.md#absent-values-and-failures).
+
+The row menu and detail both open the chat named by the job's agent and
+session. For a room wait they also open the room named in its input.
+The detail links to the parent job when one is recorded.
+Jobs and Schedule use `OperationRef` to show the name with the full asset
+reference. In either menu, *Copy operation* copies the reference alone.
+Copy beside a job's Operation field keeps the recorded name with it.
 
 ## Actions
 

@@ -42,6 +42,7 @@ import tau.JobList;
 import tau.ui.binding.Watcher;
 import tau.ui.components.Buttons;
 import tau.ui.components.Density;
+import tau.ui.components.EntityLink;
 import tau.ui.components.Labels;
 import tau.ui.components.ScreenBar;
 import tau.ui.components.Styles;
@@ -442,11 +443,7 @@ public final class RecordScreen extends JPanel {
 	/** A step's actions: open its job, if it has one, and copy it. Nothing that changes the record. */
 	JPopupMenu menuFor(tau.Departures.Step step) {
 		JPopupMenu menu = new JPopupMenu();
-		if (step.jobId() != null) {
-			JMenuItem open = new JMenuItem("Open in Jobs");
-			open.addActionListener(e -> host.openInJobs(step.jobId()));
-			menu.add(open);
-		}
+		if (step.jobId() != null) menu.add(EntityLink.job(step.jobId(), host::openInJobs).menuItem());
 		JMenuItem json = new JMenuItem("Copy as JSON");
 		json.addActionListener(e -> host.copy(step.json()));
 		menu.add(json);
@@ -456,9 +453,7 @@ public final class RecordScreen extends JPanel {
 	/** A row's actions: open, inspect, copy. Nothing that changes the record. */
 	JPopupMenu menuFor(Row row) {
 		JPopupMenu menu = new JPopupMenu();
-		JMenuItem open = new JMenuItem("Open in Jobs");
-		open.addActionListener(e -> host.openInJobs(row.id()));
-		menu.add(open);
+		menu.add(EntityLink.job(row.id(), host::openInJobs).menuItem());
 		JMenuItem id = new JMenuItem("Copy id");
 		id.addActionListener(e -> host.copy(row.id()));
 		menu.add(id);

@@ -64,6 +64,13 @@ opens a screen with no tab there, such as Rooms, no tab is marked. Changing
 layout keeps the breadcrumbs and history on the page that actually opens,
 without adding a step.
 
+The chat's agent picker, the sidebar's *With you* list and the Agents
+roster use the same menu for an agent. *Open* brings up the agent's chat.
+*Agent info* and *Permissions* also select that agent when it changes.
+The standard assistant is protected from deletion in all three places.
+Links from Jobs and Schedule to a particular chat use the recorded agent
+and session together.
+
 An item is addressed by what identifies it and shown by its name:
 
 | Address | Shows |

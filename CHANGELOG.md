@@ -59,6 +59,9 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Calmer screens
 
+- Schedule and Jobs share links to chats and job details, and *Copy operation* gives the full asset reference. A room wait links back to its room ([JOBS.md](docs/JOBS.md#the-detail), [DESIGN.md](docs/DESIGN.md#showing-the-same-item-on-different-screens)).
+- The agent picker shares the roster menu, and skill links follow the full library path ([NAVIGATION.md](docs/NAVIGATION.md), [SKILLS.md](docs/SKILLS.md)).
+- Switching users clears Schedule and ignores late results from the previous user ([CONFIGURATION.md](docs/CONFIGURATION.md#schedule)).
 - Jobs and Record share status labels, icons and colours. In Rooms, *Show in Jobs* opens the waiting job or lets you choose among several ([JOBS.md](docs/JOBS.md#the-detail), [ROOMS.md](docs/ROOMS.md)).
 - Switching users clears both Record views, including any *Left this computer* entries still arriving for the previous user ([JOBS.md](docs/JOBS.md#the-detail)).
 - Removed *This computer · Running* from the top bar. Search still offers *Copy local address* ([NAVIGATION.md](docs/NAVIGATION.md#the-top-line)).

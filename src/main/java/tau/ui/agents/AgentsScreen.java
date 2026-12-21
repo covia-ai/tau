@@ -31,6 +31,7 @@ import com.formdev.flatlaf.util.UIScale;
 import tau.ui.components.Buttons;
 import tau.ui.components.Density;
 import tau.ui.components.Dialogs;
+import tau.ui.components.EntityLink;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
 import tau.ui.components.ScreenBar;
@@ -731,17 +732,20 @@ public final class AgentsScreen extends JPanel {
 		return menu;
 	}
 
-	/** The roster's menu for {@code row}: also the sidebar's "With you" rows' context menu. */
+	/** The roster's menu for {@code row}. */
 	public JPopupMenu menuFor(Row row) {
+		return menuFor(row, defaultId);
+	}
+
+	/** The sidebar and chat picker know the standard agent even before the roster has loaded. */
+	public JPopupMenu menuFor(Row row, String standardId) {
 		JPopupMenu menu = new JPopupMenu();
 		if (row.kind() == Kind.OUTSIDE_MCP) {
 			JMenuItem manage = new JMenuItem("Manage its access");
 			manage.addActionListener(e -> host.manageAccess(row));
 			menu.add(manage);
 			for (String room : roomsByToken.getOrDefault(row.name(), java.util.List.of())) {
-				JMenuItem go = new JMenuItem("Open room " + room);
-				go.addActionListener(e -> host.openRoom(room));
-				menu.add(go);
+				menu.add(EntityLink.room(room, host::openRoom).menuItem());
 			}
 		} else {
 			JMenuItem open = new JMenuItem("Open");
@@ -765,7 +769,7 @@ public final class AgentsScreen extends JPanel {
 		if (row.kind() == Kind.YOURS) {
 			menu.addSeparator();
 			JMenuItem delete = new JMenuItem("Delete…");
-			delete.setEnabled(!row.id().equals(defaultId));
+			delete.setEnabled(!row.id().equals(standardId));
 			delete.addActionListener(e -> {
 				if (Dialogs.confirmDanger(this, "Delete agent",
 					"Delete " + row.name() + "? Its conversations and memory will be removed. This can't be undone.")) {

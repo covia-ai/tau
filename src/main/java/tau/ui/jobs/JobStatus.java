@@ -4,7 +4,7 @@ import tau.ui.components.Lucide;
 import tau.ui.components.StatusLabel;
 import tau.ui.components.Tone;
 
-/** A job's status in the list, detail and Record. Takes the original status code, including on a reused row. */
+/** A job's status in Jobs, Record and Schedule. Takes the original status code, including on a reused row. */
 @SuppressWarnings("serial")
 public final class JobStatus extends StatusLabel {
 

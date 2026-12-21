@@ -4,8 +4,10 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import javax.swing.BorderFactory;
@@ -27,6 +29,7 @@ import com.formdev.flatlaf.FlatClientProperties;
 import tau.SkillIndex;
 import tau.ui.components.Chip;
 import tau.ui.components.EmptyState;
+import tau.ui.components.EntityLink;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
 import tau.ui.components.ScreenBar;
@@ -56,6 +59,7 @@ public final class SkillsScreen extends JPanel {
 	/** Whose skills these are. */
 	private final Chip agent = new Chip(" ");
 	private final DefaultMutableTreeNode root = new DefaultMutableTreeNode();
+	private final Map<String, DefaultMutableTreeNode> byPath = new HashMap<>();
 	private final DefaultTreeModel model = new DefaultTreeModel(root);
 	private final JTree tree = new JTree(model);
 	private final JPanel detail = new JPanel(new BorderLayout());
@@ -101,12 +105,15 @@ public final class SkillsScreen extends JPanel {
 
 		root.removeAllChildren();
 		for (SkillTree.Node n : SkillTree.build(skillsets, index)) root.add(treeNode(n));
-		model.reload();
-
+		byPath.clear();
 		List<DefaultMutableTreeNode> all = new ArrayList<>();
-		for (Enumeration<?> e = root.depthFirstEnumeration(); e.hasMoreElements();) {
-			if (e.nextElement() instanceof DefaultMutableTreeNode n && n != root) all.add(n);
+		for (Enumeration<?> e = root.breadthFirstEnumeration(); e.hasMoreElements();) {
+			if (e.nextElement() instanceof DefaultMutableTreeNode n && n != root) {
+				all.add(n);
+				byPath.putIfAbsent(nodeOf(n).path(), n);
+			}
 		}
+		model.reload();
 		if (!shown) {
 			// First sight: the roots open, so the library is in view at once.
 			for (int i = 0; i < root.getChildCount(); i++) tree.expandPath(pathTo((DefaultMutableTreeNode) root.getChildAt(i)));
@@ -134,15 +141,12 @@ public final class SkillsScreen extends JPanel {
 
 	/** Selects and scrolls to the shallowest node at {@code path}, opening the way to it; false when there is none. */
 	private boolean select(String path) {
-		for (Enumeration<?> e = root.breadthFirstEnumeration(); e.hasMoreElements();) {
-			if (e.nextElement() instanceof DefaultMutableTreeNode n && n != root && path.equals(nodeOf(n).path())) {
-				TreePath to = pathTo(n);
-				tree.setSelectionPath(to);
-				tree.scrollPathToVisible(to);
-				return true;
-			}
-		}
-		return false;
+		DefaultMutableTreeNode n = byPath.get(path);
+		if (n == null) return false;
+		TreePath to = pathTo(n);
+		tree.setSelectionPath(to);
+		tree.scrollPathToVisible(to);
+		return true;
 	}
 
 	private static DefaultMutableTreeNode treeNode(SkillTree.Node n) {
@@ -172,7 +176,7 @@ public final class SkillsScreen extends JPanel {
 		return out;
 	}
 
-	private String selectedPath() {
+	String selectedPath() {
 		TreePath p = tree.getSelectionPath();
 		return (p != null && p.getLastPathComponent() instanceof DefaultMutableTreeNode n && n != root)
 			? nodeOf(n).path() : null;
@@ -205,11 +209,20 @@ public final class SkillsScreen extends JPanel {
 				"Choose a skill to see what it does, the tools it grants and what it reveals.").bare();
 	}
 
-	private static Readout skill(SkillIndex.Skill s) {
+	/** Missing reveals and cycles back to the current skill stay plain text. */
+	Object skillRef(String path) {
+		DefaultMutableTreeNode target = byPath.get(path);
+		if (target == null || nodeOf(target).kind() == SkillTree.Kind.MISSING || path.equals(selectedPath())) return path;
+		return EntityLink.skill(path, this::reveal);
+	}
+
+	private Readout skill(SkillIndex.Skill s) {
 		Readout d = new Readout();
 		d.pair("Name", s.name()).tip("What the assistant loads the skill by.");
 		d.pair("Path", s.path()).tip("Where this skill is stored.");
-		d.pair("Directory", s.skillset()).tip("The skillset or parent skill it is filed under.");
+		if (skillRef(s.skillset()) instanceof Readout.Link link) d.pair("Directory", link);
+		else d.pair("Directory", s.skillset());
+		d.tip("The skillset or parent skill it is filed under.");
 		if (s.shadowed()) {
 			d.note("Shadowed: an earlier skillset has a skill of this name, which the index keeps, so the "
 				+ "assistant never sees this one by name.");
@@ -222,7 +235,7 @@ public final class SkillsScreen extends JPanel {
 		else d.lines(true, s.tools());
 		d.section("What it reveals").tip("Skills and directories that enter the index only once this one is loaded.");
 		if (s.children().isEmpty()) d.note("Nothing further.");
-		else d.lines(true, s.children());
+		else d.lines(true, s.children().stream().map(this::skillRef).toList());
 		return d;
 	}
 

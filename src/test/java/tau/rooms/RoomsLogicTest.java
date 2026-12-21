@@ -18,6 +18,7 @@ import convex.core.data.AString;
 import convex.core.data.Index;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
+import covia.api.Fields;
 import covia.exception.AuthException;
 
 /**
@@ -30,6 +31,17 @@ class RoomsLogicTest {
 
 	private static final String VENUE = "did:key:z6MkVenue";
 	private static final String YOU = VENUE + ":u:sam";
+
+	@Test
+	void onlyAWaitWithAnActualRoomNameHasARoomLink() {
+		var input = Maps.of("room", "ci-watch");
+		assertEquals("ci-watch", Rooms.waitRoom(Maps.of(Fields.OP, "v/ops/room/wait", Fields.INPUT, input)));
+		assertEquals("ci-watch", Rooms.waitRoom(Maps.of(Fields.OP, "room:wait", Fields.INPUT, input)));
+		assertNull(Rooms.waitRoom(Maps.of(Fields.OP, "v/ops/showroom/wait", Fields.INPUT, input)));
+		assertNull(Rooms.waitRoom(Maps.of(Fields.OP, "v/ops/room/wait")));
+		assertNull(Rooms.waitRoom(Maps.of(Fields.OP, "v/ops/room/wait", Fields.INPUT, Maps.of("room", 42L))));
+		assertNull(Rooms.waitRoom(Maps.of(Fields.OP, "v/ops/room/wait", Fields.INPUT, Maps.of("room", "a/b"))));
+	}
 
 	@Test
 	void aRefusalKeepsOnlyTheRefusedAbilityAndTheRoom() {

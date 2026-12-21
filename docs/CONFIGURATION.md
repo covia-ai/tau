@@ -1264,11 +1264,12 @@ how often it repeats, and how its last run went. A tracked run that fired but
 never started says *Couldn't start* and counts as a failure: the scheduler
 keeps no record of such a fire
 ([covia#639](https://github.com/covia-ai/covia/issues/639)). A run still
-going says for how long; whether that is too long is yours to judge. Click a
-card to open its details: the operation, its input, exact times, whether runs
-are kept in your job history, the last job and any error, each copyable. When
-the last run was an agent's, *Open conversation* shows what it did, step by
-step, in that agent's chat.
+going says how long it has been queued or running. Click a card for the
+operation, input, exact times, history setting, last job and any error.
+The details and the card's menu can both open the [last job](JOBS.md#the-detail)
+by id and the conversation when the record names an agent and session.
+They also let you copy the operation reference. Switching principals clears
+the cards and discards outstanding reads and action results.
 
 *New…* schedules any operation by reference, with a JSON5 input, a first run
 and an optional repeat; an operation that doesn't resolve is refused there

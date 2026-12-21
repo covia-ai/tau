@@ -4,7 +4,7 @@ import tau.JobList;
 import tau.ui.components.Times;
 import tau.ui.components.Tone;
 
-/** How a job reads in Jobs and the Record, from the same values in the job's record. */
+/** How a job reads in Jobs, Record and Schedule, from the same values in the job's record. */
 public final class JobLooks {
 
 	private JobLooks() {

@@ -1,6 +1,5 @@
 package tau.ui.jobs;
 
-import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -8,8 +7,11 @@ import javax.swing.JPanel;
 import tau.JobList;
 import tau.ui.binding.Watcher;
 import tau.ui.components.Buttons;
+import tau.ui.components.DetailRows;
 import tau.ui.components.EmptyState;
+import tau.ui.components.EntityLink;
 import tau.ui.components.Labels;
+import tau.ui.components.OperationRef;
 import tau.ui.components.SelectableText;
 import tau.ui.components.Styles;
 import tau.ui.components.Times;
@@ -41,21 +43,16 @@ final class JobDetail extends JPanel implements AutoCloseable {
 	interface Actions {
 		void control(JobList.Job job, JobsScreen.Control control);
 
-		void openConversation(JobList.Job job);
-
 		/** Opens job {@code id}, the one this one ran inside. */
 		void openJob(String id);
 
 		/** The record has been read, or changed: {@code job} is what it now says. */
 		void shown(JobList.Job job);
-
-		/** Opens the room a wait job waits on. */
-		default void openRoom(String name) {
-		}
 	}
 
 	private final Blob id;
 	private final String owner;
+	private final JobsScreen.Host host;
 	private final Actions actions;
 	private final Watcher.Watch<ACell> watch;
 	private final JLabel running = Labels.small(" ");
@@ -66,10 +63,11 @@ final class JobDetail extends JPanel implements AutoCloseable {
 	 * @param id     the job's id
 	 * @param owner  the principal whose job it is
 	 */
-	JobDetail(JobRecord record, Blob id, String owner, Actions actions) {
+	JobDetail(JobRecord record, Blob id, String owner, JobsScreen.Host host, Actions actions) {
 		super(new MigLayout("insets 20 28 24 28, fillx, wrap 2, gapy 8", "[]16[grow,fill]", ""));
 		this.id = id;
 		this.owner = owner;
+		this.host = host;
 		this.actions = actions;
 		setOpaque(false);
 		watch = Watcher.watch(this, record, this::render);
@@ -125,66 +123,47 @@ final class JobDetail extends JPanel implements AutoCloseable {
 			() -> actions.control(job, JobsScreen.Control.CANCEL)));
 		add(standing, "span, gapbottom 8");
 
-		field("Operation", operationShown(job), operationCopied(job), false);
+		DetailRows rows = new DetailRows(this);
+		OperationRef operation = operation(job);
+		rows.copyable("Operation", operation.shown(), operation.recorded());
 		// What it was handed, with anything shaped like a key masked.
 		if (job.purpose() != null && !job.purpose().equals(job.title())) {
-			field("Request", tau.ui.Problems.clean(job.purpose()), false);
+			rows.copyable("Request", tau.ui.Problems.clean(job.purpose()));
 		}
-		field("Started", job.created() > 0 ? Times.exact(job.created()) : null, false);
+		rows.copyable("Started", job.created() > 0 ? Times.exact(job.created()) : null);
 		if (job.timedOut()) {
-			field("Timed out", job.updated() > 0 ? Times.exact(job.updated()) : null, false);
+			rows.copyable("Timed out", job.updated() > 0 ? Times.exact(job.updated()) : null);
 			// What the runtime does next, and nothing it does not: no resume, no retry.
-			field("What next", "It ran out of time and won't go on by itself; it can't be resumed or retried. "
-				+ "Cancel it to close it.", false);
-		} else if (job.finished() && job.updated() > 0) field("Finished", Times.exact(job.updated()), false);
-		else if (job.updated() > 0) field("Last update", Times.exact(job.updated()), false);
-		field("Started by", JobLooks.startedBy(job) + (job.caller() != null ? "  (" + job.caller() + ")" : ""), false);
+			rows.copyable("What next", "It ran out of time and won't go on by itself. It can't be resumed or retried. "
+				+ "Cancel it to close it.");
+		} else if (job.finished() && job.updated() > 0) rows.copyable("Finished", Times.exact(job.updated()));
+		else if (job.updated() > 0) rows.copyable("Last update", Times.exact(job.updated()));
+		rows.copyable("Started by", JobLooks.startedBy(job) + (job.caller() != null ? "  (" + job.caller() + ")" : ""));
 		// The agent as the sidebar names it ("Scout"); Copy keeps the logged id.
-		if (job.agent() != null) field("Agent", agentShown(job), job.agent(), false);
-		if (job.session() != null && job.agent() != null) {
-			add(Labels.small("Conversation"), "aligny top");
-			JButton open = Buttons.withIcon(Buttons.action("Open " + agentShown(job) + "'s conversation"),
-				"message-square", () -> actions.openConversation(job));
-			open.setToolTipText("What the agent did in it, step by step, as the chat shows it");
-			add(open, "growx 0");
-		}
-		if (tau.rooms.Rooms.isWaitOn(job.record(), null)) {
-			// A wait on a room: the room it follows, one step away.
-			String room = String.valueOf(convex.core.lang.RT.getIn(job.record().get(Fields.INPUT), "room"));
-			add(Labels.small("Room"), "aligny top");
-			add(Buttons.action("Open room " + room, () -> actions.openRoom(room)), "growx 0");
-		}
-		if (job.parent() != null) {
-			add(Labels.small("Ran inside"), "aligny top");
-			add(Buttons.action("Job " + job.parent(), () -> actions.openJob(job.parent())), "growx 0");
-		}
-		if (job.tokens() > 0) field("Tokens", String.format("%,d", job.tokens()), false);
-		field("Job ID", job.id(), true);
-		json("Input", job.record().get(Fields.INPUT), false);
-		json("Output", job.record().get(Fields.OUTPUT), false);
+		rows.copyable("Agent", agentShown(job), job.agent());
+		host.conversation(job).ifPresent(link -> rows.link("Conversation", link));
+		host.room(job).ifPresent(link -> rows.link("Room", link));
+		if (job.parent() != null) rows.reference("Ran inside", EntityLink.job(job.parent(), actions::openJob));
+		if (job.tokens() > 0) rows.copyable("Tokens", String.format("%,d", job.tokens()));
+		rows.code("Job ID", job.id());
+		json(rows, "Input", job.record().get(Fields.INPUT));
+		json(rows, "Output", job.record().get(Fields.OUTPUT));
 		if (job.error() != null) {
 			add(Labels.small("Error"), "aligny top");
 			add(new SelectableText(job.error()).tone(Styles.ERROR), "growx, wmin 0");
 		}
-		json("History", job.record().get(Fields.HISTORY), false);
+		json(rows, "History", job.record().get(Fields.HISTORY));
 		tick(System.currentTimeMillis());
 	}
 
-	/** Keeps "running for" current while the job is going. */
+	/** Time since creation includes time queued, paused or waiting for an answer. */
 	void tick(long now) {
 		if (job == null) return;
-		running.setText(job.ended() || job.created() <= 0 ? (job.created() > 0 ? "Took " + Times.elapsed(job.elapsed(now)) : " ")
-			: "Running for " + Times.elapsed(job.elapsed(now)));
+		running.setText(job.created() <= 0 ? " " : (job.ended() ? "Took " : "Elapsed time ") + Times.elapsed(job.elapsed(now)));
 	}
 
-	/** The Operation field as shown: the name as the screen words it, then the operation itself. */
-	static String operationShown(JobList.Job job) {
-		return JobList.onScreen(job.name()) + operationSuffix(job);
-	}
-
-	/** What the Operation field's Copy gives: the logged name and the operation, as Covia records them. */
-	static String operationCopied(JobList.Job job) {
-		return job.name() + operationSuffix(job);
+	static OperationRef operation(JobList.Job job) {
+		return new OperationRef(job.name(), job.operation());
 	}
 
 	/** The job's agent as the sidebar names it ("Scout"), or null when no agent ran it. */
@@ -192,36 +171,7 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		return tau.ui.orbit.Orbit.agentName(job.agent());
 	}
 
-	private static String operationSuffix(JobList.Job job) {
-		return (job.operation() != null && !job.operation().equals(job.name())) ? "  (" + job.operation() + ")" : "";
-	}
-
-	private void field(String label, String value, boolean mono) {
-		field(label, value, value, mono);
-	}
-
-	/** A field showing {@code value} whose Copy gives {@code copied}, as when the screen words a logged name. */
-	private void field(String label, String value, String copied, boolean mono) {
-		if (value == null) return;
-		add(Labels.small(label), "aligny top");
-		JPanel line = new JPanel(new MigLayout("insets 0, fillx, gap 4", "[grow,fill][]", ""));
-		line.setOpaque(false);
-		SelectableText text = new SelectableText(value);
-		if (mono) text.mono();
-		line.add(text, "growx, wmin 0");
-		line.add(Buttons.copy("the " + label.toLowerCase(java.util.Locale.ROOT), () -> copied));
-		add(line, "growx, wmin 0");
-	}
-
-	private void json(String label, ACell value, boolean always) {
-		if (value == null && !always) return;
-		String text = (value == null) ? "" : JSON.toStringPretty(value);
-		add(Labels.small(label), "aligny top");
-		JPanel line = new JPanel(new MigLayout("insets 0, fillx, gap 4", "[grow,fill][]", "[top]"));
-		line.setOpaque(false);
-		JComponent shown = new SelectableText(text).mono();
-		line.add(shown, "growx, wmin 0");
-		line.add(Buttons.copy("the " + label.toLowerCase(java.util.Locale.ROOT), () -> text), "aligny top");
-		add(line, "growx, wmin 0");
+	private static void json(DetailRows rows, String label, ACell value) {
+		if (value != null) rows.code(label, JSON.toStringPretty(value));
 	}
 }

@@ -339,9 +339,18 @@ public final class Rooms {
 
 	/** Whether a job record is a wait on {@code room}. */
 	public static boolean isWaitOn(AMap<AString, ACell> rec, String room) {
-		String op = str(rec.get(Fields.OP));
-		if (op == null || !(op.endsWith("room/wait") || op.endsWith("room:wait"))) return false;
-		return room == null || room.equals(str(RT.getIn(rec.get(Fields.INPUT), "room")));
+		String target = waitRoom(rec);
+		return target != null && (room == null || room.equals(target));
+	}
+
+	/** A room reference comes from the wait's structured input, never a job's title or a post. */
+	public static String waitRoom(AMap<AString, ACell> record) {
+		if (record == null) return null;
+		String op = str(record.get(Fields.OP));
+		if (op == null || !(op.equals("room/wait") || op.equals("room:wait")
+			|| op.endsWith("/room/wait") || op.endsWith("/room:wait"))) return null;
+		AString name = RT.ensureString(RT.getIn(record.get(Fields.INPUT), "room"));
+		return name != null && NAME.matcher(name.toString()).matches() ? name.toString() : null;
 	}
 
 	/** Cancels a recorded wait, as Jobs does. */

@@ -92,7 +92,14 @@ Use the acting principal's lattice component as the source. A visible view
 and draw its rows from that value. A detail view follows the individual
 record. Keep the name and status consistent wherever the item appears.
 The same [job](JOBS.md#the-detail), for example, has the same status in
-Jobs and Record even though the surrounding rows show different facts.
+Jobs, Record and Schedule even though the surrounding rows show different facts.
+
+Choose the facts and layout for the task. Reuse the part that represents
+the item or acts on it. `DetailRows` provides selectable fields, Copy and
+Open for a detail view. `EntityLink` binds an action to the record so a
+button and a menu item can share it. A chat needs both agent and session,
+a room needs its name and a skill needs its full lattice path. Leave an
+incomplete reference as text. Following a reference never runs an operation.
 
 Open the item by its stable identifier through the [navigator](NAVIGATION.md).
 Names, formatted times and shortened identifiers help someone recognise an

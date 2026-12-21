@@ -14,6 +14,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 
 import javax.swing.JOptionPane;
@@ -1384,10 +1385,10 @@ public final class Tau {
 	 * while acting as the operator. A failed read is shown as one, never as an
 	 * empty schedule.
 	 */
-	public void refreshSchedule() {
+	public void refreshSchedule(BiConsumer<List<Schedule.Event>, String> done) {
 		Venue reader = scheduleClient();
 		if (reader == null) {
-			SwingUtilities.invokeLater(() -> window.showSchedule(List.of(), APP_NAME + " is still starting up."));
+			SwingUtilities.invokeLater(() -> done.accept(List.of(), APP_NAME + " is still starting up."));
 			return;
 		}
 		Thread t = new Thread(() -> {
@@ -1401,7 +1402,7 @@ public final class Tau {
 			}
 			List<Schedule.Event> shown = events;
 			String note = error;
-			SwingUtilities.invokeLater(() -> window.showSchedule(shown, note));
+			SwingUtilities.invokeLater(() -> done.accept(shown, note));
 		}, "tau-schedule");
 		t.setDaemon(true);
 		t.start();
