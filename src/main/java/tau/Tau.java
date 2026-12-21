@@ -115,6 +115,8 @@ public final class Tau {
 	private final AtomicBoolean chatStarted = new AtomicBoolean();
 	/** Whether this launch has brought the gods up to date on a first message yet. */
 	private final AtomicBoolean godsEnsured = new AtomicBoolean();
+	/** Tells the owner once when the venue says an agent's model may not use tools. */
+	private final tau.chat.ToolWarnings toolWarnings = new tau.chat.ToolWarnings();
 	/** One god ensure at a time, so two cannot both try to create the same god. */
 	private final Object godsLock = new Object();
 	/** A restart of the venue inside this process is under way ({@link #prepareRestart}). */
@@ -1247,6 +1249,17 @@ public final class Tau {
 		}, "tau-model");
 		t.setDaemon(true);
 		t.start();
+	}
+
+	/**
+	 * Says in the chat, once for each such warning from the venue, that the
+	 * model of {@code session}'s agent may not be able to use tools.
+	 */
+	private void tellToolWarning(String did, ChatSession session) {
+		AppConfig.Chat chat = session.config();
+		if (!toolWarnings.untold(did + "/g/" + chat.agentId())) return;
+		String model = Providers.shortLabel(chat.llmOperation());
+		SwingUtilities.invokeLater(() -> window.showSystemMessage(tau.chat.ToolWarnings.sentence(model)));
 	}
 
 	/**
@@ -2942,7 +2955,14 @@ public final class Tau {
 				log.warn("{} not ready", god.id(), e);
 			}
 		}
+		// Said whenever this chat sets the agent up: on its first message, and on a change of model
+		session.onSetupWarnings(said -> {
+			toolWarnings.note(did + "/g/" + chatConfig.agentId(), said);
+			tellToolWarning(did, session);
+		});
 		session.whenReady(() -> {
+			// A new agent was set up by the session that made it, before this chat opened
+			tellToolWarning(did, session);
 			if (godsEnsured.compareAndSet(false, true)) ensureGods(v);
 			// The owner's assistant: no blanket key use, and each connection bound to its address.
 			if (!target.operator() && chatConfig.agentId().equals(config.chat().agentId())) bindConnections();
@@ -3115,8 +3135,11 @@ public final class Tau {
 				return;
 			}
 			try {
-				new ChatSession(v.clientAs(did), chosen, id.name(), true).named(name).pinning(skill).withCaps(caps)
-					.asPrivate(privateAgent).ensureAgent();
+				ChatSession made = new ChatSession(v.clientAs(did), chosen, id.name(), true).named(name).pinning(skill)
+					.withCaps(caps).asPrivate(privateAgent);
+				made.ensureAgent();
+				// Told in the agent's own chat, with its first message: this one is about to be replaced
+				toolWarnings.note(did + "/g/" + aid, made.setupWarnings());
 			} catch (Exception e) {
 				log.warn("Could not create agent {}: {}", aid, e.toString());
 				SwingUtilities.invokeLater(() -> window.showSystemMessage(

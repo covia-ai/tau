@@ -106,3 +106,11 @@ current selection if it leaves the catalogue. For Ollama the list is only what
 is installed there. With nothing installed, or Ollama not running, the picker
 suggests the model Tau recommends and says how to get it; the suggestion gives
 way to an installed model once there is one.
+
+A model that cannot use tools leaves an agent able only to talk. The venue
+checks this whenever an agent is created or updated, from what the model's
+provider declares and, for Ollama, from what the installed model says it can
+do, and answers with a warning. Tau asks the model nothing itself: when that
+warning comes back, the chat says once that the model may not be able to use
+tools and to choose another, on a change of model in *Settings → Models*, for
+a new agent, and with the first message of a launch (`chat/ToolWarnings`).

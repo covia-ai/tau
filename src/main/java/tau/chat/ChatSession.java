@@ -2,6 +2,8 @@ package tau.chat;
 
 import static tau.Tau.APP_NAME;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -19,6 +21,7 @@ import tau.Suspension;
 import convex.core.data.ACell;
 import convex.core.data.AMap;
 import convex.core.data.AString;
+import convex.core.data.AVector;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.lang.RT;
@@ -217,6 +220,8 @@ public final class ChatSession {
 	public synchronized boolean reconfigure(AppConfig.Chat config) throws Exception {
 		this.config = config;
 		this.agentReady = false;
+		// What was said of the old configuration says nothing of this one
+		this.setupWarnings = null;
 		return ensureAgent(true);
 	}
 
@@ -265,6 +270,10 @@ public final class ChatSession {
 		return ensureAgent(configureExisting);
 	}
 
+	/** See {@link #setupWarnings()}. */
+	private volatile List<String> setupWarnings;
+	private volatile Consumer<List<String>> warningsListener;
+
 	private boolean ensureAgent(boolean updateExisting) throws Exception {
 		if (agentReady) return true;
 		ACell info = agentInfo();
@@ -293,7 +302,7 @@ public final class ChatSession {
 			// a replace: tools/skillsets/context above are re-applied wholesale, but
 			// a `loads` pin dropped from this map would linger on existing agents.
 			try {
-				run(OP_UPDATE, input, ADMIN_TIMEOUT_SECONDS);
+				said(warnings(run(OP_UPDATE, input, ADMIN_TIMEOUT_SECONDS)));
 				log.info("Applied configuration to chat agent '{}'", config.agentId());
 			} catch (Exception e) {
 				// e.g. the agent is mid-cycle (update is rejected while RUNNING); the
@@ -310,10 +319,45 @@ public final class ChatSession {
 			// stopped on purpose (by Thor, say) stays stopped.
 			if (Suspension.byFault(info)) resume();
 		} else {
-			run(OP_CREATE, input, ADMIN_TIMEOUT_SECONDS);
+			said(warnings(run(OP_CREATE, input, ADMIN_TIMEOUT_SECONDS)));
 			log.info("Created chat agent '{}' ({} via {})", config.agentId(), config.operation(), config.llmOperation());
 		}
 		return ready();
+	}
+
+	/**
+	 * What the venue said looks wrong with the configuration this session last
+	 * created or updated its agent with, in the venue's own words: a model that
+	 * may not use tools, a skill set with nothing in it. Empty when it said
+	 * nothing; null while this session has neither created nor updated the
+	 * agent, so nothing was said either way.
+	 */
+	public List<String> setupWarnings() {
+		return setupWarnings;
+	}
+
+	/**
+	 * Calls {@code listener} with {@link #setupWarnings()} each time this
+	 * session creates or updates its agent, on the thread that did so: it
+	 * must not block.
+	 */
+	public ChatSession onSetupWarnings(Consumer<List<String>> listener) {
+		this.warningsListener = listener;
+		return this;
+	}
+
+	private void said(List<String> warnings) {
+		setupWarnings = warnings;
+		Consumer<List<String>> l = warningsListener;
+		if (l != null) l.accept(warnings);
+	}
+
+	private static List<String> warnings(ACell result) {
+		List<String> out = new ArrayList<>();
+		if (RT.getIn(result, Fields.WARNINGS) instanceof AVector<?> v) {
+			for (long i = 0; i < v.count(); i++) out.add(String.valueOf(v.get(i)));
+		}
+		return List.copyOf(out);
 	}
 
 	/** Replaces only the agent's stored prompt; a failure leaves the old one, tried again next session. */
