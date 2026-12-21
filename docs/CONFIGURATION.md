@@ -426,10 +426,15 @@ How it works:
   it as the encrypted secret `TAU_PLAN_KEY`; it never appears in the
   configuration or the prefs. **I already have a plan** fetches a fresh key
   (after a reinstall, say), and the old one stops.
-- **Daily rotation.** While Tau runs it replaces the plan key once it is a
-  day old, looking every hour, so a copy taken off this computer stops
+- **Daily rotation.** While Tau runs it replaces the plan key once it is 20
+  hours old, looking every hour, so a copy taken off this computer stops
   working within a day of Tau running (a key copied while Tau was closed
-  stops at the first rotation after it starts). It asks the service for a
+  stops at the first rotation after it starts). The service itself refuses
+  a key older than a day for model calls, the models list, and the plan's
+  settings, with `plan_key_expired`; a computer that slept past its renewal
+  meets that on its first call, and Tau renews the key at once (the key can
+  still be rotated, since the rotation is signed by the Home), shows a card
+  saying to send the message again, and leaves no Inbox note. It asks the service for a
   new key with a call signed by the Home and the key it holds, stores the new
   key, and uses it from then on; the old key keeps working for the service's
   five minutes of overlap, so calls already under way finish. An answer that

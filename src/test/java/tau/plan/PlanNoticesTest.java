@@ -117,4 +117,26 @@ class PlanNoticesTest {
 			venue.engine().jobs().removeJobUpdateListener(listener);
 		}
 	}
+
+	@Test
+	void anOutOfDateKeyIsRenewedAndLeavesNoNote() throws Exception {
+		Setup s = setup("plan-notices-expired");
+		java.util.concurrent.CountDownLatch renewed = new java.util.concurrent.CountDownLatch(1);
+		s.notices().onKeyExpired(renewed::countDown);
+		String expired = "LLM call failed: (HTTP 401, plan_key_expired: This computer's plan key is out of date.)";
+		assertFalse(s.notices().failed(failed(s.did(), expired)).get(10, TimeUnit.SECONDS));
+		assertTrue(renewed.await(10, TimeUnit.SECONDS), "the key is renewed");
+		assertEquals(0, notes(shared.venue(), s.did()));
+		assertTrue(s.notified().isEmpty());
+	}
+
+	@Test
+	void anotherIdentitysOutOfDateKeyRenewsNothingHere() throws Exception {
+		Setup s = setup("plan-notices-expired-other");
+		java.util.concurrent.atomic.AtomicInteger renewed = new java.util.concurrent.atomic.AtomicInteger();
+		s.notices().onKeyExpired(renewed::incrementAndGet);
+		assertFalse(s.notices().failed(failed("did:key:someone-else", "(HTTP 401, plan_key_expired: x)")).get(10, TimeUnit.SECONDS));
+		Thread.sleep(200);
+		assertEquals(0, renewed.get());
+	}
 }

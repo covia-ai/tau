@@ -3784,12 +3784,14 @@ public final class Tau {
 				}
 			};
 			planState = new tau.plan.PlanState(settings, client, keys, cache);
-			// The plan key is replaced every day, so a copy taken off this computer soon stops working.
+			// The plan key is replaced about every 20 hours, so a copy taken off this computer soon stops working.
 			planState.startRotating();
+			// A computer that slept past its renewal gets plan_key_expired on its first call: that call renews the key.
 			// Work that runs without the owner hears about a plan refusal once a day (docs/INBOX.md).
 			tau.plan.PlanState st = planState;
 			planNotices = new tau.plan.PlanNotices(v.engine(), () -> userDid, st::status,
 				text -> SwingUtilities.invokeLater(() -> notifyRoom(text)));
+			planNotices.onKeyExpired(st::renewExpired);
 			v.engine().jobs().addJobUpdateListener(planNotices::updated);
 			return planState;
 		}

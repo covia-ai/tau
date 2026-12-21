@@ -15,6 +15,7 @@ class PlanRefusalTest {
 		assertEquals("plan_limit_reached",
 			PlanRefusal.codeIn("LLM call failed (v/ops/langchain/openrouter): HTTP 402, plan_limit_reached: used up"));
 		assertEquals("plan_key_invalid", PlanRefusal.codeIn("(HTTP 401, plan_key_invalid: x)"));
+		assertEquals(PlanRefusal.KEY_EXPIRED, PlanRefusal.codeIn("LLM call failed: (HTTP 401, plan_key_expired: out of date)"));
 		assertNull(PlanRefusal.codeIn("HTTP 402, insufficient_credits"));
 		assertNull(PlanRefusal.codeIn("HTTP 500 upstream"));
 		assertNull(PlanRefusal.codeIn(null));
@@ -102,6 +103,9 @@ class PlanRefusalTest {
 			PlanRefusal.of(PlanRefusal.MODEL_NOT_INCLUDED, "M", null, null, ZoneOffset.UTC).actions());
 		assertEquals(java.util.List.of(PlanRefusal.Action.LINK_AGAIN, PlanRefusal.Action.OWN_KEY),
 			PlanRefusal.of(PlanRefusal.KEY_INVALID, null, null, null, ZoneOffset.UTC).actions());
+		PlanRefusal expired = PlanRefusal.of(PlanRefusal.KEY_EXPIRED, null, null, null, ZoneOffset.UTC);
+		assertEquals(java.util.List.of(PlanRefusal.Action.OWN_KEY), expired.actions(), "renewed on its own: no relink");
+		assertTrue(expired.text().contains("send your message again"));
 		assertEquals(PlanRefusal.Action.MANAGE_BILLING,
 			PlanRefusal.of(PlanRefusal.PAUSED, null, null, null, ZoneOffset.UTC).actions().get(0));
 		assertEquals(java.util.List.of(PlanRefusal.Action.OWN_KEY),

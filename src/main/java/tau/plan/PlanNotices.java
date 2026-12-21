@@ -57,6 +57,8 @@ public final class PlanNotices {
 	private final Supplier<Instant> now;
 	private final Executor later;
 	private volatile Instant cardShown = Instant.EPOCH;
+	private volatile Runnable renewKey = () -> {
+	};
 	private LocalDate noted;
 
 	public PlanNotices(Engine engine, Supplier<String> owner, Supplier<PlanStatus> status, Consumer<String> notify,
@@ -72,6 +74,15 @@ public final class PlanNotices {
 	/** With the real clock and wait. */
 	public PlanNotices(Engine engine, Supplier<String> owner, Supplier<PlanStatus> status, Consumer<String> notify) {
 		this(engine, owner, status, notify, Instant::now, DEFAULT_DELAY_MILLIS);
+	}
+
+	/**
+	 * What runs when one of the owner's jobs fails on {@code plan_key_expired}:
+	 * renewing the key ({@link PlanState#renewExpired}), off the caller's thread.
+	 */
+	public void onKeyExpired(Runnable renew) {
+		this.renewKey = renew == null ? () -> {
+		} : renew;
 	}
 
 	/** The chat has shown a plan card just now. */
@@ -95,6 +106,12 @@ public final class PlanNotices {
 			return CompletableFuture.completedFuture(false);
 		}
 		String code = PlanRefusal.classify(job.getErrorMessage(), false);
+		if (PlanRefusal.KEY_EXPIRED.equals(code)) {
+			// Passing: the key is renewed now, and the next call goes through. No note.
+			Runnable renew = renewKey;
+			CompletableFuture.runAsync(renew);
+			return CompletableFuture.completedFuture(false);
+		}
 		if (code == null || !LASTING.contains(code)) return CompletableFuture.completedFuture(false);
 		Instant at = now.get();
 		return CompletableFuture.supplyAsync(() -> raise(did, code, at), later);

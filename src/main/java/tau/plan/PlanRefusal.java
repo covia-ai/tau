@@ -46,6 +46,8 @@ public record PlanRefusal(String code, String text, List<Action> actions, String
 	public static final String INACTIVE = "plan_inactive";
 	public static final String PAUSED = "plan_paused";
 	public static final String KEY_INVALID = "plan_key_invalid";
+	/** The key is older than the service allows (a computer that slept past its renewal): Tau renews it at once. */
+	public static final String KEY_EXPIRED = "plan_key_expired";
 	public static final String RATE_LIMITED = "plan_rate_limited";
 	public static final String UNAVAILABLE = "plan_unavailable";
 	/** The provider refused the service's own account: after forwarding, never charged. */
@@ -81,7 +83,7 @@ public record PlanRefusal(String code, String text, List<Action> actions, String
 		return classify(failureMessage, false) != null || unreachable(failureMessage);
 	}
 
-	static final Pattern CODE = Pattern.compile("\\b(plan_(?:limit_reached|daily_limit_reached|model_not_included|inactive|paused|key_invalid|rate_limited|upstream_unavailable|unavailable))\\b");
+	static final Pattern CODE = Pattern.compile("\\b(plan_(?:limit_reached|daily_limit_reached|model_not_included|inactive|paused|key_invalid|key_expired|rate_limited|upstream_unavailable|unavailable))\\b");
 
 	/** The plan code in a failed job's message ({@code HTTP 402, plan_limit_reached: …}), or null. */
 	public static String codeIn(String failureMessage) {
@@ -206,6 +208,11 @@ public record PlanRefusal(String code, String text, List<Action> actions, String
 				text = "This computer's plan link stopped working. Nothing was sent. "
 					+ "Link this computer again, or use one of your own keys.";
 				actions = List.of(Action.LINK_AGAIN, Action.OWN_KEY);
+			}
+			case KEY_EXPIRED -> {
+				text = "This computer's plan key was out of date, so nothing was sent. Tau is renewing it now: "
+					+ "send your message again in a moment.";
+				actions = ownKey;
 			}
 			case NOT_LINKED -> {
 				text = "This computer isn't linked to " + plan + ", so included models can't answer here. Nothing was sent. "

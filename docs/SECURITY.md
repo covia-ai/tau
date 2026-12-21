@@ -475,9 +475,10 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   revokes at the provider and deletes both.
 
 - The paid plan's key (`TAU_PLAN_KEY`, in the owner's secret store) is
-  replaced every day while Tau runs, so a copy taken off the computer stops
-  working at the next rotation, once the plan service's five minutes of
-  overlap end. A rotation needs both the key and a call signed with the
+  replaced about every 20 hours while Tau runs, so a copy taken off the
+  computer stops working at the next rotation, once the plan service's five
+  minutes of overlap end. The service also refuses any key older than a day
+  for model calls, so a copy taken while Tau is closed stops by then too. A rotation needs both the key and a call signed with the
   Home's venue key, so whoever holds only a copy of the key cannot rotate it
   away; the service refuses a key presented by another identity and flags
   the account. A rotation that fails part way never unlinks the computer:
