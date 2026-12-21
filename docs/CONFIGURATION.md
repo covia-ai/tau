@@ -465,7 +465,8 @@ How it works:
 - **Settings → Plan keeps itself current.** While the page is on screen it
   reads the plan at once and every ten seconds, so a change made in the
   browser (a cancel, a card fixed, a plan paid for) shows by itself; a read
-  that finds nothing new redraws nothing. An ended plan says the day it
+  that finds nothing new, or finds the service still out of reach or busy,
+  redraws nothing. An ended plan says the day it
   ended, from the service's `endedAt`; from a service without it, the
   period's end once that has passed, and otherwise no date.
 - **Settings → Plan after a failure** says which it was, by status and

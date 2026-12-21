@@ -91,6 +91,30 @@ class PlanStateTest {
 	}
 
 	@Test
+	void aTimedReadThatFindsTheServiceStillDownRedrawsOnce() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/plan", 503, "{\"error\":{\"code\":\"plan_upstream_unavailable\",\"message\":\"busy\"}}");
+			PlanStub.Memory mem = new PlanStub.Memory();
+			mem.key = "tpk_0123456789abcdef0123456789abcdef";
+			mem.cache.put("plan.linked", "true");
+			mem.cache.put("plan.status", PlanStub.status("active", 5));
+			PlanState st = state(stub, true, mem);
+			java.util.concurrent.atomic.AtomicInteger heard = new java.util.concurrent.atomic.AtomicInteger();
+			st.addListener(heard::incrementAndGet);
+			st.watch(java.time.Duration.ofMillis(30));
+			try {
+				long until = System.currentTimeMillis() + 5000;
+				while (stub.count.get() < 4 && System.currentTimeMillis() < until) Thread.sleep(20);
+				assertTrue(stub.count.get() >= 4, "the watch kept reading");
+				assertTrue(st.offline(), "shown offline");
+				assertEquals(1, heard.get(), "going offline redraws once; staying offline redraws nothing");
+			} finally {
+				st.unwatch();
+			}
+		}
+	}
+
+	@Test
 	void watchingAFreeOrOffPlanMakesNoCalls() throws Exception {
 		try (PlanStub stub = new PlanStub()) {
 			PlanStub.Memory mem = new PlanStub.Memory();

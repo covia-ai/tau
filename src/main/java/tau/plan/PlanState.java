@@ -200,13 +200,13 @@ public final class PlanState {
 				return; // a restore that could not finish: shown offline, tried again
 			}
 			if (now == null) {
-				failed(f);
+				failed(f, quiet);
 				return;
 			}
 			try {
 				accept(client.status(now), quiet);
 			} catch (PlanClient.Failure again) {
-				failed(again);
+				failed(again, quiet);
 			}
 		}
 	}
@@ -656,13 +656,23 @@ public final class PlanState {
 	}
 
 	private void failed(PlanClient.Failure f) {
+		failed(f, false);
+	}
+
+	/**
+	 * {@link #failed(PlanClient.Failure)}; with {@code quiet}, listeners hear of
+	 * a failed read only when it changes what the screens show, so a timed read
+	 * that finds the service still out of reach redraws nothing.
+	 */
+	private void failed(PlanClient.Failure f, boolean quiet) {
 		// Only a refused key is a stopped link: a refused signature is this computer's clock.
 		if (f.status == 401 && !"plan_signature_invalid".equals(f.code)) {
 			relink();
 		} else {
 			// Out of reach, busy, or a fault: the status shown is the cached one.
+			boolean was = offline;
 			offline = f.unreachable() || f.status == 429 || f.status >= 500;
-			changed();
+			if (!quiet || offline != was) changed();
 		}
 	}
 
