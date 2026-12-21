@@ -2087,14 +2087,10 @@ public final class MainWindow extends JFrame {
 	private void syncRail(NavBar.Tab tab) {
 		if (rail == null) return;
 		switch (tab) {
-			case HOME -> markDestination(Destination.HOME);
 			case SESSIONS -> markDestination(Destination.HOME); // the chat with its inspect tabs
-			case FILES -> markDestination(Destination.FILES);
-			case SKILLS -> markDestination(Destination.SKILLS);
-			case PEERS -> markDestination(Destination.PEERS);
-			case INBOX -> markDestination(Destination.INBOX);
+			case HOME, FILES, SKILLS, PEERS, INBOX -> markDestination(tab.destination);
 			case SETTINGS -> {
-				// Jobs and the Vault's pages live in Settings until their own screens land.
+				// Jobs and the Vault's pages live in Settings in the bottom-bar layout.
 				SettingsScreen.Tab page = settingsScreen.selected();
 				if (page == SettingsScreen.Tab.JOBS && (destination == Destination.JOBS || destination == Destination.RECORD)) {
 					markDestination(destination);
@@ -2132,12 +2128,8 @@ public final class MainWindow extends JFrame {
 	/** Goes to a place of the classic layout's bottom bar; Settings opens on the section it was left on. */
 	private void goToTab(NavBar.Tab tab) {
 		switch (tab) {
-			case HOME -> go(Destination.HOME);
 			case SESSIONS -> nav.go(INSPECT);
-			case PEERS -> go(Destination.PEERS);
-			case FILES -> go(Destination.FILES);
-			case INBOX -> go(Destination.INBOX);
-			case SKILLS -> go(Destination.SKILLS);
+			case HOME, FILES, SKILLS, PEERS, INBOX -> go(tab.destination);
 			case SETTINGS -> nav.go(nav.asLeft(SETTINGS));
 		}
 	}
@@ -2531,6 +2523,7 @@ public final class MainWindow extends JFrame {
 	/** Shows one of the sidebar's own screens in place of the chat. */
 	private void openOwnScreen(String card) {
 		selectTab(NavBar.Tab.HOME);
+		navBar.setActive(null);
 		mainCards.show(mainDeck, card);
 	}
 

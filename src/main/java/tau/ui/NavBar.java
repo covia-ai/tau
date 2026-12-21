@@ -26,36 +26,43 @@ import com.formdev.flatlaf.ui.FlatUIUtils;
 import com.formdev.flatlaf.util.UIScale;
 
 import tau.ui.components.Borders;
-import tau.ui.components.Lucide;
+import tau.ui.components.PlaceIcons;
 import tau.ui.components.PressButton;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
+import tau.ui.shell.Destination;
 
 /**
- * A centred bottom navigation bar: one {@link PressButton} per screen (Home,
- * Sessions, Skills, Inbox, Settings), each a painted icon over a label. The theme
+ * A centred bottom navigation bar: one {@link PressButton} per tab,
+ * each a painted icon over a label. The theme
  * supplies hover, pressed and selected looks; the active tab is selected and
  * drawn in the accent colour; a tab can carry a count badge (requests waiting
  * in the Inbox). A tab reports through the {@link Listener} the moment it is
- * pressed. Glyphs are {@link Lucide} icons, like the rest of the app's.
+ * pressed. The places shared with the sidebar use its names, hints and icons.
  */
 @SuppressWarnings("serial")
 public final class NavBar extends JPanel {
 
 	public enum Tab {
-		HOME("Home", "house", "Your conversation"),
-		SESSIONS("Chats", "message-square-text", "Browse assistants and saved conversations"),
-		FILES("Files", "hard-drive", "Browse folders and personal drives"),
-		SKILLS("Skills", "book-open-check", "What your assistant can help with"),
-		PEERS("Peers", "orbit", "The people, devices, and services your " + APP_NAME + " knows"),
-		INBOX("Inbox", "inbox", "Requests waiting for your decision"),
-		SETTINGS("Settings", "settings", "Personalise and manage " + APP_NAME);
+		HOME(Destination.HOME),
+		SESSIONS(null, "Chats", "message-square-text", "Browse assistants and saved conversations"),
+		FILES(Destination.FILES),
+		SKILLS(Destination.SKILLS),
+		PEERS(Destination.PEERS),
+		INBOX(Destination.INBOX),
+		SETTINGS(null, "Settings", "settings", "How " + APP_NAME + " looks, runs, and connects");
 
+		final Destination destination;
 		final String label;
 		final String glyph;
 		final String hint;
 
-		Tab(String label, String glyph, String hint) {
+		Tab(Destination destination) {
+			this(destination, destination.label, destination.icon, destination.hint);
+		}
+
+		Tab(Destination destination, String label, String glyph, String hint) {
+			this.destination = destination;
 			this.label = label;
 			this.glyph = glyph;
 			this.hint = hint;
@@ -94,7 +101,7 @@ public final class NavBar extends JPanel {
 		row.add(it);
 	}
 
-	/** Highlight the given tab as active (does not fire the listener). */
+	/** Highlight the active tab, or none for a screen without a tab. Does not fire the listener. */
 	public void setActive(Tab tab) {
 		this.active = tab;
 		for (Item it : items) it.refreshLook();
@@ -148,9 +155,10 @@ public final class NavBar extends JPanel {
 		 * so reporting anything else would shift the two apart on a scaled display.
 		 */
 		private final class TabIcon implements Icon {
-			private final Icon accent = Lucide.icon(tab.glyph, ICON, Theme::accentEdge);
-			private final Icon bright = Lucide.icon(tab.glyph, ICON, Theme::foreground);
-			private final Icon quiet = Lucide.icon(tab.glyph, ICON, Theme::muted);
+			private final String place = (tab.destination == null ? tab.name() : tab.destination.name()).toLowerCase(java.util.Locale.ROOT);
+			private final Icon accent = PlaceIcons.of(place, tab.glyph, ICON, Theme::accentEdge);
+			private final Icon bright = PlaceIcons.of(place, tab.glyph, ICON, Theme::foreground);
+			private final Icon quiet = PlaceIcons.of(place, tab.glyph, ICON, Theme::muted);
 
 			@Override
 			public int getIconWidth() {

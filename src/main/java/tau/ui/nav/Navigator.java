@@ -164,7 +164,7 @@ public final class Navigator {
 	/** Shows where the owner is afresh, as when the layout changed. */
 	public void show() {
 		quietly(() -> open(current, true));
-		changed();
+		settled(); // the layout may have redirected the page, as the bottom bar sends Record to Jobs
 	}
 
 	/** Runs {@code work}, which moves the pages about without taking the owner anywhere. */

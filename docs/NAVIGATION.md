@@ -28,6 +28,12 @@ places are the sidebar's (`home`, `agents`, `feed`, `jobs`, `inbox`, `rooms`,
 address: Jobs and the Vault keep theirs in the bottom-bar layout, where
 Settings shows them, and going to the Record there leads to Jobs.
 
+The sidebar and bottom bar share each destination's name, icon and route.
+The bottom bar marks Settings for the pages it contains. When a shortcut
+opens a screen with no tab there, such as Rooms, no tab is marked. Changing
+layout keeps the breadcrumbs and history on the page that actually opens,
+without adding a step.
+
 An item is addressed by what identifies it and shown by its name:
 
 | Address | Shows |

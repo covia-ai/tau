@@ -1,13 +1,14 @@
 # Tau's place icons
 
-The sidebar draws `<place>.svg` from this folder for each place, and falls
-back to its Lucide icon when the file is not here. Adding a file swaps the
+The sidebar and bottom bar draw `<place>.svg` from this folder for each place,
+falling back to its Lucide icon when the file is not here. Adding a file swaps the
 icon; no code changes.
 
 File names are the places' names in lower case:
 
 - `home.svg`, `agents.svg`, `feed.svg`, `jobs.svg`, `inbox.svg`, `rooms.svg`,
-  `record.svg`, `peers.svg`, `skills.svg`, `files.svg`, and `vault.svg`
+  `record.svg`, `peers.svg`, `skills.svg`, `files.svg`, `vault.svg`, and `settings.svg`
+- `sessions.svg` for Chats in the bottom bar
 
 Each file:
 

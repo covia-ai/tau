@@ -38,7 +38,7 @@ public class PressButton extends JToggleButton {
 
 	private Runnable onPress;
 	private Supplier<JPopupMenu> onPopup;
-	private boolean down;
+	private boolean handled;
 
 	public PressButton(String text) {
 		super(text);
@@ -48,9 +48,12 @@ public class PressButton extends JToggleButton {
 		setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		getModel().addChangeListener(e -> {
 			ButtonModel m = getModel();
-			boolean now = m.isArmed() && m.isPressed();
-			if (now && !down && onPress != null) onPress.run();
-			down = now;
+			// Selection can change inside the callback, and a drag can re-arm the same press.
+			if (!m.isPressed()) handled = false;
+			else if (m.isArmed() && !handled) {
+				handled = true;
+				if (onPress != null) onPress.run();
+			}
 		});
 		addMouseListener(new MouseAdapter() {
 			@Override
@@ -65,7 +68,6 @@ public class PressButton extends JToggleButton {
 		});
 	}
 
-	/** What a press does. */
 	/** Wears the list-row selection: the warm surface with a 3 px bar on the left, as the sidebar marks its item. */
 	private boolean listRow;
 
@@ -99,6 +101,7 @@ public class PressButton extends JToggleButton {
 		}
 	}
 
+	/** What a press does. */
 	public PressButton onPress(Runnable action) {
 		this.onPress = action;
 		return this;

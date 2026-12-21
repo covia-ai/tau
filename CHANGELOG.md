@@ -59,6 +59,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Calmer screens
 
+- A single press opens a destination once, even when it selects a row. The bottom bar shares the sidebar’s place icons and leaves Home unmarked on screens without a tab. Switching layout keeps the breadcrumbs on the page in view ([NAVIGATION.md](docs/NAVIGATION.md)).
 - A calmer look: everyday text in two sizes, one meaning per colour, small outlined buttons for actions inside the app with red text for removals, and underlines only for links that leave the app (DESIGN.md).
 - New agent explains its permissions in a sentence, and why Unrestricted isn't available while something is connected, in amber (CONNECTIONS.md).
 - An agent's page shows who it is, its permissions with *Change permissions*, and its model at the top, with the technical rows kept under *Details*; the agent's name and an info button in the chat header open it (IDENTITY.md).

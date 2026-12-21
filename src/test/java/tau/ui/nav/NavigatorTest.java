@@ -100,6 +100,20 @@ class NavigatorTest {
 	}
 
 	@Test
+	void changingLayoutFollowsThePageThatActuallyOpenedWithoutAddingHistory() {
+		nav.go(THEME);
+		nav.go(RECORD);
+		window.pages.remove("record");
+		window.open("jobs");
+		nav.show();
+		assertEquals(JOBS, nav.current());
+		assertTrue(nav.back());
+		assertEquals(THEME, nav.current());
+		assertTrue(nav.forward());
+		assertEquals(JOBS, nav.current());
+	}
+
+	@Test
 	void aPlaceWithPagesOpensOnItsFirstOrAsItWasLeft() {
 		nav.go(THEME);
 		nav.go(HOME);
