@@ -10,10 +10,12 @@ import javax.swing.JTextArea;
 import com.formdev.flatlaf.ui.FlatUIUtils;
 
 /**
- * A multi-line input with a placeholder. FlatLaf paints
+ * A multi-line input with a placeholder and undo. FlatLaf paints
  * {@code JTextField.placeholderText} for single-line fields only, so a text
  * area that wants a hint — the chat composer, a pasted phrase or token —
- * paints its own, in the theme's placeholder colour, while it is empty.
+ * paints its own, in the theme's placeholder colour, while it is empty. Undo
+ * and redo come from {@link Undo}: this area has them from the start, and the
+ * first one made switches them on for every other text input as it takes focus.
  */
 @SuppressWarnings("serial")
 public class TextArea extends JTextArea {
@@ -22,6 +24,8 @@ public class TextArea extends JTextArea {
 
 	public TextArea(int rows, int columns) {
 		super(rows, columns);
+		Undo.install(this);
+		Undo.installEverywhere();
 	}
 
 	/** The hint shown while the area is empty; null for none. */
