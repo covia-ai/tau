@@ -1252,14 +1252,17 @@ public final class Tau {
 	}
 
 	/**
-	 * Says in the chat, once for each such warning from the venue, that the
-	 * model of {@code session}'s agent may not be able to use tools.
+	 * Says in {@code session}'s chat, while it is the one open, that the
+	 * model of its agent may not be able to use tools: once for each time the
+	 * venue's warning of it changes.
 	 */
 	private void tellToolWarning(String did, ChatSession session) {
-		AppConfig.Chat chat = session.config();
-		if (!toolWarnings.untold(did + "/g/" + chat.agentId())) return;
-		String model = Providers.shortLabel(chat.llmOperation());
-		SwingUtilities.invokeLater(() -> window.showSystemMessage(tau.chat.ToolWarnings.sentence(model)));
+		SwingUtilities.invokeLater(() -> {
+			AppConfig.Chat told = session.config();
+			if (chat != session || !toolWarnings.untold(did + "/g/" + told.agentId())) return;
+			boolean standard = !actingAsOperator && told.agentId().equals(config.chat().agentId());
+			window.showSystemMessage(tau.chat.ToolWarnings.sentence(Providers.shortLabel(told.llmOperation()), standard));
+		});
 	}
 
 	/**
@@ -2961,8 +2964,6 @@ public final class Tau {
 			tellToolWarning(did, session);
 		});
 		session.whenReady(() -> {
-			// A new agent was set up by the session that made it, before this chat opened
-			tellToolWarning(did, session);
 			if (godsEnsured.compareAndSet(false, true)) ensureGods(v);
 			// The owner's assistant: no blanket key use, and each connection bound to its address.
 			if (!target.operator() && chatConfig.agentId().equals(config.chat().agentId())) bindConnections();
@@ -3035,6 +3036,8 @@ public final class Tau {
 				window.setJobs(v.jobs(did), did);
 			}
 			if (tray != null) tray.setTooltip(APP_NAME + " — " + id.name() + (actingAsOperator ? " (" + id.operatorName() + ")" : ""));
+			// A new agent was set up by the session that made it, before this chat opened
+			tellToolWarning(did, session);
 		});
 	}
 
@@ -3138,7 +3141,7 @@ public final class Tau {
 				ChatSession made = new ChatSession(v.clientAs(did), chosen, id.name(), true).named(name).pinning(skill)
 					.withCaps(caps).asPrivate(privateAgent);
 				made.ensureAgent();
-				// Told in the agent's own chat, with its first message: this one is about to be replaced
+				// Told in the agent's own chat, once it opens: this one is about to be replaced
 				toolWarnings.note(did + "/g/" + aid, made.setupWarnings());
 			} catch (Exception e) {
 				log.warn("Could not create agent {}: {}", aid, e.toString());

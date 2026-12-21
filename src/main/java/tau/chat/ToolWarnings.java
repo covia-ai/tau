@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Tells the owner, once, when the venue says an agent's model may not be able
+ * Tells the owner when the venue says an agent's model may not be able
  * to use tools (docs/ONBOARDING.md, Settings afterwards). The venue checks this
  * whenever an agent is created or updated and answers with warnings in its own
  * words; Tau asks the model nothing itself.
@@ -48,15 +48,24 @@ public final class ToolWarnings {
 		}
 	}
 
-	/** Whether {@code agent} has an advisory the owner has not been told; it then counts as told. */
+	/**
+	 * Whether {@code agent} has an advisory the owner has not been told; it
+	 * then counts as told. One that cleared and came back is told again: the
+	 * owner chose such a model again.
+	 */
 	public boolean untold(String agent) {
 		String advisory = latest.get(agent);
 		return advisory != null && !advisory.equals(told.put(agent, advisory));
 	}
 
-	/** What the owner is told, naming the model as the pickers do. */
-	public static String sentence(String model) {
+	/**
+	 * What the owner is told, naming the model as the pickers do.
+	 * {@code standard}: the agent is the owner's assistant, whose model
+	 * Settings chooses; any other agent keeps the model it was made with.
+	 */
+	public static String sentence(String model, boolean standard) {
 		return model + " may not be able to use tools. Without them an agent can only talk: it cannot read files, "
-			+ "remember or use the web. Choose another model in Settings → Models.";
+			+ "remember or use the web. " + (standard ? "Choose another model in Settings → Models."
+				: "An agent made with another model can.");
 	}
 }

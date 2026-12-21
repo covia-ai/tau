@@ -307,7 +307,8 @@ class RoomsScreenTest {
 		Rooms rooms = new Rooms(engine(), me.toString());
 		rooms.create("typos", null, false, false, null, null);
 		RoomsScreen screen = screen(rooms);
-		open(screen, rooms, "typos").await(0);
+		Shown shown = open(screen, rooms, "typos");
+		shown.await(0);
 		LinkedBlockingQueue<Object> posted = new LinkedBlockingQueue<>();
 		edt(() -> {
 			RoomsScreen.RoomView v = screen.openRoom();
@@ -317,6 +318,8 @@ class RoomsScreenTest {
 			return null;
 		});
 		assertEquals("done", posted.poll(WAIT, TimeUnit.SECONDS));
+		// Shown by the wait that brings the post back, which must leave the line showing
+		shown.await(1);
 		String said = edt(() -> screen.openRoom().statusText());
 		assertTrue(said.contains("scuot"), "the name that reached no one is said where it was written: " + said);
 
