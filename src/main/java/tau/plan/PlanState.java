@@ -50,6 +50,8 @@ public final class PlanState {
 	public static final Duration ROTATE_EVERY = Duration.ofHours(24);
 	/** How often Tau looks whether a rotation is due, or one is still to finish. */
 	static final Duration CHECK_EVERY = Duration.ofHours(1);
+	/** How often an open Settings → Plan reads the plan again ({@link #watch}). */
+	static final Duration WATCH_EVERY = Duration.ofSeconds(10);
 	/** How soon Tau tries again while an unfinished rotation's old key is in its overlap. */
 	static final Duration RETRY_SOON = Duration.ofMinutes(1);
 	/** How long Tau counts on the old key after asking for a new one: the service's overlap is five minutes. */
@@ -100,6 +102,7 @@ public final class PlanState {
 	private ScheduledExecutorService poller;
 	private ScheduledFuture<?> polling;
 	private ScheduledFuture<?> rotating;
+	private ScheduledFuture<?> watching;
 
 	public PlanState(PlanSettings settings, PlanClient client, Keys keys, Cache cache) {
 		this(settings, client, keys, cache, Clock.systemUTC());
@@ -332,7 +335,39 @@ public final class PlanState {
 		}, 3, 3, TimeUnit.SECONDS);
 	}
 
-	/** The one thread the sign-up poll and the rotation check run on. */
+	/**
+	 * Reads the plan now and then every ten seconds, until {@link #unwatch}:
+	 * for while Settings → Plan is on screen, so a change made in the browser
+	 * (a cancel, a card fixed) shows by itself. Each read is {@link #refresh},
+	 * so nothing is called while the plan is off or nothing is linked.
+	 */
+	public void watch() {
+		watch(WATCH_EVERY);
+	}
+
+	/** {@link #watch()} at another pace: for tests. */
+	synchronized void watch(Duration every) {
+		if (watching != null || !enabled()) return;
+		watching = scheduler().scheduleWithFixedDelay(() -> {
+			try {
+				refresh();
+			} catch (RuntimeException e) {
+				// An unexpected fault in one read must not end the watch.
+			}
+		}, 0, every.toMillis(), TimeUnit.MILLISECONDS);
+	}
+
+	public synchronized void unwatch() {
+		if (watching != null) watching.cancel(false);
+		watching = null;
+	}
+
+	/** Whether the plan is being read again on a timer ({@link #watch}). */
+	public synchronized boolean watching() {
+		return watching != null;
+	}
+
+	/** The one thread the sign-up poll, the rotation check, and the watch run on. */
 	private synchronized ScheduledExecutorService scheduler() {
 		if (poller == null) {
 			poller = Executors.newSingleThreadScheduledExecutor(r -> {

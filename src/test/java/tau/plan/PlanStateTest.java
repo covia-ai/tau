@@ -35,6 +35,50 @@ class PlanStateTest {
 	}
 
 	@Test
+	void anOpenPlanPageSeesACancelMadeInTheBrowserByItself() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/plan", 200, PlanStub.status("active", 5));
+			PlanStub.Memory mem = new PlanStub.Memory();
+			mem.key = "tpk_0123456789abcdef0123456789abcdef";
+			mem.cache.put("plan.linked", "true");
+			mem.cache.put("plan.status", PlanStub.status("active", 5));
+			PlanState st = state(stub, true, mem);
+			java.util.concurrent.CountDownLatch ended = new java.util.concurrent.CountDownLatch(1);
+			st.addListener(() -> {
+				if (st.status() != null && st.status().state() == PlanStatus.State.ENDED) ended.countDown();
+			});
+			st.watch(java.time.Duration.ofMillis(50));
+			try {
+				assertTrue(st.watching());
+				// The owner cancels in the browser; nothing in Tau is touched.
+				stub.answer("/v1/plan", 200, PlanStub.status("ended", 5));
+				assertTrue(ended.await(5, java.util.concurrent.TimeUnit.SECONDS), "the page turns to Ended by itself");
+			} finally {
+				st.unwatch();
+			}
+			assertFalse(st.watching());
+			int after = stub.count.get();
+			Thread.sleep(200);
+			assertEquals(after, stub.count.get(), "no reads once the page is gone");
+		}
+	}
+
+	@Test
+	void watchingAFreeOrOffPlanMakesNoCalls() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			PlanStub.Memory mem = new PlanStub.Memory();
+			PlanState off = state(stub, false, mem);
+			off.watch(java.time.Duration.ofMillis(20));
+			assertFalse(off.watching(), "the plan is off: no timer at all");
+			PlanState free = state(stub, true, mem);
+			free.watch(java.time.Duration.ofMillis(20));
+			Thread.sleep(200);
+			free.unwatch();
+			assertEquals(0, stub.count.get(), "a free install never contacts the plan service");
+		}
+	}
+
+	@Test
 	void signingUpWhenThisTauAlreadyHasAPlanRestoresItAndOpensNoCheckout() throws Exception {
 		try (PlanStub stub = new PlanStub()) {
 			stub.answer("/v1/link/start", 409,

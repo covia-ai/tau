@@ -74,6 +74,25 @@ class PlanPanelTest {
 		assertTrue(new PlanPanel(state(noKey), "a", u -> { }, ZoneOffset.UTC).text().contains("Link again"));
 	}
 
+	@Test
+	void anEndedPlanSaysTheDayItEndedNotItsPeriodsEnd() {
+		String atOnce = PlanStub.status("ended", 0).replace("\"graceUntil\":null", "\"endedAt\":\"2026-12-21T09:30:00Z\",\"graceUntil\":null");
+		String text = new PlanPanel(state(linked(atOnce)), "a", u -> { }, ZoneOffset.UTC).text();
+		assertTrue(text.contains("Your plan ended on 21 December 2026."), text);
+		assertFalse(text.contains("1 February 2027"), "never the end of a period it did not reach");
+
+		// A service that does not send endedAt, for a plan that ended before its period would have: no date at all.
+		String older = new PlanPanel(state(linked(PlanStub.status("ended", 0))), "a", u -> { }, ZoneOffset.UTC).text();
+		assertTrue(older.contains("Your plan has ended."), older);
+		assertFalse(older.contains("1 February 2027"));
+
+		// Cancelled at its period's end, read after that end: the period's end is the day.
+		String atPeriodEnd = PlanStub.status("ended", 0).replace("\"fetchedAt\":\"2027-01-14T09:00:00Z\"",
+			"\"fetchedAt\":\"2027-02-02T09:00:00Z\"");
+		assertTrue(new PlanPanel(state(linked(atPeriodEnd)), "a", u -> { }, ZoneOffset.UTC).text()
+			.contains("Your plan ended on 1 February 2027."));
+	}
+
 	private static PlanClient.Failure failure(int status, String code) {
 		return new PlanClient.Failure(status, code, "x");
 	}
