@@ -1857,6 +1857,10 @@ public final class MainWindow extends JFrame {
 	private void show(String card) {
 		currentCard = card;
 		cards.show(deck, card);
+		if (!ShellCommands.hasMenuBar()) {
+			// Only the shell has a header. Keep the normal title bar during setup and sign-in.
+			getRootPane().putClientProperty(com.formdev.flatlaf.FlatClientProperties.FULL_WINDOW_CONTENT, CARD_CHAT.equals(card));
+		}
 	}
 
 	// ------------------------------------------------------------------
@@ -1973,8 +1977,13 @@ public final class MainWindow extends JFrame {
 		topBar = new TopBar(host);
 		palette = new CommandPalette(commands);
 		for (Commands.Command c : commands.all()) if (c.id().equals("palette")) topBar.setSearchKey(keyText(c.key()));
-		setJMenuBar(menuBar());
-		installMacAppMenu(host);
+		if (ShellCommands.hasMenuBar()) {
+			setJMenuBar(menuBar());
+			installMacAppMenu(host);
+		} else {
+			topBar.reserveWindowButtons();
+			commands.bindShortcuts(getRootPane());
+		}
 		railCollapsedByChoice = "true".equals(app.uiPref("rail.collapsed", "false"));
 		applyShell(!"classic".equals(app.uiPref("shell", "rail")));
 		applyDensity("compact".equals(app.uiPref("density", "comfortable")));
@@ -2668,6 +2677,7 @@ public final class MainWindow extends JFrame {
 
 	/** Shows or hides the Developer menu, remembered on this computer. Its commands stay in the palette either way. */
 	public void setDeveloperMenu(boolean shown) {
+		if (!ShellCommands.hasMenuBar()) return;
 		app.setUiPref(DEVELOPER_MENU_PREF, shown ? HOME_STEPS_SHOWN : null);
 		setJMenuBar(menuBar());
 		JMenuBar bar = getJMenuBar();
@@ -3190,15 +3200,21 @@ public final class MainWindow extends JFrame {
 			copy.setEnabled(myIdentity() != null);
 			copy.addActionListener(e -> copyMyIdentity());
 			menu.add(copy);
-			JMenuItem lock = new JMenuItem("Lock");
-			lock.addActionListener(e -> lock());
-			menu.add(lock);
-			Commands.Command relaunch = commands.get("relaunch");
-			JMenuItem again = new JMenuItem(relaunch.name());
-			again.addActionListener(e -> relaunch.action().run());
-			menu.add(again);
+			if (!ShellCommands.hasMenuBar()) addCommand(menu, "shortcuts");
+			menu.addSeparator();
+			addCommand(menu, "lock");
+			if (!ShellCommands.hasMenuBar() && commands.get("hide") != null) addCommand(menu, "hide");
+			addCommand(menu, "relaunch");
+			if (!ShellCommands.hasMenuBar()) addCommand(menu, "quit");
 			// Under the name in the corner, and within the window.
 			menu.show(from, from.getWidth() - menu.getPreferredSize().width, from.getHeight());
+		}
+
+		private void addCommand(JPopupMenu menu, String id) {
+			Commands.Command command = commands.get(id);
+			JMenuItem item = new JMenuItem(command.name());
+			item.addActionListener(e -> command.action().run());
+			menu.add(item);
 		}
 
 		@Override public void openInbox() { MainWindow.this.go(Destination.INBOX); }

@@ -146,6 +146,6 @@ sidebar when that agent has since asked the owner something and is waiting.
 The venue's own exchanges (`SessionHistory.VENUE_DELIVERIES`) are not the
 agent's work, so the chat folds them away as steps from Home: a reply's opened
 steps end with "2 steps from Home · Show", which shows them greyed with a
-Home tag, and View → "Steps from Home: show or hide" (⇧⌘.) shows them in every
+Home tag, and the palette's "Steps from Home: show or hide" (Ctrl+Shift+. or ⇧⌘.) shows them in every
 reply, including one with no steps of its own, and is remembered on this
 computer (`HomeSteps`). Context → Raw shows every stored turn as it is.

@@ -176,8 +176,8 @@ unlocking retries launch; otherwise the owner can quit and start again.
 ### Relaunch
 
 Choose *Relaunch Tau…* under your name at the top right to reopen the
-current build. The same command is in the Tau menu (File on macOS) and
-the command palette. Tau asks first so you can save changes and send any
+current build. The same command is in the command palette, in the Tau
+menu on Linux and in File on macOS. Tau asks first so you can save changes and send any
 drafts. The desktop uses the same operation as Odin, with no replacement jar.
 
 `Relaunch` starts the same Java and configuration with the current jar or class
@@ -216,7 +216,7 @@ whose class path cannot start independently.
   opt-in under Settings → General → System tray.
 - Close quits. *Keep running in the tray when I close the window* is an
   opt-in. Closing the unlock dialog follows the same rule.
-- *Hide to tray* (Settings → General, or Cmd-H / Ctrl-H) hides the window and
+- *Hide to tray* (Settings → General, or Ctrl+H on Windows and Linux) hides the window and
   keeps the venue running; the tray icon, or its *Show Tau*, brings it back.
   The tray menu also has *Open dashboard in browser*.
 - Quit (*Exit* in the tray menu, or *Quit Tau* in Settings → General →

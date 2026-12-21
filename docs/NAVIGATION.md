@@ -26,7 +26,21 @@ every place in the window is named.
 The window keeps the same header when you switch layouts. A press on the
 path opens that level straight away. Home stays under the pointer throughout
 the press and moving the pointer over it never navigates. On Home, τ TAU
-alone names the path and the controls on the right stay available.
+alone names the path and the controls on the right stay available. If
+space is tight, the account name shortens to leave room for Home. Hover
+over the account button to read the full name.
+
+On Windows the path shares the title bar with the window buttons. Drag
+the space between the path and Back to move the window. The taskbar and
+Alt+Tab still use Tau's name and icon. Setup and sign-in keep a normal
+title bar until the path appears.
+
+Search (Ctrl+K, ⌘K on macOS) opens the command palette. It lists every
+menu command and its shortcut. Windows has no menu bar, so the window
+binds the shortcuts directly from the same list (`Commands`). Under your
+name on Windows you'll also find *Keyboard shortcuts*, *Hide to tray*
+when available, and *Quit Tau*. Linux keeps its menu bar and macOS uses
+the system menu bar.
 
 When space runs short the open page's name shortens first. A deep path can
 fold its middle behind an ellipsis. The full names return as space allows.
@@ -86,10 +100,9 @@ The sidebar's Jobs and Rooms open their lists; the Vault, Files and Settings
 open where you left them. Leaving a room keeps what you had typed and not
 posted until you open it again, or lock Tau or switch user.
 
-Back is the left arrow at the top right, apart from the breadcrumbs because it
-follows the history and not the levels, *View → Back*, Alt+Left (⌘[ on
-macOS), and the mouse's back button. Forward is beside it, in the menu, on
-Alt+Right (⌘]), and on the mouse. Both are in the command palette.
+Back and Forward are the arrows at the top right. They follow the history,
+so they sit apart from the breadcrumbs. Use Alt+Left and Alt+Right (⌘[ and
+⌘] on macOS), the mouse's back and forward buttons or the command palette.
 
 ## What an agent can see
 

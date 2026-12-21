@@ -19,10 +19,14 @@ import javax.swing.AbstractButton;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JRootPane;
 import javax.swing.SwingUtilities;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
+import com.formdev.flatlaf.FlatClientProperties;
 import tau.ui.ChangesLook;
 import tau.ui.LAF;
 import tau.ui.OnEventThread;
@@ -192,6 +196,41 @@ class TopBarTest {
 			assertEquals("Ada", who.getText());
 			who.doClick(0);
 			assertEquals(who, menuFrom.getLast());
+		}
+	}
+
+	@Test
+	@DisabledOnOs(OS.MAC) // FlatLaf only measures the left-hand Mac placeholder there.
+	void titleBarKeepsTheWindowButtonsClear() {
+		JRootPane root = new JRootPane();
+		root.setContentPane(window);
+		JButton who = identity();
+		bar.setActing("A long account name that shares the header with a waiting count", true);
+		bar.reserveWindowButtons();
+		Component buttons = bar.getComponent(bar.getComponentCount() - 1);
+		buttons.addNotify();
+		try {
+			for (int width : new int[] { 720, 1000, 1200 }) {
+				int reserved = 138;
+				root.putClientProperty(FlatClientProperties.FULL_WINDOW_CONTENT_BUTTONS_BOUNDS,
+					new Rectangle(width - reserved, 0, reserved, 32));
+				for (NavPoint place : List.of(HOME, NavPoint.of("settings").to("connections").to("mcp-servers"))) {
+					nav.go(place);
+					bar.invalidate(); // No displayable window to propagate the changed path's size.
+					layOut(width);
+					assertEquals(reserved, buttons.getWidth());
+					assertTrue(who.getWidth() > 0 && who.getX() + who.getWidth() <= width - reserved);
+					Breadcrumbs path = one(Breadcrumbs.class);
+					Component home = path.getComponent(0);
+					assertTrue(path.getWidth() >= home.getPreferredSize().width);
+					assertEquals(home.getPreferredSize().width, home.getWidth(), 1);
+					Component page = path.getComponent(path.getComponentCount() - 1);
+					assertTrue(page.getWidth() > 40, "page at " + width + " in " + place + ": " + page.getBounds());
+					assertTrue(page.getX() + page.getWidth() <= path.getWidth(), "end of " + place + " at " + width);
+				}
+			}
+		} finally {
+			buttons.removeNotify();
 		}
 	}
 

@@ -75,17 +75,27 @@ public final class TopBar extends JPanel {
 		search.setIcon(Lucide.icon("search", 14, Theme::muted));
 		Styles.classes(search, Styles.SMALL, Styles.MUTED);
 		search.getAccessibleContext().setAccessibleName("Search: open the command palette");
-		add(new Breadcrumbs(), "growx, pushx, wmin 0");
-		add(HistoryButton.back());
+		add(new Breadcrumbs(), "growx, pushx");
+		// Leave a draggable strip even when a long path fills the Windows title bar.
+		add(HistoryButton.back(), ShellCommands.hasMenuBar() ? "" : "gapbefore 40");
 		add(HistoryButton.forward(), "gapx 0 6");
 		add(waiting);
 		add(computer);
 		add(search);
-		add(acting);
+		add(acting, "wmin 48");
 		setSearchKey("");
 		setActing(null, false);
 		setVenue(Venue.STARTING, null);
 		setWaiting(0);
+	}
+
+	/** In the Windows title bar, let FlatLaf measure the caption buttons at the current scale. */
+	public void reserveWindowButtons() {
+		JPanel buttons = new JPanel();
+		buttons.setOpaque(false);
+		buttons.putClientProperty(com.formdev.flatlaf.FlatClientProperties.FULL_WINDOW_CONTENT_BUTTONS_PLACEHOLDER,
+			"win horizontal");
+		add(buttons, "wmin pref");
 	}
 
 	@Override
@@ -104,7 +114,7 @@ public final class TopBar extends JPanel {
 		String who = (name == null) ? "Not signed in" : name;
 		acting.setText(operator ? who + " (operator)" : who);
 		acting.setIcon(Lucide.icon(operator ? "building-2" : "user-round", 14, () -> this.operator ? Theme.yours() : Theme.foreground()));
-		acting.setToolTipText("Who " + tau.Tau.APP_NAME + " acts as: click to switch user, copy your identity, or lock");
+		acting.setToolTipText("Acting as " + acting.getText() + ". Click for the account menu.");
 		acting.getAccessibleContext().setAccessibleName("Identity menu: acting as " + acting.getText());
 	}
 

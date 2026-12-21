@@ -45,7 +45,7 @@ public final class Breadcrumbs extends JPanel {
 		Styles.classes(root, Styles.HOME);
 		root.setToolTipText("Home");
 		root.getAccessibleContext().setAccessibleName(APP_NAME + ": Home");
-		add(root);
+		add(root, "wmin pref");
 	}
 
 	@Override
@@ -114,6 +114,7 @@ public final class Breadcrumbs extends JPanel {
 
 	/** Keep the root and the first {@code keep} chevron and link pairs in place. */
 	private void replaceAfter(int keep) {
+		if (getComponentCount() > 1) layout.setComponentConstraints(getComponent(getComponentCount() - 1), "wmin 0");
 		while (getComponentCount() > 1 + 2 * keep) remove(getComponentCount() - 1);
 		int last = trail.size() - 1;
 		for (int i = keep; i <= last; i++) {
@@ -121,7 +122,8 @@ public final class Breadcrumbs extends JPanel {
 			if (foldedBelow == 0 || i >= last - 1) crumb(c.name(), c);
 			else if (i == last - 2) crumb("…", c);
 		}
-		// The open page's name gives way first, never the Home button.
+		// Shorten the open page first, but keep a few letters visible after its chevron.
+		if (!trail.isEmpty()) layout.setComponentConstraints(getComponent(getComponentCount() - 1), "wmin min(56,pref)");
 		layout.setColumnConstraints(trail.isEmpty() ? "[]" : "[]".repeat(getComponentCount() - 1) + "[shrinkprio 200]");
 	}
 
@@ -139,10 +141,13 @@ public final class Breadcrumbs extends JPanel {
 		add(link, "wmin 0");
 	}
 
-	/** It gives way to whatever shares its line. */
+	/** Keep Home and room for one name before giving space to a long account name. */
 	@Override
 	public Dimension getMinimumSize() {
-		return new Dimension(0, super.getMinimumSize().height);
+		Dimension home = root.getPreferredSize();
+		if (trail.isEmpty()) return home;
+		Dimension path = getPreferredSize();
+		return new Dimension(Math.min(path.width, home.width + UIScale.scale(NAME + 40)), path.height);
 	}
 
 	/**

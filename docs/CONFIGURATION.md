@@ -261,23 +261,23 @@ check boxes to 3:1.
 
 The window's layout is remembered in `prefs.properties` too, all optional:
 `ui.shell` (`rail`, the default: the sidebar; or
-`classic`: the bottom bar, *Settings → Theme → Layout* or *View →
-Layout*), `ui.rail.collapsed` (the sidebar as icons only, *View →
-Sidebar*), `ui.density` (`comfortable` or `compact` rows in tables and lists,
-*Settings → Theme → Density* or *View → Density*), `ui.window.bounds` and
+`classic`: the bottom bar, *Settings → Theme → Layout*), `ui.rail.collapsed`
+(the sidebar as icons only, search for *Sidebar*), `ui.density`
+(`comfortable` or `compact` rows in tables and lists, *Settings → Theme →
+Density*), `ui.window.bounds` and
 `ui.window.maximised` (the window's last size and place; without them it
 opens at about 1200 × 800), and `ui.peers.examples` (`off` hides the example
-homes on the Peers map, *Show examples*; `on`, the default, shows them), and `ui.developerMenu` (`shown` puts the Developer menu in the
-menu bar, *Settings → Developer → Developer menu*; hidden by default, its
-commands always in the palette).
-Every screen is in the command palette (⌘K, Ctrl+K on Windows and Linux) and
-the menu bar, with its shortcut. On macOS the system's application menu, named
-Tau, holds About, Settings… (⌘,) and Quit (⌘Q), so there is no second Tau
-menu; Lock and Hide to tray sit at the foot of File, Hide to tray without ⌘H,
-which the system's Hide owns.
+homes on the Peers map, *Show examples*). On Linux and macOS,
+`ui.developerMenu` (`shown`) adds the Developer menu under *Settings →
+Developer → Developer menu*. Its commands are always available through
+[Search](NAVIGATION.md#the-top-line), including on Windows.
+
+On macOS the system's Tau menu holds About, Settings… (⌘,) and Quit (⌘Q).
+Lock, Hide to tray and Relaunch sit at the foot of File. The system's Hide
+owns ⌘H.
 
 The rest of `prefs.properties` is written by Tau as you choose: `ui.homeSteps`
-(`shown` shows the steps from Home in every chat, *View → Steps from Home*),
+(`shown` shows the steps from Home in every chat, search for *Steps from Home*),
 `ui.reveal.<name>` (which folding panels, such as the Jobs timeline, were left
 open), `tray.keepOpen`, `startup.takeOver`, `startup.unlock` and
 `startup.atSignIn` (*Settings → General → System tray* and *Startup*;

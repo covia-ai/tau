@@ -109,10 +109,12 @@ public final class DeveloperPanel extends SettingsPage {
 	}
 
 	private void build() {
-		group("Menu");
-		javax.swing.JCheckBox menu = new javax.swing.JCheckBox("Show the Developer menu in the menu bar", host.developerMenu());
-		menu.addActionListener(e -> host.setDeveloperMenu(menu.isSelected()));
-		addField("Developer menu", "Raw context, the dashboard, files, logs, and addresses; always in the command palette", menu);
+		if (tau.ui.shell.ShellCommands.hasMenuBar()) {
+			group("Menu");
+			javax.swing.JCheckBox menu = new javax.swing.JCheckBox("Show the Developer menu in the menu bar", host.developerMenu());
+			menu.addActionListener(e -> host.setDeveloperMenu(menu.isSelected()));
+			addField("Developer menu", "Raw context, the dashboard, files, logs, and addresses. Always in the command palette", menu);
+		}
 
 		group("Venue");
 		addValueRow("Status", "Where the venue answers, and what it is bound to", venue);

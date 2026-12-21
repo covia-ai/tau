@@ -136,8 +136,8 @@ agent of the owner's instead has an envoy ([REMOTE_AGENTS.md](REMOTE_AGENTS.md))
 
 ## The Rooms screen
 
-The owner reads and posts in rooms on the Rooms screen (sidebar, ⌘⇧R, View →
-Rooms, and each room under # in the palette; File → New room). It acts as
+The owner reads and posts in rooms on the Rooms screen (sidebar, Ctrl+Shift+R
+or ⌘⇧R). The palette lists *New room* and each room under #. The screen acts as
 whoever Tau acts as, the owner or the operator, and follows a switch between
 them. It reads `x/room` in person, so it lists every room on the venue, and
 follows the open room with one in-process wait at a time, which leaves no job

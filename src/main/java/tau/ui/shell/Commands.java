@@ -5,6 +5,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
+import javax.swing.AbstractAction;
+import javax.swing.JComponent;
 import javax.swing.KeyStroke;
 
 /**
@@ -71,6 +73,20 @@ public final class Commands {
 
 	public List<Command> all() {
 		return Collections.unmodifiableList(all);
+	}
+
+	/** Without a menu bar, give its accelerators to the window. Focused controls still get first use. */
+	public void bindShortcuts(JComponent window) {
+		var keys = window.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
+		for (Command c : all) {
+			if (c.key() == null) continue;
+			keys.put(c.key(), c.id());
+			window.getActionMap().put(c.id(), new AbstractAction() {
+				@Override public void actionPerformed(java.awt.event.ActionEvent e) {
+					c.action().run();
+				}
+			});
+		}
 	}
 
 	public Command get(String id) {

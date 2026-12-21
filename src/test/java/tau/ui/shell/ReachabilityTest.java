@@ -12,10 +12,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import javax.swing.JComponent;
+import javax.swing.JRootPane;
 import javax.swing.KeyStroke;
 
 import org.junit.jupiter.api.Test;
 
+import tau.ui.OnEventThread;
 import tau.ui.ReadsLook;
 import tau.ui.shell.ShellCommands.Page;
 
@@ -196,6 +199,25 @@ class ReachabilityTest {
 			List.of("standup"), () -> calls.add("open standup"))));
 		assertPalette("standup", "room:standup");
 		assertPalette("# standup", "room:standup");
+	}
+
+	@Test
+	@OnEventThread
+	void withoutMenusEveryCommandIsSearchableAndItsShortcutRunsTheSameAction() {
+		JRootPane root = new JRootPane();
+		commands.bindShortcuts(root);
+		for (Commands.Command c : commands.all()) {
+			if (c.menu() != null) assertPalette(c.name(), c.id());
+			if (c.key() == null) continue;
+			Object id = root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).get(c.key());
+			assertEquals(c.id(), id, c.key().toString());
+			calls.clear();
+			c.action().run();
+			List<String> expected = List.copyOf(calls);
+			calls.clear();
+			root.getActionMap().get(id).actionPerformed(null);
+			assertEquals(expected, calls, c.id());
+		}
 	}
 
 	@Test

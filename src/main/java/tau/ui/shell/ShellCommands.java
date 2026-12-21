@@ -137,6 +137,11 @@ public final class ShellCommands {
 	private ShellCommands() {
 	}
 
+	/** Windows uses the top line and Search. Keep the system menu on macOS and the menu bar on Linux. */
+	public static boolean hasMenuBar() {
+		return !com.formdev.flatlaf.util.SystemInfo.isWindows;
+	}
+
 	public static Commands build(Actions a) {
 		int cmd = Keys.menu();
 		boolean mac = Keys.mac();
@@ -180,12 +185,12 @@ public final class ShellCommands {
 				d.keyStroke(cmd), () -> a.go(d), aliases(d));
 		}
 		// macOS's own Show Sidebar; elsewhere Ctrl+B, since Ctrl+Alt is AltGr on Windows and types letters.
-		c.add("toggle-rail", "Sidebar: collapse or expand", "View", VIEW,
+		c.add("toggle-rail", "Sidebar: collapse or expand", "Sidebar", VIEW,
 			mac ? KeyStroke.getKeyStroke(KeyEvent.VK_S, cmd | InputEvent.CTRL_DOWN_MASK) : KeyStroke.getKeyStroke(KeyEvent.VK_B, cmd),
 			a::toggleRail, "Collapse sidebar", "Expand sidebar");
 		c.add("toggle-chats", "Chats list", "Home and Agents", VIEW, KeyStroke.getKeyStroke(KeyEvent.VK_BACK_SLASH, cmd),
 			a::toggleChatsList, "Sessions", "Conversations");
-		c.add("toggle-home-steps", "Steps from Home: show or hide", "View", VIEW,
+		c.add("toggle-home-steps", "Steps from Home: show or hide", "Every chat", VIEW,
 			KeyStroke.getKeyStroke(KeyEvent.VK_PERIOD, cmd | InputEvent.SHIFT_DOWN_MASK), a::toggleHomeSteps,
 			"Show steps from Home", "Hide steps from Home", "Memory steps", "Venue steps");
 		c.add("density-comfortable", "Density: Comfortable", "Settings → Theme", VIEW, null, () -> a.setDensity(false));
@@ -240,7 +245,8 @@ public final class ShellCommands {
 		}
 
 		// Help.
-		c.add("shortcuts", "Keyboard shortcuts", "Help", HELP, null, a::showShortcuts, "Keys");
+		c.add("shortcuts", "Keyboard shortcuts", hasMenuBar() ? "Help" : "Your name at the top right", HELP, null,
+			a::showShortcuts, "Keys");
 		return c;
 	}
 
