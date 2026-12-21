@@ -47,6 +47,7 @@ class McpStdioIT {
 	void stdioReachesTheExistingVenueAsItsUser() throws Exception {
 		EmbeddedVenue venue = shared.venue();
 		String user = Identity.of("stdio-test").userDID(venue.did());
+		venue.clientAs(user); // registers this local user, as the app does for its owner
 		long now = System.currentTimeMillis() / 1000;
 		String token = JWT.signPublic(Maps.of("sub", user, "iss", venue.did(), "aud", venue.did(),
 			"iat", now, "exp", now + 300), venue.engine().getKeyPair()).toString();
