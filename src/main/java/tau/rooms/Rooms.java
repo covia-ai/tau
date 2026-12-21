@@ -91,6 +91,10 @@ public final class Rooms {
 	public record Post(long n, long ts, String from, String via, String text) {
 	}
 
+	/** A post just made, with what each name it asks resolved to; none for a room of another account's. */
+	public record Posted(Post post, List<Asked.Ask> asked) {
+	}
+
 	/** Posts read from a room, oldest first, with the number of the oldest post it holds and the next it will take. */
 	public record Page(String room, List<Post> posts, long first, long end) {
 	}
@@ -263,8 +267,17 @@ public final class Rooms {
 	}
 
 	/** Posts {@code text} as the acting principal, in person. */
-	public Post post(String room, String text) throws Exception {
-		return post(RT.ensureMap(call("post", Maps.of("room", room, "text", text))));
+	public Posted post(String room, String text) throws Exception {
+		AMap<AString, ACell> made = RT.ensureMap(call("post", Maps.of("room", room, "text", text)));
+		List<Asked.Ask> asked = new ArrayList<>();
+		if (RT.getIn(made, "asked") instanceof AVector<?> names) {
+			for (long i = 0; i < names.count(); i++) {
+				ACell a = (ACell) names.get(i);
+				Asked.Kind kind = Asked.Kind.of(str(RT.getIn(a, "kind")));
+				if (kind != null) asked.add(new Asked.Ask(str(RT.getIn(a, "name")), num(RT.getIn(a, "post"), -1), kind));
+			}
+		}
+		return new Posted(post(made), List.copyOf(asked));
 	}
 
 	// ------------------------------------------------------------------

@@ -1122,7 +1122,14 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			Background.run("tau-room-post", () -> rooms.post(name, text), made -> {
 				posting = false;
 				draft.setText("");
-				clearStatus();
+				// A name no one answers to reaches nobody: said now, where it was written, and not again
+				List<String> unclear = new ArrayList<>();
+				for (tau.rooms.Asked.Ask a : made.asked()) {
+					if (a.kind() == tau.rooms.Asked.Kind.UNKNOWN) unclear.add("@" + a.name() + " is no one here");
+					if (a.kind() == tau.rooms.Asked.Kind.AMBIGUOUS) unclear.add("@" + a.name() + " could be more than one");
+				}
+				if (unclear.isEmpty()) clearStatus();
+				else status("Posted. " + String.join(" · ", unclear) + ".", false);
 				count();
 				onPosted.accept(null);
 			}, e -> {
@@ -1307,23 +1314,14 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			banner.revalidate();
 		}
 
-		/** Shows who was asked by name and has not posted since, and any name that is no one or more than one. */
+		/** Shows who was asked by name and has not posted since. */
 		private void checkAsked() {
 			List<String> waiting = new ArrayList<>();
-			List<String> unclear = new ArrayList<>();
 			for (tau.rooms.Asked.Ask a : rooms.asked(room)) {
-				switch (a.kind()) {
-					case OWNER -> waiting.add("you (#" + a.post() + ")");
-					case AGENT, OUTSIDE -> waiting.add(a.name() + " (#" + a.post() + ")");
-					case UNKNOWN -> unclear.add("@" + a.name() + " is no one here");
-					case AMBIGUOUS -> unclear.add("@" + a.name() + " could be more than one");
-				}
+				waiting.add((a.kind() == tau.rooms.Asked.Kind.OWNER ? "you" : a.name()) + " (#" + a.post() + ")");
 			}
-			List<String> parts = new ArrayList<>();
-			if (!waiting.isEmpty()) parts.add("Asked by name, not posted since: " + String.join(", ", waiting));
-			parts.addAll(unclear);
-			asked.setText(PlainText.visible(String.join(" · ", parts)));
-			asked.setVisible(!parts.isEmpty());
+			asked.setText(PlainText.visible(waiting.isEmpty() ? "" : "Asked by name, not posted since: " + String.join(", ", waiting)));
+			asked.setVisible(!waiting.isEmpty());
 		}
 
 		/** The asked-by-name line, for tests: null when none shows. */

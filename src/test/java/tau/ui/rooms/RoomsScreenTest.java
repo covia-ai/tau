@@ -301,19 +301,51 @@ class RoomsScreenTest {
 	}
 
 	@Test
+	void aNameThatIsNoOneIsSaidWhenTheOwnerPostsIt() throws Exception {
+		AString me = user("rooms-asked-typo");
+		agent(me, "scout");
+		Rooms rooms = new Rooms(engine(), me.toString());
+		rooms.create("typos", null, false, false, null, null);
+		RoomsScreen screen = screen(rooms);
+		open(screen, rooms, "typos").await(0);
+		LinkedBlockingQueue<Object> posted = new LinkedBlockingQueue<>();
+		edt(() -> {
+			RoomsScreen.RoomView v = screen.openRoom();
+			v.onPosted = e -> posted.add(e == null ? "done" : e);
+			v.draft("@scuot please check");
+			v.post();
+			return null;
+		});
+		assertEquals("done", posted.poll(WAIT, TimeUnit.SECONDS));
+		String said = edt(() -> screen.openRoom().statusText());
+		assertTrue(said.contains("scuot"), "the name that reached no one is said where it was written: " + said);
+
+		edt(() -> {
+			RoomsScreen.RoomView v = screen.openRoom();
+			v.draft("@scout please check");
+			v.post();
+			return null;
+		});
+		assertEquals("done", posted.poll(WAIT, TimeUnit.SECONDS));
+		assertEquals("", edt(() -> screen.openRoom().statusText()), "a post that reaches everyone it names says nothing");
+	}
+
+	@Test
 	void theOwnerSeesWhoWasAskedByNameUntilTheyPost() throws Exception {
 		AString me = user("rooms-asked-screen");
 		agent(me, "scout");
+		agent(me, "spare");
 		Rooms rooms = new Rooms(engine(), me.toString());
 		rooms.create("asks", null, false, false, null, null);
 		RequestContext scout = engine().context(me, Principals.agentDID(me, Strings.create("scout")));
-		post(RequestContext.of(me), "asks", "@scout please check, and @ghost");
+		post(RequestContext.of(me), "asks", "@scout and @spare please check, and @ghost");
 		RoomsScreen screen = screen(rooms);
 		Shown shown = open(screen, rooms, "asks");
 		shown.await(1);
 		String line = edt(() -> screen.openRoom().askedText());
 		assertNotNull(line);
-		assertTrue(line.contains("scout (#0)") && line.contains("@ghost"), line);
+		assertTrue(line.contains("scout (#0)"), line);
+		assertFalse(line.contains("ghost"), "a name that is no one is waited on by nobody: " + line);
 
 		post(scout, "asks", "checked");
 		edt(() -> {
@@ -322,7 +354,7 @@ class RoomsScreenTest {
 		});
 		shown.await(2);
 		line = edt(() -> screen.openRoom().askedText());
-		assertFalse(line.contains("scout"), "scout has posted since: " + line);
+		assertTrue(line.contains("spare (#0)") && !line.contains("scout"), "scout has posted since: " + line);
 
 		rooms.prune("asks", 1);
 		assertNull(edt(() -> {

@@ -258,12 +258,14 @@ class RoomsTest {
 
 		AMap<AString, ACell> mine = post(me, "asked", "@Helper can you look? @nobody too");
 		assertEquals(List.of("helper outside", "nobody unknown"), asked(mine), "a post resolves its own names at once");
-		assertEquals(List.of("helper outside", "nobody unknown"), asked(run("read", Maps.of("room", "asked"), me)));
+		assertEquals(List.of("helper outside"), asked(run("read", Maps.of("room", "asked"), me)),
+			"a name that is no one is told to its writer, and not to every reader after");
+		assertEquals(List.of("helper outside"), asked(run("read", Maps.of("room", "asked"), helper)),
+			"a token of the owner's is told too");
 
 		post(helper, "asked", "looking");
-		assertEquals(List.of("nobody unknown"), asked(run("read", Maps.of("room", "asked"), helper)),
-			"the token has posted since, and a token of the owner's is told too");
-		assertEquals(List.of("nobody unknown"), asked(run("wait", Maps.of("room", "asked", "after", 0L), me)));
+		assertEquals(List.of(), asked(run("read", Maps.of("room", "asked"), helper)), "the token has posted since");
+		assertEquals(List.of(), asked(run("wait", Maps.of("room", "asked", "after", 0L), me)));
 
 		RequestContext visitor = RequestContext.of(owner("rooms-asked-visitor"));
 		assertNull(RT.getIn(run("read", Maps.of("room", "asked"), visitor), "asked"), "a visitor learns no names");
