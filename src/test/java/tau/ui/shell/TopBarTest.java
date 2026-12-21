@@ -224,6 +224,7 @@ class TopBarTest {
 					Component home = path.getComponent(0);
 					assertTrue(path.getWidth() >= home.getPreferredSize().width);
 					assertEquals(home.getPreferredSize().width, home.getWidth(), 1);
+					if (place.equals(HOME)) continue;
 					Component page = path.getComponent(path.getComponentCount() - 1);
 					assertTrue(page.getWidth() > 40, "page at " + width + " in " + place + ": " + page.getBounds());
 					assertTrue(page.getX() + page.getWidth() <= path.getWidth(), "end of " + place + " at " + width);

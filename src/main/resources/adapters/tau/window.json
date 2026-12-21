@@ -16,7 +16,7 @@
 			"properties": {
 				"window": { "type": "string", "enum": ["open", "hidden", "locked"], "description": "open: on screen. hidden: minimised or in the tray. locked: waiting for the passphrase." },
 				"address": { "type": "string", "description": "The place on view. Absent while there is none, as when locked or during first-run setup." },
-				"trail": { "type": "array", "items": { "type": "string" }, "description": "The names on screen from the place down to the page, as its breadcrumbs read; Home, the root, reads there as τ TAU." },
+				"trail": { "type": "array", "items": { "type": "string" }, "description": "The names on screen from the place down to the page, as its breadcrumbs read; Home, the root, reads there as τ." },
 				"places": { "type": "array", "description": "With map: each place's address, name, about where it helps, and the places inside it." }
 			}
 		}

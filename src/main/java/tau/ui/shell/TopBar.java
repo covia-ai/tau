@@ -18,7 +18,7 @@ import tau.ui.components.Tone;
 
 /**
  * The line across the top of the window, the only one: the
- * {@linkplain Breadcrumbs breadcrumbs} from τ TAU at the left, then at the
+ * {@linkplain Breadcrumbs breadcrumbs} from τ at the left, then at the
  * right Back and Forward, the count of requests waiting (a click opens the Inbox), whether this computer's venue is running (its local
  * address on hover, a click copies it), search (the command palette), and in
  * the corner who you are acting as (a click opens the identity menu). On the

@@ -8,7 +8,7 @@ every place in the window is named.
 - **Back returns to where you just were**, not to the level above. The
   breadcrumbs lead up.
 - **One line across the top of the window** (`TopBar`), the same on every
-  screen and in both layouts. The path starts with τ TAU, which leads Home
+  screen and in both layouts. The path starts with τ, which leads Home
   and stays in place even on Home itself. Each level adds its name to the
   right. Back and Forward, requests waiting, this computer, search and who
   you are acting as sit at the other end. A screen's own actions belong in
@@ -25,8 +25,9 @@ every place in the window is named.
 
 The window keeps the same header when you switch layouts. A press on the
 path opens that level straight away. Home stays under the pointer throughout
-the press and moving the pointer over it never navigates. On Home, τ TAU
-alone names the path and the controls on the right stay available. If
+the press and moving the pointer over it never navigates. On Home, the
+path shows only τ. Its tooltip and screen-reader label identify it as Home.
+The controls on the right stay available. If
 space is tight, the account name shortens to leave room for Home. Hover
 over the account button to read the full name.
 

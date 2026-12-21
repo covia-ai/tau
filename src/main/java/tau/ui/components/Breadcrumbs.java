@@ -17,8 +17,8 @@ import tau.ui.nav.Navigator;
 
 /**
  * Where the owner is, from the window's {@link Navigator}, as one path read
- * from the left: τ TAU, the root, which is Home, then a link to each level
- * down to the open page, all drawn alike. On Home it is τ TAU alone. Where
+ * from the left: τ leads Home, followed by a link to each level
+ * down to the open page. On Home it is τ alone. Where
  * there is no room for it all the open page's name is cut short first, and
  * then the middle of a deep place goes behind an ellipsis.
  */
@@ -33,7 +33,7 @@ public final class Breadcrumbs extends JPanel {
 
 	private final Runnable follow = this::follow;
 	private final MigLayout layout = new MigLayout("insets 0, gap 0, aligny center", "", "");
-	private final Link root = new Link("τ  " + APP_NAME.toUpperCase(java.util.Locale.ROOT), () -> to(NavPoint.of(NavPoint.HOME)));
+	private final Link root = new Link("τ", () -> to(NavPoint.of(NavPoint.HOME)));
 	private Navigator nav;
 	private List<Crumb> trail = List.of();
 	/** While the middle is folded, the width at which the whole path fits again. */
@@ -43,6 +43,7 @@ public final class Breadcrumbs extends JPanel {
 		setLayout(layout);
 		setOpaque(false);
 		Styles.classes(root, Styles.HOME);
+		root.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
 		root.setToolTipText("Home");
 		root.getAccessibleContext().setAccessibleName(APP_NAME + ": Home");
 		add(root, "wmin pref");
@@ -71,7 +72,7 @@ public final class Breadcrumbs extends JPanel {
 
 	private void follow() {
 		List<Crumb> next = nav.trail();
-		// Home is the root, which τ TAU already names.
+		// The τ button already represents Home.
 		if (!next.isEmpty() && NavPoint.of(NavPoint.HOME).equals(next.getFirst().point())) next = next.subList(1, next.size());
 		if (trail.equals(next)) return;
 
