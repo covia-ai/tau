@@ -143,7 +143,7 @@ The data home is the directory holding `config.json`, by default
 | `operator-token.json` | **plaintext** venue operator bearer token, after explicit opt-in | Anyone who reads it can act as the venue itself until it expires (a day at most): its users, adapters and secrets, and relaunching Tau into any jar, since the venue's authority also answers the relaunch card. Not needed for recovery; removed on quit and on recovery |
 | `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json` | plaintext, no secrets; folder overrides include local paths and access choices; trusted sites are the owner's changes to `trustedSites` | Back up when customised; a snapshot copies them all ([Backups](#backups)) |
 | `backups/` | copies of `venue.etch`, `identity.enc`, `vault.salt`, `config.json`, `prefs.properties`, `file-roots.json` and `trusted-sites.json`; the store and envelope stay encrypted, the settings files plain | The last five snapshots ([Backups](#backups)); a copy of the store is as sensitive as the store |
-| `skills/`, `files/`, `code/` | plaintext, the owner's own | Outside the encrypted store; back up if they matter. Review third-party skill instructions and the tools they expose; `code/tau` is a checkout Claude Code works in without asking (auto mode), as your OS user ([CONFIGURATION.md](CONFIGURATION.md#claude-code)) |
+| `skills/`, `files/`, `code/` | plaintext, the owner's own | Outside the encrypted store; back up if they matter. Review third-party skill instructions and the tools they expose; `code/tau` is a checkout Claude Code works in as your OS user, once you turn coding jobs on: an allow list of developer commands runs without asking and the rest is refused, unless you choose Claude Code's own `auto` checks ([CONFIGURATION.md](CONFIGURATION.md#claude-code)) |
 | `logs/` | plaintext, rotated | Not needed; may contain operational detail |
 | `run/` | a copy of the jar a relaunch started from another build | Not needed; it is code that runs as the OS user ([LAUNCH.md](LAUNCH.md#relaunch)) |
 | `cache/speech/` | public downloads, each pinned by SHA-256: the speech model and sherpa-onnx's native libraries, which load into the process | Not needed; fetched again only once the owner agrees ([CONFIGURATION.md](CONFIGURATION.md#voice-typing)) |
@@ -256,7 +256,7 @@ There is no online recovery service, no escrow and no operator backdoor.
 
 By default the venue binds HTTP to `127.0.0.1`, and Covia also opens IPv6
 loopback `::1`; both reach only this computer. It disables the anonymous public
-principal, requires venue authentication for the API and MCP, and, while
+principal, requires venue authentication for the API, MCP and A2A, and, while
 bound to loopback, permits browser Private Network Access preflights so local
 web tooling can reach the authenticated API. Bound to any other address, the
 venue refuses those preflights unless `allowPrivateNetwork` is set. Browser
@@ -297,13 +297,14 @@ hand the assistant work says beside it that the assistant can run commands.
   `tool-token.json`, and *Keep a venue operator login for local tools* writes
   an operator login to `operator-token.json`. Each is valid for a day and
   replaced every hour while Tau runs, so a tool on this computer can read it
-  at each connect; each is deleted on quit, on *Log out* (or Lock) until the
+  at each connect; each is deleted on quit, on *Lock* until the
   next unlock, when its option is turned off, and on recovery, which also
   turns both options off. Treat a copied login as a password until it
   expires.
-- **A named token** is a Covia access token for the venue's MCP endpoint: its
-  requests are the user's, but only with the tools and caps set on it, and the
-  agent sees the token named on each turn. Tau makes, remakes with a new key
+- **A named token** is a Covia access token for the venue's MCP and A2A
+  endpoints: its requests are the user's, but only within the caps set on it,
+  and at MCP only with the tools it lists. The agent sees the token named on
+  each turn. Tau makes, remakes with a new key
   and revokes it in-process as the user in person (`Tokens`), so its key never
   passes through an operation's result or the model. The venue keeps the key
   sealed under its secret store (`adapters.token.keepRawTokens`, on by
@@ -504,7 +505,7 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   in a trusted desktop session and clear the clipboard after.
 - The seed and derived keys necessarily exist in the running JVM; a debugger,
   a malicious same-user process or a compromised JVM can read them.
-- *Log out* and *Lock* clear the user's UI and session state but leave the
+- *Lock* clears the user's UI and session state but leaves the
   venue running: a session lock, not key erasure. Named tokens made for outside
   tools keep working while Tau is locked; revoke one in *Settings → Access* to
   stop it. Quit to release in-memory keys.
@@ -526,16 +527,17 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   one the app last ran from, including one Odin or the improvement loop
   relaunched it into.
 - Etch's index is plaintext and its body cipher is not whole-file AEAD.
-- Envelope writes are in place, not atomic, and recovery removes the staged
-  key file before rewriting the identity envelope, which is why an untouched
-  backup is kept until it succeeds; a failed rewrite never invalidates the
-  phrase or the store key.
+- Recovery deletes any `keys.enc`, which only the forgotten passphrase could
+  open, before it rewrites the identity envelope, so keep an untouched backup
+  until it succeeds. A failed rewrite leaves the old envelope whole and never
+  invalidates the phrase or the store key.
 - A custom store path is recovery metadata the phrase does not reproduce.
 - Filesystem ACLs, disk encryption, backups, malware protection and physical
   security are the host's responsibility.
-- A default assistant runs with all of the owner's authority, so although its
-  `mcp-tokens` skill offers only listing and revoking, Covia's own token
-  operations would let it make a token and read its key. Asking the owner to
+- The assistant's `mcp-tokens` skill offers only listing and revoking, but
+  that is guidance and not a boundary: Covia's own token operations would let
+  the assistant make a token and read its key, one that holds no more than the
+  assistant itself may do. Asking the owner to
   make one, approved in the Inbox, waits for an ask that runs one exact call
   on approval ([covia#592](https://github.com/covia-ai/covia/issues/592)).
 - Capabilities constrain venue operations, not native code. Odin can load

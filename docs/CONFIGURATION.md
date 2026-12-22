@@ -65,7 +65,7 @@ take effect on restart.
 
 Running `java -jar target/tau.jar path/to/config.json` uses a specific
 configuration file instead, and that file's directory becomes the data
-directory (including its `files/`, `code/` and `logs/` roots) handy for keeping several
+directory, with its own `files/`, `code/` and `logs/`. This keeps several
 independent agents side by side.
 
 For unattended startup, takeover and starting at Windows sign-in, see the
@@ -253,8 +253,8 @@ accent as text, and its red, green and orange) are made lighter or darker
 until they read at WCAG AA (4.5:1) on the theme's background and cards, and
 cards and selected rows stay close enough to the background for text to read
 on them too. *Higher contrast*, beside the Light/Dark switch and remembered as
-`ui.higherContrast`, raises all text to AAA (7:1) (the theme's own controls'
-as well as Tau's) placeholders to AA, and the borders of fields, buttons and
+`ui.higherContrast`, raises all text to AAA (7:1), in the theme's own controls
+as well as Tau's, placeholders to AA, and the borders of fields, buttons and
 check boxes to 3:1.
 
 The window's layout is remembered in `prefs.properties` too, all optional:
@@ -712,7 +712,7 @@ the Web reading tab does.
 
 ## Connections
 
-*Settings → Connections* (once called Integrations) has a tab per way the
+*Settings → Connections* has a tab per way the
 assistant reaches beyond this computer: **Platforms**, where the owner
 connects the tools they use with a token, **MCP servers**, **Web reading**
 (the trusted sites, also in `config.json`: [Reading the web](#reading-the-web)),
@@ -817,7 +817,15 @@ and starts the `claude` command installed on this computer as your own OS
 user, so it uses whatever sign-in Claude Code already has here and needs no key
 from Tau.
 
-One project exists without any configuration: **`tau`**, Tau's
+Coding jobs are off until you turn them on. *Settings → Connections → Claude
+Code → Review and turn on…* lists what a job can use, and the page then sets
+the limits of the `tau` project below: a spending limit for each job (US$5 by
+default, as Claude Code estimates it), whether jobs may use your GitHub sign-in
+(off by default), and whether they may use the internet (on by default, since
+builds download what they depend on). A project you declare in `config.json`
+sets its own options and does not wait for this switch.
+
+Turning jobs on adds one project without any configuration: **`tau`**, Tau's
 own source, at `~/.tau/code/tau`. Tau creates the
 directory empty; the assistant clones the repository into it when you first
 ask it to work on Tau, and from then on can fix and extend the app:
@@ -842,8 +850,10 @@ The rules address Claude Code's Bash tool; its PowerShell tool on Windows
 takes no per-command rules in the current CLI, so PowerShell commands are
 judged the same way (Claude Code reaches for Bash first). Git in that project
 runs with terminal and credential-manager prompts disabled, so an operation
-that needs a credential fails at once rather than hanging the turn: sign in
-once at a terminal of your own and the credential manager keeps it. The `code/`
+that needs a credential fails at once rather than hanging the turn. For jobs to
+push, sign in once at a terminal of your own, so the credential manager keeps
+it, and allow *Your GitHub sign-in* on the settings page; while that is off,
+your stored git and GitHub sign-ins are withheld. The `code/`
 directory is also a file root, so the assistant can read a checkout
 directly.
 
@@ -915,7 +925,8 @@ has its own display label. Principal forms and authority are documented in
 ## Reaching the venue from other tools
 
 The venue speaks HTTP, MCP and A2A on loopback. Anonymous access is disabled, so
-a tool needs a key. Named tokens created in Settings and for envoys are accepted at both MCP and A2A within their capabilities.
+a tool needs a key. Named tokens, whether made in Settings or for an envoy, are
+accepted at both MCP and A2A, within their capabilities.
 
 **Connect a tool…** (*Settings → Access*, also *Vault → Access*) is the
 page's one action, and the way to give any outside tool access. The page lists
@@ -931,7 +942,7 @@ MCP endpoint, as the client would, giving up when the whole answer hasn't
 come within ten seconds. A connection dropped before any answer is tried
 once more on a fresh one; an answer that started and ran out of time is
 not, however the timeout reaches Tau. HTTP clients that support Streamable HTTP connect directly to
-`http://127.0.0.1:8085/mcp` with a fixed `Authorization: Bearer <key>` header —
+`http://127.0.0.1:8085/mcp` with a fixed `Authorization: Bearer <key>` header:
 no local proxy or extra process is needed. Reserve Tau's `--mcp-stdio` bridge
 for stdio-only clients such as Claude Desktop, passing the key in
 `TAU_MCP_TOKEN` so the bridge sends that scoped key instead of a login. The
@@ -975,8 +986,9 @@ when it expires (an expired one in the warning tone), its key (behind your
 passphrase), *New key* and *Revoke*. *New key* makes the token again with a
 fresh key, its lifetime starting over, whether or not it has expired; the old
 key, and work it started, stop, and the new key shows on the card. A token
-one of your agents made offers no *New key* here, only *Revoke*; nor can a
-token another tool made to be accepted beyond the MCP endpoint be made again.
+one of your agents made offers no *New key* here, only *Revoke*. Nor can
+*New key* remake a token that is accepted anywhere besides MCP and A2A, which
+only another tool can have made.
 
 *Show advanced options…*, after a warning and a confirmation, adds the
 *Unrestricted* preset and keys until revoked to the dialog, and two more
@@ -1041,8 +1053,9 @@ process.
 }
 ```
 
-Named and envoy tokens last for their chosen lifetime (30–90 days, or until
-revoked), so they need no hourly refresh helper. The same `Authorization:
+Named and envoy tokens last 30 days by default, so they need no hourly refresh
+helper. A named token can be made for 1, 7, 30 or 90 days or until revoked, and
+an envoy's for at most 90 days. The same `Authorization:
 Bearer <token>` header also authenticates A2A v1.0 requests against any agent
 the token's capabilities cover, at
 `http://127.0.0.1:8085/a2a/<ownerDID>/g/<agentId>` (Agent Card at
@@ -1125,7 +1138,7 @@ named `tau`. The private way, kept in your own `~/.claude.json` and
 never in the repository, is one command with the token:
 
 ```
-claude mcp add --transport http --scope local tau http://127.0.0.1:8085/mcp   --header "Authorization: Bearer <token>"
+claude mcp add --transport http --scope local tau http://127.0.0.1:8085/mcp --header "Authorization: Bearer <token>"
 ```
 
 The shareable shape is a project-scoped `.mcp.json` at the repository root,
@@ -1208,7 +1221,7 @@ Tailscale then serves the venue over HTTPS at
 lets reach it, and keeps doing so across restarts; the first run may ask to
 turn on HTTPS certificates for the tailnet. The MCP address is that name
 followed by `/mcp`. Every request still needs a key, and a named token is
-accepted at `/mcp` alone. The venue does not check who on the tailnet sent a
+accepted only at the MCP and A2A endpoints. The venue does not check who on the tailnet sent a
 request: Tailscale's identity headers are not read, so the key is what
 admits it. `tailscale serve reset` stops it. Use the venue's port if it is
 not 8085.

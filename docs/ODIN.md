@@ -77,8 +77,7 @@ Two things widen access whatever he judges: adding a user, a new principal
 on the venue, and issuing a grant signed as the venue. His caps do neither.
 His bridge runs `user/create` and `ucan/issue` only once the owner approves
 that call in the Inbox: he raises the approval and the call waits for the
-answer. Declined, withdrawn, or unanswered for a day, nothing is created
-([tau#28](https://github.com/covia-ai/tau/issues/28)). The card names
+answer. Declined, withdrawn, or unanswered for a day, nothing is created. The card names
 the user, or for a grant who it is for, what it allows and when it expires:
 a user of this venue by name, any other DID in full. The bridge passes on
 only the fields the card shows, exactly those Covia reads (`did` or

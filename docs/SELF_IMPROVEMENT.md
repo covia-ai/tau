@@ -100,7 +100,7 @@ back.
 - An open design question: how something should work where the evidence
   does not settle it, or anything touching authority, startup or the loop
   itself, its goals included. Asked as an issue labelled `question` that tags the owner, with the
-  options and a recommendation; the loop works around it until he answers,
+  options and a recommendation; the loop works around it until they answer,
   then acts and closes it. A question about Covia's design is asked the same
   way. Bug fixes and minor tweaks need no issue; a major enhancement may have
   one as its record.
