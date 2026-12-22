@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
  */
 public record Platform(String id, String name, String group, Route route, String tab, String does, String skill,
 		String core, String host, Site site, List<Field> fields, List<Secret> secrets, Test test, String tokenUrl,
-		String scopes, List<String> prompts, String usedBy) {
+		String tokenLink, String scopes, List<String> prompts, String usedBy) {
 
 	/** {@code usedBy} for a web search provider, whose key Tau's web gateway uses for the owner. */
 	public static final String WEB_SEARCH = "web-search";
@@ -71,6 +71,16 @@ public record Platform(String id, String name, String group, Route route, String
 	/** Whether the owner pastes something to connect it. */
 	public boolean pastes() {
 		return route == Route.TOKEN;
+	}
+
+	/** Whether its {@code tokenUrl} is where the owner creates a token; {@code tokenLink} names a link that isn't. */
+	public boolean createsTokens() {
+		return tokenLink == null;
+	}
+
+	/** What the link to its {@code tokenUrl} says. */
+	public String tokenLinkText() {
+		return createsTokens() ? "Create a token at " + name : tokenLink;
 	}
 
 	/** Whether Tau's web gateway uses it for the owner's searches, rather than a skill through the assistant's grants. */
