@@ -107,7 +107,9 @@ class AssistantScopeTest {
 		assistant(owner);
 		RequestContext tau = agent(owner);
 		for (String op : new String[] { ChatSession.INSPECT_OP, "v/ops/covia/read", "v/ops/covia/list" }) {
-			assertThrows(Exception.class, () -> run(op, Maps.of("path", "file://files"), tau), op + " opens no file address");
+			for (String address : new String[] { "file://files", "dlfs/vault" }) {
+				assertThrows(Exception.class, () -> run(op, Maps.of("path", address), tau), op + " does not open " + address);
+			}
 		}
 		assertTrue(String.valueOf(run("v/ops/file/roots", Maps.empty(), tau)).contains("files"), "the roots are listed");
 		assertThrows(Exception.class, () -> run("v/ops/file/list", Maps.of("path", "quotes"), tau), "a path needs its root");
