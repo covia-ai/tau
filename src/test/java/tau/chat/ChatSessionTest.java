@@ -425,13 +425,15 @@ class ChatSessionTest {
 	}
 
 	@Test
-	void theReadyHookRunsOnceOnTheFirstSend() throws Exception {
+	void theReadyHookRunsOnTheFirstSendAndAfterEachReconfiguration() throws Exception {
 		java.util.concurrent.atomic.AtomicInteger runs = new java.util.concurrent.atomic.AtomicInteger();
 		ChatSession s = new ChatSession(venue, echoChat("bs-ready")).whenReady(runs::incrementAndGet);
 		assertEquals(0, runs.get(), "binding submits nothing and runs nothing");
 		s.send("one");
 		s.send("two");
 		assertEquals(1, runs.get());
+		assertTrue(s.reconfigure(echoChat("bs-ready")));
+		assertEquals(2, runs.get(), "what follows the agent's model hears of a new one");
 	}
 
 	@Test
@@ -467,7 +469,7 @@ class ChatSessionTest {
 		// What the agent loop resolves from the stored configuration, by Covia's own rule.
 		@SuppressWarnings("unchecked")
 		AMap<AString, ACell> config = (AMap<AString, ACell>) RT.getIn(agentInfo(agentId), Fields.CONFIG);
-		Asset operation = engine.resolveAsset(Models.llmOperation(config),engine.venueContext());
+		Asset operation = engine.resolveAsset(Models.llmOperation(config, engine.config().getDefaultLlmOperation()), engine.venueContext());
 		assertNotNull(operation, "the provider's own operation");
 		assertEquals(Strings.create(typed), AbstractLLMAdapter.resolveModel(engine, operation,
 			RT.ensureString(config.get(Strings.create("model"))), config, engine.venueContext()).modelId());

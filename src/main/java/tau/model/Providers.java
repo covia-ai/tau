@@ -86,6 +86,7 @@ public final class Providers {
 	public static final List<Provider> ALL = List.of(
 		new Provider("anthropic", "Anthropic", "ANTHROPIC_API_KEY", "https://console.anthropic.com/settings/keys",
 			List.of(new Model("claude-opus-5-5", "Claude Opus 5.5"),
+				new Model("claude-sonnet-5-6", "Claude Sonnet 5.6"),
 				new Model("claude-sonnet-5-5", "Claude Sonnet 5.5"),
 				new Model("claude-fable-5-1", "Claude Fable 5.1"),
 				new Model("claude-haiku-5-5", "Claude Haiku 5.5"),

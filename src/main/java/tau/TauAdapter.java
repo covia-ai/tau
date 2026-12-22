@@ -597,7 +597,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	protected void installAssets() {
 		for (String op : List.of("info", "context", "delete-skill", "report-skill-feedback",
 			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "window", "make-envoy", "list-envoys",
-			"manage-envoy", "confirm-change", "trusted-sites", "create-token", "update-token", "revoke-token",
+			"manage-envoy", "confirm-change", "confirm-model", "trusted-sites", "create-token", "update-token", "revoke-token",
 			"permissions", "set-permission", "answer-approval", "warn-owner")) installAppOperation(op);
 		for (God god : Gods.ALL) {
 			installAppOperation(god.ask());
@@ -627,6 +627,20 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	static String policyOperation(String operation) {
 		String prefix = "v/ops/brightside/";
 		return operation.startsWith(prefix) ? "v/ops/tau/" + operation.substring(prefix.length()) : operation;
+	}
+
+	/** Rules on one model call made with an agent's own model grants ({@link tau.model.ModelUse}). */
+	private CompletableFuture<ACell> confirmModel(RequestContext ctx, ACell gateInput) {
+		AString caller = RT.ensureString(RT.getIn(gateInput, Fields.CALLER));
+		// Covia runs the gate as the principal it names; a call made by hand may speak only for itself.
+		if (caller == null || !caller.equals(ctx.getAuthorityDID())) {
+			return CompletableFuture.failedFuture(new covia.exception.AuthException("The model gate answers only for the caller itself"));
+		}
+		covia.venue.Agent agent = engine.getAgent(caller);
+		String refusal = tau.model.ModelUse.refusal(String.valueOf(RT.getIn(gateInput, Fields.OPERATION)),
+			RT.getIn(gateInput, Fields.INPUT), (agent == null) ? null : agent.getConfig());
+		return (refusal != null) ? CompletableFuture.failedFuture(new covia.exception.AuthException(refusal))
+			: CompletableFuture.completedFuture(Maps.of("allowed", CVMBool.TRUE));
 	}
 
 	/** The gate on agents' writes and deletes, made on first use. */
@@ -689,6 +703,9 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 		}
 		if ("confirm-change".equals(op)) {
 			return changeGate().check(input, ctx);
+		}
+		if ("confirm-model".equals(op)) {
+			return confirmModel(ctx, input);
 		}
 		if ("trusted-sites".equals(op)) {
 			// The owner's change on the Web reading tab, as a recorded job; refused without the screen's ticket.

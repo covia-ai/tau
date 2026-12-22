@@ -1156,7 +1156,7 @@ public final class Tau {
 		steps.addAll(Departures.fromJobs(v.engine().jobs().getJobs(covia.venue.RequestContext.of(Strings.create(did))),
 			did, lookup));
 		java.util.Set<String> agents = new java.util.LinkedHashSet<>(v.agentStatuses(did).keySet());
-		for (String aid : agents) steps.addAll(Departures.fromAgent(aid, v.agentRecord(did, aid), lookup));
+		for (String aid : agents) steps.addAll(Departures.fromAgent(aid, v.runningRecord(did, aid), lookup));
 		if (!operator) {
 			for (God god : Gods.ALL) steps.addAll(Departures.fromAgent(god.id(), v.agentRecord(venueDID, god.id()), lookup));
 		}
@@ -1227,7 +1227,7 @@ public final class Tau {
 		String did = actingPrincipal();
 		String aid = agentId;
 		if (v == null || did == null || aid == null || aid.equals(defaultAgentId())) return null;
-		return convex.core.lang.RT.getIn(v.agentRecord(did, aid), "config");
+		return convex.core.lang.RT.getIn(v.runningRecord(did, aid), "config");
 	}
 
 	/**
@@ -2066,7 +2066,8 @@ public final class Tau {
 	 * caught. Run when the assistant is first ready in a launch and after a
 	 * switch to the scoped set, so an install upgraded from the wider set
 	 * loses it, and an assistant made after a platform was connected gets its
-	 * grant.
+	 * grant. Run after each change of its model too: the grants that let the
+	 * agents it makes use that model ({@link tau.model.ModelUse}) follow it.
 	 */
 	void bindConnections() {
 		ACell caps = assistantCaps();
@@ -2080,8 +2081,9 @@ public final class Tau {
 		AString owner = (did == null) ? null : Strings.create(did);
 		// An assistant from before envoys were a permission of their own is given it once.
 		boolean give = app != null && !app.envoysGiven(owner);
+		ACell running = (did == null) ? null : convex.core.lang.RT.getIn(v.agentRecord(did, mainAgentId()), "config");
 		boolean changed = changeAssistantCaps(current -> {
-			ACell next = boundCaps(current, names, accounts);
+			ACell next = tau.model.ModelUse.bind(boundCaps(current, names, accounts), running);
 			return give ? tau.model.AgentPermissions.withEnvoys(next) : next;
 		});
 		if (give && changed) app.saveEnvoysGiven(owner);
@@ -3247,7 +3249,7 @@ public final class Tau {
 		boolean editable = instructionsEditable(agentId);
 		Thread t = new Thread(() -> {
 			// Null when it could not be read: the Agent view says so.
-			AgentInfo.Summary info = AgentInfo.load(c, v.agentRecord(did, agentId), agentId, did, id.name(), standard);
+			AgentInfo.Summary info = AgentInfo.load(c, v.runningRecord(did, agentId), agentId, did, id.name(), standard);
 			if (info != null) info = info.allowing(v.engine().findAdapter(TauAdapter.class).allowedChanges(Strings.create(did)));
 			AgentInfo.Summary read = info;
 			tau.chat.AgentActivity.Call call = v.toolCall(did, agentId);

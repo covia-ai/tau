@@ -175,11 +175,23 @@ listing keys, and storing a new key (replacing one asks); making agents (asks wh
 messaging them, and changing them and their conversations (asks before
 changing what one may do, or deleting); reading the Inbox; running and
 cancelling the owner's schedules; reading, posting in, and creating rooms;
-storing assets; listing the owner's access tokens; making and changing envoys,
+storing assets; letting the agents it makes use its own model (below); listing the owner's access tokens; making and changing envoys,
 as the owner's setting for it allows ([PERMISSIONS.md](PERMISSIONS.md)); and Claude Code in the owner's projects. The gods are asked through
 Tau's bridges, which carry their own grant, and a relaunch is Odin's to run,
 so neither needs more. It cannot widen its own caps: Covia refuses caps their
 author does not hold, and an agent it makes without caps gets none.
+
+**The agents it makes** think with its authority, not the owner's: Covia runs
+an agent's model calls as whoever made it. One whose config names no model
+runs on the assistant's, the one the owner chose, and follows it when the owner
+chooses another. For those calls the assistant holds two grants
+(`ModelUse`): the use of that model's key and the way to its provider, both
+bound to the provider's address and gated by `v/ops/tau/confirm-model`, which
+lets through only a call of that model, with the same provider options. So neither the assistant nor a helper
+can read the key, send it elsewhere, use another model with it, or make any
+other request there. The assistant could call the model itself. Tau binds the
+grants when the assistant is first ready in a launch and after each change of
+its model. `HelperAgentTest` runs all of this.
 
 What the set does not cover, listed on the agent's page as *Needs an extra
 grant*: copying an agent (`agent:fork`), deleting a stored key, using a stored

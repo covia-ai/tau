@@ -45,6 +45,9 @@ public final class AgentPermissions {
 	/** How the caps view says an agent may do everything its owner can. */
 	public static final String UNRESTRICTED_WORDS = "Everything you can do (Unrestricted)";
 
+	/** The grants for its own model ({@link ModelUse}) in words. */
+	static final String MODEL_WORDS = "Let agents it makes use the model you chose for it, without seeing the key";
+
 	private AgentPermissions() {
 	}
 
@@ -184,7 +187,7 @@ public final class AgentPermissions {
 		if (held == null) return ASSISTANT;
 		List<ACell> bound = new ArrayList<>();
 		for (ACell c : held) {
-			if (RT.getIn(c, "nb", "url") != null && !ASSISTANT.contains(c)) bound.add(c);
+			if (RT.getIn(c, "nb", "url") != null && !ASSISTANT.contains(c) && !ModelUse.grants(c)) bound.add(c);
 		}
 		return ASSISTANT.concat(Vectors.create(bound));
 	}
@@ -243,6 +246,11 @@ public final class AgentPermissions {
 			String with = String.valueOf(RT.getIn(c, "with"));
 			boolean asks = RT.getIn(c, "nb", "gate") != null;
 			ACell url = RT.getIn(c, "nb", "url");
+			if (ModelUse.grants(c)) {
+				// Two grants, one thing to know: the key (none for a model on this computer) and the way there.
+				if (!out.contains(MODEL_WORDS)) out.add(MODEL_WORDS);
+				continue;
+			}
 			if (url != null) {
 				out.add(bound(can, with, url.toString()));
 				continue;
@@ -250,6 +258,13 @@ public final class AgentPermissions {
 			out.add(describe(can, with) + (asks ? " (" + asksWhen(can) + ")" : ""));
 		}
 		return out;
+	}
+
+	/** Whether {@code words} read as the assistant's set, with or without the grants for its model. */
+	public static boolean assistantWords(List<String> words) {
+		List<String> rest = new ArrayList<>(words);
+		rest.remove(MODEL_WORDS);
+		return rest.equals(words(ASSISTANT));
 	}
 
 	/** Whether {@code caps} let an agent do everything its owner can. */
