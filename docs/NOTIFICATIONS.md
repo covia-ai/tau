@@ -154,6 +154,9 @@ An approval that widens access lapses after 24 hours at most, whatever the
 asker sets: a new permission, user, token or grant. The owner should give one
 with its reason fresh in mind, and asking again costs little.
 
+Both limits, the seven days and the 24 hours, are starting values of settings
+that the owner can change and an agent can't.
+
 The owner is reminded once before a request lapses, unless it was given less
 than a day.
 
@@ -261,7 +264,7 @@ clients as well as people. What is missing:
 | A way for an agent to notify its own owner, with a limit on how many ([covia#793](https://github.com/covia-ai/covia/issues/793)) | The alerts, the lock and the summary on unlocking |
 | A way for the sender to clear or update what it sent, such as *Sign in again* once signed in | To raise a security notice from each operation that takes such an action |
 | HITL publishing a notification when a request opens or lapses | The order, badges, wording and links |
-| A default time limit for requests, and the guidance above for agents | Its own cards using that default, and 24 hours where they widen access |
+| A default time limit for requests, and the guidance above for agents | The settings for both limits, and its own cards keeping to them |
 | Withdrawing one's own request with a reason ([covia#702](https://github.com/covia-ai/covia/issues/702)) | |
 | Running the exact call once on approval ([covia#592](https://github.com/covia-ai/covia/issues/592)), if its target is unchanged | |
 
@@ -301,6 +304,5 @@ note, and moves over with the others.
 
 - Should the adapter be finished before Tau 1.0, or should 1.0 keep today's
   *Got it* notes?
-- Is 24 hours the right limit for an approval that widens access?
 - May the owner answer from something other than Tau, such as a phone that holds
   a token with all of their authority?
