@@ -41,22 +41,22 @@ import tau.model.Providers;
  * on to the owner's agents it may reach. It can be as capable as its caps let
  * it; it is made narrow.
  *
- * <p>{@code v/ops/tau/make-envoy} makes one, entirely as its caller, so it
- * lends nothing: Covia's own {@code agent:create} makes the envoy and its
- * {@code mcp:create-token} the token, which is therefore the caller's, listed
- * as theirs and narrowed with them. The caller must be able to grant every
- * capability the envoy and its token are given, so an envoy cannot make
- * another. The token's key is left out of the result, so it never reaches a
- * model; the owner reads it in Settings. It also schedules, as the caller, the
+ * <p>{@code v/ops/tau/make-envoy} makes one, for the owner or for an agent
+ * with the {@link Privilege#ENVOYS} grant, as the owner's setting for it says,
+ * so an envoy cannot make another. The envoy and its token are the owner's,
+ * made with their authority, and one reaching agents its maker may not message
+ * itself always asks. The token's key is left out of the result, so it never
+ * reaches a model; the owner reads it in Settings. It also schedules the
  * reminder that tells {@link Hermod} when the token nears its end.
  *
  * <p>Tau records each envoy in its adapter state, in the owner's part
  * ({@link TauAdapter#envoy}): which remote agent it is for, its purpose, who
  * made it and when. That record is what makes an agent an envoy here.
  * {@code v/ops/tau/list-envoys} and {@code v/ops/tau/manage-envoy} look at
- * and change the caller's envoys, also entirely as the caller, refusing
- * anything Tau has not recorded as one: Hermod's bridge lends a user's
- * namespace for these two alone.
+ * and change the caller's envoys, refusing anything Tau has not recorded as
+ * one: Hermod's bridge lends a user's namespace for these two alone. A change
+ * to an envoy's token, or its end, is a use of the same privilege; the rest are
+ * made entirely as the caller.
  *
  * <p>An envoy can do only what its caps name: message and task the agents it
  * may reach, and read and write its folder. Its token can talk to the envoy,
@@ -83,6 +83,8 @@ final class Envoys {
 	static final List<String> ENVOY_TOOLS = List.of("v/ops/agent/chat", "v/ops/agent/request", "v/ops/covia/read",
 		"v/ops/covia/list", "v/ops/covia/write", "v/ops/tau/alert-thor", "v/ops/tau/ask-hermod", ChatSession.COMPACT_TOOL);
 
+	/** {@code v/ops/tau/make-envoy}: makes an envoy and its token. */
+	static final String OP_MAKE = "v/ops/tau/make-envoy";
 	/** {@code v/ops/tau/list-envoys}: the caller's envoys and their tokens, a read. */
 	static final String OP_LIST = "v/ops/tau/list-envoys";
 	/** {@code v/ops/tau/manage-envoy}: changes one of the caller's envoys, refusing anything that is not one. */
@@ -122,9 +124,8 @@ final class Envoys {
 	private static final AString K_INPUT = Strings.intern("input");
 	private static final AString K_TIME = Strings.intern("time");
 	private static final AString K_DESCRIPTION = Strings.intern("description");
-	/** The resource a right over the owner's access tokens names. */
-	private static final AString TOKENS = Strings.intern("x/token");
 	private static final int MAX_ID = 64;
+	private static final int MAX_REASON = 1000;
 
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(Envoys.class);
 
@@ -136,12 +137,13 @@ final class Envoys {
 		this.tau = Objects.requireNonNull(tau, "tau");
 	}
 
-	/** {@code v/ops/tau/make-envoy}: makes an envoy and its token as {@code ctx}, answering without the key. */
+	/** {@code v/ops/tau/make-envoy}: makes an envoy and its token for {@code ctx}'s user, answering without the key. */
 	CompletableFuture<ACell> make(RequestContext ctx, ACell input) {
 		return CompletableFuture.supplyAsync(() -> makeNow(ctx, input), AAdapter.VIRTUAL_EXECUTOR);
 	}
 
 	private ACell makeNow(RequestContext ctx, ACell input) {
+		Privileges.Call call = tau.privileges().begin(ctx, Privilege.ENVOYS, OP_MAKE);
 		String name = TauAdapter.requiredText(input, K_NAME, 100);
 		String id = id(name);
 		int days = days(input);
@@ -160,26 +162,36 @@ final class Envoys {
 			}
 		}
 		AVector<ACell> tokenCaps = tokenCaps(id);
-		requireGrantable(ctx, tokenCaps, expires);
+		// What is made is the owner's: an agent that may make envoys lends its own authority to none.
+		RequestContext as = RequestContext.of(owner);
+		AString folder = Strings.create(FOLDERS + id);
+		String remote = renewing ? null : TauAdapter.requiredText(input, K_REMOTE, 100);
+		AString purpose = renewing ? null : TauAdapter.optionalText(input, K_PURPOSE, 500);
+		List<String> reach = renewing ? List.of() : agents(input);
+		ACell held = null;
 		if (!renewing) {
-			String remote = TauAdapter.requiredText(input, K_REMOTE, 100);
-			AString purpose = TauAdapter.optionalText(input, K_PURPOSE, 500);
-			List<String> reach = agents(input);
 			for (String agent : reach) run("v/ops/agent/info", Maps.of(Fields.AGENT_ID, agent), ctx);
-			AVector<ACell> envoyCaps = envoyCaps(id, reach);
-			requireGrantable(ctx, envoyCaps, null);
 			// A new envoy's remote agent sees only what is shared with it, never what an earlier one left.
-			AString folder = Strings.create(FOLDERS + id);
-			ACell held = RT.getIn(run("v/ops/covia/read", Maps.of(K_PATH, folder), ctx), K_VALUE);
+			held = RT.getIn(run("v/ops/covia/read", Maps.of(K_PATH, folder), as), K_VALUE);
 			if (held instanceof AMap<?, ?> m && !m.isEmpty() || held != null && !(held instanceof AMap<?, ?>)) {
 				throw new ConflictException(folder + " already holds something: move it, or name the envoy differently");
 			}
+		}
+		String lasting = "a token lasting " + TokenOperations.days(days);
+		call.approve(input, renewing ? "give the envoy " + id + " " + lasting : "make " + name + ", an envoy for the remote agent "
+				+ remote + ", with " + lasting,
+			renewing ? "It reaches what it reached before." : (reach.isEmpty() ? "It could pass messages to none of your agents."
+				: "It could pass messages and tasks to " + UnrestrictedGuard.listed(reach) + ".")
+				+ (purpose == null ? "" : " It is for: " + purpose + "."),
+			!reach.isEmpty() && call.beyond(reachCaps(reach)));
+		if (!renewing) {
+			AVector<ACell> envoyCaps = envoyCaps(id, reach);
 			// Made before the envoy, so the remote agent's first write has somewhere to go.
-			if (held == null) run("v/ops/covia/write", Maps.of(K_PATH, folder, K_VALUE, Maps.empty()), ctx);
+			if (held == null) run("v/ops/covia/write", Maps.of(K_PATH, folder, K_VALUE, Maps.empty()), as);
 			tau.saveEnvoy(owner, id, record(remote, purpose, ctx.getAuthorityDID(), System.currentTimeMillis()));
 			try {
 				run("v/ops/agent/create", Maps.of(Fields.AGENT_ID, id,
-					Fields.CONFIG, config(name, remote, purpose, id, reach, envoyCaps, callerModel(ctx))), ctx);
+					Fields.CONFIG, config(name, remote, purpose, id, reach, envoyCaps, callerModel(ctx))), as);
 			} catch (RuntimeException e) {
 				tau.deleteEnvoy(owner, id);
 				throw e;
@@ -195,11 +207,11 @@ final class Envoys {
 				K_NAME, id,
 				Fields.ACCESS, access,
 				K_CAPS, tokenCaps,
-				K_EXPIRES, CVMLong.create(expires)), ctx);
+				K_EXPIRES, CVMLong.create(expires)), as);
 		} catch (RuntimeException e) {
 			if (!renewing) {
 				try {
-					run("v/ops/agent/delete", Maps.of(Fields.AGENT_ID, id, K_REMOVE, CVMBool.TRUE), ctx);
+					run("v/ops/agent/delete", Maps.of(Fields.AGENT_ID, id, K_REMOVE, CVMBool.TRUE), as);
 					tau.deleteEnvoy(owner, id);
 				} catch (RuntimeException undo) {
 					log.warn("Could not remove envoy {} after its token failed: {}", id, undo.toString());
@@ -209,7 +221,7 @@ final class Envoys {
 			throw e;
 		}
 		log.info("Gave envoy {} its token, lasting {} days", id, days);
-		remindBeforeEnd(ctx, id, expires, days * 86_400_000L);
+		remindBeforeEnd(as, id, expires, days * 86_400_000L);
 
 		// The bearer stays in the token job's hidden fields: none of it is answered.
 		AVector<ACell> toolNames = Vectors.empty();
@@ -259,12 +271,13 @@ final class Envoys {
 	}
 
 	/**
-	 * {@code v/ops/tau/manage-envoy}: one change to one of the caller's envoys,
-	 * as {@code ctx}, so it lends nothing: suspending or resuming it, revoking
-	 * its token, giving the token longer, bringing its tools up to date, ending
-	 * it, or telling Hermod its token is near its end. Anything Tau has not
-	 * recorded as an envoy is refused, which is what lets Hermod's bridge lend
-	 * a user's namespace for this alone.
+	 * {@code v/ops/tau/manage-envoy}: one change to one of the caller's envoys.
+	 * Revoking its token, giving the token longer and ending it use
+	 * {@link Privilege#ENVOYS} and are done with the owner's authority;
+	 * suspending or resuming it, bringing its tools up to date and telling
+	 * Hermod its token is near its end are done as {@code ctx}, so they lend
+	 * nothing. Anything Tau has not recorded as an envoy is refused, which is
+	 * what lets Hermod's bridge lend a user's namespace for this alone.
 	 */
 	CompletableFuture<ACell> manage(RequestContext ctx, ACell input) {
 		return CompletableFuture.supplyAsync(() -> manageNow(ctx, input), AAdapter.VIRTUAL_EXECUTOR);
@@ -285,7 +298,7 @@ final class Envoys {
 		if ("end".equals(action)) {
 			// The token goes first: an envoy deleted while its token stands would
 			// leave the token reaching any later agent of the same id.
-			RequestContext keeper = keeper(ctx, id, input);
+			RequestContext keeper = keeper(ctx, input, "end the envoy " + id + ", deleting it and its conversations");
 			if (tokenExpiries(ctx).containsKey(Strings.create(id))) run("v/ops/token/delete", Maps.of(K_NAME, id), keeper);
 			if (EmbeddedVenue.agentRecord(engine, owner.toString(), id) != null) {
 				run("v/ops/agent/delete", agent.assoc(K_REMOVE, CVMBool.TRUE), keeper);
@@ -307,12 +320,13 @@ final class Envoys {
 				if (!Suspension.byFault(info)) throw new ConflictException(id + " is not stopped");
 				run("v/ops/agent/resume", agent, ctx);
 			}
-			case "revoke" -> run("v/ops/token/delete", Maps.of(K_NAME, id), keeper(ctx, id, input));
+			case "revoke" -> revoke(ctx, input, id);
 			case "extend" -> {
 				int days = days(input);
+				RequestContext keeper = keeper(ctx, input, "let the token of the envoy " + id + " last " + TokenOperations.days(days) + " from now");
 				long expires = System.currentTimeMillis() + days * 86_400_000L;
-				run("v/ops/token/update", Maps.of(K_NAME, id, K_EXPIRES, CVMLong.create(expires)), keeper(ctx, id, input));
-				remindBeforeEnd(ctx, id, expires, days * 86_400_000L);
+				run("v/ops/token/update", Maps.of(K_NAME, id, K_EXPIRES, CVMLong.create(expires)), keeper);
+				remindBeforeEnd(keeper, id, expires, days * 86_400_000L);
 				done = done.assoc(K_EXPIRES, CVMLong.create(expires));
 			}
 			case "refresh" -> run("v/ops/agent/update", agent.assoc(Fields.CONFIG, Maps.of(K_TOOLS, ops(ENVOY_TOOLS))), ctx);
@@ -328,22 +342,31 @@ final class Envoys {
 	}
 
 	/**
-	 * Who changes recorded envoy {@code id}'s token: the caller, whose right to
-	 * it Covia checks; or, for an agent that may change the envoy but has no
-	 * right over tokens, the owner, once they have approved this very call.
+	 * The owner, whose authority changes an envoy's token or ends it, once the
+	 * caller's grant, the owner's setting and, where that asks, their yes to
+	 * this very call have let {@code ctx} do {@code what}.
 	 */
-	private RequestContext keeper(RequestContext ctx, String id, ACell input) {
-		boolean scoped = Engine.agentIdIn(ctx.getUserDID(), ctx.getAuthorityDID()) != null && ctx.getCaps() != null;
-		if (!scoped || engine.authorityMayCover(ctx, TOKENS, Abilities.ADMIN_TOKEN)) return ctx;
-		AString envoy = Strings.create("g/" + id);
-		if (!engine.authorityMayCover(ctx, envoy, Abilities.AGENT_WRITE)) engine.requireAuthority(ctx, envoy, Abilities.AGENT_WRITE);
-		try {
-			tau.changeGate().check(Maps.of(Fields.OPERATION, OP_MANAGE, Fields.INPUT, input,
-				Fields.CALLER, ctx.getAuthorityDID()), ctx).join();
-		} catch (CompletionException e) {
-			throw (e.getCause() instanceof RuntimeException refused) ? refused : e;
-		}
+	private RequestContext keeper(RequestContext ctx, ACell input, String what) {
+		Privileges.Call call = tau.privileges().begin(ctx, Privilege.ENVOYS, OP_MANAGE);
+		call.approve(input, what, "", false);
 		return RequestContext.of(ctx.getUserDID());
+	}
+
+	/**
+	 * Cuts envoy {@code id}'s remote agent off by revoking its token, which
+	 * looking after envoys covers, and so does revoking tokens. Done without
+	 * asking, the owner has a notice of it.
+	 */
+	private void revoke(RequestContext ctx, ACell input, String id) {
+		Privileges.Call call = tau.privileges().begin(ctx, Privilege.ENVOYS, Privilege.REVOKE_TOKENS, OP_MANAGE);
+		Privileges.Ruling ruling = call.approve(input, "revoke the token of the envoy " + id, "", false);
+		run("v/ops/token/delete", Maps.of(K_NAME, id), RequestContext.of(ctx.getUserDID()));
+		if (ruling != Privileges.Ruling.ALLOWED) return;
+		AString reason = TauAdapter.optionalText(input, Fields.REASON, MAX_REASON);
+		OwnAsks.tell(engine, ctx.getUserDID(), "Envoy " + id + " cut off", call.name() + " revoked the token of your envoy " + id
+			+ ", so the remote agent can no longer reach it. The envoy and its conversations are still here."
+			+ "\n\nReason: " + (reason == null ? "none was given." : reason)
+			+ "\n\nWhat you can do: to let the remote agent back in, ask your assistant to give the envoy a new token.");
 	}
 
 	/**
@@ -381,6 +404,13 @@ final class Envoys {
 		} catch (RuntimeException e) {
 			log.warn("Could not schedule the reminder for envoy {}'s token: {}", id, e.toString());
 		}
+	}
+
+	/** Schedules the reminder for {@code owner}'s {@code token} given a new key, when it is an envoy's and ends. */
+	void remindAgain(AString owner, AccessToken token) {
+		String id = token.name().toString();
+		if (token.expires() == null || tau.envoy(owner, id) == null) return;
+		remindBeforeEnd(RequestContext.of(owner), id, token.expires(), token.expires() - System.currentTimeMillis());
 	}
 
 	/** The caller's tokens by name, each with when it ends (null for never), as {@code ctx} sees them. */
@@ -449,12 +479,17 @@ final class Envoys {
 
 	/** Messaging and tasking each agent it may reach, and its folder. */
 	static AVector<ACell> envoyCaps(String id, List<String> reach) {
+		return reachCaps(reach).concat(folderCaps(id));
+	}
+
+	/** Messaging and tasking each of {@code reach}. */
+	private static AVector<ACell> reachCaps(List<String> reach) {
 		AVector<ACell> caps = Vectors.empty();
 		for (String agent : reach) {
 			AString at = Strings.create("g/" + agent);
 			caps = caps.conj(Capability.create(at, Abilities.AGENT_MESSAGE)).conj(Capability.create(at, Abilities.AGENT_REQUEST));
 		}
-		return caps.concat(folderCaps(id));
+		return caps;
 	}
 
 	/** Talking to and tasking the envoy, reading its record, and its folder. */
@@ -506,16 +541,6 @@ final class Envoys {
 			throw new InvalidInputException("days must be a whole number from 1 to " + MAX_DAYS);
 		}
 		return (int) n.longValue();
-	}
-
-	/** Refuses unless {@code ctx} could grant each of {@code caps} itself, lasting until {@code exp} (null: always). */
-	private void requireGrantable(RequestContext ctx, AVector<ACell> caps, Long exp) {
-		AString owner = ctx.getUserDID();
-		for (ACell cap : caps) {
-			AString with = RT.ensureString(RT.getIn(cap, Capability.WITH));
-			AString can = RT.ensureString(RT.getIn(cap, Capability.CAN));
-			engine.requireGrantable(ctx, owner, Strings.create(owner + "/" + with), can, exp, null);
-		}
 	}
 
 	/**

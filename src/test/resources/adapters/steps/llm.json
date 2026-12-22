@@ -1,0 +1,24 @@
+{
+	"name": "Stepping test model",
+	"description": "A test-only model that makes the one tool call its message names, and passes on what came back.",
+	"operation": {
+		"adapter": "steps:llm",
+		"readOnly": false,
+		"input": {
+			"type": "object",
+			"properties": {
+				"messages": { "type": "array", "description": "Conversation history as message maps" },
+				"tools": { "type": "array", "description": "Tool definitions" },
+				"model": { "type": "string", "description": "Ignored" }
+			}
+		},
+		"output": {
+			"type": "object",
+			"description": "Assistant message: {role, content} or {role, toolCalls}",
+			"properties": {
+				"role": { "type": "string" },
+				"content": { "type": "string" }
+			}
+		}
+	}
+}

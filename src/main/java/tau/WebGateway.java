@@ -744,6 +744,7 @@ public final class WebGateway extends AAdapter {
 		}
 		// One answer, one request: Allow once lets exactly this one through.
 		asked.remove(key);
+		if (allows(answer) && !counts(caller, pending)) throw new AuthException(Approvals.ELSEWHERE.formatted(what));
 		if (SITE.equals(answer) && "fetch".equals(kind)) allowOnce(caller, site, pending);
 		if (ONCE.equals(answer) || (SITE.equals(answer) && "fetch".equals(kind))) {
 			log.info("The owner allowed {} for {} ({})", what, caller.agent(), answer);
@@ -801,6 +802,11 @@ public final class WebGateway extends AAdapter {
 		boolean search = "search".equals(kind);
 		String request = kind + " " + exact;
 		String line;
+		if (allows(answer) && !counts(caller, pending)) {
+			// Allowed somewhere that doesn't count: as a card closed without an answer.
+			asked.remove(key, pending);
+			return;
+		}
 		if (SITE.equals(answer) && !search) {
 			allowOnce(caller, site, pending);
 			// Recorded in full: should the owner Forget the chat's sites, the next request asks afresh.
@@ -885,9 +891,12 @@ public final class WebGateway extends AAdapter {
 		Hitl.AskBuilder ask = Hitl.choice(ASK, WebRules.visible(exact)).required().option(ONCE, "Allow once");
 		if (!search) ask = ask.option(SITE, "Allow this site for this chat");
 		ask = ask.option(BLOCK, "Block");
-		ACell request = Hitl.request(title).description(description).ask(ask).timeout(ASK_EXPIRES / 1000).build();
+		ACell request = OwnAsks.mark(Hitl.request(title).description(description).ask(ask).timeout(ASK_EXPIRES / 1000).build(), OwnAsks.WEB);
 		log.info("{} asks before {} {}: waiting for the owner", caller.agent(), search ? "searching" : "opening", site);
-		return engine.jobs().invokeOperation(OP_HITL_REQUEST, request, as(caller));
+		Job raised = engine.jobs().invokeOperation(OP_HITL_REQUEST, request, as(caller));
+		TauAdapter tau = engine.findAdapter(TauAdapter.class);
+		return (tau == null) ? raised
+			: tau.approvals().raised(raised, Hands.in(engine, caller.owner(), caller.agent(), caller.chat()));
 	}
 
 	/** Leaves the owner a note: a request refused with nobody there to ask. */
@@ -908,6 +917,16 @@ public final class WebGateway extends AAdapter {
 	private RequestContext as(Caller caller) {
 		return engine.context(Strings.create(caller.owner()),
 			covia.grid.Principals.agentDID(Strings.create(caller.owner()), Strings.create(caller.agent())));
+	}
+
+	private static boolean allows(String answer) {
+		return ONCE.equals(answer) || SITE.equals(answer);
+	}
+
+	/** Whether the yes {@code pending}'s card got is one the owner's settings count ({@link Approvals#counts}). */
+	private boolean counts(Caller caller, Pending pending) {
+		TauAdapter tau = engine.findAdapter(TauAdapter.class);
+		return tau == null || tau.approvals().counts(caller.owner(), pending.job());
 	}
 
 	/** The option the owner chose; "" for no (rejected, withdrawn, expired); null while unanswered after {@code millis}. */

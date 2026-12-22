@@ -1,0 +1,55 @@
+{
+	"name": "Set who may do a privileged thing",
+	"description": "Changes the owner's setting for one privileged thing agents may do through Tau. The owner does this in Settings, under Access. Anyone else needs the ability tau/permission/manage, and the owner's own setting for that, which starts at owner: nobody but them.",
+	"operation": {
+		"adapter": "brightside:set-permission",
+		"toolName": "brightside_set_permission",
+		"input": {
+			"type": "object",
+			"properties": {
+				"permission": {
+					"type": "string",
+					"enum": [
+						"tau/token/create",
+						"tau/token/revoke",
+						"tau/envoy/manage",
+						"tau/approval/answer",
+						"tau/permission/manage"
+					],
+					"description": "Which one, as tau_permissions names it."
+				},
+				"setting": {
+					"type": "string",
+					"enum": [
+						"owner",
+						"owner-approves",
+						"gods",
+						"agents"
+					],
+					"description": "owner: only the owner, in Tau itself. owner-approves: whoever has been granted it, each call waiting for the owner's yes in Tau; not offered for tau/approval/answer. gods: the gods granted it, without asking, and anyone else granted it still asks. agents: any agent granted it, without asking."
+				},
+				"approvalTimeout": {
+					"type": "integer",
+					"description": "Optional: how long the owner has to approve, in seconds, if this asks them. Default 604800, 7 days. Set it shorter when the call is only worth making for a while.",
+					"minimum": 60,
+					"maximum": 2592000
+				}
+			},
+			"required": [
+				"permission",
+				"setting"
+			]
+		},
+		"output": {
+			"type": "object",
+			"properties": {
+				"permission": {
+					"type": "string"
+				},
+				"setting": {
+					"type": "string"
+				}
+			}
+		}
+	}
+}

@@ -18,6 +18,7 @@ guide and points here.
 | `docs/SKILLS.md` | how the assistant gets abilities: namespaces, what it starts with, how a load works, the shape of the shipped library, growing and feedback |
 | `docs/SKILL_DISCOVERY.md` | the seven entry points, Tau and Covia skill map, and checks for discovery and collaboration |
 | `docs/IDENTITY.md` | venue, user and agent principals; one root identity; switching user; known limits |
+| `docs/PERMISSIONS.md` | privileged operations of Tau's: the grant and the owner's setting each needs, who holds what to begin with, creating and revoking access tokens, answering approval requests and why none approves its own, adding one |
 | `docs/GODS.md` | the gods as a whole: venue-owned agents with specialist authority, when a job deserves one, the team, and what every god shares (bridges, overseer, a user of its own, asking the owner, deliberate stops) |
 | `docs/ODIN.md` | Odin, a sub-article of GODS.md: why an administrator, what he may do, how he judges, checking the other gods |
 | `docs/THOR.md` | Thor, a sub-article of GODS.md: why a guardian, responding to reported threats, what he may and may never change, known limits |
@@ -82,6 +83,7 @@ A change that moves a decision or a name has a doc to keep true:
   the Inbox → `INBOX.md`
 - anything about keys, files or recovery → `SECURITY.md`, and `ONBOARDING.md`
   if the person's flow changed
+- a privileged operation, or who may use one → `PERMISSIONS.md`
 - anything about principals or switching user → `IDENTITY.md`
 - a step that sends something off the computer, the private template, or the Record's
   "Left this computer" filter → `PRIVACY-ON-YOUR-MACHINE.md`

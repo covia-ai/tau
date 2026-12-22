@@ -1,0 +1,59 @@
+{
+	"name": "Who may do privileged things",
+	"description": "The privileged things agents may do through Tau: for each, what it allows, who the owner lets do it, who has been granted it, and whether you may. A setting is owner (only the owner, in Tau itself), owner-approves (whoever has been granted it, each call waiting for the owner's yes in Tau), gods (the gods granted it, without asking, while anyone else granted it still asks) or agents (any agent granted it, without asking).",
+	"operation": {
+		"adapter": "brightside:permissions",
+		"toolName": "brightside_permissions",
+		"readOnly": true,
+		"input": {
+			"type": "object",
+			"properties": {}
+		},
+		"output": {
+			"type": "object",
+			"properties": {
+				"permissions": {
+					"type": "array",
+					"description": "One entry each.",
+					"items": {
+						"type": "object",
+						"properties": {
+							"permission": {
+								"type": "string",
+								"description": "The ability a grant of it names, on x/tau/ in your workspace."
+							},
+							"allows": {
+								"type": "string",
+								"description": "What it lets an agent do."
+							},
+							"setting": {
+								"type": "string",
+								"description": "The owner's setting."
+							},
+							"starting": {
+								"type": "string",
+								"description": "The setting it starts with."
+							},
+							"heldBy": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"description": "The gods and agents granted it."
+							},
+							"you": {
+								"type": "string",
+								"enum": [
+									"yes",
+									"asks",
+									"no"
+								],
+								"description": "Whether you may do it now."
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}

@@ -31,8 +31,12 @@ identity.
 - **Tau asks first.** Deleting or overwriting your data, or giving an agent
   permissions, waits for your answer in the Inbox, and you can choose to always
   allow a kind of change ([INBOX.md](docs/INBOX.md)).
-- **Access tokens are yours to make.** The assistant only lists them, unless you
-  give it the right ([SECURITY.md](docs/SECURITY.md#what-the-main-assistant-may-do)).
+- **You choose who does the powerful things.** Making and revoking access
+  tokens, letting in remote agents, answering approvals and changing these
+  choices each have a setting in *Settings → Access*, from only you to any
+  agent you have allowed. To begin with, every new token needs your yes, and
+  Thor can revoke a misused one at once and tells you in the Inbox
+  ([PERMISSIONS.md](docs/PERMISSIONS.md)).
 - **You can see what left your computer.** The Record lists every call to a
   model, a site or a service. A chat that has read private data asks before it
   opens a new site, and a private agent stays on your computer

@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Test;
 
 import convex.lattice.ALatticeComponent;
 import tau.ConnectTool;
+import tau.Privilege;
+import tau.PrivilegeWords;
 import tau.ui.EventThread;
 import tau.ui.OnEventThread;
 import tau.ui.ReadsLook;
@@ -34,6 +36,8 @@ class AccessPanelTest {
 	private boolean keeping;
 	private List<AccessPanel.Row> rows = List.of();
 	private volatile String made;
+	private final java.util.Map<Privilege, Privilege.Who> set = new java.util.concurrent.ConcurrentHashMap<>();
+	private volatile boolean refusing;
 	private CountDownLatch creating = new CountDownLatch(1);
 
 	private final AccessPanel.Host host = new AccessPanel.Host() {
@@ -55,6 +59,14 @@ class AccessPanelTest {
 		public boolean keepingOperatorToken() { return false; }
 		public void keepOperatorToken(boolean keep) { }
 		public String mcpUrl() { return "http://127.0.0.1:8085/mcp"; }
+		public List<AccessPanel.Permission> permissions() {
+			return java.util.Arrays.stream(Privilege.values())
+				.map(p -> new AccessPanel.Permission(p, set.getOrDefault(p, p.starting), List.of("Odin"))).toList();
+		}
+		public void setPermission(Privilege p, Privilege.Who who) throws java.io.IOException {
+			if (refusing) throw new java.io.IOException("Not now.");
+			set.put(p, who);
+		}
 	};
 
 	@Test
@@ -145,6 +157,52 @@ class AccessPanelTest {
 		java.util.Set<String>[] renewable = new java.util.Set[1];
 		javax.swing.SwingUtilities.invokeAndWait(() -> renewable[0] = panel.renewable());
 		assertEquals(java.util.Set.of("mine"), renewable[0]);
+	}
+
+	@Test
+	void whatAgentsMayDoShowsWhatStandsAndKeepsAChoice() throws Exception {
+		rows = List.of(new AccessPanel.Row("mine", "Read only", 1L, "you", false, null));
+		set.put(Privilege.REVOKE_TOKENS, Privilege.Who.OWNER);
+		AccessPanel panel = EventThread.get(() -> new AccessPanel(host));
+		assertFalse(EventThread.get(() -> panel.permission(Privilege.CREATE_TOKENS).isEnabled()), "nothing to choose until it is read");
+		javax.swing.SwingUtilities.invokeAndWait(panel::bind);
+		awaitChoice(panel, Privilege.REVOKE_TOKENS, Privilege.Who.OWNER);
+		assertEquals(java.util.Map.of(Privilege.REVOKE_TOKENS, Privilege.Who.OWNER), set, "showing them sets nothing");
+		assertEquals(Privilege.PERMISSIONS.choices().size(), EventThread.get(() -> panel.permission(Privilege.PERMISSIONS).getItemCount()));
+
+		java.util.concurrent.atomic.AtomicReference<PrivilegeWords.Choice> asked = new java.util.concurrent.atomic.AtomicReference<>();
+		panel.confirmOpening = chosen -> { asked.set(chosen); return false; };
+		choose(panel, Privilege.CREATE_TOKENS, Privilege.Who.AGENTS);
+		assertEquals(new PrivilegeWords.Choice(Privilege.CREATE_TOKENS, Privilege.Who.AGENTS), asked.get(),
+			"letting others do it without them is confirmed first");
+		awaitChoice(panel, Privilege.CREATE_TOKENS, Privilege.CREATE_TOKENS.starting);
+		assertFalse(set.containsKey(Privilege.CREATE_TOKENS), "and declined, changes nothing");
+
+		panel.confirmOpening = chosen -> true;
+		choose(panel, Privilege.CREATE_TOKENS, Privilege.Who.AGENTS);
+		long until = System.currentTimeMillis() + 5000;
+		while (!set.containsKey(Privilege.CREATE_TOKENS) && System.currentTimeMillis() < until) Thread.onSpinWait();
+		assertEquals(Privilege.Who.AGENTS, set.get(Privilege.CREATE_TOKENS));
+
+		panel.confirmOpening = chosen -> { throw new AssertionError("closing one off needs no confirming"); };
+		refusing = true;
+		choose(panel, Privilege.ENVOYS, Privilege.Who.OWNER);
+		awaitChoice(panel, Privilege.ENVOYS, Privilege.ENVOYS.starting);
+	}
+
+	private static void choose(AccessPanel panel, Privilege p, Privilege.Who who) throws Exception {
+		javax.swing.SwingUtilities.invokeAndWait(() -> panel.permission(p).setSelectedItem(new PrivilegeWords.Choice(p, who)));
+	}
+
+	/** Waits until {@code p} shows {@code who} and may be chosen, which a worker sets on the event thread. */
+	private static void awaitChoice(AccessPanel panel, Privilege p, Privilege.Who who) throws Exception {
+		long until = System.currentTimeMillis() + 5000;
+		boolean now;
+		do {
+			now = EventThread.get(() -> panel.permission(p).isEnabled() && new PrivilegeWords.Choice(p, who).equals(panel.permission(p).getSelectedItem()));
+			if (!now) Thread.onSpinWait();
+		} while (!now && System.currentTimeMillis() < until);
+		assertTrue(now, p + " shows " + who);
 	}
 
 	/** Waits until the list shows {@code name}, which its worker sets on the event thread. */

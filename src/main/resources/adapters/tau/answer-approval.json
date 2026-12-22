@@ -1,0 +1,41 @@
+{
+	"name": "Answer an approval request for the owner",
+	"description": "Says yes or no, for the owner, to one open approval request in their Inbox. Only for an agent granted tau/approval/answer, and only when the owner's setting lets it: to begin with they answer every one themselves. Refused for a request you had a hand in, or one that whoever asked you had a hand in; for one the owner approves in Tau themselves; and for one that asks for more than a yes or a no. v/ops/hitl/list shows what is open.",
+	"operation": {
+		"adapter": "brightside:answer-approval",
+		"toolName": "brightside_answer_approval",
+		"input": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string",
+					"description": "The request's id, as v/ops/hitl/list gives it."
+				},
+				"approve": {
+					"type": "boolean",
+					"description": "true to approve it, this once; false to decline it."
+				},
+				"reason": {
+					"type": "string",
+					"description": "Why, in a sentence the owner will understand. It is kept on the request with your name. Needed unless the owner makes the call themselves.",
+					"maxLength": 1000
+				}
+			},
+			"required": [
+				"id",
+				"approve"
+			]
+		},
+		"output": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"approved": {
+					"type": "boolean"
+				}
+			}
+		}
+	}
+}

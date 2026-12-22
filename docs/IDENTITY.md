@@ -174,8 +174,8 @@ listing keys, and storing a new key (replacing one asks); making agents (asks wh
 messaging them, and changing them and their conversations (asks before
 changing what one may do, or deleting); reading the Inbox; running and
 cancelling the owner's schedules; reading, posting in, and creating rooms;
-storing assets; listing the owner's access tokens; ending an envoy or
-changing how long its token lasts (asks); and Claude Code in the owner's projects. The gods are asked through
+storing assets; listing the owner's access tokens; making and changing envoys,
+as the owner's setting for it allows ([PERMISSIONS.md](PERMISSIONS.md)); and Claude Code in the owner's projects. The gods are asked through
 Tau's bridges, which carry their own grant, and a relaunch is Odin's to run,
 so neither needs more. It cannot widen its own caps: Covia refuses caps their
 author does not hold, and an agent it makes without caps gets none.
@@ -201,7 +201,8 @@ its deletes and overwrites will not ask, scheduled runs included. Neither is
 taken while the owner has anything connected, since an Unrestricted agent
 could send its keys anywhere ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)). An
 assistant from an older install keeps the caps it has, less any the scoped set
-has since given up (its rights over access tokens, unless granted since); its
+has since given up (its rights over access tokens, unless granted since), and
+one still on the standard set is given the right to make envoys once; its
 page offers *Use the scoped set…* in one click, listing what changes. The agent's page (*Agent
 info*) lists what it may do in plain words. Caps are an owner's decision:
 setting up an existing agent never changes them.

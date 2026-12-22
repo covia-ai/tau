@@ -18,7 +18,7 @@ what they share (the bridges, asking the owner, answering to Odin) is in
   anything Tau has not recorded as an envoy.
 - **He narrows at once and widens only with the owner's yes.** He revokes a
   token or stops an envoy when he has grounds, and gives a token longer or
-  ends an envoy when the owner agrees. Each change is reported to Odin.
+  ends an envoy as the owner's settings allow, which starts by asking them. Each change is reported to Odin.
 - **He makes no envoy and no token.** The owner's assistant makes them.
 
 ## Why Hermod
@@ -29,8 +29,8 @@ would put those words where envoys exist to keep them out. An ordinary agent
 of the owner's could do the job, but any assistant could widen or delete it,
 and nothing would oversee it. A god is beyond the assistants' reach, answers
 to Odin, and reaches every envoy whichever agent made it. What he holds beyond
-every god's caps is small: seeing the venue's users, and their envoys through
-his bridge.
+every god's caps is small: seeing the venue's users, and looking after their
+envoys and those envoys' tokens through his bridge.
 
 ## What reaches him
 
@@ -43,9 +43,8 @@ his bridge.
   `manage-envoy` tells Hermod only if the token still ends then, so one given
   longer or made anew since stays quiet.
 - **The owner's assistants**, through the `remote-agents` skill, when the
-  owner wants envoys looked after or one looks wrong; **Thor**, to revoke the
-  token of an envoy that is misused, since stopping an envoy does not stop its
-  remote agent reading it; and the owner.
+  owner wants envoys looked after or one looks wrong; **Thor**, when he has
+  revoked the token of an envoy that was misused; and the owner.
 
 ## Answering an envoy
 
@@ -88,10 +87,15 @@ whether it is stopped and why, and its token and when it ends.
 - **end** it: revoke its token, then delete the envoy, its conversations and
   Tau's record of it.
 
-Both operations act entirely as their caller and lend nothing, so the owner's
-assistant uses them too; Hermod reaches them through his bridge, naming the
-user. His prompt has him revoke or suspend at once when he has grounds and tell
-the owner, refresh as routine, and extend or end only with the owner's yes.
+The owner's assistant uses both too. Extending and ending go by the owner's
+setting for envoys, which starts by asking them; revoking goes by that or by
+their setting for revoking tokens, whichever lets the caller go further, so to
+begin with Hermod revokes at once and Tau leaves the owner a notice. The rest
+acts entirely as its caller and lends nothing
+([PERMISSIONS.md](PERMISSIONS.md)). Hermod reaches them through his bridge,
+naming the user. His prompt has him revoke or suspend at once when he has
+grounds, giving the reason, refresh as routine, and leave asking about the other
+two to the operation.
 
 ## What is never his
 
@@ -116,6 +120,6 @@ is Odin's, and the network a remote agent comes in by is the owner's.
   answers an envoy reaches an outsider.
 - Nothing tells him when an envoy is stopped by a fault; he sees it when he
   looks.
-- An envoy's token is its maker's, the assistant's. One issued by the envoy
-  itself would reach no more than the envoy and end with it, but Covia lets a
-  request issue a token only as whoever it acts as.
+- An envoy's token is the owner's, held to the envoy by its caps. One issued by
+  the envoy itself would end with it, but Covia lets a request issue a token
+  only as whoever it acts as.
