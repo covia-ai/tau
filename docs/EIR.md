@@ -74,7 +74,9 @@ same build. A restart cuts short whatever is running, so she prefers the
 smallest repair that works. Everything else (overwriting or deleting a skill
 of the owner's, deleting or compacting a conversation, changing an agent's
 tools, model or instructions, disabling or reconfiguring an adapter) she asks
-the owner first, saying exactly what would change.
+the owner first, saying exactly what would change. Giving an agent
+permissions it lacks waits for that user's yes in their Inbox whatever she was
+told ([GODS.md](GODS.md)); taking some away does not.
 
 ### Upgrades
 

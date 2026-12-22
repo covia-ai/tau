@@ -31,6 +31,8 @@ identity.
 - **Tau asks first.** Deleting or overwriting your data, or giving an agent
   permissions, waits for your answer in the Inbox, and you can choose to always
   allow a kind of change ([INBOX.md](docs/INBOX.md)).
+- **Access tokens are yours to make.** The assistant only lists them, unless you
+  give it the right ([SECURITY.md](docs/SECURITY.md#what-the-main-assistant-may-do)).
 - **You can see what left your computer.** The Record lists every call to a
   model, a site or a service. A chat that has read private data asks before it
   opens a new site, and a private agent stays on your computer

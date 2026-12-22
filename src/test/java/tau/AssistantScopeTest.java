@@ -190,6 +190,15 @@ class AssistantScopeTest {
 		needsMore("v/ops/oauth/disconnect", Maps.of("provider", "github"), tau);
 		needsMore("v/ops/ucan/issue", Maps.of("aud", venue, "att", convex.core.data.Vectors.of(
 			Maps.of("with", "w/", "can", "crud/read"))), tau);
+		needsMore("v/ops/token/create", Maps.of("name", "scope", "access", Maps.of("mcp", Maps.of("tools",
+			convex.core.data.Vectors.of("v/ops/covia/read")))), tau);
+		needsMore("v/ops/token/update", Maps.of("name", "nosuch", "rotate", true), tau);
+		needsMore("v/ops/token/get", Maps.of("name", "nosuch"), tau);
+		needsMore("v/ops/token/delete", Maps.of("name", "nosuch"), tau);
+		needsMore("v/ops/mcp/create-token", Maps.of("name", "scope", "tools", convex.core.data.Vectors.of("v/ops/covia/read")), tau);
+		needsMore("v/ops/mcp/update-token", Maps.of("name", "nosuch"), tau);
+		needsMore("v/ops/mcp/get-token", Maps.of("name", "nosuch"), tau);
+		needsMore("v/ops/mcp/delete-token", Maps.of("name", "nosuch"), tau);
 		needsMore("v/ops/venue/show-config", Maps.empty(), tau);
 		needsMore("v/ops/venue/adapters", Maps.empty(), tau);
 		needsMore("v/ops/user/list", Maps.empty(), tau);
@@ -198,7 +207,7 @@ class AssistantScopeTest {
 		needsMore("v/ops/websocket/receive", Maps.of("name", "feed"), tau);
 		needsMore("v/ops/websocket/close", Maps.of("name", "feed"), tau);
 		allowed("v/ops/websocket/list", Maps.empty(), tau);
-		assertEquals(AgentPermissions.NEEDS_MORE.size(), 11, "the page lists each of these (stored keys and signing: StoredKeyToolsTest)");
+		assertEquals(AgentPermissions.NEEDS_MORE.size(), 12, "the page lists each of these (stored keys and signing: StoredKeyToolsTest)");
 	}
 
 	@Test

@@ -174,8 +174,8 @@ listing keys, and storing a new key (replacing one asks); making agents (asks wh
 messaging them, and changing them and their conversations (asks before
 changing what one may do, or deleting); reading the Inbox; running and
 cancelling the owner's schedules; reading, posting in, and creating rooms;
-storing assets; listing and revoking the owner's access tokens (revoking
-asks); and Claude Code in the owner's projects. The gods are asked through
+storing assets; listing the owner's access tokens; ending an envoy or
+changing how long its token lasts (asks); and Claude Code in the owner's projects. The gods are asked through
 Tau's bridges, which carry their own grant, and a relaunch is Odin's to run,
 so neither needs more. It cannot widen its own caps: Covia refuses caps their
 author does not hold, and an agent it makes without caps gets none.
@@ -186,7 +186,8 @@ key or connected account it was not given, signing with a stored seed (Njord
 signs) or setting up a Discord or Telegram bot, seeing a stored key's value
 (no agent ever can), adding or removing tool servers, reaching the internet
 directly, disconnecting a connected account, handing out access
-(`ucan:issue`), reading the venue's settings, and running the venue (people,
+(`ucan:issue`), creating, changing or revoking an access token or reading its
+key, reading the venue's settings, and running the venue (people,
 adapters, restarts, and relaunches), which Odin does when asked. What it does
 without asking, listed as *Doesn't ask first*: making something new, its own
 notes and the shared memory, running or cancelling one of the owner's
@@ -199,8 +200,9 @@ for the main assistant on its page (*Make it Unrestricted…*), which says that
 its deletes and overwrites will not ask, scheduled runs included. Neither is
 taken while the owner has anything connected, since an Unrestricted agent
 could send its keys anywhere ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)). An
-assistant from an older install keeps the caps it has; its page offers *Use
-the scoped set…* in one click, listing what changes. The agent's page (*Agent
+assistant from an older install keeps the caps it has, less any the scoped set
+has since given up (its rights over access tokens, unless granted since); its
+page offers *Use the scoped set…* in one click, listing what changes. The agent's page (*Agent
 info*) lists what it may do in plain words. Caps are an owner's decision:
 setting up an existing agent never changes them.
 

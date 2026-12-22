@@ -49,7 +49,7 @@ class AssistantInventoryTest {
 		"v/ops/websocket/list");
 
 	/** Run in AssistantScopeTest under the set: each raises one Inbox card, and goes ahead once approved. */
-	static final Set<String> ASKS = Set.of("v/ops/covia/delete", "v/ops/agent/update", "v/ops/mcp/delete-token",
+	static final Set<String> ASKS = Set.of("v/ops/covia/delete", "v/ops/agent/update",
 		"v/ops/secret/set", "v/ops/archive/extract");
 
 	/** The grant its adapter checks, checked in AssistantScopeTest as the adapter checks it (the call itself needs more). */
@@ -60,7 +60,8 @@ class AssistantInventoryTest {
 	/** Refused under the set in AssistantScopeTest: the page's "Needs an extra grant". */
 	static final Set<String> NEEDS_MORE = Set.of(
 		"v/ops/agent/fork", "v/ops/secret/delete", "v/ops/secret/extract", "v/ops/mcp/add-server", "v/ops/mcp/add-tool",
-		"v/ops/mcp/remove-server", "v/ops/oauth/disconnect", "v/ops/ucan/issue", "v/ops/venue/show-config",
+		"v/ops/mcp/remove-server", "v/ops/mcp/create-token", "v/ops/mcp/update-token", "v/ops/mcp/get-token",
+		"v/ops/mcp/delete-token", "v/ops/token/create", "v/ops/token/update", "v/ops/token/get", "v/ops/token/delete", "v/ops/oauth/disconnect", "v/ops/ucan/issue", "v/ops/venue/show-config",
 		"v/ops/venue/adapters", "v/ops/venue/adapter/configure", "v/ops/venue/adapter/enable",
 		"v/ops/venue/adapter/disable", "v/ops/venue/adapter/restart", "v/ops/venue/module/load", "v/ops/venue/module/unload", "v/ops/venue/restart",
 		"v/ops/venue/gc", "v/ops/user/list", "v/ops/user/info", "v/ops/user/create", "v/ops/user/delete",
@@ -99,8 +100,8 @@ class AssistantInventoryTest {
 		Map.entry("v/ops/auth/", "its own identity"),
 		Map.entry("v/ops/connections/", "reads of the owner's connections"),
 		Map.entry("v/ops/oauth/", "connected-account reads; complete follows a connect the owner started"),
-		Map.entry("v/ops/mcp/", "token list and revoke; tool listing runs operations"),
-		Map.entry("v/ops/token/", "token list and revoke under x/token (TokensTest)"),
+		Map.entry("v/ops/mcp/", "token list; tool listing runs operations"),
+		Map.entry("v/ops/token/", "token list, read under x/token"),
 		Map.entry("v/ops/ucan/", "verifying runs operations"),
 		Map.entry("v/ops/room/", "room create, post and read"));
 

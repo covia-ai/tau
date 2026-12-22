@@ -398,17 +398,25 @@ platform it would connect), and before it gives
 an agent permissions: making or updating an agent with caps confers them, and
 Covia checks the author holds each one through this gate. The card names
 what the agent would be able to do, and the approval holds for exactly those
-caps. Caps whose writes or deletes would not ask (Unrestricted, or a grant
-without this gate) are refused outright, with nothing for the owner to wave
-through, so no agent can take its own gates off or hand another a delete that
-does not ask. Deleting an agent or one of its conversations asks as a delete.
+caps. So they are given where they can be read: a config written inline, as one
+map with its permissions in `caps`. One by reference, in layers, as text or
+wrapped in an agent definition is refused, and so is a fork that names no
+permissions of its own (`GivenCaps`). Caps whose use would not ask (Unrestricted, or a right to write, delete,
+manage access tokens, administer or grant to others without this gate) are
+refused outright, with nothing for the owner to wave through, so no agent can
+take its own gates off or hand another a delete that does not ask. Deleting an
+agent or one of its conversations asks as a delete.
 
-What the gate reads from the operation's name: `create`, `append`, `mkdir`
-and a new drive only add (a `create` over something already there is refused
-by its adapter), so they go ahead; `write`, `copy`, `move` and the like are
-an overwrite when their target is there; operations on an agent that neither
-delete nor grant go ahead; any other verb whose effect it can't tell
-(`archive:extract`, `skills:import`) asks.
+The gate goes by the operation's full path, and answers only for the venue's
+own operations, under `v/ops/`: only they say for certain what a call changes,
+so a change made through any other operation is refused, naming the kind to
+call instead. `ChangeGate` lists the ones that only add (`create`, `append`,
+`mkdir` and a new drive, where a `create` over something already there is
+refused by its adapter), which go ahead, and the ones that write (`write`,
+`copy`, `move`), an overwrite when their target is there. Operations on an
+agent that neither delete nor grant go ahead. Any other (`archive:extract`,
+`skills:import`, one a new Covia adds) asks, naming the operation, and the
+approval holds for exactly that call.
 
 The main assistant of a new install holds the scoped assistant set, so its
 deletes and overwrites ask, scheduled runs included. An assistant from an

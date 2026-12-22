@@ -541,7 +541,7 @@ public class TauAdapter extends AAdapter {
 	}
 
 	/** The equivalent address used by the gods' fixed allowlists; never broadens their scope. */
-	private static String policyOperation(String operation) {
+	static String policyOperation(String operation) {
 		String prefix = "v/ops/brightside/";
 		return operation.startsWith(prefix) ? "v/ops/tau/" + operation.substring(prefix.length()) : operation;
 	}
@@ -1231,9 +1231,19 @@ public class TauAdapter extends AAdapter {
 					&& !user.toString().equals(god.kept(venueDID.toString()))) {
 				throw new InvalidInputException(god.id() + " makes keys only in " + god.keeps());
 			}
+			// A config a god gives must say here what it gives, or no check below, and no card, could.
+			GivenCaps given = GivenCaps.of(policyOperation(operation), operationInput);
+			if (!given.readable()) {
+				throw new covia.exception.AuthException("Not done: " + god.id() + " must " + GivenCaps.INLINE + ". Nothing was changed.");
+			}
+			// Whose authority an agent acts with bounds all it is given: sudo would let a god name the user's own.
+			if (RT.getIn(operationInput, Fields.CONTROLLER) != null) {
+				throw new covia.exception.AuthException("Whose authority an agent acts with is changed only by its owner, never by "
+					+ god.id() + " for them. Nothing was changed.");
+			}
 			// An Unrestricted agent could send the user's connections' keys anywhere: a god makes
 			// none while anything is connected, as the owner's own screens don't (UnrestrictedGuard).
-			if (makesUnrestricted(policyOperation(operation), operationInput)) {
+			if (makesUnrestricted(given)) {
 				String refused = UnrestrictedGuard.refusal(engine, user.toString());
 				if (refused != null) throw new covia.exception.AuthException(refused);
 			}
@@ -1251,21 +1261,13 @@ public class TauAdapter extends AAdapter {
 			AMap<AString, ACell> sudo = Maps.of(K_DID_FIELD, user, K_OPERATION, operation, K_INPUT, operationInput);
 			// Odin answers to the user he acts for: a delete, an overwrite or an agent's permissions
 			// changed through his sudo waits for that user's yes, as their own gated assistants' do.
-			if (god == Odin.GOD && changesState(operation)) {
+			// Any other god may change an agent, or take permissions from it, but giving it more waits too.
+			String policy = policyOperation(operation);
+			if (god == Odin.GOD ? changesState(operation) : widens(user, given, operationInput)) {
 				// An agent with no list of permissions holds the user's whole authority, past every gate:
-				// only the user makes one, never Odin for them.
-				String policy = policyOperation(operation);
-				// An update merges its config over the agent's, so only one that names caps can widen it.
-				ACell given = RT.getIn(operationInput, Fields.CONFIG);
-				AMap<AString, ACell> config = RT.ensureMap(given);
-				if (given != null && config == null && policy.startsWith("v/ops/agent/")) {
-					// A config by reference could carry caps no check here or at the gate can read.
-					throw new covia.exception.AuthException("Odin gives an agent its config inline. Nothing was changed.");
-				}
-				boolean namesCaps = config != null && config.containsKey(Fields.CAPS);
-				if (("v/ops/agent/create".equals(policy) || ("v/ops/agent/update".equals(policy) && namesCaps))
-						&& RT.ensureVector(RT.getIn(config, Fields.CAPS)) == null) {
-					throw new covia.exception.AuthException("Odin gives an agent a list of permissions; one with "
+				// only the user makes one, never a god for them.
+				if (given.sets() && RT.ensureVector(given.caps()) == null) {
+					throw new covia.exception.AuthException(god.id() + " gives an agent a list of permissions; one with "
 						+ user + "'s whole authority is made only by them. Nothing was changed.");
 				}
 				AString asGod = Strings.create(user + ":g:" + god.id());
@@ -1280,20 +1282,31 @@ public class TauAdapter extends AAdapter {
 	}
 
 	/**
-	 * Whether {@code operation} with {@code input} would leave an agent able
-	 * to use the owner's keys anywhere: {@code agent:create} with no caps
-	 * (Covia's default), or {@code agent:create} or {@code agent:update} with
-	 * caps {@link UnrestrictedGuard#wide}.
-	 * Package-visible for tests.
+	 * Whether what {@code input} gives {@code user}'s agent is a permission it
+	 * doesn't hold now. Taking permissions away, or giving a list to an agent
+	 * with the user's whole authority, is no widening.
 	 */
-	static boolean makesUnrestricted(String operation, ACell input) {
-		boolean create = "v/ops/agent/create".equals(operation);
-		if (!create && !"v/ops/agent/update".equals(operation)) return false;
-		ACell config = RT.getIn(input, "config");
-		boolean named = (config instanceof AMap<?, ?> m) && m.containsKey(Strings.create("caps"));
-		ACell caps = RT.getIn(config, "caps");
-		if (create && !named) return true;
-		return named && UnrestrictedGuard.wide(caps);
+	private boolean widens(AString user, GivenCaps given, ACell input) {
+		if (!given.sets()) return false;
+		AVector<ACell> next = RT.ensureVector(given.caps());
+		if (given.makes() || next == null) return true;
+		ACell record = EmbeddedVenue.agentRecord(engine, user.toString(), String.valueOf(RT.getIn(input, Fields.AGENT_ID)));
+		if (record == null) return true; // named in a form not read here
+		ACell now = RT.getIn(record, Fields.CONFIG, Fields.CAPS);
+		if (tau.model.AgentPermissions.unrestricted(now)) return false;
+		AVector<ACell> held = RT.ensureVector(now);
+		if (held == null) return true;
+		for (ACell cap : next) if (!held.contains(cap)) return true;
+		return false;
+	}
+
+	/**
+	 * Whether what is given would leave an agent able to use the owner's keys
+	 * anywhere: a new one with no caps named, caps {@link UnrestrictedGuard#wide},
+	 * or any that can't be read. Package-visible for tests.
+	 */
+	static boolean makesUnrestricted(GivenCaps given) {
+		return given.sets() && (!given.readable() || !given.named() || UnrestrictedGuard.wide(given.caps()));
 	}
 
 	/**

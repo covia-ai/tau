@@ -381,7 +381,12 @@ A new install's assistant holds the scoped assistant set, not Unrestricted
 skills and tools use, within the owner's namespace. Its overwrites and
 deletes, replacing a stored key, and giving another agent permissions raise an
 approval in the Inbox and wait for it, scheduled runs included
-([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)). It may use its
+([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)). It may list the
+owner's access tokens, but not create, change or revoke one, or read its key:
+the owner does those in *Settings → Access*, or gives an agent the right.
+An older install's main assistant loses that right at the next launch; another
+agent made from the same set keeps it, each use asking first, until the owner
+changes its permissions on its page. The assistant may use its
 Moltbook key without seeing it, at Moltbook only. It has no blanket use of stored keys or
 connected accounts and no internet of its own: each platform the owner
 connects on *Settings → Connections* gives it the use of that platform's
@@ -535,11 +540,6 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
 - A custom store path is recovery metadata the phrase does not reproduce.
 - Filesystem ACLs, disk encryption, backups, malware protection and physical
   security are the host's responsibility.
-- A default assistant runs with all of the owner's authority, so although its
-  `mcp-tokens` skill offers only listing and revoking, Covia's own token
-  operations would let it make a token and read its key. Asking the owner to
-  make one, approved in the Inbox, waits for an ask that runs one exact call
-  on approval ([covia#592](https://github.com/covia-ai/covia/issues/592)).
 - Capabilities constrain venue operations, not native code. Odin can load
   modules and relaunch into another jar, the latter only once the owner
   approves its SHA-256 on an Inbox card; Claude Code runs as the OS user.
