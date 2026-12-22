@@ -147,6 +147,40 @@ class EirTest {
 	}
 
 	@Test
+	void eirTakesPermissionsFromAnAgentButGivesNoneWithoutTheUser() throws Exception {
+		AMap<AString, ACell> read = Maps.of("with", "w/", "can", "crud/read"), jobs = Maps.of("with", "j/", "can", "job/read");
+		run(user, "v/ops/agent/create", Maps.of(Fields.AGENT_ID, "eir-caps", Fields.CONFIG,
+			Maps.of("operation", AppConfig.DEFAULT_OPERATION, "caps", Vectors.of(read, jobs))));
+		asEir(update("eir-caps", Vectors.of(read)));
+		assertEquals(Vectors.of(read), caps("eir-caps"), "narrowed at once");
+
+		Job widen = as(Eir.AGENT_ID, Eir.OP_RUN, update("eir-caps", Vectors.of(read, jobs)));
+		Inbox.Request card = null;
+		for (long by = System.currentTimeMillis() + 10_000; card == null && System.currentTimeMillis() < by; Thread.onSpinWait()) {
+			card = Inbox.parse(venue.inbox(userDID), userDID).stream().filter(Inbox.Request::open).findFirst().orElse(null);
+		}
+		assertNotNull(card, "giving it back waits for the user");
+		assertEquals(Vectors.of(read), caps("eir-caps"), "and nothing changes meanwhile");
+		Inbox.answer(user, card.id(), new Inbox.Answer(java.util.Map.of("ok", true), java.util.Map.of(), java.util.List.of(), null));
+		widen.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		assertEquals(Vectors.of(read, jobs), caps("eir-caps"), "approved, it goes ahead");
+
+		assertThrows(Exception.class, () -> asEir(update("eir-caps", covia.venue.Config.UNRESTRICTED)), "never the user's whole authority");
+		assertThrows(Exception.class, () -> asEir(update("eir-caps", Vectors.of(Maps.of("with", "w/", "can", "crud/delete")))),
+			"nor a delete that would not ask");
+		assertEquals(Vectors.of(read, jobs), caps("eir-caps"));
+	}
+
+	private static AMap<AString, ACell> update(String agent, ACell caps) {
+		return Maps.of("operation", "v/ops/agent/update", "user", userDID, "reason", "Testing what she may give.",
+			"input", Maps.of(Fields.AGENT_ID, agent, Fields.CONFIG, Maps.of("caps", caps)));
+	}
+
+	private static ACell caps(String agent) {
+		return RT.getIn(venue.agentRecord(userDID, agent), "config", "caps");
+	}
+
+	@Test
 	void theGodsAreBeyondEirsReach() throws Exception {
 		assertThrows(Exception.class, () -> asEir(Maps.of("operation", "v/ops/agent/update",
 			"input", Maps.of(Fields.AGENT_ID, Odin.AGENT_ID, Fields.CONFIG, Maps.empty()), "reason", "Testing her reach.")),

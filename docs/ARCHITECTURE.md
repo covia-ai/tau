@@ -52,9 +52,9 @@ them:
 the assistant's default id, the skills' old paths (published again with this
 build's skills, only in a store that has them), the context every agent loads,
 the Discord bot's name, and the version recorded at the last launch.
-`OlderInstallIT` opens a real store from before the rename and checks them. The
-data folder is the one thing the owner moves by hand
-([CONFIGURATION.md](CONFIGURATION.md#moving-an-older-install-to-tau)).
+`OlderInstallIT` opens a real store from before the rename and checks them.
+`OlderFolder` brings the old data folder over at first run, once the owner says
+so ([CONFIGURATION.md](CONFIGURATION.md#moving-an-older-install-to-tau)).
 
 ## Tau's own adapters
 
