@@ -316,7 +316,8 @@ hand the assistant work says beside it that the assistant can run commands.
   ([PERMISSIONS.md](PERMISSIONS.md#access-tokens)).
 
 Instance takeover uses a five-minute operator token and invokes only
-`v/ops/tau/info` and the authenticated shutdown operation.
+`v/ops/brightside/info` and `v/ops/brightside/shutdown`, the names an older
+build answers to as well ([LAUNCH.md](LAUNCH.md)).
 
 The desktop chat acts as the named user, not the operator, and Covia's
 capability checks remain the boundary between principals. The user has no key
