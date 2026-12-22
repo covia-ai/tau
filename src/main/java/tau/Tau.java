@@ -252,6 +252,10 @@ public final class Tau {
 		System.setProperty("apple.awt.application.name", APP_NAME);
 		// The tray's black τ is a template image, tinted by the menu bar for light or dark (JDK-8252015).
 		System.setProperty("apple.awt.enableTemplateImages", "true");
+		if (path.equals(AppConfig.DEFAULT_FILE) && !bringOver(launch)) {
+			System.exit(0);
+			return;
+		}
 		configureLogging(path.getParent());
 		// Threads' uncaught exceptions — the event thread's included — go to the
 		// log file, not only to a console nobody is watching.
@@ -280,6 +284,22 @@ public final class Tau {
 		LAF.init(prefs.getString(themeKey(mode), null), mode, prefs.getString(PREF_ACCENT, null),
 			prefs.getBool(PREF_HIGHER_CONTRAST, false), themesDir(config));
 		new Tau(config, path, prefs).start(launch);
+	}
+
+	/**
+	 * Offers to bring an older install's folder over, before anything is
+	 * written in the data folder, logs included. A launch with nobody to ask
+	 * only says it is there. False when the owner would rather quit.
+	 */
+	private static boolean bringOver(Launch launch) {
+		OlderFolder older = OlderFolder.ofThisAccount();
+		if (!older.waiting()) return true;
+		if (launch.unlock()) {
+			System.err.println("There is data from before the rename in " + older.old() + ": open " + APP_NAME + " without --unlock to bring it over.");
+			return true;
+		}
+		LAF.init(null, AppConfig.DEFAULT_THEME, null, false, null);
+		return tau.ui.onboarding.BringOver.offer(older, new tau.ui.onboarding.BringOver.OnScreen());
 	}
 
 	/**
@@ -813,8 +833,8 @@ public final class Tau {
 			char[] passphrase = setup.passphrase();
 			try {
 				Path home = config.home();
-				Vault v = Vault.open(home, passphrase);
-				v.storeSeed(setup.seedHex());
+				boolean ours = setup.seedHex().equals(venueSeedHex); // finished before, and tried again
+				Vault v = ours ? Vault.open(home, passphrase) : newVault(home, passphrase, setup.seedHex(), OlderFolder.ofThisAccount());
 				this.vault = v;
 				this.venueSeedHex = setup.seedHex();
 
@@ -828,6 +848,9 @@ public final class Tau {
 
 				// The wizard is already on screen in the main window; nothing to reveal.
 				launchVenueWith(venueConfig, null);
+			} catch (OlderFolder.NotNow e) {
+				log.warn("Setup stopped before it stored an identity: {}", e.getMessage());
+				startupFailed(e.getMessage());
 			} catch (Exception e) {
 				log.error("Onboarding failed", e);
 				startupFailed(e);
@@ -837,6 +860,22 @@ public final class Tau {
 		}, "tau-onboard");
 		t.setDaemon(true);
 		t.start();
+	}
+
+	/**
+	 * The vault of a new identity in {@code home}, never in place of one that
+	 * another Tau put there, by setup or by bringing {@code older} over, since
+	 * this one began.
+	 */
+	static Vault newVault(Path home, char[] passphrase, String seedHex, OlderFolder older) throws IOException {
+		try (OlderFolder.Hold hold = older.hold()) {
+			if (Vault.exists(home)) {
+				throw new OlderFolder.NotNow("Another " + APP_NAME + " has been set up here since this one started, so nothing was saved. Quit, and open " + APP_NAME + " again.");
+			}
+			Vault v = Vault.open(home, passphrase);
+			v.storeSeed(seedHex);
+			return v;
+		}
 	}
 
 	/** Returning user entered a passphrase: derive the vault, decrypt the seed, launch. */

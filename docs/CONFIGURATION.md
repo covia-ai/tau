@@ -155,29 +155,40 @@ key derivation is also unchanged ([SECURITY.md](SECURITY.md)).
 ## Moving an older install to `~/.tau`
 
 Builds from before the rename kept their data in `~/.brightside`
-(`%USERPROFILE%\.brightside` on Windows). Tau reads only `~/.tau`, never the old
-folder, and moves nothing by itself: opened on a computer with only the old
-folder, it starts first-run setup with a new identity and leaves the old folder
-alone. To keep the old identity, chats, memory, skills, and keys, move the
-folder before the first open:
+(`%USERPROFILE%\.brightside` on Windows). Opened on a computer with that folder
+and no install of its own, Tau offers to bring it over before first-run setup:
 
-1. **Quit the old build completely**, with Quit rather than closing to the
-   tray, so its store is closed cleanly and nothing holds it.
-2. **Copy the folder first.** This copy is the way back:
-   - macOS and Linux: `cp -a ~/.brightside ~/.brightside-before-tau`
-   - Windows (PowerShell): `Copy-Item "$env:USERPROFILE\.brightside" "$env:USERPROFILE\.brightside-before-tau" -Recurse`
-3. **Windows, if the old build started at sign-in:** turn its entry off in
-   Task Manager → Startup apps. Tau only ever changes its own entry
-   ([LAUNCH.md](LAUNCH.md#starting-at-windows-sign-in)), so the old one would
-   keep starting the old build.
-4. **Make sure `~/.tau` does not exist.** If a trial run made one, rename it
-   aside (`mv ~/.tau ~/.tau-trial`). Never merge two data folders.
-5. **Move the folder:**
-   - macOS and Linux: `mv ~/.brightside ~/.tau`
-   - Windows (PowerShell): `Rename-Item "$env:USERPROFILE\.brightside" .tau`
-6. **Open Tau.** It asks for the same passphrase as before; the recovery phrase
-   is unchanged. Before it first opens the moved store it takes a snapshot into
-   `backups/` ([SECURITY.md](SECURITY.md#backups)).
+- **Bring it over** copies the folder to `~/.tau`, points any path into the old
+  folder in `config.json`, `file-roots.json` and `prefs.properties` at the new
+  one, and only then renames the original to `~/.brightside-before-tau`, which
+  is the way back. Tau then asks for the same passphrase as before; the
+  recovery phrase is unchanged. If `~/.tau` holds a setup that was never
+  finished, that is set aside as `~/.tau-before-move`.
+- **Start fresh** goes on to first-run setup with a new identity and leaves the
+  old folder alone. Once that setup is finished, Tau doesn't offer again.
+- **Quit** changes nothing, and Tau asks again next time.
+
+Nothing is touched until you choose, and a copy that can't be made or is
+stopped part way leaves the old folder as it was. Tau checks that the copy is
+complete before using it. It says why when the old build is still running,
+another Tau is already bringing the data over, the disk has too little room for
+the copy, or the old `config.json` keeps the store outside the folder. An empty
+`~/.tau-moving.lock` stays behind; it is what keeps two copies of Tau from
+doing this at once. A launch with `--unlock` has
+nobody to ask, so it only says that the folder is there. Code: `OlderFolder`.
+
+**On Windows, if the old build started at sign-in**, turn its entry off in Task
+Manager → Startup apps. Tau only ever changes its own entry
+([LAUNCH.md](LAUNCH.md#starting-at-windows-sign-in)).
+
+**By hand**, for a store kept elsewhere or when `~/.tau` is already in use: quit
+the old build completely, copy `~/.brightside` to `~/.brightside-before-tau`,
+rename any `~/.tau` aside, never merging two data folders, and rename
+`~/.brightside` to `~/.tau` before opening Tau. Then correct any path in its
+`config.json` that names the old folder.
+
+Either way, before Tau first opens the store it takes a snapshot into
+`backups/` ([SECURITY.md](SECURITY.md#backups)).
 
 After the first open, check:
 

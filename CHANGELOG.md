@@ -43,8 +43,9 @@ identity.
 
 ### Coming from Brightside
 
-Tau used to be called Brightside, and an install from then upgrades in place
-once its folder is moved ([how to move it](docs/CONFIGURATION.md#moving-an-older-install-to-tau)).
+Tau used to be called Brightside. The first time you open it, it offers to
+bring that install's data over, and keeps the original
+([how it works](docs/CONFIGURATION.md#moving-an-older-install-to-tau)).
 Chats, memory, keys, agents, schedules and connected tools carry on, and tools
 that call the old operation names still work.
 
