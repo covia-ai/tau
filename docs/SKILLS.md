@@ -68,7 +68,9 @@ until then, scheduled runs and other channels use the one last applied:
 - **Context:** shared `w/memory`, private `n/memory`, the list of the
   owner's MCP servers by name and address (`v/ops/mcp-servers/list`, read
   again before every turn), and the `tau-context` operation load with the
-  owner's identity, model route and current time.
+  owner's identity, model route and current time. That load also says where to
+  look first: stored data through `covia_inspect`, files through the `files`
+  skill and its roots.
   Pinned memory is budgeted and can be truncated; keep it short.
 
 Mutable memory, including the gods' memory, enters the model as structured
@@ -376,7 +378,7 @@ and no longer, and only a call's first check waits: a second check of the same
 unanswered request refuses at once. The agent's own notes and the shared memory never ask:
 that holds for the workspace's own operations and memory's, on a path with no `.` or `..`
 step, never for a file root, a drive or the vault that holds a folder named `n` or
-`w/memory`.
+`w/memory`. The memory operation called without a path is the shared memory, its default.
 
 **Always allow.** The card also offers *Always allow*, which approves this
 change and has the gate let the agent make the same kind of change in that

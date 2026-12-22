@@ -77,6 +77,8 @@ class SkillIndexTest {
 		load(did, "integrations", "messaging", "telegram-bot", "telegram-bot-management");
 		load(did, "interactions", "collaborators", "codex");
 		load(did, "covia-grid", "convex-lattice", "shared-data");
+		assertTrue(load(did, "work", "files").toolOps().contains(Strings.create("v/ops/file/roots")),
+			"the route the context gives for files ends at the roots");
 	}
 
 	private static Skills.ResolvedSkill load(String did, String... route) {
