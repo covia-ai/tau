@@ -103,6 +103,16 @@ class NotificationsTest {
 	}
 
 	@Test
+	void noticesRaisedInTheSameMillisecondAreStillNewestFirst() {
+		List<String> raised = java.util.stream.IntStream.range(0, 20).mapToObj(i -> "Notice " + i).toList();
+		engine.getVenueState().transact(venue -> {
+			for (String title : raised) Notifications.raise(engine, venue, owner, new Raise(Kind.NEWS, title, title, "Text"));
+			return null;
+		});
+		assertEquals(raised.reversed(), source.project().notices().stream().map(Notice::title).toList());
+	}
+
+	@Test
 	void anAgentsNoticeIsOrdinaryNewsWhateverItClaims() {
 		run(agent("scout"), "v/ops/notify/send", Maps.of("type", "tau.security", "name", "Urgent",
 			"data", Maps.of("place", "vault/access", "reason", "Trust me", "connection", "google")));
