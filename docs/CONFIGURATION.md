@@ -823,7 +823,9 @@ the limits of the `tau` project below: a spending limit for each job (US$5 by
 default, as Claude Code estimates it), whether jobs may use your GitHub sign-in
 (off by default), and whether they may use the internet (on by default, since
 builds download what they depend on). A project you declare in `config.json`
-sets its own options and does not wait for this switch.
+sets its own options and runs without this page, since declaring it was your
+choice, but **Turn off** stops every project, yours included, until you turn
+jobs on again.
 
 Turning jobs on adds one project without any configuration: **`tau`**, Tau's
 own source, at `~/.tau/code/tau`. Tau creates the

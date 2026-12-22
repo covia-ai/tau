@@ -128,10 +128,14 @@ public final class ClaudeCode {
 	/**
 	 * What the owner allows a job Tau hands to Claude Code, chosen in
 	 * Settings → Connections → Claude Code and kept in Tau's own state.
-	 * Careful by default: no job runs until the owner has reviewed what Claude
-	 * Code can use, the owner's GitHub sign-in is withheld, and each job has a
-	 * spending limit. Internet use (web search, package installs) stays on because
-	 * builds need it; the notice says so.
+	 * Careful by default: Tau's own project is not there until the owner has
+	 * reviewed what Claude Code can use, the owner's GitHub sign-in is withheld,
+	 * and each job has a spending limit. Internet use (web search, package
+	 * installs) stays on because builds need it; the notice says so.
+	 *
+	 * <p>The switch covers every project. Until the owner has used it, though, a
+	 * project they declared in {@code config.json} runs, since declaring it was
+	 * their choice; turned off, none does.</p>
 	 *
 	 * @param reviewed  the owner has seen what Claude Code can use and turned jobs on
 	 * @param github    jobs may use the owner's git and GitHub sign-ins (push, open pull requests)
@@ -139,21 +143,57 @@ public final class ClaudeCode {
 	 * @param budgetUsd the most one job may use, as Claude Code estimates it, in US dollars; 0 for no cap
 	 * @param auto      Claude Code's own {@code auto} checks judge what the allow list does not cover; off,
 	 *                  anything not on it is refused ({@code dontAsk})
+	 * @param decided   the owner has used the switch, on or off
 	 */
-	public record Choices(boolean reviewed, boolean github, boolean internet, double budgetUsd, boolean auto) {
+	public record Choices(boolean reviewed, boolean github, boolean internet, double budgetUsd, boolean auto, boolean decided) {
 		/** The default spending limit per job, in US dollars. */
 		public static final double DEFAULT_BUDGET_USD = 5.0;
 		/** Before the owner has chosen anything. */
-		public static final Choices DEFAULTS = new Choices(false, false, true, DEFAULT_BUDGET_USD, false);
+		public static final Choices DEFAULTS = new Choices(false, false, true, DEFAULT_BUDGET_USD, false, false);
 
 		/** The choices with Claude Code's {@code auto} mode off. */
 		public Choices(boolean reviewed, boolean github, boolean internet, double budgetUsd) {
-			this(reviewed, github, internet, budgetUsd, false);
+			this(reviewed, github, internet, budgetUsd, false, true);
+		}
+
+		/** The choices of an owner who has used the switch. */
+		public Choices(boolean reviewed, boolean github, boolean internet, double budgetUsd, boolean auto) {
+			this(reviewed, github, internet, budgetUsd, auto, true);
+		}
+
+		/** These choices with jobs turned on or off by the owner. */
+		public Choices withJobs(boolean on) {
+			return new Choices(on, github, internet, budgetUsd, auto, true);
+		}
+
+		/** These choices with the owner's GitHub sign-in allowed or withheld. */
+		public Choices withGithub(boolean on) {
+			return new Choices(reviewed, on, internet, budgetUsd, auto, decided);
+		}
+
+		/** These choices with internet use allowed or not. */
+		public Choices withInternet(boolean on) {
+			return new Choices(reviewed, github, on, budgetUsd, auto, decided);
+		}
+
+		/** These choices with a spending limit per job, 0 for none. */
+		public Choices withBudgetUsd(double usd) {
+			return new Choices(reviewed, github, internet, usd, auto, decided);
+		}
+
+		/** Whether projects the owner declared in {@code config.json} run. */
+		public boolean declaredRun() {
+			return reviewed || !decided;
+		}
+
+		/** Whether any job can run, given whether {@code config.json} declares projects. */
+		public boolean running(boolean declaresProjects) {
+			return reviewed || (declaresProjects && declaredRun());
 		}
 
 		/** These choices with {@code auto} mode as given. */
 		public Choices withAuto(boolean on) {
-			return new Choices(reviewed, github, internet, budgetUsd, on);
+			return new Choices(reviewed, github, internet, budgetUsd, on, decided);
 		}
 
 		/** The owner's choices as Tau's state holds them, defaults for any never made. */
@@ -168,12 +208,13 @@ public final class ClaudeCode {
 				github != null ? github : DEFAULTS.github(),
 				internet != null ? internet : DEFAULTS.internet(),
 				budget != null ? budget : DEFAULTS.budgetUsd(),
-				auto != null ? auto : DEFAULTS.auto());
+				auto != null ? auto : DEFAULTS.auto(),
+				reviewed != null);
 		}
 
 		/** Keeps these choices in Tau's state. */
 		public void save(TauAdapter app) {
-			app.saveFlag(TauAdapter.CLAUDE_CODE_REVIEWED, reviewed);
+			if (decided) app.saveFlag(TauAdapter.CLAUDE_CODE_REVIEWED, reviewed);
 			app.saveFlag(TauAdapter.CLAUDE_CODE_GITHUB, github);
 			app.saveFlag(TauAdapter.CLAUDE_CODE_INTERNET, internet);
 			app.saveFlag(TauAdapter.CLAUDE_CODE_AUTO, auto);
@@ -238,7 +279,7 @@ public final class ClaudeCode {
 		if (engine.getAdapter(ADAPTER) == null) return;
 		AMap<AString, ACell> current = engine.adapterConfig(ADAPTER);
 		AMap<AString, ACell> base = STARTED_WITH.computeIfAbsent(engine, e -> (current == null) ? Maps.empty() : current);
-		AMap<AString, ACell> owned = owned(withDefaultProject(base, home, choices), userDID);
+		AMap<AString, ACell> owned = owned(withDefaultProject(declared(base, choices), home, choices), userDID);
 		if (owned.equals(current)) return;
 		try {
 			engine.configureAdapter(ADAPTER, owned);
@@ -250,6 +291,19 @@ public final class ClaudeCode {
 		} catch (RuntimeException e) {
 			log.warn("Could not make the Claude Code projects the owner's: {}", e.getMessage());
 		}
+	}
+
+	/** Whether the owner declared any project of their own in {@code config.json}. */
+	public static boolean declaresProjects(Engine engine) {
+		AMap<AString, ACell> base = STARTED_WITH.get(engine);
+		AMap<AString, ACell> projects = (base == null) ? null : RT.castMap(base.get(PROJECTS));
+		return projects != null && !projects.isEmpty();
+	}
+
+	/** The adapter configuration with the projects it declares, or with none once the owner has turned jobs off. */
+	static AMap<AString, ACell> declared(AMap<AString, ACell> config, Choices choices) {
+		if (config == null || choices.declaredRun() || !config.containsKey(PROJECTS)) return config;
+		return config.assoc(PROJECTS, Maps.empty());
 	}
 
 	/**

@@ -811,6 +811,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public boolean claudeCodeDeclaresProjects() {
+				return app.claudeCodeDeclaresProjects();
+			}
+
+			@Override
 			public void saveClaudeCodeChoices(tau.ClaudeCode.Choices choices) {
 				app.saveClaudeCodeChoices(choices);
 			}

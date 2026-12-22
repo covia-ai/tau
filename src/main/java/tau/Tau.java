@@ -1654,6 +1654,12 @@ public final class Tau {
 		return v != null && v.engine().getAdapter(ClaudeCode.ADAPTER) != null;
 	}
 
+	/** Whether config.json declares Claude Code projects of the owner's own. */
+	public boolean claudeCodeDeclaresProjects() {
+		EmbeddedVenue v = venue;
+		return v != null && ClaudeCode.declaresProjects(v.engine());
+	}
+
 	/** What the owner allows jobs handed to Claude Code. */
 	public ClaudeCode.Choices claudeCodeChoices() {
 		EmbeddedVenue v = venue;
