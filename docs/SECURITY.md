@@ -511,6 +511,12 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   in a trusted desktop session and clear the clipboard after.
 - The seed and derived keys necessarily exist in the running JVM; a debugger,
   a malicious same-user process or a compromised JVM can read them.
+- Undo in a text input cannot bring back a secret (`Undo`). Password fields,
+  the recovery phrase and the words asked back from it, and a pasted MCP
+  configuration keep no undo history, and neither does read-only text, where
+  keys and the seed are shown. Text the app takes out of the message box, such
+  as a key moved into a secret, is forgotten with it, and *Lock* forgets what
+  every input in the window held.
 - *Lock* clears the user's UI and session state but leaves the
   venue running: a session lock, not key erasure. Named tokens made for outside
   tools keep working while Tau is locked; revoke one in *Settings → Access* to
