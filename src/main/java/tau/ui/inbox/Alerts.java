@@ -1,0 +1,185 @@
+package tau.ui.inbox;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.LongSupplier;
+
+import tau.Inbox;
+import tau.Notifications;
+import tau.Notifications.Kind;
+
+/**
+ * How the owner is told that something has reached their Inbox
+ * (docs/NOTIFICATIONS.md, "Telling the owner"): what is said, whether it is
+ * said at once, held for a minute with more from the same source, or not at
+ * all. Decided from what happened, never from anything the sender says about
+ * it. An alert carries the item's title alone, a private agent's its name
+ * alone, and while Tau is locked nothing of what it is about. Runs on the
+ * event thread; the app shows what comes out ({@link Delivery}).
+ */
+public final class Alerts implements InboxBinding.Arrivals {
+
+	/** Where the owner is when something arrives. */
+	public enum Where {
+		/** Looking at the Inbox: the item itself is in front of them. */
+		INBOX,
+		/** Elsewhere in Tau's window. */
+		IN_APP,
+		/** In another app, or with Tau's window hidden. */
+		AWAY,
+		/** Tau is locked. */
+		LOCKED
+	}
+
+	/** One alert: who or what it is from, what it says, and the item it opens ({@code owner/id}), or null for the Inbox itself. */
+	public record Alert(String title, String text, String item, Kind kind) {
+	}
+
+	/** The app's side: where the owner is, how agents are named, and showing an alert there. */
+	public interface Delivery {
+		Where where();
+
+		/** The name of the agent with this id, as the sidebar shows it. */
+		String name(String agent);
+
+		/** Whether an agent is private, so that no title of its leaves the window. */
+		boolean isPrivate(String agent);
+
+		/** In the window for {@link Where#IN_APP}, on the desktop otherwise. */
+		void show(Alert alert, Where where);
+	}
+
+	/** Alerts from one source come at most this often; what arrives in between is told together. */
+	static final long GROUP_MILLIS = 60_000;
+	private static final long HOUR = 3_600_000L, DAY = 24 * HOUR;
+
+	private final Delivery delivery;
+	private final LongSupplier clock;
+	private final boolean greets;
+	private final Map<String, Group> groups = new HashMap<>();
+	/** Requests whose one reminder has been given, or has passed. */
+	private final Set<String> reminded = new HashSet<>();
+
+	/** What one source has been told of lately: when, and what waits to be told. */
+	private static final class Group {
+		long last;
+		Alert held;
+		int count;
+	}
+
+	/** {@code greets}: whether what already waits is summed up in one alert, as when the owner unlocks. */
+	public Alerts(Delivery delivery, LongSupplier clock, boolean greets) {
+		this.delivery = delivery;
+		this.clock = clock;
+		this.greets = greets;
+	}
+
+	/** A request whose reminder is already due is part of the summary, so it isn't reminded of as well. */
+	@Override
+	public void begin(List<Inbox.Request> requests, Notifications.Snapshot told) {
+		long now = clock.getAsLong();
+		for (Inbox.Request r : requests) if (due(r, now)) reminded.add(InboxBinding.key(r));
+		String waiting = greets ? summary(requests, told) : null;
+		if (waiting != null) show(new Alert(tau.Tau.APP_NAME, waiting, null, null));
+	}
+
+	@Override
+	public void request(Inbox.Request request) {
+		String who = who(request);
+		boolean hidden = request.agent() != null && delivery.isPrivate(request.agent());
+		tell(request.owner() + "/" + request.agent(), new Alert(who + " needs your answer", hidden ? "" : request.title(),
+			InboxBinding.key(request), null));
+	}
+
+	@Override
+	public void notice(Notifications.Notice notice) {
+		if (notice.kind() == Kind.QUIET) return;
+		String agent = notice.agent();
+		boolean hidden = agent != null && delivery.isPrivate(agent);
+		Alert alert = new Alert(notice.kind() == Kind.SECURITY ? "Security notice"
+			: agent != null ? delivery.name(agent) + " has news for you" : tau.Tau.APP_NAME, hidden ? "" : notice.title(),
+			InboxBinding.key(notice), notice.kind());
+		if (notice.kind() == Kind.SECURITY) show(alert); // never held back
+		else tell(notice.owner() + "/" + agent, alert);
+	}
+
+	/** The first from a source at once; more within the minute are held and told together. */
+	private void tell(String source, Alert alert) {
+		long now = clock.getAsLong();
+		Group g = groups.get(source);
+		if (g == null) {
+			groups.put(source, g = new Group());
+			g.last = now;
+			show(alert);
+		} else {
+			g.held = alert;
+			g.count++;
+		}
+	}
+
+	private void show(Alert alert) {
+		Where where = delivery.where();
+		if (where == Where.INBOX) return;
+		if (where == Where.LOCKED) alert = new Alert(tau.Tau.APP_NAME, locked(alert.kind()), null, alert.kind());
+		delivery.show(alert, where);
+	}
+
+	/** All that is said while Tau is locked: anyone may be looking at the screen. */
+	private static String locked(Kind kind) {
+		if (kind == null) return tau.Tau.APP_NAME + " has a question for you";
+		return kind == Kind.SECURITY ? tau.Tau.APP_NAME + " has a security action to show you" : tau.Tau.APP_NAME + " has news for you";
+	}
+
+	/** Tells what was held once its minute is up, and reminds of requests about to lapse. */
+	@Override
+	public void tick(List<Inbox.Request> requests) {
+		long now = clock.getAsLong();
+		groups.values().removeIf(g -> {
+			if (now - g.last < GROUP_MILLIS) return false;
+			if (g.held == null) return true;
+			show(g.count == 1 ? g.held : new Alert(g.held.title(), g.count + " more in your Inbox", null, g.held.kind()));
+			g.last = now;
+			g.held = null;
+			g.count = 0;
+			return false;
+		});
+		for (Inbox.Request r : requests) {
+			if (due(r, now) && reminded.add(InboxBinding.key(r))) {
+				boolean hidden = r.agent() != null && delivery.isPrivate(r.agent());
+				show(new Alert(who(r) + " still needs your answer: " + RequestForm.expiry(r.expires(), now),
+					hidden ? "" : r.title(), InboxBinding.key(r), null));
+			}
+		}
+	}
+
+	/**
+	 * Whether an open request's one reminder is due: a day before it lapses, or
+	 * two hours for one given less than two days. One given less than a day has
+	 * none.
+	 */
+	static boolean due(Inbox.Request r, long now) {
+		if (!r.open() || r.expires() <= now) return false;
+		long given = r.expires() - r.created();
+		return given >= DAY && r.expires() - now <= (given >= 2 * DAY ? DAY : 2 * HOUR);
+	}
+
+	/** "2 waiting for you, 1 expired, 3 notices": what the Inbox holds that the owner has not dealt with, or null for nothing. */
+	static String summary(List<Inbox.Request> requests, Notifications.Snapshot told) {
+		List<String> parts = new java.util.ArrayList<>();
+		int waiting = Inbox.pending(requests), expired = told.expired().size(), notices = told.unread(null);
+		if (waiting > 0) parts.add(waiting + " waiting for you");
+		if (expired > 0) parts.add(expired + " expired");
+		if (notices > 0) parts.add(notices + (notices == 1 ? " notice" : " notices"));
+		return parts.isEmpty() ? null : String.join(", ", parts);
+	}
+
+	/** Who asks, as the request's card names them. */
+	private String who(Inbox.Request request) {
+		if (request.agent() != null) return delivery.name(request.agent());
+		tau.ui.orbit.Orbit.Node asker = tau.ui.orbit.Orbit.asker(request, request.owner());
+		return (asker != null) ? asker.name() : tau.Tau.APP_NAME;
+	}
+}

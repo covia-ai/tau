@@ -329,13 +329,14 @@ class PrivilegesTest {
 		assertNull(store().lookup(key), "its key stops working");
 		assertEquals(CVMBool.TRUE, RT.getIn(done, "notice"));
 		assertNotNull(RT.getIn(done, "report"), "and Odin hears of it, as of every change of Thor's");
-		Inbox.Request threat = notice(owner);
-		assertTrue(threat.description().contains("leaked") && threat.description().contains(REASON), threat.description());
-		assertTrue(OwnAsks.leftovers(engine()).stream().noneMatch(o -> o.id().toHexString().equals(threat.id())),
-			"nothing waits on it, so a restart leaves it");
+		Notifications.Notice threat = notice(owner);
+		assertTrue(threat.text().contains("leaked"), threat.text());
+		assertEquals(REASON, threat.reason(), "quoted apart from what Tau says was done");
+		assertEquals(Notifications.Kind.SECURITY, threat.kind());
+		assertEquals(0, open(owner).size(), "nothing waits on it");
 
 		through(Thor.GOD, owner, TokenOperations.OP_REVOKE, revoke("old", TokenOperations.OWNER_ASKED));
-		assertNotEquals(threat.title(), notice(owner).title(), "one the owner asked for claims no threat");
+		assertEquals(Notifications.Kind.NEWS, notice(owner).kind(), "one the owner asked for is no alarm");
 		assertEquals(List.of(), names(owner));
 	}
 
@@ -352,7 +353,7 @@ class PrivilegesTest {
 		assertNull(RT.getIn(through(Thor.GOD, owner, TokenOperations.OP_REVOKE, one), "notice"));
 		run(RequestContext.of(owner), TokenOperations.OP_REVOKE, Maps.of("name", "two"));
 		assertEquals(List.of(), names(owner));
-		assertEquals(0, open(owner).size());
+		assertEquals(List.of(), unread(owner));
 	}
 
 	@Test
@@ -365,7 +366,7 @@ class PrivilegesTest {
 			Vectors.of(cap("x/tau/token", "tau/token/revoke")))).bearer();
 		run(withToken(key), TokenOperations.OP_REVOKE, revoke("spare", TokenOperations.OWNER_ASKED));
 		assertEquals(List.of("cleaner"), names(owner));
-		assertTrue(notice(owner).description().contains("cleaner"));
+		assertTrue(notice(owner).text().contains("cleaner"));
 	}
 
 	// ------------------------------------------------------------------
@@ -389,17 +390,17 @@ class PrivilegesTest {
 		run(wide, Privileges.OP_SET, open);
 		assertEquals(Who.AGENTS, app().who(owner, Privilege.CREATE_TOKENS));
 		assertEquals(Who.OWNER_APPROVES, app().who(owner("privileges-set-other"), Privilege.CREATE_TOKENS), "another person's stay theirs");
-		assertEquals(0, open(owner).size(), "nor is there a notice of what they approved");
+		assertEquals(List.of(), unread(owner), "nor is there a notice of what they approved");
 
 		app().saveWho(owner, Privilege.PERMISSIONS, Who.GODS);
 		through(Odin.GOD, owner, Privileges.OP_SET, Privileges.setting(Privilege.APPROVALS, Who.GODS));
 		assertEquals(Who.GODS, app().who(owner, Privilege.APPROVALS));
-		String told = notice(owner).description();
+		String told = notice(owner).text();
 		assertTrue(told.contains("Odin") && told.contains(PrivilegeWords.choice(Privilege.APPROVALS, Who.GODS)), told);
 
 		RequestContext full = withToken(new Tokens(engine(), owner).create("full", TokenPreset.UNRESTRICTED.scope("")).bearer());
 		run(full, Privileges.OP_SET, Privileges.setting(Privilege.APPROVALS, Who.AGENTS));
-		assertTrue(notice(owner).description().contains("full"), "and of what their own token changed");
+		assertTrue(notice(owner).text().contains("full"), "and of what their own token changed");
 	}
 
 	@Test
@@ -488,13 +489,19 @@ class PrivilegesTest {
 		assertEquals(0, open(owner).size());
 	}
 
-	/** The one open notice, which it then marks as seen. */
-	private static Inbox.Request notice(AString owner) throws Exception {
-		List<Inbox.Request> open = open(owner);
-		assertEquals(1, open.size());
-		Inbox.answer(shared.venue().clientAs(owner.toString()), open.get(0).id(),
-			new Inbox.Answer(Map.of(WebGateway.ASK, WebGateway.SEEN), Map.of(), List.of(), null));
-		return open.get(0);
+	/** The one unread notice, which it then marks as read. */
+	private static Notifications.Notice notice(AString owner) throws Exception {
+		List<Notifications.Notice> unread = unread(owner);
+		assertEquals(1, unread.size());
+		Notifications.markRead(engine(), List.of(new Notifications.Told(unread.get(0).id(), owner.toString())))
+			.get(10, TimeUnit.SECONDS);
+		assertEquals(List.of(), unread(owner));
+		return unread.get(0);
+	}
+
+	private static List<Notifications.Notice> unread(AString owner) {
+		return new Notifications.Source(engine(), owner.toString(), owner.toString()).project().notices().stream()
+			.filter(Notifications.Notice::unread).toList();
 	}
 
 	private static List<String> names(AString owner) {

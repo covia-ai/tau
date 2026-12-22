@@ -199,14 +199,15 @@ final class TokenOperations {
 		String description = (threat
 				? who + " took a security action on your behalf, because of a credible threat, and revoked your access token " + name + "."
 				: who + " revoked your access token " + name + ", saying you asked for it.")
-			+ "\n\nReason: " + sentence(reason)
 			+ "\n\nIts key no longer works, and work it had started has stopped."
 			+ (envoys ? " It was the envoy " + name + "'s, so the remote agent can no longer reach that envoy, which is still here." : "")
 			+ "\n\nWhat you can do: if something you use has stopped working, " + (envoys ? "ask your assistant to give the envoy a new token."
 				: "make it a new token in Settings, under Access.")
 			+ (threat ? " If you think there was no threat, tell your assistant, who can let " + who + " know."
 				: " If you didn't ask for this, tell your assistant, and look at who can revoke tokens in Settings, under Access.");
-		return OwnAsks.tell(engine, owner, title, description);
+		return Notifications.told(engine, owner, new Notifications.Raise(
+			threat ? Notifications.Kind.SECURITY : Notifications.Kind.NEWS, null, title, description)
+			.with(Notifications.REASON, reason).with(Notifications.PLACE, Privileges.ACCESS).with(Notifications.ACTION, "Open Access"));
 	}
 
 	private static AccessToken existing(Tokens tokens, String name) {

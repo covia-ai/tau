@@ -23,6 +23,7 @@ import javax.swing.text.JTextComponent;
 
 import tau.Tau;
 import tau.Inbox;
+import tau.Notifications;
 import tau.ui.MainWindow;
 import tau.ui.onboarding.OnboardingWizard;
 
@@ -1081,9 +1082,25 @@ public final class ScreenShots {
 					now - i * 60_000L, now + 28 * 60_000L, null, null));
 			}
 			onEdt(() -> {
-				window.setInbox(requests);
+				window.setInbox(requests, new Notifications.Snapshot(sampleNotices(now), java.util.Set.of(), List.of()));
 				return null;
 			});
+		}
+
+		/** One notice of each kind, new, and one already read. */
+		private static List<Notifications.Notice> sampleNotices(long now) {
+			String owner = "did:key:z6MkSample";
+			return List.of(
+				new Notifications.Notice("n1", owner, null, Notifications.Kind.SECURITY, "Thor revoked the access token “Laptop”",
+					"Tools using this token can't reach Tau any more. To let one back in, make a new token.",
+					"It was used from a tool you don't have connected.", "vault/access", "Make a new token…", null,
+					now - 60_000L, false),
+				new Notifications.Notice("n2", owner, null, Notifications.Kind.FIX, "Sign in to Google again",
+					"Tau can't reach your calendar until you do.", null, null, "Sign in…", "google", now - 120_000L, false),
+				new Notifications.Notice("n3", owner, "scout", Notifications.Kind.NEWS, "The release notes are ready",
+					"They cover the nine changes since the last release.", null, null, null, null, now - 180_000L, false),
+				new Notifications.Notice("n4", owner, "scout", Notifications.Kind.NEWS, "Two files could not be synced",
+					null, null, null, null, null, now - 86_400_000L, true));
 		}
 
 		interface Call {

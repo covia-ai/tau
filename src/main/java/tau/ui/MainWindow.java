@@ -1060,7 +1060,7 @@ public final class MainWindow extends JFrame {
 		mainDeck = new JPanel(mainCards);
 		mainDeck.add(split, MAIN_CHAT);
 		mainDeck.add(settingsScreen, MAIN_SETTINGS);
-		inboxScreen = new tau.ui.inbox.InboxScreen(new tau.ui.inbox.RequestForm.Listener() {
+		inboxScreen = new tau.ui.inbox.InboxScreen(new tau.ui.inbox.InboxScreen.Listener() {
 			@Override
 			public void onAnswer(tau.Inbox.Request request, tau.Inbox.Answer answer) {
 				app.answerRequest(request, answer);
@@ -1069,6 +1069,17 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void onReject(tau.Inbox.Request request, String reason) {
 				app.rejectRequest(request, reason);
+			}
+
+			@Override
+			public void onOpen(tau.Notifications.Notice notice) {
+				if (notice.connection() != null) openMcpSignIn(notice.connection());
+				else nav.go(NavPoint.of(notice.place().split("/")));
+			}
+
+			@Override
+			public void onRead(List<tau.Notifications.Told> read) {
+				app.markRead(read);
 			}
 		});
 		mainDeck.add(inboxScreen, MAIN_INBOX);
@@ -1193,6 +1204,7 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void windowActivated(WindowEvent e) {
 				presentNotices();
+				inboxScreen.viewed();
 			}
 		});
 
@@ -1753,11 +1765,12 @@ public final class MainWindow extends JFrame {
 		return isShowing() && CARD_CHAT.equals(currentCard) && activeTab == NavBar.Tab.SKILLS;
 	}
 
-	/** Replace the Inbox's requests (open first) and badge the tab with the number waiting. */
-	public void setInbox(List<tau.Inbox.Request> requests) {
+	/** Replace what the Inbox holds, badge it with the number of requests waiting, and mark it while anything else is new. */
+	public void setInbox(List<tau.Inbox.Request> requests, tau.Notifications.Snapshot told) {
 		lastRequests = List.copyOf(requests);
 		showWithYou();
-		inboxScreen.setRequests(requests);
+		inboxScreen.setInbox(requests, told);
+		setNews(tau.ui.shell.News.of(told));
 		int waiting = tau.Inbox.pending(requests);
 		navBar.setBadge(NavBar.Tab.INBOX, waiting);
 		inboxPanel.setRequests(requests);
@@ -1783,7 +1796,13 @@ public final class MainWindow extends JFrame {
 		showWithYou();
 		inboxScreen.clear();
 		navBar.setBadge(NavBar.Tab.INBOX, 0);
+		setNews(tau.ui.shell.News.NONE);
 		setWaiting(0);
+	}
+
+	private void setNews(tau.ui.shell.News news) {
+		navBar.setInboxNews(news);
+		if (rail != null) rail.setInboxNews(news);
 	}
 
 	/** A line under the open request: the result of the last answer or rejection. */
@@ -1794,6 +1813,37 @@ public final class MainWindow extends JFrame {
 	/** Switch to the Inbox tab. */
 	public void showInbox() {
 		go(Destination.INBOX);
+	}
+
+	/** Opens the Inbox on the request or notice with this key ({@code InboxBinding.key}), or on the Inbox alone for null. */
+	public void showInbox(String item) {
+		showInbox();
+		if (item != null) inboxScreen.focus(item);
+	}
+
+	/** Where the owner is as something arrives, which decides how they are told. Event thread. */
+	public tau.ui.inbox.Alerts.Where whereabouts() {
+		if (!isActive()) return tau.ui.inbox.Alerts.Where.AWAY;
+		return inboxScreen.isShowing() ? tau.ui.inbox.Alerts.Where.INBOX : tau.ui.inbox.Alerts.Where.IN_APP;
+	}
+
+	/** The taskbar button or Dock icon asks for the owner, where the computer can show no notification. */
+	public void askForAttention(boolean urgent) {
+		try {
+			if (!java.awt.Taskbar.isTaskbarSupported()) return;
+			java.awt.Taskbar taskbar = java.awt.Taskbar.getTaskbar();
+			if (taskbar.isSupported(java.awt.Taskbar.Feature.USER_ATTENTION_WINDOW)) taskbar.requestWindowUserAttention(this);
+			else if (taskbar.isSupported(java.awt.Taskbar.Feature.USER_ATTENTION)) taskbar.requestUserAttention(true, urgent);
+		} catch (RuntimeException e) {
+			// asking for attention is decoration, as the balloon is
+		}
+	}
+
+	/** A short message beside the Inbox, which goes by itself; a click on it opens the Inbox on {@code item}. */
+	public void showAlert(String text, boolean urgent, String item) {
+		JComponent near = (rail != null && rail.isShowing()) ? rail.item(Destination.INBOX) : navBar;
+		tau.ui.components.Toast.tell(near, text, urgent ? "circle-alert" : "inbox",
+			urgent ? tau.ui.components.Tone.ERROR : tau.ui.components.Tone.ACCENT, () -> showInbox(item));
 	}
 
 	/** Show the name screen so the person can change how they're addressed. */

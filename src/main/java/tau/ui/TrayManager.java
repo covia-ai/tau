@@ -29,6 +29,9 @@ public final class TrayManager {
 
 	private static final Logger log = LoggerFactory.getLogger(TrayManager.class);
 
+	/** How long after a balloon a click is taken to be on it. */
+	private static final long BALLOON_MILLIS = 60_000;
+
 	/** Windows caps tray tooltips at 127 chars. */
 	private static final int TOOLTIP_MAX = 127;
 
@@ -36,6 +39,9 @@ public final class TrayManager {
 	private final int px;
 	private boolean hiddenNoticeShown;
 	private boolean pending;
+	/** What the last balloon opens, and until when a click on it counts as one on that balloon. */
+	private Runnable opens;
+	private long opensUntil;
 
 	private TrayManager(TrayIcon icon, int px) {
 		this.icon = icon;
@@ -68,7 +74,11 @@ public final class TrayManager {
 			TrayIcon icon = new TrayIcon(image(px, false), Tau.APP_NAME, menu);
 			// The tray ACTION (double-click on Windows, Enter when focused) and a
 			// plain left click both mean "get me back to the window".
-			icon.addActionListener(e -> app.showWindow());
+			// AWT reports a click on a balloon as the same action, so just after one it opens what it told of.
+			TrayManager manager = new TrayManager(icon, px);
+			icon.addActionListener(e -> {
+				if (!manager.open()) app.showWindow();
+			});
 			icon.addMouseListener(new MouseAdapter() {
 				@Override
 				public void mouseClicked(MouseEvent e) {
@@ -77,7 +87,7 @@ public final class TrayManager {
 			});
 			tray.add(icon);
 			log.info("Tray icon installed");
-			return new TrayManager(icon, px);
+			return manager;
 		} catch (Throwable t) {
 			// AWT can fail in exotic ways (missing native libs, odd DEs) — never fatal.
 			log.warn("System tray unavailable: {}", t.toString());
@@ -125,6 +135,22 @@ public final class TrayManager {
 		} catch (Exception e) {
 			// balloons are decoration
 		}
+	}
+
+	/** As {@link #notify(String, String)}, with {@code open} run when the owner clicks it. */
+	public void notify(String title, String text, Runnable open) {
+		opens = open;
+		opensUntil = System.currentTimeMillis() + BALLOON_MILLIS;
+		notify(title, text);
+	}
+
+	/** Opens what the last balloon told of, once, if that was a moment ago. */
+	private boolean open() {
+		Runnable run = opens;
+		opens = null;
+		if (run == null || System.currentTimeMillis() > opensUntil) return false;
+		run.run();
+		return true;
 	}
 
 	/** A balloon from the tray icon — decoration, never fatal. */

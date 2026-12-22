@@ -58,6 +58,8 @@ public final class PrivateAgent {
 		AgentPermissions.cap("v/ops/memory-recall", "invoke"),
 		AgentPermissions.cap("v/ops/file/", "invoke"),
 		AgentPermissions.cap("v/ops/hitl/", "invoke"),
+		AgentPermissions.cap("v/ops/notify/send", "invoke"),
+		AgentPermissions.cap("v/ops/notify/withdraw", "invoke"),
 		AgentPermissions.cap("v/ops/tau/context", "invoke"),
 		AgentPermissions.cap("v/ops/tau/confirm-change", "invoke"),
 		AgentPermissions.cap("w/", "crud/read"),
@@ -220,6 +222,8 @@ public final class PrivateAgent {
 			case "v/ops/memory-recall" -> "Run memory recall";
 			case "v/ops/file/" -> "Run file operations (each still checks what it touches)";
 			case "v/ops/hitl/" -> "Run questions for you in the Inbox";
+			case "v/ops/notify/send" -> "Leave notices for you in the Inbox";
+			case "v/ops/notify/withdraw" -> "Take back a notice it left you";
 			case "v/ops/tau/context" -> "Run " + tau.Tau.APP_NAME + "'s context load";
 			case "v/ops/tau/confirm-change" -> "Run the approval check for overwrites and deletes";
 			default -> "Run " + with;

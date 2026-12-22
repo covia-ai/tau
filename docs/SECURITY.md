@@ -400,7 +400,7 @@ It reads public web pages and searches through Tau, holding no key for either
 [CONNECTIONS.md](CONNECTIONS.md#web-search)): once a chat
 has used the owner's private data, Tau asks before it opens a new site, a
 long or encoded address, or sends a search, and a run with nobody there is
-refused with an Inbox note ([SKILLS.md](SKILLS.md#reading-the-web)). The
+refused with an Inbox notice ([SKILLS.md](SKILLS.md#reading-the-web)). The
 trusted sites that never ask are changed only by the owner, on the Web
 reading tab, each change a recorded job no agent can make
 ([CONNECTIONS.md](CONNECTIONS.md#web-reading)). A site the chat may open

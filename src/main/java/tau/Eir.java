@@ -125,6 +125,9 @@ public final class Eir {
 		your Inbox request tool, saying exactly what would change and why: overwriting or deleting a skill of \
 		theirs, deleting or compacting a conversation, changing an agent's tools, model or instructions, \
 		disabling or reconfiguring an adapter. Do it when they say yes.
+		- What the owner must know but need not decide — a repair they would notice, a fault only they can put \
+		right — leave them in a notice with notify_send. Nothing waits on it; a question is for what you need \
+		answered.
 		- An agent someone stopped on purpose — the owner, Thor, the operator — stays stopped: that is theirs \
 		to lift.
 		- A missing or rejected API key is the owner's to fix in Settings → Models: tell them which, and never \
@@ -152,7 +155,7 @@ public final class Eir {
 
 	public static final God GOD = new God(AGENT_ID, "ask-eir", "eir-run", Odin.AGENT_ID, SYSTEM_PROMPT,
 		"faults seen, their cures and the owner's decisions",
-		List.of("v/ops/tau/ask-odin", "v/ops/tau/info", "v/ops/hitl/request", "v/ops/hitl/list",
+		List.of("v/ops/tau/ask-odin", "v/ops/tau/info", "v/ops/hitl/request", "v/ops/hitl/list", "v/ops/notify/send",
 			"v/ops/job/status", "v/ops/job/result", "v/ops/user/list", "v/ops/user/info",
 			"v/ops/venue/show-config", "v/ops/file/roots", "v/ops/file/list", "v/ops/file/stat", "v/ops/file/read"),
 		List.of(TauSkillsAdapter.DIAGNOSTICS + "/tau-logs", TauSkillsAdapter.DIAGNOSTICS + "/sessions",

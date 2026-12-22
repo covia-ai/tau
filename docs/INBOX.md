@@ -1,20 +1,22 @@
 # Inbox
 
-How Tau shows the decisions waiting for the owner, tells them when a new
-one arrives and carries their answer back. Why a decision belongs to the owner
-is in [DESIGN.md](DESIGN.md); how the gods ask is in
-[GODS.md](GODS.md#asking-the-owner). A design that adds notices needing no
-answer is in [NOTIFICATIONS.md](NOTIFICATIONS.md).
+How Tau shows the owner what is waiting for their decision and what they
+should know, tells them when something arrives, and carries their answers back.
+Why a decision belongs to the owner is in [DESIGN.md](DESIGN.md); how the gods
+ask is in [GODS.md](GODS.md#asking-the-owner); when to ask and when only to
+tell is in [NOTIFICATIONS.md](NOTIFICATIONS.md).
 
+- **Two kinds of card.** A request waits for an answer. A notice tells the owner
+  something, and nothing waits on it.
 - **One composed source.** The Inbox shows the acting principal's own inbox
   and the venue's, where the gods ask, merged into one list.
 - **Observed whatever is on screen.** The inbox is observed for as long as a
-  principal is bound, so a request that arrives while the window is minimised
-  or in the tray still notifies.
-- **One projection feeds everything.** The cards, the Inbox badge, the mark on
-  the tray icon and the notifications all come from the same snapshot.
-- **Only what is new notifies.** Requests already waiting when the inbox is
-  bound are a quiet starting point; each open request notifies once.
+  principal is bound, so what arrives while the window is minimised, in the tray
+  or locked is still told.
+- **One projection feeds everything.** The cards, the badge and dot, the mark on
+  the tray icon and the alerts all come from the same snapshot.
+- **Only requests count as waiting.** The badge, the tray mark and an agent's
+  *Waiting on you* are for them alone; a notice shows as a dot.
 - **An answer needs a request that is still open.** It goes through the venue's
   HITL operation as the request's owner.
 - **No dead buttons after a restart.** Tau's own asks either take up their
@@ -29,7 +31,31 @@ id in two inboxes stays two requests. Reading an account that does not exist
 yet reads as absent and creates nothing, and a deleted account clears only its
 own part of the list.
 
-### The plan's daily note
+## Where notices come from
+
+Notices are Covia notifications (`Notifications`). An agent leaves its owner one
+with `v/ops/notify/send`, and may replace or take back its own. Tau's own say
+what they are, which decides how loudly the owner is told and how the notice
+ends:
+
+| Kind | Raised for | Ends |
+|---|---|---|
+| Security | an access token revoked because of a threat, an envoy cut off, a change to who may do privileged things, a warning from Thor | when the owner presses *Seen* |
+| Needs fixing | a connection that has to be signed in to again | when it is put right |
+| News | scheduled work the plan stopped, a token revoked because the owner asked, and whatever an agent sends | when it is read |
+| Quiet | a page or a search refused in a run with nobody there | when it is read; it is never announced |
+
+A security notice comes from the operation that acted, so it never rests on an
+agent remembering to send one. An agent's reason is quoted apart from what Tau
+says was done. Thor alone may leave one in his own words, with
+`v/ops/tau/warn-owner`; every other agent's notice is ordinary news under its
+own name, and only Tau's own notices lead anywhere when pressed.
+
+News of the same matter takes the last one's place: one notice a site for each
+agent, one a connection, and one for the plan. Covia limits how many unread
+notices an agent may leave.
+
+### The plan's daily notice
 
 With the paid plan on, work that runs without the owner (a scheduled task,
 or an agent working on its own) may be refused by the plan with nobody
@@ -37,28 +63,44 @@ there to see the chat's card. `PlanNotices` follows every job's change
 (`JobManager`'s update listener); on the first failed job of a UTC day that
 is the owner's or one of their agents' (`<owner>:g:<id>`) and carries a
 plan refusal that lasts (a limit, a model not included, a plan paused,
-stopped or ended, or a missing or refused key; a busy service, a fault or
-a failure of Covia's own account passes and keeps the day's note), it raises one note in the owner's Inbox, titled "Scheduled
-tasks stopped", in the chat card's words with **Got it**, and one
-notification. A refusal the chat showed as a card within half a minute
-leaves no note, and the venue's own helpers never do. The day is held in
-memory, so a restart may note the same day again; the note expires after a
-day ([CONFIGURATION.md](CONFIGURATION.md#plan)).
+stopped or ended, or a sign-in the service keeps refusing; a busy service, a
+fault or a failure of Covia's own account passes and keeps the day's notice), it
+leaves one notice, titled "Scheduled tasks stopped", in the chat card's words. A
+refusal the chat showed as a card within half a minute leaves none, and the
+venue's own helpers never do. The day is held in memory, and the same day's
+notice raised again after a restart is the same notice
+([CONFIGURATION.md](CONFIGURATION.md#plan)).
 
 ## Observing
 
-`ui/inbox/InboxBinding` observes the source through the
+`ui/inbox/InboxBinding` observes both sources through the
 [Watcher](WATCHER.md#observing) from the moment a principal is bound, and is
-closed on lock, on a switch of principal, on restart and on exit. Each change
-is projected once, on the event thread, into the requests the screen, the badge,
-the tray and the notifications use. A read that fails keeps the last snapshot
-and goes to the log.
+closed on a switch of principal, on restart and on exit. While Tau is locked a
+binding with no screen keeps the alerts going. Each change is projected once, on
+the event thread, into the requests and notices that the screen, the badge, the
+tray and the alerts use. A read that fails keeps the last snapshot and goes to
+the log.
 
 ## Showing
 
-The screen keeps unchanged cards and drafts by request owner and ID; switching
-principal discards drafts. The badge and tray mark reflect open requests, and
-only newly arrived requests trigger notifications. Lock clears the tray mark.
+From the top, the screen has:
+
+1. **Security**: security notices the owner hasn't marked as seen.
+2. **Waiting on you**: open requests, the soonest to expire first.
+3. **Notices**, newest first, the unread ones marked *New*. Opening the Inbox
+   reads them, and they stay in place until the owner leaves the screen.
+4. **Earlier**: notices already read, and requests that have ended. A request
+   that expired unanswered counts as unread until it has been on view.
+
+*Mark all as seen* takes every security notice at once. A notice opens the place
+in Tau it is about ([NAVIGATION.md](NAVIGATION.md)), or starts its connection's
+sign-in. News is cleared 30 days after it was read; security notices stay as the
+record of what was done.
+
+The screen keeps unchanged cards and drafts by owner and ID; switching
+principal discards drafts. The amber badge and the tray mark reflect open
+requests. With none, the Inbox shows a plain dot for unread notices, and a red
+one for a security notice not yet seen. Lock clears the tray mark.
 An agent of the owner's with an open request reads *Waiting on you* in the
 sidebar, on the Agents map, and in the Agents table's State column, which
 goes back to its run state once the request is answered.
@@ -68,7 +110,7 @@ expires in 28 min"); with no requests it reads *Nothing is waiting for
 you*. Beside a chat, the Inbox panel reads *Inbox · 2 waiting* and each
 request there offers *Answer in Inbox*.
 
-A card's header is the request's title, who asked and when, and while it is
+A request's header is its title, who asked and when, and while it is
 open how long it has left ("Asked by Odin · 27 Aug 2026, 14:02 · expires in
 2 h"), with an amber *Waiting on you* badge; afterwards it shows the outcome:
 *Answered*, *Rejected*, *Expired* or *Withdrawn*. An open card also shows a
@@ -81,19 +123,33 @@ operation are kept under a folded *Details* line. *Approve* is the primary,
 optional reason. An answered card keeps its answer line ("Allow it? →
 Approved") and any comment, and drops the choices it offered.
 
-The cards the owner meets:
+The requests the owner meets:
 
 | Card | Raised by | Choices |
 |---|---|---|
 | A question from an agent or a god | its `v/ops/hitl/request` | each ask in turn: free text, *Approve* or *Decline*, one of several options, or checkboxes; *Answer* sends them all with an optional comment, from the card's one labelled comment box, and *Reject…* turns the request down. A single yes-or-no ask gets *Approve* and *Decline* buttons instead. An ask for a token says Tau can't sign one yet, and a grant offered with an answer is conferred only if its *Also grant …* box is ticked |
 | "Replace …?", "Delete …?" or "Give … permissions?" | the change gate ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)); a permissions card lists what the agent would be able to do | *Approve*, *Decline*, *Reject…*; *Always allow* too, on an overwrite or a delete in a place the card names ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)); expires after 7 days |
 | "Create the access token …?", "Make …?" and the like | one of Tau's privileged operations, when the owner's setting or the call itself asks ([PERMISSIONS.md](PERMISSIONS.md)) | *Approve*, *Decline*, *Reject…*; expires after 7 days, or when the call says |
-| "Security action: access token … revoked" or "Access token … revoked" | Tau, when an agent revoked it without asking, giving the reason and what to do next ([PERMISSIONS.md](PERMISSIONS.md#access-tokens)) | *Got it*; expires after 30 days |
-| "Envoy … cut off" or "Permission changed: …" | Tau, when an agent or a tool revoked an envoy's token, or changed who may do a privileged thing, without asking ([PERMISSIONS.md](PERMISSIONS.md)) | *Got it*; expires after 30 days |
 | "Add the user …?" or "Issue a grant to …?" | a god's bridge, before a call that widens access (`OwnerApproval`) | *Approve*, *Decline*, *Reject…*; expires after 7 days |
 | "Open a page on …?" or "Search the web from this chat?" | the web gateway ([SKILLS.md](SKILLS.md#reading-the-web)), the address or words in monospace | *Allow once*, *Allow this site for this chat* (a page only), *Block*; expires after 24 hours |
-| "A page on … was not opened" or "A search was not run" | the web gateway, in a run with nobody there to ask | *Got it*; expires after 7 days |
-| "Sign in to … again" | sign-in, when a connection needs it | *Approve* opens the connection's card in Settings and starts its sign-in; expires after 7 days |
+
+## Telling the owner
+
+`ui/inbox/Alerts` decides what is announced; what is on view in the Inbox never
+is. What was already there when the inbox is bound is summed up in one line on
+unlocking ("2 waiting for you, 1 expired, 3 notices") and not announced again.
+
+| | When | Held back |
+|---|---|---|
+| A security notice | as it arrives | never |
+| A request | as it arrives, and once more before it expires, unless it had less than a day | one a minute from each agent, the rest told together |
+| Other notices, but quiet ones | as they arrive | the same |
+
+Elsewhere in Tau the alert is a short message inside the window. In another app
+it is a desktop notification, which opens the item itself; the window flashes
+where the computer can't show one. While Tau is locked it says only that there
+is a question, some news or a security action to show, and a private agent's
+says only which agent it is from.
 
 ## Answering
 
@@ -120,17 +176,18 @@ chose ([SKILLS.md](SKILLS.md#reading-the-web)).
 The venue keeps an open request and its job across a restart, and an agent's
 own ask has its answer carried back to its session by Covia. Some asks are
 Tau's own, waited on by the running app: the web gateway's cards, the change
-gate's and the gods' bridge approvals, and sign-in's *Sign in again* notice.
-Each carries a mark in its request saying which it is (`OwnAsks`). Their
-waiter goes with the process, so:
+gate's and the gods' bridge approvals. Each carries a mark in its request
+saying which it is (`OwnAsks`). Their waiter goes with the process, so:
 
 - **Asks whose waiting call has ended are closed.** A web card, a change
   approval or a bridge approval left open by the last run is closed when the
   venue next launches: the record keeps what was asked and shows why it was
   closed, and its job is cancelled with the same line. The call asks again if
-  it is made again. A note ("Got it") needs no waiter and stays.
-- **Sign-in notices are taken up again.** When the owner's store opens, each
-  open notice is matched to the connection it records (`Notices`). One still
-  needing a sign-in is listened to again, so a yes opens its sign-in, signing
-  in withdraws it, and no second notice is raised for it; one that no longer
-  needs it, or whose connection is gone, is closed with its reason.
+  it is made again.
+- **An older sign-in request becomes a notice.** One left open by a Tau that
+  asked *Sign in again* as a request is closed when the owner's store opens, and
+  a notice takes its place if the connection still needs it (`Notices`).
+
+Notices need no waiter. A sign-in notice stands across the restart, with no
+second one beside it, and is withdrawn once its connection is signed in to, or
+is gone.

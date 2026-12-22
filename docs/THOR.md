@@ -18,8 +18,8 @@ in [GODS.md](GODS.md). This is what is his alone. Code: `Thor`.
   The user's approval requests are theirs too, unless they let him answer.
 - **He revokes access tokens**, the owner's or an envoy's, without asking, and
   Tau tells the owner in their Inbox. He makes none.
-- **He reports his actions.** His prompt requires telling the owner and
-  responding to their decision; his run bridge reports changes to Odin.
+- **He reports his actions.** His prompt requires telling the owner, with a
+  security notice only he can raise; his run bridge reports changes to Odin.
 
 ## Why Thor
 
@@ -44,7 +44,7 @@ an access token, because it looks misused or because the owner wants it gone.
 Each report should describe a concrete incident, once. Ordinary mistakes,
 failed tasks and uncertainty are not attacks. Thor investigates only as far
 as the report needs, responds, then finishes. A report that does not hold up
-closes without a change or an Inbox warning.
+closes without a change or a warning.
 
 This is deliberately a minimal response service. Continuous detection and
 routine reviews would create model work for Thor, and changes would create
@@ -58,8 +58,10 @@ which show what ran, who started it and how it ended) and no further than the re
 inside any of this venue's users' namespaces, he can stop, restart,
 reconfigure or remove an agent, taking away its tools or who may talk to it;
 edit or remove workspace data; cancel schedules; disconnect connected
-accounts; and revoke access tokens. His prompt requires telling the owner through the Inbox and acting
-on their answer. Taking permissions from an agent takes effect at once;
+accounts; and revoke access tokens. His prompt has him tell the owner with
+`v/ops/tau/warn-owner`, which leaves a security notice in the Inbox, and undo
+what he did if they say so ([INBOX.md](INBOX.md#where-notices-come-from)). He
+asks only when the answer decides what he does next. Taking permissions from an agent takes effect at once;
 giving it more waits for that user's yes in their Inbox ([GODS.md](GODS.md)).
 Reversal is possible only when the action and retained data
 allow it; a warning alone cannot restore deleted state. Stopping an envoy does

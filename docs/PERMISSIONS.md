@@ -95,7 +95,7 @@ Thor revokes them; the assistant and Odin ask him. Revoking only ever cuts
 access, so it starts without a card, and he says why: a credible threat, or
 that the owner asked. Tau itself then leaves a notice in the owner's Inbox,
 with the token, who revoked it, the reason they gave, what stops working and
-what to do next ([INBOX.md](INBOX.md#showing)). A revoke the owner made
+what to do next ([INBOX.md](INBOX.md#where-notices-come-from)). A revoke the owner made
 or approved needs none.
 
 Creating and revoking are separate, and to begin with no god does both.

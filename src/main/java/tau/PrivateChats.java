@@ -452,6 +452,8 @@ final class PrivateChats {
 		return switch (adapter) {
 			case "mcp-servers", "mcpservers" -> "call".equals(sub);
 			case "hitl" -> "list".equals(sub);
+			// Telling the owner something reads nothing; every other one reads notifications.
+			case "notify" -> !Set.of("send", "withdraw", "publish").contains(sub);
 			case "agent" -> !SAFE_OPERATIONS.contains("agent/" + sub) || namesPrivatePath(input);
 			case "tau", "brightside" -> sub.equals("jobs") || sub.startsWith("ask-") || sub.endsWith("-run");
 			case "job" -> true;

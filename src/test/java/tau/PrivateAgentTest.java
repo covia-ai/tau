@@ -69,7 +69,7 @@ class PrivateAgentTest {
 	}
 
 	/** The adapters whose operations a private agent's caps may cover: none of them sends anything off this computer. */
-	private static final java.util.Set<String> LOCAL_ADAPTERS = java.util.Set.of("covia", "memory", "file", "hitl", "brightside");
+	private static final java.util.Set<String> LOCAL_ADAPTERS = java.util.Set.of("covia", "memory", "file", "hitl", "notify", "brightside");
 
 	@Test
 	void everyCataloguedAdapterIsDecidedForTheRecord() {

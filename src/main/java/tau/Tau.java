@@ -38,6 +38,7 @@ import tau.model.Providers;
 import tau.ui.LAF;
 import tau.ui.MainWindow;
 import tau.ui.TrayManager;
+import tau.ui.inbox.Alerts;
 import tau.ui.inbox.InboxBinding;
 import convex.core.data.Blob;
 import convex.core.data.Index;
@@ -977,6 +978,8 @@ public final class Tau {
 		chatBindings.incrementAndGet();
 		InboxBinding oldInbox = inboxBinding;
 		inboxBinding = null;
+		EmbeddedVenue running = venue;
+		String did = userDID;
 		chat = null;
 		client = null;
 		userDID = null;
@@ -993,6 +996,7 @@ public final class Tau {
 			window.userLoggedOut();
 			window.setVisible(false);
 			showUnlockDialog(null);
+			watchInboxWhileLocked(running, did);
 		});
 	}
 
@@ -2776,8 +2780,7 @@ public final class Tau {
 		synchronized (this) {
 			k = connectionSignIns;
 			if (k == null) {
-				k = tau.connections.signin.SignInKeeper.start(v, () -> ownerDID(v),
-					id -> SwingUtilities.invokeLater(() -> window.openMcpSignIn(id)));
+				k = tau.connections.signin.SignInKeeper.start(v, () -> ownerDID(v));
 				connectionSignIns = k;
 			}
 		}
@@ -3090,7 +3093,7 @@ public final class Tau {
 			window.bindSessions(v, did, session, sessionList);
 			window.setAgents(agentRefs, aid, defaultAgentId());
 			if (inboxBinding == null || bind == Bind.FIRST || bind == Bind.PRINCIPAL_SWITCH) {
-				bindInbox(v, did);
+				bindInbox(v, did, bind == Bind.FIRST);
 				window.setJobs(v.jobs(did), did);
 			}
 			if (tray != null) tray.setTooltip(APP_NAME + " — " + id.name() + (actingAsOperator ? " (" + id.operatorName() + ")" : ""));
@@ -3541,18 +3544,90 @@ public final class Tau {
 	// ------------------------------------------------------------------
 
 	/** Bind cards, badge and arrivals to the same owner's domain snapshots. Event thread. */
-	private void bindInbox(EmbeddedVenue v, String did) {
+	private void bindInbox(EmbeddedVenue v, String did, boolean greet) {
 		InboxBinding old = inboxBinding;
 		if (old != null) old.close();
 		window.clearInbox();
 		if (tray != null) tray.setPending(false);
-		inboxBinding = new InboxBinding(v.inboxes(did), requests -> {
-			window.setInbox(requests);
+		Notifications.Source notices = v.notices(did);
+		inboxBinding = new InboxBinding(v.inboxes(did), notices, (requests, told) -> {
+			window.setInbox(requests, told);
 			if (tray != null) tray.setPending(Inbox.pending(requests) > 0);
-		}, request -> {
-			if (tray != null) tray.notify(APP_NAME + " needs your decision", request.title());
-		});
+		}, new Alerts(new Telling(v, did), System::currentTimeMillis, greet));
 		inboxBinding.start();
+		Thread t = new Thread(() -> notices.tidy(System.currentTimeMillis()), "tau-notices-tidy");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/**
+	 * Follows the owner's Inbox while Tau is locked, only to say that something
+	 * has arrived: nothing is shown until they unlock, which binds the Inbox
+	 * again in its place. Event thread.
+	 */
+	private void watchInboxWhileLocked(EmbeddedVenue v, String did) {
+		if (v == null || did == null || !locked || inboxBinding != null) return;
+		inboxBinding = new InboxBinding(v.inboxes(did), v.notices(did), (requests, told) -> {
+		}, new Alerts(new Telling(v, did), System::currentTimeMillis, false));
+		inboxBinding.start();
+	}
+
+	/** Shows what {@link Alerts} decides: inside the window while the owner is in it, on the desktop otherwise. */
+	private final class Telling implements Alerts.Delivery {
+		private final EmbeddedVenue venue;
+		private final String owner;
+
+		Telling(EmbeddedVenue venue, String owner) {
+			this.venue = venue;
+			this.owner = owner;
+		}
+
+		@Override
+		public Alerts.Where where() {
+			return locked ? Alerts.Where.LOCKED : window.whereabouts();
+		}
+
+		@Override
+		public String name(String agent) {
+			return tau.ui.orbit.Orbit.agentName(agent);
+		}
+
+		@Override
+		public boolean isPrivate(String agent) {
+			return tau.model.PrivateAgent.state(convex.core.lang.RT.getIn(venue.agentRecord(owner, agent), covia.api.Fields.CONFIG))
+				== tau.model.PrivateAgent.State.PRIVATE;
+		}
+
+		@Override
+		public void show(Alerts.Alert alert, Alerts.Where where) {
+			boolean urgent = alert.kind() == Notifications.Kind.SECURITY;
+			if (where == Alerts.Where.IN_APP) {
+				String text = alert.text().isEmpty() ? alert.title()
+					: APP_NAME.equals(alert.title()) ? alert.text() : alert.title() + ": " + alert.text();
+				window.showAlert(text, urgent, alert.item());
+			} else if (tray != null) {
+				tray.notify(alert.title(), alert.text(), () -> openFromAlert(alert.item()));
+			} else {
+				window.askForAttention(urgent);
+			}
+		}
+	}
+
+	/** Brings the window back on the Inbox item an alert told of; while locked, the unlock dialog. */
+	private void openFromAlert(String item) {
+		showWindow();
+		SwingUtilities.invokeLater(() -> {
+			if (!locked && unlockDialog == null) window.showInbox(item);
+		});
+	}
+
+	/** The owner has seen these: marked as read in their name, off the event thread. */
+	public void markRead(List<Notifications.Told> told) {
+		EmbeddedVenue v = venue;
+		if (v == null || locked || told.isEmpty()) return;
+		Thread t = new Thread(() -> Notifications.markRead(v.engine(), told), "tau-notices-read");
+		t.setDaemon(true);
+		t.start();
 	}
 
 	/**
@@ -3868,8 +3943,7 @@ public final class Tau {
 			planState.startRenewing();
 			// Work that runs without the owner hears about a plan refusal once a day (docs/INBOX.md).
 			tau.plan.PlanState st = planState;
-			planNotices = new tau.plan.PlanNotices(v.engine(), () -> userDid, st::status,
-				text -> SwingUtilities.invokeLater(() -> notifyRoom(text)));
+			planNotices = new tau.plan.PlanNotices(v.engine(), () -> userDid, st::status);
 			planNotices.onTokenRefused(st::tokenRefused);
 			v.engine().jobs().addJobUpdateListener(planNotices::updated);
 			return planState;

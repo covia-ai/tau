@@ -39,7 +39,7 @@ guide and points here.
 | `docs/WATCHER.md` | how views follow the lattice: watching a component, observing off screen, the shared pass, lifetime, absent values |
 | `docs/NAVIGATION.md` | moving between screens: one history, Back and breadcrumbs, the address every place has, what counts as a step |
 | `docs/JOBS.md` | the Jobs page: Covia's `Jobs` and `JobRecord` as its model, time ranges by seek, rows built only on screen, actions, known limits |
-| `docs/INBOX.md` | the Inbox: the composed source, observing whatever is on screen, one projection for cards, badge, tray mark and notifications, answering |
+| `docs/INBOX.md` | the Inbox: where requests and notices come from, observing whatever is on screen, one projection for cards, badge, tray mark and alerts, answering |
 | `docs/ROOMS.md` | collaboration rooms: posts and reading, waiting, rights and public rooms, the owner as moderator, telling the owner, letting an outside agent in |
 | `docs/CHARACTER.md` | the τ character: its art named at run time and the glyph without it, beats and poses, sizes and motion, where it shows and never shows |
 | `docs/REMOTE_AGENTS.md` | remote agents and their envoys: making one as the assistant, Tau's record of it, what an envoy and its token reach, renewing and ending, reaching the venue over Tailscale, known limits |
@@ -47,7 +47,7 @@ guide and points here.
 | `docs/SELF_IMPROVEMENT.md` | the daily self-improvement loop: who does what, a run, what needs the owner, where things are; the procedure is the `improvement-loop` skill |
 | `docs/TRUST.md` | proposed trust standings for external message routes: standings, who raises and lowers them, Thor and suspicion, the requirements on the venue, skills and protocols; ahead of the code |
 | `docs/ADVANCED_MEMORY.md` | proposals for tiered, provenance-gated memory with consolidation, recall and intents; nothing in it is built |
-| `docs/NOTIFICATIONS.md` | proposed notifications: notices that only inform and requests that wait for an answer, how each ends, when and how loudly the owner is told, what belongs in Covia; ahead of the code |
+| `docs/NOTIFICATIONS.md` | telling the owner: notices that only inform and requests that wait for an answer, how each ends, when and how loudly the owner is told, what belongs in Covia, what is still to come |
 
 Covia's own design lives in `../covia/venue/docs/` (skills, agent context,
 adapters, UCAN) and is not repeated here.

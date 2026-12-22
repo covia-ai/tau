@@ -251,7 +251,7 @@ next call with nothing recorded again; a call the server refuses with a 401
 asks for a renewal at once and is tried once more with the new token. When
 the provider refuses the renewal (`invalid_grant`) or the client
 (`invalid_client`), the connection shows *Sign in again* and one notice goes
-to the Inbox; answering yes opens the MCP servers tab and signs in again
+to the Inbox; its button opens the MCP servers tab and signs in again
 there (Google with the owner's stored client, the same services and the same
 choice of read only or changes). The notice holds across a restart
 ([INBOX.md](INBOX.md#after-a-restart)); signing in withdraws it. A network failure is tried again later

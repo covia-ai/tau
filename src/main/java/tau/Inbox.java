@@ -113,7 +113,7 @@ public final class Inbox {
 		}
 	}
 
-	/** Every request in the inbox value (id → record): open ones newest first, then the rest newest first. */
+	/** Every request in the inbox value (id → record): open ones soonest to expire first, then the rest newest first. */
 	public static List<Request> parse(ACell inbox) {
 		return parse(inbox, null);
 	}
@@ -144,7 +144,7 @@ public final class Inbox {
 		List<Request> done = new ArrayList<>();
 		for (Request r : requests) (r.open() ? open : done).add(r);
 		Comparator<Request> newest = Comparator.comparingLong(Request::created).reversed();
-		open.sort(newest);
+		open.sort(Comparator.<Request>comparingLong(r -> r.expires() > 0 ? r.expires() : Long.MAX_VALUE).thenComparing(newest));
 		done.sort(newest);
 		List<Request> all = new ArrayList<>(open);
 		all.addAll(done);
