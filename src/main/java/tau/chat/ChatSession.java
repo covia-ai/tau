@@ -43,7 +43,7 @@ import covia.grid.Venue;
  * history; {@link #reset()} starts a new one.
  *
  * <p>Calls block until the agent replies, however long its turn takes — use
- * from a worker thread, never the Swing event thread. {@link #cancel()} from
+ * from a worker thread, never the Swing event thread. {@link #stopWaiting()} from
  * another thread ends the wait.
  */
 public final class ChatSession {
@@ -130,8 +130,8 @@ public final class ChatSession {
 	private CompletableFuture<ACell> repair;
 	/** Runs once when the agent is first ready; see {@link #whenReady}. */
 	private Runnable onReady;
-	/** The chat job whose reply is being awaited, or null. */
-	private volatile Job inFlight;
+	/** The wait for a reply, or null. Cancelling it ends the wait and leaves the chat job alone. */
+	private volatile CompletableFuture<ACell> inFlight;
 
 	public ChatSession(Venue venue, AppConfig.Chat config) {
 		this(venue, config, null);
@@ -447,19 +447,16 @@ public final class ChatSession {
 	}
 
 	/**
-	 * Stops waiting for the reply in flight by cancelling its chat job on the
-	 * venue: the blocked {@link #send} throws {@link CancellationException} and
-	 * the session is kept. The agent's turn itself is not interrupted — Covia
-	 * only drops the job as a waiter — so whatever it finishes still lands in
-	 * the session, where the live watcher shows it.
+	 * Stops waiting for the reply in flight: the blocked {@link #send} throws
+	 * {@link CancellationException} and the session is kept. The chat job runs
+	 * on, since cancelling it would stop the agent's turn, so whatever the turn
+	 * finishes still lands in the session, where the live watcher shows it.
 	 *
-	 * @return true if a chat job was in flight and has been cancelled
+	 * @return true if a reply was being waited for
 	 */
-	public boolean cancel() {
-		Job job = inFlight;
-		if (job == null || job.isFinished()) return false;
-		venue.cancelJob(job.getID());
-		return true;
+	public boolean stopWaiting() {
+		CompletableFuture<ACell> reply = inFlight;
+		return reply != null && reply.cancel(false);
 	}
 
 	/** Sends one user message and waits for the agent's reply. */
@@ -570,7 +567,8 @@ public final class ChatSession {
 		if (sid != null) input = input.assoc(Fields.SESSION_ID, Strings.create(sid));
 
 		Job job = venue.invoke(OP_CHAT, input).get(ADMIN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-		inFlight = job;
+		CompletableFuture<ACell> reply = job.future().copy();
+		inFlight = reply;
 		String acceptedSid = Ids.text(RT.getIn(job.getData(), Fields.SESSION_ID));
 		if (acceptedSid != null) {
 			if (sessionGeneration == generation) sessionId = acceptedSid;
@@ -579,9 +577,9 @@ public final class ChatSession {
 
 		ACell result;
 		try {
-			result = awaitReply(job);
+			result = awaitReply(job, reply);
 		} finally {
-			if (inFlight == job) inFlight = null;
+			if (inFlight == reply) inFlight = null;
 		}
 		String newSid = Ids.text(RT.getIn(result, Fields.SESSION_ID));
 		String returnedSid = (newSid != null) ? newSid : sid;
@@ -595,15 +593,16 @@ public final class ChatSession {
 	 * Waits for the agent's reply to a chat job. Deliberately no deadline: a
 	 * turn takes as long as its model and tool calls take, each of which the
 	 * venue bounds itself, and cutting it off from here would cancel the job and
-	 * lose the whole turn. The user ends a wait through {@link #cancel()}.
+	 * lose the whole turn. The user ends a wait through
+	 * {@link #stopWaiting()}, whose {@link CancellationException} this throws.
 	 */
-	private static ACell awaitReply(Job job) throws Exception {
+	private static ACell awaitReply(Job job, CompletableFuture<ACell> reply) throws Exception {
 		try {
-			return job.future().get();
+			return reply.get();
 		} catch (ExecutionException e) {
 			// A cancelled job carries no error message, so name what happened.
 			if (Status.CANCELLED.equals(job.getStatus())) {
-				throw new CancellationException("Stopped waiting for this reply");
+				throw new CancellationException("The chat was cancelled");
 			}
 			throw unwrap(e);
 		}

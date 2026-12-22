@@ -393,7 +393,7 @@ take: the venue bounds each model call, and Tau lets each tool call run
 for up to an hour, so delegated work such as a Claude Code turn comes back with
 its result. After eight seconds the reply's progress bubble shows how long
 the reply has taken, and after twenty a stop control, which asks what to stop.
-*Stop waiting* cancels the chat job: you can carry on at once, the assistant's
+*Stop waiting* ends only the wait: you can carry on at once, the assistant's
 work runs on, and anything it finishes appears in the conversation. *Stop the
 assistant* also ends what the agent is doing now, in every conversation, and
 frees it for your next message.
