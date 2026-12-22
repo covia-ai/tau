@@ -384,7 +384,9 @@ approval in the Inbox and wait for it, scheduled runs included
 ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)). It may list the
 owner's access tokens, but not create, change or revoke one, or read its key:
 the owner does those in *Settings → Access*, or gives an agent the right.
-It may use its
+An older install's main assistant loses that right at the next launch; another
+agent made from the same set keeps it, each use asking first, until the owner
+changes its permissions on its page. The assistant may use its
 Moltbook key without seeing it, at Moltbook only. It has no blanket use of stored keys or
 connected accounts and no internet of its own: each platform the owner
 connects on *Settings → Connections* gives it the use of that platform's

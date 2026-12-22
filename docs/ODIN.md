@@ -133,7 +133,7 @@ that a slow answer is normal while the owner is being asked.
   and memory count as their data here, so an overwrite of them asks too. An agent he
   makes or updates carries a list of permissions; one with the user's whole
   authority, with no list or with `"unrestricted"`, is made only by the
-  user, and he is refused, as is a config given by reference.
+  user, and he is refused.
 - Loading a module and relaunching into a jar run new code in the venue's
   process, and code there is not bounded by caps. A relaunch into a jar
   other than the running one waits for the owner's yes on an Inbox card

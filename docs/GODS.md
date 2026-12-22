@@ -136,7 +136,9 @@ envoy operations do ([HERMOD.md](HERMOD.md)). Odin's changes there wait
 for that user's yes in their Inbox, as their own assistants' do
 ([ODIN.md](ODIN.md)), and so does any god giving an agent a permission it
 lacks (`TauAdapter.widens`); an agent with the user's whole authority is made
-only by them. While anything of the
+only by them. A god gives an agent its config inline, where the bridge can read
+what it gives (`GivenCaps`), and never changes whose authority an agent acts
+with. While anything of the
 user's is connected, the bridge refuses to create an agent with no caps or
 to give one caps that make it Unrestricted, naming what is connected
 ([CONNECTIONS.md](CONNECTIONS.md)). Covia records the

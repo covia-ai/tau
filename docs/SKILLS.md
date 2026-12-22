@@ -398,7 +398,10 @@ platform it would connect), and before it gives
 an agent permissions: making or updating an agent with caps confers them, and
 Covia checks the author holds each one through this gate. The card names
 what the agent would be able to do, and the approval holds for exactly those
-caps. Caps whose use would not ask (Unrestricted, or a right to write, delete,
+caps. So they are given where they can be read: a config written inline, as one
+map with its permissions in `caps`. One by reference, in layers, as text or
+wrapped in an agent definition is refused, and so is a fork that names no
+permissions of its own (`GivenCaps`). Caps whose use would not ask (Unrestricted, or a right to write, delete,
 manage access tokens, administer or grant to others without this gate) are
 refused outright, with nothing for the owner to wave through, so no agent can
 take its own gates off or hand another a delete that does not ask. Deleting an

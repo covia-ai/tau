@@ -116,6 +116,9 @@ final class ChangeGate {
 	public static final String WAITING = WAITING_PREFIX + " to %s. Nothing was changed. "
 		+ WebGateway.CARRIED_ON;
 
+	/** The refusal of an agent's config in a form no card could show the permissions of ({@link GivenCaps}). */
+	static final String UNREADABLE = "Tau can't tell what permissions this would give the agent: " + GivenCaps.INLINE
+		+ ". Nothing was changed.";
 	/** The line Tau adds to the chat when the owner approves in the Inbox; {@code %s}: what was asked, "delete notes.md". */
 	static final String RESUME_APPROVED = "You approved this in the Inbox: %s. If it's still needed, make the same call again.";
 	/** As {@link #RESUME_APPROVED}, when the owner declines. */
@@ -170,7 +173,7 @@ final class ChangeGate {
 		String target = target(op, input);
 		Change change = change(op, input, owner, god);
 		if (change == Change.NEW) return Maps.of("allowed", CVMBool.TRUE);
-		ACell caps = (change == Change.PERMISSIONS) ? RT.getIn(input, "config", "caps") : null;
+		ACell caps = (change == Change.PERMISSIONS) ? GivenCaps.of(op, input).caps() : null;
 		if (change == Change.PERMISSIONS) {
 			String why = unaskable(caps);
 			if (why != null) throw new AuthException("Refused: " + why + ". Nothing was changed.");
@@ -367,7 +370,9 @@ final class ChangeGate {
 		String name = op.substring(op.lastIndexOf('/') + 1).toLowerCase(java.util.Locale.ROOT);
 		// Making or updating an agent with caps confers authority (Covia checks the author holds each
 		// grant, through this gate): asked every time, so no agent gets a write or delete that does not ask.
-		if (onAgent(op) && RT.getIn(input, "config", "caps") != null) return Change.PERMISSIONS;
+		GivenCaps given = GivenCaps.of(op, input);
+		if (!given.readable()) throw new AuthException(UNREADABLE);
+		if (given.caps() != null) return Change.PERMISSIONS;
 		if (name.startsWith("delete") || name.equals("remove") || name.equals("prune")) return Change.DELETE;
 		// Any call told to overwrite (a generated key over a stored one, say) is an overwrite.
 		if (CVMBool.TRUE.equals(RT.getIn(input, "overwrite"))) return Change.OVERWRITE;
@@ -610,7 +615,7 @@ final class ChangeGate {
 		String title = plainTitle(change, op, target);
 		String what = plainAsk(agent, change, op, target);
 		if (change == Change.PERMISSIONS) {
-			what += " It would be able to: " + String.join("; ", AgentPermissions.words(RT.getIn(input, "config", "caps"))) + ".";
+			what += " It would be able to: " + String.join("; ", AgentPermissions.words(GivenCaps.of(op, input).caps())) + ".";
 		}
 		if (change == Change.ENVOY) {
 			String words = envoyWords(input);
