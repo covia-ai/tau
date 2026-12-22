@@ -8,7 +8,7 @@ import convex.core.data.Vectors;
 /**
  * Njord: the treasurer, the {@link God} through whom every financial
  * transaction goes. The owner's assistants ask him to pay, transfer or
- * transact with {@code brightside:ask-njord}; he releases funds only when a
+ * transact with {@code v/ops/tau/ask-njord}; he releases funds only when a
  * request is well evidenced and consistent with what the owner is trying to
  * achieve, asks the owner when it is new to them, and declines the rest.
  *

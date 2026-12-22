@@ -317,7 +317,7 @@ hand the assistant work says beside it that the assistant can run commands.
   ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)).
 
 Instance takeover uses a five-minute operator token and invokes only
-`brightside:info` and the authenticated shutdown operation.
+`v/ops/tau/info` and the authenticated shutdown operation.
 
 The desktop chat acts as the named user, not the operator, and Covia's
 capability checks remain the boundary between principals. The user has no key
@@ -534,10 +534,9 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
 - A custom store path is recovery metadata the phrase does not reproduce.
 - Filesystem ACLs, disk encryption, backups, malware protection and physical
   security are the host's responsibility.
-- The assistant's `mcp-tokens` skill offers only listing and revoking, but
-  that is guidance and not a boundary: Covia's own token operations would let
-  the assistant make a token and read its key, one that holds no more than the
-  assistant itself may do. Asking the owner to
+- A default assistant runs with all of the owner's authority, so although its
+  `mcp-tokens` skill offers only listing and revoking, Covia's own token
+  operations would let it make a token and read its key. Asking the owner to
   make one, approved in the Inbox, waits for an ask that runs one exact call
   on approval ([covia#592](https://github.com/covia-ai/covia/issues/592)).
 - Capabilities constrain venue operations, not native code. Odin can load

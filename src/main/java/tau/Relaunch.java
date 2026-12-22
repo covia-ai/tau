@@ -23,7 +23,7 @@ import covia.grid.AContent;
  * jar, or the same class path when there is none (a launch from an IDE), or a
  * jar copied in for the purpose ({@link #stage}). The MCP bridge starts the app
  * this way when it is absent ({@link McpStartup}), a relaunch starts its
- * successor this way ({@code brightside:relaunch}), and so does the launcher's
+ * successor this way ({@code v/ops/tau/relaunch}), and so does the launcher's
  * {@code --relaunch} ({@link RelaunchCommand}).
  */
 final class Relaunch {

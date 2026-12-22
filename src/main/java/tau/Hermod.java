@@ -11,11 +11,11 @@ import convex.core.data.Vectors;
  * Hermod: the messenger, the {@link God} who keeps the connections between
  * remote agents and the owner's agents ({@code docs/HERMOD.md}). An envoy
  * ({@link Envoys}) that cannot tell whether the owner would want something
- * done asks him with {@code brightside:ask-hermod}; so do the owner's
+ * done asks him with {@code v/ops/tau/ask-hermod}; so do the owner's
  * assistants and Thor, and Tau when an envoy's token nears its end.
  *
  * <p>He acts on envoys alone: his bridge lends a user's namespace only for
- * {@code brightside:list-envoys} and {@code brightside:manage-envoy}, which
+ * {@code v/ops/tau/list-envoys} and {@code v/ops/tau/manage-envoy}, which
  * refuse anything Tau has not recorded as an envoy, so the sudo it lends
  * reaches no other agent or token of the owner's. He makes no envoy and no
  * token. Each change carries his reason and is reported to {@link Odin}, his

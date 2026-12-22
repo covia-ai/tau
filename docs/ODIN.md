@@ -104,7 +104,7 @@ the owner breaks the tie.
 
 ## How assistants reach him
 
-`brightside:ask-odin`, which the `administration` skill exposes
+`v/ops/tau/ask-odin`, which the `administration` skill exposes
 ([SKILLS.md](SKILLS.md)). The skill teaches what is administration rather
 than the assistant's own business, how to write a request he can judge, and
 that a slow answer is normal while the owner is being asked.

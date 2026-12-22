@@ -32,7 +32,7 @@ import org.slf4j.LoggerFactory;
  * <p>Windows puts a child in its parent's job, and whoever owns a job can end
  * every process in it at once: a Claude Code session does that to the
  * processes its commands started when the session's own process ends. A
- * {@link ProcessBuilder} child stays in the job, so a {@code brightside:relaunch}
+ * {@link ProcessBuilder} child stays in the job, so a {@code v/ops/tau/relaunch}
  * successor, or an app the MCP bridge started, would die with the session that
  * started its first ancestor. {@link #start} asks {@code CreateProcessW} to
  * break the child away from the job, which works when the job allows it. The

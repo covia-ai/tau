@@ -14,9 +14,9 @@ import convex.core.data.Vectors;
  * judges each request on the owner's interest — does it, asks the owner
  * through the Inbox, or declines.
  *
- * <p>{@code brightside:ask-odin} lets an assistant reach him across
+ * <p>{@code v/ops/tau/ask-odin} lets an assistant reach him across
  * principals. What he may do as the venue is his caps ({@link #POWERS}),
- * which Covia checks; {@code brightside:odin-run} lends him the venue's
+ * which Covia checks; {@code v/ops/tau/odin-run} lends him the venue's
  * authority for what caps cannot yet say, and runs operations inside a user's
  * namespace via {@code user:sudo}. See {@code docs/ODIN.md}.
  */
@@ -44,7 +44,7 @@ public final class Odin {
 	 * <li>{@code admin/user/authentication-add}, which adds a way to sign in
 	 *     as someone;</li>
 	 * <li>{@code admin/venue/gc}, which collects the store while it runs:
-	 *     {@code brightside:storage} compacts at the next start instead;</li>
+	 *     {@code v/ops/tau/storage} compacts at the next start instead;</li>
 	 * <li>{@code secret/extract}, and {@code outbound/any}.</li>
 	 * </ul>
 	 */
