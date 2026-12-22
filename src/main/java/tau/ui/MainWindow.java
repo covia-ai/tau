@@ -42,6 +42,7 @@ import tau.ui.chat.ConversationList;
 import tau.ui.chat.NewAgentPanel;
 import tau.ui.components.Dialogs;
 import tau.ui.components.SelectableText;
+import tau.ui.components.Undo;
 import tau.ui.inspect.SessionViews;
 import tau.ui.settings.AccessPanel;
 import tau.ui.settings.DiscordPanel;
@@ -1311,6 +1312,8 @@ public final class MainWindow extends JFrame {
 		settingsScreen.access().clearSensitive();
 		settingsScreen.general().refresh(app.hasTray(), app.keepInTray(), app.minimiseToTray(), false, venue != null);
 		nav.clear();
+		// The screens outlive the user: whoever unlocks next must not undo their way back to what was typed here.
+		Undo.forgetAllIn(this);
 	}
 
 	/** The session view owns selection, live reads and subscriptions. */

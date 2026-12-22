@@ -39,6 +39,7 @@ import tau.ui.components.Theme;
 import tau.ui.components.Panels;
 import tau.ui.components.Styles;
 import tau.ui.components.TextArea;
+import tau.ui.components.Undo;
 import tau.vault.Mnemonic;
 
 /**
@@ -105,9 +106,10 @@ public final class OnboardingWizard extends JPanel {
 	private boolean createNew = true;
 	private String mnemonic;
 	private int confirmA, confirmB;
-	private final JTextField confirmFieldA = new JTextField(14);
-	private final JTextField confirmFieldB = new JTextField(14);
-	private final TextArea importArea = new TextArea(3, 30).placeholder("your twelve or twenty-four words…");
+	// The phrase and the words asked back from it are secrets that show as they are typed.
+	private final JTextField confirmFieldA = Undo.keepNoHistory(new JTextField(14));
+	private final JTextField confirmFieldB = Undo.keepNoHistory(new JTextField(14));
+	private final TextArea importArea = Undo.keepNoHistory(new TextArea(3, 30).placeholder("your twelve or twenty-four words…"));
 	private final JLabel importStatus = Labels.small(" ");
 	private final JTextField nameField = new JTextField(16);
 

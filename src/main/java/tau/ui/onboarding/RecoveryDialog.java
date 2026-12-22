@@ -27,6 +27,7 @@ import tau.ui.components.Panels;
 import tau.ui.components.SelectableText;
 import tau.ui.components.Styles;
 import tau.ui.components.TextArea;
+import tau.ui.components.Undo;
 import tau.vault.Mnemonic;
 
 /**
@@ -44,7 +45,7 @@ public final class RecoveryDialog extends JDialog {
 	}
 
 	private final Listener listener;
-	private final TextArea phrase = new TextArea(3, 30).placeholder("your twelve or twenty-four words…");
+	private final TextArea phrase = Undo.keepNoHistory(new TextArea(3, 30).placeholder("your twelve or twenty-four words…"));
 	private final JLabel phraseStatus = Labels.small(" ");
 	private final JPasswordField pass1 = new JPasswordField(22);
 	private final JPasswordField pass2 = new JPasswordField(22);
