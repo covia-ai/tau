@@ -3346,12 +3346,12 @@ public final class Tau {
 		Thread t = new Thread(() -> {
 			String note;
 			try {
+				// Before the stop: the chat it was answering fails with it, and the
+				// chat window sends a message again when its agent was suspended.
+				ChatSession s = chat;
+				if (s != null && agentId.equals(s.config().agentId())) s.stopWaiting();
 				stopAgent(c, agentId);
 				log.info("Stopped agent '{}' at the owner's request", agentId);
-				// Covia leaves the chat of a stopped turn unsettled (covia-ai/covia#728),
-				// so the chat window stops waiting for it here.
-				ChatSession s = chat;
-				if (s != null && agentId.equals(s.config().agentId())) s.cancel();
 				note = "Stopped " + name + ". It is free for the next message.";
 			} catch (Exception e) {
 				log.warn("Could not stop agent {}: {}", agentId, e.toString());

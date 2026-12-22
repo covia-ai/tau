@@ -1464,9 +1464,9 @@ public final class ChatPanel extends JPanel {
 
 	/**
 	 * The thinking bubble's stop control. A reply has no deadline, so this is
-	 * the way out of a turn that is taking too long. "Stop waiting" cancels the
-	 * chat job on the venue and leaves the agent's own work running — whatever
-	 * it finishes still reaches the session, and the live watcher shows it.
+	 * the way out of a turn that is taking too long. "Stop waiting" ends only
+	 * the wait and leaves the agent's own work running: whatever it finishes
+	 * still reaches the session, and the live watcher shows it.
 	 * "Stop the assistant" interrupts that work too, through the host, for a
 	 * turn stuck in a tool call that would otherwise hold the agent.
 	 */
@@ -1486,15 +1486,7 @@ public final class ChatPanel extends JPanel {
 			if (host != null) host.stopAgent(s.config().agentId());
 			return;
 		}
-		Thread t = new Thread(() -> {
-			try {
-				if (!s.cancel()) log.info("Nothing to cancel: the reply had already arrived");
-			} catch (Exception e) {
-				log.warn("Could not cancel the chat in flight", e);
-			}
-		}, "tau-chat-cancel");
-		t.setDaemon(true);
-		t.start();
+		if (!s.stopWaiting()) log.info("Nothing to stop waiting for: the reply had already arrived");
 	}
 
 	/** Deliver a follow-up to the venue queue without waiting for the active reply. */

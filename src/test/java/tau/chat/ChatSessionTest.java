@@ -277,13 +277,13 @@ class ChatSessionTest {
 	}
 
 	@Test
-	void cancelStopsWaitingWithoutInterruptingTheTurn() throws Exception {
+	void stopWaitingDoesNotInterruptTheTurn() throws Exception {
 		String agentId = "bs-cancel";
 		AppConfig.Chat chat = new AppConfig.Chat(agentId, "v/test/ops/taskcomplete",
 			AppConfig.ECHO_LLM_OPERATION, "");
 		ChatSession session = new ChatSession(venue, chat);
 		session.ensureAgent();
-		assertFalse(session.cancel(), "nothing in flight yet");
+		assertFalse(session.stopWaiting(), "nothing in flight yet");
 
 		String gateName = "tau-cancel";
 		try (TestAdapter.TestGate gate = TestAdapter.createGate(gateName)) {
@@ -304,16 +304,15 @@ class ChatSessionTest {
 			assertTrue(gate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS), "the turn is in flight");
 
 			// The wait has no deadline of its own; the user ends it.
-			assertTrue(session.cancel(), "the chat job in flight is cancelled");
+			assertTrue(session.stopWaiting(), "the wait is ended");
 			ExecutionException stopped = assertThrows(ExecutionException.class,
 				() -> first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS));
 			assertTrue(stopped.getCause() instanceof CancellationException, String.valueOf(stopped.getCause()));
 			String sid = session.sessionId();
 			assertNotNull(sid, "the conversation is kept");
-			assertFalse(session.cancel(), "nothing left in flight");
+			assertFalse(session.stopWaiting(), "nothing left in flight");
 
-			// Cancelling the job does not interrupt the agent: its turn finishes
-			// and the reply still lands in the session for the watcher to show.
+			// The turn finishes, and the reply still lands in the session for the watcher to show.
 			// The cycle's end is announced after its merge has written the reply.
 			CountDownLatch cycleEnded = new CountDownLatch(1);
 			try (AutoCloseable events = embedded.subscribeAgent(userDID, agentId, e -> {
