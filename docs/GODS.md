@@ -101,8 +101,8 @@ judgement, not for reconstructing facts the application can read directly.
 
 Each god has two narrow Tau operations for what caps do not cover.
 
-**Ask** (`brightside:ask-odin`, `brightside:alert-thor`,
-`brightside:ask-njord`, `brightside:ask-eir`, `brightside:ask-hermod`) is callable by this Tau's owner
+**Ask** (`v/ops/tau/ask-odin`, `v/ops/tau/alert-thor`,
+`v/ops/tau/ask-njord`, `v/ops/tau/ask-eir`, `v/ops/tau/ask-hermod`) is callable by this Tau's owner
 (in person, through their agents, or through a token they made, which acts in
 their namespace) and by the venue itself, so a god can report to its overseer.
 Any other user of the venue is refused before anything is lent. It mints a short-lived, venue-rooted grant letting the
@@ -118,8 +118,8 @@ owner. Covia supplies provenance outside the untrusted task content
 ([SECURITY.md](SECURITY.md#external-requests)). The bridge returns the god's
 outcome, or a started snapshot while the god is still deciding.
 
-**Run** (`brightside:odin-run`, `brightside:thor-run`,
-`brightside:njord-run`, `brightside:eir-run`, `brightside:hermod-run`) is callable by that god alone. It lends the
+**Run** (`v/ops/tau/odin-run`, `v/ops/tau/thor-run`,
+`v/ops/tau/njord-run`, `v/ops/tau/eir-run`, `v/ops/tau/hermod-run`) is callable by that god alone. It lends the
 venue's authority where standing caps cannot yet say what the god may do.
 Without a user it runs one of the god's venue operations: for Eir, a
 change Odin must hear of (below); Thor, Njord, and Hermod have none; for Odin, what needs a check Covia does

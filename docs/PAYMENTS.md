@@ -26,8 +26,6 @@ mistake or make a fresh one for the same payment. An ID handed out in the
 reply to `pay` would be lost with the reply. So the treasury hands out the ID
 before anything can be paid, and paying takes it.
 
-
-
 ## Payables
 
 A payable names its budget, the recipient, the amount, the reason and its

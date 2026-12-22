@@ -132,8 +132,10 @@ class AgentInfoTest {
 				.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 			assertTrue(gate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS), "the tool call is in flight");
 
-			// The run loop records the stopped cycle and settles the agent's
-			// status before it announces the run's end.
+			// The run loop records the stopped cycle and the agent's status before
+			// it announces the run's end, and gives up its slot just after. So the
+			// status is read from the record: agent:info reports RUNNING while the
+			// slot is held.
 			CountDownLatch runEnded = new CountDownLatch(1);
 			try (AutoCloseable events = venue.subscribeAgent(userDID, agentId, e -> {
 					if (AgentEvents.RUN_END.equals(e.type())) runEnded.countDown();
@@ -141,8 +143,9 @@ class AgentInfoTest {
 				Tau.stopAgent(client, agentId);
 				assertTrue(runEnded.await(TIMEOUT_SECONDS, TimeUnit.SECONDS), "the run never ended");
 			}
-			assertEquals("SLEEPING", status(agentId), "freed");
-			ACell timeline = RT.getIn(venue.agentRecord(userDID, agentId), "timeline");
+			ACell record = venue.agentRecord(userDID, agentId);
+			assertEquals("SLEEPING", String.valueOf(RT.getIn(record, "status")), "freed");
+			ACell timeline = RT.getIn(record, "timeline");
 			assertTrue(timeline instanceof AVector<?> v && v.count() == 1
 				&& CVMBool.TRUE.equals(RT.getIn((ACell) v.get(0), "cancelled")),
 				"the one turn was cut short: " + timeline);
@@ -150,10 +153,6 @@ class AgentInfoTest {
 			// or the shared venue's close waits out its grace on it.
 			client.cancelJob(chat.getID());
 		}
-	}
-
-	private static String status(String agentId) throws Exception {
-		return String.valueOf(RT.getIn(run("v/ops/agent/info", Maps.of(Fields.AGENT_ID, agentId)), "status"));
 	}
 
 	private static List<String> listedAgents() throws Exception {

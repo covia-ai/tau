@@ -54,9 +54,8 @@ agents and seeing in the Record what left this computer.
   ([PRIVACY-ON-YOUR-MACHINE.md](docs/PRIVACY-ON-YOUR-MACHINE.md)).
 - Shows a tool call that runs for more than ten seconds on its own row, with
   its own time ([CONFIGURATION.md](docs/CONFIGURATION.md)).
-- Exposes HTTP and MCP interfaces, authenticated and bound to loopback by
-  default, for other tools on your computer. A2A is not configured in Tau
-  yet.
+- Exposes HTTP, MCP and A2A interfaces, authenticated and bound to loopback by
+  default, for other tools on your computer.
 
 For coding agents and the people who run them: the design documents are in
 [`docs/`](docs/), and [AGENTS.md](AGENTS.md#where-the-detail-lives) maps every

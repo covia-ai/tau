@@ -150,10 +150,10 @@ venue itself, or an agent whose caps include it, which Odin's do
 ([ODIN.md](ODIN.md)). Covia's own venue restart needs process control that
 only a standalone venue has.
 
-- **`brightside:restart`** stops the venue and starts it again inside this
+- **`v/ops/tau/restart`** stops the venue and starts it again inside this
   process: the same program, with the key it already holds. It picks up
   `config.json` and a compaction asked for, not new code.
-- **`brightside:relaunch`** starts a new process that takes over, as above,
+- **`v/ops/tau/relaunch`** starts a new process that takes over, as above,
   running this program again or another Tau jar: this is how a new
   build comes in.
 
@@ -201,7 +201,7 @@ instance serving and are reported by the successor.
 
 The operation returns the successor's process ID when it starts, not when it
 is ready. A caller must verify readiness and the new process through
-`brightside:info`. There is no “newer jar” check; a successor that cannot
+`v/ops/tau/info`. There is no “newer jar” check; a successor that cannot
 read the store's format refuses the takeover, and this instance runs on.
 
 On Windows the successor leaves the parent's process job, so ending a coding
@@ -266,7 +266,7 @@ holds the store and nothing writes to it.
 
 So compaction is asked for, from Settings → General → Data store (*Compact it
 the next time Tau starts*) or by Odin
-(`brightside:storage`), and leaves a `venue.etch.compact` request beside the
+(`v/ops/tau/storage`), and leaves a `venue.etch.compact` request beside the
 store. The next launch spends the request before anything else, so a
 compaction cut short is not tried again at every start; `StoreSpace` then
 opens the store, runs Covia's start-up collection on it and launches the venue

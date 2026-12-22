@@ -656,7 +656,7 @@ public final class Tau {
 
 	/**
 	 * Checks that the venue can restart inside this process, for
-	 * {@code brightside:restart}, and returns the restart ({@link #restartVenue}).
+	 * {@code v/ops/tau/restart}, and returns the restart ({@link #restartVenue}).
 	 * {@code config.json} is read again now, so a file that cannot be read, or
 	 * venue settings Covia refuses, stop the restart before anything stops.
 	 * Refused while exiting, before the venue is up and during another restart.
@@ -679,7 +679,7 @@ public final class Tau {
 	}
 
 	/**
-	 * The restart itself, once {@code brightside:restart} has answered. It lets
+	 * The restart itself, once {@code v/ops/tau/restart} has answered. It lets
 	 * go of the venue as Lock does, but keeps the key: the window shows Home
 	 * starting up, or the unlock dialog its progress while locked. Then it closes
 	 * the venue, saving the store, and launches it again through the startup
@@ -728,7 +728,7 @@ public final class Tau {
 
 	/**
 	 * Starts the Tau that takes over from this one, for
-	 * {@code brightside:relaunch}: the same configuration, and the same program
+	 * {@code v/ops/tau/relaunch}: the same configuration, and the same program
 	 * or {@code jar}, copied into the run directory first ({@link Relaunch#stage}),
 	 * coming back as this one is ({@link #relaunchOptions}). Refused while locked —
 	 * unlocking at once would undo the lock, and the newcomer cannot take over
@@ -1654,6 +1654,12 @@ public final class Tau {
 		return v != null && v.engine().getAdapter(ClaudeCode.ADAPTER) != null;
 	}
 
+	/** Whether config.json declares Claude Code projects of the owner's own. */
+	public boolean claudeCodeDeclaresProjects() {
+		EmbeddedVenue v = venue;
+		return v != null && ClaudeCode.declaresProjects(v.engine());
+	}
+
 	/** What the owner allows jobs handed to Claude Code. */
 	public ClaudeCode.Choices claudeCodeChoices() {
 		EmbeddedVenue v = venue;
@@ -2458,7 +2464,7 @@ public final class Tau {
 		if (!takeoverApproved && !takeOverUnasked() && !confirmTakeover()) return false;
 		takeoverApproved = false;
 		progress("Taking over from the running " + APP_NAME + "…");
-		// Who is it? A Tau holding our identity answers brightside:info
+		// Who is it? A Tau holding our identity answers v/ops/tau/info
 		// to our key and names its store and process; anything else is refused.
 		Takeover.Instance other = Takeover.identify(port, venueSeedHex);
 		other.requireReadableBy(covia.venue.migration.VenueMigrations.VERSION, EmbeddedVenue.stateVersions());
@@ -2669,6 +2675,7 @@ public final class Tau {
 		Identity bound = id.withVenueDID(v.did());
 		identity = bound;
 		if (id.did() == null) persistIdentity(bound);
+		config = OlderInstall.assistant(config, agentId -> v.agentRecord(bound.userDID(v.did()), agentId) != null);
 		// The Claude Code projects are the owner's to use, Tau's own source among them.
 		ClaudeCode.own(v, bound.did(), config.home());
 		renewToolToken(); // unlocked again: local tools need not wait for the hour

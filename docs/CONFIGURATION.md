@@ -65,7 +65,7 @@ take effect on restart.
 
 Running `java -jar target/tau.jar path/to/config.json` uses a specific
 configuration file instead, and that file's directory becomes the data
-directory (including its `files/`, `code/` and `logs/` roots) handy for keeping several
+directory, with its own `files/`, `code/` and `logs/`. This keeps several
 independent agents side by side.
 
 For unattended startup, takeover and starting at Windows sign-in, see the
@@ -181,14 +181,17 @@ folder before the first open:
 
 After the first open, check:
 
-- **The assistant.** An older `config.json` may name it `Brightside` in
-  `chat.agentId`. Leave that as it is: changing it makes a new, empty assistant
-  beside the old one.
+- **The assistant.** It keeps its old id, `Brightside`, whether or not
+  `chat.agentId` in the older `config.json` names it. Leave that as it is:
+  changing it makes a new, empty assistant beside the old one.
 - **Tools connected from outside**, such as Claude Code or Claude Desktop: point
   any configuration that names the old folder at `~/.tau`, for example
   `~/.tau/tool-token.json`, and check each on *Settings → Access*.
-- **A Discord bot** the old build ran: remove it through Settings →
-  Connections before making a new one, or both connect.
+- **Other agents.** Ask your assistant to have Eir bring the ones you made up
+  to date, so that they use this build's skills and instructions
+  ([EIR.md](EIR.md)).
+- **A Discord bot** the old build ran shows in *Settings → Connections* and
+  carries on. Setting one up there replaces it.
 - **The model** in Settings → Models: pick and save it again if it is not the
   one you used.
 - **Claude Code's project**: Tau's own source is expected at `code/tau`. Rename
@@ -253,8 +256,8 @@ accent as text, and its red, green and orange) are made lighter or darker
 until they read at WCAG AA (4.5:1) on the theme's background and cards, and
 cards and selected rows stay close enough to the background for text to read
 on them too. *Higher contrast*, beside the Light/Dark switch and remembered as
-`ui.higherContrast`, raises all text to AAA (7:1) (the theme's own controls'
-as well as Tau's) placeholders to AA, and the borders of fields, buttons and
+`ui.higherContrast`, raises all text to AAA (7:1), in the theme's own controls
+as well as Tau's, placeholders to AA, and the borders of fields, buttons and
 check boxes to 3:1.
 
 The window's layout is remembered in `prefs.properties` too, all optional:
@@ -456,6 +459,17 @@ How it works:
   once in the same way. The time of the last rotation is kept in the prefs as
   `plan.keyRotated`, and `plan.keyRotating` holds when a rotation that has
   not kept its key yet asked for it.
+- **Agreed, not built yet: identity tokens in place of the plan key.** Tau is
+  self-sovereign, so it will sign in to the plan service with identity tokens
+  it writes itself, signed with the Home's key and addressed to that service
+  alone. Each token has a scope: `model/use` for model calls, or `plan/manage`
+  for the plan, its settings and billing. Only the model token is stored, so a
+  copied one can't reach billing or raise a limit. The plan key, its daily
+  rotation and *Rotate now* go, and Tau writes the next token by itself before
+  the current one runs out. You will choose how long the model token lasts with
+  `plan.tokenHours` (1 to 24, proposed default 24); the service refuses a token
+  that lasts longer than a day. A copied token works until it expires.
+  Do not extend the key's rotation in the meantime.
 - **Included models** are named `v/models/included/<vendor>/<model>`. An
   agent on one runs through `v/ops/langchain/openrouter` with `url` set to
   `{url}/v1` and `apiKey` set to `s/TAU_PLAN_KEY`, so every request passes
@@ -665,7 +679,7 @@ removes every snapshot after asking; each opens with the passphrase it was
 taken with, so delete them after setting a new one
 ([SECURITY.md](SECURITY.md#backups)).
 
-Odin can do both for the owner's assistants through `brightside:storage`
+Odin can do both for the owner's assistants through `v/ops/tau/storage`
 ([ODIN.md](ODIN.md)); his judgement puts anything hard to undo, such as
 removing the kept files, to the owner first.
 
@@ -712,7 +726,7 @@ the Web reading tab does.
 
 ## Connections
 
-*Settings → Connections* (once called Integrations) has a tab per way the
+*Settings → Connections* has a tab per way the
 assistant reaches beyond this computer: **Platforms**, where the owner
 connects the tools they use with a token, **MCP servers**, **Web reading**
 (the trusted sites, also in `config.json`: [Reading the web](#reading-the-web)),
@@ -817,7 +831,17 @@ and starts the `claude` command installed on this computer as your own OS
 user, so it uses whatever sign-in Claude Code already has here and needs no key
 from Tau.
 
-One project exists without any configuration: **`tau`**, Tau's
+Coding jobs are off until you turn them on. *Settings → Connections → Claude
+Code → Review and turn on…* lists what a job can use, and the page then sets
+the limits of the `tau` project below: a spending limit for each job (US$5 by
+default, as Claude Code estimates it), whether jobs may use your GitHub sign-in
+(off by default), and whether they may use the internet (on by default, since
+builds download what they depend on). A project you declare in `config.json`
+sets its own options and runs without this page, since declaring it was your
+choice, but **Turn off** stops every project, yours included, until you turn
+jobs on again.
+
+Turning jobs on adds one project without any configuration: **`tau`**, Tau's
 own source, at `~/.tau/code/tau`. Tau creates the
 directory empty; the assistant clones the repository into it when you first
 ask it to work on Tau, and from then on can fix and extend the app:
@@ -842,8 +866,10 @@ The rules address Claude Code's Bash tool; its PowerShell tool on Windows
 takes no per-command rules in the current CLI, so PowerShell commands are
 judged the same way (Claude Code reaches for Bash first). Git in that project
 runs with terminal and credential-manager prompts disabled, so an operation
-that needs a credential fails at once rather than hanging the turn: sign in
-once at a terminal of your own and the credential manager keeps it. The `code/`
+that needs a credential fails at once rather than hanging the turn. For jobs to
+push, sign in once at a terminal of your own, so the credential manager keeps
+it, and allow *Your GitHub sign-in* on the settings page; while that is off,
+your stored git and GitHub sign-ins are withheld. The `code/`
 directory is also a file root, so the assistant can read a checkout
 directly.
 
@@ -915,7 +941,8 @@ has its own display label. Principal forms and authority are documented in
 ## Reaching the venue from other tools
 
 The venue speaks HTTP, MCP and A2A on loopback. Anonymous access is disabled, so
-a tool needs a key. Named tokens created in Settings and for envoys are accepted at both MCP and A2A within their capabilities.
+a tool needs a key. Named tokens, whether made in Settings or for an envoy, are
+accepted at both MCP and A2A, within their capabilities.
 
 **Connect a tool…** (*Settings → Access*, also *Vault → Access*) is the
 page's one action, and the way to give any outside tool access. The page lists
@@ -931,7 +958,7 @@ MCP endpoint, as the client would, giving up when the whole answer hasn't
 come within ten seconds. A connection dropped before any answer is tried
 once more on a fresh one; an answer that started and ran out of time is
 not, however the timeout reaches Tau. HTTP clients that support Streamable HTTP connect directly to
-`http://127.0.0.1:8085/mcp` with a fixed `Authorization: Bearer <key>` header —
+`http://127.0.0.1:8085/mcp` with a fixed `Authorization: Bearer <key>` header:
 no local proxy or extra process is needed. Reserve Tau's `--mcp-stdio` bridge
 for stdio-only clients such as Claude Desktop, passing the key in
 `TAU_MCP_TOKEN` so the bridge sends that scoped key instead of a login. The
@@ -975,8 +1002,9 @@ when it expires (an expired one in the warning tone), its key (behind your
 passphrase), *New key* and *Revoke*. *New key* makes the token again with a
 fresh key, its lifetime starting over, whether or not it has expired; the old
 key, and work it started, stop, and the new key shows on the card. A token
-one of your agents made offers no *New key* here, only *Revoke*; nor can a
-token another tool made to be accepted beyond the MCP endpoint be made again.
+one of your agents made offers no *New key* here, only *Revoke*. Nor can
+*New key* remake a token that is accepted anywhere besides MCP and A2A, which
+only another tool can have made.
 
 *Show advanced options…*, after a warning and a confirmation, adds the
 *Unrestricted* preset and keys until revoked to the dialog, and two more
@@ -1040,8 +1068,9 @@ process.
 }
 ```
 
-Named and envoy tokens last for their chosen lifetime (30–90 days, or until
-revoked), so they need no hourly refresh helper. The same `Authorization:
+Named and envoy tokens last 30 days by default, so they need no hourly refresh
+helper. A named token can be made for 1, 7, 30 or 90 days or until revoked, and
+an envoy's for at most 90 days. The same `Authorization:
 Bearer <token>` header also authenticates A2A v1.0 requests against any agent
 the token's capabilities cover, at
 `http://127.0.0.1:8085/a2a/<ownerDID>/g/<agentId>` (Agent Card at
@@ -1120,40 +1149,40 @@ using the rotating file. Restart Codex after changing configuration;
 Claude Code is [above](#claude-code).)
 
 Claude Code reaches the running venue's MCP endpoint through an MCP server
-named `tau`. The private way, kept in your own `~/.claude.json` and
-never in the repository, is one command with the token:
+named `tau`. How much it can do depends on the key you give it, and there are
+two ways to choose.
+
+**Limited access, the usual choice.** In *Settings → Access → Connect a
+tool…*, choose Claude Code and what it may do (*Read only* by default). Tau
+makes a named token and shows one command to run in a terminal:
 
 ```
-claude mcp add --transport http --scope local tau http://127.0.0.1:8085/mcp   --header "Authorization: Bearer <token>"
+claude mcp add --transport http --scope local tau http://127.0.0.1:8085/mcp --header "Authorization: Bearer <key>"
 ```
 
-The shareable shape is a project-scoped `.mcp.json` at the repository root,
-git-ignored here because it carries the token:
+Claude Code keeps the key in your own `~/.claude.json`, outside the
+repository. It can use only what the token allows, its turns show under the
+token's name, and the token expires or can be revoked without touching
+anything else. `claude mcp list` should show `tau … ✔ Connected`.
 
-```json
-{
-  "mcpServers": {
-    "tau": {
-      "type": "http",
-      "url": "http://127.0.0.1:8085/mcp",
-      "headers": { "Authorization": "Bearer <token>" }
-    }
-  }
-}
-```
+**Full access, for development.** Working on Tau, or administering the venue
+from Claude Code, needs more than a preset gives. The options are under
+*Settings → Access → Show advanced options…*, and whoever holds one of these
+keys can do as much as you can, so use them only on a computer you trust:
 
-1. With Tau running, make a login as you under *Settings → Access → Show advanced options… → Make a login…* (*30 days* is the practical choice) and paste it in place of `<token>` (or write
-   `${TAU_MCP_TOKEN}` there and keep the token in that environment
-   variable instead).
-2. Start Claude Code in this repository and approve the project server when
-   asked; `claude mcp list` should show `tau … ✔ Connected`.
+| Option | Acts as | Use it when |
+|---|---|---|
+| The *Unrestricted* access in *Connect a tool…* | you, with its turns shown under the token's name | Claude Code needs every operation, and you want to see what it did apart from what you did |
+| *Make a login… as you* | you, with its turns shown as yours | you want it for a set time: 5 minutes to 30 days |
+| *Keep a login as you for local tools* | you, with its turns shown as yours | you develop Tau every day and don't want to paste keys |
+| *Keep a venue operator login for local tools*, or *Make a login… as the venue operator* | the venue itself | the work is on the venue: its users, connections, and secrets, or relaunching Tau into a build |
 
-**Without pasting tokens.** Tick *Settings → Access → Keep a login as you for
-local tools* and Tau keeps a user login, valid for a day and renewed every
-hour while it runs, in `~/.tau/tool-token.json`, already in the shape
-Claude Code's `headersHelper` must print. Point the server at it instead of a
-pasted header, and Claude Code reads it afresh at every connect, and again
-after a `401`:
+The first two go in the command above in place of `<key>`. The other two are
+files Tau keeps fresh while it runs: a login valid for a day and renewed every
+hour, in `~/.tau/tool-token.json` for you or `~/.tau/operator-token.json` for
+the operator, already in the shape Claude Code's `headersHelper` must print.
+Point the server at the file, and Claude Code reads it at every connect and
+again after a `401`:
 
 ```json
 {
@@ -1167,30 +1196,22 @@ after a `401`:
 }
 ```
 
-With that, and a remembered passphrase, Claude Code can start Tau
-itself with `java -jar target/tau.jar --relaunch` and connect once it is up,
-with nobody at the computer. On Windows the helper may run
-under `cmd.exe`, which has no `cat` and does not expand `~`: use
+This can be a project's `.mcp.json`. This repository's is git-ignored, because
+the same file can hold a pasted key instead: `"headers": { "Authorization":
+"Bearer <key>" }`, or `Bearer ${TAU_MCP_TOKEN}` with the key in that
+environment variable. On Windows the helper may run under `cmd.exe`, which has
+no `cat` and does not expand `~`: use
 `powershell.exe -NoProfile -Command Get-Content -Raw C:/Users/<you>/.tau/tool-token.json`.
 A helper that fails sends no token, and the venue's `401` then shows up as a
 failed OAuth client registration.
 
-Make it **as you** for Claude Code to see what you see (your workspace,
-agents, conversations and inbox) and for its turns to show as yours. A login
-as the venue operator sees the venue's own namespace and its administration,
-and needs an explicit delegated or sudo context for your namespace. Make a new
-login when it expires; for a different port, edit the URL. For Claude Code's
-turns to show as its own, give it a named token instead, pasted as the header
-above.
-
-**As the venue operator.** Tick *Settings → Access → Keep a venue operator
-login for local tools* and Tau also keeps an operator login, on the same
-terms, in `~/.tau/operator-token.json`. A tool that reads it can do whatever
-the venue's own authority allows, such as managing users, connections, and
-the venue's secrets. It can also relaunch Tau into a build. Bringing in a build needs no such
-login: `java -jar tau.jar --relaunch` does it with the remembered passphrase
-([LAUNCH.md](LAUNCH.md#startup)). Anyone who can read your files
-can use it, so keep it only on a computer nobody else signs in to.
+A login as you sees your workspace, agents, conversations and inbox. One as
+the operator sees the venue's own namespace, and needs an explicit delegated or
+sudo context for yours. Anyone who can read your files can use a kept login, so
+keep one only on a computer nobody else signs in to. Bringing in a build needs
+neither: with a remembered passphrase, `java -jar target/tau.jar --relaunch`
+does it with nobody at the computer ([LAUNCH.md](LAUNCH.md#startup)). For a
+different port, edit the address.
 
 ### From another computer, over Tailscale
 
@@ -1207,7 +1228,7 @@ Tailscale then serves the venue over HTTPS at
 lets reach it, and keeps doing so across restarts; the first run may ask to
 turn on HTTPS certificates for the tailnet. The MCP address is that name
 followed by `/mcp`. Every request still needs a key, and a named token is
-accepted at `/mcp` alone. The venue does not check who on the tailnet sent a
+accepted only at the MCP and A2A endpoints. The venue does not check who on the tailnet sent a
 request: Tailscale's identity headers are not read, so the key is what
 admits it. `tailscale serve reset` stops it. Use the venue's port if it is
 not 8085.

@@ -5,9 +5,9 @@ they already use. Its **Platforms** tab holds one card per platform Tau knows,
 its **MCP servers** tab the remote MCP servers the owner adds
 ([MCP servers](#mcp-servers)), and its **Web reading** tab the trusted sites,
 the search key in use and the sites each chat was allowed
-([Web reading](#web-reading)); the Discord, Moltbook and Claude Code tabs beside them are unchanged and
-described in [CONFIGURATION.md](CONFIGURATION.md). The page was called
-Integrations, and search and the command palette still find it by that name.
+([Web reading](#web-reading)). The Discord, Moltbook and Claude Code tabs beside
+them are described in [CONFIGURATION.md](CONFIGURATION.md#connections). Search
+and the command palette also find the page as *Integrations*.
 
 ## How connecting works
 

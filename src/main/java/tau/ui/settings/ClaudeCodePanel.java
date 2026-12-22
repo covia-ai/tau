@@ -26,7 +26,9 @@ import tau.ui.components.SelectableText;
  * hands to Claude Code can use, said plainly, with a control wherever
  * {@value tau.Tau#APP_NAME} can give one and "can't limit this yet" where it
  * can't. Jobs stay off until the owner has read the same list in
- * {@link #review} and turned them on. Choices apply at once.
+ * {@link #review} and turned them on, except in projects their own
+ * {@code config.json} declares; <i>Turn off</i> stops those too. Choices apply
+ * at once.
  */
 @SuppressWarnings("serial")
 public final class ClaudeCodePanel extends SettingsPage {
@@ -37,6 +39,9 @@ public final class ClaudeCodePanel extends SettingsPage {
 		boolean claudeCodeAvailable();
 
 		ClaudeCode.Choices claudeCodeChoices();
+
+		/** Whether config.json declares projects of the owner's own. */
+		boolean claudeCodeDeclaresProjects();
 
 		/** Keeps the choices and applies them to the next job. */
 		void saveClaudeCodeChoices(ClaudeCode.Choices choices);
@@ -79,15 +84,15 @@ public final class ClaudeCodePanel extends SettingsPage {
 		addField("Coding jobs", "The assistant can hand coding jobs to Claude Code only while this is on.", state);
 		turn.addActionListener(e -> {
 			ClaudeCode.Choices c = host.claudeCodeChoices();
-			if (c.reviewed()) save(new ClaudeCode.Choices(false, c.github(), c.internet(), c.budgetUsd(), c.auto()));
-			else if (review(this, c, host.claudeCodeFolder())) save(new ClaudeCode.Choices(true, c.github(), c.internet(), c.budgetUsd(), c.auto()));
+			if (running(c)) save(c.withJobs(false));
+			else if (review(this, c, host.claudeCodeFolder())) save(c.withJobs(true));
 		});
 
 		for (double usd : CAPS) cap.addItem(capLabel(usd));
 		cap.addActionListener(e -> {
 			if (syncing) return;
 			ClaudeCode.Choices c = host.claudeCodeChoices();
-			save(new ClaudeCode.Choices(c.reviewed(), c.github(), c.internet(), CAPS[cap.getSelectedIndex()], c.auto()));
+			save(c.withBudgetUsd(CAPS[cap.getSelectedIndex()]));
 		});
 		addValueRow("Your Claude account",
 			"Jobs use the account Claude Code is signed in with on this computer. With a Claude plan they count towards its usage limits; with an API key they are charged to that key.",
@@ -110,7 +115,7 @@ public final class ClaudeCodePanel extends SettingsPage {
 		github.addActionListener(e -> {
 			if (syncing) return;
 			ClaudeCode.Choices c = host.claudeCodeChoices();
-			save(new ClaudeCode.Choices(c.reviewed(), github.isSelected(), c.internet(), c.budgetUsd(), c.auto()));
+			save(c.withGithub(github.isSelected()));
 		});
 		addField("Your GitHub sign-in",
 			"On: jobs can push and open pull requests as you. Off: your stored git and GitHub sign-ins are withheld.", github);
@@ -118,7 +123,7 @@ public final class ClaudeCodePanel extends SettingsPage {
 		internet.addActionListener(e -> {
 			if (syncing) return;
 			ClaudeCode.Choices c = host.claudeCodeChoices();
-			save(new ClaudeCode.Choices(c.reviewed(), c.github(), internet.isSelected(), c.budgetUsd(), c.auto()));
+			save(c.withInternet(internet.isSelected()));
 		});
 		addField("Internet", "Web search and package installs. Most builds need this to download what a project depends on.",
 			internet);
@@ -153,8 +158,9 @@ public final class ClaudeCodePanel extends SettingsPage {
 		try {
 			unavailable.setVisible(!available);
 			turn.setEnabled(available);
-			turn.setText(c.reviewed() ? "Turn off" : "Review and turn on…");
-			((javax.swing.JLabel) status).setText(available && c.reviewed() ? "On" : "Off");
+			turn.setText(running(c) ? "Turn off" : "Review and turn on…");
+			((javax.swing.JLabel) status).setText(!available || !running(c) ? "Off"
+				: c.reviewed() ? "On" : "On for the projects in config.json");
 			github.setSelected(c.github());
 			internet.setSelected(c.internet());
 			judged.setSelected(c.auto());
@@ -164,6 +170,10 @@ public final class ClaudeCodePanel extends SettingsPage {
 		} finally {
 			syncing = false;
 		}
+	}
+
+	private boolean running(ClaudeCode.Choices c) {
+		return c.running(host.claudeCodeDeclaresProjects());
 	}
 
 	private void save(ClaudeCode.Choices choices) {

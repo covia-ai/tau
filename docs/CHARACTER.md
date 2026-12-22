@@ -30,7 +30,7 @@ when it can't be read, so naming one is never silently overridden; a value
 that is no usable path (a quoted Windows path, say) names nothing, and the log
 says so once. With no pack, or with one that is missing, unreadable, refused,
 or has no rest pose, `CharacterArt` is empty and every slot shows the τ glyph
-(today's plain τ in the greeting places, the brand τ in About and on first
+(the plain τ in the greeting places, the brand τ in About and on first
 launch). A pose the pack lacks, or whose image can't be read, falls back the
 same way. Images are decoded the first time a pose shows, never on the
 start-up path.
@@ -118,8 +118,8 @@ showing and something moves, and the loops stop a minute after the last beat.
 | Greeting empty states (an empty chat, the Inbox, the Feed, no skills) | 104 px | rest |
 | About | 160 px | rest |
 
-Nothing else makes the character; a test holds the list. Notifications stay
-still images, as they are today.
+Nothing else makes the character; a test holds the list. Notifications are
+still images.
 
 ## Known limits
 

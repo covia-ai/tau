@@ -132,6 +132,8 @@ public final class AppConfig {
 		}
 		""";
 
+	private static final AString K_CHAT = Strings.intern("chat");
+
 	private final Path home;
 	private final String theme;
 	private final boolean repairStore;
@@ -143,15 +145,18 @@ public final class AppConfig {
 	private final tau.plan.PlanSettings plan;
 	/** The system prompt config.json sets, or null for the default persona. */
 	private final String configuredSystemPrompt;
+	/** The file as parsed. */
+	private final AMap<AString, ACell> raw;
 
 	private AppConfig(AMap<AString, ACell> raw, Path home) {
+		this.raw = raw;
 		this.home = home;
 		this.theme = string(raw, "theme", DEFAULT_THEME);
 		this.repairStore = bool(raw, "repairStore", true);
 		this.soak = bool(raw, "soak", false);
 		this.configuredVenue = noAutoCreateBeyondLoopback(merge(defaultVenue(home), RT.ensureMap(raw.get(Strings.create("venue")))));
 		this.venue = TrustedSites.apply(FileRoots.apply(configuredVenue, home), home);
-		AMap<AString, ACell> c = RT.ensureMap(raw.get(Strings.create("chat")));
+		AMap<AString, ACell> c = RT.ensureMap(raw.get(K_CHAT));
 		this.configuredSystemPrompt = string(c, "systemPrompt", null);
 		this.chat = new Chat(
 			string(c, "agentId", DEFAULT_AGENT_ID),
@@ -398,6 +403,18 @@ public final class AppConfig {
 
 	public Chat chat() {
 		return chat;
+	}
+
+	/** Whether config.json names the assistant itself, rather than leaving it to the default. */
+	boolean namesAssistant() {
+		return string(RT.ensureMap(raw.get(K_CHAT)), "agentId", null) != null;
+	}
+
+	/** This configuration with {@code agentId} as the assistant, as if config.json named it. */
+	AppConfig withAssistant(String agentId) {
+		AMap<AString, ACell> c = RT.ensureMap(raw.get(K_CHAT));
+		if (c == null) c = Maps.empty();
+		return new AppConfig(raw.assoc(K_CHAT, c.assoc(Strings.intern("agentId"), Strings.create(agentId))), home);
 	}
 
 	/** The paid plan's settings; {@link tau.plan.PlanSettings#OFF} unless the file turns it on. */

@@ -46,6 +46,7 @@ guide and points here.
 | `docs/SELF_IMPROVEMENT.md` | the daily self-improvement loop: who does what, a run, what needs the owner, where things are; the procedure is the `improvement-loop` skill |
 | `docs/TRUST.md` | proposed trust standings for external message routes: standings, who raises and lowers them, Thor and suspicion, the requirements on the venue, skills and protocols; ahead of the code |
 | `docs/ADVANCED_MEMORY.md` | proposals for tiered, provenance-gated memory with consolidation, recall and intents; nothing in it is built |
+| `docs/NOTIFICATIONS.md` | proposed notifications: notices that only inform and requests that wait for an answer, how each ends, when and how loudly the owner is told, what belongs in Covia; ahead of the code |
 
 Covia's own design lives in `../covia/venue/docs/` (skills, agent context,
 adapters, UCAN) and is not repeated here.
@@ -89,8 +90,8 @@ A change that moves a decision or a name has a doc to keep true:
   god gets a doc of its own with its motivation
 - a new adapter of Tau's → the adapters table in `ARCHITECTURE.md`
 - a new doc → add it to the table above and to the map in `AGENTS.md`
-- anything a user, maintainer or agent would notice → a line under
-  **Unreleased** in `CHANGELOG.md`
+- a change that matters to the people who use Tau → **Unreleased** in
+  `CHANGELOG.md`, a short summary (its rule is in `AGENTS.md`)
 
 Fix the doc in the same commit as the code, and run `scripts/check-docs.sh`. Before committing a doc change,
 read the top of the doc as a stranger: overview, bullets, then sections; no

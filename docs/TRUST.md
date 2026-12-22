@@ -152,7 +152,7 @@ authority through conversational wording.
   a custom set of tools, and the assistant can list and revoke them. A
   token's turns reach the agent as the owner's, with the token named on the
   From line, but no standing; making one does not yet ask for it.
-- Agents report to Thor with `brightside:alert-thor`, and Thor can suspend
+- Agents report to Thor with `v/ops/tau/alert-thor`, and Thor can suspend
   and reconfigure agents, but he has no hold over routes.
 
 ## Open questions

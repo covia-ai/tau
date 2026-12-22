@@ -87,7 +87,7 @@ own pins are preserved by the upgrade operation. This differs from the main
 assistant's first-chat setup, which re-applies the configured prompt, model
 and standard tools, while preserving existing caps. Changing authority needs
 an explicit agent edit by the owner or an authorised administrator.
-`brightside:upgrade-agent` brings an
+`v/ops/tau/upgrade-agent` brings an
 existing agent that Tau made (identified by the `tau-context` load) onto
 Tau's current parts and leaves
 the rest; it creates nothing. When a start finds Tau's parts or a shipped
@@ -141,7 +141,7 @@ administration and security; remote agents and their envoys
 product-specific judgement where the venue's generic skills are insufficient.
 For example, its Convex skills route signing requests to Njord, and its token
 skill sends token creation to Settings, apart from an envoy's token, which
-`brightside:make-envoy` makes without the key reaching the assistant. These are instructions and tool choices,
+`v/ops/tau/make-envoy` makes without the key reaching the assistant. These are instructions and tool choices,
 not restrictions on all operations an owner-authorised agent could discover.
 
 Under `integrations`, `connections` opens Covia's providers and

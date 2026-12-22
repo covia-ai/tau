@@ -72,11 +72,7 @@ public final class Discord {
 		if (token != null && !token.isBlank()) {
 			run(user, OP_SECRET_SET, Maps.of("name", TOKEN_SECRET, "value", token.trim()));
 		}
-		try {
-			run(user, OP_DELETE, Maps.of("name", BOT));
-		} catch (Exception e) {
-			// nothing to replace
-		}
+		for (String name : names(bots(user))) run(user, OP_DELETE, Maps.of("name", name));
 		AVector<ACell> allowed = Vectors.empty();
 		for (String a : allow) {
 			String s = a.strip();
@@ -90,9 +86,9 @@ public final class Discord {
 			"mentionOnly", CVMBool.TRUE));
 	}
 
-	/** Removes the owner's bot and its channel sessions. */
+	/** Removes the owner's bot and its channel sessions, one an older install made included. */
 	public static void remove(Venue user) throws Exception {
-		run(user, OP_DELETE, Maps.of("name", BOT));
+		for (String name : names(bots(user))) run(user, OP_DELETE, Maps.of("name", name));
 	}
 
 	/**
@@ -101,13 +97,33 @@ public final class Discord {
 	 * record.
 	 */
 	public static Bot status(Venue user) throws Exception {
-		ACell out = read(user, OP_BOTS, Maps.empty());
-		if (!(RT.getIn(out, "bots") instanceof AVector<?> bots)) return null;
+		return shown(bots(user));
+	}
+
+	private static AVector<?> bots(Venue user) throws Exception {
+		return (RT.getIn(read(user, OP_BOTS, Maps.empty()), "bots") instanceof AVector<?> bots) ? bots : Vectors.empty();
+	}
+
+	/** The names of those of {@code bots} that are Tau's: this build's first, then one an older install made. */
+	static List<String> names(AVector<?> bots) {
+		List<String> out = new ArrayList<>();
+		for (String name : List.of(BOT, OlderInstall.DISCORD_BOT)) if (named(bots, name) != null) out.add(name);
+		return out;
+	}
+
+	/** The owner's bot among {@code bots}, or null when none is Tau's. */
+	static Bot shown(AVector<?> bots) {
+		List<String> names = names(bots);
+		if (names.isEmpty()) return null;
+		ACell b = named(bots, names.get(0));
+		return new Bot(str(RT.getIn(b, "state")), str(RT.getIn(b, "username")), str(RT.getIn(b, "error")),
+			allows(b), lng(RT.getIn(b, "received")), lng(RT.getIn(b, "sent")));
+	}
+
+	private static ACell named(AVector<?> bots, String name) {
 		for (long i = 0; i < bots.count(); i++) {
 			ACell b = (ACell) bots.get(i);
-			if (!BOT.equals(str(RT.getIn(b, "name")))) continue;
-			return new Bot(str(RT.getIn(b, "state")), str(RT.getIn(b, "username")), str(RT.getIn(b, "error")),
-				allows(b), lng(RT.getIn(b, "received")), lng(RT.getIn(b, "sent")));
+			if (name.equals(str(RT.getIn(b, "name")))) return b;
 		}
 		return null;
 	}

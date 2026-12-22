@@ -125,15 +125,12 @@ review follows the action; it is not a transaction approval or rollback.
 
 ## In Settings
 
-*Settings → Treasury* (`TreasuryPanel`) shows no accounts, budgets, or
-ledger yet. Its **Plan** part shows the Free plan, or the Paid plan when Tau
-is started with `-Dtau.plan=paid`, a stand-in for trying the paid screens
-that also adds an empty *Included with your plan* group to *Settings →
-Models*. Its **See plans** or **Manage plan** button only says that choosing
-and managing a plan is coming; plans are Covia's billing, and Tau never asks
-for card details. Its **Payments** part says that spending limits per agent
-are coming. The plan itself, behind `plan.enabled`, is *Settings → Plan*
-([CONFIGURATION.md](CONFIGURATION.md#plan)).
+*Settings → Treasury* (`TreasuryPanel`) is for the owner's own money: their
+budgets and their Convex coins. It shows no accounts, budgets, or ledger yet and
+sends the owner to their assistant. The Tau plan, which the owner buys from
+Covia, is a separate thing with a page of its own, *Settings → Plan*
+([CONFIGURATION.md](CONFIGURATION.md#plan)): no plan is paid for from the
+treasury, and no budget is spent on one.
 
 ## Not built yet
 

@@ -26,14 +26,35 @@ the file and API keys in [CONFIGURATION.md](CONFIGURATION.md).
 
 ## Operation addresses
 
-Tau publishes `v/ops/tau/<operation>` with `tau_` MCP tool names. The app adapter
-also keeps `v/ops/brightside/<operation>` and its existing MCP tool names, so
-stored jobs, skills and integrations can migrate calls individually. Both
-names use the same implementation, state and authorisation checks. The internal
-dispatch id stays `brightside:<operation>`; it is independent of the public
-catalogue path. The adapter's catalogue view remains under `v/adapters/brightside`, and its state and
-per-user view retain the same id ([APP_STATE.md](APP_STATE.md)). Java classes
-and packaged resources use `tau` independently of these public addresses.
+Tau publishes `v/ops/tau/<operation>` with `tau_` MCP tool names. Documents,
+skills and messages use these names and no others.
+
+### Names from before the rename
+
+Tau was once called Brightside. An older install must open, keep everything it
+holds and carry on, so a few old names stay in the code. None is shown to the
+owner, and nothing new uses one.
+
+**Kept for good**, because stored data or a running older build depends on
+them:
+
+- `v/ops/brightside/<operation>` and its MCP tool names, beside the new ones,
+  with the same implementation, state and checks: stored jobs, schedules,
+  skills and outside tools call them, and a takeover asks an older build to
+  shut down through them ([LAUNCH.md](LAUNCH.md)).
+- The app adapter's id, `brightside`, which is also its dispatch id
+  (`brightside:<operation>`), the name of its state, and its paths
+  `v/adapters/brightside` and `x/brightside` ([APP_STATE.md](APP_STATE.md)).
+- The `brightside-etch-v1` label, part of the store's encryption
+  ([SECURITY.md](SECURITY.md)).
+
+**Read or replaced** where an older install holds them, all in `OlderInstall`:
+the assistant's default id, the skills' old paths (published again with this
+build's skills, only in a store that has them), the context every agent loads,
+the Discord bot's name, and the version recorded at the last launch.
+`OlderInstallIT` opens a real store from before the rename and checks them. The
+data folder is the one thing the owner moves by hand
+([CONFIGURATION.md](CONFIGURATION.md#moving-an-older-install-to-tau)).
 
 ## Tau's own adapters
 
