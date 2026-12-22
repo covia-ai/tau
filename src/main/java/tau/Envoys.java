@@ -143,8 +143,7 @@ final class Envoys {
 	}
 
 	private ACell makeNow(RequestContext ctx, ACell input) {
-		Privileges privileges = tau.privileges();
-		Privileges.Call call = privileges.begin(ctx, Privilege.ENVOYS, OP_MAKE);
+		Privileges.Call call = tau.privileges().begin(ctx, Privilege.ENVOYS, OP_MAKE);
 		String name = TauAdapter.requiredText(input, K_NAME, 100);
 		String id = id(name);
 		int days = days(input);
@@ -184,7 +183,7 @@ final class Envoys {
 			renewing ? "It reaches what it reached before." : (reach.isEmpty() ? "It could pass messages to none of your agents."
 				: "It could pass messages and tasks to " + UnrestrictedGuard.listed(reach) + ".")
 				+ (purpose == null ? "" : " It is for: " + purpose + "."),
-			!call.ownersOwn() && !reach.isEmpty() && privileges.beyond(ctx, reachCaps(reach)));
+			!reach.isEmpty() && call.beyond(reachCaps(reach)));
 		if (!renewing) {
 			AVector<ACell> envoyCaps = envoyCaps(id, reach);
 			// Made before the envoy, so the remote agent's first write has somewhere to go.

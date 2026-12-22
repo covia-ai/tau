@@ -52,8 +52,8 @@ public final class PrivilegeWords {
 	 */
 	public static String opens(Privilege p) {
 		return switch (p) {
-			case CREATE_TOKENS -> "They could make a key that lets an outside tool do anything they may do themselves, without "
-				+ "asking you. A key that would do more still asks.";
+			case CREATE_TOKENS -> "They could let an outside tool in without asking you: Odin with a key that reads your "
+				+ "workspace, and any other agent with one that does what it may do itself. A key that would do more still asks.";
 			case REVOKE_TOKENS -> "They could cut off a tool you're using. You'd find a notice in your Inbox saying which and why.";
 			case ENVOYS -> "They could give an outside agent a way to talk to your agents, without asking you.";
 			case APPROVALS -> "They could say yes for you to what your agents ask: deleting or replacing your files, or giving an "

@@ -39,8 +39,12 @@ The stored names never change with the wording. Three things hold whatever the
 choice:
 
 - An agent's grant marked to ask still asks.
-- A call that would hand on more than its caller may do itself asks, such as an
-  agent making a token with wider access than its own.
+- A call that would hand on more than its caller may do itself unasked asks,
+  such as an agent making a token with wider access than its own. A god acts in
+  the owner's account with authority lent for each call, so what counts as its
+  own to give is only reading the workspace: unasked, Odin makes a read-only
+  token, and one that writes, posts or gives an agent work asks. Only the
+  owner's own full access is held to nothing here.
 - "In Tau" is Tau's own window on this computer. A call counts as the owner's
   there only when its route is a direct start in this process and nothing else;
   a login or a token names the door it came through.

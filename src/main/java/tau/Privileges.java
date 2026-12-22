@@ -81,9 +81,14 @@ final class Privileges {
 	 * bridge, a holder of an access token or login of theirs, or work they left
 	 * to run. {@code caller} is the principal an approval is kept under, and
 	 * {@code whole} says the call has all of the user's authority: a login, or
-	 * an access token with full access.
+	 * an access token with full access. One that {@code entered} the user's
+	 * account, a god or another principal let in, acts there with authority
+	 * lent for the call.
 	 */
-	private record Actor(String name, String caller, God god, boolean whole) {
+	private record Actor(String name, String caller, God god, boolean whole, boolean entered) {
+		Actor(String name, String caller, boolean whole) {
+			this(name, caller, null, whole, false);
+		}
 	}
 
 	/** What a grant and a setting make of a call, each letting it go further than the last. */
@@ -126,6 +131,22 @@ final class Privileges {
 		/** Who makes this call, as the owner knows them. */
 		String name() {
 			return (actor == null) ? "You" : actor.name();
+		}
+
+		/**
+		 * Whether {@code caps} would let their holder do more than this call's
+		 * maker may do unasked, or anything the owner can: handing those on
+		 * always asks, unless they have all of the owner's authority.
+		 */
+		boolean beyond(ACell caps) {
+			if (ownersOwn()) return false;
+			if (UnrestrictedGuard.wide(caps)) return true;
+			AVector<ACell> list = engine.expandCaps(Caps.parse(caps));
+			if (list == null) return true;
+			if (!actor.entered()) return engine.capsDenial(ctx, list) != null;
+			// Someone who entered the owner's account acts with all of its authority, which says nothing of their own.
+			AVector<ACell> own = (actor.god() == null) ? Vectors.empty() : actor.god().givesUnasked();
+			return engine.capsDenial(engine.requestContext(ctx.getUserDID(), null).narrowedTo(own), list) != null;
 		}
 
 		/**
@@ -194,16 +215,6 @@ final class Privileges {
 		return (who == Who.AGENTS && held(ctx, actor, privilege, true)) ? Rule.GOES : Rule.ASKS;
 	}
 
-	/**
-	 * Whether {@code caps} would let their holder do more than {@code ctx} may
-	 * do unasked, or anything the owner can: handing those on always asks.
-	 */
-	boolean beyond(RequestContext ctx, ACell caps) {
-		if (UnrestrictedGuard.wide(caps)) return true;
-		AVector<ACell> list = engine.expandCaps(Caps.parse(caps));
-		return list == null || engine.capsDenial(ctx, list) != null;
-	}
-
 	/** The {@code approvalTimeout} in {@code input}, or a card's usual time. */
 	private static long seconds(ACell input) {
 		ACell given = RT.getIn(input, K_APPROVAL_TIMEOUT);
@@ -248,25 +259,25 @@ final class Privileges {
 	private Actor actor(RequestContext ctx) {
 		AString owner = ctx.getUserDID(), acting = ctx.getAuthorityDID();
 		AString agent = Engine.agentIdIn(owner, acting);
-		if (agent != null) return new Actor(agent.toString(), acting.toString(), null, false);
+		if (agent != null) return new Actor(agent.toString(), acting.toString(), false);
 		// Entered under sudo, which the venue records as the frame's caller: only a god's bridge lends that.
 		AString entered = ctx.getCaller();
 		if (entered != null && ctx.getCallable() == null) {
 			for (God god : Gods.ALL) {
 				if (entered.toString().equals(god.did(engine.getDIDString().toString()))) {
-					return new Actor(god.id(), owner + ":g:" + god.id(), god, false);
+					return new Actor(god.id(), owner + ":g:" + god.id(), god, false, true);
 				}
 			}
-			return new Actor(entered.toString(), acting.toString(), null, false);
+			return new Actor(entered.toString(), acting.toString(), null, false, true);
 		}
 		AVector<ACell> tokens = ctx.getTokens();
 		if (!tokens.isEmpty()) {
 			AccessToken token = engine.resolveToken(RT.ensureMap(tokens.get(tokens.count() - 1)));
 			return new Actor((token == null) ? "A tool with an access token" : "The access token " + token.name(),
-				acting.toString(), null, ownersOwn(ctx));
+				acting.toString(), ownersOwn(ctx));
 		}
-		return ownersOwn(ctx) ? new Actor("A tool signed in as you", acting.toString(), null, true)
-			: new Actor("Something you left to run", acting.toString(), null, false);
+		return ownersOwn(ctx) ? new Actor("A tool signed in as you", acting.toString(), true)
+			: new Actor("Something you left to run", acting.toString(), false);
 	}
 
 	/**

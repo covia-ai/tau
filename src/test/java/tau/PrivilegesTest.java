@@ -238,6 +238,43 @@ class PrivilegesTest {
 	}
 
 	@Test
+	void aGodGivesUnaskedOnlyReadingTheWorkspace() throws Exception {
+		AString owner = asking("privileges-beyond-god");
+		app().saveWho(owner, Privilege.CREATE_TOKENS, Who.GODS);
+		through(Odin.GOD, owner, TokenOperations.OP_CREATE, custom("notes", "w/notes"));
+		assertNotNull(token(owner, "notes"));
+
+		// In the owner's account he has all their authority, lent for the call: none of it is his to give.
+		for (AMap<AString, ACell> more : List.of(cap("", "crud/delete"), cap("w/", "crud"), cap("w/", "crud/write"), cap("", "crud/read"),
+				cap("g/", "agent"), cap("h/", "hitl"), cap("x/tau", "tau"), cap("s/", "secret/decrypt"), cap("dlfs/", "crud/read"))) {
+			AMap<AString, ACell> input = custom("more", "w/").assoc(Strings.create("caps"), Vectors.of(cap("w/", "crud/read"), more));
+			refused(AuthException.class, () -> through(Odin.GOD, owner, TokenOperations.OP_CREATE, input));
+			answer(owner, false);
+		}
+		for (String access : List.of("collaborate", "unrestricted")) {
+			refused(AuthException.class, () -> through(Odin.GOD, owner, TokenOperations.OP_CREATE, Maps.of("name", "more", "access", access)));
+			answer(owner, false);
+		}
+		assertEquals(List.of("notes"), names(owner));
+
+		// Renewing one hands it on again.
+		new Tokens(engine(), owner).create("poster", TokenPreset.COLLABORATE.scope(""));
+		through(Odin.GOD, owner, TokenOperations.OP_UPDATE, Maps.of("name", "notes", "days", 3));
+		refused(AuthException.class, () -> through(Odin.GOD, owner, TokenOperations.OP_UPDATE, Maps.of("name", "poster", "days", 3)));
+		answer(owner, false);
+	}
+
+	@Test
+	void malformedCapsAreRefusedBeforeTheOwnerIsAsked() {
+		AString owner = asking("privileges-malformed");
+		for (ACell caps : List.<ACell>of(Vectors.of(Strings.create("w/")), Vectors.of(Maps.of("with", "w/")), Strings.create("w/"))) {
+			refused(InvalidInputException.class, () -> through(Odin.GOD, owner, TokenOperations.OP_CREATE,
+				custom("odd", "w/").assoc(Strings.create("caps"), caps)));
+		}
+		assertEquals(0, open(owner).size());
+	}
+
+	@Test
 	void aKeyCanBeKeptAsANewSecretAndNeverReplacesOne() throws Exception {
 		AString owner = asking("privileges-secret");
 		app().saveWho(owner, Privilege.CREATE_TOKENS, Who.AGENTS);

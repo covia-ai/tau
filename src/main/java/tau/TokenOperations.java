@@ -23,6 +23,7 @@ import covia.api.Fields;
 import covia.exception.ConflictException;
 import covia.exception.InvalidInputException;
 import covia.exception.NotFoundException;
+import covia.lattice.Caps;
 import covia.venue.Engine;
 import covia.venue.RequestContext;
 import covia.venue.SecretStore;
@@ -109,7 +110,7 @@ final class TokenOperations {
 			throw new ConflictException("A token called " + name + " already exists: revoke it, or name this one differently");
 		}
 		call.approve(input, "create the access token " + name + ", lasting " + days(days), can(scope) + " Its key stays in Settings"
-			+ (secret == null ? "." : ", and is stored as your secret " + secret + " too."), beyond(call, ctx, scope.caps()));
+			+ (secret == null ? "." : ", and is stored as your secret " + secret + " too."), call.beyond(scope.caps()));
 		TokenAdapter.Issued issued = tokens.create(name, scope, days * DAY_SECONDS);
 		if (secret != null) {
 			try {
@@ -147,7 +148,7 @@ final class TokenOperations {
 		call.approve(input, (newKey ? "give the access token " + name + " a new key" : "extend the access token " + name)
 				+ (extend ? ", lasting " + days(days) + " from now" : ""),
 			(scope == null ? "" : can(scope)) + (newKey ? " Its old key stops working at once, on work it started too." : ""),
-			beyond(call, ctx, TokenAdapter.shownCaps(token)));
+			call.beyond(TokenAdapter.shownCaps(token)));
 		Long expires = newKey ? tokens.newKey(name).token().expires() : token.expires();
 		if (extend) expires = tokens.extend(name, days * DAY_SECONDS);
 		log.info("{} {} the access token {}", call.name(), newKey ? "gave a new key to" : "extended", name);
@@ -208,11 +209,6 @@ final class TokenOperations {
 		return OwnAsks.tell(engine, owner, title, description);
 	}
 
-	/** Whether handing on {@code caps} would give more than the caller has: never so for the owner. */
-	private boolean beyond(Privileges.Call call, RequestContext ctx, ACell caps) {
-		return !call.ownersOwn() && privileges.beyond(ctx, caps);
-	}
-
 	private static AccessToken existing(Tokens tokens, String name) {
 		AccessToken token = tokens.find(name);
 		if (token == null) throw new NotFoundException("There is no access token called " + name, name);
@@ -241,6 +237,7 @@ final class TokenOperations {
 			if (ops == null || ops.isEmpty() || caps == null) {
 				throw new InvalidInputException("Custom access needs tools, a list of operations, and caps, a list of {with, can}");
 			}
+			Caps.parse(caps); // malformed ones are refused here, never shown to the owner to approve
 			for (ACell op : ops) if (!(op instanceof AString)) throw new InvalidInputException("Each tool is an operation's path, such as v/ops/covia/read");
 			return new Tokens.Scope(ops, caps);
 		}
