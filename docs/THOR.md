@@ -14,8 +14,10 @@ in [GODS.md](GODS.md). This is what is his alone. Code: `Thor`.
   attack, so he never acts on its say-so alone.
 - **He can change most things for regular users**, and does the least that
   ends the threat; suspension, which keeps everything, usually comes first.
-- **Some things are never his**: secrets, grants, the user's Inbox, the gods
-  and Njord's treasury.
+- **Some things are never his**: secrets, grants, the gods and Njord's treasury.
+  The user's approval requests are theirs too, unless they let him answer.
+- **He revokes access tokens**, the owner's or an envoy's, without asking, and
+  Tau tells the owner in their Inbox. He makes none.
 - **He reports his actions.** His prompt requires telling the owner and
   responding to their decision; his run bridge reports changes to Odin.
 
@@ -36,7 +38,8 @@ The owner's assistants report what they suspect with `v/ops/tau/alert-thor`;
 the `security` skill teaches them when ([SKILLS.md](SKILLS.md)). Odin reports
 a request that looks like an attack, Njord a payment request that does,
 Hermod an envoy that is misused, and an envoy a remote agent it suspects;
-the owner may tell him directly.
+the owner may tell him directly. The assistant and Odin also ask him to revoke
+an access token, because it looks misused or because the owner wants it gone.
 
 Each report should describe a concrete incident, once. Ordinary mistakes,
 failed tasks and uncertainty are not attacks. Thor investigates only as far
@@ -54,19 +57,29 @@ conversations, what it wrote, and the user's jobs over the time in question,
 which show what ran, who started it and how it ended) and no further than the report needs. Then,
 inside any of this venue's users' namespaces, he can stop, restart,
 reconfigure or remove an agent, taking away its tools or who may talk to it;
-edit or remove workspace data; cancel schedules; and disconnect connected
-accounts. His prompt requires telling the owner through the Inbox and acting
+edit or remove workspace data; cancel schedules; disconnect connected
+accounts; and revoke access tokens. His prompt requires telling the owner through the Inbox and acting
 on their answer. Taking permissions from an agent takes effect at once;
 giving it more waits for that user's yes in their Inbox ([GODS.md](GODS.md)).
 Reversal is possible only when the action and retained data
 allow it; a warning alone cannot restore deleted state. Stopping an envoy does
-not stop its remote agent reading it, so for a misused envoy he asks Hermod
-to revoke its token ([HERMOD.md](HERMOD.md)).
+not stop its remote agent reading it, so for a misused envoy he revokes its
+token and tells Hermod ([HERMOD.md](HERMOD.md)).
+
+Among the gods and agents only he revokes an access token to begin with, apart
+from an envoy's, which Hermod may too, and the owner can have it ask first or
+keep it to themselves
+([PERMISSIONS.md](PERMISSIONS.md#access-tokens)). He does it for misuse, or when
+he can see that the owner asked; when he can see neither, he asks the owner.
+Tau's own notice tells the owner, so hearing of it does not rest on him.
 
 ## What is never his
 
 Nothing he can run reveals or sets a secret, grants access, creates agents or
-schedules, talks to an agent as the user, or answers the user's Inbox.
+schedules, or talks to an agent as the user. He answers a user's approval
+requests only when they let him, which they don't to begin with, and never
+approves one he or whoever asked him had a hand in
+([PERMISSIONS.md](PERMISSIONS.md#answering-approval-requests)).
 Changes to Tau itself are Odin's, and Thor asks him for them. The gods
 are beyond his reach, and so is Njord's treasury: his bridge lends sudo only
 into users' namespaces, and never into one another god keeps.

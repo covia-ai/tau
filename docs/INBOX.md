@@ -86,8 +86,11 @@ The cards the owner meets:
 | Card | Raised by | Choices |
 |---|---|---|
 | A question from an agent or a god | its `v/ops/hitl/request` | each ask in turn: free text, *Approve* or *Decline*, one of several options, or checkboxes; *Answer* sends them all with an optional comment, from the card's one labelled comment box, and *Reject…* turns the request down. A single yes-or-no ask gets *Approve* and *Decline* buttons instead. An ask for a token says Tau can't sign one yet, and a grant offered with an answer is conferred only if its *Also grant …* box is ticked |
-| "Replace …?", "Delete …?" or "Give … permissions?" | the change gate ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)); a permissions card lists what the agent would be able to do | *Approve*, *Decline*, *Reject…*; *Always allow* too, on an overwrite or a delete in a place the card names ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)) |
-| "Add the user …?" or "Issue a grant to …?" | a god's bridge, before a call that widens access (`OwnerApproval`) | *Approve*, *Decline*, *Reject…*; expires after 24 hours |
+| "Replace …?", "Delete …?" or "Give … permissions?" | the change gate ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)); a permissions card lists what the agent would be able to do | *Approve*, *Decline*, *Reject…*; *Always allow* too, on an overwrite or a delete in a place the card names ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)); expires after 7 days |
+| "Create the access token …?", "Make …?" and the like | one of Tau's privileged operations, when the owner's setting or the call itself asks ([PERMISSIONS.md](PERMISSIONS.md)) | *Approve*, *Decline*, *Reject…*; expires after 7 days, or when the call says |
+| "Security action: access token … revoked" or "Access token … revoked" | Tau, when an agent revoked it without asking, giving the reason and what to do next ([PERMISSIONS.md](PERMISSIONS.md#access-tokens)) | *Got it*; expires after 30 days |
+| "Envoy … cut off" or "Permission changed: …" | Tau, when an agent or a tool revoked an envoy's token, or changed who may do a privileged thing, without asking ([PERMISSIONS.md](PERMISSIONS.md)) | *Got it*; expires after 30 days |
+| "Add the user …?" or "Issue a grant to …?" | a god's bridge, before a call that widens access (`OwnerApproval`) | *Approve*, *Decline*, *Reject…*; expires after 7 days |
 | "Open a page on …?" or "Search the web from this chat?" | the web gateway ([SKILLS.md](SKILLS.md#reading-the-web)), the address or words in monospace | *Allow once*, *Allow this site for this chat* (a page only), *Block*; expires after 24 hours |
 | "A page on … was not opened" or "A search was not run" | the web gateway, in a run with nobody there to ask | *Got it*; expires after 7 days |
 | "Sign in to … again" | sign-in, when a connection needs it | *Approve* opens the connection's card in Settings and starts its sign-in; expires after 7 days |
@@ -100,6 +103,12 @@ refresh instead of answering it. The answer goes through the venue's HITL
 operation as the request's owner. Its completion belongs to the binding that
 sent it, so it cannot update a different principal's view, and the inbox is
 read again at once.
+
+Only the owner answers to begin with. They can let the gods they choose, or any
+agent they have allowed, answer a plain yes or no for them; the answer then says
+who gave it and why. A yes to one of Tau's own asks given outside Tau's window
+counts only when the owner's settings say so, and never on a request they
+approve in Tau ([PERMISSIONS.md](PERMISSIONS.md#answering-approval-requests)).
 
 An answer to one of Tau's own asks whose waiting call has already given up
 is acted on at once and carries the chat on: Tau sends that chat one line in
@@ -119,7 +128,7 @@ waiter goes with the process, so:
   approval or a bridge approval left open by the last run is closed when the
   venue next launches: the record keeps what was asked and shows why it was
   closed, and its job is cancelled with the same line. The call asks again if
-  it is made again. A web note ("Got it") needs no waiter and stays.
+  it is made again. A note ("Got it") needs no waiter and stays.
 - **Sign-in notices are taken up again.** When the owner's store opens, each
   open notice is matched to the connection it records (`Notices`). One still
   needing a sign-in is listened to again, so a yes opens its sign-in, signing

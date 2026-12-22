@@ -82,6 +82,13 @@ public final class AgentPermissions {
 	}
 
 	/**
+	 * Making and changing envoys through Tau's own operations, which ask as the
+	 * owner's setting for it says (docs/PERMISSIONS.md), so the grant itself
+	 * carries no gate.
+	 */
+	private static final AMap<AString, ACell> ENVOYS = cap("x/tau/envoy", "tau/envoy/manage");
+
+	/**
 	 * The main assistant's set, for a new install (docs/IDENTITY.md, "What an
 	 * agent may do"): broad, so every shipped skill and tool still works, but
 	 * scoped to the owner's namespace, and its writes and deletes are gated
@@ -101,6 +108,9 @@ public final class AgentPermissions {
 	 *   <li>the owner's secrets: storing a key the owner gives it;</li>
 	 *   <li>the owner's other agents: creating, asking and messaging them,
 	 *       and keeping its own sessions;</li>
+	 *   <li>envoys for remote agents: making and changing them, as the owner's
+	 *       setting for it says; no other access token is its to make or
+	 *       revoke, which Odin and Thor do when asked;</li>
 	 *   <li>rooms: reading, posting and creating;</li>
 	 *   <li>Claude Code, in the owner's projects.</li>
 	 * </ul>
@@ -118,6 +128,7 @@ public final class AgentPermissions {
 		cap("s/", "crud/read"), gated("s/", "secret/write"),
 		cap("x/oauth/", "crud/read"),
 		cap("x/token", "crud/read"),
+		ENVOYS,
 		cap("a/", "asset/store"),
 		cap("g/", "crud/read"), gated("g/", "agent/create"), cap("g/", "agent/request"), cap("g/", "agent/message"),
 		gated("g/", "agent/write"),
@@ -152,6 +163,18 @@ public final class AgentPermissions {
 	}
 
 	/**
+	 * {@code caps} with the grant to make envoys, for an assistant on the
+	 * standard set from before that had it. Any other caps, one the owner has
+	 * shaped among them, stay as they are.
+	 */
+	public static ACell withEnvoys(ACell caps) {
+		AVector<ACell> list = RT.ensureVector(caps);
+		if (list == null || list.contains(ENVOYS)) return caps;
+		for (ACell c : ASSISTANT) if (!c.equals(ENVOYS) && !list.contains(c)) return caps;
+		return list.conj(ENVOYS);
+	}
+
+	/**
 	 * The scoped assistant set with every connection grant {@code current}
 	 * holds (a cap bound with {@code nb.url}), so a switch to the scoped set
 	 * keeps the owner's connections. {@code current} may be null or Unrestricted.
@@ -183,7 +206,8 @@ public final class AgentPermissions {
 		"Reach the internet directly: public pages and searches go through Tau, and a connected platform's address comes with its connection",
 		"Disconnect a connected account",
 		"Hand out access to others",
-		"Create, change or revoke an access token, or read its key: you do these in Settings, under Access",
+		"Create, renew or revoke an access token: Odin makes one and Thor revokes one when asked, as you allow in Settings, "
+			+ "under Access; no agent is shown a token's key",
 		"Follow or read notifications: it can leave you one and take back its own",
 		"Read the venue's settings",
 		"Run the venue: people, adapters, restarts, and relaunches (Odin does these when asked)");
@@ -298,6 +322,12 @@ public final class AgentPermissions {
 			case "secret/write" -> "Store " + where;
 			case "asset/store" -> "Store assets";
 			case "mcp/token", "admin/token" -> "Manage " + where;
+			case "tau/token" -> "Create, renew and revoke access tokens, as your setting for each allows";
+			case "tau/token/create" -> "Create and renew access tokens, as your setting for it allows";
+			case "tau/token/revoke" -> "Revoke access tokens, as your setting for it allows";
+			case "tau/envoy", "tau/envoy/manage" -> "Make and change envoys, as your setting for it allows";
+			case "tau/approval", "tau/approval/answer" -> "Answer your approval requests for you, as your setting for it allows";
+			case "tau/permission", "tau/permission/manage" -> "Change who may do privileged things, as your setting for it allows";
 			case "schedule/manage" -> "Run and cancel " + where;
 			case "room/post" -> "Post in " + where;
 			case "room/create" -> "Create " + where;

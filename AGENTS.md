@@ -57,6 +57,7 @@ owns it.
 | Startup, takeover, restart and relaunch, store repair, tray, exit | `LAUNCH.md` |
 | Venue, user and agent principals | `IDENTITY.md` |
 | The gods; Odin, Thor, Njord, Eir, Hermod; the treasury | `GODS.md`, `ODIN.md`, `THOR.md`, `NJORD.md`, `EIR.md`, `HERMOD.md`, `TREASURY.md` |
+| What agents may do through Tau's privileged operations: grants, the owner's settings, access tokens, answering approval requests | `PERMISSIONS.md` |
 | Vault, keys, recovery, network exposure | `SECURITY.md` |
 | First run, unlock, recovery, settings | `ONBOARDING.md` |
 | `config.json`, files under `~/.tau/`, and what each settings page keeps | `CONFIGURATION.md` |

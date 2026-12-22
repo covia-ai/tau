@@ -41,9 +41,13 @@ public final class OwnAsks {
 	/** The field of a request's input that marks it as one of Tau's own asks. */
 	public static final AString MARK = Strings.intern("tau");
 	static final AString KIND = Strings.intern("kind");
+	/** Beside the kind: true when only the owner's own yes in Tau's window counts ({@link Approvals}). */
+	static final AString IN_TAU = Strings.intern("inTau");
 
 	/** Which of Tau's own asks a request is. */
 	public static final String WEB = "web", CHANGE = "change", APPROVAL = "approval", SIGNIN = "signin";
+	/** A notice of something done for the owner without asking ({@link #tell}): nothing waits on it, so it outlives a restart. */
+	public static final String SECURITY = "security";
 
 	/**
 	 * The second, optional question of a change's card: whether the agent may
@@ -68,6 +72,12 @@ public final class OwnAsks {
 			if (extra[i + 1] != null) m = m.assoc(Strings.create(extra[i]), Strings.create(extra[i + 1]));
 		}
 		return RT.assocIn(request, m, MARK);
+	}
+
+	/** {@code request} marked as Tau's own approval card of {@code kind}, one the owner approves in Tau's window when {@code inTau}. */
+	static ACell mark(ACell request, String kind, boolean inTau) {
+		ACell marked = mark(request, kind);
+		return inTau ? RT.assocIn(marked, convex.core.data.prim.CVMBool.TRUE, MARK, IN_TAU) : marked;
 	}
 
 	/**
@@ -186,6 +196,28 @@ public final class OwnAsks {
 		}
 		if (n > 0) log.info("Closed {} Inbox request(s) left waiting by the last run", n);
 		return n;
+	}
+
+	/** How long a notice stands unanswered, in seconds: 30 days, as the owner may be away. */
+	static final long NOTICE_SECONDS = 30L * 24 * 3600;
+
+	/**
+	 * Puts a notice of something done for {@code owner} without asking in their
+	 * Inbox, with nothing to answer but that they have seen it. What it tells of
+	 * is already done, so a notice that can't be raised is logged, and false
+	 * says so.
+	 */
+	static boolean tell(Engine engine, AString owner, String title, String description) {
+		ACell notice = mark(Hitl.request(title).description(description)
+			.ask(Hitl.choice(WebGateway.ASK, "Nothing is waiting on you.").option(WebGateway.SEEN, "Got it"))
+			.timeout(NOTICE_SECONDS).build(), SECURITY);
+		try {
+			covia.grid.Job job = engine.jobs().invokeOperation(ChangeGate.OP_HITL_REQUEST, notice, covia.venue.RequestContext.of(owner));
+			return !job.isFinished() || job.isComplete();
+		} catch (RuntimeException e) {
+			log.warn("Could not tell the owner \"{}\": {}", title, e.toString());
+			return false;
+		}
 	}
 
 	/**

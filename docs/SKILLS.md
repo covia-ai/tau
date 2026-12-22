@@ -140,8 +140,8 @@ administration and security; remote agents and their envoys
 ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)); Convex and connected services. Tau supplies
 product-specific judgement where the venue's generic skills are insufficient.
 For example, its Convex skills route signing requests to Njord, and its token
-skill sends token creation to Settings, apart from an envoy's token, which
-`v/ops/tau/make-envoy` makes without the key reaching the assistant. These are instructions and tool choices,
+skill sends token creation to Settings or Odin and revoking to Thor
+([PERMISSIONS.md](PERMISSIONS.md)). These are instructions and tool choices,
 not restrictions on all operations an owner-authorised agent could discover.
 
 Under `integrations`, `connections` opens Covia's providers and

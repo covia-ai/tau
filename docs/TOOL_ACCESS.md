@@ -84,11 +84,11 @@ A named token's key goes in the tool's MCP settings as a fixed header,
 `Authorization: Bearer <key>`, against `http://127.0.0.1:8085/mcp`; paste it
 again after giving the token a new key.
 
-The assistant can list named tokens; making, changing and revoking one is
-yours, here. The one token it makes is an envoy's, for a remote agent that works
-with your agents through an envoy of its own
-([REMOTE_AGENTS.md](REMOTE_AGENTS.md)); the list shows it as made by the
-assistant, with its key behind your passphrase.
+*What agents may do* sets who may create and revoke tokens, make envoys for
+remote agents ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)), answer your approval
+requests, and change these permissions, from only you in Tau to any agent you
+have allowed ([PERMISSIONS.md](PERMISSIONS.md)). A token made for you this way
+is listed with your own, its key behind your passphrase.
 
 ## Advanced options
 

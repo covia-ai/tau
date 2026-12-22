@@ -181,7 +181,7 @@ class HermodTest {
 		ACell extended = asHermod(Maps.of("operation", Envoys.OP_MANAGE, "user", owner,
 			"input", Maps.of("envoy", "faulty", "action", "extend", "days", 45L), "reason", "The owner said to keep it."));
 		long later = expires(owner, "faulty");
-		assertTrue(later > first, "the assistant's token lasts longer, extended under the owner's sudo: " + extended);
+		assertTrue(later > first, "the token lasts longer, extended through his bridge: " + extended);
 		assertEquals(key, new Tokens(engine(), owner).key("faulty"), "on the same key");
 		assertTrue(String.valueOf(run("v/ops/scheduler/list", Maps.empty(), ownerCtx)).contains(Long.toString(later)),
 			"with a reminder for its new end");
@@ -230,8 +230,7 @@ class HermodTest {
 		return engine().jobs().invokeInternal(op, input, ctx).get(WAIT, TimeUnit.SECONDS);
 	}
 
-	/** One of the owner's agents, made as Tau makes them, on the echo model; its context. */
-	/** An agent the owner made Unrestricted: making envoys needs that while the default assistant is scoped. */
+	/** One of the owner's agents, made Unrestricted, on the echo model; its context. */
 	private static RequestContext agent(AString owner, String id) throws Exception {
 		new ChatSession(shared.venue().clientAs(owner.toString()), new AppConfig.Chat(id, AppConfig.DEFAULT_OPERATION,
 			AppConfig.ECHO_LLM_OPERATION, "Echo."), id).withCaps(covia.venue.Config.UNRESTRICTED).ensureAgent();
@@ -261,6 +260,8 @@ class HermodTest {
 	private static AString owner(String name) {
 		AString did = Strings.create(Identity.of(name).userDID(shared.venue().did()));
 		engine().getVenueState().users().ensure(did.toString());
+		// These are about what is done, not about asking first (EnvoysTest, PrivilegesTest).
+		engine().findAdapter(TauAdapter.class).saveWho(did, Privilege.ENVOYS, Privilege.Who.AGENTS);
 		return did;
 	}
 }

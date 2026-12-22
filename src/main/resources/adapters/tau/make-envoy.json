@@ -1,6 +1,6 @@
 {
 	"name": "Make an envoy for a remote agent",
-	"description": "Makes an envoy: an agent of yours that deals with one remote agent outside this venue on your behalf, and the access token the remote agent reaches it through. The envoy can pass messages and tasks only to the agents named here, and read and write its own folder, w/envoys/<id>. The token can talk to and task the envoy, read its whole record and use the same folder, and nothing else. Both are made as you, so you can grant everything they are given; the token is yours, lasts the days given, and its key is never in the result: the owner reads it in Settings > Access. Tau records the envoy, the remote agent it is for and its purpose, and Hermod hears a week before the token ends. Given the name of an existing envoy whose token is gone (revoked or expired, then revoked), it makes only a new token: the envoy keeps its reach and conversations, and remote, purpose and agents are not used. Fails, making nothing, if the id is already an agent that is not an envoy, or already a token, or a named agent is not one you can see.",
+	"description": "Makes an envoy: an agent of yours that deals with one remote agent outside this venue on your behalf, and the access token the remote agent reaches it through. The envoy can pass messages and tasks only to the agents named here, and read and write its own folder, w/envoys/<id>. The token can talk to and task the envoy, read its whole record and use the same folder, and nothing else. Both are the owner's. Needs the ability tau/envoy/manage, and as the owner has set, may wait for their approval in the Inbox first: called again with exactly the same input once they have approved, it goes ahead. An envoy to agents you may not message yourself always asks. The token lasts the days given, and its key is never in the result: the owner reads it in Settings > Access. Tau records the envoy, the remote agent it is for and its purpose, and Hermod hears a week before the token ends. Given the name of an existing envoy whose token is gone (revoked or expired, then revoked), it makes only a new token: the envoy keeps its reach and conversations, and remote, purpose and agents are not used. Fails, making nothing, if the id is already an agent that is not an envoy, or already a token, or a named agent is not one you can see.",
 	"operation": {
 		"adapter": "brightside:make-envoy",
 		"toolName": "brightside_make_envoy",
@@ -34,6 +34,12 @@
 					"description": "How many days the token lasts, from 1 to 90. Default 30.",
 					"minimum": 1,
 					"maximum": 90
+				},
+				"approvalTimeout": {
+					"type": "integer",
+					"description": "Optional: how long the owner has to approve, in seconds, if this asks them. Default 604800, 7 days. Set it shorter when the call is only worth making for a while.",
+					"minimum": 60,
+					"maximum": 2592000
 				}
 			},
 			"required": ["name"]

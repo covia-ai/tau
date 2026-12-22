@@ -1,0 +1,55 @@
+{
+	"name": "Revoke an access token",
+	"description": "Revokes an access token: its key stops working at once, on work it already started too. It cannot be undone; a new token can be made. Needs the ability tau/token/revoke, which Thor has by default; ask him with tau_alert_thor if you don't. Unless the owner has set it to ask first, it goes ahead and Tau puts a notice in the owner's Inbox naming the token, who revoked it, the cause and the reason.",
+	"operation": {
+		"adapter": "brightside:revoke-token",
+		"toolName": "brightside_revoke_token",
+		"input": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string",
+					"description": "The token's name.",
+					"pattern": "^[a-z0-9-]{1,64}$"
+				},
+				"cause": {
+					"type": "string",
+					"enum": [
+						"threat",
+						"owner-asked"
+					],
+					"description": "Why, which the owner is told. threat: there is credible evidence it is being misused. owner-asked: the owner asked for it to go. Required unless you are the owner."
+				},
+				"reason": {
+					"type": "string",
+					"description": "What you saw, or what the owner asked, in words for the owner. At most 1000 characters. Required unless you are the owner.",
+					"maxLength": 1000
+				},
+				"approvalTimeout": {
+					"type": "integer",
+					"description": "Optional: how long the owner has to approve, in seconds, if this asks them. Default 604800, 7 days. Set it shorter when the call is only worth making for a while.",
+					"minimum": 60,
+					"maximum": 2592000
+				}
+			},
+			"required": [
+				"name"
+			]
+		},
+		"output": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"revoked": {
+					"type": "boolean"
+				},
+				"notice": {
+					"type": "boolean",
+					"description": "Whether the owner has a notice in their Inbox. If false, tell them yourself. Absent when they approved it."
+				}
+			}
+		}
+	}
+}

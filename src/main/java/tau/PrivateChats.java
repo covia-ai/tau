@@ -294,6 +294,11 @@ final class PrivateChats {
 
 	/** The session record of {@code owner}'s agent, or null. */
 	ACell session(String owner, String agentId, ACell sessionId) {
+		return session(engine, owner, agentId, sessionId);
+	}
+
+	/** As {@link #session(String, String, ACell)}, on {@code engine}. */
+	static ACell session(Engine engine, String owner, String agentId, ACell sessionId) {
 		if (sessionId == null) return null;
 		ACell record = EmbeddedVenue.agentRecord(engine, owner, agentId);
 		if (!(RT.getIn(record, "sessions") instanceof AMap<?, ?> sessions)) return null;

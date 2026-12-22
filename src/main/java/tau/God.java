@@ -122,6 +122,16 @@ public record God(String id, String ask, String run, String overseer, String kee
 		return BROAD_CAPS.concat(powers);
 	}
 
+	/**
+	 * What it may hand on to someone else in a user's namespace without asking
+	 * them ({@link Privileges}): reading the workspace, where its run bridge
+	 * reads it. Every other thing it does there is lent to it call by call, and
+	 * most are asked about or reported, so it has none of them to give.
+	 */
+	AVector<ACell> givesUnasked() {
+		return sudoOperations.contains("v/ops/covia/read") ? Vectors.of(cap("w/", "crud/read")) : Vectors.empty();
+	}
+
 	/** The god's DID on {@code venueDID}: a sub-principal of the venue. */
 	public String did(String venueDID) {
 		return venueDID + ":g:" + id;
