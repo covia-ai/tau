@@ -87,10 +87,12 @@ class ScheduleTest {
 	void aTrackedRunThatCannotStartIsAFailure() throws Exception {
 		EmbeddedVenue venue = shared.venue();
 		Venue client = venue.clientAs(Identity.of("schedule-unstartable").userDID(venue.did()));
-		// The scheduler takes an operation that does not resolve (covia-ai/covia#639);
-		// the app's own dialog refuses one.
+		// An operation of the user's own, gone by the time it is due.
+		run(client, "v/ops/covia/write", Maps.of("path", "o/short-lived",
+			"value", Maps.of("name", "Short lived", "operation", Maps.of("adapter", "test:echo"))));
 		ACell scheduled = run(client, "v/ops/scheduler/schedule", Maps.of(
-			"operation", "v/ops/no/such-op", "after", HOUR, "repeat", Maps.of("every", HOUR), "track", true));
+			"operation", "o/short-lived", "after", HOUR, "repeat", Maps.of("every", HOUR), "track", true));
+		run(client, "v/ops/covia/delete", Maps.of("path", "o/short-lived"));
 		try {
 			run(client, "v/ops/scheduler/trigger", Maps.of("handle", RT.getIn(scheduled, "handle")));
 		} catch (Exception e) {
@@ -98,9 +100,9 @@ class ScheduleTest {
 		}
 		Schedule.Event event = Schedule.list(client).get(0);
 		assertTrue(event.lastFiredAt() > 0, "it fired");
-		// Today the fire leaves no job, so it reads as could not start; once
-		// Covia records a failed job instead, it reads as failed. Either way the
-		// page must not say "no failures".
+		// A fire that leaves no job reads as could not start, and one Covia
+		// records a failed job for as failed (covia-ai/covia#639). Either way
+		// the page must not say "no failures".
 		assertEquals(event.lastJob() == null, event.couldNotStart(), "no job means it could not start");
 		assertTrue(event.failed(), "which counts as a failure");
 	}
