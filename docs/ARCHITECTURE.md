@@ -68,7 +68,7 @@ the last column owns the detail.
 | `tauskills` | `TauSkillsAdapter` | the shipped skills, platform skills among them | [SKILLS.md](SKILLS.md) |
 | `tauweb` | `WebGateway` | reading pages and searching, with the private-chat checks | [SKILLS.md](SKILLS.md#reading-the-web) |
 | `mcpservers` | `tau.connections.McpServersAdapter` | the owner's remote MCP servers, their sealed tokens and sign-ins | [CONNECTIONS.md](CONNECTIONS.md#mcp-servers) |
-| `moltbook` | `MoltbookAdapter` | the owner's Moltbook record | [CONFIGURATION.md](CONFIGURATION.md#moltbook) |
+| `moltbook` | `MoltbookAdapter` | the owner's Moltbook record | [INTEGRATIONS.md](INTEGRATIONS.md#moltbook) |
 | `treasury` | `tau.treasury.TreasuryAdapter` | rails, accounts, limits and payments | [TREASURY.md](TREASURY.md) |
 | `room` | `RoomAdapter` | collaboration rooms | [ROOMS.md](ROOMS.md) |
 
@@ -76,8 +76,8 @@ Covia's Discord, Telegram, Claude Code and speech adapters are registered the
 same way, from the in-process `covia-*` modules rather than as module jars. A
 mistake in the `claudecode` or `speech` block of `config.json` is logged and
 leaves that adapter out of the launch rather than failing it
-([CONFIGURATION.md](CONFIGURATION.md#claude-code),
-[voice typing](CONFIGURATION.md#voice-typing)).
+([INTEGRATIONS.md](INTEGRATIONS.md#claude-code),
+[voice typing](VOICE.md#voice-typing)).
 
 ## The shape of it
 
@@ -99,7 +99,7 @@ login, or a named token's key when `TAU_MCP_TOKEN` carries one, starting the
 desktop app separately when needed;
 the MCP SDK handles HTTP sessions and streams.
 The bridge owns no venue or store. Setup is in
-[CONFIGURATION.md](CONFIGURATION.md#from-a-stdio-mcp-client).
+[TOOL_ACCESS.md](TOOL_ACCESS.md#from-a-stdio-mcp-client).
 
 `Main` likewise runs `--self-test` and `--soak-report` headless, before
 anything loads AWT, and exits: the self-test in a throwaway folder of its own,
@@ -152,7 +152,7 @@ status shows reported facts, not an invented account of the model's thinking.
 **Speech is an explicit choice.** Voice typing writes into the draft and uses
 the chosen send rule. Reading aloud is separately enabled. Both use the
 venue's speech adapter; engine settings and data handling belong in
-[CONFIGURATION.md](CONFIGURATION.md#voice-typing). Assistant Markdown renders
+[VOICE.md](VOICE.md#voice-typing). Assistant Markdown renders
 through Covia Workbench; the owner's text stays as typed.
 
 **Lifecycle must preserve state.** Tray support is optional. Shutdown closes

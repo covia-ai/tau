@@ -146,7 +146,7 @@ public final class Problems {
 			: "The log has the details: " + LOG + ", under " + ref + ".";
 		String details = clean(text);
 
-		// The paid plan's refusals and its missing key, in the chat card's words (CONFIGURATION.md#plan).
+		// The paid plan's refusals and its missing key, in the chat card's words (docs/PLAN.md).
 		String plan = tau.plan.PlanRefusal.classify(text, false);
 		tau.plan.PlanRefusal card = tau.plan.PlanRefusal.of(plan, null, null, null, java.time.ZoneId.systemDefault());
 		if (card != null) {

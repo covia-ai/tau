@@ -75,7 +75,7 @@ leaves one notice, titled "Scheduled tasks stopped", in the chat card's words. A
 refusal the chat showed as a card within half a minute leaves none, and the
 venue's own helpers never do. The day is held in memory, and the same day's
 notice raised again after a restart is the same notice
-([CONFIGURATION.md](CONFIGURATION.md#plan)).
+([PLAN.md](PLAN.md#when-a-request-fails)).
 
 ## Observing
 

@@ -46,7 +46,7 @@ Tau asks her by itself, as the venue operator or as the owner:
   does not ask her again. A failure that is the paid plan's (one of its
   refusal codes, its missing key, or its service out of reach) never asks
   her: nothing in the agent is broken, and the chat shows the plan's card
-  ([CONFIGURATION.md](CONFIGURATION.md#plan)).
+  ([PLAN.md](PLAN.md#when-a-request-fails)).
 
 The owner's assistants ask her with `v/ops/tau/ask-eir`; the `diagnostics`
 skill teaches them when ([SKILLS.md](SKILLS.md)). The other gods and the

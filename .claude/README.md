@@ -19,5 +19,5 @@ belong in `settings.local.json`.
 
 The MCP server that lets Claude Code see the running Tau venue is not
 here but in the repository root's `.mcp.json` (project scope, git-ignored
-because it carries the venue token): see `docs/CONFIGURATION.md`, *From
+because it carries the venue token): see `docs/TOOL_ACCESS.md`, *From
 Claude Code*, for the file to create.

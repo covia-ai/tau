@@ -56,11 +56,15 @@ owns it.
 | Releasing: the `qa` branch, candidates, tags and what each runs | `RELEASE.md` |
 | Startup, takeover, restart and relaunch, store repair, tray, exit | `LAUNCH.md` |
 | Venue, user and agent principals | `IDENTITY.md` |
-| The gods; Odin, Thor, Njord, Eir, Hermod; the treasury | `GODS.md`, `ODIN.md`, `THOR.md`, `NJORD.md`, `EIR.md`, `HERMOD.md`, `TREASURY.md`, `PAYMENTS.md` |
+| The gods; Odin, Thor, Njord, Eir, Hermod; the treasury | `GODS.md`, `ODIN.md`, `THOR.md`, `NJORD.md`, `EIR.md`, `HERMOD.md`, `TREASURY.md` |
 | What agents may do through Tau's privileged operations: grants, the owner's settings, access tokens, answering approval requests | `PERMISSIONS.md` |
 | Vault, keys, recovery, network exposure | `SECURITY.md` |
 | First run, unlock, recovery, settings | `ONBOARDING.md` |
-| `config.json`, files, integrations, reaching the venue from other tools | `CONFIGURATION.md` |
+| `config.json`, files under `~/.tau/`, and what each settings page keeps | `CONFIGURATION.md` |
+| Outside tools reaching the venue: named tokens, logins, and setting up each client | `TOOL_ACCESS.md` |
+| Discord, Telegram, Moltbook, and coding jobs for Claude Code | `INTEGRATIONS.md` |
+| Voice typing and reading replies aloud | `VOICE.md` |
+| The Tau plan bought from Covia: signing up and in, included models, refusals | `PLAN.md` |
 | Connections: platforms, their tokens, grants bound to each platform, testing, MCP servers, browser sign-in, web search, the Web reading tab | `CONNECTIONS.md` |
 | What stays on the computer and what leaves, private agents, the Record's "Left this computer" | `PRIVACY-ON-YOUR-MACHINE.md` |
 | Tau's own state in the venue | `APP_STATE.md` |
@@ -71,7 +75,7 @@ owns it.
 | Remote agents, each working with the owner's agents through an envoy of its own | `REMOTE_AGENTS.md` |
 | The τ character: its art named at run time, beats, sizes, motion, where it shows | `CHARACTER.md` |
 | The daily self-improvement loop (procedure: the `improvement-loop` skill) | `SELF_IMPROVEMENT.md` |
-| Ahead of the code: federation, the Peers map, memory proposals, trust in routes that speak for the owner | `NETWORK.md`, `PEERS.md`, `ADVANCED_MEMORY.md`, `TRUST.md` |
+| Proposals, ahead of the code: federation, the Peers map, memory, trust in routes that speak for the owner, paying a payable once | `proposals/NETWORK.md`, `proposals/PEERS.md`, `proposals/ADVANCED_MEMORY.md`, `proposals/TRUST.md`, `proposals/PAYMENTS.md` |
 | The shipped skills and Tau's operations | `TauSkillsAdapter`, `TauAdapter` |
 | Covia's conventions, vocabulary and design | `../covia/AGENTS.md`, `../covia/venue/docs/` |
 

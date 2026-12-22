@@ -29,7 +29,7 @@ The seed comes from the BIP39 recovery phrase chosen or imported at onboarding
 `did:key` of its public key, fixed the moment the seed exists and reproduced by
 the phrase on any machine; Tau defaults to loopback and does not assign a
 `did:web` alias. The venue key signs the bearer tokens the venue trusts,
-identifies the venue to other venues ([NETWORK.md](NETWORK.md)), and derives
+identifies the venue to other venues ([NETWORK.md](proposals/NETWORK.md)), and derives
 the key that encrypts the store. It is Convex-capable, but Tau does not
 yet create or link a Convex account to it.
 
@@ -211,7 +211,7 @@ Covia can issue a UCAN to an agent's Agent ID after an Inbox approval, but the a
 cannot yet present that grant on later calls (see below). Tau's `hitl` skill
 therefore offers no grants. An Inbox answer is not a general interception or
 approval mechanism for tool calls. Per-agent keys and accounts are a proposal
-in [NETWORK.md](NETWORK.md).
+in [NETWORK.md](proposals/NETWORK.md).
 
 ## Known limits
 
