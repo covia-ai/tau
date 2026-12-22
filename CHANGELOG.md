@@ -244,6 +244,7 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Security
 
+- Odin's changes in a user's data now wait for that user's yes in their Inbox, as their own assistants' do: a delete, an overwrite, or an agent made or given permissions. An agent with the user's whole authority is made only by the user, never by Odin for them (ODIN.md, GODS.md).
 - Claude Code in Tau's own project refuses whatever its allow list does not cover (`dontAsk`), and the list no longer allows interpreters, runners of downloaded packages, wrappers that run another command, or general file readers and writers. *Settings → Connections → Claude Code → Other commands* turns on Claude Code's `auto` mode instead, as the owner's choice (CONFIGURATION.md).
 - A relaunch into a jar other than the one running waits for the owner's yes on an Inbox card that names the jar, its SHA-256 and its size, and starts exactly the bytes the card showed (LAUNCH.md, ODIN.md).
 - A room's rights are its owner's to give: another user reads, waits on or posts in a private room only with the owner's grant or the room's public rights, and reading `x/room` shows each caller only the rooms they may read (ROOMS.md).

@@ -127,7 +127,14 @@ that a slow answer is normal while the owner is being asked.
   ([covia#744](https://github.com/covia-ai/covia/issues/744)), so the
   bridge asks instead.
 - Inside a user's namespace he acts through his bridge's sudo, since no
-  standing cap reaches another user's resources.
+  standing cap reaches another user's resources. There he answers to that
+  user as their own assistants do: a delete, an overwrite, or an agent made
+  or given permissions waits for the user's yes in their Inbox, through the
+  same change gate (`ChangeGate`), and the card names him. The user's notes
+  and memory count as their data here, so an overwrite of them asks too. An agent he
+  makes or updates carries a list of permissions; one with the user's whole
+  authority, with no list or with `"unrestricted"`, is made only by the
+  user, and he is refused, as is a config given by reference.
 - Loading a module and relaunching into a jar run new code in the venue's
   process, and code there is not bounded by caps. A relaunch into a jar
   other than the running one waits for the owner's yes on an Inbox card
