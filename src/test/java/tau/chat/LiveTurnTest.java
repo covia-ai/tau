@@ -32,6 +32,29 @@ class LiveTurnTest {
 	}
 
 	@Test
+	void aChatThatJoinsATurnSeesWhatItIsDoingAndSinceWhen() {
+		java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong();
+		LiveTurn t = new LiveTurn(() -> now.get() * 1_000_000);
+		t.apply(event("tool:start", Maps.of("id", "c1", "name", "covia_read")), "Read a value");
+		now.set(5_000);
+
+		LiveTurn joined = t.joined(0);
+		assertEquals("Read a value…", joined.status());
+		assertEquals(5_000, joined.longestRunning().millis());
+		assertEquals(t.begunAt(), joined.begunAt());
+		assertFalse(joined.apply(event("tool:result", Maps.of("id", "c1", "name", "covia_read")), null));
+		assertNull(joined.activity(), "the record shows the steps from before");
+		assertNull(joined.longestRunning());
+
+		joined.apply(event("inference:start", Maps.empty()), null);
+		now.set(9_000);
+		assertEquals(4_000, joined.joined(1).silentMillis());
+		assertFalse(joined.joined(1).apply(event("inference:progress", Maps.of("content", "Hi")), null), "already in it");
+		joined.apply(event("inference:progress", Maps.of("content", "Hi")), null);
+		assertEquals("Hi", joined.joined(1).reply());
+	}
+
+	@Test
 	void narrationAndToolCallsBecomeTheTurnsSteps() {
 		LiveTurn t = new LiveTurn();
 		assertEquals(LiveTurn.PREPARING, t.status());

@@ -410,7 +410,18 @@ public final class SessionHistory {
 			if (!sessionId.equals(Ids.text(entry.getKey()))) continue;
 			ACell session = entry.getValue();
 			if (RT.getIn(session, "pending") instanceof AVector<?> pending && !pending.isEmpty()) return true;
-			return RT.getIn(session, "inCycle") != null;
+			return isInCycle(record, sessionId);
+		}
+		return false;
+	}
+
+	/** Whether the agent is working in session {@code sessionId} now, by its record. */
+	public static boolean isInCycle(ACell record, String sessionId) {
+		AMap<ACell, ACell> sessions = asMap(RT.getIn(record, "sessions"));
+		if (sessions == null || sessionId == null) return false;
+		for (long i = 0; i < sessions.count(); i++) {
+			MapEntry<ACell, ACell> entry = sessions.entryAt(i);
+			if (sessionId.equals(Ids.text(entry.getKey()))) return RT.getIn(entry.getValue(), "inCycle") != null;
 		}
 		return false;
 	}
