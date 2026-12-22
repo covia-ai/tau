@@ -30,10 +30,11 @@ guide and points here.
 | `docs/ONBOARDING.md` | first run, unlock, recovery from the phrase, settings afterwards |
 | `docs/RELEASE.md` | releasing: what runs on `develop`, `qa` and a tag, the steps from a develop commit to a published release, the checks on a tag |
 | `docs/LAUNCH.md` | startup order, taking over a running instance, restart and relaunch, tray, exit |
-| `docs/CONFIGURATION.md` | the reference: files under `~/.tau/`, `config.json`, API keys, the plan, the data store, files and drives, and what each settings page keeps |
+| `docs/CONFIGURATION.md` | the reference: files under `~/.tau/`, `config.json`, API keys, the data store, files and drives, and what each settings page keeps |
 | `docs/TOOL_ACCESS.md` | outside tools reaching the venue: connecting one, what a named token can do, managing tokens, logins, and setting up each client |
 | `docs/INTEGRATIONS.md` | Discord, Telegram, Moltbook, and coding jobs handed to Claude Code: setting each up, where its keys are, what it can do |
 | `docs/VOICE.md` | voice typing and reading replies aloud: the engines, what is downloaded, what leaves the computer |
+| `docs/PLAN.md` | the Tau plan bought from Covia: signing up, the sign-in tokens Tau writes, included models, what each refusal shows |
 | `docs/CONNECTIONS.md` | Settings → Connections: connecting a platform, the grants bound to its address, testing, every platform's secret and scopes, adding a platform, web search, signing in, MCP servers, the Web reading tab |
 | `docs/WATCHER.md` | how views follow the lattice: watching a component, observing off screen, the shared pass, lifetime, absent values |
 | `docs/NAVIGATION.md` | moving between screens: one history, Back and breadcrumbs, the address every place has, what counts as a step |
@@ -87,7 +88,8 @@ A change that moves a decision or a name has a doc to keep true:
 - a new or renamed skill, or a change to what one carries → `SKILLS.md`
 - a new connection platform, or a change to how connections are stored, bound or tested → `CONNECTIONS.md`
 - an outside tool's access, or setting up a client → `TOOL_ACCESS.md`; Discord,
-  Telegram, Moltbook or Claude Code jobs → `INTEGRATIONS.md`; speech → `VOICE.md`
+  Telegram, Moltbook or Claude Code jobs → `INTEGRATIONS.md`; speech → `VOICE.md`;
+  the Tau plan → `PLAN.md`
 - a new screen or configuration key → `CONFIGURATION.md`, and
   `ARCHITECTURE.md` if runtime boundaries or entry points changed
 - how you move between screens, or a new screen, tab or page → `NAVIGATION.md`

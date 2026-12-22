@@ -43,7 +43,7 @@ tasks stopped", in the chat card's words with **Got it**, and one
 notification. A refusal the chat showed as a card within half a minute
 leaves no note, and the venue's own helpers never do. The day is held in
 memory, so a restart may note the same day again; the note expires after a
-day ([CONFIGURATION.md](CONFIGURATION.md#plan)).
+day ([PLAN.md](PLAN.md#when-a-request-fails)).
 
 ## Observing
 

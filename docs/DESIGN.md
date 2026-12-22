@@ -39,7 +39,7 @@ provider no longer has, and one Ollama hasn't pulled. They,
 and a refusal, are recognised by Covia's own wording (its "Capability denied"
 and other "denied" messages for a refusal), since a provider's words vary. A
 paid-plan refusal reads in the chat card's words and in the calm style,
-wherever it shows ([CONFIGURATION.md](CONFIGURATION.md#plan)). Raw
+wherever it shows ([PLAN.md](PLAN.md#when-a-request-fails)). Raw
 exception text never goes into a chat, a dialog, or a toast by itself; the words Tau's own checks write for the owner ("That name is already
 in use.") are shown as written. Text the owner reads, from a dialog to the
 comments in a new `config.json`, is in British English and joins its clauses

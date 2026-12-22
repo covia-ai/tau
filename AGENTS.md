@@ -63,6 +63,7 @@ owns it.
 | Outside tools reaching the venue: named tokens, logins, and setting up each client | `TOOL_ACCESS.md` |
 | Discord, Telegram, Moltbook, and coding jobs for Claude Code | `INTEGRATIONS.md` |
 | Voice typing and reading replies aloud | `VOICE.md` |
+| The Tau plan bought from Covia: signing up and in, included models, refusals | `PLAN.md` |
 | Connections: platforms, their tokens, grants bound to each platform, testing, MCP servers, browser sign-in, web search, the Web reading tab | `CONNECTIONS.md` |
 | What stays on the computer and what leaves, private agents, the Record's "Left this computer" | `PRIVACY-ON-YOUR-MACHINE.md` |
 | Tau's own state in the venue | `APP_STATE.md` |

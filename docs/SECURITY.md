@@ -498,7 +498,7 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   manage the plan last five minutes, are written one for each request, and
   are never stored. A refusal from the service can change how long a token
   lasts and the time Tau writes in it, never whom it is for or what it may do
-  ([CONFIGURATION.md](CONFIGURATION.md#plan)).
+  ([PLAN.md](PLAN.md#signing-in)).
 
 - Where Tau itself sends one of the owner's secrets (its MCP servers
   operations and their Test, web search through the owner's provider,

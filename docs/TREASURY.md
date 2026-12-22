@@ -129,7 +129,7 @@ review follows the action; it is not a transaction approval or rollback.
 budgets and their Convex coins. It shows no accounts, budgets, or ledger yet and
 sends the owner to their assistant. The Tau plan, which the owner buys from
 Covia, is a separate thing with a page of its own, *Settings → Plan*
-([CONFIGURATION.md](CONFIGURATION.md#plan)): no plan is paid for from the
+([PLAN.md](PLAN.md)): no plan is paid for from the
 treasury, and no budget is spent on one.
 
 ## Not built yet
