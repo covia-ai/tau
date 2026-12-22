@@ -92,7 +92,8 @@ agent's system prompt in the New agent dialog, starting from a template, and
 can change it later on the agent's Agent tab; the standard agent's follows
 Settings and `config.json`, and a god's is fixed. What it knows of the owner
 in `w/memory` it shares with their other agents. Each turn, the read-only
-`tau-context` load (`v/ops/tau/context`) tells it who its owner is.
+`tau-context` load (`v/ops/tau/context`) tells it who its owner is, and the
+day, date and time zone at the start of the session.
 
 An agent's page, its Agent tab, reads in three blocks. At the top, who it
 is: its mark, name and run state, its permissions as a chip (*Scoped* in

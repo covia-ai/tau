@@ -13,8 +13,8 @@ identity.
 
 - **Chat with an assistant that learns.** Use a model from a provider you
   choose, or one running on your computer through Ollama. The assistant keeps
-  memory across chats, loads skills as it needs them and can write its own
-  ([SKILLS.md](docs/SKILLS.md)).
+  memory across chats, knows the day and date, loads skills as it needs them
+  and can write its own ([SKILLS.md](docs/SKILLS.md)).
 - **Connect the services you use.** GitHub, Linear, Jira, Notion, Slack and
   more, any remote MCP server, and web search. Each key works only at its own
   service's addresses ([CONNECTIONS.md](docs/CONNECTIONS.md)).

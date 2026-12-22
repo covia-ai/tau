@@ -812,14 +812,16 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	}
 
 	/**
-	 * The date and the matching epoch millisecond, as the assistant would
-	 * otherwise have to guess them: a model's sense of "now" is its training
-	 * cut-off, and a lattice instant is an integer where a year's slip is
-	 * invisible. Assembled when the context is built, so it dates the session
-	 * rather than the turn.
+	 * The weekday, the date and the matching epoch millisecond, as the
+	 * assistant would otherwise have to guess them: a model's sense of "now" is
+	 * its training cut-off, some models name the wrong day for a date they have,
+	 * and a lattice instant is an integer where a year's slip is invisible.
+	 * Assembled when the context is built, so it dates the session rather than
+	 * the turn.
 	 */
 	static void appendClock(StringBuilder text, java.time.ZonedDateTime now) {
-		text.append("- Today is ").append(now.toLocalDate()).append(" (").append(now.getZone().getId())
+		text.append("- Today is ").append(now.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH))
+			.append(' ').append(now.toLocalDate()).append(" (").append(now.getZone().getId())
 			.append("). Timestamp ").append(now.toInstant().toEpochMilli()).append(".\n");
 	}
 
