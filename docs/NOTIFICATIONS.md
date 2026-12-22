@@ -93,9 +93,10 @@ A request can go stale while it is open:
   has lost the right to make the change, nothing runs at all.
 - **Whoever asked has gone.** A request to do something carries the exact call.
   Approving it runs that call once, whether or not the agent is still waiting,
-  so an approval given the next morning works for a scheduled task too. A
-  request that can't work that way is withdrawn when its asker goes, so no card
-  is left with a button that does nothing.
+  so an approval given the next morning works for a scheduled task too. One
+  approval covers the whole call, however many checks the call meets. A request
+  that can't work that way is withdrawn when its asker goes, so no card is left
+  with a button that does nothing.
 - **It has settled itself.** Whatever raised it withdraws it with the reason.
 - **It was answered elsewhere.** A card in the chat and a card in the Inbox are
   the same request, so answering one closes both, and only the first answer
@@ -134,8 +135,8 @@ alert carries the title alone, since the operating system may keep it, and a
 private agent's alert carries only the agent's name. Grouped alerts come at
 most once a minute from each source.
 
-A phone or a chat app could tell the owner too, but not take the answer: Covia
-accepts one only from the owner in person.
+An answer comes only from the owner in person. A phone or a chat app could tell
+them too, but not take the answer.
 
 ## In the Inbox
 
