@@ -152,6 +152,8 @@ class AssistantScopeTest {
 			"after", 3_600_000L), tau);
 		allowed("v/ops/scheduler/list", Maps.empty(), tau);
 		allowed("v/ops/hitl/list", Maps.empty(), tau);
+		allowed("v/ops/notify/send", Maps.of("type", "task.finished", "name", "Done", "key", "scope"), tau);
+		allowed("v/ops/notify/withdraw", Maps.of("key", "scope"), tau);
 		String room = "scope-" + System.nanoTime();
 		allowed("v/ops/room/create", Maps.of("room", room), tau);
 		allowed("v/ops/room/post", Maps.of("room", room, "text", "Hello, room"), tau);
@@ -207,7 +209,11 @@ class AssistantScopeTest {
 		needsMore("v/ops/websocket/receive", Maps.of("name", "feed"), tau);
 		needsMore("v/ops/websocket/close", Maps.of("name", "feed"), tau);
 		allowed("v/ops/websocket/list", Maps.empty(), tau);
-		assertEquals(AgentPermissions.NEEDS_MORE.size(), 12, "the page lists each of these (stored keys and signing: StoredKeyToolsTest)");
+		needsMore("v/ops/notify/poll", Maps.empty(), tau);
+		needsMore("v/ops/notify/get", Maps.of("id", "0".repeat(32)), tau);
+		needsMore("v/ops/notify/mark-read", Maps.of("ids", convex.core.data.Vectors.of("0".repeat(32))), tau);
+		needsMore("v/ops/notify/archive", Maps.of("ids", convex.core.data.Vectors.of("0".repeat(32))), tau);
+		assertEquals(AgentPermissions.NEEDS_MORE.size(), 13, "the page lists each of these (stored keys and signing: StoredKeyToolsTest)");
 	}
 
 	@Test
