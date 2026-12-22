@@ -462,8 +462,8 @@ How it works:
   alone. One token will serve every call, model calls and account actions
   alike. The plan key, its daily rotation and *Rotate now* go, and Tau writes
   the next token by itself before the current one runs out. You will choose
-  how long a token lasts with `plan.tokenHours` (proposed default 24); the
-  service sets no limit unless its operator switches one on. A copied token
+  how long a token lasts with `plan.tokenHours` (1 to 24, proposed default 24);
+  the service refuses a token that lasts longer than a day. A copied token
   works until it expires. Do not extend the key's rotation in the meantime.
 - **Included models** are named `v/models/included/<vendor>/<model>`. An
   agent on one runs through `v/ops/langchain/openrouter` with `url` set to
