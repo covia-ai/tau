@@ -41,7 +41,8 @@ asking, the notice takes the request's place. Either way the owner hears of
 it.
 
 A question never stands in for a notice. *Got it* as the only answer keeps
-a job waiting for nothing, and "Shall I undo it?" makes a finished act look unfinished.
+a job waiting for nothing, and "Shall I undo it?" makes a finished act look
+unfinished.
 
 ## What an item carries
 
