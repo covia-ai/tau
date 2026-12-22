@@ -340,18 +340,18 @@ public final class ChatSession {
 		}
 	}
 
-	/** Marks the agent ready and runs the {@link #whenReady} hook the first time. */
+	/** Marks the agent ready, with its configuration in force, and runs the {@link #whenReady} hook. */
 	private boolean ready() {
 		agentReady = true;
 		Runnable hook = onReady;
-		onReady = null;
 		if (hook != null) hook.run();
 		return true;
 	}
 
 	/**
-	 * Runs {@code hook} once, the first time this session's agent is ready —
-	 * on the first send, since binding a chat submits nothing. It runs on the
+	 * Runs {@code hook} when this session's agent is first ready — on the
+	 * first send, since binding a chat submits nothing — and again each time a
+	 * changed configuration ({@link #reconfigure}) is in force. It runs on the
 	 * sending thread, before the message goes out, so it must not block.
 	 */
 	public synchronized ChatSession whenReady(Runnable hook) {

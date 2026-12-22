@@ -1,0 +1,23 @@
+{
+	"name": "Confirm a model call",
+	"description": "The gate on an agent's use of its own model's key: Covia runs it for each call made through the grants that let the agents it makes think. It lets through a call of the model the caller runs on itself, and nothing else.",
+	"operation": {
+		"adapter": "brightside:confirm-model",
+		"readOnly": true,
+		"input": {
+			"type": "object",
+			"properties": {
+				"operation": { "type": "string", "description": "The operation being authorised" },
+				"input": { "description": "Its input" },
+				"caller": { "type": "string", "description": "Who is calling it: an agent, as <owner>:g:<id>" }
+			},
+			"required": ["operation", "caller"]
+		},
+		"output": {
+			"type": "object",
+			"properties": {
+				"allowed": { "type": "boolean" }
+			}
+		}
+	}
+}

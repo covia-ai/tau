@@ -454,7 +454,7 @@ public class RoomAdapter extends AAdapter {
 				return;
 			}
 			engine.flush();
-			agents.wakeAgent(account, agentId, true);
+			agents.wakeAgent(account, agentId);
 		} catch (Exception e) {
 			log.warn("Room {}: telling agent {} of post {} failed: {}", name, agentId, post.get(K_N), e.toString());
 		}

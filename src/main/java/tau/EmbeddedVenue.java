@@ -312,6 +312,18 @@ public final class EmbeddedVenue implements AutoCloseable {
 		return agentRecord(engine(), userDID, agentId);
 	}
 
+	/**
+	 * As {@link #agentRecord(String, String)}, its config as the agent runs
+	 * on it: one that names no model, made by another agent, runs on its
+	 * maker's, which the record itself doesn't say.
+	 */
+	public ACell runningRecord(String userDID, String agentId) {
+		AMap<AString, ACell> record = convex.core.lang.RT.ensureMap(agentRecord(userDID, agentId));
+		covia.adapter.AgentAdapter agents = engine().findAdapter(covia.adapter.AgentAdapter.class);
+		AMap<AString, ACell> config = (record == null || agents == null) ? null : agents.configIn(record, null);
+		return (config == null) ? record : record.assoc(covia.venue.Agent.KEY_CONFIG, config);
+	}
+
 	/** As {@link #agentRecord(String, String)}, on {@code engine} — usable in the launch hook. */
 	static ACell agentRecord(Engine engine, String userDID, String agentId) {
 		try {
