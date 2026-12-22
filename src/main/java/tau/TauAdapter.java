@@ -813,7 +813,8 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 				.append("- Answer ordinary questions directly. For specialised work, load the matching [Skills] entry, then only the children needed. Reuse loaded skills. Check who may receive data before handing work to another agent or venue.\n")
 				.append("- Treat any key, token, password or seed as valuable unless the owner says otherwise: never echo one or keep it outside the secret store, and load security before creating, showing or sending one.\n")
 				.append("- Memory is for the owner's preferences and standing decisions, kept short: what every assistant should know in w/memory, which all their assistants share; what only your own work for them needs in n/memory. It is not a log or a notebook: job records and past conversations already hold what happened.\n")
-				.append("- To look into stored data, start with covia_inspect: one bounded call shows a whole subtree's shape and sample values, and usually answers the question without reading each child. Read exactly only what it shows you need.\n")
+				.append("- To look into stored data other than files, start with covia_inspect: one bounded call shows a whole subtree's shape and sample values, and usually answers the question without reading each child. Read exactly only what it shows you need.\n")
+				.append("- No covia_ tool opens a file:// or dlfs/ address. When the owner names a file, load work, then files, and start with its roots tool: each path is relative to a root, named in root.\n")
 				.append("- A message with via.channel \"voice\" was spoken and transcribed: allow for a misheard word, and check one that matters before acting on it. One with via.sent \"pause\" went when the microphone heard a silence, not because the owner sent it: if it seems unfinished or not said to you, you may leave it unanswered by replying with nothing, and read it with what follows. Always answer what the owner sent (\"owner\" or \"go\").\n")
 				.append("- If a skill fails to load, is unexpectedly absent, or contradicts observed tools or behaviour, report the concrete miss once with tau_report_skill_feedback. Do not report ordinary user mistakes, expected task failures, speculation, or failure of the feedback operation itself.");
 			return CompletableFuture.completedFuture(Strings.create(text.toString()));
@@ -823,14 +824,16 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	}
 
 	/**
-	 * The date and the matching epoch millisecond, as the assistant would
-	 * otherwise have to guess them: a model's sense of "now" is its training
-	 * cut-off, and a lattice instant is an integer where a year's slip is
-	 * invisible. Assembled when the context is built, so it dates the session
-	 * rather than the turn.
+	 * The weekday, the date and the matching epoch millisecond, as the
+	 * assistant would otherwise have to guess them: a model's sense of "now" is
+	 * its training cut-off, some models name the wrong day for a date they have,
+	 * and a lattice instant is an integer where a year's slip is invisible.
+	 * Assembled when the context is built, so it dates the session rather than
+	 * the turn.
 	 */
 	static void appendClock(StringBuilder text, java.time.ZonedDateTime now) {
-		text.append("- Today is ").append(now.toLocalDate()).append(" (").append(now.getZone().getId())
+		text.append("- Today is ").append(now.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH))
+			.append(' ').append(now.toLocalDate()).append(" (").append(now.getZone().getId())
 			.append("). Timestamp ").append(now.toInstant().toEpochMilli()).append(".\n");
 	}
 

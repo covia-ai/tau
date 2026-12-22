@@ -154,9 +154,24 @@ class TauAdapterTest {
 		StringBuilder text = new StringBuilder();
 		java.time.ZonedDateTime now = java.time.ZonedDateTime.of(2026, 11, 25, 23, 59, 30, 0, java.time.ZoneId.of("Europe/London"));
 		TauAdapter.appendClock(text, now);
-		assertTrue(text.toString().contains("2026-11-25"), "the date in the owner's zone: " + text);
+		assertTrue(text.toString().contains("Today is Wednesday 2026-11-25"), "the weekday and date in the owner's zone: " + text);
 		assertTrue(text.toString().contains("Europe/London"), "and the zone: " + text);
 		assertTrue(text.toString().contains("Timestamp " + now.toInstant().toEpochMilli()), "the epoch millisecond alongside: " + text);
+	}
+
+	@Test
+	void contextNamesTheWeekdayInEnglish() {
+		java.util.Locale before = java.util.Locale.getDefault();
+		try {
+			java.util.Locale.setDefault(java.util.Locale.FRANCE);
+			StringBuilder text = new StringBuilder();
+			// Wednesday evening in London is already Thursday in Singapore.
+			TauAdapter.appendClock(text, java.time.ZonedDateTime.of(2026, 11, 25, 20, 0, 0, 0, java.time.ZoneId.of("Europe/London"))
+				.withZoneSameInstant(java.time.ZoneId.of("Asia/Singapore")));
+			assertTrue(text.toString().contains("Today is Thursday 2026-11-26 (Asia/Singapore)"), text.toString());
+		} finally {
+			java.util.Locale.setDefault(before);
+		}
 	}
 
 	@Test

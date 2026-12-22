@@ -87,6 +87,36 @@ class AssistantScopeTest {
 	}
 
 	@Test
+	void theFirstMemoryNeedsNoPathAndNeverAsks() throws Exception {
+		// The first save also makes the workspace itself, which the gated grant covers, so the gate rules on it.
+		AString owner = owner("scope-first-memory");
+		assistant(owner);
+		RequestContext tau = agent(owner);
+		allowed("v/ops/memory", Maps.of("command", "remember", "text", "Likes tea"), tau);
+		allowed("v/ops/memory", Maps.of("command", "update", "n", 1L, "text", "Likes coffee"), tau);
+		assertTrue(String.valueOf(run("v/ops/memory-recall", Maps.of("path", "w/memory"), tau)).contains("Likes coffee"),
+			"a call without a path is kept in the shared memory");
+		allowed("v/ops/memory", Maps.of("command", "forget", "n", 1L), tau);
+		assertEquals(0, open(owner), "the shared memory never asks");
+	}
+
+	@Test
+	void aFileIsReachedThroughItsRootNotAsAWorkspacePath() throws Exception {
+		// The two facts the context's guidance on files rests on.
+		AString owner = owner("scope-file-roots");
+		assistant(owner);
+		RequestContext tau = agent(owner);
+		for (String op : new String[] { ChatSession.INSPECT_OP, "v/ops/covia/read", "v/ops/covia/list" }) {
+			for (String address : new String[] { "file://files", "dlfs/vault" }) {
+				assertThrows(Exception.class, () -> run(op, Maps.of("path", address), tau), op + " does not open " + address);
+			}
+		}
+		assertTrue(String.valueOf(run("v/ops/file/roots", Maps.empty(), tau)).contains("files"), "the roots are listed");
+		assertThrows(Exception.class, () -> run("v/ops/file/list", Maps.of("path", "quotes"), tau), "a path needs its root");
+		allowed("v/ops/file/list", Maps.of("root", "files"), tau);
+	}
+
+	@Test
 	void overwritesAndDeletesWaitForTheOwner() throws Exception {
 		AString owner = owner("scope-gate");
 		assistant(owner);
