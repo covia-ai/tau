@@ -143,6 +143,14 @@ class CatalogueTest {
 	}
 
 	@Test
+	void aLinkIsForCreatingATokenUnlessTheCardNamesIt() {
+		assertTrue(cat.byId("github").createsTokens());
+		assertTrue(cat.byId("github").tokenLinkText().contains("GitHub"));
+		assertFalse(cat.byId("zendesk").createsTokens(), "Zendesk issues no new API tokens");
+		assertEquals(cat.byId("zendesk").tokenLink(), cat.byId("zendesk").tokenLinkText());
+	}
+
+	@Test
 	void secretValuesComeOutInEachSkillsForm() {
 		String token = "test-token-123";
 		Platform jira = cat.byId("jira");

@@ -336,7 +336,7 @@ again to change the choice.
 | Telegram | `TELEGRAM_BOT_TOKEN` | `api.telegram.org` | The bot token BotFather gives you for /newbot. The bot sees only chats it is added to. |
 | Twilio | `TWILIO_AUTH` | `api.twilio.com` | Your Account SID with an auth token. Twilio tokens carry the whole account's access, so keep this one to accounts your agent should use. |
 | SendGrid | `SENDGRID_KEY` | `api.sendgrid.com` | A restricted key with read-only access. Add Mail Send only if your agent should send email. |
-| Zendesk | `ZENDESK_AUTH` | your site under `.zendesk.com` | An API token from Admin Center, then Apps and integrations, then Zendesk API. It acts with your own agent role. |
+| Zendesk | `ZENDESK_AUTH` | your site under `.zendesk.com` | An API token you already have, which acts with your own agent role. Zendesk no longer lets anyone create one, and existing ones stop working on 30 April 2027. Tau can't use the OAuth tokens that replace them. |
 | Intercom | `INTERCOM_TOKEN` | `api.intercom.io` | An access token from a private app in the Developer Hub, with read permissions only unless your agent should reply. |
 | Sentry | `SENTRY_TOKEN` | `sentry.io` | A personal token with org:read, project:read and event:read only. |
 | PagerDuty | `PAGERDUTY_TOKEN` | `api.pagerduty.com` | A read-only REST API key. |
@@ -345,7 +345,7 @@ again to change the choice.
 | Vercel | `VERCEL_TOKEN` | `api.vercel.com` | A token scoped to the one team it needs, with an expiry date. |
 | Stripe | `STRIPE_KEY` | `api.stripe.com` | A restricted key with Read access to the resources your agent needs, such as Balance, Charges and Customers. Avoid your full secret key. |
 | HubSpot | `HUBSPOT_TOKEN` | `api.hubapi.com` | A private app with read scopes only, such as crm.objects.contacts.read and crm.objects.deals.read. |
-| Shopify | `SHOPIFY_TOKEN` | your site under `.myshopify.com` | An Admin API token from a custom app with read_orders, read_products and read_customers only. |
+| Shopify | `SHOPIFY_TOKEN` | your site under `.myshopify.com` | An Admin API token with read_orders, read_products and read_customers only. One from a custom app made in your shop's admin keeps working. New apps are made in Shopify's Dev Dashboard, and their tokens last 24 hours, so you would replace yours each day. |
 | Tavily | `TAVILY_API_KEY` | `api.tavily.com` | An API key from your Tavily account. Each search uses your Tavily credits. |
 | Exa | `EXA_API_KEY` | `api.exa.ai` | An API key from your Exa dashboard. Each search, and each Test, is billed to your Exa account. |
 
@@ -368,7 +368,8 @@ between names by the token's prefix). `test` is the one read request
 may name a stored secret, as Telegram's does; a failure never quotes the
 address), its headers (which may name stored secrets), where the account name and the
 success flag are in the answer, and which headers carry scopes and expiry.
-`tokenUrl` and `scopes` feed the form. Beside the entries, `groups` names
+`tokenUrl` and `scopes` feed the form, with `tokenLink` to name the link when it
+isn't for creating a token. Beside the entries, `groups` names
 the groups the page lists platforms under, and `popular` the platforms shown
 first, as *Most used*.
 

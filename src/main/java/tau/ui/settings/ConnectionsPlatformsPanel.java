@@ -426,7 +426,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 		if (!s.connected() || p.route() != Platform.Route.TOKEN) return null;
 		List<JComponent> actions = new ArrayList<>();
 		if (s.last() != null && s.last().link() != null) {
-			actions.add(Buttons.web("Create a new token", () -> host.openLink(s.last().link())));
+			actions.add(Buttons.web(p.createsTokens() ? "Create a new token" : p.tokenLinkText(), () -> host.openLink(s.last().link())));
 		}
 		actions.add(Buttons.action("Replace token…", () -> openConnect(p)));
 		actions.add(Buttons.danger("Remove…", () -> openRemove(p)));
@@ -678,7 +678,7 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 			fields.put(f.id(), field);
 		}
 		panel.add(new JLabel());
-		panel.add(Buttons.web("Create a token at " + p.name(), () -> host.openLink(p.tokenUrl())), "growx 0, gaptop 2");
+		panel.add(Buttons.web(p.tokenLinkText(), () -> host.openLink(p.tokenUrl())), "growx 0, gaptop 2");
 		JLabel scopesLabel = Labels.text("Choose");
 		panel.add(scopesLabel, "aligny top, gaptop 10");
 		panel.add(SelectableText.description(p.scopes()).small().wrapAt(400), "wmin 0, wmax 400, gaptop 10");
