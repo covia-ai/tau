@@ -42,7 +42,7 @@ def slugs(path):
 
 cache = {}
 files = ["README.md", "AGENTS.md", "CHANGELOG.md"] + [f"docs/{d}" for d in docs]
-link = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+link = re.compile(r"\[[^\]]*\]\(\s*([^)\s]*)\s*\)")
 for f in files:
     if not os.path.exists(f):
         problems.append(f"{f}: missing")
@@ -50,6 +50,9 @@ for f in files:
     text = open(f, encoding="utf-8").read()
     text = re.sub(r"```.*?```", "", text, flags=re.S)
     for target in link.findall(text):
+        if target in ("", "#"):
+            problems.append(f"{f}: a link with no target")
+            continue
         if re.match(r"^[a-z]+:", target):
             continue
         path, _, anchor = target.partition("#")

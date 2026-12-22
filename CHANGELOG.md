@@ -1,7 +1,7 @@
 # Changelog
 
 What matters in each version of Tau, newest first, in a few lines each. How
-things work is in the [docs](), and every change is in the
+things work is in the [docs](docs/), and every change is in the
 [commit history](https://github.com/covia-ai/tau/commits/develop).
 
 ## Unreleased (1.0.0)

@@ -58,7 +58,7 @@ agents and seeing in the Record what left this computer.
   default, for other tools on your computer.
 
 For coding agents and the people who run them: the design documents are in
-[`docs/`](), and [AGENTS.md](AGENTS.md#where-the-detail-lives) maps every
+[`docs/`](docs/), and [AGENTS.md](AGENTS.md#where-the-detail-lives) maps every
 one. The user documentation will be published at docs.covia.ai/tau with the
 first release. To connect a coding agent, choose
 *Connect a tool…* under *Settings → Access* and pick the narrowest access that
