@@ -87,6 +87,14 @@ class ModelUseTest {
 		assertNotNull(ModelUse.refusal("v/models/anthropic/claude-sonnet-5-6", Maps.of("model", "claude-opus-5-5"), listed));
 		assertNotNull(ModelUse.refusal("v/models/anthropic/claude-opus-5-5", Maps.empty(), listed));
 		assertNotNull(ModelUse.refusal("v/ops/http/post", Maps.empty(), listed));
+		// Provider options go into the request as they are, so they must be the caller's own.
+		ACell options = Maps.of("models", convex.core.data.Vectors.of("claude-opus-5-5"));
+		String sonnet = "v/models/anthropic/claude-sonnet-5-6";
+		assertNotNull(ModelUse.refusal(sonnet, Maps.of("providerOptions", options), listed));
+		assertNull(ModelUse.refusal(sonnet, Maps.of("providerOptions", Maps.empty()), listed));
+		ACell own = Maps.of("llmOperation", sonnet, "providerOptions", options);
+		assertNull(ModelUse.refusal(sonnet, Maps.of("providerOptions", options), own));
+		assertNotNull(ModelUse.refusal(sonnet, Maps.empty(), own));
 		assertNull(ModelUse.refusal("v/ops/langchain/openrouter", Maps.of("model", "maker/one"), any));
 		assertNotNull(ModelUse.refusal("v/ops/langchain/openrouter", Maps.of("model", "maker/two"), any));
 		assertNotNull(ModelUse.refusal("v/ops/langchain/openrouter", Maps.empty(), any), "the provider's own default is another");

@@ -107,6 +107,12 @@ class HelperAgentTest {
 		// Another model, by a call of its own or a helper's.
 		refused(() -> run(OTHER, Maps.of("url", url, "messages", message("other-model")), tau));
 		refused(() -> run(MODEL, Maps.of("url", url, "model", "gpt-5.6-terra", "messages", message("other-model")), tau));
+		// Or one named in the raw fields sent with the request.
+		for (ACell raw : List.<ACell>of(Maps.of("model", "gpt-5.6-terra"), Maps.of("models", Vectors.of("gpt-5.6-terra")))) {
+			refused(() -> run(MODEL, Maps.of("url", url, "messages", message("other-model"), "providerOptions", raw), tau));
+		}
+		make(owner, tau, "sly", Maps.of("providerOptions", Maps.of("models", Vectors.of("gpt-5.6-terra"))));
+		refused(() -> run("v/ops/agent/chat", Maps.of("agentId", "sly", "message", "other-model"), RequestContext.of(owner)));
 		make(owner, tau, "dear", Maps.of("llmOperation", OTHER, "url", url));
 		refused(() -> run("v/ops/agent/chat", Maps.of("agentId", "dear", "message", "other-model"), RequestContext.of(owner)));
 		// The right model at another address.
@@ -119,6 +125,18 @@ class HelperAgentTest {
 		for (String never : List.of("raw-post", "other-model", "by-a-helper")) {
 			assertFalse(seen.stream().anyMatch(s -> s.contains(never)), never + " was sent");
 		}
+	}
+
+	/** One made before agents followed their maker's model has the venue's default written into its config. */
+	@Test
+	void anOlderHelperIsPutOnTheAssistantsModel() throws Exception {
+		AString owner = owner("helper-older");
+		RequestContext tau = assistant(owner);
+		make(owner, tau, "older", Maps.of("llmOperation", AppConfig.DEFAULT_LLM_OPERATION));
+		refused(() -> run("v/ops/agent/chat", Maps.of("agentId", "older", "message", "before"), RequestContext.of(owner)));
+		run("v/ops/agent/update", Maps.of("agentId", "older", "config", Maps.of("llmOperation", null)), tau);
+		run("v/ops/agent/chat", Maps.of("agentId", "older", "message", "put-on-the-model"), RequestContext.of(owner));
+		assertTrue(sent("put-on-the-model").contains("gpt-5.4-mini"));
 	}
 
 	@Test

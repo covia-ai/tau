@@ -187,7 +187,7 @@ runs on the assistant's, the one the owner chose, and follows it when the owner
 chooses another. For those calls the assistant holds two grants
 (`ModelUse`): the use of that model's key and the way to its provider, both
 bound to the provider's address and gated by `v/ops/tau/confirm-model`, which
-lets through only a call of that model. So neither the assistant nor a helper
+lets through only a call of that model, with the same provider options. So neither the assistant nor a helper
 can read the key, send it elsewhere, use another model with it, or make any
 other request there. The assistant could call the model itself. Tau binds the
 grants when the assistant is first ready in a launch and after each change of

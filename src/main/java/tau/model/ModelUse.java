@@ -35,14 +35,15 @@ public final class ModelUse {
 
 	/** Why a call is refused, with the model that would not be. */
 	public static final String OTHER_MODEL = "Only a call of the model the owner chose, %s, may use its key. "
-		+ "An agent you make runs on it when its config names no llmOperation, model, url or apiKey, so leave those out.";
+		+ "An agent you make runs on it when its config names no llmOperation, model, url, apiKey or providerOptions, "
+		+ "so leave those out, or for one already made, update its config with each of them null.";
 	/** As {@link #OTHER_MODEL}, when the caller's own config names none. */
 	public static final String NO_MODEL = "This agent has no model of its own to use a key for.";
 
 	private static final AString WITH = Strings.intern("with"), CAN = Strings.intern("can"), NB = Strings.intern("nb"),
 		URL = Strings.intern("url"), GATED_BY = Strings.intern("gate");
 	private static final AString K_LLM_OPERATION = Strings.intern("llmOperation"), K_MODEL = Strings.intern("model"),
-		K_API_KEY = Strings.intern("apiKey");
+		K_API_KEY = Strings.intern("apiKey"), K_PROVIDER_OPTIONS = Strings.intern("providerOptions");
 
 	/** Where Covia sends each provider's calls when a config names no address (its {@code langchain} adapter). */
 	private static final Map<String, String> SITES = Map.of(
@@ -110,7 +111,9 @@ public final class ModelUse {
 
 	/**
 	 * Why one call is refused, or null when it calls the model {@code config},
-	 * the caller's own, runs on: the same operation, and the same model id.
+	 * the caller's own, runs on: the same operation, the same model id, and the
+	 * same provider options, which Covia sends as raw fields of the request, so
+	 * another {@code model} or a list of fallbacks could be named there.
 	 *
 	 * @param operation the operation called
 	 * @param input     its input
@@ -121,8 +124,15 @@ public final class ModelUse {
 		String model = text(input, K_MODEL);
 		// The input carries the operation's own default, so an id is compared only with what it may be.
 		String expected = (ownModel != null) ? ownModel : Providers.modelOf(own);
-		boolean same = own.equals(operation) && (model == null ? ownModel == null : expected == null || model.equals(expected));
+		boolean same = own.equals(operation) && (model == null ? ownModel == null : expected == null || model.equals(expected))
+			&& options(input).equals(options(config));
 		return same ? null : OTHER_MODEL.formatted(Providers.shortLabel(Providers.fromRoute(own, ownModel)));
+	}
+
+	/** The provider options {@code map} names, none and an empty map alike. */
+	private static ACell options(ACell map) {
+		ACell v = RT.getIn(map, K_PROVIDER_OPTIONS);
+		return (v == null) ? Maps.empty() : v;
 	}
 
 	private static AMap<AString, ACell> cap(String with, String can, String site) {
