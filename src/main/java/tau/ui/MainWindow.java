@@ -1564,6 +1564,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public boolean signInRefused() {
+				return state.signInRefused();
+			}
+
+			@Override
 			public void shown() {
 				tau.plan.PlanNotices n = app.planNotices();
 				if (n != null) n.shownInChat();

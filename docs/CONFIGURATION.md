@@ -296,7 +296,7 @@ The rest of `prefs.properties` is written by Tau as you choose: `ui.homeSteps`
 open), `tray.keepOpen`, `startup.takeOver`, `startup.unlock` and
 `startup.atSignIn` (*Settings → General → System tray* and *Startup*;
 [LAUNCH.md](LAUNCH.md#startup)), and `plan.linked`, `plan.status`,
-`plan.keyRotated` and `plan.keyRotating` ([`plan`](#plan)). Other choices made in Settings, such as *Send to the tray
+`plan.tokenHours` and `plan.clockAhead` ([`plan`](#plan)). Other choices made in Settings, such as *Send to the tray
 when minimised*, *Read replies aloud*, *Send when I pause* and the kept logins
 for local tools, are kept in the venue store instead
 ([APP_STATE.md](APP_STATE.md)); an older install's copies of them in
@@ -424,7 +424,7 @@ no call until you start a sign-up.
 | Key | Meaning |
 |---|---|
 | `enabled` | Whether Settings → Plan, the picker's included entry, and refusal cards exist. Default `false`. |
-| `url` | The plan service, for its signed calls and the included-model route. Default `https://plan.covia.ai`. It must be `https`, or plain `http` to this computer (`localhost`, `127.0.0.1`, `[::1]`) for a local service; any other `http` url leaves the plan off and logs why. |
+| `url` | The plan service, for the plan's calls and the included-model route. Tau addresses its sign-in to this host, so it must be the service's own public address. Default `https://plan.covia.ai`. It must be `https`, or plain `http` to this computer (`localhost`, `127.0.0.1`, `[::1]`) for a local service; any other `http` url leaves the plan off and logs why. |
 | `siteUrl` | The site. Every page Tau opens for the plan, other than the sign-up page and the billing page the service hands back, is a `{siteUrl}/app/...` link (`plan`, `upgrade`, `account`, `plan-data`). Default `https://tau.covia.ai`. |
 | `name` | The plan's name as shown before the service is reached. Default `Tau Plus`. |
 
@@ -434,9 +434,8 @@ computer's own addresses unless that list names the host.
 
 How it works:
 
-- **Sign-up.** Settings → Plan → **Get …** makes a call signed with the
-  Home's venue key (an EdDSA JWT whose subject is your Agent ID, bound to the
-  method, path, and body) and opens the service's sign-up page, which shows
+- **Sign-up.** Settings → Plan → **Get …** tells the service which identity is
+  signing up (your Agent ID) and opens the service's sign-up page, which shows
   the same six-character code and fingerprint as Tau. Payment happens in the
   browser; no card detail reaches Tau. Tau checks every three seconds, for
   up to fifteen minutes, and the page says so while the service cannot be
@@ -445,48 +444,41 @@ How it works:
   service for thirty minutes after its code expires and can still be paid,
   so Tau looks once for a plan (as **I already have a plan** does) and links
   it if there is one. With none, it says how to finish linking if you paid.
-- **The plan key.** On payment the service hands over a key once. Tau keeps
-  it as the encrypted secret `TAU_PLAN_KEY`; it never appears in the
-  configuration or the prefs. **I already have a plan** fetches a fresh key
-  (after a reinstall, say), and the old one stops.
-- **Daily rotation.** While Tau runs it replaces the plan key once it is 20
-  hours old, looking every hour, so a copy taken off this computer stops
-  working within a day of Tau running (a key copied while Tau was closed
-  stops at the first rotation after it starts). The service itself refuses
-  a key older than a day for model calls, the models list, and the plan's
-  settings, with `plan_key_expired`; a computer that slept past its renewal
-  meets that on its first call, and Tau renews the key at once (the key can
-  still be rotated, since the rotation is signed by the Home), shows a card
-  saying to send the message again, and leaves no Inbox note. It asks the service for a
-  new key with a call signed by the Home and the key it holds, stores the new
-  key, and uses it from then on; the old key keeps working for the service's
-  five minutes of overlap, so calls already under way finish. An answer that
-  never arrives is asked for again at once with the same key. A key that
-  could not be stored leaves the old one in use, and Tau tries again every
-  minute while the overlap lasts. Should the old key stop before a new one is
-  kept, Tau restores the plan with a signed call, as **I already have a
-  plan** does, at the next check or as soon as a call is refused; a restore
-  that cannot reach the service leaves the plan linked, shown offline, and is
-  tried again, so a rotation never asks you to link again. An ended plan's
-  key is not rotated on the timer. **Rotate now** under *Details* rotates at
-  once in the same way. The time of the last rotation is kept in the prefs as
-  `plan.keyRotated`, and `plan.keyRotating` holds when a rotation that has
-  not kept its key yet asked for it.
-- **Agreed, not built yet: identity tokens in place of the plan key.** Tau is
-  self-sovereign, so it will sign in to the plan service with identity tokens
-  it writes itself, signed with the Home's key and addressed to that service
-  alone. Each token has a scope: `model/use` for model calls, or `plan/manage`
-  for the plan, its settings and billing. Only the model token is stored, so a
-  copied one can't reach billing or raise a limit. The plan key, its daily
-  rotation and *Rotate now* go, and Tau writes the next token by itself before
-  the current one runs out. You will choose how long the model token lasts with
-  `plan.tokenHours` (1 to 24, proposed default 24); the service refuses a token
-  that lasts longer than a day. A copied token works until it expires.
-  Do not extend the key's rotation in the meantime.
+- **Signing in.** Tau signs in to the plan service with identity tokens it
+  writes itself: short notes signed with the Home's key that say who you are,
+  that they are for this service alone, what they may be used for (their
+  scope), and when they stop working. The service issues and keeps none.
+  - *For model calls*, one token with the scope `model/use`, kept as the
+    encrypted secret `TAU_PLAN_TOKEN`. It can't read the plan, change a limit
+    or open billing. It never appears in the configuration or the prefs.
+  - *For the plan itself* (the sign-up, the status, the settings, billing), a
+    token with the scope `plan/manage` written for each request, good for five
+    minutes and never stored.
+- **How long the model token lasts.** A day, or less if you choose so under
+  *Settings → Plan → Details → Sign-in lasts* (1 to 24 hours, kept in the
+  prefs as `plan.tokenHours`). The service refuses one that lasts longer than
+  a day. Tau looks every minute, and writes the next token once less than a
+  quarter of the time is left, with no network call. No token can be
+  cancelled: a copy works until it ends, and a shorter choice applies to the
+  tokens written after it.
+- **When the service refuses a token** (it ran out while the computer slept,
+  or this computer's clock is wrong), the refusal says how to write one it
+  accepts, and Tau follows it once: it takes the time and the longest lifetime
+  from the refusal, never another audience or scope. Its own calls are then
+  sent again by themselves. A model call shows a card saying to send the
+  message again, and leaves no Inbox note. The clock difference is kept in
+  the prefs as `plan.clockAhead`, in seconds. If the new token is refused as
+  well, Tau says the service doesn't accept this computer's sign-in, and the
+  plan stays linked.
+- **I already have a plan** asks the service for this identity's plan (after a
+  reinstall, say) and links it. An ended plan counts as none. **Unlink this
+  computer** deletes the stored token and tells the service nothing. If the
+  service has no plan for this identity, the computer is unlinked and
+  Settings → Plan says why.
 - **Included models** are named `v/models/included/<vendor>/<model>`. An
   agent on one runs through `v/ops/langchain/openrouter` with `url` set to
-  `{url}/v1` and `apiKey` set to `s/TAU_PLAN_KEY`, so every request passes
-  the service's checks. Choosing any other model clears that `url` and key
+  `{url}/v1` and `apiKey` set to `s/TAU_PLAN_TOKEN`, so every request passes
+  the service's checks. Choosing any other model clears that `url` and token
   from the agent. The model picker lists them as their own entry, *Included
   with your plan*, in its provider list; *Settings → Models* gives them a
   group of that name below your own providers, with one choice in force
@@ -495,9 +487,9 @@ How it works:
   agent uses a model included with your plan. Without a working plan
   *Settings → Models* shows one row in the group that opens Settings → Plan,
   and *New agent* offers none.
-- **What is kept locally.** The key (encrypted) and the last plan status, in
-  `prefs.properties`, to draw the screen offline. The status is display only:
-  the service enforces every limit. When the service is out of reach, busy,
+- **What is kept locally.** The model token (encrypted) and the last plan
+  status, in `prefs.properties`, to draw the screen offline. The status is
+  display only: the service enforces every limit. When the service is out of reach, busy,
   or at fault, Settings → Plan shows the cached status as offline.
 - **Settings → Plan keeps itself current.** While the page is on screen it
   reads the plan at once and every ten seconds, so a change made in the
@@ -507,18 +499,15 @@ How it works:
   ended, from the service's `endedAt`; from a service without it, the
   period's end once that has passed, and otherwise no date.
 - **Settings → Plan after a failure** says which it was, by status and
-  code: out of reach, busy, a fault on the service, or this computer's clock
-  (a refused signature, which never shows the link as stopped; only a
-  refused key does). A past-due plan beyond its grace, or with no date,
-  reads as paused. The operator's stop switch has its own line. **Manage
+  code: out of reach, busy, a fault on the service, or a sign-in the service
+  refuses even after Tau renewed it. A past-due plan beyond its grace, or with
+  no date, reads as paused. The operator's stop switch has its own line. **Manage
   billing** that cannot open says so in Tau, in Settings and on the card,
   and never falls back to the site's account page; a sign-up that cannot
-  reach the service says so instead of opening the site. Unlinking while
-  the service is away still unlinks this computer, and the page says the
-  old key stops when this computer is next linked.
+  reach the service says so instead of opening the site.
 - **Refusals.** A request the plan refuses (limit reached, model not
-  included, plan paused, plan ended, or key revoked) is refused before anything is
-  sent to the model, and the chat says so with a next step. The card is drawn
+  included, plan paused, plan ended, or no plan for this identity) is
+  refused before anything is sent to the model, and the chat says so with a next step. The card is drawn
   from the plan's status as Tau last read it and drawn again when the
   service's fresh status comes back. Today's limit resets at 00:00 UTC, shown
   as a time today or tomorrow where you are; **Raise today's limit** is
@@ -526,8 +515,8 @@ How it works:
   the card says to send the message again. An ended plan offers **Get …**
   and your own keys, never billing. The operator's stop switch (the
   service's `serviceStopped`) has its own card with only your own keys, so
-  it never reads as a billing problem. An included model on a computer with
-  no plan key says so and offers **Link again**.
+  it never reads as a billing problem. An included model on a computer that is
+  not linked says so and offers **Link again**.
 - **The provider's own account.** When the provider refuses the service's
   own account, the service answers `503 plan_upstream_unavailable`, never
   charged, and the card says the problem is on Covia's side. On an included

@@ -167,7 +167,7 @@ public final class AppConfig {
 		String planUrl = string(p, "url", tau.plan.PlanSettings.DEFAULT_URL);
 		boolean planOn = bool(p, "enabled", false);
 		if (planOn && !tau.plan.PlanSettings.reachableSafely(planUrl)) {
-			// The signed calls and the plan key never travel in the clear to another host.
+			// Identity tokens never travel in the clear to another host.
 			log.warn("plan.url must be https, or http to this computer; the plan stays off");
 			planOn = false;
 		}

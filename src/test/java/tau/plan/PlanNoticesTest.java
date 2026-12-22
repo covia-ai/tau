@@ -95,7 +95,7 @@ class PlanNoticesTest {
 	}
 
 	@Test
-	void aRealAgentTurnRefusedForWantOfThePlanKeyLeavesANote() throws Exception {
+	void aRealAgentTurnRefusedForWantOfATokenLeavesANote() throws Exception {
 		EmbeddedVenue venue = shared.venue();
 		Setup s = setup("plan-notices-agent");
 		java.util.concurrent.CompletableFuture<Boolean> raised = new java.util.concurrent.CompletableFuture<>();
@@ -110,7 +110,7 @@ class PlanNoticesTest {
 				"plan-notices-agent", tau.AppConfig.DEFAULT_OPERATION, IncludedModels.OPERATION, "Echo the user."));
 			assertThrows(Exception.class, () -> chat.send("one"));
 			venue.clientAs(s.did()).run("v/ops/agent/update", Maps.of(Fields.AGENT_ID, "plan-notices-agent", Fields.CONFIG,
-				Maps.of("model", "anthropic/claude-haiku-5.5", "apiKey", IncludedModels.KEY_REF))).get(30, TimeUnit.SECONDS);
+				Maps.of("model", "anthropic/claude-haiku-5.5", "apiKey", IncludedModels.TOKEN_REF))).get(30, TimeUnit.SECONDS);
 			assertThrows(Exception.class, () -> chat.send("two"));
 			assertTrue(raised.get(30, TimeUnit.SECONDS), "a failed job of the owner's agent carried the plan's refusal");
 			assertEquals(1, notes(venue, s.did()));
@@ -119,25 +119,34 @@ class PlanNoticesTest {
 		}
 	}
 
+	private static final String TOKEN_REFUSED = "LLM call failed: (HTTP 401, plan_token_expired: This token expired.)";
+
 	@Test
-	void anOutOfDateKeyIsRenewedAndLeavesNoNote() throws Exception {
+	void aTokenThatIsReplacedLeavesNoNote() throws Exception {
 		Setup s = setup("plan-notices-expired");
-		java.util.concurrent.CountDownLatch renewed = new java.util.concurrent.CountDownLatch(1);
-		s.notices().onKeyExpired(renewed::countDown);
-		String expired = "LLM call failed: (HTTP 401, plan_key_expired: This computer's plan key is out of date.)";
-		assertFalse(s.notices().failed(failed(s.did(), expired)).get(10, TimeUnit.SECONDS));
-		assertTrue(renewed.await(10, TimeUnit.SECONDS), "the key is renewed");
+		java.util.concurrent.atomic.AtomicInteger replaced = new java.util.concurrent.atomic.AtomicInteger();
+		s.notices().onTokenRefused(() -> {
+			replaced.incrementAndGet();
+			return null;
+		});
+		assertFalse(s.notices().failed(failed(s.did(), TOKEN_REFUSED)).get(10, TimeUnit.SECONDS));
+		assertEquals(1, replaced.get());
 		assertEquals(0, notes(shared.venue(), s.did()));
 		assertTrue(s.notified().isEmpty());
 	}
 
 	@Test
-	void anotherIdentitysOutOfDateKeyRenewsNothingHere() throws Exception {
+	void aSignInTheServiceKeepsRefusingLeavesTheDaysNote() throws Exception {
+		Setup s = setup("plan-notices-refused");
+		s.notices().onTokenRefused(() -> PlanRefusal.SIGN_IN_REFUSED);
+		assertTrue(s.notices().failed(failed(s.did(), TOKEN_REFUSED)).get(10, TimeUnit.SECONDS));
+		assertEquals(1, notes(shared.venue(), s.did()));
+	}
+
+	@Test
+	void anotherIdentitysRefusedTokenReplacesNothingHere() throws Exception {
 		Setup s = setup("plan-notices-expired-other");
-		java.util.concurrent.atomic.AtomicInteger renewed = new java.util.concurrent.atomic.AtomicInteger();
-		s.notices().onKeyExpired(renewed::incrementAndGet);
-		assertFalse(s.notices().failed(failed("did:key:someone-else", "(HTTP 401, plan_key_expired: x)")).get(10, TimeUnit.SECONDS));
-		Thread.sleep(200);
-		assertEquals(0, renewed.get());
+		s.notices().onTokenRefused(() -> fail("not this owner's token"));
+		assertFalse(s.notices().failed(failed("did:key:someone-else", TOKEN_REFUSED)).get(10, TimeUnit.SECONDS));
 	}
 }

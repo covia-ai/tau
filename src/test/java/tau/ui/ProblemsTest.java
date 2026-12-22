@@ -71,7 +71,7 @@ class ProblemsTest {
 		assertEquals(Problems.Kind.PLAN, Problems.classify("(HTTP 503, plan_upstream_unavailable: x)").kind(),
 			"never the provider's own 503");
 		assertEquals(Problems.Kind.PLAN,
-			Problems.classify("API key not found for provider 'openrouter' at s/TAU_PLAN_KEY").kind(), "never No key");
+			Problems.classify("API key not found for provider 'openrouter' at s/TAU_PLAN_TOKEN").kind(), "never No key");
 	}
 
 	@Test

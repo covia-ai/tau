@@ -6,28 +6,22 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import convex.auth.did.DID;
-import convex.auth.jwt.JWT;
 import convex.core.crypto.AKeyPair;
-import convex.core.data.ACell;
-import convex.core.data.AMap;
-import convex.core.data.AString;
-import convex.core.data.Maps;
 
 /**
  * Talks to the plan service (the wire contract is the service's docs/API.md).
- * Two kinds of call: signed with the Home's venue key (an EdDSA JWT bound to
- * the method, path, and body), and authorised by the plan key. Never called
- * when the plan is off or no plan is linked; never sends a message, a file, or
- * anything from the venue beyond the identity it signs as.
+ * Every call carries an identity token Tau writes for it ({@link PlanTokens}).
+ * A refusal that says a new token would help is followed once: Tau writes
+ * another the way it asks and sends the call again. Never called when the plan
+ * is off or no plan is linked; never sends a message, a file, or anything from
+ * the venue beyond the identity it signs as.
  */
 public final class PlanClient {
 
@@ -43,16 +37,28 @@ public final class PlanClient {
 		private static final long serialVersionUID = 1L;
 		public final int status;
 		public final String code;
+		/** What the service said with it ({@code error.metadata}): how to write a token it accepts, say. */
+		final transient Map<String, Object> metadata;
 
 		public Failure(int status, String code, String message) {
+			this(status, code, message, Map.of());
+		}
+
+		Failure(int status, String code, String message, Map<String, Object> metadata) {
 			super(message);
 			this.status = status;
 			this.code = code;
+			this.metadata = metadata;
 		}
 
 		/** Whether the service could not be reached at all. */
 		public boolean unreachable() {
 			return status == 0;
+		}
+
+		/** Whether the service refused the identity token, not what it asked for. */
+		public boolean tokenRefused() {
+			return PlanRefusal.isToken(code);
 		}
 	}
 
@@ -60,15 +66,12 @@ public final class PlanClient {
 	public record Started(String code, String checkoutUrl, Instant expiresAt, String fingerprint) {
 	}
 
-	/** Where a sign-up stands: pending, active (with the key, once), expired, or unknown. */
-	public record Link(String state, String planKey, PlanStatus plan) {
+	/** Where a sign-up stands: pending, active (with the plan), expired, or unknown. */
+	public record Link(String state, PlanStatus plan) {
 	}
 
-	public static final String SCHEME = "TauSig ";
-	private static final SecureRandom RANDOM = new SecureRandom();
-
 	private final PlanSettings settings;
-	private final Signer signer;
+	private final PlanTokens tokens;
 	private final HttpClient http;
 
 	/** The time for each whole answer from the plan service, headers and body. */
@@ -79,132 +82,121 @@ public final class PlanClient {
 	private final Duration within;
 
 	public PlanClient(PlanSettings settings, Signer signer) {
-		this(settings, signer, ANSWER_TIMEOUT);
+		this(settings, signer, ANSWER_TIMEOUT, Clock.systemUTC());
 	}
 
-	/** With a time for each whole answer other than {@link #ANSWER_TIMEOUT}: for tests. */
-	PlanClient(PlanSettings settings, Signer signer, Duration within) {
+	/** With a time for each whole answer other than {@link #ANSWER_TIMEOUT}, and a clock of its own: for tests. */
+	PlanClient(PlanSettings settings, Signer signer, Duration within, Clock clock) {
 		this.settings = settings;
-		this.signer = signer;
+		this.tokens = new PlanTokens(settings, signer, clock);
 		this.within = within;
 		this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 	}
 
+	/** What writes the tokens these calls carry. */
+	PlanTokens tokens() {
+		return tokens;
+	}
+
 	public Started start() throws Failure {
-		Map<String, Object> m = signed("/v1/link/start", Map.of());
+		Map<String, Object> m = manage("/v1/link/start", Map.of());
 		return new Started(str(m, "code"), str(m, "checkoutUrl"), PlanStatus.time(m, "expiresAt"), str(m, "fingerprint"));
 	}
 
 	public Link linkStatus(String code) throws Failure {
 		try {
-			return link(signed("/v1/link/status", Map.of("code", code)));
+			Map<String, Object> m = manage("/v1/link/status", Map.of("code", code));
+			Object plan = m.get("plan");
+			return new Link(str(m, "state"), plan == null ? null : PlanStatus.parse(convex.core.util.JSON.toString(plan)));
 		} catch (Failure f) {
-			if (f.status == 404) return new Link("unknown", null, null);
+			if (f.status == 404) return new Link("unknown", null);
 			throw f;
 		}
 	}
 
-	public Link restore() throws Failure {
-		return link(signed("/v1/link/restore", Map.of()));
+	/** This identity's plan, ended or not; a 404 when it never had one. */
+	public PlanStatus status() throws Failure {
+		return PlanStatus.parse(managed("GET", "/v1/plan", null));
 	}
 
-	/**
-	 * Asks for a new plan key. The key presented keeps working for a few
-	 * minutes after (the service's overlap), then stops.
-	 */
-	public String rotate(String planKey) throws Failure {
-		return str(call("POST", "/v1/key/rotate", Map.of(), true, planKey, true), "planKey");
-	}
-
-	public void unlink() throws Failure {
-		signed("/v1/unlink", Map.of());
-	}
-
-	public PlanStatus status(String planKey) throws Failure {
-		return PlanStatus.parse(raw("GET", "/v1/plan", null, false, planKey, false));
-	}
-
-	public PlanStatus settings(String planKey, Integer dailyLimitPercent, Boolean backgroundAllowed) throws Failure {
+	public PlanStatus settings(Integer dailyLimitPercent, Boolean backgroundAllowed) throws Failure {
 		Map<String, Object> body = new LinkedHashMap<>();
 		if (dailyLimitPercent != null) body.put("dailyLimitPercent", dailyLimitPercent);
 		if (backgroundAllowed != null) body.put("backgroundAllowed", backgroundAllowed);
-		return PlanStatus.parse(raw("POST", "/v1/plan/settings", body, false, planKey, false));
+		return PlanStatus.parse(managed("POST", "/v1/plan/settings", body));
 	}
 
 	/** A short-lived billing page from the payment provider (card, invoices, cancel). */
 	public String portal() throws Failure {
-		return str(signed("/v1/billing/portal", Map.of()), "url");
+		return str(manage("/v1/billing/portal", Map.of()), "url");
 	}
 
 	/** The plan's account page in the browser, valid for a few minutes. */
 	public String accountLink() throws Failure {
-		return str(signed("/v1/account/link", Map.of()), "url");
+		return str(manage("/v1/account/link", Map.of()), "url");
 	}
 
-	private Link link(Map<String, Object> m) {
-		Object plan = m.get("plan");
-		return new Link(str(m, "state"), str(m, "planKey"),
-			plan == null ? null : PlanStatus.parse(convex.core.util.JSON.toString(plan)));
+	/**
+	 * A token for model calls that the service has just accepted: written for
+	 * {@code lifetime}, and tried on the list of included models, which costs
+	 * nothing.
+	 */
+	public String acceptedModelToken(Duration lifetime) throws Failure {
+		String[] sent = new String[1];
+		signedIn("GET", "/v1/models", null, PlanTokens.MODEL_USE, () -> sent[0] = tokens.write(PlanTokens.MODEL_USE, lifetime));
+		return sent[0];
 	}
 
-	private Map<String, Object> signed(String path, Map<String, Object> body) throws Failure {
-		return call("POST", path, body, true, null, false);
+	private Map<String, Object> manage(String path, Map<String, Object> body) throws Failure {
+		return convex.core.util.JSON.jvm(managed("POST", path, body));
 	}
 
-	private Map<String, Object> call(String method, String path, Map<String, Object> body, boolean sign, String planKey,
-			boolean keyHeader) throws Failure {
-		return convex.core.util.JSON.jvm(raw(method, path, body, sign, planKey, keyHeader));
+	/** A call that manages the plan, with a token written for it alone. */
+	private String managed(String method, String path, Map<String, Object> body) throws Failure {
+		return signedIn(method, path, body, PlanTokens.PLAN_MANAGE,
+			() -> tokens.write(PlanTokens.PLAN_MANAGE, PlanTokens.MANAGE_LIFETIME));
 	}
 
-	private String raw(String method, String path, Map<String, Object> body, boolean sign, String planKey,
-			boolean keyHeader) throws Failure {
-		byte[] bytes = body == null ? new byte[0] : convex.core.util.JSON.toString(body).getBytes(StandardCharsets.UTF_8);
-		URI uri = URI.create(PlanSettings.trimmed(settings.url()) + path);
-		HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(within).header("Content-Type", "application/json");
-		if (sign) b.header("Authorization", sign(signer, method, uri.getPath(), bytes, Instant.now().getEpochSecond()));
-		if (planKey != null) b.header(keyHeader ? "X-Plan-Key" : "Authorization", keyHeader ? planKey : "Bearer " + planKey);
-		b.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofByteArray(bytes));
+	/** Sends a call with a token from {@code writer}; refused in a way a new token puts right, once more with another. */
+	private String signedIn(String method, String path, Map<String, Object> body, String scope,
+			java.util.function.Supplier<String> writer) throws Failure {
+		try {
+			return send(method, path, body, writer.get());
+		} catch (Failure f) {
+			if (!f.tokenRefused() || !tokens.learn(f.metadata, scope)) throw f;
+			return send(method, path, body, writer.get());
+		}
+	}
+
+	private String send(String method, String path, Map<String, Object> body, String token) throws Failure {
+		HttpRequest request = HttpRequest.newBuilder(URI.create(PlanSettings.trimmed(settings.url()) + path)).timeout(within)
+			.header("Content-Type", "application/json").header("Authorization", "Bearer " + token)
+			.method(method, body == null ? HttpRequest.BodyPublishers.noBody()
+				: HttpRequest.BodyPublishers.ofString(convex.core.util.JSON.toString(body)))
+			.build();
 		HttpResponse<byte[]> answer;
 		try {
 			// The whole answer within the time, and no more of it than Tau reads (one byte over says too much).
-			answer = tau.connections.WholeAnswer.send(http, b.build(), MAX_ANSWER + 1, within);
+			answer = tau.connections.WholeAnswer.send(http, request, MAX_ANSWER + 1, within);
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 			throw new Failure(0, null, "Interrupted");
 		} catch (Exception e) {
 			throw new Failure(0, null, "Can't reach the plan service");
 		}
-		if (answer.body().length > MAX_ANSWER) {
-			throw new Failure(answer.statusCode(), null, "Plan service answered with more than Tau reads");
+		int status = answer.statusCode();
+		if (answer.body().length > MAX_ANSWER) throw new Failure(status, null, "Plan service answered with more than Tau reads");
+		String text = new String(answer.body(), StandardCharsets.UTF_8);
+		if (status / 100 == 2) return text;
+		Map<String, Object> error = Map.of();
+		try {
+			error = PlanStatus.map(convex.core.util.JSON.<Map<String, Object>>jvm(text).get("error"));
+		} catch (Exception ignored) {
+			// not the error shape: the status alone says enough
 		}
-		Answer r = new Answer(answer.statusCode(), new String(answer.body(), StandardCharsets.UTF_8));
-		if (r.statusCode() / 100 != 2) {
-			String code = null;
-			try {
-				Map<String, Object> err = PlanStatus.map(convex.core.util.JSON.<Map<String, Object>>jvm(r.body()).get("error"));
-				code = str(err, "code");
-			} catch (Exception ignored) {
-				// not the error shape: the status alone says enough
-			}
-			throw new Failure(r.statusCode(), code, "Plan service answered HTTP " + r.statusCode());
-		}
-		return r.body();
-	}
-
-	/** A whole answer, read. */
-	private record Answer(int statusCode, String body) {
-	}
-
-	/** The signed-call header (docs/API.md, "Authentication"). */
-	public static String sign(Signer signer, String method, String path, byte[] body, long nowSeconds) {
-		AKeyPair kp = signer.keyPair();
-		byte[] nonce = new byte[16];
-		RANDOM.nextBytes(nonce);
-		AMap<AString, ACell> claims = Maps.of("iss", DID.forKey(kp.getAccountKey()).toString(), "sub", signer.userDid(),
-			"aud", "tau-plan", "iat", nowSeconds, "exp", nowSeconds + 120,
-			"jti", Base64.getUrlEncoder().withoutPadding().encodeToString(nonce), "htm", method, "htu", path,
-			"bh", sha256(body));
-		return SCHEME + JWT.signPublic(claims, kp);
+		String code = str(error, "code");
+		throw new Failure(status, code, "Plan service answered HTTP " + status + (code == null ? "" : ", " + code),
+			PlanStatus.map(error.get("metadata")));
 	}
 
 	static String sha256(byte[] b) {

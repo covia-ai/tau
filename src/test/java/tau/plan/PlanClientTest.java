@@ -3,10 +3,11 @@ package tau.plan;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
 
 import org.junit.jupiter.api.Test;
 
-import convex.auth.did.DID;
 import convex.auth.jwt.JWT;
 import convex.core.data.ACell;
 import convex.core.data.AMap;
@@ -14,84 +15,137 @@ import convex.core.data.AString;
 import convex.core.data.Strings;
 import convex.core.lang.RT;
 
-/** The plan client's wire: signed calls bound to method, path, and body; plan-key calls; failures. */
+/** The plan client's wire: each call's identity token, what Tau learns from a refusal, and failures. */
 class PlanClientTest {
 
+	/** A clock that is wrong by {@code by}. */
+	static Clock off(Duration by) {
+		return Clock.offset(Clock.systemUTC(), by);
+	}
+
+	private static PlanClient client(PlanStub stub, PlanClient.Signer signer, Clock clock) {
+		return new PlanClient(new PlanSettings(true, stub.url(), PlanSettings.DEFAULT_SITE, "Plan"), signer,
+			PlanClient.ANSWER_TIMEOUT, clock);
+	}
+
+	private static PlanClient client(PlanStub stub) {
+		return client(stub, PlanStub.signer(), Clock.systemUTC());
+	}
+
 	@Test
-	void aSignedCallCarriesTheClaimsTheServiceChecks() throws Exception {
+	void aCallCarriesATokenTheUsersKeySignedForThatOneUse() throws Exception {
 		try (PlanStub stub = new PlanStub()) {
 			stub.answer("/v1/link/start", 200,
 				"{\"code\":\"K7QM3D\",\"checkoutUrl\":\"https://x/link/K7QM3D\",\"expiresAt\":\"2027-01-14T09:15:00Z\",\"fingerprint\":\"8F2A-41C9\"}");
 			PlanClient.Signer signer = PlanStub.signer();
-			PlanClient client = new PlanClient(new PlanSettings(true, stub.url(), PlanSettings.DEFAULT_SITE, "Plan"), signer);
-			PlanClient.Started s = client.start();
+			PlanClient.Started s = client(stub, signer, Clock.systemUTC()).start();
 			assertEquals("K7QM3D", s.code());
 			assertEquals("8F2A-41C9", s.fingerprint());
 
 			PlanStub.Request r = stub.requests.get(0);
-			assertTrue(r.authorization().startsWith(PlanClient.SCHEME));
-			String jwt = r.authorization().substring(PlanClient.SCHEME.length());
-			String iss = DID.forKey(signer.keyPair().getAccountKey()).toString();
-			AMap<AString, ACell> claims = JWT.verifyPublic(Strings.create(jwt), DID.keyFromDID(Strings.create(iss)));
-			assertNotNull(claims, "verifies against the key in iss");
-			assertEquals(iss, RT.getIn(claims, "iss").toString());
+			// The claims exactly as the service's SIGN_IN.md lists them, and no other.
+			AMap<AString, ACell> claims = JWT.verifyPublic(Strings.create(r.token()), signer.keyPair().getAccountKey());
+			assertNotNull(claims, "signed with the Home's key");
+			assertEquals(java.util.Set.of("sub", "iss", "aud", "scope", "iat", "exp"),
+				claims.keySet().stream().map(Object::toString).collect(java.util.stream.Collectors.toSet()));
 			assertEquals(signer.userDid(), RT.getIn(claims, "sub").toString());
-			assertEquals("tau-plan", RT.getIn(claims, "aud").toString());
-			assertEquals("POST", RT.getIn(claims, "htm").toString());
-			assertEquals("/v1/link/start", RT.getIn(claims, "htu").toString());
-			assertEquals(PlanClient.sha256(r.body().getBytes(StandardCharsets.UTF_8)), RT.getIn(claims, "bh").toString());
-			long iat = ((convex.core.data.prim.CVMLong) RT.getIn(claims, "iat")).longValue();
-			long exp = ((convex.core.data.prim.CVMLong) RT.getIn(claims, "exp")).longValue();
-			assertTrue(exp - iat <= 300);
-			assertNotNull(RT.getIn(claims, "jti"));
+			assertEquals(signer.userDid(), RT.getIn(claims, "iss").toString());
+			assertEquals(PlanTokens.audience(stub.url()), RT.getIn(claims, "aud").toString());
+			assertEquals("plan/manage", RT.getIn(claims, "scope").toString());
+			assertEquals(300, PlanStub.seconds(claims, "exp") - PlanStub.seconds(claims, "iat"));
+			String header = new String(java.util.Base64.getUrlDecoder().decode(r.token().split("\\.")[0]), StandardCharsets.UTF_8);
+			assertTrue(header.contains("\"" + signer.userDid() + "#z6Mk"), "the key is named: " + header);
 		}
 	}
 
 	@Test
-	void eachSignedCallHasAFreshNonce() {
-		PlanClient.Signer signer = PlanStub.signer();
-		String a = PlanClient.sign(signer, "POST", "/v1/unlink", new byte[0], 1000);
-		String b = PlanClient.sign(signer, "POST", "/v1/unlink", new byte[0], 1000);
-		assertNotEquals(a, b);
+	void theAudienceIsTheServicesOwnName() {
+		assertEquals("did:web:plan.covia.ai", PlanTokens.audience("https://plan.covia.ai"));
+		assertEquals("did:web:plan.covia.ai", PlanTokens.audience("https://Plan.Covia.ai:443/"));
+		assertEquals("did:web:localhost%3A8090", PlanTokens.audience("http://localhost:8090"));
 	}
 
 	@Test
-	void statusUsesThePlanKeyAndNoSignature() throws Exception {
+	void eachCallHasATokenForItsOwnUse() throws Exception {
 		try (PlanStub stub = new PlanStub()) {
 			stub.answer("/v1/plan", 200, PlanStub.status("active", 62));
-			PlanClient client = new PlanClient(new PlanSettings(true, stub.url(), PlanSettings.DEFAULT_SITE, "Plan"),
-				PlanStub.signer());
-			PlanStatus s = client.status("tpk_abc");
+			stub.answer("/v1/models", 200, "{\"models\":[]}");
+			PlanClient client = client(stub);
+			PlanStatus s = client.status();
 			assertEquals(PlanStatus.State.ACTIVE, s.state());
 			assertEquals(62, s.monthPercent());
 			assertEquals(1, s.models().size());
-			assertEquals("Bearer tpk_abc", stub.requests.get(0).authorization());
+			String token = client.acceptedModelToken(Duration.ofHours(3));
+			assertEquals("model/use", RT.getIn(stub.requests.get(1).claims(), "scope").toString());
+			assertEquals(token, stub.requests.get(1).token(), "the token handed back is the one the service accepted");
+			assertEquals(Duration.ofHours(3), client.tokens().span(token, PlanTokens.MODEL_USE).lifetime());
+			assertNull(client.tokens().span(token, PlanTokens.PLAN_MANAGE));
 		}
 	}
 
 	@Test
-	void rotationSendsBothTheSignatureAndTheKey() throws Exception {
+	void aWrongClockIsPutRightFromTheServicesAnswer() throws Exception {
+		for (Duration by : new Duration[] { Duration.ofHours(1), Duration.ofHours(-1), Duration.ofDays(400), Duration.ofDays(-400) }) {
+			try (PlanStub stub = new PlanStub()) {
+				stub.answer("/v1/plan", 200, PlanStub.status("active", 1));
+				stub.answer("/v1/models", 200, "{\"models\":[]}");
+				PlanClient client = client(stub, PlanStub.signer(), off(by));
+				client.acceptedModelToken(Duration.ofDays(1));
+				client.status();
+				assertTrue(stub.count.get() <= 3, "put right once, then remembered: " + by);
+				assertTrue(client.tokens().ahead().plus(by).abs().compareTo(Duration.ofSeconds(5)) < 0);
+			}
+		}
+	}
+
+	@Test
+	void aShorterLimitAtTheServiceIsFollowed() throws Exception {
 		try (PlanStub stub = new PlanStub()) {
-			stub.answer("/v1/key/rotate", 200, "{\"planKey\":\"tpk_new\"}");
-			PlanClient client = new PlanClient(new PlanSettings(true, stub.url(), PlanSettings.DEFAULT_SITE, "Plan"),
-				PlanStub.signer());
-			assertEquals("tpk_new", client.rotate("tpk_old"));
-			PlanStub.Request r = stub.requests.get(0);
-			assertTrue(r.authorization().startsWith(PlanClient.SCHEME));
-			assertEquals("tpk_old", r.planKey());
+			stub.answer("/v1/models", 200, "{\"models\":[]}");
+			stub.maxSeconds = 3600;
+			PlanClient client = client(stub);
+			String token = client.acceptedModelToken(Duration.ofDays(1));
+			assertEquals(Duration.ofHours(1), client.tokens().span(token, PlanTokens.MODEL_USE).lifetime());
+		}
+	}
+
+	@Test
+	void aRefusalAskingForAnotherAudienceOrScopeIsNotFollowed() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.wantsAudience = "did:web:another.example";
+			PlanClient.Failure f = assertThrows(PlanClient.Failure.class, client(stub)::status);
+			assertTrue(f.tokenRefused());
+			assertEquals(1, stub.count.get(), "no token was written for the other service");
+		}
+		PlanTokens tokens = new PlanTokens(new PlanSettings(true, "https://plan.example", PlanSettings.DEFAULT_SITE, "Plan"),
+			PlanStub.signer(), Clock.systemUTC());
+		java.util.Map<String, Object> refusal = java.util.Map.of("newTokenHelps", true, "audience", "did:web:plan.example",
+			"scope", "plan/manage", "maxSeconds", 60L);
+		assertFalse(tokens.learn(refusal, "model/use"), "a model call never gets a token that manages the plan");
+		assertTrue(tokens.learn(refusal, "plan/manage"));
+	}
+
+	@Test
+	void aTokenRefusedTwiceIsNotTriedForEver() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.refuseAll = true;
+			PlanClient.Failure f = assertThrows(PlanClient.Failure.class, client(stub)::status);
+			assertTrue(f.tokenRefused());
+			assertEquals(2, stub.count.get());
+			for (PlanStub.Request r : stub.requests) assertFalse(f.getMessage().contains(r.token()), "no token in a message");
 		}
 	}
 
 	@Test
 	void aRefusalCarriesItsStatusAndCode() throws Exception {
 		try (PlanStub stub = new PlanStub()) {
-			stub.answer("/v1/plan", 401, "{\"error\":{\"code\":\"plan_key_invalid\",\"message\":\"plan_key_invalid: x\"}}");
-			PlanClient client = new PlanClient(new PlanSettings(true, stub.url(), PlanSettings.DEFAULT_SITE, "Plan"),
-				PlanStub.signer());
-			PlanClient.Failure f = assertThrows(PlanClient.Failure.class, () -> client.status("tpk_x"));
-			assertEquals(401, f.status);
-			assertEquals("plan_key_invalid", f.code);
+			stub.answer("/v1/plan", 404, "{\"error\":{\"code\":\"plan_not_found\",\"message\":\"plan_not_found: x\"}}");
+			PlanClient.Failure f = assertThrows(PlanClient.Failure.class, client(stub)::status);
+			assertEquals(404, f.status);
+			assertEquals("plan_not_found", f.code);
 			assertFalse(f.unreachable());
+			assertFalse(f.tokenRefused());
+			assertEquals(1, stub.count.get());
 		}
 	}
 
@@ -99,7 +153,7 @@ class PlanClientTest {
 	void anUnreachableServiceIsSaidSo() {
 		PlanClient client = new PlanClient(new PlanSettings(true, "http://127.0.0.1:1", PlanSettings.DEFAULT_SITE, "Plan"),
 			PlanStub.signer());
-		PlanClient.Failure f = assertThrows(PlanClient.Failure.class, () -> client.status("tpk_x"));
+		PlanClient.Failure f = assertThrows(PlanClient.Failure.class, () -> client.status());
 		assertTrue(f.unreachable());
 	}
 
@@ -144,10 +198,10 @@ class PlanClientTest {
 				// usually takes 20 ms, but now and then arrives 300 ms or more late.
 				java.time.Duration within = root.equals("/stall") ? java.time.Duration.ofMillis(300) : java.time.Duration.ofMinutes(1);
 				PlanClient client = new PlanClient(new PlanSettings(true, url, PlanSettings.DEFAULT_SITE, "Plan"),
-					PlanStub.signer(), within);
+					PlanStub.signer(), within, Clock.systemUTC());
 				Throwable t = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
 					try {
-						client.status("pk_test");
+						client.status();
 						return null;
 					} catch (Throwable e) {
 						return e;

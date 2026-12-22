@@ -418,8 +418,7 @@ public final class ScreenShots {
 		java.util.function.BiFunction<String, Integer, String> status = (st, pct) -> tau.plan.PlanStub.status(st, pct)
 			.replace("\"planName\":\"Plan\"", "\"planName\":\"Tau Plus\"")
 			.replaceAll("\"models\":\\[.*?\\]", java.util.regex.Matcher.quoteReplacement("\"models\":" + models));
-		stub.answer("/v1/link/status", 200, "{\"state\":\"active\",\"planKey\":\"tpk_" + "s".repeat(43)
-			+ "\",\"plan\":" + status.apply("active", 62) + "}");
+		stub.answer("/v1/link/status", 200, "{\"state\":\"active\",\"plan\":" + status.apply("active", 62) + "}");
 		state.checkLink();
 		Thread.sleep(500);
 		String[][] states = {
@@ -470,12 +469,12 @@ public final class ScreenShots {
 				}
 			}
 		}
-		stub.answer("/v1/plan", 401, "{\"error\":{\"code\":\"plan_key_invalid\",\"message\":\"plan_key_invalid: x\"}}");
+		stub.refuseAll(true);
 		state.refresh();
 		for (Dimension size : sizes) {
 			screens.resize(size);
 			screens.settings("PLAN");
-			shoot(window, out, mode, "plan-relink", size);
+			shoot(window, out, mode, "plan-sign-in-refused", size);
 		}
 	}
 
