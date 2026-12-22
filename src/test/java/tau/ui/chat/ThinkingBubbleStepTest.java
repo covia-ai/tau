@@ -165,6 +165,24 @@ class ThinkingBubbleStepTest {
 	}
 
 	@Test
+	void aSilentModelIsSaidSoAndCanBeStopped() throws Exception {
+		Fixture f = new Fixture();
+		on(() -> {
+			long[] silent = { ThinkingBubble.QUIET_AFTER_MS - 1 };
+			f.bubble.followSilence(() -> silent[0]);
+			f.at(1_000);
+			assertFalse(f.bubble.quiet.isVisible());
+			silent[0] = ThinkingBubble.QUIET_AFTER_MS;
+			f.at(2_000);
+			assertTrue(f.bubble.quiet.isVisible());
+			assertTrue(f.bubble.stop.isVisible());
+			silent[0] = 0;
+			f.at(3_000);
+			assertFalse(f.bubble.quiet.isVisible(), "the line goes once something arrives");
+		});
+	}
+
+	@Test
 	void withNoHostThereIsNoStopStep() throws Exception {
 		Fixture f = new Fixture();
 		on(() -> {

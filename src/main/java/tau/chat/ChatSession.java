@@ -120,6 +120,8 @@ public final class ChatSession {
 	/** A skill the agent starts with pinned, from the template it was made from (null: none). */
 	private String pinnedSkill;
 	private ACell createCaps;
+	/** How long an agent created here waits for a silent model, in seconds (null: the venue's own limit). */
+	private Integer silenceSeconds;
 	/** Whether the next {@link #ensureAgent} that creates the agent marks it as made from the private template. */
 	private boolean createPrivate;
 	private volatile String sessionId;
@@ -195,6 +197,16 @@ public final class ChatSession {
 	 */
 	public synchronized ChatSession withCaps(ACell caps) {
 		this.createCaps = caps;
+		return this;
+	}
+
+	/**
+	 * How long an agent the next {@link #ensureAgent} creates waits for a model
+	 * that sends nothing ({@link AgentSetup#waiting}). An existing agent keeps
+	 * its own: Settings changes those as the owner chooses.
+	 */
+	public synchronized ChatSession waitingForModel(Integer seconds) {
+		this.silenceSeconds = seconds;
 		return this;
 	}
 
@@ -277,6 +289,7 @@ public final class ChatSession {
 		AMap<AString, ACell> agentConfig = AgentSetup.config(config.operation(), config.llmOperation(),
 			prompt, userName, agentName, pinnedSkill, configuredLoads(info));
 		if (createCaps != null) agentConfig = agentConfig.assoc(Fields.CAPS, createCaps);
+		if (status == null) agentConfig = AgentSetup.waiting(agentConfig, silenceSeconds);
 		if (createPrivate && status == null) agentConfig = tau.model.PrivateAgent.marker(agentConfig);
 		AMap<AString, ACell> input = Maps.of(Fields.AGENT_ID, config.agentId(), Fields.CONFIG, agentConfig);
 		if (status != null) {

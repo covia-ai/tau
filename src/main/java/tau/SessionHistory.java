@@ -78,10 +78,21 @@ public final class SessionHistory {
 	 * not the venue's word, so the chat says where it says it came from.
 	 * {@code request}: it arrived as an agent request — a scheduled run, or a
 	 * task another principal sent — rather than as words typed to the agent.
+	 * {@code interrupted}: a reply that broke off, so {@code text} is only the
+	 * part that had arrived.
 	 * An assistant message with empty text is a turn it ended without a reply.
 	 */
-	public record Message(String role, String text, String origin, boolean waiting, boolean request, boolean claimed)
-		implements Item {
+	public record Message(String role, String text, String origin, boolean waiting, boolean request, boolean claimed,
+			boolean interrupted) implements Item {
+		public Message(String role, String text, String origin, boolean waiting, boolean request, boolean claimed) {
+			this(role, text, origin, waiting, request, claimed, false);
+		}
+
+		/** The part of a reply that arrived before it broke off. */
+		public static Message interrupted(String text) {
+			return new Message(ROLE_ASSISTANT, text, null, false, false, false, true);
+		}
+
 		public Message(String role, String text, String origin, boolean waiting, boolean request) {
 			this(role, text, origin, waiting, request, false);
 		}
@@ -449,7 +460,9 @@ public final class SessionHistory {
 					? (m.origin() == null ? "You" : m.claimed() ? "Says it came from " + m.origin() : m.origin())
 					: APP_NAME;
 				String text = m.text().isBlank() ? "(no reply)" : m.text();
-				sb.append(who).append(": ").append(text).append("\n\n");
+				sb.append(who).append(": ").append(text);
+				if (m.interrupted()) sb.append("\n(interrupted)");
+				sb.append("\n\n");
 			} else if (it instanceof Summary s) {
 				sb.append("Earlier conversation summarised: ").append(s.text()).append("\n\n");
 			}
@@ -705,7 +718,8 @@ public final class SessionHistory {
 					} else {
 						flush(items, pending);
 						// Nothing said: the assistant ended its turn without a reply, which shows as such.
-						items.add(new Message(ROLE_ASSISTANT, notBlank(content) ? content : ""));
+						items.add((notBlank(content) && CVMBool.TRUE.equals(RT.getIn(turn, Fields.INTERRUPTED)))
+							? Message.interrupted(content) : new Message(ROLE_ASSISTANT, notBlank(content) ? content : ""));
 					}
 				}
 				case ROLE_TOOL -> {

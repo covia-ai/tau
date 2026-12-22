@@ -31,6 +31,7 @@ import covia.exception.InvalidInputException;
 import covia.grid.Asset;
 import covia.venue.Engine;
 import covia.venue.RequestContext;
+import tau.chat.AgentSetup;
 import tau.chat.ChatSession;
 import tau.model.Providers;
 
@@ -191,7 +192,8 @@ final class Envoys {
 			tau.saveEnvoy(owner, id, record(remote, purpose, ctx.getAuthorityDID(), System.currentTimeMillis()));
 			try {
 				run("v/ops/agent/create", Maps.of(Fields.AGENT_ID, id,
-					Fields.CONFIG, config(name, remote, purpose, id, reach, envoyCaps, callerModel(ctx))), as);
+					Fields.CONFIG, AgentSetup.waiting(
+						config(name, remote, purpose, id, reach, envoyCaps, callerModel(ctx)), tau.modelSilenceSeconds())), as);
 			} catch (RuntimeException e) {
 				tau.deleteEnvoy(owner, id);
 				throw e;

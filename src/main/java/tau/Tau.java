@@ -3005,7 +3005,8 @@ public final class Tau {
 				log.warn("Could not prepare personal storage for {}", did, e);
 			}
 		}
-		ChatSession session = new ChatSession(userClient, chatConfig, id.name(), configureExisting);
+		ChatSession session = new ChatSession(userClient, chatConfig, id.name(), configureExisting)
+			.waitingForModel(chosenModelSilence());
 
 		// The agent is not created or reconfigured here: ChatSession.ensureAgent
 		// runs on the first send, so binding submits no agent jobs — and Home
@@ -3198,7 +3199,7 @@ public final class Tau {
 			}
 			try {
 				new ChatSession(v.clientAs(did), chosen, id.name(), true).named(name).pinning(skill).withCaps(caps)
-					.asPrivate(privateAgent).ensureAgent();
+					.waitingForModel(chosenModelSilence()).asPrivate(privateAgent).ensureAgent();
 			} catch (Exception e) {
 				log.warn("Could not create agent {}: {}", aid, e.toString());
 				SwingUtilities.invokeLater(() -> window.showSystemMessage(
@@ -4042,6 +4043,50 @@ public final class Tau {
 	public void setSendAfterPauseSeconds(int seconds) {
 		TauAdapter app = appState();
 		if (app != null) app.saveSendAfterPauseSeconds(seconds);
+	}
+
+	/** The wait for a silent model the owner chose, in seconds, or null while the venue's own limit stands. */
+	private Integer chosenModelSilence() {
+		TauAdapter app = appState();
+		return (app != null) ? app.modelSilenceSeconds() : null;
+	}
+
+	/** How long the owner's agents wait for a model that sends nothing before the reply fails, in seconds. */
+	public int modelSilenceSeconds() {
+		Integer seconds = chosenModelSilence();
+		return (seconds != null) ? seconds
+			: (int) (covia.adapter.agent.AbstractLLMAdapter.DEFAULT_LLM_TIMEOUT_MS / 1000);
+	}
+
+	/** Keeps the choice for agents made from now on, and gives it to each agent the owner has. */
+	public void setModelSilenceSeconds(int seconds) {
+		TauAdapter app = appState();
+		EmbeddedVenue v = venue;
+		String did = userDID;
+		if (app == null || v == null) return;
+		app.saveModelSilenceSeconds(seconds);
+		if (did == null) return;
+		Thread.ofVirtual().name("tau-model-silence").start(() -> {
+			List<String> missed = applyModelSilence(v, did, seconds);
+			if (missed.isEmpty()) return;
+			SwingUtilities.invokeLater(() -> window.showSystemMessage(
+				"Saved, but these agents kept their old limit: " + String.join(", ", missed) + "."));
+		});
+	}
+
+	/** Gives every agent of {@code did}'s the wait for a silent model; the ids of those that could not take it. */
+	static List<String> applyModelSilence(EmbeddedVenue v, String did, int seconds) {
+		List<String> missed = new ArrayList<>();
+		for (String id : EmbeddedVenue.agents(v.engine(), did)) {
+			try {
+				invokeOp(v.clientAs(did), "v/ops/agent/update", Maps.of("agentId", id,
+					"config", tau.chat.AgentSetup.waiting(Maps.empty(), seconds)));
+			} catch (Exception e) {
+				log.warn("Could not change how long agent {} waits for its model: {}", id, e.toString());
+				missed.add(id);
+			}
+		}
+		return missed;
 	}
 
 	/**

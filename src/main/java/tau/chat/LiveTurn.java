@@ -12,6 +12,7 @@ import convex.core.data.AString;
 import convex.core.data.AVector;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
+import covia.api.Fields;
 import covia.venue.AgentEvents;
 
 /**
@@ -26,6 +27,11 @@ import covia.venue.AgentEvents;
  * results rendered the same way — so the chip built live can stand as the
  * transcript's chip without being rebuilt.
  *
+ * <p>The reply itself shows as the model writes it ({@link #reply()}), each
+ * event replacing the text so far. When the model call then fails, the text
+ * that had arrived is an {@linkplain #interrupted() interrupted} reply, which
+ * the venue also keeps in the conversation.
+ *
  * <p>Only what the venue sends is shown; the status is never manufactured from
  * elapsed time. A model call is "Thinking…", a tool call is its display name
  * — followed, while it runs, by the latest step its operation reports, such
@@ -37,6 +43,8 @@ public final class LiveTurn {
 	public static final String PREPARING = "Preparing…";
 	public static final String WORKING = "Working…";
 	public static final String THINKING = "Thinking…";
+	/** The reply's own words are arriving. */
+	public static final String WRITING = "Writing…";
 	/** The status is one line; longer narration is cut at a word. */
 	static final int STATUS_CHARS = 90;
 	/**
@@ -73,6 +81,14 @@ public final class LiveTurn {
 	private int delegations;
 	/** Tool call id → when it started, on {@link #clock}, until its result arrives. */
 	private final Map<String, Long> startedAt = new HashMap<>();
+	/** The text of the reply being written, or null while there is none to show. */
+	private String reply;
+	/** Whether the model call writing {@link #reply} failed part way. */
+	private boolean interrupted;
+	/** Whether a model call is being answered. */
+	private boolean asking;
+	/** When the model last sent anything, or was asked, on {@link #clock}. */
+	private long heardAt;
 	/** Nanoseconds, monotonic: {@link System#nanoTime()} outside tests. */
 	private final java.util.function.LongSupplier clock;
 
@@ -113,6 +129,25 @@ public final class LiveTurn {
 		if (oldest == null) return null;
 		return new Running(oldest, labels.get(oldest), tools.get(oldest), (clock.getAsLong() - since) / 1_000_000,
 			jobs.get(oldest));
+	}
+
+	/** The reply's text so far, as Markdown, or null while the model has written none. */
+	public String reply() {
+		return reply;
+	}
+
+	/** Whether the reply broke off: {@link #reply()} is then all that arrived. */
+	public boolean interrupted() {
+		return interrupted;
+	}
+
+	/**
+	 * How long the model being asked has sent nothing at all, in milliseconds;
+	 * 0 while no model call is running. Thinking the provider doesn't show
+	 * counts as something sent.
+	 */
+	public long silentMillis() {
+		return asking ? (clock.getAsLong() - heardAt) / 1_000_000 : 0;
 	}
 
 	/**
@@ -171,9 +206,13 @@ public final class LiveTurn {
 		AString type = event.type();
 		if (AgentEvents.INFERENCE_START.equals(type)) {
 			phase = Phase.THINKING;
-			return setStatus(THINKING);
+			asking = true;
+			heardAt = clock.getAsLong();
+			boolean cleared = setReply(null, false);
+			return setStatus(THINKING) || cleared;
 		}
-		if (AgentEvents.INFERENCE_END.equals(type)) return narrated(event.data());
+		if (AgentEvents.INFERENCE_PROGRESS.equals(type)) return progressed(event.data());
+		if (AgentEvents.INFERENCE_END.equals(type)) return answered(event.data());
 		if (AgentEvents.TOOL_START.equals(type)) return toolStarted(event.data(), toolLabel);
 		if (AgentEvents.TOOL_PROGRESS.equals(type)) return toolProgressed(event.data());
 		if (AgentEvents.TOOL_RESULT.equals(type)) return toolFinished(event.data());
@@ -181,9 +220,46 @@ public final class LiveTurn {
 	}
 
 	/**
+	 * The model has sent something. Text of a goal's own frame, which carries a
+	 * depth, is work on the way and not the reply, so only its arrival counts.
+	 */
+	private boolean progressed(AMap<AString, ACell> data) {
+		heardAt = clock.getAsLong();
+		String content = str(RT.getIn(data, Fields.CONTENT));
+		if (inner(data) || content == null || content.isBlank()) return false;
+		boolean written = setReply(content, false);
+		return setStatus(WRITING) || written;
+	}
+
+	/** The model call ended: with narration and tool calls, with the reply, or broken off. */
+	private boolean answered(AMap<AString, ACell> data) {
+		asking = false;
+		if (narrated(data)) {
+			setReply(null, false);
+			return true;
+		}
+		if (inner(data)) return false;
+		boolean tools = RT.getIn(data, "toolCalls") instanceof AVector<?> calls && !calls.isEmpty();
+		String content = tools ? null : str(RT.getIn(data, Fields.CONTENT));
+		if (content != null && content.isBlank()) content = null;
+		return setReply(content, content != null && RT.getIn(data, Fields.ERROR) != null);
+	}
+
+	private static boolean inner(AMap<AString, ACell> data) {
+		return RT.getIn(data, Fields.DEPTH) != null;
+	}
+
+	private boolean setReply(String text, boolean broken) {
+		if (interrupted == broken && java.util.Objects.equals(text, reply)) return false;
+		reply = text;
+		interrupted = broken;
+		return true;
+	}
+
+	/**
 	 * A reply that asks for tools and says something on the way is narration:
 	 * a step of its own and the best status there is. A reply with no tool
-	 * calls is the answer, which arrives through the chat job, not here.
+	 * calls is the answer.
 	 */
 	private boolean narrated(AMap<AString, ACell> data) {
 		if (!(RT.getIn(data, "toolCalls") instanceof AVector<?> calls) || calls.isEmpty()) return false;

@@ -298,8 +298,8 @@ open), `tray.keepOpen`, `startup.takeOver`, `startup.unlock` and
 `startup.atSignIn` (*Settings → General → System tray* and *Startup*;
 [LAUNCH.md](LAUNCH.md#startup)), and `plan.linked`, `plan.status`,
 `plan.tokenHours` and `plan.clockAhead` ([PLAN.md](PLAN.md#signing-in)). Other choices made in Settings, such as *Send to the tray
-when minimised*, *Read replies aloud*, *Send when I pause* and the kept logins
-for local tools, are kept in the venue store instead
+when minimised*, *Read replies aloud*, *Send when I pause*, *Give up on a silent
+model* and the kept logins for local tools, are kept in the venue store instead
 ([APP_STATE.md](APP_STATE.md)); an older install's copies of them in
 `prefs.properties` are moved there at launch.
 
@@ -389,14 +389,25 @@ Startup can submit separate work for the gods ([LAUNCH.md](LAUNCH.md#the-startup
 | `systemPrompt` | The assistant's identity, role and tone; absent, the default persona under the name the app shows for the assistant, not its `agentId`. Dynamic owner/model context comes from Tau's read-only context operation; task detail belongs in on-demand skills. |
 
 A reply has no time limit. A turn takes as long as its model and tool calls
-take: the venue bounds each model call, and Tau lets each tool call run
-for up to an hour, so delegated work such as a Claude Code turn comes back with
-its result. After eight seconds the reply's progress bubble shows how long
+take: a model call may last as long as the model keeps sending something, and
+Tau lets each tool call run for up to an hour, so delegated work such as a
+Claude Code turn comes back with its result. After eight seconds the reply's progress bubble shows how long
 the reply has taken, and after twenty a stop control, which asks what to stop.
 *Stop waiting* cancels the chat job: you can carry on at once, the assistant's
 work runs on, and anything it finishes appears in the conversation. *Stop the
 assistant* also ends what the agent is doing now, in every conversation, and
 frees it for your next message.
+
+The reply appears in the chat as the model writes it. While a model sends
+nothing at all for thirty seconds or more, the bubble says for how long and
+offers the stop control. A model that stays silent for five minutes fails the
+reply; *Settings → General → Give up on a silent model* changes that, for every
+agent you have and those you make in Tau afterwards. It sets each agent's
+`llmTimeoutMs`, and anything the model sends, thinking included, starts the
+count again. Nothing is sent again by itself: after a failure, sending another
+message is your choice. A reply that breaks off part way stays in the chat
+with what had arrived, marked *Interrupted*, and the assistant knows it was cut
+short.
 
 Once a tool call has run for ten seconds, the bubble gives it a row of its own
 under a hairline: the step's name, or *This step* when the line above already
