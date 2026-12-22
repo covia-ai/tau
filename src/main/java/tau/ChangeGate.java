@@ -492,6 +492,8 @@ final class ChangeGate {
 		// The workspace's own operations and memory's: never a file root, a drive or the vault.
 		if (!op.startsWith("v/ops/covia/") && !op.equals("v/ops/memory") && !op.startsWith("v/ops/memory-")) return false;
 		if (RT.getIn(input, "root") != null || RT.getIn(input, "drive") != null) return false;
+		// Memory called without a path is the shared memory, Covia's default for its every command.
+		if (op.equals("v/ops/memory") && RT.getIn(input, "path") == null) return true;
 		return ownNotesOrMemory(str(place(op, input)));
 	}
 

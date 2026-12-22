@@ -117,6 +117,29 @@ class ChangeGateOwnNotesTest {
 	}
 
 	@Test
+	void memoryWithoutAPathIsTheSharedMemory() {
+		for (String command : new String[] { "recall", "remember", "update", "forget" }) {
+			assertEquals(ChangeGate.Change.NEW, change("v/ops/memory", Maps.of("command", command, "text", "x", "n", 1L)),
+				command + " goes to w/memory when no path is given");
+		}
+		assertEquals(ChangeGate.Change.NEW, change("v/ops/memory", Maps.of("command", "remember", "text", "x", "to", "w/plans")),
+			"a field memory ignores never stands in for its path");
+	}
+
+	@Test
+	void onlyMemoryHasADefaultPath() {
+		assertFalse(ChangeGate.ownNotesOrMemory("v/ops/covia/write", Maps.of("value", "x")), "a workspace write has no default");
+		assertFalse(ChangeGate.ownNotesOrMemory("v/ops/covia/delete", Maps.empty()));
+		assertFalse(ChangeGate.ownNotesOrMemory("v/ops/memory-other", Maps.empty()), "nor has another operation named like memory");
+		assertEquals(ChangeGate.Change.UNKNOWN, change("v/ops/memory", Maps.of("command", "remember", "text", "x", "root", "home")));
+		assertEquals(ChangeGate.Change.UNKNOWN, change("v/ops/memory", Maps.of("command", "remember", "text", "x", "drive", "docs")));
+		for (String path : new String[] { "", ".", "..", "w", "w/plans", "w/memory/../plans", "w/memory/./x", "w/memoryx" }) {
+			assertEquals(ChangeGate.Change.UNKNOWN, change("v/ops/memory", Maps.of("command", "remember", "text", "x", "path", path)),
+				"memory at '" + path + "' asks");
+		}
+	}
+
+	@Test
 	void aNewKeyThatWouldConnectAPlatformAsks() {
 		// Stored by an agent under a fixed-host platform's name, the key is bound at the next
 		// launch: secret/use and outbound/http to that host, with whatever value the agent chose.
