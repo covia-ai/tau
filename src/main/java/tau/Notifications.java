@@ -64,6 +64,24 @@ public final class Notifications {
 		}
 	}
 
+	/** Who a notice is from, by the principal the venue recorded and never by what it says. */
+	public enum Sender {
+		/** Tau itself, about something it did or found. */
+		TAU,
+		/** One of the gods, in its own words. */
+		GOD,
+		/** An agent of the account whose inbox it is in. */
+		AGENT,
+		/**
+		 * That account itself, though not in Tau's window, which sends none:
+		 * through an access token, a login or a schedule. The venue doesn't
+		 * record which.
+		 */
+		OWNER,
+		/** Anything else the owner follows. */
+		OTHER
+	}
+
 	/** In a notice's data: the place in Tau it is about, as an address (docs/NAVIGATION.md). */
 	public static final AString PLACE = Strings.intern("place");
 	/** In a notice's data: the words on the button that opens {@link #PLACE}. */
@@ -84,13 +102,18 @@ public final class Notifications {
 	private static final int PAGE = 100;
 
 	/**
-	 * One notice in an inbox. {@code agent} is the id of the agent whose words
-	 * it holds, or null for Tau's own; {@code place}, {@code action} and
-	 * {@code connection} are Tau's alone, since an agent's say-so opens
-	 * nothing. {@code owner} is the DID whose inbox holds it.
+	 * One notice in an inbox. {@code from} is the DID of whoever's words it
+	 * holds, and {@code sender} what that is; {@code place}, {@code action} and
+	 * {@code connection} are Tau's alone, since nobody else's say-so opens
+	 * anything. {@code owner} is the DID whose inbox holds it.
 	 */
-	public record Notice(String id, String owner, String agent, Kind kind, String title, String text, String reason,
+	public record Notice(String id, String owner, Sender sender, String from, Kind kind, String title, String text, String reason,
 			String place, String action, String connection, long created, boolean read) {
+
+		/** The id of the agent or god it is from, or null for anything else. */
+		public String agent() {
+			return (sender == Sender.AGENT || sender == Sender.GOD) ? Principals.agentIdOf(Strings.create(from)).toString() : null;
+		}
 
 		/** Still to be dealt with: a security notice until it is marked as seen, any other until it is read. */
 		public boolean unread() {
@@ -151,7 +174,7 @@ public final class Notifications {
 				for (ACell item : adapter.outstanding(Strings.create(did))) {
 					String source = str(RT.getIn(item, Fields.SOURCE, Fields.PRINCIPAL));
 					if (!hitl.equals(source)) {
-						notices.add(notice(item, did, source, tau.equals(source)));
+						notices.add(notice(engine, item, did, source, tau.equals(source)));
 					} else if (!isRead(item)) {
 						requests.add(new Told(str(RT.getIn(item, Fields.ID)), did));
 						if (HITLAdapter.NOTIFY_EXPIRED.equals(RT.getIn(item, Fields.TYPE))) {
@@ -190,18 +213,26 @@ public final class Notifications {
 		}
 	}
 
-	private static Notice notice(ACell item, String owner, String source, boolean ours) {
-		AString from = Strings.create(source);
+	private static Notice notice(Engine engine, ACell item, String owner, String source, boolean ours) {
 		ACell data = RT.getIn(item, Fields.DATA);
 		Kind kind = ours ? Kind.of(str(RT.getIn(item, Fields.TYPE))) : Kind.NEWS;
-		// Tau names an agent on its own notice only when that agent wrote it (Thor's warnings).
-		if (ours) from = RT.ensureString(RT.getIn(item, NotificationAdapter.ACTOR));
+		// Tau's own notice names someone else only when it holds their words, as Thor's warnings do.
+		String by = ours ? str(RT.getIn(item, NotificationAdapter.ACTOR)) : source;
 		return new Notice(str(RT.getIn(item, Fields.ID)), owner,
-			(from != null && Principals.isAgentDID(from)) ? Principals.agentIdOf(from).toString() : null, kind,
+			(by == null) ? Sender.TAU : sender(engine, by, owner), (by == null) ? source : by, kind,
 			str(RT.getIn(item, Fields.NAME)), str(RT.getIn(item, Fields.DESCRIPTION)),
 			ours ? str(RT.getIn(data, REASON)) : null, ours ? str(RT.getIn(data, PLACE)) : null,
 			ours ? str(RT.getIn(data, ACTION)) : null, ours ? str(RT.getIn(data, CONNECTION)) : null,
 			RT.getIn(item, Fields.CREATED) instanceof CVMLong at ? at.longValue() : 0, isRead(item));
+	}
+
+	/** What {@code from}, which is not Tau, is to the account {@code owner}. */
+	private static Sender sender(Engine engine, String from, String owner) {
+		AString did = Strings.create(from);
+		if (!Principals.isAgentDID(did)) return from.equals(owner) ? Sender.OWNER : Sender.OTHER;
+		String whose = Principals.userOf(did).toString();
+		if (whose.equals(engine.getDIDString().toString()) && Gods.byId(Principals.agentIdOf(did).toString()) != null) return Sender.GOD;
+		return whose.equals(owner) ? Sender.AGENT : Sender.OTHER;
 	}
 
 	private static boolean isRead(ACell item) {

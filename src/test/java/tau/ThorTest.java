@@ -125,6 +125,7 @@ class ThorTest {
 			.filter(n -> n.title().equals(RT.getIn(warning, "title").toString())).toList();
 		assertEquals(1, notices.size());
 		assertEquals(Notifications.Kind.SECURITY, notices.get(0).kind());
+		assertEquals(Notifications.Sender.GOD, notices.get(0).sender());
 		assertEquals(Thor.AGENT_ID, notices.get(0).agent());
 		assertEquals("Nothing was sent.", notices.get(0).text());
 	}

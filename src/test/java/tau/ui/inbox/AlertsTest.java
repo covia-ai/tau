@@ -2,6 +2,7 @@ package tau.ui.inbox;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import tau.Inbox;
 import tau.Notifications.Kind;
 import tau.Notifications.Notice;
+import tau.Notifications.Sender;
 import tau.Notifications.Snapshot;
 import tau.Notifications.Told;
 import tau.ui.inbox.Alerts.Alert;
@@ -58,7 +60,7 @@ class AlertsTest {
 	}
 
 	private Notice notice(String id, String agent, Kind kind) {
-		return new Notice(id, OWNER, agent, kind, "Secret title " + id, null, null, null, null, null, now, false);
+		return new Notice(id, OWNER, agent == null ? Sender.TAU : Sender.AGENT, agent == null ? "tau" : OWNER + ":g:" + agent, kind, "Secret title " + id, null, null, null, null, null, now, false);
 	}
 
 	@Test
@@ -111,6 +113,24 @@ class AlertsTest {
 			assertFalse(said.contains("Secret") || said.contains("scout") || said.contains("other"), said);
 			assertNull(a.item());
 		}
+	}
+
+	/** Whoever else sent it, and whatever they are called, neither the alert nor the card says it is from Tau alone. */
+	@Test
+	void onlyTausOwnNoticeGoesByTausName() {
+		String app = tau.Tau.APP_NAME;
+		alerts.notice(notice("tau", null, Kind.NEWS));
+		String alert = shown.get(0).title(), card = NoticeCard.from(notice("tau", null, Kind.NEWS));
+		for (Notice n : List.of(notice("agent", app, Kind.NEWS), from(Sender.OWNER, OWNER), from(Sender.OTHER, "did:web:elsewhere"))) {
+			shown.clear();
+			alerts.notice(n);
+			assertNotEquals(alert, shown.get(0).title());
+			assertNotEquals(card, NoticeCard.from(n));
+		}
+	}
+
+	private Notice from(Sender sender, String from) {
+		return new Notice(from, OWNER, sender, from, Kind.NEWS, "Title", null, null, null, null, null, now, false);
 	}
 
 	@Test

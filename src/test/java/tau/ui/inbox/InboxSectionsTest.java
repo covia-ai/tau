@@ -53,7 +53,7 @@ class InboxSectionsTest {
 	});
 
 	private static Notice notice(String id, Kind kind, long at, boolean read) {
-		return new Notice(id, OWNER, null, kind, id, "Text", null, "home", null, null, at, read);
+		return new Notice(id, OWNER, tau.Notifications.Sender.TAU, "tau", kind, id, "Text", null, "home", null, null, at, read);
 	}
 
 	private static Inbox.Request request(String id, String status, long at) {

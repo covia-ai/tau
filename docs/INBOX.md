@@ -48,8 +48,14 @@ ends:
 A security notice comes from the operation that acted, so it never rests on an
 agent remembering to send one. An agent's reason is quoted apart from what Tau
 says was done. Thor alone may leave one in his own words, with
-`v/ops/tau/warn-owner`; every other agent's notice is ordinary news under its
-own name, and only Tau's own notices lead anywhere when pressed.
+`v/ops/tau/warn-owner`; every other agent's notice is ordinary news, and only
+Tau's own notices lead anywhere when pressed.
+
+A notice says who it is from as the venue recorded it, on its card and in its
+alert, and only Tau's own go by Tau's name. An agent is always called *your
+agent*, since it may have any name. One sent with the owner's own authority,
+through an access token, a login or a schedule, reads *Sent as you, not by Tau*:
+the venue doesn't record which of those it was.
 
 News of the same matter takes the last one's place: one notice a site for each
 agent, one a connection, and one for the plan. Covia limits how many unread

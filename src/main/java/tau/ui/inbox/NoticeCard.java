@@ -67,7 +67,7 @@ final class NoticeCard extends Card {
 		if (fresh) Styles.classes(title, Styles.STRONG);
 		JPanel text = Panels.column();
 		text.add(title);
-		text.add(Labels.small("From " + from(notice) + "  ·  " + RequestForm.when(notice.created())));
+		text.add(Labels.small(from(notice) + "  ·  " + RequestForm.when(notice.created())));
 
 		boolean pinned = pinned();
 		seen = pinned ? Buttons.secondary("Seen") : null;
@@ -117,10 +117,18 @@ final class NoticeCard extends Card {
 		add(disclosure);
 	}
 
-	/** Who sent it, as the venue recorded it: an agent by its name, or Tau. */
+	/**
+	 * Who sent it, as the venue recorded it. An agent is always called one, as
+	 * it may have any name, Tau's included, and only Tau's own say they are.
+	 */
 	static String from(Notice notice) {
-		return (notice.agent() == null) ? tau.Tau.APP_NAME
-			: Orbit.nameOf(notice.owner() + "/g/" + notice.agent(), notice.agent());
+		return switch (notice.sender()) {
+			case TAU -> "From " + tau.Tau.APP_NAME;
+			case GOD -> "From " + notice.agent();
+			case AGENT -> "From your agent " + Orbit.nameOf(notice.owner() + "/g/" + notice.agent(), notice.agent());
+			case OWNER -> "Sent as you, not by " + tau.Tau.APP_NAME;
+			case OTHER -> "From " + notice.from();
+		};
 	}
 
 	/** A security notice stays at the top until the owner has acknowledged it. */

@@ -97,13 +97,22 @@ public final class Alerts implements InboxBinding.Arrivals {
 	@Override
 	public void notice(Notifications.Notice notice) {
 		if (notice.kind() == Kind.QUIET) return;
-		String agent = notice.agent();
-		boolean hidden = agent != null && delivery.isPrivate(agent);
-		Alert alert = new Alert(notice.kind() == Kind.SECURITY ? "Security notice"
-			: agent != null ? delivery.name(agent) + " has news for you" : tau.Tau.APP_NAME, hidden ? "" : notice.title(),
+		boolean hidden = notice.sender() == Notifications.Sender.AGENT && delivery.isPrivate(notice.agent());
+		Alert alert = new Alert(notice.kind() == Kind.SECURITY ? "Security notice" : from(notice), hidden ? "" : notice.title(),
 			InboxBinding.key(notice), notice.kind());
 		if (notice.kind() == Kind.SECURITY) show(alert); // never held back
-		else tell(notice.owner() + "/" + agent, alert);
+		else tell(notice.owner() + "/" + notice.from(), alert);
+	}
+
+	/** Who has news, told apart as on the notice's card: only Tau's own notice goes by Tau's name alone. */
+	private String from(Notifications.Notice notice) {
+		return switch (notice.sender()) {
+			case TAU -> tau.Tau.APP_NAME;
+			case GOD -> notice.agent() + " has news for you";
+			case AGENT -> "Your agent " + delivery.name(notice.agent()) + " has news for you";
+			case OWNER -> "News sent as you, not by " + tau.Tau.APP_NAME;
+			case OTHER -> "News from something you follow";
+		};
 	}
 
 	/** The first from a source at once; more within the minute are held and told together. */
@@ -176,10 +185,8 @@ public final class Alerts implements InboxBinding.Arrivals {
 		return parts.isEmpty() ? null : String.join(", ", parts);
 	}
 
-	/** Who asks, as the request's card names them. */
+	/** Who asks: an agent by name. The card names any other caller, by a DID that says little in an alert. */
 	private String who(Inbox.Request request) {
-		if (request.agent() != null) return delivery.name(request.agent());
-		tau.ui.orbit.Orbit.Node asker = tau.ui.orbit.Orbit.asker(request, request.owner());
-		return (asker != null) ? asker.name() : tau.Tau.APP_NAME;
+		return (request.agent() != null) ? delivery.name(request.agent()) : "A request";
 	}
 }

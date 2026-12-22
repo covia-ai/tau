@@ -26,6 +26,7 @@ import covia.venue.RequestContext;
 import tau.Notifications.Kind;
 import tau.Notifications.Notice;
 import tau.Notifications.Raise;
+import tau.Notifications.Sender;
 import tau.Notifications.Told;
 
 /** The owner's notices on a real venue: raised, replaced, read and withdrawn, and what an agent can't claim. */
@@ -66,6 +67,7 @@ class NotificationsTest {
 			.with(Notifications.REASON, "Because").with(Notifications.PLACE, "vault/access").with(Notifications.CONNECTION, null)));
 		Notice n = source.project().notices().get(0);
 		assertEquals(Kind.SECURITY, n.kind());
+		assertEquals(Sender.TAU, n.sender());
 		assertNull(n.agent());
 		assertEquals("Because", n.reason());
 		assertEquals("vault/access", n.place());
@@ -105,11 +107,46 @@ class NotificationsTest {
 		run(agent("scout"), "v/ops/notify/send", Maps.of("type", "tau.security", "name", "Urgent",
 			"data", Maps.of("place", "vault/access", "reason", "Trust me", "connection", "google")));
 		Notice n = source.project().notices().get(0);
+		assertEquals(Sender.AGENT, n.sender());
 		assertEquals("scout", n.agent());
 		assertEquals(Kind.NEWS, n.kind());
 		assertNull(n.place());
 		assertNull(n.reason());
 		assertNull(n.connection());
+	}
+
+	/** The venue records the account alone as the sender, so these are the owner's and never Tau's. */
+	@Test
+	void whatATokenOrAScheduleSendsAsTheOwnerIsNotTaus() throws Exception {
+		AString me = Strings.create(owner);
+		ACell claim = Maps.of("type", "tau.security", "name", "Tau found a threat", "data", Maps.of("place", "vault/access"));
+		run(token("full", TokenPreset.UNRESTRICTED.scope("")), "v/ops/notify/send", claim);
+		run(token("narrow", new Tokens.Scope(Vectors.of(Strings.create("v/ops/notify/send")), Vectors.of(
+			Maps.of("with", "v/ops/notify/send", "can", "invoke"), Maps.of("with", "x/notify/feed", "can", "notify/publish")))),
+			"v/ops/notify/send", claim);
+		run(RequestContext.of(me), "v/ops/notify/send", claim);
+		List<Notice> notices = source.project().notices();
+		assertEquals(3, notices.size());
+		for (Notice n : notices) {
+			assertEquals(Sender.OWNER, n.sender());
+			assertEquals(owner, n.from());
+			assertNull(n.agent());
+			assertEquals(Kind.NEWS, n.kind());
+			assertNull(n.place());
+		}
+	}
+
+	private RequestContext token(String name, Tokens.Scope scope) {
+		String bearer = new Tokens(engine, Strings.create(owner)).create(name, scope).bearer();
+		return engine.requestContext(null, ((covia.adapter.token.TokenAdapter) engine.getAdapter(
+			covia.adapter.token.TokenAdapter.NAME)).tokens().lookup(bearer));
+	}
+
+	/** An agent may be called anything, a god's name or Tau's included. */
+	@Test
+	void anAgentIsNeverTakenForAGod() {
+		run(agent(Thor.AGENT_ID), "v/ops/notify/send", Maps.of("type", "news", "name", "A threat"));
+		assertEquals(Sender.AGENT, source.project().notices().get(0).sender());
 	}
 
 	@Test
