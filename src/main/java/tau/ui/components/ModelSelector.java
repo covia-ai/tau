@@ -107,7 +107,7 @@ public final class ModelSelector extends JPanel {
 	}
 
 	/**
-	 * Select an operation path such as {@code v/models/anthropic/claude-sonnet-5-5}.
+	 * Select an operation path such as {@code v/models/anthropic/claude-sonnet-5-6}.
 	 * A model the list does not offer is added to it, so the field shows the
 	 * choice in force rather than another one.
 	 */

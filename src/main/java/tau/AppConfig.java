@@ -62,7 +62,7 @@ public final class AppConfig {
 	/** Plain persona chat transition — the recommended choice for a chat agent. */
 	public static final String DEFAULT_OPERATION = "v/ops/llmagent/chat";
 	/** The venue's own default model operation (see AbstractLLMAdapter). */
-	public static final String DEFAULT_LLM_OPERATION = "v/models/anthropic/claude-sonnet-5-5";
+	public static final String DEFAULT_LLM_OPERATION = "v/models/anthropic/claude-sonnet-5-6";
 	/** The echo bot, {@link tau.model.Providers#ECHO_OPERATION}. */
 	public static final String ECHO_LLM_OPERATION = tau.model.Providers.ECHO_OPERATION;
 	public static final String DEFAULT_SYSTEM_PROMPT = defaultSystemPrompt(DEFAULT_AGENT_ID);
@@ -124,7 +124,7 @@ public final class AppConfig {
 				// (Settings → Models) is kept in the venue store
 				// and takes precedence over this key.
 				// Use "v/test/ops/llm" for an offline echo bot.
-				"llmOperation": "v/models/anthropic/claude-sonnet-5-5"
+				"llmOperation": "v/models/anthropic/claude-sonnet-5-6"
 				// How the assistant should behave. Leave it out to use Tau's
 				// default persona (a warm, private personal assistant):
 				// ,"systemPrompt": "You are Tau, ..."
