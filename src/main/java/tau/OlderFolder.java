@@ -1,14 +1,21 @@
 package tau;
 
 import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.DosFileAttributeView;
 import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -32,11 +39,17 @@ import tau.vault.Vault;
  * into place. Stopped at any moment, the original is whole, and either the
  * offer stands or the move is done. What is in the way in {@code ~/.tau}, such
  * as a setup never finished, is set aside and never merged or deleted.</p>
+ *
+ * <p>Two copies of Tau can be open at once, as after a second click on a slow
+ * start. {@link #hold} lets one at a time move the folder or finish setting up
+ * a new identity in its place.</p>
  */
 public final class OlderFolder {
 
 	/** Where a copy is made until it is whole. One a stopped move left is replaced. */
 	static final String COPYING = ".tau-copying";
+	/** Locked, beside the folders, for a whole move. Never deleted: a new file in its place could admit two. */
+	static final String LOCK = ".tau-moving.lock";
 	/** What the original is called once its data is in place, with a number when taken. */
 	static final String ORIGINAL = ".brightside-before-tau";
 	/** What was in the new folder's place, with a number when taken. */
@@ -46,6 +59,8 @@ public final class OlderFolder {
 	private static final Set<String> NAMES_PATHS = Set.of("config.json", FileRoots.FILE, "prefs.properties");
 
 	private static final String STORE = "venue.etch";
+
+	private static final Set<PosixFilePermission> OWNER_ONLY = PosixFilePermissions.fromString("rwx------");
 
 	private final Path old;
 	private final Path now;
@@ -86,9 +101,37 @@ public final class OlderFolder {
 		return Files.isRegularFile(old.resolve(Vault.IDENTITY_FILE)) && !Vault.exists(now) && !Files.exists(now.resolve(STORE));
 	}
 
+	/** The right to put an identity in the new folder, until closed. */
+	public interface Hold extends AutoCloseable {
+		@Override
+		void close() throws IOException;
+	}
+
+	/**
+	 * Holds off any other Tau that would bring the folder over, or set up a new
+	 * identity in its place. Without an older folder there is nothing to hold.
+	 *
+	 * @throws NotNow when another Tau holds it
+	 */
+	public Hold hold() throws IOException {
+		if (!Files.isDirectory(old)) return () -> {
+		};
+		FileChannel channel = FileChannel.open(now.resolveSibling(LOCK), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+		try {
+			if (channel.tryLock() != null) return channel::close; // which releases the lock
+		} catch (OverlappingFileLockException e) {
+			// held in this very process
+		} catch (IOException | RuntimeException e) {
+			channel.close();
+			throw e;
+		}
+		channel.close();
+		throw new NotNow("Another " + Tau.APP_NAME + " is already bringing this data over, or is being set up. Let it finish, then try again.");
+	}
+
 	/** What the folder holds, in bytes. */
 	public long bytes() throws IOException {
-		return contents().values().stream().mapToLong(Entry::bytes).sum();
+		return contents(old).values().stream().mapToLong(Entry::bytes).sum();
 	}
 
 	/**
@@ -98,13 +141,24 @@ public final class OlderFolder {
 	 * @throws IOException when it failed; the original is as it was
 	 */
 	public Moved move() throws IOException {
+		try (Hold hold = hold()) {
+			if (!waiting()) throw new NotNow("Another " + Tau.APP_NAME + " has just set up " + now + ".");
+			return moveHeld();
+		}
+	}
+
+	private Moved moveHeld() throws IOException {
 		Path store = store();
 		closed(store);
-		Map<Path, Entry> before = contents();
+		Map<Path, Entry> before = contents(old);
 		long bytes = before.values().stream().mapToLong(Entry::bytes).sum();
 		Path parent = now.getParent();
 		Path copy = parent.resolve(COPYING);
-		delete(copy);
+		try {
+			delete(copy);
+		} catch (IOException e) {
+			copy = free(parent, COPYING); // something holds a file in the one left behind
+		}
 		long room = Files.getFileStore(parent).getUsableSpace();
 		if (room < bytes + bytes / 20) {
 			throw new NotNow("There isn't enough free disk space: the copy needs " + Sizes.of(bytes)
@@ -114,9 +168,10 @@ public final class OlderFolder {
 		try {
 			copy(copy);
 			closed(store);
-			if (!contents().equals(before)) {
+			if (!contents(old).equals(before)) {
 				throw new NotNow("Something changed the old folder while it was being copied. Make sure the old build has quit.");
 			}
+			if (!sizes(contents(copy)).equals(sizes(before))) throw new IOException("the copy is not complete");
 			for (String name : NAMES_PATHS) renamePaths(copy.resolve(name));
 			if (Files.exists(now, LinkOption.NOFOLLOW_LINKS)) aside = Files.move(now, free(parent, ASIDE));
 			try {
@@ -171,14 +226,26 @@ public final class OlderFolder {
 		}
 	}
 
-	/** One file, link or folder, as far as a copy of it can go stale. */
+	/** One file, link or folder, as far as a copy of it can go stale or be short: a folder and a link have no size. */
 	private record Entry(long bytes, long modified) {
 	}
 
-	private Map<Path, Entry> contents() throws IOException {
-		Path root = old.toRealPath();
+	private static Map<Path, Long> sizes(Map<Path, Entry> contents) {
+		Map<Path, Long> out = new TreeMap<>();
+		contents.forEach((path, entry) -> out.put(path, entry.bytes()));
+		return out;
+	}
+
+	private static Map<Path, Entry> contents(Path folder) throws IOException {
+		Path root = folder.toRealPath();
 		Map<Path, Entry> out = new TreeMap<>();
 		Files.walkFileTree(root, new SimpleFileVisitor<>() {
+			@Override
+			public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes a) {
+				out.put(root.relativize(dir), new Entry(0, 0));
+				return FileVisitResult.CONTINUE;
+			}
+
 			@Override
 			public FileVisitResult visitFile(Path file, BasicFileAttributes a) {
 				out.put(root.relativize(file), new Entry(a.isRegularFile() ? a.size() : 0, a.lastModifiedTime().toMillis()));
@@ -195,7 +262,7 @@ public final class OlderFolder {
 			@Override
 			public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes a) throws IOException {
 				Path made = Files.createDirectory(to.resolve(root.relativize(dir)));
-				if (dir.equals(root)) permissions(dir, made); // nobody else reads the copy while it is made
+				if (posix(made)) Files.setPosixFilePermissions(made, OWNER_ONLY); // while the copy is made
 				return FileVisitResult.CONTINUE;
 			}
 
@@ -219,8 +286,28 @@ public final class OlderFolder {
 
 	/** Where there are POSIX permissions; elsewhere the account's own folder rules apply. */
 	private static void permissions(Path from, Path to) throws IOException {
-		if (Files.getFileAttributeView(to, PosixFileAttributeView.class) == null) return;
-		Files.setPosixFilePermissions(to, Files.getPosixFilePermissions(from));
+		if (posix(to)) Files.setPosixFilePermissions(to, Files.getPosixFilePermissions(from));
+	}
+
+	private static boolean posix(Path p) {
+		return Files.getFileAttributeView(p, PosixFileAttributeView.class) != null;
+	}
+
+	/**
+	 * Lets a file or folder of the copy be changed or deleted. It has the
+	 * original's attributes, and Git, for one, makes its files read-only, which
+	 * on Windows stops a delete, as a read-only folder does elsewhere.
+	 */
+	private static void writable(Path p) throws IOException {
+		DosFileAttributeView dos = Files.getFileAttributeView(p, DosFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+		if (posix(p)) {
+			if (Files.isSymbolicLink(p)) return;
+			Set<PosixFilePermission> with = new HashSet<>(Files.getPosixFilePermissions(p));
+			boolean changed = with.addAll(Files.isDirectory(p) ? OWNER_ONLY : Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
+			if (changed) Files.setPosixFilePermissions(p, with);
+		} else if (dos != null) {
+			dos.setReadOnly(false);
+		}
 	}
 
 	/** Points the paths into the old folder that {@code file}, a copy, names at the new one. */
@@ -228,7 +315,9 @@ public final class OlderFolder {
 		if (!Files.isRegularFile(file)) return;
 		String text = Files.readString(file);
 		String renamed = renamePaths(text, old, now);
-		if (!renamed.equals(text)) Files.writeString(file, renamed);
+		if (renamed.equals(text)) return;
+		writable(file);
+		Files.writeString(file, renamed);
 	}
 
 	static String renamePaths(String text, Path old, Path now) {
@@ -251,7 +340,14 @@ public final class OlderFolder {
 		if (!Files.exists(copy, LinkOption.NOFOLLOW_LINKS)) return;
 		Files.walkFileTree(copy, new SimpleFileVisitor<>() {
 			@Override
+			public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes a) throws IOException {
+				writable(dir);
+				return FileVisitResult.CONTINUE;
+			}
+
+			@Override
 			public FileVisitResult visitFile(Path file, BasicFileAttributes a) throws IOException {
+				writable(file);
 				Files.delete(file);
 				return FileVisitResult.CONTINUE;
 			}

@@ -169,9 +169,12 @@ and no install of its own, Tau offers to bring it over before first-run setup:
 - **Quit** changes nothing, and Tau asks again next time.
 
 Nothing is touched until you choose, and a copy that can't be made or is
-stopped part way leaves the old folder as it was. Tau says why when the old
-build is still running, the disk has too little room for the copy, or the old
-`config.json` keeps the store outside the folder. A launch with `--unlock` has
+stopped part way leaves the old folder as it was. Tau checks that the copy is
+complete before using it. It says why when the old build is still running,
+another Tau is already bringing the data over, the disk has too little room for
+the copy, or the old `config.json` keeps the store outside the folder. An empty
+`~/.tau-moving.lock` stays behind; it is what keeps two copies of Tau from
+doing this at once. A launch with `--unlock` has
 nobody to ask, so it only says that the folder is there. Code: `OlderFolder`.
 
 **On Windows, if the old build started at sign-in**, turn its entry off in Task

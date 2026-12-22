@@ -54,7 +54,7 @@ public final class BringOver {
 	/** Asks until the data is over or the owner chooses otherwise: false when they would rather quit. */
 	public static boolean offer(OlderFolder folder, Owner owner) {
 		String problem = null;
-		while (true) {
+		while (folder.waiting()) { // another Tau may bring it over while this one asks
 			switch (owner.ask(folder, problem)) {
 				case FRESH -> {
 					return true;
@@ -75,6 +75,7 @@ public final class BringOver {
 				}
 			}
 		}
+		return true;
 	}
 
 	/** The owner at the screen, for a launch that has no window yet. Never on the event thread. */

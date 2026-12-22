@@ -22,6 +22,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -136,6 +141,85 @@ class OlderFolderTest {
 	}
 
 	@Test
+	void aCopyLeftWithReadOnlyFilesIsReplacedToo() throws IOException {
+		Path objects = Files.createDirectories(old.resolve("code/tau/.git/objects"));
+		assertTrue(Files.writeString(objects.resolve("ab"), "object").toFile().setReadOnly());
+		Path left = Files.createDirectories(account.resolve(OlderFolder.COPYING).resolve("objects"));
+		assertTrue(Files.writeString(left.resolve("ab"), "ob").toFile().setReadOnly());
+		if (posix()) Files.setPosixFilePermissions(left, PosixFilePermissions.fromString("r-x------"));
+		Map<String, String> before = files(old);
+		folder.move();
+		assertEquals(before, files(now));
+		assertNoCopyLeft();
+	}
+
+	@Test
+	void onlyOneTauMovesItAtATime() throws Exception {
+		for (int i = 0; i < 60; i++) Files.writeString(old.resolve("skills/mine/" + i), "skill " + i);
+		Map<String, String> before = files(old);
+		try (OlderFolder.Hold other = folder.hold()) {
+			assertThrows(OlderFolder.NotNow.class, () -> new OlderFolder(old, now).move());
+		}
+		assertUntouched(before);
+
+		try (ExecutorService two = Executors.newFixedThreadPool(2)) {
+			for (int round = 0; round < 40; round++) {
+				CyclicBarrier together = new CyclicBarrier(2);
+				Callable<OlderFolder.Moved> move = () -> {
+					together.await();
+					try {
+						return new OlderFolder(old, now).move();
+					} catch (OlderFolder.NotNow late) {
+						return null;
+					}
+				};
+				List<OlderFolder.Moved> moved = new ArrayList<>();
+				for (Future<OlderFolder.Moved> f : two.invokeAll(List.of(move, move))) if (f.get() != null) moved.add(f.get());
+				assertEquals(1, moved.size(), "one moves it, and the other is told");
+				assertEquals(before, files(now), "whole, in round " + round);
+				assertNull(moved.get(0).aside());
+				Files.move(now, account.resolve("done-" + round));
+				Files.move(moved.get(0).original(), old);
+			}
+		}
+	}
+
+	@Test
+	void setupNeverReplacesAnIdentityThatAppearedSinceItBegan() throws IOException {
+		char[] passphrase = "correct horse".toCharArray();
+		String seed = "01".repeat(32);
+		try (OlderFolder.Hold moving = folder.hold()) {
+			assertThrows(OlderFolder.NotNow.class, () -> Tau.newVault(now, passphrase, seed, folder));
+		}
+		assertFalse(Files.exists(now), "nothing is written while another Tau moves the folder");
+		folder.move();
+		Map<String, String> moved = files(now);
+		assertThrows(OlderFolder.NotNow.class, () -> Tau.newVault(now, passphrase, seed, folder));
+		assertEquals(moved, files(now));
+
+		Path fresh = Files.createDirectories(account.resolve("fresh"));
+		assertEquals(seed, Tau.newVault(fresh, passphrase, seed, folder).seedHex());
+	}
+
+	@Test
+	void anOfferAnotherTauHasTakenUpIsNotRepeated() throws IOException {
+		Told told = new Told(Answer.BRING) {
+			@Override
+			public Answer ask(OlderFolder folder, String problem) {
+				try {
+					new OlderFolder(old, now).move();
+				} catch (IOException e) {
+					throw new AssertionError(e);
+				}
+				return super.ask(folder, problem);
+			}
+		};
+		assertTrue(BringOver.offer(folder, told), "on to unlock, with the data in place");
+		assertEquals(1, told.problems.size());
+		assertNull(told.moved);
+	}
+
+	@Test
 	void linksAndPermissionsComeOverAsTheyAre() throws IOException {
 		assumeTrue(posix());
 		Path outside = Files.createDirectories(account.resolve("project"));
@@ -184,7 +268,7 @@ class OlderFolderTest {
 	}
 
 	/** An owner who gives these answers in turn. */
-	private static final class Told implements BringOver.Owner {
+	private static class Told implements BringOver.Owner {
 		private final List<Answer> answers;
 		final List<String> problems = new ArrayList<>();
 		OlderFolder.Moved moved;

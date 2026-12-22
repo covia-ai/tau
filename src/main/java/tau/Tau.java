@@ -833,8 +833,8 @@ public final class Tau {
 			char[] passphrase = setup.passphrase();
 			try {
 				Path home = config.home();
-				Vault v = Vault.open(home, passphrase);
-				v.storeSeed(setup.seedHex());
+				boolean ours = setup.seedHex().equals(venueSeedHex); // finished before, and tried again
+				Vault v = ours ? Vault.open(home, passphrase) : newVault(home, passphrase, setup.seedHex(), OlderFolder.ofThisAccount());
 				this.vault = v;
 				this.venueSeedHex = setup.seedHex();
 
@@ -848,6 +848,9 @@ public final class Tau {
 
 				// The wizard is already on screen in the main window; nothing to reveal.
 				launchVenueWith(venueConfig, null);
+			} catch (OlderFolder.NotNow e) {
+				log.warn("Setup stopped before it stored an identity: {}", e.getMessage());
+				startupFailed(e.getMessage());
 			} catch (Exception e) {
 				log.error("Onboarding failed", e);
 				startupFailed(e);
@@ -857,6 +860,22 @@ public final class Tau {
 		}, "tau-onboard");
 		t.setDaemon(true);
 		t.start();
+	}
+
+	/**
+	 * The vault of a new identity in {@code home}, never in place of one that
+	 * another Tau put there, by setup or by bringing {@code older} over, since
+	 * this one began.
+	 */
+	static Vault newVault(Path home, char[] passphrase, String seedHex, OlderFolder older) throws IOException {
+		try (OlderFolder.Hold hold = older.hold()) {
+			if (Vault.exists(home)) {
+				throw new OlderFolder.NotNow("Another " + APP_NAME + " has been set up here since this one started, so nothing was saved. Quit, and open " + APP_NAME + " again.");
+			}
+			Vault v = Vault.open(home, passphrase);
+			v.storeSeed(seedHex);
+			return v;
+		}
 	}
 
 	/** Returning user entered a passphrase: derive the vault, decrypt the seed, launch. */
