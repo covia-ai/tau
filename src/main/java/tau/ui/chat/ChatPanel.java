@@ -1753,6 +1753,11 @@ public final class ChatPanel extends JPanel {
 			return false;
 		}
 
+		/** Whether the service refuses this computer's sign-in, even with a new token. */
+		default boolean signInRefused() {
+			return false;
+		}
+
 		/** A card has just been shown in the chat. */
 		default void shown() {
 		}
@@ -1789,21 +1794,23 @@ public final class ChatPanel extends JPanel {
 		}
 		String code = tau.plan.PlanRefusal.classify(text.toString(), cards.includedInUse());
 		if (code == null) return false;
-		tau.plan.PlanRefusal card = planCard(code, cards.status());
+		tau.plan.PlanRefusal card = planCard(code, cards);
 		if (card == null) return false;
 		JPanel box = appendPlanCard(card, cards);
 		cards.shown();
 		// The status read with the card may be stale: draw it again from the refreshed one.
 		cards.onRefreshed(() -> SwingUtilities.invokeLater(() -> {
 			if (Boolean.TRUE.equals(box.getClientProperty("plan-settled"))) return;
-			tau.plan.PlanRefusal again = planCard(code, cards.status());
+			tau.plan.PlanRefusal again = planCard(code, cards);
 			if (again != null) fillPlanCard(box, again, cards);
 		}));
 		return true;
 	}
 
 	/** The card for {@code code}, drawn from the plan's status as it stands (null when not known). */
-	private static tau.plan.PlanRefusal planCard(String code, tau.plan.PlanStatus s) {
+	private static tau.plan.PlanRefusal planCard(String code, PlanCards cards) {
+		tau.plan.PlanStatus s = cards.status();
+		if (tau.plan.PlanRefusal.isToken(code) && cards.signInRefused()) code = tau.plan.PlanRefusal.SIGN_IN_REFUSED;
 		java.time.Instant resets = null;
 		String model = null;
 		if (s != null && s.lastRefusal() != null && code.equals(s.lastRefusal().code())) {

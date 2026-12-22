@@ -30,11 +30,7 @@ class PlanPanelTest {
 	}
 
 	private static PlanStub.Memory linked(String status) {
-		PlanStub.Memory mem = new PlanStub.Memory();
-		mem.key = "tpk_0123456789abcdef0123456789abcdef";
-		mem.cache.put("plan.linked", "true");
-		mem.cache.put("plan.status", status);
-		return mem;
+		return PlanStub.Memory.linked(status);
 	}
 
 	@Test
@@ -45,19 +41,22 @@ class PlanPanelTest {
 		assertTrue(text.contains("Get Plan"));
 		assertTrue(text.contains("I already have a plan"));
 		assertFalse(text.contains("Manage billing"));
-		assertFalse(text.contains("tpk_"));
 	}
 
 	@Test
-	void paidShowsUsageControlsAndBillingButNeverTheWholeKey() {
-		PlanPanel p = new PlanPanel(state(linked(PlanStub.status("active", 85))), "did:key:z6MkX:u:sam", u -> { },
+	void paidShowsUsageControlsAndBillingButNeverTheToken() {
+		PlanStub.Memory mem = linked(PlanStub.status("active", 85));
+		PlanState st = state(mem);
+		assertTrue(st.renewIfDue());
+		PlanPanel p = new PlanPanel(st, "did:key:z6MkX:u:sam", u -> { },
 			ZoneOffset.UTC);
 		String text = p.text();
 		assertTrue(text.contains("85%"));
 		assertTrue(text.contains("Manage billing"));
 		assertTrue(text.contains("Unlink this computer"));
 		assertTrue(text.contains("Renews 1 February 2027"));
-		assertFalse(text.contains("0123456789abcdef0123456789abcdef"), "the key is shown by its last characters only");
+		assertFalse(text.contains(mem.token));
+		assertFalse(text.contains(mem.token.substring(mem.token.length() - 8)), "not even its last characters");
 	}
 
 	@Test
@@ -68,10 +67,6 @@ class PlanPanelTest {
 		assertTrue(new PlanPanel(state(linked(paused)), "a", u -> { }, ZoneOffset.UTC).text().contains("paused"));
 		String ended = new PlanPanel(state(linked(PlanStub.status("ended", 0))), "a", u -> { }, ZoneOffset.UTC).text();
 		assertTrue(ended.contains("Get Plan"), "an ended plan offers the way back in");
-
-		PlanStub.Memory noKey = linked(PlanStub.status("active", 0));
-		noKey.key = null;
-		assertTrue(new PlanPanel(state(noKey), "a", u -> { }, ZoneOffset.UTC).text().contains("Link again"));
 	}
 
 	@Test
@@ -103,11 +98,9 @@ class PlanPanelTest {
 		assertEquals(PlanPanel.Trouble.BUSY, PlanPanel.trouble(failure(429, "plan_rate_limited")));
 		assertEquals(PlanPanel.Trouble.FAULT, PlanPanel.trouble(failure(500, "plan_unavailable")));
 		assertEquals(PlanPanel.Trouble.FAULT, PlanPanel.trouble(failure(503, null)), "a fault is never a refusal");
-		assertEquals(PlanPanel.Trouble.CLOCK, PlanPanel.trouble(failure(401, "plan_signature_invalid")));
+		assertEquals(PlanPanel.Trouble.SIGN_IN, PlanPanel.trouble(failure(401, "plan_token_invalid")));
 		assertEquals(PlanPanel.Trouble.NOT_FOUND, PlanPanel.trouble(failure(404, "plan_not_found")));
 		assertEquals(PlanPanel.Trouble.REFUSED, PlanPanel.trouble(failure(403, "plan_forbidden")));
-		assertEquals(PlanPanel.Trouble.LINK_STOPPED, PlanPanel.trouble(failure(401, "plan_key_invalid")));
-		assertNull(PlanPanel.words(PlanPanel.Trouble.LINK_STOPPED), "the Link stopped page says it: no line that it was refused");
 		java.util.Set<String> words = new java.util.HashSet<>();
 		for (PlanPanel.Trouble t : PlanPanel.Trouble.values()) words.add(PlanPanel.words(t));
 		assertEquals(PlanPanel.Trouble.values().length, words.size(), "each has its own line");
@@ -143,11 +136,26 @@ class PlanPanelTest {
 	}
 
 	@Test
-	void unlinkingWhileTheServiceIsAwaySaysThisComputerIsUnlinked() throws Exception {
-		PlanState st = state(linked(PlanStub.status("active", 10)));
+	void choosingHowLongASignInLastsWritesATokenThatLong() throws Exception {
+		PlanStub.Memory mem = linked(PlanStub.status("active", 10));
+		PlanState st = state(mem);
 		PlanPanel p = new PlanPanel(st, "a", u -> { }, ZoneOffset.UTC);
-		p.unlink().join();
-		assertEquals(PlanState.Phase.FREE, st.phase());
-		assertEquals(PlanPanel.UNLINKED_OFFLINE, p.problem());
+		javax.swing.JComboBox<?> box = (javax.swing.JComboBox<?>) find(p, "plan-token-hours");
+		assertEquals(24, box.getSelectedItem());
+		java.util.concurrent.CountDownLatch changed = new java.util.concurrent.CountDownLatch(1);
+		st.addListener(changed::countDown);
+		box.setSelectedItem(4);
+		assertTrue(changed.await(10, java.util.concurrent.TimeUnit.SECONDS));
+		assertEquals(4, st.tokenHours());
+		assertNotNull(mem.token);
+	}
+
+	private static java.awt.Component find(java.awt.Container c, String name) {
+		for (java.awt.Component k : c.getComponents()) {
+			if (name.equals(k.getName())) return k;
+			java.awt.Component f = k instanceof java.awt.Container cc ? find(cc, name) : null;
+			if (f != null) return f;
+		}
+		return null;
 	}
 }

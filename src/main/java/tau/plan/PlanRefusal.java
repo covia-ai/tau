@@ -16,8 +16,8 @@ import java.util.regex.Pattern;
  * {@code plan_unavailable} (a fault that may come after it) and
  * {@code plan_upstream_unavailable} (the provider refused the service's own
  * account, never charged); a gateway Tau could not connect to received
- * nothing. Tau adds three cases of its own: the operator's stop switch, a
- * computer with no plan key, and, on an included model, a reply that timed
+ * nothing. Tau adds four cases of its own: the operator's stop switch, a
+ * computer that is not linked, a token refused twice, and, on an included model, a reply that timed
  * out or an account failure with no plan code. Any other failure is the
  * provider's, and keeps the chat's usual problem.
  */
@@ -45,9 +45,10 @@ public record PlanRefusal(String code, String text, List<Action> actions, String
 	public static final String MODEL_NOT_INCLUDED = "plan_model_not_included";
 	public static final String INACTIVE = "plan_inactive";
 	public static final String PAUSED = "plan_paused";
-	public static final String KEY_INVALID = "plan_key_invalid";
-	/** The key is older than the service allows (a computer that slept past its renewal): Tau renews it at once. */
-	public static final String KEY_EXPIRED = "plan_key_expired";
+	/** The identity has no plan at the service. */
+	public static final String NOT_FOUND = "plan_not_found";
+	/** How the code of every refusal of the identity token itself starts; Tau replaces the token at once. */
+	public static final String TOKEN = "plan_token_";
 	public static final String RATE_LIMITED = "plan_rate_limited";
 	public static final String UNAVAILABLE = "plan_unavailable";
 	/** The provider refused the service's own account: after forwarding, never charged. */
@@ -56,8 +57,15 @@ public record PlanRefusal(String code, String text, List<Action> actions, String
 	public static final String UNREACHABLE = "plan_unreachable";
 	/** Tau's own name for the operator's stop switch: a {@code plan_paused} for everyone. */
 	public static final String STOPPED = "plan_stopped";
-	/** Tau's own name for an included model on a computer with no plan key. */
+	/** Tau's own name for an included model on a computer that is not linked: it has no token. */
 	public static final String NOT_LINKED = "plan_not_linked";
+	/** Tau's own name for a service that refused the token written after a refusal, too. */
+	public static final String SIGN_IN_REFUSED = "plan_sign_in_refused";
+
+	/** Whether {@code code} refuses the identity token, not what was asked with it. */
+	public static boolean isToken(String code) {
+		return code != null && code.startsWith(TOKEN);
+	}
 
 	/** The model call's failure when it could not connect to OpenRouter's route, the one included models take. */
 	static final String NO_CONNECTION = "Could not reach model provider openrouter ";
@@ -65,8 +73,8 @@ public record PlanRefusal(String code, String text, List<Action> actions, String
 	static final String NO_ANSWER_IN_TIME = "Model provider openrouter did not answer in time";
 	/** The service's words for its stop switch, in every refusal it gives while the switch is on (API.md). */
 	static final String MAINTENANCE = "paused for maintenance";
-	/** The model route's failure when the plan key is not in the owner's secrets. */
-	static final String NO_PLAN_KEY = "at " + IncludedModels.KEY_REF;
+	/** The model route's failure when the token is not in the owner's secrets. */
+	static final String NO_TOKEN = "at " + IncludedModels.TOKEN_REF;
 	/** An account failure with no plan code: the provider's 401 or 402, as Covia's failure renders it. */
 	static final Pattern ACCOUNT = Pattern.compile("\\(HTTP 40[12][,:)]");
 
@@ -78,12 +86,12 @@ public record PlanRefusal(String code, String text, List<Action> actions, String
 		return failureMessage != null && failureMessage.contains(NO_CONNECTION);
 	}
 
-	/** Whether a failure is the plan's, with the plan's key or route, whatever model the chat is on. */
+	/** Whether a failure is the plan's, with the plan's token or route, whatever model the chat is on. */
 	public static boolean plans(String failureMessage) {
 		return classify(failureMessage, false) != null || unreachable(failureMessage);
 	}
 
-	static final Pattern CODE = Pattern.compile("\\b(plan_(?:limit_reached|daily_limit_reached|model_not_included|inactive|paused|key_invalid|key_expired|rate_limited|upstream_unavailable|unavailable))\\b");
+	static final Pattern CODE = Pattern.compile("\\b(plan_(?:limit_reached|daily_limit_reached|model_not_included|inactive|paused|not_found|token_[a-z_]+|rate_limited|upstream_unavailable|unavailable))\\b");
 
 	/** The plan code in a failed job's message ({@code HTTP 402, plan_limit_reached: …}), or null. */
 	public static String codeIn(String failureMessage) {
@@ -103,7 +111,7 @@ public record PlanRefusal(String code, String text, List<Action> actions, String
 		String code = codeIn(text);
 		if (PAUSED.equals(code) && text.contains(MAINTENANCE)) return STOPPED;
 		if (code != null) return code;
-		if (text.contains(NO_PLAN_KEY)) return NOT_LINKED;
+		if (text.contains(NO_TOKEN)) return NOT_LINKED;
 		if (!included) return null;
 		if (unreachable(text)) return UNREACHABLE;
 		// A connect timeout and a reply that never came read the same: the fault's words claim nothing about sending.
@@ -162,6 +170,7 @@ public record PlanRefusal(String code, String text, List<Action> actions, String
 	public static PlanRefusal of(String code, Context c) {
 		if (code == null) return null;
 		if (PAUSED.equals(code) && c.isStopped()) code = STOPPED;
+		if (isToken(code)) code = TOKEN;
 		String plan = c.planName() == null ? PlanSettings.DEFAULT_NAME : c.planName();
 		String name = (c.model() == null || c.model().isBlank()) ? "This model" : c.model();
 		String reason = c.reason();
@@ -204,14 +213,19 @@ public record PlanRefusal(String code, String text, List<Action> actions, String
 					+ "Use one of your own keys, or try again later.";
 				actions = ownKey;
 			}
-			case KEY_INVALID -> {
-				text = "This computer's plan link stopped working. Nothing was sent. "
-					+ "Link this computer again, or use one of your own keys.";
-				actions = List.of(Action.LINK_AGAIN, Action.OWN_KEY);
+			case NOT_FOUND -> {
+				text = "The plan service has no " + plan + " plan for your identity, so included models can't answer. "
+					+ "Nothing was sent. Get one in Settings → Plan, or use one of your own keys.";
+				actions = List.of(Action.GET_PLAN, Action.OWN_KEY);
 			}
-			case KEY_EXPIRED -> {
-				text = "This computer's plan key was out of date, so nothing was sent. Tau is renewing it now: "
-					+ "send your message again in a moment.";
+			case TOKEN -> {
+				text = "This computer's sign-in to the plan service was out of date, so nothing was sent. "
+					+ "Tau is renewing it now: send your message again in a moment.";
+				actions = ownKey;
+			}
+			case SIGN_IN_REFUSED -> {
+				text = "The plan service doesn't accept this computer's sign-in, even after Tau renewed it. Nothing was sent. "
+					+ "Your plan is not affected. Try again later, or use one of your own keys.";
 				actions = ownKey;
 			}
 			case NOT_LINKED -> {

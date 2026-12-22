@@ -6,7 +6,7 @@ package tau.plan;
  * contacts the plan service.
  *
  * @param enabled  whether the plan's screens and calls exist at all
- * @param url      the plan service, for the signed calls and the model route
+ * @param url      the plan service, for the plan's calls and the model route
  * @param siteUrl  the site; every page Tau opens itself is a {@code /app/...} link on it
  * @param name     the plan's name as shown before the service is reached
  */
@@ -30,7 +30,7 @@ public record PlanSettings(boolean enabled, String url, String siteUrl, String n
 	}
 
 	/**
-	 * Whether {@code url} may carry the plan's signed calls and its key: https,
+	 * Whether {@code url} may carry Tau's identity tokens: https,
 	 * or plain http only to this computer ({@code localhost}, {@code 127.0.0.1},
 	 * {@code [::1]}).
 	 */

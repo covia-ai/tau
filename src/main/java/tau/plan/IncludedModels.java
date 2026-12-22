@@ -8,8 +8,8 @@ import convex.core.data.Strings;
 /**
  * The plan's included models as an agent runs them. Tau names an included
  * model {@code v/models/included/<vendor>/<model>}; the agent runs it through
- * the venue's OpenRouter operation, pointed at the plan service with the plan
- * key, so every request goes through the plan's limits. Nothing here applies
+ * the venue's OpenRouter operation, pointed at the plan service with the
+ * identity token Tau writes for model calls, so every request goes through the plan's limits. Nothing here applies
  * while the plan is off: an agent's configuration is then exactly as before.
  */
 public final class IncludedModels {
@@ -22,8 +22,8 @@ public final class IncludedModels {
 	/** The operation an included model runs through: the plan speaks OpenRouter's format. */
 	public static final String OPERATION = "v/ops/langchain/openrouter";
 
-	/** The plan key as the model route reads it. */
-	public static final String KEY_REF = "s/" + PlanState.KEY_SECRET;
+	/** The token for model calls as the model route reads it. */
+	public static final String TOKEN_REF = "s/" + PlanState.TOKEN_SECRET;
 
 	private static final AString K_URL = Strings.intern("url");
 	private static final AString K_API_KEY = Strings.intern("apiKey");
@@ -58,10 +58,10 @@ public final class IncludedModels {
 		return id == null ? null : labels.getOrDefault(id, id);
 	}
 
-	/** Whether an agent's configuration runs it on the plan: its route carries the plan key. */
+	/** Whether an agent's configuration runs it on the plan: its route carries the plan's token. */
 	public static boolean onPlan(ACell agentConfig) {
 		return agentConfig != null
-			&& Strings.create(KEY_REF).equals(convex.core.lang.RT.getIn(agentConfig, K_API_KEY));
+			&& Strings.create(TOKEN_REF).equals(convex.core.lang.RT.getIn(agentConfig, K_API_KEY));
 	}
 
 	public static boolean isIncluded(String modelOp) {
@@ -96,7 +96,7 @@ public final class IncludedModels {
 			return config.assoc(K_LLM_OPERATION, Strings.create(OPERATION))
 				.assoc(K_MODEL, Strings.create(modelOf(modelOp)))
 				.assoc(K_URL, Strings.create(s.modelBase()))
-				.assoc(K_API_KEY, Strings.create(KEY_REF));
+				.assoc(K_API_KEY, Strings.create(TOKEN_REF));
 		}
 		return config.assoc(K_URL, null).assoc(K_API_KEY, null);
 	}
