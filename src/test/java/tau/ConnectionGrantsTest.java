@@ -234,4 +234,20 @@ class ConnectionGrantsTest {
 	private static ACell run(String op, ACell input, RequestContext ctx) throws Exception {
 		return venue.engine().jobs().invokeInternal(op, input, ctx).get(20, TimeUnit.SECONDS);
 	}
+
+	@Test
+	void narrowingDropsTheTokenRightsTheStandardSetOnceHeld() {
+		ACell reads = Maps.of("with", "x/token", "can", "crud/read"), assets = Maps.of("with", "a/", "can", "asset/store");
+		ACell mcp = asking("x/token", "mcp/token"), any = asking("x/token", "admin/token");
+		ACell now = Grants.narrow(Vectors.of(reads, assets));
+		assertEquals(now, Grants.narrow(Vectors.of(reads, mcp, any, assets)));
+		assertEquals(now, Grants.narrow(Vectors.of(reads, mcp, assets)), "an older set had one");
+		assertEquals(Grants.narrow(Vectors.of(reads, assets, any, mcp)),
+			Grants.narrow(Vectors.of(reads, mcp, any, assets, any, mcp)), "what the owner granted since stays");
+		assertTrue(((convex.core.data.AVector<ACell>) Grants.narrow(Vectors.of(reads, assets, any, mcp))).contains(any));
+	}
+
+	private static ACell asking(String with, String can) {
+		return Maps.of("with", with, "can", can, "nb", Maps.of("gate", AgentPermissions.GATE));
+	}
 }

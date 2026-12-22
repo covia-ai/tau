@@ -3,6 +3,7 @@ package tau;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,21 @@ class ChangeGateOwnNotesTest {
 	void ownNotesAndMemoryInTheWorkspaceGoAhead() {
 		assertEquals(ChangeGate.Change.NEW, change("v/ops/covia/write", Maps.of("path", "n/notes", "value", "x")));
 		assertEquals(ChangeGate.Change.NEW, change("v/ops/covia/write", Maps.of("path", "w/memory/likes", "value", "x")));
+	}
+
+	@Test
+	void whatAnOperationDoesIsReadFromItsFullPath() {
+		var venue = shared.venue().engine();
+		for (String op : ChangeGate.ADDITIVE) {
+			assertNotNull(venue.resolveAsset(convex.core.data.Strings.create(op), venue.venueContext()), op + " is the venue's");
+			assertEquals(ChangeGate.Change.NEW, change(op, Maps.of("path", "w/x")), op);
+		}
+		for (String op : ChangeGate.REPLACING) {
+			assertNotNull(venue.resolveAsset(convex.core.data.Strings.create(op), venue.venueContext()), op + " is the venue's");
+		}
+		for (String op : new String[] { "v/ops/token/create", "v/ops/callable/create", "v/ops/room/append", "v/ops/x/agent/y" }) {
+			assertEquals(ChangeGate.Change.UNKNOWN, change(op, Maps.of("name", "x")), op + " shares a name with one that goes ahead, and asks");
+		}
 	}
 
 	@Test

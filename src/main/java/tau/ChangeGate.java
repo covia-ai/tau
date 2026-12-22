@@ -63,7 +63,11 @@ final class ChangeGate {
 		 * assistant at the next launch, so it gives the agent that platform:
 		 * it always asks.
 		 */
-		CONNECT
+		CONNECT,
+		/** A change to how long a remote agent may reach an envoy, or whether there is one: it always asks. */
+		ENVOY,
+		/** An operation of the venue's whose effect can't be told here: it always asks, naming the operation. */
+		UNKNOWN
 	}
 
 	/** How long an approval holds once given: long enough for the one call's checks, never days. */
@@ -147,7 +151,8 @@ final class ChangeGate {
 	}
 
 	private ACell decide(ACell gateInput, RequestContext ctx, boolean god) {
-		String op = str(RT.getIn(gateInput, Fields.OPERATION));
+		String named = str(RT.getIn(gateInput, Fields.OPERATION));
+		String op = (named == null) ? null : TauAdapter.policyOperation(named);
 		ACell input = RT.getIn(gateInput, Fields.INPUT);
 		String caller = str(RT.getIn(gateInput, Fields.CALLER));
 		if (caller == null) throw new AuthException("The change gate needs its caller");
@@ -156,10 +161,14 @@ final class ChangeGate {
 		if (!god && ctx != null && !caller.equals(str(ctx.getAuthorityDID()))) {
 			throw new AuthException("The change gate answers only for the caller itself");
 		}
+		// What a call would do is told from the venue's own operation, by its full path. Another's, or a
+		// call by its metadata, says nothing of what it does, so no card could.
+		if (op == null || !op.startsWith(OPS)) {
+			throw new AuthException(NOT_A_VENUE_OPERATION.formatted(op == null ? "A call that names no operation" : op));
+		}
 		String owner = owner(caller);
 		String target = target(op, input);
-		// No operation named (a call by its metadata): what it does can't be told, so ask.
-		Change change = (op == null) ? Change.OVERWRITE : change(op, input, owner, god);
+		Change change = change(op, input, owner, god);
 		if (change == Change.NEW) return Maps.of("allowed", CVMBool.TRUE);
 		ACell caps = (change == Change.PERMISSIONS) ? RT.getIn(input, "config", "caps") : null;
 		if (change == Change.PERMISSIONS) {
@@ -169,9 +178,11 @@ final class ChangeGate {
 		// What the user always allows is for their own agent of that name, never for a god who shares it.
 		AllowedChange always = god ? null : always(caller, change, op, input);
 		if (always != null && app().allows(Strings.create(owner), always)) return Maps.of("allowed", CVMBool.TRUE);
-		// An approval of permissions is for exactly those caps, never others given under the same name.
+		// An approval of permissions is for exactly those caps, never others given under the same name, and
+		// one of an envoy, or of an operation whose effect can't be told, is for exactly that call.
+		ACell exactly = (change == Change.ENVOY || change == Change.UNKNOWN) ? input : caps;
 		String key = (god ? "sudo|" : "") + caller + "|" + op + "|" + target
-			+ (caps == null ? "" : "|" + caps.getHash().toHexString());
+			+ (exactly == null ? "" : "|" + exactly.getHash().toHexString());
 		long now = System.currentTimeMillis();
 		Long until = approved.get(key);
 		if (until != null && until > now) return Maps.of("allowed", CVMBool.TRUE, "approved", CVMBool.TRUE);
@@ -180,6 +191,8 @@ final class ChangeGate {
 			case DELETE -> "delete " + target;
 			case PERMISSIONS -> "give " + target + " permissions";
 			case CONNECT -> "store " + target;
+			case ENVOY -> envoyWords(input);
+			case UNKNOWN -> "run " + op + " on " + target;
 			default -> "change " + target;
 		};
 		Long no = declined.get(key);
@@ -189,7 +202,7 @@ final class ChangeGate {
 		Pending pending = asked.compute(key, (k, p) -> {
 			if (p != null && now - p.since() <= ASK_EXPIRES) return p;
 			raised[0] = true;
-			Job job = ask(caller, owner, change, op == null ? "an operation" : op, target, caps, always, god);
+			Job job = ask(caller, owner, change, op, target, input, always, god);
 			return new Pending(job, now, settled(job, key, owner, always));
 		});
 		if (raised[0] && ctx != null) {
@@ -315,21 +328,35 @@ final class ChangeGate {
 		web.resume(chat.owner(), chat.agent(), chat.chat(), (answer ? RESUME_APPROVED : RESUME_DECLINED).formatted(what));
 	}
 
-	/** Verbs that only add to what is there, never replace it: they go ahead. */
-	static final java.util.Set<String> ADDITIVE = java.util.Set.of("append", "mkdir", "create-drive",
-		// create fails when its target is there (file, dlfs and vault alike), so it never replaces anything
-		"create",
-		"report-skill-feedback", "generate-key", "generate-mnemonic", "derive-key", "register");
-	/** Verbs that replace their target when it is there: an overwrite if it is, else new. */
-	static final java.util.Set<String> REPLACING = java.util.Set.of("write", "copy", "move", "rename", "put",
-		"assoc");
+	/** Where the venue's own operations are: only the venue writes there. */
+	static final String OPS = "v/ops/";
+	/** The refusal of a change through an operation that isn't the venue's own; {@code %s}: the operation. */
+	static final String NOT_A_VENUE_OPERATION = "%s is not one of the venue's own operations, so the owner can't be shown "
+		+ "what it would change. Call the operation under " + OPS + " that makes the change. Nothing was changed.";
 
 	/**
-	 * What {@code op} would do: giving an agent permissions always asks; a
-	 * delete always counts; a call told to overwrite, or a write over
-	 * something already there, is an overwrite; an operation on an agent
-	 * that neither deletes nor grants (a rename, a compaction) and a verb that
-	 * only adds go ahead; any other verb, whose effect can't be told, asks.
+	 * The operations that only add to what is there, never replace it: they go
+	 * ahead. Each is named in full, never by its verb, so an operation asks
+	 * until it is placed here.
+	 */
+	static final java.util.Set<String> ADDITIVE = java.util.Set.of(
+		"v/ops/covia/append", "v/ops/file/append", "v/ops/dlfs/append",
+		"v/ops/file/mkdir", "v/ops/dlfs/mkdir", "v/ops/vault/mkdir", "v/ops/dlfs/create-drive",
+		// create fails when its target is there, so it never replaces anything
+		"v/ops/file/create", "v/ops/dlfs/create", "v/ops/vault/create",
+		"v/ops/tau/report-skill-feedback", "v/ops/crypto/generate-key", "v/ops/crypto/generate-mnemonic",
+		"v/ops/crypto/derive-key", "v/ops/moltbook/register");
+	/** The operations that replace their target when it is there: an overwrite if it is, else new. */
+	static final java.util.Set<String> REPLACING = java.util.Set.of("v/ops/covia/write", "v/ops/covia/copy",
+		"v/ops/file/write", "v/ops/file/copy", "v/ops/file/move", "v/ops/dlfs/write", "v/ops/vault/write");
+
+	/**
+	 * What {@code op}, one of the venue's own operations, would do: giving an
+	 * agent permissions always asks; a delete always counts; a call told to
+	 * overwrite, or a write over something already there, is an overwrite; an
+	 * operation on an agent that neither deletes nor grants (a rename, a
+	 * compaction) and one that only adds go ahead; any other, whose effect
+	 * can't be told, asks.
 	 */
 	Change change(String op, ACell input, String owner) {
 		return change(op, input, owner, false);
@@ -340,12 +367,12 @@ final class ChangeGate {
 		String name = op.substring(op.lastIndexOf('/') + 1).toLowerCase(java.util.Locale.ROOT);
 		// Making or updating an agent with caps confers authority (Covia checks the author holds each
 		// grant, through this gate): asked every time, so no agent gets a write or delete that does not ask.
-		if (op.contains("/agent/") && RT.getIn(input, "config", "caps") != null) return Change.PERMISSIONS;
+		if (onAgent(op) && RT.getIn(input, "config", "caps") != null) return Change.PERMISSIONS;
 		if (name.startsWith("delete") || name.equals("remove") || name.equals("prune")) return Change.DELETE;
 		// Any call told to overwrite (a generated key over a stored one, say) is an overwrite.
 		if (CVMBool.TRUE.equals(RT.getIn(input, "overwrite"))) return Change.OVERWRITE;
 		// A stored key replaced is an overwrite; secrets have no read, so their names are listed.
-		if (op.contains("/secret/") && name.equals("set")) {
+		if (op.equals("v/ops/secret/set")) {
 			// Connections and an Unrestricted agent never coexist, whoever stores the key (UnrestrictedGuard).
 			if (UnrestrictedGuard.connectionKey(str(RT.getIn(input, "name")))) {
 				String refused = UnrestrictedGuard.connectRefusal(engine, owner);
@@ -354,12 +381,19 @@ final class ChangeGate {
 			if (secretExists(op, input, owner)) return Change.OVERWRITE;
 			return (connects(str(RT.getIn(input, "name"))) != null) ? Change.CONNECT : Change.NEW;
 		}
-		if (op.contains("/agent/")) return Change.NEW;
+		if (onAgent(op)) return Change.NEW;
 		// Its own notes and the shared memory never ask, whatever the verb (memory's remember and forget among them).
 		if (!god && ownNotesOrMemory(op, input)) return Change.NEW;
-		if (ADDITIVE.contains(name)) return Change.NEW;
-		if (REPLACING.contains(name)) return exists(op, input, owner) ? Change.OVERWRITE : Change.NEW;
-		return Change.OVERWRITE;
+		if (ADDITIVE.contains(op)) return Change.NEW;
+		if (Envoys.OP_MANAGE.equals(op)) return Change.ENVOY;
+		if (REPLACING.contains(op)) return exists(op, input, owner) ? Change.OVERWRITE : Change.NEW;
+		return Change.UNKNOWN;
+	}
+
+	/** Whether {@code op} is one of the venue's operations on an agent. */
+	private static boolean onAgent(String op) {
+		String agents = OPS + "agent/";
+		return op.startsWith(agents) && op.indexOf('/', agents.length()) < 0;
 	}
 
 	/** The platform a key of this name would connect at the next launch, or null. */
@@ -392,11 +426,14 @@ final class ChangeGate {
 	}
 
 	/**
-	 * Abilities that change or remove things: an agent may give another agent
-	 * one only under the gate, so what it hands on asks as its own does.
+	 * Abilities that change or remove things, or hand authority on: an agent
+	 * may give another agent one only under the gate, so what it hands on asks
+	 * as its own does. One under any of {@link #AUTHORITY} counts too.
 	 */
 	static final java.util.Set<String> CHANGING = java.util.Set.of("*", "crud", "crud/write", "crud/delete",
-		"secret", "secret/write", "agent", "agent/create", "agent/write", "mcp/token");
+		"secret", "secret/write", "agent", "agent/create", "agent/write", "mcp", "mcp/token", "callable", "callable/manage");
+	/** The families of abilities that administer the venue or an account, or grant to others. */
+	private static final java.util.Set<String> AUTHORITY = java.util.Set.of("admin", "grant");
 
 	/**
 	 * Why the caps a call confers may not be given at all, or null when the
@@ -409,7 +446,7 @@ final class ChangeGate {
 		for (ACell c : list) {
 			String can = str(RT.getIn(c, "can"));
 			String with = str(RT.getIn(c, "with"));
-			if (can == null || !CHANGING.contains(can)) continue;
+			if (can == null || !(CHANGING.contains(can) || AUTHORITY.contains(can.split("/", 2)[0]))) continue;
 			if ("crud/write".equals(can) && ("n/".equals(with) || "w/memory".equals(with))) continue;
 			if (!AgentPermissions.GATE.equals(str(RT.getIn(c, "nb", "gate")))) {
 				return "an agent may not give another (or itself) " + can + " on " + (with == null || with.isEmpty() ? "anything" : with)
@@ -495,7 +532,20 @@ final class ChangeGate {
 			return agent + " wants to store " + plainTarget(op, target) + ", which would let it use "
 				+ (p == null ? "a connected platform" : p.name()) + " with that key from Tau's next start.";
 		}
+		if (change == Change.UNKNOWN) return agent + " wants to run " + op + " on " + plainTarget(op, target) + ".";
 		return agent + " wants to " + plainVerb(change) + " " + plainTarget(op, target) + ".";
+	}
+
+	/** What a call to {@link Envoys#OP_MANAGE} does, as the owner reads it. */
+	static String envoyWords(ACell input) {
+		String envoy = "the envoy " + str(RT.getIn(input, "envoy"));
+		String action = String.valueOf(str(RT.getIn(input, "action"))).toLowerCase(java.util.Locale.ROOT);
+		return switch (action) {
+			case "revoke" -> "revoke the token of " + envoy;
+			case "extend" -> "let the token of " + envoy + " last " + Envoys.days(input) + " more days from now";
+			case "end" -> "end " + envoy + ", deleting it and its conversations";
+			default -> action + " " + envoy;
+		};
 	}
 
 	/** The card's title in plain words: "Replace your note plan?". */
@@ -505,6 +555,7 @@ final class ChangeGate {
 			tau.connections.Platform p = connects(keyName(target));
 			return "Store " + plainTarget(op, target) + " and connect " + (p == null ? "a platform" : p.name()) + "?";
 		}
+		if (change == Change.UNKNOWN) return "Run " + op.substring(OPS.length()) + " on " + plainTarget(op, target) + "?";
 		String verb = plainVerb(change);
 		return Character.toUpperCase(verb.charAt(0)) + verb.substring(1) + " " + plainTarget(op, target) + "?";
 	}
@@ -542,12 +593,14 @@ final class ChangeGate {
 	}
 
 	/** Raises the approval in the owner's Inbox, as the agent, and returns its job. */
-	private Job ask(String caller, String owner, Change change, String op, String target, ACell caps, AllowedChange always, boolean god) {
+	private Job ask(String caller, String owner, Change change, String op, String target, ACell input, AllowedChange always, boolean god) {
 		String agent = (agentId(caller) != null) ? agentId(caller) : caller;
 		String verb = switch (change) {
 			case DELETE -> "Delete";
 			case PERMISSIONS -> "Give permissions to";
 			case CONNECT -> "Store and connect";
+			case ENVOY -> "Change the envoy";
+			case UNKNOWN -> "Run " + op + " on";
 			default -> "Overwrite";
 		};
 		// A god acting through its sudo is no agent of the owner's: the card is raised as the owner,
@@ -556,8 +609,13 @@ final class ChangeGate {
 			: engine.context(Strings.create(owner), Strings.create(caller));
 		String title = plainTitle(change, op, target);
 		String what = plainAsk(agent, change, op, target);
-		if (caps != null) {
-			what += " It would be able to: " + String.join("; ", AgentPermissions.words(caps)) + ".";
+		if (change == Change.PERMISSIONS) {
+			what += " It would be able to: " + String.join("; ", AgentPermissions.words(RT.getIn(input, "config", "caps"))) + ".";
+		}
+		if (change == Change.ENVOY) {
+			String words = envoyWords(input);
+			title = Character.toUpperCase(words.charAt(0)) + words.substring(1) + "?";
+			what = agent + " wants to " + words + ".";
 		}
 		var card = Hitl.request(title)
 			.description(what + " Nothing changes until you approve.\n\nDetails: " + target + "  ·  " + op)

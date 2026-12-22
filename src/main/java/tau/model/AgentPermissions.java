@@ -117,7 +117,7 @@ public final class AgentPermissions {
 		tau.connections.Grants.moltbookUse(),
 		cap("s/", "crud/read"), gated("s/", "secret/write"),
 		cap("x/oauth/", "crud/read"),
-		cap("x/token", "crud/read"), gated("x/token", "mcp/token"), gated("x/token", "admin/token"),
+		cap("x/token", "crud/read"),
 		cap("a/", "asset/store"),
 		cap("g/", "crud/read"), gated("g/", "agent/create"), cap("g/", "agent/request"), cap("g/", "agent/message"),
 		gated("g/", "agent/write"),
@@ -125,6 +125,31 @@ public final class AgentPermissions {
 		cap("x/schedule/", "schedule/manage"),
 		cap("x/room/", "crud/read"), cap("x/room/", "room/post"), cap("x/room/", "room/create"),
 		cap("claudecode/", "claudecode/run")));
+
+	/**
+	 * The rights over access tokens {@link #ASSISTANT} held until creating one
+	 * became the owner's alone by default, in Settings.
+	 */
+	private static final AVector<ACell> FORMER_TOKEN_RIGHTS = Vectors.of(
+		gated("x/token", "mcp/token"), gated("x/token", "admin/token"));
+
+	/**
+	 * {@code caps} without {@link #FORMER_TOKEN_RIGHTS} where that set had
+	 * them, straight after reading the tokens. One anywhere else is a grant the
+	 * owner gave since, and stays. Unrestricted stays as it is.
+	 */
+	public static ACell withoutFormerTokenRights(ACell caps) {
+		AVector<ACell> list = RT.ensureVector(caps);
+		if (list == null) return caps;
+		ACell reads = cap("x/token", "crud/read");
+		AVector<ACell> kept = Vectors.empty();
+		boolean inSet = false;
+		for (ACell c : list) {
+			inSet = c.equals(reads) || (inSet && FORMER_TOKEN_RIGHTS.contains(c));
+			if (!inSet || c.equals(reads)) kept = kept.conj(c);
+		}
+		return kept;
+	}
 
 	/**
 	 * The scoped assistant set with every connection grant {@code current}
@@ -158,6 +183,7 @@ public final class AgentPermissions {
 		"Reach the internet directly: public pages and searches go through Tau, and a connected platform's address comes with its connection",
 		"Disconnect a connected account",
 		"Hand out access to others",
+		"Create, change or revoke an access token, or read its key: you do these in Settings, under Access",
 		"Read the venue's settings",
 		"Run the venue: people, adapters, restarts, and relaunches (Odin does these when asked)");
 

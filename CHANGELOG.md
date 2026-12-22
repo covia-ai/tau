@@ -38,6 +38,9 @@ the design; the docs say how things are, this file says what changed. Add to
 - Google's sign-in setup keeps the Client ID and Client Secret you pasted when you look at another page and come back, until you sign in, cancel, or lock Tau (CONNECTIONS.md).
 - A soak's stop line is the last thing written: a sample or a freeze check still under way as Tau quits adds nothing after it (LAUNCH.md).
 - An approval card names exactly what a call would change, whatever other fields the call carries, and Tau's change check answers only for the agent or person making the call (SKILLS.md).
+- Access tokens are yours to create, change and revoke, in *Settings → Access*: the standard assistant only lists them, unless you give it the right ([SECURITY.md](docs/SECURITY.md#what-the-main-assistant-may-do)). It can still end an envoy, or change how long its token lasts, once you approve ([REMOTE_AGENTS.md](docs/REMOTE_AGENTS.md#renewing-and-ending)).
+- Tau's change check goes by an operation's full path: your agents change your data through the venue's own operations, and one Tau doesn't know asks you first ([SKILLS.md](docs/SKILLS.md#deletes-and-overwrites-wait-for-you)).
+- Eir and Thor ask you before giving an agent more permissions, as Odin does ([GODS.md](docs/GODS.md)).
 - A room post made with an access token reaches the owner's agent as made through that token, by name, not as written by the owner (ROOMS.md).
 - *Left this computer* lists the WebSockets an agent opens and what it sends on them. The standard assistant has no grant to use one (PRIVACY-ON-YOUR-MACHINE.md).
 - The chat captions a message as spoken here, or as an answer from your Inbox, only when the venue's own record says it was sent here directly (CONFIGURATION.md).

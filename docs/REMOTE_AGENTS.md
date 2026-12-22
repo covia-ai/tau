@@ -79,7 +79,9 @@ that tells Hermod a week before it ends (a quarter of its life before, for a
 token of under four weeks), so he can ask the owner what to do.
 `brightside:manage-envoy` changes an envoy and refuses anything Tau has not
 recorded as one, and `brightside:list-envoys` shows them with their records;
-both act entirely as their caller. Giving the token longer keeps its key, so
+both act as their caller. An assistant that may change the envoy but holds no
+right over tokens ends it, or revokes or extends its token, once the owner
+approves that call in the Inbox. Giving the token longer keeps its key, so
 the remote agent needs nothing new. For a new key, the token is revoked and
 `make-envoy` called again with the envoy's name: only a new token is made,
 and the envoy keeps its reach and conversations. Ending an envoy revokes its

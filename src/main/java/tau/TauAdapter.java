@@ -541,7 +541,7 @@ public class TauAdapter extends AAdapter {
 	}
 
 	/** The equivalent address used by the gods' fixed allowlists; never broadens their scope. */
-	private static String policyOperation(String operation) {
+	static String policyOperation(String operation) {
 		String prefix = "v/ops/brightside/";
 		return operation.startsWith(prefix) ? "v/ops/tau/" + operation.substring(prefix.length()) : operation;
 	}
@@ -1251,21 +1251,22 @@ public class TauAdapter extends AAdapter {
 			AMap<AString, ACell> sudo = Maps.of(K_DID_FIELD, user, K_OPERATION, operation, K_INPUT, operationInput);
 			// Odin answers to the user he acts for: a delete, an overwrite or an agent's permissions
 			// changed through his sudo waits for that user's yes, as their own gated assistants' do.
-			if (god == Odin.GOD && changesState(operation)) {
+			// Any other god may change an agent, or take permissions from it, but giving it more waits too.
+			String policy = policyOperation(operation);
+			if (god == Odin.GOD ? changesState(operation) : widens(user, policy, operationInput)) {
 				// An agent with no list of permissions holds the user's whole authority, past every gate:
-				// only the user makes one, never Odin for them.
-				String policy = policyOperation(operation);
+				// only the user makes one, never a god for them.
 				// An update merges its config over the agent's, so only one that names caps can widen it.
 				ACell given = RT.getIn(operationInput, Fields.CONFIG);
 				AMap<AString, ACell> config = RT.ensureMap(given);
 				if (given != null && config == null && policy.startsWith("v/ops/agent/")) {
 					// A config by reference could carry caps no check here or at the gate can read.
-					throw new covia.exception.AuthException("Odin gives an agent its config inline. Nothing was changed.");
+					throw new covia.exception.AuthException(god.id() + " gives an agent its config inline. Nothing was changed.");
 				}
 				boolean namesCaps = config != null && config.containsKey(Fields.CAPS);
 				if (("v/ops/agent/create".equals(policy) || ("v/ops/agent/update".equals(policy) && namesCaps))
 						&& RT.ensureVector(RT.getIn(config, Fields.CAPS)) == null) {
-					throw new covia.exception.AuthException("Odin gives an agent a list of permissions; one with "
+					throw new covia.exception.AuthException(god.id() + " gives an agent a list of permissions; one with "
 						+ user + "'s whole authority is made only by them. Nothing was changed.");
 				}
 				AString asGod = Strings.create(user + ":g:" + god.id());
@@ -1277,6 +1278,31 @@ public class TauAdapter extends AAdapter {
 		} catch (Exception e) {
 			return CompletableFuture.failedFuture(e);
 		}
+	}
+
+	/**
+	 * Whether {@code agent:create} or {@code agent:update} with {@code input}
+	 * would give {@code user}'s agent a permission it doesn't hold now, or
+	 * ones that can't be read here. Taking permissions away, or giving a list
+	 * to an agent with the user's whole authority, is no widening.
+	 */
+	private boolean widens(AString user, String operation, ACell input) {
+		boolean create = "v/ops/agent/create".equals(operation);
+		if (!create && !"v/ops/agent/update".equals(operation)) return false;
+		ACell given = RT.getIn(input, Fields.CONFIG);
+		AMap<AString, ACell> config = RT.ensureMap(given);
+		if (config == null) return create || given != null;
+		if (!config.containsKey(Fields.CAPS)) return create;
+		AVector<ACell> next = RT.ensureVector(config.get(Fields.CAPS));
+		if (create || next == null) return true;
+		ACell record = EmbeddedVenue.agentRecord(engine, user.toString(), String.valueOf(RT.getIn(input, Fields.AGENT_ID)));
+		if (record == null) return true; // named in a form not read here
+		ACell now = RT.getIn(record, Fields.CONFIG, Fields.CAPS);
+		if (tau.model.AgentPermissions.unrestricted(now)) return false;
+		AVector<ACell> held = RT.ensureVector(now);
+		if (held == null) return true;
+		for (ACell cap : next) if (!held.contains(cap)) return true;
+		return false;
 	}
 
 	/**

@@ -97,10 +97,11 @@ public final class Grants {
 	/**
 	 * {@code caps} without a blanket secret use or an unbound connected-account
 	 * use, and with the Moltbook key's own grant bound to Moltbook, in place of
-	 * the unbound one older assistants hold. Unrestricted stays as it is.
+	 * the unbound one older assistants hold, and without the rights over access
+	 * tokens they were made with. Unrestricted stays as it is.
 	 */
 	public static ACell narrow(ACell caps) {
-		AVector<ACell> list = RT.ensureVector(caps);
+		AVector<ACell> list = RT.ensureVector(tau.model.AgentPermissions.withoutFormerTokenRights(caps));
 		if (list == null) return caps;
 		List<ACell> out = new ArrayList<>();
 		AMap<AString, ACell> moltbook = moltbookUse();

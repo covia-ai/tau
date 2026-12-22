@@ -68,7 +68,7 @@ class SkillIndexTest {
 		String did = Identity.of("skill-routes").userDID(venue.did());
 		var tokens = load(did, "covia-grid", "discovery", "mcp-tokens");
 		assertEquals(load(did, "security", "mcp-tokens").id(), tokens.id());
-		assertTrue(tokens.toolOps().contains(Strings.create("v/ops/token/delete")));
+		assertTrue(tokens.toolOps().contains(Strings.create("v/ops/token/list")));
 		assertFalse(tokens.toolOps().contains(Strings.create("v/ops/mcp/create-token")));
 		assertEquals(load(did, "integrations", "platforms", "jira").id(),
 			load(did, "integrations", "connections", "jira").id());

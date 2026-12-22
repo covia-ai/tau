@@ -122,6 +122,8 @@ final class Envoys {
 	private static final AString K_INPUT = Strings.intern("input");
 	private static final AString K_TIME = Strings.intern("time");
 	private static final AString K_DESCRIPTION = Strings.intern("description");
+	/** The resource a right over the owner's access tokens names. */
+	private static final AString TOKENS = Strings.intern("x/token");
 	private static final int MAX_ID = 64;
 
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(Envoys.class);
@@ -283,9 +285,10 @@ final class Envoys {
 		if ("end".equals(action)) {
 			// The token goes first: an envoy deleted while its token stands would
 			// leave the token reaching any later agent of the same id.
-			if (tokenExpiries(ctx).containsKey(Strings.create(id))) run("v/ops/token/delete", Maps.of(K_NAME, id), ctx);
+			RequestContext keeper = keeper(ctx, id, input);
+			if (tokenExpiries(ctx).containsKey(Strings.create(id))) run("v/ops/token/delete", Maps.of(K_NAME, id), keeper);
 			if (EmbeddedVenue.agentRecord(engine, owner.toString(), id) != null) {
-				run("v/ops/agent/delete", agent.assoc(K_REMOVE, CVMBool.TRUE), ctx);
+				run("v/ops/agent/delete", agent.assoc(K_REMOVE, CVMBool.TRUE), keeper);
 			}
 			tau.deleteEnvoy(owner, id);
 			log.info("Envoy {}: end", id);
@@ -304,11 +307,11 @@ final class Envoys {
 				if (!Suspension.byFault(info)) throw new ConflictException(id + " is not stopped");
 				run("v/ops/agent/resume", agent, ctx);
 			}
-			case "revoke" -> run("v/ops/token/delete", Maps.of(K_NAME, id), ctx);
+			case "revoke" -> run("v/ops/token/delete", Maps.of(K_NAME, id), keeper(ctx, id, input));
 			case "extend" -> {
 				int days = days(input);
 				long expires = System.currentTimeMillis() + days * 86_400_000L;
-				run("v/ops/token/update", Maps.of(K_NAME, id, K_EXPIRES, CVMLong.create(expires)), ctx);
+				run("v/ops/token/update", Maps.of(K_NAME, id, K_EXPIRES, CVMLong.create(expires)), keeper(ctx, id, input));
 				remindBeforeEnd(ctx, id, expires, days * 86_400_000L);
 				done = done.assoc(K_EXPIRES, CVMLong.create(expires));
 			}
@@ -322,6 +325,25 @@ final class Envoys {
 		}
 		log.info("Envoy {}: {}", id, action);
 		return done;
+	}
+
+	/**
+	 * Who changes recorded envoy {@code id}'s token: the caller, whose right to
+	 * it Covia checks; or, for an agent that may change the envoy but has no
+	 * right over tokens, the owner, once they have approved this very call.
+	 */
+	private RequestContext keeper(RequestContext ctx, String id, ACell input) {
+		boolean scoped = Engine.agentIdIn(ctx.getUserDID(), ctx.getAuthorityDID()) != null && ctx.getCaps() != null;
+		if (!scoped || engine.authorityMayCover(ctx, TOKENS, Abilities.ADMIN_TOKEN)) return ctx;
+		AString envoy = Strings.create("g/" + id);
+		if (!engine.authorityMayCover(ctx, envoy, Abilities.AGENT_WRITE)) engine.requireAuthority(ctx, envoy, Abilities.AGENT_WRITE);
+		try {
+			tau.changeGate().check(Maps.of(Fields.OPERATION, OP_MANAGE, Fields.INPUT, input,
+				Fields.CALLER, ctx.getAuthorityDID()), ctx).join();
+		} catch (CompletionException e) {
+			throw (e.getCause() instanceof RuntimeException refused) ? refused : e;
+		}
+		return RequestContext.of(ctx.getUserDID());
 	}
 
 	/**
@@ -476,7 +498,7 @@ final class Envoys {
 		return agents;
 	}
 
-	private static int days(ACell input) {
+	static int days(ACell input) {
 		ACell cell = RT.getIn(input, K_DAYS);
 		if (cell == null) return DEFAULT_DAYS;
 		CVMLong n = RT.ensureLong(cell);

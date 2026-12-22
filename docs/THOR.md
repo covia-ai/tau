@@ -56,7 +56,9 @@ inside any of this venue's users' namespaces, he can stop, restart,
 reconfigure or remove an agent, taking away its tools or who may talk to it;
 edit or remove workspace data; cancel schedules; and disconnect connected
 accounts. His prompt requires telling the owner through the Inbox and acting
-on their answer. Reversal is possible only when the action and retained data
+on their answer. Taking permissions from an agent takes effect at once;
+giving it more waits for that user's yes in their Inbox ([GODS.md](GODS.md)).
+Reversal is possible only when the action and retained data
 allow it; a warning alone cannot restore deleted state. Stopping an envoy does
 not stop its remote agent reading it, so for a misused envoy he asks Hermod
 to revoke its token ([HERMOD.md](HERMOD.md)).

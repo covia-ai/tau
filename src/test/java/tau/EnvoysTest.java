@@ -236,6 +236,50 @@ class EnvoysTest {
 		assertEquals(null, token(owner, "muse-envoy"), "nothing is handed out");
 	}
 
+	@Test
+	void theScopedDefaultAssistantManagesAnEnvoyOnceTheOwnerApproves() throws Exception {
+		AString owner = ShortGateWaits.givingUpSoon(owner("envoys-scoped-manage"));
+		RequestContext wide = agent(owner, "wide");
+		make(wide, Maps.of("name", "kept", "remote", "Muse", "days", 7L));
+		make(wide, Maps.of("name", "other", "remote", "Muse", "days", 7L));
+		new ChatSession(shared.venue().clientAs(owner.toString()), new AppConfig.Chat("plain", AppConfig.DEFAULT_OPERATION,
+			AppConfig.ECHO_LLM_OPERATION, "Echo."), "plain").ensureAgent();
+		RequestContext scoped = engine().context(owner, Principals.agentDID(owner, Strings.create("plain")));
+		long until = token(owner, "kept").expires();
+
+		ACell extend = Maps.of("envoy", "kept", "action", "extend", "days", 30L);
+		assertRefused(covia.exception.AuthException.class, () -> run(Envoys.OP_MANAGE, extend, scoped));
+		assertEquals(until, token(owner, "kept").expires(), "it waits for the owner");
+		answer(owner);
+		// Yes to that call is yes to no other: not to a longer one, nor for another envoy.
+		assertRefused(covia.exception.AuthException.class, () -> run(Envoys.OP_MANAGE, 
+			Maps.of("envoy", "kept", "action", "extend", "days", 90L), scoped));
+		assertRefused(covia.exception.AuthException.class, () -> run(Envoys.OP_MANAGE, Maps.of("envoy", "other", "action", "revoke"), scoped));
+		assertEquals(until, token(owner, "kept").expires());
+		run(Envoys.OP_MANAGE, extend, scoped);
+		assertTrue(token(owner, "kept").expires() > until);
+
+		ACell end = Maps.of("envoy", "kept", "action", "end");
+		assertRefused(covia.exception.AuthException.class, () -> run(Envoys.OP_MANAGE, end, scoped));
+		answer(owner);
+		run(Envoys.OP_MANAGE, end, scoped);
+		assertNull(token(owner, "kept"));
+		assertNull(shared.venue().agentRecord(owner.toString(), "kept"));
+		assertEquals("other", token(owner, "other").name().toString());
+
+		// An envoy may not manage itself: it may change no agent.
+		RequestContext envoy = engine().context(owner, Principals.agentDID(owner, Strings.create("other")));
+		assertRefused(covia.exception.AuthException.class, () -> run(Envoys.OP_MANAGE, Maps.of("envoy", "other", "action", "extend"), envoy));
+	}
+
+	/** Approves the newest open request. */
+	private static void answer(AString owner) throws Exception {
+		Inbox.Request card = Inbox.parse(shared.venue().inbox(owner.toString()), owner.toString()).stream()
+			.filter(Inbox.Request::open).findFirst().orElseThrow();
+		Inbox.answer(shared.venue().clientAs(owner.toString()), card.id(),
+			new Inbox.Answer(java.util.Map.of("ok", true), java.util.Map.of(), List.of(), null));
+	}
+
 	/** An agent the owner made Unrestricted: making envoys needs that while the default assistant is scoped. */
 	private static RequestContext agent(AString owner, String id) throws Exception {
 		new ChatSession(shared.venue().clientAs(owner.toString()), new AppConfig.Chat(id, AppConfig.DEFAULT_OPERATION,
