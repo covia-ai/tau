@@ -53,6 +53,9 @@ public final class GeneralPanel extends SettingsPage {
 		/** How long a pause after speaking sends the message, in seconds; 0 for only "Go" or Enter. */
 		void setSendAfterPause(int seconds);
 
+		/** How long your agents wait for a model that sends nothing, in seconds. */
+		void setModelSilence(int seconds);
+
 		/** Compact the data store the next time Tau starts, or not. */
 		void setCompactAtNextStart(boolean value);
 
@@ -102,6 +105,9 @@ public final class GeneralPanel extends SettingsPage {
 	/** The pauses offered, in seconds, before "never". */
 	private static final int[] PAUSES = { 2, 3, 5, 8 };
 	private final JComboBox<Pause> pause = new JComboBox<>();
+	/** The waits for a silent model offered, in seconds. */
+	private static final int[] SILENCES = { 60, 120, 300, 600, 1800, 3600 };
+	private final JComboBox<Silence> silence = new JComboBox<>();
 	private final JCheckBox readAloud = new JCheckBox("Read replies aloud");
 	private final JLabel readAloudNote = Labels.small(
 		"Off: right-click a reply and choose Read aloud to hear just that one. Esc stops it.");
@@ -153,6 +159,14 @@ public final class GeneralPanel extends SettingsPage {
 			host::newChat);
 		refresh = action(chat, "Refresh conversations", "Check the current agent's conversations for changes now",
 			host::refreshConversations);
+
+		silence.addActionListener(e -> {
+			if (!syncing && silence.getSelectedItem() instanceof Silence s) host.setModelSilence(s.seconds());
+		});
+		addField("Give up on a silent model",
+			"How long your agents wait while a model sends nothing at all. Anything it sends starts the count again, "
+				+ "so a long reply is never cut off.",
+			silence);
 
 		group("Account");
 		JPanel account = buttons();
@@ -327,6 +341,17 @@ public final class GeneralPanel extends SettingsPage {
 		syncing = false;
 	}
 
+	/** Refreshes the wait for a silent model; one not offered is shown among them, in its place. */
+	public void refreshModelSilence(int seconds) {
+		syncing = true;
+		DefaultComboBoxModel<Silence> waits = new DefaultComboBoxModel<>();
+		IntStream.concat(IntStream.of(SILENCES), IntStream.of(seconds)).distinct().sorted()
+			.forEach(s -> waits.addElement(new Silence(s)));
+		waits.setSelectedItem(new Silence(seconds));
+		silence.setModel(waits);
+		syncing = false;
+	}
+
 	/**
 	 * Refreshes the data store's size and whether compaction is asked for, and
 	 * offers to remove the originals repairs kept when there are any. Null when
@@ -353,6 +378,16 @@ public final class GeneralPanel extends SettingsPage {
 		public String toString() {
 			if (seconds == 0) return "Never: I'll say “Go”";
 			return "After " + seconds + ((seconds == 1) ? " second" : " seconds");
+		}
+	}
+
+	/** A choice of how long to wait for a model that sends nothing. */
+	private record Silence(int seconds) {
+		@Override
+		public String toString() {
+			if (seconds % 60 != 0) return "After " + seconds + " seconds";
+			int minutes = seconds / 60;
+			return "After " + minutes + ((minutes == 1) ? " minute" : " minutes");
 		}
 	}
 

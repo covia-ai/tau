@@ -34,8 +34,8 @@ and resource, never the caller's other rights, and anything shaped like a key
 is masked. The common model failures each have a line of their own: a
 conversation too long for the model, a reply it declined, left empty or sent
 in a form Covia couldn't read, a provider or Ollama out of reach, a provider
-that didn't answer in time, a model call past its time limit, a model the
-provider no longer has, and one Ollama hasn't pulled. They,
+that didn't answer in time, a connection that dropped, a model that stopped
+sending anything, a model the provider no longer has, and one Ollama hasn't pulled. They,
 and a refusal, are recognised by Covia's own wording (its "Capability denied"
 and other "denied" messages for a refusal), since a provider's words vary. A
 paid-plan refusal reads in the chat card's words and in the calm style,
@@ -156,6 +156,9 @@ reads Finished later, greyed, with the outcome inside, so nothing reads as
 running once it has finished and Done or Failed shows only once, under the
 reply it led to. It backs nothing in its own turn, whose reply was written
 before the job ended.
+A reply that broke off part way shows what had arrived with a quiet
+"Interrupted" note under it, from the mark the venue keeps on that turn
+(`interrupted`), so half an answer is never taken for a whole one.
 A step the owner stopped reads *Stopped*, greyed with a square, never a red
 *Failed*, since stopping was their own choice: Tau cancels the call with a
 reason of its own (`LiveTurn.STOP_REASON`), the venue returns that reason as

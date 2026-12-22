@@ -106,6 +106,18 @@ class ChatSessionTest {
 	}
 
 	@Test
+	@SuppressWarnings("unchecked")
+	void aNewAgentWaitsForASilentModelAsTheOwnerChose() throws Exception {
+		String plain = "bs-silence-default", chosen = "bs-silence-chosen";
+		new ChatSession(venue, echoChat(plain)).waitingForModel(null).ensureAgent();
+		assertEquals(AbstractLLMAdapter.DEFAULT_LLM_TIMEOUT_MS, AbstractLLMAdapter.resolveLlmTimeoutMs(
+			(AMap<AString, ACell>) RT.getIn(agentInfo(plain), Fields.CONFIG)));
+		new ChatSession(venue, echoChat(chosen)).waitingForModel(600).ensureAgent();
+		assertEquals(600_000, AbstractLLMAdapter.resolveLlmTimeoutMs(
+			(AMap<AString, ACell>) RT.getIn(agentInfo(chosen), Fields.CONFIG)));
+	}
+
+	@Test
 	void onDemandSkillsAreDiscoverableWithoutBeingPinned() throws Exception {
 		String agentId = "bs-child-skills";
 		ChatSession s = new ChatSession(venue, echoChat(agentId), "Tester");

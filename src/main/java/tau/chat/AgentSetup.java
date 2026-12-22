@@ -22,6 +22,8 @@ import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.data.Vectors;
 import convex.core.data.prim.CVMBool;
+import convex.core.data.prim.CVMLong;
+import covia.adapter.agent.AbstractLLMAdapter;
 import covia.api.Fields;
 
 /**
@@ -49,6 +51,16 @@ public final class AgentSetup {
 	private static final AString K_USER_NAME = Strings.intern("userName");
 
 	private AgentSetup() {
+	}
+
+	/**
+	 * {@code config} waiting {@code seconds} for a model that sends nothing
+	 * before its turn fails, or as it is for null: the venue's own limit then
+	 * stands. Anything the model sends starts the count again.
+	 */
+	public static AMap<AString, ACell> waiting(AMap<AString, ACell> config, Integer seconds) {
+		return (seconds == null) ? config
+			: config.assoc(AbstractLLMAdapter.K_LLM_TIMEOUT_MS, CVMLong.create(seconds * 1000L));
 	}
 
 	/**

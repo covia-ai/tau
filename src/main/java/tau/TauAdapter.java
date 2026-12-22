@@ -506,6 +506,9 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	/** How long a pause after speaking sends the message, in seconds. */
 	static final String SEND_AFTER_PAUSE = "voice/sendAfterPauseSeconds";
 
+	/** How long the owner's agents wait for a model that sends nothing, in seconds. */
+	static final String MODEL_SILENCE = "agents/modelSilenceSeconds";
+
 	/** One of the installation's on/off settings ({@link #READ_ALOUD} and the rest), or null if never chosen. */
 	public Boolean flag(String key) {
 		return (adapterState().read(key) instanceof CVMBool b) ? b.booleanValue() : null;
@@ -532,6 +535,15 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 
 	public void saveSendAfterPauseSeconds(int seconds) {
 		adapterState().write(SEND_AFTER_PAUSE, CVMLong.create(Math.max(0, seconds)));
+	}
+
+	/** How long the owner's agents wait for a model that sends nothing, in seconds, or null if never chosen. */
+	public Integer modelSilenceSeconds() {
+		return (adapterState().read(MODEL_SILENCE) instanceof CVMLong n) ? (int) n.longValue() : null;
+	}
+
+	public void saveModelSilenceSeconds(int seconds) {
+		adapterState().write(MODEL_SILENCE, CVMLong.create(Math.max(1, seconds)));
 	}
 
 	/** A deleted person's part — their map settings, envoys, allowed changes and permissions — goes with them. */
@@ -572,7 +584,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	/** What this adapter stores, version by version (docs/APP_STATE.md, "Changing a stored shape"). */
 	@Override
 	public List<covia.venue.migration.MigrationStep> stateSteps() {
-		return List.of(new ClaudeCodeAutoStep(), new PrivilegesStep());
+		return List.of(new ClaudeCodeAutoStep(), new PrivilegesStep(), new ModelSilenceStep());
 	}
 
 	@Override

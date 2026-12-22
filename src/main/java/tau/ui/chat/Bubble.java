@@ -101,6 +101,12 @@ final class Bubble extends Card {
 		return new Bubble(pane, false);
 	}
 
+	/** Shows {@code markdown} instead: a reply growing as it is written. */
+	void setMarkdown(String markdown) {
+		if (text instanceof MarkdownPane pane) pane.setMarkdown(markdown);
+		revalidate();
+	}
+
 	/** The bubble's text component — for wiring selection tracking and a context menu. */
 	JTextComponent textComponent() {
 		return text;

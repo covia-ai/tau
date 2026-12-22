@@ -498,6 +498,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void setModelSilence(int seconds) {
+				app.setModelSilenceSeconds(seconds);
+			}
+
+			@Override
 			public void setCompactAtNextStart(boolean value) {
 				try {
 					app.setCompactAtNextStart(value);
@@ -1478,6 +1483,7 @@ public final class MainWindow extends JFrame {
 		settingsScreen.general().refreshSignIn(app.startAtSignInOffered(), app.startAtSignIn(),
 			app.hasRememberedPassphrase(), app.startAtSignInUnavailable());
 		settingsScreen.general().refreshVoice(app.readRepliesAloud(), app.sendAfterPauseSeconds());
+		settingsScreen.general().refreshModelSilence(app.modelSilenceSeconds());
 		settingsScreen.general().refreshStore(app.storeReport());
 		settingsScreen.theme().refresh(app.mode(), app.theme(), app.accent(), app.higherContrast());
 		settingsScreen.theme().refreshLayout(railShell, tau.ui.components.Density.compact());

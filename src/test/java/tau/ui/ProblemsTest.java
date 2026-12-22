@@ -76,7 +76,11 @@ class ProblemsTest {
 
 	@Test
 	void aModelThatTookTooLongIsNotTheNetwork() {
-		assertEquals(Problems.Kind.MODEL_TOO_SLOW, Problems.classify("LLM call timed out after 120000ms").kind());
+		assertEquals(Problems.Kind.MODEL_TOO_SLOW, Problems.classify(
+			AbstractLLMAdapter.LLM_TIMEOUT_PREFIX + "120000ms").kind());
+		for (String lost : java.util.List.of(LangChainAdapter.REPLY_CUT_SHORT, LangChainAdapter.PROVIDER_CONNECTION_LOST)) {
+			assertEquals(Problems.Kind.CONNECTION_LOST, Problems.classify(lost.formatted("anthropic", "claude-x")).kind());
+		}
 		assertEquals(Problems.Kind.NETWORK, Problems.classify("connect timed out").kind());
 	}
 
@@ -325,6 +329,7 @@ class ProblemsTest {
 			case OLLAMA_NOT_RUNNING -> "Ollama not reachable at http://localhost:11434";
 			case MODEL_TOO_SLOW -> "LLM call timed out after 120000ms (v/ops/x)";
 			case PROVIDER_TIMED_OUT -> "Model provider x did not answer in time for model y; retry later";
+			case CONNECTION_LOST -> "Model provider x lost the connection before finishing its reply for model y; retry";
 			case UNREADABLE_ANSWER -> "Model provider x answered for model y with a response the venue could not read";
 			case OLLAMA_MODEL_MISSING -> "Model provider ollama has no model y, or the url names no model API";
 			case OTHER -> "odd";

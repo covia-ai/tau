@@ -287,6 +287,8 @@ public final class ChatPanel extends JPanel {
 	private LiveTurn liveTurn; // the turn in flight, built from the agent's live events
 	private ExpandableActivity liveChip; // its steps so far, grown in place
 	private Component liveRow;
+	private Bubble liveReply; // the reply as the model writes it, where the finished one will stand
+	private Component liveReplyRow;
 	private Consumer<String> conversationCommitted = ignored -> {
 	};
 	private volatile ChatSession session;
@@ -527,6 +529,9 @@ public final class ChatPanel extends JPanel {
 		if (liveTurn == null || thinkingBubble == null) return;
 		if (!liveTurn.apply(event, toolLabel)) return;
 		showStatus(liveTurn.status());
+		showLiveReply();
+		// Text arrives several times a second and changes nothing else.
+		if (AgentEvents.INFERENCE_PROGRESS.equals(event.type())) return;
 		showLiveSteps();
 		showBeat();
 	}
@@ -626,6 +631,58 @@ public final class ChatPanel extends JPanel {
 		updateOrbit();
 		column.revalidate();
 		scrollToBottom();
+	}
+
+	/**
+	 * The reply as it is written, above its turn's steps as the finished reply
+	 * will be, or no row while there is no text. The chat follows the text only
+	 * while its end is in view, so reading further up is left alone.
+	 */
+	private void showLiveReply() {
+		String text = liveTurn.reply();
+		if (text == null) {
+			if (liveReplyRow == null) return;
+			removeLiveReply();
+		} else {
+			boolean following = atBottom();
+			if (liveReply == null) {
+				liveReply = Bubble.markdown(text);
+				liveReply.setAvailableWidth(scroll.getViewport().getWidth());
+				trackSelection(liveReply);
+				liveReplyRow = leftRow(liveReply);
+				column.add(liveReplyRow, indexOf(liveRow != null ? liveRow : thinkingRow));
+			} else {
+				liveReply.setMarkdown(text);
+			}
+			if (following) scrollToBottom();
+		}
+		column.revalidate();
+		column.repaint();
+	}
+
+	/** The reply on screen while it is written, or null, for tests. */
+	String liveReplyText() {
+		return (liveReply != null) ? ((covia.gui.markdown.MarkdownPane) liveReply.textComponent()).getMarkdown() : null;
+	}
+
+	private void removeLiveReply() {
+		if (liveReplyRow != null) column.remove(liveReplyRow);
+		liveReplyRow = null;
+		liveReply = null;
+	}
+
+	/** Whether the end of the conversation is in view, give or take a line. */
+	private boolean atBottom() {
+		var bar = scroll.getVerticalScrollBar();
+		return bar.getValue() + bar.getVisibleAmount() >= bar.getMaximum() - 2 * bar.getUnitIncrement(1) - 24;
+	}
+
+	/** Selecting text in {@code bubble} makes it the one Copy takes from. */
+	private void trackSelection(Bubble bubble) {
+		JTextComponent ta = bubble.textComponent();
+		ta.addCaretListener(e -> {
+			if (e.getDot() != e.getMark()) lastSelectedBubble = ta;
+		});
 	}
 
 	/**
@@ -922,7 +979,9 @@ public final class ChatPanel extends JPanel {
 
 	private Component rowFor(SessionHistory.Item it) {
 		if (it instanceof SessionHistory.Message m) {
-			return messageRow(m.role(), m.text(), caption(m.origin(), m.waiting(), m.claimed()), m.request(), unbacked(m));
+			String caption = caption(m.origin(), m.waiting(), m.claimed());
+			if (m.interrupted()) return interrupted(bubbleRow(m.text(), false, caption, false));
+			return messageRow(m.role(), m.text(), caption, m.request(), unbacked(m));
 		}
 		if (it instanceof SessionHistory.Activity a) return activityRow(a);
 		if (it instanceof SessionHistory.Summary s) {
@@ -1380,6 +1439,7 @@ public final class ChatPanel extends JPanel {
 				if (session != s || bindingVersion != version) return;
 				busy = false;
 				acceptedSession = null;
+				String broken = (liveTurn != null && liveTurn.interrupted()) ? liveTurn.reply() : null;
 				hideThinking();
 				if (failure == null) {
 					addTurn("assistant", reply.text());
@@ -1393,6 +1453,8 @@ public final class ChatPanel extends JPanel {
 					if (sid != null) conversationCommitted.accept(sid);
 				} else {
 					log.warn("Chat send failed", failure);
+					// What had arrived stays, marked, as the venue's own record of the turn has it.
+					if (broken != null) addMessage(SessionHistory.Message.interrupted(broken));
 					if (!appendPlanRefusal(failure)) appendProblem(tau.ui.Problems.describe(failure));
 				}
 				focusInput();
@@ -1545,11 +1607,14 @@ public final class ChatPanel extends JPanel {
 		// The venue records the turn in the agent session; the UI reflects it
 		// optimistically and keeps `displayed` in step so the watcher's compare
 		// doesn't re-render our own turns.
-		SessionHistory.Message added = new SessionHistory.Message(role, text, origin, waiting);
+		addMessage(new SessionHistory.Message(role, text, origin, waiting));
+	}
+
+	private void addMessage(SessionHistory.Message added) {
 		displayed.add(added);
 		hideEmptyState();
-		Component row = messageRow(role, text, caption(origin, waiting), false, unbacked(added));
-		if ("assistant".equals(role)) {
+		Component row = rowFor(added);
+		if ("assistant".equals(added.role())) {
 			underReply(row);
 			refreshPrivate();
 		} else column.add(row);
@@ -1597,6 +1662,7 @@ public final class ChatPanel extends JPanel {
 		thinkingBubble = new ThinkingBubble(liveTurn.status(), this::confirmStop);
 		LiveTurn following = liveTurn;
 		thinkingBubble.followRunning(following::longestRunning);
+		thinkingBubble.followSilence(following::silentMillis);
 		offerStopStep(thinkingBubble, host);
 		JPanel row = new JPanel(new BorderLayout());
 		row.setOpaque(false);
@@ -1661,6 +1727,7 @@ public final class ChatPanel extends JPanel {
 			column.remove(thinkingRow);
 			thinkingRow = null;
 		}
+		removeLiveReply();
 		// The steps chip stays as the turn's record, and `displayed` learns of
 		// it so the venue's own projection of the same turn is not re-rendered.
 		if (liveTurn != null) {
@@ -2019,9 +2086,7 @@ public final class ChatPanel extends JPanel {
 		// The bubble is a dumb display component; the panel owns copy behaviour.
 		// "Copy message" copies the source, so Markdown stays Markdown.
 		JTextComponent ta = bubble.textComponent();
-		ta.addCaretListener(e -> {
-			if (e.getDot() != e.getMark()) lastSelectedBubble = ta;
-		});
+		trackSelection(bubble);
 		MouseAdapter popup = new MouseAdapter() {
 			@Override
 			public void mousePressed(MouseEvent e) {
@@ -2063,10 +2128,27 @@ public final class ChatPanel extends JPanel {
 	 * shown as it is.
 	 */
 	private Component unverified(Component replyRow, String act) {
-		JLabel note = Labels.small("Unverified: no step in this turn did this.");
+		return noted(replyRow, "Unverified: no step in this turn did this.",
+			"The reply says \u201c" + act + "\u201d, but no tool the assistant used in this turn succeeded. "
+				+ "Check before relying on it.");
+	}
+
+	/** A reply row with a quiet note under it: the reply broke off, and this is what had arrived. */
+	private Component interrupted(Component replyRow) {
+		Component row = noted(replyRow, "Interrupted: the rest of this reply never arrived.",
+			"The assistant knows this reply was cut off. Send a message to carry on or to ask again.");
+		row.setName(INTERRUPTED_ROW);
+		return row;
+	}
+
+	/** The name of an interrupted reply's row, for tests. */
+	static final String INTERRUPTED_ROW = "interrupted-reply";
+
+	/** {@code replyRow} with a small muted note under it, explained by its tooltip. */
+	private static Component noted(Component replyRow, String text, String why) {
+		JLabel note = Labels.small(text);
 		note.setIcon(tau.ui.components.Lucide.icon("circle-alert", 12, Theme::muted));
-		note.setToolTipText("The reply says \u201c" + act + "\u201d, but no tool the assistant used in this turn succeeded. "
-			+ "Check before relying on it.");
+		note.setToolTipText(why);
 		JPanel row = new JPanel();
 		row.setLayout(new javax.swing.BoxLayout(row, javax.swing.BoxLayout.Y_AXIS));
 		row.setOpaque(false);

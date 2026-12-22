@@ -148,6 +148,8 @@ never decides recovery.
 events. A turn has no overall deadline; individual tool calls have the
 configured timeout ([CONFIGURATION.md](CONFIGURATION.md#chat)). In-flight
 status shows reported facts, not an invented account of the model's thinking.
+A reply's text comes on those events as the model writes it (`LiveTurn`), and
+the stored turn replaces it once the reply is in.
 
 **Speech is an explicit choice.** Voice typing writes into the draft and uses
 the chosen send rule. Reading aloud is separately enabled. Both use the
