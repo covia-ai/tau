@@ -36,7 +36,7 @@
 					"properties": {
 						"agentId": {
 							"type": "string",
-							"description": "The agent to tell, such as Brightside."
+							"description": "The agent to tell, such as Tau."
 						},
 						"sessionId": {
 							"type": "string",

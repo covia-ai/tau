@@ -77,8 +77,7 @@ Two things widen access whatever he judges: adding a user, a new principal
 on the venue, and issuing a grant signed as the venue. His caps do neither.
 His bridge runs `user/create` and `ucan/issue` only once the owner approves
 that call in the Inbox: he raises the approval and the call waits for the
-answer. Declined, withdrawn, or unanswered for a day, nothing is created
-([tau#28](https://github.com/covia-ai/tau/issues/28)). The card names
+answer. Declined, withdrawn, or unanswered for a day, nothing is created. The card names
 the user, or for a grant who it is for, what it allows and when it expires:
 a user of this venue by name, any other DID in full. The bridge passes on
 only the fields the card shows, exactly those Covia reads (`did` or
@@ -105,7 +104,7 @@ the owner breaks the tie.
 
 ## How assistants reach him
 
-`brightside:ask-odin`, which the `administration` skill exposes
+`v/ops/tau/ask-odin`, which the `administration` skill exposes
 ([SKILLS.md](SKILLS.md)). The skill teaches what is administration rather
 than the assistant's own business, how to write a request he can judge, and
 that a slow answer is normal while the owner is being asked.

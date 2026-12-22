@@ -14,7 +14,7 @@ what they share (the bridges, asking the owner, answering to Odin) is in
 - **What he answers an envoy, its remote agent reads**, so an answer keeps to
   that envoy and to what the owner would let that remote agent see.
 - **He acts on envoys alone.** His bridge lends a user's namespace only for
-  `brightside:list-envoys` and `brightside:manage-envoy`, which refuse
+  `v/ops/tau/list-envoys` and `v/ops/tau/manage-envoy`, which refuse
   anything Tau has not recorded as an envoy.
 - **He narrows at once and widens only with the owner's yes.** He revokes a
   token or stops an envoy when he has grounds, and gives a token longer or
@@ -35,7 +35,7 @@ his bridge.
 ## What reaches him
 
 - **An envoy that is unsure** whether the owner would want something done.
-  `brightside:ask-hermod` is among every envoy's tools, and the `envoy` skill
+  `v/ops/tau/ask-hermod` is among every envoy's tools, and the `envoy` skill
   says when to use it.
 - **Tau, when an envoy's token nears its end.** Making a token or giving it
   longer schedules, as whoever did it, a reminder a week before the token
@@ -73,9 +73,9 @@ remote agent to check back, and asks again then.
 
 ## What he can change
 
-`brightside:list-envoys` shows a user's envoys: each one's record, reach,
+`v/ops/tau/list-envoys` shows a user's envoys: each one's record, reach,
 whether it is stopped and why, and its token and when it ends.
-`brightside:manage-envoy` makes one change to one envoy:
+`v/ops/tau/manage-envoy` makes one change to one envoy:
 
 - **revoke** its token, which cuts the remote agent off at once and keeps the
   envoy and its conversations;

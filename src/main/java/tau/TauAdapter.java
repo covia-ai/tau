@@ -46,44 +46,44 @@ import covia.venue.storage.ContentProvider;
  * its own {@link TauSkillsAdapter}.</p>
  *
  * <ul>
- *   <li>{@code brightside:info} — app and venue diagnostics.</li>
- *   <li>{@code brightside:context} — read-only, dynamically assembled product
+ *   <li>{@code v/ops/tau/info} — app and venue diagnostics.</li>
+ *   <li>{@code v/ops/tau/context} — read-only, dynamically assembled product
  *       and owner context for the chat agent.</li>
- *   <li>{@code brightside:delete-skill} — remove one skill from the caller's
+ *   <li>{@code v/ops/tau/delete-skill} — remove one skill from the caller's
  *       own {@code w/skills}; the operation cannot address any other path.</li>
- *   <li>{@code brightside:report-skill-feedback} — append one structured
+ *   <li>{@code v/ops/tau/report-skill-feedback} — append one structured
  *       runtime miss under the caller's own {@code w/skill-feedback}.</li>
- *   <li>{@code brightside:shutdown} — clean process shutdown, venue-operator
+ *   <li>{@code v/ops/tau/shutdown} — clean process shutdown, venue-operator
  *       only, so a newly launched instance can take over (see
  *       {@link tau.Takeover}).</li>
- *   <li>{@code brightside:restart} — stops the venue and starts it again
- *       inside this process, and {@code brightside:relaunch} — starts a new
+ *   <li>{@code v/ops/tau/restart} — stops the venue and starts it again
+ *       inside this process, and {@code v/ops/tau/relaunch} — starts a new
  *       instance that takes over from this one; venue-operator only, so Odin's
  *       to run.</li>
- *   <li>{@code brightside:storage} — the disk the store takes
+ *   <li>{@code v/ops/tau/storage} — the disk the store takes
  *       ({@link StoreSpace}): compaction at the next start, and the originals
  *       repairs kept; venue-operator only, so Odin's to run.</li>
- *   <li>{@code brightside:trusted-sites}: the owner's change on the Web
+ *   <li>{@code v/ops/tau/trusted-sites}: the owner's change on the Web
  *       reading tab (a trusted site added or removed, a chat's allowed sites
  *       forgotten), made as a recorded job; refused without the one-time
  *       ticket the screen is given inside the app ({@link WebGateway#change}).</li>
- *   <li>{@code brightside:jobs} — the acting user's jobs from a start time,
+ *   <li>{@code v/ops/tau/jobs} — the acting user's jobs from a start time,
  *       or the latest, each a view of its record for an agent
  *       ({@link JobsOperation}).</li>
- *   <li>{@code brightside:window} — which place of the window the acting user
+ *   <li>{@code v/ops/tau/window} — which place of the window the acting user
  *       is looking at, and on request every place there is, for their own
  *       agents; it reads and moves nothing ({@link WindowOperation}).</li>
- *   <li>{@code brightside:make-envoy} — an envoy for a remote agent, and the
+ *   <li>{@code v/ops/tau/make-envoy} — an envoy for a remote agent, and the
  *       token it reaches the envoy through, made as the caller; and
- *       {@code brightside:list-envoys} and {@code brightside:manage-envoy},
+ *       {@code v/ops/tau/list-envoys} and {@code v/ops/tau/manage-envoy},
  *       which look at and change the caller's envoys and nothing else
  *       ({@link Envoys}).</li>
  *   <li>Two bridges for each of the {@link Gods}: its ask bridge
- *       ({@code brightside:ask-odin}, {@code brightside:alert-thor}) — an
+ *       ({@code v/ops/tau/ask-odin}, {@code v/ops/tau/alert-thor}) — an
  *       assistant's request to that god, submitted as the acting principal with a
  *       short-lived venue-rooted delegation, so the task is the user's own job
  *       and the god sees who asked — and its run bridge
- *       ({@code brightside:odin-run}, {@code brightside:thor-run}) — the god's
+ *       ({@code v/ops/tau/odin-run}, {@code v/ops/tau/thor-run}) — the god's
  *       hands: one operation from its allowlists, under the venue's authority
  *       or inside a user's namespace via {@code user:sudo}. Only that god may
  *       call its run bridge.</li>
@@ -187,12 +187,12 @@ public class TauAdapter extends AAdapter {
 	@FunctionalInterface
 	public interface App {
 
-		/** Flushes the venue and ends the process ({@code brightside:shutdown}). */
+		/** Flushes the venue and ends the process ({@code v/ops/tau/shutdown}). */
 		void shutdown();
 
 		/**
 		 * Checks that the venue can restart inside this process
-		 * ({@code brightside:restart}) and returns the restart, which runs once
+		 * ({@code v/ops/tau/restart}) and returns the restart, which runs once
 		 * the operation has answered.
 		 */
 		default Runnable prepareRestart() throws Exception {
@@ -200,14 +200,14 @@ public class TauAdapter extends AAdapter {
 		}
 
 		/**
-		 * Starts a Tau that takes over from this one ({@code brightside:relaunch}),
+		 * Starts a Tau that takes over from this one ({@code v/ops/tau/relaunch}),
 		 * from {@code jar}, or the program this one runs when null, and returns its process.
 		 */
 		default ProcessHandle relaunch(AContent jar) throws Exception {
 			throw new ConflictException("This " + APP_NAME + " cannot start itself again");
 		}
 
-		/** The window as it stands ({@code brightside:window}), read on the event thread. */
+		/** The window as it stands ({@code v/ops/tau/window}), read on the event thread. */
 		default CompletableFuture<WindowOperation.View> window() {
 			throw new ConflictException("This " + APP_NAME + " has no window");
 		}

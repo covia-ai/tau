@@ -811,6 +811,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public boolean claudeCodeDeclaresProjects() {
+				return app.claudeCodeDeclaresProjects();
+			}
+
+			@Override
 			public void saveClaudeCodeChoices(tau.ClaudeCode.Choices choices) {
 				app.saveClaudeCodeChoices(choices);
 			}
@@ -1017,7 +1022,6 @@ public final class MainWindow extends JFrame {
 			}
 		});
 		treasuryPanel = new tau.ui.settings.TreasuryPanel();
-		treasuryPanel.setPlan(tau.ui.settings.TreasuryPanel.Plan.stub());
 		settingsScreen = new SettingsScreen(generalPanel, themePanel, modelPanel, profilePanel, integrationsPanel,
 			schedulePanel, jobsScreen, secretsPanel, vaultPanel, accessPanel);
 		settingsScreen.install(SettingsScreen.Tab.PEERS, new tau.ui.settings.PeersSettingsPanel(

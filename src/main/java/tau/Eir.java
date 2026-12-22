@@ -22,7 +22,7 @@ import covia.grid.Venue;
  * startup pass finds a problem it could not repair, after an upgrade, and when
  * the owner's assistant is stopped by a fault that re-applying its
  * configuration did not cure; assistants, the other gods and the owner ask her
- * with {@code brightside:ask-eir}.
+ * with {@code v/ops/tau/ask-eir}.
  *
  * <p>She repairs what loses nothing by herself and asks the owner, through the
  * Inbox, before anything that replaces or discards their work. Every change
@@ -241,6 +241,8 @@ public final class Eir {
 	}
 
 	private static String versions(AMap<AString, ACell> v) {
-		return "Tau " + RT.getIn(v, "tau") + " with Covia " + RT.getIn(v, "covia");
+		ACell tau = RT.getIn(v, "tau");
+		if (tau == null) tau = RT.getIn(v, OlderInstall.VERSION_KEY);
+		return "Tau " + tau + " with Covia " + RT.getIn(v, "covia");
 	}
 }

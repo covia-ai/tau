@@ -113,10 +113,10 @@ public final class EmbeddedVenue implements AutoCloseable {
 
 	/**
 	 * As {@link #launch(AMap)}, but wires the {@code app} this venue runs in into
-	 * Tau's lifecycle operations: {@code brightside:shutdown}, so an
+	 * Tau's lifecycle operations: {@code v/ops/tau/shutdown}, so an
 	 * operator (or a newly launched instance taking over) can stop this process
-	 * cleanly over the venue's own HTTP surface; {@code brightside:restart},
-	 * which restarts the venue inside the process; and {@code brightside:relaunch},
+	 * cleanly over the venue's own HTTP surface; {@code v/ops/tau/restart},
+	 * which restarts the venue inside the process; and {@code v/ops/tau/relaunch},
 	 * which starts an instance to take over. Pass null off the desktop (e.g. tests).
 	 *
 	 * <p>Tau's adapters are registered in Covia's pre-start hook: after

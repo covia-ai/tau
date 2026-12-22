@@ -241,7 +241,27 @@ class ClaudeCodeTest {
 		assertNull(RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "maxBudgetUsd"), "no cap");
 		ClaudeCode.own(venue, userDID, home, ClaudeCode.Choices.DEFAULTS);
 		assertNull(project(user, ClaudeCode.PROJECT), "not reviewed: Tau's own project is gone");
-		assertNotNull(project(user, "scratch"), "the owner's own project is untouched");
+		assertNotNull(project(user, "scratch"), "declaring a project was the owner's choice: it runs until they use the switch");
+
+		// Turned off, the switch covers every project; turned on again, the declared one is back as it was.
+		ClaudeCode.own(venue, userDID, home, REVIEWED.withJobs(false));
+		assertNull(project(user, "scratch"), "off means no job runs anywhere");
+		assertThrows(Exception.class, () -> run(user, Maps.of("project", "scratch", "prompt", "cwd")));
+		ClaudeCode.own(venue, userDID, home, REVIEWED);
+		assertEquals(scratch, project(user, "scratch"));
+	}
+
+	@Test
+	void aLimitChangedBeforeTheSwitchIsUsedDoesNotTurnJobsOff() {
+		ClaudeCode.Choices limited = ClaudeCode.Choices.DEFAULTS.withBudgetUsd(1).withGithub(true).withInternet(false).withAuto(true);
+		assertTrue(limited.declaredRun(), "the owner has not used the switch");
+		assertFalse(limited.withJobs(false).declaredRun());
+		assertTrue(limited.withJobs(true).declaredRun());
+
+		assertTrue(limited.running(true), "so Settings offers to turn off what runs");
+		assertFalse(limited.running(false), "with nothing declared, nothing runs yet");
+		assertFalse(limited.withJobs(false).running(true));
+		assertTrue(limited.withJobs(true).running(false));
 	}
 
 	private static AMap<AString, ACell> run(Venue client, AMap<AString, ACell> input) throws Exception {

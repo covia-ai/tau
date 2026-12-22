@@ -186,7 +186,7 @@ public final class SettingsScreen extends JPanel implements NavPage {
 			case MODEL -> "models model provider api key included plan";
 			case PLAN -> "plan paid included usage limit billing subscription";
 			case PEERS -> "peers people homes follow relay discovery network map";
-			case TREASURY -> "treasury plan free paid payments money njord limits billing";
+			case TREASURY -> "treasury budgets convex coins balance payments money njord limits";
 			case GENERAL -> "general lock quit startup sign in tray voice read aloud data store compact dashboard logs about";
 			case THEME -> "theme dark light system accent colour density layout sidebar bottom bar motion animation reduce";
 			case INTEGRATIONS -> "connections integrations platforms tokens discord moltbook claude code web reading trusted sites "

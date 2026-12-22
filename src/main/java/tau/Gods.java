@@ -30,7 +30,7 @@ public final class Gods {
 		return null;
 	}
 
-	/** The god whose ask or run bridge is {@code brightside:<subOperation>}, or null. */
+	/** The god whose ask or run bridge is {@code v/ops/tau/<subOperation>}, or null. */
 	static God byBridge(String subOperation) {
 		for (God g : ALL) if (g.ask().equals(subOperation) || g.run().equals(subOperation)) return g;
 		return null;

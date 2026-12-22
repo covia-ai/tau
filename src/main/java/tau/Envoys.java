@@ -41,7 +41,7 @@ import tau.model.Providers;
  * on to the owner's agents it may reach. It can be as capable as its caps let
  * it; it is made narrow.
  *
- * <p>{@code brightside:make-envoy} makes one, entirely as its caller, so it
+ * <p>{@code v/ops/tau/make-envoy} makes one, entirely as its caller, so it
  * lends nothing: Covia's own {@code agent:create} makes the envoy and its
  * {@code mcp:create-token} the token, which is therefore the caller's, listed
  * as theirs and narrowed with them. The caller must be able to grant every
@@ -53,7 +53,7 @@ import tau.model.Providers;
  * <p>Tau records each envoy in its adapter state, in the owner's part
  * ({@link TauAdapter#envoy}): which remote agent it is for, its purpose, who
  * made it and when. That record is what makes an agent an envoy here.
- * {@code brightside:list-envoys} and {@code brightside:manage-envoy} look at
+ * {@code v/ops/tau/list-envoys} and {@code v/ops/tau/manage-envoy} look at
  * and change the caller's envoys, also entirely as the caller, refusing
  * anything Tau has not recorded as one: Hermod's bridge lends a user's
  * namespace for these two alone.
@@ -83,9 +83,9 @@ final class Envoys {
 	static final List<String> ENVOY_TOOLS = List.of("v/ops/agent/chat", "v/ops/agent/request", "v/ops/covia/read",
 		"v/ops/covia/list", "v/ops/covia/write", "v/ops/tau/alert-thor", "v/ops/tau/ask-hermod", ChatSession.COMPACT_TOOL);
 
-	/** {@code brightside:list-envoys}: the caller's envoys and their tokens, a read. */
+	/** {@code v/ops/tau/list-envoys}: the caller's envoys and their tokens, a read. */
 	static final String OP_LIST = "v/ops/tau/list-envoys";
-	/** {@code brightside:manage-envoy}: changes one of the caller's envoys, refusing anything that is not one. */
+	/** {@code v/ops/tau/manage-envoy}: changes one of the caller's envoys, refusing anything that is not one. */
 	static final String OP_MANAGE = "v/ops/tau/manage-envoy";
 	/** How long before a token's end Hermod hears of it: a week, or a quarter of a shorter life. */
 	static final long REMIND_LEAD_MS = 7 * 86_400_000L;
@@ -134,7 +134,7 @@ final class Envoys {
 		this.tau = Objects.requireNonNull(tau, "tau");
 	}
 
-	/** {@code brightside:make-envoy}: makes an envoy and its token as {@code ctx}, answering without the key. */
+	/** {@code v/ops/tau/make-envoy}: makes an envoy and its token as {@code ctx}, answering without the key. */
 	CompletableFuture<ACell> make(RequestContext ctx, ACell input) {
 		return CompletableFuture.supplyAsync(() -> makeNow(ctx, input), AAdapter.VIRTUAL_EXECUTOR);
 	}
@@ -222,7 +222,7 @@ final class Envoys {
 		return (purpose == null) ? record : record.assoc(K_PURPOSE, purpose);
 	}
 
-	/** {@code brightside:list-envoys}: the caller's envoys, with what each is for, its reach, state and token. */
+	/** {@code v/ops/tau/list-envoys}: the caller's envoys, with what each is for, its reach, state and token. */
 	CompletableFuture<ACell> list(RequestContext ctx) {
 		return CompletableFuture.supplyAsync(() -> listNow(ctx), AAdapter.VIRTUAL_EXECUTOR);
 	}
@@ -257,7 +257,7 @@ final class Envoys {
 	}
 
 	/**
-	 * {@code brightside:manage-envoy}: one change to one of the caller's envoys,
+	 * {@code v/ops/tau/manage-envoy}: one change to one of the caller's envoys,
 	 * as {@code ctx}, so it lends nothing: suspending or resuming it, revoking
 	 * its token, giving the token longer, bringing its tools up to date, ending
 	 * it, or telling Hermod its token is near its end. Anything Tau has not

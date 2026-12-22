@@ -81,8 +81,10 @@ the repository alone:
 
 - When a change moves a decision or a name, fix the doc that owns it in the
   same commit (the `design-docs` skill says which).
-- Add a line to **Unreleased** in `CHANGELOG.md` for anything a user, a
-  maintainer or another agent would notice, naming the doc that explains it.
+- `CHANGELOG.md` is a short summary for the people who use Tau, not a commit
+  history. Update **Unreleased** when a change is important to them: improve
+  the line that already covers it before adding one, say it in a sentence, and
+  link the doc, issue or commit that has the detail. Most changes need no line.
 - A new doc goes in the table above and in the `design-docs` skill's table;
   a new adapter of Tau's goes in `ARCHITECTURE.md`.
 - Before tagging a release, read `README.md` top to bottom against the

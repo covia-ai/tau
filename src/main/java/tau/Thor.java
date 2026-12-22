@@ -12,7 +12,7 @@ import convex.core.data.Vectors;
  * against adversaries — injected instructions turning an assistant against
  * them, an agent acting beyond what they asked, outsiders probing for access
  * or secrets. Assistants, Odin and the owner report what they suspect with
- * {@code brightside:alert-thor}; he investigates and acts.
+ * {@code v/ops/tau/alert-thor}; he investigates and acts.
  *
  * <p>He can change most things for this venue's regular users — their agents,
  * workspaces, schedules and connected accounts — so he can end a

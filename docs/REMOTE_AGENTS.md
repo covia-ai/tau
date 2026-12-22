@@ -12,7 +12,7 @@ owner towards it.
   their answers back, saying which agent answered. It could be as capable as
   any agent; it is made narrow, its caps naming exactly those agents and its
   folder.
-- The assistant makes both for the owner (`brightside:make-envoy`, in
+- The assistant makes both for the owner (`v/ops/tau/make-envoy`, in
   `Envoys`), as itself. So the token is the assistant's, listed as made by it
   and narrowed with it, and its key never reaches a model.
 - Tau records each envoy in its own state: the remote agent it is for, its
@@ -77,8 +77,8 @@ change it, and it goes when the owner's account does.
 An envoy's token expires. Making it, or giving it longer, schedules a reminder
 that tells Hermod a week before it ends (a quarter of its life before, for a
 token of under four weeks), so he can ask the owner what to do.
-`brightside:manage-envoy` changes an envoy and refuses anything Tau has not
-recorded as one, and `brightside:list-envoys` shows them with their records;
+`v/ops/tau/manage-envoy` changes an envoy and refuses anything Tau has not
+recorded as one, and `v/ops/tau/list-envoys` shows them with their records;
 both act entirely as their caller. Giving the token longer keeps its key, so
 the remote agent needs nothing new. For a new key, the token is revoked and
 `make-envoy` called again with the envoy's name: only a new token is made,
