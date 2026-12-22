@@ -16,8 +16,10 @@ works today is in [INBOX.md](INBOX.md); what is missing is under
   notices arrive.
 - **Silence is never a yes.** Every request says what happens if nobody
   answers, and ends exactly once.
-- **Covia keeps the record; Tau does the telling.** How loudly depends on what
-  happened, never on what an agent claims.
+- **A request says something is waiting; a notification tells the owner.**
+  Covia keeps both, and a request raises a notification like any other event.
+- **Tau decides how loudly to tell,** by what happened, never by what an agent
+  claims.
 
 ## Ask first, or act and tell
 
@@ -44,6 +46,35 @@ A question never stands in for a notice. *Got it* as the only answer keeps
 a job waiting for nothing, and "Shall I undo it?" makes a finished act look
 unfinished.
 
+## How a request and a notification fit together
+
+Covia keeps the two apart, each doing one job:
+
+- **HITL holds the question.** The request, its answer, its time limit and the
+  job waiting on it stay in the owner's HITL inbox, as today.
+- **The `notify` adapter does the telling.** Covia has a
+  [prototype](https://github.com/covia-ai/covia/blob/design/agent-notifications/venue/docs/AGENT_NOTIFICATIONS.md)
+  of it. A notification is an event with its recipients, and each recipient
+  reads it and archives it for themselves. A notice is a notification and
+  nothing more.
+
+HITL publishes a notification whenever a request opens or lapses, in the same
+step as the change itself. Desktop alerts, unread marks and any later channel
+then follow one feed, and none needs to know about HITL.
+
+| When | The request | Its notification |
+|---|---|---|
+| It is asked | open, and something waits | published, so the owner is told |
+| The owner sees it | still open | read |
+| The owner clears the notification | still open, still under *Waiting on you* | archived |
+| The owner answers | closed, and the asker is told | archived with it |
+| Its time runs out | closed, and the asker is told | a new one says what didn't happen |
+| It is withdrawn | closed with the reason | archived, with no alert |
+
+So a notification can be read, cleared or missed without touching the
+question. *Waiting on you* is read from the requests, never from the
+notifications.
+
 ## What an item carries
 
 Both kinds say:
@@ -54,7 +85,7 @@ Both kinds say:
 - **why**, with an agent's reason quoted as its own words, apart from the facts;
 - **where** to go: the chat, agent, token or job it is about, by its
   [address](NAVIGATION.md);
-- **when**, and whether the owner has seen it.
+- **when**, and whether the owner has read it.
 
 An item goes to the inbox of the user it concerns, or to the venue's when it
 concerns the venue as a whole.
@@ -66,15 +97,15 @@ carries on without the page".
 **One matter is one item.** The same news again updates its notice, with a
 count. The same question again joins the open request. What came of an answer
 shows on the request's own card, so an approval that then fails marks that
-card as unseen and doesn't raise a second item.
+card as unread and doesn't raise a second item.
 
 ## How a notice ends
 
 | It ends when | Used for |
 |---|---|
-| the owner has seen it | ordinary news; showing it in the Inbox is enough |
+| the owner has read it | ordinary news; showing it in the Inbox is enough |
 | the owner presses *Seen* on it | a security action; it stays pinned until then |
-| the problem it describes is fixed | a connection that needs signing in to again, or scheduled work the plan has stopped; it clears itself, seen or not |
+| the problem it describes is fixed | a connection that needs signing in to again, or scheduled work the plan has stopped; it clears itself, read or not |
 
 ## How a request ends
 
@@ -82,7 +113,7 @@ card as unseen and doesn't raise a second item.
 |---|---|---|---|
 | **Answered** | the owner approves, declines or replies | the answer | the answer, then what came of it |
 | **Rejected** | the owner turns the question itself down | that it was turned down, and why if they said | their reason |
-| **Expired** | its time runs out | that no answer came | the card marked unseen, saying what didn't happen |
+| **Expired** | its time runs out | that no answer came | the card marked unread, saying what didn't happen |
 | **Withdrawn** | it isn't needed any more | why | the reason, with no alert |
 
 A request can go stale while it is open:
@@ -102,8 +133,29 @@ A request can go stale while it is open:
   the same request, so answering one closes both, and only the first answer
   counts.
 
-Every approval Tau raises expires: after seven days, or after 24 hours when it
-widens access or opens a page. An agent may let its own question wait longer.
+## How long a request waits
+
+Whoever asks sets the time limit, because only they know when the answer stops
+being useful. A request that names none lapses after seven days. An agent is
+told, where it learns to ask:
+
+- **Set the limit to when a yes stops being useful or safe,** such as when a
+  price runs out or a meeting starts.
+- **Leave time to see it.** The owner may be asleep or away, so allow less than
+  a day only when the answer is worthless after that.
+- **Keep the seven days** when nothing makes the question urgent, and go longer
+  only for a decision with a later date.
+- **A short limit isn't a way to hurry the owner,** and doesn't make the alert
+  any louder.
+- **Say what happens without an answer,** and do that when the time runs out.
+  Asking the same thing again at once isn't an option.
+
+An approval that widens access lapses after 24 hours at most, whatever the
+asker sets: a new permission, user, token or grant. The owner should give one
+with its reason fresh in mind, and asking again costs little.
+
+The owner is reminded once before a request lapses, unless it was given less
+than a day.
 
 ## Telling the owner
 
@@ -113,7 +165,7 @@ item as urgent.
 | What happened | Kind | Alert |
 |---|---|---|
 | A security action was taken for the owner, or Thor found a threat | notice, until *Seen* | at once, never held back for grouping |
-| An approval or a question | request | on arrival, and once more shortly before it expires |
+| An approval or a question | request | on arrival, and once more before it lapses |
 | Something is stopped until the owner fixes it | notice, until fixed | once, when it starts |
 | An agent has news, such as a finished task | notice | once, grouped by agent |
 | Something small was skipped, such as a page in a run with nobody there | notice | none; it waits in the Inbox |
@@ -135,8 +187,9 @@ alert carries the title alone, since the operating system may keep it, and a
 private agent's alert carries only the agent's name. Grouped alerts come at
 most once a minute from each source.
 
-An answer comes only from the owner in person. A phone or a chat app could tell
-them too, but not take the answer.
+No agent can answer for the owner. A phone or a chat app could tell them
+through the same feed; whether one could also take the answer is an
+[open question](#open-questions).
 
 ## In the Inbox
 
@@ -145,11 +198,12 @@ From the top:
 1. **Security notices** not yet acknowledged. Several raised close together
    are one card.
 2. **Waiting on you:** open requests, the soonest to expire first.
-3. **Notices,** newest first, with unseen ones marked.
-4. **Earlier:** notices and requests that have ended.
+3. **Notices,** newest first, with unread ones marked.
+4. **Earlier:** notices that have been read or cleared, and requests that have
+   ended.
 
 The amber count on the Inbox and the mark on the tray icon are for open
-requests alone, as is an agent's *Waiting on you*. Unseen notices show a plain
+requests alone, as is an agent's *Waiting on you*. Unread notices show a plain
 dot, and an unacknowledged security notice a red one.
 
 ## When Tau acts for the owner's security
@@ -166,7 +220,8 @@ Thor revokes an access token because of a credible threat. The owner finds:
 > *Make a new token…* · *Ask Thor about this* · **Seen**
 
 - **The operation raises it, not the agent.** The act and its notice are one
-  step, so telling the owner never depends on an agent remembering to.
+  step in the venue, so telling the owner never depends on an agent
+  remembering to.
 - **Facts and reasons are kept apart.** The operation states what was done. The
   reason is quoted as plain text, because it may repeat an attacker's words.
 - **It says when the owner asked for it,** so their own request doesn't read
@@ -176,35 +231,43 @@ Thor revokes an access token because of a credible threat. The owner finds:
 - **It can't be imitated or hidden.** Only Tau's own operations raise a
   security notice, among them one that is Thor's alone, for a threat he hasn't
   acted on. Any other agent's notice carries its name and is an ordinary one.
-  No agent can mark an item as seen, change it or delete it.
+  No agent can mark an item as read, change it or delete it.
 
 ## Keeping it useful
 
-- **Limits.** Each agent may have only so many open requests and unseen notices.
+- **Limits.** Each agent may have only so many open requests and unread notices.
   One more is refused with the reason, so the agent can combine or withdraw
   some. A security notice is never refused.
-- **Retention.** An ordinary notice goes 30 days after it was seen. Ended
-  requests and security notices stay until the owner deletes them, as the
+- **Retention.** An ordinary notice is archived 30 days after it was read. Ended
+  requests and security notices stay until the owner clears them, as the
   record of what was decided and done.
 - **Fewer questions.** A question the owner always answers the same way belongs
   in a setting or an *Always allow*, not in the Inbox.
 
 ## What belongs where
 
-Tau is a view onto a Covia venue, and other clients show the same inbox. A
-notice seen, or a request withdrawn, in one must read the same in all of
-them, so the record and its rules belong in Covia.
+Tau is a view onto a Covia venue, and other clients show the same requests and
+notifications. One read, answered or withdrawn in any of them must show the
+same in all, so the records and their rules belong in Covia.
 
-| Covia | Tau |
+The `notify` prototype already gives a notice most of what it needs: a sender
+the venue vouches for, publishing in the same step as the act, a read mark and
+an archive for each recipient, and a history. It serves agents and remote
+clients as well as people. What is missing:
+
+| Covia still needs | Tau still needs |
 |---|---|
-| A notice beside the request in the same inbox, raised without holding a job, and a seen mark on both ([covia#793](https://github.com/covia-ai/covia/issues/793)) | Which kind each of Tau's own events is, and how loudly it is told |
-| Withdrawing one's own item, with the reason shown ([covia#702](https://github.com/covia-ai/covia/issues/702)) | Desktop alerts, the lock, the summary on unlocking |
-| Running the exact call once on approval ([covia#592](https://github.com/covia-ai/covia/issues/592)), after checking that its target is unchanged | The Inbox's order, badges, wording and links |
-| Which operation raised an item, so a client can tell the venue's own from an agent's | Raising a security notice from each operation that takes such an action |
-| Limits for each asker, a default expiry, and retention | The values Tau sets for them |
+| The prototype brought into `develop` | To follow the owner's notifications beside their requests, in one Inbox |
+| A way for an agent to notify its own owner, with a limit on how many ([covia#793](https://github.com/covia-ai/covia/issues/793)) | The alerts, the lock and the summary on unlocking |
+| A way for the sender to clear or update what it sent, such as *Sign in again* once signed in | To raise a security notice from each operation that takes such an action |
+| HITL publishing a notification when a request opens or lapses | The order, badges, wording and links |
+| A default time limit for requests, and the guidance above for agents | Its own cards using that default, and 24 hours where they widen access |
+| Withdrawing one's own request with a reason ([covia#702](https://github.com/covia-ai/covia/issues/702)) | |
+| Running the exact call once on approval ([covia#592](https://github.com/covia-ai/covia/issues/592)), if its target is unchanged | |
 
-COG-16, Covia's specification for HITL, would gain the notice, the seen mark
-and withdrawal. It leaves alerts to the client, which suits this split.
+The kind of event and its sender are enough for Tau to choose the alert, so a
+notification needs no urgency of its own. COG-16, Covia's specification for
+HITL, lets an unanswered request wait for ever and would gain the default.
 
 ## Where it stands
 
@@ -215,13 +278,17 @@ The Inbox, its cards, the answers and their return to the agent work today
   Thor's warnings, and *Sign in again*. Each counts as waiting for the owner.
 - An approval of a change has no expiry, and one given after the call has
   stopped waiting takes effect only if the agent makes the call again.
+- An agent can already give its own question a time limit, but Covia's guidance
+  is only to set one when time matters. Without one, the question waits for
+  ever.
 - Every new request is announced as "needs your decision". One that arrives
   while Tau is locked is never announced, and the notification opens the
   window, not the item.
 
 The order of work:
 
-1. **Covia:** the notice, the seen mark, and withdrawing with a reason.
+1. **Covia:** finish the `notify` adapter with the gaps above, publish requests
+   through it, and add the default time limit and withdrawal.
 2. **Tau:** the Inbox's sections and counts, the alerts, and today's notes,
    warnings and sign-in cards moved over to notices.
 3. **Both:** approvals that carry their exact call, first for changes, then for
@@ -232,7 +299,8 @@ note, and moves over with the others.
 
 ## Open questions
 
-- Is seven days the right wait for an unanswered approval?
-- Should news from agents alert on the desktop, or only wait in the Inbox?
-- Which alerts can the owner switch off? The proposal is all of them, security
-  included, since every item still waits in the Inbox.
+- Should the adapter be finished before Tau 1.0, or should 1.0 keep today's
+  *Got it* notes?
+- Is 24 hours the right limit for an approval that widens access?
+- May the owner answer from something other than Tau, such as a phone that holds
+  a token with all of their authority?
