@@ -208,6 +208,7 @@ public final class AgentPermissions {
 		"Hand out access to others",
 		"Create, renew or revoke an access token: Odin makes one and Thor revokes one when asked, as you allow in Settings, "
 			+ "under Access; no agent is shown a token's key",
+		"Follow or read notifications: it can leave you one and take back its own",
 		"Read the venue's settings",
 		"Run the venue: people, adapters, restarts, and relaunches (Odin does these when asked)");
 
