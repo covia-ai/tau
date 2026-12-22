@@ -183,7 +183,8 @@ public final class Notifications {
 					}
 				}
 			}
-			notices.sort(Comparator.comparingLong(Notice::created).reversed());
+			// Within a millisecond the id decides: the venue counts up in it.
+			notices.sort(Comparator.comparingLong(Notice::created).thenComparing(Notice::id).reversed());
 			return new Snapshot(List.copyOf(notices), Set.copyOf(expired), List.copyOf(requests));
 		}
 
