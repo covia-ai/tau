@@ -91,7 +91,7 @@ has left is refused the same way.
 
 A process stop can also leave an entry pending. There is no automatic
 reconciliation or duplicate-payment protection: repeating `pay` is a new
-payment. The proposed payable model addresses retries in [PAYMENTS.md](PAYMENTS.md).
+payment. The proposed payable model addresses retries in [PAYMENTS.md](proposals/PAYMENTS.md).
 
 ## Grants
 
@@ -137,7 +137,7 @@ treasury, and no budget is spent on one.
 - Owner controls for registering accounts and changing limits, outside venue
   operations, including an Inbox request to raise a limit.
 - Credentials held exclusively by the treasury and unavailable to raw signing.
-- Payables and paying by a durable payable ID ([PAYMENTS.md](PAYMENTS.md)).
+- Payables and paying by a durable payable ID ([PAYMENTS.md](proposals/PAYMENTS.md)).
 - Reconciliation of pending or unknown payments.
 - Moving budgets between accounts, additional rails and currencies.
 - Delegation to assistants that can present their own grants

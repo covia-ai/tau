@@ -25,16 +25,16 @@ guide and points here.
 | `docs/EIR.md` | Eir, a sub-article of GODS.md: why a healer, what reaches her, what she repairs and what she asks first, upgrades, known limits |
 | `docs/HERMOD.md` | Hermod, a sub-article of GODS.md: why a messenger, what reaches him, answering an envoy, what he can change through the envoy operations, known limits |
 | `docs/TREASURY.md` | the treasury Njord spends through: rails, currencies and accounts, spend limits, budgets, paying, grants and operations, what is not built yet |
-| `docs/PAYMENTS.md` | how a payment will settle a payable the treasury recorded first, so it is paid at most once; ahead of the code |
 | `docs/PRIVACY-ON-YOUR-MACHINE.md` | public: what stays on the computer, what leaves and when, private agents, the Record's "Left this computer" filter, limits |
 | `docs/SECURITY.md` | the recovery invariant, key hierarchy, algorithms, file roles, recovery procedure, network exposure, limitations |
 | `docs/ONBOARDING.md` | first run, unlock, recovery from the phrase, settings afterwards |
 | `docs/RELEASE.md` | releasing: what runs on `develop`, `qa` and a tag, the steps from a develop commit to a published release, the checks on a tag |
 | `docs/LAUNCH.md` | startup order, taking over a running instance, restart and relaunch, tray, exit |
-| `docs/CONFIGURATION.md` | the reference: files under `~/.tau/`, `config.json`, API keys, Discord, Moltbook, Claude Code, identity, reaching the venue from other tools |
+| `docs/CONFIGURATION.md` | the reference: files under `~/.tau/`, `config.json`, API keys, the plan, the data store, files and drives, and what each settings page keeps |
+| `docs/TOOL_ACCESS.md` | outside tools reaching the venue: connecting one, what a named token can do, managing tokens, logins, and setting up each client |
+| `docs/INTEGRATIONS.md` | Discord, Telegram, Moltbook, and coding jobs handed to Claude Code: setting each up, where its keys are, what it can do |
+| `docs/VOICE.md` | voice typing and reading replies aloud: the engines, what is downloaded, what leaves the computer |
 | `docs/CONNECTIONS.md` | Settings → Connections: connecting a platform, the grants bound to its address, testing, every platform's secret and scopes, adding a platform, web search, signing in, MCP servers, the Web reading tab |
-| `docs/NETWORK.md` | target state once venues meet venues; deliberately ahead of the code |
-| `docs/PEERS.md` | the Peers map: peer data versus map settings, where nodes come from, the steps from preview to live nodes; ahead of the code |
 | `docs/WATCHER.md` | how views follow the lattice: watching a component, observing off screen, the shared pass, lifetime, absent values |
 | `docs/NAVIGATION.md` | moving between screens: one history, Back and breadcrumbs, the address every place has, what counts as a step |
 | `docs/JOBS.md` | the Jobs page: Covia's `Jobs` and `JobRecord` as its model, time ranges by seek, rows built only on screen, actions, known limits |
@@ -44,9 +44,17 @@ guide and points here.
 | `docs/REMOTE_AGENTS.md` | remote agents and their envoys: making one as the assistant, Tau's record of it, what an envoy and its token reach, renewing and ending, reaching the venue over Tailscale, known limits |
 | `docs/APP_STATE.md` | Tau's own state in its adapters' venue state: state ownership, what stays in files, the rules for reading and writing it |
 | `docs/SELF_IMPROVEMENT.md` | the daily self-improvement loop: who does what, a run, what needs the owner, where things are; the procedure is the `improvement-loop` skill |
-| `docs/TRUST.md` | proposed trust standings for external message routes: standings, who raises and lowers them, Thor and suspicion, the requirements on the venue, skills and protocols; ahead of the code |
-| `docs/ADVANCED_MEMORY.md` | proposals for tiered, provenance-gated memory with consolidation, recall and intents; nothing in it is built |
-| `docs/NOTIFICATIONS.md` | proposed notifications: notices that only inform and requests that wait for an answer, how each ends, when and how loudly the owner is told, what belongs in Covia; ahead of the code |
+
+Designs that are not built yet are in `docs/proposals/`:
+
+| Read | For |
+|---|---|
+| `docs/proposals/PAYMENTS.md` | how a payment will settle a payable the treasury recorded first, so it is paid at most once |
+| `docs/proposals/NETWORK.md` | target state once venues meet venues |
+| `docs/proposals/PEERS.md` | the Peers map: peer data versus map settings, where nodes come from, the steps from preview to live nodes |
+| `docs/proposals/TRUST.md` | proposed trust standings for external message routes: standings, who raises and lowers them, Thor and suspicion, the requirements on the venue, skills and protocols |
+| `docs/proposals/ADVANCED_MEMORY.md` | proposals for tiered, provenance-gated memory with consolidation, recall and intents |
+| `docs/proposals/NOTIFICATIONS.md` | proposed notifications: notices that only inform and requests that wait for an answer, how each ends, when and how loudly the owner is told, what belongs in Covia |
 
 Covia's own design lives in `../covia/venue/docs/` (skills, agent context,
 adapters, UCAN) and is not repeated here.
@@ -66,6 +74,9 @@ adapters, UCAN) and is not repeated here.
   others: files and their protection are CONFIGURATION's and SECURITY's, the
   key hierarchy is SECURITY's, principals are IDENTITY's, the skill library's
   shape is SKILLS's.
+- **Unbuilt designs are proposals.** They live in `docs/proposals/` and say what
+  is built today. When one is built, its facts move to the doc that owns them
+  and what is left stays a proposal or goes.
 - **British English, plain prose.** The words a person would use; Covia's
   names for venue concepts; no marketing.
 
@@ -75,7 +86,9 @@ A change that moves a decision or a name has a doc to keep true:
 
 - a new or renamed skill, or a change to what one carries → `SKILLS.md`
 - a new connection platform, or a change to how connections are stored, bound or tested → `CONNECTIONS.md`
-- a new screen, integration or configuration key → `CONFIGURATION.md`, and
+- an outside tool's access, or setting up a client → `TOOL_ACCESS.md`; Discord,
+  Telegram, Moltbook or Claude Code jobs → `INTEGRATIONS.md`; speech → `VOICE.md`
+- a new screen or configuration key → `CONFIGURATION.md`, and
   `ARCHITECTURE.md` if runtime boundaries or entry points changed
 - how you move between screens, or a new screen, tab or page → `NAVIGATION.md`
 - how a view follows the lattice → `WATCHER.md`; the Jobs page → `JOBS.md`;

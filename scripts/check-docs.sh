@@ -11,6 +11,7 @@ import os, re, sys, unicodedata
 
 problems = []
 docs = sorted(f for f in os.listdir("docs") if f.endswith(".md"))
+docs += sorted(f"proposals/{f}" for f in os.listdir("docs/proposals") if f.endswith(".md"))
 agents = open("AGENTS.md", encoding="utf-8").read()
 skill = open(".claude/skills/design-docs/SKILL.md", encoding="utf-8").read()
 for d in docs:

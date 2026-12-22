@@ -2,7 +2,7 @@
 
 This proposal covers whatever Tau brings to its owner unprompted: news that
 something happened, and questions that something is waiting on. How the Inbox
-works today is in [INBOX.md](INBOX.md); what is missing is under
+works today is in [INBOX.md](../INBOX.md); what is missing is under
 [Where it stands](#where-it-stands).
 
 - **One Inbox, two kinds.** A *notice* tells the owner something, and nothing
@@ -83,7 +83,7 @@ Both kinds say:
   path folded under *Details*;
 - **why**, with an agent's reason quoted as its own words, apart from the facts;
 - **where** to go: the chat, agent, token or job it is about, by its
-  [address](NAVIGATION.md);
+  [address](../NAVIGATION.md);
 - **when**, and whether the owner has read it.
 
 An item goes to the inbox of the user it concerns, or to the venue's when it
@@ -275,7 +275,7 @@ its own.
 ## Where it stands
 
 The Inbox, its cards, the answers and their return to the agent work today
-([INBOX.md](INBOX.md)). Everything in it is a request, so:
+([INBOX.md](../INBOX.md)). Everything in it is a request, so:
 
 - News goes out as questions: the web gateway's and the plan's *Got it* notes,
   Thor's warnings, and *Sign in again*. Each counts as waiting for the owner.

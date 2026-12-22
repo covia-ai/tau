@@ -143,10 +143,10 @@ The data home is the directory holding `config.json`, by default
 | `operator-token.json` | **plaintext** venue operator bearer token, after explicit opt-in | Anyone who reads it can act as the venue itself until it expires (a day at most): its users, adapters and secrets, and relaunching Tau into any jar, since the venue's authority also answers the relaunch card. Not needed for recovery; removed on quit and on recovery |
 | `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json` | plaintext, no secrets; folder overrides include local paths and access choices; trusted sites are the owner's changes to `trustedSites` | Back up when customised; a snapshot copies them all ([Backups](#backups)) |
 | `backups/` | copies of `venue.etch`, `identity.enc`, `vault.salt`, `config.json`, `prefs.properties`, `file-roots.json` and `trusted-sites.json`; the store and envelope stay encrypted, the settings files plain | The last five snapshots ([Backups](#backups)); a copy of the store is as sensitive as the store |
-| `skills/`, `files/`, `code/` | plaintext, the owner's own | Outside the encrypted store; back up if they matter. Review third-party skill instructions and the tools they expose; `code/tau` is a checkout Claude Code works in as your OS user, once you turn coding jobs on: an allow list of developer commands runs without asking and the rest is refused, unless you choose Claude Code's own `auto` checks ([CONFIGURATION.md](CONFIGURATION.md#claude-code)) |
+| `skills/`, `files/`, `code/` | plaintext, the owner's own | Outside the encrypted store; back up if they matter. Review third-party skill instructions and the tools they expose; `code/tau` is a checkout Claude Code works in as your OS user, once you turn coding jobs on: an allow list of developer commands runs without asking and the rest is refused, unless you choose Claude Code's own `auto` checks ([INTEGRATIONS.md](INTEGRATIONS.md#claude-code)) |
 | `logs/` | plaintext, rotated | Not needed; may contain operational detail |
 | `run/` | a copy of the jar a relaunch started from another build | Not needed; it is code that runs as the OS user ([LAUNCH.md](LAUNCH.md#relaunch)) |
-| `cache/speech/` | public downloads, each pinned by SHA-256: the speech model and sherpa-onnx's native libraries, which load into the process | Not needed; fetched again only once the owner agrees ([CONFIGURATION.md](CONFIGURATION.md#voice-typing)) |
+| `cache/speech/` | public downloads, each pinned by SHA-256: the speech model and sherpa-onnx's native libraries, which load into the process | Not needed; fetched again only once the owner agrees ([VOICE.md](VOICE.md#voice-typing)) |
 
 Sensitive files are set to mode `0600` where the filesystem supports it; on
 Windows they inherit the user's directory ACL. The seed and derived store key
@@ -276,7 +276,7 @@ that on while the venue is bound beyond loopback. Reaching it from
 another computer does not need that: Tailscale's serve, run on this computer,
 leaves the venue on loopback and carries HTTPS to the tailnet devices its
 policy admits, each request still needing a key
-([CONFIGURATION.md](CONFIGURATION.md#from-another-computer-over-tailscale)).
+([TOOL_ACCESS.md](TOOL_ACCESS.md#from-another-computer-over-tailscale)).
 
 *Settings → Access* makes two kinds of access, and says which it is making.
 Outside tools get named tokens: *Connect a tool…*, the page's one action,
@@ -339,7 +339,7 @@ In the chat, a message an outside tool sent through a named token shows *via*
 that token's name. Tau reads the name only from the line the venue writes at
 the head of a task, on a turn the venue wrote itself, never from the words
 sent with it
-([CONFIGURATION.md](CONFIGURATION.md#reaching-the-venue-from-other-tools)).
+([TOOL_ACCESS.md](TOOL_ACCESS.md)).
 
 **A signed owner login does not identify an external tool.** An MCP request
 using one, including Tau's optional local-tool login, has the same `auth`
@@ -373,7 +373,7 @@ The regression tests check route preservation, separation of forged content
 from provider-facing attribution, token enforcement and persistent agent
 restrictions. They do not establish resistance to every prompt injection or
 test a production model's judgement. Enforced approval for consequential
-actions and route-specific trust remain design work in [TRUST.md](TRUST.md).
+actions and route-specific trust remain design work in [TRUST.md](proposals/TRUST.md).
 
 ## What the main assistant may do
 
@@ -552,7 +552,7 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   will catch. The running total for each site shows on the approval card and
   under *Sites allowed in chats*.
 - External-message caution is prompt policy. Route-specific delegated
-  authority is proposed in [TRUST.md](TRUST.md), not enforced today.
+  authority is proposed in [TRUST.md](proposals/TRUST.md), not enforced today.
 - Separating the signing seed from the store key, and transactional rekey, are
   [tau#5](https://github.com/covia-ai/tau/issues/5).
 

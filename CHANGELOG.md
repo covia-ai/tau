@@ -1,7 +1,7 @@
 # Changelog
 
 What matters in each version of Tau, newest first, in a few lines each. How
-things work is in the [docs](docs/), and every change is in the
+things work is in the [docs](), and every change is in the
 [commit history](https://github.com/covia-ai/tau/commits/develop).
 
 ## Unreleased (1.0.0)
@@ -20,7 +20,7 @@ identity.
   service's addresses ([CONNECTIONS.md](docs/CONNECTIONS.md)).
 - **Work with other agents.** Give Claude Code, Codex, Cursor and others their
   own limited access, let them meet your agents in rooms, and hand coding work
-  to Claude Code ([CONFIGURATION.md](docs/CONFIGURATION.md#reaching-the-venue-from-other-tools),
+  to Claude Code ([TOOL_ACCESS.md](docs/TOOL_ACCESS.md),
   [ROOMS.md](docs/ROOMS.md), [REMOTE_AGENTS.md](docs/REMOTE_AGENTS.md)).
 - **Five built-in specialists**, the gods, look after administration,
   security, the treasury, repairs and visiting agents
@@ -53,7 +53,7 @@ that call the old operation names still work.
 
 - Coding jobs are off until you turn them on, and *Turn off* now stops every
   project, including those declared in `config.json`
-  ([CONFIGURATION.md](docs/CONFIGURATION.md#claude-code)).
+  ([INTEGRATIONS.md](docs/INTEGRATIONS.md#claude-code)).
 - An agent with unrestricted permissions and connected services can't be used
   together ([CONNECTIONS.md](docs/CONNECTIONS.md)).
 - There is no update check yet: download a new version to upgrade.

@@ -94,7 +94,7 @@ as gone until ending it clears the rest. A different reach means a new envoy.
 
 The venue listens only on loopback by default. A remote agent on the owner's tailnet
 reaches it through Tailscale on this computer
-([CONFIGURATION.md](CONFIGURATION.md#from-another-computer-over-tailscale)).
+([TOOL_ACCESS.md](TOOL_ACCESS.md#from-another-computer-over-tailscale)).
 
 ## Known limits
 
