@@ -252,6 +252,10 @@ public final class Tau {
 		System.setProperty("apple.awt.application.name", APP_NAME);
 		// The tray's black τ is a template image, tinted by the menu bar for light or dark (JDK-8252015).
 		System.setProperty("apple.awt.enableTemplateImages", "true");
+		if (path.equals(AppConfig.DEFAULT_FILE) && !bringOver(launch)) {
+			System.exit(0);
+			return;
+		}
 		configureLogging(path.getParent());
 		// Threads' uncaught exceptions — the event thread's included — go to the
 		// log file, not only to a console nobody is watching.
@@ -280,6 +284,22 @@ public final class Tau {
 		LAF.init(prefs.getString(themeKey(mode), null), mode, prefs.getString(PREF_ACCENT, null),
 			prefs.getBool(PREF_HIGHER_CONTRAST, false), themesDir(config));
 		new Tau(config, path, prefs).start(launch);
+	}
+
+	/**
+	 * Offers to bring an older install's folder over, before anything is
+	 * written in the data folder, logs included. A launch with nobody to ask
+	 * only says it is there. False when the owner would rather quit.
+	 */
+	private static boolean bringOver(Launch launch) {
+		OlderFolder older = OlderFolder.ofThisAccount();
+		if (!older.waiting()) return true;
+		if (launch.unlock()) {
+			System.err.println("There is data from before the rename in " + older.old() + ": open " + APP_NAME + " without --unlock to bring it over.");
+			return true;
+		}
+		LAF.init(null, AppConfig.DEFAULT_THEME, null, false, null);
+		return tau.ui.onboarding.BringOver.offer(older, new tau.ui.onboarding.BringOver.OnScreen());
 	}
 
 	/**
