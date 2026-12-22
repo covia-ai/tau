@@ -3,7 +3,8 @@
 How Tau shows the decisions waiting for the owner, tells them when a new
 one arrives and carries their answer back. Why a decision belongs to the owner
 is in [DESIGN.md](DESIGN.md); how the gods ask is in
-[GODS.md](GODS.md#asking-the-owner).
+[GODS.md](GODS.md#asking-the-owner). A design that adds notices needing no
+answer is in [NOTIFICATIONS.md](NOTIFICATIONS.md).
 
 - **One composed source.** The Inbox shows the acting principal's own inbox
   and the venue's, where the gods ask, merged into one list.
