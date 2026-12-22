@@ -89,6 +89,10 @@ public final class LiveTurn {
 	private boolean asking;
 	/** When the model last sent anything, or was asked, on {@link #clock}. */
 	private long heardAt;
+	/** When the turn began, on {@link #clock}. */
+	private final long begunAt;
+	/** Events up to this one, by {@link AgentEvents.Event#seq()}, are already in a turn {@linkplain #joined joined} part way. */
+	private long joinedAt = -1;
 	/** Nanoseconds, monotonic: {@link System#nanoTime()} outside tests. */
 	private final java.util.function.LongSupplier clock;
 
@@ -97,7 +101,44 @@ public final class LiveTurn {
 	}
 
 	LiveTurn(java.util.function.LongSupplier clock) {
+		this(clock, clock.getAsLong());
+	}
+
+	private LiveTurn(java.util.function.LongSupplier clock, long begunAt) {
 		this.clock = clock;
+		this.begunAt = begunAt;
+	}
+
+	/**
+	 * This turn for a chat that joins it part way, after event {@code seq}:
+	 * what it is doing now, since when, and the reply so far, but none of the
+	 * steps before, which the venue's record of the conversation already shows.
+	 */
+	LiveTurn joined(long seq) {
+		LiveTurn t = new LiveTurn(clock, begunAt);
+		t.joinedAt = seq;
+		t.status = status;
+		t.phase = phase;
+		t.reply = reply;
+		t.interrupted = interrupted;
+		t.asking = asking;
+		t.heardAt = heardAt;
+		t.labels.putAll(labels);
+		t.tools.putAll(tools);
+		t.jobs.putAll(jobs);
+		t.startedAt.putAll(startedAt);
+		return t;
+	}
+
+	/** Forgets the steps so far, for a turn followed only to be {@link #joined}. What is running stays known. */
+	void forgetSteps() {
+		steps.clear();
+		running.clear();
+	}
+
+	/** When the turn began, in {@link System#nanoTime()}'s terms. */
+	public long begunAt() {
+		return begunAt;
 	}
 
 	/**
@@ -203,6 +244,7 @@ public final class LiveTurn {
 	 * @return true when something the owner sees changed
 	 */
 	public boolean apply(AgentEvents.Event event, String toolLabel) {
+		if (event.seq() <= joinedAt) return false;
 		AString type = event.type();
 		if (AgentEvents.INFERENCE_START.equals(type)) {
 			phase = Phase.THINKING;
@@ -321,13 +363,16 @@ public final class LiveTurn {
 		String name = str(RT.getIn(data, "name"));
 		boolean error = CVMBool.TRUE.equals(RT.getIn(data, "isError"));
 		String result = SessionHistory.renderContent(RT.getIn(data, "detail", "result"));
+		boolean known = false;
 		if (id != null) {
 			labels.remove(id);
-			tools.remove(id);
+			known = tools.remove(id) != null;
 			jobs.remove(id);
 			startedAt.remove(id);
 		}
 		Integer at = (id != null) ? running.remove(id) : null;
+		// A call from before the chat joined the turn: the record shows that step
+		if (at == null && known) return false;
 		if (at == null) at = latestRunning(name);
 		if (at == null) {
 			steps.add(new SessionHistory.Step(true, (name != null) ? name : "tool", result, error, null));

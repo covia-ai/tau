@@ -51,12 +51,17 @@ public final class EmbeddedVenue implements AutoCloseable {
 	private CompletableFuture<ACell> repair;
 	/** The tool call each agent is in now, followed from the venue's event tap. */
 	private final tau.chat.AgentActivity activity = new tau.chat.AgentActivity();
+	/** The turn each conversation is in now, followed from the same tap. */
+	private final tau.chat.TurnsInFlight turns = new tau.chat.TurnsInFlight();
 	private final AutoCloseable activityTap;
 
 	private EmbeddedVenue(VenueServer server, Startup.Report startup) {
 		this.server = server;
 		this.startup = startup;
-		this.activityTap = engine().agentEvents().subscribe(activity::apply);
+		this.activityTap = engine().agentEvents().subscribe(event -> {
+			activity.apply(event);
+			turns.apply(event);
+		});
 	}
 
 	/** The venue just launched: asks Eir about what its startup pass found, if anything. */
@@ -383,6 +388,11 @@ public final class EmbeddedVenue implements AutoCloseable {
 	/** The tool call {@code agentId} of {@code ownerDID} is in now, or null when it is in none. */
 	public tau.chat.AgentActivity.Call toolCall(String ownerDID, String agentId) {
 		return activity.current(Strings.create(ownerDID), Strings.create(agentId));
+	}
+
+	/** The turn session {@code sessionId} of {@code agentId} is in now, or null when none is known. */
+	public tau.chat.LiveTurn turnInFlight(String ownerDID, String agentId, String sessionId) {
+		return turns.join(Strings.create(ownerDID), Strings.create(agentId), convex.core.data.Blob.parse(sessionId));
 	}
 
 	/**

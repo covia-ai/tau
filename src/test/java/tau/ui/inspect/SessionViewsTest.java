@@ -94,7 +94,7 @@ class SessionViewsTest {
 	}
 
 	/** A host that reads nothing, keeping the version of the last agent asked for. */
-	private static final class Idle implements SessionViews.Host {
+	static final class Idle implements SessionViews.Host {
 		int agentVersion = -1;
 
 		@Override

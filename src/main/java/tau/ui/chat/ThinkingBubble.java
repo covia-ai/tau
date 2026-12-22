@@ -165,7 +165,12 @@ final class ThinkingBubble extends Card {
 	}
 
 	void start() {
-		startedAt = now.getAsLong();
+		start(now.getAsLong());
+	}
+
+	/** Starts for a turn that began at {@code since}, on the bubble's clock. */
+	void start(long since) {
+		startedAt = since;
 		elapsed.setVisible(false);
 		elapsed.setText("");
 		stop.setVisible(false);
@@ -174,6 +179,7 @@ final class ThinkingBubble extends Card {
 		showStep(null);
 		indicator.start();
 		clock.start();
+		tick();
 	}
 
 	void stop() {

@@ -409,6 +409,11 @@ message is your choice. A reply that breaks off part way stays in the chat
 with what had arrived, marked *Interrupted*, and the assistant knows it was cut
 short.
 
+The bubble shows for as long as the assistant is at work in the open
+conversation, whoever started the turn: open another conversation, or another
+agent, and come back, and it is there again with the same time and the reply so
+far.
+
 Once a tool call has run for ten seconds, the bubble gives it a row of its own
 under a hairline: the step's name, or *This step* when the line above already
 names it, with the tool's own name in its tooltip, and how long the step has

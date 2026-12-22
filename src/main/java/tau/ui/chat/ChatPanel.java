@@ -294,6 +294,8 @@ public final class ChatPanel extends JPanel {
 	private volatile ChatSession session;
 	private long bindingVersion;
 	private boolean busy;
+	/** Whether the turn on screen is one this chat did not send, or came back to ({@link #watch}). */
+	private boolean watching;
 	private CompletableFuture<String> acceptedSession;
 	private CompletableFuture<Void> deliveryTail = CompletableFuture.completedFuture(null);
 
@@ -1405,11 +1407,12 @@ public final class ChatPanel extends JPanel {
 			return;
 		}
 
+		endWatch();
 		busy = true;
 		CompletableFuture<String> accepted = new CompletableFuture<>();
 		acceptedSession = accepted;
 		deliveryTail = CompletableFuture.completedFuture(null);
-		showThinking();
+		showThinking(new LiveTurn());
 
 		new SwingWorker<ChatSession.Reply, Void>() {
 			@Override
@@ -1473,7 +1476,18 @@ public final class ChatPanel extends JPanel {
 	private void confirmStop() {
 		ChatSession s = session;
 		long version = bindingVersion;
-		if (s == null || !busy) return;
+		if (s == null) return;
+		if (watching) {
+			boolean stop = Dialogs.choose(this, "Stop the assistant?",
+				"This ends what the assistant is doing now and frees it for your\n"
+				+ "next message. What it has written so far stays in the chat.",
+				"Stop the assistant", "Keep waiting");
+			if (stop && host != null && watching && session == s && bindingVersion == version) {
+				host.stopAgent(s.config().agentId());
+			}
+			return;
+		}
+		if (!busy) return;
 		int choice = Dialogs.choose(this, "Stop this reply?",
 			"Stop waiting lets you carry on chatting straight away. Anything the\n"
 			+ "assistant is still doing will finish on its own, and if it answers,\n"
@@ -1645,11 +1659,38 @@ public final class ChatPanel extends JPanel {
 		return current;
 	}
 
+	/**
+	 * Shows the turn the assistant is in when no reply is being waited for
+	 * here: one the owner left and came back to, or one that something else
+	 * started. Nothing changes while a turn already shows.
+	 */
+	public void watch(LiveTurn turn) {
+		if (busy || session == null || thinkingRow != null) return;
+		watching = true;
+		showThinking(turn);
+		showLiveReply();
+	}
+
+	/** The turn {@link #watch}ed is over, or another conversation takes its place. */
+	public void endWatch() {
+		if (watching) hideThinking();
+	}
+
+	/** Whether the transcript has {@code item}, for tests. */
+	public boolean shows(SessionHistory.Item item) {
+		return displayed.contains(item);
+	}
+
+	/** What the progress bubble says the assistant is doing, or null while no turn shows. */
+	public String turnStatus() {
+		return (thinkingBubble != null) ? liveTurn.status() : null;
+	}
+
 	/** Show compact live progress on the assistant side while a reply is pending. */
-	private void showThinking() {
+	private void showThinking(LiveTurn turn) {
 		if (thinkingRow != null) return;
 		hideEmptyState();
-		liveTurn = new LiveTurn();
+		liveTurn = turn;
 		sparked = 0;
 		thinkingBubble = new ThinkingBubble(liveTurn.status(), this::confirmStop);
 		LiveTurn following = liveTurn;
@@ -1686,7 +1727,7 @@ public final class ChatPanel extends JPanel {
 		column.add(row);
 		column.revalidate();
 		scrollToBottom();
-		thinkingBubble.start();
+		thinkingBubble.start(turn.begunAt());
 		showBeat();
 		// One spark in from your message; the gloves catch it.
 		if (figure != null && yours != null) {
@@ -1702,6 +1743,7 @@ public final class ChatPanel extends JPanel {
 	}
 
 	private void hideThinking() {
+		watching = false;
 		// The reply is in: drop any queued activity label with the bubble.
 		if (activityTimer != null) {
 			activityTimer.stop();
