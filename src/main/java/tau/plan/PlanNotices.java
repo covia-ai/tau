@@ -48,7 +48,7 @@ public final class PlanNotices {
 	/** The refusals that stop work until something changes; busy, a fault, or Covia's own account pass. */
 	static final java.util.Set<String> LASTING = java.util.Set.of(PlanRefusal.LIMIT, PlanRefusal.DAILY_LIMIT,
 		PlanRefusal.MODEL_NOT_INCLUDED, PlanRefusal.INACTIVE, PlanRefusal.PAUSED, PlanRefusal.STOPPED,
-		PlanRefusal.KEY_INVALID, PlanRefusal.NOT_LINKED);
+		PlanRefusal.NOT_FOUND, PlanRefusal.NOT_LINKED);
 
 	private final Engine engine;
 	private final Supplier<String> owner;
@@ -57,8 +57,7 @@ public final class PlanNotices {
 	private final Supplier<Instant> now;
 	private final Executor later;
 	private volatile Instant cardShown = Instant.EPOCH;
-	private volatile Runnable renewKey = () -> {
-	};
+	private volatile Supplier<String> replaceToken = () -> null;
 	private LocalDate noted;
 
 	public PlanNotices(Engine engine, Supplier<String> owner, Supplier<PlanStatus> status, Consumer<String> notify,
@@ -77,12 +76,12 @@ public final class PlanNotices {
 	}
 
 	/**
-	 * What runs when one of the owner's jobs fails on {@code plan_key_expired}:
-	 * renewing the key ({@link PlanState#renewExpired}), off the caller's thread.
+	 * What runs, off the caller's thread, when the service refuses the token on
+	 * one of the owner's jobs: replacing it ({@link PlanState#tokenRefused}). It
+	 * returns the code of a refusal that stands, or null.
 	 */
-	public void onKeyExpired(Runnable renew) {
-		this.renewKey = renew == null ? () -> {
-		} : renew;
+	public void onTokenRefused(Supplier<String> replace) {
+		this.replaceToken = replace;
 	}
 
 	/** The chat has shown a plan card just now. */
@@ -106,14 +105,14 @@ public final class PlanNotices {
 			return CompletableFuture.completedFuture(false);
 		}
 		String code = PlanRefusal.classify(job.getErrorMessage(), false);
-		if (PlanRefusal.KEY_EXPIRED.equals(code)) {
-			// Passing: the key is renewed now, and the next call goes through. No note.
-			Runnable renew = renewKey;
-			CompletableFuture.runAsync(renew);
-			return CompletableFuture.completedFuture(false);
+		Instant at = now.get();
+		if (PlanRefusal.isToken(code)) {
+			// Usually passing: the token is replaced now, the next call goes through, and there is no note.
+			return CompletableFuture.supplyAsync(replaceToken).thenCompose(stands -> stands == null
+				? CompletableFuture.completedFuture(false)
+				: CompletableFuture.supplyAsync(() -> raise(did, stands, at), later));
 		}
 		if (code == null || !LASTING.contains(code)) return CompletableFuture.completedFuture(false);
-		Instant at = now.get();
 		return CompletableFuture.supplyAsync(() -> raise(did, code, at), later);
 	}
 

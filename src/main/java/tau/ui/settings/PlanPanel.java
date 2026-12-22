@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -20,6 +21,7 @@ import javax.swing.SwingUtilities;
 import com.formdev.flatlaf.FlatClientProperties;
 
 import tau.plan.PlanClient;
+import tau.plan.PlanRefusal;
 import tau.plan.PlanState;
 import tau.plan.PlanStatus;
 import tau.ui.components.Buttons;
@@ -98,7 +100,6 @@ public final class PlanPanel extends JPanel {
 		switch (state.phase()) {
 			case FREE -> free(s);
 			case WAITING -> waiting();
-			case RELINK -> relink();
 			case LINKED -> {
 				if (s == null) offlineOnly();
 				else linked(s);
@@ -166,21 +167,10 @@ public final class PlanPanel extends JPanel {
 		form.add(actions, "gaptop 8");
 	}
 
-	private void relink() {
-		form.add(row("Link stopped", Tone.WARNING), "growx 0");
-		form.add(note("This computer's plan link stopped working. Included models are off here until it is linked again."),
-			"wmin 0, w 10::");
-		JPanel actions = actions();
-		JButton again = Buttons.primary("Link again");
-		again.addActionListener(e -> background(state::restore));
-		actions.add(again);
-		form.add(actions, "gaptop 12");
-	}
-
 	private void offlineOnly() {
 		form.add(row(name(), Tone.MUTED), "growx 0");
-		form.add(note("Can't check your plan right now. Included models keep working if your plan is active."),
-			"wmin 0, w 10::");
+		form.add(note(state.signInRefused() ? SIGN_IN_REFUSED
+			: "Can't check your plan right now. Included models keep working if your plan is active."), "wmin 0, w 10::");
 	}
 
 	private void linked(PlanStatus s) {
@@ -208,7 +198,8 @@ public final class PlanPanel extends JPanel {
 			}
 		}
 		if (s.serviceStopped()) form.add(note(STOPPED), "wmin 0, w 10::, gaptop 4");
-		if (state.offline()) form.add(note("Can't check your plan right now. Included models keep working if your plan "
+		if (state.signInRefused()) form.add(note(SIGN_IN_REFUSED), "wmin 0, w 10::, gaptop 4");
+		else if (state.offline()) form.add(note("Can't check your plan right now. Included models keep working if your plan "
 			+ "is active."), "wmin 0, w 10::, gaptop 4");
 
 		// Usage: words beside the bar, never colour alone.
@@ -252,7 +243,7 @@ public final class PlanPanel extends JPanel {
 			int ok = JOptionPane.showConfirmDialog(this,
 				"Included models stop working on this computer. Your plan and billing are not changed.",
 				"Unlink this computer", JOptionPane.OK_CANCEL_OPTION);
-			if (ok == JOptionPane.OK_OPTION) unlink();
+			if (ok == JOptionPane.OK_OPTION) background(state::unlink);
 		});
 		actions.add(billing);
 		actions.add(unlink);
@@ -264,24 +255,41 @@ public final class PlanPanel extends JPanel {
 		form.add(details(s), "growx, gaptop 12");
 	}
 
-	/** The folded developer details: the key's last characters, rotation, endpoint, last sync. */
+	/** The folded developer details: how long a sign-in token lasts, the endpoint, last sync. */
 	private JComponent details(PlanStatus s) {
 		JPanel body = new JPanel(new MigLayout("insets 4 0 0 0, fillx, wrap 2", "[][grow,fill]", ""));
 		body.setOpaque(false);
-		String hint = state.keyHint();
-		body.add(Labels.small("Plan key"));
-		JPanel key = new JPanel(new MigLayout("insets 0", "[]8[]", ""));
-		key.setOpaque(false);
-		key.add(SelectableText.technical(hint == null ? "none" : hint).small());
-		JButton rotate = Buttons.small("Rotate now");
-		rotate.addActionListener(e -> background(state::rotate));
-		key.add(rotate);
-		body.add(key);
+		body.add(Labels.small("Sign-in lasts"));
+		body.add(tokenHours(), "growx 0");
+		body.add(note("Tau signs in to included models with a token it writes itself, and writes the next one before it "
+			+ "runs out. If a copy were taken, it would work until it ends: a shorter time makes that sooner."),
+			"span 2, growx, wmin 0, w 10::");
 		body.add(Labels.small("Endpoint"));
 		body.add(SelectableText.technical(state.settings().modelBase()).small(), "wmin 0");
 		body.add(Labels.small("Last sync"));
 		body.add(Labels.small(s.fetchedAt() == null ? "never" : tau.ui.components.Times.relative(s.fetchedAt().toEpochMilli(), System.currentTimeMillis())));
 		return new Disclosure(Labels.text("Details"), body).compact();
+	}
+
+	/** How long each token for included models lasts: a few steps, and whatever else is already set. */
+	private JComboBox<Integer> tokenHours() {
+		int now = state.tokenHours();
+		java.util.TreeSet<Integer> steps = new java.util.TreeSet<>(java.util.List.of(1, 4, 8, 12, PlanState.MAX_HOURS));
+		steps.add(now);
+		JComboBox<Integer> box = new JComboBox<>(steps.toArray(Integer[]::new));
+		box.setRenderer(new javax.swing.DefaultListCellRenderer() {
+			@Override
+			public java.awt.Component getListCellRendererComponent(javax.swing.JList<?> list, Object value, int index,
+					boolean selected, boolean focused) {
+				return super.getListCellRendererComponent(list, value + (Integer.valueOf(1).equals(value) ? " hour" : " hours"),
+					index, selected, focused);
+			}
+		});
+		box.setSelectedItem(now);
+		box.setName("plan-token-hours");
+		box.getAccessibleContext().setAccessibleName("How long a sign-in token lasts");
+		box.addActionListener(e -> background(() -> state.setTokenHours((Integer) box.getSelectedItem())));
+		return box;
 	}
 
 	/** The service's reason for a payment that didn't go through, as its status words it. */
@@ -290,8 +298,8 @@ public final class PlanPanel extends JPanel {
 		+ "Use one of your own keys, or try again later.";
 	public static final String BILLING_FAILED = "Tau couldn't open billing just now. Try again in a moment, or open your account "
 		+ "from the receipt email.";
-	static final String UNLINKED_OFFLINE = "This computer is unlinked. Tau couldn't tell the plan service, so the old key "
-		+ "stops working when this computer is next linked.";
+	static final String SIGN_IN_REFUSED = "The plan service doesn't accept this computer's sign-in, even after Tau renewed it. "
+		+ "Included models are off here until it does. Your plan is not affected.";
 
 	/** The paused line: the service's own words for the reason, or a next step when it gave none. */
 	private static String paused(String reason) {
@@ -340,17 +348,6 @@ public final class PlanPanel extends JPanel {
 		});
 	}
 
-	Thread unlink() {
-		return background(() -> {
-			try {
-				state.unlink();
-			} catch (PlanClient.Failure f) {
-				// The key is gone from this computer whatever the service heard.
-				problem = UNLINKED_OFFLINE;
-			}
-		});
-	}
-
 	private interface Call {
 		void run() throws Exception;
 	}
@@ -379,14 +376,13 @@ public final class PlanPanel extends JPanel {
 
 	/** What kind of failure a call met, by its status and code. */
 	enum Trouble {
-		UNREACHABLE, BUSY, FAULT, CLOCK, NOT_FOUND, REFUSED, LINK_STOPPED
+		UNREACHABLE, BUSY, FAULT, SIGN_IN, NOT_FOUND, REFUSED
 	}
 
 	static Trouble trouble(PlanClient.Failure f) {
 		if (f.unreachable()) return Trouble.UNREACHABLE;
-		if ("plan_signature_invalid".equals(f.code)) return Trouble.CLOCK;
-		if ("plan_not_found".equals(f.code)) return Trouble.NOT_FOUND;
-		if ("plan_key_invalid".equals(f.code)) return Trouble.LINK_STOPPED;
+		if (f.tokenRefused()) return Trouble.SIGN_IN;
+		if (PlanRefusal.NOT_FOUND.equals(f.code)) return Trouble.NOT_FOUND;
 		if (f.status == 429) return Trouble.BUSY;
 		if (f.status >= 500) return Trouble.FAULT;
 		return Trouble.REFUSED;
@@ -398,12 +394,10 @@ public final class PlanPanel extends JPanel {
 				+ "again in a moment.";
 			case BUSY -> "The plan service is busy. Nothing was changed. Try again in a moment.";
 			case FAULT -> "The plan service hit a problem. Try again in a moment.";
-			case CLOCK -> "The plan service didn't accept this computer's clock. Set the clock to update automatically, "
-				+ "then try again.";
+			case SIGN_IN -> "The plan service didn't accept this computer's sign-in, even after Tau renewed it. Nothing was "
+				+ "changed. Try again later.";
 			case NOT_FOUND -> "No plan found for this identity.";
 			case REFUSED -> "The plan service refused that. Nothing was changed.";
-			// The Link stopped page says what happened and offers Link again.
-			case LINK_STOPPED -> null;
 		};
 	}
 

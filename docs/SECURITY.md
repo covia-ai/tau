@@ -487,19 +487,18 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   takes one answer with the right state and Host, and closes. *Sign out*
   revokes at the provider and deletes both.
 
-- The paid plan's key (`TAU_PLAN_KEY`, in the owner's secret store) is
-  replaced about every 20 hours while Tau runs, so a copy taken off the
-  computer stops working at the next rotation, once the plan service's five
-  minutes of overlap end. The service also refuses any key older than a day
-  for model calls, so a copy taken while Tau is closed stops by then too. A rotation needs both the key and a call signed with the
-  Home's venue key, so whoever holds only a copy of the key cannot rotate it
-  away; the service refuses a key presented by another identity and flags
-  the account. A rotation that fails part way never unlinks the computer:
-  the old key works through the overlap while Tau tries again, and after it
-  the Home's signature alone gets a fresh key by restoring the plan. Until
-  that restore reaches the service, included models are refused
-  ([CONFIGURATION.md](CONFIGURATION.md#plan)). Identity tokens that Tau
-  writes itself are to replace this key; the same section describes them.
+- Tau signs in to the paid plan's service with identity tokens it writes
+  itself, signed with the Home's venue key and addressed to that service
+  alone. The only one stored is for model calls (`TAU_PLAN_TOKEN`, in the
+  owner's secret store). A copy of it can use the included models within the
+  plan's limits until it ends, at most a day after it was written, or sooner
+  if the owner chose so. It can't read the plan, raise a limit, open billing,
+  or be used at another service, and whoever holds it can't renew it: each of
+  those needs the venue key. It can't be cancelled before it ends. Tokens that
+  manage the plan last five minutes, are written one for each request, and
+  are never stored. A refusal from the service can change how long a token
+  lasts and the time Tau writes in it, never whom it is for or what it may do
+  ([CONFIGURATION.md](CONFIGURATION.md#plan)).
 
 - Where Tau itself sends one of the owner's secrets (its MCP servers
   operations and their Test, web search through the owner's provider,

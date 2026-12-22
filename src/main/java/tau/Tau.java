@@ -3777,8 +3777,8 @@ public final class Tau {
 
 	/**
 	 * This Home's plan, or null while the plan is off or the Home is locked.
-	 * Signs as the user's Agent ID with the venue key; keeps the plan key in
-	 * the user's encrypted secrets.
+	 * Signs in as the user's Agent ID with tokens it writes with the venue key;
+	 * keeps the one for model calls in the user's encrypted secrets.
 	 */
 	public tau.plan.PlanState planState() {
 		tau.plan.PlanSettings settings = config.plan();
@@ -3802,23 +3802,23 @@ public final class Tau {
 					return kp;
 				}
 			});
-			tau.plan.PlanState.Keys keys = new tau.plan.PlanState.Keys() {
+			tau.plan.PlanState.TokenStore tokens = new tau.plan.PlanState.TokenStore() {
 				public String read() {
 					try {
-						String k = v.engine().resolveSecret(tau.plan.IncludedModels.KEY_REF,
+						String t = v.engine().resolveSecret(tau.plan.IncludedModels.TOKEN_REF,
 							RequestContext.of(Strings.create(userDid)));
-						return (k == null || k.isBlank()) ? null : k;
+						return (t == null || t.isBlank()) ? null : t;
 					} catch (Exception e) {
 						return null;
 					}
 				}
 
-				public boolean store(String planKey) {
-					return storeSecret(tau.plan.PlanState.KEY_SECRET, planKey);
+				public boolean store(String token) {
+					return storeSecret(tau.plan.PlanState.TOKEN_SECRET, token);
 				}
 
 				public void delete() {
-					deleteSecret(tau.plan.PlanState.KEY_SECRET);
+					deleteSecret(tau.plan.PlanState.TOKEN_SECRET);
 				}
 			};
 			tau.plan.PlanState.Cache cache = new tau.plan.PlanState.Cache() {
@@ -3830,15 +3830,14 @@ public final class Tau {
 					prefs.setString(key, value);
 				}
 			};
-			planState = new tau.plan.PlanState(settings, client, keys, cache);
-			// The plan key is replaced about every 20 hours, so a copy taken off this computer soon stops working.
-			planState.startRotating();
-			// A computer that slept past its renewal gets plan_key_expired on its first call: that call renews the key.
+			planState = new tau.plan.PlanState(settings, client, tokens, cache);
+			// Tau writes its own sign-in to the plan service, and the next one before it runs out.
+			planState.startRenewing();
 			// Work that runs without the owner hears about a plan refusal once a day (docs/INBOX.md).
 			tau.plan.PlanState st = planState;
 			planNotices = new tau.plan.PlanNotices(v.engine(), () -> userDid, st::status,
 				text -> SwingUtilities.invokeLater(() -> notifyRoom(text)));
-			planNotices.onKeyExpired(st::renewExpired);
+			planNotices.onTokenRefused(st::tokenRefused);
 			v.engine().jobs().addJobUpdateListener(planNotices::updated);
 			return planState;
 		}

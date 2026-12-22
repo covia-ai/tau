@@ -1,6 +1,5 @@
 package tau.plan;
 
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -12,51 +11,43 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Where this Home's plan stands, as Settings → Plan, the picker, and the chat
- * show it. The plan key lives only in the venue's encrypted secrets
- * ({@link #KEY_SECRET}); the last status is cached for display so the screen
- * opens at once and offline. The cache is never trusted: every limit is the
- * service's, and a cache that says linked with no key behind it shows the
- * relink state. With the plan off, or nothing linked, this makes no calls.
+ * show it. The last status is cached for display so the screen opens at once
+ * and offline. The cache is never trusted: every limit is the service's. With
+ * the plan off, or nothing linked, this makes no calls.
  * <p>
- * The key is replaced about every 20 hours ({@link #rotateIfDue}), so a copy taken off
- * this computer stops working within a day. A rotation never strands the
- * computer: the service keeps the old key working for a few minutes after it
- * hands over the new one, and a key that stopped before a new one was kept is
- * replaced by restoring, which the Home's signature alone allows
- * (docs/SECURITY.md, "Runtime secret handling").
+ * Included models sign in with an identity token Tau writes itself ({@link
+ * PlanTokens}), kept in the venue's encrypted secrets ({@link #TOKEN_SECRET})
+ * and good for model calls alone. Tau writes the next one before it runs out
+ * ({@link #renewIfDue}), with no network call. The owner chooses how long each
+ * lasts, up to a day ({@link #setTokenHours}).
  */
 public final class PlanState {
 
-	/** The secret the plan key is stored under; the model route reads it as {@code s/TAU_PLAN_KEY}. */
 	/** The service's answer to a sign-up from a Tau whose plan has not ended. */
 	static final String ALREADY_ACTIVE = "plan_already_active";
-	public static final String KEY_SECRET = "TAU_PLAN_KEY";
+	/** The secret the token for model calls is stored under; the model route reads it as {@code s/TAU_PLAN_TOKEN}. */
+	public static final String TOKEN_SECRET = "TAU_PLAN_TOKEN";
 
 	/** The line once Tau stops waiting for a sign-up with no plan found: it never claims what was charged. */
 	public static final String STOPPED_WAITING = "Tau stopped waiting for your sign-up. If you paid, choose I already "
 		+ "have a plan to finish linking. If you didn't pay, nothing was charged.";
 
+	/** The line when the service knows no plan for the identity this computer was linked as. */
+	public static final String NO_PLAN = "The plan service has no plan for this identity, so included models are off here.";
+
 	static final String CACHE_LINKED = "plan.linked";
 	static final String CACHE_STATUS = "plan.status";
-	/** When the key was last replaced (an ISO instant), so a rotation is due a day later across restarts. */
-	static final String CACHE_ROTATED = "plan.keyRotated";
-	/**
-	 * When Tau asked for a new key (an ISO instant), until one is stored here:
-	 * the key here may be about to stop. Empty or "false" when no rotation is under way.
-	 */
-	static final String CACHE_ROTATING = "plan.keyRotating";
+	/** How many hours a token for model calls lasts, as the owner chose. */
+	static final String CACHE_HOURS = "plan.tokenHours";
+	/** How many seconds the service's clock is ahead of this computer's, once a refusal has shown they differ. */
+	static final String CACHE_CLOCK = "plan.clockAhead";
 
-	/** How long a plan key lasts before Tau replaces it. */
-	public static final Duration ROTATE_EVERY = Duration.ofHours(20);
-	/** How often Tau looks whether a rotation is due, or one is still to finish. */
-	static final Duration CHECK_EVERY = Duration.ofHours(1);
+	/** The longest a token for model calls lasts, and the default: the service takes none longer than a day. */
+	public static final int MAX_HOURS = 24;
+	/** How often Tau looks whether the token is due to be replaced: soon after a sleep, too. */
+	static final Duration CHECK_EVERY = Duration.ofMinutes(1);
 	/** How often an open Settings → Plan reads the plan again ({@link #watch}). */
 	static final Duration WATCH_EVERY = Duration.ofSeconds(10);
-	/** How soon Tau tries again while an unfinished rotation's old key is in its overlap. */
-	static final Duration RETRY_SOON = Duration.ofMinutes(1);
-	/** How long Tau counts on the old key after asking for a new one: the service's overlap is five minutes. */
-	static final Duration OVERLAP = Duration.ofMinutes(5);
-
 	/** What the screen shows. */
 	public enum Phase {
 		/** No plan on this computer. */
@@ -64,16 +55,14 @@ public final class PlanState {
 		/** A sign-up is open in the browser: the code and fingerprint are shown while Tau waits. */
 		WAITING,
 		/** A plan is linked; {@link #status()} says how it stands. */
-		LINKED,
-		/** This computer's link stopped working (key revoked, rotated away, or missing). */
-		RELINK
+		LINKED
 	}
 
-	/** The plan key in the venue's encrypted secrets. */
-	public interface Keys {
+	/** The token for model calls, in the venue's encrypted secrets. */
+	public interface TokenStore {
 		String read();
 
-		boolean store(String planKey);
+		boolean store(String token);
 
 		void delete();
 	}
@@ -87,33 +76,31 @@ public final class PlanState {
 
 	private final PlanSettings settings;
 	private final PlanClient client;
-	private final Keys keys;
+	private final PlanTokens tokens;
+	private final TokenStore store;
 	private final Cache cache;
-	private final Clock clock;
-	/** Held for a whole rotation, so the daily one and Rotate now never cross. */
-	private final Object rotation = new Object();
+	/** Held while the token is replaced or deleted, so none is stored after an unlink. */
+	private final Object replacing = new Object();
 	private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
 	private volatile Phase phase;
 	private volatile PlanStatus status;
 	private volatile PlanClient.Started waiting;
 	private volatile boolean offline;
+	private volatile boolean signInRefused;
+	/** When the service last accepted a token that replaced a refused one. */
+	private Instant acceptedAt = Instant.EPOCH;
 	private volatile String notice;
 	private ScheduledExecutorService poller;
 	private ScheduledFuture<?> polling;
-	private ScheduledFuture<?> rotating;
+	private ScheduledFuture<?> renewing;
 	private ScheduledFuture<?> watching;
 
-	public PlanState(PlanSettings settings, PlanClient client, Keys keys, Cache cache) {
-		this(settings, client, keys, cache, Clock.systemUTC());
-	}
-
-	/** With a clock of its own: for tests. */
-	PlanState(PlanSettings settings, PlanClient client, Keys keys, Cache cache, Clock clock) {
-		this.clock = clock;
+	public PlanState(PlanSettings settings, PlanClient client, TokenStore store, Cache cache) {
 		this.settings = settings;
 		this.client = client;
-		this.keys = keys;
+		this.tokens = client.tokens();
+		this.store = store;
 		this.cache = cache;
 		boolean linked = settings.enabled() && "true".equals(cache.get(CACHE_LINKED));
 		String cached = linked ? cache.get(CACHE_STATUS) : null;
@@ -124,7 +111,8 @@ public final class PlanState {
 				status = null;
 			}
 		}
-		phase = linked ? (keys.read() == null ? Phase.RELINK : Phase.LINKED) : Phase.FREE;
+		tokens.ahead(Duration.ofSeconds(number(CACHE_CLOCK, 0)));
+		phase = linked ? Phase.LINKED : Phase.FREE;
 	}
 
 	public PlanSettings settings() {
@@ -152,6 +140,11 @@ public final class PlanState {
 	/** Whether the last call could not reach the service (the cached status is shown). */
 	public boolean offline() {
 		return offline;
+	}
+
+	/** Whether the service refused this computer's token, and a new one too: its sign-in is wrong, not its plan. */
+	public boolean signInRefused() {
+		return signInRefused;
 	}
 
 	/** A one-line message for the screen after something ended (a sign-up that expired), or null. */
@@ -185,75 +178,13 @@ public final class PlanState {
 	 */
 	private void refresh(boolean quiet) {
 		if (!enabled() || phase != Phase.LINKED) return;
-		String key = keys.read();
-		if (key == null) {
-			relink();
-			return;
-		}
 		try {
-			accept(client.status(key), quiet);
+			accept(client.status(), quiet);
 		} catch (PlanClient.Failure f) {
-			String now;
-			try {
-				now = recovered(key, f);
-			} catch (PlanClient.Failure g) {
-				return; // a restore that could not finish: shown offline, tried again
-			}
-			if (now == null) {
-				failed(f, quiet);
-				return;
-			}
-			try {
-				accept(client.status(now), quiet);
-			} catch (PlanClient.Failure again) {
-				failed(again, quiet);
-			}
+			failed(f, quiet);
 		}
 	}
 
-	/**
-	 * A key to try again with when {@code f} refused {@code sent}: the one a
-	 * rotation stored meanwhile, or, while a rotation is unfinished (its new
-	 * key never kept, the old one past its overlap), a restored one. Null when
-	 * the refusal stands.
-	 */
-	private String recovered(String sent, PlanClient.Failure f) throws PlanClient.Failure {
-		if (!keyRefused(f)) return null;
-		synchronized (rotation) {
-			String now = keys.read();
-			if (now != null && !now.equals(sent)) return now;
-			if (rotatingSince() == null) return null;
-			try {
-				restore();
-			} catch (PlanClient.Failure g) {
-				// No plan to restore: the refusal stands. Out of reach or at fault: still linked, tried again.
-				if (g.status == 404) return null;
-				failed(g);
-				throw g;
-			} catch (RuntimeException e) {
-				return null;
-			}
-			now = keys.read();
-			return (now == null || now.equals(sent)) ? null : now;
-		}
-	}
-
-	/** When the rotation under way asked for its key, or null when none is under way. */
-	private Instant rotatingSince() {
-		String v = cache.get(CACHE_ROTATING);
-		if (v == null || v.isBlank() || v.equals("false")) return null;
-		try {
-			return Instant.parse(v);
-		} catch (RuntimeException e) {
-			return Instant.EPOCH; // an older mark ("true"): under way, since an unknown time
-		}
-	}
-
-	private static boolean keyRefused(PlanClient.Failure f) {
-		return f.status == 401 && PlanRefusal.KEY_INVALID.equals(f.code);
-	}
-
-	/** Starts a sign-up: returns the page to open in the browser. */
 	/**
 	 * Starts a sign-up and returns the checkout to open, or null when this Tau
 	 * already has a plan: then the plan is restored instead and nothing is opened.
@@ -284,11 +215,8 @@ public final class PlanState {
 			case "pending":
 				return false;
 			case "active":
-				if (l.planKey() != null) {
-					linked(l.planKey(), l.plan());
-				} else {
-					restore();
-				}
+				if (l.plan() != null) linked(l.plan());
+				else restore();
 				return true;
 			case "expired":
 				stopWaiting();
@@ -376,7 +304,7 @@ public final class PlanState {
 		return watching != null;
 	}
 
-	/** The one thread the sign-up poll, the rotation check, and the watch run on. */
+	/** The one thread the sign-up poll, the token check, and the watch run on. */
 	private synchronized ScheduledExecutorService scheduler() {
 		if (poller == null) {
 			poller = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -402,205 +330,147 @@ public final class PlanState {
 		changed();
 	}
 
-	/** "I already have a plan": a fresh key for this identity's plan. */
+	/** "I already have a plan": links the plan this identity has. An ended one is no plan to link. */
 	public void restore() throws PlanClient.Failure {
 		requireEnabled();
-		PlanClient.Link l = client.restore();
-		if (l.planKey() == null) throw new PlanClient.Failure(404, "plan_not_found", "No plan for this identity");
-		linked(l.planKey(), l.plan());
+		PlanStatus s = client.status();
+		if (s.state() == PlanStatus.State.ENDED) {
+			throw new PlanClient.Failure(404, PlanRefusal.NOT_FOUND, "The plan for this identity has ended");
+		}
+		linked(s);
 	}
 
-	/** Unlinks this computer: the key is revoked at the service and deleted here. */
-	public void unlink() throws PlanClient.Failure {
+	/** Unlinks this computer: the token is deleted here. The service keeps none, so it is told nothing. */
+	public void unlink() {
 		requireEnabled();
-		// Never beside a rotation, which could otherwise store a key after this deletes it.
-		synchronized (rotation) {
-			try {
-				client.unlink();
-			} finally {
-				keys.delete();
-				cache.set(CACHE_LINKED, "false");
-				cache.set(CACHE_STATUS, "");
-				cache.set(CACHE_ROTATING, "false");
-				status = null;
-				phase = Phase.FREE;
-				changed();
-			}
+		forget(null);
+	}
+
+	private void forget(String message) {
+		synchronized (replacing) {
+			store.delete();
+			cache.set(CACHE_LINKED, "false");
+			cache.set(CACHE_STATUS, "");
+			status = null;
+			signInRefused = false;
+			offline = false;
+			notice = message;
+			phase = Phase.FREE;
 		}
+		changed();
 	}
 
 	/** Lowers today's limit (25, 50, 75, or 100 % of the default), or raises it back. */
 	public void setDailyLimit(int percent) throws PlanClient.Failure {
-		withKey(k -> accept(client.settings(k, percent, null)));
+		manage(() -> client.settings(percent, null));
 	}
 
 	public void setBackgroundAllowed(boolean allowed) throws PlanClient.Failure {
-		withKey(k -> accept(client.settings(k, null, allowed)));
+		manage(() -> client.settings(null, allowed));
 	}
 
-	/** The plan key as the folded details show it: {@code tpk_…} and its last four characters, or null. */
-	public String keyHint() {
-		String k = enabled() ? keys.read() : null;
-		return (k == null || k.length() < 8) ? null : "tpk_…" + k.substring(k.length() - 4);
-	}
-
-	/**
-	 * Replaces the plan key now (Rotate now). The old key keeps working for a
-	 * few minutes, so a rotation that fails part way leaves this computer
-	 * linked. Throws {@link IllegalStateException} when the new key could not
-	 * be stored here.
-	 */
-	public void rotate() throws PlanClient.Failure {
-		requireEnabled();
-		if (phase != Phase.LINKED) throw new IllegalStateException("No plan linked");
-		rotateKey(true);
+	/** How many hours each token for model calls lasts. */
+	public int tokenHours() {
+		return (int) Math.clamp(number(CACHE_HOURS, MAX_HOURS), 1, MAX_HOURS);
 	}
 
 	/**
-	 * Renews the plan key after the service refused it as out of date
-	 * ({@code plan_key_expired}: the computer slept past its renewal, so the
-	 * timed check has not run yet). The key can still be rotated, since the
-	 * rotation is signed with this Home's key. Several calls refused together
-	 * renew once: a key replaced within the last minute is left as it is.
-	 * True when a new key was kept.
+	 * Sets how many hours each token for model calls lasts, 1 to {@link
+	 * #MAX_HOURS}, and writes one that does. A token written before keeps the
+	 * end it was given, wherever a copy of it is.
 	 */
-	public boolean renewExpired() {
-		// Under the rotation's lock, so a refusal that arrives while another renews finds the key it kept.
-		synchronized (rotation) {
+	public void setTokenHours(int hours) {
+		cache.set(CACHE_HOURS, String.valueOf(Math.clamp(hours, 1, MAX_HOURS)));
+		replaceToken();
+		changed();
+	}
+
+	private Duration lifetime() {
+		return Duration.ofHours(tokenHours());
+	}
+
+	/** Writes a new token for model calls while a plan is linked, with no network call. True when it was kept. */
+	private boolean replaceToken() {
+		synchronized (replacing) {
+			return enabled() && phase == Phase.LINKED && store.store(tokens.write(PlanTokens.MODEL_USE, lifetime()));
+		}
+	}
+
+	/**
+	 * Replaces the token for model calls when there is none, or less than a
+	 * quarter of its lifetime is left. Makes no network call, and does nothing
+	 * while the plan is off or nothing is linked. True when a new one was kept.
+	 */
+	public boolean renewIfDue() {
+		synchronized (replacing) {
 			if (!enabled() || phase != Phase.LINKED) return false;
-			String at = cache.get(CACHE_ROTATED);
+			PlanTokens.Span s = tokens.span(store.read(), PlanTokens.MODEL_USE);
+			return (s == null || s.ending(tokens.now())) && replaceToken();
+		}
+	}
+
+	/** Looks at the token now and every minute ({@link #renewIfDue}), until {@link #stopRenewing}. */
+	public synchronized void startRenewing() {
+		if (renewing != null || !enabled()) return;
+		renewing = scheduler().scheduleWithFixedDelay(() -> {
 			try {
-				if (at != null && !at.isBlank() && clock.instant().isBefore(Instant.parse(at).plus(RETRY_SOON))) return false;
+				renewIfDue();
 			} catch (RuntimeException e) {
-				// an unreadable mark: renew
+				// A fault in one look must not end the rest.
 			}
-			try {
-				return rotateKey(true);
-			} catch (PlanClient.Failure | RuntimeException e) {
-				return false;
-			}
-		}
+		}, 0, CHECK_EVERY.toMillis(), TimeUnit.MILLISECONDS);
+	}
+
+	public synchronized void stopRenewing() {
+		if (renewing != null) renewing.cancel(false);
+		renewing = null;
 	}
 
 	/**
-	 * Replaces the plan key when the last one is 20 hours old, or when a rotation
-	 * never kept its key. True when a new key was kept.
-	 * No call at all while the plan is off or nothing is linked; a failure
-	 * keeps the key in use and is tried again at the next check.
+	 * Replaces the token after the service refused it on a model call: it
+	 * expired while the computer slept, say, or this computer's clock is wrong.
+	 * The new one is tried at the service before it is kept, so Tau learns from
+	 * a refusal how to write one that is accepted. Calls refused together
+	 * replace it once.
+	 *
+	 * @return null when the message can be sent again, or the service could not
+	 *         say; otherwise the code of the refusal that stands
 	 */
-	public boolean rotateIfDue() {
-		if (!enabled() || phase != Phase.LINKED) return false;
-		try {
-			return rotateKey(false);
-		} catch (PlanClient.Failure | RuntimeException e) {
-			return false;
-		}
-	}
-
-	/**
-	 * Checks for a due rotation every hour, starting a minute from now, until
-	 * {@link #stopRotating}; every minute instead while an unfinished
-	 * rotation's old key is still in its overlap ({@link #nextCheck}).
-	 */
-	public synchronized void startRotating() {
-		if (rotating != null || !enabled()) return;
-		rotating = scheduler().schedule(this::check, RETRY_SOON.toSeconds(), TimeUnit.SECONDS);
-	}
-
-	public synchronized void stopRotating() {
-		if (rotating != null) rotating.cancel(false);
-		rotating = null;
-	}
-
-	private void check() {
-		rotateIfDue();
-		synchronized (this) {
-			if (rotating != null) rotating = scheduler().schedule(this::check, nextCheck().toSeconds(), TimeUnit.SECONDS);
-		}
-	}
-
-	/**
-	 * How long until the next check: a minute while a rotation is unfinished
-	 * and its old key is still in the overlap, so the next try comes while
-	 * that key works; an hour otherwise.
-	 */
-	Duration nextCheck() {
-		Instant since = rotatingSince();
-		return (since != null && clock.instant().isBefore(since.plus(OVERLAP))) ? RETRY_SOON : CHECK_EVERY;
-	}
-
-	private boolean rotateKey(boolean force) throws PlanClient.Failure {
-		synchronized (rotation) {
-			if (!enabled() || phase != Phase.LINKED) return false;
-			String key = keys.read();
-			if (key == null) {
-				relink();
-				return false;
-			}
-			// A rotation that never kept its key is tried again at once, a day old or not.
-			Instant since = rotatingSince();
-			if (!force && since == null && !due()) return false;
-			// An ended plan's key reads only its status: it is not replaced on a timer.
-			PlanStatus s = status;
-			if (!force && s != null && s.state() == PlanStatus.State.ENDED) return false;
-			// The first ask of a rotation marks when; a try again within the overlap keeps the mark, so it is counted from it.
-			if (since == null || !clock.instant().isBefore(since.plus(OVERLAP))) {
-				cache.set(CACHE_ROTATING, clock.instant().toString());
-			}
+	public String tokenRefused() {
+		synchronized (replacing) {
+			if (!enabled() || phase != Phase.LINKED) return PlanRefusal.NOT_LINKED;
+			if (tokens.now().isBefore(acceptedAt.plus(CHECK_EVERY))) return null;
 			String fresh;
 			try {
-				fresh = askForKey(key);
+				fresh = client.acceptedModelToken(lifetime());
 			} catch (PlanClient.Failure f) {
-				if (!keyRefused(f)) {
-					// A refusal leaves the key here as it was; only a lost answer may have left a rotation under way.
-					if (!f.unreachable() && f.status < 500 && f.status != 429) cache.set(CACHE_ROTATING, "false");
-					failed(f);
-					throw f;
-				}
-				// The key here stopped before a new one was kept (its overlap passed): restoring links afresh.
-				try {
-					restore();
-				} catch (PlanClient.Failure g) {
-					failed(g);
-					if (g.status == 404) relink();
-					throw g;
-				}
-				return phase == Phase.LINKED;
+				failed(f);
+				return f.tokenRefused() ? PlanRefusal.SIGN_IN_REFUSED : notFound(f) ? PlanRefusal.NOT_FOUND : null;
 			}
-			if (fresh == null || fresh.isBlank()) throw new IllegalStateException("The plan service gave no key");
-			if (!keys.store(fresh)) {
-				// The old key keeps working for a few minutes; the next check rotates again or restores.
-				throw new IllegalStateException("Could not keep the new plan key");
-			}
-			cache.set(CACHE_ROTATED, clock.instant().toString());
-			cache.set(CACHE_ROTATING, "false");
-			changed();
-			return true;
+			rememberClock();
+			signInRefused = false;
+			// Not kept (the store said why in the log): the next refusal tries again.
+			if (store.store(fresh)) acceptedAt = tokens.now();
 		}
+		changed();
+		return null;
 	}
 
-	/**
-	 * A new key for {@code key}. An answer that never arrived is asked for again
-	 * once, at once, with the same key: the service then drops the key it gave
-	 * in the lost answer, and the one here keeps its overlap.
-	 */
-	private String askForKey(String key) throws PlanClient.Failure {
-		try {
-			return client.rotate(key);
-		} catch (PlanClient.Failure f) {
-			if (!f.unreachable()) throw f;
-			return client.rotate(key);
-		}
+	/** Keeps the difference between the clocks for the next start. True when it is not the one kept before. */
+	private boolean rememberClock() {
+		long ahead = tokens.ahead().toSeconds();
+		if (Math.abs(ahead - number(CACHE_CLOCK, 0)) < 5) return false;
+		cache.set(CACHE_CLOCK, String.valueOf(ahead));
+		return true;
 	}
 
-	/** Whether the key is a day old, or its age was never recorded (a key linked before rotation began). */
-	private boolean due() {
-		String at = cache.get(CACHE_ROTATED);
-		if (at == null || at.isBlank()) return true;
+	private long number(String key, long otherwise) {
+		String v = cache.get(key);
+		if (v == null || v.isBlank()) return otherwise;
 		try {
-			return !clock.instant().isBefore(Instant.parse(at).plus(ROTATE_EVERY));
-		} catch (RuntimeException e) {
-			return true;
+			return Long.parseLong(v.trim());
+		} catch (NumberFormatException e) {
+			return otherwise;
 		}
 	}
 
@@ -616,56 +486,34 @@ public final class PlanState {
 		return client.accountLink();
 	}
 
-	private interface KeyCall {
-		void run(String key) throws PlanClient.Failure;
+	private interface Managed {
+		PlanStatus run() throws PlanClient.Failure;
 	}
 
-	private void withKey(KeyCall call) throws PlanClient.Failure {
+	private void manage(Managed call) throws PlanClient.Failure {
 		requireEnabled();
-		String key = keys.read();
-		if (key == null) {
-			relink();
-			throw new PlanClient.Failure(401, PlanRefusal.KEY_INVALID, "No plan key on this computer");
-		}
 		try {
-			call.run(key);
+			accept(call.run());
 		} catch (PlanClient.Failure f) {
-			String now = recovered(key, f);
-			if (now == null) {
-				failed(f);
-				throw f;
-			}
-			try {
-				call.run(now);
-			} catch (PlanClient.Failure again) {
-				failed(again);
-				throw again;
-			}
+			failed(f);
+			throw f;
 		}
 	}
 
-	private void linked(String planKey, PlanStatus plan) {
-		synchronized (rotation) {
-			linkedLocked(planKey, plan);
-		}
-	}
-
-	private void linkedLocked(String planKey, PlanStatus plan) {
-		if (!keys.store(planKey)) {
-			notice = "The plan is paid, but Tau could not store its key. Use I already have a plan.";
-			phase = Phase.FREE;
-			changed();
-			return;
-		}
+	private void linked(PlanStatus plan) {
 		stopPolling();
 		waiting = null;
-		notice = null;
-		cache.set(CACHE_LINKED, "true");
-		// A key just handed over is a fresh one: the next rotation is a day from now.
-		cache.set(CACHE_ROTATED, clock.instant().toString());
-		cache.set(CACHE_ROTATING, "false");
-		phase = Phase.LINKED;
-		if (plan != null) accept(plan);
+		synchronized (replacing) {
+			phase = Phase.LINKED;
+			if (!replaceToken()) {
+				notice = "Tau found your plan, but could not store its sign-in. Use I already have a plan to try again.";
+				phase = Phase.FREE;
+			} else {
+				notice = null;
+				cache.set(CACHE_LINKED, "true");
+			}
+		}
+		if (phase == Phase.LINKED) accept(plan);
 		else changed();
 	}
 
@@ -674,10 +522,13 @@ public final class PlanState {
 	}
 
 	private void accept(PlanStatus s, boolean quiet) {
-		boolean same = quiet && !offline && status != null && status.shown().equals(s.shown());
+		boolean same = quiet && !offline && !signInRefused && status != null && status.shown().equals(s.shown());
 		status = s;
 		offline = false;
+		signInRefused = false;
 		cache.set(CACHE_STATUS, s.raw());
+		// The call has just shown that the clocks differ: the token for model calls was written by the wrong one.
+		if (rememberClock()) replaceToken();
 		if (!same) changed();
 	}
 
@@ -691,20 +542,20 @@ public final class PlanState {
 	 * that finds the service still out of reach redraws nothing.
 	 */
 	private void failed(PlanClient.Failure f, boolean quiet) {
-		// Only a refused key is a stopped link: a refused signature is this computer's clock.
-		if (f.status == 401 && !"plan_signature_invalid".equals(f.code)) {
-			relink();
-		} else {
-			// Out of reach, busy, or a fault: the status shown is the cached one.
-			boolean was = offline;
-			offline = f.unreachable() || f.status == 429 || f.status >= 500;
-			if (!quiet || offline != was) changed();
+		if (phase == Phase.LINKED && notFound(f)) {
+			forget(NO_PLAN);
+			return;
 		}
+		boolean wasOffline = offline;
+		boolean wasRefused = signInRefused;
+		if (f.tokenRefused()) signInRefused = true;
+		// Out of reach, busy, or a fault: the status shown is the cached one.
+		else offline = f.unreachable() || f.status == 429 || f.status >= 500;
+		if (!quiet || offline != wasOffline || signInRefused != wasRefused) changed();
 	}
 
-	private void relink() {
-		phase = Phase.RELINK;
-		changed();
+	private static boolean notFound(PlanClient.Failure f) {
+		return f.status == 404 && PlanRefusal.NOT_FOUND.equals(f.code);
 	}
 
 	private void requireEnabled() {
