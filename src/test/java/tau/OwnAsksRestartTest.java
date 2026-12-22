@@ -55,7 +55,7 @@ class OwnAsksRestartTest {
 					.ask(Hitl.choice(WebGateway.ASK, "https://example.org/").required()
 						.option(WebGateway.ONCE, "Allow once").option(WebGateway.BLOCK, "Block")).build());
 				note = raise(engine, me, Hitl.request("A page on example.org was not opened").description("A note")
-					.ask(Hitl.choice(WebGateway.ASK, "https://example.org/").option(WebGateway.SEEN, "Got it")).build());
+					.ask(Hitl.choice(WebGateway.ASK, "https://example.org/").option("seen", "Got it")).build());
 				agents = raise(engine, me, Hitl.request("Shall I?").description("An ask of the agent's own")
 					.ask(Hitl.approval("ok", "Allow it?")).build());
 			}
@@ -69,7 +69,7 @@ class OwnAsksRestartTest {
 					assertNotNull(record.get(Hitl.TITLE), "what was asked is kept");
 					assertEquals(Status.CANCELLED, engine.jobs().getJobData(closed, RequestContext.of(Strings.create(owner))).get(Fields.STATUS));
 				}
-				assertEquals(Hitl.OPEN, record(engine, owner, note).get(Hitl.STATUS), "a note needs no waiter");
+				assertEquals(Hitl.OPEN, record(engine, owner, note).get(Hitl.STATUS), "a note, as Tau left before it had notices, needs no waiter");
 				assertEquals(Hitl.OPEN, record(engine, owner, agents).get(Hitl.STATUS), "an agent's own ask is left alone");
 
 				// The ask that stayed open still answers after the restart.

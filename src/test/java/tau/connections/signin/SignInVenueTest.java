@@ -80,7 +80,7 @@ class SignInVenueTest {
 		AtomicLong mono = new AtomicLong(1_000_000);
 		SignInFlowTest.ManualScheduler scheduler = new SignInFlowTest.ManualScheduler();
 		SignIn signIn = new SignIn(secrets, stub.browser(), stub.oauthHttp(), wall::get, mono::get, scheduler);
-		try (SignInKeeper keeper = new SignInKeeper(signIn, venue.engine(), venue.mcpServers(), () -> owner, null)) {
+		try (SignInKeeper keeper = new SignInKeeper(signIn, venue.engine(), venue.mcpServers(), () -> owner)) {
 			McpServers tab = tab(owner, keeper);
 			SignedInServers.Added added = SignedInServers.signInAndAdd(signIn, SignedInServers.over(tab),
 				SignIn.Request.mcp("stub", "Stub", StubProvider.RESOURCE, "MCP_STUB"),
@@ -142,7 +142,7 @@ class SignInVenueTest {
 		SignInFlowTest.ManualScheduler scheduler = new SignInFlowTest.ManualScheduler();
 		SignIn signIn = new SignIn(secrets, stub.browser(), stub.oauthHttp(), System::currentTimeMillis, System::currentTimeMillis,
 			scheduler);
-		try (SignInKeeper keeper = new SignInKeeper(signIn, venue.engine(), venue.mcpServers(), () -> owner, null)) {
+		try (SignInKeeper keeper = new SignInKeeper(signIn, venue.engine(), venue.mcpServers(), () -> owner)) {
 			assertTrue(scheduler.tasks.isEmpty());
 			keeper.resume();
 			assertNotNull(scheduler.live(), "its next refresh is scheduled");
@@ -153,12 +153,10 @@ class SignInVenueTest {
 			} finally {
 				stub.refreshRevoked = false;
 			}
-			keeper.notices().raised().get(10, TimeUnit.SECONDS);
-			ACell inbox = venue.engine().getVenueState().users().user(owner).inbox().getAll();
-			String all = String.valueOf(inbox);
-			assertTrue(all.contains("Sign in to Stub again"), all);
-			assertEquals(1, count(all, "Sign in to Stub again"));
-			for (String t : stub.issued) assertFalse(all.contains(t));
+			var told = new tau.Notifications.Source(venue.engine(), owner, owner).project().notices();
+			assertEquals(List.of("inboxed"), told.stream().map(tau.Notifications.Notice::connection).toList());
+			assertEquals(tau.Notifications.Kind.FIX, told.get(0).kind());
+			for (String t : stub.issued) assertFalse(told.toString().contains(t));
 		}
 	}
 
@@ -167,7 +165,7 @@ class SignInVenueTest {
 		String owner = owner("signin-renew");
 		SignIn signIn = new SignIn(Secrets.of(venue, () -> owner), stub.browser(), stub.oauthHttp(), System::currentTimeMillis,
 			System::currentTimeMillis, new SignInFlowTest.ManualScheduler());
-		try (SignInKeeper keeper = new SignInKeeper(signIn, venue.engine(), null, () -> owner, null)) {
+		try (SignInKeeper keeper = new SignInKeeper(signIn, venue.engine(), null, () -> owner)) {
 			assertFalse(keeper.renew(Strings.create("did:key:someone-else"), "MCP_ANY"), "another person's call");
 			assertFalse(keeper.renew(Strings.create(owner), "MCP_NOT_SIGNED_IN"), "a pasted token is not renewed");
 		}

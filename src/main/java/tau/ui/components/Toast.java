@@ -32,13 +32,14 @@ import com.formdev.flatlaf.util.UIScale;
 public final class Toast extends Card {
 
 	private static final int HOLD_MS = 1400;
+	private static final int TELL_MS = 6000;
 	private static final int FADE_MS = 220;
 
 	private final Timer hold;
 	private Animator fading;
 	private float alpha = 1f;
 
-	private Toast(String text, String icon, Tone tone) {
+	private Toast(String text, String icon, Tone tone, int holdMillis, Runnable open) {
 		super(999);
 		fill(Theme::surface);
 		outline(Theme::line);
@@ -47,7 +48,17 @@ public final class Toast extends Card {
 		StatusLabel label = new StatusLabel(text, icon, tone);
 		Styles.classes(label, Styles.SMALL);
 		add(label);
-		hold = new Timer(HOLD_MS, e -> fade());
+		if (open != null) {
+			setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+			addMouseListener(new java.awt.event.MouseAdapter() {
+				@Override
+				public void mousePressed(java.awt.event.MouseEvent e) {
+					dismiss();
+					open.run();
+				}
+			});
+		}
+		hold = new Timer(holdMillis, e -> fade());
 		hold.setRepeats(false);
 		// Gone from the screen — dismissed, or its window closed mid-toast: nothing left to time.
 		addHierarchyListener(e -> {
@@ -64,13 +75,22 @@ public final class Toast extends Card {
 
 	/** {@code text}, with {@code icon} in {@code tone}, just above {@code near} (below it at the window's top). */
 	public static void show(JComponent near, String text, String icon, Tone tone) {
+		show(near, text, icon, tone, HOLD_MS, null);
+	}
+
+	/** As above for news the owner did not ask for: it stays long enough to read, and a click runs {@code open}. */
+	public static void tell(JComponent near, String text, String icon, Tone tone, Runnable open) {
+		show(near, text, icon, tone, TELL_MS, open);
+	}
+
+	private static void show(JComponent near, String text, String icon, Tone tone, int holdMillis, Runnable open) {
 		JRootPane root = SwingUtilities.getRootPane(near);
 		if (root == null || !near.isShowing()) return;
 		JLayeredPane layers = root.getLayeredPane();
 		for (Component c : layers.getComponentsInLayer(JLayeredPane.POPUP_LAYER)) {
 			if (c instanceof Toast t) t.dismiss();
 		}
-		Toast toast = new Toast(text, icon, tone);
+		Toast toast = new Toast(text, icon, tone, holdMillis, open);
 		Dimension size = toast.getPreferredSize();
 		int gap = UIScale.scale(6);
 		Point top = SwingUtilities.convertPoint(near, near.getWidth() / 2, 0, layers);

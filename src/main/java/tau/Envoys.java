@@ -363,10 +363,11 @@ final class Envoys {
 		run("v/ops/token/delete", Maps.of(K_NAME, id), RequestContext.of(ctx.getUserDID()));
 		if (ruling != Privileges.Ruling.ALLOWED) return;
 		AString reason = TauAdapter.optionalText(input, Fields.REASON, MAX_REASON);
-		OwnAsks.tell(engine, ctx.getUserDID(), "Envoy " + id + " cut off", call.name() + " revoked the token of your envoy " + id
-			+ ", so the remote agent can no longer reach it. The envoy and its conversations are still here."
-			+ "\n\nReason: " + (reason == null ? "none was given." : reason)
-			+ "\n\nWhat you can do: to let the remote agent back in, ask your assistant to give the envoy a new token.");
+		Notifications.told(engine, ctx.getUserDID(), new Notifications.Raise(Notifications.Kind.SECURITY, null,
+			"Envoy " + id + " cut off", call.name() + " revoked the token of your envoy " + id
+				+ ", so the remote agent can no longer reach it. The envoy and its conversations are still here."
+				+ "\n\nWhat you can do: to let the remote agent back in, ask your assistant to give the envoy a new token.")
+			.with(Notifications.REASON, (reason == null) ? null : reason.toString()));
 	}
 
 	/**

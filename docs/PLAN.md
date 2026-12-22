@@ -57,7 +57,7 @@ service refuses or can't be reached.
   accepts, and Tau follows it once: it takes the time and the longest lifetime
   from the refusal, never another audience or scope. Its own calls are then
   sent again by themselves. A model call shows a card saying to send the
-  message again, and leaves no Inbox note. The clock difference is kept in
+  message again, and leaves no Inbox notice. The clock difference is kept in
   the prefs as `plan.clockAhead`, in seconds. If the new token is refused as
   well, Tau says the service doesn't accept this computer's sign-in, and the
   plan stays linked.

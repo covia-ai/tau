@@ -418,7 +418,7 @@ public final class EmbeddedVenue implements AutoCloseable {
 	 * an empty in-memory store if that adapter isn't registered.
 	 */
 	public tau.peers.MapSettingsStore mapSettings(String userDID) {
-		if (!(engine().getAdapter("brightside") instanceof TauAdapter adapter)) {
+		if (!(engine().getAdapter(TauAdapter.NAME) instanceof TauAdapter adapter)) {
 			return tau.peers.MapSettingsStore.memory();
 		}
 		AString did = Strings.create(userDID);
@@ -442,7 +442,7 @@ public final class EmbeddedVenue implements AutoCloseable {
 
 	/** Tau's own adapter, which keeps the app's state in the venue; null if it isn't registered. */
 	public TauAdapter tau() {
-		return (engine().getAdapter("brightside") instanceof TauAdapter adapter) ? adapter : null;
+		return (engine().getAdapter(TauAdapter.NAME) instanceof TauAdapter adapter) ? adapter : null;
 	}
 
 	/** Tau's Moltbook adapter, which keeps the owner's Moltbook record; null if it isn't registered. */
@@ -488,6 +488,11 @@ public final class EmbeddedVenue implements AutoCloseable {
 	/** The domain source for the person's Inbox view, including requests to the venue operator. */
 	public Inbox.Source inboxes(String userDID) {
 		return new Inbox.Source(engine().getVenueState().users(), userDID, did());
+	}
+
+	/** The notices of the same view: the person's and the venue operator's. */
+	public Notifications.Source notices(String userDID) {
+		return new Notifications.Source(engine(), userDID, did());
 	}
 
 	/** The user's HITL inbox ({@code h/}): request id → record, straight from the in-process lattice. Null before the user exists. */

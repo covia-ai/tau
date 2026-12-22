@@ -276,10 +276,10 @@ class EnvoysTest {
 		assertRefused(covia.exception.AuthException.class, () -> run(Envoys.OP_MANAGE, Maps.of("envoy", "other", "action", "extend"), envoy));
 	}
 
-	/** Approves the newest open request. */
+	/** Approves the open request asked last. */
 	private static void answer(AString owner) throws Exception {
 		Inbox.Request card = Inbox.parse(shared.venue().inbox(owner.toString()), owner.toString()).stream()
-			.filter(Inbox.Request::open).findFirst().orElseThrow();
+			.filter(Inbox.Request::open).max(java.util.Comparator.comparingLong(Inbox.Request::created)).orElseThrow();
 		Inbox.answer(shared.venue().clientAs(owner.toString()), card.id(),
 			new Inbox.Answer(java.util.Map.of("ok", true), java.util.Map.of(), List.of(), null));
 	}

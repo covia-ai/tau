@@ -1,0 +1,37 @@
+{
+	"name": "Warn the owner of a threat",
+	"description": "Leaves a security notice in the owner's Inbox, in Thor's words. Thor only. It tells the owner at once and stays at the top until they mark it as seen, and nothing waits for an answer. For what you did about a threat, or for one that needed nothing done. An operation that leaves its own notice, such as revoking an access token, needs no second one here. To ask the owner something, use the human-request operation instead.",
+	"operation": {
+		"adapter": "brightside:warn-owner",
+		"toolName": "brightside_warn_owner",
+		"input": {
+			"type": "object",
+			"properties": {
+				"title": {
+					"type": "string",
+					"description": "What happened, in one short line that makes sense alone. At most 200 characters. Their screen may show only this.",
+					"maxLength": 200
+				},
+				"description": {
+					"type": "string",
+					"description": "What you saw, what you changed and why, whether it can be undone, and what the owner can do, in plain words. At most 4000 characters. The owner sees only this, not your investigation.",
+					"maxLength": 4000
+				}
+			},
+			"required": [
+				"title",
+				"description"
+			],
+			"additionalProperties": false
+		},
+		"output": {
+			"type": "object",
+			"properties": {
+				"notice": {
+					"type": "boolean",
+					"description": "Whether the owner has the notice in their Inbox. If false, tell them with a request instead."
+				}
+			}
+		}
+	}
+}

@@ -31,6 +31,10 @@ identity.
 - **Tau asks first.** Deleting or overwriting your data, or giving an agent
   permissions, waits for your answer in the Inbox, and you can choose to always
   allow a kind of change ([INBOX.md](docs/INBOX.md)).
+- **Tau tells you what matters.** The Inbox keeps news apart from what waits
+  for your answer, with anything done for your security at the top. Desktop
+  alerts open the item itself, and say nothing of what it is about while Tau is
+  locked ([INBOX.md](docs/INBOX.md#telling-the-owner)).
 - **You choose who does the powerful things.** Making and revoking access
   tokens, letting in remote agents, answering approvals and changing these
   choices each have a setting in *Settings → Access*, from only you to any

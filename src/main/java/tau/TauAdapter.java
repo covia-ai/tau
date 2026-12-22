@@ -29,6 +29,8 @@ import convex.lattice.cursor.AForkableCursor;
 import covia.exception.ConflictException;
 import covia.exception.InvalidInputException;
 import covia.adapter.AAdapter;
+import covia.adapter.notify.NotificationAdapter;
+import covia.adapter.notify.NotificationSource;
 import covia.grid.AContent;
 import covia.grid.HexId;
 import covia.api.Abilities;
@@ -94,12 +96,17 @@ import covia.venue.storage.ContentProvider;
  *       hands: one operation from its allowlists, under the venue's authority
  *       or inside a user's namespace via {@code user:sudo}. Only that god may
  *       call its run bridge.</li>
+ *   <li>{@code v/ops/tau/warn-owner} — Thor's security notice to the owner,
+ *       callable by him alone ({@link Notifications}).</li>
  * </ul>
  *
  * <p>Add further Tau operations by adding a {@code tau/<op>.json}
  * resource and a case in {@link #invokeFuture}.</p>
  */
-public class TauAdapter extends AAdapter {
+public class TauAdapter extends AAdapter implements NotificationSource {
+
+	/** Names the adapter's operations and stored state; branding is independent of this id. */
+	static final String NAME = "brightside";
 
 	/** Shared by the owner's assistants and the gods; source labels come from Covia. */
 	static final String REQUEST_PROVENANCE = """
@@ -158,6 +165,7 @@ public class TauAdapter extends AAdapter {
 	private static final AString K_FROM = Strings.intern("from");
 	private static final AString K_AGENT = Strings.intern("agent");
 	private static final AString K_INPUT = Strings.intern("input");
+	private static final AString K_NOTICE = Strings.intern("notice");
 	private static final AString K_OPERATION = Strings.intern("operation");
 	private static final AString K_USER = Strings.intern("user");
 	private static final AString K_DID_FIELD = Strings.intern("did");
@@ -544,10 +552,21 @@ public class TauAdapter extends AAdapter {
 			.path(K_USERS).withDefault(Maps.empty()).path(owner);
 	}
 
+	/**
+	 * Tau's own notices to a principal ({@link Notifications}) are for that
+	 * principal in person: an agent of theirs may not follow what Tau tells
+	 * them, a security notice least of all.
+	 */
+	@Override
+	public boolean mayReadNotifications(RequestContext reader, AMap<AString, ACell> source) {
+		AString who = reader.getAuthorityDID();
+		return principal().equals(source.get(Fields.PRINCIPAL)) && who != null
+			&& who.equals(source.get(NotificationAdapter.INSTANCE));
+	}
+
 	@Override
 	public String getName() {
-		// Stable operation routing and adapter state; branding is independent of this id.
-		return "brightside";
+		return NAME;
 	}
 
 	/** What this adapter stores, version by version (docs/APP_STATE.md, "Changing a stored shape"). */
@@ -567,7 +586,7 @@ public class TauAdapter extends AAdapter {
 		for (String op : List.of("info", "context", "delete-skill", "report-skill-feedback",
 			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "window", "make-envoy", "list-envoys",
 			"manage-envoy", "confirm-change", "trusted-sites", "create-token", "update-token", "revoke-token",
-			"permissions", "set-permission", "answer-approval")) installAppOperation(op);
+			"permissions", "set-permission", "answer-approval", "warn-owner")) installAppOperation(op);
 		for (God god : Gods.ALL) {
 			installAppOperation(god.ask());
 			installAppOperation(god.run());
@@ -725,6 +744,9 @@ public class TauAdapter extends AAdapter {
 			}
 			case "answer-approval" -> {
 				return CompletableFuture.supplyAsync(() -> approvals().answer(ctx, input), VIRTUAL_EXECUTOR);
+			}
+			case "warn-owner" -> {
+				return handleWarn(ctx, input);
 			}
 			case "set-permission" -> {
 				return CompletableFuture.supplyAsync(() -> privileges().set(ctx, input), VIRTUAL_EXECUTOR);
@@ -1236,10 +1258,7 @@ public class TauAdapter extends AAdapter {
 	private CompletableFuture<ACell> handleRun(God god, RequestContext ctx, ACell input) {
 		try {
 			AString venueDID = engine.getDIDString();
-			AString caller = (ctx != null) ? ctx.getAuthorityDID() : null;
-			if (caller == null || !caller.toString().equals(god.did(venueDID.toString()))) {
-				throw new covia.exception.AuthException(god.run() + " may only be invoked by " + god.id());
-			}
+			requireCaller(god, ctx, god.run());
 			String operation = requiredText(input, K_OPERATION, 200);
 			ACell operationInput = RT.getIn(input, K_INPUT);
 			if (operationInput == null) operationInput = Maps.empty();
@@ -1262,6 +1281,30 @@ public class TauAdapter extends AAdapter {
 			if (!overseen) return done;
 			ACell ranWith = operationInput;
 			return done.thenCompose(outcome -> report(god, ctx, operation, ranWith, user, reason, outcome));
+		} catch (Exception e) {
+			return CompletableFuture.failedFuture(e);
+		}
+	}
+
+	/** Refuses a call of {@code op} by anyone but {@code god}, whose alone it is. */
+	private void requireCaller(God god, RequestContext ctx, String op) {
+		AString caller = (ctx != null) ? ctx.getAuthorityDID() : null;
+		if (caller == null || !caller.toString().equals(god.did(engine.getDIDString().toString()))) {
+			throw new covia.exception.AuthException(op + " may only be invoked by " + god.id());
+		}
+	}
+
+	/**
+	 * Thor's warning, as a security notice in the venue's Inbox, where the gods
+	 * ask too. It is his alone: any other agent's notice is ordinary news.
+	 */
+	private CompletableFuture<ACell> handleWarn(RequestContext ctx, ACell input) {
+		try {
+			requireCaller(Thor.GOD, ctx, Thor.OP_WARN);
+			String title = requiredText(input, Fields.TITLE, 200), description = requiredText(input, Fields.DESCRIPTION, 4000);
+			boolean told = Notifications.told(engine, ctx.getUserDID(),
+				new Notifications.Raise(Notifications.Kind.SECURITY, null, title, description).by(ctx.getAuthorityDID()));
+			return CompletableFuture.completedFuture(Maps.of(K_NOTICE, convex.core.data.prim.CVMBool.create(told)));
 		} catch (Exception e) {
 			return CompletableFuture.failedFuture(e);
 		}

@@ -112,6 +112,24 @@ class ThorTest {
 			"what his caps let him do himself, his bridge does not lend");
 	}
 
+	/** In his own words and under his name, at the top of the Inbox the gods ask in, and nobody else can raise one. */
+	@Test
+	void thorAloneLeavesASecurityNotice() throws Exception {
+		AMap<AString, ACell> warning = Maps.of("title", "A page tried to steal a key " + System.nanoTime(),
+			"description", "Nothing was sent.");
+		assertThrows(Exception.class, () -> run(user, Thor.OP_WARN, warning));
+		assertThrows(Exception.class, () -> as(Odin.AGENT_ID, Thor.OP_WARN, warning).future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+		ACell done = as(Thor.AGENT_ID, Thor.OP_WARN, warning).future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		assertEquals(convex.core.data.prim.CVMBool.TRUE, RT.getIn(done, "notice"));
+		var notices = new Notifications.Source(venue.engine(), userDID, venue.did()).project().notices().stream()
+			.filter(n -> n.title().equals(RT.getIn(warning, "title").toString())).toList();
+		assertEquals(1, notices.size());
+		assertEquals(Notifications.Kind.SECURITY, notices.get(0).kind());
+		assertEquals(Notifications.Sender.GOD, notices.get(0).sender());
+		assertEquals(Thor.AGENT_ID, notices.get(0).agent());
+		assertEquals("Nothing was sent.", notices.get(0).text());
+	}
+
 	@Test
 	void thorListsAUsersRecentJobs() throws Exception {
 		Job mine = user.invoke("v/ops/covia/write", Maps.of("path", "w/thor-jobs", "value", "x"))

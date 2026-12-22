@@ -246,7 +246,7 @@ for it in questions, not in leaks:
   or encoded address apart), and nothing else new; it cannot search. A
   schedule that needs a site needs that site trusted
   ([CONNECTIONS.md](CONNECTIONS.md#web-reading));
-- each refusal in a run leaves a note in the Inbox, so the owner sees what
+- each refusal in a run leaves a notice in the Inbox, so the owner sees what
   did not happen and why;
 - forgetting memory makes new chats clean again once both memory lists are
   empty; a chat that already had memory delivered stays private.
@@ -305,7 +305,7 @@ chat that has been closed, a task, a run with nobody there, an answer that
 came while the call was still waiting, or a card closed without an answer. The sites each chat
 was allowed, with the pages and characters it sent them, are on *Settings →
 Connections → Web reading*, where *Forget* makes that chat ask again. A run with nobody there to answer, such as a scheduled task or work
-handed over by another agent, is refused and leaves a note in the Inbox
+handed over by another agent, is refused and leaves a notice in the Inbox
 instead. Trusted sites are set on *Settings → Connections → Web reading*
 ([CONNECTIONS.md](CONNECTIONS.md#web-reading)) or in `config.json`, the same
 list, and the search address in `config.json`

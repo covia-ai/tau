@@ -72,7 +72,7 @@ public final class Hermod {
 
 		Looking after envoys. Narrow at once when you have grounds: revoke an envoy's token, \
 		which stops its remote agent at once and keeps the envoy and its conversations, and give the reason, which \
-		Tau puts in a notice to the owner; or suspend an envoy, which stops it acting, and tell the owner. Bringing \
+		Tau puts in a notice to the owner; or suspend an envoy, which stops it acting, and leave the owner a notice of it with notify_send. Bringing \
 		an envoy's tools up to date is routine. A longer life for a token, or ending an envoy, which deletes it and \
 		its conversations, is the owner's to decide: the operation asks them itself when their setting says to, and \
 		waits for their answer, so don't ask first as well. If your call stops waiting, it goes ahead by itself once \
@@ -99,7 +99,7 @@ public final class Hermod {
 	public static final God GOD = new God(AGENT_ID, "ask-hermod", "hermod-run", Odin.AGENT_ID, SYSTEM_PROMPT,
 		"envoys and the owner's decisions about them",
 		List.of("v/ops/tau/ask-odin", "v/ops/tau/alert-thor", "v/ops/tau/ask-eir", "v/ops/hitl/request",
-			"v/ops/hitl/list", "v/ops/job/status", "v/ops/job/result", "v/ops/user/list", "v/ops/user/info"),
+			"v/ops/hitl/list", "v/ops/notify/send", "v/ops/job/status", "v/ops/job/result", "v/ops/user/list", "v/ops/user/info"),
 		List.of(), POWERS, Set.of(), SUDO_OPERATIONS);
 
 	/** How envoys, assistants, gods, Tau and the owner reach him (callable by any authenticated user or their agents). */

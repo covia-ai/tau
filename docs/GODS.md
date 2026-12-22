@@ -187,6 +187,9 @@ god withdraws a request of its own once it no longer needs an answer, through
 its run bridge, which cancels the request's job and nothing else; the request
 then shows as cancelled.
 
+News that needs no answer goes the same way as a notice, which nothing waits on
+([INBOX.md](INBOX.md#where-notices-come-from)).
+
 ### Deliberate stops
 
 Covia suspends an agent when its setup or a fault prevents further work,

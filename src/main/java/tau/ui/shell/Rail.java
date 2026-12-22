@@ -78,6 +78,7 @@ public final class Rail extends JPanel {
 	private boolean settingsActive;
 	private boolean collapsed;
 	private int inboxCount;
+	private News inboxNews = News.NONE;
 	private final JLabel withYouHeader = groupLabel("With you");
 	private final JLabel placesHeader = groupLabel("Places");
 	private final JPanel withYouRows = column();
@@ -269,6 +270,18 @@ public final class Rail extends JPanel {
 		repaint();
 	}
 
+	/** The dot beside the Inbox for what is new there and needs no answer. */
+	public void setInboxNews(News news) {
+		if (news == inboxNews) return;
+		inboxNews = news;
+		items.get(Destination.INBOX).updateLabel();
+		items.get(Destination.INBOX).repaint();
+	}
+
+	public News inboxNews() {
+		return inboxNews;
+	}
+
 	public int inboxCount() {
 		return inboxCount;
 	}
@@ -346,11 +359,16 @@ public final class Rail extends JPanel {
 			return (this == items.get(Destination.INBOX)) ? inboxCount : 0;
 		}
 
+		private News news() {
+			return (this == items.get(Destination.INBOX)) ? inboxNews : News.NONE;
+		}
+
 		void updateLabel() {
 			setText(collapsed ? null : label);
 			setHorizontalAlignment(collapsed ? SwingConstants.CENTER : SwingConstants.LEFT);
 			String reg = (register.word != null) ? " · " + register.word : "";
 			String count = (count() > 0) ? " · " + count() + " waiting" : "";
+			if (news() != News.NONE) count += " · " + news().words;
 			setToolTipText(label + reg + count + ": " + hint + " (" + keyText(key) + ")");
 			getAccessibleContext().setAccessibleName(label + reg + count);
 		}
@@ -417,6 +435,12 @@ public final class Rail extends JPanel {
 				int right = getWidth() - UIScale.scale(16);
 				if (count() > 0) {
 					right = paintPill(g3, count() > 99 ? "99+" : Integer.toString(count()), right);
+				}
+				if (news() != News.NONE) {
+					// Left of the count; on the collapsed bar, on the icon's other corner.
+					int x = collapsed ? getWidth() / 2 - UIScale.scale(12) : right - News.size() - (count() > 0 ? UIScale.scale(6) : 0);
+					news().paint(g3, x, collapsed ? UIScale.scale(4) : (getHeight() - News.size()) / 2);
+					right = x;
 				}
 				if (marker != null && !collapsed) {
 					marker.paintIcon(this, g3, right - marker.getIconWidth(), (getHeight() - marker.getIconHeight()) / 2);

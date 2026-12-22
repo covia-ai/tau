@@ -57,6 +57,8 @@ final class Privileges {
 	private static final long MIN_SECONDS = 60, MAX_SECONDS = 30L * 24 * 3600;
 
 	static final String OP_SET = "v/ops/tau/set-permission";
+	/** The address of the owner's settings for these, and of their access tokens. */
+	static final String ACCESS = "settings/access";
 
 	/** How a call was let through. */
 	enum Ruling {
@@ -351,9 +353,11 @@ final class Privileges {
 		tau.saveWho(ctx.getUserDID(), p, who);
 		// A token with full access is told of too: it is the owner's authority, not the owner in Tau.
 		if (!call.inTau() && ruling != Ruling.APPROVED && who != before) {
-			OwnAsks.tell(engine, ctx.getUserDID(), "Permission changed: " + PrivilegeWords.label(p), call.name()
-				+ " changed who may " + PrivilegeWords.does(p) + ", as your settings allow.\n\nIt was: " + from + "\nIt is now: " + to
-				+ "\n\nWhat you can do: change it back in Settings, under Access, where you can also choose who may change these.");
+			Notifications.told(engine, ctx.getUserDID(), new Notifications.Raise(Notifications.Kind.SECURITY, null,
+				"Permission changed: " + PrivilegeWords.label(p), call.name()
+					+ " changed who may " + PrivilegeWords.does(p) + ", as your settings allow.\n\nIt was: " + from + "\nIt is now: " + to
+					+ "\n\nWhat you can do: change it back in Settings, under Access, where you can also choose who may change these.")
+				.with(Notifications.PLACE, ACCESS).with(Notifications.ACTION, "Open Access"));
 		}
 		return setting(p, who);
 	}

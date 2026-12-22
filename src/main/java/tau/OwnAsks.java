@@ -23,16 +23,17 @@ import covia.venue.User;
 /**
  * Tau's own Inbox asks, whose answer something in the running app waits on
  * (docs/INBOX.md, "After a restart"): the web gateway's cards, the change
- * gate's and the gods' bridge approvals, and sign-in's "Sign in again"
- * notice. Each is marked in its request's input with which it is, so a later
- * launch can tell them from the asks agents make themselves, whose answers
- * Covia carries back to their sessions on its own.
+ * gate's and the gods' bridge approvals. Each is marked in its request's
+ * input with which it is, so a later launch can tell them from the asks agents
+ * make themselves, whose answers Covia carries back to their sessions on its
+ * own. News that needs no answer is a notice ({@link Notifications}).
  *
  * <p>The venue keeps an open request and its job across a restart, but the
  * waiter is gone with the process that raised it. A launch therefore closes
  * the leftovers whose waiting call has ended, keeping the record with a line
- * saying why ({@link #closeLeftovers}), and sign-in takes its notices up again
- * from what they record ({@code tau.connections.signin.Notices}).</p>
+ * saying why ({@link #closeLeftovers}). Sign-in asked this way before it had
+ * notices, and turns what it finds open into one
+ * ({@code tau.connections.signin.Notices}).</p>
  */
 public final class OwnAsks {
 
@@ -46,8 +47,6 @@ public final class OwnAsks {
 
 	/** Which of Tau's own asks a request is. */
 	public static final String WEB = "web", CHANGE = "change", APPROVAL = "approval", SIGNIN = "signin";
-	/** A notice of something done for the owner without asking ({@link #tell}): nothing waits on it, so it outlives a restart. */
-	public static final String SECURITY = "security";
 
 	/**
 	 * The second, optional question of a change's card: whether the agent may
@@ -119,7 +118,7 @@ public final class OwnAsks {
 			AVector<ACell> options = RT.ensureVector(RT.getIn(ask, Hitl.OPTIONS));
 			if (options == null) return null;
 			for (ACell o : options) if (WebGateway.ONCE.equals(str(RT.getIn(o, Hitl.ID)))) return WEB;
-			return null; // a note: "Got it" needs nothing to wait on it
+			return null; // a note from before Tau had notices: nothing waits on its "Got it"
 		}
 		if (record.get(Fields.SESSION_ID) != null || !Hitl.APPROVAL.equals(RT.getIn(ask, Hitl.TYPE))) return null;
 		if ("signin".equals(id)) return SIGNIN;
@@ -196,28 +195,6 @@ public final class OwnAsks {
 		}
 		if (n > 0) log.info("Closed {} Inbox request(s) left waiting by the last run", n);
 		return n;
-	}
-
-	/** How long a notice stands unanswered, in seconds: 30 days, as the owner may be away. */
-	static final long NOTICE_SECONDS = 30L * 24 * 3600;
-
-	/**
-	 * Puts a notice of something done for {@code owner} without asking in their
-	 * Inbox, with nothing to answer but that they have seen it. What it tells of
-	 * is already done, so a notice that can't be raised is logged, and false
-	 * says so.
-	 */
-	static boolean tell(Engine engine, AString owner, String title, String description) {
-		ACell notice = mark(Hitl.request(title).description(description)
-			.ask(Hitl.choice(WebGateway.ASK, "Nothing is waiting on you.").option(WebGateway.SEEN, "Got it"))
-			.timeout(NOTICE_SECONDS).build(), SECURITY);
-		try {
-			covia.grid.Job job = engine.jobs().invokeOperation(ChangeGate.OP_HITL_REQUEST, notice, covia.venue.RequestContext.of(owner));
-			return !job.isFinished() || job.isComplete();
-		} catch (RuntimeException e) {
-			log.warn("Could not tell the owner \"{}\": {}", title, e.toString());
-			return false;
-		}
 	}
 
 	/**

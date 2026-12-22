@@ -78,6 +78,7 @@ public final class NavBar extends JPanel {
 	private final Listener listener;
 	private final List<Item> items = new ArrayList<>();
 	private final Map<Tab, Integer> badges = new EnumMap<>(Tab.class);
+	private tau.ui.shell.News news = tau.ui.shell.News.NONE;
 	private Tab active = Tab.HOME;
 
 	public NavBar(Listener listener) {
@@ -111,6 +112,12 @@ public final class NavBar extends JPanel {
 	public void setBadge(Tab tab, int count) {
 		badges.put(tab, count);
 		for (Item it : items) if (it.tab == tab) it.repaint();
+	}
+
+	/** The dot on the Inbox for what is new there and needs no answer. */
+	public void setInboxNews(tau.ui.shell.News news) {
+		this.news = news;
+		for (Item it : items) if (it.tab == Tab.INBOX) it.refreshNews();
 	}
 
 	public int badge(Tab tab) {
@@ -147,6 +154,12 @@ public final class NavBar extends JPanel {
 			repaint();
 		}
 
+		void refreshNews() {
+			String unseen = (news == tau.ui.shell.News.NONE) ? "" : " · " + news.words;
+			getAccessibleContext().setAccessibleName(tab.label + unseen);
+			repaint();
+		}
+
 		/**
 		 * The Lucide glyph in one of three tints — accent when active, foreground
 		 * under the pointer, muted otherwise — with the badge drawn over its
@@ -175,11 +188,12 @@ public final class NavBar extends JPanel {
 				boolean on = tab == active;
 				(on ? accent : (getModel().isRollover() ? bright : quiet)).paintIcon(c, g, x, y);
 				int count = badge(tab);
-				if (count > 0) {
+				if (count > 0 || (tab == Tab.INBOX && news != tau.ui.shell.News.NONE)) {
 					Graphics2D g2 = (Graphics2D) g.create();
 					try {
 						FlatUIUtils.setRenderingHints(g2);
-						drawBadge(g2, count > 99 ? "99+" : Integer.toString(count),
+						if (tab == Tab.INBOX) news.paint(g2, x - UIScale.scale(4), y);
+						if (count > 0) drawBadge(g2, count > 99 ? "99+" : Integer.toString(count),
 							x + getIconWidth() - UIScale.scale(4), y - UIScale.scale(1));
 					} finally {
 						g2.dispose();

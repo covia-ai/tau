@@ -1,0 +1,181 @@
+package tau.ui.inbox;
+
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Insets;
+
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+
+import tau.Notifications.Kind;
+import tau.Notifications.Notice;
+import tau.ui.components.Buttons;
+import tau.ui.components.Card;
+import tau.ui.components.Disclosure;
+import tau.ui.components.Labels;
+import tau.ui.components.Panels;
+import tau.ui.components.SelectableText;
+import tau.ui.components.StatusBadge;
+import tau.ui.components.Styles;
+import tau.ui.components.Theme;
+import tau.ui.components.Tone;
+import tau.ui.orbit.Orbit;
+
+/**
+ * One notice in the Inbox column: the shape of a {@link RequestCard}, with
+ * nothing to answer. The header says what happened, who says so and when; the
+ * body holds the rest, an agent's reason quoted apart from the facts, and the
+ * place the notice is about. Everything an agent wrote is shown as plain text.
+ */
+@SuppressWarnings("serial")
+final class NoticeCard extends Card {
+
+	/** What the owner can do with a notice. */
+	interface Listener {
+		/** Opens what the notice is about. */
+		void open(Notice notice);
+
+		/** The owner has acknowledged a security notice. */
+		void seen(Notice notice);
+	}
+
+	private final Notice notice;
+	private final boolean fresh;
+	private final Disclosure disclosure;
+	/** The security notice's acknowledgement, or null. */
+	final JButton seen;
+	/** Opens what the notice is about, or null when it names nowhere. */
+	final JComponent open;
+
+	/** {@code fresh}: marked as new, as it is for as long as the owner is looking at it for the first time. */
+	NoticeCard(Notice notice, Listener listener, boolean fresh, boolean expanded) {
+		super(Theme.cardArc());
+		this.notice = notice;
+		this.fresh = fresh;
+		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+		setAlignmentX(LEFT_ALIGNMENT);
+		setBorder(BorderFactory.createEmptyBorder(1, 4, 1, 1));
+
+		JLabel title = Labels.text(notice.title());
+		title.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 2));
+		if (fresh) Styles.classes(title, Styles.STRONG);
+		JPanel text = Panels.column();
+		text.add(title);
+		text.add(Labels.small(from(notice) + "  ·  " + RequestForm.when(notice.created())));
+
+		boolean pinned = pinned();
+		seen = pinned ? Buttons.secondary("Seen") : null;
+		if (seen != null) seen.addActionListener(e -> {
+			seen.setEnabled(false);
+			listener.seen(notice);
+		});
+		boolean leads = notice.place() != null || notice.connection() != null;
+		open = leads ? Buttons.action(notice.action() != null ? notice.action() : "Open", () -> listener.open(notice)) : null;
+
+		JPanel body = Panels.column();
+		body.setBorder(BorderFactory.createEmptyBorder(0, 18, 14, 18));
+		if (notice.text() != null && !notice.text().isBlank()) body.add(left(new SelectableText(notice.text())));
+		if (notice.reason() != null) {
+			if (body.getComponentCount() > 0) body.add(Box.createVerticalStrut(8));
+			body.add(left(Labels.small("The reason given")));
+			body.add(left(new SelectableText("“" + notice.reason() + "”").italic()));
+		}
+		if (open != null || seen != null) {
+			if (body.getComponentCount() > 0) body.add(Box.createVerticalStrut(10));
+			JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+			buttons.setOpaque(false);
+			if (seen != null) buttons.add(seen);
+			if (open != null) {
+				if (seen != null) buttons.add(Box.createHorizontalStrut(12));
+				buttons.add(open);
+			}
+			body.add(left(buttons));
+		}
+
+		if (body.getComponentCount() == 0) {
+			disclosure = null;
+			JPanel plain = Panels.row();
+			plain.setBorder(BorderFactory.createEmptyBorder(10, 34, 10, 12));
+			plain.add(text);
+			plain.add(Box.createHorizontalGlue());
+			if (chip() != null) plain.add(chip());
+			add(left(plain));
+			return;
+		}
+		disclosure = new Disclosure(text, body);
+		JLabel chip = chip();
+		if (chip != null) disclosure.trailing(chip);
+		disclosure.header().setMargin(new Insets(10, 12, 10, 12));
+		disclosure.header().setToolTipText("Show or hide this notice");
+		disclosure.setExpanded(expanded);
+		add(disclosure);
+	}
+
+	/**
+	 * Who sent it, as the venue recorded it. An agent is always called one, as
+	 * it may have any name, Tau's included, and only Tau's own say they are.
+	 */
+	static String from(Notice notice) {
+		return switch (notice.sender()) {
+			case TAU -> "From " + tau.Tau.APP_NAME;
+			case GOD -> "From " + notice.agent();
+			case AGENT -> "From your agent " + Orbit.nameOf(notice.owner() + "/g/" + notice.agent(), notice.agent());
+			case OWNER -> "Sent as you, not by " + tau.Tau.APP_NAME;
+			case OTHER -> "From " + notice.from();
+		};
+	}
+
+	/** A security notice stays at the top until the owner has acknowledged it. */
+	private boolean pinned() {
+		return notice.kind() == Kind.SECURITY && notice.unread();
+	}
+
+	private JLabel chip() {
+		if (pinned()) return new StatusBadge("Security", "circle-alert", Tone.ERROR);
+		if (notice.kind() == Kind.FIX) return new StatusBadge("Needs fixing", "wrench", Tone.WARNING);
+		return fresh ? new StatusBadge("New", null, Tone.ACCENT) : null;
+	}
+
+	private static JComponent left(JComponent c) {
+		c.setAlignmentX(LEFT_ALIGNMENT);
+		return c;
+	}
+
+	Notice notice() {
+		return notice;
+	}
+
+	boolean fresh() {
+		return fresh;
+	}
+
+	boolean expanded() {
+		return disclosure != null && disclosure.isExpanded();
+	}
+
+	void setExpanded(boolean expanded) {
+		if (disclosure != null) disclosure.setExpanded(expanded);
+	}
+
+	@Override
+	public Dimension getMaximumSize() {
+		return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+	}
+
+	/** New ones on the card ground; the rest sit back on the panel, as ended requests do. */
+	@Override
+	protected Color fill() {
+		return fresh || pinned() ? Theme.card() : Theme.panel();
+	}
+
+	@Override
+	protected Color outline() {
+		return pinned() ? Theme.error() : Theme.line();
+	}
+}
