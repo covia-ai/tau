@@ -492,7 +492,8 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   the old key works through the overlap while Tau tries again, and after it
   the Home's signature alone gets a fresh key by restoring the plan. Until
   that restore reaches the service, included models are refused
-  ([CONFIGURATION.md](CONFIGURATION.md#plan)).
+  ([CONFIGURATION.md](CONFIGURATION.md#plan)). Identity tokens that Tau
+  writes itself are to replace this key; the same section describes them.
 
 - Where Tau itself sends one of the owner's secrets (its MCP servers
   operations and their Test, web search through the owner's provider,
