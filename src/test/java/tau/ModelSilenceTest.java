@@ -2,11 +2,13 @@ package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
 
 import convex.core.data.ACell;
 import convex.core.data.AMap;
@@ -21,6 +23,19 @@ class ModelSilenceTest {
 
 	@RegisterExtension
 	static final SharedVenue shared = new SharedVenue();
+
+	/** The gods are venue-wide, so the change to them is tried on a venue of its own. */
+	@Test
+	@SuppressWarnings("unchecked")
+	void theGodsWaitAsLongAsTheOwnerChose(@TempDir Path home) throws Exception {
+		try (EmbeddedVenue own = EmbeddedVenue.launch(SharedVenue.config(home))) {
+			Odin.GOD.ensure(own, SharedVenue.GOD_LLM);
+			own.tau().saveModelSilenceSeconds(600);
+			Odin.GOD.ensure(own, SharedVenue.GOD_LLM);
+			assertEquals(600_000, AbstractLLMAdapter.resolveLlmTimeoutMs((AMap<AString, ACell>) RT.getIn(
+				own.agentRecord(own.did(), Odin.AGENT_ID), Fields.CONFIG)));
+		}
+	}
 
 	@Test
 	@SuppressWarnings("unchecked")

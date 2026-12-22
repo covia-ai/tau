@@ -4058,13 +4058,14 @@ public final class Tau {
 			: (int) (covia.adapter.agent.AbstractLLMAdapter.DEFAULT_LLM_TIMEOUT_MS / 1000);
 	}
 
-	/** Keeps the choice for agents made from now on, and gives it to each agent the owner has. */
+	/** Keeps the choice for agents made from now on, and gives it to each agent the owner has and to the gods. */
 	public void setModelSilenceSeconds(int seconds) {
 		TauAdapter app = appState();
 		EmbeddedVenue v = venue;
 		String did = userDID;
 		if (app == null || v == null) return;
 		app.saveModelSilenceSeconds(seconds);
+		ensureGods(v);
 		if (did == null) return;
 		Thread.ofVirtual().name("tau-model-silence").start(() -> {
 			List<String> missed = applyModelSilence(v, did, seconds);
