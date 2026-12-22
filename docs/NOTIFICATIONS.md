@@ -52,9 +52,9 @@ Covia keeps the two apart, each doing one job:
 
 - **HITL holds the question.** The request, its answer, its time limit and the
   job waiting on it stay in the owner's HITL inbox, as today.
-- **The `notify` adapter does the telling.** A notification is
-  an event with its recipients, and each recipient reads it and archives it for
-  themselves. A notice is a notification and nothing more.
+- **The `notify` adapter does the telling.** A notification is an event with its
+  recipients, and each recipient reads it and archives it for themselves. A
+  notice is a notification and nothing more.
 
 HITL publishes a notification whenever a request opens or lapses, in the same
 step as the change itself. Desktop alerts, unread marks and any later channel
@@ -238,8 +238,8 @@ Thor revokes an access token because of a credible threat. The owner finds:
 ## Keeping it useful
 
 - **Limits.** Each agent may have only so many unread notices, 20 to start with,
-  and in time only so many open requests. One more is refused with the reason, so the
-  agent can combine or withdraw some. A security notice is never refused.
+  and in time only so many open requests. One more is refused with the reason,
+  so the agent can combine or withdraw some. A security notice is never refused.
 - **Retention.** An ordinary notice is archived 30 days after it was read. Ended
   requests and security notices stay, as the record of what was decided and
   done.
@@ -263,9 +263,9 @@ which Tau's own operations check.
 | Withdrawing one's own request with a reason ([covia#702](https://github.com/covia-ai/covia/issues/702)) | Who may answer |
 | Running the exact call once on approval ([covia#592](https://github.com/covia-ai/covia/issues/592)), if its target is unchanged | |
 
-The design of Covia's part is in its `venue/docs/AGENT_NOTIFICATIONS.md`. The kind of event and its sender
-are enough for Tau to choose the alert, so a notification needs no urgency of
-its own.
+The design of Covia's part is in its `venue/docs/AGENT_NOTIFICATIONS.md`. The
+kind of event and its sender are enough for Tau to choose the alert, so a
+notification needs no urgency of its own.
 
 ## Where it stands
 
