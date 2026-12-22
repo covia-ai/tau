@@ -43,6 +43,8 @@ regexes = [
 	# The other owner's agent id AgentsRefusalTest used before 3c2b57c ("did:key:zOther/g/scout"),
 	# still in the history of be792ee. Not a key.
 	'''key:zOther/''',
+	# The made-up owner InboxSectionsTest shows an Inbox for ("did:key:z6MkSections"). Not a key.
+	'''key:z6MkSections''',
 ]
 
 [[allowlists]]
