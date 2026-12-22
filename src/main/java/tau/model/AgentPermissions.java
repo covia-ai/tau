@@ -184,6 +184,7 @@ public final class AgentPermissions {
 		"Disconnect a connected account",
 		"Hand out access to others",
 		"Create, change or revoke an access token, or read its key: you do these in Settings, under Access",
+		"Follow or read notifications: it can leave you one and take back its own",
 		"Read the venue's settings",
 		"Run the venue: people, adapters, restarts, and relaunches (Odin does these when asked)");
 

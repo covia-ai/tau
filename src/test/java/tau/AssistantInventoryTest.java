@@ -44,7 +44,7 @@ class AssistantInventoryTest {
 		"v/ops/secret/set", "v/ops/secret/list", "v/ops/oauth/status", "v/ops/connections/list", "v/ops/mcp/list-tokens",
 		"v/ops/agent/create", "v/ops/agent/request", "v/ops/agent/message",
 		"v/ops/agent/sessions", "v/ops/tau/ask-odin", "v/ops/scheduler/schedule",
-		"v/ops/scheduler/list", "v/ops/scheduler/trigger", "v/ops/hitl/list", "v/ops/skills/list", "v/ops/skills/read",
+		"v/ops/scheduler/list", "v/ops/scheduler/trigger", "v/ops/hitl/list", "v/ops/notify/send", "v/ops/notify/withdraw", "v/ops/skills/list", "v/ops/skills/read",
 		"v/ops/tau/info", "v/ops/speech/engines", "v/ops/claudecode/projects", "v/ops/claudecode/sessions",
 		"v/ops/websocket/list");
 
@@ -67,6 +67,7 @@ class AssistantInventoryTest {
 		"v/ops/venue/gc", "v/ops/user/list", "v/ops/user/info", "v/ops/user/create", "v/ops/user/delete",
 		"v/ops/user/sudo", "v/ops/user/import", "v/ops/user/clone", "v/ops/user/authentication-add",
 		"v/ops/user/authentication-list", "v/ops/user/authentication-revoke",
+		"v/ops/notify/poll", "v/ops/notify/get", "v/ops/notify/mark-read", "v/ops/notify/archive",
 		"v/ops/websocket/connect", "v/ops/websocket/send", "v/ops/websocket/receive", "v/ops/websocket/close");
 
 	/**
