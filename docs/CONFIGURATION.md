@@ -181,14 +181,17 @@ folder before the first open:
 
 After the first open, check:
 
-- **The assistant.** An older `config.json` may name it `Brightside` in
-  `chat.agentId`. Leave that as it is: changing it makes a new, empty assistant
-  beside the old one.
+- **The assistant.** It keeps its old id, `Brightside`, whether or not
+  `chat.agentId` in the older `config.json` names it. Leave that as it is:
+  changing it makes a new, empty assistant beside the old one.
 - **Tools connected from outside**, such as Claude Code or Claude Desktop: point
   any configuration that names the old folder at `~/.tau`, for example
   `~/.tau/tool-token.json`, and check each on *Settings → Access*.
-- **A Discord bot** the old build ran: remove it through Settings →
-  Connections before making a new one, or both connect.
+- **Other agents.** Ask your assistant to have Eir bring the ones you made up
+  to date, so that they use this build's skills and instructions
+  ([EIR.md](EIR.md)).
+- **A Discord bot** the old build ran shows in *Settings → Connections* and
+  carries on. Setting one up there replaces it.
 - **The model** in Settings → Models: pick and save it again if it is not the
   one you used.
 - **Claude Code's project**: Tau's own source is expected at `code/tau`. Rename
@@ -665,7 +668,7 @@ removes every snapshot after asking; each opens with the passphrase it was
 taken with, so delete them after setting a new one
 ([SECURITY.md](SECURITY.md#backups)).
 
-Odin can do both for the owner's assistants through `brightside:storage`
+Odin can do both for the owner's assistants through `v/ops/tau/storage`
 ([ODIN.md](ODIN.md)); his judgement puts anything hard to undo, such as
 removing the kept files, to the owner first.
 
@@ -1136,40 +1139,40 @@ using the rotating file. Restart Codex after changing configuration;
 Claude Code is [above](#claude-code).)
 
 Claude Code reaches the running venue's MCP endpoint through an MCP server
-named `tau`. The private way, kept in your own `~/.claude.json` and
-never in the repository, is one command with the token:
+named `tau`. How much it can do depends on the key you give it, and there are
+two ways to choose.
+
+**Limited access, the usual choice.** In *Settings → Access → Connect a
+tool…*, choose Claude Code and what it may do (*Read only* by default). Tau
+makes a named token and shows one command to run in a terminal:
 
 ```
-claude mcp add --transport http --scope local tau http://127.0.0.1:8085/mcp --header "Authorization: Bearer <token>"
+claude mcp add --transport http --scope local tau http://127.0.0.1:8085/mcp --header "Authorization: Bearer <key>"
 ```
 
-The shareable shape is a project-scoped `.mcp.json` at the repository root,
-git-ignored here because it carries the token:
+Claude Code keeps the key in your own `~/.claude.json`, outside the
+repository. It can use only what the token allows, its turns show under the
+token's name, and the token expires or can be revoked without touching
+anything else. `claude mcp list` should show `tau … ✔ Connected`.
 
-```json
-{
-  "mcpServers": {
-    "tau": {
-      "type": "http",
-      "url": "http://127.0.0.1:8085/mcp",
-      "headers": { "Authorization": "Bearer <token>" }
-    }
-  }
-}
-```
+**Full access, for development.** Working on Tau, or administering the venue
+from Claude Code, needs more than a preset gives. The options are under
+*Settings → Access → Show advanced options…*, and whoever holds one of these
+keys can do as much as you can, so use them only on a computer you trust:
 
-1. With Tau running, make a login as you under *Settings → Access → Show advanced options… → Make a login…* (*30 days* is the practical choice) and paste it in place of `<token>` (or write
-   `${TAU_MCP_TOKEN}` there and keep the token in that environment
-   variable instead).
-2. Start Claude Code in this repository and approve the project server when
-   asked; `claude mcp list` should show `tau … ✔ Connected`.
+| Option | Acts as | Use it when |
+|---|---|---|
+| The *Unrestricted* access in *Connect a tool…* | you, with its turns shown under the token's name | Claude Code needs every operation, and you want to see what it did apart from what you did |
+| *Make a login… as you* | you, with its turns shown as yours | you want it for a set time: 5 minutes to 30 days |
+| *Keep a login as you for local tools* | you, with its turns shown as yours | you develop Tau every day and don't want to paste keys |
+| *Keep a venue operator login for local tools*, or *Make a login… as the venue operator* | the venue itself | the work is on the venue: its users, connections, and secrets, or relaunching Tau into a build |
 
-**Without pasting tokens.** Tick *Settings → Access → Keep a login as you for
-local tools* and Tau keeps a user login, valid for a day and renewed every
-hour while it runs, in `~/.tau/tool-token.json`, already in the shape
-Claude Code's `headersHelper` must print. Point the server at it instead of a
-pasted header, and Claude Code reads it afresh at every connect, and again
-after a `401`:
+The first two go in the command above in place of `<key>`. The other two are
+files Tau keeps fresh while it runs: a login valid for a day and renewed every
+hour, in `~/.tau/tool-token.json` for you or `~/.tau/operator-token.json` for
+the operator, already in the shape Claude Code's `headersHelper` must print.
+Point the server at the file, and Claude Code reads it at every connect and
+again after a `401`:
 
 ```json
 {
@@ -1183,30 +1186,22 @@ after a `401`:
 }
 ```
 
-With that, and a remembered passphrase, Claude Code can start Tau
-itself with `java -jar target/tau.jar --relaunch` and connect once it is up,
-with nobody at the computer. On Windows the helper may run
-under `cmd.exe`, which has no `cat` and does not expand `~`: use
+This can be a project's `.mcp.json`. This repository's is git-ignored, because
+the same file can hold a pasted key instead: `"headers": { "Authorization":
+"Bearer <key>" }`, or `Bearer ${TAU_MCP_TOKEN}` with the key in that
+environment variable. On Windows the helper may run under `cmd.exe`, which has
+no `cat` and does not expand `~`: use
 `powershell.exe -NoProfile -Command Get-Content -Raw C:/Users/<you>/.tau/tool-token.json`.
 A helper that fails sends no token, and the venue's `401` then shows up as a
 failed OAuth client registration.
 
-Make it **as you** for Claude Code to see what you see (your workspace,
-agents, conversations and inbox) and for its turns to show as yours. A login
-as the venue operator sees the venue's own namespace and its administration,
-and needs an explicit delegated or sudo context for your namespace. Make a new
-login when it expires; for a different port, edit the URL. For Claude Code's
-turns to show as its own, give it a named token instead, pasted as the header
-above.
-
-**As the venue operator.** Tick *Settings → Access → Keep a venue operator
-login for local tools* and Tau also keeps an operator login, on the same
-terms, in `~/.tau/operator-token.json`. A tool that reads it can do whatever
-the venue's own authority allows, such as managing users, connections, and
-the venue's secrets. It can also relaunch Tau into a build. Bringing in a build needs no such
-login: `java -jar tau.jar --relaunch` does it with the remembered passphrase
-([LAUNCH.md](LAUNCH.md#startup)). Anyone who can read your files
-can use it, so keep it only on a computer nobody else signs in to.
+A login as you sees your workspace, agents, conversations and inbox. One as
+the operator sees the venue's own namespace, and needs an explicit delegated or
+sudo context for yours. Anyone who can read your files can use a kept login, so
+keep one only on a computer nobody else signs in to. Bringing in a build needs
+neither: with a remembered passphrase, `java -jar target/tau.jar --relaunch`
+does it with nobody at the computer ([LAUNCH.md](LAUNCH.md#startup)). For a
+different port, edit the address.
 
 ### From another computer, over Tailscale
 
