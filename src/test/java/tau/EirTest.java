@@ -206,7 +206,7 @@ class EirTest {
 
 	@Test
 	void aPlanFailureIsNeverHandedToEir() throws Exception {
-		// An agent on the plan's route on a computer with no plan key: the plan's problem, not the agent's.
+		// An agent on the plan's route on a computer with no plan token: the plan's problem, not the agent's.
 		AppConfig.Chat onPlan = new AppConfig.Chat("eir-plan", AppConfig.DEFAULT_OPERATION,
 			tau.plan.IncludedModels.OPERATION, "Echo the user.");
 		ChatSession chat = new ChatSession(user, onPlan);
@@ -216,7 +216,7 @@ class EirTest {
 		assertThrows(Exception.class, () -> chat.send("two"));
 		Exception again = assertThrows(Exception.class, () -> chat.send("three"));
 		assertTrue(tau.ui.Problems.describe(again).details().contains(tau.plan.IncludedModels.TOKEN_REF),
-			"the turn failed on the missing plan key");
+			"the turn failed on the missing plan token");
 		assertTrue(Suspension.byFault(run(user, "v/ops/agent/info", Maps.of(Fields.AGENT_ID, "eir-plan"))),
 			"and left the agent stopped by a fault, which would ask Eir");
 		assertNull(chat.repair(), "a plan failure is never Eir's to repair");
