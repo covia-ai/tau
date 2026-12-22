@@ -456,6 +456,15 @@ How it works:
   once in the same way. The time of the last rotation is kept in the prefs as
   `plan.keyRotated`, and `plan.keyRotating` holds when a rotation that has
   not kept its key yet asked for it.
+- **Agreed, not built yet: identity tokens in place of the plan key.** Tau is
+  self-sovereign, so it will sign in to the plan service with identity tokens
+  it writes itself, signed with the Home's key and addressed to that service
+  alone. One token will serve every call, model calls and account actions
+  alike. The plan key, its daily rotation and *Rotate now* go, and Tau writes
+  the next token by itself before the current one runs out. You will choose
+  how long a token lasts with `plan.tokenHours` (proposed default 24); the
+  service sets no limit unless its operator switches one on. A copied token
+  works until it expires. Do not extend the key's rotation in the meantime.
 - **Included models** are named `v/models/included/<vendor>/<model>`. An
   agent on one runs through `v/ops/langchain/openrouter` with `url` set to
   `{url}/v1` and `apiKey` set to `s/TAU_PLAN_KEY`, so every request passes
