@@ -2033,7 +2033,15 @@ public final class Tau {
 		String did = (v == null) ? null : secretsDID(v);
 		// Null when the venue couldn't say: then no account binding is added or taken away.
 		List<String> accounts = (did == null) ? null : connectedAccounts(v, did);
-		changeAssistantCaps(current -> boundCaps(current, names, accounts));
+		TauAdapter app = (did == null) ? null : v.engine().findAdapter(TauAdapter.class);
+		AString owner = (did == null) ? null : Strings.create(did);
+		// An assistant from before envoys were a permission of their own is given it once.
+		boolean give = app != null && !app.envoysGiven(owner);
+		boolean changed = changeAssistantCaps(current -> {
+			ACell next = boundCaps(current, names, accounts);
+			return give ? tau.model.AgentPermissions.withEnvoys(next) : next;
+		});
+		if (give && changed) app.saveEnvoysGiven(owner);
 	}
 
 	/**
@@ -2381,6 +2389,27 @@ public final class Tau {
 		return out;
 	}
 
+	/** Who the owner lets do each privileged thing, and who has been granted it; empty before the venue is up. */
+	public List<tau.ui.settings.AccessPanel.Permission> permissions() {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		TauAdapter app = (v == null) ? null : v.tau();
+		if (app == null || id == null) return List.of();
+		AString owner = Strings.create(id.userDID(v.did()));
+		List<tau.ui.settings.AccessPanel.Permission> out = new ArrayList<>();
+		for (Privilege p : Privilege.values()) {
+			out.add(new tau.ui.settings.AccessPanel.Permission(p, app.who(owner, p), app.privileges().holders(owner, p)));
+		}
+		return out;
+	}
+
+	/** Sets who may do a privileged thing, as the owner (worker thread only). */
+	public void setPermission(Privilege privilege, Privilege.Who who) throws Exception {
+		Venue client = ownerClient();
+		if (client == null) throw new IOException("Permissions are available once " + APP_NAME + " is unlocked.");
+		invokeOp(client, Privileges.OP_SET, Privileges.setting(privilege, who));
+	}
+
 	/** The acting principal's workspace, for Settings → Skill feedback to follow; null before the venue is up. */
 	public covia.lattice.Workspace workspace() {
 		EmbeddedVenue v = venue;
@@ -2400,7 +2429,11 @@ public final class Tau {
 	}
 
 	public String newTokenKey(String name) throws IOException {
-		return requireTokens().newKey(name).bearer();
+		Tokens tokens = requireTokens();
+		covia.adapter.token.TokenAdapter.Issued issued = tokens.newKey(name);
+		EmbeddedVenue v = venue;
+		if (v != null && v.tau() != null) new Envoys(v.engine(), v.tau()).remindAgain(Strings.create(actingPrincipal()), issued.token());
+		return issued.bearer();
 	}
 
 	public void revokeToken(String name) throws IOException {

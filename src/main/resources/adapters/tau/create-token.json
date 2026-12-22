@@ -1,0 +1,87 @@
+{
+	"name": "Create an access token",
+	"description": "Creates a named access token: a key that lets a tool or agent outside this Tau in as the owner, with only the access given. Needs the ability tau/token/create, which Odin has by default; ask him with tau_ask_odin if you don't. As the owner has set, it may wait for their approval in the Inbox first: if it says it is still waiting, call it again with exactly the same input once they have approved. A token that would do more than you may yourself always asks. The key is never in the result: the owner finds it in Settings, under Access, and with `secret` it is also stored for operations to use by reference.",
+	"operation": {
+		"adapter": "brightside:create-token",
+		"toolName": "brightside_create_token",
+		"input": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string",
+					"description": "The token's name: lower-case letters, digits and hyphens, at most 64.",
+					"pattern": "^[a-z0-9-]{1,64}$"
+				},
+				"access": {
+					"type": "string",
+					"enum": [
+						"read-only",
+						"ask-assistant",
+						"collaborate",
+						"unrestricted",
+						"custom"
+					],
+					"description": "What its holder may do. read-only: read the owner's workspace. ask-assistant: also give one of the owner's agents tasks (name it in `agent`). collaborate: read the workspace, and read and post in collaboration rooms. unrestricted: everything the owner can. custom: exactly `tools` and `caps`. Choose the narrowest that does the job."
+				},
+				"agent": {
+					"type": "string",
+					"description": "For ask-assistant: the id of the owner's agent it may give tasks to."
+				},
+				"tools": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					},
+					"description": "For custom: the operations it offers, such as v/ops/covia/read."
+				},
+				"caps": {
+					"type": "array",
+					"items": {
+						"type": "object"
+					},
+					"description": "For custom: what those may touch, each {with: a path, can: an ability}."
+				},
+				"days": {
+					"type": "integer",
+					"description": "How many days it lasts, 1 to 90. Default 30.",
+					"minimum": 1,
+					"maximum": 90
+				},
+				"secret": {
+					"type": "string",
+					"description": "Optional: also store the key as a new secret of this name, for operations that take s/NAME."
+				},
+				"approvalTimeout": {
+					"type": "integer",
+					"description": "Optional: how long the owner has to approve, in seconds, if this asks them. Default 604800, 7 days. Set it shorter when the call is only worth making for a while.",
+					"minimum": 60,
+					"maximum": 2592000
+				}
+			},
+			"required": [
+				"name",
+				"access"
+			]
+		},
+		"output": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"expires": {
+					"type": "integer",
+					"description": "When it stops working, in milliseconds since the epoch."
+				},
+				"key": {
+					"type": "string",
+					"description": "Where the owner finds the key. Never the key itself."
+				},
+				"secret": {
+					"type": "string",
+					"description": "The stored secret holding the key, when asked for."
+				}
+			}
+		}
+	}
+}

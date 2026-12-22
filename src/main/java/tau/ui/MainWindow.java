@@ -936,6 +936,16 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public List<AccessPanel.Permission> permissions() {
+				return app.permissions();
+			}
+
+			@Override
+			public void setPermission(tau.Privilege privilege, tau.Privilege.Who who) throws Exception {
+				app.setPermission(privilege, who);
+			}
+
+			@Override
 			public tau.ui.components.Reveal.Memory memory() {
 				return reveals();
 			}

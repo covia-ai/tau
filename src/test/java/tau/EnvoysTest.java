@@ -64,7 +64,7 @@ class EnvoysTest {
 		assertTrue(days >= 6 && days <= 7, "the token lasts the days given");
 
 		AccessToken token = token(owner, "muse-envoy");
-		assertEquals(Principals.agentDID(owner, Strings.create("helper")), token.issuer(), "the token is its maker's");
+		assertEquals(owner, token.issuer(), "the token is the owner's, whoever made the envoy");
 		String key = new Tokens(engine(), owner).key("muse-envoy");
 
 		try (HttpClient http = HttpClient.newHttpClient()) {
@@ -200,7 +200,7 @@ class EnvoysTest {
 		}
 		assertRefused(ConflictException.class, () -> make(assistant, Maps.of("name", "renewed")));
 
-		run("v/ops/token/delete", Maps.of("name", "renewed"), assistant);
+		run(Envoys.OP_MANAGE, Maps.of("envoy", "renewed", "action", "revoke"), assistant);
 		ACell again = make(assistant, Maps.of("name", "renewed"));
 		assertEquals(CVMBool.TRUE, RT.getIn(again, "renewed"));
 		String second = new Tokens(engine(), owner).key("renewed");
@@ -221,19 +221,24 @@ class EnvoysTest {
 		return engine().jobs().invokeInternal(op, input, ctx).get(WAIT, TimeUnit.SECONDS);
 	}
 
-	/** One of the owner's agents, made as Tau makes them, on the echo model; its context. */
 	@Test
-	void theScopedDefaultAssistantCannotMakeAnEnvoy() throws Exception {
-		AString owner = owner("envoys-scoped");
-		new ChatSession(shared.venue().clientAs(owner.toString()), new AppConfig.Chat("plain", AppConfig.DEFAULT_OPERATION,
-			AppConfig.ECHO_LLM_OPERATION, "Echo."), "plain").ensureAgent();
-		RequestContext scoped = engine().context(owner, Principals.agentDID(owner, Strings.create("plain")));
+	void theScopedDefaultAssistantMakesAnEnvoyOnceTheOwnerApproves() throws Exception {
+		AString owner = ShortGateWaits.givingUpSoon(owner("envoys-scoped"));
+		RequestContext scoped = standard(owner);
 		agent(owner, "worker");
-		java.util.concurrent.ExecutionException e = org.junit.jupiter.api.Assertions.assertThrows(
-			java.util.concurrent.ExecutionException.class,
-			() -> make(scoped, Maps.of("name", "Muse envoy", "remote", "Muse", "agents", Vectors.of("worker"), "days", 7L)));
-		org.junit.jupiter.api.Assertions.assertInstanceOf(covia.exception.AuthException.class, e.getCause());
-		assertEquals(null, token(owner, "muse-envoy"), "nothing is handed out");
+		tau().saveWho(owner, Privilege.ENVOYS, Privilege.ENVOYS.starting);
+		ACell envoy = Maps.of("name", "Muse envoy", "remote", "Muse", "agents", Vectors.of("worker"), "days", 7L);
+		assertRefused(AuthException.class, () -> make(scoped, envoy));
+		assertNull(token(owner, "muse-envoy"), "nothing is handed out while it waits");
+		assertNull(EmbeddedVenue.agentRecord(engine(), owner.toString(), "muse-envoy"));
+		answer(owner);
+		make(scoped, envoy);
+		assertEquals(owner, token(owner, "muse-envoy").issuer());
+
+		tau().saveWho(owner, Privilege.ENVOYS, Privilege.Who.OWNER);
+		assertRefused(AuthException.class, () -> make(scoped, Maps.of("name", "second", "remote", "Muse")));
+		assertTrue(Inbox.parse(shared.venue().inbox(owner.toString()), owner.toString()).stream().noneMatch(Inbox.Request::open),
+			"kept to the owner, it isn't even asked");
 	}
 
 	@Test
@@ -242,9 +247,8 @@ class EnvoysTest {
 		RequestContext wide = agent(owner, "wide");
 		make(wide, Maps.of("name", "kept", "remote", "Muse", "days", 7L));
 		make(wide, Maps.of("name", "other", "remote", "Muse", "days", 7L));
-		new ChatSession(shared.venue().clientAs(owner.toString()), new AppConfig.Chat("plain", AppConfig.DEFAULT_OPERATION,
-			AppConfig.ECHO_LLM_OPERATION, "Echo."), "plain").ensureAgent();
-		RequestContext scoped = engine().context(owner, Principals.agentDID(owner, Strings.create("plain")));
+		RequestContext scoped = standard(owner);
+		tau().saveWho(owner, Privilege.ENVOYS, Privilege.Who.OWNER_APPROVES);
 		long until = token(owner, "kept").expires();
 
 		ACell extend = Maps.of("envoy", "kept", "action", "extend", "days", 30L);
@@ -280,7 +284,18 @@ class EnvoysTest {
 			new Inbox.Answer(java.util.Map.of("ok", true), java.util.Map.of(), List.of(), null));
 	}
 
-	/** An agent the owner made Unrestricted: making envoys needs that while the default assistant is scoped. */
+	/** An assistant with the standard scope. */
+	private static RequestContext standard(AString owner) throws Exception {
+		new ChatSession(shared.venue().clientAs(owner.toString()), new AppConfig.Chat("plain", AppConfig.DEFAULT_OPERATION,
+			AppConfig.ECHO_LLM_OPERATION, "Echo."), "plain").ensureAgent();
+		return engine().context(owner, Principals.agentDID(owner, Strings.create("plain")));
+	}
+
+	private static TauAdapter tau() {
+		return engine().findAdapter(TauAdapter.class);
+	}
+
+	/** One of the owner's agents, made Unrestricted, on the echo model; its context. */
 	private static RequestContext agent(AString owner, String id) throws Exception {
 		new ChatSession(shared.venue().clientAs(owner.toString()), new AppConfig.Chat(id, AppConfig.DEFAULT_OPERATION,
 			AppConfig.ECHO_LLM_OPERATION, "Echo."), id).withCaps(covia.venue.Config.UNRESTRICTED).ensureAgent();
@@ -348,6 +363,8 @@ class EnvoysTest {
 	private static AString owner(String name) {
 		AString did = Strings.create(Identity.of(name).userDID(shared.venue().did()));
 		engine().getVenueState().users().ensure(did.toString());
+		// Most of these are about what is made, not about asking first: those that are set it back.
+		tau().saveWho(did, Privilege.ENVOYS, Privilege.Who.AGENTS);
 		return did;
 	}
 }

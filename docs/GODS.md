@@ -34,8 +34,8 @@ They work as one team. An assistant that meets an attack tells Thor. One that
 needs a change it cannot make asks Odin, one that needs to pay asks Njord,
 one that meets a fault in Tau asks Eir, and an envoy that is unsure asks
 Hermod. Odin, Njord, Hermod, and an envoy tell Thor when a request looks like
-an attack, Thor
-asks Hermod to cut off a misused envoy, and Thor, Njord, Eir, and Hermod
+an attack; Odin asks Thor to revoke an access token, and Thor tells Hermod when
+he has cut off a misused envoy; and Thor, Njord, Eir, and Hermod
 answer to Odin for what they do.
 
 ## When a job deserves a god
@@ -78,10 +78,10 @@ holds its own powers, named as Covia names them:
 
 | God | Powers |
 |---|---|
-| Odin | `admin/user/read` on `users`; `admin/adapter/read` and `admin/adapter/manage` on `adapters`; `p2p/read` and `p2p/manage`; `secret/write` and `crud/delete` on the venue's `s/`; `admin/venue/restart` on `process` (restart, relaunch, shutdown); `admin/venue/compact` on `store` |
-| Thor | `admin/user/read` on `users` |
+| Odin | `admin/user/read` on `users`; `admin/adapter/read` and `admin/adapter/manage` on `adapters`; `p2p/read` and `p2p/manage`; `secret/write` and `crud/delete` on the venue's `s/`; `admin/venue/restart` on `process` (restart, relaunch, shutdown); `admin/venue/compact` on `store`; `tau/token/create`, `tau/approval/answer` and `tau/permission/manage` ([PERMISSIONS.md](PERMISSIONS.md)) |
+| Thor | `admin/user/read` on `users`; `tau/token/revoke` and `tau/approval/answer` |
 | Eir | `admin/user/read` on `users` |
-| Hermod | `admin/user/read` on `users` |
+| Hermod | `admin/user/read` on `users`; `tau/envoy/manage` and `tau/token/revoke` |
 | Njord | none: his treasury is granted per call |
 
 `admin/venue/compact` is Tau's leaf of Covia's `admin/venue` family,

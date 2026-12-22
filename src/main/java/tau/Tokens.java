@@ -80,6 +80,19 @@ public final class Tokens {
 			adapter().administration());
 	}
 
+	/** Token {@code name}, or null when there is none. */
+	public AccessToken find(String name) {
+		AccessToken token = adapter().tokens().token(owner, Strings.create(name));
+		return (token.record() == null) ? null : token;
+	}
+
+	/** Lets token {@code name} last {@code lifetimeSeconds} from now, on the same key, and returns when it ends. */
+	public long extend(String name, long lifetimeSeconds) {
+		long expires = System.currentTimeMillis() + lifetimeSeconds * 1000;
+		adapter().update(inPerson(), Strings.create(name), null, null, CVMLong.create(expires), false, adapter().administration());
+		return expires;
+	}
+
 	/** Token {@code name}'s key, as the venue keeps it. */
 	public String key(String name) {
 		return adapter().bearer(inPerson(), Strings.create(name), adapter().administration()).toString();

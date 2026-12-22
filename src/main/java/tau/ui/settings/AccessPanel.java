@@ -20,6 +20,8 @@ import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 
 import tau.ConnectTool;
+import tau.Privilege;
+import tau.PrivilegeWords;
 import tau.TokenPreset;
 import tau.Tokens;
 import tau.ui.binding.Watcher;
@@ -27,6 +29,7 @@ import tau.ui.components.Buttons;
 import tau.ui.components.Clipboard;
 import tau.ui.components.Dialogs;
 import tau.ui.components.EyeButton;
+import tau.ui.components.HintLabel;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
 import tau.ui.components.SelectableText;
@@ -50,7 +53,8 @@ import net.miginfocom.swing.MigLayout;
  * action, <b>Connect a tool…</b>, asks for the tool, its access, its lifetime
  * and its name, makes the named token, and shows the settings to paste with a
  * connection test. Custom tools and permissions are one of its access
- * choices. Logins (as the owner or as the venue operator), the Unrestricted
+ * choices. Below them is who may do the privileged things agents do through
+ * Tau, one choice each ({@link Privilege}). Logins (as the owner or as the venue operator), the Unrestricted
  * preset, keys that last until revoked, and the logins kept for local tools
  * ({@link tau.ToolToken}) are behind <b>Show advanced options…</b>, with its
  * warning and confirmation. A key or login just made shows on a card at the
@@ -78,6 +82,10 @@ public final class AccessPanel extends SettingsPage {
 		}
 	}
 
+	/** Who the owner lets do one privileged thing, and the agents granted it, by name. */
+	public record Permission(Privilege privilege, Privilege.Who who, List<String> holders) {
+	}
+
 	/** What the page can do; calls that may fail throw with a message fit to show. */
 	public interface Host {
 		/** The owner's tokens; empty while the venue is not up. */
@@ -94,6 +102,15 @@ public final class AccessPanel extends SettingsPage {
 		 */
 		default java.util.Map<String, Tokens.Scope> tokenScopes() {
 			return java.util.Map.of();
+		}
+
+		/** Each privileged thing agents may do, as it stands; empty while the venue is not up. */
+		default List<Permission> permissions() {
+			return List.of();
+		}
+
+		/** Sets who may do a privileged thing. */
+		default void setPermission(Privilege privilege, Privilege.Who who) throws Exception {
 		}
 
 		/** Where the page remembers whether its reach map was left open; nothing by default. */
@@ -228,6 +245,18 @@ public final class AccessPanel extends SettingsPage {
 	/** Set while the page itself fills the name, so that doesn't count as typing. */
 	private boolean fillingName;
 
+	// What agents may do: a choice and its hint for each privileged thing
+	private final java.util.Map<Privilege, JComboBox<PrivilegeWords.Choice>> permissions = new java.util.EnumMap<>(Privilege.class);
+	private final java.util.Map<Privilege, HintLabel> permissionLabels = new java.util.EnumMap<>(Privilege.class);
+	/** Set while the page itself shows the settings, so that doesn't count as choosing. */
+	private boolean showingPermissions;
+	/** What stands for each, and who has been allowed it, as last shown. */
+	private final java.util.Map<Privilege, Privilege.Who> permissionsNow = new java.util.EnumMap<>(Privilege.class);
+	private final java.util.Map<Privilege, List<String>> holdersNow = new java.util.EnumMap<>(Privilege.class);
+	/** Asks the owner before a choice that lets others do more without them; tests answer it. */
+	java.util.function.Predicate<PrivilegeWords.Choice> confirmOpening = chosen -> Dialogs.confirmDanger(this,
+		PrivilegeWords.label(chosen.privilege()), Dialogs.message(chosen + "?", PrivilegeWords.opens(chosen.privilege())), "Allow it");
+
 	// Advanced
 	private boolean advanced;
 	private Rows advancedRows;
@@ -265,6 +294,8 @@ public final class AccessPanel extends SettingsPage {
 		reachSection.add(reach.body());
 		reachSection.setVisible(false);
 		addSpan(reachSection);
+
+		buildPermissions();
 
 		group("Advanced");
 		JLabel advancedWarning = Labels.allowHtml(new JLabel());
@@ -312,6 +343,83 @@ public final class AccessPanel extends SettingsPage {
 		made.setVisible(false);
 		// Hidden, it takes no room at the top of the page.
 		addSpan(made, "hidemode 3, wmax 720, gapbottom 20");
+	}
+
+	private void buildPermissions() {
+		group("What agents may do");
+		addSpan(SelectableText.description("An agent does these only once it's been allowed to, and only as you choose here. You can always do them yourself. "
+				+ "A tool with full access can still do some of them another way, so give that only to one you trust as yourself.")
+			.small());
+		for (Privilege p : Privilege.values()) {
+			JComboBox<PrivilegeWords.Choice> who = new JComboBox<>(p.choices().stream()
+				.map(w -> new PrivilegeWords.Choice(p, w)).toArray(PrivilegeWords.Choice[]::new));
+			who.addActionListener(e -> choosePermission(p));
+			who.setEnabled(false); // until it shows what is set
+			permissions.put(p, who);
+			permissionLabels.put(p, addField(PrivilegeWords.label(p), PrivilegeWords.granted(p.starting, List.of()), who));
+		}
+		endGroup();
+	}
+
+	private void showPermissions(List<Permission> now) {
+		showingPermissions = true;
+		try {
+			for (Permission p : now) {
+				JComboBox<PrivilegeWords.Choice> who = permissions.get(p.privilege());
+				who.setSelectedItem(new PrivilegeWords.Choice(p.privilege(), p.who()));
+				permissionsNow.put(p.privilege(), p.who());
+				who.setEnabled(true);
+				holdersNow.put(p.privilege(), p.holders());
+				permissionLabels.get(p.privilege()).setHint(PrivilegeWords.granted(p.who(), p.holders()));
+			}
+		} finally {
+			showingPermissions = false;
+		}
+	}
+
+	/**
+	 * Keeps the owner's choice, or puts back what stands and says why it
+	 * couldn't. One that lets others do more without them says first what that
+	 * opens up.
+	 */
+	private void choosePermission(Privilege p) {
+		if (showingPermissions) return;
+		PrivilegeWords.Choice chosen = (PrivilegeWords.Choice) permissions.get(p).getSelectedItem();
+		Privilege.Who who = chosen.who(), now = permissionsNow.get(p);
+		if (who == now) return;
+		clearNote();
+		if (who.withoutOwner() && who.compareTo(now) > 0 && !confirmOpening.test(chosen)) {
+			showPermissions(List.of(new Permission(p, now, holdersNow.getOrDefault(p, List.of()))));
+			return;
+		}
+		new SwingWorker<List<Permission>, Void>() {
+			private Exception failed;
+
+			@Override
+			protected List<Permission> doInBackground() {
+				try {
+					host.setPermission(p, who);
+				} catch (Exception e) {
+					failed = e;
+				}
+				return host.permissions();
+			}
+
+			@Override
+			protected void done() {
+				try {
+					showPermissions(get());
+				} catch (Exception e) {
+					if (failed == null) failed = e;
+				}
+				if (failed != null) problem("Couldn't change that.", failed);
+			}
+		}.execute();
+	}
+
+	/** The choice shown for {@code p}, for tests. */
+	JComboBox<PrivilegeWords.Choice> permission(Privilege p) {
+		return permissions.get(p);
 	}
 
 	private void buildAdvanced() {
@@ -821,7 +929,7 @@ public final class AccessPanel extends SettingsPage {
 			protected Object[] doInBackground() {
 				List<Row> rows = host.tokens();
 				java.util.Map<String, Tokens.Scope> scopes = rows.isEmpty() ? java.util.Map.of() : host.tokenScopes();
-				return new Object[] { rows, reachModel(rows, scopes, host::agentName) };
+				return new Object[] { rows, reachModel(rows, scopes, host::agentName), host.permissions() };
 			}
 
 			@Override
@@ -831,6 +939,7 @@ public final class AccessPanel extends SettingsPage {
 					Object[] got = get();
 					show((List<Row>) got[0]);
 					reachMap.setModel((tau.ui.orbit.ReachMap.Model) got[1]);
+					showPermissions((List<Permission>) got[2]);
 				} catch (Exception e) {
 					show(List.of());
 					reachMap.setModel(tau.ui.orbit.ReachMap.Model.EMPTY);

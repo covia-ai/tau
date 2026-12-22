@@ -32,9 +32,6 @@ final class OwnerApproval {
 
 	static final String OP_HITL_REQUEST = "v/ops/hitl/request";
 
-	/** How long a request stands unanswered before it expires and the call is refused. */
-	static final long EXPIRES_SECONDS = 24L * 3600;
-
 	private OwnerApproval() {
 	}
 
@@ -72,15 +69,18 @@ final class OwnerApproval {
 		ACell request = Hitl.request(title)
 			.description(description)
 			.ask(Hitl.approval("ok", "Allow it?"))
-			.timeout(EXPIRES_SECONDS)
+			.timeout(ChangeGate.ASK_SECONDS)
 			.build();
 		request = OwnAsks.mark(request, OwnAsks.APPROVAL);
 		log.info("{} asks the owner: {}", who, title);
-		Job job = engine.jobs().invokeOperation(OP_HITL_REQUEST, request, asker);
+		Approvals approvals = engine.findAdapter(TauAdapter.class).approvals();
+		Job job = approvals.raised(engine.jobs().invokeOperation(OP_HITL_REQUEST, request, asker), Hands.in(engine, asker));
 		return job.future().handle((out, failed) -> {
-			if (failed == null && approves(out)) return null;
 			// Its record can say complete a moment before the answer is published: read the output too.
-			if (failed != null && job.isComplete() && approves(job.getData().get(Fields.OUTPUT))) return null;
+			if ((failed == null && approves(out)) || (failed != null && job.isComplete() && approves(job.getData().get(Fields.OUTPUT)))) {
+				if (approvals.counts(asker.getUserDID().toString(), job)) return null;
+				throw new AuthException(Approvals.ELSEWHERE.formatted(lower(title)));
+			}
 			throw new AuthException("The owner did not approve: " + lower(title) + ". Nothing was changed.");
 		});
 	}

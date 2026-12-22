@@ -14,8 +14,11 @@ import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
+import covia.adapter.HITLAdapter;
+import covia.api.Abilities;
 import covia.api.Fields;
 import covia.exception.AuthException;
+import covia.exception.ConflictException;
 import covia.grid.Job;
 import covia.grid.hitl.Hitl;
 import covia.venue.Engine;
@@ -64,16 +67,16 @@ final class ChangeGate {
 		 * it always asks.
 		 */
 		CONNECT,
-		/** A change to how long a remote agent may reach an envoy, or whether there is one: it always asks. */
-		ENVOY,
 		/** An operation of the venue's whose effect can't be told here: it always asks, naming the operation. */
 		UNKNOWN
 	}
 
 	/** How long an approval holds once given: long enough for the one call's checks, never days. */
 	static volatile long approvedMillis = 60_000;
-	/** How long an unanswered request stands before a new call asks afresh. */
-	static final long ASK_EXPIRES = 24L * 3600 * 1000;
+	/** How long the owner has to answer a card, in seconds, unless the call says otherwise: seven days. */
+	static final long ASK_SECONDS = 7L * 24 * 3600;
+	/** How long an answer nobody was waiting for stands for the same call made again. */
+	static final long ANSWER_HOLDS = 24L * 3600 * 1000;
 
 	private final Engine engine;
 	/** The approval asked for each pending change (the agent, the operation, and its target), and when. */
@@ -86,25 +89,29 @@ final class ChangeGate {
 	/** An approval asked, when, and until when a check last waited on it. */
 	private static final class Pending {
 		final Job job;
-		final long since;
+		/** When it was answered or closed, or 0 while it is open. */
+		volatile long ended;
 		/** Done once the answer has been acted on: true when it was Always allow, which is kept by then. */
 		final CompletableFuture<Boolean> settled;
 		volatile long waitedUntil;
 		/** Who takes the answer: a check still waiting on it, or, once one gave up, the chat ({@link #answered}). */
 		final java.util.concurrent.atomic.AtomicInteger turn = new java.util.concurrent.atomic.AtomicInteger(WAITING_TURN);
+		/** Whether a call has gone ahead on this answer, for one that lets a single call through ({@link #approve}). */
+		final java.util.concurrent.atomic.AtomicBoolean spent = new java.util.concurrent.atomic.AtomicBoolean();
 
-		Pending(Job job, long since, CompletableFuture<Boolean> settled) {
+		Pending(Job job, CompletableFuture<Boolean> settled) {
 			this.job = job;
-			this.since = since;
 			this.settled = settled;
+			job.future().whenComplete((out, e) -> ended = System.currentTimeMillis());
 		}
 
 		Job job() {
 			return job;
 		}
 
-		long since() {
-			return since;
+		/** Whether a call made now takes this card's answer: while it is open, and for a while once it is answered. */
+		boolean stands(long now) {
+			return ended == 0 || (now - ended <= ANSWER_HOLDS && !expired(job));
 		}
 	}
 
@@ -119,6 +126,13 @@ final class ChangeGate {
 	/** The refusal of an agent's config in a form no card could show the permissions of ({@link GivenCaps}). */
 	static final String UNREADABLE = "Tau can't tell what permissions this would give the agent: " + GivenCaps.INLINE
 		+ ". Nothing was changed.";
+	/** The refusal when the owner had not answered by the time the card closed. */
+	static final String EXPIRED = "The owner did not answer in time whether to %s. Nothing was changed. Ask again only if it is still needed.";
+	/** The refusal of a second call like one the owner approved, made while that one waited. */
+	static final String ALREADY = "The owner's approval to %s was for one call, which has gone ahead. Look at the result before asking again.";
+
+	/** As {@link #RESUME_APPROVED}, when the yes was given somewhere that doesn't count ({@link Approvals#counts}). */
+	static final String RESUME_ELSEWHERE = "This was approved, but not in Tau, so it doesn't count: %s. If it's still needed, make the same call again.";
 	/** The line Tau adds to the chat when the owner approves in the Inbox; {@code %s}: what was asked, "delete notes.md". */
 	static final String RESUME_APPROVED = "You approved this in the Inbox: %s. If it's still needed, make the same call again.";
 	/** As {@link #RESUME_APPROVED}, when the owner declines. */
@@ -182,31 +196,88 @@ final class ChangeGate {
 		AllowedChange always = god ? null : always(caller, change, op, input);
 		if (always != null && app().allows(Strings.create(owner), always)) return Maps.of("allowed", CVMBool.TRUE);
 		// An approval of permissions is for exactly those caps, never others given under the same name, and
-		// one of an envoy, or of an operation whose effect can't be told, is for exactly that call.
-		ACell exactly = (change == Change.ENVOY || change == Change.UNKNOWN) ? input : caps;
+		// one of an operation whose effect can't be told is for exactly that call.
+		ACell exactly = (change == Change.UNKNOWN) ? input : caps;
 		String key = (god ? "sudo|" : "") + caller + "|" + op + "|" + target
 			+ (exactly == null ? "" : "|" + exactly.getHash().toHexString());
-		long now = System.currentTimeMillis();
-		Long until = approved.get(key);
-		if (until != null && until > now) return Maps.of("allowed", CVMBool.TRUE, "approved", CVMBool.TRUE);
-		approved.remove(key);
 		String what = switch (change) {
 			case DELETE -> "delete " + target;
 			case PERMISSIONS -> "give " + target + " permissions";
 			case CONNECT -> "store " + target;
-			case ENVOY -> envoyWords(input);
 			case UNKNOWN -> "run " + op + " on " + target;
 			default -> "change " + target;
 		};
+		Pending answered = settle(ctx, key, owner, what, always, waitMillis, () -> ask(ctx, caller, owner, change, op, target, input, always, god));
+		if (answered != null) {
+			// One approval covers this call's checks (an adapter may check twice), for a short while only. An
+			// Always allow covers them itself, and once taken back leaves nothing approved.
+			boolean kept = answered.settled.completeOnTimeout(false, SETTLE_MILLIS, TimeUnit.MILLISECONDS).join();
+			if (!kept) approved.put(key, System.currentTimeMillis() + approvedMillis);
+		}
+		return Maps.of("allowed", CVMBool.TRUE, "approved", CVMBool.TRUE);
+	}
+
+	/**
+	 * Asks the owner to approve one call of a privileged operation of Tau's
+	 * ({@link Privileges}), and returns once they have; refused as any other
+	 * change is when they decline or haven't answered yet. An approval is for
+	 * exactly {@code input}. An agent's call gives up soon, so its chat can go
+	 * on, and Tau tells it there once they answer; a god has no chat to be told
+	 * in, so its call goes on waiting for as long as the card stands.
+	 *
+	 * @param seconds how long the owner has to answer
+	 * @param name   who asks, as the owner knows them
+	 * @param caller the principal asking, which the approval is kept under
+	 * @param god    whether that is a god acting through its bridge ({@link #checkForGod})
+	 * @param what   what the call does, after "wants to"
+	 * @param detail what else to judge it by, in whole sentences; may be empty
+	 * @param inTau  whether only the owner's own yes counts, given in Tau's window
+	 */
+	void approve(RequestContext ctx, String name, String caller, boolean god, String op, ACell input, String what, String detail,
+			long seconds, boolean inTau) {
+		String owner = owner(caller);
+		String key = (god ? "sudo|" : "") + name + "|" + caller + "|" + op
+			+ "|" + (input == null ? "" : input.getHash().toHexString());
+		Pending answered = settle(ctx, key, owner, what, null, god ? seconds * 1000 : waitMillis, () -> {
+			// An agent of the owner's that may ask them things asks in its own name; any other card is raised as the
+			// owner, and names who asks: narrow caps are no reason to leave the owner unasked.
+			RequestContext agent = (god || agentId(caller) == null) ? null
+				: engine.context(Strings.create(owner), Strings.create(caller));
+			RequestContext as = (agent != null && engine.authorityMayCover(agent, Strings.create("h/"), Abilities.HITL_REQUEST))
+				? agent : engine.context(Strings.create(owner));
+			log.info("{} asks to {}: waiting for the owner", name, what);
+			return raise(ctx, OwnAsks.mark(
+				Hitl.request(Character.toUpperCase(what.charAt(0)) + what.substring(1) + "?")
+					.description(name + " wants to " + what + "." + (detail.isEmpty() ? "" : " " + detail)
+						+ " Nothing changes until you approve.\n\nDetails: " + op)
+					.ask(Hitl.approval("ok", "Allow it?")).timeout(seconds).build(), OwnAsks.CHANGE, inTau), as);
+		});
+		// Calls made alike while it waited share its card, and one of them goes ahead.
+		if (!answered.spent.compareAndSet(false, true)) throw new ConflictException(ALREADY.formatted(what));
+	}
+
+	/**
+	 * Returns once the owner has approved what {@code key} stands for: null at
+	 * once for a moment after they did ({@link #approved}), else the request
+	 * they approved, when they answer the card {@code ask}
+	 * raises, which later calls for the same key share. Refused when they
+	 * decline, and as waiting when they haven't answered within {@code wait} milliseconds.
+	 */
+	private Pending settle(RequestContext ctx, String key, String owner, String what, AllowedChange always,
+			long wait, java.util.function.Supplier<Job> ask) {
+		long now = System.currentTimeMillis();
+		Long until = approved.get(key);
+		if (until != null && until > now) return null;
+		approved.remove(key);
 		Long no = declined.get(key);
 		if (no != null && no > now) throw new AuthException("The owner declined to " + what + ". Nothing was changed.");
 		declined.remove(key);
 		boolean[] raised = { false };
 		Pending pending = asked.compute(key, (k, p) -> {
-			if (p != null && now - p.since() <= ASK_EXPIRES) return p;
+			if (p != null && p.stands(now)) return p;
 			raised[0] = true;
-			Job job = ask(caller, owner, change, op, target, input, always, god);
-			return new Pending(job, now, settled(job, key, owner, always));
+			Job job = ask.get();
+			return new Pending(job, settled(job, key, owner, always));
 		});
 		if (raised[0] && ctx != null) {
 			WebGateway web = engine.findAdapter(WebGateway.class);
@@ -216,7 +287,7 @@ final class ChangeGate {
 		pending.turn.compareAndSet(GAVE_UP, WAITING_TURN);
 		// A call checks more than once: only the first check waits; the next refuses at once if still unanswered.
 		boolean waitedJustNow = System.currentTimeMillis() - pending.waitedUntil < REWAIT_MILLIS;
-		Boolean answer = answer(pending.job(), waitedJustNow ? 0 : ownerWaitMillis.getOrDefault(owner, waitMillis));
+		Boolean answer = answer(pending.job(), waitedJustNow ? 0 : ownerWaitMillis.getOrDefault(owner, wait));
 		pending.waitedUntil = System.currentTimeMillis();
 		if (answer == null && !pending.turn.compareAndSet(WAITING_TURN, GAVE_UP)) {
 			answer = answer(pending.job(), PUBLISH_MILLIS); // answered just as this gave up: it goes on with it
@@ -225,16 +296,19 @@ final class ChangeGate {
 			throw new AuthException(WAITING.formatted(what));
 		}
 		asked.remove(key);
+		if (!answer && expired(pending.job())) throw new AuthException(EXPIRED.formatted(what));
+		if (answer && !counts(owner, pending)) throw new AuthException(Approvals.ELSEWHERE.formatted(what));
 		if (!answer) {
 			// The same call checks again: it hears the same no, and no new card is raised for it.
 			declined.put(key, System.currentTimeMillis() + approvedMillis);
 			throw new AuthException("The owner declined to " + what + ". Nothing was changed.");
 		}
-		// One approval covers this call's checks (an adapter may check twice), for a short while only. An
-		// Always allow covers them itself, and once taken back leaves nothing approved.
-		boolean kept = pending.settled.completeOnTimeout(false, SETTLE_MILLIS, TimeUnit.MILLISECONDS).join();
-		if (!kept) approved.put(key, System.currentTimeMillis() + approvedMillis);
-		return Maps.of("allowed", CVMBool.TRUE, "approved", CVMBool.TRUE);
+		return pending;
+	}
+
+	/** Whether the yes {@code pending}'s card got is one the owner's settings count. */
+	private boolean counts(String owner, Pending pending) {
+		return app().approvals().counts(owner, pending.job());
 	}
 
 	/** The longest an approved call waits for an Always allow to be kept: within Covia's limit on a gate. */
@@ -249,7 +323,8 @@ final class ChangeGate {
 	private CompletableFuture<Boolean> settled(Job job, String key, String owner, AllowedChange always) {
 		if (always == null) return CompletableFuture.completedFuture(false);
 		return job.future().handleAsync((out, e) -> {
-			if (e != null || !approves(out) || !CVMBool.TRUE.equals(RT.getIn(out, "answers", OwnAsks.ALWAYS))) return false;
+			if (e != null || !approves(out) || !CVMBool.TRUE.equals(RT.getIn(out, "answers", OwnAsks.ALWAYS))
+				|| !app().approvals().counts(owner, job)) return false;
 			try {
 				app().allow(Strings.create(owner), always);
 			} catch (RuntimeException failed) {
@@ -328,7 +403,7 @@ final class ChangeGate {
 		if (answer == null || !pending.turn.compareAndSet(GAVE_UP, TAKEN)) return;
 		// A closed card (withdrawn, expired) reads as no: only a real decline is said as one.
 		if (!answer && !pending.job().isComplete()) return;
-		web.resume(chat.owner(), chat.agent(), chat.chat(), (answer ? RESUME_APPROVED : RESUME_DECLINED).formatted(what));
+		web.resume(chat.owner(), chat.agent(), chat.chat(), (!answer ? RESUME_DECLINED : counts(chat.owner(), pending) ? RESUME_APPROVED : RESUME_ELSEWHERE).formatted(what));
 	}
 
 	/** Where the venue's own operations are: only the venue writes there. */
@@ -390,7 +465,6 @@ final class ChangeGate {
 		// Its own notes and the shared memory never ask, whatever the verb (memory's remember and forget among them).
 		if (!god && ownNotesOrMemory(op, input)) return Change.NEW;
 		if (ADDITIVE.contains(op)) return Change.NEW;
-		if (Envoys.OP_MANAGE.equals(op)) return Change.ENVOY;
 		if (REPLACING.contains(op)) return exists(op, input, owner) ? Change.OVERWRITE : Change.NEW;
 		return Change.UNKNOWN;
 	}
@@ -541,18 +615,6 @@ final class ChangeGate {
 		return agent + " wants to " + plainVerb(change) + " " + plainTarget(op, target) + ".";
 	}
 
-	/** What a call to {@link Envoys#OP_MANAGE} does, as the owner reads it. */
-	static String envoyWords(ACell input) {
-		String envoy = "the envoy " + str(RT.getIn(input, "envoy"));
-		String action = String.valueOf(str(RT.getIn(input, "action"))).toLowerCase(java.util.Locale.ROOT);
-		return switch (action) {
-			case "revoke" -> "revoke the token of " + envoy;
-			case "extend" -> "let the token of " + envoy + " last " + Envoys.days(input) + " more days from now";
-			case "end" -> "end " + envoy + ", deleting it and its conversations";
-			default -> action + " " + envoy;
-		};
-	}
-
 	/** The card's title in plain words: "Replace your note plan?". */
 	static String plainTitle(Change change, String op, String target) {
 		if (change == Change.PERMISSIONS) return "Give " + target + " permissions?";
@@ -597,14 +659,13 @@ final class ChangeGate {
 		return name;
 	}
 
-	/** Raises the approval in the owner's Inbox, as the agent, and returns its job. */
-	private Job ask(String caller, String owner, Change change, String op, String target, ACell input, AllowedChange always, boolean god) {
+	/** Raises the approval in the owner's Inbox, as the agent, and returns its job; {@code ctx} says who brought it about. */
+	private Job ask(RequestContext ctx, String caller, String owner, Change change, String op, String target, ACell input, AllowedChange always, boolean god) {
 		String agent = (agentId(caller) != null) ? agentId(caller) : caller;
 		String verb = switch (change) {
 			case DELETE -> "Delete";
 			case PERMISSIONS -> "Give permissions to";
 			case CONNECT -> "Store and connect";
-			case ENVOY -> "Change the envoy";
 			case UNKNOWN -> "Run " + op + " on";
 			default -> "Overwrite";
 		};
@@ -617,21 +678,21 @@ final class ChangeGate {
 		if (change == Change.PERMISSIONS) {
 			what += " It would be able to: " + String.join("; ", AgentPermissions.words(GivenCaps.of(op, input).caps())) + ".";
 		}
-		if (change == Change.ENVOY) {
-			String words = envoyWords(input);
-			title = Character.toUpperCase(words.charAt(0)) + words.substring(1) + "?";
-			what = agent + " wants to " + words + ".";
-		}
 		var card = Hitl.request(title)
 			.description(what + " Nothing changes until you approve.\n\nDetails: " + target + "  ·  " + op)
-			.ask(Hitl.approval("ok", "Allow it?"));
+			.ask(Hitl.approval("ok", "Allow it?")).timeout(ASK_SECONDS);
 		if (always != null) {
 			card = card.ask(Hitl.approval(OwnAsks.ALWAYS, "Always allow " + agent + " to "
 				+ always.words() + ", without asking"));
 		}
 		ACell request = OwnAsks.mark(card.build(), OwnAsks.CHANGE);
 		log.info("{} asks to {} {}: waiting for the owner", agent, verb.toLowerCase(java.util.Locale.ROOT), target);
-		return engine.jobs().invokeOperation(OP_HITL_REQUEST, request, as);
+		return raise(ctx, request, as);
+	}
+
+	/** Raises {@code card} as {@code as}, for the call {@code ctx} makes. */
+	private Job raise(RequestContext ctx, ACell card, RequestContext as) {
+		return app().approvals().raised(engine.jobs().invokeOperation(OP_HITL_REQUEST, card, as), Hands.in(engine, ctx));
 	}
 
 	/** True approved, false declined (or withdrawn, expired, refused), null not answered within {@code millis}. */
@@ -657,6 +718,12 @@ final class ChangeGate {
 				return null;
 			}
 		}
+	}
+
+	/** Whether request {@code job} closed because nobody answered it in time. */
+	private static boolean expired(Job job) {
+		return job.isFinished() && !job.isComplete()
+			&& HITLAdapter.REQUEST_EXPIRED.equals(String.valueOf(job.getData().get(Fields.ERROR)));
 	}
 
 	/** How long to wait for an answered request's answer to be published. */

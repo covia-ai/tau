@@ -78,6 +78,13 @@ import covia.venue.storage.ContentProvider;
  *       {@code v/ops/tau/list-envoys} and {@code v/ops/tau/manage-envoy},
  *       which look at and change the caller's envoys and nothing else
  *       ({@link Envoys}).</li>
+ *   <li>{@code v/ops/tau/create-token}, {@code v/ops/tau/update-token} and
+ *       {@code v/ops/tau/revoke-token} — the acting user's access tokens
+ *       ({@link TokenOperations}); and {@code v/ops/tau/permissions} and
+ *       {@code v/ops/tau/set-permission} — who may do these and other
+ *       privileged things ({@link Privileges}).</li>
+ *   <li>{@code v/ops/tau/answer-approval} — a yes or a no to one of the acting
+ *       user's approval requests, for whoever they let ({@link Approvals}).</li>
  *   <li>Two bridges for each of the {@link Gods}: its ask bridge
  *       ({@code v/ops/tau/ask-odin}, {@code v/ops/tau/alert-thor}) — an
  *       assistant's request to that god, submitted as the acting principal with a
@@ -367,6 +374,47 @@ public class TauAdapter extends AAdapter {
 		if (g > 0) state.delete(state.userPath(Strings.create(did.substring(0, g)), ALLOWED_CHANGES + "/" + did.substring(g + 3)));
 	}
 
+	/** Where a person's settings for what their agents may do sit in this adapter's state, below their DID, by {@link Privilege#ability}. */
+	static final String PRIVILEGES = "privileges";
+
+	/**
+	 * Who a person lets use {@code privilege}: what they chose, or its starting
+	 * setting. Kept here, where no agent can write, so every operation and
+	 * screen reads one place. A setting this build doesn't know, or that
+	 * {@code privilege} doesn't offer, lets no agent.
+	 */
+	public Privilege.Who who(AString userDID, Privilege privilege) {
+		AdapterState state = adapterState(userDID);
+		ACell stored = RT.getIn(state.read(state.userPath(userDID, PRIVILEGES)), privilege.ability);
+		if (stored == null) return privilege.starting;
+		Privilege.Who who = Privilege.Who.of(stored.toString());
+		return (who != null && privilege.choices().contains(who)) ? who : Privilege.Who.OWNER;
+	}
+
+	/** Stores who a person lets use {@code privilege}, through their own view of this state. */
+	void saveWho(AString userDID, Privilege privilege, Privilege.Who who) {
+		// The ability is one key, not a path, so the settings are one map of ability to who.
+		adapterState(userDID).update(state -> RT.assocIn(state, Strings.create(who.id), Strings.create("users"), userDID,
+			Strings.create(PRIVILEGES), privilege.ability));
+	}
+
+	/**
+	 * Where it is kept, below a person's DID, that their assistant has been
+	 * given the envoy grant its set has had since {@link Privilege#ENVOYS}: an
+	 * assistant from before is given it once, so one taken away stays away.
+	 */
+	static final String ENVOYS_GIVEN = "envoys-given";
+
+	boolean envoysGiven(AString userDID) {
+		AdapterState state = adapterState(userDID);
+		return CVMBool.TRUE.equals(state.read(state.userPath(userDID, ENVOYS_GIVEN)));
+	}
+
+	void saveEnvoysGiven(AString userDID) {
+		AdapterState state = adapterState(userDID);
+		state.write(state.userPath(userDID, ENVOYS_GIVEN), CVMBool.TRUE);
+	}
+
 	/** Where the chosen model sits in this adapter's state: one for the installation. */
 	static final String MODEL = "model";
 
@@ -478,7 +526,7 @@ public class TauAdapter extends AAdapter {
 		adapterState().write(SEND_AFTER_PAUSE, CVMLong.create(Math.max(0, seconds)));
 	}
 
-	/** A deleted person's part — their map settings, envoys and allowed changes — goes with them. */
+	/** A deleted person's part — their map settings, envoys, allowed changes and permissions — goes with them. */
 	@Override
 	public void deleteUserState(AString did, AdapterState state) {
 		state.delete(state.userPath(did, ""));
@@ -487,9 +535,8 @@ public class TauAdapter extends AAdapter {
 	/**
 	 * {@code x/brightside}: what this installation keeps for the person, read
 	 * only, through the standard accessors, so their agents can see how the
-	 * Peers map is arranged, Tau's record of their envoys and what they always
-	 * allow, without a Tau
-	 * operation.
+	 * Peers map is arranged, Tau's record of their envoys, and what they always
+	 * allow and let their agents do, without a Tau operation.
 	 */
 	@Override
 	public AForkableCursor<ACell> latticeView(AString owner, RequestContext ctx) {
@@ -506,7 +553,7 @@ public class TauAdapter extends AAdapter {
 	/** What this adapter stores, version by version (docs/APP_STATE.md, "Changing a stored shape"). */
 	@Override
 	public List<covia.venue.migration.MigrationStep> stateSteps() {
-		return List.of(new ClaudeCodeAutoStep());
+		return List.of(new ClaudeCodeAutoStep(), new PrivilegesStep());
 	}
 
 	@Override
@@ -519,7 +566,8 @@ public class TauAdapter extends AAdapter {
 	protected void installAssets() {
 		for (String op : List.of("info", "context", "delete-skill", "report-skill-feedback",
 			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "window", "make-envoy", "list-envoys",
-			"manage-envoy", "confirm-change", "trusted-sites")) installAppOperation(op);
+			"manage-envoy", "confirm-change", "trusted-sites", "create-token", "update-token", "revoke-token",
+			"permissions", "set-permission", "answer-approval")) installAppOperation(op);
 		for (God god : Gods.ALL) {
 			installAppOperation(god.ask());
 			installAppOperation(god.run());
@@ -540,6 +588,10 @@ public class TauAdapter extends AAdapter {
 		}
 	}
 
+	/** The operations that check a {@link Privilege} and ask the owner themselves, wherever they are called from. */
+	static final Set<String> PRIVILEGED = Set.of(TokenOperations.OP_CREATE, TokenOperations.OP_UPDATE,
+		TokenOperations.OP_REVOKE, Privileges.OP_SET, Approvals.OP_ANSWER, Envoys.OP_MAKE, Envoys.OP_MANAGE);
+
 	/** The equivalent address used by the gods' fixed allowlists; never broadens their scope. */
 	static String policyOperation(String operation) {
 		String prefix = "v/ops/brightside/";
@@ -558,6 +610,25 @@ public class TauAdapter extends AAdapter {
 			}
 		}
 		return g;
+	}
+
+	/** Whose answers to the owner's approval requests count, made on first use. */
+	private volatile Approvals approvals;
+
+	Approvals approvals() {
+		Approvals a = approvals;
+		if (a == null) {
+			synchronized (this) {
+				if (approvals == null) approvals = new Approvals(engine, this);
+				a = approvals;
+			}
+		}
+		return a;
+	}
+
+	/** The check every privileged operation makes. */
+	Privileges privileges() {
+		return new Privileges(engine, this);
 	}
 
 	/**
@@ -644,6 +715,23 @@ public class TauAdapter extends AAdapter {
 		}
 		if ("manage-envoy".equals(op)) {
 			return new Envoys(engine, this).manage(ctx, input);
+		}
+		switch (op) {
+			case "create-token", "update-token", "revoke-token" -> {
+				return CompletableFuture.supplyAsync(() -> new TokenOperations(engine, this).invoke(op, ctx, input), VIRTUAL_EXECUTOR);
+			}
+			case "permissions" -> {
+				return CompletableFuture.supplyAsync(() -> privileges().list(ctx), VIRTUAL_EXECUTOR);
+			}
+			case "answer-approval" -> {
+				return CompletableFuture.supplyAsync(() -> approvals().answer(ctx, input), VIRTUAL_EXECUTOR);
+			}
+			case "set-permission" -> {
+				return CompletableFuture.supplyAsync(() -> privileges().set(ctx, input), VIRTUAL_EXECUTOR);
+			}
+			default -> {
+				// a god's bridge, below
+			}
 		}
 		God god = Gods.byBridge(op);
 		if (god != null) {
@@ -1257,13 +1345,17 @@ public class TauAdapter extends AAdapter {
 			// above bounds its use; the grant authorises entry, not a narrower scope.
 			// Keep the god's identity and route through Covia's recorded sudo handover.
 			ACell proof = venueGrant(ctx.getAuthorityDID(), Vectors.of(cap(user, Abilities.ADMIN_SUDO)));
-			RequestContext operator = ctx.withProofs(Vectors.of(proof));
+			String policy = policyOperation(operation);
+			// A privileged operation asks for itself, by the user's setting for it (Privileges), and has to know
+			// who had a hand in the call.
+			boolean asksItself = PRIVILEGED.contains(policy);
+			RequestContext proven = ctx.withProofs(Vectors.of(proof));
+			RequestContext operator = asksItself ? Hands.carried(engine, proven) : proven;
 			AMap<AString, ACell> sudo = Maps.of(K_DID_FIELD, user, K_OPERATION, operation, K_INPUT, operationInput);
 			// Odin answers to the user he acts for: a delete, an overwrite or an agent's permissions
 			// changed through his sudo waits for that user's yes, as their own gated assistants' do.
 			// Any other god may change an agent, or take permissions from it, but giving it more waits too.
-			String policy = policyOperation(operation);
-			if (god == Odin.GOD ? changesState(operation) : widens(user, given, operationInput)) {
+			if (!asksItself && (god == Odin.GOD ? changesState(operation) : widens(user, given, operationInput))) {
 				// An agent with no list of permissions holds the user's whole authority, past every gate:
 				// only the user makes one, never a god for them.
 				if (given.sets() && RT.ensureVector(given.caps()) == null) {

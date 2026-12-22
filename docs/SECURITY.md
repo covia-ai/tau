@@ -311,10 +311,9 @@ hand the assistant work says beside it that the assistant can run commands.
   default); Settings shows it again behind the passphrase, as a secret's
   value. A named token expires after the lifetime chosen when it is made:
   30 days unless the owner picks 1, 7, or 90 days, or until revoked.
-  An envoy's token for a remote agent is instead the assistant's, made as it
-  through Covia's token operation with the key left out of the result, so
-  it acts within the assistant's authority and narrows with it
-  ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)).
+  An agent the owner lets do so makes one through Tau, an envoy's among them,
+  with the same key handling: the key is left out of the result
+  ([PERMISSIONS.md](PERMISSIONS.md#access-tokens)).
 
 Instance takeover uses a five-minute operator token and invokes only
 `v/ops/tau/info` and the authenticated shutdown operation.
@@ -383,7 +382,8 @@ deletes, replacing a stored key, and giving another agent permissions raise an
 approval in the Inbox and wait for it, scheduled runs included
 ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)). It may list the
 owner's access tokens, but not create, change or revoke one, or read its key:
-the owner does those in *Settings → Access*, or gives an agent the right.
+it asks Odin to make one and Thor to revoke one, as the owner allows in
+*Settings → Access* ([PERMISSIONS.md](PERMISSIONS.md)).
 An older install's main assistant loses that right at the next launch; another
 agent made from the same set keeps it, each use asking first, until the owner
 changes its permissions on its page. The assistant may use its
