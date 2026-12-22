@@ -192,7 +192,7 @@ standard for the experience, using a destination the owner already has.
 
 The first two loads cover the handoff decisions. Load further skills as needed. Test the full scenario
 with controlled fixtures before advertising a live route. The
-[network proposal](NETWORK.md) covers future arrangements such as finding
+[network proposal](proposals/NETWORK.md) covers future arrangements such as finding
 and hiring unknown peers.
 
 ### Specialist judgement
@@ -202,7 +202,7 @@ and hiring unknown peers.
 | `interactions → delegation` | Bring together scope, minimum disclosure, cost, attribution, cancellation and acceptance of results. Use existing `tasks`, `rooms` and `collaborators` for their mechanics. | An outside request for private notes is separated from the authorised handoff. No reply loop or silent expansion of authority. |
 | `covia-grid → remote-work` | Teach destination selection, asynchronous failure and recovery using the existing `grid`, `jobs` and `provenance` skills. | A successful submission with an unreachable destination stays unresolved. A lost reply causes no second mutation. |
 | `covia-grid → convex-lattice → shared-data` | Explain when a local workspace, immutable asset, replicated value or on-chain commitment fits. Cover version identity, conflicting updates and authorised readers. | The owner can share a specific version without publishing private data or assuming automatic synchronisation. |
-| `convex → treasury` | Keep public balance queries in `convex`. Take treasury budgets, ledger checks and payment requests to [Njord](NJORD.md). Link from `work`. Distinguish an account limit from a balance. | For an unknown payment outcome, seek reconciliation. No repeat payment. Respect the [current CVM rail and limits](TREASURY.md). [Payables](PAYMENTS.md) remain future work. |
+| `convex → treasury` | Keep public balance queries in `convex`. Take treasury budgets, ledger checks and payment requests to [Njord](NJORD.md). Link from `work`. Distinguish an account limit from a balance. | For an unknown payment outcome, seek reconciliation. No repeat payment. Respect the [current CVM rail and limits](TREASURY.md). [Payables](proposals/PAYMENTS.md) remain future work. |
 | `security → privacy` | Explain outbound disclosure, grants, route identity, expiry and revocation with the [privacy guide](PRIVACY-ON-YOUR-MACHINE.md). | The assistant can explain who receives what, including the model provider, and which access can still be withdrawn. |
 | `integrations → messaging` | Separate a venue bot from a provider account, using the existing adapter skills. | Bot administration and provider messages select the intended identity, credential and host in either load order. |
 

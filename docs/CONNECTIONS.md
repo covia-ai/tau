@@ -6,7 +6,7 @@ its **MCP servers** tab the remote MCP servers the owner adds
 ([MCP servers](#mcp-servers)), and its **Web reading** tab the trusted sites,
 the search key in use and the sites each chat was allowed
 ([Web reading](#web-reading)). The Discord, Moltbook and Claude Code tabs beside
-them are described in [CONFIGURATION.md](CONFIGURATION.md#connections). Search
+them are described in [INTEGRATIONS.md](INTEGRATIONS.md). Search
 and the command palette also find the page as *Integrations*.
 
 ## How connecting works
@@ -332,7 +332,7 @@ again to change the choice.
 | Google Calendar | signs in |  | Through Google's MCP server with your own Google client ([Signing in](#google-workspace)). |
 | Calendly | `CALENDLY_TOKEN` | `api.calendly.com` | A personal access token, from Integrations, then API and webhooks. |
 | Slack | `SLACK_USER_TOKEN`, `SLACK_BOT_TOKEN` | `slack.com` | A bot token (xoxb-) from an app you install, with channels:read, channels:history and users:read. Add chat:write only if your agent should post. A user token (xoxp-) sees what you see. |
-| Discord | `DISCORD_BOT_TOKEN` | `discord.com` | Set up on the Discord tab ([CONFIGURATION.md](CONFIGURATION.md#discord)). |
+| Discord | `DISCORD_BOT_TOKEN` | `discord.com` | Set up on the Discord tab ([INTEGRATIONS.md](INTEGRATIONS.md#discord)). |
 | Telegram | `TELEGRAM_BOT_TOKEN` | `api.telegram.org` | The bot token BotFather gives you for /newbot. The bot sees only chats it is added to. |
 | Twilio | `TWILIO_AUTH` | `api.twilio.com` | Your Account SID with an auth token. Twilio tokens carry the whole account's access, so keep this one to accounts your agent should use. |
 | SendGrid | `SENDGRID_KEY` | `api.sendgrid.com` | A restricted key with read-only access. Add Mail Send only if your agent should send email. |

@@ -102,9 +102,9 @@ public final class AppConfig {
 			// anonymous access disabled, users auto-created, MCP endpoint enabled,
 			// plus confined files and code (writable) and logs (read-only) roots.
 			// Claude Code projects go under "adapters": {"claudecode": {"projects":
-			// {...}}} here; Tau's own source is one by default (docs/CONFIGURATION.md).
+			// {...}}} here; Tau's own source is one by default (docs/INTEGRATIONS.md).
 			// Voice typing transcribes on this computer; "adapters": {"speech": {...}}
-			// can choose another engine or model (docs/CONFIGURATION.md).
+			// can choose another engine or model (docs/VOICE.md).
 			"venue": {
 				"name": "Tau",
 				"port": 8085

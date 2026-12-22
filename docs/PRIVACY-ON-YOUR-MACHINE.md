@@ -56,7 +56,7 @@ Tau itself, outside any agent:
   provider while you stay signed in, and revokes it there when you sign out
   ([CONNECTIONS.md](CONNECTIONS.md#signing-in));
 - downloads the speech model and its engine libraries once you agree, sending
-  nothing of yours ([CONFIGURATION.md](CONFIGURATION.md#voice-typing)).
+  nothing of yours ([VOICE.md](VOICE.md#voice-typing)).
 
 Its other connections are to its own venue on this computer.
 

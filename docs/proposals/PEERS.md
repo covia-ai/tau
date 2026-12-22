@@ -74,7 +74,7 @@ when the source says something changed:
    while any source is synthetic: the *Preview · sample homes* chip shows
    while they are on, and *Show examples* in the Peers header hides them,
    remembered on this computer
-   ([CONFIGURATION.md](CONFIGURATION.md#the-file)).
+   ([CONFIGURATION.md](../CONFIGURATION.md#the-file)).
 2. **Your venue**, live now: the embedded venue, its operator, you and their
    agents, read in-process.
 3. **Local services.** Tau already talks to real services: the model
