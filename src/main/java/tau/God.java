@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import tau.chat.AgentSetup;
 import tau.model.Providers;
 import convex.core.data.ACell;
 import convex.core.data.AMap;
@@ -179,7 +180,7 @@ public record God(String id, String ask, String run, String overseer, String kee
 			run(operator, "v/ops/user/create", Maps.of(Fields.DID, kept));
 			log.info("Registered {}'s own user {}", id, kept);
 		}
-		AMap<AString, ACell> config = config(llmOperation);
+		AMap<AString, ACell> config = config(engine, llmOperation);
 		ACell record = EmbeddedVenue.agentRecord(engine, venueDID, id);
 		if (record == null) {
 			try {
@@ -206,6 +207,12 @@ public record God(String id, String ask, String run, String overseer, String kee
 			run(operator, "v/ops/agent/resume", Maps.of(Fields.AGENT_ID, id));
 			log.info("Resumed {}, suspended by a failed turn", id);
 		}
+	}
+
+	/** The god's agent configuration on {@code engine}'s venue: with the wait for a silent model its owner chose, if any. */
+	AMap<AString, ACell> config(Engine engine, String llmOperation) {
+		TauAdapter tau = engine.findAdapter(TauAdapter.class);
+		return AgentSetup.waiting(config(llmOperation), (tau != null) ? tau.modelSilenceSeconds() : null);
 	}
 
 	/** The god's agent configuration. Package-visible for tests. */

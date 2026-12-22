@@ -402,7 +402,7 @@ The reply appears in the chat as the model writes it. While a model sends
 nothing at all for thirty seconds or more, the bubble says for how long and
 offers the stop control. A model that stays silent for five minutes fails the
 reply; *Settings → General → Give up on a silent model* changes that, for every
-agent you have and those you make in Tau afterwards. It sets each agent's
+agent you have, the gods, and the agents you make in Tau afterwards. It sets each agent's
 `llmTimeoutMs`, and anything the model sends, thinking included, starts the
 count again. Nothing is sent again by itself: after a failure, sending another
 message is your choice. A reply that breaks off part way stays in the chat

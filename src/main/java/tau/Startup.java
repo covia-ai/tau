@@ -96,7 +96,7 @@ public final class Startup {
 			ACell record = EmbeddedVenue.agentRecord(engine, venueDID, god.id());
 			if (record == null) {
 				problems.add(god.id() + " couldn't be set up. Details are in the logs.");
-			} else if (!God.configured(record, god.config(model))) {
+			} else if (!God.configured(record, god.config(engine, model))) {
 				problems.add(god.id() + "'s settings couldn't be brought up to date, so it may hold more or less"
 					+ " than it should. Details are in the logs.");
 			} else if (Suspension.byFault(record)) {
