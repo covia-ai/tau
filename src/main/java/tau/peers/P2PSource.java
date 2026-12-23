@@ -1,0 +1,215 @@
+package tau.peers;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import convex.core.data.ACell;
+import convex.core.data.AString;
+import convex.core.data.AVector;
+import convex.core.data.Maps;
+import convex.core.data.Strings;
+import convex.core.data.prim.CVMBool;
+import convex.core.lang.RT;
+import covia.adapter.P2PAdapter;
+import covia.exception.InvalidInputException;
+import covia.venue.AgentAddress;
+import covia.venue.Engine;
+import tau.EmbeddedVenue;
+
+/** Read-only view of the embedded venue's P2P adapter. Listening here never joins or dials. */
+public final class P2PSource implements PeerSource {
+
+	private static final Logger log = LoggerFactory.getLogger(P2PSource.class);
+	private static final AString PEERS = Strings.create("v/ops/p2p/peers");
+	// MapLayout spreads roots pairwise. Bound the work on the event thread even on a large network.
+	static final int LIMIT = 64;
+
+	public enum State { LOADING, OFF, JOINED, UNAVAILABLE }
+
+	/** Total counts peers. Advertised agents are children, with a separate display limit. */
+	public record Snapshot(State state, int total, List<Node> nodes, boolean complete) {
+		private Snapshot(State state) {
+			this(state, 0, List.of(), state == State.OFF);
+		}
+	}
+
+	private final Supplier<EmbeddedVenue> venue;
+	private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
+	private volatile Snapshot snapshot = new Snapshot(State.LOADING);
+	private volatile Watch watch;
+
+	public P2PSource(Supplier<EmbeddedVenue> venue) {
+		this.venue = venue;
+	}
+
+	public Snapshot snapshot() {
+		return snapshot;
+	}
+
+	@Override
+	public PeerGraph graph() {
+		return new PeerGraph(snapshot.nodes());
+	}
+
+	@Override
+	public synchronized void refresh() {
+		if (watch != null) watch.wake();
+	}
+
+	@Override
+	public synchronized AutoCloseable onChange(Runnable changed) {
+		listeners.add(changed);
+		if (watch == null) {
+			watch = new Watch();
+			watch.thread.start();
+		}
+		return () -> remove(changed);
+	}
+
+	private synchronized void remove(Runnable changed) {
+		if (listeners.remove(changed) && listeners.isEmpty()) {
+			watch.thread.interrupt();
+			watch = null;
+			snapshot = new Snapshot(State.LOADING);
+		}
+	}
+
+	/** One serial reader while visible. A burst during a read owes just one more read. */
+	private final class Watch implements Runnable {
+		final Thread thread = Thread.ofVirtual().name("tau-p2p-peers").unstarted(this);
+		final ArrayBlockingQueue<Boolean> pending = new ArrayBlockingQueue<>(1);
+
+		void wake() {
+			pending.offer(true);
+		}
+
+		@Override
+		public void run() {
+			while (watch == this && !thread.isInterrupted()) {
+				try {
+					follow(venue.get());
+				} catch (InterruptedException stopped) {
+					return;
+				} catch (Exception failure) {
+					if (snapshot.state() != State.UNAVAILABLE) log.warn("Could not read P2P peers", failure);
+					publish(new Snapshot(State.UNAVAILABLE));
+					try {
+						pending.poll(5, TimeUnit.SECONDS);
+					} catch (InterruptedException stopped) {
+						return;
+					}
+				}
+			}
+		}
+
+		private void follow(EmbeddedVenue current) throws Exception {
+			Engine engine = current == null ? null : current.engine();
+			long version = engine == null ? 0 : engine.adapterRegistryVersion();
+			BooleanSupplier active = () -> watch == this && venue.get() == current
+				&& (engine == null || engine.adapterRegistryVersion() == version);
+			P2PAdapter adapter = engine == null ? null : engine.findAdapter(P2PAdapter.class);
+			try (var subscription = adapter == null ? null : adapter.subscribe(event -> wake())) {
+				while (active.getAsBoolean()) {
+					Snapshot next = adapter == null ? new Snapshot(State.UNAVAILABLE) : read(engine);
+					if (!active.getAsBoolean()) return;
+					publish(next);
+					// Check for reconfiguration even when no peer event arrives.
+					while (pending.poll(1, TimeUnit.SECONDS) == null) {
+						if (!active.getAsBoolean()) return;
+					}
+				}
+			}
+		}
+
+		private void publish(Snapshot next) {
+			synchronized (P2PSource.this) {
+				if (watch != this || snapshot.equals(next)) return;
+				snapshot = next;
+			}
+			for (Runnable changed : listeners) changed.run();
+		}
+	}
+
+	private static Snapshot read(Engine engine) throws Exception {
+		ACell result = engine.jobs().invokeInternal(PEERS, Maps.empty(), engine.venueContext()).get(10, TimeUnit.SECONDS);
+		return decode(result);
+	}
+
+	/** The adapter provides canonical key DIDs. A declared alias never establishes ownership. */
+	static Snapshot decode(ACell result) {
+		if (!CVMBool.TRUE.equals(RT.getIn(result, "joined"))) return new Snapshot(State.OFF);
+		ACell self = RT.getIn(result, "self", "did");
+		List<Node> nodes = new ArrayList<>();
+		var offers = new HashMap<String, AVector<ACell>>();
+		for (ACell peer : RT.ensureVector(RT.getIn(result, "peers"))) {
+			AString did = RT.ensureString(RT.getIn(peer, "did"));
+			if (did == null || did.equals(self) || !did.toString().startsWith("did:key:")) continue;
+			boolean connected = CVMBool.TRUE.equals(RT.getIn(peer, "connected"));
+			String route = switch (String.valueOf(RT.getIn(peer, "reach"))) {
+				case "outbound" -> "Outgoing";
+				case "inbound" -> "Incoming";
+				case "relay" -> "Relay advertised";
+				default -> "No direct connection";
+			};
+			List<Node.Fact> facts = new ArrayList<>();
+			facts.add(Node.Fact.of("Route", route));
+			if (CVMBool.TRUE.equals(RT.getIn(peer, "relay"))) facts.add(Node.Fact.of("Forwarding", "Offered"));
+			facts.add(Node.Fact.of("Node ID", did.toString()));
+			nodes.add(new Node(did.toString(), name(RT.ensureString(RT.getIn(peer, "name"))), Node.PEER,
+				Node.UNKNOWN, connected ? Node.CONNECTED : Node.NOT_CONNECTED, null, facts));
+			AVector<ACell> agents = RT.ensureVector(RT.getIn(peer, "agents"));
+			if (agents != null) offers.put(did.toString(), agents);
+		}
+		nodes.sort(Comparator.comparing((Node n) -> !Node.CONNECTED.equals(n.status())).thenComparing(Node::key));
+		List<Node> peers = nodes.stream().limit(LIMIT).toList();
+		List<Node> visible = new ArrayList<>(peers);
+		for (Node peer : peers) {
+			var agents = offers.get(peer.key());
+			if (agents == null) continue;
+			for (ACell ref : agents) {
+				if (visible.size() == peers.size() + LIMIT)
+					return new Snapshot(State.JOINED, nodes.size(), List.copyOf(visible), false);
+				Node agent = advertised(peer.key(), RT.ensureString(ref));
+				if (agent != null) visible.add(agent);
+			}
+		}
+		return new Snapshot(State.JOINED, nodes.size(), List.copyOf(visible), nodes.size() == peers.size());
+	}
+
+	/** A peer can advertise an address. It cannot replace another peer's entry or a local agent. */
+	private static Node advertised(String peer, AString ref) {
+		if (ref == null) return null;
+		try {
+			AgentAddress agent = AgentAddress.parse(null, ref);
+			if (!agent.address().equals(ref)) return null;
+			String label = name(agent.agentId());
+			if (label == null) return null;
+			var id = Node.Reference.local("p2p-agent", peer, "agent address", ref.toString());
+			return new Node(id, label, Node.AGENT, null, Node.ADVERTISED, peer,
+				List.of(Node.Fact.of("Node ID", peer), Node.Fact.of("Agent address", ref.toString())));
+		} catch (InvalidInputException | IllegalArgumentException invalid) {
+			return null;
+		}
+	}
+
+	/** A remote display name can reach map labels and Swing tooltips. */
+	private static String name(AString raw) {
+		if (raw == null) return null;
+		StringBuilder label = new StringBuilder();
+		raw.toString().codePoints().limit(64)
+			.filter(c -> !Character.isISOControl(c) && Character.getType(c) != Character.FORMAT)
+			.forEach(label::appendCodePoint);
+		String name = label.toString().strip();
+		return name.isEmpty() || name.regionMatches(true, 0, "<html>", 0, 6) ? null : name;
+	}
+}

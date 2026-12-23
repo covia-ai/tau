@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Made-up peers for the Peers preview, until venues meet venues: other venues,
+ * Made-up peers for the Peers map: other venues,
  * the users on them and their agents, and a scatter of venues you don't know.
  * With {@code withHome}, a made-up home venue too, with its admin and you;
  * otherwise the home system is a live source's. DIDs use the W3C

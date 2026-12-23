@@ -251,6 +251,8 @@ class LiveTurnTest {
 		t.apply(event("tool:start", Maps.of("id", "c3", "name", "claude_code_run", "detail", Maps.empty())), null);
 		assertEquals(2, t.delegations());
 		assertTrue(LiveTurn.asksAnAgent("a2a_send"));
+		assertTrue(LiveTurn.asksAnAgent("p2p_send"));
+		assertFalse(LiveTurn.asksAnAgent("p2p_peers"));
 		assertFalse(LiveTurn.asksAnAgent("file_read"));
 		assertFalse(LiveTurn.asksAnAgent(null));
 	}

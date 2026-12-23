@@ -256,7 +256,7 @@ class EnvoysTest {
 		assertEquals(until, token(owner, "kept").expires(), "it waits for the owner");
 		answer(owner);
 		// Yes to that call is yes to no other: not to a longer one, nor for another envoy.
-		assertRefused(covia.exception.AuthException.class, () -> run(Envoys.OP_MANAGE, 
+		assertRefused(covia.exception.AuthException.class, () -> run(Envoys.OP_MANAGE,
 			Maps.of("envoy", "kept", "action", "extend", "days", 90L), scoped));
 		assertRefused(covia.exception.AuthException.class, () -> run(Envoys.OP_MANAGE, Maps.of("envoy", "other", "action", "revoke"), scoped));
 		assertEquals(until, token(owner, "kept").expires());

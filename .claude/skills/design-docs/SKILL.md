@@ -44,6 +44,7 @@ guide and points here.
 | `docs/ROOMS.md` | collaboration rooms: posts and reading, waiting, rights and public rooms, the owner as moderator, telling the owner, letting an outside agent in |
 | `docs/CHARACTER.md` | the τ character: its art named at run time and the glyph without it, beats and poses, sizes and motion, where it shows and never shows |
 | `docs/REMOTE_AGENTS.md` | remote agents and their envoys: making one as the assistant, Tau's record of it, what an envoy and its token reach, renewing and ending, reaching the venue over Tailscale, known limits |
+| `docs/P2P_TRIAL.md` | two-Home P2P trial, test results, local snapshots and the identity question |
 | `docs/APP_STATE.md` | Tau's own state in its adapters' venue state: state ownership, what stays in files, the rules for reading and writing it |
 | `docs/SELF_IMPROVEMENT.md` | the daily self-improvement loop: who does what, a run, what needs the owner, where things are; the procedure is the `improvement-loop` skill |
 | `docs/NOTIFICATIONS.md` | telling the owner: notices that only inform and requests that wait for an answer, how each ends, when and how loudly the owner is told, what belongs in Covia, what is still to come |

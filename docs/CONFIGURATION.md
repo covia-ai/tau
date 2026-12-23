@@ -281,8 +281,10 @@ The window's layout is remembered in `prefs.properties` too, all optional:
 (`comfortable` or `compact` rows in tables and lists, *Settings → Theme →
 Density*), `ui.window.bounds` and
 `ui.window.maximised` (the window's last size and place; without them it
-opens at about 1200 × 800), and `ui.peers.examples` (`off` hides the example
-homes on the Peers map, *Show examples*). On Linux and macOS,
+opens at about 1200 × 800), `ui.peers.examples` (`off` hides the example
+homes on the Peers map, *Show examples*) and `ui.peers.services` (`on` shows
+the owner's [configured services](proposals/PEERS.md#configured-services),
+*Show services*, off by default). On Linux and macOS,
 `ui.developerMenu` (`shown`) adds the Developer menu under *Settings →
 Developer → Developer menu*. Its commands are always available through
 [Search](NAVIGATION.md#the-top-line), including on Windows.
@@ -373,6 +375,43 @@ different peer is refused unless the owner enables
 `venue.adapters.convex.anyPeer`. Relayed peers also pass Covia's outbound
 host policy (`venue.adapters.http.allowedHosts`). For one local or private
 network, configure its peer directly.
+
+### P2P discovery
+
+Covia's separate `venue.adapters.p2p.join` defaults to false. Turning it on
+starts a Convex P2P node with the venue's key. Peers can learn the key,
+venue name and declared DID. The node can dial addresses it learns from
+other peers, so the initial list is not a limit on who it contacts.
+
+- `venue.adapters.p2p.peers` lists starting points. Each needs the node's
+  `did:key` in `did` and its P2P `host:port` in `address`. A venue's web
+  address alone is insufficient.
+- Leave `venue.adapters.p2p.port` unset for outbound connections only.
+  Setting it, even to zero for a free port, opens a separate plain TCP
+  listener on **all interfaces**. The venue's HTTP bind address does not
+  restrict it. `url` advertises a transport address to other nodes.
+
+**Not in Covia yet.** Advertising agents, sending them requests and
+forwarding for other nodes exist only in the experimental Covia build of the
+[P2P trial](P2P_TRIAL.md). Covia's `develop` has no `agents` or `relay`
+setting and no `v/ops/p2p/send` operation. There the two settings have no
+effect: they are ignored, or refused when `strictConfig` is on. So
+setting them neither publishes an agent nor opts out of anything. In the
+experimental build:
+
+- A joined node also offers to forward signed point messages over its
+  existing routes. Setting `venue.adapters.p2p.relay` to false opts out. An
+  outbound Home can still send and receive through a willing hub.
+- With `venue.adapters.p2p.agents` unset, no agents are advertised. Listing
+  an agent's full `<ownerDID>/g/<agentId>` address publishes it in the node's
+  signed identity. Other peers can retain copies. Access needs separate
+  [permission at both Homes](proposals/NETWORK.md#from-discovery-to-an-agent-request).
+
+The [Peers map](proposals/PEERS.md#discovery-through-a-hub) shows the
+nodes your Home discovers, and any agents they advertise once Covia supports
+that. Open *Settings → Peers → Open the Peers map*
+and turn off *Show examples* and *Show services* to see just your Home and live peer data.
+Neither opening the map nor hiding examples changes network participation.
 
 ### `chat`
 

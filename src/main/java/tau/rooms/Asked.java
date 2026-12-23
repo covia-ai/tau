@@ -22,8 +22,8 @@ import java.util.regex.Pattern;
  * owner in person by user name, its agents by id, and its access tokens by
  * name, case ignored. A name that is none of these is unknown, and one that
  * is more than one is ambiguous; neither can ever be answered, so both are
- * flagged rather than counted as waiting. A visitor is never named, so no
- * name can match one.</p>
+ * told to whoever wrote them, in the post's own answer, and never counted as
+ * waiting. A visitor is never named, so no name can match one.</p>
  */
 public final class Asked {
 
@@ -36,6 +36,12 @@ public final class Asked {
 
 		Kind(String word) {
 			this.word = word;
+		}
+
+		/** The kind written {@code word}; null when it is none. */
+		public static Kind of(String word) {
+			for (Kind k : values()) if (k.word.equals(word)) return k;
+			return null;
 		}
 
 		/** Whether a post can ever answer to this name. */
@@ -129,13 +135,16 @@ public final class Asked {
 	/**
 	 * Every name asked in {@code posts} (oldest first) that has not posted
 	 * since it was first asked, with the post that asked it, oldest ask
-	 * first; unknown and ambiguous names are included, flagged by their kind.
+	 * first. A name no post can answer to is left out: {@link #in} tells
+	 * whoever wrote it, once.
 	 */
 	public static List<Ask> waiting(List<Rooms.Post> posts, Names names) {
 		Map<String, Ask> open = new LinkedHashMap<>();
 		for (Rooms.Post p : posts) {
 			open.values().removeIf(a -> names.madeBy(p, a));
-			for (Ask a : in(p, names)) open.putIfAbsent(a.name().toLowerCase(Locale.ROOT), a);
+			for (Ask a : in(p, names)) {
+				if (a.kind().answerable()) open.putIfAbsent(a.name().toLowerCase(Locale.ROOT), a);
+			}
 		}
 		return List.copyOf(open.values());
 	}

@@ -117,6 +117,8 @@ public final class Tau {
 	private final AtomicBoolean chatStarted = new AtomicBoolean();
 	/** Whether this launch has brought the gods up to date on a first message yet. */
 	private final AtomicBoolean godsEnsured = new AtomicBoolean();
+	/** Tells the owner once when the venue says an agent's model may not use tools. */
+	private final tau.chat.ToolWarnings toolWarnings = new tau.chat.ToolWarnings();
 	/** One god ensure at a time, so two cannot both try to create the same god. */
 	private final Object godsLock = new Object();
 	/** A restart of the venue inside this process is under way ({@link #prepareRestart}). */
@@ -1294,6 +1296,20 @@ public final class Tau {
 	}
 
 	/**
+	 * Says in {@code session}'s chat, while it is the one open, that the
+	 * model of its agent may not be able to use tools: once for each time the
+	 * venue's warning of it changes.
+	 */
+	private void tellToolWarning(String did, ChatSession session) {
+		SwingUtilities.invokeLater(() -> {
+			AppConfig.Chat told = session.config();
+			if (chat != session || !toolWarnings.untold(did + "/g/" + told.agentId())) return;
+			boolean standard = !actingAsOperator && told.agentId().equals(config.chat().agentId());
+			window.showSystemMessage(tau.chat.ToolWarnings.sentence(Providers.shortLabel(told.llmOperation()), standard));
+		});
+	}
+
+	/**
 	 * Whether a model chosen in Settings re-configures the open chat: only when
 	 * it is the owner's standard assistant ({@code standardId}). Another agent
 	 * keeps its own model, and the operator has no standard assistant.
@@ -1536,6 +1552,23 @@ public final class Tau {
 		String userDID = id.userDID(venueDID);
 		return tau.peers.HomePeers.of(venueDID, v.name(), id.operatorName(), v.agentsForMap(venueDID, null),
 			userDID, id.name(), v.agentsForMap(userDID, config.chat().agentId()), config.chat().agentId());
+	}
+
+	/** Local map layer, drawn only for the named owner. Neither list tests the services. */
+	public List<tau.peers.Node> servicePeers() {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null || locked || actingAsOperator) return List.of();
+		try {
+			String owner = id.userDID(v.did());
+			var servers = v.mcpServers();
+			return tau.peers.ServicePeers.of(owner,
+				servers == null ? List.of() : servers.servers(Strings.create(owner)), trustedSites());
+		} catch (RuntimeException failure) {
+			// Never keep a previous owner's services on the map.
+			log.warn("Could not read services for the Peers map", failure);
+			return List.of();
+		}
 	}
 
 	/** The acting principal's client for the schedule: the bound chat principal, else the owner. */
@@ -3028,6 +3061,11 @@ public final class Tau {
 				log.warn("{} not ready", god.id(), e);
 			}
 		}
+		// Said whenever this chat sets the agent up: on its first message, and on a change of model
+		session.onSetupWarnings(said -> {
+			toolWarnings.note(did + "/g/" + chatConfig.agentId(), said);
+			tellToolWarning(did, session);
+		});
 		session.whenReady(() -> {
 			if (godsEnsured.compareAndSet(false, true)) ensureGods(v);
 			// The owner's assistant: no blanket key use, and each connection bound to its address.
@@ -3101,6 +3139,8 @@ public final class Tau {
 				window.setJobs(v.jobs(did), did);
 			}
 			if (tray != null) tray.setTooltip(APP_NAME + " — " + id.name() + (actingAsOperator ? " (" + id.operatorName() + ")" : ""));
+			// A new agent was set up by the session that made it, before this chat opened
+			tellToolWarning(did, session);
 		});
 	}
 
@@ -3206,6 +3246,8 @@ public final class Tau {
 				.withCaps(caps).waitingForModel(chosenModelSilence()).asPrivate(privateAgent);
 			try {
 				making.ensureAgent();
+				// Hold the model advisory for this agent's chat, which opens in another session.
+				toolWarnings.note(did + "/g/" + aid, making.setupWarnings());
 			} catch (Exception e) {
 				log.warn("Could not create agent {}: {}", aid, e.toString());
 				SwingUtilities.invokeLater(() -> window.showSystemMessage(
@@ -3215,7 +3257,7 @@ public final class Tau {
 			log.info("Created agent '{}' ({})", aid, name);
 			// The record holds the chosen configuration now: bind without re-applying it.
 			startChatBackground(v, id, chosen, Bind.AGENT_SWITCH, false);
-			java.util.List<String> warnings = making.createWarnings();
+			List<String> warnings = tau.chat.ToolWarnings.forDialog(making.createWarnings());
 			if (!warnings.isEmpty()) {
 				SwingUtilities.invokeLater(() -> tau.ui.components.Dialogs.warn(window, "New agent",
 					tau.ui.components.Dialogs.message(name + " is ready, but check its setup",

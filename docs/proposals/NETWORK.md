@@ -57,6 +57,38 @@ Revocation can prevent future access only if peers enforce it and keys or
 grants support it. It cannot erase data already disclosed to another party.
 Offline revocation and key rotation remain protocol work.
 
+## Node directories
+
+[The three-venue test](PEERS.md#discovery-through-a-hub) shows how a
+public Covia venue could introduce two Homes. Convex already exchanges
+signed node records. Its local record of successful connections, failures
+and blocked addresses serves the connection manager. Neither answers the
+question “Which nodes does this person think are worth visiting?”
+
+For a first directory experiment in Tau, keep three things distinct:
+
+- **Discovered.** A node the network has reported. It may be unreachable
+  and may disappear from the bounded set of known nodes.
+- **Saved.** A node the owner wants to find again after a restart. Keep the
+  key, the owner's label and any private notes locally. Saving a link
+  should work while offline.
+- **Recommended.** A link a publisher has chosen to share. Show who
+  suggested it. Two hubs can recommend the same node independently.
+  Receiving a recommendation alone should neither dial it nor grant access.
+
+One option to test is a small signed list per publisher, separate from
+the registry that feeds automatic connections. A Home could follow several
+lists and still maintain its own. A hub could carry another node's list
+with its original signature. Whether owners publish selected entries or a
+whole opt-in list, and who may fetch it, are open decisions.
+
+Use the same test network to check that a private note never leaves Home,
+that an older copy cannot revive a withdrawn recommendation, and that
+unfollowing one publisher preserves both a second publisher's link and
+the owner's saved copy. Try Convex's existing application regions and
+selective replication before extending the protocol. Covia's current P2P
+adapter has no operation to publish or follow such lists.
+
 ## Reachability
 
 Peers need authenticated sender identity, current endpoints and a policy for
@@ -67,6 +99,51 @@ A signed contact card could include a user DID, optional CNS name, endpoints,
 signing key identifier and rotation or revocation references. Volatile endpoint
 and public profile data should remain separate from the local identity record
 ([IDENTITY.md](../IDENTITY.md)). A public directory listing is opt-in.
+
+## From discovery to an agent request
+
+The [hub test](PEERS.md#discovery-through-a-hub) covers discovery.
+`PeerAgentsIT` takes the next step on a local Covia snapshot with
+`v/ops/p2p/send`. Two separate JVMs run headless Tau Homes, each with
+only a Covia hub's key and P2P address. Neither Home listens for P2P.
+The hub advertises loopback on a temporary [listener](../CONFIGURATION.md#p2p-discovery)
+and has no public seeds.
+
+1. Each Home advertises one user's Desk agent and keeps its venue-owned
+   Courier unlisted. Both users have the same name.
+   The other Home learns the node key and Desk address from the same
+   source the map uses. The controller checks both observations against
+   the originating Homes before allowing either to admit a caller.
+2. Each Home registers the other node's key DID as a user. A request
+   to an advertised Desk is refused and creates no task until the Home
+   names the caller in Desk's admission list. Courier can invoke the
+   operation and has `p2p/send` on the local venue's `p2p` resource. This
+   allows it to speak as the node to **any** advertised agent.
+   **The destination authenticates that node.** The
+   name of the user or agent behind it is outside this proof.
+3. A scripted model makes each Courier call `p2p_send`. Convex carries
+   the encrypted request and reply through the hub. Covia runs the same
+   agent task as for a per-agent A2A message. A deterministic test agent
+   returns the input. Each side checks the message ID, result and Record
+   entry. The controller cross-checks the task IDs against the receiving
+   Homes' job records. The hub runs no job.
+4. Withdrawing an offer removes the agent from the other map while
+   leaving the node. Taking the hub off P2P breaks delivery even while
+   the HTTP servers are running. Neither Home retries a failed operation.
+
+Run `mvn verify "-Dit.test=PeerDiscoveryIT,PeerAgentsIT"` after installing
+the [matching Covia modules](../../README.md#building-against-a-local-covia-checkout).
+The agent test skips discovery-only snapshots. Add `"-Dtau.tests.p2pLarge=true"`
+to require agent support and exercise an 8,192-byte round trip. That run
+requires the Convex P2P fix for encrypted messages spanning multiple blob
+chunks on all three nodes. Stock Convex 0.8.20 handles the short test.
+
+The node signs its offer. A name, address or alias alone cannot establish
+who controls it. Independently verify the key before granting access.
+A lost reply can leave the outcome unknown, so never automatically repeat
+the work. Durable duplicate detection, expiry of stale records and
+independent proof of the sending agent remain open. The existing
+[remote agent](../REMOTE_AGENTS.md) flow uses separately configured access.
 
 ## Work, skills and payment
 
@@ -93,8 +170,9 @@ Contacts should show identity and permissions; shared spaces should show their
 participants; spending should show allowances and outcomes. Discovery should
 show offers and evidence without implying a global trust score.
 
-The [Peers view](PEERS.md) currently combines the live home venue with sample
-remote nodes. It is a preview, not evidence of active remote connections.
+The [Peers view](PEERS.md) combines Home, optional examples and configured
+services with live discovery when P2P is enabled. A connected node alone
+does not establish that an agent there can be contacted.
 
 ## Open questions
 

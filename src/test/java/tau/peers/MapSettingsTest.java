@@ -156,18 +156,18 @@ class MapSettingsTest {
 		PeerGraph g = new SamplePeerSource(true).graph();
 		Set<String> dids = new HashSet<>();
 		for (Node n : g.nodes()) {
-			assertTrue(dids.add(n.did()), "unique DIDs");
-			assertTrue(n.did().startsWith("did:example:"), "samples use the example DID method: " + n.did());
-			if (n.belongsTo() != null) assertNotNull(g.owner(n), n.did() + " belongs to a node in the graph");
-			if (n.is(Node.PERSON)) assertTrue(g.owner(n).is(Node.VENUE), "users belong to a venue: " + n.did());
-			if (n.is(Node.AGENT)) assertTrue(g.owner(n).is(Node.PERSON), "agents belong to a user: " + n.did());
+			assertTrue(dids.add(n.key()), "unique DIDs");
+			assertTrue(n.key().startsWith("did:example:"), "samples use the example DID method: " + n.key());
+			if (n.belongsTo() != null) assertNotNull(g.owner(n), n.key() + " belongs to a node in the graph");
+			if (n.is(Node.PERSON)) assertTrue(g.owner(n).is(Node.VENUE), "users belong to a venue: " + n.key());
+			if (n.is(Node.AGENT)) assertTrue(g.owner(n).is(Node.PERSON), "agents belong to a user: " + n.key());
 		}
 		// Your venue has two users: its admin and you.
 		Node home = g.home();
 		assertNotNull(home);
-		List<Node> users = g.partsOf(home.did());
+		List<Node> users = g.partsOf(home.key());
 		assertEquals(List.of(Node.OPERATOR, Node.SELF), users.stream().map(Node::relation).toList());
-		assertEquals(home.did() + "#operator", users.getFirst().did(), "the admin is the venue itself, keyed under its DID");
+		assertEquals(home.key() + "#operator", users.getFirst().key(), "the admin is the venue itself, keyed under its DID");
 		assertEquals(3, g.partsOf("did:example:transcribe-venue#operator").size());
 		assertNull(new SamplePeerSource().graph().home(), "without a home, the samples stand beside a live one");
 		assertTrue(new SamplePeerSource().sample());

@@ -41,7 +41,7 @@ public final class HomePeers {
 		n.add(new Node(venueDID, venueName, Node.VENUE, Node.SELF, Node.CONNECTED, null,
 			List.of(Fact.of("About", "This venue, running inside " + APP_NAME))));
 		String admin = venueDID + OPERATOR_FRAGMENT;
-		n.add(new Node(admin, operatorName, Node.PERSON, Node.OPERATOR, Node.CONNECTED, venueDID,
+		n.add(new Node(new Node.Reference(admin, "DID", venueDID), operatorName, Node.PERSON, Node.OPERATOR, Node.CONNECTED, venueDID,
 			List.of(Fact.of("Role", "Runs the venue"), Fact.of("DID", venueDID))));
 		agents(n, venueDID, admin, operatorAgents, null);
 		if (userDID != null) {
@@ -57,7 +57,7 @@ public final class HomePeers {
 			String relation = a.id().equals(main) ? Node.MAIN : null;
 			// On your own venue, so always reachable: connected. What it is doing is a fact, not a status.
 			n.add(new Node(ownerDID + "/g/" + a.id(), a.name(), Node.AGENT, relation, Node.CONNECTED, planet,
-				List.of(Fact.of("State", state(a.state())), Fact.of("Id", a.id()))));
+				List.of(Fact.of("State", state(a.state())), Fact.of("Short ID", a.id()))));
 		}
 	}
 

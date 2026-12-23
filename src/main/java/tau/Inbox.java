@@ -2,9 +2,11 @@ package tau;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import convex.core.data.ACell;
@@ -12,14 +14,17 @@ import convex.core.data.AMap;
 import convex.core.data.AString;
 import convex.core.data.AVector;
 import convex.core.data.MapEntry;
+import convex.core.data.Strings;
 import convex.core.data.Vectors;
 import convex.core.data.prim.CVMBool;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
 import covia.grid.Job;
+import covia.grid.Principals;
 import covia.grid.Venue;
 import covia.grid.hitl.Hitl;
+import covia.venue.AgentAddress;
 import covia.venue.User;
 import covia.venue.Users;
 
@@ -70,6 +75,30 @@ public final class Inbox {
 		public boolean open() {
 			return Hitl.OPEN.toString().equals(status);
 		}
+
+		/** The caller owns the asking agent. The inbox owner is the fallback when Covia omits the caller. */
+		public AgentAddress askingAgent() {
+			String caller = from == null ? owner : from;
+			if (caller == null || caller.isBlank()) return null;
+			AString did = Strings.create(caller);
+			// The verified caller can supply the id even when the agent field holds a display name.
+			AString verified = Principals.agentIdOf(did);
+			String id = verified == null ? agent : verified.toString();
+			if (id == null || id.isBlank() || id.contains("/") || id.contains(":")) return null;
+			return new AgentAddress(Principals.userOf(did), Strings.create(id));
+		}
+	}
+
+	/** Only the acting principal's own agents can be marked waiting in its roster. */
+	public static Set<String> waitingAgents(String principal, List<Request> requests) {
+		if (principal == null || requests == null) return Set.of();
+		Set<String> waiting = new HashSet<>();
+		for (Request request : requests) {
+			if (!request.open()) continue;
+			AgentAddress agent = request.askingAgent();
+			if (agent != null && principal.equals(agent.owner().toString())) waiting.add(agent.agentId().toString());
+		}
+		return Set.copyOf(waiting);
 	}
 
 	/**

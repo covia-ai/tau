@@ -72,6 +72,24 @@ class OrbitTest {
 	}
 
 	@Test
+	void pathsAndDidsReferToOneAgentPerOwner() {
+		var items = List.<SessionHistory.Item>of(turn(
+			tool("agent_request", "{\"agentId\":\"did:key:zMe:g:scout\"}"),
+			tool("agent_request", "{\"agentId\":\"scout\"}"),
+			tool("agent_request", "{\"agentId\":\"did:key:zThem:g:scout\"}"),
+			tool("agent_request", "{\"agentId\":\"did:key:zThem/g/scout\"}")));
+		var nodes = Orbit.fromSteps(items, null, ME, "tau");
+		assertEquals(2, nodes.size());
+		assertTrue(nodes.getFirst().agentOf(ME));
+		assertFalse(nodes.getLast().agentOf(ME));
+		assertEquals("did:key:zThem/g/scout", nodes.getLast().colourKey());
+		assertEquals(List.of(nodes.getLast()), Orbit.fromSteps(items, null, ME, "scout"));
+		assertNull(Orbit.agent(ME + "/g/scout/g/scout", ME, "tau"));
+		assertNull(Orbit.agent("scout", null, "tau"));
+		assertFalse(new Orbit.Node("scout", "Scout", "your agent", "token", ME + "/g/scout").agentOf(ME));
+	}
+
+	@Test
 	void callsThroughInvokeToolAndTheTurnInFlightCount() {
 		var items = List.<SessionHistory.Item>of(turn(tool("invoke_tool",
 			"{\"name\":\"agent_request\",\"input\":{\"agentId\":\"scout\"}}")));

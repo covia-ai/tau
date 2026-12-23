@@ -206,7 +206,7 @@ public final class LiveTurn {
 		if (tool == null) return false;
 		String t = tool.toLowerCase(java.util.Locale.ROOT).replace(':', '_').replace('/', '_');
 		return t.startsWith("agent_request") || t.startsWith("agent_message") || t.startsWith("agent_chat")
-			|| t.startsWith("a2a_") || t.contains("claude_code_run") || t.endsWith("_ask");
+			|| t.startsWith("a2a_") || t.equals("p2p_send") || t.contains("claude_code_run") || t.endsWith("_ask");
 	}
 
 	/** The one-line status for the bubble. */

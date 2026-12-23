@@ -49,6 +49,25 @@ class WithYouTest {
 	}
 
 	@Test
+	void onlyTheAskingAgentsOwnerSeesItsWaitingState() {
+		String venue = "did:web:home.example";
+		List<AgentRef> agents = List.of(new AgentRef("scout", "Scout"));
+		for (String caller : new String[] { null, venue, venue + ":g:scout" }) {
+			var request = new Inbox.Request("r", caller, "scout", "t", "d", List.of(),
+				covia.grid.hitl.Hitl.OPEN.toString(), 0, 0, null, venue);
+			assertTrue(WithYou.of(ME, null, agents, Map.of(), List.of(request)).isEmpty());
+			assertEquals(WithYou.State.WAITING,
+				WithYou.of(venue, null, agents, Map.of(), List.of(request)).shown().getFirst().state());
+		}
+		var remote = new Inbox.Request("r", "did:web:away.example:g:scout", "scout", "t", "d", List.of(),
+			covia.grid.hitl.Hitl.OPEN.toString(), 0, 0, null, ME);
+		assertTrue(Inbox.waitingAgents(ME, List.of(remote)).isEmpty());
+		var named = new Inbox.Request("r", ME + ":g:writer", "scout", "t", "d", List.of(),
+			covia.grid.hitl.Hitl.OPEN.toString(), 0, 0, null, ME);
+		assertEquals(java.util.Set.of("writer"), Inbox.waitingAgents(ME, List.of(named)));
+	}
+
+	@Test
 	void pastFiveRowsTheRestAreCounted() {
 		List<AgentRef> agents = new ArrayList<>(List.of(new AgentRef("tau", "Tau")));
 		java.util.Map<String, String> states = new java.util.HashMap<>();

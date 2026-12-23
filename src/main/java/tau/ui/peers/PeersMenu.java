@@ -7,10 +7,14 @@ import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 
+import convex.core.data.Strings;
+import covia.exception.InvalidInputException;
+import covia.venue.AgentAddress;
 import tau.peers.HomePeers;
 import tau.peers.MapLayout;
 import tau.peers.Node;
 import tau.peers.PeerGraph;
+import tau.ui.components.EntityLink;
 import tau.ui.components.Lucide;
 import tau.ui.components.Theme;
 
@@ -18,18 +22,19 @@ import tau.ui.components.Theme;
  * The Peers map's right-click menu, by what was clicked: chat with your own
  * users and their agents (switching who you act as when that is needed),
  * switch user, visit a body with others round it, follow a body with the
- * view, put a moved body back, copy a DID; and, on the sky, the views and
+ * view, put a moved body back, copy its identifier; and, on the sky, the views and
  * the map's own controls.
  */
 final class PeersMenu {
 
 	private final SolarMap map;
-	private final PeerGraph graph;
+	/** The embedded venue's snapshot alone. Other sources can supply bodies, never local actions. */
+	private final PeerGraph local;
 	private final PeersScreen.Actions actions;
 
-	PeersMenu(SolarMap map, PeerGraph graph, PeersScreen.Actions actions) {
+	PeersMenu(SolarMap map, PeerGraph local, PeersScreen.Actions actions) {
 		this.map = map;
-		this.graph = graph;
+		this.local = local;
 		this.actions = actions;
 	}
 
@@ -38,26 +43,26 @@ final class PeersMenu {
 		Node home = graph.home();
 		if (home == null) return null;
 		String relation = operator ? Node.OPERATOR : Node.SELF;
-		for (Node n : graph.partsOf(home.did())) if (relation.equals(n.relation())) return n.did();
+		for (Node n : graph.partsOf(home.key())) if (n.is(Node.PERSON) && relation.equals(n.relation())) return n.key();
 		return null;
 	}
 
 	/**
-	 * The menu for {@code did}, or for the sky when null. What it offers
+	 * The menu for {@code key}, or for the sky when null. What it offers
 	 * follows from the data, not from where the body sits: chat as one of your
 	 * own users or with one of their agents, visit anything with bodies round
 	 * it, and track, put back or copy anything.
 	 */
-	JPopupMenu build(String did) {
+	JPopupMenu build(String key) {
 		JPopupMenu m = new JPopupMenu();
-		MapLayout.Body b = (did == null) ? null : map.body(did);
+		MapLayout.Body b = (key == null) ? null : map.body(key);
 		if (b == null) {
 			sky(m);
 			return m;
 		}
 		Node n = b.node;
-		Node owner = graph.owner(n);
-		Boolean operator = principal(n), ownerOperator = (owner == null) ? null : principal(owner);
+		Boolean operator = principal(n);
+		AgentAddress agent = localAgent(n);
 		boolean any = false;
 		if (operator != null) {
 			// One of your own users: chat as it, or become it.
@@ -66,10 +71,8 @@ final class PeersMenu {
 				m.add(item("Switch to " + n.label(), "repeat", () -> actions.actAs(operator)));
 			}
 			any = true;
-		} else if (ownerOperator != null && n.is(Node.AGENT)) {
-			// One of their agents: chat with it, as whoever owns it.
-			String as = (ownerOperator != actions.actingAsOperator()) ? " as " + owner.label() : "";
-			m.add(item("Chat with " + n.label() + as, "messages-square", () -> actions.chat(ownerOperator, agentId(n))));
+		} else if (agent != null) {
+			m.add(chatLink(agent).menuItem());
 			any = true;
 		} else if (n.is(Node.PERSON)) {
 			JMenuItem message = item("Message", "messages-square", () -> {
@@ -80,14 +83,16 @@ final class PeersMenu {
 			any = true;
 		}
 		if (!b.children.isEmpty()) {
-			m.add(item("Visit", "telescope", () -> map.visit(n.did())));
+			m.add(item("Visit", "telescope", () -> map.visit(n.key())));
 			any = true;
 		}
 		if (any) m.addSeparator();
 		track(m, n);
 		putBack(m, n);
-		if (ownerOperator != null && n.is(Node.AGENT)) copy(m, "Copy agent id", agentId(n));
-		else copy(m, "Copy DID", operator == Boolean.TRUE ? owner.did() : n.did());
+		if (agent != null) {
+			copy(m, "Copy id", agent.agentId().toString());
+			copy(m, "Copy Agent ID (DID)", agent.did().toString());
+		} else copy(m, "Copy " + n.reference().label(), n.reference().value());
 		return m;
 	}
 
@@ -113,30 +118,47 @@ final class PeersMenu {
 	 * operator, false for the named user; null for anyone else.
 	 */
 	private Boolean principal(Node n) {
-		Node home = graph.home();
-		if (home == null || !home.did().equals(n.belongsTo())) return null;
-		if (Node.OPERATOR.equals(n.relation())) return true;
+		if (n == null || !n.is(Node.PERSON) || !n.equals(local.get(n.key()))) return null;
+		Node home = local.home();
+		if (home == null || !home.key().equals(n.belongsTo())) return null;
+		if (Node.OPERATOR.equals(n.relation()) && n.key().equals(home.key() + HomePeers.OPERATOR_FRAGMENT)) return true;
 		if (Node.SELF.equals(n.relation())) return false;
 		return null;
 	}
 
-	/** An agent's id from its key, {@code <ownerDID>/g/<id>} ({@link HomePeers}). */
-	private static String agentId(Node agent) {
-		int at = agent.did().lastIndexOf("/g/");
-		return (at < 0) ? agent.did() : agent.did().substring(at + 3);
+	/** An agent must be listed locally and its address must name the principal it orbits. */
+	AgentAddress localAgent(Node n) {
+		if (!n.is(Node.AGENT) || !n.equals(local.get(n.key()))) return null;
+		Node owner = local.owner(n);
+		Boolean operator = principal(owner);
+		if (operator == null) return null;
+		String did = operator ? local.home().key() : owner.key();
+		try {
+			AgentAddress agent = AgentAddress.parse(null, Strings.create(n.key()));
+			return did.equals(agent.owner().toString()) ? agent : null;
+		} catch (InvalidInputException | IllegalArgumentException e) {
+			return null;
+		}
+	}
+
+	EntityLink chatLink(AgentAddress agent) {
+		boolean operator = local.home().key().equals(agent.owner().toString());
+		Node owner = local.get(actingPlanet(local, operator));
+		String as = operator == actions.actingAsOperator() ? null : owner.label();
+		return EntityLink.agent(agent, as, target -> actions.chat(operator, target.agentId().toString()));
 	}
 
 	private void track(JPopupMenu m, Node n) {
-		JCheckBoxMenuItem t = new JCheckBoxMenuItem("Track", n.did().equals(map.tracking()));
+		JCheckBoxMenuItem t = new JCheckBoxMenuItem("Track", n.key().equals(map.tracking()));
 		t.setIcon(Lucide.icon("orbit", 14, Theme::muted));
 		t.setToolTipText("Keep " + n.label() + " in view as it moves; pan to hold it somewhere else");
-		t.addActionListener(e -> map.track(t.isSelected() ? n.did() : null));
+		t.addActionListener(e -> map.track(t.isSelected() ? n.key() : null));
 		m.add(t);
 	}
 
 	private void putBack(JPopupMenu m, Node n) {
-		if (!map.placed(n.did())) return;
-		m.add(item("Put back", "rotate-ccw", () -> map.unplace(n.did())));
+		if (!map.placed(n.key())) return;
+		m.add(item("Put back", "rotate-ccw", () -> map.unplace(n.key())));
 	}
 
 	private static void copy(JPopupMenu m, String label, String text) {

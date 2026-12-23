@@ -87,6 +87,31 @@ class ChatSessionTest {
 	}
 
 	@Test
+	void theVenueSaysWhenAnAgentsModelMayNotUseTools() throws Exception {
+		ChatSession fine = new ChatSession(venue, echoChat("bs-tools-fine"));
+		assertNull(fine.setupWarnings(), "nothing said before the agent is set up");
+		fine.ensureAgent();
+		assertNull(ToolWarnings.in(fine.setupWarnings()), "a model that can use tools draws no such warning");
+
+		// A model Ollama does not have cannot be confirmed to use tools, whether or not Ollama runs here.
+		AppConfig.Chat chat = new AppConfig.Chat("bs-tools-unsure", AppConfig.DEFAULT_OPERATION,
+			Providers.modelOp("ollama", "tau-no-such-model"), "Echo the user.");
+		ChatSession made = new ChatSession(venue, chat);
+		made.ensureAgent();
+		assertNotNull(ToolWarnings.in(made.setupWarnings()), "said when the agent is created");
+		assertEquals(made.createWarnings(), made.setupWarnings());
+		AtomicReference<List<String>> heard = new AtomicReference<>();
+		ChatSession again = new ChatSession(venue, chat).onSetupWarnings(heard::set);
+		again.ensureAgent();
+		assertNotNull(ToolWarnings.in(again.setupWarnings()), "and when it is updated");
+		assertEquals(again.setupWarnings(), heard.get(), "which a listener hears");
+
+		assertTrue(again.reconfigure(echoChat("bs-tools-unsure")), "applied at once: the agent is idle");
+		assertNull(ToolWarnings.in(again.setupWarnings()), "and no longer once its model can");
+		assertEquals(again.setupWarnings(), heard.get());
+	}
+
+	@Test
 	void preparingTheAgentDoesNotCreateAConversationSession() throws Exception {
 		ChatSession s = new ChatSession(venue, echoChat("bs-empty-home"));
 		s.ensureAgent();

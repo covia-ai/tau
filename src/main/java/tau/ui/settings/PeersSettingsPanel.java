@@ -14,10 +14,8 @@ import tau.ui.components.Styles;
 import net.miginfocom.swing.MigLayout;
 
 /**
- * Settings → Peers: how your Tau meets others. What exists today is shown
- * (the map of the homes and people your Tau knows, and your identity to copy);
- * finding others, follow requests, and relaying through others are said to be
- * coming, never faked.
+ * Settings → Peers: open the map, copy your identity and see the scope of the
+ * venue's web listener. The P2P adapter has its own listener and settings.
  */
 @SuppressWarnings("serial")
 public final class PeersSettingsPanel extends JPanel {
@@ -38,7 +36,8 @@ public final class PeersSettingsPanel extends JPanel {
 
 		form.add(Styles.classes(Labels.text("The people and homes your " + APP_NAME + " knows"), Styles.SECTION));
 		form.add(SelectableText.description("Your home and the people and agents in it, on the Peers map. "
-			+ "Other homes on the map are examples for now.").small(), "wmin 0, w 10::");
+			+ "If your Home has joined the P2P network, the map also shows peers it discovers. "
+			+ "You can show your MCP servers and trusted websites, or hide the example homes.").small(), "wmin 0, w 10::");
 		JPanel row = new JPanel(new MigLayout("insets 0, gap 8", "[][]", ""));
 		row.setOpaque(false);
 		javax.swing.JButton map = Buttons.secondary("Open the Peers map");
@@ -51,13 +50,13 @@ public final class PeersSettingsPanel extends JPanel {
 		form.add(row, "gaptop 6");
 
 		form.add(Styles.classes(Labels.text("Finding and following others"), Styles.SECTION));
-		form.add(SelectableText.description("Coming soon: finding other people's agents, follow requests you "
-			+ "approve, and reaching others through a relay. Nothing here connects to anyone yet.").small(),
+		form.add(SelectableText.description("Opening the map leaves your connections unchanged. "
+			+ "Finding other people's agents and following them are still to come.").small(),
 			"wmin 0, w 10::");
 
 		form.add(Styles.classes(Labels.text("Who can reach you"), Styles.SECTION));
-		String where = host.listensLocallyOnly() ? APP_NAME + " listens on this computer only."
-			: APP_NAME + " listens beyond this computer, as the bind address in config.json sets.";
+		String where = host.listensLocallyOnly() ? "Your Home's web API listens on this computer only."
+			: "Your Home's web API listens beyond this computer, as set in config.json.";
 		form.add(SelectableText.description(where + " Agents you connect get a named key with the access you "
 			+ "choose, in Settings → Access.").small(), "wmin 0, w 10::");
 

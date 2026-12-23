@@ -20,9 +20,9 @@ import convex.core.lang.RT;
 
 /**
  * How this installation draws peer data: named rings that bodies sit on by
- * their relation, where bodies were dragged, keyed by DID, and the view to
+ * their relation, where bodies were dragged, keyed by key, and the view to
  * open on. Independent of the peer data itself: it names no node's facts, a
- * placement for a DID no source reports is ignored, and resetting it touches
+ * placement for a key no source reports is ignored, and resetting it touches
  * nothing real. Immutable; each change makes a new value.
  *
  * <p>The same rules hold at every level ({@link MapLayout}): a body with no
@@ -63,14 +63,14 @@ public final class MapSettings {
 	public record Orbit(double radius, double phase) implements Placement {
 	}
 
-	/** The view to open on: the zoom, whether the map is held still, and the DID it follows, or null. */
+	/** The view to open on: the zoom, whether the map is held still, and the key it follows, or null. */
 	public record View(double zoom, boolean paused, String track) {
 		public View(double zoom, boolean paused) {
 			this(zoom, paused, null);
 		}
 
-		public View tracking(String did) {
-			return new View(zoom, paused, did);
+		public View tracking(String key) {
+			return new View(zoom, paused, key);
 		}
 	}
 
@@ -110,12 +110,12 @@ public final class MapSettings {
 	}
 
 	/**
-	 * A stable number in [0, 1) for a DID: the same on every launch and every
+	 * A stable number in [0, 1) for a key: the same on every launch and every
 	 * machine, since {@link String#hashCode()} is specified, then mixed so
-	 * neighbouring DIDs land far apart.
+	 * neighbouring keys land far apart.
 	 */
-	public static double hash(String did, int salt) {
-		long h = did.hashCode() * 0x9E3779B97F4A7C15L + salt * 0xC2B2AE3D27D4EB4FL;
+	public static double hash(String key, int salt) {
+		long h = key.hashCode() * 0x9E3779B97F4A7C15L + salt * 0xC2B2AE3D27D4EB4FL;
 		h ^= (h >>> 33);
 		h *= 0xFF51AFD7ED558CCDL;
 		h ^= (h >>> 33);
@@ -137,9 +137,9 @@ public final class MapSettings {
 		return new MapSettings(next, placements, view);
 	}
 
-	public MapSettings withPlacement(String did, Placement p) {
+	public MapSettings withPlacement(String key, Placement p) {
 		Map<String, Placement> next = new LinkedHashMap<>(placements);
-		next.put(did, p);
+		next.put(key, p);
 		return new MapSettings(rings, next, view);
 	}
 
@@ -147,15 +147,15 @@ public final class MapSettings {
 		return new MapSettings(rings, placements, v);
 	}
 
-	/** One body back where its DID puts it. */
-	public MapSettings withoutPlacement(String did) {
-		if (!placements.containsKey(did)) return this;
+	/** One body back where its key puts it. */
+	public MapSettings withoutPlacement(String key) {
+		if (!placements.containsKey(key)) return this;
 		Map<String, Placement> next = new LinkedHashMap<>(placements);
-		next.remove(did);
+		next.remove(key);
 		return new MapSettings(rings, next, view);
 	}
 
-	/** Every body back where its DID puts it; rings and the view are kept. */
+	/** Every body back where its key puts it; rings and the view are kept. */
 	public MapSettings withoutPlacements() {
 		return new MapSettings(rings, Map.of(), view);
 	}
@@ -170,11 +170,19 @@ public final class MapSettings {
 		return !placements.isEmpty() || !rings.equals(DEFAULT.rings);
 	}
 
-	/** Drops placements, and the body followed, for DIDs {@code graph} no longer has. */
+	/** Drops placements, and the body followed, for keys {@code graph} no longer has. */
 	public MapSettings prune(PeerGraph graph) {
+		return prune(graph, List.of());
+	}
+
+	/** Hiding a layer stops following a hidden node but keeps the places its owner chose. */
+	public MapSettings prune(PeerGraph graph, List<PeerLayer> layers) {
 		Map<String, Placement> next = new LinkedHashMap<>();
 		for (Map.Entry<String, Placement> e : placements.entrySet()) {
-			if (graph.get(e.getKey()) != null) next.put(e.getKey(), e.getValue());
+			String key = e.getKey();
+			if (graph.get(key) != null || layers.stream().anyMatch(layer -> layer.retainsPlacement(key))) {
+				next.put(key, e.getValue());
+			}
 		}
 		View v = (view.track() != null && graph.get(view.track()) == null) ? view.tracking(null) : view;
 		return (next.size() == placements.size() && v == view) ? this : new MapSettings(rings, next, v);
@@ -255,15 +263,15 @@ public final class MapSettings {
 		if (RT.getIn(cell, "placements") instanceof AMap<?, ?> ps) {
 			for (long i = 0; i < ps.count(); i++) {
 				MapEntry<?, ?> e = ps.entryAt(i);
-				String did = str(e.getKey());
+				String key = str(e.getKey());
 				ACell v = e.getValue();
-				if (did == null) continue;
+				if (key == null) continue;
 				double around = num(RT.getIn(v, "around"), Double.NaN), ph = num(RT.getIn(v, "phase"), Double.NaN);
 				double x = num(RT.getIn(v, "x"), Double.NaN), z = num(RT.getIn(v, "z"), Double.NaN);
 				if (!Double.isNaN(around) && !Double.isNaN(ph)) {
-					placements.put(did, new Orbit(Math.max(MIN_K, Math.min(MAX_K, around)), ph));
+					placements.put(key, new Orbit(Math.max(MIN_K, Math.min(MAX_K, around)), ph));
 				} else if (!Double.isNaN(x) && !Double.isNaN(z)) {
-					placements.put(did, new Free(x, z));
+					placements.put(key, new Free(x, z));
 				}
 			}
 		}

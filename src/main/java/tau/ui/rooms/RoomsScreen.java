@@ -996,7 +996,8 @@ public final class RoomsScreen extends JPanel implements NavPage {
 					again.start();
 					return;
 				}
-				clearStatus();
+				// The post just made comes back through this wait: what was said of its names stays
+				if (!postNote) clearStatus();
 				append(page.posts());
 				follow();
 			}));
@@ -1122,7 +1123,18 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			Background.run("tau-room-post", () -> rooms.post(name, text), made -> {
 				posting = false;
 				draft.setText("");
-				clearStatus();
+				// A name no one answers to reaches nobody: said now, where it was written, and not again
+				List<String> unclear = new ArrayList<>();
+				for (tau.rooms.Asked.Ask a : made.asked()) {
+					if (a.kind() == tau.rooms.Asked.Kind.UNKNOWN) unclear.add("@" + a.name() + " is no one here");
+					if (a.kind() == tau.rooms.Asked.Kind.AMBIGUOUS) unclear.add("@" + a.name() + " could be more than one");
+				}
+				if (unclear.isEmpty()) {
+					clearStatus();
+				} else {
+					status("Posted. " + String.join(" · ", unclear) + ".", false);
+					postNote = true;
+				}
 				count();
 				onPosted.accept(null);
 			}, e -> {
@@ -1140,6 +1152,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		/** A read or a post failed: refusals name only the ability; the draft always stays in the box. */
 		void failed(Throwable e, boolean posting) {
 			Rooms.Failure f = Rooms.failure(e);
+			postNote = false;
 			switch (f.kind()) {
 				case REFUSED -> {
 					status.removeAll();
@@ -1203,7 +1216,11 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			return gone;
 		}
 
+		/** Whether the status line says what a post's names reached, which a wait's answer leaves showing. */
+		private boolean postNote;
+
 		private void status(String text, boolean error) {
+			postNote = false;
 			status.removeAll();
 			JLabel l = PlainText.small(text);
 			if (error) Styles.classes(l, Styles.SMALL, Styles.ERROR);
@@ -1215,6 +1232,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 
 		private void clearStatus() {
 			if (gone) return;
+			postNote = false;
 			status.removeAll();
 			status.setVisible(false);
 		}
@@ -1307,23 +1325,14 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			banner.revalidate();
 		}
 
-		/** Shows who was asked by name and has not posted since, and any name that is no one or more than one. */
+		/** Shows who was asked by name and has not posted since. */
 		private void checkAsked() {
 			List<String> waiting = new ArrayList<>();
-			List<String> unclear = new ArrayList<>();
 			for (tau.rooms.Asked.Ask a : rooms.asked(room)) {
-				switch (a.kind()) {
-					case OWNER -> waiting.add("you (#" + a.post() + ")");
-					case AGENT, OUTSIDE -> waiting.add(a.name() + " (#" + a.post() + ")");
-					case UNKNOWN -> unclear.add("@" + a.name() + " is no one here");
-					case AMBIGUOUS -> unclear.add("@" + a.name() + " could be more than one");
-				}
+				waiting.add((a.kind() == tau.rooms.Asked.Kind.OWNER ? "you" : a.name()) + " (#" + a.post() + ")");
 			}
-			List<String> parts = new ArrayList<>();
-			if (!waiting.isEmpty()) parts.add("Asked by name, not posted since: " + String.join(", ", waiting));
-			parts.addAll(unclear);
-			asked.setText(PlainText.visible(String.join(" · ", parts)));
-			asked.setVisible(!parts.isEmpty());
+			asked.setText(PlainText.visible(waiting.isEmpty() ? "" : "Asked by name, not posted since: " + String.join(", ", waiting)));
+			asked.setVisible(!waiting.isEmpty());
 		}
 
 		/** The asked-by-name line, for tests: null when none shows. */

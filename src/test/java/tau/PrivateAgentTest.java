@@ -92,7 +92,7 @@ class PrivateAgentTest {
 			if (Departures.LOCAL.contains(adapter)) assertEquals(null, Departures.classify(op[0], Maps.empty(), null), op[0]);
 		}
 		for (String out : List.of("v/ops/http/get", "v/ops/mcp/tools-call", "v/ops/claudecode/run", "v/ops/a2a/send",
-			"v/ops/grid/run", "v/ops/remoteagent/request", "v/ops/telegram/send", "v/ops/discord/send",
+			"v/ops/grid/run", "v/ops/p2p/send", "v/ops/remoteagent/request", "v/ops/telegram/send", "v/ops/discord/send",
 			"v/ops/moltbook/create-post", "v/ops/speech/transcribe", "v/ops/convex/transact", "v/ops/callable/call",
 			"v/ops/treasury/pay", "v/ops/langchain/anthropic", "v/ops/websocket/connect", "v/ops/websocket/send")) {
 			assertNotNull(Departures.classify(out, Maps.of("url", "https://example.com/"), null), out);
@@ -137,7 +137,7 @@ class PrivateAgentTest {
 		assertTrue(covered.contains("v/ops/covia/read"), "it can still read: " + covered);
 		for (String gone : List.of("v/ops/http/get", "v/ops/http/post", "v/ops/mcp/tools-call", "v/ops/agent/request",
 			"v/ops/agent/chat", "v/ops/agent/message", "v/ops/claudecode/run", "v/ops/a2a/send", "v/ops/grid/run",
-			"v/ops/langchain/openai", "v/ops/moltbook/register", "v/ops/tau/" + Odin.GOD.ask())) {
+			"v/ops/langchain/openai", "v/ops/p2p/send", "v/ops/moltbook/register", "v/ops/tau/" + Odin.GOD.ask())) {
 			assertFalse(coveredByInvoke(PrivateAgent.CAPS, gone), gone);
 		}
 	}

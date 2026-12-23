@@ -10,6 +10,8 @@ import java.util.List;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
+import convex.auth.ucan.UCAN;
+import convex.core.crypto.AKeyPair;
 import convex.core.data.Maps;
 import tau.Departures.Kind;
 import tau.Departures.Where;
@@ -40,6 +42,16 @@ class DeparturesTest {
 			return "notion".equals(name) ? "mcp.notion.com" : null;
 		}
 	};
+
+	@Test
+	void aPeerRequestRecordsOnlyTheDestinationNode() {
+		var did = UCAN.toDIDKey(AKeyPair.generate().getAccountKey());
+		var input = Maps.of("did", did, "agentId", "private", "text", "secret");
+		assertEquals(new Where(Kind.REMOTE_AGENT, did.toString()), Departures.classify("v/ops/p2p/send", input, SERVERS));
+		assertEquals(new Where(Kind.VENUE, did.toString()), Departures.classify("v/ops/p2p/connect", input, SERVERS));
+		assertNull(Departures.classify("v/ops/p2p/peers", Maps.empty(), SERVERS));
+		assertEquals(Departures.UNKNOWN, Departures.classify("v/ops/p2p/send", Maps.of("did", "bad"), SERVERS).destination());
+	}
 
 	@Test
 	void eachKindIsClassified() {

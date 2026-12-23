@@ -1,0 +1,119 @@
+package tau;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Path;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import convex.auth.ucan.UCAN;
+import convex.core.data.ACell;
+import convex.core.data.AMap;
+import convex.core.data.AString;
+import convex.core.data.Maps;
+import convex.core.data.Strings;
+import convex.core.data.Vectors;
+import convex.core.data.prim.CVMBool;
+import convex.core.lang.RT;
+import covia.adapter.P2PAdapter;
+import covia.venue.Config;
+import tau.peers.PeerLayer;
+import tau.peers.PeerSource;
+import tau.peers.Node;
+import tau.peers.P2PSource;
+import tau.peers.SamplePeerSource;
+
+/** Two outbound-only Homes given just one hub. Only the hub listens, on a temporary port. */
+class PeerDiscoveryIT {
+
+	@TempDir
+	Path home;
+
+	@Test
+	void aDefaultHomeStaysOutOfTheNetwork() throws Exception {
+		try (var venue = EmbeddedVenue.launch(SharedVenue.config(home.resolve("default")))) {
+			long before = RecordedJobs.of(venue, venue.did());
+			P2PSource source = new P2PSource(() -> venue);
+			var changes = new LinkedBlockingQueue<P2PSource.State>();
+			try (var watch = source.onChange(() -> changes.add(source.snapshot().state()))) {
+				assertEquals(P2PSource.State.OFF, changes.poll(10, TimeUnit.SECONDS));
+				venue.engine().configureAdapter("p2p", Maps.of("join", true));
+				assertEquals(P2PSource.State.JOINED, changes.poll(10, TimeUnit.SECONDS));
+				assertEquals(0, source.graph().size());
+				assertEquals(before, RecordedJobs.of(venue, venue.did()));
+			}
+			assertEquals(P2PSource.State.LOADING, source.snapshot().state());
+		}
+	}
+
+	@Test
+	void discoverAnotherHomeThroughTheHub() throws Exception {
+		try (var hub = launch("Hub", Maps.of("port", 0, "url", "tcp://127.0.0.1:0", "allowPrivateURL", true))) {
+			ACell address = RT.getIn(snapshot(hub), "self", "transports", 0);
+			assertNotNull(address);
+			AMap<AString, ACell> viaHub = Maps.of("peers", Vectors.of(Maps.of("did", key(hub), "address", address)));
+			try (var first = launch("First", viaHub)) {
+				P2PSource source = new P2PSource(() -> first);
+				var changes = new LinkedBlockingQueue<Boolean>();
+				try (var watch = source.onChange(() -> changes.add(true))) {
+					assertEquals(Node.CONNECTED, awaitPeer(source, changes, key(hub)).status());
+					// Join after the initial read so the adapter must announce the new peer.
+					try (var second = launch("Second", viaHub)) {
+						Node discovered = awaitPeer(source, changes, key(second));
+						assertEquals(Node.NOT_CONNECTED, discovered.status());
+						assertEquals(2, source.graph().size());
+						var examples = new PeerLayer(PeerLayer.EXAMPLES, new SamplePeerSource(), true);
+						var combined = PeerSource.combined(examples, source);
+						assertTrue(combined.graph().size() > 2);
+						examples.setShown(false);
+						assertEquals(source.graph().nodes(), combined.graph().nodes());
+						ACell peers = RT.getIn(snapshot(first), "peers");
+						assertEquals(P2PAdapter.OUTBOUND, route(peers, key(hub)));
+						assertEquals(P2PAdapter.NONE, route(peers, key(second)));
+						assertTrue(RT.ensureVector(RT.getIn(snapshot(second), "self", "transports")).isEmpty());
+					}
+				}
+				assertEquals(0, source.graph().size());
+			}
+		}
+	}
+
+	private EmbeddedVenue launch(String directory, AMap<AString, ACell> settings) {
+		var config = SharedVenue.config(home.resolve(directory));
+		var adapters = RT.ensureMap(config.get(Config.ADAPTERS));
+		var p2p = settings.assoc(Strings.create("join"), CVMBool.TRUE);
+		return EmbeddedVenue.launch(config.assoc(Config.ADAPTERS, adapters.assoc(Strings.create("p2p"), p2p)));
+	}
+
+	private static AString key(EmbeddedVenue venue) {
+		return UCAN.toDIDKey(venue.engine().getAccountKey());
+	}
+
+	private static ACell route(ACell peers, AString did) {
+		for (ACell peer : RT.ensureVector(peers)) {
+			if (did.equals(RT.getIn(peer, "did"))) return RT.getIn(peer, "reach");
+		}
+		throw new AssertionError("Missing peer " + did);
+	}
+
+	private static ACell snapshot(EmbeddedVenue venue) throws Exception {
+		var engine = venue.engine();
+		return engine.jobs().invokeInternal(Strings.create("v/ops/p2p/peers"), Maps.empty(), engine.venueContext())
+			.get(10, TimeUnit.SECONDS);
+	}
+
+	/** All three have the same name, which can arrive after the node record. */
+	private static Node awaitPeer(P2PSource source, LinkedBlockingQueue<Boolean> changes, AString did) throws Exception {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+		do {
+			Node peer = source.graph().get(did.toString());
+			if (peer != null && AppConfig.DEFAULT_VENUE_NAME.equals(peer.name())) return peer;
+		} while (changes.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS) != null);
+		throw new AssertionError("Waiting for " + did + " in " + source.snapshot());
+	}
+}

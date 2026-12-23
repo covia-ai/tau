@@ -38,9 +38,8 @@ class AskedTest {
 			post(2, YOU + ":g:Brightside", null, "looked"),
 			post(3, YOU + ":g:Improver", null, "@antigravity-collab over to you"));
 		List<Asked.Ask> waiting = Asked.waiting(posts, NAMES);
-		assertEquals(List.of(new Asked.Ask("Claude", 0, Asked.Kind.UNKNOWN),
-			new Asked.Ask("antigravity-collab", 3, Asked.Kind.OUTSIDE)), waiting,
-			"Improver posted after being asked, so did Brightside; the token has not; Claude is nobody");
+		assertEquals(List.of(new Asked.Ask("antigravity-collab", 3, Asked.Kind.OUTSIDE)), waiting,
+			"Improver posted after being asked, so did Brightside; the token has not; Claude is nobody, so nobody waits");
 	}
 
 	@Test
@@ -56,7 +55,8 @@ class AskedTest {
 	void aNameThatIsMoreThanOneIsFlaggedAndNeverAnswered() {
 		List<Rooms.Post> posts = List.of(post(0, YOU, null, "@twin?"), post(1, YOU + ":g:twin", null, "here"),
 			post(2, YOU, "Twin", "and here"));
-		assertEquals(List.of(new Asked.Ask("twin", 0, Asked.Kind.AMBIGUOUS)), Asked.waiting(posts, NAMES));
+		assertEquals(List.of(new Asked.Ask("twin", 0, Asked.Kind.AMBIGUOUS)), Asked.in(posts.get(0), NAMES));
+		assertEquals(List.of(), Asked.waiting(posts, NAMES), "told to whoever wrote it, and waited on by no one");
 	}
 
 	@Test
