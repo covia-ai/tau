@@ -727,9 +727,9 @@ public final class ScreenShots {
 		void stageBeat(String beat) throws Exception {
 			Object chat = field(window, "chatPanel");
 			if (field(chat, "thinkingBubble") == null) {
-				Method show = chat.getClass().getDeclaredMethod("showThinking");
+				Method show = chat.getClass().getDeclaredMethod("showThinking", tau.chat.LiveTurn.class);
 				show.setAccessible(true);
-				onEdt(() -> show.invoke(chat));
+				onEdt(() -> show.invoke(chat, new tau.chat.LiveTurn()));
 				Thread.sleep(1600);
 			}
 			Object figure = field(chat, "figure");
