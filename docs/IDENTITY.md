@@ -79,9 +79,13 @@ the owner's namespace: the DID says who acted, not whose data a path names.
 The default agent is `Tau` (`chat.agentId`), including when this key is omitted.
 Set the key explicitly to use an existing assistant's id and retain its memory
 and conversations.
-A new agent's id is the
-name the owner typed, with anything a path cannot carry turned into `-`, and it
-never changes. The display name is the one the record sets; without one, the
+A new agent's id is
+the name the owner typed in plain letters (`AgentRef.newId`): accents are
+dropped, anything else an id cannot hold becomes `-`, a number is added when
+another agent has the id, and a name with no Latin letter or digit gets
+`agent`. It never changes. The record keeps the name as typed, in
+`config.name`, and the assistant's skills tell it to do the same for an agent
+it makes. The display name is the one the record sets; without one, the
 standard agent shows as the app's name, `Tau`, whatever its id, and any other
 agent as its id (`AgentRef.displayName`). The default system prompt names the
 assistant as the app shows it, not by its id ([`chat`](CONFIGURATION.md#chat)). What
