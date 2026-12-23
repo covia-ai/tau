@@ -142,14 +142,15 @@ public final class Departures {
 	 * the lattice, files, agents and their harness, Tau's own operations (gods'
 	 * bridges and envoys act through agents, whose calls are read from their
 	 * conversations), the Inbox, notifications (whoever they are for reads them
-	 * from the venue), keys and signing. Every other adapter is
+	 * from the venue), keys and signing, and the rules an owner places on their
+	 * own resources. Every other adapter is
 	 * classified below or listed as {@link Kind#OTHER}; {@code PrivateAgentTest}
 	 * fails when the catalogue has an adapter in neither set, so a new one is decided on.
 	 */
 	public static final Set<String> LOCAL = Set.of("covia", "memory", "memory-recall", "file", "dlfs", "vault",
 		"archive", "hitl", "notify", "agent", "llmagent", "goaltree", "brightside", "tau", "job", "json", "jvm", "schema",
 		"skills", "asset", "auth", "crypto", "secret", "token", "ucan", "user", "venue", "preferences", "scheduler",
-		"room", "connections", "test", "privatescript",
+		"room", "connections", "test", "privatescript", "rule",
 		// Asks the Tailscale daemon on this computer, through its local API, about the tailnet.
 		"tailscale");
 
