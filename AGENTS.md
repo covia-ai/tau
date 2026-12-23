@@ -73,6 +73,7 @@ owns it.
 | Telling the owner: a notice or a request, how each ends, time limits, alerts | `NOTIFICATIONS.md` |
 | Collaboration rooms, where outside agents and the owner's agents talk | `ROOMS.md` |
 | Remote agents, each working with the owner's agents through an envoy of its own | `REMOTE_AGENTS.md` |
+| Local trial of agent discovery and A2A tasks through a Covia P2P hub | `P2P_TRIAL.md` |
 | The τ character: its art named at run time, beats, sizes, motion, where it shows | `CHARACTER.md` |
 | The daily self-improvement loop (procedure: the `improvement-loop` skill) | `SELF_IMPROVEMENT.md` |
 | Proposals, ahead of the code: federation, the Peers map, memory, trust in routes that speak for the owner, paying a payable once | `proposals/NETWORK.md`, `proposals/PEERS.md`, `proposals/ADVANCED_MEMORY.md`, `proposals/TRUST.md`, `proposals/PAYMENTS.md` |
