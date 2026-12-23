@@ -445,6 +445,38 @@ class ConnectionsMcpPanelTest {
 	}
 
 	@Test
+	void aFormAnAgentFilledInSaysSoUntilTheOwnerChangesItAndNeverHasAToken() throws Exception {
+		ConnectionsMcpPanel panel = loaded();
+		SwingUtilities.invokeAndWait(() -> {
+			int plain = marks(panel.addForm(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", null)).panel());
+			ConnectionsMcpPanel.AddForm form = panel.addForm(
+				new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", null, "Scout"));
+			assertEquals(0, plain);
+			assertEquals(2, marks(form.panel()));
+			assertNull(form.values().token());
+			form.url().setText("https://mcp.example.org/mcp");
+			assertEquals(1, marks(form.panel()), "only what is still the agent's");
+		});
+		assertTrue(calls.isEmpty(), "nothing is added by opening it");
+	}
+
+	private static int marks(java.awt.Container c) {
+		return (int) java.util.Arrays.stream(c.getComponents())
+			.filter(k -> ConnectionsMcpPanel.FILLED_IN.equals(k.getName()) && k.isVisible()).count();
+	}
+
+	@Test
+	void thePageSaysHowEachServerStandsAndNeverItsToken() throws Exception {
+		ConnectionsMcpPanel panel = loaded();
+		assertEquals(List.of(), panel.facts());
+		await(panel.addNow(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", TOKEN)));
+		settle(panel);
+		List<String> facts = EventThread.get(panel::facts);
+		assertEquals(1, facts.size(), String.valueOf(facts));
+		assertFalse(facts.toString().contains(TOKEN));
+	}
+
+	@Test
 	void aServersSwitchesWaitWhileOneIsSaved() throws Exception {
 		await(EventThread.get(() -> new ConnectionsMcpPanel(host)).addNow(new ConnectionsMcpPanel.AddRequest("Stub", "https://mcp.example.com/mcp", TOKEN)));
 		ConnectionsMcpPanel panel = loaded();

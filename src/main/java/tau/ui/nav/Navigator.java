@@ -240,7 +240,8 @@ public final class Navigator {
 		return trail(current);
 	}
 
-	private List<Crumb> trail(NavPoint point) {
+	/** {@code point}'s levels, each by its name on screen. */
+	public List<Crumb> trail(NavPoint point) {
 		List<Crumb> out = new ArrayList<>();
 		NavPage page = root;
 		NavPoint so = null;
@@ -250,6 +251,28 @@ public final class Navigator {
 			page = (page == null) ? null : page.inside(step);
 		}
 		return List.copyOf(out);
+	}
+
+	/** Where the owner is, and what it says of itself. */
+	public Seen seen() {
+		return seen(current);
+	}
+
+	/** Where the owner was before they came to the place on view, or null: the chat is on Home, so this is what they came from. */
+	public Seen before() {
+		for (NavPoint p : back) if (!p.place().equals(current.place())) return seen(p);
+		return null;
+	}
+
+	private Seen seen(NavPoint point) {
+		List<String> facts = new ArrayList<>();
+		NavPage page = root;
+		for (String step : point.steps()) {
+			if (page == null) break;
+			facts.addAll(page.facts(step));
+			page = page.inside(step);
+		}
+		return new Seen(trail(point), List.copyOf(facts));
 	}
 
 	/** Every place there is, each with those inside it. */

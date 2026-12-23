@@ -30,6 +30,16 @@ public interface NavPage {
 		return null;
 	}
 
+	/**
+	 * What {@code step} says of itself to an agent helping the owner with it:
+	 * set facts in plain words, such as a connection whose last test failed, as
+	 * the page shows them now. Never a secret, or anything typed and not saved.
+	 * None unless a page offers some, and a page that offers none stays private.
+	 */
+	default List<String> facts(String step) {
+		return List.of();
+	}
+
 	/** The page inside {@code step}, or null when nothing is further in. */
 	default NavPage inside(String step) {
 		return null;

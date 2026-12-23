@@ -251,7 +251,8 @@ separately. Several branches can be appropriate for one request.
 | “Research this, then write a brief.” | `work → research`, then `writing` | Reuse the loaded parent and preserve private-chat web checks. |
 | “Check GitHub, then my Jira site.” | `integrations → connections → github`, then `platforms → jira` | Verify site and credential binding in both orders. |
 | “Have Codex review this public change.” | `interactions → collaborators → codex` | Distinguish advice about setup from a completed handoff. |
-| “I'm lost. Where do I turn this on?” | `system → interface` | Start from the screen they are on, in the words on it. No polling, and nothing about it passed on. |
+| “I'm lost. Where do I turn this on?” | `system → interface` | Start from the screen they came from, and offer a button to the next one. No polling, and nothing about it passed on. |
+| “Help me connect GitHub.” | `system → interface` | Offer the form in the chat. The owner pastes the token into it, never into the chat. |
 | “Teach yourself my review method.” | `system → skills → skill-authoring` | Preserve personal ownership, import options and deletion limits. |
 | “Explain this actor's trust monitor.” | `convex → smart-contracts → trust` | Explain the contract without a transaction. |
 | “Which version of the shared value did we agree on?” | `covia-grid → convex-lattice → shared-data` | Distinguish version identity from agreement. |

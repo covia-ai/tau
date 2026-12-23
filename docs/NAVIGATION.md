@@ -122,20 +122,55 @@ view, by address and by the names on screen, and on request every place there
 is with what it is for (`WindowOperation`). The `interface` skill teaches an
 agent to guide you with it.
 
-- It says where you are, down to the job, room or folder open, and never what
-  the page shows. The Vault names its pages and no secret.
+- It says where you are, down to the job, room or folder open, and where you
+  were before that: the chat is on Home, so this is the screen you came from.
+- A page may offer facts about itself (`NavPage.facts`): Models gives the model
+  in use, Connections how each platform and MCP server stands, each of them the
+  error it shows, and Home the last problem the chat shows, unless the chat is
+  with a private agent. A page that offers none stays private, and most do.
+  Facts are never typed text or a secret, a key in one is masked, and their
+  number and length are capped (`WindowOperation`).
+- The Vault names its pages and no secret.
 - It answers only agents of whoever the window is open for. While Tau is
   locked it says so and nothing else.
 - It is read when asked. Where you go is not logged, and no agent is told as
   you move.
 - A private agent and a remote agent's envoy do not hold it.
 
-An address is also enough to open a place, which is how Back works. Letting an
-agent do that would be an operation and a permission of its own, apart from
-seeing. There is none today.
+## What an agent can offer
+
+An agent never moves the window or opens a form, even when you ask it to take
+you somewhere. `v/ops/tau/show` (`tau_show`) puts a card in its chat instead,
+and nothing happens until you press the button (`ShowOperation`, `Offer`).
+
+| Card | What the button does | What the agent can fill in |
+|---|---|---|
+| A place | Goes to an address from the map, or to a job, room or folder | Nothing |
+| Connect a service | Opens the Connect form of a platform that takes a token | Nothing |
+| Add an MCP server | Opens the Add form | The name and the address |
+
+- The title and the warnings are Tau's words. The agent gives one line on why,
+  shown under its name.
+- On the Add form each field the agent filled in says so until you change it,
+  over a warning to check the address, since that server gets the token you
+  paste. The form tests and adds as it always does, once you press OK.
+- A card holds no key: anything shaped like one is refused, and the token is
+  always yours to type.
+- The card is drawn from the call in the chat's own record, by the same checks
+  that made it, so it is there when you come back, and a place that has gone
+  shows no button. A turn shows its latest three.
+- Only an agent in a chat with whoever the window is open for can show one, on
+  its ordinary permissions. A private agent and an envoy cannot.
+- Completing a form is you acting in Tau's window, so it asks for no approval
+  of its own.
+
 
 ## Known limits
 
+- An agent is not told that you pressed a card, or finished or closed its form.
+  It can look at the window again, or ask.
+- A card shows only in Tau's window, not in a chat you follow in Telegram or
+  Discord.
 - The chat on view and the inspect view in front are not addresses.
 - A folder deleted by another program is still returned to, and Files says it
   can't be read.
