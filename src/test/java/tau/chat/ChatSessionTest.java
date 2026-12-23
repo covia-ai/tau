@@ -2,6 +2,7 @@ package tau.chat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -29,6 +30,8 @@ import tau.Identity;
 import tau.SessionHistory;
 import tau.SharedVenue;
 import tau.chat.ChatSession;
+import tau.model.AgentPermissions;
+import tau.model.AgentTemplate;
 import tau.model.Providers;
 import convex.core.data.ACell;
 import convex.core.data.AMap;
@@ -96,6 +99,7 @@ class ChatSessionTest {
 		ChatSession made = new ChatSession(venue, chat);
 		made.ensureAgent();
 		assertNotNull(ToolWarnings.in(made.setupWarnings()), "said when the agent is created");
+		assertEquals(made.createWarnings(), made.setupWarnings());
 		AtomicReference<List<String>> heard = new AtomicReference<>();
 		ChatSession again = new ChatSession(venue, chat).onSetupWarnings(heard::set);
 		again.ensureAgent();
@@ -117,6 +121,30 @@ class ChatSessionTest {
 	}
 
 	@Test
+	void whoeverMakesAnAgentIsToldWhatCoviaWarnsOf() throws Exception {
+		String owner = Identity.of("warned").userDID(embedded.did());
+		Venue client = embedded.clientAs(owner);
+		for (AgentTemplate template : AgentTemplate.values()) {
+			ChatSession plain = new ChatSession(client, echoChat("plain-" + template.ordinal()))
+				.pinning(template.skill()).withCaps(AgentPermissions.caps(template));
+			plain.ensureAgent();
+			assertEquals(List.of(), plain.createWarnings(), template + ": an ordinary setup warns of nothing");
+		}
+
+		client.invoke("v/ops/covia/write", Maps.of("path", "w/skills/work",
+			"value", Maps.of("description", "How this user works."))).get(5, TimeUnit.SECONDS).future().get(5, TimeUnit.SECONDS);
+		ChatSession shared = new ChatSession(client, echoChat("shared-name"));
+		shared.ensureAgent();
+		assertEquals(1, shared.createWarnings().size(), shared.createWarnings().toString());
+		String warning = shared.createWarnings().get(0);
+		assertTrue(warning.contains("w/skills/work") && warning.contains(TauSkillsAdapter.ROOT + "/work"), warning);
+
+		ChatSession again = new ChatSession(client, echoChat("shared-name"));
+		again.ensureAgent();
+		assertEquals(List.of(), again.createWarnings(), "it was there already");
+	}
+
+	@Test
 	void toolCallsMayRunAsLongAsDelegatedWork() throws Exception {
 		String agentId = "bs-tool-budget";
 		new ChatSession(venue, echoChat(agentId)).ensureAgent();
@@ -127,6 +155,18 @@ class ChatSessionTest {
 		assertEquals(ChatSession.TOOL_CALL_TIMEOUT_MS, AbstractLLMAdapter.resolveToolCallTimeoutMs(config));
 		assertTrue(ChatSession.TOOL_CALL_TIMEOUT_MS > AbstractLLMAdapter.DEFAULT_TOOL_CALL_TIMEOUT_MS,
 			"longer than the agent loop's default");
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void aNewAgentWaitsForASilentModelAsTheOwnerChose() throws Exception {
+		String plain = "bs-silence-default", chosen = "bs-silence-chosen";
+		new ChatSession(venue, echoChat(plain)).waitingForModel(null).ensureAgent();
+		assertEquals(AbstractLLMAdapter.DEFAULT_LLM_TIMEOUT_MS, AbstractLLMAdapter.resolveLlmTimeoutMs(
+			(AMap<AString, ACell>) RT.getIn(agentInfo(plain), Fields.CONFIG)));
+		new ChatSession(venue, echoChat(chosen)).waitingForModel(600).ensureAgent();
+		assertEquals(600_000, AbstractLLMAdapter.resolveLlmTimeoutMs(
+			(AMap<AString, ACell>) RT.getIn(agentInfo(chosen), Fields.CONFIG)));
 	}
 
 	@Test
@@ -289,13 +329,13 @@ class ChatSessionTest {
 	}
 
 	@Test
-	void cancelStopsWaitingWithoutInterruptingTheTurn() throws Exception {
+	void stopWaitingDoesNotInterruptTheTurn() throws Exception {
 		String agentId = "bs-cancel";
 		AppConfig.Chat chat = new AppConfig.Chat(agentId, "v/test/ops/taskcomplete",
 			AppConfig.ECHO_LLM_OPERATION, "");
 		ChatSession session = new ChatSession(venue, chat);
 		session.ensureAgent();
-		assertFalse(session.cancel(), "nothing in flight yet");
+		assertFalse(session.stopWaiting(), "nothing in flight yet");
 
 		String gateName = "tau-cancel";
 		try (TestAdapter.TestGate gate = TestAdapter.createGate(gateName)) {
@@ -316,16 +356,15 @@ class ChatSessionTest {
 			assertTrue(gate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS), "the turn is in flight");
 
 			// The wait has no deadline of its own; the user ends it.
-			assertTrue(session.cancel(), "the chat job in flight is cancelled");
+			assertTrue(session.stopWaiting(), "the wait is ended");
 			ExecutionException stopped = assertThrows(ExecutionException.class,
 				() -> first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS));
 			assertTrue(stopped.getCause() instanceof CancellationException, String.valueOf(stopped.getCause()));
 			String sid = session.sessionId();
 			assertNotNull(sid, "the conversation is kept");
-			assertFalse(session.cancel(), "nothing left in flight");
+			assertFalse(session.stopWaiting(), "nothing left in flight");
 
-			// Cancelling the job does not interrupt the agent: its turn finishes
-			// and the reply still lands in the session for the watcher to show.
+			// The turn finishes, and the reply still lands in the session for the watcher to show.
 			// The cycle's end is announced after its merge has written the reply.
 			CountDownLatch cycleEnded = new CountDownLatch(1);
 			try (AutoCloseable events = embedded.subscribeAgent(userDID, agentId, e -> {
@@ -337,6 +376,65 @@ class ChatSessionTest {
 			assertTrue(hasReplyInSession(agentId, sid), "the turn's reply reaches the session");
 			assertEquals(sid, session.send("second").sessionId(), "the same conversation continues");
 		}
+	}
+
+	/**
+	 * The agent answers one conversation while a second one's message waits.
+	 * Stopping the second takes its message out of the queue and leaves the
+	 * first at work; stopping the first ends its turn. Neither suspends the
+	 * agent, and both conversations go on.
+	 */
+	@Test
+	void stopReplyStopsItsOwnConversationAlone() throws Exception {
+		String agentId = "bs-stop-reply";
+		AppConfig.Chat chat = new AppConfig.Chat(agentId, "v/test/ops/taskcomplete",
+			AppConfig.ECHO_LLM_OPERATION, "");
+		ChatSession working = new ChatSession(venue, chat);
+		ChatSession queued = new ChatSession(venue, chat);
+		working.ensureAgent();
+		assertFalse(working.stopReply(), "nothing to stop yet");
+
+		String gateName = "tau-stop-reply";
+		try (TestAdapter.TestGate gate = TestAdapter.createGate(gateName)) {
+			venue.invoke("v/ops/agent/update", Maps.of(
+				Fields.AGENT_ID, agentId,
+				Fields.CONFIG, Maps.of("testGate", gateName)))
+				.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+			CompletableFuture<ChatSession.Reply> first = sending(working, "first");
+			assertTrue(gate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS), "the turn is in flight");
+			CompletableFuture<ChatSession.Reply> second = sending(queued, "second");
+
+			assertTrue(queued.stopReply());
+			assertStopped(second);
+			assertFalse(first.isDone(), "the other conversation's turn runs on");
+
+			assertTrue(working.stopReply());
+			assertStopped(first);
+
+			gate.release();
+			String sid = working.sessionId();
+			assertEquals(sid, working.send("again").sessionId(), "the same conversation continues, its agent not suspended");
+			assertFalse(hasReplyInSession(agentId, queued.sessionId()), "the stopped message is never answered");
+		}
+	}
+
+	/** Sends {@code message}, returning once the venue has accepted it. */
+	private static CompletableFuture<ChatSession.Reply> sending(ChatSession session, String message) throws Exception {
+		CountDownLatch accepted = new CountDownLatch(1);
+		CompletableFuture<ChatSession.Reply> reply = CompletableFuture.supplyAsync(() -> {
+			try {
+				return session.send(message, sid -> accepted.countDown());
+			} catch (Exception e) {
+				throw new java.util.concurrent.CompletionException(e);
+			}
+		});
+		assertTrue(accepted.await(TIMEOUT_SECONDS, TimeUnit.SECONDS), "the venue accepts the chat");
+		return reply;
+	}
+
+	private static void assertStopped(CompletableFuture<ChatSession.Reply> reply) {
+		ExecutionException e = assertThrows(ExecutionException.class, () -> reply.get(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+		assertInstanceOf(ChatSession.StoppedException.class, e.getCause());
 	}
 
 	/**
@@ -438,13 +536,15 @@ class ChatSessionTest {
 	}
 
 	@Test
-	void theReadyHookRunsOnceOnTheFirstSend() throws Exception {
+	void theReadyHookRunsOnTheFirstSendAndAfterEachReconfiguration() throws Exception {
 		java.util.concurrent.atomic.AtomicInteger runs = new java.util.concurrent.atomic.AtomicInteger();
 		ChatSession s = new ChatSession(venue, echoChat("bs-ready")).whenReady(runs::incrementAndGet);
 		assertEquals(0, runs.get(), "binding submits nothing and runs nothing");
 		s.send("one");
 		s.send("two");
 		assertEquals(1, runs.get());
+		assertTrue(s.reconfigure(echoChat("bs-ready")));
+		assertEquals(2, runs.get(), "what follows the agent's model hears of a new one");
 	}
 
 	@Test
@@ -480,7 +580,7 @@ class ChatSessionTest {
 		// What the agent loop resolves from the stored configuration, by Covia's own rule.
 		@SuppressWarnings("unchecked")
 		AMap<AString, ACell> config = (AMap<AString, ACell>) RT.getIn(agentInfo(agentId), Fields.CONFIG);
-		Asset operation = engine.resolveAsset(Models.llmOperation(config),engine.venueContext());
+		Asset operation = engine.resolveAsset(Models.llmOperation(config, engine.config().getDefaultLlmOperation()), engine.venueContext());
 		assertNotNull(operation, "the provider's own operation");
 		assertEquals(Strings.create(typed), AbstractLLMAdapter.resolveModel(engine, operation,
 			RT.ensureString(config.get(Strings.create("model"))), config, engine.venueContext()).modelId());

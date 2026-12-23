@@ -13,6 +13,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 
 import tau.Identity;
 import tau.Inbox;
+import tau.Notifications;
 import tau.SharedVenue;
 import convex.core.data.AMap;
 import convex.core.data.Blob;
@@ -120,6 +121,48 @@ class InboxBindingTest {
 		}
 	}
 
+	@Test
+	void aNoticeArrivesOnceAndOneAlreadyThereStaysQuiet() throws Exception {
+		var engine = shared.venue().engine();
+		String owner = users().ensure(did("inbox-notices-owner")).getDID().toString();
+		Notifications.raise(engine, owner, new Notifications.Raise(Notifications.Kind.NEWS, "before", "Before", null));
+		List<Integer> seen = new ArrayList<>();
+		List<String> arrived = new ArrayList<>();
+		Notifications.Source notices = new Notifications.Source(engine, owner, owner);
+		InboxBinding binding = new InboxBinding(new Inbox.Source(users(), owner, owner), notices,
+			(requests, told) -> seen.add(told.notices().size()), new InboxBinding.Arrivals() {
+				@Override
+				public void begin(List<Inbox.Request> requests, Notifications.Snapshot told) {
+					arrived.add("begin " + told.unread(null));
+				}
+
+				@Override
+				public void request(Inbox.Request request) {
+					arrived.add(request.title());
+				}
+
+				@Override
+				public void notice(Notifications.Notice notice) {
+					arrived.add(notice.title());
+				}
+			});
+		try {
+			accept(binding);
+			Notifications.raise(engine, owner, new Notifications.Raise(Notifications.Kind.NEWS, "after", "After", null));
+			accept(binding);
+			accept(binding);
+			assertEquals(List.of(1, 2, 2), seen);
+			assertEquals(List.of("begin 1", "After"), arrived);
+		} finally {
+			SwingUtilities.invokeAndWait(binding::close);
+		}
+		assertEquals(Notifications.Snapshot.NONE, binding.notices());
+	}
+
+	private static void accept(InboxBinding binding) throws Exception {
+		SwingUtilities.invokeAndWait(() -> binding.accept(binding.read()));
+	}
+
 	private static Users users() {
 		return shared.venue().engine().getVenueState().users();
 	}
@@ -140,7 +183,7 @@ class InboxBindingTest {
 
 	/** The binding takes the inbox as it stands, as the watcher hands it each change. */
 	private static void read(InboxBinding binding, Inbox.Source source) throws Exception {
-		var value = source.read();
+		var value = Vectors.<convex.core.data.ACell>of(source.read(), null);
 		SwingUtilities.invokeAndWait(() -> binding.accept(value));
 	}
 }

@@ -258,13 +258,15 @@ public final class PlatformTest {
 
 	private static Result invalid(Platform p, String renew) {
 		return Result.of(Outcome.INVALID, p.name() + " didn't accept this token: it is wrong, expired or revoked.",
-			"Create a new one, then use Replace token….", renew);
+			p.createsTokens() ? "Create a new one, then use Replace token…."
+				: "If you have another that works, use Replace token….", renew);
 	}
 
 	private static Result missing(Platform p, String needed, String renew) {
 		return Result.of(Outcome.MISSING_PERMISSION, p.name() + " accepted the token, but it is missing a permission"
 			+ ((needed != null) ? " (" + needed + ")." : "."),
-			"Give the token that permission, or create one that has it.", renew);
+			p.createsTokens() ? "Give the token that permission, or create one that has it."
+				: "Give the token's account that permission.", renew);
 	}
 
 	/** The permission a refusal names, where the platform says: Slack's {@code needed}, GitHub's accepted-permissions header. */

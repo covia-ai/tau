@@ -39,7 +39,7 @@ class PlanCardTest {
 	}
 
 	/** A plan's cards whose status and refresh the test controls. */
-	static final class Cards implements ChatPanel.PlanCards {
+	static class Cards implements ChatPanel.PlanCards {
 		volatile PlanStatus status;
 		volatile boolean included;
 		final java.util.List<Runnable> refreshed = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -136,11 +136,29 @@ class PlanCardTest {
 	}
 
 	@Test
-	void aMissingPlanKeyIsACardOnAnyModel() {
+	void aMissingTokenIsACardOnAnyModel() {
 		ChatPanel chat = new ChatPanel();
 		chat.setPlanCards(new Cards());
-		assertTrue(chat.appendPlanRefusal(new RuntimeException("API key not found for provider 'openrouter' at s/TAU_PLAN_KEY")));
+		assertTrue(chat.appendPlanRefusal(new RuntimeException("API key not found for provider 'openrouter' at s/TAU_PLAN_TOKEN")));
 		assertEquals(PlanRefusal.NOT_LINKED, card(chat).getClientProperty("plan-code"));
+	}
+
+	@Test
+	void aRefusedTokenSaysToSendAgainUntilTheNewOneIsRefusedToo() throws Exception {
+		boolean[] refused = new boolean[1];
+		Cards cards = new Cards() {
+			public boolean signInRefused() {
+				return refused[0];
+			}
+		};
+		ChatPanel chat = new ChatPanel();
+		chat.setPlanCards(cards);
+		assertTrue(chat.appendPlanRefusal(new RuntimeException("LLM call failed: (HTTP 401, plan_token_expired: x)")));
+		assertEquals(PlanRefusal.TOKEN, card(chat).getClientProperty("plan-code"));
+		refused[0] = true;
+		for (Runnable r : cards.refreshed) r.run();
+		settle();
+		assertEquals(PlanRefusal.SIGN_IN_REFUSED, card(chat).getClientProperty("plan-code"));
 	}
 
 	private static final String UNREACHABLE = "LLM call failed (v/ops/langchain/openrouter): Could not reach model provider "

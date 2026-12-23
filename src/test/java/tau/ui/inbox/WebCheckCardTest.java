@@ -65,13 +65,13 @@ class WebCheckCardTest {
 	}
 
 	@Test
-	void theNoteHasOneButton() {
-		RequestForm form = new RequestForm(check("r2", URL, List.of(new Inbox.Option(WebGateway.SEEN, "Got it", List.of())),
+	void aQuestionWithOneChoiceHasOneButton() {
+		RequestForm form = new RequestForm(check("r2", URL, List.of(new Inbox.Option("seen", "Got it", List.of())),
 			Hitl.OPEN.toString(), null), listener);
 		List<AbstractButton> buttons = buttons(form);
 		assertEquals(List.of("Got it"), buttons.stream().map(AbstractButton::getText).toList());
 		buttons.get(0).doClick(0);
-		assertEquals(List.of("r2 {" + WebGateway.ASK + "=" + WebGateway.SEEN + "}"), answered);
+		assertEquals(List.of("r2 {" + WebGateway.ASK + "=seen}"), answered);
 	}
 
 	@Test

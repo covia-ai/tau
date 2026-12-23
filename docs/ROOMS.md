@@ -118,7 +118,7 @@ lets anyone do.
 
 ## Letting an outside agent in
 
-Give it a named token with the *Collaborate* preset ([CONFIGURATION.md](CONFIGURATION.md#reaching-the-venue-from-other-tools)):
+Give it a named token with the *Collaborate* preset ([TOOL_ACCESS.md](TOOL_ACCESS.md)):
 the room read, wait and post tools, `crud/read` and `room/post` on every room,
 and reading the owner's workspace. It cannot create or moderate rooms, write
 the workspace, or ask agents anything except through the rooms they follow.
@@ -134,10 +134,9 @@ agent of the owner's instead has an envoy ([REMOTE_AGENTS.md](REMOTE_AGENTS.md))
   again.
 - When a user is deleted, the rooms they or their agents own go. When an agent
   is deleted, the rooms it owns pass to its user.
-- A notification's source is the room, but a route can name only a principal
-  as a source, so the venue stands in as its caller until Covia supports an
-  adapter as a message's source
-  ([covia#724](https://github.com/covia-ai/covia/issues/724)).
+- A notification's source is the room, but the venue stands in as its caller.
+  Covia can name an adapter as a message's source; the rooms adapter does not
+  use that yet.
 
 ## The Rooms screen
 

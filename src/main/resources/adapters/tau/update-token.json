@@ -1,0 +1,53 @@
+{
+	"name": "Renew an access token",
+	"description": "Renews an access token: lets it last longer on the same key, gives it a new key (the old one stops at once), or both. Its access stays as it is. Needs the ability tau/token/create, which Odin has by default, and may wait for the owner's approval as create-token does. An envoy's token is extended with tau_manage_envoy instead.",
+	"operation": {
+		"adapter": "brightside:update-token",
+		"toolName": "brightside_update_token",
+		"input": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string",
+					"description": "The token's name.",
+					"pattern": "^[a-z0-9-]{1,64}$"
+				},
+				"days": {
+					"type": "integer",
+					"description": "How many days it lasts from now, 1 to 90.",
+					"minimum": 1,
+					"maximum": 90
+				},
+				"newKey": {
+					"type": "boolean",
+					"description": "Give it a new key. Without `days`, its lifetime starts again at the same length."
+				},
+				"approvalTimeout": {
+					"type": "integer",
+					"description": "Optional: how long the owner has to approve, in seconds, if this asks them. Default 604800, 7 days. Set it shorter when the call is only worth making for a while.",
+					"minimum": 60,
+					"maximum": 2592000
+				}
+			},
+			"required": [
+				"name"
+			]
+		},
+		"output": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"expires": {
+					"type": "integer",
+					"description": "When it stops working, in milliseconds since the epoch."
+				},
+				"key": {
+					"type": "string",
+					"description": "After newKey: where the owner finds the new key. Never the key itself."
+				}
+			}
+		}
+	}
+}

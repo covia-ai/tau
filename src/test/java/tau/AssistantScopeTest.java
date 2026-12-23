@@ -87,6 +87,36 @@ class AssistantScopeTest {
 	}
 
 	@Test
+	void theFirstMemoryNeedsNoPathAndNeverAsks() throws Exception {
+		// The first save also makes the workspace itself, which the gated grant covers, so the gate rules on it.
+		AString owner = owner("scope-first-memory");
+		assistant(owner);
+		RequestContext tau = agent(owner);
+		allowed("v/ops/memory", Maps.of("command", "remember", "text", "Likes tea"), tau);
+		allowed("v/ops/memory", Maps.of("command", "update", "n", 1L, "text", "Likes coffee"), tau);
+		assertTrue(String.valueOf(run("v/ops/memory-recall", Maps.of("path", "w/memory"), tau)).contains("Likes coffee"),
+			"a call without a path is kept in the shared memory");
+		allowed("v/ops/memory", Maps.of("command", "forget", "n", 1L), tau);
+		assertEquals(0, open(owner), "the shared memory never asks");
+	}
+
+	@Test
+	void aFileIsReachedThroughItsRootNotAsAWorkspacePath() throws Exception {
+		// The two facts the context's guidance on files rests on.
+		AString owner = owner("scope-file-roots");
+		assistant(owner);
+		RequestContext tau = agent(owner);
+		for (String op : new String[] { ChatSession.INSPECT_OP, "v/ops/covia/read", "v/ops/covia/list" }) {
+			for (String address : new String[] { "file://files", "dlfs/vault" }) {
+				assertThrows(Exception.class, () -> run(op, Maps.of("path", address), tau), op + " does not open " + address);
+			}
+		}
+		assertTrue(String.valueOf(run("v/ops/file/roots", Maps.empty(), tau)).contains("files"), "the roots are listed");
+		assertThrows(Exception.class, () -> run("v/ops/file/list", Maps.of("path", "quotes"), tau), "a path needs its root");
+		allowed("v/ops/file/list", Maps.of("root", "files"), tau);
+	}
+
+	@Test
 	void overwritesAndDeletesWaitForTheOwner() throws Exception {
 		AString owner = owner("scope-gate");
 		assistant(owner);
@@ -152,6 +182,8 @@ class AssistantScopeTest {
 			"after", 3_600_000L), tau);
 		allowed("v/ops/scheduler/list", Maps.empty(), tau);
 		allowed("v/ops/hitl/list", Maps.empty(), tau);
+		allowed("v/ops/notify/send", Maps.of("type", "task.finished", "name", "Done", "key", "scope"), tau);
+		allowed("v/ops/notify/withdraw", Maps.of("key", "scope"), tau);
 		String room = "scope-" + System.nanoTime();
 		allowed("v/ops/room/create", Maps.of("room", room), tau);
 		allowed("v/ops/room/post", Maps.of("room", room, "text", "Hello, room"), tau);
@@ -190,6 +222,15 @@ class AssistantScopeTest {
 		needsMore("v/ops/oauth/disconnect", Maps.of("provider", "github"), tau);
 		needsMore("v/ops/ucan/issue", Maps.of("aud", venue, "att", convex.core.data.Vectors.of(
 			Maps.of("with", "w/", "can", "crud/read"))), tau);
+		needsMore("v/ops/token/create", Maps.of("name", "scope", "access", Maps.of("mcp", Maps.of("tools",
+			convex.core.data.Vectors.of("v/ops/covia/read")))), tau);
+		needsMore("v/ops/token/update", Maps.of("name", "nosuch", "rotate", true), tau);
+		needsMore("v/ops/token/get", Maps.of("name", "nosuch"), tau);
+		needsMore("v/ops/token/delete", Maps.of("name", "nosuch"), tau);
+		needsMore("v/ops/mcp/create-token", Maps.of("name", "scope", "tools", convex.core.data.Vectors.of("v/ops/covia/read")), tau);
+		needsMore("v/ops/mcp/update-token", Maps.of("name", "nosuch"), tau);
+		needsMore("v/ops/mcp/get-token", Maps.of("name", "nosuch"), tau);
+		needsMore("v/ops/mcp/delete-token", Maps.of("name", "nosuch"), tau);
 		needsMore("v/ops/venue/show-config", Maps.empty(), tau);
 		needsMore("v/ops/venue/adapters", Maps.empty(), tau);
 		needsMore("v/ops/user/list", Maps.empty(), tau);
@@ -198,7 +239,11 @@ class AssistantScopeTest {
 		needsMore("v/ops/websocket/receive", Maps.of("name", "feed"), tau);
 		needsMore("v/ops/websocket/close", Maps.of("name", "feed"), tau);
 		allowed("v/ops/websocket/list", Maps.empty(), tau);
-		assertEquals(AgentPermissions.NEEDS_MORE.size(), 11, "the page lists each of these (stored keys and signing: StoredKeyToolsTest)");
+		needsMore("v/ops/notify/poll", Maps.empty(), tau);
+		needsMore("v/ops/notify/get", Maps.of("id", "0".repeat(32)), tau);
+		needsMore("v/ops/notify/mark-read", Maps.of("ids", convex.core.data.Vectors.of("0".repeat(32))), tau);
+		needsMore("v/ops/notify/archive", Maps.of("ids", convex.core.data.Vectors.of("0".repeat(32))), tau);
+		assertEquals(AgentPermissions.NEEDS_MORE.size(), 13, "the page lists each of these (stored keys and signing: StoredKeyToolsTest)");
 	}
 
 	@Test

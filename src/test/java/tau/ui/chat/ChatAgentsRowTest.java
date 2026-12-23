@@ -172,7 +172,7 @@ class ChatAgentsRowTest {
 			}
 
 			@Override
-			public void stopAgent(String agentId) {
+			public void stopReply(tau.chat.ChatSession session, boolean waiting) {
 			}
 
 			@Override

@@ -5,9 +5,9 @@ they already use. Its **Platforms** tab holds one card per platform Tau knows,
 its **MCP servers** tab the remote MCP servers the owner adds
 ([MCP servers](#mcp-servers)), and its **Web reading** tab the trusted sites,
 the search key in use and the sites each chat was allowed
-([Web reading](#web-reading)); the Discord, Moltbook and Claude Code tabs beside them are unchanged and
-described in [CONFIGURATION.md](CONFIGURATION.md). The page was called
-Integrations, and search and the command palette still find it by that name.
+([Web reading](#web-reading)). The Discord, Moltbook and Claude Code tabs beside
+them are described in [INTEGRATIONS.md](INTEGRATIONS.md). Search
+and the command palette also find the page as *Integrations*.
 
 ## How connecting works
 
@@ -251,7 +251,7 @@ next call with nothing recorded again; a call the server refuses with a 401
 asks for a renewal at once and is tried once more with the new token. When
 the provider refuses the renewal (`invalid_grant`) or the client
 (`invalid_client`), the connection shows *Sign in again* and one notice goes
-to the Inbox; answering yes opens the MCP servers tab and signs in again
+to the Inbox; its button opens the MCP servers tab and signs in again
 there (Google with the owner's stored client, the same services and the same
 choice of read only or changes). The notice holds across a restart
 ([INBOX.md](INBOX.md#after-a-restart)); signing in withdraws it. A network failure is tried again later
@@ -332,11 +332,11 @@ again to change the choice.
 | Google Calendar | signs in |  | Through Google's MCP server with your own Google client ([Signing in](#google-workspace)). |
 | Calendly | `CALENDLY_TOKEN` | `api.calendly.com` | A personal access token, from Integrations, then API and webhooks. |
 | Slack | `SLACK_USER_TOKEN`, `SLACK_BOT_TOKEN` | `slack.com` | A bot token (xoxb-) from an app you install, with channels:read, channels:history and users:read. Add chat:write only if your agent should post. A user token (xoxp-) sees what you see. |
-| Discord | `DISCORD_BOT_TOKEN` | `discord.com` | Set up on the Discord tab ([CONFIGURATION.md](CONFIGURATION.md#discord)). |
+| Discord | `DISCORD_BOT_TOKEN` | `discord.com` | Set up on the Discord tab ([INTEGRATIONS.md](INTEGRATIONS.md#discord)). |
 | Telegram | `TELEGRAM_BOT_TOKEN` | `api.telegram.org` | The bot token BotFather gives you for /newbot. The bot sees only chats it is added to. |
 | Twilio | `TWILIO_AUTH` | `api.twilio.com` | Your Account SID with an auth token. Twilio tokens carry the whole account's access, so keep this one to accounts your agent should use. |
 | SendGrid | `SENDGRID_KEY` | `api.sendgrid.com` | A restricted key with read-only access. Add Mail Send only if your agent should send email. |
-| Zendesk | `ZENDESK_AUTH` | your site under `.zendesk.com` | An API token from Admin Center, then Apps and integrations, then Zendesk API. It acts with your own agent role. |
+| Zendesk | `ZENDESK_AUTH` | your site under `.zendesk.com` | An API token you already have, which acts with your own agent role. Zendesk no longer lets anyone create one, and existing ones stop working on 30 April 2027. Tau can't use the OAuth tokens that replace them. |
 | Intercom | `INTERCOM_TOKEN` | `api.intercom.io` | An access token from a private app in the Developer Hub, with read permissions only unless your agent should reply. |
 | Sentry | `SENTRY_TOKEN` | `sentry.io` | A personal token with org:read, project:read and event:read only. |
 | PagerDuty | `PAGERDUTY_TOKEN` | `api.pagerduty.com` | A read-only REST API key. |
@@ -345,7 +345,7 @@ again to change the choice.
 | Vercel | `VERCEL_TOKEN` | `api.vercel.com` | A token scoped to the one team it needs, with an expiry date. |
 | Stripe | `STRIPE_KEY` | `api.stripe.com` | A restricted key with Read access to the resources your agent needs, such as Balance, Charges and Customers. Avoid your full secret key. |
 | HubSpot | `HUBSPOT_TOKEN` | `api.hubapi.com` | A private app with read scopes only, such as crm.objects.contacts.read and crm.objects.deals.read. |
-| Shopify | `SHOPIFY_TOKEN` | your site under `.myshopify.com` | An Admin API token from a custom app with read_orders, read_products and read_customers only. |
+| Shopify | `SHOPIFY_TOKEN` | your site under `.myshopify.com` | An Admin API token with read_orders, read_products and read_customers only. One from a custom app made in your shop's admin keeps working. New apps are made in Shopify's Dev Dashboard, and their tokens last 24 hours, so you would replace yours each day. |
 | Tavily | `TAVILY_API_KEY` | `api.tavily.com` | An API key from your Tavily account. Each search uses your Tavily credits. |
 | Exa | `EXA_API_KEY` | `api.exa.ai` | An API key from your Exa dashboard. Each search, and each Test, is billed to your Exa account. |
 
@@ -368,7 +368,8 @@ between names by the token's prefix). `test` is the one read request
 may name a stored secret, as Telegram's does; a failure never quotes the
 address), its headers (which may name stored secrets), where the account name and the
 success flag are in the answer, and which headers carry scopes and expiry.
-`tokenUrl` and `scopes` feed the form. Beside the entries, `groups` names
+`tokenUrl` and `scopes` feed the form, with `tokenLink` to name the link when it
+isn't for creating a token. Beside the entries, `groups` names
 the groups the page lists platforms under, and `popular` the platforms shown
 first, as *Most used*.
 

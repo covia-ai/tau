@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -17,12 +16,14 @@ import covia.api.Fields;
 import covia.grid.Job;
 import tau.EmbeddedVenue;
 import tau.Identity;
+import tau.Notifications;
 import tau.OwnAsks;
 import tau.SharedVenue;
+import tau.ui.settings.SettingsScreen;
 
 /**
  * Work that runs without the owner and is refused by the plan leaves one
- * Inbox note a day, and one notification, unless the chat showed the card.
+ * Inbox notice a day, unless the chat showed the card.
  */
 class PlanNoticesTest {
 
@@ -36,25 +37,20 @@ class PlanNoticesTest {
 			Fields.ID, convex.core.data.Blob.fromHex("0102")));
 	}
 
-	private static int notes(EmbeddedVenue venue, String did) {
-		int n = 0;
-		for (OwnAsks.Open o : OwnAsks.open(venue.engine(), Strings.create(did))) {
-			if (PlanNotices.TITLE.equals(String.valueOf(o.record().get(covia.grid.hitl.Hitl.TITLE)))) n++;
-		}
-		return n;
+	private static List<Notifications.Notice> told(EmbeddedVenue venue, String did) {
+		return new Notifications.Source(venue.engine(), did, did).project().notices();
 	}
 
-	private record Setup(PlanNotices notices, List<String> notified, AtomicReference<Instant> now, String did) {
+	private record Setup(PlanNotices notices, AtomicReference<Instant> now, String did) {
 	}
 
 	private static Setup setup(String name) {
 		EmbeddedVenue venue = shared.venue();
 		String did = Identity.of(name).userDID(venue.did());
 		venue.clientAs(did); // registers this local user, as the app does for its owner
-		List<String> notified = new CopyOnWriteArrayList<>();
 		AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2027-01-14T09:00:00Z"));
-		PlanNotices n = new PlanNotices(venue.engine(), () -> did, () -> null, notified::add, now::get, 0);
-		return new Setup(n, notified, now, did);
+		PlanNotices n = new PlanNotices(venue.engine(), () -> did, () -> null, now::get, 0);
+		return new Setup(n, now, did);
 	}
 
 	@Test
@@ -63,12 +59,16 @@ class PlanNoticesTest {
 		assertTrue(s.notices().failed(failed(s.did(), REFUSED)).get(10, TimeUnit.SECONDS));
 		assertFalse(s.notices().failed(failed(s.did() + ":a:writer", REFUSED)).get(10, TimeUnit.SECONDS),
 			"one a day, whichever agent");
-		assertEquals(1, notes(shared.venue(), s.did()));
-		assertEquals(1, s.notified().size(), "and one notification");
+		Notifications.Notice first = told(shared.venue(), s.did()).get(0);
+		assertEquals(PlanNotices.TITLE, first.title());
+		assertEquals("settings/" + SettingsScreen.step(SettingsScreen.Tab.PLAN), first.place());
+		assertEquals(0, OwnAsks.open(shared.venue().engine(), Strings.create(s.did())).size(), "nothing waits for the owner");
 
 		s.now().set(Instant.parse("2027-01-15T00:00:01Z"));
 		assertTrue(s.notices().failed(failed(s.did(), REFUSED)).get(10, TimeUnit.SECONDS), "a new UTC day");
-		assertEquals(2, notes(shared.venue(), s.did()));
+		List<Notifications.Notice> now = told(shared.venue(), s.did());
+		assertEquals(1, now.size(), "in place of the last day's");
+		assertNotEquals(first.id(), now.get(0).id(), "and news again, in the same words");
 	}
 
 	@Test
@@ -76,8 +76,7 @@ class PlanNoticesTest {
 		Setup s = setup("plan-notices-chat");
 		s.notices().shownInChat();
 		assertFalse(s.notices().failed(failed(s.did(), REFUSED)).get(10, TimeUnit.SECONDS));
-		assertEquals(0, notes(shared.venue(), s.did()));
-		assertTrue(s.notified().isEmpty());
+		assertEquals(List.of(), told(shared.venue(), s.did()));
 	}
 
 	@Test
@@ -91,11 +90,11 @@ class PlanNoticesTest {
 		}
 		assertFalse(s.notices().failed(failed("did:key:z6MkSomeoneElse", REFUSED)).get(10, TimeUnit.SECONDS),
 			"the venue's own helpers are not the owner's tasks");
-		assertEquals(0, notes(shared.venue(), s.did()));
+		assertEquals(List.of(), told(shared.venue(), s.did()));
 	}
 
 	@Test
-	void aRealAgentTurnRefusedForWantOfThePlanKeyLeavesANote() throws Exception {
+	void aRealAgentTurnRefusedForWantOfATokenLeavesANote() throws Exception {
 		EmbeddedVenue venue = shared.venue();
 		Setup s = setup("plan-notices-agent");
 		java.util.concurrent.CompletableFuture<Boolean> raised = new java.util.concurrent.CompletableFuture<>();
@@ -110,34 +109,42 @@ class PlanNoticesTest {
 				"plan-notices-agent", tau.AppConfig.DEFAULT_OPERATION, IncludedModels.OPERATION, "Echo the user."));
 			assertThrows(Exception.class, () -> chat.send("one"));
 			venue.clientAs(s.did()).run("v/ops/agent/update", Maps.of(Fields.AGENT_ID, "plan-notices-agent", Fields.CONFIG,
-				Maps.of("model", "anthropic/claude-haiku-5.5", "apiKey", IncludedModels.KEY_REF))).get(30, TimeUnit.SECONDS);
+				Maps.of("model", "anthropic/claude-haiku-5.5", "apiKey", IncludedModels.TOKEN_REF))).get(30, TimeUnit.SECONDS);
 			assertThrows(Exception.class, () -> chat.send("two"));
 			assertTrue(raised.get(30, TimeUnit.SECONDS), "a failed job of the owner's agent carried the plan's refusal");
-			assertEquals(1, notes(venue, s.did()));
+			assertEquals(1, told(venue, s.did()).size());
 		} finally {
 			venue.engine().jobs().removeJobUpdateListener(listener);
 		}
 	}
 
+	private static final String TOKEN_REFUSED = "LLM call failed: (HTTP 401, plan_token_expired: This token expired.)";
+
 	@Test
-	void anOutOfDateKeyIsRenewedAndLeavesNoNote() throws Exception {
+	void aTokenThatIsReplacedLeavesNoNotice() throws Exception {
 		Setup s = setup("plan-notices-expired");
-		java.util.concurrent.CountDownLatch renewed = new java.util.concurrent.CountDownLatch(1);
-		s.notices().onKeyExpired(renewed::countDown);
-		String expired = "LLM call failed: (HTTP 401, plan_key_expired: This computer's plan key is out of date.)";
-		assertFalse(s.notices().failed(failed(s.did(), expired)).get(10, TimeUnit.SECONDS));
-		assertTrue(renewed.await(10, TimeUnit.SECONDS), "the key is renewed");
-		assertEquals(0, notes(shared.venue(), s.did()));
-		assertTrue(s.notified().isEmpty());
+		java.util.concurrent.atomic.AtomicInteger replaced = new java.util.concurrent.atomic.AtomicInteger();
+		s.notices().onTokenRefused(() -> {
+			replaced.incrementAndGet();
+			return null;
+		});
+		assertFalse(s.notices().failed(failed(s.did(), TOKEN_REFUSED)).get(10, TimeUnit.SECONDS));
+		assertEquals(1, replaced.get());
+		assertEquals(List.of(), told(shared.venue(), s.did()));
 	}
 
 	@Test
-	void anotherIdentitysOutOfDateKeyRenewsNothingHere() throws Exception {
+	void aSignInTheServiceKeepsRefusingLeavesTheDaysNotice() throws Exception {
+		Setup s = setup("plan-notices-refused");
+		s.notices().onTokenRefused(() -> PlanRefusal.SIGN_IN_REFUSED);
+		assertTrue(s.notices().failed(failed(s.did(), TOKEN_REFUSED)).get(10, TimeUnit.SECONDS));
+		assertEquals(1, told(shared.venue(), s.did()).size());
+	}
+
+	@Test
+	void anotherIdentitysRefusedTokenReplacesNothingHere() throws Exception {
 		Setup s = setup("plan-notices-expired-other");
-		java.util.concurrent.atomic.AtomicInteger renewed = new java.util.concurrent.atomic.AtomicInteger();
-		s.notices().onKeyExpired(renewed::incrementAndGet);
-		assertFalse(s.notices().failed(failed("did:key:someone-else", "(HTTP 401, plan_key_expired: x)")).get(10, TimeUnit.SECONDS));
-		Thread.sleep(200);
-		assertEquals(0, renewed.get());
+		s.notices().onTokenRefused(() -> fail("not this owner's token"));
+		assertFalse(s.notices().failed(failed("did:key:someone-else", TOKEN_REFUSED)).get(10, TimeUnit.SECONDS));
 	}
 }

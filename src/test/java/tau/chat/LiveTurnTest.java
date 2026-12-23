@@ -32,6 +32,29 @@ class LiveTurnTest {
 	}
 
 	@Test
+	void aChatThatJoinsATurnSeesWhatItIsDoingAndSinceWhen() {
+		java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong();
+		LiveTurn t = new LiveTurn(() -> now.get() * 1_000_000);
+		t.apply(event("tool:start", Maps.of("id", "c1", "name", "covia_read")), "Read a value");
+		now.set(5_000);
+
+		LiveTurn joined = t.joined(0);
+		assertEquals("Read a value…", joined.status());
+		assertEquals(5_000, joined.longestRunning().millis());
+		assertEquals(t.begunAt(), joined.begunAt());
+		assertFalse(joined.apply(event("tool:result", Maps.of("id", "c1", "name", "covia_read")), null));
+		assertNull(joined.activity(), "the record shows the steps from before");
+		assertNull(joined.longestRunning());
+
+		joined.apply(event("inference:start", Maps.empty()), null);
+		now.set(9_000);
+		assertEquals(4_000, joined.joined(1).silentMillis());
+		assertFalse(joined.joined(1).apply(event("inference:progress", Maps.of("content", "Hi")), null), "already in it");
+		joined.apply(event("inference:progress", Maps.of("content", "Hi")), null);
+		assertEquals("Hi", joined.joined(1).reply());
+	}
+
+	@Test
 	void narrationAndToolCallsBecomeTheTurnsSteps() {
 		LiveTurn t = new LiveTurn();
 		assertEquals(LiveTurn.PREPARING, t.status());
@@ -67,9 +90,62 @@ class LiveTurnTest {
 			t.activity());
 		assertEquals("Read a value…", t.status(), "a result does not change the status line");
 
-		// The final reply asks for no tool: it is the answer, which arrives through the chat job.
-		assertFalse(t.apply(event("inference:end", Maps.of("content", "Here they are.")), null));
+		// The final reply asks for no tool: it is the answer, not a step.
+		assertTrue(t.apply(event("inference:end", Maps.of("content", "Here they are.")), null));
+		assertEquals("Here they are.", t.reply());
+		assertFalse(t.interrupted());
 		assertEquals(2, t.activity().steps().size());
+	}
+
+	@Test
+	void theReplyShowsAsItIsWrittenAndIsInterruptedWhenItBreaksOff() {
+		LiveTurn t = new LiveTurn();
+		t.apply(event("inference:start", Maps.empty()), null);
+		assertFalse(t.apply(event("inference:progress", Maps.empty()), null), "thinking the provider doesn't show");
+		assertNull(t.reply());
+
+		assertTrue(t.apply(event("inference:progress", Maps.of("content", "Let me")), null));
+		assertEquals(LiveTurn.WRITING, t.status());
+		assertTrue(t.apply(event("inference:progress", Maps.of("content", "Let me look")), null));
+		assertEquals("Let me look", t.reply(), "each event's text replaces the last");
+		assertFalse(t.apply(event("inference:progress", Maps.of("content", "Let me look")), null));
+
+		// Words said on the way to a tool call are a step once the call is known.
+		t.apply(event("inference:end", Maps.of("content", "Let me look.",
+			"toolCalls", Vectors.of(Maps.of("id", "c1", "name", "covia_read")))), null);
+		assertNull(t.reply());
+		assertEquals(1, t.activity().steps().size());
+
+		t.apply(event("inference:start", Maps.empty()), null);
+		t.apply(event("inference:progress", Maps.of("content", "a goal of its own", "depth", 1L)), null);
+		assertNull(t.reply(), "a goal's own text is not the reply");
+		t.apply(event("inference:progress", Maps.of("content", "The answer")), null);
+		assertTrue(t.apply(event("inference:end", Maps.of("content", "The answer is", "error", "lost")), null));
+		assertTrue(t.interrupted());
+		assertEquals("The answer is", t.reply());
+
+		assertTrue(t.apply(event("inference:start", Maps.empty()), null), "another call starts afresh");
+		assertFalse(t.interrupted());
+		assertNull(t.reply());
+		t.apply(event("inference:end", Maps.of("error", "refused")), null);
+		assertFalse(t.interrupted(), "nothing had arrived");
+	}
+
+	@Test
+	void aSilentModelIsTimedFromWhatItLastSent() {
+		java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong();
+		LiveTurn t = new LiveTurn(() -> now.get() * 1_000_000);
+		now.set(5_000);
+		assertEquals(0, t.silentMillis(), "no model has been asked");
+		t.apply(event("inference:start", Maps.empty()), null);
+		now.set(45_000);
+		assertEquals(40_000, t.silentMillis());
+		t.apply(event("inference:progress", Maps.empty()), null);
+		assertEquals(0, t.silentMillis(), "any sign of life counts");
+		now.set(50_000);
+		assertEquals(5_000, t.silentMillis());
+		t.apply(event("inference:end", Maps.of("content", "done")), null);
+		assertEquals(0, t.silentMillis());
 	}
 
 	@Test
@@ -203,29 +279,13 @@ class LiveTurnTest {
 	}
 
 	@Test
-	void aRunningCallCarriesItsIdToolAndTheJobAnEventNames() {
-		long[] now = { 0 };
-		LiveTurn t = new LiveTurn(() -> now[0]);
+	void aRunningCallCarriesItsIdAndTool() {
+		LiveTurn t = new LiveTurn(() -> 0);
 		t.apply(event("tool:start", Maps.of("id", "a", "name", "web_search")), "Searching the web");
 		LiveTurn.Running r = t.longestRunning();
 		assertEquals("a", r.id());
 		assertEquals("web_search", r.tool());
-		assertNull(r.job(), "no job until an event names one");
-
-		t.apply(event("tool:progress", Maps.of("id", "a", "message", "reading", LiveTurn.JOB, "0x01a2")), null);
-		assertEquals("0x01a2", t.longestRunning().job(), "a progress event can name it");
-		t.apply(event("tool:progress", Maps.of("id", "a", "message", "more", LiveTurn.JOB, "0xffff")), null);
-		assertEquals("0x01a2", t.longestRunning().job(), "the first job named stands");
-
-		t.apply(event("tool:start", Maps.of("id", "b", "name", "file_read", LiveTurn.JOB,
-			convex.core.data.Blob.fromHex("beef"))), "Reading a file");
 		t.apply(event("tool:result", Maps.of("id", "a", "name", "web_search")), null);
-		r = t.longestRunning();
-		assertEquals("b", r.id());
-		assertEquals("beef", r.job(), "a job id sent as a blob reads as its hex");
-
-		t.apply(event("tool:progress", Maps.of("id", "zz", LiveTurn.JOB, "0x99")), null);
-		t.apply(event("tool:result", Maps.of("id", "b", "name", "file_read")), null);
-		assertNull(t.longestRunning(), "a job named for a call never seen starting is not kept");
+		assertNull(t.longestRunning());
 	}
 }

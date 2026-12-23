@@ -147,6 +147,40 @@ class EirTest {
 	}
 
 	@Test
+	void eirTakesPermissionsFromAnAgentButGivesNoneWithoutTheUser() throws Exception {
+		AMap<AString, ACell> read = Maps.of("with", "w/", "can", "crud/read"), jobs = Maps.of("with", "j/", "can", "job/read");
+		run(user, "v/ops/agent/create", Maps.of(Fields.AGENT_ID, "eir-caps", Fields.CONFIG,
+			Maps.of("operation", AppConfig.DEFAULT_OPERATION, "caps", Vectors.of(read, jobs))));
+		asEir(update("eir-caps", Vectors.of(read)));
+		assertEquals(Vectors.of(read), caps("eir-caps"), "narrowed at once");
+
+		Job widen = as(Eir.AGENT_ID, Eir.OP_RUN, update("eir-caps", Vectors.of(read, jobs)));
+		Inbox.Request card = null;
+		for (long by = System.currentTimeMillis() + 10_000; card == null && System.currentTimeMillis() < by; Thread.onSpinWait()) {
+			card = Inbox.parse(venue.inbox(userDID), userDID).stream().filter(Inbox.Request::open).findFirst().orElse(null);
+		}
+		assertNotNull(card, "giving it back waits for the user");
+		assertEquals(Vectors.of(read), caps("eir-caps"), "and nothing changes meanwhile");
+		Inbox.answer(user, card.id(), new Inbox.Answer(java.util.Map.of("ok", true), java.util.Map.of(), java.util.List.of(), null));
+		widen.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		assertEquals(Vectors.of(read, jobs), caps("eir-caps"), "approved, it goes ahead");
+
+		assertThrows(Exception.class, () -> asEir(update("eir-caps", covia.venue.Config.UNRESTRICTED)), "never the user's whole authority");
+		assertThrows(Exception.class, () -> asEir(update("eir-caps", Vectors.of(Maps.of("with", "w/", "can", "crud/delete")))),
+			"nor a delete that would not ask");
+		assertEquals(Vectors.of(read, jobs), caps("eir-caps"));
+	}
+
+	private static AMap<AString, ACell> update(String agent, ACell caps) {
+		return Maps.of("operation", "v/ops/agent/update", "user", userDID, "reason", "Testing what she may give.",
+			"input", Maps.of(Fields.AGENT_ID, agent, Fields.CONFIG, Maps.of("caps", caps)));
+	}
+
+	private static ACell caps(String agent) {
+		return RT.getIn(venue.agentRecord(userDID, agent), "config", "caps");
+	}
+
+	@Test
 	void theGodsAreBeyondEirsReach() throws Exception {
 		assertThrows(Exception.class, () -> asEir(Maps.of("operation", "v/ops/agent/update",
 			"input", Maps.of(Fields.AGENT_ID, Odin.AGENT_ID, Fields.CONFIG, Maps.empty()), "reason", "Testing her reach.")),
@@ -172,17 +206,17 @@ class EirTest {
 
 	@Test
 	void aPlanFailureIsNeverHandedToEir() throws Exception {
-		// An agent on the plan's route on a computer with no plan key: the plan's problem, not the agent's.
+		// An agent on the plan's route on a computer with no plan token: the plan's problem, not the agent's.
 		AppConfig.Chat onPlan = new AppConfig.Chat("eir-plan", AppConfig.DEFAULT_OPERATION,
 			tau.plan.IncludedModels.OPERATION, "Echo the user.");
 		ChatSession chat = new ChatSession(user, onPlan);
 		assertThrows(Exception.class, () -> chat.send("one"));
 		run(user, "v/ops/agent/update", Maps.of(Fields.AGENT_ID, "eir-plan", Fields.CONFIG,
-			Maps.of("model", "anthropic/claude-haiku-5.5", "apiKey", tau.plan.IncludedModels.KEY_REF)));
+			Maps.of("model", "anthropic/claude-haiku-5.5", "apiKey", tau.plan.IncludedModels.TOKEN_REF)));
 		assertThrows(Exception.class, () -> chat.send("two"));
 		Exception again = assertThrows(Exception.class, () -> chat.send("three"));
-		assertTrue(tau.ui.Problems.describe(again).details().contains(tau.plan.IncludedModels.KEY_REF),
-			"the turn failed on the missing plan key");
+		assertTrue(tau.ui.Problems.describe(again).details().contains(tau.plan.IncludedModels.TOKEN_REF),
+			"the turn failed on the missing plan token");
 		assertTrue(Suspension.byFault(run(user, "v/ops/agent/info", Maps.of(Fields.AGENT_ID, "eir-plan"))),
 			"and left the agent stopped by a fault, which would ask Eir");
 		assertNull(chat.repair(), "a plan failure is never Eir's to repair");

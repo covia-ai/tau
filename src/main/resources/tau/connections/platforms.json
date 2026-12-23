@@ -153,7 +153,7 @@
     {
       "id": "trello", "name": "Trello", "group": "issues", "route": "token",
       "does": "Read and update your Trello boards, lists, and cards",
-      "skill": "v/skills/tau/platforms/trello",
+      "skill": "v/skills/tau/platforms/trello", "core": "trello",
       "host": "api.trello.com",
       "fields": [
         { "id": "key", "label": "API key", "placeholder": "From your Power-Up's API key page" },
@@ -188,7 +188,7 @@
     {
       "id": "confluence", "name": "Confluence", "group": "docs", "route": "token",
       "does": "Search and read pages on your own Confluence Cloud site",
-      "skill": "v/skills/tau/platforms/confluence",
+      "skill": "v/skills/tau/platforms/confluence", "core": "confluence",
       "site": { "suffix": ".atlassian.net", "example": "yoursite.atlassian.net" },
       "fields": [
         { "id": "site", "label": "Site", "site": true, "placeholder": "yoursite.atlassian.net" },
@@ -319,12 +319,12 @@
     {
       "id": "zendesk", "name": "Zendesk", "group": "chat", "route": "token",
       "does": "Read and update support tickets on your Zendesk site",
-      "skill": "v/skills/tau/platforms/zendesk",
+      "skill": "v/skills/tau/platforms/zendesk", "core": "zendesk",
       "site": { "suffix": ".zendesk.com", "example": "yourcompany.zendesk.com" },
       "fields": [
         { "id": "site", "label": "Site", "site": true, "placeholder": "yourcompany.zendesk.com" },
         { "id": "email", "label": "Email", "placeholder": "you@example.com" },
-        { "id": "token", "label": "API token", "secret": true, "placeholder": "Your Zendesk API token" }
+        { "id": "token", "label": "API token", "secret": true, "placeholder": "An existing Zendesk API token" }
       ],
       "secrets": [ { "name": "ZENDESK_AUTH", "value": "Basic b64({email}/token:{token})" } ],
       "test": {
@@ -332,8 +332,8 @@
         "headers": { "Authorization": "{secret}", "Accept": "application/json" },
         "account": ["/user/name", "/user/email"]
       },
-      "tokenUrl": "https://support.zendesk.com/hc/en-us/articles/4408889192858",
-      "scopes": "An API token from Admin Center, then Apps and integrations, then Zendesk API. It acts with your own agent role.",
+      "tokenUrl": "https://support.zendesk.com/hc/en-us/articles/4408889192858", "tokenLink": "About Zendesk API tokens",
+      "scopes": "An API token you already have, which acts with your own agent role. Zendesk no longer lets anyone create one, and existing ones stop working on 30 April 2027. Tau can't use the OAuth tokens that replace them.",
       "prompts": ["Which tickets are waiting on me?", "Summarise today's new tickets"]
     },
     {
@@ -386,7 +386,7 @@
     {
       "id": "datadog", "name": "Datadog", "group": "monitoring", "route": "token",
       "does": "Read monitors, dashboards, and recent events on Datadog's US1 site",
-      "skill": "v/skills/tau/platforms/datadog",
+      "skill": "v/skills/tau/platforms/datadog", "core": "datadog",
       "host": "api.datadoghq.com",
       "fields": [
         { "id": "apiKey", "label": "API key", "secret": true, "placeholder": "Your organisation's API key" },
@@ -408,7 +408,7 @@
     {
       "id": "cloudflare", "name": "Cloudflare", "group": "deploy", "route": "token",
       "does": "See your zones, DNS records, and Workers, and change them if you allow it",
-      "skill": "v/skills/tau/platforms/cloudflare",
+      "skill": "v/skills/tau/platforms/cloudflare", "core": "cloudflare",
       "host": "api.cloudflare.com",
       "fields": [ { "id": "token", "label": "API token", "secret": true, "placeholder": "A user API token" } ],
       "secrets": [ { "name": "CLOUDFLARE_API_TOKEN", "value": "{token}" } ],
@@ -424,7 +424,7 @@
     {
       "id": "vercel", "name": "Vercel", "group": "deploy", "route": "token",
       "does": "See your projects and deployments, and redeploy if you allow it",
-      "skill": "v/skills/tau/platforms/vercel",
+      "skill": "v/skills/tau/platforms/vercel", "core": "vercel",
       "host": "api.vercel.com",
       "fields": [ { "id": "token", "label": "Token", "secret": true, "placeholder": "An account token" } ],
       "secrets": [ { "name": "VERCEL_TOKEN", "value": "{token}" } ],
@@ -475,7 +475,7 @@
     {
       "id": "shopify", "name": "Shopify", "group": "business", "route": "token",
       "does": "Look up orders, products, and customers in your shop",
-      "skill": "v/skills/tau/platforms/shopify",
+      "skill": "v/skills/tau/platforms/shopify", "core": "shopify",
       "site": { "suffix": ".myshopify.com", "example": "yourshop.myshopify.com" },
       "fields": [
         { "id": "site", "label": "Shop", "site": true, "placeholder": "yourshop.myshopify.com" },
@@ -483,12 +483,12 @@
       ],
       "secrets": [ { "name": "SHOPIFY_TOKEN", "value": "{token}" } ],
       "test": {
-        "method": "GET", "path": "/admin/api/2024-10/shop.json",
+        "method": "GET", "path": "/admin/api/2026-10/shop.json",
         "headers": { "X-Shopify-Access-Token": "{secret}", "Accept": "application/json" },
         "account": ["/shop/name"]
       },
-      "tokenUrl": "https://help.shopify.com/en/manual/apps/app-types/custom-apps",
-      "scopes": "An Admin API token from a custom app with read_orders, read_products, and read_customers only.",
+      "tokenUrl": "https://shopify.dev/docs/apps/build/dev-dashboard/get-api-access-tokens",
+      "scopes": "An Admin API token with read_orders, read_products, and read_customers only. One from a custom app made in your shop's admin keeps working. New apps are made in Shopify's Dev Dashboard, and their tokens last 24 hours, so you would replace yours each day.",
       "prompts": ["How many orders came in today?", "Which products are low on stock?"]
     },
     {

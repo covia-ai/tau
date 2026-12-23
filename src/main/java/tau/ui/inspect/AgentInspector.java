@@ -341,7 +341,7 @@ public final class AgentInspector {
 			d.note("Its deletes and overwrites don't ask you first, scheduled runs included.");
 			return;
 		}
-		boolean assistantSet = tau.model.AgentPermissions.words(tau.model.AgentPermissions.ASSISTANT).equals(a.permissions());
+		boolean assistantSet = tau.model.AgentPermissions.assistantWords(a.permissions());
 		if (assistantSet) {
 			d.section("Doesn't ask first").tip("What it does without waiting for you.");
 			for (String s : tau.model.AgentPermissions.DOES_NOT_ASK) d.prose(s);

@@ -32,7 +32,7 @@ regexes = [
 	# The made-up keys KeyShapesAndTitlesTest and DiagnosticsTest seed to prove every key shape is
 	# masked: each body says "seeded".
 	'''PRIVATE KEY-----\\nMIIEowIBAAKCAQEA1?seeded''',
-	# The made-up plan key PlanPanelTest links with.
+	# The made-up plan key PlanPanelTest linked with, still in the history the scan reads.
 	'''tpk_0123456789abcdef0123456789abcdef''',
 	# The made-up Vercel token DiagnosticsTest stores to prove a bare one is masked, and the
 	# made-up GitHub token OdinTest stores to prove an Unrestricted agent cannot route it away.
@@ -43,6 +43,8 @@ regexes = [
 	# The other owner's agent id AgentsRefusalTest used before 3c2b57c ("did:key:zOther/g/scout"),
 	# still in the history of be792ee. Not a key.
 	'''key:zOther/''',
+	# The made-up owner InboxSectionsTest shows an Inbox for ("did:key:z6MkSections"). Not a key.
+	'''key:z6MkSections''',
 ]
 
 [[allowlists]]

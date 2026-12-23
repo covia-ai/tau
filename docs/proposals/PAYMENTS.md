@@ -3,7 +3,7 @@
 How the treasury will make a payment so that it is paid at most once and
 always rests on what it settles. Nothing here is built: today `pay` takes a
 budget, recipient, amount and reason and pays at once
-([TREASURY.md](TREASURY.md)).
+([TREASURY.md](../TREASURY.md)).
 
 - **A payment settles a payable.** A payable records what is owed: to whom,
   how much, from which budget, why, and the evidence behind it.
@@ -25,8 +25,6 @@ idempotency key would catch it, but an LLM composing keys will reuse them by
 mistake or make a fresh one for the same payment. An ID handed out in the
 reply to `pay` would be lost with the reply. So the treasury hands out the ID
 before anything can be paid, and paying takes it.
-
-
 
 ## Payables
 
@@ -79,7 +77,7 @@ is sent.
 ## Grants
 
 Recording, cancelling and paying a payable each need `treasury/spend` on its
-budget ([TREASURY.md](TREASURY.md#grants)). Reading payables is
+budget ([TREASURY.md](../TREASURY.md#grants)). Reading payables is
 `treasury/read`.
 
 ## Not yet decided

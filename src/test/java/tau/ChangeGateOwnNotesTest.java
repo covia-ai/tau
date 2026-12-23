@@ -3,6 +3,7 @@ package tau;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,21 @@ class ChangeGateOwnNotesTest {
 	void ownNotesAndMemoryInTheWorkspaceGoAhead() {
 		assertEquals(ChangeGate.Change.NEW, change("v/ops/covia/write", Maps.of("path", "n/notes", "value", "x")));
 		assertEquals(ChangeGate.Change.NEW, change("v/ops/covia/write", Maps.of("path", "w/memory/likes", "value", "x")));
+	}
+
+	@Test
+	void whatAnOperationDoesIsReadFromItsFullPath() {
+		var venue = shared.venue().engine();
+		for (String op : ChangeGate.ADDITIVE) {
+			assertNotNull(venue.resolveAsset(convex.core.data.Strings.create(op), venue.venueContext()), op + " is the venue's");
+			assertEquals(ChangeGate.Change.NEW, change(op, Maps.of("path", "w/x")), op);
+		}
+		for (String op : ChangeGate.REPLACING) {
+			assertNotNull(venue.resolveAsset(convex.core.data.Strings.create(op), venue.venueContext()), op + " is the venue's");
+		}
+		for (String op : new String[] { "v/ops/token/create", "v/ops/callable/create", "v/ops/room/append", "v/ops/x/agent/y" }) {
+			assertEquals(ChangeGate.Change.UNKNOWN, change(op, Maps.of("name", "x")), op + " shares a name with one that goes ahead, and asks");
+		}
 	}
 
 	@Test
@@ -98,6 +114,29 @@ class ChangeGateOwnNotesTest {
 		assertTrue(ChangeGate.ownNotesOrMemory("v/ops/covia/write", Maps.of("path", "n/scratch")));
 		assertTrue(ChangeGate.ownNotesOrMemory("v/ops/memory", Maps.of("path", "w/memory", "command", "remember")));
 		assertTrue(ChangeGate.ownNotesOrMemory("v/ops/memory-recall", Maps.of("path", "n/memory")));
+	}
+
+	@Test
+	void memoryWithoutAPathIsTheSharedMemory() {
+		for (String command : new String[] { "recall", "remember", "update", "forget" }) {
+			assertEquals(ChangeGate.Change.NEW, change("v/ops/memory", Maps.of("command", command, "text", "x", "n", 1L)),
+				command + " goes to w/memory when no path is given");
+		}
+		assertEquals(ChangeGate.Change.NEW, change("v/ops/memory", Maps.of("command", "remember", "text", "x", "to", "w/plans")),
+			"a field memory ignores never stands in for its path");
+	}
+
+	@Test
+	void onlyMemoryHasADefaultPath() {
+		assertFalse(ChangeGate.ownNotesOrMemory("v/ops/covia/write", Maps.of("value", "x")), "a workspace write has no default");
+		assertFalse(ChangeGate.ownNotesOrMemory("v/ops/covia/delete", Maps.empty()));
+		assertFalse(ChangeGate.ownNotesOrMemory("v/ops/memory-other", Maps.empty()), "nor has another operation named like memory");
+		assertEquals(ChangeGate.Change.UNKNOWN, change("v/ops/memory", Maps.of("command", "remember", "text", "x", "root", "home")));
+		assertEquals(ChangeGate.Change.UNKNOWN, change("v/ops/memory", Maps.of("command", "remember", "text", "x", "drive", "docs")));
+		for (String path : new String[] { "", ".", "..", "w", "w/plans", "w/memory/../plans", "w/memory/./x", "w/memoryx" }) {
+			assertEquals(ChangeGate.Change.UNKNOWN, change("v/ops/memory", Maps.of("command", "remember", "text", "x", "path", path)),
+				"memory at '" + path + "' asks");
+		}
 	}
 
 	@Test

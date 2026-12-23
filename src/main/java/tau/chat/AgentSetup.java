@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 
 import tau.AppConfig;
+import tau.OlderInstall;
 import tau.TauSkillsAdapter;
 import tau.model.AgentPermissions;
 import tau.model.Providers;
@@ -21,12 +22,14 @@ import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.data.Vectors;
 import convex.core.data.prim.CVMBool;
+import convex.core.data.prim.CVMLong;
+import covia.adapter.agent.AbstractLLMAdapter;
 import covia.api.Fields;
 
 /**
  * The setup Tau gives every agent it makes for the owner — the main assistant
  * and those made from a template — in one place, so creating an agent and
- * bringing one up to date agree ({@link ChatSession}, {@code brightside:install-agent}).
+ * bringing one up to date agree ({@link ChatSession}, {@code v/ops/tau/install-agent}).
  *
  * <p>An agent's configuration has two kinds of part. Tau's {@link #STANDARD}
  * parts — the operation, tools, memory pins, skill sources, the Tau context
@@ -48,6 +51,16 @@ public final class AgentSetup {
 	private static final AString K_USER_NAME = Strings.intern("userName");
 
 	private AgentSetup() {
+	}
+
+	/**
+	 * {@code config} waiting {@code seconds} for a model that sends nothing
+	 * before its turn fails, or as it is for null: the venue's own limit then
+	 * stands. Anything the model sends starts the count again.
+	 */
+	public static AMap<AString, ACell> waiting(AMap<AString, ACell> config, Integer seconds) {
+		return (seconds == null) ? config
+			: config.assoc(AbstractLLMAdapter.K_LLM_TIMEOUT_MS, CVMLong.create(seconds * 1000L));
 	}
 
 	/**
@@ -128,7 +141,7 @@ public final class AgentSetup {
 	/** Owner pins plus the Tau context load, which tells the agent its model and the owner's name. */
 	static AMap<AString, ACell> loads(AMap<AString, ACell> existing, String pinnedSkill, String modelOperation,
 			String userName) {
-		AMap<AString, ACell> loads = (existing != null) ? existing : Maps.empty();
+		AMap<AString, ACell> loads = (existing != null) ? OlderInstall.withoutOldContext(existing) : Maps.empty();
 		if (pinnedSkill != null && !loads.containsKey(Strings.create(pinnedSkill))) {
 			loads = loads.assoc(Strings.create(pinnedSkill), Maps.of(
 				"skill", CVMBool.TRUE,
@@ -158,10 +171,12 @@ public final class AgentSetup {
 	/**
 	 * What an existing agent's Tau context load was told — its model and the
 	 * owner's name — so bringing it up to date keeps them: {@code [modelOperation, userName]},
-	 * each null where the load is missing or does not say.
+	 * each null where the load is missing or does not say. An agent made before the
+	 * rename holds it under its old key ({@link OlderInstall#CONTEXT_LOAD_KEY}).
 	 */
 	public static String[] contextInput(AMap<AString, ACell> loads) {
 		ACell input = (loads != null) ? convex.core.lang.RT.getIn(loads, ChatSession.CONTEXT_LOAD_KEY, K_INPUT) : null;
+		if (input == null && loads != null) input = convex.core.lang.RT.getIn(loads, OlderInstall.CONTEXT_LOAD_KEY, K_INPUT);
 		ACell model = convex.core.lang.RT.getIn(input, K_MODEL_OPERATION);
 		ACell user = convex.core.lang.RT.getIn(input, K_USER_NAME);
 		return new String[] { (model != null) ? model.toString() : null, (user != null) ? user.toString() : null };

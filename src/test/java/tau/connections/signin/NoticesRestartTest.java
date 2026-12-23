@@ -4,9 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -24,16 +23,16 @@ import covia.venue.Engine;
 import covia.venue.RequestContext;
 import tau.EmbeddedVenue;
 import tau.Identity;
+import tau.Notifications;
 import tau.OwnAsks;
 import tau.SharedVenue;
 import tau.StoreTestDirectory;
 
 /**
- * "Sign in again" notices across a restart, on a persistent store: the next
- * run takes up a notice whose connection still needs signing in, so a yes
- * opens that sign-in and signing in withdraws it, raises no second notice for
- * it, and closes a notice whose connection no longer needs one. Each test has
- * a store of its own, so the tests run side by side.
+ * "Sign in again" notices across a restart, on a persistent store: one whose
+ * connection still needs signing in stands with no second beside it, signing
+ * in takes it back, and one no longer needed goes. A request from before Tau
+ * had notices gives way to one.
  */
 @Execution(ExecutionMode.CONCURRENT)
 class NoticesRestartTest {
@@ -49,91 +48,72 @@ class NoticesRestartTest {
 				venue.engine().getVenueState().users().ensure(owner);
 				String did = owner;
 				Notices before = new Notices(venue.engine(), () -> did);
-				for (String id : new String[] { "lapsed", "fixed", "removed" }) {
-					before.changed(needing(id, "Stub " + id));
-					before.raised().get(10, TimeUnit.SECONDS);
-				}
-				assertEquals(3, open(venue.engine(), owner).size());
+				for (String id : new String[] { "lapsed", "fixed", "removed" }) before.changed(needing(id, "Stub " + id));
+				assertEquals(3, told(venue, owner).size());
 			}
 
 			try (EmbeddedVenue venue = EmbeddedVenue.launch(config)) {
-				Engine engine = venue.engine();
 				String did = owner;
-				CompletableFuture<String> yes = new CompletableFuture<>();
-				Notices after = new Notices(engine, () -> did, yes::complete);
-				Map<String, SignIn.Status> now = Map.of("lapsed", needing("lapsed", "Stub lapsed"),
-					"fixed", new SignIn.Status("fixed", "Stub fixed", SignIn.State.CONNECTED, null, null, List.of(), null, 1));
-				Notices.Lookup lookup = new Notices.Lookup() {
-					@Override
-					public SignIn.Status apply(String id) {
-						return now.getOrDefault(id, SignIn.Status.none(id));
-					}
-
-					@Override
-					public List<SignIn.Status> all() {
-						return List.copyOf(now.values());
-					}
-				};
+				Notices after = new Notices(venue.engine(), () -> did);
+				Notices.Lookup lookup = lookup(needing("lapsed", "Stub lapsed"), connected("fixed", "Stub fixed"));
 				assertEquals(1, after.adopt(lookup), "only the connection still needing a sign-in");
-				assertEquals(0, after.adopt(lookup), "taking up twice changes nothing");
-				List<OwnAsks.Open> open = open(engine, owner);
-				assertEquals(1, open.size(), "the other two are closed");
-				assertEquals(3, engine.getVenueState().users().user(owner).inbox().getAll().count(), "their records kept");
+				assertEquals(1, after.adopt(lookup), "taking up twice changes nothing");
+				List<Notifications.Notice> told = told(venue, owner);
+				assertEquals(List.of("lapsed"), told.stream().map(Notifications.Notice::connection).toList());
 
-				// Still needing it, as the resume may say: no second notice.
+				// Still needing it, as the resume may say, in other words: no second notice.
+				after.changed(new SignIn.Status("lapsed", "Other", SignIn.State.NEEDS_SIGN_IN, null, null, List.of(), null, 1));
+				assertEquals(told, told(venue, owner));
+				after.changed(connected("lapsed", "Stub lapsed"));
+				assertEquals(List.of(), told(venue, owner), "signing in takes it back");
 				after.changed(needing("lapsed", "Stub lapsed"));
-				assertEquals(1, open(engine, owner).size());
-
-				// Answered yes: the sign-in opens for that connection.
-				AString id = Strings.create(open.get(0).id().toHexString());
-				engine.jobs().invokeOperation("v/ops/hitl/respond", Hitl.answer(id.toString()).answer("signin", true).build(),
-					RequestContext.of(Strings.create(owner))).awaitResult(10_000);
-				assertEquals("lapsed", yes.get(10, TimeUnit.SECONDS));
+				assertTrue(told(venue, owner).get(0).unread(), "and the next lapse is news again");
 			}
 		}
 	}
 
 	@Test
-	void signingInAfterARestartWithdrawsTheNotice() throws Exception {
-		try (StoreTestDirectory directory = new StoreTestDirectory()) {
-			var config = SharedVenue.config(directory.path())
-				.assoc(covia.venue.Config.STORE, Strings.create(directory.path().resolve("venue.etch").toString()));
-			String owner;
-			try (EmbeddedVenue venue = EmbeddedVenue.launch(config)) {
-				owner = Identity.of("notice-signer").userDID(venue.did());
-				venue.engine().getVenueState().users().ensure(owner);
-				String did = owner;
-				Notices before = new Notices(venue.engine(), () -> did);
-				before.changed(needing("lapsed", "Stub"));
-				before.raised().get(10, TimeUnit.SECONDS);
+	void signingInWhileLockedTakesTheNoticeBack() throws Exception {
+		try (EmbeddedVenue venue = EmbeddedVenue.launch(SharedVenue.config(java.nio.file.Files.createTempDirectory("tau-notice-locked")))) {
+			String did = Identity.of("notice-locked").userDID(venue.did());
+			venue.engine().getVenueState().users().ensure(did);
+			AtomicReference<String> owner = new AtomicReference<>(did);
+			Notices notices = new Notices(venue.engine(), owner::get);
+			notices.changed(needing("lapsed", "Stub"));
+			assertEquals(1, told(venue, did).size());
+			owner.set(null);
+			notices.changed(connected("lapsed", "Stub"));
+			assertEquals(List.of(), told(venue, did));
+		}
+	}
+
+	/** What Tau asked before it had notices, with its connection recorded and without, as earlier versions left them. */
+	@Test
+	void aRequestFromAnEarlierVersionGivesWayToANotice() throws Exception {
+		try (EmbeddedVenue venue = EmbeddedVenue.launch(SharedVenue.config(java.nio.file.Files.createTempDirectory("tau-notice-old")))) {
+			Engine engine = venue.engine();
+			String did = Identity.of("notice-old").userDID(venue.did());
+			engine.getVenueState().users().ensure(did);
+			for (String provider : List.of("Recorded", "Unrecorded", "Fixed")) {
+				ACell request = Hitl.request(Notices.title(provider)).ask(Hitl.approval("signin", "Sign in now?")).build();
+				if (!"Unrecorded".equals(provider)) {
+					request = OwnAsks.mark(request, OwnAsks.SIGNIN, Notices.CONNECTION, provider.toLowerCase(java.util.Locale.ROOT));
+				}
+				Job job = engine.jobs().invokeOperation("v/ops/hitl/request", request, RequestContext.of(Strings.create(did)));
+				assertEquals(Status.INPUT_REQUIRED, job.getStatus());
 			}
-			try (EmbeddedVenue venue = EmbeddedVenue.launch(config)) {
-				Engine engine = venue.engine();
-				String did = owner;
-				Notices after = new Notices(engine, () -> did);
-				assertEquals(1, after.adopt(id -> needing(id, "Stub")));
-				OwnAsks.Open notice = open(engine, owner).get(0);
-				Job job = engine.jobs().getJob(notice.id());
-				after.changed(new SignIn.Status("lapsed", "Stub", SignIn.State.CONNECTED, null, null, List.of(), null, 1));
-				CompletableFuture<Void> ended = new CompletableFuture<>();
-				job.subscribe(j -> {
-					if (j.isFinished()) ended.complete(null);
-				});
-				if (job.isFinished()) ended.complete(null);
-				ended.get(10, TimeUnit.SECONDS);
-				assertEquals(Status.CANCELLED, job.getStatus());
-				AMap<AString, ACell> record = engine.getVenueState().users().user(owner).inbox().request(notice.id()).getRecord();
-				assertEquals(Hitl.CANCELLED, record.get(Hitl.STATUS));
-				assertTrue(RT.getIn(record, Hitl.RESPONSE, Hitl.COMMENT) != null, "closed with its reason");
-			}
+			Notices notices = new Notices(engine, () -> did);
+			notices.adopt(lookup(needing("recorded", "Recorded"), needing("unrecorded", "Unrecorded"), connected("fixed", "Fixed")));
+			assertEquals(List.of(), OwnAsks.open(engine, Strings.create(did)), "no question is left open");
+			assertEquals(3, engine.getVenueState().users().user(did).inbox().getAll().count(), "their records are kept");
+			assertEquals(java.util.Set.of("recorded", "unrecorded"),
+				java.util.Set.copyOf(told(venue, did).stream().map(Notifications.Notice::connection).toList()));
 		}
 	}
 
 	/**
-	 * As the app wires it, over a real sign-in: a lapse raises the notice,
-	 * an unlock's resume leaves it standing, and after a restart the new
-	 * keeper's resume takes it up from the stored sign-in, so a yes opens
-	 * that connection's sign-in.
+	 * As the app wires it, over a real sign-in: a lapse raises the notice, an
+	 * unlock's resume leaves it standing, and so does the next run's.
 	 */
 	@Test
 	void aKeeperTakesUpItsNoticeAfterARestart() throws Exception {
@@ -144,37 +124,31 @@ class NoticesRestartTest {
 			config = config.assoc(covia.venue.Config.ADAPTERS,
 				adapters.assoc(Strings.create("http"), convex.core.data.Maps.of("allowedHosts", convex.core.data.Vectors.of("localhost"))));
 			String owner;
+			List<Notifications.Notice> raised;
 			try (EmbeddedVenue venue = EmbeddedVenue.launch(config)) {
 				owner = Identity.of("keeper-owner").userDID(venue.did());
 				venue.engine().getVenueState().users().ensure(owner);
 				String did = owner;
 				SignIn signIn = new SignIn(Secrets.of(venue, () -> did), stub.browser(), stub.oauthHttp(),
 					System::currentTimeMillis, System::currentTimeMillis, new SignInFlowTest.ManualScheduler());
-				try (SignInKeeper keeper = new SignInKeeper(signIn, venue.engine(), venue.mcpServers(), () -> did, null)) {
+				try (SignInKeeper keeper = new SignInKeeper(signIn, venue.engine(), venue.mcpServers(), () -> did)) {
 					signIn.start(SignIn.Request.mcp("kept", "Stub", StubProvider.RESOURCE, "MCP_KEPT"), null).result()
 						.get(10, TimeUnit.SECONDS);
 					stub.refreshRevoked = true;
 					signIn.refreshAsync("kept").get(10, TimeUnit.SECONDS);
-					keeper.notices().raised().get(10, TimeUnit.SECONDS);
-					assertEquals(1, open(venue.engine(), owner).size());
-					keeper.resume(); // an unlock: this run's notice stands
-					assertEquals(1, open(venue.engine(), owner).size(), "an unlock keeps the live notice");
+					raised = told(venue, owner);
+					assertEquals(List.of("kept"), raised.stream().map(Notifications.Notice::connection).toList());
+					keeper.resume(); // an unlock
+					assertEquals(raised, told(venue, owner));
 				}
 			}
-
 			try (EmbeddedVenue venue = EmbeddedVenue.launch(config)) {
 				String did = owner;
-				CompletableFuture<String> yes = new CompletableFuture<>();
 				SignIn signIn = new SignIn(Secrets.of(venue, () -> did), stub.browser(), stub.oauthHttp(),
 					System::currentTimeMillis, System::currentTimeMillis, new SignInFlowTest.ManualScheduler());
-				try (SignInKeeper keeper = new SignInKeeper(signIn, venue.engine(), venue.mcpServers(), () -> did, yes::complete)) {
+				try (SignInKeeper keeper = new SignInKeeper(signIn, venue.engine(), venue.mcpServers(), () -> did)) {
 					keeper.resume();
-					List<OwnAsks.Open> open = open(venue.engine(), owner);
-					assertEquals(1, open.size(), "taken up, not closed or raised again");
-					venue.engine().jobs().invokeOperation("v/ops/hitl/respond",
-						Hitl.answer(open.get(0).id().toHexString()).answer("signin", true).build(),
-						RequestContext.of(Strings.create(owner))).awaitResult(10_000);
-					assertEquals("kept", yes.get(10, TimeUnit.SECONDS));
+					assertEquals(raised, told(venue, owner), "taken up, not raised again");
 				}
 			}
 		}
@@ -184,7 +158,25 @@ class NoticesRestartTest {
 		return new SignIn.Status(id, provider, SignIn.State.NEEDS_SIGN_IN, null, null, List.of(), null, 1);
 	}
 
-	private static List<OwnAsks.Open> open(Engine engine, String owner) {
-		return OwnAsks.open(engine, Strings.create(owner));
+	private static SignIn.Status connected(String id, String provider) {
+		return new SignIn.Status(id, provider, SignIn.State.CONNECTED, null, null, List.of(), null, 1);
+	}
+
+	private static Notices.Lookup lookup(SignIn.Status... connections) {
+		return new Notices.Lookup() {
+			@Override
+			public SignIn.Status apply(String id) {
+				return all().stream().filter(s -> s.id().equals(id)).findFirst().orElse(SignIn.Status.none(id));
+			}
+
+			@Override
+			public List<SignIn.Status> all() {
+				return List.of(connections);
+			}
+		};
+	}
+
+	private static List<Notifications.Notice> told(EmbeddedVenue venue, String owner) {
+		return new Notifications.Source(venue.engine(), owner, owner).project().notices();
 	}
 }

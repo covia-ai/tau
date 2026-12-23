@@ -23,6 +23,7 @@ import javax.swing.text.JTextComponent;
 
 import tau.Tau;
 import tau.Inbox;
+import tau.Notifications;
 import tau.ui.MainWindow;
 import tau.ui.onboarding.OnboardingWizard;
 
@@ -418,8 +419,7 @@ public final class ScreenShots {
 		java.util.function.BiFunction<String, Integer, String> status = (st, pct) -> tau.plan.PlanStub.status(st, pct)
 			.replace("\"planName\":\"Plan\"", "\"planName\":\"Tau Plus\"")
 			.replaceAll("\"models\":\\[.*?\\]", java.util.regex.Matcher.quoteReplacement("\"models\":" + models));
-		stub.answer("/v1/link/status", 200, "{\"state\":\"active\",\"planKey\":\"tpk_" + "s".repeat(43)
-			+ "\",\"plan\":" + status.apply("active", 62) + "}");
+		stub.answer("/v1/link/status", 200, "{\"state\":\"active\",\"plan\":" + status.apply("active", 62) + "}");
 		state.checkLink();
 		Thread.sleep(500);
 		String[][] states = {
@@ -470,12 +470,12 @@ public final class ScreenShots {
 				}
 			}
 		}
-		stub.answer("/v1/plan", 401, "{\"error\":{\"code\":\"plan_key_invalid\",\"message\":\"plan_key_invalid: x\"}}");
+		stub.refuseAll(true);
 		state.refresh();
 		for (Dimension size : sizes) {
 			screens.resize(size);
 			screens.settings("PLAN");
-			shoot(window, out, mode, "plan-relink", size);
+			shoot(window, out, mode, "plan-sign-in-refused", size);
 		}
 	}
 
@@ -1082,9 +1082,25 @@ public final class ScreenShots {
 					now - i * 60_000L, now + 28 * 60_000L, null, null));
 			}
 			onEdt(() -> {
-				window.setInbox(requests);
+				window.setInbox(requests, new Notifications.Snapshot(sampleNotices(now), java.util.Set.of(), List.of()));
 				return null;
 			});
+		}
+
+		/** One notice of each kind, new, and one already read. */
+		private static List<Notifications.Notice> sampleNotices(long now) {
+			String owner = "did:key:z6MkSample";
+			return List.of(
+				new Notifications.Notice("n1", owner, Notifications.Sender.TAU, "tau", Notifications.Kind.SECURITY, "Thor revoked the access token “Laptop”",
+					"Tools using this token can't reach Tau any more. To let one back in, make a new token.",
+					"It was used from a tool you don't have connected.", "vault/access", "Make a new token…", null,
+					now - 60_000L, false),
+				new Notifications.Notice("n2", owner, Notifications.Sender.TAU, "tau", Notifications.Kind.FIX, "Sign in to Google again",
+					"Tau can't reach your calendar until you do.", null, null, "Sign in…", "google", now - 120_000L, false),
+				new Notifications.Notice("n3", owner, Notifications.Sender.AGENT, owner + ":g:scout", Notifications.Kind.NEWS, "The release notes are ready",
+					"They cover the nine changes since the last release.", null, null, null, null, now - 180_000L, false),
+				new Notifications.Notice("n4", owner, Notifications.Sender.AGENT, owner + ":g:scout", Notifications.Kind.NEWS, "Two files could not be synced",
+					null, null, null, null, null, now - 86_400_000L, true));
 		}
 
 		interface Call {

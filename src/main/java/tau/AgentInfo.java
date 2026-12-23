@@ -122,7 +122,7 @@ public final class AgentInfo {
 
 	/**
 	 * Reads {@code agentId}'s summary as the owner and joins it with the already-read
-	 * {@code record} ({@code g/<agentId>}, may be null). Null if the agent does not exist.
+	 * {@code record} ({@link EmbeddedVenue#runningRecord}, may be null). Null if the agent does not exist.
 	 */
 	public static Summary load(Venue client, ACell record, String agentId, String ownerDID, String ownerName,
 			boolean standard) {
@@ -137,6 +137,8 @@ public final class AgentInfo {
 		if (!(info instanceof AMap)) return null;
 
 		ACell config = RT.getIn(info, Fields.CONFIG);
+		// The model it runs on is the record's to say: its own config may leave it to its maker's.
+		ACell running = (record == null) ? config : RT.getIn(record, Fields.CONFIG);
 		String name = str(RT.getIn(config, "name"));
 		List<SessionHistory.Session> sessions = (record != null) ? SessionHistory.sessionsOf(record) : List.of();
 		long lastActive = sessions.isEmpty() ? 0 : sessions.getFirst().lastTs();
@@ -145,7 +147,7 @@ public final class AgentInfo {
 		return new Summary(agentId, (name != null && !name.isBlank()) ? name : agentId, did, ownerDID, ownerName,
 			standard, str(RT.getIn(info, Fields.STATUS)), render(RT.getIn(info, "error")),
 			lng(RT.getIn(info, "tasks")), lng(RT.getIn(info, "timelineLength")),
-			model(str(RT.getIn(config, "llmOperation")), str(RT.getIn(config, "model"))),
+			model(str(RT.getIn(running, "llmOperation")), str(RT.getIn(running, "model"))),
 			str(RT.getIn(config, Fields.OPERATION)),
 			str(RT.getIn(config, "systemPrompt")),
 			CVMBool.TRUE.equals(RT.getIn(config, "defaultTools")),

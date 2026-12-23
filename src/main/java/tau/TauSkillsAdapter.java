@@ -12,6 +12,7 @@ import convex.core.data.ACell;
 import convex.core.data.AMap;
 import convex.core.data.AString;
 import convex.core.data.Hash;
+import convex.core.data.Strings;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
 import covia.adapter.AAdapter;
@@ -218,6 +219,13 @@ public class TauSkillsAdapter extends AAdapter {
 			pendingCatalogEntries.put(path, hash);
 			ownedCatalogEntries.put("v/adapters/" + getName() + "/skills/" + name, hash);
 		});
+		// A store from before the rename keeps the skills as that build shipped them, and an agent may
+		// still pin one there: published over, so what it reads is this build's. A new store has none.
+		if (engine.resolvePath(Strings.create(OlderInstall.SKILLSET), RequestContext.of(engine.getDIDString())) != null) {
+			for (String path : SHIPPED) {
+				pendingCatalogEntries.put(OlderInstall.skillPath(path), installed.get(SkillLibrary.name(path)));
+			}
+		}
 	}
 
 	@Override

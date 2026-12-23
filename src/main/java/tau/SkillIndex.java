@@ -32,7 +32,7 @@ public final class SkillIndex {
 	/**
 	 * One discoverable skill.
 	 *
-	 * @param name        the skill's name — what the model loads it by
+	 * @param name        what the model loads it by: its key in a directory, whatever its own name says
 	 * @param path        its lattice path, {@code <skillset>/<key>} — what loads refer to
 	 * @param skillset    the directory it lives in: a configured skillset, a revealed
 	 *                    one, or the parent skill whose map holds it
@@ -134,7 +134,8 @@ public final class SkillIndex {
 			int slash = path.lastIndexOf('/');
 			String key = (slash >= 0) ? path.substring(slash + 1) : path;
 			String dir = (slash >= 0) ? path.substring(0, slash) : "";
-			place(describe(key, path, dir, cell));
+			String name = str(RT.getIn(cell, "name"));
+			place(describe((name != null) ? name : key, path, dir, cell));
 		}
 
 		/** Files the skill under its directory, marks a namesake shadowed, and queues what it reveals. */
@@ -149,8 +150,7 @@ public final class SkillIndex {
 		}
 	}
 
-	private static Found describe(String key, String path, String dir, ACell cell) {
-		String name = str(RT.getIn(cell, "name"));
+	private static Found describe(String name, String path, String dir, ACell cell) {
 		List<String> skills = strings(RT.getIn(cell, "skill", "skills"));
 		List<String> sets = strings(RT.getIn(cell, "skill", "skillsets"));
 		List<String> children = new ArrayList<>(skills);
@@ -158,7 +158,7 @@ public final class SkillIndex {
 		List<Ref> reveals = new ArrayList<>();
 		for (String s : skills) reveals.add(new Ref(false, s));
 		for (String s : sets) reveals.add(new Ref(true, s));
-		return new Found(new Skill((name != null) ? name : key, path, dir,
+		return new Found(new Skill(name, path, dir,
 			str(RT.getIn(cell, "description")), strings(RT.getIn(cell, "skill", "tools")),
 			List.copyOf(children), false), cell, List.copyOf(reveals));
 	}

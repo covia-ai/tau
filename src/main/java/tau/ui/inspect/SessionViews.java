@@ -27,6 +27,7 @@ import tau.SessionHistory;
 import tau.SkillIndex;
 import tau.EmbeddedVenue;
 import tau.chat.ChatSession;
+import tau.chat.LiveTurn;
 import covia.venue.AgentEvents;
 import tau.ui.chat.ActivityLabels;
 import tau.ui.chat.ChatPanel;
@@ -180,7 +181,11 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	private ChatSession session;
 	private Venue client;
 	private Supplier<ACell> agentRecord;
+	/** The turn a session of the bound agent is in now, or null. */
+	private java.util.function.Function<String, LiveTurn> turnNow;
 	private SessionFeed feed;
+	/** Whether anyone can see the view, which is when it reads; a test without a window says so itself. */
+	java.util.function.BooleanSupplier showing = this::isShowing;
 	private AutoCloseable subscription;
 	private List<SessionHistory.Session> sessions = List.of();
 	private boolean restore;
@@ -286,9 +291,10 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		String aid = session.config().agentId();
 		setAgent(aid);
 		agentRecord = () -> venue.agentRecord(owner, aid);
-		feed = new SessionFeed(agentRecord, this::isShowing, this::updated);
+		feed = new SessionFeed(agentRecord, showing, this::updated);
 		SessionFeed bound = feed;
 		ActivityLabels labels = new ActivityLabels();
+		turnNow = sid -> venue.turnInFlight(owner, aid, sid);
 		subscription = venue.subscribeAgent(owner, aid, event -> {
 			String label = labels.label(venue, owner, event);
 			SwingUtilities.invokeLater(() -> {
@@ -296,7 +302,11 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 				followAcceptedSession();
 				bound.refresh();
 				if (changesActivity(event)) agentChanged();
-				if (sessionId == null || event.concerns(Blob.parse(sessionId))) chat.showActivity(event, label);
+				if (sessionId == null || event.concerns(Blob.parse(sessionId))) {
+					chat.showActivity(event, label);
+					if (AgentEvents.CYCLE_END.equals(event.type())) chat.endWatch();
+					watchTurn(false);
+				}
 			});
 		});
 		feed.select(sessionId);
@@ -310,13 +320,28 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 			|| AgentEvents.STATUS.equals(type);
 	}
 
+	/**
+	 * Shows the turn the open conversation is in, if it is in one and the chat
+	 * isn't already showing it. {@code inCycle} says the record has one, which
+	 * counts even when none of its events has been seen.
+	 */
+	private void watchTurn(boolean inCycle) {
+		if (sessionId == null || turnNow == null || restore || chat.turnStatus() != null) return;
+		LiveTurn turn = turnNow.apply(sessionId);
+		if (turn != null) chat.watch(turn);
+		else if (inCycle) chat.watch(new LiveTurn());
+	}
+
 	private void updated(SessionFeed.Update update) {
 		if (followAcceptedSession()) return;
 		sessions = update.sessions();
 		if (update.selected() != null) {
+			// The conversation is drawn afresh, so the turn is shown again below it
+			if (restore || !update.active()) chat.endWatch();
 			if (restore) chat.restoreSelected(update.selected().items());
 			else chat.refreshTo(update.selected().items(), update.active());
 			restore = false;
+			watchTurn(SessionHistory.isInCycle(update.record(), sessionId));
 			if (!update.active()) sessionChanged();
 		}
 		host.sessionsChanged(sessions, sessionId);
@@ -485,6 +510,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		session = null;
 		client = null;
 		agentRecord = null;
+		turnNow = null;
 		restore = false;
 		if (subscription != null) {
 			try {

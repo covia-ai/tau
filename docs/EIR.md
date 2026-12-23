@@ -46,9 +46,9 @@ Tau asks her by itself, as the venue operator or as the owner:
   does not ask her again. A failure that is the paid plan's (one of its
   refusal codes, its missing key, or its service out of reach) never asks
   her: nothing in the agent is broken, and the chat shows the plan's card
-  ([CONFIGURATION.md](CONFIGURATION.md#plan)).
+  ([PLAN.md](PLAN.md#when-a-request-fails)).
 
-The owner's assistants ask her with `brightside:ask-eir`; the `diagnostics`
+The owner's assistants ask her with `v/ops/tau/ask-eir`; the `diagnostics`
 skill teaches them when ([SKILLS.md](SKILLS.md)). The other gods and the
 owner may ask her too.
 
@@ -74,13 +74,15 @@ same build. A restart cuts short whatever is running, so she prefers the
 smallest repair that works. Everything else (overwriting or deleting a skill
 of the owner's, deleting or compacting a conversation, changing an agent's
 tools, model or instructions, disabling or reconfiguring an adapter) she asks
-the owner first, saying exactly what would change.
+the owner first, saying exactly what would change. Giving an agent
+permissions it lacks waits for that user's yes in their Inbox whatever she was
+told ([GODS.md](GODS.md)); taking some away does not.
 
 ### Upgrades
 
 After a new version, or a change to Tau's agent setup or shipped skills, she
 brings the owner's account up to date. Each agent Tau made goes onto Tau's
-current setup through `brightside:upgrade-agent`, which changes only Tau's
+current setup through `v/ops/tau/upgrade-agent`, which changes only Tau's
 own parts and keeps the agent's prompt, model, name, caps and the owner's
 pins ([SKILLS.md](SKILLS.md#what-the-assistant-starts-with)). App-owned tools
 and context are replaced, so the upgrade can change behaviour; she reports it.

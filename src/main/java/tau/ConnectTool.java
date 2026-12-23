@@ -13,7 +13,7 @@ import convex.core.lang.RT;
 import convex.core.util.JSON;
 
 /**
- * Connecting another tool to this venue (docs/CONFIGURATION.md, "Connect a
+ * Connecting another tool to this venue (docs/TOOL_ACCESS.md, "Connect a
  * tool"): which clients there are, the exact configuration each needs for a
  * named token's key, and a test that the key works at the MCP endpoint.
  * No Swing here; Settings → Access shows it.

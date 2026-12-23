@@ -14,8 +14,11 @@ import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 import javax.swing.SwingUtilities;
+import javax.swing.undo.UndoManager;
 
 import org.junit.jupiter.api.Test;
+
+import tau.ui.components.Undo;
 
 /**
  * A message holding something shaped like a key is caught before it is sent:
@@ -43,7 +46,7 @@ class KeyCatchTest {
 			public void newConversation() { }
 			public void inspectConversation(String sessionId) { }
 			public void showInSessions(String sessionId) { }
-			public void stopAgent(String agentId) { }
+			public void stopReply(tau.chat.ChatSession session, boolean waiting) { }
 			@Override public String storeNewSecret(String name, String value) {
 				stored.add(value);
 				return storedAs.apply(name);
@@ -129,6 +132,19 @@ class KeyCatchTest {
 	}
 
 	@Test
+	void undoCannotBringAStoredKeyBackIntoTheBox() throws Exception {
+		ChatPanel panel = chat(name -> name).panel();
+		assertFalse(onEdt(() -> {
+			// Typed, not set, so the box remembers it as it would the owner's own edit.
+			panel.input.replaceSelection("use " + KEY);
+			panel.askAboutKey = found -> ChatPanel.KeyChoice.STORE;
+			return panel.keyChecked(panel.input.getText().trim());
+		}));
+		assertEquals("ANTHROPIC_API_KEY", stored(panel));
+		assertFalse(onEdt(() -> ((UndoManager) panel.input.getClientProperty(Undo.KEY)).canUndo()));
+	}
+
+	@Test
 	void aKeyThatCouldNotBeStoredStaysInTheBox() throws Exception {
 		Chat chat = chat(name -> null);
 		ChatPanel panel = chat.panel();
@@ -154,7 +170,7 @@ class KeyCatchTest {
 			public void newConversation() { }
 			public void inspectConversation(String sessionId) { }
 			public void showInSessions(String sessionId) { }
-			public void stopAgent(String agentId) { }
+			public void stopReply(tau.chat.ChatSession session, boolean waiting) { }
 			@Override public boolean platformConnected(tau.connections.Platform p) { return true; }
 			@Override public tau.connections.PlatformTest.Result connectPasted(tau.connections.Platform p, String value) {
 				saved.add(p.id() + " " + value);
@@ -188,7 +204,7 @@ class KeyCatchTest {
 			public void newConversation() { }
 			public void inspectConversation(String sessionId) { }
 			public void showInSessions(String sessionId) { }
-			public void stopAgent(String agentId) { }
+			public void stopReply(tau.chat.ChatSession session, boolean waiting) { }
 			@Override public String privateAgentId() { return privateAgent[0]; }
 			@Override public void askPrivateAgent(String agentId, String text) { privately.add(agentId + ": " + text); }
 		});

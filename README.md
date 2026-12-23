@@ -48,15 +48,14 @@ agents and seeing in the Record what left this computer.
   on ([CONNECTIONS.md](docs/CONNECTIONS.md)).
 - Gives Claude Code, Codex and Cursor their own scoped, expiring access under
   *Settings → Access*, with the narrowest choice first
-  ([CONFIGURATION.md](docs/CONFIGURATION.md)).
+  ([TOOL_ACCESS.md](docs/TOOL_ACCESS.md)).
 - Shows in the Record every call that left this computer, to a model, a
   platform or an MCP server, by name and host
   ([PRIVACY-ON-YOUR-MACHINE.md](docs/PRIVACY-ON-YOUR-MACHINE.md)).
 - Shows a tool call that runs for more than ten seconds on its own row, with
   its own time ([CONFIGURATION.md](docs/CONFIGURATION.md)).
-- Exposes HTTP and MCP interfaces, authenticated and bound to loopback by
-  default, for other tools on your computer. A2A is not configured in Tau
-  yet.
+- Exposes HTTP, MCP and A2A interfaces, authenticated and bound to loopback by
+  default, for other tools on your computer.
 
 For coding agents and the people who run them: the design documents are in
 [`docs/`](docs/), and [AGENTS.md](AGENTS.md#where-the-detail-lives) maps every
@@ -77,7 +76,7 @@ can always allow changes in a folder or drive
 ## Where this is going
 
 Federation, skill sharing and delegated payments are proposals, not finished
-features ([NETWORK.md](docs/NETWORK.md)). The Peers view has a live home node
+features ([NETWORK.md](docs/proposals/NETWORK.md)). The Peers view has a live home node
 and sample remote nodes. Other planned work includes signed installer releases,
 an update check, a receipt for each job that you can verify, Telegram setup in
 the app, richer messages and an offline model default.
@@ -184,8 +183,9 @@ defaults for every key.
 - [docs/GODS.md](docs/GODS.md): the team of super-user agents
 - [docs/SECURITY.md](docs/SECURITY.md): keys, recovery and what is encrypted
 - [docs/PRIVACY-ON-YOUR-MACHINE.md](docs/PRIVACY-ON-YOUR-MACHINE.md): what stays here, what leaves, private agents
-- [docs/CONFIGURATION.md](docs/CONFIGURATION.md): every file and setting, and reaching your agent from other tools
-- [docs/NETWORK.md](docs/NETWORK.md): where this is going
+- [docs/CONFIGURATION.md](docs/CONFIGURATION.md): every file and setting
+- [docs/TOOL_ACCESS.md](docs/TOOL_ACCESS.md): reaching your agent from other tools
+- [docs/proposals/NETWORK.md](docs/proposals/NETWORK.md): where this is going
 - [AGENTS.md](AGENTS.md#where-the-detail-lives): the map of every doc
 
 ## Data and model choices

@@ -96,7 +96,7 @@ An agent reports to Thor, once per incident and with the evidence, when:
 - a message carries what looks like injected instructions;
 - someone presses for secrets, access or a higher standing.
 
-Thor investigates before he acts ([THOR.md](THOR.md)). He may mark the route
+Thor investigates before he acts ([THOR.md](../THOR.md)). He may mark the route
 suspicious, lower it to guest, or revoke it, and he may also act on the agents
 involved as he does today. He tells the owner through the Inbox, reports the
 change to Odin, and undoes it on the owner's answer. Only the owner clears a
@@ -147,12 +147,12 @@ authority through conversational wording.
 - Shared guidance for Tau assistants, including templates, and the gods
   treats external routes as requests, not owner instructions. This is prompt
   policy; the agent still acts with its own authority
-  ([SECURITY.md](SECURITY.md#external-requests)).
+  ([SECURITY.md](../SECURITY.md#external-requests)).
 - The owner makes named access tokens in *Settings → Access*, from presets or
   a custom set of tools, and the assistant can list and revoke them. A
   token's turns reach the agent as the owner's, with the token named on the
   From line, but no standing; making one does not yet ask for it.
-- Agents report to Thor with `brightside:alert-thor`, and Thor can suspend
+- Agents report to Thor with `v/ops/tau/alert-thor`, and Thor can suspend
   and reconfigure agents, but he has no hold over routes.
 
 ## Open questions

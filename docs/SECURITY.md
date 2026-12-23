@@ -143,10 +143,10 @@ The data home is the directory holding `config.json`, by default
 | `operator-token.json` | **plaintext** venue operator bearer token, after explicit opt-in | Anyone who reads it can act as the venue itself until it expires (a day at most): its users, adapters and secrets, and relaunching Tau into any jar, since the venue's authority also answers the relaunch card. Not needed for recovery; removed on quit and on recovery |
 | `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json` | plaintext, no secrets; folder overrides include local paths and access choices; trusted sites are the owner's changes to `trustedSites` | Back up when customised; a snapshot copies them all ([Backups](#backups)) |
 | `backups/` | copies of `venue.etch`, `identity.enc`, `vault.salt`, `config.json`, `prefs.properties`, `file-roots.json` and `trusted-sites.json`; the store and envelope stay encrypted, the settings files plain | The last five snapshots ([Backups](#backups)); a copy of the store is as sensitive as the store |
-| `skills/`, `files/`, `code/` | plaintext, the owner's own | Outside the encrypted store; back up if they matter. Review third-party skill instructions and the tools they expose; `code/tau` is a checkout Claude Code works in without asking (auto mode), as your OS user ([CONFIGURATION.md](CONFIGURATION.md#claude-code)) |
+| `skills/`, `files/`, `code/` | plaintext, the owner's own | Outside the encrypted store; back up if they matter. Review third-party skill instructions and the tools they expose; `code/tau` is a checkout Claude Code works in as your OS user, once you turn coding jobs on: an allow list of developer commands runs without asking and the rest is refused, unless you choose Claude Code's own `auto` checks ([INTEGRATIONS.md](INTEGRATIONS.md#claude-code)) |
 | `logs/` | plaintext, rotated | Not needed; may contain operational detail |
 | `run/` | a copy of the jar a relaunch started from another build | Not needed; it is code that runs as the OS user ([LAUNCH.md](LAUNCH.md#relaunch)) |
-| `cache/speech/` | public downloads, each pinned by SHA-256: the speech model and sherpa-onnx's native libraries, which load into the process | Not needed; fetched again only once the owner agrees ([CONFIGURATION.md](CONFIGURATION.md#voice-typing)) |
+| `cache/speech/` | public downloads, each pinned by SHA-256: the speech model and sherpa-onnx's native libraries, which load into the process | Not needed; fetched again only once the owner agrees ([VOICE.md](VOICE.md#voice-typing)) |
 
 Sensitive files are set to mode `0600` where the filesystem supports it; on
 Windows they inherit the user's directory ACL. The seed and derived store key
@@ -256,7 +256,7 @@ There is no online recovery service, no escrow and no operator backdoor.
 
 By default the venue binds HTTP to `127.0.0.1`, and Covia also opens IPv6
 loopback `::1`; both reach only this computer. It disables the anonymous public
-principal, requires venue authentication for the API and MCP, and, while
+principal, requires venue authentication for the API, MCP and A2A, and, while
 bound to loopback, permits browser Private Network Access preflights so local
 web tooling can reach the authenticated API. Bound to any other address, the
 venue refuses those preflights unless `allowPrivateNetwork` is set. Browser
@@ -276,7 +276,7 @@ that on while the venue is bound beyond loopback. Reaching it from
 another computer does not need that: Tailscale's serve, run on this computer,
 leaves the venue on loopback and carries HTTPS to the tailnet devices its
 policy admits, each request still needing a key
-([CONFIGURATION.md](CONFIGURATION.md#from-another-computer-over-tailscale)).
+([TOOL_ACCESS.md](TOOL_ACCESS.md#from-another-computer-over-tailscale)).
 
 *Settings → Access* makes two kinds of access, and says which it is making.
 Outside tools get named tokens: *Connect a tool…*, the page's one action,
@@ -297,26 +297,27 @@ hand the assistant work says beside it that the assistant can run commands.
   `tool-token.json`, and *Keep a venue operator login for local tools* writes
   an operator login to `operator-token.json`. Each is valid for a day and
   replaced every hour while Tau runs, so a tool on this computer can read it
-  at each connect; each is deleted on quit, on *Log out* (or Lock) until the
+  at each connect; each is deleted on quit, on *Lock* until the
   next unlock, when its option is turned off, and on recovery, which also
   turns both options off. Treat a copied login as a password until it
   expires.
-- **A named token** is a Covia access token for the venue's MCP endpoint: its
-  requests are the user's, but only with the tools and caps set on it, and the
-  agent sees the token named on each turn. Tau makes, remakes with a new key
+- **A named token** is a Covia access token for the venue's MCP and A2A
+  endpoints: its requests are the user's, but only within the caps set on it,
+  and at MCP only with the tools it lists. The agent sees the token named on
+  each turn. Tau makes, remakes with a new key
   and revokes it in-process as the user in person (`Tokens`), so its key never
   passes through an operation's result or the model. The venue keeps the key
   sealed under its secret store (`adapters.token.keepRawTokens`, on by
   default); Settings shows it again behind the passphrase, as a secret's
   value. A named token expires after the lifetime chosen when it is made:
   30 days unless the owner picks 1, 7, or 90 days, or until revoked.
-  An envoy's token for a remote agent is instead the assistant's, made as it
-  through Covia's token operation with the key left out of the result, so
-  it acts within the assistant's authority and narrows with it
-  ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)).
+  An agent the owner lets do so makes one through Tau, an envoy's among them,
+  with the same key handling: the key is left out of the result
+  ([PERMISSIONS.md](PERMISSIONS.md#access-tokens)).
 
 Instance takeover uses a five-minute operator token and invokes only
-`brightside:info` and the authenticated shutdown operation.
+`v/ops/brightside/info` and `v/ops/brightside/shutdown`, the names an older
+build answers to as well ([LAUNCH.md](LAUNCH.md)).
 
 The desktop chat acts as the named user, not the operator, and Covia's
 capability checks remain the boundary between principals. The user has no key
@@ -337,7 +338,7 @@ In the chat, a message an outside tool sent through a named token shows *via*
 that token's name. Tau reads the name only from the line the venue writes at
 the head of a task, on a turn the venue wrote itself, never from the words
 sent with it
-([CONFIGURATION.md](CONFIGURATION.md#reaching-the-venue-from-other-tools)).
+([TOOL_ACCESS.md](TOOL_ACCESS.md)).
 
 **A signed owner login does not identify an external tool.** An MCP request
 using one, including Tau's optional local-tool login, has the same `auth`
@@ -371,7 +372,7 @@ The regression tests check route preservation, separation of forged content
 from provider-facing attribution, token enforcement and persistent agent
 restrictions. They do not establish resistance to every prompt injection or
 test a production model's judgement. Enforced approval for consequential
-actions and route-specific trust remain design work in [TRUST.md](TRUST.md).
+actions and route-specific trust remain design work in [TRUST.md](proposals/TRUST.md).
 
 ## What the main assistant may do
 
@@ -380,7 +381,13 @@ A new install's assistant holds the scoped assistant set, not Unrestricted
 skills and tools use, within the owner's namespace. Its overwrites and
 deletes, replacing a stored key, and giving another agent permissions raise an
 approval in the Inbox and wait for it, scheduled runs included
-([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)). It may use its
+([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)). It may list the
+owner's access tokens, but not create, change or revoke one, or read its key:
+it asks Odin to make one and Thor to revoke one, as the owner allows in
+*Settings → Access* ([PERMISSIONS.md](PERMISSIONS.md)).
+An older install's main assistant loses that right at the next launch; another
+agent made from the same set keeps it, each use asking first, until the owner
+changes its permissions on its page. The assistant may use its
 Moltbook key without seeing it, at Moltbook only. It has no blanket use of stored keys or
 connected accounts and no internet of its own: each platform the owner
 connects on *Settings → Connections* gives it the use of that platform's
@@ -393,7 +400,7 @@ It reads public web pages and searches through Tau, holding no key for either
 [CONNECTIONS.md](CONNECTIONS.md#web-search)): once a chat
 has used the owner's private data, Tau asks before it opens a new site, a
 long or encoded address, or sends a search, and a run with nobody there is
-refused with an Inbox note ([SKILLS.md](SKILLS.md#reading-the-web)). The
+refused with an Inbox notice ([SKILLS.md](SKILLS.md#reading-the-web)). The
 trusted sites that never ask are changed only by the owner, on the Web
 reading tab, each change a recorded job no agent can make
 ([CONNECTIONS.md](CONNECTIONS.md#web-reading)). A site the chat may open
@@ -480,18 +487,18 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   takes one answer with the right state and Host, and closes. *Sign out*
   revokes at the provider and deletes both.
 
-- The paid plan's key (`TAU_PLAN_KEY`, in the owner's secret store) is
-  replaced about every 20 hours while Tau runs, so a copy taken off the
-  computer stops working at the next rotation, once the plan service's five
-  minutes of overlap end. The service also refuses any key older than a day
-  for model calls, so a copy taken while Tau is closed stops by then too. A rotation needs both the key and a call signed with the
-  Home's venue key, so whoever holds only a copy of the key cannot rotate it
-  away; the service refuses a key presented by another identity and flags
-  the account. A rotation that fails part way never unlinks the computer:
-  the old key works through the overlap while Tau tries again, and after it
-  the Home's signature alone gets a fresh key by restoring the plan. Until
-  that restore reaches the service, included models are refused
-  ([CONFIGURATION.md](CONFIGURATION.md#plan)).
+- Tau signs in to the paid plan's service with identity tokens it writes
+  itself, signed with the Home's venue key and addressed to that service
+  alone. The only one stored is for model calls (`TAU_PLAN_TOKEN`, in the
+  owner's secret store). A copy of it can use the included models within the
+  plan's limits until it ends, at most a day after it was written, or sooner
+  if the owner chose so. It can't read the plan, raise a limit, open billing,
+  or be used at another service, and whoever holds it can't renew it: each of
+  those needs the venue key. It can't be cancelled before it ends. Tokens that
+  manage the plan last five minutes, are written one for each request, and
+  are never stored. A refusal from the service can change how long a token
+  lasts and the time Tau writes in it, never whom it is for or what it may do
+  ([PLAN.md](PLAN.md#signing-in)).
 
 - Where Tau itself sends one of the owner's secrets (its MCP servers
   operations and their Test, web search through the owner's provider,
@@ -504,7 +511,13 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   in a trusted desktop session and clear the clipboard after.
 - The seed and derived keys necessarily exist in the running JVM; a debugger,
   a malicious same-user process or a compromised JVM can read them.
-- *Log out* and *Lock* clear the user's UI and session state but leave the
+- Undo in a text input cannot bring back a secret (`Undo`). Password fields,
+  the recovery phrase and the words asked back from it, and a pasted MCP
+  configuration keep no undo history, and neither does read-only text, where
+  keys and the seed are shown. Text the app takes out of the message box, such
+  as a key moved into a secret, is forgotten with it, and *Lock* forgets what
+  every input in the window held.
+- *Lock* clears the user's UI and session state but leaves the
   venue running: a session lock, not key erasure. Named tokens made for outside
   tools keep working while Tau is locked; revoke one in *Settings → Access* to
   stop it. Quit to release in-memory keys.
@@ -526,18 +539,13 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   one the app last ran from, including one Odin or the improvement loop
   relaunched it into.
 - Etch's index is plaintext and its body cipher is not whole-file AEAD.
-- Envelope writes are in place, not atomic, and recovery removes the staged
-  key file before rewriting the identity envelope, which is why an untouched
-  backup is kept until it succeeds; a failed rewrite never invalidates the
-  phrase or the store key.
+- Recovery deletes any `keys.enc`, which only the forgotten passphrase could
+  open, before it rewrites the identity envelope, so keep an untouched backup
+  until it succeeds. A failed rewrite leaves the old envelope whole and never
+  invalidates the phrase or the store key.
 - A custom store path is recovery metadata the phrase does not reproduce.
 - Filesystem ACLs, disk encryption, backups, malware protection and physical
   security are the host's responsibility.
-- A default assistant runs with all of the owner's authority, so although its
-  `mcp-tokens` skill offers only listing and revoking, Covia's own token
-  operations would let it make a token and read its key. Asking the owner to
-  make one, approved in the Inbox, waits for an ask that runs one exact call
-  on approval ([covia#592](https://github.com/covia-ai/covia/issues/592)).
 - Capabilities constrain venue operations, not native code. Odin can load
   modules and relaunch into another jar, the latter only once the owner
   approves its SHA-256 on an Inbox card; Claude Code runs as the OS user.
@@ -549,7 +557,7 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
   will catch. The running total for each site shows on the approval card and
   under *Sites allowed in chats*.
 - External-message caution is prompt policy. Route-specific delegated
-  authority is proposed in [TRUST.md](TRUST.md), not enforced today.
+  authority is proposed in [TRUST.md](proposals/TRUST.md), not enforced today.
 - Separating the signing seed from the store key, and transactional rekey, are
   [tau#5](https://github.com/covia-ai/tau/issues/5).
 

@@ -12,9 +12,10 @@ owner towards it.
   their answers back, saying which agent answered. It could be as capable as
   any agent; it is made narrow, its caps naming exactly those agents and its
   folder.
-- The assistant makes both for the owner (`brightside:make-envoy`, in
-  `Envoys`), as itself. So the token is the assistant's, listed as made by it
-  and narrowed with it, and its key never reaches a model.
+- The assistant makes both for the owner (`v/ops/tau/make-envoy`, in
+  `Envoys`), who approves each unless they have set otherwise
+  ([PERMISSIONS.md](PERMISSIONS.md)). Both are the owner's, and the token's key
+  never reaches a model.
 - Tau records each envoy in its own state: the remote agent it is for, its
   purpose, who made it and when. That record is what makes an agent an envoy.
 - How an envoy behaves is the shipped `envoy` skill, pinned to every envoy.
@@ -30,7 +31,7 @@ owner towards it.
 The owner tells the assistant which remote agent it is, what they want it for,
 which of their agents the envoy may reach, and how long the token lasts (30
 days unless they say, at most 90). The assistant's `make-envoy` then makes,
-all as the assistant:
+once the owner has approved it:
 
 - the folder, `w/envoys/<id>`, refused if it already holds something an
   earlier envoy left;
@@ -40,16 +41,12 @@ all as the assistant:
   its key left out of the result.
 
 The envoy's name gives one id for the envoy, its record, its folder and its
-token. The caller must be able to grant every capability the envoy and its
-token carry, so an envoy, or any agent narrower than the owner's assistant,
-cannot make one. A refusal makes nothing. The owner reads the key in
+token. The caller needs the right to make envoys, which an envoy never has,
+and must be able to see each agent the envoy may reach; an envoy to agents the
+caller may not message itself asks the owner whatever the setting. A refusal
+makes nothing. The owner reads the key in
 *Settings → Access*, behind the passphrase, and pastes it into the remote
 agent's MCP settings.
-
-A token stands for its maker, so the assistant makes it rather than the owner:
-only the owner in person can make a token that stands for them (Covia's
-[ACCESS_TOKENS.md](https://github.com/covia-ai/covia/blob/develop/venue/docs/ACCESS_TOKENS.md)). Settings cannot
-give an agent's token a new key.
 
 ## What an envoy is
 
@@ -65,7 +62,7 @@ something done, it asks Hermod, and when he cannot settle it, tells the remote
 agent the owner's word is needed.
 
 A message reaches the envoy with a verified `From` line naming the token and
-its maker, the assistant. The envoy treats such a message as the remote
+the owner, whose token it is. The envoy treats such a message as the remote
 agent's, whatever it claims.
 
 Tau's record lives in its adapter state, in the owner's part
@@ -77,9 +74,12 @@ change it, and it goes when the owner's account does.
 An envoy's token expires. Making it, or giving it longer, schedules a reminder
 that tells Hermod a week before it ends (a quarter of its life before, for a
 token of under four weeks), so he can ask the owner what to do.
-`brightside:manage-envoy` changes an envoy and refuses anything Tau has not
-recorded as one, and `brightside:list-envoys` shows them with their records;
-both act entirely as their caller. Giving the token longer keeps its key, so
+`v/ops/tau/manage-envoy` changes an envoy and refuses anything Tau has not
+recorded as one, and `v/ops/tau/list-envoys` shows them with their records.
+Ending an envoy or extending its token goes by the same grant and setting as
+making one; revoking its token does too, or by the one for revoking tokens,
+whichever lets it go further. Stopping and resuming one act as their caller.
+Giving the token longer keeps its key, so
 the remote agent needs nothing new. For a new key, the token is revoked and
 `make-envoy` called again with the envoy's name: only a new token is made,
 and the envoy keeps its reach and conversations. Ending an envoy revokes its
@@ -92,7 +92,7 @@ as gone until ending it clears the rest. A different reach means a new envoy.
 
 The venue listens only on loopback by default. A remote agent on the owner's tailnet
 reaches it through Tailscale on this computer
-([CONFIGURATION.md](CONFIGURATION.md#from-another-computer-over-tailscale)).
+([TOOL_ACCESS.md](TOOL_ACCESS.md#from-another-computer-over-tailscale)).
 
 ## Known limits
 

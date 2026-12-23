@@ -68,7 +68,9 @@ until then, scheduled runs and other channels use the one last applied:
 - **Context:** shared `w/memory`, private `n/memory`, the list of the
   owner's MCP servers by name and address (`v/ops/mcp-servers/list`, read
   again before every turn), and the `tau-context` operation load with the
-  owner's identity, model route and current time.
+  owner's identity, model route and current time. That load also says where to
+  look first: stored data through `covia_inspect`, files through the `files`
+  skill and its roots.
   Pinned memory is budgeted and can be truncated; keep it short.
 
 Mutable memory, including the gods' memory, enters the model as structured
@@ -87,7 +89,7 @@ own pins are preserved by the upgrade operation. This differs from the main
 assistant's first-chat setup, which re-applies the configured prompt, model
 and standard tools, while preserving existing caps. Changing authority needs
 an explicit agent edit by the owner or an authorised administrator.
-`brightside:upgrade-agent` brings an
+`v/ops/tau/upgrade-agent` brings an
 existing agent that Tau made (identified by the `tau-context` load) onto
 Tau's current parts and leaves
 the rest; it creates nothing. When a start finds Tau's parts or a shipped
@@ -140,8 +142,8 @@ administration and security; remote agents and their envoys
 ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)); Convex and connected services. Tau supplies
 product-specific judgement where the venue's generic skills are insufficient.
 For example, its Convex skills route signing requests to Njord, and its token
-skill sends token creation to Settings, apart from an envoy's token, which
-`brightside:make-envoy` makes without the key reaching the assistant. These are instructions and tool choices,
+skill sends token creation to Settings or Odin and revoking to Thor
+([PERMISSIONS.md](PERMISSIONS.md)). These are instructions and tool choices,
 not restrictions on all operations an owner-authorised agent could discover.
 
 Under `integrations`, `connections` opens Covia's providers and
@@ -246,7 +248,7 @@ for it in questions, not in leaks:
   or encoded address apart), and nothing else new; it cannot search. A
   schedule that needs a site needs that site trusted
   ([CONNECTIONS.md](CONNECTIONS.md#web-reading));
-- each refusal in a run leaves a note in the Inbox, so the owner sees what
+- each refusal in a run leaves a notice in the Inbox, so the owner sees what
   did not happen and why;
 - forgetting memory makes new chats clean again once both memory lists are
   empty; a chat that already had memory delivered stays private.
@@ -305,7 +307,7 @@ chat that has been closed, a task, a run with nobody there, an answer that
 came while the call was still waiting, or a card closed without an answer. The sites each chat
 was allowed, with the pages and characters it sent them, are on *Settings →
 Connections → Web reading*, where *Forget* makes that chat ask again. A run with nobody there to answer, such as a scheduled task or work
-handed over by another agent, is refused and leaves a note in the Inbox
+handed over by another agent, is refused and leaves a notice in the Inbox
 instead. Trusted sites are set on *Settings → Connections → Web reading*
 ([CONNECTIONS.md](CONNECTIONS.md#web-reading)) or in `config.json`, the same
 list, and the search address in `config.json`
@@ -376,7 +378,7 @@ and no longer, and only a call's first check waits: a second check of the same
 unanswered request refuses at once. The agent's own notes and the shared memory never ask:
 that holds for the workspace's own operations and memory's, on a path with no `.` or `..`
 step, never for a file root, a drive or the vault that holds a folder named `n` or
-`w/memory`.
+`w/memory`. The memory operation called without a path is the shared memory, its default.
 
 **Always allow.** The card also offers *Always allow*, which approves this
 change and has the gate let the agent make the same kind of change in that
@@ -398,17 +400,25 @@ platform it would connect), and before it gives
 an agent permissions: making or updating an agent with caps confers them, and
 Covia checks the author holds each one through this gate. The card names
 what the agent would be able to do, and the approval holds for exactly those
-caps. Caps whose writes or deletes would not ask (Unrestricted, or a grant
-without this gate) are refused outright, with nothing for the owner to wave
-through, so no agent can take its own gates off or hand another a delete that
-does not ask. Deleting an agent or one of its conversations asks as a delete.
+caps. So they are given where they can be read: a config written inline, as one
+map with its permissions in `caps`. One by reference, in layers, as text or
+wrapped in an agent definition is refused, and so is a fork that names no
+permissions of its own (`GivenCaps`). Caps whose use would not ask (Unrestricted, or a right to write, delete,
+manage access tokens, administer or grant to others without this gate) are
+refused outright, with nothing for the owner to wave through, so no agent can
+take its own gates off or hand another a delete that does not ask. Deleting an
+agent or one of its conversations asks as a delete.
 
-What the gate reads from the operation's name: `create`, `append`, `mkdir`
-and a new drive only add (a `create` over something already there is refused
-by its adapter), so they go ahead; `write`, `copy`, `move` and the like are
-an overwrite when their target is there; operations on an agent that neither
-delete nor grant go ahead; any other verb whose effect it can't tell
-(`archive:extract`, `skills:import`) asks.
+The gate goes by the operation's full path, and answers only for the venue's
+own operations, under `v/ops/`: only they say for certain what a call changes,
+so a change made through any other operation is refused, naming the kind to
+call instead. `ChangeGate` lists the ones that only add (`create`, `append`,
+`mkdir` and a new drive, where a `create` over something already there is
+refused by its adapter), which go ahead, and the ones that write (`write`,
+`copy`, `move`), an overwrite when their target is there. Operations on an
+agent that neither delete nor grant go ahead. Any other (`archive:extract`,
+`skills:import`, one a new Covia adds) asks, naming the operation, and the
+approval holds for exactly that call.
 
 The main assistant of a new install holds the scoped assistant set, so its
 deletes and overwrites ask, scheduled runs included. An assistant from an

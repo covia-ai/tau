@@ -162,14 +162,19 @@ class TokensTest {
 	}
 
 	@Test
-	void theAssistantRevokesTheOwnersTokenThroughTheMcpTokenOperation() throws Exception {
+	void anAssistantRevokesTheOwnersTokenOnceGrantedAndApproved() throws Exception {
 		AString owner = owner("tokens-assistant");
 		new ChatSession(shared.venue().clientAs(owner.toString()), new AppConfig.Chat("helper", AppConfig.DEFAULT_OPERATION,
 			AppConfig.ECHO_LLM_OPERATION, "You are a test assistant."), "Helper").ensureAgent();
 		Tokens tokens = new Tokens(engine(), owner);
 		String bearer = tokens.create("tool", TokenPreset.READ_ONLY.scope("helper")).bearer();
 		RequestContext assistant = engine().context(owner, Principals.agentDID(owner, Strings.create("helper")));
-		// The assistant's delete asks the owner first; approved, the same call goes ahead.
+		assertThrows(java.util.concurrent.ExecutionException.class, () -> engine().jobs().invokeInternal("v/ops/token/delete",
+			Maps.of(Fields.NAME, "tool"), assistant).get(30, TimeUnit.SECONDS), "not in the standard set");
+		engine().jobs().invokeInternal("v/ops/agent/update", Maps.of("agentId", "helper", "config", Maps.of("caps",
+			tau.model.AgentPermissions.ASSISTANT.conj(Maps.of("with", "x/token", "can", "admin/token",
+				"nb", Maps.of("gate", tau.model.AgentPermissions.GATE))))), RequestContext.of(owner)).get(30, TimeUnit.SECONDS);
+		// Granted under the gate, its delete asks the owner first; approved, the same call goes ahead.
 		java.util.concurrent.CompletableFuture<convex.core.data.ACell> revoke = engine().jobs()
 			.invokeInternal("v/ops/token/delete", Maps.of(Fields.NAME, "tool"), assistant);
 		Inbox.Request card = null;
@@ -195,7 +200,7 @@ class TokensTest {
 			}
 			engine().jobs().invokeInternal("v/ops/token/delete", Maps.of(Fields.NAME, "tool"), assistant).get(30, TimeUnit.SECONDS);
 		}
-		assertTrue(tokens.list().isEmpty(), "the skill's revoke deletes the owner's token");
+		assertTrue(tokens.list().isEmpty(), "the revoke deletes the owner's token");
 		assertNull(store().lookup(bearer));
 	}
 

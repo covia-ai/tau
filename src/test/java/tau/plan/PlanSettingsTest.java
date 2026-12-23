@@ -9,9 +9,9 @@ import org.junit.jupiter.api.Test;
 import tau.AppConfig;
 
 /**
- * The plan service is reached over https, or on this computer: signed calls and
- * the plan key are never sent in the clear to another host. A plain-http url
- * elsewhere leaves the plan off.
+ * The plan service is reached over https, or on this computer: Tau's
+ * identity tokens are never sent in the clear to another host. A plain-http
+ * url elsewhere leaves the plan off.
  */
 class PlanSettingsTest {
 

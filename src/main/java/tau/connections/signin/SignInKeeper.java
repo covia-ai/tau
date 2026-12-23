@@ -1,7 +1,6 @@
 package tau.connections.signin;
 
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import org.slf4j.Logger;
@@ -36,18 +35,17 @@ public final class SignInKeeper implements AutoCloseable {
 
 	/**
 	 * The keeper for {@code venue}, for the person {@code owner} names at each
-	 * call (null while locked). {@code onYes} gets a connection's id when the
-	 * owner answers its notice with yes; the app opens its card there.
+	 * call (null while locked).
 	 */
-	public static SignInKeeper start(EmbeddedVenue venue, Supplier<String> owner, Consumer<String> onYes) {
-		return new SignInKeeper(new SignIn(Secrets.of(venue, owner), venue.engine()), venue.engine(), venue.mcpServers(), owner, onYes);
+	public static SignInKeeper start(EmbeddedVenue venue, Supplier<String> owner) {
+		return new SignInKeeper(new SignIn(Secrets.of(venue, owner), venue.engine()), venue.engine(), venue.mcpServers(), owner);
 	}
 
-	SignInKeeper(SignIn signIn, Engine engine, McpServersAdapter adapter, Supplier<String> owner, Consumer<String> onYes) {
+	SignInKeeper(SignIn signIn, Engine engine, McpServersAdapter adapter, Supplier<String> owner) {
 		this.signIn = signIn;
 		this.owner = owner;
 		this.adapter = adapter;
-		this.notices = new Notices(engine, owner, onYes);
+		this.notices = new Notices(engine, owner);
 		signIn.addListener(notices);
 		if (adapter != null) adapter.renewWith(renewer);
 	}
@@ -93,11 +91,6 @@ public final class SignInKeeper implements AutoCloseable {
 		} catch (Exception e) {
 			return false;
 		}
-	}
-
-	/** Notices raised so far: for tests. */
-	Notices notices() {
-		return notices;
 	}
 
 	@Override

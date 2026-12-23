@@ -51,12 +51,17 @@ public final class EmbeddedVenue implements AutoCloseable {
 	private CompletableFuture<ACell> repair;
 	/** The tool call each agent is in now, followed from the venue's event tap. */
 	private final tau.chat.AgentActivity activity = new tau.chat.AgentActivity();
+	/** The turn each conversation is in now, followed from the same tap. */
+	private final tau.chat.TurnsInFlight turns = new tau.chat.TurnsInFlight();
 	private final AutoCloseable activityTap;
 
 	private EmbeddedVenue(VenueServer server, Startup.Report startup) {
 		this.server = server;
 		this.startup = startup;
-		this.activityTap = engine().agentEvents().subscribe(activity::apply);
+		this.activityTap = engine().agentEvents().subscribe(event -> {
+			activity.apply(event);
+			turns.apply(event);
+		});
 	}
 
 	/** The venue just launched: asks Eir about what its startup pass found, if anything. */
@@ -113,10 +118,10 @@ public final class EmbeddedVenue implements AutoCloseable {
 
 	/**
 	 * As {@link #launch(AMap)}, but wires the {@code app} this venue runs in into
-	 * Tau's lifecycle operations: {@code brightside:shutdown}, so an
+	 * Tau's lifecycle operations: {@code v/ops/tau/shutdown}, so an
 	 * operator (or a newly launched instance taking over) can stop this process
-	 * cleanly over the venue's own HTTP surface; {@code brightside:restart},
-	 * which restarts the venue inside the process; and {@code brightside:relaunch},
+	 * cleanly over the venue's own HTTP surface; {@code v/ops/tau/restart},
+	 * which restarts the venue inside the process; and {@code v/ops/tau/relaunch},
 	 * which starts an instance to take over. Pass null off the desktop (e.g. tests).
 	 *
 	 * <p>Tau's adapters are registered in Covia's pre-start hook: after
@@ -307,6 +312,18 @@ public final class EmbeddedVenue implements AutoCloseable {
 		return agentRecord(engine(), userDID, agentId);
 	}
 
+	/**
+	 * As {@link #agentRecord(String, String)}, its config as the agent runs
+	 * on it: one that names no model, made by another agent, runs on its
+	 * maker's, which the record itself doesn't say.
+	 */
+	public ACell runningRecord(String userDID, String agentId) {
+		AMap<AString, ACell> record = convex.core.lang.RT.ensureMap(agentRecord(userDID, agentId));
+		covia.adapter.AgentAdapter agents = engine().findAdapter(covia.adapter.AgentAdapter.class);
+		AMap<AString, ACell> config = (record == null || agents == null) ? null : agents.configIn(record, null);
+		return (config == null) ? record : record.assoc(covia.venue.Agent.KEY_CONFIG, config);
+	}
+
 	/** As {@link #agentRecord(String, String)}, on {@code engine} — usable in the launch hook. */
 	static ACell agentRecord(Engine engine, String userDID, String agentId) {
 		try {
@@ -385,6 +402,16 @@ public final class EmbeddedVenue implements AutoCloseable {
 		return activity.current(Strings.create(ownerDID), Strings.create(agentId));
 	}
 
+	/** The turn session {@code sessionId} of {@code agentId} is in now, or null when none is known. */
+	public tau.chat.LiveTurn turnInFlight(String ownerDID, String agentId, String sessionId) {
+		return turns.join(Strings.create(ownerDID), Strings.create(agentId), convex.core.data.Blob.parse(sessionId));
+	}
+
+	/** The sessions {@code agentId} of {@code ownerDID} is in a turn for now. */
+	public List<convex.core.data.Blob> sessionsInTurn(String ownerDID, String agentId) {
+		return turns.sessions(Strings.create(ownerDID), Strings.create(agentId));
+	}
+
 	/**
 	 * Subscribes to the venue's live agent event tap (#394) for one agent —
 	 * the same ordered run-loop/cycle/tool events the SSE stream carries,
@@ -418,7 +445,7 @@ public final class EmbeddedVenue implements AutoCloseable {
 	 * an empty in-memory store if that adapter isn't registered.
 	 */
 	public tau.peers.MapSettingsStore mapSettings(String userDID) {
-		if (!(engine().getAdapter("brightside") instanceof TauAdapter adapter)) {
+		if (!(engine().getAdapter(TauAdapter.NAME) instanceof TauAdapter adapter)) {
 			return tau.peers.MapSettingsStore.memory();
 		}
 		AString did = Strings.create(userDID);
@@ -442,7 +469,7 @@ public final class EmbeddedVenue implements AutoCloseable {
 
 	/** Tau's own adapter, which keeps the app's state in the venue; null if it isn't registered. */
 	public TauAdapter tau() {
-		return (engine().getAdapter("brightside") instanceof TauAdapter adapter) ? adapter : null;
+		return (engine().getAdapter(TauAdapter.NAME) instanceof TauAdapter adapter) ? adapter : null;
 	}
 
 	/** Tau's Moltbook adapter, which keeps the owner's Moltbook record; null if it isn't registered. */
@@ -488,6 +515,11 @@ public final class EmbeddedVenue implements AutoCloseable {
 	/** The domain source for the person's Inbox view, including requests to the venue operator. */
 	public Inbox.Source inboxes(String userDID) {
 		return new Inbox.Source(engine().getVenueState().users(), userDID, did());
+	}
+
+	/** The notices of the same view: the person's and the venue operator's. */
+	public Notifications.Source notices(String userDID) {
+		return new Notifications.Source(engine(), userDID, did());
 	}
 
 	/** The user's HITL inbox ({@code h/}): request id → record, straight from the in-process lattice. Null before the user exists. */

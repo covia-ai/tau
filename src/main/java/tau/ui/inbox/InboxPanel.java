@@ -55,7 +55,7 @@ public final class InboxPanel extends JPanel {
 		return Theme.chrome();
 	}
 
-	/** The open requests, newest first; the panel lists only those waiting. */
+	/** The open requests, soonest to expire first; the panel lists only those waiting. */
 	public void setRequests(List<Inbox.Request> requests) {
 		column.removeAll();
 		List<Inbox.Request> open = requests.stream().filter(Inbox.Request::open).toList();

@@ -15,6 +15,7 @@ import convex.core.data.Strings;
 import convex.core.data.Vectors;
 import convex.core.lang.RT;
 import tau.Moltbook;
+import tau.model.ModelUse;
 
 /**
  * What the owner's assistant may do with each connection: use the
@@ -39,7 +40,8 @@ import tau.Moltbook;
  * keeps its own grant, bound to Moltbook's site, which the adapter names as
  * the key's destination. The functions are pure and idempotent: they
  * take an agent's caps and return the new ones, keeping everything else the
- * owner gave it.</p>
+ * owner gave it. The grants for the assistant's own model ({@link ModelUse})
+ * are no connection's, and none of these functions counts or changes them.</p>
  */
 public final class Grants {
 
@@ -97,10 +99,11 @@ public final class Grants {
 	/**
 	 * {@code caps} without a blanket secret use or an unbound connected-account
 	 * use, and with the Moltbook key's own grant bound to Moltbook, in place of
-	 * the unbound one older assistants hold. Unrestricted stays as it is.
+	 * the unbound one older assistants hold, and without the rights over access
+	 * tokens they were made with. Unrestricted stays as it is.
 	 */
 	public static ACell narrow(ACell caps) {
-		AVector<ACell> list = RT.ensureVector(caps);
+		AVector<ACell> list = RT.ensureVector(tau.model.AgentPermissions.withoutFormerTokenRights(caps));
 		if (list == null) return caps;
 		List<ACell> out = new ArrayList<>();
 		AMap<AString, ACell> moltbook = moltbookUse();
@@ -229,7 +232,7 @@ public final class Grants {
 		if (list == null) return null;
 		String r = ref(secret);
 		for (ACell c : list) {
-			if (SECRET_USE.equals(can(c)) && r.equals(with(c)) && url(c) != null) return url(c);
+			if (SECRET_USE.equals(can(c)) && r.equals(with(c)) && url(c) != null && !ModelUse.grants(c)) return url(c);
 		}
 		return null;
 	}
@@ -266,7 +269,7 @@ public final class Grants {
 		List<String> freed = new ArrayList<>();
 		List<ACell> kept = new ArrayList<>();
 		for (ACell c : list) {
-			if (url(c) != null && drop.test(c)) {
+			if (url(c) != null && !ModelUse.grants(c) && drop.test(c)) {
 				freed.add(url(c));
 				continue;
 			}
@@ -275,7 +278,7 @@ public final class Grants {
 		List<ACell> out = new ArrayList<>();
 		for (ACell c : kept) {
 			String u = url(c);
-			if (OUTBOUND.equals(can(c)) && u != null && freed.contains(u) && !stillUsed(kept, u)) continue;
+			if (OUTBOUND.equals(can(c)) && u != null && freed.contains(u) && !ModelUse.grants(c) && !stillUsed(kept, u)) continue;
 			out.add(c);
 		}
 		return Vectors.create(out);
@@ -284,14 +287,14 @@ public final class Grants {
 	/** Whether a connection's secret or a connected account is still bound at {@code url}. */
 	private static boolean stillUsed(List<ACell> caps, String url) {
 		for (ACell c : caps) {
-			if ((SECRET_USE.equals(can(c)) || OAUTH_USE.equals(can(c))) && url.equals(url(c))) return true;
+			if ((SECRET_USE.equals(can(c)) || OAUTH_USE.equals(can(c))) && url.equals(url(c)) && !ModelUse.grants(c)) return true;
 		}
 		return false;
 	}
 
 	private static boolean hasOutbound(AVector<ACell> caps, String origin) {
 		for (ACell c : caps) {
-			if (OUTBOUND.equals(can(c)) && OUTBOUND_RESOURCE.equals(with(c)) && origin.equals(url(c))) return true;
+			if (OUTBOUND.equals(can(c)) && OUTBOUND_RESOURCE.equals(with(c)) && origin.equals(url(c)) && !ModelUse.grants(c)) return true;
 		}
 		return false;
 	}

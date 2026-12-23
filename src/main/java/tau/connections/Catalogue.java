@@ -127,7 +127,7 @@ public final class Catalogue {
 			stringMap(RT.getIn(t, "warnPrefixes")));
 		return new Platform(str(p, "id"), str(p, "name"), str(p, "group"), route, str(p, "tab"), str(p, "does"),
 			str(p, "skill"), str(p, "core"), str(p, "host"), site, fields, secrets, test, str(p, "tokenUrl"),
-			str(p, "scopes"), strings(RT.getIn(p, "prompts")), str(p, "usedBy"));
+			str(p, "tokenLink"), str(p, "scopes"), strings(RT.getIn(p, "prompts")), str(p, "usedBy"));
 	}
 
 	private static List<ACell> vec(ACell cell) {

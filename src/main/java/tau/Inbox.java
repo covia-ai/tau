@@ -35,7 +35,7 @@ import covia.venue.Users;
  */
 public final class Inbox {
 
-	private static final String OP_RESPOND = "v/ops/hitl/respond";
+	static final String OP_RESPOND = "v/ops/hitl/respond";
 	private static final long TIMEOUT_SECONDS = 30;
 
 	/** A capability offered for a choice: a path (bare = the owner's own namespace), an ability, expiry in unix seconds (null = venue default). */
@@ -142,7 +142,7 @@ public final class Inbox {
 		}
 	}
 
-	/** Every request in the inbox value (id → record): open ones newest first, then the rest newest first. */
+	/** Every request in the inbox value (id → record): open ones soonest to expire first, then the rest newest first. */
 	public static List<Request> parse(ACell inbox) {
 		return parse(inbox, null);
 	}
@@ -173,7 +173,7 @@ public final class Inbox {
 		List<Request> done = new ArrayList<>();
 		for (Request r : requests) (r.open() ? open : done).add(r);
 		Comparator<Request> newest = Comparator.comparingLong(Request::created).reversed();
-		open.sort(newest);
+		open.sort(Comparator.<Request>comparingLong(r -> r.expires() > 0 ? r.expires() : Long.MAX_VALUE).thenComparing(newest));
 		done.sort(newest);
 		List<Request> all = new ArrayList<>(open);
 		all.addAll(done);
@@ -220,7 +220,10 @@ public final class Inbox {
 		return b.build();
 	}
 
+	/** Answers as the owner in Tau's own window, which is what the cards the owner approves in Tau count ({@link Approvals}). */
 	private static void respond(Venue client, AMap<AString, ACell> input) throws Exception {
+		TauAdapter tau = (client instanceof covia.venue.LocalVenue local) ? local.getEngine().findAdapter(TauAdapter.class) : null;
+		if (tau != null) tau.approvals().answering(covia.grid.HexId.parse(input.get(Hitl.ID)), input.get(Hitl.ANSWERS));
 		Job job = client.invoke(OP_RESPOND, input).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 		job.future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 	}

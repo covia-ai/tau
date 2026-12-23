@@ -1,5 +1,6 @@
 package tau.chat;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,6 +14,14 @@ class ToolWarningsTest {
 	private static final List<String> WARNED = List.of("skillset empty: w/skills",
 		"agent declares tools but its Ollama model 'tiny' does not advertise tool-calling");
 	private static final List<String> OTHER = List.of("skillset empty: w/skills");
+
+	@Test
+	void theSetupDialogKeepsOnlyWarningsTheChatDoesNotExplain() {
+		String setup = "duplicate skill";
+		String advisory = ToolWarnings.in(WARNED);
+		assertEquals(List.of(setup), ToolWarnings.forDialog(List.of(advisory, setup)));
+		assertTrue(ToolWarnings.forDialog(List.of(advisory)).isEmpty());
+	}
 
 	@Test
 	void toldOnceUntilTheVenueSaysOtherwise() {

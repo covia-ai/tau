@@ -2,7 +2,7 @@
 
 This proposal explores searchable episodic memory alongside a small curated
 core. None of these extensions is implemented. Current memory behaviour is
-documented in [SKILLS.md](SKILLS.md).
+documented in [SKILLS.md](../SKILLS.md).
 
 - **Keep the core small.** Preferences and standing decisions belong in context;
   detailed records belong in searchable history.

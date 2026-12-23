@@ -31,7 +31,7 @@ class DecisionCardsTest {
 
 	private static final long NOW = System.currentTimeMillis();
 	private final List<String> answered = new ArrayList<>();
-	private final InboxScreen screen = new InboxScreen(new RequestForm.Listener() {
+	private final InboxScreen screen = new InboxScreen(new InboxScreen.Listener() {
 		@Override
 		public void onAnswer(Inbox.Request r, Inbox.Answer a) {
 			answered.add(r.id() + " " + a.answers());

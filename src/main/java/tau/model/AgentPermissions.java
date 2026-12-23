@@ -45,6 +45,9 @@ public final class AgentPermissions {
 	/** How the caps view says an agent may do everything its owner can. */
 	public static final String UNRESTRICTED_WORDS = "Everything you can do (Unrestricted)";
 
+	/** The grants for its own model ({@link ModelUse}) in words. */
+	static final String MODEL_WORDS = "Let agents it makes use the model you chose for it, without seeing the key";
+
 	private AgentPermissions() {
 	}
 
@@ -82,6 +85,13 @@ public final class AgentPermissions {
 	}
 
 	/**
+	 * Making and changing envoys through Tau's own operations, which ask as the
+	 * owner's setting for it says (docs/PERMISSIONS.md), so the grant itself
+	 * carries no gate.
+	 */
+	private static final AMap<AString, ACell> ENVOYS = cap("x/tau/envoy", "tau/envoy/manage");
+
+	/**
 	 * The main assistant's set, for a new install (docs/IDENTITY.md, "What an
 	 * agent may do"): broad, so every shipped skill and tool still works, but
 	 * scoped to the owner's namespace, and its writes and deletes are gated
@@ -101,6 +111,9 @@ public final class AgentPermissions {
 	 *   <li>the owner's secrets: storing a key the owner gives it;</li>
 	 *   <li>the owner's other agents: creating, asking and messaging them,
 	 *       and keeping its own sessions;</li>
+	 *   <li>envoys for remote agents: making and changing them, as the owner's
+	 *       setting for it says; no other access token is its to make or
+	 *       revoke, which Odin and Thor do when asked;</li>
 	 *   <li>rooms: reading, posting and creating;</li>
 	 *   <li>Claude Code, in the owner's projects.</li>
 	 * </ul>
@@ -117,7 +130,8 @@ public final class AgentPermissions {
 		tau.connections.Grants.moltbookUse(),
 		cap("s/", "crud/read"), gated("s/", "secret/write"),
 		cap("x/oauth/", "crud/read"),
-		cap("x/token", "crud/read"), gated("x/token", "mcp/token"), gated("x/token", "admin/token"),
+		cap("x/token", "crud/read"),
+		ENVOYS,
 		cap("a/", "asset/store"),
 		cap("g/", "crud/read"), gated("g/", "agent/create"), cap("g/", "agent/request"), cap("g/", "agent/message"),
 		gated("g/", "agent/write"),
@@ -125,6 +139,43 @@ public final class AgentPermissions {
 		cap("x/schedule/", "schedule/manage"),
 		cap("x/room/", "crud/read"), cap("x/room/", "room/post"), cap("x/room/", "room/create"),
 		cap("claudecode/", "claudecode/run")));
+
+	/**
+	 * The rights over access tokens {@link #ASSISTANT} held until creating one
+	 * became the owner's alone by default, in Settings.
+	 */
+	private static final AVector<ACell> FORMER_TOKEN_RIGHTS = Vectors.of(
+		gated("x/token", "mcp/token"), gated("x/token", "admin/token"));
+
+	/**
+	 * {@code caps} without {@link #FORMER_TOKEN_RIGHTS} where that set had
+	 * them, straight after reading the tokens. One anywhere else is a grant the
+	 * owner gave since, and stays. Unrestricted stays as it is.
+	 */
+	public static ACell withoutFormerTokenRights(ACell caps) {
+		AVector<ACell> list = RT.ensureVector(caps);
+		if (list == null) return caps;
+		ACell reads = cap("x/token", "crud/read");
+		AVector<ACell> kept = Vectors.empty();
+		boolean inSet = false;
+		for (ACell c : list) {
+			inSet = c.equals(reads) || (inSet && FORMER_TOKEN_RIGHTS.contains(c));
+			if (!inSet || c.equals(reads)) kept = kept.conj(c);
+		}
+		return kept;
+	}
+
+	/**
+	 * {@code caps} with the grant to make envoys, for an assistant on the
+	 * standard set from before that had it. Any other caps, one the owner has
+	 * shaped among them, stay as they are.
+	 */
+	public static ACell withEnvoys(ACell caps) {
+		AVector<ACell> list = RT.ensureVector(caps);
+		if (list == null || list.contains(ENVOYS)) return caps;
+		for (ACell c : ASSISTANT) if (!c.equals(ENVOYS) && !list.contains(c)) return caps;
+		return list.conj(ENVOYS);
+	}
 
 	/**
 	 * The scoped assistant set with every connection grant {@code current}
@@ -136,7 +187,7 @@ public final class AgentPermissions {
 		if (held == null) return ASSISTANT;
 		List<ACell> bound = new ArrayList<>();
 		for (ACell c : held) {
-			if (RT.getIn(c, "nb", "url") != null && !ASSISTANT.contains(c)) bound.add(c);
+			if (RT.getIn(c, "nb", "url") != null && !ASSISTANT.contains(c) && !ModelUse.grants(c)) bound.add(c);
 		}
 		return ASSISTANT.concat(Vectors.create(bound));
 	}
@@ -158,6 +209,9 @@ public final class AgentPermissions {
 		"Reach the internet directly: public pages and searches go through Tau, and a connected platform's address comes with its connection",
 		"Disconnect a connected account",
 		"Hand out access to others",
+		"Create, renew or revoke an access token: Odin makes one and Thor revokes one when asked, as you allow in Settings, "
+			+ "under Access; no agent is shown a token's key",
+		"Follow or read notifications: it can leave you one and take back its own",
 		"Read the venue's settings",
 		"Run the venue: people, adapters, restarts, and relaunches (Odin does these when asked)");
 
@@ -192,6 +246,11 @@ public final class AgentPermissions {
 			String with = String.valueOf(RT.getIn(c, "with"));
 			boolean asks = RT.getIn(c, "nb", "gate") != null;
 			ACell url = RT.getIn(c, "nb", "url");
+			if (ModelUse.grants(c)) {
+				// Two grants, one thing to know: the key (none for a model on this computer) and the way there.
+				if (!out.contains(MODEL_WORDS)) out.add(MODEL_WORDS);
+				continue;
+			}
 			if (url != null) {
 				out.add(bound(can, with, url.toString()));
 				continue;
@@ -199,6 +258,13 @@ public final class AgentPermissions {
 			out.add(describe(can, with) + (asks ? " (" + asksWhen(can) + ")" : ""));
 		}
 		return out;
+	}
+
+	/** Whether {@code words} read as the assistant's set, with or without the grants for its model. */
+	public static boolean assistantWords(List<String> words) {
+		List<String> rest = new ArrayList<>(words);
+		rest.remove(MODEL_WORDS);
+		return rest.equals(words(ASSISTANT));
 	}
 
 	/** Whether {@code caps} let an agent do everything its owner can. */
@@ -271,6 +337,12 @@ public final class AgentPermissions {
 			case "secret/write" -> "Store " + where;
 			case "asset/store" -> "Store assets";
 			case "mcp/token", "admin/token" -> "Manage " + where;
+			case "tau/token" -> "Create, renew and revoke access tokens, as your setting for each allows";
+			case "tau/token/create" -> "Create and renew access tokens, as your setting for it allows";
+			case "tau/token/revoke" -> "Revoke access tokens, as your setting for it allows";
+			case "tau/envoy", "tau/envoy/manage" -> "Make and change envoys, as your setting for it allows";
+			case "tau/approval", "tau/approval/answer" -> "Answer your approval requests for you, as your setting for it allows";
+			case "tau/permission", "tau/permission/manage" -> "Change who may do privileged things, as your setting for it allows";
 			case "schedule/manage" -> "Run and cancel " + where;
 			case "room/post" -> "Post in " + where;
 			case "room/create" -> "Create " + where;

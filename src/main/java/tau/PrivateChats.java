@@ -294,6 +294,11 @@ final class PrivateChats {
 
 	/** The session record of {@code owner}'s agent, or null. */
 	ACell session(String owner, String agentId, ACell sessionId) {
+		return session(engine, owner, agentId, sessionId);
+	}
+
+	/** As {@link #session(String, String, ACell)}, on {@code engine}. */
+	static ACell session(Engine engine, String owner, String agentId, ACell sessionId) {
 		if (sessionId == null) return null;
 		ACell record = EmbeddedVenue.agentRecord(engine, owner, agentId);
 		if (!(RT.getIn(record, "sessions") instanceof AMap<?, ?> sessions)) return null;
@@ -447,6 +452,8 @@ final class PrivateChats {
 		return switch (adapter) {
 			case "mcp-servers", "mcpservers" -> "call".equals(sub);
 			case "hitl" -> "list".equals(sub);
+			// Telling the owner something reads nothing; every other one reads notifications.
+			case "notify" -> !Set.of("send", "withdraw", "publish").contains(sub);
 			case "agent" -> !SAFE_OPERATIONS.contains("agent/" + sub) || namesPrivatePath(input);
 			case "tau", "brightside" -> sub.equals("jobs") || sub.startsWith("ask-") || sub.endsWith("-run");
 			case "job" -> true;

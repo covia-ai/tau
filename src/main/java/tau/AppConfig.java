@@ -62,7 +62,7 @@ public final class AppConfig {
 	/** Plain persona chat transition — the recommended choice for a chat agent. */
 	public static final String DEFAULT_OPERATION = "v/ops/llmagent/chat";
 	/** The venue's own default model operation (see AbstractLLMAdapter). */
-	public static final String DEFAULT_LLM_OPERATION = "v/models/anthropic/claude-sonnet-5-5";
+	public static final String DEFAULT_LLM_OPERATION = "v/models/anthropic/claude-sonnet-5-6";
 	/** The echo bot, {@link tau.model.Providers#ECHO_OPERATION}. */
 	public static final String ECHO_LLM_OPERATION = tau.model.Providers.ECHO_OPERATION;
 	public static final String DEFAULT_SYSTEM_PROMPT = defaultSystemPrompt(DEFAULT_AGENT_ID);
@@ -102,9 +102,9 @@ public final class AppConfig {
 			// anonymous access disabled, users auto-created, MCP endpoint enabled,
 			// plus confined files and code (writable) and logs (read-only) roots.
 			// Claude Code projects go under "adapters": {"claudecode": {"projects":
-			// {...}}} here; Tau's own source is one by default (docs/CONFIGURATION.md).
+			// {...}}} here; Tau's own source is one by default (docs/INTEGRATIONS.md).
 			// Voice typing transcribes on this computer; "adapters": {"speech": {...}}
-			// can choose another engine or model (docs/CONFIGURATION.md).
+			// can choose another engine or model (docs/VOICE.md).
 			"venue": {
 				"name": "Tau",
 				"port": 8085
@@ -124,13 +124,15 @@ public final class AppConfig {
 				// (Settings → Models) is kept in the venue store
 				// and takes precedence over this key.
 				// Use "v/test/ops/llm" for an offline echo bot.
-				"llmOperation": "v/models/anthropic/claude-sonnet-5-5"
+				"llmOperation": "v/models/anthropic/claude-sonnet-5-6"
 				// How the assistant should behave. Leave it out to use Tau's
 				// default persona (a warm, private personal assistant):
 				// ,"systemPrompt": "You are Tau, ..."
 			}
 		}
 		""";
+
+	private static final AString K_CHAT = Strings.intern("chat");
 
 	private final Path home;
 	private final String theme;
@@ -143,15 +145,18 @@ public final class AppConfig {
 	private final tau.plan.PlanSettings plan;
 	/** The system prompt config.json sets, or null for the default persona. */
 	private final String configuredSystemPrompt;
+	/** The file as parsed. */
+	private final AMap<AString, ACell> raw;
 
 	private AppConfig(AMap<AString, ACell> raw, Path home) {
+		this.raw = raw;
 		this.home = home;
 		this.theme = string(raw, "theme", DEFAULT_THEME);
 		this.repairStore = bool(raw, "repairStore", true);
 		this.soak = bool(raw, "soak", false);
 		this.configuredVenue = noAutoCreateBeyondLoopback(merge(defaultVenue(home), RT.ensureMap(raw.get(Strings.create("venue")))));
 		this.venue = TrustedSites.apply(FileRoots.apply(configuredVenue, home), home);
-		AMap<AString, ACell> c = RT.ensureMap(raw.get(Strings.create("chat")));
+		AMap<AString, ACell> c = RT.ensureMap(raw.get(K_CHAT));
 		this.configuredSystemPrompt = string(c, "systemPrompt", null);
 		this.chat = new Chat(
 			string(c, "agentId", DEFAULT_AGENT_ID),
@@ -162,7 +167,7 @@ public final class AppConfig {
 		String planUrl = string(p, "url", tau.plan.PlanSettings.DEFAULT_URL);
 		boolean planOn = bool(p, "enabled", false);
 		if (planOn && !tau.plan.PlanSettings.reachableSafely(planUrl)) {
-			// The signed calls and the plan key never travel in the clear to another host.
+			// Identity tokens never travel in the clear to another host.
 			log.warn("plan.url must be https, or http to this computer; the plan stays off");
 			planOn = false;
 		}
@@ -398,6 +403,18 @@ public final class AppConfig {
 
 	public Chat chat() {
 		return chat;
+	}
+
+	/** Whether config.json names the assistant itself, rather than leaving it to the default. */
+	boolean namesAssistant() {
+		return string(RT.ensureMap(raw.get(K_CHAT)), "agentId", null) != null;
+	}
+
+	/** This configuration with {@code agentId} as the assistant, as if config.json named it. */
+	AppConfig withAssistant(String agentId) {
+		AMap<AString, ACell> c = RT.ensureMap(raw.get(K_CHAT));
+		if (c == null) c = Maps.empty();
+		return new AppConfig(raw.assoc(K_CHAT, c.assoc(Strings.intern("agentId"), Strings.create(agentId))), home);
 	}
 
 	/** The paid plan's settings; {@link tau.plan.PlanSettings#OFF} unless the file turns it on. */

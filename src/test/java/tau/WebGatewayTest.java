@@ -322,8 +322,9 @@ class WebGatewayTest {
 		assertTrue(rootMessage(refused).contains(WebGateway.NOTHING_SENT), rootMessage(refused));
 		assertTrue(provider.got("unattended words six").isEmpty(), "nothing sent: " + provider.seen);
 		assertFalse(rootMessage(refused).contains("test-key-tavily-4"));
-		Inbox.Request note = card(owner);
-		assertEquals("unattended words six", note.asks().get(0).prompt(), "a note, never silent");
+		Notifications.Notice note = notices(owner).get(0);
+		assertTrue(note.text().contains("unattended words six"), "a notice, never silent: " + note.text());
+		assertEquals(0, open(owner), "nothing waits for an answer");
 	}
 
 	@Test
@@ -669,7 +670,7 @@ class WebGatewayTest {
 	}
 
 	@Test
-	void anUnattendedRunIsRefusedWithANote() throws Exception {
+	void anUnattendedRunIsRefusedWithANotice() throws Exception {
 		AString owner = owner("web-unattended");
 		// A task the owner set, as a schedule they wrote does: it starts clean.
 		RequestContext task = task(owner, request(owner, RequestContext.of(owner)));
@@ -680,12 +681,14 @@ class WebGatewayTest {
 		Exception refused = assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "unattended-x"), task));
 		assertTrue(rootMessage(refused).contains("nobody is here"), rootMessage(refused));
 		assertFalse(a.got("unattended-x"), "nothing sent");
-		Inbox.Request note = card(owner);
-		assertEquals(List.of(WebGateway.SEEN), note.asks().get(0).options().stream().map(Inbox.Option::id).toList());
-		assertNull(kind(owner, note), "a note a restart leaves alone");
-		assertEquals(a.origin() + "unattended-x", note.asks().get(0).prompt());
+		assertTrue(notices(owner).get(0).text().contains(a.origin() + "unattended-x"));
+		assertEquals(Notifications.Kind.QUIET, notices(owner).get(0).kind(), "for the owner to find, not to be told of");
 		assertThrows(Exception.class, () -> run(WebGateway.SEARCH_OP, Maps.of("query", "scheduled"), task));
-		assertEquals(2, open(owner), "one note each, never silent");
+		assertEquals(2, notices(owner).size(), "one each, never silent");
+		assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "unattended-y"), task));
+		assertEquals(2, notices(owner).size(), "the latest page takes the last one's place");
+		assertTrue(notices(owner).get(0).text().contains(a.origin() + "unattended-y"));
+		assertEquals(0, open(owner), "nothing waits for the owner");
 	}
 
 	@Test
@@ -705,7 +708,7 @@ class WebGatewayTest {
 			() -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "handover-private"), fromPrivate));
 		assertTrue(rootMessage(refused).contains("nobody is here"), rootMessage(refused));
 		assertFalse(b.got("handover-private"), "nothing sent");
-		assertEquals(1, open(owner), "a note");
+		assertEquals(1, notices(owner).size(), "a notice");
 
 		// Passed on again by the helper, the next task is private too.
 		AString helper = Strings.create("helper");
@@ -748,7 +751,7 @@ class WebGatewayTest {
 		for (String bad : List.of("https://docs.python.org/3/", "docs.python.org:8080", "127.0.0.1", "*.python.org")) {
 			assertNotNull(WebGateway.changeAsOwner(venue, owner.toString(), "add", bad), bad);
 		}
-		assertFalse(web.trustedSites().stream().anyMatch(t -> t.contains("python") || t.contains("127.")), web.trustedSites().toString());
+		assertFalse(web.trustedSites().stream().anyMatch(t -> t.contains("python") || t.contains("127.0.0.1")), web.trustedSites().toString());
 
 		// Removed, it asks again at once.
 		assertNull(WebGateway.changeAsOwner(venue, owner.toString(), "remove", kept));
@@ -894,7 +897,7 @@ class WebGatewayTest {
 	}
 
 	@Test
-	void aHandedOverTaskCountsItsOwnAndARunPastTheAllowanceIsRefusedWithANote() throws Exception {
+	void aHandedOverTaskCountsItsOwnAndARunPastTheAllowanceIsRefusedWithANotice() throws Exception {
 		AString owner = owner("web-allowance-task");
 		WebGateway web = venue.engine().findAdapter(WebGateway.class);
 		// Handed over from a chat that is clean at first: the task uses the site while clean, which costs no allowance.
@@ -909,8 +912,7 @@ class WebGatewayTest {
 			() -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + path("past", 90).substring(1)), task));
 		assertTrue(rootMessage(refused).contains("nobody is here"), rootMessage(refused));
 		assertFalse(b.got("/past-"), "nothing sent");
-		Inbox.Request note = card(owner);
-		assertEquals(List.of(WebGateway.SEEN), note.asks().get(0).options().stream().map(Inbox.Option::id).toList());
+		assertEquals(1, notices(owner).size());
 		// The task's count is its own: the chat it came from sent nothing and was allowed nothing.
 		String sourceKey = web.caller(source, WebGateway.FETCH_OP).key();
 		assertFalse(web.allowedSites(owner.toString()).stream().anyMatch(c -> c.chat().equals(sourceKey)));
@@ -1483,6 +1485,11 @@ class WebGatewayTest {
 
 	private static int open(AString owner) {
 		return Inbox.pending(all(owner));
+	}
+
+	/** What the owner has been told without being asked, newest first. */
+	private static List<Notifications.Notice> notices(AString owner) {
+		return new Notifications.Source(venue.engine(), owner.toString(), owner.toString()).project().notices();
 	}
 
 	/** The one open card. */

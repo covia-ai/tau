@@ -1,6 +1,6 @@
 {
 	"name": "Manage an envoy",
-	"description": "Makes one change to one of your envoys, and refuses anything Tau has not recorded as one. suspend: it stops acting, while its remote agent can still read it until the token goes. resume: only an envoy stopped by a fault; one stopped on purpose is resumed by whoever stopped it, or the owner. revoke: its token stops working at once, which cuts the remote agent off; the envoy and its conversations stay. extend: its token lasts `days` more from now (1 to 90, default 30) on the same key, so the remote agent needs nothing new. refresh: brings its tools up to date with what envoys are given now, keeping its reach. end: revokes its token, then deletes the envoy and its conversations, and Tau forgets it. remind: what Tau schedules when a token is made or extended: tells Hermod the token is near its end, if it still ends at `expires`.",
+	"description": "Makes one change to one of your envoys, and refuses anything Tau has not recorded as one. extend and end need the ability tau/envoy/manage and may wait for the owner's approval, as making one does; revoke needs that or tau/token/revoke, whichever the owner lets go further, and done without asking it leaves them a notice with your reason. suspend: it stops acting, while its remote agent can still read it until the token goes. resume: only an envoy stopped by a fault; one stopped on purpose is resumed by whoever stopped it, or the owner. revoke: its token stops working at once, which cuts the remote agent off; the envoy and its conversations stay. extend: its token lasts `days` more from now (1 to 90, default 30) on the same key, so the remote agent needs nothing new. refresh: brings its tools up to date with what envoys are given now, keeping its reach. end: revokes its token, then deletes the envoy and its conversations, and Tau forgets it. remind: what Tau schedules when a token is made or extended: tells Hermod the token is near its end, if it still ends at `expires`.",
 	"operation": {
 		"adapter": "brightside:manage-envoy",
 		"toolName": "brightside_manage_envoy",
@@ -23,11 +23,17 @@
 				},
 				"reason": {
 					"type": "string",
-					"description": "For suspend: why, recorded with the stop."
+					"description": "For suspend: why, recorded with the stop. For revoke: why, which the owner reads in the notice."
 				},
 				"expires": {
 					"type": "integer",
 					"description": "For remind: when the token was due to end, in milliseconds since the epoch."
+				},
+				"approvalTimeout": {
+					"type": "integer",
+					"description": "Optional: how long the owner has to approve, in seconds, if this asks them. Default 604800, 7 days. Set it shorter when the call is only worth making for a while.",
+					"minimum": 60,
+					"maximum": 2592000
 				}
 			},
 			"required": ["envoy", "action"]

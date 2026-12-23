@@ -12,6 +12,7 @@ import convex.core.data.AString;
 import convex.core.data.AVector;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
+import covia.api.Fields;
 import covia.venue.AgentEvents;
 
 /**
@@ -26,6 +27,11 @@ import covia.venue.AgentEvents;
  * results rendered the same way — so the chip built live can stand as the
  * transcript's chip without being rebuilt.
  *
+ * <p>The reply itself shows as the model writes it ({@link #reply()}), each
+ * event replacing the text so far. When the model call then fails, the text
+ * that had arrived is an {@linkplain #interrupted() interrupted} reply, which
+ * the venue also keeps in the conversation.
+ *
  * <p>Only what the venue sends is shown; the status is never manufactured from
  * elapsed time. A model call is "Thinking…", a tool call is its display name
  * — followed, while it runs, by the latest step its operation reports, such
@@ -37,19 +43,15 @@ public final class LiveTurn {
 	public static final String PREPARING = "Preparing…";
 	public static final String WORKING = "Working…";
 	public static final String THINKING = "Thinking…";
+	/** The reply's own words are arriving. */
+	public static final String WRITING = "Writing…";
 	/** The status is one line; longer narration is cut at a word. */
 	static final int STATUS_CHARS = 90;
 	/**
-	 * The field of a {@code tool:start} or {@code tool:progress} event that
-	 * names the call's job, so the owner can stop that call alone. The venue
-	 * does not send it yet (covia-ai/covia#778); until it does, no call has a
-	 * job here.
-	 */
-	public static final String JOB = "job";
-	/**
-	 * Why Tau cancels a call the owner stopped. The venue makes it the job's
-	 * error and the call's result, so the model, the Jobs screen and the
-	 * turn's steps all read it; Tau knows a step was stopped, not failed, by it.
+	 * Why Tau stops a reply or a call for the owner. For a call, the venue
+	 * gives it as the job's error and in the call's result, so the model, the
+	 * Jobs screen and the turn's steps all read it; Tau knows a step was
+	 * stopped, not failed, by it.
 	 */
 	public static final String STOP_REASON = "Stopped by the owner in the chat";
 
@@ -65,14 +67,24 @@ public final class LiveTurn {
 	private final Map<String, String> labels = new HashMap<>();
 	/** Tool call id → the tool's own name, until its result arrives. */
 	private final Map<String, String> tools = new HashMap<>();
-	/** Tool call id → the call's job, once an event names it, until its result arrives. */
-	private final Map<String, String> jobs = new HashMap<>();
 	private String status = PREPARING;
 	private Phase phase = Phase.PREPARING;
 	/** Agent calls asked so far this turn: each gets one spark out, none back. */
 	private int delegations;
 	/** Tool call id → when it started, on {@link #clock}, until its result arrives. */
 	private final Map<String, Long> startedAt = new HashMap<>();
+	/** The text of the reply being written, or null while there is none to show. */
+	private String reply;
+	/** Whether the model call writing {@link #reply} failed part way. */
+	private boolean interrupted;
+	/** Whether a model call is being answered. */
+	private boolean asking;
+	/** When the model last sent anything, or was asked, on {@link #clock}. */
+	private long heardAt;
+	/** When the turn began, on {@link #clock}. */
+	private final long begunAt;
+	/** Events up to this one, by {@link AgentEvents.Event#seq()}, are already in a turn {@linkplain #joined joined} part way. */
+	private long joinedAt = -1;
 	/** Nanoseconds, monotonic: {@link System#nanoTime()} outside tests. */
 	private final java.util.function.LongSupplier clock;
 
@@ -81,18 +93,53 @@ public final class LiveTurn {
 	}
 
 	LiveTurn(java.util.function.LongSupplier clock) {
+		this(clock, clock.getAsLong());
+	}
+
+	private LiveTurn(java.util.function.LongSupplier clock, long begunAt) {
 		this.clock = clock;
+		this.begunAt = begunAt;
 	}
 
 	/**
-	 * A tool call still running: the model's id for the call, its label, the
-	 * tool's own name, how long it has run, and its job, or null while no
-	 * event has named one.
+	 * This turn for a chat that joins it part way, after event {@code seq}:
+	 * what it is doing now, since when, and the reply so far, but none of the
+	 * steps before, which the venue's record of the conversation already shows.
 	 */
-	public record Running(String id, String label, String tool, long millis, String job) {
+	LiveTurn joined(long seq) {
+		LiveTurn t = new LiveTurn(clock, begunAt);
+		t.joinedAt = seq;
+		t.status = status;
+		t.phase = phase;
+		t.reply = reply;
+		t.interrupted = interrupted;
+		t.asking = asking;
+		t.heardAt = heardAt;
+		t.labels.putAll(labels);
+		t.tools.putAll(tools);
+		t.startedAt.putAll(startedAt);
+		return t;
+	}
+
+	/** Forgets the steps so far, for a turn followed only to be {@link #joined}. What is running stays known. */
+	void forgetSteps() {
+		steps.clear();
+		running.clear();
+	}
+
+	/** When the turn began, in {@link System#nanoTime()}'s terms. */
+	public long begunAt() {
+		return begunAt;
+	}
+
+	/**
+	 * A tool call still running: the model's id for the call, which stops it
+	 * alone, its label, the tool's own name, and how long it has run.
+	 */
+	public record Running(String id, String label, String tool, long millis) {
 		/** A call known only by its label and time. */
 		public Running(String label, long millis) {
-			this(null, label, null, millis, null);
+			this(null, label, null, millis);
 		}
 	}
 
@@ -111,8 +158,26 @@ public final class LiveTurn {
 			}
 		}
 		if (oldest == null) return null;
-		return new Running(oldest, labels.get(oldest), tools.get(oldest), (clock.getAsLong() - since) / 1_000_000,
-			jobs.get(oldest));
+		return new Running(oldest, labels.get(oldest), tools.get(oldest), (clock.getAsLong() - since) / 1_000_000);
+	}
+
+	/** The reply's text so far, as Markdown, or null while the model has written none. */
+	public String reply() {
+		return reply;
+	}
+
+	/** Whether the reply broke off: {@link #reply()} is then all that arrived. */
+	public boolean interrupted() {
+		return interrupted;
+	}
+
+	/**
+	 * How long the model being asked has sent nothing at all, in milliseconds;
+	 * 0 while no model call is running. Thinking the provider doesn't show
+	 * counts as something sent.
+	 */
+	public long silentMillis() {
+		return asking ? (clock.getAsLong() - heardAt) / 1_000_000 : 0;
 	}
 
 	/**
@@ -168,12 +233,17 @@ public final class LiveTurn {
 	 * @return true when something the owner sees changed
 	 */
 	public boolean apply(AgentEvents.Event event, String toolLabel) {
+		if (event.seq() <= joinedAt) return false;
 		AString type = event.type();
 		if (AgentEvents.INFERENCE_START.equals(type)) {
 			phase = Phase.THINKING;
-			return setStatus(THINKING);
+			asking = true;
+			heardAt = clock.getAsLong();
+			boolean cleared = setReply(null, false);
+			return setStatus(THINKING) || cleared;
 		}
-		if (AgentEvents.INFERENCE_END.equals(type)) return narrated(event.data());
+		if (AgentEvents.INFERENCE_PROGRESS.equals(type)) return progressed(event.data());
+		if (AgentEvents.INFERENCE_END.equals(type)) return answered(event.data());
 		if (AgentEvents.TOOL_START.equals(type)) return toolStarted(event.data(), toolLabel);
 		if (AgentEvents.TOOL_PROGRESS.equals(type)) return toolProgressed(event.data());
 		if (AgentEvents.TOOL_RESULT.equals(type)) return toolFinished(event.data());
@@ -181,9 +251,46 @@ public final class LiveTurn {
 	}
 
 	/**
+	 * The model has sent something. Text of a goal's own frame, which carries a
+	 * depth, is work on the way and not the reply, so only its arrival counts.
+	 */
+	private boolean progressed(AMap<AString, ACell> data) {
+		heardAt = clock.getAsLong();
+		String content = str(RT.getIn(data, Fields.CONTENT));
+		if (inner(data) || content == null || content.isBlank()) return false;
+		boolean written = setReply(content, false);
+		return setStatus(WRITING) || written;
+	}
+
+	/** The model call ended: with narration and tool calls, with the reply, or broken off. */
+	private boolean answered(AMap<AString, ACell> data) {
+		asking = false;
+		if (narrated(data)) {
+			setReply(null, false);
+			return true;
+		}
+		if (inner(data)) return false;
+		boolean tools = RT.getIn(data, "toolCalls") instanceof AVector<?> calls && !calls.isEmpty();
+		String content = tools ? null : str(RT.getIn(data, Fields.CONTENT));
+		if (content != null && content.isBlank()) content = null;
+		return setReply(content, content != null && RT.getIn(data, Fields.ERROR) != null);
+	}
+
+	private static boolean inner(AMap<AString, ACell> data) {
+		return RT.getIn(data, Fields.DEPTH) != null;
+	}
+
+	private boolean setReply(String text, boolean broken) {
+		if (interrupted == broken && java.util.Objects.equals(text, reply)) return false;
+		reply = text;
+		interrupted = broken;
+		return true;
+	}
+
+	/**
 	 * A reply that asks for tools and says something on the way is narration:
 	 * a step of its own and the best status there is. A reply with no tool
-	 * calls is the answer, which arrives through the chat job, not here.
+	 * calls is the answer.
 	 */
 	private boolean narrated(AMap<AString, ACell> data) {
 		if (!(RT.getIn(data, "toolCalls") instanceof AVector<?> calls) || calls.isEmpty()) return false;
@@ -214,7 +321,6 @@ public final class LiveTurn {
 			labels.put(id, label);
 			tools.put(id, title);
 			startedAt.put(id, clock.getAsLong());
-			noteJob(id, data);
 		}
 		setStatus(label + "…");
 		return true;
@@ -229,7 +335,6 @@ public final class LiveTurn {
 	private boolean toolProgressed(AMap<AString, ACell> data) {
 		String id = str(RT.getIn(data, "id"));
 		String label = labels.get(id);
-		if (label != null) noteJob(id, data);
 		String doing = str(RT.getIn(data, "message"));
 		if (label == null || doing == null || doing.isBlank()) return false;
 		return setStatus(oneLine(label + " · " + oneLine(doing)));
@@ -245,13 +350,15 @@ public final class LiveTurn {
 		String name = str(RT.getIn(data, "name"));
 		boolean error = CVMBool.TRUE.equals(RT.getIn(data, "isError"));
 		String result = SessionHistory.renderContent(RT.getIn(data, "detail", "result"));
+		boolean known = false;
 		if (id != null) {
 			labels.remove(id);
-			tools.remove(id);
-			jobs.remove(id);
+			known = tools.remove(id) != null;
 			startedAt.remove(id);
 		}
 		Integer at = (id != null) ? running.remove(id) : null;
+		// A call from before the chat joined the turn: the record shows that step
+		if (at == null && known) return false;
 		if (at == null) at = latestRunning(name);
 		if (at == null) {
 			steps.add(new SessionHistory.Step(true, (name != null) ? name : "tool", result, error, null));
@@ -260,13 +367,6 @@ public final class LiveTurn {
 		SessionHistory.Step started = steps.get(at);
 		steps.set(at, new SessionHistory.Step(true, started.title(), result, error, started.call()));
 		return true;
-	}
-
-	/** Keeps the job an event names for a running call; the first one named stands. */
-	private void noteJob(String id, AMap<AString, ACell> data) {
-		ACell cell = RT.getIn(data, JOB);
-		String job = (cell instanceof convex.core.data.ABlob b) ? b.toHexString() : str(cell);
-		if (job != null && !job.isBlank()) jobs.putIfAbsent(id, job);
 	}
 
 	private Integer latestRunning(String name) {

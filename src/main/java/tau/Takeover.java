@@ -43,7 +43,7 @@ import convex.core.util.JSON;
  *
  * <p>Two Tau processes can't share the venue's Etch store — the second
  * fails on the store lock. Rather than fail, a new instance asks the running one
- * to shut down over the venue's own HTTP surface (the {@code brightside:shutdown}
+ * to shut down over the venue's own HTTP surface (the {@code v/ops/brightside/shutdown}
  * operation), waits for it to release the store, and then starts its own venue.
  *
  * <p><b>Detection.</b> Whether anything is running is asked of the loopback
@@ -53,7 +53,7 @@ import convex.core.util.JSON;
  * answers {@code 401} to a stranger, and the first HTTP request a process makes
  * can take it seconds on a busy computer before anything is sent. What is
  * running — a Tau, which store it holds, which process — is learnt with
- * {@link #identify} once the key is in hand, from {@code brightside:info}.
+ * {@link #identify} once the key is in hand, from {@code v/ops/brightside/info}.
  *
  * <p><b>Auth.</b> Shutdown is venue-operator only. The newcomer unlocks the same
  * encrypted identity seed, then mints a short-lived <em>venue-signed</em> token
@@ -95,7 +95,7 @@ public final class Takeover {
 	}
 
 	/**
-	 * What is running on the port, as {@code brightside:info} reports it: the
+	 * What is running on the port, as {@code v/ops/brightside/info} reports it: the
 	 * app, its version, the venue DID, the store it holds ({@code temp} or a
 	 * path), its process id, the store's format version and the version of each
 	 * adapter's state in it — null, zero or empty from an instance older than
@@ -193,7 +193,7 @@ public final class Takeover {
 
 	/**
 	 * Asks whatever answers on the port what it is, as the venue operator:
-	 * {@code brightside:info} run with a token signed by {@code seedHex}. The
+	 * {@code v/ops/brightside/info} run with a token signed by {@code seedHex}. The
 	 * answer says it is a Tau holding our identity, and names its store
 	 * and process. Refused — with a message for the owner — when the key is not
 	 * accepted (a different identity), when the operation is unknown (a Covia

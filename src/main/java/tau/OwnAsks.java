@@ -23,16 +23,17 @@ import covia.venue.User;
 /**
  * Tau's own Inbox asks, whose answer something in the running app waits on
  * (docs/INBOX.md, "After a restart"): the web gateway's cards, the change
- * gate's and the gods' bridge approvals, and sign-in's "Sign in again"
- * notice. Each is marked in its request's input with which it is, so a later
- * launch can tell them from the asks agents make themselves, whose answers
- * Covia carries back to their sessions on its own.
+ * gate's and the gods' bridge approvals. Each is marked in its request's
+ * input with which it is, so a later launch can tell them from the asks agents
+ * make themselves, whose answers Covia carries back to their sessions on its
+ * own. News that needs no answer is a notice ({@link Notifications}).
  *
  * <p>The venue keeps an open request and its job across a restart, but the
  * waiter is gone with the process that raised it. A launch therefore closes
  * the leftovers whose waiting call has ended, keeping the record with a line
- * saying why ({@link #closeLeftovers}), and sign-in takes its notices up again
- * from what they record ({@code tau.connections.signin.Notices}).</p>
+ * saying why ({@link #closeLeftovers}). Sign-in asked this way before it had
+ * notices, and turns what it finds open into one
+ * ({@code tau.connections.signin.Notices}).</p>
  */
 public final class OwnAsks {
 
@@ -41,6 +42,8 @@ public final class OwnAsks {
 	/** The field of a request's input that marks it as one of Tau's own asks. */
 	public static final AString MARK = Strings.intern("tau");
 	static final AString KIND = Strings.intern("kind");
+	/** Beside the kind: true when only the owner's own yes in Tau's window counts ({@link Approvals}). */
+	static final AString IN_TAU = Strings.intern("inTau");
 
 	/** Which of Tau's own asks a request is. */
 	public static final String WEB = "web", CHANGE = "change", APPROVAL = "approval", SIGNIN = "signin";
@@ -68,6 +71,12 @@ public final class OwnAsks {
 			if (extra[i + 1] != null) m = m.assoc(Strings.create(extra[i]), Strings.create(extra[i + 1]));
 		}
 		return RT.assocIn(request, m, MARK);
+	}
+
+	/** {@code request} marked as Tau's own approval card of {@code kind}, one the owner approves in Tau's window when {@code inTau}. */
+	static ACell mark(ACell request, String kind, boolean inTau) {
+		ACell marked = mark(request, kind);
+		return inTau ? RT.assocIn(marked, convex.core.data.prim.CVMBool.TRUE, MARK, IN_TAU) : marked;
 	}
 
 	/**
@@ -109,7 +118,7 @@ public final class OwnAsks {
 			AVector<ACell> options = RT.ensureVector(RT.getIn(ask, Hitl.OPTIONS));
 			if (options == null) return null;
 			for (ACell o : options) if (WebGateway.ONCE.equals(str(RT.getIn(o, Hitl.ID)))) return WEB;
-			return null; // a note: "Got it" needs nothing to wait on it
+			return null; // a note from before Tau had notices: nothing waits on its "Got it"
 		}
 		if (record.get(Fields.SESSION_ID) != null || !Hitl.APPROVAL.equals(RT.getIn(ask, Hitl.TYPE))) return null;
 		if ("signin".equals(id)) return SIGNIN;

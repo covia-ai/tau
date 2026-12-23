@@ -93,16 +93,19 @@ public final class ChatPanel extends JPanel {
 		/** Show the conversation on screen among the others, on the Sessions tab. */
 		void showInSessions(String sessionId);
 
-		/** Stop what the agent is doing now, interrupting its running step, and free it for the next message. */
-		void stopAgent(String agentId);
+		/**
+		 * Stop the turn {@code session}'s conversation is in, and the message
+		 * it waits on; the agent stays ready. {@code waiting}: the chat is
+		 * waiting for this reply, and says itself that it was stopped.
+		 */
+		void stopReply(ChatSession session, boolean waiting);
 
 		/**
-		 * Stop one running tool call, the step named {@code label}, by
-		 * cancelling its job {@code job} as the owner with Tau's stop reason;
-		 * the agent's turn carries on without its result. Runs
-		 * {@code notStopped} on the event thread if the stop fails.
+		 * Stop one running tool call of {@code session}'s turn, which carries
+		 * on without its result. Runs {@code notStopped} on the event thread
+		 * if it was not stopped.
 		 */
-		default void stopStep(String job, String label, Runnable notStopped) {
+		default void stopStep(ChatSession session, LiveTurn.Running step, Runnable notStopped) {
 			notStopped.run();
 		}
 
@@ -287,11 +290,15 @@ public final class ChatPanel extends JPanel {
 	private LiveTurn liveTurn; // the turn in flight, built from the agent's live events
 	private ExpandableActivity liveChip; // its steps so far, grown in place
 	private Component liveRow;
+	private Bubble liveReply; // the reply as the model writes it, where the finished one will stand
+	private Component liveReplyRow;
 	private Consumer<String> conversationCommitted = ignored -> {
 	};
 	private volatile ChatSession session;
 	private long bindingVersion;
 	private boolean busy;
+	/** Whether the turn on screen is one this chat did not send, or came back to ({@link #watch}). */
+	private boolean watching;
 	private CompletableFuture<String> acceptedSession;
 	private CompletableFuture<Void> deliveryTail = CompletableFuture.completedFuture(null);
 
@@ -527,6 +534,9 @@ public final class ChatPanel extends JPanel {
 		if (liveTurn == null || thinkingBubble == null) return;
 		if (!liveTurn.apply(event, toolLabel)) return;
 		showStatus(liveTurn.status());
+		showLiveReply();
+		// Text arrives several times a second and changes nothing else.
+		if (AgentEvents.INFERENCE_PROGRESS.equals(event.type())) return;
 		showLiveSteps();
 		showBeat();
 	}
@@ -626,6 +636,58 @@ public final class ChatPanel extends JPanel {
 		updateOrbit();
 		column.revalidate();
 		scrollToBottom();
+	}
+
+	/**
+	 * The reply as it is written, above its turn's steps as the finished reply
+	 * will be, or no row while there is no text. The chat follows the text only
+	 * while its end is in view, so reading further up is left alone.
+	 */
+	private void showLiveReply() {
+		String text = liveTurn.reply();
+		if (text == null) {
+			if (liveReplyRow == null) return;
+			removeLiveReply();
+		} else {
+			boolean following = atBottom();
+			if (liveReply == null) {
+				liveReply = Bubble.markdown(text);
+				liveReply.setAvailableWidth(scroll.getViewport().getWidth());
+				trackSelection(liveReply);
+				liveReplyRow = leftRow(liveReply);
+				column.add(liveReplyRow, indexOf(liveRow != null ? liveRow : thinkingRow));
+			} else {
+				liveReply.setMarkdown(text);
+			}
+			if (following) scrollToBottom();
+		}
+		column.revalidate();
+		column.repaint();
+	}
+
+	/** The reply on screen while it is written, or null, for tests. */
+	String liveReplyText() {
+		return (liveReply != null) ? ((covia.gui.markdown.MarkdownPane) liveReply.textComponent()).getMarkdown() : null;
+	}
+
+	private void removeLiveReply() {
+		if (liveReplyRow != null) column.remove(liveReplyRow);
+		liveReplyRow = null;
+		liveReply = null;
+	}
+
+	/** Whether the end of the conversation is in view, give or take a line. */
+	private boolean atBottom() {
+		var bar = scroll.getVerticalScrollBar();
+		return bar.getValue() + bar.getVisibleAmount() >= bar.getMaximum() - 2 * bar.getUnitIncrement(1) - 24;
+	}
+
+	/** Selecting text in {@code bubble} makes it the one Copy takes from. */
+	private void trackSelection(Bubble bubble) {
+		JTextComponent ta = bubble.textComponent();
+		ta.addCaretListener(e -> {
+			if (e.getDot() != e.getMark()) lastSelectedBubble = ta;
+		});
 	}
 
 	/**
@@ -923,7 +985,9 @@ public final class ChatPanel extends JPanel {
 
 	private Component rowFor(SessionHistory.Item it) {
 		if (it instanceof SessionHistory.Message m) {
-			return messageRow(m.role(), m.text(), caption(m.origin(), m.waiting(), m.claimed()), m.request(), unbacked(m));
+			String caption = caption(m.origin(), m.waiting(), m.claimed());
+			if (m.interrupted()) return interrupted(bubbleRow(m.text(), false, caption, false));
+			return messageRow(m.role(), m.text(), caption, m.request(), unbacked(m));
 		}
 		if (it instanceof SessionHistory.Activity a) return activityRow(a);
 		if (it instanceof SessionHistory.Summary s) {
@@ -1347,11 +1411,12 @@ public final class ChatPanel extends JPanel {
 			return;
 		}
 
+		endWatch();
 		busy = true;
 		CompletableFuture<String> accepted = new CompletableFuture<>();
 		acceptedSession = accepted;
 		deliveryTail = CompletableFuture.completedFuture(null);
-		showThinking();
+		showThinking(new LiveTurn());
 
 		new SwingWorker<ChatSession.Reply, Void>() {
 			@Override
@@ -1381,19 +1446,25 @@ public final class ChatPanel extends JPanel {
 				if (session != s || bindingVersion != version) return;
 				busy = false;
 				acceptedSession = null;
+				String broken = (liveTurn != null && liveTurn.interrupted()) ? liveTurn.reply() : null;
 				hideThinking();
 				if (failure == null) {
 					addTurn("assistant", reply.text());
 					readAloud.reply(reply.text());
 					conversationCommitted.accept(reply.sessionId());
 				} else if (failure instanceof CancellationException) {
-					// The user stopped waiting. The turn may still finish on the
-					// venue; reconciling by session id lets the watcher show it.
-					appendSystem("Stopped waiting for this reply.");
+					// Stopped, the turn is over, and what had arrived stays, marked, as the
+					// venue's record has it. When only the wait was stopped the turn may still
+					// finish on the venue; reconciling by session id lets the watcher show it.
+					boolean ended = failure instanceof ChatSession.StoppedException;
+					if (ended && broken != null) addMessage(SessionHistory.Message.interrupted(broken));
+					appendSystem(ended ? "This reply was stopped." : "Stopped waiting for this reply.");
 					String sid = accepted.isCompletedExceptionally() ? null : accepted.getNow(null);
 					if (sid != null) conversationCommitted.accept(sid);
 				} else {
 					log.warn("Chat send failed", failure);
+					// What had arrived stays, marked, as the venue's own record of the turn has it.
+					if (broken != null) addMessage(SessionHistory.Message.interrupted(broken));
 					if (!appendPlanRefusal(failure)) appendProblem(tau.ui.Problems.describe(failure));
 				}
 				focusInput();
@@ -1403,37 +1474,39 @@ public final class ChatPanel extends JPanel {
 
 	/**
 	 * The thinking bubble's stop control. A reply has no deadline, so this is
-	 * the way out of a turn that is taking too long. "Stop waiting" cancels the
-	 * chat job on the venue and leaves the agent's own work running — whatever
-	 * it finishes still reaches the session, and the live watcher shows it.
-	 * "Stop the assistant" interrupts that work too, through the host, for a
-	 * turn stuck in a tool call that would otherwise hold the agent.
+	 * the way out of a turn that is taking too long. "Stop waiting" ends only
+	 * the wait and leaves the agent's own work running: whatever it finishes
+	 * still reaches the session, and the live watcher shows it.
+	 * "Stop the assistant" ends that work too, through the host, for a turn
+	 * stuck in a tool call that would otherwise hold the agent; its work in
+	 * other conversations carries on.
 	 */
 	private void confirmStop() {
 		ChatSession s = session;
 		long version = bindingVersion;
-		if (s == null || !busy) return;
+		if (s == null) return;
+		if (watching) {
+			boolean stop = Dialogs.choose(this, "Stop the assistant?",
+				"This ends what the assistant is doing in this chat and frees it for\n"
+				+ "your next message. What it has written so far stays in the chat.",
+				"Stop the assistant", "Keep waiting");
+			if (stop && host != null && watching && session == s && bindingVersion == version) host.stopReply(s, false);
+			return;
+		}
+		if (!busy) return;
 		int choice = Dialogs.choose(this, "Stop this reply?",
 			"Stop waiting lets you carry on chatting straight away. Anything the\n"
 			+ "assistant is still doing will finish on its own, and if it answers,\n"
 			+ "the reply appears here.\n\n"
-			+ "Stop the assistant also ends what it is doing now, such as a tool\n"
-			+ "call that never returns, and frees it for your next message.",
+			+ "Stop the assistant also ends what it is doing in this chat, such as a\n"
+			+ "tool call that never returns, and frees it for your next message.",
 			"Stop the assistant", "Stop waiting", "Keep waiting");
 		if (choice < 0 || choice > 1 || session != s || bindingVersion != version || !busy) return;
 		if (choice == 0) {
-			if (host != null) host.stopAgent(s.config().agentId());
+			if (host != null) host.stopReply(s, true);
 			return;
 		}
-		Thread t = new Thread(() -> {
-			try {
-				if (!s.cancel()) log.info("Nothing to cancel: the reply had already arrived");
-			} catch (Exception e) {
-				log.warn("Could not cancel the chat in flight", e);
-			}
-		}, "tau-chat-cancel");
-		t.setDaemon(true);
-		t.start();
+		if (!s.stopWaiting()) log.info("Nothing to stop waiting for: the reply had already arrived");
 	}
 
 	/** Deliver a follow-up to the venue queue without waiting for the active reply. */
@@ -1546,11 +1619,14 @@ public final class ChatPanel extends JPanel {
 		// The venue records the turn in the agent session; the UI reflects it
 		// optimistically and keeps `displayed` in step so the watcher's compare
 		// doesn't re-render our own turns.
-		SessionHistory.Message added = new SessionHistory.Message(role, text, origin, waiting);
+		addMessage(new SessionHistory.Message(role, text, origin, waiting));
+	}
+
+	private void addMessage(SessionHistory.Message added) {
 		displayed.add(added);
 		hideEmptyState();
-		Component row = messageRow(role, text, caption(origin, waiting), false, unbacked(added));
-		if ("assistant".equals(role)) {
+		Component row = rowFor(added);
+		if ("assistant".equals(added.role())) {
 			underReply(row);
 			refreshPrivate();
 		} else column.add(row);
@@ -1589,16 +1665,44 @@ public final class ChatPanel extends JPanel {
 		return current;
 	}
 
+	/**
+	 * Shows the turn the assistant is in when no reply is being waited for
+	 * here: one the owner left and came back to, or one that something else
+	 * started. Nothing changes while a turn already shows.
+	 */
+	public void watch(LiveTurn turn) {
+		if (busy || session == null || thinkingRow != null) return;
+		watching = true;
+		showThinking(turn);
+		showLiveReply();
+	}
+
+	/** The turn {@link #watch}ed is over, or another conversation takes its place. */
+	public void endWatch() {
+		if (watching) hideThinking();
+	}
+
+	/** Whether the transcript has {@code item}, for tests. */
+	public boolean shows(SessionHistory.Item item) {
+		return displayed.contains(item);
+	}
+
+	/** What the progress bubble says the assistant is doing, or null while no turn shows. */
+	public String turnStatus() {
+		return (thinkingBubble != null) ? liveTurn.status() : null;
+	}
+
 	/** Show compact live progress on the assistant side while a reply is pending. */
-	private void showThinking() {
+	private void showThinking(LiveTurn turn) {
 		if (thinkingRow != null) return;
 		hideEmptyState();
-		liveTurn = new LiveTurn();
+		liveTurn = turn;
 		sparked = 0;
 		thinkingBubble = new ThinkingBubble(liveTurn.status(), this::confirmStop);
 		LiveTurn following = liveTurn;
 		thinkingBubble.followRunning(following::longestRunning);
-		offerStopStep(thinkingBubble, host);
+		thinkingBubble.followSilence(following::silentMillis);
+		offerStopStep(thinkingBubble, host, session);
 		JPanel row = new JPanel(new BorderLayout());
 		row.setOpaque(false);
 		row.setBorder(BorderFactory.createEmptyBorder(4, 2, 4, 2));
@@ -1629,7 +1733,7 @@ public final class ChatPanel extends JPanel {
 		column.add(row);
 		column.revalidate();
 		scrollToBottom();
-		thinkingBubble.start();
+		thinkingBubble.start(turn.begunAt());
 		showBeat();
 		// One spark in from your message; the gloves catch it.
 		if (figure != null && yours != null) {
@@ -1638,13 +1742,14 @@ public final class ChatPanel extends JPanel {
 		}
 	}
 
-	/** Stop step in {@code bubble} goes to {@code host}, which gives the button back if the stop fails. */
-	static void offerStopStep(ThinkingBubble bubble, Host host) {
+	/** Stop step in {@code bubble} goes to {@code host} for {@code session}'s turn, which gives the button back if the stop fails. */
+	static void offerStopStep(ThinkingBubble bubble, Host host, ChatSession session) {
 		if (host == null) return;
-		bubble.onStopStep(step -> host.stopStep(step.job(), step.label(), () -> bubble.stepNotStopped(step.id())));
+		bubble.onStopStep(step -> host.stopStep(session, step, () -> bubble.stepNotStopped(step.id())));
 	}
 
 	private void hideThinking() {
+		watching = false;
 		// The reply is in: drop any queued activity label with the bubble.
 		if (activityTimer != null) {
 			activityTimer.stop();
@@ -1662,6 +1767,7 @@ public final class ChatPanel extends JPanel {
 			column.remove(thinkingRow);
 			thinkingRow = null;
 		}
+		removeLiveReply();
 		// The steps chip stays as the turn's record, and `displayed` learns of
 		// it so the venue's own projection of the same turn is not re-rendered.
 		if (liveTurn != null) {
@@ -1754,6 +1860,11 @@ public final class ChatPanel extends JPanel {
 			return false;
 		}
 
+		/** Whether the service refuses this computer's sign-in, even with a new token. */
+		default boolean signInRefused() {
+			return false;
+		}
+
 		/** A card has just been shown in the chat. */
 		default void shown() {
 		}
@@ -1790,21 +1901,23 @@ public final class ChatPanel extends JPanel {
 		}
 		String code = tau.plan.PlanRefusal.classify(text.toString(), cards.includedInUse());
 		if (code == null) return false;
-		tau.plan.PlanRefusal card = planCard(code, cards.status());
+		tau.plan.PlanRefusal card = planCard(code, cards);
 		if (card == null) return false;
 		JPanel box = appendPlanCard(card, cards);
 		cards.shown();
 		// The status read with the card may be stale: draw it again from the refreshed one.
 		cards.onRefreshed(() -> SwingUtilities.invokeLater(() -> {
 			if (Boolean.TRUE.equals(box.getClientProperty("plan-settled"))) return;
-			tau.plan.PlanRefusal again = planCard(code, cards.status());
+			tau.plan.PlanRefusal again = planCard(code, cards);
 			if (again != null) fillPlanCard(box, again, cards);
 		}));
 		return true;
 	}
 
 	/** The card for {@code code}, drawn from the plan's status as it stands (null when not known). */
-	private static tau.plan.PlanRefusal planCard(String code, tau.plan.PlanStatus s) {
+	private static tau.plan.PlanRefusal planCard(String code, PlanCards cards) {
+		tau.plan.PlanStatus s = cards.status();
+		if (tau.plan.PlanRefusal.isToken(code) && cards.signInRefused()) code = tau.plan.PlanRefusal.SIGN_IN_REFUSED;
 		java.time.Instant resets = null;
 		String model = null;
 		if (s != null && s.lastRefusal() != null && code.equals(s.lastRefusal().code())) {
@@ -2013,9 +2126,7 @@ public final class ChatPanel extends JPanel {
 		// The bubble is a dumb display component; the panel owns copy behaviour.
 		// "Copy message" copies the source, so Markdown stays Markdown.
 		JTextComponent ta = bubble.textComponent();
-		ta.addCaretListener(e -> {
-			if (e.getDot() != e.getMark()) lastSelectedBubble = ta;
-		});
+		trackSelection(bubble);
 		MouseAdapter popup = new MouseAdapter() {
 			@Override
 			public void mousePressed(MouseEvent e) {
@@ -2057,10 +2168,27 @@ public final class ChatPanel extends JPanel {
 	 * shown as it is.
 	 */
 	private Component unverified(Component replyRow, String act) {
-		JLabel note = Labels.small("Unverified: no step in this turn did this.");
+		return noted(replyRow, "Unverified: no step in this turn did this.",
+			"The reply says \u201c" + act + "\u201d, but no tool the assistant used in this turn succeeded. "
+				+ "Check before relying on it.");
+	}
+
+	/** A reply row with a quiet note under it: the reply broke off, and this is what had arrived. */
+	private Component interrupted(Component replyRow) {
+		Component row = noted(replyRow, "Interrupted: the rest of this reply never arrived.",
+			"The assistant knows this reply was cut off. Send a message to carry on or to ask again.");
+		row.setName(INTERRUPTED_ROW);
+		return row;
+	}
+
+	/** The name of an interrupted reply's row, for tests. */
+	static final String INTERRUPTED_ROW = "interrupted-reply";
+
+	/** {@code replyRow} with a small muted note under it, explained by its tooltip. */
+	private static Component noted(Component replyRow, String text, String why) {
+		JLabel note = Labels.small(text);
 		note.setIcon(tau.ui.components.Lucide.icon("circle-alert", 12, Theme::muted));
-		note.setToolTipText("The reply says \u201c" + act + "\u201d, but no tool the assistant used in this turn succeeded. "
-			+ "Check before relying on it.");
+		note.setToolTipText(why);
 		JPanel row = new JPanel();
 		row.setLayout(new javax.swing.BoxLayout(row, javax.swing.BoxLayout.Y_AXIS));
 		row.setOpaque(false);

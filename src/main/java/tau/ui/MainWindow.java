@@ -42,6 +42,7 @@ import tau.ui.chat.ConversationList;
 import tau.ui.chat.NewAgentPanel;
 import tau.ui.components.Dialogs;
 import tau.ui.components.SelectableText;
+import tau.ui.components.Undo;
 import tau.ui.inspect.SessionViews;
 import tau.ui.settings.AccessPanel;
 import tau.ui.settings.DiscordPanel;
@@ -293,13 +294,13 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public void stopAgent(String agentId) {
-				app.stopAgent(agentId);
+			public void stopReply(ChatSession session, boolean waiting) {
+				app.stopReply(session, waiting);
 			}
 
 			@Override
-			public void stopStep(String job, String label, Runnable notStopped) {
-				app.stopStep(job, label, notStopped);
+			public void stopStep(ChatSession session, tau.chat.LiveTurn.Running step, Runnable notStopped) {
+				app.stopStep(session, step, notStopped);
 			}
 
 			@Override
@@ -494,6 +495,11 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void setSendAfterPause(int seconds) {
 				app.setSendAfterPauseSeconds(seconds);
+			}
+
+			@Override
+			public void setModelSilence(int seconds) {
+				app.setModelSilenceSeconds(seconds);
 			}
 
 			@Override
@@ -811,6 +817,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public boolean claudeCodeDeclaresProjects() {
+				return app.claudeCodeDeclaresProjects();
+			}
+
+			@Override
 			public void saveClaudeCodeChoices(tau.ClaudeCode.Choices choices) {
 				app.saveClaudeCodeChoices(choices);
 			}
@@ -931,6 +942,16 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public List<AccessPanel.Permission> permissions() {
+				return app.permissions();
+			}
+
+			@Override
+			public void setPermission(tau.Privilege privilege, tau.Privilege.Who who) throws Exception {
+				app.setPermission(privilege, who);
+			}
+
+			@Override
 			public tau.ui.components.Reveal.Memory memory() {
 				return reveals();
 			}
@@ -1017,7 +1038,6 @@ public final class MainWindow extends JFrame {
 			}
 		});
 		treasuryPanel = new tau.ui.settings.TreasuryPanel();
-		treasuryPanel.setPlan(tau.ui.settings.TreasuryPanel.Plan.stub());
 		settingsScreen = new SettingsScreen(generalPanel, themePanel, modelPanel, profilePanel, integrationsPanel,
 			schedulePanel, jobsScreen, secretsPanel, vaultPanel, accessPanel);
 		settingsScreen.install(SettingsScreen.Tab.PEERS, new tau.ui.settings.PeersSettingsPanel(
@@ -1046,7 +1066,7 @@ public final class MainWindow extends JFrame {
 		mainDeck = new JPanel(mainCards);
 		mainDeck.add(split, MAIN_CHAT);
 		mainDeck.add(settingsScreen, MAIN_SETTINGS);
-		inboxScreen = new tau.ui.inbox.InboxScreen(new tau.ui.inbox.RequestForm.Listener() {
+		inboxScreen = new tau.ui.inbox.InboxScreen(new tau.ui.inbox.InboxScreen.Listener() {
 			@Override
 			public void onAnswer(tau.Inbox.Request request, tau.Inbox.Answer answer) {
 				app.answerRequest(request, answer);
@@ -1055,6 +1075,17 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void onReject(tau.Inbox.Request request, String reason) {
 				app.rejectRequest(request, reason);
+			}
+
+			@Override
+			public void onOpen(tau.Notifications.Notice notice) {
+				if (notice.connection() != null) openMcpSignIn(notice.connection());
+				else nav.go(NavPoint.of(notice.place().split("/")));
+			}
+
+			@Override
+			public void onRead(List<tau.Notifications.Told> read) {
+				app.markRead(read);
 			}
 		});
 		mainDeck.add(inboxScreen, MAIN_INBOX);
@@ -1180,6 +1211,7 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void windowActivated(WindowEvent e) {
 				presentNotices();
+				inboxScreen.viewed();
 			}
 		});
 
@@ -1286,6 +1318,8 @@ public final class MainWindow extends JFrame {
 		settingsScreen.access().clearSensitive();
 		settingsScreen.general().refresh(app.hasTray(), app.keepInTray(), app.minimiseToTray(), false, venue != null);
 		nav.clear();
+		// The screens outlive the user: whoever unlocks next must not undo their way back to what was typed here.
+		Undo.forgetAllIn(this);
 	}
 
 	/** The session view owns selection, live reads and subscriptions. */
@@ -1451,6 +1485,7 @@ public final class MainWindow extends JFrame {
 		settingsScreen.general().refreshSignIn(app.startAtSignInOffered(), app.startAtSignIn(),
 			app.hasRememberedPassphrase(), app.startAtSignInUnavailable());
 		settingsScreen.general().refreshVoice(app.readRepliesAloud(), app.sendAfterPauseSeconds());
+		settingsScreen.general().refreshModelSilence(app.modelSilenceSeconds());
 		settingsScreen.general().refreshStore(app.storeReport());
 		settingsScreen.theme().refresh(app.mode(), app.theme(), app.accent(), app.higherContrast());
 		settingsScreen.theme().refreshLayout(railShell, tau.ui.components.Density.compact());
@@ -1559,6 +1594,11 @@ public final class MainWindow extends JFrame {
 				convex.core.data.ACell agent = app.openAgentConfig();
 				return agent == null ? tau.plan.IncludedModels.isIncluded(app.currentModelOp())
 					: tau.plan.IncludedModels.onPlan(agent);
+			}
+
+			@Override
+			public boolean signInRefused() {
+				return state.signInRefused();
 			}
 
 			@Override
@@ -1736,11 +1776,12 @@ public final class MainWindow extends JFrame {
 		return isShowing() && CARD_CHAT.equals(currentCard) && activeTab == NavBar.Tab.SKILLS;
 	}
 
-	/** Replace the Inbox's requests (open first) and badge the tab with the number waiting. */
-	public void setInbox(List<tau.Inbox.Request> requests) {
+	/** Replace what the Inbox holds, badge it with the number of requests waiting, and mark it while anything else is new. */
+	public void setInbox(List<tau.Inbox.Request> requests, tau.Notifications.Snapshot told) {
 		lastRequests = List.copyOf(requests);
 		showWithYou();
-		inboxScreen.setRequests(requests);
+		inboxScreen.setInbox(requests, told);
+		setNews(tau.ui.shell.News.of(told));
 		int waiting = tau.Inbox.pending(requests);
 		navBar.setBadge(NavBar.Tab.INBOX, waiting);
 		inboxPanel.setRequests(requests);
@@ -1767,7 +1808,13 @@ public final class MainWindow extends JFrame {
 		showWithYou();
 		inboxScreen.clear();
 		navBar.setBadge(NavBar.Tab.INBOX, 0);
+		setNews(tau.ui.shell.News.NONE);
 		setWaiting(0);
+	}
+
+	private void setNews(tau.ui.shell.News news) {
+		navBar.setInboxNews(news);
+		if (rail != null) rail.setInboxNews(news);
 	}
 
 	/** A line under the open request: the result of the last answer or rejection. */
@@ -1778,6 +1825,37 @@ public final class MainWindow extends JFrame {
 	/** Switch to the Inbox tab. */
 	public void showInbox() {
 		go(Destination.INBOX);
+	}
+
+	/** Opens the Inbox on the request or notice with this key ({@code InboxBinding.key}), or on the Inbox alone for null. */
+	public void showInbox(String item) {
+		showInbox();
+		if (item != null) inboxScreen.focus(item);
+	}
+
+	/** Where the owner is as something arrives, which decides how they are told. Event thread. */
+	public tau.ui.inbox.Alerts.Where whereabouts() {
+		if (!isActive()) return tau.ui.inbox.Alerts.Where.AWAY;
+		return inboxScreen.isShowing() ? tau.ui.inbox.Alerts.Where.INBOX : tau.ui.inbox.Alerts.Where.IN_APP;
+	}
+
+	/** The taskbar button or Dock icon asks for the owner, where the computer can show no notification. */
+	public void askForAttention(boolean urgent) {
+		try {
+			if (!java.awt.Taskbar.isTaskbarSupported()) return;
+			java.awt.Taskbar taskbar = java.awt.Taskbar.getTaskbar();
+			if (taskbar.isSupported(java.awt.Taskbar.Feature.USER_ATTENTION_WINDOW)) taskbar.requestWindowUserAttention(this);
+			else if (taskbar.isSupported(java.awt.Taskbar.Feature.USER_ATTENTION)) taskbar.requestUserAttention(true, urgent);
+		} catch (RuntimeException e) {
+			// asking for attention is decoration, as the balloon is
+		}
+	}
+
+	/** A short message beside the Inbox, which goes by itself; a click on it opens the Inbox on {@code item}. */
+	public void showAlert(String text, boolean urgent, String item) {
+		JComponent near = (rail != null && rail.isShowing()) ? rail.item(Destination.INBOX) : navBar;
+		tau.ui.components.Toast.tell(near, text, urgent ? "circle-alert" : "inbox",
+			urgent ? tau.ui.components.Tone.ERROR : tau.ui.components.Tone.ACCENT, () -> showInbox(item));
 	}
 
 	/** Show the name screen so the person can change how they're addressed. */

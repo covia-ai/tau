@@ -45,7 +45,7 @@ class SkillIndexTest {
 			AppConfig.ECHO_LLM_OPERATION, "You are a test assistant."), "Skilled").ensureAgent();
 		// The user's own library comes first, so a skill of theirs shadows a shipped namesake.
 		client.invoke("v/ops/covia/write", Maps.of("path", "w/skills/coding",
-			"value", Maps.of("name", "coding", "description", "How this user likes code written.")))
+			"value", Maps.of("name", "My coding style", "description", "How this user likes code written.")))
 			.get(5, TimeUnit.SECONDS).future().get(5, TimeUnit.SECONDS);
 		ACell record = venue.agentRecord(did, "skilled-agent");
 
@@ -68,7 +68,7 @@ class SkillIndexTest {
 		String did = Identity.of("skill-routes").userDID(venue.did());
 		var tokens = load(did, "covia-grid", "discovery", "mcp-tokens");
 		assertEquals(load(did, "security", "mcp-tokens").id(), tokens.id());
-		assertTrue(tokens.toolOps().contains(Strings.create("v/ops/token/delete")));
+		assertTrue(tokens.toolOps().contains(Strings.create("v/ops/token/list")));
 		assertFalse(tokens.toolOps().contains(Strings.create("v/ops/mcp/create-token")));
 		assertEquals(load(did, "integrations", "platforms", "jira").id(),
 			load(did, "integrations", "connections", "jira").id());
@@ -77,6 +77,8 @@ class SkillIndexTest {
 		load(did, "integrations", "messaging", "telegram-bot", "telegram-bot-management");
 		load(did, "interactions", "collaborators", "codex");
 		load(did, "covia-grid", "convex-lattice", "shared-data");
+		assertTrue(load(did, "work", "files").toolOps().contains(Strings.create("v/ops/file/roots")),
+			"the route the context gives for files ends at the roots");
 	}
 
 	private static Skills.ResolvedSkill load(String did, String... route) {

@@ -32,6 +32,11 @@ public final class ToolWarnings {
 		return null;
 	}
 
+	/** Keep other setup warnings in the creation dialog. The agent's chat explains the model advisory once. */
+	public static List<String> forDialog(List<String> warnings) {
+		return warnings.stream().filter(w -> !w.startsWith(ADVISORY)).toList();
+	}
+
 	/**
 	 * Takes what the venue said when {@code agent} was last created or updated.
 	 * Null, from a session that did neither, changes nothing; a list without

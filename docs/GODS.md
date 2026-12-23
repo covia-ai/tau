@@ -34,8 +34,8 @@ They work as one team. An assistant that meets an attack tells Thor. One that
 needs a change it cannot make asks Odin, one that needs to pay asks Njord,
 one that meets a fault in Tau asks Eir, and an envoy that is unsure asks
 Hermod. Odin, Njord, Hermod, and an envoy tell Thor when a request looks like
-an attack, Thor
-asks Hermod to cut off a misused envoy, and Thor, Njord, Eir, and Hermod
+an attack; Odin asks Thor to revoke an access token, and Thor tells Hermod when
+he has cut off a misused envoy; and Thor, Njord, Eir, and Hermod
 answer to Odin for what they do.
 
 ## When a job deserves a god
@@ -78,10 +78,10 @@ holds its own powers, named as Covia names them:
 
 | God | Powers |
 |---|---|
-| Odin | `admin/user/read` on `users`; `admin/adapter/read` and `admin/adapter/manage` on `adapters`; `p2p/read` and `p2p/manage`; `secret/write` and `crud/delete` on the venue's `s/`; `admin/venue/restart` on `process` (restart, relaunch, shutdown); `admin/venue/compact` on `store` |
-| Thor | `admin/user/read` on `users` |
+| Odin | `admin/user/read` on `users`; `admin/adapter/read` and `admin/adapter/manage` on `adapters`; `p2p/read` and `p2p/manage`; `secret/write` and `crud/delete` on the venue's `s/`; `admin/venue/restart` on `process` (restart, relaunch, shutdown); `admin/venue/compact` on `store`; `tau/token/create`, `tau/approval/answer` and `tau/permission/manage` ([PERMISSIONS.md](PERMISSIONS.md)) |
+| Thor | `admin/user/read` on `users`; `tau/token/revoke` and `tau/approval/answer` |
 | Eir | `admin/user/read` on `users` |
-| Hermod | `admin/user/read` on `users` |
+| Hermod | `admin/user/read` on `users`; `tau/envoy/manage` and `tau/token/revoke` |
 | Njord | none: his treasury is granted per call |
 
 `admin/venue/compact` is Tau's leaf of Covia's `admin/venue` family,
@@ -101,8 +101,8 @@ judgement, not for reconstructing facts the application can read directly.
 
 Each god has two narrow Tau operations for what caps do not cover.
 
-**Ask** (`brightside:ask-odin`, `brightside:alert-thor`,
-`brightside:ask-njord`, `brightside:ask-eir`, `brightside:ask-hermod`) is callable by this Tau's owner
+**Ask** (`v/ops/tau/ask-odin`, `v/ops/tau/alert-thor`,
+`v/ops/tau/ask-njord`, `v/ops/tau/ask-eir`, `v/ops/tau/ask-hermod`) is callable by this Tau's owner
 (in person, through their agents, or through a token they made, which acts in
 their namespace) and by the venue itself, so a god can report to its overseer.
 Any other user of the venue is refused before anything is lent. It mints a short-lived, venue-rooted grant letting the
@@ -118,8 +118,8 @@ owner. Covia supplies provenance outside the untrusted task content
 ([SECURITY.md](SECURITY.md#external-requests)). The bridge returns the god's
 outcome, or a started snapshot while the god is still deciding.
 
-**Run** (`brightside:odin-run`, `brightside:thor-run`,
-`brightside:njord-run`, `brightside:eir-run`, `brightside:hermod-run`) is callable by that god alone. It lends the
+**Run** (`v/ops/tau/odin-run`, `v/ops/tau/thor-run`,
+`v/ops/tau/njord-run`, `v/ops/tau/eir-run`, `v/ops/tau/hermod-run`) is callable by that god alone. It lends the
 venue's authority where standing caps cannot yet say what the god may do.
 Without a user it runs one of the god's venue operations: for Eir, a
 change Odin must hear of (below); Thor, Njord, and Hermod have none; for Odin, what needs a check Covia does
@@ -132,7 +132,13 @@ per-call delegation lets the god enter as that user, with the user's whole
 authority. The bridge's operation allowlist bounds what it may run there;
 the grant does not narrow the authority inside sudo, so an operation that
 must reach only some of a user's things checks that itself, as Hermod's
-envoy operations do ([HERMOD.md](HERMOD.md)). While anything of the
+envoy operations do ([HERMOD.md](HERMOD.md)). Odin's changes there wait
+for that user's yes in their Inbox, as their own assistants' do
+([ODIN.md](ODIN.md)), and so does any god giving an agent a permission it
+lacks (`TauAdapter.widens`); an agent with the user's whole authority is made
+only by them. A god gives an agent its config inline, where the bridge can read
+what it gives (`GivenCaps`), and never changes whose authority an agent acts
+with. While anything of the
 user's is connected, the bridge refuses to create an agent with no caps or
 to give one caps that make it Unrestricted, naming what is connected
 ([CONNECTIONS.md](CONNECTIONS.md)). Covia records the
@@ -180,6 +186,9 @@ answer reaches the god in the conversation that asked, whenever it comes. A
 god withdraws a request of its own once it no longer needs an answer, through
 its run bridge, which cancels the request's job and nothing else; the request
 then shows as cancelled.
+
+News that needs no answer goes the same way as a notice, which nothing waits on
+([INBOX.md](INBOX.md#where-notices-come-from)).
 
 ### Deliberate stops
 

@@ -34,7 +34,7 @@ public final class Problems {
 	public enum Kind {
 		MODEL_AUTH, NO_KEY, QUOTA, RATE_LIMITED, MODEL_NOT_FOUND, PROVIDER_DOWN, VENUE_NOT_READY, TOOL_FAILED, REFUSED,
 		CONTEXT_TOO_LONG, DECLINED, EMPTY_ANSWER, PROVIDER_UNREACHABLE, OLLAMA_NOT_RUNNING, MODEL_TOO_SLOW,
-		PROVIDER_TIMED_OUT, UNREADABLE_ANSWER, OLLAMA_MODEL_MISSING, PLAN, NETWORK, OTHER
+		PROVIDER_TIMED_OUT, CONNECTION_LOST, UNREADABLE_ANSWER, OLLAMA_MODEL_MISSING, PLAN, NETWORK, OTHER
 	}
 
 	/**
@@ -146,7 +146,7 @@ public final class Problems {
 			: "The log has the details: " + LOG + ", under " + ref + ".";
 		String details = clean(text);
 
-		// The paid plan's refusals and its missing key, in the chat card's words (CONFIGURATION.md#plan).
+		// The paid plan's refusals and its missing key, in the chat card's words (docs/PLAN.md).
 		String plan = tau.plan.PlanRefusal.classify(text, false);
 		tau.plan.PlanRefusal card = tau.plan.PlanRefusal.of(plan, null, null, null, java.time.ZoneId.systemDefault());
 		if (card != null) {
@@ -204,6 +204,14 @@ public final class Problems {
 			return new Problem(Kind.PROVIDER_TIMED_OUT, named(text).provider() + " didn't answer in time.",
 				"Check your connection, then try again.", where, details, null, null);
 		}
+		Matcher lost = CONNECTION_LOST.matcher(text);
+		if (lost.find()) {
+			String who = named(text).provider();
+			return new Problem(Kind.CONNECTION_LOST, "finishing its reply".equals(lost.group(1))
+				? "The connection to " + who + " dropped before the reply was finished."
+				: "The connection to " + who + " dropped before it answered.",
+				"Send again to try once more.", where, details, null, null);
+		}
 		if (UNREADABLE.matcher(text).find()) {
 			return new Problem(Kind.UNREADABLE_ANSWER, "The model's answer couldn't be read.",
 				"Try again, or choose another model.", where, details, null, null);
@@ -214,8 +222,8 @@ public final class Problems {
 				"Check your connection, then try again.", where, details, null, null);
 		}
 		if (MODEL_CALL_TIMED_OUT.matcher(text).find()) {
-			return new Problem(Kind.MODEL_TOO_SLOW, "The model took too long to answer, so " + tau.Tau.APP_NAME
-				+ " stopped waiting.", "Try again, or ask for a shorter reply.", where, details, null, null);
+			return new Problem(Kind.MODEL_TOO_SLOW, "The model stopped sending anything, so " + tau.Tau.APP_NAME
+				+ " stopped waiting.", "Try again. Settings → General sets how long it waits.", where, details, null, null);
 		}
 		// A tool's own failure, before the key patterns: its 401 is not the model key's.
 		if (TOOL.matcher(e).find()) {
@@ -345,10 +353,13 @@ public final class Problems {
 	 * that never opened, so it can't be told from the network from Covia's text.
 	 */
 	private static final Pattern TIMED_OUT = Pattern.compile("Model provider \\S+ did not answer in time for model ");
+	/** A connection that dropped after the request was sent; the group is what it dropped before. */
+	private static final Pattern CONNECTION_LOST = Pattern.compile(
+		"Model provider \\S+ lost the connection before (finishing its reply|answering) for model ");
 	/** A response the venue couldn't read. */
 	private static final Pattern UNREADABLE = Pattern.compile(
 		"Model provider \\S+ answered for model \\S+ with a response the venue could not read");
-	/** The agent loop's limit on one model call, not a tool's ("tool call timed out after"). */
+	/** The agent loop's limit on a model's silence, not a tool's ("tool call timed out after"). */
 	private static final Pattern MODEL_CALL_TIMED_OUT = Pattern.compile("LLM call timed out after ");
 	/** A missing key that is Anthropic's, the one an environment variable might hold. */
 	private static final Pattern ANTHROPIC_KEY = Pattern.compile("provider 'anthropic'|anthropic_api_key");

@@ -2,12 +2,22 @@ package tau.plan;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+
 import org.junit.jupiter.api.Test;
+
+import convex.auth.jwt.JWT;
+import convex.core.data.Strings;
+import convex.core.lang.RT;
 
 /**
  * Where the plan stands on this computer: no calls at all while it is off or
- * nothing is linked, the sign-up from code to key, a revoked key, and a cache
- * that is display only.
+ * nothing is linked, the sign-up from code to token, how the token is renewed and recovers, and a
+ * cache that is display only.
  */
 class PlanStateTest {
 
@@ -38,10 +48,7 @@ class PlanStateTest {
 	void anOpenPlanPageSeesACancelMadeInTheBrowserByItself() throws Exception {
 		try (PlanStub stub = new PlanStub()) {
 			stub.answer("/v1/plan", 200, PlanStub.status("active", 5));
-			PlanStub.Memory mem = new PlanStub.Memory();
-			mem.key = "tpk_0123456789abcdef0123456789abcdef";
-			mem.cache.put("plan.linked", "true");
-			mem.cache.put("plan.status", PlanStub.status("active", 5));
+			PlanStub.Memory mem = PlanStub.Memory.linked(PlanStub.status("active", 5));
 			PlanState st = state(stub, true, mem);
 			java.util.concurrent.CountDownLatch ended = new java.util.concurrent.CountDownLatch(1);
 			st.addListener(() -> {
@@ -69,10 +76,7 @@ class PlanStateTest {
 		try (PlanStub stub = new PlanStub()) {
 			// The same plan each time, read at a later moment.
 			stub.answer("/v1/plan", 200, PlanStub.status("active", 5).replace("2027-01-14T09:00:00Z", "2027-01-14T09:05:00Z"));
-			PlanStub.Memory mem = new PlanStub.Memory();
-			mem.key = "tpk_0123456789abcdef0123456789abcdef";
-			mem.cache.put("plan.linked", "true");
-			mem.cache.put("plan.status", PlanStub.status("active", 5));
+			PlanStub.Memory mem = PlanStub.Memory.linked(PlanStub.status("active", 5));
 			PlanState st = state(stub, true, mem);
 			java.util.concurrent.atomic.AtomicInteger heard = new java.util.concurrent.atomic.AtomicInteger();
 			st.addListener(heard::incrementAndGet);
@@ -94,10 +98,7 @@ class PlanStateTest {
 	void aTimedReadThatFindsTheServiceStillDownRedrawsOnce() throws Exception {
 		try (PlanStub stub = new PlanStub()) {
 			stub.answer("/v1/plan", 503, "{\"error\":{\"code\":\"plan_upstream_unavailable\",\"message\":\"busy\"}}");
-			PlanStub.Memory mem = new PlanStub.Memory();
-			mem.key = "tpk_0123456789abcdef0123456789abcdef";
-			mem.cache.put("plan.linked", "true");
-			mem.cache.put("plan.status", PlanStub.status("active", 5));
+			PlanStub.Memory mem = PlanStub.Memory.linked(PlanStub.status("active", 5));
 			PlanState st = state(stub, true, mem);
 			java.util.concurrent.atomic.AtomicInteger heard = new java.util.concurrent.atomic.AtomicInteger();
 			st.addListener(heard::incrementAndGet);
@@ -134,18 +135,17 @@ class PlanStateTest {
 		try (PlanStub stub = new PlanStub()) {
 			stub.answer("/v1/link/start", 409,
 				"{\"error\":{\"code\":\"plan_already_active\",\"message\":\"plan_already_active: x\"}}");
-			stub.answer("/v1/link/restore", 200,
-				"{\"state\":\"active\",\"planKey\":\"tpk_0123456789abcdef0123456789abcdef\",\"plan\":" + PlanStub.status("active", 5) + "}");
+			stub.answer("/v1/plan", 200, PlanStub.status("active", 5));
 			PlanStub.Memory mem = new PlanStub.Memory();
 			PlanState st = state(stub, true, mem);
 			assertNull(st.startLink(), "no checkout to open");
 			assertEquals(PlanState.Phase.LINKED, st.phase());
-			assertEquals("tpk_0123456789abcdef0123456789abcdef", mem.key);
+			assertModelToken(mem);
 		}
 	}
 
 	@Test
-	void aSignUpEndsWithTheKeyInTheSecretsAndNothingElseKept() throws Exception {
+	void aSignUpEndsWithATokenInTheSecretsAndNothingElseKept() throws Exception {
 		try (PlanStub stub = new PlanStub()) {
 			stub.answer("/v1/link/start", 200,
 				"{\"code\":\"K7QM3D\",\"checkoutUrl\":\"https://x/link/K7QM3D\",\"expiresAt\":\"2027-01-14T09:15:00Z\",\"fingerprint\":\"8F2A-41C9\"}");
@@ -157,20 +157,24 @@ class PlanStateTest {
 			assertFalse(st.checkLink(), "pending keeps waiting");
 
 			stub.answer("/v1/link/status", 200,
-				"{\"state\":\"active\",\"planKey\":\"tpk_0123456789abcdef0123456789abcdef\",\"plan\":" + PlanStub.status("active", 5) + "}");
+				"{\"state\":\"active\",\"plan\":" + PlanStub.status("active", 5) + "}");
 			assertTrue(st.checkLink());
 			assertEquals(PlanState.Phase.LINKED, st.phase());
 			assertTrue(st.includedUsable());
-			assertEquals("tpk_0123456789abcdef0123456789abcdef", mem.key);
-			assertEquals("tpk_…cdef", st.keyHint());
-			// The cache holds the status for display; never the key.
-			assertFalse(mem.cache.values().stream().anyMatch(v -> v.contains("tpk_")));
+			assertModelToken(mem);
+			// The cache holds the status for display; never the token.
+			assertFalse(mem.cache.containsValue(mem.token));
 			assertTrue(stub.requests.get(1).body().contains("K7QM3D"));
 		}
 	}
 
+	/** The stored token is for model calls alone. */
+	private static void assertModelToken(PlanStub.Memory mem) {
+		assertEquals("model/use", RT.getIn(JWT.verifyPublic(Strings.create(mem.token)), "scope").toString());
+	}
+
 	private static long restores(PlanStub stub) {
-		return stub.requests.stream().filter(r -> r.path().equals("/v1/link/restore")).count();
+		return stub.requests.stream().filter(r -> r.path().equals("/v1/plan")).count();
 	}
 
 	@Test
@@ -185,7 +189,7 @@ class PlanStateTest {
 			assertEquals(PlanState.Phase.FREE, st.phase());
 			assertEquals(1, restores(stub), "a plan paid late is looked for once");
 			assertSame(PlanState.STOPPED_WAITING, st.notice(), "Tau never claims the charge from its own wait");
-			assertNull(mem.key);
+			assertNull(mem.token);
 		}
 	}
 
@@ -194,14 +198,13 @@ class PlanStateTest {
 		try (PlanStub stub = new PlanStub()) {
 			stub.answer("/v1/link/start", 200, "{\"code\":\"AAAAAA\",\"checkoutUrl\":\"u\",\"fingerprint\":\"1-2\"}");
 			stub.answer("/v1/link/status", 200, "{\"state\":\"expired\"}");
-			stub.answer("/v1/link/restore", 200,
-				"{\"state\":\"active\",\"planKey\":\"tpk_0123456789abcdef0123456789abcdef\",\"plan\":" + PlanStub.status("active", 0) + "}");
+			stub.answer("/v1/plan", 200, PlanStub.status("active", 0));
 			PlanStub.Memory mem = new PlanStub.Memory();
 			PlanState st = state(stub, true, mem);
 			st.startLink();
 			assertTrue(st.checkLink());
 			assertEquals(PlanState.Phase.LINKED, st.phase());
-			assertEquals("tpk_0123456789abcdef0123456789abcdef", mem.key);
+			assertModelToken(mem);
 			assertNull(st.notice());
 		}
 	}
@@ -233,38 +236,217 @@ class PlanStateTest {
 		assertEquals(PlanState.Phase.WAITING, st.phase());
 	}
 
+	private static PlanStub.Memory linkedMemory() {
+		return PlanStub.Memory.linked(PlanStub.status("active", 10));
+	}
+
+	/** A linked computer whose clock is {@code clock}, with its first token written. */
+	private static PlanState linked(PlanStub stub, PlanStub.Memory mem, Clock clock) {
+		PlanSettings s = new PlanSettings(true, stub.url(), PlanSettings.DEFAULT_SITE, "Plan");
+		PlanState st = new PlanState(s, new PlanClient(s, SAM, PlanClient.ANSWER_TIMEOUT, clock), mem, mem);
+		st.renewIfDue();
+		return st;
+	}
+
+	private static final PlanClient.Signer SAM = PlanStub.signer();
+
+	/** A clock the test moves by hand. */
+	private static final class Hands extends Clock {
+		volatile Instant now = Instant.parse("2027-01-14T09:00:00Z");
+
+		void forward(Duration d) {
+			now = now.plus(d);
+		}
+
+		@Override
+		public ZoneId getZone() {
+			return ZoneOffset.UTC;
+		}
+
+		@Override
+		public Clock withZone(ZoneId zone) {
+			return this;
+		}
+
+		@Override
+		public Instant instant() {
+			return now;
+		}
+	}
+
+	private static Instant ends(PlanStub.Memory mem) {
+		return Instant.ofEpochSecond(PlanStub.seconds(JWT.verifyPublic(Strings.create(mem.token)), "exp"));
+	}
+
 	@Test
-	void aRevokedKeyShowsTheRelinkState() throws Exception {
+	void theTokenIsReplacedInItsLastQuarterWithNoCallAtAll() throws Exception {
 		try (PlanStub stub = new PlanStub()) {
-			stub.answer("/v1/plan", 401, "{\"error\":{\"code\":\"plan_key_invalid\",\"message\":\"plan_key_invalid: x\"}}");
-			PlanStub.Memory mem = new PlanStub.Memory();
-			mem.key = "tpk_revoked";
-			mem.cache.put(PlanState.CACHE_LINKED, "true");
-			PlanState st = state(stub, true, mem);
-			assertEquals(PlanState.Phase.LINKED, st.phase());
+			Hands clock = new Hands();
+			PlanStub.Memory mem = linkedMemory();
+			PlanState st = linked(stub, mem, clock);
+			String first = mem.token;
+			assertEquals(clock.now.plus(Duration.ofDays(1)), ends(mem), "a day by default");
+			clock.forward(Duration.ofHours(18));
+			assertFalse(st.renewIfDue(), "a quarter is left");
+			clock.forward(Duration.ofMinutes(1));
+			assertTrue(st.renewIfDue());
+			assertNotEquals(first, mem.token);
+			assertEquals(clock.now.plus(Duration.ofDays(1)), ends(mem));
+			mem.token = "tpk_from_an_older_build";
+			assertTrue(st.renewIfDue(), "anything that is not Tau's own token is replaced");
+			assertEquals(0, stub.count.get());
+		}
+	}
+
+	@Test
+	void theOwnerChoosesHowLongATokenLastsUpToADay() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			Hands clock = new Hands();
+			PlanStub.Memory mem = linkedMemory();
+			PlanState st = linked(stub, mem, clock);
+			st.setTokenHours(2);
+			assertEquals(clock.now.plus(Duration.ofHours(2)), ends(mem), "written at once");
+			assertEquals(2, linked(stub, mem, clock).tokenHours(), "and kept for the next start");
+			st.setTokenHours(1000);
+			assertEquals(clock.now.plus(Duration.ofDays(1)), ends(mem));
+			st.setTokenHours(0);
+			assertEquals(1, st.tokenHours());
+			mem.cache.put(PlanState.CACHE_HOURS, "a while");
+			assertEquals(PlanState.MAX_HOURS, st.tokenHours());
+		}
+	}
+
+	@Test
+	void nothingIsWrittenWhileThePlanIsOffOrNothingIsLinked() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			for (boolean enabled : new boolean[] { false, true }) {
+				PlanStub.Memory mem = new PlanStub.Memory();
+				PlanState st = state(stub, enabled, mem);
+				assertFalse(st.renewIfDue());
+				st.setTokenHours(4);
+				assertEquals(PlanRefusal.NOT_LINKED, st.tokenRefused());
+				assertNull(mem.token);
+			}
+			assertEquals(0, stub.count.get());
+		}
+	}
+
+	@Test
+	void aTokenThatRanOutWhileTheComputerSleptIsReplacedByOneTheServiceTakes() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/models", 200, "{\"models\":[]}");
+			Hands clock = new Hands();
+			stub.clock = clock;
+			PlanStub.Memory mem = linkedMemory();
+			PlanState st = linked(stub, mem, clock);
+			String old = mem.token;
+			clock.forward(Duration.ofDays(3)); // asleep: no timed look ran
+			assertNull(st.tokenRefused(), "the message can be sent again");
+			assertNotEquals(old, mem.token);
+			assertEquals(mem.token, stub.requests.getLast().token());
+			int calls = stub.count.get();
+			assertNull(st.tokenRefused(), "a call refused with it finds the token already replaced");
+			assertEquals(calls, stub.count.get());
+		}
+	}
+
+	@Test
+	void aWrongClockIsRememberedForTheNextStart() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/models", 200, "{\"models\":[]}");
+			stub.answer("/v1/plan", 200, PlanStub.status("active", 5));
+			// An hour fast, so a token for a day lasts longer than the service takes.
+			Clock fast = PlanClientTest.off(Duration.ofHours(1));
+			PlanStub.Memory mem = linkedMemory();
+			assertNull(linked(stub, mem, fast).tokenRefused());
+			assertRightLifetime(mem);
+
+			PlanStub.Memory next = linkedMemory();
+			next.cache.putAll(mem.cache);
+			linked(stub, next, fast);
+			assertRightLifetime(next);
+		}
+	}
+
+	/** The stored token ends a day from now by the right time, whatever this computer's clock says. */
+	private static void assertRightLifetime(PlanStub.Memory mem) {
+		Duration left = Duration.between(Instant.now(), ends(mem));
+		assertTrue(left.minusDays(1).abs().compareTo(Duration.ofMinutes(1)) < 0, left.toString());
+	}
+
+	@Test
+	void readingThePlanWithASlowClockPutsTheTokenForModelCallsRightToo() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/plan", 200, PlanStub.status("active", 5));
+			PlanStub.Memory mem = linkedMemory();
+			PlanState st = linked(stub, mem, PlanClientTest.off(Duration.ofHours(-30)));
 			st.refresh();
-			assertEquals(PlanState.Phase.RELINK, st.phase());
+			assertRightLifetime(mem);
+		}
+	}
+
+	@Test
+	void aSignInRefusedTwiceIsNeverAStoppedLink() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/models", 200, "{\"models\":[]}");
+			stub.answer("/v1/plan", 200, PlanStub.status("active", 5));
+			PlanState st = linked(stub, linkedMemory(), Clock.systemUTC());
+			stub.refuseAll = true;
+			assertEquals(PlanRefusal.SIGN_IN_REFUSED, st.tokenRefused());
+			assertTrue(st.signInRefused());
+			assertEquals(PlanState.Phase.LINKED, st.phase());
+			stub.refuseAll = false;
+			st.refresh();
+			assertFalse(st.signInRefused());
+		}
+	}
+
+	@Test
+	void aRenewalThatCannotReachTheServiceStopsNothing() throws Exception {
+		PlanStub stub = new PlanStub();
+		PlanState st = linked(stub, linkedMemory(), Clock.systemUTC());
+		stub.close();
+		assertNull(st.tokenRefused(), "nobody knows yet: no lasting refusal to tell the owner about");
+		assertTrue(st.offline());
+		assertFalse(st.signInRefused());
+	}
+
+	@Test
+	void anIdentityTheServiceHasNoPlanForIsNotLinked() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/plan", 404, "{\"error\":{\"code\":\"plan_not_found\",\"message\":\"x\"}}");
+			PlanStub.Memory mem = linkedMemory();
+			PlanState st = linked(stub, mem, Clock.systemUTC());
+			st.refresh();
+			assertEquals(PlanState.Phase.FREE, st.phase());
+			assertSame(PlanState.NO_PLAN, st.notice());
+			assertNull(mem.token);
 			assertFalse(st.includedUsable());
 		}
 	}
 
-	private static PlanStub.Memory linkedMemory() {
-		PlanStub.Memory mem = new PlanStub.Memory();
-		mem.key = "tpk_k";
-		mem.cache.put(PlanState.CACHE_LINKED, "true");
-		mem.cache.put(PlanState.CACHE_STATUS, PlanStub.status("active", 10));
-		return mem;
+	@Test
+	void anEndedPlanIsNoPlanToLink() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			stub.answer("/v1/plan", 200, PlanStub.status("ended", 0));
+			PlanStub.Memory mem = new PlanStub.Memory();
+			PlanState st = state(stub, true, mem);
+			assertEquals(404, assertThrows(PlanClient.Failure.class, st::restore).status);
+			assertEquals(PlanState.Phase.FREE, st.phase());
+			assertNull(mem.token);
+		}
 	}
 
 	@Test
-	void aClockTheServiceRefusesIsNeverAStoppedLink() throws Exception {
+	void aPlanWhoseTokenCouldNotBeStoredIsNotShownAsLinked() throws Exception {
 		try (PlanStub stub = new PlanStub()) {
-			stub.answer("/v1/key/rotate", 401,
-				"{\"error\":{\"code\":\"plan_signature_invalid\",\"message\":\"plan_signature_invalid: x\"}}");
-			PlanState st = state(stub, true, linkedMemory());
-			PlanClient.Failure f = assertThrows(PlanClient.Failure.class, st::rotate);
-			assertEquals("plan_signature_invalid", f.code);
-			assertEquals(PlanState.Phase.LINKED, st.phase(), "the key still works: only the clock is off");
+			stub.answer("/v1/plan", 200, PlanStub.status("active", 0));
+			PlanStub.Memory mem = new PlanStub.Memory();
+			mem.refuseStore = true;
+			PlanState st = state(stub, true, mem);
+			st.restore();
+			assertEquals(PlanState.Phase.FREE, st.phase());
+			assertNotNull(st.notice());
 		}
 	}
 
@@ -282,41 +464,9 @@ class PlanStateTest {
 	}
 
 	@Test
-	void aRotatedKeyThatCouldNotBeKeptLeavesTheOldOneInUse() throws Exception {
-		try (PlanStub stub = new PlanStub()) {
-			stub.answer("/v1/key/rotate", 200, "{\"planKey\":\"tpk_fresh\"}");
-			PlanStub.Memory mem = linkedMemory();
-			String old = mem.key;
-			mem.refuseStore = true;
-			PlanState st = state(stub, true, mem);
-			assertThrows(IllegalStateException.class, st::rotate);
-			// The service keeps the old key working for a few minutes: still linked, tried again at the next check.
-			assertEquals(old, mem.key);
-			assertEquals(PlanState.Phase.LINKED, st.phase());
-		}
-	}
-
-	@Test
-	void aCacheSayingLinkedWithNoKeyIsNotBelieved() throws Exception {
-		try (PlanStub stub = new PlanStub()) {
-			PlanStub.Memory mem = new PlanStub.Memory();
-			mem.cache.put(PlanState.CACHE_LINKED, "true");
-			mem.cache.put(PlanState.CACHE_STATUS, PlanStub.status("active", 0));
-			PlanState st = state(stub, true, mem);
-			assertEquals(PlanState.Phase.RELINK, st.phase());
-			assertFalse(st.includedUsable(), "an edited cache offers nothing");
-			st.refresh();
-			assertEquals(0, stub.count.get());
-		}
-	}
-
-	@Test
 	void theCacheIsShownOfflineAndReplacedByTheService() throws Exception {
 		try (PlanStub stub = new PlanStub()) {
-			PlanStub.Memory mem = new PlanStub.Memory();
-			mem.key = "tpk_k";
-			mem.cache.put(PlanState.CACHE_LINKED, "true");
-			mem.cache.put(PlanState.CACHE_STATUS, PlanStub.status("active", 99));
+			PlanStub.Memory mem = PlanStub.Memory.linked(PlanStub.status("active", 99));
 			PlanState st = state(stub, true, mem);
 			assertEquals(99, st.status().monthPercent());
 			stub.answer("/v1/plan", 200, PlanStub.status("past_due", 40));
@@ -328,14 +478,16 @@ class PlanStateTest {
 	}
 
 	@Test
-	void unlinkForgetsTheKeyEvenIfTheServiceIsAway() {
-		PlanStub.Memory mem = new PlanStub.Memory();
-		mem.key = "tpk_k";
-		mem.cache.put(PlanState.CACHE_LINKED, "true");
-		PlanSettings s = new PlanSettings(true, "http://127.0.0.1:1", PlanSettings.DEFAULT_SITE, "Plan");
-		PlanState st = new PlanState(s, new PlanClient(s, PlanStub.signer()), mem, mem);
-		assertThrows(PlanClient.Failure.class, st::unlink);
-		assertNull(mem.key);
-		assertEquals(PlanState.Phase.FREE, st.phase());
+	void unlinkForgetsTheTokenAndTellsNoOne() throws Exception {
+		try (PlanStub stub = new PlanStub()) {
+			PlanStub.Memory mem = linkedMemory();
+			PlanState st = linked(stub, mem, Clock.systemUTC());
+			assertNotNull(mem.token);
+			st.unlink();
+			assertNull(mem.token);
+			assertEquals(PlanState.Phase.FREE, st.phase());
+			assertFalse(st.renewIfDue(), "and none is written after");
+			assertEquals(0, stub.count.get());
+		}
 	}
 }

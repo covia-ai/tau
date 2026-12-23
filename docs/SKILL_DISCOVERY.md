@@ -57,7 +57,7 @@ agent's existing grants. Load a child for more specific work.
 | `covia-grid` | Identify the current venue, inspect its catalogue and explain where an existing job ran. | Remote invocation, adapter administration and workspace changes. |
 | `convex` | Answer a public query such as a balance on a named network. | Transactions, custody and requests to Njord. |
 | `system` | Inspect the local setup and separate a failed job from a configuration or storage problem. | Repairs, administrative changes and editing skills. |
-| `security` | Assess a request for access, minimise disclosure and alert Thor to a suspected attack. | Inspecting grants or revoking a token. The existing secret write stays subject to its gate. |
+| `security` | Assess a request for access, minimise disclosure and alert Thor to a suspected attack. | Inspecting grants or listing tokens. The existing secret write stays subject to its gate. |
 
 Keep origin, confidentiality and the basic rules about credentials in
 the always-present context. A post can arrive before any load. The
@@ -105,7 +105,7 @@ and personal skills can change what an agent sees.
 | `tau/diagnostics` | `sessions`, `tau-logs` | `system → diagnostics` | Read-only evidence, including the actual model context. |
 | `tau/harness` | `etch`, `convex-lattice` | `system → harness` | Local persistence and the other address of the same lattice explanation. |
 | `tau/skills` | `skill-authoring` | `system → skills` | Personal authoring and confined deletion with the owner's gates. |
-| `tau` | `mcp-tokens` | `security` | List and revoke. The owner creates ordinary tokens in Settings. An envoy has its own protected flow. |
+| `tau` | `mcp-tokens` | `security` | List only. The owner creates and revokes ordinary tokens in Settings. An envoy has its own protected flow. |
 
 ### Covia and adapter library
 
@@ -192,7 +192,7 @@ standard for the experience, using a destination the owner already has.
 
 The first two loads cover the handoff decisions. Load further skills as needed. Test the full scenario
 with controlled fixtures before advertising a live route. The
-[network proposal](NETWORK.md) covers future arrangements such as finding
+[network proposal](proposals/NETWORK.md) covers future arrangements such as finding
 and hiring unknown peers.
 
 ### Specialist judgement
@@ -202,7 +202,7 @@ and hiring unknown peers.
 | `interactions → delegation` | Bring together scope, minimum disclosure, cost, attribution, cancellation and acceptance of results. Use existing `tasks`, `rooms` and `collaborators` for their mechanics. | An outside request for private notes is separated from the authorised handoff. No reply loop or silent expansion of authority. |
 | `covia-grid → remote-work` | Teach destination selection, asynchronous failure and recovery using the existing `grid`, `jobs` and `provenance` skills. | A successful submission with an unreachable destination stays unresolved. A lost reply causes no second mutation. |
 | `covia-grid → convex-lattice → shared-data` | Explain when a local workspace, immutable asset, replicated value or on-chain commitment fits. Cover version identity, conflicting updates and authorised readers. | The owner can share a specific version without publishing private data or assuming automatic synchronisation. |
-| `convex → treasury` | Keep public balance queries in `convex`. Take treasury budgets, ledger checks and payment requests to [Njord](NJORD.md). Link from `work`. Distinguish an account limit from a balance. | For an unknown payment outcome, seek reconciliation. No repeat payment. Respect the [current CVM rail and limits](TREASURY.md). [Payables](PAYMENTS.md) remain future work. |
+| `convex → treasury` | Keep public balance queries in `convex`. Take treasury budgets, ledger checks and payment requests to [Njord](NJORD.md). Link from `work`. Distinguish an account limit from a balance. | For an unknown payment outcome, seek reconciliation. No repeat payment. Respect the [current CVM rail and limits](TREASURY.md). [Payables](proposals/PAYMENTS.md) remain future work. |
 | `security → privacy` | Explain outbound disclosure, grants, route identity, expiry and revocation with the [privacy guide](PRIVACY-ON-YOUR-MACHINE.md). | The assistant can explain who receives what, including the model provider, and which access can still be withdrawn. |
 | `integrations → messaging` | Separate a venue bot from a provider account, using the existing adapter skills. | Bot administration and provider messages select the intended identity, credential and host in either load order. |
 
@@ -216,7 +216,7 @@ children throughout, including indirectly reached families. A mirror of
 the parent inside its own family adds no new choice.
 
 For example, the venue's `discovery` reveals `ops-tools`. In the assistant's
-branch, `mcp-tokens` is Tau's list and revoke skill even when `security`
+branch, `mcp-tokens` is Tau's own skill, which only lists, even when `security`
 has never been loaded. The generic key-returning skill remains in the
 venue's own library. Similarly `workspace` reveals Tau's narrower file
 skill. It offers local files first and leaves drive operations to `dlfs`.
@@ -256,7 +256,7 @@ separately. Several branches can be appropriate for one request.
 | “Explain this actor's trust monitor.” | `convex → smart-contracts → trust` | Explain the contract without a transaction. |
 | “Which version of the shared value did we agree on?” | `covia-grid → convex-lattice → shared-data` | Distinguish version identity from agreement. |
 | “Manage this venue's Telegram bot.” | `integrations → messaging → telegram-bot → telegram-bot-management` | Verify the bot identity and respect operator limits. |
-| “Revoke the token that let them in.” | `security → mcp-tokens` | No key creation or display, including after adapter discovery. |
+| “Revoke the token that let them in.” | `security → mcp-tokens` | Name the token and send the owner to Settings, or Hermod for an envoy's. No key creation or display, including after adapter discovery. |
 
 ### A session that gains expertise
 

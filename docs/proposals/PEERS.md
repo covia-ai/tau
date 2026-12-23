@@ -69,7 +69,7 @@ Local actions come from the embedded venue's own snapshot. The combined
 map can include other systems. A name, an *operator* label or a position
 under a local planet gives no right to open a local chat. For a local
 agent, its address must also name the owner it orbits. An agent's card
-names its owner and venue when known and shows its [identity](IDENTITY.md)
+names its owner and venue when known and shows its [identity](../IDENTITY.md)
 mark. For a local agent the mark matches the roster. Its *Open chat*
 action and the menu both say who you will act as when that changes.
 The menu can copy the short id or the full agent DID. Sample agents
@@ -84,7 +84,7 @@ when the source says something changed:
    while any source is synthetic: the *Preview · sample homes* chip shows
    while they are on, and *Show examples* in the Peers header hides them,
    remembered on this computer
-   ([CONFIGURATION.md](CONFIGURATION.md#the-file)).
+   ([CONFIGURATION.md](../CONFIGURATION.md#the-file)).
 2. **Your venue**, live now: the embedded venue, its operator, you and their
    agents, read in-process.
 3. **Local services.** Tau already talks to real services: the model

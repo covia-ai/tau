@@ -35,6 +35,10 @@ import tau.ui.components.Theme;
  * means is the owner's call ({@code ChatPanel} asks which); this component
  * only shows the control and reports the press.
  *
+ * <p>While the model being asked has sent nothing for {@link #QUIET_AFTER_MS},
+ * a line under the summary says for how long, and the stop control shows: the
+ * venue gives up only much later, and until then the choice is the owner's.
+ *
  * <p>Once a tool call has run {@link #LONG_STEP_MS}, a step row under a
  * hairline names it with its own time, while the top line keeps the turn's.
  * When the call's job is known and the owner can stop a step, the row offers
@@ -49,6 +53,8 @@ final class ThinkingBubble extends Card {
 	static final long SHOW_STOP_AFTER_MS = 20_000;
 	/** A tool step this long gets a row of its own, with its own time, and can be stopped. */
 	static final long LONG_STEP_MS = 10_000;
+	/** A model this long silent is worth saying so: a slow one still sends signs of life. */
+	static final long QUIET_AFTER_MS = 30_000;
 	/** Room for a long step's name beside its time. */
 	static final int STEP_LABEL_CHARS = 32;
 
@@ -73,6 +79,10 @@ final class ThinkingBubble extends Card {
 	private long startedAt;
 	/** The tool call running longest this turn, or null: read on each tick. */
 	private Supplier<LiveTurn.Running> longestRunning = () -> null;
+
+	/** How long the model has sent nothing, in milliseconds: read on each tick. */
+	private LongSupplier silence = () -> 0;
+	final JLabel quiet = Labels.small("");
 
 	final JPanel stepRow = new JPanel(new BorderLayout(8, 0));
 	final JLabel stepName = Styles.classes(Labels.text(""), Styles.SMALL);
@@ -147,19 +157,29 @@ final class ThinkingBubble extends Card {
 		stepRow.add(stopStep, BorderLayout.EAST);
 		stepRow.setVisible(false);
 		add(stepRow, BorderLayout.CENTER);
+		quiet.setMinimumSize(new java.awt.Dimension(0, 0));
+		quiet.setVisible(false);
+		add(quiet, BorderLayout.SOUTH);
 
 		clock = new Timer(1_000, e -> tick());
 	}
 
 	void start() {
-		startedAt = now.getAsLong();
+		start(now.getAsLong());
+	}
+
+	/** Starts for a turn that began at {@code since}, on the bubble's clock. */
+	void start(long since) {
+		startedAt = since;
 		elapsed.setVisible(false);
 		elapsed.setText("");
 		stop.setVisible(false);
 		stopGap.setVisible(false);
+		quiet.setVisible(false);
 		showStep(null);
 		indicator.start();
 		clock.start();
+		tick();
 	}
 
 	void stop() {
@@ -189,10 +209,15 @@ final class ThinkingBubble extends Card {
 		longestRunning = (source != null) ? source : () -> null;
 	}
 
+	/** Where the bubble reads how long the model has sent nothing, in milliseconds, on each tick. */
+	void followSilence(LongSupplier source) {
+		silence = (source != null) ? source : () -> 0;
+	}
+
 	/**
 	 * Where a press of Stop step goes, on the event thread, with the step as
 	 * the row showed it; null takes the button away. The button shows only
-	 * for a step whose job is known.
+	 * for a call whose id is known.
 	 */
 	void onStopStep(Consumer<LiveTurn.Running> action) {
 		onStopStep = action;
@@ -219,7 +244,14 @@ final class ThinkingBubble extends Card {
 		LiveTurn.Running step = longestRunning.get();
 		boolean longStep = step != null && step.millis() >= LONG_STEP_MS;
 		boolean changed = showStep(longStep ? step : null);
-		if (ms < SHOW_ELAPSED_AFTER_MS && !longStep) {
+		long silent = silence.getAsLong();
+		boolean gone = silent >= QUIET_AFTER_MS;
+		if (gone) changed |= set(quiet, "Nothing from the model for " + clock(silent));
+		if (quiet.isVisible() != gone) {
+			quiet.setVisible(gone);
+			changed = true;
+		}
+		if (ms < SHOW_ELAPSED_AFTER_MS && !longStep && !gone) {
 			if (changed) revalidate();
 			return;
 		}
@@ -232,7 +264,7 @@ final class ThinkingBubble extends Card {
 			elapsed.setVisible(true);
 			changed = true;
 		}
-		if ((ms >= SHOW_STOP_AFTER_MS || longStep) && !stop.isVisible()) {
+		if ((ms >= SHOW_STOP_AFTER_MS || longStep || gone) && !stop.isVisible()) {
 			stopGap.setVisible(true);
 			stop.setVisible(true);
 			changed = true;
@@ -256,7 +288,7 @@ final class ThinkingBubble extends Card {
 		changed |= set(stepName, stepName(step, summary.getText()));
 		stepName.setToolTipText(step.tool());
 		changed |= set(stepTime, stepTime(step));
-		boolean offer = onStopStep != null && step.job() != null;
+		boolean offer = onStopStep != null && step.id() != null;
 		if (stopStep.isVisible() != offer) {
 			stopStep.setVisible(offer);
 			changed = true;
@@ -270,7 +302,7 @@ final class ThinkingBubble extends Card {
 
 	private void pressStopStep() {
 		LiveTurn.Running step = shown;
-		if (step == null || step.job() == null || onStopStep == null || stopping != null) return;
+		if (step == null || step.id() == null || onStopStep == null || stopping != null) return;
 		stopping = step.id();
 		showStep(step);
 		revalidate();

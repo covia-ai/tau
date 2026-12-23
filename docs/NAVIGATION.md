@@ -72,7 +72,7 @@ In the roster, double-click and Enter use the row's main action. A local
 agent opens its chat. An outside MCP connection opens *Manage its access*,
 even if a local agent has the same name as the token. The token does
 not tell Tau where the client runs, so its location is unknown.
-The [Peers map](PEERS.md)
+The [Peers map](proposals/PEERS.md)
 also offers chat on a local agent's card and menu.
 Links from Jobs and Schedule to a particular chat use the recorded agent
 and session together.

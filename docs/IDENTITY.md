@@ -29,7 +29,7 @@ The seed comes from the BIP39 recovery phrase chosen or imported at onboarding
 `did:key` of its public key, fixed the moment the seed exists and reproduced by
 the phrase on any machine; Tau defaults to loopback and does not assign a
 `did:web` alias. The venue key signs the bearer tokens the venue trusts,
-identifies the venue to other venues ([NETWORK.md](NETWORK.md)), and derives
+identifies the venue to other venues ([NETWORK.md](proposals/NETWORK.md)), and derives
 the key that encrypts the store. It is Convex-capable, but Tau does not
 yet create or link a Convex account to it.
 
@@ -86,9 +86,13 @@ pending reads before showing the next principal's agents.
 The default agent is `Tau` (`chat.agentId`), including when this key is omitted.
 Set the key explicitly to use an existing assistant's id and retain its memory
 and conversations.
-A new agent's id is the
-name the owner typed, with anything a path cannot carry turned into `-`, and it
-never changes. The display name is the one the record sets; without one, the
+A new agent's id is
+the name the owner typed in plain letters (`AgentRef.newId`): accents are
+dropped, anything else an id cannot hold becomes `-`, a number is added when
+another agent has the id, and a name with no Latin letter or digit gets
+`agent`. It never changes. The record keeps the name as typed, in
+`config.name`, and the assistant's skills tell it to do the same for an agent
+it makes. The display name is the one the record sets; without one, the
 standard agent shows as the app's name, `Tau`, whatever its id, and any other
 agent as its id (`AgentRef.displayName`). The default system prompt names the
 assistant as the app shows it, not by its id ([`chat`](CONFIGURATION.md#chat)). What
@@ -97,9 +101,13 @@ memory at `n/memory` (across sessions, not shared with the owner's other
 agents), its sessions, and the skills it can see. The owner writes a new
 agent's system prompt in the New agent dialog, starting from a template, and
 can change it later on the agent's Agent tab; the standard agent's follows
-Settings and `config.json`, and a god's is fixed. What it knows of the owner
+Settings and `config.json`, and a god's is fixed. The new agent's chat
+explains [model warnings](ONBOARDING.md#settings-afterwards) once. Other
+setup warnings, such as two skills of one name, appear in the creation
+dialog in Covia's words (`ChatSession.createWarnings`). What it knows of the owner
 in `w/memory` it shares with their other agents. Each turn, the read-only
-`tau-context` load (`v/ops/tau/context`) tells it who its owner is.
+`tau-context` load (`v/ops/tau/context`) tells it who its owner is, and the
+day, date and time zone at the start of the session.
 
 An agent's page, its Agent tab, reads in three blocks. At the top, who it
 is: its mark, name and run state, its permissions as a chip (*Scoped* in
@@ -181,11 +189,23 @@ listing keys, and storing a new key (replacing one asks); making agents (asks wh
 messaging them, and changing them and their conversations (asks before
 changing what one may do, or deleting); reading the Inbox; running and
 cancelling the owner's schedules; reading, posting in, and creating rooms;
-storing assets; listing and revoking the owner's access tokens (revoking
-asks); and Claude Code in the owner's projects. The gods are asked through
+storing assets; letting the agents it makes use its own model (below); listing the owner's access tokens; making and changing envoys,
+as the owner's setting for it allows ([PERMISSIONS.md](PERMISSIONS.md)); and Claude Code in the owner's projects. The gods are asked through
 Tau's bridges, which carry their own grant, and a relaunch is Odin's to run,
 so neither needs more. It cannot widen its own caps: Covia refuses caps their
 author does not hold, and an agent it makes without caps gets none.
+
+**The agents it makes** think with its authority, not the owner's: Covia runs
+an agent's model calls as whoever made it. One whose config names no model
+runs on the assistant's, the one the owner chose, and follows it when the owner
+chooses another. For those calls the assistant holds two grants
+(`ModelUse`): the use of that model's key and the way to its provider, both
+bound to the provider's address and gated by `v/ops/tau/confirm-model`, which
+lets through only a call of that model, with the same provider options. So neither the assistant nor a helper
+can read the key, send it elsewhere, use another model with it, or make any
+other request there. The assistant could call the model itself. Tau binds the
+grants when the assistant is first ready in a launch and after each change of
+its model. `HelperAgentTest` runs all of this.
 
 What the set does not cover, listed on the agent's page as *Needs an extra
 grant*: copying an agent (`agent:fork`), deleting a stored key, using a stored
@@ -193,7 +213,8 @@ key or connected account it was not given, signing with a stored seed (Njord
 signs) or setting up a Discord or Telegram bot, seeing a stored key's value
 (no agent ever can), adding or removing tool servers, reaching the internet
 directly, disconnecting a connected account, handing out access
-(`ucan:issue`), reading the venue's settings, and running the venue (people,
+(`ucan:issue`), creating, changing or revoking an access token or reading its
+key, reading the venue's settings, and running the venue (people,
 adapters, restarts, and relaunches), which Odin does when asked. What it does
 without asking, listed as *Doesn't ask first*: making something new, its own
 notes and the shared memory, running or cancelling one of the owner's
@@ -206,8 +227,10 @@ for the main assistant on its page (*Make it Unrestricted…*), which says that
 its deletes and overwrites will not ask, scheduled runs included. Neither is
 taken while the owner has anything connected, since an Unrestricted agent
 could send its keys anywhere ([CONNECTIONS.md](CONNECTIONS.md#what-your-agent-may-do-with-a-connection)). An
-assistant from an older install keeps the caps it has; its page offers *Use
-the scoped set…* in one click, listing what changes. The agent's page (*Agent
+assistant from an older install keeps the caps it has, less any the scoped set
+has since given up (its rights over access tokens, unless granted since), and
+one still on the standard set is given the right to make envoys once; its
+page offers *Use the scoped set…* in one click, listing what changes. The agent's page (*Agent
 info*) lists what it may do in plain words. Caps are an owner's decision:
 setting up an existing agent never changes them.
 
@@ -215,7 +238,7 @@ Covia can issue a UCAN to an agent's Agent ID after an Inbox approval, but the a
 cannot yet present that grant on later calls (see below). Tau's `hitl` skill
 therefore offers no grants. An Inbox answer is not a general interception or
 approval mechanism for tool calls. Per-agent keys and accounts are a proposal
-in [NETWORK.md](NETWORK.md).
+in [NETWORK.md](proposals/NETWORK.md).
 
 ## Known limits
 

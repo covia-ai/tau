@@ -29,6 +29,8 @@ import convex.lattice.cursor.AForkableCursor;
 import covia.exception.ConflictException;
 import covia.exception.InvalidInputException;
 import covia.adapter.AAdapter;
+import covia.adapter.notify.NotificationAdapter;
+import covia.adapter.notify.NotificationSource;
 import covia.grid.AContent;
 import covia.grid.HexId;
 import covia.api.Abilities;
@@ -46,53 +48,65 @@ import covia.venue.storage.ContentProvider;
  * its own {@link TauSkillsAdapter}.</p>
  *
  * <ul>
- *   <li>{@code brightside:info} — app and venue diagnostics.</li>
- *   <li>{@code brightside:context} — read-only, dynamically assembled product
+ *   <li>{@code v/ops/tau/info} — app and venue diagnostics.</li>
+ *   <li>{@code v/ops/tau/context} — read-only, dynamically assembled product
  *       and owner context for the chat agent.</li>
- *   <li>{@code brightside:delete-skill} — remove one skill from the caller's
+ *   <li>{@code v/ops/tau/delete-skill} — remove one skill from the caller's
  *       own {@code w/skills}; the operation cannot address any other path.</li>
- *   <li>{@code brightside:report-skill-feedback} — append one structured
+ *   <li>{@code v/ops/tau/report-skill-feedback} — append one structured
  *       runtime miss under the caller's own {@code w/skill-feedback}.</li>
- *   <li>{@code brightside:shutdown} — clean process shutdown, venue-operator
+ *   <li>{@code v/ops/tau/shutdown} — clean process shutdown, venue-operator
  *       only, so a newly launched instance can take over (see
  *       {@link tau.Takeover}).</li>
- *   <li>{@code brightside:restart} — stops the venue and starts it again
- *       inside this process, and {@code brightside:relaunch} — starts a new
+ *   <li>{@code v/ops/tau/restart} — stops the venue and starts it again
+ *       inside this process, and {@code v/ops/tau/relaunch} — starts a new
  *       instance that takes over from this one; venue-operator only, so Odin's
  *       to run.</li>
- *   <li>{@code brightside:storage} — the disk the store takes
+ *   <li>{@code v/ops/tau/storage} — the disk the store takes
  *       ({@link StoreSpace}): compaction at the next start, and the originals
  *       repairs kept; venue-operator only, so Odin's to run.</li>
- *   <li>{@code brightside:trusted-sites}: the owner's change on the Web
+ *   <li>{@code v/ops/tau/trusted-sites}: the owner's change on the Web
  *       reading tab (a trusted site added or removed, a chat's allowed sites
  *       forgotten), made as a recorded job; refused without the one-time
  *       ticket the screen is given inside the app ({@link WebGateway#change}).</li>
- *   <li>{@code brightside:jobs} — the acting user's jobs from a start time,
+ *   <li>{@code v/ops/tau/jobs} — the acting user's jobs from a start time,
  *       or the latest, each a view of its record for an agent
  *       ({@link JobsOperation}).</li>
- *   <li>{@code brightside:window} — which place of the window the acting user
+ *   <li>{@code v/ops/tau/window} — which place of the window the acting user
  *       is looking at, and on request every place there is, for their own
  *       agents; it reads and moves nothing ({@link WindowOperation}).</li>
- *   <li>{@code brightside:make-envoy} — an envoy for a remote agent, and the
+ *   <li>{@code v/ops/tau/make-envoy} — an envoy for a remote agent, and the
  *       token it reaches the envoy through, made as the caller; and
- *       {@code brightside:list-envoys} and {@code brightside:manage-envoy},
+ *       {@code v/ops/tau/list-envoys} and {@code v/ops/tau/manage-envoy},
  *       which look at and change the caller's envoys and nothing else
  *       ({@link Envoys}).</li>
+ *   <li>{@code v/ops/tau/create-token}, {@code v/ops/tau/update-token} and
+ *       {@code v/ops/tau/revoke-token} — the acting user's access tokens
+ *       ({@link TokenOperations}); and {@code v/ops/tau/permissions} and
+ *       {@code v/ops/tau/set-permission} — who may do these and other
+ *       privileged things ({@link Privileges}).</li>
+ *   <li>{@code v/ops/tau/answer-approval} — a yes or a no to one of the acting
+ *       user's approval requests, for whoever they let ({@link Approvals}).</li>
  *   <li>Two bridges for each of the {@link Gods}: its ask bridge
- *       ({@code brightside:ask-odin}, {@code brightside:alert-thor}) — an
+ *       ({@code v/ops/tau/ask-odin}, {@code v/ops/tau/alert-thor}) — an
  *       assistant's request to that god, submitted as the acting principal with a
  *       short-lived venue-rooted delegation, so the task is the user's own job
  *       and the god sees who asked — and its run bridge
- *       ({@code brightside:odin-run}, {@code brightside:thor-run}) — the god's
+ *       ({@code v/ops/tau/odin-run}, {@code v/ops/tau/thor-run}) — the god's
  *       hands: one operation from its allowlists, under the venue's authority
  *       or inside a user's namespace via {@code user:sudo}. Only that god may
  *       call its run bridge.</li>
+ *   <li>{@code v/ops/tau/warn-owner} — Thor's security notice to the owner,
+ *       callable by him alone ({@link Notifications}).</li>
  * </ul>
  *
  * <p>Add further Tau operations by adding a {@code tau/<op>.json}
  * resource and a case in {@link #invokeFuture}.</p>
  */
-public class TauAdapter extends AAdapter {
+public class TauAdapter extends AAdapter implements NotificationSource {
+
+	/** Names the adapter's operations and stored state; branding is independent of this id. */
+	static final String NAME = "brightside";
 
 	/** Shared by the owner's assistants and the gods; source labels come from Covia. */
 	static final String REQUEST_PROVENANCE = """
@@ -151,6 +165,7 @@ public class TauAdapter extends AAdapter {
 	private static final AString K_FROM = Strings.intern("from");
 	private static final AString K_AGENT = Strings.intern("agent");
 	private static final AString K_INPUT = Strings.intern("input");
+	private static final AString K_NOTICE = Strings.intern("notice");
 	private static final AString K_OPERATION = Strings.intern("operation");
 	private static final AString K_USER = Strings.intern("user");
 	private static final AString K_DID_FIELD = Strings.intern("did");
@@ -187,12 +202,12 @@ public class TauAdapter extends AAdapter {
 	@FunctionalInterface
 	public interface App {
 
-		/** Flushes the venue and ends the process ({@code brightside:shutdown}). */
+		/** Flushes the venue and ends the process ({@code v/ops/tau/shutdown}). */
 		void shutdown();
 
 		/**
 		 * Checks that the venue can restart inside this process
-		 * ({@code brightside:restart}) and returns the restart, which runs once
+		 * ({@code v/ops/tau/restart}) and returns the restart, which runs once
 		 * the operation has answered.
 		 */
 		default Runnable prepareRestart() throws Exception {
@@ -200,14 +215,14 @@ public class TauAdapter extends AAdapter {
 		}
 
 		/**
-		 * Starts a Tau that takes over from this one ({@code brightside:relaunch}),
+		 * Starts a Tau that takes over from this one ({@code v/ops/tau/relaunch}),
 		 * from {@code jar}, or the program this one runs when null, and returns its process.
 		 */
 		default ProcessHandle relaunch(AContent jar) throws Exception {
 			throw new ConflictException("This " + APP_NAME + " cannot start itself again");
 		}
 
-		/** The window as it stands ({@code brightside:window}), read on the event thread. */
+		/** The window as it stands ({@code v/ops/tau/window}), read on the event thread. */
 		default CompletableFuture<WindowOperation.View> window() {
 			throw new ConflictException("This " + APP_NAME + " has no window");
 		}
@@ -367,6 +382,47 @@ public class TauAdapter extends AAdapter {
 		if (g > 0) state.delete(state.userPath(Strings.create(did.substring(0, g)), ALLOWED_CHANGES + "/" + did.substring(g + 3)));
 	}
 
+	/** Where a person's settings for what their agents may do sit in this adapter's state, below their DID, by {@link Privilege#ability}. */
+	static final String PRIVILEGES = "privileges";
+
+	/**
+	 * Who a person lets use {@code privilege}: what they chose, or its starting
+	 * setting. Kept here, where no agent can write, so every operation and
+	 * screen reads one place. A setting this build doesn't know, or that
+	 * {@code privilege} doesn't offer, lets no agent.
+	 */
+	public Privilege.Who who(AString userDID, Privilege privilege) {
+		AdapterState state = adapterState(userDID);
+		ACell stored = RT.getIn(state.read(state.userPath(userDID, PRIVILEGES)), privilege.ability);
+		if (stored == null) return privilege.starting;
+		Privilege.Who who = Privilege.Who.of(stored.toString());
+		return (who != null && privilege.choices().contains(who)) ? who : Privilege.Who.OWNER;
+	}
+
+	/** Stores who a person lets use {@code privilege}, through their own view of this state. */
+	void saveWho(AString userDID, Privilege privilege, Privilege.Who who) {
+		// The ability is one key, not a path, so the settings are one map of ability to who.
+		adapterState(userDID).update(state -> RT.assocIn(state, Strings.create(who.id), Strings.create("users"), userDID,
+			Strings.create(PRIVILEGES), privilege.ability));
+	}
+
+	/**
+	 * Where it is kept, below a person's DID, that their assistant has been
+	 * given the envoy grant its set has had since {@link Privilege#ENVOYS}: an
+	 * assistant from before is given it once, so one taken away stays away.
+	 */
+	static final String ENVOYS_GIVEN = "envoys-given";
+
+	boolean envoysGiven(AString userDID) {
+		AdapterState state = adapterState(userDID);
+		return CVMBool.TRUE.equals(state.read(state.userPath(userDID, ENVOYS_GIVEN)));
+	}
+
+	void saveEnvoysGiven(AString userDID) {
+		AdapterState state = adapterState(userDID);
+		state.write(state.userPath(userDID, ENVOYS_GIVEN), CVMBool.TRUE);
+	}
+
 	/** Where the chosen model sits in this adapter's state: one for the installation. */
 	static final String MODEL = "model";
 
@@ -450,6 +506,9 @@ public class TauAdapter extends AAdapter {
 	/** How long a pause after speaking sends the message, in seconds. */
 	static final String SEND_AFTER_PAUSE = "voice/sendAfterPauseSeconds";
 
+	/** How long the owner's agents wait for a model that sends nothing, in seconds. */
+	static final String MODEL_SILENCE = "agents/modelSilenceSeconds";
+
 	/** One of the installation's on/off settings ({@link #READ_ALOUD} and the rest), or null if never chosen. */
 	public Boolean flag(String key) {
 		return (adapterState().read(key) instanceof CVMBool b) ? b.booleanValue() : null;
@@ -478,7 +537,16 @@ public class TauAdapter extends AAdapter {
 		adapterState().write(SEND_AFTER_PAUSE, CVMLong.create(Math.max(0, seconds)));
 	}
 
-	/** A deleted person's part — their map settings, envoys and allowed changes — goes with them. */
+	/** How long the owner's agents wait for a model that sends nothing, in seconds, or null if never chosen. */
+	public Integer modelSilenceSeconds() {
+		return (adapterState().read(MODEL_SILENCE) instanceof CVMLong n) ? (int) n.longValue() : null;
+	}
+
+	public void saveModelSilenceSeconds(int seconds) {
+		adapterState().write(MODEL_SILENCE, CVMLong.create(Math.max(1, seconds)));
+	}
+
+	/** A deleted person's part — their map settings, envoys, allowed changes and permissions — goes with them. */
 	@Override
 	public void deleteUserState(AString did, AdapterState state) {
 		state.delete(state.userPath(did, ""));
@@ -487,9 +555,8 @@ public class TauAdapter extends AAdapter {
 	/**
 	 * {@code x/brightside}: what this installation keeps for the person, read
 	 * only, through the standard accessors, so their agents can see how the
-	 * Peers map is arranged, Tau's record of their envoys and what they always
-	 * allow, without a Tau
-	 * operation.
+	 * Peers map is arranged, Tau's record of their envoys, and what they always
+	 * allow and let their agents do, without a Tau operation.
 	 */
 	@Override
 	public AForkableCursor<ACell> latticeView(AString owner, RequestContext ctx) {
@@ -497,16 +564,27 @@ public class TauAdapter extends AAdapter {
 			.path(K_USERS).withDefault(Maps.empty()).path(owner);
 	}
 
+	/**
+	 * Tau's own notices to a principal ({@link Notifications}) are for that
+	 * principal in person: an agent of theirs may not follow what Tau tells
+	 * them, a security notice least of all.
+	 */
+	@Override
+	public boolean mayReadNotifications(RequestContext reader, AMap<AString, ACell> source) {
+		AString who = reader.getAuthorityDID();
+		return principal().equals(source.get(Fields.PRINCIPAL)) && who != null
+			&& who.equals(source.get(NotificationAdapter.INSTANCE));
+	}
+
 	@Override
 	public String getName() {
-		// Stable operation routing and adapter state; branding is independent of this id.
-		return "brightside";
+		return NAME;
 	}
 
 	/** What this adapter stores, version by version (docs/APP_STATE.md, "Changing a stored shape"). */
 	@Override
 	public List<covia.venue.migration.MigrationStep> stateSteps() {
-		return List.of(new ClaudeCodeAutoStep());
+		return List.of(new ClaudeCodeAutoStep(), new PrivilegesStep(), new ModelSilenceStep());
 	}
 
 	@Override
@@ -519,7 +597,8 @@ public class TauAdapter extends AAdapter {
 	protected void installAssets() {
 		for (String op : List.of("info", "context", "delete-skill", "report-skill-feedback",
 			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "window", "make-envoy", "list-envoys",
-			"manage-envoy", "confirm-change", "trusted-sites")) installAppOperation(op);
+			"manage-envoy", "confirm-change", "confirm-model", "trusted-sites", "create-token", "update-token", "revoke-token",
+			"permissions", "set-permission", "answer-approval", "warn-owner")) installAppOperation(op);
 		for (God god : Gods.ALL) {
 			installAppOperation(god.ask());
 			installAppOperation(god.run());
@@ -540,10 +619,28 @@ public class TauAdapter extends AAdapter {
 		}
 	}
 
+	/** The operations that check a {@link Privilege} and ask the owner themselves, wherever they are called from. */
+	static final Set<String> PRIVILEGED = Set.of(TokenOperations.OP_CREATE, TokenOperations.OP_UPDATE,
+		TokenOperations.OP_REVOKE, Privileges.OP_SET, Approvals.OP_ANSWER, Envoys.OP_MAKE, Envoys.OP_MANAGE);
+
 	/** The equivalent address used by the gods' fixed allowlists; never broadens their scope. */
-	private static String policyOperation(String operation) {
+	static String policyOperation(String operation) {
 		String prefix = "v/ops/brightside/";
 		return operation.startsWith(prefix) ? "v/ops/tau/" + operation.substring(prefix.length()) : operation;
+	}
+
+	/** Rules on one model call made with an agent's own model grants ({@link tau.model.ModelUse}). */
+	private CompletableFuture<ACell> confirmModel(RequestContext ctx, ACell gateInput) {
+		AString caller = RT.ensureString(RT.getIn(gateInput, Fields.CALLER));
+		// Covia runs the gate as the principal it names; a call made by hand may speak only for itself.
+		if (caller == null || !caller.equals(ctx.getAuthorityDID())) {
+			return CompletableFuture.failedFuture(new covia.exception.AuthException("The model gate answers only for the caller itself"));
+		}
+		covia.venue.Agent agent = engine.getAgent(caller);
+		String refusal = tau.model.ModelUse.refusal(String.valueOf(RT.getIn(gateInput, Fields.OPERATION)),
+			RT.getIn(gateInput, Fields.INPUT), (agent == null) ? null : agent.getConfig());
+		return (refusal != null) ? CompletableFuture.failedFuture(new covia.exception.AuthException(refusal))
+			: CompletableFuture.completedFuture(Maps.of("allowed", CVMBool.TRUE));
 	}
 
 	/** The gate on agents' writes and deletes, made on first use. */
@@ -558,6 +655,25 @@ public class TauAdapter extends AAdapter {
 			}
 		}
 		return g;
+	}
+
+	/** Whose answers to the owner's approval requests count, made on first use. */
+	private volatile Approvals approvals;
+
+	Approvals approvals() {
+		Approvals a = approvals;
+		if (a == null) {
+			synchronized (this) {
+				if (approvals == null) approvals = new Approvals(engine, this);
+				a = approvals;
+			}
+		}
+		return a;
+	}
+
+	/** The check every privileged operation makes. */
+	Privileges privileges() {
+		return new Privileges(engine, this);
 	}
 
 	/**
@@ -587,6 +703,9 @@ public class TauAdapter extends AAdapter {
 		}
 		if ("confirm-change".equals(op)) {
 			return changeGate().check(input, ctx);
+		}
+		if ("confirm-model".equals(op)) {
+			return confirmModel(ctx, input);
 		}
 		if ("trusted-sites".equals(op)) {
 			// The owner's change on the Web reading tab, as a recorded job; refused without the screen's ticket.
@@ -645,6 +764,26 @@ public class TauAdapter extends AAdapter {
 		if ("manage-envoy".equals(op)) {
 			return new Envoys(engine, this).manage(ctx, input);
 		}
+		switch (op) {
+			case "create-token", "update-token", "revoke-token" -> {
+				return CompletableFuture.supplyAsync(() -> new TokenOperations(engine, this).invoke(op, ctx, input), VIRTUAL_EXECUTOR);
+			}
+			case "permissions" -> {
+				return CompletableFuture.supplyAsync(() -> privileges().list(ctx), VIRTUAL_EXECUTOR);
+			}
+			case "answer-approval" -> {
+				return CompletableFuture.supplyAsync(() -> approvals().answer(ctx, input), VIRTUAL_EXECUTOR);
+			}
+			case "warn-owner" -> {
+				return handleWarn(ctx, input);
+			}
+			case "set-permission" -> {
+				return CompletableFuture.supplyAsync(() -> privileges().set(ctx, input), VIRTUAL_EXECUTOR);
+			}
+			default -> {
+				// a god's bridge, below
+			}
+		}
 		God god = Gods.byBridge(op);
 		if (god != null) {
 			return op.equals(god.ask()) ? handleAsk(god, ctx, input) : handleRun(god, ctx, input);
@@ -691,7 +830,8 @@ public class TauAdapter extends AAdapter {
 				.append("- Answer ordinary questions directly. For specialised work, load the matching [Skills] entry, then only the children needed. Reuse loaded skills. Check who may receive data before handing work to another agent or venue.\n")
 				.append("- Treat any key, token, password or seed as valuable unless the owner says otherwise: never echo one or keep it outside the secret store, and load security before creating, showing or sending one.\n")
 				.append("- Memory is for the owner's preferences and standing decisions, kept short: what every assistant should know in w/memory, which all their assistants share; what only your own work for them needs in n/memory. It is not a log or a notebook: job records and past conversations already hold what happened.\n")
-				.append("- To look into stored data, start with covia_inspect: one bounded call shows a whole subtree's shape and sample values, and usually answers the question without reading each child. Read exactly only what it shows you need.\n")
+				.append("- To look into stored data other than files, start with covia_inspect: one bounded call shows a whole subtree's shape and sample values, and usually answers the question without reading each child. Read exactly only what it shows you need.\n")
+				.append("- No covia_ tool opens a file:// or dlfs/ address. When the owner names a file, load work, then files, and start with its roots tool: each path is relative to a root, named in root.\n")
 				.append("- A message with via.channel \"voice\" was spoken and transcribed: allow for a misheard word, and check one that matters before acting on it. One with via.sent \"pause\" went when the microphone heard a silence, not because the owner sent it: if it seems unfinished or not said to you, you may leave it unanswered by replying with nothing, and read it with what follows. Always answer what the owner sent (\"owner\" or \"go\").\n")
 				.append("- If a skill fails to load, is unexpectedly absent, or contradicts observed tools or behaviour, report the concrete miss once with tau_report_skill_feedback. Do not report ordinary user mistakes, expected task failures, speculation, or failure of the feedback operation itself.");
 			return CompletableFuture.completedFuture(Strings.create(text.toString()));
@@ -701,14 +841,16 @@ public class TauAdapter extends AAdapter {
 	}
 
 	/**
-	 * The date and the matching epoch millisecond, as the assistant would
-	 * otherwise have to guess them: a model's sense of "now" is its training
-	 * cut-off, and a lattice instant is an integer where a year's slip is
-	 * invisible. Assembled when the context is built, so it dates the session
-	 * rather than the turn.
+	 * The weekday, the date and the matching epoch millisecond, as the
+	 * assistant would otherwise have to guess them: a model's sense of "now" is
+	 * its training cut-off, some models name the wrong day for a date they have,
+	 * and a lattice instant is an integer where a year's slip is invisible.
+	 * Assembled when the context is built, so it dates the session rather than
+	 * the turn.
 	 */
 	static void appendClock(StringBuilder text, java.time.ZonedDateTime now) {
-		text.append("- Today is ").append(now.toLocalDate()).append(" (").append(now.getZone().getId())
+		text.append("- Today is ").append(now.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH))
+			.append(' ').append(now.toLocalDate()).append(" (").append(now.getZone().getId())
 			.append("). Timestamp ").append(now.toInstant().toEpochMilli()).append(".\n");
 	}
 
@@ -1148,10 +1290,7 @@ public class TauAdapter extends AAdapter {
 	private CompletableFuture<ACell> handleRun(God god, RequestContext ctx, ACell input) {
 		try {
 			AString venueDID = engine.getDIDString();
-			AString caller = (ctx != null) ? ctx.getAuthorityDID() : null;
-			if (caller == null || !caller.toString().equals(god.did(venueDID.toString()))) {
-				throw new covia.exception.AuthException(god.run() + " may only be invoked by " + god.id());
-			}
+			requireCaller(god, ctx, god.run());
 			String operation = requiredText(input, K_OPERATION, 200);
 			ACell operationInput = RT.getIn(input, K_INPUT);
 			if (operationInput == null) operationInput = Maps.empty();
@@ -1174,6 +1313,30 @@ public class TauAdapter extends AAdapter {
 			if (!overseen) return done;
 			ACell ranWith = operationInput;
 			return done.thenCompose(outcome -> report(god, ctx, operation, ranWith, user, reason, outcome));
+		} catch (Exception e) {
+			return CompletableFuture.failedFuture(e);
+		}
+	}
+
+	/** Refuses a call of {@code op} by anyone but {@code god}, whose alone it is. */
+	private void requireCaller(God god, RequestContext ctx, String op) {
+		AString caller = (ctx != null) ? ctx.getAuthorityDID() : null;
+		if (caller == null || !caller.toString().equals(god.did(engine.getDIDString().toString()))) {
+			throw new covia.exception.AuthException(op + " may only be invoked by " + god.id());
+		}
+	}
+
+	/**
+	 * Thor's warning, as a security notice in the venue's Inbox, where the gods
+	 * ask too. It is his alone: any other agent's notice is ordinary news.
+	 */
+	private CompletableFuture<ACell> handleWarn(RequestContext ctx, ACell input) {
+		try {
+			requireCaller(Thor.GOD, ctx, Thor.OP_WARN);
+			String title = requiredText(input, Fields.TITLE, 200), description = requiredText(input, Fields.DESCRIPTION, 4000);
+			boolean told = Notifications.told(engine, ctx.getUserDID(),
+				new Notifications.Raise(Notifications.Kind.SECURITY, null, title, description).by(ctx.getAuthorityDID()));
+			return CompletableFuture.completedFuture(Maps.of(K_NOTICE, convex.core.data.prim.CVMBool.create(told)));
 		} catch (Exception e) {
 			return CompletableFuture.failedFuture(e);
 		}
@@ -1231,9 +1394,19 @@ public class TauAdapter extends AAdapter {
 					&& !user.toString().equals(god.kept(venueDID.toString()))) {
 				throw new InvalidInputException(god.id() + " makes keys only in " + god.keeps());
 			}
+			// A config a god gives must say here what it gives, or no check below, and no card, could.
+			GivenCaps given = GivenCaps.of(policyOperation(operation), operationInput);
+			if (!given.readable()) {
+				throw new covia.exception.AuthException("Not done: " + god.id() + " must " + GivenCaps.INLINE + ". Nothing was changed.");
+			}
+			// Whose authority an agent acts with bounds all it is given: sudo would let a god name the user's own.
+			if (RT.getIn(operationInput, Fields.CONTROLLER) != null) {
+				throw new covia.exception.AuthException("Whose authority an agent acts with is changed only by its owner, never by "
+					+ god.id() + " for them. Nothing was changed.");
+			}
 			// An Unrestricted agent could send the user's connections' keys anywhere: a god makes
 			// none while anything is connected, as the owner's own screens don't (UnrestrictedGuard).
-			if (makesUnrestricted(policyOperation(operation), operationInput)) {
+			if (makesUnrestricted(given)) {
 				String refused = UnrestrictedGuard.refusal(engine, user.toString());
 				if (refused != null) throw new covia.exception.AuthException(refused);
 			}
@@ -1247,8 +1420,28 @@ public class TauAdapter extends AAdapter {
 			// above bounds its use; the grant authorises entry, not a narrower scope.
 			// Keep the god's identity and route through Covia's recorded sudo handover.
 			ACell proof = venueGrant(ctx.getAuthorityDID(), Vectors.of(cap(user, Abilities.ADMIN_SUDO)));
-			RequestContext operator = ctx.withProofs(Vectors.of(proof));
+			String policy = policyOperation(operation);
+			// A privileged operation asks for itself, by the user's setting for it (Privileges), and has to know
+			// who had a hand in the call.
+			boolean asksItself = PRIVILEGED.contains(policy);
+			RequestContext proven = ctx.withProofs(Vectors.of(proof));
+			RequestContext operator = asksItself ? Hands.carried(engine, proven) : proven;
 			AMap<AString, ACell> sudo = Maps.of(K_DID_FIELD, user, K_OPERATION, operation, K_INPUT, operationInput);
+			// Odin answers to the user he acts for: a delete, an overwrite or an agent's permissions
+			// changed through his sudo waits for that user's yes, as their own gated assistants' do.
+			// Any other god may change an agent, or take permissions from it, but giving it more waits too.
+			if (!asksItself && (god == Odin.GOD ? changesState(operation) : widens(user, given, operationInput))) {
+				// An agent with no list of permissions holds the user's whole authority, past every gate:
+				// only the user makes one, never a god for them.
+				if (given.sets() && RT.ensureVector(given.caps()) == null) {
+					throw new covia.exception.AuthException(god.id() + " gives an agent a list of permissions; one with "
+						+ user + "'s whole authority is made only by them. Nothing was changed.");
+				}
+				AString asGod = Strings.create(user + ":g:" + god.id());
+				return changeGate().checkForGod(Maps.of(Fields.OPERATION, Strings.create(operation), Fields.INPUT, operationInput,
+						Fields.CALLER, asGod), ctx)
+					.thenCompose(allowed -> engine.jobs().invokeInternal(OP_USER_SUDO, sudo, operator));
+			}
 			return engine.jobs().invokeInternal(OP_USER_SUDO, sudo, operator);
 		} catch (Exception e) {
 			return CompletableFuture.failedFuture(e);
@@ -1256,20 +1449,31 @@ public class TauAdapter extends AAdapter {
 	}
 
 	/**
-	 * Whether {@code operation} with {@code input} would leave an agent able
-	 * to use the owner's keys anywhere: {@code agent:create} with no caps
-	 * (Covia's default), or {@code agent:create} or {@code agent:update} with
-	 * caps {@link UnrestrictedGuard#wide}.
-	 * Package-visible for tests.
+	 * Whether what {@code input} gives {@code user}'s agent is a permission it
+	 * doesn't hold now. Taking permissions away, or giving a list to an agent
+	 * with the user's whole authority, is no widening.
 	 */
-	static boolean makesUnrestricted(String operation, ACell input) {
-		boolean create = "v/ops/agent/create".equals(operation);
-		if (!create && !"v/ops/agent/update".equals(operation)) return false;
-		ACell config = RT.getIn(input, "config");
-		boolean named = (config instanceof AMap<?, ?> m) && m.containsKey(Strings.create("caps"));
-		ACell caps = RT.getIn(config, "caps");
-		if (create && !named) return true;
-		return named && UnrestrictedGuard.wide(caps);
+	private boolean widens(AString user, GivenCaps given, ACell input) {
+		if (!given.sets()) return false;
+		AVector<ACell> next = RT.ensureVector(given.caps());
+		if (given.makes() || next == null) return true;
+		ACell record = EmbeddedVenue.agentRecord(engine, user.toString(), String.valueOf(RT.getIn(input, Fields.AGENT_ID)));
+		if (record == null) return true; // named in a form not read here
+		ACell now = RT.getIn(record, Fields.CONFIG, Fields.CAPS);
+		if (tau.model.AgentPermissions.unrestricted(now)) return false;
+		AVector<ACell> held = RT.ensureVector(now);
+		if (held == null) return true;
+		for (ACell cap : next) if (!held.contains(cap)) return true;
+		return false;
+	}
+
+	/**
+	 * Whether what is given would leave an agent able to use the owner's keys
+	 * anywhere: a new one with no caps named, caps {@link UnrestrictedGuard#wide},
+	 * or any that can't be read. Package-visible for tests.
+	 */
+	static boolean makesUnrestricted(GivenCaps given) {
+		return given.sets() && (!given.readable() || !given.named() || UnrestrictedGuard.wide(given.caps()));
 	}
 
 	/**

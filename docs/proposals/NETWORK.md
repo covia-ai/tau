@@ -2,7 +2,7 @@
 
 This proposal describes device sync, shared spaces and work between people's
 agents. These are product goals, not implemented guarantees or a committed
-shipping order. Today's system is described in [ARCHITECTURE.md](ARCHITECTURE.md).
+shipping order. Today's system is described in [ARCHITECTURE.md](../ARCHITECTURE.md).
 
 - **Useful without peers.** Network features must remain optional; local chat
   must not require a public listing, a balance or another participant.
@@ -35,7 +35,7 @@ The intended flow is to approve a second device from an existing one and make
 the owner's conversations, skills and memory available there. Offline changes
 need explicit merge rules for each kind of state. Being stored in a lattice
 does not establish safe multi-writer semantics: Tau currently has one
-authoritative running instance ([APP_STATE.md](APP_STATE.md#known-limits)).
+authoritative running instance ([APP_STATE.md](../APP_STATE.md#known-limits)).
 
 Device identity, selective replication, lost-device recovery and removal need
 designing together. Direct connections may need relay support; the product
@@ -66,7 +66,7 @@ claiming to represent the owner. Route trust is proposed in [TRUST.md](TRUST.md)
 A signed contact card could include a user DID, optional CNS name, endpoints,
 signing key identifier and rotation or revocation references. Volatile endpoint
 and public profile data should remain separate from the local identity record
-([IDENTITY.md](IDENTITY.md)). A public directory listing is opt-in.
+([IDENTITY.md](../IDENTITY.md)). A public directory listing is opt-in.
 
 ## Work, skills and payment
 
@@ -84,7 +84,7 @@ local `SKILL.md` folders; verified network distribution is additional work.
 Recurring work needs visible terms, cancellation and a record of each period's
 settlement. The current treasury supports lifetime limits on its typed payment
 route, not a universal weekly allowance or a per-payment approval threshold
-([TREASURY.md](TREASURY.md)). Retry-safe payment is proposed in
+([TREASURY.md](../TREASURY.md)). Retry-safe payment is proposed in
 [PAYMENTS.md](PAYMENTS.md).
 
 ## Product surfaces

@@ -29,6 +29,10 @@ orchestrating.
 
 ## First run
 
+With an older install's folder on the computer, Tau first offers to bring it
+over ([CONFIGURATION.md](CONFIGURATION.md#moving-an-older-install-to-tau)); one
+brought over goes to unlock, not to this wizard.
+
 1. **Welcome to Tau:** introduce the local agent; *Get started* proceeds
    to setup.
 2. **Secure your Tau:** choose and confirm the vault passphrase, at least

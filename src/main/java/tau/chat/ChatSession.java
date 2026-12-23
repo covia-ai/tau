@@ -24,6 +24,7 @@ import convex.core.data.AString;
 import convex.core.data.AVector;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
+import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
 import covia.adapter.AgentAdapter;
@@ -46,7 +47,7 @@ import covia.grid.Venue;
  * history; {@link #reset()} starts a new one.
  *
  * <p>Calls block until the agent replies, however long its turn takes — use
- * from a worker thread, never the Swing event thread. {@link #cancel()} from
+ * from a worker thread, never the Swing event thread. {@link #stopWaiting()} from
  * another thread ends the wait.
  */
 public final class ChatSession {
@@ -59,6 +60,7 @@ public final class ChatSession {
 	private static final String OP_CHAT = "v/ops/agent/chat";
 	private static final String OP_MESSAGE = "v/ops/agent/message";
 	private static final String OP_RESUME = "v/ops/agent/resume";
+	private static final String OP_CANCEL_TURN = "v/ops/agent/cancel-turn";
 
 	/** Time allowed for agent management calls (create/update/info). */
 	private static final long ADMIN_TIMEOUT_SECONDS = 30;
@@ -123,8 +125,12 @@ public final class ChatSession {
 	/** A skill the agent starts with pinned, from the template it was made from (null: none). */
 	private String pinnedSkill;
 	private ACell createCaps;
+	/** How long an agent created here waits for a silent model, in seconds (null: the venue's own limit). */
+	private Integer silenceSeconds;
 	/** Whether the next {@link #ensureAgent} that creates the agent marks it as made from the private template. */
 	private boolean createPrivate;
+	/** What Covia warned of when this session created the agent; see {@link #createWarnings}. */
+	private List<String> createWarnings = List.of();
 	private volatile String sessionId;
 	private volatile long sessionGeneration;
 	private boolean pendingResume;
@@ -133,8 +139,14 @@ public final class ChatSession {
 	private CompletableFuture<ACell> repair;
 	/** Runs once when the agent is first ready; see {@link #whenReady}. */
 	private Runnable onReady;
-	/** The chat job whose reply is being awaited, or null. */
-	private volatile Job inFlight;
+	/** The wait for a reply, or null. Cancelling it ends the wait and leaves the chat job alone. */
+	private volatile CompletableFuture<ACell> inFlight;
+	/** The chat whose reply {@link #inFlight} waits for, or null. */
+	private volatile Asked asked;
+
+	/** A chat job, and the session the venue took its message into. */
+	private record Asked(Job job, String sessionId) {
+	}
 
 	public ChatSession(Venue venue, AppConfig.Chat config) {
 		this(venue, config, null);
@@ -202,6 +214,16 @@ public final class ChatSession {
 	}
 
 	/**
+	 * How long an agent the next {@link #ensureAgent} creates waits for a model
+	 * that sends nothing ({@link AgentSetup#waiting}). An existing agent keeps
+	 * its own: Settings changes those as the owner chooses.
+	 */
+	public synchronized ChatSession waitingForModel(Integer seconds) {
+		this.silenceSeconds = seconds;
+		return this;
+	}
+
+	/**
 	 * Marks the agent the next {@link #ensureAgent} creates as made from the
 	 * private template ({@link tau.model.PrivateAgent#MARKER}). Only creation
 	 * writes it; whether the agent is still private is read from its record.
@@ -209,6 +231,28 @@ public final class ChatSession {
 	public synchronized ChatSession asPrivate(boolean made) {
 		this.createPrivate = made;
 		return this;
+	}
+
+	/**
+	 * What Covia warned of in the setup of the agent this session created, in
+	 * its own words, for whoever made it to read. Empty when it warned of
+	 * nothing, or the agent was there already.
+	 */
+	public synchronized List<String> createWarnings() {
+		return createWarnings;
+	}
+
+	/** Covia's note that the owner has no skills of their own yet, which it documents as no fault. */
+	private static final String NO_OWN_SKILLS = "skillset empty: " + USER_SKILLSET;
+
+	private static List<String> warnings(ACell created) {
+		List<String> out = new ArrayList<>();
+		AVector<ACell> warnings = RT.ensureVector(RT.getIn(created, Fields.WARNINGS));
+		for (long i = 0; warnings != null && i < warnings.count(); i++) {
+			String warning = String.valueOf(warnings.get(i));
+			if (!NO_OWN_SKILLS.equals(warning)) out.add(warning);
+		}
+		return List.copyOf(out);
 	}
 
 	/**
@@ -286,6 +330,7 @@ public final class ChatSession {
 		AMap<AString, ACell> agentConfig = AgentSetup.config(config.operation(), config.llmOperation(),
 			prompt, userName, agentName, pinnedSkill, configuredLoads(info));
 		if (createCaps != null) agentConfig = agentConfig.assoc(Fields.CAPS, createCaps);
+		if (status == null) agentConfig = AgentSetup.waiting(agentConfig, silenceSeconds);
 		if (createPrivate && status == null) agentConfig = tau.model.PrivateAgent.marker(agentConfig);
 		AMap<AString, ACell> input = Maps.of(Fields.AGENT_ID, config.agentId(), Fields.CONFIG, agentConfig);
 		if (status != null) {
@@ -319,7 +364,8 @@ public final class ChatSession {
 			// stopped on purpose (by Thor, say) stays stopped.
 			if (Suspension.byFault(info)) resume();
 		} else {
-			said(warnings(run(OP_CREATE, input, ADMIN_TIMEOUT_SECONDS)));
+			createWarnings = warnings(run(OP_CREATE, input, ADMIN_TIMEOUT_SECONDS));
+			said(createWarnings);
 			log.info("Created chat agent '{}' ({} via {})", config.agentId(), config.operation(), config.llmOperation());
 		}
 		return ready();
@@ -352,14 +398,6 @@ public final class ChatSession {
 		if (l != null) l.accept(warnings);
 	}
 
-	private static List<String> warnings(ACell result) {
-		List<String> out = new ArrayList<>();
-		if (RT.getIn(result, Fields.WARNINGS) instanceof AVector<?> v) {
-			for (long i = 0; i < v.count(); i++) out.add(String.valueOf(v.get(i)));
-		}
-		return List.copyOf(out);
-	}
-
 	/** Replaces only the agent's stored prompt; a failure leaves the old one, tried again next session. */
 	private void updatePrompt(String prompt) {
 		try {
@@ -371,18 +409,18 @@ public final class ChatSession {
 		}
 	}
 
-	/** Marks the agent ready and runs the {@link #whenReady} hook the first time. */
+	/** Marks the agent ready, with its configuration in force, and runs the {@link #whenReady} hook. */
 	private boolean ready() {
 		agentReady = true;
 		Runnable hook = onReady;
-		onReady = null;
 		if (hook != null) hook.run();
 		return true;
 	}
 
 	/**
-	 * Runs {@code hook} once, the first time this session's agent is ready —
-	 * on the first send, since binding a chat submits nothing. It runs on the
+	 * Runs {@code hook} when this session's agent is first ready — on the
+	 * first send, since binding a chat submits nothing — and again each time a
+	 * changed configuration ({@link #reconfigure}) is in force. It runs on the
 	 * sending thread, before the message goes out, so it must not block.
 	 */
 	public synchronized ChatSession whenReady(Runnable hook) {
@@ -491,19 +529,82 @@ public final class ChatSession {
 	}
 
 	/**
-	 * Stops waiting for the reply in flight by cancelling its chat job on the
-	 * venue: the blocked {@link #send} throws {@link CancellationException} and
-	 * the session is kept. The agent's turn itself is not interrupted — Covia
-	 * only drops the job as a waiter — so whatever it finishes still lands in
-	 * the session, where the live watcher shows it.
+	 * Stops waiting for the reply in flight: the blocked {@link #send} throws
+	 * {@link CancellationException} and the session is kept. The chat job runs
+	 * on, since cancelling it would stop the agent's turn, so whatever the turn
+	 * finishes still lands in the session, where the live watcher shows it.
 	 *
-	 * @return true if a chat job was in flight and has been cancelled
+	 * @return true if a reply was being waited for
 	 */
-	public boolean cancel() {
-		Job job = inFlight;
-		if (job == null || job.isFinished()) return false;
-		venue.cancelJob(job.getID());
-		return true;
+	public boolean stopWaiting() {
+		CompletableFuture<ACell> reply = inFlight;
+		return reply != null && reply.cancel(false);
+	}
+
+	/**
+	 * The wait for a reply that ended because the venue cancelled the chat,
+	 * unlike one ended by {@link #stopWaiting()}, whose turn runs on.
+	 */
+	public static final class StoppedException extends CancellationException {
+		private static final long serialVersionUID = 1L;
+
+		StoppedException() {
+			super("The chat was cancelled");
+		}
+	}
+
+	/**
+	 * Stops the reply: the turn this conversation is in, and the message being
+	 * waited on, which leaves the queue when the agent has not taken it yet.
+	 * The agent is not suspended, and carries on with its other
+	 * conversations and with messages still queued in this one. A
+	 * {@link #send} in flight throws {@link StoppedException}.
+	 *
+	 * @return false when there was nothing to stop
+	 */
+	public boolean stopReply() throws Exception {
+		String sid = sessionId;
+		if (sid == null) return false;
+		Asked chat = asked;
+		boolean stopped = cancelTurn(venue, config.agentId(), sid, null, LiveTurn.STOP_REASON);
+		// Another conversation's chat may still be waited for here, left for this one: it runs on
+		if (chat != null && sid.equals(chat.sessionId()) && !chat.job().isFinished()) {
+			venue.cancelJob(chat.job().getID());
+			stopped = true;
+		}
+		return stopped;
+	}
+
+	/**
+	 * Stops one running tool call of the turn this conversation is in, by the
+	 * model's id for the call. The turn carries on without its result.
+	 *
+	 * @return false when the call is not running
+	 */
+	public boolean stopStep(String toolCallId) throws Exception {
+		String sid = sessionId;
+		return sid != null && toolCallId != null
+			&& cancelTurn(venue, config.agentId(), sid, toolCallId, LiveTurn.STOP_REASON);
+	}
+
+	/**
+	 * Stops the turn an agent is in for one session, or with
+	 * {@code toolCallId} that call alone, by the venue's own
+	 * {@code agent:cancelTurn}.
+	 *
+	 * @return false when there was nothing to stop
+	 */
+	public static boolean cancelTurn(Venue venue, String agentId, String sessionId, String toolCallId, String reason)
+			throws Exception {
+		AMap<AString, ACell> input = Maps.of(Fields.AGENT_ID, agentId, Fields.SESSION_ID, sessionId, Fields.REASON, reason);
+		if (toolCallId != null) input = input.assoc(Fields.TOOL_CALL_ID, Strings.create(toolCallId));
+		Job job = venue.invoke(OP_CANCEL_TURN, input).get(ADMIN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		try {
+			return CVMBool.TRUE.equals(
+				RT.getIn(job.future().get(ADMIN_TIMEOUT_SECONDS, TimeUnit.SECONDS), Fields.CANCELLED));
+		} catch (ExecutionException e) {
+			throw unwrap(e);
+		}
 	}
 
 	/** Sends one user message and waits for the agent's reply. */
@@ -614,8 +715,10 @@ public final class ChatSession {
 		if (sid != null) input = input.assoc(Fields.SESSION_ID, Strings.create(sid));
 
 		Job job = venue.invoke(OP_CHAT, input).get(ADMIN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-		inFlight = job;
+		CompletableFuture<ACell> reply = job.future().copy();
 		String acceptedSid = Ids.text(RT.getIn(job.getData(), Fields.SESSION_ID));
+		asked = new Asked(job, acceptedSid);
+		inFlight = reply;
 		if (acceptedSid != null) {
 			if (sessionGeneration == generation) sessionId = acceptedSid;
 			if (accepted != null) accepted.accept(acceptedSid);
@@ -623,9 +726,12 @@ public final class ChatSession {
 
 		ACell result;
 		try {
-			result = awaitReply(job);
+			result = awaitReply(job, reply);
 		} finally {
-			if (inFlight == job) inFlight = null;
+			if (inFlight == reply) {
+				inFlight = null;
+				asked = null;
+			}
 		}
 		String newSid = Ids.text(RT.getIn(result, Fields.SESSION_ID));
 		String returnedSid = (newSid != null) ? newSid : sid;
@@ -639,15 +745,17 @@ public final class ChatSession {
 	 * Waits for the agent's reply to a chat job. Deliberately no deadline: a
 	 * turn takes as long as its model and tool calls take, each of which the
 	 * venue bounds itself, and cutting it off from here would cancel the job and
-	 * lose the whole turn. The user ends a wait through {@link #cancel()}.
+	 * lose the whole turn. The user ends a wait through
+	 * {@link #stopWaiting()}, whose {@link CancellationException} this throws,
+	 * or the turn itself through {@link #stopReply()}.
 	 */
-	private static ACell awaitReply(Job job) throws Exception {
+	private static ACell awaitReply(Job job, CompletableFuture<ACell> reply) throws Exception {
 		try {
-			return job.future().get();
+			return reply.get();
 		} catch (ExecutionException e) {
 			// A cancelled job carries no error message, so name what happened.
 			if (Status.CANCELLED.equals(job.getStatus())) {
-				throw new CancellationException("Stopped waiting for this reply");
+				throw new StoppedException();
 			}
 			throw unwrap(e);
 		}

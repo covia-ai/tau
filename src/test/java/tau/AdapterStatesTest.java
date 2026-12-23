@@ -91,11 +91,20 @@ class AdapterStatesTest {
 				"allowed-changes", Maps.of("helper", Maps.of(
 					"e7a60fe9692488b7974eee2bf1fb108d0e6c14d688fe12418d544d5bf2a12b2a", Maps.of("change", "delete", "place", "w/notes", "since", T))))));
 
+	/** {@link TauAdapter}'s state at version 1: the owner's choice of Claude Code's auto mode ({@link ClaudeCodeAutoStep}). */
+	private static final ACell BRIGHTSIDE_1 = RT.assocIn(BRIGHTSIDE_0, CVMBool.TRUE, Strings.create("claudeCode"), Strings.create("auto"));
+
+	/** Version 2: what each person lets their agents do ({@link PrivilegesStep}). */
+	private static final ACell BRIGHTSIDE_2 = RT.assocIn(
+		RT.assocIn(BRIGHTSIDE_1, Maps.of("tau/token/create", "owner", "tau/token/revoke", "owner-approves"),
+			Strings.create("users"), ADA, Strings.create("privileges")),
+		CVMBool.TRUE, Strings.create("users"), ADA, Strings.create("envoys-given"));
+
 	/** Everything each adapter stores, as each version of it wrote it: version 0 first, this build's last. */
 	private static final Map<String, List<ACell>> STATES = Map.of(
-		"brightside", List.of(BRIGHTSIDE_0,
-			// 1: the owner's choice of Claude Code's auto mode (ClaudeCodeAutoStep).
-			RT.assocIn(BRIGHTSIDE_0, CVMBool.TRUE, Strings.create("claudeCode"), Strings.create("auto"))),
+		"brightside", List.of(BRIGHTSIDE_0, BRIGHTSIDE_1, BRIGHTSIDE_2,
+			// 3: how long agents wait for a silent model (ModelSilenceStep).
+			RT.assocIn(BRIGHTSIDE_2, CVMLong.create(600), Strings.create("agents"), Strings.create("modelSilenceSeconds"))),
 		"moltbook", List.of(Maps.of("users", Maps.of(ADA, Maps.of("record", Maps.of("name", "ada-tau", "registered", T,
 			"claimUrl", "https://www.moltbook.com/claim/x", "verificationCode", "reef-X4B2"))))),
 		"mcpservers", List.of(Maps.of("users", Maps.of(ADA, Maps.of(
@@ -208,6 +217,7 @@ class AdapterStatesTest {
 			tau.flag(TauAdapter.CLAUDE_CODE_REVIEWED), tau.flag(TauAdapter.CLAUDE_CODE_GITHUB), tau.flag(TauAdapter.CLAUDE_CODE_INTERNET)));
 		assertTrue(ClaudeCode.Choices.of(tau).auto(), "the owner's choice of auto mode");
 		assertEquals(4, tau.sendAfterPauseSeconds());
+		assertEquals(600, tau.modelSilenceSeconds());
 		assertEquals(2.5, tau.claudeCodeBudgetUsd());
 		MapSettings map = MapSettings.fromCell(tau.mapSettings(ADA));
 		assertEquals(List.of(new MapSettings.Ring("Yours", List.of("venue", "agent"), 5.0)), map.rings());
@@ -218,6 +228,9 @@ class AdapterStatesTest {
 		AllowedChange allowed = new AllowedChange("helper", true, "w/notes", T);
 		assertEquals(List.of(allowed), tau.allowedChanges(ADA));
 		assertTrue(tau.allows(ADA, allowed), "and found under the key it is kept by");
+		assertEquals(List.of(Privilege.Who.OWNER, Privilege.Who.OWNER_APPROVES, Privilege.ENVOYS.starting),
+			List.of(tau.who(ADA, Privilege.CREATE_TOKENS), tau.who(ADA, Privilege.REVOKE_TOKENS), tau.who(ADA, Privilege.ENVOYS)));
+		assertTrue(tau.envoysGiven(ADA));
 
 		Moltbook.Account account = Moltbook.fromRecord(find(adapters, MoltbookAdapter.class).record(ADA), null);
 		assertEquals(List.of("ada-tau", "https://www.moltbook.com/claim/x", "reef-X4B2"),
@@ -274,10 +287,14 @@ class AdapterStatesTest {
 		tau.saveFlag(TauAdapter.KEEP_OPERATOR_TOKEN, false);
 		new ClaudeCode.Choices(true, false, true, 2.5, true).save(tau);
 		tau.saveSendAfterPauseSeconds(4);
+		tau.saveModelSilenceSeconds(600);
 		// Rings of one's own are made only by reading them, which the test above checks.
 		tau.saveMapSettings(ADA, MapSettings.fromCell(RT.getIn(newest("brightside"), "users", ADA, "peers-map")).toCell());
 		tau.saveEnvoy(ADA, "grok-envoy", Envoys.record("Grok", Strings.create("Reviews"), ADA, T));
 		tau.allow(ADA, new AllowedChange("helper", true, "w/notes", T));
+		tau.saveWho(ADA, Privilege.CREATE_TOKENS, Privilege.Who.OWNER);
+		tau.saveWho(ADA, Privilege.REVOKE_TOKENS, Privilege.Who.OWNER_APPROVES);
+		tau.saveEnvoysGiven(ADA);
 		written(engine, "brightside", newest("brightside"));
 
 		AMap<AString, ACell> record = Moltbook.record("ada-tau", "https://www.moltbook.com/claim/x", "reef-X4B2");

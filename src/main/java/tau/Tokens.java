@@ -25,8 +25,8 @@ import covia.venue.RequestContext;
  * The owner's named access tokens, worked on in-process as the owner in
  * person: Covia's {@link TokenAdapter} called directly, so a key never passes
  * through an operation's result, a job record or the model. Each token here is
- * accepted at the venue's MCP endpoint alone, and lasts for the lifetime it
- * was made with, or until revoked when it was made with none.
+ * accepted at the venue's MCP and A2A endpoints alone, and lasts for the
+ * lifetime it was made with, or until revoked when it was made with none.
  *
  * <p>A named token is not a login: its requests are the owner's, but the agent
  * sees the token named on each turn's From line, and it can do only what its
@@ -80,6 +80,19 @@ public final class Tokens {
 			adapter().administration());
 	}
 
+	/** Token {@code name}, or null when there is none. */
+	public AccessToken find(String name) {
+		AccessToken token = adapter().tokens().token(owner, Strings.create(name));
+		return (token.record() == null) ? null : token;
+	}
+
+	/** Lets token {@code name} last {@code lifetimeSeconds} from now, on the same key, and returns when it ends. */
+	public long extend(String name, long lifetimeSeconds) {
+		long expires = System.currentTimeMillis() + lifetimeSeconds * 1000;
+		adapter().update(inPerson(), Strings.create(name), null, null, CVMLong.create(expires), false, adapter().administration());
+		return expires;
+	}
+
 	/** Token {@code name}'s key, as the venue keeps it. */
 	public String key(String name) {
 		return adapter().bearer(inPerson(), Strings.create(name), adapter().administration()).toString();
@@ -93,10 +106,10 @@ public final class Tokens {
 	 * however it is changed, so making it afresh is what keeps its lifetime the
 	 * same each time. It is two steps, revoking then making: should the making
 	 * fail, the token is gone. Only a token the owner made, accepted at the MCP
-	 * endpoint alone, as this class makes them, can be made again here; one an
+	 * and A2A endpoints alone, as this class makes them, can be made again here; one an
 	 * agent made would come back standing for the owner instead.
 	 *
-	 * @throws IllegalStateException if another made the token, or it is accepted beyond the MCP endpoint
+	 * @throws IllegalStateException if another made the token, or it is accepted beyond the MCP and A2A endpoints
 	 */
 	public Issued newKey(String name) {
 		AccessToken token = adapter().tokens().token(owner, Strings.create(name));

@@ -22,7 +22,7 @@ import covia.grid.Venue;
  * startup pass finds a problem it could not repair, after an upgrade, and when
  * the owner's assistant is stopped by a fault that re-applying its
  * configuration did not cure; assistants, the other gods and the owner ask her
- * with {@code brightside:ask-eir}.
+ * with {@code v/ops/tau/ask-eir}.
  *
  * <p>She repairs what loses nothing by herself and asks the owner, through the
  * Inbox, before anything that replaces or discards their work. Every change
@@ -125,6 +125,9 @@ public final class Eir {
 		your Inbox request tool, saying exactly what would change and why: overwriting or deleting a skill of \
 		theirs, deleting or compacting a conversation, changing an agent's tools, model or instructions, \
 		disabling or reconfiguring an adapter. Do it when they say yes.
+		- What the owner must know but need not decide — a repair they would notice, a fault only they can put \
+		right — leave them in a notice with notify_send. Nothing waits on it; a question is for what you need \
+		answered.
 		- An agent someone stopped on purpose — the owner, Thor, the operator — stays stopped: that is theirs \
 		to lift.
 		- A missing or rejected API key is the owner's to fix in Settings → Models: tell them which, and never \
@@ -152,7 +155,7 @@ public final class Eir {
 
 	public static final God GOD = new God(AGENT_ID, "ask-eir", "eir-run", Odin.AGENT_ID, SYSTEM_PROMPT,
 		"faults seen, their cures and the owner's decisions",
-		List.of("v/ops/tau/ask-odin", "v/ops/tau/info", "v/ops/hitl/request", "v/ops/hitl/list",
+		List.of("v/ops/tau/ask-odin", "v/ops/tau/info", "v/ops/hitl/request", "v/ops/hitl/list", "v/ops/notify/send",
 			"v/ops/job/status", "v/ops/job/result", "v/ops/user/list", "v/ops/user/info",
 			"v/ops/venue/show-config", "v/ops/file/roots", "v/ops/file/list", "v/ops/file/stat", "v/ops/file/read"),
 		List.of(TauSkillsAdapter.DIAGNOSTICS + "/tau-logs", TauSkillsAdapter.DIAGNOSTICS + "/sessions",
@@ -241,6 +244,8 @@ public final class Eir {
 	}
 
 	private static String versions(AMap<AString, ACell> v) {
-		return "Tau " + RT.getIn(v, "tau") + " with Covia " + RT.getIn(v, "covia");
+		ACell tau = RT.getIn(v, "tau");
+		if (tau == null) tau = RT.getIn(v, OlderInstall.VERSION_KEY);
+		return "Tau " + tau + " with Covia " + RT.getIn(v, "covia");
 	}
 }
