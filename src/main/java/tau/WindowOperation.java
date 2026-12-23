@@ -50,7 +50,6 @@ final class WindowOperation {
 		static final View LOCKED = new View(null, false, Seen.NOWHERE, null, List.of());
 	}
 
-
 	private static final long TIMEOUT_SECONDS = 5;
 	static final AString K_WINDOW = Strings.intern("window");
 	static final AString K_ADDRESS = Strings.intern("address");

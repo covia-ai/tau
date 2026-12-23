@@ -57,8 +57,9 @@ public record Offer(NavPoint place, String connect, Server server, String reason
 		if (given != 1) throw new IllegalArgumentException("Give exactly one of place, connect and mcpServer");
 		String reason = text(RT.getIn(input, K_REASON), "reason", MAX_REASON);
 		if (place != null) {
+			String address = address(place, "place");
 			try {
-				return new Offer(NavPoint.parse(text(place, "place", MAX_ADDRESS)), null, null, reason);
+				return new Offer(NavPoint.parse(address), null, null, reason);
 			} catch (IllegalArgumentException e) {
 				throw new IllegalArgumentException("place is an address as v/ops/tau/window gives it with map: true, such as settings/theme");
 			}
@@ -68,7 +69,7 @@ public record Offer(NavPoint place, String connect, Server server, String reason
 		if (!McpServer.validName(McpServer.slug(name))) {
 			throw new IllegalArgumentException("mcpServer.name needs letters or digits");
 		}
-		String address = text(RT.getIn(server, K_ADDRESS), "mcpServer.address", MAX_ADDRESS);
+		String address = address(RT.getIn(server, K_ADDRESS), "mcpServer.address");
 		return new Offer(null, null, new Server(name, McpServer.checkUrl(address)), reason);
 	}
 
@@ -127,10 +128,26 @@ public record Offer(NavPoint place, String connect, Server server, String reason
 
 	private static final List<String> HOLDS_ITEMS = List.of("jobs", "rooms", NavPoint.FILES);
 
-	/** One line of text, and never a key: what is on a card stays in the chat. */
+	/** An address, which must be exact: one holding a character that doesn't show is refused rather than tidied. */
+	private static String address(ACell cell, String field) {
+		if (cell instanceof AString s && INVISIBLE.matcher(s.toString()).find()) {
+			throw new IllegalArgumentException(field + " holds a character that doesn't show. Write it out plainly");
+		}
+		return text(cell, field, MAX_ADDRESS);
+	}
+
+	/** Formatting characters that don't show, such as a zero-width space or a right-to-left mark. */
+	private static final java.util.regex.Pattern INVISIBLE = java.util.regex.Pattern.compile("\\p{Cf}");
+
+	/**
+	 * One line of text, and never a key: what is on a card stays in the chat.
+	 * Characters that don't show are taken out first, not made spaces, so none
+	 * can hide a key or turn a card's words round.
+	 */
 	private static String text(ACell cell, String field, int max) {
 		if (!(cell instanceof AString s) || s.toString().isBlank()) throw new IllegalArgumentException(field + " is needed, as text");
-		String line = s.toString().strip().replaceAll("[\\s\\p{Cntrl}]+", " ");
+		String line = INVISIBLE.matcher(s.toString()).replaceAll("").replaceAll("[\\s\\p{Cntrl}]+", " ").strip();
+		if (line.isEmpty()) throw new IllegalArgumentException(field + " is needed, as text");
 		if (line.length() > max) throw new IllegalArgumentException(field + " is over " + max + " characters");
 		if (KeyShapes.find(line) != null) {
 			throw new IllegalArgumentException(field + " looks like it holds a key. The owner types those into the form themselves");
