@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import convex.auth.ucan.UCAN;
 import convex.core.data.ACell;
 import convex.core.data.AMap;
 import convex.core.data.AString;
@@ -249,7 +250,11 @@ public final class Departures {
 				// Queries and transactions go to a Convex peer; keys, signing and encoding stay here.
 				return ("query".equals(sub) || "transact".equals(sub)) ? new Where(Kind.OTHER, UNKNOWN) : null;
 			case "p2p":
-				return "connect".equals(sub) ? new Where(Kind.VENUE, orUnknown(address(text(input, "peer")))) : null;
+				if (!"send".equals(sub) && !"connect".equals(sub)) return null;
+				AString did = RT.ensureString(RT.getIn(input, "did"));
+				var key = did == null ? null : UCAN.fromDIDKey(did);
+				return new Where("send".equals(sub) ? Kind.REMOTE_AGENT : Kind.VENUE,
+					key == null ? UNKNOWN : UCAN.toDIDKey(key).toString());
 			case "treasury":
 				return "pay".equals(sub) ? new Where(Kind.PAYMENT, UNKNOWN) : null;
 			default:

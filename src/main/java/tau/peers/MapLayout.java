@@ -382,7 +382,7 @@ public final class MapLayout {
 	public static String childNoun(Node n) {
 		if (n == null) return "body";
 		if (n.is(Node.VENUE)) return "user";
-		if (n.is(Node.PERSON)) return "agent";
+		if (n.is(Node.PERSON) || n.is(Node.PEER)) return "agent";
 		return "body";
 	}
 

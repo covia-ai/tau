@@ -458,7 +458,7 @@ public final class PeersScreen extends JPanel {
 		if (n.is(Node.AGENT)) {
 			Node venue = b.star().node;
 			if (venue.is(Node.VENUE)) c.add(fact("Venue", new SelectableText(map.labelOf(venue))));
-			String did = agent == null ? n.key() : agent.did().toString();
+			String did = agent == null ? n.reference().value() : agent.did().toString();
 			JLabel mark = new JLabel(IdentityMark.fingerprint(did), IdentityMark.icon(did, 20), SwingConstants.LEADING);
 			mark.setToolTipText(did);
 			c.add(fact("Agent ID", mark));

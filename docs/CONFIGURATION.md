@@ -390,9 +390,17 @@ other peers, so the initial list is not a limit on who it contacts.
   Setting it, even to zero for a free port, opens a separate plain TCP
   listener on **all interfaces**. The venue's HTTP bind address does not
   restrict it. `url` advertises a transport address to other nodes.
+- With Covia's experimental P2P agent support, a joined node also offers
+  to forward signed point messages over its existing routes. Set
+  `venue.adapters.p2p.relay` to false to opt out of forwarding. An outbound
+  Home can still send and receive through a willing hub.
+- Leave `venue.adapters.p2p.agents` unset to advertise no agents. Listing
+  an agent's full `<ownerDID>/g/<agentId>` address publishes it in the node's
+  signed identity. Other peers can retain copies. Access needs separate
+  [permission at both Homes](proposals/NETWORK.md#from-discovery-to-an-agent-request).
 
 The [Peers map](proposals/PEERS.md#discovery-through-a-hub) shows the
-nodes your Home discovers. Open *Settings → Peers → Open the Peers map*
+nodes your Home discovers and the agents they advertise. Open *Settings → Peers → Open the Peers map*
 and turn off *Show examples* and *Show services* to see just your Home and live peer data.
 Neither opening the map nor hiding examples changes network participation.
 

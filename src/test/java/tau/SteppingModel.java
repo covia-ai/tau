@@ -84,7 +84,8 @@ final class SteppingModel extends AAdapter {
 					done = false;
 				}
 			} else if (name != null && name.equals(String.valueOf(RT.getIn(m, "id")))) {
-				result = content;
+				ACell structured = RT.getIn(m, "structuredContent");
+				result = structured == null ? content : JSON.toString(structured);
 			} else if ("done".equals(String.valueOf(RT.getIn(m, "id")))) {
 				done = true;
 			}

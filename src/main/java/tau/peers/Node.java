@@ -60,7 +60,7 @@ public record Node(Reference reference, String name, String kind, String relatio
 
 	/** Statuses. */
 	public static final String CONNECTED = "connected", IDLE = "idle", OFFLINE = "offline",
-		NOT_CONNECTED = "not-connected", CONFIGURED = "configured";
+		NOT_CONNECTED = "not-connected", CONFIGURED = "configured", ADVERTISED = "advertised";
 
 	public Node {
 		Objects.requireNonNull(reference);

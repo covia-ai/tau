@@ -35,6 +35,7 @@ that do:
 | A tool server call (`mcp`) | the tool's input | the server you added |
 | A Claude Code run | the prompt, and whatever Claude Code then reads | Claude Code runs here and calls its own model provider |
 | A remote agent or another venue (`a2a`, `remoteagent`, `grid`) | the request | that agent or venue |
+| A peer agent request (`p2p/send`) | the text and agent address, encrypted for the destination node | the other Home, which sees your node as the caller and can keep a task record. Relays see routing information |
 | A message (Telegram, Discord, Moltbook) | the message | that service |
 | Speech to text or text to speech | the audio or text | the speech engine, which may be on this computer or a provider's |
 | A payment (`treasury`) | the payment | the rail it is paid on |
@@ -43,6 +44,9 @@ that do:
 
 Tau itself, outside any agent:
 
+- if you [join the P2P network](CONFIGURATION.md#p2p-discovery), exchanges
+  signed discovery records, including any agent addresses you publish.
+  Background discovery and forwarding do not appear as agent calls in the Record;
 - reaches the plan service when you start a plan sign-up or have linked a
   plan, signing as your identity; it sends no messages or files
   (`tau.plan.PlanClient`);
@@ -134,6 +138,7 @@ with its time, agent, destination and kind:
   anything went out sent nothing and is not listed;
 - a tool server call shows the server's host, and a call to one added in Tau shows the name it was given there with its host ("notion · mcp.notion.com");
 - a Claude Code run shows "Claude Code (its own model provider)";
+- a peer connection or peer agent request shows the destination node's key DID;
 - a remote agent, another venue or a message shows where it went, and
   completing a connected account shows its provider;
 - a payment, and a Convex query or transaction, show with an unknown

@@ -2,10 +2,12 @@
 
 The Peers map shows Home, its users and their agents. If the venue has
 [joined the P2P network](../CONFIGURATION.md#p2p-discovery), the map also
-shows nodes it discovers. *Show services* adds the owner's configured MCP
-servers and trusted websites. *Show examples* controls the sample homes
-independently. [Contacting a discovered agent](NETWORK.md#from-discovery-to-an-agent-request),
-directories and following remain proposals.
+shows nodes it discovers and the agents they advertise. *Show services*
+adds the owner's configured MCP servers and trusted websites.
+*Show examples* controls the sample homes
+independently. [Agent requests](NETWORK.md#from-discovery-to-an-agent-request)
+work in a local experiment. Starting one from a map card, directories
+and following remain proposals.
 The model is `tau.peers` and the screen is in `ui/peers`. *Settings → Peers*
 opens the map, copies the owner's identity and says where the venue's
 web API listens.
@@ -56,7 +58,8 @@ the plane, and every other node orbits its owner. So:
   a star system far out, linked to you when its relation is "linked".
 - **Planets are users**, orbiting their venue. Your venue has at least two:
   its admin, the operator, and you.
-- **Moons are agents**, orbiting the user who owns them.
+- **Agents** orbit their user at Home. An advertised agent orbits the peer
+  offering it, which is all the map can establish from the signed record.
 - **Anything attached further down** orbits whatever it belongs to, the same
   way.
 
@@ -90,9 +93,9 @@ when the source says something changed:
    agents, read in-process.
 3. **Configured services.** The optional [services layer](#configured-services)
    reads the owner's MCP server records and domains trusted for web reading.
-4. **The P2P network.** The venue can report nodes by key and connection
-   state. Finding a node alone tells us neither whether it runs Covia nor
-   which users or agents it hosts.
+4. **The P2P network.** The venue reports nodes by key and connection
+   state. A peer may also publish specific agent addresses. Its other users
+   and agents stay out of the map.
 
 Relations come from the source, not the map. A follow, an introduction and a
 capability grant express different facts; a visual “trusted” relation must not
@@ -153,10 +156,17 @@ messages and a node naming an intermediary are separate claims. Neither
 guarantees delivery. Discovery gives no local actions, access
 or [directory listing](NETWORK.md#node-directories).
 
+An agent marked *Advertised* is a claim by that node. Its map key combines
+the node key and the full agent address, so another peer advertising the
+same address gets its own entry. A remote entry can never open a local
+chat. Withdrawing the offer removes the agent when the updated identity
+arrives. A lost connection alone leaves the announcement visible.
+
 The overview offers the first four peers. *Whole map* includes up to 64
 discovered nodes, connected ones first and then ordered by key. Above
 that limit the overview also gives the total. This bounds the cost of
-comparing each pair of stars when placing them.
+comparing each pair of stars when placing them. At most 64 advertised
+agents are drawn across those peers. Neither limit discards saved placements.
 
 ## Map settings
 
@@ -187,7 +197,7 @@ the operator keeps a separate arrangement.
    defaults, resizing and the stored form.
 2. **Your venue live** (in place). The sun, its admin and you, with each
    one's agents and their run state, read in-process from the embedded venue
-   (`HomePeers`, `HomePeersVenueTest`); the other venues stay samples.
+   (`HomePeers`, `HomePeersVenueTest`).
 3. **Configured services** (in place). Other connections and live status
    can follow when their sources supply them.
 4. **Live P2P peers** (in place). The map follows Covia's
@@ -195,8 +205,7 @@ the operator keeps a separate arrangement.
    Settings remains proposed.
 5. **Relations.** Show introductions, follows and granted permissions without
    conflating them; the underlying authority model needs agreement first.
-6. **Agents and traffic.** Moons from the agents a peer lets you see; packets
-   from real remote jobs and messages.
+6. **Traffic.** Show packets from real remote jobs and messages.
 7. **Actions.** The card's Message and Manage access become real. Today
    they are shown disabled; the map's menus already switch between you and
    the operator, open a chat with an agent on your venue, visit, track and

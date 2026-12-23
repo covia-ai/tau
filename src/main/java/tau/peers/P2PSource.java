@@ -2,6 +2,7 @@ package tau.peers;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -14,11 +15,14 @@ import org.slf4j.LoggerFactory;
 
 import convex.core.data.ACell;
 import convex.core.data.AString;
+import convex.core.data.AVector;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
 import covia.adapter.P2PAdapter;
+import covia.exception.InvalidInputException;
+import covia.venue.AgentAddress;
 import covia.venue.Engine;
 import tau.EmbeddedVenue;
 
@@ -32,14 +36,10 @@ public final class P2PSource implements PeerSource {
 
 	public enum State { LOADING, OFF, JOINED, UNAVAILABLE }
 
-	public record Snapshot(State state, int total, List<Node> nodes) {
+	/** Total counts peers. Advertised agents are children, with a separate display limit. */
+	public record Snapshot(State state, int total, List<Node> nodes, boolean complete) {
 		private Snapshot(State state) {
-			this(state, 0, List.of());
-		}
-
-		/** An absent key is meaningful only when the map has the entire current list. */
-		public boolean complete() {
-			return state == State.OFF || (state == State.JOINED && total == nodes.size());
+			this(state, 0, List.of(), state == State.OFF);
 		}
 	}
 
@@ -150,6 +150,7 @@ public final class P2PSource implements PeerSource {
 		if (!CVMBool.TRUE.equals(RT.getIn(result, "joined"))) return new Snapshot(State.OFF);
 		ACell self = RT.getIn(result, "self", "did");
 		List<Node> nodes = new ArrayList<>();
+		var offers = new HashMap<String, AVector<ACell>>();
 		for (ACell peer : RT.ensureVector(RT.getIn(result, "peers"))) {
 			AString did = RT.ensureString(RT.getIn(peer, "did"));
 			if (did == null || did.equals(self) || !did.toString().startsWith("did:key:")) continue;
@@ -158,14 +159,47 @@ public final class P2PSource implements PeerSource {
 				case "outbound" -> "Outgoing";
 				case "inbound" -> "Incoming";
 				case "relay" -> "Relay advertised";
-				default -> "No known route";
+				default -> "No direct connection";
 			};
+			List<Node.Fact> facts = new ArrayList<>();
+			facts.add(Node.Fact.of("Route", route));
+			if (CVMBool.TRUE.equals(RT.getIn(peer, "relay"))) facts.add(Node.Fact.of("Forwarding", "Offered"));
+			facts.add(Node.Fact.of("Node ID", did.toString()));
 			nodes.add(new Node(did.toString(), name(RT.ensureString(RT.getIn(peer, "name"))), Node.PEER,
-				Node.UNKNOWN, connected ? Node.CONNECTED : Node.NOT_CONNECTED, null,
-				List.of(Node.Fact.of("Route", route), Node.Fact.of("Node ID", did.toString()))));
+				Node.UNKNOWN, connected ? Node.CONNECTED : Node.NOT_CONNECTED, null, facts));
+			AVector<ACell> agents = RT.ensureVector(RT.getIn(peer, "agents"));
+			if (agents != null) offers.put(did.toString(), agents);
 		}
 		nodes.sort(Comparator.comparing((Node n) -> !Node.CONNECTED.equals(n.status())).thenComparing(Node::key));
-		return new Snapshot(State.JOINED, nodes.size(), nodes.stream().limit(LIMIT).toList());
+		List<Node> peers = nodes.stream().limit(LIMIT).toList();
+		List<Node> visible = new ArrayList<>(peers);
+		for (Node peer : peers) {
+			var agents = offers.get(peer.key());
+			if (agents == null) continue;
+			for (ACell ref : agents) {
+				if (visible.size() == peers.size() + LIMIT)
+					return new Snapshot(State.JOINED, nodes.size(), List.copyOf(visible), false);
+				Node agent = advertised(peer.key(), RT.ensureString(ref));
+				if (agent != null) visible.add(agent);
+			}
+		}
+		return new Snapshot(State.JOINED, nodes.size(), List.copyOf(visible), nodes.size() == peers.size());
+	}
+
+	/** A peer can advertise an address. It cannot replace another peer's entry or a local agent. */
+	private static Node advertised(String peer, AString ref) {
+		if (ref == null) return null;
+		try {
+			AgentAddress agent = AgentAddress.parse(null, ref);
+			if (!agent.address().equals(ref)) return null;
+			String label = name(agent.agentId());
+			if (label == null) return null;
+			var id = Node.Reference.local("p2p-agent", peer, "agent address", ref.toString());
+			return new Node(id, label, Node.AGENT, null, Node.ADVERTISED, peer,
+				List.of(Node.Fact.of("Node ID", peer), Node.Fact.of("Agent address", ref.toString())));
+		} catch (InvalidInputException | IllegalArgumentException invalid) {
+			return null;
+		}
 	}
 
 	/** A remote display name can reach map labels and Swing tooltips. */

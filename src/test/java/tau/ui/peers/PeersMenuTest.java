@@ -54,6 +54,20 @@ class PeersMenuTest {
 	}
 
 	@Test
+	void aPeerOfferingALocalAddressCannotOpenTheLocalChat() {
+		Node peer = new Node("did:key:other", "Home", Node.PEER, Node.UNKNOWN, Node.CONNECTED, null, null);
+		Node offered = new Node(Node.Reference.local("p2p-agent", peer.key(), "agent address", YOU + PATH),
+			"Scout", Node.AGENT, null, Node.ADVERTISED, peer.key(), null);
+		List<Node> nodes = new ArrayList<>(local.nodes());
+		nodes.add(peer);
+		nodes.add(offered);
+		map.setData(new PeerGraph(nodes), MapSettings.DEFAULT, true);
+		assertNull(menu.localAgent(offered));
+		assertTrue(links(offered.key()).isEmpty());
+		assertEquals(1, links(YOU + PATH).size());
+	}
+
+	@Test
 	void theCardFollowsTheSelectedKeyUntilItDisappears() {
 		List<String> selections = new ArrayList<>();
 		SolarMap live = new SolarMap(selections::add, () -> {}, settings -> {});
