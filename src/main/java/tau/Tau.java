@@ -3135,9 +3135,9 @@ public final class Tau {
 	 * moment: in the pane's {@code g/} listing, to other venues, and whether or
 	 * not anything is ever said to it. (Binding a chat alone creates nothing;
 	 * {@link ChatSession#ensureAgent} otherwise runs on the first send.) An
-	 * agent of that id already on the venue is opened as it is, its record
-	 * untouched. {@code skill}, from the template, is pinned from the start
-	 * (null: none).
+	 * agent already shown by that name is opened as it is, its record
+	 * untouched; a new one's id comes from the name ({@link AgentRef#newId}).
+	 * {@code skill}, from the template, is pinned from the start (null: none).
 	 */
 	public void createAgent(String rawName, String modelOp, String systemPrompt, String skill) {
 		createAgent(rawName, modelOp, systemPrompt, skill,
@@ -3163,17 +3163,18 @@ public final class Tau {
 	public void createAgent(String rawName, String modelOp, String systemPrompt, String skill, ACell caps,
 			boolean privateAgent, ACell scoped) {
 		String name = (rawName != null) ? rawName.trim() : "";
-		String aid = slug(name);
 		EmbeddedVenue v = venue;
 		Identity id = identity;
-		if (aid.isEmpty() || v == null || id == null || aid.equals(this.agentId)) return;
+		if (name.isEmpty() || v == null || id == null) return;
 		String did = actingDID(id, v);
-		if (v.agentRecord(did, aid) != null) {
-			switchAgent(aid);
+		AgentRef there = AgentRef.named(listAgents(v, did, this.agentId), name);
+		if (there != null) {
+			if (!there.id().equals(this.agentId)) switchAgent(there.id());
 			SwingUtilities.invokeLater(() -> window.showSystemMessage(
-				"An agent called " + displayNameFor(aid) + " already exists, so here it is."));
+				"An agent called " + name + " already exists, so here it is."));
 			return;
 		}
+		String aid = AgentRef.newId(name, taken -> v.agentRecord(did, taken) != null);
 		AppConfig.Chat base = effectiveChat();
 		String chosenModel = (modelOp == null || modelOp.isBlank()) ? base.llmOperation() : modelOp;
 		String chosenPrompt = (systemPrompt == null || systemPrompt.isBlank())
@@ -3804,12 +3805,6 @@ public final class Tau {
 	/** The owner's standard assistant, shown by the app's name until it is given one; null while acting as the operator. */
 	private String standardAssistantId() {
 		return actingAsOperator ? null : config.chat().agentId();
-	}
-
-	/** An agent id from a typed name: case kept, anything a path or DID cannot carry becomes {@code -}. */
-	private static String slug(String name) {
-		if (name == null) return "";
-		return name.trim().replaceAll("[^A-Za-z0-9._-]+", "-").replaceAll("(^-|-$)", "");
 	}
 
 	/**
