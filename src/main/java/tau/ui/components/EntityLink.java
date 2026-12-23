@@ -9,6 +9,7 @@ import javax.swing.AbstractAction;
 import javax.swing.JButton;
 import javax.swing.JMenuItem;
 
+import covia.venue.AgentAddress;
 import tau.ui.orbit.Orbit;
 import tau.ui.shell.Destination;
 
@@ -46,6 +47,13 @@ public final class EntityLink extends AbstractAction {
 
 	public static EntityLink room(String name, Consumer<String> open) {
 		return new EntityLink(name, "Open room " + name, Destination.ROOMS.icon, null, () -> open.accept(name));
+	}
+
+	/** The identity stays fully qualified until the host chooses whose chat to open. */
+	public static EntityLink agent(AgentAddress target, String as, Consumer<AgentAddress> open) {
+		String did = target.did().toString();
+		return new EntityLink(did, as == null ? "Open chat" : "Open chat as " + as, "messages-square", did,
+			() -> open.accept(target));
 	}
 
 	/** A session id alone cannot identify a conversation across agents. */

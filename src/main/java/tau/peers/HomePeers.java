@@ -57,7 +57,7 @@ public final class HomePeers {
 			String relation = a.id().equals(main) ? Node.MAIN : null;
 			// On your own venue, so always reachable: connected. What it is doing is a fact, not a status.
 			n.add(new Node(ownerDID + "/g/" + a.id(), a.name(), Node.AGENT, relation, Node.CONNECTED, planet,
-				List.of(Fact.of("State", state(a.state())), Fact.of("Id", a.id()))));
+				List.of(Fact.of("State", state(a.state())), Fact.of("Short ID", a.id()))));
 		}
 	}
 

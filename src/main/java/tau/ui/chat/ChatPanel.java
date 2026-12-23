@@ -683,9 +683,10 @@ public final class ChatPanel extends JPanel {
 		SessionHistory.Activity live = (liveTurn != null) ? liveTurn.activity() : null;
 		java.util.Set<String> asking = new java.util.LinkedHashSet<>();
 		java.util.Set<String> askingKeys = new java.util.LinkedHashSet<>();
-		for (tau.ui.orbit.Orbit.Node n : tau.ui.orbit.Orbit.asking(live, orbitOwner.get(), orbitSelf.get())) {
+		String owner = orbitOwner.get();
+		for (tau.ui.orbit.Orbit.Node n : tau.ui.orbit.Orbit.asking(live, owner, orbitSelf.get())) {
 			askingKeys.add(n.colourKey());
-			if ("your agent".equals(n.kind())) asking.add(n.id());
+			if (n.agentOf(owner)) asking.add(n.id());
 		}
 		java.util.Map<String, String> refusals = tau.ui.orbit.Orbit.refusals(displayed, live, orbitOwner.get(), orbitSelf.get());
 		orbit.setActivity(askingKeys, refusals);

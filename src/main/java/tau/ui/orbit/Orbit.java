@@ -7,8 +7,11 @@ import java.util.Map;
 
 import convex.core.data.ACell;
 import convex.core.data.AString;
+import convex.core.data.Strings;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
+import covia.exception.InvalidInputException;
+import covia.venue.AgentAddress;
 import tau.Inbox;
 import tau.SessionHistory;
 import tau.chat.LiveTurn;
@@ -31,8 +34,16 @@ public final class Orbit {
 	 * @param kind      what it is, in words ("your agent", "outside agent")
 	 * @param token     the access token it came through, or null
 	 * @param colourKey the key its identity colour comes from, as on the Peers map
+	 * @param agent     the venue address for an agent, absent for callers and tokens
 	 */
-	public record Node(String id, String name, String kind, String token, String colourKey) {
+	public record Node(String id, String name, String kind, String token, String colourKey, AgentAddress agent) {
+		public Node(String id, String name, String kind, String token, String colourKey) {
+			this(id, name, kind, token, colourKey, null);
+		}
+
+		public boolean agentOf(String owner) {
+			return agent != null && agent.owner().toString().equals(owner);
+		}
 
 		/** A line to it is dashed when it came through a token. */
 		public boolean dashed() {
@@ -49,12 +60,11 @@ public final class Orbit {
 	private Orbit() {
 	}
 
-	/** Each of your agents' display names by colour key ({@code <owner>/g/<id>}), as the sidebar names them. */
-	private static volatile Map<String, String> names = Map.of();
-	/** Your main agent's (Tau's) colour key, or null. */
-	private static volatile String mainKey;
-	/** Your agents' colour keys in the sidebar's order. */
-	private static volatile List<String> order = List.of();
+	/** Publish the owner, names and drawing order together when the acting principal changes. */
+	private record Roster(String owner, Map<String, String> names, String mainKey, List<String> order) {
+	}
+
+	private static volatile Roster roster = new Roster(null, Map.of(), null, List.of());
 
 	/**
 	 * Your agents as the sidebar lists them, so every drawing names an agent
@@ -76,39 +86,39 @@ public final class Orbit {
 			}
 		}
 		String main = (ownerDID == null || mainId == null) ? null : ownerDID + "/g/" + mainId;
-		boolean changed = !m.equals(names) || !java.util.Objects.equals(main, mainKey) || !keys.equals(order);
-		names = Map.copyOf(m);
-		mainKey = main;
-		order = List.copyOf(keys);
+		Roster next = new Roster(ownerDID, Map.copyOf(m), main, List.copyOf(keys));
+		boolean changed = !next.equals(roster);
+		roster = next;
 		return changed;
 	}
 
 	/** The display name for the agent with colour key {@code key}, or {@code fallback} when it has none. */
 	public static String nameOf(String key, String fallback) {
-		String n = (key == null) ? null : names.get(key);
+		String n = (key == null) ? null : roster.names().get(key);
 		return (n != null) ? n : fallback;
 	}
 
 	/** Your agent {@code id}'s display name, as the sidebar names it, or {@code id} itself when it has none. */
 	public static String agentName(String id) {
-		if (id == null) return null;
-		for (Map.Entry<String, String> e : names.entrySet()) if (e.getKey().endsWith("/g/" + id)) return e.getValue();
-		return id;
+		Roster current = roster;
+		if (id == null || current.owner() == null) return id;
+		return current.names().getOrDefault(current.owner() + "/g/" + id, id);
 	}
 
 	/** Your agents' colour keys in the order the sidebar lists them. */
 	public static List<String> agentKeys() {
-		return order;
+		return roster.order();
 	}
 
 	/** Your main agent's (Tau's) colour key, or null. */
 	public static String mainKey() {
-		return mainKey;
+		return roster.mainKey();
 	}
 
 	/** Whether {@code n} is your main agent (Tau), drawn as the core and never as a planet. */
 	public static boolean isMain(Node n) {
-		return n != null && mainKey != null && mainKey.equals(n.colourKey());
+		String main = roster.mainKey();
+		return n != null && main != null && main.equals(n.colourKey());
 	}
 
 	/**
@@ -233,23 +243,24 @@ public final class Orbit {
 	/**
 	 * An agent reference as an agent request takes one: a bare id for the
 	 * caller's own agent, {@code g/<id>}, {@code /g/<id>}, or
-	 * {@code <ownerDID>/g/<id>}.
+	 * {@code <ownerDID>/g/<id>} or an agent DID.
 	 */
 	static Node agent(String ref, String ownerDID, String selfId) {
-		String owner = ownerDID;
-		String id = ref;
-		int g = ref.lastIndexOf("/g/");
-		if (g >= 0) {
-			if (g > 0) owner = ref.substring(0, g);
-			id = ref.substring(g + 3);
-		} else if (ref.startsWith("g/")) {
-			id = ref.substring(2);
+		AgentAddress target;
+		try {
+			target = AgentAddress.parse(ownerDID == null ? null : Strings.create(ownerDID), Strings.create(ref));
+		} catch (InvalidInputException | IllegalArgumentException e) {
+			return null;
 		}
-		if (id.isBlank()) return null;
-		boolean yours = owner == null || owner.equals(ownerDID);
-		if (yours && id.equals(selfId)) return null;
-		String key = owner + "/g/" + id;
-		return new Node(id, nameOf(key, id), yours ? "your agent" : "another Home's agent", null, key);
+		boolean yours = target.owner().toString().equals(ownerDID);
+		if (yours && target.agentId().toString().equals(selfId)) return null;
+		return agentNode(target, yours ? "your agent" : "another Home's agent", null);
+	}
+
+	private static Node agentNode(AgentAddress target, String kind, String label) {
+		String id = target.agentId().toString();
+		String key = target.address().toString();
+		return new Node(id, nameOf(key, label == null || label.isBlank() ? id : label), kind, null, key, target);
 	}
 
 	/**
@@ -267,11 +278,13 @@ public final class Orbit {
 		for (Rooms.Post p : posts) {
 			Who who = Who.of(p, you, venue);
 			if (who.kind() == Who.Kind.YOU) continue;
-			if (who.kind() == Who.Kind.AGENT && who.name().equals(selfId)) continue;
-			String key = (who.kind() == Who.Kind.AGENT) ? you + "/g/" + who.name() : who.key();
+			if (who.kind() == Who.Kind.AGENT) {
+				Node n = agent(who.name(), you, selfId);
+				if (n != null) nodes.putIfAbsent(n.colourKey(), n);
+				continue;
+			}
 			String token = (who.kind() == Who.Kind.OUTSIDE) ? p.via() : null;
-			String name = (who.kind() == Who.Kind.AGENT) ? nameOf(key, who.name()) : who.name();
-			nodes.putIfAbsent(key, new Node(who.name(), name, who.kind().words, token, key));
+			nodes.putIfAbsent(who.key(), new Node(who.name(), who.name(), who.kind().words, token, who.key()));
 		}
 		return List.copyOf(nodes.values());
 	}
@@ -296,14 +309,8 @@ public final class Orbit {
 	 */
 	public static Node asker(Inbox.Request r, String ownerDID) {
 		if (r == null) return null;
-		if (r.agent() != null && !r.agent().isBlank()) {
-			// The caller is the asking agent's own identity, <owner>:g:<id>, or the owner when Covia omits it.
-			String from = r.from();
-			boolean yours = ownerDID != null && (from == null || from.equals(ownerDID) || from.startsWith(ownerDID + ":g:"));
-			String owner = yours ? ownerDID : (from != null && from.contains(":g:")) ? from.substring(0, from.indexOf(":g:")) : from;
-			String key = owner + "/g/" + r.agent();
-			return new Node(r.agent(), nameOf(key, r.agent()), yours ? "your agent" : "agent", null, key);
-		}
+		AgentAddress agent = r.askingAgent();
+		if (agent != null) return agentNode(agent, agent.owner().toString().equals(ownerDID) ? "your agent" : "agent", r.agent());
 		if (r.from() != null && !r.from().isBlank()) return new Node(r.from(), r.from(), "caller", null, r.from());
 		return null;
 	}

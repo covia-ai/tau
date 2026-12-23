@@ -7,10 +7,14 @@ import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 
+import convex.core.data.Strings;
+import covia.exception.InvalidInputException;
+import covia.venue.AgentAddress;
 import tau.peers.HomePeers;
 import tau.peers.MapLayout;
 import tau.peers.Node;
 import tau.peers.PeerGraph;
+import tau.ui.components.EntityLink;
 import tau.ui.components.Lucide;
 import tau.ui.components.Theme;
 
@@ -24,12 +28,13 @@ import tau.ui.components.Theme;
 final class PeersMenu {
 
 	private final SolarMap map;
-	private final PeerGraph graph;
+	/** The embedded venue's snapshot alone. Other sources can supply bodies, never local actions. */
+	private final PeerGraph local;
 	private final PeersScreen.Actions actions;
 
-	PeersMenu(SolarMap map, PeerGraph graph, PeersScreen.Actions actions) {
+	PeersMenu(SolarMap map, PeerGraph local, PeersScreen.Actions actions) {
 		this.map = map;
-		this.graph = graph;
+		this.local = local;
 		this.actions = actions;
 	}
 
@@ -38,7 +43,7 @@ final class PeersMenu {
 		Node home = graph.home();
 		if (home == null) return null;
 		String relation = operator ? Node.OPERATOR : Node.SELF;
-		for (Node n : graph.partsOf(home.did())) if (relation.equals(n.relation())) return n.did();
+		for (Node n : graph.partsOf(home.did())) if (n.is(Node.PERSON) && relation.equals(n.relation())) return n.did();
 		return null;
 	}
 
@@ -56,8 +61,8 @@ final class PeersMenu {
 			return m;
 		}
 		Node n = b.node;
-		Node owner = graph.owner(n);
-		Boolean operator = principal(n), ownerOperator = (owner == null) ? null : principal(owner);
+		Boolean operator = principal(n);
+		AgentAddress agent = localAgent(n);
 		boolean any = false;
 		if (operator != null) {
 			// One of your own users: chat as it, or become it.
@@ -66,10 +71,8 @@ final class PeersMenu {
 				m.add(item("Switch to " + n.label(), "repeat", () -> actions.actAs(operator)));
 			}
 			any = true;
-		} else if (ownerOperator != null && n.is(Node.AGENT)) {
-			// One of their agents: chat with it, as whoever owns it.
-			String as = (ownerOperator != actions.actingAsOperator()) ? " as " + owner.label() : "";
-			m.add(item("Chat with " + n.label() + as, "messages-square", () -> actions.chat(ownerOperator, agentId(n))));
+		} else if (agent != null) {
+			m.add(chatLink(agent).menuItem());
 			any = true;
 		} else if (n.is(Node.PERSON)) {
 			JMenuItem message = item("Message", "messages-square", () -> {
@@ -86,8 +89,10 @@ final class PeersMenu {
 		if (any) m.addSeparator();
 		track(m, n);
 		putBack(m, n);
-		if (ownerOperator != null && n.is(Node.AGENT)) copy(m, "Copy agent id", agentId(n));
-		else copy(m, "Copy DID", operator == Boolean.TRUE ? owner.did() : n.did());
+		if (agent != null) {
+			copy(m, "Copy id", agent.agentId().toString());
+			copy(m, "Copy Agent ID (DID)", agent.did().toString());
+		} else copy(m, "Copy DID", operator == Boolean.TRUE ? local.home().did() : n.did());
 		return m;
 	}
 
@@ -113,17 +118,34 @@ final class PeersMenu {
 	 * operator, false for the named user; null for anyone else.
 	 */
 	private Boolean principal(Node n) {
-		Node home = graph.home();
+		if (n == null || !n.is(Node.PERSON) || !n.equals(local.get(n.did()))) return null;
+		Node home = local.home();
 		if (home == null || !home.did().equals(n.belongsTo())) return null;
-		if (Node.OPERATOR.equals(n.relation())) return true;
+		if (Node.OPERATOR.equals(n.relation()) && n.did().equals(home.did() + HomePeers.OPERATOR_FRAGMENT)) return true;
 		if (Node.SELF.equals(n.relation())) return false;
 		return null;
 	}
 
-	/** An agent's id from its key, {@code <ownerDID>/g/<id>} ({@link HomePeers}). */
-	private static String agentId(Node agent) {
-		int at = agent.did().lastIndexOf("/g/");
-		return (at < 0) ? agent.did() : agent.did().substring(at + 3);
+	/** An agent must be listed locally and its address must name the principal it orbits. */
+	AgentAddress localAgent(Node n) {
+		if (!n.is(Node.AGENT) || !n.equals(local.get(n.did()))) return null;
+		Node owner = local.owner(n);
+		Boolean operator = principal(owner);
+		if (operator == null) return null;
+		String did = operator ? local.home().did() : owner.did();
+		try {
+			AgentAddress agent = AgentAddress.parse(null, Strings.create(n.did()));
+			return did.equals(agent.owner().toString()) ? agent : null;
+		} catch (InvalidInputException | IllegalArgumentException e) {
+			return null;
+		}
+	}
+
+	EntityLink chatLink(AgentAddress agent) {
+		boolean operator = local.home().did().equals(agent.owner().toString());
+		Node owner = local.get(actingPlanet(local, operator));
+		String as = operator == actions.actingAsOperator() ? null : owner.label();
+		return EntityLink.agent(agent, as, target -> actions.chat(operator, target.agentId().toString()));
 	}
 
 	private void track(JPopupMenu m, Node n) {

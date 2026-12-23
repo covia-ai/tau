@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -67,6 +68,34 @@ class AgentsScreenTest {
 		item(menu, "Open").doClick(0);
 		item(screen.menuFor(scribe, tau.id()), "Copy id").doClick(0);
 		assertEquals(List.of("open Tau", "copy scribe"), calls);
+	}
+
+	@Test
+	void switchingOwnersDropsTheOldRosterAndActivityBeforeTheNextRead() {
+		screen.setOwner("did:web:home.example:u:sam");
+		screen.setRows(List.of(scribe, relay), tau.id());
+		screen.setActivity(new AgentsScreen.Activity(null, java.util.Set.of(scribe.id()), null, null));
+		screen.setOwner("did:web:home.example");
+		assertTrue(screen.visibleRows().isEmpty());
+		assertTrue(screen.ring().model().planets().isEmpty());
+		screen.setRows(List.of(scribe), tau.id());
+		assertEquals(scribe.state(), screen.stateAt(0));
+	}
+
+	@Test
+	void aTokenWithTheSameIdAsAnAgentNeverOpensItsChat() {
+		Row token = new Row(scribe.id(), scribe.name(), Kind.OUTSIDE_MCP, null, null, null, null);
+		screen.setRows(List.of(scribe, token), tau.id());
+		var table = RingMapTest.JTableAccess.table(screen);
+		table.setSize(640, 300);
+		table.setRowSelectionInterval(1, 1);
+		table.getActionMap().get("open").actionPerformed(null);
+		table.setRowSelectionInterval(0, 0);
+		for (int y : List.of(table.getRowHeight() + 1, 1, 250)) {
+			table.dispatchEvent(new MouseEvent(table, MouseEvent.MOUSE_CLICKED, 0, 0, 5, y, 2, false, MouseEvent.BUTTON1));
+		}
+		table.dispatchEvent(new MouseEvent(table, MouseEvent.MOUSE_CLICKED, 0, 0, 5, 1, 2, false, MouseEvent.BUTTON3));
+		assertEquals(List.of("manage scribe", "manage scribe", "open scribe"), calls);
 	}
 
 	@Test

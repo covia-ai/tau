@@ -61,6 +61,11 @@ only newly arrived requests trigger notifications. Lock clears the tray mark.
 An agent of the owner's with an open request reads *Waiting on you* in the
 sidebar, on the Agents map, and in the Agents table's State column, which
 goes back to its run state once the request is answered.
+Tau matches the asking agent by owner and id. The caller's agent DID
+identifies both when present. When Covia omits the caller, the agent
+belongs to the account whose Inbox holds the request. A venue agent's
+question can appear in your Inbox without marking your own agent of
+the same name as waiting.
 
 The screen's header says when the next open request expires ("Next
 expires in 28 min"); with no requests it reads *Nothing is waiting for

@@ -66,6 +66,8 @@ the design; the docs say how things are, this file says what changed. Add to
 
 ### Calmer screens
 
+- The Peers card and menu open the same local agent and show when you will switch accounts. Agents with matching names on different systems keep their own identities and waiting states ([PEERS.md](docs/PEERS.md), [IDENTITY.md](docs/IDENTITY.md), [INBOX.md](docs/INBOX.md)).
+- Double-click and Enter on an outside MCP agent open its access settings, even when a local agent shares its name ([NAVIGATION.md](docs/NAVIGATION.md)).
 - Schedule and Jobs share links to chats and job details, and *Copy operation* gives the full asset reference. A room wait links back to its room ([JOBS.md](docs/JOBS.md#the-detail), [DESIGN.md](docs/DESIGN.md#showing-the-same-item-on-different-screens)).
 - The agent picker shares the roster menu, and skill links follow the full library path ([NAVIGATION.md](docs/NAVIGATION.md), [SKILLS.md](docs/SKILLS.md)).
 - Switching users clears Schedule and ignores late results from the previous user ([CONFIGURATION.md](docs/CONFIGURATION.md#schedule)).

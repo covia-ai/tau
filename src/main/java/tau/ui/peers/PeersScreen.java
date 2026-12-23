@@ -26,6 +26,8 @@ import javax.swing.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import covia.venue.AgentAddress;
+import tau.AgentInfo;
 import tau.peers.ExamplesSource;
 import tau.peers.MapLayout;
 import tau.peers.MapSettings;
@@ -36,6 +38,7 @@ import tau.peers.PeerSource;
 import tau.ui.components.Borders;
 import tau.ui.components.Buttons;
 import tau.ui.components.Chip;
+import tau.ui.components.IdentityMark;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
 import tau.ui.components.ScreenBar;
@@ -60,6 +63,7 @@ public final class PeersScreen extends JPanel {
 	private static final int SAVE_AFTER_MS = 700;
 
 	private final PeerSource source;
+	private final Supplier<PeerGraph> local;
 	private final Supplier<MapSettingsStore> stores;
 	private final SolarMap map;
 	private final JPanel side = new JPanel(new BorderLayout());
@@ -115,17 +119,19 @@ public final class PeersScreen extends JPanel {
 	}
 
 	public PeersScreen(PeerSource source, Supplier<MapSettingsStore> stores) {
-		this(source, stores, Actions.NONE);
+		this(source, () -> PeerGraph.EMPTY, stores, Actions.NONE);
 	}
 
 	/**
 	 * @param source  where the peer data comes from
+	 * @param local   only the embedded venue's part of that data, for local actions
 	 * @param stores  the acting person's settings store, asked again each time the tab opens
 	 * @param actions what the map's menu can do in the rest of the app
 	 */
-	public PeersScreen(PeerSource source, Supplier<MapSettingsStore> stores, Actions actions) {
+	public PeersScreen(PeerSource source, Supplier<PeerGraph> local, Supplier<MapSettingsStore> stores, Actions actions) {
 		super(new BorderLayout());
 		this.source = source;
+		this.local = local;
 		this.stores = stores;
 		map = new SolarMap(this::show, this::syncView, this::settingsChanged);
 		// Switching who you act as from the menu moves the yellow at once.
@@ -147,7 +153,7 @@ public final class PeersScreen extends JPanel {
 				syncActing();
 			}
 		};
-		map.setOnMenu((did, at) -> new PeersMenu(map, source.graph(), this.actions).build(did).show(map, at.x, at.y));
+		map.setOnMenu((did, at) -> menu().build(did).show(map, at.x, at.y));
 		saveLater = new Timer(SAVE_AFTER_MS, e -> save());
 		saveLater.setRepeats(false);
 
@@ -233,9 +239,13 @@ public final class PeersScreen extends JPanel {
 		show(null);
 	}
 
+	private PeersMenu menu() {
+		return new PeersMenu(map, local.get(), actions);
+	}
+
 	/** Tells the map who you are acting as now, so it is drawn in yellow. */
 	private void syncActing() {
-		map.setActing(PeersMenu.actingPlanet(source.graph(), actions.actingAsOperator()));
+		map.setActing(PeersMenu.actingPlanet(local.get(), actions.actingAsOperator()));
 		syncView();
 	}
 
@@ -341,11 +351,16 @@ public final class PeersScreen extends JPanel {
 			+ SolarMap.plural((int) venues, "other home")), "gapbottom 10");
 
 		// The gods: the team of agents that belong to this computer's own account.
-		if (home != null) {
-			List<Node> gods = map.childrenOf(home.did() + tau.peers.HomePeers.OPERATOR_FRAGMENT);
+		PeerGraph embedded = local.get();
+		if (home != null && home.equals(embedded.home())) {
+			List<Node> gods = embedded.partsOf(home.did() + tau.peers.HomePeers.OPERATOR_FRAGMENT);
 			if (!gods.isEmpty()) {
 				c.add(godsHeading());
-				for (Node g : gods) c.add(bodyRow(g, iconFor(g), godRole(g.label())));
+				PeersMenu menu = menu();
+				for (Node g : gods) {
+					AgentAddress agent = menu.localAgent(g);
+					if (agent != null) c.add(bodyRow(g, iconFor(g), AgentInfo.godRole(agent.agentId().toString())));
+				}
 				c.add(Labels.small(" "), "gapbottom 4");
 			}
 		}
@@ -377,18 +392,6 @@ public final class PeersScreen extends JPanel {
 			.small().muted(), "gaptop 16, wmin 0");
 	}
 
-	/** What each god does, in a few words; other names say nothing. */
-	static String godRole(String name) {
-		return switch (name) {
-			case "Odin" -> "the administrator";
-			case "Thor" -> "the guardian";
-			case "Njord" -> "the treasurer";
-			case "Eir" -> "the healer";
-			case "Hermod" -> "the messenger";
-			default -> null;
-		};
-	}
-
 	/**
 	 * Any body's card, built the same way whatever it is: what it is and
 	 * whose, its status and facts, what orbits it, and what can be done.
@@ -398,6 +401,16 @@ public final class PeersScreen extends JPanel {
 		Node owner = (b.parent == null) ? null : b.parent.node;
 		boolean ours = isOurs(b);
 		title(c, n, role(n, owner));
+		PeersMenu menu = menu();
+		AgentAddress agent = menu.localAgent(n);
+		if (n.is(Node.AGENT)) {
+			Node venue = b.star().node;
+			if (venue.is(Node.VENUE)) c.add(fact("Venue", new SelectableText(SolarMap.labelOf(venue))));
+			String did = agent == null ? n.did() : agent.did().toString();
+			JLabel mark = new JLabel(IdentityMark.fingerprint(did), IdentityMark.icon(did, 20), SwingConstants.LEADING);
+			mark.setToolTipText(did);
+			c.add(fact("Agent ID", mark));
+		}
 		c.add(fact("Status", new JLabel(SolarMap.statusLabel(n), lamp(SolarMap.lamp(n.status())), SwingConstants.LEADING)));
 		if (n.name() != null) {
 			facts(c, n);
@@ -416,6 +429,7 @@ public final class PeersScreen extends JPanel {
 			}
 		}
 		List<JButton> buttons = new ArrayList<>();
+		if (agent != null) buttons.add(menu.chatLink(agent).button());
 		if (!kids.isEmpty() && !(b.isRoot() && ours)) {
 			JButton visit = Buttons.secondary("Visit");
 			visit.setToolTipText("Fly over to " + n.label() + " to see what orbits it (or double-click it)");
@@ -553,7 +567,7 @@ public final class PeersScreen extends JPanel {
 			}
 
 			private void menu(java.awt.event.MouseEvent e) {
-				new PeersMenu(map, source.graph(), actions).build(n.did()).show(e.getComponent(), e.getX(), e.getY());
+				PeersScreen.this.menu().build(n.did()).show(e.getComponent(), e.getX(), e.getY());
 			}
 		};
 		row.addMouseListener(mouse);

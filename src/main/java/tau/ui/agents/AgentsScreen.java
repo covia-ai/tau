@@ -23,6 +23,7 @@ import javax.swing.JTable;
 import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 
@@ -247,7 +248,9 @@ public final class AgentsScreen extends JPanel {
 		table.addMouseListener(new MouseAdapter() {
 			@Override
 			public void mouseClicked(MouseEvent e) {
-				if (e.getClickCount() == 2 && selected() != null) host.open(selected());
+				if (e.getClickCount() != 2 || !SwingUtilities.isLeftMouseButton(e)) return;
+				int view = table.rowAtPoint(e.getPoint());
+				if (view >= 0) activate(model.rows.get(table.convertRowIndexToModel(view)));
 			}
 
 			@Override
@@ -263,7 +266,8 @@ public final class AgentsScreen extends JPanel {
 			private void popup(MouseEvent e) {
 				if (!e.isPopupTrigger()) return;
 				int r = table.rowAtPoint(e.getPoint());
-				if (r >= 0) table.setRowSelectionInterval(r, r);
+				if (r < 0) return;
+				table.setRowSelectionInterval(r, r);
 				Row row = selected();
 				if (row != null) menuFor(row).show(table, e.getX(), e.getY());
 			}
@@ -273,7 +277,8 @@ public final class AgentsScreen extends JPanel {
 		table.getActionMap().put("open", new AbstractAction() {
 			@Override
 			public void actionPerformed(java.awt.event.ActionEvent e) {
-				if (selected() != null) host.open(selected());
+				Row row = selected();
+				if (row != null) activate(row);
 			}
 		});
 
@@ -405,7 +410,12 @@ public final class AgentsScreen extends JPanel {
 
 	/** The acting principal, whose agents the ring map's inner ring holds. */
 	public void setOwner(String owner) {
+		if (java.util.Objects.equals(this.owner, owner)) return;
 		this.owner = owner;
+		activity = Activity.NONE;
+		roomsByToken = java.util.Map.of();
+		clearJobs();
+		setRows(List.of(), null);
 	}
 
 	/** The orbit map, for tests. */
@@ -437,7 +447,7 @@ public final class AgentsScreen extends JPanel {
 	 * say, else its run state.
 	 */
 	static String stateWords(Row row, Activity a) {
-		boolean waiting = row.kind() == Kind.YOURS && agentState(row.id(), a) == tau.ui.orbit.OrbitPainter.State.WAITING;
+		boolean waiting = row.kind() != Kind.OUTSIDE_MCP && agentState(row.id(), a) == tau.ui.orbit.OrbitPainter.State.WAITING;
 		return waiting ? WAITING_ON_YOU : row.state();
 	}
 
@@ -732,6 +742,14 @@ public final class AgentsScreen extends JPanel {
 		return menu;
 	}
 
+	/** The default action is the same by keyboard, double-click and menu. A token is never a local chat id. */
+	private void activate(Row row) {
+		switch (row.kind()) {
+			case YOURS, VENUE -> host.open(row);
+			case OUTSIDE_MCP -> host.manageAccess(row);
+		}
+	}
+
 	/** The roster's menu for {@code row}. */
 	public JPopupMenu menuFor(Row row) {
 		return menuFor(row, defaultId);
@@ -742,14 +760,14 @@ public final class AgentsScreen extends JPanel {
 		JPopupMenu menu = new JPopupMenu();
 		if (row.kind() == Kind.OUTSIDE_MCP) {
 			JMenuItem manage = new JMenuItem("Manage its access");
-			manage.addActionListener(e -> host.manageAccess(row));
+			manage.addActionListener(e -> activate(row));
 			menu.add(manage);
-			for (String room : roomsByToken.getOrDefault(row.name(), java.util.List.of())) {
+			for (String room : roomsByToken.getOrDefault(row.id(), java.util.List.of())) {
 				menu.add(EntityLink.room(room, host::openRoom).menuItem());
 			}
 		} else {
 			JMenuItem open = new JMenuItem("Open");
-			open.addActionListener(e -> host.open(row));
+			open.addActionListener(e -> activate(row));
 			menu.add(open);
 			JMenuItem info = new JMenuItem("Agent info");
 			info.addActionListener(e -> host.info(row));

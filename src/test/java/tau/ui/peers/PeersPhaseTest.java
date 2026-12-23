@@ -64,11 +64,11 @@ class PeersPhaseTest {
 
 	@Test
 	void eachGodHasItsRole() {
-		assertEquals("the administrator", PeersScreen.godRole("Odin"));
-		assertEquals("the guardian", PeersScreen.godRole("Thor"));
-		assertEquals("the treasurer", PeersScreen.godRole("Njord"));
-		assertEquals("the healer", PeersScreen.godRole("Eir"));
-		assertNull(PeersScreen.godRole("Robin"));
+		assertEquals("the administrator", tau.AgentInfo.godRole("Odin"));
+		assertEquals("the guardian", tau.AgentInfo.godRole("Thor"));
+		assertEquals("the treasurer", tau.AgentInfo.godRole("Njord"));
+		assertEquals("the healer", tau.AgentInfo.godRole("Eir"));
+		assertNull(tau.AgentInfo.godRole("Robin"));
 	}
 
 	@Test

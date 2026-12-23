@@ -65,6 +65,16 @@ The operator acts as the venue itself, so the network knows both by the
 venue's DID. On the map the operator is keyed by a DID URL under it,
 `<venueDID>#operator`, a local key only, and its card gives the real DID.
 
+Local actions come from the embedded venue's own snapshot. The combined
+map can include other systems. A name, an *operator* label or a position
+under a local planet gives no right to open a local chat. For a local
+agent, its address must also name the owner it orbits. An agent's card
+names its owner and venue when known and shows its [identity](IDENTITY.md)
+mark. For a local agent the mark matches the roster. Its *Open chat*
+action and the menu both say who you will act as when that changes.
+The menu can copy the short id or the full agent DID. Sample agents
+remain available to inspect without opening a chat.
+
 ## Where peer data comes from
 
 The map reads one source, which can be swapped or combined, and refreshes

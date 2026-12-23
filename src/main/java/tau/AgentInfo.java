@@ -29,6 +29,18 @@ import covia.grid.Venue;
  */
 public final class AgentInfo {
 
+	/** A built-in agent's role, by id within the venue operator's account. */
+	public static String godRole(String id) {
+		return switch (id) {
+			case "Odin" -> "the administrator";
+			case "Thor" -> "the guardian";
+			case "Njord" -> "the treasurer";
+			case "Eir" -> "the healer";
+			case "Hermod" -> "the messenger";
+			default -> null;
+		};
+	}
+
 	private static final Logger log = LoggerFactory.getLogger(AgentInfo.class);
 	private static final long TIMEOUT_SECONDS = 30;
 

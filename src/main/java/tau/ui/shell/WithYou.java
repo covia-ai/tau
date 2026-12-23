@@ -1,7 +1,6 @@
 package tau.ui.shell;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -72,10 +71,7 @@ public final class WithYou {
 	public static Rows of(String ownerDID, String mainId, List<AgentRef> agents, Map<String, String> statuses,
 			List<Inbox.Request> requests) {
 		if (ownerDID == null || agents == null || agents.isEmpty()) return Rows.NONE;
-		Set<String> waiting = new HashSet<>();
-		if (requests != null) {
-			for (Inbox.Request r : requests) if (r.open() && r.agent() != null) waiting.add(r.agent());
-		}
+		Set<String> waiting = Inbox.waitingAgents(ownerDID, requests);
 		Map<String, String> runs = (statuses == null) ? Map.of() : statuses;
 		Row main = null;
 		List<Row> atWork = new ArrayList<>();

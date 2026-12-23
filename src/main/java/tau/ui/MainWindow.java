@@ -1094,10 +1094,11 @@ public final class MainWindow extends JFrame {
 
 		// Your venue, live from the embedded venue, among sample venues: nothing on the wire.
 		// How the map is drawn is the acting person's own, kept apart from the data.
+		var homePeers = new tau.peers.LiveSource(app::homePeers);
 		peersScreen = new tau.ui.peers.PeersScreen(tau.peers.ExamplesSource.with(
 			new tau.peers.ExamplesSource(new tau.peers.SamplePeerSource(),
 				!"off".equals(app.uiPref("peers.examples", "on"))),
-			new tau.peers.LiveSource(app::homePeers)), app::peersMapSettings,
+			homePeers), homePeers::graph, app::peersMapSettings,
 			new tau.ui.peers.PeersScreen.Actions() {
 				@Override
 				public boolean actingAsOperator() {
@@ -1430,6 +1431,7 @@ public final class MainWindow extends JFrame {
 
 	/** The app acts as somebody else now: what was typed but not saved goes, and every settings page is read again. */
 	public void principalChanged() {
+		identityChanged();
 		settingsScreen.model().clearSensitive();
 		settingsScreen.schedule().clear();
 		refreshSettings();
@@ -1753,6 +1755,7 @@ public final class MainWindow extends JFrame {
 	}
 
 	public void clearJobs() {
+		followAgentStates(null, null);
 		settingsScreen.jobs().clear();
 		settingsScreen.schedule().clear();
 		recordScreen.clear();
@@ -2345,6 +2348,8 @@ public final class MainWindow extends JFrame {
 	 * with a named token.
 	 */
 	private void refreshAgentsScreen() {
+		String owner = statesOwner;
+		if (owner == null || !owner.equals(app.actingPrincipal())) return;
 		List<tau.model.AgentRef> agents = lastAgents;
 		boolean operator = app.actingAsOperator();
 		String defaultAgent = lastDefaultAgent;
@@ -2365,7 +2370,7 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			protected void done() {
-				if (version != agentsVersion) return;
+				if (version != agentsVersion || !owner.equals(app.actingPrincipal())) return;
 				RosterRead read;
 				try {
 					read = get();
@@ -2375,7 +2380,7 @@ public final class MainWindow extends JFrame {
 				}
 				List<tau.ui.agents.AgentsScreen.Row> rows = new java.util.ArrayList<>();
 				for (tau.model.AgentRef a : agents) {
-					String role = operator ? godRole(a.id()) : null;
+					String role = operator ? tau.AgentInfo.godRole(a.id()) : null;
 					rows.add(new tau.ui.agents.AgentsScreen.Row(a.id(), a.name(),
 						role != null ? tau.ui.agents.AgentsScreen.Kind.VENUE : tau.ui.agents.AgentsScreen.Kind.YOURS,
 						"This computer", tau.AgentInfo.rosterState(read.statuses() == null ? null : read.statuses().get(a.id()),
@@ -2390,10 +2395,9 @@ public final class MainWindow extends JFrame {
 					String grant = (t.unrestricted() ? "Unrestricted" : t.scope())
 						+ (posted.isEmpty() ? "" : " · Posts in rooms: " + String.join(", ", posted));
 					rows.add(new tau.ui.agents.AgentsScreen.Row(t.name(), t.name(),
-						tau.ui.agents.AgentsScreen.Kind.OUTSIDE_MCP, "A local client",
+						tau.ui.agents.AgentsScreen.Kind.OUTSIDE_MCP, "Unknown",
 						t.expired(now) ? "Token expired" : "Token active", grant, null));
 				}
-				agentsScreen.setOwner(app.actingPrincipal());
 				lastRooms = read.rooms();
 				agentsScreen.setRows(rows, defaultAgent);
 				showAgentsActivity();
@@ -2429,13 +2433,13 @@ public final class MainWindow extends JFrame {
 	/** Tells the Agents map what your agents are doing: their run states, open requests, and who Tau is asking. */
 	private void showAgentsActivity() {
 		if (agentsScreen == null) return;
-		java.util.Set<String> waiting = new java.util.HashSet<>();
-		for (tau.Inbox.Request r : lastRequests) if (r.open() && r.agent() != null) waiting.add(r.agent());
+		String owner = app.actingPrincipal();
+		java.util.Set<String> waiting = tau.Inbox.waitingAgents(owner, lastRequests);
 		agentsScreen.setActivity(new tau.ui.agents.AgentsScreen.Activity(lastStatuses, waiting, lastAsking, lastRooms,
-			tau.ui.agents.AgentsScreen.yoursByKey(lastRefused, app.actingPrincipal())));
+			tau.ui.agents.AgentsScreen.yoursByKey(lastRefused, owner)));
 		java.util.Map<String, String> runs = lastStatuses;
 		java.util.function.Function<tau.ui.orbit.Orbit.Node, tau.ui.orbit.OrbitPainter.State> states = n -> {
-			if (!"your agent".equals(n.kind())) return tau.ui.orbit.OrbitPainter.State.IDLE;
+			if (!n.agentOf(owner)) return tau.ui.orbit.OrbitPainter.State.IDLE;
 			if (waiting.contains(n.id())) return tau.ui.orbit.OrbitPainter.State.WAITING;
 			return "RUNNING".equals(runs.get(n.id())) ? tau.ui.orbit.OrbitPainter.State.WORKING : tau.ui.orbit.OrbitPainter.State.IDLE;
 		};
@@ -2466,36 +2470,37 @@ public final class MainWindow extends JFrame {
 		return out;
 	}
 
-	private static String godRole(String id) {
-		return switch (id) {
-			case "Odin" -> "the administrator";
-			case "Thor" -> "the guardian";
-			case "Njord" -> "the treasurer";
-			case "Eir" -> "the healer";
-			case "Hermod" -> "the messenger";
-			default -> null;
-		};
-	}
-
 	private final AgentsHost agentsHost = new AgentsHost();
 
 	/** What the Agents roster asks of the window. */
 	private final class AgentsHost implements tau.ui.agents.AgentsScreen.Host {
+		/** A menu can outlive the roster it came from, especially across a confirmation dialog. */
+		private boolean current(tau.ui.agents.AgentsScreen.Row agent) {
+			var listed = agentRow(agent.id());
+			return listed != null && agent.kind() == listed.kind() && agent.did() != null && agent.did().equals(listed.did());
+		}
+
 		@Override public void openRoom(String name) { MainWindow.this.openRoom(name); }
 		@Override public void openRooms() { go(Destination.ROOMS); }
 
 		@Override
 		public void open(tau.ui.agents.AgentsScreen.Row agent) {
+			if (!current(agent)) return;
 			if (!agent.id().equals(currentAgentId)) app.switchAgent(agent.id());
 			MainWindow.this.go(Destination.HOME);
 		}
 
-		@Override public void info(tau.ui.agents.AgentsScreen.Row agent) { showAgentView(agent.id()); }
+		@Override public void info(tau.ui.agents.AgentsScreen.Row agent) {
+			if (current(agent)) showAgentView(agent.id());
+		}
 		@Override public void permissions(tau.ui.agents.AgentsScreen.Row agent) {
+			if (!current(agent)) return;
 			showAgentView(agent.id());
 			views.revealPermissions();
 		}
-		@Override public void delete(tau.ui.agents.AgentsScreen.Row agent) { app.deleteAgent(agent.id()); }
+		@Override public void delete(tau.ui.agents.AgentsScreen.Row agent) {
+			if (current(agent)) app.deleteAgent(agent.id());
+		}
 		@Override public void createHere() { newAgent(); }
 
 		@Override
@@ -2898,6 +2903,15 @@ public final class MainWindow extends JFrame {
 		statesOwner = owner;
 		if (statesWatch != null) statesWatch.close();
 		statesWatch = null;
+		// A late roster read and the previous principal's rows must expire together.
+		agentsVersion++;
+		lastAgents = List.of();
+		lastDefaultAgent = null;
+		lastRooms = List.of();
+		lastAsking = java.util.Set.of();
+		lastRefused = java.util.Map.of();
+		tau.ui.orbit.Orbit.setAgents(null, null, null);
+		agentsScreen.setOwner(owner);
 		lastStatuses = java.util.Map.of();
 		showWithYou();
 		if (venue == null || owner == null) return;
@@ -2929,11 +2943,11 @@ public final class MainWindow extends JFrame {
 
 	/** Agent {@code id} as the Agents roster shows it, for its menu; null when it is not one of the acting principal's. */
 	private tau.ui.agents.AgentsScreen.Row agentRow(String id) {
-		if (lastAgents == null) return null;
+		if (statesOwner == null || !statesOwner.equals(app.actingPrincipal())) return null;
 		boolean operator = app.actingAsOperator();
 		for (tau.model.AgentRef a : lastAgents) {
 			if (!a.id().equals(id)) continue;
-			String role = operator ? godRole(a.id()) : null;
+			String role = operator ? tau.AgentInfo.godRole(a.id()) : null;
 			return new tau.ui.agents.AgentsScreen.Row(a.id(), a.name(),
 				role != null ? tau.ui.agents.AgentsScreen.Kind.VENUE : tau.ui.agents.AgentsScreen.Kind.YOURS,
 				"This computer", tau.AgentInfo.state(lastStatuses.get(a.id())),
@@ -3014,7 +3028,7 @@ public final class MainWindow extends JFrame {
 	/** Opens an agent drawn on an orbit strip: one of yours on its Agents page, anything else on Agents. */
 	private void openOrbitNode(tau.ui.orbit.Orbit.Node node) {
 		String owner = app.actingPrincipal();
-		tau.ui.agents.AgentsScreen.Row row = (owner != null && node.colourKey().startsWith(owner + "/g/")) ? agentRow(node.id()) : null;
+		tau.ui.agents.AgentsScreen.Row row = node.agentOf(owner) ? agentRow(node.id()) : null;
 		if (row != null) agentsHost.open(row);
 		else go(Destination.AGENTS);
 	}

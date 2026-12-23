@@ -76,6 +76,13 @@ An agent is `<userDID>:g:<agentId>`, the same `g` namespace its record lives
 in. A bare path in its configuration, `w/skills` or `n/memory`, still means
 the owner's namespace: the DID says who acted, not whose data a path names.
 
+Tau uses Covia's `AgentAddress` to resolve a chat step's agent reference.
+An agent DID and the corresponding `<ownerDID>/g/<id>` path point to one
+agent. Two owners can each have an agent with the same id and display name.
+Only the acting principal's agents take their names and activity from the
+current roster. Switching principal clears the roster, its activity and
+pending reads before showing the next principal's agents.
+
 The default agent is `Tau` (`chat.agentId`), including when this key is omitted.
 Set the key explicitly to use an existing assistant's id and retain its memory
 and conversations.
