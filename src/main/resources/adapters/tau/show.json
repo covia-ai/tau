@@ -1,0 +1,39 @@
+{
+	"name": "Offer a button in the chat",
+	"description": "Puts a card in this chat with one button for the owner: go to a screen (place), open the form that connects a service (connect), or open the form that adds an MCP server with its name and address filled in (mcpServer). Give exactly one, and why. Nothing moves or opens until they press it, and you are not told when they do. Keys and tokens are typed by the owner into the form, never given here. Only for an agent in a chat with the person the window is open for.",
+	"operation": {
+		"adapter": "brightside:show",
+		"readOnly": true,
+		"input": {
+			"type": "object",
+			"properties": {
+				"place": { "type": "string", "description": "The address of a place, as v/ops/tau/window gives it with map: true, such as settings/theme; or one open job, room or folder, such as jobs/ and a job's id." },
+				"connect": { "type": "string", "description": "The id of the service to connect, such as github. A wrong one is answered with the list." },
+				"mcpServer": {
+					"type": "object",
+					"description": "A remote MCP server to add.",
+					"properties": {
+						"name": { "type": "string", "maxLength": 60, "description": "What to call it." },
+						"address": { "type": "string", "maxLength": 500, "description": "Its https:// address, from the service's own documentation. Never a guess." }
+					},
+					"required": ["name", "address"],
+					"additionalProperties": false
+				},
+				"reason": { "type": "string", "maxLength": 200, "description": "One plain sentence to the owner on why, shown on the card as your words." }
+			},
+			"required": ["reason"],
+			"additionalProperties": false
+		},
+		"output": {
+			"type": "object",
+			"properties": {
+				"card": { "type": "string", "description": "Where the card is." },
+				"opens": { "type": "string", "description": "What its button leads to, by the names on screen." },
+				"place": { "type": "string" },
+				"connect": { "type": "string" },
+				"mcpServer": { "type": "object" },
+				"reason": { "type": "string" }
+			}
+		}
+	}
+}

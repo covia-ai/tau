@@ -145,7 +145,7 @@ public final class Tau {
 			return java.util.concurrent.CompletableFuture.supplyAsync(() -> {
 				String who = actingPrincipal();
 				if (locked || window == null || who == null) return WindowOperation.View.LOCKED;
-				return new WindowOperation.View(who, window.onScreen(), window.trail(), window.places());
+				return new WindowOperation.View(who, window.onScreen(), window.seen(), window.seenBefore(), window.places());
 			}, SwingUtilities::invokeLater);
 		}
 	};

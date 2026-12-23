@@ -72,13 +72,24 @@ final class ExpandableActivity extends JPanel {
 		default String asker() {
 			return null;
 		}
+
+		/** The card for something the agent offered the owner to press, or null to show none. */
+		default Component card(tau.Offer offer) {
+			return null;
+		}
 	}
+
+	/** The most cards one turn shows; the latest are kept. */
+	static final int MAX_CARDS = 3;
 
 	private final Asks asks;
 	private final Runnable onToggle;
 	private final Consumer<JTextArea> selectionSink;
 	private final JPanel body = Panels.column();
 	private final Reveal line;
+	/** What the turn offered the owner to press, always in view under the steps line. */
+	private final JPanel cards = Panels.column();
+	private List<tau.Offer> offers = List.of();
 	/** The steps as shown, in body order, so an update touches only what changed. */
 	private final List<SessionHistory.Step> shown = new ArrayList<>();
 	/** The turn as last given, so the steps from Home can be shown or folded again. */
@@ -112,6 +123,8 @@ final class ExpandableActivity extends JPanel {
 		line.setAlignmentX(LEFT_ALIGNMENT);
 		add(line);
 		add(line.body());
+		cards.setAlignmentX(LEFT_ALIGNMENT);
+		add(cards);
 		HomeSteps.track(this);
 		update(a);
 	}
@@ -165,7 +178,23 @@ final class ExpandableActivity extends JPanel {
 		line.lead(summary(toolCount, going, (work == 0) ? home : 0));
 		// A turn whose only steps are from Home shows no steps line unless they are asked for.
 		setVisible(work > 0 || HomeSteps.shown());
+		List<tau.Offer> now = all.stream().map(tau.Offer::of).filter(java.util.Objects::nonNull).distinct().toList();
+		if (!now.equals(offers)) {
+			offers = now;
+			showCards();
+		}
 		relayout();
+	}
+
+	private void showCards() {
+		cards.removeAll();
+		if (asks == null) return;
+		for (tau.Offer o : offers.subList(Math.max(0, offers.size() - MAX_CARDS), offers.size())) {
+			Component card = asks.card(o);
+			if (card == null) continue;
+			cards.add(javax.swing.Box.createVerticalStrut(6));
+			cards.add(card);
+		}
 	}
 
 	/** Redraws after the View menu shows or folds away the steps from Home. */
@@ -200,6 +229,7 @@ final class ExpandableActivity extends JPanel {
 
 	/** Redraws the routes' names, as when your agents' display names change. */
 	void renamed() {
+		showCards(); // each names the agent that offered it
 		for (Component c : body.getComponents()) {
 			if (c instanceof ToolStep t && t.route != null) {
 				t.route.rename();

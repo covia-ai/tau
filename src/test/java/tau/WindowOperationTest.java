@@ -1,8 +1,10 @@
 package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -19,6 +21,7 @@ import covia.venue.RequestContext;
 import tau.ui.nav.Crumb;
 import tau.ui.nav.NavPoint;
 import tau.ui.nav.Place;
+import tau.ui.nav.Seen;
 
 /** Where the owner is in the window, for their own agents: the place on view, the map on request, and nothing for anyone else. */
 class WindowOperationTest {
@@ -27,7 +30,7 @@ class WindowOperationTest {
 	private static final NavPoint THEME = NavPoint.of("settings", "theme");
 
 	private WindowOperation.View view = new WindowOperation.View(OWNER, true,
-		List.of(new Crumb("Settings", THEME.parent()), new Crumb("Theme", THEME)),
+		new Seen(List.of(new Crumb("Settings", THEME.parent()), new Crumb("Theme", THEME)), List.of()), null,
 		List.of(new Place("home", "Home", "Your conversation", List.of()),
 			new Place("settings", "Settings", null, List.of(new Place("settings/theme", "Theme", null, List.of())))));
 
@@ -51,13 +54,29 @@ class WindowOperationTest {
 	}
 
 	@Test
+	void itSaysWhereTheyWereBeforeAndTheFactsAPlaceOffersWithKeysMasked() {
+		String key = "ghp_" + "a1B2".repeat(9);
+		List<String> facts = new java.util.ArrayList<>(List.of("GitHub answered " + key));
+		for (int i = 0; i < 2 * WindowOperation.MAX_FACTS; i++) facts.add("x".repeat(2 * WindowOperation.MAX_FACT));
+		view = new WindowOperation.View(OWNER, true, new Seen(List.of(new Crumb("Home", NavPoint.of("home"))), List.of()),
+			new Seen(view.now().trail(), facts), view.places());
+		ACell seen = ask(OWNER, Maps.empty());
+		assertNull(RT.getIn(seen, "facts"));
+		assertEquals("settings/theme", text(seen, "before", "address"));
+		String first = text(seen, "before", "facts", 0L);
+		assertFalse(first.contains(key), first);
+		assertEquals(WindowOperation.MAX_FACTS, (int) RT.ensureVector(RT.getIn(seen, "before", "facts")).count());
+		assertTrue(text(seen, "before", "facts", 1L).length() <= WindowOperation.MAX_FACT + 1);
+	}
+
+	@Test
 	void someoneElsesWindowIsNotShown() {
 		assertThrows(Exception.class, () -> ask(OTHER, Maps.empty()));
 	}
 
 	@Test
 	void aHiddenWindowKeepsItsPlaceAndALockedOneSaysNothingOfIt() {
-		view = new WindowOperation.View(OWNER, false, view.trail(), view.places());
+		view = new WindowOperation.View(OWNER, false, view.now(), null, view.places());
 		assertEquals("hidden", text(ask(OWNER, Maps.empty()), "window"));
 		assertEquals("settings/theme", text(ask(OWNER, Maps.empty()), "address"));
 		view = WindowOperation.View.LOCKED;

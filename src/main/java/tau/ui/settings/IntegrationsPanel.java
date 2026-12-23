@@ -117,6 +117,11 @@ public final class IntegrationsPanel extends JPanel implements NavPage {
 	}
 
 	@Override
+	public java.util.List<String> facts(String step) {
+		return PLATFORMS.equals(step) ? platforms.facts() : MCP_SERVERS.equals(step) ? mcp.facts() : java.util.List.of();
+	}
+
+	@Override
 	public NavPage inside(String step) {
 		return MCP_SERVERS.equals(step) ? mcp : null;
 	}

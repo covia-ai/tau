@@ -2,6 +2,8 @@ package tau.ui.nav;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -19,6 +21,7 @@ class NavigatorTest {
 		final Map<String, Page> pages = new LinkedHashMap<>();
 		final boolean bare;
 		final List<String> opened = new ArrayList<>();
+		final Map<String, String> facts = new LinkedHashMap<>();
 		String at;
 
 		Page(boolean bare, String... steps) {
@@ -43,6 +46,11 @@ class NavigatorTest {
 		@Override
 		public String name(String step) {
 			return step.toUpperCase(java.util.Locale.ROOT);
+		}
+
+		@Override
+		public List<String> facts(String step) {
+			return facts.containsKey(step) ? List.of(facts.get(step)) : List.of();
 		}
 
 		@Override
@@ -80,6 +88,29 @@ class NavigatorTest {
 		nav.back();
 		assertEquals(HOME, nav.current());
 		assertEquals("home", window.at);
+	}
+
+	@Test
+	void whereTheOwnerWasBeforeIsTheLastOtherPlaceWithWhatItSaysOfItself() {
+		assertNull(nav.before(), "nowhere yet");
+		nav.go(THEME);
+		nav.go(SERVERS);
+		assertEquals(HOME, nav.before().trail().getLast().point(), "a page of the same place is not another place");
+		servers.facts.put("google", "Google failed");
+		settings.facts.put("servers", "One server");
+		nav.go(GOOGLE);
+		nav.go(HOME);
+		assertEquals(GOOGLE, nav.before().trail().getLast().point());
+		assertEquals(List.of("One server", "Google failed"), nav.before().facts());
+		assertEquals(List.of(), nav.seen().facts());
+	}
+
+	@Test
+	void anAddressNamesItsPlaceAgain() {
+		NavPoint folder = NavPoint.of("files", "a/b", "100%", "%2F");
+		assertEquals(folder, NavPoint.parse(folder.address()));
+		assertThrows(IllegalArgumentException.class, () -> NavPoint.parse(""));
+		assertThrows(IllegalArgumentException.class, () -> NavPoint.parse("settings//theme"));
 	}
 
 	@Test

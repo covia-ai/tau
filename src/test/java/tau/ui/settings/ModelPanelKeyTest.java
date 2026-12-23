@@ -59,6 +59,23 @@ class ModelPanelKeyTest {
 	private final ModelPanel page = EventThread.get(() -> new ModelPanel(handler,
 		Providers.modelOp(Providers.defaultProvider().id(), Providers.defaultProvider().defaultModelId())));
 
+	@Test
+	void thePageTellsTheModelInForceEvenOneItDoesNotListAndNeverATypedKey() {
+		String own = "v/ops/my/model";
+		List<String> facts = EventThread.get(() -> {
+			page.preselect(own);
+			page.keyField().setText(KEY);
+			return page.facts();
+		});
+		assertTrue(facts.toString().contains(own), facts.toString());
+		assertFalse(facts.toString().contains(KEY));
+		EventThread.get(() -> {
+			page.clearSensitive();
+			return null;
+		});
+		assertEquals(facts, EventThread.get(page::facts));
+	}
+
 	private AbstractButton named(String name) {
 		return (AbstractButton) find(page, name);
 	}

@@ -20,13 +20,16 @@ import covia.exception.InvalidInputException;
 import covia.venue.RequestContext;
 import tau.ui.nav.Crumb;
 import tau.ui.nav.Place;
+import tau.ui.nav.Seen;
 
 /**
  * The window operation ({@code v/ops/tau/window}): where the owner is in
  * Tau's window, so an agent can help with what they are looking at
  * ({@code docs/NAVIGATION.md}). It says which place is on view, by address and
  * name, down to the job, room or folder open, and on request every place there
- * is; never what a page shows. Only for whoever the window is acting as: to
+ * is. It also says which place they came from, since the chat is on Home, and
+ * the facts either place offers of itself ({@link tau.ui.nav.NavPage#facts}),
+ * never anything else it shows. Only for whoever the window is acting as: to
  * anyone else it is another person's screen. It reads and cannot move the
  * window.
  */
@@ -37,19 +40,25 @@ final class WindowOperation {
 	 *
 	 * @param principal whom the window acts as, or null while it is locked or no one has signed in
 	 * @param shown     whether it is on screen, rather than minimised or in the tray
-	 * @param trail     the place on view, outermost first; empty while there is none, as during first-run setup
+	 * @param now       the place on view, with no trail while there is none, as during first-run setup
+	 * @param before    the place they were at before it, or null
 	 * @param places    every place there is
 	 */
-	record View(String principal, boolean shown, List<Crumb> trail, List<Place> places) {
+	record View(String principal, boolean shown, Seen now, Seen before, List<Place> places) {
 
 		/** The window while locked, or before anyone has signed in. */
-		static final View LOCKED = new View(null, false, List.of(), List.of());
+		static final View LOCKED = new View(null, false, Seen.NOWHERE, null, List.of());
 	}
+
 
 	private static final long TIMEOUT_SECONDS = 5;
 	static final AString K_WINDOW = Strings.intern("window");
 	static final AString K_ADDRESS = Strings.intern("address");
 	static final AString K_TRAIL = Strings.intern("trail");
+	private static final AString K_FACTS = Strings.intern("facts");
+	private static final AString K_BEFORE = Strings.intern("before");
+	/** How much of a place's facts an agent is told. */
+	static final int MAX_FACTS = 30, MAX_FACT = 300;
 	static final AString K_MAP = Strings.intern("map");
 	static final AString K_PLACES = Strings.intern("places");
 	private static final AString K_NAME = Strings.intern("name");
@@ -62,28 +71,42 @@ final class WindowOperation {
 	}
 
 	CompletableFuture<ACell> invoke(RequestContext ctx, ACell input) {
-		AString user = (ctx == null) ? null : ctx.getUserDID();
-		if (user == null) throw new AuthException("Seeing the window needs a user to act for");
 		ACell map = RT.getIn(input, K_MAP);
 		if (map != null && !(map instanceof CVMBool)) throw new InvalidInputException("map must be true or false");
+		return read(app, ctx).thenApply(view -> describe(view, CVMBool.TRUE.equals(map)));
+	}
+
+	/** The window, for the person it is open for alone; {@link View#LOCKED} while it is locked. */
+	static CompletableFuture<View> read(TauAdapter.App app, RequestContext ctx) {
+		AString user = (ctx == null) ? null : ctx.getUserDID();
+		if (user == null) throw new AuthException("Seeing the window needs a user to act for");
 		if (app == null) throw new ConflictException("This Tau has no window");
 		return app.window().orTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS).handle((view, failure) -> {
 			if (failure instanceof TimeoutException) throw new ConflictException("The window isn't answering; it may be busy");
 			if (failure != null) throw new IllegalStateException("Couldn't read the window", failure);
-			return describe(view, user.toString(), CVMBool.TRUE.equals(map));
+			if (view.principal() != null && !view.principal().equals(user.toString())) {
+				throw new AuthException("The window is open for someone else");
+			}
+			return view;
 		});
 	}
 
-	private static ACell describe(View view, String user, boolean map) {
+	private static ACell describe(View view, boolean map) {
 		if (view.principal() == null) return Maps.of(K_WINDOW, Strings.create("locked"));
-		if (!view.principal().equals(user)) throw new AuthException("The window is open for someone else");
 		AMap<AString, ACell> out = Maps.of(K_WINDOW, Strings.create(view.shown() ? "open" : "hidden"));
-		if (!view.trail().isEmpty()) {
-			AVector<ACell> names = Vectors.empty();
-			for (Crumb c : view.trail()) names = names.conj(Strings.create(c.name()));
-			out = out.assoc(K_ADDRESS, Strings.create(view.trail().getLast().point().address())).assoc(K_TRAIL, names);
-		}
+		out = out.merge(place(view.now()));
+		if (view.before() != null) out = out.assoc(K_BEFORE, place(view.before()));
 		return map ? out.assoc(K_PLACES, places(view.places())) : out;
+	}
+
+	private static AMap<AString, ACell> place(Seen seen) {
+		if (seen.trail().isEmpty()) return Maps.empty();
+		AVector<ACell> names = Vectors.empty(), facts = Vectors.empty();
+		for (Crumb c : seen.trail()) names = names.conj(Strings.create(c.name()));
+		// A page's own words, but some repeat what a service answered: a key among them is masked.
+		for (String f : seen.facts().stream().limit(MAX_FACTS).toList()) facts = facts.conj(Strings.create(KeyShapes.titleLine(f, MAX_FACT)));
+		AMap<AString, ACell> out = Maps.of(K_ADDRESS, Strings.create(seen.trail().getLast().point().address()), K_TRAIL, names);
+		return facts.isEmpty() ? out : out.assoc(K_FACTS, facts);
 	}
 
 	private static AVector<ACell> places(List<Place> places) {
