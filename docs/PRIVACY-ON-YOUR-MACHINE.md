@@ -35,7 +35,7 @@ that do:
 | A tool server call (`mcp`) | the tool's input | the server you added |
 | A Claude Code run | the prompt, and whatever Claude Code then reads | Claude Code runs here and calls its own model provider |
 | A remote agent or another venue (`a2a`, `remoteagent`, `grid`) | the request | that agent or venue |
-| A peer agent request (`p2p/send`) | the text and agent address, encrypted for the destination node | the other Home, which sees your node as the caller and can keep a task record. Relays see routing information |
+| A peer agent request (`p2p/send`), only in an [experimental Covia build](CONFIGURATION.md#p2p-discovery) so far | the text and agent address, encrypted for the destination node | the other Home, which sees your node as the caller and can keep a task record. Relays see routing information |
 | A message (Telegram, Discord, Moltbook) | the message | that service |
 | Speech to text or text to speech | the audio or text | the speech engine, which may be on this computer or a provider's |
 | A payment (`treasury`) | the payment | the rail it is paid on |
@@ -45,8 +45,9 @@ that do:
 Tau itself, outside any agent:
 
 - if you [join the P2P network](CONFIGURATION.md#p2p-discovery), exchanges
-  signed discovery records, including any agent addresses you publish.
-  Background discovery and forwarding do not appear as agent calls in the Record;
+  signed discovery records. In the experimental build these include any agent
+  addresses you publish, and your node may forward messages for others.
+  Neither appears as an agent call in the Record;
 - reaches the plan service when you start a plan sign-up or have linked a
   plan, signing as your identity; it sends no messages or files
   (`tau.plan.PlanClient`);

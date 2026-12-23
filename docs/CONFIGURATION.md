@@ -390,17 +390,26 @@ other peers, so the initial list is not a limit on who it contacts.
   Setting it, even to zero for a free port, opens a separate plain TCP
   listener on **all interfaces**. The venue's HTTP bind address does not
   restrict it. `url` advertises a transport address to other nodes.
-- With Covia's experimental P2P agent support, a joined node also offers
-  to forward signed point messages over its existing routes. Set
-  `venue.adapters.p2p.relay` to false to opt out of forwarding. An outbound
-  Home can still send and receive through a willing hub.
-- Leave `venue.adapters.p2p.agents` unset to advertise no agents. Listing
+
+**Not in Covia yet.** Advertising agents, sending them requests and
+forwarding for other nodes exist only in the experimental Covia build of the
+[P2P trial](P2P_TRIAL.md). Covia's `develop` has no `agents` or `relay`
+setting and no `v/ops/p2p/send` operation. There the two settings have no
+effect: they are ignored, or refused when `strictConfig` is on. So
+setting them neither publishes an agent nor opts out of anything. In the
+experimental build:
+
+- A joined node also offers to forward signed point messages over its
+  existing routes. Setting `venue.adapters.p2p.relay` to false opts out. An
+  outbound Home can still send and receive through a willing hub.
+- With `venue.adapters.p2p.agents` unset, no agents are advertised. Listing
   an agent's full `<ownerDID>/g/<agentId>` address publishes it in the node's
   signed identity. Other peers can retain copies. Access needs separate
   [permission at both Homes](proposals/NETWORK.md#from-discovery-to-an-agent-request).
 
 The [Peers map](proposals/PEERS.md#discovery-through-a-hub) shows the
-nodes your Home discovers and the agents they advertise. Open *Settings → Peers → Open the Peers map*
+nodes your Home discovers, and any agents they advertise once Covia supports
+that. Open *Settings → Peers → Open the Peers map*
 and turn off *Show examples* and *Show services* to see just your Home and live peer data.
 Neither opening the map nor hiding examples changes network participation.
 

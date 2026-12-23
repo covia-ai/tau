@@ -2,7 +2,8 @@
 
 The Peers map shows Home, its users and their agents. If the venue has
 [joined the P2P network](../CONFIGURATION.md#p2p-discovery), the map also
-shows nodes it discovers and the agents they advertise. *Show services*
+shows nodes it discovers, and the agents they advertise where Covia supports
+that ([not in its `develop` yet](../CONFIGURATION.md#p2p-discovery)). *Show services*
 adds the owner's configured MCP servers and trusted websites.
 *Show examples* controls the sample homes
 independently. [Agent requests](NETWORK.md#from-discovery-to-an-agent-request)

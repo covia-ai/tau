@@ -13,7 +13,8 @@ Each Home started with just the hub's key and P2P address.
 - **Admission.** Registering the other node as a user was insufficient.
   Desk refused the request without creating a task until its owner
   admitted the sending node.
-- **Execution.** A scripted model made each Courier call `p2p_send`.
+- **Execution.** A scripted model made each Courier call `p2p_send`, and the
+  Desk that answered was a test stand-in that returned its input, not a model.
   Convex relayed encrypted messages. Covia used its existing A2A task
   handling. Each returned task ID matched a job on the receiving Home.
   The hub ran no jobs.
@@ -31,7 +32,11 @@ nodes, repeated 8,192-byte requests and matching replies passed.
 Tau `1cab73d` passed all 29 integration tests. The unit suite reported
 1,899 tests, three skipped and no failures. Covia `8746a821` supplied the
 adapter. A separate candidate for Covia's local `develop` (`bb61774b`)
-passed 382 checks. An existing merge in that checkout still needs resolution.
+passed 382 checks.
+
+A request gives up after 15 seconds. The sender is told only that it may
+have run, while the receiving Home's task can carry on, so an agent that
+takes longer, as a real model often will, cannot reply this way.
 
 ## Reproducing the run
 
