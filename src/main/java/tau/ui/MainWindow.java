@@ -59,6 +59,7 @@ import tau.ui.settings.VaultPanel;
 import tau.ui.nav.NavPage;
 import tau.ui.nav.NavPoint;
 import tau.ui.nav.Navigator;
+import tau.ui.nav.Seen;
 import tau.ui.shell.CommandPalette;
 import tau.ui.shell.Commands;
 import tau.ui.shell.Destination;
@@ -317,6 +318,26 @@ public final class MainWindow extends JFrame {
 			public boolean chatUsedPrivateData(String sessionId) {
 				String agent = currentAgentId;
 				return agent != null && app.chatIsPrivate(agent, sessionId);
+			}
+
+			@Override
+			public String placeNames(NavPoint point) {
+				return (tau.Offer.names(nav.places(), point) == null) ? null
+					: String.join(" → ", nav.trail(point).stream().map(tau.ui.nav.Crumb::name).toList());
+			}
+
+			@Override
+			public void take(tau.Offer offer, String agent) {
+				if (offer.place() != null) {
+					nav.go(offer.place());
+				} else if (offer.connect() != null) {
+					showConnections(IntegrationsPanel.PLATFORMS);
+					settingsScreen.integrations().platforms().openConnect(offer.connect());
+				} else {
+					showConnections(IntegrationsPanel.MCP_SERVERS);
+					javax.swing.SwingUtilities.invokeLater(() -> settingsScreen.integrations().mcp()
+						.openAdd(offer.server().name(), offer.server().address(), agent));
+				}
 			}
 
 			@Override
@@ -2225,9 +2246,14 @@ public final class MainWindow extends JFrame {
 		return isShowing() && (getExtendedState() & Frame.ICONIFIED) == 0;
 	}
 
-	/** Where the owner is, level by level; empty while setup or the name screen is in the way. Event thread. */
-	public List<tau.ui.nav.Crumb> trail() {
-		return CARD_CHAT.equals(currentCard) ? nav.trail() : List.of();
+	/** Where the owner is, and what it says of itself; nowhere while setup or the name screen is in the way. Event thread. */
+	public Seen seen() {
+		return CARD_CHAT.equals(currentCard) ? nav.seen() : Seen.NOWHERE;
+	}
+
+	/** The place they were at before this one, or null. Event thread. */
+	public Seen seenBefore() {
+		return CARD_CHAT.equals(currentCard) ? nav.before() : null;
 	}
 
 	/** Every place in the window. Event thread. */
@@ -2291,6 +2317,18 @@ public final class MainWindow extends JFrame {
 			Destination d = (step == null) ? Destination.HOME : destination(step);
 			if (d != null) show(d);
 			else if (NavPoint.SETTINGS.equals(step)) selectTab(NavBar.Tab.SETTINGS);
+		}
+
+		@Override
+		public List<String> facts(String step) {
+			// A private agent's chat stays with it, down to what went wrong there.
+			return NavPoint.HOME.equals(step) && !privateChat() ? chatPanel.facts() : List.of();
+		}
+
+		private boolean privateChat() {
+			convex.core.data.ACell caps = (currentAgentId == null) ? null : convex.core.lang.RT.getIn(
+				app.agentRecord(currentAgentId), covia.api.Fields.CONFIG, covia.api.Fields.CAPS);
+			return caps != null && tau.model.PrivateAgent.withinCaps(caps);
 		}
 
 		@Override

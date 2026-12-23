@@ -87,6 +87,8 @@ public final class ModelPanel extends SettingsPage {
 	private boolean wasShowing;
 	private String baselineProvider;
 	private String baselineModel;
+	/** The saved choice as it is, which may be a model the lists do not hold. */
+	private String inForce;
 	private boolean syncing;
 
 	public ModelPanel(Handler handler, String currentModelOp) {
@@ -321,11 +323,26 @@ public final class ModelPanel extends SettingsPage {
 
 	/** Forgets a typed key and anything else not saved: whoever uses the form next did not enter it. */
 	public void clearSensitive() {
+		String saved = inForce;
 		preselect(Providers.modelOp(baselineProvider, baselineModel));
+		inForce = saved;
+	}
+
+	/** The model in force, and any error shown. Never what is chosen or typed and not saved. */
+	java.util.List<String> facts() {
+		java.util.List<String> out = new java.util.ArrayList<>();
+		if (inForce != null) {
+			Providers.Provider p = Providers.byId(Providers.providerOf(inForce));
+			String model = tau.plan.IncludedModels.isIncluded(inForce) ? tau.plan.IncludedModels.label(inForce) : Providers.label(inForce);
+			out.add("The model in use: " + model + ((p == null) ? "" : ", from " + p.label()));
+		}
+		out.addAll(shownError());
+		return out;
 	}
 
 	/** Preselect the provider/model for {@code modelOp} and re-baseline (Save disabled). */
 	public void preselect(String modelOp) {
+		inForce = modelOp;
 		syncing = true;
 		if (tau.plan.IncludedModels.isIncluded(modelOp)) {
 			// An included model in force sits in its own group; your own providers keep their last choice.
@@ -450,6 +467,7 @@ public final class ModelPanel extends SettingsPage {
 		keyField.setText("");
 		baselineProvider = p.id();
 		baselineModel = m.id();
+		inForce = Providers.modelOp(p.id(), m.id());
 		setNote(!keyOk ? "Model saved, but the key couldn't be stored. Paste it again and press Save."
 			: keyStored ? "Saved. The new key applies from the next message." : "Saved.", !keyOk);
 		if (!keyOk) Fields.flag(keyField);

@@ -232,6 +232,21 @@ public final class ConnectionsPlatformsPanel extends SettingsPage {
 	// Cards
 	// ------------------------------------------------------------------
 
+	/** Each connected platform and how its last test went, and any error shown. */
+	List<String> facts() {
+		List<String> out = new ArrayList<>();
+		if (unrestricted) out.add(UNRESTRICTED);
+		for (Platform p : catalogue.platforms()) {
+			State s = state(p);
+			if (!s.connected()) continue;
+			String how = !s.usable() ? UNUSABLE : (s.last() == null) ? "Connected, not tested since Tau started."
+				: s.last().ok() ? "Connected, and the last test passed." : "The last test failed. " + s.last().words();
+			out.add(p.name() + ": " + how);
+		}
+		out.addAll(shownError());
+		return out;
+	}
+
 	State state(Platform p) {
 		return states.getOrDefault(p.id(), State.NONE);
 	}

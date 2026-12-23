@@ -30,6 +30,13 @@ public record NavPoint(List<String> steps) {
 		return new NavPoint(List.of(steps));
 	}
 
+	/** The place {@link #address()} names; refused when it is empty or has an empty step. */
+	public static NavPoint parse(String address) {
+		List<String> steps = new ArrayList<>();
+		for (String s : address.strip().split("/", -1)) steps.add(s.replace("%2F", "/").replace("%25", "%"));
+		return new NavPoint(steps);
+	}
+
 	/** A label on screen as a step: "MCP servers" is {@code mcp-servers}. */
 	public static String slug(String label) {
 		return label.strip().toLowerCase(Locale.ROOT).replace(' ', '-');

@@ -98,7 +98,10 @@ class WebPagesTest {
 		}
 	}
 
-	/** Runs {@code work}, failing when it hasn't finished in a few seconds. */
+	/**
+	 * Runs {@code work}, failing when it hasn't finished in half a minute. A page takes well under a second here, and
+	 * takes many minutes where the time grows with the square of its length, so a busy, slow computer passes.
+	 */
 	private static void within(Supplier<?> work, String what) throws Exception {
 		CompletableFuture<Object> f = new CompletableFuture<>();
 		Thread t = Thread.ofPlatform().daemon().start(() -> {
@@ -109,10 +112,10 @@ class WebPagesTest {
 			}
 		});
 		try {
-			f.get(3, TimeUnit.SECONDS);
+			f.get(30, TimeUnit.SECONDS);
 		} catch (java.util.concurrent.TimeoutException e) {
 			t.interrupt();
-			throw new AssertionError("still reading a page of '" + what + "' after three seconds", e);
+			throw new AssertionError("still reading a page of '" + what + "' after half a minute", e);
 		}
 	}
 

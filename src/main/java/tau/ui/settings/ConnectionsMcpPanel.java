@@ -45,6 +45,7 @@ import tau.ui.components.Buttons;
 import tau.ui.components.Card;
 import tau.ui.components.Chip;
 import tau.ui.components.Dialogs;
+import tau.ui.components.Documents;
 import tau.ui.components.EmptyState;
 import tau.ui.components.IconTile;
 import tau.ui.components.Labels;
@@ -239,7 +240,16 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 	}
 
 	/** What the owner typed in the Add form. */
-	public record AddRequest(String label, String url, String token) {
+	public record AddRequest(String label, String url, String token, String filledInBy) {
+
+		/** @param filledInBy the agent whose card filled in the name and address, or null when the owner typed them */
+		public AddRequest {
+		}
+
+		public AddRequest(String label, String url, String token) {
+			this(label, url, token, null);
+		}
+
 		@Override
 		public String toString() {
 			return "AddRequest[" + label + ", " + url + "]";
@@ -281,6 +291,11 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 		+ "your assistant reaches it only if your Home allows local addresses, which it doesn't by default.";
 	static final String HONEST = "Your assistant can use only the tools you switch on, with this token. Tools that "
 		+ "change things start off.";
+	/** The component name of each mark on a field an agent filled in. */
+	static final String FILLED_IN = "filled-in";
+	/** Over a form an agent filled in: Tau's own warning, which the agent can't change. */
+	static final String CHECK_ADDRESS = "Check the address before you add it. That server gets the token you paste, and "
+		+ "whatever your assistant sends it.";
 	static final String FROM_SERVER = "Tool names and descriptions are the server's own words, not Tau's.";
 	static final String EMPTY_BODY = "Add a remote MCP server and choose which of its tools your assistant may use. "
 		+ "Tools that only read start on; tools that change things stay off until you switch them on.";
@@ -1118,6 +1133,24 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 		});
 	}
 
+	/** Each server, its tools and how its last test went, and any error shown. */
+	List<String> facts() {
+		List<String> out = new ArrayList<>();
+		for (McpServer s : servers) {
+			McpProbe.Result last = lastTests.get(s.name());
+			String how = (last != null) ? (last.ok() ? "The last test passed." : "The last test failed. " + last.words())
+				: Boolean.FALSE.equals(s.ok()) ? "The last test failed." : "Not tested since Tau started.";
+			out.add(label(s) + " (" + s.host() + "): " + s.onCount() + " of " + s.tools().size() + " tools switched on. " + how);
+		}
+		out.addAll(shownError());
+		return out;
+	}
+
+	/** Opens the Add form with a name and address {@code agent} filled in, each marked so: for its card in the chat. */
+	public void openAdd(String label, String url, String agent) {
+		openAdd(new AddRequest(label, url, null, agent));
+	}
+
 	/** Opens the Add form: for the palette. */
 	public void openAdd() {
 		openAdd(new AddRequest("", "", null));
@@ -1228,8 +1261,10 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 		token.getAccessibleContext().setAccessibleName("Token");
 		panel.add(Labels.text("Name"));
 		panel.add(name, "wmin 280, wmax 400");
+		if (start.filledInBy() != null) filledIn(panel, name, start.filledInBy());
 		panel.add(Labels.text("Address"));
 		panel.add(url, "wmin 280, wmax 400");
+		if (start.filledInBy() != null) filledIn(panel, url, start.filledInBy());
 		panel.add(new JLabel());
 		panel.add(SelectableText.description(ADDRESS_HINT).small().wrapAt(400), "wmin 0, wmax 400");
 		panel.add(Labels.text("Token"));
@@ -1242,6 +1277,10 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 				panel.add(Buttons.web("Create a token at " + preset.label(), () -> host.openLink(preset.tokenUrl())), "growx 0");
 			}
 		}
+		if (start.filledInBy() != null) {
+			panel.add(new JLabel(Lucide.icon("circle-alert", 14, Theme::warning)), "aligny top, gaptop 8, align right");
+			panel.add(SelectableText.description(CHECK_ADDRESS).small().tone(Styles.WARNING).wrapAt(400), "wmin 0, wmax 400, gaptop 6");
+		}
 		JLabel alert = new JLabel(Lucide.icon("circle-alert", 14, Theme::warning));
 		panel.add(alert, "aligny top, gaptop 8, align right");
 		panel.add(SelectableText.description(HONEST).small().tone(Styles.WARNING).wrapAt(400), "wmin 0, wmax 400, gaptop 6");
@@ -1249,6 +1288,15 @@ public final class ConnectionsMcpPanel extends SettingsPage implements NavPage {
 		problem.setVisible(false);
 		panel.add(problem, "span 2, wmin 0, wmax 520");
 		return new AddForm(panel, name, url, token, problem);
+	}
+
+	/** Says under {@code field} that {@code agent} filled it in, until the owner changes it. */
+	private static void filledIn(JPanel panel, JTextField field, String agent) {
+		JLabel mark = Labels.small("Filled in by " + agent);
+		mark.setName(FILLED_IN);
+		panel.add(new JLabel());
+		panel.add(mark);
+		Documents.onChange(field, () -> mark.setVisible(false));
 	}
 
 	/** What's wrong with what was typed, from the form and the servers shown; the app checks again when it adds. */

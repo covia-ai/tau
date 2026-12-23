@@ -75,6 +75,9 @@ import covia.venue.storage.ContentProvider;
  *   <li>{@code v/ops/tau/window} — which place of the window the acting user
  *       is looking at, and on request every place there is, for their own
  *       agents; it reads and moves nothing ({@link WindowOperation}).</li>
+ *   <li>{@code v/ops/tau/show} — an agent's card in its chat, offering the
+ *       owner a place in the window or one of Tau's own forms to press; it
+ *       moves and opens nothing itself ({@link ShowOperation}).</li>
  *   <li>{@code v/ops/tau/make-envoy} — an envoy for a remote agent, and the
  *       token it reaches the envoy through, made as the caller; and
  *       {@code v/ops/tau/list-envoys} and {@code v/ops/tau/manage-envoy},
@@ -596,7 +599,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	@Override
 	protected void installAssets() {
 		for (String op : List.of("info", "context", "delete-skill", "report-skill-feedback",
-			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "window", "make-envoy", "list-envoys",
+			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "window", "show", "make-envoy", "list-envoys",
 			"manage-envoy", "confirm-change", "confirm-model", "trusted-sites", "create-token", "update-token", "revoke-token",
 			"permissions", "set-permission", "answer-approval", "warn-owner")) installAppOperation(op);
 		for (God god : Gods.ALL) {
@@ -751,6 +754,13 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 		if ("window".equals(op)) {
 			try {
 				return new WindowOperation(app).invoke(ctx, input);
+			} catch (Exception e) {
+				return CompletableFuture.failedFuture(e);
+			}
+		}
+		if ("show".equals(op)) {
+			try {
+				return new ShowOperation(app).invoke(ctx, input);
 			} catch (Exception e) {
 				return CompletableFuture.failedFuture(e);
 			}

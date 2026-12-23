@@ -196,7 +196,15 @@ abstract class SettingsPage extends JPanel {
 		primary.addActionListener(e -> action.run());
 	}
 
+	/** The error the page's note shows, as a fact for {@link tau.ui.nav.NavPage#facts}; none while it shows no error. */
+	protected final java.util.List<String> shownError() {
+		return noteIsError ? java.util.List.of("The page shows an error: " + note.getText()) : java.util.List.of();
+	}
+
+	private boolean noteIsError;
+
 	protected final void setNote(String text, boolean error) {
+		noteIsError = error;
 		Styles.classes(note, Styles.SMALL, error ? Styles.ERROR : Styles.MUTED);
 		note.setText(text);
 	}

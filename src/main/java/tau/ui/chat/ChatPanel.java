@@ -165,6 +165,15 @@ public final class ChatPanel extends JPanel {
 		default void openWebReading() {
 		}
 
+		/** The names on screen of the place at {@code point}, or null when the window has none there. */
+		default String placeNames(tau.ui.nav.NavPoint point) {
+			return null;
+		}
+
+		/** The owner pressed the card {@code agent} offered: goes to its place, or opens its form. */
+		default void take(tau.Offer offer, String agent) {
+		}
+
 		/** Where the agents row remembers whether it was left open; nothing by default. */
 		default tau.ui.components.Reveal.Memory memory() {
 			return tau.ui.components.Reveal.Memory.NONE;
@@ -263,6 +272,14 @@ public final class ChatPanel extends JPanel {
 		@Override
 		public String asker() {
 			return agentName;
+		}
+
+		@Override
+		public Component card(tau.Offer offer) {
+			String place = (offer.place() == null || host == null) ? null : host.placeNames(offer.place());
+			return OfferCard.of(offer, agentName, place, () -> {
+				if (host != null) host.take(offer, agentName);
+			});
 		}
 	};
 	/** What the owner answered each waiting step, read from the whole transcript at each rebuild. */
@@ -887,12 +904,26 @@ public final class ChatPanel extends JPanel {
 	 */
 	private final List<Note> notes = new ArrayList<>();
 
-	private record Note(int after, Component row) {
+	/** @param problem what went wrong, in the words shown, when the note is a failure; else null */
+	private record Note(int after, Component row, String problem) {
+	}
+
+	/** The last failure this chat shows, as a fact for {@link tau.ui.nav.NavPage#facts}. */
+	public List<String> facts() {
+		for (int i = notes.size() - 1; i >= 0; i--) {
+			String problem = notes.get(i).problem();
+			if (problem != null) return List.of("The last problem the chat on view shows: " + problem);
+		}
+		return List.of();
 	}
 
 	/** Adds one of Tau's own notes at the foot of the transcript, to be kept across redraws of this conversation. */
 	private void addNote(Component row) {
-		notes.add(new Note(displayed.size(), row));
+		addNote(row, null);
+	}
+
+	private void addNote(Component row, String problem) {
+		notes.add(new Note(displayed.size(), row, problem));
 		column.add(row);
 	}
 
@@ -1842,7 +1873,7 @@ public final class ChatPanel extends JPanel {
 		row.setBorder(BorderFactory.createEmptyBorder(6, 24, 6, 24));
 		row.add(box, BorderLayout.CENTER);
 		row.setAlignmentX(Component.LEFT_ALIGNMENT);
-		addNote(row);
+		addNote(row, p.what() + " " + p.tryThis());
 		column.revalidate();
 		scrollToBottom();
 	}
@@ -2003,7 +2034,7 @@ public final class ChatPanel extends JPanel {
 
 	public void appendError(String text) {
 		hideEmptyState();
-		addNote(noticeRow(text, Styles.ERROR, true, true));
+		addNote(noticeRow(text, Styles.ERROR, true, true), text);
 		column.revalidate();
 		scrollToBottom();
 	}
