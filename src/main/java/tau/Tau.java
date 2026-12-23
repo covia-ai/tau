@@ -1554,6 +1554,23 @@ public final class Tau {
 			userDID, id.name(), v.agentsForMap(userDID, config.chat().agentId()), config.chat().agentId());
 	}
 
+	/** Local map layer, drawn only for the named owner. Neither list tests the services. */
+	public List<tau.peers.Node> servicePeers() {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null || locked || actingAsOperator) return List.of();
+		try {
+			String owner = id.userDID(v.did());
+			var servers = v.mcpServers();
+			return tau.peers.ServicePeers.of(owner,
+				servers == null ? List.of() : servers.servers(Strings.create(owner)), trustedSites());
+		} catch (RuntimeException failure) {
+			// Never keep a previous owner's services on the map.
+			log.warn("Could not read services for the Peers map", failure);
+			return List.of();
+		}
+	}
+
 	/** The acting principal's client for the schedule: the bound chat principal, else the owner. */
 	private Venue scheduleClient() {
 		Venue acting = client;

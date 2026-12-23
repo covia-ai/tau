@@ -1126,10 +1126,12 @@ public final class MainWindow extends JFrame {
 		// Your venue, live from the embedded venue, among sample venues: nothing on the wire.
 		// How the map is drawn is the acting person's own, kept apart from the data.
 		var homePeers = new tau.peers.LiveSource(app::homePeers);
-		peersScreen = new tau.ui.peers.PeersScreen(tau.peers.ExamplesSource.with(
-			new tau.peers.ExamplesSource(new tau.peers.SamplePeerSource(),
-				!"off".equals(app.uiPref("peers.examples", "on"))),
-			homePeers), new tau.peers.P2PSource(app::venue), homePeers::graph, app::peersMapSettings,
+		var examples = new tau.peers.PeerLayer(tau.peers.PeerLayer.EXAMPLES, new tau.peers.SamplePeerSource(),
+			!"off".equals(app.uiPref(tau.peers.PeerLayer.EXAMPLES.preference(), "on")));
+		var services = new tau.peers.PeerLayer(tau.peers.PeerLayer.SERVICES, new tau.peers.LiveSource(app::servicePeers),
+			"on".equals(app.uiPref(tau.peers.PeerLayer.SERVICES.preference(), "off")));
+		peersScreen = new tau.ui.peers.PeersScreen(tau.peers.PeerSource.combined(examples, services, homePeers),
+			new tau.peers.P2PSource(app::venue), homePeers::graph, app::peersMapSettings,
 			new tau.ui.peers.PeersScreen.Actions() {
 				@Override
 				public boolean actingAsOperator() {
@@ -1147,7 +1149,7 @@ public final class MainWindow extends JFrame {
 					go(Destination.HOME);
 				}
 			});
-		peersScreen.onExamplesChanged(on -> app.setUiPref("peers.examples", on ? "on" : "off"));
+		peersScreen.onLayerChanged(layer -> app.setUiPref(layer.group().preference(), layer.shown() ? "on" : "off"));
 		mainDeck.add(peersScreen, MAIN_PEERS);
 
 		navBar = new NavBar(this::goToTab);
@@ -1466,6 +1468,7 @@ public final class MainWindow extends JFrame {
 	/** The app acts as somebody else now: what was typed but not saved goes, and every settings page is read again. */
 	public void principalChanged() {
 		identityChanged();
+		if (peersScreen != null && peersScreen.isShowing()) peersScreen.reload();
 		settingsScreen.model().clearSensitive();
 		settingsScreen.schedule().clear();
 		refreshSettings();

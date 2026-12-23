@@ -19,7 +19,8 @@ import javax.swing.SwingUtilities;
 
 import org.junit.jupiter.api.Test;
 
-import tau.peers.ExamplesSource;
+import tau.peers.PeerLayer;
+import tau.peers.PeerSource;
 import tau.peers.MapSettingsStore;
 import tau.peers.PeerGraph;
 import tau.peers.SamplePeerSource;
@@ -36,7 +37,7 @@ class PeersPhaseTest {
 
 	@Test
 	void hiddenExamplesReportNothingAndTellFollowers() {
-		ExamplesSource ex = new ExamplesSource(new SamplePeerSource(), true);
+		PeerLayer ex = new PeerLayer(PeerLayer.EXAMPLES, new SamplePeerSource(), true);
 		assertTrue(ex.sample());
 		assertFalse(ex.graph().nodes().isEmpty());
 		AtomicInteger told = new AtomicInteger();
@@ -51,10 +52,10 @@ class PeersPhaseTest {
 
 	@Test
 	void theCombinedSourceKeepsHoldOfTheExamples() {
-		ExamplesSource ex = new ExamplesSource(new SamplePeerSource(), false);
-		var joined = ExamplesSource.with(ex);
-		assertEquals(ex, ExamplesSource.find(joined));
-		assertNull(ExamplesSource.find(new SamplePeerSource()));
+		PeerLayer ex = new PeerLayer(PeerLayer.EXAMPLES, new SamplePeerSource(), false);
+		var joined = PeerSource.combined(ex);
+		assertEquals(List.of(ex), joined.layers());
+		assertTrue(new SamplePeerSource().layers().isEmpty());
 	}
 
 	@Test
@@ -87,7 +88,7 @@ class PeersPhaseTest {
 		LAF.init(LAF.TAU_DARK, null, null, false, null);
 		PeersScreen[] s = new PeersScreen[1];
 		SwingUtilities.invokeAndWait(() -> {
-			s[0] = new PeersScreen(ExamplesSource.with(new ExamplesSource(new SamplePeerSource(), true)),
+			s[0] = new PeersScreen(PeerSource.combined(new PeerLayer(PeerLayer.EXAMPLES, new SamplePeerSource(), true)),
 				MapSettingsStore::memory);
 			s[0].setSize(1440, 900);
 			s[0].doLayout();

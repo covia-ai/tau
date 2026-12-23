@@ -52,7 +52,7 @@ import tau.ui.components.Theme;
 
 /**
  * The Peers map: peer data ({@link PeerGraph}) laid out by {@link MapLayout}
- * as you see fit ({@link MapSettings}), the two joined only by DID. One tree,
+ * as you see fit ({@link MapSettings}), the two joined only by key. One tree,
  * drawn the same way at every depth: a body with no owner is a star, glowing;
  * everything else orbits its owner, lit by its star. Venues are stars, their
  * users planets, the users' agents moons, and whatever is attached below
@@ -150,11 +150,11 @@ final class SolarMap extends JComponent {
 	private String tracking;
 	/** Where on screen the body followed is held, from the centre: moved by panning while following. */
 	private double trackDX, trackDY;
-	/** Hears a right-click: the DID of the body under it, or null for the sky, and where. */
-	private BiConsumer<String, Point> onMenu = (did, at) -> {
+	/** Hears a right-click: the key of the body under it, or null for the sky, and where. */
+	private BiConsumer<String, Point> onMenu = (key, at) -> {
 	};
 	private Point dragFrom;
-	/** What is being carried: a body's DID, or a named ring round a body; where it is; and where on it the pointer took hold. */
+	/** What is being carried: a body's key, or a named ring round a body; where it is; and where on it the pointer took hold. */
 	private String dragging;
 	private RingAt resizing;
 	private Point2D.Double dragAt;
@@ -172,7 +172,7 @@ final class SolarMap extends JComponent {
 	}
 
 	/**
-	 * @param onSelect   hears the DID of the body chosen, or null
+	 * @param onSelect   hears the key of the body chosen, or null
 	 * @param onView     told whenever the view changes, so the header can name it
 	 * @param onSettings handed the new settings whenever the arrangement or the view changes
 	 */
@@ -200,7 +200,7 @@ final class SolarMap extends JComponent {
 		MouseAdapter mouse = new MouseAdapter() {
 			@Override
 			public void mouseMoved(MouseEvent e) {
-				String h = didOf(hit(e.getPoint()));
+				String h = keyOf(hit(e.getPoint()));
 				RingAt ring = (h == null) ? ringNear(e.getPoint()) : null;
 				if (h == null ? hover != null : !h.equals(hover)) {
 					hover = h;
@@ -281,7 +281,7 @@ final class SolarMap extends JComponent {
 					else home();
 					return;
 				}
-				select(didOf(hit(e.getPoint())));
+				select(keyOf(hit(e.getPoint())));
 			}
 
 			@Override
@@ -350,9 +350,9 @@ final class SolarMap extends JComponent {
 		return settings;
 	}
 
-	/** The body for a DID, or null if it is not drawn. */
-	Body body(String did) {
-		Body b = layout.get(did);
+	/** The body for a key, or null if it is not drawn. */
+	Body body(String key) {
+		Body b = layout.get(key);
 		return (b == null || b.node == null) ? null : b;
 	}
 
@@ -362,19 +362,19 @@ final class SolarMap extends JComponent {
 		return (h == null) ? null : h.node;
 	}
 
-	/** The named bodies orbiting {@code did}: a venue's users, a user's agents. */
-	List<Node> childrenOf(String did) {
-		return layout.childrenOf(did);
+	/** The named bodies orbiting {@code key}: a venue's users, a user's agents. */
+	List<Node> childrenOf(String key) {
+		return layout.childrenOf(key);
 	}
 
-	/** How many bodies orbit {@code did}: as many as it reports, and at least those known. */
-	int childCount(String did) {
-		return layout.childCount(did);
+	/** How many bodies orbit {@code key}: as many as it reports, and at least those known. */
+	int childCount(String key) {
+		return layout.childCount(key);
 	}
 
-	/** How many named bodies orbit anything that orbits {@code did}, all the way down. */
-	int descendants(String did) {
-		Body b = body(did);
+	/** How many named bodies orbit anything that orbits {@code key}, all the way down. */
+	int descendants(String key) {
+		Body b = body(key);
 		return (b == null) ? 0 : count(b) - 1;
 	}
 
@@ -389,7 +389,7 @@ final class SolarMap extends JComponent {
 		onView.run();
 	}
 
-	/** Every body back where its DID puts it, and the default rings. */
+	/** Every body back where its key puts it, and the default rings. */
 	void resetLayout() {
 		settings = settings.reset();
 		relayout();
@@ -410,14 +410,14 @@ final class SolarMap extends JComponent {
 		changed();
 	}
 
-	/** A node's colour, the same on every launch: chosen by its DID. */
-	static Color hue(String did) {
-		return Colours.of(did);
+	/** A node's colour, the same on every launch: chosen by its key. */
+	static Color hue(String key) {
+		return Colours.of(key);
 	}
 
 	/** Who you are acting as, the operator or the named user: its planet and name are yellow. */
-	void setActing(String did) {
-		acting = did;
+	void setActing(String key) {
+		acting = key;
 		repaint();
 	}
 
@@ -428,18 +428,18 @@ final class SolarMap extends JComponent {
 	/**
 	 * The local node, whoever you are acting as and your own venue, wears the
 	 * theme's local-node colour (deep sky on Light, amber on Dark); your
-	 * main assistant wears the brand colour; anything else is coloured by its DID.
+	 * main assistant wears the brand colour; anything else is coloured by its key.
 	 */
 	Color colourOf(Node n) {
-		if (n.did().equals(acting)) return Theme.localNode();
+		if (n.key().equals(acting)) return Theme.localNode();
 		if (Node.MAIN.equals(n.relation())) return Theme.accent();
 		if (n.is(Node.VENUE) && Node.SELF.equals(n.relation())) return Theme.localNode();
-		return hue(n.did());
+		return hue(n.key());
 	}
 
 	/** Whether a node is offline or not connected, and so greyed out. */
 	static boolean disconnected(Node n) {
-		return !Node.CONNECTED.equals(n.status()) && !Node.IDLE.equals(n.status());
+		return Node.OFFLINE.equals(n.status()) || Node.NOT_CONNECTED.equals(n.status());
 	}
 
 	/** A colour greyed out, keeping a hint of itself. */
@@ -455,14 +455,16 @@ final class SolarMap extends JComponent {
 
 	/** A venue's operator wears rings. */
 	static boolean ringed(Node n) {
-		return Node.OPERATOR.equals(n.relation()) || n.did().endsWith("#operator");
+		return n.is(Node.PERSON) && (Node.OPERATOR.equals(n.relation()) || n.key().endsWith("#operator"));
 	}
 
 	/** What to call a node: your venue is Home; anything else by its name, or as unknown. */
 	String labelOf(Node n) {
 		if (n.is(Node.VENUE) && Node.SELF.equals(n.relation())) return "Home";
 		if (n.is(Node.PEER)) return peerLabels.computeIfAbsent(n, peer ->
-			"Peer · " + (peer.name() == null ? "" : peer.name() + " · ") + IdentityMark.fingerprint(peer.did()));
+			"Peer · " + (peer.name() == null ? "" : peer.name() + " · ") + IdentityMark.fingerprint(peer.key()));
+		if (n.is(Node.MCP)) return "MCP · " + n.label();
+		if (n.is(Node.WEBSITE)) return "Web · " + n.label();
 		if (n.name() != null && !n.name().isBlank()) return n.name();
 		return n.is(Node.VENUE) ? "Unknown home" : "Unknown";
 	}
@@ -471,9 +473,9 @@ final class SolarMap extends JComponent {
 	// View
 	// ------------------------------------------------------------------
 
-	void select(String did) {
-		selected = did;
-		onSelect.accept(did);
+	void select(String key) {
+		selected = key;
+		onSelect.accept(key);
 		repaint();
 	}
 
@@ -550,9 +552,9 @@ final class SolarMap extends JComponent {
 	}
 
 	/** Over to a body, near enough to see what orbits it; a body with nothing round it shows its owner's system. */
-	void visit(String did) {
+	void visit(String key) {
 		tracking = null;
-		Body b = body(did);
+		Body b = body(key);
 		if (b == null) return;
 		if (b.children.isEmpty() && b.parent != null) b = b.parent;
 		double base = scale() / zoom;
@@ -561,14 +563,14 @@ final class SolarMap extends JComponent {
 	}
 
 	/**
-	 * Follows {@code did}, keeping it centred as it moves, or stops following
+	 * Follows {@code key}, keeping it centred as it moves, or stops following
 	 * with null; remembered with the view. Panning while following keeps
 	 * following, from where it was panned to.
 	 */
-	void track(String did) {
-		tracking = did;
+	void track(String key) {
+		tracking = key;
 		trackDX = trackDY = 0;
-		if (did != null) glide.stop();
+		if (key != null) glide.stop();
 		viewChanged();
 		repaint();
 	}
@@ -598,25 +600,25 @@ final class SolarMap extends JComponent {
 		repaint();
 	}
 
-	/** Called on a right-click with the DID of the body under it (chosen first), or null for the sky. */
+	/** Called on a right-click with the key of the body under it (chosen first), or null for the sky. */
 	void setOnMenu(BiConsumer<String, Point> onMenu) {
 		this.onMenu = onMenu;
 	}
 
 	private void menu(MouseEvent e) {
-		String did = didOf(hit(e.getPoint()));
-		if (did != null && !did.equals(selected)) select(did);
-		onMenu.accept(did, e.getPoint());
+		String key = keyOf(hit(e.getPoint()));
+		if (key != null && !key.equals(selected)) select(key);
+		onMenu.accept(key, e.getPoint());
 	}
 
-	/** Whether {@code did} has been moved from where its DID puts it. */
-	boolean placed(String did) {
-		return settings.placements().containsKey(did);
+	/** Whether {@code key} has been moved from where its key puts it. */
+	boolean placed(String key) {
+		return settings.placements().containsKey(key);
 	}
 
-	/** One body back where its DID puts it. */
-	void unplace(String did) {
-		settings = settings.withoutPlacement(did);
+	/** One body back where its key puts it. */
+	void unplace(String key) {
+		settings = settings.withoutPlacement(key);
 		relayout();
 		changed();
 		repaint();
@@ -705,7 +707,7 @@ final class SolarMap extends JComponent {
 		Node n = p.node();
 		if (n == null) return null;
 		if (n.name() == null && n.is(Node.VENUE)) return "A home you don't know";
-		int kids = childCount(n.did());
+		int kids = childCount(n.key());
 		return labelOf(n) + " · " + statusLabel(n) + (kids == 0 ? "" : " · " + plural(kids, MapLayout.childNoun(n)));
 	}
 
@@ -728,8 +730,8 @@ final class SolarMap extends JComponent {
 		return null;
 	}
 
-	private static String didOf(Placed p) {
-		return (p == null || p.node() == null) ? null : p.node().did();
+	private static String keyOf(Placed p) {
+		return (p == null || p.node() == null) ? null : p.node().key();
 	}
 
 	/** The named ring whose line is under the pointer, round whichever body it circles, or null. */
@@ -1211,7 +1213,7 @@ final class SolarMap extends JComponent {
 		if (alpha <= 0.02f) return;
 		if (yours && 1 - fadeIn(s, 60, 160) > 0.5f) name = "You are here";
 		if (focus) {
-			int kids = childCount(n.did());
+			int kids = childCount(n.key());
 			sub = statusLabel(n) + (kids == 0 ? "" : " · " + plural(kids, MapLayout.childNoun(n)));
 		}
 		double y = pl.y() + Math.max(pl.r(), b.isRoot() ? UIScale.scale(10f) : 0) + UIScale.scale(b.depth >= 2 ? 10 : 15);
@@ -1225,7 +1227,7 @@ final class SolarMap extends JComponent {
 		labelled.add(box);
 		// The name of whoever you are acting as in the local node's colour (amber on
 		// Dark, deep sky on Light); everyone else's in the map's ink.
-		boolean you = n.did().equals(acting);
+		boolean you = n.key().equals(acting);
 		centred(g, name, pl.x(), y, fade(you ? Theme.localNode() : ink(), Math.min(1f, 0.85f * alpha + (focus ? 0.13f : 0))));
 		if (sub != null) {
 			g.setFont(getFont().deriveFont(UIScale.scale(10f)));

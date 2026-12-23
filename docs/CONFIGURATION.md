@@ -281,8 +281,10 @@ The window's layout is remembered in `prefs.properties` too, all optional:
 (`comfortable` or `compact` rows in tables and lists, *Settings → Theme →
 Density*), `ui.window.bounds` and
 `ui.window.maximised` (the window's last size and place; without them it
-opens at about 1200 × 800), and `ui.peers.examples` (`off` hides the example
-homes on the Peers map, *Show examples*). On Linux and macOS,
+opens at about 1200 × 800), `ui.peers.examples` (`off` hides the example
+homes on the Peers map, *Show examples*) and `ui.peers.services` (`on` shows
+the owner's [configured services](proposals/PEERS.md#configured-services),
+*Show services*, off by default). On Linux and macOS,
 `ui.developerMenu` (`shown`) adds the Developer menu under *Settings →
 Developer → Developer menu*. Its commands are always available through
 [Search](NAVIGATION.md#the-top-line), including on Windows.
@@ -391,7 +393,7 @@ other peers, so the initial list is not a limit on who it contacts.
 
 The [Peers map](proposals/PEERS.md#discovery-through-a-hub) shows the
 nodes your Home discovers. Open *Settings → Peers → Open the Peers map*
-and turn off *Show examples* to see just your Home and live peer data.
+and turn off *Show examples* and *Show services* to see just your Home and live peer data.
 Neither opening the map nor hiding examples changes network participation.
 
 ### `chat`

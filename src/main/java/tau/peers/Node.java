@@ -1,27 +1,52 @@
 package tau.peers;
 
 import java.util.List;
+import java.util.Objects;
+
+import convex.core.data.Strings;
 
 /**
- * Another participant as a source reports it: a venue, a user on a venue, an
- * agent of a user. Deliberately little is assumed, because the network's
- * records will change: the DID is the one stable key, and everything a card
- * might show is an open list of {@link Fact}s.
+ * A Tau node is a display snapshot of an entity on the star map. Its source
+ * owns the underlying record. Only the map key enters layout and selection.
  *
  * <p>{@code kind}, {@code relation} and {@code status} are open strings;
  * the constants below are the ones Tau draws specially, and anything
- * else is shown plainly. {@code belongsTo} is the DID of the node this one is
+ * else is shown plainly. {@code belongsTo} is the key of the node this one is
  * part of (a user's venue, an agent's user), or null.
  *
  * <p>The key need not be a bare DID: a part of a principal the network knows
  * by one DID, such as a venue's operator, which acts as the venue itself, is
  * keyed by a DID URL under it ({@code <venueDID>#operator}).
  */
-public record Node(String did, String name, String kind, String relation, String status, String belongsTo,
+public record Node(Reference reference, String name, String kind, String relation, String status, String belongsTo,
 		List<Fact> facts) {
+
+	/** A stable layout key and the identifier the owner can inspect and copy. */
+	public record Reference(String key, String label, String value) {
+		public Reference {
+			if (key == null || key.isBlank() || label == null || label.isBlank() || value == null || value.isBlank())
+				throw new IllegalArgumentException("A map reference needs a key and a labelled identifier");
+		}
+
+		/** Keep local addresses and names out of saved placements. */
+		public static Reference local(String kind, String scope, String label, String value) {
+			String key = "local:" + kind + ":" + Strings.create(scope + "\n" + value).getHash().toHexString();
+			return new Reference(key, label, value);
+		}
+	}
+
+	/** Existing DID and DID URL keys retain their colours, positions and tracking. */
+	public Node(String did, String name, String kind, String relation, String status, String belongsTo, List<Fact> facts) {
+		this(new Reference(did, "DID", did), name, kind, relation, status, belongsTo, facts);
+	}
+
+	public String key() {
+		return reference.key();
+	}
 
 	/** Venues and P2P nodes are stars, users are planets, agents are moons. */
 	public static final String VENUE = "venue", PERSON = "person", AGENT = "agent", PEER = "peer";
+	public static final String MCP = "mcp", WEBSITE = "website";
 
 	/**
 	 * Relations to you. Your own venue is {@code self}; on it, you are
@@ -35,16 +60,16 @@ public record Node(String did, String name, String kind, String relation, String
 
 	/** Statuses. */
 	public static final String CONNECTED = "connected", IDLE = "idle", OFFLINE = "offline",
-		NOT_CONNECTED = "not-connected";
+		NOT_CONNECTED = "not-connected", CONFIGURED = "configured";
 
 	public Node {
-		if (did == null || did.isBlank()) throw new IllegalArgumentException("A node needs a DID");
+		Objects.requireNonNull(reference);
 		facts = (facts == null) ? List.of() : List.copyOf(facts);
 	}
 
-	/** The name to show: the node's own, else its DID. */
+	/** The name to show: the node's own, else its public identifier. */
 	public String label() {
-		return (name != null && !name.isBlank()) ? name : did;
+		return (name != null && !name.isBlank()) ? name : reference.value();
 	}
 
 	public boolean is(String kind) {

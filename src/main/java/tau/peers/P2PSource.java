@@ -164,7 +164,7 @@ public final class P2PSource implements PeerSource {
 				Node.UNKNOWN, connected ? Node.CONNECTED : Node.NOT_CONNECTED, null,
 				List.of(Node.Fact.of("Route", route), Node.Fact.of("Node ID", did.toString()))));
 		}
-		nodes.sort(Comparator.comparing((Node n) -> !Node.CONNECTED.equals(n.status())).thenComparing(Node::did));
+		nodes.sort(Comparator.comparing((Node n) -> !Node.CONNECTED.equals(n.status())).thenComparing(Node::key));
 		return new Snapshot(State.JOINED, nodes.size(), nodes.stream().limit(LIMIT).toList());
 	}
 

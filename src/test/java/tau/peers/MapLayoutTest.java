@@ -143,7 +143,7 @@ class MapLayoutTest {
 			node("u", Node.PERSON, Node.TRUSTED, "v")));
 		MapLayout l = new MapLayout(g, MapSettings.DEFAULT);
 		assertEquals(4, l.childCount(P + "v"));
-		assertEquals(List.of(P + "u"), l.childrenOf(P + "v").stream().map(Node::did).toList(), "only the known are named");
+		assertEquals(List.of(P + "u"), l.childrenOf(P + "v").stream().map(Node::key).toList(), "only the known are named");
 		MapLayout.Body unnamed = l.get(P + "v#0");
 		assertNotNull(unnamed);
 		assertNull(unnamed.node);

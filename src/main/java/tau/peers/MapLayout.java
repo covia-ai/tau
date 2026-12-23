@@ -50,7 +50,7 @@ public final class MapLayout {
 	public static final class Body {
 		/** The node, or null for a body its owner reports but nobody has introduced. */
 		public final Node node;
-		/** The node's DID, or the owner's key with {@code #n} for an unnamed body. */
+		/** The node's key, or the owner's key with {@code #n} for an unnamed body. */
 		public final String key;
 		public final Body parent;
 		public final int depth;
@@ -119,16 +119,16 @@ public final class MapLayout {
 	public MapLayout(PeerGraph graph, MapSettings settings) {
 		this.settings = settings;
 		Map<String, Node> parentOf = new LinkedHashMap<>();
-		for (Node n : graph.nodes()) parentOf.put(n.did(), ownerOf(graph, n));
+		for (Node n : graph.nodes()) parentOf.put(n.key(), ownerOf(graph, n));
 		// Roots first, then each body under its owner, in the graph's order.
 		Map<String, List<Node>> kids = new LinkedHashMap<>();
 		for (Node n : graph.nodes()) {
-			Node p = parentOf.get(n.did());
-			if (p != null) kids.computeIfAbsent(p.did(), x -> new ArrayList<>()).add(n);
+			Node p = parentOf.get(n.key());
+			if (p != null) kids.computeIfAbsent(p.key(), x -> new ArrayList<>()).add(n);
 		}
 		for (Node n : graph.nodes()) {
-			if (parentOf.get(n.did()) != null) continue;
-			Body root = new Body(n, n.did(), null);
+			if (parentOf.get(n.key()) != null) continue;
+			Body root = new Body(n, n.key(), null);
 			roots.add(root);
 			grow(root, kids);
 		}
@@ -141,10 +141,10 @@ public final class MapLayout {
 		Node owner = graph.owner(n);
 		if (owner == null) return null;
 		Set<String> seen = new HashSet<>();
-		seen.add(n.did());
+		seen.add(n.key());
 		int depth = 0;
 		for (Node a = owner; a != null; a = graph.owner(a)) {
-			if (!seen.add(a.did()) || ++depth > MAX_DEPTH) return null; // a cycle, or too deep: drawn free
+			if (!seen.add(a.key()) || ++depth > MAX_DEPTH) return null; // a cycle, or too deep: drawn free
 		}
 		return owner;
 	}
@@ -153,7 +153,7 @@ public final class MapLayout {
 		byKey.put(b.key, b);
 		List<Node> known = kids.getOrDefault(b.key, List.of());
 		for (Node n : known) {
-			Body c = new Body(n, n.did(), b);
+			Body c = new Body(n, n.key(), b);
 			b.children.add(c);
 			grow(c, kids);
 		}
@@ -211,7 +211,7 @@ public final class MapLayout {
 
 	/**
 	 * Roots, kept apart: each starts where it was placed, or your own venue at
-	 * the centre, or where its DID puts it; then those nobody placed are pushed
+	 * the centre, or where its key puts it; then those nobody placed are pushed
 	 * off one another, always the same way. A view concern only; the settings
 	 * keep just what was placed.
 	 */
@@ -347,7 +347,7 @@ public final class MapLayout {
 		return roots;
 	}
 
-	/** The body for a DID, or an unnamed body's key; null if not drawn. */
+	/** The body for a key, or an unnamed body's key; null if not drawn. */
 	public Body get(String key) {
 		return (key == null) ? null : byKey.get(key);
 	}

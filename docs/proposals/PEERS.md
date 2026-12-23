@@ -2,7 +2,9 @@
 
 The Peers map shows Home, its users and their agents. If the venue has
 [joined the P2P network](../CONFIGURATION.md#p2p-discovery), the map also
-shows nodes it discovers. Example homes can be hidden. Remote agent
+shows nodes it discovers. *Show services* adds the owner's configured MCP
+servers and trusted websites. *Show examples* controls the sample homes
+independently. Remote agent
 discovery, directories and following remain [proposals](NETWORK.md).
 The model is `tau.peers` and the screen is in `ui/peers`. *Settings → Peers*
 opens the map, copies the owner's identity and says where the venue's
@@ -11,31 +13,34 @@ web API listens.
 - **Two structures, never mixed.** *Peer data* is what is known about other
   nodes, as a source reports it. *Map settings* are how this installation
   chooses to draw them: orbit sizes, where a body was dragged, the view.
-  Settings refer to nodes by DID and hold no facts about them.
-- **Assume little about a node.** A node is a DID, a display name, what it is,
+  Settings refer to nodes by map key and hold no facts about them.
+- **Assume little about a node.** A node has a reference, a display name, what it is,
   how it relates to you, its status, what it belongs to, and an open set of
   facts. Everything else is expected to change as the network's records do.
 - **One source, many kinds.** The map combines the embedded venue, P2P
-  peers and optional examples. A node's relation determines its orbit.
+  peers, configured services and optional examples. A node's relation determines its orbit.
 - **Settings are local and disposable.** They live with this installation,
   never travel to peers, and can be reset at any time without touching
   anything real.
-- **Live first where it is honest.** The services Tau already talks to
-  can be shown live even when the venue stays off the P2P network.
+- **Separate configuration from reachability.** A service can be shown
+  even when the venue stays off the P2P network. Its last test describes
+  that test alone.
 
 ## Peer data
 
-A node can represent a participant known only by key, a venue, a user on
-a venue, or an agent of a user. Tau assumes only this much:
+A Tau node (`tau.peers.Node`) is the map's view of an entity. The source
+keeps the underlying record and decides which facts to expose. This lets a
+website and a lattice peer use the same selection, card and menu without
+requiring the website to run any network protocol beyond the web.
 
 | Part | What it is |
 |---|---|
-| Identity | The node's DID. The one stable key; everything else hangs off it. |
+| Reference | Stable map key, plus the identifier the person can inspect and copy and its label. |
 | Name | A real, human name for the node, as it gives it or as you know it. |
-| Kind | Peer, venue, person (a user) or agent. An unknown kind is shown plainly. |
+| Kind | Peer, venue, person, agent, MCP server or website. An unknown kind is shown plainly. |
 | Relation | How it relates to you. Your own venue is yourself; on it, you are yourself, its operator is the admin, and anyone else is a member. Elsewhere, users are people you trust, services you use, or known; venues are linked to you, listed in a directory, or unknown. |
-| Status | Connected, idle, offline, or not connected. |
-| Belongs to | The DID of the node this one is part of: a user's venue, an agent's user. |
+| Status | Connected, idle, offline, not connected or configured. |
+| Belongs to | The map key of the parent, for example a user's venue or an agent's user. |
 | Facts | An ordered set of labelled values for the card: address, reach, how you met, what they may do, what is shared. |
 
 Facts are an open list, not fields, so a new kind of record needs no change
@@ -47,7 +52,7 @@ The map draws one tree, by ownership, with the same rules at every depth
 (`MapLayout`): a node whose owner the graph does not have is a root, free on
 the plane, and every other node orbits its owner. So:
 
-- **Stars are venues or P2P nodes.** Your own is Home, at the centre. Every other venue is
+- **Stars are venues, P2P nodes or services.** Your own venue is Home, at the centre. Every other venue is
   a star system far out, linked to you when its relation is "linked".
 - **Planets are users**, orbiting their venue. Your venue has at least two:
   its admin, the operator, and you.
@@ -78,16 +83,13 @@ remain available to inspect without opening a chat.
 The map reads one source, which can be swapped or combined, and refreshes
 when the source says something changed:
 
-1. **Samples** use `did:example` identifiers. The *Sample homes* chip shows
-   while they are on and each sample's card marks it as an example.
+1. **Samples** use `did:example` identifiers. Each sample's card marks it as an example.
    *Show examples* in the Peers header hides them, remembered on this computer
    ([CONFIGURATION.md](../CONFIGURATION.md#the-file)).
 2. **Your venue**, live now: the embedded venue, its operator, you and their
    agents, read in-process.
-3. **Local services** (proposed). Tau already talks to real services: the model
-   provider, Discord, Moltbook, the Convex peer, Claude Code, and MCP clients
-   connected to the venue. Each can be a system of its own with its live
-   status, linked to yours.
+3. **Configured services.** The optional [services layer](#configured-services)
+   reads the owner's MCP server records and domains trusted for web reading.
 4. **The P2P network.** The venue can report nodes by key and connection
    state. Finding a node alone tells us neither whether it runs Covia nor
    which users or agents it hosts.
@@ -96,6 +98,29 @@ Relations come from the source, not the map. A follow, an introduction and a
 capability grant express different facts; a visual “trusted” relation must not
 imply permissions that were never granted. The network relationship model
 remains a decision in [NETWORK.md](NETWORK.md#shared-spaces-and-contacts).
+
+## Configured services
+
+*Show services* is off by default. Turning it on or returning to the map
+reads local records for the named owner. The operator sees none of the
+owner's services. The map makes no requests to servers or websites.
+It shows up to 64 service stars, MCP servers ordered by their local names
+then websites by domain. The overview lists the first four and gives the
+total when the map reaches its limit.
+
+`ServicePeers` projects a server's label, local name, last test result and
+tool counts. It omits the URL, token reference and tool definitions.
+Websites come from the trusted sites list, only for entries that pass
+Tau's domain checks. An MCP server and a website at the same host remain
+distinct. Each offers its own copy action. A service key combines its kind
+with a hash of the owner's DID and the local server name or normalised
+domain. This keeps the literal service identifiers out of stored positions.
+
+To add a kind, project the entity into a `Node` with a stable
+`Node.Reference`, supply the nodes through a `PeerSource` and use a
+`PeerLayer` for a group whose visibility the owner controls. Layout follows
+the map key and parent. Any domain action still needs its source's own
+identity and permission checks.
 
 ## Discovery through a hub
 
@@ -134,14 +159,15 @@ comparing each pair of stars when placing them.
 
 ## Map settings
 
-Map settings contain ring sizes, placements keyed by DID, zoom, tracking and
+Map settings contain ring sizes, placements keyed by node, zoom, tracking and
 pause preferences. They hold no node names, statuses or permissions. Defaults
 give unplaced nodes stable positions; invalid stored settings fall back to
 defaults. Resetting the map changes presentation only.
 
 Settings are versioned separately from peer data. Placements for absent nodes
-are pruned on a complete snapshot. A pending, failed or truncated read
-keeps them. Geometry and serialisation details belong in
+are pruned on a complete snapshot. Existing DID keys are unchanged. Hiding a
+layer keeps its placements. A pending, failed or truncated P2P read
+also keeps placements. Geometry and serialisation details belong in
 `MapSettings` and its tests.
 
 **Where they live.** In Tau's own adapter state on the venue, under the
@@ -155,15 +181,14 @@ the operator keeps a separate arrangement.
 ## Steps
 
 1. **A model behind the map** (in place). The map reads peer data from a
-   source and map settings from their own store, joined by DID; the samples
-   are one source (`SamplePeerSource`). Stars are venues, planets users,
-   moons agents. `MapSettingsTest` covers the relation to orbit, the hashed
+   source and map settings from their own store, joined by key. The samples
+   are one source (`SamplePeerSource`). `MapSettingsTest` covers the relation to orbit, the hashed
    defaults, resizing and the stored form.
 2. **Your venue live** (in place). The sun, its admin and you, with each
    one's agents and their run state, read in-process from the embedded venue
    (`HomePeers`, `HomePeersVenueTest`); the other venues stay samples.
-3. **Local services live.** The real connections listed above, as systems
-   with real status.
+3. **Configured services** (in place). Other connections and live status
+   can follow when their sources supply them.
 4. **Live P2P peers** (in place). The map follows Covia's
    [discovery through a hub](#discovery-through-a-hub). Joining from
    Settings remains proposed.

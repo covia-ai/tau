@@ -37,7 +37,7 @@ public final class PeersSettingsPanel extends JPanel {
 		form.add(Styles.classes(Labels.text("The people and homes your " + APP_NAME + " knows"), Styles.SECTION));
 		form.add(SelectableText.description("Your home and the people and agents in it, on the Peers map. "
 			+ "If your Home has joined the P2P network, the map also shows peers it discovers. "
-			+ "You can hide the example homes.").small(), "wmin 0, w 10::");
+			+ "You can show your MCP servers and trusted websites, or hide the example homes.").small(), "wmin 0, w 10::");
 		JPanel row = new JPanel(new MigLayout("insets 0, gap 8", "[][]", ""));
 		row.setOpaque(false);
 		javax.swing.JButton map = Buttons.secondary("Open the Peers map");

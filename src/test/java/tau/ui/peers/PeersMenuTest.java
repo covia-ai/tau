@@ -42,6 +42,18 @@ class PeersMenuTest {
 	}
 
 	@Test
+	void aConfiguredServiceCannotActAsALocalAgentWithTheSameName() {
+		Node service = new Node(Node.Reference.local(Node.MCP, YOU, "server name", "scout"),
+			"Scout", Node.MCP, Node.USES, Node.CONFIGURED, null, null);
+		List<Node> nodes = new ArrayList<>(local.nodes());
+		nodes.add(service);
+		map.setData(new PeerGraph(nodes), MapSettings.DEFAULT, true);
+		assertNull(menu.localAgent(service));
+		assertTrue(links(service.key()).isEmpty());
+		assertEquals(1, links(YOU + PATH).size());
+	}
+
+	@Test
 	void theCardFollowsTheSelectedKeyUntilItDisappears() {
 		List<String> selections = new ArrayList<>();
 		SolarMap live = new SolarMap(selections::add, () -> {}, settings -> {});

@@ -30,9 +30,9 @@ class HomePeersTest {
 		PeerGraph g = new PeerGraph(home(List.of(new HomePeers.Agent("chat", "Assistant", "RUNNING"),
 			new HomePeers.Agent("old", "Old", "SUSPENDED"))));
 		Node sun = g.home();
-		assertEquals(VENUE, sun.did());
+		assertEquals(VENUE, sun.key());
 		List<Node> planets = g.partsOf(VENUE);
-		assertEquals(List.of(VENUE + "#operator", YOU), planets.stream().map(Node::did).toList());
+		assertEquals(List.of(VENUE + "#operator", YOU), planets.stream().map(Node::key).toList());
 		assertEquals(List.of(Node.OPERATOR, Node.SELF), planets.stream().map(Node::relation).toList());
 		assertEquals(0, MapSettings.DEFAULT.ringOf(planets.get(0)), "the admin on the inner ring");
 		assertEquals(1, MapSettings.DEFAULT.ringOf(planets.get(1)), "you on the users ring");
@@ -41,7 +41,7 @@ class HomePeersTest {
 		// Moons: each agent belongs to the planet of the principal that owns it, keyed apart.
 		assertEquals(List.of("Odin"), g.partsOf(VENUE + "#operator").stream().map(Node::label).toList());
 		List<Node> yours = g.partsOf(YOU);
-		assertEquals(List.of(YOU + "/g/chat", YOU + "/g/old"), yours.stream().map(Node::did).toList());
+		assertEquals(List.of(YOU + "/g/chat", YOU + "/g/old"), yours.stream().map(Node::key).toList());
 		assertEquals(List.of(Node.CONNECTED, Node.CONNECTED), yours.stream().map(Node::status).toList(),
 			"on your own venue, reachable whatever they are doing: never greyed out");
 		assertTrue(yours.get(1).facts().contains(Node.Fact.of("State", "Suspended")), "what it is doing is on its card");
@@ -53,7 +53,7 @@ class HomePeersTest {
 	@Test
 	void anAgentIsColouredAlikeOnTheMapAndInTheAgentList() {
 		Node moon = new PeerGraph(home(List.of(new HomePeers.Agent("helper", "Helper", "SLEEPING")))).get(YOU + "/g/helper");
-		assertEquals(tau.ui.peers.Colours.of(moon.did()), tau.ui.peers.Colours.agent(YOU, "helper", false),
+		assertEquals(tau.ui.peers.Colours.of(moon.key()), tau.ui.peers.Colours.agent(YOU, "helper", false),
 			"the agent list colours by owner and id; the map by the moon's key");
 	}
 
@@ -68,7 +68,7 @@ class HomePeersTest {
 		PeerSource s = PeerSource.combined(new SamplePeerSource(), new LiveSource(() -> home(List.of())));
 		s.refresh();
 		PeerGraph g = s.graph();
-		assertEquals(VENUE, g.home().did(), "one sun, and it is yours");
+		assertEquals(VENUE, g.home().key(), "one sun, and it is yours");
 		assertEquals(1, g.nodes().stream().filter(n -> n.is(Node.VENUE) && Node.SELF.equals(n.relation())).count());
 		assertTrue(g.get("did:example:alice-venue") != null, "the samples are still there");
 		assertTrue(s.sample(), "still a preview while any source is a sample");

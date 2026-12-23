@@ -26,7 +26,7 @@ class P2PSourceTest {
 		assertEquals(1, result.total());
 		assertTrue(result.complete());
 		Node peer = result.nodes().getFirst();
-		assertEquals(OTHER, peer.did());
+		assertEquals(OTHER, peer.key());
 		assertEquals(Node.PEER, peer.kind());
 		assertEquals(Node.UNKNOWN, peer.relation());
 		assertNull(peer.name());
@@ -35,7 +35,7 @@ class P2PSourceTest {
 		assertNull(new PeerGraph(result.nodes()).home());
 
 		Node later = snapshot(Maps.of("did", OTHER, "name", "Home", "connected", true)).nodes().getFirst();
-		assertEquals(peer.did(), later.did());
+		assertEquals(peer.key(), later.key());
 		assertEquals("Home", later.name());
 		assertEquals(Node.CONNECTED, later.status());
 	}
@@ -56,6 +56,6 @@ class P2PSourceTest {
 		assertEquals(entries.length, result.total());
 		assertFalse(result.complete());
 		assertEquals(P2PSource.LIMIT, result.nodes().size());
-		assertEquals(OTHER, result.nodes().getFirst().did());
+		assertEquals(OTHER, result.nodes().getFirst().key());
 	}
 }

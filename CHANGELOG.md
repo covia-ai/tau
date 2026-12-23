@@ -66,8 +66,9 @@ that call the old operation names still work.
 
 ### Good to know
 
-- If you enable [P2P discovery](docs/CONFIGURATION.md#p2p-discovery), the
-  Peers map shows nodes your Home discovers and which are connected.
+- The [Peers map](docs/proposals/PEERS.md) can show your configured MCP
+  servers and trusted websites alongside nodes your Home discovers through
+  [P2P](docs/CONFIGURATION.md#p2p-discovery).
 - Coding jobs are off until you turn them on, and *Turn off* now stops every
   project, including those declared in `config.json`
   ([INTEGRATIONS.md](docs/INTEGRATIONS.md#claude-code)).

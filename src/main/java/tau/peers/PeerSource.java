@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Where peer data comes from: your own venue, the P2P network and
+ * Where peer data comes from: your own venue, services, the P2P network and
  * optional examples (docs/proposals/PEERS.md). A source
  * only reports; it never sees or stores how the map draws what it reports.
  */
@@ -12,6 +12,11 @@ public interface PeerSource {
 
 	/** What is known now. Cheap to call; never null. */
 	PeerGraph graph();
+
+	/** Independently visible groups in this source, in display order. */
+	default List<PeerLayer> layers() {
+		return List.of();
+	}
 
 	/** Whether this is sample data, which the map labels as a preview. */
 	default boolean sample() {
@@ -38,11 +43,16 @@ public interface PeerSource {
 
 	/**
 	 * Several sources as one: their graphs joined, a later source's node
-	 * replacing an earlier one's with the same DID; sample if any is.
+	 * replacing an earlier one's with the same key; sample if any is.
 	 */
 	static PeerSource combined(PeerSource... sources) {
 		List<PeerSource> all = List.of(sources);
 		return new PeerSource() {
+			@Override
+			public List<PeerLayer> layers() {
+				return all.stream().flatMap(s -> s.layers().stream()).toList();
+			}
+
 			@Override
 			public PeerGraph graph() {
 				List<Node> nodes = new ArrayList<>();
