@@ -100,6 +100,41 @@ signing key identifier and rotation or revocation references. Volatile endpoint
 and public profile data should remain separate from the local identity record
 ([IDENTITY.md](../IDENTITY.md)). A public directory listing is opt-in.
 
+## From discovery to an agent request
+
+The [hub test](PEERS.md#discovery-through-a-hub) proves that one Home
+can learn another Home's key through a third node. The next test should
+use only public Covia operations from Tau. Run two outbound-only Homes
+and a listening hub locally, with no public seeds. Keep a plain Convex
+P2P node in the network to check what Tau can infer from discovery alone.
+
+1. **Join.** Give each Home just the hub's key and P2P address. Check
+   that both learn the other nodes without a preloaded directory. Check
+   that a fresh outbound-only Home without seeds stays isolated. Repeat
+   with a second seed, stop the first and restart one Home. Record which
+   routes and records survive and which have to be learned again.
+2. **Identify.** Match nodes by key, even when names coincide. A node can
+   serve several principals and a principal can publish several nodes.
+   Distinguish a signed P2P advertisement from a live connection. Verify
+   lattice exchange with a plain Convex peer even if it publishes no name.
+   Show a remote agent only after verifying which venue offers it and under
+   what identity. Keep an unlisted agent private.
+3. **Request.** Have one agent send an authorised request to the advertised
+   agent through the hub. Check the caller and grant at the destination.
+   Match the result to the original request and expected responder.
+   A relay accepting a message proves only the first hop. Repeat without
+   the grant and verify that the destination refuses before running work.
+4. **Lose contact.** Withdraw the publication and check that an older copy
+   cannot restore it. With the only route down, distinguish an unreachable
+   destination from a request whose outcome is unknown. Never repeat a
+   possibly accepted operation just because its reply was lost.
+
+Convex supplies signed records and transport. Covia needs to expose the
+verified service binding and carry the request through its existing agent
+and permission checks. Tau consumes those results for the map and actions.
+The wire format and choice of request transport remain open. Today's
+[remote agents](../REMOTE_AGENTS.md) use separately configured access.
+
 ## Work, skills and payment
 
 The intended service flow is discovery, agreement on scope and price,
@@ -125,8 +160,9 @@ Contacts should show identity and permissions; shared spaces should show their
 participants; spending should show allowances and outcomes. Discovery should
 show offers and evidence without implying a global trust score.
 
-The [Peers view](PEERS.md) currently combines the live home venue with sample
-remote nodes. It is a preview, not evidence of active remote connections.
+The [Peers view](PEERS.md) combines Home, optional examples and configured
+services with live discovery when P2P is enabled. A connected node alone
+does not establish that an agent there can be contacted.
 
 ## Open questions
 

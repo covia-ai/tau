@@ -4,8 +4,8 @@ The Peers map shows Home, its users and their agents. If the venue has
 [joined the P2P network](../CONFIGURATION.md#p2p-discovery), the map also
 shows nodes it discovers. *Show services* adds the owner's configured MCP
 servers and trusted websites. *Show examples* controls the sample homes
-independently. Remote agent
-discovery, directories and following remain [proposals](NETWORK.md).
+independently. [Contacting a discovered agent](NETWORK.md#from-discovery-to-an-agent-request),
+directories and following remain proposals.
 The model is `tau.peers` and the screen is in `ui/peers`. *Settings → Peers*
 opens the map, copies the owner's identity and says where the venue's
 web API listens.
@@ -127,7 +127,7 @@ identity and permission checks.
 `PeerDiscoveryIT` launches three temporary Tau venues with the same display
 name. Two dial out, each given only the hub's key and address. The first
 learns the second's key and name through the hub. It has a connection to
-the hub and no route to the second Home. The test also checks that an
+the hub and no direct connection to the second Home. The test also checks that an
 ordinary Home stays out of P2P. Run it with `mvn verify "-Dit.test=PeerDiscoveryIT"`.
 It advertises loopback and uses no public seeds. The hub's temporary
 [P2P listener](../CONFIGURATION.md#p2p-discovery) binds all interfaces.
@@ -148,8 +148,9 @@ These reads leave no job records. The map never joins or dials.
 
 Each peer is keyed by its `did:key`. A name can arrive later, and may
 duplicate Home's. The map ignores claimed aliases and shows the key,
-connection status and route on the card. An advertised relay alone does
-not mean a connection exists. Discovery gives no local actions, access
+connection status and route on the card. A node offering to forward
+messages and a node naming an intermediary are separate claims. Neither
+guarantees delivery. Discovery gives no local actions, access
 or [directory listing](NETWORK.md#node-directories).
 
 The overview offers the first four peers. *Whole map* includes up to 64
