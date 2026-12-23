@@ -37,7 +37,7 @@ say “ask another agent to check this” without knowing a protocol name.
 | `integrations` | Connect or use external services, websites with APIs, messaging bots, connected accounts and MCP tool servers. |
 | `covia-grid` | Find and run operations across venues, follow jobs, verify results and work with Covia adapters, assets and lattice data. |
 | `convex` | Check balances, request payments or explore the Convex network, accounts, contracts, Lisp, consensus and the Convex lattice. |
-| `system` | Understand Tau, see which screen the owner is on and guide them, diagnose a fault, inspect logs, change settings, learn a skill or improve Tau itself. |
+| `system` | Load to understand the environment you are operating in on the user's machine: Tau, its window and the screen the owner came from, its settings, logs and faults, and how to learn a skill or improve Tau itself. |
 | `security` | Protect secrets and privacy, check permissions, manage access tokens, revoke access or respond to suspicious activity. |
 
 The index grows as the session takes on work. For example, loading

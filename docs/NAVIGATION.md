@@ -120,7 +120,9 @@ so they sit apart from the breadcrumbs. Use Alt+Left and Alt+Right (⌘[ and
 `v/ops/tau/window` (`tau_window`) tells one of your agents which place is on
 view, by address and by the names on screen, and on request every place there
 is with what it is for (`WindowOperation`). The `interface` skill teaches an
-agent to guide you with it.
+agent to guide you with it. A chat starts with none of this: the `system`
+skill's description says to load it to understand the environment the agent
+operates in, and `interface`, with its tools, loads from there.
 
 - It says where you are, down to the job, room or folder open, and where you
   were before that: the chat is on Home, so this is the screen you came from.

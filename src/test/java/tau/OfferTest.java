@@ -61,6 +61,18 @@ class OfferTest {
 	}
 
 	@Test
+	void charactersThatDoNotShowNeitherHideAKeyNorReachTheCard() {
+		String zeroWidth = "\u200B", rightToLeft = "\u202E";
+		refused(Maps.of("place", "settings", "reason", "Paste " + KEY.substring(0, 2) + zeroWidth + KEY.substring(2)));
+		refused(Maps.of("place", "settings", "reason", zeroWidth + rightToLeft));
+		refused(server("Tracker", "https://mcp.example.com/" + zeroWidth + "mcp"));
+		Offer made = Offer.of(Maps.of("mcpServer", Maps.of("name", "Track" + zeroWidth + "er", "address", "https://mcp.example.com/mcp"),
+			"reason", rightToLeft + WHY));
+		assertEquals("Tracker", made.server().name());
+		assertEquals(WHY, made.reason());
+	}
+
+	@Test
 	void aPlaceMustBeOnTheMapUnlessItIsAnItemOfOneThatIs() {
 		List<Place> map = List.of(new Place("jobs", "Jobs", null, List.of()),
 			new Place("settings", "Settings", null, List.of(new Place("settings/theme", "Theme", null, List.of()))));
