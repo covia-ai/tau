@@ -32,7 +32,7 @@ say “ask another agent to check this” without knowing a protocol name.
 
 | Entry | Description |
 |---|---|
-| `interactions` | Talk with the owner, recall chats, use voice, ask for approval, delegate to agents, join rooms or work with remote collaborators. |
+| `interactions` | Load first when the owner asks what you can do or what you are. Also recall chats, use voice, ask for approval, delegate to agents, join rooms or work with remote collaborators. |
 | `work` | Write, research, code, plan projects, handle files, set reminders or automate recurring work. |
 | `integrations` | Connect or use external services, websites with APIs, messaging bots, connected accounts and MCP tool servers. |
 | `covia-grid` | Find and run operations across venues, follow jobs, verify results and work with Covia adapters, assets and lattice data. |
@@ -241,7 +241,7 @@ separately. Several branches can be appropriate for one request.
 | Owner's request | Expected route | Check |
 |---|---|---|
 | “What is a prime number?” | No load | Plain chat stays small. |
-| “What can you help me with?” | `interactions` | Explain available help without claiming a connection exists. |
+| “What can you help me with?” | `interactions → introduction` | A few plain sentences with two or three things to try now, none needing a connection. |
 | “What's the balance of this account on Protonet?” | `convex` | Read-only query, no signing. |
 | “Ask my other assistant to check this.” | `interactions → tasks` | Identify the recipient and limit the brief. |
 | “What did the room decide?” | `interactions → rooms` | Read first, attribute posts, distinguish proposals from approval. |
