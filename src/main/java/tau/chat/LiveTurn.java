@@ -48,16 +48,10 @@ public final class LiveTurn {
 	/** The status is one line; longer narration is cut at a word. */
 	static final int STATUS_CHARS = 90;
 	/**
-	 * The field of a {@code tool:start} or {@code tool:progress} event that
-	 * names the call's job, so the owner can stop that call alone. The venue
-	 * does not send it yet (covia-ai/covia#778); until it does, no call has a
-	 * job here.
-	 */
-	public static final String JOB = "job";
-	/**
-	 * Why Tau cancels a call the owner stopped. The venue makes it the job's
-	 * error and the call's result, so the model, the Jobs screen and the
-	 * turn's steps all read it; Tau knows a step was stopped, not failed, by it.
+	 * Why Tau stops a reply or a call for the owner. For a call, the venue
+	 * gives it as the job's error and in the call's result, so the model, the
+	 * Jobs screen and the turn's steps all read it; Tau knows a step was
+	 * stopped, not failed, by it.
 	 */
 	public static final String STOP_REASON = "Stopped by the owner in the chat";
 
@@ -73,8 +67,6 @@ public final class LiveTurn {
 	private final Map<String, String> labels = new HashMap<>();
 	/** Tool call id → the tool's own name, until its result arrives. */
 	private final Map<String, String> tools = new HashMap<>();
-	/** Tool call id → the call's job, once an event names it, until its result arrives. */
-	private final Map<String, String> jobs = new HashMap<>();
 	private String status = PREPARING;
 	private Phase phase = Phase.PREPARING;
 	/** Agent calls asked so far this turn: each gets one spark out, none back. */
@@ -125,7 +117,6 @@ public final class LiveTurn {
 		t.heardAt = heardAt;
 		t.labels.putAll(labels);
 		t.tools.putAll(tools);
-		t.jobs.putAll(jobs);
 		t.startedAt.putAll(startedAt);
 		return t;
 	}
@@ -142,14 +133,13 @@ public final class LiveTurn {
 	}
 
 	/**
-	 * A tool call still running: the model's id for the call, its label, the
-	 * tool's own name, how long it has run, and its job, or null while no
-	 * event has named one.
+	 * A tool call still running: the model's id for the call, which stops it
+	 * alone, its label, the tool's own name, and how long it has run.
 	 */
-	public record Running(String id, String label, String tool, long millis, String job) {
+	public record Running(String id, String label, String tool, long millis) {
 		/** A call known only by its label and time. */
 		public Running(String label, long millis) {
-			this(null, label, null, millis, null);
+			this(null, label, null, millis);
 		}
 	}
 
@@ -168,8 +158,7 @@ public final class LiveTurn {
 			}
 		}
 		if (oldest == null) return null;
-		return new Running(oldest, labels.get(oldest), tools.get(oldest), (clock.getAsLong() - since) / 1_000_000,
-			jobs.get(oldest));
+		return new Running(oldest, labels.get(oldest), tools.get(oldest), (clock.getAsLong() - since) / 1_000_000);
 	}
 
 	/** The reply's text so far, as Markdown, or null while the model has written none. */
@@ -332,7 +321,6 @@ public final class LiveTurn {
 			labels.put(id, label);
 			tools.put(id, title);
 			startedAt.put(id, clock.getAsLong());
-			noteJob(id, data);
 		}
 		setStatus(label + "…");
 		return true;
@@ -347,7 +335,6 @@ public final class LiveTurn {
 	private boolean toolProgressed(AMap<AString, ACell> data) {
 		String id = str(RT.getIn(data, "id"));
 		String label = labels.get(id);
-		if (label != null) noteJob(id, data);
 		String doing = str(RT.getIn(data, "message"));
 		if (label == null || doing == null || doing.isBlank()) return false;
 		return setStatus(oneLine(label + " · " + oneLine(doing)));
@@ -367,7 +354,6 @@ public final class LiveTurn {
 		if (id != null) {
 			labels.remove(id);
 			known = tools.remove(id) != null;
-			jobs.remove(id);
 			startedAt.remove(id);
 		}
 		Integer at = (id != null) ? running.remove(id) : null;
@@ -381,13 +367,6 @@ public final class LiveTurn {
 		SessionHistory.Step started = steps.get(at);
 		steps.set(at, new SessionHistory.Step(true, started.title(), result, error, started.call()));
 		return true;
-	}
-
-	/** Keeps the job an event names for a running call; the first one named stands. */
-	private void noteJob(String id, AMap<AString, ACell> data) {
-		ACell cell = RT.getIn(data, JOB);
-		String job = (cell instanceof convex.core.data.ABlob b) ? b.toHexString() : str(cell);
-		if (job != null && !job.isBlank()) jobs.putIfAbsent(id, job);
 	}
 
 	private Integer latestRunning(String name) {

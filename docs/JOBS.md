@@ -82,11 +82,10 @@ The bar under the list, the right-click menu and the detail act on a job
 through Covia's job operations as the acting principal (`JobList`), off the
 event thread, and then read the list and any open detail again at once.
 
-Stop step in a chat cancels one running tool call's job as the owner, with
-Tau's stop reason as the job's error (`JobList.stop`). Covia's job cancel
-operation takes no reason, so this one goes through the engine's own cancel,
-which checks that the owner may manage the job. The job then shows here as
-*Cancelled*, with the reason in its detail.
+Stop step in a chat stops one running tool call as the owner, through Covia's
+`agent:cancelTurn` with the call's id and Tau's stop reason
+(`ChatSession.stopStep`). The call's job then shows here as *Cancelled*, with
+the reason in its detail. A stopped reply's chat job shows as *Cancelled* too.
 
 ## Known limits
 

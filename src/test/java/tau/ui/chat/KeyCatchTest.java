@@ -46,7 +46,7 @@ class KeyCatchTest {
 			public void newConversation() { }
 			public void inspectConversation(String sessionId) { }
 			public void showInSessions(String sessionId) { }
-			public void stopAgent(String agentId) { }
+			public void stopReply(tau.chat.ChatSession session, boolean waiting) { }
 			@Override public String storeNewSecret(String name, String value) {
 				stored.add(value);
 				return storedAs.apply(name);
@@ -170,7 +170,7 @@ class KeyCatchTest {
 			public void newConversation() { }
 			public void inspectConversation(String sessionId) { }
 			public void showInSessions(String sessionId) { }
-			public void stopAgent(String agentId) { }
+			public void stopReply(tau.chat.ChatSession session, boolean waiting) { }
 			@Override public boolean platformConnected(tau.connections.Platform p) { return true; }
 			@Override public tau.connections.PlatformTest.Result connectPasted(tau.connections.Platform p, String value) {
 				saved.add(p.id() + " " + value);
@@ -204,7 +204,7 @@ class KeyCatchTest {
 			public void newConversation() { }
 			public void inspectConversation(String sessionId) { }
 			public void showInSessions(String sessionId) { }
-			public void stopAgent(String agentId) { }
+			public void stopReply(tau.chat.ChatSession session, boolean waiting) { }
 			@Override public String privateAgentId() { return privateAgent[0]; }
 			@Override public void askPrivateAgent(String agentId, String text) { privately.add(agentId + ": " + text); }
 		});

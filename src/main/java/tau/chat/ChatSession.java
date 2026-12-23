@@ -24,6 +24,7 @@ import convex.core.data.AString;
 import convex.core.data.AVector;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
+import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
 import covia.adapter.AgentAdapter;
@@ -59,6 +60,7 @@ public final class ChatSession {
 	private static final String OP_CHAT = "v/ops/agent/chat";
 	private static final String OP_MESSAGE = "v/ops/agent/message";
 	private static final String OP_RESUME = "v/ops/agent/resume";
+	private static final String OP_CANCEL_TURN = "v/ops/agent/cancel-turn";
 
 	/** Time allowed for agent management calls (create/update/info). */
 	private static final long ADMIN_TIMEOUT_SECONDS = 30;
@@ -139,6 +141,12 @@ public final class ChatSession {
 	private Runnable onReady;
 	/** The wait for a reply, or null. Cancelling it ends the wait and leaves the chat job alone. */
 	private volatile CompletableFuture<ACell> inFlight;
+	/** The chat whose reply {@link #inFlight} waits for, or null. */
+	private volatile Asked asked;
+
+	/** A chat job, and the session the venue took its message into. */
+	private record Asked(Job job, String sessionId) {
+	}
 
 	public ChatSession(Venue venue, AppConfig.Chat config) {
 		this(venue, config, null);
@@ -499,6 +507,72 @@ public final class ChatSession {
 		return reply != null && reply.cancel(false);
 	}
 
+	/**
+	 * The wait for a reply that ended because the venue cancelled the chat,
+	 * unlike one ended by {@link #stopWaiting()}, whose turn runs on.
+	 */
+	public static final class StoppedException extends CancellationException {
+		private static final long serialVersionUID = 1L;
+
+		StoppedException() {
+			super("The chat was cancelled");
+		}
+	}
+
+	/**
+	 * Stops the reply: the turn this conversation is in, and the message being
+	 * waited on, which leaves the queue when the agent has not taken it yet.
+	 * The agent is not suspended, and carries on with its other
+	 * conversations and with messages still queued in this one. A
+	 * {@link #send} in flight throws {@link StoppedException}.
+	 *
+	 * @return false when there was nothing to stop
+	 */
+	public boolean stopReply() throws Exception {
+		String sid = sessionId;
+		if (sid == null) return false;
+		Asked chat = asked;
+		boolean stopped = cancelTurn(venue, config.agentId(), sid, null, LiveTurn.STOP_REASON);
+		// Another conversation's chat may still be waited for here, left for this one: it runs on
+		if (chat != null && sid.equals(chat.sessionId()) && !chat.job().isFinished()) {
+			venue.cancelJob(chat.job().getID());
+			stopped = true;
+		}
+		return stopped;
+	}
+
+	/**
+	 * Stops one running tool call of the turn this conversation is in, by the
+	 * model's id for the call. The turn carries on without its result.
+	 *
+	 * @return false when the call is not running
+	 */
+	public boolean stopStep(String toolCallId) throws Exception {
+		String sid = sessionId;
+		return sid != null && toolCallId != null
+			&& cancelTurn(venue, config.agentId(), sid, toolCallId, LiveTurn.STOP_REASON);
+	}
+
+	/**
+	 * Stops the turn an agent is in for one session, or with
+	 * {@code toolCallId} that call alone, by the venue's own
+	 * {@code agent:cancelTurn}.
+	 *
+	 * @return false when there was nothing to stop
+	 */
+	public static boolean cancelTurn(Venue venue, String agentId, String sessionId, String toolCallId, String reason)
+			throws Exception {
+		AMap<AString, ACell> input = Maps.of(Fields.AGENT_ID, agentId, Fields.SESSION_ID, sessionId, Fields.REASON, reason);
+		if (toolCallId != null) input = input.assoc(Fields.TOOL_CALL_ID, Strings.create(toolCallId));
+		Job job = venue.invoke(OP_CANCEL_TURN, input).get(ADMIN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		try {
+			return CVMBool.TRUE.equals(
+				RT.getIn(job.future().get(ADMIN_TIMEOUT_SECONDS, TimeUnit.SECONDS), Fields.CANCELLED));
+		} catch (ExecutionException e) {
+			throw unwrap(e);
+		}
+	}
+
 	/** Sends one user message and waits for the agent's reply. */
 	public Reply send(String message) throws Exception {
 		return send(message, ignored -> {
@@ -608,8 +682,9 @@ public final class ChatSession {
 
 		Job job = venue.invoke(OP_CHAT, input).get(ADMIN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
 		CompletableFuture<ACell> reply = job.future().copy();
-		inFlight = reply;
 		String acceptedSid = Ids.text(RT.getIn(job.getData(), Fields.SESSION_ID));
+		asked = new Asked(job, acceptedSid);
+		inFlight = reply;
 		if (acceptedSid != null) {
 			if (sessionGeneration == generation) sessionId = acceptedSid;
 			if (accepted != null) accepted.accept(acceptedSid);
@@ -619,7 +694,10 @@ public final class ChatSession {
 		try {
 			result = awaitReply(job, reply);
 		} finally {
-			if (inFlight == reply) inFlight = null;
+			if (inFlight == reply) {
+				inFlight = null;
+				asked = null;
+			}
 		}
 		String newSid = Ids.text(RT.getIn(result, Fields.SESSION_ID));
 		String returnedSid = (newSid != null) ? newSid : sid;
@@ -634,7 +712,8 @@ public final class ChatSession {
 	 * turn takes as long as its model and tool calls take, each of which the
 	 * venue bounds itself, and cutting it off from here would cancel the job and
 	 * lose the whole turn. The user ends a wait through
-	 * {@link #stopWaiting()}, whose {@link CancellationException} this throws.
+	 * {@link #stopWaiting()}, whose {@link CancellationException} this throws,
+	 * or the turn itself through {@link #stopReply()}.
 	 */
 	private static ACell awaitReply(Job job, CompletableFuture<ACell> reply) throws Exception {
 		try {
@@ -642,7 +721,7 @@ public final class ChatSession {
 		} catch (ExecutionException e) {
 			// A cancelled job carries no error message, so name what happened.
 			if (Status.CANCELLED.equals(job.getStatus())) {
-				throw new CancellationException("The chat was cancelled");
+				throw new StoppedException();
 			}
 			throw unwrap(e);
 		}

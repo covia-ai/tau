@@ -279,29 +279,13 @@ class LiveTurnTest {
 	}
 
 	@Test
-	void aRunningCallCarriesItsIdToolAndTheJobAnEventNames() {
-		long[] now = { 0 };
-		LiveTurn t = new LiveTurn(() -> now[0]);
+	void aRunningCallCarriesItsIdAndTool() {
+		LiveTurn t = new LiveTurn(() -> 0);
 		t.apply(event("tool:start", Maps.of("id", "a", "name", "web_search")), "Searching the web");
 		LiveTurn.Running r = t.longestRunning();
 		assertEquals("a", r.id());
 		assertEquals("web_search", r.tool());
-		assertNull(r.job(), "no job until an event names one");
-
-		t.apply(event("tool:progress", Maps.of("id", "a", "message", "reading", LiveTurn.JOB, "0x01a2")), null);
-		assertEquals("0x01a2", t.longestRunning().job(), "a progress event can name it");
-		t.apply(event("tool:progress", Maps.of("id", "a", "message", "more", LiveTurn.JOB, "0xffff")), null);
-		assertEquals("0x01a2", t.longestRunning().job(), "the first job named stands");
-
-		t.apply(event("tool:start", Maps.of("id", "b", "name", "file_read", LiveTurn.JOB,
-			convex.core.data.Blob.fromHex("beef"))), "Reading a file");
 		t.apply(event("tool:result", Maps.of("id", "a", "name", "web_search")), null);
-		r = t.longestRunning();
-		assertEquals("b", r.id());
-		assertEquals("beef", r.job(), "a job id sent as a blob reads as its hex");
-
-		t.apply(event("tool:progress", Maps.of("id", "zz", LiveTurn.JOB, "0x99")), null);
-		t.apply(event("tool:result", Maps.of("id", "b", "name", "file_read")), null);
-		assertNull(t.longestRunning(), "a job named for a call never seen starting is not kept");
+		assertNull(t.longestRunning());
 	}
 }

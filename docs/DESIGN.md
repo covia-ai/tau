@@ -160,7 +160,7 @@ A reply that broke off part way shows what had arrived with a quiet
 "Interrupted" note under it, from the mark the venue keeps on that turn
 (`interrupted`), so half an answer is never taken for a whole one.
 A step the owner stopped reads *Stopped*, greyed with a square, never a red
-*Failed*, since stopping was their own choice: Tau cancels the call with a
+*Failed*, since stopping was their own choice: Tau stops the call with a
 reason of its own (`LiveTurn.STOP_REASON`), the venue returns that reason as
 the call's result, and Tau knows the stop by it. Its tooltip says the
 assistant went on without its result, and it backs nothing.

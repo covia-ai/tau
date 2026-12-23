@@ -31,9 +31,9 @@ import covia.venue.RequestContext;
 import tau.AppConfig;
 import tau.EmbeddedVenue;
 import tau.Identity;
-import tau.JobList;
 import tau.SessionHistory;
 import tau.SharedVenue;
+import tau.chat.ChatSession;
 import tau.chat.LiveTurn;
 import tau.ui.ReadsLook;
 import tau.ui.components.StatusBadge;
@@ -41,7 +41,7 @@ import tau.ui.components.Tone;
 
 /**
  * A tool call the owner stopped reads as Stopped, muted, never Failed: Tau's
- * stop reason, given to the owner's stop ({@link JobList#stop}), comes back
+ * stop reason, given to the owner's stop ({@link ChatSession#stopStep}), comes back
  * as the call's result, and the step is known by it. No one else may stop it.
  */
 @ReadsLook
@@ -79,9 +79,8 @@ class StoppedStepTest {
 
 	/**
 	 * Against the venue: the agent records its tool calls, only so the test
-	 * can find the call's job (Tau reads it from the live events once the
-	 * venue names it there). The call waits at a gate, a stranger's stop is
-	 * refused, the owner stops its job with Tau's reason, and the step that
+	 * can find the call's job. The call waits at a gate, a stranger's stop is
+	 * refused, the owner stops it by the id its live event gave, and the step that
 	 * comes back reads as Stopped. The reply still arrives, the agent is not
 	 * suspended, and the job is Cancelled with the reason as its error.
 	 */
@@ -108,12 +107,21 @@ class StoppedStepTest {
 			RequestContext owner = RequestContext.of(Strings.create(userDID));
 			Blob call = runningCall(owner);
 			assertNotNull(call, "the running call's job is in the owner's index");
-			String stranger = Identity.of("stopped-step-stranger").userDID(venue.did());
-			assertThrows(covia.exception.AuthException.class,
-				() -> JobList.stop(venue.engine(), stranger, call.toHexString(), LiveTurn.STOP_REASON),
+			String id;
+			synchronized (turn) {
+				id = turn.longestRunning().id();
+			}
+			String sid = String.valueOf(RT.getIn(chat.getData(), Fields.SESSION_ID)).replaceFirst("^0x", "");
+			Venue stranger = venue.clientAs(Identity.of("stopped-step-stranger").userDID(venue.did()));
+			String owned = String.valueOf(AgentEvents.address(Strings.create(userDID), Strings.create(agent)));
+			assertThrows(Exception.class, () -> ChatSession.cancelTurn(stranger, owned, sid, id, LiveTurn.STOP_REASON),
 				"no one else may stop the owner's step");
 			assertFalse(Job.isFinished(user.getJobStatus(call).get(T, TimeUnit.SECONDS)), "and it runs on");
-			JobList.stop(venue.engine(), userDID, call.toHexString(), LiveTurn.STOP_REASON);
+			ChatSession session = new ChatSession(user, new AppConfig.Chat(agent, AppConfig.DEFAULT_OPERATION,
+				AppConfig.ECHO_LLM_OPERATION, ""));
+			session.resume(sid);
+			assertFalse(session.stopStep("no-such-call"), "a call that is not running");
+			assertTrue(session.stopStep(id));
 
 			assertTrue(returned.await(T, TimeUnit.SECONDS), "the stopped call returned");
 			chat.future().get(T, TimeUnit.SECONDS);
@@ -130,13 +138,6 @@ class StoppedStepTest {
 			assertEquals("CANCELLED", String.valueOf(RT.getIn(record, Fields.STATUS)));
 			assertEquals(LiveTurn.STOP_REASON, String.valueOf(RT.getIn(record, Fields.ERROR)));
 		}
-	}
-
-	@Test
-	void stoppingAJobTheVenueHasNoRecordOfSaysSo() {
-		IllegalStateException e = assertThrows(IllegalStateException.class,
-			() -> JobList.stop(venue.engine(), userDID, "0x01a2000000000000", LiveTurn.STOP_REASON));
-		assertEquals(JobList.NO_SUCH_JOB, e.getMessage());
 	}
 
 	/** The gated call's job, still running, from the owner's job index. */

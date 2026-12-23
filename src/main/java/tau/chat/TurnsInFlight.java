@@ -1,6 +1,7 @@
 package tau.chat;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import convex.core.data.ACell;
@@ -60,6 +61,12 @@ public final class TurnsInFlight {
 		Map<Blob, Followed> its = turns.get(AgentEvents.address(ownerDID, agentId));
 		Followed followed = (its == null) ? null : its.get(session);
 		return (followed == null) ? null : followed.turn.joined(followed.seq);
+	}
+
+	/** The sessions the agent is in a turn for now. */
+	public synchronized List<Blob> sessions(AString ownerDID, AString agentId) {
+		Map<Blob, Followed> its = turns.get(AgentEvents.address(ownerDID, agentId));
+		return (its == null) ? List.of() : List.copyOf(its.keySet());
 	}
 
 	/** The venue's own label for a tool call, or null for its plain name. */

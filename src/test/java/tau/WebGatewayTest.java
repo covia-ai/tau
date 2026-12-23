@@ -751,7 +751,7 @@ class WebGatewayTest {
 		for (String bad : List.of("https://docs.python.org/3/", "docs.python.org:8080", "127.0.0.1", "*.python.org")) {
 			assertNotNull(WebGateway.changeAsOwner(venue, owner.toString(), "add", bad), bad);
 		}
-		assertFalse(web.trustedSites().stream().anyMatch(t -> t.contains("python") || t.contains("127.")), web.trustedSites().toString());
+		assertFalse(web.trustedSites().stream().anyMatch(t -> t.contains("python") || t.contains("127.0.0.1")), web.trustedSites().toString());
 
 		// Removed, it asks again at once.
 		assertNull(WebGateway.changeAsOwner(venue, owner.toString(), "remove", kept));

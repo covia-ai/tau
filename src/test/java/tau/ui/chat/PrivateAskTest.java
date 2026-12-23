@@ -92,7 +92,7 @@ class PrivateAskTest {
 			public void newConversation() { }
 			public void inspectConversation(String sessionId) { }
 			public void showInSessions(String sessionId) { }
-			public void stopAgent(String agentId) { }
+			public void stopReply(tau.chat.ChatSession session, boolean waiting) { }
 			@Override public String privateAgentId() { return PrivateHandoff.choose(agents, records::get, "main"); }
 		});
 		assertFalse(onEdt(() -> {
@@ -155,7 +155,7 @@ class PrivateAskTest {
 			public void newConversation() { }
 			public void inspectConversation(String sessionId) { }
 			public void showInSessions(String sessionId) { }
-			public void stopAgent(String agentId) { }
+			public void stopReply(tau.chat.ChatSession session, boolean waiting) { }
 			@Override public String privateAgentId() { return PrivateHandoff.choose(agents, records, current[0]); }
 			@Override public void askPrivateAgent(String agentId, String text) {
 				// The switch binds off the event thread and lands later, as the app's does.

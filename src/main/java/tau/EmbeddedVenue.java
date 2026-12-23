@@ -407,6 +407,11 @@ public final class EmbeddedVenue implements AutoCloseable {
 		return turns.join(Strings.create(ownerDID), Strings.create(agentId), convex.core.data.Blob.parse(sessionId));
 	}
 
+	/** The sessions {@code agentId} of {@code ownerDID} is in a turn for now. */
+	public List<convex.core.data.Blob> sessionsInTurn(String ownerDID, String agentId) {
+		return turns.sessions(Strings.create(ownerDID), Strings.create(agentId));
+	}
+
 	/**
 	 * Subscribes to the venue's live agent event tap (#394) for one agent —
 	 * the same ordered run-loop/cycle/tool events the SSE stream carries,

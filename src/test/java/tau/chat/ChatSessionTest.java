@@ -2,6 +2,7 @@ package tau.chat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -350,6 +351,65 @@ class ChatSessionTest {
 			assertTrue(hasReplyInSession(agentId, sid), "the turn's reply reaches the session");
 			assertEquals(sid, session.send("second").sessionId(), "the same conversation continues");
 		}
+	}
+
+	/**
+	 * The agent answers one conversation while a second one's message waits.
+	 * Stopping the second takes its message out of the queue and leaves the
+	 * first at work; stopping the first ends its turn. Neither suspends the
+	 * agent, and both conversations go on.
+	 */
+	@Test
+	void stopReplyStopsItsOwnConversationAlone() throws Exception {
+		String agentId = "bs-stop-reply";
+		AppConfig.Chat chat = new AppConfig.Chat(agentId, "v/test/ops/taskcomplete",
+			AppConfig.ECHO_LLM_OPERATION, "");
+		ChatSession working = new ChatSession(venue, chat);
+		ChatSession queued = new ChatSession(venue, chat);
+		working.ensureAgent();
+		assertFalse(working.stopReply(), "nothing to stop yet");
+
+		String gateName = "tau-stop-reply";
+		try (TestAdapter.TestGate gate = TestAdapter.createGate(gateName)) {
+			venue.invoke("v/ops/agent/update", Maps.of(
+				Fields.AGENT_ID, agentId,
+				Fields.CONFIG, Maps.of("testGate", gateName)))
+				.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).future().get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+			CompletableFuture<ChatSession.Reply> first = sending(working, "first");
+			assertTrue(gate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS), "the turn is in flight");
+			CompletableFuture<ChatSession.Reply> second = sending(queued, "second");
+
+			assertTrue(queued.stopReply());
+			assertStopped(second);
+			assertFalse(first.isDone(), "the other conversation's turn runs on");
+
+			assertTrue(working.stopReply());
+			assertStopped(first);
+
+			gate.release();
+			String sid = working.sessionId();
+			assertEquals(sid, working.send("again").sessionId(), "the same conversation continues, its agent not suspended");
+			assertFalse(hasReplyInSession(agentId, queued.sessionId()), "the stopped message is never answered");
+		}
+	}
+
+	/** Sends {@code message}, returning once the venue has accepted it. */
+	private static CompletableFuture<ChatSession.Reply> sending(ChatSession session, String message) throws Exception {
+		CountDownLatch accepted = new CountDownLatch(1);
+		CompletableFuture<ChatSession.Reply> reply = CompletableFuture.supplyAsync(() -> {
+			try {
+				return session.send(message, sid -> accepted.countDown());
+			} catch (Exception e) {
+				throw new java.util.concurrent.CompletionException(e);
+			}
+		});
+		assertTrue(accepted.await(TIMEOUT_SECONDS, TimeUnit.SECONDS), "the venue accepts the chat");
+		return reply;
+	}
+
+	private static void assertStopped(CompletableFuture<ChatSession.Reply> reply) {
+		ExecutionException e = assertThrows(ExecutionException.class, () -> reply.get(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+		assertInstanceOf(ChatSession.StoppedException.class, e.getCause());
 	}
 
 	/**
