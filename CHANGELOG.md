@@ -66,8 +66,8 @@ that call the old operation names still work.
 
 ### Good to know
 
-- Tau now tests [peer discovery through a hub](docs/proposals/PEERS.md#discovery-through-a-hub)
-  with three temporary venues. Joining remains off by default.
+- If you enable [P2P discovery](docs/CONFIGURATION.md#p2p-discovery), the
+  Peers map shows nodes your Home discovers and which are connected.
 - Coding jobs are off until you turn them on, and *Turn off* now stops every
   project, including those declared in `config.json`
   ([INTEGRATIONS.md](docs/INTEGRATIONS.md#claude-code)).

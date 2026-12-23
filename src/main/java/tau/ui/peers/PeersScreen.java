@@ -7,6 +7,7 @@ import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.event.HierarchyEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -33,6 +34,7 @@ import tau.peers.MapLayout;
 import tau.peers.MapSettings;
 import tau.peers.MapSettingsStore;
 import tau.peers.Node;
+import tau.peers.P2PSource;
 import tau.peers.PeerGraph;
 import tau.peers.PeerSource;
 import tau.ui.components.Borders;
@@ -63,6 +65,9 @@ public final class PeersScreen extends JPanel {
 	private static final int SAVE_AFTER_MS = 700;
 
 	private final PeerSource source;
+	private final P2PSource network;
+	private P2PSource.Snapshot discovery;
+	private AutoCloseable subscription;
 	private final Supplier<PeerGraph> local;
 	private final Supplier<MapSettingsStore> stores;
 	private final SolarMap map;
@@ -119,18 +124,25 @@ public final class PeersScreen extends JPanel {
 	}
 
 	public PeersScreen(PeerSource source, Supplier<MapSettingsStore> stores) {
-		this(source, () -> PeerGraph.EMPTY, stores, Actions.NONE);
+		this(source, null, () -> PeerGraph.EMPTY, stores, Actions.NONE);
+	}
+
+	public PeersScreen(PeerSource source, Supplier<PeerGraph> local, Supplier<MapSettingsStore> stores, Actions actions) {
+		this(source, null, local, stores, actions);
 	}
 
 	/**
 	 * @param source  where the peer data comes from
+	 * @param network optional P2P nodes, always subordinate to the embedded venue
 	 * @param local   only the embedded venue's part of that data, for local actions
 	 * @param stores  the acting person's settings store, asked again each time the tab opens
 	 * @param actions what the map's menu can do in the rest of the app
 	 */
-	public PeersScreen(PeerSource source, Supplier<PeerGraph> local, Supplier<MapSettingsStore> stores, Actions actions) {
+	public PeersScreen(PeerSource source, P2PSource network, Supplier<PeerGraph> local,
+			Supplier<MapSettingsStore> stores, Actions actions) {
 		super(new BorderLayout());
-		this.source = source;
+		this.network = network;
+		this.source = network == null ? source : PeerSource.combined(network, source);
 		this.local = local;
 		this.stores = stores;
 		map = new SolarMap(this::show, this::syncView, this::settingsChanged);
@@ -159,22 +171,17 @@ public final class PeersScreen extends JPanel {
 
 		ScreenBar header = new ScreenBar();
 		ExamplesSource examples = ExamplesSource.find(source);
-		JComponent previewChip = chip("Preview · sample homes",
-			"Connecting to others isn't in this version yet: the other homes are examples of what will appear here");
+		JComponent previewChip = chip("Sample homes", "Examples are shown alongside live data");
 		if (source.sample() || examples != null) header.detail(previewChip);
 		previewChip.setVisible(source.sample());
 		if (examples != null) {
 			javax.swing.JCheckBox show = new javax.swing.JCheckBox("Show examples", examples.shown());
 			show.setOpaque(false);
-			show.setToolTipText("Show or hide the example homes. Connecting to others is coming");
+			show.setToolTipText("Show or hide examples without changing your network connections");
 			show.addActionListener(e -> {
 				examples.setShown(show.isSelected());
 				onExamples.accept(show.isSelected());
-				SwingUtilities.invokeLater(() -> {
-					previewChip.setVisible(source.sample());
-					map.setData(source.graph(), map.settings().prune(source.graph()), false);
-					show(null);
-				});
+				previewChip.setVisible(source.sample());
 			});
 			header.detail(show);
 		}
@@ -214,8 +221,34 @@ public final class PeersScreen extends JPanel {
 		add(header, BorderLayout.NORTH);
 		add(body, BorderLayout.CENTER);
 
-		source.onChange(() -> SwingUtilities.invokeLater(() -> map.setData(source.graph(), map.settings(), false)));
+		addHierarchyListener(e -> {
+			if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) followSource();
+		});
 		reload();
+	}
+
+	private void followSource() {
+		if (isShowing()) {
+			if (subscription == null) subscription = source.onChange(() -> SwingUtilities.invokeLater(() -> {
+				if (isShowing()) update(map.settings(), false);
+			}));
+		} else if (subscription != null) {
+			try {
+				subscription.close();
+			} catch (Exception e) {
+				log.warn("Could not stop watching peers", e);
+			}
+			subscription = null;
+		}
+	}
+
+	private void update(MapSettings settings, boolean opening) {
+		discovery = network == null ? null : network.snapshot();
+		PeerGraph graph = source.graph();
+		// An incomplete or changing snapshot cannot tell which placements are obsolete.
+		if (network == null || (discovery.complete() && discovery == network.snapshot())) settings = settings.prune(graph);
+		map.setData(graph, settings, opening);
+		syncView();
 	}
 
 	/**
@@ -231,12 +264,9 @@ public final class PeersScreen extends JPanel {
 		}
 		store = stores.get();
 		source.refresh();
-		PeerGraph graph = source.graph();
-		map.setData(graph, store.load().prune(graph), true);
+		update(store.load(), true);
 		syncActing();
 		syncPause();
-		syncView();
-		show(null);
 	}
 
 	private PeersMenu menu() {
@@ -330,7 +360,7 @@ public final class PeersScreen extends JPanel {
 		side.removeAll();
 		JPanel content = new JPanel(new MigLayout("insets 18 18 18 22, fillx, wrap 1, gapy 6", "[grow,fill]", ""));
 		content.setOpaque(false);
-		PeerGraph graph = source.graph();
+		PeerGraph graph = map.graph();
 		MapLayout.Body b = (did == null) ? null : map.body(did);
 		if (b == null) overview(content, graph);
 		else card(content, b);
@@ -344,11 +374,9 @@ public final class PeersScreen extends JPanel {
 		Node home = map.homeVenue();
 		List<Node> users = (home == null) ? List.of() : map.childrenOf(home.did());
 		int agents = (home == null) ? 0 : map.descendants(home.did()) - users.size();
-		long venues = graph.nodes().stream().filter(n -> n.is(Node.VENUE) && n != home).count();
 		c.add(Labels.section("Home"));
 		if (home != null) c.add(Labels.small(home.label()));
-		c.add(Labels.small(SolarMap.plural(users.size(), "user") + " · " + SolarMap.plural(agents, "agent") + " · "
-			+ SolarMap.plural((int) venues, "other home")), "gapbottom 10");
+		c.add(Labels.small(SolarMap.plural(users.size(), "user") + " · " + SolarMap.plural(agents, "agent")), "gapbottom 10");
 
 		// The gods: the team of agents that belong to this computer's own account.
 		PeerGraph embedded = local.get();
@@ -365,11 +393,8 @@ public final class PeersScreen extends JPanel {
 			}
 		}
 
-		// What is real and what is an example, said plainly.
-		c.add(new SelectableText(source.sample()
-			? "Finding and following others is coming. Until then the other homes here are examples."
-			: "Only your own home is shown. Finding and following others is coming.")
-			.small().muted(), "wmin 0, gapbottom 10");
+		if (network != null) discovery(c, graph);
+		if (source.sample()) c.add(Labels.small("Example homes are also shown."), "gapbottom 10");
 
 		c.add(heading("Rings"));
 		List<MapSettings.Ring> rings = s.rings();
@@ -379,7 +404,7 @@ public final class PeersScreen extends JPanel {
 			c.add(legendRow(new RingIcon(i + 1, rings.size()), rings.get(i).name(), String.valueOf(count)));
 		}
 		c.add(heading("Reading the map"), "gaptop 10");
-		c.add(legendRow(new SunIcon(), "Stars are homes for people and agents; Home is yours", null));
+		c.add(legendRow(new SunIcon(), "Stars are homes or network nodes", null));
 		c.add(legendRow(new PlanetIcon(new Color(0x5EC8F2), 18, false), "Planets are the people there", null));
 		c.add(legendRow(lamp(new Color(0xA9AFBC)), "Moons are their agents", null));
 		c.add(legendRow(new PlanetIcon(Theme.localNode(), 18, false), "Who you are acting as", null));
@@ -390,6 +415,24 @@ public final class PeersScreen extends JPanel {
 		c.add(new SelectableText("Click a body to see it, or drag it somewhere new; drag a ring's line to resize it. "
 			+ "Scroll to zoom, drag the sky to pan, double-click a body to visit it, or the sky to come home.")
 			.small().muted(), "gaptop 16, wmin 0");
+	}
+
+	private void discovery(JPanel c, PeerGraph graph) {
+		List<Node> peers = graph.nodes().stream().filter(n -> n.is(Node.PEER)).toList();
+		c.add(heading("Peer discovery"));
+		String status = switch (discovery.state()) {
+			case LOADING -> "Checking your Home…";
+			case OFF -> "Off";
+			case UNAVAILABLE -> "Unavailable";
+			case JOINED -> peers.isEmpty() ? "No peers discovered yet"
+				: peers.size() < discovery.total() ? "Showing " + peers.size() + " of " + discovery.total() + " peers"
+				: SolarMap.plural(peers.size(), "peer") + " discovered";
+		};
+		c.add(Labels.small(status), "gapbottom 4");
+		for (Node peer : peers.stream().limit(4).toList()) {
+			c.add(bodyRow(peer, lamp(SolarMap.lamp(peer.status())), IdentityMark.fingerprint(peer.did())));
+		}
+		if (peers.size() > 4) c.add(Labels.small("Choose Whole map to see more."));
 	}
 
 	/**
@@ -405,14 +448,14 @@ public final class PeersScreen extends JPanel {
 		AgentAddress agent = menu.localAgent(n);
 		if (n.is(Node.AGENT)) {
 			Node venue = b.star().node;
-			if (venue.is(Node.VENUE)) c.add(fact("Venue", new SelectableText(SolarMap.labelOf(venue))));
+			if (venue.is(Node.VENUE)) c.add(fact("Venue", new SelectableText(map.labelOf(venue))));
 			String did = agent == null ? n.did() : agent.did().toString();
 			JLabel mark = new JLabel(IdentityMark.fingerprint(did), IdentityMark.icon(did, 20), SwingConstants.LEADING);
 			mark.setToolTipText(did);
 			c.add(fact("Agent ID", mark));
 		}
 		c.add(fact("Status", new JLabel(SolarMap.statusLabel(n), lamp(SolarMap.lamp(n.status())), SwingConstants.LEADING)));
-		if (n.name() != null) {
+		if (n.name() != null || n.is(Node.PEER)) {
 			facts(c, n);
 		} else {
 			c.add(new SelectableText("Nobody has introduced it to you: nothing is known about it until someone you "
@@ -439,7 +482,7 @@ public final class PeersScreen extends JPanel {
 		if (!ours && n.is(Node.PERSON)) {
 			buttons.add(disabled("Message"));
 			buttons.add(disabled("Manage access…"));
-		} else if (!ours && b.isRoot()) {
+		} else if (!ours && b.isRoot() && !n.is(Node.PEER)) {
 			buttons.add(disabled(Node.LINKED.equals(n.relation()) ? "Manage access…" : "Ask for an introduction…"));
 		}
 		if (!buttons.isEmpty()) actions(c, buttons);
@@ -460,7 +503,9 @@ public final class PeersScreen extends JPanel {
 	/** What a body is, and whose. */
 	private String role(Node n, Node owner) {
 		String what;
-		if (n.is(Node.VENUE)) {
+		if (n.is(Node.PEER)) {
+			what = "P2P node · " + IdentityMark.fingerprint(n.did());
+		} else if (n.is(Node.VENUE)) {
 			what = Node.SELF.equals(n.relation()) ? "Home" : n.name() != null ? "Another home" : "Not in your directory";
 		} else if (n.is(Node.PERSON)) {
 			what = Node.SELF.equals(n.relation()) ? "You" : SolarMap.ringed(n) ? "Admin" : "User";
@@ -470,7 +515,8 @@ public final class PeersScreen extends JPanel {
 			String k = (n.kind() == null) ? "Body" : n.kind();
 			what = k.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + k.substring(1).replace('-', ' ');
 		}
-		return (owner == null) ? what : what + " · " + SolarMap.labelOf(owner);
+		if (source.sample() && n.did().startsWith("did:example:")) what = "Example · " + what;
+		return (owner == null) ? what : what + " · " + map.labelOf(owner);
 	}
 
 	/** How a body looks in a list: as a moon if it is an agent, else as its planet, coloured as on the map. */
@@ -484,7 +530,8 @@ public final class PeersScreen extends JPanel {
 		JPanel title = new JPanel(new MigLayout("insets 0, gap 12", "[][grow,fill]", "[][]"));
 		title.setOpaque(false);
 		title.add(new JLabel(new PlanetIcon(map.colourOf(n), 40, SolarMap.ringed(n))), "spany 2");
-		title.add(Styles.style(Labels.text(n.name() != null ? n.name() : SolarMap.labelOf(n)), "font: bold +3"), "wrap, wmin 0");
+		String name = n.name() != null ? n.name() : n.is(Node.PEER) ? "Unnamed peer" : map.labelOf(n);
+		title.add(Styles.style(Labels.text(name), "font: bold +3"), "wrap, wmin 0");
 		title.add(Labels.small(subtitle));
 		title.setToolTipText(n.did());
 		c.add(title, "gapbottom 8");
@@ -548,7 +595,7 @@ public final class PeersScreen extends JPanel {
 	 * right-click for the same menu the map gives it.
 	 */
 	private JComponent bodyRow(Node n, Icon icon, String trailing) {
-		JComponent row = legendRow(icon, n.label(), trailing);
+		JComponent row = legendRow(icon, n.is(Node.PEER) && n.name() == null ? "Unnamed peer" : n.label(), trailing);
 		row.setToolTipText("Click to choose " + n.label() + "; right-click for more");
 		java.awt.event.MouseAdapter mouse = new java.awt.event.MouseAdapter() {
 			@Override
@@ -563,7 +610,10 @@ public final class PeersScreen extends JPanel {
 
 			@Override
 			public void mouseClicked(java.awt.event.MouseEvent e) {
-				if (SwingUtilities.isLeftMouseButton(e)) map.select(n.did());
+				if (SwingUtilities.isLeftMouseButton(e)) {
+					map.select(n.did());
+					if (n.is(Node.PEER)) map.visit(n.did());
+				}
 			}
 
 			private void menu(java.awt.event.MouseEvent e) {

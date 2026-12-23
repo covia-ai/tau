@@ -1,15 +1,12 @@
 # Peers: from a preview to live nodes
 
-How the Peers tab gets from sample data to the real network: what Tau
-holds about other nodes, where that comes from, and how the map's own settings
-are kept apart from it. The model is `tau.peers`; the map and its
-screen are `ui/peers`. The home venue and its agents are live. Remote nodes
-on the map are samples. The embedded venue can already discover peers
-through a hub, but the map has no live P2P or local service source yet.
-The networked product it serves is in
-[NETWORK.md](NETWORK.md). *Settings → Peers* opens the map, copies the owner's
-identity for someone who wants to reach them, and says whether the venue
-listens beyond this computer; finding and following others it marks as coming.
+The Peers map shows Home, its users and their agents. If the venue has
+[joined the P2P network](../CONFIGURATION.md#p2p-discovery), the map also
+shows nodes it discovers. Example homes can be hidden. Remote agent
+discovery, directories and following remain [proposals](NETWORK.md).
+The model is `tau.peers` and the screen is in `ui/peers`. *Settings → Peers*
+opens the map, copies the owner's identity and says where the venue's
+web API listens.
 
 - **Two structures, never mixed.** *Peer data* is what is known about other
   nodes, as a source reports it. *Map settings* are how this installation
@@ -18,9 +15,8 @@ listens beyond this computer; finding and following others it marks as coming.
 - **Assume little about a node.** A node is a DID, a display name, what it is,
   how it relates to you, its status, what it belongs to, and an open set of
   facts. Everything else is expected to change as the network's records do.
-- **One source, many kinds.** The map reads peer data from a source: the
-  live home venue plus samples today, then local services and the P2P network. Which orbit a node
-  sits on is a setting over its relation, not code.
+- **One source, many kinds.** The map combines the embedded venue, P2P
+  peers and optional examples. A node's relation determines its orbit.
 - **Settings are local and disposable.** They live with this installation,
   never travel to peers, and can be reset at any time without touching
   anything real.
@@ -29,14 +25,14 @@ listens beyond this computer; finding and following others it marks as coming.
 
 ## Peer data
 
-A node is whatever the network says another participant is: a venue, a user
-on a venue, or an agent of a user. Tau assumes only this much:
+A node can represent a participant known only by key, a venue, a user on
+a venue, or an agent of a user. Tau assumes only this much:
 
 | Part | What it is |
 |---|---|
 | Identity | The node's DID. The one stable key; everything else hangs off it. |
 | Name | A real, human name for the node, as it gives it or as you know it. |
-| Kind | Venue, person (a user) or agent; open-ended, an unknown kind is shown plainly. |
+| Kind | Peer, venue, person (a user) or agent. An unknown kind is shown plainly. |
 | Relation | How it relates to you. Your own venue is yourself; on it, you are yourself, its operator is the admin, and anyone else is a member. Elsewhere, users are people you trust, services you use, or known; venues are linked to you, listed in a directory, or unknown. |
 | Status | Connected, idle, offline, or not connected. |
 | Belongs to | The DID of the node this one is part of: a user's venue, an agent's user. |
@@ -51,7 +47,7 @@ The map draws one tree, by ownership, with the same rules at every depth
 (`MapLayout`): a node whose owner the graph does not have is a root, free on
 the plane, and every other node orbits its owner. So:
 
-- **Stars are venues.** Your own is Home, at the centre; every other venue is
+- **Stars are venues or P2P nodes.** Your own is Home, at the centre. Every other venue is
   a star system far out, linked to you when its relation is "linked".
 - **Planets are users**, orbiting their venue. Your venue has at least two:
   its admin, the operator, and you.
@@ -82,14 +78,13 @@ remain available to inspect without opening a chat.
 The map reads one source, which can be swapped or combined, and refreshes
 when the source says something changed:
 
-1. **Samples**, currently used for remote nodes. Keep the preview indication
-   while any source is synthetic: the *Preview · sample homes* chip shows
-   while they are on, and *Show examples* in the Peers header hides them,
-   remembered on this computer
+1. **Samples** use `did:example` identifiers. The *Sample homes* chip shows
+   while they are on and each sample's card marks it as an example.
+   *Show examples* in the Peers header hides them, remembered on this computer
    ([CONFIGURATION.md](../CONFIGURATION.md#the-file)).
 2. **Your venue**, live now: the embedded venue, its operator, you and their
    agents, read in-process.
-3. **Local services.** Tau already talks to real services: the model
+3. **Local services** (proposed). Tau already talks to real services: the model
    provider, Discord, Moltbook, the Convex peer, Claude Code, and MCP clients
    connected to the venue. Each can be a system of its own with its live
    status, linked to yours.
@@ -119,12 +114,23 @@ can travel between peers. The venue's workspace and the node's local
 connection history stay out of that exchange. Configured starting points
 survive a restart. Peers added with `p2p/connect` are forgotten on restart.
 
-For a live map source, read `p2p/peers` under venue authority and subscribe
-to adapter changes. Key each entry by its `did:key`. Treat `alsoKnownAs`
-as a claim until independently verified. Show connection state separately
-from a [directory listing](NETWORK.md#node-directories). Keep a discovered
-node separate from Home even if it claims Home's name or DID. Only draw
-remote agents once their venue makes them visible.
+While the screen is showing, `P2PSource` subscribes to the adapter before
+reading `v/ops/p2p/peers` with the venue's authority. A single background
+reader combines bursts of events and checks the adapter registry version
+each second so a change of configuration with no peers still reaches the
+screen. Hiding the screen stops the reader and releases its subscription.
+These reads leave no job records. The map never joins or dials.
+
+Each peer is keyed by its `did:key`. A name can arrive later, and may
+duplicate Home's. The map ignores claimed aliases and shows the key,
+connection status and route on the card. An advertised relay alone does
+not mean a connection exists. Discovery gives no local actions, access
+or [directory listing](NETWORK.md#node-directories).
+
+The overview offers the first four peers. *Whole map* includes up to 64
+discovered nodes, connected ones first and then ordered by key. Above
+that limit the overview also gives the total. This bounds the cost of
+comparing each pair of stars when placing them.
 
 ## Map settings
 
@@ -134,7 +140,8 @@ give unplaced nodes stable positions; invalid stored settings fall back to
 defaults. Resetting the map changes presentation only.
 
 Settings are versioned separately from peer data. Placements for absent nodes
-are pruned when the tab opens. Geometry and serialisation details belong in
+are pruned on a complete snapshot. A pending, failed or truncated read
+keeps them. Geometry and serialisation details belong in
 `MapSettings` and its tests.
 
 **Where they live.** In Tau's own adapter state on the venue, under the
@@ -157,8 +164,9 @@ the operator keeps a separate arrangement.
    (`HomePeers`, `HomePeersVenueTest`); the other venues stay samples.
 3. **Local services live.** The real connections listed above, as systems
    with real status.
-4. **Live P2P peers.** Covia provides [discovery through a hub](#discovery-through-a-hub).
-   Joining from Settings and showing the results on the map remain proposed.
+4. **Live P2P peers** (in place). The map follows Covia's
+   [discovery through a hub](#discovery-through-a-hub). Joining from
+   Settings remains proposed.
 5. **Relations.** Show introductions, follows and granted permissions without
    conflating them; the underlying authority model needs agreement first.
 6. **Agents and traffic.** Moons from the agents a peer lets you see; packets

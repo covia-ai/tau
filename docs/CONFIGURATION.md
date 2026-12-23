@@ -389,9 +389,10 @@ other peers, so the initial list is not a limit on who it contacts.
   listener on **all interfaces**. The venue's HTTP bind address does not
   restrict it. `url` advertises a transport address to other nodes.
 
-The [Peers map](proposals/PEERS.md#discovery-through-a-hub) still uses
-examples for remote systems. Its *Show examples* switch has no effect on
-network participation.
+The [Peers map](proposals/PEERS.md#discovery-through-a-hub) shows the
+nodes your Home discovers. Open *Settings → Peers → Open the Peers map*
+and turn off *Show examples* to see just your Home and live peer data.
+Neither opening the map nor hiding examples changes network participation.
 
 ### `chat`
 

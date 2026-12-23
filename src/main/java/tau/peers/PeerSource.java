@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Where peer data comes from: samples today, then your own venue, the
- * services Tau talks to and the P2P network (docs/proposals/PEERS.md). A source
+ * Where peer data comes from: your own venue, the P2P network and
+ * optional examples (docs/proposals/PEERS.md). A source
  * only reports; it never sees or stores how the map draws what it reports.
  */
 public interface PeerSource {

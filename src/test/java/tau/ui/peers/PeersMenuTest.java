@@ -42,6 +42,24 @@ class PeersMenuTest {
 	}
 
 	@Test
+	void theCardFollowsTheSelectedKeyUntilItDisappears() {
+		List<String> selections = new ArrayList<>();
+		SolarMap live = new SolarMap(selections::add, () -> {}, settings -> {});
+		String key = "did:key:other";
+		Node unnamed = new Node(key, null, Node.PEER, Node.UNKNOWN, Node.NOT_CONNECTED, null, null);
+		Node named = new Node(key, "Home", Node.PEER, Node.UNKNOWN, Node.CONNECTED, null, null);
+		live.setData(new PeerGraph(List.of(unnamed)), MapSettings.DEFAULT, true);
+		live.select(key);
+		selections.clear();
+		live.setData(new PeerGraph(List.of(named)), MapSettings.DEFAULT, false);
+		assertEquals(List.of(key), selections);
+		assertEquals(named, live.body(key).node);
+		live.setData(PeerGraph.EMPTY, MapSettings.DEFAULT, false);
+		assertEquals(2, selections.size());
+		assertNull(selections.getLast());
+	}
+
+	@Test
 	void identicalNamesAndIdsStayWithTheirOwnPrincipalAndSystem() {
 		List<Node> nodes = new ArrayList<>(local.nodes());
 		nodes.add(new Node(AWAY, "Other", Node.VENUE, Node.LINKED, Node.CONNECTED, null, null));

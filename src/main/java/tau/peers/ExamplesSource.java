@@ -4,8 +4,8 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Sample data the owner can hide: the example homes on the Peers map until
- * connecting to others ships. While hidden it reports nothing, so the map
+ * Sample data the owner can hide: the example homes on the Peers map.
+ * While hidden it reports nothing, so the map
  * shows only what is real.
  */
 public final class ExamplesSource implements PeerSource {

@@ -20,8 +20,8 @@ import java.util.List;
 public record Node(String did, String name, String kind, String relation, String status, String belongsTo,
 		List<Fact> facts) {
 
-	/** Kinds: venues are stars, users are planets, agents are moons. */
-	public static final String VENUE = "venue", PERSON = "person", AGENT = "agent";
+	/** Venues and P2P nodes are stars, users are planets, agents are moons. */
+	public static final String VENUE = "venue", PERSON = "person", AGENT = "agent", PEER = "peer";
 
 	/**
 	 * Relations to you. Your own venue is {@code self}; on it, you are

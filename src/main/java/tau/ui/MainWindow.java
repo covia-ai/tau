@@ -1129,7 +1129,7 @@ public final class MainWindow extends JFrame {
 		peersScreen = new tau.ui.peers.PeersScreen(tau.peers.ExamplesSource.with(
 			new tau.peers.ExamplesSource(new tau.peers.SamplePeerSource(),
 				!"off".equals(app.uiPref("peers.examples", "on"))),
-			homePeers), homePeers::graph, app::peersMapSettings,
+			homePeers), new tau.peers.P2PSource(app::venue), homePeers::graph, app::peersMapSettings,
 			new tau.ui.peers.PeersScreen.Actions() {
 				@Override
 				public boolean actingAsOperator() {

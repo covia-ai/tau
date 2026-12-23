@@ -47,6 +47,7 @@ import tau.peers.MapLayout.Body;
 import tau.peers.MapSettings;
 import tau.peers.Node;
 import tau.peers.PeerGraph;
+import tau.ui.components.IdentityMark;
 import tau.ui.components.Theme;
 
 /**
@@ -131,6 +132,8 @@ final class SolarMap extends JComponent {
 	private final Map<Body, Float> shown = new IdentityHashMap<>();
 
 	private PeerGraph graph = PeerGraph.EMPTY;
+	/** The same fingerprint as the card, computed at most once per peer per snapshot. */
+	private final Map<Node, String> peerLabels = new IdentityHashMap<>();
 	private MapSettings settings = MapSettings.DEFAULT;
 	private MapLayout layout = new MapLayout(PeerGraph.EMPTY, MapSettings.DEFAULT);
 
@@ -314,10 +317,11 @@ final class SolarMap extends JComponent {
 	 * being carried, so a fresh snapshot from the source never jolts the map.
 	 */
 	void setData(PeerGraph graph, MapSettings settings, boolean firstTime) {
+		Node previous = this.graph.get(selected);
 		this.graph = graph;
+		peerLabels.clear();
 		this.settings = settings;
 		relayout();
-		if (selected != null && graph.get(selected) == null) select(null);
 		if (firstTime) {
 			zoom = toZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, settings.view().zoom()));
 			panX = panY = toPanX = toPanY = 0;
@@ -325,8 +329,16 @@ final class SolarMap extends JComponent {
 			tracking = settings.view().track();
 			trackDX = trackDY = 0;
 			onView.run();
+		} else if (tracking != null && settings.view().track() == null) {
+			tracking = null;
 		}
+		if (firstTime || graph.get(selected) == null) select(null);
+		else if (!graph.get(selected).equals(previous)) onSelect.accept(selected);
 		repaint();
+	}
+
+	PeerGraph graph() {
+		return graph;
 	}
 
 	private void relayout() {
@@ -447,8 +459,10 @@ final class SolarMap extends JComponent {
 	}
 
 	/** What to call a node: your venue is Home; anything else by its name, or as unknown. */
-	static String labelOf(Node n) {
+	String labelOf(Node n) {
 		if (n.is(Node.VENUE) && Node.SELF.equals(n.relation())) return "Home";
+		if (n.is(Node.PEER)) return peerLabels.computeIfAbsent(n, peer ->
+			"Peer · " + (peer.name() == null ? "" : peer.name() + " · ") + IdentityMark.fingerprint(peer.did()));
 		if (n.name() != null && !n.name().isBlank()) return n.name();
 		return n.is(Node.VENUE) ? "Unknown home" : "Unknown";
 	}
