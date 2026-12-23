@@ -45,7 +45,7 @@ class SkillIndexTest {
 			AppConfig.ECHO_LLM_OPERATION, "You are a test assistant."), "Skilled").ensureAgent();
 		// The user's own library comes first, so a skill of theirs shadows a shipped namesake.
 		client.invoke("v/ops/covia/write", Maps.of("path", "w/skills/coding",
-			"value", Maps.of("name", "coding", "description", "How this user likes code written.")))
+			"value", Maps.of("name", "My coding style", "description", "How this user likes code written.")))
 			.get(5, TimeUnit.SECONDS).future().get(5, TimeUnit.SECONDS);
 		ACell record = venue.agentRecord(did, "skilled-agent");
 

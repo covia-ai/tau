@@ -2,6 +2,8 @@ package tau.chat;
 
 import static tau.Tau.APP_NAME;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -19,6 +21,7 @@ import tau.Suspension;
 import convex.core.data.ACell;
 import convex.core.data.AMap;
 import convex.core.data.AString;
+import convex.core.data.AVector;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.lang.RT;
@@ -124,6 +127,8 @@ public final class ChatSession {
 	private Integer silenceSeconds;
 	/** Whether the next {@link #ensureAgent} that creates the agent marks it as made from the private template. */
 	private boolean createPrivate;
+	/** What Covia warned of when this session created the agent; see {@link #createWarnings}. */
+	private List<String> createWarnings = List.of();
 	private volatile String sessionId;
 	private volatile long sessionGeneration;
 	private boolean pendingResume;
@@ -218,6 +223,28 @@ public final class ChatSession {
 	public synchronized ChatSession asPrivate(boolean made) {
 		this.createPrivate = made;
 		return this;
+	}
+
+	/**
+	 * What Covia warned of in the setup of the agent this session created, in
+	 * its own words, for whoever made it to read. Empty when it warned of
+	 * nothing, or the agent was there already.
+	 */
+	public synchronized List<String> createWarnings() {
+		return createWarnings;
+	}
+
+	/** Covia's note that the owner has no skills of their own yet, which it documents as no fault. */
+	private static final String NO_OWN_SKILLS = "skillset empty: " + USER_SKILLSET;
+
+	private static List<String> warnings(ACell created) {
+		List<String> out = new ArrayList<>();
+		AVector<ACell> warnings = RT.ensureVector(RT.getIn(created, Fields.WARNINGS));
+		for (long i = 0; warnings != null && i < warnings.count(); i++) {
+			String warning = String.valueOf(warnings.get(i));
+			if (!NO_OWN_SKILLS.equals(warning)) out.add(warning);
+		}
+		return List.copyOf(out);
 	}
 
 	/**
@@ -323,7 +350,7 @@ public final class ChatSession {
 			// stopped on purpose (by Thor, say) stays stopped.
 			if (Suspension.byFault(info)) resume();
 		} else {
-			run(OP_CREATE, input, ADMIN_TIMEOUT_SECONDS);
+			createWarnings = warnings(run(OP_CREATE, input, ADMIN_TIMEOUT_SECONDS));
 			log.info("Created chat agent '{}' ({} via {})", config.agentId(), config.operation(), config.llmOperation());
 		}
 		return ready();

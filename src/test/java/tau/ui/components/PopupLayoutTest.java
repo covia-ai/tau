@@ -43,6 +43,9 @@ class PopupLayoutTest {
 				new Object[] { "Open Connections", "OK" }, problems);
 			pane(theme + " create scoped", Dialogs.message("Create Research partner with the scoped set?", why),
 				new Object[] { "Create it scoped", "Cancel" }, problems);
+			pane(theme + " created with warnings", Dialogs.message("Research partner is ready, but check its setup",
+				"skill name shared, first one used: work (w/skills/work, v/skills/tau-root/work)"),
+				new Object[] { "OK" }, problems);
 			pane(theme + " remove", Dialogs.message("Remove notion (mcp.notion.com)?",
 				"Your agents can no longer use its tools, and its token is deleted from this computer."),
 				new Object[] { "Remove", "Cancel" }, problems);

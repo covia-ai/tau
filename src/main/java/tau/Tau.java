@@ -3138,6 +3138,7 @@ public final class Tau {
 	 * agent already shown by that name is opened as it is, its record
 	 * untouched; a new one's id comes from the name ({@link AgentRef#newId}).
 	 * {@code skill}, from the template, is pinned from the start (null: none).
+	 * What Covia warns of in the new agent's setup is shown to the owner.
 	 */
 	public void createAgent(String rawName, String modelOp, String systemPrompt, String skill) {
 		createAgent(rawName, modelOp, systemPrompt, skill,
@@ -3200,9 +3201,10 @@ public final class Tau {
 				});
 				return;
 			}
+			ChatSession making = new ChatSession(v.clientAs(did), chosen, id.name(), true).named(name).pinning(skill)
+				.withCaps(caps).waitingForModel(chosenModelSilence()).asPrivate(privateAgent);
 			try {
-				new ChatSession(v.clientAs(did), chosen, id.name(), true).named(name).pinning(skill).withCaps(caps)
-					.waitingForModel(chosenModelSilence()).asPrivate(privateAgent).ensureAgent();
+				making.ensureAgent();
 			} catch (Exception e) {
 				log.warn("Could not create agent {}: {}", aid, e.toString());
 				SwingUtilities.invokeLater(() -> window.showSystemMessage(
@@ -3212,6 +3214,12 @@ public final class Tau {
 			log.info("Created agent '{}' ({})", aid, name);
 			// The record holds the chosen configuration now: bind without re-applying it.
 			startChatBackground(v, id, chosen, Bind.AGENT_SWITCH, false);
+			java.util.List<String> warnings = making.createWarnings();
+			if (!warnings.isEmpty()) {
+				SwingUtilities.invokeLater(() -> tau.ui.components.Dialogs.warn(window, "New agent",
+					tau.ui.components.Dialogs.message(name + " is ready, but check its setup",
+						String.join("\n\n", warnings))));
+			}
 		}, "tau-create-agent");
 		t.setDaemon(true);
 		t.start();
