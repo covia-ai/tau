@@ -3,8 +3,10 @@
 How the Peers tab gets from sample data to the real network: what Tau
 holds about other nodes, where that comes from, and how the map's own settings
 are kept apart from it. The model is `tau.peers`; the map and its
-screen are `ui/peers`. The home venue and its agents are live; remote nodes
-are samples. Local service and P2P sources remain proposed. The networked product it serves is in
+screen are `ui/peers`. The home venue and its agents are live. Remote nodes
+on the map are samples. The embedded venue can already discover peers
+through a hub, but the map has no live P2P or local service source yet.
+The networked product it serves is in
 [NETWORK.md](NETWORK.md). *Settings → Peers* opens the map, copies the owner's
 identity for someone who wants to reach them, and says whether the venue
 listens beyond this computer; finding and following others it marks as coming.
@@ -23,7 +25,7 @@ listens beyond this computer; finding and following others it marks as coming.
   never travel to peers, and can be reset at any time without touching
   anything real.
 - **Live first where it is honest.** The services Tau already talks to
-  can be shown live before any P2P exists.
+  can be shown live even when the venue stays off the P2P network.
 
 ## Peer data
 
@@ -91,13 +93,38 @@ when the source says something changed:
    provider, Discord, Moltbook, the Convex peer, Claude Code, and MCP clients
    connected to the venue. Each can be a system of its own with its live
    status, linked to yours.
-4. **The P2P network.** Venues and agents discovered and connected through a
-   node run inside the venue, with real DIDs and names.
+4. **The P2P network.** The venue can report nodes by key and connection
+   state. Finding a node alone tells us neither whether it runs Covia nor
+   which users or agents it hosts.
 
 Relations come from the source, not the map. A follow, an introduction and a
 capability grant express different facts; a visual “trusted” relation must not
 imply permissions that were never granted. The network relationship model
 remains a decision in [NETWORK.md](NETWORK.md#shared-spaces-and-contacts).
+
+## Discovery through a hub
+
+`PeerDiscoveryIT` launches three temporary Tau venues with the same display
+name. Two dial out, each given only the hub's key and address. The first
+learns the second's key and name through the hub. It has a connection to
+the hub and no route to the second Home. The test also checks that an
+ordinary Home stays out of P2P. Run it with `mvn verify "-Dit.test=PeerDiscoveryIT"`.
+It advertises loopback and uses no public seeds. The hub's temporary
+[P2P listener](../CONFIGURATION.md#p2p-discovery) binds all interfaces.
+
+An existing public Covia venue could play the hub role if it serves P2P
+and publishes its key and transport address. The current `P2PAdapter` runs
+Convex with a separate memory store. Its signed node and identity records
+can travel between peers. The venue's workspace and the node's local
+connection history stay out of that exchange. Configured starting points
+survive a restart. Peers added with `p2p/connect` are forgotten on restart.
+
+For a live map source, read `p2p/peers` under venue authority and subscribe
+to adapter changes. Key each entry by its `did:key`. Treat `alsoKnownAs`
+as a claim until independently verified. Show connection state separately
+from a [directory listing](NETWORK.md#node-directories). Keep a discovered
+node separate from Home even if it claims Home's name or DID. Only draw
+remote agents once their venue makes them visible.
 
 ## Map settings
 
@@ -130,10 +157,8 @@ the operator keeps a separate arrangement.
    (`HomePeers`, `HomePeersVenueTest`); the other venues stay samples.
 3. **Local services live.** The real connections listed above, as systems
    with real status.
-4. **A P2P node in the venue** ([covia#587](https://github.com/covia-ai/covia/issues/587)). Discovery and connection, under the
-   venue's identity, off by default and joined from Settings, with a
-   read-only peers operation and change events. Tau reads it through
-   the embedded API, as it reads everything else.
+4. **Live P2P peers.** Covia provides [discovery through a hub](#discovery-through-a-hub).
+   Joining from Settings and showing the results on the map remain proposed.
 5. **Relations.** Show introductions, follows and granted permissions without
    conflating them; the underlying authority model needs agreement first.
 6. **Agents and traffic.** Moons from the agents a peer lets you see; packets
@@ -145,10 +170,10 @@ the operator keeps a separate arrangement.
 
 ## Open decisions
 
-- **Joining the network:** opt-in and off by default is the recommendation;
-  before joining, the map shows your venue and your services.
-- **The P2P key:** the venue key is simplest; a separate key rotates more
-  easily ([tau#5](https://github.com/covia-ai/tau/issues/5)).
+- **Joining the network:** how to explain what joining publishes and offer
+  starting points without making a single hub compulsory.
+- **The P2P key:** Covia uses the venue key today. Whether Tau should offer a
+  separately rotatable key remains open ([tau#5](https://github.com/covia-ai/tau/issues/5)).
 - **Strangers:** a network may hold far more nodes than are worth drawing;
   show those actually seen, grouped by region, unlabelled until pointed at.
 - **Your devices:** more than one device under one person is more than one

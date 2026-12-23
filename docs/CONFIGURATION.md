@@ -374,6 +374,25 @@ different peer is refused unless the owner enables
 host policy (`venue.adapters.http.allowedHosts`). For one local or private
 network, configure its peer directly.
 
+### P2P discovery
+
+Covia's separate `venue.adapters.p2p.join` defaults to false. Turning it on
+starts a Convex P2P node with the venue's key. Peers can learn the key,
+venue name and declared DID. The node can dial addresses it learns from
+other peers, so the initial list is not a limit on who it contacts.
+
+- `venue.adapters.p2p.peers` lists starting points. Each needs the node's
+  `did:key` in `did` and its P2P `host:port` in `address`. A venue's web
+  address alone is insufficient.
+- Leave `venue.adapters.p2p.port` unset for outbound connections only.
+  Setting it, even to zero for a free port, opens a separate plain TCP
+  listener on **all interfaces**. The venue's HTTP bind address does not
+  restrict it. `url` advertises a transport address to other nodes.
+
+The [Peers map](proposals/PEERS.md#discovery-through-a-hub) still uses
+examples for remote systems. Its *Show examples* switch has no effect on
+network participation.
+
 ### `chat`
 
 Describes the agent the window talks to. The agent is created on first use and

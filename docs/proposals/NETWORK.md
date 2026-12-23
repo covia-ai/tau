@@ -57,6 +57,38 @@ Revocation can prevent future access only if peers enforce it and keys or
 grants support it. It cannot erase data already disclosed to another party.
 Offline revocation and key rotation remain protocol work.
 
+## Node directories
+
+[The three-venue test](PEERS.md#discovery-through-a-hub) shows how a
+public Covia venue could introduce two Homes. Convex already exchanges
+signed node records. Its local record of successful connections, failures
+and blocked addresses serves the connection manager. Neither answers the
+question “Which nodes does this person think are worth visiting?”
+
+For a first directory experiment in Tau, keep three things distinct:
+
+- **Discovered.** A node the network has reported. It may be unreachable
+  and may disappear from the bounded set of known nodes.
+- **Saved.** A node the owner wants to find again after a restart. Keep the
+  key, the owner's label and any private notes locally. Saving a link
+  should work while offline.
+- **Recommended.** A link a publisher has chosen to share. Show who
+  suggested it. Two hubs can recommend the same node independently.
+  Receiving a recommendation alone should neither dial it nor grant access.
+
+One option to test is a small signed list per publisher, separate from
+the registry that feeds automatic connections. A Home could follow several
+lists and still maintain its own. A hub could carry another node's list
+with its original signature. Whether owners publish selected entries or a
+whole opt-in list, and who may fetch it, are open decisions.
+
+Use the same test network to check that a private note never leaves Home,
+that an older copy cannot revive a withdrawn recommendation, and that
+unfollowing one publisher preserves both a second publisher's link and
+the owner's saved copy. Try Convex's existing application regions and
+selective replication before extending the protocol. Covia's current P2P
+adapter has no operation to publish or follow such lists.
+
 ## Reachability
 
 Peers need authenticated sender identity, current endpoints and a policy for
