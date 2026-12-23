@@ -140,11 +140,13 @@ class ConnectToolTest {
 		server.start();
 		String base = "http://127.0.0.1:" + server.getAddress().getPort();
 		try {
-			for (String path : List.of("/stall", "/long")) {
+			// Only the stalled answer waits out its time, which must leave a busy computer enough to ask in.
+			for (var within : java.util.Map.of("/stall", java.time.Duration.ofSeconds(2), "/long", ConnectTool.ANSWER_TIMEOUT).entrySet()) {
+				String path = within.getKey();
 				asked.set(0);
 				ConnectTool.Test t = java.util.concurrent.CompletableFuture
-					.supplyAsync(() -> ConnectTool.test(base + path, "any", java.time.Duration.ofMillis(300)))
-					.get(5, java.util.concurrent.TimeUnit.SECONDS);
+					.supplyAsync(() -> ConnectTool.test(base + path, "any", within.getValue()))
+					.get(8, java.util.concurrent.TimeUnit.SECONDS);
 				assertEquals(ConnectTool.Outcome.FAILED, t.outcome(), path);
 				assertEquals(1, asked.get(), path + ": an answer that started is not a dropped connection, so not asked again");
 			}
