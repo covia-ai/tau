@@ -29,6 +29,8 @@ import tau.Identity;
 import tau.SessionHistory;
 import tau.SharedVenue;
 import tau.chat.ChatSession;
+import tau.model.AgentPermissions;
+import tau.model.AgentTemplate;
 import tau.model.Providers;
 import convex.core.data.ACell;
 import convex.core.data.AMap;
@@ -90,6 +92,30 @@ class ChatSessionTest {
 
 		assertNull(s.sessionId());
 		assertTrue(SessionHistory.listSessions(venue, "bs-empty-home").isEmpty());
+	}
+
+	@Test
+	void whoeverMakesAnAgentIsToldWhatCoviaWarnsOf() throws Exception {
+		String owner = Identity.of("warned").userDID(embedded.did());
+		Venue client = embedded.clientAs(owner);
+		for (AgentTemplate template : AgentTemplate.values()) {
+			ChatSession plain = new ChatSession(client, echoChat("plain-" + template.ordinal()))
+				.pinning(template.skill()).withCaps(AgentPermissions.caps(template));
+			plain.ensureAgent();
+			assertEquals(List.of(), plain.createWarnings(), template + ": an ordinary setup warns of nothing");
+		}
+
+		client.invoke("v/ops/covia/write", Maps.of("path", "w/skills/work",
+			"value", Maps.of("description", "How this user works."))).get(5, TimeUnit.SECONDS).future().get(5, TimeUnit.SECONDS);
+		ChatSession shared = new ChatSession(client, echoChat("shared-name"));
+		shared.ensureAgent();
+		assertEquals(1, shared.createWarnings().size(), shared.createWarnings().toString());
+		String warning = shared.createWarnings().get(0);
+		assertTrue(warning.contains("w/skills/work") && warning.contains(TauSkillsAdapter.ROOT + "/work"), warning);
+
+		ChatSession again = new ChatSession(client, echoChat("shared-name"));
+		again.ensureAgent();
+		assertEquals(List.of(), again.createWarnings(), "it was there already");
 	}
 
 	@Test

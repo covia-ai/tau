@@ -94,7 +94,10 @@ memory at `n/memory` (across sessions, not shared with the owner's other
 agents), its sessions, and the skills it can see. The owner writes a new
 agent's system prompt in the New agent dialog, starting from a template, and
 can change it later on the agent's Agent tab; the standard agent's follows
-Settings and `config.json`, and a god's is fixed. What it knows of the owner
+Settings and `config.json`, and a god's is fixed. What Covia warns of in the
+new agent's setup, such as two skills of one name or an Ollama model that may
+not call tools, is shown to the owner in Covia's words once the agent is made
+(`ChatSession.createWarnings`). What it knows of the owner
 in `w/memory` it shares with their other agents. Each turn, the read-only
 `tau-context` load (`v/ops/tau/context`) tells it who its owner is, and the
 day, date and time zone at the start of the session.
