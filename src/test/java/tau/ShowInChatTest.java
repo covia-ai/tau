@@ -1,7 +1,6 @@
 package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -20,7 +19,6 @@ import convex.core.data.AString;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.data.Vectors;
-import covia.grid.Principals;
 import covia.venue.RequestContext;
 import tau.model.AgentPermissions;
 import tau.model.PrivateAgent;
@@ -87,18 +85,10 @@ class ShowInChatTest {
 	}
 
 	@Test
-	void aPrivateAgentIsToldItIsInAWindowButNotOfToolsItMayNotUse() throws Exception {
+	void aPrivateAgentCannotShowOne() throws Exception {
 		agent(owner, "private", PrivateAgent.CAPS);
 		say(owner, "private", model.step("private", "tau_show", THEME));
 		assertEquals(List.of(), offers(owner, "private"), model.result("private"));
-		String told = context("private"), usual = context("tau");
-		assertTrue(told.contains(TauAdapter.IN_WINDOW));
-		assertFalse(told.contains(TauAdapter.IN_WINDOW_TOOLS));
-		assertTrue(usual.contains(TauAdapter.IN_WINDOW + TauAdapter.IN_WINDOW_TOOLS));
-	}
-
-	private static String context(String agent) throws Exception {
-		return String.valueOf(run(venue.engine().context(owner, Principals.agentDID(owner, Strings.create(agent))), "v/ops/tau/context", Maps.empty()));
 	}
 
 	private static List<Offer> offers(AString user, String agent) {

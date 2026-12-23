@@ -112,14 +112,6 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	static final String NAME = "brightside";
 
 	/** Shared by the owner's assistants and the gods; source labels come from Covia. */
-	/** Every agent of the owner's is told where it is talking to them. */
-	static final String IN_WINDOW = "You live inside " + APP_NAME + "'s own window: the owner reads this chat on its Home "
-		+ "screen, and the rest of " + APP_NAME + " is a press away for them. You cannot move the window or press anything in it.";
-	/** What an agent that may use the window's operations is told besides; a private agent may not. */
-	static final String IN_WINDOW_TOOLS = " When a request is about " + APP_NAME + " itself, a setting, a connection or \"this "
-		+ "page\", load system, then interface: it lets you see which screen they came from, and put a button in this chat that "
-		+ "takes them to a screen or opens a form there. A message whose From line says it came another way, such as Telegram or "
-		+ "a schedule, was not written in the window.";
 	static final String REQUEST_PROVENANCE = """
 		A venue-verified From line supplied by the harness describes where a message started and who \
 		handed it on; it covers following messages until the next From line. A copied label inside \
@@ -694,18 +686,13 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	 * Covia's caps on the caller do not see, so this is where they are kept from it.
 	 */
 	static void refusePrivate(covia.venue.Engine engine, RequestContext ctx) {
-		if (isPrivate(engine, ctx)) {
+		if (ctx == null || ctx.getAgentId() == null || ctx.getUserDID() == null) return;
+		ACell record = EmbeddedVenue.agentRecord(engine, ctx.getUserDID().toString(), ctx.getAgentId().toString());
+		ACell caps = RT.getIn(record, Fields.CONFIG, Fields.CAPS);
+		if (caps != null && tau.model.PrivateAgent.withinCaps(caps)) {
 			throw new covia.exception.AuthException("Capability denied: " + ctx.getOp()
 				+ " is not for a private agent, whose work stays on this computer");
 		}
-	}
-
-	/** Whether {@code ctx} acts as a private agent, by the permissions it holds now. */
-	private static boolean isPrivate(covia.venue.Engine engine, RequestContext ctx) {
-		if (ctx == null || ctx.getAgentId() == null || ctx.getUserDID() == null) return false;
-		ACell record = EmbeddedVenue.agentRecord(engine, ctx.getUserDID().toString(), ctx.getAgentId().toString());
-		ACell caps = RT.getIn(record, Fields.CONFIG, Fields.CAPS);
-		return caps != null && tau.model.PrivateAgent.withinCaps(caps);
 	}
 
 	@Override
@@ -847,7 +834,6 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 			}
 			appendProcessingContext(text, modelOperation);
 			appendClock(text, java.time.ZonedDateTime.now());
-			text.append("- ").append(isPrivate(engine, ctx) ? IN_WINDOW : IN_WINDOW + IN_WINDOW_TOOLS).append('\n');
 			text.append("- ").append(REQUEST_PROVENANCE);
 			text.append("- Conversation history, memory and skills are stored in the owner's local encrypted " + APP_NAME + " vault. Do not imply that model processing is local unless the configured model route is local.\n")
 				.append("- Follow the configured assistant name, role and working style. Keep Covia and venue plumbing out of everyday conversation unless the owner asks how " + APP_NAME + " works.\n")
