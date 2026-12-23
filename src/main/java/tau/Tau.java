@@ -25,6 +25,7 @@ import convex.core.data.AMap;
 import convex.core.data.AString;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
+import convex.core.lang.RT;
 import covia.grid.Job;
 import covia.grid.Venue;
 import covia.venue.RequestContext;
@@ -3348,30 +3349,49 @@ public final class Tau {
 
 	/**
 	 * Stops what the agent is doing now, from its Agent tab: unlike ✕ on a
-	 * reply, which only stops waiting, this ends the agent's running step.
+	 * reply, which can only stop waiting, this ends the agent's turn.
 	 */
 	public void stopAgent(String agentId) {
 		Venue c = client;
-		if (c == null) return;
+		EmbeddedVenue v = venue;
+		String did = locked ? null : userDID;
+		if (c == null || v == null || did == null) return;
 		String name = displayNameFor(agentId);
+		stopping("agent '" + agentId + "'", name, () -> stopWork(c, v, did, agentId, () -> {
+			ChatSession s = chat;
+			if (s != null && agentId.equals(s.config().agentId())) s.stopWaiting();
+		}), false);
+	}
+
+	/**
+	 * Stops the reply on screen, as the principal the chat acts as: the turn
+	 * its conversation is in and nothing else the agent does
+	 * ({@link ChatSession#stopReply()}).
+	 *
+	 * @param waiting whether the chat is waiting for the reply, and so says itself that it was stopped
+	 */
+	public void stopReply(ChatSession session, boolean waiting) {
+		stopping("the reply of agent '" + session.config().agentId() + "'",
+			displayNameFor(session.config().agentId()), session::stopReply, waiting);
+	}
+
+	/** Runs {@code stop} off the event thread and says how it went, a success only when not {@code saidElsewhere}. */
+	private void stopping(String what, String name, java.util.concurrent.Callable<Boolean> stop, boolean saidElsewhere) {
 		Thread t = new Thread(() -> {
 			String note;
 			try {
-				// Before the stop: the chat it was answering fails with it, and the
-				// chat window sends a message again when its agent was suspended.
-				ChatSession s = chat;
-				if (s != null && agentId.equals(s.config().agentId())) s.stopWaiting();
-				stopAgent(c, agentId);
-				log.info("Stopped agent '{}' at the owner's request", agentId);
-				note = "Stopped " + name + ". It is free for the next message.";
+				boolean stopped = stop.call();
+				log.info(stopped ? "Stopped {} at the owner's request" : "Nothing to stop: {} had finished", what);
+				note = !stopped ? name + " had already finished."
+					: saidElsewhere ? null : "Stopped " + name + ". It is ready for the next message.";
 			} catch (Exception e) {
-				log.warn("Could not stop agent {}: {}", agentId, e.toString());
+				log.warn("Could not stop {}: {}", what, e.toString());
 				note = "Couldn't stop " + name + " (" + rootMessage(e) + ").";
 			}
 			String text = note;
 			SwingUtilities.invokeLater(() -> {
 				window.agentChanged();
-				window.showSystemMessage(text);
+				if (text != null) window.showSystemMessage(text);
 			});
 		}, "tau-agent-stop");
 		t.setDaemon(true);
@@ -3505,35 +3525,27 @@ public final class Tau {
 	}
 
 	/**
-	 * Stops what an agent is doing now: {@code agent:suspend} ends its running
-	 * step, a tool call that will not return among them, and
-	 * {@code agent:resume} leaves it free for the next message.
+	 * Stops one running tool call of the reply on screen, so the agent's turn
+	 * carries on without the call's result and the step reads Stopped. When
+	 * nothing was stopped, {@code notStopped} runs on the event thread, and on
+	 * a failure the chat says so.
 	 */
-	/**
-	 * Stops one running tool call: cancels its job {@code job} as the
-	 * principal the chat acts as, with {@link tau.chat.LiveTurn#STOP_REASON}, so the agent's turn carries
-	 * on without the call's result, and the step reads Stopped. On failure the
-	 * chat says so and {@code notStopped} runs on the event thread.
-	 */
-	public void stopStep(String job, String label, Runnable notStopped) {
-		EmbeddedVenue v = venue;
-		// The principal the chat acts as, whose agent's call this is, as the chat's own client.
-		String did = locked ? null : userDID;
-		String name = (label == null || label.isBlank()) ? "the step" : label;
+	public void stopStep(ChatSession session, tau.chat.LiveTurn.Running step, Runnable notStopped) {
+		String name = (step.label() == null || step.label().isBlank()) ? "the step" : step.label();
 		Thread t = new Thread(() -> {
 			String failure = null;
 			try {
-				if (v == null || did == null || job == null) throw new IllegalStateException(JobList.NO_SUCH_JOB);
-				JobList.stop(v.engine(), did, job, tau.chat.LiveTurn.STOP_REASON);
-				log.info("Stopped a tool call's job {} at the owner's request", job);
+				if (session.stopStep(step.id())) {
+					log.info("Stopped tool call {} at the owner's request", step.id());
+					return;
+				}
 			} catch (Exception e) {
-				log.warn("Could not stop the tool call's job {}: {}", job, e.toString());
+				log.warn("Could not stop tool call {}: {}", step.id(), e.toString());
 				failure = "Couldn't stop " + name + " (" + rootMessage(e) + ").";
 			}
-			if (failure == null) return;
 			String text = failure;
 			SwingUtilities.invokeLater(() -> {
-				window.showSystemMessage(text);
+				if (text != null) window.showSystemMessage(text);
 				notStopped.run();
 			});
 		}, "tau-step-stop");
@@ -3541,9 +3553,33 @@ public final class Tau {
 		t.start();
 	}
 
-	static void stopAgent(Venue client, String agentId) throws Exception {
-		invokeOp(client, "v/ops/agent/suspend", Maps.of("agentId", agentId, "reason", "Stopped by the owner"));
+	/**
+	 * Stops what an agent is doing now, a tool call that will not return
+	 * included. The turn it is in, whichever conversation that is for, is
+	 * stopped alone: what it was asked is cancelled, not tried again, and the
+	 * agent goes on to its other work. A run no conversation has, such as one
+	 * a schedule started, is not a turn the venue can stop alone, so
+	 * {@code agent:suspend} ends it and {@code agent:resume} leaves the agent
+	 * free.
+	 *
+	 * @param beforeSuspend runs before the agent is suspended: a chat waiting
+	 *                      then fails with it, and the chat window sends a
+	 *                      message again when its agent was suspended
+	 * @return false when it was doing nothing
+	 */
+	static boolean stopWork(Venue client, EmbeddedVenue venue, String ownerDID, String agentId, Runnable beforeSuspend)
+			throws Exception {
+		String reason = "Stopped by the owner";
+		boolean stopped = false;
+		for (Blob session : venue.sessionsInTurn(ownerDID, agentId)) {
+			stopped |= ChatSession.cancelTurn(client, agentId, session.toHexString(), null, reason);
+		}
+		if (stopped) return true;
+		if (!"RUNNING".equals(String.valueOf(RT.getIn(venue.agentRecord(ownerDID, agentId), "status")))) return false;
+		beforeSuspend.run();
+		invokeOp(client, "v/ops/agent/suspend", Maps.of("agentId", agentId, "reason", reason));
 		invokeOp(client, "v/ops/agent/resume", Maps.of("agentId", agentId));
+		return true;
 	}
 
 	/** Removes an agent's record ({@code agent:delete} with {@code remove}), not merely marking it terminated. */

@@ -395,8 +395,11 @@ Claude Code turn comes back with its result. After eight seconds the reply's pro
 the reply has taken, and after twenty a stop control, which asks what to stop.
 *Stop waiting* ends only the wait: you can carry on at once, the assistant's
 work runs on, and anything it finishes appears in the conversation. *Stop the
-assistant* also ends what the agent is doing now, in every conversation, and
-frees it for your next message.
+assistant* also ends the turn itself: your message is cancelled rather than
+tried again, what had arrived of the reply stays, and a message you sent
+meanwhile is answered next. The agent's work in other conversations carries on.
+*Stop* on its Agent tab ends whatever it is doing now, whichever conversation
+that is for.
 
 The reply appears in the chat as the model writes it. While a model sends
 nothing at all for thirty seconds or more, the bubble says for how long and
@@ -421,15 +424,13 @@ been running. The line above keeps the reply's time, and the stop control
 shows from then on. In a narrow chat the step's name is cut short first, so
 its time and Stop step stay whole.
 
-When the venue names the call's job on its live events, the row also offers
-*Stop step*. It ends that call alone, with no question asked: Tau cancels
-the call's job as you ([JOBS.md](JOBS.md#actions)), the assistant goes on
-without its result, and the step then reads *Stopped*
-([DESIGN.md](DESIGN.md#the-assistant)). The button reads *Stopping…* until
-the call returns; if the stop fails, the chat says so and the button comes
-back. The venue does not name the job yet
-([covia#778](https://github.com/covia-ai/covia/issues/778)), so Stop step does
-not show for now.
+The row also offers *Stop step*. It ends that call alone, with no question
+asked: the call's job is cancelled ([JOBS.md](JOBS.md#actions)), the assistant
+goes on without its result, told not to repeat it unless asked, and the step
+then reads *Stopped* ([DESIGN.md](DESIGN.md#the-assistant)). The button reads
+*Stopping…* until the call returns; if the stop fails, the chat says so and the
+button comes back. Both stops are the venue's own, `agent:cancelTurn`, asked
+for as you.
 
 ### `plan`
 

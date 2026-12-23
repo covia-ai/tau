@@ -217,7 +217,7 @@ final class ThinkingBubble extends Card {
 	/**
 	 * Where a press of Stop step goes, on the event thread, with the step as
 	 * the row showed it; null takes the button away. The button shows only
-	 * for a step whose job is known.
+	 * for a call whose id is known.
 	 */
 	void onStopStep(Consumer<LiveTurn.Running> action) {
 		onStopStep = action;
@@ -288,7 +288,7 @@ final class ThinkingBubble extends Card {
 		changed |= set(stepName, stepName(step, summary.getText()));
 		stepName.setToolTipText(step.tool());
 		changed |= set(stepTime, stepTime(step));
-		boolean offer = onStopStep != null && step.job() != null;
+		boolean offer = onStopStep != null && step.id() != null;
 		if (stopStep.isVisible() != offer) {
 			stopStep.setVisible(offer);
 			changed = true;
@@ -302,7 +302,7 @@ final class ThinkingBubble extends Card {
 
 	private void pressStopStep() {
 		LiveTurn.Running step = shown;
-		if (step == null || step.job() == null || onStopStep == null || stopping != null) return;
+		if (step == null || step.id() == null || onStopStep == null || stopping != null) return;
 		stopping = step.id();
 		showStep(step);
 		revalidate();

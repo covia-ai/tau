@@ -92,7 +92,7 @@ class ThinkingBubbleLayoutTest {
 		long[] now = { 0 };
 		ThinkingBubble b = new ThinkingBubble("Thinking…", () -> { }, () -> now[0]);
 		b.fitWithin(() -> room);
-		b.followRunning(() -> new LiveTurn.Running("a", LONGEST, "file_read", 754_000, "0x01a2"));
+		b.followRunning(() -> new LiveTurn.Running("a", LONGEST, "file_read", 754_000));
 		b.onStopStep(r -> { });
 		b.start();
 		b.stop();

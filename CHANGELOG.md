@@ -15,7 +15,8 @@ identity.
   choose, or one running on your computer through Ollama. The assistant keeps
   memory across chats, knows the day and date, loads skills as it needs them
   and can write its own ([SKILLS.md](docs/SKILLS.md)). Replies appear as they
-  are written, and one that breaks off keeps what had arrived
+  are written, and one that breaks off keeps what had arrived. You can stop a
+  reply, or one long step of it while the rest carries on
   ([CONFIGURATION.md](docs/CONFIGURATION.md#chat)).
 - **Connect the services you use.** GitHub, Linear, Jira, Notion, Slack and
   more, any remote MCP server, and web search. Each key works only at its own

@@ -294,13 +294,13 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public void stopAgent(String agentId) {
-				app.stopAgent(agentId);
+			public void stopReply(ChatSession session, boolean waiting) {
+				app.stopReply(session, waiting);
 			}
 
 			@Override
-			public void stopStep(String job, String label, Runnable notStopped) {
-				app.stopStep(job, label, notStopped);
+			public void stopStep(ChatSession session, tau.chat.LiveTurn.Running step, Runnable notStopped) {
+				app.stopStep(session, step, notStopped);
 			}
 
 			@Override

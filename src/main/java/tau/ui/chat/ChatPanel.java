@@ -93,16 +93,19 @@ public final class ChatPanel extends JPanel {
 		/** Show the conversation on screen among the others, on the Sessions tab. */
 		void showInSessions(String sessionId);
 
-		/** Stop what the agent is doing now, interrupting its running step, and free it for the next message. */
-		void stopAgent(String agentId);
+		/**
+		 * Stop the turn {@code session}'s conversation is in, and the message
+		 * it waits on; the agent stays ready. {@code waiting}: the chat is
+		 * waiting for this reply, and says itself that it was stopped.
+		 */
+		void stopReply(ChatSession session, boolean waiting);
 
 		/**
-		 * Stop one running tool call, the step named {@code label}, by
-		 * cancelling its job {@code job} as the owner with Tau's stop reason;
-		 * the agent's turn carries on without its result. Runs
-		 * {@code notStopped} on the event thread if the stop fails.
+		 * Stop one running tool call of {@code session}'s turn, which carries
+		 * on without its result. Runs {@code notStopped} on the event thread
+		 * if it was not stopped.
 		 */
-		default void stopStep(String job, String label, Runnable notStopped) {
+		default void stopStep(ChatSession session, LiveTurn.Running step, Runnable notStopped) {
 			notStopped.run();
 		}
 
@@ -1449,9 +1452,12 @@ public final class ChatPanel extends JPanel {
 					readAloud.reply(reply.text());
 					conversationCommitted.accept(reply.sessionId());
 				} else if (failure instanceof CancellationException) {
-					// The user stopped waiting. The turn may still finish on the
-					// venue; reconciling by session id lets the watcher show it.
-					appendSystem("Stopped waiting for this reply.");
+					// Stopped, the turn is over, and what had arrived stays, marked, as the
+					// venue's record has it. When only the wait was stopped the turn may still
+					// finish on the venue; reconciling by session id lets the watcher show it.
+					boolean ended = failure instanceof ChatSession.StoppedException;
+					if (ended && broken != null) addMessage(SessionHistory.Message.interrupted(broken));
+					appendSystem(ended ? "This reply was stopped." : "Stopped waiting for this reply.");
 					String sid = accepted.isCompletedExceptionally() ? null : accepted.getNow(null);
 					if (sid != null) conversationCommitted.accept(sid);
 				} else {
@@ -1470,8 +1476,9 @@ public final class ChatPanel extends JPanel {
 	 * the way out of a turn that is taking too long. "Stop waiting" ends only
 	 * the wait and leaves the agent's own work running: whatever it finishes
 	 * still reaches the session, and the live watcher shows it.
-	 * "Stop the assistant" interrupts that work too, through the host, for a
-	 * turn stuck in a tool call that would otherwise hold the agent.
+	 * "Stop the assistant" ends that work too, through the host, for a turn
+	 * stuck in a tool call that would otherwise hold the agent; its work in
+	 * other conversations carries on.
 	 */
 	private void confirmStop() {
 		ChatSession s = session;
@@ -1479,12 +1486,10 @@ public final class ChatPanel extends JPanel {
 		if (s == null) return;
 		if (watching) {
 			boolean stop = Dialogs.choose(this, "Stop the assistant?",
-				"This ends what the assistant is doing now and frees it for your\n"
-				+ "next message. What it has written so far stays in the chat.",
+				"This ends what the assistant is doing in this chat and frees it for\n"
+				+ "your next message. What it has written so far stays in the chat.",
 				"Stop the assistant", "Keep waiting");
-			if (stop && host != null && watching && session == s && bindingVersion == version) {
-				host.stopAgent(s.config().agentId());
-			}
+			if (stop && host != null && watching && session == s && bindingVersion == version) host.stopReply(s, false);
 			return;
 		}
 		if (!busy) return;
@@ -1492,12 +1497,12 @@ public final class ChatPanel extends JPanel {
 			"Stop waiting lets you carry on chatting straight away. Anything the\n"
 			+ "assistant is still doing will finish on its own, and if it answers,\n"
 			+ "the reply appears here.\n\n"
-			+ "Stop the assistant also ends what it is doing now, such as a tool\n"
-			+ "call that never returns, and frees it for your next message.",
+			+ "Stop the assistant also ends what it is doing in this chat, such as a\n"
+			+ "tool call that never returns, and frees it for your next message.",
 			"Stop the assistant", "Stop waiting", "Keep waiting");
 		if (choice < 0 || choice > 1 || session != s || bindingVersion != version || !busy) return;
 		if (choice == 0) {
-			if (host != null) host.stopAgent(s.config().agentId());
+			if (host != null) host.stopReply(s, true);
 			return;
 		}
 		if (!s.stopWaiting()) log.info("Nothing to stop waiting for: the reply had already arrived");
@@ -1696,7 +1701,7 @@ public final class ChatPanel extends JPanel {
 		LiveTurn following = liveTurn;
 		thinkingBubble.followRunning(following::longestRunning);
 		thinkingBubble.followSilence(following::silentMillis);
-		offerStopStep(thinkingBubble, host);
+		offerStopStep(thinkingBubble, host, session);
 		JPanel row = new JPanel(new BorderLayout());
 		row.setOpaque(false);
 		row.setBorder(BorderFactory.createEmptyBorder(4, 2, 4, 2));
@@ -1736,10 +1741,10 @@ public final class ChatPanel extends JPanel {
 		}
 	}
 
-	/** Stop step in {@code bubble} goes to {@code host}, which gives the button back if the stop fails. */
-	static void offerStopStep(ThinkingBubble bubble, Host host) {
+	/** Stop step in {@code bubble} goes to {@code host} for {@code session}'s turn, which gives the button back if the stop fails. */
+	static void offerStopStep(ThinkingBubble bubble, Host host, ChatSession session) {
 		if (host == null) return;
-		bubble.onStopStep(step -> host.stopStep(step.job(), step.label(), () -> bubble.stepNotStopped(step.id())));
+		bubble.onStopStep(step -> host.stopStep(session, step, () -> bubble.stepNotStopped(step.id())));
 	}
 
 	private void hideThinking() {
