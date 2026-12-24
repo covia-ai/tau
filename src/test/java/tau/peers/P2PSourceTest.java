@@ -66,6 +66,34 @@ class P2PSourceTest {
 	}
 
 	@Test
+	void removingByKeyHidesExactlyOneSystemUntilItIsRestored() {
+		String same = "did:key:another";
+		var data = Maps.of("joined", true, "peers", Vectors.of(
+			Maps.of("did", OTHER, "name", "Lab", "connected", true, "agents", Vectors.of("did:example:sam/g/Desk")),
+			Maps.of("did", same, "name", "Lab", "connected", true)));
+		var removed = PeerVisibility.DEFAULT.withHidden(OTHER, true);
+		assertFalse(removed.encode().contains(OTHER));
+		assertFalse(PeerVisibility.preference(HOME).equals(PeerVisibility.preference(OTHER)));
+		var restoredPrefs = PeerVisibility.parse(removed.encode());
+		assertTrue(restoredPrefs.hidden(OTHER));
+		assertFalse(restoredPrefs.hidden(same));
+		for (var scope : new P2PSource.Scope[] {P2PSource.Scope.MINE, P2PSource.Scope.ALL}) {
+			var snap = P2PSource.decode(data, new P2PSource.View(java.util.Map.of(), scope, "", restoredPrefs));
+			assertFalse(snap.complete());
+			assertEquals(1, snap.nodes().size());
+			assertEquals(same, snap.nodes().getFirst().key());
+		}
+		var review = new P2PSource.View(java.util.Map.of(), P2PSource.Scope.REMOVED, "lab", restoredPrefs);
+		var hidden = P2PSource.decode(data, review);
+		assertEquals(2, hidden.nodes().size());
+		assertEquals(OTHER, hidden.nodes().getFirst().key());
+		assertEquals(Node.CONNECTED, hidden.nodes().getFirst().status());
+		assertEquals(OTHER, hidden.nodes().getLast().belongsTo());
+		assertEquals(PeerVisibility.DEFAULT, restoredPrefs.withHidden(OTHER, false));
+		assertEquals(3, P2PSource.decode(data, P2PSource.View.MINE).nodes().size());
+	}
+
+	@Test
 	void onlyLiveAndChosenPeersAppearByDefaultEvenWhenTheRegistryChanges() {
 		var mine = new P2PSource.View(java.util.Map.of(OTHER, "My peer"), P2PSource.Scope.MINE, "");
 		var known = Maps.of("joined", true, "self", Maps.of("did", HOME), "peers", Vectors.of(

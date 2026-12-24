@@ -47,7 +47,6 @@ import tau.peers.MapLayout.Body;
 import tau.peers.MapSettings;
 import tau.peers.Node;
 import tau.peers.PeerGraph;
-import tau.ui.components.IdentityMark;
 import tau.ui.components.Theme;
 
 /**
@@ -132,8 +131,6 @@ final class SolarMap extends JComponent {
 	private final Map<Body, Float> shown = new IdentityHashMap<>();
 
 	private PeerGraph graph = PeerGraph.EMPTY;
-	/** The same fingerprint as the card, computed at most once per peer per snapshot. */
-	private final Map<Node, String> peerLabels = new IdentityHashMap<>();
 	private MapSettings settings = MapSettings.DEFAULT;
 	private MapLayout layout = new MapLayout(PeerGraph.EMPTY, MapSettings.DEFAULT);
 
@@ -319,7 +316,6 @@ final class SolarMap extends JComponent {
 	void setData(PeerGraph graph, MapSettings settings, boolean firstTime) {
 		Node previous = this.graph.get(selected);
 		this.graph = graph;
-		peerLabels.clear();
 		this.settings = settings;
 		relayout();
 		if (firstTime) {
@@ -384,7 +380,13 @@ final class SolarMap extends JComponent {
 		return n;
 	}
 
+	private void refreshPeerCard() {
+		Node peer = graph.get(selected);
+		if (peer != null && peer.is(Node.PEER)) onSelect.accept(selected);
+	}
+
 	private void changed() {
+		refreshPeerCard();
 		onSettings.accept(settings);
 		onView.run();
 	}
@@ -461,11 +463,8 @@ final class SolarMap extends JComponent {
 	/** What to call a node: your venue is Home; anything else by its name, or as unknown. */
 	String labelOf(Node n) {
 		if (n.is(Node.VENUE) && Node.SELF.equals(n.relation())) return "Home";
-		if (n.is(Node.PEER)) return peerLabels.computeIfAbsent(n, peer ->
-			"Peer · " + (peer.name() == null ? "" : peer.name() + " · ") + IdentityMark.fingerprint(peer.key()));
-		if (n.is(Node.MCP)) return "MCP · " + n.label();
-		if (n.is(Node.WEBSITE)) return "Web · " + n.label();
 		if (n.name() != null && !n.name().isBlank()) return n.name();
+		if (n.is(Node.PEER)) return "Unnamed peer";
 		return n.is(Node.VENUE) ? "Unknown home" : "Unknown";
 	}
 
@@ -625,6 +624,7 @@ final class SolarMap extends JComponent {
 	}
 
 	private void viewChanged() {
+		if (!java.util.Objects.equals(tracking, settings.view().track())) refreshPeerCard();
 		settings = settings.withView(new MapSettings.View(zoom, paused, tracking));
 		onSettings.accept(settings);
 		onView.run();
@@ -706,6 +706,7 @@ final class SolarMap extends JComponent {
 		}
 		Node n = p.node();
 		if (n == null) return null;
+		if (n.is(Node.PEER)) return labelOf(n);
 		if (n.name() == null && n.is(Node.VENUE)) return "A home you don't know";
 		int kids = childCount(n.key());
 		return labelOf(n) + " · " + statusLabel(n) + (kids == 0 ? "" : " · " + plural(kids, MapLayout.childNoun(n)));
@@ -1212,7 +1213,7 @@ final class SolarMap extends JComponent {
 		}
 		if (alpha <= 0.02f) return;
 		if (yours && 1 - fadeIn(s, 60, 160) > 0.5f) name = "You are here";
-		if (focus) {
+		if (focus && !n.is(Node.PEER)) {
 			int kids = childCount(n.key());
 			sub = statusLabel(n) + (kids == 0 ? "" : " · " + plural(kids, MapLayout.childNoun(n)));
 		}

@@ -71,8 +71,9 @@ that call the old operation names still work.
 ### Good to know
 
 - The [Peers map](docs/proposals/PEERS.md) opens on your Home and connected
-  peers. Choose *Discover* to search other known nodes, or turn on examples,
-  configured MCP servers and trusted websites separately.
+  peers by name. Choose *Discover* to browse other nodes. Right-click a
+  peer or open its details to hide or restore it without disconnecting.
+  Examples, configured MCP servers and trusted websites remain optional.
 - Coding jobs are off until you turn them on, and *Turn off* now stops every
   project, including those declared in `config.json`
   ([INTEGRATIONS.md](docs/INTEGRATIONS.md#claude-code)).

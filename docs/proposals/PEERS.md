@@ -164,6 +164,17 @@ messages and a node naming an intermediary are separate claims. Neither
 guarantees delivery. Discovery gives no local actions, access
 or [directory listing](NETWORK.md#node-directories).
 
+**Names and controls.** A peer's label shows its identity name when
+available and otherwise *Unnamed peer*. Two peers can share a name.
+Select one to check its type, fingerprint, node ID, connection and
+route. The card and right-click menu share the same actions bound to
+that node key. *Remove from map* hides it and its agents for the acting
+person on this computer, before the drawing limit. *Discover → Removed
+from map* lists removed peers still in the registry for restoration.
+[Visibility preferences](../CONFIGURATION.md#p2p-discovery) survive
+restarts independently of layout resets. They never change a route, a
+published identity or an access decision.
+
 **Private labels.** The map source accepts a selection for the acting
 principal, keyed by node ID. A personal label takes precedence over a name
 the node advertises. The card keeps a different advertised name visible

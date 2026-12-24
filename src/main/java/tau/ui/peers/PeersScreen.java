@@ -14,6 +14,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 
+import javax.swing.AbstractAction;
+import javax.swing.Action;
 import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -40,8 +42,10 @@ import tau.peers.Node;
 import tau.peers.P2PSource;
 import tau.peers.PeerGraph;
 import tau.peers.PeerSource;
+import tau.peers.PeerVisibility;
 import tau.ui.components.Borders;
 import tau.ui.components.Buttons;
+import tau.ui.components.Clipboard;
 import tau.ui.components.Documents;
 import tau.ui.components.IdentityMark;
 import tau.ui.components.Labels;
@@ -72,8 +76,16 @@ public final class PeersScreen extends JPanel {
 	private P2PSource.Snapshot discovery;
 	private final JCheckBox discover = new JCheckBox("Discover");
 	private final JTextField search = new JTextField(20);
-	private final JComboBox<String> routes = new JComboBox<>(new String[] {
-		"All known peers", "Offering forwarding", "Advertising a relay"
+	private record Filter(P2PSource.Scope scope, String label) {
+		@Override public String toString() { return label; }
+	}
+
+	private static final Filter ALL = new Filter(P2PSource.Scope.ALL, "All visible peers");
+	private static final Filter REMOVED = new Filter(P2PSource.Scope.REMOVED, "Removed from map");
+	private static final Filter LISTING = new Filter(P2PSource.Scope.LISTING, "Listing this relay ID");
+	private final JComboBox<Filter> routes = new JComboBox<>(new Filter[] {
+		ALL, new Filter(P2PSource.Scope.FORWARDERS, "Offering forwarding"),
+		new Filter(P2PSource.Scope.VIA_RELAY, "Advertising a relay"), REMOVED
 	});
 	private final JLabel count = Labels.small(" ");
 	private boolean frameResults;
@@ -98,6 +110,9 @@ public final class PeersScreen extends JPanel {
 	/** At or above this width the header's buttons carry words as well as icons. */
 	static final int LABELLED_FROM = 1100;
 	private final Actions actions;
+	private final Actions host;
+	private String principal;
+	private PeerVisibility visibility = PeerVisibility.DEFAULT;
 	private final Timer saveLater;
 	private final ExecutorService saver = Executors.newSingleThreadExecutor(r -> {
 		Thread t = new Thread(r, "tau-peers-settings");
@@ -128,6 +143,12 @@ public final class PeersScreen extends JPanel {
 			}
 		};
 
+		default PeerVisibility peerVisibility(String principal) {
+			return PeerVisibility.DEFAULT;
+		}
+
+		default void savePeerVisibility(String principal, PeerVisibility visibility) {}
+
 		boolean actingAsOperator();
 
 		void actAs(boolean operator);
@@ -155,6 +176,7 @@ public final class PeersScreen extends JPanel {
 			Supplier<MapSettingsStore> stores, Actions actions) {
 		super(new BorderLayout());
 		this.network = network;
+		this.host = actions;
 		this.source = network == null ? source : PeerSource.combined(network, source);
 		this.local = local;
 		this.stores = stores;
@@ -170,7 +192,9 @@ public final class PeersScreen extends JPanel {
 			public void actAs(boolean operator) {
 				actions.actAs(operator);
 				source.refresh();
-				update(map.settings(), false);
+				loadVisibility();
+				filterPeers();
+				update(map.settings(), true);
 				syncActing();
 			}
 
@@ -200,8 +224,8 @@ public final class PeersScreen extends JPanel {
 			search.getAccessibleContext().setAccessibleName("Search peers");
 			searchLater.setRepeats(false);
 			Documents.onChange(search, searchLater::restart);
-			routes.getAccessibleContext().setAccessibleName("Peer advertisements");
-			routes.setToolTipText("These are claims from each peer. They do not confirm a live route.");
+			routes.getAccessibleContext().setAccessibleName("Filter peers");
+			routes.setToolTipText("Filter the map without changing your connections");
 			routes.addActionListener(e -> filterPeers());
 			filters.detail(search).detail(routes).detail(count);
 		}
@@ -261,17 +285,19 @@ public final class PeersScreen extends JPanel {
 		reload();
 	}
 
+	private void loadVisibility() {
+		principal = PeersMenu.actingPlanet(local.get(), host.actingAsOperator());
+		visibility = principal == null ? PeerVisibility.DEFAULT : host.peerVisibility(principal);
+	}
+
 	private void filterPeers() {
+		if (network == null) return;
 		searchLater.stop();
-		P2PSource.Scope scope = !discover.isSelected() ? P2PSource.Scope.MINE : switch (routes.getSelectedIndex()) {
-			case 1 -> P2PSource.Scope.FORWARDERS;
-			case 2 -> P2PSource.Scope.VIA_RELAY;
-			case 3 -> P2PSource.Scope.LISTING;
-			default -> P2PSource.Scope.ALL;
-		};
+		Filter filter = (Filter) routes.getSelectedItem();
+		P2PSource.Scope scope = discover.isSelected() && filter != null ? filter.scope() : P2PSource.Scope.MINE;
 		search.putClientProperty(com.formdev.flatlaf.FlatClientProperties.PLACEHOLDER_TEXT,
 			scope == P2PSource.Scope.LISTING ? "Exact relay node ID" : "Search by name or node ID");
-		network.setView(new P2PSource.View(saved, scope, discover.isSelected() ? search.getText() : ""));
+		network.setView(new P2PSource.View(saved, scope, discover.isSelected() ? search.getText() : "", visibility));
 	}
 
 	private void followSource() {
@@ -301,8 +327,12 @@ public final class PeersScreen extends JPanel {
 			if (settings.view().track() != null && graph.get(settings.view().track()) == null) {
 				settings = settings.withView(settings.view().tracking(null));
 			}
-			if (discovery.relayIds() && routes.getItemCount() == 3) routes.addItem("Listing this relay ID");
-			if (!discovery.relayIds() && routes.getItemCount() == 4) routes.removeItemAt(3);
+			boolean listing = routes.getItemAt(routes.getItemCount() - 1) == LISTING;
+			if (discovery.relayIds() && !listing) routes.addItem(LISTING);
+			if (!discovery.relayIds() && listing) {
+				if (routes.getSelectedItem() == LISTING) routes.setSelectedItem(ALL);
+				routes.removeItem(LISTING);
+			}
 			int shown = (int) discovery.nodes().stream().filter(n -> n.is(Node.PEER)).count();
 			count.setText(shown < discovery.matched() ? "Showing " + shown + " of " + discovery.matched()
 				: SolarMap.plural(shown, "peer"));
@@ -327,22 +357,23 @@ public final class PeersScreen extends JPanel {
 			save();
 		}
 		store = stores.get();
+		source.refresh();
 		if (network != null) {
+			loadVisibility();
 			frameResults = false;
 			discover.setSelected(false);
 			filters.setVisible(false);
 			search.setText("");
-			routes.setSelectedIndex(0);
+			routes.setSelectedItem(ALL);
 			filterPeers();
 		}
-		source.refresh();
 		update(store.load(), true);
 		syncActing();
 		syncPause();
 	}
 
-	private PeersMenu menu() {
-		return new PeersMenu(map, local.get(), actions);
+	PeersMenu menu() {
+		return new PeersMenu(map, local.get(), actions, this::peerActions);
 	}
 
 	/** Tells the map who you are acting as now, so it is drawn in yellow. */
@@ -511,7 +542,8 @@ public final class PeersScreen extends JPanel {
 				if (discover.isSelected()) yield peers.isEmpty() ? "No matching peers" : count.getText();
 				if (discovery.matched() > peers.size()) yield count.getText();
 				long active = peers.stream().filter(n -> Node.CONNECTED.equals(n.status())).count();
-				yield active + " connected" + (saved.isEmpty() ? "" : " · " + saved.size() + " saved");
+				yield active + (visibility.removed().isEmpty() ? " connected" : " connected on map")
+					+ (saved.isEmpty() ? "" : " · " + saved.size() + " saved");
 			}
 		};
 		c.add(Labels.small(status), "gapbottom 4");
@@ -519,9 +551,18 @@ public final class PeersScreen extends JPanel {
 			c.add(Labels.small("Choose Discover to browse other peers."));
 		}
 		for (Node peer : peers.stream().limit(4).toList()) {
-			c.add(bodyRow(peer, lamp(SolarMap.lamp(peer.status())), IdentityMark.fingerprint(peer.key())));
+			c.add(bodyRow(peer, lamp(SolarMap.lamp(peer.status())), null));
 		}
 		if (peers.size() > 4) c.add(Labels.small("Choose Whole map to see more."));
+		if (!visibility.removed().isEmpty()) {
+			c.add(Labels.small("Removal only changes this map."));
+			JButton review = Buttons.secondary("Review removed peers");
+			review.addActionListener(e -> browse(REMOVED, ""));
+			c.add(review, "gaptop 6");
+			JButton restore = Buttons.plain("Restore all to map");
+			restore.addActionListener(e -> changeVisibility(PeerVisibility.DEFAULT));
+			c.add(restore);
+		}
 	}
 
 	/**
@@ -550,20 +591,6 @@ public final class PeersScreen extends JPanel {
 			c.add(new SelectableText("Nobody has introduced it to you: nothing is known about it until someone you "
 				+ "trust vouches for it.").small().muted(), "gaptop 6, wmin 0");
 		}
-		if (n.is(Node.PEER) && discovery != null && discovery.relayIds()) {
-			JButton listing = Buttons.secondary("Who lists this node?");
-			listing.setToolTipText("Find peers that name this node as a point of presence. This does not verify a route.");
-			listing.addActionListener(e -> {
-				discover.setSelected(true);
-				filters.setVisible(true);
-				frameResults = true;
-				map.select(null);
-				search.setText(n.key());
-				search.setCaretPosition(0);
-				if (routes.getItemCount() == 4) routes.setSelectedIndex(3);
-			});
-			c.add(listing, "gaptop 8");
-		}
 		List<Node> kids = map.childrenOf(n.key());
 		if (!kids.isEmpty()) {
 			String noun = MapLayout.childNoun(n);
@@ -573,6 +600,15 @@ public final class PeersScreen extends JPanel {
 				String trailing = (grand > 0) ? SolarMap.plural(grand, MapLayout.childNoun(k)) : stateOf(k);
 				c.add(bodyRow(k, iconFor(k), trailing));
 			}
+		}
+		if (n.is(Node.PEER)) {
+			c.add(heading("Actions"), "gaptop 12");
+			for (Action action : peerActions(n)) {
+				JButton button = Buttons.secondary("");
+				button.setAction(action);
+				c.add(button, "growx, wmin 0");
+			}
+			return;
 		}
 		List<JButton> buttons = new ArrayList<>();
 		if (agent != null) buttons.add(menu.chatLink(agent).button());
@@ -589,6 +625,66 @@ public final class PeersScreen extends JPanel {
 			buttons.add(disabled(Node.LINKED.equals(n.relation()) ? "Manage access…" : "Ask for an introduction…"));
 		}
 		if (!buttons.isEmpty()) actions(c, buttons);
+	}
+
+	/** The peer menu and the bottom of its card share the same commands, bound to the full node key. */
+	private List<Action> peerActions(Node peer) {
+		String key = peer.key();
+		List<Action> commands = new ArrayList<>();
+		if (map.childCount(key) > 0) commands.add(command("Visit", "telescope", "Visit this system", () -> map.visit(key)));
+		boolean tracking = key.equals(map.tracking());
+		commands.add(command(tracking ? "Stop tracking" : "Track", "orbit", "Follow this node on the map",
+			() -> map.track(key.equals(map.tracking()) ? null : key)));
+		if (map.placed(key)) commands.add(command("Put back", "rotate-ccw", "Restore this node's original position",
+			() -> map.unplace(key)));
+		if (discovery != null && discovery.relayIds()) {
+			commands.add(command("Who lists this node?", "search", "Find peers that list this node as a point of presence",
+				() -> browse(LISTING, key)));
+		}
+		commands.add(command("Copy node ID", "copy", key, () -> Clipboard.copy(key, map)));
+		if (network != null && principal != null) {
+			boolean removed = visibility.hidden(key);
+			String actor = principal;
+			commands.add(command(removed ? "Restore to map" : "Remove from map", removed ? "eye" : "eye-off",
+				removed ? "Show this peer again when connected or discovered"
+					: "Hide this peer and its agents on your map. The connection stays open.", () -> {
+					if (!actor.equals(principal)) return;
+					changeVisibility(visibility.withHidden(key, !removed));
+				}));
+		}
+		return commands;
+	}
+
+	private static Action command(String text, String icon, String tip, Runnable run) {
+		Action command = new AbstractAction(text, Lucide.icon(icon, 14, Theme::muted)) {
+			@Override public void actionPerformed(java.awt.event.ActionEvent e) {
+				run.run();
+			}
+		};
+		command.putValue(Action.SHORT_DESCRIPTION, tip);
+		return command;
+	}
+
+	private void changeVisibility(PeerVisibility next) {
+		visibility = next;
+		host.savePeerVisibility(principal, next);
+		if (next.removed().isEmpty() && routes.getSelectedItem() == REMOVED) {
+			browse(ALL, "");
+		} else {
+			filterPeers();
+			map.select(null);
+		}
+	}
+
+	private void browse(Filter choice, String query) {
+		discover.setSelected(true);
+		filters.setVisible(true);
+		frameResults = true;
+		map.select(null);
+		search.setText(query);
+		search.setCaretPosition(0);
+		routes.setSelectedItem(choice);
+		filterPeers();
 	}
 
 	/** What a body is doing, if its source says (an agent's run state), else its status. */
@@ -635,7 +731,7 @@ public final class PeersScreen extends JPanel {
 		JPanel title = new JPanel(new MigLayout("insets 0, gap 12", "[][grow,fill]", "[][]"));
 		title.setOpaque(false);
 		title.add(new JLabel(new PlanetIcon(map.colourOf(n), 40, SolarMap.ringed(n))), "spany 2");
-		String name = n.name() != null ? n.name() : n.is(Node.PEER) ? "Unnamed peer" : map.labelOf(n);
+		String name = n.name() != null ? n.name() : map.labelOf(n);
 		title.add(Styles.style(Labels.text(name), "font: bold +3"), "wrap, wmin 0");
 		title.add(Labels.small(subtitle));
 		title.setToolTipText(n.reference().value());
@@ -700,8 +796,8 @@ public final class PeersScreen extends JPanel {
 	 * right-click for the same menu the map gives it.
 	 */
 	private JComponent bodyRow(Node n, Icon icon, String trailing) {
-		JComponent row = legendRow(icon, n.is(Node.PEER) && n.name() == null ? "Unnamed peer" : n.label(), trailing);
-		row.setToolTipText("Click to choose " + n.label() + "; right-click for more");
+		JComponent row = legendRow(icon, n.is(Node.PEER) ? map.labelOf(n) : n.label(), trailing);
+		row.setToolTipText("Click to choose " + map.labelOf(n) + " or right-click for more");
 		java.awt.event.MouseAdapter mouse = new java.awt.event.MouseAdapter() {
 			@Override
 			public void mousePressed(java.awt.event.MouseEvent e) {

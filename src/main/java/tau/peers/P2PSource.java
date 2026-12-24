@@ -43,10 +43,14 @@ public final class P2PSource implements PeerSource {
 	public enum State { LOADING, OFF, JOINED, UNAVAILABLE }
 
 	/** Discovery is a temporary view of this Home's registry, never a claim about another node's routes. */
-	public enum Scope { MINE, ALL, FORWARDERS, VIA_RELAY, LISTING }
+	public enum Scope { MINE, ALL, FORWARDERS, VIA_RELAY, LISTING, REMOVED }
 
 	/** One principal's local selections by node key. An empty value means no personal label. */
-	public record View(Map<String, String> saved, Scope scope, String search) {
+	public record View(Map<String, String> saved, Scope scope, String search, PeerVisibility visibility) {
+		public View(Map<String, String> saved, Scope scope, String search) {
+			this(saved, scope, search, PeerVisibility.DEFAULT);
+		}
+
 		public static final View MINE = new View(Map.of(), Scope.MINE, "");
 		public static final View ALL = new View(Map.of(), Scope.ALL, "");
 
@@ -57,9 +61,10 @@ public final class P2PSource implements PeerSource {
 		}
 
 		private boolean includes(Node peer, String advertised, boolean forwarding, boolean indirect, List<String> points) {
+			if (visibility.hidden(peer.key()) != (scope == Scope.REMOVED)) return false;
 			boolean include = switch (scope) {
 				case MINE -> Node.CONNECTED.equals(peer.status()) || saved.containsKey(peer.key());
-				case ALL -> true;
+				case ALL, REMOVED -> true;
 				case FORWARDERS -> forwarding;
 				case VIA_RELAY -> indirect || !points.isEmpty();
 				case LISTING -> points.contains(search);
@@ -90,7 +95,9 @@ public final class P2PSource implements PeerSource {
 	/** A new principal must never see the previous one's private selection. */
 	public synchronized void setView(View next) {
 		if (view.equals(next)) return;
-		if (!view.saved().equals(next.saved())) snapshot = new Snapshot(State.LOADING);
+		if (!view.saved().equals(next.saved()) || !view.visibility().equals(next.visibility())) {
+			snapshot = new Snapshot(State.LOADING);
+		}
 		view = next;
 		if (watch != null) watch.pending.offer(true);
 	}

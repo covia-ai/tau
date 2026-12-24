@@ -284,7 +284,10 @@ Density*), `ui.window.bounds` and
 opens at about 1200 × 800), `ui.peers.examples` (`on` shows the example
 homes on the Peers map, *Show examples*) and `ui.peers.services` (`on` shows
 the owner's [configured services](proposals/PEERS.md#configured-services),
-*Show services*, off by default). On Linux and macOS,
+*Show services*, off by default). `ui.peers.removed.<principal hash>`
+keeps hashes of the [peers hidden from that map](#p2p-discovery). These
+are local display preferences. Someone with the file and a known node ID
+can compare its hash. On Linux and macOS,
 `ui.developerMenu` (`shown`) adds the Developer menu under *Settings →
 Developer → Developer menu*. Its commands are always available through
 [Search](NAVIGATION.md#the-top-line), including on Windows.
@@ -417,6 +420,13 @@ choose *Who lists this node?* on a peer card to find peers that list its
 exact ID. The results come from those peers' declarations. Leaving the
 map clears the search and turns off *Discover*. Browsing does not join a
 network or dial a peer.
+
+To hide a peer and its advertised agents, right-click the peer or select
+it and choose *Remove from map* at the bottom of its details. The network
+connection and bootstrap settings stay as they are. To reverse this,
+choose *Discover → Removed from map*, select the peer and choose *Restore
+to map*. If the peer has left the registry, click empty space on the map
+and use *Restore all to map* to clear the filter for your account.
 
 #### Join a second Home through the same hub
 

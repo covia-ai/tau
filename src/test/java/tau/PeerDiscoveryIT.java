@@ -96,6 +96,18 @@ class PeerDiscoveryIT {
 						var connections = engine.resolvePathUnchecked(Strings.create("v/ops/p2p/connections"), engine.venueContext());
 						// With the scoped read, the other Home's record never enters the default snapshot.
 						assertEquals(connections == null ? 2 : 1, source.snapshot().total());
+						var hidden = tau.peers.PeerVisibility.DEFAULT.withHidden(key(hub).toString(), true);
+						source.setView(new P2PSource.View(java.util.Map.of(), P2PSource.Scope.MINE, "", hidden));
+						end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+						while (source.snapshot().state() != P2PSource.State.JOINED) {
+							assertNotNull(changes.poll(end - System.nanoTime(), TimeUnit.NANOSECONDS));
+						}
+						assertEquals(0, source.graph().size());
+						assertEquals(P2PAdapter.OUTBOUND, route(RT.getIn(snapshot(first), "peers"), key(hub)));
+						source.setView(new P2PSource.View(java.util.Map.of(), P2PSource.Scope.REMOVED, "", hidden));
+						assertEquals(Node.CONNECTED, awaitPeer(source, changes, key(hub)).status());
+						source.setView(P2PSource.View.MINE);
+						assertEquals(Node.CONNECTED, awaitPeer(source, changes, key(hub)).status());
 						ACell peers = RT.getIn(snapshot(first), "peers");
 						assertEquals(P2PAdapter.OUTBOUND, route(peers, key(hub)));
 						assertEquals(P2PAdapter.NONE, route(peers, key(second)));
