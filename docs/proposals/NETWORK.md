@@ -76,26 +76,36 @@ For a first directory experiment in Tau, keep three things distinct:
   suggested it. Two hubs can recommend the same node independently.
   Receiving a recommendation alone should neither dial it nor grant access.
 
-Keep personal choices in the local venue, keyed by the node's `did:key`
-and scoped to the acting principal. Connection history affects redialling
-and is unsuitable for this purpose. The P2P adapter's separate in-memory
-store does not survive a restart. Personal choices must stay out of the
-shared node registry. Fetching a publisher's list and subscribing to its
-updates are separate decisions.
+**Responsibility for peer data.** Convex validates signed node and identity
+records and manages authenticated routes. Covia exposes the venue's view
+through `v/ops/p2p/peers` and change notifications. Tau combines these
+observations with the acting person's choices. Neither discovery nor a
+saved entry establishes trust, admission or permission to act.
 
-**Proposed integration.** Convex supplies the reusable directory component.
-Covia binds its storage to the acting principal and checks who can read,
-save or forget a peer. Tau uses that same directory for the desktop and
-authorised agents. The map combines a private snapshot with venue-wide
-connections by key. A directory change should refresh the owner's view
-without putting personal labels in the venue's peer events. A principal
-switch clears the old selection before accepting another read. There
-should be no second copy of the directory in Tau's layout settings.
+| Choice or observation | Scope | Effect on the map |
+|---|---|---|
+| Authenticated connection | Running Home | Appears live for all principals while connected. |
+| Discovered node | Home's P2P registry | Appears in *Discover*. A record can outlast a connection. |
+| Saved node key and optional label (proposed) | Acting principal in Tau | Stays visible, grey without a direct authenticated connection. |
+| Published directory (proposed) | Its publisher | Can be browsed separately with attribution. |
 
-Check that a saved peer survives restart with P2P off, an agent with
-read access alone cannot change the list, and forgetting a connected
-peer leaves its connection intact. Changing a label must leave both the
-public identity and the Home's trust decisions untouched.
+**Private bookmarks belong to the embedding app.** Tau can key them by
+`did:key` and merge them locally with the venue snapshot. No Covia bookmark
+operation or agent grant is assumed. The choice of storage and whether
+agents may access it are open. Connection history affects redialling and
+the P2P adapter's in-memory registry does not survive a restart. Neither
+serves as a private list. Keep personal labels out of venue-wide peer
+events, shared node records and disposable layout settings.
+
+Check that saving works offline, a principal switch clears the old
+selection, and forgetting a connected peer leaves its connection intact.
+Changing a label must leave the public identity and trust decisions
+untouched. No private choice should be published as a side effect of
+joining a network.
+
+**Browsing another directory.** A merged registry does not tell us which
+nodes a particular hub recommends or can currently reach. Fetching an
+opt-in list and subscribing to its updates are separate choices.
 
 One option to test is a small signed list per publisher, separate from
 the registry that feeds automatic connections. A Home could follow several

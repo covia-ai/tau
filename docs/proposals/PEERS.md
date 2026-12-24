@@ -159,8 +159,9 @@ or [directory listing](NETWORK.md#node-directories).
 **Private labels.** The map source accepts a selection for the acting
 principal, keyed by node ID. A personal label takes precedence over a name
 the node advertises. The card keeps a different advertised name visible
-and search matches both. An entry with no record stays grey. The screen
-does not yet read or edit a persistent directory. See
+and search matches both. An entry with no record stays grey. Tau would supply
+these choices locally. The screen does not yet read or edit a persistent
+directory. See
 [node directories](NETWORK.md#node-directories) for the proposed boundary.
 
 An agent marked *Advertised* is a claim by that node. Its map key combines
