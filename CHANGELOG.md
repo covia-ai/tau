@@ -14,7 +14,8 @@ identity.
 - **Chat with an assistant that learns.** Use a model from a provider you
   choose, or one running on your computer through Ollama. The assistant keeps
   memory across chats, knows the day and date, loads skills as it needs them
-  and can write its own ([SKILLS.md](docs/SKILLS.md)). Replies appear as they
+  and can write its own ([SKILLS.md](docs/SKILLS.md)). A new chat offers a few
+  things to try ([ONBOARDING.md](docs/ONBOARDING.md#settings-afterwards)). Replies appear as they
   are written, and one that breaks off keeps what had arrived. You can stop a
   reply, or one long step of it while the rest carries on
   ([CONFIGURATION.md](docs/CONFIGURATION.md#chat)).

@@ -7,6 +7,8 @@ import java.awt.Dimension;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.util.List;
+import java.util.function.Consumer;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -15,13 +17,16 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingConstants;
 
+import tau.ui.components.Buttons;
 import tau.ui.components.Card;
 import tau.ui.components.Labels;
 import tau.ui.components.Theme;
 
 /**
  * The centred welcome shown before an uncommitted Home conversation has any
- * turns: the mark, and the agent on the line introducing itself by name.
+ * turns: the mark, the agent on the line introducing itself by name, and a
+ * few things worth asking for, each of which goes to the composer to be read,
+ * changed and sent by the person.
  */
 @SuppressWarnings("serial")
 final class EmptyChatState extends JPanel {
@@ -29,9 +34,18 @@ final class EmptyChatState extends JPanel {
 	/** Until an agent is on the line. */
 	static final String DEFAULT_NAME = APP_NAME;
 
+	/**
+	 * Requests that work on a new install with nothing connected, in an order
+	 * that builds: the plan can use what was just remembered. The introduction
+	 * skill offers the same ones when asked what the agent can do.
+	 */
+	static final List<String> STARTERS = List.of("Remember that I work Monday to Thursday",
+		"Plan my week and keep it", "Make me a checklist for moving house and keep it");
+
 	private final JLabel greeting = Labels.title("");
 
-	EmptyChatState() {
+	/** {@code onStarter} takes the starting point the person chose. */
+	EmptyChatState(Consumer<String> onStarter) {
 		super(new GridBagLayout());
 		setName("chat-empty-state");
 		setOpaque(false);
@@ -54,6 +68,17 @@ final class EmptyChatState extends JPanel {
 		card.add(mark);
 		card.add(Box.createVerticalStrut(16));
 		card.add(greeting);
+		card.add(Box.createVerticalStrut(20));
+		JLabel lead = Labels.muted("Something to try:");
+		lead.setAlignmentX(Component.CENTER_ALIGNMENT);
+		card.add(lead);
+		for (String starter : STARTERS) {
+			javax.swing.JComponent choice = Buttons.action(starter, () -> onStarter.accept(starter));
+			choice.setName("chat-starter");
+			choice.setAlignmentX(Component.CENTER_ALIGNMENT);
+			card.add(Box.createVerticalStrut(8));
+			card.add(choice);
+		}
 
 		GridBagConstraints centre = new GridBagConstraints();
 		centre.gridx = 0;
