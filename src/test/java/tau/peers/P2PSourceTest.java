@@ -47,6 +47,30 @@ class P2PSourceTest {
 	}
 
 	@Test
+	void privateLabelsTakePrecedenceOnlyForTheirOwnerAndCannotClaimARoute() {
+		var known = Maps.of("joined", true, "self", Maps.of("did", HOME), "peers", Vectors.of(
+			Maps.of("did", OTHER, "name", "Public name")));
+		var mine = new P2PSource.View(java.util.Map.of(OTHER, "My lab", HOME, "Self"), P2PSource.Scope.MINE, "");
+		var result = P2PSource.decode(known, mine);
+		assertEquals(1, result.total());
+		Node peer = result.nodes().getFirst();
+		assertEquals("My lab", peer.name());
+		assertTrue(peer.facts().contains(Node.Fact.of("Advertised name", "Public name")));
+		assertEquals(Node.NOT_CONNECTED, peer.status());
+		for (String text : new String[] {"Public", "lab", OTHER}) {
+			var search = new P2PSource.View(mine.saved(), P2PSource.Scope.ALL, text);
+			assertEquals(1, P2PSource.decode(known, search).matched());
+		}
+		assertEquals("Public name", P2PSource.decode(known, P2PSource.View.ALL).nodes().getFirst().name());
+		assertTrue(P2PSource.decode(known, P2PSource.View.MINE).nodes().isEmpty());
+		for (String unsafe : new String[] {"", "<html>text", "\u202e"}) {
+			var saved = new P2PSource.View(java.util.Map.of(OTHER, unsafe), P2PSource.Scope.MINE, "");
+			assertEquals("Public name", P2PSource.decode(known, saved).nodes().getFirst().name());
+			assertNull(P2PSource.decode(Maps.of("joined", false), saved).nodes().getFirst().name());
+		}
+	}
+
+	@Test
 	void searchRunsBeforeTheDrawingLimitAndSeparatesTheTwoRelayClaims() {
 		ACell[] peers = new ACell[P2PSource.LIMIT + 2];
 		for (int i = 0; i < P2PSource.LIMIT; i++) peers[i] = Maps.of("did", "did:key:" + i);

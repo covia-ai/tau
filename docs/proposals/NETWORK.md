@@ -83,6 +83,20 @@ store does not survive a restart. Personal choices must stay out of the
 shared node registry. Fetching a publisher's list and subscribing to its
 updates are separate decisions.
 
+**Proposed integration.** Convex supplies the reusable directory component.
+Covia binds its storage to the acting principal and checks who can read,
+save or forget a peer. Tau uses that same directory for the desktop and
+authorised agents. The map combines a private snapshot with venue-wide
+connections by key. A directory change should refresh the owner's view
+without putting personal labels in the venue's peer events. A principal
+switch clears the old selection before accepting another read. There
+should be no second copy of the directory in Tau's layout settings.
+
+Check that a saved peer survives restart with P2P off, an agent with
+read access alone cannot change the list, and forgetting a connected
+peer leaves its connection intact. Changing a label must leave both the
+public identity and the Home's trust decisions untouched.
+
 One option to test is a small signed list per publisher, separate from
 the registry that feeds automatic connections. A Home could follow several
 lists and still maintain its own. A hub could carry another node's list

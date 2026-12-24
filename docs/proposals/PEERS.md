@@ -156,6 +156,13 @@ messages and a node naming an intermediary are separate claims. Neither
 guarantees delivery. Discovery gives no local actions, access
 or [directory listing](NETWORK.md#node-directories).
 
+**Private labels.** The map source accepts a selection for the acting
+principal, keyed by node ID. A personal label takes precedence over a name
+the node advertises. The card keeps a different advertised name visible
+and search matches both. An entry with no record stays grey. The screen
+does not yet read or edit a persistent directory. See
+[node directories](NETWORK.md#node-directories) for the proposed boundary.
+
 An agent marked *Advertised* is a claim by that node. Its map key combines
 the node key and the full agent address, so another peer advertising the
 same address gets its own entry. A remote entry can never open a local

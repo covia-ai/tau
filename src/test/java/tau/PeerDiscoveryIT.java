@@ -42,6 +42,17 @@ class PeerDiscoveryIT {
 			var changes = new LinkedBlockingQueue<P2PSource.State>();
 			try (var watch = source.onChange(() -> changes.add(source.snapshot().state()))) {
 				assertEquals(P2PSource.State.OFF, changes.poll(10, TimeUnit.SECONDS));
+				String other = "did:key:other";
+				source.setView(new P2PSource.View(java.util.Map.of(other, "Private lab"), P2PSource.Scope.MINE, ""));
+				assertEquals(P2PSource.State.OFF, changes.poll(10, TimeUnit.SECONDS));
+				assertEquals("Private lab", source.graph().get(other).name());
+				assertEquals(Node.NOT_CONNECTED, source.graph().get(other).status());
+
+				// The next principal has no selections. Even before their read finishes, the old label must be gone.
+				source.setView(P2PSource.View.MINE);
+				assertEquals(0, source.graph().size());
+				assertEquals(P2PSource.State.OFF, changes.poll(10, TimeUnit.SECONDS));
+				assertEquals(0, source.graph().size());
 				venue.engine().configureAdapter("p2p", Maps.of("join", true));
 				assertEquals(P2PSource.State.JOINED, changes.poll(10, TimeUnit.SECONDS));
 				assertEquals(0, source.graph().size());

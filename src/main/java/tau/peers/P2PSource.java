@@ -41,6 +41,7 @@ public final class P2PSource implements PeerSource {
 	/** Discovery is a temporary view of this Home's registry, never a claim about another node's routes. */
 	public enum Scope { MINE, ALL, FORWARDERS, VIA_RELAY }
 
+	/** One principal's local selections by node key. An empty value means no personal label. */
 	public record View(Map<String, String> saved, Scope scope, String search) {
 		public static final View MINE = new View(Map.of(), Scope.MINE, "");
 		public static final View ALL = new View(Map.of(), Scope.ALL, "");
@@ -50,7 +51,7 @@ public final class P2PSource implements PeerSource {
 			search = search.strip().toLowerCase(Locale.ROOT);
 		}
 
-		private boolean includes(Node peer, boolean forwarding, boolean indirect) {
+		private boolean includes(Node peer, String advertised, boolean forwarding, boolean indirect) {
 			boolean include = switch (scope) {
 				case MINE -> Node.CONNECTED.equals(peer.status()) || saved.containsKey(peer.key());
 				case ALL -> true;
@@ -58,7 +59,8 @@ public final class P2PSource implements PeerSource {
 				case VIA_RELAY -> indirect;
 			};
 			return include && (search.isEmpty() || peer.key().toLowerCase(Locale.ROOT).contains(search)
-				|| peer.label().toLowerCase(Locale.ROOT).contains(search));
+				|| peer.label().toLowerCase(Locale.ROOT).contains(search)
+				|| (advertised != null && advertised.toLowerCase(Locale.ROOT).contains(search)));
 		}
 	}
 
@@ -218,19 +220,23 @@ public final class P2PSource implements PeerSource {
 			facts.add(Node.Fact.of("Route", route));
 			if (forwarding) facts.add(Node.Fact.of("Forwarding", "Offered"));
 			facts.add(Node.Fact.of("Node ID", key));
-			String label = name(RT.ensureString(RT.getIn(peer, "name")));
-			Node node = new Node(key, label == null ? saved : label, Node.PEER,
+			String advertised = name(RT.ensureString(RT.getIn(peer, "name")));
+			String personal = label(saved);
+			if (personal != null && advertised != null && !personal.equals(advertised)) {
+				facts.add(Node.Fact.of("Advertised name", advertised));
+			}
+			Node node = new Node(key, personal == null ? advertised : personal, Node.PEER,
 				saved == null ? Node.UNKNOWN : Node.KNOWN, connected ? Node.CONNECTED : Node.NOT_CONNECTED, null, facts);
-			if (!view.includes(node, forwarding, "relay".equals(reach))) continue;
+			if (!view.includes(node, advertised, forwarding, "relay".equals(reach))) continue;
 			nodes.add(node);
 			AVector<ACell> agents = RT.ensureVector(RT.getIn(peer, "agents"));
 			if (agents != null) offers.put(key, agents);
 		}
 		total += absent.size();
-		absent.forEach((key, label) -> {
-			Node node = new Node(key, label, Node.PEER, Node.KNOWN, Node.NOT_CONNECTED, null,
+		absent.forEach((key, saved) -> {
+			Node node = new Node(key, label(saved), Node.PEER, Node.KNOWN, Node.NOT_CONNECTED, null,
 				List.of(Node.Fact.of("Route", "No verified connection"), Node.Fact.of("Node ID", key)));
-			if (view.includes(node, false, false)) nodes.add(node);
+			if (view.includes(node, null, false, false)) nodes.add(node);
 		});
 		nodes.sort(Comparator.comparing((Node n) -> !Node.CONNECTED.equals(n.status()))
 			.thenComparing(n -> !Node.KNOWN.equals(n.relation())).thenComparing(Node::key));
@@ -265,11 +271,15 @@ public final class P2PSource implements PeerSource {
 		}
 	}
 
-	/** A remote display name can reach map labels and Swing tooltips. */
 	private static String name(AString raw) {
+		return raw == null ? null : label(raw.toString());
+	}
+
+	/** Both private labels and remote names can reach map labels and Swing tooltips. */
+	private static String label(String raw) {
 		if (raw == null) return null;
 		StringBuilder label = new StringBuilder();
-		raw.toString().codePoints().limit(64)
+		raw.codePoints().limit(64)
 			.filter(c -> !Character.isISOControl(c) && Character.getType(c) != Character.FORMAT)
 			.forEach(label::appendCodePoint);
 		String name = label.toString().strip();
