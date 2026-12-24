@@ -36,11 +36,12 @@ final class EmptyChatState extends JPanel {
 
 	/**
 	 * Requests that work on a new install with nothing connected, in an order
-	 * that builds: the plan can use what was just remembered. The introduction
-	 * skill offers the same ones when asked what the agent can do.
+	 * that builds: the routine can use what was just remembered. Each keeps
+	 * something in one turn, asking the person nothing first. The introduction
+	 * skill names the same ones as its examples of what the agent can do.
 	 */
 	static final List<String> STARTERS = List.of("Remember that I work Monday to Thursday",
-		"Plan my week and keep it", "Make me a checklist for moving house and keep it");
+		"Make me a routine for my working days and keep it", "Make me a checklist for moving house and keep it");
 
 	private final JLabel greeting = Labels.title("");
 	private final List<javax.swing.JComponent> choices = new java.util.ArrayList<>();
