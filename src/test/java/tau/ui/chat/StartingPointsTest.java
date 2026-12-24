@@ -1,6 +1,7 @@
 package tau.ui.chat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
@@ -11,45 +12,60 @@ import java.util.ArrayList;
 import java.util.List;
 
 import javax.swing.AbstractButton;
-import javax.swing.SwingUtilities;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 import convex.core.lang.RT;
 import convex.core.util.JSON;
+import tau.AppConfig;
+import tau.Identity;
+import tau.SharedVenue;
 import tau.TauSkillsAdapter;
-import tau.ui.ChangesLook;
-import tau.ui.LAF;
+import tau.chat.ChatSession;
+import tau.ui.EventThread;
+import tau.ui.ReadsLook;
 
 /**
  * A new chat offers a few things worth asking for. Choosing one puts it in
- * the composer and sends nothing, and the introduction skill offers the same
- * ones, so the screen and the answer to "What can you do?" agree. Headless.
+ * the composer and sends nothing, in a chat that could send; before a chat
+ * is on the line the choices cannot be made, as the composer cannot be typed
+ * in. The introduction skill names the same ones. Headless.
  */
-@ChangesLook
+@ReadsLook
 class StartingPointsTest {
+
+	private static final String AGENT = "starting-points";
+
+	@RegisterExtension
+	static final SharedVenue shared = new SharedVenue();
 
 	@Test
 	void choosingAStartingPointFillsTheComposerAndSendsNothing() throws Exception {
-		LAF.init(LAF.TAU_DARK, null, null, false, null);
-		SwingUtilities.invokeAndWait(() -> {
+		String owner = Identity.of("starting-points").userDID(shared.venue().did());
+		ChatSession session = new ChatSession(shared.venue().clientAs(owner), new AppConfig.Chat(AGENT,
+			AppConfig.DEFAULT_OPERATION, AppConfig.ECHO_LLM_OPERATION, "Echo the user."), "Owner");
+		EventThread.get(() -> {
 			ChatPanel panel = new ChatPanel();
-			List<Component> before = List.copyOf(panel.rows());
 			List<AbstractButton> starters = starters(panel);
 			assertEquals(EmptyChatState.STARTERS.size(), starters.size(), "one choice for each starting point");
+			assertFalse(starters.get(0).isEnabled(), "no chat on the line yet, so nothing to fill");
 
-			AbstractButton second = starters.get(1);
-			second.getModel().setArmed(true);
-			second.getModel().setPressed(true);
+			panel.setSession(session);
+			assertTrue(starters.get(1).isEnabled());
+			List<Component> before = List.copyOf(panel.rows());
+			starters.get(1).getModel().setArmed(true);
+			starters.get(1).getModel().setPressed(true);
 
 			assertEquals(EmptyChatState.STARTERS.get(1), panel.input.getText());
-			assertEquals(before, panel.rows(), "nothing joined the conversation");
-			assertEquals(EmptyChatState.STARTERS.size(), starters(panel).size(), "and the choices are still offered");
+			assertEquals(before, panel.rows(), "no message joined the conversation");
+			return null;
 		});
+		assertEquals(null, shared.venue().agentRecord(owner, AGENT), "and the venue was sent nothing");
 	}
 
 	@Test
-	void theIntroductionSkillOffersTheSameStartingPoints() throws Exception {
+	void theIntroductionSkillNamesTheSameStartingPoints() throws Exception {
 		String name = TauSkillsAdapter.INTRODUCTION.substring(TauSkillsAdapter.INTRODUCTION.lastIndexOf('/') + 1);
 		String guidance;
 		try (InputStream in = TauSkillsAdapter.class.getResourceAsStream("/tau/skills/" + name + ".json")) {
@@ -57,7 +73,7 @@ class StartingPointsTest {
 				.toString().replaceAll("\\s+", " ");
 		}
 		for (String starter : EmptyChatState.STARTERS) {
-			assertTrue(guidance.contains("“" + starter + "”"), "offered when asked what it can do: " + starter);
+			assertTrue(guidance.contains("“" + starter + "”"), "an example for what it can do: " + starter);
 		}
 	}
 

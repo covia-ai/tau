@@ -1082,6 +1082,7 @@ public final class ChatPanel extends JPanel {
 
 	private void setInputEnabled(boolean on) {
 		input.setEnabled(on);
+		emptyState.setChoosable(on);
 		send.setEnabled(on);
 		more.setEnabled(on);
 		voice.setEnabled(on);

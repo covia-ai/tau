@@ -43,6 +43,12 @@ final class EmptyChatState extends JPanel {
 		"Plan my week and keep it", "Make me a checklist for moving house and keep it");
 
 	private final JLabel greeting = Labels.title("");
+	private final List<javax.swing.JComponent> choices = new java.util.ArrayList<>();
+
+	/** Whether a starting point can be chosen: only while the composer it fills can be typed in. */
+	void setChoosable(boolean on) {
+		for (javax.swing.JComponent choice : choices) choice.setEnabled(on);
+	}
 
 	/** {@code onStarter} takes the starting point the person chose. */
 	EmptyChatState(Consumer<String> onStarter) {
@@ -76,6 +82,8 @@ final class EmptyChatState extends JPanel {
 			javax.swing.JComponent choice = Buttons.action(starter, () -> onStarter.accept(starter));
 			choice.setName("chat-starter");
 			choice.setAlignmentX(Component.CENTER_ALIGNMENT);
+			choice.setEnabled(false);
+			choices.add(choice);
 			card.add(Box.createVerticalStrut(8));
 			card.add(choice);
 		}
