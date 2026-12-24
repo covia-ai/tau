@@ -1144,11 +1144,11 @@ public final class MainWindow extends JFrame {
 		});
 		mainDeck.add(fileBrowser, MAIN_FILES);
 
-		// Your venue, live from the embedded venue, among sample venues: nothing on the wire.
+		// The local venue, its current P2P connections and optional map layers.
 		// How the map is drawn is the acting person's own, kept apart from the data.
 		var homePeers = new tau.peers.LiveSource(app::homePeers);
 		var examples = new tau.peers.PeerLayer(tau.peers.PeerLayer.EXAMPLES, new tau.peers.SamplePeerSource(),
-			!"off".equals(app.uiPref(tau.peers.PeerLayer.EXAMPLES.preference(), "on")));
+			"on".equals(app.uiPref(tau.peers.PeerLayer.EXAMPLES.preference(), "off")));
 		var services = new tau.peers.PeerLayer(tau.peers.PeerLayer.SERVICES, new tau.peers.LiveSource(app::servicePeers),
 			"on".equals(app.uiPref(tau.peers.PeerLayer.SERVICES.preference(), "off")));
 		peersScreen = new tau.ui.peers.PeersScreen(tau.peers.PeerSource.combined(examples, services, homePeers),

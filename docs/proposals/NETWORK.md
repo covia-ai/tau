@@ -76,6 +76,13 @@ For a first directory experiment in Tau, keep three things distinct:
   suggested it. Two hubs can recommend the same node independently.
   Receiving a recommendation alone should neither dial it nor grant access.
 
+Keep personal choices in the local venue, keyed by the node's `did:key`
+and scoped to the acting principal. Connection history affects redialling
+and is unsuitable for this purpose. The P2P adapter's separate in-memory
+store does not survive a restart. Personal choices must stay out of the
+shared node registry. Fetching a publisher's list and subscribing to its
+updates are separate decisions.
+
 One option to test is a small signed list per publisher, separate from
 the registry that feeds automatic connections. A Home could follow several
 lists and still maintain its own. A hub could carry another node's list

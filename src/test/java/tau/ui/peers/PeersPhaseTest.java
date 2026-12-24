@@ -105,6 +105,38 @@ class PeersPhaseTest {
 		assertFalse(texts(s[0]).contains("Zoom out"));
 	}
 
+	@Test
+	void discoveryIsTemporaryAndDoesNotChangeLayerPreferences() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			var examples = new PeerLayer(PeerLayer.EXAMPLES, new SamplePeerSource(), true);
+			var screen = new PeersScreen(examples, new tau.peers.P2PSource(() -> null),
+				() -> PeerGraph.EMPTY, MapSettingsStore::memory, PeersScreen.Actions.NONE);
+			var toggle = find(screen, javax.swing.JCheckBox.class);
+			var search = find(screen, javax.swing.JTextField.class);
+			assertFalse(toggle.isSelected());
+			assertFalse(search.getParent().isVisible());
+			toggle.doClick(0);
+			assertTrue(search.getParent().isVisible());
+			search.setText("did:key:other");
+			screen.reload();
+			assertFalse(toggle.isSelected());
+			assertTrue(search.getText().isEmpty());
+			assertFalse(search.getParent().isVisible());
+			assertTrue(examples.shown());
+		});
+	}
+
+	private static <T extends Component> T find(Container parent, Class<T> type) {
+		for (Component c : parent.getComponents()) {
+			if (type.isInstance(c)) return type.cast(c);
+			if (c instanceof Container nested) {
+				T match = find(nested, type);
+				if (match != null) return match;
+			}
+		}
+		return null;
+	}
+
 	private static List<String> texts(Container c) {
 		List<String> out = new ArrayList<>();
 		for (Component k : c.getComponents()) {

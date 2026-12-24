@@ -281,7 +281,7 @@ The window's layout is remembered in `prefs.properties` too, all optional:
 (`comfortable` or `compact` rows in tables and lists, *Settings → Theme →
 Density*), `ui.window.bounds` and
 `ui.window.maximised` (the window's last size and place; without them it
-opens at about 1200 × 800), `ui.peers.examples` (`off` hides the example
+opens at about 1200 × 800), `ui.peers.examples` (`on` shows the example
 homes on the Peers map, *Show examples*) and `ui.peers.services` (`on` shows
 the owner's [configured services](proposals/PEERS.md#configured-services),
 *Show services*, off by default). On Linux and macOS,
@@ -407,11 +407,13 @@ experimental build:
   signed identity. Other peers can retain copies. Access needs separate
   [permission at both Homes](proposals/NETWORK.md#from-discovery-to-an-agent-request).
 
-The [Peers map](proposals/PEERS.md#discovery-through-a-hub) shows the
-nodes your Home discovers, and any agents they advertise once Covia supports
-that. Open *Settings → Peers → Open the Peers map*
-and turn off *Show examples* and *Show services* to see just your Home and live peer data.
-Neither opening the map nor hiding examples changes network participation.
+Open *Settings → Peers → Open the Peers map*. The
+[map](proposals/PEERS.md#discovery-through-a-hub) shows current authenticated
+connections by default. Choose *Discover* to search this Home's known
+peers by name or node ID, including disconnected peers. *Offering
+forwarding* and *Advertising a relay* filter on what each peer claims.
+Neither confirms a working route. Leaving the map clears the search and
+turns off *Discover*. Browsing does not join a network or dial a peer.
 
 #### Join a second Home through the same hub
 
@@ -448,9 +450,9 @@ From a built checkout in PowerShell, run
 identity on first launch. Use the same command to return to that Home.
 
 On each Peers map, check the hub's **Node ID** and **Outgoing** route.
-The other Home can appear with **No direct connection**. That means the
-hub helped you discover it even though neither Home accepts inbound
-connections. Discovery alone grants no access to an agent. To leave, set
+Choose **Discover** to look for the other Home. **No direct connection**
+is expected when both Homes only dial out. A record can also remain
+after a Home has left the network. Discovery alone grants no access to an agent. To leave, set
 `join` to `false` and restart that Home. Other nodes may retain its record.
 
 ### `chat`

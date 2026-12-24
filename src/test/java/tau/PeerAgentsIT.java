@@ -192,6 +192,7 @@ class PeerAgentsIT {
 				"peers", Vectors.of(Maps.of("did", args[1], "address", args[2])));
 			engine.configureAdapter("p2p", network.assoc(Strings.create("agents"), Vectors.of(offered)));
 			var source = new P2PSource(() -> home);
+			source.setView(P2PSource.View.ALL);
 			var changes = new ArrayBlockingQueue<Boolean>(1);
 			var courier = engine.context(Strings.create(home.did()),
 				Principals.agentDID(Strings.create(home.did()), Strings.create("Courier")));

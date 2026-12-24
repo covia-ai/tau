@@ -64,6 +64,12 @@ class PeerDiscoveryIT {
 					assertEquals(Node.CONNECTED, awaitPeer(source, changes, key(hub)).status());
 					// Join after the initial read so the adapter must announce the new peer.
 					try (var second = launch("Second", viaHub)) {
+						long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+						while (source.snapshot().total() < 2) {
+							assertNotNull(changes.poll(end - System.nanoTime(), TimeUnit.NANOSECONDS));
+						}
+						assertEquals(1, source.graph().size());
+						source.setView(P2PSource.View.ALL);
 						Node discovered = awaitPeer(source, changes, key(second));
 						assertEquals(Node.NOT_CONNECTED, discovered.status());
 						assertEquals(2, source.graph().size());
@@ -72,6 +78,12 @@ class PeerDiscoveryIT {
 						assertTrue(combined.graph().size() > 2);
 						examples.setShown(false);
 						assertEquals(source.graph().nodes(), combined.graph().nodes());
+						source.setView(P2PSource.View.MINE);
+						end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+						while (source.graph().size() != 1) {
+							assertNotNull(changes.poll(end - System.nanoTime(), TimeUnit.NANOSECONDS));
+						}
+						assertEquals(Node.CONNECTED, source.graph().get(key(hub).toString()).status());
 						ACell peers = RT.getIn(snapshot(first), "peers");
 						assertEquals(P2PAdapter.OUTBOUND, route(peers, key(hub)));
 						assertEquals(P2PAdapter.NONE, route(peers, key(second)));

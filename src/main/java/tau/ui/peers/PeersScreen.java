@@ -17,6 +17,9 @@ import java.util.function.Supplier;
 import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import javax.swing.JTextField;
 import com.formdev.flatlaf.util.UIScale;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -39,6 +42,7 @@ import tau.peers.PeerGraph;
 import tau.peers.PeerSource;
 import tau.ui.components.Borders;
 import tau.ui.components.Buttons;
+import tau.ui.components.Documents;
 import tau.ui.components.IdentityMark;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
@@ -66,6 +70,16 @@ public final class PeersScreen extends JPanel {
 	private final PeerSource source;
 	private final P2PSource network;
 	private P2PSource.Snapshot discovery;
+	private final JCheckBox discover = new JCheckBox("Discover");
+	private final JTextField search = new JTextField(20);
+	private final JComboBox<String> routes = new JComboBox<>(new String[] {
+		"All known peers", "Offering forwarding", "Advertising a relay"
+	});
+	private final JLabel count = Labels.small(" ");
+	private boolean frameResults;
+	private final ScreenBar filters = new ScreenBar();
+	private final Timer searchLater = new Timer(160, e -> filterPeers());
+	private java.util.Map<String, String> saved = java.util.Map.of();
 	private AutoCloseable subscription;
 	private final Supplier<PeerGraph> local;
 	private final Supplier<MapSettingsStore> stores;
@@ -171,6 +185,27 @@ public final class PeersScreen extends JPanel {
 		saveLater.setRepeats(false);
 
 		ScreenBar header = new ScreenBar();
+		if (network != null) {
+			discover.setOpaque(false);
+			discover.setToolTipText("Browse peers known to this Home without connecting to them");
+			header.detail(discover);
+			discover.addActionListener(e -> {
+				filters.setVisible(discover.isSelected());
+				frameResults = true;
+				map.select(null);
+				filterPeers();
+				if (discover.isSelected()) search.requestFocusInWindow();
+			});
+			search.putClientProperty(com.formdev.flatlaf.FlatClientProperties.PLACEHOLDER_TEXT, "Search by name or node ID");
+			search.putClientProperty(com.formdev.flatlaf.FlatClientProperties.TEXT_FIELD_SHOW_CLEAR_BUTTON, true);
+			search.getAccessibleContext().setAccessibleName("Search peers");
+			searchLater.setRepeats(false);
+			Documents.onChange(search, searchLater::restart);
+			routes.getAccessibleContext().setAccessibleName("Peer advertisements");
+			routes.setToolTipText("These are claims from each peer. They do not confirm a live route.");
+			routes.addActionListener(e -> filterPeers());
+			filters.detail(search).detail(routes).detail(count);
+		}
 		for (PeerLayer layer : source.layers()) {
 			javax.swing.JCheckBox show = new javax.swing.JCheckBox(layer.group().label(), layer.shown());
 			show.setOpaque(false);
@@ -214,13 +249,27 @@ public final class PeersScreen extends JPanel {
 		JPanel body = new JPanel(new BorderLayout());
 		body.add(map, BorderLayout.CENTER);
 		body.add(side, BorderLayout.EAST);
-		add(header, BorderLayout.NORTH);
+		JPanel bars = new JPanel(new BorderLayout());
+		bars.add(header, BorderLayout.NORTH);
+		bars.add(filters, BorderLayout.SOUTH);
+		filters.setVisible(false);
+		add(bars, BorderLayout.NORTH);
 		add(body, BorderLayout.CENTER);
 
 		addHierarchyListener(e -> {
 			if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) followSource();
 		});
 		reload();
+	}
+
+	private void filterPeers() {
+		searchLater.stop();
+		P2PSource.Scope scope = !discover.isSelected() ? P2PSource.Scope.MINE : switch (routes.getSelectedIndex()) {
+			case 1 -> P2PSource.Scope.FORWARDERS;
+			case 2 -> P2PSource.Scope.VIA_RELAY;
+			default -> P2PSource.Scope.ALL;
+		};
+		network.setView(new P2PSource.View(saved, scope, discover.isSelected() ? search.getText() : ""));
 	}
 
 	private void followSource() {
@@ -235,6 +284,7 @@ public final class PeersScreen extends JPanel {
 				log.warn("Could not stop watching peers", e);
 			}
 			subscription = null;
+			searchLater.stop();
 		}
 	}
 
@@ -245,7 +295,19 @@ public final class PeersScreen extends JPanel {
 		if (network == null || (discovery.complete() && discovery == network.snapshot())) {
 			settings = settings.prune(graph, source.layers());
 		}
+		if (network != null && discovery.state() != P2PSource.State.LOADING) {
+			if (settings.view().track() != null && graph.get(settings.view().track()) == null) {
+				settings = settings.withView(settings.view().tracking(null));
+			}
+			int shown = (int) discovery.nodes().stream().filter(n -> n.is(Node.PEER)).count();
+			count.setText(shown < discovery.matched() ? "Showing " + shown + " of " + discovery.matched()
+				: SolarMap.plural(shown, "peer"));
+		}
 		map.setData(graph, settings, opening);
+		if (frameResults && discovery.state() != P2PSource.State.LOADING) {
+			frameResults = false;
+			map.universe();
+		}
 		syncView();
 	}
 
@@ -261,6 +323,14 @@ public final class PeersScreen extends JPanel {
 			save();
 		}
 		store = stores.get();
+		if (network != null) {
+			frameResults = false;
+			discover.setSelected(false);
+			filters.setVisible(false);
+			search.setText("");
+			routes.setSelectedIndex(0);
+			filterPeers();
+		}
 		source.refresh();
 		update(store.load(), true);
 		syncActing();
@@ -428,16 +498,22 @@ public final class PeersScreen extends JPanel {
 
 	private void discovery(JPanel c, PeerGraph graph) {
 		List<Node> peers = graph.nodes().stream().filter(n -> n.is(Node.PEER)).toList();
-		c.add(heading("Peer discovery"));
+		c.add(heading(discover.isSelected() ? "Peer discovery" : "My peers"));
 		String status = switch (discovery.state()) {
 			case LOADING -> "Checking your Home…";
-			case OFF -> "Off";
-			case UNAVAILABLE -> "Unavailable";
-			case JOINED -> peers.isEmpty() ? "No peers discovered yet"
-				: peers.size() < discovery.total() ? "Showing " + peers.size() + " of " + discovery.total() + " peers"
-				: SolarMap.plural(peers.size(), "peer") + " discovered";
+			case OFF -> "Peer discovery is off";
+			case UNAVAILABLE -> "Couldn’t check connections";
+			case JOINED -> {
+				if (discover.isSelected()) yield peers.isEmpty() ? "No matching peers" : count.getText();
+				if (discovery.matched() > peers.size()) yield count.getText();
+				long active = peers.stream().filter(n -> Node.CONNECTED.equals(n.status())).count();
+				yield active + " connected" + (saved.isEmpty() ? "" : " · " + saved.size() + " saved");
+			}
 		};
 		c.add(Labels.small(status), "gapbottom 4");
+		if (!discover.isSelected() && discovery.total() > discovery.matched()) {
+			c.add(Labels.small("Choose Discover to browse other peers."));
+		}
 		for (Node peer : peers.stream().limit(4).toList()) {
 			c.add(bodyRow(peer, lamp(SolarMap.lamp(peer.status())), IdentityMark.fingerprint(peer.key())));
 		}

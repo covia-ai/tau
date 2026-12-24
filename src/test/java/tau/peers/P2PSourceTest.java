@@ -17,7 +17,50 @@ class P2PSourceTest {
 	private static final String OTHER = "did:key:other";
 
 	private static P2PSource.Snapshot snapshot(ACell... peers) {
-		return P2PSource.decode(Maps.of("joined", true, "self", Maps.of("did", HOME), "peers", Vectors.create(peers)));
+		return P2PSource.decode(Maps.of("joined", true, "self", Maps.of("did", HOME), "peers", Vectors.create(peers)), P2PSource.View.ALL);
+	}
+
+	@Test
+	void onlyLiveAndChosenPeersAppearByDefaultEvenWhenTheRegistryChanges() {
+		var mine = new P2PSource.View(java.util.Map.of(OTHER, "My peer"), P2PSource.Scope.MINE, "");
+		var known = Maps.of("joined", true, "self", Maps.of("did", HOME), "peers", Vectors.of(
+			Maps.of("did", OTHER, "reach", "relay", "updated", Long.MAX_VALUE),
+			Maps.of("did", "did:key:hidden", "name", "My peer", "alsoKnownAs", Vectors.of(OTHER),
+				"agents", Vectors.of("did:example:alice/g/Desk")),
+			Maps.of("did", "did:key:live", "connected", true)));
+		var result = P2PSource.decode(known, mine);
+		assertEquals(3, result.total());
+		assertEquals(2, result.matched());
+		assertFalse(result.complete());
+		assertEquals(2, result.nodes().size());
+		assertEquals("did:key:live", result.nodes().getFirst().key());
+		assertEquals(OTHER, result.nodes().getLast().key());
+		assertEquals(Node.NOT_CONNECTED, result.nodes().getLast().status());
+		assertEquals(1, P2PSource.decode(known, P2PSource.View.MINE).nodes().size());
+		assertEquals(4, P2PSource.decode(known, P2PSource.View.ALL).nodes().size());
+
+		var offline = P2PSource.decode(Maps.of("joined", false), mine);
+		assertEquals(1, offline.nodes().size());
+		assertEquals(OTHER, offline.nodes().getFirst().key());
+		assertEquals("My peer", offline.nodes().getFirst().label());
+		assertEquals(Node.NOT_CONNECTED, offline.nodes().getFirst().status());
+	}
+
+	@Test
+	void searchRunsBeforeTheDrawingLimitAndSeparatesTheTwoRelayClaims() {
+		ACell[] peers = new ACell[P2PSource.LIMIT + 2];
+		for (int i = 0; i < P2PSource.LIMIT; i++) peers[i] = Maps.of("did", "did:key:" + i);
+		peers[P2PSource.LIMIT] = Maps.of("did", OTHER, "name", "Beacon", "reach", "relay");
+		peers[P2PSource.LIMIT + 1] = Maps.of("did", "did:key:z", "name", "Port", "relay", true);
+		var known = Maps.of("joined", true, "peers", Vectors.create(peers));
+		var search = new P2PSource.View(java.util.Map.of(), P2PSource.Scope.ALL, " beAC ");
+		assertEquals(OTHER, P2PSource.decode(known, search).nodes().getFirst().key());
+		var indirect = new P2PSource.View(java.util.Map.of(), P2PSource.Scope.VIA_RELAY, "");
+		assertEquals(1, P2PSource.decode(known, indirect).matched());
+		assertEquals(OTHER, P2PSource.decode(known, indirect).nodes().getFirst().key());
+		var forwarding = new P2PSource.View(java.util.Map.of(), P2PSource.Scope.FORWARDERS, "did:key:z");
+		assertEquals("did:key:z", P2PSource.decode(known, forwarding).nodes().getFirst().key());
+		assertTrue(P2PSource.decode(known, P2PSource.View.MINE).nodes().isEmpty());
 	}
 
 	@Test

@@ -70,10 +70,9 @@ that call the old operation names still work.
 
 ### Good to know
 
-- The [Peers map](docs/proposals/PEERS.md) can show your configured MCP
-  servers and trusted websites alongside nodes your Home discovers through
-  [P2P](docs/CONFIGURATION.md#p2p-discovery). Agents that other nodes
-  advertise will show once Covia supports it; its `develop` does not yet.
+- The [Peers map](docs/proposals/PEERS.md) opens on your Home and connected
+  peers. Choose *Discover* to search other known nodes, or turn on examples,
+  configured MCP servers and trusted websites separately.
 - Coding jobs are off until you turn them on, and *Turn off* now stops every
   project, including those declared in `config.json`
   ([INTEGRATIONS.md](docs/INTEGRATIONS.md#claude-code)).

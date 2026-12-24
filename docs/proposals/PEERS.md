@@ -2,11 +2,10 @@
 
 The Peers map shows Home, its users and their agents. If the venue has
 [joined the P2P network](../CONFIGURATION.md#p2p-discovery), the map also
-shows nodes it discovers, and the agents they advertise where Covia supports
-that ([not in its `develop` yet](../CONFIGURATION.md#p2p-discovery)). *Show services*
+shows connected peers. *Discover* includes other known nodes for this
+visit. Their advertised agents appear where Covia supports that ([not in its `develop` yet](../CONFIGURATION.md#p2p-discovery)). *Show services*
 adds the owner's configured MCP servers and trusted websites.
-*Show examples* controls the sample homes
-independently. [Agent requests](NETWORK.md#from-discovery-to-an-agent-request)
+*Show examples* adds sample homes. Both optional layers start hidden. [Agent requests](NETWORK.md#from-discovery-to-an-agent-request)
 work in a local experiment. Starting one from a map card, directories
 and following remain proposals.
 The model is `tau.peers` and the screen is in `ui/peers`. *Settings → Peers*
@@ -88,7 +87,7 @@ The map reads one source, which can be swapped or combined, and refreshes
 when the source says something changed:
 
 1. **Samples** use `did:example` identifiers. Each sample's card marks it as an example.
-   *Show examples* in the Peers header hides them, remembered on this computer
+   *Show examples* in the Peers header reveals them, remembered on this computer
    ([CONFIGURATION.md](../CONFIGURATION.md#the-file)).
 2. **Your venue**, live now: the embedded venue, its operator, you and their
    agents, read in-process.
@@ -161,11 +160,19 @@ An agent marked *Advertised* is a claim by that node. Its map key combines
 the node key and the full agent address, so another peer advertising the
 same address gets its own entry. A remote entry can never open a local
 chat. Withdrawing the offer removes the agent when the updated identity
-arrives. A lost connection alone leaves the announcement visible.
+arrives. An offer is visible only while its parent is on the map.
+
+**Visibility and reachability.** Only an authenticated connection reported by
+Covia counts as live. A signed record can outlast the process that sent it.
+*Discover* searches the local registry by name or node ID. The relay filters
+distinguish peers offering to forward messages from peers that name points
+of presence. Covia reports neither the names of those intermediaries nor a
+verified path. A shared registry gives no evidence that a particular hub
+chose or currently reaches another node.
 
 The overview offers the first four peers. *Whole map* includes up to 64
-discovered nodes, connected ones first and then ordered by key. Above
-that limit the overview also gives the total. This bounds the cost of
+matching nodes, connected ones first and then ordered by key. Search
+and filtering run before this limit. The overview gives the matching total. This bounds the cost of
 comparing each pair of stars when placing them. At most 64 advertised
 agents are drawn across those peers. Neither limit discards saved placements.
 
