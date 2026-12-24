@@ -413,6 +413,46 @@ that. Open *Settings → Peers → Open the Peers map*
 and turn off *Show examples* and *Show services* to see just your Home and live peer data.
 Neither opening the map nor hiding examples changes network participation.
 
+#### Join a second Home through the same hub
+
+Give each Home a fresh **directory** and a different free HTTP port on
+this computer. The directory holds the vault and store. Copying it would
+copy the node's identity too. Reuse only the hub's public key and P2P
+address, confirmed with its operator. The hub must allow connections from
+your network.
+
+For example, save this as `~/.tau-test/config.json` in a new directory,
+replacing both placeholders before launch. Port 8086 is for Tau's local
+HTTP server. Both Homes can keep their P2P listeners off.
+
+```json
+{
+  "venue": {
+    "name": "Tau Lab",
+    "port": 8086,
+    "adapters": {
+      "p2p": {
+        "join": true,
+        "peers": [{
+          "did": "<hub did:key>",
+          "address": "<hub host:port>"
+        }]
+      }
+    }
+  }
+}
+```
+
+From a built checkout in PowerShell, run
+`java -jar target/tau.jar "$HOME/.tau-test/config.json"` and create a new
+identity on first launch. Use the same command to return to that Home.
+
+On each Peers map, check the hub's **Node ID** and **Outgoing** route.
+The other Home can appear with **No direct connection**. That means the
+hub helped you discover it even though neither Home accepts inbound
+connections. Discovery alone grants no access to an agent. To leave, set
+`join` to `false` and restart that Home. Other nodes may retain its record.
+
 ### `chat`
 
 Describes the agent the window talks to. The agent is created on first use and
