@@ -143,9 +143,17 @@ connection history stay out of that exchange. Configured starting points
 survive a restart. Peers added with `p2p/connect` are forgotten on restart.
 
 While the screen is showing, `P2PSource` subscribes to the adapter before
-reading `v/ops/p2p/peers` with the venue's authority. A single background
-reader combines bursts of events and checks the adapter registry version
-each second so a change of configuration with no peers still reaches the
+reading with the venue's authority. Where Covia supplies the separate
+reads, the default view uses `v/ops/p2p/connections` and *Discover* uses
+`v/ops/p2p/discover`. Tau follows the exclusive `after` cursors through
+the Home's signed records while the same view is wanted. It filters those
+records locally and reuses them for searches until a refresh or peer
+change. No query text or personal labels go to the adapter. The older
+`v/ops/p2p/peers` supplies the data when the requested operation is absent.
+A failed read shows as unavailable.
+
+A single background reader combines bursts of events and checks the
+adapter registry version each second so a change of configuration with no peers still reaches the
 screen. Hiding the screen stops the reader and releases its subscription.
 These reads leave no job records. The map never joins or dials.
 
@@ -174,14 +182,16 @@ arrives. An offer is visible only while its parent is on the map.
 Covia counts as live. A signed record can outlast the process that sent it.
 *Discover* searches the local registry by name or node ID. The relay filters
 distinguish peers offering to forward messages from peers that name points
-of presence. Covia reports neither the names of those intermediaries nor a
-verified path. A shared registry gives no evidence that a particular hub
-chose or currently reaches another node.
+of presence. When Covia supplies `pointsOfPresence`, the card shows the
+node IDs it lists. *Who lists this node?* searches those declarations for
+the selected key, matching exactly. It can find peers with a direct
+connection too. The results describe the publishers' claims. They cannot
+show which nodes a hub recommends, currently reaches or forwards for.
 
 The overview offers the first four peers. *Whole map* includes up to 64
 matching nodes, connected ones first and then ordered by key. Search
-and filtering run before this limit. The overview gives the matching total. This bounds the cost of
-comparing each pair of stars when placing them. At most 64 advertised
+and filtering run before this limit. The overview gives the matching total.
+The limit bounds the cost of comparing each pair of stars when placing them. At most 64 advertised
 agents are drawn across those peers. Neither limit discards saved placements.
 
 ## Map settings
@@ -193,8 +203,8 @@ defaults. Resetting the map changes presentation only.
 
 Settings are versioned separately from peer data. Placements for absent nodes
 are pruned on a complete snapshot. Existing DID keys are unchanged. Hiding a
-layer keeps its placements. A pending, failed or truncated P2P read
-also keeps placements. Geometry and serialisation details belong in
+layer keeps its placements. A connections-only read cannot rule out other known peers.
+It keeps placements, as do pending, failed, filtered and truncated reads. Geometry and serialisation details belong in
 `MapSettings` and its tests.
 
 **Where they live.** In Tau's own adapter state on the venue, under the

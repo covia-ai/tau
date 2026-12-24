@@ -78,9 +78,10 @@ For a first directory experiment in Tau, keep three things distinct:
 
 **Responsibility for peer data.** Convex validates signed node and identity
 records and manages authenticated routes. Covia exposes the venue's view
-through `v/ops/p2p/peers` and change notifications. Tau combines these
-observations with the acting person's choices. Neither discovery nor a
-saved entry establishes trust, admission or permission to act.
+through [peer reads and change notifications](PEERS.md#discovery-through-a-hub).
+Tau combines these observations with the acting person's choices.
+Neither discovery nor a saved entry establishes trust, admission or
+permission to act.
 
 | Choice or observation | Scope | Effect on the map |
 |---|---|---|

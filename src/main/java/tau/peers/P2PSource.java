@@ -10,6 +10,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import org.slf4j.Logger;
@@ -20,6 +21,7 @@ import convex.core.data.AString;
 import convex.core.data.AVector;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
+import convex.core.data.Vectors;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
 import covia.adapter.P2PAdapter;
@@ -33,13 +35,15 @@ public final class P2PSource implements PeerSource {
 
 	private static final Logger log = LoggerFactory.getLogger(P2PSource.class);
 	private static final AString PEERS = Strings.create("v/ops/p2p/peers");
+	private static final AString CONNECTIONS = Strings.create("v/ops/p2p/connections");
+	private static final AString DISCOVER = Strings.create("v/ops/p2p/discover");
 	// MapLayout spreads roots pairwise. Bound the work on the event thread even on a large network.
 	static final int LIMIT = 64;
 
 	public enum State { LOADING, OFF, JOINED, UNAVAILABLE }
 
 	/** Discovery is a temporary view of this Home's registry, never a claim about another node's routes. */
-	public enum Scope { MINE, ALL, FORWARDERS, VIA_RELAY }
+	public enum Scope { MINE, ALL, FORWARDERS, VIA_RELAY, LISTING }
 
 	/** One principal's local selections by node key. An empty value means no personal label. */
 	public record View(Map<String, String> saved, Scope scope, String search) {
@@ -48,26 +52,28 @@ public final class P2PSource implements PeerSource {
 
 		public View {
 			saved = Map.copyOf(saved);
-			search = search.strip().toLowerCase(Locale.ROOT);
+			search = search.strip();
+			if (scope != Scope.LISTING) search = search.toLowerCase(Locale.ROOT);
 		}
 
-		private boolean includes(Node peer, String advertised, boolean forwarding, boolean indirect) {
+		private boolean includes(Node peer, String advertised, boolean forwarding, boolean indirect, List<String> points) {
 			boolean include = switch (scope) {
 				case MINE -> Node.CONNECTED.equals(peer.status()) || saved.containsKey(peer.key());
 				case ALL -> true;
 				case FORWARDERS -> forwarding;
-				case VIA_RELAY -> indirect;
+				case VIA_RELAY -> indirect || !points.isEmpty();
+				case LISTING -> points.contains(search);
 			};
-			return include && (search.isEmpty() || peer.key().toLowerCase(Locale.ROOT).contains(search)
+			return include && (scope == Scope.LISTING || search.isEmpty() || peer.key().toLowerCase(Locale.ROOT).contains(search)
 				|| peer.label().toLowerCase(Locale.ROOT).contains(search)
 				|| (advertised != null && advertised.toLowerCase(Locale.ROOT).contains(search)));
 		}
 	}
 
 	/** Total includes hidden peers. Matched counts peers before applying the drawing limit. */
-	public record Snapshot(State state, int total, int matched, List<Node> nodes, boolean complete) {
+	public record Snapshot(State state, int total, int matched, List<Node> nodes, boolean complete, boolean relayIds) {
 		private Snapshot(State state) {
-			this(state, 0, 0, List.of(), state == State.OFF);
+			this(state, 0, 0, List.of(), state == State.OFF, false);
 		}
 	}
 
@@ -86,7 +92,7 @@ public final class P2PSource implements PeerSource {
 		if (view.equals(next)) return;
 		if (!view.saved().equals(next.saved())) snapshot = new Snapshot(State.LOADING);
 		view = next;
-		refresh();
+		if (watch != null) watch.pending.offer(true);
 	}
 
 	public Snapshot snapshot() {
@@ -126,8 +132,10 @@ public final class P2PSource implements PeerSource {
 		final Thread thread = Thread.ofVirtual().name("tau-p2p-peers").unstarted(this);
 		final ArrayBlockingQueue<Boolean> pending = new ArrayBlockingQueue<>(1);
 		private View published;
+		private volatile boolean dirty = true;
 
 		void wake() {
+			dirty = true;
 			pending.offer(true);
 		}
 
@@ -158,11 +166,24 @@ public final class P2PSource implements PeerSource {
 				&& (engine == null || engine.adapterRegistryVersion() == version);
 			P2PAdapter adapter = engine == null ? null : engine.findAdapter(P2PAdapter.class);
 			try (var subscription = adapter == null ? null : adapter.subscribe(event -> wake())) {
+				// Cache just this scope until a peer event or explicit refresh. Text searches stay local.
+				ACell records = null;
+				AString previous = null;
 				while (active.getAsBoolean()) {
 					View request = view;
-					Snapshot next = adapter == null ? project(null, State.UNAVAILABLE, request) : read(engine, request);
-					if (!active.getAsBoolean()) return;
-					publish(request, next);
+					if (adapter == null) {
+						publish(request, project(null, State.UNAVAILABLE, request));
+					} else {
+						AString op = operation(request.scope(), path -> engine.resolvePathUnchecked(path, engine.venueContext()) != null);
+						if (dirty || records == null || !op.equals(previous)) {
+							dirty = false;
+							records = read(op, (path, input) -> engine.jobs().invokeInternal(path, input, engine.venueContext())
+								.get(10, TimeUnit.SECONDS), () -> active.getAsBoolean() && view == request);
+							previous = op;
+						}
+						if (!active.getAsBoolean()) return;
+						if (records != null) publish(request, decode(records, request, CONNECTIONS.equals(op)));
+					}
 					// Check for reconfiguration even when no peer event arrives.
 					while (pending.poll(1, TimeUnit.SECONDS) == null) {
 						if (!active.getAsBoolean()) return;
@@ -181,15 +202,55 @@ public final class P2PSource implements PeerSource {
 		}
 	}
 
-	private static Snapshot read(Engine engine, View view) throws Exception {
-		ACell result = engine.jobs().invokeInternal(PEERS, Maps.empty(), engine.venueContext()).get(10, TimeUnit.SECONDS);
-		return decode(result, view);
+	/** Only an absent operation selects the legacy read. A failed read must not broaden its scope. */
+	static AString operation(Scope scope, Predicate<AString> installed) {
+		AString preferred = scope == Scope.MINE ? CONNECTIONS : DISCOVER;
+		return installed.test(preferred) ? preferred : PEERS;
+	}
+
+	@FunctionalInterface
+	interface Reader {
+		ACell invoke(AString path, ACell input) throws Exception;
+	}
+
+	/** Follow the local registry's exclusive cursors only while the same discovery view is wanted. */
+	static ACell read(AString op, Reader reader, BooleanSupplier current) throws Exception {
+		if (!DISCOVER.equals(op)) return reader.invoke(op, Maps.empty());
+		AVector<ACell> records = Vectors.empty();
+		AString after = null;
+		while (current.getAsBoolean()) {
+			var input = after == null ? Maps.of("limit", 256) : Maps.of("limit", 256, "after", after);
+			ACell page = reader.invoke(op, input);
+			if (!CVMBool.TRUE.equals(RT.getIn(page, "joined"))) return page;
+			AVector<ACell> peers = RT.ensureVector(RT.getIn(page, "peers"));
+			if (peers == null) throw new IllegalStateException("Missing P2P discovery records");
+			records = records.concat(peers);
+			ACell next = RT.getIn(page, "next");
+			if (next == null && after == null) return page;
+			if (next == null) return Maps.of("joined", true, "self", RT.getIn(page, "self"), "peers", records);
+			AString cursor = RT.ensureString(next);
+			if (cursor == null || peers.isEmpty() || !cursor.equals(RT.getIn(peers.get(peers.count() - 1), "did"))
+					|| (after != null && cursor.compareTo(after) <= 0)) {
+				throw new IllegalStateException("Invalid P2P discovery cursor");
+			}
+			after = cursor;
+		}
+		return null;
 	}
 
 	/** The adapter provides canonical key DIDs. A declared alias never establishes ownership. */
 	static Snapshot decode(ACell result, View view) {
+		return decode(result, view, false);
+	}
+
+	static Snapshot decode(ACell result, View view, boolean connectionsOnly) {
 		boolean joined = CVMBool.TRUE.equals(RT.getIn(result, "joined"));
-		return project(result, joined ? State.JOINED : State.OFF, view);
+		Snapshot snapshot = project(result, joined ? State.JOINED : State.OFF, view);
+		// Disconnected nodes omitted by the adapter may still have placements in Discover.
+		if (connectionsOnly && joined && snapshot.complete()) {
+			return new Snapshot(snapshot.state(), snapshot.total(), snapshot.matched(), snapshot.nodes(), false, snapshot.relayIds());
+		}
+		return snapshot;
 	}
 
 	private static Snapshot project(ACell result, State state, View view) {
@@ -199,8 +260,9 @@ public final class P2PSource implements PeerSource {
 		List<Node> nodes = new ArrayList<>();
 		var offers = new HashMap<String, AVector<ACell>>();
 		int total = 0;
+		boolean relayIds = result != null && RT.getIn(result, "self", "pointsOfPresence") != null;
 		AVector<ACell> records = state == State.JOINED ? RT.ensureVector(RT.getIn(result, "peers")) : null;
-		if (records == null) records = convex.core.data.Vectors.empty();
+		if (records == null) records = Vectors.empty();
 		for (ACell peer : records) {
 			AString did = RT.ensureString(RT.getIn(peer, "did"));
 			if (did == null || did.equals(self) || !did.toString().startsWith("did:key:")) continue;
@@ -219,6 +281,15 @@ public final class P2PSource implements PeerSource {
 			List<Node.Fact> facts = new ArrayList<>();
 			facts.add(Node.Fact.of("Route", route));
 			if (forwarding) facts.add(Node.Fact.of("Forwarding", "Offered"));
+			AVector<ACell> declared = RT.ensureVector(RT.getIn(peer, "pointsOfPresence"));
+			List<String> points = new ArrayList<>();
+			if (declared != null) {
+				relayIds = true;
+				for (ACell entry : declared) {
+					if (entry instanceof AString id && id.toString().startsWith("did:key:")) points.add(id.toString());
+				}
+			}
+			if (!points.isEmpty()) facts.add(Node.Fact.of("Relays listed", String.join("\n", points)));
 			facts.add(Node.Fact.of("Node ID", key));
 			String advertised = name(RT.ensureString(RT.getIn(peer, "name")));
 			String personal = label(saved);
@@ -227,7 +298,7 @@ public final class P2PSource implements PeerSource {
 			}
 			Node node = new Node(key, personal == null ? advertised : personal, Node.PEER,
 				saved == null ? Node.UNKNOWN : Node.KNOWN, connected ? Node.CONNECTED : Node.NOT_CONNECTED, null, facts);
-			if (!view.includes(node, advertised, forwarding, "relay".equals(reach))) continue;
+			if (!view.includes(node, advertised, forwarding, "relay".equals(reach), points)) continue;
 			nodes.add(node);
 			AVector<ACell> agents = RT.ensureVector(RT.getIn(peer, "agents"));
 			if (agents != null) offers.put(key, agents);
@@ -236,7 +307,7 @@ public final class P2PSource implements PeerSource {
 		absent.forEach((key, saved) -> {
 			Node node = new Node(key, label(saved), Node.PEER, Node.KNOWN, Node.NOT_CONNECTED, null,
 				List.of(Node.Fact.of("Route", "No verified connection"), Node.Fact.of("Node ID", key)));
-			if (view.includes(node, null, false, false)) nodes.add(node);
+			if (view.includes(node, null, false, false, List.of())) nodes.add(node);
 		});
 		nodes.sort(Comparator.comparing((Node n) -> !Node.CONNECTED.equals(n.status()))
 			.thenComparing(n -> !Node.KNOWN.equals(n.relation())).thenComparing(Node::key));
@@ -247,12 +318,12 @@ public final class P2PSource implements PeerSource {
 			if (agents == null) continue;
 			for (ACell ref : agents) {
 				if (visible.size() == peers.size() + LIMIT)
-					return new Snapshot(state, total, nodes.size(), List.copyOf(visible), false);
+					return new Snapshot(state, total, nodes.size(), List.copyOf(visible), false, relayIds);
 				Node agent = advertised(peer.key(), RT.ensureString(ref));
 				if (agent != null) visible.add(agent);
 			}
 		}
-		return new Snapshot(state, total, nodes.size(), List.copyOf(visible), state != State.UNAVAILABLE && total == peers.size());
+		return new Snapshot(state, total, nodes.size(), List.copyOf(visible), state != State.UNAVAILABLE && total == peers.size(), relayIds);
 	}
 
 	/** A peer can advertise an address. It cannot replace another peer's entry or a local agent. */

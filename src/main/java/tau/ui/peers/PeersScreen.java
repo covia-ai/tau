@@ -196,7 +196,6 @@ public final class PeersScreen extends JPanel {
 				filterPeers();
 				if (discover.isSelected()) search.requestFocusInWindow();
 			});
-			search.putClientProperty(com.formdev.flatlaf.FlatClientProperties.PLACEHOLDER_TEXT, "Search by name or node ID");
 			search.putClientProperty(com.formdev.flatlaf.FlatClientProperties.TEXT_FIELD_SHOW_CLEAR_BUTTON, true);
 			search.getAccessibleContext().setAccessibleName("Search peers");
 			searchLater.setRepeats(false);
@@ -267,8 +266,11 @@ public final class PeersScreen extends JPanel {
 		P2PSource.Scope scope = !discover.isSelected() ? P2PSource.Scope.MINE : switch (routes.getSelectedIndex()) {
 			case 1 -> P2PSource.Scope.FORWARDERS;
 			case 2 -> P2PSource.Scope.VIA_RELAY;
+			case 3 -> P2PSource.Scope.LISTING;
 			default -> P2PSource.Scope.ALL;
 		};
+		search.putClientProperty(com.formdev.flatlaf.FlatClientProperties.PLACEHOLDER_TEXT,
+			scope == P2PSource.Scope.LISTING ? "Exact relay node ID" : "Search by name or node ID");
 		network.setView(new P2PSource.View(saved, scope, discover.isSelected() ? search.getText() : ""));
 	}
 
@@ -299,6 +301,8 @@ public final class PeersScreen extends JPanel {
 			if (settings.view().track() != null && graph.get(settings.view().track()) == null) {
 				settings = settings.withView(settings.view().tracking(null));
 			}
+			if (discovery.relayIds() && routes.getItemCount() == 3) routes.addItem("Listing this relay ID");
+			if (!discovery.relayIds() && routes.getItemCount() == 4) routes.removeItemAt(3);
 			int shown = (int) discovery.nodes().stream().filter(n -> n.is(Node.PEER)).count();
 			count.setText(shown < discovery.matched() ? "Showing " + shown + " of " + discovery.matched()
 				: SolarMap.plural(shown, "peer"));
@@ -511,7 +515,7 @@ public final class PeersScreen extends JPanel {
 			}
 		};
 		c.add(Labels.small(status), "gapbottom 4");
-		if (!discover.isSelected() && discovery.total() > discovery.matched()) {
+		if (!discover.isSelected() && discovery.state() == P2PSource.State.JOINED) {
 			c.add(Labels.small("Choose Discover to browse other peers."));
 		}
 		for (Node peer : peers.stream().limit(4).toList()) {
@@ -545,6 +549,20 @@ public final class PeersScreen extends JPanel {
 		} else {
 			c.add(new SelectableText("Nobody has introduced it to you: nothing is known about it until someone you "
 				+ "trust vouches for it.").small().muted(), "gaptop 6, wmin 0");
+		}
+		if (n.is(Node.PEER) && discovery != null && discovery.relayIds()) {
+			JButton listing = Buttons.secondary("Who lists this node?");
+			listing.setToolTipText("Find peers that name this node as a point of presence. This does not verify a route.");
+			listing.addActionListener(e -> {
+				discover.setSelected(true);
+				filters.setVisible(true);
+				frameResults = true;
+				map.select(null);
+				search.setText(n.key());
+				search.setCaretPosition(0);
+				if (routes.getItemCount() == 4) routes.setSelectedIndex(3);
+			});
+			c.add(listing, "gaptop 8");
 		}
 		List<Node> kids = map.childrenOf(n.key());
 		if (!kids.isEmpty()) {

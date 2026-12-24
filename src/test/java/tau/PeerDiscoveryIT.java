@@ -75,10 +75,7 @@ class PeerDiscoveryIT {
 					assertEquals(Node.CONNECTED, awaitPeer(source, changes, key(hub)).status());
 					// Join after the initial read so the adapter must announce the new peer.
 					try (var second = launch("Second", viaHub)) {
-						long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-						while (source.snapshot().total() < 2) {
-							assertNotNull(changes.poll(end - System.nanoTime(), TimeUnit.NANOSECONDS));
-						}
+						// A connections-only read cannot report how many other identities exist.
 						assertEquals(1, source.graph().size());
 						source.setView(P2PSource.View.ALL);
 						Node discovered = awaitPeer(source, changes, key(second));
@@ -90,11 +87,15 @@ class PeerDiscoveryIT {
 						examples.setShown(false);
 						assertEquals(source.graph().nodes(), combined.graph().nodes());
 						source.setView(P2PSource.View.MINE);
-						end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+						long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
 						while (source.graph().size() != 1) {
 							assertNotNull(changes.poll(end - System.nanoTime(), TimeUnit.NANOSECONDS));
 						}
 						assertEquals(Node.CONNECTED, source.graph().get(key(hub).toString()).status());
+						var engine = first.engine();
+						var connections = engine.resolvePathUnchecked(Strings.create("v/ops/p2p/connections"), engine.venueContext());
+						// With the scoped read, the other Home's record never enters the default snapshot.
+						assertEquals(connections == null ? 2 : 1, source.snapshot().total());
 						ACell peers = RT.getIn(snapshot(first), "peers");
 						assertEquals(P2PAdapter.OUTBOUND, route(peers, key(hub)));
 						assertEquals(P2PAdapter.NONE, route(peers, key(second)));

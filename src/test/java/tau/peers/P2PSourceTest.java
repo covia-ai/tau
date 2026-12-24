@@ -3,6 +3,7 @@ package tau.peers;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,50 @@ class P2PSourceTest {
 
 	private static P2PSource.Snapshot snapshot(ACell... peers) {
 		return P2PSource.decode(Maps.of("joined", true, "self", Maps.of("did", HOME), "peers", Vectors.create(peers)), P2PSource.View.ALL);
+	}
+
+	@Test
+	void useOnlyTheRequestedReadAndKeepPlacementsForUndiscoveredPeers() throws Exception {
+		for (var scope : P2PSource.Scope.values()) {
+			assertEquals("v/ops/p2p/peers", P2PSource.operation(scope, path -> false).toString());
+			String name = scope == P2PSource.Scope.MINE ? "connections" : "discover";
+			assertEquals("v/ops/p2p/" + name, P2PSource.operation(scope, path -> true).toString());
+		}
+		var op = P2PSource.operation(P2PSource.Scope.MINE, path -> true);
+		var data = P2PSource.read(op, (path, input) -> {
+			assertEquals(op, path);
+			assertEquals(Maps.empty(), input);
+			return Maps.of("joined", true, "peers", Vectors.of(Maps.of("did", OTHER, "connected", true)));
+		}, () -> true);
+		var snap = P2PSource.decode(data, P2PSource.View.MINE, true);
+		assertEquals(Node.CONNECTED, snap.nodes().getFirst().status());
+		assertFalse(snap.complete());
+	}
+
+	@Test
+	void searchFindsLaterPagesAndNeverSendsPrivateTextToTheAdapter() throws Exception {
+		var op = P2PSource.operation(P2PSource.Scope.ALL, path -> true);
+		var calls = new java.util.ArrayList<ACell>();
+		var first = Maps.of("joined", true, "self", Maps.of("did", HOME),
+			"peers", Vectors.of(Maps.of("did", OTHER)), "next", OTHER);
+		var result = P2PSource.read(op, (path, input) -> {
+			assertEquals(op, path);
+			calls.add(input);
+			if (calls.size() == 1) return first;
+			return Maps.of("joined", true, "self", Maps.of("did", HOME),
+				"peers", Vectors.of(Maps.of("did", "did:key:z", "name", "Last")));
+		}, () -> true);
+		assertEquals(java.util.List.of(Maps.of("limit", 256), Maps.of("limit", 256, "after", OTHER)), calls);
+		var search = new P2PSource.View(java.util.Map.of(), P2PSource.Scope.ALL, "last");
+		assertEquals("did:key:z", P2PSource.decode(result, search).nodes().getFirst().key());
+		assertEquals(2, P2PSource.decode(result, P2PSource.View.ALL).total());
+		calls.clear();
+		assertNull(P2PSource.read(op, (path, input) -> {
+			calls.add(input);
+			return first;
+		}, calls::isEmpty));
+		assertEquals(1, calls.size());
+		assertThrows(IllegalStateException.class, () -> P2PSource.read(op, (path, input) -> first, () -> true));
 	}
 
 	@Test
@@ -85,6 +130,26 @@ class P2PSourceTest {
 		var forwarding = new P2PSource.View(java.util.Map.of(), P2PSource.Scope.FORWARDERS, "did:key:z");
 		assertEquals("did:key:z", P2PSource.decode(known, forwarding).nodes().getFirst().key());
 		assertTrue(P2PSource.decode(known, P2PSource.View.MINE).nodes().isEmpty());
+	}
+
+	@Test
+	void lookUpExactDeclaredPointsOfPresenceEvenForADirectlyConnectedPeer() {
+		String relay = "did:key:Relay";
+		var result = Maps.of("joined", true, "peers", Vectors.of(
+			Maps.of("did", OTHER, "connected", true, "reach", "outbound", "pointsOfPresence", Vectors.of(relay)),
+			Maps.of("did", "did:key:third", "name", relay, "relay", true, "alsoKnownAs", Vectors.of(relay)),
+			Maps.of("did", "did:key:lower", "pointsOfPresence", Vectors.of("did:key:relay"))));
+		var listing = new P2PSource.View(java.util.Map.of(), P2PSource.Scope.LISTING, relay);
+		var snap = P2PSource.decode(result, listing);
+		assertTrue(snap.relayIds());
+		assertEquals(1, snap.matched());
+		Node peer = snap.nodes().getFirst();
+		assertEquals(OTHER, peer.key());
+		assertEquals(Node.CONNECTED, peer.status());
+		assertTrue(peer.facts().contains(Node.Fact.of("Relays listed", relay)));
+		assertEquals(2, P2PSource.decode(result,
+			new P2PSource.View(java.util.Map.of(), P2PSource.Scope.VIA_RELAY, "")).matched());
+		assertFalse(snapshot(Maps.of("did", OTHER, "reach", "relay")).relayIds());
 	}
 
 	@Test
