@@ -861,6 +861,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public convex.lattice.ALatticeComponent<?> secretStore() {
+				return app.secretStore();
+			}
+
+			@Override
 			public boolean storeSecret(String name, String value) {
 				return app.storeSecret(name, value);
 			}
@@ -1538,7 +1543,7 @@ public final class MainWindow extends JFrame {
 		app.refreshDiscordStatus(); // answers through showDiscordStatus, off the event thread
 		app.refreshMoltbookStatus(); // likewise, through showMoltbookStatus
 		settingsScreen.schedule().refresh();
-		settingsScreen.secrets().refresh(app.listSecretNames());
+		settingsScreen.secrets().bind();
 		settingsScreen.integrations().platforms().reload();
 		settingsScreen.integrations().mcp().reload();
 		settingsScreen.integrations().web().reload();
@@ -2690,7 +2695,7 @@ public final class MainWindow extends JFrame {
 
 	/** The Vault's pages read afresh, as Settings does on entry. */
 	private void refreshVault() {
-		settingsScreen.secrets().refresh(app.listSecretNames());
+		settingsScreen.secrets().bind();
 		settingsScreen.vault().refresh(app.hasRememberedPassphrase());
 		settingsScreen.access().bind();
 	}

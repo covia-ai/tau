@@ -47,6 +47,11 @@ public final class SecretsPanel extends SettingsPage {
 
 		String revealSecret(String name, char[] passphrase) throws Exception;
 
+		/** The secret store, for the list to follow; null before the venue is up or the owner has one. */
+		default convex.lattice.ALatticeComponent<?> secretStore() {
+			return null;
+		}
+
 		/** The passphrase remembered in plaintext on this computer, a fresh copy (null: none); the page wipes it. */
 		char[] rememberedPassphrase();
 	}
@@ -87,8 +92,32 @@ public final class SecretsPanel extends SettingsPage {
 		onPrimary(this::onSave);
 	}
 
+	/** The watch that keeps the list as the store has it. */
+	private tau.ui.binding.Watcher.Watch<?> watch;
+
+	/**
+	 * Shows the list and follows the secret store while the page shows: a
+	 * secret an agent or a tool saved, replaced or deleted appears without a
+	 * visit away and back. The names come from the host, which reads them as
+	 * the owner may.
+	 */
+	public void bind() {
+		if (watch != null) watch.close();
+		convex.lattice.ALatticeComponent<?> store = host.secretStore();
+		watch = (store == null) ? null : tau.ui.binding.Watcher.watch(rows, store, value -> refresh(host.listSecrets()));
+		refresh(host.listSecrets());
+	}
+
+	/** The names listed, in order: for tests. */
+	List<String> shownNames() {
+		return shown;
+	}
+
+	private List<String> shown = List.of();
+
 	/** Re-reads the list; anything revealed goes back behind the mask. */
 	public void refresh(List<String> names) {
+		shown = List.copyOf(names);
 		version++;
 		rows.removeAll();
 		if (names.isEmpty()) {
