@@ -25,9 +25,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # A night when nothing changed has nothing to find. A full pass on develop
-  # leaves a marker, an empty cache entry named for the Tau and Covia commits
-  # it built, and a nightly run that finds one for the same two stops here.
+  # A night when nothing changed has nothing new to build. A full pass on
+  # develop leaves a marker, a cache entry named for the Tau and Covia commits
+  # it built, and a nightly run that finds one for the same two only scans the
+  # dependencies.
   # A run that failed leaves none, so the next night tries again: the cause
   # may have been a runner. Only a nightly run is ever skipped.
   changed:
@@ -171,11 +172,10 @@ jobs:
           retention-days: 14
 
   # Builds its own jar rather than waiting for the build matrix, so a test
-  # failure or a runner shortage on one platform does not skip the scan.
+  # failure or a runner shortage on one platform does not skip the scan. It
+  # runs every night: new vulnerabilities are published against old commits.
   dependency-scan:
     name: Dependency vulnerability scan
-    needs: changed
-    if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

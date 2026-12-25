@@ -219,11 +219,12 @@ other than the app icon, the Lucide icons and the documentation screenshots
 fail CI until they are added to `packaging/allowed-images.txt`.
 
 A release is tested on the `qa` branch first ([RELEASE.md](docs/RELEASE.md)).
-A push there, and each night on `develop`, also builds and tests on each platform and architecture in the
+A push there also builds and tests on each platform and architecture in the
 table above, with the integration tests, renders every screen at four window
 sizes in dark and light with the screenshot harness (kept as artefacts), and
 scans the shipped dependencies for known vulnerabilities
-(`.github/workflows/platforms.yml`).
+(`.github/workflows/platforms.yml`). The same checks run on `develop` each
+night.
 
 Branch from `develop` and PR into it. [AGENTS.md](AGENTS.md) is the short
 guide for anyone, human or AI, working here; read it and
