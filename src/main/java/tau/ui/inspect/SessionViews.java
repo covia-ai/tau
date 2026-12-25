@@ -362,7 +362,8 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 			else chat.refreshTo(update.selected().items(), update.active());
 			restore = false;
 			watchTurn(SessionHistory.isInCycle(update.record(), sessionId));
-			chat.showFailedTurn(update.failed());
+			chat.showFailedTurn(update.failed(), update.selected().items().stream()
+				.filter(it -> it instanceof SessionHistory.Message m && m.waiting()).count());
 			if (!update.active()) sessionChanged();
 		}
 		host.sessionsChanged(sessions, sessionId);

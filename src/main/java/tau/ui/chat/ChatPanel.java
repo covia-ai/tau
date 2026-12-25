@@ -921,8 +921,10 @@ public final class ChatPanel extends JPanel {
 	 * wasn't open. A turn that was waited for shows its failure as the wait ends.
 	 *
 	 * @param failed the latest turn when it failed, or null when it didn't
+	 * @param queued how many messages the venue holds that no turn has read yet:
+	 *               the transcript may still show ones this turn read as queued
 	 */
-	public void showFailedTurn(SessionHistory.FailedTurn failed) {
+	public void showFailedTurn(SessionHistory.FailedTurn failed, long queued) {
 		if (failed == null || failed.began() == failureShown) return;
 		if (waitedFor.stream().anyMatch(failed::answers)) return;
 		// Sent, but not known to be taken yet, so this may be the turn being waited for. The next update asks again
@@ -932,7 +934,7 @@ public final class ChatPanel extends JPanel {
 		boolean now = System.currentTimeMillis() - failed.ended() < FAILED_JUST_NOW_MS;
 		if (now) showFailure(failure);
 		else appendProblem(tau.ui.Problems.describe(failure));
-		raiseLastNote();
+		raiseLastNote(queued);
 	}
 
 	/** A failure, as the plan's own card when the plan refused it, else as a problem. */
@@ -941,14 +943,14 @@ public final class ChatPanel extends JPanel {
 	}
 
 	/**
-	 * Moves the note just added up under the turn it is about: above the
-	 * messages still queued, and above the turn in progress with the message it
-	 * answers.
+	 * Moves the note just added up under the turn it is about: above the last
+	 * {@code queued} messages waiting, and above the turn in progress with the
+	 * message it answers.
 	 */
-	private void raiseLastNote() {
+	private void raiseLastNote(long queued) {
 		Note note = notes.remove(notes.size() - 1);
 		int after = displayed.size();
-		while (after > 0 && displayed.get(after - 1) instanceof SessionHistory.Message m && m.waiting()) after--;
+		while (queued-- > 0 && after > 0 && displayed.get(after - 1) instanceof SessionHistory.Message m && m.waiting()) after--;
 		column.remove(note.row());
 		int at = column.getComponentCount() - (displayed.size() - after);
 		if (busy && after > 0) {
@@ -1557,7 +1559,7 @@ public final class ChatPanel extends JPanel {
 					// What had arrived stays, marked, as the venue's own record of the turn has it.
 					if (broken != null) addMessage(SessionHistory.Message.interrupted(broken));
 					showFailure(failure);
-					raiseLastNote();
+					raiseLastNote(Long.MAX_VALUE);
 				}
 				focusInput();
 			}
