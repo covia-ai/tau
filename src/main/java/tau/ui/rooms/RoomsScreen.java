@@ -702,7 +702,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			top.add(headerName, "wmin 0");
 			settingsButton.setIcon(Lucide.icon("settings", 14, Theme::muted));
 			settingsButton.addActionListener(e -> openSettings());
-			moreButton.setFocusable(false);
+			moreButton.setRequestFocusEnabled(false);
 			moreButton.addActionListener(e -> {
 				JPopupMenu menu = roomMenu();
 				menu.show(moreButton, moreButton.getWidth() - menu.getPreferredSize().width, moreButton.getHeight());

@@ -4,6 +4,9 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.util.function.Supplier;
 
+import javax.accessibility.AccessibleContext;
+import javax.accessibility.AccessibleState;
+import javax.accessibility.AccessibleStateSet;
 import javax.swing.BoxLayout;
 import javax.swing.Icon;
 import javax.swing.JComponent;
@@ -51,6 +54,22 @@ public class Disclosure extends JPanel {
 		setAlignmentX(LEFT_ALIGNMENT);
 
 		header = new PressButton("") {
+			@Override
+			public AccessibleContext getAccessibleContext() {
+				if (accessibleContext == null) {
+					accessibleContext = new Spoken() {
+						@Override
+						public AccessibleStateSet getAccessibleStateSet() {
+							AccessibleStateSet s = super.getAccessibleStateSet();
+							s.add(AccessibleState.EXPANDABLE);
+							s.add(expanded ? AccessibleState.EXPANDED : AccessibleState.COLLAPSED);
+							return s;
+						}
+					};
+				}
+				return accessibleContext;
+			}
+
 			@Override
 			public Dimension getMaximumSize() {
 				Dimension p = getPreferredSize();
@@ -108,6 +127,9 @@ public class Disclosure extends JPanel {
 		if (this.expanded == expanded) return;
 		this.expanded = expanded;
 		apply();
+		header.getAccessibleContext().firePropertyChange(AccessibleContext.ACCESSIBLE_STATE_PROPERTY,
+			expanded ? AccessibleState.COLLAPSED : AccessibleState.EXPANDED,
+			expanded ? AccessibleState.EXPANDED : AccessibleState.COLLAPSED);
 		if (onToggle != null) onToggle.run();
 	}
 
