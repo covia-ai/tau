@@ -28,12 +28,14 @@ public final class PeerDirectory {
 	private static final AString NAME = Strings.create("name");
 	private static final AString HIDDEN = Strings.create("hidden");
 
+	private final AForkableCursor<AHashMap<AString, ACell>> cursor;
 	private final MapComponent<AString, ACell> records;
 	private final String self;
 	private final Runnable flush;
 
 	public PeerDirectory(AForkableCursor<AHashMap<AString, ACell>> cursor, String self, Runnable flush) {
 		this.self = self;
+		this.cursor = cursor;
 		records = new MapComponent<>(cursor);
 		this.flush = flush;
 	}
@@ -91,7 +93,7 @@ public final class PeerDirectory {
 	}
 
 	public void restoreAll() {
-		records.cursor().updateAndGet(all -> {
+		cursor.updateAndGet(all -> {
 			if (all == null) return null;
 			var result = all;
 			for (var item : all.entrySet()) {
@@ -106,7 +108,7 @@ public final class PeerDirectory {
 	private void edit(String did, UnaryOperator<AHashMap<AString, ACell>> change) {
 		if (!validKey(did)) throw new IllegalArgumentException("Use the full node ID starting with did:key:z.");
 		AString key = Strings.create(did);
-		records.cursor().updateAndGet(all -> {
+		cursor.updateAndGet(all -> {
 			if (all == null) all = Maps.empty();
 			return replace(all, key, change.apply(recordMap(all.get(key))));
 		});
