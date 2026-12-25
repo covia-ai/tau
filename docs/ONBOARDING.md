@@ -41,7 +41,8 @@ brought over goes to unlock, not to this wizard.
    (*Your recovery phrase*, with *Copy* and *I've saved it*), then *Confirm
    your phrase* asks for two of its words by number; *Import an existing
    recovery phrase* takes a BIP39 phrase of twelve to twenty-four words, from
-   Tau or a Convex wallet.
+   Tau or a Convex wallet. If Tau's data is already here, the phrase must open
+   it before anything is saved.
 4. **Name** (*What should I call you?*): what the assistant calls the owner.
    *Finish* starts the venue.
 5. **Model:** once the venue is up, the chat opens with *Settings → Models* in

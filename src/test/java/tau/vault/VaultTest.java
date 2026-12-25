@@ -122,9 +122,9 @@ class VaultTest {
 		// Recovery validates the candidate seed against the authenticated store
 		// header before replacing identity.enc or deleting provider credentials.
 		Vault recovery = Vault.open(home, "new-passphrase".toCharArray());
-		recovery.verifyStoreAccess(base, seed);
+		Vault.verifyStoreAccess(base, seed);
 		String otherSeed = Mnemonic.toSeedHex(Mnemonic.generate(12));
-		assertThrows(Vault.WrongPhrase.class, () -> recovery.verifyStoreAccess(base, otherSeed));
+		assertThrows(Vault.WrongPhrase.class, () -> Vault.verifyStoreAccess(base, otherSeed));
 
 		// The same seed reopens the store and reads the marker — the store key comes
 		// from the seed alone, never the passphrase, so recovery (which reaches the

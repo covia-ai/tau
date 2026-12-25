@@ -841,6 +841,8 @@ public final class Tau {
 			try {
 				Path home = config.home();
 				boolean ours = setup.seedHex().equals(venueSeedHex); // finished before, and tried again
+				// Data already here must open with this phrase, before it becomes the identity.
+				if (!ours) Vault.verifyStoreAccess(config.venueConfig(), setup.seedHex());
 				Vault v = ours ? Vault.open(home, passphrase) : newVault(home, passphrase, setup.seedHex(), OlderFolder.ofThisAccount());
 				this.vault = v;
 				this.venueSeedHex = setup.seedHex();
@@ -858,6 +860,9 @@ public final class Tau {
 			} catch (OlderFolder.NotNow e) {
 				log.warn("Setup stopped before it stored an identity: {}", e.getMessage());
 				startupFailed(e.getMessage());
+			} catch (Vault.WrongPhrase e) {
+				log.warn("Setup stopped before it stored an identity: {}", e.getMessage());
+				startupFailed("There is " + APP_NAME + " data here already, and this recovery phrase doesn't open it.");
 			} catch (Exception e) {
 				log.error("Onboarding failed", e);
 				startupFailed(e);
@@ -1008,7 +1013,7 @@ public final class Tau {
 
 	/** Whether a recovery phrase is checked here: against the running venue, or the store it has to open. */
 	public boolean checksPhrase() {
-		return venueSeedHex != null || Vault.hasStore(config.venueConfig());
+		return venue != null || Vault.hasStore(config.venueConfig());
 	}
 
 	/** Opens recovery (Forgot passphrase?) over the unlock dialog: restore identity from the recovery phrase. */
@@ -1039,12 +1044,13 @@ public final class Tau {
 			try {
 				Path home = config.home();
 				Vault v = Vault.open(home, passphrase); // new passphrase, existing salt
-				String runningSeed = venueSeedHex;
+				// The seed of a launch that failed proves nothing: only a running venue's does.
+				String runningSeed = (venue != null) ? venueSeedHex : null;
 				if (runningSeed != null && !runningSeed.equals(seedHex)) {
 					throw new Vault.WrongPhrase("That recovery phrase does not match the running venue", null);
 				}
 				if (runningSeed == null) {
-					v.verifyStoreAccess(config.venueConfig(), seedHex);
+					Vault.verifyStoreAccess(config.venueConfig(), seedHex);
 				}
 				// A keys.enc left by an earlier build was encrypted under the forgotten
 				// passphrase and can't be read now; drop it. Provider keys live in the

@@ -149,7 +149,7 @@ public final class OnboardingWizard extends JPanel {
 
 		back.addActionListener(e -> goBack());
 		next.addActionListener(e -> goNext());
-		// Enter presses the primary button from anywhere in the wizard; the phrase box keeps Enter for itself.
+		// Enter presses the primary button from anywhere in the wizard.
 		javax.swing.Action primary = new javax.swing.AbstractAction() {
 			@Override
 			public void actionPerformed(java.awt.event.ActionEvent e) {

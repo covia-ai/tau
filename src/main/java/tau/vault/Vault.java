@@ -251,7 +251,7 @@ public final class Vault {
 	 *
 	 * @throws WrongPhrase if the store belongs to another phrase
 	 */
-	public void verifyStoreAccess(AMap<AString, ACell> venueConfig, String seedHex) throws IOException {
+	public static void verifyStoreAccess(AMap<AString, ACell> venueConfig, String seedHex) throws IOException {
 		Config secured = new Config(secure(venueConfig, seedHex));
 		if (!hasStore(venueConfig)) return;
 		Path storeFile = Path.of(secured.getStore());
