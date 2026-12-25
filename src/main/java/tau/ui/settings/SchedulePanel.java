@@ -76,6 +76,15 @@ public final class SchedulePanel extends SettingsPage {
 		/** Read this principal's schedule, returning the events or a failure. */
 		void refresh(BiConsumer<List<Schedule.Event>, String> done);
 
+		/**
+		 * A value that differs whenever the schedule, or how a run of it went, may have: the page reads
+		 * again when it changes. Null for nothing to follow. Asked for on the watcher's thread, so it must
+		 * only read.
+		 */
+		default convex.core.data.ACell changes() {
+			return null;
+		}
+
 		/** Fire the event now; {@code done} gets a note and whether it is an error. */
 		void runNow(Schedule.Event event, Result done);
 
@@ -156,6 +165,7 @@ public final class SchedulePanel extends SettingsPage {
 	 */
 	private void show(List<Schedule.Event> events, String error) {
 		refreshPending = false;
+		failed = error != null;
 		refreshButton.setEnabled(true);
 		this.events = (events == null) ? List.of() : List.copyOf(events);
 		rows.clear();
@@ -169,7 +179,7 @@ public final class SchedulePanel extends SettingsPage {
 			list.add(new EmptyState("calendar-clock", Tone.ACCENT, "Nothing is scheduled",
 				"Ask your assistant to remind you of something or to check in regularly, or schedule an "
 					+ "operation yourself with New."));
-			clearNote();
+			if (!following) clearNote();
 		} else {
 			long now = System.currentTimeMillis();
 			buildSummary(now);
@@ -180,7 +190,7 @@ public final class SchedulePanel extends SettingsPage {
 				list.add(row.card);
 			}
 			tick(now);
-			clearNote();
+			if (!following) clearNote();
 		}
 		count.setText(this.events.isEmpty() || error != null ? " "
 			: this.events.size() == 1 ? "1 scheduled" : this.events.size() + " scheduled");
@@ -192,6 +202,14 @@ public final class SchedulePanel extends SettingsPage {
 
 	/** Drops what was shown when the user logs out or switches. */
 	public void clear() {
+		// Nothing is followed once its reader has gone: the next bind starts again.
+		if (watch != null) watch.close();
+		watch = null;
+		aloud = false;
+		again = false;
+		afresh = false;
+		failed = false;
+		acting = 0;
 		generation++;
 		refreshPending = false;
 		refreshButton.setEnabled(true);
@@ -208,15 +226,133 @@ public final class SchedulePanel extends SettingsPage {
 		repaint();
 	}
 
+	/** The watch that reads the schedule again when it, or the outcome of a run, may have changed. */
+	private tau.ui.binding.Watcher.Watch<?> watch;
+	/**
+	 * Whether the read in flight was asked for aloud; whether a change asked for another while it ran; and
+	 * whether a refresh did, whose reading must be a fresh one.
+	 */
+	private boolean aloud, again, afresh;
+	/** Whether the reading being shown came of following: it leaves the note on the page alone. */
+	private boolean following;
+	/** Whether the page shows that the schedule could not be read. */
+	private boolean failed;
+	/** How many of the page's own actions are in flight: their rows are not replaced under them. */
+	private int acting;
+
+	/**
+	 * Reads the schedule and follows it while the page shows: an event an
+	 * agent queued or cancelled, and how each run went, appear without the
+	 * refresh button. The events are still read through the host, as the
+	 * acting principal may see them.
+	 */
+	public void bind() {
+		if (watch != null) watch.close();
+		watch = tau.ui.binding.Watcher.watch(list, host::changes, value -> follow());
+		refresh();
+	}
+
+	/** Reads the schedule again, saying so: on the way in, on the refresh button and after an action. */
 	public void refresh() {
-		if (refreshPending) return;
-		long binding = generation;
-		refreshPending = true;
 		refreshButton.setEnabled(false);
 		setNote("Reading the schedule…", false);
-		host.refresh((events, error) -> {
-			if (binding == generation) show(events, error);
+		if (refreshPending) {
+			// The read in flight may have begun before what this one is for: it is dropped and read afresh.
+			aloud = true;
+			afresh = true;
+			return;
+		}
+		read(true);
+	}
+
+	/**
+	 * Reads again in silence, because something the page follows changed. Only
+	 * a reading that differs changes the page, and then only the rows that
+	 * differ; one that fails leaves the page as it is. While an action of the
+	 * page's own is being asked about or is in flight nothing is read this
+	 * way: the action reads when it ends.
+	 */
+	void follow() {
+		if (acting > 0) return;
+		if (refreshPending) {
+			again = true;
+			return;
+		}
+		read(false);
+	}
+
+	private void read(boolean saying) {
+		long binding = generation;
+		refreshPending = true;
+		aloud = saying;
+		host.refresh((read, error) -> {
+			if (binding != generation) return;
+			boolean said = aloud, more = again, fresh = afresh;
+			aloud = false;
+			again = false;
+			afresh = false;
+			if (fresh) {
+				// A refresh was asked for while it ran: this reading may be from before what the asking was
+				// for, so the next one is the one shown, with the note of the action that asked.
+				read(true);
+				return;
+			}
+			if (said) {
+				show(read, error);
+			} else {
+				refreshPending = false;
+				quietly(read, error);
+			}
+			if (more) follow();
 		});
+	}
+
+	private void quietly(List<Schedule.Event> read, String error) {
+		if (error != null || read == null || acting > 0) return;
+		if (failed || !handles(read).equals(handles(events))) {
+			following = !failed; // the note of a reading that failed goes with it; any other stays
+			try {
+				show(read, null);
+			} finally {
+				following = false;
+			}
+			return;
+		}
+		if (read.equals(events)) return;
+		// The same events, some of them changed: only those rows are made again, where they were.
+		for (int i = 0; i < read.size(); i++) {
+			if (read.get(i).equals(events.get(i))) continue;
+			Row row = new Row(read.get(i));
+			rows.set(i, row);
+			list.remove(i);
+			list.add(row.card, i);
+		}
+		events = List.copyOf(read);
+		long now = System.currentTimeMillis();
+		summary.removeAll();
+		buildSummary(now);
+		tick(now);
+		revalidate();
+		repaint();
+	}
+
+	/** The rows' cards in order: for tests, to tell a row made again from one left alone. */
+	List<java.awt.Component> cards() {
+		return rows.stream().<java.awt.Component>map(r -> r.card).toList();
+	}
+
+	/** Whether the page says the schedule could not be read: for tests. */
+	boolean showsFailure() {
+		return failed;
+	}
+
+	/** The {@code i}th row: for tests. */
+	Row rowAt(int i) {
+		return rows.get(i);
+	}
+
+	private static List<String> handles(List<Schedule.Event> events) {
+		return events.stream().map(Schedule.Event::handle).toList();
 	}
 
 	private void tick() {
@@ -224,8 +360,8 @@ public final class SchedulePanel extends SettingsPage {
 		// Something has come due: it has fired (or is firing) and moved on.
 		for (Schedule.Event e : events) {
 			if (e.nextAt() <= now - 2 * SECOND) {
-				refresh();
-				return;
+				follow();
+				break;
 			}
 		}
 		tick(now);
@@ -403,15 +539,15 @@ public final class SchedulePanel extends SettingsPage {
 			String also = event.recurring()
 				? "It stays scheduled and runs again " + Times.relative(event.nextAt(), System.currentTimeMillis()).toLowerCase(java.util.Locale.ROOT) + "."
 				: "It runs once now and will not run again later.";
-			if (!Dialogs.confirm(SchedulePanel.this, "Run now", "Run \"" + event.title() + "\" now? " + also)) return;
+			if (!asked(() -> Dialogs.confirm(SchedulePanel.this, "Run now", "Run \"" + event.title() + "\" now? " + also))) return;
 			busy(true, "Running " + event.title() + "…");
 			host.runNow(event, this::finished);
 		}
 
 		void onCancel() {
 			String what = event.recurring() ? "It won't run again." : "It won't run.";
-			if (!Dialogs.choose(SchedulePanel.this, "Remove from schedule",
-				"Remove \"" + event.title() + "\"? " + what, "Remove", "Keep")) return;
+			if (!asked(() -> Dialogs.choose(SchedulePanel.this, "Remove from schedule",
+				"Remove \"" + event.title() + "\"? " + what, "Remove", "Keep"))) return;
 			busy(true, "Removing " + event.title() + "…");
 			host.cancel(event, this::finished);
 		}
@@ -443,7 +579,24 @@ public final class SchedulePanel extends SettingsPage {
 			return m;
 		}
 
+		/**
+		 * The owner's answer to a question about this row. While it is open the row is not made again under
+		 * it, and what changed meanwhile is read when it is turned down.
+		 */
+		private boolean asked(java.util.function.BooleanSupplier question) {
+			acting++;
+			boolean yes;
+			try {
+				yes = question.getAsBoolean();
+			} finally {
+				acting = Math.max(0, acting - 1);
+			}
+			if (!yes) follow();
+			return yes;
+		}
+
 		void busy(boolean on, String note) {
+			acting = Math.max(0, acting + (on ? 1 : -1));
 			run.setEnabled(!on);
 			cancel.setEnabled(!on);
 			run.setIcon(Lucide.icon(on ? "loader-circle" : "play", 16, Theme::muted));
@@ -541,8 +694,10 @@ public final class SchedulePanel extends SettingsPage {
 		primary.setEnabled(false);
 		setNote("Scheduling " + typed.operation() + "…", false);
 		long binding = generation;
+		acting++; // nothing is read under it: its own read follows
 		host.schedule(typed.operation(), parsed, after, every, typed.track(), (note, failed) -> {
 			if (binding != generation) return;
+			acting = Math.max(0, acting - 1);
 			primary.setEnabled(true);
 			if (failed) {
 				clearNote();
