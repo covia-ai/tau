@@ -86,12 +86,11 @@ class P2PSourceTest {
 	@Test
 	void aStartingPointIsReadAsCoviaReadsIt() {
 		String key = convex.auth.ucan.UCAN.toDIDKey(convex.core.data.AccountKey.dummy("ab")).toString();
-		var config = Maps.of("peers", Vectors.of(Maps.of("did", key, "address", "tcp://hub.example:1234/"),
-			Maps.of("did", key, "address", "next.example:1234")));
+		var config = Maps.of("peers", Vectors.of(Maps.of("did", key, "address", "tcp://hub.example:1234/")));
 		var peer = Maps.of("did", key, "transports", Vectors.of("tcp://other.example:1234"));
 		var known = P2PSource.decode(Maps.of("joined", true, "peers", Vectors.of(peer)), P2PSource.View.MINE, false, config);
-		assertEquals(new P2PSource.Address("tcp://next.example:1234", true), known.targets().get(key), "the last one listed");
-		assertTrue(known.nodes().getFirst().facts().contains(Node.Fact.of("Configured", "tcp://hub.example:1234\ntcp://next.example:1234")));
+		assertEquals(new P2PSource.Address("tcp://hub.example:1234", true), known.targets().get(key));
+		assertTrue(known.nodes().getFirst().facts().contains(Node.Fact.of("Configured", "tcp://hub.example:1234")));
 	}
 
 	@Test

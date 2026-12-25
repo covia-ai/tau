@@ -285,14 +285,14 @@ public final class P2PSource implements PeerSource {
 
 	static Snapshot decode(ACell result, View view, boolean connectionsOnly, ACell config) {
 		boolean joined = CVMBool.TRUE.equals(RT.getIn(result, "joined"));
-		var configured = new HashMap<String, List<String>>();
+		var configured = new HashMap<String, String>();
 		AVector<ACell> seeds = joined && config != null ? RT.ensureVector(RT.getIn(config, "peers")) : null;
 		if (seeds != null) for (ACell seed : seeds) {
 			AString did = RT.ensureString(RT.getIn(seed, "did"));
 			AString raw = RT.ensureString(RT.getIn(seed, "address"));
 			String address = raw == null ? null : PeerConnection.endpoint(raw.toString());
 			if (did != null && address != null && PeerDirectory.validKey(did.toString())) {
-				configured.computeIfAbsent(did.toString(), key -> new ArrayList<>()).add(address);
+				configured.put(did.toString(), address);
 			}
 		}
 		Snapshot snapshot = project(result, joined ? State.JOINED : State.OFF, view, configured);
@@ -304,7 +304,7 @@ public final class P2PSource implements PeerSource {
 		return snapshot;
 	}
 
-	private static Snapshot project(ACell result, State state, View view, Map<String, List<String>> configured) {
+	private static Snapshot project(ACell result, State state, View view, Map<String, String> configured) {
 		ACell self = result == null ? null : RT.getIn(result, "self", "did");
 		var absent = new HashMap<>(view.saved());
 		for (String key : configured.keySet()) absent.putIfAbsent(key, null);
@@ -336,9 +336,8 @@ public final class P2PSource implements PeerSource {
 			};
 			List<Node.Fact> facts = new ArrayList<>();
 			facts.add(Node.Fact.of("Route", route));
-			List<String> seeds = configured.getOrDefault(key, List.of());
-			String seed = seeds.isEmpty() ? null : seeds.getLast();
-			Address target = addresses(facts, seeds, RT.ensureVector(RT.getIn(peer, "transports")));
+			String seed = configured.get(key);
+			Address target = addresses(facts, seed, RT.ensureVector(RT.getIn(peer, "transports")));
 			if (forwarding) facts.add(Node.Fact.of("Forwarding", "Offered"));
 			AVector<ACell> declared = RT.ensureVector(RT.getIn(peer, "pointsOfPresence"));
 			List<String> points = new ArrayList<>();
@@ -366,12 +365,11 @@ public final class P2PSource implements PeerSource {
 		}
 		total += absent.size();
 		absent.forEach((key, saved) -> {
-			List<String> seeds = configured.getOrDefault(key, List.of());
-			String seed = seeds.isEmpty() ? null : seeds.getLast();
+			String seed = configured.get(key);
 			String label = Node.peerName(saved);
 			List<Node.Fact> facts = new ArrayList<>();
 			facts.add(Node.Fact.of("Route", "No verified connection"));
-			Address target = addresses(facts, seeds, null);
+			Address target = addresses(facts, seed, null);
 			facts.add(Node.Fact.of("Node ID", key));
 			Node node = new Node(key, label == null ? seed : label, Node.PEER,
 				saved == null ? Node.UNKNOWN : Node.KNOWN, Node.NOT_CONNECTED, null, facts);
@@ -400,13 +398,12 @@ public final class P2PSource implements PeerSource {
 	}
 
 	/**
-	 * Prefers the operator's address even when a peer publishes a different one,
-	 * and the last of several, all of which are listed: which Covia is dialling isn't known.
+	 * Prefers the operator's address even when a peer publishes a different one.
 	 * A peer's own claim is listed whatever it is, but offered for dialling only
 	 * if it could be a public address, never one on this computer or its network.
 	 */
-	private static Address addresses(List<Node.Fact> facts, List<String> seeds, AVector<ACell> transports) {
-		if (!seeds.isEmpty()) facts.add(Node.Fact.of("Configured", String.join("\n", seeds)));
+	private static Address addresses(List<Node.Fact> facts, String seed, AVector<ACell> transports) {
+		if (seed != null) facts.add(Node.Fact.of("Configured", seed));
 		List<String> advertised = new ArrayList<>();
 		if (transports != null) for (long i = 0; i < Math.min(8, transports.count()); i++) {
 			if (!(transports.get(i) instanceof AString url) || url.count() > 320) continue;
@@ -414,7 +411,7 @@ public final class P2PSource implements PeerSource {
 			if (address != null && !advertised.contains(address)) advertised.add(address);
 		}
 		if (!advertised.isEmpty()) facts.add(Node.Fact.of("Advertised", String.join("\n", advertised)));
-		if (!seeds.isEmpty()) return new Address(seeds.getLast(), true);
+		if (seed != null) return new Address(seed, true);
 		return advertised.stream().filter(PeerConnection::couldBePublic).findFirst()
 			.map(address -> new Address(address, false)).orElse(null);
 	}
