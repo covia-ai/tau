@@ -103,7 +103,8 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		repaint();
 	}
 
-	private void render(ACell value) {
+	/** Shows the record {@code value}. Package-visible for tests, whose views are never on screen. */
+	void render(ACell value) {
 		AMap<AString, ACell> record = RT.ensureMap(value);
 		if (record == null) return; // not a job record: keep what is shown
 		removeAll();

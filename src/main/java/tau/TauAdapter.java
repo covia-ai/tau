@@ -726,6 +726,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 		if (god == null || !op.equals(god.run())) return null;
 		try {
 			requireCaller(god, ctx, op);
+			if (literalSeed(RT.getIn(input, K_INPUT))) return PassedInput.unknown(K_INPUT); // refused, whatever the operation declares
 			AString operation = Strings.create(requiredText(input, K_OPERATION, 200));
 			return new PassedInput(K_INPUT, operation, readAs(runUser(god, input)), true);
 		} catch (CoviaException refused) {
@@ -1382,9 +1383,8 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 			ACell operationInput = RT.getIn(input, K_INPUT);
 			if (operationInput == null) operationInput = Maps.empty();
 			// A god signs by reference only: a literal seed would sit in its
-			// conversation, and in the record of any operation that doesn't declare it secret.
-			AString seed = RT.ensureString(RT.getIn(operationInput, K_SEED));
-			if (seed != null && !covia.venue.Engine.isSecretRef(seed.toString())) {
+			// conversation.
+			if (literalSeed(operationInput)) {
 				throw new InvalidInputException("A seed goes by secret reference (s/NAME), never as a literal");
 			}
 			AString user = runUser(god, input);
@@ -1400,6 +1400,12 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 		} catch (Exception e) {
 			return CompletableFuture.failedFuture(e);
 		}
+	}
+
+	/** Whether {@code input} gives a seed itself rather than a reference to a stored one. */
+	private static boolean literalSeed(ACell input) {
+		ACell seed = RT.getIn(input, K_SEED);
+		return seed != null && !(seed instanceof AString s && covia.venue.Engine.isSecretRef(s.toString()));
 	}
 
 	/** The user a run bridge's {@code input} names, or null for the venue: a god names the user it keeps by its slug. */
@@ -1653,7 +1659,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 		String where = (user != null) ? " in the namespace of " + user
 			: god.grantedOperations().contains(policyOperation(operation)) ? " as itself, under a grant for that call alone"
 			: " as the venue";
-		OutputRules rules = rulesOf(operation, operationInput, readAs(user));
+		OutputRules rules = rulesOf(operation, operationInput, user);
 		ACell shownInput = (rules == null) ? Fields.HIDDEN : rules.redactInput(operationInput);
 		ACell shownOutcome = (outcome == null) ? null : (rules == null) ? Fields.HIDDEN : rules.redactOutput(outcome);
 		AMap<AString, ACell> ask = Maps.of(
@@ -1679,8 +1685,9 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	}
 
 	/** What the job record of {@code operation} hides, given {@code input}; null when the operation can't be found. */
-	private OutputRules rulesOf(String operation, ACell input, RequestContext as) {
+	private OutputRules rulesOf(String operation, ACell input, AString user) {
 		try {
+			RequestContext as = readAs(user);
 			covia.grid.Asset asset = engine.resolveLocalAsset(Strings.create(operation), as);
 			return (asset == null) ? null : OutputRules.of(engine, asset.meta(), input, as);
 		} catch (RuntimeException e) {

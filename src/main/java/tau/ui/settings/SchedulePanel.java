@@ -698,6 +698,10 @@ public final class SchedulePanel extends SettingsPage {
 			newEvent(typed, x.getMessage(), Fault.INPUT);
 			return;
 		}
+		if (Schedule.hides(parsed)) {
+			newEvent(typed, RETYPE, Fault.INPUT);
+			return;
+		}
 		long after = typed.firstAmount() * typed.firstUnit().millis;
 		long every = typed.repeat() ? typed.everyAmount() * typed.everyUnit().millis : 0;
 		primary.setEnabled(false);

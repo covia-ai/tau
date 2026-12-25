@@ -171,6 +171,15 @@ class PassedInputTest {
 	}
 
 	@Test
+	void aSeedGivenInsteadOfAReferenceIsRefusedAndNotKept() {
+		AMap<AString, ACell> sign = passing("v/ops/convex/sign", Maps.of("seed", SECRET, VALUE, "x"))
+			.assoc(Strings.create("user"), userDID).assoc(Strings.create("reason"), Strings.create("Testing."));
+		Job job = ended(Njord.OP_RUN, sign, as(Njord.AGENT_ID));
+		assertNotNull(job.getErrorMessage());
+		assertEquals(Fields.HIDDEN, RT.getIn(record(job, engine.getDIDString()), Fields.INPUT, Fields.INPUT));
+	}
+
+	@Test
 	void aGateCalledByHandHidesTheCallItIsToldOf() {
 		AMap<AString, ACell> told = passing(SET, secret("PASSED_FOUR")).assoc(Fields.CALLER, userDID);
 		for (String gate : new String[] { "v/ops/tau/confirm-change", "v/ops/brightside/confirm-model" }) {
@@ -184,9 +193,9 @@ class PassedInputTest {
 	void everyOperationTakingAnotherAndItsInputSaysSo() {
 		List<String> silent = new ArrayList<>();
 		int found = 0;
-		for (String root : new String[] { "tau", "brightside", "tauweb", "treasury", "moltbook", "rooms", "mcp-servers" }) {
+		for (String root : new String[] { "tau", "brightside", "treasury", "moltbook", "room", "mcp-servers" }) {
 			AMap<AString, ACell> ops = RT.ensureMap(engine.resolvePath(Strings.create("v/ops/" + root), engine.venueContext()));
-			if (ops == null) continue;
+			assertNotNull(ops, root);
 			for (var e : ops.entrySet()) {
 				AMap<AString, ACell> meta = RT.ensureMap(e.getValue());
 				AMap<AString, ACell> fields = RT.ensureMap(RT.getIn(meta, Fields.OPERATION, Fields.INPUT, Fields.PROPERTIES));
