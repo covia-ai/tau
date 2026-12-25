@@ -94,7 +94,8 @@ final class JobDetail extends JPanel implements AutoCloseable {
 				if (closed || !schedule.equals(scheduleAsked)) return;
 				scheduleAnswered = true;
 				scheduleTitle = title;
-				refresh();
+				// The record has not changed, so the watch would not draw it again.
+				if (job != null) render(job.record());
 			});
 		}
 		if (scheduleTitle != null) return tau.ui.Problems.clean(scheduleTitle);

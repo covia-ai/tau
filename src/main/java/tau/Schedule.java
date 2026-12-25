@@ -97,7 +97,7 @@ public final class Schedule {
 	/**
 	 * The title of the event in {@code events} that a job's {@code schedule}
 	 * field names, or null when none is it. That field holds the event's id,
-	 * which ends its handle after the time
+	 * and a handle is its event's eight-byte time, then its id
 	 * ({@code ../covia/venue/docs/GRID_SCHEDULER.md}).
 	 */
 	public static String titleOf(List<Event> events, String scheduleId) {
@@ -105,10 +105,13 @@ public final class Schedule {
 		if (id == null || id.isEmpty() || events == null) return null;
 		for (Event e : events) {
 			String handle = hex(e.handle());
-			if (handle != null && handle.length() > id.length() && handle.endsWith(id)) return e.title();
+			if (handle != null && handle.length() == TIME_HEX + id.length() && handle.endsWith(id)) return e.title();
 		}
 		return null;
 	}
+
+	/** The hex digits of the time that starts a handle. */
+	private static final int TIME_HEX = 16;
 
 	private static String hex(String id) {
 		if (id == null) return null;

@@ -166,7 +166,7 @@ class JobListTest {
 
 		java.util.List<Schedule.Event> pending = Schedule.list(client);
 		assertEquals(pending.get(0).title(), Schedule.titleOf(pending, run.schedule()), "the event that started it");
-		assertNull(Schedule.titleOf(pending, "0x00"), "an id that is no pending event's");
+		assertNull(Schedule.titleOf(pending, run.schedule().substring(2)), "only a whole id names an event");
 		assertNull(Schedule.titleOf(java.util.List.of(), run.schedule()), "a schedule that has gone");
 		assertTrue(Schedule.cancel(client, handle));
 	}
