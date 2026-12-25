@@ -8,7 +8,6 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import javax.swing.SwingWorker;
-import javax.swing.Timer;
 
 import tau.SessionHistory;
 import convex.core.data.ACell;
@@ -16,6 +15,8 @@ import convex.core.data.ACell;
 /**
  * Live data for one session-view binding. All methods and deliveries run on
  * the event thread; lattice reads and projections run in a single worker.
+ * It reads when it is asked to: whoever binds it says when the record may
+ * have changed, and a record equal to the last one shown delivers nothing.
  * Selection changes invalidate pending results. Closing is permanent.
  */
 public final class SessionFeed implements AutoCloseable {
@@ -27,7 +28,6 @@ public final class SessionFeed implements AutoCloseable {
 	private final Supplier<ACell> read;
 	private final BooleanSupplier visible;
 	private final Consumer<Update> changed;
-	private final Timer timer;
 	private SwingWorker<Update, Void> worker;
 	/** Completes on the event thread once no read is in flight and none is pending. */
 	private CompletableFuture<Void> idle = CompletableFuture.completedFuture(null);
@@ -41,14 +41,11 @@ public final class SessionFeed implements AutoCloseable {
 		this.read = read;
 		this.visible = visible;
 		this.changed = changed;
-		// Live events trigger immediate reads; polling covers out-of-band edits.
-		timer = new Timer(15_000, e -> refresh());
 	}
 
 	/** Shows a session; the returned future settles as {@link #refresh()} describes. */
 	public CompletableFuture<Void> select(String sessionId) {
 		if (closed) return idle;
-		timer.start();
 		selectedId = sessionId;
 		generation++;
 		lastRecord = null;
@@ -112,7 +109,6 @@ public final class SessionFeed implements AutoCloseable {
 	public void close() {
 		closed = true;
 		generation++;
-		timer.stop();
 		if (worker != null) worker.cancel(true);
 	}
 }

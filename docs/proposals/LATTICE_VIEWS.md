@@ -128,6 +128,13 @@ chat list, Secrets, Schedule, then Skills. Each is one small change of its
 own: a component in, a projection, the pushed list out. Files and Peers are
 left until last, since part of what each shows is not lattice data.
 
+The chat list, built so far: the list and the open chat were already drawn
+from the agent's record, read on the agent's own events and every fifteen
+seconds. They now follow the record itself while the chat shows, so a chat
+renamed, deleted or started from anywhere else appears within about a second,
+and the fifteen-second read is gone. The list is still handed its rows by the
+chat's views rather than reading the record itself.
+
 An agent's own page, built so far: the Agent tab was already read again on
 the agent's own events and when the list of agents changed. It now also
 follows the configuration in the agent's record while it shows, so a change
