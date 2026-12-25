@@ -26,7 +26,8 @@ class P2PSourceTest {
 		assertEquals("tcp://venue.example:18888", PeerConnection.tcp("venue.example:18888"));
 		assertEquals("tcp://[::1]:1234", PeerConnection.tcp("tcp://[::1]:1234"));
 		for (String invalid : new String[] {null, "", "tcp://", "host:0", "host:65536", "https://host:443",
-				"tcp://user@host:1", "host:2/other", "host:3?q", "host:4#other", "host:12\n", "a\u202eb:12"}) {
+				"tcp://user@host:1", "host:2/other", "host:3?q", "host:4#other", "host:12\n", "a\u202eb:12",
+				"127.1:80", "tcp://127.1:80", "tcp://127.0.1:80", "tcp://127.1.:80"}) {
 			assertNull(PeerConnection.tcp(invalid), invalid);
 		}
 		String longest = "a.".repeat(155) + "b:12";
@@ -74,6 +75,8 @@ class P2PSourceTest {
 			var both = snapshot(Maps.of("did", OTHER, "transports", Vectors.of(local, "tcp://other.example:1234")));
 			assertEquals(new P2PSource.Address("tcp://other.example:1234", false), both.targets().get(OTHER));
 		}
+		var shortened = snapshot(Maps.of("did", OTHER, "transports", Vectors.of("tcp://127.1:80", "127.1:80")));
+		assertTrue(shortened.targets().isEmpty(), "not an address Tau reads at all");
 		String key = convex.auth.ucan.UCAN.toDIDKey(convex.core.data.AccountKey.dummy("ab")).toString();
 		var config = Maps.of("peers", Vectors.of(Maps.of("did", key, "address", "192.168.1.1:80")));
 		var own = P2PSource.decode(Maps.of("joined", true, "peers", Vectors.empty()), P2PSource.View.MINE, false, config);
