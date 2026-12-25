@@ -147,7 +147,7 @@ public final class AgentInspector {
 			new tau.ui.components.StatTile("check", Tone.MUTED, "May do outright", wide ? "Everything" : count(outright),
 				"without asking you"),
 			new tau.ui.components.StatTile("hourglass", Tone.MUTED, "Asks you first", count(asks),
-				a.always().isEmpty() ? "it waits in your Inbox" : a.always().size() + " always allowed"));
+				(asks == 0) ? "it never waits for you" : "it waits in your Inbox"));
 	}
 
 	private static String count(int n) {
@@ -273,18 +273,20 @@ public final class AgentInspector {
 				.tip("Made from the private template: it stays on this computer while its permissions are the template's "
 					+ "(or fewer) and its model is an Ollama model here.");
 		}
+		// What it does outright first, then what waits for the owner under a heading of its own.
+		List<tau.model.AgentPermissions.Grant> asking = new java.util.ArrayList<>();
 		if (a.permissions() != null) {
-			// What it does outright first, then what waits for the owner under a heading of its own.
-			List<tau.model.AgentPermissions.Grant> asking = new java.util.ArrayList<>();
 			for (tau.model.AgentPermissions.Grant p : a.permissions()) {
 				if (tau.model.AgentPermissions.UNRESTRICTED_WORDS.equals(p.words())) d.pair("Permissions", p.words(), Styles.WARNING);
 				else if (p.asksFirst() != null) asking.add(p);
 				else permission(d, p);
 			}
-			if (!asking.isEmpty()) {
-				d.section("Asks you first").tip("What it does only once you have said yes in the Inbox.");
-				for (tau.model.AgentPermissions.Grant p : asking) permission(d, p);
-			}
+		}
+		// The choice between the sets belongs with what it may do, so it comes before the next heading.
+		permissionChoice(d, a, choice);
+		if (!asking.isEmpty()) {
+			d.section("Asks you first").tip("What it does only once you have said yes in the Inbox.");
+			for (tau.model.AgentPermissions.Grant p : asking) permission(d, p);
 		}
 		if (!a.always().isEmpty()) {
 			d.section("Always allowed").tip("Where you answered Always allow, so it doesn't wait for you there.");
@@ -294,7 +296,6 @@ public final class AgentInspector {
 				if (askAgain != null) d.link(ASK_AGAIN, () -> askAgain.accept(allowed));
 			}
 		}
-		permissionChoice(d, a, choice);
 		if (!a.unavailable().isEmpty()) {
 			// Something is wrong, so it stays in view rather than under Details.
 			d.section("Unavailable", Styles.ERROR).tip("Configured entries that did not resolve.");

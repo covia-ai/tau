@@ -137,6 +137,15 @@ class AgentInspectorLabelsTest {
 		List<String> figures = new java.util.ArrayList<>();
 		collect(AgentInspector.summary(a), figures);
 		assertTrue(figures.containsAll(List.of("Scoped", "2", "1")), figures.toString());
+
+		// Too narrow to read three side by side, the tiles stand one above another.
+		javax.swing.JComponent row = AgentInspector.summary(a);
+		row.setSize(900, 80);
+		for (var l : row.getComponentListeners()) l.componentResized(null);
+		assertEquals(3, ((java.awt.GridLayout) row.getLayout()).getColumns());
+		row.setSize(372, 80);
+		for (var l : row.getComponentListeners()) l.componentResized(null);
+		assertEquals(1, ((java.awt.GridLayout) row.getLayout()).getColumns());
 	}
 
 	private static void collect(java.awt.Container in, List<String> out) {
