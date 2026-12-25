@@ -6,11 +6,14 @@ import java.awt.Dimension;
 
 import javax.swing.BorderFactory;
 import javax.swing.JScrollPane;
+import javax.swing.event.DocumentListener;
+import javax.swing.text.Document;
 import javax.swing.text.JTextComponent;
 
 import covia.gui.components.TextComponents;
 import covia.gui.markdown.MarkdownPane;
 import tau.ui.components.Card;
+import tau.ui.components.Documents;
 import tau.ui.components.Links;
 import tau.ui.components.MarkdownStyles;
 import tau.ui.components.SelectableText;
@@ -71,6 +74,7 @@ final class Bubble extends Card {
 			markdownScroll = null;
 			add(text, BorderLayout.CENTER);
 		}
+		followText();
 	}
 
 	/** The text exactly as given: the user's own words. */
@@ -114,15 +118,49 @@ final class Bubble extends Card {
 
 	void setAvailableWidth(int viewportWidth) {
 		int w = (viewportWidth > 0) ? (int) (viewportWidth * 0.78) : 460;
-		maxWidth = Math.max(200, Math.min(660, w));
+		int most = Math.max(200, Math.min(660, w));
+		if (most == maxWidth) return;
+		maxWidth = most;
+		measured = null;
 		revalidate();
+	}
+
+	/**
+	 * The words' own width, and the size they take in {@link #maxWidth}: kept
+	 * until the words, their font or the look change. A layout asks each bubble
+	 * several times over, a long chat has hundreds, and each answer lays the
+	 * whole text out.
+	 */
+	private int naturalWidth = -1;
+	private Dimension measured;
+
+	private void forget() {
+		naturalWidth = -1;
+		measured = null;
+	}
+
+	/** Swing tells an invalid parent nothing more, so what the text is made of is followed here instead. */
+	private void followText() {
+		DocumentListener words = Documents.listener(this::forget);
+		text.getDocument().addDocumentListener(words);
+		text.addPropertyChangeListener(e -> {
+			forget();
+			if (!"document".equals(e.getPropertyName())) return;
+			if (e.getOldValue() instanceof Document old) old.removeDocumentListener(words);
+			if (e.getNewValue() instanceof Document now) now.addDocumentListener(words);
+		});
 	}
 
 	@Override
 	public Dimension getPreferredSize() {
+		if (measured == null) measured = measure();
+		return new Dimension(measured);
+	}
+
+	private Dimension measure() {
 		int maxTextWidth = Math.max(40, maxWidth - 2 * PAD_H);
 		var insets = text.getInsets();
-		int naturalWidth = TextComponents.naturalWidth(text) - insets.left - insets.right;
+		if (naturalWidth < 0) naturalWidth = TextComponents.naturalWidth(text) - insets.left - insets.right;
 		int textWidth = Math.min(naturalWidth + WRAP_SLACK, maxTextWidth);
 		// The text component's border already supplies PAD_H/PAD_V. Size it to
 		// the complete bubble width and return its complete preferred height;
