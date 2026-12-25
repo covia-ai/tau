@@ -148,6 +148,15 @@ public final class ChatPanel extends JPanel {
 			return null;
 		}
 
+		/** The newest open request in the Inbox from the agent of this chat, or null; null by default. */
+		default tau.Inbox.Request openRequest() {
+			return null;
+		}
+
+		/** Shows {@code request} in the Inbox; nothing by default. */
+		default void showRequest(tau.Inbox.Request request) {
+		}
+
 		/** Opens Agent info for the agent of this chat; nothing by default. */
 		default void openAgentInfo() {
 		}
@@ -588,6 +597,20 @@ public final class ChatPanel extends JPanel {
 		waitingOnYou = waiting;
 		if (liveTurn != null) showBeat();
 	}
+
+	/**
+	 * What waits in the Inbox changed: the bubble says so while the turn in
+	 * flight is held up by a question to the owner. A request does not name its
+	 * chat, so one this agent asked since the turn began counts as this turn's.
+	 */
+	public void showAsked() {
+		if (thinkingBubble == null || host == null) return;
+		tau.Inbox.Request asked = host.openRequest();
+		thinkingBubble.setAsked(asked == null || asked.created() < turnBegan ? null : () -> host.showRequest(asked));
+	}
+
+	/** When the turn the bubble shows began, in epoch millis. */
+	private long turnBegan;
 
 	/** Where the beat of the turn in flight goes: the window's status slot. */
 	public void onPresence(java.util.function.Consumer<tau.ui.character.Presence.Beat> listener) {
@@ -1858,6 +1881,8 @@ public final class ChatPanel extends JPanel {
 		column.revalidate();
 		scrollToBottom();
 		thinkingBubble.start(turn.begunAt());
+		turnBegan = System.currentTimeMillis() - (System.nanoTime() - turn.begunAt()) / 1_000_000;
+		showAsked();
 		showBeat();
 		// One spark in from your message; the gloves catch it.
 		if (figure != null && yours != null) {

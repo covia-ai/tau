@@ -102,6 +102,18 @@ class ThinkingBubbleLayoutTest {
 		return b;
 	}
 
+	@Test
+	void aTurnHeldUpByAQuestionLeadsToIt() {
+		ThinkingBubble b = bubble(0, false);
+		int[] opened = { 0 };
+		b.setAsked(() -> opened[0]++);
+		assertTrue(b.askedRow.isVisible());
+		for (Component c : b.askedRow.getComponents()) if (c instanceof javax.swing.AbstractButton button) button.doClick(0);
+		assertTrue(opened[0] == 1, "its button opens the question");
+		b.setAsked(null);
+		assertTrue(!b.askedRow.isVisible(), "answered: the row goes");
+	}
+
 	private static void laidOut(JComponent c, int width) {
 		for (int pass = 0; pass < 3; pass++) {
 			c.setSize(width, c.getPreferredSize().height);
