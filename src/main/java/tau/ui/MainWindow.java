@@ -249,6 +249,7 @@ public final class MainWindow extends JFrame {
 		});
 
 		// Replies are read aloud only when the owner has chosen it (Settings → General).
+		chatPanel.holdSendingWhile(app::switchingChat);
 		chatPanel.readRepliesAloudWhen(app::readRepliesAloud);
 		chatPanel.sendAfterPause(app::sendAfterPauseSeconds);
 
@@ -390,7 +391,7 @@ public final class MainWindow extends JFrame {
 		agentList = new tau.ui.chat.AgentList(new tau.ui.chat.AgentList.Listener() {
 			@Override
 			public void onSelectAgent(String agentId) {
-				if (agentId.equals(currentAgentId)) chatPanel.focusInput();
+				if (isOpen(agentId)) chatPanel.focusInput();
 				else app.switchAgent(agentId); // which puts the cursor there once it is ready
 			}
 
@@ -1290,7 +1291,7 @@ public final class MainWindow extends JFrame {
 
 				@Override
 				public void chat(boolean operator, String agentId) {
-					boolean open = operator == app.actingAsOperator() && (agentId == null || agentId.equals(currentAgentId));
+					boolean open = operator == app.actingAsOperator() && (agentId == null || isOpen(agentId));
 					app.chatWith(operator, agentId);
 					if (open) goHome();
 					else go(Destination.HOME);
@@ -2392,6 +2393,19 @@ public final class MainWindow extends JFrame {
 	}
 
 	/**
+	 * Whether {@code agentId}'s chat is the one on screen, to stay. Choosing it
+	 * while another is on its way turns back to it.
+	 */
+	private boolean isOpen(String agentId) {
+		return agentId.equals(currentAgentId) && !app.switchingChat();
+	}
+
+	/** Another chat is on its way to the screen, or isn't coming after all: Send follows. */
+	public void syncSending() {
+		chatPanel.syncSending();
+	}
+
+	/**
 	 * Goes Home at the owner's word, to the message box, so what they type next
 	 * is the message. Where another agent is on its way, use {@link #go}: the
 	 * box speaks to the last agent until {@link ChatPanel#setSession} binds the
@@ -2771,7 +2785,7 @@ public final class MainWindow extends JFrame {
 		@Override
 		public void open(tau.ui.agents.AgentsScreen.Row agent) {
 			if (!current(agent)) return;
-			if (agent.id().equals(currentAgentId)) {
+			if (isOpen(agent.id())) {
 				goHome();
 				return;
 			}

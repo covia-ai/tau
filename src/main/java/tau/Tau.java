@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 
@@ -151,7 +150,7 @@ public final class Tau {
 			}, SwingUtilities::invokeLater);
 		}
 	};
-	private final AtomicLong chatBindings = new AtomicLong();
+	private final tau.chat.ChatBindings chatBindings = new tau.chat.ChatBindings();
 	/** The owner already agreed, at startup, to take over the instance found running. */
 	private volatile boolean takeoverApproved;
 	/** This launch took over from a running instance, which has gone: nothing else runs if it fails now. */
@@ -201,7 +200,7 @@ public final class Tau {
 
 	private ChatTarget chatTarget(EmbeddedVenue venue, Identity identity, String open) {
 		ChatSession current = chat;
-		return new ChatTarget(chatBindings.incrementAndGet(), actingDID(identity, venue),
+		return new ChatTarget(chatBindings.begin(), actingDID(identity, venue),
 			current == null ? null : current.sessionId(), actingAsOperator, open);
 	}
 
@@ -718,7 +717,7 @@ public final class Tau {
 	private void restartVenue(AppConfig fresh, String seedHex) {
 		try {
 			log.info("Restarting the venue");
-			chatBindings.incrementAndGet(); // a bind still in flight is for the old venue
+			chatBindings.begin(); // a bind still in flight is for the old venue
 			InboxBinding oldInbox = inboxBinding;
 			inboxBinding = null;
 			chat = null;
@@ -986,7 +985,7 @@ public final class Tau {
 			return;
 		}
 		locked = true;
-		chatBindings.incrementAndGet();
+		chatBindings.begin();
 		InboxBinding oldInbox = inboxBinding;
 		inboxBinding = null;
 		EmbeddedVenue running = venue;
@@ -2965,7 +2964,7 @@ public final class Tau {
 		Identity id = identity;
 		if (v == null || id == null) return;
 		if (operator == actingAsOperator) {
-			if (agentId != null && !agentId.equals(this.agentId)) switchAgent(agentId);
+			if (agentId != null && (switchingChat() || !agentId.equals(this.agentId))) switchAgent(agentId);
 			return;
 		}
 		actingAsOperator = operator;
@@ -3107,6 +3106,24 @@ public final class Tau {
 
 	private void startChat(EmbeddedVenue v, Identity id, AppConfig.Chat chatConfig, Bind bind,
 			boolean configureExisting, ChatTarget target) {
+		if (bind != Bind.FIRST) SwingUtilities.invokeLater(window::syncSending);
+		try {
+			bindChat(v, id, chatConfig, bind, configureExisting, target);
+		} catch (Throwable e) {
+			// The last chat stays on screen, so it can be sent to again.
+			chatBindings.settle(target.generation());
+			SwingUtilities.invokeLater(window::syncSending);
+			throw e;
+		}
+	}
+
+	/** Whether another agent's chat is on its way to the screen: nothing is sent until it is there. */
+	public boolean switchingChat() {
+		return chatBindings.pending();
+	}
+
+	private void bindChat(EmbeddedVenue v, Identity id, AppConfig.Chat chatConfig, Bind bind,
+			boolean configureExisting, ChatTarget target) {
 		String did = target.did();
 		covia.grid.Venue userClient = v.clientAs(did);
 		if (!target.operator()) {
@@ -3182,7 +3199,9 @@ public final class Tau {
 			id.label(), aid, turns.size(), sessionList.size());
 
 		SwingUtilities.invokeLater(() -> {
-			if (exiting.get() || chatBindings.get() != target.generation()) return;
+			if (exiting.get() || !chatBindings.current(target.generation())) return;
+			// From here to the end of this event the window turns to the new chat, so nothing can be sent in between.
+			chatBindings.settle(target.generation());
 			chat = session;
 			client = userClient;
 			agentId = aid;
@@ -3286,7 +3305,7 @@ public final class Tau {
 		String did = actingDID(id, v);
 		AgentRef there = AgentRef.named(listAgents(v, did, this.agentId), name);
 		if (there != null) {
-			if (!there.id().equals(this.agentId)) switchAgent(there.id());
+			if (switchingChat() || !there.id().equals(this.agentId)) switchAgent(there.id());
 			SwingUtilities.invokeLater(() -> {
 				window.showCurrentChat();
 				window.showSystemMessage("An agent called " + name + " already exists, so here it is.");
@@ -4820,7 +4839,7 @@ public final class Tau {
 		updates.close();
 		ToolToken.USER.clear(config.home()); // nothing left to connect to
 		ToolToken.OPERATOR.clear(config.home());
-		chatBindings.incrementAndGet();
+		chatBindings.begin();
 		log.info("Exit requested");
 		java.util.concurrent.CountDownLatch viewsClosed = new java.util.concurrent.CountDownLatch(1);
 		SwingUtilities.invokeLater(() -> {

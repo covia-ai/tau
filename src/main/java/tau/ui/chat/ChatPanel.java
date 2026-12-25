@@ -1184,7 +1184,7 @@ public final class ChatPanel extends JPanel {
 	private void setInputEnabled(boolean on) {
 		input.setEnabled(on);
 		emptyState.setChoosable(on);
-		send.setEnabled(on);
+		syncSending();
 		more.setEnabled(on);
 		voice.setEnabled(on);
 	}
@@ -1261,7 +1261,7 @@ public final class ChatPanel extends JPanel {
 			+ "summary, which keeps it quick and focused. Every message is kept: open\n"
 			+ "the summary here to read the earlier conversation again.",
 			"Compact", "Cancel");
-		if (go && session == s && !busy) deliver(COMPACT_REQUEST);
+		if (go && session == s && !busy && !switching.getAsBoolean()) deliver(COMPACT_REQUEST);
 	}
 
 	// ------------------------------------------------------------------
@@ -1269,6 +1269,36 @@ public final class ChatPanel extends JPanel {
 	// ------------------------------------------------------------------
 
 	/** Sends the composer's draft, as Enter and Send do; while dictating, once the words are in. */
+	/** Whether a message has gone out whose reply is still awaited. */
+	boolean waitingForReply() {
+		return busy;
+	}
+
+	/** Whether another agent's chat is on its way to replace this one ({@link #holdSendingWhile}). */
+	private java.util.function.BooleanSupplier switching = () -> false;
+	/** Whether the owner has been told that this switch holds their message. */
+	private boolean toldHeld;
+
+	/** Sends nothing while {@code switching}: the owner has chosen another agent, and this chat is still the last one's. */
+	public void holdSendingWhile(java.util.function.BooleanSupplier switching) {
+		this.switching = switching;
+	}
+
+	/** Send can be pressed while there is a chat to send to and none is on its way to replace it. */
+	public void syncSending() {
+		boolean hold = switching.getAsBoolean();
+		if (!hold) toldHeld = false;
+		send.setEnabled(input.isEnabled() && !hold);
+	}
+
+	/** Whether sending waits for the next agent's chat. The message stays in the box, and the owner is told so once. */
+	private boolean held() {
+		if (!switching.getAsBoolean()) return false;
+		if (!toldHeld) appendSystem("Another chat is opening. Your message is still in the box: send it once that chat is here.");
+		toldHeld = true;
+		return true;
+	}
+
 	private void send() {
 		if (voice.busy()) {
 			voice.sendWhenDone();
@@ -1284,8 +1314,11 @@ public final class ChatPanel extends JPanel {
 	 */
 	private void sendDraft(boolean reviewed, Voice.Sent sent) {
 		String text = input.getText().trim();
-		if (text.isEmpty() || !keyStore.isDone()) return;
+		if (text.isEmpty() || !keyStore.isDone() || held()) return;
+		ChatSession s = session;
 		if (!keyChecked(text)) return;
+		// Asking can take a while: the chat must still be the one the owner sent it to.
+		if (session != s || held()) return;
 		ACell message = voice.message(text, reviewed, sent);
 		input.setText("");
 		deliver(text, message);
@@ -1524,6 +1557,11 @@ public final class ChatPanel extends JPanel {
 	 */
 	public void sendAsOwner(String text) {
 		if (text == null || text.isBlank() || session == null) return;
+		if (switching.getAsBoolean()) {
+			if (input.getText().isBlank()) input.setText(text); // theirs to send again, not lost
+			held();
+			return;
+		}
 		deliver(text);
 	}
 
