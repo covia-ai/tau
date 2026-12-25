@@ -196,6 +196,8 @@ public final class AgentsScreen extends JPanel {
 	private final JPanel tableArea = new JPanel(new BorderLayout());
 	private final JScrollPane scroll;
 	private List<Row> all = List.of();
+	/** The two halves of {@link #all}: the principal's own agents, then the connected tools. */
+	private List<Row> agents = List.of(), tools = List.of();
 	private String defaultId;
 	private Filter filter = Filter.ALL;
 	/** The orbit map: beside the table in a wide window, else a band above it. */
@@ -456,8 +458,20 @@ public final class AgentsScreen extends JPanel {
 	 * say, else its run state.
 	 */
 	static String stateWords(Row row, Activity a) {
-		boolean waiting = row.kind() != Kind.OUTSIDE_MCP && agentState(row.id(), a) == tau.ui.orbit.OrbitPainter.State.WAITING;
-		return waiting ? WAITING_ON_YOU : row.state();
+		if (row.kind() == Kind.OUTSIDE_MCP) return row.state();
+		if (agentState(row.id(), a) == tau.ui.orbit.OrbitPainter.State.WAITING) return WAITING_ON_YOU;
+		String status = status(row, a);
+		return (status == null) ? row.state() : tau.AgentInfo.state(status);
+	}
+
+	/**
+	 * An agent's run state as the venue names it now: what the activity being
+	 * followed says, so the column keeps up while the screen is open, else what
+	 * the row said when it was read. Null when neither names one.
+	 */
+	static String status(Row row, Activity a) {
+		String live = a.runs().get(row.id());
+		return (live != null) ? live : row.status();
 	}
 
 	/**
@@ -485,8 +499,9 @@ public final class AgentsScreen extends JPanel {
 
 	/** A row's mark in the State column, by the rule of {@link #stateWords}: waiting on you first, else its run state's. */
 	static StateMark stateMark(Row row, Activity a) {
-		boolean waiting = row.kind() != Kind.OUTSIDE_MCP && agentState(row.id(), a) == tau.ui.orbit.OrbitPainter.State.WAITING;
-		return waiting ? StateMark.WAITING : StateMark.of(row.status());
+		if (row.kind() == Kind.OUTSIDE_MCP) return null;
+		boolean waiting = agentState(row.id(), a) == tau.ui.orbit.OrbitPainter.State.WAITING;
+		return waiting ? StateMark.WAITING : StateMark.of(status(row, a));
 	}
 
 	/**
@@ -697,11 +712,61 @@ public final class AgentsScreen extends JPanel {
 
 	/** Replace the rows; {@code defaultId} is the standard agent, which can't be deleted. */
 	public void setRows(List<Row> rows, String defaultId) {
-		this.all = List.copyOf(rows);
+		List<Row> agents = new ArrayList<>(), tools = new ArrayList<>();
+		for (Row r : rows) (r.kind() == Kind.OUTSIDE_MCP ? tools : agents).add(r);
+		this.tools = List.copyOf(tools);
+		this.agents = List.copyOf(agents);
 		this.defaultId = defaultId;
+		showRows();
+	}
+
+	/**
+	 * Replace the principal's own agents' rows, as {@link AgentRoster#agents}
+	 * works them out from the lattice; the connected tools' rows stay.
+	 * {@code defaultId} is the standard agent, which can't be deleted.
+	 */
+	public void setAgentRows(List<Row> agents, String defaultId) {
+		// An agent's record changes with every step it takes; most changes leave its row as it was.
+		if (agents.equals(this.agents) && java.util.Objects.equals(defaultId, this.defaultId)) return;
+		this.agents = List.copyOf(agents);
+		this.defaultId = defaultId;
+		showRows();
+	}
+
+	/** Replace the connected tools' rows ({@link AgentRoster#tools}); the agents' rows stay. */
+	public void setToolRows(List<Row> tools) {
+		if (tools.equals(this.tools)) return;
+		this.tools = List.copyOf(tools);
+		showRows();
+	}
+
+	private void showRows() {
+		List<Row> rows = new ArrayList<>(agents);
+		rows.addAll(tools);
+		this.all = List.copyOf(rows);
+		// The selection is of an agent or a tool, not of a place in the table: it follows its row.
+		Row was = selected();
 		updateRing();
 		refilter();
 		fitRing();
+		if (was != null) select(was.kind(), was.id());
+	}
+
+	private void select(Kind kind, String id) {
+		for (int i = 0; i < model.rows.size(); i++) {
+			Row r = model.rows.get(i);
+			if (r.id().equals(id) && r.kind() == kind) {
+				int at = table.convertRowIndexToView(i);
+				table.getSelectionModel().setSelectionInterval(at, at);
+				return;
+			}
+		}
+	}
+
+	/** Select the {@code r}th row on view: for tests. */
+	void selectAt(int r) {
+		int at = table.convertRowIndexToView(r);
+		table.getSelectionModel().setSelectionInterval(at, at);
 	}
 
 	/** The rows on view, for tests. */

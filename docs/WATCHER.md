@@ -16,8 +16,9 @@ tells whoever asked when a value changes. It lives in `ui/binding/Watcher`.
   stretches the cycle instead of piling up.
 - **Hidden views pause; observers continue.** View watches follow Swing's
   showing state and pause while minimised. Explicit observers do not.
-- **Absence is currently silent.** Missing values and failed reads leave the
-  previous view visible. This is a limitation, not a freshness guarantee.
+- **A view can ask to be told its value has gone.** One that does not keeps
+  what it last showed. A failed read always leaves the previous view visible,
+  which is a limitation, not a freshness guarantee.
 
 ## Watching a component
 
@@ -58,12 +59,17 @@ Observers remain active until explicitly closed.
 ## Absent values and failures
 
 A component bound to a place with nothing in it, such as a job whose record
-has been deleted, has no value. The watcher calls nothing then, so the view
-keeps what it last showed, and calls again if a value returns. A read that
-fails keeps the last value, logs once until a read succeeds, and tells the view
-nothing; there is no on-screen failure state. A deleted job can therefore
-remain visible as if it still existed. An explicit absent/error result is a
-design question for the watcher and its consumers, not just a wording fix.
+has been deleted, has no value. A view of one record passes the watcher a
+second callback, `gone`, and is told once when the value it showed goes away,
+or when there is none the first time it comes on screen; the job detail then says the job
+was not found. A value that returns is delivered again, even the same one. A
+view that passes no `gone` is told nothing and keeps what it last showed,
+which suits a list whose index is always there.
+
+A read that fails keeps the last value, logs once until a read succeeds, and
+tells the view nothing; there is no on-screen failure state. An explicit
+error result is a design question for the watcher and its consumers, not just
+a wording fix.
 
 ## Testing
 

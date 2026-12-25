@@ -3007,7 +3007,8 @@ public final class Tau {
 	}
 
 	/** The standard agent for the acting principal: Odin for the operator, the configured chat agent otherwise. */
-	private String defaultAgentId() {
+	/** The acting principal's standard agent: Odin for the operator, otherwise the owner's assistant. */
+	public String defaultAgentId() {
 		return actingAsOperator ? Odin.AGENT_ID : config.chat().agentId();
 	}
 
@@ -3898,7 +3899,7 @@ public final class Tau {
 	}
 
 	/** The owner's standard assistant, shown by the app's name until it is given one; null while acting as the operator. */
-	private String standardAssistantId() {
+	public String standardAssistantId() {
 		return actingAsOperator ? null : config.chat().agentId();
 	}
 
