@@ -1,16 +1,20 @@
 package tau;
 
 import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,7 +31,11 @@ public final class Backups {
 
 	private static final Logger log = LoggerFactory.getLogger(Backups.class);
 
-	/** How many snapshots are kept; older ones go when a new one is made. */
+	/**
+	 * How many snapshots are kept; older ones go when a new one is made. The
+	 * latest from before the stored format changed is kept beside them, however
+	 * many builds come after it: it is the only way back to an older build.
+	 */
 	public static final int KEEP = 5;
 
 	/** What a snapshot copies from the data folder, besides the store, when present. */
@@ -38,8 +46,22 @@ public final class Backups {
 	public static final Set<String> NEVER = Set.of("unlock.passphrase", "tool-token.json", "operator-token.json",
 		"keys.enc");
 
-	/** The file naming the build that last opened the store. */
+	/**
+	 * The file naming the build that last opened the store; on its second line
+	 * the format it left; and on a third, while an upgrade has yet to succeed,
+	 * the snapshot made for it.
+	 */
 	static final String LAST_BUILD = "last-build";
+
+	/** In a snapshot, says that the build it was made for changed the stored format. */
+	static final String FORMAT_CHANGE = "before-format-change";
+
+	/**
+	 * Starts the third line of {@link #LAST_BUILD} once the owner has gone on
+	 * without a backup: a launch may have changed the store since, so a copy
+	 * made after that is no way back.
+	 */
+	private static final String WENT_ON = "?";
 
 	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 
@@ -56,23 +78,76 @@ public final class Backups {
 	 * new folder named for now and {@code reason}, then keeps the last
 	 * {@value #KEEP}. A store open meanwhile should be flushed first; one
 	 * restored from a running copy is repaired at the next start, as after an
-	 * unclean close.
+	 * unclean close. One that can't be finished is removed, and none is pruned
+	 * for it.
 	 *
 	 * @return the snapshot's folder
 	 */
 	public static Path snapshot(Path home, Path store, String reason) throws IOException {
+		Path made = copyAll(home, store, reason);
+		prune(home);
+		return made;
+	}
+
+	/**
+	 * The snapshot before a new build opens the store.
+	 * One is made for the whole upgrade: a launch that fails may already have
+	 * changed the store, so the next try keeps the first copy and makes no other.
+	 * None is pruned until the build has {@link #opened opened} the store.
+	 *
+	 * @return the snapshot made now, or null when an earlier try made it
+	 */
+	static Path snapshotForUpgrade(Path home, Path store, String reason) throws IOException {
+		String line = lastBuild(home, 2);
+		String wentOn = line.startsWith(WENT_ON) ? WENT_ON : "";
+		String earlier = line.substring(wentOn.length());
+		if (!earlier.isEmpty() && Files.isDirectory(dir(home).resolve(earlier))) return null;
+		Path made = copyAll(home, store, reason);
+		try {
+			record(home, lastBuild(home, 0), lastBuild(home, 1), wentOn + made.getFileName());
+		} catch (IOException e) {
+			remove(made); // the next try would take it for one of an unchanged store
+			throw e;
+		}
+		return made;
+	}
+
+	/** Removes the snapshot {@code made} for an upgrade that is none: the store was from a newer build, and refused unchanged. */
+	static void notAnUpgrade(Path home, Path made) {
+		remove(made);
+		try {
+			record(home, lastBuild(home, 0), lastBuild(home, 1), lastBuild(home, 2).startsWith(WENT_ON) ? WENT_ON : "");
+		} catch (IOException e) {
+			log.warn("Could not record that the store was refused: {}", e.toString());
+		}
+	}
+
+	/** Records that the owner chose an upgrade with no backup. */
+	static void wentOnWithout(Path home) {
+		try {
+			record(home, lastBuild(home, 0), lastBuild(home, 1), WENT_ON);
+		} catch (IOException e) {
+			log.warn("Could not record the upgrade without a backup: {}", e.toString());
+		}
+	}
+
+	private static Path copyAll(Path home, Path store, String reason) throws IOException {
 		String name = LocalDateTime.now().format(STAMP) + "-" + reason.replaceAll("[^A-Za-z0-9.-]+", "-");
 		Path to = dir(home).resolve(name);
 		for (int i = 2; Files.exists(to); i++) to = dir(home).resolve(name + "-" + i);
-		Files.createDirectories(to);
-		ownerOnly(dir(home), "rwx------");
-		ownerOnly(to, "rwx------");
-		if (store != null && Files.isRegularFile(store)) copy(store, to.resolve(store.getFileName()));
-		for (String f : FILES) {
-			Path from = home.resolve(f);
-			if (Files.isRegularFile(from)) copy(from, to.resolve(f));
+		try {
+			Files.createDirectories(to);
+			ownerOnly(dir(home), "rwx------");
+			ownerOnly(to, "rwx------");
+			if (store != null && Files.isRegularFile(store)) copy(store, to.resolve(store.getFileName()));
+			for (String f : FILES) {
+				Path from = home.resolve(f);
+				if (Files.isRegularFile(from)) copy(from, to.resolve(f));
+			}
+		} catch (IOException | RuntimeException e) {
+			if (Files.exists(to)) remove(to); // a part of a copy would pass for a backup
+			throw e;
 		}
-		prune(home);
 		log.info("Backed up the data store to {}", to);
 		return to;
 	}
@@ -81,6 +156,14 @@ public final class Backups {
 	private static void copy(Path from, Path to) throws IOException {
 		Files.copy(from, to, StandardCopyOption.REPLACE_EXISTING);
 		ownerOnly(to, "rw-------");
+		sync(to);
+	}
+
+	/** The old copy may be all there is once the store is upgraded, so it is on disk before that. */
+	private static void sync(Path file) throws IOException {
+		try (FileChannel channel = FileChannel.open(file, StandardOpenOption.WRITE)) {
+			channel.force(true);
+		}
 	}
 
 	/** Sets owner-only permissions where the filesystem has POSIX ones; elsewhere the user's own ACL applies. */
@@ -120,9 +203,10 @@ public final class Backups {
 		return n;
 	}
 
-	/** Keeps the newest {@value #KEEP} snapshots. */
+	/** Keeps the newest {@value #KEEP} snapshots, and the newest from before a format change. */
 	static void prune(Path home) {
-		List<Path> all = list(home);
+		List<Path> all = new ArrayList<>(list(home));
+		all.stream().filter(p -> Files.exists(p.resolve(FORMAT_CHANGE))).findFirst().ifPresent(all::remove);
 		for (Path old : all.subList(Math.min(KEEP, all.size()), all.size())) remove(old);
 	}
 
@@ -137,6 +221,43 @@ public final class Backups {
 		}
 	}
 
+	/** What the owner says to an upgrade that can't be backed up. */
+	enum Answer { TRY_AGAIN, GO_ON, QUIT }
+
+	/** One try at the backup. */
+	interface Attempt {
+		void run() throws IOException;
+	}
+
+	/**
+	 * Makes the backup an upgrade needs, asking the owner each time it fails: an
+	 * upgraded store can't go back to an older build, so going on without a copy
+	 * is theirs to choose.
+	 *
+	 * @param ask given why it failed
+	 * @return whether to go on with the upgrade
+	 */
+	static boolean beforeUpgrade(Attempt backup, Function<Exception, Answer> ask) {
+		while (true) {
+			try {
+				backup.run();
+				return true;
+			} catch (IOException | RuntimeException e) {
+				log.warn("Could not back up the store before upgrading: {}", e.toString());
+				switch (ask.apply(e)) {
+					case TRY_AGAIN -> { }
+					case GO_ON -> {
+						log.warn("Upgrading without a backup, as the owner chose");
+						return true;
+					}
+					case QUIT -> {
+						return false;
+					}
+				}
+			}
+		}
+	}
+
 	/**
 	 * Whether build {@code version} has not opened the store in {@code home}
 	 * before: the moment for a snapshot, before any schema upgrade it brings.
@@ -145,17 +266,43 @@ public final class Backups {
 	public static boolean upgradeDue(Path home, Path store, String version) {
 		if (store == null || !Files.isRegularFile(store)) return false;
 		try {
-			Path f = home.resolve(LAST_BUILD);
-			return !Files.isRegularFile(f) || !Files.readString(f).strip().equals(version);
+			return !version.equals(lastBuild(home, 0));
 		} catch (IOException e) {
 			return true;
 		}
 	}
 
-	/** Records that build {@code version} has opened the store. */
-	public static void opened(Path home, String version) {
+	/** A line of {@link #LAST_BUILD}, empty where it has none, as in the one line an older build writes. */
+	private static String lastBuild(Path home, int line) throws IOException {
+		Path f = home.resolve(LAST_BUILD);
+		if (!Files.isRegularFile(f)) return "";
+		List<String> lines = Files.readAllLines(f, StandardCharsets.ISO_8859_1); // which takes a damaged file too
+		return (line < lines.size()) ? lines.get(line).strip() : "";
+	}
+
+	/** Written whole or not at all, since a full disk is when it matters. */
+	private static void record(Path home, String version, String format, String snapshot) throws IOException {
+		Path next = home.resolve(LAST_BUILD + ".tmp");
+		Files.writeString(next, version + "\n" + format + "\n" + snapshot + "\n");
+		sync(next);
+		Files.move(next, home.resolve(LAST_BUILD), StandardCopyOption.ATOMIC_MOVE);
+	}
+
+	/**
+	 * Records that build {@code version} has opened the store, leaving it in
+	 * {@code format}. The upgrade is over: its snapshot is marked if the format
+	 * changed, which no earlier step can know, and older snapshots can go.
+	 */
+	public static void opened(Path home, String version, String format) {
 		try {
-			Files.writeString(home.resolve(LAST_BUILD), version + "\n");
+			String snapshot = lastBuild(home, 2);
+			Path made = dir(home).resolve(snapshot);
+			if (!snapshot.isEmpty() && !snapshot.startsWith(WENT_ON) && Files.isDirectory(made)
+				&& !format.equals(lastBuild(home, 1)) && Files.notExists(made.resolve(FORMAT_CHANGE))) {
+				Files.createFile(made.resolve(FORMAT_CHANGE));
+			}
+			record(home, version, format, "");
+			prune(home);
 		} catch (IOException e) {
 			log.warn("Could not record the build that opened the store: {}", e.toString());
 		}

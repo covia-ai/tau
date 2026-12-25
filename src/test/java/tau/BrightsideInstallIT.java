@@ -149,6 +149,9 @@ class BrightsideInstallIT {
 				afterName = Backups.snapshot(home, home.resolve("venue.etch"), "after-name");
 				Tau.migrateProviderKeys(venue, Vault.open(home, PASSPHRASE.toCharArray()), ADA);
 				assertFalse(Files.exists(home.resolve(Vault.KEYS_FILE)));
+				var held = new java.util.HashMap<>(venue.engine().getVenueState().adapterVersions());
+				held.remove("test"); // Covia's own, in no release of Tau
+				assertEquals(EmbeddedVenue.storedVersions(), held, "the format an upgrade is judged by");
 				afterKeys = Backups.snapshot(home, home.resolve("venue.etch"), "after-keys");
 			}
 			for (Path cut : List.of(afterName, afterKeys)) {
