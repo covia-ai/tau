@@ -326,6 +326,23 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public List<tau.Inbox.Request> openRequests() {
+				List<tau.Inbox.Request> out = new ArrayList<>();
+				for (tau.Inbox.Request r : lastRequests) {
+					covia.venue.AgentAddress from = r.open() ? r.askingAgent() : null;
+					if (from != null && from.agentId().toString().equals(currentAgentId)
+						&& from.owner().toString().equals(app.actingPrincipal())) out.add(r);
+				}
+				return out;
+			}
+
+			@Override
+			public void showRequest(tau.Inbox.Request request) {
+				go(Destination.INBOX);
+				inboxScreen.focus(request);
+			}
+
+			@Override
 			public void openAgentInfo() {
 				showAgentView(currentAgentId);
 			}
@@ -2823,6 +2840,7 @@ public final class MainWindow extends JFrame {
 		rail.setInboxCount(waiting);
 		topBar.setWaiting(waiting);
 		chatPanel.setWaitingOnYou(waiting > 0);
+		chatPanel.showAsked();
 		showPresence();
 	}
 
