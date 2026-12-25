@@ -85,7 +85,12 @@ class BrightsideInstallIT {
 				assertEquals(0, Inbox.pending(Inbox.parse(venue.inbox(ADA))), "the answer was kept");
 			}
 			try (EmbeddedVenue venue = launch(backup)) {
-				assertEquals(expected(), chats(venue), "the backup is the install as it was before the upgrade");
+				assertEquals(expected(), chats(venue), "the backup holds the store as it was before the upgrade");
+				assertEquals(1, Inbox.pending(Inbox.parse(venue.inbox(ADA))), "the question not yet answered");
+				List<Schedule.Event> scheduled = Schedule.list(venue.clientAs(ADA));
+				assertEquals(2, scheduled.size());
+				assertNull(scheduled.get(0).lastStatus(), "nor the daily message sent");
+				assertEquals("Ada L", Identity.fromCell(venue.tau().owner()).name());
 			}
 		}
 	}
@@ -103,6 +108,8 @@ class BrightsideInstallIT {
 						assertEquals(ADA, owner.userDID(venue.did()), "its name leads to its chats");
 						venue.tau().saveOwner(owner.withVenueDID(venue.did()).toCell());
 						Tau.migrateProviderKeys(venue, Vault.open(home, PASSPHRASE.toCharArray()), ADA);
+						assertFalse(Files.exists(home.resolve(Identity.FILE_NAME)));
+						assertFalse(Files.exists(home.resolve(Vault.KEYS_FILE)));
 					}
 					assertEquals(ADA, Identity.fromCell(venue.tau().owner()).did());
 					for (var key : Map.of("OPENAI_API_KEY", "made-up-provider-key", "MINE", "made-up-secret").entrySet()) {
@@ -191,7 +198,7 @@ class BrightsideInstallIT {
 			Schedule.list(ada).stream().map(Schedule.Event::operation).toList(), "soonest first");
 	}
 
-	/** The app finds the assistant by its old id, and a chat from before goes on in the same place. */
+	/** The assistant is the one the old config.json names, and a chat from before goes on in the same place. */
 	private static void chatsCarryOn(EmbeddedVenue venue, Path home) throws Exception {
 		AppConfig config = OlderInstall.assistant(AppConfig.load(home.resolve("config.json")), id -> venue.agentRecord(ADA, id) != null);
 		assertEquals(OlderInstall.AGENT_ID, config.chat().agentId());

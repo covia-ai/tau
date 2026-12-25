@@ -81,34 +81,41 @@ pushed too early, re-run the failed jobs once the checks are green.
 `BrightsideInstallIT`, `OlderInstallIT` and `CoviaMigrationIT` upgrade real old
 stores on every platform. This checks what they can't: the installer, the
 window, and the system's own prompts. Do it once each on Windows, macOS and
-Linux, before the first candidate and again when a candidate changes startup,
-stored data or the installers.
+Linux, on the first candidate, whose installers are signed, and again when a
+candidate changes startup, stored data or the installers.
 
 Use a spare computer or a spare account on one, never one whose Tau matters.
 There, start from both of these in turn:
 
 - **the previous release or beta**, set up and used for a few minutes: two
-  chats, one renamed; an agent of your own; a note; a connection with its key; a
-  scheduled job; light mode;
+  chats, one renamed; an agent of your own, and another you stopped; a note, a
+  skill and a file; a connection with its key; an outside tool connected in
+  *Settings → Access*; a scheduled job; a question left waiting in the Inbox;
+  light mode and a voice choice. On Windows, remember the passphrase and turn on
+  *Start Tau when I sign in to Windows*;
 - **an install from before the rename**: unzip
   `src/test/resources/tau/brightside-install/install.zip` into the home folder,
   which gives `~/.brightside`, with no `~/.tau` there. The passphrase is
-  `a made-up passphrase`. Its model only repeats what you write, so choose
-  another in *Settings → Models* before the chat check. There is no old version
-  to run here, so skip the parts that need one.
+  `a made-up passphrase`. Its model only repeats what you write and its keys are
+  made up, so choose another in *Settings → Models*, with a real key, before the
+  chat check. Skip the lines on *Connections*, *Access* and the old version,
+  which it has nothing for.
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| Install over the old one | run the `.msi`; uninstall first if the version number is the same | drag to *Applications* and replace | `sudo apt install ./tau-….deb`; for the AppImage, replace the file |
+| Install over the old one | run the `.msi`; uninstall first if the version number is the same | drag to *Applications* and replace, quitting the old one first if macOS asks | `sudo apt install ./tau-….deb`; for the AppImage, replace the file |
 | Data folder | `%USERPROFILE%\.tau` | `~/.tau` | `~/.tau` |
-| Also check | SmartScreen names the publisher; *Start Tau when I sign in to Windows* still works after signing out and in | Gatekeeper opens it without a warning; the tray icon is in the menu bar | the deb and the AppImage both open the same data; the app is in the menu once |
+| Also check | the install prompt names the publisher; *Start Tau when I sign in to Windows* still works after signing out and in | it opens without a warning about an unknown developer; the tray icon is in the menu bar | the deb and the AppImage both open the same data; the app is in the menu once |
 
 Then, for each:
 
-- [ ] Leave the old Tau running and open the new one. It asks to take over, and
-      the old one closes. (From before the rename: it offers to bring the data
-      over instead, and `~/.brightside-before-tau` is left behind.)
+- [ ] Leave the old Tau running, if the installer lets you, and open the new
+      one. (From before the rename: it first offers to bring the data over, and
+      `~/.brightside-before-tau` is left behind.)
 - [ ] The old passphrase opens it. A wrong one doesn't.
+- [ ] If the old one was still running, the new one asks to take over, and the
+      old one closes. (It doesn't ask when the setting to take over without
+      asking is on.)
 - [ ] `backups/` in the data folder has a new `…-before-<version>` folder with
       `venue.etch` in it.
 - [ ] No error is shown at the start. Your name is right, and it did not ask
@@ -121,14 +128,14 @@ Then, for each:
 - [ ] *Settings*: the model, theme, voice and startup choices are as they were.
 - [ ] *Settings → Connections*: a key saved before still passes its test.
 - [ ] *Settings → Access*: an outside tool connected before still gets in.
-- [ ] The Schedule page lists the old jobs, and *Run now* on one works.
+- [ ] *Settings → Schedule* lists the old jobs, and *Run now* on one works.
 - [ ] A question waiting in the Inbox is still there and can be answered.
 - [ ] Quit, open it again, and look once more: nothing has changed, and there
       is no second backup.
-- [ ] Go back: quit, restore the backup
-      ([SECURITY.md](SECURITY.md#backups)), and open it in the old version. It
-      is as it was before the upgrade.
-- [ ] Open the upgraded data in the old version instead. It refuses, and the
+- [ ] Go back: quit, set the upgraded store aside, restore the backup
+      ([SECURITY.md](SECURITY.md#backups)), install the old version again and
+      open it. It is as it was before the upgrade.
+- [ ] Open the upgraded store in the old version instead. It refuses, and the
       new version still opens it. (A version with no change to the stored
       format opens it, which is fine.)
 

@@ -304,7 +304,8 @@ to earlier builds. Keep a pre-upgrade store backup.
 
 `BrightsideInstallIT` brings over and opens two whole data folders, from one of
 the first Brightside builds and one of the last, and checks that everything in
-them is there, still works, and is in the backup. `CoviaMigrationIT` follows an
+them is there and still works, and that a backup made before the later one's
+upgrade holds the store as it was. `CoviaMigrationIT` follows an
 older store's chats through each stage of the upgrade. What only a person can
 check is in [RELEASE.md](RELEASE.md#trying-an-upgrade-by-hand).
 
