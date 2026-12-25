@@ -134,6 +134,11 @@ principal.
 continue off screen. The UI owns presentation and selection, not a second
 copy of the application model. [Jobs](JOBS.md) uses Covia's job records.
 
+**Only the page on view is laid out.** Swing lays out every card and tab of a
+window, hidden or not. Put pages in a `Deck`, or in a `Sheet` for a tab, and a
+hidden one waits until it is shown. To measure start, memory and the time each
+screen takes, run `tau.tools.ScreenBench`; its class comment says how.
+
 **Files retain their access boundary.** The file browser works through Covia's
 file and DLFS adapters as the acting user. Reads create no jobs; changes use
 operations and leave records. Folder access and personal drives have different
