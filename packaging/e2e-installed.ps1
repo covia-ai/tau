@@ -67,7 +67,6 @@ if (-not ($lines | Where-Object { $_ -like 'PASS history:*' })) { Fail "The reop
 $runtimeLine = $lines | Where-Object { $_ -like 'PASS runtime:*' } | Select-Object -First 1
 Write-Host $runtimeLine
 if (-not $runtimeLine.Contains((Join-Path $installDir 'runtime'))) { Fail 'The self-test ran on another Java, not the bundled runtime' }
-if (@($lines | Where-Object { $_ -like '*Start-up cache: in use*' }).Count -ne 2) { Fail 'The installed app starts without its start-up cache' }
 # The installed app must decode the character pack every image carries.
 $characterLine = $lines | Where-Object { $_ -like '* character:*' } | Select-Object -First 1
 Write-Host $characterLine

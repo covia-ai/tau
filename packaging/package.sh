@@ -2,7 +2,8 @@
 # Builds Tau's native installers from target/tau.jar with jlink and jpackage.
 #
 #   packaging/package.sh runtime          link the bundled Java runtime
-#   packaging/package.sh image            runtime, then the application image
+#   packaging/package.sh cache            runtime, then Java's start-up cache (not Windows)
+#   packaging/package.sh image            the application image, with that cache if it was made
 #   packaging/package.sh installer TYPE   an installer from the image: dmg, msi or deb
 #   packaging/package.sh appimage         an AppImage from the image (Linux)
 #   packaging/package.sh all              every format this operating system builds
@@ -137,7 +138,7 @@ runtime() {
 }
 
 image() {
-	runtime
+	[[ -f "$WORK/$CACHE" ]] || runtime
 	local input="$WORK/input"
 	rm -rf "$input" "$WORK/image"
 	mkdir -p "$input" "$WORK/image"
@@ -149,7 +150,15 @@ image() {
 		packaging/macos/sign-jar-natives.sh "$input/tau.jar" "$TAU_MAC_SIGN_IDENTITY" "${TAU_MAC_KEYCHAIN:-}"
 	fi
 
-	start_up_cache "$input"
+	local java_options=(--java-options "$JAVA_OPTIONS")
+	if [[ -f "$WORK/$CACHE" ]]; then
+		if cmp -s target/tau.jar "$input/tau.jar"; then
+			cp "$WORK/$CACHE" "$input/"
+			java_options+=(--java-options "-XX:AOTCache=\$APPDIR/$CACHE" --java-options "-Xlog:aot=off")
+		else
+			echo "Signing changed tau.jar, so the image goes without the start-up cache"
+		fi
+	fi
 
 	local args=(
 		--type app-image
@@ -161,9 +170,7 @@ image() {
 		--input "$input"
 		--main-jar tau.jar
 		--main-class tau.Main
-		--java-options "$JAVA_OPTIONS"
-		--java-options "-XX:AOTCache=\$APPDIR/$CACHE"
-		--java-options "-Xlog:aot=off"
+		"${java_options[@]}"
 		--runtime-image "$RUNTIME"
 		--icon "$(icon)"
 		--dest "$WORK/image"
@@ -193,17 +200,27 @@ date_jar() {
 # classes Tau starts with, so an installed Tau need not read them from the jar
 # again: a start takes about 40% less time. Java uses the cache only with the
 # runtime, options and jar (its size and date) that made it, and otherwise
-# starts as it would without one. So this comes after the jar is signed, and
-# every copy of the jar keeps one date.
+# starts as it would without one, so every copy of the jar is given one date.
+#
+# A command of its own because it runs tau.jar: a workflow calls it before any
+# signing certificate is there. A signed macOS build then goes without, since
+# signing the libraries inside the jar changes it, and so does Windows, where
+# the msi does not keep the date.
 start_up_cache() {
-	local input="$1" data="$WORK/start-up"
-	rm -rf "$data"
-	TZ=UTC touch -t "$JAR_DATE" "$input/tau.jar"
+	[[ "$OS" != windows ]] || { echo "No start-up cache on Windows"; return 0; }
+	[[ -z "${TAU_MAC_SIGN_IDENTITY:-}" ]] || { echo "Make the start-up cache before there is a signing identity" >&2; exit 1; }
+	rm -f "$WORK/$CACHE"
+	runtime
+	local dir="$WORK/start-up"
+	rm -rf "$dir"
+	mkdir -p "$dir"
+	cp target/tau.jar "$dir/"
+	date_jar "$dir"
 	env -u JAVA_TOOL_OPTIONS -u _JAVA_OPTIONS -u JDK_JAVA_OPTIONS "$RUNTIME/bin/java" \
-		"-XX:AOTCacheOutput=$input/$CACHE" "$JAVA_OPTIONS" -cp "$input/tau.jar" tau.Main --self-test "$data"
-	rm -rf "$data"
-	[[ -f "$input/$CACHE" ]] || { echo "Java wrote no start-up cache" >&2; exit 1; }
-	echo "Start-up cache: $(du -h "$input/$CACHE" | cut -f1)"
+		"-XX:AOTCacheOutput=$WORK/$CACHE" "$JAVA_OPTIONS" -cp "$dir/tau.jar" tau.Main --self-test "$dir/data"
+	rm -rf "$dir"
+	[[ -f "$WORK/$CACHE" ]] || { echo "Java wrote no start-up cache" >&2; exit 1; }
+	echo "Start-up cache: $(du -h "$WORK/$CACHE" | cut -f1)"
 }
 
 # Copies the character pack, this repository's or the one TAU_CHARACTER_PACK
@@ -383,10 +400,12 @@ appimage() {
 
 case "${1:-}" in
 	runtime) runtime ;;
+	cache) start_up_cache ;;
 	image) image ;;
 	installer) installer "${2:?installer type: dmg, msi or deb}" ;;
 	appimage) appimage ;;
 	all)
+		[[ -n "${TAU_MAC_SIGN_IDENTITY:-}" ]] || start_up_cache
 		image
 		case "$OS" in
 			mac) installer dmg ;;
@@ -394,5 +413,5 @@ case "${1:-}" in
 			linux) installer deb; appimage ;;
 		esac
 		;;
-	*) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+	*) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

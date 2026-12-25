@@ -196,6 +196,11 @@ jobs:
           path: target
 
 
+      # Runs tau.jar, so it comes before any signing certificate is there.
+      - name: Make the start-up cache
+        shell: bash
+        run: packaging/package.sh cache
+
       # A release tag must be signed and notarised: missing credentials stop
       # the run here. Any other run carries on unsigned, and says so. Only the
       # names of missing secrets are printed, never a value.
@@ -315,6 +320,8 @@ jobs:
       # proves the product works (packaging/e2e-installed.sh), and uninstalled.
       - name: Install, self-test and uninstall
         shell: bash
+        env:
+          E2E_CACHE: ${{ steps.credentials.outputs.sign != 'true' && '1' || '' }}
         run: packaging/e2e-installed.sh dmg target/installer/*.dmg
 
       - name: Keep the end-to-end evidence
@@ -625,6 +632,11 @@ jobs:
           path: target
 
 
+      # Runs tau.jar, so it comes before any signing certificate is there.
+      - name: Make the start-up cache
+        shell: bash
+        run: packaging/package.sh cache
+
       - name: Build the application image
         shell: bash
         run: packaging/package.sh image
@@ -659,11 +671,11 @@ jobs:
 
       - name: Install the deb, self-test and uninstall
         shell: bash
-        run: packaging/e2e-installed.sh deb target/installer/*.deb
+        run: E2E_CACHE=1 packaging/e2e-installed.sh deb target/installer/*.deb
 
       - name: Run the AppImage's self-test
         shell: bash
-        run: E2E_DIR=target/e2e/appimage packaging/e2e-installed.sh appimage target/installer/*.AppImage
+        run: E2E_CACHE=1 E2E_DIR=target/e2e/appimage packaging/e2e-installed.sh appimage target/installer/*.AppImage
 
       - name: Keep the end-to-end evidence
         # Evidence only: a failed upload (often a GitHub network error) must not fail a build that passed.

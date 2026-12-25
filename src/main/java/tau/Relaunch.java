@@ -144,7 +144,7 @@ final class Relaunch {
 	/** The jar this process runs, or null when it runs from classes. */
 	static Path runningJar() {
 		try {
-			Path source = Path.of(Main.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+			Path source = ProgramFile.of(Main.class);
 			return Files.isRegularFile(source) ? source.toAbsolutePath().normalize() : null;
 		} catch (Exception e) {
 			return null;
@@ -165,7 +165,7 @@ final class Relaunch {
 			throw new covia.exception.ConflictException(APP_NAME + " is running inside another program (such as mvn exec:java),"
 				+ " so it cannot start itself again: start it again the way it was started");
 		}
-		return command(Path.of(main.getProtectionDomain().getCodeSource().getLocation().toURI()), config, options);
+		return command(ProgramFile.of(main), config, options);
 	}
 
 	/** The command for the program at {@code source}: a jar, or a directory of classes. */

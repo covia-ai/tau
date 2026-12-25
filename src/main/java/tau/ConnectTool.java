@@ -123,7 +123,7 @@ public final class ConnectTool {
 	/** The jar this app runs from, or a placeholder to replace when it runs from classes. */
 	public static String jarPath() {
 		try {
-			Path p = Path.of(ConnectTool.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+			Path p = ProgramFile.of(ConnectTool.class);
 			if (p.toString().endsWith(".jar")) return p.toString();
 		} catch (Exception e) {
 			// not from a jar

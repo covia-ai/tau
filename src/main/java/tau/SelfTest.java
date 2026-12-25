@@ -151,7 +151,10 @@ public final class SelfTest {
 		if (BuildInfo.commits() != null) log("Built from: " + BuildInfo.commits());
 		log("Data folder: " + home);
 		pass("runtime", "Java " + Runtime.version() + " from " + System.getProperty("java.home"));
-		log("Start-up cache: " + (System.getProperty("java.vm.info", "").contains("sharing") ? "in use" : "not in use"));
+		// An ordinary JDK shares an archive of its own, so the option has to be there as well.
+		boolean cache = System.getProperty("java.vm.info", "").contains("sharing")
+			&& java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments().stream().anyMatch(a -> a.startsWith("-XX:AOTCache="));
+		log("Start-up cache: " + (cache ? "in use" : "not in use"));
 		report(character(tau.ui.character.CharacterArt.get()));
 
 		EmbeddedVenue venue = null;
