@@ -109,7 +109,8 @@ final class DesktopOperations {
 		Consumer<URI> app = app().mail();
 		checkable(mail.link());
 		return new Ask(card("Start an email to " + shortened(mail.to().getFirst()) + (mail.to().size() == 1 ? "" : " and others") + "?",
-			agent + " wants to open the link below in your mail app: a new email with what it says filled in. Nothing is sent until you send it there.",
+			agent + " wants to open the link below in your mail app: a new email with what it says filled in. Nothing is sent until you send it there."
+				+ mixed(mail.words()),
 			mail.words()), () -> app.accept(mail.link()), "An email you approved didn't open");
 	}
 
@@ -128,8 +129,13 @@ final class DesktopOperations {
 		String words = agent + " wants to put the text below on your clipboard, in place of what is there. It is "
 			+ (lines == 1 ? "1 line" : lines + " lines") + ", " + text.codePointCount(0, text.length()) + " characters."
 			+ (lines == 1 ? " If it is a command, read it to the end before you run it." : " Pasted into a terminal, each line may run as a command.")
-			+ (MIXED.matcher(text).find() ? " It mixes letters of different alphabets that look alike, so a name in it may not be what it seems." : "");
+			+ mixed(text);
 		return new Ask(card("Copy text to your clipboard?", words, text), () -> clipboard.accept(text), "Text you approved wasn't copied");
+	}
+
+	/** The warning for {@code text} with look-alike letters in it, or nothing. */
+	private static String mixed(String text) {
+		return MIXED.matcher(text).find() ? " It mixes letters of different alphabets that look alike, so a name in it may not be what it seems." : "";
 	}
 
 	/** A site as a title, which is cut at its end, has room for: the end of a long one, since that says whose it is. */
