@@ -4,24 +4,71 @@ name: Platforms
 # platform and architecture, with the process- and store-level integration
 # tests that CI leaves out, the screenshot harness on each, and the shipped
 # dependencies scanned for known vulnerabilities. A push to qa runs them, or
-# Run workflow by hand; any other push runs only CI. A release tag runs the
-# Installers workflow, which refuses a commit these have not passed on
-# (docs/RELEASE.md).
+# Run workflow by hand; any other push runs only CI. They also run each night
+# on develop, unless they have already passed on the same Tau and Covia. A
+# release tag runs the Installers workflow, which refuses a commit these have
+# not passed on (docs/RELEASE.md).
 on:
   push:
     branches: [qa]
+  schedule:
+    # In UTC, after the evening's improvement loop has pushed to develop.
+    - cron: '23 1 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# The nightly run has a group of its own, so it never cancels one started by hand.
 concurrency:
-  group: platforms-${{ github.ref }}
+  group: platforms-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # A night when nothing changed has nothing to find. A full pass on develop
+  # leaves a marker, an empty cache entry named for the Tau and Covia commits
+  # it built, and a nightly run that finds one for the same two stops here.
+  # A run that failed leaves none, so the next night tries again: the cause
+  # may have been a runner. Only a nightly run is ever skipped.
+  changed:
+    name: Anything new to test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ github.event_name != 'schedule' || steps.passed.outputs.cache-hit != 'true' }}
+      marker: ${{ steps.marker.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A SNAPSHOT Covia is built from its develop branch, so a change there is a change here.
+      - name: Name what would be tested
+        id: marker
+        shell: bash
+        run: |
+          covia="$(sed -n 's:.*<covia.version>\(.*\)</covia.version>.*:\1:p' pom.xml | head -1)"
+          if [[ "$covia" == *-SNAPSHOT ]]; then
+            head="$(git ls-remote https://github.com/covia-ai/covia.git refs/heads/develop | cut -f1)" || true
+            # With no answer the key is this run's own, so the checks run.
+            covia="${head:-unknown-$GITHUB_RUN_ID}"
+          fi
+          echo "key=platforms-passed-$GITHUB_SHA-$covia" >> "$GITHUB_OUTPUT"
+
+      - name: Look for an earlier pass
+        id: passed
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: platforms-passed.txt
+          key: ${{ steps.marker.outputs.key }}
+          lookup-only: true
+
   build:
     name: Build and test (${{ matrix.name }})
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -127,6 +174,8 @@ jobs:
   # failure or a runner shortage on one platform does not skip the scan.
   dependency-scan:
     name: Dependency vulnerability scan
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -199,3 +248,22 @@ jobs:
           path: trivy-report.txt
           if-no-files-found: ignore
           retention-days: 30
+
+  # Only develop's marker is read, by the nightly run.
+  passed:
+    name: Remember the pass
+    needs: [changed, build, dependency-scan]
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Write the marker
+        shell: bash
+        run: echo "$GITHUB_RUN_ID" > platforms-passed.txt
+
+      - name: Keep the marker
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: platforms-passed.txt
+          key: ${{ needs.changed.outputs.marker }}

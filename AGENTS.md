@@ -19,8 +19,8 @@ named principal, with an agent on that venue. It is a product, not a demo
   is one Linux job (`.github/workflows/ci.yml`): the image, docs, and
   release-script checks, a secret scan, `mvn package` and the jar's
   self-test. It leaves the `*IT` classes to the Platforms workflow, which a
-  push to `qa` runs. A test is an `*IT` only when it needs a process or
-  launches of its own; everything else stays a unit test.
+  push to `qa` runs, and each night on `develop`. A test is an `*IT` only when
+  it needs a process or launches of its own; everything else stays a unit test.
 - Installers and releases: `packaging/package.sh all` builds this platform's
   installers into `target/installer/`. A release is tested on `qa`, tagged
   there as a candidate, then as itself; see `RELEASE.md`.

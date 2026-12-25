@@ -18,6 +18,11 @@ commit that was tested.
 | `qa` | *CI*, and *Platforms*: unit and integration tests on all six platforms, every screen drawn in dark and light, and the dependency scan |
 | a `v*` tag | *Installers*: the tag check, then signed installers for every platform, each installed and self-tested, and a draft release |
 
+*Platforms* also runs on `develop` each night, at 01:23 UTC, so a fault on one
+platform shows long before `qa`. A night is skipped when the checks have
+already passed on the same Tau and Covia commits; a night that failed is tried
+again.
+
 *Platforms* and *Installers* can also be run by hand on any branch.
 *Installers* then builds unsigned and drafts nothing.
 
