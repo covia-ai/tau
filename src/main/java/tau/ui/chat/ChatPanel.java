@@ -148,16 +148,25 @@ public final class ChatPanel extends JPanel {
 			return null;
 		}
 
+		/** The open requests in the Inbox from the agent of this chat, whichever chat they came from; none by default. */
+		default List<tau.Inbox.Request> openRequests() {
+			return List.of();
+		}
+
+		/** Shows {@code request} in the Inbox; nothing by default. */
+		default void showRequest(tau.Inbox.Request request) {
+		}
+
 		/** Opens Agent info for the agent of this chat; nothing by default. */
 		default void openAgentInfo() {
 		}
 
 		/**
-		 * Whether chat {@code sessionId} has used the owner's private data, so
+		 * Whether {@code agentId}'s chat {@code sessionId} has used the owner's private data, so
 		 * Tau asks before it searches the web or opens a new site. Called off
 		 * the event thread. False by default.
 		 */
-		default boolean chatUsedPrivateData(String sessionId) {
+		default boolean chatUsedPrivateData(String agentId, String sessionId) {
 			return false;
 		}
 
@@ -344,6 +353,7 @@ public final class ChatPanel extends JPanel {
 			if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing() && endWhenShown) scrollToBottom();
 		});
 
+		input.getAccessibleContext().setAccessibleName("Message");
 		input.setLineWrap(true);
 		input.setWrapStyleWord(true);
 		input.setBorder(BorderFactory.createEmptyBorder(9, 12, 9, 12));
@@ -601,6 +611,33 @@ public final class ChatPanel extends JPanel {
 		waitingOnYou = waiting;
 		if (liveTurn != null) showBeat();
 	}
+
+	/**
+	 * What waits in the Inbox changed: the bubble says so while the turn in
+	 * flight is held up by a question to the owner.
+	 */
+	public void showAsked() {
+		if (thinkingBubble == null || host == null) return;
+		tau.Inbox.Request asked = askedHere(host.openRequests(), session == null ? null : session.sessionId(), turnBegan);
+		thinkingBubble.setAsked(asked == null ? null : () -> host.showRequest(asked));
+	}
+
+	/**
+	 * The newest of {@code open} asked by the turn in flight in chat {@code chat},
+	 * or null. A request names its chat; where it or a new chat has no name
+	 * yet, one asked since the turn began counts.
+	 */
+	static tau.Inbox.Request askedHere(List<tau.Inbox.Request> open, String chat, long turnBegan) {
+		tau.Inbox.Request newest = null;
+		for (tau.Inbox.Request r : open) {
+			boolean here = (r.session() != null && chat != null) ? chat.equals(r.session()) : r.created() >= turnBegan;
+			if (here && (newest == null || r.created() > newest.created())) newest = r;
+		}
+		return newest;
+	}
+
+	/** When the turn the bubble shows began, in epoch millis. */
+	private long turnBegan;
 
 	/** Where the beat of the turn in flight goes: the window's status slot. */
 	public void onPresence(java.util.function.Consumer<tau.ui.character.Presence.Beat> listener) {
@@ -1028,6 +1065,7 @@ public final class ChatPanel extends JPanel {
 		for (; next < notes.size(); next++) column.add(notes.get(next).row());
 		if (items.isEmpty() && notes.isEmpty()) showEmptyState();
 		updateOrbit();
+		refreshPrivate(); // a past chat may have used private data before it was opened
 		column.revalidate();
 		column.repaint();
 		scrollToBottom();
@@ -1121,7 +1159,6 @@ public final class ChatPanel extends JPanel {
 		if (busy || sessionActive) return;
 		if (live.equals(displayed)) return;
 		rebuild(live, true);
-		refreshPrivate();
 	}
 
 	public void clearMessages() {
@@ -1145,6 +1182,7 @@ public final class ChatPanel extends JPanel {
 		deliveryTail = CompletableFuture.completedFuture(null);
 		hideThinking();
 		clearMessages();
+		refreshPrivate();
 		input.setText("");
 		lastSelectedBubble = null;
 		setInputEnabled(session != null);
@@ -1676,12 +1714,8 @@ public final class ChatPanel extends JPanel {
 		});
 		chatPrivate.setToolTipText(PRIVATE_CHAT_TIP);
 		chatPrivate.getAccessibleContext().setAccessibleName(PRIVATE_CHAT);
-		chatPrivate.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-		chatPrivate.addMouseListener(new MouseAdapter() {
-			@Override
-			public void mouseClicked(MouseEvent e) {
-				if (host != null) host.openWebReading();
-			}
+		chatPrivate.onPress(() -> {
+			if (host != null) host.openWebReading();
 		});
 		chatPrivate.setVisible(false);
 		chatHead.add(headName, "wmin 0");
@@ -1704,7 +1738,9 @@ public final class ChatPanel extends JPanel {
 			chatPrivate.setVisible(false);
 			return;
 		}
-		CompletableFuture.supplyAsync(() -> h.chatUsedPrivateData(id), work -> Thread.ofVirtual().start(work)).whenComplete((priv, failure) ->
+		if (!id.equals(privateFor)) chatPrivate.setVisible(false); // another chat's
+		String agent = s.config().agentId();
+		CompletableFuture.supplyAsync(() -> h.chatUsedPrivateData(agent, id), work -> Thread.ofVirtual().start(work)).whenComplete((priv, failure) ->
 			SwingUtilities.invokeLater(() -> {
 				if (check != privateCheck) return;
 				boolean shown = Boolean.TRUE.equals(priv) || (failure == null && chatPrivate.isVisible() && id.equals(privateFor));
@@ -1871,6 +1907,8 @@ public final class ChatPanel extends JPanel {
 		column.revalidate();
 		scrollToBottom();
 		thinkingBubble.start(turn.begunAt());
+		turnBegan = System.currentTimeMillis() - (System.nanoTime() - turn.begunAt()) / 1_000_000;
+		showAsked();
 		showBeat();
 		// One spark in from your message; the gloves catch it.
 		if (figure != null && yours != null) {

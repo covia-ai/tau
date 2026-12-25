@@ -10,11 +10,14 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import tau.ui.ReadsLook;
+
 /**
  * The Record's hour strip: hours are found where they are drawn, a second
  * choice of the same hour or Esc shows all again, its words read the count,
  * and an hour that ended badly draws its notch. Headless.
  */
+@ReadsLook
 class HourStripTest {
 
 	@Test

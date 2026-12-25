@@ -138,18 +138,9 @@ public final class Rail extends JPanel {
 		foot.add(last);
 
 		// The destinations scroll if the window is ever too short for them all, so none is out of reach.
-		javax.swing.JScrollPane scroll = new javax.swing.JScrollPane(top,
-			javax.swing.ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
-			javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-		scroll.setBorder(BorderFactory.createEmptyBorder());
-		scroll.setOpaque(false);
-		scroll.getViewport().setOpaque(false);
-		scroll.getVerticalScrollBar().setUnitIncrement(UIScale.scale(16));
+		// They keep to the width there is: at their own, the collapsed bar's icons lay beyond its edge.
+		javax.swing.JScrollPane scroll = tau.ui.components.Scrolls.vertical(tau.ui.components.Scrolls.hugTop(top));
 		scroll.getVerticalScrollBar().setPreferredSize(new Dimension(UIScale.scale(6), 0));
-		JPanel holder = new JPanel(new BorderLayout());
-		holder.setOpaque(false);
-		holder.add(top, BorderLayout.NORTH);
-		scroll.setViewportView(holder);
 		add(scroll, BorderLayout.CENTER);
 		add(foot, BorderLayout.SOUTH);
 		setActive(Destination.HOME);

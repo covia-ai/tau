@@ -62,10 +62,17 @@ final class SkillPage extends JPanel {
 
 	/** As above, with {@code edits} to read a skill's own text and, where it is the owner's, change it; null for neither. */
 	SkillPage(SkillTree.Node node, Map<String, SkillIndex.Tool> tools, Consumer<SkillTree.Node> open, Edits edits) {
+		this(node, tools, open, edits, null);
+	}
+
+	/** As above, with {@code users}: the owner's agents that can find this skill, or null when that is not known. */
+	SkillPage(SkillTree.Node node, Map<String, SkillIndex.Tool> tools, Consumer<SkillTree.Node> open, Edits edits,
+			java.util.List<String> users) {
 		super(new MigLayout("insets 20 24 24 24, fillx, wrap 1, gapy 14", "[grow,fill]", ""));
 		setOpaque(false);
 		this.node = node;
 		this.edits = edits;
+		this.users = users;
 		header = switch (node.kind()) {
 			case SKILL -> skill(node, tools, open);
 			case SKILLSET -> directory(node, open);
@@ -112,6 +119,7 @@ final class SkillPage extends JPanel {
 	private static final java.util.regex.Pattern NAME = java.util.regex.Pattern.compile("(?=.{1,64}$)[a-z0-9]+(-[a-z0-9]+)*");
 	private final SkillTree.Node node;
 	private final Edits edits;
+	private final java.util.List<String> users;
 	/** The parts of a skill's page that editing replaces, and the editor while one is open. */
 	private Section about;
 	private Section instructions;
@@ -189,6 +197,20 @@ final class SkillPage extends JPanel {
 		if (s.tools().isEmpty()) grants.note("None: it teaches judgement and has no tools of its own.");
 		for (String tool : s.tools()) grants.row(tool(tool, tools.get(tool)));
 		add(grants);
+		if (users != null || s.shadowed()) {
+			java.util.List<String> who = (users == null) ? java.util.List.<String>of() : users;
+			Section agents = new Section("Agents that can find it", "Your agents whose skill libraries lead to this skill. One given the skill "
+				+ "directly in its configuration is not counted.",
+				who.size());
+			if (who.isEmpty()) agents.note(s.shadowed() ? "None: a skill of the same name is found in its place."
+				: "None of your agents, through their libraries.");
+			for (String agent : who) {
+				JComponent row = named("bot", agent, null, null);
+				row.setName("agent-" + agent);
+				agents.row(row);
+			}
+			add(agents);
+		}
 
 		Section more = new Section("What it leads to", "Skills and directories the assistant can see only once this "
 			+ "one is loaded.", leads);
@@ -199,6 +221,7 @@ final class SkillPage extends JPanel {
 		}
 		for (SkillTree.Node child : node.children()) more.row(row(child, open));
 		add(more);
+
 		return top;
 	}
 
@@ -416,11 +439,8 @@ final class SkillPage extends JPanel {
 	}
 
 	/** The figures that say what this is at a glance, side by side. */
-	private static JComponent summary(JComponent... tiles) {
-		JPanel p = new JPanel(new MigLayout("insets 0, fillx, gapx 12", "[grow,fill,sg]".repeat(tiles.length), ""));
-		p.setOpaque(false);
-		for (JComponent t : tiles) p.add(t, "wmin 0");
-		return p;
+	private static JComponent summary(StatTile... tiles) {
+		return StatTile.row(tiles);
 	}
 
 	private static String number(int n) {

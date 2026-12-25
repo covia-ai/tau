@@ -323,14 +323,30 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public List<tau.Inbox.Request> openRequests() {
+				List<tau.Inbox.Request> out = new ArrayList<>();
+				for (tau.Inbox.Request r : lastRequests) {
+					covia.venue.AgentAddress from = r.open() ? r.askingAgent() : null;
+					if (from != null && from.agentId().toString().equals(currentAgentId)
+						&& from.owner().toString().equals(app.actingPrincipal())) out.add(r);
+				}
+				return out;
+			}
+
+			@Override
+			public void showRequest(tau.Inbox.Request request) {
+				go(Destination.INBOX);
+				inboxScreen.focus(request);
+			}
+
+			@Override
 			public void openAgentInfo() {
 				showAgentView(currentAgentId);
 			}
 
 			@Override
-			public boolean chatUsedPrivateData(String sessionId) {
-				String agent = currentAgentId;
-				return agent != null && app.chatIsPrivate(agent, sessionId);
+			public boolean chatUsedPrivateData(String agentId, String sessionId) {
+				return app.chatIsPrivate(agentId, sessionId);
 			}
 
 			@Override
@@ -1191,7 +1207,10 @@ public final class MainWindow extends JFrame {
 				(principal == null) ? null : convex.core.data.Strings.create(principal),
 				(agent == null) ? null : convex.core.data.Strings.create(agent),
 				(agent == null) ? null : convex.core.lang.RT.getIn(app.agentRecord(agent), "config"),
-				(workspace == null) ? null : tau.ui.binding.Watcher.valueOf(workspace));
+				(workspace == null) ? null : tau.ui.binding.Watcher.valueOf(workspace),
+				// Who the owner's agents are, for which of them can find a skill: one made, renamed or deleted.
+				// Another agent's libraries changing is not followed; it shows when the screen is next read.
+				convex.core.data.Strings.create(lastAgents.toString()));
 		}, value -> app.refreshSkills());
 		mainDeck.add(skillsScreen, MAIN_SKILLS);
 		// Where files live is managed where they are browsed: folders on this
@@ -1577,17 +1596,21 @@ public final class MainWindow extends JFrame {
 		relayout();
 	}
 
+	/** The divider still stands where the layout just left had it, which is no width chosen for this one. */
+	private boolean otherLayoutsWidth;
+
 	/** Show or hide (collapse) the sessions bar within the chat view. */
 	private void setSidebar(boolean visible) {
 		if (visible) {
 			sessionsPane.setVisible(true);
 			split.setDividerSize(8);
 			split.setDividerLocation(sidebarWidth);
+			otherLayoutsWidth = false;
 		} else {
 			int loc = split.getDividerLocation();
 			// Remember a width the person chose; in the sidebar layout the list keeps its own width,
 			// so a squeeze while the window was narrow is never remembered as a choice.
-			if (loc > 20 && (!railShell || loc >= ShellLayout.LIST)) sidebarWidth = loc;
+			if (loc > 20 && !otherLayoutsWidth && (!railShell || loc >= ShellLayout.LIST)) sidebarWidth = loc;
 			sessionsPane.setVisible(false);
 			split.setDividerSize(0);
 			split.setDividerLocation(0);
@@ -1913,8 +1936,8 @@ public final class MainWindow extends JFrame {
 
 	/** Replace the Skills screen's tree: {@code agentName}'s skillsets (the roots, in search order) over what they reach. */
 	public void setSkills(String agentName, List<String> skillsets, List<tau.SkillIndex.Skill> index,
-			java.util.Map<String, tau.SkillIndex.Tool> tools) {
-		skillsScreen.setSkills(agentName, skillsets, index, tools);
+			java.util.Map<String, tau.SkillIndex.Tool> tools, java.util.Map<String, List<String>> users) {
+		skillsScreen.setSkills(agentName, skillsets, index, tools, users);
 	}
 
 	/** Whether the Skills screen is on view, so a refresh knows to re-read it. */
@@ -2238,6 +2261,7 @@ public final class MainWindow extends JFrame {
 		sessionsPane.add(agentList, railShell ? BorderLayout.NORTH : BorderLayout.WEST);
 		sessionsPane.add(conversations, BorderLayout.CENTER);
 		sidebarWidth = railShell ? ShellLayout.LIST : SIDEBAR_WIDTH;
+		otherLayoutsWidth = activeTab != NavBar.Tab.SESSIONS;
 		if (sessionsPane.isVisible()) split.setDividerLocation(sidebarWidth);
 		sessionsPane.revalidate();
 		nav.quietly(() -> placeMovedPages(railShell));
@@ -2816,6 +2840,7 @@ public final class MainWindow extends JFrame {
 		rail.setInboxCount(waiting);
 		topBar.setWaiting(waiting);
 		chatPanel.setWaitingOnYou(waiting > 0);
+		chatPanel.showAsked();
 		showPresence();
 	}
 
