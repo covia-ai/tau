@@ -64,7 +64,11 @@ this computer* entries. Neither table accepts a late read for the
 previous principal.
 
 `JobDetail` follows a `JobRecord` and shows its status, attribution, input,
-result, error and history. Each job is a place of its own, by its id
+result, error and history. It is laid out as the other pages of one thing are
+([DESIGN.md](DESIGN.md)): three tiles (how it went, who started it, when),
+*What ran*, *What it produced* when there is an output or an error, and the
+record itself (id, input, history) folded under *Record*, which stays open
+once opened while the job is on view. Each job is a place of its own, by its id
 ([NAVIGATION.md](NAVIGATION.md)). Reading an unavailable job shows “not found”, and
 so does a job whose record is deleted while it is open; see
 [Watcher’s absent values](WATCHER.md#absent-values-and-failures).
