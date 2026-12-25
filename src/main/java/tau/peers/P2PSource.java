@@ -43,10 +43,18 @@ public final class P2PSource implements PeerSource {
 	public enum State { LOADING, OFF, JOINED, UNAVAILABLE }
 
 	/** Discovery is a temporary view of this Home's registry, never a claim about another node's routes. */
-	public enum Scope { MINE, ALL, FORWARDERS, VIA_RELAY, LISTING, REMOVED }
+	public enum Scope { MINE, SAVED, ALL, FORWARDERS, VIA_RELAY, LISTING, REMOVED }
 
 	/** One principal's local selections by node key. An empty value means no personal label. */
-	public record View(Map<String, String> saved, Scope scope, String search, PeerVisibility visibility) {
+	public record View(PeerDirectory.Snapshot directory, Scope scope, String search, PeerVisibility visibility) {
+		public View(Map<String, String> saved, Scope scope, String search, PeerVisibility visibility) {
+			this(new PeerDirectory.Snapshot(saved, java.util.Set.of()), scope, search, visibility);
+		}
+
+		public Map<String, String> saved() {
+			return directory.saved();
+		}
+
 		public View(Map<String, String> saved, Scope scope, String search) {
 			this(saved, scope, search, PeerVisibility.DEFAULT);
 		}
@@ -55,15 +63,16 @@ public final class P2PSource implements PeerSource {
 		public static final View ALL = new View(Map.of(), Scope.ALL, "");
 
 		public View {
-			saved = Map.copyOf(saved);
 			search = search.strip();
 			if (scope != Scope.LISTING) search = search.toLowerCase(Locale.ROOT);
 		}
 
 		private boolean includes(Node peer, String advertised, boolean forwarding, boolean indirect, List<String> points) {
-			if (visibility.hidden(peer.key()) != (scope == Scope.REMOVED)) return false;
+			boolean hidden = directory.hidden().contains(peer.key()) || visibility.hidden(peer.key());
+			if (hidden != (scope == Scope.REMOVED)) return false;
 			boolean include = switch (scope) {
-				case MINE -> Node.CONNECTED.equals(peer.status()) || saved.containsKey(peer.key());
+				case MINE -> Node.CONNECTED.equals(peer.status()) || saved().containsKey(peer.key());
+				case SAVED -> saved().containsKey(peer.key());
 				case ALL, REMOVED -> true;
 				case FORWARDERS -> forwarding;
 				case VIA_RELAY -> indirect || !points.isEmpty();
@@ -95,7 +104,7 @@ public final class P2PSource implements PeerSource {
 	/** A new principal must never see the previous one's private selection. */
 	public synchronized void setView(View next) {
 		if (view.equals(next)) return;
-		if (!view.saved().equals(next.saved()) || !view.visibility().equals(next.visibility())) {
+		if (!view.directory().equals(next.directory()) || !view.visibility().equals(next.visibility())) {
 			snapshot = new Snapshot(State.LOADING);
 		}
 		view = next;
@@ -211,7 +220,7 @@ public final class P2PSource implements PeerSource {
 
 	/** Only an absent operation selects the legacy read. A failed read must not broaden its scope. */
 	static AString operation(Scope scope, Predicate<AString> installed) {
-		AString preferred = scope == Scope.MINE ? CONNECTIONS : DISCOVER;
+		AString preferred = (scope == Scope.MINE || scope == Scope.SAVED) ? CONNECTIONS : DISCOVER;
 		return installed.test(preferred) ? preferred : PEERS;
 	}
 
@@ -263,6 +272,9 @@ public final class P2PSource implements PeerSource {
 	private static Snapshot project(ACell result, State state, View view) {
 		ACell self = result == null ? null : RT.getIn(result, "self", "did");
 		var absent = new HashMap<>(view.saved());
+		if (view.scope() == Scope.REMOVED) {
+			for (String key : view.directory().hidden()) absent.putIfAbsent(key, null);
+		}
 		if (self != null) absent.remove(self.toString());
 		List<Node> nodes = new ArrayList<>();
 		var offers = new HashMap<String, AVector<ACell>>();
@@ -299,7 +311,7 @@ public final class P2PSource implements PeerSource {
 			if (!points.isEmpty()) facts.add(Node.Fact.of("Relays listed", String.join("\n", points)));
 			facts.add(Node.Fact.of("Node ID", key));
 			String advertised = name(RT.ensureString(RT.getIn(peer, "name")));
-			String personal = label(saved);
+			String personal = Node.peerName(saved);
 			if (personal != null && advertised != null && !personal.equals(advertised)) {
 				facts.add(Node.Fact.of("Advertised name", advertised));
 			}
@@ -312,7 +324,8 @@ public final class P2PSource implements PeerSource {
 		}
 		total += absent.size();
 		absent.forEach((key, saved) -> {
-			Node node = new Node(key, label(saved), Node.PEER, Node.KNOWN, Node.NOT_CONNECTED, null,
+			Node node = new Node(key, Node.peerName(saved), Node.PEER,
+				saved == null ? Node.UNKNOWN : Node.KNOWN, Node.NOT_CONNECTED, null,
 				List.of(Node.Fact.of("Route", "No verified connection"), Node.Fact.of("Node ID", key)));
 			if (view.includes(node, null, false, false, List.of())) nodes.add(node);
 		});
@@ -350,17 +363,6 @@ public final class P2PSource implements PeerSource {
 	}
 
 	private static String name(AString raw) {
-		return raw == null ? null : label(raw.toString());
-	}
-
-	/** Both private labels and remote names can reach map labels and Swing tooltips. */
-	private static String label(String raw) {
-		if (raw == null) return null;
-		StringBuilder label = new StringBuilder();
-		raw.codePoints().limit(64)
-			.filter(c -> !Character.isISOControl(c) && Character.getType(c) != Character.FORMAT)
-			.forEach(label::appendCodePoint);
-		String name = label.toString().strip();
-		return name.isEmpty() || name.regionMatches(true, 0, "<html>", 0, 6) ? null : name;
+		return raw == null ? null : Node.peerName(raw.toString());
 	}
 }

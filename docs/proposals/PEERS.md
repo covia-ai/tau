@@ -1,6 +1,7 @@
 # Peers: from a preview to live nodes
 
-The Peers map shows Home, its users and their agents. If the venue has
+The Peers map shows Home, its users, their agents and your saved peers.
+If the venue has
 [joined the P2P network](../CONFIGURATION.md#p2p-discovery), the map also
 shows connected peers. *Discover* includes other known nodes for this
 visit. Their advertised agents appear where Covia supports that ([not in its `develop` yet](../CONFIGURATION.md#p2p-discovery)). *Show services*
@@ -144,7 +145,7 @@ survive a restart. Peers added with `p2p/connect` are forgotten on restart.
 
 While the screen is showing, `P2PSource` subscribes to the adapter before
 reading with the venue's authority. Where Covia supplies the separate
-reads, the default view uses `v/ops/p2p/connections` and *Discover* uses
+reads, the default view and *Saved peers* use `v/ops/p2p/connections`. Other filters use
 `v/ops/p2p/discover`. Tau follows the exclusive `after` cursors through
 the Home's signed records while the same view is wanted. It filters those
 records locally and reuses them for searches until a refresh or peer
@@ -164,24 +165,25 @@ messages and a node naming an intermediary are separate claims. Neither
 guarantees delivery. Discovery gives no local actions, access
 or [directory listing](NETWORK.md#node-directories).
 
-**Names and controls.** A peer's label shows its identity name when
-available and otherwise *Unnamed peer*. Two peers can share a name.
+**Names and controls.** A peer's label shows your local name first,
+then its advertised name, then *Unnamed peer*. Two peers can share a name.
 Select one to check its type, fingerprint, node ID, connection and
 route. The card and right-click menu share the same actions bound to
 that node key. *Remove from map* hides it and its agents for the acting
 person on this computer, before the drawing limit. *Discover → Removed
-from map* lists removed peers still in the registry for restoration.
+from map* lists removed peers for restoration. Older removals stored
+only as hashes need the peer to be known again, or *Restore all to map*.
 [Visibility preferences](../CONFIGURATION.md#p2p-discovery) survive
 restarts independently of layout resets. They never change a route, a
 published identity or an access decision.
 
-**Private labels.** The map source accepts a selection for the acting
-principal, keyed by node ID. A personal label takes precedence over a name
-the node advertises. The card keeps a different advertised name visible
-and search matches both. An entry with no record stays grey. Tau would supply
-these choices locally. The screen does not yet read or edit a persistent
-directory. See
-[node directories](NETWORK.md#node-directories) for the proposed boundary.
+**Personal directory.** *Save peer…* keeps the key and an optional name.
+*Edit local name…* changes that override. Clearing it follows the advertised
+name again. The card keeps a different advertised name visible and search
+matches both. Saved peers without a connection stay grey, even when the
+Home has left the network. *Forget peer…* clears the saved key and name
+without reversing a removal. See [node directories](NETWORK.md#node-directories)
+for storage and access.
 
 An agent marked *Advertised* is a claim by that node. Its map key combines
 the node key and the full agent address, so another peer advertising the

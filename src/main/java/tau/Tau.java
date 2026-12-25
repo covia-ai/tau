@@ -1525,6 +1525,15 @@ public final class Tau {
 		t.start();
 	}
 
+	/** The acting principal's own directory, including while switching roles. */
+	public tau.peers.PeerDirectory peerDirectory() {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null || locked) return null;
+		TauAdapter adapter = v.tau();
+		return adapter == null ? null : adapter.peerDirectory(Strings.create(actingDID(id, v)));
+	}
+
 	/**
 	 * The acting person's Peers map settings: kept by Tau's adapter on
 	 * the venue for whoever is acting (the owner, or the operator), or held in

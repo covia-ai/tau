@@ -65,14 +65,13 @@ signed node records. Its local record of successful connections, failures
 and blocked addresses serves the connection manager. Neither answers the
 question “Which nodes does this person think are worth visiting?”
 
-For a first directory experiment in Tau, keep three things distinct:
+Tau distinguishes three ways to learn about a peer.
 
 - **Discovered.** A node the network has reported. It may be unreachable
   and may disappear from the bounded set of known nodes.
-- **Saved.** A node the owner wants to find again after a restart. Keep the
-  key, the owner's label and any private notes locally. Saving a link
-  should work while offline.
-- **Recommended.** A link a publisher has chosen to share. Show who
+- **Saved.** A node the acting person wants to find again after a
+  restart. Tau can save its key and an optional local name offline.
+- **Recommended (proposed).** A link a publisher has chosen to share. Show who
   suggested it. Two hubs can recommend the same node independently.
   Receiving a recommendation alone should neither dial it nor grant access.
 
@@ -85,24 +84,32 @@ permission to act.
 
 | Choice or observation | Scope | Effect on the map |
 |---|---|---|
-| Authenticated connection | Running Home | Appears live for all principals while connected. |
+| Authenticated connection | Running Home | Appears live for each principal who has it visible. |
 | Discovered node | Home's P2P registry | Appears in *Discover*. A record can outlast a connection. |
-| Saved node key and optional label (proposed) | Acting principal in Tau | Stays visible, grey without a direct authenticated connection. |
+| Saved node key and optional label | Acting principal in Tau | Stays on the map unless hidden, grey without a direct authenticated connection. |
 | Published directory (proposed) | Its publisher | Can be browsed separately with attribution. |
 
-**Private bookmarks belong to the embedding app.** Tau can key them by
-`did:key` and merge them locally with the venue snapshot. No Covia bookmark
-operation or agent grant is assumed. The choice of storage and whether
-agents may access it are open. Connection history affects redialling and
-the P2P adapter's in-memory registry does not survive a restart. Neither
-serves as a private list. Keep personal labels out of venue-wide peer
-events, shared node records and disposable layout settings.
+**One directory per principal.** `TauAdapter` keeps a Convex
+`MapComponent` under `users/<principal>/peers-directory` in its
+[encrypted state](../APP_STATE.md). Its keys are canonical node
+`did:key` values. The principal and their authorised agents have the
+usual read-only view at `x/brightside/peers-directory`. Only Tau edits it.
+These choices stay out of shared peer records and venue-wide events.
 
-Check that saving works offline, a principal switch clears the old
-selection, and forgetting a connected peer leaves its connection intact.
-Changing a label must leave the public identity and trust decisions
-untouched. No private choice should be published as a side effect of
-joining a network.
+Each value is a map. For example, `{"saved":true,"name":"Lab","hidden":true}`
+keeps a peer under a personal name while hiding it. Absent fields give the
+defaults. Only `saved` pins a node. A hidden node can have no bookmark.
+Forgetting removes `saved` and `name`. Restoring removes `hidden`. Each
+edit preserves unrelated fields and an empty record drops out. Discovery,
+redial history and layout never create entries.
+
+**Contact policies.** Saving, hiding and forgetting have no effect on
+connections, messages or trust. A future personal rule such as “never
+initiate contact” needs enforcement wherever that principal can request
+contact, including through agents. Convex's contact records and blocklist
+apply to the shared node. Refusing a peer for the whole Home would require
+a separate operator decision and network enforcement. Tau currently offers
+only the personal map controls.
 
 **Browsing another directory.** A merged registry does not tell us which
 nodes a particular hub recommends or can currently reach. Fetching an

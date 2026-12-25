@@ -40,12 +40,14 @@ import tau.peers.MapSettings;
 import tau.peers.MapSettingsStore;
 import tau.peers.Node;
 import tau.peers.P2PSource;
+import tau.peers.PeerDirectory;
 import tau.peers.PeerGraph;
 import tau.peers.PeerSource;
 import tau.peers.PeerVisibility;
 import tau.ui.components.Borders;
 import tau.ui.components.Buttons;
 import tau.ui.components.Clipboard;
+import tau.ui.components.Dialogs;
 import tau.ui.components.Documents;
 import tau.ui.components.IdentityMark;
 import tau.ui.components.Labels;
@@ -84,14 +86,15 @@ public final class PeersScreen extends JPanel {
 	private static final Filter REMOVED = new Filter(P2PSource.Scope.REMOVED, "Removed from map");
 	private static final Filter LISTING = new Filter(P2PSource.Scope.LISTING, "Listing this relay ID");
 	private final JComboBox<Filter> routes = new JComboBox<>(new Filter[] {
-		ALL, new Filter(P2PSource.Scope.FORWARDERS, "Offering forwarding"),
+		ALL, new Filter(P2PSource.Scope.SAVED, "Saved peers"), new Filter(P2PSource.Scope.FORWARDERS, "Offering forwarding"),
 		new Filter(P2PSource.Scope.VIA_RELAY, "Advertising a relay"), REMOVED
 	});
 	private final JLabel count = Labels.small(" ");
 	private boolean frameResults;
 	private final ScreenBar filters = new ScreenBar();
 	private final Timer searchLater = new Timer(160, e -> filterPeers());
-	private java.util.Map<String, String> saved = java.util.Map.of();
+	private PeerDirectory directory;
+	private PeerDirectory.Snapshot choices = PeerDirectory.Snapshot.EMPTY;
 	private AutoCloseable subscription;
 	private final Supplier<PeerGraph> local;
 	private final Supplier<MapSettingsStore> stores;
@@ -143,6 +146,8 @@ public final class PeersScreen extends JPanel {
 			}
 		};
 
+		default PeerDirectory peerDirectory() { return null; }
+
 		default PeerVisibility peerVisibility(String principal) {
 			return PeerVisibility.DEFAULT;
 		}
@@ -192,7 +197,7 @@ public final class PeersScreen extends JPanel {
 			public void actAs(boolean operator) {
 				actions.actAs(operator);
 				source.refresh();
-				loadVisibility();
+				loadChoices();
 				filterPeers();
 				update(map.settings(), true);
 				syncActing();
@@ -285,9 +290,26 @@ public final class PeersScreen extends JPanel {
 		reload();
 	}
 
-	private void loadVisibility() {
+	private void loadChoices() {
 		principal = PeersMenu.actingPlanet(local.get(), host.actingAsOperator());
+		// Older builds kept only hashes of removed IDs. Honour those until restored.
 		visibility = principal == null ? PeerVisibility.DEFAULT : host.peerVisibility(principal);
+		readDirectory(true);
+	}
+
+	private void readDirectory(boolean rebind) {
+		choices = PeerDirectory.Snapshot.EMPTY;
+		try {
+			if (rebind) directory = host.peerDirectory();
+			if (directory != null) choices = directory.read();
+		} catch (RuntimeException e) {
+			log.warn("Could not read the peer directory", e);
+			directory = null;
+		}
+	}
+
+	private boolean hasRemoved() {
+		return !choices.hidden().isEmpty() || !visibility.removed().isEmpty();
 	}
 
 	private void filterPeers() {
@@ -297,7 +319,7 @@ public final class PeersScreen extends JPanel {
 		P2PSource.Scope scope = discover.isSelected() && filter != null ? filter.scope() : P2PSource.Scope.MINE;
 		search.putClientProperty(com.formdev.flatlaf.FlatClientProperties.PLACEHOLDER_TEXT,
 			scope == P2PSource.Scope.LISTING ? "Exact relay node ID" : "Search by name or node ID");
-		network.setView(new P2PSource.View(saved, scope, discover.isSelected() ? search.getText() : "", visibility));
+		network.setView(new P2PSource.View(choices, scope, discover.isSelected() ? search.getText() : "", visibility));
 	}
 
 	private void followSource() {
@@ -359,7 +381,7 @@ public final class PeersScreen extends JPanel {
 		store = stores.get();
 		source.refresh();
 		if (network != null) {
-			loadVisibility();
+			loadChoices();
 			frameResults = false;
 			discover.setSelected(false);
 			filters.setVisible(false);
@@ -542,8 +564,8 @@ public final class PeersScreen extends JPanel {
 				if (discover.isSelected()) yield peers.isEmpty() ? "No matching peers" : count.getText();
 				if (discovery.matched() > peers.size()) yield count.getText();
 				long active = peers.stream().filter(n -> Node.CONNECTED.equals(n.status())).count();
-				yield active + (visibility.removed().isEmpty() ? " connected" : " connected on map")
-					+ (saved.isEmpty() ? "" : " · " + saved.size() + " saved");
+				yield active + (!hasRemoved() ? " connected" : " connected on map")
+					+ (choices.saved().isEmpty() ? "" : " · " + choices.saved().size() + " saved");
 			}
 		};
 		c.add(Labels.small(status), "gapbottom 4");
@@ -554,13 +576,21 @@ public final class PeersScreen extends JPanel {
 			c.add(bodyRow(peer, lamp(SolarMap.lamp(peer.status())), null));
 		}
 		if (peers.size() > 4) c.add(Labels.small("Choose Whole map to see more."));
-		if (!visibility.removed().isEmpty()) {
+		if (directory != null) {
+			JButton add = Buttons.secondary("Save peer by ID…");
+			add.addActionListener(e -> editPeer(null));
+			c.add(add, "gaptop 6");
+		}
+		if (hasRemoved()) {
 			c.add(Labels.small("Removal only changes this map."));
 			JButton review = Buttons.secondary("Review removed peers");
 			review.addActionListener(e -> browse(REMOVED, ""));
 			c.add(review, "gaptop 6");
 			JButton restore = Buttons.plain("Restore all to map");
-			restore.addActionListener(e -> changeVisibility(PeerVisibility.DEFAULT));
+			restore.addActionListener(e -> {
+				if (choices.hidden().isEmpty()) changeVisibility(PeerVisibility.DEFAULT);
+				else writeDirectory(directory, directory::restoreAll, PeerVisibility.DEFAULT);
+			});
 			c.add(restore);
 		}
 	}
@@ -585,6 +615,10 @@ public final class PeersScreen extends JPanel {
 			c.add(fact("Agent ID", mark));
 		}
 		c.add(fact("Status", new JLabel(SolarMap.statusLabel(n), lamp(SolarMap.lamp(n.status())), SwingConstants.LEADING)));
+		if (n.is(Node.PEER) && choices.saved().containsKey(n.key())) {
+			c.add(fact("Directory", Labels.small(choices.hidden().contains(n.key()) || visibility.hidden(n.key())
+				? "Saved · hidden" : "Saved")));
+		}
 		if (n.name() != null || n.is(Node.PEER)) {
 			facts(c, n);
 		} else {
@@ -642,14 +676,32 @@ public final class PeersScreen extends JPanel {
 				() -> browse(LISTING, key)));
 		}
 		commands.add(command("Copy node ID", "copy", key, () -> Clipboard.copy(key, map)));
-		if (network != null && principal != null) {
-			boolean removed = visibility.hidden(key);
+		PeerDirectory target = directory;
+		if (target != null) {
+			boolean saved = choices.saved().containsKey(key);
+			commands.add(command(saved ? "Edit local name…" : "Save peer…", "book-open",
+				"Keep this peer on your map when disconnected and optionally give it a local name", () -> {
+					if (target == directory) editPeer(key);
+				}));
+			if (saved) commands.add(command("Forget peer…", "trash-2",
+				"Forget the saved entry and local name. Connections and visibility stay unchanged.", () -> {
+					if (target == directory && Dialogs.confirm(this, "Forget peer",
+							"Remove the saved entry and local name for this peer?\n" + key
+							+ "\nIt can still appear when connected.", "Forget")) {
+						writeDirectory(target, () -> target.forget(key), null);
+					}
+				}));
+		}
+		if (network != null && (target != null || principal != null)) {
+			boolean removed = choices.hidden().contains(key) || visibility.hidden(key);
 			String actor = principal;
 			commands.add(command(removed ? "Restore to map" : "Remove from map", removed ? "eye" : "eye-off",
 				removed ? "Show this peer again when connected or discovered"
 					: "Hide this peer and its agents on your map. The connection stays open.", () -> {
-					if (!actor.equals(principal)) return;
-					changeVisibility(visibility.withHidden(key, !removed));
+					if (!java.util.Objects.equals(actor, principal) || target != directory) return;
+					if (target == null) changeVisibility(visibility.withHidden(key, !removed));
+					else writeDirectory(target, () -> target.hide(key, !removed),
+						visibility.hidden(key) ? visibility.withHidden(key, false) : null);
 				}));
 		}
 		return commands;
@@ -665,10 +717,53 @@ public final class PeersScreen extends JPanel {
 		return command;
 	}
 
+	private void editPeer(String key) {
+		PeerDirectory target = directory;
+		if (target == null) return;
+		if (key == null) {
+			String input = Dialogs.prompt(this, "Save peer", "Full node ID (did:key:z…). Saving does not connect to it.", "");
+			if (input == null || target != directory) return;
+			key = input.strip();
+			if (!PeerDirectory.validKey(key)) {
+				Dialogs.warn(this, "Invalid node ID", "Enter the complete did:key ID of a peer.");
+				return;
+			}
+		}
+		String did = key;
+		String title = choices.saved().containsKey(key) ? "Edit local name" : "Save peer";
+		String name = Dialogs.prompt(this, title, "Local name for " + key
+			+ "\nLeave blank to use the advertised name.", choices.saved().getOrDefault(key, ""));
+		if (name != null) writeDirectory(target, () -> target.save(did, name), null);
+	}
+
+	/** Serialise with layout saves. Only consult the current principal when refreshing the view. */
+	private void writeDirectory(PeerDirectory target, Runnable write, PeerVisibility legacy) {
+		if (target != directory) return;
+		saver.execute(() -> {
+			try {
+				write.run();
+			} catch (RuntimeException e) {
+				log.warn("Could not update the peer directory", e);
+				SwingUtilities.invokeLater(() -> {
+					if (target == directory) Dialogs.warn(this, "Couldn’t save peer settings",
+						e instanceof IllegalArgumentException ? e.getMessage() : "Check your Home and try again.");
+				});
+				return;
+			}
+			SwingUtilities.invokeLater(() -> {
+				readDirectory(false);
+				if (target == directory) changeVisibility(legacy);
+				else filterPeers();
+			});
+		});
+	}
+
 	private void changeVisibility(PeerVisibility next) {
-		visibility = next;
-		host.savePeerVisibility(principal, next);
-		if (next.removed().isEmpty() && routes.getSelectedItem() == REMOVED) {
+		if (next != null) {
+			visibility = next;
+			if (principal != null) host.savePeerVisibility(principal, next);
+		}
+		if (!hasRemoved() && routes.getSelectedItem() == REMOVED) {
 			browse(ALL, "");
 		} else {
 			filterPeers();

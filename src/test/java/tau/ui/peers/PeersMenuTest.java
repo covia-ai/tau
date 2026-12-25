@@ -89,6 +89,34 @@ class PeersMenuTest {
 		assertEquals(PeerVisibility.DEFAULT, saved.get(YOU));
 	}
 
+	@Test
+	void directoryActionsOnBothSurfacesFollowTheActingPrincipal() {
+		String key = convex.auth.ucan.UCAN.toDIDKey(convex.core.data.AccountKey.dummy("ab")).toString();
+		var peer = new Node(key, "Lab", Node.PEER, Node.UNKNOWN, Node.CONNECTED, null, null);
+		var personal = new tau.peers.PeerDirectory(new convex.lattice.cursor.Root<>(), HOME, () -> {});
+		var operator = new tau.peers.PeerDirectory(new convex.lattice.cursor.Root<>(), HOME, () -> {});
+		personal.save(key, "Library");
+		var actions = new PeersScreen.Actions() {
+			boolean asOperator;
+			@Override public boolean actingAsOperator() { return asOperator; }
+			@Override public void actAs(boolean operator) { asOperator = operator; }
+			@Override public void chat(boolean operator, String id) { throw new AssertionError(); }
+			@Override public tau.peers.PeerDirectory peerDirectory() { return asOperator ? operator : personal; }
+		};
+		var screen = new PeersScreen(() -> new PeerGraph(List.of(peer)), new P2PSource(() -> null),
+			() -> local, MapSettingsStore::memory, actions);
+		var live = components(screen, SolarMap.class).getFirst();
+		for (boolean asOperator : List.of(false, true, false)) {
+			actions.actAs(asOperator);
+			screen.reload();
+			live.select(key);
+			var items = components(screen.menu().build(key), JMenuItem.class).stream().map(JMenuItem::getText).toList();
+			assertEquals(items, components(screen, JButton.class).stream().filter(b -> b.getAction() != null)
+				.map(JButton::getText).toList());
+			assertEquals(asOperator ? 4 : 5, items.size(), "a saved peer has a separate forget action");
+		}
+	}
+
 	private static <T> List<T> components(java.awt.Container parent, Class<T> type) {
 		List<T> found = new ArrayList<>();
 		for (var component : parent.getComponents()) {

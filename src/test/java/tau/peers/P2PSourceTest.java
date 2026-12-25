@@ -22,10 +22,27 @@ class P2PSourceTest {
 	}
 
 	@Test
+	void hidingSurvivesForgettingAndRemovedPeersCanBeRestoredOffline() {
+		var choices = new PeerDirectory.Snapshot(java.util.Map.of(OTHER, "Library"), java.util.Set.of("did:key:hidden"));
+		var saved = new P2PSource.View(choices, P2PSource.Scope.SAVED, "", PeerVisibility.DEFAULT);
+		var data = Maps.of("joined", true, "peers", Vectors.of(
+			Maps.of("did", OTHER, "connected", false), Maps.of("did", "did:key:live", "connected", true),
+			Maps.of("did", "did:key:hidden", "connected", true, "agents", Vectors.of("did:example:b/g/Desk"))));
+		assertEquals(java.util.List.of("Library"), P2PSource.decode(data, saved).nodes().stream().map(Node::label).toList());
+		var mine = new P2PSource.View(choices, P2PSource.Scope.MINE, "", PeerVisibility.DEFAULT);
+		assertEquals(2, P2PSource.decode(data, mine).nodes().size());
+		var removed = new P2PSource.View(choices, P2PSource.Scope.REMOVED, "", PeerVisibility.DEFAULT);
+		var offline = P2PSource.decode(Maps.of("joined", false), removed).nodes();
+		assertEquals(1, offline.size());
+		assertEquals("did:key:hidden", offline.getFirst().key());
+		assertEquals(Node.UNKNOWN, offline.getFirst().relation());
+	}
+
+	@Test
 	void useOnlyTheRequestedReadAndKeepPlacementsForUndiscoveredPeers() throws Exception {
 		for (var scope : P2PSource.Scope.values()) {
 			assertEquals("v/ops/p2p/peers", P2PSource.operation(scope, path -> false).toString());
-			String name = scope == P2PSource.Scope.MINE ? "connections" : "discover";
+			String name = (scope == P2PSource.Scope.MINE || scope == P2PSource.Scope.SAVED) ? "connections" : "discover";
 			assertEquals("v/ops/p2p/" + name, P2PSource.operation(scope, path -> true).toString());
 		}
 		var op = P2PSource.operation(P2PSource.Scope.MINE, path -> true);

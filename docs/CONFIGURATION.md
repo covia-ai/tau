@@ -284,10 +284,10 @@ Density*), `ui.window.bounds` and
 opens at about 1200 × 800), `ui.peers.examples` (`on` shows the example
 homes on the Peers map, *Show examples*) and `ui.peers.services` (`on` shows
 the owner's [configured services](proposals/PEERS.md#configured-services),
-*Show services*, off by default). `ui.peers.removed.<principal hash>`
-keeps hashes of the [peers hidden from that map](#p2p-discovery). These
-are local display preferences. Someone with the file and a known node ID
-can compare its hash. On Linux and macOS,
+*Show services*, off by default). Older builds kept hashes of
+[hidden peer IDs](#p2p-discovery) in `ui.peers.removed.<principal hash>`.
+Tau still honours these until restored. Someone with the file and a known
+node ID can compare its hash. On Linux and macOS,
 `ui.developerMenu` (`shown`) adds the Developer menu under *Settings →
 Developer → Developer menu*. Its commands are always available through
 [Search](NAVIGATION.md#the-top-line), including on Windows.
@@ -412,7 +412,7 @@ experimental build:
 
 Open *Settings → Peers → Open the Peers map*. The
 [map](proposals/PEERS.md#discovery-through-a-hub) shows current authenticated
-connections by default. Choose *Discover* to search this Home's known
+connections and your saved peers by default. Choose *Discover* to search this Home's known
 peers by name or node ID, including disconnected peers. *Offering
 forwarding* and *Advertising a relay* filter on what each peer claims.
 Neither confirms a working route. Where Covia reports points of presence,
@@ -420,6 +420,17 @@ choose *Who lists this node?* on a peer card to find peers that list its
 exact ID. The results come from those peers' declarations. Leaving the
 map clears the search and turns off *Discover*. Browsing does not join a
 network or dial a peer.
+
+Choose *Save peer…* on a peer, or click empty space and choose *Save peer
+by ID…* to add one offline. Leave the local name blank to follow the
+peer's advertised name. *Discover → Saved peers* filters the map to
+your visible saved entries. *Forget peer…* removes the saved entry and
+local name. A connected peer can still appear.
+
+Tau keeps saved keys, names and map removals in the acting person's
+[encrypted adapter state](APP_STATE.md). Their authorised agents can
+read these choices at `x/brightside/peers-directory`. Tau does not share
+them with the P2P network. The operator has a separate directory.
 
 To hide a peer and its advertised agents, right-click the peer or select
 it and choose *Remove from map* at the bottom of its details. The network

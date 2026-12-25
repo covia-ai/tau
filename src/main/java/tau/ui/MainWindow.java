@@ -1155,6 +1155,11 @@ public final class MainWindow extends JFrame {
 			new tau.peers.P2PSource(app::venue), homePeers::graph, app::peersMapSettings,
 			new tau.ui.peers.PeersScreen.Actions() {
 				@Override
+				public tau.peers.PeerDirectory peerDirectory() {
+					return app.peerDirectory();
+				}
+
+				@Override
 				public tau.peers.PeerVisibility peerVisibility(String principal) {
 					return tau.peers.PeerVisibility.parse(app.uiPref(tau.peers.PeerVisibility.preference(principal), ""));
 				}

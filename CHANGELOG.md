@@ -71,9 +71,10 @@ that call the old operation names still work.
 
 ### Good to know
 
-- The [Peers map](docs/proposals/PEERS.md) opens on your Home and connected
-  peers by name. Choose *Discover* to browse other nodes. Right-click a
-  peer or open its details to hide or restore it without disconnecting.
+- The [Peers map](docs/proposals/PEERS.md) shows connected and saved peers.
+  Right-click a peer or open its details to save it, give it a local name,
+  forget it or hide it without disconnecting. Choose *Discover* to browse
+  other nodes.
   Examples, configured MCP servers and trusted websites remain optional.
 - Coding jobs are off until you turn them on, and *Turn off* now stops every
   project, including those declared in `config.json`
