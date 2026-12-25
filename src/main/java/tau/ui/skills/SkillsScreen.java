@@ -89,7 +89,7 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 		tree.putClientProperty(FlatClientProperties.TREE_WIDE_SELECTION, true);
 		tree.setBorder(BorderFactory.createEmptyBorder(4, 8, 8, 8));
 		tree.addTreeSelectionListener(e -> {
-			showSelected();
+			if (!showSelected()) return; // the owner stayed with what they were typing
 			if (rebuilding) return; // put back after a rebuild: the owner went nowhere
 			pendingReveal = null; // the owner has chosen something else
 			// A skill opened with the pointer or from a row is a step in the window's history. Moving the
@@ -139,7 +139,8 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 		} finally {
 			rebuilding = false;
 		}
-		showSelected();
+		// A skill being changed is left as it is while the skills are read again under it: what was typed stays.
+		if (page == null || !page.editing()) showSelected();
 		// The same place under what may be another name, or the nearest thing left of it: no step.
 		tau.ui.nav.Navigator.settled(this);
 	}
@@ -238,18 +239,41 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 	// The selected node, described
 	// ------------------------------------------------------------------
 
-	private void showSelected() {
+	/** Asks before what the owner typed is thrown away; tests answer for them. */
+	java.util.function.Predicate<String> discard = name -> tau.ui.components.Dialogs.confirm(this, "Unsaved changes",
+		"Your changes to " + name + " are not saved. Leave without saving them?", "Leave");
+	private TreePath pageAt;
+
+	/** Shows the page of what is selected. False when the owner chose to stay with an edit, and the selection was put back. */
+	private boolean showSelected() {
 		TreePath p = tree.getSelectionPath();
 		DefaultMutableTreeNode t = (p != null && p.getLastPathComponent() instanceof DefaultMutableTreeNode n && n != root)
 			? n : null;
-		// A skill being changed is left as it is while the skills are read again under it: what was typed stays.
-		if (page != null && page.editing() && (rebuilding || (t != null && page.path().equals(nodeOf(t).path())))) return;
+		if (page != null && page.editing()) {
+			if (rebuilding) return true;
+			if (t != null && page.path().equals(nodeOf(t).path())) return true;
+			if (page.dirty() && !discard.test(page.title())) {
+				boolean was = rebuilding;
+				rebuilding = true;
+				try {
+					boolean there = pageAt != null && pageAt.getLastPathComponent() instanceof DefaultMutableTreeNode n
+						&& n.getRoot() == root;
+					if (there) tree.setSelectionPath(pageAt);
+					else select(page.path());
+				} finally {
+					rebuilding = was;
+				}
+				return false;
+			}
+		}
+		pageAt = p;
 		page = (t == null) ? null : new SkillPage(nodeOf(t), tools, child -> open(t, child), (host == null) ? null : edits);
 		JComponent view = (page == null) ? nothing() : Scrolls.vertical(page);
 		detail.removeAll();
 		detail.add(view, BorderLayout.CENTER);
 		detail.revalidate();
 		detail.repaint();
+		return true;
 	}
 
 	/** Opens {@code child} where it sits beneath {@code parent}, so the way back up is the way the owner came. */
@@ -277,6 +301,11 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 
 		/** The skills may have changed: read them again. */
 		void changed();
+
+		/** The file on this computer the skill at {@code path} is read from at each start, or null when it is kept only in the venue. */
+		default String file(String path) {
+			return null;
+		}
 	}
 
 	private Host host;
@@ -321,13 +350,26 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 
 		@Override
 		public void show(String path) {
-			SkillPage was = page;
-			page = null; // made again from what is kept now
+			// Not there yet when the skills have still to be read again: it is opened when they are.
 			if (!select(path)) pendingReveal = path;
-			if (page == null) {
-				page = was;
-				showSelected();
-			}
+		}
+
+		@Override
+		public void again(SkillPage from) {
+			if (page != from) return; // the owner has gone elsewhere
+			page = null;
+			showSelected();
+		}
+
+		@Override
+		public boolean current(SkillPage from) {
+			return page == from;
+		}
+
+		@Override
+		public String file(String path) {
+			Host h = host;
+			return (h == null) ? null : h.file(path);
 		}
 
 		@Override

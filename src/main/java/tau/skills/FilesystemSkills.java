@@ -129,6 +129,19 @@ public final class FilesystemSkills {
 		return "w/skills/" + name;
 	}
 
+	/**
+	 * The file in {@code dir} the skill called {@code name} is imported from
+	 * at each start, or null when there is none: such a skill is changed in
+	 * its file, since the import writes the file over what the venue keeps.
+	 */
+	public static Path fileOf(Path dir, String name) {
+		if (dir == null || !Files.isDirectory(dir)) return null;
+		for (Source source : discover(dir)) {
+			if (name.equals(sanitiseName(source.name()))) return source.file();
+		}
+		return null;
+	}
+
 	/** Whether a stored skill asset already carries this file's name, description and body. */
 	static boolean matches(ACell stored, Parsed parsed) {
 		if (stored == null) return false;

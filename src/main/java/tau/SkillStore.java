@@ -5,6 +5,8 @@ import java.util.concurrent.TimeUnit;
 
 import convex.core.data.ACell;
 import convex.core.data.Maps;
+import convex.core.data.Strings;
+import covia.venue.RequestContext;
 
 /**
  * Reading and changing a skill where the venue keeps it, as the owner.
@@ -21,7 +23,16 @@ public final class SkillStore {
 
 	/** The value kept at {@code path} as {@code owner} sees it, or null when nothing is there. */
 	public static ACell read(EmbeddedVenue venue, String owner, String path) {
-		return (venue == null || owner == null) ? null : venue.resolve(owner, path);
+		try {
+			return (venue == null || owner == null) ? null : kept(venue, owner, path);
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	/** As {@link #read}, but a read that fails is thrown, not taken for nothing being there. */
+	private static ACell kept(EmbeddedVenue venue, String owner, String path) {
+		return venue.engine().resolvePath(Strings.create(path), RequestContext.of(Strings.create(owner)));
 	}
 
 	/**
@@ -38,7 +49,7 @@ public final class SkillStore {
 	 */
 	public static void write(EmbeddedVenue venue, String owner, String path, ACell base, ACell value) throws Exception {
 		if (venue == null || owner == null) throw new IllegalStateException(Tau.APP_NAME + " is still starting.");
-		if (!Objects.equals(venue.resolve(owner, path), base)) {
+		if (!Objects.equals(kept(venue, owner, path), base)) {
 			throw new IllegalStateException((base == null) ? "You already have a skill there. Open it to change it."
 				: "This skill was changed while you were editing. Copy your text, cancel, and edit it again.");
 		}

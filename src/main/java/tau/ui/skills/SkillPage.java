@@ -92,13 +92,24 @@ final class SkillPage extends JPanel {
 		 */
 		void write(String path, ACell base, ACell value, Consumer<String> done);
 
-		/** Shows the skill now at {@code path}. */
+		/** Opens the skill now at {@code path}, once the skills read again hold it. */
 		void show(String path);
+
+		/** Makes {@code from}'s page again from what is kept now, if the owner is still on it. */
+		void again(SkillPage from);
+
+		/** Whether {@code from} is still the page on view. */
+		boolean current(SkillPage from);
+
+		/** The file on this computer the skill at {@code path} is read from at each start, or null. */
+		String file(String path);
 
 		/** Asks the owner for a name for a new skill; null when they give none. */
 		String askName();
 	}
 
+	/** A name the owner's library can hold: lowercase letters, digits and hyphens, 64 at most. */
+	private static final java.util.regex.Pattern NAME = java.util.regex.Pattern.compile("(?=.{1,64}$)[a-z0-9]+(-[a-z0-9]+)*");
 	private final SkillTree.Node node;
 	private final Edits edits;
 	/** The parts of a skill's page that editing replaces, and the editor while one is open. */
@@ -115,6 +126,17 @@ final class SkillPage extends JPanel {
 		return editor != null;
 	}
 
+	/** Whether the open editor holds something that has not been saved. */
+	boolean dirty() {
+		return editor != null && !(what.getText().equals(whatWas) && body.getText().equals(bodyWas));
+	}
+
+	private TextArea what;
+	private TextArea body;
+	private String whatWas;
+	private String bodyWas;
+	private boolean busy;
+
 	/** The path of what this page shows. */
 	String path() {
 		return node.path();
@@ -125,6 +147,10 @@ final class SkillPage extends JPanel {
 		PageHeader top = new PageHeader("book-open", s.name(), s.path(), true, aside(s));
 		add(top);
 		status.setName("skill-status");
+		status.setVisible(false);
+		add(status, "hidemode 3");
+		String file = (edits != null && edits.own(s.path())) ? edits.file(s.path()) : null;
+		if (file != null) say("Read at each start from " + file + ". Change it there.", false);
 		int leads = s.children().size();
 		add(summary(
 			new StatTile(s.shadowed() ? "layers" : "circle-check", s.shadowed() ? Tone.WARNING : Tone.SUCCESS, "State",
@@ -185,7 +211,8 @@ final class SkillPage extends JPanel {
 		PageHeader top = new PageHeader("library", node.label(), node.path(), true, make);
 		add(top);
 		status.setName("skill-status");
-		if (make != null) add(status);
+		status.setVisible(false);
+		if (make != null) add(status, "hidemode 3");
 		Section skills = new Section("Skills", "The assistant searches its directories in order; the first skill of a "
 			+ "name wins, and a later one of the same name is shadowed.", node.children().size());
 		if (node.children().isEmpty()) skills.note("None yet.");
@@ -206,7 +233,8 @@ final class SkillPage extends JPanel {
 		JPanel p = new JPanel(new MigLayout("insets 0, gapx 8", "", ""));
 		p.setOpaque(false);
 		if (s.shadowed()) p.add(new Chip("Shadowed", "layers", Tone.WARNING));
-		if (edits != null) {
+		// A skill read from a file at each start is changed in that file: a change made here would be undone.
+		if (edits != null && !(edits.own(s.path()) && edits.file(s.path()) != null)) {
 			boolean own = edits.own(s.path());
 			JButton change = Buttons.withIcon(Buttons.action(own ? "Edit" : "Copy to edit"), own ? "file-text" : "copy",
 				own ? this::edit : this::copy);
@@ -230,15 +258,20 @@ final class SkillPage extends JPanel {
 
 	private void say(String text, boolean error) {
 		status.setText((text == null || text.isBlank()) ? " " : text);
+		status.setVisible(text != null && !text.isBlank());
 		Styles.classes(status, Styles.SMALL, error ? Styles.ERROR : Styles.MUTED);
 	}
 
 	/** Opens the editor on the skill as it is kept now. */
 	private void edit() {
-		if (editing()) return;
+		if (editing() || busy) return;
+		busy = true;
+		change.setEnabled(false);
 		say("Reading…", false);
 		edits.read(node.path(), (value, error) -> {
+			busy = false;
 			if (error != null || !(value instanceof AMap)) {
+				change.setEnabled(true);
 				say((error != null) ? error : "This skill is kept elsewhere and can't be changed here.", true);
 				return;
 			}
@@ -253,17 +286,19 @@ final class SkillPage extends JPanel {
 		AMap<AString, ACell> map = (AMap<AString, ACell>) value;
 		boolean inline = RT.getIn(value, "content", "inline") instanceof AString
 			|| RT.getIn(value, "content") == null;
-		TextArea what = new TextArea(3, 40);
+		what = new TextArea(3, 40);
 		what.setName("edit-description");
 		what.setLineWrap(true);
 		what.setWrapStyleWord(true);
 		what.setText(RT.getIn(value, "description") instanceof AString d ? d.toString() : "");
-		TextArea body = new TextArea(18, 40);
+		body = new TextArea(18, 40);
 		body.setName("edit-instructions");
 		body.setLineWrap(true);
 		body.setWrapStyleWord(true);
 		body.setText(inline && RT.getIn(value, "content", "inline") instanceof AString t ? t.toString() : "");
 		body.setEditable(inline);
+		whatWas = what.getText();
+		bodyWas = body.getText();
 
 		Section form = new Section("Editing " + node.label(), null, -1);
 		form.row(Labels.small("What it is for: one line the assistant sees before loading it", Styles.MUTED));
@@ -281,29 +316,32 @@ final class SkillPage extends JPanel {
 		buttons.add(cancel);
 		buttons.add(status, "wmin 0");
 		form.row(buttons);
-		cancel.addActionListener(e -> close(true));
+		cancel.addActionListener(e -> close());
 		save.addActionListener(e -> {
-			AMap<AString, ACell> next = map.assoc(Strings.create("description"), Strings.create(what.getText().strip()));
+			// One line: it is what the assistant sees in a list of skills.
+			AMap<AString, ACell> next = map.assoc(Strings.create("description"),
+				Strings.create(what.getText().strip().replaceAll("\\s*\\R\\s*", " ")));
 			if (inline) {
 				AMap<AString, ACell> content = (RT.getIn(value, "content") instanceof AMap<?, ?> c)
 					? (AMap<AString, ACell>) c : Maps.of("contentType", "text/markdown");
 				next = next.assoc(Strings.create("content"), content.assoc(Strings.create("inline"), Strings.create(body.getText())));
 			}
 			if (next.equals(kept)) {
-				close(true);
+				close();
 				return;
 			}
 			save.setEnabled(false);
+			cancel.setEnabled(false);
 			say("Saving…", false);
 			// One write of the whole skill: it is all saved or none of it, and the page then follows the value.
 			edits.write(node.path(), kept, next, error -> {
 				save.setEnabled(true);
+				cancel.setEnabled(true);
 				if (error != null) say(error, true);
-				else close(false);
+				else close();
 			});
 		});
 		editor = form;
-		change.setEnabled(false);
 		int at = getComponentZOrder(about);
 		remove(about);
 		if (instructions != null) remove(instructions);
@@ -313,36 +351,44 @@ final class SkillPage extends JPanel {
 		what.requestFocusInWindow();
 	}
 
-	/** Leaves the editor. After a save the page is made again from the new value; after a cancel it goes back as it was. */
-	private void close(boolean cancelled) {
+	/** Leaves the editor: the page is made again from what is kept now, so it shows no more than the venue holds. */
+	private void close() {
 		if (editor == null) return;
-		int at = getComponentZOrder(editor);
 		remove(editor);
 		editor = null;
-		change.setEnabled(true);
-		add(about, at);
-		if (instructions != null) add(instructions, at + 1);
-		say(null, false);
 		revalidate();
 		repaint();
-		if (!cancelled) edits.show(node.path());
+		edits.again(this);
 	}
 
 	/** Copies a skill the owner cannot change into their own skills, where a skill of the same name takes its place. */
 	private void copy() {
 		SkillIndex.Skill s = node.skill();
-		String to = "w/skills/" + s.name();
+		if (busy) return;
+		// The last part of where it is kept: the name it is loaded by, and one the owner's library can hold.
+		String name = s.path().substring(s.path().lastIndexOf('/') + 1);
+		if (!NAME.matcher(name).matches()) {
+			say("This skill's name can't be used in Your skills. Make a new skill and paste its text.", true);
+			return;
+		}
+		String to = "w/skills/" + name;
+		busy = true;
+		change.setEnabled(false);
 		say("Copying…", false);
 		edits.read(s.path(), (value, error) -> {
 			if (error != null || !(value instanceof AMap)) {
+				busy = false;
+				change.setEnabled(true);
 				say((error != null) ? error : "This skill is kept elsewhere and can't be copied from here.", true);
 				return;
 			}
 			edits.write(to, null, value, refused -> {
+				busy = false;
+				change.setEnabled(true);
 				if (refused != null) say(refused, true);
 				else {
-					say("Copied to Your skills as " + s.name() + ".", false);
-					edits.show(to);
+					say("Copied to Your skills as " + name + ".", false);
+					if (edits.current(this)) edits.show(to);
 				}
 			});
 		});
@@ -352,7 +398,7 @@ final class SkillPage extends JPanel {
 	private void create() {
 		String name = edits.askName();
 		if (name == null) return;
-		if (!name.matches("[a-z0-9]+(-[a-z0-9]+)*") || name.length() > 64) {
+		if (!NAME.matcher(name).matches()) {
 			say("A skill's name is lowercase letters, digits and hyphens, such as weekly-report.", true);
 			return;
 		}
@@ -364,7 +410,7 @@ final class SkillPage extends JPanel {
 			if (refused != null) say(refused, true);
 			else {
 				say(null, false);
-				edits.show(to);
+				if (edits.current(this)) edits.show(to);
 			}
 		});
 	}

@@ -152,6 +152,12 @@ class SkillsScreenTest {
 		final List<String> writes = new java.util.ArrayList<>();
 		String refusal;
 		int changes;
+		String file;
+
+		@Override
+		public String file(String path) {
+			return file;
+		}
 
 		@Override
 		public convex.core.data.ACell read(String path) {
@@ -279,5 +285,103 @@ class SkillsScreenTest {
 			new SkillIndex.Skill("work", "w/skills/work", "w/skills", "Old.", List.of(), List.of(), false)));
 		screen.reveal("w/skills/work");
 		assertEquals(null, named(screen.page(), "edit-skill", javax.swing.JButton.class));
+	}
+
+	/** Choosing something else while an edit is unsaved asks first; staying keeps the editor and the selection. */
+	@Test
+	void leavingAnUnsavedEditAsksFirst() {
+		Kept kept = new Kept();
+		kept.at.put("w/skills/work", convex.core.data.Maps.of("name", "work", "description", "Old."));
+		SkillsScreen screen = editable(kept);
+		List<String> asked = new java.util.ArrayList<>();
+		boolean[] leave = { false };
+		screen.discard = name -> {
+			asked.add(name);
+			return leave[0];
+		};
+		var work = new SkillIndex.Skill("work", "w/skills/work", "w/skills", "Old.", List.of(), List.of(), false);
+		var other = new SkillIndex.Skill("other", "w/skills/other", "w/skills", "Other.", List.of(), List.of(), false);
+		screen.setSkills("Scout", List.of("w/skills"), List.of(work, other));
+		screen.reveal("w/skills/work");
+		SkillPage page = screen.page();
+		named(page, "edit-skill", javax.swing.JButton.class).doClick();
+
+		screen.reveal("w/skills/other");
+		screen.reveal("w/skills/work");
+		assertEquals(List.of(), asked, "nothing typed: nothing to ask");
+		assertNotSame(page, screen.page());
+
+		page = screen.page();
+		named(page, "edit-skill", javax.swing.JButton.class).doClick();
+		named(page, "edit-description", javax.swing.JTextArea.class).setText("Typed.");
+		screen.reveal("w/skills/other");
+		assertEquals(List.of("work"), asked);
+		assertSame(page, screen.page(), "staying keeps the editor");
+		assertEquals("w/skills/work", screen.selectedPath(), "and the selection");
+		assertEquals("Typed.", named(page, "edit-description", javax.swing.JTextArea.class).getText());
+
+		// The skill goes while it is being edited: what was typed is still there to copy.
+		screen.setSkills("Scout", List.of("w/skills"), List.of(other));
+		assertSame(page, screen.page());
+
+		leave[0] = true;
+		screen.reveal("w/skills/other");
+		assertEquals("w/skills/other", screen.selectedPath());
+		assertEquals("other", screen.page().title());
+	}
+
+	/** Cancel after the skills were read again shows the skill as it is now, not as it was when the edit began. */
+	@Test
+	void cancelShowsTheSkillAsItIsNow() {
+		Kept kept = new Kept();
+		kept.at.put("w/skills/work", convex.core.data.Maps.of("name", "work", "description", "Old."));
+		SkillsScreen screen = editable(kept);
+		screen.setSkills("Scout", List.of("w/skills"), List.of(
+			new SkillIndex.Skill("work", "w/skills/work", "w/skills", "Old.", List.of(), List.of(), false)));
+		screen.reveal("w/skills/work");
+		SkillPage page = screen.page();
+		named(page, "edit-skill", javax.swing.JButton.class).doClick();
+		screen.setSkills("Scout", List.of("w/skills"), List.of(
+			new SkillIndex.Skill("work", "w/skills/work", "w/skills", "Old.", List.of(), List.of("b/x"), false)));
+		assertEquals(0, page.rows().size());
+		named(page, "cancel-edit", javax.swing.JButton.class).doClick();
+		assertNotSame(page, screen.page());
+		assertEquals(1, screen.page().rows().size(), "what it leads to now");
+	}
+
+	/** A skill read from a file at each start is changed in the file: the page says where, and offers no edit. */
+	@Test
+	void aSkillKeptInAFileIsChangedThere() {
+		Kept kept = new Kept();
+		kept.file = "/home/sam/.tau/skills/work/SKILL.md";
+		SkillsScreen screen = editable(kept);
+		screen.setSkills("Scout", List.of("w/skills", "v/x"), List.of(
+			new SkillIndex.Skill("work", "w/skills/work", "w/skills", "Old.", List.of(), List.of(), false),
+			new SkillIndex.Skill("coding", "v/x/coding", "v/x", "Code.", List.of(), List.of(), false)));
+		screen.reveal("w/skills/work");
+		assertEquals(null, named(screen.page(), "edit-skill", javax.swing.JButton.class));
+		assertEquals(true, named(screen.page(), "skill-status", javax.swing.JLabel.class).getText().contains(kept.file));
+		screen.reveal("v/x/coding");
+		assertEquals("Copy to edit", named(screen.page(), "edit-skill", javax.swing.JButton.class).getText(),
+			"one that is not the owner's is still copied");
+	}
+
+	/** A copy is opened once the skills read again hold it. */
+	@Test
+	void aCopyIsOpenedWhenTheSkillsHoldIt() {
+		Kept kept = new Kept();
+		kept.at.put("v/x/coding", convex.core.data.Maps.of("name", "Coding / style", "description", "Code."));
+		SkillsScreen screen = editable(kept);
+		var shipped = new SkillIndex.Skill("Coding / style", "v/x/coding", "v/x", "Code.", List.of(), List.of(), false);
+		screen.setSkills("Scout", List.of("w/skills", "v/x"), List.of(shipped));
+		screen.reveal("v/x/coding");
+		named(screen.page(), "edit-skill", javax.swing.JButton.class).doClick();
+		assertEquals(List.of("w/skills/coding"), kept.writes, "by the name it is kept under, not the one it shows");
+		assertEquals("v/x/coding", screen.selectedPath(), "not there to open yet");
+		screen.setSkills("Scout", List.of("w/skills", "v/x"), List.of(
+			new SkillIndex.Skill("Coding / style", "w/skills/coding", "w/skills", "Code.", List.of(), List.of(), false),
+			new SkillIndex.Skill("Coding / style", "v/x/coding", "v/x", "Code.", List.of(), List.of(), true)));
+		assertEquals("w/skills/coding", screen.selectedPath());
+		assertEquals("Edit", named(screen.page(), "edit-skill", javax.swing.JButton.class).getText());
 	}
 }

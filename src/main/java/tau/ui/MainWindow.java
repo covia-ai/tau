@@ -1156,6 +1156,13 @@ public final class MainWindow extends JFrame {
 			public void changed() {
 				app.refreshSkills();
 			}
+
+			@Override
+			public String file(String path) {
+				java.nio.file.Path found = tau.skills.FilesystemSkills.fileOf(app.config().skillsDir(),
+					path.substring(path.lastIndexOf('/') + 1));
+				return (found == null) ? null : found.toString();
+			}
 		});
 		// A skill is a value in the lattice, and which ones an agent can find is in its record: the screen is
 		// read again when the agent's configuration or the owner's workspace changes while it shows. Both are
