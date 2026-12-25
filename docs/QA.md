@@ -173,6 +173,8 @@ Every candidate is installed over two things, each from a copy of real data:
 After each, check that chats open and carry on, that memory, skills, keys,
 agents, schedules and connected tools are there, that a backup from before the
 upgrade is in `backups/`, and that the Record and the Inbox still open.
+The step-by-step list, with a made-up Brightside install to start from, is in
+[RELEASE.md](RELEASE.md#trying-an-upgrade-by-hand).
 
 ## The soak
 

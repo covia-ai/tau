@@ -15,6 +15,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.function.Consumer;
 
+import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -25,6 +26,7 @@ import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
@@ -49,6 +51,7 @@ import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 import tau.ui.jobs.JobStatus;
 import tau.ui.orbit.HourStrip;
+import tau.ui.shell.Keys;
 
 /**
  * The Record: every job run for you on this computer, newest first, each row
@@ -148,9 +151,7 @@ public final class RecordScreen extends JPanel {
 				if (e.getClickCount() != 2 || !SwingUtilities.isLeftMouseButton(e)) return;
 				int r = table.rowAtPoint(e.getPoint());
 				if (r < 0) return;
-				int index = table.convertRowIndexToModel(r);
-				String id = left.isSelected() ? leftModel.rows.get(index).jobId() : model.rows.get(index).id();
-				if (id != null) host.openInJobs(id);
+				openRow(r);
 			}
 
 			@Override
@@ -168,10 +169,21 @@ public final class RecordScreen extends JPanel {
 				int r = table.rowAtPoint(e.getPoint());
 				if (r < 0) return;
 				table.setRowSelectionInterval(r, r);
-				int index = table.convertRowIndexToModel(r);
-				JPopupMenu menu = left.isSelected() ? menuFor(leftModel.rows.get(index)) : menuFor(model.rows.get(index));
-				menu.show(table, e.getX(), e.getY());
+				menuAt(r).show(table, e.getX(), e.getY());
 			}
+		});
+		table.getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke("ENTER"), "open");
+		table.getActionMap().put("open", new AbstractAction() {
+			@Override
+			public void actionPerformed(java.awt.event.ActionEvent e) {
+				if (table.getSelectedRow() >= 0) openRow(table.getSelectedRow());
+			}
+		});
+		Keys.onMenu(table, () -> {
+			int r = table.getSelectedRow();
+			if (r < 0) return;
+			java.awt.Rectangle at = table.getCellRect(r, 0, true);
+			menuAt(r).show(table, at.x + 16, at.y + at.height);
 		});
 
 		hours.onSelect(h -> applyHour());
@@ -438,6 +450,19 @@ public final class RecordScreen extends JPanel {
 	void setClock(Clock clock) {
 		this.clock = clock;
 		setRows(all);
+	}
+
+	/** Opens the job of the row at {@code r} in the table, if it has one. */
+	private void openRow(int r) {
+		int index = table.convertRowIndexToModel(r);
+		String id = left.isSelected() ? leftModel.rows.get(index).jobId() : model.rows.get(index).id();
+		if (id != null) host.openInJobs(id);
+	}
+
+	/** The menu of the row at {@code r} in the table. */
+	private JPopupMenu menuAt(int r) {
+		int index = table.convertRowIndexToModel(r);
+		return left.isSelected() ? menuFor(leftModel.rows.get(index)) : menuFor(model.rows.get(index));
 	}
 
 	/** A step's actions: open its job, if it has one, and copy it. Nothing that changes the record. */

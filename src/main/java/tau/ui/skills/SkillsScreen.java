@@ -89,7 +89,7 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 		tree.putClientProperty(FlatClientProperties.TREE_WIDE_SELECTION, true);
 		tree.setBorder(BorderFactory.createEmptyBorder(4, 8, 8, 8));
 		tree.addTreeSelectionListener(e -> {
-			showSelected();
+			if (!showSelected()) return; // the owner stayed with what they were typing
 			if (rebuilding) return; // put back after a rebuild: the owner went nowhere
 			pendingReveal = null; // the owner has chosen something else
 			// A skill opened with the pointer or from a row is a step in the window's history. Moving the
@@ -139,7 +139,8 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 		} finally {
 			rebuilding = false;
 		}
-		showSelected();
+		// A skill being changed is left as it is while the skills are read again under it: what was typed stays.
+		if (page == null || !page.editing()) showSelected();
 		// The same place under what may be another name, or the nearest thing left of it: no step.
 		tau.ui.nav.Navigator.settled(this);
 	}
@@ -238,16 +239,41 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 	// The selected node, described
 	// ------------------------------------------------------------------
 
-	private void showSelected() {
+	/** Asks before what the owner typed is thrown away; tests answer for them. */
+	java.util.function.Predicate<String> discard = name -> tau.ui.components.Dialogs.confirm(this, "Unsaved changes",
+		"Your changes to " + name + " are not saved. Leave without saving them?", "Leave");
+	private TreePath pageAt;
+
+	/** Shows the page of what is selected. False when the owner chose to stay with an edit, and the selection was put back. */
+	private boolean showSelected() {
 		TreePath p = tree.getSelectionPath();
 		DefaultMutableTreeNode t = (p != null && p.getLastPathComponent() instanceof DefaultMutableTreeNode n && n != root)
 			? n : null;
-		page = (t == null) ? null : new SkillPage(nodeOf(t), tools, child -> open(t, child));
+		if (page != null && page.editing()) {
+			if (rebuilding) return true;
+			if (t != null && page.path().equals(nodeOf(t).path())) return true;
+			if (page.dirty() && !discard.test(page.title())) {
+				boolean was = rebuilding;
+				rebuilding = true;
+				try {
+					boolean there = pageAt != null && pageAt.getLastPathComponent() instanceof DefaultMutableTreeNode n
+						&& n.getRoot() == root;
+					if (there) tree.setSelectionPath(pageAt);
+					else select(page.path());
+				} finally {
+					rebuilding = was;
+				}
+				return false;
+			}
+		}
+		pageAt = p;
+		page = (t == null) ? null : new SkillPage(nodeOf(t), tools, child -> open(t, child), (host == null) ? null : edits);
 		JComponent view = (page == null) ? nothing() : Scrolls.vertical(page);
 		detail.removeAll();
 		detail.add(view, BorderLayout.CENTER);
 		detail.revalidate();
 		detail.repaint();
+		return true;
 	}
 
 	/** Opens {@code child} where it sits beneath {@code parent}, so the way back up is the way the owner came. */
@@ -259,6 +285,131 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 				return;
 			}
 		}
+	}
+
+	/**
+	 * Reading and writing skills where they are kept, as the owner. Both
+	 * are called off the event thread and may take a moment; a refusal or a
+	 * failure is thrown, with words fit to show.
+	 */
+	public interface Host {
+		/** The value at {@code path}, or null when nothing is there. */
+		convex.core.data.ACell read(String path) throws Exception;
+
+		/** Puts {@code value} at {@code path} in one write, if what is there is still {@code base} (null: nothing). */
+		void write(String path, convex.core.data.ACell base, convex.core.data.ACell value) throws Exception;
+
+		/** The skills may have changed: read them again. */
+		void changed();
+
+		/** The file on this computer the skill at {@code path} is read from at each start, or null when it is kept only in the venue. */
+		default String file(String path) {
+			return null;
+		}
+	}
+
+	private Host host;
+	/** For tests: the host's work is done where it is asked for, not on a thread of its own. */
+	boolean inline;
+
+	/** Lets the screen show a skill's own text and change the owner's own skills; null (the default) for neither. */
+	public void setHost(Host host) {
+		this.host = host;
+		showSelected();
+	}
+
+	private final SkillPage.Edits edits = new SkillPage.Edits() {
+		@Override
+		public boolean own(String path) {
+			// The owner's workspace is theirs to write; whether a write is allowed is still the venue's to say.
+			return path.startsWith("w/skills/");
+		}
+
+		@Override
+		public void read(String path, java.util.function.BiConsumer<convex.core.data.ACell, String> done) {
+			Host h = host;
+			work(() -> {
+				convex.core.data.ACell value = h.read(path);
+				if (value == null) throw new IllegalStateException("Nothing is kept at " + path + " now.");
+				return value;
+			}, done);
+		}
+
+		@Override
+		public void write(String path, convex.core.data.ACell base, convex.core.data.ACell value,
+				java.util.function.Consumer<String> done) {
+			Host h = host;
+			work(() -> {
+				h.write(path, base, value);
+				return null;
+			}, (nothing, error) -> {
+				if (error == null) h.changed();
+				done.accept(error);
+			});
+		}
+
+		@Override
+		public void show(String path) {
+			// Not there yet when the skills have still to be read again: it is opened when they are.
+			if (!select(path)) pendingReveal = path;
+		}
+
+		@Override
+		public void again(SkillPage from) {
+			if (page != from) return; // the owner has gone elsewhere
+			page = null;
+			showSelected();
+		}
+
+		@Override
+		public boolean current(SkillPage from) {
+			return page == from;
+		}
+
+		@Override
+		public String file(String path) {
+			Host h = host;
+			return (h == null) ? null : h.file(path);
+		}
+
+		@Override
+		public String askName() {
+			String name = tau.ui.components.Dialogs.prompt(SkillsScreen.this, "New skill",
+				"A short name for the skill, in lowercase letters, digits and hyphens:", "");
+			return (name == null || name.isBlank()) ? null : name.strip();
+		}
+	};
+
+	private interface Work<T> {
+		T run() throws Exception;
+	}
+
+	/** Runs {@code work} off the event thread and tells {@code done}, on it, what it gave or why it failed. */
+	private <T> void work(Work<T> work, java.util.function.BiConsumer<T, String> done) {
+		if (inline) {
+			T value = null;
+			String error = null;
+			try {
+				value = work.run();
+			} catch (Exception e) {
+				error = e.getMessage();
+			}
+			done.accept(value, error);
+			return;
+		}
+		Thread.ofVirtual().name("tau-skill-edit").start(() -> {
+			T value = null;
+			String error = null;
+			try {
+				value = work.run();
+			} catch (Exception e) {
+				Throwable cause = (e instanceof java.util.concurrent.ExecutionException && e.getCause() != null) ? e.getCause() : e;
+				error = (cause.getMessage() == null || cause.getMessage().isBlank()) ? cause.toString() : cause.getMessage();
+			}
+			T v = value;
+			String why = error;
+			javax.swing.SwingUtilities.invokeLater(() -> done.accept(v, why));
+		});
 	}
 
 	/** The page of whatever is selected, or null: for tests. */

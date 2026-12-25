@@ -211,7 +211,8 @@ The venue keeps an open request and its job across a restart, and an agent's
 own ask has its answer carried back to its session by Covia. Some asks are
 Tau's own, waited on by the running app: the web gateway's cards, the change
 gate's and the gods' bridge approvals. Each carries a mark in its request
-saying which it is (`OwnAsks`). Their waiter goes with the process, so:
+saying which it is, read only where the request's route, which the venue
+keeps, says Tau raised it (`OwnAsks`). Their waiter goes with the process, so:
 
 - **Asks whose waiting call has ended are closed.** A web card, a change
   approval or a bridge approval left open by the last run is closed when the

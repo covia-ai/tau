@@ -21,8 +21,9 @@ import convex.core.data.ACell;
  */
 public final class SessionFeed implements AutoCloseable {
 
+	/** @param failed the selected session's latest turn when it failed, else null */
 	public record Update(ACell record, List<SessionHistory.Session> sessions,
-			String selectedId, SessionHistory.Snapshot selected, boolean active) {
+			String selectedId, SessionHistory.Snapshot selected, boolean active, SessionHistory.FailedTurn failed) {
 	}
 
 	private final Supplier<ACell> read;
@@ -84,7 +85,7 @@ public final class SessionFeed implements AutoCloseable {
 				// A removed session must never fall back to a different conversation.
 				if (selected != null && !sid.equals(selected.sessionId())) selected = null;
 				return new Update(record, SessionHistory.sessionsOf(record), sid, selected,
-					SessionHistory.isSessionActive(record, sid));
+					SessionHistory.isSessionActive(record, sid), SessionHistory.failedTurn(record, sid));
 			}
 
 			@Override

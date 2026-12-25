@@ -59,4 +59,47 @@ class NotesKeptTest {
 			assertEquals(note, panel.rows().get(panel.rows().size() - 1));
 		});
 	}
+
+	/** Nobody waits for a queued message, so its failed turn is shown from the venue's record. */
+	@Test
+	void aTurnNobodyWaitedForShowsItsFailureOnceAboveWhatIsQueued() throws Exception {
+		LAF.init(LAF.TAU_DARK, null, null, false, null);
+		String error = "Transition failed: Model provider ollama failed to answer for model x (HTTP 500: down); retry later";
+		SwingUtilities.invokeAndWait(() -> {
+			ChatPanel panel = new ChatPanel();
+			panel.restore(List.of(HELLO, new SessionHistory.Message("user", "next", null, true, false)));
+			Component queued = panel.rows().get(1);
+			var first = new SessionHistory.FailedTurn(0, 10, 20, error);
+			panel.showFailedTurn(first, 1);
+			assertEquals(3, panel.rows().size());
+			assertEquals(queued, panel.rows().get(2), "the failure is above the message still queued");
+
+			// The queued one is taken, and fails the same way
+			panel.refreshTo(List.of(HELLO, new SessionHistory.Message("user", "next", null, false, false)));
+			panel.showFailedTurn(first, 0);
+			assertEquals(3, panel.rows().size(), "a turn's failure is shown once");
+			panel.showFailedTurn(new SessionHistory.FailedTurn(10, 30, 40, error), 0);
+			assertEquals(4, panel.rows().size(), "the next turn's is its own");
+
+			// Read by a turn that has failed, but still drawn as queued: the failure goes under it
+			ChatPanel lagging = new ChatPanel();
+			lagging.restore(List.of(HELLO, new SessionHistory.Message("user", "next", null, true, false)));
+			Component read = lagging.rows().get(1);
+			lagging.showFailedTurn(first, 0);
+			assertEquals(read, lagging.rows().get(1));
+
+			// Another agent's chat and back: the transcript is drawn without its notes, so the failure is told again
+			lagging.restore(List.of(HELLO));
+			assertEquals(1, lagging.rows().size());
+			lagging.showFailedTurn(first, 0);
+			assertEquals(2, lagging.rows().size());
+
+			// Compacted, the conversation is shorter, and a later failure still shows
+			panel.refreshTo(List.of(HELLO));
+			panel.showFailedTurn(new SessionHistory.FailedTurn(30, 50, 60, error), 0);
+			assertEquals(4, panel.rows().size());
+			panel.showFailedTurn(null, 0);
+			assertEquals(4, panel.rows().size());
+		});
+	}
 }

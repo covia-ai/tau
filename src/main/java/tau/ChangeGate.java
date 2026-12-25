@@ -770,7 +770,7 @@ final class ChangeGate {
 
 	/** Raises {@code card} as {@code as}, for the call {@code ctx} makes. */
 	private Job raise(RequestContext ctx, ACell card, RequestContext as) {
-		return app().approvals().raised(engine.jobs().invokeOperation(OP_HITL_REQUEST, card, as), Hands.in(engine, ctx));
+		return app().approvals().raised(engine.jobs().invokeOperation(OP_HITL_REQUEST, card, OwnAsks.raising(as)), Hands.in(engine, ctx));
 	}
 
 	/** True approved, false declined (or withdrawn, expired, refused), null not answered within {@code millis}. */

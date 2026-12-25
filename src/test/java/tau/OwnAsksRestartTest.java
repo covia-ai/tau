@@ -36,7 +36,7 @@ class OwnAsksRestartTest {
 			var config = SharedVenue.config(directory.path())
 				.assoc(covia.venue.Config.STORE, Strings.create(directory.path().resolve("venue.etch").toString()));
 			String owner;
-			Blob approval, marked, card, note, agents;
+			Blob approval, marked, raised, earlier, card, note, agents, agentsMarked, agentsWeb;
 			try (EmbeddedVenue venue = EmbeddedVenue.launch(config)) {
 				Engine engine = venue.engine();
 				owner = Identity.of("restart-owner").userDID(venue.did());
@@ -51,6 +51,21 @@ class OwnAsksRestartTest {
 				// Known by its mark alone, which the launch reads before any job is restored.
 				marked = raise(engine, me, OwnAsks.mark(Hitl.request("Overwrite notes.md?").description("Marked only")
 					.ask(Hitl.approval("ok", "Allow it?")).build(), OwnAsks.CHANGE));
+				// As the change gate raises one now: as the agent, its route saying it is Tau's.
+				AString did = Strings.create(owner);
+				engine.jobs().invokeInternal("v/ops/agent/create", Maps.of("agentId", "asker", "config",
+					Maps.of("caps", tau.model.AgentPermissions.ASSISTANT)), engine.requestContext(did, null))
+					.get(10, java.util.concurrent.TimeUnit.SECONDS);
+				RequestContext agent = engine.context(did, covia.grid.Principals.agentDID(did, Strings.create("asker")));
+				ACell own = OwnAsks.mark(Hitl.request("Shall I?").description("Marked by whoever asks")
+					.ask(Hitl.approval("ok", "Allow it?")).build(), OwnAsks.CHANGE);
+				raised = raise(engine, OwnAsks.raising(agent), own);
+				earlier = raise(engine, agent, own);
+				// What an agent asks in a turn of its own comes by a route, which the venue writes.
+				RequestContext turn = agent.via(Strings.create("agent"), Maps.empty());
+				agentsMarked = raise(engine, turn, own);
+				agentsWeb = raise(engine, turn, Hitl.request("Open a page?").description("An agent's own")
+					.ask(Hitl.choice(WebGateway.ASK, "https://example.org/").option(WebGateway.ONCE, "Allow once")).build());
 				card = raise(engine, me, Hitl.request("Open a page on example.org?").description("A web card")
 					.ask(Hitl.choice(WebGateway.ASK, "https://example.org/").required()
 						.option(WebGateway.ONCE, "Allow once").option(WebGateway.BLOCK, "Block")).build());
@@ -62,7 +77,7 @@ class OwnAsksRestartTest {
 
 			try (EmbeddedVenue venue = EmbeddedVenue.launch(config)) {
 				Engine engine = venue.engine();
-				for (Blob closed : new Blob[] { approval, marked, card }) {
+				for (Blob closed : new Blob[] { approval, marked, raised, earlier, card }) {
 					AMap<AString, ACell> record = record(engine, owner, closed);
 					assertEquals(Hitl.CANCELLED, record.get(Hitl.STATUS), "closed, the record kept");
 					assertEquals(OwnAsks.RESTARTED, RT.getIn(record, Hitl.RESPONSE, Hitl.COMMENT).toString());
@@ -71,6 +86,9 @@ class OwnAsksRestartTest {
 				}
 				assertEquals(Hitl.OPEN, record(engine, owner, note).get(Hitl.STATUS), "a note, as Tau left before it had notices, needs no waiter");
 				assertEquals(Hitl.OPEN, record(engine, owner, agents).get(Hitl.STATUS), "an agent's own ask is left alone");
+				for (Blob open : new Blob[] { agentsMarked, agentsWeb }) {
+					assertEquals(Hitl.OPEN, record(engine, owner, open).get(Hitl.STATUS), "whatever it says of itself");
+				}
 
 				// The ask that stayed open still answers after the restart.
 				Job job = engine.jobs().getJob(agents);

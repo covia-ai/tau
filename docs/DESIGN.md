@@ -85,6 +85,21 @@ Names are plain words where Tau knows them ("Your skills"), with the path or
 identifier as the quiet second line. Long text is the last thing on a page,
 or behind a row that opens it.
 
+What the owner may change, they change on its page, where it is shown:
+
+- The page keeps no copy. It shows the value the venue keeps and follows it;
+  an edit is one write of that value, made as the owner through the venue's
+  own operation, and the page then shows what the venue kept.
+- Whether a change is allowed is the venue's to say, by its ordinary
+  permission checks. Tau offers the change where it expects a yes and shows
+  the venue's refusal, in the venue's words, where it gets a no. It never
+  writes round a check.
+- A save says no when the value changed while the owner was typing, and
+  keeps what they typed. A page being edited is left as it is while the
+  value is read again under it.
+- What Tau ships is replaced on upgrade, so it is not edited in place: the
+  page offers a copy that is the owner's.
+
 ## Controls and navigation
 
 Choose a button by what it does. The shared controls in `ui/components`
@@ -102,9 +117,17 @@ follows the theme wherever it appears.
 | Filters the current view | A toolbar toggle with a tint while selected |
 
 Ordinary actions in `Buttons` take keyboard focus and fire on release. A
-`PressButton` responds on press while leaving focus where it is. Both use
-the same outline for the same action. The sidebar, Settings sections and
+`PressButton` responds on press, and a click on it leaves focus where it is.
+Both use the same outline for the same action. The sidebar, Settings sections and
 chat lists mark the selected row with the same accent bar.
+
+Everything a click does, the keyboard does too. Tab reaches a control,
+Enter or Space presses it, and Shift F10 or the menu key opens the menu a
+right-click on it would (`Keys.onMenu`). A focus ring shows where the keyboard is,
+and only while it is in use. A column of rows, such as the sidebar or the
+chats, is one stop for Tab, and the arrow keys move within it (`RowKeys`). A
+control that shows only an icon takes its spoken name from its tooltip, so
+give every one a tooltip.
 
 The [breadcrumbs](NAVIGATION.md) draw every name alike, so going further in
 only adds to the end of the path. A tab changes the page. A filter changes
