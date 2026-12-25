@@ -16,6 +16,7 @@ import convex.core.data.Maps;
 import convex.core.data.Strings;
 import covia.api.Fields;
 import covia.venue.Agent;
+import tau.model.AgentRef;
 import tau.ui.agents.AgentsScreen.Kind;
 import tau.ui.agents.AgentsScreen.Row;
 import tau.ui.settings.AccessPanel;
@@ -67,6 +68,31 @@ class AgentRosterTest {
 		assertEquals(1, rows.size());
 		assertEquals("SLEEPING", rows.get(0).status());
 		assertEquals(List.of("Tau"), AgentRoster.agents(null, OWNER, "Tau", "Tau", false).stream().map(Row::id).toList());
+	}
+
+	@Test
+	void theSidebarsListNamesTheSameAgentsInTheSameOrder() {
+		AMap<AString, ACell> held = agents("zed", record("SLEEPING", "Zed"), "Tau", record("RUNNING", null),
+			"gone", record(Agent.TERMINATED.toString(), null));
+		assertEquals(List.of(new AgentRef("Tau", tau.Tau.APP_NAME), new AgentRef("zed", "Zed")),
+			AgentRoster.refs(held, "Tau", "Tau", "zed"));
+		assertEquals(AgentRoster.agents(held, OWNER, "Tau", "Tau", false).stream().map(Row::id).toList(),
+			AgentRoster.refs(held, "Tau", "Tau", null).stream().map(AgentRef::id).toList());
+	}
+
+	@Test
+	void theAgentWhoseChatIsOpenIsListedWithoutARecord() {
+		List<AgentRef> refs = AgentRoster.refs(agents("zed", record("SLEEPING", null)), "Tau", "Tau", "amy");
+		assertEquals(List.of("Tau", "amy", "zed"), refs.stream().map(AgentRef::id).toList());
+	}
+
+	/** As the app's own listing names them, so the two never take turns over a name. */
+	@Test
+	void aDeletedAgentStillListedKeepsTheNameItWasGiven() {
+		AMap<AString, ACell> held = agents("main", record(Agent.TERMINATED.toString(), "Main"),
+			"amy", record(Agent.TERMINATED.toString(), "Amy"));
+		assertEquals(List.of(new AgentRef("main", "Main"), new AgentRef("amy", "Amy")),
+			AgentRoster.refs(held, "main", null, "amy"));
 	}
 
 	@Test

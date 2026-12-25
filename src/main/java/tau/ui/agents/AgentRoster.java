@@ -58,9 +58,33 @@ public final class AgentRoster {
 				rows.add(row(id, record, (status == null) ? null : status.toString(), owner, standardId, operator));
 			}
 		}
-		if (!standardListed && defaultId != null) rows.add(row(defaultId, null, null, owner, standardId, operator));
+		// A standard agent that was deleted keeps its record, and so the name it was given.
+		if (!standardListed && defaultId != null) rows.add(row(defaultId, record(agents, defaultId), null, owner, standardId, operator));
 		rows.sort(Comparator.comparing((Row r) -> !r.id().equals(defaultId)).thenComparing(Row::id));
 		return List.copyOf(rows);
+	}
+
+	/**
+	 * A principal's agents by id and name, in the rows' order, for the sidebar
+	 * and everything that names agents as it does. {@code currentId}, the agent
+	 * whose chat is open, is listed even when the venue holds no record for it,
+	 * so the chat on screen is never missing from the list; null for none.
+	 */
+	public static List<AgentRef> refs(AMap<AString, ACell> agents, String defaultId, String standardId, String currentId) {
+		List<AgentRef> refs = new ArrayList<>();
+		boolean currentListed = (currentId == null);
+		for (Row r : agents(agents, null, defaultId, standardId, false)) {
+			currentListed |= r.id().equals(currentId);
+			refs.add(new AgentRef(r.id(), r.name()));
+		}
+		if (!currentListed) refs.add(new AgentRef(currentId, AgentRef.displayName(record(agents, currentId), currentId, standardId)));
+		refs.sort(Comparator.comparing((AgentRef a) -> !a.id().equals(defaultId)).thenComparing(AgentRef::id));
+		return List.copyOf(refs);
+	}
+
+	/** Agent {@code id}'s record in {@code agents}, deleted or not; null when there is none. */
+	private static AMap<AString, ACell> record(AMap<AString, ACell> agents, String id) {
+		return (agents == null) ? null : RT.ensureMap(agents.get(Strings.create(id)));
 	}
 
 	private static Row row(String id, AMap<AString, ACell> record, String status, String owner, String standardId,

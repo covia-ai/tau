@@ -3000,6 +3000,8 @@ public final class MainWindow extends JFrame {
 	private tau.ui.binding.Watcher.Watch<?> statesWatch;
 	/** The watch that keeps the Agents table's own rows as the principal's agents are in the lattice. */
 	private tau.ui.binding.Watcher.Watch<?> rosterWatch;
+	/** The watch that keeps the sidebar's agents, and every name drawn from them, as the lattice has them. */
+	private tau.ui.binding.Watcher.Watch<?> listWatch;
 	private EmbeddedVenue statesVenue;
 	private String statesOwner;
 
@@ -3016,6 +3018,8 @@ public final class MainWindow extends JFrame {
 		statesWatch = null;
 		if (rosterWatch != null) rosterWatch.close();
 		rosterWatch = null;
+		if (listWatch != null) listWatch.close();
+		listWatch = null;
 		// A late roster read and the previous principal's rows must expire together.
 		agentsVersion++;
 		lastAgents = List.of();
@@ -3039,6 +3043,16 @@ public final class MainWindow extends JFrame {
 					app.standardAssistantId(), app.actingAsOperator()), standard);
 			};
 		rosterWatch = tau.ui.binding.Watcher.watch(agentsScreen, venue.agentsOf(owner), roster, () -> roster.accept(null));
+		// The sidebar's list follows the same value whatever is on screen, so it and the table cannot disagree: an
+		// agent made or renamed in a turn, by Odin or by a tool shows without a visit to a screen that re-reads.
+		listWatch = tau.ui.binding.Watcher.observe(() -> venue.agentsOf(owner).value(), agents -> {
+			// Before the first bind names the chat's agent there is no list to keep; the bind hands over the first.
+			if (currentAgentId == null || !owner.equals(app.actingPrincipal())) return;
+			String standard = app.defaultAgentId();
+			List<tau.model.AgentRef> refs = tau.ui.agents.AgentRoster.refs(agents, standard, app.standardAssistantId(),
+				currentAgentId);
+			if (!refs.equals(lastAgents) || !standard.equals(lastDefaultAgent)) setAgents(refs, currentAgentId, standard);
+		});
 		statesWatch = tau.ui.binding.Watcher.observe(() -> statesCell(venue, owner), value -> {
 			java.util.Map<String, String> states = new java.util.LinkedHashMap<>();
 			if (value instanceof convex.core.data.AMap<?, ?> m) {
