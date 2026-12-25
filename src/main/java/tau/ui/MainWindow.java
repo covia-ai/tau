@@ -348,9 +348,8 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public boolean chatUsedPrivateData(String sessionId) {
-				String agent = currentAgentId;
-				return agent != null && app.chatIsPrivate(agent, sessionId);
+			public boolean chatUsedPrivateData(String agentId, String sessionId) {
+				return app.chatIsPrivate(agentId, sessionId);
 			}
 
 			@Override
