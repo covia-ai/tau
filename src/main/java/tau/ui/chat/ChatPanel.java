@@ -2300,6 +2300,11 @@ public final class ChatPanel extends JPanel {
 		input.requestFocusInWindow();
 	}
 
+	/** Whether the welcome is showing: a chat with nothing in it yet. */
+	public boolean welcomes() {
+		return emptyState.getParent() == column;
+	}
+
 	private void showEmptyState() {
 		if (emptyState.getParent() != column) column.add(emptyState);
 	}

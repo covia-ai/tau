@@ -227,6 +227,12 @@ public final class Vault {
 			.assoc(Strings.create("etch"), etch);
 	}
 
+	/** Whether {@code venueConfig}'s store is a file already here, for a recovered seed to be checked against. */
+	public static boolean hasStore(AMap<AString, ACell> venueConfig) {
+		String store = new Config(venueConfig).getStore();
+		return store != null && !"temp".equals(store) && !"memory".equals(store) && Files.isRegularFile(Path.of(store));
+	}
+
 	/**
 	 * Verifies that {@code seedHex} can open an existing persistent store without
 	 * changing any vault credential files. Recovery uses this before replacing
@@ -235,10 +241,8 @@ public final class Vault {
 	 */
 	public void verifyStoreAccess(AMap<AString, ACell> venueConfig, String seedHex) throws IOException {
 		Config secured = new Config(secure(venueConfig, seedHex));
-		String store = secured.getStore();
-		if ("temp".equals(store) || "memory".equals(store)) return;
-		Path storeFile = Path.of(store);
-		if (!Files.isRegularFile(storeFile)) return;
+		if (!hasStore(venueConfig)) return;
+		Path storeFile = Path.of(secured.getStore());
 		try (EtchStore ignored = EtchStore.create(storeFile.toFile(), secured.getEtchConfig())) {
 			// Opening the authenticated Etch v3 header is the verification.
 		} catch (IOException | RuntimeException e) {

@@ -45,16 +45,20 @@ brought over goes to unlock, not to this wizard.
 4. **Name** (*What should I call you?*): what the assistant calls the owner.
    *Finish* starts the venue.
 5. **Model:** once the venue is up, the chat opens with *Settings → Models* in
-   front of it, where *Test* can try a model and key before they are saved.
-   When it passes, *Save and start chatting* saves what was tested and opens
-   the chat. Nothing is saved without being asked: leaving with a model or key
+   front of it. The page says it is the last step, *Test* can try a model and
+   key first, and its main button is *Save and start chatting*: it saves and
+   opens the chat, with the welcome showing and the cursor in the message box.
+   With no key for a provider that needs one, it says so and stays. Once saved,
+   the button is the usual *Save*, and *Save and start chatting* is offered
+   there only when a test passes. Nothing is saved without being asked: leaving with a model or key
    not saved asks whether to keep it, and one still unsaved when Tau quits is
    gone. The owner is in either way. Until a model can answer, the dialog after
    each start says so, and a message that fails for it has a button back to
    *Settings → Models*. The echo bot, in the provider list, needs no key.
 
-*Back* and *Continue* move between the wizard's steps, and Enter presses the
-primary button.
+*Back* and *Continue* move between the wizard's steps. Each step opens with the
+cursor in its first box, or on the primary button when it has none, and Enter
+presses the primary button.
 
 ## Unlock
 

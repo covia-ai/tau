@@ -704,6 +704,7 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void startChatting() {
 				go(Destination.HOME);
+				chatPanel.focusInput();
 			}
 		}, app.currentModelOp());
 		ProfilePanel profilePanel = new ProfilePanel(new ProfilePanel.Host() {
@@ -1786,6 +1787,17 @@ public final class MainWindow extends JFrame {
 
 	public void showModelSettings() {
 		showSettings(SettingsScreen.Tab.MODEL);
+	}
+
+	/** Setup's last step: Settings → Models, saying so. */
+	public void finishSetup() {
+		settingsScreen.model().finishSetup();
+		showModelSettings();
+	}
+
+	/** Whether the chat shows its welcome, with nothing said in it yet. Event thread. */
+	public boolean chatWelcomes() {
+		return chatPanel.welcomes();
 	}
 
 	public void showProfileSettings() {

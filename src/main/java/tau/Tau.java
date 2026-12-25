@@ -1009,7 +1009,17 @@ public final class Tau {
 	/** Opens recovery (Forgot passphrase?) over the unlock dialog: restore identity from the recovery phrase. */
 	public void openRecovery() {
 		SwingUtilities.invokeLater(() -> {
-			if (unlockDialog != null) unlockDialog.openRecovery(this::recover);
+			if (unlockDialog != null) unlockDialog.openRecovery(new tau.ui.onboarding.RecoveryDialog.Listener() {
+				@Override
+				public void onRecover(String seedHex, char[] passphrase) {
+					recover(seedHex, passphrase);
+				}
+
+				@Override
+				public boolean checksPhrase() {
+					return venueSeedHex != null || Vault.hasStore(config.venueConfig());
+				}
+			});
 		});
 	}
 
@@ -1281,10 +1291,12 @@ public final class Tau {
 		String name = Providers.shortLabel(op);
 		Thread t = new Thread(() -> {
 			String note;
+			boolean inUse = false;
 			try {
 				// A reply in flight means agent:update is rejected (RUNNING); the
 				// session then re-applies it before the next message goes out.
-				note = c.reconfigure(effectiveChat())
+				inUse = c.reconfigure(effectiveChat());
+				note = inUse
 					? "Now using " + name + "."
 					: "Saved: " + name + " will be used from your next message.";
 			} catch (Exception e) {
@@ -1292,7 +1304,11 @@ public final class Tau {
 				note = "Saved " + name + ", but it couldn't be applied yet: " + e.getMessage();
 			}
 			String text = note;
-			SwingUtilities.invokeLater(() -> window.showSystemMessage(text));
+			boolean done = inUse;
+			SwingUtilities.invokeLater(() -> {
+				// A clean chat keeps its welcome: the model is named by the message box.
+				if (!done || !window.chatWelcomes()) window.showSystemMessage(text);
+			});
 		}, "tau-model");
 		t.setDaemon(true);
 		t.start();
@@ -3150,7 +3166,7 @@ public final class Tau {
 					window.showChat(v, session, id, turns);
 					if (chooseModel) {
 						chooseModel = false;
-						window.showModelSettings();
+						window.finishSetup();
 					}
 				}
 				case NAME_CHANGE -> window.userChanged(session, id, turns);

@@ -94,6 +94,21 @@ class OnboardingPhaseTest {
 	}
 
 	@Test
+	void eachStepStartsInItsFirstBoxAndNeverOnBack() throws Exception {
+		LAF.init(LAF.TAU_DARK, null, null, false, null);
+		OnboardingWizard[] w = new OnboardingWizard[1];
+		SwingUtilities.invokeAndWait(() -> w[0] = new OnboardingWizard(setup -> {
+		}));
+		for (OnboardingWizard.Step s : OnboardingWizard.Step.values()) {
+			javax.swing.JComponent first = w[0].firstFocus(s);
+			switch (s) {
+				case WELCOME, IDENTITY, RECOVERY -> assertTrue(first instanceof javax.swing.JButton b && b.getActionListeners().length > 0, s.name());
+				default -> assertTrue(first instanceof javax.swing.text.JTextComponent, s.name());
+			}
+		}
+	}
+
+	@Test
 	void theNameCardShowsTheIdentityJustMade() throws Exception {
 		LAF.init(LAF.TAU_LIGHT, null, null, false, null);
 		OnboardingWizard[] w = new OnboardingWizard[1];

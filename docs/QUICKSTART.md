@@ -39,9 +39,6 @@ Tau opens on **Welcome to Tau**. Press **Get started**, then:
 4. **Type two of the words** when Tau asks, to check that you have them.
 5. **Tell Tau what to call you**, and press **Finish**.
 
-Click into each box before you type, and use the buttons rather than the Enter
-key: on some of these screens Enter takes you back a step.
-
 | | What it does | If you lose it |
 |---|---|---|
 | **Passphrase** | Opens Tau on this computer | Set a new one with the recovery phrase: *Forgot passphrase?* on the opening screen |
@@ -52,15 +49,15 @@ your chats: for that you also need Tau's data or a [backup](#8-back-up).
 
 ## 3. Connect a model
 
-Setup isn't quite over: Tau opens **Settings → Models**, where you choose what
-your agents think with.
+For the last step of setup, Tau opens **Settings → Models**, where you choose
+what your agents think with.
 
 1. Choose a **Provider** and a **Model**.
 2. Paste your **API key**. The link under the box opens the page where the
    provider gives you one. Providers usually charge for use, separately from
    any chat subscription you have with them.
 3. Press **Test**. Tau sends the model one short message.
-4. When it answers, press **Save and start chatting**, just under the test.
+4. When it answers, press **Save and start chatting**.
 
 If the test fails, Tau says why and what to try.
 
@@ -74,14 +71,14 @@ can't do step 6.
 
 ## 4. Have a first chat
 
-You are now in **Home**, with your assistant, which is called Tau too. Press
-**+ Chat** to see a few things to try. Choosing one puts it in the message box
+You are now in **Home**, with your assistant, which is called Tau too. The
+welcome suggests a few things to try. Choosing one puts it in the message box
 for you to change or send. For example:
 
 > Remember that I work Monday to Thursday
 
-**Enter** sends; **Shift+Enter** starts a new line. Then press **+ Chat** again
-and ask which days you work: your assistant should remember from one chat to
+**Enter** sends; **Shift+Enter** starts a new line. Then press **+ Chat** for a
+new chat and ask which days you work: your assistant should remember from one chat to
 the next.
 
 A **Private** label at the top means that the chat has used your own data, so

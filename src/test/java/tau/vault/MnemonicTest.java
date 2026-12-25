@@ -40,4 +40,14 @@ class MnemonicTest {
 		assertNotNull(Mnemonic.checkReason("not a real recovery phrase at all"));
 		assertThrows(IllegalArgumentException.class, () -> Mnemonic.toSeedHex("nonsense words here please"));
 	}
+
+	@Test
+	void takesTwelveOrTwentyFourWordsAlone() {
+		assertTrue(Mnemonic.isValid(Mnemonic.generate(24)));
+		String eighteen = Mnemonic.generate(18);
+		assertFalse(Mnemonic.isValid(eighteen));
+		assertNotNull(Mnemonic.checkReason(eighteen));
+		assertTrue(Mnemonic.isAnyLength(eighteen), "for reopening data the phrase is checked against");
+		assertFalse(Mnemonic.isAnyLength("not a real recovery phrase at all"));
+	}
 }
