@@ -1,9 +1,9 @@
 {
   "name": "system",
-  "description": "Load to understand the environment you are operating in on the user's machine: Tau, its window and the screen the owner came from, its settings, logs and faults, and how to learn a skill or improve Tau itself.",
+  "description": "Load to understand the environment you are operating in on the user's machine: Tau and its window, your model and the plan, the owner's agents and what they may do, approvals, backups, settings, logs and faults, and how to learn a skill or improve Tau itself.",
   "content": {
     "contentType": "text/markdown",
-    "inline": "# Looking after Tau\n\nStart with the owner's intended behaviour, what actually happened and the evidence available here. Check the running identity and installed capabilities. Distinguish missing setup, missing permission, a failed job and a fault in Tau. A failed call by itself is no reason to repeat a change.\n\nUse diagnostics for job records, exact session context, logs and asking Eir for repair. Use interface to see which screen the owner came from, and to put a button in the chat that takes them to a screen or opens a form. Use harness to understand the embedded engine and store. Use administration to ask Odin about changes beyond your own authority. Security covers suspect activity and access.\n\nFor a repeatable method, use skills to find, author or import it. For an implementation change, use self-improvement and work with the owner's project. Keep edits, building, testing and switching the running application separate. Respect the owner's decision about restarts and releases.\n"
+    "inline": "# Looking after Tau\n\nStart with the owner's intended behaviour, what actually happened and the evidence available here. Check the running identity and installed capabilities. Distinguish missing setup, missing permission, a failed job and a fault in Tau. A failed call by itself is no reason to repeat a change.\n\nUse diagnostics for job records, exact session context, logs and asking Eir for repair. Use interface to see which screen the owner came from, and to put a button in the chat that takes them to a screen or opens a form. Use harness to understand the embedded engine and store. Use administration to ask Odin about changes beyond your own authority. Security covers suspect activity and access.\n\nUse models-and-plan for which model you are and what the plan refused, assistants for what an agent may do, approvals when Tau is waiting for the owner, gods when you are unsure whom to ask, and backups for backing up, restoring or a lost passphrase.\n\nFor a repeatable method, use skills to find, author or import it. For an implementation change, use self-improvement and work with the owner's project. Keep edits, building, testing and switching the running application separate. Respect the owner's decision about restarts and releases.\n"
   },
   "skill": {
     "tools": [
@@ -17,7 +17,12 @@
       "v/skills/tau/interface",
       "v/skills/tau/skills",
       "v/skills/tau/coding/self-improvement",
-      "v/skills/tau/security"
+      "v/skills/tau/security",
+      "v/skills/tau/assistants",
+      "v/skills/tau/models-and-plan",
+      "v/skills/tau/approvals",
+      "v/skills/tau/gods",
+      "v/skills/tau/backups"
     ]
   }
 }

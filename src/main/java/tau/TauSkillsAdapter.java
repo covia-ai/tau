@@ -35,6 +35,18 @@ public class TauSkillsAdapter extends AAdapter {
 	public static final String INTEGRATIONS = SKILLSET + "/integrations";
 	public static final String COVIA_GRID = SKILLSET + "/covia-grid";
 	public static final String SYSTEM = SKILLSET + "/system";
+	/** On demand: what belongs in memory about the owner, and what remembering costs. */
+	public static final String REMEMBERING = SKILLSET + "/remembering";
+	/** On demand: the owner's agents — templates, what each may do, the private agent. */
+	public static final String ASSISTANTS = SKILLSET + "/assistants";
+	/** On demand: the model in use, the owner's own keys, the plan and its refusals. */
+	public static final String MODELS_AND_PLAN = SKILLSET + "/models-and-plan";
+	/** On demand: what waits for the owner's yes, and what to do while it does. */
+	public static final String APPROVALS = SKILLSET + "/approvals";
+	/** On demand: which god to ask for what. */
+	public static final String GODS = SKILLSET + "/gods";
+	/** On demand: backups, restoring, moving computers and what the recovery phrase brings back. */
+	public static final String BACKUPS = SKILLSET + "/backups";
 	/** On demand: how the assistant greets someone and explains what it can do. */
 	public static final String INTRODUCTION = SKILLSET + "/introduction";
 	/** On demand: how it talks with the user and reviews past conversations (grants the session tools). */
@@ -171,6 +183,7 @@ public class TauSkillsAdapter extends AAdapter {
 		List.of(INTERACTIONS, WORK, INTEGRATIONS, COVIA_GRID, SYSTEM,
 			SKILLSET + "/delegation", SKILLSET + "/remote-work", SKILLSET + "/shared-data",
 			SKILLSET + "/treasury", SKILLSET + "/privacy", SKILLSET + "/messaging",
+			REMEMBERING, ASSISTANTS, MODELS_AND_PLAN, APPROVALS, GODS, BACKUPS,
 			INTRODUCTION, CONVERSATIONS, VOICE, SPEAKING, SKILLS, SKILL_AUTHORING,
 			LATTICE, FILES, VAULT, DLFS,
 			DIAGNOSTICS, SESSIONS, TAU_LOGS,
