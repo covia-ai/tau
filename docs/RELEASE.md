@@ -62,6 +62,9 @@ pushed too early, re-run the failed jobs once the checks are green.
      take over: the chats, settings, and connections are all still there;
    - try what this release changes.
 
+   The whole list, system by system, and what stops a release are in
+   [QA.md](QA.md).
+
    A candidate installs with the release's own number, so on Windows uninstall
    one before installing the next
    ([CONFIGURATION.md](CONFIGURATION.md#installed-copies)). A problem is fixed
