@@ -132,7 +132,8 @@ give every one a tooltip. A field takes its spoken name from the label
 only input; elsewhere, set one. Something drawn, such as a figure
 that opens a page, gets its keys from `Keys.onPress`. A form in a dialog
 opens with the cursor in the field at fault, else in its first field unless it
-starts with a tick box or a button, and Escape closes the dialog.
+starts with a tick box or a button, and Escape closes the dialog. Going Home or
+choosing an agent puts it in the message box.
 
 The [breadcrumbs](NAVIGATION.md) draw every name alike, so going further in
 only adds to the end of the path. A tab changes the page. A filter changes
