@@ -113,8 +113,7 @@ shows while the table is open. An agent's run state in the table is the one
 the venue observes, which the main window already follows each second for
 "With you"; the record's own status is what a row shows until that arrives.
 The sidebar's list of agents, and every name drawn from it, follows the same
-value whatever is on screen, through the same projection, so the list and the
-table cannot disagree. Still read once on the way in: the connected tools'
+value whatever is on screen, through the same projection as the table. Still read once on the way in: the connected tools'
 rows, from the access tokens and the rooms each has posted in. Step 4 waits
 for those.
 

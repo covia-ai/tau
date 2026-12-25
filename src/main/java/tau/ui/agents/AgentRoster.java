@@ -58,7 +58,8 @@ public final class AgentRoster {
 				rows.add(row(id, record, (status == null) ? null : status.toString(), owner, standardId, operator));
 			}
 		}
-		if (!standardListed && defaultId != null) rows.add(row(defaultId, null, null, owner, standardId, operator));
+		// A standard agent that was deleted keeps its record, and so the name it was given.
+		if (!standardListed && defaultId != null) rows.add(row(defaultId, record(agents, defaultId), null, owner, standardId, operator));
 		rows.sort(Comparator.comparing((Row r) -> !r.id().equals(defaultId)).thenComparing(Row::id));
 		return List.copyOf(rows);
 	}
@@ -76,9 +77,14 @@ public final class AgentRoster {
 			currentListed |= r.id().equals(currentId);
 			refs.add(new AgentRef(r.id(), r.name()));
 		}
-		if (!currentListed) refs.add(new AgentRef(currentId, AgentRef.displayName(null, currentId, standardId)));
+		if (!currentListed) refs.add(new AgentRef(currentId, AgentRef.displayName(record(agents, currentId), currentId, standardId)));
 		refs.sort(Comparator.comparing((AgentRef a) -> !a.id().equals(defaultId)).thenComparing(AgentRef::id));
 		return List.copyOf(refs);
+	}
+
+	/** Agent {@code id}'s record in {@code agents}, deleted or not; null when there is none. */
+	private static AMap<AString, ACell> record(AMap<AString, ACell> agents, String id) {
+		return (agents == null) ? null : RT.ensureMap(agents.get(Strings.create(id)));
 	}
 
 	private static Row row(String id, AMap<AString, ACell> record, String status, String owner, String standardId,

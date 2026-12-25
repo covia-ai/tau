@@ -86,6 +86,15 @@ class AgentRosterTest {
 		assertEquals(List.of("Tau", "amy", "zed"), refs.stream().map(AgentRef::id).toList());
 	}
 
+	/** As the app's own listing names them, so the two never take turns over a name. */
+	@Test
+	void aDeletedAgentStillListedKeepsTheNameItWasGiven() {
+		AMap<AString, ACell> held = agents("main", record(Agent.TERMINATED.toString(), "Main"),
+			"amy", record(Agent.TERMINATED.toString(), "Amy"));
+		assertEquals(List.of(new AgentRef("main", "Main"), new AgentRef("amy", "Amy")),
+			AgentRoster.refs(held, "main", null, "amy"));
+	}
+
 	@Test
 	void theOperatorsAgentsAreBuiltInWithARole() {
 		Row odin = AgentRoster.agents(agents("Odin", record("SLEEPING", null)), OWNER, "Odin", null, true).get(0);
