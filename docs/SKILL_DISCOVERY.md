@@ -37,7 +37,7 @@ say “ask another agent to check this” without knowing a protocol name.
 | `integrations` | Connect or use external services, websites with APIs, messaging bots, connected accounts and MCP tool servers. |
 | `covia-grid` | Find and run operations across venues, follow jobs, verify results and work with Covia adapters, assets and lattice data. |
 | `convex` | Check balances, request payments or explore the Convex network, accounts, contracts, Lisp, consensus and the Convex lattice. |
-| `system` | Load to understand the environment you are operating in on the user's machine: Tau, its window and the screen the owner came from, its settings, logs and faults, and how to learn a skill or improve Tau itself. |
+| `system` | Load to understand the environment you are operating in on the user's machine: Tau and its window, your model and the plan, the owner's agents and what they may do, approvals, backups, settings, logs and faults, and how to learn a skill or improve Tau itself. |
 | `security` | Protect secrets and privacy, check permissions, manage access tokens, revoke access or respond to suspicious activity. |
 
 The index grows as the session takes on work. For example, loading
@@ -86,6 +86,8 @@ and personal skills can change what an agent sees.
 | `tau` | `privacy` | `security` | Minimise disclosure and review continued access. |
 | `tau` | `messaging` | `integrations` | Choose the right identity and audience. |
 | `tau` | `introduction`, `conversations`, `voice`, `speaking` | `interactions` | Identity, history and compaction, listening and reading aloud as separate choices. |
+| `tau` | `remembering` | `interactions` | Preferences and standing decisions only, and what remembering costs in web questions. Covia's `memory` stays its child for the mechanics. |
+| `tau` | `assistants`, `models-and-plan`, `approvals`, `gods`, `backups` | `system`; `assistants` and `approvals` also from `interactions` | The templates and what each agent may do, the model in use and the plan's refusals, what waits for the owner, which god to ask, and what a backup or the recovery phrase brings back. |
 | `tau` | `hitl`, `rooms`, `remote-agents`, `a2a` | `interactions` | Decisions through the Inbox, verified authorship, room follow position, inbound envoys and outbound tasks. |
 | `tau/remote-agents` | `envoy` | `interactions → remote-agents` | The envoy's pinned instructions and Hermod escalation. |
 | `tau/remote-agents` | `collaborators` | `interactions` | Compare systems and choose the right handoff. Retain the link from `remote-agents`. |
@@ -142,11 +144,11 @@ preferred reference.
 | `adapters` | `adapters` | `covia-grid → discovery` | Inspect installed adapters and their capabilities. |
 | `data` | `workspace` | `covia-grid` | Mirror. |
 | `data` | `assets` | `covia-grid → workspace` | Immutable snapshots, also reached through Tau's `lattice`. |
-| `data` | `memory` | `interactions` | Reuse recall and history. Preserve Tau's rule about preferences and standing decisions. |
+| `data` | `memory` | `interactions → remembering` | Reuse recall and history, beneath Tau's rule about preferences and standing decisions. |
 | `data` | `files`, `lattice` | Variant | Tau's configured roots, separate vault and drives, and scope-aware editing. |
 | `root` | `lattice`, `skills` | Variant | Tau's `lattice` and `skills` take priority. Preserve the useful descendants explicitly. |
 | `convex` | `convex` | Variant | Tau's query and Njord routes take priority over generic key handling. |
-| `ops-tools` | `models`, `mcp` | `covia-grid → discovery` | Model and venue-level MCP mechanics. Owner-configured servers use `mcp-servers`. |
+| `ops-tools` | `models`, `mcp` | `covia-grid → discovery` | Model and venue-level MCP mechanics. `models` is also the child of `system → models-and-plan`. Owner-configured servers use `mcp-servers`. |
 | `adapters` | `claudecode`, `speech` | `covia-grid → discovery` | Keep adapter expertise available alongside Tau's project and voice guidance. |
 | `building` | `skill-import` | `system → skills` | Import a personal skill without putting its body in the chat. |
 | `building` | `skill-authoring` | Variant | Keep Tau's authoring and deletion rules. |
@@ -286,7 +288,7 @@ the external step.
   in two, expert guidance in three and narrow specialisms in four. Record
   actual first choices, unnecessary loads, wrong turns and failures on
   paraphrases. Keep deeper capabilities reachable after compaction.
-- **Mechanism and judgement.** Use `TauSkillsTest`, `SkillIndexTest`,
+- **Mechanism and judgement.** Use `SkillShapeTest`, `TauSkillsTest`, `SkillIndexTest`,
   `SkillTreeTest` and `AssistantScopeTest` with headless fixtures. Test
   bindings, state, effects, denials and restored sessions. Keep model
   evaluations separate from deterministic tests. Compare builds

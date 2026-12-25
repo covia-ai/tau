@@ -35,7 +35,9 @@ import convex.lattice.cursor.MissingValueException;
  * batch; the next pass starts a full period after the last one finished, so a
  * slow pass stretches the cycle rather than piling passes up. Values are
  * compared as cells, which is cheap. A component with no value, such as a
- * record that has gone, tells the view nothing: it keeps what it showed.
+ * record that has gone, tells a view nothing unless the view asked to be told
+ * it has {@linkplain #watch(Component, ALatticeComponent, Consumer, Runnable)
+ * gone}: without that it keeps what it showed.
  *
  * <p>A watch exists only while its view is on screen: it joins when Swing says
  * the view is showing and leaves when it is not, whether the page changed, the
@@ -103,6 +105,28 @@ public final class Watcher {
 	}
 
 	/**
+	 * As {@link #watch(Component, ALatticeComponent, Consumer)}, and calls
+	 * {@code gone} on the event thread when the component has no value: once
+	 * when a value it showed goes away, or when there is none the first time the
+	 * view comes on screen. A value that returns is given to {@code changed} again, even
+	 * the same one. For a view of one record, which must not go on showing a
+	 * record that has been deleted as if it were still there.
+	 */
+	public static <V extends ACell> Watch<V> watch(Component view, ALatticeComponent<V> component,
+			Consumer<? super V> changed, Runnable gone) {
+		return SHARED.add(view, component::value, changed, Objects.requireNonNull(gone));
+	}
+
+	/**
+	 * As {@link #watch(Component, ALatticeComponent, Consumer)} for a view of
+	 * more than one component: {@code read} combines their values into one,
+	 * and runs on the watcher's thread, so it must only read.
+	 */
+	public static <V extends ACell> Watch<V> watch(Component view, Supplier<V> read, Consumer<? super V> changed) {
+		return SHARED.add(view, read, changed);
+	}
+
+	/**
 	 * As {@link #watch(Component, ALatticeComponent, Consumer)} for a view that
 	 * reads its component itself as it paints: a change revalidates and
 	 * repaints it.
@@ -140,7 +164,12 @@ public final class Watcher {
 
 	/** A watch of {@code view}, or with no view one that observes until closed. */
 	<V extends ACell> Watch<V> add(Component view, Supplier<V> read, Consumer<? super V> changed) {
-		Watch<V> watch = new Watch<>(this, view, read, changed);
+		return add(view, read, changed, null);
+	}
+
+	/** As {@link #add(Component, Supplier, Consumer)}, telling {@code gone}, when it is not null, that there is no value. */
+	<V extends ACell> Watch<V> add(Component view, Supplier<V> read, Consumer<? super V> changed, Runnable gone) {
+		Watch<V> watch = new Watch<>(this, view, read, changed, gone);
 		if (view == null) {
 			join(watch);
 		} else {
@@ -201,6 +230,10 @@ public final class Watcher {
 		final Component view; // null for an observation
 		private final Supplier<V> read;
 		private final Consumer<? super V> changed;
+		/** Told that there is no value, or null for a view that keeps what it showed. */
+		private final Runnable gone;
+		/** Event thread: {@link #gone} has been told, and no value has come since. */
+		private boolean absent;
 		final HierarchyListener listener;
 		/** False while the view's window is minimised: nothing is read. */
 		volatile boolean active = true;
@@ -209,7 +242,8 @@ public final class Watcher {
 		private volatile boolean delivered;
 		private boolean failing; // the watcher's thread only
 
-		Watch(Watcher watcher, Component view, Supplier<V> read, Consumer<? super V> changed) {
+		Watch(Watcher watcher, Component view, Supplier<V> read, Consumer<? super V> changed, Runnable gone) {
+			this.gone = gone;
 			this.watcher = watcher;
 			this.view = view;
 			this.read = Objects.requireNonNull(read);
@@ -251,7 +285,12 @@ public final class Watcher {
 				return this::check;
 			}
 			failing = false;
-			if (value == null || (delivered && Objects.equals(value, last))) return this::check;
+			if (value == null) {
+				return (gone == null) ? this::check : () -> {
+					if (check()) departed();
+				};
+			}
+			if (delivered && Objects.equals(value, last)) return this::check;
 			V next = value;
 			return () -> {
 				if (check()) deliver(next);
@@ -273,10 +312,24 @@ public final class Watcher {
 			return active;
 		}
 
+		/** Event thread: there is no value. Tells the view once, and forgets the last value so that its return is news. */
+		private void departed() {
+			if (absent) return;
+			absent = true;
+			last = null;
+			delivered = false;
+			try {
+				gone.run();
+			} catch (RuntimeException e) {
+				log.warn("A view failed to take the loss of its lattice value", e);
+			}
+		}
+
 		private void deliver(V value) {
 			if (delivered && Objects.equals(value, last)) return;
 			last = value;
 			delivered = true;
+			absent = false;
 			try {
 				changed.accept(value);
 			} catch (RuntimeException e) {

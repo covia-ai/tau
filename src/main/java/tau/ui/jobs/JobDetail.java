@@ -70,7 +70,7 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		this.host = host;
 		this.actions = actions;
 		setOpaque(false);
-		watch = Watcher.watch(this, record, this::render);
+		watch = Watcher.watch(this, record, this::render, this::gone);
 	}
 
 	/** Reads the record now, as after an action on the job. */
@@ -92,6 +92,15 @@ final class JobDetail extends JPanel implements AutoCloseable {
 	static JComponent notFound() {
 		return new EmptyState("search-x", Tone.MUTED, "Job not found",
 			"It isn't among your jobs, or its record has been removed.");
+	}
+
+	/** The record has no value: it was removed while on view, or was never there. Says so in place of the job. */
+	private void gone() {
+		removeAll();
+		job = null;
+		add(notFound(), "span, growx");
+		revalidate();
+		repaint();
 	}
 
 	private void render(ACell value) {

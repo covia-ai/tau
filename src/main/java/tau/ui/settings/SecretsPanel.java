@@ -47,6 +47,14 @@ public final class SecretsPanel extends SettingsPage {
 
 		String revealSecret(String name, char[] passphrase) throws Exception;
 
+		/**
+		 * The secret store, for the list to follow; null before the venue is up or the owner has one. Asked for
+		 * on the watcher's thread, so it must only read.
+		 */
+		default convex.lattice.ALatticeComponent<?> secretStore() {
+			return null;
+		}
+
 		/** The passphrase remembered in plaintext on this computer, a fresh copy (null: none); the page wipes it. */
 		char[] rememberedPassphrase();
 	}
@@ -87,8 +95,41 @@ public final class SecretsPanel extends SettingsPage {
 		onPrimary(this::onSave);
 	}
 
+	/** The watch that keeps the list as the store has it. */
+	private tau.ui.binding.Watcher.Watch<?> watch;
+
+	/**
+	 * Shows the list and follows the secret store while the page shows: a
+	 * secret an agent or a tool saved or deleted appears without a visit away
+	 * and back. A value replaced under a name already listed changes nothing
+	 * here; one that is being shown stays as it was read until it is hidden.
+	 * The names come from the host, which reads them as the owner may.
+	 */
+	public void bind() {
+		if (watch != null) watch.close();
+		// The store is asked for on each pass: there is none until the owner's first secret, and a venue that
+		// restarts has another. A change that leaves the names as they are rebuilds nothing, so the page's own
+		// save is not shown twice and a value the owner is looking at is not hidden by a change to another.
+		watch = tau.ui.binding.Watcher.watch(rows, () -> {
+			convex.lattice.ALatticeComponent<?> store = host.secretStore();
+			return (store == null) ? null : tau.ui.binding.Watcher.valueOf(store);
+		}, value -> {
+			List<String> names = host.listSecrets();
+			if (!names.equals(shown)) refresh(names);
+		});
+		refresh(host.listSecrets());
+	}
+
+	/** The names listed, in order: for tests. */
+	List<String> shownNames() {
+		return shown;
+	}
+
+	private List<String> shown = List.of();
+
 	/** Re-reads the list; anything revealed goes back behind the mask. */
 	public void refresh(List<String> names) {
+		shown = List.copyOf(names);
 		version++;
 		rows.removeAll();
 		if (names.isEmpty()) {
@@ -102,6 +143,10 @@ public final class SecretsPanel extends SettingsPage {
 
 	/** Drops everything shown or typed when the user logs out or switches. */
 	public void clearSensitive() {
+		// Nothing of the store is followed once its owner has gone: the next bind starts again.
+		if (watch != null) watch.close();
+		watch = null;
+		shown = List.of();
 		version++;
 		rows.removeAll();
 		rows.revalidate();
@@ -112,7 +157,10 @@ public final class SecretsPanel extends SettingsPage {
 	}
 
 	private void addRow(String name) {
-		JLabel label = Styles.classes(new JLabel(name), Styles.MONOSPACED);
+		// The key before its name marks the row as a stored secret, not one more line of text.
+		JLabel label = Styles.classes(new JLabel(name, Lucide.icon("key-round", 14, Theme::muted), JLabel.LEADING),
+			Styles.MONOSPACED);
+		label.setIconTextGap(8);
 		SelectableText value = new SelectableText(MASK).mono().muted();
 		EyeButton eye = new EyeButton("Show the value (asks for your passphrase)", "Hide the value", 16);
 		JButton copy = Buttons.icon(Lucide.icon("copy", 16, Theme::muted),
@@ -194,7 +242,10 @@ public final class SecretsPanel extends SettingsPage {
 			protected void done() {
 				java.util.Arrays.fill(passphrase, '\0');
 				trigger.setEnabled(true);
-				if (version != v) return; // the list was rebuilt meanwhile
+				if (version != v) {
+					clearNote(); // the list was rebuilt meanwhile: nothing is being checked any more
+					return;
+				}
 				try {
 					use.accept(get());
 				} catch (Exception ex) {

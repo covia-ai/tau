@@ -230,16 +230,36 @@ public final class AgentPermissions {
 	}
 
 	/**
+	 * One grant as a view shows it: {@code words}, what it lets the agent do,
+	 * and {@code asksFirst}, when the agent asks the owner first, or null
+	 * where it may do it outright. Read from the grant itself, so a view
+	 * never has to take the sentence apart again.
+	 */
+	public record Grant(String words, String asksFirst) {
+
+		/** The grant in one sentence: its words, with when it asks first in brackets. */
+		public String sentence() {
+			return (asksFirst == null) ? words : words + " (" + asksFirst + ")";
+		}
+	}
+
+	/**
 	 * {@code caps} in plain words for the caps view: each grant, saying when it
 	 * asks the owner first; Unrestricted when there are no caps to list.
 	 */
 	public static List<String> words(ACell caps) {
+		return grants(caps).stream().map(Grant::sentence).toList();
+	}
+
+	/** {@code caps} as the grants a view lists, in their order; Unrestricted alone when there are no caps to list. */
+	public static List<Grant> grants(ACell caps) {
 		if (caps == null || Config.UNRESTRICTED.equals(caps) || "unrestricted".equals(String.valueOf(caps))) {
-			return List.of(UNRESTRICTED_WORDS);
+			return List.of(new Grant(UNRESTRICTED_WORDS, null));
 		}
 		AVector<ACell> list = RT.ensureVector(caps);
-		if (list == null) return List.of(String.valueOf(caps));
-		List<String> out = new ArrayList<>();
+		if (list == null) return List.of(new Grant(String.valueOf(caps), null));
+		List<Grant> out = new ArrayList<>();
+		Grant model = new Grant(MODEL_WORDS, null);
 		for (long i = 0; i < list.count(); i++) {
 			ACell c = list.get(i);
 			String can = String.valueOf(RT.getIn(c, "can"));
@@ -248,14 +268,14 @@ public final class AgentPermissions {
 			ACell url = RT.getIn(c, "nb", "url");
 			if (ModelUse.grants(c)) {
 				// Two grants, one thing to know: the key (none for a model on this computer) and the way there.
-				if (!out.contains(MODEL_WORDS)) out.add(MODEL_WORDS);
+				if (!out.contains(model)) out.add(model);
 				continue;
 			}
 			if (url != null) {
-				out.add(bound(can, with, url.toString()));
+				out.add(new Grant(bound(can, with, url.toString()), null));
 				continue;
 			}
-			out.add(describe(can, with) + (asks ? " (" + asksWhen(can) + ")" : ""));
+			out.add(new Grant(describe(can, with), asks ? asksWhen(can) : null));
 		}
 		return out;
 	}

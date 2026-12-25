@@ -60,6 +60,15 @@ available, red for danger and failure, sky for actions, and grey for hints
 only. Pop-up text wraps no wider than 440 (`Dialogs`) and is narrowed a
 little when its last line would hold one word.
 
+A screen is built from things, not from lines of text. A card is a raised
+surface: lit from above, with a faint edge that gives it a shape on the
+page. A row that stands for a thing leads with its mark: an icon on a small
+neutral tile, never coloured by what it stands for, or a badge in the tone of
+its status. A status in a list is a pill in its tone, and a list of what
+something may do leads each line with a check, or with the hourglass where
+it asks first. The looks live in `Card`, `IconTile`, `Badge`, `StatusLabel`
+and `Readout`, so a screen gets them by using the component.
+
 ## Controls and navigation
 
 Choose a button by what it does. The shared controls in `ui/components`

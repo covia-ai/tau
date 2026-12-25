@@ -13,6 +13,7 @@ import javax.swing.JPopupMenu;
 
 import org.junit.jupiter.api.Test;
 
+import tau.AgentInfo;
 import tau.ui.OnEventThread;
 import tau.ui.ReadsLook;
 import tau.ui.agents.AgentsScreen.Kind;
@@ -48,6 +49,26 @@ class AgentsScreenTest {
 	void everyAgentShowsAndTheTabsFilter() {
 		screen.setRows(List.of(tau, scribe, relay), "Tau");
 		assertEquals(3, screen.visibleRows().size());
+	}
+
+	/** The agents' rows and the tools' rows change apart, and the selection stays on its agent through both. */
+	@Test
+	void theSelectionFollowsItsAgentWhenTheRowsChange() {
+		screen.setRows(List.of(tau, scribe, relay), "Tau");
+		screen.selectAt(1);
+		assertEquals("scribe", screen.selectedId());
+
+		Row amy = new Row("amy", "Amy", Kind.YOURS, "This computer", "Ready", "Acts for you", null);
+		screen.setAgentRows(List.of(tau, amy, scribe), "Tau");
+		assertEquals(List.of("Tau", "amy", "scribe", "relay"), screen.visibleRows().stream().map(Row::id).toList());
+		assertEquals("scribe", screen.selectedId(), "a row arriving above it does not move the selection off the agent");
+
+		screen.setToolRows(List.of());
+		assertEquals(List.of("Tau", "amy", "scribe"), screen.visibleRows().stream().map(Row::id).toList());
+		assertEquals("scribe", screen.selectedId());
+
+		screen.setAgentRows(List.of(tau, amy), "Tau");
+		assertEquals(null, screen.selectedId(), "a deleted agent leaves nothing selected");
 	}
 
 	@Test
@@ -175,6 +196,31 @@ class AgentsScreenTest {
 		List<String> out = new ArrayList<>();
 		for (var c : menu.getComponents()) if (c instanceof JMenuItem i) out.add(i.getText());
 		return out;
+	}
+
+	/** The mark comes from the run state the venue names, and waiting on the owner comes before it. */
+	@Test
+	void aStateLeadsWithItsMark() {
+		for (String status : List.of("RUNNING", "SLEEPING", "SUSPENDED", "TERMINATED")) {
+			assertTrue(AgentsScreen.StateMark.of(status) != null, status);
+		}
+		assertEquals(null, AgentsScreen.StateMark.of(null));
+		assertEquals(null, AgentsScreen.StateMark.of("SOMETHING_NEW"));
+
+		Row asleep = new Row("scribe", "Scribe", Kind.YOURS, "This computer", "Asleep", "Acts for you", null, null, "SLEEPING");
+		assertEquals(AgentsScreen.StateMark.of("SLEEPING"), AgentsScreen.stateMark(asleep, AgentsScreen.Activity.NONE));
+		assertEquals(null, AgentsScreen.stateMark(relay, AgentsScreen.Activity.NONE), "an outside agent has no run state");
+	}
+
+	/** The State column follows the run states being watched, not what the row said when it was read. */
+	@Test
+	void theStateFollowsTheActivityWhileTheRowStaysAsRead() {
+		Row asleep = new Row("scribe", "Scribe", Kind.YOURS, "This computer", "Asleep", "Acts for you", null, null, "SLEEPING");
+		AgentsScreen.Activity running = new AgentsScreen.Activity(java.util.Map.of("scribe", "RUNNING"), null, null, null, null);
+		assertEquals(AgentInfo.state("RUNNING"), AgentsScreen.stateWords(asleep, running));
+		assertEquals(AgentsScreen.StateMark.of("RUNNING"), AgentsScreen.stateMark(asleep, running));
+		assertEquals(AgentInfo.state("SLEEPING"), AgentsScreen.stateWords(asleep, AgentsScreen.Activity.NONE));
+		assertEquals("Token active", AgentsScreen.stateWords(relay, running), "an outside agent keeps its own words");
 	}
 
 	private static JMenuItem item(JPopupMenu menu, String text) {

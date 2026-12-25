@@ -1,6 +1,6 @@
 {
   "name": "shared-data",
-  "description": "Share a specific version, check content identity and resolve conflicting updates without publishing private state.",
+  "description": "Share one specific version of data, check that two parties hold the same content and resolve conflicting updates without publishing private state. Load when sharing data with others or when copies disagree.",
   "content": {
     "contentType": "text/markdown",
     "inline": "# Agreeing on shared data\n\nStart with who may read and who may change the data. Leave private working notes in the owner's workspace. For review, produce a minimal snapshot, inspect it for embedded private content, then agree on its identifier, format and permitted recipients before sharing.\n\nA content hash identifies the exact value. The recipient also needs access to its contents and any referenced values. A matching hash does not prove who approved it, that it is current or that its claims are true. Verify attribution and the agreed version separately.\n\nFor concurrent edits identify the common starting version, each proposed change and the merge rules. Preserve both inputs. A deterministic merge can still violate a business rule such as a spending limit. Resolve incompatible intentions with the responsible person and record the accepted version. Never assume devices have synchronised.\n\nUse consensus only for a fact that requires public agreement. Keep private documents, keys and personal history off public networks.\n"
