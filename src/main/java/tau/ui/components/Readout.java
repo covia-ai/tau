@@ -108,7 +108,7 @@ public class Readout extends JTextPane {
 	private static final int KEY_WIDTH = 130;
 	private static final int GAP = 8;
 
-	private sealed interface Part permits Section, Entry, Block, Lines, LinkLine, Caption, Note, Pair {
+	private sealed interface Part permits Section, Entry, Block, Lines, LinkLine, Caption, Note, Pair, ListItem {
 	}
 
 	private record Section(String title, String tone) implements Part {
@@ -137,6 +137,10 @@ public class Readout extends JTextPane {
 
 	/** {@code value}: a string or a link. */
 	private record Pair(String key, Object value, String tone) implements Part {
+	}
+
+	/** One thing in a list of things, behind an icon in a tone; {@code aside} follows it, muted. */
+	private record ListItem(String icon, Tone tone, String text, String aside) implements Part {
 	}
 
 	private final List<Part> parts = new ArrayList<>();
@@ -218,6 +222,18 @@ public class Readout extends JTextPane {
 	 */
 	public Readout entry(String title, String tone, Object... meta) {
 		return add(new Entry(title, tone, textsAndLinks(meta)), true);
+	}
+
+	/**
+	 * One thing in a list of things (a permission, a step): {@code icon}, a
+	 * {@link Lucide} name, in {@code tone}, then the text, its wrapped lines
+	 * hanging beside the icon. {@code aside}, or null for none, follows the
+	 * text in the muted colour: the condition on it. For a list at the
+	 * document's margin, not one under an {@link #entry}. Copied, a line
+	 * starts with a space and a tab where the icon stands.
+	 */
+	public Readout point(String icon, Tone tone, String text, String aside) {
+		return add(new ListItem(icon, tone, orEmpty(text), (aside == null || aside.isBlank()) ? null : aside), underEntry);
 	}
 
 	/** Wrapping prose, shown whole. */
@@ -499,6 +515,7 @@ public class Readout extends JTextPane {
 					case Caption c -> caption(c);
 					case Note x -> note(x);
 					case Pair p -> pair(p);
+					case ListItem p -> point(p);
 				}
 				lineEnd[i] = firstLineEnd(from[i]);
 			}
@@ -608,6 +625,19 @@ public class Readout extends JTextPane {
 			if (p.value() instanceof Link l) insert(l.text(), link(l, body, false));
 			else insert((String) p.value(), run(body, false, colour(p.tone(), foreground)));
 			close(start, keyWidth, keyWidth, gap / 2f, new TabSet(new TabStop[] {new TabStop(0)}));
+			afterCaption = false;
+		}
+
+		/** The icon stands at the margin; a tab takes the text to the indent, where its wrapped lines continue. */
+		private void point(ListItem p) {
+			int start = open();
+			SimpleAttributeSet mark = run(body, false, muted);
+			StyleConstants.setIcon(mark, Lucide.icon(p.icon(), 15, p.tone()::colour));
+			insert(" ", mark);
+			insert("\t", run(body, false, muted));
+			insert(p.text(), tipped(run(body, false, foreground)));
+			if (p.aside() != null) insert("  " + p.aside(), run(small, false, muted));
+			close(start, indent, indent, gap / 2f, new TabSet(new TabStop[] {new TabStop(0)}));
 			afterCaption = false;
 		}
 

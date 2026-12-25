@@ -74,11 +74,19 @@ public final class AgentsScreen extends JPanel {
 	 * @param grant  what it may do, in words
 	 * @param role   for the venue's own agents, its role ("the administrator"); else null
 	 * @param did    its identity (an agent's DID), from which its mark and fingerprint come; null when it has none to show
+	 * @param status its run state as the venue names it ({@code RUNNING}, {@code SLEEPING}, …), from which the
+	 *               State column's mark comes; null when the venue names none
 	 */
-	public record Row(String id, String name, Kind kind, String venue, String state, String grant, String role, String did) {
+	public record Row(String id, String name, Kind kind, String venue, String state, String grant, String role, String did,
+			String status) {
+
+		/** A row whose run state the venue does not name: an outside agent, or states that couldn't be read. */
+		public Row(String id, String name, Kind kind, String venue, String state, String grant, String role, String did) {
+			this(id, name, kind, venue, state, grant, role, did, null);
+		}
 
 		public Row(String id, String name, Kind kind, String venue, String state, String grant, String role) {
-			this(id, name, kind, venue, state, grant, role, null);
+			this(id, name, kind, venue, state, grant, role, null, null);
 		}
 	}
 
@@ -176,6 +184,7 @@ public final class AgentsScreen extends JPanel {
 	static final String WAITING_ON_YOU = "Waiting on you";
 
 	private static final String[] COLUMNS = { "Agent", "Kind", "Lives on", "State", "Access" };
+	private static final int STATE_COLUMN = 3;
 
 	private final Host host;
 	private final Model model = new Model();
@@ -187,6 +196,8 @@ public final class AgentsScreen extends JPanel {
 	private final JPanel tableArea = new JPanel(new BorderLayout());
 	private final JScrollPane scroll;
 	private List<Row> all = List.of();
+	/** The two halves of {@link #all}: the principal's own agents, then the connected tools. */
+	private List<Row> agents = List.of(), tools = List.of();
 	private String defaultId;
 	private Filter filter = Filter.ALL;
 	/** The orbit map: beside the table in a wide window, else a band above it. */
@@ -447,8 +458,50 @@ public final class AgentsScreen extends JPanel {
 	 * say, else its run state.
 	 */
 	static String stateWords(Row row, Activity a) {
-		boolean waiting = row.kind() != Kind.OUTSIDE_MCP && agentState(row.id(), a) == tau.ui.orbit.OrbitPainter.State.WAITING;
-		return waiting ? WAITING_ON_YOU : row.state();
+		if (row.kind() == Kind.OUTSIDE_MCP) return row.state();
+		if (agentState(row.id(), a) == tau.ui.orbit.OrbitPainter.State.WAITING) return WAITING_ON_YOU;
+		String status = status(row, a);
+		return (status == null) ? row.state() : tau.AgentInfo.state(status);
+	}
+
+	/**
+	 * An agent's run state as the venue names it now: what the activity being
+	 * followed says, so the column keeps up while the screen is open, else what
+	 * the row said when it was read. Null when neither names one.
+	 */
+	static String status(Row row, Activity a) {
+		String live = a.runs().get(row.id());
+		return (live != null) ? live : row.status();
+	}
+
+	/**
+	 * The mark before an agent's state, in the State column here and in the
+	 * header of its own page: a {@code Lucide} icon in a tone, chosen from the
+	 * run state as the venue names it, never from the words shown for it.
+	 */
+	public record StateMark(String icon, tau.ui.components.Tone tone) {
+
+		/** While one of your agents waits on your answer: the amber hourglass, as everywhere it waits on you. */
+		static final StateMark WAITING = new StateMark("hourglass", tau.ui.components.Tone.WARNING);
+
+		/** The mark for the venue's run state ({@code RUNNING}, {@code SLEEPING}, …); null for none or one with no mark. */
+		public static StateMark of(String status) {
+			if (status == null) return null;
+			return switch (status) {
+				case "RUNNING" -> new StateMark("loader-circle", tau.ui.components.Tone.ACCENT);
+				case "SLEEPING" -> new StateMark("moon", tau.ui.components.Tone.MUTED);
+				case "SUSPENDED" -> new StateMark("circle-pause", tau.ui.components.Tone.WARNING);
+				case "TERMINATED" -> new StateMark("circle-x", tau.ui.components.Tone.MUTED);
+				default -> null;
+			};
+		}
+	}
+
+	/** A row's mark in the State column, by the rule of {@link #stateWords}: waiting on you first, else its run state's. */
+	static StateMark stateMark(Row row, Activity a) {
+		if (row.kind() == Kind.OUTSIDE_MCP) return null;
+		boolean waiting = agentState(row.id(), a) == tau.ui.orbit.OrbitPainter.State.WAITING;
+		return waiting ? StateMark.WAITING : StateMark.of(status(row, a));
 	}
 
 	/**
@@ -659,11 +712,61 @@ public final class AgentsScreen extends JPanel {
 
 	/** Replace the rows; {@code defaultId} is the standard agent, which can't be deleted. */
 	public void setRows(List<Row> rows, String defaultId) {
-		this.all = List.copyOf(rows);
+		List<Row> agents = new ArrayList<>(), tools = new ArrayList<>();
+		for (Row r : rows) (r.kind() == Kind.OUTSIDE_MCP ? tools : agents).add(r);
+		this.tools = List.copyOf(tools);
+		this.agents = List.copyOf(agents);
 		this.defaultId = defaultId;
+		showRows();
+	}
+
+	/**
+	 * Replace the principal's own agents' rows, as {@link AgentRoster#agents}
+	 * works them out from the lattice; the connected tools' rows stay.
+	 * {@code defaultId} is the standard agent, which can't be deleted.
+	 */
+	public void setAgentRows(List<Row> agents, String defaultId) {
+		// An agent's record changes with every step it takes; most changes leave its row as it was.
+		if (agents.equals(this.agents) && java.util.Objects.equals(defaultId, this.defaultId)) return;
+		this.agents = List.copyOf(agents);
+		this.defaultId = defaultId;
+		showRows();
+	}
+
+	/** Replace the connected tools' rows ({@link AgentRoster#tools}); the agents' rows stay. */
+	public void setToolRows(List<Row> tools) {
+		if (tools.equals(this.tools)) return;
+		this.tools = List.copyOf(tools);
+		showRows();
+	}
+
+	private void showRows() {
+		List<Row> rows = new ArrayList<>(agents);
+		rows.addAll(tools);
+		this.all = List.copyOf(rows);
+		// The selection is of an agent or a tool, not of a place in the table: it follows its row.
+		Row was = selected();
 		updateRing();
 		refilter();
 		fitRing();
+		if (was != null) select(was.kind(), was.id());
+	}
+
+	private void select(Kind kind, String id) {
+		for (int i = 0; i < model.rows.size(); i++) {
+			Row r = model.rows.get(i);
+			if (r.id().equals(id) && r.kind() == kind) {
+				int at = table.convertRowIndexToView(i);
+				table.getSelectionModel().setSelectionInterval(at, at);
+				return;
+			}
+		}
+	}
+
+	/** Select the {@code r}th row on view: for tests. */
+	void selectAt(int r) {
+		int at = table.convertRowIndexToView(r);
+		table.getSelectionModel().setSelectionInterval(at, at);
 	}
 
 	/** The rows on view, for tests. */
@@ -833,7 +936,8 @@ public final class AgentsScreen extends JPanel {
 	/**
 	 * The agent cell: its generated mark (a pattern, never a face), its display
 	 * name, and, muted in mono, the short fingerprint of its Agent ID. Ids stay
-	 * one step away (Copy id, Agent info). The rest is plain text on the card colour.
+	 * one step away (Copy id, Agent info). A state leads with its {@linkplain
+	 * #stateMark mark}. The rest is plain text on the card colour.
 	 */
 	private final class Cell extends DefaultTableCellRenderer {
 		@Override
@@ -850,6 +954,13 @@ public final class AgentsScreen extends JPanel {
 						+ hex(Theme.muted()) + "'>" + Labels.escape(tau.ui.components.IdentityMark.fingerprint(row.did()))
 						+ "</span></html>");
 				setToolTipText(row.did() != null ? "Agent ID " + row.did() : null);
+			}
+			if (c == STATE_COLUMN) {
+				StateMark mark = stateMark(model.rows.get(t.convertRowIndexToModel(r)), activity);
+				if (mark != null) {
+					setIcon(tau.ui.components.Lucide.icon(mark.icon(), 14, mark.tone()::colour));
+					setIconTextGap(UIScale.scale(6));
+				}
 			}
 			setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
 			if (!selected) setBackground(Theme.card());

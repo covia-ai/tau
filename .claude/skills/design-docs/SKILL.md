@@ -58,6 +58,7 @@ Designs that are not built yet are in `docs/proposals/`:
 | `docs/proposals/PEERS.md` | the Peers map: peer data versus map settings, where nodes come from, the steps from preview to live nodes |
 | `docs/proposals/TRUST.md` | proposed trust standings for external message routes: standings, who raises and lowers them, Thor and suspicion, the requirements on the venue, skills and protocols |
 | `docs/proposals/ADVANCED_MEMORY.md` | proposals for tiered, provenance-gated memory with consolidation, recall and intents |
+| `docs/proposals/LATTICE_VIEWS.md` | every screen as a thin view over the lattice component it shows: the rule, which screens follow it today, and the order the rest would move in, the Agents table first |
 
 Covia's own design lives in `../covia/venue/docs/` (skills, agent context,
 adapters, UCAN) and is not repeated here.

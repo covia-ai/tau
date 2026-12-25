@@ -391,9 +391,15 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		return rooms == null ? null : rooms.principal();
 	}
 
-	/** One room in the list: name, unread count, description, and whether it is private or public. */
+	/**
+	 * One room in the list: a tile that says at a glance whether it is private
+	 * (a lock) or public (a globe), then its name, unread count, description,
+	 * and who may read and post in words.
+	 */
 	private final class RoomRow implements ListCellRenderer<Rooms.Room> {
-		private final JPanel row = new JPanel(new MigLayout("insets 8 14 8 12, fillx, wrap 2, gapy 2", "[grow,fill][]", ""));
+		private final JPanel row = new JPanel(new MigLayout("insets 8 12 8 12, fillx, wrap 3, gapy 2", "[]10[grow,fill][]", ""));
+		private final tau.ui.components.IconTile tile = new tau.ui.components.IconTile("lock",
+			tau.ui.components.IconTile.Family.NEUTRAL, 32);
 		private final JLabel name = PlainText.label("");
 		private final JLabel count = PlainText.label("");
 		private final JLabel description = PlainText.small("");
@@ -402,6 +408,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		RoomRow() {
 			Styles.classes(name, Styles.STRONG);
 			Styles.classes(count, Styles.SMALL);
+			row.add(tile, "spany 3, aligny top, gaptop 2");
 			row.add(name, "wmin 0");
 			row.add(count);
 			row.add(description, "span 2, wmin 0");
@@ -414,7 +421,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			name.setText(PlainText.visible(r.name()));
 			count.setText(unread(r));
 			description.setText(PlainText.visible(r.description() == null ? "No description" : firstLine(r.description())));
-			register.setIcon(Lucide.icon(r.isPublic() ? "globe" : "lock", 12, Theme::muted));
+			tile.show(r.isPublic() ? "globe" : "lock");
 			register.setText(r.anyonePosts() ? "public read and post" : r.anyoneReads() ? "public read" : "private");
 			row.setOpaque(selected);
 			row.setBackground(selected ? Theme.warmSurface() : l.getBackground());

@@ -175,6 +175,35 @@ class WatcherTest {
 		assertEquals(List.of(CVMLong.create(1), CVMLong.create(3)), seen, "and the value once it is back");
 	}
 
+	/** A view that asked is told once that its value has gone, and hears the value again when it returns, even unchanged. */
+	@Test
+	void aViewThatAskedIsToldItsValueHasGone() throws Exception {
+		AtomicInteger gone = new AtomicInteger();
+		SwingUtilities.invokeAndWait(() -> watcher.add(view, component::value, seen::add, gone::incrementAndGet));
+		show(true);
+		assertEquals(0, gone.get());
+		root.set(null);
+		pass();
+		pass();
+		assertEquals(1, gone.get(), "told once, however many passes find it gone");
+		root.set(CVMLong.create(1));
+		pass();
+		assertEquals(List.of(CVMLong.create(1), CVMLong.create(1)), seen, "the same value coming back is news");
+		root.set(null);
+		pass();
+		assertEquals(2, gone.get(), "and told again when it goes again");
+	}
+
+	@Test
+	void aViewThatAskedIsToldThereIsNoValueWhenItComesOnScreen() throws Exception {
+		root.set(null);
+		AtomicInteger gone = new AtomicInteger();
+		SwingUtilities.invokeAndWait(() -> watcher.add(view, component::value, seen::add, gone::incrementAndGet));
+		show(true);
+		assertEquals(1, gone.get());
+		assertTrue(seen.isEmpty());
+	}
+
 	@Test
 	void aComponentWithNoValueTellsNothing() throws Exception {
 		root.set(null);
