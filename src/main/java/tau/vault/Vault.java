@@ -30,6 +30,7 @@ import convex.etch.EtchCorruptionError;
 import convex.etch.EtchStore;
 import covia.exception.ConfigurationException;
 import covia.venue.Config;
+import tau.StoreRepair;
 
 /**
  * The encrypted vault. Two keys protect what Tau keeps on disk, and they
@@ -260,6 +261,8 @@ public final class Vault {
 		} catch (ConfigurationException e) {
 			throw new WrongPhrase("The recovery phrase does not unlock the encrypted store", e); // another key's store
 		} catch (IOException | RuntimeException | EtchCorruptionError e) {
+			// After a crash the key is checked first, and the launch then repairs the store.
+			if (StoreRepair.isUncleanClose(e)) return;
 			throw new IOException("The encrypted store could not be opened to check the recovery phrase", e);
 		}
 	}

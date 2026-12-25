@@ -842,7 +842,7 @@ public final class Tau {
 				Path home = config.home();
 				boolean ours = setup.seedHex().equals(venueSeedHex); // finished before, and tried again
 				// Data already here must open with this phrase, before it becomes the identity.
-				if (!ours) Vault.verifyStoreAccess(config.venueConfig(), setup.seedHex());
+				if (!ours && !Vault.exists(home)) Vault.verifyStoreAccess(config.venueConfig(), setup.seedHex());
 				Vault v = ours ? Vault.open(home, passphrase) : newVault(home, passphrase, setup.seedHex(), OlderFolder.ofThisAccount());
 				this.vault = v;
 				this.venueSeedHex = setup.seedHex();
