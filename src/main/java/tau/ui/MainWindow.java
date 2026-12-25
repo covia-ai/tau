@@ -1575,17 +1575,21 @@ public final class MainWindow extends JFrame {
 		relayout();
 	}
 
+	/** The divider still stands where the layout just left had it, which is no width chosen for this one. */
+	private boolean otherLayoutsWidth;
+
 	/** Show or hide (collapse) the sessions bar within the chat view. */
 	private void setSidebar(boolean visible) {
 		if (visible) {
 			sessionsPane.setVisible(true);
 			split.setDividerSize(8);
 			split.setDividerLocation(sidebarWidth);
+			otherLayoutsWidth = false;
 		} else {
 			int loc = split.getDividerLocation();
 			// Remember a width the person chose; in the sidebar layout the list keeps its own width,
 			// so a squeeze while the window was narrow is never remembered as a choice.
-			if (loc > 20 && (!railShell || loc >= ShellLayout.LIST)) sidebarWidth = loc;
+			if (loc > 20 && !otherLayoutsWidth && (!railShell || loc >= ShellLayout.LIST)) sidebarWidth = loc;
 			sessionsPane.setVisible(false);
 			split.setDividerSize(0);
 			split.setDividerLocation(0);
@@ -2236,6 +2240,7 @@ public final class MainWindow extends JFrame {
 		sessionsPane.add(agentList, railShell ? BorderLayout.NORTH : BorderLayout.WEST);
 		sessionsPane.add(conversations, BorderLayout.CENTER);
 		sidebarWidth = railShell ? ShellLayout.LIST : SIDEBAR_WIDTH;
+		otherLayoutsWidth = true;
 		if (sessionsPane.isVisible()) split.setDividerLocation(sidebarWidth);
 		sessionsPane.revalidate();
 		nav.quietly(() -> placeMovedPages(railShell));

@@ -1985,7 +1985,10 @@ public final class Tau {
 		String did = secretsDID(v);
 		if (did == null) return false;
 		try {
-			v.secrets(did, true).store(name, value.trim(), v.secretKey());
+			covia.venue.SecretStore store = v.secrets(did, true);
+			// A new key in place of this one would leave the drives it opens out of reach for good.
+			if (DRIVES_KEY.equals(name) && store.exists(name)) return false;
+			store.store(name, value.trim(), v.secretKey());
 			v.durable();
 			return true;
 		} catch (Exception e) {
@@ -2040,10 +2043,20 @@ public final class Tau {
 		}
 	}
 
-	/** Forgets one secret from the acting user's store; false when there is nothing to do. */
+	/**
+	 * The name Covia keeps a user's personal drives' key under
+	 * ({@code DLFSAdapter.DLFS_KEY_SECRET}). Without that key every file in
+	 * them is out of reach, so Tau never replaces or forgets it.
+	 */
+	public static final String DRIVES_KEY = "DLFS_KEY";
+
+	/**
+	 * Forgets one secret from the acting user's store; false when there is
+	 * nothing to do, or when it is {@link #DRIVES_KEY}.
+	 */
 	public boolean deleteSecret(String name) {
 		EmbeddedVenue v = venue;
-		if (v == null || !validSecretName(name)) return false;
+		if (v == null || !validSecretName(name) || DRIVES_KEY.equals(name)) return false;
 		String did = secretsDID(v);
 		if (did == null) return false;
 		try {
