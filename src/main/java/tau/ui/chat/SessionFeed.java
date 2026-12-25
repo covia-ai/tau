@@ -35,6 +35,9 @@ public final class SessionFeed implements AutoCloseable {
 	private String selectedId;
 	private long generation;
 	private boolean pending;
+	/** Whether the read that failed last has had its one further try. */
+	private boolean retried;
+	private static final int RETRY_MS = 2_000;
 	private boolean closed;
 
 	public SessionFeed(Supplier<ACell> read, BooleanSupplier visible, Consumer<Update> changed) {
@@ -49,6 +52,7 @@ public final class SessionFeed implements AutoCloseable {
 		selectedId = sessionId;
 		generation++;
 		lastRecord = null;
+		retried = false;
 		return refresh();
 	}
 
@@ -88,12 +92,22 @@ public final class SessionFeed implements AutoCloseable {
 				worker = null;
 				try {
 					Update update = get();
+					retried = false;
 					if (!closed && expected == generation && update != null) {
 						lastRecord = update.record();
 						changed.accept(update);
 					}
 				} catch (Exception e) {
-					// A failed read keeps the current view; the next event or tick retries.
+					// A failed read keeps the current view. Nothing says the record changed again, so it is
+					// tried once more shortly, and after that on the next change.
+					if (!closed && expected == generation && !retried) {
+						retried = true;
+						javax.swing.Timer again = new javax.swing.Timer(RETRY_MS, x -> {
+							if (expected == generation) refresh();
+						});
+						again.setRepeats(false);
+						again.start();
+					}
 				} finally {
 					if (pending) refresh();
 					// A follow-up read carries the same future on; none, and it is settled.
