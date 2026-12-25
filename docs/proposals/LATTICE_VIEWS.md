@@ -137,6 +137,10 @@ and the list of changes the owner always allows, which are kept elsewhere.
 The summary it shows is still read by the app off the event thread, since it
 asks the venue what the agent is allowed.
 
+Secrets, built so far: the list follows the owner's secret store while the
+page shows. The names are still read through the app, which decides whose
+store it is.
+
 ## Open questions
 
 - **Failed reads.** A view can ask the watcher to tell it that its value
