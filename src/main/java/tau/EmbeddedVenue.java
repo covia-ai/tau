@@ -168,6 +168,8 @@ public final class EmbeddedVenue implements AutoCloseable {
 		List<AAdapter> adapters = adapters(tau);
 		migrate(engine, adapters);
 		for (AAdapter adapter : adapters) engine.registerAdapter(adapter);
+		// Listings an earlier build left where this one publishes none (docs/SKILLS.md).
+		RetiredSkills.remove(engine);
 		// Registration and the startup pass are synchronous: nothing
 		// asynchronous for the venue to await.
 		startup.set(Startup.run(engine, tau));
@@ -605,7 +607,7 @@ public final class EmbeddedVenue implements AutoCloseable {
 	public CompletableFuture<ACell> relaunchApp() {
 		// The launcher consults the event thread for lock and window state.
 		return CompletableFuture.completedFuture(this).thenComposeAsync(v ->
-			v.operator().run("v/ops/tau/relaunch", Maps.empty()));
+			v.operator().run("v/ops/tau/relaunch", Maps.empty()), AAdapter.VIRTUAL_EXECUTOR);
 	}
 
 	public int port() {

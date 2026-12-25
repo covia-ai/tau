@@ -39,11 +39,12 @@ fake_run() {
 	# names another, or none.
 	if [[ "${FAKE_COVIA:-0.13.0}" != none ]]; then
 		packaging/covia-record.sh write "$in/jar/covia-build.txt" "${FAKE_COVIA:-0.13.0}" \
-			"${FAKE_COVIA_COMMIT-$covia_commit}" "$convex_commit" > /dev/null
+			"${FAKE_COVIA_COMMIT-$covia_commit}" "$convex_commit" "$tau_commit" > /dev/null
 	fi
 }
 covia_commit=0123456789abcdef0123456789abcdef01234567
 convex_commit=89abcdef0123456789abcdef0123456789abcdef
+tau_commit=456789abcdef0123456789abcdef0123456789ab
 
 expect() {
 	local want="$1" what="$2"; shift 2
@@ -201,6 +202,7 @@ expect fail "only true allows a SNAPSHOT Covia" env ALLOW_SNAPSHOT_COVIA=false p
 expect pass "a SNAPSHOT Covia is allowed when asked for" env ALLOW_SNAPSHOT_COVIA=true packaging/release.sh "$in" v1.0.0-beta.1
 check "the notes name a SNAPSHOT Covia's commits" \
 	grep -q "built from covia-ai/covia at \`$covia_commit\`" "$work/out/notes.md"
+check "the notes name the Tau commit" grep -q "covia-ai/tau at \`$tau_commit\`" "$work/out/notes.md"
 check "the notes name the Convex commit" grep -q "$convex_commit" "$work/out/notes.md"
 FAKE_COVIA=0.13.0-SNAPSHOT FAKE_COVIA_COMMIT="" fake_run "$in" 1.0.0-beta.1
 expect fail "a SNAPSHOT Covia with no commit on record is refused" env ALLOW_SNAPSHOT_COVIA=true packaging/release.sh "$in" v1.0.0-beta.1
@@ -211,7 +213,43 @@ expect pass "a SNAPSHOT Covia on a released Convex, with no Convex commit, still
 	packaging/covia-record.sh notes "$work/released-convex.txt"
 expect fail "the jar job refuses a SNAPSHOT Covia for a tag before building" packaging/covia-record.sh check-version 0.13.0-SNAPSHOT
 expect pass "the jar job allows a released Covia" packaging/covia-record.sh check-version 0.13.0
-expect pass "the jar job allows a SNAPSHOT Covia when asked for" env ALLOW_SNAPSHOT_COVIA=true packaging/covia-record.sh check-version 0.13.0-SNAPSHOT
+expect fail "a tag on a SNAPSHOT Covia must name the commit" env ALLOW_SNAPSHOT_COVIA=true packaging/covia-record.sh check-version 0.13.0-SNAPSHOT ""
+expect pass "the jar job allows a named SNAPSHOT Covia when asked for" env ALLOW_SNAPSHOT_COVIA=true packaging/covia-record.sh check-version 0.13.0-SNAPSHOT "$covia_commit"
+
+# Which Covia a run builds on (.github/actions/install-covia/find-covia.sh),
+# against a repository of its own: develop, or one commit that is really there.
+covia="$work/covia"
+c() { git -C "$covia" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c tag.gpgsign=false "$@"; }
+git init -q -b develop "$covia"
+c config uploadpack.allowFilter true
+for n in 1 2; do
+	printf '<convex.version>0.8.21-SNAPSHOT</convex.version>\n<convex.commit>%s</convex.commit>\n' "$convex_commit" > "$covia/pom.xml"
+	echo "$n" > "$covia/n"
+	c add -A; c commit -q -m "$n"
+	mkdir -p "$work/raw/$(c rev-parse HEAD)"; cp "$covia/pom.xml" "$work/raw/$(c rev-parse HEAD)/"
+done
+older="$(c rev-parse HEAD~1)" newest="$(c rev-parse HEAD)"
+c tag -a -m release 1.2.3 "$older"
+# In the repository but on no branch or tag, as a commit in someone's fork is on GitHub.
+stray="$(c commit-tree -m stray "HEAD^{tree}")"
+mkdir -p "$work/snapshot" "$work/released"
+echo '<covia.version>0.13.0-SNAPSHOT</covia.version>' > "$work/snapshot/pom.xml"
+echo '<covia.version>0.13.0</covia.version>' > "$work/released/pom.xml"
+find_covia="$PWD/.github/actions/install-covia/find-covia.sh"
+found() { # Tau's folder, ref, the Covia commit it should name
+	(cd "$work/$1" && COVIA_REPO="file://$covia" COVIA_RAW="file://$work/raw" "$find_covia" ${2:+"$2"}) > "$work/found" || { cat "$work/found"; return 1; }
+	grep -qx "covia-commit=$3" "$work/found"
+}
+expect pass "a run builds on Covia's develop unless told otherwise" found snapshot "" "$newest"
+check "and names the Convex commit that Covia pins" grep -qx "convex-commit=$convex_commit" "$work/found"
+expect pass "a run can build on one named Covia commit" found snapshot "$older" "$older"
+expect pass "a tag of Covia's names its commit" found snapshot 1.2.3 "$older"
+expect fail "a Covia commit that does not exist is refused" found snapshot "$covia_commit" "$covia_commit"
+expect fail "a Covia commit on no branch or tag is refused" found snapshot "$stray" "$stray"
+expect fail "a shortened Covia commit is refused" found snapshot "${older:0:8}" "$older"
+expect fail "a pattern is not a Covia branch" found snapshot '*' "$newest"
+expect pass "a released Covia needs no commit" found released "" ""
+expect fail "a commit named where Tau is on a released Covia is refused" found released "$older" "$older"
 
 # Git Bash on Windows has no zip: there Python's zipfile stands in, for the two
 # ways it is called here (-qr JAR . and -q JAR ENTRY...).
@@ -386,7 +424,7 @@ broken "a tag that goes on unsigned" 's/A release tag is signed/Signing is skipp
 
 # Which tags may be released: a repository of its own with commits on and off
 # qa, and a stand-in gh that knows which workflows passed on which commit, as
-# lines "workflow commit [tag]" in FAKE_RUNS.
+# lines "workflow commit [branch or tag]" in FAKE_RUNS.
 mkdir -p "$work/checkbin"
 cat > "$work/checkbin/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -409,14 +447,15 @@ release_check="$PWD/packaging/release-check.sh"
 repo="$work/repo"
 g() { git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c tag.gpgsign=false "$@"; }
 git init -q "$repo"
-for c in untested tested candidate; do g commit -q --allow-empty -m "$c"; g tag "at-$c"; done
+for c in untested nightly tested candidate; do g commit -q --allow-empty -m "$c"; g tag "at-$c"; done
 g update-ref refs/remotes/origin/qa HEAD
 g commit -q --allow-empty -m "develop moved on"; g tag at-develop
 at() { g rev-parse "at-$1"; }
 runs="$work/runs"
 {
-	echo "ci.yml $(at untested)"
-	for c in tested candidate develop; do echo "ci.yml $(at "$c")"; echo "platforms.yml $(at "$c")"; done
+	echo "ci.yml $(at untested) qa"
+	echo "ci.yml $(at nightly) qa"; echo "platforms.yml $(at nightly) develop"
+	for c in tested candidate develop; do echo "ci.yml $(at "$c") qa"; echo "platforms.yml $(at "$c") qa"; done
 	echo "installers.yml $(at candidate) v1.0.0-rc.2"
 } > "$runs"
 g tag v1.0.0-rc.1 at-tested
@@ -427,6 +466,7 @@ tag_check() { # where, tag
 expect pass "a candidate tested on qa may be built" tag_check tested v1.0.0-rc.1
 expect pass "a release of a candidate's commit may be built" tag_check candidate v1.0.0
 expect fail "a commit Platforms has not passed on is refused" tag_check untested v1.0.0-rc.1
+expect fail "a commit Platforms passed only on develop is refused" tag_check nightly v1.0.0-rc.1
 expect fail "a commit that is not on qa is refused" tag_check develop v1.0.0-rc.3
 expect fail "a release whose candidate was never built is refused" tag_check tested v1.0.0
 expect fail "another version's candidate does not count" tag_check candidate v1.0.1

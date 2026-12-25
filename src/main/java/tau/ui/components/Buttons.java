@@ -1,10 +1,17 @@
 package tau.ui.components;
 
+import java.awt.AWTEvent;
 import java.awt.Cursor;
 import java.awt.Dimension;
+import java.awt.EventQueue;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.util.function.Supplier;
 
+import javax.accessibility.AccessibleContext;
 import javax.swing.AbstractButton;
+import javax.swing.ButtonGroup;
+import javax.swing.DefaultButtonModel;
 import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JToggleButton;
@@ -15,7 +22,8 @@ import com.formdev.flatlaf.util.UIScale;
 /**
  * The app's buttons by role. FlatLaf paints each state from the active theme.
  * A JButton takes keyboard focus and fires on release. A PressButton acts on
- * press and leaves focus in place, like navigation rows.
+ * press, and a click on it leaves focus in place, like navigation rows. Tab
+ * reaches both.
  */
 public final class Buttons {
 
@@ -70,12 +78,45 @@ public final class Buttons {
 
 	/** A filter on the current view. Use a ButtonGroup for mutually exclusive choices. */
 	public static JToggleButton filter(String text, boolean selected) {
-		return toolbar(new JToggleButton(text, selected) {
-			@Override
-			public Dimension getPreferredSize() {
-				return labelSize(this, super.getPreferredSize());
+		return toolbar(new Filter(text, selected));
+	}
+
+	/**
+	 * A {@link #filter}. In a group the arrow keys choose the next one, which
+	 * Swing marks as selected without running its action, so that is done here.
+	 */
+	@SuppressWarnings("serial")
+	static final class Filter extends JToggleButton {
+		Filter(String text, boolean selected) {
+			super(text, selected);
+			tau.ui.shell.Keys.onEnter(this);
+		}
+
+		@Override
+		public Dimension getPreferredSize() {
+			return labelSize(this, super.getPreferredSize());
+		}
+
+		@Override
+		public void setSelected(boolean selected) {
+			boolean was = isSelected();
+			super.setSelected(selected);
+			if (selected && !was && arrowed(EventQueue.getCurrentEvent())) {
+				fireActionPerformed(new ActionEvent(this, ActionEvent.ACTION_PERFORMED, getActionCommand()));
 			}
-		});
+		}
+
+		/** Whether {@code e} is an arrow key pressed on another filter of this group. */
+		boolean arrowed(AWTEvent e) {
+			if (!(e instanceof KeyEvent k) || k.getID() != KeyEvent.KEY_PRESSED) return false;
+			if (!(k.getComponent() instanceof Filter from) || from == this) return false;
+			ButtonGroup group = ((DefaultButtonModel) getModel()).getGroup();
+			if (group == null || group != ((DefaultButtonModel) from.getModel()).getGroup()) return false;
+			return switch (k.getKeyCode()) {
+				case KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT, KeyEvent.VK_UP, KeyEvent.VK_DOWN -> true;
+				default -> false;
+			};
+		}
 	}
 
 	static <B extends AbstractButton> B toolbar(B button) {
@@ -85,7 +126,8 @@ public final class Buttons {
 
 	/** An icon-only button with no chrome until hovered; the tooltip names it. */
 	public static JButton icon(Icon icon, String tooltip) {
-		JButton b = toolbar(new JButton(icon));
+		JButton b = toolbar(new Labelled(null));
+		b.setIcon(icon);
 		b.setToolTipText(tooltip);
 		return b;
 	}
@@ -258,6 +300,7 @@ public final class Buttons {
 		return new Dimension(size.width + UIScale.scale(4), size.height);
 	}
 
+	/** A button named for a screen reader by its text, or by its tooltip when it shows only an icon. */
 	@SuppressWarnings("serial")
 	static final class Labelled extends JButton {
 		Labelled(String text) {
@@ -267,6 +310,20 @@ public final class Buttons {
 		@Override
 		public Dimension getPreferredSize() {
 			return labelSize(this, super.getPreferredSize());
+		}
+
+		@Override
+		public AccessibleContext getAccessibleContext() {
+			if (accessibleContext == null) {
+				accessibleContext = new AccessibleJButton() {
+					@Override
+					public String getAccessibleName() {
+						String name = super.getAccessibleName();
+						return (name == null || name.isBlank()) ? getToolTipText() : name;
+					}
+				};
+			}
+			return accessibleContext;
 		}
 	}
 }

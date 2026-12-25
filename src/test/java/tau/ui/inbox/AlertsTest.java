@@ -60,7 +60,7 @@ class AlertsTest {
 	}
 
 	private Notice notice(String id, String agent, Kind kind) {
-		return new Notice(id, OWNER, agent == null ? Sender.TAU : Sender.AGENT, agent == null ? "tau" : OWNER + ":g:" + agent, kind, "Secret title " + id, null, null, null, null, null, now, false);
+		return new Notice(id, OWNER, agent == null ? Sender.TAU : Sender.AGENT, agent == null ? "tau" : OWNER + ":g:" + agent, kind, "Secret title " + id, null, null, null, null, null, null, now, false);
 	}
 
 	@Test
@@ -130,7 +130,7 @@ class AlertsTest {
 	}
 
 	private Notice from(Sender sender, String from) {
-		return new Notice(from, OWNER, sender, from, Kind.NEWS, "Title", null, null, null, null, null, now, false);
+		return new Notice(from, OWNER, sender, from, Kind.NEWS, "Title", null, null, null, null, null, null, now, false);
 	}
 
 	@Test

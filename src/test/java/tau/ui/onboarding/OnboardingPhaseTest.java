@@ -94,6 +94,35 @@ class OnboardingPhaseTest {
 	}
 
 	@Test
+	void eachStepStartsInItsFirstBoxAndNeverOnBack() throws Exception {
+		LAF.init(LAF.TAU_DARK, null, null, false, null);
+		OnboardingWizard[] w = new OnboardingWizard[1];
+		SwingUtilities.invokeAndWait(() -> w[0] = new OnboardingWizard(setup -> {
+		}));
+		for (OnboardingWizard.Step s : OnboardingWizard.Step.values()) {
+			javax.swing.JComponent first = w[0].firstFocus(s);
+			switch (s) {
+				case WELCOME, IDENTITY, RECOVERY -> assertTrue(first instanceof javax.swing.JButton b && b.getActionListeners().length > 0, s.name());
+				default -> assertTrue(first instanceof javax.swing.text.JTextComponent, s.name());
+			}
+		}
+	}
+
+	@Test
+	void enterGoesOnFromThePhraseBoxToo() throws Exception {
+		LAF.init(LAF.TAU_DARK, null, null, false, null);
+		OnboardingWizard[] w = new OnboardingWizard[1];
+		SwingUtilities.invokeAndWait(() -> w[0] = new OnboardingWizard(setup -> {
+		}));
+		javax.swing.JComponent box = w[0].firstFocus(OnboardingWizard.Step.IMPORT);
+		Object key = box.getInputMap().get(javax.swing.KeyStroke.getKeyStroke("ENTER"));
+		javax.swing.Action goesOn = w[0].getActionMap().get(w[0].getInputMap(javax.swing.JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+			.get(javax.swing.KeyStroke.getKeyStroke("ENTER")));
+		assertNotNull(goesOn);
+		assertEquals(goesOn, box.getActionMap().get(key));
+	}
+
+	@Test
 	void theNameCardShowsTheIdentityJustMade() throws Exception {
 		LAF.init(LAF.TAU_LIGHT, null, null, false, null);
 		OnboardingWizard[] w = new OnboardingWizard[1];

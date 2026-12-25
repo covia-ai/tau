@@ -53,6 +53,9 @@ public final class Departures {
 	/** Where a Claude Code run's prompt goes: Claude Code calls its own model provider. */
 	public static final String CLAUDE_CODE = "Claude Code (its own model provider)";
 
+	/** Whose step Tau's own daily look for a new version is ({@link UpdateCheck}): the owner's job, but not their doing. */
+	public static final String UPDATE_CHECK = "Update check";
+
 	/** What kind of step left. */
 	public enum Kind {
 		MODEL("Model call"),
@@ -200,6 +203,7 @@ public final class Departures {
 			String host = lookup.searchHost();
 			return (host != null && PrivateAgent.loopback("http://" + host + "/")) ? null : new Where(Kind.WEB, orUnknown(host));
 		}
+		if (isUpdateCheck(op)) return new Where(Kind.WEB, Releases.LATEST.getHost());
 		if (LOCAL.contains(adapter)) return null;
 		switch (adapter) {
 			case "http": {
@@ -342,6 +346,10 @@ public final class Departures {
 		return out;
 	}
 
+	private static boolean isUpdateCheck(String op) {
+		return UpdateCheck.OP.equals(op) || "v/ops/brightside/check-update".equals(op);
+	}
+
 	private static boolean isWeb(String op) {
 		return op != null && (op.endsWith("tau/fetch") || op.endsWith("tau/search") || op.endsWith("tauweb/fetch")
 			|| op.endsWith("tauweb/search"));
@@ -354,6 +362,18 @@ public final class Departures {
 	 */
 	static boolean webRefused(String op, String result) {
 		return result != null && result.strip().endsWith(WebGateway.NOTHING_SENT) && isWeb(op);
+	}
+
+	/** Covia's failure for a model call with no key to make it with, whatever failure wraps it. */
+	private static final java.util.regex.Pattern NO_KEY = java.util.regex.Pattern.compile("^(?:[\\w. ]+: )*API key not found for provider '");
+
+	/**
+	 * Whether a model call failed for want of a key, before anything was sent.
+	 * A provider's own words come inside Covia's "Model provider …", so a
+	 * failure that began at the provider never reads as this one.
+	 */
+	static boolean hadNoKey(String error) {
+		return error != null && NO_KEY.matcher(error).find();
 	}
 
 	/** How the venue's own refusal of a call under the caller's capabilities begins (Engine, CapabilityChecker). */
@@ -400,9 +420,13 @@ public final class Departures {
 			if (where == null) continue;
 			String error = text(record, "error");
 			if (webRefused(job.operation(), error)) continue;
+			if (where.kind() == Kind.MODEL && hadNoKey(error)) continue;
+			// A look for a new version that was not Tau's own was refused before anything was sent.
+			if (isUpdateCheck(job.operation()) && error != null && error.contains(DENIED)) continue;
 			// The gateway's own words only: its refusal, or its result's redirects field, never the page.
 			String said = (error != null) ? error : text(record.get(covia.api.Fields.OUTPUT), "redirects");
-			String who = (job.starter() == JobList.Starter.YOU) ? JobList.Starter.YOU.label
+			String who = isUpdateCheck(job.operation()) ? UPDATE_CHECK
+				: (job.starter() == JobList.Starter.YOU) ? JobList.Starter.YOU.label
 				: (job.agent() != null ? job.agent() : lastSegment(job.caller()));
 			out.add(new Step(job.created(), who, where.kind(), where.destination(), job.operation(), job.id()));
 			for (String hop : webHops(job.operation(), said, where.destination())) {

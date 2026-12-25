@@ -34,4 +34,23 @@ class SecretsPanelTest {
 		panel.clearSensitive();
 		assertEquals(List.of(), panel.shownNames(), "nothing is listed once the owner has logged out");
 	}
+
+	@Test
+	void theKeyThatOpensThePersonalFilesCannotBeForgotten() {
+		names = List.of(tau.Tau.DRIVES_KEY);
+		panel.bind();
+		assertEquals(0, forgetButtons(panel), "nothing offers to forget it");
+		names = List.of(tau.Tau.DRIVES_KEY, "smtp");
+		panel.bind();
+		assertEquals(1, forgetButtons(panel), "any other secret still can be");
+	}
+
+	private static int forgetButtons(java.awt.Container in) {
+		int n = 0;
+		for (java.awt.Component c : in.getComponents()) {
+			if (c instanceof javax.swing.JButton b && "Forget".equals(b.getText())) n++;
+			else if (c instanceof java.awt.Container inner) n += forgetButtons(inner);
+		}
+		return n;
+	}
 }

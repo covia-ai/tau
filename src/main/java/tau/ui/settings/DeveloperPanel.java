@@ -136,6 +136,9 @@ public final class DeveloperPanel extends SettingsPage {
 		JPanel filters = new JPanel(new MigLayout("insets 0", "[]8[]16[]8[grow,fill]8[]", ""));
 		filters.setOpaque(false);
 		filters.add(Labels.small("Level"));
+		level.getAccessibleContext().setAccessibleName("Log level");
+		filter.getAccessibleContext().setAccessibleName("Text to find in the log");
+		log.getAccessibleContext().setAccessibleName("Log");
 		filters.add(level);
 		filters.add(Labels.small("Contains"));
 		filter.putClientProperty("JTextField.placeholderText", "Text to find");

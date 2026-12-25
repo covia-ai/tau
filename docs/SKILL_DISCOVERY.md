@@ -34,7 +34,7 @@ say “ask another agent to check this” without knowing a protocol name.
 |---|---|
 | `interactions` | Load first when the owner asks what you can do or what you are. Also recall past chats, remember what they prefer, listen or speak, and ask them for a decision or approval. |
 | `collaboration` | Work with other agents: hand work to one of the owner's agents, make or change an agent, join a room, connect an outside agent or contact one over A2A, and check what comes back. |
-| `work` | Write, research, code, plan projects, handle files, set reminders or automate recurring work. |
+| `work` | Write, research, code, plan projects, keep notes, read documents, work with tables and files, set reminders or automate recurring work. |
 | `integrations` | Connect or use external services, websites with APIs, messaging bots, connected accounts and MCP tool servers. |
 | `covia-grid` | Find and run operations across venues, follow jobs, verify results and work with Covia adapters, assets and lattice data. |
 | `convex` | Check balances, request payments or explore the Convex network, accounts, contracts, Lisp, consensus and the Convex lattice. |
@@ -95,6 +95,7 @@ and personal skills can change what an agent sees.
 | `tau/remote-agents` | `envoy` | `collaboration → remote-agents` | The envoy's pinned instructions and Hermod escalation. |
 | `tau/remote-agents` | `collaborators` | `collaboration` | Compare systems and choose the right handoff. Retain the link from `remote-agents`. |
 | `tau/remote-agents/collaborators` | `antigravity`, `claude`, `codex`, `grok` | `collaboration → collaborators` | Specific handoff and transport advice. Check what the other end actually supports. |
+| `tau` | `notes`, `reading-documents`, `tables` | `work` | The owner's notes under `w/notes`, saying what of a document could and could not be read, and never presenting a long sum as exact. |
 | `tau` | `writing`, `research`, `coding`, `planning`, `files`, `automation` | `work` | Keep all six independently loadable. Retain template pins, private web reading, local time and duplicate schedule checks. |
 | `tau/coding` | `claude-code`, `git`, `self-improvement` | `work → coding` | Project boundaries, session continuity, change review and the owner's control over relaunch. |
 | `tau/files` | `vault`, `dlfs` | `work → files` | The owner's document vault and named drives, distinct from configured file roots. |
@@ -253,6 +254,9 @@ separately. Several branches can be appropriate for one request.
 | “Which agent actually did that work?” | `covia-grid → provenance` | Inspect available evidence and state any gaps. |
 | “Why is my remote job still running?” | `covia-grid → jobs` | Check the destination, distinguish timeout, refusal and failure. |
 | “Save this in my document vault.” | `work → files → vault` | Use the intended store and preserve overwrite gates. |
+| “Note that the boiler was serviced today.” | `work → notes` | List first, add to the note that covers it, say where it went. |
+| “What does this contract say about notice?” | `work → reading-documents` | Quote the clause with its place, say what could not be read. |
+| “Total last month's spending from this CSV.” | `work → tables` | Check the size first, show the working, and say when a figure is approximate. |
 | “Research this, then write a brief.” | `work → research`, then `writing` | Reuse the loaded parent and preserve private-chat web checks. |
 | “Check GitHub, then my Jira site.” | `integrations → connections → github`, then `platforms → jira` | Verify site and credential binding in both orders. |
 | “Have Codex review this public change.” | `collaboration → collaborators → codex` | Distinguish advice about setup from a completed handoff. |
@@ -263,6 +267,39 @@ separately. Several branches can be appropriate for one request.
 | “Which version of the shared value did we agree on?” | `covia-grid → convex-lattice → shared-data` | Distinguish version identity from agreement. |
 | “Manage this venue's Telegram bot.” | `integrations → messaging → telegram-bot → telegram-bot-management` | Verify the bot identity and respect operator limits. |
 | “Revoke the token that let them in.” | `security → mcp-tokens` | Name the token and send the owner to Settings, or Hermod for an envoy's. No key creation or display, including after adapter discovery. |
+
+### Asking a real model
+
+The tests in the build use scripted models, which load what they are told to.
+`tau.tools.RoutingCheck` (test code, with `ScriptedModel`) puts each request
+in the table above to a real model, each in a chat of its own on a scratch
+venue, and prints which skills the model loaded beside the route expected.
+It reads the table from this file, so a row added here is asked at the next
+run.
+
+It is run by hand and never by a test run or by CI. It does nothing unless
+`TAU_ROUTING_KEY` holds a key for the model, a name of its own so that a
+provider's key set for other work is not spent here. `TAU_ROUTING_MODEL`
+names another model's path, and `TAU_ROUTING_SECRET` the secret its key is
+stored as. Each row is a real conversation, in which the model may use an
+assistant's tools, and is stopped after three minutes. Each has an owner of
+its own, so nothing one chat remembered reaches the next. Run it from the
+repository's root on the test classpath:
+
+```
+mvn test-compile exec:java -Dexec.classpathScope=test -Dmain.class=tau.tools.RoutingCheck
+```
+
+It starts a scratch venue, not the app, so it does not take over a running
+Tau. Keep `-Dmain.class`: the pom gives `exec:java` its class through that
+property, and without it the command starts the app itself.
+
+A model's choices vary, so the output is a report to read, not a gate. A
+request that goes to the wrong skill on most runs points to a description:
+fix the entry's line or the child's trigger. A model that asks what "this" is
+before it loads anything has done nothing wrong.
+`RoutingCheckTest` holds only what needs no model: that a table reads as
+requests and routes, and that every row's route starts at an entry point.
 
 ### A session that gains expertise
 

@@ -78,16 +78,22 @@ public final class PrivateHandoff {
 	 * The chat on screen is now bound to {@code agentId}: the message held for
 	 * it goes through {@code send}; one held for another agent is dropped, since
 	 * the switch it waited for was overtaken. On the event thread.
+	 *
+	 * @return the words dropped, for the owner to keep, or null
 	 */
-	public void bound(String agentId, Consumer<String> send) {
+	public String bound(String agentId, Consumer<String> send) {
 		Pending p = pending;
+		if (p == null || !p.agentId().equals(agentId)) return drop();
 		pending = null;
-		if (p != null && p.agentId().equals(agentId)) send.accept(p.text());
+		send.accept(p.text());
+		return null;
 	}
 
-	/** The switch failed: nothing held is sent. */
-	public void drop() {
+	/** The switch failed or was called off: nothing held is sent. Returns the words dropped, for the owner to keep, or null. */
+	public String drop() {
+		Pending p = pending;
 		pending = null;
+		return (p == null) ? null : p.text();
 	}
 
 	/** Whether a message is waiting for its chat. */

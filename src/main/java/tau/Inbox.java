@@ -24,6 +24,7 @@ import covia.grid.Job;
 import covia.grid.Principals;
 import covia.grid.Venue;
 import covia.grid.hitl.Hitl;
+import covia.api.Fields;
 import covia.venue.AgentAddress;
 import covia.venue.User;
 import covia.venue.Users;
@@ -68,9 +69,15 @@ public final class Inbox {
 	 * {@code response} is null while open. {@code owner} is the DID whose inbox
 	 * holds it — the owner's own, or the venue's when the app answers as the
 	 * operator (the gods ask their owner, the venue) — and null when unknown.
+	 * {@code session} is the chat an agent asked from, null when it names none.
 	 */
 	public record Request(String id, String from, String agent, String title, String description,
-			List<Ask> asks, String status, long created, long expires, Response response, String owner) {
+			List<Ask> asks, String status, long created, long expires, Response response, String owner, String session) {
+
+		public Request(String id, String from, String agent, String title, String description, List<Ask> asks,
+				String status, long created, long expires, Response response, String owner) {
+			this(id, from, agent, title, description, asks, status, created, expires, response, owner, null);
+		}
 
 		public boolean open() {
 			return Hitl.OPEN.toString().equals(status);
@@ -242,7 +249,7 @@ public final class Inbox {
 		return new Request((id != null) ? id : key, caller != null ? caller : owner, str(RT.getIn(rec, Hitl.AGENT)),
 			(title != null) ? title : "(untitled request)", str(RT.getIn(rec, Hitl.DESCRIPTION)), asks,
 			str(RT.getIn(rec, Hitl.STATUS)), lng(RT.getIn(rec, Hitl.CREATED)), lng(RT.getIn(rec, Hitl.EXPIRES)),
-			response(RT.getIn(rec, Hitl.RESPONSE), asks), owner);
+			response(RT.getIn(rec, Hitl.RESPONSE), asks), owner, Ids.text(RT.getIn(rec, Fields.SESSION_ID)));
 	}
 
 	private static List<Ask> asks(ACell cell) {

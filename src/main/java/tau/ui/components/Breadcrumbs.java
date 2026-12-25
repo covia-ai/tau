@@ -33,13 +33,16 @@ public final class Breadcrumbs extends JPanel {
 
 	private final Runnable follow = this::follow;
 	private final MigLayout layout = new MigLayout("insets 0, gap 0, aligny center", "", "");
-	private final Link root = new Link("τ", () -> to(NavPoint.of(NavPoint.HOME)));
+	private final Link root = new Link("τ", this::home);
+	private final Runnable goHome;
 	private Navigator nav;
 	private List<Crumb> trail = List.of();
 	/** While the middle is folded, the width at which the whole path fits again. */
 	private int foldedBelow;
 
-	public Breadcrumbs() {
+	/** {@code goHome}: what a press on τ does. */
+	public Breadcrumbs(Runnable goHome) {
+		this.goHome = goHome;
 		setLayout(layout);
 		setOpaque(false);
 		Styles.classes(root, Styles.HOME);
@@ -64,6 +67,10 @@ public final class Breadcrumbs extends JPanel {
 		if (nav != null) nav.removeListener(follow);
 		nav = null;
 		super.removeNotify();
+	}
+
+	private void home() {
+		goHome.run();
 	}
 
 	private void to(NavPoint point) {

@@ -90,6 +90,13 @@ class DeparturesTest {
 	}
 
 	@Test
+	void tausLookForANewVersionIsListed() {
+		for (String op : List.of(UpdateCheck.OP, "v/ops/brightside/check-update", "brightside:check-update")) {
+			assertEquals(new Where(Kind.WEB, "api.github.com"), Departures.classify(op, Maps.empty(), SERVERS), op);
+		}
+	}
+
+	@Test
 	void whatStaysHereIsNotListed() {
 		for (String op : List.of("v/ops/covia/read", "v/ops/covia/write", "v/ops/file/write", "v/ops/memory",
 			"v/ops/hitl/request", "v/ops/agent/chat", "v/ops/mcp/remove-server", "v/ops/claudecode/projects",
@@ -142,5 +149,13 @@ class DeparturesTest {
 		for (String leak : List.of("?", "s/SECRET", "Authorization", "Bearer", "headers", "/x")) {
 			assertFalse(json.contains(leak), leak + " in " + json);
 		}
+	}
+
+	@Test
+	void aModelCallWithNoKeySentNothing() {
+		assertTrue(Departures.hadNoKey("API key not found for provider 'anthropic' at s/ANTHROPIC_API_KEY"));
+		assertTrue(Departures.hadNoKey("Transition failed: API key not found for provider 'openai' at s/OPENAI_API_KEY"));
+		assertFalse(Departures.hadNoKey("Model provider openai refused the key (HTTP 401: API key not found for provider 'x')"));
+		assertFalse(Departures.hadNoKey(null));
 	}
 }

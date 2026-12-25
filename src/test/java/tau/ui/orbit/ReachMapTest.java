@@ -16,6 +16,7 @@ import convex.core.data.Vectors;
 import tau.TokenPreset;
 import tau.Tokens;
 import tau.ui.components.Times;
+import tau.ui.ReadsLook;
 import tau.ui.orbit.ReachMap.Line;
 import tau.ui.orbit.ReachMap.Token;
 
@@ -24,6 +25,7 @@ import tau.ui.orbit.ReachMap.Token;
  * and permissions and nothing else, read-only access is never solid, an
  * expired token is greyed and says so. Headless.
  */
+@ReadsLook
 class ReachMapTest {
 
 	private static final long NOW = 1_790_000_000_000L;

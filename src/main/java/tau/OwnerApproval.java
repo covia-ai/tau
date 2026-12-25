@@ -74,7 +74,7 @@ final class OwnerApproval {
 		request = OwnAsks.mark(request, OwnAsks.APPROVAL);
 		log.info("{} asks the owner: {}", who, title);
 		Approvals approvals = engine.findAdapter(TauAdapter.class).approvals();
-		Job job = approvals.raised(engine.jobs().invokeOperation(OP_HITL_REQUEST, request, asker), Hands.in(engine, asker));
+		Job job = approvals.raised(engine.jobs().invokeOperation(OP_HITL_REQUEST, request, OwnAsks.raising(asker)), Hands.in(engine, asker));
 		return job.future().handle((out, failed) -> {
 			// Its record can say complete a moment before the answer is published: read the output too.
 			if ((failed == null && approves(out)) || (failed != null && job.isComplete() && approves(job.getData().get(Fields.OUTPUT)))) {

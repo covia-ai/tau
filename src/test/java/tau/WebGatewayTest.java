@@ -620,7 +620,7 @@ class WebGatewayTest {
 					Thread.onSpinWait();
 				}
 				throw new AssertionError("no card was raised");
-			});
+			}, work -> Thread.ofVirtual().start(work));
 			String refusal = attempt(() -> run(WebGateway.FETCH_OP, Maps.of("url", url), tau));
 			closer.get(15, TimeUnit.SECONDS);
 			assertTrue(dealt[0].await(10, TimeUnit.SECONDS), "the close was taken");
@@ -1402,7 +1402,7 @@ class WebGatewayTest {
 				Thread.onSpinWait();
 			}
 			throw new AssertionError("no card was raised");
-		});
+		}, work -> Thread.ofVirtual().start(work));
 		String refusal = attempt(call);
 		responder.get(15, TimeUnit.SECONDS);
 		// Answered after the wait ran out, as an owner may: the same request again finds the answer.

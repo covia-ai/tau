@@ -40,7 +40,7 @@ class ConnectionsNavigationTest {
 
 	private final IntegrationsPanel connections = new IntegrationsPanel(null, ConnectionsMcpPanel.Host.NONE, null, null, null);
 	private final HistoryButton back = HistoryButton.back(), forward = HistoryButton.forward();
-	private final Breadcrumbs crumbs = new Breadcrumbs();
+	private final Breadcrumbs crumbs = new Breadcrumbs(() -> { });
 	private final Navigator nav = new Navigator(new NavPage() {
 		@Override public String at() { return "connections"; }
 		@Override public void open(String step) { }

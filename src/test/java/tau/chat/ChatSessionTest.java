@@ -307,7 +307,7 @@ class ChatSessionTest {
 				} catch (Exception e) {
 					throw new java.util.concurrent.CompletionException(e);
 				}
-			});
+			}, work -> Thread.ofVirtual().start(work));
 
 			assertTrue(accepted.await(TIMEOUT_SECONDS, TimeUnit.SECONDS), "the venue accepts the chat before replying");
 			assertTrue(gate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS), "the first agent cycle is still in flight");
@@ -351,7 +351,7 @@ class ChatSessionTest {
 				} catch (Exception e) {
 					throw new java.util.concurrent.CompletionException(e);
 				}
-			});
+			}, work -> Thread.ofVirtual().start(work));
 			assertTrue(accepted.await(TIMEOUT_SECONDS, TimeUnit.SECONDS), "the venue accepts the chat");
 			assertTrue(gate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS), "the turn is in flight");
 
@@ -427,7 +427,7 @@ class ChatSessionTest {
 			} catch (Exception e) {
 				throw new java.util.concurrent.CompletionException(e);
 			}
-		});
+		}, work -> Thread.ofVirtual().start(work));
 		assertTrue(accepted.await(TIMEOUT_SECONDS, TimeUnit.SECONDS), "the venue accepts the chat");
 		return reply;
 	}

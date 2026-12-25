@@ -1,5 +1,6 @@
 package tau.ui.chat;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
@@ -100,6 +101,37 @@ class ThinkingBubbleLayoutTest {
 		b.tick();
 		if (stopping) b.stopStep.doClick(0);
 		return b;
+	}
+
+	@Test
+	void aQuestionIsShownInTheChatThatAskedIt() {
+		var here = request("here", 50, "chat-1");
+		var elsewhere = request("elsewhere", 200, "chat-2");
+		var unnamed = request("unnamed", 150, null);
+		assertEquals(here, ChatPanel.askedHere(List.of(here, elsewhere), "chat-1", 100), "its own, even from before Tau saw the turn");
+		assertEquals(null, ChatPanel.askedHere(List.of(elsewhere), "chat-1", 100));
+		assertEquals(unnamed, ChatPanel.askedHere(List.of(unnamed), "chat-1", 100), "with no chat named, by time");
+		assertEquals(null, ChatPanel.askedHere(List.of(unnamed), "chat-1", 160));
+		assertEquals(elsewhere, ChatPanel.askedHere(List.of(elsewhere), null, 100), "a new chat has no name yet");
+	}
+
+	private static tau.Inbox.Request request(String id, long created, String session) {
+		return new tau.Inbox.Request(id, null, null, id, null, List.of(), "OPEN", created, 0, null, null, session);
+	}
+
+	@Test
+	@tau.ui.OnEventThread
+	void aTurnHeldUpByAQuestionLeadsToIt() {
+		ThinkingBubble b = bubble(0, false);
+		int before = b.getPreferredSize().height;
+		int[] opened = { 0 };
+		b.setAsked(() -> opened[0]++);
+		assertTrue(b.askedRow.isVisible());
+		for (Component c : b.askedRow.getComponents()) if (c instanceof javax.swing.AbstractButton button) button.doClick(0);
+		assertTrue(opened[0] == 1, "its button opens the question");
+		b.setAsked(null);
+		assertTrue(!b.askedRow.isVisible(), "answered: the row goes");
+		assertEquals(before, b.getPreferredSize().height, "and leaves no gap");
 	}
 
 	private static void laidOut(JComponent c, int width) {

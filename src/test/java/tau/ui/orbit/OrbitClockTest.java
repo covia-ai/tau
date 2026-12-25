@@ -11,9 +11,11 @@ import javax.swing.SwingUtilities;
 
 import org.junit.jupiter.api.Test;
 
+import tau.ui.ReadsLook;
 import tau.ui.character.Motion;
 
 /** The orbit's one timer runs only while the window is shown, in front, motion is full, and something moves. Headless. */
+@ReadsLook
 class OrbitClockTest {
 
 	static final class Win implements OrbitClock.WindowState {

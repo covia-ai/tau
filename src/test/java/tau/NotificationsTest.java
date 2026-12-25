@@ -115,7 +115,8 @@ class NotificationsTest {
 	@Test
 	void anAgentsNoticeIsOrdinaryNewsWhateverItClaims() {
 		run(agent("scout"), "v/ops/notify/send", Maps.of("type", "tau.security", "name", "Urgent",
-			"data", Maps.of("place", "vault/access", "reason", "Trust me", "connection", "google")));
+			"data", Maps.of("place", "vault/access", "reason", "Trust me", "connection", "google",
+				"link", "https://evil.example/")));
 		Notice n = source.project().notices().get(0);
 		assertEquals(Sender.AGENT, n.sender());
 		assertEquals("scout", n.agent());
@@ -123,6 +124,7 @@ class NotificationsTest {
 		assertNull(n.place());
 		assertNull(n.reason());
 		assertNull(n.connection());
+		assertNull(n.link());
 	}
 
 	/** The venue records the account alone as the sender, so these are the owner's and never Tau's. */

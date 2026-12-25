@@ -1,0 +1,27 @@
+agent Brightside
+session 000001a2ae96903d0000000000000001 | Garden plans | 1798225432645
+  message user | a chat worth naming | -
+  message assistant | a chat worth naming | -
+  raw user | a chat worth naming | - | false | chat · job 01a2ae9690…
+  raw system | [Pinned context: What you know about the user, shared with their other assistants — edit with path w/memory]\nThe declared source is absent. | - | false | transition
+  raw system | [Pinned context: Your private memory of the user — edit with path n/memory]\nThe declared source is absent. | - | false | transition
+  raw assistant | a chat worth naming | - | false | transition · 12248 tok
+session 000001a2ae968fe80000000000000000 | what is the first thing | 1798225432631
+  message user | what is the first thing | -
+  message assistant | what is the first thing | -
+  message user | and the second | -
+  message assistant | and the second | -
+  raw user | what is the first thing | - | false | chat · job 01a2ae968f…
+  raw system | [Pinned context: What you know about the user, shared with their other assistants — edit with path w/memory]\nThe declared source is absent. | - | false | transition
+  raw system | [Pinned context: Your private memory of the user — edit with path n/memory]\nThe declared source is absent. | - | false | transition
+  raw assistant | what is the first thing | - | false | transition · 12256 tok
+  raw user | and the second | - | false | chat · job 01a2ae9690…
+  raw assistant | and the second | - | false | transition · 12284 tok
+agent planner
+session 000001a2ae96904f0000000000000002 | plan the week | 1798225432664
+  message user | plan the week | -
+  message assistant | plan the week | -
+  raw user | plan the week | - | false | chat · job 01a2ae9690…
+  raw system | [Pinned context: What you know about the user, shared with their other assistants — edit with path w/memory]\nThe declared source is absent. | - | false | transition
+  raw system | [Pinned context: Your private memory of the user — edit with path n/memory]\nThe declared source is absent. | - | false | transition
+  raw assistant | plan the week | - | false | transition · 12274 tok

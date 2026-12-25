@@ -16,6 +16,9 @@ public final class Mnemonic {
 
 	public static final int DEFAULT_WORDS = 12;
 
+	/** The fewest words a phrase may have when setting up. */
+	static final int MIN_WORDS = 12;
+
 	private Mnemonic() {
 	}
 
@@ -24,14 +27,26 @@ public final class Mnemonic {
 		return BIP39.createSecureMnemonic(words);
 	}
 
-	/** True if {@code phrase} is a valid BIP39 mnemonic (words + checksum). */
+	/** True if {@code phrase} is a recovery phrase to take: 12 to 24 BIP39 words, with their checksum. */
 	public static boolean isValid(String phrase) {
-		return BIP39.checkMnemonic(normalise(phrase)) == null;
+		return checkReason(phrase) == null;
 	}
 
-	/** Null if {@code phrase} is valid, otherwise a human-readable reason. */
+	/** Null if {@code phrase} is one {@link #isValid} takes, otherwise a human-readable reason. */
 	public static String checkReason(String phrase) {
-		return BIP39.checkMnemonic(normalise(phrase));
+		String words = normalise(phrase);
+		int n = words.isEmpty() ? 0 : words.split(" ").length;
+		if (n < MIN_WORDS) return "a recovery phrase has at least " + MIN_WORDS + " words, not " + n;
+		return BIP39.checkMnemonic(words);
+	}
+
+	/**
+	 * True if {@code phrase} is a BIP39 mnemonic of any length. Only for
+	 * reopening data that the phrase is then checked against; setting up asks
+	 * for one {@link #isValid} takes.
+	 */
+	public static boolean isAnyLength(String phrase) {
+		return BIP39.checkMnemonic(normalise(phrase)) == null;
 	}
 
 	/**
@@ -39,10 +54,10 @@ public final class Mnemonic {
 	 * BIP39 seed (PBKDF2-HMAC-SHA512) then the SLIP-10 ed25519 master. Matches
 	 * what the venue writes for its own key.
 	 *
-	 * @throws IllegalArgumentException if the phrase is not valid
+	 * @throws IllegalArgumentException if the phrase is not a BIP39 mnemonic ({@link #isAnyLength})
 	 */
 	public static String toSeedHex(String phrase) {
-		String reason = checkReason(phrase);
+		String reason = BIP39.checkMnemonic(normalise(phrase));
 		if (reason != null) throw new IllegalArgumentException("invalid recovery phrase: " + reason);
 		Blob seed64 = BIP39.getSeed(normalise(phrase), "");
 		AKeyPair keyPair = SLIP10.deriveKeyPair(seed64);

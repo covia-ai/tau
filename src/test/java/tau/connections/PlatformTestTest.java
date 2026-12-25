@@ -230,7 +230,7 @@ class PlatformTestTest {
 		PlatformTest quick = new PlatformTest(PlatformTest.client(), uri -> reroute(uri, port), Duration.ofMillis(300));
 		try {
 			PlatformTest.Result stalled = CompletableFuture
-				.supplyAsync(() -> quick.run(cat.byId("slack"), Map.of("SLACK_BOT_TOKEN", "xoxb-good"), null))
+				.supplyAsync(() -> quick.run(cat.byId("slack"), Map.of("SLACK_BOT_TOKEN", "xoxb-good"), null), work -> Thread.ofVirtual().start(work))
 				.get(5, TimeUnit.SECONDS);
 			assertEquals(PlatformTest.Outcome.UNREACHABLE, stalled.outcome());
 
@@ -238,7 +238,7 @@ class PlatformTestTest {
 			// reading the megabyte can take longer than the stalled case's 300 ms on a busy machine.
 			PlatformTest patient = new PlatformTest(PlatformTest.client(), uri -> reroute(uri, port), Duration.ofMinutes(1));
 			PlatformTest.Result endlessBody = CompletableFuture
-				.supplyAsync(() -> patient.run(cat.byId("github"), Map.of("GITHUB_TOKEN", TOKEN), null))
+				.supplyAsync(() -> patient.run(cat.byId("github"), Map.of("GITHUB_TOKEN", TOKEN), null), work -> Thread.ofVirtual().start(work))
 				.get(2, TimeUnit.MINUTES);
 			assertEquals(PlatformTest.Outcome.FAILED, endlessBody.outcome(), endlessBody.words());
 		} finally {

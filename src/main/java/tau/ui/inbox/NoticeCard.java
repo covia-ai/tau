@@ -75,7 +75,7 @@ final class NoticeCard extends Card {
 			seen.setEnabled(false);
 			listener.seen(notice);
 		});
-		boolean leads = notice.place() != null || notice.connection() != null;
+		boolean leads = notice.place() != null || notice.connection() != null || notice.link() != null;
 		open = leads ? Buttons.action(notice.action() != null ? notice.action() : "Open", () -> listener.open(notice)) : null;
 
 		JPanel body = Panels.column();

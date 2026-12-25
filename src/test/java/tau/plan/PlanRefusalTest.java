@@ -48,6 +48,9 @@ class PlanRefusalTest {
 		String slow = "Model provider openrouter did not answer in time for model m; retry later";
 		assertEquals(PlanRefusal.UNAVAILABLE, PlanRefusal.classify(slow, true), "no claim about what was sent");
 		assertNull(PlanRefusal.classify(slow, false));
+		String dropped = "Model provider openrouter lost the connection before answering for model m; it may have run the request";
+		assertEquals(PlanRefusal.CONNECTION_DROPPED, PlanRefusal.classify(dropped, true));
+		assertNull(PlanRefusal.classify(dropped, false), "on the owner's own key it is the provider's");
 		String credit = "Model provider openrouter refused the request for model m (HTTP 402: Insufficient credits)";
 		assertEquals(PlanRefusal.UPSTREAM_UNAVAILABLE, PlanRefusal.classify(credit, true), "never the user's account");
 		assertEquals(PlanRefusal.UPSTREAM_UNAVAILABLE, PlanRefusal.classify("(HTTP 401: No auth credentials found)", true));

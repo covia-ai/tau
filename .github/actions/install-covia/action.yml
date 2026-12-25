@@ -9,84 +9,55 @@ description: >
 
 inputs:
   covia-ref:
-    description: Covia branch, tag or commit to build when covia.version is a SNAPSHOT.
+    description: >
+      Covia branch, tag or full commit id to build when covia.version is a
+      SNAPSHOT. The run fails when it names nothing (find-covia.sh).
     default: develop
 
 outputs:
   covia-version:
     description: The covia.version from pom.xml.
-    value: ${{ steps.version.outputs.covia }}
+    value: ${{ steps.find.outputs.covia-version }}
   covia-commit:
     description: The Covia commit installed, or empty for a release.
-    value: ${{ steps.commits.outputs.covia }}
+    value: ${{ steps.find.outputs.covia-commit }}
   convex-commit:
     description: >
       The Convex commit Covia pins when it names a Convex SNAPSHOT, or empty
       when Covia or its Convex is a release.
-    value: ${{ steps.commits.outputs.convex }}
+    value: ${{ steps.find.outputs.convex-commit }}
 
 runs:
   using: composite
   steps:
-    - name: Read covia.version
-      id: version
-      shell: bash
-      run: |
-        version="$(sed -n 's:.*<covia.version>\(.*\)</covia.version>.*:\1:p' pom.xml | head -1)"
-        if [[ -z "$version" ]]; then
-          echo "::error file=pom.xml::No covia.version property found"
-          exit 1
-        fi
-        echo "covia=$version" >> "$GITHUB_OUTPUT"
-        echo "Covia version: $version"
-
     # The Covia commit the ref names now, which is the cache key and what is
     # built on a miss, and the Convex commit it pins, which the build record names.
     - name: Find the Covia and Convex commits
-      id: commits
-      if: endsWith(steps.version.outputs.covia, '-SNAPSHOT')
+      id: find
       shell: bash
       env:
         COVIA_REF: ${{ inputs.covia-ref }}
       run: |
-        set -euo pipefail
-        commit() { # repository, ref: the commit a branch or tag names, else the ref itself (a commit)
-          local sha
-          sha="$(git ls-remote "$1" "refs/heads/$2" "refs/tags/$2" | head -1 | cut -f1)"
-          echo "${sha:-$2}"
-        }
-        covia="$(commit https://github.com/covia-ai/covia.git "$COVIA_REF")"
-        pom="$(curl -fsSL --retry 3 "https://raw.githubusercontent.com/covia-ai/covia/$covia/pom.xml")"
-        property() { sed -n "s:.*<$1>\(.*\)</$1>.*:\1:p" <<< "$pom" | head -1; }
-        convex=""
-        if [[ "$(property convex.version)" == *-SNAPSHOT ]]; then
-          convex="$(property convex.commit)"
-          if [[ ! "$convex" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::Covia $covia names Convex $(property convex.version) but pins no Convex commit"
-            exit 1
-          fi
-        fi
-        echo "covia=$covia" >> "$GITHUB_OUTPUT"
-        echo "convex=$convex" >> "$GITHUB_OUTPUT"
-        echo "Covia $COVIA_REF at $covia, Convex ${convex:-as released}"
+        found="$("${GITHUB_ACTION_PATH//\\//}/find-covia.sh" "$COVIA_REF")"
+        tee -a "$GITHUB_OUTPUT" <<< "$found"
 
     - name: Restore a cached build
       id: cache
-      if: endsWith(steps.version.outputs.covia, '-SNAPSHOT')
+      if: endsWith(steps.find.outputs.covia-version, '-SNAPSHOT')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/.m2/repository/ai/covia
           ~/.m2/repository/world/convex
-        key: covia-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.covia }}-${{ steps.commits.outputs.covia }}
+        key: covia-${{ runner.os }}-${{ runner.arch }}-${{ steps.find.outputs.covia-version }}-${{ steps.find.outputs.covia-commit }}
 
     - name: Build and install the Covia SNAPSHOT
-      if: endsWith(steps.version.outputs.covia, '-SNAPSHOT') && steps.cache.outputs.cache-hit != 'true'
+      if: endsWith(steps.find.outputs.covia-version, '-SNAPSHOT') && steps.cache.outputs.cache-hit != 'true'
       shell: bash
       env:
-        COVIA_COMMIT: ${{ steps.commits.outputs.covia }}
-        CONVEX_COMMIT: ${{ steps.commits.outputs.convex }}
-        COVIA_VERSION: ${{ steps.version.outputs.covia }}
+        COVIA_COMMIT: ${{ steps.find.outputs.covia-commit }}
+        CONVEX_COMMIT: ${{ steps.find.outputs.convex-commit }}
+        COVIA_VERSION: ${{ steps.find.outputs.covia-version }}
       run: |
         set -euo pipefail
         work="$RUNNER_TEMP/upstream"
@@ -120,7 +91,7 @@ runs:
 
     # Saved as soon as it is built, so a later failing step still leaves it for the next run.
     - name: Cache the build
-      if: endsWith(steps.version.outputs.covia, '-SNAPSHOT') && steps.cache.outputs.cache-hit != 'true'
+      if: endsWith(steps.find.outputs.covia-version, '-SNAPSHOT') && steps.cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |

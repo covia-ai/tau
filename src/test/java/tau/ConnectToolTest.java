@@ -145,7 +145,7 @@ class ConnectToolTest {
 				String path = within.getKey();
 				asked.set(0);
 				ConnectTool.Test t = java.util.concurrent.CompletableFuture
-					.supplyAsync(() -> ConnectTool.test(base + path, "any", within.getValue()))
+					.supplyAsync(() -> ConnectTool.test(base + path, "any", within.getValue()), work -> Thread.ofVirtual().start(work))
 					.get(8, java.util.concurrent.TimeUnit.SECONDS);
 				assertEquals(ConnectTool.Outcome.FAILED, t.outcome(), path);
 				assertEquals(1, asked.get(), path + ": an answer that started is not a dropped connection, so not asked again");

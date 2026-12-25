@@ -105,7 +105,7 @@ class McpProbeTest {
 	void anAnswerThatNeverEndsTimesOut() throws Exception {
 		try (McpStub s = fresh(McpStub.Mode.STALL)) {
 			java.util.concurrent.CompletableFuture<McpProbe.Result> r = java.util.concurrent.CompletableFuture
-				.supplyAsync(() -> FAST.run(s.url(), TOKEN));
+				.supplyAsync(() -> FAST.run(s.url(), TOKEN), work -> Thread.ofVirtual().start(work));
 			assertEquals(Outcome.TIMEOUT, r.get(5, java.util.concurrent.TimeUnit.SECONDS).outcome());
 		}
 	}

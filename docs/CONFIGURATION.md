@@ -24,7 +24,7 @@ hand-edited file and its comments stay intact.
 | Path | What it is |
 |---|---|
 | `~/.tau/config.json` | Settings (JSON5: comments allowed). Hand-edited. |
-| `~/.tau/prefs.properties` | Choices that act before the store opens or belong to this computer: the look, the window, startup and the tray ([below](#theme)); written by Tau, safe to delete. |
+| `~/.tau/prefs.properties` | Choices that act before the store opens or belong to this computer: the look, the window, startup, the tray and looking for a new version ([below](#theme)); written by Tau, safe to delete. |
 | `~/.tau/file-roots.json` | Folder access overrides saved from the Files screen; applied over configured roots at once and at each launch. |
 | `~/.tau/trusted-sites.json` | Trusted sites added or removed on *Settings → Connections → Web reading*; applied over `config.json`'s list at once and at each launch. |
 | `~/.tau/venue.etch` | The encrypted lattice store: conversations, memory, skills, agent state and personal drives. |
@@ -301,7 +301,11 @@ The rest of `prefs.properties` is written by Tau as you choose: `ui.homeSteps`
 `ui.reveal.<name>` (which folding panels, such as the Jobs timeline, were left
 open), `tray.keepOpen`, `startup.takeOver`, `startup.unlock` and
 `startup.atSignIn` (*Settings → General → System tray* and *Startup*;
-[LAUNCH.md](LAUNCH.md#startup)), and `plan.linked`, `plan.status`,
+[LAUNCH.md](LAUNCH.md#startup)), `updates.check` (`true`, the default, or
+`false`: *Settings → General → Tell me when there's a new version of Tau*;
+[INBOX.md](INBOX.md#a-new-version-of-tau)) with `updates.lastCheck` and
+`updates.told`, when Tau last looked and the version you have been told of, and
+`plan.linked`, `plan.status`,
 `plan.tokenHours` and `plan.clockAhead` ([PLAN.md](PLAN.md#signing-in)). Other choices made in Settings, such as *Send to the tray
 when minimised*, *Read replies aloud*, *Send when I pause*, *Give up on a silent
 model* and the kept logins for local tools, are kept in the venue store instead
@@ -519,7 +523,9 @@ reply; *Settings → General → Give up on a silent model* changes that, for ev
 agent you have, the gods, and the agents you make in Tau afterwards. It sets each agent's
 `llmTimeoutMs`, and anything the model sends, thinking included, starts the
 count again. Nothing is sent again by itself: after a failure, sending another
-message is your choice. A reply that breaks off part way stays in the chat
+message is your choice. When a message you queued fails, the chat shows
+why under it, and so does a chat you open again whose last message was never
+answered. A reply that breaks off part way stays in the chat
 with what had arrived, marked *Interrupted*, and the assistant knows it was cut
 short.
 
@@ -604,7 +610,8 @@ The same section lists the files kept from earlier repairs, when there are
 any, and *Remove kept files…* deletes them after asking; keep them if
 anything has seemed missing since a repair. *Back up now* copies the store,
 and what opening it needs, into a snapshot under `backups/` and says where;
-the passphrase and access tokens are never copied. *Delete backups…*
+the passphrase and access tokens are never copied. *Open backups folder* shows
+them in the system's file manager. *Delete backups…*
 removes every snapshot after asking; each opens with the passphrase it was
 taken with, so delete them after setting a new one
 ([SECURITY.md](SECURITY.md#backups)).

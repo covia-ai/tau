@@ -5,7 +5,8 @@
 #   packaging/release-check.sh TAG
 #
 # A tag with a suffix (v1.0.0-rc.1) is a candidate: its commit must be on the
-# qa branch, where CI and Platforms must both have passed on it. A tag without
+# qa branch, where CI and Platforms must both have passed on it (a pass on
+# another branch, such as develop's nightly run, does not count). A tag without
 # one (v1.0.0) is a release: the same, and a candidate of that version must
 # have been built from the very same commit. docs/RELEASE.md has the steps.
 #
@@ -36,7 +37,7 @@ passed() {
 }
 
 for workflow in ci.yml platforms.yml; do
-	passed "$workflow" || die "$workflow has not passed on $commit: wait for its run on qa, or fix what it found, then run this again"
+	passed "$workflow" --branch qa || die "$workflow has not passed on $commit: wait for its run on qa, or fix what it found, then run this again"
 done
 
 if [[ "$tag" != *-* ]]; then

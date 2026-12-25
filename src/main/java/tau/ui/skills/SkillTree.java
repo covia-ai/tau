@@ -35,9 +35,9 @@ public final class SkillTree {
 	/** One node: its lattice {@code path}, the {@code skill} it is (null unless a {@link Kind#SKILL}), and what is beneath it. */
 	public record Node(Kind kind, String path, SkillIndex.Skill skill, List<Node> children) {
 
-		/** The name to show: a skill's name, otherwise the path. */
+		/** The name to show: a skill's name, a directory's plain name, otherwise the path. */
 		public String label() {
-			return (skill != null) ? skill.name() : path;
+			return (skill != null) ? skill.name() : (kind == Kind.SKILLSET) ? directoryName(path) : path;
 		}
 
 		/** Every node beneath this one, depth first, this one included. */
@@ -48,6 +48,19 @@ public final class SkillTree {
 	}
 
 	private SkillTree() {
+	}
+
+	/**
+	 * A directory's name in plain words: the owner's own skills, the ones
+	 * Tau ships, the venue's library, or the family a generated branch
+	 * holds. Any other directory goes by its path.
+	 */
+	public static String directoryName(String path) {
+		if ("w/skills".equals(path)) return "Your skills";
+		if ("v/skills/tau-root".equals(path)) return tau.Tau.APP_NAME + "'s skills";
+		if ("v/skills/root".equals(path)) return "The venue's skills";
+		if (path.startsWith("v/skills/tau-") && path.indexOf('/', 13) < 0) return path.substring(13) + " skills";
+		return path;
 	}
 
 	/**

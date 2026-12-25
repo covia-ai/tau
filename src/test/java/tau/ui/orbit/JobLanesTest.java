@@ -25,6 +25,7 @@ import tau.ui.orbit.JobLanes.Mark;
 import tau.ui.orbit.JobLanes.Model;
 import tau.ui.orbit.JobLanes.Placed;
 import tau.ui.orbit.JobLanes.Who;
+import tau.ui.ReadsLook;
 import tau.ui.orbit.OrbitPainter.Palette;
 import tau.ui.orbit.OrbitPainter.Style;
 
@@ -34,6 +35,7 @@ import tau.ui.orbit.OrbitPainter.Style;
  * colour, the waiting pill always shown, and the keys and the list kept in
  * step. Headless.
  */
+@ReadsLook
 class JobLanesTest {
 
 	private static final long NOW = 1_790_000_000_000L;

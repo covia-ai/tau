@@ -180,13 +180,17 @@ public final class JobList {
 	 */
 	/** The operation name a person answering a request sees: Covia's own name stays everywhere else. */
 	static final String HITL_REQUEST = "HITL Request";
+	/** The name of the operation that sends an answer from the Inbox. */
+	static final String HITL_RESPOND = "HITL Respond";
 
 	/**
 	 * An operation's name as a screen shows it: a request for your answer
-	 * reads "Question for you (HITL request)". Only what is drawn changes;
+	 * reads "Question for you (HITL request)", and your answer to one "Your
+	 * answer (HITL response)". Only what is drawn changes;
 	 * the operation, the record, and every API value keep Covia's name.
 	 */
 	public static String onScreen(String name) {
+		if (HITL_RESPOND.equals(name)) return "Your answer (HITL response)";
 		return HITL_REQUEST.equals(name) ? "Question for you (HITL request)" : name;
 	}
 

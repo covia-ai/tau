@@ -113,6 +113,7 @@ public final class AgentInspector {
 		view.add(header(a, call, stop, choice, () -> doc.scrollTo(PERMISSIONS)), BorderLayout.NORTH);
 		view.putClientProperty(DOCUMENT, doc);
 		Column body = new Column();
+		body.add(summary(a), "growx, wmin 0, gapleft 24, gapright 24, gaptop 14, gapbottom 2");
 		body.add(doc, "growx, wmin 0, w 10::");
 		List<PressButton> actions = choiceActions(view, a, choice);
 		if (!actions.isEmpty()) body.add(Buttons.linkRow(actions), "gapleft 24, gaptop 2, gapbottom 6");
@@ -122,6 +123,35 @@ public final class AgentInspector {
 		body.add(details, "growx, wmin 0, gapleft 14, gapright 14, gaptop 6, gapbottom 14");
 		view.add(Scrolls.vertical(body), BorderLayout.CENTER);
 		return view;
+	}
+
+	/**
+	 * What the agent amounts to, before its permissions are read line by
+	 * line: how far they reach, how much it may do outright, and how much
+	 * waits for the owner.
+	 */
+	static JComponent summary(AgentInfo.Summary a) {
+		boolean wide = unrestricted(a);
+		int outright = 0;
+		int asks = 0;
+		if (a.permissions() != null) {
+			for (tau.model.AgentPermissions.Grant p : a.permissions()) {
+				if (tau.model.AgentPermissions.UNRESTRICTED_WORDS.equals(p.words())) continue;
+				if (p.asksFirst() == null) outright++;
+				else asks++;
+			}
+		}
+		return tau.ui.components.StatTile.row(
+			new tau.ui.components.StatTile(wide ? "circle-alert" : "circle-check", wide ? Tone.WARNING : Tone.SUCCESS,
+				"Permissions", wide ? "Unrestricted" : "Scoped", wide ? "Anything you may do" : "Only what is listed below"),
+			new tau.ui.components.StatTile("check", Tone.MUTED, "May do outright", wide ? "Everything" : count(outright),
+				"without asking you"),
+			new tau.ui.components.StatTile("hourglass", Tone.MUTED, "Asks you first", count(asks),
+				(asks == 0) ? "it never waits for you" : "it waits in your Inbox"));
+	}
+
+	private static String count(int n) {
+		return (n == 0) ? "Nothing" : Integer.toString(n);
 	}
 
 	/** Scrolls an agent {@link #view} to its permissions; false when {@code view} isn't one. */
@@ -202,11 +232,20 @@ public final class AgentInspector {
 			facts.add(permissions, "split 2");
 			facts.add(Buttons.action(choice != null ? CHANGE_PERMISSIONS : "See what it may do", reveal), "wrap");
 			facts.add(Labels.muted("Model"));
-			facts.add(Labels.text(orDash(a.model())));
+			var model = Labels.text(modelName(a.model()));
+			model.setToolTipText(a.model());
+			facts.add(model);
 			h.add(facts, "skip, growx, wmin 0, gaptop 8");
 		}
 		return h;
 	}
+	/** A model as the chat names it, from the operation {@link AgentInfo} gives, with the model it is told to use if any. */
+	static String modelName(String model) {
+		if (model == null) return orDash(null);
+		String[] parts = model.split(AgentInfo.MODEL_GAP, 2);
+		return tau.model.Providers.shortLabel(parts.length < 2 ? model : tau.model.Providers.fromRoute(parts[0], parts[1]));
+	}
+
 
 	private static StatusLabel state(AgentInfo.Summary a) {
 		String words = AgentInfo.state(a.status());
@@ -243,11 +282,20 @@ public final class AgentInspector {
 				.tip("Made from the private template: it stays on this computer while its permissions are the template's "
 					+ "(or fewer) and its model is an Ollama model here.");
 		}
+		// What it does outright first, then what waits for the owner under a heading of its own.
+		List<tau.model.AgentPermissions.Grant> asking = new java.util.ArrayList<>();
 		if (a.permissions() != null) {
 			for (tau.model.AgentPermissions.Grant p : a.permissions()) {
 				if (tau.model.AgentPermissions.UNRESTRICTED_WORDS.equals(p.words())) d.pair("Permissions", p.words(), Styles.WARNING);
+				else if (p.asksFirst() != null) asking.add(p);
 				else permission(d, p);
 			}
+		}
+		// The choice between the sets belongs with what it may do, so it comes before the next heading.
+		permissionChoice(d, a, choice);
+		if (!asking.isEmpty()) {
+			d.section("Asks you first").tip("What it does only once you have said yes in the Inbox.");
+			for (tau.model.AgentPermissions.Grant p : asking) permission(d, p);
 		}
 		if (!a.always().isEmpty()) {
 			d.section("Always allowed").tip("Where you answered Always allow, so it doesn't wait for you there.");
@@ -257,7 +305,6 @@ public final class AgentInspector {
 				if (askAgain != null) d.link(ASK_AGAIN, () -> askAgain.accept(allowed));
 			}
 		}
-		permissionChoice(d, a, choice);
 		if (!a.unavailable().isEmpty()) {
 			// Something is wrong, so it stays in view rather than under Details.
 			d.section("Unavailable", Styles.ERROR).tip("Configured entries that did not resolve.");

@@ -172,6 +172,11 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		return new EmptyState("user-round", Tone.MUTED, "No agent on screen", null).bare();
 	}
 
+	private static JComponent notMade() {
+		return new EmptyState("user-round", Tone.MUTED, "Not started yet",
+			"This agent starts with your first message. What it may do is shown here after that.").bare();
+	}
+
 	private static JComponent reading() {
 		return Panels.centred(new Loading("Reading…"));
 	}
@@ -189,6 +194,8 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	private AutoCloseable subscription;
 	/** The watch on the agent's configuration, which the Agent tab is read again for. */
 	private tau.ui.binding.Watcher.Watch<?> configWatch;
+	/** Follows the agent's record, which holds its sessions, while these views show. */
+	private tau.ui.binding.Watcher.Watch<?> recordWatch;
 	private List<SessionHistory.Session> sessions = List.of();
 	private boolean restore;
 	private final JTabbedPane tabs = new JTabbedPane();
@@ -227,7 +234,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		tabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
 		tabs.putClientProperty(FlatClientProperties.TABBED_PANE_HIDE_TAB_AREA_WITH_ONE_TAB, true);
 		tabs.putClientProperty(FlatClientProperties.TABBED_PANE_TAB_TYPE, FlatClientProperties.TABBED_PANE_TAB_TYPE_UNDERLINED);
-		tabs.addTab(View.CHAT.title, chat);
+		tabs.addTab(View.CHAT.title, new tau.ui.components.Sheet(chat));
 		for (View v : View.values()) {
 			if (v == View.CHAT) continue;
 			slots.put(v, slot());
@@ -321,6 +328,12 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 				if (!config.equals(asked[0])) agentChanged();
 				asked[0] = config;
 			});
+		// The agent's sessions are in its record. Its own events say when a turn moves, but not when a session
+		// is renamed, deleted or started from elsewhere, so the chat list and the transcript follow the record
+		// itself. The feed delivers nothing for a record equal to the one it last showed.
+		recordWatch = tau.ui.binding.Watcher.watch(this, () -> venue.agentRecord(owner, aid), record -> {
+			if (feed == bound) bound.refresh();
+		});
 		feed.select(sessionId);
 	}
 
@@ -354,6 +367,8 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 			else chat.refreshTo(update.selected().items(), update.active());
 			restore = false;
 			watchTurn(SessionHistory.isInCycle(update.record(), sessionId));
+			chat.showFailedTurn(update.failed(), update.selected().items().stream()
+				.filter(it -> it instanceof SessionHistory.Message m && m.waiting()).count());
 			if (!update.active()) sessionChanged();
 		}
 		host.sessionsChanged(sessions, sessionId);
@@ -466,8 +481,9 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 			SwingUtilities.invokeLater(() -> {
 				if (feed != bound) return;
 				if (summary == null || summary.isBlank() || "null".equals(summary)) {
-					if (e != null) log.warn("Could not summarise the conversation", e);
-					Dialogs.warn(this, "Summary", "Sorry, " + APP_NAME + " couldn't summarise that conversation.");
+					String why = (e == null) ? "The model gave no summary. Try again, or choose another model in Settings → Models."
+						: why("v/ops/agent/summarise", e);
+					Dialogs.warn(this, "Summary", Dialogs.message(APP_NAME + " couldn't summarise that conversation", why));
 					return;
 				}
 				show.accept(summary);
@@ -479,6 +495,17 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		JScrollPane pane = new JScrollPane(c);
 		pane.setPreferredSize(new java.awt.Dimension(560, 320));
 		return pane;
+	}
+
+	/** What stopped {@code operation}, for the owner; the log names the operation beside the cause. */
+	private static String why(String operation, Throwable e) {
+		// Ours to wait on, in this process: not the network's failure, and the job goes on.
+		if (e instanceof java.util.concurrent.TimeoutException) {
+			log.warn("{} hasn't answered in time", operation);
+			return "It is taking longer than expected and may still finish. Look again in a moment.";
+		}
+		log.warn("{} failed", operation);
+		return tau.ui.Problems.describe(e).line();
 	}
 
 	private void run(String operation, ACell input, Runnable completed) {
@@ -493,19 +520,19 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 					if (feed == bound) completed.run();
 				});
 			} catch (Exception e) {
-				log.warn("Could not run {}", operation, e);
+				String why = why(operation, e);
 				SwingUtilities.invokeLater(() -> {
-					if (feed == bound) chat.appendSystem("Sorry, " + APP_NAME + " couldn't change that conversation.");
+					if (feed == bound) chat.appendSystem(APP_NAME + " couldn't change that conversation. " + why);
 				});
 			}
-		});
+		}, work -> Thread.ofVirtual().start(work));
 	}
 
 	public void copyTranscript(String id) {
 		SessionFeed bound = feed;
 		Supplier<ACell> read = agentRecord;
 		if (bound == null) return;
-		CompletableFuture.supplyAsync(() -> SessionHistory.snapshotOf(read.get(), id)).thenAccept(snapshot -> {
+		CompletableFuture.supplyAsync(() -> SessionHistory.snapshotOf(read.get(), id), work -> Thread.ofVirtual().start(work)).thenAccept(snapshot -> {
 			SwingUtilities.invokeLater(() -> {
 				if (feed != bound) return;
 				if (snapshot != null && id.equals(snapshot.sessionId())) Clipboard.copy(SessionHistory.plainText(snapshot.items()));
@@ -526,6 +553,8 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		restore = false;
 		if (configWatch != null) configWatch.close();
 		configWatch = null;
+		if (recordWatch != null) recordWatch.close();
+		recordWatch = null;
 		if (subscription != null) {
 			try {
 				subscription.close();
@@ -539,9 +568,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	}
 
 	private static JPanel slot() {
-		JPanel slot = new JPanel(new BorderLayout());
-		slot.setOpaque(false);
-		return slot;
+		return new tau.ui.components.Sheet();
 	}
 
 	/** Sessions shows the tab row; Home hides it and shows the chat alone. */
@@ -755,6 +782,14 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		toPermissions = null;
 		if (reveal) scrollToPermissions();
 		if (current() == View.AGENT) readAgent();
+	}
+
+	/** The agent has no record until its first message, still to come. Ignored unless {@code agentId} is still on screen. */
+	public void showNotMade(String agentId, int version) {
+		if (!Objects.equals(agentId, this.agentId) || version != agentVersion) return;
+		agentShown = version;
+		noteAgent(SessionViews::notMade);
+		toPermissions = null;
 	}
 
 	/**

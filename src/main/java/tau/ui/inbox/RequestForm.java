@@ -131,6 +131,7 @@ public final class RequestForm extends JPanel {
 		} else if (request.open()) {
 			add(gap(6));
 			add(Labels.small("Comment (optional)"));
+			comment.getAccessibleContext().setAccessibleName("Comment");
 			add(comment);
 			add(gap(8));
 			// The labelled box is the card's one comment: each question's own comment field stands down.
@@ -468,6 +469,7 @@ public final class RequestForm extends JPanel {
 			for (GrantBox g : grantBoxes) add(g.box());
 			if (comment != null) {
 				comment.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Comment (optional)");
+				comment.getAccessibleContext().setAccessibleName("Comment, optional");
 				comment.setAlignmentX(LEFT_ALIGNMENT);
 				comment.setMaximumSize(new Dimension(420, comment.getPreferredSize().height));
 				add(Box.createVerticalStrut(4));
@@ -522,6 +524,7 @@ public final class RequestForm extends JPanel {
 
 		TextInput(Inbox.Ask ask) {
 			super(ask);
+			text.getAccessibleContext().setAccessibleName(ask.prompt());
 			add(text);
 			finish();
 		}

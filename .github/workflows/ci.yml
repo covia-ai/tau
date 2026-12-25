@@ -61,10 +61,14 @@ jobs:
 
       # Every commit is scanned, not only the change, so a secret added and
       # later removed is still caught. Findings are redacted in the log.
+      # This commit's whole history. The checkout holds every branch, and by
+      # default all are scanned, so a find on one failed them all; each branch
+      # answers for its own, as every push runs this.
       - name: Scan history for secrets
         id: secrets
         run: |
           "$RUNNER_TEMP/gitleaks" git --no-banner --redact --config .gitleaks.toml \
+            --log-opts="--full-history HEAD" \
             --report-format sarif --report-path gitleaks.sarif .
 
       - name: Keep the secret scan report

@@ -42,6 +42,11 @@ public final class RecoveryDialog extends JDialog {
 
 	public interface Listener {
 		void onRecover(String seedHex, char[] passphrase);
+
+		/** Whether there is data here that the phrase is checked against, so one of an unusual length can be tried. */
+		default boolean checksPhrase() {
+			return false;
+		}
 	}
 
 	private final Listener listener;
@@ -60,6 +65,12 @@ public final class RecoveryDialog extends JDialog {
 		pack();
 		setMinimumSize(new Dimension(560, getPreferredSize().height));
 		setLocationRelativeTo(owner);
+		addWindowListener(new java.awt.event.WindowAdapter() {
+			@Override
+			public void windowOpened(java.awt.event.WindowEvent e) {
+				phrase.requestFocusInWindow();
+			}
+		});
 	}
 
 	private JComponent build() {
@@ -72,6 +83,9 @@ public final class RecoveryDialog extends JDialog {
 			+ "as they are. You'll choose a new passphrase now.");
 		warn.setMaximumSize(new Dimension(500, Integer.MAX_VALUE));
 
+		phrase.getAccessibleContext().setAccessibleName("Your recovery phrase");
+		pass1.getAccessibleContext().setAccessibleName("New passphrase");
+		pass2.getAccessibleContext().setAccessibleName("Confirm new passphrase");
 		phrase.setLineWrap(true);
 		phrase.setWrapStyleWord(true);
 		Documents.onChange(phrase, this::validatePhrase);
@@ -131,12 +145,19 @@ public final class RecoveryDialog extends JDialog {
 		}
 		boolean ok = Mnemonic.isValid(t);
 		Styles.classes(phraseStatus, Styles.SMALL, ok ? Styles.SUCCESS : Styles.MUTED);
-		phraseStatus.setText(ok ? "Valid recovery phrase." : "Not a valid phrase yet…");
+		phraseStatus.setText(ok ? "Valid recovery phrase."
+			: canTry(t) ? "Tau will check this against your data."
+			: "Not a valid phrase yet…");
+	}
+
+	/** Whether {@code words} can be tried: a recovery phrase, or another length when there is data to check it against. */
+	private boolean canTry(String words) {
+		return Mnemonic.isValid(words) || (listener.checksPhrase() && Mnemonic.isAnyLength(words));
 	}
 
 	private void onRecover() {
 		String words = phrase.getText().trim();
-		if (!Mnemonic.isValid(words)) {
+		if (!canTry(words)) {
 			fail("Enter your 12- or 24-word recovery phrase.");
 			return;
 		}

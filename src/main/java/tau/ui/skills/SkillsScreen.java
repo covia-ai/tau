@@ -29,23 +29,21 @@ import com.formdev.flatlaf.FlatClientProperties;
 import tau.SkillIndex;
 import tau.ui.components.Chip;
 import tau.ui.components.EmptyState;
-import tau.ui.components.EntityLink;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
 import tau.ui.components.ScreenBar;
-import tau.ui.components.Readout;
 import tau.ui.components.Scrolls;
-import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 import tau.ui.components.Tone;
 
 /**
  * The <b>Skills</b> screen: the skills the assistant can discover, as an
  * expandable tree — each skillset it searches at the root, the skills in it,
- * and under each skill what it reveals ({@link SkillTree}) — beside a
- * {@link Readout} of whatever is selected: what a skill does, the tools it
- * grants and what it reveals; what a directory is. Directories, shadowed
- * skills and reveals the index could not read are muted.
+ * and under each skill what it leads to ({@link SkillTree}) — beside a
+ * {@link SkillPage} for whatever is selected. Directories, shadowed skills
+ * and anything the index could not read are muted in the tree. The screen
+ * is a {@link tau.ui.nav.NavPage}: each level of the tree down to what is
+ * selected is a step, so it has an address and a breadcrumb.
  *
  * <p>Dumb: it shows the index it is given, which the app reads again on every
  * visit and whenever the skills may have changed. An index that says what the
@@ -53,7 +51,7 @@ import tau.ui.components.Tone;
  * path.
  */
 @SuppressWarnings("serial")
-public final class SkillsScreen extends JPanel {
+public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 
 	private static final int TREE_WIDTH = 340;
 
@@ -65,7 +63,16 @@ public final class SkillsScreen extends JPanel {
 	private final DefaultTreeModel model = new DefaultTreeModel(root);
 	private final JTree tree = new JTree(model);
 	private final JPanel detail = new JPanel(new BorderLayout());
+	/** The page of what is selected, or null. */
+	private SkillPage page;
+	/** What the venue says of each tool a skill grants, by its reference. */
+	private Map<String, SkillIndex.Tool> tools = Map.of();
+	private Map<String, List<String>> users = Map.of();
+	/** Whether the selection is moving under the keys, as against the pointer or a link; a test says so itself. */
+	java.util.function.BooleanSupplier byKeys = () -> java.awt.EventQueue.getCurrentEvent() instanceof java.awt.event.KeyEvent;
 	private boolean shown;
+	/** Whether the tree is being rebuilt, when what is selected goes and comes back without the owner moving. */
+	private boolean rebuilding;
 	/** A path asked for before the tree held it; shown once it does. */
 	private String pendingReveal;
 
@@ -76,13 +83,22 @@ public final class SkillsScreen extends JPanel {
 		header.detail(agent);
 		add(header, BorderLayout.NORTH);
 
+		tree.getAccessibleContext().setAccessibleName("Skills");
 		tree.setRootVisible(false);
 		tree.setShowsRootHandles(true);
 		tree.setCellRenderer(new Renderer());
 		tree.getSelectionModel().setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
 		tree.putClientProperty(FlatClientProperties.TREE_WIDE_SELECTION, true);
 		tree.setBorder(BorderFactory.createEmptyBorder(4, 8, 8, 8));
-		tree.addTreeSelectionListener(e -> showSelected());
+		tree.addTreeSelectionListener(e -> {
+			if (!showSelected()) return; // the owner stayed with what they were typing
+			if (rebuilding) return; // put back after a rebuild: the owner went nowhere
+			pendingReveal = null; // the owner has chosen something else
+			// A skill opened with the pointer or from a row is a step in the window's history. Moving the
+			// selection with the keys is looking down a list: the path along the top follows, with no step.
+			if (byKeys.getAsBoolean()) tau.ui.nav.Navigator.settled(this);
+			else tau.ui.nav.Navigator.moved(this);
+		});
 		ToolTipManager.sharedInstance().registerComponent(tree);
 
 		detail.setOpaque(false);
@@ -104,15 +120,42 @@ public final class SkillsScreen extends JPanel {
 	 * Nothing is rebuilt when all three are as they were last time.
 	 */
 	public void setSkills(String agentName, List<String> skillsets, List<SkillIndex.Skill> index) {
+		setSkills(agentName, skillsets, index, Map.of());
+	}
+
+	/** As {@link #setSkills(String, List, List)}, with what the venue says of the {@code tools} the skills grant. */
+	public void setSkills(String agentName, List<String> skillsets, List<SkillIndex.Skill> index,
+			Map<String, SkillIndex.Tool> tools) {
+		setSkills(agentName, skillsets, index, tools, Map.of());
+	}
+
+	/** As above, with {@code users}: the owner's agents that can find each skill, by the skill's path. */
+	public void setSkills(String agentName, List<String> skillsets, List<SkillIndex.Skill> index,
+			Map<String, SkillIndex.Tool> tools, Map<String, List<String>> users) {
 		// The screen is read again whenever what it follows changes; most changes leave the skills as they were.
-		List<Object> read = java.util.Arrays.asList(agentName, List.copyOf(skillsets), List.copyOf(index));
+		List<Object> read = java.util.Arrays.asList(agentName, List.copyOf(skillsets), List.copyOf(index), Map.copyOf(tools),
+			Map.copyOf(users));
 		if (read.equals(last)) return;
 		last = read;
+		this.tools = Map.copyOf(tools);
+		this.users = Map.copyOf(users);
 		agent.setText((agentName != null) ? agentName : " ");
 		agent.setVisible(agentName != null);
 		Set<String> expanded = expandedPaths();
-		String selected = selectedPath();
+		List<String> selected = route();
+		rebuilding = true;
+		try {
+			rebuild(skillsets, index, expanded, selected);
+		} finally {
+			rebuilding = false;
+		}
+		// A skill being changed is left as it is while the skills are read again under it: what was typed stays.
+		if (page == null || !page.editing()) showSelected();
+		// The same place under what may be another name, or the nearest thing left of it: no step.
+		tau.ui.nav.Navigator.settled(this);
+	}
 
+	private void rebuild(List<String> skillsets, List<SkillIndex.Skill> index, Set<String> expanded, List<String> selected) {
 		root.removeAllChildren();
 		for (SkillTree.Node n : SkillTree.build(skillsets, index)) root.add(treeNode(n));
 		byPath.clear();
@@ -133,9 +176,11 @@ public final class SkillsScreen extends JPanel {
 				if (expanded.contains(nodeOf(n).path())) tree.expandPath(pathTo(n));
 			}
 		}
-		if (selected != null) select(selected);
+		// What was open stays open where it was; if that has gone, the nearest thing above it that is left.
+		for (List<String> r = selected; !r.isEmpty(); r = r.subList(0, r.size() - 1)) {
+			if (select(at(r))) break;
+		}
 		if (pendingReveal != null && select(pendingReveal)) pendingReveal = null;
-		showSelected();
 	}
 
 	/**
@@ -151,7 +196,10 @@ public final class SkillsScreen extends JPanel {
 
 	/** Selects and scrolls to the shallowest node at {@code path}, opening the way to it; false when there is none. */
 	private boolean select(String path) {
-		DefaultMutableTreeNode n = byPath.get(path);
+		return select(byPath.get(path));
+	}
+
+	private boolean select(DefaultMutableTreeNode n) {
 		if (n == null) return false;
 		TreePath to = pathTo(n);
 		tree.setSelectionPath(to);
@@ -201,19 +249,183 @@ public final class SkillsScreen extends JPanel {
 	// The selected node, described
 	// ------------------------------------------------------------------
 
-	private void showSelected() {
+	/** Asks before what the owner typed is thrown away; tests answer for them. */
+	java.util.function.Predicate<String> discard = name -> tau.ui.components.Dialogs.confirm(this, "Unsaved changes",
+		"Your changes to " + name + " are not saved. Leave without saving them?", "Leave");
+	private TreePath pageAt;
+
+	/** Shows the page of what is selected. False when the owner chose to stay with an edit, and the selection was put back. */
+	private boolean showSelected() {
 		TreePath p = tree.getSelectionPath();
-		SkillTree.Node n = (p != null && p.getLastPathComponent() instanceof DefaultMutableTreeNode t && t != root)
-			? nodeOf(t) : null;
-		JComponent view = (n == null) ? nothing() : Scrolls.vertical(switch (n.kind()) {
-			case SKILL -> skill(n.skill());
-			case SKILLSET -> directory(n);
-			case MISSING -> missing(n);
-		});
+		DefaultMutableTreeNode t = (p != null && p.getLastPathComponent() instanceof DefaultMutableTreeNode n && n != root)
+			? n : null;
+		if (page != null && page.editing()) {
+			if (rebuilding) return true;
+			if (t != null && page.path().equals(nodeOf(t).path())) return true;
+			if (page.dirty() && !discard.test(page.title())) {
+				boolean was = rebuilding;
+				rebuilding = true;
+				try {
+					boolean there = pageAt != null && pageAt.getLastPathComponent() instanceof DefaultMutableTreeNode n
+						&& n.getRoot() == root;
+					if (there) tree.setSelectionPath(pageAt);
+					else select(page.path());
+				} finally {
+					rebuilding = was;
+				}
+				return false;
+			}
+		}
+		pageAt = p;
+		page = (t == null) ? null : new SkillPage(nodeOf(t), tools, child -> open(t, child), (host == null) ? null : edits,
+			users.isEmpty() ? null : users.getOrDefault(nodeOf(t).path(), List.of()));
+		JComponent view = (page == null) ? nothing() : Scrolls.vertical(page);
 		detail.removeAll();
 		detail.add(view, BorderLayout.CENTER);
 		detail.revalidate();
 		detail.repaint();
+		return true;
+	}
+
+	/** Opens {@code child} where it sits beneath {@code parent}, so the way back up is the way the owner came. */
+	private void open(DefaultMutableTreeNode parent, SkillTree.Node child) {
+		for (int i = 0; i < parent.getChildCount(); i++) {
+			DefaultMutableTreeNode c = (DefaultMutableTreeNode) parent.getChildAt(i);
+			if (nodeOf(c) == child) {
+				select(c);
+				return;
+			}
+		}
+	}
+
+	/**
+	 * Reading and writing skills where they are kept, as the owner. Both
+	 * are called off the event thread and may take a moment; a refusal or a
+	 * failure is thrown, with words fit to show.
+	 */
+	public interface Host {
+		/** The value at {@code path}, or null when nothing is there. */
+		convex.core.data.ACell read(String path) throws Exception;
+
+		/** Puts {@code value} at {@code path} in one write, if what is there is still {@code base} (null: nothing). */
+		void write(String path, convex.core.data.ACell base, convex.core.data.ACell value) throws Exception;
+
+		/** The skills may have changed: read them again. */
+		void changed();
+
+		/** The file on this computer the skill at {@code path} is read from at each start, or null when it is kept only in the venue. */
+		default String file(String path) {
+			return null;
+		}
+	}
+
+	private Host host;
+	/** For tests: the host's work is done where it is asked for, not on a thread of its own. */
+	boolean inline;
+
+	/** Lets the screen show a skill's own text and change the owner's own skills; null (the default) for neither. */
+	public void setHost(Host host) {
+		this.host = host;
+		showSelected();
+	}
+
+	private final SkillPage.Edits edits = new SkillPage.Edits() {
+		@Override
+		public boolean own(String path) {
+			// The owner's workspace is theirs to write; whether a write is allowed is still the venue's to say.
+			return path.startsWith("w/skills/");
+		}
+
+		@Override
+		public void read(String path, java.util.function.BiConsumer<convex.core.data.ACell, String> done) {
+			Host h = host;
+			work(() -> {
+				convex.core.data.ACell value = h.read(path);
+				if (value == null) throw new IllegalStateException("Nothing is kept at " + path + " now.");
+				return value;
+			}, done);
+		}
+
+		@Override
+		public void write(String path, convex.core.data.ACell base, convex.core.data.ACell value,
+				java.util.function.Consumer<String> done) {
+			Host h = host;
+			work(() -> {
+				h.write(path, base, value);
+				return null;
+			}, (nothing, error) -> {
+				if (error == null) h.changed();
+				done.accept(error);
+			});
+		}
+
+		@Override
+		public void show(String path) {
+			// Not there yet when the skills have still to be read again: it is opened when they are.
+			if (!select(path)) pendingReveal = path;
+		}
+
+		@Override
+		public void again(SkillPage from) {
+			if (page != from) return; // the owner has gone elsewhere
+			page = null;
+			showSelected();
+		}
+
+		@Override
+		public boolean current(SkillPage from) {
+			return page == from;
+		}
+
+		@Override
+		public String file(String path) {
+			Host h = host;
+			return (h == null) ? null : h.file(path);
+		}
+
+		@Override
+		public String askName() {
+			String name = tau.ui.components.Dialogs.prompt(SkillsScreen.this, "New skill",
+				"A short name for the skill, in lowercase letters, digits and hyphens:", "");
+			return (name == null || name.isBlank()) ? null : name.strip();
+		}
+	};
+
+	private interface Work<T> {
+		T run() throws Exception;
+	}
+
+	/** Runs {@code work} off the event thread and tells {@code done}, on it, what it gave or why it failed. */
+	private <T> void work(Work<T> work, java.util.function.BiConsumer<T, String> done) {
+		if (inline) {
+			T value = null;
+			String error = null;
+			try {
+				value = work.run();
+			} catch (Exception e) {
+				error = e.getMessage();
+			}
+			done.accept(value, error);
+			return;
+		}
+		Thread.ofVirtual().name("tau-skill-edit").start(() -> {
+			T value = null;
+			String error = null;
+			try {
+				value = work.run();
+			} catch (Exception e) {
+				Throwable cause = (e instanceof java.util.concurrent.ExecutionException && e.getCause() != null) ? e.getCause() : e;
+				error = (cause.getMessage() == null || cause.getMessage().isBlank()) ? cause.toString() : cause.getMessage();
+			}
+			T v = value;
+			String why = error;
+			javax.swing.SwingUtilities.invokeLater(() -> done.accept(v, why));
+		});
+	}
+
+	/** The page of whatever is selected, or null: for tests. */
+	SkillPage page() {
+		return page;
 	}
 
 	private JComponent nothing() {
@@ -224,52 +436,94 @@ public final class SkillsScreen extends JPanel {
 				"Choose a skill to see what it does, the tools it grants and what it reveals.").bare();
 	}
 
-	/** Missing reveals and cycles back to the current skill stay plain text. */
-	Object skillRef(String path) {
-		DefaultMutableTreeNode target = byPath.get(path);
-		if (target == null || nodeOf(target).kind() == SkillTree.Kind.MISSING || path.equals(selectedPath())) return path;
-		return EntityLink.skill(path, this::reveal);
+	// ------------------------------------------------------------------
+	// Where this is in the window: each level of the tree down to what is selected, by its lattice path
+	// ------------------------------------------------------------------
+
+	/** The lattice paths from a root of the tree down to what is selected; empty when nothing is. */
+	private List<String> route() {
+		TreePath p = tree.getSelectionPath();
+		List<String> out = new ArrayList<>();
+		if (p == null) return out;
+		for (Object o : p.getPath()) if (o instanceof DefaultMutableTreeNode n && n != root) out.add(nodeOf(n).path());
+		return out;
 	}
 
-	private Readout skill(SkillIndex.Skill s) {
-		Readout d = new Readout();
-		d.pair("Name", s.name()).tip("What the assistant loads the skill by.");
-		d.pair("Path", s.path()).tip("Where this skill is stored.");
-		if (skillRef(s.skillset()) instanceof Readout.Link link) d.pair("Directory", link);
-		else d.pair("Directory", s.skillset());
-		d.tip("The skillset or parent skill it is filed under.");
-		if (s.shadowed()) {
-			d.note("Shadowed: an earlier skillset has a skill of this name, which the index keeps, so the "
-				+ "assistant never sees this one by name.");
+	/** The tree node {@code route} leads to, or null when the tree has none there. */
+	private DefaultMutableTreeNode at(List<String> route) {
+		DefaultMutableTreeNode n = root;
+		for (String step : route) {
+			DefaultMutableTreeNode next = null;
+			for (int i = 0; i < n.getChildCount() && next == null; i++) {
+				DefaultMutableTreeNode c = (DefaultMutableTreeNode) n.getChildAt(i);
+				if (nodeOf(c).path().equals(step)) next = c;
+			}
+			if (next == null) return null;
+			n = next;
 		}
-		d.section("What it is for").tip("Its description: the one line the assistant's index carries, "
-			+ "and all it sees before loading.");
-		d.prose((s.description() != null && !s.description().isBlank()) ? s.description() : "(no description)");
-		d.section("Tools it grants").tip("Operations the assistant can call once the skill is loaded, and not before.");
-		if (s.tools().isEmpty()) d.note("None: it teaches judgement and has no tools of its own.");
-		else d.lines(true, s.tools());
-		d.section("What it reveals").tip("Skills and directories that enter the index only once this one is loaded.");
-		if (s.children().isEmpty()) d.note("Nothing further.");
-		else d.lines(true, s.children().stream().map(this::skillRef).toList());
-		return d;
+		return (n == root) ? null : n;
 	}
 
-	private static Readout directory(SkillTree.Node n) {
-		Readout d = new Readout();
-		d.pair("Path", n.path()).tip("Where this skill is stored.");
-		int count = n.children().size();
-		d.pair("Skills", (count == 0) ? "none yet" : Integer.toString(count));
-		d.note("A skillset: a directory of skills the assistant can discover. The ones it searches are at the "
-			+ "root, in order; the first skill of a name wins, and a later namesake is shadowed. A directory "
-			+ "beneath a skill is one that skill reveals when loaded.");
-		return d;
+	private final Level top = new Level(List.of());
+
+	@Override
+	public String at() {
+		return top.at();
 	}
 
-	private static Readout missing(SkillTree.Node n) {
-		Readout d = new Readout();
-		d.pair("Path", n.path(), Styles.MUTED);
-		d.note("The assistant could not find or read this skill or directory.");
-		return d;
+	@Override
+	public void open(String step) {
+		top.open(step);
+	}
+
+	@Override
+	public String name(String step) {
+		return top.name(step);
+	}
+
+	@Override
+	public tau.ui.nav.NavPage inside(String step) {
+		return top.inside(step);
+	}
+
+	/** A level of the tree as a page whose steps are what is beneath it: on the way to what is selected, or that itself. */
+	private final class Level implements tau.ui.nav.NavPage {
+		private final List<String> route;
+
+		Level(List<String> route) {
+			this.route = route;
+		}
+
+		private List<String> with(String step) {
+			List<String> r = new ArrayList<>(route);
+			r.add(step);
+			return r;
+		}
+
+		@Override
+		public String at() {
+			List<String> selected = route();
+			return (selected.size() > route.size() && selected.subList(0, route.size()).equals(route))
+				? selected.get(route.size()) : null;
+		}
+
+		@Override
+		public void open(String step) {
+			if (step != null) select(SkillsScreen.this.at(with(step)));
+			else if (route.isEmpty()) tree.clearSelection();
+			else select(SkillsScreen.this.at(route));
+		}
+
+		@Override
+		public String name(String step) {
+			DefaultMutableTreeNode n = SkillsScreen.this.at(with(step));
+			return (n == null) ? step : nodeOf(n).label();
+		}
+
+		@Override
+		public tau.ui.nav.NavPage inside(String step) {
+			return new Level(with(step));
+		}
 	}
 
 	/** Names alone, no icons; directories, shadowed skills and missing reveals muted. */
@@ -295,11 +549,11 @@ public final class SkillsScreen extends JPanel {
 				setIconTextGap(8);
 				boolean plain = node.kind() == SkillTree.Kind.SKILL && !node.skill().shadowed();
 				setText(plain ? node.label()
-					: node.kind() == SkillTree.Kind.SKILLSET ? node.path() + "  ·  " + node.children().size()
+					: node.kind() == SkillTree.Kind.SKILLSET ? node.label() + "  ·  " + node.children().size()
 					: node.kind() == SkillTree.Kind.MISSING ? node.path() + "  ·  not found"
 					: node.label() + "  ·  shadowed");
 				if (!selected) setForeground(plain ? Theme.foreground() : Theme.muted());
-				setToolTipText(node.kind() == SkillTree.Kind.SKILL ? node.skill().description() : node.path());
+				setToolTipText(Labels.tip(node.kind() == SkillTree.Kind.SKILL ? node.skill().description() : node.path()));
 			}
 			return this;
 		}

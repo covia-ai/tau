@@ -210,7 +210,8 @@ Unrestricted, as it refuses to add a server with a token.
    brings a client of their own (Google, below).
 3. It opens the provider's page in your browser, with a PKCE challenge and a
    random state, and listens once on `127.0.0.1` on a free port. The first
-   answer with the right state ends the listening; a second is refused, and
+   answer with the right state ends the listening; one without it is ignored
+   and Tau goes on waiting, a second is refused, and
    the listener closes after five minutes if nothing comes. If Tau can't
    open the browser, it shows the address to copy.
 4. It exchanges the code for tokens, stores them (see

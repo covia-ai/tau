@@ -20,8 +20,11 @@ import convex.core.data.AMap;
 import convex.core.data.AString;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
+import convex.core.lang.RT;
 import convex.etch.EtchStore;
 import covia.venue.Config;
+import tau.vault.Mnemonic;
+import tau.vault.Vault;
 
 /**
  * A store left open by a crash is refused by Etch v3, and the repair puts a
@@ -95,6 +98,20 @@ class StoreRepairIT {
 			try (EtchStore again = EtchStore.create(store.toFile(), new Config(venueConfig).getEtchConfig())) {
 				assertEquals(Strings.create("saved"), again.refForHash(again.getRootHash()).getValue());
 			}
+		}
+	}
+
+	@Test
+	void aRecoveryPhraseIsStillCheckedAgainstAStoreLeftOpenByACrash() throws Exception {
+		try (StoreTestDirectory directory = new StoreTestDirectory()) {
+			Path store = directory.path().resolve("venue.etch");
+			AMap<AString, ACell> base = Maps.of(Config.STORE, store.toString());
+			String seed = Mnemonic.toSeedHex(Mnemonic.generate(12));
+			crash(store, RT.getIn(Vault.secure(base, seed), "etch", "key").toString());
+
+			Vault.verifyStoreAccess(base, seed); // the launch repairs the store
+			String other = Mnemonic.toSeedHex(Mnemonic.generate(12));
+			assertThrows(Vault.WrongPhrase.class, () -> Vault.verifyStoreAccess(base, other));
 		}
 	}
 

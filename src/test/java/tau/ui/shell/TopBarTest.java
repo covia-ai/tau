@@ -55,6 +55,7 @@ class TopBarTest {
 	private final List<Component> menuFrom = new ArrayList<>();
 	private final TopBar bar = new TopBar(new TopBar.Host() {
 		@Override public void showIdentityMenu(Component from) { menuFrom.add(from); }
+		@Override public void goHome() { nav.go(HOME); }
 		@Override public void openInbox() { }
 		@Override public void openPalette() { }
 	});

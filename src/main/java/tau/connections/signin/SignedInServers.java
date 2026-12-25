@@ -145,7 +145,7 @@ public interface SignedInServers {
 				throw new CompletionException(new NotAdded(failed));
 			}
 			return new Added(List.copyOf(added), Map.copyOf(failed), List.copyOf(removed));
-		}));
+		}, work -> Thread.ofVirtual().start(work)));
 	}
 
 	/** Signs in to {@code p} with one click, then adds its server. */

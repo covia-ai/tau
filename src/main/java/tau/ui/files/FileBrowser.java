@@ -146,6 +146,7 @@ public final class FileBrowser extends JPanel implements NavPage {
 	public FileBrowser(Places places) {
 		super(new BorderLayout());
 		placeActions = new PlaceActions(this, places);
+		tree.getAccessibleContext().setAccessibleName("Folders");
 		tree.setRootVisible(false);
 		tree.setShowsRootHandles(true);
 		tree.setRowHeight(UIScale.scale(26));

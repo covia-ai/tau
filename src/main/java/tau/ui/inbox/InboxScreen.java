@@ -349,7 +349,7 @@ public final class InboxScreen extends JPanel {
 			.filter(t -> t > now).min().orElse(0);
 		if (next == 0) return null;
 		long mins = Math.max(1, (next - now + 59_999) / 60_000);
-		String in = (mins < 120) ? mins + " min" : (mins / 60) + " h";
+		String in = (mins < 120) ? mins + " min" : (mins < 48 * 60) ? (mins / 60) + " h" : (mins / (24 * 60)) + " days";
 		return "Next expires in " + in;
 	}
 

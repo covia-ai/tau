@@ -380,6 +380,8 @@ public final class LAF {
 			defaults.put("Button.default.hoverBackground", primary.hover());
 			defaults.put("Button.default.pressedBackground", primary.pressed());
 			defaults.put("Button.default.foreground", primary.text());
+			// Its focus ring is the accent too, so an edge in its own ink sets the ring off from the fill.
+			defaults.put("Button.default.focusedBorderColor", primary.text());
 		}
 		readableText(defaults, "Button.default.foreground", "Button.default.background", target);
 		readableText(defaults, "Tau.countPill.foreground", "Tau.countPill.background", target);

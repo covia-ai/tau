@@ -38,6 +38,7 @@ import tau.ui.components.Lucide;
 import tau.ui.components.ScreenBar;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
+import tau.ui.shell.Keys;
 
 /**
  * Agents: every agent this computer's venue knows, which Tau coordinates under
@@ -291,6 +292,12 @@ public final class AgentsScreen extends JPanel {
 				Row row = selected();
 				if (row != null) activate(row);
 			}
+		});
+		Keys.onMenu(table, () -> {
+			Row row = selected();
+			if (row == null) return;
+			java.awt.Rectangle at = table.getCellRect(table.getSelectedRow(), 0, true);
+			menuFor(row).show(table, at.x + 16, at.y + at.height);
 		});
 
 		JPanel body = new JPanel(new BorderLayout());

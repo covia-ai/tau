@@ -85,12 +85,31 @@ abstract class SettingsPage extends JPanel {
 	/** A label + field on one row (field grows, capped so it doesn't sprawl). */
 	protected final void addField(String label, JComponent field) {
 		row(label(label), "", field, "growx, wmax 400");
+		new HintLabel(label, null).labels(input(field));
+	}
+
+	/** What a label beside {@code field} speaks for: the one input inside it, such as a text area in its scroll pane, else {@code field} itself. */
+	static JComponent input(JComponent field) {
+		java.util.List<JComponent> inputs = new java.util.ArrayList<>();
+		inputs(field, inputs);
+		return (inputs.size() == 1) ? inputs.getFirst() : field;
+	}
+
+	private static void inputs(JComponent c, java.util.List<JComponent> out) {
+		if (c instanceof javax.swing.JComboBox<?> || c instanceof javax.swing.text.JTextComponent t && t.isEditable()) {
+			out.add(c);
+			return;
+		}
+		for (java.awt.Component child : c.getComponents()) {
+			if (child instanceof JComponent j) inputs(j, out);
+		}
 	}
 
 	/** A label with a ⓘ hint + field on one row; the label is returned so its text or hint can follow the app's state. */
 	protected final HintLabel addField(String label, String hint, JComponent field) {
 		HintLabel l = hintLabel(label, hint);
 		row(l, "", field, "growx, wmax 400");
+		l.labels(input(field));
 		// The hint shows under the field as well as on the ⓘ, so nobody has to hover to read it.
 		if (hint != null && !hint.isBlank()) {
 			tau.ui.components.SelectableText under = tau.ui.components.SelectableText.description(hint).small();
@@ -170,7 +189,13 @@ abstract class SettingsPage extends JPanel {
 
 	/** A labelled row; on a card, ruled off from the row above. */
 	private void row(JComponent label, String labelConstraints, JComponent field, String fieldConstraints) {
-		if (target != form && cardHasRow) target.add(new JSeparator(), "span 2, growx");
+		// A row with no label of its own (a link, a Test button) carries on the row above, so no rule parts them.
+		boolean carriesOn = label instanceof JLabel l && (l.getText() == null || l.getText().isBlank());
+		if (target != form && cardHasRow) {
+			// Something spans the card before every row, so a row hidden above cannot shift this one's columns.
+			if (carriesOn) target.add(javax.swing.Box.createVerticalStrut(0), "span 2, growx, h 0!");
+			else target.add(new JSeparator(), "span 2, growx");
+		}
 		target.add(label, labelConstraints);
 		target.add(field, fieldConstraints);
 		cardHasRow = true;

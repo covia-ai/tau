@@ -42,6 +42,11 @@
 		<!-- When this build was made, for tau/build.properties: resource filtering
 		     does not read maven.build.timestamp directly. -->
 		<tau.built>${maven.build.timestamp}</tau.built>
+		<!-- The commits a build was made from, for the same file. The Installers
+		     workflow passes them; a build made by hand leaves them unknown. -->
+		<tau.commit/>
+		<covia.commit/>
+		<convex.commit/>
 
 		<!-- Covia venue runtime. Releases resolve from Maven Central; a SNAPSHOT
 		     (the current develop line) needs ../covia installed locally with

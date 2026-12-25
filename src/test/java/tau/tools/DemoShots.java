@@ -290,7 +290,8 @@ public final class DemoShots {
 		whole(window, screens, dir, shots.get("peers"), PEERS, "peers");
 
 		// The refusal row is wider than the main column beside the docked Inbox at 1440: laid out wider, it reads on
-		// one line and the slot holds the row alone.
+		// one line. The row is a card as wide as the column, so the slot holds its left end and may cut its
+		// right: look at the picture when it is next made, and size the slot to the card if it reads badly.
 		paintSize = new Dimension(1920, 1080);
 		screens.resize(paintSize);
 		shots.get("refused").show();
