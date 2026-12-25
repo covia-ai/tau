@@ -42,7 +42,7 @@ ends:
 |---|---|---|
 | Security | an access token revoked because of a threat, an envoy cut off, a change to who may do privileged things, a warning from Thor | when the owner presses *Seen* |
 | Needs fixing | a connection that has to be signed in to again | when it is put right |
-| News | scheduled work the plan stopped, a token revoked because the owner asked, and whatever an agent sends | when it is read |
+| News | a new version of Tau, scheduled work the plan stopped, a token revoked because the owner asked, and whatever an agent sends | when it is read |
 | Quiet | a page or a search refused in a run with nobody there | when it is read; it is never announced |
 
 A security notice comes from the operation that acted, so it never rests on an
@@ -58,8 +58,30 @@ through an access token, a login or a schedule, reads *Sent as you, not by Tau*:
 the venue doesn't record which of those it was.
 
 News of the same matter takes the last one's place: one notice a site for each
-agent, one a connection, and one for the plan. Covia limits how many unread
+agent, one a connection, one for the plan and one for a new version. Covia limits how many unread
 notices an agent may leave.
+
+### A new version of Tau
+
+`UpdateCheck` asks GitHub at most once a day, while Tau is unlocked, which
+release is the latest, and a newer one than this build leaves one notice, whose
+button opens the release's page in the browser. Tau downloads and installs
+nothing.
+
+- **Once a version.** A notice the owner has cleared doesn't come back until
+  there is a newer version still. It goes by itself once that version is
+  running, or if the release is withdrawn.
+- **Full releases only.** A candidate is told of its release and of later ones,
+  never of another candidate. A build from source never asks.
+- **Quiet when it can't tell.** Offline, or with no release or an odd answer,
+  it says nothing and asks again a day later.
+- **In the open.** Each look is a job of the owner's, listed on the Record
+  among [what left this computer](PRIVACY-ON-YOUR-MACHINE.md#what-leaves-and-when),
+  which says what is sent. Only Tau itself can make it, never an agent, a
+  connected tool or an access token.
+
+The switch is in *Settings → General → Application*, on until the owner turns it
+off ([CONFIGURATION.md](CONFIGURATION.md#theme)).
 
 ### The plan's daily notice
 
@@ -99,8 +121,8 @@ From the top, the screen has:
    that expired unanswered counts as unread until it has been on view.
 
 *Mark all as seen* takes every security notice at once. A notice opens the place
-in Tau it is about ([NAVIGATION.md](NAVIGATION.md)), or starts its connection's
-sign-in. News is cleared 30 days after it was read; security notices stay as the
+in Tau it is about ([NAVIGATION.md](NAVIGATION.md)), starts its connection's
+sign-in, or opens a new version's page in the browser. News is cleared 30 days after it was read; security notices stay as the
 record of what was done.
 
 The screen keeps unchanged cards and drafts by owner and ID; switching

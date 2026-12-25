@@ -11,6 +11,10 @@ identity.
 
 ### What it does
 
+- **Skills you can find your way around.** Each directory and skill is a
+  page of its own, with a path along the top that leads back, what the skill
+  is for, the tools it grants by name, and the skills it leads to
+  ([NAVIGATION.md](docs/NAVIGATION.md#addresses)).
 - **Chat with an assistant that learns.** Use a model from a provider you
   choose, or one running on your computer through Ollama. The assistant keeps
   memory across chats, knows the day and date, loads skills as it needs them
@@ -81,4 +85,6 @@ that call the old operation names still work.
   ([INTEGRATIONS.md](docs/INTEGRATIONS.md#claude-code)).
 - An agent with unrestricted permissions and connected services can't be used
   together ([CONNECTIONS.md](docs/CONNECTIONS.md)).
-- There is no update check yet: download a new version to upgrade.
+- Tau looks once a day for a new version and tells you in the Inbox, with a
+  link. It sends nothing about you, installs nothing, and can be turned off in
+  *Settings → General* ([INBOX.md](docs/INBOX.md#a-new-version-of-tau)).

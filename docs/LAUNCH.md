@@ -280,8 +280,9 @@ steps as it writes, so a small store stays near the size of its last step.
 
 ## Updating
 
-Tau does not check for or fetch new versions. A new version comes by
-installing its installer over the old one, which never touches `~/.tau`
+Tau looks once a day for a new version and says so in the Inbox
+([INBOX.md](INBOX.md#a-new-version-of-tau)), but never fetches one. A new version
+comes by installing its installer over the old one, which never touches `~/.tau`
 ([README.md](../README.md#installers)), or by a [relaunch](#relaunch) into a
 newer jar. Its first launch opens the store as below. An install from before
 the rename keeps its data in `~/.brightside`, which Tau offers to bring over
@@ -300,8 +301,14 @@ has already run, so going back takes the backup.
 
 Do not assume an older jar can undo an upgrade. Builds predating version
 checks may not refuse newer data safely, and migrated stores may be unreadable
-to earlier builds. Keep a pre-upgrade store backup. `CoviaMigrationIT`
-exercises an installation written by an older build.
+to earlier builds. Keep a pre-upgrade store backup.
+
+`BrightsideInstallIT` brings over and opens two whole data folders, from one of
+the first Brightside builds and one of the last, and checks that everything in
+them is there and still works, and that a backup made before the later one's
+upgrade holds the store as it was. `CoviaMigrationIT` follows an
+older store's chats through each stage of the upgrade. What only a person can
+check is in [RELEASE.md](RELEASE.md#trying-an-upgrade-by-hand).
 
 ## Self-test
 

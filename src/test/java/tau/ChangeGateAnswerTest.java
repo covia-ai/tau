@@ -29,7 +29,7 @@ class ChangeGateAnswerTest {
 		if (output != null) record = record.assoc(Fields.OUTPUT, output);
 		CompletableFuture<ACell> published = (afterMillis < 0) ? new CompletableFuture<>()
 			: CompletableFuture.supplyAsync(() -> output,
-				CompletableFuture.delayedExecutor(afterMillis, TimeUnit.MILLISECONDS));
+				CompletableFuture.delayedExecutor(afterMillis, TimeUnit.MILLISECONDS, work -> Thread.ofVirtual().start(work)));
 		return new Job(record) {
 			@Override
 			public CompletableFuture<ACell> future() {
