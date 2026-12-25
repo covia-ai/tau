@@ -1126,7 +1126,10 @@ public final class MainWindow extends JFrame {
 		tau.ui.binding.Watcher.watch(skillsScreen, () -> {
 			String agent = currentAgentId;
 			covia.lattice.Workspace workspace = app.workspace();
+			String principal = app.actingPrincipal();
 			return convex.core.data.Vectors.of(
+				(principal == null) ? null : convex.core.data.Strings.create(principal),
+				(agent == null) ? null : convex.core.data.Strings.create(agent),
 				(agent == null) ? null : convex.core.lang.RT.getIn(app.agentRecord(agent), "config"),
 				(workspace == null) ? null : tau.ui.binding.Watcher.valueOf(workspace));
 		}, value -> app.refreshSkills());

@@ -4564,7 +4564,8 @@ public final class Tau {
 	/**
 	 * Re-read the skills the current agent can discover, for the Skills
 	 * screen: its skillsets and everything they reach, read in-process as the
-	 * owner. Nothing is watched for this — the screen re-reads on every visit.
+	 * owner. The window asks on each visit and whenever what the screen follows
+	 * changes while it shows.
 	 */
 	public void refreshSkills() {
 		// One read at a time: what the Skills screen follows can change many times a second, and a change
@@ -4582,7 +4583,12 @@ public final class Tau {
 			} while (skillsAsked.get() && skillsReading.compareAndSet(false, true));
 		}, "tau-skills-refresh");
 		t.setDaemon(true);
-		t.start();
+		try {
+			t.start();
+		} catch (Throwable e) {
+			skillsReading.set(false); // no thread to read: the next ask must be able to try again
+			throw e;
+		}
 	}
 
 	private final AtomicBoolean skillsReading = new AtomicBoolean(), skillsAsked = new AtomicBoolean();
