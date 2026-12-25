@@ -36,9 +36,15 @@ on:
       allow-snapshot-covia:
         description: >-
           On a tag only: release on the SNAPSHOT Covia that pom.xml names,
-          built from its develop branch now. The release notes name the commit.
+          built from covia-commit. The release notes name the commit.
         type: boolean
         default: false
+      covia-commit:
+        description: >-
+          The Covia commit to build on, by its full id. Empty: Covia's develop
+          branch as it is now.
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -107,13 +113,22 @@ jobs:
       - name: Install Covia
         id: covia
         uses: ./.github/actions/install-covia
+        with:
+          covia-ref: ${{ inputs.covia-commit || 'develop' }}
 
+      # The jar names the commits it was built from, in About and in its self-test.
       - name: Build the jar
         shell: bash
-        run: mvn -B -ntp package -DskipTests
+        env:
+          COVIA_COMMIT: ${{ steps.covia.outputs.covia-commit }}
+          CONVEX_COMMIT: ${{ steps.covia.outputs.convex-commit }}
+        run: >
+          mvn -B -ntp package -DskipTests
+          "-Dtau.commit=$(git rev-parse HEAD)"
+          "-Dcovia.commit=$COVIA_COMMIT" "-Dconvex.commit=$CONVEX_COMMIT"
 
-      # Which Covia the jar holds, for the release notes; a tag is checked again here.
-      - name: Record the Covia
+      # What the jar was built from, for the release notes; a tag's Covia is checked again here.
+      - name: Record the commits
         shell: bash
         env:
           COVIA_VERSION: ${{ steps.covia.outputs.covia-version }}
@@ -121,10 +136,10 @@ jobs:
           CONVEX_COMMIT: ${{ steps.covia.outputs.convex-commit }}
         run: |
           set -euo pipefail
-          packaging/covia-record.sh write target/covia-build.txt "$COVIA_VERSION" "$COVIA_COMMIT" "$CONVEX_COMMIT"
+          packaging/covia-record.sh write target/covia-build.txt "$COVIA_VERSION" "$COVIA_COMMIT" "$CONVEX_COMMIT" "$(git rev-parse HEAD)"
           if [ "$IS_TAG" = true ]; then packaging/covia-record.sh check target/covia-build.txt; fi
           {
-            echo "### Covia"
+            echo "### Built from"
             echo
             sed 's/^/    /' target/covia-build.txt
           } >> "$GITHUB_STEP_SUMMARY"

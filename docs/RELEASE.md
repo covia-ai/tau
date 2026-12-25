@@ -26,6 +26,13 @@ tried again. A pass on `develop` does not count towards a release.
 *Platforms* and *Installers* can also be run by hand on any branch.
 *Installers* then builds unsigned and drafts nothing.
 
+While `pom.xml` names a SNAPSHOT Covia, a run builds it from Covia's `develop`
+as it is when the run starts. To build on one commit instead, give a run started
+by hand its full id as `covia-commit`. The run fails at once if no branch or tag
+of Covia holds that commit, or if `pom.xml` names a released Covia. The run's
+summary names the Tau, Covia and Convex commits. An installer names them too,
+in the details of About Tau and in its self-test.
+
 Every run uses the one Temurin build of JDK 25 pinned, with its checksums, in
 `.github/actions/setup-jdk`, and an installer's runtime is made from it. It
 moves only when that file is changed, so each Java security update has to be
@@ -85,9 +92,9 @@ before anything is gathered; any run that isn't on a tag is marked UNSIGNED.
 A tag is built on a released Covia. `packaging/covia-record.sh` refuses a
 SNAPSHOT unless the run was started by hand on the tag with
 `allow-snapshot-covia`, and the release notes name the Covia, with its commit
-for a SNAPSHOT. Each run then builds that SNAPSHOT from Covia's `develop` as
-it is at the time, so it can differ from the one tested on `qa` or tried in
-the candidate.
+for a SNAPSHOT. Give that run the `covia-commit` that *Platforms* tested, from
+its summary, and the same one for the release as for its candidate: left empty,
+each run builds Covia's `develop` as it is then, which can differ.
 
 The last job, `packaging/release.sh`, takes every platform's installers and
 checks each against its own checksums (an installer its checksums do not list

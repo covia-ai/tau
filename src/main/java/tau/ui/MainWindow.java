@@ -2043,6 +2043,8 @@ public final class MainWindow extends JFrame {
 
 		StringBuilder sb = new StringBuilder();
 		sb.append("Powered by the Covia Grid, an open platform for AI agents and data.");
+		String commits = tau.BuildInfo.commits();
+		if (commits != null) sb.append("\nBuilt from: ").append(commits);
 		if (identity != null) sb.append("\nYou are: ").append(identity.name());
 		if (venue != null) {
 			sb.append("\nRunning locally at ").append(venue.url());

@@ -148,6 +148,7 @@ public final class SelfTest {
 	private int run() {
 		boolean reopen = Vault.exists(home);
 		log("Tau self-test " + BuildInfo.version() + " at " + Instant.now() + (reopen ? ", reopening" : ", first run"));
+		if (BuildInfo.commits() != null) log("Built from: " + BuildInfo.commits());
 		log("Data folder: " + home);
 		pass("runtime", "Java " + Runtime.version() + " from " + System.getProperty("java.home"));
 		report(character(tau.ui.character.CharacterArt.get()));
