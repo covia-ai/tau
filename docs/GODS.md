@@ -164,7 +164,8 @@ caps are the owner's design call, so the improvement loop leaves them alone.
 
 A god may have an overseer; Thor's, Njord's, Eir's and Hermod's is Odin. Then a call through its run bridge that the
 venue does not declare read-only needs a reason. Once it is done, the run
-bridge reports it (operation, input, outcome and reason) to the overseer
+bridge reports it (operation, input, outcome and reason, with what the job
+record hides hidden here too) to the overseer
 through the overseer's ask bridge, as the god, without waiting for a
 verdict. A report that cannot be sent is logged; the change stands either
 way.

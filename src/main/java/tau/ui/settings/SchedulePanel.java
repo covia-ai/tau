@@ -570,7 +570,7 @@ public final class SchedulePanel extends SettingsPage {
 			item(m, details.isVisible() ? "Hide details" : "Show details", null, this::toggle);
 			if (lastJob != null) m.add(lastJob.menuItem());
 			conversation.ifPresent(link -> m.add(link.menuItem()));
-			item(m, "New from this…", "plus", () -> newEvent(Draft.like(event), null, Fault.NONE))
+			item(m, "New from this…", "plus", () -> newLike(event))
 				.setToolTipText("A new event with this one's operation, input, and timing");
 			m.addSeparator();
 			operation.addCopyTo(m, card);
@@ -676,6 +676,15 @@ public final class SchedulePanel extends SettingsPage {
 		}
 	}
 
+	/** Opens the New dialog on an event like {@code e}, asking for any value the venue hides, which can't be copied. */
+	private void newLike(Schedule.Event e) {
+		boolean hidden = Schedule.hides(e.input());
+		newEvent(Draft.like(e), hidden ? RETYPE : null, hidden ? Fault.INPUT : Fault.NONE);
+	}
+
+	private static final String RETYPE = "Part of this event's input is hidden, because it is or may be secret. "
+		+ "Type it again where it says HIDDEN.";
+
 	/** Opens the New dialog on {@code draft}, with {@code error} from a previous attempt shown above it. */
 	private void newEvent(Draft draft, String error, Fault fault) {
 		NewForm f = new NewForm(draft, error, fault);
@@ -690,6 +699,10 @@ public final class SchedulePanel extends SettingsPage {
 			parsed = Schedule.parseInput(typed.input());
 		} catch (IllegalArgumentException x) {
 			newEvent(typed, x.getMessage(), Fault.INPUT);
+			return;
+		}
+		if (Schedule.hides(parsed)) {
+			newEvent(typed, RETYPE, Fault.INPUT);
 			return;
 		}
 		long after = typed.firstAmount() * typed.firstUnit().millis;
