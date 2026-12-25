@@ -39,9 +39,6 @@ Tau opens on **Welcome to Tau**. Press **Get started**, then:
 4. **Type two of the words** when Tau asks, to check that you have them.
 5. **Tell Tau what to call you**, and press **Finish**.
 
-Click into each box before you type, and use the buttons rather than the Enter
-key: on some of these screens Enter takes you back a step.
-
 | | What it does | If you lose it |
 |---|---|---|
 | **Passphrase** | Opens Tau on this computer | Set a new one with the recovery phrase: *Forgot passphrase?* on the opening screen |
@@ -52,15 +49,15 @@ your chats: for that you also need Tau's data or a [backup](#8-back-up).
 
 ## 3. Connect a model
 
-Setup isn't quite over: Tau opens **Settings → Models**, where you choose what
-your agents think with.
+For the last step of setup, Tau opens **Settings → Models**, where you choose
+what your agents think with.
 
 1. Choose a **Provider** and a **Model**.
 2. Paste your **API key**. The link under the box opens the page where the
    provider gives you one. Providers usually charge for use, separately from
    any chat subscription you have with them.
 3. Press **Test**. Tau sends the model one short message.
-4. When it answers, press **Save and start chatting**, just under the test.
+4. When it answers, press **Save and start chatting**.
 
 If the test fails, Tau says why and what to try.
 
@@ -74,14 +71,14 @@ can't do step 6.
 
 ## 4. Have a first chat
 
-You are now in **Home**, with your assistant, which is called Tau too. Press
-**+ Chat** to see a few things to try. Choosing one puts it in the message box
+You are now in **Home**, with your assistant, which is called Tau too. The
+welcome suggests a few things to try. Choosing one puts it in the message box
 for you to change or send. For example:
 
 > Remember that I work Monday to Thursday
 
-**Enter** sends; **Shift+Enter** starts a new line. Then press **+ Chat** again
-and ask which days you work: your assistant should remember from one chat to
+**Enter** sends; **Shift+Enter** starts a new line. Then press **+ Chat** for a
+new chat and ask which days you work: your assistant should remember from one chat to
 the next.
 
 A **Private** label at the top means that the chat has used your own data, so
@@ -138,17 +135,16 @@ asking.
   to see when something was sent to a model or another service, and which one,
   though not what was sent.
 
-Jobs and Record also show Tau's own housekeeping, under technical names. One or
-two marked *Failed* just after setup, such as *Agent Info*, are Tau checking for
-an agent before it makes it, and are nothing to worry about.
+Jobs and Record also show Tau's own housekeeping, such as *Create Agent* just
+after setup.
 
 ## 8. Back up
 
 1. Open **Settings → General** and scroll down to **Data store**.
 2. Press **Back up now**. Tau says which folder it put the backup in.
 3. Copy that folder to another disk, since a backup kept only on this computer
-   is lost with it. If you can't find it, press **Open logs folder** further
-   down the page, go up one folder and open **backups**.
+   is lost with it. **Open backups folder**, beside **Back up now**, shows
+   you where it is.
 
 A backup holds your chats, memory, agents and saved keys. It opens with your
 recovery phrase, or with the passphrase you had when you made it. Tau keeps the

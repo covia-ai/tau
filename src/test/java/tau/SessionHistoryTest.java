@@ -732,4 +732,16 @@ class SessionHistoryTest {
 		assertFalse(turn.answers(5), "an earlier turn answered that one");
 		assertFalse(turn.answers(22), "sent while it ran");
 	}
+
+	@Test
+	void makingAnAgentLeavesNoFailedJob() throws Exception {
+		String did = Identity.of("first-chat").userDID(venue.did());
+		new ChatSession(venue.clientAs(did), new AppConfig.Chat("made-here", AppConfig.DEFAULT_OPERATION,
+			AppConfig.ECHO_LLM_OPERATION, "Echo the user."), "Tester").send("hello");
+		var jobs = venue.engine().jobs().getJobs(covia.venue.RequestContext.of(Strings.create(did)));
+		for (long i = 0; i < jobs.count(); i++) {
+			assertNotEquals("FAILED", String.valueOf(RT.getIn(jobs.entryAt(i).getValue(), Fields.STATUS)),
+				() -> "every job in a new owner's Record: " + jobs);
+		}
+	}
 }
