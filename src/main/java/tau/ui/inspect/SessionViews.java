@@ -189,6 +189,8 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	private AutoCloseable subscription;
 	/** The watch on the agent's configuration, which the Agent tab is read again for. */
 	private tau.ui.binding.Watcher.Watch<?> configWatch;
+	/** Follows the agent's record, which holds its sessions, while these views show. */
+	private tau.ui.binding.Watcher.Watch<?> recordWatch;
 	private List<SessionHistory.Session> sessions = List.of();
 	private boolean restore;
 	private final JTabbedPane tabs = new JTabbedPane();
@@ -321,6 +323,12 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 				if (!config.equals(asked[0])) agentChanged();
 				asked[0] = config;
 			});
+		// The agent's sessions are in its record. Its own events say when a turn moves, but not when a session
+		// is renamed, deleted or started from elsewhere, so the chat list and the transcript follow the record
+		// itself. The feed delivers nothing for a record equal to the one it last showed.
+		recordWatch = tau.ui.binding.Watcher.watch(this, () -> venue.agentRecord(owner, aid), record -> {
+			if (feed == bound) bound.refresh();
+		});
 		feed.select(sessionId);
 	}
 
@@ -526,6 +534,8 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		restore = false;
 		if (configWatch != null) configWatch.close();
 		configWatch = null;
+		if (recordWatch != null) recordWatch.close();
+		recordWatch = null;
 		if (subscription != null) {
 			try {
 				subscription.close();
