@@ -1,6 +1,8 @@
 package tau;
 
 import java.io.IOException;
+import java.lang.foreign.Arena;
+import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
@@ -62,6 +64,9 @@ public final class Backups {
 	 * made after that is no way back.
 	 */
 	private static final String WENT_ON = "?";
+
+	/** How much of a file {@link #copyMapped} maps at a time. */
+	static final long CHUNK = 64L << 20;
 
 	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 
@@ -154,9 +159,28 @@ public final class Backups {
 
 	/** Copies {@code from} to {@code to}, readable by the owner alone whatever the original's mode. */
 	private static void copy(Path from, Path to) throws IOException {
-		Files.copy(from, to, StandardCopyOption.REPLACE_EXISTING);
+		if (WindowsProcess.isWindows()) copyMapped(from, to);
+		else Files.copy(from, to, StandardCopyOption.REPLACE_EXISTING);
 		ownerOnly(to, "rw-------");
 		sync(to);
+	}
+
+	/**
+	 * Copies through mapped memory. An open store is locked whole, and Windows
+	 * refuses any other read of a locked file; its locks don't cover mappings.
+	 */
+	static void copyMapped(Path from, Path to) throws IOException {
+		try (FileChannel in = FileChannel.open(from, StandardOpenOption.READ);
+				FileChannel out = FileChannel.open(to, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
+					StandardOpenOption.WRITE)) {
+			long size = in.size();
+			for (long at = 0; at < size; at += CHUNK) {
+				try (Arena arena = Arena.ofConfined()) { // unmapped at once: a mapped file can't be replaced
+					ByteBuffer part = in.map(FileChannel.MapMode.READ_ONLY, at, Math.min(CHUNK, size - at), arena).asByteBuffer();
+					while (part.hasRemaining()) out.write(part);
+				}
+			}
+		}
 	}
 
 	/** The old copy may be all there is once the store is upgraded, so it is on disk before that. */

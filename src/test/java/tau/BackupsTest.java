@@ -159,6 +159,23 @@ class BackupsTest {
 	}
 
 	@Test
+	void aCopyThroughMappedMemoryIsWhole() throws Exception {
+		Path from = home.resolve("from");
+		try (var file = new java.io.RandomAccessFile(from.toFile(), "rw")) {
+			file.setLength(Backups.CHUNK + 5); // one map and a little, sparse
+			for (long at : new long[] { 0, Backups.CHUNK - 1, Backups.CHUNK, Backups.CHUNK + 4 }) {
+				file.seek(at);
+				file.write(7);
+			}
+		}
+		Path to = Files.writeString(home.resolve("to"), "what was there");
+		Backups.copyMapped(from, to);
+		assertEquals(-1, Files.mismatch(from, to));
+		Backups.copyMapped(Files.createFile(home.resolve("empty")), to);
+		assertEquals(0, Files.size(to));
+	}
+
+	@Test
 	void aSnapshotIsTheOwnersAlone() throws Exception {
 		org.junit.jupiter.api.Assumptions.assumeTrue(
 			java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix"), "POSIX permissions");
