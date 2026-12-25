@@ -213,7 +213,8 @@ expect pass "a SNAPSHOT Covia on a released Convex, with no Convex commit, still
 	packaging/covia-record.sh notes "$work/released-convex.txt"
 expect fail "the jar job refuses a SNAPSHOT Covia for a tag before building" packaging/covia-record.sh check-version 0.13.0-SNAPSHOT
 expect pass "the jar job allows a released Covia" packaging/covia-record.sh check-version 0.13.0
-expect pass "the jar job allows a SNAPSHOT Covia when asked for" env ALLOW_SNAPSHOT_COVIA=true packaging/covia-record.sh check-version 0.13.0-SNAPSHOT
+expect fail "a tag on a SNAPSHOT Covia must name the commit" env ALLOW_SNAPSHOT_COVIA=true packaging/covia-record.sh check-version 0.13.0-SNAPSHOT ""
+expect pass "the jar job allows a named SNAPSHOT Covia when asked for" env ALLOW_SNAPSHOT_COVIA=true packaging/covia-record.sh check-version 0.13.0-SNAPSHOT "$covia_commit"
 
 # Which Covia a run builds on (.github/actions/install-covia/find-covia.sh),
 # against a repository of its own: develop, or one commit that is really there.
@@ -246,6 +247,7 @@ expect pass "a tag of Covia's names its commit" found snapshot 1.2.3 "$older"
 expect fail "a Covia commit that does not exist is refused" found snapshot "$covia_commit" "$covia_commit"
 expect fail "a Covia commit on no branch or tag is refused" found snapshot "$stray" "$stray"
 expect fail "a shortened Covia commit is refused" found snapshot "${older:0:8}" "$older"
+expect fail "a pattern is not a Covia branch" found snapshot '*' "$newest"
 expect pass "a released Covia needs no commit" found released "" ""
 expect fail "a commit named where Tau is on a released Covia is refused" found released "$older" "$older"
 

@@ -92,9 +92,9 @@ before anything is gathered; any run that isn't on a tag is marked UNSIGNED.
 A tag is built on a released Covia. `packaging/covia-record.sh` refuses a
 SNAPSHOT unless the run was started by hand on the tag with
 `allow-snapshot-covia`, and the release notes name the Covia, with its commit
-for a SNAPSHOT. Give that run the `covia-commit` that *Platforms* tested, from
-its summary, and the same one for the release as for its candidate: left empty,
-each run builds Covia's `develop` as it is then, which can differ.
+for a SNAPSHOT. Such a run must also be given `covia-commit`: use the commit
+*Platforms* tested, from its summary, and the same one for the release as for
+its candidate.
 
 The last job, `packaging/release.sh`, takes every platform's installers and
 checks each against its own checksums (an installer its checksums do not list

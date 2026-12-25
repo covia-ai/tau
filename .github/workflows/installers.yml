@@ -103,7 +103,9 @@ jobs:
       - name: Check the Covia version
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
-        run: packaging/covia-record.sh check-version "$(sed -n 's:.*<covia.version>\(.*\)</covia.version>.*:\1:p' pom.xml | head -1)"
+        env:
+          COVIA_COMMIT: ${{ inputs.covia-commit }}
+        run: packaging/covia-record.sh check-version "$(sed -n 's:.*<covia.version>\(.*\)</covia.version>.*:\1:p' pom.xml | head -1)" "$COVIA_COMMIT"
 
       - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk

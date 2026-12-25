@@ -20,6 +20,7 @@ raw="${COVIA_RAW:-https://raw.githubusercontent.com/covia-ai/covia}"
 die() { echo "::error::$*" >&2; exit 1; }
 property() { sed -n "s:.*<$1>\(.*\)</$1>.*:\1:p" | head -1; }
 
+[[ "$ref" =~ ^[0-9A-Za-z][0-9A-Za-z._/-]*$ ]] || die "Not a Covia branch, tag or commit: $ref"
 version="$(property covia.version < pom.xml)"
 [[ -n "$version" ]] || die "No covia.version property found in pom.xml"
 covia="" convex=""
