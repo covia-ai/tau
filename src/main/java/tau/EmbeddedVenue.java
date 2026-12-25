@@ -168,6 +168,8 @@ public final class EmbeddedVenue implements AutoCloseable {
 		List<AAdapter> adapters = adapters(tau);
 		migrate(engine, adapters);
 		for (AAdapter adapter : adapters) engine.registerAdapter(adapter);
+		// Listings an earlier build left where this one publishes none (docs/SKILLS.md).
+		RetiredSkills.remove(engine);
 		// Registration and the startup pass are synchronous: nothing
 		// asynchronous for the venue to await.
 		startup.set(Startup.run(engine, tau));
