@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -73,6 +74,13 @@ class RetiredSkillsTest {
 					"and its new listing holds the same skill");
 				assertNotNull(venue.resolve(venue.did(), SkillLibrary.BRANCH + "interactions/hitl"), "what interactions still lists stays");
 				assertFalse(RetiredSkills.PATHS.contains(SOMEONE_ELSES));
+
+				// The same removal takes a listing the catalogue itself published, not only one written by hand.
+				String published = SkillLibrary.BRANCH + "interactions/introduction";
+				assertNotNull(venue.resolve(venue.did(), published));
+				RetiredSkills.remove(venue.engine(), List.of(published));
+				assertNull(venue.engine().resolvePath(Strings.create(published), RequestContext.of(venue.engine().getDIDString())),
+					"a published listing is removed the same way");
 			}
 		}
 	}

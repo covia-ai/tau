@@ -2,6 +2,7 @@ package tau;
 
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,7 +31,7 @@ final class RetiredSkills {
 
 	private static final String INTERACTIONS = SkillLibrary.BRANCH + "interactions/";
 
-	/** Each retired listing, as an agent would read it. Add to it when a child leaves a parent; never take one away. */
+	/** Each retired listing, as an agent would read it. Add to it when a child leaves a parent, and take one away only when a build lists it there again. */
 	static final List<String> PATHS = List.of(
 		// Moved to the collaboration entry point, or to remembering.
 		INTERACTIONS + "agents", INTERACTIONS + "tasks", INTERACTIONS + "delegation", INTERACTIONS + "assistants",
@@ -57,13 +58,25 @@ final class RetiredSkills {
 	 * listing is no reason to stop a launch.
 	 */
 	static void remove(Engine engine) {
+		remove(engine, PATHS);
+	}
+
+	/** Removes each of {@code paths} that the store holds; the first that does not answer in time ends the pass. */
+	static void remove(Engine engine, List<String> paths) {
 		RequestContext venue = RequestContext.of(engine.getDIDString());
-		for (String path : PATHS) {
+		for (String path : paths) {
 			try {
 				if (engine.resolvePath(Strings.create(path), venue) == null) continue;
 				engine.jobs().invokeInternal("v/ops/covia/delete", Maps.of(Fields.PATH, Strings.create(stored(path))), venue)
 					.get(WAIT_SECONDS, TimeUnit.SECONDS);
-				log.info("Removed the retired skill listing {}", path);
+				if (engine.resolvePath(Strings.create(path), venue) == null) {
+					log.info("Removed the retired skill listing {}", path);
+				} else {
+					log.warn("The retired skill listing {} is still there after its removal", path);
+				}
+			} catch (TimeoutException e) {
+				log.warn("Removing the retired skill listing {} did not finish; the rest wait for the next launch", path);
+				return;
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 				return;
