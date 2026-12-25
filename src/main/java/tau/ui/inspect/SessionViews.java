@@ -481,8 +481,9 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 			SwingUtilities.invokeLater(() -> {
 				if (feed != bound) return;
 				if (summary == null || summary.isBlank() || "null".equals(summary)) {
-					if (e != null) log.warn("Could not summarise the conversation", e);
-					Dialogs.warn(this, "Summary", "Sorry, " + APP_NAME + " couldn't summarise that conversation.");
+					String why = (e == null) ? "The model gave no summary. Try again, or choose another model in Settings → Models."
+						: why("v/ops/agent/summarise", e);
+					Dialogs.warn(this, "Summary", Dialogs.message(APP_NAME + " couldn't summarise that conversation", why));
 					return;
 				}
 				show.accept(summary);
@@ -494,6 +495,17 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		JScrollPane pane = new JScrollPane(c);
 		pane.setPreferredSize(new java.awt.Dimension(560, 320));
 		return pane;
+	}
+
+	/** What stopped {@code operation}, for the owner; the log names the operation beside the cause. */
+	private static String why(String operation, Throwable e) {
+		// Ours to wait on, in this process: not the network's failure, and the job goes on.
+		if (e instanceof java.util.concurrent.TimeoutException) {
+			log.warn("{} hasn't answered in time", operation);
+			return "It is taking longer than expected and may still finish. Look again in a moment.";
+		}
+		log.warn("{} failed", operation);
+		return tau.ui.Problems.describe(e).line();
 	}
 
 	private void run(String operation, ACell input, Runnable completed) {
@@ -508,9 +520,9 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 					if (feed == bound) completed.run();
 				});
 			} catch (Exception e) {
-				log.warn("Could not run {}", operation, e);
+				String why = why(operation, e);
 				SwingUtilities.invokeLater(() -> {
-					if (feed == bound) chat.appendSystem("Sorry, " + APP_NAME + " couldn't change that conversation.");
+					if (feed == bound) chat.appendSystem(APP_NAME + " couldn't change that conversation. " + why);
 				});
 			}
 		}, work -> Thread.ofVirtual().start(work));
