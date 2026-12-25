@@ -69,6 +69,22 @@ something may do leads each line with a check, or with the hourglass where
 it asks first. The looks live in `Card`, `IconTile`, `Badge`, `StatusLabel`
 and `Readout`, so a screen gets them by using the component.
 
+A page that shows one thing the owner has opened, such as a skill, shows its
+structure and not a paragraph about it, and is put together from the same
+parts as every other such page:
+
+| Part | Component | Use it for |
+|---|---|---|
+| The way here | the breadcrumbs, by being a `NavPage` ([NAVIGATION.md](NAVIGATION.md)) | every level the owner can open, so each has an address and a way back |
+| What this is | `PageHeader` | the thing's mark, its name, and a quiet line saying where it is kept |
+| What it amounts to | `StatTile`, side by side | two to four figures or states worth seeing before anything is read |
+| A part of it | `Section` | a heading, how many it holds, and its lines; what the heading means goes on its tooltip |
+| Something inside it | `OpenRow` | a row that opens the thing it names: mark, name, one line, a few figures |
+
+Names are plain words where Tau knows them ("Your skills"), with the path or
+identifier as the quiet second line. Long text is the last thing on a page,
+or behind a row that opens it.
+
 ## Controls and navigation
 
 Choose a button by what it does. The shared controls in `ui/components`

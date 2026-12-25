@@ -84,10 +84,12 @@ An item is addressed by what identifies it and shown by its name:
 | `jobs/<id>` | that job, by its title |
 | `rooms/<name>` | that room |
 | `files/<place>/<folder>/…` | that folder of a personal drive (`dlfs:<name>`) or a folder on this computer (`file:<name>`) |
+| `skills/<directory>/<skill>/…` | that skill, by the way the owner came to it: a directory the agent searches, then each skill by its path, down through what each leads to |
 
 A screen with places inside it is a `NavPage`: the window, Settings with its
 sections, Connections with its tabs, the Vault with its pages, Home with its
-inspect views, Jobs, Rooms, and Files with each of its folders. A `NavPage`
+inspect views, Jobs, Rooms, Files with each of its folders, and Skills with
+each directory and skill. A `NavPage`
 names its steps, opens one when asked, and says
 which is on view. Where you are is always what the pages say is on view, never
 a second record that could disagree with the screen.

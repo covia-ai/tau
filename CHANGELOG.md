@@ -11,6 +11,10 @@ identity.
 
 ### What it does
 
+- **Skills you can find your way around.** Each directory and skill is a
+  page of its own, with a path along the top that leads back, what the skill
+  is for, the tools it grants by name, and the skills it leads to
+  ([NAVIGATION.md](docs/NAVIGATION.md#addresses)).
 - **Chat with an assistant that learns.** Use a model from a provider you
   choose, or one running on your computer through Ollama. The assistant keeps
   memory across chats, knows the day and date, loads skills as it needs them

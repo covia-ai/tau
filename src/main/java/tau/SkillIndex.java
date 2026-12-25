@@ -45,6 +45,35 @@ public final class SkillIndex {
 			List<String> tools, List<String> children, boolean shadowed) {
 	}
 
+	/** What the venue says of an operation a skill grants: its {@code name} and one-line {@code description}, either possibly null. */
+	public record Tool(String name, String description) {
+	}
+
+	/**
+	 * What the venue says of each operation the skills in {@code index} grant,
+	 * by its reference; one the venue cannot resolve for {@code userDID} is
+	 * left out, and shows by its reference alone.
+	 */
+	public static java.util.Map<String, Tool> tools(EmbeddedVenue venue, String userDID, List<Skill> index) {
+		java.util.Map<String, Tool> out = new java.util.HashMap<>();
+		covia.grid.Venue client = venue.clientAs(userDID);
+		for (Skill s : index) {
+			for (String op : s.tools()) {
+				if (out.containsKey(op)) continue;
+				try {
+					covia.grid.Asset asset = client.getAsset(op);
+					if (asset == null) continue;
+					String name = str(RT.getIn(asset.meta(), "name"));
+					String description = str(RT.getIn(asset.meta(), "description"));
+					if (name != null || description != null) out.put(op, new Tool(name, description));
+				} catch (Exception e) {
+					// Not resolvable here (removed, remote): shown by its reference.
+				}
+			}
+		}
+		return java.util.Map.copyOf(out);
+	}
+
 	private SkillIndex() {
 	}
 
