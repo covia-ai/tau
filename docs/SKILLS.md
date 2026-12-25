@@ -376,6 +376,22 @@ test can:
   a tool that another shipped skill brings, not a misspelt name. The envoy
   skill is the exception: an envoy's setup brings its tools.
 
+## Skills that move
+
+The venue never prunes its catalogue. When a build stops listing a skill under
+a parent, a store that an earlier build ran on would keep the old listing
+beside the new one, with the text that build shipped. `RetiredSkills` names
+each such listing, and a launch removes the ones the store still holds. The
+list is explicit, so a skill someone else put in the same directory stays.
+
+Only a listing under a parent (`v/skills/tau-<parent>/<name>`) is retired. A
+skill's own address, `v/skills/tau/<name>`, is what an agent's setup pins, and
+it stays for as long as the skill ships. A pin that someone wrote by hand to a
+retired listing stops resolving, and the agent's page shows it as unavailable.
+
+A change that takes a child away from a parent adds the old listing to
+`RetiredSkills.PATHS` in the same commit.
+
 ## Tests
 
 `SkillShapeTest` reads the resources alone and checks the shape above.
