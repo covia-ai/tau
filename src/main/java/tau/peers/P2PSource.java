@@ -85,12 +85,12 @@ public final class P2PSource implements PeerSource {
 		}
 	}
 
-	/** Where to dial a peer: one of the owner's starting points, or only what the peer says of itself. */
-	public record Address(String url, boolean configured) {}
-
-	/** Total includes hidden peers. Matched counts peers before applying the drawing limit. */
+	/**
+	 * Total includes hidden peers. Matched counts peers before applying the drawing limit.
+	 * Targets are the starting points' own addresses by peer key, and never one a peer gave.
+	 */
 	public record Snapshot(State state, int total, int matched, List<Node> nodes, boolean complete, boolean relayIds,
-			Map<String, Address> targets) {
+			Map<String, String> targets) {
 		private Snapshot(State state) {
 			this(state, 0, 0, List.of(), state == State.OFF, false, Map.of());
 		}
@@ -308,7 +308,7 @@ public final class P2PSource implements PeerSource {
 		ACell self = result == null ? null : RT.getIn(result, "self", "did");
 		var absent = new HashMap<>(view.saved());
 		for (String key : configured.keySet()) absent.putIfAbsent(key, null);
-		var targets = new HashMap<String, Address>();
+		var targets = new HashMap<String, String>();
 		if (view.scope() == Scope.REMOVED) {
 			for (String key : view.directory().hidden()) absent.putIfAbsent(key, null);
 		}
@@ -337,7 +337,7 @@ public final class P2PSource implements PeerSource {
 			List<Node.Fact> facts = new ArrayList<>();
 			facts.add(Node.Fact.of("Route", route));
 			String seed = configured.get(key);
-			Address target = addresses(facts, seed, RT.ensureVector(RT.getIn(peer, "transports")));
+			addresses(facts, seed, RT.ensureVector(RT.getIn(peer, "transports")));
 			if (forwarding) facts.add(Node.Fact.of("Forwarding", "Offered"));
 			AVector<ACell> declared = RT.ensureVector(RT.getIn(peer, "pointsOfPresence"));
 			List<String> points = new ArrayList<>();
@@ -358,7 +358,7 @@ public final class P2PSource implements PeerSource {
 			Node node = new Node(key, label == null ? seed : label, Node.PEER,
 				saved == null ? Node.UNKNOWN : Node.KNOWN, connected ? Node.CONNECTED : Node.NOT_CONNECTED, null, facts);
 			if (!view.includes(node, advertised, forwarding, "relay".equals(reach), points, seed != null)) continue;
-			if (target != null) targets.put(key, target);
+			if (seed != null) targets.put(key, seed);
 			nodes.add(node);
 			AVector<ACell> agents = RT.ensureVector(RT.getIn(peer, "agents"));
 			if (agents != null) offers.put(key, agents);
@@ -369,40 +369,41 @@ public final class P2PSource implements PeerSource {
 			String label = Node.peerName(saved);
 			List<Node.Fact> facts = new ArrayList<>();
 			facts.add(Node.Fact.of("Route", "No verified connection"));
-			Address target = addresses(facts, seed, null);
+			addresses(facts, seed, null);
 			facts.add(Node.Fact.of("Node ID", key));
 			Node node = new Node(key, label == null ? seed : label, Node.PEER,
 				saved == null ? Node.UNKNOWN : Node.KNOWN, Node.NOT_CONNECTED, null, facts);
 			if (!view.includes(node, null, false, false, List.of(), seed != null)) return;
-			if (target != null) targets.put(key, target);
+			if (seed != null) targets.put(key, seed);
 			nodes.add(node);
 		});
-		nodes.sort(Comparator.comparing((Node n) -> !Node.CONNECTED.equals(n.status()))
-			.thenComparing(n -> !Node.KNOWN.equals(n.relation())).thenComparing(Node::key));
-		List<Node> peers = nodes.stream().limit(LIMIT).toList();
+		Comparator<Node> order = Comparator.comparing((Node n) -> !Node.CONNECTED.equals(n.status()))
+			.thenComparing(n -> !Node.KNOWN.equals(n.relation())).thenComparing(Node::key);
+		// Starting points keep their places however many other peers there are.
+		List<Node> peers = nodes.stream().sorted(Comparator.comparing((Node n) -> !configured.containsKey(n.key())).thenComparing(order))
+			.limit(LIMIT).sorted(order).toList();
 		targets.keySet().retainAll(peers.stream().map(Node::key).toList());
-		Map<String, Address> suggestions = Map.copyOf(targets);
+		Map<String, String> dialled = Map.copyOf(targets);
 		List<Node> visible = new ArrayList<>(peers);
 		for (Node peer : peers) {
 			var agents = offers.get(peer.key());
 			if (agents == null) continue;
 			for (ACell ref : agents) {
 				if (visible.size() == peers.size() + LIMIT)
-					return new Snapshot(state, total, nodes.size(), List.copyOf(visible), false, relayIds, suggestions);
+					return new Snapshot(state, total, nodes.size(), List.copyOf(visible), false, relayIds, dialled);
 				Node agent = advertised(peer.key(), RT.ensureString(ref));
 				if (agent != null) visible.add(agent);
 			}
 		}
 		return new Snapshot(state, total, nodes.size(), List.copyOf(visible), state != State.UNAVAILABLE && total == peers.size(),
-			relayIds, suggestions);
+			relayIds, dialled);
 	}
 
 	/**
-	 * Prefers the operator's address even when a peer publishes a different one.
-	 * A peer's own claim is listed whatever it is, but offered for dialling only
-	 * if it could be a public address, never one on this computer or its network.
+	 * Lists the owner's address for a peer apart from those the peer publishes,
+	 * which are only shown.
 	 */
-	private static Address addresses(List<Node.Fact> facts, String seed, AVector<ACell> transports) {
+	private static void addresses(List<Node.Fact> facts, String seed, AVector<ACell> transports) {
 		if (seed != null) facts.add(Node.Fact.of("Configured", seed));
 		List<String> advertised = new ArrayList<>();
 		if (transports != null) for (long i = 0; i < Math.min(8, transports.count()); i++) {
@@ -411,9 +412,6 @@ public final class P2PSource implements PeerSource {
 			if (address != null && !advertised.contains(address)) advertised.add(address);
 		}
 		if (!advertised.isEmpty()) facts.add(Node.Fact.of("Advertised", String.join("\n", advertised)));
-		if (seed != null) return new Address(seed, true);
-		return advertised.stream().filter(PeerConnection::couldBePublic).findFirst()
-			.map(address -> new Address(address, false)).orElse(null);
 	}
 
 	/** A peer can advertise an address. It cannot replace another peer's entry or a local agent. */

@@ -161,17 +161,15 @@ These reads leave no job records. Browsing never joins or dials.
 **Connecting.** A starting point stays visible by its configured TCP address
 even before the first signed record arrives. The card distinguishes that
 address from TCP addresses advertised by the node. *Copy P2P address* and
-*Connect…* use the configured address. Otherwise they offer the first
-advertised one that could be public, and say the peer supplied it; one on
-this computer or a private network is only listed. A saved ID alone gives
-no address. You can enter one from the operator, except for a starting
-point, whose address is changed in the configuration.
+*Connect…* use the configured address, which is changed in the
+configuration. For any other peer you enter the address its operator gave
+you. Those the node advertises are only listed.
 
 On a joined Home, confirming *Connect…* runs `v/ops/p2p/connect` as the
 Home operator with the selected `did:key` and the address you reviewed.
 Covia checks the peer's key. The card waits up to 15 seconds for
-confirmation, then cancels the job and says so. Covia then stops
-dialling the peer, unless it is a starting point. One that did connect is
+confirmation. If the peer isn't connected by then, it cancels the job and
+says so. Covia then stops dialling the peer, unless it is a starting point. One that did connect is
 redialled until the node stops. A node with a different key also shows as
 no confirmation. The command leaves the starting points and your personal
 directory unchanged. A TCP endpoint doesn't establish a web URL or permission to invoke remote operations.

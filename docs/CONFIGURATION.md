@@ -432,8 +432,8 @@ map clears the search and turns off *Discover*. Browsing does not join a
 network or dial a peer.
 
 On a disconnected peer, choose [*Connect…*](proposals/PEERS.md#discovery-through-a-hub)
-to check its node ID and TCP address. Enter an address if you have only
-the ID. For a starting point, *Connect…* uses its configured
+to check its node ID and enter the TCP address its operator gave you.
+For a starting point, *Connect…* uses its configured
 address. Confirming connects as Home operator for this run, and once
 connected, Home reconnects to the peer until Tau closes. Only use an
 address you trust. A working web page does not tell you whether the

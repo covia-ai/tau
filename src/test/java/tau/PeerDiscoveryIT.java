@@ -170,7 +170,7 @@ class PeerDiscoveryIT {
 				var changes = new LinkedBlockingQueue<Boolean>();
 				try (var watch = source.onChange(() -> changes.add(true))) {
 					assertEquals(Node.CONNECTED, awaitPeer(source, changes, key(hub)).status());
-					assertEquals(address.toString(), source.snapshot().targets().get(key(hub).toString()).url());
+					assertEquals(address.toString(), source.snapshot().targets().get(key(hub).toString()));
 					// Join after the initial read so the adapter must announce the new peer.
 					try (var second = launch("Second", viaHub)) {
 						// A connections-only read cannot report how many other identities exist.

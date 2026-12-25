@@ -711,7 +711,7 @@ public final class PeersScreen extends JPanel {
 		String key = peer.key();
 		List<Action> commands = new ArrayList<>();
 		if (discovery != null && discovery.targets().containsKey(key)) {
-			String address = discovery.targets().get(key).url();
+			String address = discovery.targets().get(key);
 			commands.add(command("Copy P2P address", "copy", address, () -> Clipboard.copy(address, map)));
 		}
 		if (map.childCount(key) > 0) commands.add(command("Visit", "telescope", "Visit this system", () -> map.visit(key)));
@@ -770,7 +770,7 @@ public final class PeersScreen extends JPanel {
 			else if (request != null && attempts.outcome(request) != null) text = attempts.outcome(request);
 			else if (request == null) text = "No connection available for this node ID.";
 			else if (discovery.targets().containsKey(peer.key())) text = "Connect over TCP to check this node’s key and discover peers. Web access is separate.";
-			else text = "No public TCP address is known here. Discover may show one, or choose Connect if you have one from the operator.";
+			else text = "To connect over TCP, choose Connect… and enter the address the peer’s operator gave you.";
 		}
 		card.add(new SelectableText(text).small().muted(), "wmin 0");
 	}
@@ -778,16 +778,15 @@ public final class PeersScreen extends JPanel {
 	private void connect(Node peer, PeerConnection request) {
 		if (attempts.running(request)) return;
 		String actor = principal;
-		P2PSource.Address known = discovery.targets().get(peer.key());
-		// Home dials one address for each peer, so another would replace a starting point's.
-		boolean configured = known != null && known.configured();
-		JTextField field = new JTextField(known == null ? "" : known.url(), 30);
+		// Only the owner's own address is filled in. Home dials one for each peer, so another would replace a starting point's.
+		String known = discovery.targets().get(peer.key());
+		boolean configured = known != null;
+		JTextField field = new JTextField(known, 30);
 		field.setEditable(!configured);
 		Object[] form = {
 			"Connect as your Home’s operator? Check the node ID first.\n" + request.did(),
 			configured ? "TCP address, from your starting points. To use another, change the starting point."
-				: known != null ? "TCP address (host:port). The peer itself gave this one: use it only if you trust the peer."
-				: "TCP address (host:port). Use only an address you trust.", field,
+				: "TCP address (host:port) from the peer’s operator. Use only an address you trust.", field,
 			"Your Home shares its public identity and may contact other peers it learns about. Once connected, it reconnects to this one until Tau closes."
 		};
 		if (!Dialogs.confirm(this, "Connect to peer", form, "Connect")) return;
@@ -796,12 +795,12 @@ public final class PeersScreen extends JPanel {
 				+ " connection to the network changed. Check its status and try again.");
 			return;
 		}
-		P2PSource.Address latest = network.snapshot().targets().get(peer.key());
-		if (configured ? !known.equals(latest) : latest != null && latest.configured()) {
+		String latest = network.snapshot().targets().get(peer.key());
+		if (!java.util.Objects.equals(known, latest)) {
 			Dialogs.warn(this, "Not connected", "The starting points changed. Choose Connect… again to see the new address.");
 			return;
 		}
-		String address = configured ? known.url() : PeerConnection.tcp(field.getText().strip());
+		String address = configured ? known : PeerConnection.tcp(field.getText().strip());
 		if (address == null) {
 			Dialogs.warn(this, "Invalid TCP address", "Enter host:port or tcp://host:port with a port from 1 to 65535.");
 			return;

@@ -33,9 +33,6 @@ class P2PSourceTest {
 		String longest = "a.".repeat(155) + "b:12";
 		assertEquals("tcp://" + longest, PeerConnection.tcp(longest));
 		assertNull(PeerConnection.tcp("aa" + longest), "too long once its scheme is added");
-		for (String address : new String[] {"tcp://hub.example:1234", "tcp://hub.example.:1234", "tcp://8.8.8.8:1234", "tcp://100.128.0.1:1234", "tcp://localhost.example:1234", "tcp://[2606:4700::1]:1234"}) {
-			assertTrue(PeerConnection.couldBePublic(address), address);
-		}
 	}
 
 	@Test
@@ -46,14 +43,15 @@ class P2PSourceTest {
 		var offline = P2PSource.decode(empty, P2PSource.View.MINE, true, config);
 		assertEquals(Node.NOT_CONNECTED, offline.nodes().getFirst().status());
 		assertEquals(Node.UNKNOWN, offline.nodes().getFirst().relation());
-		assertEquals(new P2PSource.Address("tcp://hub.example:1234", true), offline.targets().get(key));
+		assertEquals("tcp://hub.example:1234", offline.targets().get(key));
 		var removed = new P2PSource.View(java.util.Map.of(), P2PSource.Scope.MINE, "",
 			PeerVisibility.DEFAULT.withHidden(key, true));
 		assertTrue(P2PSource.decode(empty, removed, true, config).nodes().isEmpty());
 		assertTrue(P2PSource.decode(Maps.of("joined", false), P2PSource.View.MINE, true, config).targets().isEmpty());
 		var peer = Maps.of("did", key, "transports", Vectors.of(11, "https://bad:443", "tcp://other.example:1234"));
 		var advertised = snapshot(peer);
-		assertEquals(new P2PSource.Address("tcp://other.example:1234", false), advertised.targets().get(key));
+		assertTrue(advertised.targets().isEmpty(), "a peer's own claim is never where to dial it");
+		assertTrue(advertised.nodes().getFirst().facts().contains(Node.Fact.of("Advertised", "tcp://other.example:1234")));
 		var both = P2PSource.decode(Maps.of("joined", true, "peers", Vectors.of(peer)), P2PSource.View.MINE, false, config);
 		assertEquals(1, both.total());
 		assertEquals(offline.targets(), both.targets());
@@ -62,25 +60,33 @@ class P2PSourceTest {
 	}
 
 	@Test
-	void aPeersOwnClaimIsOfferedOnlyIfItCouldBePublic() {
-		for (String local : new String[] {"tcp://127.0.0.1:6379", "tcp://localhost:80", "tcp://192.168.1.1:80", "tcp://10.0.0.1:80",
-				"tcp://169.254.1.1:80", "tcp://[::1]:80", "tcp://[fe80::1]:80", "tcp://[fd00::1]:80", "tcp://[::ffff:127.0.0.1]:80",
-				"tcp://2130706433:80", "tcp://0x7f000001:80", "tcp://0177.0.0.1:80", "tcp://localhost.:80", "tcp://router:80", "tcp://nas.local.:80",
-				"tcp://localhost.localdomain:80", "tcp://router.lan:80", "tcp://db.internal:80", "tcp://nas.home.arpa:80",
-				"tcp://100.64.0.1:80", "tcp://100.127.0.1:80", "tcp://198.18.0.1:80", "tcp://224.0.0.1:80", "tcp://[ff02::1]:80",
-				"tcp://[::ffff:100.64.0.1]:80", "tcp://[::ffff:6440:1]:80", "tcp://[0:0:0:0:0:ffff:c0a8:101]:80"}) {
-			var alone = snapshot(Maps.of("did", OTHER, "transports", Vectors.of(local)));
-			assertNull(alone.targets().get(OTHER), local);
-			assertTrue(alone.nodes().getFirst().facts().contains(Node.Fact.of("Advertised", local)), "still listed as its claim");
-			var both = snapshot(Maps.of("did", OTHER, "transports", Vectors.of(local, "tcp://other.example:1234")));
-			assertEquals(new P2PSource.Address("tcp://other.example:1234", false), both.targets().get(OTHER));
-		}
-		var shortened = snapshot(Maps.of("did", OTHER, "transports", Vectors.of("tcp://127.1:80", "127.1:80")));
-		assertTrue(shortened.targets().isEmpty(), "not an address Tau reads at all");
+	void aStartingPointKeepsItsPlaceAmongManyPeers() {
 		String key = convex.auth.ucan.UCAN.toDIDKey(convex.core.data.AccountKey.dummy("ab")).toString();
-		var config = Maps.of("peers", Vectors.of(Maps.of("did", key, "address", "192.168.1.1:80")));
-		var own = P2PSource.decode(Maps.of("joined", true, "peers", Vectors.empty()), P2PSource.View.MINE, false, config);
-		assertEquals(new P2PSource.Address("tcp://192.168.1.1:80", true), own.targets().get(key), "the owner may choose a local one");
+		var config = Maps.of("peers", Vectors.of(Maps.of("did", key, "address", "hub.example:1234")));
+		convex.core.data.AVector<ACell> many = Vectors.empty();
+		for (int i = 0; i < 200; i++) many = many.conj(Maps.of("did", "did:key:a" + i, "connected", i < 100));
+		var crowded = P2PSource.decode(Maps.of("joined", true, "peers", many), P2PSource.View.ALL, false, config);
+		assertTrue(crowded.nodes().size() < 200);
+		assertTrue(crowded.nodes().stream().anyMatch(n -> n.key().equals(key)));
+		assertEquals("tcp://hub.example:1234", crowded.targets().get(key));
+		assertEquals(Node.CONNECTED, crowded.nodes().getFirst().status());
+	}
+
+	@Test
+	void aConnectedPeerIsNotCancelledForBeingSlow() throws Exception {
+		var cancelled = new java.util.concurrent.atomic.AtomicInteger();
+		var never = new java.util.concurrent.CompletableFuture<ACell>();
+		assertNull(PeerConnection.settled(never, 1, () -> java.util.concurrent.CompletableFuture.completedFuture(true),
+			cancelled::incrementAndGet).get(10, java.util.concurrent.TimeUnit.SECONDS));
+		assertEquals(0, cancelled.get());
+		for (var unconnected : java.util.List.of(java.util.concurrent.CompletableFuture.completedFuture(false),
+				java.util.concurrent.CompletableFuture.<Boolean>failedFuture(new IllegalStateException("unread")))) {
+			var refused = assertThrows(java.util.concurrent.ExecutionException.class, () -> PeerConnection.settled(never, 1,
+				() -> unconnected, cancelled::incrementAndGet).get(10, java.util.concurrent.TimeUnit.SECONDS));
+			assertTrue(refused.getCause() instanceof java.util.concurrent.TimeoutException);
+		}
+		assertEquals(2, cancelled.get());
+		assertFalse(never.isDone(), "the job itself is only ended by its cancellation");
 	}
 
 	@Test
@@ -89,7 +95,7 @@ class P2PSourceTest {
 		var config = Maps.of("peers", Vectors.of(Maps.of("did", key, "address", "tcp://hub.example:1234/")));
 		var peer = Maps.of("did", key, "transports", Vectors.of("tcp://other.example:1234"));
 		var known = P2PSource.decode(Maps.of("joined", true, "peers", Vectors.of(peer)), P2PSource.View.MINE, false, config);
-		assertEquals(new P2PSource.Address("tcp://hub.example:1234", true), known.targets().get(key));
+		assertEquals("tcp://hub.example:1234", known.targets().get(key));
 		assertTrue(known.nodes().getFirst().facts().contains(Node.Fact.of("Configured", "tcp://hub.example:1234")));
 	}
 
