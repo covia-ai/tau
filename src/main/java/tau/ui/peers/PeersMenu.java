@@ -2,7 +2,10 @@ package tau.ui.peers;
 
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
+import java.util.List;
+import java.util.function.Function;
 
+import javax.swing.Action;
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
@@ -31,8 +34,14 @@ final class PeersMenu {
 	/** The embedded venue's snapshot alone. Other sources can supply bodies, never local actions. */
 	private final PeerGraph local;
 	private final PeersScreen.Actions actions;
+	private final Function<Node, List<Action>> peerActions;
 
 	PeersMenu(SolarMap map, PeerGraph local, PeersScreen.Actions actions) {
+		this(map, local, actions, null);
+	}
+
+	PeersMenu(SolarMap map, PeerGraph local, PeersScreen.Actions actions, Function<Node, List<Action>> peerActions) {
+		this.peerActions = peerActions;
 		this.map = map;
 		this.local = local;
 		this.actions = actions;
@@ -61,6 +70,10 @@ final class PeersMenu {
 			return m;
 		}
 		Node n = b.node;
+		if (n.is(Node.PEER) && peerActions != null) {
+			for (Action action : peerActions.apply(n)) m.add(action);
+			return m;
+		}
 		Boolean operator = principal(n);
 		AgentAddress agent = localAgent(n);
 		boolean any = false;

@@ -1,12 +1,12 @@
 # Peers: from a preview to live nodes
 
-The Peers map shows Home, its users and their agents. If the venue has
+The Peers map shows Home, its users, their agents and your saved peers.
+If the venue has
 [joined the P2P network](../CONFIGURATION.md#p2p-discovery), the map also
-shows nodes it discovers, and the agents they advertise where Covia supports
-that ([not in its `develop` yet](../CONFIGURATION.md#p2p-discovery)). *Show services*
+shows connected peers. *Discover* includes other known nodes for this
+visit. Their advertised agents appear where Covia supports that ([not in its `develop` yet](../CONFIGURATION.md#p2p-discovery)). *Show services*
 adds the owner's configured MCP servers and trusted websites.
-*Show examples* controls the sample homes
-independently. [Agent requests](NETWORK.md#from-discovery-to-an-agent-request)
+*Show examples* adds sample homes. Both optional layers start hidden. [Agent requests](NETWORK.md#from-discovery-to-an-agent-request)
 work in a local experiment. Starting one from a map card, directories
 and following remain proposals.
 The model is `tau.peers` and the screen is in `ui/peers`. *Settings → Peers*
@@ -88,7 +88,7 @@ The map reads one source, which can be swapped or combined, and refreshes
 when the source says something changed:
 
 1. **Samples** use `did:example` identifiers. Each sample's card marks it as an example.
-   *Show examples* in the Peers header hides them, remembered on this computer
+   *Show examples* in the Peers header reveals them, remembered on this computer
    ([CONFIGURATION.md](../CONFIGURATION.md#the-file)).
 2. **Your venue**, live now: the embedded venue, its operator, you and their
    agents, read in-process.
@@ -144,9 +144,17 @@ connection history stay out of that exchange. Configured starting points
 survive a restart. Peers added with `p2p/connect` are forgotten on restart.
 
 While the screen is showing, `P2PSource` subscribes to the adapter before
-reading `v/ops/p2p/peers` with the venue's authority. A single background
-reader combines bursts of events and checks the adapter registry version
-each second so a change of configuration with no peers still reaches the
+reading with the venue's authority. Where Covia supplies the separate
+reads, the default view and *Saved peers* use `v/ops/p2p/connections`. Other filters use
+`v/ops/p2p/discover`. Tau follows the exclusive `after` cursors through
+the Home's signed records while the same view is wanted. It filters those
+records locally and reuses them for searches until a refresh or peer
+change. No query text or personal labels go to the adapter. The older
+`v/ops/p2p/peers` supplies the data when the requested operation is absent.
+A failed read shows as unavailable.
+
+A single background reader combines bursts of events and checks the
+adapter registry version each second so a change of configuration with no peers still reaches the
 screen. Hiding the screen stops the reader and releases its subscription.
 These reads leave no job records. The map never joins or dials.
 
@@ -157,16 +165,46 @@ messages and a node naming an intermediary are separate claims. Neither
 guarantees delivery. Discovery gives no local actions, access
 or [directory listing](NETWORK.md#node-directories).
 
+**Names and controls.** A peer's label shows your local name first,
+then its advertised name, then *Unnamed peer*. Two peers can share a name.
+Select one to check its type, fingerprint, node ID, connection and
+route. The card and right-click menu share the same actions bound to
+that node key. *Remove from map* hides it and its agents for the acting
+person on this computer, before the drawing limit. *Discover → Removed
+from map* lists removed peers for restoration. Older removals stored
+only as hashes need the peer to be known again, or *Restore all to map*.
+[Visibility preferences](../CONFIGURATION.md#p2p-discovery) survive
+restarts independently of layout resets. They never change a route, a
+published identity or an access decision.
+
+**Personal directory.** *Save peer…* keeps the key and an optional name.
+*Edit local name…* changes that override. Clearing it follows the advertised
+name again. The card keeps a different advertised name visible and search
+matches both. Saved peers without a connection stay grey, even when the
+Home has left the network. *Forget peer…* clears the saved key and name
+without reversing a removal. See [node directories](NETWORK.md#node-directories)
+for storage and access.
+
 An agent marked *Advertised* is a claim by that node. Its map key combines
 the node key and the full agent address, so another peer advertising the
 same address gets its own entry. A remote entry can never open a local
 chat. Withdrawing the offer removes the agent when the updated identity
-arrives. A lost connection alone leaves the announcement visible.
+arrives. An offer is visible only while its parent is on the map.
+
+**Visibility and reachability.** Only an authenticated connection reported by
+Covia counts as live. A signed record can outlast the process that sent it.
+*Discover* searches the local registry by name or node ID. The relay filters
+distinguish peers offering to forward messages from peers that name points
+of presence. When Covia supplies `pointsOfPresence`, the card shows the
+node IDs it lists. *Who lists this node?* searches those declarations for
+the selected key, matching exactly. It can find peers with a direct
+connection too. The results describe the publishers' claims. They cannot
+show which nodes a hub recommends, currently reaches or forwards for.
 
 The overview offers the first four peers. *Whole map* includes up to 64
-discovered nodes, connected ones first and then ordered by key. Above
-that limit the overview also gives the total. This bounds the cost of
-comparing each pair of stars when placing them. At most 64 advertised
+matching nodes, connected ones first and then ordered by key. Search
+and filtering run before this limit. The overview gives the matching total.
+The limit bounds the cost of comparing each pair of stars when placing them. At most 64 advertised
 agents are drawn across those peers. Neither limit discards saved placements.
 
 ## Map settings
@@ -178,8 +216,8 @@ defaults. Resetting the map changes presentation only.
 
 Settings are versioned separately from peer data. Placements for absent nodes
 are pruned on a complete snapshot. Existing DID keys are unchanged. Hiding a
-layer keeps its placements. A pending, failed or truncated P2P read
-also keeps placements. Geometry and serialisation details belong in
+layer keeps its placements. A connections-only read cannot rule out other known peers.
+It keeps placements, as do pending, failed, filtered and truncated reads. Geometry and serialisation details belong in
 `MapSettings` and its tests.
 
 **Where they live.** In Tau's own adapter state on the venue, under the

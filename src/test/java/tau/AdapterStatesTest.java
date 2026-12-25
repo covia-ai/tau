@@ -100,11 +100,16 @@ class AdapterStatesTest {
 			Strings.create("users"), ADA, Strings.create("privileges")),
 		CVMBool.TRUE, Strings.create("users"), ADA, Strings.create("envoys-given"));
 
+	/** Version 3 adds the silence timeout. Version 4 adds personal peer choices. */
+	private static final ACell BRIGHTSIDE_3 = RT.assocIn(BRIGHTSIDE_2, CVMLong.create(600),
+		Strings.create("agents"), Strings.create("modelSilenceSeconds"));
+	private static final String PEER = convex.auth.ucan.UCAN.toDIDKey(convex.core.data.AccountKey.dummy("ad")).toString();
+
 	/** Everything each adapter stores, as each version of it wrote it: version 0 first, this build's last. */
 	private static final Map<String, List<ACell>> STATES = Map.of(
-		"brightside", List.of(BRIGHTSIDE_0, BRIGHTSIDE_1, BRIGHTSIDE_2,
-			// 3: how long agents wait for a silent model (ModelSilenceStep).
-			RT.assocIn(BRIGHTSIDE_2, CVMLong.create(600), Strings.create("agents"), Strings.create("modelSilenceSeconds"))),
+		"brightside", List.of(BRIGHTSIDE_0, BRIGHTSIDE_1, BRIGHTSIDE_2, BRIGHTSIDE_3,
+			RT.assocIn(BRIGHTSIDE_3, Maps.of(PEER, Maps.of("saved", true, "name", "Lab", "hidden", true)),
+				Strings.create("users"), ADA, Strings.create("peers-directory"))),
 		"moltbook", List.of(Maps.of("users", Maps.of(ADA, Maps.of("record", Maps.of("name", "ada-tau", "registered", T,
 			"claimUrl", "https://www.moltbook.com/claim/x", "verificationCode", "reef-X4B2"))))),
 		"mcpservers", List.of(Maps.of("users", Maps.of(ADA, Maps.of(
@@ -219,6 +224,8 @@ class AdapterStatesTest {
 		assertEquals(4, tau.sendAfterPauseSeconds());
 		assertEquals(600, tau.modelSilenceSeconds());
 		assertEquals(2.5, tau.claudeCodeBudgetUsd());
+		assertEquals(Map.of(PEER, "Lab"), tau.peerDirectory(ADA).read().saved());
+		assertEquals(Set.of(PEER), tau.peerDirectory(ADA).read().hidden());
 		MapSettings map = MapSettings.fromCell(tau.mapSettings(ADA));
 		assertEquals(List.of(new MapSettings.Ring("Yours", List.of("venue", "agent"), 5.0)), map.rings());
 		assertEquals(Map.of("did:key:orbiting", new MapSettings.Orbit(2.0, 0.5), "did:key:free", new MapSettings.Free(1.0, -1.0)),
@@ -288,6 +295,8 @@ class AdapterStatesTest {
 		new ClaudeCode.Choices(true, false, true, 2.5, true).save(tau);
 		tau.saveSendAfterPauseSeconds(4);
 		tau.saveModelSilenceSeconds(600);
+		tau.peerDirectory(ADA).save(PEER, "Lab");
+		tau.peerDirectory(ADA).hide(PEER, true);
 		// Rings of one's own are made only by reading them, which the test above checks.
 		tau.saveMapSettings(ADA, MapSettings.fromCell(RT.getIn(newest("brightside"), "users", ADA, "peers-map")).toCell());
 		tau.saveEnvoy(ADA, "grok-envoy", Envoys.record("Grok", Strings.create("Reviews"), ADA, T));

@@ -153,7 +153,9 @@ public final class Departures {
 		"skills", "asset", "auth", "crypto", "secret", "token", "ucan", "user", "venue", "preferences", "scheduler",
 		"room", "connections", "test", "privatescript", "rule",
 		// Asks the Tailscale daemon on this computer, through its local API, about the tailnet.
-		"tailscale");
+		"tailscale",
+		// Starts and stops a temporary Convex network inside the venue, which listens on this computer alone.
+		"convex-peer");
 
 	/** The adapters that may send something off this computer, each classified by {@link #classify}. */
 	public static final Set<String> OUTBOUND = Set.of("http", "mcp", "claudecode", "langchain", "a2a", "remoteagent",

@@ -68,7 +68,8 @@ class AssistantInventoryTest {
 		"v/ops/user/sudo", "v/ops/user/import", "v/ops/user/clone", "v/ops/user/authentication-add",
 		"v/ops/user/authentication-list", "v/ops/user/authentication-revoke",
 		"v/ops/notify/poll", "v/ops/notify/get", "v/ops/notify/mark-read", "v/ops/notify/archive",
-		"v/ops/websocket/connect", "v/ops/websocket/send", "v/ops/websocket/receive", "v/ops/websocket/close");
+		"v/ops/websocket/connect", "v/ops/websocket/send", "v/ops/websocket/receive", "v/ops/websocket/close",
+		"v/ops/convex-peer/status", "v/ops/convex-peer/start", "v/ops/convex-peer/stop");
 
 	/**
 	 * Adapters whose every operation checks a grant a run above exercises (the

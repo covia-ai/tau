@@ -67,6 +67,17 @@ public record Node(Reference reference, String name, String kind, String relatio
 		facts = (facts == null) ? List.of() : List.copyOf(facts);
 	}
 
+	/** Both private labels and remote names can reach map labels and Swing tooltips. */
+	static String peerName(String raw) {
+		if (raw == null) return null;
+		StringBuilder label = new StringBuilder();
+		raw.codePoints().limit(64)
+			.filter(c -> !Character.isISOControl(c) && Character.getType(c) != Character.FORMAT)
+			.forEach(label::appendCodePoint);
+		String name = label.toString().strip();
+		return name.isEmpty() || name.regionMatches(true, 0, "<html>", 0, 6) ? null : name;
+	}
+
 	/** The name to show: the node's own, else its public identifier. */
 	public String label() {
 		return (name != null && !name.isBlank()) ? name : reference.value();

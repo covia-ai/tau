@@ -35,6 +35,36 @@ class PeerDiscoveryIT {
 	Path home;
 
 	@Test
+	void personalDirectorySurvivesAStoreRestartWithoutJoining() throws Exception {
+		try (StoreTestDirectory directory = new StoreTestDirectory()) {
+			var config = SharedVenue.config(directory.path()).assoc(Config.STORE,
+				Strings.create(directory.path().resolve("venue.etch").toString()));
+			String key = UCAN.toDIDKey(convex.core.data.AccountKey.dummy("ca")).toString();
+			AString owner;
+			try (var venue = EmbeddedVenue.launch(config)) {
+				owner = Strings.create(Identity.of("directory-restart").userDID(venue.did()));
+				var peers = venue.tau().peerDirectory(owner);
+				peers.save(key, "Local label");
+				peers.hide(key, true);
+			}
+			try (var venue = EmbeddedVenue.launch(config)) {
+				var peers = venue.tau().peerDirectory(owner);
+				assertEquals(java.util.Set.of(key), peers.read().hidden());
+				peers.hide(key, false);
+				var source = new P2PSource(() -> venue);
+				source.setView(new P2PSource.View(peers.read(), P2PSource.Scope.MINE, "", tau.peers.PeerVisibility.DEFAULT));
+				var changes = new LinkedBlockingQueue<Boolean>();
+				try (var watch = source.onChange(() -> changes.add(true))) {
+					var peer = awaitPeer(source, changes, Strings.create(key), "Local label");
+					assertEquals("Local label", peer.name());
+					assertEquals(Node.NOT_CONNECTED, peer.status());
+					assertEquals(P2PSource.State.OFF, source.snapshot().state());
+				}
+			}
+		}
+	}
+
+	@Test
 	void aDefaultHomeStaysOutOfTheNetwork() throws Exception {
 		try (var venue = EmbeddedVenue.launch(SharedVenue.config(home.resolve("default")))) {
 			long before = RecordedJobs.of(venue, venue.did());
@@ -42,6 +72,17 @@ class PeerDiscoveryIT {
 			var changes = new LinkedBlockingQueue<P2PSource.State>();
 			try (var watch = source.onChange(() -> changes.add(source.snapshot().state()))) {
 				assertEquals(P2PSource.State.OFF, changes.poll(10, TimeUnit.SECONDS));
+				String other = "did:key:other";
+				source.setView(new P2PSource.View(java.util.Map.of(other, "Private lab"), P2PSource.Scope.MINE, ""));
+				assertEquals(P2PSource.State.OFF, changes.poll(10, TimeUnit.SECONDS));
+				assertEquals("Private lab", source.graph().get(other).name());
+				assertEquals(Node.NOT_CONNECTED, source.graph().get(other).status());
+
+				// The next principal has no selections. Even before their read finishes, the old label must be gone.
+				source.setView(P2PSource.View.MINE);
+				assertEquals(0, source.graph().size());
+				assertEquals(P2PSource.State.OFF, changes.poll(10, TimeUnit.SECONDS));
+				assertEquals(0, source.graph().size());
 				venue.engine().configureAdapter("p2p", Maps.of("join", true));
 				assertEquals(P2PSource.State.JOINED, changes.poll(10, TimeUnit.SECONDS));
 				assertEquals(0, source.graph().size());
@@ -64,6 +105,9 @@ class PeerDiscoveryIT {
 					assertEquals(Node.CONNECTED, awaitPeer(source, changes, key(hub)).status());
 					// Join after the initial read so the adapter must announce the new peer.
 					try (var second = launch("Second", viaHub)) {
+						// A connections-only read cannot report how many other identities exist.
+						assertEquals(1, source.graph().size());
+						source.setView(P2PSource.View.ALL);
 						Node discovered = awaitPeer(source, changes, key(second));
 						assertEquals(Node.NOT_CONNECTED, discovered.status());
 						assertEquals(2, source.graph().size());
@@ -72,6 +116,34 @@ class PeerDiscoveryIT {
 						assertTrue(combined.graph().size() > 2);
 						examples.setShown(false);
 						assertEquals(source.graph().nodes(), combined.graph().nodes());
+						source.setView(P2PSource.View.MINE);
+						long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+						while (source.graph().size() != 1) {
+							assertNotNull(changes.poll(end - System.nanoTime(), TimeUnit.NANOSECONDS));
+						}
+						assertEquals(Node.CONNECTED, source.graph().get(key(hub).toString()).status());
+						var engine = first.engine();
+						var connections = engine.resolvePathUnchecked(Strings.create("v/ops/p2p/connections"), engine.venueContext());
+						// With the scoped read, the other Home's record never enters the default snapshot.
+						assertEquals(connections == null ? 2 : 1, source.snapshot().total());
+						var hidden = tau.peers.PeerVisibility.DEFAULT.withHidden(key(hub).toString(), true);
+						source.setView(new P2PSource.View(java.util.Map.of(), P2PSource.Scope.MINE, "", hidden));
+						end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+						while (source.snapshot().state() != P2PSource.State.JOINED) {
+							assertNotNull(changes.poll(end - System.nanoTime(), TimeUnit.NANOSECONDS));
+						}
+						assertEquals(0, source.graph().size());
+						assertEquals(P2PAdapter.OUTBOUND, route(RT.getIn(snapshot(first), "peers"), key(hub)));
+						source.setView(new P2PSource.View(java.util.Map.of(), P2PSource.Scope.REMOVED, "", hidden));
+						assertEquals(Node.CONNECTED, awaitPeer(source, changes, key(hub)).status());
+						source.setView(P2PSource.View.MINE);
+						assertEquals(Node.CONNECTED, awaitPeer(source, changes, key(hub)).status());
+						var directory = first.tau().peerDirectory(Strings.create(first.did()));
+						directory.save(key(second).toString(), "Other Home");
+						source.setView(new P2PSource.View(directory.read(), P2PSource.Scope.MINE, "", tau.peers.PeerVisibility.DEFAULT));
+						var saved = awaitPeer(source, changes, key(second), "Other Home");
+						assertEquals("Other Home", saved.name());
+						assertEquals(Node.NOT_CONNECTED, saved.status());
 						ACell peers = RT.getIn(snapshot(first), "peers");
 						assertEquals(P2PAdapter.OUTBOUND, route(peers, key(hub)));
 						assertEquals(P2PAdapter.NONE, route(peers, key(second)));
@@ -109,10 +181,14 @@ class PeerDiscoveryIT {
 
 	/** All three have the same name, which can arrive after the node record. */
 	private static Node awaitPeer(P2PSource source, LinkedBlockingQueue<Boolean> changes, AString did) throws Exception {
+		return awaitPeer(source, changes, did, AppConfig.DEFAULT_VENUE_NAME);
+	}
+
+	private static Node awaitPeer(P2PSource source, LinkedBlockingQueue<Boolean> changes, AString did, String name) throws Exception {
 		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
 		do {
 			Node peer = source.graph().get(did.toString());
-			if (peer != null && AppConfig.DEFAULT_VENUE_NAME.equals(peer.name())) return peer;
+			if (peer != null && name.equals(peer.name())) return peer;
 		} while (changes.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS) != null);
 		throw new AssertionError("Waiting for " + did + " in " + source.snapshot());
 	}

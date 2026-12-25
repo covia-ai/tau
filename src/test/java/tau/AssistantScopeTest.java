@@ -243,6 +243,9 @@ class AssistantScopeTest {
 		needsMore("v/ops/notify/get", Maps.of("id", "0".repeat(32)), tau);
 		needsMore("v/ops/notify/mark-read", Maps.of("ids", convex.core.data.Vectors.of("0".repeat(32))), tau);
 		needsMore("v/ops/notify/archive", Maps.of("ids", convex.core.data.Vectors.of("0".repeat(32))), tau);
+		needsMore("v/ops/convex-peer/status", Maps.empty(), tau);
+		needsMore("v/ops/convex-peer/start", Maps.empty(), tau);
+		needsMore("v/ops/convex-peer/stop", Maps.empty(), tau);
 		assertEquals(AgentPermissions.NEEDS_MORE.size(), 13, "the page lists each of these (stored keys and signing: StoredKeyToolsTest)");
 	}
 

@@ -1144,16 +1144,31 @@ public final class MainWindow extends JFrame {
 		});
 		mainDeck.add(fileBrowser, MAIN_FILES);
 
-		// Your venue, live from the embedded venue, among sample venues: nothing on the wire.
+		// The local venue, its current P2P connections and optional map layers.
 		// How the map is drawn is the acting person's own, kept apart from the data.
 		var homePeers = new tau.peers.LiveSource(app::homePeers);
 		var examples = new tau.peers.PeerLayer(tau.peers.PeerLayer.EXAMPLES, new tau.peers.SamplePeerSource(),
-			!"off".equals(app.uiPref(tau.peers.PeerLayer.EXAMPLES.preference(), "on")));
+			"on".equals(app.uiPref(tau.peers.PeerLayer.EXAMPLES.preference(), "off")));
 		var services = new tau.peers.PeerLayer(tau.peers.PeerLayer.SERVICES, new tau.peers.LiveSource(app::servicePeers),
 			"on".equals(app.uiPref(tau.peers.PeerLayer.SERVICES.preference(), "off")));
 		peersScreen = new tau.ui.peers.PeersScreen(tau.peers.PeerSource.combined(examples, services, homePeers),
 			new tau.peers.P2PSource(app::venue), homePeers::graph, app::peersMapSettings,
 			new tau.ui.peers.PeersScreen.Actions() {
+				@Override
+				public tau.peers.PeerDirectory peerDirectory() {
+					return app.peerDirectory();
+				}
+
+				@Override
+				public tau.peers.PeerVisibility peerVisibility(String principal) {
+					return tau.peers.PeerVisibility.parse(app.uiPref(tau.peers.PeerVisibility.preference(principal), ""));
+				}
+
+				@Override
+				public void savePeerVisibility(String principal, tau.peers.PeerVisibility visibility) {
+					app.setUiPref(tau.peers.PeerVisibility.preference(principal), visibility.encode());
+				}
+
 				@Override
 				public boolean actingAsOperator() {
 					return app.actingAsOperator();

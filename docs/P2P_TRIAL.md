@@ -52,6 +52,26 @@ mvn -o verify "-Dcovia.version=0.13.0-8746a821-tau-SNAPSHOT" "-Dtau.tests.p2pLar
 See [PeerAgentsIT](../src/test/java/tau/PeerAgentsIT.java) and the
 [network design](proposals/NETWORK.md#from-discovery-to-an-agent-request).
 
+## Follow-up through the Covia development venue · 24 December 2026
+
+The running desktop and a [second Home](CONFIGURATION.md#join-a-second-home-through-the-same-hub)
+used the standard Tau build. Each made an outbound connection to the same
+verified node at `venue-test.covia.ai:18888`. The second Home's Peers map
+found the desktop by its key. An independent client verified both signed
+records. Neither Home had a P2P listener.
+
+A separate pair of temporary Tau processes used the experimental adapter
+and the development venue as their only hub. In a temporary copy of
+`PeerAgentsIT`, each sender checked the discovered key against the other
+process's fresh key before sending.
+Each discovered the other's Desk, was refused before admission and then
+completed a short task through the relay. Both task IDs matched the jobs
+at the receiving Homes. The desktop took no part in those tasks.
+
+The development listener was temporary and restricted to the test
+network's public IP. A normal redeployment can remove it. The hub
+forwarded messages and ran no agent for this trial.
+
 ## Question for review
 
 **Should a receiving venue be able to admit one remote agent independently

@@ -118,3 +118,11 @@ do, and answers with a warning. Tau asks the model nothing itself: when that
 warning comes back, the chat says once that the model may not be able to use
 tools and to choose another, on a change of model in *Settings → Models*, for
 a new agent, and with the first message of a launch (`chat/ToolWarnings`).
+
+A chat with no messages offers three things to try under the greeting, each a
+request that works with nothing connected. Choosing one puts it in the
+composer to change or send; nothing is sent for the person
+(`chat/EmptyChatState`). The `introduction` skill gives the agent the same
+three as its examples for when it is asked what it can do, and a test fails
+if the skill stops naming one; the agent may still fit its answer to the
+person.

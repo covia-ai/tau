@@ -14,7 +14,8 @@ identity.
 - **Chat with an assistant that learns.** Use a model from a provider you
   choose, or one running on your computer through Ollama. The assistant keeps
   memory across chats, knows the day and date, loads skills as it needs them
-  and can write its own ([SKILLS.md](docs/SKILLS.md)). Replies appear as they
+  and can write its own ([SKILLS.md](docs/SKILLS.md)). A new chat offers a few
+  things to try ([ONBOARDING.md](docs/ONBOARDING.md#settings-afterwards)). Replies appear as they
   are written, and one that breaks off keeps what had arrived. You can stop a
   reply, or one long step of it while the rest carries on
   ([CONFIGURATION.md](docs/CONFIGURATION.md#chat)).
@@ -70,10 +71,11 @@ that call the old operation names still work.
 
 ### Good to know
 
-- The [Peers map](docs/proposals/PEERS.md) can show your configured MCP
-  servers and trusted websites alongside nodes your Home discovers through
-  [P2P](docs/CONFIGURATION.md#p2p-discovery). Agents that other nodes
-  advertise will show once Covia supports it; its `develop` does not yet.
+- The [Peers map](docs/proposals/PEERS.md) shows connected and saved peers.
+  Right-click a peer or open its details to save it, give it a local name,
+  forget it or hide it without disconnecting. Choose *Discover* to browse
+  other nodes.
+  Examples, configured MCP servers and trusted websites remain optional.
 - Coding jobs are off until you turn them on, and *Turn off* now stops every
   project, including those declared in `config.json`
   ([INTEGRATIONS.md](docs/INTEGRATIONS.md#claude-code)).

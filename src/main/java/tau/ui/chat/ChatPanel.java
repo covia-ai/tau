@@ -202,7 +202,7 @@ public final class ChatPanel extends JPanel {
 	private final MessageColumn column = new MessageColumn();
 	/** Compacted stretches whose earlier turns the owner asked to see, kept across redraws. */
 	private final java.util.Set<SessionHistory.Summary> shownEarlier = new java.util.HashSet<>();
-	private final EmptyChatState emptyState = new EmptyChatState();
+	private final EmptyChatState emptyState = new EmptyChatState(this::startWith);
 	private final JScrollPane scroll;
 	private static final String STARTING_HINT = "Just a moment while everything starts up…";
 	/** The agent on the line, by name, for the composer's hint and the welcome. */
@@ -1082,6 +1082,7 @@ public final class ChatPanel extends JPanel {
 
 	private void setInputEnabled(boolean on) {
 		input.setEnabled(on);
+		emptyState.setChoosable(on);
 		send.setEnabled(on);
 		more.setEnabled(on);
 		voice.setEnabled(on);
@@ -2271,6 +2272,13 @@ public final class ChatPanel extends JPanel {
 		emptyState.setAgentName(agentName);
 		updateHint();
 		if (!agentName.equals(was)) renamed(column); // the steps' "Answered Tau" names it
+	}
+
+	/** Puts a starting point in the composer for the person to change or send; nothing is sent. */
+	private void startWith(String text) {
+		input.setText(text);
+		input.setCaretPosition(text.length());
+		input.requestFocusInWindow();
 	}
 
 	private void showEmptyState() {

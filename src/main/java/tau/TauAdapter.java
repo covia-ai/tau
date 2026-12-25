@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import convex.auth.ucan.Capability;
+import convex.auth.ucan.UCAN;
 import convex.core.data.ACell;
 import convex.core.data.AMap;
 import convex.core.data.AString;
@@ -32,6 +33,7 @@ import covia.adapter.AAdapter;
 import covia.adapter.notify.NotificationAdapter;
 import covia.adapter.notify.NotificationSource;
 import covia.grid.AContent;
+import covia.lattice.Covia;
 import covia.grid.HexId;
 import covia.api.Abilities;
 import covia.api.Fields;
@@ -270,6 +272,14 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 
 	/** Where a person's Peers map settings sit in this adapter's state, below their DID. */
 	static final String MAP_SETTINGS = "peers-map";
+
+	/** Bound to this principal even if the desktop switches roles during a write. */
+	public tau.peers.PeerDirectory peerDirectory(AString userDID) {
+		var users = Covia.entry(adapterState(userDID).cursor(), K_USERS);
+		var person = Covia.entry(users, userDID);
+		return new tau.peers.PeerDirectory(Covia.entry(person, Strings.create("peers-directory")),
+			UCAN.toDIDKey(engine.getAccountKey()).toString(), engine::flush);
+	}
 
 	/**
 	 * A person's Peers map settings, as stored ({@link tau.peers.MapSettings#toCell}),
@@ -587,7 +597,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	/** What this adapter stores, version by version (docs/APP_STATE.md, "Changing a stored shape"). */
 	@Override
 	public List<covia.venue.migration.MigrationStep> stateSteps() {
-		return List.of(new ClaudeCodeAutoStep(), new PrivilegesStep(), new ModelSilenceStep());
+		return List.of(new ClaudeCodeAutoStep(), new PrivilegesStep(), new ModelSilenceStep(), new PeerDirectoryStep());
 	}
 
 	@Override
