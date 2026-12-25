@@ -142,10 +142,10 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		add(StatTile.row(
 			new StatTile(JobLooks.icon(job.status()), JobLooks.tone(job.status()), "How it went", JobLooks.status(job.status()),
 				(job.error() != null) ? "It reported an error" : job.ended() ? "It has ended" : "It has not ended"),
-			new StatTile("user-round", Tone.MUTED, "Started by", who, (agent != null) ? "Run by " + agent : "No agent ran it"),
+			new StatTile("user-round", Tone.MUTED, "Started by", who, (agent == null) ? "No agent ran it" : agent.equals(who) ? "One of your agents" : "Run by " + agent),
 			new StatTile("clock", Tone.MUTED, "Started", job.created() > 0 ? Times.exact(job.created()) : "Not recorded",
 				job.timedOut() ? "It ran out of time" : (job.finished() && job.updated() > 0)
-					? "Finished " + Times.exact(job.updated()) : "Still open")));
+					? "Finished " + Times.exact(job.updated()) : job.ended() ? "It has ended" : "Still open")));
 
 		Section ran = new Section("What ran", "The operation, what it was asked, and whom it ran for.", -1);
 		JPanel facts = grid();
