@@ -351,8 +351,26 @@ the provider's or the search site's
   live: open entries first, each opening to its details and copying as
   Markdown for an issue.
 
+## The shape of a skill
+
+Every shipped skill keeps one shape, and `SkillShapeTest` checks the parts a
+test can:
+
+- **Description.** The tasks it serves, then when to load it, in the owner's
+  words, in at most 450 characters. An entry point is always in view, so it is
+  written as the tasks alone.
+- **Body.** When to act, what good looks like, what never to do, whom to ask
+  and which child to load next. Aim for 2,000 bytes; 5,000 is refused. Detail
+  most tasks never reach moves into a child.
+- **Tools.** A body names a tool only when the skill brings it, or every
+  assistant holds it. Otherwise it names the skill that does. The envoy skill
+  is the exception: an envoy's setup brings its tools.
+- **Dated facts.** Another product's paths, versions and cut-off dates are
+  checked again before each release.
+
 ## Tests
 
+`SkillShapeTest` reads the resources alone and checks the shape above.
 `TauSkillsTest` is driven by the shipped list: every skill resolves,
 every tool it declares exists, every child it reveals loads with its tools
 including the venue skills it points at, and no top-level skill reveals
