@@ -171,8 +171,9 @@ On a joined Home, confirming *Connect…* runs `v/ops/p2p/connect` as the
 Home operator with the selected `did:key` and the address you reviewed.
 Covia checks the peer's key. The card waits up to 15 seconds for
 confirmation, then cancels the job and says so. Covia keeps dialling the
-address until its node stops, so a later connection can still appear in
-the live view. A node with a different key also shows as no confirmation. The command leaves
+peer until its node stops, so a later connection can still appear in the
+live view. Once the peer's signed record arrives, its addresses replace
+the one you approved. A node with a different key also shows as no confirmation. The command leaves
 the starting points and your personal directory unchanged. A TCP endpoint
 doesn't establish a web URL or permission to invoke remote operations.
 

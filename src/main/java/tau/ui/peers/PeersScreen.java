@@ -770,7 +770,7 @@ public final class PeersScreen extends JPanel {
 			else if (request != null && attempts.outcome(request) != null) text = attempts.outcome(request);
 			else if (request == null) text = "No connection available for this node ID.";
 			else if (discovery.targets().containsKey(peer.key())) text = "Connect over TCP to check this node’s key and discover peers. Web access is separate.";
-			else text = "No public TCP address is available. Choose Connect if you have one from the operator.";
+			else text = "No public TCP address is known here. Discover may show one, or choose Connect if you have one from the operator.";
 		}
 		card.add(new SelectableText(text).small().muted(), "wmin 0");
 	}
@@ -779,7 +779,7 @@ public final class PeersScreen extends JPanel {
 		if (attempts.running(request)) return;
 		String actor = principal;
 		P2PSource.Address known = discovery.targets().get(peer.key());
-		// Home dials one address for each peer, so another would replace a starting point's until Tau closes.
+		// Home dials one address for each peer, so another would replace a starting point's.
 		boolean configured = known != null && known.configured();
 		JTextField field = new JTextField(known == null ? "" : known.url(), 30);
 		field.setEditable(!configured);
@@ -809,7 +809,10 @@ public final class PeersScreen extends JPanel {
 		if (!attempts.begin(request)) return;
 		map.select(peer.key());
 		request.connect(address).whenComplete((ignored, error) -> SwingUtilities.invokeLater(() -> {
-			attempts.end(request, address, error, java.util.Objects.equals(actor, principal));
+			// A peer can connect and still be too slow to confirm it.
+			boolean connected = network.snapshot().nodes().stream()
+				.anyMatch(n -> n.key().equals(peer.key()) && Node.CONNECTED.equals(n.status()));
+			attempts.end(request, address, error, !connected && java.util.Objects.equals(actor, principal));
 			network.refresh();
 			map.refreshPeerCard();
 		}));

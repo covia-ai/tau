@@ -1,10 +1,10 @@
 package tau.peers;
 
 import java.net.URI;
-import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.regex.Pattern;
 
 import convex.core.data.ACell;
 import convex.core.data.Maps;
@@ -18,8 +18,12 @@ import tau.EmbeddedVenue;
 /** An explicit desktop request to the local operator, pinned to one Home and one peer key. */
 public record PeerConnection(EmbeddedVenue home, String did) {
 	static final int TIMEOUT_SECONDS = 15;
-	/** Covia redials the peer it was given until its node stops, whatever becomes of the request. */
-	public static final String KEEPS_TRYING = "Your Home keeps connecting to this address, and reconnecting, until Tau closes.";
+	/** Endings that name a computer on the local network, by standard or by habit. */
+	private static final Pattern LOCAL_NAME = Pattern.compile("(?i).*\\.(local|localdomain|localhost|internal|intranet|home\\.arpa|home|lan|corp|private)");
+	/** Shared (carrier and overlay networks), benchmarking, multicast and reserved, beyond the private ranges Convex knows. */
+	private static final Pattern SPECIAL_NUMBER = Pattern.compile("100\\.(6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\..*|198\\.1[89]\\..*|(22[4-9]|2[3-9]\\d|[3-9]\\d\\d)\\..*|(?i:\\[ff.*)");
+	/** Covia redials the peer until its node stops, whatever becomes of the request, and at the address its newest record gives. */
+	public static final String KEEPS_TRYING = "Your Home keeps reconnecting to this peer until Tau closes, and may switch to an address the peer advertises.";
 
 	public PeerConnection {
 		if (home == null || !PeerDirectory.validKey(did)) throw new IllegalArgumentException("Invalid peer");
@@ -54,9 +58,9 @@ public record PeerConnection(EmbeddedVenue home, String did) {
 	static boolean couldBePublic(String address) {
 		String host = URI.create(address).getHost();
 		if (host.endsWith(".")) host = host.substring(0, host.length() - 1);
-		boolean name = host.matches(".*\\.[a-zA-Z][^.]*") && !host.toLowerCase(Locale.ROOT).endsWith(".local");
+		boolean name = host.matches(".*\\.[a-zA-Z][^.]*") && !LOCAL_NAME.matcher(host).matches();
 		boolean number = host.startsWith("[") || host.matches("(0|[1-9]\\d{0,2})(\\.(0|[1-9]\\d{0,2})){3}");
-		return (name || number) && NodeConfig.validatePublicURL("tcp://" + host + ":1", false) == null;
+		return (name || (number && !SPECIAL_NUMBER.matcher(host).matches())) && NodeConfig.validatePublicURL("tcp://" + host + ":1", false) == null;
 	}
 
 	/** The adapter does the challenge. The map still takes connection state from its live reads. */

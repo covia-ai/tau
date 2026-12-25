@@ -32,7 +32,7 @@ class P2PSourceTest {
 		String longest = "a.".repeat(155) + "b:12";
 		assertEquals("tcp://" + longest, PeerConnection.tcp(longest));
 		assertNull(PeerConnection.tcp("aa" + longest), "too long once its scheme is added");
-		for (String address : new String[] {"tcp://hub.example:1234", "tcp://hub.example.:1234", "tcp://8.8.8.8:1234", "tcp://[2606:4700::1]:1234"}) {
+		for (String address : new String[] {"tcp://hub.example:1234", "tcp://hub.example.:1234", "tcp://8.8.8.8:1234", "tcp://100.128.0.1:1234", "tcp://localhost.example:1234", "tcp://[2606:4700::1]:1234"}) {
 			assertTrue(PeerConnection.couldBePublic(address), address);
 		}
 	}
@@ -64,7 +64,9 @@ class P2PSourceTest {
 	void aPeersOwnClaimIsOfferedOnlyIfItCouldBePublic() {
 		for (String local : new String[] {"tcp://127.0.0.1:6379", "tcp://localhost:80", "tcp://192.168.1.1:80", "tcp://10.0.0.1:80",
 				"tcp://169.254.1.1:80", "tcp://[::1]:80", "tcp://[fe80::1]:80", "tcp://[fd00::1]:80", "tcp://[::ffff:127.0.0.1]:80",
-				"tcp://2130706433:80", "tcp://0x7f000001:80", "tcp://0177.0.0.1:80", "tcp://localhost.:80", "tcp://router:80", "tcp://nas.local.:80"}) {
+				"tcp://2130706433:80", "tcp://0x7f000001:80", "tcp://0177.0.0.1:80", "tcp://localhost.:80", "tcp://router:80", "tcp://nas.local.:80",
+				"tcp://localhost.localdomain:80", "tcp://router.lan:80", "tcp://db.internal:80", "tcp://nas.home.arpa:80",
+				"tcp://100.64.0.1:80", "tcp://100.127.0.1:80", "tcp://198.18.0.1:80", "tcp://224.0.0.1:80", "tcp://[ff02::1]:80"}) {
 			var alone = snapshot(Maps.of("did", OTHER, "transports", Vectors.of(local)));
 			assertNull(alone.targets().get(OTHER), local);
 			assertTrue(alone.nodes().getFirst().facts().contains(Node.Fact.of("Advertised", local)), "still listed as its claim");

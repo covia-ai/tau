@@ -401,7 +401,7 @@ public final class P2PSource implements PeerSource {
 
 	/**
 	 * Prefers the operator's address even when a peer publishes a different one,
-	 * and the last of several, since Covia lets each replace the one before.
+	 * and the last of several, all of which are listed: which Covia is dialling isn't known.
 	 * A peer's own claim is listed whatever it is, but offered for dialling only
 	 * if it could be a public address, never one on this computer or its network.
 	 */
