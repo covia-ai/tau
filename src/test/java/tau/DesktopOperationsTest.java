@@ -120,6 +120,30 @@ class DesktopOperationsTest {
 	}
 
 	@Test
+	void lettersThatCanLookLikeOthersAreTold() throws Exception {
+		RequestContext agent = agent("alike", AgentPermissions.ASSISTANT);
+		String mail = "mailto:a@example.org?subject=";
+		String plain = said(agent, OPEN, Maps.of("url", mail + "paypal&body=See%20apple.com"));
+		for (String alike : List.of("p%D0%B0ypal", "x&body=p%D0%B0ypal", "x&body=%D0%B0%D1%80%D1%80%D3%8F%D0%B5.com")) {
+			assertTrue(said(agent, OPEN, Maps.of("url", mail + alike)).startsWith(plain + " "), alike);
+		}
+		String text = said(agent, COPY, Maps.of("text", "abcdef.com"));
+		assertTrue(said(agent, COPY, Maps.of("text", "abcd\u0435f.com")).startsWith(text + " "));
+		// A whole word in one alphabet is ordinary writing.
+		assertEquals(text, said(agent, COPY, Maps.of("text", "\u043f\u0440\u0438\u0432\u0435\u0442 abc")));
+	}
+
+	/** What the card for {@code input} says beside the exact text, the card then approved so that the agent may ask again. */
+	private static String said(RequestContext agent, String op, ACell input) throws Exception {
+		String id = asked(agent, op, input);
+		assertEquals(OwnAsks.CHANGE, request(id).kind(), "Tau's own card, so a restart closes it");
+		String words = String.valueOf(RT.getIn(request(id).record(), Hitl.DESCRIPTION));
+		answerInTau(id, true);
+		assertTrue(done(id));
+		return words;
+	}
+
+	@Test
 	void copiedTextIsTheTextShownWithNoLineBreakAtItsEnd() throws Exception {
 		RequestContext agent = agent("copier", AgentPermissions.ASSISTANT);
 		String id = asked(agent, COPY, Maps.of("text", "one\r\n\n\nDetails: two\n"));

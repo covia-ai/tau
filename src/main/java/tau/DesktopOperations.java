@@ -61,8 +61,13 @@ final class DesktopOperations {
 		+ "|(?<![^\\x00-\\x7F\\u200C\\u200D])[\\u200C\\u200D]|[\\u200C\\u200D](?![^\\x00-\\x7F\\u200C\\u200D])");
 	/** A gap that could push what follows it out of sight. */
 	private static final Pattern PADDING = Pattern.compile("[\\p{Zs}\\t]{60}|(?:\\n[\\p{Zs}\\t]{0,60}){6}");
-	/** A Latin letter beside a Cyrillic or Greek one, many of which look the same. */
-	private static final Pattern MIXED = Pattern.compile("\\p{IsLatin}[\\p{IsCyrillic}\\p{IsGreek}]|[\\p{IsCyrillic}\\p{IsGreek}]\\p{IsLatin}");
+	/**
+	 * A Latin letter beside a Cyrillic or Greek one, many of which look the
+	 * same, or a name with a letter beyond a to z before an ending such as
+	 * {@code .com}. A best effort: look-alikes elsewhere are not told.
+	 */
+	private static final Pattern MIXED = Pattern.compile("\\p{IsLatin}[\\p{IsCyrillic}\\p{IsGreek}]|[\\p{IsCyrillic}\\p{IsGreek}]\\p{IsLatin}"
+		+ "|[\\p{L}&&[^\\x00-\\x7F]][\\p{L}\\p{M}\\p{N}-]{0,63}\\.[A-Za-z]{2}");
 	/** A name, a plain IPv4 address or an IPv6 one. */
 	private static final Pattern HOST = Pattern.compile("[a-z0-9._-]+|\\[[0-9a-f:.]+\\]");
 	/** A host whose last part is a number, which a browser reads as an IPv4 address however it is written: 0x7f.1, say. */
@@ -135,7 +140,7 @@ final class DesktopOperations {
 
 	/** The warning for {@code text} with look-alike letters in it, or nothing. */
 	private static String mixed(String text) {
-		return MIXED.matcher(text).find() ? " It mixes letters of different alphabets that look alike, so a name in it may not be what it seems." : "";
+		return MIXED.matcher(text).find() ? " It has letters that can look like others, so a name or address in it may not be what it seems." : "";
 	}
 
 	/** A site as a title, which is cut at its end, has room for: the end of a long one, since that says whose it is. */

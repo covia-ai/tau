@@ -202,8 +202,9 @@ what does it.
   adds what the link says in plain words, and you send the email yourself.
 - The card says when a link goes to this computer or your own network, judged
   by its name or address, when text has more than one line, since each may run
-  if pasted into a terminal, and when it mixes alphabets whose letters look
-  alike. Line breaks at the end are left off.
+  if pasted into a terminal, and when text or an email mixes alphabets whose
+  letters look alike, or has an address with letters beyond a to z. That last
+  check is a best effort. Line breaks at the end are left off.
 - An agent has one card of each kind open at a time, which closes after a day
   or when Tau restarts, and waits a minute after one you didn't approve. The
   agent is told that it asked; to know your answer it has to look the request
