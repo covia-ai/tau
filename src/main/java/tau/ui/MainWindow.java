@@ -326,15 +326,14 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public tau.Inbox.Request openRequest() {
-				tau.Inbox.Request newest = null;
+			public List<tau.Inbox.Request> openRequests() {
+				List<tau.Inbox.Request> out = new ArrayList<>();
 				for (tau.Inbox.Request r : lastRequests) {
-					if (!r.open() || (newest != null && newest.created() >= r.created())) continue;
-					covia.venue.AgentAddress from = r.askingAgent();
+					covia.venue.AgentAddress from = r.open() ? r.askingAgent() : null;
 					if (from != null && from.agentId().toString().equals(currentAgentId)
-						&& from.owner().toString().equals(app.actingPrincipal())) newest = r;
+						&& from.owner().toString().equals(app.actingPrincipal())) out.add(r);
 				}
-				return newest;
+				return out;
 			}
 
 			@Override

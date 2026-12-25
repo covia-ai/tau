@@ -169,7 +169,13 @@ final class ThinkingBubble extends Card {
 			if (onAnswer != null) onAnswer.run();
 		}), BorderLayout.EAST);
 		askedRow.setVisible(false);
-		JPanel foot = new JPanel(new BorderLayout(0, 8));
+		// Not there while it holds nothing, or the gap above it would leave a blank band
+		JPanel foot = new JPanel(new BorderLayout(0, 8)) {
+			@Override
+			public boolean isVisible() {
+				return askedRow.isVisible() || quiet.isVisible();
+			}
+		};
 		foot.setOpaque(false);
 		foot.add(askedRow, BorderLayout.NORTH);
 		foot.add(quiet, BorderLayout.CENTER);

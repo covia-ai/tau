@@ -141,10 +141,9 @@ the same name as waiting.
 The screen's header says when the next open request expires ("Next
 expires in 28 min", and from two days on in days); with no requests it reads
 *Nothing is waiting for you*. Beside a chat, the Inbox panel reads *Inbox · 2
-waiting* and each request there offers *Answer in Inbox*. In a chat, a turn held up by a
-question from its agent reads *Waiting for your answer*, and *Answer* opens
-the request. A request doesn't name its chat, so any the agent has asked since
-the turn began counts.
+waiting* and each request there offers *Answer in Inbox*. In a chat, a turn held up
+by a question from that chat reads *Waiting for your answer*, and *Answer*
+opens the request.
 
 A request's header is its title, who asked and when, and while it is
 open how long it has left ("Asked by Odin · 27 Aug 2026, 14:02 · expires in

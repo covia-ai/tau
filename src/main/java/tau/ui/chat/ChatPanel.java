@@ -148,9 +148,9 @@ public final class ChatPanel extends JPanel {
 			return null;
 		}
 
-		/** The newest open request in the Inbox from the agent of this chat, or null; null by default. */
-		default tau.Inbox.Request openRequest() {
-			return null;
+		/** The open requests in the Inbox from the agent of this chat, whichever chat they came from; none by default. */
+		default List<tau.Inbox.Request> openRequests() {
+			return List.of();
 		}
 
 		/** Shows {@code request} in the Inbox; nothing by default. */
@@ -600,13 +600,26 @@ public final class ChatPanel extends JPanel {
 
 	/**
 	 * What waits in the Inbox changed: the bubble says so while the turn in
-	 * flight is held up by a question to the owner. A request does not name its
-	 * chat, so one this agent asked since the turn began counts as this turn's.
+	 * flight is held up by a question to the owner.
 	 */
 	public void showAsked() {
 		if (thinkingBubble == null || host == null) return;
-		tau.Inbox.Request asked = host.openRequest();
-		thinkingBubble.setAsked(asked == null || asked.created() < turnBegan ? null : () -> host.showRequest(asked));
+		tau.Inbox.Request asked = askedHere(host.openRequests(), session == null ? null : session.sessionId(), turnBegan);
+		thinkingBubble.setAsked(asked == null ? null : () -> host.showRequest(asked));
+	}
+
+	/**
+	 * The newest of {@code open} asked by the turn in flight in chat {@code chat},
+	 * or null. A request names its chat; where it or a new chat has no name
+	 * yet, one asked since the turn began counts.
+	 */
+	static tau.Inbox.Request askedHere(List<tau.Inbox.Request> open, String chat, long turnBegan) {
+		tau.Inbox.Request newest = null;
+		for (tau.Inbox.Request r : open) {
+			boolean here = (r.session() != null && chat != null) ? chat.equals(r.session()) : r.created() >= turnBegan;
+			if (here && (newest == null || r.created() > newest.created())) newest = r;
+		}
+		return newest;
 	}
 
 	/** When the turn the bubble shows began, in epoch millis. */
