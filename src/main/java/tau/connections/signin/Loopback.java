@@ -25,11 +25,11 @@ import tau.connections.signin.SignInException.Failure;
  * address only, on a port the system picks (or the one a registration was
  * made with, when it is free).
  *
- * <p>It takes exactly one callback. The first request to {@code /callback}
- * that names this address in its Host header ends it, whatever it carries:
- * a code with the right state completes the sign-in, an error or a wrong
- * state fails it, and the listener closes either way, so a second callback
- * finds nothing listening. A Host other than {@code 127.0.0.1:<port>} is
+ * <p>It takes exactly one callback: the first request to {@code /callback}
+ * that names this address in its Host header and carries the right state.
+ * A code completes the sign-in, an error fails it, and the listener closes
+ * either way, so a second callback finds nothing listening. A request with
+ * no state or another one is refused and the wait goes on. A Host other than {@code 127.0.0.1:<port>} is
  * refused without ending it (a page elsewhere reaching the port through a
  * rebound name). Nothing arrives within the timeout: it closes and the
  * sign-in fails as timed out.</p>
@@ -124,17 +124,18 @@ final class Loopback implements AutoCloseable {
 				reply(x, 404, "Not found.");
 				return;
 			}
+			Map<String, String> q = OAuthHttp.query(x.getRequestURI().getRawQuery());
+			String got = q.get("state");
+			if (got == null || !same(got, state)) {
+				reply(x, 400, "This isn't the answer Tau is waiting for, so Tau ignored it. You can close this tab.");
+				return;
+			}
 			if (!used.compareAndSet(false, true)) {
 				reply(x, 410, "This sign-in has already finished. You can close this tab.");
 				return;
 			}
-			Map<String, String> q = OAuthHttp.query(x.getRequestURI().getRawQuery());
 			String error = q.get("error");
-			String got = q.get("state");
-			if (got == null || !same(got, state)) {
-				reply(x, 400, "This sign-in wasn't started by Tau, so Tau ignored it. You can close this tab.");
-				code.completeExceptionally(new SignInException(Failure.BAD_REDIRECT, "state"));
-			} else if (error != null) {
+			if (error != null) {
 				reply(x, 200, "Sign-in stopped. You can close this tab and go back to Tau.");
 				code.completeExceptionally(new SignInException("access_denied".equals(error) ? Failure.ACCESS_DENIED
 					: ("unauthorized_client".equals(error) || "invalid_client".equals(error)) ? Failure.CLIENT_REJECTED

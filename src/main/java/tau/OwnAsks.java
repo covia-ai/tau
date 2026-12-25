@@ -14,10 +14,13 @@ import convex.core.data.Blob;
 import convex.core.data.Index;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
+import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
 import covia.api.Fields;
 import covia.grid.hitl.Hitl;
 import covia.venue.Engine;
+import covia.venue.RequestContext;
+import covia.venue.RouteText;
 import covia.venue.User;
 
 /**
@@ -87,12 +90,14 @@ public final class OwnAsks {
 
 		/** Which of Tau's own asks this is, or null for anyone else's. */
 		public String kind() {
+			if (!raisedByTau(record)) return null;
 			String k = marked(KIND.toString());
 			return (k != null) ? k : unmarked(record);
 		}
 
-		/** A value the mark records, or null. */
+		/** A value the mark records, or null when there is none or Tau didn't raise the request. */
 		public String marked(String key) {
+			if (!raisedByTau(record)) return null;
 			ACell v = RT.getIn(job, Fields.INPUT, MARK, key);
 			return (v instanceof AString s) ? s.toString() : null;
 		}
@@ -101,6 +106,34 @@ public final class OwnAsks {
 			ACell t = record.get(Hitl.TITLE);
 			return (t instanceof AString s) ? s.toString() : null;
 		}
+	}
+
+	/** The adapter's name on a route step Tau writes, and the field of the one that says a request is Tau's own. */
+	private static final AString TAU = Strings.intern("brightside"), OWN = Strings.intern("ownAsk");
+
+	/**
+	 * {@code as}, to raise one of Tau's own asks: the last step of its route
+	 * says so. Covia keeps the route on the request and no caller writes it,
+	 * where the {@link #MARK} is part of the input anyone gives.
+	 */
+	static RequestContext raising(RequestContext as) {
+		return as.via(TAU, Maps.of(OWN, CVMBool.TRUE), RouteText.of("asked by Tau itself"));
+	}
+
+	/**
+	 * Whether Tau raised the request {@code record} is of: its route says so
+	 * ({@link #raising}), or, for one an earlier Tau left, it has no chat and
+	 * nothing but a direct start in this process for a route, where whatever
+	 * an agent, a token or a login asks for has a step that carried it.
+	 */
+	private static boolean raisedByTau(AMap<AString, ACell> record) {
+		AVector<ACell> route = RT.ensureVector(record.get(Fields.ROUTE));
+		if (route != null && !route.isEmpty()) {
+			ACell last = route.get(route.count() - 1);
+			if (TAU.equals(RT.getIn(last, Fields.VIA)) && CVMBool.TRUE.equals(RT.getIn(last, OWN))) return true;
+			if (route.count() > 1 || !CVMBool.TRUE.equals(RT.getIn(last, RequestContext.ROUTE_DIRECT))) return false;
+		}
+		return record.get(Fields.SESSION_ID) == null;
 	}
 
 	/**

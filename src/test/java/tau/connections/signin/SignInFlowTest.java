@@ -199,7 +199,7 @@ class SignInFlowTest {
 	}
 
 	@Test
-	void aWrongStateIsRejectedAndClosesTheListener() throws Exception {
+	void aCodeWithAnotherStateIsNeverTraded() throws Exception {
 		SignIn.Browser forging = page -> {
 			Thread.ofVirtual().start(() -> {
 				try {
@@ -215,12 +215,30 @@ class SignInFlowTest {
 		};
 		signIn.close();
 		signIn = signIn(forging);
+		signIn.browserTimeout(Duration.ofMillis(500));
 		SignIn.Attempt a = signIn.start(request(), null);
-		assertEquals(Failure.BAD_REDIRECT, failure(a.result()));
+		assertEquals(Failure.TIMED_OUT, failure(a.result()), "it goes on waiting for its own answer");
 		a.loopback().closed().get(5, TimeUnit.SECONDS);
 		assertTrue(stub.tokenRequests.isEmpty(), "a forged callback's code is never traded");
 		assertNull(secrets.get("MCP_STUB"));
 		assertNull(secrets.get("OAUTH_STUB"));
+	}
+
+	@Test
+	void onlyTheMatchingAnswerEndsTheWait() throws Exception {
+		try (Loopback l = Loopback.open("s", 0, Duration.ofSeconds(10))) {
+			for (String query : List.of("", "?error=access_denied", "?code=other", "?code=other&state=t", "?error=access_denied&state=t")) {
+				assertEquals(400, get(l.redirectUri() + query), query);
+				assertFalse(l.code().isDone(), query);
+			}
+			assertEquals(200, get(l.redirectUri() + "?code=c&state=s"));
+			assertEquals("c", l.code().get(5, TimeUnit.SECONDS));
+			l.closed().get(5, TimeUnit.SECONDS);
+		}
+	}
+
+	private int get(String uri) throws Exception {
+		return stub.http.send(HttpRequest.newBuilder(URI.create(uri)).GET().build(), HttpResponse.BodyHandlers.ofString()).statusCode();
 	}
 
 	@Test
