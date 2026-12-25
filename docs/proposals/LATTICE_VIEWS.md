@@ -128,6 +128,13 @@ chat list, Secrets, Schedule, then Skills. Each is one small change of its
 own: a component in, a projection, the pushed list out. Files and Peers are
 left until last, since part of what each shows is not lattice data.
 
+The chat list, built so far: the list and the open chat were already drawn
+from the agent's record, read on the agent's own events and every fifteen
+seconds. They now follow the record itself while the chat shows, so a chat
+renamed, deleted or started from anywhere else appears within about a second,
+and the fifteen-second read is gone. The list is still handed its rows by the
+chat's views rather than reading the record itself.
+
 An agent's own page, built so far: the Agent tab was already read again on
 the agent's own events and when the list of agents changed. It now also
 follows the configuration in the agent's record while it shows, so a change
@@ -141,14 +148,21 @@ Secrets, built so far: the list follows the owner's secret store while the
 page shows. The names are still read through the app, which decides whose
 store it is.
 
-Schedule, tried and not built: following the venue's `Schedule` component
-alone makes the page worse. That component is written when an event fires,
-not when its job ends, so a read straight after the fire shows a run as
-running and nothing asks again; an event that repeats each second rebuilds
-every card each second; and a rebuild can land while Run now or Cancel is
-still in flight. The page needs to follow the jobs of the last runs as well
-as the schedule, to update its rows in place, and to hold off while an action
-of its own is running. It keeps its present reads until that is designed.
+Schedule, built so far: a first try followed the venue's `Schedule`
+component alone and made the page worse, since that is written when an event
+fires, not when its job ends. The page now reads again, in silence, when the
+venue's schedule or the acting principal's jobs change while it shows. Both
+are wider than the page: any account's event or any job of the principal's
+starts a read, so during a chat the page reads about once a second. One read runs
+at a time, and a change during it is read after it. A reading that says what
+the page does changes nothing; one with the same events makes again only the
+rows that differ, where they were; one that fails leaves the page as it is.
+No such read is made while Run now, Remove or New is being asked about or
+is in flight: the action reads when it ends. The refresh button still reads
+at any time. A reading with events added, gone or in another order makes
+every row again. The events are still read through `scheduler:list`, off
+the event thread. An event that repeats each second still has its own row
+made again each second.
 
 ## Open questions
 
