@@ -76,8 +76,11 @@ can always allow changes in a folder or drive
 ## Where this is going
 
 Federation, skill sharing and delegated payments are proposals, not finished
-features ([NETWORK.md](docs/proposals/NETWORK.md)). The Peers view has a live home node
-and sample remote nodes. Other planned work includes signed installer releases,
+features ([NETWORK.md](docs/proposals/NETWORK.md)). The Peers map shows your Home, its
+agents and the peers you have saved or are connected to. Another node's agents
+show only where its Covia advertises them. Starting a request from the map and
+following a peer are still proposals
+([PEERS.md](docs/proposals/PEERS.md)). Other planned work includes signed installer releases,
 an update check, a receipt for each job that you can verify, Telegram setup in
 the app, richer messages and an offline model default.
 Ideas and disagreement are welcome in issues.
