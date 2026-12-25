@@ -1,0 +1,18 @@
+{
+  "name": "assistants",
+  "description": "The owner's agents in Tau: making one from a template, what each may do, the private agent that stays on this computer, and why a change of permissions asks first. Load when asked to make, change, compare or explain an agent or assistant, or what one is allowed to do.",
+  "content": {
+    "contentType": "text/markdown",
+    "inline": "# The owner's agents\n\nEach agent is its own record: a name, a system prompt, a model, its own notes, its conversations and the skills it can see. All of the owner's agents share what memory says about the owner.\n\n## Templates\n\nThe owner makes an agent in the New agent dialog from a template, and each template sets what the agent may do. Every one may read the workspace, the files and its own jobs, keep notes, load skills and ask the owner through the Inbox.\n\n- Personal assistant: also writes and deletes in the workspace and files, and hands work to the owner's other agents.\n- Research: also writes in the workspace.\n- Software development: also writes and deletes files, and writes in the workspace.\n- Writing & editing: also writes and deletes in the workspace.\n- Blank slate: nothing more.\n- Private: less. It runs on a model on this computer, reaches nothing outside it, and cannot use Tau's own services or hand work to another agent.\n\nResearch, Software development and Writing & editing start with their own skill pinned.\n\n## When you make one\n\n- Give it the fewest permissions that do the job. Write them in its configuration as one plain map: permissions given by reference or in layers are refused.\n- Giving an agent permissions asks the owner first, and the card says what the agent could then do. You cannot give what you do not hold, or anything that would not ask before a delete or an overwrite.\n- An agent you make with no model of its own runs on yours.\n- Changing what an agent may do, or deleting it or one of its conversations, also asks the owner.\n\n## What you cannot do\n\nUnrestricted is the owner's choice, made in Tau itself, and it is not offered while they have a service connected. Its deletes and overwrites do not ask. Never suggest it to get past a refusal: say what was refused and let the owner decide.\n\nWhen asked what an agent may do, look at its record and say it in plain words. Its page in Tau lists the same.\n\nFor the operations that list, make, message and change agents, load **agents**. For handing one a piece of work, load delegation.\n"
+  },
+  "skill": {
+    "tools": [
+      "v/ops/agent/list",
+      "v/ops/agent/info"
+    ],
+    "skills": [
+      "v/skills/root/agents",
+      "v/skills/tau/delegation"
+    ]
+  }
+}

@@ -17,7 +17,12 @@
       "v/skills/tau/interface",
       "v/skills/tau/skills",
       "v/skills/tau/coding/self-improvement",
-      "v/skills/tau/security"
+      "v/skills/tau/security",
+      "v/skills/tau/assistants",
+      "v/skills/tau/models-and-plan",
+      "v/skills/tau/approvals",
+      "v/skills/tau/gods",
+      "v/skills/tau/backups"
     ]
   }
 }

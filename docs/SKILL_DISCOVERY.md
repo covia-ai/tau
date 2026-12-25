@@ -86,6 +86,8 @@ and personal skills can change what an agent sees.
 | `tau` | `privacy` | `security` | Minimise disclosure and review continued access. |
 | `tau` | `messaging` | `integrations` | Choose the right identity and audience. |
 | `tau` | `introduction`, `conversations`, `voice`, `speaking` | `interactions` | Identity, history and compaction, listening and reading aloud as separate choices. |
+| `tau` | `remembering` | `interactions` | Preferences and standing decisions only, and what remembering costs in web questions. Covia's `memory` stays its child for the mechanics. |
+| `tau` | `assistants`, `models-and-plan`, `approvals`, `gods`, `backups` | `system` | The templates and what each agent may do, the model in use and the plan's refusals, what waits for the owner, which god to ask, and what a backup or the recovery phrase brings back. |
 | `tau` | `hitl`, `rooms`, `remote-agents`, `a2a` | `interactions` | Decisions through the Inbox, verified authorship, room follow position, inbound envoys and outbound tasks. |
 | `tau/remote-agents` | `envoy` | `interactions → remote-agents` | The envoy's pinned instructions and Hermod escalation. |
 | `tau/remote-agents` | `collaborators` | `interactions` | Compare systems and choose the right handoff. Retain the link from `remote-agents`. |
@@ -142,11 +144,11 @@ preferred reference.
 | `adapters` | `adapters` | `covia-grid → discovery` | Inspect installed adapters and their capabilities. |
 | `data` | `workspace` | `covia-grid` | Mirror. |
 | `data` | `assets` | `covia-grid → workspace` | Immutable snapshots, also reached through Tau's `lattice`. |
-| `data` | `memory` | `interactions` | Reuse recall and history. Preserve Tau's rule about preferences and standing decisions. |
+| `data` | `memory` | `interactions → remembering` | Reuse recall and history, beneath Tau's rule about preferences and standing decisions. Also reached from `interactions`. |
 | `data` | `files`, `lattice` | Variant | Tau's configured roots, separate vault and drives, and scope-aware editing. |
 | `root` | `lattice`, `skills` | Variant | Tau's `lattice` and `skills` take priority. Preserve the useful descendants explicitly. |
 | `convex` | `convex` | Variant | Tau's query and Njord routes take priority over generic key handling. |
-| `ops-tools` | `models`, `mcp` | `covia-grid → discovery` | Model and venue-level MCP mechanics. Owner-configured servers use `mcp-servers`. |
+| `ops-tools` | `models`, `mcp` | `covia-grid → discovery` | Model and venue-level MCP mechanics. `models` is also the child of `system → models-and-plan`. Owner-configured servers use `mcp-servers`. |
 | `adapters` | `claudecode`, `speech` | `covia-grid → discovery` | Keep adapter expertise available alongside Tau's project and voice guidance. |
 | `building` | `skill-import` | `system → skills` | Import a personal skill without putting its body in the chat. |
 | `building` | `skill-authoring` | Variant | Keep Tau's authoring and deletion rules. |

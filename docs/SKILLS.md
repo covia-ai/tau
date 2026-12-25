@@ -156,6 +156,15 @@ reads its address from the record the Connections screen writes, so it is
 granted the read tool and nothing wider. The cards, secrets and hosts are in
 [CONNECTIONS.md](CONNECTIONS.md).
 
+Under `system`, five skills describe the environment the assistant runs in:
+`assistants` (the templates and what each agent may do,
+[IDENTITY.md](IDENTITY.md#what-an-agent-may-do)), `models-and-plan` (the
+model in use and the plan's refusals, [PLAN.md](PLAN.md)), `approvals` (what
+[waits for the owner](#deletes-and-overwrites-wait-for-you)), `gods` (whom to
+ask, [GODS.md](GODS.md)) and `backups` ([SECURITY.md](SECURITY.md#backups)).
+Under `interactions`, `remembering` holds the rule that memory is for
+preferences, above Covia's `memory`.
+
 The owner's remote MCP servers have one skill, `mcp-servers`: its two tools
 list the tools the owner switched on and run one, through Tau's own adapter
 ([CONNECTIONS.md](CONNECTIONS.md#mcp-servers)).

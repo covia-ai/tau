@@ -22,7 +22,8 @@
       "v/skills/tau/rooms",
       "v/skills/tau/remote-agents",
       "v/skills/tau/a2a",
-      "v/skills/tau/remote-agents/collaborators"
+      "v/skills/tau/remote-agents/collaborators",
+      "v/skills/tau/remembering"
     ]
   }
 }
