@@ -13,6 +13,7 @@ import javax.swing.JPopupMenu;
 
 import org.junit.jupiter.api.Test;
 
+import tau.AgentInfo;
 import tau.ui.OnEventThread;
 import tau.ui.ReadsLook;
 import tau.ui.agents.AgentsScreen.Kind;
@@ -189,6 +190,17 @@ class AgentsScreenTest {
 		Row asleep = new Row("scribe", "Scribe", Kind.YOURS, "This computer", "Asleep", "Acts for you", null, null, "SLEEPING");
 		assertEquals(AgentsScreen.StateMark.of("SLEEPING"), AgentsScreen.stateMark(asleep, AgentsScreen.Activity.NONE));
 		assertEquals(null, AgentsScreen.stateMark(relay, AgentsScreen.Activity.NONE), "an outside agent has no run state");
+	}
+
+	/** The State column follows the run states being watched, not what the row said when it was read. */
+	@Test
+	void theStateFollowsTheActivityWhileTheRowStaysAsRead() {
+		Row asleep = new Row("scribe", "Scribe", Kind.YOURS, "This computer", "Asleep", "Acts for you", null, null, "SLEEPING");
+		AgentsScreen.Activity running = new AgentsScreen.Activity(java.util.Map.of("scribe", "RUNNING"), null, null, null, null);
+		assertEquals(AgentInfo.state("RUNNING"), AgentsScreen.stateWords(asleep, running));
+		assertEquals(AgentsScreen.StateMark.of("RUNNING"), AgentsScreen.stateMark(asleep, running));
+		assertEquals(AgentInfo.state("SLEEPING"), AgentsScreen.stateWords(asleep, AgentsScreen.Activity.NONE));
+		assertEquals("Token active", AgentsScreen.stateWords(relay, running), "an outside agent keeps its own words");
 	}
 
 	private static JMenuItem item(JPopupMenu menu, String text) {

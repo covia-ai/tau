@@ -456,8 +456,20 @@ public final class AgentsScreen extends JPanel {
 	 * say, else its run state.
 	 */
 	static String stateWords(Row row, Activity a) {
-		boolean waiting = row.kind() != Kind.OUTSIDE_MCP && agentState(row.id(), a) == tau.ui.orbit.OrbitPainter.State.WAITING;
-		return waiting ? WAITING_ON_YOU : row.state();
+		if (row.kind() == Kind.OUTSIDE_MCP) return row.state();
+		if (agentState(row.id(), a) == tau.ui.orbit.OrbitPainter.State.WAITING) return WAITING_ON_YOU;
+		String status = status(row, a);
+		return (status == null) ? row.state() : tau.AgentInfo.state(status);
+	}
+
+	/**
+	 * An agent's run state as the venue names it now: what the activity being
+	 * followed says, so the column keeps up while the screen is open, else what
+	 * the row said when it was read. Null when neither names one.
+	 */
+	static String status(Row row, Activity a) {
+		String live = a.runs().get(row.id());
+		return (live != null) ? live : row.status();
 	}
 
 	/**
@@ -485,8 +497,9 @@ public final class AgentsScreen extends JPanel {
 
 	/** A row's mark in the State column, by the rule of {@link #stateWords}: waiting on you first, else its run state's. */
 	static StateMark stateMark(Row row, Activity a) {
-		boolean waiting = row.kind() != Kind.OUTSIDE_MCP && agentState(row.id(), a) == tau.ui.orbit.OrbitPainter.State.WAITING;
-		return waiting ? StateMark.WAITING : StateMark.of(row.status());
+		if (row.kind() == Kind.OUTSIDE_MCP) return null;
+		boolean waiting = agentState(row.id(), a) == tau.ui.orbit.OrbitPainter.State.WAITING;
+		return waiting ? StateMark.WAITING : StateMark.of(status(row, a));
 	}
 
 	/**
