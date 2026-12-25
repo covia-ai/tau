@@ -113,6 +113,7 @@ public final class AgentInspector {
 		view.add(header(a, call, stop, choice, () -> doc.scrollTo(PERMISSIONS)), BorderLayout.NORTH);
 		view.putClientProperty(DOCUMENT, doc);
 		Column body = new Column();
+		body.add(summary(a), "growx, wmin 0, gapleft 24, gapright 24, gaptop 14, gapbottom 2");
 		body.add(doc, "growx, wmin 0, w 10::");
 		List<PressButton> actions = choiceActions(view, a, choice);
 		if (!actions.isEmpty()) body.add(Buttons.linkRow(actions), "gapleft 24, gaptop 2, gapbottom 6");
@@ -122,6 +123,35 @@ public final class AgentInspector {
 		body.add(details, "growx, wmin 0, gapleft 14, gapright 14, gaptop 6, gapbottom 14");
 		view.add(Scrolls.vertical(body), BorderLayout.CENTER);
 		return view;
+	}
+
+	/**
+	 * What the agent amounts to, before its permissions are read line by
+	 * line: how far they reach, how much it may do outright, and how much
+	 * waits for the owner.
+	 */
+	static JComponent summary(AgentInfo.Summary a) {
+		boolean wide = unrestricted(a);
+		int outright = 0;
+		int asks = 0;
+		if (a.permissions() != null) {
+			for (tau.model.AgentPermissions.Grant p : a.permissions()) {
+				if (tau.model.AgentPermissions.UNRESTRICTED_WORDS.equals(p.words())) continue;
+				if (p.asksFirst() == null) outright++;
+				else asks++;
+			}
+		}
+		return tau.ui.components.StatTile.row(
+			new tau.ui.components.StatTile(wide ? "circle-alert" : "circle-check", wide ? Tone.WARNING : Tone.SUCCESS,
+				"Permissions", wide ? "Unrestricted" : "Scoped", wide ? "Anything you may do" : "Only what is listed below"),
+			new tau.ui.components.StatTile("check", Tone.MUTED, "May do outright", wide ? "Everything" : count(outright),
+				"without asking you"),
+			new tau.ui.components.StatTile("hourglass", Tone.MUTED, "Asks you first", count(asks),
+				a.always().isEmpty() ? "it waits in your Inbox" : a.always().size() + " always allowed"));
+	}
+
+	private static String count(int n) {
+		return (n == 0) ? "Nothing" : Integer.toString(n);
 	}
 
 	/** Scrolls an agent {@link #view} to its permissions; false when {@code view} isn't one. */
@@ -244,9 +274,16 @@ public final class AgentInspector {
 					+ "(or fewer) and its model is an Ollama model here.");
 		}
 		if (a.permissions() != null) {
+			// What it does outright first, then what waits for the owner under a heading of its own.
+			List<tau.model.AgentPermissions.Grant> asking = new java.util.ArrayList<>();
 			for (tau.model.AgentPermissions.Grant p : a.permissions()) {
 				if (tau.model.AgentPermissions.UNRESTRICTED_WORDS.equals(p.words())) d.pair("Permissions", p.words(), Styles.WARNING);
+				else if (p.asksFirst() != null) asking.add(p);
 				else permission(d, p);
+			}
+			if (!asking.isEmpty()) {
+				d.section("Asks you first").tip("What it does only once you have said yes in the Inbox.");
+				for (tau.model.AgentPermissions.Grant p : asking) permission(d, p);
 			}
 		}
 		if (!a.always().isEmpty()) {

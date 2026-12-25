@@ -28,6 +28,15 @@ public final class StatTile extends Card {
 		add(Labels.small((detail == null || detail.isBlank()) ? " " : detail), "wmin 0");
 	}
 
+	/** Tiles side by side at one width: what a page amounts to, before anything on it is read. */
+	public static javax.swing.JComponent row(StatTile... tiles) {
+		javax.swing.JPanel p = new javax.swing.JPanel(new net.miginfocom.swing.MigLayout("insets 0, fillx, gapx 12",
+			"[grow,fill,sg]".repeat(tiles.length), ""));
+		p.setOpaque(false);
+		for (StatTile t : tiles) p.add(t, "wmin 0");
+		return p;
+	}
+
 	/**
 	 * Makes the tile a way in to what it counts: a press runs {@code action},
 	 * the pointer turns to a hand over it and an accent edge shows while it is
