@@ -300,8 +300,13 @@ has already run, so going back takes the backup.
 
 Do not assume an older jar can undo an upgrade. Builds predating version
 checks may not refuse newer data safely, and migrated stores may be unreadable
-to earlier builds. Keep a pre-upgrade store backup. `CoviaMigrationIT`
-exercises an installation written by an older build.
+to earlier builds. Keep a pre-upgrade store backup.
+
+`BrightsideInstallIT` brings over and opens two whole data folders, from one of
+the first Brightside builds and one of the last, and checks that everything in
+them is there, still works, and is in the backup. `CoviaMigrationIT` follows an
+older store's chats through each stage of the upgrade. What only a person can
+check is in [RELEASE.md](RELEASE.md#trying-an-upgrade-by-hand).
 
 ## Self-test
 
