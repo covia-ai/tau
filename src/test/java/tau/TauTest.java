@@ -108,6 +108,20 @@ final class TauTest {
 	}
 
 	@Test
+	void aModelSavedWithoutItsKeyWaitsForThatKeyAlone() {
+		String op = tau.model.Providers.modelOp("openrouter", "google/gemini-3.6-flash");
+		var echo = convex.core.data.Maps.of("llmOperation", "v/test/ops/llm");
+		assertTrue(Tau.waitsForKey(op, echo, "OPENROUTER_API_KEY"));
+		assertTrue(Tau.waitsForKey(op, null, "OPENROUTER_API_KEY"), "the assistant isn't made yet");
+		assertFalse(Tau.waitsForKey(op, echo, "ANTHROPIC_API_KEY"), "another provider's key");
+		assertFalse(Tau.waitsForKey(op, convex.core.data.Maps.of("llmOperation", op), "OPENROUTER_API_KEY"), "already in use");
+		assertTrue(Tau.waitsForKey(op, convex.core.data.Maps.of("llmOperation", tau.plan.IncludedModels.OPERATION,
+			"model", "google/gemini-3.6-flash", "apiKey", tau.plan.IncludedModels.TOKEN_REF), "OPENROUTER_API_KEY"),
+			"the same model, on the plan's key");
+		assertFalse(Tau.waitsForKey("v/test/ops/llm", echo, "OPENROUTER_API_KEY"), "needs no key");
+	}
+
+	@Test
 	void settingsModelReconfiguresOnlyTheOwnersAssistant() {
 		assertTrue(Tau.appliesModelLive(false, "Brightside", "Brightside"));
 		assertFalse(Tau.appliesModelLive(true, "Brightside", "Brightside"), "the operator has no standard assistant");

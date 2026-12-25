@@ -232,11 +232,20 @@ public final class AgentInspector {
 			facts.add(permissions, "split 2");
 			facts.add(Buttons.action(choice != null ? CHANGE_PERMISSIONS : "See what it may do", reveal), "wrap");
 			facts.add(Labels.muted("Model"));
-			facts.add(Labels.text(orDash(a.model())));
+			var model = Labels.text(modelName(a.model()));
+			model.setToolTipText(a.model());
+			facts.add(model);
 			h.add(facts, "skip, growx, wmin 0, gaptop 8");
 		}
 		return h;
 	}
+	/** A model as the chat names it, from the operation {@link AgentInfo} gives, with the model it is told to use if any. */
+	static String modelName(String model) {
+		if (model == null) return orDash(null);
+		String[] parts = model.split(AgentInfo.MODEL_GAP, 2);
+		return tau.model.Providers.shortLabel(parts.length < 2 ? model : tau.model.Providers.fromRoute(parts[0], parts[1]));
+	}
+
 
 	private static StatusLabel state(AgentInfo.Summary a) {
 		String words = AgentInfo.state(a.status());

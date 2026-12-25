@@ -1271,9 +1271,36 @@ public final class Tau {
 		return v.agentRecord(did, agentId);
 	}
 
+	/**
+	 * A key was stored as {@code name}: the chosen model, when it was saved without this key and so never reached
+	 * the assistant, is applied now. Nothing to do for the operator, whose keys the owner's assistant doesn't use,
+	 * or while the owner has chosen no model.
+	 */
+	public void keyStored(String name) {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null || actingAsOperator || llmOverride == null) return;
+		ACell agent = convex.core.lang.RT.getIn(v.runningRecord(id.userDID(v.did()), config.chat().agentId()), "config");
+		String op = currentModelOp();
+		if (waitsForKey(op, agent, name)) applyModel(op);
+	}
+
+	/** Whether {@code modelOp} needs the key {@code name} and isn't yet what the agent configured as {@code agent} uses. */
+	static boolean waitsForKey(String modelOp, ACell agent, String name) {
+		Providers.Provider p = Providers.byId(Providers.providerOf(modelOp));
+		if (p == null || name == null || !name.equals(p.secretName())) return false;
+		if (tau.plan.IncludedModels.onPlan(agent)) return true; // the same model, but on the plan's key
+		ACell llm = convex.core.lang.RT.getIn(agent, "llmOperation");
+		ACell model = convex.core.lang.RT.getIn(agent, "model");
+		return llm == null || !modelOp.equals(Providers.fromRoute(llm.toString(), (model == null) ? null : model.toString()));
+	}
+
 	/** Apply a chosen model live (re-configures the running agent) and persist it. */
 	public void applyModel(String providerId, String modelId) {
-		String op = Providers.modelOp(providerId, modelId);
+		applyModel(Providers.modelOp(providerId, modelId));
+	}
+
+	private void applyModel(String op) {
 		llmOverride = op;
 		EmbeddedVenue v = venue;
 		TauAdapter app = (v != null) ? v.tau() : null;
@@ -3420,6 +3447,11 @@ public final class Tau {
 		boolean standard = agentId.equals(defaultAgentId());
 		boolean editable = instructionsEditable(agentId);
 		Thread t = new Thread(() -> {
+			// The assistant is made by the first message sent to it: until then there is nothing to read, and no fault.
+			if (standard && v.agentRecord(did, agentId) == null) {
+				SwingUtilities.invokeLater(() -> window.showAgentNotMade(agentId, version));
+				return;
+			}
 			// Null when it could not be read: the Agent view says so.
 			AgentInfo.Summary info = AgentInfo.load(c, v.runningRecord(did, agentId), agentId, did, id.name(), standard);
 			if (info != null) info = info.allowing(v.engine().findAdapter(TauAdapter.class).allowedChanges(Strings.create(did)));

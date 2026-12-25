@@ -40,6 +40,14 @@ class AgentInspectorLabelsTest {
 		org.junit.jupiter.api.Assertions.assertNotEquals(now, gone);
 	}
 
+	@Test
+	void aModelIsNamedAsTheChatNamesItHoweverTheAgentIsToldToUseIt() {
+		String op = tau.model.Providers.modelOp("openrouter", "someone/unlisted");
+		assertEquals(tau.model.Providers.shortLabel(op), AgentInspector.modelName(op));
+		assertEquals(tau.model.Providers.shortLabel(op),
+			AgentInspector.modelName("v/ops/langchain/openrouter" + AgentInfo.MODEL_GAP + "someone/unlisted"));
+	}
+
 	private static String rendered(Readout d) throws Exception {
 		java.lang.reflect.Method render = Readout.class.getDeclaredMethod("render");
 		render.setAccessible(true);
