@@ -77,7 +77,7 @@ class TakeoverTest {
 			} catch (Throwable t) {
 				return t;
 			}
-		}).get(5, TimeUnit.SECONDS);
+		}, work -> Thread.ofVirtual().start(work)).get(5, TimeUnit.SECONDS);
 	}
 
 	@Test
@@ -90,7 +90,7 @@ class TakeoverTest {
 				Takeover.requestShutdown(port, null, SEED, QUICK);
 				return null;
 			}), "long " + isLong);
-			assertNull(CompletableFuture.supplyAsync(() -> Takeover.venueDID(port, QUICK)).get(5, TimeUnit.SECONDS));
+			assertNull(CompletableFuture.supplyAsync(() -> Takeover.venueDID(port, QUICK), work -> Thread.ofVirtual().start(work)).get(5, TimeUnit.SECONDS));
 		}
 	}
 }
