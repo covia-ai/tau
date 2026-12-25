@@ -67,6 +67,7 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 	private SkillPage page;
 	/** What the venue says of each tool a skill grants, by its reference. */
 	private Map<String, SkillIndex.Tool> tools = Map.of();
+	private Map<String, List<String>> users = Map.of();
 	/** Whether the selection is moving under the keys, as against the pointer or a link; a test says so itself. */
 	java.util.function.BooleanSupplier byKeys = () -> java.awt.EventQueue.getCurrentEvent() instanceof java.awt.event.KeyEvent;
 	private boolean shown;
@@ -124,11 +125,19 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 	/** As {@link #setSkills(String, List, List)}, with what the venue says of the {@code tools} the skills grant. */
 	public void setSkills(String agentName, List<String> skillsets, List<SkillIndex.Skill> index,
 			Map<String, SkillIndex.Tool> tools) {
+		setSkills(agentName, skillsets, index, tools, Map.of());
+	}
+
+	/** As above, with {@code users}: the owner's agents that can find each skill, by the skill's path. */
+	public void setSkills(String agentName, List<String> skillsets, List<SkillIndex.Skill> index,
+			Map<String, SkillIndex.Tool> tools, Map<String, List<String>> users) {
 		// The screen is read again whenever what it follows changes; most changes leave the skills as they were.
-		List<Object> read = java.util.Arrays.asList(agentName, List.copyOf(skillsets), List.copyOf(index), Map.copyOf(tools));
+		List<Object> read = java.util.Arrays.asList(agentName, List.copyOf(skillsets), List.copyOf(index), Map.copyOf(tools),
+			Map.copyOf(users));
 		if (read.equals(last)) return;
 		last = read;
 		this.tools = Map.copyOf(tools);
+		this.users = Map.copyOf(users);
 		agent.setText((agentName != null) ? agentName : " ");
 		agent.setVisible(agentName != null);
 		Set<String> expanded = expandedPaths();
@@ -267,7 +276,8 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 			}
 		}
 		pageAt = p;
-		page = (t == null) ? null : new SkillPage(nodeOf(t), tools, child -> open(t, child), (host == null) ? null : edits);
+		page = (t == null) ? null : new SkillPage(nodeOf(t), tools, child -> open(t, child), (host == null) ? null : edits,
+			users.get(nodeOf(t).path()));
 		JComponent view = (page == null) ? nothing() : Scrolls.vertical(page);
 		detail.removeAll();
 		detail.add(view, BorderLayout.CENTER);

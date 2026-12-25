@@ -4655,8 +4655,11 @@ public final class Tau {
 		List<SkillIndex.Skill> index = SkillIndex.of(v, did, record);
 		String name = AgentRef.displayName(record, aid, standardAssistantId());
 		java.util.Map<String, SkillIndex.Tool> tools = SkillIndex.tools(v, did, index);
+		String standard = standardAssistantId();
+		java.util.Map<String, List<String>> users = SkillIndex.users(v, did,
+			(agent, id) -> AgentRef.displayName(agent, id, standard));
 		SwingUtilities.invokeLater(() -> {
-			if (java.util.Objects.equals(agentId, aid)) window.setSkills(name, skillsets, index, tools);
+			if (java.util.Objects.equals(agentId, aid)) window.setSkills(name, skillsets, index, tools, users);
 		});
 	}
 

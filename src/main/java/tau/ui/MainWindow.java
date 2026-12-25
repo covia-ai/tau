@@ -1911,8 +1911,8 @@ public final class MainWindow extends JFrame {
 
 	/** Replace the Skills screen's tree: {@code agentName}'s skillsets (the roots, in search order) over what they reach. */
 	public void setSkills(String agentName, List<String> skillsets, List<tau.SkillIndex.Skill> index,
-			java.util.Map<String, tau.SkillIndex.Tool> tools) {
-		skillsScreen.setSkills(agentName, skillsets, index, tools);
+			java.util.Map<String, tau.SkillIndex.Tool> tools, java.util.Map<String, List<String>> users) {
+		skillsScreen.setSkills(agentName, skillsets, index, tools, users);
 	}
 
 	/** Whether the Skills screen is on view, so a refresh knows to re-read it. */

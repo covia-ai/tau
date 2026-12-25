@@ -384,4 +384,20 @@ class SkillsScreenTest {
 		assertEquals("w/skills/coding", screen.selectedPath());
 		assertEquals("Edit", named(screen.page(), "edit-skill", javax.swing.JButton.class).getText());
 	}
+
+	/** A skill's page names the owner's agents that can find it, and follows a change in who can. */
+	@Test
+	void theAgentsThatCanFindASkillAreNamed() {
+		SkillsScreen screen = new SkillsScreen();
+		var work = new SkillIndex.Skill("work", "a/work", "a", "Work.", List.of(), List.of(), false);
+		screen.setSkills("Tau", List.of("a"), List.of(work), java.util.Map.of(), java.util.Map.of("a/work", List.of("Editor", "Tau")));
+		screen.reveal("a/work");
+		SkillPage page = screen.page();
+		assertEquals("Editor", named(page, "agent-Editor", javax.swing.JComponent.class).getName().substring(6));
+		assertEquals(true, named(page, "agent-Tau", javax.swing.JComponent.class) != null);
+
+		screen.setSkills("Tau", List.of("a"), List.of(work), java.util.Map.of(), java.util.Map.of("a/work", List.of("Tau")));
+		assertNotSame(page, screen.page());
+		assertEquals(null, named(screen.page(), "agent-Editor", javax.swing.JComponent.class));
+	}
 }

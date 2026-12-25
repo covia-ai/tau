@@ -137,7 +137,8 @@ address by the way the owner came to it, and the links from Context into the
 library use the full lattice path, so two skills with the same name remain
 distinct. Something a skill leads to that could not be read opens a page that
 says so. Browsing never loads a skill into the chat. A skill's own text is
-folded under *Instructions* and read when opened.
+folded under *Instructions* and read when opened, and its page names the
+owner's agents whose skill libraries lead to it (`SkillIndex.users`).
 
 The owner changes their own skills there. A skill under `w/skills` has
 **Edit**: its description and instructions open in place, and **Save** is one

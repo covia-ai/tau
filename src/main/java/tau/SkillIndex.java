@@ -105,6 +105,31 @@ public final class SkillIndex {
 		return List.copyOf(out);
 	}
 
+	/**
+	 * Which of {@code userDID}'s agents can find each skill: the path of every
+	 * skill an agent's libraries lead to (a shadowed one aside, which it never
+	 * sees by name), against those agents by {@code name}, in name order.
+	 * Agents with the same libraries share one walk.
+	 */
+	public static Map<String, List<String>> users(EmbeddedVenue venue, String userDID,
+			java.util.function.BiFunction<ACell, String, String> name) {
+		Map<List<String>, List<Skill>> walked = new HashMap<>();
+		Map<String, List<String>> out = new HashMap<>();
+		for (String agentId : venue.agents(userDID)) {
+			ACell record = venue.agentRecord(userDID, agentId);
+			if (record == null) continue;
+			String called = name.apply(record, agentId);
+			List<Skill> index = walked.computeIfAbsent(skillsetsOf(record), libraries -> of(venue, userDID, record));
+			for (Skill skill : index) {
+				if (skill.shadowed()) continue;
+				List<String> agents = out.computeIfAbsent(skill.path(), path -> new ArrayList<>());
+				if (!agents.contains(called)) agents.add(called);
+			}
+		}
+		out.replaceAll((path, agents) -> agents.stream().sorted(String.CASE_INSENSITIVE_ORDER).toList());
+		return Map.copyOf(out);
+	}
+
 	/** A discovery source: a directory of skills, or one skill. */
 	private record Ref(boolean directory, String path) {
 	}
