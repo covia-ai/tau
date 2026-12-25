@@ -3,6 +3,7 @@ package tau;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,7 +15,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -30,9 +30,10 @@ import org.junit.jupiter.api.parallel.ExecutionMode;
 
 import com.sun.net.httpserver.HttpServer;
 
+import convex.core.data.ACell;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
-import covia.exception.AuthException;
+import convex.core.lang.RT;
 import covia.venue.Engine;
 import covia.venue.RequestContext;
 
@@ -205,7 +206,7 @@ class UpdateCheckTest {
 			assertEquals(Departures.UPDATE_CHECK, step.agent());
 		}
 		for (long i = 0; i < jobs.count(); i++) {
-			assertEquals("COMPLETE", String.valueOf(convex.core.lang.RT.getIn(jobs.entryAt(i).getValue(), "status")),
+			assertEquals("COMPLETE", String.valueOf(RT.getIn(jobs.entryAt(i).getValue(), "status")),
 				"being offline is no failed job");
 		}
 	}
@@ -213,11 +214,11 @@ class UpdateCheckTest {
 	@Test
 	void anAnswerThatIsNotAReleaseTellsNothing() throws Exception {
 		UpdateCheck check = check("1.0.0");
-		for (String odd : List.of("", "not json", "[]", "{}", "{\"tag_name\": 7}", release("v2.0.0-rc.1"), release("nightly"),
+		for (String odd : List.of("", "[".repeat(500_000), "not json", "[]", "{}", "{\"tag_name\": 7}", release("v2.0.0-rc.1"), release("nightly"),
 				release("v2.0.0/../../evil"), release("v99999999999.0.0"))) {
 			body = odd;
 			nextDay(check);
-			assertEquals(List.of(), told(), odd);
+			assertEquals(List.of(), told());
 		}
 	}
 
@@ -232,13 +233,43 @@ class UpdateCheckTest {
 	}
 
 	@Test
-	void anAgentCannotMakeTheCheck() {
-		RequestContext agent = RequestContext.ofAgent(Strings.create(owner), Strings.create("scout"));
-		Exception refused = assertThrows(Exception.class,
-			() -> shared.venue().tau().invokeFuture(agent, Maps.of("operation", Maps.of("adapter", "brightside:check-update")), Maps.empty())
-				.get(5, TimeUnit.SECONDS));
-		assertTrue(refused.getCause() instanceof AuthException, refused.toString());
-		assertEquals(0, asked.size());
+	void nobodyElseCanMakeTheCheck() throws Exception {
+		check("1.0.0").checkIfDue();
+		var me = RequestContext.of(Strings.create(owner));
+		ACell used = RT.getIn(engine.jobs().getJobs(me).entryAt(0).getValue(), "input");
+		assertNotNull(RT.getIn(used, "ticket"));
+		for (RequestContext who : List.of(me, RequestContext.ofAgent(Strings.create(owner), Strings.create("scout")))) {
+			for (ACell input : List.of(Maps.of("ticket", "guess"), used)) {
+				Exception refused = assertThrows(Exception.class,
+					() -> engine.jobs().invokeOperation(UpdateCheck.OP, input, who).awaitResult(5000));
+				assertTrue(String.valueOf(refused.getMessage()).contains(Departures.DENIED), refused.toString());
+			}
+		}
+		assertEquals(1, asked.size());
+		assertEquals(1, Departures.fromJobs(engine.jobs().getJobs(me), owner, Departures.Lookup.NONE).size(),
+			"what was refused sent nothing");
+	}
+
+	@Test
+	void aClearedNoticeStaysClearedWhenItsReleaseComesAndGoes() throws Exception {
+		UpdateCheck check = check("1.0.0");
+		check.checkIfDue();
+		Notifications.withdraw(engine, owner, UpdateCheck.KEY);
+		status = 404;
+		nextDay(check);
+		status = 200;
+		nextDay(check);
+		assertEquals(List.of(), told());
+	}
+
+	@Test
+	void anOldNoticeGoesEvenWithoutThePreferences() throws Exception {
+		check("1.0.0").checkIfDue();
+		assertEquals(1, told().size());
+		java.nio.file.Files.delete(home.resolve("prefs.properties"));
+		prefs = Prefs.load(home);
+		check("1.0.1").checkIfDue();
+		assertEquals(List.of(), told());
 	}
 
 	@Test

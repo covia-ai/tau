@@ -15,6 +15,7 @@ import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
+import covia.grid.Job;
 import covia.venue.Engine;
 import covia.venue.RequestContext;
 
@@ -24,7 +25,8 @@ import covia.venue.RequestContext;
  * {@link #OP}, so that each time is a job of the owner's and the Record lists
  * it among what left this computer. It downloads and installs nothing. A check
  * that gets no answer says nothing, and the next is a day later. A development
- * build never asks.
+ * build never asks. The operation takes a ticket only this class is issued, so
+ * nothing else can make Tau ask.
  *
  * <p>The choice and the time of the last check are in {@link Prefs}, because
  * they are about the program on this computer, not the owner's data.</p>
@@ -50,6 +52,9 @@ public final class UpdateCheck implements AutoCloseable {
 	/** In what {@link #OP} returns: whether GitHub answered, and the latest release if there is one. */
 	static final AString ANSWERED = Strings.intern("answered"), LATEST = Strings.intern("latest");
 
+	/** In what {@link #OP} is given: the ticket {@link TauAdapter#issueUpdateTicket} issued for it. */
+	static final AString TICKET = Strings.intern("ticket");
+
 	static final long EVERY_MILLIS = TimeUnit.DAYS.toMillis(1);
 	/** How long after an unlock to begin, when the network is likely up and the start is over. */
 	private static final long FIRST_MINUTES = 2;
@@ -65,6 +70,8 @@ public final class UpdateCheck implements AutoCloseable {
 	private final LongSupplier clock;
 	private ScheduledExecutorService timer;
 	private boolean closed;
+	/** Whether a notice left by a build whose {@link Prefs} are gone has been cleared. */
+	private boolean cleared;
 
 	/** {@code home}: the owner's venue, or null while Tau is locked. */
 	public UpdateCheck(Prefs prefs, String version, Supplier<Home> home, LongSupplier clock) {
@@ -115,30 +122,38 @@ public final class UpdateCheck implements AutoCloseable {
 		if (at == null) return;
 		String told = prefs.getString(PREF_TOLD, null);
 		if (told != null && !Releases.newer(told, version)) {
-			takeBack(at);
+			Notifications.withdraw(at.engine(), at.owner(), KEY);
+			prefs.setString(PREF_TOLD, null);
 			told = null;
+		} else if (told == null && !cleared) {
+			// prefs.properties may be lost or another computer's, so the Inbox can hold a notice it knows nothing of.
+			Notifications.withdraw(at.engine(), at.owner(), KEY);
 		}
+		cleared = true;
 		if (!applies() || !on()) return;
 		long now = clock.getAsLong(), last = last();
 		if (last <= now && now - last < EVERY_MILLIS) return; // a last check in the future is a clock put right
+		if (!(at.engine().getAdapter(TauAdapter.NAME) instanceof TauAdapter tau)) return;
 		// Noted before asking, so a check that fails is not tried again until tomorrow.
 		prefs.setString(PREF_LAST, Long.toString(now));
-
-		ACell found = at.engine().jobs().invokeOperation(OP, Maps.empty(), RequestContext.of(Strings.create(at.owner())))
-			.future().get(1, TimeUnit.MINUTES);
+		Job job;
+		try {
+			job = at.engine().jobs().invokeOperation(OP, Maps.of(TICKET, tau.issueUpdateTicket()),
+				RequestContext.of(Strings.create(at.owner())));
+		} catch (RuntimeException e) {
+			prefs.setString(PREF_LAST, Long.toString(last)); // never asked: the venue is closing for a restart, say
+			throw e;
+		}
+		ACell found = job.future().get(1, TimeUnit.MINUTES);
 		if (!CVMBool.TRUE.equals(RT.getIn(found, ANSWERED))) return;
 		AString latest = RT.ensureString(RT.getIn(found, LATEST));
 		if (latest == null || !Releases.newer(latest.toString(), version)) {
-			if (told != null) takeBack(at); // that release has been withdrawn
+			// That release has been withdrawn. One whose notice the owner had already cleared stays told, should it return.
+			if (told != null && Notifications.withdraw(at.engine(), at.owner(), KEY)) prefs.setString(PREF_TOLD, null);
 		} else if (!latest.toString().equals(told)
 			&& Notifications.told(at.engine(), Strings.create(at.owner()), notice(latest.toString(), version))) {
 			prefs.setString(PREF_TOLD, latest.toString());
 		}
-	}
-
-	private void takeBack(Home at) {
-		Notifications.withdraw(at.engine(), at.owner(), KEY);
-		prefs.setString(PREF_TOLD, null);
 	}
 
 	private long last() {

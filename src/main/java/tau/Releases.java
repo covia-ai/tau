@@ -69,7 +69,7 @@ final class Releases {
 		AString tag;
 		try {
 			tag = RT.ensureString(RT.getIn(JSON.parse(new String(answer.body(), StandardCharsets.UTF_8)), "tag_name"));
-		} catch (RuntimeException e) {
+		} catch (RuntimeException | StackOverflowError e) { // too deeply nested to be one, too
 			throw new IOException("not a release");
 		}
 		String version = (tag == null) ? "" : tag.toString();

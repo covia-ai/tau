@@ -2821,7 +2821,7 @@ public final class Tau {
 	private UpdateCheck.Home updateHome() {
 		EmbeddedVenue v = venue;
 		Identity id = identity;
-		return (v == null || id == null || id.did() == null) ? null : new UpdateCheck.Home(v.engine(), id.did());
+		return (v == null || id == null || id.did() == null || exiting.get() || restarting.get()) ? null : new UpdateCheck.Home(v.engine(), id.did());
 	}
 
 	/** Whether the owner is told of a new version of Tau, and what tells them. */

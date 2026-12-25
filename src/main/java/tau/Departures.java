@@ -408,6 +408,8 @@ public final class Departures {
 			if (where == null) continue;
 			String error = text(record, "error");
 			if (webRefused(job.operation(), error)) continue;
+			// A look for a new version that was not Tau's own was refused before anything was sent.
+			if (isUpdateCheck(job.operation()) && error != null && error.contains(DENIED)) continue;
 			// The gateway's own words only: its refusal, or its result's redirects field, never the page.
 			String said = (error != null) ? error : text(record.get(covia.api.Fields.OUTPUT), "redirects");
 			String who = isUpdateCheck(job.operation()) ? UPDATE_CHECK

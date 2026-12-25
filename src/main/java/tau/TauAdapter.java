@@ -104,7 +104,7 @@ import covia.venue.storage.ContentProvider;
  *   <li>{@code v/ops/tau/warn-owner} — Thor's security notice to the owner,
  *       callable by him alone ({@link Notifications}).</li>
  *   <li>{@code v/ops/tau/check-update} — which release of Tau is the latest,
- *       asked of GitHub; not for agents ({@link UpdateCheck}).</li>
+ *       asked of GitHub; for Tau's own daily look alone ({@link UpdateCheck}).</li>
  * </ul>
  *
  * <p>Add further Tau operations by adding a {@code tau/<op>.json}
@@ -799,9 +799,10 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 				return handleWarn(ctx, input);
 			}
 			case "check-update" -> {
-				if (ctx.getAgentId() != null) {
-					return CompletableFuture.failedFuture(new covia.exception.AuthException(
-						"Tau checks for a new version itself, when the owner's settings say so; an agent can't"));
+				AString ticket = RT.ensureString(RT.getIn(input, UpdateCheck.TICKET));
+				if (ticket == null || !takeUpdateTicket(ticket.toString())) {
+					return CompletableFuture.failedFuture(new covia.exception.AuthException(Departures.DENIED
+						+ ": only Tau itself looks for a new version, when the owner's settings say so. Nothing was sent."));
 				}
 				return CompletableFuture.supplyAsync(this::latestRelease, VIRTUAL_EXECUTOR);
 			}
@@ -822,6 +823,21 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 
 	/** Where releases are listed; a test puts its own in place. */
 	volatile Releases releases = new Releases();
+
+	/** The ticket for the one look under way, or null. */
+	private String updateTicket;
+
+	/** A ticket for one look for a new version, in place of any before it. Only Java inside the app can call this. */
+	synchronized String issueUpdateTicket() {
+		return updateTicket = java.util.UUID.randomUUID().toString();
+	}
+
+	/** Uses up the ticket when {@code offered} is it. */
+	private synchronized boolean takeUpdateTicket(String offered) {
+		if (!offered.equals(updateTicket)) return false;
+		updateTicket = null;
+		return true;
+	}
 
 	/** What {@link UpdateCheck#OP} answers. Being offline is an answer too, so that it leaves no failed job. */
 	private ACell latestRelease() {

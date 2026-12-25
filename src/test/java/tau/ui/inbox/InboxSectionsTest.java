@@ -117,6 +117,15 @@ class InboxSectionsTest {
 	}
 
 	@Test
+	void aNoticeThatNamesOnlyAPageLeadsThere() {
+		Notice news = new Notice("update", OWNER, tau.Notifications.Sender.TAU, "tau", Kind.NEWS, "Update", "Text", null, null, null, null,
+			"https://example.com/", 1, false);
+		show(List.of(), Set.of(), news);
+		((javax.swing.AbstractButton) card(Section.NOTICES, 0).open).doClick(0);
+		assertEquals(List.of(news), opened);
+	}
+
+	@Test
 	void anUnchangedCardIsKeptAsItIs() {
 		Notice news = notice("news", Kind.NEWS, 1, false);
 		show(List.of(), Set.of(), news);

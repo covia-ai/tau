@@ -77,7 +77,8 @@ nothing.
   it says nothing and asks again a day later.
 - **In the open.** Each look is a job of the owner's, listed on the Record
   among [what left this computer](PRIVACY-ON-YOUR-MACHINE.md#what-leaves-and-when),
-  which says what is sent. An agent can't make it.
+  which says what is sent. Only Tau itself can make it, never an agent, a
+  connected tool or an access token.
 
 The switch is in *Settings → General → Application*, on until the owner turns it
 off ([CONFIGURATION.md](CONFIGURATION.md#theme)).
