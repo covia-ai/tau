@@ -2175,7 +2175,8 @@ public final class MainWindow extends JFrame {
 		String own = (agent == null) ? null : tau.model.Providers.fromRoute(
 			str(convex.core.lang.RT.getIn(agent, "llmOperation")), str(convex.core.lang.RT.getIn(agent, "model")));
 		String op = (own != null) ? own : app.currentModelOp();
-		chatPanel.setModel(tau.model.Providers.label(op), tau.model.Providers.marker(op),
+		boolean keyed = tau.plan.IncludedModels.isIncluded(op) || app.hasApiKey(tau.model.Providers.providerOf(op));
+		chatPanel.setModel(tau.model.Providers.label(op), keyed ? tau.model.Providers.marker(op) : "Needs your key",
 			() -> showSettings(SettingsScreen.Tab.MODEL));
 		chatPanel.setStaysOnComputer(tau.model.PrivateAgent.state(agent) == tau.model.PrivateAgent.State.PRIVATE);
 	}
