@@ -1197,7 +1197,7 @@ public final class ChatPanel extends JPanel {
 	private void setInputEnabled(boolean on) {
 		input.setEnabled(on);
 		emptyState.setChoosable(on);
-		send.setEnabled(on);
+		syncSending();
 		more.setEnabled(on);
 		voice.setEnabled(on);
 	}
@@ -1274,12 +1274,54 @@ public final class ChatPanel extends JPanel {
 			+ "summary, which keeps it quick and focused. Every message is kept: open\n"
 			+ "the summary here to read the earlier conversation again.",
 			"Compact", "Cancel");
-		if (go && session == s && !busy) deliver(COMPACT_REQUEST);
+		if (go && session == s && !busy && !switching.getAsBoolean()) deliver(COMPACT_REQUEST);
 	}
 
 	// ------------------------------------------------------------------
 	// Sending
 	// ------------------------------------------------------------------
+
+	/** Whether a message has gone out whose reply is still awaited. */
+	boolean waitingForReply() {
+		return busy;
+	}
+
+	/** Whether another agent's chat is on its way to replace this one ({@link #holdSendingWhile}). */
+	private java.util.function.BooleanSupplier switching = () -> false;
+	/** Whether the owner has been told that this switch holds their message. */
+	private boolean toldHeld;
+
+	/** Sends nothing while {@code switching}: the owner has chosen another agent, and this chat is still the last one's. */
+	public void holdSendingWhile(java.util.function.BooleanSupplier switching) {
+		this.switching = switching;
+	}
+
+	/** Send can be pressed while there is a chat to send to and none is on its way to replace it. */
+	public void syncSending() {
+		boolean hold = switching.getAsBoolean();
+		if (!hold) toldHeld = false;
+		send.setEnabled(input.isEnabled() && !hold);
+	}
+
+	/** Whether Send can be pressed. */
+	boolean canSend() {
+		return send.isEnabled();
+	}
+
+	/** Puts words that didn't go out back in the box, after any draft there, for the owner to send. Null for none. */
+	public void keepUnsent(String text) {
+		if (text == null) return;
+		if (voice.busy()) voice.stopListening(); // which could send them at the next pause
+		input.append(input.getText().isBlank() ? text : "\n\n" + text);
+	}
+
+	/** Whether sending waits for the next agent's chat. The message stays in the box, and the owner is told so once. */
+	private boolean held() {
+		if (!switching.getAsBoolean()) return false;
+		if (!toldHeld) appendSystem((startingUp ? APP_NAME + " is starting up." : "Another chat is opening.") + " Your message is still in the box: send it once the chat is ready.");
+		toldHeld = true;
+		return true;
+	}
 
 	/** Sends the composer's draft, as Enter and Send do; while dictating, once the words are in. */
 	private void send() {
@@ -1298,7 +1340,15 @@ public final class ChatPanel extends JPanel {
 	private void sendDraft(boolean reviewed, Voice.Sent sent) {
 		String text = input.getText().trim();
 		if (text.isEmpty() || !keyStore.isDone()) return;
+		if (held()) {
+			// Not to be sent by a later pause, once the owner has been told it waits for them.
+			if (!reviewed) voice.stopListening();
+			return;
+		}
+		ChatSession s = session;
 		if (!keyChecked(text)) return;
+		// Asking can take a while: the chat must still be the one the owner sent it to.
+		if (session != s || held()) return;
 		ACell message = voice.message(text, reviewed, sent);
 		input.setText("");
 		deliver(text, message);
@@ -1379,8 +1429,8 @@ public final class ChatPanel extends JPanel {
 				return false;
 			case PRIVATE:
 				if (h != null && privateAgent != null) {
+					input.setText(""); // first, since what can't be sent comes back to it
 					h.askPrivateAgent(privateAgent, text);
-					input.setText("");
 				}
 				return false;
 			default:
@@ -1537,6 +1587,11 @@ public final class ChatPanel extends JPanel {
 	 */
 	public void sendAsOwner(String text) {
 		if (text == null || text.isBlank() || session == null) return;
+		if (switching.getAsBoolean()) {
+			keepUnsent(text);
+			held();
+			return;
+		}
 		deliver(text);
 	}
 
