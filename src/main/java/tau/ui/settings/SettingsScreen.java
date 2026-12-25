@@ -195,7 +195,7 @@ public final class SettingsScreen extends JPanel implements NavPage {
 			case FEEDBACK -> "skill feedback backlog misses problems improvement loop diagnostics";
 			case JOBS -> "jobs tasks running record";
 			case SECRETS -> "secrets keys passwords";
-			case VAULT -> "vault passphrase remember stored";
+			case VAULT -> "vault change new passphrase password remember stored";
 			case ACCESS -> "access tokens token mcp login permissions connect";
 			case DEVELOPER -> "developer logs log diagnostics venue status adapters version config raw context dashboard debug";
 		};

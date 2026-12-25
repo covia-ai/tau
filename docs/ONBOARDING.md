@@ -97,12 +97,19 @@ restores the identity only.
   provider), a line between them says what to try.
 - **Identity:** name, DIDs, public key, the seed behind the passphrase, and
   switching to the operator ([IDENTITY.md](IDENTITY.md)).
-- **Passphrase and phrase:** there is no screen to change the passphrase or
-  show the recovery phrase again: *Forgot passphrase?* on the unlock window
-  sets a new passphrase from the phrase, and *Settings → Identity* shows the
-  seed behind the passphrase. Backups made before a new passphrase still open
-  with the old one; *Settings → General → Delete backups…* removes them
-  ([SECURITY.md](SECURITY.md#backups)).
+- **Passphrase:** *Settings → Vault* (*Vault → Passphrase* in the sidebar
+  layout) changes it. It asks for the current passphrase, even when that is
+  stored on this computer, then the new one twice, under the same rule as
+  first run (`NewPassphrase`). Nothing restarts. A stored passphrase is
+  forgotten, along with opening Tau without asking; storing the new one is a
+  choice for the next unlock. A wrong current passphrase or a failed save
+  changes nothing. Backups made before still open with the old one;
+  *Settings → General → Delete backups…* removes them
+  ([SECURITY.md](SECURITY.md#changing-the-passphrase)). Without the current
+  passphrase, *Forgot passphrase?* on the unlock window sets a new one from
+  the phrase.
+- **Recovery phrase:** there is no screen to show it again; *Settings →
+  Identity* shows the seed behind the passphrase.
 
 The model catalogue and discovery rules are owned by `model/Providers` and
 the venue. The app also offers provider-discovered models, and preserves the

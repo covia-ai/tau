@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
@@ -47,7 +48,7 @@ import covia.venue.Config;
  * <em>recovery phrase → seed → store key → open the same store</em>, then the seed
  * is re-encrypted under a new passphrase. The passphrase can be changed (or
  * recovered) without re-encrypting the store, because the store key never depended
- * on it. Design and threat model: {@code docs/ONBOARDING.md}.
+ * on it. Design and threat model: {@code docs/SECURITY.md}.
  */
 public final class Vault {
 
@@ -74,11 +75,27 @@ public final class Vault {
 
 	private static final Logger log = LoggerFactory.getLogger(Vault.class);
 
+	/** The passphrase does not open the vault: the authenticated decryption failed. */
+	@SuppressWarnings("serial")
+	public static final class WrongPassphrase extends IOException {
+		private WrongPassphrase(Throwable cause) {
+			super("could not decrypt (wrong passphrase?)", cause);
+		}
+	}
+
+	/** An older install's provider keys are still in {@code keys.enc}, so the passphrase cannot change without losing them. */
+	@SuppressWarnings("serial")
+	public static final class KeysStillInside extends IOException {
+		private KeysStillInside() {
+			super(KEYS_FILE + " still holds provider keys under the current passphrase");
+		}
+	}
+
 	/** The files a save can leave half done, settled before the vault is read. */
 	private static final List<String> SAVED_FILES = List.of(SALT_FILE, IDENTITY_FILE, KEYS_FILE);
 
 	private final Path home;
-	private final byte[] passKey; // Argon2id(passphrase, salt): protects identity.enc and keys.enc
+	private volatile byte[] passKey; // Argon2id(passphrase, salt): protects identity.enc and keys.enc
 	private final SafeFile.Disk disk;
 
 	private Vault(Path home, byte[] passKey, SafeFile.Disk disk) {
@@ -140,6 +157,49 @@ public final class Vault {
 			SafeFile.write(home.resolve(IDENTITY_FILE), aesGcmEncrypt(passKey, seed), disk);
 		} finally {
 			Arrays.fill(seed, (byte) 0);
+		}
+	}
+
+	/**
+	 * Changes the passphrase from {@code current}, which must open the vault,
+	 * to {@code next}. {@code identity.enc} is the one file replaced, in one
+	 * step ({@link SafeFile}), so a crash or a full disk at any moment leaves
+	 * the old passphrase or the new one opening the vault. {@code vault.salt}
+	 * is kept for that reason: a new salt would be a second file, and a crash
+	 * between the two would leave neither. When this throws, the current
+	 * passphrase still opens the vault.
+	 *
+	 * @param seedHex the identity the vault must hold, the running venue's
+	 * @throws WrongPassphrase when {@code current} does not open the vault
+	 * @throws KeysStillInside while {@code keys.enc} has keys to move out first
+	 */
+	public synchronized void changePassphrase(char[] current, char[] next, String seedHex) throws IOException {
+		Vault old = open(home, current, disk);
+		old.seedHex(); // a wrong passphrase stops here, before the second slow derivation
+		Vault changed = open(home, next, disk);
+		old.handOver(changed, seedHex);
+		passKey = changed.passKey;
+	}
+
+	/** Puts the identity under {@code changed}'s key, once this vault's own is seen to open it and no provider key would be lost. */
+	void handOver(Vault changed, String seedHex) throws IOException {
+		if (!seedHex().equals(seedHex)) throw new IOException(IDENTITY_FILE + " holds another identity than the running one");
+		// An older install's provider keys are under this passphrase, and would be lost with it.
+		if (opensApiKeys()) throw new KeysStillInside();
+		changed.storeSeed(seedHex);
+	}
+
+	/** Whether there is a {@code keys.enc} that this passphrase opens. One it cannot open is already lost to it. */
+	private boolean opensApiKeys() throws IOException {
+		Path file = home.resolve(KEYS_FILE);
+		if (!Files.exists(file)) return false;
+		byte[] enc = Files.readAllBytes(file);
+		if (enc.length <= GCM_NONCE_LEN) return false;
+		try {
+			Arrays.fill(aesGcmDecrypt(passKey, enc), (byte) 0);
+			return true;
+		} catch (WrongPassphrase e) {
+			return false;
 		}
 	}
 
@@ -304,9 +364,10 @@ public final class Vault {
 			Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
 			cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(GCM_TAG_BITS, nonce));
 			return cipher.doFinal(envelope, GCM_NONCE_LEN, envelope.length - GCM_NONCE_LEN);
+		} catch (AEADBadTagException e) {
+			throw new WrongPassphrase(e); // which is how a wrong passphrase shows
 		} catch (Exception e) {
-			// A wrong passphrase surfaces here as a GCM tag failure.
-			throw new IOException("could not decrypt (wrong passphrase?)", e);
+			throw new IOException("could not decrypt", e);
 		}
 	}
 

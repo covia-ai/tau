@@ -948,7 +948,18 @@ public final class MainWindow extends JFrame {
 				return reveals();
 			}
 		});
-		VaultPanel vaultPanel = new VaultPanel(app::forgetRememberedPassphrase);
+		VaultPanel vaultPanel = new VaultPanel(new VaultPanel.Host() {
+			@Override
+			public boolean forgetRemembered() {
+				app.forgetRememberedPassphrase();
+				return !app.hasRememberedPassphrase();
+			}
+
+			@Override
+			public Tau.PassphraseChange changePassphrase(char[] current, char[] next) throws Exception {
+				return app.changePassphrase(current, next);
+			}
+		});
 		AccessPanel accessPanel = new AccessPanel(new AccessPanel.Host() {
 			@Override
 			public boolean reachesRooms(String name) {
@@ -1382,6 +1393,7 @@ public final class MainWindow extends JFrame {
 		settingsScreen.profile().clearSensitive();
 		settingsScreen.integrations().clearSensitive();
 		settingsScreen.secrets().clearSensitive();
+		settingsScreen.vault().clearSensitive();
 		fileBrowser.clear();
 		filesOwner = null;
 		filesVenue = null;

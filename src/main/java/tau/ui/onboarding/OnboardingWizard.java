@@ -41,6 +41,7 @@ import tau.ui.components.Styles;
 import tau.ui.components.TextArea;
 import tau.ui.components.Undo;
 import tau.vault.Mnemonic;
+import tau.vault.NewPassphrase;
 
 /**
  * The first-run onboarding wizard — the app's first impression. A sequence of
@@ -487,8 +488,13 @@ public final class OnboardingWizard extends JPanel {
 			case PASSPHRASE -> {
 				char[] a = pass1.getPassword();
 				char[] b = pass2.getPassword();
-				if (a.length < 8) return "Use at least 8 characters.";
-				if (!java.util.Arrays.equals(a, b)) return "The passphrases don't match.";
+				try {
+					String problem = NewPassphrase.problem(a, b);
+					if (problem != null) return problem;
+				} finally {
+					java.util.Arrays.fill(a, '\0');
+					java.util.Arrays.fill(b, '\0');
+				}
 			}
 			case RECOVERY -> {
 				if (mnemonic == null) mnemonic = Mnemonic.generate(Mnemonic.DEFAULT_WORDS);
