@@ -275,6 +275,7 @@ public final class PeersScreen extends JPanel {
 		});
 
 		side.setOpaque(false);
+		side.getAccessibleContext().setAccessibleName("Map details");
 		side.setPreferredSize(new Dimension(310, 0));
 		side.setBorder(Borders.hairline(false, true, false, false));
 
@@ -500,7 +501,7 @@ public final class PeersScreen extends JPanel {
 
 	/** An overview with nothing chosen, else the chosen body's card. */
 	private void show(String key) {
-		// Someone working by keyboard goes with it: into the new card, and back to the row they came from.
+		// Someone working by keyboard goes with it: into the new card, and back to the row of the body it was for.
 		String to = java.util.Objects.equals(key, shown) ? null : (key == null) ? shown : key;
 		shown = key;
 		RowKeys.rebuild(side, to, () -> build(key));
@@ -602,16 +603,16 @@ public final class PeersScreen extends JPanel {
 		}
 		if (peers.size() > 4) c.add(Labels.small("Choose Whole map to see more."));
 		if (directory != null) {
-			JButton add = Buttons.secondary("Save peer by ID…");
+			JButton add = RowKeys.id(Buttons.secondary("Save peer by ID…"), "action:save");
 			add.addActionListener(e -> editPeer(null));
 			c.add(add, "gaptop 6");
 		}
 		if (hasRemoved()) {
 			c.add(Labels.small("Removal only changes this map."));
-			JButton review = Buttons.secondary("Review removed peers");
+			JButton review = RowKeys.id(Buttons.secondary("Review removed peers"), "action:review");
 			review.addActionListener(e -> browse(REMOVED, ""));
 			c.add(review, "gaptop 6");
-			JButton restore = Buttons.plain("Restore all to map");
+			JButton restore = RowKeys.id(Buttons.plain("Restore all to map"), "action:restore");
 			restore.addActionListener(e -> {
 				if (choices.hidden().isEmpty()) changeVisibility(PeerVisibility.DEFAULT);
 				else writeDirectory(directory, directory::restoreAll, PeerVisibility.DEFAULT);
@@ -665,6 +666,8 @@ public final class PeersScreen extends JPanel {
 			for (Action action : peerActions(n)) {
 				JButton button = Buttons.secondary("");
 				button.setAction(action);
+				// By what it does, since its words can change under the keyboard: Track, then Stop tracking.
+				RowKeys.id(button, "action:" + action.getValue(Action.SHORT_DESCRIPTION));
 				c.add(button, "growx, wmin 0");
 			}
 			return;
@@ -672,7 +675,7 @@ public final class PeersScreen extends JPanel {
 		List<JButton> buttons = new ArrayList<>();
 		if (agent != null) buttons.add(menu.chatLink(agent).button());
 		if (!kids.isEmpty() && !(b.isRoot() && ours)) {
-			JButton visit = Buttons.secondary("Visit");
+			JButton visit = RowKeys.id(Buttons.secondary("Visit"), "action:visit");
 			visit.setToolTipText("Fly over to " + n.label() + " to see what orbits it (or double-click it)");
 			visit.addActionListener(e -> map.visit(n.key()));
 			buttons.add(visit);
