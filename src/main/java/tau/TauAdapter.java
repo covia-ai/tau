@@ -28,8 +28,10 @@ import convex.core.lang.RT;
 import convex.core.util.JSON;
 import convex.lattice.cursor.AForkableCursor;
 import covia.exception.ConflictException;
+import covia.exception.CoviaException;
 import covia.exception.InvalidInputException;
 import covia.adapter.AAdapter;
+import covia.adapter.PassedInput;
 import covia.adapter.notify.NotificationAdapter;
 import covia.adapter.notify.NotificationSource;
 import covia.grid.AContent;
@@ -39,6 +41,7 @@ import covia.api.Abilities;
 import covia.api.Fields;
 import covia.venue.AdapterState;
 import covia.venue.Engine.UserPathTarget;
+import covia.venue.OutputRules;
 import covia.venue.RequestContext;
 import covia.venue.storage.ContentProvider;
 
@@ -706,6 +709,30 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 		}
 	}
 
+	/**
+	 * A god's run bridge runs the operation its input names and answers with
+	 * that operation's output; a gate is told of a call and answers with its
+	 * own ruling. So the job record of either hides what that operation
+	 * declares secret, and all it was given when it can't be known: a run asked
+	 * for by anyone but the god, or in a namespace no god may enter.
+	 */
+	@Override
+	public PassedInput passesOn(RequestContext ctx, AMap<AString, ACell> meta, ACell input) {
+		String op = getSubOperation(meta);
+		if ("confirm-change".equals(op) || "confirm-model".equals(op)) {
+			return new PassedInput(K_INPUT, RT.ensureString(RT.getIn(input, K_OPERATION)), ctx, false);
+		}
+		God god = (op == null) ? null : Gods.byBridge(op);
+		if (god == null || !op.equals(god.run())) return null;
+		try {
+			requireCaller(god, ctx, op);
+			AString operation = Strings.create(requiredText(input, K_OPERATION, 200));
+			return new PassedInput(K_INPUT, operation, readAs(runUser(god, input)), true);
+		} catch (CoviaException refused) {
+			return PassedInput.unknown(K_INPUT);
+		}
+	}
+
 	@Override
 	public CompletableFuture<ACell> invokeFuture(RequestContext ctx, AMap<AString, ACell> meta, ACell input) {
 		String op = getSubOperation(meta);
@@ -1350,21 +1377,17 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	 */
 	private CompletableFuture<ACell> handleRun(God god, RequestContext ctx, ACell input) {
 		try {
-			AString venueDID = engine.getDIDString();
 			requireCaller(god, ctx, god.run());
 			String operation = requiredText(input, K_OPERATION, 200);
 			ACell operationInput = RT.getIn(input, K_INPUT);
 			if (operationInput == null) operationInput = Maps.empty();
-			// A god signs by reference only: a literal seed would sit in its job
-			// input and in the report to its overseer, where nothing redacts it.
+			// A god signs by reference only: a literal seed would sit in its
+			// conversation, and in the record of any operation that doesn't declare it secret.
 			AString seed = RT.ensureString(RT.getIn(operationInput, K_SEED));
 			if (seed != null && !covia.venue.Engine.isSecretRef(seed.toString())) {
 				throw new InvalidInputException("A seed goes by secret reference (s/NAME), never as a literal");
 			}
-			AString named = optionalText(input, K_USER, 300);
-			// A god names the user it keeps by its slug.
-			AString user = (named != null && named.toString().equals(god.keeps()))
-				? Strings.create(god.kept(venueDID.toString())) : named;
+			AString user = runUser(god, input);
 			boolean overseen = god.overseer() != null && changesState(operation);
 			AString reason = overseen
 				? Strings.create(requiredText(input, K_REASON, 2000))
@@ -1376,6 +1399,27 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 			return done.thenCompose(outcome -> report(god, ctx, operation, ranWith, user, reason, outcome));
 		} catch (Exception e) {
 			return CompletableFuture.failedFuture(e);
+		}
+	}
+
+	/** The user a run bridge's {@code input} names, or null for the venue: a god names the user it keeps by its slug. */
+	private AString runUser(God god, ACell input) {
+		AString named = optionalText(input, K_USER, 300);
+		return (named != null && named.toString().equals(god.keeps()))
+			? Strings.create(god.kept(engine.getDIDString().toString())) : named;
+	}
+
+	/** The context an operation run for {@code user}, or for the venue when null, is looked up in. It is only read with. */
+	private RequestContext readAs(AString user) {
+		if (user == null) return engine.venueContext();
+		requireVenueUser(user);
+		return engine.context(user);
+	}
+
+	/** Refuses any {@code user} that is not one of this venue's own, the only ones a god acts for. */
+	private void requireVenueUser(AString user) {
+		if (!user.toString().startsWith(engine.getDIDString() + ":u:")) {
+			throw new InvalidInputException("sudo is limited to this venue's own users; not " + user);
 		}
 	}
 
@@ -1435,9 +1479,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 				throw new InvalidInputException("Not an operation " + god.id() + " may run in a user's namespace: "
 					+ operation + " (allowed: " + String.join(", ", new java.util.TreeSet<>(god.sudoOperations())) + ")");
 			}
-			if (!user.toString().startsWith(venueDID + ":u:")) {
-				throw new InvalidInputException("sudo is limited to this venue's own users; not " + user);
-			}
+			requireVenueUser(user);
 			// Only a user the venue has registered: acting in a namespace nobody holds would bring
 			// a principal into being without the owner's approval that adding a user needs.
 			if (engine.getVenueState().users().user(user) == null || engine.getVenueState().users().isDeleted(user)) {
@@ -1595,6 +1637,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	/**
 	 * Tells {@code god}'s overseer what it has just done, through the
 	 * overseer's ask bridge as the god itself, without waiting for a verdict.
+	 * The input and outcome are given as the job record shows them.
 	 * The change has happened either way, so a report that cannot be sent is
 	 * logged rather than failing it. A map outcome gains {@code report}: where
 	 * it went and the job that carries it.
@@ -1610,10 +1653,13 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 		String where = (user != null) ? " in the namespace of " + user
 			: god.grantedOperations().contains(policyOperation(operation)) ? " as itself, under a grant for that call alone"
 			: " as the venue";
+		OutputRules rules = rulesOf(operation, operationInput, readAs(user));
+		ACell shownInput = (rules == null) ? Fields.HIDDEN : rules.redactInput(operationInput);
+		ACell shownOutcome = (outcome == null) ? null : (rules == null) ? Fields.HIDDEN : rules.redactOutput(outcome);
 		AMap<AString, ACell> ask = Maps.of(
 			K_REQUEST, clip(god.id() + " has just run " + operation + where + ". Reason given: " + reason, 4000),
-			K_CONTEXT, clip("Input:\n" + JSON.toStringPretty(operationInput)
-				+ "\n\nOutcome:\n" + ((outcome != null) ? JSON.toStringPretty(outcome) : "(none)"), 8000),
+			K_CONTEXT, clip("Input:\n" + JSON.toStringPretty(shownInput)
+				+ "\n\nOutcome:\n" + ((shownOutcome != null) ? JSON.toStringPretty(shownOutcome) : "(none)"), 8000),
 			K_TIMEOUT, CVMLong.create(0));
 		return handleAsk(overseer, ctx, ask).handle((snapshot, e) -> {
 			if (e != null) {
@@ -1630,6 +1676,17 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 				K_ADDRESS, address,
 				K_ID, RT.getIn(snapshot, K_ID)));
 		});
+	}
+
+	/** What the job record of {@code operation} hides, given {@code input}; null when the operation can't be found. */
+	private OutputRules rulesOf(String operation, ACell input, RequestContext as) {
+		try {
+			covia.grid.Asset asset = engine.resolveLocalAsset(Strings.create(operation), as);
+			return (asset == null) ? null : OutputRules.of(engine, asset.meta(), input, as);
+		} catch (RuntimeException e) {
+			log.warn("Could not tell what {} keeps secret: {}", operation, e.toString());
+			return null;
+		}
 	}
 
 	private static String clip(String text, int max) {
