@@ -66,7 +66,9 @@ case "${1:-}" in
 		echo
 		if [[ "$version" == *-SNAPSHOT ]]; then
 			echo "Covia $version, an unreleased version, built from covia-ai/covia at \`$covia\`."
-			is_commit "$convex" && echo "Convex, where that Covia names an unreleased version, from Convex-Dev/convex at \`$convex\`."
+			if is_commit "$convex"; then
+				echo "Convex, where that Covia names an unreleased version, from Convex-Dev/convex at \`$convex\`."
+			fi
 		else
 			echo "Covia $version."
 		fi
