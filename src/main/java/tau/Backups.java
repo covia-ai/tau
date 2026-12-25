@@ -105,8 +105,7 @@ public final class Backups {
 	static Path snapshotForUpgrade(Path home, Path store, String reason) throws IOException {
 		String line = lastBuild(home, 2);
 		String wentOn = line.startsWith(WENT_ON) ? WENT_ON : "";
-		String earlier = line.substring(wentOn.length());
-		if (!earlier.isEmpty() && Files.isDirectory(dir(home).resolve(earlier))) return null;
+		if (named(home, line.substring(wentOn.length())) != null) return null;
 		Path made = copyAll(home, store, reason);
 		try {
 			record(home, lastBuild(home, 0), lastBuild(home, 1), wentOn + made.getFileName());
@@ -211,6 +210,12 @@ public final class Backups {
 		}
 		out.sort(Comparator.comparing((Path p) -> p.getFileName().toString()).reversed());
 		return out;
+	}
+
+	/** The snapshot called {@code name}, or null; looked up, since what a file holds may be no path at all. */
+	private static Path named(Path home, String name) {
+		for (Path p : list(home)) if (p.getFileName().toString().equals(name)) return p;
+		return null;
 	}
 
 	/**
@@ -319,10 +324,8 @@ public final class Backups {
 	 */
 	public static void opened(Path home, String version, String format) {
 		try {
-			String snapshot = lastBuild(home, 2);
-			Path made = dir(home).resolve(snapshot);
-			if (!snapshot.isEmpty() && !snapshot.startsWith(WENT_ON) && Files.isDirectory(made)
-				&& !format.equals(lastBuild(home, 1)) && Files.notExists(made.resolve(FORMAT_CHANGE))) {
+			Path made = named(home, lastBuild(home, 2)); // none by a name that starts with WENT_ON
+			if (made != null && !format.equals(lastBuild(home, 1)) && Files.notExists(made.resolve(FORMAT_CHANGE))) {
 				Files.createFile(made.resolve(FORMAT_CHANGE));
 			}
 			record(home, version, format, "");
