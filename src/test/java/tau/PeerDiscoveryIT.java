@@ -144,6 +144,7 @@ class PeerDiscoveryIT {
 				for (String actor : new String[] {home.did(), Identity.of("peer-owner").userDID(home.did())}) {
 					var left = Tau.departures(home, actor, actor.equals(home.did()));
 					assertEquals(java.util.List.of(id.toString()), left.stream().map(Departures.Step::destination).toList(), "the Record shows it once to " + actor);
+					assertEquals(actor.equals(home.did()), left.getFirst().jobId() != null, "a job only its owner can open");
 				}
 				long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
 				while (!Node.CONNECTED.equals(source.graph().get(id.toString()).status())) {
