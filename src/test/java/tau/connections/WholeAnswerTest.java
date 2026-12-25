@@ -138,7 +138,7 @@ class WholeAnswerTest {
 	 */
 	@Test
 	void neitherTheAnswerNorTheDeadlineNeedsTheCommonPool() throws Exception {
-		CompletableFuture<Thread> late = endedBy(WholeAnswer.sendAsync(client, get("/stall"), 5000, Duration.ofMillis(300)));
+		CompletableFuture<Thread> late = endedBy(WholeAnswer.sendAsync(client, get("/stall"), 5000, Duration.ofSeconds(1)));
 		assertTrue(late.get(5, TimeUnit.SECONDS).isVirtual(), "the deadline");
 		CompletableFuture<Thread> answered = endedBy(WholeAnswer.sendAsync(client, get("/held"), 5000, Duration.ofSeconds(30)));
 		held.countDown();
