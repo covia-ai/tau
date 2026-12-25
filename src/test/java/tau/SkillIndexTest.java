@@ -75,7 +75,8 @@ class SkillIndexTest {
 		assertFalse(load(did, "integrations", "connections", "telegram").id().equals(
 			load(did, "integrations", "messaging", "telegram-bot").id()));
 		load(did, "integrations", "messaging", "telegram-bot", "telegram-bot-management");
-		load(did, "interactions", "collaborators", "codex");
+		load(did, "collaboration", "collaborators", "codex");
+		load(did, "interactions", "remembering", "memory");
 		load(did, "covia-grid", "convex-lattice", "shared-data");
 		assertTrue(load(did, "work", "files").toolOps().contains(Strings.create("v/ops/file/roots")),
 			"the route the context gives for files ends at the roots");

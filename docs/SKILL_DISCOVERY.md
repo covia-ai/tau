@@ -52,7 +52,7 @@ agent's existing grants. Load a child for more specific work.
 
 | Entry | A useful first result | Defer until needed |
 |---|---|---|
-| `interactions` | Identify the speaker from verified context, answer what the assistant is and can do, and say when a decision is the owner's. | Reading full transcripts, changing memory, issuing requests. |
+| `interactions` | Identify the speaker from verified context, list the past chats, and say when a decision is the owner's. | Reading full transcripts, changing memory, issuing requests. |
 | `collaboration` | Choose a local task, a room, an envoy or an outside request, and list possible local agents. | Briefs, room posts, creating envoys and outbound A2A. |
 | `work` | Turn a goal into an executable plan, draft a simple answer or identify available file roots. | File contents, web access, coding sessions and scheduled actions. |
 | `integrations` | Check connection status and distinguish a configured platform, a bot and an owner's tool server. | Provider calls, authenticated writes and account setup. |
