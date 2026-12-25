@@ -86,9 +86,17 @@ follows the theme wherever it appears.
 | Filters the current view | A toolbar toggle with a tint while selected |
 
 Ordinary actions in `Buttons` take keyboard focus and fire on release. A
-`PressButton` responds on press while leaving focus where it is. Both use
-the same outline for the same action. The sidebar, Settings sections and
+`PressButton` responds on press, and a click on it leaves focus where it is.
+Both use the same outline for the same action. The sidebar, Settings sections and
 chat lists mark the selected row with the same accent bar.
+
+Everything a click does, the keyboard does too. Tab reaches every control,
+Enter or Space presses it, and Shift F10 or the menu key opens whatever a
+right-click would (`Keys.onMenu`). A focus ring shows where the keyboard is,
+and only while it is in use. A column of rows, such as the sidebar or the
+chats, is one stop for Tab, and the arrow keys move within it (`RowKeys`). A
+control that shows only an icon takes its spoken name from its tooltip, so
+give every one a tooltip.
 
 The [breadcrumbs](NAVIGATION.md) draw every name alike, so going further in
 only adds to the end of the path. A tab changes the page. A filter changes

@@ -4,6 +4,7 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.util.function.Supplier;
 
+import javax.accessibility.AccessibleContext;
 import javax.swing.AbstractButton;
 import javax.swing.Icon;
 import javax.swing.JButton;
@@ -15,7 +16,8 @@ import com.formdev.flatlaf.util.UIScale;
 /**
  * The app's buttons by role. FlatLaf paints each state from the active theme.
  * A JButton takes keyboard focus and fires on release. A PressButton acts on
- * press and leaves focus in place, like navigation rows.
+ * press, and a click on it leaves focus in place, like navigation rows. Tab
+ * reaches both.
  */
 public final class Buttons {
 
@@ -85,7 +87,8 @@ public final class Buttons {
 
 	/** An icon-only button with no chrome until hovered; the tooltip names it. */
 	public static JButton icon(Icon icon, String tooltip) {
-		JButton b = toolbar(new JButton(icon));
+		JButton b = toolbar(new Labelled(null));
+		b.setIcon(icon);
 		b.setToolTipText(tooltip);
 		return b;
 	}
@@ -258,6 +261,7 @@ public final class Buttons {
 		return new Dimension(size.width + UIScale.scale(4), size.height);
 	}
 
+	/** A button named for a screen reader by its text, or by its tooltip when it shows only an icon. */
 	@SuppressWarnings("serial")
 	static final class Labelled extends JButton {
 		Labelled(String text) {
@@ -267,6 +271,20 @@ public final class Buttons {
 		@Override
 		public Dimension getPreferredSize() {
 			return labelSize(this, super.getPreferredSize());
+		}
+
+		@Override
+		public AccessibleContext getAccessibleContext() {
+			if (accessibleContext == null) {
+				accessibleContext = new AccessibleJButton() {
+					@Override
+					public String getAccessibleName() {
+						String name = super.getAccessibleName();
+						return (name == null || name.isBlank()) ? getToolTipText() : name;
+					}
+				};
+			}
+			return accessibleContext;
 		}
 	}
 }

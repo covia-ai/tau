@@ -176,6 +176,7 @@ public final class MainWindow extends JFrame {
 	public MainWindow(Tau app) {
 		super(Tau.APP_NAME);
 		this.app = app;
+		tau.ui.components.KeyFocus.follow();
 		setIconImages(Icons.appIcons());
 		setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
 

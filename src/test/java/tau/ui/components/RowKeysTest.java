@@ -1,0 +1,63 @@
+package tau.ui.components;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+
+import java.util.List;
+
+import javax.swing.JPanel;
+
+import org.junit.jupiter.api.Test;
+
+import tau.ui.OnEventThread;
+import tau.ui.ReadsLook;
+
+/** A column of rows is one stop for Tab, and the arrows walk what can be opened in it. */
+@ReadsLook
+@OnEventThread
+class RowKeysTest {
+
+	private final JPanel column = Panels.column();
+	private final PressButton a = row("a"), b = row("b"), c = row("c");
+
+	private PressButton row(String name) {
+		PressButton row = new PressButton(name);
+		column.add(row);
+		return row;
+	}
+
+	@Test
+	void theArrowsStopAtTheEndsAndPassWhatCannotBeOpened() {
+		assertSame(b, RowKeys.next(column, a, i -> i + 1));
+		assertSame(a, RowKeys.next(column, a, i -> i - 1));
+		assertSame(c, RowKeys.next(column, a, i -> Integer.MAX_VALUE));
+		b.setEnabled(false);
+		assertSame(c, RowKeys.next(column, a, i -> i + 1));
+		b.setEnabled(true);
+		b.setVisible(false);
+		assertSame(a, RowKeys.next(column, c, i -> i - 1));
+		assertNull(RowKeys.next(column, column, i -> i + 1));
+	}
+
+	@Test
+	void rowsInANestedPanelCount() {
+		JPanel inner = Panels.column();
+		PressButton d = new PressButton("d");
+		inner.add(d);
+		column.add(inner, 0);
+		assertEquals(List.of(d, a, b, c), RowKeys.rows(column));
+	}
+
+	@Test
+	void tabEntersAtTheSelectedRowAndThenLeaves() {
+		RowKeys.install(column);
+		var policy = column.getFocusTraversalPolicy();
+		assertSame(a, policy.getDefaultComponent(column));
+		b.setSelected(true);
+		assertSame(b, policy.getFirstComponent(column));
+		assertSame(b, policy.getLastComponent(column));
+		assertNull(policy.getComponentAfter(column, b));
+		assertNull(policy.getComponentBefore(column, b));
+	}
+}
