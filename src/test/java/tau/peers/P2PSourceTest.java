@@ -22,6 +22,39 @@ class P2PSourceTest {
 	}
 
 	@Test
+	void onlyUnambiguousTcpTargetsCanBeOffered() {
+		assertEquals("tcp://venue.example:18888", PeerConnection.tcp("venue.example:18888"));
+		assertEquals("tcp://[::1]:1234", PeerConnection.tcp("tcp://[::1]:1234"));
+		for (String invalid : new String[] {null, "", "tcp://", "host:0", "host:65536", "https://host:443",
+				"tcp://user@host:1", "host:2/other", "host:3?q", "host:4#other", "host:12\n", "a\u202eb:12"}) {
+			assertNull(PeerConnection.tcp(invalid), invalid);
+		}
+	}
+
+	@Test
+	void startingPointSurvivesMissingRecordsAndTakesPrecedenceOverAdvertisedAddresses() {
+		String key = convex.auth.ucan.UCAN.toDIDKey(convex.core.data.AccountKey.dummy("ab")).toString();
+		var config = Maps.of("peers", Vectors.of(Maps.of("did", key, "address", "hub.example:1234")));
+		var empty = Maps.of("joined", true, "peers", Vectors.empty());
+		var offline = P2PSource.decode(empty, P2PSource.View.MINE, true, config);
+		assertEquals(Node.NOT_CONNECTED, offline.nodes().getFirst().status());
+		assertEquals(Node.UNKNOWN, offline.nodes().getFirst().relation());
+		assertEquals("tcp://hub.example:1234", offline.targets().get(key));
+		var removed = new P2PSource.View(java.util.Map.of(), P2PSource.Scope.MINE, "",
+			PeerVisibility.DEFAULT.withHidden(key, true));
+		assertTrue(P2PSource.decode(empty, removed, true, config).nodes().isEmpty());
+		assertTrue(P2PSource.decode(Maps.of("joined", false), P2PSource.View.MINE, true, config).targets().isEmpty());
+		var peer = Maps.of("did", key, "transports", Vectors.of(11, "https://bad:443", "tcp://other.example:1234"));
+		var advertised = snapshot(peer);
+		assertEquals("tcp://other.example:1234", advertised.targets().get(key));
+		var both = P2PSource.decode(Maps.of("joined", true, "peers", Vectors.of(peer)), P2PSource.View.MINE, false, config);
+		assertEquals(1, both.total());
+		assertEquals(offline.targets(), both.targets());
+		var facts = both.nodes().getFirst().facts().stream().map(Node.Fact::value).toList();
+		assertTrue(facts.containsAll(java.util.List.of("tcp://hub.example:1234", "tcp://other.example:1234")));
+	}
+
+	@Test
 	void hidingSurvivesForgettingAndRemovedPeersCanBeRestoredOffline() {
 		var choices = new PeerDirectory.Snapshot(java.util.Map.of(OTHER, "Library"), java.util.Set.of("did:key:hidden"));
 		var saved = new P2PSource.View(choices, P2PSource.Scope.SAVED, "", PeerVisibility.DEFAULT);

@@ -2,9 +2,12 @@ package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
@@ -93,6 +96,61 @@ class PeerDiscoveryIT {
 	}
 
 	@Test
+	void aListeningAddressCannotStandInForTheSelectedKey() throws Exception {
+		try (var hub = launch("Other", Maps.of("port", 0, "url", "tcp://127.0.0.1:0", "allowPrivateURL", true));
+				var caller = launch("Caller", Maps.empty())) {
+			var address = RT.getIn(snapshot(hub), "self", "transports", 0).toString();
+			var source = new P2PSource(() -> caller);
+			var expected = UCAN.toDIDKey(convex.core.data.AccountKey.dummy("ab"));
+			source.setView(new P2PSource.View(java.util.Map.of(expected.toString(), "Lab"), P2PSource.Scope.MINE, ""));
+			var changes = new LinkedBlockingQueue<Boolean>();
+			try (var watch = source.onChange(() -> changes.add(true))) {
+				var peer = awaitPeer(source, changes, expected, "Lab");
+				var request = source.connection(peer);
+				assertNotNull(request);
+				assertThrows(ExecutionException.class, () -> request.connect(address).get(20, TimeUnit.SECONDS));
+				assertTrue(RT.ensureVector(RT.getIn(snapshot(caller), "peers")).isEmpty());
+				assertEquals(Node.NOT_CONNECTED, source.graph().get(expected.toString()).status());
+			}
+		}
+	}
+
+	@Test
+	void connectAnOfflineSavedPeerByKeyAndObserveTheAuthenticatedRoute() throws Exception {
+		try (var hub = launch("Listener", Maps.of("port", 0, "url", "tcp://127.0.0.1:0", "allowPrivateURL", true));
+				var home = launch("Caller", Maps.empty())) {
+			var address = RT.getIn(snapshot(hub), "self", "transports", 0).toString();
+			var source = new P2PSource(() -> home);
+			var id = key(hub);
+			source.setView(new P2PSource.View(java.util.Map.of(id.toString(), "Lab"), P2PSource.Scope.MINE, ""));
+			var changes = new LinkedBlockingQueue<Boolean>();
+			try (var watch = source.onChange(() -> changes.add(true))) {
+				var peer = awaitPeer(source, changes, id, "Lab");
+				assertEquals(Node.NOT_CONNECTED, peer.status());
+				var request = source.connection(peer);
+				assertNotNull(request);
+				assertEquals(id.toString(), request.did());
+				assertThrows(IllegalArgumentException.class, () -> request.connect("https://example.org:443"));
+				request.connect(address).get(20, TimeUnit.SECONDS);
+				long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+				while (!Node.CONNECTED.equals(source.graph().get(id.toString()).status())) {
+					assertNotNull(changes.poll(end - System.nanoTime(), TimeUnit.NANOSECONDS));
+				}
+				assertNull(source.connection(peer));
+				assertNull(source.connection(source.graph().get(id.toString())));
+				assertEquals(P2PAdapter.OUTBOUND, route(RT.getIn(snapshot(home), "peers"), id));
+				assertNull(RT.getIn(home.engine().adapterConfig("p2p"), "peers"));
+				hub.engine().configureAdapter("p2p", Maps.of("join", false));
+				end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+				while (!Node.NOT_CONNECTED.equals(source.graph().get(id.toString()).status())) {
+					assertNotNull(changes.poll(end - System.nanoTime(), TimeUnit.NANOSECONDS));
+				}
+				assertEquals(request, source.connection(source.graph().get(id.toString())));
+			}
+		}
+	}
+
+	@Test
 	void discoverAnotherHomeThroughTheHub() throws Exception {
 		try (var hub = launch("Hub", Maps.of("port", 0, "url", "tcp://127.0.0.1:0", "allowPrivateURL", true))) {
 			ACell address = RT.getIn(snapshot(hub), "self", "transports", 0);
@@ -103,6 +161,7 @@ class PeerDiscoveryIT {
 				var changes = new LinkedBlockingQueue<Boolean>();
 				try (var watch = source.onChange(() -> changes.add(true))) {
 					assertEquals(Node.CONNECTED, awaitPeer(source, changes, key(hub)).status());
+					assertEquals(address.toString(), source.snapshot().targets().get(key(hub).toString()));
 					// Join after the initial read so the adapter must announce the new peer.
 					try (var second = launch("Second", viaHub)) {
 						// A connections-only read cannot report how many other identities exist.

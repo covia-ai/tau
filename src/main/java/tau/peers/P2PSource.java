@@ -67,11 +67,12 @@ public final class P2PSource implements PeerSource {
 			if (scope != Scope.LISTING) search = search.toLowerCase(Locale.ROOT);
 		}
 
-		private boolean includes(Node peer, String advertised, boolean forwarding, boolean indirect, List<String> points) {
+		private boolean includes(Node peer, String advertised, boolean forwarding, boolean indirect, List<String> points,
+				boolean configured) {
 			boolean hidden = directory.hidden().contains(peer.key()) || visibility.hidden(peer.key());
 			if (hidden != (scope == Scope.REMOVED)) return false;
 			boolean include = switch (scope) {
-				case MINE -> Node.CONNECTED.equals(peer.status()) || saved().containsKey(peer.key());
+				case MINE -> configured || Node.CONNECTED.equals(peer.status()) || saved().containsKey(peer.key());
 				case SAVED -> saved().containsKey(peer.key());
 				case ALL, REMOVED -> true;
 				case FORWARDERS -> forwarding;
@@ -85,9 +86,10 @@ public final class P2PSource implements PeerSource {
 	}
 
 	/** Total includes hidden peers. Matched counts peers before applying the drawing limit. */
-	public record Snapshot(State state, int total, int matched, List<Node> nodes, boolean complete, boolean relayIds) {
+	public record Snapshot(State state, int total, int matched, List<Node> nodes, boolean complete, boolean relayIds,
+			Map<String, String> targets) {
 		private Snapshot(State state) {
-			this(state, 0, 0, List.of(), state == State.OFF, false);
+			this(state, 0, 0, List.of(), state == State.OFF, false, Map.of());
 		}
 	}
 
@@ -113,6 +115,16 @@ public final class P2PSource implements PeerSource {
 
 	public Snapshot snapshot() {
 		return snapshot;
+	}
+
+	/** Only real peers in the current joined view can be selected for an explicit connection. */
+	public PeerConnection connection(Node peer) {
+		Snapshot current = snapshot;
+		EmbeddedVenue home = venue.get();
+		if (home == null || current.state() != State.JOINED || !peer.is(Node.PEER)
+				|| Node.CONNECTED.equals(peer.status()) || !current.nodes().contains(peer)
+				|| !PeerDirectory.validKey(peer.key())) return null;
+		return new PeerConnection(home, peer.key());
 	}
 
 	@Override
@@ -165,7 +177,7 @@ public final class P2PSource implements PeerSource {
 				} catch (Exception failure) {
 					if (snapshot.state() != State.UNAVAILABLE) log.warn("Could not read P2P peers", failure);
 					View request = view;
-					publish(request, project(null, State.UNAVAILABLE, request));
+					publish(request, project(null, State.UNAVAILABLE, request, Map.of()));
 					try {
 						pending.poll(5, TimeUnit.SECONDS);
 					} catch (InterruptedException stopped) {
@@ -188,7 +200,7 @@ public final class P2PSource implements PeerSource {
 				while (active.getAsBoolean()) {
 					View request = view;
 					if (adapter == null) {
-						publish(request, project(null, State.UNAVAILABLE, request));
+						publish(request, project(null, State.UNAVAILABLE, request, Map.of()));
 					} else {
 						AString op = operation(request.scope(), path -> engine.resolvePathUnchecked(path, engine.venueContext()) != null);
 						if (dirty || records == null || !op.equals(previous)) {
@@ -198,7 +210,8 @@ public final class P2PSource implements PeerSource {
 							previous = op;
 						}
 						if (!active.getAsBoolean()) return;
-						if (records != null) publish(request, decode(records, request, CONNECTIONS.equals(op)));
+						if (records != null) publish(request, decode(records, request, CONNECTIONS.equals(op),
+							engine.adapterConfig("p2p")));
 					}
 					// Check for reconfiguration even when no peer event arrives.
 					while (pending.poll(1, TimeUnit.SECONDS) == null) {
@@ -260,18 +273,33 @@ public final class P2PSource implements PeerSource {
 	}
 
 	static Snapshot decode(ACell result, View view, boolean connectionsOnly) {
+		return decode(result, view, connectionsOnly, null);
+	}
+
+	static Snapshot decode(ACell result, View view, boolean connectionsOnly, ACell config) {
 		boolean joined = CVMBool.TRUE.equals(RT.getIn(result, "joined"));
-		Snapshot snapshot = project(result, joined ? State.JOINED : State.OFF, view);
+		var configured = new HashMap<String, String>();
+		AVector<ACell> seeds = joined && config != null ? RT.ensureVector(RT.getIn(config, "peers")) : null;
+		if (seeds != null) for (ACell seed : seeds) {
+			AString did = RT.ensureString(RT.getIn(seed, "did"));
+			AString raw = RT.ensureString(RT.getIn(seed, "address"));
+			String address = raw == null ? null : PeerConnection.tcp(raw.toString());
+			if (did != null && address != null && PeerDirectory.validKey(did.toString())) configured.putIfAbsent(did.toString(), address);
+		}
+		Snapshot snapshot = project(result, joined ? State.JOINED : State.OFF, view, configured);
 		// Disconnected nodes omitted by the adapter may still have placements in Discover.
 		if (connectionsOnly && joined && snapshot.complete()) {
-			return new Snapshot(snapshot.state(), snapshot.total(), snapshot.matched(), snapshot.nodes(), false, snapshot.relayIds());
+			return new Snapshot(snapshot.state(), snapshot.total(), snapshot.matched(), snapshot.nodes(), false,
+				snapshot.relayIds(), snapshot.targets());
 		}
 		return snapshot;
 	}
 
-	private static Snapshot project(ACell result, State state, View view) {
+	private static Snapshot project(ACell result, State state, View view, Map<String, String> configured) {
 		ACell self = result == null ? null : RT.getIn(result, "self", "did");
 		var absent = new HashMap<>(view.saved());
+		for (String key : configured.keySet()) absent.putIfAbsent(key, null);
+		var targets = new HashMap<String, String>();
 		if (view.scope() == Scope.REMOVED) {
 			for (String key : view.directory().hidden()) absent.putIfAbsent(key, null);
 		}
@@ -299,6 +327,8 @@ public final class P2PSource implements PeerSource {
 			};
 			List<Node.Fact> facts = new ArrayList<>();
 			facts.add(Node.Fact.of("Route", route));
+			String seed = configured.get(key);
+			String target = addresses(facts, seed, RT.ensureVector(RT.getIn(peer, "transports")));
 			if (forwarding) facts.add(Node.Fact.of("Forwarding", "Offered"));
 			AVector<ACell> declared = RT.ensureVector(RT.getIn(peer, "pointsOfPresence"));
 			List<String> points = new ArrayList<>();
@@ -315,35 +345,60 @@ public final class P2PSource implements PeerSource {
 			if (personal != null && advertised != null && !personal.equals(advertised)) {
 				facts.add(Node.Fact.of("Advertised name", advertised));
 			}
-			Node node = new Node(key, personal == null ? advertised : personal, Node.PEER,
+			String label = personal == null ? advertised : personal;
+			Node node = new Node(key, label == null ? seed : label, Node.PEER,
 				saved == null ? Node.UNKNOWN : Node.KNOWN, connected ? Node.CONNECTED : Node.NOT_CONNECTED, null, facts);
-			if (!view.includes(node, advertised, forwarding, "relay".equals(reach), points)) continue;
+			if (!view.includes(node, advertised, forwarding, "relay".equals(reach), points, seed != null)) continue;
+			if (target != null) targets.put(key, target);
 			nodes.add(node);
 			AVector<ACell> agents = RT.ensureVector(RT.getIn(peer, "agents"));
 			if (agents != null) offers.put(key, agents);
 		}
 		total += absent.size();
 		absent.forEach((key, saved) -> {
-			Node node = new Node(key, Node.peerName(saved), Node.PEER,
-				saved == null ? Node.UNKNOWN : Node.KNOWN, Node.NOT_CONNECTED, null,
-				List.of(Node.Fact.of("Route", "No verified connection"), Node.Fact.of("Node ID", key)));
-			if (view.includes(node, null, false, false, List.of())) nodes.add(node);
+			String seed = configured.get(key);
+			String label = Node.peerName(saved);
+			List<Node.Fact> facts = new ArrayList<>();
+			facts.add(Node.Fact.of("Route", "No verified connection"));
+			addresses(facts, seed, null);
+			facts.add(Node.Fact.of("Node ID", key));
+			Node node = new Node(key, label == null ? seed : label, Node.PEER,
+				saved == null ? Node.UNKNOWN : Node.KNOWN, Node.NOT_CONNECTED, null, facts);
+			if (!view.includes(node, null, false, false, List.of(), seed != null)) return;
+			if (seed != null) targets.put(key, seed);
+			nodes.add(node);
 		});
 		nodes.sort(Comparator.comparing((Node n) -> !Node.CONNECTED.equals(n.status()))
 			.thenComparing(n -> !Node.KNOWN.equals(n.relation())).thenComparing(Node::key));
 		List<Node> peers = nodes.stream().limit(LIMIT).toList();
+		targets.keySet().retainAll(peers.stream().map(Node::key).toList());
+		Map<String, String> suggestions = Map.copyOf(targets);
 		List<Node> visible = new ArrayList<>(peers);
 		for (Node peer : peers) {
 			var agents = offers.get(peer.key());
 			if (agents == null) continue;
 			for (ACell ref : agents) {
 				if (visible.size() == peers.size() + LIMIT)
-					return new Snapshot(state, total, nodes.size(), List.copyOf(visible), false, relayIds);
+					return new Snapshot(state, total, nodes.size(), List.copyOf(visible), false, relayIds, suggestions);
 				Node agent = advertised(peer.key(), RT.ensureString(ref));
 				if (agent != null) visible.add(agent);
 			}
 		}
-		return new Snapshot(state, total, nodes.size(), List.copyOf(visible), state != State.UNAVAILABLE && total == peers.size(), relayIds);
+		return new Snapshot(state, total, nodes.size(), List.copyOf(visible), state != State.UNAVAILABLE && total == peers.size(),
+			relayIds, suggestions);
+	}
+
+	/** Prefer the operator's address even when a peer publishes a different one. */
+	private static String addresses(List<Node.Fact> facts, String seed, AVector<ACell> transports) {
+		if (seed != null) facts.add(Node.Fact.of("Configured", seed));
+		List<String> advertised = new ArrayList<>();
+		if (transports != null) for (long i = 0; i < Math.min(8, transports.count()); i++) {
+			if (!(transports.get(i) instanceof AString url) || url.count() > 320) continue;
+			String address = PeerConnection.tcp(url.toString());
+			if (address != null && !advertised.contains(address)) advertised.add(address);
+		}
+		if (!advertised.isEmpty()) facts.add(Node.Fact.of("Advertised", String.join("\n", advertised)));
+		return seed != null ? seed : advertised.isEmpty() ? null : advertised.getFirst();
 	}
 
 	/** A peer can advertise an address. It cannot replace another peer's entry or a local agent. */
