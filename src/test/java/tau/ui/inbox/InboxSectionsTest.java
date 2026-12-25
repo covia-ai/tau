@@ -53,7 +53,7 @@ class InboxSectionsTest {
 	});
 
 	private static Notice notice(String id, Kind kind, long at, boolean read) {
-		return new Notice(id, OWNER, tau.Notifications.Sender.TAU, "tau", kind, id, "Text", null, "home", null, null, at, read);
+		return new Notice(id, OWNER, tau.Notifications.Sender.TAU, "tau", kind, id, "Text", null, "home", null, null, null, at, read);
 	}
 
 	private static Inbox.Request request(String id, String status, long at) {
@@ -114,6 +114,15 @@ class InboxSectionsTest {
 		show(List.of(), Set.of(), notice("threat", Kind.SECURITY, 1, true));
 		assertEquals(List.of("threat"), ids(Section.EARLIER), "kept as the record of what was done");
 		assertNull(card(Section.EARLIER, 0).seen);
+	}
+
+	@Test
+	void aNoticeThatNamesOnlyAPageLeadsThere() {
+		Notice news = new Notice("update", OWNER, tau.Notifications.Sender.TAU, "tau", Kind.NEWS, "Update", "Text", null, null, null, null,
+			"https://example.com/", 1, false);
+		show(List.of(), Set.of(), news);
+		((javax.swing.AbstractButton) card(Section.NOTICES, 0).open).doClick(0);
+		assertEquals(List.of(news), opened);
 	}
 
 	@Test

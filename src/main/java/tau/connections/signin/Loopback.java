@@ -78,7 +78,7 @@ final class Loopback implements AutoCloseable {
 		Loopback l = new Loopback(server, executor, state);
 		server.createContext("/", l::handle);
 		server.start();
-		CompletableFuture.delayedExecutor(timeout.toMillis(), TimeUnit.MILLISECONDS)
+		CompletableFuture.delayedExecutor(timeout.toMillis(), TimeUnit.MILLISECONDS, work -> Thread.ofVirtual().start(work))
 			.execute(() -> l.fail(Failure.TIMED_OUT));
 		return l;
 	}
