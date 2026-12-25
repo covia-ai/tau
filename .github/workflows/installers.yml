@@ -17,7 +17,7 @@ name: Installers
 # missing, or whose signatures do not verify, fails, and no release is
 # drafted. A release tag is also built on a released Covia; a SNAPSHOT Covia
 # is refused unless the run was started by hand on the tag with
-# allow-snapshot-covia, and the notes then name the Covia commit
+# allow-snapshot-covia and covia-commit, and the notes then name the Covia commit
 # (packaging/covia-record.sh). The tag sets the version, gives every job the
 # signing secrets of the `release` environment, and ends with a draft GitHub
 # release of every installer, the jar, and one SHA256SUMS.txt
@@ -42,7 +42,8 @@ on:
       covia-commit:
         description: >-
           The Covia commit to build on, by its full id. Empty: Covia's develop
-          branch as it is now.
+          branch as it is now, except on a tag with a SNAPSHOT Covia, which
+          must name one.
         type: string
         default: ''
 
