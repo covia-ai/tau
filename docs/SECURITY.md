@@ -71,8 +71,8 @@ login passphrase + vault.salt
                                       └─ AES-256-GCM ──► keys.enc (older installs' keys)
 ```
 
-New installations generate twelve words; import and recovery also accept a
-valid twenty-four-word phrase. The BIP39 passphrase is empty, so there is no
+New installations generate twelve words; import and recovery also accept
+the other standard lengths, up to twenty-four. The BIP39 passphrase is empty, so there is no
 "25th word". The recovery phrase is a bearer-equivalent master secret and
 belongs offline. The raw seed can be revealed under *Settings → Identity*
 behind the vault passphrase; it reproduces the identity and the store key but

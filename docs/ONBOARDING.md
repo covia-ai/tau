@@ -40,7 +40,7 @@ brought over goes to unlock, not to this wizard.
 3. **Your identity:** *Create a new identity* shows a new twelve-word phrase
    (*Your recovery phrase*, with *Copy* and *I've saved it*), then *Confirm
    your phrase* asks for two of its words by number; *Import an existing
-   recovery phrase* takes a twelve- or twenty-four-word BIP39 phrase, from
+   recovery phrase* takes a BIP39 phrase of twelve to twenty-four words, from
    Tau or a Convex wallet.
 4. **Name** (*What should I call you?*): what the assistant calls the owner.
    *Finish* starts the venue.

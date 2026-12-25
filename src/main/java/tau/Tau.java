@@ -1041,7 +1041,7 @@ public final class Tau {
 				Vault v = Vault.open(home, passphrase); // new passphrase, existing salt
 				String runningSeed = venueSeedHex;
 				if (runningSeed != null && !runningSeed.equals(seedHex)) {
-					throw new IOException("That recovery phrase does not match the running venue");
+					throw new Vault.WrongPhrase("That recovery phrase does not match the running venue", null);
 				}
 				if (runningSeed == null) {
 					v.verifyStoreAccess(config.venueConfig(), seedHex);
@@ -1079,6 +1079,9 @@ public final class Tau {
 				}
 				AMap<AString, ACell> venueConfig = Vault.secure(config.venueConfig(), seedHex);
 				launchVenueWith(venueConfig, this::unlocked);
+			} catch (Vault.WrongPhrase e) {
+				log.warn("Recovery refused: {}", e.getMessage());
+				SwingUtilities.invokeLater(() -> unlockFailed("That recovery phrase doesn't match the data here."));
 			} catch (Exception e) {
 				log.error("Recovery failed", e);
 				SwingUtilities.invokeLater(() -> unlockFailed("Recovery failed. See the logs."));

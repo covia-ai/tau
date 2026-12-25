@@ -26,7 +26,9 @@ import convex.core.data.AString;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.util.JSON;
+import convex.etch.EtchCorruptionError;
 import convex.etch.EtchStore;
+import covia.exception.ConfigurationException;
 import covia.venue.Config;
 
 /**
@@ -227,6 +229,14 @@ public final class Vault {
 			.assoc(Strings.create("etch"), etch);
 	}
 
+	/** A valid recovery phrase, but not the one this data belongs to. */
+	@SuppressWarnings("serial")
+	public static final class WrongPhrase extends IOException {
+		public WrongPhrase(String message, Throwable cause) {
+			super(message, cause);
+		}
+	}
+
 	/** Whether {@code venueConfig}'s store is a file already here, for a recovered seed to be checked against. */
 	public static boolean hasStore(AMap<AString, ACell> venueConfig) {
 		String store = new Config(venueConfig).getStore();
@@ -238,6 +248,8 @@ public final class Vault {
 	 * changing any vault credential files. Recovery uses this before replacing
 	 * {@code identity.enc}; a mistyped but valid recovery phrase must not destroy
 	 * the last usable encrypted identity.
+	 *
+	 * @throws WrongPhrase if the store belongs to another phrase
 	 */
 	public void verifyStoreAccess(AMap<AString, ACell> venueConfig, String seedHex) throws IOException {
 		Config secured = new Config(secure(venueConfig, seedHex));
@@ -245,8 +257,10 @@ public final class Vault {
 		Path storeFile = Path.of(secured.getStore());
 		try (EtchStore ignored = EtchStore.create(storeFile.toFile(), secured.getEtchConfig())) {
 			// Opening the authenticated Etch v3 header is the verification.
-		} catch (IOException | RuntimeException e) {
-			throw new IOException("The recovery phrase does not unlock the encrypted store", e);
+		} catch (ConfigurationException e) {
+			throw new WrongPhrase("The recovery phrase does not unlock the encrypted store", e); // another key's store
+		} catch (IOException | RuntimeException | EtchCorruptionError e) {
+			throw new IOException("The encrypted store could not be opened to check the recovery phrase", e);
 		}
 	}
 

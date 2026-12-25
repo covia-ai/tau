@@ -16,6 +16,9 @@ public final class Mnemonic {
 
 	public static final int DEFAULT_WORDS = 12;
 
+	/** The fewest words a phrase may have when setting up. */
+	static final int MIN_WORDS = 12;
+
 	private Mnemonic() {
 	}
 
@@ -24,7 +27,7 @@ public final class Mnemonic {
 		return BIP39.createSecureMnemonic(words);
 	}
 
-	/** True if {@code phrase} is a recovery phrase to take: 12 or 24 BIP39 words, with their checksum. */
+	/** True if {@code phrase} is a recovery phrase to take: 12 to 24 BIP39 words, with their checksum. */
 	public static boolean isValid(String phrase) {
 		return checkReason(phrase) == null;
 	}
@@ -33,7 +36,7 @@ public final class Mnemonic {
 	public static String checkReason(String phrase) {
 		String words = normalise(phrase);
 		int n = words.isEmpty() ? 0 : words.split(" ").length;
-		if (n != 12 && n != 24) return "a recovery phrase has 12 or 24 words, not " + n;
+		if (n < MIN_WORDS) return "a recovery phrase has at least " + MIN_WORDS + " words, not " + n;
 		return BIP39.checkMnemonic(words);
 	}
 

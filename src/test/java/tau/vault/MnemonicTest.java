@@ -42,12 +42,14 @@ class MnemonicTest {
 	}
 
 	@Test
-	void takesTwelveOrTwentyFourWordsAlone() {
-		assertTrue(Mnemonic.isValid(Mnemonic.generate(24)));
-		String eighteen = Mnemonic.generate(18);
-		assertFalse(Mnemonic.isValid(eighteen));
-		assertNotNull(Mnemonic.checkReason(eighteen));
-		assertTrue(Mnemonic.isAnyLength(eighteen), "for reopening data the phrase is checked against");
+	void takesEveryStandardLengthFromTwelveWords() {
+		for (int words : new int[] { 12, 15, 18, 21, 24 }) {
+			assertTrue(Mnemonic.isValid(Mnemonic.generate(words)), words + " words");
+		}
+		String nine = Mnemonic.generate(9);
+		assertFalse(Mnemonic.isValid(nine));
+		assertNotNull(Mnemonic.checkReason(nine));
+		assertTrue(Mnemonic.isAnyLength(nine), "for reopening data the phrase is checked against");
 		assertFalse(Mnemonic.isAnyLength("not a real recovery phrase at all"));
 	}
 }

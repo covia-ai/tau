@@ -124,7 +124,7 @@ class VaultTest {
 		Vault recovery = Vault.open(home, "new-passphrase".toCharArray());
 		recovery.verifyStoreAccess(base, seed);
 		String otherSeed = Mnemonic.toSeedHex(Mnemonic.generate(12));
-		assertThrows(IOException.class, () -> recovery.verifyStoreAccess(base, otherSeed));
+		assertThrows(Vault.WrongPhrase.class, () -> recovery.verifyStoreAccess(base, otherSeed));
 
 		// The same seed reopens the store and reads the marker — the store key comes
 		// from the seed alone, never the passphrase, so recovery (which reaches the

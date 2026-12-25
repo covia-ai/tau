@@ -527,7 +527,7 @@ public final class OnboardingWizard extends JPanel {
 				}
 			}
 			case IMPORT -> {
-				if (!canImport(importArea.getText())) return "That's not a valid recovery phrase. It has 12 or 24 words.";
+				if (!canImport(importArea.getText())) return "That's not a valid recovery phrase. It usually has 12 or 24 words.";
 			}
 			case NAME -> {
 				if (Identity.sanitise(nameField.getText()).isEmpty()) return "Please enter a name.";
