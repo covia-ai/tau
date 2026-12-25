@@ -527,6 +527,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void setTellOfUpdates(boolean value) {
+				app.updates().setOn(value);
+			}
+
+			@Override
 			public void setCompactAtNextStart(boolean value) {
 				try {
 					app.setCompactAtNextStart(value);
@@ -1120,6 +1125,7 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void onOpen(tau.Notifications.Notice notice) {
 				if (notice.connection() != null) openMcpSignIn(notice.connection());
+				else if (notice.link() != null) tau.ui.components.Links.open(notice.link());
 				else nav.go(NavPoint.of(notice.place().split("/")));
 			}
 
@@ -1556,6 +1562,7 @@ public final class MainWindow extends JFrame {
 			app.hasRememberedPassphrase(), app.startAtSignInUnavailable());
 		settingsScreen.general().refreshVoice(app.readRepliesAloud(), app.sendAfterPauseSeconds());
 		settingsScreen.general().refreshModelSilence(app.modelSilenceSeconds());
+		settingsScreen.general().refreshUpdates(app.updates().on(), app.updates().applies());
 		settingsScreen.general().refreshStore(app.storeReport());
 		settingsScreen.theme().refresh(app.mode(), app.theme(), app.accent(), app.higherContrast());
 		settingsScreen.theme().refreshLayout(railShell, tau.ui.components.Density.compact());

@@ -81,4 +81,6 @@ that call the old operation names still work.
   ([INTEGRATIONS.md](docs/INTEGRATIONS.md#claude-code)).
 - An agent with unrestricted permissions and connected services can't be used
   together ([CONNECTIONS.md](docs/CONNECTIONS.md)).
-- There is no update check yet: download a new version to upgrade.
+- Tau looks once a day for a new version and tells you in the Inbox, with a
+  link. It sends nothing about you, installs nothing, and can be turned off in
+  *Settings → General* ([INBOX.md](docs/INBOX.md#a-new-version-of-tau)).

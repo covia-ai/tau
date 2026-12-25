@@ -90,6 +90,8 @@ public final class Notifications {
 	public static final AString REASON = Strings.intern("reason");
 	/** In a notice's data: the connection whose sign-in its button starts. */
 	public static final AString CONNECTION = Strings.intern("connection");
+	/** In a notice's data: the web page its button opens in the browser. */
+	public static final AString LINK = Strings.intern("link");
 
 	/** How long a notice stays after the owner has read it. */
 	static final long KEEP_READ_MILLIS = TimeUnit.DAYS.toMillis(30);
@@ -103,12 +105,12 @@ public final class Notifications {
 
 	/**
 	 * One notice in an inbox. {@code from} is the DID of whoever's words it
-	 * holds, and {@code sender} what that is; {@code place}, {@code action} and
-	 * {@code connection} are Tau's alone, since nobody else's say-so opens
+	 * holds, and {@code sender} what that is; {@code place}, {@code action},
+	 * {@code connection} and {@code link} are Tau's alone, since nobody else's say-so opens
 	 * anything. {@code owner} is the DID whose inbox holds it.
 	 */
 	public record Notice(String id, String owner, Sender sender, String from, Kind kind, String title, String text, String reason,
-			String place, String action, String connection, long created, boolean read) {
+			String place, String action, String connection, String link, long created, boolean read) {
 
 		/** The id of the agent or god it is from, or null for anything else. */
 		public String agent() {
@@ -224,6 +226,7 @@ public final class Notifications {
 			str(RT.getIn(item, Fields.NAME)), str(RT.getIn(item, Fields.DESCRIPTION)),
 			ours ? str(RT.getIn(data, REASON)) : null, ours ? str(RT.getIn(data, PLACE)) : null,
 			ours ? str(RT.getIn(data, ACTION)) : null, ours ? str(RT.getIn(data, CONNECTION)) : null,
+			ours ? str(RT.getIn(data, LINK)) : null,
 			RT.getIn(item, Fields.CREATED) instanceof CVMLong at ? at.longValue() : 0, isRead(item));
 	}
 
