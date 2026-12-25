@@ -5,6 +5,7 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.geom.Ellipse2D;
 
+import javax.swing.Icon;
 import javax.swing.JLabel;
 
 import com.formdev.flatlaf.ui.FlatUIUtils;
@@ -18,15 +19,21 @@ import com.formdev.flatlaf.util.UIScale;
 @SuppressWarnings("serial")
 public final class Badge extends JLabel {
 
-	private final Tone tone;
+	private Tone tone;
 	private final int size;
 
 	/** {@code size}: the diameter, of which the icon takes five-eighths. */
 	public Badge(String icon, Tone tone, int size) {
-		super(Lucide.icon(icon, Math.round(size * 5 / 8f), tone::colour), CENTER);
-		this.tone = tone;
+		super((Icon) null, CENTER);
 		this.size = size;
 		setOpaque(false);
+		show(icon, tone);
+	}
+
+	/** Changes what the badge shows: for a list's one badge, which paints every row. */
+	public void show(String icon, Tone tone) {
+		this.tone = tone;
+		setIcon(Lucide.icon(icon, Math.round(size * 5 / 8f), tone::colour));
 	}
 
 	@Override

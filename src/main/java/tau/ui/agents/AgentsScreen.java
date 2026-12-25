@@ -74,11 +74,19 @@ public final class AgentsScreen extends JPanel {
 	 * @param grant  what it may do, in words
 	 * @param role   for the venue's own agents, its role ("the administrator"); else null
 	 * @param did    its identity (an agent's DID), from which its mark and fingerprint come; null when it has none to show
+	 * @param status its run state as the venue names it ({@code RUNNING}, {@code SLEEPING}, …), from which the
+	 *               State column's mark comes; null when the venue names none
 	 */
-	public record Row(String id, String name, Kind kind, String venue, String state, String grant, String role, String did) {
+	public record Row(String id, String name, Kind kind, String venue, String state, String grant, String role, String did,
+			String status) {
+
+		/** A row whose run state the venue does not name: an outside agent, or states that couldn't be read. */
+		public Row(String id, String name, Kind kind, String venue, String state, String grant, String role, String did) {
+			this(id, name, kind, venue, state, grant, role, did, null);
+		}
 
 		public Row(String id, String name, Kind kind, String venue, String state, String grant, String role) {
-			this(id, name, kind, venue, state, grant, role, null);
+			this(id, name, kind, venue, state, grant, role, null, null);
 		}
 	}
 
@@ -176,6 +184,7 @@ public final class AgentsScreen extends JPanel {
 	static final String WAITING_ON_YOU = "Waiting on you";
 
 	private static final String[] COLUMNS = { "Agent", "Kind", "Lives on", "State", "Access" };
+	private static final int STATE_COLUMN = 3;
 
 	private final Host host;
 	private final Model model = new Model();
@@ -449,6 +458,35 @@ public final class AgentsScreen extends JPanel {
 	static String stateWords(Row row, Activity a) {
 		boolean waiting = row.kind() != Kind.OUTSIDE_MCP && agentState(row.id(), a) == tau.ui.orbit.OrbitPainter.State.WAITING;
 		return waiting ? WAITING_ON_YOU : row.state();
+	}
+
+	/**
+	 * The mark before an agent's state, in the State column here and in the
+	 * header of its own page: a {@code Lucide} icon in a tone, chosen from the
+	 * run state as the venue names it, never from the words shown for it.
+	 */
+	public record StateMark(String icon, tau.ui.components.Tone tone) {
+
+		/** While one of your agents waits on your answer: the amber hourglass, as everywhere it waits on you. */
+		static final StateMark WAITING = new StateMark("hourglass", tau.ui.components.Tone.WARNING);
+
+		/** The mark for the venue's run state ({@code RUNNING}, {@code SLEEPING}, …); null for none or one with no mark. */
+		public static StateMark of(String status) {
+			if (status == null) return null;
+			return switch (status) {
+				case "RUNNING" -> new StateMark("loader-circle", tau.ui.components.Tone.ACCENT);
+				case "SLEEPING" -> new StateMark("moon", tau.ui.components.Tone.MUTED);
+				case "SUSPENDED" -> new StateMark("circle-pause", tau.ui.components.Tone.WARNING);
+				case "TERMINATED" -> new StateMark("circle-x", tau.ui.components.Tone.MUTED);
+				default -> null;
+			};
+		}
+	}
+
+	/** A row's mark in the State column, by the rule of {@link #stateWords}: waiting on you first, else its run state's. */
+	static StateMark stateMark(Row row, Activity a) {
+		boolean waiting = row.kind() != Kind.OUTSIDE_MCP && agentState(row.id(), a) == tau.ui.orbit.OrbitPainter.State.WAITING;
+		return waiting ? StateMark.WAITING : StateMark.of(row.status());
 	}
 
 	/**
@@ -833,7 +871,8 @@ public final class AgentsScreen extends JPanel {
 	/**
 	 * The agent cell: its generated mark (a pattern, never a face), its display
 	 * name, and, muted in mono, the short fingerprint of its Agent ID. Ids stay
-	 * one step away (Copy id, Agent info). The rest is plain text on the card colour.
+	 * one step away (Copy id, Agent info). A state leads with its {@linkplain
+	 * #stateMark mark}. The rest is plain text on the card colour.
 	 */
 	private final class Cell extends DefaultTableCellRenderer {
 		@Override
@@ -850,6 +889,13 @@ public final class AgentsScreen extends JPanel {
 						+ hex(Theme.muted()) + "'>" + Labels.escape(tau.ui.components.IdentityMark.fingerprint(row.did()))
 						+ "</span></html>");
 				setToolTipText(row.did() != null ? "Agent ID " + row.did() : null);
+			}
+			if (c == STATE_COLUMN) {
+				StateMark mark = stateMark(model.rows.get(t.convertRowIndexToModel(r)), activity);
+				if (mark != null) {
+					setIcon(tau.ui.components.Lucide.icon(mark.icon(), 14, mark.tone()::colour));
+					setIconTextGap(UIScale.scale(6));
+				}
 			}
 			setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
 			if (!selected) setBackground(Theme.card());

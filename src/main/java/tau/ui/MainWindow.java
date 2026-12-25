@@ -2515,11 +2515,12 @@ public final class MainWindow extends JFrame {
 				List<tau.ui.agents.AgentsScreen.Row> rows = new java.util.ArrayList<>();
 				for (tau.model.AgentRef a : agents) {
 					String role = operator ? tau.AgentInfo.godRole(a.id()) : null;
+					String status = tau.AgentInfo.rosterStatus(read.statuses() == null ? null : read.statuses().get(a.id()),
+						read.statuses() != null);
 					rows.add(new tau.ui.agents.AgentsScreen.Row(a.id(), a.name(),
 						role != null ? tau.ui.agents.AgentsScreen.Kind.VENUE : tau.ui.agents.AgentsScreen.Kind.YOURS,
-						"This computer", tau.AgentInfo.rosterState(read.statuses() == null ? null : read.statuses().get(a.id()),
-						read.statuses() != null),
-						role != null ? "Looks after this computer" : "Acts for you", role, agentDID(a.id())));
+						"This computer", tau.AgentInfo.state(status),
+						role != null ? "Looks after this computer" : "Acts for you", role, agentDID(a.id()), status));
 				}
 				long now = System.currentTimeMillis();
 				java.util.Map<String, List<String>> roomsByToken = read.roomsByToken();

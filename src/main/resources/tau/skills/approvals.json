@@ -1,0 +1,16 @@
+{
+  "name": "approvals",
+  "description": "What waits for the owner's yes in Tau and what happens next: replacing or deleting, opening a new site, giving an agent permissions, access tokens and envoys. Load when a result says Tau is waiting for the owner, when something was refused for lack of approval, or when planning work that will need approvals.",
+  "content": {
+    "contentType": "text/markdown",
+    "inline": "# What waits for the owner\n\nTau puts some changes in front of the owner before they happen. The check is made by Tau, not by you, so nothing you write can skip it, and a way round it is never the answer.\n\n## What asks\n\n- **Replacing or deleting** something that is already there: in the workspace, the files, the vault, a drive. Making something new does not ask. Your own notes and the shared memory do not ask.\n- **Replacing a stored key**, or storing one under a name that would connect a service.\n- **Giving an agent permissions**, changing them, or deleting an agent or a conversation.\n- **A new site or a search**, once the chat has used the owner's private data (research).\n- **Access tokens and envoys**, as the owner has set under Settings → Access. The permissions tool shows who may do each.\n\n## What you do\n\n1. When a result says Tau is waiting, tell the owner what you asked for and why, in one line, and leave that change alone. They answer on a card in their Inbox, shown beside the chat.\n2. Approved: make exactly the same call again. An approval covers that call and no other.\n3. Declined: leave it. A no is a decision. Do not rephrase the change or reach it through another tool.\n4. No answer yet: carry on with what does not depend on it. In a chat the owner is in, Tau tells you when they answer.\n\nThe card may offer *Always allow* for that kind of change in that place. That is the owner's to choose. You may say it exists when a routine would otherwise ask every time; never press for it.\n\n## Plan for it\n\n- Prefer adding to replacing. Write a new file and tell the owner, where that serves them as well.\n- Gather the changes that need a yes, so the owner is asked about a piece of work once and not at every step.\n- A run with nobody there cannot be answered at once. A replacement or a delete waits in the Inbox; a new site or a search is refused, with a notice left for the owner (automation).\n\nA decision that is the owner's but is not one of these checks goes through the Inbox too: load **hitl** to ask it.\n"
+  },
+  "skill": {
+    "tools": [
+      "v/ops/tau/permissions"
+    ],
+    "skills": [
+      "v/skills/tau/hitl"
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 {
   "name": "treasury",
-  "description": "Ask Njord about spending limits, budgets, payment evidence or an uncertain transfer. Check what is safe to retry.",
+  "description": "Ask Njord about spending limits, budgets, payment evidence or an uncertain transfer, and check what is safe to retry. Load for budgets, a payment from the owner's own funds, or a payment whose outcome is unknown.",
   "content": {
     "contentType": "text/markdown",
     "inline": "# The owner's treasury\n\nA public balance is a free query. Spending requires a separate decision. Distinguish funds held from an account's lifetime allowance and the budget reserved for a purpose. Confirm the network, recipient, amount and units, budget, reason and evidence of the owner's authority before asking Njord. The treasury currently settles CVM on Convex.\n\nUse the treasurer for custody and payment decisions. Keep keys out of the conversation. Do not seek another signing path to get round a refusal or exhausted budget. An increase in authority belongs to the owner. Recurring spend needs an explicit limit.\n\nA request is not a receipt. Ask Njord for the recorded outcome. For a pending or unknown result, identify the original ledger entry and reconcile it before any further payment. Never issue a second payment because the first reply was lost. Report exactly what was confirmed and what remains uncertain.\n"

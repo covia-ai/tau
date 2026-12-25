@@ -206,6 +206,9 @@ FAKE_COVIA=0.13.0-SNAPSHOT FAKE_COVIA_COMMIT="" fake_run "$in" 1.0.0-beta.1
 expect fail "a SNAPSHOT Covia with no commit on record is refused" env ALLOW_SNAPSHOT_COVIA=true packaging/release.sh "$in" v1.0.0-beta.1
 FAKE_COVIA=0.13.0-SNAPSHOT fake_run "$in" 1.0.0-SNAPSHOT
 expect pass "a branch's run on a SNAPSHOT Covia is still checked" packaging/release.sh "$in" 1.0.0-SNAPSHOT
+packaging/covia-record.sh write "$work/released-convex.txt" 0.13.0-SNAPSHOT "$covia_commit" "" > /dev/null
+expect pass "a SNAPSHOT Covia on a released Convex, with no Convex commit, still gets its notes" \
+	packaging/covia-record.sh notes "$work/released-convex.txt"
 expect fail "the jar job refuses a SNAPSHOT Covia for a tag before building" packaging/covia-record.sh check-version 0.13.0-SNAPSHOT
 expect pass "the jar job allows a released Covia" packaging/covia-record.sh check-version 0.13.0
 expect pass "the jar job allows a SNAPSHOT Covia when asked for" env ALLOW_SNAPSHOT_COVIA=true packaging/covia-record.sh check-version 0.13.0-SNAPSHOT

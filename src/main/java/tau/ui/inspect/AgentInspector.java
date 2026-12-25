@@ -211,13 +211,9 @@ public final class AgentInspector {
 	private static StatusLabel state(AgentInfo.Summary a) {
 		String words = AgentInfo.state(a.status());
 		if (a.error() != null) return new StatusLabel(words, "circle-alert", Tone.ERROR);
-		return switch (a.status() == null ? "" : a.status()) {
-			case "RUNNING" -> new StatusLabel(words, "loader-circle", Tone.ACCENT);
-			case "SLEEPING" -> new StatusLabel(words, "moon", Tone.MUTED);
-			case "SUSPENDED" -> new StatusLabel(words, "circle-pause", Tone.WARNING);
-			case "TERMINATED" -> new StatusLabel(words, "circle-x", Tone.MUTED);
-			default -> new StatusLabel(words, "info", Tone.MUTED);
-		};
+		// The same mark the Agents table gives the state.
+		tau.ui.agents.AgentsScreen.StateMark mark = tau.ui.agents.AgentsScreen.StateMark.of(a.status());
+		return (mark != null) ? new StatusLabel(words, mark.icon(), mark.tone()) : new StatusLabel(words, "info", Tone.MUTED);
 	}
 
 	static Readout document(AgentInfo.Summary a, Consumer<String> saveInstructions) {
@@ -248,9 +244,9 @@ public final class AgentInspector {
 					+ "(or fewer) and its model is an Ollama model here.");
 		}
 		if (a.permissions() != null) {
-			for (String p : a.permissions()) {
-				if (tau.model.AgentPermissions.UNRESTRICTED_WORDS.equals(p)) d.pair("Permissions", p, Styles.WARNING);
-				else d.prose(p);
+			for (tau.model.AgentPermissions.Grant p : a.permissions()) {
+				if (tau.model.AgentPermissions.UNRESTRICTED_WORDS.equals(p.words())) d.pair("Permissions", p.words(), Styles.WARNING);
+				else permission(d, p);
 			}
 		}
 		if (!a.always().isEmpty()) {
@@ -268,6 +264,18 @@ public final class AgentInspector {
 			list(d, a.unavailable(), "");
 		}
 		return d;
+	}
+
+	/**
+	 * One grant as a line of the list: a green check for what it may do
+	 * outright, and an amber hourglass, the mark of what waits on the owner,
+	 * where it asks first, with when it asks following the words, muted.
+	 */
+	private static void permission(Readout d, tau.model.AgentPermissions.Grant grant) {
+		String asks = grant.asksFirst();
+		if (asks == null) d.point("check", tau.ui.components.Tone.SUCCESS, grant.words(), null);
+		else d.point("hourglass", tau.ui.components.Tone.WARNING, grant.words(),
+			Character.toUpperCase(asks.charAt(0)) + asks.substring(1));
 	}
 
 	/** Everything technical about the agent, for the Details fold: nothing that was on the page is dropped. */
@@ -325,7 +333,8 @@ public final class AgentInspector {
 
 	/** Whether {@code a}'s permissions read as everything its owner can do. */
 	static boolean unrestricted(AgentInfo.Summary a) {
-		return a.permissions() == null || a.permissions().equals(List.of(tau.model.AgentPermissions.UNRESTRICTED_WORDS));
+		return a.permissions() == null
+			|| a.permissions().equals(List.of(new tau.model.AgentPermissions.Grant(tau.model.AgentPermissions.UNRESTRICTED_WORDS, null)));
 	}
 
 	/**
@@ -341,7 +350,8 @@ public final class AgentInspector {
 			d.note("Its deletes and overwrites don't ask you first, scheduled runs included.");
 			return;
 		}
-		boolean assistantSet = tau.model.AgentPermissions.assistantWords(a.permissions());
+		boolean assistantSet = tau.model.AgentPermissions.assistantWords(
+			a.permissions().stream().map(tau.model.AgentPermissions.Grant::sentence).toList());
 		if (assistantSet) {
 			d.section("Doesn't ask first").tip("What it does without waiting for you.");
 			for (String s : tau.model.AgentPermissions.DOES_NOT_ASK) d.prose(s);
