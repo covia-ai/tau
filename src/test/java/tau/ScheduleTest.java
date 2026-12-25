@@ -144,6 +144,16 @@ class ScheduleTest {
 	}
 
 	@Test
+	void whatIsHiddenNamesNothingAndIsFound() {
+		ACell hidden = Maps.of("operation", OP, "input", covia.api.Fields.HIDDEN);
+		assertNull(Schedule.purpose(Maps.of("input", hidden)), "a hidden input is no title");
+		assertTrue(Schedule.hides(hidden));
+		assertTrue(Schedule.hides(convex.core.data.Vectors.of(hidden)));
+		assertFalse(Schedule.hides(Maps.of("operation", OP, "input", "HIDDEN away")));
+		assertFalse(Schedule.hides(null));
+	}
+
+	@Test
 	void runNowAndCancelActOnlyOnTheOwnersEvents() throws Exception {
 		EmbeddedVenue venue = shared.venue();
 		String did = Identity.of("schedule-actions").userDID(venue.did());

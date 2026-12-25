@@ -237,8 +237,20 @@ public final class Schedule {
 		ACell input = RT.getIn(event, "input");
 		ACell handed = RT.getIn(input, Fields.INPUT);
 		if (handed == null) handed = RT.getIn(input, Fields.MESSAGE);
+		if (Fields.HIDDEN.equals(handed)) return null; // kept out of the record: it says nothing of what it was for
 		String words = SessionHistory.wordsOf(handed);
 		return (words != null && !words.isBlank()) ? words.strip() : null;
+	}
+
+	/** Whether {@code value}, from a record or an event, has something hidden in it: a secret, or what may hold one. */
+	public static boolean hides(ACell value) {
+		if (Fields.HIDDEN.equals(value)) return true;
+		if (value instanceof AMap<?, ?> map) {
+			for (long i = 0; i < map.count(); i++) if (hides(map.entryAt(i).getValue())) return true;
+		} else if (value instanceof AVector<?> vec) {
+			for (long i = 0; i < vec.count(); i++) if (hides(vec.get(i))) return true;
+		}
+		return false;
 	}
 
 	private static String str(ACell c) {
