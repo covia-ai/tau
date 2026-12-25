@@ -112,6 +112,10 @@ the repository alone:
   from `Theme`.
 - Any change to what one of Tau's adapters stores adds a migration step and its
   state to `AdapterStatesTest` ([APP_STATE.md](docs/APP_STATE.md#changing-a-stored-shape)).
+- Give `supplyAsync`, `runAsync` and `delayedExecutor` an executor (a virtual
+  thread, unless order matters). By default they share Java's common pool,
+  whose few workers also deliver every HTTP client answer, so one blocking task
+  there can hold up the rest and stop time limits falling.
 - Change case with `toLowerCase(Locale.ROOT)` and `toUpperCase(Locale.ROOT)`,
   never the bare forms, which follow the computer's language.
 
