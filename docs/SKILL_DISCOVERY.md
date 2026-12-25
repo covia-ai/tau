@@ -268,6 +268,27 @@ separately. Several branches can be appropriate for one request.
 | “Manage this venue's Telegram bot.” | `integrations → messaging → telegram-bot → telegram-bot-management` | Verify the bot identity and respect operator limits. |
 | “Revoke the token that let them in.” | `security → mcp-tokens` | Name the token and send the owner to Settings, or Hermod for an envoy's. No key creation or display, including after adapter discovery. |
 
+### Asking a real model
+
+The tests in the build use scripted models, which load what they are told to.
+`tau.tools.RoutingCheck` (test code, with `ScriptedModel`) puts each request
+in the table above to a real model, each in a chat of its own on a scratch
+venue, and prints which skills the model loaded beside the route expected.
+It reads the table from this file, so a row added here is asked at the next
+run.
+
+It is run by hand and never by a test run or by CI. It does nothing unless
+`TAU_ROUTING_KEY` holds a key for the model, a name of its own so that a
+provider's key set for other work is not spent here. `TAU_ROUTING_MODEL`
+names another model's path, and `TAU_ROUTING_SECRET` the secret its key is
+stored as. A run costs one short conversation for each row.
+
+A model's choices vary, so the output is a report to read, not a gate. A
+request that goes somewhere else on most runs is a fault in a description:
+fix the entry's line or the child's trigger, never the model's answer.
+`RoutingCheckTest` holds only what needs no model: that the table reads as
+requests and routes, and that every route starts at an entry point.
+
 ### A session that gains expertise
 
 Run the handoff above as a sequence. First find the partner and agree the
