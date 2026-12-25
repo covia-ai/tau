@@ -56,7 +56,12 @@ public final class SkillIndex {
 	 */
 	public static java.util.Map<String, Tool> tools(EmbeddedVenue venue, String userDID, List<Skill> index) {
 		java.util.Map<String, Tool> out = new java.util.HashMap<>();
-		covia.grid.Venue client = venue.clientAs(userDID);
+		covia.grid.Venue client;
+		try {
+			client = venue.clientAs(userDID);
+		} catch (RuntimeException e) {
+			return java.util.Map.of(); // the venue is closing: the skills still show, by reference
+		}
 		for (Skill s : index) {
 			for (String op : s.tools()) {
 				if (out.containsKey(op)) continue;
@@ -197,7 +202,8 @@ public final class SkillIndex {
 		List<String> out = new ArrayList<>();
 		for (long i = 0; i < v.count(); i++) {
 			String s = str((ACell) v.get(i));
-			if (s != null) out.add(s);
+			if (s != null && !s.isBlank()) out.add(s); // a blank reference names nothing
+
 		}
 		return List.copyOf(out);
 	}

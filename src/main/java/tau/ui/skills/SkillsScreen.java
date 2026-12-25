@@ -29,7 +29,6 @@ import com.formdev.flatlaf.FlatClientProperties;
 import tau.SkillIndex;
 import tau.ui.components.Chip;
 import tau.ui.components.EmptyState;
-import tau.ui.components.EntityLink;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
 import tau.ui.components.ScreenBar;
@@ -40,10 +39,11 @@ import tau.ui.components.Tone;
 /**
  * The <b>Skills</b> screen: the skills the assistant can discover, as an
  * expandable tree — each skillset it searches at the root, the skills in it,
- * and under each skill what it reveals ({@link SkillTree}) — beside a
- * {@link Readout} of whatever is selected: what a skill does, the tools it
- * grants and what it reveals; what a directory is. Directories, shadowed
- * skills and reveals the index could not read are muted.
+ * and under each skill what it leads to ({@link SkillTree}) — beside a
+ * {@link SkillPage} for whatever is selected. Directories, shadowed skills
+ * and anything the index could not read are muted in the tree. The screen
+ * is a {@link tau.ui.nav.NavPage}: each level of the tree down to what is
+ * selected is a step, so it has an address and a breadcrumb.
  *
  * <p>Dumb: it shows the index it is given, which the app reads again on every
  * visit and whenever the skills may have changed. An index that says what the
@@ -67,6 +67,8 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 	private SkillPage page;
 	/** What the venue says of each tool a skill grants, by its reference. */
 	private Map<String, SkillIndex.Tool> tools = Map.of();
+	/** Whether the selection is moving under the keys, as against the pointer or a link; a test says so itself. */
+	java.util.function.BooleanSupplier byKeys = () -> java.awt.EventQueue.getCurrentEvent() instanceof java.awt.event.KeyEvent;
 	private boolean shown;
 	/** Whether the tree is being rebuilt, when what is selected goes and comes back without the owner moving. */
 	private boolean rebuilding;
@@ -88,8 +90,12 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 		tree.setBorder(BorderFactory.createEmptyBorder(4, 8, 8, 8));
 		tree.addTreeSelectionListener(e -> {
 			showSelected();
-			// A skill chosen here is a step in the window's history; one put back after a rebuild is not.
-			if (!rebuilding) tau.ui.nav.Navigator.moved(this);
+			if (rebuilding) return; // put back after a rebuild: the owner went nowhere
+			pendingReveal = null; // the owner has chosen something else
+			// A skill opened with the pointer or from a row is a step in the window's history. Moving the
+			// selection with the keys is looking down a list: the path along the top follows, with no step.
+			if (byKeys.getAsBoolean()) tau.ui.nav.Navigator.settled(this);
+			else tau.ui.nav.Navigator.moved(this);
 		});
 		ToolTipManager.sharedInstance().registerComponent(tree);
 
@@ -268,13 +274,6 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 				"Choose a skill to see what it does, the tools it grants and what it reveals.").bare();
 	}
 
-	/** Missing reveals and cycles back to the current skill stay plain text. */
-	Object skillRef(String path) {
-		DefaultMutableTreeNode target = byPath.get(path);
-		if (target == null || nodeOf(target).kind() == SkillTree.Kind.MISSING || path.equals(selectedPath())) return path;
-		return EntityLink.skill(path, this::reveal);
-	}
-
 	// ------------------------------------------------------------------
 	// Where this is in the window: each level of the tree down to what is selected, by its lattice path
 	// ------------------------------------------------------------------
@@ -392,7 +391,7 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 					: node.kind() == SkillTree.Kind.MISSING ? node.path() + "  ·  not found"
 					: node.label() + "  ·  shadowed");
 				if (!selected) setForeground(plain ? Theme.foreground() : Theme.muted());
-				setToolTipText(node.kind() == SkillTree.Kind.SKILL ? node.skill().description() : node.path());
+				setToolTipText(Labels.tip(node.kind() == SkillTree.Kind.SKILL ? node.skill().description() : node.path()));
 			}
 			return this;
 		}

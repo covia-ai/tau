@@ -439,8 +439,12 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public void showSkill(String path) {
-				go(Destination.SKILLS);
-				skillsScreen.reveal(path);
+				// One move: Back from the skill returns to where the link was, not to an empty Skills screen.
+				nav.quietly(() -> {
+					go(Destination.SKILLS);
+					skillsScreen.reveal(path);
+				});
+				Navigator.moved(skillsScreen);
 			}
 		});
 
@@ -2274,9 +2278,10 @@ public final class MainWindow extends JFrame {
 	private static final NavPoint SETTINGS = NavPoint.of(NavPoint.SETTINGS);
 	private static final NavPoint INSPECT = NavPoint.of(NavPoint.HOME, NavPoint.INSPECT);
 
-	/** Goes to a sidebar destination; the Vault opens on the page it was left on, and Files on the folder. */
+	/** Goes to a sidebar destination; the Vault opens on the page it was left on, Files on the folder, and Skills on the skill. */
 	public void go(Destination d) {
-		nav.go((d == Destination.VAULT || d == Destination.FILES) ? nav.asLeft(Places.point(d)) : Places.point(d));
+		boolean asLeft = d == Destination.VAULT || d == Destination.FILES || d == Destination.SKILLS;
+		nav.go(asLeft ? nav.asLeft(Places.point(d)) : Places.point(d));
 	}
 
 	/** Goes to a place of the classic layout's bottom bar; Settings opens on the section it was left on. */

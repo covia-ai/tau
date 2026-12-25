@@ -96,7 +96,7 @@ a second record that could disagree with the screen.
 
 ## What counts as a step
 
-A step is a new screen, section, tab, page, job, room or folder, whether you
+A step is a new screen, section, tab, page, job, room, folder or skill, whether you
 followed a link, used a shortcut, or chose a tab. Typing, filtering, scrolling and pop-ups are
 not. Neither is what Tau does by itself, such as showing Home once it has
 started. Going where you already are shows it afresh and adds nothing.
@@ -115,8 +115,10 @@ started. Going where you already are shows it afresh and adds nothing.
 - Going back does not read the whole screen again when only the page inside
   it changed.
 
-The sidebar's Jobs and Rooms open their lists; the Vault, Files and Settings
-open where you left them. Leaving a room keeps what you had typed and not
+The sidebar's Jobs and Rooms open their lists; the Vault, Files, Skills and
+Settings open where you left them. In Skills, opening a skill with the
+pointer or from a row is a step; moving down the tree with the arrow keys is
+not, though the path along the top follows. Leaving a room keeps what you had typed and not
 posted until you open it again, or lock Tau or switch user.
 
 Back and Forward are the arrows at the top right. They follow the history,
@@ -132,7 +134,7 @@ agent to guide you with it. A chat starts with none of this: the `system`
 skill's description says to load it to understand the environment the agent
 operates in, and `interface`, with its tools, loads from there.
 
-- It says where you are, down to the job, room or folder open, and where you
+- It says where you are, down to the job, room, folder or skill open, and where you
   were before that: the chat is on Home, so this is the screen you came from.
 - A page may offer facts about itself (`NavPage.facts`): Models gives the model
   in use, Connections how each platform and MCP server stands, each of them the

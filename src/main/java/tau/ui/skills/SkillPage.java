@@ -160,8 +160,8 @@ final class SkillPage extends JPanel {
 		};
 		OpenRow row = new OpenRow(icon, child.label(), about, figures(child),
 			child.kind() == SkillTree.Kind.MISSING, () -> open.accept(child));
-		row.setToolTipText(child.kind() == SkillTree.Kind.SKILL && child.skill().description() != null
-			? child.skill().description() : child.path());
+		row.setToolTipText(Labels.tip(child.kind() == SkillTree.Kind.SKILL && child.skill().description() != null
+			? child.skill().description() : child.path()));
 		rows.add(row);
 		return row;
 	}

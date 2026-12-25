@@ -7,7 +7,7 @@
 		"input": {
 			"type": "object",
 			"properties": {
-				"place": { "type": "string", "description": "The address of a place, as v/ops/tau/window gives it with map: true, such as settings/theme; or one open job, room or folder, such as jobs/ and a job's id." },
+				"place": { "type": "string", "description": "The address of a place, as v/ops/tau/window gives it with map: true, such as settings/theme; or one open job, room, folder or skill, such as jobs/ and a job's id." },
 				"connect": { "type": "string", "description": "The id of the service to connect, such as github. A wrong one is answered with the list." },
 				"mcpServer": {
 					"type": "object",
