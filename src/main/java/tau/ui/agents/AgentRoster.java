@@ -63,6 +63,24 @@ public final class AgentRoster {
 		return List.copyOf(rows);
 	}
 
+	/**
+	 * A principal's agents by id and name, in the rows' order, for the sidebar
+	 * and everything that names agents as it does. {@code currentId}, the agent
+	 * whose chat is open, is listed even when the venue holds no record for it,
+	 * so the chat on screen is never missing from the list; null for none.
+	 */
+	public static List<AgentRef> refs(AMap<AString, ACell> agents, String defaultId, String standardId, String currentId) {
+		List<AgentRef> refs = new ArrayList<>();
+		boolean currentListed = (currentId == null);
+		for (Row r : agents(agents, null, defaultId, standardId, false)) {
+			currentListed |= r.id().equals(currentId);
+			refs.add(new AgentRef(r.id(), r.name()));
+		}
+		if (!currentListed) refs.add(new AgentRef(currentId, AgentRef.displayName(null, currentId, standardId)));
+		refs.sort(Comparator.comparing((AgentRef a) -> !a.id().equals(defaultId)).thenComparing(AgentRef::id));
+		return List.copyOf(refs);
+	}
+
 	private static Row row(String id, AMap<AString, ACell> record, String status, String owner, String standardId,
 			boolean operator) {
 		String role = operator ? AgentInfo.godRole(id) : null;
