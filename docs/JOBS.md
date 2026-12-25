@@ -69,6 +69,13 @@ result, error and history. Each job is a place of its own, by its id
 so does a job whose record is deleted while it is open; see
 [Watcher’s absent values](WATCHER.md#absent-values-and-failures).
 
+An operation that runs another its caller names, such as a god's run bridge,
+hides in its record what the other declares secret, as Covia's own do: its
+adapter overrides `passesOn` ([Covia's adapter guide](https://github.com/covia-ai/covia/blob/develop/venue/docs/ADAPTERS.md)).
+The caller still gets the whole answer. In the detail a hidden value reads
+`HIDDEN`, with a line saying what that means, and an input or output hidden
+whole says so in words. It never becomes the job's title.
+
 The row menu and detail both open the chat named by the job's agent and
 session. For a room wait they also open the room named in its input.
 The detail links to the parent job when one is recorded.

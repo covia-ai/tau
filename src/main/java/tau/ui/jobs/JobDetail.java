@@ -103,7 +103,8 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		repaint();
 	}
 
-	private void render(ACell value) {
+	/** Shows the record {@code value}. Package-visible for tests, whose views are never on screen. */
+	void render(ACell value) {
 		AMap<AString, ACell> record = RT.ensureMap(value);
 		if (record == null) return; // not a job record: keep what is shown
 		removeAll();
@@ -157,6 +158,9 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		rows.code("Job ID", job.id());
 		json(rows, "Input", job.record().get(Fields.INPUT));
 		json(rows, "Output", job.record().get(Fields.OUTPUT));
+		if (partHidden(job.record().get(Fields.INPUT)) || partHidden(job.record().get(Fields.OUTPUT))) {
+			add(new SelectableText(SOME_HIDDEN).tone(Styles.MUTED), "skip 1, growx, wmin 0");
+		}
 		if (job.error() != null) {
 			add(Labels.small("Error"), "aligny top");
 			add(new SelectableText(job.error()).tone(Styles.ERROR), "growx, wmin 0");
@@ -180,7 +184,19 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		return tau.ui.orbit.Orbit.agentName(job.agent());
 	}
 
+	/** In place of an input or output hidden whole. */
+	static final String ALL_HIDDEN = "Not kept in this record, because it may hold a secret";
+	/** Under an input and output with a hidden value among others. */
+	static final String SOME_HIDDEN = "HIDDEN stands for a secret, or what may hold one. The job had the real value; this record doesn't keep it.";
+
+	/** Whether {@code value} is shown with a hidden value among others, which the page then explains. */
+	private static boolean partHidden(ACell value) {
+		return !Fields.HIDDEN.equals(value) && tau.Schedule.hides(value);
+	}
+
 	private static void json(DetailRows rows, String label, ACell value) {
-		if (value != null) rows.code(label, JSON.toStringPretty(value));
+		if (value == null) return;
+		if (Fields.HIDDEN.equals(value)) rows.text(label, ALL_HIDDEN);
+		else rows.code(label, JSON.toStringPretty(value));
 	}
 }

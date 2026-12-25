@@ -334,6 +334,30 @@ class RoomsScreenTest {
 	}
 
 	@Test
+	void whatIsTypedWhileAPostIsOnItsWayStaysInTheBox() throws Exception {
+		AString me = user("rooms-typed-after");
+		Rooms rooms = new Rooms(engine(), me.toString());
+		rooms.create("quick", null, false, false, null, null);
+		RoomsScreen screen = screen(rooms);
+		Shown shown = open(screen, rooms, "quick");
+		shown.await(0);
+		LinkedBlockingQueue<Object> posted = new LinkedBlockingQueue<>();
+		edt(() -> {
+			RoomsScreen.RoomView v = screen.openRoom();
+			v.onPosted = e -> posted.add(e == null ? "done" : e);
+			v.draft("first");
+			v.post();
+			v.draft("first and the second");
+			v.post(); // pressed again too soon: nothing goes twice
+			return null;
+		});
+		assertEquals("done", posted.poll(WAIT, TimeUnit.SECONDS));
+		assertEquals("and the second", edt(() -> screen.openRoom().draft()));
+		assertEquals(1, Rooms.rooms(rooms.view()).stream()
+			.filter(r -> r.name().equals("quick") && r.ownedBy(me.toString())).findFirst().orElseThrow().end(), "one post was made");
+	}
+
+	@Test
 	void theOwnerSeesWhoWasAskedByNameUntilTheyPost() throws Exception {
 		AString me = user("rooms-asked-screen");
 		agent(me, "scout");

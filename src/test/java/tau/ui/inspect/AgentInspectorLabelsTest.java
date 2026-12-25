@@ -119,4 +119,39 @@ class AgentInspectorLabelsTest {
 		org.junit.jupiter.api.Assertions.assertEquals("GitHub, Tavily, and Moltbook",
 			tau.UnrestrictedGuard.listed(List.of("GitHub", "Tavily", "Moltbook")));
 	}
+
+	/** What waits for the owner is under a heading of its own, after what the agent does outright, and the tiles count each. */
+	@Test
+	void whatAsksFirstIsSetApartAndCounted() throws Exception {
+		var grants = List.of(new tau.model.AgentPermissions.Grant("Write to your workspace", "asks you first before overwriting"),
+			new tau.model.AgentPermissions.Grant("Read your workspace", null),
+			new tau.model.AgentPermissions.Grant("Load skills", null));
+		AgentInfo.Summary a = new AgentInfo.Summary("Tau", "Tau", "did:key:zTau", "did:key:zMe", "Sam", true, "SLEEPING",
+			null, 0, 0, null, null, null, true, List.of(), List.of(), List.of(), List.of(), List.of(),
+			0, 0, "{}", grants);
+		String page = rendered(AgentInspector.document(a, null, (AgentInspector.Choice) null));
+		int heading = page.indexOf("Asks you first");
+		assertTrue(heading > page.indexOf("Load skills"), page);
+		assertTrue(page.indexOf("Write to your workspace") > heading, page);
+
+		List<String> figures = new java.util.ArrayList<>();
+		collect(AgentInspector.summary(a), figures);
+		assertTrue(figures.containsAll(List.of("Scoped", "2", "1")), figures.toString());
+
+		// Too narrow to read three side by side, the tiles stand one above another.
+		javax.swing.JComponent row = AgentInspector.summary(a);
+		row.setSize(900, 80);
+		for (var l : row.getComponentListeners()) l.componentResized(null);
+		assertEquals(3, ((java.awt.GridLayout) row.getLayout()).getColumns());
+		row.setSize(372, 80);
+		for (var l : row.getComponentListeners()) l.componentResized(null);
+		assertEquals(1, ((java.awt.GridLayout) row.getLayout()).getColumns());
+	}
+
+	private static void collect(java.awt.Container in, List<String> out) {
+		for (java.awt.Component c : in.getComponents()) {
+			if (c instanceof javax.swing.JLabel l && l.getText() != null) out.add(l.getText());
+			if (c instanceof java.awt.Container inner) collect(inner, out);
+		}
+	}
 }
