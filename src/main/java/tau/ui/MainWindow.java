@@ -292,7 +292,7 @@ public final class MainWindow extends JFrame {
 			@Override
 			public String storeNewSecret(String name, String value) {
 				String stored = app.storeNewSecret(name, value);
-				SwingUtilities.invokeLater(MainWindow.this::updateModelChip); // it may be the model's key
+				javax.swing.SwingUtilities.invokeLater(MainWindow.this::updateModelChip); // it may be the model's key
 				return stored;
 			}
 
