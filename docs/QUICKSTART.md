@@ -10,8 +10,8 @@ getting a key for a model.
   Anthropic or OpenAI, or a free model running on your own computer.
 - **Save your recovery phrase.** Nobody, Covia included, can get you back in
   without it if you forget your passphrase.
-- **Agents ask before they change or delete your things.** Their requests wait
-  in the Inbox.
+- **Agents ask before they replace or delete your files and saved work.** Their
+  requests wait in the Inbox.
 
 Tau is an early preview, so a screen may differ a little from what is written
 here.
@@ -23,17 +23,19 @@ here.
 
 Until then, Tau is built from its source code, which takes some experience
 with Java: follow [Try it](../README.md#try-it) in the README, then come back.
+If you don't write software, wait for the installer.
 
 ## 2. Open it for the first time
 
 Tau opens on **Welcome to Tau**. Press **Get started**, then:
 
 1. **Choose a passphrase**, at least 8 characters, and type it twice. You will
-   need it each time you open Tau.
+   need it each time you open Tau. Press **Continue**.
 2. **Choose *Create a new identity*** and press **Continue**. (*Import an
    existing recovery phrase* is for people who already have one.)
 3. **Write down the twelve words.** This is your recovery phrase. Keep it on
-   paper, away from the computer. Tau doesn't show it again.
+   paper, away from the computer. Tau doesn't show it again after setup. Press
+   **I've saved it**.
 4. **Type two of the words** when Tau asks, to check that you have them.
 5. **Tell Tau what to call you**, and press **Finish**.
 
@@ -65,7 +67,8 @@ If the test fails, Tau says why and what to try.
 What you say to your agents, and what they read to answer you, goes to the
 provider you choose. To keep it on your computer, install
 [Ollama](https://ollama.com), choose **Ollama (local)** as the provider and
-follow what the page says. To look around without any model, choose
+follow what the page says. That means typing a command in a terminal and
+waiting for a large download. To look around without any model, choose
 **Echo bot (offline, no key)**, which only repeats what you type, so your agents
 can't do step 6.
 
@@ -80,6 +83,9 @@ for you to change or send. For example:
 **Enter** sends; **Shift+Enter** starts a new line. Then press **+ Chat** again
 and ask which days you work: your assistant should remember from one chat to
 the next.
+
+A **Private** label at the top means that the chat has used your own data, so
+Tau is stricter about what it looks up on the web.
 
 ## 5. Make a helper agent
 
@@ -96,9 +102,10 @@ choose one to see its chats. Choose **Tau** to go back to your assistant.
 
 ## 6. Decide what it may do
 
-Your helper can read what you keep in Tau, keep notes and make new things
-without asking. It asks you before it replaces or deletes your things. Try it
-in its chat:
+Without asking, your helper can read what you keep in Tau, make new things,
+keep notes, update the memory your agents share, read public web pages and give
+work to your other agents. It asks before it replaces or deletes your files or
+saved work. Try it in its chat:
 
 1. Ask: *Make a file called hello.txt in my files, saying hello.*
 2. Then: *Now delete hello.txt.*
@@ -108,7 +115,11 @@ in its chat:
    - **Always allow**: yes, and don't ask again for this kind of change in the
      place the request names. Here that is deleting anything in Tau's *files*
      folder, not only hello.txt.
-   - **Decline**: no. Nothing is changed.
+   - **Decline**: no. Nothing is changed. (You can ignore **Reject…**.)
+
+You have seven days to answer. The agent itself stops waiting after
+about 20 seconds and says so in the chat; once you answer, Tau tells it. If nothing more
+happens after you approve, ask it again.
 
 To see everything an agent may do, open **Agents**, right-click the agent and
 choose **Permissions…**. Anything you always allow is listed there under
@@ -119,12 +130,13 @@ asking.
 
 ## 7. See what your agents did
 
-- **In a chat**, press **Show steps** under a reply to see what the agent did
-  to answer you, such as making or deleting a file.
+- **In a chat**, press **Show steps** under a reply to see each step the agent
+  took. Their names are technical.
 - **Jobs** lists what is running and what has finished, your messages among
   them. Double-click one for its details.
 - **Record** keeps the same list as a log. Turn on **Left this computer** there
-  to see what was sent to a model or another service, and which one.
+  to see when something was sent to a model or another service, and which one,
+  though not what was sent.
 
 Jobs and Record also show Tau's own housekeeping, under technical names. One or
 two marked *Failed* just after setup, such as *Agent Info*, are Tau checking for
@@ -135,21 +147,26 @@ an agent before it makes it, and are nothing to worry about.
 1. Open **Settings → General** and scroll down to **Data store**.
 2. Press **Back up now**. Tau says which folder it put the backup in.
 3. Copy that folder to another disk, since a backup kept only on this computer
-   is lost with it. It is inside a folder called `.tau` in your home folder,
-   which your computer may hide. **Open logs folder**, further down the same
-   page, opens a folder next to it.
+   is lost with it. If you can't find it, press **Open logs folder** further
+   down the page, go up one folder and open **backups**.
 
-A backup holds your chats, memory, agents and saved keys, and opens with your
-passphrase or recovery phrase. It doesn't hold the files your agents made in
-Tau's *files* folder: those are in `.tau/files`, so copy that too.
+A backup holds your chats, memory, agents and saved keys. It opens with your
+recovery phrase, or with the passphrase you had when you made it. Tau keeps the
+last five.
 
-There is no restore button yet. To go back to a backup, follow *Restoring a
-snapshot* under [Backups](SECURITY.md#backups).
+It doesn't hold the files your agents made in Tau's *files* folder. Those are in
+**files**, beside **backups**, so copy that too. Unlike a backup, they are not
+encrypted.
+
+There is no restore button yet. To go back to a backup, quit Tau and follow
+*Restoring a snapshot* under [Backups](SECURITY.md#backups).
 
 ## Where to go next
 
-- [Connect the services you use](CONNECTIONS.md), such as GitHub or Slack
+- Connect the services you use, such as GitHub or Slack, in **Settings →
+  Connections**. Your assistant can then do there whatever the access you give
+  it allows, so give it no more than it needs.
 - [What stays on your computer and what leaves](PRIVACY-ON-YOUR-MACHINE.md)
-- [Every setting](CONFIGURATION.md)
+- For technical users: [every file and setting](CONFIGURATION.md)
 - Stuck? Ask your assistant how something in Tau works, or
   [open an issue](https://github.com/covia-ai/tau/issues)
