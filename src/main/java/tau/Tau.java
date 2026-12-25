@@ -3320,7 +3320,8 @@ public final class Tau {
 		Identity id = identity;
 		if (v == null || id == null) return java.util.concurrent.CompletableFuture.completedFuture(java.util.List.of());
 		String did = actingDID(id, v);
-		return java.util.concurrent.CompletableFuture.supplyAsync(() -> UnrestrictedGuard.exposed(v, did));
+		return java.util.concurrent.CompletableFuture.supplyAsync(() -> UnrestrictedGuard.exposed(v, did),
+			covia.adapter.AAdapter.VIRTUAL_EXECUTOR);
 	}
 
 	/** Show the agent info screen for {@code agentId}. */

@@ -30,6 +30,8 @@ class WholeAnswerTest {
 
 	HttpServer server;
 	final CountDownLatch release = new CountDownLatch(1);
+	/** Lets {@code /held} begin its answer. */
+	final CountDownLatch held = new CountDownLatch(1);
 	HttpClient client;
 
 	@BeforeEach
@@ -39,6 +41,13 @@ class WholeAnswerTest {
 		server.createContext("/", x -> {
 			byte[] chunk = new byte[1000];
 			Arrays.fill(chunk, (byte) 'x');
+			if (x.getRequestURI().getPath().equals("/held")) {
+				try {
+					held.await();
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}
 			x.sendResponseHeaders(200, 0);
 			if (x.getRequestURI().getPath().equals("/stall")) {
 				x.getResponseBody().write(chunk, 0, 10);
@@ -62,6 +71,7 @@ class WholeAnswerTest {
 	@AfterEach
 	void down() {
 		release.countDown();
+		held.countDown();
 		server.stop(0);
 		client.shutdownNow();
 	}
@@ -78,7 +88,7 @@ class WholeAnswerTest {
 			} catch (Exception e) {
 				throw new RuntimeException(e);
 			}
-		});
+		}, work -> Thread.ofVirtual().start(work));
 		HttpResponse<byte[]> r = f.get(5, TimeUnit.SECONDS);
 		assertEquals(200, r.statusCode());
 		byte[] want = new byte[5000];
@@ -95,7 +105,7 @@ class WholeAnswerTest {
 			} catch (Exception e) {
 				return e;
 			}
-		});
+		}, work -> Thread.ofVirtual().start(work));
 		assertTrue(f.get(5, TimeUnit.SECONDS) instanceof HttpTimeoutException);
 	}
 
@@ -108,7 +118,7 @@ class WholeAnswerTest {
 			} catch (Exception x) {
 				throw new RuntimeException(x);
 			}
-		}).get(10, TimeUnit.SECONDS));
+		}, work -> Thread.ofVirtual().start(work)).get(10, TimeUnit.SECONDS));
 		assertTrue(e.getCause().getCause() instanceof java.io.IOException, String.valueOf(e.getCause()));
 	}
 
@@ -119,5 +129,23 @@ class WholeAnswerTest {
 		assertTrue(e.getCause() instanceof HttpTimeoutException, String.valueOf(e.getCause()));
 		HttpResponse<byte[]> r = WholeAnswer.sendAsync(client, get("/long"), 5000, Duration.ofSeconds(30)).get(5, TimeUnit.SECONDS);
 		assertEquals(5000, r.body().length);
+	}
+
+	/**
+	 * With the common pool full an answer still arrives and a deadline still
+	 * falls: neither is handed to it. Told by the thread that ends each, so
+	 * that the pool, which other tests share, need not be filled.
+	 */
+	@Test
+	void neitherTheAnswerNorTheDeadlineNeedsTheCommonPool() throws Exception {
+		CompletableFuture<Thread> late = endedBy(WholeAnswer.sendAsync(client, get("/stall"), 5000, Duration.ofSeconds(1)));
+		assertTrue(late.get(5, TimeUnit.SECONDS).isVirtual(), "the deadline");
+		CompletableFuture<Thread> answered = endedBy(WholeAnswer.sendAsync(client, get("/held"), 5000, Duration.ofSeconds(30)));
+		held.countDown();
+		assertTrue(answered.get(5, TimeUnit.SECONDS).isVirtual(), "the answer");
+	}
+
+	private static CompletableFuture<Thread> endedBy(CompletableFuture<?> f) {
+		return f.handle((r, t) -> Thread.currentThread());
 	}
 }
