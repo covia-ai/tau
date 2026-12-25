@@ -226,12 +226,12 @@ class ExternalRequestsTest {
 		assertEquals(Strings.create("agent"), RT.getIn(turn, Fields.ROUTE, 0, Fields.VIA));
 
 		var narrow = new Tokens(engine(), owner).create("invoke-only", new Tokens.Scope(
-			Vectors.of(Strings.create(Odin.OP_ASK)), Vectors.of(Maps.of("with", "v/ops/", "can", Abilities.INVOKE))));
+			Vectors.of(Strings.create(Odin.OP_ASK)), Vectors.of(Maps.of("with", "v/ops/", "can", Abilities.INVOKE),
+				Maps.of("with", Odin.address(shared.venue().did()), "can", Abilities.AGENT_REQUEST))));
 		RequestContext restricted = engine().requestContext(owner, engine().tokens().lookup(narrow.bearer()));
 		assertThrows(ExecutionException.class, () -> run("v/ops/agent/request",
 			Maps.of(Fields.AGENT_ID, Odin.address(shared.venue().did()), Fields.INPUT, "Direct request", "timeout", 5000L), restricted));
-		// Invoking the bridge explicitly lends the one request right. Covia grants
-		// add to narrowed authority; they are not intersected with token caps.
+		// The token names the god it may ask, and the bridge lends the grant to ask it.
 		snapshot = run(Odin.OP_ASK, Maps.of("request", "A mediated request.", "timeout", 0L), restricted);
 		run("v/ops/grid/job-result", Maps.of(Fields.ID, RT.getIn(snapshot, Fields.ID), "timeout", RESULT_TIMEOUT_MS), RequestContext.of(owner));
 		turn = firstTurn(engine().getDIDString(), Odin.AGENT_ID, HexId.parse(RT.<ACell>getIn(snapshot, Fields.SESSION_ID)));
