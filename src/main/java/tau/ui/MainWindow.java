@@ -180,7 +180,17 @@ public final class MainWindow extends JFrame {
 		setIconImages(Icons.appIcons());
 		setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
 
-		onboarding = new tau.ui.onboarding.OnboardingWizard(app::onOnboardingComplete);
+		onboarding = new tau.ui.onboarding.OnboardingWizard(new tau.ui.onboarding.OnboardingWizard.Listener() {
+			@Override
+			public void onComplete(tau.ui.onboarding.OnboardingWizard.Setup setup) {
+				app.onOnboardingComplete(setup);
+			}
+
+			@Override
+			public boolean checksPhrase() {
+				return app.checksPhrase();
+			}
+		});
 
 		welcomePanel = new WelcomePanel(new WelcomePanel.Listener() {
 			@Override
@@ -705,6 +715,7 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void startChatting() {
 				go(Destination.HOME);
+				chatPanel.focusInput();
 			}
 		}, app.currentModelOp());
 		ProfilePanel profilePanel = new ProfilePanel(new ProfilePanel.Host() {
@@ -1810,6 +1821,17 @@ public final class MainWindow extends JFrame {
 
 	public void showModelSettings() {
 		showSettings(SettingsScreen.Tab.MODEL);
+	}
+
+	/** Setup's last step: Settings → Models, saying so. */
+	public void finishSetup() {
+		settingsScreen.model().finishSetup();
+		showModelSettings();
+	}
+
+	/** Whether the chat shows its welcome, with nothing said in it yet. Event thread. */
+	public boolean chatWelcomes() {
+		return chatPanel.welcomes();
 	}
 
 	public void showProfileSettings() {

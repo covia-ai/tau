@@ -841,6 +841,8 @@ public final class Tau {
 			try {
 				Path home = config.home();
 				boolean ours = setup.seedHex().equals(venueSeedHex); // finished before, and tried again
+				// Data already here must open with this phrase, before it becomes the identity.
+				if (!ours && !Vault.exists(home)) Vault.verifyStoreAccess(config.venueConfig(), setup.seedHex());
 				Vault v = ours ? Vault.open(home, passphrase) : newVault(home, passphrase, setup.seedHex(), OlderFolder.ofThisAccount());
 				this.vault = v;
 				this.venueSeedHex = setup.seedHex();
@@ -858,6 +860,9 @@ public final class Tau {
 			} catch (OlderFolder.NotNow e) {
 				log.warn("Setup stopped before it stored an identity: {}", e.getMessage());
 				startupFailed(e.getMessage());
+			} catch (Vault.WrongPhrase e) {
+				log.warn("Setup stopped before it stored an identity: {}", e.getMessage());
+				startupFailed("There is " + APP_NAME + " data here already, and this recovery phrase doesn't open it.");
 			} catch (Exception e) {
 				log.error("Onboarding failed", e);
 				startupFailed(e);
@@ -1006,10 +1011,25 @@ public final class Tau {
 		});
 	}
 
+	/** Whether a recovery phrase is checked here: against the running venue, or the store it has to open. */
+	public boolean checksPhrase() {
+		return venue != null || Vault.hasStore(config.venueConfig());
+	}
+
 	/** Opens recovery (Forgot passphrase?) over the unlock dialog: restore identity from the recovery phrase. */
 	public void openRecovery() {
 		SwingUtilities.invokeLater(() -> {
-			if (unlockDialog != null) unlockDialog.openRecovery(this::recover);
+			if (unlockDialog != null) unlockDialog.openRecovery(new tau.ui.onboarding.RecoveryDialog.Listener() {
+				@Override
+				public void onRecover(String seedHex, char[] passphrase) {
+					recover(seedHex, passphrase);
+				}
+
+				@Override
+				public boolean checksPhrase() {
+					return Tau.this.checksPhrase();
+				}
+			});
 		});
 	}
 
@@ -1024,12 +1044,13 @@ public final class Tau {
 			try {
 				Path home = config.home();
 				Vault v = Vault.open(home, passphrase); // new passphrase, existing salt
-				String runningSeed = venueSeedHex;
+				// The seed of a launch that failed proves nothing: only a running venue's does.
+				String runningSeed = (venue != null) ? venueSeedHex : null;
 				if (runningSeed != null && !runningSeed.equals(seedHex)) {
-					throw new IOException("That recovery phrase does not match the running venue");
+					throw new Vault.WrongPhrase("That recovery phrase does not match the running venue", null);
 				}
 				if (runningSeed == null) {
-					v.verifyStoreAccess(config.venueConfig(), seedHex);
+					Vault.verifyStoreAccess(config.venueConfig(), seedHex);
 				}
 				// A keys.enc left by an earlier build was encrypted under the forgotten
 				// passphrase and can't be read now; drop it. Provider keys live in the
@@ -1064,6 +1085,9 @@ public final class Tau {
 				}
 				AMap<AString, ACell> venueConfig = Vault.secure(config.venueConfig(), seedHex);
 				launchVenueWith(venueConfig, this::unlocked);
+			} catch (Vault.WrongPhrase e) {
+				log.warn("Recovery refused: {}", e.getMessage());
+				SwingUtilities.invokeLater(() -> unlockFailed("That recovery phrase doesn't match the data here."));
 			} catch (Exception e) {
 				log.error("Recovery failed", e);
 				SwingUtilities.invokeLater(() -> unlockFailed("Recovery failed. See the logs."));
@@ -1281,10 +1305,12 @@ public final class Tau {
 		String name = Providers.shortLabel(op);
 		Thread t = new Thread(() -> {
 			String note;
+			boolean inUse = false;
 			try {
 				// A reply in flight means agent:update is rejected (RUNNING); the
 				// session then re-applies it before the next message goes out.
-				note = c.reconfigure(effectiveChat())
+				inUse = c.reconfigure(effectiveChat());
+				note = inUse
 					? "Now using " + name + "."
 					: "Saved: " + name + " will be used from your next message.";
 			} catch (Exception e) {
@@ -1292,7 +1318,11 @@ public final class Tau {
 				note = "Saved " + name + ", but it couldn't be applied yet: " + e.getMessage();
 			}
 			String text = note;
-			SwingUtilities.invokeLater(() -> window.showSystemMessage(text));
+			boolean done = inUse;
+			SwingUtilities.invokeLater(() -> {
+				// A clean chat keeps its welcome: the model is named by the message box.
+				if (!done || !window.chatWelcomes()) window.showSystemMessage(text);
+			});
 		}, "tau-model");
 		t.setDaemon(true);
 		t.start();
@@ -3150,7 +3180,7 @@ public final class Tau {
 					window.showChat(v, session, id, turns);
 					if (chooseModel) {
 						chooseModel = false;
-						window.showModelSettings();
+						window.finishSetup();
 					}
 				}
 				case NAME_CHANGE -> window.userChanged(session, id, turns);
