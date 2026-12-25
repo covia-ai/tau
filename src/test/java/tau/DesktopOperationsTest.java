@@ -66,6 +66,7 @@ class DesktopOperationsTest {
 				return CompletableFuture.supplyAsync(() -> view, javax.swing.SwingUtilities::invokeLater); // as the app answers
 			}
 			@Override public Consumer<URI> browser() { return link -> done.add("open " + link); }
+			@Override public Consumer<URI> mail() { return link -> done.add("mail " + link); }
 			@Override public Consumer<String> clipboard() { 
 				return text -> {
 					if (text.equals("held")) throw new IllegalStateException("cannot open system clipboard");
@@ -93,6 +94,29 @@ class DesktopOperationsTest {
 		answerInTau(id, true);
 		assertTrue(done(id));
 		assertTrue(done.contains("open " + LINK), done.toString());
+	}
+
+	@Test
+	void anEmailIsStartedFromExactlyTheLinkShown() throws Exception {
+		String link = "mailto:ana@example.org?subject=Two%20things&body=One%20%26%20two%0D%0A%22x%22";
+		String id = asked(agent("writer", AgentPermissions.ASSISTANT), OPEN, Maps.of("url", link));
+		assertEquals(link + "\n\nTo: ana@example.org\nSubject: Two things\n\nOne & two\n\"x\"",
+			String.valueOf(RT.getIn(request(id).record(), Hitl.ASKS, 0, Hitl.PROMPT)));
+		answerInTau(id, true);
+		assertTrue(done(id));
+		assertTrue(done.contains("mail " + link), done.toString());
+	}
+
+	@Test
+	void anEmailLinkSaysWhoItIsToASubjectAndABodyAlone() {
+		assertEquals("mailto:a@example.org,b%2Bc@example.org", MailLink.of("MAILTO:a@example.org,b+c@example.org").link().toString());
+		for (String bad : List.of("mailto:", "mailto:?subject=x", "mailto:a", "mailto:a@example.org?cc=b@example.org", "mailto:a@example.org?bcc=b@example.org",
+			"mailto:a@example.org?attach=C:%5Csecret.txt", "mailto:a@example.org?to=b@example.org", "mailto:a@example.org?body=x&body=y",
+			"mailto:a@example.org?subject=x%0D%0ABcc:%20b@example.org", "mailto:a@example.org%0D%0ABcc:b@example.org", "mailto:-a%22@example.org",
+			"mailto:a@example.org?body=x%E2%80%8By", "mailto:a@example.org?body=%0", "mailto:a@example.org?body=%FF", "mailto:a@example.org#x",
+			"mailto:a@example.org?%62cc=b@example.org", "mailto:a@example.org?body=sk%2Dant%2D" + "a1b2c3d4".repeat(4))) {
+			assertThrows(InvalidInputException.class, () -> MailLink.of(bad), bad);
+		}
 	}
 
 	@Test
@@ -165,7 +189,7 @@ class DesktopOperationsTest {
 	void aLinkIsAWebAddressShownAsItIs() {
 		assertEquals(LINK, DesktopOperations.link(LINK).toString());
 		assertEquals("https://xn--pypal-4ve.com/", DesktopOperations.link("https://p\u0430ypal.com").toString());
-		for (String bad : List.of("file:///etc/passwd", "javascript:alert(1)", "mailto:a@example.org", "ms-settings:about",
+		for (String bad : List.of("file:///etc/passwd", "javascript:alert(1)", "ms-settings:about",
 			"https://example.org@evil.test/", "https://user:pass@evil.test/", "https://example.org\\@evil.test/",
 			"https://evil.test\\.example.org/", "https:evil.test", "https:///evil.test", "https://2130706433/", "https://127.1/", "https://0x7f000001/", "https://a.0x7f/", "https://0177.0.0.1/", "https://a b.test/",
 			"\\\\server\\share", "C:\\run.exe", "https://exa\u200Bmple.org\u202E/")) {

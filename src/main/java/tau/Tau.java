@@ -166,6 +166,20 @@ public final class Tau {
 		}
 
 		@Override
+		public java.util.function.Consumer<java.net.URI> mail() {
+			if (!tau.ui.components.Links.mailSupported()) {
+				throw new covia.exception.ConflictException(APP_NAME + " can't open a mail app on this computer. Give the owner the email in your reply");
+			}
+			return link -> {
+				try {
+					tau.ui.components.Links.mail(link);
+				} catch (java.io.IOException e) {
+					throw new java.io.UncheckedIOException(e);
+				}
+			};
+		}
+
+		@Override
 		public java.util.function.Consumer<String> clipboard() {
 			return text -> {
 				try {

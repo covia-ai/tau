@@ -23,7 +23,8 @@ import tau.model.PrivateAgent;
 /**
  * What an agent may ask Tau to do on the owner's desktop
  * ({@code docs/NAVIGATION.md}, "What an agent can ask to do on your desktop"):
- * open a web link in their browser ({@code v/ops/tau/open-link}) and put text
+ * open a web link in their browser or a new email in their mail app
+ * ({@code v/ops/tau/open-link}), and put text
  * on their clipboard ({@code v/ops/tau/copy-text}). Each raises a card in
  * their Inbox showing the exact link or text, and is done the moment they
  * approve it in Tau's window ({@link ChangeGate#onApproval}), never before
@@ -86,7 +87,7 @@ final class DesktopOperations {
 			throw new AuthException("An envoy works for someone else's agent, so it can't ask for things on the owner's desktop");
 		}
 		// The input is checked before the window is read, so a wrong one is refused in the same words whatever is on screen.
-		Ask ask = op.equals(OPEN_LINK) ? link(agent, link(text(input, K_URL, MAX_LINK))) : copy(agent, copyable(text(input, K_TEXT, MAX_TEXT)));
+		Ask ask = op.equals(OPEN_LINK) ? open(agent, text(input, K_URL, MAX_LINK)) : copy(agent, copyable(text(input, K_TEXT, MAX_TEXT)));
 		return WindowOperation.read(app, ctx).thenApplyAsync(view -> {
 			// Off the event thread, which answers for the window: raising a card reads the chat and writes the store.
 			if (view.principal() == null) throw new ConflictException("Tau is locked, so nothing can be done on the owner's desktop");
@@ -97,6 +98,19 @@ final class DesktopOperations {
 
 	/** A card, what its yes does, and the notice's title when that fails. */
 	private record Ask(Hitl.RequestBuilder card, Runnable act, String failed) {
+	}
+
+	private Ask open(String agent, String url) {
+		return url.strip().regionMatches(true, 0, MailLink.SCHEME, 0, MailLink.SCHEME.length()) ? mail(agent, MailLink.of(url.strip()))
+			: link(agent, link(url));
+	}
+
+	private Ask mail(String agent, MailLink mail) {
+		Consumer<URI> app = app().mail();
+		checkable(mail.link());
+		return new Ask(card("Start an email to " + shortened(mail.to().getFirst()) + (mail.to().size() == 1 ? "" : " and others") + "?",
+			agent + " wants to open the link below in your mail app: a new email with what it says filled in. Nothing is sent until you send it there.",
+			mail.words()), () -> app.accept(mail.link()), "An email you approved didn't open");
 	}
 
 	private Ask link(String agent, URI link) {
@@ -202,9 +216,13 @@ final class DesktopOperations {
 		}
 		String text = s.toString();
 		if (text.length() > max) throw new InvalidInputException(field + " is over " + max + " characters, too long for the owner to check");
+		noKey(text, field.toString());
+		return text;
+	}
+
+	static void noKey(String text, String field) {
 		if (KeyShapes.find(text) != null) {
 			throw new InvalidInputException(field + " looks like it holds a key or token. Those stay in the secret store, where the owner copies them");
 		}
-		return text;
 	}
 }

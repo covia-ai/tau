@@ -184,7 +184,7 @@ what does it.
 
 | Operation | What Approve does | The card shows |
 |---|---|---|
-| `v/ops/tau/open-link` (`tau_open_link`) | Opens a web link in your browser | The site, and the full link |
+| `v/ops/tau/open-link` (`tau_open_link`) | Opens a web link in your browser, or starts an email in your mail app from a `mailto` link | The site or who the email is to, and the full link |
 | `v/ops/tau/copy-text` (`tau_copy_text`) | Puts text on your clipboard | The full text, and how many lines it has |
 
 - It asks every time. There is no *Always allow*, and no setting that lets
@@ -197,6 +197,9 @@ what does it.
   shows as a code. Text holding a character that doesn't show is refused, or
   a gap long enough to push the rest out of sight, and so is a link or text
   too long to check or with something shaped like a key.
+- A `mailto` link may hold who the email is to, a subject and a body, and
+  nothing else, so no hidden copies and no attachments (`MailLink`). The card
+  adds what the link says in plain words, and you send the email yourself.
 - The card says when a link goes to this computer or your own network, judged
   by its name or address, when text has more than one line, since each may run
   if pasted into a terminal, and when it mixes alphabets whose letters look

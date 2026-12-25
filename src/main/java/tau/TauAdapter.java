@@ -243,6 +243,11 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 			throw new ConflictException("This " + APP_NAME + " can't open a web browser");
 		}
 
+		/** What starts an email from a {@code mailto:} link in the owner's mail app, once they have approved it. It throws when it can't. */
+		default java.util.function.Consumer<java.net.URI> mail() {
+			throw new ConflictException("This " + APP_NAME + " can't open a mail app");
+		}
+
 		/** What puts text on the owner's clipboard ({@code v/ops/tau/copy-text}), once they have approved it. It throws when it can't. */
 		default java.util.function.Consumer<String> clipboard() {
 			throw new ConflictException("This " + APP_NAME + " has no clipboard");

@@ -1,12 +1,12 @@
 {
 	"name": "Ask to open a link",
-	"description": "Asks the owner, on a card in their Inbox, to open a web link in their own browser. The card shows the full link, and it opens only if they approve it there. This answers as soon as the card is up: nothing has opened yet, and you are not told when they answer. http and https only, never a file. One at a time: a second is refused while the first waits. Not for reading a page yourself, which v/ops/tau/fetch does. Only for the owner's own agents, while Tau is unlocked.",
+	"description": "Asks the owner, on a card in their Inbox, to open a web link in their own browser. The card shows the full link, and it opens only if they approve it there. This answers as soon as the card is up: nothing has opened yet, and you are not told when they answer. http and https, or a mailto link, which starts an email in their mail app for them to send; never a file. One at a time: a second is refused while the first waits. Not for reading a page yourself, which v/ops/tau/fetch does. Only for the owner's own agents, while Tau is unlocked.",
 	"operation": {
 		"adapter": "brightside:open-link",
 		"input": {
 			"type": "object",
 			"properties": {
-				"url": { "type": "string", "maxLength": 2000, "description": "The whole address, starting https:// or http://. No password, key or private detail in it: the site gets all of it." }
+				"url": { "type": "string", "maxLength": 2000, "description": "The whole address, starting https:// or http://; no password, key or private detail in it, since the site gets all of it. Or mailto: with who it is to, as plain addresses, then subject and body only, percent-encoded." }
 			},
 			"required": ["url"],
 			"additionalProperties": false

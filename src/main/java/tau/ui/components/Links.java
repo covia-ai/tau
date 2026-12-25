@@ -24,6 +24,16 @@ public final class Links {
 		Desktop.getDesktop().browse(link);
 	}
 
+	/** Whether this computer lets Tau start an email. */
+	public static boolean mailSupported() {
+		return Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.MAIL);
+	}
+
+	/** Starts an email from the {@code mailto:} link {@code link} in the owner's mail app, throwing when it can't. */
+	public static void mail(URI link) throws java.io.IOException {
+		Desktop.getDesktop().mail(link);
+	}
+
 	/** Opens {@code url} in the default browser; best effort, never throws. */
 	public static void open(String url) {
 		try {
