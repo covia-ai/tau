@@ -10,6 +10,7 @@ import java.awt.event.KeyEvent;
 
 import javax.swing.AbstractAction;
 import javax.swing.JComponent;
+import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
 
 /** Shortcut keys: ⌘ on macOS, Ctrl elsewhere, and how a shortcut is written. */
@@ -58,6 +59,13 @@ public final class Keys {
 				open.run();
 			}
 		});
+	}
+
+	/** Lets Enter press a toggle button, as Space does: Swing gives it to other buttons alone. */
+	public static <B extends JToggleButton> B onEnter(B button) {
+		button.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ENTER"), "pressed");
+		button.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("released ENTER"), "released");
+		return button;
 	}
 
 	/**

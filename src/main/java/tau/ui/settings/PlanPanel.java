@@ -221,7 +221,7 @@ public final class PlanPanel extends JPanel {
 		steps.setOpaque(false);
 		javax.swing.ButtonGroup group = new javax.swing.ButtonGroup();
 		for (int pct : new int[] { 25, 50, 75, 100 }) {
-			JToggleButton b = new JToggleButton(pct + "%");
+			JToggleButton b = tau.ui.shell.Keys.onEnter(new JToggleButton(pct + "%"));
 			b.setSelected(s.dailyLimitPercent() == pct);
 			b.getAccessibleContext().setAccessibleName("Daily limit " + pct + "% of the default");
 			b.addActionListener(e -> background(() -> state.setDailyLimit(pct)));

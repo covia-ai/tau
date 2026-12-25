@@ -373,7 +373,7 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void onSelectAgent(String agentId) {
 				if (agentId.equals(currentAgentId)) chatPanel.focusInput();
-				else app.switchAgent(agentId); // which starts in the message box too
+				else app.switchAgent(agentId); // which puts the cursor there once it is ready
 			}
 
 			@Override
@@ -722,7 +722,7 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public void startChatting() {
-				go(Destination.HOME);
+				goHome();
 			}
 		}, app.currentModelOp());
 		ProfilePanel profilePanel = new ProfilePanel(new ProfilePanel.Host() {
@@ -2357,22 +2357,29 @@ public final class MainWindow extends JFrame {
 	private static final NavPoint SETTINGS = NavPoint.of(NavPoint.SETTINGS);
 	private static final NavPoint INSPECT = NavPoint.of(NavPoint.HOME, NavPoint.INSPECT);
 
-	/**
-	 * Goes to a sidebar destination; the Vault opens on the page it was left on,
-	 * Files on the folder, and Skills on the skill. Home starts in the message
-	 * box, so what is typed next is the message.
-	 */
+	/** Goes to a sidebar destination; the Vault opens on the page it was left on, Files on the folder, and Skills on the skill. */
 	public void go(Destination d) {
 		boolean asLeft = d == Destination.VAULT || d == Destination.FILES || d == Destination.SKILLS;
 		nav.go(asLeft ? nav.asLeft(Places.point(d)) : Places.point(d));
-		if (d == Destination.HOME) chatPanel.focusInput();
+	}
+
+	/**
+	 * Goes Home at the owner's word, to the message box, so what they type next
+	 * is the message. Where another agent is on its way, use {@link #go}: the
+	 * box speaks to the last agent until {@link ChatPanel#setSession} binds the
+	 * new one, which puts the cursor there itself.
+	 */
+	private void goHome() {
+		go(Destination.HOME);
+		chatPanel.focusInput();
 	}
 
 	/** Goes to a place of the classic layout's bottom bar; Settings opens on the section it was left on. */
 	private void goToTab(NavBar.Tab tab) {
 		switch (tab) {
 			case SESSIONS -> nav.go(INSPECT);
-			case HOME, FILES, SKILLS, PEERS, INBOX -> go(tab.destination);
+			case HOME -> goHome();
+			case FILES, SKILLS, PEERS, INBOX -> go(tab.destination);
 			case SETTINGS -> nav.go(nav.asLeft(SETTINGS));
 		}
 	}
@@ -2736,7 +2743,11 @@ public final class MainWindow extends JFrame {
 		@Override
 		public void open(tau.ui.agents.AgentsScreen.Row agent) {
 			if (!current(agent)) return;
-			if (!agent.id().equals(currentAgentId)) app.switchAgent(agent.id());
+			if (agent.id().equals(currentAgentId)) {
+				goHome();
+				return;
+			}
+			app.switchAgent(agent.id());
 			MainWindow.this.go(Destination.HOME);
 		}
 
@@ -3329,10 +3340,16 @@ public final class MainWindow extends JFrame {
 	}
 
 	private final class Shell implements ShellCommands.Actions, Rail.Host, TopBar.Host {
-		@Override public void go(Destination d) { MainWindow.this.go(d); }
+		@Override public void goHome() { MainWindow.this.goHome(); }
 		@Override public void back() { goBack(); }
 		@Override public void forward() { goForward(); }
 		@Override public void openSettings() { goToTab(NavBar.Tab.SETTINGS); }
+
+		@Override
+		public void go(Destination d) {
+			if (d == Destination.HOME) goHome();
+			else MainWindow.this.go(d);
+		}
 
 		@Override
 		public void openAgent(String id) {
