@@ -124,6 +124,11 @@ class PrivilegesTest {
 		long until = System.currentTimeMillis() + 10_000;
 		while (open(owner).isEmpty() && System.currentTimeMillis() < until) Thread.onSpinWait();
 		CompletableFuture<ACell> twin = engine().jobs().invokeInternal(Odin.OP_RUN, call, GodContexts.of(shared.venue(), Odin.AGENT_ID));
+		// One that came to the card only after the answer would rightly ask again.
+		String card = open(owner).get(0).id();
+		ChangeGate gate = engine().findAdapter(TauAdapter.class).changeGate();
+		while (gate.sharing(card) < 2 && System.currentTimeMillis() < until) Thread.onSpinWait();
+		assertEquals(2, gate.sharing(card), "both wait on the one card");
 		assertFalse(made.isDone());
 		assertEquals(List.of(), names(owner));
 		answer(owner, true);

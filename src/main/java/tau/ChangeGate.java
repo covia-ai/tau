@@ -98,6 +98,8 @@ final class ChangeGate {
 		final java.util.concurrent.atomic.AtomicInteger turn = new java.util.concurrent.atomic.AtomicInteger(WAITING_TURN);
 		/** Whether a call has gone ahead on this answer, for one that lets a single call through ({@link #approve}). */
 		final java.util.concurrent.atomic.AtomicBoolean spent = new java.util.concurrent.atomic.AtomicBoolean();
+		/** How many checks have come to this card ({@link #sharing}). */
+		final java.util.concurrent.atomic.AtomicInteger checks = new java.util.concurrent.atomic.AtomicInteger();
 
 		Pending(Job job, CompletableFuture<Boolean> settled) {
 			this.job = job;
@@ -279,6 +281,7 @@ final class ChangeGate {
 			Job job = ask.get();
 			return new Pending(job, settled(job, key, owner, always));
 		});
+		pending.checks.incrementAndGet();
 		if (raised[0] && ctx != null) {
 			WebGateway web = engine.findAdapter(WebGateway.class);
 			WebGateway.Caller chat = (web == null) ? null : web.attendedChat(ctx);
@@ -340,6 +343,11 @@ final class ChangeGate {
 	/** Done once the answer to request {@code id} has been acted on, or null when nothing waits on one: for tests, which wait on it rather than pause. */
 	CompletableFuture<Boolean> settled(String id) {
 		return asked.values().stream().filter(p -> Ids.text(p.job.getID()).equals(id)).findFirst().map(p -> p.settled).orElse(null);
+	}
+
+	/** How many checks have come to request {@code id}, and so take its answer, while it is pending: for tests, which wait on it rather than pause. */
+	int sharing(String id) {
+		return asked.values().stream().filter(p -> Ids.text(p.job.getID()).equals(id)).findFirst().map(p -> p.checks.get()).orElse(0);
 	}
 
 	private TauAdapter app() {
