@@ -60,28 +60,32 @@ class NotesKeptTest {
 		});
 	}
 
-	/** A queued message's turn has no waiter to tell, so its failure is read from the venue's record. */
+	/** Nobody waits for a queued message, so its failed turn is shown from the venue's record. */
 	@Test
-	void aQueuedMessagesFailureShowsOnceUnderIt() throws Exception {
+	void aTurnNobodyWaitedForShowsItsFailureOnceAboveWhatIsQueued() throws Exception {
 		LAF.init(LAF.TAU_DARK, null, null, false, null);
-		String failure = "Transition failed: Model provider ollama failed to answer for model x (HTTP 500: down); retry later";
-		SessionHistory.Message next = new SessionHistory.Message("user", "next", null, false, false);
+		String error = "Transition failed: Model provider ollama failed to answer for model x (HTTP 500: down); retry later";
 		SwingUtilities.invokeAndWait(() -> {
 			ChatPanel panel = new ChatPanel();
 			panel.restore(List.of(HELLO, new SessionHistory.Message("user", "next", null, true, false)));
-			// The first message's own failure goes above the one still queued
-			panel.appendError("The first one failed.");
+			Component queued = panel.rows().get(1);
+			var first = new SessionHistory.FailedTurn(0, 10, 20, error);
+			panel.showFailedTurn(first);
 			assertEquals(3, panel.rows().size());
-			Component first = panel.rows().get(1);
+			assertEquals(queued, panel.rows().get(2), "the failure is above the message still queued");
 
-			// The queued one is taken, and fails too
-			panel.refreshTo(List.of(HELLO, next));
-			panel.showUnseenFailure(failure);
+			// The queued one is taken, and fails the same way
+			panel.refreshTo(List.of(HELLO, new SessionHistory.Message("user", "next", null, false, false)));
+			panel.showFailedTurn(first);
+			assertEquals(3, panel.rows().size(), "a turn's failure is shown once");
+			panel.showFailedTurn(new SessionHistory.FailedTurn(10, 30, 40, error));
+			assertEquals(4, panel.rows().size(), "the next turn's is its own");
+
+			// Compacted, the conversation is shorter, and a later failure still shows
+			panel.refreshTo(List.of(HELLO));
+			panel.showFailedTurn(new SessionHistory.FailedTurn(30, 50, 60, error));
 			assertEquals(4, panel.rows().size());
-			assertEquals(first, panel.rows().get(1));
-			panel.showUnseenFailure(failure);
-			assertEquals(4, panel.rows().size(), "the same failure is shown once");
-			panel.showUnseenFailure(null);
+			panel.showFailedTurn(null);
 			assertEquals(4, panel.rows().size());
 		});
 	}

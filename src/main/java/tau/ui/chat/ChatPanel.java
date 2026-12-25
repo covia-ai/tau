@@ -904,36 +904,63 @@ public final class ChatPanel extends JPanel {
 	 */
 	private final List<Note> notes = new ArrayList<>();
 
-	/**
-	 * @param problem what went wrong, in the words shown, when the note is a failure; else null
-	 * @param asked   how many of the owner's messages the venue had taken when it was added
-	 */
-	private record Note(int after, Component row, String problem, long asked) {
+	/** @param problem what went wrong, in the words shown, when the note is a failure; else null */
+	private record Note(int after, Component row, String problem) {
 	}
 
-	/** How many of the messages shown the venue has taken into the conversation: all but those still queued. */
-	private long asked() {
-		return displayed.stream().filter(it -> it instanceof SessionHistory.Message m && "user".equals(m.role()) && !m.waiting()).count();
-	}
+	/** When each message whose reply this chat waited for was sent, by the venue's clock: their failures show as the wait ends. */
+	private final java.util.Set<Long> waitedFor = new java.util.HashSet<>();
+	/** The failed turn last shown from the venue's record, by when it began. */
+	private long failureShown;
+	/** A failure this recent is news, so a plan refusal shows its card, which acts on the plan as it stands now. */
+	private static final long FAILED_JUST_NOW_MS = 60_000;
 
 	/**
-	 * Shows why the latest turn failed, when nothing under its message says so
-	 * yet: one that answered a queued message, or that failed while this chat
-	 * wasn't open. A failed send shows its own card, so nothing is added for a
-	 * failure already shown since the last message the venue took.
+	 * Shows why the conversation's latest turn failed when nobody here was
+	 * waiting for it: it answered a queued message, or it failed while this chat
+	 * wasn't open. A turn that was waited for shows its failure as the wait ends.
 	 *
-	 * @param failure the failure in the venue's words, or null for none
+	 * @param failed the latest turn when it failed, or null when it didn't
 	 */
-	public void showUnseenFailure(String failure) {
-		if (failure == null || busy) return;
-		long asked = asked();
-		if (notes.stream().anyMatch(n -> n.problem() != null && n.asked() >= asked)) return;
-		showFailure(new RuntimeException(failure));
+	public void showFailedTurn(SessionHistory.FailedTurn failed) {
+		if (failed == null || failed.began() == failureShown) return;
+		if (waitedFor.stream().anyMatch(failed::answers)) return;
+		// Sent, but not known to be taken yet, so this may be the turn being waited for. The next update asks again
+		if (busy && (acceptedSession == null || !acceptedSession.isDone())) return;
+		failureShown = failed.began();
+		Throwable failure = new RuntimeException(failed.error());
+		boolean now = System.currentTimeMillis() - failed.ended() < FAILED_JUST_NOW_MS;
+		if (now) showFailure(failure);
+		else appendProblem(tau.ui.Problems.describe(failure));
+		raiseLastNote();
 	}
 
-	/** A failed turn, as the plan's own card when the plan refused it, else as a problem. */
+	/** A failure, as the plan's own card when the plan refused it, else as a problem. */
 	private void showFailure(Throwable failure) {
 		if (!appendPlanRefusal(failure)) appendProblem(tau.ui.Problems.describe(failure));
+	}
+
+	/**
+	 * Moves the note just added up under the turn it is about: above the
+	 * messages still queued, and above the turn in progress with the message it
+	 * answers.
+	 */
+	private void raiseLastNote() {
+		Note note = notes.remove(notes.size() - 1);
+		int after = displayed.size();
+		while (after > 0 && displayed.get(after - 1) instanceof SessionHistory.Message m && m.waiting()) after--;
+		column.remove(note.row());
+		int at = column.getComponentCount() - (displayed.size() - after);
+		if (busy && after > 0) {
+			after--;
+			for (Component live : new Component[] { thinkingRow, liveRow, liveReplyRow }) {
+				if (live != null && indexOf(live) >= 0) at = Math.min(at, indexOf(live));
+			}
+			at--;
+		}
+		notes.add(new Note(after, note.row(), note.problem()));
+		column.add(note.row(), Math.max(0, Math.min(at, column.getComponentCount())));
+		column.revalidate();
 	}
 
 	/** The last failure this chat shows, as a fact for {@link tau.ui.nav.NavPage#facts}. */
@@ -950,15 +977,9 @@ public final class ChatPanel extends JPanel {
 		addNote(row, null);
 	}
 
-	/** The note goes above any message still queued: it is about what came before those. */
 	private void addNote(Component row, String problem) {
-		int after = displayed.size();
-		while (after > 0 && displayed.get(after - 1) instanceof SessionHistory.Message m && m.waiting()) after--;
-		notes.add(new Note(after, row, problem, asked()));
-		int queued = displayed.size() - after;
-		// Each queued message is one row, and they are the last rows
-		if (queued == 0) column.add(row);
-		else column.add(row, Math.max(0, column.getComponentCount() - queued));
+		notes.add(new Note(displayed.size(), row, problem));
+		column.add(row);
 	}
 
 	/** Replaces the transcript with the venue's live conversation items: another conversation, so without the notes. */
@@ -1088,6 +1109,8 @@ public final class ChatPanel extends JPanel {
 		column.clear();
 		displayed.clear();
 		notes.clear();
+		waitedFor.clear();
+		failureShown = 0;
 		shownEarlier.clear();
 		showEmptyState();
 		updateOrbit();
@@ -1489,10 +1512,11 @@ public final class ChatPanel extends JPanel {
 			protected ChatSession.Reply doInBackground() throws Exception {
 				return s.send(message, sid -> {
 					accepted.complete(sid);
+					long at = s.askedAt();
 					SwingUtilities.invokeLater(() -> {
-						if (session == s && bindingVersion == version && liveTurn != null && liveTurn.accepted()) {
-							showStatus(liveTurn.status());
-						}
+						if (session != s || bindingVersion != version) return;
+						waitedFor.add(at);
+						if (liveTurn != null && liveTurn.accepted()) showStatus(liveTurn.status());
 					});
 				});
 			}
@@ -1523,6 +1547,7 @@ public final class ChatPanel extends JPanel {
 					// venue's record has it. When only the wait was stopped the turn may still
 					// finish on the venue; reconciling by session id lets the watcher show it.
 					boolean ended = failure instanceof ChatSession.StoppedException;
+					if (!ended) waitedFor.remove(s.askedAt());
 					if (ended && broken != null) addMessage(SessionHistory.Message.interrupted(broken));
 					appendSystem(ended ? "This reply was stopped." : "Stopped waiting for this reply.");
 					String sid = accepted.isCompletedExceptionally() ? null : accepted.getNow(null);
@@ -1532,6 +1557,7 @@ public final class ChatPanel extends JPanel {
 					// What had arrived stays, marked, as the venue's own record of the turn has it.
 					if (broken != null) addMessage(SessionHistory.Message.interrupted(broken));
 					showFailure(failure);
+					raiseLastNote();
 				}
 				focusInput();
 			}
@@ -2031,7 +2057,7 @@ public final class ChatPanel extends JPanel {
 		row.setBorder(BorderFactory.createEmptyBorder(6, 24, 6, 24));
 		row.add(surface, BorderLayout.CENTER);
 		row.setAlignmentX(Component.LEFT_ALIGNMENT);
-		addNote(row, card.text());
+		addNote(row);
 		column.revalidate();
 		scrollToBottom();
 		return box;
