@@ -34,6 +34,26 @@ public final class BuildInfo {
 		return value("built");
 	}
 
+	/**
+	 * The commits this build was made from, by whole id, such
+	 * as {@code Tau <id>, Covia <id>, Convex <id>}, or null when it was not
+	 * told: only the Installers workflow tells it.
+	 */
+	public static String commits() {
+		return commits(value("commit"), value("covia.commit"), value("convex.commit"));
+	}
+
+	static String commits(String tau, String covia, String convex) {
+		StringBuilder sb = new StringBuilder();
+		String[][] each = { { "Tau", tau }, { "Covia", covia }, { "Convex", convex } };
+		for (String[] e : each) {
+			if ("unknown".equals(e[1])) continue; // a released Covia or Convex is named by its version
+			if (!sb.isEmpty()) sb.append(", ");
+			sb.append(e[0]).append(' ').append(e[1]);
+		}
+		return sb.isEmpty() ? null : sb.toString();
+	}
+
 	private static String value(String key) {
 		String v = PROPERTIES.getProperty(key);
 		// An unfiltered placeholder means the resource was not processed by Maven.
