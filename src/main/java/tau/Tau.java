@@ -3246,7 +3246,7 @@ public final class Tau {
 		if (there != null) {
 			if (!there.id().equals(this.agentId)) switchAgent(there.id());
 			SwingUtilities.invokeLater(() -> {
-				window.go(tau.ui.shell.Destination.HOME);
+				window.showCurrentChat();
 				window.showSystemMessage("An agent called " + name + " already exists, so here it is.");
 			});
 			return;
@@ -3291,7 +3291,7 @@ public final class Tau {
 			}
 			log.info("Created agent '{}' ({})", aid, name);
 			// Its chat opens, wherever it was made from: otherwise Home would switch to it with no word.
-			SwingUtilities.invokeLater(() -> window.go(tau.ui.shell.Destination.HOME));
+			SwingUtilities.invokeLater(window::showCurrentChat);
 			// The record holds the chosen configuration now: bind without re-applying it.
 			startChatBackground(v, id, chosen, Bind.AGENT_SWITCH, false);
 			List<String> warnings = tau.chat.ToolWarnings.forDialog(making.createWarnings());

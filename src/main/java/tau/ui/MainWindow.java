@@ -197,7 +197,8 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void onNewConversation() {
 				// From another tab of the chat too, such as Agent, where a new chat behind it would look like nothing
-				showNewChat();
+				showCurrentChat();
+				views.newConversation();
 			}
 
 			@Override
@@ -1356,6 +1357,15 @@ public final class MainWindow extends JFrame {
 	// Keyboard shortcuts (visible actions live in Settings → General)
 	// ------------------------------------------------------------------
 
+
+	/**
+	 * Brings the chat to the front. Pressed in the classic layout's chat list,
+	 * which is not on Home, the list stays beside it.
+	 */
+	public void showCurrentChat() {
+		if (!railShell && activeTab == NavBar.Tab.SESSIONS) views.select(SessionViews.View.CHAT);
+		else go(Destination.HOME);
+	}
 
 	private void showNewChat() {
 		go(Destination.HOME);
