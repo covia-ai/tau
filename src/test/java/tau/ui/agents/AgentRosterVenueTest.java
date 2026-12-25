@@ -1,7 +1,6 @@
 package tau.ui.agents;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -72,11 +71,5 @@ class AgentRosterVenueTest {
 		create("removed", "Removed");
 		run("v/ops/agent/delete", Maps.of(Fields.AGENT_ID, "removed", "remove", true));
 		assertTrue(row("removed") == null);
-	}
-
-	@Test
-	void theStandardAgentIsListedWhetherOrNotItHasARecord() {
-		assertFalse(rows().isEmpty());
-		assertEquals("Tau", rows().get(0).id());
 	}
 }

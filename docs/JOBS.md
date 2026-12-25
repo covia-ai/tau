@@ -65,8 +65,8 @@ previous principal.
 
 `JobDetail` follows a `JobRecord` and shows its status, attribution, input,
 result, error and history. Each job is a place of its own, by its id
-([NAVIGATION.md](NAVIGATION.md)). Reading an unavailable job shows “not found”. A
-record deleted after opening can leave stale detail visible; see
+([NAVIGATION.md](NAVIGATION.md)). Reading an unavailable job shows “not found”, and
+so does a job whose record is deleted while it is open; see
 [Watcher’s absent values](WATCHER.md#absent-values-and-failures).
 
 The row menu and detail both open the chat named by the job's agent and

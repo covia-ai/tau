@@ -51,6 +51,26 @@ class AgentsScreenTest {
 		assertEquals(3, screen.visibleRows().size());
 	}
 
+	/** The agents' rows and the tools' rows change apart, and the selection stays on its agent through both. */
+	@Test
+	void theSelectionFollowsItsAgentWhenTheRowsChange() {
+		screen.setRows(List.of(tau, scribe, relay), "Tau");
+		screen.selectAt(1);
+		assertEquals("scribe", screen.selectedId());
+
+		Row amy = new Row("amy", "Amy", Kind.YOURS, "This computer", "Ready", "Acts for you", null);
+		screen.setAgentRows(List.of(tau, amy, scribe), "Tau");
+		assertEquals(List.of("Tau", "amy", "scribe", "relay"), screen.visibleRows().stream().map(Row::id).toList());
+		assertEquals("scribe", screen.selectedId(), "a row arriving above it does not move the selection off the agent");
+
+		screen.setToolRows(List.of());
+		assertEquals(List.of("Tau", "amy", "scribe"), screen.visibleRows().stream().map(Row::id).toList());
+		assertEquals("scribe", screen.selectedId());
+
+		screen.setAgentRows(List.of(tau, amy), "Tau");
+		assertEquals(null, screen.selectedId(), "a deleted agent leaves nothing selected");
+	}
+
 	@Test
 	void todaysAgentActionsAreKept() {
 		screen.setRows(List.of(tau, scribe, relay), "Tau");

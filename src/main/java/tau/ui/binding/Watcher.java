@@ -107,8 +107,8 @@ public final class Watcher {
 	/**
 	 * As {@link #watch(Component, ALatticeComponent, Consumer)}, and calls
 	 * {@code gone} on the event thread when the component has no value: once
-	 * when a value it showed goes away, or when there is none as the view comes
-	 * on screen. A value that returns is given to {@code changed} again, even
+	 * when a value it showed goes away, or when there is none the first time the
+	 * view comes on screen. A value that returns is given to {@code changed} again, even
 	 * the same one. For a view of one record, which must not go on showing a
 	 * record that has been deleted as if it were still there.
 	 */

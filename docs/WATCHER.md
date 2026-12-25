@@ -61,7 +61,7 @@ Observers remain active until explicitly closed.
 A component bound to a place with nothing in it, such as a job whose record
 has been deleted, has no value. A view of one record passes the watcher a
 second callback, `gone`, and is told once when the value it showed goes away,
-or when there is none as it comes on screen; the job detail then says the job
+or when there is none the first time it comes on screen; the job detail then says the job
 was not found. A value that returns is delivered again, even the same one. A
 view that passes no `gone` is told nothing and keeps what it last showed,
 which suits a list whose index is always there.

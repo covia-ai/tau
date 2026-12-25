@@ -3032,6 +3032,8 @@ public final class MainWindow extends JFrame {
 		// stopped or deleted by anyone shows while the table is on screen, with no refresh.
 		java.util.function.Consumer<convex.core.data.AMap<convex.core.data.AString, convex.core.data.ACell>> roster =
 			agents -> {
+				// Between a change of principal and its bind, this watch is still the previous principal's.
+				if (!owner.equals(app.actingPrincipal())) return;
 				String standard = app.defaultAgentId();
 				agentsScreen.setAgentRows(tau.ui.agents.AgentRoster.agents(agents, owner, standard,
 					app.standardAssistantId(), app.actingAsOperator()), standard);

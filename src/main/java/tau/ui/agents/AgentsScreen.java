@@ -715,7 +715,9 @@ public final class AgentsScreen extends JPanel {
 		List<Row> agents = new ArrayList<>(), tools = new ArrayList<>();
 		for (Row r : rows) (r.kind() == Kind.OUTSIDE_MCP ? tools : agents).add(r);
 		this.tools = List.copyOf(tools);
-		setAgentRows(agents, defaultId);
+		this.agents = List.copyOf(agents);
+		this.defaultId = defaultId;
+		showRows();
 	}
 
 	/**
@@ -724,6 +726,8 @@ public final class AgentsScreen extends JPanel {
 	 * {@code defaultId} is the standard agent, which can't be deleted.
 	 */
 	public void setAgentRows(List<Row> agents, String defaultId) {
+		// An agent's record changes with every step it takes; most changes leave its row as it was.
+		if (agents.equals(this.agents) && java.util.Objects.equals(defaultId, this.defaultId)) return;
 		this.agents = List.copyOf(agents);
 		this.defaultId = defaultId;
 		showRows();
@@ -731,6 +735,7 @@ public final class AgentsScreen extends JPanel {
 
 	/** Replace the connected tools' rows ({@link AgentRoster#tools}); the agents' rows stay. */
 	public void setToolRows(List<Row> tools) {
+		if (tools.equals(this.tools)) return;
 		this.tools = List.copyOf(tools);
 		showRows();
 	}
@@ -739,9 +744,29 @@ public final class AgentsScreen extends JPanel {
 		List<Row> rows = new ArrayList<>(agents);
 		rows.addAll(tools);
 		this.all = List.copyOf(rows);
+		// The selection is of an agent or a tool, not of a place in the table: it follows its row.
+		Row was = selected();
 		updateRing();
 		refilter();
 		fitRing();
+		if (was != null) select(was.kind(), was.id());
+	}
+
+	private void select(Kind kind, String id) {
+		for (int i = 0; i < model.rows.size(); i++) {
+			Row r = model.rows.get(i);
+			if (r.id().equals(id) && r.kind() == kind) {
+				int at = table.convertRowIndexToView(i);
+				table.getSelectionModel().setSelectionInterval(at, at);
+				return;
+			}
+		}
+	}
+
+	/** Select the {@code r}th row on view: for tests. */
+	void selectAt(int r) {
+		int at = table.convertRowIndexToView(r);
+		table.getSelectionModel().setSelectionInterval(at, at);
 	}
 
 	/** The rows on view, for tests. */
