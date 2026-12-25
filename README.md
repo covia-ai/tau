@@ -57,6 +57,8 @@ agents and seeing in the Record what left this computer.
 - Exposes HTTP, MCP and A2A interfaces, authenticated and bound to loopback by
   default, for other tools on your computer.
 
+New to Tau? Start with the [quickstart](docs/QUICKSTART.md).
+
 For coding agents and the people who run them: the design documents are in
 [`docs/`](docs/), and [AGENTS.md](AGENTS.md#where-the-detail-lives) maps every
 one. The user documentation will be published at docs.covia.ai/tau with the
@@ -81,7 +83,7 @@ agents and the peers you have saved or are connected to. Another node's agents
 show only where its Covia advertises them. Starting a request from the map and
 following a peer are still proposals
 ([PEERS.md](docs/proposals/PEERS.md)). Other planned work includes signed installer releases,
-an update check, a receipt for each job that you can verify, Telegram setup in
+a receipt for each job that you can verify, Telegram setup in
 the app, richer messages and an offline model default.
 Ideas and disagreement are welcome in issues.
 
@@ -140,8 +142,10 @@ Tau is a desktop app: phones and tablets (iOS, iPadOS, Android) are not a
 target, and there is no mobile build.
 The installers are unsigned until signing credentials are configured, so macOS and
 Windows warn on first launch. Installing, upgrading or uninstalling never
-touches `~/.tau`. Tau doesn't check for updates yet: watch the repository's
-releases for a new version.
+touches `~/.tau`. Tau looks once a day for
+a new version and tells you in its Inbox, with a link; it never downloads or
+installs one, and you can turn this off
+([what it sends](docs/PRIVACY-ON-YOUR-MACHINE.md#what-leaves-and-when)).
 
 To build the installer for your own platform after `mvn package`:
 

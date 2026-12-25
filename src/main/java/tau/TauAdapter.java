@@ -103,6 +103,8 @@ import covia.venue.storage.ContentProvider;
  *       call its run bridge.</li>
  *   <li>{@code v/ops/tau/warn-owner} — Thor's security notice to the owner,
  *       callable by him alone ({@link Notifications}).</li>
+ *   <li>{@code v/ops/tau/check-update} — which release of Tau is the latest,
+ *       asked of GitHub; for Tau's own daily look alone ({@link UpdateCheck}).</li>
  * </ul>
  *
  * <p>Add further Tau operations by adding a {@code tau/<op>.json}
@@ -610,7 +612,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 		for (String op : List.of("info", "context", "delete-skill", "report-skill-feedback",
 			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "window", "show", "make-envoy", "list-envoys",
 			"manage-envoy", "confirm-change", "confirm-model", "trusted-sites", "create-token", "update-token", "revoke-token",
-			"permissions", "set-permission", "answer-approval", "warn-owner")) installAppOperation(op);
+			"permissions", "set-permission", "answer-approval", "warn-owner", "check-update")) installAppOperation(op);
 		for (God god : Gods.ALL) {
 			installAppOperation(god.ask());
 			installAppOperation(god.run());
@@ -796,6 +798,14 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 			case "warn-owner" -> {
 				return handleWarn(ctx, input);
 			}
+			case "check-update" -> {
+				AString ticket = RT.ensureString(RT.getIn(input, UpdateCheck.TICKET));
+				if (ticket == null || !takeUpdateTicket(ticket.toString())) {
+					return CompletableFuture.failedFuture(new covia.exception.AuthException(Departures.DENIED
+						+ ": only Tau itself looks for a new version, when the owner's settings say so. Nothing was sent."));
+				}
+				return CompletableFuture.supplyAsync(this::latestRelease, VIRTUAL_EXECUTOR);
+			}
 			case "set-permission" -> {
 				return CompletableFuture.supplyAsync(() -> privileges().set(ctx, input), VIRTUAL_EXECUTOR);
 			}
@@ -809,6 +819,38 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 		}
 		return CompletableFuture.failedFuture(
 			new covia.exception.UnsupportedException("Unknown tau operation: " + op));
+	}
+
+	/** Where releases are listed; a test puts its own in place. */
+	volatile Releases releases = new Releases();
+
+	/** The ticket for the one look under way, or null. */
+	private String updateTicket;
+
+	/** A ticket for one look for a new version, in place of any before it. Only Java inside the app can call this. */
+	synchronized String issueUpdateTicket() {
+		return updateTicket = java.util.UUID.randomUUID().toString();
+	}
+
+	/** Uses up the ticket when {@code offered} is it. */
+	private synchronized boolean takeUpdateTicket(String offered) {
+		if (!offered.equals(updateTicket)) return false;
+		updateTicket = null;
+		return true;
+	}
+
+	/** What {@link UpdateCheck#OP} answers. Being offline is an answer too, so that it leaves no failed job. */
+	private ACell latestRelease() {
+		try {
+			String latest = releases.latest();
+			AMap<AString, ACell> answer = Maps.of(UpdateCheck.ANSWERED, CVMBool.TRUE);
+			return (latest == null) ? answer : answer.assoc(UpdateCheck.LATEST, Strings.create(latest));
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		} catch (Exception e) {
+			log.info("No answer about the latest release: {}", e.toString());
+		}
+		return Maps.of(UpdateCheck.ANSWERED, CVMBool.FALSE);
 	}
 
 	/**

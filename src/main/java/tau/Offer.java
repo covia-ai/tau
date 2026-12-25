@@ -108,7 +108,7 @@ public record Offer(NavPoint place, String connect, Server server, String reason
 
 	/**
 	 * The names on screen down to {@code point}, or null when {@code places},
-	 * the window's map, has no such place. A job, a room or a folder is not on
+	 * the window's map, has no such place. A job, a room, a folder or a skill is not on
 	 * the map, so one is taken as given: one that has gone opens the list it was on.
 	 */
 	public static String names(List<Place> places, NavPoint point) {
@@ -126,7 +126,7 @@ public record Offer(NavPoint place, String connect, Server server, String reason
 		return String.join(" → ", names);
 	}
 
-	private static final List<String> HOLDS_ITEMS = List.of("jobs", "rooms", NavPoint.FILES);
+	private static final List<String> HOLDS_ITEMS = List.of("jobs", "rooms", NavPoint.FILES, "skills");
 
 	/** An address, which must be exact: one holding a character that doesn't show is refused rather than tidied. */
 	private static String address(ACell cell, String field) {

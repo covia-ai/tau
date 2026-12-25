@@ -49,11 +49,13 @@ owns it.
 
 | Topic | See |
 |---|---|
+| The quickstart for a new user: install to first backup | `QUICKSTART.md` |
 | Product principles | `DESIGN.md` |
 | Process shape, reads versus actions, boundaries, packaging | `ARCHITECTURE.md` |
 | Skills, tools and memory; reading the web and when a chat counts as private | `SKILLS.md` |
 | The eight skill entry points, Tau and Covia skill map, and discovery checks | `SKILL_DISCOVERY.md` |
 | Releasing: the `qa` branch, candidates, tags and what each runs | `RELEASE.md` |
+| Checking a beta or a release candidate by hand: what each system needs, what stops a release | `QA.md` |
 | Startup, takeover, restart and relaunch, store repair, tray, exit | `LAUNCH.md` |
 | Venue, user and agent principals | `IDENTITY.md` |
 | The gods; Odin, Thor, Njord, Eir, Hermod; the treasury | `GODS.md`, `ODIN.md`, `THOR.md`, `NJORD.md`, `EIR.md`, `HERMOD.md`, `TREASURY.md` |
@@ -112,6 +114,10 @@ the repository alone:
   from `Theme`.
 - Any change to what one of Tau's adapters stores adds a migration step and its
   state to `AdapterStatesTest` ([APP_STATE.md](docs/APP_STATE.md#changing-a-stored-shape)).
+- Give `supplyAsync`, `runAsync` and `delayedExecutor` an executor (a virtual
+  thread, unless order matters). By default they share Java's common pool,
+  whose few workers also deliver every HTTP client answer, so one blocking task
+  there can hold up the rest and stop time limits falling.
 - Change case with `toLowerCase(Locale.ROOT)` and `toUpperCase(Locale.ROOT)`,
   never the bare forms, which follow the computer's language.
 
