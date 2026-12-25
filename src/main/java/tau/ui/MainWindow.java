@@ -1194,7 +1194,10 @@ public final class MainWindow extends JFrame {
 				(principal == null) ? null : convex.core.data.Strings.create(principal),
 				(agent == null) ? null : convex.core.data.Strings.create(agent),
 				(agent == null) ? null : convex.core.lang.RT.getIn(app.agentRecord(agent), "config"),
-				(workspace == null) ? null : tau.ui.binding.Watcher.valueOf(workspace));
+				(workspace == null) ? null : tau.ui.binding.Watcher.valueOf(workspace),
+				// Who the owner's agents are, for which of them can find a skill: one made, renamed or deleted.
+				// Another agent's libraries changing is not followed; it shows when the screen is next read.
+				convex.core.data.Strings.create(lastAgents.toString()));
 		}, value -> app.refreshSkills());
 		mainDeck.add(skillsScreen, MAIN_SKILLS);
 		// Where files live is managed where they are browsed: folders on this

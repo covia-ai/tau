@@ -138,7 +138,9 @@ library use the full lattice path, so two skills with the same name remain
 distinct. Something a skill leads to that could not be read opens a page that
 says so. Browsing never loads a skill into the chat. A skill's own text is
 folded under *Instructions* and read when opened, and its page names the
-owner's agents whose skill libraries lead to it (`SkillIndex.users`).
+owner's agents whose skill libraries lead to it (`SkillIndex.users`; a skill
+an agent was given directly is not counted, and the list is read again when
+the owner's agents or workspace change, not when another agent's libraries do).
 
 The owner changes their own skills there. A skill under `w/skills` has
 **Edit**: its description and instructions open in place, and **Save** is one

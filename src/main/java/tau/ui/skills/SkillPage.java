@@ -199,10 +199,11 @@ final class SkillPage extends JPanel {
 		add(grants);
 		if (users != null || s.shadowed()) {
 			java.util.List<String> who = (users == null) ? java.util.List.<String>of() : users;
-			Section agents = new Section("Agents that can find it", "Your agents whose skill libraries lead to this skill.",
+			Section agents = new Section("Agents that can find it", "Your agents whose skill libraries lead to this skill. One given the skill "
+				+ "directly in its configuration is not counted.",
 				who.size());
 			if (who.isEmpty()) agents.note(s.shadowed() ? "None: a skill of the same name is found in its place."
-				: "None of your agents.");
+				: "None of your agents, through their libraries.");
 			for (String agent : who) {
 				JComponent row = named("bot", agent, null, null);
 				row.setName("agent-" + agent);

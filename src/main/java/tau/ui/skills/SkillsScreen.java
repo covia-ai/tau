@@ -277,7 +277,7 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 		}
 		pageAt = p;
 		page = (t == null) ? null : new SkillPage(nodeOf(t), tools, child -> open(t, child), (host == null) ? null : edits,
-			users.get(nodeOf(t).path()));
+			users.isEmpty() ? null : users.getOrDefault(nodeOf(t).path(), List.of()));
 		JComponent view = (page == null) ? nothing() : Scrolls.vertical(page);
 		detail.removeAll();
 		detail.add(view, BorderLayout.CENTER);

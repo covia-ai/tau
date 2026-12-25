@@ -111,7 +111,7 @@ class SkillIndexTest {
 		client.invoke("v/ops/covia/write", Maps.of("path", "w/skills/coding",
 			"value", Maps.of("name", "coding", "description", "How this user likes code written.")))
 			.get(5, TimeUnit.SECONDS).future().get(5, TimeUnit.SECONDS);
-		var users = SkillIndex.users(venue, did, (record, id) -> id);
+		var users = SkillIndex.users(venue, did, (record, id) -> id, null, null);
 		assertEquals(List.of("first-agent", "second-agent"), users.get("w/skills/coding"));
 		assertEquals(null, users.get("v/skills/tau-work/coding"), "the shipped namesake is found by nobody");
 		assertEquals(List.of("first-agent", "second-agent"), users.get("v/skills/tau-root/work"));
