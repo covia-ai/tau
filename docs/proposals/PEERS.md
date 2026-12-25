@@ -168,7 +168,7 @@ you. Those the node advertises are only listed.
 On a joined Home, confirming *Connect…* runs `v/ops/p2p/connect` as the
 Home operator with the selected `did:key` and the address you reviewed.
 Covia checks the peer's key. The card waits up to 15 seconds for
-confirmation. If the peer isn't connected by then, it cancels the job and
+confirmation. If Home hasn't reached the peer by then, it cancels the job and
 says so. Covia then stops dialling the peer, unless it is a starting point. One that did connect is
 redialled until the node stops. A node with a different key also shows as
 no confirmation. The command leaves the starting points and your personal

@@ -787,7 +787,7 @@ public final class PeersScreen extends JPanel {
 			"Connect as your Home’s operator? Check the node ID first.\n" + request.did(),
 			configured ? "TCP address, from your starting points. To use another, change the starting point."
 				: "TCP address (host:port) from the peer’s operator. Use only an address you trust.", field,
-			"Your Home shares its public identity and may contact other peers it learns about. Once connected, it reconnects to this one until Tau closes."
+			"Your Home shares its public identity and may contact other peers it learns about. Once it connects at this address, it reconnects there until Tau closes."
 		};
 		if (!Dialogs.confirm(this, "Connect to peer", form, "Connect")) return;
 		if (!java.util.Objects.equals(actor, principal) || !request.equals(network.connection(peer))) {

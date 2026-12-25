@@ -435,7 +435,7 @@ On a disconnected peer, choose [*Connect…*](proposals/PEERS.md#discovery-throu
 to check its node ID and enter the TCP address its operator gave you.
 For a starting point, *Connect…* uses its configured
 address. Confirming connects as Home operator for this run, and once
-connected, Home reconnects to the peer until Tau closes. Only use an
+Home connects at that address, it reconnects there until Tau closes. Only use an
 address you trust. A working web page does not tell you whether the
 venue is listening on its P2P port.
 

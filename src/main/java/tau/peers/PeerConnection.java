@@ -13,6 +13,7 @@ import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
+import covia.adapter.P2PAdapter;
 import covia.grid.Job;
 import tau.EmbeddedVenue;
 
@@ -60,21 +61,22 @@ public record PeerConnection(EmbeddedVenue home, String did) {
 
 	/**
 	 * The job's result. One that takes too long is cancelled, and Covia then stops
-	 * dialling, except to a starting point. A peer that is connected by then has
+	 * dialling, except to a starting point. A peer Home has reached by then has
 	 * proved its key and is only slow to share its records, so its job goes on,
-	 * and Covia keeps the address.
+	 * and Covia keeps the address. One that has only connected to this Home says
+	 * nothing of the address, so its job is cancelled too.
 	 */
 	private CompletableFuture<ACell> result(Job job) {
-		return settled(job.future(), TIMEOUT_SECONDS * 1000L, this::connected, job::cancel)
+		return settled(job.future(), TIMEOUT_SECONDS * 1000L, this::reached, job::cancel)
 			.thenApply(result -> result != null ? result : Maps.of("did", did, "connected", true));
 	}
 
-	/** {@code job}'s result, or null for one left to run because {@code connected} says so once {@code millis} pass. */
-	static CompletableFuture<ACell> settled(CompletableFuture<ACell> job, long millis, Supplier<CompletableFuture<Boolean>> connected, Runnable cancel) {
+	/** {@code job}'s result, or null for one left to run because {@code reached} says so once {@code millis} pass. */
+	static CompletableFuture<ACell> settled(CompletableFuture<ACell> job, long millis, Supplier<CompletableFuture<Boolean>> reached, Runnable cancel) {
 		return job.copy().orTimeout(millis, TimeUnit.MILLISECONDS).exceptionallyComposeAsync(error -> {
 			Throwable cause = error instanceof CompletionException ? error.getCause() : error;
 			if (!(cause instanceof TimeoutException)) return CompletableFuture.failedFuture(cause);
-			return connected.get().exceptionally(unread -> false).thenCompose(open -> {
+			return reached.get().exceptionally(unread -> false).thenCompose(open -> {
 				if (open) return CompletableFuture.completedFuture(null);
 				cancel.run();
 				return CompletableFuture.failedFuture(cause);
@@ -82,16 +84,22 @@ public record PeerConnection(EmbeddedVenue home, String did) {
 		});
 	}
 
-	/** Whether Home has a connection to this peer now, in either direction. */
-	private CompletableFuture<Boolean> connected() {
+	/** Whether a connection Home opened to this peer is up now. */
+	private CompletableFuture<Boolean> reached() {
 		var engine = home.engine();
 		var read = P2PSource.operation(P2PSource.Scope.MINE, path -> engine.resolvePathUnchecked(path, engine.venueContext()) != null);
 		return engine.jobs().invokeInternal(read, Maps.empty(), engine.venueContext()).orTimeout(5, TimeUnit.SECONDS).thenApply(result -> {
-			AVector<ACell> peers = RT.ensureVector(RT.getIn(result, "peers"));
-			if (peers != null) for (ACell peer : peers) {
-				if (Strings.create(did).equals(RT.getIn(peer, "did"))) return CVMBool.TRUE.equals(RT.getIn(peer, "connected"));
-			}
-			return false;
+			return outbound(result, did);
 		});
+	}
+
+	static boolean outbound(ACell read, String did) {
+		AVector<ACell> peers = RT.ensureVector(RT.getIn(read, "peers"));
+		if (peers != null) for (ACell peer : peers) {
+			if (Strings.create(did).equals(RT.getIn(peer, "did"))) {
+				return CVMBool.TRUE.equals(RT.getIn(peer, "connected")) && P2PAdapter.OUTBOUND.equals(RT.getIn(peer, "reach"));
+			}
+		}
+		return false;
 	}
 }

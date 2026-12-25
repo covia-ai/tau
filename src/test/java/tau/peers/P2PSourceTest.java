@@ -74,6 +74,11 @@ class P2PSourceTest {
 
 	@Test
 	void aConnectedPeerIsNotCancelledForBeingSlow() throws Exception {
+		for (String reach : new String[] {"outbound", "inbound", "none"}) {
+			var read = Maps.of("peers", Vectors.of(Maps.of("did", OTHER, "connected", !"none".equals(reach), "reach", reach)));
+			assertEquals("outbound".equals(reach), PeerConnection.outbound(read, OTHER), reach);
+			assertFalse(PeerConnection.outbound(read, HOME));
+		}
 		var cancelled = new java.util.concurrent.atomic.AtomicInteger();
 		var never = new java.util.concurrent.CompletableFuture<ACell>();
 		assertNull(PeerConnection.settled(never, 1, () -> java.util.concurrent.CompletableFuture.completedFuture(true),
