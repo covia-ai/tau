@@ -141,6 +141,15 @@ Secrets, built so far: the list follows the owner's secret store while the
 page shows. The names are still read through the app, which decides whose
 store it is.
 
+Schedule, tried and not built: following the venue's `Schedule` component
+alone makes the page worse. That component is written when an event fires,
+not when its job ends, so a read straight after the fire shows a run as
+running and nothing asks again; an event that repeats each second rebuilds
+every card each second; and a rebuild can land while Run now or Cancel is
+still in flight. The page needs to follow the jobs of the last runs as well
+as the schedule, to update its rows in place, and to hold off while an action
+of its own is running. It keeps its present reads until that is designed.
+
 ## Open questions
 
 - **Failed reads.** A view can ask the watcher to tell it that its value
