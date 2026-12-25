@@ -94,7 +94,21 @@ public final class RowKeys {
 	 * first has settled.
 	 */
 	public static void rebuild(JComponent column, Runnable build) {
+		rebuild(column, null, build);
+	}
+
+	/**
+	 * The same, for a build that shows something else: the keyboard goes to
+	 * the row standing for {@code to}, or the first when there is none. A null
+	 * {@code to} keeps its place.
+	 */
+	public static void rebuild(JComponent column, String to, Runnable build) {
 		Place place = place(column);
+		if (place != null && to != null) place = new Place(to, 0);
+		settle(column, place, build);
+	}
+
+	private static void settle(JComponent column, Place place, Runnable build) {
 		build.run();
 		AbstractButton row = (place == null) ? null : at(rows(column), place.id(), place.index());
 		if (row == null) return;

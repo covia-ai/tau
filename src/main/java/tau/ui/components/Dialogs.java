@@ -16,6 +16,8 @@ import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.text.JTextComponent;
@@ -210,9 +212,15 @@ public final class Dialogs {
 		List<JComponent> inputs = new ArrayList<>();
 		inputs(form, inputs);
 		for (JComponent c : inputs) {
-			if (FlatClientProperties.OUTLINE_ERROR.equals(c.getClientProperty(FlatClientProperties.OUTLINE))) return c;
+			// A text area's outline is on the scroll pane around it.
+			if (flagged(c) || SwingUtilities.getUnwrappedParent(c) instanceof JViewport v
+				&& v.getParent() instanceof JScrollPane scroll && flagged(scroll)) return c;
 		}
 		return (inputs.isEmpty() || inputs.getFirst() instanceof AbstractButton) ? null : inputs.getFirst();
+	}
+
+	private static boolean flagged(JComponent c) {
+		return FlatClientProperties.OUTLINE_ERROR.equals(c.getClientProperty(FlatClientProperties.OUTLINE));
 	}
 
 	private static void inputs(Component c, List<JComponent> out) {

@@ -66,6 +66,12 @@ class DialogsTest {
 		assertEquals(first, Dialogs.firstField(form));
 		Fields.flag(second);
 		assertEquals(second, Dialogs.firstField(form));
+		second.setText("changed");
+		javax.swing.JTextArea area = new javax.swing.JTextArea();
+		javax.swing.JScrollPane scroll = new javax.swing.JScrollPane(area);
+		form.add(scroll);
+		Fields.flag(scroll, area);
+		assertEquals(area, Dialogs.firstField(form));
 		javax.swing.JPanel ticks = new javax.swing.JPanel();
 		ticks.add(new javax.swing.JCheckBox("a"));
 		ticks.add(new javax.swing.JTextField());

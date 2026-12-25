@@ -26,26 +26,31 @@ public final class Fields {
 	 */
 	public static <F extends JPasswordField> F secret(F field) {
 		Styles.style(field, "showRevealButton: true");
-		reveal(field.getComponents());
-		// A change of theme makes a new one.
+		for (Component c : field.getComponents()) reveal(c);
+		// A change of theme makes a new one, and can leave one it no longer uses behind it.
 		field.addContainerListener(new ContainerAdapter() {
 			@Override
 			public void componentAdded(ContainerEvent e) {
+				if (!(e.getChild() instanceof JToggleButton)) return;
+				for (Component c : field.getComponents()) {
+					if (c instanceof JToggleButton && c != e.getChild()) field.remove(c);
+				}
 				reveal(e.getChild());
 			}
 		});
 		return field;
 	}
 
-	/** FlatLaf's reveal button takes no focus and has no name of its own. */
-	private static void reveal(Component... parts) {
-		for (Component c : parts) {
-			if (!(c instanceof JToggleButton b)) continue;
-			b.setFocusable(true);
-			b.setRequestFocusEnabled(false);
-			b.setToolTipText("Show what you typed");
-			b.getAccessibleContext().setAccessibleName("Show what you typed");
-		}
+	/** FlatLaf's reveal button takes no focus, which its style says again on each change of theme, and has no name of its own. */
+	private static void reveal(Component c) {
+		if (!(c instanceof JToggleButton b)) return;
+		b.setFocusable(true);
+		b.addPropertyChangeListener("focusable", e -> {
+			if (!b.isFocusable()) b.setFocusable(true);
+		});
+		b.setRequestFocusEnabled(false);
+		b.setToolTipText("Show what you typed");
+		b.getAccessibleContext().setAccessibleName("Show what you typed");
 	}
 
 	/** Outlines {@code field} as the one at fault until its text next changes, and puts the caret there. */
