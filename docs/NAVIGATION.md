@@ -190,13 +190,18 @@ what does it.
   (`ChangeGate.onApproval`).
 - What you see is what happens. A link is `http` or `https`, holds no user
   name or password, and is shown in plain characters, so a look-alike letter
-  shows as a code. Text holding a character that doesn't show is refused, and
-  so is a link or text too long to check or with something shaped like a key.
+  shows as a code. Text holding a character that doesn't show is refused, or
+  a gap long enough to push the rest out of sight, and so is a link or text
+  too long to check or with something shaped like a key.
 - The card says when a link goes to this computer or your own network, judged
-  by its name or address, and when text has more than one line, since each may
-  run if pasted into a terminal. Line breaks at the end are left off.
+  by its name or address, when text has more than one line, since each may run
+  if pasted into a terminal, and when it mixes alphabets whose letters look
+  alike. Line breaks at the end are left off.
 - An agent has one card of each kind open at a time, which closes after a day
-  or when Tau restarts. The agent is told it asked, not what you answered.
+  or when Tau restarts, and waits a minute after one you didn't approve. The
+  agent is told that it asked; to know your answer it has to look the request
+  up.
+- If the browser or the clipboard fails after your yes, a notice says so.
 - Only your own agents may ask, while Tau is unlocked for you. An envoy, a
   private agent, a god, an access token and another user of the venue can't.
 - No file is opened, since that can run a program, and the clipboard is never

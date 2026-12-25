@@ -62,9 +62,17 @@ class DesktopOperationsTest {
 	static void boot() throws Exception {
 		venue = EmbeddedVenue.launch(SharedVenue.config(home), new TauAdapter.App() {
 			@Override public void shutdown() { }
-			@Override public CompletableFuture<WindowOperation.View> window() { return CompletableFuture.completedFuture(view); }
+			@Override public CompletableFuture<WindowOperation.View> window() { 
+				return CompletableFuture.supplyAsync(() -> view, javax.swing.SwingUtilities::invokeLater); // as the app answers
+			}
 			@Override public Consumer<URI> browser() { return link -> done.add("open " + link); }
-			@Override public Consumer<String> clipboard() { return text -> done.add("copy " + text); }
+			@Override public Consumer<String> clipboard() { 
+				return text -> {
+					if (text.equals("held")) throw new IllegalStateException("cannot open system clipboard");
+					if (javax.swing.SwingUtilities.isEventDispatchThread()) throw new AssertionError("on the event thread");
+					done.add("copy " + text);
+				};
+			}
 		});
 		owner = user("owner");
 		view = new WindowOperation.View(owner.toString(), true,
@@ -110,6 +118,27 @@ class DesktopOperationsTest {
 	}
 
 	@Test
+	void aYesThatCouldNotBeCarriedOutLeavesANotice() throws Exception {
+		String id = asked(agent("unlucky", AgentPermissions.ASSISTANT), COPY, Maps.of("text", "held"));
+		int before = notices();
+		answerInTau(id, true);
+		assertTrue(done(id));
+		assertEquals(before + 1, notices());
+	}
+
+	@Test
+	void anAgentAsksAgainAtOnceAfterAYesAndNotAfterANo() throws Exception {
+		RequestContext agent = agent("again", AgentPermissions.ASSISTANT);
+		String first = asked(agent, OPEN, Maps.of("url", LINK));
+		answerInTau(first, true);
+		assertTrue(done(first));
+		String second = asked(agent, OPEN, Maps.of("url", LINK));
+		answerInTau(second, false);
+		assertFalse(done(second));
+		refused(ConflictException.class, agent, OPEN, Maps.of("url", LINK));
+	}
+
+	@Test
 	void anAgentHasOneCardOfAKindOpenAtATime() throws Exception {
 		RequestContext agent = agent("eager", AgentPermissions.ASSISTANT);
 		String id = asked(agent, OPEN, Maps.of("url", LINK));
@@ -147,7 +176,7 @@ class DesktopOperationsTest {
 	@Test
 	void anAddressOnTheOwnersOwnNetworkIsTold() {
 		for (String host : List.of("localhost", "127.0.0.1", "10.1.2.3", "192.168.0.1", "172.16.0.1", "169.254.169.254", "100.64.0.1",
-			"0.0.0.0", "[::1]", "[fd00::1]", "[fe80::1]", "[::ffff:127.0.0.1]", "router", "nas.local", "nas.local.", "box.tail1.ts.net")) {
+			"0.0.0.0", "[::1]", "[fd00::1]", "[fe80::1]", "[::ffff:127.0.0.1]", "router", "nas.local", "nas.local.", "nas.fritz.box", "[64:ff9b::7f00:1]", "box.tail1.ts.net")) {
 			assertTrue(DesktopOperations.local(host), host);
 		}
 		for (String host : List.of("example.org", "8.8.8.8", "[2606:4700::1111]", "local.example.org")) {
@@ -158,10 +187,11 @@ class DesktopOperationsTest {
 	@Test
 	void textThatDoesNotShowIsRefused() {
 		for (String fine : List.of("two\n\tlines", "caf\u00e9 \u2014 \u65e5\u672c", "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645",
-			"\ud83d\udc69\u200d\ud83d\udcbb")) {
+			"\ud83d\udc69\u200d\ud83d\udcbb", "\u2764\uFE0F\u200D\ud83d\udd25", "1\uFE0F\u20E3")) {
 			assertEquals(fine, DesktopOperations.copyable(fine));
 		}
-		for (String bad : List.of("rm\u200B -rf", "a\u202Eb", "a\u0000b", "a\u001B[2Jb", "a\rb", "a\u2028b", "a\u200Db", "x\udb40\udc41")) {
+		for (String bad : List.of("rm\u200B -rf", "a\u202Eb", "a\u0000b", "a\u001B[2Jb", "a\rb", "a\u2028b", "a\u200Db", "x\udb40\udc41", "a\u3164b", "a\uFE0Fb",
+			"a\udb40\udd01b", "a\u2800b", "a\udb40", "\u00e9\u200C\u200D\u00e9", "ls" + " ".repeat(100) + "; rm x", "a" + "\n ".repeat(20) + "b")) {
 			assertThrows(InvalidInputException.class, () -> DesktopOperations.copyable(bad), bad);
 		}
 	}
@@ -172,6 +202,7 @@ class DesktopOperationsTest {
 		refused(InvalidInputException.class, agent, COPY, Maps.of("text", "sk-ant-" + "a1b2c3d4".repeat(4)));
 		refused(InvalidInputException.class, agent, COPY, Maps.of("text", "a".repeat(DesktopOperations.MAX_TEXT + 1)));
 		refused(InvalidInputException.class, agent, OPEN, Maps.of("url", "https://example.org/?k=ghp_" + "a1b2c3d4".repeat(5)));
+		refused(InvalidInputException.class, agent, OPEN, Maps.of("url", "https://example.org/" + "\u65e5".repeat(1000)));
 		refused(InvalidInputException.class, agent, OPEN, Maps.of("text", LINK));
 	}
 
@@ -179,6 +210,10 @@ class DesktopOperationsTest {
 
 	private static String asked(RequestContext agent, String op, ACell input) throws Exception {
 		return String.valueOf(RT.getIn(run(agent, op, input), "request"));
+	}
+
+	private static int notices() {
+		return new Notifications.Source(venue.engine(), owner.toString(), owner.toString()).project().notices().size();
 	}
 
 	private static boolean done(String id) throws Exception {

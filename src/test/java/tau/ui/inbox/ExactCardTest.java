@@ -1,6 +1,7 @@
 package tau.ui.inbox;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
@@ -43,7 +44,10 @@ class ExactCardTest {
 	@Test
 	void anAnsweredCardStillShowsIt() {
 		Inbox.Response said = new Inbox.Response("answer", Map.of(OwnAsks.EXACT, "Approved"), null, List.of());
-		assertEquals(1, texts(new RequestForm(card(Hitl.ANSWERED.toString(), said), null)).stream().filter(TEXT::equals).count());
+		RequestForm form = new RequestForm(card(Hitl.ANSWERED.toString(), said), null);
+		assertEquals(1, texts(form).stream().filter(TEXT::equals).count());
+		RequestForm.ApprovalInput input = (RequestForm.ApprovalInput) form.input(OwnAsks.EXACT);
+		assertFalse(input.yes.isVisible() || input.no.isVisible(), "the choices are gone once answered");
 	}
 
 	private static Inbox.Request card(String status, Inbox.Response response) {

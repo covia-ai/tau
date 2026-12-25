@@ -316,8 +316,14 @@ final class ChangeGate {
 	/** Each agent's latest card for each operation done on approval: one at a time, so none can fill the Inbox with them. */
 	private final Map<String, OnApproval> onApproval = new ConcurrentHashMap<>();
 
-	/** A card, and whether what it asked for was done, once its answer has been acted on. */
-	private record OnApproval(Job card, CompletableFuture<Boolean> done) {
+	/** How long an agent waits to ask again after a card that got no yes, so it can't ask over and over. */
+	private static final long PAUSE_MILLIS = 60_000;
+	/** The refusal within that time. */
+	static final String TOO_SOON = "The owner didn't approve your last request for this. Nothing was opened or copied. "
+		+ "Ask again only if they want it, in a minute or more.";
+
+	/** A card, and whether the owner approved it and it was tried, once its answer has been acted on. */
+	private record OnApproval(Job card, CompletableFuture<Boolean> done, java.util.concurrent.atomic.AtomicLong ended) {
 	}
 
 	/**
@@ -326,29 +332,39 @@ final class ChangeGate {
 	 * no yes is kept for a later one: the owner's own press is what acts.
 	 * Only a yes in Tau's window counts, since that is where it happens, and
 	 * the card's one question is {@link OwnAsks#EXACT}. An agent has one such
-	 * card open at a time for each operation.
+	 * card open at a time for each operation. When {@code act} throws, the
+	 * owner gets a notice titled {@code failed}.
 	 */
-	Job onApproval(RequestContext ctx, String op, Hitl.RequestBuilder card, Runnable act) {
+	Job onApproval(RequestContext ctx, String op, Hitl.RequestBuilder card, Runnable act, String failed) {
 		String caller = str(ctx.getAuthorityDID());
 		String owner = owner(caller);
 		return onApproval.compute(caller + "|" + op, (k, last) -> {
-			if (last != null && !last.card().isFinished()) throw new ConflictException(STILL_ASKING);
+			if (last != null && !last.done().isDone()) throw new ConflictException(STILL_ASKING);
+			if (last != null && !last.done().join() && System.currentTimeMillis() - last.ended().get() < PAUSE_MILLIS) {
+				throw new ConflictException(TOO_SOON);
+			}
 			Job job = raise(ctx, OwnAsks.mark(card.timeout(DESKTOP_SECONDS).build(), OwnAsks.CHANGE, true), asker(caller, owner, false));
 			log.info("{} asks for {}: waiting for the owner", caller, op);
+			java.util.concurrent.atomic.AtomicLong ended = new java.util.concurrent.atomic.AtomicLong();
 			return new OnApproval(job, job.future().handleAsync((out, e) -> {
+				ended.set(System.currentTimeMillis());
 				if (e != null || !CVMBool.TRUE.equals(RT.getIn(out, "answers", OwnAsks.EXACT)) || !app().approvals().counts(owner, job)) return false;
 				try {
 					act.run();
-					return true;
-				} catch (RuntimeException failed) {
-					log.warn("The owner approved {} for {}, but it failed: {}", op, caller, failed.toString());
-					return false;
+				} catch (RuntimeException failure) {
+					log.warn("The owner approved {} for {}, but it failed: {}", op, caller, failure.toString());
+					Notifications.raise(engine, owner, new Notifications.Raise(Notifications.Kind.NEWS, op + ":" + caller, failed,
+						"You approved it, but this computer didn't let Tau do it. You can take it from the request, which is still in your Inbox."));
 				}
-			}, r -> Thread.ofVirtual().start(r)));
+				return true;
+			}, r -> Thread.ofVirtual().start(r)).exceptionally(e -> {
+				log.warn("Couldn't act on the answer to {} for {}: {}", op, caller, e.toString());
+				return false;
+			}), ended);
 		}).card();
 	}
 
-	/** Whether what card {@code id} asked for was done, once its answer has been acted on: for tests, which wait on it rather than pause. */
+	/** Whether card {@code id} was approved and what it asked for tried, once its answer has been acted on: for tests, which wait on it rather than pause. */
 	CompletableFuture<Boolean> done(String id) {
 		return onApproval.values().stream().filter(a -> Ids.text(a.card().getID()).equals(id)).findFirst().orElseThrow().done();
 	}

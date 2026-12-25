@@ -19,10 +19,15 @@ public final class Links {
 		return Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE);
 	}
 
+	/** Opens {@code link} in the default browser, throwing when it can't. */
+	public static void browse(URI link) throws java.io.IOException {
+		Desktop.getDesktop().browse(link);
+	}
+
 	/** Opens {@code url} in the default browser; best effort, never throws. */
 	public static void open(String url) {
 		try {
-			if (supported()) Desktop.getDesktop().browse(URI.create(url));
+			if (supported()) browse(URI.create(url));
 		} catch (Exception e) {
 			log.warn("Could not open {}: {}", url, e.toString());
 		}

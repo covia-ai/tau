@@ -103,8 +103,7 @@ public final class RequestForm extends JPanel {
 		boolean web = request.asks().size() == 1 && tau.WebGateway.ASK.equals(request.asks().get(0).id())
 			&& "choice".equals(request.asks().get(0).type());
 		// A card whose yes does exactly what it shows: the link or text in full, then Approve and Decline.
-		boolean exact = request.asks().size() == 1 && tau.OwnAsks.EXACT.equals(request.asks().get(0).id())
-			&& "approval".equals(request.asks().get(0).type());
+		boolean exact = exact(request);
 		for (Inbox.Ask ask : request.asks()) {
 			AskInput input = web ? new ExactInput(ask) : switch (ask.type() == null ? "" : ask.type()) {
 				case "text" -> new TextInput(ask);
@@ -156,7 +155,7 @@ public final class RequestForm extends JPanel {
 					});
 				}
 				answerButton.setToolTipText("Answer yes and send");
-				declineButton.setToolTipText("Answer no and send: the agent is told you declined");
+				declineButton.setToolTipText(exact ? "Answer no: nothing happens" : "Answer no and send: the agent is told you declined");
 				declineButton.addActionListener(e -> {
 					if (always != null) always.clear();
 					single.no.setSelected(true);
@@ -203,6 +202,11 @@ public final class RequestForm extends JPanel {
 			for (AskInput in : inputs.values()) in.setEnabled(false);
 		}
 		refreshGrants();
+	}
+
+	/** Whether {@code r}'s one question shows exactly what a yes does ({@link tau.OwnAsks#EXACT}). */
+	private static boolean exact(Inbox.Request r) {
+		return r.asks().size() == 1 && tau.OwnAsks.EXACT.equals(r.asks().get(0).id()) && "approval".equals(r.asks().get(0).type());
 	}
 
 	/** Whether {@code r} is an approval with the offer to always allow beside it, as a change's card has. */
@@ -350,7 +354,7 @@ public final class RequestForm extends JPanel {
 				if (tau.WebGateway.ASK.equals(ask.id()) && ask.option(a) != null) {
 					// Tau's web check: the choice by its button's words; the exact address is shown above.
 					p.add(body(ask.option(a).label(), false));
-				} else if (tau.OwnAsks.EXACT.equals(ask.id())) {
+				} else if (exact(r)) {
 					p.add(body(answerWords(ask, a), false)); // what it was is shown above
 				} else {
 					p.add(body(ask.prompt() + "  →  " + answerWords(ask, a), false));
@@ -555,6 +559,7 @@ public final class RequestForm extends JPanel {
 			add(no);
 			offer(ask.grants(), yes::isSelected);
 			finish();
+			if (exact) hideChoices();
 		}
 
 		/** The card's buttons choose instead of the radio choices. */

@@ -236,12 +236,12 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 			throw new ConflictException("This " + APP_NAME + " has no window");
 		}
 
-		/** What opens a link in the owner's web browser ({@code v/ops/tau/open-link}), once they have approved it. */
+		/** What opens a link in the owner's web browser ({@code v/ops/tau/open-link}), once they have approved it. It throws when it can't. */
 		default java.util.function.Consumer<java.net.URI> browser() {
 			throw new ConflictException("This " + APP_NAME + " can't open a web browser");
 		}
 
-		/** What puts text on the owner's clipboard ({@code v/ops/tau/copy-text}), once they have approved it. */
+		/** What puts text on the owner's clipboard ({@code v/ops/tau/copy-text}), once they have approved it. It throws when it can't. */
 		default java.util.function.Consumer<String> clipboard() {
 			throw new ConflictException("This " + APP_NAME + " has no clipboard");
 		}

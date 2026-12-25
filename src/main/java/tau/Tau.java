@@ -156,14 +156,25 @@ public final class Tau {
 			if (!tau.ui.components.Links.supported()) {
 				throw new covia.exception.ConflictException(APP_NAME + " can't open a browser on this computer. Give the owner the link in your reply");
 			}
-			return link -> tau.ui.components.Links.open(link.toString());
+			return link -> {
+				try {
+					tau.ui.components.Links.browse(link);
+				} catch (java.io.IOException e) {
+					throw new java.io.UncheckedIOException(e);
+				}
+			};
 		}
 
 		@Override
 		public java.util.function.Consumer<String> clipboard() {
-			return text -> SwingUtilities.invokeLater(() -> {
-				if (window != null) tau.ui.components.Clipboard.copy(text, window.getRootPane());
-			});
+			return text -> {
+				try {
+					// Waited for, so that a clipboard another program holds is told of rather than passed over.
+					SwingUtilities.invokeAndWait(() -> tau.ui.components.Clipboard.copy(text, window.getRootPane()));
+				} catch (InterruptedException | java.lang.reflect.InvocationTargetException e) {
+					throw new IllegalStateException("The clipboard could not be written", e);
+				}
+			};
 		}
 	};
 	private final AtomicLong chatBindings = new AtomicLong();
