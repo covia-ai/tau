@@ -1,0 +1,17 @@
+{
+	"name": "Check for a new version of Tau",
+	"description": "Asks GitHub's public release list for the latest release of Tau. Sends nothing about the owner, this computer or this build, and downloads nothing. Tau runs it itself, at most once a day, unless the owner has turned that off in Settings; an agent can't.",
+	"operation": {
+		"adapter": "brightside:check-update",
+		"readOnly": true,
+		"input": { "type": "object", "properties": {} },
+		"output": {
+			"type": "object",
+			"properties": {
+				"answered": { "type": "boolean", "description": "Whether GitHub gave an answer Tau could read." },
+				"latest": { "type": "string", "description": "The latest release's version, such as 1.0.1; left out while there is none." }
+			},
+			"required": ["answered"]
+		}
+	}
+}

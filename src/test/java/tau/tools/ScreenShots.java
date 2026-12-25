@@ -1093,14 +1093,18 @@ public final class ScreenShots {
 			return List.of(
 				new Notifications.Notice("n1", owner, Notifications.Sender.TAU, "tau", Notifications.Kind.SECURITY, "Thor revoked the access token “Laptop”",
 					"Tools using this token can't reach Tau any more. To let one back in, make a new token.",
-					"It was used from a tool you don't have connected.", "vault/access", "Make a new token…", null,
+					"It was used from a tool you don't have connected.", "vault/access", "Make a new token…", null, null,
 					now - 60_000L, false),
 				new Notifications.Notice("n2", owner, Notifications.Sender.TAU, "tau", Notifications.Kind.FIX, "Sign in to Google again",
-					"Tau can't reach your calendar until you do.", null, null, "Sign in…", "google", now - 120_000L, false),
+					"Tau can't reach your calendar until you do.", null, null, "Sign in…", "google", null, now - 120_000L, false),
 				new Notifications.Notice("n3", owner, Notifications.Sender.AGENT, owner + ":g:scout", Notifications.Kind.NEWS, "The release notes are ready",
-					"They cover the nine changes since the last release.", null, null, null, null, now - 180_000L, false),
+					"They cover the nine changes since the last release.", null, null, null, null, null, now - 180_000L, false),
+				new Notifications.Notice("n5", owner, Notifications.Sender.TAU, "tau", Notifications.Kind.NEWS, "Tau 1.0.1 is available",
+					"You have 1.0.0. The release page says what has changed and has the installers. Tau hasn't downloaded anything, "
+						+ "and your data stays where it is when you install it.",
+					null, null, "Open release page", null, "https://github.com/covia-ai/tau/releases/tag/v1.0.1", now - 240_000L, false),
 				new Notifications.Notice("n4", owner, Notifications.Sender.AGENT, owner + ":g:scout", Notifications.Kind.NEWS, "Two files could not be synced",
-					null, null, null, null, null, now - 86_400_000L, true));
+					null, null, null, null, null, null, now - 86_400_000L, true));
 		}
 
 		interface Call {

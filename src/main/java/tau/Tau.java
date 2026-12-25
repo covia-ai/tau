@@ -170,6 +170,8 @@ public final class Tau {
 			return t;
 		});
 	private final AtomicBoolean toolTokensStarted = new AtomicBoolean();
+	/** Tells the owner of a new version, from the first unlock on. */
+	private final UpdateCheck updates;
 	/** A venue launch in progress, for {@link #closeVenue} to wait on; null when none is. */
 	private volatile CountDownLatch launching;
 	private volatile Thread launchThread;
@@ -216,6 +218,7 @@ public final class Tau {
 		this.configPath = configPath;
 		this.signIn = StartAtSignIn.forThisProcess(configPath);
 		this.prefs = prefs;
+		this.updates = new UpdateCheck(prefs, BuildInfo.version(), this::updateHome, System::currentTimeMillis);
 		tau.plan.IncludedModels.configure(config.plan());
 	}
 
@@ -2810,7 +2813,20 @@ public final class Tau {
 		resumeSignIns(v);
 		// Unattended work hears a plan refusal even when no window ever opens.
 		planState();
+		updates.start();
 		return bound;
+	}
+
+	/** Where the update check asks and tells: the owner's venue, or null while Tau is locked. */
+	private UpdateCheck.Home updateHome() {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		return (v == null || id == null || id.did() == null) ? null : new UpdateCheck.Home(v.engine(), id.did());
+	}
+
+	/** Whether the owner is told of a new version of Tau, and what tells them. */
+	public UpdateCheck updates() {
+		return updates;
 	}
 
 	/**
@@ -4742,6 +4758,7 @@ public final class Tau {
 	private void exit(int status) {
 		if (!exiting.compareAndSet(false, true)) return;
 		toolTokens.shutdownNow(); // no refresh may write it back
+		updates.close();
 		ToolToken.USER.clear(config.home()); // nothing left to connect to
 		ToolToken.OPERATOR.clear(config.home());
 		chatBindings.incrementAndGet();

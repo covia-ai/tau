@@ -60,6 +60,12 @@ Tau itself, outside any agent:
 - runs a browser sign-in to a service you choose, renews its token at that
   provider while you stay signed in, and revokes it there when you sign out
   ([CONNECTIONS.md](CONNECTIONS.md#signing-in));
+- asks GitHub, at most once a day, which release of Tau is the latest, unless
+  you turn that off (*Settings → General → Tell me when there's a new version of
+  Tau*). It is a plain request to `api.github.com` with no key, no cookie and
+  nothing about you, this computer or your version; GitHub sees your network
+  address, as any site does. Tau downloads nothing, and a build from source
+  never asks (`tau.UpdateCheck`);
 - downloads the speech model and its engine libraries once you agree, sending
   nothing of yours ([VOICE.md](VOICE.md#voice-typing)).
 
@@ -137,6 +143,8 @@ with its time, agent, destination and kind:
   site it was sent on to is listed too, in order, even if Tau then stopped;
   a page or search Tau held for your answer, or that you blocked, before
   anything went out sent nothing and is not listed;
+- Tau's own look for a new version shows as "Update check", to
+  `api.github.com`;
 - a tool server call shows the server's host, and a call to one added in Tau shows the name it was given there with its host ("notion · mcp.notion.com");
 - a Claude Code run shows "Claude Code (its own model provider)";
 - a peer connection or peer agent request shows the destination node's key DID;
@@ -167,8 +175,9 @@ redirects it went through, never text a page or a server sent back.
 - **The model is not noted on each call.** A model call is listed with the
   agent's model as it is set now, so an agent whose model was changed shows
   its earlier calls under the new one. The Record says so above the table.
-- **Some sends are not listed.** What Tau itself sends (above) and a bot's
-  replies are not in the records read. A subgoal's calls are read while it
+- **Some sends are not listed.** Apart from its look for a new version,
+  what Tau itself sends (above) is not in the records read, nor are a bot's
+  replies. A subgoal's calls are read while it
   runs; once it finishes, the venue keeps them only in the agent's timeline,
   which is not read yet. Meanwhile a chat with a finished subgoal counts as
   private ([SKILLS.md](SKILLS.md#reading-the-web)).

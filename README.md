@@ -78,7 +78,7 @@ can always allow changes in a folder or drive
 Federation, skill sharing and delegated payments are proposals, not finished
 features ([NETWORK.md](docs/proposals/NETWORK.md)). The Peers view has a live home node
 and sample remote nodes. Other planned work includes signed installer releases,
-an update check, a receipt for each job that you can verify, Telegram setup in
+a receipt for each job that you can verify, Telegram setup in
 the app, richer messages and an offline model default.
 Ideas and disagreement are welcome in issues.
 
@@ -137,8 +137,10 @@ Tau is a desktop app: phones and tablets (iOS, iPadOS, Android) are not a
 target, and there is no mobile build.
 The installers are unsigned until signing credentials are configured, so macOS and
 Windows warn on first launch. Installing, upgrading or uninstalling never
-touches `~/.tau`. Tau doesn't check for updates yet: watch the repository's
-releases for a new version.
+touches `~/.tau`. Tau looks once a day for
+a new version and tells you in its Inbox, with a link; it never downloads or
+installs one, and you can turn this off
+([what it sends](docs/PRIVACY-ON-YOUR-MACHINE.md#what-leaves-and-when)).
 
 To build the installer for your own platform after `mvn package`:
 
