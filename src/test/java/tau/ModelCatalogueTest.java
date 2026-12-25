@@ -17,6 +17,18 @@ class ModelCatalogueTest {
 	@RegisterExtension
 	static final SharedVenue shared = new SharedVenue();
 
+	/** A new install's model is one the pickers offer and the venue can run. */
+	@Test
+	void aNewInstallsModelIsOfferedAndCatalogued() {
+		EmbeddedVenue v = shared.venue();
+		String provider = Providers.providerOf(AppConfig.DEFAULT_LLM_OPERATION);
+		String model = Providers.modelOf(AppConfig.DEFAULT_LLM_OPERATION);
+		assertTrue(Providers.byId(provider).model(model) != null, model + " is offered");
+		Map<String, List<String>> catalogued =
+			Providers.catalogued(v.resolve(v.did() + ":u:catalogue-reader", "v/models"));
+		assertTrue(catalogued.getOrDefault(provider, List.of()).contains(model), model + " is catalogued");
+	}
+
 	@Test
 	void everyListedModelOfACatalogueOnlyProviderIsCatalogued() {
 		EmbeddedVenue v = shared.venue();
