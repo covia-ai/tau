@@ -68,6 +68,7 @@ import tau.ui.components.Tone;
 @SuppressWarnings("serial")
 public final class SessionViews extends JPanel implements AutoCloseable {
 
+	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SessionViews.class);
 
 	/** Reads a view's data off the event thread; the answer arrives through {@code show…}. */
 	public interface Host {
@@ -481,7 +482,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 				if (feed != bound) return;
 				if (summary == null || summary.isBlank() || "null".equals(summary)) {
 					String why = (e == null) ? "The model gave no summary. Try again, or choose another model in Settings → Models."
-						: tau.ui.Problems.describe(e).line();
+						: why("v/ops/agent/summarise", e);
 					Dialogs.warn(this, "Summary", Dialogs.message(APP_NAME + " couldn't summarise that conversation", why));
 					return;
 				}
@@ -496,6 +497,17 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		return pane;
 	}
 
+	/** What stopped {@code operation}, for the owner; the log names the operation beside the cause. */
+	private static String why(String operation, Throwable e) {
+		// Ours to wait on, in this process: not the network's failure, and the job goes on.
+		if (e instanceof java.util.concurrent.TimeoutException) {
+			log.warn("{} hasn't answered in time", operation);
+			return "It is taking longer than expected and may still finish. Look again in a moment.";
+		}
+		log.warn("{} failed", operation);
+		return tau.ui.Problems.describe(e).line();
+	}
+
 	private void run(String operation, ACell input, Runnable completed) {
 		SessionFeed bound = feed;
 		Venue caller = client;
@@ -508,7 +520,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 					if (feed == bound) completed.run();
 				});
 			} catch (Exception e) {
-				String why = tau.ui.Problems.describe(e).line();
+				String why = why(operation, e);
 				SwingUtilities.invokeLater(() -> {
 					if (feed == bound) chat.appendSystem(APP_NAME + " couldn't change that conversation. " + why);
 				});
