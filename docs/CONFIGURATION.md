@@ -771,9 +771,11 @@ schedule instead.
 principal: chats, agent tasks, scheduled runs, tool calls that were kept,
 anything run through the venue. The newest are first. Filter by how a job
 stands (all statuses, or one of active, waiting on you, failed, timed out,
-completed and cancelled), by who started it (anyone, you, your agents, or
-others acting for you, such as the gods) and by when (today, this week, the
-default, or all time). A scheduled run counts as whoever scheduled it.
+completed and cancelled), by what started it (anyone, you, your agents, a
+schedule, or others acting for you, such as the gods) and by when (today, this
+week, the default, or all time). A run a schedule started counts as the
+schedule's alone, whoever made it: its row reads "Your schedule", and its
+detail names the schedule while that is still pending.
 
 Above the list, *Show timeline* opens a timeline that draws the jobs as
 bars in lanes: one for each agent, then you, then everyone else, across the

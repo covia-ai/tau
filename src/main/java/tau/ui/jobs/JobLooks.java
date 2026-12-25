@@ -54,12 +54,23 @@ public final class JobLooks {
 		};
 	}
 
-	/** Who started it, in words: "You", the agent's name, or the caller. */
+	/**
+	 * What started it, in words: "You", the agent's name, or the caller; for
+	 * a scheduled run, whose schedule it was ("Your schedule").
+	 */
 	public static String startedBy(JobList.Job job) {
+		boolean scheduled = job.schedule() != null;
 		return switch (job.starter()) {
-			case YOU -> "You";
-			case AGENTS -> (job.agent() != null) ? tau.ui.orbit.Orbit.agentName(job.agent()) : "An agent";
-			case OTHERS -> (job.caller() != null) ? shortDID(job.caller()) : "Someone else";
+			case YOU -> scheduled ? "Your schedule" : "You";
+			case AGENTS -> {
+				String agent = (job.agent() != null) ? tau.ui.orbit.Orbit.agentName(job.agent()) : "An agent";
+				yield scheduled ? agent + "'s schedule" : agent;
+			}
+			case OTHERS -> {
+				String other = (job.caller() != null) ? shortDID(job.caller()) : "Someone else";
+				yield scheduled ? other + "'s schedule" : other;
+			}
+			case SCHEDULE -> JobList.Starter.SCHEDULE.label;
 		};
 	}
 

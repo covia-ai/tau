@@ -93,14 +93,17 @@ public final class JobList {
 	}
 
 	/**
-	 * Who started a job, read from its {@code caller}. A scheduled run counts as
-	 * whoever scheduled it: its record does not say a schedule started it
-	 * (covia-ai/covia#701).
+	 * What started a job. A job's {@link Job#starter} is whose it is, read from
+	 * its {@code caller}, and never {@link #SCHEDULE}; {@link Job#startedBy}
+	 * and a {@link Filter} put a run a scheduled event started under
+	 * {@link #SCHEDULE} alone, whoever made the schedule.
 	 */
 	public enum Starter {
 		YOU("You"),
 		/** One of the principal's agents ({@code <owner>:g:<agent>}). */
 		AGENTS("Your agents"),
+		/** A scheduled event, which Covia names in the record's {@code schedule}. */
+		SCHEDULE("A schedule"),
 		/** Anyone else acting for the principal: a god, a delegate, another user with a grant. */
 		OTHERS("Others");
 
@@ -113,6 +116,11 @@ public final class JobList {
 		static Starter of(String caller, String owner) {
 			if (caller == null || caller.equals(owner)) return YOU;
 			return caller.startsWith(owner + ":g:") ? AGENTS : OTHERS;
+		}
+
+		/** What started the job of {@code record}: a schedule if it names one, else its caller. */
+		static Starter of(AMap<AString, ACell> record, String owner) {
+			return (record.get(Fields.SCHEDULE) != null) ? SCHEDULE : of(str(record.get(Fields.CALLER)), owner);
 		}
 	}
 
@@ -155,7 +163,7 @@ public final class JobList {
 
 		boolean admits(AMap<AString, ACell> record, String owner) {
 			if (!groups.isEmpty() && !groups.contains(Group.of(str(record.get(Fields.STATUS))))) return false;
-			return starter == null || starter == Starter.of(str(record.get(Fields.CALLER)), owner);
+			return starter == null || starter == Starter.of(record, owner);
 		}
 	}
 
@@ -169,7 +177,7 @@ public final class JobList {
 	 * @param operation the operation it invoked, as invoked
 	 * @param status    its Covia status
 	 * @param purpose   what it is for in words, the task or message it handed an agent, or null
-	 * @param starter   who started it
+	 * @param starter   whose it is, by its caller
 	 * @param caller    the principal that started it
 	 * @param agent     the agent that ran it or asked for it, or null
 	 * @param session   the agent conversation it worked in, or null
@@ -200,6 +208,16 @@ public final class JobList {
 
 		public Group group() {
 			return Group.of(status);
+		}
+
+		/** The id of the scheduled event that started it, in hex, or null when none did. */
+		public String schedule() {
+			return (record == null) ? null : Ids.text(record.get(Fields.SCHEDULE));
+		}
+
+		/** What started it: a schedule if one did, else {@link #starter}. */
+		public Starter startedBy() {
+			return (schedule() != null) ? Starter.SCHEDULE : starter;
 		}
 
 		/**

@@ -60,6 +60,9 @@ final class JobDetail extends JPanel implements AutoCloseable {
 	private final Watcher.Watch<ACell> watch;
 	private final JLabel running = Labels.small(" ");
 	private JobList.Job job;
+	/** The schedule whose title was last asked for, whether an answer came, and the answer. */
+	private String scheduleAsked, scheduleTitle;
+	private boolean scheduleAnswered, closed;
 
 	/**
 	 * @param record the job's lattice component
@@ -76,6 +79,28 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		watch = Watcher.watch(this, record, this::render, this::gone);
 	}
 
+	/**
+	 * How the schedule that started the job reads: its title once the host
+	 * has found it among the pending events, its id until then, and the id
+	 * with a note when it is not there, as after a one-off has run. Asks the
+	 * host once for each schedule.
+	 */
+	private String scheduleShown(String schedule) {
+		if (!schedule.equals(scheduleAsked)) {
+			scheduleAsked = schedule;
+			scheduleAnswered = false;
+			scheduleTitle = null;
+			host.scheduleTitle(schedule, title -> {
+				if (closed || !schedule.equals(scheduleAsked)) return;
+				scheduleAnswered = true;
+				scheduleTitle = title;
+				refresh();
+			});
+		}
+		if (scheduleTitle != null) return tau.ui.Problems.clean(scheduleTitle);
+		return scheduleAnswered ? schedule + "  (not among your pending schedules)" : schedule;
+	}
+
 	/** Reads the record now, as after an action on the job. */
 	void refresh() {
 		watch.refresh();
@@ -83,6 +108,7 @@ final class JobDetail extends JPanel implements AutoCloseable {
 
 	@Override
 	public void close() {
+		closed = true;
 		watch.close();
 	}
 
@@ -167,6 +193,8 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		} else if (job.finished() && job.updated() > 0) rows.copyable("Finished", Times.exact(job.updated()));
 		else if (job.updated() > 0) rows.copyable("Last update", Times.exact(job.updated()));
 		rows.copyable("Started by", JobLooks.startedBy(job) + (job.caller() != null ? "  (" + job.caller() + ")" : ""));
+		String schedule = job.schedule();
+		if (schedule != null) rows.copyable("Schedule", scheduleShown(schedule), schedule);
 		// The agent as the sidebar names it ("Scout"); Copy keeps the logged id.
 		rows.copyable("Agent", agentShown(job), job.agent());
 		host.conversation(job).ifPresent(link -> rows.link("Conversation", link));

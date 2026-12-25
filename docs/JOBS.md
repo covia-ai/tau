@@ -105,6 +105,7 @@ the reason in its detail. A stopped reply's chat job shows as *Cancelled* too.
   Covia's `Job.lowestIDAt` allows.
 - A finished job's record does not say which access token it came through:
   Covia keeps a job's route only while it runs.
-- A scheduled run's record does not say a schedule started it, so it counts as
-  whoever scheduled it
-  ([covia#701](https://github.com/covia-ai/covia/issues/701)).
+- A scheduled run's record names its event by id only. The detail finds the
+  event's title among the acting principal's pending events, so a one-off
+  that has run, a cancelled schedule, or one an agent made shows the id
+  alone.

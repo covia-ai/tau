@@ -141,6 +141,36 @@ class JobListTest {
 		assertTrue(mine.rowOf(completed) >= 0);
 	}
 
+	/**
+	 * A run a schedule started is the schedule's alone, not also its maker's,
+	 * and is named after the pending event Covia's record points at. A
+	 * principal of its own, so its jobs change no other test's.
+	 */
+	@Test
+	void aScheduledRunIsTheSchedulesAndNamedAfterIt() throws Exception {
+		String did = Identity.of("jobs-scheduled").userDID(venue.did());
+		Venue client = venue.clientAs(did);
+		String handle = Schedule.schedule(client, "v/test/ops/echo", Maps.of("message", "on time"), 3_600_000L, 3_600_000L, true);
+		Schedule.runNow(client, handle, TimeUnit.SECONDS.toMillis(TIMEOUT_SECONDS));
+
+		JobList.View scheduled = view(did, new Filter(null, Starter.SCHEDULE, Range.ALL));
+		assertEquals(1, scheduled.size(), "only the run the schedule started");
+		JobList.Job run = scheduled.job(0);
+		assertEquals("v/test/ops/echo", run.operation());
+		assertEquals(Starter.SCHEDULE, run.startedBy());
+		assertEquals(Starter.YOU, run.starter(), "it is still its maker's job");
+		JobList.View mine = view(did, new Filter(null, Starter.YOU, Range.ALL));
+		assertEquals(-1, mine.rowOf(run.id()), "and is not counted as started by them");
+		assertTrue(mine.size() >= 2, "scheduling and running it now were");
+		for (int row = 0; row < mine.size(); row++) assertNull(mine.job(row).schedule());
+
+		java.util.List<Schedule.Event> pending = Schedule.list(client);
+		assertEquals(pending.get(0).title(), Schedule.titleOf(pending, run.schedule()), "the event that started it");
+		assertNull(Schedule.titleOf(pending, "0x00"), "an id that is no pending event's");
+		assertNull(Schedule.titleOf(java.util.List.of(), run.schedule()), "a schedule that has gone");
+		assertTrue(Schedule.cancel(client, handle));
+	}
+
 	@Test
 	void aTimeRangeSeeksTheIdOrderedIndex() {
 		long now = System.currentTimeMillis();

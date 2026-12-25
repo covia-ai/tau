@@ -377,7 +377,7 @@ public final class RecordScreen extends JPanel {
 
 	private static String startedBy(JobList.Job j) {
 		if (j.starter() == null) return j.caller() != null ? j.caller() : "";
-		return j.starter().label;
+		return j.startedBy().label;
 	}
 
 	/** Replace the rows read: for the watcher, and for tests. The chosen hour, if any, still narrows them. */

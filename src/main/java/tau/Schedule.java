@@ -95,6 +95,28 @@ public final class Schedule {
 	}
 
 	/**
+	 * The title of the event in {@code events} that a job's {@code schedule}
+	 * field names, or null when none is it. That field holds the event's id,
+	 * which ends its handle after the time
+	 * ({@code ../covia/venue/docs/GRID_SCHEDULER.md}).
+	 */
+	public static String titleOf(List<Event> events, String scheduleId) {
+		String id = hex(scheduleId);
+		if (id == null || id.isEmpty() || events == null) return null;
+		for (Event e : events) {
+			String handle = hex(e.handle());
+			if (handle != null && handle.length() > id.length() && handle.endsWith(id)) return e.title();
+		}
+		return null;
+	}
+
+	private static String hex(String id) {
+		if (id == null) return null;
+		String s = id.toLowerCase(java.util.Locale.ROOT);
+		return s.startsWith("0x") ? s.substring(2) : s;
+	}
+
+	/**
 	 * The events {@code client}'s principal has pending, soonest first. Throws
 	 * when the venue cannot be asked, so a failure is never mistaken for an
 	 * empty schedule.
