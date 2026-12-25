@@ -39,19 +39,47 @@ class P2PSourceTest {
 		var offline = P2PSource.decode(empty, P2PSource.View.MINE, true, config);
 		assertEquals(Node.NOT_CONNECTED, offline.nodes().getFirst().status());
 		assertEquals(Node.UNKNOWN, offline.nodes().getFirst().relation());
-		assertEquals("tcp://hub.example:1234", offline.targets().get(key));
+		assertEquals(new P2PSource.Address("tcp://hub.example:1234", true), offline.targets().get(key));
 		var removed = new P2PSource.View(java.util.Map.of(), P2PSource.Scope.MINE, "",
 			PeerVisibility.DEFAULT.withHidden(key, true));
 		assertTrue(P2PSource.decode(empty, removed, true, config).nodes().isEmpty());
 		assertTrue(P2PSource.decode(Maps.of("joined", false), P2PSource.View.MINE, true, config).targets().isEmpty());
 		var peer = Maps.of("did", key, "transports", Vectors.of(11, "https://bad:443", "tcp://other.example:1234"));
 		var advertised = snapshot(peer);
-		assertEquals("tcp://other.example:1234", advertised.targets().get(key));
+		assertEquals(new P2PSource.Address("tcp://other.example:1234", false), advertised.targets().get(key));
 		var both = P2PSource.decode(Maps.of("joined", true, "peers", Vectors.of(peer)), P2PSource.View.MINE, false, config);
 		assertEquals(1, both.total());
 		assertEquals(offline.targets(), both.targets());
 		var facts = both.nodes().getFirst().facts().stream().map(Node.Fact::value).toList();
 		assertTrue(facts.containsAll(java.util.List.of("tcp://hub.example:1234", "tcp://other.example:1234")));
+	}
+
+	@Test
+	void aPeersOwnClaimIsOfferedOnlyIfItCouldBePublic() {
+		for (String local : new String[] {"tcp://127.0.0.1:6379", "tcp://localhost:80", "tcp://192.168.1.1:80", "tcp://10.0.0.1:80",
+				"tcp://169.254.1.1:80", "tcp://[::1]:80", "tcp://[fe80::1]:80", "tcp://[fd00::1]:80"}) {
+			var alone = snapshot(Maps.of("did", OTHER, "transports", Vectors.of(local)));
+			assertNull(alone.targets().get(OTHER), local);
+			assertTrue(alone.nodes().getFirst().facts().contains(Node.Fact.of("Advertised", local)), "still listed as its claim");
+			var both = snapshot(Maps.of("did", OTHER, "transports", Vectors.of(local, "tcp://other.example:1234")));
+			assertEquals(new P2PSource.Address("tcp://other.example:1234", false), both.targets().get(OTHER));
+		}
+		String key = convex.auth.ucan.UCAN.toDIDKey(convex.core.data.AccountKey.dummy("ab")).toString();
+		var config = Maps.of("peers", Vectors.of(Maps.of("did", key, "address", "192.168.1.1:80")));
+		var own = P2PSource.decode(Maps.of("joined", true, "peers", Vectors.empty()), P2PSource.View.MINE, false, config);
+		assertEquals(new P2PSource.Address("tcp://192.168.1.1:80", true), own.targets().get(key), "the owner may choose a local one");
+	}
+
+	@Test
+	void aPeerStaysTheSameOneWhenItsDetailsChange() {
+		String key = convex.auth.ucan.UCAN.toDIDKey(convex.core.data.AccountKey.dummy("ab")).toString();
+		var seen = snapshot(Maps.of("did", key)).nodes().getFirst();
+		var renamed = snapshot(Maps.of("did", key, "name", "Lab", "transports", Vectors.of("tcp://other.example:1234")));
+		assertTrue(P2PSource.connectable(renamed, seen));
+		assertFalse(P2PSource.connectable(snapshot(Maps.of("did", key, "connected", true)), seen));
+		assertFalse(P2PSource.connectable(snapshot(), seen));
+		assertFalse(P2PSource.connectable(P2PSource.decode(Maps.of("joined", false),
+			new P2PSource.View(java.util.Map.of(key, "Lab"), P2PSource.Scope.MINE, "")), seen));
 	}
 
 	@Test

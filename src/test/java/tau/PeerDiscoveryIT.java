@@ -1,6 +1,7 @@
 package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -10,6 +11,7 @@ import java.nio.file.Path;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,7 +26,9 @@ import convex.core.data.Vectors;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
 import covia.adapter.P2PAdapter;
+import covia.grid.Status;
 import covia.venue.Config;
+import covia.venue.RequestContext;
 import tau.peers.PeerLayer;
 import tau.peers.PeerSource;
 import tau.peers.Node;
@@ -108,7 +112,11 @@ class PeerDiscoveryIT {
 				var peer = awaitPeer(source, changes, expected, "Lab");
 				var request = source.connection(peer);
 				assertNotNull(request);
-				assertThrows(ExecutionException.class, () -> request.connect(address).get(20, TimeUnit.SECONDS));
+				var refused = assertThrows(ExecutionException.class, () -> request.connect(address).get(20, TimeUnit.SECONDS));
+				assertInstanceOf(TimeoutException.class, refused.getCause());
+				var jobs = caller.engine().jobs().getJobs(RequestContext.of(Strings.create(caller.did())));
+				assertEquals(1, jobs.count());
+				assertEquals(Status.CANCELLED, RT.getIn(jobs.entryAt(0).getValue(), "status"), "no unanswered job is left");
 				assertTrue(RT.ensureVector(RT.getIn(snapshot(caller), "peers")).isEmpty());
 				assertEquals(Node.NOT_CONNECTED, source.graph().get(expected.toString()).status());
 			}
@@ -161,7 +169,7 @@ class PeerDiscoveryIT {
 				var changes = new LinkedBlockingQueue<Boolean>();
 				try (var watch = source.onChange(() -> changes.add(true))) {
 					assertEquals(Node.CONNECTED, awaitPeer(source, changes, key(hub)).status());
-					assertEquals(address.toString(), source.snapshot().targets().get(key(hub).toString()));
+					assertEquals(address.toString(), source.snapshot().targets().get(key(hub).toString()).url());
 					// Join after the initial read so the adapter must announce the new peer.
 					try (var second = launch("Second", viaHub)) {
 						// A connections-only read cannot report how many other identities exist.

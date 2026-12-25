@@ -423,8 +423,10 @@ network or dial a peer.
 
 On a disconnected peer, choose [*Connect…*](proposals/PEERS.md#discovery-through-a-hub)
 to check its node ID and TCP address. Enter an address if you have only
-the ID. Confirming connects as Home operator for this run. Only use an
-address you trust. A working web page does not tell you whether the
+the ID. A configured starting point is dialled only at its configured
+address. Confirming connects as Home operator for this run, and Home keeps
+trying the address until it connects or Tau closes. Only use an address
+you trust. A working web page does not tell you whether the
 venue is listening on its P2P port.
 
 Choose *Save peer…* on a peer, or click empty space and choose *Save peer
