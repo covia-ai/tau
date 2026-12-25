@@ -62,6 +62,8 @@ public final class VaultPanel extends SettingsPage {
 	private final OnboardingUI.Strength strength = new OnboardingUI.Strength();
 	private final SelectableText outcome = SelectableText.description(" ");
 	private boolean changing;
+	/** An outcome that came while the page was hidden, as after Lock: kept until it has been on show. */
+	private boolean unseen;
 
 	public VaultPanel(Host host) {
 		super("Save");
@@ -73,7 +75,7 @@ public final class VaultPanel extends SettingsPage {
 	public void refresh(boolean isRemembered) {
 		showRemembered(isRemembered);
 		clearNote();
-		if (!changing) say(null, Styles.MUTED);
+		if (!changing && !unseen) say(null, Styles.MUTED);
 	}
 
 	private void showRemembered(boolean isRemembered) {
@@ -85,10 +87,10 @@ public final class VaultPanel extends SettingsPage {
 		primary.setEnabled(false);
 	}
 
-	/** Drops whatever was typed and the last outcome, when the owner locks Tau. */
+	/** Drops whatever was typed, and the last outcome once seen, when the owner locks Tau. */
 	public void clearSensitive() {
 		clearTyped();
-		if (!changing) say(null, Styles.MUTED);
+		if (!changing && !unseen) say(null, Styles.MUTED);
 	}
 
 	private void build() {
@@ -108,8 +110,9 @@ public final class VaultPanel extends SettingsPage {
 		choosing.add(strength);
 		addField("New passphrase", choosing);
 		addField("New passphrase again", again);
-		addSpan(SelectableText.description("Backups you already have still open with the old passphrase. A passphrase stored on this "
-			+ "computer is forgotten. Your recovery phrase stays the same.").small());
+		addSpan(SelectableText.description("A passphrase stored on this computer is forgotten. Your recovery phrase, access tokens and "
+			+ "logins stay as they are, and each backup still opens with the passphrase it was made under. If someone else "
+			+ "has used your passphrase, revoke tokens in Access too.").small());
 		addSpanLeft(change);
 		addSpan(outcome);
 
@@ -123,7 +126,9 @@ public final class VaultPanel extends SettingsPage {
 		change.addActionListener(e -> onChange());
 		for (JPasswordField f : new JPasswordField[] { current, chosen, again }) f.addActionListener(e -> onChange());
 		addHierarchyListener(e -> {
-			if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && !isShowing()) clearTyped();
+			if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) == 0) return;
+			if (isShowing()) unseen = false;
+			else if (!changing) clearTyped();
 		});
 	}
 
@@ -190,6 +195,8 @@ public final class VaultPanel extends SettingsPage {
 			@Override
 			protected void done() {
 				busy(false);
+				unseen = !isShowing();
+				if (unseen) clearTyped();
 				try {
 					changed(get());
 				} catch (ExecutionException e) {
@@ -221,9 +228,13 @@ public final class VaultPanel extends SettingsPage {
 		}
 		if (result.backups() > 0) {
 			boolean one = result.backups() == 1;
-			text.append(one ? " One backup still opens" : " " + result.backups() + " backups still open")
-				.append(" with the old one. If someone else may know it, delete ").append(one ? "it" : "them")
-				.append(" in Settings → General.");
+			text.append(one ? " Your one backup still opens with the passphrase it was" : " Your " + result.backups()
+				+ " backups each still open with the passphrase they were").append(" made under. If someone else may know that, delete ")
+				.append(one ? "it" : "them").append(" in Settings → General.");
+		}
+		for (java.nio.file.Path older : result.olderFolders()) {
+			text.append(" The folder kept from your older install, ").append(older).append(", still opens with the passphrase it had, "
+				+ "which may be stored in it. Delete that folder once you no longer need it.");
 		}
 		say(text.toString(), result.stillStored() ? Styles.WARNING : Styles.SUCCESS);
 	}
@@ -237,6 +248,11 @@ public final class VaultPanel extends SettingsPage {
 		if (e instanceof Vault.KeysStillInside) {
 			say("Your passphrase wasn't changed: keys from an older version are still being moved. Quit " + APP_NAME
 				+ ", open it again, then try again.", Styles.ERROR);
+			return;
+		}
+		if (e instanceof Vault.FilesMissing) {
+			say("Your passphrase can't be changed: part of the vault is missing from the data folder. Before you quit " + APP_NAME
+				+ ", put identity.enc and vault.salt back from a backup, or have your recovery phrase ready.", Styles.ERROR);
 			return;
 		}
 		log.warn("Could not change the vault passphrase", e);

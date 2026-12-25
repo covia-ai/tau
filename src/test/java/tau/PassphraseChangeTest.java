@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,13 +27,16 @@ class PassphraseChangeTest {
 	private static final String OLD = "the old passphrase", NEW = "a new passphrase";
 
 	@TempDir
-	Path home;
+	Path account;
+
+	private Path home;
 
 	private Tau app;
 	private Vault vault;
 
 	@BeforeEach
 	void anUnlockedInstallThatRemembersItsPassphrase() throws Exception {
+		home = Files.createDirectories(account.resolve(".tau"));
 		Path file = home.resolve("config.json");
 		app = new Tau(AppConfig.load(file), file, Prefs.load(home));
 		vault = Vault.open(home, OLD.toCharArray());
@@ -44,11 +48,13 @@ class PassphraseChangeTest {
 	@Test
 	void theStoredPassphraseIsForgottenAndOldBackupsAreCounted() throws Exception {
 		Files.createDirectories(Backups.dir(home).resolve("20261201-120000-manual"));
+		Path older = Files.createDirectories(home.resolveSibling(".brightside-before-tau"));
+		Files.writeString(older.resolve(Vault.IDENTITY_FILE), "an older install's");
 		char[] current = OLD.toCharArray(), next = NEW.toCharArray();
 
 		Tau.PassphraseChange done = app.changePassphrase(vault, SEED, current, next);
 
-		assertEquals(new Tau.PassphraseChange(true, false, 1), done);
+		assertEquals(new Tau.PassphraseChange(true, false, 1, List.of(older)), done);
 		assertFalse(app.hasRememberedPassphrase());
 		assertFalse(app.unlockWithoutAsking(), "unlocking without asking is something to opt back into");
 		assertEquals(SEED, Vault.open(home, NEW.toCharArray()).seedHex());

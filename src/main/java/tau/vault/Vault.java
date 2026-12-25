@@ -91,6 +91,14 @@ public final class Vault {
 		}
 	}
 
+	/** {@code identity.enc} or {@code vault.salt} has gone from the data folder, so no passphrase can be checked or changed. */
+	@SuppressWarnings("serial")
+	public static final class FilesMissing extends IOException {
+		private FilesMissing() {
+			super(IDENTITY_FILE + " or " + SALT_FILE + " is missing");
+		}
+	}
+
 	/** The files a save can leave half done, settled before the vault is read. */
 	private static final List<String> SAVED_FILES = List.of(SALT_FILE, IDENTITY_FILE, KEYS_FILE);
 
@@ -171,9 +179,12 @@ public final class Vault {
 	 *
 	 * @param seedHex the identity the vault must hold, the running venue's
 	 * @throws WrongPassphrase when {@code current} does not open the vault
+	 * @throws FilesMissing when there is no vault to change
 	 * @throws KeysStillInside while {@code keys.enc} has keys to move out first
 	 */
 	public synchronized void changePassphrase(char[] current, char[] next, String seedHex) throws IOException {
+		// Opening would make a new salt, under which the right passphrase looks wrong.
+		if (!exists(home) || !Files.exists(home.resolve(SALT_FILE))) throw new FilesMissing();
 		Vault old = open(home, current, disk);
 		old.seedHex(); // a wrong passphrase stops here, before the second slow derivation
 		Vault changed = open(home, next, disk);

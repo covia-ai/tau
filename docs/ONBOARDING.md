@@ -103,7 +103,7 @@ restores the identity only.
   first run (`NewPassphrase`). Nothing restarts. A stored passphrase is
   forgotten, along with opening Tau without asking; storing the new one is a
   choice for the next unlock. A wrong current passphrase or a failed save
-  changes nothing. Backups made before still open with the old one;
+  changes nothing. Each backup still opens with the passphrase it was made under;
   *Settings → General → Delete backups…* removes them
   ([SECURITY.md](SECURITY.md#changing-the-passphrase)). Without the current
   passphrase, *Forgot passphrase?* on the unlock window sets a new one from

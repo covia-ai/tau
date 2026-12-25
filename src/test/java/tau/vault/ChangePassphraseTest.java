@@ -81,6 +81,17 @@ class ChangePassphraseTest {
 	}
 
 	@Test
+	void aMissingSaltIsNeverReplacedByAChange(@TempDir Path home) throws Exception {
+		Vault vault = open(home, OLD);
+		vault.storeSeed(SEED);
+		Path salt = home.resolve(Vault.SALT_FILE);
+		Files.delete(salt);
+
+		assertThrows(Vault.FilesMissing.class, () -> change(vault, OLD, NEW));
+		assertFalse(Files.exists(salt), "or the right passphrase would look wrong once the real one is put back");
+	}
+
+	@Test
 	void aPowerCutAtAnyMomentLeavesOnePassphraseWorking(@TempDir Path home) throws Exception {
 		powerCuts(home, true);
 	}

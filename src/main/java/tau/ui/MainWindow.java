@@ -952,12 +952,17 @@ public final class MainWindow extends JFrame {
 			@Override
 			public boolean forgetRemembered() {
 				app.forgetRememberedPassphrase();
+				MainWindow.this.refreshStartup();
 				return !app.hasRememberedPassphrase();
 			}
 
 			@Override
 			public Tau.PassphraseChange changePassphrase(char[] current, char[] next) throws Exception {
-				return app.changePassphrase(current, next);
+				try {
+					return app.changePassphrase(current, next);
+				} finally {
+					javax.swing.SwingUtilities.invokeLater(MainWindow.this::refreshStartup);
+				}
 			}
 		});
 		AccessPanel accessPanel = new AccessPanel(new AccessPanel.Host() {
@@ -1562,10 +1567,7 @@ public final class MainWindow extends JFrame {
 		if (plan != null) plan.refresh();
 		settingsScreen.general().refresh(app.hasTray(), app.keepInTray(), app.minimiseToTray(),
 			identity != null, venue != null);
-		settingsScreen.general().refreshStartup(app.takeOverWithoutAsking(), app.unlockWithoutAsking(),
-			app.hasRememberedPassphrase());
-		settingsScreen.general().refreshSignIn(app.startAtSignInOffered(), app.startAtSignIn(),
-			app.hasRememberedPassphrase(), app.startAtSignInUnavailable());
+		refreshStartup();
 		settingsScreen.general().refreshVoice(app.readRepliesAloud(), app.sendAfterPauseSeconds());
 		settingsScreen.general().refreshModelSilence(app.modelSilenceSeconds());
 		settingsScreen.general().refreshStore(app.storeReport());
@@ -2728,6 +2730,14 @@ public final class MainWindow extends JFrame {
 			}
 		}
 		jobsHolder.revalidate();
+	}
+
+	/** General's start-up choices, which depend on whether a passphrase is stored. */
+	private void refreshStartup() {
+		settingsScreen.general().refreshStartup(app.takeOverWithoutAsking(), app.unlockWithoutAsking(),
+			app.hasRememberedPassphrase());
+		settingsScreen.general().refreshSignIn(app.startAtSignInOffered(), app.startAtSignIn(),
+			app.hasRememberedPassphrase(), app.startAtSignInUnavailable());
 	}
 
 	/** The Vault's pages read afresh, as Settings does on entry. */

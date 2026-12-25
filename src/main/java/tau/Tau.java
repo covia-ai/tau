@@ -897,6 +897,7 @@ public final class Tau {
 				if (remember) {
 					try {
 						RememberedPassphrase.store(home, passphrase);
+						storedIsStale = false;
 					} catch (Exception e) {
 						log.warn("Could not store the remembered passphrase: {}", e.getMessage());
 					}
@@ -937,10 +938,11 @@ public final class Tau {
 
 	/**
 	 * What changing the passphrase did besides: whether a stored passphrase
-	 * was forgotten, whether one could not be deleted, and how many backups
-	 * still open with the old passphrase.
+	 * was forgotten, whether one could not be deleted, how many backups there
+	 * are, each still under the passphrase it was made with, and the folders
+	 * of an older install kept when its data was brought over, likewise.
 	 */
-	public record PassphraseChange(boolean forgotStored, boolean stillStored, int backups) {
+	public record PassphraseChange(boolean forgotStored, boolean stillStored, int backups, List<Path> olderFolders) {
 	}
 
 	/**
@@ -970,6 +972,7 @@ public final class Tau {
 				migrateProviderKeys(up, v, id.userDID(up.did()));
 			}
 			int backups = Backups.list(config.home()).size();
+			List<Path> older = OlderFolder.kept(config.home());
 			v.changePassphrase(current, next, seed);
 			log.info("The vault passphrase was changed");
 			// Only now: a change that fails leaves the stored passphrase, which still works.
@@ -980,8 +983,9 @@ public final class Tau {
 				log.warn("Could not clear every start-up setting that used the old passphrase", e); // it has changed all the same
 			}
 			boolean still = hasRememberedPassphrase();
+			storedIsStale = still;
 			if (still) log.warn("The old passphrase is still stored on this computer: its file could not be deleted");
-			return new PassphraseChange(stored && !still, still, backups);
+			return new PassphraseChange(stored && !still, still, backups, older);
 		} finally {
 			java.util.Arrays.fill(current, '\0');
 			java.util.Arrays.fill(next, '\0');
@@ -4679,6 +4683,9 @@ public final class Tau {
 		SwingUtilities.invokeLater(window::showProfileSettings);
 	}
 
+	/** The stored passphrase is one a change replaced and could not delete, until another is stored. */
+	private volatile boolean storedIsStale;
+
 	/** Whether a passphrase is currently remembered on this computer. */
 	public boolean hasRememberedPassphrase() {
 		return RememberedPassphrase.exists(config.home());
@@ -4692,6 +4699,7 @@ public final class Tau {
 	 * gates do.
 	 */
 	public char[] rememberedPassphrase() {
+		if (storedIsStale) return null; // it would fail every gate, with no way to type the new one
 		return RememberedPassphrase.load(config.home());
 	}
 

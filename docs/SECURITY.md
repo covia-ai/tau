@@ -272,9 +272,15 @@ so an agent or an outside tool cannot, and the passphrases reach no log or job.
 - **What goes.** A stored passphrase, with opening Tau or starting at sign-in
   without asking, as in recovery. It goes only after the new envelope is in
   place, so a change that fails leaves the stored one working.
-- **Old copies.** Backups and any other copy of the old `identity.enc` still
-  open with the old passphrase, and the seed inside is the same. Changing the
-  passphrase does not help against someone who has already opened a copy.
+- **Old copies.** Each backup, and any other copy of `identity.enc`, still
+  opens with the passphrase it was made under, and the seed inside is the same.
+  So does the folder kept from an
+  [older install](CONFIGURATION.md#moving-an-older-install-to-tau), which may
+  also hold its stored passphrase in plaintext. The page counts the backups and
+  names that folder, but deletes neither.
+- **What it can't undo.** Someone who has already opened a copy has the seed,
+  and any token or login they took still works: revoke those in
+  *Settings → Access*.
 - **An older install's `keys.enc`** is under the old passphrase, so its keys
   move into the secret stores first. If they can't, the change is refused.
 

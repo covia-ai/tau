@@ -28,7 +28,7 @@ class VaultPanelTest {
 
 			public Tau.PassphraseChange changePassphrase(char[] current, char[] next) {
 				asked.add(new String(current) + " to " + new String(next));
-				return new Tau.PassphraseChange(true, false, 2);
+				return new Tau.PassphraseChange(true, false, 2, List.of());
 			}
 		});
 	}
@@ -84,5 +84,13 @@ class VaultPanelTest {
 		assertEquals(List.of("the old one to the new one"), asked);
 		assertTrue(EventThread.get(() -> empty(p)));
 		assertFalse(EventThread.get(p::showsRemembered));
+		// The page was not on show, as when Tau is locked meanwhile: the outcome waits to be read.
+		String outcome = EventThread.get(p::said);
+		EventThread.get(() -> {
+			p.clearSensitive();
+			p.refresh(false);
+			return null;
+		});
+		assertEquals(outcome, EventThread.get(p::said));
 	}
 }
