@@ -179,7 +179,7 @@ public final class Rail extends JPanel {
 				crew.add(row);
 				withYouRows.add(row);
 			}
-			if (withYou.more() > 0) withYouRows.add(more);
+			if (withYou.more() > 0) withYouRows.add(RowKeys.id(more, "more"));
 			updateGroups();
 		});
 		revalidate();

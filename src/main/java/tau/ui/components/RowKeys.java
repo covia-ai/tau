@@ -4,6 +4,7 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.FocusTraversalPolicy;
 import java.awt.KeyboardFocusManager;
+import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,6 +16,7 @@ import javax.swing.Action;
 import javax.swing.JComponent;
 import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
+import javax.swing.SwingUtilities;
 
 /**
  * Makes a column of row buttons (the sidebar, the Settings sections, the
@@ -25,6 +27,7 @@ import javax.swing.KeyStroke;
 public final class RowKeys {
 
 	private static final String ID = "tau.rowKeys.id";
+	private static final String PLACE = "tau.rowKeys.place";
 	private static final String NAME = "rowKeys.";
 
 	private RowKeys() {
@@ -79,21 +82,44 @@ public final class RowKeys {
 		return row;
 	}
 
+	/** The row the keyboard is on: what it stands for, or null, and where it stands. */
+	private record Place(Object id, int index) {
+	}
+
 	/**
 	 * Runs {@code build}, which replaces the rows of {@code column}, and keeps
-	 * the keyboard on the row it was on when the new rows still have it.
+	 * the keyboard on the row it was on. When that row is gone, it goes to the
+	 * one now in its place. It keeps the place too while a dialog over the
+	 * window has the keyboard, and when one rebuild follows another before the
+	 * first has settled.
 	 */
 	public static void rebuild(JComponent column, Runnable build) {
-		Component owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
-		Object id = (owner instanceof JComponent c && column.isAncestorOf(c)) ? c.getClientProperty(ID) : null;
+		Place place = place(column);
 		build.run();
-		if (id == null) return;
-		for (AbstractButton row : rows(column)) {
-			if (id.equals(row.getClientProperty(ID))) {
-				row.requestFocusInWindow();
-				return;
-			}
+		AbstractButton row = (place == null) ? null : at(rows(column), place.id(), place.index());
+		if (row == null) return;
+		row.requestFocusInWindow();
+		column.putClientProperty(PLACE, place);
+		// Runs after the focus has moved, and after any rebuild already queued behind this one.
+		SwingUtilities.invokeLater(() -> {
+			if (column.getClientProperty(PLACE) == place) column.putClientProperty(PLACE, null);
+		});
+	}
+
+	private static Place place(JComponent column) {
+		Window window = SwingUtilities.getWindowAncestor(column);
+		Component owner = (window == null) ? null : window.getMostRecentFocusOwner();
+		int index = rows(column).indexOf(owner);
+		if (index >= 0) return new Place(((JComponent) owner).getClientProperty(ID), index);
+		return (column.getClientProperty(PLACE) instanceof Place p) ? p : null;
+	}
+
+	/** The row standing for {@code id}, else the one at {@code index} or the last; null when there are none. */
+	static AbstractButton at(List<AbstractButton> rows, Object id, int index) {
+		if (id != null) {
+			for (AbstractButton row : rows) if (id.equals(row.getClientProperty(ID))) return row;
 		}
+		return rows.isEmpty() ? null : rows.get(Math.min(index, rows.size() - 1));
 	}
 
 	private static void bind(JComponent column, String key, IntUnaryOperator to) {

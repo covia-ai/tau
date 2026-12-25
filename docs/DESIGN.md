@@ -106,9 +106,9 @@ Ordinary actions in `Buttons` take keyboard focus and fire on release. A
 Both use the same outline for the same action. The sidebar, Settings sections and
 chat lists mark the selected row with the same accent bar.
 
-Everything a click does, the keyboard does too. Tab reaches every control,
-Enter or Space presses it, and Shift F10 or the menu key opens whatever a
-right-click would (`Keys.onMenu`). A focus ring shows where the keyboard is,
+Everything a click does, the keyboard does too. Tab reaches a control,
+Enter or Space presses it, and Shift F10 or the menu key opens the menu a
+right-click on it would (`Keys.onMenu`). A focus ring shows where the keyboard is,
 and only while it is in use. A column of rows, such as the sidebar or the
 chats, is one stop for Tab, and the arrow keys move within it (`RowKeys`). A
 control that shows only an icon takes its spoken name from its tooltip, so

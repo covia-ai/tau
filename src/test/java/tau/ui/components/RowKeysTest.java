@@ -6,10 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Dimension;
 import java.util.List;
 
 import javax.swing.JComponent;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
 import javax.swing.KeyStroke;
 
 import org.junit.jupiter.api.Test;
@@ -60,6 +62,32 @@ class RowKeysTest {
 		inner.add(d);
 		column.add(inner, 0);
 		assertEquals(List.of(d, a, b, c), RowKeys.rows(column));
+	}
+
+	/** After a rebuild the keyboard goes to the same row, or to what now stands where it was. */
+	@Test
+	void theKeyboardKeepsItsPlace() {
+		RowKeys.id(a, "1");
+		RowKeys.id(b, "2");
+		assertSame(b, RowKeys.at(RowKeys.rows(column), "2", 0));
+		assertSame(c, RowKeys.at(RowKeys.rows(column), "gone", 2));
+		assertSame(c, RowKeys.at(RowKeys.rows(column), "gone", 9));
+		assertNull(RowKeys.at(List.of(), "1", 0));
+	}
+
+	@Test
+	void aControlTheKeyboardReachesScrollsIntoView() {
+		JPanel tall = new JPanel(null);
+		tall.setPreferredSize(new Dimension(100, 1000));
+		PressButton low = new PressButton("low");
+		low.setBounds(0, 900, 50, 20);
+		tall.add(low);
+		JScrollPane scroll = new JScrollPane(tall);
+		scroll.setSize(120, 200);
+		scroll.doLayout();
+		scroll.getViewport().doLayout();
+		KeyFocus.reveal(low);
+		assertTrue(scroll.getViewport().getViewRect().contains(low.getBounds()));
 	}
 
 	@Test

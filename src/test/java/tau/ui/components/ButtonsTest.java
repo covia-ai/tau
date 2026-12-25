@@ -10,7 +10,6 @@ import java.awt.event.KeyEvent;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.swing.ButtonGroup;
-import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JToggleButton;
 
@@ -44,7 +43,7 @@ class ButtonsTest {
 
 	/** Swing's own arrow keys select the next filter of a group and leave its action unrun. */
 	@Test
-	void anArrowKeyOnOneFilterRunsTheNext() {
+	void onlyAnArrowKeyOnAnotherOfTheGroupCountsAsChoosingAFilter() {
 		var a = (Buttons.Filter) Buttons.filter("a", true);
 		var b = (Buttons.Filter) Buttons.filter("b", false);
 		assertFalse(b.arrowed(press(a, KeyEvent.VK_RIGHT)), "not in a group");
