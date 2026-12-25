@@ -528,7 +528,7 @@ class SignInFlowTest {
 				} catch (SignInException e) {
 					return e.failure();
 				}
-			});
+			}, work -> Thread.ofVirtual().start(work));
 			assertEquals(Failure.UNREACHABLE, f.get(5, TimeUnit.SECONDS));
 		} finally {
 			release.countDown();

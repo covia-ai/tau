@@ -506,14 +506,14 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 					if (feed == bound) chat.appendSystem("Sorry, " + APP_NAME + " couldn't change that conversation.");
 				});
 			}
-		});
+		}, work -> Thread.ofVirtual().start(work));
 	}
 
 	public void copyTranscript(String id) {
 		SessionFeed bound = feed;
 		Supplier<ACell> read = agentRecord;
 		if (bound == null) return;
-		CompletableFuture.supplyAsync(() -> SessionHistory.snapshotOf(read.get(), id)).thenAccept(snapshot -> {
+		CompletableFuture.supplyAsync(() -> SessionHistory.snapshotOf(read.get(), id), work -> Thread.ofVirtual().start(work)).thenAccept(snapshot -> {
 			SwingUtilities.invokeLater(() -> {
 				if (feed != bound) return;
 				if (snapshot != null && id.equals(snapshot.sessionId())) Clipboard.copy(SessionHistory.plainText(snapshot.items()));

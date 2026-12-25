@@ -85,14 +85,14 @@ class WindowsProcessTest {
 			};
 			Throwable t = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
 				try {
-					WindowsProcess.answer(out, 1000, java.time.Duration.ofMillis(300), () -> stopped.set(true));
+					WindowsProcess.answer(out, 1000, java.time.Duration.ofMillis(300), () -> stopped.set(Thread.currentThread().isVirtual()));
 					return null;
 				} catch (Throwable e) {
 					return e;
 				}
-			}).get(5, TimeUnit.SECONDS);
+			}, work -> Thread.ofVirtual().start(work)).get(5, TimeUnit.SECONDS);
 			assertTrue(t instanceof java.io.IOException, "endless " + endless + ": " + t);
-			assertTrue(stopped.get(), "endless " + endless + ": the helper is stopped");
+			assertTrue(stopped.get(), "endless " + endless + ": the helper is stopped, by a thread that is not the common pool's");
 		}
 	}
 }
