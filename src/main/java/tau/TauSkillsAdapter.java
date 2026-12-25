@@ -146,6 +146,12 @@ public class TauSkillsAdapter extends AAdapter {
 	public static final String WRITING = SKILLSET + "/writing";
 	/** On demand: turning goals and decisions into executable plans. */
 	public static final String PLANNING = SKILLSET + "/planning";
+	/** The owner's notes in the workspace: taking, finding and changing them. */
+	public static final String NOTES = SKILLSET + "/notes";
+	/** Reading, summarising and comparing a document the owner has. */
+	public static final String DOCUMENTS = SKILLSET + "/documents";
+	/** Rows and columns: counting, grouping, keeping and reporting. */
+	public static final String TABLES = SKILLSET + "/tables";
 	/** On demand: evidence-led research with the web tools; reveals Covia's {@code http} skill. */
 	public static final String RESEARCH = SKILLSET + "/research";
 	/** On demand: evidence-led software design, implementation and review, with the Claude Code projects listing; reveals the children below. */
@@ -195,7 +201,7 @@ public class TauSkillsAdapter extends AAdapter {
 			CONVEX, CONVEX_ACCOUNTS, CONVEX_LISP, CONVEX_SMART_CONTRACTS, CONVEX_TRUST, CONVEX_CNS,
 			CONVEX_COSTS, CONVEX_SECURITY, CONVEX_CPOS, CONVEX_CAD3, CONVEX_PROTONET,
 			CONVEX_LATTICE_CHILD, CONVEX_ECOSYSTEM,
-			WRITING, PLANNING, RESEARCH, CODING, CODING_CLAUDE_CODE, CODING_GIT, CODING_SELF_IMPROVEMENT,
+			WRITING, PLANNING, NOTES, DOCUMENTS, TABLES, RESEARCH, CODING, CODING_CLAUDE_CODE, CODING_GIT, CODING_SELF_IMPROVEMENT,
 			MOLTBOOK, MOLTBOOK_SETUP,
 			PLATFORMS, PLATFORM_JIRA, PLATFORM_CONFLUENCE, PLATFORM_ZENDESK, PLATFORM_SHOPIFY, PLATFORM_TRELLO,
 			PLATFORM_DATADOG, PLATFORM_CLOUDFLARE, PLATFORM_VERCEL,

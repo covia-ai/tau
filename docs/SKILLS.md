@@ -137,7 +137,7 @@ links back to the selected skill stay plain text. Browsing never loads a
 skill into the chat.
 
 The library covers conversations, speech, files and structured data;
-research, writing, planning and coding; automation and the Inbox; diagnostics,
+research, writing, planning and coding; notes, documents and tables; automation and the Inbox; diagnostics,
 administration and security; remote agents and their envoys
 ([REMOTE_AGENTS.md](REMOTE_AGENTS.md)); Convex and connected services. Tau supplies
 product-specific judgement where the venue's generic skills are insufficient.
