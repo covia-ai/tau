@@ -23,17 +23,34 @@ import tau.tools.RoutingCheck.Result;
  */
 class RoutingCheckTest {
 
-	@Test
-	void theAcceptanceTableReadsAsRequestsAndRoutes() throws Exception {
-		List<Case> cases = RoutingCheck.cases(Files.readString(Path.of("docs/SKILL_DISCOVERY.md")));
-		assertTrue(cases.size() >= 20, "every row is read: " + cases.size());
-		assertEquals(List.of(), cases.get(0).expected(), "plain chat expects no load");
-		Case vault = cases.stream().filter(c -> c.request().startsWith("Save this in my document vault")).findFirst().orElseThrow();
-		assertEquals(List.of("work", "files", "vault"), vault.expected());
-		Case two = cases.stream().filter(c -> c.request().startsWith("Research this")).findFirst().orElseThrow();
-		assertEquals(List.of("work", "research", "writing"), two.expected(), "a second route adds its steps");
+	private static final String TABLE = """
+		## Acceptance checks
 
-		// A route starts at an entry point, so a renamed entry cannot leave a stale row behind.
+		| Owner's request | Expected route | Check |
+		|---|---|---|
+		| “What is a prime number?” | No load | Plain chat stays small. |
+		| “Save this.” | `work → files → vault` | Use the `intended` store. |
+		| “Research this, then write.” | `work → research`, then `writing` | Reuse the parent. |
+
+		### After the table
+
+		| “Not a case.” | `system` | Outside the section. |
+		""";
+
+	@Test
+	void aTableReadsAsRequestsAndRoutes() {
+		List<Case> cases = RoutingCheck.cases(TABLE);
+		assertEquals(3, cases.size(), "the section's rows and no others");
+		assertEquals(new Case("What is a prime number?", List.of()), cases.get(0), "plain chat expects no load");
+		assertEquals(List.of("work", "files", "vault"), cases.get(1).expected(), "the check's own words are not part of the route");
+		assertEquals(List.of("work", "research", "writing"), cases.get(2).expected(), "a second route adds its steps");
+	}
+
+	@Test
+	void everyRouteInTheDocumentStartsAtAnEntryPoint() throws Exception {
+		List<Case> cases = RoutingCheck.cases(Files.readString(Path.of("docs/SKILL_DISCOVERY.md")));
+		assertFalse(cases.isEmpty());
+		// So a renamed entry cannot leave a stale row behind.
 		Set<String> entries = new HashSet<>();
 		for (String path : TauSkillsAdapter.ENTRIES) entries.add(path.substring(path.lastIndexOf('/') + 1));
 		for (Case c : cases) {

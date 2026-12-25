@@ -281,13 +281,24 @@ It is run by hand and never by a test run or by CI. It does nothing unless
 `TAU_ROUTING_KEY` holds a key for the model, a name of its own so that a
 provider's key set for other work is not spent here. `TAU_ROUTING_MODEL`
 names another model's path, and `TAU_ROUTING_SECRET` the secret its key is
-stored as. A run costs one short conversation for each row.
+stored as. Each row is a real conversation, in which the model may use an
+assistant's tools, and is stopped after three minutes. Each has an owner of
+its own, so nothing one chat remembered reaches the next. Run it from the
+repository's root on the test classpath:
+
+```
+mvn test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=tau.tools.RoutingCheck
+```
+
+It starts a scratch venue, not the app, so it does not take over a running
+Tau.
 
 A model's choices vary, so the output is a report to read, not a gate. A
-request that goes somewhere else on most runs is a fault in a description:
-fix the entry's line or the child's trigger, never the model's answer.
-`RoutingCheckTest` holds only what needs no model: that the table reads as
-requests and routes, and that every route starts at an entry point.
+request that goes to the wrong skill on most runs points to a description:
+fix the entry's line or the child's trigger. A model that asks what "this" is
+before it loads anything has done nothing wrong.
+`RoutingCheckTest` holds only what needs no model: that a table reads as
+requests and routes, and that every row's route starts at an entry point.
 
 ### A session that gains expertise
 
