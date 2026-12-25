@@ -334,10 +334,23 @@ public final class ChatPanel extends JPanel {
 
 		scroll = Scrolls.vertical(column);
 		scroll.getViewport().addComponentListener(new ComponentAdapter() {
+			private int height;
+
 			@Override
 			public void componentResized(ComponentEvent e) {
+				// Words that wrap anew make the chat longer or shorter: one read from its end stays at its end.
+				// The view has its new height by now, so where it ended is told by the old one.
+				var bar = scroll.getVerticalScrollBar();
+				int now = scroll.getViewport().getHeight();
+				boolean end = bar.getValue() + Math.max(height, now) >= bar.getMaximum() - 2;
+				height = now;
 				column.setAvailableWidth(scroll.getViewport().getWidth());
+				if (end) scrollToBottom();
 			}
+		});
+
+		addHierarchyListener(e -> {
+			if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing() && endWhenShown) scrollToBottom();
 		});
 
 		input.getAccessibleContext().setAccessibleName("Message");
@@ -2191,10 +2204,15 @@ public final class ChatPanel extends JPanel {
 
 	private void scrollToBottom() {
 		SwingUtilities.invokeLater(() -> {
+			// Hidden, the chat is not laid out, so where its end is isn't known until it shows.
+			endWhenShown = !isShowing();
 			var bar = scroll.getVerticalScrollBar();
 			bar.setValue(bar.getMaximum());
 		});
 	}
+
+	/** Whether the chat was to be at its end while it was hidden, and goes there as it shows. */
+	private boolean endWhenShown;
 
 	// ------------------------------------------------------------------
 	// Copy

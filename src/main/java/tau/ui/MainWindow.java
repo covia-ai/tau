@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.awt.BorderLayout;
-import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.awt.Frame;
 import java.awt.Toolkit;
@@ -70,7 +69,7 @@ import tau.ui.shell.StatusSlot;
 import tau.ui.shell.TopBar;
 
 /**
- * The Tau window. Two full-window screens on a {@link CardLayout}: the
+ * The Tau window. Two full-window screens on a {@link tau.ui.components.Deck}: the
  * friendly {@link WelcomePanel} ("What should I call you?") and the chat. All
  * technical detail (the local address, the identity behind {@code u:<name>})
  * lives in Settings and the About box, never in the main flow.
@@ -92,13 +91,11 @@ public final class MainWindow extends JFrame {
 	private static final String MAIN_FILES = "files";
 
 	private final Tau app;
-	private final CardLayout cards = new CardLayout();
-	private final JPanel deck = new JPanel(cards);
+	private final tau.ui.components.Deck deck = new tau.ui.components.Deck();
 
 	// The bottom-nav content area: the chat (with an optional sessions bar) or settings.
-	private final CardLayout mainCards = new CardLayout();
 	private JSplitPane split;
-	private JPanel mainDeck;
+	private tau.ui.components.Deck mainDeck;
 	private JPanel sessionsPane; // agents + sessions, the split's left side
 	private SessionViews views; // the chat and its tabs, the split's right side
 	/** Read by watches on their own thread as well as here. */
@@ -1153,7 +1150,7 @@ public final class MainWindow extends JFrame {
 		settingsScreen.install(SettingsScreen.Tab.FEEDBACK, skillFeedbackPanel);
 		settingsScreen.install(SettingsScreen.Tab.DEVELOPER, new tau.ui.settings.DeveloperPanel(new DeveloperHost()));
 
-		mainDeck = new JPanel(mainCards);
+		mainDeck = new tau.ui.components.Deck();
 		mainDeck.add(split, MAIN_CHAT);
 		mainDeck.add(settingsScreen, MAIN_SETTINGS);
 		inboxScreen = new tau.ui.inbox.InboxScreen(new tau.ui.inbox.InboxScreen.Listener() {
@@ -1560,17 +1557,22 @@ public final class MainWindow extends JFrame {
 
 	/** Puts {@code tab}'s screen on view: how {@link Places} shows a place. To go to one, ask {@link #nav}. */
 	private void selectTab(NavBar.Tab tab) {
+		selectTab(tab, MAIN_CHAT);
+	}
+
+	/** As {@link #selectTab(NavBar.Tab)}, where Home shows {@code home}: the chat, or a screen in its place. */
+	private void selectTab(NavBar.Tab tab, String home) {
 		// Entering Home keeps the conversation in progress; only the explicit
 		// new-chat control starts a fresh one.
 		activeTab = tab;
 		switch (tab) {
 			case HOME -> {
-				mainCards.show(mainDeck, MAIN_CHAT);
+				mainDeck.show(home);
 				setSidebar(false);
 				views.setTabsVisible(false);
 			}
 			case SESSIONS -> {
-				mainCards.show(mainDeck, MAIN_CHAT);
+				mainDeck.show(MAIN_CHAT);
 				setSidebar(true);
 				views.setTabsVisible(true);
 				// Agents and conversations can change out of band (assistant-created
@@ -1580,21 +1582,21 @@ public final class MainWindow extends JFrame {
 			case PEERS -> {
 				// The acting person may have changed, or saved elsewhere: read their settings afresh.
 				peersScreen.reload();
-				mainCards.show(mainDeck, MAIN_PEERS);
+				mainDeck.show(MAIN_PEERS);
 			}
 			case FILES -> {
 				fileBrowser.refresh();
-				mainCards.show(mainDeck, MAIN_FILES);
+				mainDeck.show(MAIN_FILES);
 			}
-			case INBOX -> mainCards.show(mainDeck, MAIN_INBOX);
+			case INBOX -> mainDeck.show(MAIN_INBOX);
 			case SKILLS -> {
-				mainCards.show(mainDeck, MAIN_SKILLS);
+				mainDeck.show(MAIN_SKILLS);
 				// The assistant can author skills between visits: re-read on entry.
 				app.refreshSkills();
 			}
 			case SETTINGS -> {
 				refreshSettings();
-				mainCards.show(mainDeck, MAIN_SETTINGS);
+				mainDeck.show(MAIN_SETTINGS);
 			}
 		}
 		navBar.setActive(tab);
@@ -2099,7 +2101,7 @@ public final class MainWindow extends JFrame {
 
 	private void show(String card) {
 		currentCard = card;
-		cards.show(deck, card);
+		deck.show(card);
 		if (!ShellCommands.hasMenuBar()) {
 			// Only the shell has a header. Keep the normal title bar during setup and sign-in.
 			getRootPane().putClientProperty(com.formdev.flatlaf.FlatClientProperties.FULL_WINDOW_CONTENT, CARD_CHAT.equals(card));
@@ -2818,9 +2820,8 @@ public final class MainWindow extends JFrame {
 
 	/** Shows one of the sidebar's own screens in place of the chat. */
 	private void openOwnScreen(String card) {
-		selectTab(NavBar.Tab.HOME);
+		selectTab(NavBar.Tab.HOME, card);
 		navBar.setActive(null);
-		mainCards.show(mainDeck, card);
 	}
 
 	/**

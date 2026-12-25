@@ -229,7 +229,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		tabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
 		tabs.putClientProperty(FlatClientProperties.TABBED_PANE_HIDE_TAB_AREA_WITH_ONE_TAB, true);
 		tabs.putClientProperty(FlatClientProperties.TABBED_PANE_TAB_TYPE, FlatClientProperties.TABBED_PANE_TAB_TYPE_UNDERLINED);
-		tabs.addTab(View.CHAT.title, chat);
+		tabs.addTab(View.CHAT.title, new tau.ui.components.Sheet(chat));
 		for (View v : View.values()) {
 			if (v == View.CHAT) continue;
 			slots.put(v, slot());
@@ -551,9 +551,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	}
 
 	private static JPanel slot() {
-		JPanel slot = new JPanel(new BorderLayout());
-		slot.setOpaque(false);
-		return slot;
+		return new tau.ui.components.Sheet();
 	}
 
 	/** Sessions shows the tab row; Home hides it and shows the chat alone. */
