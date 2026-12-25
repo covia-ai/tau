@@ -292,7 +292,10 @@ public final class MainWindow extends JFrame {
 			@Override
 			public String storeNewSecret(String name, String value) {
 				String stored = app.storeNewSecret(name, value);
-				javax.swing.SwingUtilities.invokeLater(MainWindow.this::updateModelChip); // it may be the model's key
+				javax.swing.SwingUtilities.invokeLater(() -> { // it may be the model's key
+					updateModelChip();
+					app.keyStored(stored);
+				});
 				return stored;
 			}
 
@@ -916,6 +919,7 @@ public final class MainWindow extends JFrame {
 			public boolean storeSecret(String name, String value) {
 				boolean stored = app.storeSecret(name, value);
 				updateModelChip(); // it may be the model's key
+				if (stored) app.keyStored(name);
 				return stored;
 			}
 
@@ -1924,6 +1928,11 @@ public final class MainWindow extends JFrame {
 	public void showAgentInfo(String agentId, int version, tau.AgentInfo.Summary info,
 			tau.chat.AgentActivity.Call call, boolean editable, List<String> blockers) {
 		views.showAgent(agentId, version, info, call, editable, blockers);
+	}
+
+	/** Agent {@code agentId}, asked for by the Agent tab, is made by the first message sent to it, still to come. */
+	public void showAgentNotMade(String agentId, int version) {
+		views.showNotMade(agentId, version);
 	}
 
 	/** Settings → Connections, on its Platforms tab: where what stops Unrestricted is disconnected. */
