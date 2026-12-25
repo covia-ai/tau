@@ -431,15 +431,21 @@ public final class Theme {
 	}
 
 	/**
-	 * {@code fill} lit from above over {@code height} pixels: a shade lighter
-	 * at the top than the fill itself at the foot, which is what makes a flat
-	 * patch of colour read as a surface. A see-through fill is left as it is.
+	 * {@code fill} lit from above, for a surface {@code height} pixels tall:
+	 * a shade lighter at the top, falling to the fill itself at the foot, or
+	 * {@value #LIT_DEPTH} px down on a surface taller than that, so a card
+	 * that fills a pane is lit along its top edge and not washed all the way
+	 * down. It is what makes a flat patch of colour read as a surface. A
+	 * see-through fill is left as it is.
 	 */
 	public static java.awt.Paint lit(Color fill, int height) {
 		if (fill.getAlpha() < 255 || height <= 0) return fill;
 		Color top = blend(fill, Color.WHITE, isDark() ? 0.045f : 0.5f);
-		return new java.awt.GradientPaint(0, 0, top, 0, height, fill);
+		return new java.awt.GradientPaint(0, 0, top, 0, Math.min(height, com.formdev.flatlaf.util.UIScale.scale(LIT_DEPTH)), fill);
 	}
+
+	/** How far down a tall surface the light from above reaches, unscaled. */
+	static final int LIT_DEPTH = 160;
 
 	/** {@code base} moved {@code amount} (0–1) of the way towards {@code towards}. */
 	public static Color blend(Color base, Color towards, float amount) {

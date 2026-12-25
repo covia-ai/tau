@@ -82,6 +82,7 @@ public final class IconTile extends JLabel {
 	private static final int ARC = 9;
 
 	private final int size;
+	private final Family family;
 
 	public IconTile(Concept concept, int size) {
 		this(concept.icon, concept.family, size);
@@ -91,7 +92,13 @@ public final class IconTile extends JLabel {
 	public IconTile(String icon, Family family, int size) {
 		super(Lucide.icon(icon, Math.round(size * 18 / 32f), family::colour), CENTER);
 		this.size = size;
+		this.family = family;
 		setOpaque(false);
+	}
+
+	/** Changes the icon the tile shows: for a list's one tile, which paints every row. */
+	public void show(String icon) {
+		setIcon(Lucide.icon(icon, Math.round(size * 18 / 32f), family::colour));
 	}
 
 	/** The tile as an {@link Icon}, for a button or a list row that takes one beside its text. */
