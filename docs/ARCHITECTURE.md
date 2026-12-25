@@ -134,9 +134,10 @@ principal.
 continue off screen. The UI owns presentation and selection, not a second
 copy of the application model. [Jobs](JOBS.md) uses Covia's job records.
 
-**Only the page on view is laid out.** Swing lays out every card and tab of a
-window, hidden or not. Put pages in a `Deck`, or in a `Sheet` for a tab, and a
-hidden one waits until it is shown. To measure start, memory and the time each
+**Lay out only the page on view.** Swing lays out every card and tab of a
+window, hidden or not. The main window, Settings and the chat's tabs put their
+pages in a `Deck`, or a `Sheet` for a tab, where a hidden one waits until it is
+shown; put new pages there too. To measure start, memory and the time each
 screen takes, run `tau.tools.ScreenBench`; its class comment says how.
 
 **Files retain their access boundary.** The file browser works through Covia's

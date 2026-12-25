@@ -325,10 +325,16 @@ public final class ChatPanel extends JPanel {
 
 		scroll = Scrolls.vertical(column);
 		scroll.getViewport().addComponentListener(new ComponentAdapter() {
+			private int height;
+
 			@Override
 			public void componentResized(ComponentEvent e) {
 				// Words that wrap anew make the chat longer or shorter: one read from its end stays at its end.
-				boolean end = atBottom();
+				// The view has its new height by now, so where it ended is told by the old one.
+				var bar = scroll.getVerticalScrollBar();
+				int now = scroll.getViewport().getHeight();
+				boolean end = bar.getValue() + Math.max(height, now) >= bar.getMaximum() - 2;
+				height = now;
 				column.setAvailableWidth(scroll.getViewport().getWidth());
 				if (end) scrollToBottom();
 			}

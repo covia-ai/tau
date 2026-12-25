@@ -63,8 +63,11 @@ public final class ScreenBench {
 	public static void main(String[] args) {
 		int code = 0;
 		try {
-			Path home = Path.of(args[1]).toAbsolutePath();
-			if (home.equals(AppConfig.DEFAULT_FILE.toAbsolutePath().getParent())) throw new IllegalArgumentException("not on a real install");
+			Path home = Path.of(args[1]).toAbsolutePath().normalize();
+			Path real = AppConfig.HOME.toAbsolutePath().normalize();
+			if (home.equals(real) || Files.exists(home) && Files.exists(real) && Files.isSameFile(home, real)) {
+				throw new IllegalArgumentException("not on a real install");
+			}
 			if (args[0].equals("seed")) seed(home, Integer.parseInt(args[2]));
 			else run(home, args[0].equals("start") ? 0 : args.length > 2 ? Integer.parseInt(args[2]) : 3);
 		} catch (Throwable t) {
@@ -77,6 +80,7 @@ public final class ScreenBench {
 	// ---- seeding ----
 
 	private static void seed(Path home, int scale) throws Exception {
+		if (Files.exists(home.resolve("config.json"))) throw new IllegalArgumentException(home + " already holds an install");
 		Files.createDirectories(home);
 		int port;
 		try (ServerSocket s = new ServerSocket(0)) {
