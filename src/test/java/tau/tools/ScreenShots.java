@@ -327,6 +327,15 @@ public final class ScreenShots {
 				shoot(window, out, mode, "rooms-" + room, size);
 			}
 		}
+		// Skills: a directory, then a skill two levels in, each with its way back along the top.
+		List<tau.ui.nav.NavPoint> skills = screens.seedSkills();
+		for (int i = 0; i < skills.size(); i++) {
+			for (Dimension size : SIZES) {
+				screens.resize(size);
+				screens.goTo(skills.get(i));
+				shoot(window, out, mode, "skills-" + (i == 0 ? "directory" : "skill"), size);
+			}
+		}
 		System.out.println("Screenshots written to " + out.toAbsolutePath());
 		return scratch;
 	}
@@ -990,6 +999,40 @@ public final class ScreenShots {
 				}
 			});
 			Thread.sleep(3000);
+		}
+
+		/**
+		 * Two places on the Skills screen, from the skills the standard assistant discovers: the first directory
+		 * with skills in it, and the first skill there that grants tools and reveals more.
+		 */
+		List<tau.ui.nav.NavPoint> seedSkills() throws Exception {
+			Tau app = app();
+			convex.core.data.ACell record = app.venue().agentRecord(app.actingPrincipal(), app.standardAssistantId());
+			List<tau.SkillIndex.Skill> index = tau.SkillIndex.of(app.venue(), app.actingPrincipal(), record);
+			onEdt(() -> {
+				window.go(tau.ui.shell.Destination.SKILLS);
+				return null;
+			});
+			Thread.sleep(1500); // the screen reads the same skills for itself
+			List<tau.ui.nav.NavPoint> out = new java.util.ArrayList<>();
+			for (tau.SkillIndex.Skill s : index) {
+				if (s.children().isEmpty() || s.tools().isEmpty() || s.shadowed()) continue;
+				tau.ui.nav.NavPoint directory = tau.ui.nav.NavPoint.of("skills", s.skillset());
+				out.add(directory);
+				out.add(directory.to(s.path()));
+				break;
+			}
+			return out;
+		}
+
+		/** Goes to {@code point} as a link in the window would. */
+		void goTo(tau.ui.nav.NavPoint point) throws Exception {
+			tau.ui.nav.Navigator nav = (tau.ui.nav.Navigator) field(window, "nav");
+			onEdt(() -> {
+				nav.go(point);
+				return null;
+			});
+			Thread.sleep(600);
 		}
 
 		/** Opens Rooms, and room {@code name} on it when given. */
