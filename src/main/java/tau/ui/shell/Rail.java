@@ -328,6 +328,7 @@ public final class Rail extends JPanel {
 			setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 			setAlignmentX(LEFT_ALIGNMENT);
 			RowKeys.row(this);
+			Keys.onEnter(this);
 			addActionListener(e -> open.run());
 			updateLabel();
 		}

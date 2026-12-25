@@ -89,6 +89,7 @@ public final class Buttons {
 	static final class Filter extends JToggleButton {
 		Filter(String text, boolean selected) {
 			super(text, selected);
+			tau.ui.shell.Keys.onEnter(this);
 		}
 
 		@Override
