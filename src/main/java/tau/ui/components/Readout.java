@@ -5,6 +5,9 @@ import java.awt.Cursor;
 import java.awt.Font;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.event.ActionEvent;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -18,9 +21,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JTextPane;
 import javax.swing.JViewport;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.ToolTipManager;
 import javax.swing.UIManager;
@@ -53,7 +58,8 @@ import com.formdev.flatlaf.util.UIScale;
  * pair's value, in a {@linkplain #lines list} or on a {@linkplain #link line
  * of its own} — runs its action on a click and shows a hand cursor. A block
  * {@linkplain #anchor named} beforehand can be brought into view with
- * {@link #scrollTo}, which is how a link navigates to detail elsewhere.
+ * {@link #scrollTo}, which is how a link navigates to detail elsewhere. From
+ * the keyboard, Tab goes through the links and Enter or Space follows one.
  *
  * <p>Text can explain itself: a {@link Tip} — wherever a string could go —
  * shows its explanation in a tooltip on hover, and {@link #tip} explains the
@@ -186,6 +192,7 @@ public class Readout extends JTextPane {
 		};
 		addMouseListener(clicks);
 		addMouseMotionListener(clicks);
+		linkKeys();
 		ToolTipManager.sharedInstance().registerComponent(this);
 		// Rendered when seen: a document built, changed or restyled while out of
 		// sight (a tab not chosen, a screen not open) catches up when it comes into view.
@@ -407,6 +414,109 @@ public class Readout extends JTextPane {
 	private void toggle(int index) {
 		if (!expanded.remove(index)) expanded.add(index);
 		render();
+	}
+
+	// ------------------------------------------------------------------
+	// The keyboard: Tab goes from link to link, then on out of the document
+	// ------------------------------------------------------------------
+
+	/** Clickable text, by where it starts and ends in the document. */
+	record Run(int start, int end, Runnable action) {
+	}
+
+	private void linkKeys() {
+		// Tab is this pane's until its last link; then it leaves as anywhere else.
+		setFocusTraversalKeysEnabled(false);
+		key("TAB", () -> {
+			if (!step(true)) transferFocus();
+		});
+		key("shift TAB", () -> {
+			if (!step(false)) transferFocusBackward();
+		});
+		key("ENTER", this::follow);
+		key("SPACE", this::follow);
+		addFocusListener(new FocusAdapter() {
+			@Override
+			public void focusGained(FocusEvent e) {
+				if (!KeyFocus.wasKey()) return;
+				List<Run> runs = links();
+				if (runs.isEmpty()) return;
+				if (e.getCause() == FocusEvent.Cause.TRAVERSAL_FORWARD) choose(runs.getFirst());
+				else if (e.getCause() == FocusEvent.Cause.TRAVERSAL_BACKWARD) choose(runs.getLast());
+			}
+		});
+	}
+
+	private void key(String key, Runnable action) {
+		getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke(key), "readout." + key);
+		getActionMap().put("readout." + key, new AbstractAction() {
+			@Override
+			public void actionPerformed(ActionEvent e) {
+				action.run();
+			}
+		});
+	}
+
+	/** Every piece of clickable text, in reading order. */
+	List<Run> links() {
+		if (stale) render();
+		List<Run> out = new ArrayList<>();
+		StyledDocument doc = getStyledDocument();
+		for (int at = 0; at < doc.getLength();) {
+			Element run = doc.getCharacterElement(at);
+			if (run.getAttributes().getAttribute(ACTION) instanceof Runnable action) {
+				Run last = out.isEmpty() ? null : out.getLast();
+				if (last != null && last.end() == run.getStartOffset() && last.action() == action) {
+					out.set(out.size() - 1, new Run(last.start(), run.getEndOffset(), action));
+				} else {
+					out.add(new Run(run.getStartOffset(), run.getEndOffset(), action));
+				}
+			}
+			at = Math.max(at + 1, run.getEndOffset());
+		}
+		return out;
+	}
+
+	/** Chooses the next or the previous link from where the caret is; false when there is none that way. */
+	boolean step(boolean forward) {
+		List<Run> runs = links();
+		if (!forward) runs = runs.reversed();
+		int from = getSelectionStart();
+		boolean on = chosen() >= 0;
+		for (Run r : runs) {
+			if (forward ? (on ? r.start() > from : r.start() >= from) : r.start() < from) {
+				choose(r);
+				return true;
+			}
+		}
+		select(from, from);
+		return false;
+	}
+
+	/** Selects the link's text, which shows where the keyboard is and is what a screen reader says. */
+	private void choose(Run r) {
+		setCaretPosition(r.start());
+		moveCaretPosition(r.end());
+	}
+
+	/** The link whose text is what is selected, by its place in {@link #links}; -1 for none. */
+	private int chosen() {
+		List<Run> runs = links();
+		for (int i = 0; i < runs.size(); i++) {
+			if (runs.get(i).start() == getSelectionStart() && runs.get(i).end() == getSelectionEnd()) return i;
+		}
+		return -1;
+	}
+
+	/** Runs the chosen link; one that folds or unfolds text stays chosen in the document it makes. */
+	void follow() {
+		int at = chosen();
+		if (at < 0) return;
+		StyledDocument before = getStyledDocument();
+		links().get(at).action().run();
+		if (getStyledDocument() == before || !isFocusOwner()) return;
+		List<Run> now = links();
+		if (at < now.size()) choose(now.get(at));
 	}
 
 	/** The explanation of the text under the pointer, wrapping, or the pane's own tooltip. */

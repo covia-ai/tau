@@ -55,6 +55,7 @@ import tau.ui.components.Lucide;
 import tau.ui.components.ScreenBar;
 import tau.ui.components.Scrolls;
 import tau.ui.components.SelectableText;
+import tau.ui.components.PressButton;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 import net.miginfocom.swing.MigLayout;
@@ -887,12 +888,24 @@ public final class PeersScreen extends JPanel {
 	}
 
 	/**
-	 * A row for a body on the map, drawn as it is there: click to choose it,
+	 * A row for a body on the map, drawn as it is there: press to choose it,
 	 * right-click for the same menu the map gives it.
 	 */
 	private JComponent bodyRow(Node n, Icon icon, String trailing) {
-		JComponent row = legendRow(icon, n.is(Node.PEER) ? map.labelOf(n) : n.label(), trailing);
+		String name = n.is(Node.PEER) ? map.labelOf(n) : n.label();
+		PressButton row = new PressButton("");
+		row.setLayout(new BorderLayout());
+		row.setMargin(new java.awt.Insets(1, 3, 1, 3));
+		JComponent drawn = legendRow(icon, name, trailing);
+		row.add(drawn, BorderLayout.CENTER);
 		row.setToolTipText("Click to choose " + map.labelOf(n) + " or right-click for more");
+		row.getAccessibleContext().setAccessibleName((trailing == null) ? name : name + ", " + trailing);
+		row.onPress(() -> {
+			map.select(n.key());
+			if (n.belongsTo() == null) map.visit(n.key());
+		});
+		row.onPopup(() -> menu().build(n.key()));
+		// The name wraps, so it is text that takes the mouse for itself: its clicks are the row's.
 		java.awt.event.MouseAdapter mouse = new java.awt.event.MouseAdapter() {
 			@Override
 			public void mousePressed(java.awt.event.MouseEvent e) {
@@ -906,19 +919,19 @@ public final class PeersScreen extends JPanel {
 
 			@Override
 			public void mouseClicked(java.awt.event.MouseEvent e) {
-				if (SwingUtilities.isLeftMouseButton(e)) {
-					map.select(n.key());
-					if (n.belongsTo() == null) map.visit(n.key());
-				}
+				if (SwingUtilities.isLeftMouseButton(e)) row.doClick(0);
 			}
 
 			private void menu(java.awt.event.MouseEvent e) {
 				PeersScreen.this.menu().build(n.key()).show(e.getComponent(), e.getX(), e.getY());
 			}
 		};
-		row.addMouseListener(mouse);
-		for (Component child : row.getComponents()) child.addMouseListener(mouse);
-		row.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+		for (Component child : drawn.getComponents()) {
+			if (!(child instanceof tau.ui.components.SelectableText text)) continue;
+			text.setFocusable(false);
+			text.setCursor(row.getCursor());
+			text.addMouseListener(mouse);
+		}
 		return row;
 	}
 

@@ -85,12 +85,22 @@ abstract class SettingsPage extends JPanel {
 	/** A label + field on one row (field grows, capped so it doesn't sprawl). */
 	protected final void addField(String label, JComponent field) {
 		row(label(label), "", field, "growx, wmax 400");
+		name(field, label, null);
+	}
+
+	/** Tells a screen reader what a field is by the label beside it, unless it has a name of its own. */
+	private static void name(JComponent field, String label, String hint) {
+		var said = field.getAccessibleContext();
+		if (said == null) return;
+		if (said.getAccessibleName() == null) said.setAccessibleName(label);
+		if (said.getAccessibleDescription() == null && hint != null && !hint.isBlank()) said.setAccessibleDescription(hint);
 	}
 
 	/** A label with a ⓘ hint + field on one row; the label is returned so its text or hint can follow the app's state. */
 	protected final HintLabel addField(String label, String hint, JComponent field) {
 		HintLabel l = hintLabel(label, hint);
 		row(l, "", field, "growx, wmax 400");
+		name(field, label, hint);
 		// The hint shows under the field as well as on the ⓘ, so nobody has to hover to read it.
 		if (hint != null && !hint.isBlank()) {
 			tau.ui.components.SelectableText under = tau.ui.components.SelectableText.description(hint).small();

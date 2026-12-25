@@ -3,6 +3,8 @@ package tau.ui.shell;
 import java.awt.GraphicsEnvironment;
 import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 
@@ -54,6 +56,37 @@ public final class Keys {
 			@Override
 			public void actionPerformed(ActionEvent e) {
 				open.run();
+			}
+		});
+	}
+
+	/**
+	 * Lets the keyboard press {@code c}, which is drawn rather than a button:
+	 * Tab reaches it, Enter and Space run {@code action}, and it is repainted
+	 * as the focus comes and goes, for it to draw its ring.
+	 */
+	public static void onPress(JComponent c, Runnable action) {
+		c.setFocusable(true);
+		c.setRequestFocusEnabled(false);
+		c.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "press");
+		c.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0), "press");
+		c.getActionMap().put("press", new AbstractAction() {
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public void actionPerformed(ActionEvent e) {
+				action.run();
+			}
+		});
+		c.addFocusListener(new FocusAdapter() {
+			@Override
+			public void focusGained(FocusEvent e) {
+				c.repaint();
+			}
+
+			@Override
+			public void focusLost(FocusEvent e) {
+				c.repaint();
 			}
 		});
 	}

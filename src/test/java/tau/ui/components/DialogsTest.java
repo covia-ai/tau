@@ -52,4 +52,23 @@ class DialogsTest {
 				"selectable words aren't a field");
 		});
 	}
+
+	/** A form opens with the cursor in its first field, or in the one at fault; one that starts with a tick box is left alone. */
+	@Test
+	void aFormStartsInItsFirstField() {
+		javax.swing.JPanel form = new javax.swing.JPanel();
+		form.add(new SelectableText("words"));
+		javax.swing.JTextField hidden = new javax.swing.JTextField(), first = new javax.swing.JTextField(), second = new javax.swing.JTextField();
+		hidden.setVisible(false);
+		form.add(hidden);
+		form.add(first);
+		form.add(second);
+		assertEquals(first, Dialogs.firstField(form));
+		Fields.flag(second);
+		assertEquals(second, Dialogs.firstField(form));
+		javax.swing.JPanel ticks = new javax.swing.JPanel();
+		ticks.add(new javax.swing.JCheckBox("a"));
+		ticks.add(new javax.swing.JTextField());
+		assertEquals(null, Dialogs.firstField(ticks));
+	}
 }

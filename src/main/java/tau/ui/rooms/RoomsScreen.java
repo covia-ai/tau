@@ -37,6 +37,7 @@ import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.JToggleButton;
 import javax.swing.ListCellRenderer;
 import javax.swing.ListSelectionModel;
@@ -325,6 +326,8 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		listPane.add(top, BorderLayout.NORTH);
 
 		list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+		list.getAccessibleContext().setAccessibleName("Rooms");
+		search.getAccessibleContext().setAccessibleName("Find a room");
 		list.setCellRenderer(new RoomRow());
 		list.setOpaque(false);
 		list.addListSelectionListener(e -> {
@@ -579,6 +582,8 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		sheet.getContentPane().add(sp);
 		sheet.setSize(ShellLayout.SIDE + 40, Math.max(400, getHeight()));
 		if (w != null) sheet.setLocation(w.getX() + w.getWidth() - sheet.getWidth() - 16, w.getY() + 60);
+		sheet.getRootPane().registerKeyboardAction(e -> closeSheet(), KeyStroke.getKeyStroke("ESCAPE"),
+			JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
 		sheet.setVisible(true);
 	}
 
@@ -770,6 +775,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			status.setVisible(false);
 			south.add(status, "span 2");
 			PlainText.noHtml(draft);
+			draft.getAccessibleContext().setAccessibleName("Message");
 			draft.setLineWrap(true);
 			draft.setWrapStyleWord(true);
 			draft.getDocument().addDocumentListener(new DocumentListener() {

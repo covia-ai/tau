@@ -2,13 +2,25 @@ package tau.ui.components;
 
 import java.awt.Component;
 import java.awt.FontMetrics;
+import java.awt.Window;
+import java.awt.event.HierarchyEvent;
+import java.awt.event.HierarchyListener;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.util.ArrayList;
+import java.util.List;
 
+import javax.swing.AbstractButton;
 import javax.swing.Icon;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
+import javax.swing.text.JTextComponent;
 
+import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.util.UIScale;
 
 import net.miginfocom.swing.MigLayout;
@@ -120,6 +132,7 @@ public final class Dialogs {
 
 	/** An OK/Cancel question; true when confirmed. */
 	public static boolean confirm(Component parent, String title, Object message) {
+		startIn(message);
 		return JOptionPane.showConfirmDialog(parent, body(message), title,
 			JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION;
 	}
@@ -127,6 +140,7 @@ public final class Dialogs {
 	/** A question whose OK says what it does ({@code verb}), with Cancel; true when {@code verb} is chosen. */
 	public static boolean confirm(Component parent, String title, Object message, String verb) {
 		Object[] options = { verb, cancel() };
+		startIn(message);
 		return JOptionPane.showOptionDialog(parent, body(message), title, JOptionPane.OK_CANCEL_OPTION,
 			JOptionPane.PLAIN_MESSAGE, null, options, verb) == 0;
 	}
@@ -139,6 +153,7 @@ public final class Dialogs {
 	public static boolean confirmDanger(Component parent, String title, Object message) {
 		boolean words = message instanceof String || message instanceof JComponent c && !hasInput(c);
 		Object[] options = { ok(), cancel() };
+		startIn(message);
 		return JOptionPane.showOptionDialog(parent, body(message), title, JOptionPane.OK_CANCEL_OPTION,
 			JOptionPane.WARNING_MESSAGE, null, options, words ? options[1] : options[0]) == 0;
 	}
@@ -151,8 +166,64 @@ public final class Dialogs {
 	 */
 	public static boolean confirmDanger(Component parent, String title, Object message, String verb) {
 		Object[] options = { verb, cancel() };
+		startIn(message);
 		return JOptionPane.showOptionDialog(parent, body(message), title, JOptionPane.OK_CANCEL_OPTION,
 			JOptionPane.WARNING_MESSAGE, null, options, options[1]) == 0;
+	}
+
+	/**
+	 * Puts the cursor in a form's first field once it shows, or in the one
+	 * {@link Fields#flag flagged} as at fault, where otherwise the dialog's
+	 * button would have the keyboard. A form that opens with a tick or a
+	 * choice to make is left as it is.
+	 */
+	private static void startIn(Object message) {
+		if (message instanceof Object[] parts) {
+			for (Object part : parts) startIn(part);
+			return;
+		}
+		if (!(message instanceof JComponent form)) return;
+		form.addHierarchyListener(new HierarchyListener() {
+			@Override
+			public void hierarchyChanged(HierarchyEvent e) {
+				if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) == 0 || !form.isShowing()) return;
+				form.removeHierarchyListener(this);
+				Window dialog = SwingUtilities.getWindowAncestor(form);
+				if (dialog == null) return;
+				dialog.addWindowFocusListener(new WindowAdapter() {
+					@Override
+					public void windowGainedFocus(WindowEvent opened) {
+						dialog.removeWindowFocusListener(this);
+						// The option pane gives its default button the keyboard on this same event, so go after it.
+						SwingUtilities.invokeLater(() -> {
+							JComponent field = firstField(form);
+							if (field != null) field.requestFocusInWindow();
+						});
+					}
+				});
+			}
+		});
+	}
+
+	/** The field flagged as at fault, else the first input when it is one to type in or a list to choose from; else null. */
+	static JComponent firstField(Component form) {
+		List<JComponent> inputs = new ArrayList<>();
+		inputs(form, inputs);
+		for (JComponent c : inputs) {
+			if (FlatClientProperties.OUTLINE_ERROR.equals(c.getClientProperty(FlatClientProperties.OUTLINE))) return c;
+		}
+		return (inputs.isEmpty() || inputs.getFirst() instanceof AbstractButton) ? null : inputs.getFirst();
+	}
+
+	private static void inputs(Component c, List<JComponent> out) {
+		if (!c.isVisible() || !(c instanceof JComponent j)) return;
+		if (c instanceof JTextComponent t) {
+			if (t.isEditable() && t.isEnabled() && t.isFocusable()) out.add(t);
+		} else if (c instanceof JComboBox<?> || c instanceof AbstractButton) {
+			if (c.isEnabled() && c.isFocusable()) out.add(j);
+		} else {
+			for (Component child : j.getComponents()) inputs(child, out);
+		}
 	}
 
 	/** Whether {@code c} holds a field the person types or chooses in. */

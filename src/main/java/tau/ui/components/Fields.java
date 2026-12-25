@@ -1,7 +1,12 @@
 package tau.ui.components;
 
+import java.awt.Component;
+import java.awt.event.ContainerAdapter;
+import java.awt.event.ContainerEvent;
+
 import javax.swing.JComponent;
 import javax.swing.JPasswordField;
+import javax.swing.JToggleButton;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.text.Document;
@@ -20,7 +25,27 @@ public final class Fields {
 	 * typed, with FlatLaf's reveal button to check it before saving.
 	 */
 	public static <F extends JPasswordField> F secret(F field) {
-		return Styles.style(field, "showRevealButton: true");
+		Styles.style(field, "showRevealButton: true");
+		reveal(field.getComponents());
+		// A change of theme makes a new one.
+		field.addContainerListener(new ContainerAdapter() {
+			@Override
+			public void componentAdded(ContainerEvent e) {
+				reveal(e.getChild());
+			}
+		});
+		return field;
+	}
+
+	/** FlatLaf's reveal button takes no focus and has no name of its own. */
+	private static void reveal(Component... parts) {
+		for (Component c : parts) {
+			if (!(c instanceof JToggleButton b)) continue;
+			b.setFocusable(true);
+			b.setRequestFocusEnabled(false);
+			b.setToolTipText("Show what you typed");
+			b.getAccessibleContext().setAccessibleName("Show what you typed");
+		}
 	}
 
 	/** Outlines {@code field} as the one at fault until its text next changes, and puts the caret there. */
