@@ -336,6 +336,11 @@ public final class ScreenShots {
 				shoot(window, out, mode, "skills-" + (i == 0 ? "directory" : "skill"), size);
 			}
 		}
+		for (Dimension size : SIZES) {
+			screens.resize(size);
+			screens.editOwnSkill();
+			shoot(window, out, mode, "skills-editing", size);
+		}
 		System.out.println("Screenshots written to " + out.toAbsolutePath());
 		return scratch;
 	}
@@ -1021,6 +1026,38 @@ public final class ScreenShots {
 				out.add(directory);
 				out.add(directory.to(s.path()));
 				break;
+			}
+			return out;
+		}
+
+		/** One of the owner's own skills, open to be changed. */
+		void editOwnSkill() throws Exception {
+			Tau app = app();
+			String path = "w/skills/weekly-report";
+			if (tau.SkillStore.read(app.venue(), app.actingPrincipal(), path) == null) {
+				tau.SkillStore.write(app.venue(), app.actingPrincipal(), path, null, convex.core.data.Maps.of(
+					"name", "weekly-report", "description", "Write the weekly report. Load when asked for a summary of the week.",
+					"content", convex.core.data.Maps.of("contentType", "text/markdown", "inline",
+						"# Weekly report\n\n1. Read the week's notes in w/notes.\n2. Lead with what was decided.\n"
+						+ "3. Keep it to one page, in plain words.\n")));
+				app.refreshSkills();
+				Thread.sleep(1500);
+			}
+			goTo(tau.ui.nav.NavPoint.of("skills", "w/skills").to(path));
+			onEdt(() -> {
+				for (javax.swing.JButton b : all(window, javax.swing.JButton.class)) {
+					if ("edit-skill".equals(b.getName()) && b.isShowing()) b.doClick();
+				}
+				return null;
+			});
+			Thread.sleep(800);
+		}
+
+		static <T> List<T> all(java.awt.Container c, Class<T> type) {
+			List<T> out = new java.util.ArrayList<>();
+			for (java.awt.Component k : c.getComponents()) {
+				if (type.isInstance(k)) out.add(type.cast(k));
+				if (k instanceof java.awt.Container kc) out.addAll(all(kc, type));
 			}
 			return out;
 		}

@@ -23,6 +23,7 @@ import convex.core.data.prim.CVMBool;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
+import covia.adapter.AgentAdapter;
 import covia.adapter.agent.GoalTreeContext;
 import covia.api.Fields;
 import covia.exception.InvalidInputException;
@@ -413,6 +414,63 @@ public final class SessionHistory {
 			return isInCycle(record, sessionId);
 		}
 		return false;
+	}
+
+	/** How far back in the agent's timeline {@link #failedTurn} looks for the session's latest turns. */
+	private static final long TIMELINE_LOOK_BACK = 200;
+
+	/**
+	 * A session's latest turn, which failed.
+	 *
+	 * @param before when the session's turn before it began, on the venue's clock, or 0 for none
+	 * @param began  when it began: which turn it is
+	 * @param ended  when it failed
+	 * @param error  why, in the venue's words
+	 */
+	public record FailedTurn(long before, long began, long ended, String error) {
+		/**
+		 * Whether this is the turn that answered a message sent at {@code sent}
+		 * while the session was idle or in an earlier turn: the first to begin
+		 * since then.
+		 */
+		public boolean answers(long sent) {
+			return began >= sent && before < sent;
+		}
+	}
+
+	/**
+	 * Session {@code sessionId}'s latest finished turn when it failed, or null
+	 * when it didn't. A failed turn leaves its message in the conversation with
+	 * no answer after it, and only a caller waiting for that answer is told:
+	 * nobody waits for a message that was queued, or sent from elsewhere. A turn
+	 * someone stopped did not fail.
+	 */
+	public static FailedTurn failedTurn(ACell record, String sessionId) {
+		if (sessionId == null || !(RT.getIn(record, Agent.KEY_TIMELINE) instanceof AVector<?> timeline)) return null;
+		ACell last = null;
+		String error = null;
+		for (long i = timeline.count() - 1; i >= Math.max(0, timeline.count() - TIMELINE_LOOK_BACK); i--) {
+			ACell entry = timeline.get(i);
+			if (!sessionId.equals(Ids.text(RT.getIn(entry, Fields.SESSION_ID)))) continue;
+			if (last != null) return failedTurn(time(entry, "start"), last, error);
+			AString result = RT.ensureString(RT.getIn(entry, Fields.RESULT));
+			if (result == null) return null;
+			error = result.toString();
+			// The venue's own faults go without its prefix, and stop the agent: its record then gives the same words
+			if (!error.startsWith(AgentAdapter.TRANSITION_FAILED)
+				&& !(Agent.SUSPENDED.equals(RT.ensureString(RT.getIn(record, Fields.STATUS)))
+					&& result.equals(RT.getIn(record, Fields.ERROR)))) return null;
+			last = entry;
+		}
+		return (last == null) ? null : failedTurn(0, last, error);
+	}
+
+	private static FailedTurn failedTurn(long before, ACell entry, String error) {
+		return new FailedTurn(before, time(entry, "start"), time(entry, "end"), error);
+	}
+
+	private static long time(ACell entry, String key) {
+		return (RT.getIn(entry, key) instanceof CVMLong t) ? t.longValue() : 0;
 	}
 
 	/** Whether the agent is working in session {@code sessionId} now, by its record. */

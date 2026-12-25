@@ -700,4 +700,36 @@ class SessionHistoryTest {
 		assertTrue(SessionHistory.claimed(Maps.of("caller", owner, "route", Vectors.empty()), content, "x", false),
 			"nor is one the venue cannot say the way of");
 	}
+
+	/** Only a session's latest turn counts, and it is told apart from a reply by the venue's words or its stopped agent. */
+	@Test
+	void aSessionsFailedTurnIsReadFromTheAgentsTimeline() {
+		Blob a = Blob.fromHex("0a"), b = Blob.fromHex("0b");
+		String sid = tau.Ids.text(a), error = "Transition failed: no model", fault = "The turn failed: unexpected X in Y";
+		AString timeline = Strings.create("timeline");
+		AMap<AString, ACell> idle = Maps.of(Fields.STATUS, "SLEEPING");
+
+		assertEquals(new SessionHistory.FailedTurn(10, 20, 25, error), SessionHistory.failedTurn(idle.assoc(timeline,
+			Vectors.of(turn(a, 10, "Here you are"), turn(a, 20, error), turn(b, 30, "Fine"))), sid));
+		assertNull(SessionHistory.failedTurn(idle.assoc(timeline, Vectors.of(turn(a, 10, error), turn(a, 20, "Fine"))), sid));
+		assertNull(SessionHistory.failedTurn(idle, sid), "no turn yet");
+
+		var faulted = idle.assoc(timeline, Vectors.of(turn(a, 10, fault)));
+		assertNull(SessionHistory.failedTurn(faulted, sid), "the same words from an agent that wasn't stopped are its reply");
+		assertEquals(fault, SessionHistory.failedTurn(faulted.assoc(Fields.STATUS, Strings.create("SUSPENDED"))
+			.assoc(Fields.ERROR, Strings.create(fault)), sid).error());
+	}
+
+	private static ACell turn(Blob session, long start, String result) {
+		return Maps.of(Fields.SESSION_ID, session, "start", start, "end", start + 5, Fields.RESULT, result);
+	}
+
+	@Test
+	void aFailedTurnAnswersTheMessageItWasTheFirstToBeginAfter() {
+		var turn = new SessionHistory.FailedTurn(10, 20, 25, "x");
+		assertTrue(turn.answers(15));
+		assertTrue(turn.answers(20));
+		assertFalse(turn.answers(5), "an earlier turn answered that one");
+		assertFalse(turn.answers(22), "sent while it ran");
+	}
 }

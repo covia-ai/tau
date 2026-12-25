@@ -35,8 +35,10 @@ import com.formdev.flatlaf.util.UIScale;
 
 import tau.ui.components.Borders;
 import tau.ui.components.Buttons;
+import tau.ui.components.KeyFocus;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
+import tau.ui.components.RowKeys;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 
@@ -114,6 +116,8 @@ public final class Rail extends JPanel {
 			top.add(Box.createVerticalStrut(UIScale.scale(2)));
 		}
 
+		RowKeys.install(top);
+
 		JPanel foot = column();
 		JPanel status = new JPanel(new BorderLayout());
 		status.setOpaque(false);
@@ -167,15 +171,17 @@ public final class Rail extends JPanel {
 	 */
 	public void setWithYou(WithYou.Rows rows) {
 		withYou = (rows == null) ? WithYou.Rows.NONE : rows;
-		withYouRows.removeAll();
-		crew.clear();
-		for (WithYou.Row r : withYou.shown()) {
-			CrewRow row = new CrewRow(r);
-			crew.add(row);
-			withYouRows.add(row);
-		}
-		if (withYou.more() > 0) withYouRows.add(more);
-		updateGroups();
+		RowKeys.rebuild(withYouRows, () -> {
+			withYouRows.removeAll();
+			crew.clear();
+			for (WithYou.Row r : withYou.shown()) {
+				CrewRow row = RowKeys.id(new CrewRow(r), r.id());
+				crew.add(row);
+				withYouRows.add(row);
+			}
+			if (withYou.more() > 0) withYouRows.add(RowKeys.id(more, "more"));
+			updateGroups();
+		});
 		revalidate();
 		repaint();
 	}
@@ -311,8 +317,6 @@ public final class Rail extends JPanel {
 		private final KeyStroke key;
 		private final Icon on, off;
 		private final Icon marker;
-		/** Focus arrived from the keyboard (Tab and friends): only then does the ring show. */
-		private boolean keyboardFocus;
 
 		Item(String place, String label, String icon, String hint, Destination.Register register, KeyStroke key,
 				Runnable open) {
@@ -332,24 +336,7 @@ public final class Rail extends JPanel {
 			setMargin(new Insets(4, 14, 4, 10));
 			setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 			setAlignmentX(LEFT_ALIGNMENT);
-			addFocusListener(new java.awt.event.FocusAdapter() {
-				@Override
-				public void focusGained(java.awt.event.FocusEvent e) {
-					java.awt.event.FocusEvent.Cause cause = e.getCause();
-					keyboardFocus = LastInput.wasKey() && (cause == java.awt.event.FocusEvent.Cause.TRAVERSAL
-						|| cause == java.awt.event.FocusEvent.Cause.TRAVERSAL_FORWARD
-						|| cause == java.awt.event.FocusEvent.Cause.TRAVERSAL_BACKWARD
-						|| cause == java.awt.event.FocusEvent.Cause.TRAVERSAL_UP
-						|| cause == java.awt.event.FocusEvent.Cause.TRAVERSAL_DOWN);
-					repaint();
-				}
-
-				@Override
-				public void focusLost(java.awt.event.FocusEvent e) {
-					keyboardFocus = false;
-					repaint();
-				}
-			});
+			RowKeys.row(this);
 			addActionListener(e -> open.run());
 			updateLabel();
 		}
@@ -417,11 +404,11 @@ public final class Rail extends JPanel {
 						g2.fill(FlatUIUtils.createComponentRectangle(inset, 0, w, h, UIScale.scale(16f)));
 					}
 					Borders.paintSelection(g2, inset, h);
-				} else if (getModel().isRollover() || (hasFocus() && keyboardFocus)) {
+				} else if (getModel().isRollover() || (hasFocus() && KeyFocus.wasKey())) {
 					g2.setColor(Theme.warmSurface());
 					g2.fill(FlatUIUtils.createComponentRectangle(inset, 0, w, h, UIScale.scale(16f)));
 				}
-				if (hasFocus() && keyboardFocus) {
+				if (hasFocus() && KeyFocus.wasKey()) {
 					g2.setColor(UIManagerColor.focus());
 					FlatUIUtils.paintOutline(g2, inset, 0, w, h, UIScale.scale(1.5f), UIScale.scale(16f));
 				}
@@ -499,15 +486,7 @@ public final class Rail extends JPanel {
 					if (e.isPopupTrigger()) showMenu(e.getX(), e.getY());
 				}
 			});
-			javax.swing.InputMap keys = getInputMap(WHEN_FOCUSED);
-			keys.put(KeyStroke.getKeyStroke(KeyEvent.VK_F10, java.awt.event.InputEvent.SHIFT_DOWN_MASK), "menu");
-			keys.put(KeyStroke.getKeyStroke(KeyEvent.VK_CONTEXT_MENU, 0), "menu");
-			getActionMap().put("menu", new javax.swing.AbstractAction() {
-				@Override
-				public void actionPerformed(java.awt.event.ActionEvent e) {
-					showMenu(UIScale.scale(16), getHeight());
-				}
-			});
+			Keys.onMenu(this, () -> showMenu(UIScale.scale(16), getHeight()));
 			updateLabel();
 		}
 
@@ -550,7 +529,7 @@ public final class Rail extends JPanel {
 			try {
 				FlatUIUtils.setRenderingHints(g2);
 				int inset = UIScale.scale(8), w = getWidth() - 2 * inset, h = getHeight();
-				boolean keyFocus = hasFocus() && LastInput.wasKey();
+				boolean keyFocus = hasFocus() && KeyFocus.wasKey();
 				if (getModel().isRollover() || keyFocus) {
 					g2.setColor(Theme.warmSurface());
 					g2.fill(FlatUIUtils.createComponentRectangle(inset, 0, w, h, UIScale.scale(16f)));
@@ -610,29 +589,6 @@ public final class Rail extends JPanel {
 			} finally {
 				g2.dispose();
 			}
-		}
-	}
-
-	/**
-	 * Whether the person's last input was a key press rather than the mouse: a
-	 * window's first focus also arrives "by traversal", and must not show the ring.
-	 */
-	static final class LastInput {
-		private static volatile boolean key;
-
-		static {
-			try {
-				java.awt.Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
-					if (e.getID() == java.awt.event.KeyEvent.KEY_PRESSED) key = true;
-					else if (e.getID() == java.awt.event.MouseEvent.MOUSE_PRESSED) key = false;
-				}, java.awt.AWTEvent.KEY_EVENT_MASK | java.awt.AWTEvent.MOUSE_EVENT_MASK);
-			} catch (RuntimeException e) {
-				// Headless or restricted: the ring then never shows, which errs on the quiet side.
-			}
-		}
-
-		static boolean wasKey() {
-			return key;
 		}
 	}
 

@@ -24,6 +24,7 @@ import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
 import tau.ui.components.Panels;
 import tau.ui.components.PressButton;
+import tau.ui.components.RowKeys;
 import tau.ui.components.Scrolls;
 import tau.ui.components.Theme;
 import tau.ui.peers.Colours;
@@ -87,6 +88,7 @@ public final class AgentList extends JPanel {
 		top.add(header, BorderLayout.WEST);
 
 		add(top, BorderLayout.NORTH);
+		RowKeys.install(rows);
 		add(Scrolls.vertical(Scrolls.hugTop(rows)), BorderLayout.CENTER);
 		bottom.setOpaque(false);
 		bottom.setBorder(BorderFactory.createEmptyBorder(8, 10, 10, 10));
@@ -147,15 +149,17 @@ public final class AgentList extends JPanel {
 	public void setAgents(List<AgentRef> agents, String selectedId, String defaultId) {
 		this.selectedId = selectedId;
 		this.defaultId = defaultId;
-		rows.removeAll();
-		for (AgentRef a : agents) rows.add(agentRow(a));
+		RowKeys.rebuild(rows, () -> {
+			rows.removeAll();
+			for (AgentRef a : agents) rows.add(agentRow(a));
+		});
 		rows.revalidate();
 		rows.repaint();
 	}
 
 	/** One agent: a {@link PressButton} row, selected when it is the one open. */
 	private Component agentRow(AgentRef agent) {
-		PressButton row = new PressButton(agent.name()).listRow();
+		PressButton row = RowKeys.id(new PressButton(agent.name()).listRow(), agent.id());
 		// The agent's identity mark, the same as the roster's: one identity visual everywhere.
 		String identity = identities.apply(agent.id());
 		row.setIcon((identity != null) ? tau.ui.components.IdentityMark.icon(identity, 16)

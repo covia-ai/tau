@@ -30,6 +30,7 @@ import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
 import tau.ui.components.Panels;
 import tau.ui.components.PressButton;
+import tau.ui.components.RowKeys;
 import tau.ui.components.Scrolls;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
@@ -129,12 +130,12 @@ public final class ConversationList extends JPanel {
 
 		JButton newChat = Buttons.tinted("Chat", Lucide.icon("plus", 16, Theme::accentText));
 		newChat.setToolTipText("New chat");
-		newChat.setFocusable(false);
+		newChat.setRequestFocusEnabled(false); // a click leaves the composer its focus
 		newChat.addActionListener(e -> listener.onNewConversation());
 		// Beside the button, quiet: there only while some conversation began as
 		// a task.
 		Styles.classes(show, "quiet");
-		show.setFocusable(false);
+		show.setRequestFocusEnabled(false);
 		show.setToolTipText("Chats, or tasks a schedule or another agent sent");
 		show.addActionListener(e -> render());
 		JPanel top = new JPanel(new BorderLayout(6, 0));
@@ -143,6 +144,7 @@ public final class ConversationList extends JPanel {
 		top.add(newChat, BorderLayout.CENTER);
 		top.add(show, BorderLayout.EAST);
 
+		RowKeys.install(rows);
 		add(top, BorderLayout.NORTH);
 		add(Scrolls.vertical(rows), BorderLayout.CENTER);
 	}
@@ -166,6 +168,10 @@ public final class ConversationList extends JPanel {
 	}
 
 	private void render() {
+		RowKeys.rebuild(rows, this::build);
+	}
+
+	private void build() {
 		Show which = (Show) show.getSelectedItem();
 		show.setVisible(which != Show.CHATS || sessions.stream().anyMatch(SessionHistory.Session::task));
 		List<SessionHistory.Session> visible = shown(sessions, which, selectedId);
@@ -209,7 +215,7 @@ public final class ConversationList extends JPanel {
 		});
 		row.onPopup(() -> menuFor(s));
 		if (s.sessionId() != null) rowsById.put(s.sessionId(), row);
-		return row;
+		return RowKeys.id(row, s.sessionId());
 	}
 
 	/** The right-click menu for one conversation. */
