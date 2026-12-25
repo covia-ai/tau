@@ -312,13 +312,14 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 			});
 		});
 		// What the agent is set up to do can be changed by anyone with the right: a god, a tool, another window.
-		// No event says so, so the Agent tab follows the record's configuration while it shows. The first value
-		// is the one the tab was just read from.
-		boolean[] read = new boolean[1];
+		// No event says so, so the Agent tab follows the record's configuration while it shows. The tab has just
+		// been asked for as the configuration stands now, so only one that differs from this asks again: the
+		// first it is told of may be this one, or a change made while the tab was off screen.
+		ACell[] asked = { RT.getIn(venue.agentRecord(owner, aid), "config") };
 		configWatch = tau.ui.binding.Watcher.watch(slots.get(View.AGENT),
 			() -> RT.getIn(venue.agentRecord(owner, aid), "config"), config -> {
-				if (read[0]) agentChanged();
-				read[0] = true;
+				if (!config.equals(asked[0])) agentChanged();
+				asked[0] = config;
 			});
 		feed.select(sessionId);
 	}

@@ -131,9 +131,11 @@ left until last, since part of what each shows is not lattice data.
 An agent's own page, built so far: the Agent tab was already read again on
 the agent's own events and when the list of agents changed. It now also
 follows the configuration in the agent's record while it shows, so a change
-of model, instructions or permissions made by anyone appears without leaving
-the tab. The summary it shows is still read by the app off the event thread,
-since it asks the venue what the agent is allowed.
+to its own model, instructions or permissions made by anyone appears without
+leaving the tab. Not followed: a model inherited from the agent that made it,
+and the list of changes the owner always allows, which are kept elsewhere.
+The summary it shows is still read by the app off the event thread, since it
+asks the venue what the agent is allowed.
 
 ## Open questions
 
