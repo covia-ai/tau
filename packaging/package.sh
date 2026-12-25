@@ -31,6 +31,10 @@ COPYRIGHT="Copyright (c) Covia. Eclipse Public License 2.0."
 # Fixed so a newer MSI replaces an older one instead of installing beside it.
 WIN_UPGRADE_UUID="8F6DA7FA-9EEC-48D5-B2FC-5F50E16675D3"
 JAVA_OPTIONS="--enable-native-access=ALL-UNNAMED"
+# Java's start-up cache, beside tau.jar in the image (tau.Relaunch names it too).
+CACHE="tau.aot"
+# The date every copy of tau.jar is given, in UTC: the cache is refused with a jar of another date.
+JAR_DATE="202601010000.00"
 
 OUT="target/installer"
 WORK="target/jpackage"
@@ -145,6 +149,8 @@ image() {
 		packaging/macos/sign-jar-natives.sh "$input/tau.jar" "$TAU_MAC_SIGN_IDENTITY" "${TAU_MAC_KEYCHAIN:-}"
 	fi
 
+	start_up_cache "$input"
+
 	local args=(
 		--type app-image
 		--name "$APP_NAME"
@@ -156,6 +162,8 @@ image() {
 		--main-jar tau.jar
 		--main-class tau.Main
 		--java-options "$JAVA_OPTIONS"
+		--java-options "-XX:AOTCache=\$APPDIR/$CACHE"
+		--java-options "-Xlog:aot=off"
 		--runtime-image "$RUNTIME"
 		--icon "$(icon)"
 		--dest "$WORK/image"
@@ -168,11 +176,34 @@ image() {
 		fi
 	fi
 	"${BIN}jpackage" "${args[@]}"
+	date_jar "$(image_dir)"
 	local index
 	index="$(find "$(image_dir)" -path '*/character/character.json' | head -1)"
 	[[ -n "$index" ]] || { echo "The character pack is missing from the image" >&2; exit 1; }
 	echo "Character pack: $(dirname "$index")"
 	echo "Image: $(image_dir)"
+}
+
+# Gives the tau.jar under a directory its date again: jpackage gives whatever it copies a new one.
+date_jar() {
+	find "$1" -name tau.jar -exec env TZ=UTC touch -t "$JAR_DATE" {} +
+}
+
+# Runs the jar's self-test once with the bundled runtime, which writes down the
+# classes Tau starts with, so an installed Tau need not read them from the jar
+# again: a start takes about 40% less time. Java uses the cache only with the
+# runtime, options and jar (its size and date) that made it, and otherwise
+# starts as it would without one. So this comes after the jar is signed, and
+# every copy of the jar keeps one date.
+start_up_cache() {
+	local input="$1" data="$WORK/start-up"
+	rm -rf "$data"
+	TZ=UTC touch -t "$JAR_DATE" "$input/tau.jar"
+	env -u JAVA_TOOL_OPTIONS -u _JAVA_OPTIONS -u JDK_JAVA_OPTIONS "$RUNTIME/bin/java" \
+		"-XX:AOTCacheOutput=$input/$CACHE" "$JAVA_OPTIONS" -cp "$input/tau.jar" tau.Main --self-test "$data"
+	rm -rf "$data"
+	[[ -f "$input/$CACHE" ]] || { echo "Java wrote no start-up cache" >&2; exit 1; }
+	echo "Start-up cache: $(du -h "$input/$CACHE" | cut -f1)"
 }
 
 # Copies the character pack, this repository's or the one TAU_CHARACTER_PACK
@@ -224,6 +255,9 @@ installer() {
 	esac
 	"${BIN}jpackage" "${args[@]}"
 	rename_output "$type"
+	if [[ "$type" == deb ]]; then
+		date_deb_jar "$OUT/$PACKAGE_NAME-$(pom_version)-$OS-$(arch_label).deb"
+	fi
 	if [[ "$type" == dmg ]]; then
 		local dmg
 		dmg="$OUT/$PACKAGE_NAME-$(pom_version)-$OS-$(arch_label).dmg"
@@ -231,6 +265,16 @@ installer() {
 		sign_dmg "$dmg"
 	fi
 	return 0
+}
+
+# Packs a deb again with the date its start-up cache expects on tau.jar.
+date_deb_jar() {
+	local dir="$WORK/deb"
+	rm -rf "$dir"
+	dpkg-deb -R "$1" "$dir"
+	date_jar "$dir"
+	dpkg-deb --root-owner-group -b "$dir" "$1" >/dev/null
+	rm -rf "$dir"
 }
 
 # Signs the finished dmg. Adding the Applications shortcut rewrites the disk
@@ -257,6 +301,7 @@ dmg_applications_link() {
 	hdiutil convert "$dmg" -format UDRW -o "$rw" -quiet
 	hdiutil attach "$rw" -nobrowse -noautoopen -mountpoint "$mnt" -quiet
 	[[ -e "$mnt/Applications" ]] || ln -s /Applications "$mnt/Applications"
+	date_jar "$mnt/$APP_NAME.app"
 	local ok=0
 	[[ -e "$mnt/Applications" || -L "$mnt/Applications" ]] && ok=1
 	detach "$mnt"

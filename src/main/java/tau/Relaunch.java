@@ -175,6 +175,11 @@ final class Relaunch {
 		Path java = bin.resolve(Files.isRegularFile(bin.resolve("javaw.exe")) ? "javaw.exe" : "java");
 		List<String> command = new ArrayList<>(List.of(java.toString()));
 		if (Files.isRegularFile(source)) {
+			// Made with an installer (packaging/package.sh), and used only with the options that made it.
+			Path cache = source.resolveSibling("tau.aot");
+			if (Files.isRegularFile(cache)) {
+				command.addAll(List.of("--enable-native-access=ALL-UNNAMED", "-XX:AOTCache=" + cache, "-Xlog:aot=off"));
+			}
 			command.addAll(List.of("-jar", source.toString()));
 		} else {
 			command.addAll(List.of("-cp", System.getProperty("java.class.path"), Main.class.getName()));
