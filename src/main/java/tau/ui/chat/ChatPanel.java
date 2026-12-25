@@ -153,11 +153,11 @@ public final class ChatPanel extends JPanel {
 		}
 
 		/**
-		 * Whether chat {@code sessionId} has used the owner's private data, so
+		 * Whether {@code agentId}'s chat {@code sessionId} has used the owner's private data, so
 		 * Tau asks before it searches the web or opens a new site. Called off
 		 * the event thread. False by default.
 		 */
-		default boolean chatUsedPrivateData(String sessionId) {
+		default boolean chatUsedPrivateData(String agentId, String sessionId) {
 			return false;
 		}
 
@@ -1132,6 +1132,7 @@ public final class ChatPanel extends JPanel {
 		deliveryTail = CompletableFuture.completedFuture(null);
 		hideThinking();
 		clearMessages();
+		refreshPrivate();
 		input.setText("");
 		lastSelectedBubble = null;
 		setInputEnabled(session != null);
@@ -1691,7 +1692,9 @@ public final class ChatPanel extends JPanel {
 			chatPrivate.setVisible(false);
 			return;
 		}
-		CompletableFuture.supplyAsync(() -> h.chatUsedPrivateData(id), work -> Thread.ofVirtual().start(work)).whenComplete((priv, failure) ->
+		if (!id.equals(privateFor)) chatPrivate.setVisible(false); // another chat's
+		String agent = s.config().agentId();
+		CompletableFuture.supplyAsync(() -> h.chatUsedPrivateData(agent, id), work -> Thread.ofVirtual().start(work)).whenComplete((priv, failure) ->
 			SwingUtilities.invokeLater(() -> {
 				if (check != privateCheck) return;
 				boolean shown = Boolean.TRUE.equals(priv) || (failure == null && chatPrivate.isVisible() && id.equals(privateFor));

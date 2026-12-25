@@ -37,7 +37,7 @@ class ChatPrivateChipTest {
 			p.setHost((ChatPanel.Host) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
 				new Class<?>[] { ChatPanel.Host.class }, (proxy, m, args) -> {
 					if (!"chatUsedPrivateData".equals(m.getName())) return null;
-					asked.complete((String) args[0]);
+					asked.complete((String) args[1]);
 					return true;
 				}));
 			p.setSession(session);
@@ -51,5 +51,10 @@ class ChatPrivateChipTest {
 		long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
 		while (!EventThread.get(panel::chatMarkedPrivate) && System.nanoTime() < until) Thread.onSpinWait();
 		assertTrue(EventThread.get(panel::chatMarkedPrivate));
+		assertFalse(EventThread.get(() -> {
+			session.resume(null);
+			panel.startNewConversation();
+			return panel.chatMarkedPrivate();
+		}), "a new chat starts without the old one's");
 	}
 }
