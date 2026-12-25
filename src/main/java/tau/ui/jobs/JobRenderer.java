@@ -60,6 +60,7 @@ final class JobRenderer extends JPanel implements ListCellRenderer<JobList.Job> 
 			meta.setText(" ");
 			status.setText(" ");
 			status.setIcon(null);
+			status.setVisible(false);
 			return this;
 		}
 		icon.show(JobLooks.icon(job.status()), JobLooks.tone(job.status()));
@@ -67,6 +68,7 @@ final class JobRenderer extends JPanel implements ListCellRenderer<JobList.Job> 
 		// A narrow list cuts the title at its end, so its start always shows; the whole title is the tooltip.
 		setToolTipText(job.title());
 		meta.setText(JobLooks.meta(job, now));
+		status.setVisible(true);
 		status.setStatus(job.status());
 		// The badge at the head of the row carries the icon; the pill carries the words.
 		status.setIcon(null);

@@ -25,6 +25,11 @@ class AgentInspectorPermissionTest {
 	}
 
 	@Test
+	void noWordsAreAnEmptyLine() {
+		assertEquals("", Permission.of(null).words());
+	}
+
+	@Test
 	void otherBracketsStayInTheWords() {
 		Permission p = Permission.of("Everything you can do (Unrestricted)");
 		assertEquals("Everything you can do (Unrestricted)", p.words());

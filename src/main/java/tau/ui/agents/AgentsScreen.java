@@ -457,9 +457,10 @@ public final class AgentsScreen extends JPanel {
 	}
 
 	/**
-	 * The mark for a state's words, the same icons and tones an agent's own
-	 * page gives them, so the column is read at a glance; null for words with
-	 * no mark of their own, which stay plain.
+	 * The mark for a state's words, the icons and tones the header of an
+	 * agent's own page ({@code AgentInspector}) gives the same states, so the
+	 * column is read at a glance; null for words with no mark of their own,
+	 * which stay plain.
 	 */
 	static StateMark stateMark(String words) {
 		if (words == null) return null;

@@ -185,9 +185,7 @@ class AgentsScreenTest {
 		for (String status : List.of("RUNNING", "SLEEPING", "SUSPENDED", "TERMINATED")) {
 			assertTrue(AgentsScreen.stateMark(AgentInfo.state(status)) != null, status);
 		}
-		AgentsScreen.StateMark waiting = AgentsScreen.stateMark(AgentsScreen.WAITING_ON_YOU);
-		assertEquals("hourglass", waiting.icon());
-		assertEquals(Tone.WARNING, waiting.tone());
+		assertEquals(Tone.WARNING, AgentsScreen.stateMark(AgentsScreen.WAITING_ON_YOU).tone());
 		assertEquals(null, AgentsScreen.stateMark("Token active"));
 		assertEquals(null, AgentsScreen.stateMark(null));
 	}

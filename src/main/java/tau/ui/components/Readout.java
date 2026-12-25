@@ -228,7 +228,9 @@ public class Readout extends JTextPane {
 	 * One thing in a list of things (a permission, a step): {@code icon}, a
 	 * {@link Lucide} name, in {@code tone}, then the text, its wrapped lines
 	 * hanging beside the icon. {@code aside}, or null for none, follows the
-	 * text in the muted colour: the condition on it.
+	 * text in the muted colour: the condition on it. For a list at the
+	 * document's margin, not one under an {@link #entry}. Copied, a line
+	 * starts with a space and a tab where the icon stands.
 	 */
 	public Readout point(String icon, Tone tone, String text, String aside) {
 		return add(new ListItem(icon, tone, orEmpty(text), (aside == null || aside.isBlank()) ? null : aside), underEntry);

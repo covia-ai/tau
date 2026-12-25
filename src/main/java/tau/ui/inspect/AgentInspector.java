@@ -279,6 +279,7 @@ public final class AgentInspector {
 
 		/** Splits the venue's words, which end with when it asks first in brackets: "Write to your drives (asks you first …)". */
 		static Permission of(String words) {
+			if (words == null) return new Permission("", null);
 			int aside = words.endsWith(")") ? words.lastIndexOf(" (asks you first") : -1;
 			if (aside < 0) return new Permission(words, null);
 			String when = words.substring(aside + 2, words.length() - 1);

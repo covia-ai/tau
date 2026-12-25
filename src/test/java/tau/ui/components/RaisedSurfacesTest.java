@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
 import java.awt.GradientPaint;
+import java.awt.image.BufferedImage;
 
 import org.junit.jupiter.api.Test;
 
@@ -48,6 +49,22 @@ class RaisedSurfacesTest {
 		GradientPaint lit = assertInstanceOf(GradientPaint.class, Theme.lit(fill, 40));
 		assertEquals(fill, lit.getColor2());
 		assertNotEquals(fill, lit.getColor1());
+	}
+
+	/** The user's bubble is filled with a colour its white text was measured against, so it is painted as given. */
+	@Test
+	void aCardWithAFillOfItsOwnIsNotLit() {
+		Card bubble = new Card(0).fill(Color.BLUE);
+		bubble.setSize(40, 40);
+		BufferedImage image = new BufferedImage(40, 40, BufferedImage.TYPE_INT_RGB);
+		bubble.paint(image.getGraphics());
+		assertEquals(Color.BLUE.getRGB(), image.getRGB(20, 1));
+		assertEquals(image.getRGB(20, 1), image.getRGB(20, 38));
+
+		Card card = new Card(0);
+		card.setSize(40, 40);
+		card.paint(image.getGraphics());
+		assertNotEquals(image.getRGB(20, 3), image.getRGB(20, 36), "a card on the theme's surface is lit from above");
 	}
 
 	@Test
