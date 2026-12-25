@@ -445,7 +445,7 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
 
 - `DLFS_KEY` is the key Covia makes for a user's personal drives. Without it
   every file in them is out of reach for good, so *Vault → Secrets* lists it
-  but neither forgets nor replaces it (`Tau.DRIVES_KEY`).
+  but neither forgets nor sets it (`Tau.DRIVES_KEY`).
 - A chat message is checked before it is sent. Text shaped like a key
   (`KeyShapes`) can be stored as a secret instead. Personal data
   (`PersonalData`: a card number passing Luhn, an IBAN passing its check, a

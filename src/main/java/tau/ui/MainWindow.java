@@ -2240,7 +2240,7 @@ public final class MainWindow extends JFrame {
 		sessionsPane.add(agentList, railShell ? BorderLayout.NORTH : BorderLayout.WEST);
 		sessionsPane.add(conversations, BorderLayout.CENTER);
 		sidebarWidth = railShell ? ShellLayout.LIST : SIDEBAR_WIDTH;
-		otherLayoutsWidth = true;
+		otherLayoutsWidth = activeTab != NavBar.Tab.SESSIONS;
 		if (sessionsPane.isVisible()) split.setDividerLocation(sidebarWidth);
 		sessionsPane.revalidate();
 		nav.quietly(() -> placeMovedPages(railShell));

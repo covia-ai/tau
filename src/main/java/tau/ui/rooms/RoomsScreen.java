@@ -1122,6 +1122,11 @@ public final class RoomsScreen extends JPanel implements NavPage {
 
 		// -------- posting --------
 
+		/** Text still in the box of a room left meanwhile waits with the other drafts. */
+		private void keepIfLeft(String name, String text) {
+			if (open != this && rooms == RoomsScreen.this.rooms) drafts.putIfAbsent(name, text);
+		}
+
 		private void count() {
 			int n = draft.getText().strip().length();
 			counter.setText(n > Rooms.MAX_TEXT - 500 ? String.format("%,d / %,d", n, Rooms.MAX_TEXT) : " ");
@@ -1147,6 +1152,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 				// What was typed after pressing Post is the start of the next one
 				String now = draft.getText();
 				draft.setText(now.startsWith(asSent) ? now.substring(asSent.length()).stripLeading() : now.strip().equals(text) ? "" : now);
+				if (!draft.getText().isBlank()) keepIfLeft(name, draft.getText());
 				// A name no one answers to reaches nobody: said now, where it was written, and not again
 				List<String> unclear = new ArrayList<>();
 				for (tau.rooms.Asked.Ask a : made.asked()) {
@@ -1164,7 +1170,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			}, e -> {
 				posting = false;
 				// Left before the refusal came back: the text waits with the room's other drafts.
-				if (open != this && rooms == RoomsScreen.this.rooms) drafts.putIfAbsent(name, text);
+				keepIfLeft(name, draft.getText().isBlank() ? text : draft.getText());
 				failed(e, true);
 				count();
 				onPosted.accept(e);

@@ -268,8 +268,8 @@ public final class SecretsPanel extends SettingsPage {
 			if (name.isEmpty()) Fields.flag(nameField);
 			return;
 		}
-		if (Tau.DRIVES_KEY.equals(name) && shown.contains(name)) {
-			setNote(name + " opens your personal files, so it can't be replaced. Choose another name.", true);
+		if (Tau.DRIVES_KEY.equals(name)) {
+			setNote(name + " is kept for the key that opens your personal files. Choose another name.", true);
 			Fields.flag(nameField);
 			return;
 		}
