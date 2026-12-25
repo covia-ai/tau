@@ -400,7 +400,7 @@ public final class NewAgentPanel extends JPanel {
 	/** Where the model's key comes from: Ollama on this computer, the plan, or the key saved in Settings. */
 	private void updateNote() {
 		boolean included = tau.plan.IncludedModels.isIncluded(model.selectedModelOp());
-		note.setText(isPrivate()
+		note.setText(isPrivate() || PrivateAgent.localModel(model.selectedModelOp())
 			? "Its model runs in Ollama on this computer, so your messages stay here. You can change the instructions later on the Agent tab."
 			: included
 				? "It uses a model included with your plan. You can change the instructions later on the Agent tab."

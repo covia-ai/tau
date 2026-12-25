@@ -331,6 +331,7 @@ public final class ChatPanel extends JPanel {
 			}
 		});
 
+		input.getAccessibleContext().setAccessibleName("Message");
 		input.setLineWrap(true);
 		input.setWrapStyleWord(true);
 		input.setBorder(BorderFactory.createEmptyBorder(9, 12, 9, 12));
@@ -1664,12 +1665,8 @@ public final class ChatPanel extends JPanel {
 		});
 		chatPrivate.setToolTipText(PRIVATE_CHAT_TIP);
 		chatPrivate.getAccessibleContext().setAccessibleName(PRIVATE_CHAT);
-		chatPrivate.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-		chatPrivate.addMouseListener(new MouseAdapter() {
-			@Override
-			public void mouseClicked(MouseEvent e) {
-				if (host != null) host.openWebReading();
-			}
+		chatPrivate.onPress(() -> {
+			if (host != null) host.openWebReading();
 		});
 		chatPrivate.setVisible(false);
 		chatHead.add(headName, "wmin 0");
