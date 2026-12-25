@@ -135,17 +135,16 @@ asking.
   to see when something was sent to a model or another service, and which one,
   though not what was sent.
 
-Jobs and Record also show Tau's own housekeeping, under technical names. One or
-two marked *Failed* just after setup, such as *Agent Info*, are Tau checking for
-an agent before it makes it, and are nothing to worry about.
+Jobs and Record also show Tau's own housekeeping, such as *Create Agent* just
+after setup.
 
 ## 8. Back up
 
 1. Open **Settings → General** and scroll down to **Data store**.
 2. Press **Back up now**. Tau says which folder it put the backup in.
 3. Copy that folder to another disk, since a backup kept only on this computer
-   is lost with it. If you can't find it, press **Open logs folder** further
-   down the page, go up one folder and open **backups**.
+   is lost with it. **Open backups folder**, beside **Back up now**, shows
+   you where it is.
 
 A backup holds your chats, memory, agents and saved keys. It opens with your
 recovery phrase, or with the passphrase you had when you made it. Tau keeps the

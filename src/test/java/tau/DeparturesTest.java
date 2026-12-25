@@ -150,4 +150,12 @@ class DeparturesTest {
 			assertFalse(json.contains(leak), leak + " in " + json);
 		}
 	}
+
+	@Test
+	void aModelCallWithNoKeySentNothing() {
+		assertTrue(Departures.hadNoKey("API key not found for provider 'anthropic' at s/ANTHROPIC_API_KEY"));
+		assertTrue(Departures.hadNoKey("Transition failed: API key not found for provider 'openai' at s/OPENAI_API_KEY"));
+		assertFalse(Departures.hadNoKey("Model provider openai refused the key (HTTP 401: API key not found for provider 'x')"));
+		assertFalse(Departures.hadNoKey(null));
+	}
 }

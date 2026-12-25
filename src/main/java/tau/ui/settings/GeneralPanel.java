@@ -74,6 +74,10 @@ public final class GeneralPanel extends SettingsPage {
 		default void deleteBackups() {
 		}
 
+		/** Opens the folder backups are kept in, in the system's file manager. */
+		default void openBackupsFolder() {
+		}
+
 		/** Where backups are kept, and how many are kept. */
 		default String backupsWhere() {
 			return null;
@@ -257,6 +261,8 @@ public final class GeneralPanel extends SettingsPage {
 		JPanel backupRow = buttons();
 		backupButton = action(backupRow, "Back up now", "Copy the data store and what opening it needs into a "
 			+ "snapshot; your passphrase and access tokens are never copied", this::backUpNow);
+		action(backupRow, "Open backups folder", "Each backup is a folder of its own, named by when it was made",
+			host::openBackupsFolder);
 		action(backupRow, Buttons.danger("Delete backups…"), "Delete every snapshot; each still opens with the passphrase it was "
 			+ "taken with, so delete them after setting a new one", () -> {
 				host.deleteBackups();

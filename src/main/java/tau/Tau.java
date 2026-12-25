@@ -3275,8 +3275,10 @@ public final class Tau {
 		AgentRef there = AgentRef.named(listAgents(v, did, this.agentId), name);
 		if (there != null) {
 			if (!there.id().equals(this.agentId)) switchAgent(there.id());
-			SwingUtilities.invokeLater(() -> window.showSystemMessage(
-				"An agent called " + name + " already exists, so here it is."));
+			SwingUtilities.invokeLater(() -> {
+				window.showCurrentChat();
+				window.showSystemMessage("An agent called " + name + " already exists, so here it is.");
+			});
 			return;
 		}
 		String aid = AgentRef.newId(name, taken -> v.agentRecord(did, taken) != null);
@@ -3313,11 +3315,13 @@ public final class Tau {
 				toolWarnings.note(did + "/g/" + aid, making.setupWarnings());
 			} catch (Exception e) {
 				log.warn("Could not create agent {}: {}", aid, e.toString());
-				SwingUtilities.invokeLater(() -> window.showSystemMessage(
-					"Sorry, I couldn't create " + name + " (" + rootMessage(e) + ")."));
+				SwingUtilities.invokeLater(() -> tau.ui.components.Dialogs.warn(window, "New agent",
+					tau.ui.components.Dialogs.message("Tau didn't create " + name, tau.ui.Problems.describe(e).line())));
 				return;
 			}
 			log.info("Created agent '{}' ({})", aid, name);
+			// Its chat opens, wherever it was made from: otherwise Home would switch to it with no word.
+			SwingUtilities.invokeLater(window::showCurrentChat);
 			// The record holds the chosen configuration now: bind without re-applying it.
 			startChatBackground(v, id, chosen, Bind.AGENT_SWITCH, false);
 			List<String> warnings = tau.chat.ToolWarnings.forDialog(making.createWarnings());
@@ -4750,14 +4754,22 @@ public final class Tau {
 	}
 
 	public void openLogsFolder() {
-		Path logs = config.home().resolve("logs");
-		desktop("open the logs folder", d -> {
+		openFolder("open the logs folder", config.home().resolve("logs"));
+	}
+
+	/** Opens the folder snapshots are kept in, making it when there are none yet. */
+	public void openBackupsFolder() {
+		openFolder("open the backups folder", backupsDir());
+	}
+
+	private void openFolder(String action, Path folder) {
+		desktop(action, d -> {
 			try {
-				java.nio.file.Files.createDirectories(logs);
+				java.nio.file.Files.createDirectories(folder);
 			} catch (IOException ignored) {
 				// best effort; open will simply fail if it truly cannot be created
 			}
-			d.open(logs.toFile());
+			d.open(folder.toFile());
 		});
 	}
 

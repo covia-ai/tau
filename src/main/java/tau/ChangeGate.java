@@ -692,8 +692,8 @@ final class ChangeGate {
 			.description(what + " Nothing changes until you approve.\n\nDetails: " + target + "  ·  " + op)
 			.ask(Hitl.approval("ok", "Allow it?")).timeout(ASK_SECONDS);
 		if (always != null) {
-			card = card.ask(Hitl.approval(OwnAsks.ALWAYS, "Always allow " + agent + " to "
-				+ always.words() + ", without asking"));
+			card = card.ask(Hitl.approval(OwnAsks.ALWAYS, "With Always allow, " + agent + " may "
+				+ always.words() + ", without asking you again"));
 		}
 		ACell request = OwnAsks.mark(card.build(), OwnAsks.CHANGE);
 		log.info("{} asks to {} {}: waiting for the owner", agent, verb.toLowerCase(java.util.Locale.ROOT), target);
