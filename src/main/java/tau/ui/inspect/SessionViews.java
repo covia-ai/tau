@@ -68,7 +68,6 @@ import tau.ui.components.Tone;
 @SuppressWarnings("serial")
 public final class SessionViews extends JPanel implements AutoCloseable {
 
-	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SessionViews.class);
 
 	/** Reads a view's data off the event thread; the answer arrives through {@code show…}. */
 	public interface Host {
@@ -481,8 +480,9 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 			SwingUtilities.invokeLater(() -> {
 				if (feed != bound) return;
 				if (summary == null || summary.isBlank() || "null".equals(summary)) {
-					if (e != null) log.warn("Could not summarise the conversation", e);
-					Dialogs.warn(this, "Summary", "Sorry, " + APP_NAME + " couldn't summarise that conversation.");
+					String why = (e == null) ? "The model gave no summary. Try again, or choose another model in Settings → Models."
+						: tau.ui.Problems.describe(e).line();
+					Dialogs.warn(this, "Summary", Dialogs.message(APP_NAME + " couldn't summarise that conversation", why));
 					return;
 				}
 				show.accept(summary);
@@ -508,9 +508,9 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 					if (feed == bound) completed.run();
 				});
 			} catch (Exception e) {
-				log.warn("Could not run {}", operation, e);
+				String why = tau.ui.Problems.describe(e).line();
 				SwingUtilities.invokeLater(() -> {
-					if (feed == bound) chat.appendSystem("Sorry, " + APP_NAME + " couldn't change that conversation.");
+					if (feed == bound) chat.appendSystem(APP_NAME + " couldn't change that conversation. " + why);
 				});
 			}
 		}, work -> Thread.ofVirtual().start(work));
