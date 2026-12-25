@@ -23,6 +23,7 @@ import convex.core.data.prim.CVMBool;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
+import covia.adapter.AgentAdapter;
 import covia.adapter.agent.GoalTreeContext;
 import covia.api.Fields;
 import covia.exception.InvalidInputException;
@@ -413,6 +414,32 @@ public final class SessionHistory {
 			return isInCycle(record, sessionId);
 		}
 		return false;
+	}
+
+	/** How far back in the agent's timeline {@link #lastFailure} looks for the session's latest turn. */
+	private static final long TIMELINE_LOOK_BACK = 200;
+
+	/**
+	 * Why session {@code sessionId}'s latest turn failed, in the venue's words,
+	 * or null when it didn't, or when the agent still has work to do there. A
+	 * failed turn leaves its message in the conversation with no answer after
+	 * it, and only the caller waiting for that answer is told: nobody waits for
+	 * a message that was queued, or sent from elsewhere. An agent stopped by
+	 * its failure keeps what is queued, so that isn't work under way. A turn
+	 * someone stopped did not fail.
+	 */
+	public static String lastFailure(ACell record, String sessionId) {
+		if (sessionId == null || !(RT.getIn(record, Agent.KEY_TIMELINE) instanceof AVector<?> timeline)) return null;
+		if (isInCycle(record, sessionId)) return null;
+		boolean stopped = Agent.SUSPENDED.equals(RT.ensureString(RT.getIn(record, Fields.STATUS)));
+		if (!stopped && isSessionActive(record, sessionId)) return null;
+		for (long i = timeline.count() - 1; i >= Math.max(0, timeline.count() - TIMELINE_LOOK_BACK); i--) {
+			ACell entry = timeline.get(i);
+			if (!sessionId.equals(Ids.text(RT.getIn(entry, Fields.SESSION_ID)))) continue;
+			AString result = RT.ensureString(RT.getIn(entry, Fields.RESULT));
+			return (result != null && result.toString().startsWith(AgentAdapter.TRANSITION_FAILED)) ? result.toString() : null;
+		}
+		return null;
 	}
 
 	/** Whether the agent is working in session {@code sessionId} now, by its record. */

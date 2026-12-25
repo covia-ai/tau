@@ -904,8 +904,36 @@ public final class ChatPanel extends JPanel {
 	 */
 	private final List<Note> notes = new ArrayList<>();
 
-	/** @param problem what went wrong, in the words shown, when the note is a failure; else null */
-	private record Note(int after, Component row, String problem) {
+	/**
+	 * @param problem what went wrong, in the words shown, when the note is a failure; else null
+	 * @param asked   how many of the owner's messages the venue had taken when it was added
+	 */
+	private record Note(int after, Component row, String problem, long asked) {
+	}
+
+	/** How many of the messages shown the venue has taken into the conversation: all but those still queued. */
+	private long asked() {
+		return displayed.stream().filter(it -> it instanceof SessionHistory.Message m && "user".equals(m.role()) && !m.waiting()).count();
+	}
+
+	/**
+	 * Shows why the latest turn failed, when nothing under its message says so
+	 * yet: one that answered a queued message, or that failed while this chat
+	 * wasn't open. A failed send shows its own card, so nothing is added for a
+	 * failure already shown since the last message the venue took.
+	 *
+	 * @param failure the failure in the venue's words, or null for none
+	 */
+	public void showUnseenFailure(String failure) {
+		if (failure == null || busy) return;
+		long asked = asked();
+		if (notes.stream().anyMatch(n -> n.problem() != null && n.asked() >= asked)) return;
+		showFailure(new RuntimeException(failure));
+	}
+
+	/** A failed turn, as the plan's own card when the plan refused it, else as a problem. */
+	private void showFailure(Throwable failure) {
+		if (!appendPlanRefusal(failure)) appendProblem(tau.ui.Problems.describe(failure));
 	}
 
 	/** The last failure this chat shows, as a fact for {@link tau.ui.nav.NavPage#facts}. */
@@ -922,9 +950,15 @@ public final class ChatPanel extends JPanel {
 		addNote(row, null);
 	}
 
+	/** The note goes above any message still queued: it is about what came before those. */
 	private void addNote(Component row, String problem) {
-		notes.add(new Note(displayed.size(), row, problem));
-		column.add(row);
+		int after = displayed.size();
+		while (after > 0 && displayed.get(after - 1) instanceof SessionHistory.Message m && m.waiting()) after--;
+		notes.add(new Note(after, row, problem, asked()));
+		int queued = displayed.size() - after;
+		// Each queued message is one row, and they are the last rows
+		if (queued == 0) column.add(row);
+		else column.add(row, Math.max(0, column.getComponentCount() - queued));
 	}
 
 	/** Replaces the transcript with the venue's live conversation items: another conversation, so without the notes. */
@@ -1497,7 +1531,7 @@ public final class ChatPanel extends JPanel {
 					log.warn("Chat send failed", failure);
 					// What had arrived stays, marked, as the venue's own record of the turn has it.
 					if (broken != null) addMessage(SessionHistory.Message.interrupted(broken));
-					if (!appendPlanRefusal(failure)) appendProblem(tau.ui.Problems.describe(failure));
+					showFailure(failure);
 				}
 				focusInput();
 			}
@@ -1569,7 +1603,7 @@ public final class ChatPanel extends JPanel {
 			if (failure != null) {
 				Throwable cause = unwrap(failure);
 				log.warn("Queued chat delivery failed", cause);
-				if (!appendPlanRefusal(cause)) appendProblem(tau.ui.Problems.describe(cause));
+				showFailure(cause);
 			} else {
 				conversationCommitted.accept(result.sessionId());
 			}
@@ -1997,7 +2031,7 @@ public final class ChatPanel extends JPanel {
 		row.setBorder(BorderFactory.createEmptyBorder(6, 24, 6, 24));
 		row.add(surface, BorderLayout.CENTER);
 		row.setAlignmentX(Component.LEFT_ALIGNMENT);
-		addNote(row);
+		addNote(row, card.text());
 		column.revalidate();
 		scrollToBottom();
 		return box;

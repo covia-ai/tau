@@ -59,4 +59,30 @@ class NotesKeptTest {
 			assertEquals(note, panel.rows().get(panel.rows().size() - 1));
 		});
 	}
+
+	/** A queued message's turn has no waiter to tell, so its failure is read from the venue's record. */
+	@Test
+	void aQueuedMessagesFailureShowsOnceUnderIt() throws Exception {
+		LAF.init(LAF.TAU_DARK, null, null, false, null);
+		String failure = "Transition failed: Model provider ollama failed to answer for model x (HTTP 500: down); retry later";
+		SessionHistory.Message next = new SessionHistory.Message("user", "next", null, false, false);
+		SwingUtilities.invokeAndWait(() -> {
+			ChatPanel panel = new ChatPanel();
+			panel.restore(List.of(HELLO, new SessionHistory.Message("user", "next", null, true, false)));
+			// The first message's own failure goes above the one still queued
+			panel.appendError("The first one failed.");
+			assertEquals(3, panel.rows().size());
+			Component first = panel.rows().get(1);
+
+			// The queued one is taken, and fails too
+			panel.refreshTo(List.of(HELLO, next));
+			panel.showUnseenFailure(failure);
+			assertEquals(4, panel.rows().size());
+			assertEquals(first, panel.rows().get(1));
+			panel.showUnseenFailure(failure);
+			assertEquals(4, panel.rows().size(), "the same failure is shown once");
+			panel.showUnseenFailure(null);
+			assertEquals(4, panel.rows().size());
+		});
+	}
 }

@@ -700,4 +700,26 @@ class SessionHistoryTest {
 		assertTrue(SessionHistory.claimed(Maps.of("caller", owner, "route", Vectors.empty()), content, "x", false),
 			"nor is one the venue cannot say the way of");
 	}
+
+	/** Only a session's latest turn counts, and only once the agent has nothing left to do there. */
+	@Test
+	void aSessionsLastFailureIsReadFromTheAgentsTimeline() {
+		Blob a = Blob.fromHex("0a"), b = Blob.fromHex("0b");
+		ACell failed = Maps.of(Fields.SESSION_ID, a, Fields.RESULT, "Transition failed: no model");
+		ACell answered = Maps.of(Fields.SESSION_ID, a, Fields.RESULT, "Here you are");
+		ACell elsewhere = Maps.of(Fields.SESSION_ID, b, Fields.RESULT, "Fine");
+		String sid = tau.Ids.text(a);
+		AMap<AString, ACell> idle = Maps.of(Fields.STATUS, "SLEEPING", "sessions", Maps.of(a, Maps.of("pending", Vectors.empty())));
+
+		assertEquals("Transition failed: no model",
+			SessionHistory.lastFailure(idle.assoc(Strings.create("timeline"), Vectors.of(answered, failed, elsewhere)), sid));
+		assertNull(SessionHistory.lastFailure(idle.assoc(Strings.create("timeline"), Vectors.of(failed, answered)), sid));
+		assertNull(SessionHistory.lastFailure(idle, sid), "no turn yet");
+
+		AMap<AString, ACell> queued = idle.assoc(Strings.create("timeline"), Vectors.of(failed))
+			.assoc(Strings.create("sessions"), Maps.of(a, Maps.of("pending", Vectors.of("next"))));
+		assertNull(SessionHistory.lastFailure(queued, sid), "the next message is about to be read");
+		assertNotNull(SessionHistory.lastFailure(queued.assoc(Fields.STATUS, Strings.create("SUSPENDED")), sid),
+			"an agent stopped by the failure reads nothing more");
+	}
 }

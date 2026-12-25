@@ -513,7 +513,9 @@ reply; *Settings → General → Give up on a silent model* changes that, for ev
 agent you have, the gods, and the agents you make in Tau afterwards. It sets each agent's
 `llmTimeoutMs`, and anything the model sends, thinking included, starts the
 count again. Nothing is sent again by itself: after a failure, sending another
-message is your choice. A reply that breaks off part way stays in the chat
+message is your choice. When a message you queued fails, the chat shows
+why under it, and so does a chat you open again whose last message was never
+answered. A reply that breaks off part way stays in the chat
 with what had arrived, marked *Interrupted*, and the assistant knows it was cut
 short.
 
