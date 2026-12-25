@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import tau.ui.OnEventThread;
 import tau.ui.ReadsLook;
 
-/** A bubble keeps the size it measured until its words, its font or the room it has change. */
+/** A bubble keeps the size it measured until its words, its font or the room it has change, and keeps to its width. */
 @ReadsLook
 @OnEventThread
 class BubbleTest {
@@ -62,5 +62,17 @@ class BubbleTest {
 		Dimension size = bubble.getPreferredSize();
 		bubble.getPreferredSize().height = 1;
 		assertEquals(size, bubble.getPreferredSize());
+	}
+
+	private static final String WORD = "a1b2c3d4e5".repeat(40);
+
+	@Test
+	void aLongWordBreaksButCodeKeepsItsWidth() {
+		assertTrue(widthNeeded("See https://example.com/" + WORD + " for more") < 400, "prose wraps, whatever the word");
+		assertTrue(widthNeeded("```\n" + WORD + "\n```") > 660, "code scrolls instead");
+	}
+
+	private static int widthNeeded(String markdown) {
+		return Bubble.markdown(markdown).textComponent().getMinimumSize().width;
 	}
 }

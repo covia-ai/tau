@@ -97,8 +97,11 @@ final class Bubble extends Card {
 	 * renders again (for a theme change or new text) only while it is showing.
 	 */
 	static Bubble markdown(String markdown) {
-		MarkdownPane pane = new MarkdownPane(MarkdownStyles::current, markdown)
-			.renderWhenShowing()
+		MarkdownPane pane = new MarkdownPane(MarkdownStyles::current);
+		// Code and tables keep their width and scroll; only a long word in the prose is broken.
+		pane.setEditorKit(new tau.ui.components.WrapAnywhereKit((javax.swing.text.StyledEditorKit) pane.getEditorKit()));
+		pane.setMarkdown(markdown); // rendered now, so its size is known before it shows
+		pane.renderWhenShowing()
 			.unfocusable()
 			.onLink(Links::open);
 		pane.setOpaque(false);
