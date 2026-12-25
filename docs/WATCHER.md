@@ -28,6 +28,8 @@ the view comes on screen and then whenever the component's value changes; it is
 the view's to decide what a change means, whether laying itself out again or
 handing the value to a model. The two-argument form, `watch(view, component)`,
 simply revalidates and repaints a view that reads its component as it paints.
+A view of more than one component passes a `read` that combines their values,
+as the Agents table does for its connected tools.
 
 The view holds the watch it gets back. It closes it when it is given another
 component, such as the jobs of a different principal, and calls `refresh()` to
