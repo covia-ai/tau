@@ -150,6 +150,13 @@ still in flight. The page needs to follow the jobs of the last runs as well
 as the schedule, to update its rows in place, and to hold off while an action
 of its own is running. It keeps its present reads until that is designed.
 
+Skills, built so far: the screen is read again when the current agent's
+configuration or the owner's workspace changes while it shows, one read at a
+time, and its tree is rebuilt only when the skills read differ. The index is
+still worked out by the app off the event thread, since it walks every
+skillset. A skill kept outside the workspace, in a place another principal
+or the venue owns, is not followed and shows on the next visit.
+
 ## Open questions
 
 - **Failed reads.** A view can ask the watcher to tell it that its value

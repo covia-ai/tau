@@ -47,8 +47,10 @@ import tau.ui.components.Tone;
  * grants and what it reveals; what a directory is. Directories, shadowed
  * skills and reveals the index could not read are muted.
  *
- * <p>Dumb: it shows the index it is given, re-read by the app on every visit.
- * A refresh keeps what was expanded and selected, by path.
+ * <p>Dumb: it shows the index it is given, which the app reads again on every
+ * visit and whenever the skills may have changed. An index that says what the
+ * last did changes nothing; another keeps what was expanded and selected, by
+ * path.
  */
 @SuppressWarnings("serial")
 public final class SkillsScreen extends JPanel {
@@ -93,11 +95,19 @@ public final class SkillsScreen extends JPanel {
 		showSelected();
 	}
 
+	/** What the tree was last built from: the agent's name, its skillsets and the index. */
+	private List<Object> last;
+
 	/**
 	 * Replace the tree with {@code agentName}'s discoverable skills: its
 	 * {@code skillsets} (the roots, in search order) over {@code index}.
+	 * Nothing is rebuilt when all three are as they were last time.
 	 */
 	public void setSkills(String agentName, List<String> skillsets, List<SkillIndex.Skill> index) {
+		// The screen is read again whenever what it follows changes; most changes leave the skills as they were.
+		List<Object> read = java.util.Arrays.asList(agentName, List.copyOf(skillsets), List.copyOf(index));
+		if (read.equals(last)) return;
+		last = read;
 		agent.setText((agentName != null) ? agentName : " ");
 		agent.setVisible(agentName != null);
 		Set<String> expanded = expandedPaths();
@@ -174,6 +184,11 @@ public final class SkillsScreen extends JPanel {
 			}
 		}
 		return out;
+	}
+
+	/** The tree node selected, or null: for tests, to tell a rebuilt tree from one left alone. */
+	Object selectedNode() {
+		return tree.getLastSelectedPathComponent();
 	}
 
 	String selectedPath() {
