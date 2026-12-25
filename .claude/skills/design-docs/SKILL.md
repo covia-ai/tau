@@ -30,6 +30,7 @@ guide and points here.
 | `docs/SECURITY.md` | the recovery invariant, key hierarchy, algorithms, file roles, recovery procedure, network exposure, limitations |
 | `docs/ONBOARDING.md` | first run, unlock, recovery from the phrase, settings afterwards |
 | `docs/RELEASE.md` | releasing: what runs on `develop`, `qa` and a tag, the steps from a develop commit to a published release, the checks on a tag |
+| `docs/QA.md` | checking a beta or a release candidate by hand: what the automated checks cover, what stops a release, the checks on every system and each system's own, upgrades, the soak |
 | `docs/LAUNCH.md` | startup order, taking over a running instance, restart and relaunch, tray, exit |
 | `docs/CONFIGURATION.md` | the reference: files under `~/.tau/`, `config.json`, API keys, the data store, files and drives, and what each settings page keeps |
 | `docs/TOOL_ACCESS.md` | outside tools reaching the venue: connecting one, what a named token can do, managing tokens, logins, and setting up each client |
