@@ -45,7 +45,9 @@ that do:
 Tau itself, outside any agent:
 
 - if you [join the P2P network](CONFIGURATION.md#p2p-discovery), exchanges
-  signed discovery records. In the experimental build these include any agent
+  signed discovery records. Confirming *Connect…* on a peer card contacts
+  the TCP address you approve and checks the peer's key. The peer can learn
+  your network address and public Home identity. In the experimental build these records include any agent
   addresses you publish, and your node may forward messages for others.
   Neither appears as an agent call in the Record;
 - reaches the plan service when you start a plan sign-up or have linked a

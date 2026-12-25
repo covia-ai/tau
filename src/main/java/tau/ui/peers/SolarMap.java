@@ -380,7 +380,7 @@ final class SolarMap extends JComponent {
 		return n;
 	}
 
-	private void refreshPeerCard() {
+	void refreshPeerCard() {
 		Node peer = graph.get(selected);
 		if (peer != null && peer.is(Node.PEER)) onSelect.accept(selected);
 	}

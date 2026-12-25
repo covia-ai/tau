@@ -412,7 +412,7 @@ experimental build:
 
 Open *Settings → Peers → Open the Peers map*. The
 [map](proposals/PEERS.md#discovery-through-a-hub) shows current authenticated
-connections and your saved peers by default. Choose *Discover* to search this Home's known
+connections, configured starting points and your saved peers by default. Choose *Discover* to search this Home's known
 peers by name or node ID, including disconnected peers. *Offering
 forwarding* and *Advertising a relay* filter on what each peer claims.
 Neither confirms a working route. Where Covia reports points of presence,
@@ -420,6 +420,12 @@ choose *Who lists this node?* on a peer card to find peers that list its
 exact ID. The results come from those peers' declarations. Leaving the
 map clears the search and turns off *Discover*. Browsing does not join a
 network or dial a peer.
+
+On a disconnected peer, choose [*Connect…*](proposals/PEERS.md#discovery-through-a-hub)
+to check its node ID and TCP address. Enter an address if you have only
+the ID. Confirming connects as Home operator for this run. Only use an
+address you trust. A working web page does not tell you whether the
+venue is listening on its P2P port.
 
 Choose *Save peer…* on a peer, or click empty space and choose *Save peer
 by ID…* to add one offline. Leave the local name blank to follow the
