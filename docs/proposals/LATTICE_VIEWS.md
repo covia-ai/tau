@@ -115,10 +115,11 @@ left until last, since part of what each shows is not lattice data.
 
 ## Open questions
 
-- **Absent values.** The watcher says nothing when a value goes away
-  ([WATCHER.md](../WATCHER.md#absent-values-and-failures)), so a deleted
-  agent would stay in the table. The Agents table is where this first
-  matters; it may need the watcher to report absence before step 1 lands.
+- **Failed reads.** A view can ask the watcher to tell it that its value
+  has gone ([WATCHER.md](../WATCHER.md#absent-values-and-failures)), and a
+  deleted agent leaves the `Agents` value or stays in it as terminated, so the
+  table sees either as a change. A read that fails still shows the last
+  value with nothing on screen to say so.
 - **Display names.** An agent's name is read from its configuration, with a
   fallback for the main assistant. Whether that belongs in the projection or
   in one shared place for every screen that names an agent is undecided.
