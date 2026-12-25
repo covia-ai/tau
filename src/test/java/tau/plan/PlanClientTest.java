@@ -206,7 +206,7 @@ class PlanClientTest {
 					} catch (Throwable e) {
 						return e;
 					}
-				}).get(2, java.util.concurrent.TimeUnit.MINUTES);
+				}, work -> Thread.ofVirtual().start(work)).get(2, java.util.concurrent.TimeUnit.MINUTES);
 				PlanClient.Failure f = assertInstanceOf(PlanClient.Failure.class, t, root);
 				// Late is unreachable, to be tried again; too long is an answer Tau can't read.
 				assertEquals(root.equals("/stall"), f.unreachable(), root);

@@ -90,6 +90,13 @@ class DeparturesTest {
 	}
 
 	@Test
+	void tausLookForANewVersionIsListed() {
+		for (String op : List.of(UpdateCheck.OP, "v/ops/brightside/check-update", "brightside:check-update")) {
+			assertEquals(new Where(Kind.WEB, "api.github.com"), Departures.classify(op, Maps.empty(), SERVERS), op);
+		}
+	}
+
+	@Test
 	void whatStaysHereIsNotListed() {
 		for (String op : List.of("v/ops/covia/read", "v/ops/covia/write", "v/ops/file/write", "v/ops/memory",
 			"v/ops/hitl/request", "v/ops/agent/chat", "v/ops/mcp/remove-server", "v/ops/claudecode/projects",

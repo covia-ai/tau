@@ -5,9 +5,9 @@ name: Platforms
 # tests that CI leaves out, the screenshot harness on each, and the shipped
 # dependencies scanned for known vulnerabilities. A push to qa runs them, or
 # Run workflow by hand; any other push runs only CI. They also run each night
-# on develop, unless they have already passed on the same Tau and Covia. A
-# release tag runs the Installers workflow, which refuses a commit these have
-# not passed on (docs/RELEASE.md).
+# on develop; when they have already passed on the same Tau and Covia, only the
+# scan does. A release tag runs the Installers workflow, which refuses a commit
+# these have not passed on, on qa (docs/RELEASE.md).
 on:
   push:
     branches: [qa]

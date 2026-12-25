@@ -62,6 +62,9 @@ pushed too early, re-run the failed jobs once the checks are green.
      take over: the chats, settings, and connections are all still there;
    - try what this release changes.
 
+   The whole list, system by system, and what stops a release are in
+   [QA.md](QA.md).
+
    A candidate installs with the release's own number, so on Windows uninstall
    one before installing the next
    ([CONFIGURATION.md](CONFIGURATION.md#installed-copies)). A problem is fixed
@@ -71,6 +74,10 @@ pushed too early, re-run the failed jobs once the checks are green.
    ```shell
    git push origin <commit>:refs/tags/v1.0.0
    ```
+
+   Publishing it as GitHub's *latest release* is what tells everyone running
+   Tau, within a day ([INBOX.md](INBOX.md#a-new-version-of-tau)). Deleting that
+   release takes the notice back the same way.
 
 6. **Afterwards**, merge `qa` into `develop` so no fix is lost, and move
    `master`, which holds what shipped, to the released commit.
