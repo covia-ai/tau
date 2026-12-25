@@ -70,7 +70,9 @@ final class WindowsProcess extends Process {
 		java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
 		java.util.concurrent.atomic.AtomicBoolean late = new java.util.concurrent.atomic.AtomicBoolean();
 		// At the deadline, stop the helper and close its output, which ends the read below.
-		java.util.concurrent.CompletableFuture.delayedExecutor(within.toNanos(), TimeUnit.NANOSECONDS).execute(() -> {
+		// On a thread of its own: the common pool, the default, may have no worker free.
+		java.util.concurrent.CompletableFuture.delayedExecutor(within.toNanos(), TimeUnit.NANOSECONDS,
+			work -> Thread.ofVirtual().start(work)).execute(() -> {
 			if (!done.compareAndSet(false, true)) return;
 			late.set(true);
 			stop.run();
