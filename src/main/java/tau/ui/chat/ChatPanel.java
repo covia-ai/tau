@@ -1015,6 +1015,7 @@ public final class ChatPanel extends JPanel {
 		for (; next < notes.size(); next++) column.add(notes.get(next).row());
 		if (items.isEmpty() && notes.isEmpty()) showEmptyState();
 		updateOrbit();
+		refreshPrivate(); // a past chat may have used private data before it was opened
 		column.revalidate();
 		column.repaint();
 		scrollToBottom();
@@ -1108,7 +1109,6 @@ public final class ChatPanel extends JPanel {
 		if (busy || sessionActive) return;
 		if (live.equals(displayed)) return;
 		rebuild(live, true);
-		refreshPrivate();
 	}
 
 	public void clearMessages() {
