@@ -112,7 +112,9 @@ day, date and time zone at the start of the session.
 An agent's page, its Agent tab, reads in three blocks. At the top, who it
 is: its mark, name and run state, its permissions as a chip (*Scoped* in
 green, *Unrestricted* in amber) with a *Change permissions* button (*See
-what it may do* when there is no choice to offer), and its model. Then what
+what it may do* when there is no choice to offer), and its model. The
+standard assistant is made by its first message; until then the tab says it
+hasn't started. Then what
 it may do: three tiles that say how far its permissions reach, how many
 things it does outright and how many ask the owner first, then each
 permission, with those that ask under *Asks you first*, and the buttons that

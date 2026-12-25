@@ -172,6 +172,11 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		return new EmptyState("user-round", Tone.MUTED, "No agent on screen", null).bare();
 	}
 
+	private static JComponent notMade() {
+		return new EmptyState("user-round", Tone.MUTED, "Not started yet",
+			"This agent starts with your first message. What it may do is shown here after that.").bare();
+	}
+
 	private static JComponent reading() {
 		return Panels.centred(new Loading("Reading…"));
 	}
@@ -765,6 +770,14 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		toPermissions = null;
 		if (reveal) scrollToPermissions();
 		if (current() == View.AGENT) readAgent();
+	}
+
+	/** The agent has no record until its first message, still to come. Ignored unless {@code agentId} is still on screen. */
+	public void showNotMade(String agentId, int version) {
+		if (!Objects.equals(agentId, this.agentId) || version != agentVersion) return;
+		agentShown = version;
+		noteAgent(SessionViews::notMade);
+		toPermissions = null;
 	}
 
 	/**
