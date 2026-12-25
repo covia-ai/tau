@@ -261,7 +261,15 @@ public final class RecordScreen extends JPanel {
 		body.add(state, BorderLayout.SOUTH);
 		add(header, BorderLayout.NORTH);
 		add(body, BorderLayout.CENTER);
+		addHierarchyListener(e -> {
+			if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing()) shown();
+		});
 		setRows(List.of());
+	}
+
+	/** The Record came on screen. Not every step that left is one of the watched jobs, so they are read again. */
+	void shown() {
+		if (left.isSelected()) readLeft();
 	}
 
 	/** {@code owner}'s jobs, watched while the Record is on screen; null to show none. */
