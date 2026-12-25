@@ -196,7 +196,8 @@ public final class MainWindow extends JFrame {
 		conversations = new ConversationList(new ConversationList.Listener() {
 			@Override
 			public void onNewConversation() {
-				views.newConversation();
+				// From another tab of the chat too, such as Agent, where a new chat behind it would look like nothing
+				showNewChat();
 			}
 
 			@Override
@@ -555,6 +556,11 @@ public final class MainWindow extends JFrame {
 				} catch (java.io.IOException e) {
 					return "Couldn't back up. " + tau.ui.Problems.fileLine(e);
 				}
+			}
+
+			@Override
+			public void openBackupsFolder() {
+				app.openBackupsFolder();
 			}
 
 			@Override

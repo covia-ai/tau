@@ -13,6 +13,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 import javax.swing.BorderFactory;
@@ -91,14 +92,31 @@ public final class RecordScreen extends JPanel {
 		}
 	}
 
-	/** One row of the record. */
-	public record Row(String id, long time, String startedBy, String agent, String what, String status, String json) {
+	/**
+	 * One row of the record.
+	 *
+	 * @param what      what it ran, by the name Jobs gives it
+	 * @param operation the operation's own reference, or null when that is all {@code what} says
+	 */
+	public record Row(String id, long time, String startedBy, String agent, String what, String operation, String status,
+			String json) {
+		public Row(String id, long time, String startedBy, String agent, String what, String status, String json) {
+			this(id, time, startedBy, agent, what, null, status, json);
+		}
 	}
 
 	private final Host host;
 	private final Model model = new Model();
 	private final LeftModel leftModel = new LeftModel();
-	private final JTable table = new JTable(model);
+	private final JTable table = new JTable(model) {
+		/** The operation's own reference over the name it is shown by, for whoever needs to look it up. */
+		@Override
+		public String getToolTipText(java.awt.event.MouseEvent e) {
+			int r = rowAtPoint(e.getPoint()), c = columnAtPoint(e.getPoint());
+			if (getModel() == model && r >= 0 && c == 3) return model.rows.get(convertRowIndexToModel(r)).operation();
+			return super.getToolTipText(e);
+		}
+	};
 	/** Shows only the steps that sent something off this computer. */
 	private final javax.swing.JToggleButton left = Buttons.filter(LEFT_FILTER, false);
 	private final JLabel about = Labels.small(ABOUT);
@@ -320,8 +338,8 @@ public final class RecordScreen extends JPanel {
 					JobList.Job j = v.job(i);
 					if (j == null) continue;
 					out.add(new Row(j.id(), j.created(), startedBy(j), j.agent() != null ? j.agent() : "",
-						j.operation() != null ? j.operation() : j.title(), j.status() != null ? j.status() : "",
-						json(j.record())));
+						JobList.onScreen(j.name()), Objects.equals(j.name(), j.operation()) ? null : j.operation(),
+						j.status() != null ? j.status() : "", json(j.record())));
 				}
 				return out;
 			}

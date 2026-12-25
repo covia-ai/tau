@@ -439,7 +439,8 @@ public final class ChatSession {
 	/** The agent's status (SLEEPING, RUNNING, SUSPENDED, TERMINATED), or null if it doesn't exist. */
 	private ACell agentInfo() {
 		try {
-			return run(OP_INFO, Maps.of(Fields.AGENT_ID, config.agentId()), ADMIN_TIMEOUT_SECONDS);
+			// Read-only, so run rather than invoked: an agent not made yet leaves no failed job in the owner's Record.
+			return venue.run(OP_INFO, Maps.of(Fields.AGENT_ID, config.agentId())).get(ADMIN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
 		} catch (Exception e) {
 			return null;
 		}
