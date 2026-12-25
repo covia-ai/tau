@@ -179,7 +179,17 @@ public final class MainWindow extends JFrame {
 		setIconImages(Icons.appIcons());
 		setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
 
-		onboarding = new tau.ui.onboarding.OnboardingWizard(app::onOnboardingComplete);
+		onboarding = new tau.ui.onboarding.OnboardingWizard(new tau.ui.onboarding.OnboardingWizard.Listener() {
+			@Override
+			public void onComplete(tau.ui.onboarding.OnboardingWizard.Setup setup) {
+				app.onOnboardingComplete(setup);
+			}
+
+			@Override
+			public boolean checksPhrase() {
+				return app.checksPhrase();
+			}
+		});
 
 		welcomePanel = new WelcomePanel(new WelcomePanel.Listener() {
 			@Override

@@ -1006,6 +1006,11 @@ public final class Tau {
 		});
 	}
 
+	/** Whether a recovery phrase is checked here: against the running venue, or the store it has to open. */
+	public boolean checksPhrase() {
+		return venueSeedHex != null || Vault.hasStore(config.venueConfig());
+	}
+
 	/** Opens recovery (Forgot passphrase?) over the unlock dialog: restore identity from the recovery phrase. */
 	public void openRecovery() {
 		SwingUtilities.invokeLater(() -> {
@@ -1017,7 +1022,7 @@ public final class Tau {
 
 				@Override
 				public boolean checksPhrase() {
-					return venueSeedHex != null || Vault.hasStore(config.venueConfig());
+					return Tau.this.checksPhrase();
 				}
 			});
 		});

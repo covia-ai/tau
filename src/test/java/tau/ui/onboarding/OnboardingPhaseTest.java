@@ -109,6 +109,20 @@ class OnboardingPhaseTest {
 	}
 
 	@Test
+	void enterGoesOnFromThePhraseBoxToo() throws Exception {
+		LAF.init(LAF.TAU_DARK, null, null, false, null);
+		OnboardingWizard[] w = new OnboardingWizard[1];
+		SwingUtilities.invokeAndWait(() -> w[0] = new OnboardingWizard(setup -> {
+		}));
+		javax.swing.JComponent box = w[0].firstFocus(OnboardingWizard.Step.IMPORT);
+		Object key = box.getInputMap().get(javax.swing.KeyStroke.getKeyStroke("ENTER"));
+		javax.swing.Action goesOn = w[0].getActionMap().get(w[0].getInputMap(javax.swing.JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+			.get(javax.swing.KeyStroke.getKeyStroke("ENTER")));
+		assertNotNull(goesOn);
+		assertEquals(goesOn, box.getActionMap().get(key));
+	}
+
+	@Test
 	void theNameCardShowsTheIdentityJustMade() throws Exception {
 		LAF.init(LAF.TAU_LIGHT, null, null, false, null);
 		OnboardingWizard[] w = new OnboardingWizard[1];

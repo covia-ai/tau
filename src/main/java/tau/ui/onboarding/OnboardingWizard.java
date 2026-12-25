@@ -61,6 +61,11 @@ public final class OnboardingWizard extends JPanel {
 
 	public interface Listener {
 		void onComplete(Setup setup);
+
+		/** Whether there is data here that an imported phrase is checked against, so one of an unusual length can be tried. */
+		default boolean checksPhrase() {
+			return false;
+		}
 	}
 
 	enum Step {
@@ -145,13 +150,17 @@ public final class OnboardingWizard extends JPanel {
 		back.addActionListener(e -> goBack());
 		next.addActionListener(e -> goNext());
 		// Enter presses the primary button from anywhere in the wizard; the phrase box keeps Enter for itself.
-		getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(javax.swing.KeyStroke.getKeyStroke("ENTER"), "primary");
-		getActionMap().put("primary", new javax.swing.AbstractAction() {
+		javax.swing.Action primary = new javax.swing.AbstractAction() {
 			@Override
 			public void actionPerformed(java.awt.event.ActionEvent e) {
 				if (next.isEnabled() && next.isShowing()) next.doClick();
 			}
-		});
+		};
+		getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(javax.swing.KeyStroke.getKeyStroke("ENTER"), "primary");
+		getActionMap().put("primary", primary);
+		// A phrase is one line however it wraps, so Enter goes on from its box too.
+		importArea.getInputMap().put(javax.swing.KeyStroke.getKeyStroke("ENTER"), "primary");
+		importArea.getActionMap().put("primary", primary);
 		show(Step.WELCOME);
 		addComponentListener(new java.awt.event.ComponentAdapter() {
 			@Override
@@ -518,8 +527,7 @@ public final class OnboardingWizard extends JPanel {
 				}
 			}
 			case IMPORT -> {
-				String reason = Mnemonic.checkReason(importArea.getText());
-				if (reason != null) return "That's not a valid recovery phrase.";
+				if (!canImport(importArea.getText())) return "That's not a valid recovery phrase. It has 12 or 24 words.";
 			}
 			case NAME -> {
 				if (Identity.sanitise(nameField.getText()).isEmpty()) return "Please enter a name.";
@@ -527,6 +535,10 @@ public final class OnboardingWizard extends JPanel {
 			default -> { }
 		}
 		return null;
+	}
+
+	private boolean canImport(String phrase) {
+		return Mnemonic.isValid(phrase) || (listener.checksPhrase() && Mnemonic.isAnyLength(phrase));
 	}
 
 	private void finish() {
@@ -582,7 +594,7 @@ public final class OnboardingWizard extends JPanel {
 		String phrase = createNew ? mnemonic : importArea.getText();
 		String did = null;
 		try {
-			if (phrase != null && Mnemonic.isValid(phrase.trim())) did = tau.Takeover.venueDIDFor(Mnemonic.toSeedHex(phrase));
+			if (phrase != null && canImport(phrase)) did = tau.Takeover.venueDIDFor(Mnemonic.toSeedHex(phrase));
 		} catch (RuntimeException e) {
 			did = null;
 		}
@@ -630,7 +642,7 @@ public final class OnboardingWizard extends JPanel {
 			importStatus.setText(" ");
 			return;
 		}
-		boolean ok = Mnemonic.isValid(text);
+		boolean ok = canImport(text);
 		importStatus.setText(ok ? "✓ valid phrase" : "not a valid phrase yet…");
 		Styles.classes(importStatus, Styles.SMALL, ok ? Styles.SUCCESS : Styles.MUTED);
 	}
