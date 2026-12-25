@@ -13,6 +13,7 @@ guide and points here.
 
 | Read | For |
 |---|---|
+| `docs/QUICKSTART.md` | public, for new users: install, first launch, a model, a first chat, a helper agent, approvals, what was done, backing up |
 | `docs/DESIGN.md` | product principles: a self-sovereign personal agent, no jargon, machinery hidden not removed |
 | `docs/ARCHITECTURE.md` | the one-process shape, Tau's own adapters, the reads-versus-actions rule, runtime boundaries and key decisions, packaging |
 | `docs/SKILLS.md` | how the assistant gets abilities: namespaces, what it starts with, how a load works, the shape of the shipped library, growing and feedback |
@@ -98,6 +99,7 @@ A change that moves a decision or a name has a doc to keep true:
 - how you move between screens, or a new screen, tab or page → `NAVIGATION.md`
 - how a view follows the lattice → `WATCHER.md`; the Jobs page → `JOBS.md`;
   the Inbox → `INBOX.md`
+- a screen, button or step the quickstart names → `QUICKSTART.md`
 - anything about keys, files or recovery → `SECURITY.md`, and `ONBOARDING.md`
   if the person's flow changed
 - a privileged operation, or who may use one → `PERMISSIONS.md`

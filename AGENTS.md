@@ -49,6 +49,7 @@ owns it.
 
 | Topic | See |
 |---|---|
+| The quickstart for a new user: install to first backup | `QUICKSTART.md` |
 | Product principles | `DESIGN.md` |
 | Process shape, reads versus actions, boundaries, packaging | `ARCHITECTURE.md` |
 | Skills, tools and memory; reading the web and when a chat counts as private | `SKILLS.md` |

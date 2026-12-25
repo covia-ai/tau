@@ -57,6 +57,8 @@ agents and seeing in the Record what left this computer.
 - Exposes HTTP, MCP and A2A interfaces, authenticated and bound to loopback by
   default, for other tools on your computer.
 
+New to Tau? Start with the [quickstart](docs/QUICKSTART.md).
+
 For coding agents and the people who run them: the design documents are in
 [`docs/`](docs/), and [AGENTS.md](AGENTS.md#where-the-detail-lives) maps every
 one. The user documentation will be published at docs.covia.ai/tau with the
