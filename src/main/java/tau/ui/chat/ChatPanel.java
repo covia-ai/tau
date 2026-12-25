@@ -1832,7 +1832,7 @@ public final class ChatPanel extends JPanel {
 		JPanel box = new JPanel();
 		box.setLayout(new javax.swing.BoxLayout(box, javax.swing.BoxLayout.Y_AXIS));
 		box.setOpaque(false);
-		box.setName("problem");
+		box.setName("problem-text");
 		if (p.calm()) {
 			// A refusal is not a fault: the calm Refused badge and plain text, never the error colour.
 			tau.ui.components.StatusBadge badge = new tau.ui.components.StatusBadge("Refused", "ban",
@@ -1869,10 +1869,24 @@ public final class ChatPanel extends JPanel {
 			more.setAlignmentX(Component.LEFT_ALIGNMENT);
 			box.add(more);
 		}
+		// A card of its own, so a failure reads as one thing apart from the talk. A fault leads with a plain
+		// mark; a refusal's mark is its Refused badge.
+		tau.ui.components.Card card = new tau.ui.components.Card();
+		card.setLayout(new BorderLayout(12, 0));
+		card.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 14));
+		card.setName("problem");
+		if (!p.calm()) {
+			JPanel mark = new JPanel(new BorderLayout());
+			mark.setOpaque(false);
+			mark.add(new tau.ui.components.IconTile("circle-alert", tau.ui.components.IconTile.Family.NEUTRAL, 32),
+				BorderLayout.NORTH);
+			card.add(mark, BorderLayout.WEST);
+		}
+		card.add(box, BorderLayout.CENTER);
 		JPanel row = new JPanel(new BorderLayout());
 		row.setOpaque(false);
 		row.setBorder(BorderFactory.createEmptyBorder(6, 24, 6, 24));
-		row.add(box, BorderLayout.CENTER);
+		row.add(card, BorderLayout.CENTER);
 		row.setAlignmentX(Component.LEFT_ALIGNMENT);
 		addNote(row, p.what() + " " + p.tryThis());
 		column.revalidate();
@@ -1973,10 +1987,15 @@ public final class ChatPanel extends JPanel {
 		box.setOpaque(false);
 		box.setName("plan-refusal");
 		fillPlanCard(box, card, cards);
+		// On a card, as any other refusal in the chat is.
+		tau.ui.components.Card surface = new tau.ui.components.Card();
+		surface.setLayout(new BorderLayout());
+		surface.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 14));
+		surface.add(box, BorderLayout.CENTER);
 		JPanel row = new JPanel(new BorderLayout());
 		row.setOpaque(false);
 		row.setBorder(BorderFactory.createEmptyBorder(6, 24, 6, 24));
-		row.add(box, BorderLayout.CENTER);
+		row.add(surface, BorderLayout.CENTER);
 		row.setAlignmentX(Component.LEFT_ALIGNMENT);
 		addNote(row);
 		column.revalidate();

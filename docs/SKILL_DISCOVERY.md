@@ -34,7 +34,7 @@ say “ask another agent to check this” without knowing a protocol name.
 |---|---|
 | `interactions` | Load first when the owner asks what you can do or what you are. Also recall past chats, remember what they prefer, listen or speak, and ask them for a decision or approval. |
 | `collaboration` | Work with other agents: hand work to one of the owner's agents, make or change an agent, join a room, connect an outside agent or contact one over A2A, and check what comes back. |
-| `work` | Write, research, code, plan projects, handle files, set reminders or automate recurring work. |
+| `work` | Write, research, code, plan projects, keep notes, read documents, work with tables and files, set reminders or automate recurring work. |
 | `integrations` | Connect or use external services, websites with APIs, messaging bots, connected accounts and MCP tool servers. |
 | `covia-grid` | Find and run operations across venues, follow jobs, verify results and work with Covia adapters, assets and lattice data. |
 | `convex` | Check balances, request payments or explore the Convex network, accounts, contracts, Lisp, consensus and the Convex lattice. |
@@ -95,6 +95,7 @@ and personal skills can change what an agent sees.
 | `tau/remote-agents` | `envoy` | `collaboration → remote-agents` | The envoy's pinned instructions and Hermod escalation. |
 | `tau/remote-agents` | `collaborators` | `collaboration` | Compare systems and choose the right handoff. Retain the link from `remote-agents`. |
 | `tau/remote-agents/collaborators` | `antigravity`, `claude`, `codex`, `grok` | `collaboration → collaborators` | Specific handoff and transport advice. Check what the other end actually supports. |
+| `tau` | `notes`, `reading-documents`, `tables` | `work` | The owner's notes under `w/notes`, saying what of a document could and could not be read, and never presenting a long sum as exact. |
 | `tau` | `writing`, `research`, `coding`, `planning`, `files`, `automation` | `work` | Keep all six independently loadable. Retain template pins, private web reading, local time and duplicate schedule checks. |
 | `tau/coding` | `claude-code`, `git`, `self-improvement` | `work → coding` | Project boundaries, session continuity, change review and the owner's control over relaunch. |
 | `tau/files` | `vault`, `dlfs` | `work → files` | The owner's document vault and named drives, distinct from configured file roots. |
@@ -253,6 +254,9 @@ separately. Several branches can be appropriate for one request.
 | “Which agent actually did that work?” | `covia-grid → provenance` | Inspect available evidence and state any gaps. |
 | “Why is my remote job still running?” | `covia-grid → jobs` | Check the destination, distinguish timeout, refusal and failure. |
 | “Save this in my document vault.” | `work → files → vault` | Use the intended store and preserve overwrite gates. |
+| “Note that the boiler was serviced today.” | `work → notes` | List first, add to the note that covers it, say where it went. |
+| “What does this contract say about notice?” | `work → reading-documents` | Quote the clause with its place, say what could not be read. |
+| “Total last month's spending from this CSV.” | `work → tables` | Check the size first, show the working, and say when a figure is approximate. |
 | “Research this, then write a brief.” | `work → research`, then `writing` | Reuse the loaded parent and preserve private-chat web checks. |
 | “Check GitHub, then my Jira site.” | `integrations → connections → github`, then `platforms → jira` | Verify site and credential binding in both orders. |
 | “Have Codex review this public change.” | `collaboration → collaborators → codex` | Distinguish advice about setup from a completed handoff. |
