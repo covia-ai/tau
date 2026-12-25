@@ -78,10 +78,8 @@ jobs:
           retention-days: 7
 
       - name: Set up JDK 25
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        uses: ./.github/actions/setup-jdk
         with:
-          distribution: temurin
-          java-version: '25'
           cache: maven
 
       - name: Install Covia

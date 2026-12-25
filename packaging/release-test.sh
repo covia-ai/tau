@@ -340,6 +340,24 @@ workflow_rules() { # workflow file, then the scripts it runs
 	done
 	return "$problems"
 }
+# The signing jobs set up their JDK through this action and pass it no cache, so
+# it must bring none of its own, and build nothing.
+jdk_action_rules() { # action file
+	local problems=0
+	[[ "$(grep -A2 '^  cache:' "$1" | grep -c "^    default: ''$")" == 1 ]] || { echo "the JDK action caches by default"; problems=1; }
+	grep -nE 'mvn |actions/cache|cache: [^$]' "$1" && { echo "the JDK action builds or restores a cache"; problems=1; }
+	return "$problems"
+}
+jdk_action=.github/actions/setup-jdk/action.yml
+check "the JDK action brings no cache to a signing job" jdk_action_rules "$jdk_action"
+for change in "s/default: ''/default: maven/" 's/cache: \${{ inputs.cache }}/cache: maven/'; do
+	sed "$change" "$jdk_action" > "$work/broken-action.yml"
+	if jdk_action_rules "$work/broken-action.yml" > "$work/log" 2>&1; then
+		echo "FAIL the JDK action rules catch: $change"; failures=$((failures + 1))
+	else
+		echo "ok   the JDK action rules catch: $change"
+	fi
+done
 pipeline_scripts=()
 for f in packaging/*.sh packaging/macos/*.sh; do [[ "$f" == */release-test.sh ]] || pipeline_scripts+=("$f"); done
 check "the Installers workflow keeps its rules" workflow_rules .github/workflows/installers.yml "${pipeline_scripts[@]}"

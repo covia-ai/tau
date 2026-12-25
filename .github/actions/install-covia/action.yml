@@ -109,7 +109,9 @@ runs:
 
         # Tests are compiled, since modules use each other's test jars, but none is run.
         if [[ -n "$CONVEX_COMMIT" ]]; then
-          bash "$work/covia/.github/scripts/install-convex.sh"
+          # It builds under TMPDIR. On Windows the default is a short path (RUNNER~1),
+          # which Maven cannot match to the modules the script names.
+          TMPDIR="${RUNNER_TEMP//\\//}" bash "$work/covia/.github/scripts/install-convex.sh"
         fi
 
         mvn -B -ntp -f "$work/covia/pom.xml" \

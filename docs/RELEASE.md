@@ -21,6 +21,12 @@ commit that was tested.
 *Platforms* and *Installers* can also be run by hand on any branch.
 *Installers* then builds unsigned and drafts nothing.
 
+Every run uses the one Temurin build of JDK 25 pinned, with its checksums, in
+`.github/actions/setup-jdk`, and an installer's runtime is made from it. It
+moves only when that file is changed, so each Java security update has to be
+taken up there. Windows on ARM uses the newest Microsoft build of OpenJDK 25,
+as Temurin has none for it.
+
 `packaging/release-check.sh` refuses a tag before anything is built unless its
 commit is on `qa` and both *CI* and *Platforms* passed on it. A release also
 needs a candidate of its version built from the same commit. If a tag was
