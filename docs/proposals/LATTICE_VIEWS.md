@@ -144,12 +144,16 @@ store it is.
 Schedule, built so far: a first try followed the venue's `Schedule`
 component alone and made the page worse, since that is written when an event
 fires, not when its job ends. The page now reads again, in silence, when the
-schedule or the acting principal's jobs change while it shows. One read runs
+venue's schedule or the acting principal's jobs change while it shows. Both
+are wider than the page: any account's event or any job of the principal's
+starts a read, so during a chat the page reads about once a second. One read runs
 at a time, and a change during it is read after it. A reading that says what
 the page does changes nothing; one with the same events makes again only the
 rows that differ, where they were; one that fails leaves the page as it is.
-Nothing is read under Run now or Remove while it is in flight: the action
-reads when it ends. The events are still read through `scheduler:list`, off
+No such read is made while Run now, Remove or New is being asked about or
+is in flight: the action reads when it ends. The refresh button still reads
+at any time. A reading with events added, gone or in another order makes
+every row again. The events are still read through `scheduler:list`, off
 the event thread. An event that repeats each second still has its own row
 made again each second.
 

@@ -1,6 +1,7 @@
 package tau.ui.settings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -97,22 +98,45 @@ class SchedulePanelTest {
 		assertEquals(1, panel.cards().size(), "an event that has gone takes its row with it");
 	}
 
-	/** A read asked for while another runs is not dropped: the page reads once more when the first ends. */
+	/** A change during a read is not dropped: the reading is shown, then the page reads once more. */
 	@Test
 	void aChangeDuringAReadIsReadAfterIt() {
 		panel.bind();
 		panel.follow();
 		assertEquals(1, reads.size(), "one read at a time");
 		reads.get(0).accept(List.of(event("a", "j1", "STARTED")), null);
-		assertEquals(2, reads.size(), "what changed meanwhile is read");
-
-		panel.follow();
-		assertEquals(2, reads.size());
-		panel.refresh();
+		assertEquals(1, panel.cards().size(), "the reading that was under way is shown");
+		assertEquals(2, reads.size(), "and what changed meanwhile is read");
 		reads.get(1).accept(List.of(event("a", "j1", "STARTED")), null);
-		assertEquals(3, reads.size(), "a refresh asked for during a quiet read is read afresh");
+		assertEquals(2, reads.size(), "with nothing more asked for, nothing more is read");
+	}
+
+	/** A refresh asked for during a quiet read gets a reading of its own, begun after it was asked for. */
+	@Test
+	void aRefreshDuringAQuietReadIsReadAfresh() {
+		panel.bind();
+		reads.get(0).accept(List.of(event("a", "j1", "STARTED")), null);
+		var before = panel.cards();
+		panel.follow();
+		panel.refresh();
+		assertEquals(2, reads.size());
+		reads.get(1).accept(List.of(event("a", "j1", "COMPLETE")), null);
+		assertEquals(before, panel.cards(), "the reading from before the refresh is not the one shown");
+		assertEquals(3, reads.size());
 		reads.get(2).accept(List.of(event("a", "j2", "COMPLETE")), null);
-		assertEquals(1, panel.cards().size());
+		assertNotSame(before.get(0), panel.cards().get(0));
+		assertEquals(3, reads.size());
+	}
+
+	/** A page that says the schedule could not be read is put right by the next reading that can, even an empty one. */
+	@Test
+	void aReadingThatWorksReplacesOneThatFailed() {
+		panel.bind();
+		reads.get(0).accept(null, "no venue");
+		assertTrue(panel.showsFailure());
+		panel.follow();
+		reads.get(1).accept(List.of(), null);
+		assertFalse(panel.showsFailure(), "nothing scheduled is not the same as unreadable");
 	}
 
 	/** While Run now is in flight its row is not replaced under it; the action's own read follows. */
