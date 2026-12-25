@@ -166,9 +166,10 @@ mvn package
 
 If the build cannot resolve `ai.covia:venue`, install the matching Covia
 version first. Covia normally resolves Convex from Maven Central; if its
-`convex.version` is a SNAPSHOT, install `../convex` first with
-`mvn clean install -DskipTests`. Install every module listed above together so
-the embedded runtime, shared UI and integrations all use the same snapshot.
+`convex.version` is a SNAPSHOT, first run
+`../covia/.github/scripts/install-convex.sh`, which builds the Convex commit
+Covia pins. Install every module listed above together so the embedded
+runtime, shared UI and integrations all use the same snapshot.
 
 ## Under the hood
 
