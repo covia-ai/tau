@@ -4,15 +4,12 @@ description: >
   release comes from Maven Central and needs nothing here. A SNAPSHOT is built
   from the Covia repository's develop branch and installed into the local
   Maven repository, with Convex first when Covia itself names a Convex
-  SNAPSHOT. The build is cached by the Covia and Convex commits, so it runs
-  only when one of them has moved.
+  SNAPSHOT: Covia's pom.xml pins the Convex commit, and Covia's own script
+  builds it. The build is cached by the Covia commit, which fixes both.
 
 inputs:
   covia-ref:
     description: Covia branch, tag or commit to build when covia.version is a SNAPSHOT.
-    default: develop
-  convex-ref:
-    description: Convex branch, tag or commit to build when Covia names a Convex SNAPSHOT.
     default: develop
 
 outputs:
@@ -24,8 +21,8 @@ outputs:
     value: ${{ steps.commits.outputs.covia }}
   convex-commit:
     description: >
-      The Convex commit built when Covia names a Convex SNAPSHOT, or empty for
-      a Covia release.
+      The Convex commit Covia pins when it names a Convex SNAPSHOT, or empty
+      when Covia or its Convex is a release.
     value: ${{ steps.commits.outputs.convex }}
 
 runs:
@@ -43,14 +40,14 @@ runs:
         echo "covia=$version" >> "$GITHUB_OUTPUT"
         echo "Covia version: $version"
 
-    # The commits the refs name now: the cache key, and what is built on a miss.
+    # The Covia commit the ref names now, which is the cache key and what is
+    # built on a miss, and the Convex commit it pins, which the build record names.
     - name: Find the Covia and Convex commits
       id: commits
       if: endsWith(steps.version.outputs.covia, '-SNAPSHOT')
       shell: bash
       env:
         COVIA_REF: ${{ inputs.covia-ref }}
-        CONVEX_REF: ${{ inputs.convex-ref }}
       run: |
         set -euo pipefail
         commit() { # repository, ref: the commit a branch or tag names, else the ref itself (a commit)
@@ -59,10 +56,19 @@ runs:
           echo "${sha:-$2}"
         }
         covia="$(commit https://github.com/covia-ai/covia.git "$COVIA_REF")"
-        convex="$(commit https://github.com/Convex-Dev/convex.git "$CONVEX_REF")"
+        pom="$(curl -fsSL --retry 3 "https://raw.githubusercontent.com/covia-ai/covia/$covia/pom.xml")"
+        property() { sed -n "s:.*<$1>\(.*\)</$1>.*:\1:p" <<< "$pom" | head -1; }
+        convex=""
+        if [[ "$(property convex.version)" == *-SNAPSHOT ]]; then
+          convex="$(property convex.commit)"
+          if [[ ! "$convex" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Covia $covia names Convex $(property convex.version) but pins no Convex commit"
+            exit 1
+          fi
+        fi
         echo "covia=$covia" >> "$GITHUB_OUTPUT"
         echo "convex=$convex" >> "$GITHUB_OUTPUT"
-        echo "Covia $COVIA_REF at $covia, Convex $CONVEX_REF at $convex"
+        echo "Covia $COVIA_REF at $covia, Convex ${convex:-as released}"
 
     - name: Restore a cached build
       id: cache
@@ -72,7 +78,7 @@ runs:
         path: |
           ~/.m2/repository/ai/covia
           ~/.m2/repository/world/convex
-        key: covia-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.covia }}-${{ steps.commits.outputs.covia }}-${{ steps.commits.outputs.convex }}
+        key: covia-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.covia }}-${{ steps.commits.outputs.covia }}
 
     - name: Build and install the Covia SNAPSHOT
       if: endsWith(steps.version.outputs.covia, '-SNAPSHOT') && steps.cache.outputs.cache-hit != 'true'
@@ -102,11 +108,8 @@ runs:
         fi
 
         # Tests are compiled, since modules use each other's test jars, but none is run.
-        convex="$(sed -n 's:.*<convex.version>\(.*\)</convex.version>.*:\1:p' "$work/covia/pom.xml" | head -1)"
-        if [[ "$convex" == *-SNAPSHOT ]]; then
-          echo "Covia names Convex $convex: building Convex $CONVEX_COMMIT first"
-          fetch https://github.com/Convex-Dev/convex.git "$CONVEX_COMMIT" "$work/convex"
-          mvn -B -ntp -f "$work/convex/pom.xml" install -DskipTests -DskipITs
+        if [[ -n "$CONVEX_COMMIT" ]]; then
+          bash "$work/covia/.github/scripts/install-convex.sh"
         fi
 
         mvn -B -ntp -f "$work/covia/pom.xml" \

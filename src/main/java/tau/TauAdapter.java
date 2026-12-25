@@ -573,8 +573,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	 */
 	@Override
 	public AForkableCursor<ACell> latticeView(AString owner, RequestContext ctx) {
-		return adapterState(owner).cursor().withDefault(Maps.empty())
-			.path(K_USERS).withDefault(Maps.empty()).path(owner);
+		return Covia.entry(Covia.entry(adapterState(owner).cursor(), K_USERS), owner);
 	}
 
 	/**
