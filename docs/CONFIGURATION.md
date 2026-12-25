@@ -42,8 +42,8 @@ hand-edited file and its comments stay intact.
 | `~/.tau/logs/` | Plaintext rolling logs (`tau.log`, `audit.log` and `access.log`, each rolled daily); exposed to the assistant as the server-enforced read-only `logs` root. |
 | `~/.tau/skills/` | Optional: skill folders with a `SKILL.md`, or single `.md` files, imported into the assistant's own skills at start ([SKILLS.md](SKILLS.md)). |
 | `~/.tau/themes/` | Optional: extra `.theme.json` files for *Settings → Theme* ([`theme`](#theme)). |
-| `~/.tau/backups/` | Snapshots of the store, taken before a new build first opens it and by *Back up now*; the last five are kept ([SECURITY.md](SECURITY.md#backups)). |
-| `~/.tau/last-build` | The build that last opened the store, so the next new build knows to take a snapshot first. |
+| `~/.tau/backups/` | Snapshots of the store, taken before a new build first opens it and by *Back up now*; the last five are kept, and the latest from before the stored format changed ([SECURITY.md](SECURITY.md#backups)). |
+| `~/.tau/last-build` | The build that last opened the store and the format it left it in, so the next new build knows to take a snapshot first, and which to keep. |
 | `~/.tau/mcp-startup.lock` | Coordinates [stdio MCP bridges](TOOL_ACCESS.md#from-a-stdio-mcp-client) starting Tau; holds no credentials. |
 | `~/.tau/run/` | The copy of the jar a relaunch started from another build ([LAUNCH.md](LAUNCH.md#relaunch)); earlier copies go at the next relaunch. |
 | `~/.tau/character/` | Optional: the τ character's art pack, put there by Settings → Theme → Add character pack… and used when nothing else names one ([CHARACTER.md](CHARACTER.md)). Deleting it brings back the pack an installed release carries, or else the τ glyph. |

@@ -291,6 +291,10 @@ before it writes anything of its own
 
 ## Opening a store an older build wrote
 
+A build's first launch snapshots the store before opening it. If that fails,
+Tau asks whether to try again, go on without a backup or quit; an unattended
+launch stops with the reason ([SECURITY.md](SECURITY.md#backups)).
+
 Covia migrates versioned venue state transactionally during launch; some
 session data migrates lazily when used. Then the state of Tau's adapters
 migrates, all in one transaction of its own

@@ -570,28 +570,35 @@ public final class Tau {
 			covia.venue.Config storeConfig = new covia.venue.Config(venueConfig);
 			StoreSpace space = StoreSpace.of(storeConfig);
 			storeSpace = space;
-			boolean compacting = space != null && space.takeRequest();
-			progress(compacting ? "Compacting the data store…" : "Starting the venue…");
 			EmbeddedVenue v;
 			StoreRepair.Outcome repaired = null;
 			StoreSpace.Compacted compacted = null;
 			// A build that has not opened this store before may upgrade its schema: snapshot it first, closed.
 			Path storeFile = storePath(venueConfig);
+			Path[] backup = { null };
 			if (Backups.upgradeDue(config.home(), storeFile, buildId())) {
-				progress("Backing up the data store before upgrading…");
-				try {
-					Backups.snapshot(config.home(), storeFile, "before-" + BuildInfo.version());
-				} catch (IOException e) {
-					log.warn("Could not back up the store before upgrading: {}", e.toString());
+				boolean goOn = Backups.beforeUpgrade(() -> {
+					progress("Backing up the data store before upgrading…");
+					backup[0] = Backups.snapshotForUpgrade(config.home(), storeFile, "before-" + BuildInfo.version(),
+						EmbeddedVenue.storeFormat());
+				}, this::askWithoutBackup);
+				if (!goOn) {
+					if (unattended) unattendedFailed(APP_NAME + " couldn't back up its data before upgrading it, so it changed"
+						+ " nothing and stopped. Free some disk space, or check that " + Backups.dir(config.home())
+						+ " can be written to, and open " + APP_NAME + " again.");
+					else exit();
+					return;
 				}
 			}
+			boolean compacting = space != null && space.takeRequest();
+			progress(compacting ? "Compacting the data store…" : "Starting the venue…");
 			try {
 				if (compacting) compacted = space.compact(storeConfig);
 				v = launchOn(venueConfig, compacted);
-				Backups.opened(config.home(), buildId());
 			} catch (RuntimeException | IOException e) {
 				if (EmbeddedVenue.isNewerStore(e)) {
 					log.error("The store is newer than this build", e);
+					if (backup[0] != null) Backups.notAnUpgrade(config.home(), backup[0]);
 					startupFailed("This data store was written by a newer " + APP_NAME + ". Nothing was changed: start the"
 						+ " newer " + APP_NAME + " to open it.");
 					return;
@@ -629,6 +636,7 @@ public final class Tau {
 				v = launchOn(venueConfig, compacted);
 			}
 			venue = v;
+			Backups.opened(config.home(), buildId(), EmbeddedVenue.storeFormat());
 			log.info("Venue '{}' ready at {} as {}", v.name(), v.url(), v.did());
 			// The owner's changes to the trusted sites are kept beside config.json from here on.
 			WebGateway web = v.engine().findAdapter(WebGateway.class);
@@ -2637,6 +2645,36 @@ public final class Tau {
 		} catch (Exception e) {
 			log.warn("Could not show the already-running notice", e);
 		}
+	}
+
+	/**
+	 * Asks what to do about an upgrade that can't be backed up. With nobody to
+	 * ask, it stops: nothing has changed yet. Never on the event thread.
+	 */
+	private Backups.Answer askWithoutBackup(Exception problem) {
+		if (unattended || exiting.get()) return Backups.Answer.QUIT;
+		int[] chosen = { -1 };
+		try {
+			SwingUtilities.invokeAndWait(() -> {
+				java.awt.Component parent = (unlockDialog != null && unlockDialog.isShowing()) ? unlockDialog
+					: (window != null && window.isShowing()) ? window : null;
+				chosen[0] = tau.ui.components.Dialogs.choose(parent, "Back up before upgrading",
+					tau.ui.components.Dialogs.message("Your data couldn't be backed up",
+						tau.ui.Problems.fileLine(problem) + "\n\nThis is a new version of " + APP_NAME + ", and it may change how your data"
+							+ " is stored. Without a backup you may not be able to go back to the version you had. Nothing has"
+							+ " changed yet.\n\nThe backup goes in " + Backups.dir(config.home()) + ". It needs as much free"
+							+ " space as your data takes now."),
+					"Try again", "Go on without a backup", "Quit");
+			});
+		} catch (Exception e) {
+			if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+			log.warn("Could not ask about the backup; stopping", e);
+		}
+		return exiting.get() ? Backups.Answer.QUIT : switch (chosen[0]) {
+			case 0 -> Backups.Answer.TRY_AGAIN;
+			case 1 -> Backups.Answer.GO_ON;
+			default -> Backups.Answer.QUIT;
+		};
 	}
 
 	/**

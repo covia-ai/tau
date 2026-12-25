@@ -284,6 +284,19 @@ public final class EmbeddedVenue implements AutoCloseable {
 		}
 	}
 
+	/** Covia's own adapters that keep versioned state; it lists none of them itself (see {@link #storeFormat}). */
+	private static List<AAdapter> versionedBuiltIns() {
+		return List.of(new covia.adapter.CryptoAdapter(), new covia.adapter.notify.NotificationAdapter());
+	}
+
+	/** What says which format this build leaves a store in: the venue's version, then that of each adapter keeping state. */
+	static String storeFormat() {
+		Map<String, Long> adapters = new TreeMap<>(stateVersions());
+		for (AAdapter adapter : versionedBuiltIns()) adapters.put(adapter.getName(), adapter.stateVersion());
+		adapters.values().removeIf(version -> version == 0);
+		return "venue=" + VenueState.CURRENT_VERSION + " " + adapters;
+	}
+
 	/** The state version this build reads for each adapter Tau adds to the venue, by name. */
 	static Map<String, Long> stateVersions() {
 		Map<String, Long> versions = new TreeMap<>();

@@ -2,6 +2,9 @@ package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -55,9 +58,93 @@ class BackupsTest {
 		assertFalse(Backups.upgradeDue(home, store, "1.0"), "a first run has no store to keep");
 		Files.writeString(store, "store");
 		assertTrue(Backups.upgradeDue(home, store, "1.0"), "no build recorded yet");
-		Backups.opened(home, "1.0");
+		Backups.opened(home, "1.0", "format 1");
 		assertFalse(Backups.upgradeDue(home, store, "1.0"), "the same build again");
 		assertTrue(Backups.upgradeDue(home, store, "1.1"), "a new build");
+	}
+
+	@Test
+	void theLatestFromBeforeAFormatChangeOutlivesTheOthers() throws Exception {
+		Path store = Files.writeString(home.resolve("venue.etch"), "store");
+		Files.writeString(home.resolve(Backups.LAST_BUILD), "0.9"); // as a build that recorded no format left it
+		Path first = upgrade(store, "1.0", "format 1");
+		assertFalse(Files.exists(upgrade(store, "1.1", "format 1").resolve(Backups.FORMAT_CHANGE)), "the same format");
+		for (int i = 0; i < Backups.KEEP + 2; i++) Backups.snapshot(home, store, "b" + i);
+		assertTrue(Files.exists(first), "however many builds come after");
+		assertEquals(Backups.KEEP + 1, Backups.list(home).size());
+
+		Path second = upgrade(store, "2.0", "format 2");
+		for (int i = 0; i < Backups.KEEP + 2; i++) Backups.snapshot(home, store, "d" + i);
+		assertFalse(Files.exists(first), "until the format changes again");
+		assertTrue(Files.exists(second));
+		assertEquals(Backups.KEEP + 1, Backups.list(home).size());
+	}
+
+	private Path upgrade(Path store, String version, String format) throws Exception {
+		Path made = Backups.snapshotForUpgrade(home, store, "before-" + version, format);
+		Backups.opened(home, version, format);
+		return made;
+	}
+
+	@Test
+	void anUpgradeThatKeepsFailingKeepsTheCopyFromBeforeIt() throws Exception {
+		Path store = Files.writeString(home.resolve("venue.etch"), "old");
+		Backups.opened(home, "1.0", "format 1");
+		for (int i = 0; i < Backups.KEEP; i++) Backups.snapshot(home, store, "n" + i);
+		Path made = Backups.snapshotForUpgrade(home, store, "before-2.0", "format 2");
+		Files.writeString(store, "changed by a launch that then failed");
+		for (int i = 0; i < Backups.KEEP + 2; i++) {
+			assertTrue(Backups.upgradeDue(home, store, "2.0"));
+			assertNull(Backups.snapshotForUpgrade(home, store, "before-2.0", "format 2"));
+		}
+		assertEquals("old", Files.readString(made.resolve("venue.etch")));
+		assertEquals(Backups.KEEP + 1, Backups.list(home).size(), "and no older one went meanwhile");
+
+		Backups.opened(home, "2.0", "format 2");
+		assertNotNull(Backups.snapshotForUpgrade(home, store, "before-3.0", "format 2"), "the next upgrade has its own");
+	}
+
+	@Test
+	void anOlderBuildRefusedTheStoreCostsNoBackup() throws Exception {
+		Path store = Files.writeString(home.resolve("venue.etch"), "old");
+		for (int i = 0; i < Backups.KEEP; i++) Backups.snapshot(home, store, "n" + i);
+		Path wayBack = upgrade(store, "2.0", "format 2");
+		List<Path> before = Backups.list(home);
+		for (int i = 0; i < Backups.KEEP + 2; i++) {
+			Backups.notAnUpgrade(home, Backups.snapshotForUpgrade(home, store, "before-1.0", "format 1"));
+		}
+		assertEquals(before, Backups.list(home));
+		assertTrue(Files.exists(wayBack));
+		assertFalse(Backups.upgradeDue(home, store, "2.0"), "the newer build still knows the store");
+	}
+
+	@Test
+	void aBackupThatFailsLeavesNoPartAndCostsNoOther() throws Exception {
+		Path store = Files.writeString(home.resolve("venue.etch"), "store");
+		for (int i = 0; i < Backups.KEEP; i++) Backups.snapshot(home, store, "n" + i);
+		List<Path> before = Backups.list(home);
+		// Its copy is in the way of the mark that is written last.
+		Path inTheWay = Files.writeString(home.resolve(Backups.FORMAT_CHANGE), "store");
+		assertThrows(java.io.IOException.class, () -> Backups.snapshotForUpgrade(home, inTheWay, "x", "format 1"));
+		assertEquals(before, Backups.list(home));
+	}
+
+	@Test
+	void anUpgradeWithoutABackupIsTheOwnersChoice() {
+		int[] tries = { 0 };
+		Backups.Attempt worksThirdTime = () -> {
+			if (++tries[0] < 3) throw new java.io.IOException("disk full");
+		};
+		Backups.Attempt never = () -> {
+			throw new java.io.IOException("disk full");
+		};
+		try (var failed = ExpectedLogs.warn(Backups.class, "Could not back up the store");
+				var wentOn = ExpectedLogs.warn(Backups.class, "Upgrading without a backup")) {
+			assertTrue(Backups.beforeUpgrade(worksThirdTime, e -> Backups.Answer.TRY_AGAIN));
+			assertEquals(3, tries[0], "tried until it worked");
+			assertFalse(Backups.beforeUpgrade(never, e -> Backups.Answer.QUIT));
+			assertTrue(Backups.beforeUpgrade(never, e -> Backups.Answer.GO_ON));
+		}
 	}
 
 	@Test
