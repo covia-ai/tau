@@ -287,11 +287,12 @@ its own, so nothing one chat remembered reaches the next. Run it from the
 repository's root on the test classpath:
 
 ```
-mvn test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=tau.tools.RoutingCheck
+mvn test-compile exec:java -Dexec.classpathScope=test -Dmain.class=tau.tools.RoutingCheck
 ```
 
 It starts a scratch venue, not the app, so it does not take over a running
-Tau.
+Tau. Keep `-Dmain.class`: the pom gives `exec:java` its class through that
+property, and without it the command starts the app itself.
 
 A model's choices vary, so the output is a report to read, not a gate. A
 request that goes to the wrong skill on most runs points to a description:
