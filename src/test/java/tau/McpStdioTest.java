@@ -40,7 +40,7 @@ class McpStdioTest {
 		try (HttpClient client = HttpClient.newHttpClient()) {
 			int port = server.getAddress().getPort();
 			int status = CompletableFuture
-				.supplyAsync(() -> McpStdio.status(client, port, "Bearer any", Duration.ofMillis(300)))
+				.supplyAsync(() -> McpStdio.status(client, port, "Bearer any", Duration.ofMillis(300)), work -> Thread.ofVirtual().start(work))
 				.get(5, TimeUnit.SECONDS);
 			assertEquals(-1, status, "late, so not ready");
 		} finally {

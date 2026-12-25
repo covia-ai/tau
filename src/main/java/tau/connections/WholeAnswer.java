@@ -10,12 +10,10 @@ import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 
 /**
  * Sends a request and reads its whole answer, headers and body, within one
@@ -24,6 +22,11 @@ import java.util.concurrent.TimeoutException;
  * server that sends its headers and then holds the body open (an event
  * stream that never ends, a token endpoint that stalls) would otherwise keep
  * the caller waiting for ever.
+ *
+ * <p>Neither the exchange nor its deadline uses Java's common pool. The
+ * client's own {@code sendAsync} hands every answer over there, and a delayed
+ * task runs there by default, so while other work held its few workers an
+ * answer that had come was never seen and a deadline never fell.</p>
  */
 public final class WholeAnswer {
 
@@ -38,12 +41,9 @@ public final class WholeAnswer {
 	 */
 	public static HttpResponse<byte[]> send(HttpClient client, HttpRequest req, int max, Duration within)
 		throws IOException, InterruptedException {
-		CompletableFuture<HttpResponse<byte[]>> f = client.sendAsync(req, info -> limited(max));
+		CompletableFuture<HttpResponse<byte[]>> f = sendAsync(client, req, max, within);
 		try {
-			return f.get(within.toNanos(), TimeUnit.NANOSECONDS);
-		} catch (TimeoutException e) {
-			f.cancel(true);
-			throw new HttpTimeoutException("no whole answer in time");
+			return f.get();
 		} catch (InterruptedException e) {
 			f.cancel(true);
 			throw e;
@@ -63,17 +63,19 @@ public final class WholeAnswer {
 	 */
 	public static CompletableFuture<HttpResponse<byte[]>> sendAsync(HttpClient client, HttpRequest req, int max,
 		Duration within) {
-		CompletableFuture<HttpResponse<byte[]>> exchange = client.sendAsync(req, info -> limited(max));
 		CompletableFuture<HttpResponse<byte[]>> answer = new CompletableFuture<>();
-		exchange.whenComplete((r, t) -> {
-			if (t == null) answer.complete(r);
-			else answer.completeExceptionally((t instanceof CompletionException && t.getCause() != null) ? t.getCause() : t);
+		Thread exchange = Thread.ofVirtual().name("tau-http").start(() -> {
+			try {
+				answer.complete(client.send(req, info -> limited(max)));
+			} catch (Throwable t) {
+				answer.completeExceptionally(t);
+			}
 		});
-		CompletableFuture.delayedExecutor(within.toNanos(), TimeUnit.NANOSECONDS)
+		CompletableFuture.delayedExecutor(within.toNanos(), TimeUnit.NANOSECONDS, work -> Thread.ofVirtual().start(work))
 			.execute(() -> answer.completeExceptionally(new HttpTimeoutException("no whole answer in time")));
 		// However the answer ends early (late, or cancelled by the caller), the exchange is given up with it.
 		answer.whenComplete((r, t) -> {
-			if (t != null) exchange.cancel(true);
+			if (t != null) exchange.interrupt();
 		});
 		return answer;
 	}
