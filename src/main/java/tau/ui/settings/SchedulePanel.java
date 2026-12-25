@@ -52,6 +52,7 @@ import tau.ui.components.Theme;
 import tau.ui.components.Times;
 import tau.ui.components.Tone;
 import tau.ui.jobs.JobStatus;
+import tau.ui.shell.Keys;
 import convex.core.data.ACell;
 import net.miginfocom.swing.MigLayout;
 
@@ -463,6 +464,8 @@ public final class SchedulePanel extends SettingsPage {
 			run.addActionListener(a -> onRun());
 			cancel.addActionListener(a -> onCancel());
 			fold.addActionListener(a -> toggle());
+			// The card's own menu, from whichever of its buttons has the keyboard.
+			for (JButton b : List.of(run, cancel, fold)) Keys.onMenu(b, () -> menu().show(b, 0, b.getHeight()));
 			card.add(run, "aligny center");
 			card.add(cancel, "aligny center");
 			card.add(fold, "aligny center, wrap");

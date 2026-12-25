@@ -342,6 +342,11 @@ public final class JobsScreen extends JPanel implements NavPage {
 				openSelected();
 			}
 		});
+		tau.ui.shell.Keys.onMenu(list, () -> {
+			JobList.Job job = selected();
+			java.awt.Rectangle at = (job == null) ? null : list.getCellBounds(list.getSelectedIndex(), list.getSelectedIndex());
+			if (at != null) menu(job).show(list, at.x + 16, at.y + at.height);
+		});
 		scroll.setBorder(tau.ui.components.Borders.hairlineTop());
 		scroll.getVerticalScrollBar().setUnitIncrement(16);
 		listHolder.setOpaque(false);

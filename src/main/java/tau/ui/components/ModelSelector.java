@@ -49,6 +49,8 @@ public final class ModelSelector extends JPanel {
 		model.setRenderer(renderer());
 		model.setEditor(idEditor);
 		provider.setToolTipText("The model provider");
+		provider.getAccessibleContext().setAccessibleName("Provider");
+		model.getAccessibleContext().setAccessibleName("Model");
 		provider.addActionListener(e -> providerChanged());
 		model.addActionListener(e -> fireSelectionChanged());
 		// A typed id is the choice as it stands, before Enter or a change of focus.

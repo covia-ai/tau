@@ -399,8 +399,8 @@ public final class ChatPanel extends JPanel {
 		send.setMinimumSize(new Dimension(sendSize.width, defaultComposerHeight));
 
 		// The conversation menu: a quiet icon button the height of the composer,
-		// never the focus owner — the input keeps it — opening the menu upwards.
-		more.setFocusable(false);
+		// opening the menu upwards. A click leaves the input its focus.
+		more.setRequestFocusEnabled(false);
 		more.addActionListener(e -> showConversationMenu());
 		Dimension moreSize = new Dimension(more.getPreferredSize().width + 6, defaultComposerHeight);
 		more.setPreferredSize(moreSize);
@@ -2390,6 +2390,11 @@ public final class ChatPanel extends JPanel {
 		input.setText(text);
 		input.setCaretPosition(text.length());
 		input.requestFocusInWindow();
+	}
+
+	/** Whether the welcome is showing: a chat with nothing in it yet. */
+	public boolean welcomes() {
+		return emptyState.getParent() == column;
 	}
 
 	private void showEmptyState() {

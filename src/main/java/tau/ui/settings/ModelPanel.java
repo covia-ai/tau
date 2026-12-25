@@ -83,6 +83,12 @@ public final class ModelPanel extends SettingsPage {
 	/** How an included model in force reads once the plan no longer offers it, as in the picker. */
 	private static final String NOT_IN_PLAN = " · Not in your plan";
 
+	/** Setup's last step: says so at the top, and saving goes on to the chat. */
+	private Rows setupRow;
+	private boolean finishingSetup;
+	static final String SAVE_AND_CHAT = "Save and start chatting";
+	static final String NEEDS_KEY = "This provider needs a key: paste one, or choose the echo bot to look around without.";
+
 	private boolean unsavedNote;
 	private boolean wasShowing;
 	private String baselineProvider;
@@ -114,16 +120,20 @@ public final class ModelPanel extends SettingsPage {
 		modelSelector.addSelectionListener(this::onOwnSelection);
 		Documents.onChange(keyField, this::updateDirty);
 		Documents.onChange(keyField, keyTest::reset);
-		keyTest.onPass("Save and start chatting", () -> modelChanged() || keyTyped(), () -> {
+		// In setup's last step the page's own button does this.
+		keyTest.onPass(SAVE_AND_CHAT, () -> !finishingSetup && (modelChanged() || keyTyped()), () -> {
 			if (onSave()) handler.startChatting();
 		});
 
 		primary.setEnabled(false);
 		primary.setToolTipText("Apply the selected model and store any new key");
-		onPrimary(() -> onSave());
+		onPrimary(this::savePressed);
 
 		// Models come two ways: through your own keys, and included with a paid plan (only while it is on).
 		group("Model");
+		setupRow = rows(() -> addSpan(tau.ui.components.SelectableText.description(
+			"One last step: choose what your agents think with. A provider needs a key; a model on this computer doesn't.")));
+		setupRow.setVisible(false);
 		addField("Provider", modelSelector.providerField());
 		addField("Model", modelSelector.modelField());
 		guideRow = rows(() -> addField("", modelSelector.guide()));
@@ -370,18 +380,52 @@ public final class ModelPanel extends SettingsPage {
 			|| !Objects.equals(currentModelId(), baselineModel)
 			|| keyField.getPassword().length > 0;
 		// Nothing to save or test while a typed model id is still empty.
-		primary.setEnabled(changed && currentModelId() != null);
+		// Setup's last step can always be pressed: it goes on, or says what is missing.
+		primary.setEnabled((changed || finishingSetup) && currentModelId() != null);
 		// A different model chosen but not saved: say so, since the chat keeps the saved one until Save.
-		boolean unsavedModel = modelChanged();
+		// Setup's last step has its own words for that at the top.
+		boolean unsavedModel = modelChanged() && !finishingSetup;
 		if (unsavedModel) {
 			Providers.Model m = selectedModel();
 			setNote("Not saved yet: press Save to use " + ((m != null) ? m.label() : "this model") + ".", false);
 			unsavedNote = true;
 		} else if (unsavedNote) {
 			clearNote();
+			keyField.putClientProperty(FlatClientProperties.OUTLINE, null);
 			unsavedNote = false;
 		}
 		keyTest.setTestEnabled(currentModelId() != null);
+	}
+
+	/** The page as setup's last step, until something is saved: it says so, and Save goes on to the chat. */
+	public void finishSetup() {
+		finishingSetup = true;
+		setupRow.setVisible(true);
+		primary.setText(SAVE_AND_CHAT);
+		updateDirty();
+	}
+
+	private void endSetup() {
+		if (!finishingSetup) return;
+		finishingSetup = false;
+		setupRow.setVisible(false);
+		primary.setText("Save");
+	}
+
+	/** The primary button: Save, or setup's last step. */
+	void savePressed() {
+		if (!finishingSetup) {
+			onSave();
+			return;
+		}
+		Providers.Provider p = selectedProvider();
+		if (p != null && p.needsApiKey() && !keyTyped() && !handler.hasKey(p.id())) {
+			setNote(NEEDS_KEY, true);
+			unsavedNote = true; // goes with the next change, as that note does
+			Fields.flag(keyField);
+			return;
+		}
+		if (onSave()) handler.startChatting();
 	}
 
 	/** Whether the provider or model on the form differs from the one in use. */
@@ -468,6 +512,8 @@ public final class ModelPanel extends SettingsPage {
 		baselineProvider = p.id();
 		baselineModel = m.id();
 		inForce = Providers.modelOp(p.id(), m.id());
+		if (keyOk) endSetup();
+		unsavedNote = false; // what follows is the outcome, not that note
 		setNote(!keyOk ? "Model saved, but the key couldn't be stored. Paste it again and press Save."
 			: keyStored ? "Saved. The new key applies from the next message." : "Saved.", !keyOk);
 		if (!keyOk) Fields.flag(keyField);

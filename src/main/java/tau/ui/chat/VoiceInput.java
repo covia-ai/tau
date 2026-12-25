@@ -132,8 +132,8 @@ final class VoiceInput {
 		Documents.onChange(input, () -> {
 			if (input.getDocument().getLength() == 0) dictated = false;
 		});
-		// Never the focus owner: the draft keeps the caret the words go to.
-		button.setFocusable(false);
+		// A click leaves the draft its focus, and the caret the words go to.
+		button.setRequestFocusEnabled(false);
 		button.addActionListener(e -> press());
 		line.setBorder(BorderFactory.createEmptyBorder(0, 12, 6, 0));
 		line.setVisible(false);
