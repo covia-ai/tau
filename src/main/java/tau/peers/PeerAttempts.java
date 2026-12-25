@@ -59,7 +59,7 @@ public final class PeerAttempts {
 		Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
 		if (cause instanceof TimeoutException) {
 			return "No confirmation from " + address + " in " + PeerConnection.TIMEOUT_SECONDS + " seconds. The address may be wrong or"
-				+ " unreachable, or the node there may have a different ID. " + PeerConnection.KEEPS_TRYING;
+				+ " unreachable, or the node there may have a different ID. Check both, then retry.";
 		}
 		return "Couldn’t verify a connection to " + address + ". Check the address, node ID and network access, then retry.";
 	}

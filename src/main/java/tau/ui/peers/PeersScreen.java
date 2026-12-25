@@ -788,7 +788,7 @@ public final class PeersScreen extends JPanel {
 			configured ? "TCP address, from your starting points. To use another, change the starting point."
 				: known != null ? "TCP address (host:port). The peer itself gave this one: use it only if you trust the peer."
 				: "TCP address (host:port). Use only an address you trust.", field,
-			"Your Home shares its public identity and may contact other peers it learns about. " + PeerConnection.KEEPS_TRYING
+			"Your Home shares its public identity and may contact other peers it learns about. Once connected, it reconnects to this one until Tau closes."
 		};
 		if (!Dialogs.confirm(this, "Connect to peer", form, "Connect")) return;
 		if (!java.util.Objects.equals(actor, principal) || !request.equals(network.connection(peer))) {

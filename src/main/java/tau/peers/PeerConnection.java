@@ -25,8 +25,6 @@ public record PeerConnection(EmbeddedVenue home, String did) {
 	private static final Pattern LOCAL_NAME = Pattern.compile("(?i).*\\.(local|localdomain|localhost|internal|intranet|home\\.arpa|home|lan|corp|private)");
 	/** Shared (carrier and overlay networks), benchmarking, multicast and reserved, beyond the private ranges Convex knows. */
 	private static final Pattern SPECIAL_NUMBER = Pattern.compile("100\\.(6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\..*|198\\.1[89]\\..*|(22[4-9]|2[3-9]\\d|[3-9]\\d\\d)\\..*|(?i:\\[ff.*)");
-	/** Covia redials the peer until its node stops, whatever becomes of the request. */
-	public static final String KEEPS_TRYING = "Your Home keeps reconnecting to this peer until Tau closes.";
 
 	public PeerConnection {
 		if (home == null || !PeerDirectory.validKey(did)) throw new IllegalArgumentException("Invalid peer");
@@ -88,7 +86,7 @@ public record PeerConnection(EmbeddedVenue home, String did) {
 			});
 	}
 
-	/** The job's result, or its cancellation when that takes too long, so that no unanswered job is left behind. */
+	/** The job's result, or its cancellation when that takes too long: Covia then stops dialling, except to a starting point. */
 	private static CompletableFuture<ACell> result(Job job) {
 		return job.future().copy().orTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS).whenComplete((result, error) -> {
 			if (error instanceof TimeoutException) job.cancel();
