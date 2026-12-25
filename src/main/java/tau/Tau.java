@@ -1914,7 +1914,6 @@ public final class Tau {
 		return out;
 	}
 
-	/** The names in the acting user's encrypted secret store, sorted; empty when locked or before the venue is up. */
 	/** The owner's secret store, for the Secrets page to follow; null before the venue is up or the owner has one. */
 	public convex.lattice.ALatticeComponent<?> secretStore() {
 		EmbeddedVenue v = venue;
@@ -1922,6 +1921,7 @@ public final class Tau {
 		return (did == null) ? null : v.secrets(did, false);
 	}
 
+	/** The names in the acting user's encrypted secret store, sorted; empty when locked or before the venue is up. */
 	public List<String> listSecretNames() {
 		EmbeddedVenue v = venue;
 		if (v == null) return List.of();
