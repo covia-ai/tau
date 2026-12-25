@@ -32,8 +32,8 @@ hand-edited file and its comments stay intact.
 | `~/.tau/venue.etch.compact` | Present when compaction is asked for; the next launch compacts the store and removes it ([Data store space](#data-store-space)). |
 | `~/.tau/vault.salt` | The non-secret salt for passphrase hardening. |
 | `~/.tau/identity.enc` | The AES-GCM-encrypted Ed25519 identity seed. |
-| `~/.tau/keys.enc` | Normally absent. Provider keys an older install kept here are moved into the venue's encrypted secret stores at launch, and the file deleted. |
-| `~/.tau/identity.json` | Normally absent. The name an older install kept here is moved into the venue store at launch, and the file deleted. |
+| `~/.tau/keys.enc` | Normally absent. Provider keys an older install kept here are moved into the venue's encrypted secret stores at launch, and the file deleted once they are safely on disk. |
+| `~/.tau/identity.json` | Normally absent. The name an older install kept here is moved into the venue store at launch, and the file deleted once the store is safely on disk. |
 | `~/.tau/unlock.passphrase` | Optional remembered passphrase, stored as plaintext after explicit opt-in; exclude it from ordinary vault backups. |
 | `~/.tau/tool-token.json` | Optional: while Tau runs, a login as you for local tools, renewed hourly, after explicit opt-in ([From Claude Code](TOOL_ACCESS.md#from-claude-code)). |
 | `~/.tau/operator-token.json` | Optional: while Tau runs, a venue operator login for local tools, renewed hourly, after its own explicit opt-in ([From Claude Code](TOOL_ACCESS.md#from-claude-code)). |

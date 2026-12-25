@@ -910,7 +910,7 @@ public final class Tau {
 				this.venueSeedHex = seedHex;
 				locked = false; // proven: a venue launched from here binds the chat
 				EmbeddedVenue up = venue;
-				Identity saved = (up != null) ? owner(up) : null;
+				Identity saved = (up != null) ? adoptOwner(up, config.home()) : null;
 				this.identity = saved;
 
 				EmbeddedVenue running = venue;
@@ -1051,7 +1051,7 @@ public final class Tau {
 				this.venueSeedHex = seedHex;
 				locked = false; // proven: a venue launched from here binds the chat
 				EmbeddedVenue up = venue;
-				Identity saved = (up != null) ? owner(up) : null;
+				Identity saved = (up != null) ? adoptOwner(up, config.home()) : null;
 				this.identity = saved;
 				EmbeddedVenue running = venue;
 				if (running != null) {
@@ -1092,6 +1092,7 @@ public final class Tau {
 					seedIfAbsent(v, userDID, e.getKey(), e.getValue());
 					seedIfAbsent(v, v.did(), e.getKey(), e.getValue());
 				}
+				v.durable(); // before the only other copy goes: a crash must not lose them
 				log.info("Moved {} provider key(s) from the vault into the encrypted secret stores", keys.size());
 			}
 			vlt.clearApiKeys();
@@ -2683,7 +2684,7 @@ public final class Tau {
 		Vault vlt = vault;
 		Identity id = identity;
 		if (id == null && v != null) {
-			id = owner(v);
+			id = adoptOwner(v, config.home());
 			identity = id;
 		}
 		if (v != null && vlt != null && id != null) {
@@ -2790,14 +2791,26 @@ public final class Tau {
 		log.info("Saved name '{}'", id.name());
 	}
 
-	/** The owner's identity from the store; one an earlier Tau kept in a file moves in, once. */
-	private Identity owner(EmbeddedVenue v) {
+	/**
+	 * The owner's identity from the store; one an earlier Tau kept in a file
+	 * moves in, once. The file goes only when the store has the identity on
+	 * disk. Without either copy Tau would ask for a name again, and another
+	 * answer opens an empty account beside the owner's own.
+	 */
+	static Identity adoptOwner(EmbeddedVenue v, Path home) {
 		TauAdapter app = v.tau();
 		if (app == null) return null;
 		Identity id = Identity.fromCell(app.owner());
 		if (id != null) return id;
-		id = Identity.takeFile(config.home());
-		if (id != null) app.saveOwner(id.toCell());
+		id = Identity.readFile(home);
+		if (id == null) return null;
+		app.saveOwner(id.toCell());
+		try {
+			v.durable();
+			Files.deleteIfExists(home.resolve(Identity.FILE_NAME));
+		} catch (IOException | RuntimeException e) {
+			log.warn("Kept {}: {}", Identity.FILE_NAME, e.toString());
+		}
 		return id;
 	}
 

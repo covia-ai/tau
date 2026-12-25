@@ -104,7 +104,7 @@ class BrightsideInstallIT {
 				try (EmbeddedVenue venue = launch(home)) {
 					Venue ada = venue.clientAs(ADA);
 					if (start == 1) {
-						Identity owner = Identity.takeFile(home);
+						Identity owner = Tau.adoptOwner(venue, home);
 						assertEquals(ADA, owner.userDID(venue.did()), "its name leads to its chats");
 						venue.tau().saveOwner(owner.withVenueDID(venue.did()).toCell());
 						Tau.migrateProviderKeys(venue, Vault.open(home, PASSPHRASE.toCharArray()), ADA);
@@ -134,6 +134,43 @@ class BrightsideInstallIT {
 					assertEquals(sessions.get(0).sessionId(), chat.send("after the upgrade").sessionId(), "a chat goes on in its place");
 				}
 			}
+		}
+	}
+
+	/** A name or key file may go only once the store has what it held on disk: here, in a copy taken with no close. */
+	@Test
+	void aFirstStartCutShortLosesNeitherTheNameNorTheKeys() throws Exception {
+		try (StoreTestDirectory directory = new StoreTestDirectory()) {
+			Path home = broughtOver("first-install.zip", directory.path().toAbsolutePath());
+			Path afterName, afterKeys;
+			try (EmbeddedVenue venue = launch(home)) {
+				Tau.adoptOwner(venue, home);
+				assertFalse(Files.exists(home.resolve(Identity.FILE_NAME)));
+				afterName = Backups.snapshot(home, home.resolve("venue.etch"), "after-name");
+				Tau.migrateProviderKeys(venue, Vault.open(home, PASSPHRASE.toCharArray()), ADA);
+				assertFalse(Files.exists(home.resolve(Vault.KEYS_FILE)));
+				afterKeys = Backups.snapshot(home, home.resolve("venue.etch"), "after-keys");
+			}
+			for (Path cut : List.of(afterName, afterKeys)) {
+				StoreRepair.repair(config(cut));
+				try (EmbeddedVenue venue = EmbeddedVenue.launch(config(cut))) {
+					assertEquals("Ada", Tau.adoptOwner(venue, cut).name());
+					if (cut == afterKeys) assertEquals("made-up-provider-key",
+						venue.engine().resolveSecret("s/OPENAI_API_KEY", RequestContext.of(Strings.create(ADA))));
+				}
+			}
+		}
+	}
+
+	@Test
+	void aNameFileThatCannotBeReadIsKept() throws Exception {
+		try (StoreTestDirectory directory = new StoreTestDirectory()) {
+			Path home = broughtOver("first-install.zip", directory.path().toAbsolutePath());
+			Files.writeString(home.resolve(Identity.FILE_NAME), "{slug: 'ada'}");
+			try (EmbeddedVenue venue = launch(home)) {
+				assertNull(Tau.adoptOwner(venue, home));
+			}
+			assertTrue(Files.exists(home.resolve(Identity.FILE_NAME)));
 		}
 	}
 
@@ -256,12 +293,16 @@ class BrightsideInstallIT {
 
 	/** As Tau does, but for the test adapter, whose echo model the installs use, and the port, which is any free one. */
 	private static EmbeddedVenue launch(Path home) throws IOException {
+		return EmbeddedVenue.launch(config(home));
+	}
+
+	private static AMap<AString, ACell> config(Path home) throws IOException {
 		String seed = Vault.open(home, PASSPHRASE.toCharArray()).seedHex();
-		return EmbeddedVenue.launch(Vault.secure(
+		return Vault.secure(
 			SharedVenue.withTestAdapter(AppConfig.load(home.resolve("config.json")).venueConfig()), seed)
 			// The backup's config is a copy of the original's, and the store is the one beside it.
 			.assoc(Config.STORE, Strings.create(home.resolve("venue.etch").toString()))
-			.assoc(Fields.PORT, CVMLong.create(0)));
+			.assoc(Fields.PORT, CVMLong.create(0));
 	}
 
 	private static void unzip(String archive, Path into) throws IOException {

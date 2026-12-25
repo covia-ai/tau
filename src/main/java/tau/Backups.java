@@ -32,7 +32,7 @@ public final class Backups {
 
 	/** What a snapshot copies from the data folder, besides the store, when present. */
 	static final List<String> FILES = List.of("identity.enc", "vault.salt", "config.json", "prefs.properties",
-		"file-roots.json", "trusted-sites.json");
+		"file-roots.json", "trusted-sites.json", Identity.FILE_NAME);
 
 	/** What a snapshot never copies: plaintext secrets and transient key staging. */
 	public static final Set<String> NEVER = Set.of("unlock.passphrase", "tool-token.json", "operator-token.json",
