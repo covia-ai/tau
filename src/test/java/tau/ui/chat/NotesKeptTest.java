@@ -88,6 +88,12 @@ class NotesKeptTest {
 			lagging.showFailedTurn(first, 0);
 			assertEquals(read, lagging.rows().get(1));
 
+			// Another agent's chat and back: the transcript is drawn without its notes, so the failure is told again
+			lagging.restore(List.of(HELLO));
+			assertEquals(1, lagging.rows().size());
+			lagging.showFailedTurn(first, 0);
+			assertEquals(2, lagging.rows().size());
+
 			// Compacted, the conversation is shorter, and a later failure still shows
 			panel.refreshTo(List.of(HELLO));
 			panel.showFailedTurn(new SessionHistory.FailedTurn(30, 50, 60, error), 0);

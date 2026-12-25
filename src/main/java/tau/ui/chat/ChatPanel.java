@@ -1000,7 +1000,11 @@ public final class ChatPanel extends JPanel {
 		if (items.isEmpty() && displayed.isEmpty() && emptyState.getParent() == column && (!keepNotes || notes.isEmpty())) return;
 		column.clear();
 		displayed.clear();
-		if (!keepNotes) notes.clear();
+		if (!keepNotes) {
+			notes.clear();
+			waitedFor.clear();
+			failureShown = 0;
+		}
 		waitAnswers = tau.chat.WaitAnswers.of(items);
 		int next = 0;
 		for (SessionHistory.Item it : items) {
@@ -1550,14 +1554,14 @@ public final class ChatPanel extends JPanel {
 					// finish on the venue; reconciling by session id lets the watcher show it.
 					boolean ended = failure instanceof ChatSession.StoppedException;
 					if (!ended) waitedFor.remove(s.askedAt());
-					if (ended && broken != null) addMessage(SessionHistory.Message.interrupted(broken));
+					if (ended && broken != null) addInterrupted(broken);
 					appendSystem(ended ? "This reply was stopped." : "Stopped waiting for this reply.");
 					String sid = accepted.isCompletedExceptionally() ? null : accepted.getNow(null);
 					if (sid != null) conversationCommitted.accept(sid);
 				} else {
 					log.warn("Chat send failed", failure);
 					// What had arrived stays, marked, as the venue's own record of the turn has it.
-					if (broken != null) addMessage(SessionHistory.Message.interrupted(broken));
+					if (broken != null) addInterrupted(broken);
 					showFailure(failure);
 					raiseLastNote(Long.MAX_VALUE);
 				}
@@ -1716,6 +1720,32 @@ public final class ChatPanel extends JPanel {
 		addMessage(new SessionHistory.Message(role, text, origin, waiting));
 	}
 
+	/** Where in the transcript the messages still queued start: its length when none is. */
+	private int beforeQueued() {
+		int at = displayed.size();
+		while (at > 0 && displayed.get(at - 1) instanceof SessionHistory.Message m && m.waiting()) at--;
+		return at;
+	}
+
+	/** What had arrived of a reply that broke off, above any message queued behind it. */
+	private void addInterrupted(String text) {
+		SessionHistory.Message part = SessionHistory.Message.interrupted(text);
+		int at = beforeQueued(), queued = displayed.size() - at;
+		if (queued == 0) {
+			addMessage(part);
+			return;
+		}
+		// Its turn's steps go under it, as in the venue's record
+		int above = column.getComponentCount() - queued;
+		if (at > 0 && displayed.get(at - 1) instanceof SessionHistory.Activity) {
+			at--;
+			above--;
+		}
+		displayed.add(at, part);
+		column.add(rowFor(part), Math.max(0, above));
+		column.revalidate();
+	}
+
 	private void addMessage(SessionHistory.Message added) {
 		displayed.add(added);
 		hideEmptyState();
@@ -1866,7 +1896,7 @@ public final class ChatPanel extends JPanel {
 		// it so the venue's own projection of the same turn is not re-rendered.
 		if (liveTurn != null) {
 			SessionHistory.Activity a = liveTurn.activity();
-			if (a != null && liveRow != null) displayed.add(a);
+			if (a != null && liveRow != null) displayed.add(beforeQueued(), a);
 			liveTurn = null;
 			liveChip = null;
 			liveRow = null;
