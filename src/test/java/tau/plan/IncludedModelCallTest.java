@@ -162,8 +162,8 @@ class IncludedModelCallTest {
 	}
 
 	@Test
-	void aConnectionThatDropsClaimsNothingAboutWhatWasSent() {
+	void aConnectionThatDropsHasItsOwnCard() {
 		stub.cut = true;
-		assertEquals(PlanRefusal.UNAVAILABLE, card());
+		assertEquals(PlanRefusal.CONNECTION_DROPPED, card());
 	}
 }

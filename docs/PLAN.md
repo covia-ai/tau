@@ -126,17 +126,19 @@ and *New agent* offers none.
   When Tau cannot connect to the service at all on an included model, a
   card says so; the same failure on your own OpenRouter key keeps the
   chat's usual problem. A reply that did not come in time on an included
-  model, or whose connection dropped, gets the fault's card, since neither
-  says what was sent. Whether the chat is on an included model is
+  model gets the fault's card, since a connect timeout and a reply that
+  never came read the same. When the connection drops part way, the card says
+  that the message may still count towards the plan. Whether the chat is on an included model is
   read from the open chat's agent. Each card offers your own keys as the
   next step.
-- **A message included models can't take.** The service refuses anything but
-  text and images (`plan_bad_request`) before it is sent, and the card says so.
-- **The same call twice.** When a model call carries an id and is sent again,
-  the service answers `409` rather than charge it twice: `plan_call_running`
-  while the first is running, `plan_call_already_charged` once it has run. Each
-  has its card. Tau's calls carry no id yet: Covia makes them, and has no way
-  to add one.
+- **Something not available with included models.** The service refuses it
+  before it is sent (`plan_bad_request`): a file, audio or video, or a setting
+  such as web search. The card says so.
+- **The same call twice.** Tau has a card each for `plan_call_running` and
+  `plan_call_already_charged`, with which a service can refuse a call it has
+  seen before rather than charge it twice. That needs an id on each call. Tau
+  sends none: Covia makes the calls, and can't add one yet
+  ([covia#896](https://github.com/covia-ai/covia/issues/896)).
 - **Answers.** Each answer from the service, headers and body, has to come
   within twenty seconds, and Tau reads at most a megabyte of it. A late
   answer counts as the service being unreachable; a longer one is an answer

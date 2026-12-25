@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
  * {@code plan_unavailable} (a fault that may come after it) and
  * {@code plan_upstream_unavailable} (the provider refused the service's own
  * account, never charged); a gateway Tau could not connect to received
- * nothing. Tau adds four cases of its own: the operator's stop switch, a
+ * nothing. Tau adds cases of its own: the operator's stop switch, a
  * computer that is not linked, a token refused twice, and, on an included model, a reply that timed
  * out, a connection that dropped, or an account failure with no plan code. Any other failure is the
  * provider's, and keeps the chat's usual problem.
@@ -53,7 +53,7 @@ public record PlanRefusal(String code, String text, List<Action> actions, String
 	public static final String UNAVAILABLE = "plan_unavailable";
 	/** The provider refused the service's own account: after forwarding, never charged. */
 	public static final String UPSTREAM_UNAVAILABLE = "plan_upstream_unavailable";
-	/** The request holds something included models can't take, such as a file: refused before forwarding. */
+	/** Something in the request isn't available with included models (a file, web search): refused before forwarding. */
 	public static final String BAD_REQUEST = "plan_bad_request";
 	/** The same call, sent again while the first is still running: neither sent on nor charged. */
 	public static final String CALL_RUNNING = "plan_call_running";
@@ -61,6 +61,8 @@ public record PlanRefusal(String code, String text, List<Action> actions, String
 	public static final String CALL_ALREADY_CHARGED = "plan_call_already_charged";
 	/** Tau's own name for a gateway it could not connect to; the service never sends it. */
 	public static final String UNREACHABLE = "plan_unreachable";
+	/** Tau's own name for a gateway that dropped the connection: the call may have run, and been charged. */
+	public static final String CONNECTION_DROPPED = "plan_connection_dropped";
 	/** Tau's own name for the operator's stop switch: a {@code plan_paused} for everyone. */
 	public static final String STOPPED = "plan_stopped";
 	/** Tau's own name for an included model on a computer that is not linked: it has no token. */
@@ -122,9 +124,9 @@ public record PlanRefusal(String code, String text, List<Action> actions, String
 		if (text.contains(NO_TOKEN)) return NOT_LINKED;
 		if (!included) return null;
 		if (unreachable(text)) return UNREACHABLE;
-		// A connect timeout and a reply that never came read the same, and a dropped connection says nothing of what
-		// ran: the fault's words claim nothing about sending.
-		if (text.contains(NO_ANSWER_IN_TIME) || text.contains(CONNECTION_LOST)) return UNAVAILABLE;
+		if (text.contains(CONNECTION_LOST)) return CONNECTION_DROPPED;
+		// A connect timeout and a reply that never came read the same: the fault's words claim nothing about sending.
+		if (text.contains(NO_ANSWER_IN_TIME)) return UNAVAILABLE;
 		if (ACCOUNT.matcher(text).find()) return UPSTREAM_UNAVAILABLE;
 		return null;
 	}
@@ -256,18 +258,23 @@ public record PlanRefusal(String code, String text, List<Action> actions, String
 				actions = ownKey;
 			}
 			case BAD_REQUEST -> {
-				text = "Included models couldn't take this message: they accept text and images, not files, audio or video. "
-					+ "Nothing was sent. Start a new chat without it, or use one of your own keys.";
+				text = "Something in this message, or in how this agent is set up, isn't available with included models. "
+					+ "Nothing was sent. They take text and images only: start a new chat, or use one of your own keys.";
 				actions = ownKey;
 			}
 			case CALL_RUNNING -> {
 				text = "The plan service is still working on this message, so it wasn't sent or charged a second time. "
-					+ "Wait a minute before you send it again.";
+					+ "Wait a few minutes for the answer: sending it again after that counts as another message.";
 				actions = ownKey;
 			}
 			case CALL_ALREADY_CHARGED -> {
 				text = "This message already ran and counted towards your plan, but its answer didn't arrive. "
 					+ "It wasn't sent or charged a second time. Send it again for a new answer, which counts as another message.";
+				actions = ownKey;
+			}
+			case CONNECTION_DROPPED -> {
+				text = "The connection to the plan service dropped before the answer was finished. "
+					+ "This message may still count towards your plan. Check your connection, then send it again.";
 				actions = ownKey;
 			}
 			case UNREACHABLE -> {
