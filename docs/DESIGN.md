@@ -85,6 +85,21 @@ Names are plain words where Tau knows them ("Your skills"), with the path or
 identifier as the quiet second line. Long text is the last thing on a page,
 or behind a row that opens it.
 
+What the owner may change, they change on its page, where it is shown:
+
+- The page keeps no copy. It shows the value the venue keeps and follows it;
+  an edit is one write of that value, made as the owner through the venue's
+  own operation, and the page then shows what the venue kept.
+- Whether a change is allowed is the venue's to say, by its ordinary
+  permission checks. Tau offers the change where it expects a yes and shows
+  the venue's refusal, in the venue's words, where it gets a no. It never
+  writes round a check.
+- A save says no when the value changed while the owner was typing, and
+  keeps what they typed. A page being edited is left as it is while the
+  value is read again under it.
+- What Tau ships is replaced on upgrade, so it is not edited in place: the
+  page offers a copy that is the owner's.
+
 ## Controls and navigation
 
 Choose a button by what it does. The shared controls in `ui/components`

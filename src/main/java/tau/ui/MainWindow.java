@@ -1141,6 +1141,22 @@ public final class MainWindow extends JFrame {
 		mainDeck.add(inboxScreen, MAIN_INBOX);
 
 		skillsScreen = new tau.ui.skills.SkillsScreen();
+		skillsScreen.setHost(new tau.ui.skills.SkillsScreen.Host() {
+			@Override
+			public convex.core.data.ACell read(String path) {
+				return tau.SkillStore.read(app.venue(), app.actingPrincipal(), path);
+			}
+
+			@Override
+			public void write(String path, convex.core.data.ACell base, convex.core.data.ACell value) throws Exception {
+				tau.SkillStore.write(app.venue(), app.actingPrincipal(), path, base, value);
+			}
+
+			@Override
+			public void changed() {
+				app.refreshSkills();
+			}
+		});
 		// A skill is a value in the lattice, and which ones an agent can find is in its record: the screen is
 		// read again when the agent's configuration or the owner's workspace changes while it shows. Both are
 		// asked for on each pass, since the agent and the principal change under the one screen.

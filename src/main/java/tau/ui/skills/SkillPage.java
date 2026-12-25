@@ -5,20 +5,34 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import javax.swing.JButton;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
+
+import convex.core.data.ACell;
+import convex.core.data.AMap;
+import convex.core.data.AString;
+import convex.core.data.Maps;
+import convex.core.data.Strings;
+import convex.core.lang.RT;
 
 import net.miginfocom.swing.MigLayout;
 import tau.JobList;
 import tau.SkillIndex;
+import tau.ui.components.Buttons;
 import tau.ui.components.Chip;
+import tau.ui.components.Disclosure;
 import tau.ui.components.Labels;
 import tau.ui.components.Lucide;
 import tau.ui.components.OpenRow;
 import tau.ui.components.PageHeader;
 import tau.ui.components.Section;
+import tau.ui.components.Scrolls;
 import tau.ui.components.SelectableText;
 import tau.ui.components.StatTile;
+import tau.ui.components.Styles;
+import tau.ui.components.TextArea;
 import tau.ui.components.Theme;
 import tau.ui.components.Tone;
 
@@ -43,8 +57,15 @@ final class SkillPage extends JPanel {
 	 * hands that child to {@code open}.
 	 */
 	SkillPage(SkillTree.Node node, Map<String, SkillIndex.Tool> tools, Consumer<SkillTree.Node> open) {
+		this(node, tools, open, null);
+	}
+
+	/** As above, with {@code edits} to read a skill's own text and, where it is the owner's, change it; null for neither. */
+	SkillPage(SkillTree.Node node, Map<String, SkillIndex.Tool> tools, Consumer<SkillTree.Node> open, Edits edits) {
 		super(new MigLayout("insets 20 24 24 24, fillx, wrap 1, gapy 14", "[grow,fill]", ""));
 		setOpaque(false);
+		this.node = node;
+		this.edits = edits;
 		header = switch (node.kind()) {
 			case SKILL -> skill(node, tools, open);
 			case SKILLSET -> directory(node, open);
@@ -52,11 +73,58 @@ final class SkillPage extends JPanel {
 		};
 	}
 
+	/**
+	 * Reading and changing a skill where it is kept. Every call is made as
+	 * the owner and answers on the event thread; whether a change is allowed
+	 * is the venue's to say, and its refusal is what {@code done} is told.
+	 */
+	interface Edits {
+		/** Whether the skill at {@code path} is the owner's own, to change where it is; any other is copied first. */
+		boolean own(String path);
+
+		/** The value kept at {@code path}, or null with why it could not be read. */
+		void read(String path, java.util.function.BiConsumer<ACell, String> done);
+
+		/**
+		 * Puts {@code value} at {@code path} in one write, if what is kept
+		 * there is still {@code base} (null: nothing). {@code done} is told
+		 * null, or why nothing was written.
+		 */
+		void write(String path, ACell base, ACell value, Consumer<String> done);
+
+		/** Shows the skill now at {@code path}. */
+		void show(String path);
+
+		/** Asks the owner for a name for a new skill; null when they give none. */
+		String askName();
+	}
+
+	private final SkillTree.Node node;
+	private final Edits edits;
+	/** The parts of a skill's page that editing replaces, and the editor while one is open. */
+	private Section about;
+	private Section instructions;
+	private JComponent editor;
+	private JButton change;
+	private final JLabel status = Labels.small(" ", Styles.MUTED);
+	/** The skill's value as last read, which an edit starts from. */
+	private ACell kept;
+
+	/** Whether the owner is part-way through changing this skill: the page is then left as it is. */
+	boolean editing() {
+		return editor != null;
+	}
+
+	/** The path of what this page shows. */
+	String path() {
+		return node.path();
+	}
+
 	private PageHeader skill(SkillTree.Node node, Map<String, SkillIndex.Tool> tools, Consumer<SkillTree.Node> open) {
 		SkillIndex.Skill s = node.skill();
-		PageHeader top = new PageHeader("book-open", s.name(), s.path(), true,
-			s.shadowed() ? new Chip("Shadowed", "layers", Tone.WARNING) : null);
+		PageHeader top = new PageHeader("book-open", s.name(), s.path(), true, aside(s));
 		add(top);
+		status.setName("skill-status");
 		int leads = s.children().size();
 		add(summary(
 			new StatTile(s.shadowed() ? "layers" : "circle-check", s.shadowed() ? Tone.WARNING : Tone.SUCCESS, "State",
@@ -69,12 +137,26 @@ final class SkillPage extends JPanel {
 			add(new SelectableText("An earlier directory has a skill of this name, which the assistant sees in place of "
 				+ "this one.").muted().small());
 		}
-		Section about = new Section("What it is for", "Its description: the one line the assistant sees before "
+		about = new Section("What it is for", "Its description: the one line the assistant sees before "
 			+ "loading the skill.", -1);
 		boolean described = s.description() != null && !s.description().isBlank();
 		if (described) about.row(new SelectableText(s.description()));
 		else about.note("No description.");
 		add(about);
+		if (edits != null) {
+			// The skill's own text is long, so it stays folded, and is read only when someone opens it.
+			instructions = new Section("Instructions", "What the assistant reads when it loads the skill.", -1);
+			SelectableText body = new SelectableText("").mono().small();
+			Disclosure fold = new Disclosure(Labels.small("Show the instructions"), body).compact();
+			fold.onToggle(() -> {
+				if (fold.isExpanded() && body.getText().isEmpty()) {
+					body.setText("Reading…");
+					edits.read(s.path(), (value, error) -> body.setText((error != null) ? error : text(value)));
+				}
+			});
+			instructions.row(fold);
+			add(instructions);
+		}
 
 		Section grants = new Section("Tools it grants", "Operations the assistant can call once the skill is loaded, "
 			+ "and not before.", s.tools().size());
@@ -95,8 +177,15 @@ final class SkillPage extends JPanel {
 	}
 
 	private PageHeader directory(SkillTree.Node node, Consumer<SkillTree.Node> open) {
-		PageHeader top = new PageHeader("library", node.label(), node.path(), true, null);
+		JComponent make = null;
+		if (edits != null && edits.own(node.path() + "/")) {
+			make = Buttons.withIcon(Buttons.action("New skill…"), "plus", this::create);
+			make.setName("new-skill");
+		}
+		PageHeader top = new PageHeader("library", node.label(), node.path(), true, make);
 		add(top);
+		status.setName("skill-status");
+		if (make != null) add(status);
 		Section skills = new Section("Skills", "The assistant searches its directories in order; the first skill of a "
 			+ "name wins, and a later one of the same name is shadowed.", node.children().size());
 		if (node.children().isEmpty()) skills.note("None yet.");
@@ -110,6 +199,174 @@ final class SkillPage extends JPanel {
 		add(top);
 		add(new SelectableText("The assistant could not find or read this skill or directory.").muted().small());
 		return top;
+	}
+
+	/** What stands at the end of a skill's header: that it is shadowed, and the way to change it. */
+	private JComponent aside(SkillIndex.Skill s) {
+		JPanel p = new JPanel(new MigLayout("insets 0, gapx 8", "", ""));
+		p.setOpaque(false);
+		if (s.shadowed()) p.add(new Chip("Shadowed", "layers", Tone.WARNING));
+		if (edits != null) {
+			boolean own = edits.own(s.path());
+			JButton change = Buttons.withIcon(Buttons.action(own ? "Edit" : "Copy to edit"), own ? "file-text" : "copy",
+				own ? this::edit : this::copy);
+			change.setName("edit-skill");
+			this.change = change;
+			change.setToolTipText(own ? "Change what this skill says"
+				: "Make a copy in Your skills, which the assistant uses in place of this one, and change that");
+			p.add(change);
+		}
+		return (p.getComponentCount() == 0) ? null : p;
+	}
+
+	/** The instructions a skill's value holds, or what it points at when they are kept elsewhere. */
+	static String text(ACell value) {
+		ACell content = RT.getIn(value, "content");
+		if (RT.getIn(content, "inline") instanceof AString inline) return inline.toString();
+		if (content instanceof AString ref) return "Kept at " + ref;
+		if (value instanceof AString ref) return "Kept at " + ref;
+		return "This skill has no instructions of its own.";
+	}
+
+	private void say(String text, boolean error) {
+		status.setText((text == null || text.isBlank()) ? " " : text);
+		Styles.classes(status, Styles.SMALL, error ? Styles.ERROR : Styles.MUTED);
+	}
+
+	/** Opens the editor on the skill as it is kept now. */
+	private void edit() {
+		if (editing()) return;
+		say("Reading…", false);
+		edits.read(node.path(), (value, error) -> {
+			if (error != null || !(value instanceof AMap)) {
+				say((error != null) ? error : "This skill is kept elsewhere and can't be changed here.", true);
+				return;
+			}
+			say(null, false);
+			open(value);
+		});
+	}
+
+	@SuppressWarnings("unchecked")
+	private void open(ACell value) {
+		kept = value;
+		AMap<AString, ACell> map = (AMap<AString, ACell>) value;
+		boolean inline = RT.getIn(value, "content", "inline") instanceof AString
+			|| RT.getIn(value, "content") == null;
+		TextArea what = new TextArea(3, 40);
+		what.setName("edit-description");
+		what.setLineWrap(true);
+		what.setWrapStyleWord(true);
+		what.setText(RT.getIn(value, "description") instanceof AString d ? d.toString() : "");
+		TextArea body = new TextArea(18, 40);
+		body.setName("edit-instructions");
+		body.setLineWrap(true);
+		body.setWrapStyleWord(true);
+		body.setText(inline && RT.getIn(value, "content", "inline") instanceof AString t ? t.toString() : "");
+		body.setEditable(inline);
+
+		Section form = new Section("Editing " + node.label(), null, -1);
+		form.row(Labels.small("What it is for: one line the assistant sees before loading it", Styles.MUTED));
+		form.row(Scrolls.vertical(what));
+		form.row(Labels.small(inline ? "Instructions: what the assistant reads when it loads the skill"
+			: "Its instructions are kept elsewhere and can't be changed here", Styles.MUTED));
+		if (inline) form.row(Scrolls.vertical(body));
+		JButton save = Buttons.primary("Save");
+		save.setName("save-skill");
+		JButton cancel = Buttons.secondary("Cancel");
+		cancel.setName("cancel-edit");
+		JPanel buttons = new JPanel(new MigLayout("insets 4 0 0 0, gapx 8", "[][]16[grow,fill]", ""));
+		buttons.setOpaque(false);
+		buttons.add(save);
+		buttons.add(cancel);
+		buttons.add(status, "wmin 0");
+		form.row(buttons);
+		cancel.addActionListener(e -> close(true));
+		save.addActionListener(e -> {
+			AMap<AString, ACell> next = map.assoc(Strings.create("description"), Strings.create(what.getText().strip()));
+			if (inline) {
+				AMap<AString, ACell> content = (RT.getIn(value, "content") instanceof AMap<?, ?> c)
+					? (AMap<AString, ACell>) c : Maps.of("contentType", "text/markdown");
+				next = next.assoc(Strings.create("content"), content.assoc(Strings.create("inline"), Strings.create(body.getText())));
+			}
+			if (next.equals(kept)) {
+				close(true);
+				return;
+			}
+			save.setEnabled(false);
+			say("Saving…", false);
+			// One write of the whole skill: it is all saved or none of it, and the page then follows the value.
+			edits.write(node.path(), kept, next, error -> {
+				save.setEnabled(true);
+				if (error != null) say(error, true);
+				else close(false);
+			});
+		});
+		editor = form;
+		change.setEnabled(false);
+		int at = getComponentZOrder(about);
+		remove(about);
+		if (instructions != null) remove(instructions);
+		add(form, at);
+		revalidate();
+		repaint();
+		what.requestFocusInWindow();
+	}
+
+	/** Leaves the editor. After a save the page is made again from the new value; after a cancel it goes back as it was. */
+	private void close(boolean cancelled) {
+		if (editor == null) return;
+		int at = getComponentZOrder(editor);
+		remove(editor);
+		editor = null;
+		change.setEnabled(true);
+		add(about, at);
+		if (instructions != null) add(instructions, at + 1);
+		say(null, false);
+		revalidate();
+		repaint();
+		if (!cancelled) edits.show(node.path());
+	}
+
+	/** Copies a skill the owner cannot change into their own skills, where a skill of the same name takes its place. */
+	private void copy() {
+		SkillIndex.Skill s = node.skill();
+		String to = "w/skills/" + s.name();
+		say("Copying…", false);
+		edits.read(s.path(), (value, error) -> {
+			if (error != null || !(value instanceof AMap)) {
+				say((error != null) ? error : "This skill is kept elsewhere and can't be copied from here.", true);
+				return;
+			}
+			edits.write(to, null, value, refused -> {
+				if (refused != null) say(refused, true);
+				else {
+					say("Copied to Your skills as " + s.name() + ".", false);
+					edits.show(to);
+				}
+			});
+		});
+	}
+
+	/** Makes a new, empty skill of the owner's and shows it. */
+	private void create() {
+		String name = edits.askName();
+		if (name == null) return;
+		if (!name.matches("[a-z0-9]+(-[a-z0-9]+)*") || name.length() > 64) {
+			say("A skill's name is lowercase letters, digits and hyphens, such as weekly-report.", true);
+			return;
+		}
+		String to = node.path() + "/" + name;
+		ACell value = Maps.of("name", name, "description", "",
+			"content", Maps.of("contentType", "text/markdown", "inline", ""));
+		say("Making " + name + "…", false);
+		edits.write(to, null, value, refused -> {
+			if (refused != null) say(refused, true);
+			else {
+				say(null, false);
+				edits.show(to);
+			}
+		});
 	}
 
 	/** The figures that say what this is at a glance, side by side. */

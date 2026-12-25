@@ -242,7 +242,9 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 		TreePath p = tree.getSelectionPath();
 		DefaultMutableTreeNode t = (p != null && p.getLastPathComponent() instanceof DefaultMutableTreeNode n && n != root)
 			? n : null;
-		page = (t == null) ? null : new SkillPage(nodeOf(t), tools, child -> open(t, child));
+		// A skill being changed is left as it is while the skills are read again under it: what was typed stays.
+		if (page != null && page.editing() && (rebuilding || (t != null && page.path().equals(nodeOf(t).path())))) return;
+		page = (t == null) ? null : new SkillPage(nodeOf(t), tools, child -> open(t, child), (host == null) ? null : edits);
 		JComponent view = (page == null) ? nothing() : Scrolls.vertical(page);
 		detail.removeAll();
 		detail.add(view, BorderLayout.CENTER);
@@ -259,6 +261,113 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 				return;
 			}
 		}
+	}
+
+	/**
+	 * Reading and writing skills where they are kept, as the owner. Both
+	 * are called off the event thread and may take a moment; a refusal or a
+	 * failure is thrown, with words fit to show.
+	 */
+	public interface Host {
+		/** The value at {@code path}, or null when nothing is there. */
+		convex.core.data.ACell read(String path) throws Exception;
+
+		/** Puts {@code value} at {@code path} in one write, if what is there is still {@code base} (null: nothing). */
+		void write(String path, convex.core.data.ACell base, convex.core.data.ACell value) throws Exception;
+
+		/** The skills may have changed: read them again. */
+		void changed();
+	}
+
+	private Host host;
+	/** For tests: the host's work is done where it is asked for, not on a thread of its own. */
+	boolean inline;
+
+	/** Lets the screen show a skill's own text and change the owner's own skills; null (the default) for neither. */
+	public void setHost(Host host) {
+		this.host = host;
+		showSelected();
+	}
+
+	private final SkillPage.Edits edits = new SkillPage.Edits() {
+		@Override
+		public boolean own(String path) {
+			// The owner's workspace is theirs to write; whether a write is allowed is still the venue's to say.
+			return path.startsWith("w/skills/");
+		}
+
+		@Override
+		public void read(String path, java.util.function.BiConsumer<convex.core.data.ACell, String> done) {
+			Host h = host;
+			work(() -> {
+				convex.core.data.ACell value = h.read(path);
+				if (value == null) throw new IllegalStateException("Nothing is kept at " + path + " now.");
+				return value;
+			}, done);
+		}
+
+		@Override
+		public void write(String path, convex.core.data.ACell base, convex.core.data.ACell value,
+				java.util.function.Consumer<String> done) {
+			Host h = host;
+			work(() -> {
+				h.write(path, base, value);
+				return null;
+			}, (nothing, error) -> {
+				if (error == null) h.changed();
+				done.accept(error);
+			});
+		}
+
+		@Override
+		public void show(String path) {
+			SkillPage was = page;
+			page = null; // made again from what is kept now
+			if (!select(path)) pendingReveal = path;
+			if (page == null) {
+				page = was;
+				showSelected();
+			}
+		}
+
+		@Override
+		public String askName() {
+			String name = tau.ui.components.Dialogs.prompt(SkillsScreen.this, "New skill",
+				"A short name for the skill, in lowercase letters, digits and hyphens:", "");
+			return (name == null || name.isBlank()) ? null : name.strip();
+		}
+	};
+
+	private interface Work<T> {
+		T run() throws Exception;
+	}
+
+	/** Runs {@code work} off the event thread and tells {@code done}, on it, what it gave or why it failed. */
+	private <T> void work(Work<T> work, java.util.function.BiConsumer<T, String> done) {
+		if (inline) {
+			T value = null;
+			String error = null;
+			try {
+				value = work.run();
+			} catch (Exception e) {
+				error = e.getMessage();
+			}
+			done.accept(value, error);
+			return;
+		}
+		Thread.ofVirtual().name("tau-skill-edit").start(() -> {
+			T value = null;
+			String error = null;
+			try {
+				value = work.run();
+			} catch (Exception e) {
+				Throwable cause = (e instanceof java.util.concurrent.ExecutionException && e.getCause() != null) ? e.getCause() : e;
+				error = (cause.getMessage() == null || cause.getMessage().isBlank()) ? cause.toString() : cause.getMessage();
+			}
+			T v = value;
+			String why = error;
+			javax.swing.SwingUtilities.invokeLater(() -> done.accept(v, why));
+		});
 	}
 
 	/** The page of whatever is selected, or null: for tests. */
