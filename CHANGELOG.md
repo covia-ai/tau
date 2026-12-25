@@ -29,6 +29,9 @@ identity.
   the assistant can put a button in the chat that takes you to the right place
   or opens the form you need. Nothing opens until you press it
   ([NAVIGATION.md](docs/NAVIGATION.md#what-an-agent-can-offer)).
+- **Use it from the keyboard.** Tab, the arrow keys and Enter reach nearly everything,
+  with a ring showing where you are, and fields and buttons have names for a
+  screen reader ([DESIGN.md](docs/DESIGN.md#controls-and-navigation)).
 - **Connect the services you use.** GitHub, Linear, Jira, Notion, Slack and
   more, any remote MCP server, and web search. Each key works only at its own
   service's addresses ([CONNECTIONS.md](docs/CONNECTIONS.md)).

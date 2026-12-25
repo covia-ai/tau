@@ -75,6 +75,19 @@ class RowKeysTest {
 		assertNull(RowKeys.at(List.of(), "1", 0));
 	}
 
+	/** A panel of differing buttons never leaves the keyboard on some other action, and keeps it when it has none. */
+	@Test
+	void aPanelOfActionsGivesTheFirstWhenOneIsGone() {
+		RowKeys.id(b, "2");
+		assertSame(b, RowKeys.target(column, new RowKeys.Place("2", 0)));
+		assertSame(a, RowKeys.target(column, new RowKeys.Place("gone", 2)));
+		assertSame(column, RowKeys.target(column, new RowKeys.Place(null, -1)));
+		column.removeAll();
+		assertSame(column, RowKeys.target(column, new RowKeys.Place("2", 0)));
+		RowKeys.install(column);
+		assertNull(RowKeys.target(column, new RowKeys.Place("2", 0)));
+	}
+
 	@Test
 	void aControlTheKeyboardReachesScrollsIntoView() {
 		JPanel tall = new JPanel(null);

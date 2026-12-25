@@ -127,7 +127,12 @@ right-click on it would (`Keys.onMenu`). A focus ring shows where the keyboard i
 and only while it is in use. A column of rows, such as the sidebar or the
 chats, is one stop for Tab, and the arrow keys move within it (`RowKeys`). A
 control that shows only an icon takes its spoken name from its tooltip, so
-give every one a tooltip.
+give every one a tooltip. A field takes its spoken name from the label
+`addField` gives it, also when it stands inside a panel or a scroll pane as its
+only input; elsewhere, set one. Something drawn, such as a figure
+that opens a page, gets its keys from `Keys.onPress`. A form in a dialog
+opens with the cursor in the field at fault, else in its first field unless it
+starts with a tick box or a button, and Escape closes the dialog.
 
 The [breadcrumbs](NAVIGATION.md) draw every name alike, so going further in
 only adds to the end of the path. A tab changes the page. A filter changes

@@ -89,6 +89,7 @@ public final class SecretsPanel extends SettingsPage {
 		// The field gives way inside the row's width cap, so the button keeps its whole label.
 		JPanel saveRow = new JPanel(new MigLayout("insets 0, fillx", "[grow,fill]8[]", ""));
 		saveRow.setOpaque(false);
+		valueField.getAccessibleContext().setAccessibleName("Value");
 		saveRow.add(valueField, "growx, wmin 0");
 		saveRow.add(primary, "wmin pref");
 		addField("Value", "Stored encrypted; saving under an existing name replaces its value", saveRow);

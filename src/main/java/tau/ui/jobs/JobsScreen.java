@@ -272,6 +272,10 @@ public final class JobsScreen extends JPanel implements NavPage {
 			}
 		});
 		status.setToolTipText("How they stand");
+		status.getAccessibleContext().setAccessibleName("Status");
+		starter.getAccessibleContext().setAccessibleName("Started by");
+		range.getAccessibleContext().setAccessibleName("Time range");
+		list.getAccessibleContext().setAccessibleName("Jobs");
 		status.addActionListener(e -> refilter());
 		filters.add(status);
 		starter.addItem(ANYONE);

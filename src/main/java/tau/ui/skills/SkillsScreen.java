@@ -83,6 +83,7 @@ public final class SkillsScreen extends JPanel implements tau.ui.nav.NavPage {
 		header.detail(agent);
 		add(header, BorderLayout.NORTH);
 
+		tree.getAccessibleContext().setAccessibleName("Skills");
 		tree.setRootVisible(false);
 		tree.setShowsRootHandles(true);
 		tree.setCellRenderer(new Renderer());
