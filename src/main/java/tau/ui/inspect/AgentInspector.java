@@ -250,7 +250,7 @@ public final class AgentInspector {
 		if (a.permissions() != null) {
 			for (String p : a.permissions()) {
 				if (tau.model.AgentPermissions.UNRESTRICTED_WORDS.equals(p)) d.pair("Permissions", p, Styles.WARNING);
-				else d.prose(p);
+				else permission(d, p);
 			}
 		}
 		if (!a.always().isEmpty()) {
@@ -268,6 +268,33 @@ public final class AgentInspector {
 			list(d, a.unavailable(), "");
 		}
 		return d;
+	}
+
+	/**
+	 * One permission as the list shows it: {@code words}, what the agent may
+	 * do, and {@code asksFirst}, when it asks the owner first, or null where
+	 * it may do it outright.
+	 */
+	record Permission(String words, String asksFirst) {
+
+		/** Splits the venue's words, which end with when it asks first in brackets: "Write to your drives (asks you first …)". */
+		static Permission of(String words) {
+			int aside = words.endsWith(")") ? words.lastIndexOf(" (asks you first") : -1;
+			if (aside < 0) return new Permission(words, null);
+			String when = words.substring(aside + 2, words.length() - 1);
+			return new Permission(words.substring(0, aside), Character.toUpperCase(when.charAt(0)) + when.substring(1));
+		}
+	}
+
+	/**
+	 * One permission as a line of the list: a green check for what it may do
+	 * outright, and an amber hourglass, the mark of what waits on the owner,
+	 * where it asks first, with when it asks following the words, muted.
+	 */
+	private static void permission(Readout d, String words) {
+		Permission p = Permission.of(words);
+		if (p.asksFirst() == null) d.point("check", tau.ui.components.Tone.SUCCESS, p.words(), null);
+		else d.point("hourglass", tau.ui.components.Tone.WARNING, p.words(), p.asksFirst());
 	}
 
 	/** Everything technical about the agent, for the Details fold: nothing that was on the page is dropped. */

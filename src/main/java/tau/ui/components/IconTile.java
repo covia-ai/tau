@@ -4,18 +4,23 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
 
 import javax.swing.Icon;
 import javax.swing.JLabel;
 
+import com.formdev.flatlaf.ui.FlatUIUtils;
 import com.formdev.flatlaf.util.UIScale;
 
 /**
  * One concept, one Lucide icon: the house pattern for a screen, a settings
  * page, or a kind of thing. The icon is plain, in the text colour, never
- * tinted by its concept and never on a tile; the tile keeps only its size,
- * 32 px in lists and 40 px in headers, with the icon taking 18 px of 32.
- * Colours are read when painting, so the icon follows a theme change.
+ * tinted by its concept. From {@value #RAISED_FROM} px up (32 px in lists,
+ * 40 px in headers) it stands on a small raised tile, the same for every
+ * concept, so a row of them reads as a row of things and not as a column of
+ * text; smaller, beside a navigation label, it is the icon alone. The icon
+ * takes 18 px of 32. Colours are read when painting, so both follow a theme
+ * change.
  */
 @SuppressWarnings("serial")
 public final class IconTile extends JLabel {
@@ -72,6 +77,10 @@ public final class IconTile extends JLabel {
 		}
 	}
 
+	/** The size, unscaled, from which the icon stands on a tile. */
+	static final int RAISED_FROM = 28;
+	private static final int ARC = 9;
+
 	private final int size;
 
 	public IconTile(Concept concept, int size) {
@@ -105,6 +114,33 @@ public final class IconTile extends JLabel {
 				return getIconWidth();
 			}
 		};
+	}
+
+	/** True when this tile paints its raised ground: a tile of list or header size. */
+	boolean raised() {
+		return size >= RAISED_FROM;
+	}
+
+	@Override
+	protected void paintComponent(Graphics g) {
+		if (raised()) {
+			Graphics2D g2 = (Graphics2D) g.create();
+			try {
+				FlatUIUtils.setRenderingHints(g2);
+				int w = getWidth();
+				int h = getHeight();
+				float arc = UIScale.scale((float) ARC);
+				// A step off whatever it stands on, panel or card: the text colour, faintly, lit from above.
+				g2.setPaint(new java.awt.GradientPaint(0, 0, Theme.fade(Theme.foreground(), 0.11f), 0, h,
+					Theme.fade(Theme.foreground(), 0.05f)));
+				g2.fill(FlatUIUtils.createComponentRectangle(0, 0, w, h, arc));
+				g2.setColor(Theme.fade(Theme.foreground(), 0.12f));
+				FlatUIUtils.paintOutline(g2, 0, 0, w, h, UIScale.scale(1f), arc);
+			} finally {
+				g2.dispose();
+			}
+		}
+		super.paintComponent(g);
 	}
 
 	@Override

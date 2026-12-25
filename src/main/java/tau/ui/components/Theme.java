@@ -421,6 +421,26 @@ public final class Theme {
 		return FlatUIUtils.getUIColor("Tau.spark.glow", 0xBDE3FF);
 	}
 
+	/**
+	 * The faint edge of a raised surface (a {@link Card}, an {@link IconTile}):
+	 * the surface moved a little towards the text colour, so the surface has a
+	 * shape of its own on the panel without a line that reads as a border.
+	 */
+	public static Color cardEdge() {
+		return blend(surface(), foreground(), isDark() ? 0.10f : 0.12f);
+	}
+
+	/**
+	 * {@code fill} lit from above over {@code height} pixels: a shade lighter
+	 * at the top than the fill itself at the foot, which is what makes a flat
+	 * patch of colour read as a surface. A see-through fill is left as it is.
+	 */
+	public static java.awt.Paint lit(Color fill, int height) {
+		if (fill.getAlpha() < 255 || height <= 0) return fill;
+		Color top = blend(fill, Color.WHITE, isDark() ? 0.045f : 0.5f);
+		return new java.awt.GradientPaint(0, 0, top, 0, height, fill);
+	}
+
 	/** {@code base} moved {@code amount} (0–1) of the way towards {@code towards}. */
 	public static Color blend(Color base, Color towards, float amount) {
 		return ColorFunctions.mix(towards, base, amount);

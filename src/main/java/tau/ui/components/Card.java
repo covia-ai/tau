@@ -16,6 +16,11 @@ import com.formdev.flatlaf.util.UIScale;
  * surface} unless told otherwise, and can carry a hairline outline. The arc and
  * outline scale with the UI like FlatLaf's own components.
  *
+ * <p>A card reads as raised, not as a patch of colour: its fill is lit from
+ * above, a shade lighter at the top than at the foot, and a card on the
+ * theme's own surface carries a faint {@linkplain Theme#cardEdge edge} unless
+ * it is given an outline of its own.
+ *
  * <p>Colours are read when painting — override {@link #fill()} and
  * {@link #outline()} for a card whose look depends on its state.
  */
@@ -68,8 +73,10 @@ public class Card extends JPanel {
 		return (fill != null) ? fill.get() : Theme.surface();
 	}
 
+	/** The outline given, or for a card on the theme's own surface its faint edge; none on a fill of its own. */
 	protected Color outline() {
-		return (outline != null) ? outline.get() : null;
+		if (outline != null) return outline.get();
+		return (fill == null) ? Theme.cardEdge() : null;
 	}
 
 	@Override
@@ -82,7 +89,7 @@ public class Card extends JPanel {
 			int h = getHeight();
 			Color f = fill();
 			if (f != null) {
-				g2.setColor(f);
+				g2.setPaint(Theme.lit(f, h));
 				g2.fill(FlatUIUtils.createComponentRectangle(0, 0, w, h, a));
 			}
 			Color o = outline();
