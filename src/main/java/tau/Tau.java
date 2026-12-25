@@ -150,6 +150,21 @@ public final class Tau {
 				return new WindowOperation.View(who, window.onScreen(), window.seen(), window.seenBefore(), window.places());
 			}, SwingUtilities::invokeLater);
 		}
+
+		@Override
+		public java.util.function.Consumer<java.net.URI> browser() {
+			if (!tau.ui.components.Links.supported()) {
+				throw new covia.exception.ConflictException(APP_NAME + " can't open a browser on this computer. Give the owner the link in your reply");
+			}
+			return link -> tau.ui.components.Links.open(link.toString());
+		}
+
+		@Override
+		public java.util.function.Consumer<String> clipboard() {
+			return text -> SwingUtilities.invokeLater(() -> {
+				if (window != null) tau.ui.components.Clipboard.copy(text, window.getRootPane());
+			});
+		}
 	};
 	private final AtomicLong chatBindings = new AtomicLong();
 	/** The owner already agreed, at startup, to take over the instance found running. */

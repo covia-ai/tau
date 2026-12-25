@@ -1,0 +1,221 @@
+package tau;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.net.URI;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import convex.core.data.ACell;
+import convex.core.data.AString;
+import convex.core.data.Maps;
+import convex.core.data.Strings;
+import convex.core.data.Vectors;
+import convex.core.lang.RT;
+import covia.exception.AuthException;
+import covia.exception.ConflictException;
+import covia.exception.InvalidInputException;
+import covia.grid.HexId;
+import covia.grid.Principals;
+import covia.grid.hitl.Hitl;
+import covia.venue.RequestContext;
+import tau.model.AgentPermissions;
+import tau.model.PrivateAgent;
+import tau.ui.nav.Crumb;
+import tau.ui.nav.NavPoint;
+import tau.ui.nav.Seen;
+
+/**
+ * Opening a link and copying text for the owner: who may ask, what the card
+ * holds, that the owner's own yes in Tau is what acts and nothing else does,
+ * and which links and texts are refused. A stand-in desktop records what was done.
+ */
+class DesktopOperationsTest {
+
+	private static final String OPEN = "v/ops/tau/open-link", COPY = "v/ops/tau/copy-text";
+	private static final String LINK = "https://example.org/guide?a=1#part";
+
+	@TempDir
+	static Path home;
+	private static EmbeddedVenue venue;
+	private static AString owner;
+	private static final BlockingQueue<String> done = new LinkedBlockingQueue<>();
+	/** Whom the window is open for; each test that needs another owner checks refusals alone. */
+	private static volatile WindowOperation.View view;
+
+	@BeforeAll
+	static void boot() throws Exception {
+		venue = EmbeddedVenue.launch(SharedVenue.config(home), new TauAdapter.App() {
+			@Override public void shutdown() { }
+			@Override public CompletableFuture<WindowOperation.View> window() { return CompletableFuture.completedFuture(view); }
+			@Override public Consumer<URI> browser() { return link -> done.add("open " + link); }
+			@Override public Consumer<String> clipboard() { return text -> done.add("copy " + text); }
+		});
+		owner = user("owner");
+		view = new WindowOperation.View(owner.toString(), true,
+			new Seen(List.of(new Crumb("Home", NavPoint.of("home"))), List.of()), null, List.of());
+	}
+
+	@AfterAll
+	static void stop() {
+		if (venue != null) venue.close();
+	}
+
+	@Test
+	void theOwnersYesInTauOpensExactlyTheLinkShown() throws Exception {
+		RequestContext agent = agent("opener", AgentPermissions.ASSISTANT);
+		String id = asked(agent, OPEN, Maps.of("url", LINK));
+		ACell ask = RT.getIn(request(id).record(), Hitl.ASKS, 0);
+		assertEquals(LINK, String.valueOf(RT.getIn(ask, Hitl.PROMPT)));
+		answerInTau(id, true);
+		assertTrue(done(id));
+		assertTrue(done.contains("open " + LINK), done.toString());
+	}
+
+	@Test
+	void copiedTextIsTheTextShownWithNoLineBreakAtItsEnd() throws Exception {
+		RequestContext agent = agent("copier", AgentPermissions.ASSISTANT);
+		String id = asked(agent, COPY, Maps.of("text", "one\r\n\n\nDetails: two\n"));
+		answerInTau(id, true);
+		assertTrue(done(id));
+		assertTrue(done.contains("copy one\n\n\nDetails: two"), done.toString());
+	}
+
+	@Test
+	void aNoAndAYesFromOutsideTauDoNothing() throws Exception {
+		RequestContext agent = agent("refused", AgentPermissions.ASSISTANT);
+		String no = asked(agent, COPY, Maps.of("text", "declined"));
+		String outside = asked(agent, OPEN, Maps.of("url", "https://example.org/outside"));
+		answerInTau(no, false);
+		// A yes given to the venue itself, as a login or a token with full access gives one.
+		run(venue.engine().requestContext(owner, null), Inbox.OP_RESPOND, Hitl.answer(outside).answer(OwnAsks.EXACT, true).build());
+		assertFalse(done(no));
+		assertFalse(done(outside));
+		assertFalse(done.stream().anyMatch(d -> d.contains("declined") || d.contains("outside")), done.toString());
+	}
+
+	@Test
+	void anAgentHasOneCardOfAKindOpenAtATime() throws Exception {
+		RequestContext agent = agent("eager", AgentPermissions.ASSISTANT);
+		String id = asked(agent, OPEN, Maps.of("url", LINK));
+		refused(ConflictException.class, agent, OPEN, Maps.of("url", "https://example.org/other"));
+		OwnAsks.close(venue.engine(), owner, HexId.parse(Strings.create(id)), "Test over");
+	}
+
+	@Test
+	void onlyTheOwnersOwnAgentsMayAsk() throws Exception {
+		ACell input = Maps.of("url", LINK);
+		refused(AuthException.class, venue.engine().requestContext(owner, null), OPEN, input);
+
+		venue.engine().findAdapter(TauAdapter.class).saveEnvoy(owner, "visitor", Maps.of("remote", "Someone"));
+		refused(AuthException.class, agent("visitor", AgentPermissions.ASSISTANT), OPEN, input);
+		refused(AuthException.class, agent("visitor-copy", PrivateAgent.CAPS), COPY, Maps.of("text", "x"));
+
+		AString other = user("other");
+		refused(AuthException.class, agent(other, "theirs", AgentPermissions.ASSISTANT), OPEN, input);
+		refused(AuthException.class, agent(other, "theirs-too", AgentPermissions.ASSISTANT), COPY, Maps.of("text", "x"));
+		assertEquals(List.of(), OwnAsks.open(venue.engine(), other));
+	}
+
+	@Test
+	void aLinkIsAWebAddressShownAsItIs() {
+		assertEquals(LINK, DesktopOperations.link(LINK).toString());
+		assertEquals("https://xn--pypal-4ve.com/", DesktopOperations.link("https://p\u0430ypal.com").toString());
+		for (String bad : List.of("file:///etc/passwd", "javascript:alert(1)", "mailto:a@example.org", "ms-settings:about",
+			"https://example.org@evil.test/", "https://user:pass@evil.test/", "https://example.org\\@evil.test/",
+			"https://evil.test\\.example.org/", "https:evil.test", "https:///evil.test", "https://2130706433/", "https://127.1/", "https://0x7f000001/", "https://a.0x7f/", "https://0177.0.0.1/", "https://a b.test/",
+			"\\\\server\\share", "C:\\run.exe", "https://exa\u200Bmple.org\u202E/")) {
+			assertThrows(InvalidInputException.class, () -> DesktopOperations.link(bad), bad);
+		}
+	}
+
+	@Test
+	void anAddressOnTheOwnersOwnNetworkIsTold() {
+		for (String host : List.of("localhost", "127.0.0.1", "10.1.2.3", "192.168.0.1", "172.16.0.1", "169.254.169.254", "100.64.0.1",
+			"0.0.0.0", "[::1]", "[fd00::1]", "[fe80::1]", "[::ffff:127.0.0.1]", "router", "nas.local", "nas.local.", "box.tail1.ts.net")) {
+			assertTrue(DesktopOperations.local(host), host);
+		}
+		for (String host : List.of("example.org", "8.8.8.8", "[2606:4700::1111]", "local.example.org")) {
+			assertFalse(DesktopOperations.local(host), host);
+		}
+	}
+
+	@Test
+	void textThatDoesNotShowIsRefused() {
+		for (String fine : List.of("two\n\tlines", "caf\u00e9 \u2014 \u65e5\u672c", "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645",
+			"\ud83d\udc69\u200d\ud83d\udcbb")) {
+			assertEquals(fine, DesktopOperations.copyable(fine));
+		}
+		for (String bad : List.of("rm\u200B -rf", "a\u202Eb", "a\u0000b", "a\u001B[2Jb", "a\rb", "a\u2028b", "a\u200Db", "x\udb40\udc41")) {
+			assertThrows(InvalidInputException.class, () -> DesktopOperations.copyable(bad), bad);
+		}
+	}
+
+	@Test
+	void aKeyOrTooMuchToCheckIsRefusedBeforeAnyCard() throws Exception {
+		RequestContext agent = agent("careless", AgentPermissions.ASSISTANT);
+		refused(InvalidInputException.class, agent, COPY, Maps.of("text", "sk-ant-" + "a1b2c3d4".repeat(4)));
+		refused(InvalidInputException.class, agent, COPY, Maps.of("text", "a".repeat(DesktopOperations.MAX_TEXT + 1)));
+		refused(InvalidInputException.class, agent, OPEN, Maps.of("url", "https://example.org/?k=ghp_" + "a1b2c3d4".repeat(5)));
+		refused(InvalidInputException.class, agent, OPEN, Maps.of("text", LINK));
+	}
+
+	// ------------------------------------------------------------------
+
+	private static String asked(RequestContext agent, String op, ACell input) throws Exception {
+		return String.valueOf(RT.getIn(run(agent, op, input), "request"));
+	}
+
+	private static boolean done(String id) throws Exception {
+		return venue.engine().findAdapter(TauAdapter.class).changeGate().done(id).get(20, TimeUnit.SECONDS);
+	}
+
+	private static void refused(Class<? extends Exception> why, RequestContext ctx, String op, ACell input) {
+		ExecutionException e = assertThrows(ExecutionException.class, () -> run(ctx, op, input));
+		assertTrue(why.isInstance(e.getCause()), String.valueOf(e.getCause()));
+	}
+
+	private static OwnAsks.Open request(String id) {
+		return OwnAsks.open(venue.engine(), owner).stream().filter(o -> Ids.text(o.id()).equals(id)).findFirst().orElseThrow();
+	}
+
+	/** Answers as the owner's window does. */
+	private static void answerInTau(String id, boolean yes) throws Exception {
+		Inbox.answer(venue.clientAs(owner.toString()), id, new Inbox.Answer(Map.of(OwnAsks.EXACT, yes), Map.of(), List.of(), null));
+	}
+
+	private static AString user(String name) {
+		AString did = Strings.create(Identity.of(name).userDID(venue.did()));
+		venue.engine().getVenueState().users().ensure(did.toString());
+		return did;
+	}
+
+	private static RequestContext agent(String id, ACell caps) throws Exception {
+		return agent(owner, id, caps);
+	}
+
+	private static RequestContext agent(AString user, String id, ACell caps) throws Exception {
+		run(venue.engine().requestContext(user, null), "v/ops/agent/create", Maps.of("agentId", id, "config",
+			Maps.of("caps", caps, "tools", Vectors.empty())));
+		return venue.engine().context(user, Principals.agentDID(user, Strings.create(id)));
+	}
+
+	private static ACell run(RequestContext ctx, String op, ACell input) throws Exception {
+		return venue.engine().jobs().invokeInternal(op, input, ctx).get(20, TimeUnit.SECONDS);
+	}
+}

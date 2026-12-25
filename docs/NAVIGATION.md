@@ -172,11 +172,42 @@ and nothing happens until you press the button (`ShowOperation`, `Offer`).
 - Completing a form is you acting in Tau's window, so it asks for no approval
   of its own.
 
+## What an agent can ask to do on your desktop
+
+Two operations ask for something outside Tau's window
+(`DesktopOperations`). Each puts a card in your Inbox, and pressing Approve is
+what does it.
+
+| Operation | What Approve does | The card shows |
+|---|---|---|
+| `v/ops/tau/open-link` (`tau_open_link`) | Opens a web link in your browser | The site, and the full link |
+| `v/ops/tau/copy-text` (`tau_copy_text`) | Puts text on your clipboard | The full text, and how many lines it has |
+
+- It asks every time. There is no *Always allow*, and no setting that lets
+  an agent go ahead. Only your own yes in Tau's window counts: not one given
+  through a login or an access token, nor by an agent you let answer
+  requests. It happens on the press, so an old yes is never used later
+  (`ChangeGate.onApproval`).
+- What you see is what happens. A link is `http` or `https`, holds no user
+  name or password, and is shown in plain characters, so a look-alike letter
+  shows as a code. Text holding a character that doesn't show is refused, and
+  so is a link or text too long to check or with something shaped like a key.
+- The card says when a link goes to this computer or your own network, judged
+  by its name or address, and when text has more than one line, since each may
+  run if pasted into a terminal. Line breaks at the end are left off.
+- An agent has one card of each kind open at a time, which closes after a day
+  or when Tau restarts. The agent is told it asked, not what you answered.
+- Only your own agents may ask, while Tau is unlocked for you. An envoy, a
+  private agent, a god, an access token and another user of the venue can't.
+- No file is opened, since that can run a program, and the clipboard is never
+  read.
 
 ## Known limits
 
 - An agent is not told that you pressed a card, or finished or closed its form.
   It can look at the window again, or ask.
+- A link is checked by its own address. A site can send your browser on to
+  another, as with any link you press.
 - A card shows only in Tau's window, not in a chat you follow in Telegram or
   Discord.
 - The chat on view and the inspect view in front are not addresses.

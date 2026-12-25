@@ -21,7 +21,8 @@ identity.
   ([CONFIGURATION.md](docs/CONFIGURATION.md#chat)).
 - **It knows its way around Tau.** Ask about the screen you were just on, and
   the assistant can put a button in the chat that takes you to the right place
-  or opens the form you need. Nothing opens until you press it
+  or opens the form you need. It can also ask to open a link in your browser
+  or copy text for you to paste. Nothing happens until you press the button
   ([NAVIGATION.md](docs/NAVIGATION.md#what-an-agent-can-offer)).
 - **Connect the services you use.** GitHub, Linear, Jira, Notion, Slack and
   more, any remote MCP server, and web search. Each key works only at its own

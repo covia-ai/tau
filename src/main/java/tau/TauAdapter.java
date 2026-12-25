@@ -80,6 +80,10 @@ import covia.venue.storage.ContentProvider;
  *   <li>{@code v/ops/tau/show} — an agent's card in its chat, offering the
  *       owner a place in the window or one of Tau's own forms to press; it
  *       moves and opens nothing itself ({@link ShowOperation}).</li>
+ *   <li>{@code v/ops/tau/open-link} and {@code v/ops/tau/copy-text}: an
+ *       agent's request to open a link in the owner's browser or put text on
+ *       their clipboard, done when they approve its card in Tau
+ *       ({@link DesktopOperations}).</li>
  *   <li>{@code v/ops/tau/make-envoy} — an envoy for a remote agent, and the
  *       token it reaches the envoy through, made as the caller; and
  *       {@code v/ops/tau/list-envoys} and {@code v/ops/tau/manage-envoy},
@@ -230,6 +234,16 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 		/** The window as it stands ({@code v/ops/tau/window}), read on the event thread. */
 		default CompletableFuture<WindowOperation.View> window() {
 			throw new ConflictException("This " + APP_NAME + " has no window");
+		}
+
+		/** What opens a link in the owner's web browser ({@code v/ops/tau/open-link}), once they have approved it. */
+		default java.util.function.Consumer<java.net.URI> browser() {
+			throw new ConflictException("This " + APP_NAME + " can't open a web browser");
+		}
+
+		/** What puts text on the owner's clipboard ({@code v/ops/tau/copy-text}), once they have approved it. */
+		default java.util.function.Consumer<String> clipboard() {
+			throw new ConflictException("This " + APP_NAME + " has no clipboard");
 		}
 	}
 
@@ -608,7 +622,8 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	@Override
 	protected void installAssets() {
 		for (String op : List.of("info", "context", "delete-skill", "report-skill-feedback",
-			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "window", "show", "make-envoy", "list-envoys",
+			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "window", "show",
+			DesktopOperations.OPEN_LINK, DesktopOperations.COPY_TEXT, "make-envoy", "list-envoys",
 			"manage-envoy", "confirm-change", "confirm-model", "trusted-sites", "create-token", "update-token", "revoke-token",
 			"permissions", "set-permission", "answer-approval", "warn-owner")) installAppOperation(op);
 		for (God god : Gods.ALL) {
@@ -770,6 +785,13 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 		if ("show".equals(op)) {
 			try {
 				return new ShowOperation(app).invoke(ctx, input);
+			} catch (Exception e) {
+				return CompletableFuture.failedFuture(e);
+			}
+		}
+		if (DesktopOperations.OPEN_LINK.equals(op) || DesktopOperations.COPY_TEXT.equals(op)) {
+			try {
+				return new DesktopOperations(this, app).invoke(op, ctx, input);
 			} catch (Exception e) {
 				return CompletableFuture.failedFuture(e);
 			}

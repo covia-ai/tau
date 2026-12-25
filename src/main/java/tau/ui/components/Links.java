@@ -14,12 +14,15 @@ public final class Links {
 	private Links() {
 	}
 
+	/** Whether this computer lets Tau open a browser. */
+	public static boolean supported() {
+		return Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE);
+	}
+
 	/** Opens {@code url} in the default browser; best effort, never throws. */
 	public static void open(String url) {
 		try {
-			if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-				Desktop.getDesktop().browse(URI.create(url));
-			}
+			if (supported()) Desktop.getDesktop().browse(URI.create(url));
 		} catch (Exception e) {
 			log.warn("Could not open {}: {}", url, e.toString());
 		}
