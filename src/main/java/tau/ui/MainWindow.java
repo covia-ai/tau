@@ -2484,12 +2484,9 @@ public final class MainWindow extends JFrame {
 	private void refreshAgentsScreen() {
 		String owner = statesOwner;
 		if (owner == null || !owner.equals(app.actingPrincipal())) return;
-		List<tau.model.AgentRef> agents = lastAgents;
-		boolean operator = app.actingAsOperator();
-		String defaultAgent = lastDefaultAgent;
 		long version = ++agentsVersion;
-		// The agents' states, the tokens and the rooms they post in are read off the event thread; a later refresh's
-		// answer replaces this one's.
+		// The agents' own rows follow the lattice (followAgentStates). The tokens and the rooms they post in are
+		// read off the event thread; a later refresh's answer replaces this one's.
 		new javax.swing.SwingWorker<RosterRead, Void>() {
 			@Override
 			protected RosterRead doInBackground() {
@@ -2499,7 +2496,7 @@ public final class MainWindow extends JFrame {
 				} catch (RuntimeException e) {
 					tokens = List.of(); // no token store yet (still starting): the roster shows the agents alone
 				}
-				return new RosterRead(app.agentStatuses(), tokens, roomsByToken(), roomRefs());
+				return new RosterRead(tokens, roomsByToken(), roomRefs());
 			}
 
 			@Override
@@ -2509,42 +2506,19 @@ public final class MainWindow extends JFrame {
 				try {
 					read = get();
 				} catch (InterruptedException | java.util.concurrent.ExecutionException e) {
-					log.warn("Couldn't read the Agents roster's states: {}", e.toString());
-					read = new RosterRead(null, List.of(), java.util.Map.of(), List.of()); // no states read: rows say Unknown
+					log.warn("Couldn't read the Agents roster's connected tools: {}", e.toString());
+					read = new RosterRead(List.of(), java.util.Map.of(), List.of());
 				}
-				List<tau.ui.agents.AgentsScreen.Row> rows = new java.util.ArrayList<>();
-				for (tau.model.AgentRef a : agents) {
-					String role = operator ? tau.AgentInfo.godRole(a.id()) : null;
-					String status = tau.AgentInfo.rosterStatus(read.statuses() == null ? null : read.statuses().get(a.id()),
-						read.statuses() != null);
-					rows.add(new tau.ui.agents.AgentsScreen.Row(a.id(), a.name(),
-						role != null ? tau.ui.agents.AgentsScreen.Kind.VENUE : tau.ui.agents.AgentsScreen.Kind.YOURS,
-						"This computer", tau.AgentInfo.state(status),
-						role != null ? "Looks after this computer" : "Acts for you", role, agentDID(a.id()), status));
-				}
-				long now = System.currentTimeMillis();
-				java.util.Map<String, List<String>> roomsByToken = read.roomsByToken();
-				agentsScreen.setRoomsByToken(roomsByToken);
-				for (AccessPanel.Row t : read.tokens()) {
-					List<String> posted = roomsByToken.getOrDefault(t.name(), List.of());
-					String grant = (t.unrestricted() ? "Unrestricted" : t.scope())
-						+ (posted.isEmpty() ? "" : " · Posts in rooms: " + String.join(", ", posted));
-					rows.add(new tau.ui.agents.AgentsScreen.Row(t.name(), t.name(),
-						tau.ui.agents.AgentsScreen.Kind.OUTSIDE_MCP, "Unknown",
-						t.expired(now) ? "Token expired" : "Token active", grant, null));
-				}
+				agentsScreen.setRoomsByToken(read.roomsByToken());
+				agentsScreen.setToolRows(tau.ui.agents.AgentRoster.tools(read.tokens(), read.roomsByToken(),
+					System.currentTimeMillis()));
 				lastRooms = read.rooms();
-				agentsScreen.setRows(rows, defaultAgent);
 				showAgentsActivity();
 			}
 		}.execute();
 	}
 
-	/**
-	 * What the Agents roster reads off the event thread: each agent's run state by id, the named tokens, and the
-	 * rooms each token has posted in.
-	 */
-	private record RosterRead(java.util.Map<String, String> statuses, List<AccessPanel.Row> tokens,
+	private record RosterRead(List<AccessPanel.Row> tokens,
 			java.util.Map<String, List<String>> roomsByToken, List<tau.ui.agents.AgentsScreen.RoomRef> rooms) {
 	}
 
@@ -3024,6 +2998,8 @@ public final class MainWindow extends JFrame {
 	private List<tau.Inbox.Request> lastRequests = List.of();
 	private java.util.Map<String, String> lastStatuses = java.util.Map.of();
 	private tau.ui.binding.Watcher.Watch<?> statesWatch;
+	/** The watch that keeps the Agents table's own rows as the principal's agents are in the lattice. */
+	private tau.ui.binding.Watcher.Watch<?> rosterWatch;
 	private EmbeddedVenue statesVenue;
 	private String statesOwner;
 
@@ -3038,6 +3014,8 @@ public final class MainWindow extends JFrame {
 		statesOwner = owner;
 		if (statesWatch != null) statesWatch.close();
 		statesWatch = null;
+		if (rosterWatch != null) rosterWatch.close();
+		rosterWatch = null;
 		// A late roster read and the previous principal's rows must expire together.
 		agentsVersion++;
 		lastAgents = List.of();
@@ -3050,6 +3028,15 @@ public final class MainWindow extends JFrame {
 		lastStatuses = java.util.Map.of();
 		showWithYou();
 		if (venue == null || owner == null) return;
+		// The Agents table's own rows are a view of the principal's agents in the lattice: an agent made, renamed,
+		// stopped or deleted by anyone shows while the table is on screen, with no refresh.
+		java.util.function.Consumer<convex.core.data.AMap<convex.core.data.AString, convex.core.data.ACell>> roster =
+			agents -> {
+				String standard = app.defaultAgentId();
+				agentsScreen.setAgentRows(tau.ui.agents.AgentRoster.agents(agents, owner, standard,
+					app.standardAssistantId(), app.actingAsOperator()), standard);
+			};
+		rosterWatch = tau.ui.binding.Watcher.watch(agentsScreen, venue.agentsOf(owner), roster, () -> roster.accept(null));
 		statesWatch = tau.ui.binding.Watcher.observe(() -> statesCell(venue, owner), value -> {
 			java.util.Map<String, String> states = new java.util.LinkedHashMap<>();
 			if (value instanceof convex.core.data.AMap<?, ?> m) {

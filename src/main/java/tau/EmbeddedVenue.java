@@ -501,6 +501,12 @@ public final class EmbeddedVenue implements AutoCloseable {
 		return covia.venue.SecretStore.keys(engine().getKeyPair());
 	}
 
+	/** {@code userDID}'s agents, each one's record by id, for a view to watch ({@link tau.ui.agents.AgentRoster}). */
+	public covia.venue.Agents agentsOf(String userDID) {
+		// at() binds the account's place whether or not its record exists yet
+		return engine().getVenueState().users().at(convex.core.data.Strings.create(userDID)).agents();
+	}
+
 	/** {@code userDID}'s job index, read straight from the in-process lattice ({@link JobList}). */
 	public covia.venue.Jobs jobs(String userDID) {
 		// at() binds the account's place whether or not its record exists yet

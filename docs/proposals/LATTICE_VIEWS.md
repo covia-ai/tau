@@ -106,6 +106,15 @@ The table's columns, actions and look do not change. The test of the step is
 that an agent's state changes in the table while it is open, with no visit
 away and back.
 
+Built so far: the principal's own rows. `AgentRoster` is the projection, and
+the main window hands the table whatever it makes of the principal's `Agents`
+each time that value changes, so an agent made, renamed or deleted by anyone
+shows while the table is open. An agent's run state in the table is the one
+the venue observes, which the main window already follows each second for
+"With you"; the record's own status is what a row shows until that arrives.
+Still read once on the way in: the connected tools' rows, from the access
+tokens and the rooms each has posted in. Steps 4 and 5 wait for those.
+
 ## After the Agents table
 
 In order of how much a stale view costs the owner: an agent's own page, the

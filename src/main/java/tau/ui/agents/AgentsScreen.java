@@ -196,6 +196,8 @@ public final class AgentsScreen extends JPanel {
 	private final JPanel tableArea = new JPanel(new BorderLayout());
 	private final JScrollPane scroll;
 	private List<Row> all = List.of();
+	/** The two halves of {@link #all}: the principal's own agents, then the connected tools. */
+	private List<Row> agents = List.of(), tools = List.of();
 	private String defaultId;
 	private Filter filter = Filter.ALL;
 	/** The orbit map: beside the table in a wide window, else a band above it. */
@@ -710,8 +712,33 @@ public final class AgentsScreen extends JPanel {
 
 	/** Replace the rows; {@code defaultId} is the standard agent, which can't be deleted. */
 	public void setRows(List<Row> rows, String defaultId) {
-		this.all = List.copyOf(rows);
+		List<Row> agents = new ArrayList<>(), tools = new ArrayList<>();
+		for (Row r : rows) (r.kind() == Kind.OUTSIDE_MCP ? tools : agents).add(r);
+		this.tools = List.copyOf(tools);
+		setAgentRows(agents, defaultId);
+	}
+
+	/**
+	 * Replace the principal's own agents' rows, as {@link AgentRoster#agents}
+	 * works them out from the lattice; the connected tools' rows stay.
+	 * {@code defaultId} is the standard agent, which can't be deleted.
+	 */
+	public void setAgentRows(List<Row> agents, String defaultId) {
+		this.agents = List.copyOf(agents);
 		this.defaultId = defaultId;
+		showRows();
+	}
+
+	/** Replace the connected tools' rows ({@link AgentRoster#tools}); the agents' rows stay. */
+	public void setToolRows(List<Row> tools) {
+		this.tools = List.copyOf(tools);
+		showRows();
+	}
+
+	private void showRows() {
+		List<Row> rows = new ArrayList<>(agents);
+		rows.addAll(tools);
+		this.all = List.copyOf(rows);
 		updateRing();
 		refilter();
 		fitRing();
