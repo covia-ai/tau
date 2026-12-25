@@ -4567,21 +4567,39 @@ public final class Tau {
 	 * owner. Nothing is watched for this — the screen re-reads on every visit.
 	 */
 	public void refreshSkills() {
+		// One read at a time: what the Skills screen follows can change many times a second, and a change
+		// that arrives during a read asks for one more when it ends.
+		skillsAsked.set(true);
+		if (!skillsReading.compareAndSet(false, true)) return;
+		Thread t = new Thread(() -> {
+			do {
+				try {
+					while (skillsAsked.getAndSet(false)) readSkills();
+				} finally {
+					skillsReading.set(false);
+				}
+				// Asked again between the last look and letting go: take it up, unless another read has.
+			} while (skillsAsked.get() && skillsReading.compareAndSet(false, true));
+		}, "tau-skills-refresh");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	private final AtomicBoolean skillsReading = new AtomicBoolean(), skillsAsked = new AtomicBoolean();
+
+	/** Reads the current agent's skills as they stand and hands them to the Skills screen. Off the event thread. */
+	private void readSkills() {
 		EmbeddedVenue v = venue;
 		String did = userDID;
 		String aid = agentId;
 		if (v == null || did == null || aid == null) return;
-		Thread t = new Thread(() -> {
-			ACell record = v.agentRecord(did, aid);
-			List<String> skillsets = SkillIndex.skillsetsOf(record);
-			List<SkillIndex.Skill> index = SkillIndex.of(v, did, record);
-			String name = AgentRef.displayName(record, aid, standardAssistantId());
-			SwingUtilities.invokeLater(() -> {
-				if (java.util.Objects.equals(agentId, aid)) window.setSkills(name, skillsets, index);
-			});
-		}, "tau-skills-refresh");
-		t.setDaemon(true);
-		t.start();
+		ACell record = v.agentRecord(did, aid);
+		List<String> skillsets = SkillIndex.skillsetsOf(record);
+		List<SkillIndex.Skill> index = SkillIndex.of(v, did, record);
+		String name = AgentRef.displayName(record, aid, standardAssistantId());
+		SwingUtilities.invokeLater(() -> {
+			if (java.util.Objects.equals(agentId, aid)) window.setSkills(name, skillsets, index);
+		});
 	}
 
 	/** Opens General settings (once the venue is up). */

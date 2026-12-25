@@ -101,7 +101,8 @@ public final class MainWindow extends JFrame {
 	private JPanel mainDeck;
 	private JPanel sessionsPane; // agents + sessions, the split's left side
 	private SessionViews views; // the chat and its tabs, the split's right side
-	private String currentAgentId;
+	/** Read by watches on their own thread as well as here. */
+	private volatile String currentAgentId;
 	private NavBar navBar;
 	private SettingsScreen settingsScreen;
 	private tau.ui.inbox.InboxScreen inboxScreen;
@@ -1119,6 +1120,16 @@ public final class MainWindow extends JFrame {
 		mainDeck.add(inboxScreen, MAIN_INBOX);
 
 		skillsScreen = new tau.ui.skills.SkillsScreen();
+		// A skill is a value in the lattice, and which ones an agent can find is in its record: the screen is
+		// read again when the agent's configuration or the owner's workspace changes while it shows. Both are
+		// asked for on each pass, since the agent and the principal change under the one screen.
+		tau.ui.binding.Watcher.watch(skillsScreen, () -> {
+			String agent = currentAgentId;
+			covia.lattice.Workspace workspace = app.workspace();
+			return convex.core.data.Vectors.of(
+				(agent == null) ? null : convex.core.lang.RT.getIn(app.agentRecord(agent), "config"),
+				(workspace == null) ? null : tau.ui.binding.Watcher.valueOf(workspace));
+		}, value -> app.refreshSkills());
 		mainDeck.add(skillsScreen, MAIN_SKILLS);
 		// Where files live is managed where they are browsed: folders on this
 		// computer and personal drives both apply at once.
