@@ -393,6 +393,12 @@ other peers, so the initial list is not a limit on who it contacts.
   Setting it, even to zero for a free port, opens a separate plain TCP
   listener on **all interfaces**. The venue's HTTP bind address does not
   restrict it. `url` advertises a transport address to other nodes.
+- To connect two Homes on one local network, give one a `port` and list it
+  in the other's `peers` at its local address. Local addresses learned from
+  other nodes are dialled only with `venue.adapters.p2p.allowPrivateURL` set
+  to true, which advertising a local `url` needs too. Leave it false unless
+  you trust the network: with it on, another node can point this Home at
+  devices there.
 
 **Not in Covia yet.** Advertising agents, sending them requests and
 forwarding for other nodes exist only in the experimental Covia build of the
