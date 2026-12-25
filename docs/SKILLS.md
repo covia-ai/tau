@@ -360,13 +360,12 @@ test can:
   words, in at most 450 characters. An entry point is always in view, so it is
   written as the tasks alone.
 - **Body.** When to act, what good looks like, what never to do, whom to ask
-  and which child to load next. Aim for 2,000 bytes; 5,000 is refused. Detail
+  and which child to load next. Aim for 2,000 bytes; over 5,000 is refused. Detail
   most tasks never reach moves into a child.
 - **Tools.** A body names a tool only when the skill brings it, or every
-  assistant holds it. Otherwise it names the skill that does. The envoy skill
-  is the exception: an envoy's setup brings its tools.
-- **Dated facts.** Another product's paths, versions and cut-off dates are
-  checked again before each release.
+  assistant holds it. Otherwise it names the skill that does. The test catches
+  a tool that another shipped skill brings, not a misspelt name. The envoy
+  skill is the exception: an envoy's setup brings its tools.
 
 ## Tests
 

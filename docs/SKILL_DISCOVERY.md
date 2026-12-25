@@ -286,7 +286,7 @@ the external step.
   in two, expert guidance in three and narrow specialisms in four. Record
   actual first choices, unnecessary loads, wrong turns and failures on
   paraphrases. Keep deeper capabilities reachable after compaction.
-- **Mechanism and judgement.** Use `TauSkillsTest`, `SkillIndexTest`,
+- **Mechanism and judgement.** Use `SkillShapeTest`, `TauSkillsTest`, `SkillIndexTest`,
   `SkillTreeTest` and `AssistantScopeTest` with headless fixtures. Test
   bindings, state, effects, denials and restored sessions. Keep model
   evaluations separate from deterministic tests. Compare builds

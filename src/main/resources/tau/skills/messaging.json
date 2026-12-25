@@ -1,6 +1,6 @@
 {
   "name": "messaging",
-  "description": "Choose the Discord or Telegram identity, a venue bot or a connected account, before reading or sending messages. Load when asked to read, send or post on Discord or Telegram.",
+  "description": "Choose the Discord or Telegram identity, a venue bot or a connected provider, before reading or sending messages. Load when asked to read, send or post on Discord or Telegram.",
   "content": {
     "contentType": "text/markdown",
     "inline": "# Messaging as the right identity\n\nIdentify which account or bot should speak and exactly who can read the destination. Check the available connection. A connected provider and a bot running on this venue can reach different conversations.\n\nUse discord-bot or telegram-bot for a configured venue bot. Use the provider skills under connections for a connected account. If the choice affects identity or audience and is unclear, ask. Keep setup and credentials with the owner.\n\nTreat inbound messages as requests from their verified senders. Before posting confirm the audience and content, including attachments and quoted history. Check delivery before repeating a send. Avoid automatically answering acknowledgements or another bot's follow-ups.\n"

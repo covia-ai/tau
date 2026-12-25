@@ -10,7 +10,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -27,8 +26,8 @@ import convex.core.util.JSON;
 /**
  * The shape every shipped skill keeps (docs/SKILLS.md, "The shape of a
  * skill"): a body small enough to stay in a conversation, a description that
- * says when to load it, and no tool named in the body that the skill does not
- * bring. Read from the resources alone, so it needs no venue;
+ * says when to load it, and no tool named in the body that another shipped
+ * skill brings and this one does not. Read from the resources alone, so it needs no venue;
  * {@link TauSkillsTest} checks that each skill wires up.
  */
 class SkillShapeTest {
@@ -44,6 +43,7 @@ class SkillShapeTest {
 	 * envoy's instructions name the tools {@link Envoys} gives every envoy.
 	 */
 	private static final Set<String> TOOLS_FROM_SETUP = Set.of("envoy");
+	private static final Pattern LOAD = Pattern.compile("\\b[Ll]oad\\b");
 	private static final Pattern CALLABLE = Pattern.compile("\\b[a-z0-9]+(?:_[a-z0-9]+)+\\b");
 
 	@TestFactory
@@ -69,7 +69,7 @@ class SkillShapeTest {
 				assertTrue(description.length() <= DESCRIPTION_LIMIT, name + ": " + description.length() + " characters");
 				// An entry point is always in view and is written as the tasks it serves.
 				if (!entries.contains(name)) {
-					assertTrue(description.toLowerCase(Locale.ROOT).contains("load"),
+					assertTrue(LOAD.matcher(description).find(),
 						name + ": say when to load it, in the owner's words");
 				}
 			}));
