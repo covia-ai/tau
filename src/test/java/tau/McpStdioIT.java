@@ -231,7 +231,7 @@ class McpStdioIT {
 				} catch (Exception e) {
 					throw new RuntimeException(e);
 				}
-			}), "A line from the bridge");
+			}, work -> Thread.ofVirtual().start(work)), "A line from the bridge");
 			assertNotNull(line, this::errors);
 			return JSON.parse(line);
 		}

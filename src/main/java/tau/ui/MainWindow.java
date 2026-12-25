@@ -1704,7 +1704,7 @@ public final class MainWindow extends JFrame {
 						log.info("Raising today's limit failed: {}", e.getMessage());
 						return false;
 					}
-				});
+				}, work -> Thread.ofVirtual().start(work));
 			}
 
 			@Override

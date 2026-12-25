@@ -34,6 +34,9 @@ public final class PlanNotices {
 	public static final String TITLE = "Scheduled tasks stopped";
 
 	static final String KEY = "plan";
+
+	/** Asking the service for a token waits on it, so neither runs on the common pool, which other work needs. */
+	private static final Executor OFF_THREAD = work -> Thread.ofVirtual().start(work);
 	/** In the notice's data: the day it is about, so the same words on another day are news again. */
 	private static final AString DAY = Strings.intern("day");
 	/** How near a chat card must be to a failure to have shown it. */
@@ -61,7 +64,7 @@ public final class PlanNotices {
 		this.owner = owner;
 		this.status = status;
 		this.now = now;
-		this.later = CompletableFuture.delayedExecutor(delayMillis, TimeUnit.MILLISECONDS);
+		this.later = CompletableFuture.delayedExecutor(delayMillis, TimeUnit.MILLISECONDS, OFF_THREAD);
 	}
 
 	/** With the real clock and wait. */
@@ -102,7 +105,7 @@ public final class PlanNotices {
 		Instant at = now.get();
 		if (PlanRefusal.isToken(code)) {
 			// Usually passing: the token is replaced now, the next call goes through, and there is no notice.
-			return CompletableFuture.supplyAsync(replaceToken).thenCompose(stands -> stands == null
+			return CompletableFuture.supplyAsync(replaceToken, OFF_THREAD).thenCompose(stands -> stands == null
 				? CompletableFuture.completedFuture(false)
 				: CompletableFuture.supplyAsync(() -> raise(did, stands, at), later));
 		}

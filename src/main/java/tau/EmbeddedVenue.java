@@ -607,7 +607,7 @@ public final class EmbeddedVenue implements AutoCloseable {
 	public CompletableFuture<ACell> relaunchApp() {
 		// The launcher consults the event thread for lock and window state.
 		return CompletableFuture.completedFuture(this).thenComposeAsync(v ->
-			v.operator().run("v/ops/tau/relaunch", Maps.empty()));
+			v.operator().run("v/ops/tau/relaunch", Maps.empty()), AAdapter.VIRTUAL_EXECUTOR);
 	}
 
 	public int port() {
