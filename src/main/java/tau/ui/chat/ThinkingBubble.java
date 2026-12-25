@@ -117,9 +117,9 @@ final class ThinkingBubble extends Card {
 
 		stop = Buttons.icon(Lucide.icon("x", 14, Theme::muted), STOP_REPLY_TIP);
 		// Compact enough to sit on the text line without growing the bubble, and
-		// never the focus owner: the composer keeps it either way.
+		// a click leaves the composer its focus.
 		Styles.style(stop, "toolbar.margin: 1,1,1,1");
-		stop.setFocusable(false);
+		stop.setRequestFocusEnabled(false);
 		stop.setVisible(false);
 		stopGap.setVisible(false);
 		stop.addActionListener(e -> onStop.run());
@@ -148,7 +148,6 @@ final class ThinkingBubble extends Card {
 		name.add(Box.createHorizontalGlue());
 		stopStep = Buttons.danger(STOP_STEP, this::pressStopStep);
 		stopStep.setToolTipText(STOP_STEP_TIP);
-		stopStep.setFocusable(false);
 		stopStep.setVisible(false);
 		stepRow.setOpaque(false);
 		stepRow.setBorder(BorderFactory.createCompoundBorder(Borders.hairlineTop(),

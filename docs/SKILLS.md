@@ -136,7 +136,23 @@ top of the window ([NAVIGATION.md](NAVIGATION.md#addresses)). A skill has an
 address by the way the owner came to it, and the links from Context into the
 library use the full lattice path, so two skills with the same name remain
 distinct. Something a skill leads to that could not be read opens a page that
-says so. Browsing never loads a skill into the chat. An agent that asks where
+says so. Browsing never loads a skill into the chat. A skill's own text is
+folded under *Instructions* and read when opened.
+
+The owner changes their own skills there. A skill under `w/skills` has
+**Edit**: its description and instructions open in place, and **Save** is one
+write of the skill's whole value to its path with `v/ops/covia/write`, as the
+owner (`SkillStore`), so its tools and anything else it holds are kept, and
+the venue's permission checks decide. A save is refused when the skill
+changed after the edit began; the venue has no write that checks what it
+replaces, so that check and the write are two steps. Any other skill has
+**Copy to edit**, which writes the same value to `w/skills/<name>`: the
+owner's library comes first, so the copy takes the original's place for the
+assistant, and an upgrade leaves it alone. *Your skills* has **New skill…**.
+A skill imported from a file under `~/.tau/skills` is written over from that
+file at each start, so its page names the file and offers no edit. Leaving a
+skill with unsaved changes asks first. The folded instructions are read when
+opened and not followed after that; the rest of the page follows the venue. An agent that asks where
 the owner is (`v/ops/tau/window`) is told the directory and skill on view by
 name and path, as it is told of an open job or folder, and no more.
 

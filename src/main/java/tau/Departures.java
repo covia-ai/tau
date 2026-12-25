@@ -364,6 +364,18 @@ public final class Departures {
 		return result != null && result.strip().endsWith(WebGateway.NOTHING_SENT) && isWeb(op);
 	}
 
+	/** Covia's failure for a model call with no key to make it with, whatever failure wraps it. */
+	private static final java.util.regex.Pattern NO_KEY = java.util.regex.Pattern.compile("^(?:[\\w. ]+: )*API key not found for provider '");
+
+	/**
+	 * Whether a model call failed for want of a key, before anything was sent.
+	 * A provider's own words come inside Covia's "Model provider …", so a
+	 * failure that began at the provider never reads as this one.
+	 */
+	static boolean hadNoKey(String error) {
+		return error != null && NO_KEY.matcher(error).find();
+	}
+
 	/** How the venue's own refusal of a call under the caller's capabilities begins (Engine, CapabilityChecker). */
 	static final String DENIED = "Capability denied";
 
@@ -408,6 +420,7 @@ public final class Departures {
 			if (where == null) continue;
 			String error = text(record, "error");
 			if (webRefused(job.operation(), error)) continue;
+			if (where.kind() == Kind.MODEL && hadNoKey(error)) continue;
 			// A look for a new version that was not Tau's own was refused before anything was sent.
 			if (isUpdateCheck(job.operation()) && error != null && error.contains(DENIED)) continue;
 			// The gateway's own words only: its refusal, or its result's redirects field, never the page.

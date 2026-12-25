@@ -176,10 +176,21 @@ public final class MainWindow extends JFrame {
 	public MainWindow(Tau app) {
 		super(Tau.APP_NAME);
 		this.app = app;
+		tau.ui.components.KeyFocus.follow();
 		setIconImages(Icons.appIcons());
 		setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
 
-		onboarding = new tau.ui.onboarding.OnboardingWizard(app::onOnboardingComplete);
+		onboarding = new tau.ui.onboarding.OnboardingWizard(new tau.ui.onboarding.OnboardingWizard.Listener() {
+			@Override
+			public void onComplete(tau.ui.onboarding.OnboardingWizard.Setup setup) {
+				app.onOnboardingComplete(setup);
+			}
+
+			@Override
+			public boolean checksPhrase() {
+				return app.checksPhrase();
+			}
+		});
 
 		welcomePanel = new WelcomePanel(new WelcomePanel.Listener() {
 			@Override
@@ -196,6 +207,8 @@ public final class MainWindow extends JFrame {
 		conversations = new ConversationList(new ConversationList.Listener() {
 			@Override
 			public void onNewConversation() {
+				// From another tab of the chat too, such as Agent, where a new chat behind it would look like nothing
+				showCurrentChat();
 				views.newConversation();
 			}
 
@@ -558,6 +571,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void openBackupsFolder() {
+				app.openBackupsFolder();
+			}
+
+			@Override
 			public String backupsWhere() {
 				java.nio.file.Path dir = app.backupsDir();
 				int n = tau.Backups.list(app.config().home()).size();
@@ -704,6 +722,7 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void startChatting() {
 				go(Destination.HOME);
+				chatPanel.focusInput();
 			}
 		}, app.currentModelOp());
 		ProfilePanel profilePanel = new ProfilePanel(new ProfilePanel.Host() {
@@ -1141,6 +1160,29 @@ public final class MainWindow extends JFrame {
 		mainDeck.add(inboxScreen, MAIN_INBOX);
 
 		skillsScreen = new tau.ui.skills.SkillsScreen();
+		skillsScreen.setHost(new tau.ui.skills.SkillsScreen.Host() {
+			@Override
+			public convex.core.data.ACell read(String path) {
+				return tau.SkillStore.read(app.venue(), app.actingPrincipal(), path);
+			}
+
+			@Override
+			public void write(String path, convex.core.data.ACell base, convex.core.data.ACell value) throws Exception {
+				tau.SkillStore.write(app.venue(), app.actingPrincipal(), path, base, value);
+			}
+
+			@Override
+			public void changed() {
+				app.refreshSkills();
+			}
+
+			@Override
+			public String file(String path) {
+				java.nio.file.Path found = tau.skills.FilesystemSkills.fileOf(app.config().skillsDir(),
+					path.substring(path.lastIndexOf('/') + 1));
+				return (found == null) ? null : found.toString();
+			}
+		});
 		// A skill is a value in the lattice, and which ones an agent can find is in its record: the screen is
 		// read again when the agent's configuration or the owner's workspace changes while it shows. Both are
 		// asked for on each pass, since the agent and the principal change under the one screen.
@@ -1327,6 +1369,15 @@ public final class MainWindow extends JFrame {
 	// Keyboard shortcuts (visible actions live in Settings → General)
 	// ------------------------------------------------------------------
 
+
+	/**
+	 * Brings the chat to the front. Pressed in the classic layout's chat list,
+	 * which is not on Home, the list stays beside it.
+	 */
+	public void showCurrentChat() {
+		if (!railShell && activeTab == NavBar.Tab.SESSIONS) views.select(SessionViews.View.CHAT);
+		else go(Destination.HOME);
+	}
 
 	private void showNewChat() {
 		go(Destination.HOME);
@@ -1786,6 +1837,17 @@ public final class MainWindow extends JFrame {
 
 	public void showModelSettings() {
 		showSettings(SettingsScreen.Tab.MODEL);
+	}
+
+	/** Setup's last step: Settings → Models, saying so. */
+	public void finishSetup() {
+		settingsScreen.model().finishSetup();
+		showModelSettings();
+	}
+
+	/** Whether the chat shows its welcome, with nothing said in it yet. Event thread. */
+	public boolean chatWelcomes() {
+		return chatPanel.welcomes();
 	}
 
 	public void showProfileSettings() {

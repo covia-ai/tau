@@ -137,7 +137,8 @@ the venue's records show sending something off the computer, newest first,
 with its time, agent, destination and kind:
 
 - a model call shows the provider and model; Ollama on this computer is not
-  listed, and Ollama elsewhere shows as "Ollama at" its host;
+  listed, and Ollama elsewhere shows as "Ollama at" its host. A test that
+  failed for want of a key sent nothing, so it is not listed;
 - a web or API call shows the host only, never the full address, its query
   string, headers or body;
 - reading a web page shows the page's host, and a search the host it went to

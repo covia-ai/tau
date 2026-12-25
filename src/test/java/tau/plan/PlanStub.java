@@ -47,6 +47,8 @@ public final class PlanStub implements AutoCloseable {
 	volatile Clock clock = Clock.systemUTC();
 	/** The longest lifetime taken. */
 	volatile long maxSeconds = 86400;
+	/** Whether the connection is dropped once a request has arrived, with no answer. */
+	volatile boolean cut;
 	/** Whether every token is refused, however it is written. */
 	volatile boolean refuseAll;
 	/** What a refusal says the token must be addressed to; null for this service itself. */
@@ -78,6 +80,10 @@ public final class PlanStub implements AutoCloseable {
 		String auth = x.getRequestHeaders().getFirst("Authorization");
 		Request r = new Request(x.getRequestMethod(), path, auth != null && auth.startsWith("Bearer ") ? auth.substring(7) : null, body);
 		requests.add(r);
+		if (cut) {
+			x.close();
+			return;
+		}
 		Object[] a = refusal(r);
 		if (a == null) a = answers.getOrDefault(path, new Object[] { 404, "{\"state\":\"unknown\"}" });
 		byte[] out = ((String) a[1]).getBytes(StandardCharsets.UTF_8);
