@@ -44,7 +44,7 @@ Handed their data, or reading it themselves when asked to refresh:
 
 | Screen | How it is fed now | The component it would follow |
 |---|---|---|
-| Agents table | the main window reads states, tokens and rooms off the event thread when the screen is entered, builds the rows and hands them over | the principal's `Agents`, the access tokens, the rooms |
+| Agents table | as built so far, below; before that the main window read states, tokens and rooms off the event thread when the screen was entered, built the rows and handed them over | the principal's `Agents`, the access tokens, the rooms |
 | "With you" in the sidebar | handed agents, states and requests | `Agents` and the `Inbox` |
 | An agent's own page | handed a summary read once | one `Agent` |
 | Chat list | handed the sessions when the chat changes them | the agent's sessions |
@@ -115,7 +115,8 @@ the venue observes, which the main window already follows each second for
 The sidebar's list of agents, and every name drawn from it, follows the same
 value whatever is on screen, through the same projection as the table. The
 connected tools' rows follow the access tokens and the rooms each has posted
-in: a change to either starts the read again while the table is open. That
+in: a change to either starts the read again while the table is open, one
+read at a time. That
 read stays off the event thread, since it goes through every room's posts, so
 its worker stays. What is left of step 4 is the list of agents `Tau` still
 reads for itself when a chat is bound or the sidebar is refreshed.
