@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.awt.event.ActionEvent;
 import java.util.concurrent.CompletableFuture;
@@ -55,7 +57,7 @@ class QuickSwitchTest {
 		ChatSession last = session("quick-last"), next = session("quick-next");
 		ChatPanel p = panel(last);
 		EventThread.get(() -> {
-			long binding = chats.begin();
+			long binding = chats.begin(true);
 			p.input.setText("private words");
 			pressEnter(p);
 			pressEnter(p);
@@ -80,7 +82,7 @@ class QuickSwitchTest {
 		String text = "use sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWx";
 		EventThread.get(() -> {
 			p.askAboutKey = found -> {
-				chats.begin();
+				chats.begin(true);
 				return ChatPanel.KeyChoice.SEND;
 			};
 			p.input.setText(text);
@@ -97,7 +99,7 @@ class QuickSwitchTest {
 		ChatSession last = session("quick-stays");
 		ChatPanel p = panel(last);
 		EventThread.get(() -> {
-			long binding = chats.begin();
+			long binding = chats.begin(true);
 			p.input.setText("hello");
 			pressEnter(p);
 			chats.settle(binding);
@@ -108,5 +110,43 @@ class QuickSwitchTest {
 		});
 		assertNotNull(committed.get(20, TimeUnit.SECONDS));
 		assertNotNull(last.sessionId());
+	}
+
+	@Test
+	void sendIsGreyedWhileItWaits() throws Exception {
+		ChatPanel p = panel(session("quick-greyed"));
+		EventThread.get(() -> {
+			assertTrue(p.canSend());
+			chats.begin(true);
+			p.syncSending();
+			assertFalse(p.canSend());
+			assertTrue(chats.turnBack());
+			p.syncSending();
+			assertTrue(p.canSend());
+			return null;
+		});
+	}
+
+	@Test
+	void wordsHandedOverStayWithTheDraft() throws Exception {
+		ChatSession last = session("quick-handed");
+		ChatPanel p = panel(last);
+		EventThread.get(() -> {
+			chats.begin(true);
+			p.input.setText("a draft");
+			p.sendAsOwner("private words");
+			assertEquals("a draft\n\nprivate words", p.input.getText());
+			assertFalse(p.waitingForReply());
+			return null;
+		});
+		assertNull(last.sessionId());
+	}
+
+	@Test
+	void aHandoffOvertakenGivesItsWordsBack() {
+		PrivateHandoff handoff = new PrivateHandoff();
+		handoff.ask("vault", "private words", "tau", id -> { }, text -> fail("sent before the switch"));
+		assertEquals("private words", handoff.bound("other", text -> fail("sent to another agent")));
+		assertNull(handoff.drop());
 	}
 }

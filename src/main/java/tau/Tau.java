@@ -198,9 +198,10 @@ public final class Tau {
 	private record ChatTarget(long generation, String did, String sessionId, boolean operator, String open) {
 	}
 
-	private ChatTarget chatTarget(EmbeddedVenue venue, Identity identity, String open) {
+	private ChatTarget chatTarget(EmbeddedVenue venue, Identity identity, String open, Bind bind) {
 		ChatSession current = chat;
-		return new ChatTarget(chatBindings.begin(), actingDID(identity, venue),
+		String did = actingDID(identity, venue);
+		return new ChatTarget(chatBindings.begin(bind == Bind.AGENT_SWITCH), did,
 			current == null ? null : current.sessionId(), actingAsOperator, open);
 	}
 
@@ -717,7 +718,7 @@ public final class Tau {
 	private void restartVenue(AppConfig fresh, String seedHex) {
 		try {
 			log.info("Restarting the venue");
-			chatBindings.begin(); // a bind still in flight is for the old venue
+			chatBindings.begin(false); // a bind still in flight is for the old venue
 			InboxBinding oldInbox = inboxBinding;
 			inboxBinding = null;
 			chat = null;
@@ -985,7 +986,7 @@ public final class Tau {
 			return;
 		}
 		locked = true;
-		chatBindings.begin();
+		chatBindings.begin(false);
 		InboxBinding oldInbox = inboxBinding;
 		inboxBinding = null;
 		EmbeddedVenue running = venue;
@@ -2964,7 +2965,7 @@ public final class Tau {
 		Identity id = identity;
 		if (v == null || id == null) return;
 		if (operator == actingAsOperator) {
-			if (agentId != null && (switchingChat() || !agentId.equals(this.agentId))) switchAgent(agentId);
+			if (agentId != null && !agentId.equals(this.agentId)) switchAgent(agentId);
 			return;
 		}
 		actingAsOperator = operator;
@@ -3083,7 +3084,7 @@ public final class Tau {
 
 	private void startChatBackground(EmbeddedVenue v, Identity id, AppConfig.Chat chatConfig, Bind bind,
 			boolean configureExisting, String open) {
-		ChatTarget target = chatTarget(v, id, open);
+		ChatTarget target = chatTarget(v, id, open, bind);
 		Thread t = new Thread(() -> {
 			try {
 				startChat(v, id, chatConfig, bind, configureExisting, target);
@@ -3101,7 +3102,7 @@ public final class Tau {
 
 	/** Binds a chat session to {@code id}'s principal and prepares its conversation view. */
 	private void startChat(EmbeddedVenue v, Identity id, AppConfig.Chat chatConfig, Bind bind) {
-		startChat(v, id, chatConfig, bind, true, chatTarget(v, id, null));
+		startChat(v, id, chatConfig, bind, true, chatTarget(v, id, null, bind));
 	}
 
 	private void startChat(EmbeddedVenue v, Identity id, AppConfig.Chat chatConfig, Bind bind,
@@ -3117,9 +3118,21 @@ public final class Tau {
 		}
 	}
 
-	/** Whether another agent's chat is on its way to the screen: nothing is sent until it is there. */
+	/** Whether another chat is on its way to the screen: nothing is sent until it is there. */
 	public boolean switchingChat() {
 		return chatBindings.pending();
+	}
+
+	/**
+	 * Keeps the chat on screen, calling off a switch to another agent if one is
+	 * on its way. False when the principal, their name or the venue is changing,
+	 * which goes on. On the event thread.
+	 */
+	public boolean stayWithAgent() {
+		boolean switching = chatBindings.pending();
+		if (!chatBindings.turnBack()) return false;
+		if (switching) window.stayed();
+		return true;
 	}
 
 	private void bindChat(EmbeddedVenue v, Identity id, AppConfig.Chat chatConfig, Bind bind,
@@ -3252,6 +3265,7 @@ public final class Tau {
 		EmbeddedVenue v = venue;
 		Identity id = identity;
 		if (v == null || id == null || agentId == null) return;
+		if (chatBindings.replacing()) return; // the agents on screen are the last principal's or venue's
 		startChatBackground(v, id, chatConfigFor(agentId), Bind.AGENT_SWITCH, sessionId);
 	}
 
@@ -3305,8 +3319,10 @@ public final class Tau {
 		String did = actingDID(id, v);
 		AgentRef there = AgentRef.named(listAgents(v, did, this.agentId), name);
 		if (there != null) {
-			if (switchingChat() || !there.id().equals(this.agentId)) switchAgent(there.id());
+			boolean open = there.id().equals(this.agentId);
+			if (!open) switchAgent(there.id());
 			SwingUtilities.invokeLater(() -> {
+				if (open) stayWithAgent();
 				window.showCurrentChat();
 				window.showSystemMessage("An agent called " + name + " already exists, so here it is.");
 			});
@@ -3439,8 +3455,12 @@ public final class Tau {
 				startChat(v, id, chatConfigFor(def), Bind.AGENT_SWITCH);
 			} else {
 				String current = this.agentId;
+				ChatSession expected = chat;
 				List<AgentRef> refs = listAgents(v, userDID, current);
-				SwingUtilities.invokeLater(() -> window.setAgents(refs, current, def));
+				SwingUtilities.invokeLater(() -> {
+					// Else a switch has landed meanwhile, and this would put the last agent's name over its chat.
+					if (chat == expected) window.setAgents(refs, current, def);
+				});
 			}
 			SwingUtilities.invokeLater(() -> window.showSystemMessage("Deleted " + name + "."));
 		}, "tau-delete-agent");
@@ -4839,7 +4859,7 @@ public final class Tau {
 		updates.close();
 		ToolToken.USER.clear(config.home()); // nothing left to connect to
 		ToolToken.OPERATOR.clear(config.home());
-		chatBindings.begin();
+		chatBindings.begin(false);
 		log.info("Exit requested");
 		java.util.concurrent.CountDownLatch viewsClosed = new java.util.concurrent.CountDownLatch(1);
 		SwingUtilities.invokeLater(() -> {

@@ -209,11 +209,13 @@ public final class MainWindow extends JFrame {
 			public void onNewConversation() {
 				// From another tab of the chat too, such as Agent, where a new chat behind it would look like nothing
 				showCurrentChat();
+				app.stayWithAgent();
 				views.newConversation();
 			}
 
 			@Override
 			public void onSelectSession(String sessionId) {
+				app.stayWithAgent();
 				views.openSession(sessionId);
 			}
 
@@ -299,6 +301,7 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public void newConversation() {
+				app.stayWithAgent();
 				views.newConversation();
 			}
 
@@ -391,7 +394,7 @@ public final class MainWindow extends JFrame {
 		agentList = new tau.ui.chat.AgentList(new tau.ui.chat.AgentList.Listener() {
 			@Override
 			public void onSelectAgent(String agentId) {
-				if (isOpen(agentId)) chatPanel.focusInput();
+				if (stay(agentId)) chatPanel.focusInput();
 				else app.switchAgent(agentId); // which puts the cursor there once it is ready
 			}
 
@@ -1291,7 +1294,7 @@ public final class MainWindow extends JFrame {
 
 				@Override
 				public void chat(boolean operator, String agentId) {
-					boolean open = operator == app.actingAsOperator() && (agentId == null || isOpen(agentId));
+					boolean open = operator == app.actingAsOperator() && (agentId == null || stay(agentId));
 					app.chatWith(operator, agentId);
 					if (open) goHome();
 					else go(Destination.HOME);
@@ -1409,6 +1412,7 @@ public final class MainWindow extends JFrame {
 
 	private void showNewChat() {
 		go(Destination.HOME);
+		app.stayWithAgent();
 		views.newConversation();
 	}
 
@@ -1443,14 +1447,14 @@ public final class MainWindow extends JFrame {
 			: "Now chatting with " + agentName + ".");
 		show(CARD_CHAT);
 		// Asked of the private agent from another chat's check before you send: it goes now, here.
-		privateHandoff.bound(session.config().agentId(), chatPanel::sendAsOwner);
+		chatPanel.keepUnsent(privateHandoff.bound(session.config().agentId(), chatPanel::sendAsOwner));
 	}
 
 	/** The name changed: rebind the chat to that user and their conversation. */
 	public void userChanged(ChatSession session, Identity identity, List<SessionHistory.Item> history) {
 		this.identity = identity;
 		updateWho();
-		privateHandoff.drop();
+		chatPanel.keepUnsent(privateHandoff.drop());
 		chatPanel.restore(history);
 		chatPanel.setSession(session);
 		chatPanel.appendSystem("Okay, I'll call you " + identity.name() + " from now on.");
@@ -1543,7 +1547,7 @@ public final class MainWindow extends JFrame {
 	/** Show an agent on Sessions: the chat switches to it (if it is not the current one) and its view comes to the front. */
 	private void showAgentView(String agentId) {
 		nav.go(INSPECT);
-		if (agentId != null && !agentId.equals(currentAgentId)) app.switchAgent(agentId);
+		if (agentId != null && !stay(agentId)) app.switchAgent(agentId);
 		views.setAgent(agentId);
 		views.select(SessionViews.View.AGENT);
 	}
@@ -1555,7 +1559,7 @@ public final class MainWindow extends JFrame {
 	public void openConversation(String agentId, String sessionId) {
 		if (agentId == null || sessionId == null) return;
 		nav.go(INSPECT);
-		if (agentId.equals(currentAgentId)) views.openSession(sessionId);
+		if (stay(agentId)) views.openSession(sessionId);
 		else app.switchAgent(agentId, sessionId);
 	}
 
@@ -2088,7 +2092,7 @@ public final class MainWindow extends JFrame {
 		if (CARD_WELCOME.equals(currentCard)) {
 			welcomePanel.setError("Sorry, " + APP_NAME + " couldn't start up.");
 		}
-		privateHandoff.drop();
+		chatPanel.keepUnsent(privateHandoff.drop());
 		chatPanel.appendError(message);
 	}
 
@@ -2393,11 +2397,18 @@ public final class MainWindow extends JFrame {
 	}
 
 	/**
-	 * Whether {@code agentId}'s chat is the one on screen, to stay. Choosing it
-	 * while another is on its way turns back to it.
+	 * Keeps {@code agentId}'s chat when it is the one on screen, calling off a
+	 * switch to another agent on its way. False when it is not on screen, or
+	 * won't be for long.
 	 */
-	private boolean isOpen(String agentId) {
-		return agentId.equals(currentAgentId) && !app.switchingChat();
+	private boolean stay(String agentId) {
+		return agentId.equals(currentAgentId) && app.stayWithAgent();
+	}
+
+	/** The owner turned back from a switch of agent: the chat on screen can be sent to again. */
+	public void stayed() {
+		chatPanel.keepUnsent(privateHandoff.drop());
+		chatPanel.syncSending();
 	}
 
 	/** Another chat is on its way to the screen, or isn't coming after all: Send follows. */
@@ -2407,9 +2418,8 @@ public final class MainWindow extends JFrame {
 
 	/**
 	 * Goes Home at the owner's word, to the message box, so what they type next
-	 * is the message. Where another agent is on its way, use {@link #go}: the
-	 * box speaks to the last agent until {@link ChatPanel#setSession} binds the
-	 * new one, which puts the cursor there itself.
+	 * is the message. Where another agent has just been chosen, {@link #go} is
+	 * enough: {@link ChatPanel#setSession} puts the cursor there as it opens.
 	 */
 	private void goHome() {
 		go(Destination.HOME);
@@ -2785,7 +2795,7 @@ public final class MainWindow extends JFrame {
 		@Override
 		public void open(tau.ui.agents.AgentsScreen.Row agent) {
 			if (!current(agent)) return;
-			if (isOpen(agent.id())) {
+			if (stay(agent.id())) {
 				goHome();
 				return;
 			}

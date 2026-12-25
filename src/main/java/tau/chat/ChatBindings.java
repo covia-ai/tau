@@ -1,7 +1,5 @@
 package tau.chat;
 
-import java.util.concurrent.atomic.AtomicLong;
-
 /**
  * Which binding of the chat is the latest asked for, and whether it has
  * landed. Turning to another agent or principal binds off the event thread,
@@ -11,26 +9,45 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class ChatBindings {
 
-	private final AtomicLong asked = new AtomicLong();
-	private final AtomicLong settled = new AtomicLong();
+	private long asked;
+	private long settled;
+	/** Whether what is on its way changes more than the agent. */
+	private boolean whole;
 
-	/** Starts a binding, which overtakes any on its way. */
-	public long begin() {
-		return asked.incrementAndGet();
+	/**
+	 * Starts a binding, which overtakes any on its way. {@code agentOnly}: it
+	 * turns to another agent of the same principal, name and venue, so the
+	 * owner can still {@linkplain #turnBack turn back} from it.
+	 */
+	public synchronized long begin(boolean agentOnly) {
+		whole = !agentOnly || replacing();
+		return ++asked;
 	}
 
 	/** Whether {@code binding} is still the latest asked for. */
-	public boolean current(long binding) {
-		return asked.get() == binding;
+	public synchronized boolean current(long binding) {
+		return asked == binding;
 	}
 
 	/** {@code binding} has landed on screen, or failed and left the last chat there. One since overtaken changes nothing. */
-	public void settle(long binding) {
-		settled.accumulateAndGet(binding, Math::max);
+	public synchronized void settle(long binding) {
+		settled = Math.max(settled, binding);
 	}
 
 	/** Whether the chat on screen is about to be replaced. */
-	public boolean pending() {
-		return settled.get() != asked.get();
+	public synchronized boolean pending() {
+		return settled != asked;
+	}
+
+	/** Whether more than the agent is about to change: the principal, their name or the venue. */
+	public synchronized boolean replacing() {
+		return pending() && whole;
+	}
+
+	/** Calls off a switch of agent, so the chat on screen stays. False when more than the agent is changing, which goes on. */
+	public synchronized boolean turnBack() {
+		if (replacing()) return false;
+		if (pending()) settled = ++asked;
+		return true;
 	}
 }

@@ -1268,7 +1268,6 @@ public final class ChatPanel extends JPanel {
 	// Sending
 	// ------------------------------------------------------------------
 
-	/** Sends the composer's draft, as Enter and Send do; while dictating, once the words are in. */
 	/** Whether a message has gone out whose reply is still awaited. */
 	boolean waitingForReply() {
 		return busy;
@@ -1291,14 +1290,27 @@ public final class ChatPanel extends JPanel {
 		send.setEnabled(input.isEnabled() && !hold);
 	}
 
+	/** Whether Send can be pressed. */
+	boolean canSend() {
+		return send.isEnabled();
+	}
+
+	/** Puts words that didn't go out back in the box, after any draft there, for the owner to send. Null for none. */
+	public void keepUnsent(String text) {
+		if (text == null) return;
+		String draft = input.getText().strip();
+		input.setText(draft.isEmpty() ? text : draft + "\n\n" + text);
+	}
+
 	/** Whether sending waits for the next agent's chat. The message stays in the box, and the owner is told so once. */
 	private boolean held() {
 		if (!switching.getAsBoolean()) return false;
-		if (!toldHeld) appendSystem("Another chat is opening. Your message is still in the box: send it once that chat is here.");
+		if (!toldHeld) appendSystem((startingUp ? APP_NAME + " is starting up." : "Another chat is opening.") + " Your message is still in the box: send it once the chat is ready.");
 		toldHeld = true;
 		return true;
 	}
 
+	/** Sends the composer's draft, as Enter and Send do; while dictating, once the words are in. */
 	private void send() {
 		if (voice.busy()) {
 			voice.sendWhenDone();
@@ -1314,7 +1326,12 @@ public final class ChatPanel extends JPanel {
 	 */
 	private void sendDraft(boolean reviewed, Voice.Sent sent) {
 		String text = input.getText().trim();
-		if (text.isEmpty() || !keyStore.isDone() || held()) return;
+		if (text.isEmpty() || !keyStore.isDone()) return;
+		if (held()) {
+			// Not to be sent by a later pause, once the owner has been told it waits for them.
+			if (!reviewed) voice.stopListening();
+			return;
+		}
 		ChatSession s = session;
 		if (!keyChecked(text)) return;
 		// Asking can take a while: the chat must still be the one the owner sent it to.
@@ -1558,7 +1575,7 @@ public final class ChatPanel extends JPanel {
 	public void sendAsOwner(String text) {
 		if (text == null || text.isBlank() || session == null) return;
 		if (switching.getAsBoolean()) {
-			if (input.getText().isBlank()) input.setText(text); // theirs to send again, not lost
+			keepUnsent(text);
 			held();
 			return;
 		}
