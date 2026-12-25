@@ -180,7 +180,17 @@ public final class MainWindow extends JFrame {
 		setIconImages(Icons.appIcons());
 		setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
 
-		onboarding = new tau.ui.onboarding.OnboardingWizard(app::onOnboardingComplete);
+		onboarding = new tau.ui.onboarding.OnboardingWizard(new tau.ui.onboarding.OnboardingWizard.Listener() {
+			@Override
+			public void onComplete(tau.ui.onboarding.OnboardingWizard.Setup setup) {
+				app.onOnboardingComplete(setup);
+			}
+
+			@Override
+			public boolean checksPhrase() {
+				return app.checksPhrase();
+			}
+		});
 
 		welcomePanel = new WelcomePanel(new WelcomePanel.Listener() {
 			@Override
@@ -197,6 +207,8 @@ public final class MainWindow extends JFrame {
 		conversations = new ConversationList(new ConversationList.Listener() {
 			@Override
 			public void onNewConversation() {
+				// From another tab of the chat too, such as Agent, where a new chat behind it would look like nothing
+				showCurrentChat();
 				views.newConversation();
 			}
 
@@ -559,6 +571,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void openBackupsFolder() {
+				app.openBackupsFolder();
+			}
+
+			@Override
 			public String backupsWhere() {
 				java.nio.file.Path dir = app.backupsDir();
 				int n = tau.Backups.list(app.config().home()).size();
@@ -705,6 +722,7 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void startChatting() {
 				go(Destination.HOME);
+				chatPanel.focusInput();
 			}
 		}, app.currentModelOp());
 		ProfilePanel profilePanel = new ProfilePanel(new ProfilePanel.Host() {
@@ -1352,6 +1370,15 @@ public final class MainWindow extends JFrame {
 	// ------------------------------------------------------------------
 
 
+	/**
+	 * Brings the chat to the front. Pressed in the classic layout's chat list,
+	 * which is not on Home, the list stays beside it.
+	 */
+	public void showCurrentChat() {
+		if (!railShell && activeTab == NavBar.Tab.SESSIONS) views.select(SessionViews.View.CHAT);
+		else go(Destination.HOME);
+	}
+
 	private void showNewChat() {
 		go(Destination.HOME);
 		views.newConversation();
@@ -1810,6 +1837,17 @@ public final class MainWindow extends JFrame {
 
 	public void showModelSettings() {
 		showSettings(SettingsScreen.Tab.MODEL);
+	}
+
+	/** Setup's last step: Settings → Models, saying so. */
+	public void finishSetup() {
+		settingsScreen.model().finishSetup();
+		showModelSettings();
+	}
+
+	/** Whether the chat shows its welcome, with nothing said in it yet. Event thread. */
+	public boolean chatWelcomes() {
+		return chatPanel.welcomes();
 	}
 
 	public void showProfileSettings() {

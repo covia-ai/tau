@@ -35,6 +35,29 @@ public final class StatTile extends Card {
 		add(Labels.small((detail == null || detail.isBlank()) ? " " : detail), "wmin 0");
 	}
 
+	private static final int GAP = 12;
+	/** The least width, in pixels before scaling, at which a tile's words are read in full. */
+	private static final int NARROWEST = 200;
+
+	/** Tiles side by side at one width: what a page amounts to, before anything on it is read. */
+	public static javax.swing.JComponent row(StatTile... tiles) {
+		javax.swing.JPanel p = new javax.swing.JPanel(new java.awt.GridLayout(1, tiles.length, GAP, GAP));
+		p.setOpaque(false);
+		for (StatTile t : tiles) p.add(t);
+		// Too narrow for every tile to be read side by side: one above another.
+		p.addComponentListener(new java.awt.event.ComponentAdapter() {
+			@Override
+			public void componentResized(java.awt.event.ComponentEvent e) {
+				int columns = (p.getWidth() < tiles.length * com.formdev.flatlaf.util.UIScale.scale(NARROWEST)) ? 1 : tiles.length;
+				java.awt.GridLayout grid = (java.awt.GridLayout) p.getLayout();
+				if (grid.getColumns() == columns) return;
+				p.setLayout(new java.awt.GridLayout(0, columns, GAP, GAP));
+				p.revalidate();
+			}
+		});
+		return p;
+	}
+
 	/**
 	 * Makes the tile a way in to what it counts: a press runs {@code action},
 	 * the pointer turns to a hand over it and an accent edge shows while it is
