@@ -1284,8 +1284,10 @@ public final class MainWindow extends JFrame {
 
 				@Override
 				public void chat(boolean operator, String agentId) {
+					boolean open = operator == app.actingAsOperator() && (agentId == null || agentId.equals(currentAgentId));
 					app.chatWith(operator, agentId);
-					go(Destination.HOME);
+					if (open) goHome();
+					else go(Destination.HOME);
 				}
 			});
 		peersScreen.onLayerChanged(layer -> app.setUiPref(layer.group().preference(), layer.shown() ? "on" : "off"));
