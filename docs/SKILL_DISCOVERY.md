@@ -95,7 +95,7 @@ and personal skills can change what an agent sees.
 | `tau/remote-agents` | `envoy` | `collaboration → remote-agents` | The envoy's pinned instructions and Hermod escalation. |
 | `tau/remote-agents` | `collaborators` | `collaboration` | Compare systems and choose the right handoff. Retain the link from `remote-agents`. |
 | `tau/remote-agents/collaborators` | `antigravity`, `claude`, `codex`, `grok` | `collaboration → collaborators` | Specific handoff and transport advice. Check what the other end actually supports. |
-| `tau` | `notes`, `documents`, `tables` | `work` | The owner's notes under `w/notes`, reading a document in parts and saying what could not be read, and exact figures from the venue instead of mental arithmetic. |
+| `tau` | `notes`, `reading-documents`, `tables` | `work` | The owner's notes under `w/notes`, saying what of a document could and could not be read, and never presenting a long sum as exact. |
 | `tau` | `writing`, `research`, `coding`, `planning`, `files`, `automation` | `work` | Keep all six independently loadable. Retain template pins, private web reading, local time and duplicate schedule checks. |
 | `tau/coding` | `claude-code`, `git`, `self-improvement` | `work → coding` | Project boundaries, session continuity, change review and the owner's control over relaunch. |
 | `tau/files` | `vault`, `dlfs` | `work → files` | The owner's document vault and named drives, distinct from configured file roots. |
@@ -255,8 +255,8 @@ separately. Several branches can be appropriate for one request.
 | “Why is my remote job still running?” | `covia-grid → jobs` | Check the destination, distinguish timeout, refusal and failure. |
 | “Save this in my document vault.” | `work → files → vault` | Use the intended store and preserve overwrite gates. |
 | “Note that the boiler was serviced today.” | `work → notes` | List first, add to the note that covers it, say where it went. |
-| “What does this contract say about notice?” | `work → documents` | Read in parts, quote the clause with its place, say what could not be read. |
-| “Total last month's spending from this CSV.” | `work → tables` | Look at the shape first and have the venue compute, or say the figure is approximate. |
+| “What does this contract say about notice?” | `work → reading-documents` | Quote the clause with its place, say what could not be read. |
+| “Total last month's spending from this CSV.” | `work → tables` | Check the size first, show the working, and say when a figure is approximate. |
 | “Research this, then write a brief.” | `work → research`, then `writing` | Reuse the loaded parent and preserve private-chat web checks. |
 | “Check GitHub, then my Jira site.” | `integrations → connections → github`, then `platforms → jira` | Verify site and credential binding in both orders. |
 | “Have Codex review this public change.” | `collaboration → collaborators → codex` | Distinguish advice about setup from a completed handoff. |
