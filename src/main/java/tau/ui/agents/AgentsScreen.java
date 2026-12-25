@@ -74,11 +74,19 @@ public final class AgentsScreen extends JPanel {
 	 * @param grant  what it may do, in words
 	 * @param role   for the venue's own agents, its role ("the administrator"); else null
 	 * @param did    its identity (an agent's DID), from which its mark and fingerprint come; null when it has none to show
+	 * @param status its run state as the venue names it ({@code RUNNING}, {@code SLEEPING}, …), from which the
+	 *               State column's mark comes; null when the venue names none
 	 */
-	public record Row(String id, String name, Kind kind, String venue, String state, String grant, String role, String did) {
+	public record Row(String id, String name, Kind kind, String venue, String state, String grant, String role, String did,
+			String status) {
+
+		/** A row whose run state the venue does not name: an outside agent, or states that couldn't be read. */
+		public Row(String id, String name, Kind kind, String venue, String state, String grant, String role, String did) {
+			this(id, name, kind, venue, state, grant, role, did, null);
+		}
 
 		public Row(String id, String name, Kind kind, String venue, String state, String grant, String role) {
-			this(id, name, kind, venue, state, grant, role, null);
+			this(id, name, kind, venue, state, grant, role, null, null);
 		}
 	}
 
@@ -452,26 +460,33 @@ public final class AgentsScreen extends JPanel {
 		return waiting ? WAITING_ON_YOU : row.state();
 	}
 
-	/** The mark before a state in the State column: a {@code Lucide} icon in a tone. */
-	record StateMark(String icon, tau.ui.components.Tone tone) {
+	/**
+	 * The mark before an agent's state, in the State column here and in the
+	 * header of its own page: a {@code Lucide} icon in a tone, chosen from the
+	 * run state as the venue names it, never from the words shown for it.
+	 */
+	public record StateMark(String icon, tau.ui.components.Tone tone) {
+
+		/** While one of your agents waits on your answer: the amber hourglass, as everywhere it waits on you. */
+		static final StateMark WAITING = new StateMark("hourglass", tau.ui.components.Tone.WARNING);
+
+		/** The mark for the venue's run state ({@code RUNNING}, {@code SLEEPING}, …); null for none or one with no mark. */
+		public static StateMark of(String status) {
+			if (status == null) return null;
+			return switch (status) {
+				case "RUNNING" -> new StateMark("loader-circle", tau.ui.components.Tone.ACCENT);
+				case "SLEEPING" -> new StateMark("moon", tau.ui.components.Tone.MUTED);
+				case "SUSPENDED" -> new StateMark("circle-pause", tau.ui.components.Tone.WARNING);
+				case "TERMINATED" -> new StateMark("circle-x", tau.ui.components.Tone.MUTED);
+				default -> null;
+			};
+		}
 	}
 
-	/**
-	 * The mark for a state's words, the icons and tones the header of an
-	 * agent's own page ({@code AgentInspector}) gives the same states, so the
-	 * column is read at a glance; null for words with no mark of their own,
-	 * which stay plain.
-	 */
-	static StateMark stateMark(String words) {
-		if (words == null) return null;
-		return switch (words) {
-			case WAITING_ON_YOU -> new StateMark("hourglass", tau.ui.components.Tone.WARNING);
-			case "Running" -> new StateMark("loader-circle", tau.ui.components.Tone.ACCENT);
-			case "Asleep" -> new StateMark("moon", tau.ui.components.Tone.MUTED);
-			case "Suspended" -> new StateMark("circle-pause", tau.ui.components.Tone.WARNING);
-			case "Stopped" -> new StateMark("circle-x", tau.ui.components.Tone.MUTED);
-			default -> null;
-		};
+	/** A row's mark in the State column, by the rule of {@link #stateWords}: waiting on you first, else its run state's. */
+	static StateMark stateMark(Row row, Activity a) {
+		boolean waiting = row.kind() != Kind.OUTSIDE_MCP && agentState(row.id(), a) == tau.ui.orbit.OrbitPainter.State.WAITING;
+		return waiting ? StateMark.WAITING : StateMark.of(row.status());
 	}
 
 	/**
@@ -875,8 +890,8 @@ public final class AgentsScreen extends JPanel {
 						+ "</span></html>");
 				setToolTipText(row.did() != null ? "Agent ID " + row.did() : null);
 			}
-			if (c == STATE_COLUMN && value instanceof String words) {
-				StateMark mark = stateMark(words);
+			if (c == STATE_COLUMN) {
+				StateMark mark = stateMark(model.rows.get(t.convertRowIndexToModel(r)), activity);
 				if (mark != null) {
 					setIcon(tau.ui.components.Lucide.icon(mark.icon(), 14, mark.tone()::colour));
 					setIconTextGap(UIScale.scale(6));

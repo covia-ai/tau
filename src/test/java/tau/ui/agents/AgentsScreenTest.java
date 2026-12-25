@@ -13,12 +13,10 @@ import javax.swing.JPopupMenu;
 
 import org.junit.jupiter.api.Test;
 
-import tau.AgentInfo;
 import tau.ui.OnEventThread;
 import tau.ui.ReadsLook;
 import tau.ui.agents.AgentsScreen.Kind;
 import tau.ui.components.IdentityMark;
-import tau.ui.components.Tone;
 import tau.ui.agents.AgentsScreen.Row;
 
 /**
@@ -179,15 +177,18 @@ class AgentsScreenTest {
 		return out;
 	}
 
-	/** Every state the venue names has a mark, the waiting one the amber hourglass; other words stay plain. */
+	/** The mark comes from the run state the venue names, and waiting on the owner comes before it. */
 	@Test
 	void aStateLeadsWithItsMark() {
 		for (String status : List.of("RUNNING", "SLEEPING", "SUSPENDED", "TERMINATED")) {
-			assertTrue(AgentsScreen.stateMark(AgentInfo.state(status)) != null, status);
+			assertTrue(AgentsScreen.StateMark.of(status) != null, status);
 		}
-		assertEquals(Tone.WARNING, AgentsScreen.stateMark(AgentsScreen.WAITING_ON_YOU).tone());
-		assertEquals(null, AgentsScreen.stateMark("Token active"));
-		assertEquals(null, AgentsScreen.stateMark(null));
+		assertEquals(null, AgentsScreen.StateMark.of(null));
+		assertEquals(null, AgentsScreen.StateMark.of("SOMETHING_NEW"));
+
+		Row asleep = new Row("scribe", "Scribe", Kind.YOURS, "This computer", "Asleep", "Acts for you", null, null, "SLEEPING");
+		assertEquals(AgentsScreen.StateMark.of("SLEEPING"), AgentsScreen.stateMark(asleep, AgentsScreen.Activity.NONE));
+		assertEquals(null, AgentsScreen.stateMark(relay, AgentsScreen.Activity.NONE), "an outside agent has no run state");
 	}
 
 	private static JMenuItem item(JPopupMenu menu, String text) {
