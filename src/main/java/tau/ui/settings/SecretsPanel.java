@@ -131,6 +131,10 @@ public final class SecretsPanel extends SettingsPage {
 
 	/** Drops everything shown or typed when the user logs out or switches. */
 	public void clearSensitive() {
+		// Nothing of the store is followed once its owner has gone: the next bind starts again.
+		if (watch != null) watch.close();
+		watch = null;
+		shown = List.of();
 		version++;
 		rows.removeAll();
 		rows.revalidate();

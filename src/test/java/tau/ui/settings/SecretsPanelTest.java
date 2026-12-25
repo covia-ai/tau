@@ -31,5 +31,7 @@ class SecretsPanelTest {
 		names = List.of("OPENAI_API_KEY", "smtp");
 		panel.bind();
 		assertEquals(names, panel.shownNames());
+		panel.clearSensitive();
+		assertEquals(List.of(), panel.shownNames(), "nothing is listed once the owner has logged out");
 	}
 }
