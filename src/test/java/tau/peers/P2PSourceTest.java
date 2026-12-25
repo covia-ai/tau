@@ -66,7 +66,8 @@ class P2PSourceTest {
 				"tcp://169.254.1.1:80", "tcp://[::1]:80", "tcp://[fe80::1]:80", "tcp://[fd00::1]:80", "tcp://[::ffff:127.0.0.1]:80",
 				"tcp://2130706433:80", "tcp://0x7f000001:80", "tcp://0177.0.0.1:80", "tcp://localhost.:80", "tcp://router:80", "tcp://nas.local.:80",
 				"tcp://localhost.localdomain:80", "tcp://router.lan:80", "tcp://db.internal:80", "tcp://nas.home.arpa:80",
-				"tcp://100.64.0.1:80", "tcp://100.127.0.1:80", "tcp://198.18.0.1:80", "tcp://224.0.0.1:80", "tcp://[ff02::1]:80"}) {
+				"tcp://100.64.0.1:80", "tcp://100.127.0.1:80", "tcp://198.18.0.1:80", "tcp://224.0.0.1:80", "tcp://[ff02::1]:80",
+				"tcp://[::ffff:100.64.0.1]:80", "tcp://[::ffff:6440:1]:80", "tcp://[0:0:0:0:0:ffff:c0a8:101]:80"}) {
 			var alone = snapshot(Maps.of("did", OTHER, "transports", Vectors.of(local)));
 			assertNull(alone.targets().get(OTHER), local);
 			assertTrue(alone.nodes().getFirst().facts().contains(Node.Fact.of("Advertised", local)), "still listed as its claim");

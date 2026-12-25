@@ -1,6 +1,9 @@
 package tau.peers;
 
+import java.net.Inet4Address;
+import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -57,6 +60,14 @@ public record PeerConnection(EmbeddedVenue home, String did) {
 	 */
 	static boolean couldBePublic(String address) {
 		String host = URI.create(address).getHost();
+		if (host.startsWith("[")) {
+			try {
+				// A literal, so nothing is looked up. An IPv4 address written as IPv6 is judged as the IPv4 one it is.
+				if (InetAddress.getByName(host) instanceof Inet4Address mapped) host = mapped.getHostAddress();
+			} catch (UnknownHostException invalid) {
+				return false;
+			}
+		}
 		if (host.endsWith(".")) host = host.substring(0, host.length() - 1);
 		boolean name = host.matches(".*\\.[a-zA-Z][^.]*") && !LOCAL_NAME.matcher(host).matches();
 		boolean number = host.startsWith("[") || host.matches("(0|[1-9]\\d{0,2})(\\.(0|[1-9]\\d{0,2})){3}");
