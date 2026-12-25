@@ -130,11 +130,15 @@ venue launch.
 The source of truth is `TauSkillsAdapter` and the resources under
 `src/main/resources/tau/skills/`. The Skills screen shows what the assistant
 can discover; a session's *Context* view shows what it has loaded (*Skills* and *Loaded*).
-In Skills, follow a directory or a revealed skill to select it in the tree.
-These links and the links from Context into the library use the full lattice
-path, so two skills with the same name remain distinct. Missing reveals and
-links back to the selected skill stay plain text. Browsing never loads a
-skill into the chat.
+In Skills, each directory and skill is a page: what it is for, the tools it
+grants, and what it leads to as rows that open, with the way there along the
+top of the window ([NAVIGATION.md](NAVIGATION.md#addresses)). A skill has an
+address by the way the owner came to it, and the links from Context into the
+library use the full lattice path, so two skills with the same name remain
+distinct. Something a skill leads to that could not be read opens a page that
+says so. Browsing never loads a skill into the chat. An agent that asks where
+the owner is (`v/ops/tau/window`) is told the directory and skill on view by
+name and path, as it is told of an open job or folder, and no more.
 
 The library covers conversations, speech, files and structured data;
 research, writing, planning and coding; notes, reading documents and tables; automation and the Inbox; diagnostics,

@@ -280,8 +280,9 @@ steps as it writes, so a small store stays near the size of its last step.
 
 ## Updating
 
-Tau does not check for or fetch new versions. A new version comes by
-installing its installer over the old one, which never touches `~/.tau`
+Tau looks once a day for a new version and says so in the Inbox
+([INBOX.md](INBOX.md#a-new-version-of-tau)), but never fetches one. A new version
+comes by installing its installer over the old one, which never touches `~/.tau`
 ([README.md](../README.md#installers)), or by a [relaunch](#relaunch) into a
 newer jar. Its first launch opens the store as below. An install from before
 the rename keeps its data in `~/.brightside`, which Tau offers to bring over
