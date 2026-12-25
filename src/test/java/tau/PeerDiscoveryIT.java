@@ -138,7 +138,8 @@ class PeerDiscoveryIT {
 				var request = source.connection(peer);
 				assertNotNull(request);
 				assertEquals(id.toString(), request.did());
-				assertThrows(IllegalArgumentException.class, () -> request.connect("https://example.org:443"));
+				var refused = assertThrows(ExecutionException.class, () -> request.connect("https://example.org:443").get(20, TimeUnit.SECONDS));
+				assertInstanceOf(IllegalArgumentException.class, refused.getCause());
 				request.connect(address).get(20, TimeUnit.SECONDS);
 				long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
 				while (!Node.CONNECTED.equals(source.graph().get(id.toString()).status())) {

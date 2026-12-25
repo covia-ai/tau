@@ -79,6 +79,9 @@ public final class PeersScreen extends JPanel {
 	private final P2PSource network;
 	private P2PSource.Snapshot discovery;
 	private final PeerAttempts attempts = new PeerAttempts();
+	/** The peer whose card is showing, and the connection the card offers it. */
+	private Node carded;
+	private PeerConnection offered;
 	private final JCheckBox discover = new JCheckBox("Discover");
 	private final JTextField search = new JTextField(20);
 	private record Filter(P2PSource.Scope scope, String label) {
@@ -369,7 +372,10 @@ public final class PeersScreen extends JPanel {
 				: SolarMap.plural(shown, "peer"));
 		}
 		map.setData(graph, settings, opening);
-		if (previous != null && previous.state() != discovery.state()) map.refreshPeerCard();
+		if ((previous != null && previous.state() != discovery.state())
+				|| (carded != null && !java.util.Objects.equals(offered, network.connection(carded)))) {
+			map.refreshPeerCard();
+		}
 		if (frameResults && discovery.state() != P2PSource.State.LOADING) {
 			frameResults = false;
 			map.universe();
@@ -493,6 +499,7 @@ public final class PeersScreen extends JPanel {
 	/** An overview with nothing chosen, else the chosen body's card. */
 	private void show(String key) {
 		side.removeAll();
+		carded = null;
 		JPanel content = new JPanel(new MigLayout("insets 18 18 18 22, fillx, wrap 1, gapy 6", "[grow,fill]", ""));
 		content.setOpaque(false);
 		PeerGraph graph = map.graph();
@@ -626,6 +633,8 @@ public final class PeersScreen extends JPanel {
 		}
 		c.add(fact("Status", new JLabel(SolarMap.statusLabel(n), lamp(SolarMap.lamp(n.status())), SwingConstants.LEADING)));
 		if (n.is(Node.PEER) && network != null) {
+			carded = n;
+			offered = network.connection(n);
 			connectionDetails(c, n);
 			Action connect = connectAction(n);
 			if (connect != null) {
@@ -787,7 +796,12 @@ public final class PeersScreen extends JPanel {
 				+ " connection to the network changed. Check its status and try again.");
 			return;
 		}
-		String address = PeerConnection.tcp(field.getText().strip());
+		P2PSource.Address latest = network.snapshot().targets().get(peer.key());
+		if (configured ? !known.equals(latest) : latest != null && latest.configured()) {
+			Dialogs.warn(this, "Not connected", "The starting points changed. Choose Connect… again to see the new address.");
+			return;
+		}
+		String address = configured ? known.url() : PeerConnection.tcp(field.getText().strip());
 		if (address == null) {
 			Dialogs.warn(this, "Invalid TCP address", "Enter host:port or tcp://host:port with a port from 1 to 65535.");
 			return;
