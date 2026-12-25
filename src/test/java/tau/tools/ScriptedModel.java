@@ -42,8 +42,8 @@ public final class ScriptedModel extends AAdapter {
 
 	/** The id of the script's one tool call; the venue's own context steps carry ids of their own. */
 	static final String CALL_ID = "demo-ask-helper";
-	/** The id of the script's skill load, which makes agent_chat available to the default agent. */
-	static final String INTERACTIONS_ID = "demo-load-interactions";
+	/** The ids of the script's two skill loads: collaboration reveals agents, which makes agent_chat available to the default agent. */
+	static final String COLLABORATION_ID = "demo-load-collaboration";
 	static final String LOAD_ID = "demo-load-agents";
 
 	/** Tool names seen on the last call, for the harness's log. */
@@ -84,7 +84,7 @@ public final class ScriptedModel extends AAdapter {
 		String lastUser = null;
 		String toolResult = null;
 		boolean loaded = false;
-		boolean interactions = false;
+		boolean collaboration = false;
 		for (long i = 0; i < messages.count(); i++) {
 			ACell m = (ACell) messages.get(i);
 			String role = str(RT.getIn(m, "role"));
@@ -92,9 +92,9 @@ public final class ScriptedModel extends AAdapter {
 				lastUser = str(RT.getIn(m, "content"));
 				toolResult = null;
 				loaded = false;
-				interactions = false;
-			} else if ("tool".equals(role) && INTERACTIONS_ID.equals(str(RT.getIn(m, "id")))) {
-				interactions = true;
+				collaboration = false;
+			} else if ("tool".equals(role) && COLLABORATION_ID.equals(str(RT.getIn(m, "id")))) {
+				collaboration = true;
 			} else if ("tool".equals(role) && LOAD_ID.equals(str(RT.getIn(m, "id")))) {
 				loaded = true;
 			} else if ("tool".equals(role) && CALL_ID.equals(str(RT.getIn(m, "id")))) {
@@ -104,7 +104,7 @@ public final class ScriptedModel extends AAdapter {
 		if (lastUser != null && lastUser.contains("plan next week")) {
 			boolean direct = toolNames(input).contains("agent_chat");
 			if (toolResult == null && !direct && !loaded && toolNames(input).contains("skill_load")) {
-				if (!interactions) return call(INTERACTIONS_ID, "skill_load", "{\"name\":\"interactions\"}");
+				if (!collaboration) return call(COLLABORATION_ID, "skill_load", "{\"name\":\"collaboration\"}");
 				return call(LOAD_ID, "skill_load", "{\"name\":\"agents\"}");
 			}
 			if (toolResult == null) {

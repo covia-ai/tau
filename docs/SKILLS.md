@@ -32,7 +32,7 @@ and execution.
 
 | Namespace | Purpose | Written by |
 |---|---|---|
-| `v/skills/tau-root` | the seven entry points for the owner's assistants | `TauSkillsAdapter` |
+| `v/skills/tau-root` | the eight entry points for the owner's assistants | `TauSkillsAdapter` |
 | `v/skills/tau-<parent>` | a loaded skill's immediate children | `SkillLibrary`, at venue launch |
 | `v/skills/tau/…` | Tau's shipped skills | `TauSkillsAdapter`, at venue launch |
 | `v/skills/root` | the venue's own library: its entry points, each opening a family | the venue |
@@ -59,7 +59,7 @@ main assistant on the owner's first message from the app after each launch;
 until then, scheduled runs and other channels use the one last applied:
 
 - **Skillsets** start with `w/skills`, then `v/skills/tau-root`.
-  The seven shipped entries are `interactions`, `work`, `integrations`,
+  The eight shipped entries are `interactions`, `collaboration`, `work`, `integrations`,
   `covia-grid`, `convex`, `system` and `security`. No skill is pinned, except in an agent made from a template for one
   kind of work: Research, Software development and Writing & editing pin
   `research`, `coding` and `writing`, and the pin stays as the owner's.
@@ -113,7 +113,7 @@ is the reference for those details.
 
 The [skill map](SKILL_DISCOVERY.md) shows which expertise Tau takes
 from Covia and how to reach it. A chat can specialise in a few loads, then
-reuse them. For example, `interactions` opens `collaborators`, which opens
+reuse them. For example, `collaboration` opens `collaborators`, which opens
 `codex`. For a job on another venue, `covia-grid` opens `remote-work`,
 `jobs` and `provenance` independently.
 
