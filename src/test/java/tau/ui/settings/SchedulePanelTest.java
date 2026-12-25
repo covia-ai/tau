@@ -1,6 +1,7 @@
 package tau.ui.settings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -61,6 +62,34 @@ class SchedulePanelTest {
 		buttons.forEach(b -> b.doClick(0));
 		items.forEach(b -> b.doClick(0));
 		assertEquals(List.of("ab12", "scout/0123", "ab12", "scout/0123"), opened);
+	}
+
+	/** Following reads again in silence: the page changes only for a reading that differs, and never for a failure. */
+	@Test
+	void followingChangesThePageOnlyWhenTheScheduleDiffers() {
+		panel.bind();
+		reads.get(0).accept(List.of(event("one")), null);
+		List<AbstractButton> shown = links(panel);
+		assertFalse(shown.isEmpty());
+
+		panel.follow();
+		reads.get(1).accept(List.of(event("one")), null);
+		assertEquals(shown, links(panel), "the same reading leaves the rows that were there");
+
+		panel.follow();
+		reads.get(2).accept(null, "no venue");
+		assertEquals(shown, links(panel), "a reading that failed leaves the page as it was");
+
+		panel.follow();
+		reads.get(3).accept(List.of(event("two")), null);
+		links(panel).forEach(b -> b.doClick(0));
+		assertEquals(List.of("two", "scout/0123"), opened);
+
+		panel.clear();
+		panel.follow();
+		reads.get(4).accept(List.of(event("late")), null);
+		panel.clear();
+		assertTrue(links(panel).isEmpty());
 	}
 
 	@Test

@@ -892,6 +892,12 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public convex.lattice.ALatticeComponent<?> scheduleStore() {
+				tau.EmbeddedVenue v = app.venue();
+				return (v == null) ? null : v.engine().getVenueState().schedule();
+			}
+
+			@Override
 			public void runNow(tau.Schedule.Event event, SchedulePanel.Result done) {
 				app.runScheduled(event, done);
 			}
@@ -1542,7 +1548,7 @@ public final class MainWindow extends JFrame {
 			app.actingAsOperator(), app.operatorName());
 		app.refreshDiscordStatus(); // answers through showDiscordStatus, off the event thread
 		app.refreshMoltbookStatus(); // likewise, through showMoltbookStatus
-		settingsScreen.schedule().refresh();
+		settingsScreen.schedule().bind();
 		settingsScreen.secrets().bind();
 		settingsScreen.integrations().platforms().reload();
 		settingsScreen.integrations().mcp().reload();

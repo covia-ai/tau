@@ -141,6 +141,11 @@ Secrets, built so far: the list follows the owner's secret store while the
 page shows. The names are still read through the app, which decides whose
 store it is.
 
+Schedule, built so far: the page reads again when the venue's schedule
+changes while it shows, and changes what is on it only if the reading
+differs. The events are still read through `scheduler:list`, which joins each
+with its operation's name and last run, off the event thread.
+
 ## Open questions
 
 - **Failed reads.** A view can ask the watcher to tell it that its value

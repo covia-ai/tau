@@ -76,6 +76,14 @@ public final class SchedulePanel extends SettingsPage {
 		/** Read this principal's schedule, returning the events or a failure. */
 		void refresh(BiConsumer<List<Schedule.Event>, String> done);
 
+		/**
+		 * The venue's schedule, for the page to follow; null before the venue is up. Asked for on the
+		 * watcher's thread, so it must only read.
+		 */
+		default convex.lattice.ALatticeComponent<?> scheduleStore() {
+			return null;
+		}
+
 		/** Fire the event now; {@code done} gets a note and whether it is an error. */
 		void runNow(Schedule.Event event, Result done);
 
@@ -192,6 +200,9 @@ public final class SchedulePanel extends SettingsPage {
 
 	/** Drops what was shown when the user logs out or switches. */
 	public void clear() {
+		// Nothing is followed once its reader has gone: the next bind starts again.
+		if (watch != null) watch.close();
+		watch = null;
 		generation++;
 		refreshPending = false;
 		refreshButton.setEnabled(true);
@@ -206,6 +217,40 @@ public final class SchedulePanel extends SettingsPage {
 		clearNote();
 		revalidate();
 		repaint();
+	}
+
+	/** The watch that reads the schedule again when the venue's changes. */
+	private tau.ui.binding.Watcher.Watch<?> watch;
+
+	/**
+	 * Reads the schedule and follows the venue's while the page shows: an
+	 * event an agent queued or cancelled, and each run's outcome, appear
+	 * without the refresh button. The events are still read through the host,
+	 * as the acting principal may see them.
+	 */
+	public void bind() {
+		if (watch != null) watch.close();
+		watch = tau.ui.binding.Watcher.watch(list, () -> {
+			convex.lattice.ALatticeComponent<?> store = host.scheduleStore();
+			return (store == null) ? null : tau.ui.binding.Watcher.valueOf(store);
+		}, value -> follow());
+		refresh();
+	}
+
+	/** Reads again without a word: what is on the page changes only if the reading differs from it. */
+	void follow() {
+		if (refreshPending) return;
+		long binding = generation;
+		refreshPending = true;
+		host.refresh((read, error) -> {
+			if (binding != generation) return;
+			// A reading that failed, or says what the page already does, leaves the page as it is.
+			if (error != null || read == null || read.equals(events)) {
+				refreshPending = false;
+				return;
+			}
+			show(read, null);
+		});
 	}
 
 	public void refresh() {
