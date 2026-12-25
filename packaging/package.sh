@@ -138,7 +138,11 @@ runtime() {
 }
 
 image() {
-	[[ -f "$WORK/$CACHE" ]] || runtime
+	# A cache from an earlier build goes, and its runtime with it: every jar has one date, so Java may not tell.
+	if [[ ! -f "$WORK/$CACHE" || "$(made_from)" != "$(cat "$WORK/$CACHE.from" 2>/dev/null)" ]]; then
+		rm -f "$WORK/$CACHE" "$WORK/$CACHE.from"
+		runtime
+	fi
 	local input="$WORK/input"
 	rm -rf "$input" "$WORK/image"
 	mkdir -p "$input" "$WORK/image"
@@ -196,6 +200,12 @@ date_jar() {
 	find "$1" -name tau.jar -exec env TZ=UTC touch -t "$JAR_DATE" {} +
 }
 
+# What a start-up cache and its runtime are made from.
+made_from() {
+	cksum target/tau.jar packaging/runtime-modules.txt
+	"${BIN}java" -XshowSettings:properties -version 2>&1 | grep 'java.vm.version'
+}
+
 # Runs the jar's self-test once with the bundled runtime, which writes down the
 # classes Tau starts with, so an installed Tau need not read them from the jar
 # again: a start takes about 40% less time. Java uses the cache only with the
@@ -209,7 +219,7 @@ date_jar() {
 start_up_cache() {
 	[[ "$OS" != windows ]] || { echo "No start-up cache on Windows"; return 0; }
 	[[ -z "${TAU_MAC_SIGN_IDENTITY:-}" ]] || { echo "Make the start-up cache before there is a signing identity" >&2; exit 1; }
-	rm -f "$WORK/$CACHE"
+	rm -f "$WORK/$CACHE" "$WORK/$CACHE.from"
 	runtime
 	local dir="$WORK/start-up"
 	rm -rf "$dir"
@@ -220,6 +230,7 @@ start_up_cache() {
 		"-XX:AOTCacheOutput=$WORK/$CACHE" "$JAVA_OPTIONS" -cp "$dir/tau.jar" tau.Main --self-test "$dir/data"
 	rm -rf "$dir"
 	[[ -f "$WORK/$CACHE" ]] || { echo "Java wrote no start-up cache" >&2; exit 1; }
+	made_from > "$WORK/$CACHE.from"
 	echo "Start-up cache: $(du -h "$WORK/$CACHE" | cut -f1)"
 }
 
