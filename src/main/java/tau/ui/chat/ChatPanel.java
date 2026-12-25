@@ -1298,8 +1298,8 @@ public final class ChatPanel extends JPanel {
 	/** Puts words that didn't go out back in the box, after any draft there, for the owner to send. Null for none. */
 	public void keepUnsent(String text) {
 		if (text == null) return;
-		String draft = input.getText().strip();
-		input.setText(draft.isEmpty() ? text : draft + "\n\n" + text);
+		if (voice.busy()) voice.stopListening(); // which could send them at the next pause
+		input.append(input.getText().isBlank() ? text : "\n\n" + text);
 	}
 
 	/** Whether sending waits for the next agent's chat. The message stays in the box, and the owner is told so once. */
@@ -1416,8 +1416,8 @@ public final class ChatPanel extends JPanel {
 				return false;
 			case PRIVATE:
 				if (h != null && privateAgent != null) {
+					input.setText(""); // first, since what can't be sent comes back to it
 					h.askPrivateAgent(privateAgent, text);
-					input.setText("");
 				}
 				return false;
 			default:

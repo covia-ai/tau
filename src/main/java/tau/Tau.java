@@ -3092,6 +3092,10 @@ public final class Tau {
 				// Off the event thread and after the reveal: without this the
 				// window would say "starting up" for ever, and the trace would
 				// reach no one.
+				if (!chatBindings.current(target.generation())) {
+					log.warn("Could not bind a chat the owner has since turned from", e);
+					return;
+				}
 				log.error("Could not bind the chat", e);
 				startupFailed(APP_NAME + " couldn't open the conversation (" + rootMessage(e) + "). See the logs.");
 			}
@@ -3370,7 +3374,8 @@ public final class Tau {
 			// Its chat opens, wherever it was made from: otherwise Home would switch to it with no word.
 			SwingUtilities.invokeLater(window::showCurrentChat);
 			// The record holds the chosen configuration now: bind without re-applying it.
-			startChatBackground(v, id, chosen, Bind.AGENT_SWITCH, false);
+			// Not over a change of principal, whose Inbox and Jobs come with its own bind.
+			if (!chatBindings.replacing() && did.equals(actingPrincipal())) startChatBackground(v, id, chosen, Bind.AGENT_SWITCH, false);
 			List<String> warnings = tau.chat.ToolWarnings.forDialog(making.createWarnings());
 			if (!warnings.isEmpty()) {
 				SwingUtilities.invokeLater(() -> tau.ui.components.Dialogs.warn(window, "New agent",
@@ -3449,18 +3454,13 @@ public final class Tau {
 				return;
 			}
 			log.info("Deleted agent '{}'", agentId);
-			if (agentId.equals(this.agentId)) {
+			if (agentId.equals(this.agentId) && !chatBindings.pending()) {
 				// Rebind to the standard agent first; its screen update is queued
 				// before the note, so the note lands on the new conversation.
 				startChat(v, id, chatConfigFor(def), Bind.AGENT_SWITCH);
 			} else {
-				String current = this.agentId;
-				ChatSession expected = chat;
-				List<AgentRef> refs = listAgents(v, userDID, current);
-				SwingUtilities.invokeLater(() -> {
-					// Else a switch has landed meanwhile, and this would put the last agent's name over its chat.
-					if (chat == expected) window.setAgents(refs, current, def);
-				});
+				// On the event thread, where the agent and its chat are read together.
+				SwingUtilities.invokeLater(this::refreshAgents);
 			}
 			SwingUtilities.invokeLater(() -> window.showSystemMessage("Deleted " + name + "."));
 		}, "tau-delete-agent");

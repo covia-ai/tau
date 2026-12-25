@@ -209,14 +209,12 @@ public final class MainWindow extends JFrame {
 			public void onNewConversation() {
 				// From another tab of the chat too, such as Agent, where a new chat behind it would look like nothing
 				showCurrentChat();
-				app.stayWithAgent();
-				views.newConversation();
+				inThisChat(views::newConversation);
 			}
 
 			@Override
 			public void onSelectSession(String sessionId) {
-				app.stayWithAgent();
-				views.openSession(sessionId);
+				inThisChat(() -> views.openSession(sessionId));
 			}
 
 			@Override
@@ -301,8 +299,7 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public void newConversation() {
-				app.stayWithAgent();
-				views.newConversation();
+				inThisChat(views::newConversation);
 			}
 
 			@Override
@@ -1412,8 +1409,7 @@ public final class MainWindow extends JFrame {
 
 	private void showNewChat() {
 		go(Destination.HOME);
-		app.stayWithAgent();
-		views.newConversation();
+		inThisChat(views::newConversation);
 	}
 
 	// ------------------------------------------------------------------
@@ -1425,9 +1421,10 @@ public final class MainWindow extends JFrame {
 		this.venue = venue;
 		this.identity = identity;
 		updateWho();
-		privateHandoff.drop();
+		String waiting = privateHandoff.drop();
 		chatPanel.restore(history);
 		chatPanel.setSession(session);
+		chatPanel.keepUnsent(waiting);
 		updateModelChip();
 		nav.start(NavPoint.of(NavPoint.HOME));
 		show(CARD_CHAT);
@@ -1466,6 +1463,7 @@ public final class MainWindow extends JFrame {
 		views.close();
 		identity = null;
 		identityChanged();
+		privateHandoff.drop(); // not for whoever unlocks next
 		chatPanel.clearSession();
 		conversations.setSessions(List.of(), null);
 		agentList.setAgents(List.of(), null, null);
@@ -1559,7 +1557,7 @@ public final class MainWindow extends JFrame {
 	public void openConversation(String agentId, String sessionId) {
 		if (agentId == null || sessionId == null) return;
 		nav.go(INSPECT);
-		if (stay(agentId)) views.openSession(sessionId);
+		if (agentId.equals(currentAgentId)) inThisChat(() -> views.openSession(sessionId));
 		else app.switchAgent(agentId, sessionId);
 	}
 
@@ -2403,6 +2401,18 @@ public final class MainWindow extends JFrame {
 	 */
 	private boolean stay(String agentId) {
 		return agentId.equals(currentAgentId) && app.stayWithAgent();
+	}
+
+	/**
+	 * Runs {@code change}, which shows another of the open agent's
+	 * conversations and so clears the box, calling off a switch to another
+	 * agent. Words waiting for that agent go in the box after it.
+	 */
+	private void inThisChat(Runnable change) {
+		String waiting = privateHandoff.drop();
+		app.stayWithAgent();
+		change.run();
+		chatPanel.keepUnsent(waiting);
 	}
 
 	/** The owner turned back from a switch of agent: the chat on screen can be sent to again. */
