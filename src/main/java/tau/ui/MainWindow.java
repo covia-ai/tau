@@ -893,6 +893,17 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public convex.core.data.ACell changes() {
+				// The schedule is written when an event fires and the principal's jobs when a run ends.
+				tau.EmbeddedVenue v = app.venue();
+				String principal = app.actingPrincipal();
+				if (v == null || principal == null) return null;
+				return convex.core.data.Vectors.of(
+					tau.ui.binding.Watcher.valueOf(v.engine().getVenueState().schedule()),
+					tau.ui.binding.Watcher.valueOf(v.jobs(principal)));
+			}
+
+			@Override
 			public void runNow(tau.Schedule.Event event, SchedulePanel.Result done) {
 				app.runScheduled(event, done);
 			}
@@ -1556,7 +1567,7 @@ public final class MainWindow extends JFrame {
 			app.actingAsOperator(), app.operatorName());
 		app.refreshDiscordStatus(); // answers through showDiscordStatus, off the event thread
 		app.refreshMoltbookStatus(); // likewise, through showMoltbookStatus
-		settingsScreen.schedule().refresh();
+		settingsScreen.schedule().bind();
 		settingsScreen.secrets().bind();
 		settingsScreen.integrations().platforms().reload();
 		settingsScreen.integrations().mcp().reload();

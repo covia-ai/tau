@@ -1,6 +1,8 @@
 package tau.ui.settings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -61,6 +63,69 @@ class SchedulePanelTest {
 		buttons.forEach(b -> b.doClick(0));
 		items.forEach(b -> b.doClick(0));
 		assertEquals(List.of("ab12", "scout/0123", "ab12", "scout/0123"), opened);
+	}
+
+	private static Schedule.Event event(String handle, String job, String status) {
+		return new Schedule.Event(handle, "v/ops/agent/request", "Request", 2000, 1000, 1000,
+			job, status, null, true, null, null, "scout", "0123");
+	}
+
+	/** A quiet read changes the page only where the schedule differs, and never for a failure. */
+	@Test
+	void followingReplacesOnlyTheRowsThatChanged() {
+		panel.bind();
+		reads.get(0).accept(List.of(event("a", "j1", "STARTED"), event("b", "j2", "COMPLETE")), null);
+		var first = panel.cards();
+		assertEquals(2, first.size());
+
+		panel.follow();
+		reads.get(1).accept(List.of(event("a", "j1", "STARTED"), event("b", "j2", "COMPLETE")), null);
+		assertEquals(first, panel.cards(), "the same reading leaves every row that was there");
+
+		panel.follow();
+		reads.get(2).accept(null, "no venue");
+		assertEquals(first, panel.cards(), "a reading that failed leaves the page as it was");
+
+		panel.follow();
+		reads.get(3).accept(List.of(event("a", "j1", "COMPLETE"), event("b", "j2", "COMPLETE")), null);
+		var second = panel.cards();
+		assertNotSame(first.get(0), second.get(0), "the run that ended is shown");
+		assertSame(first.get(1), second.get(1), "and the row beside it is left alone");
+
+		panel.follow();
+		reads.get(4).accept(List.of(event("b", "j2", "COMPLETE")), null);
+		assertEquals(1, panel.cards().size(), "an event that has gone takes its row with it");
+	}
+
+	/** A read asked for while another runs is not dropped: the page reads once more when the first ends. */
+	@Test
+	void aChangeDuringAReadIsReadAfterIt() {
+		panel.bind();
+		panel.follow();
+		assertEquals(1, reads.size(), "one read at a time");
+		reads.get(0).accept(List.of(event("a", "j1", "STARTED")), null);
+		assertEquals(2, reads.size(), "what changed meanwhile is read");
+
+		panel.follow();
+		assertEquals(2, reads.size());
+		panel.refresh();
+		reads.get(1).accept(List.of(event("a", "j1", "STARTED")), null);
+		assertEquals(3, reads.size(), "a refresh asked for during a quiet read is read afresh");
+		reads.get(2).accept(List.of(event("a", "j2", "COMPLETE")), null);
+		assertEquals(1, panel.cards().size());
+	}
+
+	/** While Run now is in flight its row is not replaced under it; the action's own read follows. */
+	@Test
+	void nothingIsReadUnderAnActionInFlight() {
+		panel.bind();
+		reads.get(0).accept(List.of(event("a", "j1", "COMPLETE")), null);
+		var row = panel.rowAt(0);
+		row.busy(true, "Running…");
+		panel.follow();
+		assertEquals(1, reads.size(), "no read while the action runs");
+		row.finished("Ran it.", false);
+		assertEquals(2, reads.size(), "the action reads when it ends");
 	}
 
 	@Test

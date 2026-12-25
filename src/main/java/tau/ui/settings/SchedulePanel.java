@@ -76,6 +76,15 @@ public final class SchedulePanel extends SettingsPage {
 		/** Read this principal's schedule, returning the events or a failure. */
 		void refresh(BiConsumer<List<Schedule.Event>, String> done);
 
+		/**
+		 * A value that differs whenever the schedule, or how a run of it went, may have: the page reads
+		 * again when it changes. Null for nothing to follow. Asked for on the watcher's thread, so it must
+		 * only read.
+		 */
+		default convex.core.data.ACell changes() {
+			return null;
+		}
+
 		/** Fire the event now; {@code done} gets a note and whether it is an error. */
 		void runNow(Schedule.Event event, Result done);
 
@@ -156,6 +165,7 @@ public final class SchedulePanel extends SettingsPage {
 	 */
 	private void show(List<Schedule.Event> events, String error) {
 		refreshPending = false;
+		failed = error != null;
 		refreshButton.setEnabled(true);
 		this.events = (events == null) ? List.of() : List.copyOf(events);
 		rows.clear();
@@ -192,6 +202,13 @@ public final class SchedulePanel extends SettingsPage {
 
 	/** Drops what was shown when the user logs out or switches. */
 	public void clear() {
+		// Nothing is followed once its reader has gone: the next bind starts again.
+		if (watch != null) watch.close();
+		watch = null;
+		aloud = false;
+		again = false;
+		failed = false;
+		acting = 0;
 		generation++;
 		refreshPending = false;
 		refreshButton.setEnabled(true);
@@ -208,15 +225,114 @@ public final class SchedulePanel extends SettingsPage {
 		repaint();
 	}
 
+	/** The watch that reads the schedule again when it, or the outcome of a run, may have changed. */
+	private tau.ui.binding.Watcher.Watch<?> watch;
+	/** Whether the read in flight was asked for aloud, and whether another was asked for while it ran. */
+	private boolean aloud, again;
+	/** Whether the page shows that the schedule could not be read. */
+	private boolean failed;
+	/** How many of the page's own actions are in flight: their rows are not replaced under them. */
+	private int acting;
+
+	/**
+	 * Reads the schedule and follows it while the page shows: an event an
+	 * agent queued or cancelled, and how each run went, appear without the
+	 * refresh button. The events are still read through the host, as the
+	 * acting principal may see them.
+	 */
+	public void bind() {
+		if (watch != null) watch.close();
+		watch = tau.ui.binding.Watcher.watch(list, host::changes, value -> follow());
+		refresh();
+	}
+
+	/** Reads the schedule again, saying so: on the way in, on the refresh button and after an action. */
 	public void refresh() {
-		if (refreshPending) return;
-		long binding = generation;
-		refreshPending = true;
 		refreshButton.setEnabled(false);
 		setNote("Reading the schedule…", false);
-		host.refresh((events, error) -> {
-			if (binding == generation) show(events, error);
+		if (refreshPending) {
+			// The read in flight may have begun before what this one is for: it is shown, then read once more.
+			aloud = true;
+			again = true;
+			return;
+		}
+		read(true);
+	}
+
+	/**
+	 * Reads again in silence, because something the page follows changed. Only
+	 * a reading that differs changes the page, and then only the rows that
+	 * differ; one that fails leaves the page as it is. While an action of the
+	 * page's own is in flight nothing is read: the action reads when it ends.
+	 */
+	void follow() {
+		if (acting > 0) return;
+		if (refreshPending) {
+			again = true;
+			return;
+		}
+		read(false);
+	}
+
+	private void read(boolean saying) {
+		long binding = generation;
+		refreshPending = true;
+		aloud = saying;
+		host.refresh((read, error) -> {
+			if (binding != generation) return;
+			boolean said = aloud, more = again;
+			aloud = false;
+			again = false;
+			if (said && more) {
+				// Asked for again while it ran: this reading may be from before what the asking was for, so
+				// the next one is the one shown, with the note of the action that asked.
+				read(true);
+			} else if (said) {
+				show(read, error);
+			} else {
+				refreshPending = false;
+				quietly(read, error);
+				if (more) follow();
+			}
 		});
+	}
+
+	private void quietly(List<Schedule.Event> read, String error) {
+		if (error != null || read == null || acting > 0) return;
+		if (failed || !handles(read).equals(handles(events))) {
+			show(read, null);
+			return;
+		}
+		if (read.equals(events)) return;
+		// The same events, some of them changed: only those rows are made again, where they were.
+		for (int i = 0; i < read.size(); i++) {
+			if (read.get(i).equals(events.get(i))) continue;
+			Row row = new Row(read.get(i));
+			rows.set(i, row);
+			list.remove(i);
+			list.add(row.card, i);
+		}
+		events = List.copyOf(read);
+		long now = System.currentTimeMillis();
+		summary.removeAll();
+		buildSummary(now);
+		tick(now);
+		revalidate();
+		repaint();
+	}
+
+	/** The rows' cards in order: for tests, to tell a row made again from one left alone. */
+	List<java.awt.Component> cards() {
+		return rows.stream().<java.awt.Component>map(r -> r.card).toList();
+	}
+
+	/** The {@code i}th row: for tests. */
+	Row rowAt(int i) {
+		return rows.get(i);
+	}
+
+	private static List<String> handles(List<Schedule.Event> events) {
+		return events.stream().map(Schedule.Event::handle).toList();
 	}
 
 	private void tick() {
@@ -224,8 +340,8 @@ public final class SchedulePanel extends SettingsPage {
 		// Something has come due: it has fired (or is firing) and moved on.
 		for (Schedule.Event e : events) {
 			if (e.nextAt() <= now - 2 * SECOND) {
-				refresh();
-				return;
+				follow();
+				break;
 			}
 		}
 		tick(now);
@@ -444,6 +560,7 @@ public final class SchedulePanel extends SettingsPage {
 		}
 
 		void busy(boolean on, String note) {
+			acting = Math.max(0, acting + (on ? 1 : -1));
 			run.setEnabled(!on);
 			cancel.setEnabled(!on);
 			run.setIcon(Lucide.icon(on ? "loader-circle" : "play", 16, Theme::muted));

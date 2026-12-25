@@ -141,21 +141,17 @@ Secrets, built so far: the list follows the owner's secret store while the
 page shows. The names are still read through the app, which decides whose
 store it is.
 
-Schedule, tried and not built: following the venue's `Schedule` component
-alone makes the page worse. That component is written when an event fires,
-not when its job ends, so a read straight after the fire shows a run as
-running and nothing asks again; an event that repeats each second rebuilds
-every card each second; and a rebuild can land while Run now or Cancel is
-still in flight. The page needs to follow the jobs of the last runs as well
-as the schedule, to update its rows in place, and to hold off while an action
-of its own is running. It keeps its present reads until that is designed.
-
-Skills, built so far: the screen is read again when the current agent's
-configuration or the owner's workspace changes while it shows, one read at a
-time, and its tree is rebuilt only when the skills read differ. The index is
-still worked out by the app off the event thread, since it walks every
-skillset. A skill kept outside the workspace, in a place another principal
-or the venue owns, is not followed and shows on the next visit.
+Schedule, built so far: a first try followed the venue's `Schedule`
+component alone and made the page worse, since that is written when an event
+fires, not when its job ends. The page now reads again, in silence, when the
+schedule or the acting principal's jobs change while it shows. One read runs
+at a time, and a change during it is read after it. A reading that says what
+the page does changes nothing; one with the same events makes again only the
+rows that differ, where they were; one that fails leaves the page as it is.
+Nothing is read under Run now or Remove while it is in flight: the action
+reads when it ends. The events are still read through `scheduler:list`, off
+the event thread. An event that repeats each second still has its own row
+made again each second.
 
 ## Open questions
 
