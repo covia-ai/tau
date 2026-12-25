@@ -39,7 +39,9 @@ public class SelectableText extends JTextArea {
 	private boolean built;
 
 	public SelectableText(String text) {
-		super(text);
+		super();
+		quietCaret();
+		super.setText(text); // only now: a caret that followed it would scroll here once the page is up
 		setEditable(false);
 		setLineWrap(true);
 		setWrapStyleWord(true);
@@ -48,7 +50,6 @@ public class SelectableText extends JTextArea {
 		setAlignmentX(Component.LEFT_ALIGNMENT);
 		built = true;
 		applyFont();
-		quietCaret();
 	}
 
 	/**

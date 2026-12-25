@@ -162,6 +162,12 @@ class NewAgentPanelTest {
 	}
 
 	@Test
+	void aModelOnThisComputerNeedsNoSavedKey() {
+		NewAgentPanel panel = new NewAgentPanel(tau.model.Providers.modelOp("ollama", "qwen"), Map.of());
+		assertFalse(panel.noteText().contains("key you saved"), "Ollama takes no key");
+	}
+
+	@Test
 	void aLinkedPlansModelsAreOfferedAndCreateAnAgentOnThePlan() {
 		String op = tau.plan.IncludedModels.modelOp("anthropic/claude-sonnet-5.5");
 		NewAgentPanel panel = new NewAgentPanel("v/models/anthropic/claude-opus-5-5", Map.of());
