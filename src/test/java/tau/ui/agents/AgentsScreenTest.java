@@ -13,10 +13,12 @@ import javax.swing.JPopupMenu;
 
 import org.junit.jupiter.api.Test;
 
+import tau.AgentInfo;
 import tau.ui.OnEventThread;
 import tau.ui.ReadsLook;
 import tau.ui.agents.AgentsScreen.Kind;
 import tau.ui.components.IdentityMark;
+import tau.ui.components.Tone;
 import tau.ui.agents.AgentsScreen.Row;
 
 /**
@@ -175,6 +177,19 @@ class AgentsScreenTest {
 		List<String> out = new ArrayList<>();
 		for (var c : menu.getComponents()) if (c instanceof JMenuItem i) out.add(i.getText());
 		return out;
+	}
+
+	/** Every state the venue names has a mark, the waiting one the amber hourglass; other words stay plain. */
+	@Test
+	void aStateLeadsWithItsMark() {
+		for (String status : List.of("RUNNING", "SLEEPING", "SUSPENDED", "TERMINATED")) {
+			assertTrue(AgentsScreen.stateMark(AgentInfo.state(status)) != null, status);
+		}
+		AgentsScreen.StateMark waiting = AgentsScreen.stateMark(AgentsScreen.WAITING_ON_YOU);
+		assertEquals("hourglass", waiting.icon());
+		assertEquals(Tone.WARNING, waiting.tone());
+		assertEquals(null, AgentsScreen.stateMark("Token active"));
+		assertEquals(null, AgentsScreen.stateMark(null));
 	}
 
 	private static JMenuItem item(JPopupMenu menu, String text) {

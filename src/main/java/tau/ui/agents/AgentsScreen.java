@@ -176,6 +176,7 @@ public final class AgentsScreen extends JPanel {
 	static final String WAITING_ON_YOU = "Waiting on you";
 
 	private static final String[] COLUMNS = { "Agent", "Kind", "Lives on", "State", "Access" };
+	private static final int STATE_COLUMN = 3;
 
 	private final Host host;
 	private final Model model = new Model();
@@ -449,6 +450,27 @@ public final class AgentsScreen extends JPanel {
 	static String stateWords(Row row, Activity a) {
 		boolean waiting = row.kind() != Kind.OUTSIDE_MCP && agentState(row.id(), a) == tau.ui.orbit.OrbitPainter.State.WAITING;
 		return waiting ? WAITING_ON_YOU : row.state();
+	}
+
+	/** The mark before a state in the State column: a {@code Lucide} icon in a tone. */
+	record StateMark(String icon, tau.ui.components.Tone tone) {
+	}
+
+	/**
+	 * The mark for a state's words, the same icons and tones an agent's own
+	 * page gives them, so the column is read at a glance; null for words with
+	 * no mark of their own, which stay plain.
+	 */
+	static StateMark stateMark(String words) {
+		if (words == null) return null;
+		return switch (words) {
+			case WAITING_ON_YOU -> new StateMark("hourglass", tau.ui.components.Tone.WARNING);
+			case "Running" -> new StateMark("loader-circle", tau.ui.components.Tone.ACCENT);
+			case "Asleep" -> new StateMark("moon", tau.ui.components.Tone.MUTED);
+			case "Suspended" -> new StateMark("circle-pause", tau.ui.components.Tone.WARNING);
+			case "Stopped" -> new StateMark("circle-x", tau.ui.components.Tone.MUTED);
+			default -> null;
+		};
 	}
 
 	/**
@@ -833,7 +855,8 @@ public final class AgentsScreen extends JPanel {
 	/**
 	 * The agent cell: its generated mark (a pattern, never a face), its display
 	 * name, and, muted in mono, the short fingerprint of its Agent ID. Ids stay
-	 * one step away (Copy id, Agent info). The rest is plain text on the card colour.
+	 * one step away (Copy id, Agent info). A state leads with its {@linkplain
+	 * #stateMark mark}. The rest is plain text on the card colour.
 	 */
 	private final class Cell extends DefaultTableCellRenderer {
 		@Override
@@ -850,6 +873,13 @@ public final class AgentsScreen extends JPanel {
 						+ hex(Theme.muted()) + "'>" + Labels.escape(tau.ui.components.IdentityMark.fingerprint(row.did()))
 						+ "</span></html>");
 				setToolTipText(row.did() != null ? "Agent ID " + row.did() : null);
+			}
+			if (c == STATE_COLUMN && value instanceof String words) {
+				StateMark mark = stateMark(words);
+				if (mark != null) {
+					setIcon(tau.ui.components.Lucide.icon(mark.icon(), 14, mark.tone()::colour));
+					setIconTextGap(UIScale.scale(6));
+				}
 			}
 			setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
 			if (!selected) setBackground(Theme.card());
