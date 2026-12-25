@@ -416,11 +416,8 @@ final class SkillPage extends JPanel {
 	}
 
 	/** The figures that say what this is at a glance, side by side. */
-	private static JComponent summary(JComponent... tiles) {
-		JPanel p = new JPanel(new MigLayout("insets 0, fillx, gapx 12", "[grow,fill,sg]".repeat(tiles.length), ""));
-		p.setOpaque(false);
-		for (JComponent t : tiles) p.add(t, "wmin 0");
-		return p;
+	private static JComponent summary(StatTile... tiles) {
+		return StatTile.row(tiles);
 	}
 
 	private static String number(int n) {
