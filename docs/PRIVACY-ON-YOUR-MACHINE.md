@@ -167,7 +167,7 @@ and job) rather than the job records. When nothing left in the period, it
 says "Nothing has left this computer in this period."
 
 The steps come from two records the venue keeps: the job record, for what you,
-a schedule or a god ran directly, and each agent's conversations, for the
+a schedule or a god ran directly, with the peers you connected your Home to, and each agent's conversations, for the
 model and tool calls it made, which leave no job record of their own. The
 gods' conversations are included, since they act for you, and so are the
 turns kept under each compacted stretch and a subgoal while it runs. Only the

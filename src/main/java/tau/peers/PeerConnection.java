@@ -19,6 +19,7 @@ import tau.EmbeddedVenue;
 
 /** An explicit desktop request to the local operator, pinned to one Home and one peer key. */
 public record PeerConnection(EmbeddedVenue home, String did) {
+	public static final String OP_CONNECT = "v/ops/p2p/connect";
 	static final int TIMEOUT_SECONDS = 15;
 
 	public PeerConnection {
@@ -50,7 +51,7 @@ public record PeerConnection(EmbeddedVenue home, String did) {
 		String target = endpoint(address);
 		if (target == null) return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid TCP address"));
 		return CompletableFuture.completedFuture(home)
-			.thenComposeAsync(venue -> venue.operator().invoke("v/ops/p2p/connect", Maps.of("did", did, "address", target)))
+			.thenComposeAsync(venue -> venue.operator().invoke(OP_CONNECT, Maps.of("did", did, "address", target)))
 			.thenCompose(this::result)
 			.thenAccept(result -> {
 				if (!Strings.create(did).equals(RT.getIn(result, "did")) || !CVMBool.TRUE.equals(RT.getIn(result, "connected"))) {

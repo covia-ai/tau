@@ -141,6 +141,10 @@ class PeerDiscoveryIT {
 				var refused = assertThrows(ExecutionException.class, () -> request.connect("https://example.org:443").get(20, TimeUnit.SECONDS));
 				assertInstanceOf(IllegalArgumentException.class, refused.getCause());
 				request.connect(address).get(20, TimeUnit.SECONDS);
+				for (String actor : new String[] {home.did(), Identity.of("peer-owner").userDID(home.did())}) {
+					var left = Tau.departures(home, actor, actor.equals(home.did()));
+					assertEquals(java.util.List.of(id.toString()), left.stream().map(Departures.Step::destination).toList(), "the Record shows it once to " + actor);
+				}
 				long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
 				while (!Node.CONNECTED.equals(source.graph().get(id.toString()).status())) {
 					assertNotNull(changes.poll(end - System.nanoTime(), TimeUnit.NANOSECONDS));

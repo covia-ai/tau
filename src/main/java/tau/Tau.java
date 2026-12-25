@@ -1189,6 +1189,9 @@ public final class Tau {
 		for (String aid : agents) steps.addAll(Departures.fromAgent(aid, v.runningRecord(did, aid), lookup));
 		if (!operator) {
 			for (God god : Gods.ALL) steps.addAll(Departures.fromAgent(god.id(), v.agentRecord(venueDID, god.id()), lookup));
+			// Connect… on a peer's card runs as the Home's operator, so its job is among the venue's.
+			Departures.fromJobs(v.engine().jobs().getJobs(covia.venue.RequestContext.of(Strings.create(venueDID))), venueDID, lookup)
+				.stream().filter(step -> tau.peers.PeerConnection.OP_CONNECT.equals(step.operation())).forEach(steps::add);
 		}
 		return Departures.newestFirst(steps, tau.ui.record.RecordScreen.MAX_ROWS);
 	}
