@@ -51,13 +51,15 @@ public final class AgentInfo {
 	/**
 	 * The whole picture. {@code standard} marks Tau's default agent; {@code lastActive}
 	 * is epoch millis, 0 when it has never chatted; {@code rawJson} is the untouched summary.
+	 * {@code permissions}: its grants as the venue holds them, each with when it asks first.
 	 * {@code always}: the changes the owner always allows it ({@link AllowedChange}).
 	 */
 	public record Summary(String id, String name, String did, String ownerDID, String ownerName, boolean standard,
 			String status, String error, long tasks, long timelineLength,
 			String model, String operation, String systemPrompt,
 			boolean defaultTools, List<String> tools, List<String> skillsets, List<Pin> pins, List<String> context,
-			List<String> unavailable, int conversations, long lastActive, String rawJson, List<String> permissions,
+			List<String> unavailable, int conversations, long lastActive, String rawJson,
+				List<tau.model.AgentPermissions.Grant> permissions,
 			tau.model.PrivateAgent.State privacy, List<AllowedChange> always) {
 
 		/** As above, for an agent the owner always allows nothing. */
@@ -65,7 +67,8 @@ public final class AgentInfo {
 				String status, String error, long tasks, long timelineLength,
 				String model, String operation, String systemPrompt,
 				boolean defaultTools, List<String> tools, List<String> skillsets, List<Pin> pins, List<String> context,
-				List<String> unavailable, int conversations, long lastActive, String rawJson, List<String> permissions,
+				List<String> unavailable, int conversations, long lastActive, String rawJson,
+				List<tau.model.AgentPermissions.Grant> permissions,
 				tau.model.PrivateAgent.State privacy) {
 			this(id, name, did, ownerDID, ownerName, standard, status, error, tasks, timelineLength, model, operation,
 				systemPrompt, defaultTools, tools, skillsets, pins, context, unavailable, conversations, lastActive,
@@ -84,7 +87,8 @@ public final class AgentInfo {
 				String status, String error, long tasks, long timelineLength,
 				String model, String operation, String systemPrompt,
 				boolean defaultTools, List<String> tools, List<String> skillsets, List<Pin> pins, List<String> context,
-				List<String> unavailable, int conversations, long lastActive, String rawJson, List<String> permissions) {
+				List<String> unavailable, int conversations, long lastActive, String rawJson,
+				List<tau.model.AgentPermissions.Grant> permissions) {
 			this(id, name, did, ownerDID, ownerName, standard, status, error, tasks, timelineLength, model, operation,
 				systemPrompt, defaultTools, tools, skillsets, pins, context, unavailable, conversations, lastActive,
 				rawJson, permissions, tau.model.PrivateAgent.State.NOT_PRIVATE);
@@ -116,8 +120,13 @@ public final class AgentInfo {
 	 * @param read   whether the states were read at all
 	 */
 	public static String rosterState(String status, boolean read) {
-		if (!read) return state(null);
-		return state((status == null || status.isBlank()) ? "SLEEPING" : status);
+		return state(rosterStatus(status, read));
+	}
+
+	/** A roster row's run state as the venue names it, by the rule of {@link #rosterState}; null when the states couldn't be read. */
+	public static String rosterStatus(String status, boolean read) {
+		if (!read) return null;
+		return (status == null || status.isBlank()) ? "SLEEPING" : status;
 	}
 
 	/**
@@ -155,7 +164,7 @@ public final class AgentInfo {
 			pins(RT.getIn(config, Fields.LOADS)), context(RT.getIn(config, "context")),
 			rendered(RT.getIn(info, Fields.UNAVAILABLE_TOOLS)),
 			sessions.size(), lastActive, JSON.toStringPretty(info),
-			tau.model.AgentPermissions.words(RT.getIn(config, Fields.CAPS)),
+			tau.model.AgentPermissions.grants(RT.getIn(config, Fields.CAPS)),
 			// The record's own config, so the marker is read where it is written.
 			tau.model.PrivateAgent.state(RT.getIn(record, Fields.CONFIG) != null ? RT.getIn(record, Fields.CONFIG) : config));
 	}

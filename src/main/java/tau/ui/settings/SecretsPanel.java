@@ -112,7 +112,10 @@ public final class SecretsPanel extends SettingsPage {
 	}
 
 	private void addRow(String name) {
-		JLabel label = Styles.classes(new JLabel(name), Styles.MONOSPACED);
+		// The key before its name marks the row as a stored secret, not one more line of text.
+		JLabel label = Styles.classes(new JLabel(name, Lucide.icon("key-round", 14, Theme::muted), JLabel.LEADING),
+			Styles.MONOSPACED);
+		label.setIconTextGap(8);
 		SelectableText value = new SelectableText(MASK).mono().muted();
 		EyeButton eye = new EyeButton("Show the value (asks for your passphrase)", "Hide the value", 16);
 		JButton copy = Buttons.icon(Lucide.icon("copy", 16, Theme::muted),
