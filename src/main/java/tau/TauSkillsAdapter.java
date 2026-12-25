@@ -31,6 +31,8 @@ public class TauSkillsAdapter extends AAdapter {
 	/** Only this directory and the owner's personal library are initially advertised. */
 	public static final String ROOT = "v/skills/tau-root";
 	public static final String INTERACTIONS = SKILLSET + "/interactions";
+	/** Entry: working with other agents — the owner's own, rooms, envoys, A2A and outside systems. */
+	public static final String COLLABORATION = SKILLSET + "/collaboration";
 	public static final String WORK = SKILLSET + "/work";
 	public static final String INTEGRATIONS = SKILLSET + "/integrations";
 	public static final String COVIA_GRID = SKILLSET + "/covia-grid";
@@ -180,7 +182,7 @@ public class TauSkillsAdapter extends AAdapter {
 	public static final String MCP_SERVERS = SKILLSET + "/mcp-servers";
 	/** Stable addresses of every Tau resource, in install order, parents before children. */
 	public static final List<String> SHIPPED =
-		List.of(INTERACTIONS, WORK, INTEGRATIONS, COVIA_GRID, SYSTEM,
+		List.of(INTERACTIONS, COLLABORATION, WORK, INTEGRATIONS, COVIA_GRID, SYSTEM,
 			SKILLSET + "/delegation", SKILLSET + "/remote-work", SKILLSET + "/shared-data",
 			SKILLSET + "/treasury", SKILLSET + "/privacy", SKILLSET + "/messaging",
 			REMEMBERING, ASSISTANTS, MODELS_AND_PLAN, APPROVALS, GODS, BACKUPS,
@@ -199,7 +201,7 @@ public class TauSkillsAdapter extends AAdapter {
 			PLATFORM_DATADOG, PLATFORM_CLOUDFLARE, PLATFORM_VERCEL,
 			MCP_SERVERS);
 
-	public static final List<String> ENTRIES = List.of(INTERACTIONS, WORK, INTEGRATIONS, COVIA_GRID,
+	public static final List<String> ENTRIES = List.of(INTERACTIONS, COLLABORATION, WORK, INTEGRATIONS, COVIA_GRID,
 		CONVEX, SYSTEM, SECURITY);
 
 	@Override

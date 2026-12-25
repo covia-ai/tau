@@ -53,7 +53,7 @@ class SkillIndexTest {
 		long jobsBefore = RecordedJobs.of(venue, did);
 		List<SkillIndex.Skill> skills = SkillIndex.of(venue, did, record);
 		assertEquals(jobsBefore, RecordedJobs.of(venue, did), "a lattice read: no job record");
-		assertEquals(7, skills.stream().filter(s -> TauSkillsAdapter.ROOT.equals(s.skillset())).count());
+		assertEquals(8, skills.stream().filter(s -> TauSkillsAdapter.ROOT.equals(s.skillset())).count());
 		assertFalse(one(skills, "coding", ChatSession.USER_SKILLSET).shadowed());
 		assertTrue(one(skills, "coding", "v/skills/tau-work").shadowed());
 		assertTrue(one(skills, "moltbook", "v/skills/tau-integrations").tools().contains("v/ops/moltbook/home"));

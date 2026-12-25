@@ -52,7 +52,7 @@ owns it.
 | Product principles | `DESIGN.md` |
 | Process shape, reads versus actions, boundaries, packaging | `ARCHITECTURE.md` |
 | Skills, tools and memory; reading the web and when a chat counts as private | `SKILLS.md` |
-| The seven skill entry points, Tau and Covia skill map, and discovery checks | `SKILL_DISCOVERY.md` |
+| The eight skill entry points, Tau and Covia skill map, and discovery checks | `SKILL_DISCOVERY.md` |
 | Releasing: the `qa` branch, candidates, tags and what each runs | `RELEASE.md` |
 | Startup, takeover, restart and relaunch, store repair, tray, exit | `LAUNCH.md` |
 | Venue, user and agent principals | `IDENTITY.md` |

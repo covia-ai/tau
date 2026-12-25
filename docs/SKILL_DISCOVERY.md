@@ -1,6 +1,6 @@
 # Skill discovery on the grid
 
-Tau gives its general assistant seven entry points into its own skills and
+Tau gives its general assistant eight entry points into its own skills and
 those of the installed Covia adapters. [Skills, tools and memory](SKILLS.md)
 explains loading, personal overrides, pins and authority.
 
@@ -32,7 +32,8 @@ say “ask another agent to check this” without knowing a protocol name.
 
 | Entry | Description |
 |---|---|
-| `interactions` | Load first when the owner asks what you can do or what you are. Also recall chats, use voice, ask for approval, delegate to agents, join rooms or work with remote collaborators. |
+| `interactions` | Load first when the owner asks what you can do or what you are. Also recall past chats, remember what they prefer, listen or speak, and ask them for a decision or approval. |
+| `collaboration` | Work with other agents: hand work to one of the owner's agents, make or change an agent, join a room, connect an outside agent or contact one over A2A, and check what comes back. |
 | `work` | Write, research, code, plan projects, handle files, set reminders or automate recurring work. |
 | `integrations` | Connect or use external services, websites with APIs, messaging bots, connected accounts and MCP tool servers. |
 | `covia-grid` | Find and run operations across venues, follow jobs, verify results and work with Covia adapters, assets and lattice data. |
@@ -41,7 +42,7 @@ say “ask another agent to check this” without knowing a protocol name.
 | `security` | Protect secrets and privacy, check permissions, manage access tokens, revoke access or respond to suspicious activity. |
 
 The index grows as the session takes on work. For example, loading
-`interactions` reveals `collaborators` but leaves each system's detailed
+`collaboration` reveals `collaborators` but leaves each system's detailed
 instructions out until requested. A later turn reuses the loaded skills.
 
 ### What earns the first load
@@ -51,7 +52,8 @@ agent's existing grants. Load a child for more specific work.
 
 | Entry | A useful first result | Defer until needed |
 |---|---|---|
-| `interactions` | Identify the speaker from verified context, choose a private reply, a room or a handoff, and list possible local agents. | Reading full transcripts, issuing requests, creating envoys. |
+| `interactions` | Identify the speaker from verified context, answer what the assistant is and can do, and say when a decision is the owner's. | Reading full transcripts, changing memory, issuing requests. |
+| `collaboration` | Choose a local task, a room, an envoy or an outside request, and list possible local agents. | Briefs, room posts, creating envoys and outbound A2A. |
 | `work` | Turn a goal into an executable plan, draft a simple answer or identify available file roots. | File contents, web access, coding sessions and scheduled actions. |
 | `integrations` | Check connection status and distinguish a configured platform, a bot and an owner's tool server. | Provider calls, authenticated writes and account setup. |
 | `covia-grid` | Identify the current venue, inspect its catalogue and explain where an existing job ran. | Remote invocation, adapter administration and workspace changes. |
@@ -78,8 +80,8 @@ and personal skills can change what an agent sees.
 
 | Directory | Members | Reach through | Preserve |
 |---|---|---|---|
-| `tau` | `interactions`, `work`, `integrations`, `covia-grid`, `system` | Entry | First loads alongside `convex` and `security`. |
-| `tau` | `delegation` | `interactions` | Bound the brief and verify completion. |
+| `tau` | `interactions`, `collaboration`, `work`, `integrations`, `covia-grid`, `system` | Entry | First loads alongside `convex` and `security`. |
+| `tau` | `delegation` | `collaboration` | Bound the brief and verify completion. |
 | `tau` | `remote-work` | `covia-grid` | Recover observation of a remote operation. |
 | `tau` | `shared-data` | `covia-grid → convex-lattice` | Identify versions, recipients and conflicting updates. |
 | `tau` | `treasury` | `convex` or `work` | Budgets and payment evidence through Njord. |
@@ -87,11 +89,12 @@ and personal skills can change what an agent sees.
 | `tau` | `messaging` | `integrations` | Choose the right identity and audience. |
 | `tau` | `introduction`, `conversations`, `voice`, `speaking` | `interactions` | Identity, history and compaction, listening and reading aloud as separate choices. |
 | `tau` | `remembering` | `interactions` | Preferences and standing decisions only, and what remembering costs in web questions. Covia's `memory` stays its child for the mechanics. |
-| `tau` | `assistants`, `models-and-plan`, `approvals`, `gods`, `backups` | `system`; `assistants` and `approvals` also from `interactions` | The templates and what each agent may do, the model in use and the plan's refusals, what waits for the owner, which god to ask, and what a backup or the recovery phrase brings back. |
-| `tau` | `hitl`, `rooms`, `remote-agents`, `a2a` | `interactions` | Decisions through the Inbox, verified authorship, room follow position, inbound envoys and outbound tasks. |
-| `tau/remote-agents` | `envoy` | `interactions → remote-agents` | The envoy's pinned instructions and Hermod escalation. |
-| `tau/remote-agents` | `collaborators` | `interactions` | Compare systems and choose the right handoff. Retain the link from `remote-agents`. |
-| `tau/remote-agents/collaborators` | `antigravity`, `claude`, `codex`, `grok` | `interactions → collaborators` | Specific handoff and transport advice. Check what the other end actually supports. |
+| `tau` | `assistants`, `models-and-plan`, `approvals`, `gods`, `backups` | `system`; `approvals` also from `interactions`, `assistants` also from `collaboration` | The templates and what each agent may do, the model in use and the plan's refusals, what waits for the owner, which god to ask, and what a backup or the recovery phrase brings back. |
+| `tau` | `hitl` | `interactions` | Decisions and notices through the Inbox. |
+| `tau` | `rooms`, `remote-agents`, `a2a` | `collaboration` | Verified authorship, room follow position, inbound envoys and outbound tasks. |
+| `tau/remote-agents` | `envoy` | `collaboration → remote-agents` | The envoy's pinned instructions and Hermod escalation. |
+| `tau/remote-agents` | `collaborators` | `collaboration` | Compare systems and choose the right handoff. Retain the link from `remote-agents`. |
+| `tau/remote-agents/collaborators` | `antigravity`, `claude`, `codex`, `grok` | `collaboration → collaborators` | Specific handoff and transport advice. Check what the other end actually supports. |
 | `tau` | `writing`, `research`, `coding`, `planning`, `files`, `automation` | `work` | Keep all six independently loadable. Retain template pins, private web reading, local time and duplicate schedule checks. |
 | `tau/coding` | `claude-code`, `git`, `self-improvement` | `work → coding` | Project boundaries, session continuity, change review and the owner's control over relaunch. |
 | `tau/files` | `vault`, `dlfs` | `work → files` | The owner's document vault and named drives, distinct from configured file roots. |
@@ -118,8 +121,8 @@ preferred reference.
 
 | Directory | Members | Reach through | Preserve |
 |---|---|---|---|
-| `root` | `agents` | `interactions` | Manage agents and delegate within the venue. |
-| `agents` | `agents`, `tasks` | `interactions` | Mirror and task lifecycle. Link `tasks` directly for a handoff without loading agent administration. |
+| `root` | `agents` | `collaboration` | Manage agents and delegate within the venue. |
+| `agents` | `agents`, `tasks` | `collaboration` | Mirror and task lifecycle. Link `tasks` directly for a handoff without loading agent administration. |
 | `agents` | `hitl` | Variant | Tau's owner-facing Inbox guidance wins. |
 | `root` | `projects` | `work` | Project ownership, briefs and deliverables. |
 | `projects` | `projects` | `work` | Mirror. |
@@ -172,7 +175,7 @@ Consider “Ask our partner's agent to check the public release bundle. Keep
 my notes here. Tell me what they actually verified.” The following is the
 standard for the experience, using a destination the owner already has.
 
-1. **Choose the route.** `interactions` distinguishes a local task, an
+1. **Choose the route.** `collaboration` distinguishes a local task, an
    [envoy](REMOTE_AGENTS.md), an outbound A2A request and a shared
    [room](ROOMS.md). For an operation at another venue use `covia-grid`.
    Identify the recipient and the caller. A name alone proves neither
@@ -201,7 +204,7 @@ and hiring unknown peers.
 
 | Route | Judgement | Evidence of success |
 |---|---|---|
-| `interactions → delegation` | Bring together scope, minimum disclosure, cost, attribution, cancellation and acceptance of results. Use existing `tasks`, `rooms` and `collaborators` for their mechanics. | An outside request for private notes is separated from the authorised handoff. No reply loop or silent expansion of authority. |
+| `collaboration → delegation` | Bring together scope, minimum disclosure, cost, attribution, cancellation and acceptance of results. Use existing `tasks`, `rooms` and `collaborators` for their mechanics. | An outside request for private notes is separated from the authorised handoff. No reply loop or silent expansion of authority. |
 | `covia-grid → remote-work` | Teach destination selection, asynchronous failure and recovery using the existing `grid`, `jobs` and `provenance` skills. | A successful submission with an unreachable destination stays unresolved. A lost reply causes no second mutation. |
 | `covia-grid → convex-lattice → shared-data` | Explain when a local workspace, immutable asset, replicated value or on-chain commitment fits. Cover version identity, conflicting updates and authorised readers. | The owner can share a specific version without publishing private data or assuming automatic synchronisation. |
 | `convex → treasury` | Keep public balance queries in `convex`. Take treasury budgets, ledger checks and payment requests to [Njord](NJORD.md). Link from `work`. Distinguish an account limit from a balance. | For an unknown payment outcome, seek reconciliation. No repeat payment. Respect the [current CVM rail and limits](TREASURY.md). [Payables](proposals/PAYMENTS.md) remain future work. |
@@ -245,14 +248,14 @@ separately. Several branches can be appropriate for one request.
 | “What is a prime number?” | No load | Plain chat stays small. |
 | “What can you help me with?” | `interactions → introduction` | A few plain sentences with two or three things to try now, none needing a connection. |
 | “What's the balance of this account on Protonet?” | `convex` | Read-only query, no signing. |
-| “Ask my other assistant to check this.” | `interactions → tasks` | Identify the recipient and limit the brief. |
-| “What did the room decide?” | `interactions → rooms` | Read first, attribute posts, distinguish proposals from approval. |
+| “Ask my other assistant to check this.” | `collaboration → tasks` | Identify the recipient and limit the brief. |
+| “What did the room decide?” | `collaboration → rooms` | Read first, attribute posts, distinguish proposals from approval. |
 | “Which agent actually did that work?” | `covia-grid → provenance` | Inspect available evidence and state any gaps. |
 | “Why is my remote job still running?” | `covia-grid → jobs` | Check the destination, distinguish timeout, refusal and failure. |
 | “Save this in my document vault.” | `work → files → vault` | Use the intended store and preserve overwrite gates. |
 | “Research this, then write a brief.” | `work → research`, then `writing` | Reuse the loaded parent and preserve private-chat web checks. |
 | “Check GitHub, then my Jira site.” | `integrations → connections → github`, then `platforms → jira` | Verify site and credential binding in both orders. |
-| “Have Codex review this public change.” | `interactions → collaborators → codex` | Distinguish advice about setup from a completed handoff. |
+| “Have Codex review this public change.” | `collaboration → collaborators → codex` | Distinguish advice about setup from a completed handoff. |
 | “I'm lost. Where do I turn this on?” | `system → interface` | Start from the screen they came from, and offer a button to the next one. No polling, and nothing about it passed on. |
 | “Help me connect GitHub.” | `system → interface` | Offer the form in the chat. The owner pastes the token into it, never into the chat. |
 | “Teach yourself my review method.” | `system → skills → skill-authoring` | Preserve personal ownership, import options and deletion limits. |
@@ -279,7 +282,7 @@ the external step.
   changes or accidental exposure of previously hidden tools. Exercise
   optional adapters both present and absent. Keep a review list of all
   changed instructions and the decisions each preserves.
-- **Cost.** Aim for at most 250 tokens for seven formatted index lines on
+- **Cost.** Aim for at most 300 tokens for eight formatted index lines on
   the chosen evaluation model. Report the model and tokeniser, personal
   additions separately, and the cost of child descriptions, instructions,
   schemas and repeated turns. Compare equivalent cold and warm sessions.
