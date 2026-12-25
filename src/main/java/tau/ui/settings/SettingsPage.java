@@ -170,7 +170,13 @@ abstract class SettingsPage extends JPanel {
 
 	/** A labelled row; on a card, ruled off from the row above. */
 	private void row(JComponent label, String labelConstraints, JComponent field, String fieldConstraints) {
-		if (target != form && cardHasRow) target.add(new JSeparator(), "span 2, growx");
+		// A row with no label of its own (a link, a Test button) carries on the row above, so no rule parts them.
+		boolean carriesOn = label instanceof JLabel l && (l.getText() == null || l.getText().isBlank());
+		if (target != form && cardHasRow) {
+			// Something spans the card before every row, so a row hidden above cannot shift this one's columns.
+			if (carriesOn) target.add(javax.swing.Box.createVerticalStrut(0), "span 2, growx, h 0!");
+			else target.add(new JSeparator(), "span 2, growx");
+		}
 		target.add(label, labelConstraints);
 		target.add(field, fieldConstraints);
 		cardHasRow = true;
