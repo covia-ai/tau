@@ -117,6 +117,7 @@ final class Loopback implements AutoCloseable {
 	}
 
 	private void handle(HttpExchange x) throws IOException {
+		boolean finished = false;
 		try {
 			String host = x.getRequestHeaders().getFirst("Host");
 			boolean ours = ("127.0.0.1:" + port).equals(host);
@@ -134,6 +135,7 @@ final class Loopback implements AutoCloseable {
 				reply(x, 410, "This sign-in has already finished. You can close this tab.");
 				return;
 			}
+			finished = true;
 			String error = q.get("error");
 			if (error != null) {
 				reply(x, 200, "Sign-in stopped. You can close this tab and go back to Tau.");
@@ -147,9 +149,9 @@ final class Loopback implements AutoCloseable {
 				reply(x, 200, "Signed in. You can close this tab and go back to Tau.");
 				code.complete(q.get("code"));
 			}
-			stop();
 		} finally {
-			x.close();
+			x.close(); // sends the reply, which stopping first could cut off
+			if (finished) stop();
 		}
 	}
 
@@ -176,7 +178,7 @@ final class Loopback implements AutoCloseable {
 	}
 
 	private void stop() {
-		// After the reply is written: stop from another thread so the exchange can finish.
+		// From another thread, since the server waits for the one that handles a request.
 		Thread.ofVirtual().start(() -> {
 			try {
 				server.stop(0);
