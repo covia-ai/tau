@@ -1,0 +1,73 @@
+name: Set up the JDK
+description: >
+  Installs the one JDK 25 that Tau is built, tested and packaged with. It is a
+  fixed Temurin build, downloaded from its GitHub release and checked against
+  the SHA-256 below before it is unpacked, so neither a new Temurin release nor
+  a changed file is picked up by itself, and Adoptium's API is not needed.
+  Temurin publishes no JDK 25 for Windows on ARM, where Microsoft's build of
+  OpenJDK is used instead.
+
+  To move to another build, change the version and all five checksums together.
+  Take the checksums from more than the release itself: Adoptium's signature
+  (the .sig beside each file), and a record made by someone else.
+
+inputs:
+  cache:
+    description: The build tool whose dependencies setup-java caches (maven), or empty for none.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    # 25.0.5.1+2 was released on 18 to 20 November 2026, before the attack on
+    # Adoptium's build and release systems on 24 December 2026.
+    - name: Fetch and check Temurin
+      id: temurin
+      if: runner.os != 'Windows' || runner.arch != 'ARM64'
+      shell: bash
+      env:
+        VERSION: 25.0.5.1
+        BUILD: 2
+        PLATFORM: ${{ runner.os }}-${{ runner.arch }}
+      run: |
+        set -euo pipefail
+        case "$PLATFORM" in
+          Linux-X64)   file=x64_linux.tar.gz     sha=760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0 ;;
+          Linux-ARM64) file=aarch64_linux.tar.gz sha=c37879e0d08eeb1baa69fcbb7758cd455b7b1c0ceab1e2a136ccb1713c530984 ;;
+          macOS-X64)   file=x64_mac.tar.gz       sha=b4b96fb7b9babd1b4faab1238e1835d0d7dd77b0690d220643c749a9ac00db36 ;;
+          macOS-ARM64) file=aarch64_mac.tar.gz   sha=248353ea41be39d5d2c1c67c7ce0ae4d1668966aacd0c5308464bc1be42f677b ;;
+          Windows-X64) file=x64_windows.zip      sha=849d380ab0a64d9098e7d3a2de28beb73841c3b255c8284f019ccd8748c5eb5b ;;
+          *) echo "::error::No Temurin build is pinned for $PLATFORM"; exit 1 ;;
+        esac
+        name="OpenJDK25U-jdk_${file%%.*}_hotspot_${VERSION}_${BUILD}.${file#*.}"
+        # Forward slashes, so that Git Bash, curl and setup-java all read the path on Windows.
+        to="${RUNNER_TEMP//\\//}/$name"
+        curl -fsSL --retry 5 --retry-all-errors --max-time 600 -o "$to" \
+          "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-${VERSION}%2B${BUILD}/$name"
+        if command -v sha256sum > /dev/null; then sum="$(sha256sum < "$to")"; else sum="$(shasum -a 256 < "$to")"; fi
+        if [[ "${sum%% *}" != "$sha" ]]; then
+          echo "::error::$name has SHA-256 ${sum%% *}, not the pinned $sha. Do not build with it."
+          rm -f "$to"
+          exit 1
+        fi
+        echo "$name matches its pinned SHA-256"
+        echo "file=$to" >> "$GITHUB_OUTPUT"
+
+    # The JDK itself is never cached: every run unpacks the file just checked.
+    - name: Install Temurin
+      if: runner.os != 'Windows' || runner.arch != 'ARM64'
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: jdkfile
+        jdk-file: ${{ steps.temurin.outputs.file }}
+        java-version: '25.0.5'
+        cache: ${{ inputs.cache }}
+        cache-jdk: 'false'
+
+    - name: Install Microsoft's build of OpenJDK
+      if: runner.os == 'Windows' && runner.arch == 'ARM64'
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: microsoft
+        java-version: '25'
+        cache: ${{ inputs.cache }}
