@@ -1194,7 +1194,10 @@ public final class MainWindow extends JFrame {
 				(principal == null) ? null : convex.core.data.Strings.create(principal),
 				(agent == null) ? null : convex.core.data.Strings.create(agent),
 				(agent == null) ? null : convex.core.lang.RT.getIn(app.agentRecord(agent), "config"),
-				(workspace == null) ? null : tau.ui.binding.Watcher.valueOf(workspace));
+				(workspace == null) ? null : tau.ui.binding.Watcher.valueOf(workspace),
+				// Who the owner's agents are, for which of them can find a skill: one made, renamed or deleted.
+				// Another agent's libraries changing is not followed; it shows when the screen is next read.
+				convex.core.data.Strings.create(lastAgents.toString()));
 		}, value -> app.refreshSkills());
 		mainDeck.add(skillsScreen, MAIN_SKILLS);
 		// Where files live is managed where they are browsed: folders on this
@@ -1915,8 +1918,8 @@ public final class MainWindow extends JFrame {
 
 	/** Replace the Skills screen's tree: {@code agentName}'s skillsets (the roots, in search order) over what they reach. */
 	public void setSkills(String agentName, List<String> skillsets, List<tau.SkillIndex.Skill> index,
-			java.util.Map<String, tau.SkillIndex.Tool> tools) {
-		skillsScreen.setSkills(agentName, skillsets, index, tools);
+			java.util.Map<String, tau.SkillIndex.Tool> tools, java.util.Map<String, List<String>> users) {
+		skillsScreen.setSkills(agentName, skillsets, index, tools, users);
 	}
 
 	/** Whether the Skills screen is on view, so a refresh knows to re-read it. */
