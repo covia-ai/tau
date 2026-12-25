@@ -336,6 +336,7 @@ public final class Rail extends JPanel {
 			setMargin(new Insets(4, 14, 4, 10));
 			setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 			setAlignmentX(LEFT_ALIGNMENT);
+			RowKeys.row(this);
 			addActionListener(e -> open.run());
 			updateLabel();
 		}

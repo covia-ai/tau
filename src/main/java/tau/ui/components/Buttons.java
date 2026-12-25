@@ -1,11 +1,17 @@
 package tau.ui.components;
 
+import java.awt.AWTEvent;
 import java.awt.Cursor;
 import java.awt.Dimension;
+import java.awt.EventQueue;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.util.function.Supplier;
 
 import javax.accessibility.AccessibleContext;
 import javax.swing.AbstractButton;
+import javax.swing.ButtonGroup;
+import javax.swing.DefaultButtonModel;
 import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JToggleButton;
@@ -72,12 +78,44 @@ public final class Buttons {
 
 	/** A filter on the current view. Use a ButtonGroup for mutually exclusive choices. */
 	public static JToggleButton filter(String text, boolean selected) {
-		return toolbar(new JToggleButton(text, selected) {
-			@Override
-			public Dimension getPreferredSize() {
-				return labelSize(this, super.getPreferredSize());
+		return toolbar(new Filter(text, selected));
+	}
+
+	/**
+	 * A {@link #filter}. In a group the arrow keys choose the next one, which
+	 * Swing marks as selected without running its action, so that is done here.
+	 */
+	@SuppressWarnings("serial")
+	static final class Filter extends JToggleButton {
+		Filter(String text, boolean selected) {
+			super(text, selected);
+		}
+
+		@Override
+		public Dimension getPreferredSize() {
+			return labelSize(this, super.getPreferredSize());
+		}
+
+		@Override
+		public void setSelected(boolean selected) {
+			boolean was = isSelected();
+			super.setSelected(selected);
+			if (selected && !was && arrowed(EventQueue.getCurrentEvent())) {
+				fireActionPerformed(new ActionEvent(this, ActionEvent.ACTION_PERFORMED, getActionCommand()));
 			}
-		});
+		}
+
+		/** Whether {@code e} is an arrow key pressed on another filter of this group. */
+		boolean arrowed(AWTEvent e) {
+			if (!(e instanceof KeyEvent k) || k.getID() != KeyEvent.KEY_PRESSED) return false;
+			if (!(k.getComponent() instanceof Filter from) || from == this) return false;
+			ButtonGroup group = ((DefaultButtonModel) getModel()).getGroup();
+			if (group == null || group != ((DefaultButtonModel) from.getModel()).getGroup()) return false;
+			return switch (k.getKeyCode()) {
+				case KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT, KeyEvent.VK_UP, KeyEvent.VK_DOWN -> true;
+				default -> false;
+			};
+		}
 	}
 
 	static <B extends AbstractButton> B toolbar(B button) {

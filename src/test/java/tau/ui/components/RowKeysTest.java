@@ -1,12 +1,16 @@
 package tau.ui.components;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
+import javax.swing.JComponent;
 import javax.swing.JPanel;
+import javax.swing.KeyStroke;
 
 import org.junit.jupiter.api.Test;
 
@@ -38,6 +42,15 @@ class RowKeysTest {
 		b.setVisible(false);
 		assertSame(a, RowKeys.next(column, c, i -> i - 1));
 		assertNull(RowKeys.next(column, column, i -> i + 1));
+	}
+
+	/** Swing keeps the arrows on a toggle button, so a row hands them to its column, and to nothing outside one. */
+	@Test
+	void aRowsOwnArrowsAreTheColumnsWhileItStandsInOne() {
+		Object down = a.getInputMap(JComponent.WHEN_FOCUSED).get(KeyStroke.getKeyStroke("DOWN"));
+		assertFalse(a.getActionMap().get(down).accept(a));
+		RowKeys.install(column);
+		assertTrue(a.getActionMap().get(down).accept(a));
 	}
 
 	@Test

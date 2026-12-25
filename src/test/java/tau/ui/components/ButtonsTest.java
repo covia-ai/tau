@@ -5,8 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.awt.Component;
+import java.awt.event.KeyEvent;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javax.swing.ButtonGroup;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JToggleButton;
@@ -37,6 +40,25 @@ class ButtonsTest {
 			assertEquals(Theme.error(), Buttons.danger("B").getForeground());
 			assertEquals(Theme.error(), Buttons.danger("B", () -> {}).getForeground());
 		}
+	}
+
+	/** Swing's own arrow keys select the next filter of a group and leave its action unrun. */
+	@Test
+	void anArrowKeyOnOneFilterRunsTheNext() {
+		var a = (Buttons.Filter) Buttons.filter("a", true);
+		var b = (Buttons.Filter) Buttons.filter("b", false);
+		assertFalse(b.arrowed(press(a, KeyEvent.VK_RIGHT)), "not in a group");
+		ButtonGroup group = new ButtonGroup();
+		group.add(a);
+		group.add(b);
+		assertTrue(b.arrowed(press(a, KeyEvent.VK_RIGHT)));
+		assertFalse(b.arrowed(press(a, KeyEvent.VK_ENTER)));
+		assertFalse(b.arrowed(press(b, KeyEvent.VK_RIGHT)), "the one the key was pressed on");
+		assertFalse(b.arrowed(null), "selected by its screen");
+	}
+
+	private static KeyEvent press(Component on, int key) {
+		return new KeyEvent(on, KeyEvent.KEY_PRESSED, 0, 0, key, KeyEvent.CHAR_UNDEFINED);
 	}
 
 	@Test

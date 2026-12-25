@@ -11,7 +11,9 @@ import java.util.function.IntUnaryOperator;
 
 import javax.swing.AbstractAction;
 import javax.swing.AbstractButton;
+import javax.swing.Action;
 import javax.swing.JComponent;
+import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
 
 /**
@@ -23,6 +25,7 @@ import javax.swing.KeyStroke;
 public final class RowKeys {
 
 	private static final String ID = "tau.rowKeys.id";
+	private static final String NAME = "rowKeys.";
 
 	private RowKeys() {
 	}
@@ -35,6 +38,39 @@ public final class RowKeys {
 		bind(column, "DOWN", i -> i + 1);
 		bind(column, "HOME", i -> 0);
 		bind(column, "END", i -> Integer.MAX_VALUE);
+	}
+
+	/**
+	 * Lets the arrow keys reach the column {@code button} stands in. Swing
+	 * keeps them on a toggle button for the others in its group, so without
+	 * this they would stop there. Outside a column nothing changes.
+	 */
+	public static void row(JToggleButton button) {
+		for (String key : new String[] { "UP", "DOWN" }) {
+			String name = NAME + key;
+			button.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(key), name);
+			button.getActionMap().put(name, new AbstractAction() {
+				private static final long serialVersionUID = 1L;
+
+				@Override
+				public boolean accept(Object sender) {
+					return move() != null;
+				}
+
+				@Override
+				public void actionPerformed(ActionEvent e) {
+					Action move = move();
+					if (move != null) move.actionPerformed(e);
+				}
+
+				private Action move() {
+					for (Container c = button.getParent(); c != null; c = c.getParent()) {
+						if (c instanceof JComponent j && j.getActionMap().get(name) instanceof Action a) return a;
+					}
+					return null;
+				}
+			});
+		}
 	}
 
 	/** Names {@code row} by what it stands for, so {@link #rebuild} can find its replacement. */
@@ -61,7 +97,7 @@ public final class RowKeys {
 	}
 
 	private static void bind(JComponent column, String key, IntUnaryOperator to) {
-		String name = "rowKeys." + key;
+		String name = NAME + key;
 		column.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke(key), name);
 		column.getActionMap().put(name, new AbstractAction() {
 			private static final long serialVersionUID = 1L;

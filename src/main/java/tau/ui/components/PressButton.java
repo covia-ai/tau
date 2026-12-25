@@ -57,6 +57,7 @@ public class PressButton extends JToggleButton {
 		setModel(new DefaultButtonModel());
 		Buttons.toolbar(this);
 		setRequestFocusEnabled(false);
+		RowKeys.row(this);
 		// FlatLaf leaves Enter to a dialog's default button on a Mac; the actions are the button UI's own.
 		getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ENTER"), "pressed");
 		getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke("released ENTER"), "released");
