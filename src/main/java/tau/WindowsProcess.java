@@ -179,9 +179,11 @@ final class WindowsProcess extends Process {
 	}
 
 	/**
-	 * Has WMI start {@code line}, through PowerShell's {@code Invoke-CimMethod},
+	 * Has WMI start {@code line}, through PowerShell's own {@code [wmiclass]},
 	 * in this process's working directory. The command line goes as Base64, so
-	 * no quoting or console code page can change it.
+	 * no quoting or console code page can change it. {@code Invoke-CimMethod}
+	 * would do the same, but PowerShell must first find and load its module,
+	 * which took 40 to 50 seconds on Windows on ARM against under a second here.
 	 */
 	private static WindowsProcess createThroughWmi(String line) throws IOException {
 		Base64.Encoder b64 = Base64.getEncoder();
@@ -189,8 +191,7 @@ final class WindowsProcess extends Process {
 			+ b64.encodeToString(line.getBytes(StandardCharsets.UTF_8)) + "'))\n"
 			+ "$dir = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"
 			+ b64.encodeToString(Path.of("").toAbsolutePath().toString().getBytes(StandardCharsets.UTF_8)) + "'))\n"
-			+ "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create"
-			+ " -Arguments @{ CommandLine = $line; CurrentDirectory = $dir }\n"
+			+ "$r = ([wmiclass]'Win32_Process').Create($line, $dir, $null)\n"
 			+ "if ($r.ReturnValue -ne 0) { 'refused ' + $r.ReturnValue; exit 1 }\n"
 			+ "'pid ' + $r.ProcessId\n";
 		Path powershell = Path.of(System.getenv().getOrDefault("SystemRoot", "C:\\Windows"),
