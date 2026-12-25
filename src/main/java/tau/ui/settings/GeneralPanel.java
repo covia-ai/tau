@@ -56,6 +56,9 @@ public final class GeneralPanel extends SettingsPage {
 		/** How long your agents wait for a model that sends nothing, in seconds. */
 		void setModelSilence(int seconds);
 
+		/** Look once a day for a new version, and say in the Inbox when there is one, or don't. */
+		void setTellOfUpdates(boolean value);
+
 		/** Compact the data store the next time Tau starts, or not. */
 		void setCompactAtNextStart(boolean value);
 
@@ -111,6 +114,8 @@ public final class GeneralPanel extends SettingsPage {
 	private final JCheckBox readAloud = new JCheckBox("Read replies aloud");
 	private final JLabel readAloudNote = Labels.small(
 		"Off: right-click a reply and choose Read aloud to hear just that one. Esc stops it.");
+	private final JCheckBox updates = new JCheckBox("Tell me when there's a new version of " + APP_NAME);
+	private final JLabel updatesNote = Labels.small(" ");
 	private final JLabel storeSize = new JLabel(" ");
 	private final JCheckBox compact = new JCheckBox("Compact it the next time " + APP_NAME + " starts");
 	private final JLabel backupWhere = Labels.allowHtml(new JLabel(" "));
@@ -270,6 +275,13 @@ public final class GeneralPanel extends SettingsPage {
 		action(advanced, "About", "Version, local address, and technical identity", host::showAbout);
 
 		group("Application");
+		updates.setOpaque(false);
+		updates.setToolTipText("The answer comes to your Inbox, with a link. GitHub sees your network address, as any site you visit does.");
+		updates.addActionListener(e -> {
+			if (!syncing) host.setTellOfUpdates(updates.isSelected());
+		});
+		addSpan(updates);
+		addSpan(updatesNote);
 		JPanel app = buttons();
 		action(app, Buttons.danger("Quit " + APP_NAME), "Save everything and stop " + APP_NAME + " completely", host::quit);
 	}
@@ -339,6 +351,16 @@ public final class GeneralPanel extends SettingsPage {
 		pauses.setSelectedItem(new Pause(sendAfterPause));
 		pause.setModel(pauses);
 		syncing = false;
+	}
+
+	/** Refreshes whether the owner is told of a new version; a build that doesn't check ({@code applies}) says so. */
+	public void refreshUpdates(boolean on, boolean applies) {
+		syncing = true;
+		updates.setSelected(on);
+		syncing = false;
+		updatesNote.setText(applies
+			? "Asks GitHub once a day which version is the latest. It sends nothing about you and downloads nothing."
+			: "This is a development build, which never checks. Your choice counts once you install a release.");
 	}
 
 	/** Refreshes the wait for a silent model; one not offered is shown among them, in its place. */
