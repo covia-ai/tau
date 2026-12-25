@@ -1987,10 +1987,15 @@ public final class ChatPanel extends JPanel {
 		box.setOpaque(false);
 		box.setName("plan-refusal");
 		fillPlanCard(box, card, cards);
+		// On a card, as any other refusal in the chat is.
+		tau.ui.components.Card surface = new tau.ui.components.Card();
+		surface.setLayout(new BorderLayout());
+		surface.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 14));
+		surface.add(box, BorderLayout.CENTER);
 		JPanel row = new JPanel(new BorderLayout());
 		row.setOpaque(false);
 		row.setBorder(BorderFactory.createEmptyBorder(6, 24, 6, 24));
-		row.add(box, BorderLayout.CENTER);
+		row.add(surface, BorderLayout.CENTER);
 		row.setAlignmentX(Component.LEFT_ALIGNMENT);
 		addNote(row);
 		column.revalidate();
