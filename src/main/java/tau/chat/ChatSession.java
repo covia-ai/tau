@@ -144,6 +144,9 @@ public final class ChatSession {
 	/** The chat whose reply {@link #inFlight} waits for, or null. */
 	private volatile Asked asked;
 
+	/** When the venue took the latest message sent with {@link #send}, on its clock; 0 before the first. */
+	private volatile long askedAt;
+
 	/** A chat job, and the session the venue took its message into. */
 	private record Asked(Job job, String sessionId) {
 	}
@@ -277,6 +280,11 @@ public final class ChatSession {
 	/** Current session id, or null before the first reply / after a reset. */
 	public String sessionId() {
 		return sessionId;
+	}
+
+	/** When the venue took the latest message sent with {@link #send}, on its clock; 0 before the first. */
+	public long askedAt() {
+		return askedAt;
 	}
 
 	/** Forget the current session; the next message starts a new conversation. */
@@ -718,6 +726,7 @@ public final class ChatSession {
 		CompletableFuture<ACell> reply = job.future().copy();
 		String acceptedSid = Ids.text(RT.getIn(job.getData(), Fields.SESSION_ID));
 		asked = new Asked(job, acceptedSid);
+		askedAt = Job.idTime(job.getID());
 		inFlight = reply;
 		if (acceptedSid != null) {
 			if (sessionGeneration == generation) sessionId = acceptedSid;
