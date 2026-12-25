@@ -1391,7 +1391,6 @@ public final class MainWindow extends JFrame {
 		lastAgents = List.copyOf(agents);
 		lastDefaultAgent = defaultId;
 		showWithYou();
-		if (agentsScreen != null && destination == Destination.AGENTS) refreshAgentsScreen();
 		// The welcome greets by the current agent's name, and follows a rename.
 		String name = null;
 		for (tau.model.AgentRef a : agents) {
@@ -3002,6 +3001,8 @@ public final class MainWindow extends JFrame {
 	private tau.ui.binding.Watcher.Watch<?> rosterWatch;
 	/** The watch that keeps the sidebar's agents, and every name drawn from them, as the lattice has them. */
 	private tau.ui.binding.Watcher.Watch<?> listWatch;
+	/** The watch that re-reads the Agents table's connected tools when a token or a room's posts change. */
+	private tau.ui.binding.Watcher.Watch<?> toolsWatch;
 	private EmbeddedVenue statesVenue;
 	private String statesOwner;
 
@@ -3020,6 +3021,8 @@ public final class MainWindow extends JFrame {
 		rosterWatch = null;
 		if (listWatch != null) listWatch.close();
 		listWatch = null;
+		if (toolsWatch != null) toolsWatch.close();
+		toolsWatch = null;
 		// A late roster read and the previous principal's rows must expire together.
 		agentsVersion++;
 		lastAgents = List.of();
@@ -3043,6 +3046,12 @@ public final class MainWindow extends JFrame {
 					app.standardAssistantId(), app.actingAsOperator()), standard);
 			};
 		rosterWatch = tau.ui.binding.Watcher.watch(agentsScreen, venue.agentsOf(owner), roster, () -> roster.accept(null));
+		// The connected tools' rows come from the access tokens and the rooms each has posted in. Working them out
+		// reads every room's posts, so a change to either only starts the read, which stays off the event thread.
+		convex.lattice.ALatticeComponent<?> tokens = app.tokenStore();
+		tau.rooms.Rooms rooms = new tau.rooms.Rooms(venue.engine(), owner);
+		toolsWatch = tau.ui.binding.Watcher.watch(agentsScreen, () -> convex.core.data.Vectors.of(
+			(tokens == null) ? null : tau.ui.binding.Watcher.valueOf(tokens), rooms.view()), value -> refreshAgentsScreen());
 		// The sidebar's list follows the same value whatever is on screen, so it and the table cannot disagree: an
 		// agent made or renamed in a turn, by Odin or by a tool shows without a visit to a screen that re-reads.
 		listWatch = tau.ui.binding.Watcher.observe(() -> venue.agentsOf(owner).value(), agents -> {

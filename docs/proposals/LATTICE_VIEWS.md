@@ -113,9 +113,12 @@ shows while the table is open. An agent's run state in the table is the one
 the venue observes, which the main window already follows each second for
 "With you"; the record's own status is what a row shows until that arrives.
 The sidebar's list of agents, and every name drawn from it, follows the same
-value whatever is on screen, through the same projection as the table. Still read once on the way in: the connected tools'
-rows, from the access tokens and the rooms each has posted in. Step 4 waits
-for those.
+value whatever is on screen, through the same projection as the table. The
+connected tools' rows follow the access tokens and the rooms each has posted
+in: a change to either starts the read again while the table is open. That
+read stays off the event thread, since it goes through every room's posts, so
+its worker stays. What is left of step 4 is the list of agents `Tau` still
+reads for itself when a chat is bound or the sidebar is refreshed.
 
 ## After the Agents table
 

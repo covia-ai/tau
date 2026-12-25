@@ -118,6 +118,15 @@ public final class Watcher {
 	}
 
 	/**
+	 * As {@link #watch(Component, ALatticeComponent, Consumer)} for a view of
+	 * more than one component: {@code read} combines their values into one,
+	 * and runs on the watcher's thread, so it must only read.
+	 */
+	public static <V extends ACell> Watch<V> watch(Component view, Supplier<V> read, Consumer<? super V> changed) {
+		return SHARED.add(view, read, changed);
+	}
+
+	/**
 	 * As {@link #watch(Component, ALatticeComponent, Consumer)} for a view that
 	 * reads its component itself as it paints: a change revalidates and
 	 * repaints it.
