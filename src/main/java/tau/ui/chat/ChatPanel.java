@@ -1832,7 +1832,6 @@ public final class ChatPanel extends JPanel {
 		JPanel box = new JPanel();
 		box.setLayout(new javax.swing.BoxLayout(box, javax.swing.BoxLayout.Y_AXIS));
 		box.setOpaque(false);
-		box.setName("problem");
 		if (p.calm()) {
 			// A refusal is not a fault: the calm Refused badge and plain text, never the error colour.
 			tau.ui.components.StatusBadge badge = new tau.ui.components.StatusBadge("Refused", "ban",
@@ -1869,10 +1868,21 @@ public final class ChatPanel extends JPanel {
 			more.setAlignmentX(Component.LEFT_ALIGNMENT);
 			box.add(more);
 		}
+		// A card of its own, with a plain mark beside it, so a failure reads as one thing apart from the talk.
+		tau.ui.components.Card card = new tau.ui.components.Card();
+		card.setLayout(new BorderLayout(12, 0));
+		card.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 14));
+		card.setName("problem");
+		JPanel mark = new JPanel(new BorderLayout());
+		mark.setOpaque(false);
+		mark.add(new tau.ui.components.IconTile(p.calm() ? "ban" : "circle-alert",
+			tau.ui.components.IconTile.Family.NEUTRAL, 32), BorderLayout.NORTH);
+		card.add(mark, BorderLayout.WEST);
+		card.add(box, BorderLayout.CENTER);
 		JPanel row = new JPanel(new BorderLayout());
 		row.setOpaque(false);
 		row.setBorder(BorderFactory.createEmptyBorder(6, 24, 6, 24));
-		row.add(box, BorderLayout.CENTER);
+		row.add(card, BorderLayout.CENTER);
 		row.setAlignmentX(Component.LEFT_ALIGNMENT);
 		addNote(row, p.what() + " " + p.tryThis());
 		column.revalidate();
