@@ -3143,7 +3143,9 @@ public final class Tau {
 			bindChat(v, id, chatConfig, bind, configureExisting, target);
 		} catch (Throwable e) {
 			// The last chat stays on screen, so it can be sent to again.
+			boolean latest = chatBindings.current(target.generation());
 			chatBindings.settle(target.generation());
+			if (latest && !chatConfig.agentId().equals(defaultAgentId())) leaveDeleted();
 			SwingUtilities.invokeLater(window::syncSending);
 			throw e;
 		}
@@ -3162,8 +3164,20 @@ public final class Tau {
 	public boolean stayWithAgent() {
 		boolean switching = chatBindings.pending();
 		if (!chatBindings.turnBack()) return false;
-		if (switching) window.stayed();
+		if (switching) {
+			leaveDeleted();
+			window.stayed();
+		}
 		return true;
+	}
+
+	/** The agent on screen, when it was deleted while a switch to another was on its way; else null. */
+	private volatile String deletedOnScreen;
+
+	/** Goes to the standard agent when the one on screen has been deleted: a message to it would make it again, without its limits. */
+	private void leaveDeleted() {
+		String gone = deletedOnScreen;
+		if (gone != null && gone.equals(agentId)) switchAgent(defaultAgentId());
 	}
 
 	private void bindChat(EmbeddedVenue v, Identity id, AppConfig.Chat chatConfig, Bind bind,
@@ -3247,6 +3261,7 @@ public final class Tau {
 			// From here to the end of this event the window turns to the new chat, so nothing can be sent in between.
 			chatBindings.settle(target.generation());
 			chat = session;
+			deletedOnScreen = null;
 			client = userClient;
 			agentId = aid;
 			userDID = did;
@@ -3486,6 +3501,8 @@ public final class Tau {
 				return;
 			}
 			log.info("Deleted agent '{}'", agentId);
+			// Read before asking about a switch, so one called off just now finds it.
+			if (agentId.equals(this.agentId)) deletedOnScreen = agentId;
 			if (agentId.equals(this.agentId) && !chatBindings.pending()) {
 				// Rebind to the standard agent first; its screen update is queued
 				// before the note, so the note lands on the new conversation.
