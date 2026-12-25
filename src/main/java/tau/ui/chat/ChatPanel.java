@@ -1562,7 +1562,7 @@ public final class ChatPanel extends JPanel {
 				} catch (Exception e) {
 					throw new CompletionException(e);
 				}
-			});
+			}, work -> Thread.ofVirtual().start(work));
 		deliveryTail = delivery.handle((ignored, failure) -> null);
 		delivery.whenComplete((result, failure) -> SwingUtilities.invokeLater(() -> {
 			if (session != s || bindingVersion != version) return;
@@ -1625,7 +1625,7 @@ public final class ChatPanel extends JPanel {
 			chatPrivate.setVisible(false);
 			return;
 		}
-		CompletableFuture.supplyAsync(() -> h.chatUsedPrivateData(id)).whenComplete((priv, failure) ->
+		CompletableFuture.supplyAsync(() -> h.chatUsedPrivateData(id), work -> Thread.ofVirtual().start(work)).whenComplete((priv, failure) ->
 			SwingUtilities.invokeLater(() -> {
 				if (check != privateCheck) return;
 				boolean shown = Boolean.TRUE.equals(priv) || (failure == null && chatPrivate.isVisible() && id.equals(privateFor));

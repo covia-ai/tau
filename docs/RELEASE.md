@@ -18,6 +18,11 @@ commit that was tested.
 | `qa` | *CI*, and *Platforms*: unit and integration tests on all six platforms, every screen drawn in dark and light, and the dependency scan |
 | a `v*` tag | *Installers*: the tag check, then signed installers for every platform, each installed and self-tested, and a draft release |
 
+*Platforms* also runs on `develop` each night, at 01:23 UTC, so a fault on one
+platform shows long before `qa`. When the checks have already passed on the same
+Tau and Covia commits, only the dependency scan runs; a night that failed is
+tried again. A pass on `develop` does not count towards a release.
+
 *Platforms* and *Installers* can also be run by hand on any branch.
 *Installers* then builds unsigned and drafts nothing.
 
@@ -28,7 +33,7 @@ taken up there. Windows on ARM uses the newest Microsoft build of OpenJDK 25,
 as Temurin has none for it.
 
 `packaging/release-check.sh` refuses a tag before anything is built unless its
-commit is on `qa` and both *CI* and *Platforms* passed on it. A release also
+commit is on `qa` and both *CI* and *Platforms* passed on it there. A release also
 needs a candidate of its version built from the same commit. If a tag was
 pushed too early, re-run the failed jobs once the checks are green.
 
