@@ -66,6 +66,7 @@ import tau.ui.components.ScreenBar;
 import tau.ui.components.Scrolls;
 import tau.ui.components.StatusBadge;
 import tau.ui.components.Styles;
+import tau.ui.components.TextArea;
 import tau.ui.components.Theme;
 import tau.ui.components.Times;
 import tau.ui.components.Tone;
@@ -659,7 +660,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		private final JButton pill = Buttons.small(" ");
 		private final tau.ui.components.PressButton earlier = Buttons.quiet("Show earlier posts", this::earlier);
 		private final JLabel prunedNote = Labels.small(" ");
-		private final JTextArea draft = new JTextArea(3, 20);
+		private final TextArea draft = new TextArea(3, 20);
 		private final JLabel composerHint = Labels.small(" ");
 		private final JLabel counter = Labels.small(" ");
 		private final JButton postButton = Buttons.primary("Post");
@@ -785,6 +786,17 @@ public final class RoomsScreen extends JPanel implements NavPage {
 					count();
 				}
 			});
+			// As in the chat: Enter posts, and Shift or Ctrl with it starts a line
+			javax.swing.InputMap keys = draft.getInputMap(JComponent.WHEN_FOCUSED);
+			keys.put(javax.swing.KeyStroke.getKeyStroke("ENTER"), "post");
+			keys.put(javax.swing.KeyStroke.getKeyStroke("shift ENTER"), javax.swing.text.DefaultEditorKit.insertBreakAction);
+			keys.put(javax.swing.KeyStroke.getKeyStroke("ctrl ENTER"), javax.swing.text.DefaultEditorKit.insertBreakAction);
+			draft.getActionMap().put("post", new javax.swing.AbstractAction() {
+				@Override
+				public void actionPerformed(java.awt.event.ActionEvent e) {
+					post();
+				}
+			});
 			JScrollPane draftScroll = new JScrollPane(draft);
 			south.add(draftScroll, "span 2, h 64::120");
 			south.add(composerHint, "wmin 0");
@@ -826,7 +838,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			headerFacts.setText(PlainText.visible(register + " · " + owner + told));
 			composerHint.setText(PlainText.visible("Posting as you" + (now.toldAgent() == null ? ""
 				: " · " + now.toldAgent() + " is not told of your own posts")));
-			draft.putClientProperty("JTextField.placeholderText", "Post in " + now.name() + " as you…");
+			draft.placeholder("Post in " + PlainText.visible(now.name()) + " as you…");
 			buildDetails();
 			boolean atFirstKept = firstShown >= 0 && firstShown <= now.first();
 			prunedNote.setText(atFirstKept && now.first() > 0 ? "Posts before #" + now.first() + " were pruned by the owner"
@@ -1118,7 +1130,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 
 		void post() {
 			String text = draft.getText().strip();
-			if (text.isEmpty() || gone) return;
+			if (text.isEmpty() || gone || posting) return; // one at a time: what is typed meanwhile waits in the box
 			if (text.length() > Rooms.MAX_TEXT) {
 				status(String.format("Posts are up to %,d characters; this one has %,d. Nothing was posted.",
 					Rooms.MAX_TEXT, text.length()), true);
@@ -1126,10 +1138,15 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			}
 			postButton.setEnabled(false);
 			posting = true;
+			// The pressed button is off now: the next post is typed where this one was
+			draft.requestFocusInWindow();
+			String asSent = draft.getText();
 			String name = room.name();
 			Background.run("tau-room-post", () -> rooms.post(name, text), made -> {
 				posting = false;
-				draft.setText("");
+				// What was typed after pressing Post is the start of the next one
+				String now = draft.getText();
+				draft.setText(now.startsWith(asSent) ? now.substring(asSent.length()).stripLeading() : now.strip().equals(text) ? "" : now);
 				// A name no one answers to reaches nobody: said now, where it was written, and not again
 				List<String> unclear = new ArrayList<>();
 				for (tau.rooms.Asked.Ask a : made.asked()) {
