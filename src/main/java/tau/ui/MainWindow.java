@@ -291,7 +291,9 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public String storeNewSecret(String name, String value) {
-				return app.storeNewSecret(name, value);
+				String stored = app.storeNewSecret(name, value);
+				SwingUtilities.invokeLater(MainWindow.this::updateModelChip); // it may be the model's key
+				return stored;
 			}
 
 			@Override
@@ -912,12 +914,16 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public boolean storeSecret(String name, String value) {
-				return app.storeSecret(name, value);
+				boolean stored = app.storeSecret(name, value);
+				updateModelChip(); // it may be the model's key
+				return stored;
 			}
 
 			@Override
 			public boolean deleteSecret(String name) {
-				return app.deleteSecret(name);
+				boolean deleted = app.deleteSecret(name);
+				updateModelChip();
+				return deleted;
 			}
 
 			@Override
@@ -2172,11 +2178,14 @@ public final class MainWindow extends JFrame {
 	public void updateModelChip() {
 		// Another agent runs on its own model, read from its record, and a private one says so.
 		convex.core.data.ACell agent = app.openAgentConfig();
-		String own = (agent == null) ? null : tau.model.Providers.fromRoute(
-			str(convex.core.lang.RT.getIn(agent, "llmOperation")), str(convex.core.lang.RT.getIn(agent, "model")));
+		String model = str(convex.core.lang.RT.getIn(agent, "model"));
+		String own = (agent == null) ? null
+			: tau.plan.IncludedModels.onPlan(agent) && model != null ? tau.plan.IncludedModels.modelOp(model)
+			: tau.model.Providers.fromRoute(str(convex.core.lang.RT.getIn(agent, "llmOperation")), model);
 		String op = (own != null) ? own : app.currentModelOp();
-		boolean keyed = tau.plan.IncludedModels.isIncluded(op) || app.hasApiKey(tau.model.Providers.providerOf(op));
-		chatPanel.setModel(tau.model.Providers.label(op), keyed ? tau.model.Providers.marker(op) : "Needs your key",
+		// The operator's agents may take a key from elsewhere, and an agent can name one of its own: neither is checked.
+		boolean ownKey = app.actingAsOperator() || str(convex.core.lang.RT.getIn(agent, "apiKey")) != null;
+		chatPanel.setModel(tau.model.Providers.label(op), tau.model.Providers.marker(op, p -> ownKey || app.hasApiKey(p)),
 			() -> showSettings(SettingsScreen.Tab.MODEL));
 		chatPanel.setStaysOnComputer(tau.model.PrivateAgent.state(agent) == tau.model.PrivateAgent.State.PRIVATE);
 	}
