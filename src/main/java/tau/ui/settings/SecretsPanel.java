@@ -11,6 +11,7 @@ import javax.swing.JPasswordField;
 import javax.swing.JTextField;
 import javax.swing.SwingWorker;
 
+import tau.Tau;
 import tau.ui.components.Buttons;
 import tau.ui.components.Clipboard;
 import tau.ui.components.Dialogs;
@@ -208,7 +209,8 @@ public final class SecretsPanel extends SettingsPage {
 		rows.add(value, "growx, wmin 0");
 		rows.add(eye);
 		rows.add(copy);
-		rows.add(forget);
+		if (Tau.DRIVES_KEY.equals(name)) rows.add(Labels.small("Opens your personal files, so it stays"));
+		else rows.add(forget);
 	}
 
 	/**
@@ -264,6 +266,11 @@ public final class SecretsPanel extends SettingsPage {
 			setNote("A name and a value are both needed.", true);
 			if (value.isEmpty()) Fields.flag(valueField);
 			if (name.isEmpty()) Fields.flag(nameField);
+			return;
+		}
+		if (Tau.DRIVES_KEY.equals(name)) {
+			setNote(name + " is kept for the key that opens your personal files. Choose another name.", true);
+			Fields.flag(nameField);
 			return;
 		}
 		boolean stored = host.storeSecret(name, value);
