@@ -66,9 +66,9 @@ identity.
   model, a site or a service. A chat that has read private data asks before it
   opens a new site, and a private agent stays on your computer
   ([PRIVACY-ON-YOUR-MACHINE.md](docs/PRIVACY-ON-YOUR-MACHINE.md)).
-- **Everything is encrypted under your passphrase**, with a recovery phrase,
-  backups before an upgrade, and keys masked wherever they might show
-  ([SECURITY.md](docs/SECURITY.md)).
+- **Everything is encrypted under your passphrase**, which you can change in
+  *Settings → Vault*, with a recovery phrase, backups before an upgrade, and
+  keys masked wherever they might show ([SECURITY.md](docs/SECURITY.md)).
 
 ### Coming from Brightside
 

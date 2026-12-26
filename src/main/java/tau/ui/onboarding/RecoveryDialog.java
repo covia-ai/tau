@@ -29,6 +29,7 @@ import tau.ui.components.Styles;
 import tau.ui.components.TextArea;
 import tau.ui.components.Undo;
 import tau.vault.Mnemonic;
+import tau.vault.NewPassphrase;
 
 /**
  * Recovery from the unlock dialog ("Forgot passphrase?"). Restores the identity
@@ -163,16 +164,11 @@ public final class RecoveryDialog extends JDialog {
 		}
 		char[] a = pass1.getPassword();
 		char[] b = pass2.getPassword();
-		if (a.length < 8) {
+		String problem = NewPassphrase.problem(a, b);
+		if (problem != null) {
 			Arrays.fill(a, '\0');
 			Arrays.fill(b, '\0');
-			fail("Use at least 8 characters for the new passphrase.");
-			return;
-		}
-		if (!Arrays.equals(a, b)) {
-			Arrays.fill(a, '\0');
-			Arrays.fill(b, '\0');
-			fail("The passphrases don't match.");
+			fail(problem);
 			return;
 		}
 		Arrays.fill(b, '\0');

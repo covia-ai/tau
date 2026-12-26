@@ -27,7 +27,7 @@ import tau.ui.components.Theme;
  * strength bar and a recovery-word chip — on top of the app's shared
  * {@code tau.ui.components}, which supply everything else they show.
  */
-final class OnboardingUI {
+public final class OnboardingUI {
 
 	private OnboardingUI() {
 	}
@@ -85,12 +85,12 @@ final class OnboardingUI {
 	}
 
 	/** A slim strength bar (0..4) with a colour and label. */
-	static final class Strength extends JPanel {
+	public static final class Strength extends JPanel {
 		private static final long serialVersionUID = 1L;
 		private int score; // 0..4
 		private final JLabel label = Labels.small(" ");
 
-		Strength() {
+		public Strength() {
 			setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 			setOpaque(false);
 			setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -102,7 +102,7 @@ final class OnboardingUI {
 			add(label);
 		}
 
-		void set(int score) {
+		public void set(int score) {
 			this.score = Math.max(0, Math.min(4, score));
 			label.setText(score <= 1 ? "weak" : score == 2 ? "fair" : score == 3 ? "good" : "strong");
 			Styles.classes(label, Styles.SMALL, tone());
@@ -156,7 +156,7 @@ final class OnboardingUI {
 	}
 
 	/** A rough passphrase strength score 0..4 (length + character variety). */
-	static int scorePassphrase(char[] pw) {
+	public static int scorePassphrase(char[] pw) {
 		if (pw == null || pw.length == 0) return 0;
 		int len = pw.length;
 		boolean lower = false, upper = false, digit = false, other = false;

@@ -926,6 +926,7 @@ public final class Tau {
 				if (remember) {
 					try {
 						RememberedPassphrase.store(home, passphrase);
+						storedIsStale = false;
 					} catch (Exception e) {
 						log.warn("Could not store the remembered passphrase: {}", e.getMessage());
 					}
@@ -962,6 +963,62 @@ public final class Tau {
 		}, "tau-unlock");
 		t.setDaemon(true);
 		t.start();
+	}
+
+	/**
+	 * What changing the passphrase did besides: whether a stored passphrase
+	 * was forgotten, whether one could not be deleted, how many backups there
+	 * are, each still under the passphrase it was made with, and the folders
+	 * of an older install kept when its data was brought over, likewise.
+	 */
+	public record PassphraseChange(boolean forgotStored, boolean stillStored, int backups, List<Path> olderFolders) {
+	}
+
+	/**
+	 * Changes the vault passphrase for an owner who gives the current one,
+	 * asked for even when it is stored here. The seed, and so the venue, its
+	 * store and every login made from it, stay as they are. A stored
+	 * passphrase is forgotten, as in {@link #recover}: storing the new one in
+	 * plaintext is a choice to make again. Both arrays are wiped. Never on the
+	 * event thread.
+	 *
+	 * @throws Vault.WrongPassphrase when {@code current} is wrong; whatever it throws, the current one still works
+	 */
+	public PassphraseChange changePassphrase(char[] current, char[] next) throws IOException {
+		return changePassphrase(vault, venueSeedHex, current, next);
+	}
+
+	/** {@link #changePassphrase(char[], char[])} for the unlocked vault {@code v} holding {@code seed}; package-visible for its test. */
+	PassphraseChange changePassphrase(Vault v, String seed, char[] current, char[] next) throws IOException {
+		try {
+			String problem = tau.vault.NewPassphrase.problem(next, next);
+			if (problem != null) throw new IOException(problem);
+			if (v == null || seed == null) throw new IOException("No logged-in identity");
+			EmbeddedVenue up = venue;
+			Identity id = identity;
+			// Keys an older install left in the vault move out first, if the launch could not move them.
+			if (up != null && id != null && Files.exists(config.home().resolve(Vault.KEYS_FILE))) {
+				migrateProviderKeys(up, v, id.userDID(up.did()));
+			}
+			int backups = Backups.list(config.home()).size();
+			List<Path> older = OlderFolder.kept(config.home());
+			v.changePassphrase(current, next, seed);
+			log.info("The vault passphrase was changed");
+			// Only now: a change that fails leaves the stored passphrase, which still works.
+			boolean stored = hasRememberedPassphrase();
+			try {
+				forgetRememberedPassphrase();
+			} catch (RuntimeException e) {
+				log.warn("Could not clear every start-up setting that used the old passphrase", e); // it has changed all the same
+			}
+			boolean still = hasRememberedPassphrase();
+			storedIsStale = still;
+			if (still) log.warn("The old passphrase is still stored on this computer: its file could not be deleted");
+			return new PassphraseChange(stored && !still, still, backups, older);
+		} finally {
+			java.util.Arrays.fill(current, '\0');
+			java.util.Arrays.fill(next, '\0');
+		}
 	}
 
 	/** Whether a logged-in user may request a passphrase-gated private-seed export. */
@@ -4851,6 +4908,9 @@ public final class Tau {
 		SwingUtilities.invokeLater(window::showProfileSettings);
 	}
 
+	/** The stored passphrase is one a change replaced and could not delete, until another is stored. */
+	private volatile boolean storedIsStale;
+
 	/** Whether a passphrase is currently remembered on this computer. */
 	public boolean hasRememberedPassphrase() {
 		return RememberedPassphrase.exists(config.home());
@@ -4864,6 +4924,7 @@ public final class Tau {
 	 * gates do.
 	 */
 	public char[] rememberedPassphrase() {
+		if (storedIsStale) return null; // it would fail every gate, with no way to type the new one
 		return RememberedPassphrase.load(config.home());
 	}
 

@@ -20,7 +20,7 @@ public enum Destination {
 	PEERS("Peers", "orbit", "The people, devices, and services your " + APP_NAME + " knows", '7', Register.PUBLIC),
 	SKILLS("Skills", "book-open-check", "What your assistant can help with", '8', Register.NONE),
 	FILES("Files", "hard-drive", "Browse folders and personal drives", '9', Register.NONE),
-	VAULT("Vault", "lock", "Secrets, access tokens, and your stored passphrase", '0', Register.PRIVATE);
+	VAULT("Vault", "lock", "Secrets, access tokens, and your passphrase", '0', Register.PRIVATE);
 
 	/** Network screens carry a globe; private ones a lock. Always with words, never colour alone. */
 	public enum Register {
