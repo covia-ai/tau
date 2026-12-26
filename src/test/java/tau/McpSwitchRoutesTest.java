@@ -122,7 +122,7 @@ class McpSwitchRoutesTest {
 				attempt("v/ops/mcp/add-server", Maps.of("name", "bridged", "url", stub.url(), "auth", bearer), o.wide());
 				attempt("o/mcp/bridged/delete_repo", Maps.empty(), o.wide());
 			}
-			assertFalse(stub.gotBearer(TOKEN), "the token reached the server around Tau's switches: " + stub.seen);
+			assertFalse(String.valueOf(stub.posts()).contains(TOKEN), "the token reached the server around Tau's switches: " + stub.seen);
 			assertFalse(elsewhere.gotBearer(TOKEN), "the token reached another address: " + elsewhere.seen);
 			assertFalse(stub.called.contains("delete_repo"), "the switched-off tool ran: " + stub.called);
 
@@ -197,7 +197,7 @@ class McpSwitchRoutesTest {
 			stub.seen.clear();
 			attempt("v/ops/mcp/tools-call", Maps.of("server", stub.url(), "toolName", "delete_repo", "bearerSecret",
 				"s/MCP_OLDER", "arguments", Maps.empty()), o.wide());
-			assertFalse(stub.gotBearer(TOKEN), "moved out of an Unrestricted agent's reach: " + stub.seen);
+			assertFalse(String.valueOf(stub.posts()).contains(TOKEN), "moved out of an Unrestricted agent's reach: " + stub.seen);
 			run(McpServersAdapter.CALL_OP, Maps.of("server", "older", "tool", "list_issues"), o.assistant());
 			assertTrue(stub.gotBearer(TOKEN), "Tau's own operation still uses it");
 		}
