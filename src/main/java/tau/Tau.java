@@ -463,7 +463,15 @@ public final class Tau {
 		} else {
 			window.showAndFocus();
 		}
+		if (storedLeft) {
+			storedLeft = false;
+			tau.ui.components.Dialogs.warn(window, "Stored passphrase", APP_NAME + " couldn't delete the passphrase stored in "
+				+ config.home() + ".\nAnother program may have the file unlock.passphrase open. Close it, then delete that file.");
+		}
 	}
+
+	/** Unlocking or recovering could not delete the stored passphrase: said once the window is up, even if a first launch fails. */
+	private volatile boolean storedLeft;
 
 	/**
 	 * An --unlock launch could not come up: nobody is there to try again, so say
@@ -927,11 +935,13 @@ public final class Tau {
 					try {
 						RememberedPassphrase.store(home, passphrase);
 						storedIsStale = false;
+						storedLeft = false;
 					} catch (Exception e) {
+						storedIsStale = true; // whatever is there may be an earlier one
 						log.warn("Could not store the remembered passphrase: {}", e.getMessage());
 					}
 				} else {
-					forgetRememberedPassphrase();
+					storedLeft = !forgetRememberedPassphrase();
 				}
 				this.vault = v;
 				this.venueSeedHex = seedHex;
@@ -982,7 +992,7 @@ public final class Tau {
 	 * plaintext is a choice to make again. Both arrays are wiped. Never on the
 	 * event thread.
 	 *
-	 * @throws Vault.WrongPassphrase when {@code current} is wrong; whatever it throws, the current one still works
+	 * @throws Vault.WrongPassphrase when {@code current} is wrong; whatever it throws, the passphrase is unchanged
 	 */
 	public PassphraseChange changePassphrase(char[] current, char[] next) throws IOException {
 		return changePassphrase(vault, venueSeedHex, current, next);
@@ -1012,7 +1022,6 @@ public final class Tau {
 				log.warn("Could not clear every start-up setting that used the old passphrase", e); // it has changed all the same
 			}
 			boolean still = hasRememberedPassphrase();
-			storedIsStale = still;
 			if (still) log.warn("The old passphrase is still stored on this computer: its file could not be deleted");
 			return new PassphraseChange(stored && !still, still, backups, older);
 		} finally {
@@ -1134,7 +1143,7 @@ public final class Tau {
 				// passphrase and can't be read now; drop it. Provider keys live in the
 				// venue's secret stores, which are keyed to the seed, so they reopen intact.
 				Files.deleteIfExists(home.resolve(Vault.KEYS_FILE));
-				forgetRememberedPassphrase();
+				storedLeft = !forgetRememberedPassphrase();
 				// Like the remembered passphrase, the logins for local tools are something to opt back into.
 				if (appState() != null) {
 					setFlag(TauAdapter.KEEP_TOOL_TOKEN, false);
@@ -4908,7 +4917,7 @@ public final class Tau {
 		SwingUtilities.invokeLater(window::showProfileSettings);
 	}
 
-	/** The stored passphrase is one a change replaced and could not delete, until another is stored. */
+	/** The stored passphrase was to be deleted and could not be, so it may be out of date, until another is stored. */
 	private volatile boolean storedIsStale;
 
 	/** Whether a passphrase is currently remembered on this computer. */
@@ -4932,15 +4941,20 @@ public final class Tau {
 	 * Delete the remembered passphrase from this computer. Unlocking with it
 	 * without asking goes too: remembering a passphrase again is not consent to
 	 * that, so it is something to opt back into.
+	 *
+	 * @return whether the passphrase is gone; false when its file could not be deleted
 	 */
-	public void forgetRememberedPassphrase() {
-		RememberedPassphrase.clear(config.home());
+	public boolean forgetRememberedPassphrase() {
+		boolean gone = RememberedPassphrase.clear(config.home());
+		storedIsStale = !gone;
+		if (!gone) log.warn("The stored passphrase could not be deleted from {}", config.home());
 		prefs.setBool(PREF_UNLOCK, false);
 		if (prefs.getBool(PREF_AT_SIGN_IN, false)) {
 			// Starting at sign-in unlocks with it, so it goes too.
 			prefs.setBool(PREF_AT_SIGN_IN, false);
 			applyStartAtSignIn();
 		}
+		return gone;
 	}
 
 	/** Opens the venue's own web dashboard (Settings → General → Advanced). */

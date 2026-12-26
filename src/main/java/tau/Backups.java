@@ -1,6 +1,7 @@
 package tau;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.foreign.Arena;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -67,6 +68,9 @@ public final class Backups {
 
 	/** How much of a file {@link #copyMapped} maps at a time. */
 	static final long CHUNK = 64L << 20;
+
+	/** Marks a snapshot that a delete could not finish, in the folder itself for whoever would restore it. */
+	static final String PARTLY_DELETED = "PARTLY-DELETED.txt";
 
 	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 
@@ -212,22 +216,37 @@ public final class Backups {
 		return out;
 	}
 
-	/** The snapshot called {@code name}, or null; looked up, since what a file holds may be no path at all. */
+	private static boolean partlyDeleted(Path snapshot) {
+		return Files.exists(snapshot.resolve(PARTLY_DELETED));
+	}
+
+	/** The whole snapshot called {@code name}, or null; looked up, since what a file holds may be no path at all. */
 	private static Path named(Path home, String name) {
-		for (Path p : list(home)) if (p.getFileName().toString().equals(name)) return p;
+		for (Path p : list(home)) if (p.getFileName().toString().equals(name) && !partlyDeleted(p)) return p;
 		return null;
 	}
 
 	/**
 	 * Deletes every snapshot, as the owner may want after recovery sets a new
 	 * passphrase: each snapshot's identity.enc still opens with the
-	 * passphrase it was taken with.
+	 * passphrase it was taken with. One that could not be deleted whole is
+	 * still in {@link #list}, for the caller to say so.
 	 *
 	 * @return how many were deleted
 	 */
 	public static int deleteAll(Path home) {
+		return deleteAll(home, Files::deleteIfExists);
+	}
+
+	/** Deletes one file or empty folder: {@link Files#deleteIfExists}, or a test's stand-in that fails. */
+	@FunctionalInterface
+	interface Delete {
+		void delete(Path p) throws IOException;
+	}
+
+	static int deleteAll(Path home, Delete delete) {
 		int n = 0;
-		for (Path p : list(home)) if (remove(p)) n++;
+		for (Path p : list(home)) if (remove(p, delete)) n++;
 		log.info("Deleted {} backup(s)", n);
 		return n;
 	}
@@ -235,19 +254,42 @@ public final class Backups {
 	/** Keeps the newest {@value #KEEP} snapshots, and the newest from before a format change. */
 	static void prune(Path home) {
 		List<Path> all = new ArrayList<>(list(home));
+		// What an earlier delete could not finish is tried again, and never keeps a whole one out.
+		List<Path> partly = all.stream().filter(Backups::partlyDeleted).toList();
+		for (Path p : partly) remove(p);
+		all.removeAll(partly);
 		all.stream().filter(p -> Files.exists(p.resolve(FORMAT_CHANGE))).findFirst().ifPresent(all::remove);
 		for (Path old : all.subList(Math.min(KEEP, all.size()), all.size())) remove(old);
 	}
 
-	/** Removes one snapshot folder; false when it could not be. */
 	private static boolean remove(Path snapshot) {
+		return remove(snapshot, Files::deleteIfExists);
+	}
+
+	/** Removes one snapshot folder, as much of it as can be; false when anything is left. */
+	private static boolean remove(Path snapshot, Delete delete) {
+		boolean gone = true;
 		try (var walk = Files.walk(snapshot)) {
-			for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
-			return true;
-		} catch (IOException e) {
+			for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
+				try {
+					delete.delete(p);
+				} catch (IOException e) {
+					if (gone) log.warn("Could not remove the backup {}: {}", snapshot.getFileName(), e.toString());
+					gone = false; // the rest of it still goes
+				}
+			}
+		} catch (IOException | UncheckedIOException e) {
 			log.warn("Could not remove the backup {}: {}", snapshot.getFileName(), e.toString());
 			return false;
 		}
+		if (!gone) {
+			try {
+				Files.writeString(snapshot.resolve(PARTLY_DELETED), "Part of this backup has been deleted. It can't be restored.\n");
+			} catch (IOException e) {
+				log.warn("Could not mark the backup {} as partly deleted: {}", snapshot.getFileName(), e.toString());
+			}
+		}
+		return gone;
 	}
 
 	/** What the owner says to an upgrade that can't be backed up. */

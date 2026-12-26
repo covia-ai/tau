@@ -138,7 +138,7 @@ The data home is the directory holding `config.json`, by default
 | `identity.enc` | the seed, AES-GCM under the passphrase key | With `vault.salt` and the passphrase, recovers the seed. Replaceable from the phrase; rewritten when the passphrase changes |
 | `vault.salt` | non-secret, never silently replaced, and kept when the passphrase changes | Needed for old-passphrase unlock; not for phrase recovery. Back it up anyway |
 | `keys.enc` | provider keys from an older install, AES-GCM | Normally absent; moved at launch into the stores inside `venue.etch` |
-| `unlock.passphrase` | **plaintext**, after explicit opt-in | Anyone who reads it can unlock the vault. Exclude from ordinary backups; cleared on recovery and when the passphrase changes |
+| `unlock.passphrase` | **plaintext**, after explicit opt-in | Anyone who reads it can unlock the vault. Exclude from ordinary backups; cleared on recovery and when the passphrase changes; Tau says so if the file can't be deleted |
 | `tool-token.json` | **plaintext** user bearer token, after explicit opt-in | Anyone who reads it can act as the user until it expires (a day at most). Not needed for recovery; removed on quit and on recovery |
 | `claude-code-token.json` | **plaintext** key of the access token `claude-code`, only where the [improvement loop](SELF_IMPROVEMENT.md) has one | Anyone who reads it can read and post in rooms and read the workspace until it expires or is revoked in *Settings → Access*. Not Tau's own file, so quitting leaves it |
 | `operator-token.json` | **plaintext** venue operator bearer token, after explicit opt-in | Anyone who reads it can act as the venue itself until it expires (a day at most): its users, adapters and secrets, and relaunching Tau into any jar, since the venue's authority also answers the relaunch card. Not needed for recovery; removed on quit and on recovery |
@@ -194,7 +194,9 @@ passphrase or the recovery phrase, as the store itself does. A snapshot's
 `identity.enc` stays under the passphrase it was taken with: after recovery
 or *Settings → Vault* sets a new one, an older snapshot still opens with the old passphrase, so
 delete the snapshots if the old one may be known to someone else: *Delete
-backups…* beside *Back up now* removes them all, after asking. Snapshot
+backups…* beside *Back up now* removes them all, after asking, and says how
+many it couldn't. One left in part holds `PARTLY-DELETED.txt` and is tried
+again at the next snapshot. Snapshot
 folders and files are the owner's alone (`rwx------`, `rw-------`) where the
 filesystem has POSIX permissions. The last five are
 kept, and beside them the latest from before a build that changed the stored
@@ -296,6 +298,11 @@ so an agent or an outside tool cannot, and the passphrases reach no log or job.
   *Settings → Access*.
 - **An older install's `keys.enc`** is under the old passphrase, so its keys
   move into the secret stores first. If they can't, the change is refused.
+- **A missing or damaged vault file** is said to be that, not a wrong
+  passphrase. Put `identity.enc` and `vault.salt` back from the same backup,
+  which opens with the passphrase it was made under, or use the recovery
+  phrase. One exception: a `vault.salt` of the right length with other
+  contents can't be told from a wrong passphrase.
 
 ## Authentication and network exposure
 

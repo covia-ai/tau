@@ -613,6 +613,11 @@ public final class MainWindow extends JFrame {
 							+ "Each opens with the passphrase it was taken with, even after you set a new one."
 							+ " This can't be undone.")) {
 					tau.Backups.deleteAll(app.config().home());
+					int left = tau.Backups.list(app.config().home()).size();
+					if (left > 0) {
+						Dialogs.warn(MainWindow.this, "Delete backups", APP_NAME + " couldn't delete " + ((left == 1) ? "one backup" : left + " backups")
+							+ " in " + app.backupsDir() + ".\nAnother program may have a file there open. Close it, then try again.");
+					}
 				}
 			}
 

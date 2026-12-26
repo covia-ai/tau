@@ -94,11 +94,11 @@ public final class Vault {
 		}
 	}
 
-	/** {@code identity.enc} or {@code vault.salt} has gone from the data folder, so no passphrase can be checked or changed. */
+	/** {@code identity.enc} or {@code vault.salt} is missing or damaged, so no passphrase can be checked or changed. */
 	@SuppressWarnings("serial")
-	public static final class FilesMissing extends IOException {
-		private FilesMissing() {
-			super(IDENTITY_FILE + " or " + SALT_FILE + " is missing");
+	public static final class FilesUnusable extends IOException {
+		private FilesUnusable() {
+			super(IDENTITY_FILE + " or " + SALT_FILE + " is missing or damaged");
 		}
 	}
 
@@ -182,14 +182,19 @@ public final class Vault {
 	 *
 	 * @param seedHex the identity the vault must hold, the running venue's
 	 * @throws WrongPassphrase when {@code current} does not open the vault
-	 * @throws FilesMissing when there is no vault to change
+	 * @throws FilesUnusable when a vault file is missing or damaged, which is not the passphrase's fault
 	 * @throws KeysStillInside while {@code keys.enc} has keys to move out first
 	 */
 	public synchronized void changePassphrase(char[] current, char[] next, String seedHex) throws IOException {
 		// Opening would make a new salt, under which the right passphrase looks wrong.
-		if (!exists(home) || !Files.exists(home.resolve(SALT_FILE))) throw new FilesMissing();
+		if (!exists(home) || !Files.exists(home.resolve(SALT_FILE)) || Files.size(home.resolve(SALT_FILE)) != SALT_LEN
+				|| Files.size(home.resolve(IDENTITY_FILE)) <= GCM_NONCE_LEN) throw new FilesUnusable();
 		Vault old = open(home, current, disk);
-		old.seedHex(); // a wrong passphrase stops here, before the second slow derivation
+		try {
+			old.seedHex(); // a wrong passphrase stops here, before the second slow derivation
+		} catch (WrongPassphrase e) {
+			throw opensIdentity() ? e : new FilesUnusable();
+		}
 		Vault changed = open(home, next, disk);
 		old.handOver(changed, seedHex);
 		passKey = changed.passKey;
@@ -201,6 +206,16 @@ public final class Vault {
 		// An older install's provider keys are under this passphrase, and would be lost with it.
 		if (opensApiKeys()) throw new KeysStillInside();
 		changed.storeSeed(seedHex);
+	}
+
+	/** Whether the key this vault was opened with still opens {@code identity.enc}: if not, the file has changed since. */
+	private boolean opensIdentity() throws IOException {
+		try {
+			seedHex();
+			return true;
+		} catch (WrongPassphrase e) {
+			return false;
+		}
 	}
 
 	/** Whether there is a {@code keys.enc} that this passphrase opens. One it cannot open is already lost to it. */

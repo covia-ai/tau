@@ -250,13 +250,14 @@ public final class VaultPanel extends SettingsPage {
 				+ ", open it again, then try again.", Styles.ERROR);
 			return;
 		}
-		if (e instanceof Vault.FilesMissing) {
-			say("Your passphrase can't be changed: part of the vault is missing from the data folder. Before you quit " + APP_NAME
-				+ ", put identity.enc and vault.salt back from a backup, or have your recovery phrase ready.", Styles.ERROR);
+		if (e instanceof Vault.FilesUnusable) {
+			say("Your passphrase can't be changed: part of the vault in the data folder is missing or damaged. Before you quit " + APP_NAME
+				+ ", put identity.enc and vault.salt back from the same backup, or have your recovery phrase ready. "
+				+ "They open with the passphrase that backup was made under.", Styles.ERROR);
 			return;
 		}
 		log.warn("Could not change the vault passphrase", e);
-		say("Couldn't change your passphrase, so the current one still works. Check that the disk isn't full, then try again. "
+		say("Your passphrase wasn't changed. Check that the disk isn't full, then try again. "
 			+ "The log has the details.", Styles.ERROR);
 	}
 
