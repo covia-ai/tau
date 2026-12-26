@@ -71,8 +71,9 @@ login passphrase + vault.salt
                                       └─ AES-256-GCM ──► keys.enc (older installs' keys)
 ```
 
-New installations generate twelve words; import and recovery also accept a
-valid twenty-four-word phrase. The BIP39 passphrase is empty, so there is no
+New installations generate twelve words; import and recovery also accept
+the other standard lengths, up to twenty-four; a phrase entered where a store
+already exists must open it before the identity is saved. The BIP39 passphrase is empty, so there is no
 "25th word". The recovery phrase is a bearer-equivalent master secret and
 belongs offline. The raw seed can be revealed under *Settings → Identity*
 behind the vault passphrase; it reproduces the identity and the store key but
@@ -454,6 +455,9 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
 
 ## Runtime secret handling
 
+- `DLFS_KEY` is the key Covia makes for a user's personal drives. Without it
+  every file in them is out of reach for good, so *Vault → Secrets* lists it
+  but neither forgets nor sets it (`Tau.DRIVES_KEY`).
 - A chat message is checked before it is sent. Text shaped like a key
   (`KeyShapes`) can be stored as a secret instead. Personal data
   (`PersonalData`: a card number passing Luhn, an IBAN passing its check, a

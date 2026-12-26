@@ -84,6 +84,11 @@ final class ThinkingBubble extends Card {
 	private LongSupplier silence = () -> 0;
 	final JLabel quiet = Labels.small("");
 
+	/** Says the turn is held up by a question for the owner, and leads to it. */
+	final JPanel askedRow = new JPanel(new BorderLayout(12, 0));
+	/** Where a press of Answer goes, or null while nothing is asked. */
+	private Runnable onAnswer;
+
 	final JPanel stepRow = new JPanel(new BorderLayout(8, 0));
 	final JLabel stepName = Styles.classes(Labels.text(""), Styles.SMALL);
 	final JLabel stepTime = Labels.small("");
@@ -158,7 +163,23 @@ final class ThinkingBubble extends Card {
 		add(stepRow, BorderLayout.CENTER);
 		quiet.setMinimumSize(new java.awt.Dimension(0, 0));
 		quiet.setVisible(false);
-		add(quiet, BorderLayout.SOUTH);
+		askedRow.setOpaque(false);
+		askedRow.add(Styles.classes(Labels.text("Waiting for your answer"), Styles.SMALL), BorderLayout.CENTER);
+		askedRow.add(Buttons.action("Answer", () -> {
+			if (onAnswer != null) onAnswer.run();
+		}), BorderLayout.EAST);
+		askedRow.setVisible(false);
+		// Not there while it holds nothing, or the gap above it would leave a blank band
+		JPanel foot = new JPanel(new BorderLayout(0, 8)) {
+			@Override
+			public boolean isVisible() {
+				return askedRow.isVisible() || quiet.isVisible();
+			}
+		};
+		foot.setOpaque(false);
+		foot.add(askedRow, BorderLayout.NORTH);
+		foot.add(quiet, BorderLayout.CENTER);
+		add(foot, BorderLayout.SOUTH);
 
 		clock = new Timer(1_000, e -> tick());
 	}
@@ -228,6 +249,15 @@ final class ThinkingBubble extends Card {
 		if (id == null || !id.equals(stopping)) return;
 		stopping = null;
 		showStep(shown);
+	}
+
+	/** The turn waits on a question for the owner, which {@code open} shows them; null when it no longer does. */
+	void setAsked(Runnable open) {
+		onAnswer = open;
+		if (askedRow.isVisible() == (open != null)) return;
+		askedRow.setVisible(open != null);
+		revalidate();
+		repaint();
 	}
 
 	/** Replace the brief display-safe description of the current real activity. */

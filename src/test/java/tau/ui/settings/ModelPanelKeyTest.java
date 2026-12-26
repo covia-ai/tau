@@ -231,4 +231,41 @@ class ModelPanelKeyTest {
 		page.offer(java.util.Map.of("ollama", List.of("llama3.2:latest")));
 		assertEquals(suggested, page.ownModels().selectedModelOp(), "the chats use it");
 	}
+
+	@Test
+	@OnEventThread
+	void setupsLastStepSavesAndGoesToTheChatOnce() {
+		page.finishSetup();
+		page.keyField().setText(KEY);
+		page.savePressed();
+		assertEquals(List.of("key " + KEY, "model", "chat"), handler.done);
+		page.keyField().setText(KEY);
+		page.savePressed();
+		assertEquals(1, handler.done.stream().filter("chat"::equals).count(), "afterwards Save only saves");
+	}
+
+	@Test
+	@OnEventThread
+	void setupsLastStepStaysOnThePageWithoutAKeyItNeeds() {
+		page.finishSetup();
+		page.savePressed();
+		assertEquals(List.of(), handler.done);
+		page.preselect(Providers.ECHO_OPERATION);
+		page.savePressed();
+		assertEquals(List.of("model", "chat"), handler.done, "a provider that needs no key goes on as it is");
+	}
+
+	@Test
+	@OnEventThread
+	void setupsLastStepWaitsForAKeyThatCouldNotBeStored() {
+		handler.stores = false;
+		page.finishSetup();
+		page.keyField().setText(KEY);
+		page.savePressed();
+		assertFalse(handler.done.contains("chat"));
+		handler.stores = true;
+		page.keyField().setText(KEY);
+		page.savePressed();
+		assertTrue(handler.done.contains("chat"), "still the last step until it is saved");
+	}
 }

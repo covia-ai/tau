@@ -139,9 +139,11 @@ question can appear in your Inbox without marking your own agent of
 the same name as waiting.
 
 The screen's header says when the next open request expires ("Next
-expires in 28 min"); with no requests it reads *Nothing is waiting for
-you*. Beside a chat, the Inbox panel reads *Inbox · 2 waiting* and each
-request there offers *Answer in Inbox*.
+expires in 28 min", and from two days on in days); with no requests it reads
+*Nothing is waiting for you*. Beside a chat, the Inbox panel reads *Inbox · 2
+waiting* and each request there offers *Answer in Inbox*. In a chat, a turn held up
+by a question from that chat reads *Waiting for your answer*, and *Answer*
+opens the request.
 
 A request's header is its title, who asked and when, and while it is
 open how long it has left ("Asked by Odin · 27 Aug 2026, 14:02 · expires in
@@ -210,7 +212,8 @@ The venue keeps an open request and its job across a restart, and an agent's
 own ask has its answer carried back to its session by Covia. Some asks are
 Tau's own, waited on by the running app: the web gateway's cards, the change
 gate's and the gods' bridge approvals. Each carries a mark in its request
-saying which it is (`OwnAsks`). Their waiter goes with the process, so:
+saying which it is, read only where the request's route, which the venue
+keeps, says Tau raised it (`OwnAsks`). Their waiter goes with the process, so:
 
 - **Asks whose waiting call has ended are closed.** A web card, a change
   approval or a bridge approval left open by the last run is closed when the

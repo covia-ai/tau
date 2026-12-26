@@ -40,21 +40,26 @@ brought over goes to unlock, not to this wizard.
 3. **Your identity:** *Create a new identity* shows a new twelve-word phrase
    (*Your recovery phrase*, with *Copy* and *I've saved it*), then *Confirm
    your phrase* asks for two of its words by number; *Import an existing
-   recovery phrase* takes a twelve- or twenty-four-word BIP39 phrase, from
-   Tau or a Convex wallet.
+   recovery phrase* takes a BIP39 phrase of twelve to twenty-four words, from
+   Tau or a Convex wallet. If Tau's data is already here, the phrase must open
+   it before anything is saved.
 4. **Name** (*What should I call you?*): what the assistant calls the owner.
    *Finish* starts the venue.
 5. **Model:** once the venue is up, the chat opens with *Settings → Models* in
-   front of it, where *Test* can try a model and key before they are saved.
-   When it passes, *Save and start chatting* saves what was tested and opens
-   the chat. Nothing is saved without being asked: leaving with a model or key
+   front of it. The page says it is the last step, *Test* can try a model and
+   key first, and its main button is *Save and start chatting*: it saves and
+   opens the chat, with the welcome showing and the cursor in the message box.
+   With no key for a provider that needs one, it says so and stays. Once saved,
+   the button is the usual *Save*, and *Save and start chatting* is offered
+   there only when a test passes. Nothing is saved without being asked: leaving with a model or key
    not saved asks whether to keep it, and one still unsaved when Tau quits is
    gone. The owner is in either way. Until a model can answer, the dialog after
    each start says so, and a message that fails for it has a button back to
    *Settings → Models*. The echo bot, in the provider list, needs no key.
 
-*Back* and *Continue* move between the wizard's steps, and Enter presses the
-primary button.
+*Back* and *Continue* move between the wizard's steps. Each step opens with the
+cursor in its first box, or on the primary button when it has none, and Enter
+presses the primary button.
 
 ## Unlock
 
@@ -84,7 +89,8 @@ restores the identity only.
 
 - **Model:** provider, model, and key. The model choice persists in
   Tau's venue state ([APP_STATE.md](APP_STATE.md)) and applies on the
-  next message; the key goes to the venue's
+  next message, or, saved without its provider's key, as soon as that key is
+  stored, here or in *Settings → Secrets*; the key goes to the venue's
   secret stores at once and never to `config.json`. Stored values are viewable,
   passphrase-gated, under *Settings → Secrets* (a passphrase remembered on
   this computer passes the gate unasked). *Test* sends the chosen model one

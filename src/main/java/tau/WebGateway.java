@@ -892,7 +892,7 @@ public final class WebGateway extends AAdapter {
 		ask = ask.option(BLOCK, "Block");
 		ACell request = OwnAsks.mark(Hitl.request(title).description(description).ask(ask).timeout(ASK_EXPIRES / 1000).build(), OwnAsks.WEB);
 		log.info("{} asks before {} {}: waiting for the owner", caller.agent(), search ? "searching" : "opening", site);
-		Job raised = engine.jobs().invokeOperation(OP_HITL_REQUEST, request, as(caller));
+		Job raised = engine.jobs().invokeOperation(OP_HITL_REQUEST, request, OwnAsks.raising(as(caller)));
 		TauAdapter tau = engine.findAdapter(TauAdapter.class);
 		return (tau == null) ? raised
 			: tau.approvals().raised(raised, Hands.in(engine, caller.owner(), caller.agent(), caller.chat()));
