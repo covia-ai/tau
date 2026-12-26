@@ -231,8 +231,10 @@ agent. Only the P2P path replaces the caller with the node.
   venue-owned Courier. Within one venue a named principal also admits the
   agents acting for it
   ([Covia's admission rule](https://github.com/covia-ai/covia/blob/develop/venue/docs/AUTHORITY.md#admission)).
-  That follows controller records the destination cannot read for another
-  venue, so it does not carry across.
+  That rule is safe there because the same venue enforces each agent's
+  limits on the request. A destination can neither read nor enforce
+  another Home's, so it does not carry across: an entry naming Sam admits
+  Sam and none of Sam's agents, and each agent to admit is named.
 - **What it proves.** The token is the sending Home's statement about one
   of its own identities. It stops the other agents at an honest Home using
   an admission given to one of them. It cannot stop a Home that lies:
@@ -245,14 +247,9 @@ setting names a principal at a Home, and `PeerAgentsIT` gains two checks: a
 second agent at the sending Home that may send is refused, and an entry
 naming the Home no longer admits Courier.
 
-Two points are open in Covia:
-
-- Whether an entry naming a user at another Home should also admit that
-  user's agents. The owner shows in the form of an agent's DID, but Covia
-  reads owners from records, never from a DID's form.
-- What the destination requires of a caller that is another Home's agent.
-  It registers the sending node as a user today, and Covia does not
-  register agents as users.
+One point is open in Covia: what the destination requires of a caller that
+is another Home's agent. It registers the sending node as a user today, and
+Covia does not register agents as users.
 
 ## Work, skills and payment
 
