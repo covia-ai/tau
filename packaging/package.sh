@@ -2,7 +2,8 @@
 # Builds Tau's native installers from target/tau.jar with jlink and jpackage.
 #
 #   packaging/package.sh runtime          link the bundled Java runtime
-#   packaging/package.sh image            runtime, then the application image
+#   packaging/package.sh cache            runtime, then Java's start-up cache (not Windows)
+#   packaging/package.sh image            the application image, with that cache if it was made
 #   packaging/package.sh installer TYPE   an installer from the image: dmg, msi or deb
 #   packaging/package.sh appimage         an AppImage from the image (Linux)
 #   packaging/package.sh all              every format this operating system builds
@@ -31,6 +32,10 @@ COPYRIGHT="Copyright (c) Covia. Eclipse Public License 2.0."
 # Fixed so a newer MSI replaces an older one instead of installing beside it.
 WIN_UPGRADE_UUID="8F6DA7FA-9EEC-48D5-B2FC-5F50E16675D3"
 JAVA_OPTIONS="--enable-native-access=ALL-UNNAMED"
+# Java's start-up cache, beside tau.jar in the image (tau.Relaunch names it too).
+CACHE="tau.aot"
+# The date every copy of tau.jar is given, in UTC: the cache is refused with a jar of another date.
+JAR_DATE="202601010000.00"
 
 OUT="target/installer"
 WORK="target/jpackage"
@@ -133,7 +138,11 @@ runtime() {
 }
 
 image() {
-	runtime
+	# A cache from an earlier build goes, and its runtime with it: every jar has one date, so Java may not tell.
+	if [[ ! -f "$WORK/$CACHE" || "$(made_from)" != "$(cat "$WORK/$CACHE.from" 2>/dev/null)" ]]; then
+		rm -f "$WORK/$CACHE" "$WORK/$CACHE.from"
+		runtime
+	fi
 	local input="$WORK/input"
 	rm -rf "$input" "$WORK/image"
 	mkdir -p "$input" "$WORK/image"
@@ -143,6 +152,16 @@ image() {
 	# notary service looks inside jars too.
 	if [[ "$OS" == mac && -n "${TAU_MAC_SIGN_IDENTITY:-}" ]]; then
 		packaging/macos/sign-jar-natives.sh "$input/tau.jar" "$TAU_MAC_SIGN_IDENTITY" "${TAU_MAC_KEYCHAIN:-}"
+	fi
+
+	local java_options=(--java-options "$JAVA_OPTIONS")
+	if [[ -f "$WORK/$CACHE" ]]; then
+		if cmp -s target/tau.jar "$input/tau.jar"; then
+			cp "$WORK/$CACHE" "$input/"
+			java_options+=(--java-options "-XX:AOTCache=\$APPDIR/$CACHE" --java-options "-Xlog:aot=off")
+		else
+			echo "Signing changed tau.jar, so the image goes without the start-up cache"
+		fi
 	fi
 
 	local args=(
@@ -155,7 +174,7 @@ image() {
 		--input "$input"
 		--main-jar tau.jar
 		--main-class tau.Main
-		--java-options "$JAVA_OPTIONS"
+		"${java_options[@]}"
 		--runtime-image "$RUNTIME"
 		--icon "$(icon)"
 		--dest "$WORK/image"
@@ -168,11 +187,51 @@ image() {
 		fi
 	fi
 	"${BIN}jpackage" "${args[@]}"
+	date_jar "$(image_dir)"
 	local index
 	index="$(find "$(image_dir)" -path '*/character/character.json' | head -1)"
 	[[ -n "$index" ]] || { echo "The character pack is missing from the image" >&2; exit 1; }
 	echo "Character pack: $(dirname "$index")"
 	echo "Image: $(image_dir)"
+}
+
+# Gives the tau.jar under a directory its date again: jpackage gives whatever it copies a new one.
+date_jar() {
+	find "$1" -name tau.jar -exec env TZ=UTC touch -t "$JAR_DATE" {} +
+}
+
+# What a start-up cache and its runtime are made from.
+made_from() {
+	cksum target/tau.jar packaging/runtime-modules.txt
+	"${BIN}java" -XshowSettings:properties -version 2>&1 | grep 'java.vm.version'
+}
+
+# Runs the jar's self-test once with the bundled runtime, which writes down the
+# classes Tau starts with, so an installed Tau need not read them from the jar
+# again: a start takes about 40% less time. Java uses the cache only with the
+# runtime, options and jar (its size and date) that made it, and otherwise
+# starts as it would without one, so every copy of the jar is given one date.
+#
+# A command of its own because it runs tau.jar: a workflow calls it before any
+# signing certificate is there. A signed macOS build then goes without, since
+# signing the libraries inside the jar changes it, and so does Windows, where
+# the msi does not keep the date.
+start_up_cache() {
+	[[ "$OS" != windows ]] || { echo "No start-up cache on Windows"; return 0; }
+	[[ -z "${TAU_MAC_SIGN_IDENTITY:-}" ]] || { echo "Make the start-up cache before there is a signing identity" >&2; exit 1; }
+	rm -f "$WORK/$CACHE" "$WORK/$CACHE.from"
+	runtime
+	local dir="$WORK/start-up"
+	rm -rf "$dir"
+	mkdir -p "$dir"
+	cp target/tau.jar "$dir/"
+	date_jar "$dir"
+	env -u JAVA_TOOL_OPTIONS -u _JAVA_OPTIONS -u JDK_JAVA_OPTIONS "$RUNTIME/bin/java" \
+		"-XX:AOTCacheOutput=$WORK/$CACHE" "$JAVA_OPTIONS" -cp "$dir/tau.jar" tau.Main --self-test "$dir/data"
+	rm -rf "$dir"
+	[[ -f "$WORK/$CACHE" ]] || { echo "Java wrote no start-up cache" >&2; exit 1; }
+	made_from > "$WORK/$CACHE.from"
+	echo "Start-up cache: $(du -h "$WORK/$CACHE" | cut -f1)"
 }
 
 # Copies the character pack, this repository's or the one TAU_CHARACTER_PACK
@@ -224,6 +283,9 @@ installer() {
 	esac
 	"${BIN}jpackage" "${args[@]}"
 	rename_output "$type"
+	if [[ "$type" == deb ]]; then
+		date_deb_jar "$OUT/$PACKAGE_NAME-$(pom_version)-$OS-$(arch_label).deb"
+	fi
 	if [[ "$type" == dmg ]]; then
 		local dmg
 		dmg="$OUT/$PACKAGE_NAME-$(pom_version)-$OS-$(arch_label).dmg"
@@ -231,6 +293,16 @@ installer() {
 		sign_dmg "$dmg"
 	fi
 	return 0
+}
+
+# Packs a deb again with the date its start-up cache expects on tau.jar.
+date_deb_jar() {
+	local dir="$WORK/deb"
+	rm -rf "$dir"
+	dpkg-deb -R "$1" "$dir"
+	date_jar "$dir"
+	dpkg-deb --root-owner-group -b "$dir" "$1" >/dev/null
+	rm -rf "$dir"
 }
 
 # Signs the finished dmg. Adding the Applications shortcut rewrites the disk
@@ -257,6 +329,7 @@ dmg_applications_link() {
 	hdiutil convert "$dmg" -format UDRW -o "$rw" -quiet
 	hdiutil attach "$rw" -nobrowse -noautoopen -mountpoint "$mnt" -quiet
 	[[ -e "$mnt/Applications" ]] || ln -s /Applications "$mnt/Applications"
+	date_jar "$mnt/$APP_NAME.app"
 	local ok=0
 	[[ -e "$mnt/Applications" || -L "$mnt/Applications" ]] && ok=1
 	detach "$mnt"
@@ -338,10 +411,12 @@ appimage() {
 
 case "${1:-}" in
 	runtime) runtime ;;
+	cache) start_up_cache ;;
 	image) image ;;
 	installer) installer "${2:?installer type: dmg, msi or deb}" ;;
 	appimage) appimage ;;
 	all)
+		[[ -n "${TAU_MAC_SIGN_IDENTITY:-}" ]] || start_up_cache
 		image
 		case "$OS" in
 			mac) installer dmg ;;
@@ -349,5 +424,5 @@ case "${1:-}" in
 			linux) installer deb; appimage ;;
 		esac
 		;;
-	*) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+	*) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

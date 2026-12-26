@@ -105,4 +105,14 @@ class RelaunchCommandTest {
 		assertEquals(64, run(null, RelaunchCommand.OPTION, config().toString(), config().toString()));
 		assertTrue(started.isEmpty());
 	}
+
+	@Test
+	void anInstalledJarStartsWithTheCacheBesideIt() throws Exception {
+		Path jar = jar(Main.class.getName());
+		assertEquals(1, Relaunch.command(jar, config(), List.of()).indexOf("-jar"));
+		Path cache = Files.createFile(home.resolve("tau.aot"));
+		List<String> command = Relaunch.command(jar, config(), List.of());
+		int at = command.indexOf("-XX:AOTCache=" + cache);
+		assertTrue(at > 0 && at < command.indexOf("-jar"), command.toString());
+	}
 }

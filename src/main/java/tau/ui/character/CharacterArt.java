@@ -152,9 +152,7 @@ public final class CharacterArt {
 	/** The pack a build bundles: {@value #FOLDER} beside the jar Tau runs from, or null when it runs from classes. */
 	static Path bundled() {
 		try {
-			var source = CharacterArt.class.getProtectionDomain().getCodeSource();
-			if (source == null || source.getLocation() == null) return null;
-			return besideJar(Path.of(source.getLocation().toURI()));
+			return besideJar(tau.ProgramFile.of(CharacterArt.class));
 		} catch (RuntimeException | java.net.URISyntaxException e) {
 			return null;
 		}

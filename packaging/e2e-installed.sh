@@ -45,7 +45,7 @@ case "$type" in
 		rm -rf "$apps"
 		mkdir -p "$mnt" "$apps"
 		hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$installer" >/dev/null
-		cp -R "$mnt/Tau.app" "$apps/"
+		cp -Rp "$mnt/Tau.app" "$apps/" # keeps dates, as Finder does
 		hdiutil detach "$mnt" >/dev/null
 		launcher="$apps/Tau.app/Contents/MacOS/Tau"
 		runtime="$apps/Tau.app/Contents/runtime"
@@ -97,6 +97,10 @@ grep -q '^PASS history:' "$report" || die "The reopen run did not find the first
 runtime_line="$(grep -m1 '^PASS runtime:' "$report")"
 echo "$runtime_line"
 [[ "$runtime_line" == *"$runtime"* ]] || die "The self-test ran on another Java, not the bundled runtime ($runtime)"
+cache_line="$(grep -m1 '^Start-up cache:' "$report")"
+echo "$cache_line"
+# E2E_CACHE=1 where the installer was built with one (packaging/package.sh cache).
+[[ "${E2E_CACHE:-}" != 1 || "$cache_line" == *": in use" ]] || die "The installed app starts without its start-up cache"
 character_line="$(grep -m1 ' character:' "$report" || true)"
 echo "$character_line"
 [[ "$character_line" == "PASS character:"* ]] || die "The installed app did not decode the character pack it carries"
