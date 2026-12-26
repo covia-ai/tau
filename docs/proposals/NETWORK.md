@@ -191,9 +191,68 @@ chunks on all three nodes. Stock Convex 0.8.20 handles the short test.
 The node signs its offer. A name, address or alias alone cannot establish
 who controls it. Independently verify the key before granting access.
 A lost reply can leave the outcome unknown, so never automatically repeat
-the work. Durable duplicate detection, expiry of stale records and
-independent proof of the sending agent remain open. The existing
-[remote agent](../REMOTE_AGENTS.md) flow uses separately configured access.
+the work. Durable duplicate detection and expiry of stale records remain
+open. The existing [remote agent](../REMOTE_AGENTS.md) flow uses separately
+configured access.
+
+### Admitting one agent at another Home (proposed)
+
+Step 2 above admits a node, and with it every agent that Home lets send.
+The rule to build is that **a request is admitted as the principal that
+made it**. A Home is one principal and each user and agent in it is
+another, so an owner can admit one agent at another Home without admitting
+the rest.
+
+Covia already holds the parts. The node's key is the venue's key. A venue
+signs an [identity token](https://github.com/covia-ai/covia/blob/develop/venue/docs/AUTH.md)
+for any identity nested below its key, agents included: the subject is the
+exact caller, there is one audience and a short lifetime, and it carries no
+permission. An agent's admission list already takes the DID of a user or an
+agent. Only the P2P path replaces the caller with the node.
+
+- **Sending.** `v/ops/p2p/send` adds an identity token for its own caller,
+  with the destination node as audience. The venue takes the caller from
+  the request, never from the input or a stored token. `p2p/send` then
+  means “may send over this Home's connection as itself”.
+- **Receiving.** The destination accepts the token only when the key that
+  authenticated the P2P message signed it, the subject is that key's DID or
+  nested below it, the audience is the destination's own node DID and it
+  has not expired. This is the check an HTTP caller's token gets, plus the
+  first condition, which stops a third node presenting a token it was
+  handed. A request without a token is refused; a Home asking for itself
+  sends a token that names the Home. The token needs no tie to the message
+  beyond travelling inside it, since the message is encrypted to the
+  destination and authenticated by the sending key.
+- **Admission.** The verified subject is the caller: for the admission
+  list, for the task's sender and in the Record. An entry matches a caller
+  from another Home exactly. With `did:key:…` standing for the other node's
+  key, that is `did:key:…` for the Home itself, `did:key:…:u:sam` for Sam,
+  `did:key:…:u:sam:g:Desk` for Sam's Desk and `did:key:…:g:Courier` for a
+  venue-owned Courier. Within one venue a named principal also admits the
+  agents acting for it
+  ([Covia's admission rule](https://github.com/covia-ai/covia/blob/develop/venue/docs/AUTHORITY.md#admission)).
+  That follows controller records the destination cannot read for another
+  venue, so it does not carry across.
+- **What it proves.** The token is the sending Home's statement about one
+  of its own identities. It stops the other agents at an honest Home using
+  an admission given to one of them. It cannot stop a Home that lies:
+  whoever holds a venue's key can name any identity below it. Admitting an
+  agent therefore still relies on its Home, whose key needs verifying first.
+
+The change is Covia's, and the stricter check and the token arrive
+together: nothing falls back to admitting the node. In Tau the admission
+setting names a principal at a Home, and `PeerAgentsIT` gains two checks: a
+second agent at the sending Home that may send is refused, and an entry
+naming the Home no longer admits Courier.
+
+Two points are open in Covia:
+
+- Whether an entry naming a user at another Home should also admit that
+  user's agents. The owner shows in the form of an agent's DID, but Covia
+  reads owners from records, never from a DID's form.
+- What the destination requires of a caller that is another Home's agent.
+  It registers the sending node as a user today, and Covia does not
+  register agents as users.
 
 ## Work, skills and payment
 

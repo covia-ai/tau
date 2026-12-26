@@ -72,10 +72,12 @@ The development listener was temporary and restricted to the test
 network's public IP. A normal redeployment can remove it. The hub
 forwarded messages and ran no agent for this trial.
 
-## Question for review
+## The sending agent's identity
 
-**Should a receiving venue be able to admit one remote agent independently
-of its Home?** Today the destination authenticates the sending node. Any
-local agent granted permission to send as that node can use its identity.
-The trial leaves individual agent identity, expiry of stale offers and
-recovery after a lost reply open.
+**A receiving venue should admit one remote agent independently of its
+Home.** Today the destination authenticates the sending node. Any local
+agent granted permission to send as that node can use its identity. Under
+the [proposed rule](proposals/NETWORK.md#admitting-one-agent-at-another-home-proposed)
+the sending venue vouches for the calling agent with an identity token, and
+the destination admits that agent by name. Expiry of stale offers and
+recovery after a lost reply remain open.
