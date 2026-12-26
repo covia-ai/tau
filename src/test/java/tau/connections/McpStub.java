@@ -86,10 +86,10 @@ public final class McpStub implements AutoCloseable {
 	}
 
 	/**
-	 * The requests that ask for something, as {@link #seen} has them. Every call
-	 * starts with a POST. A client also opens a GET to listen on once it has
-	 * connected, in the background, so that one can arrive after the call it
-	 * belongs to has returned: a check that later calls sent nothing reads this.
+	 * The POSTs among {@link #seen}. Every MCP call starts with one. A client
+	 * also opens a GET to listen on once it has connected, in the background, so
+	 * that one can arrive after the call it belongs to has returned: a check that
+	 * later calls sent nothing reads this, and does not see other methods.
 	 */
 	public List<String> posts() {
 		return seen.stream().filter(s -> s.startsWith("POST ")).toList();

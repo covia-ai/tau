@@ -34,9 +34,9 @@ named principal, with an agent on that venue. It is a product, not a demo
   not `@Isolated`, and one that builds Swing components or reads the look
   wears `@ReadsLook`. Build components on the event thread: `@OnEventThread`
   on the test or class, or `EventThread.get` where the test waits for work. A negative check follows the asynchronous step's future
-  or latch, never a pause. A test that names
-  agents for the whole process (`Orbit.setAgents`) gives them ids no other test
-  uses. A class ends the jobs it leaves running, since a
+  or latch, never a pause. A test that names agents for the whole process
+  (`Orbit.setAgents`) holds the `tau.ui.orbit.Orbit.names` lock and gives them
+  ids no test without it uses. A class ends the jobs it leaves running, since a
   venue's close waits out its grace for them; a test that answers gate cards
   late gives up at once through `ShortGateWaits.givingUpSoon`, and a refused
   connection uses a port from `ClosedPorts`. The test JVM runs the C1
