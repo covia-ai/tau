@@ -447,14 +447,14 @@ release_check="$PWD/packaging/release-check.sh"
 repo="$work/repo"
 g() { git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c tag.gpgsign=false "$@"; }
 git init -q "$repo"
-for c in untested nightly tested candidate; do g commit -q --allow-empty -m "$c"; g tag "at-$c"; done
+for c in untested developed tested candidate; do g commit -q --allow-empty -m "$c"; g tag "at-$c"; done
 g update-ref refs/remotes/origin/qa HEAD
 g commit -q --allow-empty -m "develop moved on"; g tag at-develop
 at() { g rev-parse "at-$1"; }
 runs="$work/runs"
 {
 	echo "ci.yml $(at untested) qa"
-	echo "ci.yml $(at nightly) qa"; echo "platforms.yml $(at nightly) develop"
+	echo "ci.yml $(at developed) qa"; echo "platforms.yml $(at developed) develop"
 	for c in tested candidate develop; do echo "ci.yml $(at "$c") qa"; echo "platforms.yml $(at "$c") qa"; done
 	echo "installers.yml $(at candidate) v1.0.0-rc.2"
 } > "$runs"
@@ -466,7 +466,7 @@ tag_check() { # where, tag
 expect pass "a candidate tested on qa may be built" tag_check tested v1.0.0-rc.1
 expect pass "a release of a candidate's commit may be built" tag_check candidate v1.0.0
 expect fail "a commit Platforms has not passed on is refused" tag_check untested v1.0.0-rc.1
-expect fail "a commit Platforms passed only on develop is refused" tag_check nightly v1.0.0-rc.1
+expect fail "a commit Platforms passed only on develop is refused" tag_check developed v1.0.0-rc.1
 expect fail "a commit that is not on qa is refused" tag_check develop v1.0.0-rc.3
 expect fail "a release whose candidate was never built is refused" tag_check tested v1.0.0
 expect fail "another version's candidate does not count" tag_check candidate v1.0.1
