@@ -49,12 +49,12 @@ class ScheduleNoticesTest {
 				} catch (Exception e) {
 					throw new IllegalStateException(e);
 				}
-			});
+			}, job -> String.valueOf(job.getErrorMessage()).contains("plan_limit_reached"));
 			BlockingQueue<CompletableFuture<Boolean>> answers = new LinkedBlockingQueue<>();
-			// As the app's listener does, for this user's runs alone: the venue is shared with other tests.
+			// The app's own listener, kept to this user's scheduled runs once they end: the venue is shared with other tests.
 			Consumer<Job> listener = job -> {
 				if (job.getData().get(Fields.SCHEDULE) == null || !job.isFinished() && !Status.TIMEOUT.equals(job.getStatus())) return;
-				if (job.getCaller() != null && job.getCaller().toString().startsWith(did)) answers.add(notices.failed(job));
+				if (job.getCaller() != null && job.getCaller().toString().startsWith(did)) answers.add(notices.updated(job));
 			};
 			venue.engine().jobs().addJobUpdateListener(listener);
 			return new Setup(venue, Strings.create(did), notices, answers, listener);
@@ -179,17 +179,17 @@ class ScheduleNoticesTest {
 			AMap<AString, ACell> record = Maps.of(Fields.ID, Blob.fromHex("01a2b40000000000aaaaaaaaaaaaaaaa"),
 				Fields.STATUS, Status.FAILED, Fields.ERROR, "it broke", Fields.CALLER, s.did(), Fields.SCHEDULE, schedule);
 
-			assertFalse(s.notices().failed(Job.create(record.dissoc(Fields.SCHEDULE))).get(10, TimeUnit.SECONDS),
+			assertFalse(s.notices().updated(Job.create(record.dissoc(Fields.SCHEDULE))).get(10, TimeUnit.SECONDS),
 				"a run the owner started themselves");
-			assertFalse(s.notices().failed(Job.create(record.assoc(Fields.CALLER, Strings.create("did:key:z6MkSomeoneElse"))))
+			assertFalse(s.notices().updated(Job.create(record.assoc(Fields.CALLER, Strings.create("did:key:z6MkSomeoneElse"))))
 				.get(10, TimeUnit.SECONDS), "someone else's schedule");
-			assertFalse(s.notices().failed(Job.create(record.assoc(Fields.STATUS, Status.COMPLETE))).get(10, TimeUnit.SECONDS),
+			assertFalse(s.notices().updated(Job.create(record.assoc(Fields.STATUS, Status.COMPLETE))).get(10, TimeUnit.SECONDS),
 				"a run that finished");
-			assertFalse(s.notices().failed(Job.create(record.assoc(Fields.STATUS, Status.CANCELLED))).get(10, TimeUnit.SECONDS),
+			assertFalse(s.notices().updated(Job.create(record.assoc(Fields.STATUS, Status.CANCELLED))).get(10, TimeUnit.SECONDS),
 				"a run the owner cancelled");
-			assertFalse(s.notices().failed(Job.create(record.assoc(Fields.ERROR,
+			assertFalse(s.notices().updated(Job.create(record.assoc(Fields.ERROR,
 				Strings.create("LLM call failed: (HTTP 402, plan_limit_reached: Monthly limit)")))).get(10, TimeUnit.SECONDS),
-				"what the plan stopped has the plan's own notice");
+				"what another notice tells of, as the plan's does");
 			assertEquals(List.of(), s.told());
 
 			// An untracked run keeps no record, so there is no job for a notice to open.
@@ -199,7 +199,7 @@ class ScheduleNoticesTest {
 			if (answer != null) assertFalse(answer.get(30, TimeUnit.SECONDS));
 			assertEquals(List.of(), s.told());
 
-			assertTrue(s.notices().failed(Job.create(record.assoc(Fields.CALLER, Strings.create(s.did() + ":g:helper"))
+			assertTrue(s.notices().updated(Job.create(record.assoc(Fields.CALLER, Strings.create(s.did() + ":g:helper"))
 				.assoc(Fields.STATUS, Status.TIMEOUT))).get(10, TimeUnit.SECONDS), "a schedule one of the owner's agents made");
 			assertEquals(ScheduleNotices.TIMED_OUT, s.told().get(0).title());
 		}

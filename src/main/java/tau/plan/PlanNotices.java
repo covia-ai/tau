@@ -87,11 +87,13 @@ public final class PlanNotices {
 	}
 
 	/**
-	 * Whether {@code error} is a refusal of the plan's that stops work until
-	 * something changes, which the day's notice here tells of.
+	 * Whether {@code job} is one this notice tells of when it is the owner's:
+	 * a failed job with a refusal of the plan's that stops work until something
+	 * changes.
 	 */
-	public static boolean stops(String error) {
-		String code = PlanRefusal.classify(error, false);
+	public boolean tells(Job job) {
+		if (job == null || !Status.FAILED.equals(job.getStatus())) return false;
+		String code = PlanRefusal.classify(job.getErrorMessage(), false);
 		return code != null && LASTING.contains(code);
 	}
 

@@ -118,6 +118,16 @@ class PlanNoticesTest {
 		}
 	}
 
+	@Test
+	void itTellsOnlyOfAFailedJobThePlanStopped() {
+		Setup s = setup("plan-notices-tells");
+		assertTrue(s.notices().tells(failed(s.did(), REFUSED)));
+		assertFalse(s.notices().tells(failed(s.did(), "HTTP 500 upstream")), "not the plan's");
+		assertFalse(s.notices().tells(failed(s.did(), "(HTTP 429, plan_rate_limited: x)")), "a passing refusal");
+		assertFalse(s.notices().tells(Job.create(Maps.of(Fields.STATUS, covia.grid.Status.REJECTED, Fields.ERROR, REFUSED,
+			Fields.CALLER, s.did()))), "it follows failed jobs alone");
+	}
+
 	private static final String TOKEN_REFUSED = "LLM call failed: (HTTP 401, plan_token_expired: This token expired.)";
 
 	@Test

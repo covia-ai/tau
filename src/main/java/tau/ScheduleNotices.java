@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import org.slf4j.Logger;
@@ -17,7 +18,6 @@ import covia.api.Fields;
 import covia.grid.Job;
 import covia.grid.Status;
 import covia.venue.Engine;
-import tau.plan.PlanNotices;
 
 /**
  * The Inbox notice for a scheduled run that did not finish: a run one of the
@@ -29,7 +29,7 @@ import tau.plan.PlanNotices;
  * failures of the same schedule raise nothing more, so a repeating schedule
  * that keeps failing tells once and the notice opens the first run that went
  * wrong; once it is read, the next failure is news again. What the plan
- * stopped is left to {@link PlanNotices}, which tells of it once a day.
+ * stopped is left to the plan's own notice, which tells of it once a day.
  */
 public final class ScheduleNotices {
 
@@ -46,23 +46,33 @@ public final class ScheduleNotices {
 	private final Engine engine;
 	private final Supplier<String> owner;
 	private final Supplier<List<Schedule.Event>> pending;
+	private final Predicate<Job> toldElsewhere;
 	/** For each schedule told of since Tau started, the place its notice opens. */
 	private final Map<String, String> told = new ConcurrentHashMap<>();
 
 	/**
 	 * {@code owner} gives the DID whose schedules these are, or null while
 	 * there is none. {@code pending} gives their pending events, which hold a
-	 * schedule's own name.
+	 * schedule's own name. {@code toldElsewhere} says whether another notice
+	 * tells the owner of a job's failure, as the plan's does.
 	 */
-	public ScheduleNotices(Engine engine, Supplier<String> owner, Supplier<List<Schedule.Event>> pending) {
+	public ScheduleNotices(Engine engine, Supplier<String> owner, Supplier<List<Schedule.Event>> pending,
+			Predicate<Job> toldElsewhere) {
 		this.engine = engine;
 		this.owner = owner;
 		this.pending = pending;
+		this.toldElsewhere = toldElsewhere;
 	}
 
-	/** For {@code JobManager}'s update listener: every job's change, most of them not a schedule's. */
-	public void updated(Job job) {
-		if (job != null && endedBadly(job.getStatus()) && job.getData().get(Fields.SCHEDULE) != null) failed(job);
+	/**
+	 * For {@code JobManager}'s update listener: every job's change, most of
+	 * them not a schedule's. Completes true when it raised a notice.
+	 */
+	public CompletableFuture<Boolean> updated(Job job) {
+		if (job == null || !endedBadly(job.getStatus()) || job.getData().get(Fields.SCHEDULE) == null) {
+			return CompletableFuture.completedFuture(false);
+		}
+		return failed(job);
 	}
 
 	private static boolean endedBadly(AString status) {
@@ -74,14 +84,14 @@ public final class ScheduleNotices {
 	 * One that no schedule started, that is not the owner's or their agents',
 	 * or that has no record to open is left alone.
 	 */
-	public CompletableFuture<Boolean> failed(Job job) {
+	CompletableFuture<Boolean> failed(Job job) {
 		String did = owner.get();
 		AMap<AString, ACell> record = job.getData();
 		String schedule = Ids.text(record.get(Fields.SCHEDULE));
 		String caller = (job.getCaller() == null) ? null : job.getCaller().toString();
 		if (did == null || schedule == null || !job.isRecorded() || !endedBadly(job.getStatus())
 			|| caller == null || !(caller.equals(did) || caller.startsWith(did + ":"))
-			|| PlanNotices.stops(job.getErrorMessage())) {
+			|| toldElsewhere.test(job)) {
 			return CompletableFuture.completedFuture(false);
 		}
 		return CompletableFuture.supplyAsync(() -> raise(did, schedule, JobList.project(job.getID(), record, did)), OFF_THREAD);
