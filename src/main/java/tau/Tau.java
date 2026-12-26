@@ -707,6 +707,7 @@ public final class Tau {
 			if (clearToShow != null) SwingUtilities.invokeLater(clearToShow);
 			boolean firstRun = chooseModel; // read before the chat bind clears it
 			if (bound != null) startChatOnce(v, bound);
+			else if (!locked) SwingUtilities.invokeLater(window::askName); // setup never got as far as saving one
 			// What the owner should know from this start, in one dialog once the
 			// window is in front: never written into a conversation.
 			List<String> notices = new ArrayList<>();
@@ -998,7 +999,11 @@ public final class Tau {
 
 				EmbeddedVenue running = venue;
 				if (running != null) {
-					if (saved == null) throw new IOException("The saved user identity is missing");
+					if (saved == null) { // locked before a name was given
+						SwingUtilities.invokeLater(this::unlocked);
+						SwingUtilities.invokeLater(window::askName);
+						return;
+					}
 					saved = bindIdentityToVenue(saved, running);
 					chatStarted.set(true);
 					SwingUtilities.invokeLater(this::unlocked);
@@ -1217,7 +1222,11 @@ public final class Tau {
 				this.identity = saved;
 				EmbeddedVenue running = venue;
 				if (running != null) {
-					if (saved == null) throw new IOException("The saved user identity is missing");
+					if (saved == null) { // locked before a name was given
+						SwingUtilities.invokeLater(this::unlocked);
+						SwingUtilities.invokeLater(window::askName);
+						return;
+					}
 					saved = bindIdentityToVenue(saved, running);
 					chatStarted.set(true);
 					SwingUtilities.invokeLater(this::unlocked);
@@ -2642,8 +2651,6 @@ public final class Tau {
 		String candidate;
 		try {
 			candidate = Vault.unlock(config.home(), passphrase).seedHex();
-		} catch (Vault.FilesUnusable e) {
-			throw new IOException("Part of the vault in the data folder is missing or damaged, so no passphrase can be checked.", e);
 		} catch (IOException e) {
 			throw new IOException("That passphrase didn't unlock this identity.", e);
 		}
@@ -3002,6 +3009,14 @@ public final class Tau {
 			return;
 		}
 		EmbeddedVenue v = venue;
+		if (current == null && v != null) {
+			identity = id;
+			window.welcomeBusy("Getting everything ready…");
+			Thread t = new Thread(() -> firstName(v), "tau-first-name");
+			t.setDaemon(true);
+			t.start();
+			return;
+		}
 		if (v != null) id = id.withVenueDID(v.did());
 		boolean changing = chatStarted.get();
 		identity = id;
@@ -3013,6 +3028,20 @@ public final class Tau {
 		} else {
 			// Venue still booting; onVenueReady() will pick this name up.
 			window.welcomeBusy("Getting everything ready…");
+		}
+	}
+
+	/** The owner of a running venue that had none has given a name: binds them and starts the chat, as setup would have. */
+	private void firstName(EmbeddedVenue v) {
+		try {
+			Identity bound = onVenueReady();
+			if (bound == null) return; // locked meanwhile
+			chooseModel = v.tau().model() == null;
+			SwingUtilities.invokeLater(window::showChatStartup);
+			startChatOnce(v, bound);
+		} catch (RuntimeException e) {
+			log.error("Could not start with the name given", e);
+			startupFailed(e);
 		}
 	}
 

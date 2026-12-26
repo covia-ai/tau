@@ -2066,6 +2066,13 @@ public final class MainWindow extends JFrame {
 			urgent ? tau.ui.components.Tone.ERROR : tau.ui.components.Tone.ACCENT, () -> showInbox(item));
 	}
 
+	/** The name screen for an owner whose setup stopped before a name was saved. */
+	public void askName() {
+		welcomePanel.prepare(tau.Identity.suggestName(), false);
+		show(CARD_WELCOME);
+		welcomePanel.focusField();
+	}
+
 	/** Show the name screen so the person can change how they're addressed. */
 	public void promptChangeName(String currentName) {
 		welcomePanel.setSubtitle("Change how I address you.");

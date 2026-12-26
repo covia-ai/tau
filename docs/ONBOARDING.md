@@ -85,6 +85,9 @@ store. Conversations, memory, skills and the secret stores, provider keys
 included, come back with the store. The phrase alone, without the store,
 restores the identity only.
 
+When setup's first start failed and Tau was quit, the name was never saved:
+opening it later asks for the name, then goes on as setup does.
+
 A missing or damaged `identity.enc` or `vault.salt` is said to be that on the
 unlock window, never a wrong passphrase, and recovery works without either
 ([SECURITY.md](SECURITY.md#recovery-procedure)).
