@@ -14,12 +14,30 @@ public final class Links {
 	private Links() {
 	}
 
+	/** Whether this computer lets Tau open a browser. */
+	public static boolean supported() {
+		return Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE);
+	}
+
+	/** Opens {@code link} in the default browser, throwing when it can't. */
+	public static void browse(URI link) throws java.io.IOException {
+		Desktop.getDesktop().browse(link);
+	}
+
+	/** Whether this computer lets Tau start an email. */
+	public static boolean mailSupported() {
+		return Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.MAIL);
+	}
+
+	/** Starts an email from the {@code mailto:} link {@code link} in the owner's mail app, throwing when it can't. */
+	public static void mail(URI link) throws java.io.IOException {
+		Desktop.getDesktop().mail(link);
+	}
+
 	/** Opens {@code url} in the default browser; best effort, never throws. */
 	public static void open(String url) {
 		try {
-			if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-				Desktop.getDesktop().browse(URI.create(url));
-			}
+			if (supported()) browse(URI.create(url));
 		} catch (Exception e) {
 			log.warn("Could not open {}: {}", url, e.toString());
 		}

@@ -52,12 +52,12 @@ class RouteLineTest {
 	void tausOwnRequestDrawsTauOnceAsTheCoreAndNamesAskersAsTheSidebarDoes() {
 		try {
 			tau.ui.orbit.Orbit.setAgents(ME, "Tau",
-				List.of(new tau.model.AgentRef("Tau", "Tau"), new tau.model.AgentRef("scout", "Scout")));
+				List.of(new tau.model.AgentRef("Tau", "Tau"), new tau.model.AgentRef("named-scout", "Scout")));
 			Inbox.Request fromTau = new Inbox.Request("r2", ME + ":g:Tau", "Tau", "Demo outline", null, List.of(), "OPEN", 0, 0,
 				null, ME);
 			RequestCard tau = new RequestCard(withStatus(fromTau), NONE, true);
 			assertTrue(tau.route().askerIsTau(), "Tau's own request starts at the core");
-			Inbox.Request fromScout = new Inbox.Request("r3", ME + ":g:scout", "scout", "Pick a pull request", null, List.of(),
+			Inbox.Request fromScout = new Inbox.Request("r3", ME + ":g:named-scout", "named-scout", "Pick a pull request", null, List.of(),
 				"OPEN", 0, 0, null, ME);
 			RequestCard scout = new RequestCard(withStatus(fromScout), NONE, true);
 			assertFalse(scout.route().askerIsTau());

@@ -131,14 +131,13 @@ class IdentityTest {
 	}
 
 	@Test
-	void anEarlierIdentityFileIsReadOnceAndRemoved() throws IOException {
+	void anEarlierIdentityFileIsReadAndLeftAlone() throws IOException {
 		java.nio.file.Files.writeString(home.resolve(Identity.FILE_NAME),
 			"{\"name\":\"Mike\", \"slug\":\"mike\", \"did\":\"did:key:z6MkMike:u:mike\", \"operator\":\"Boss\"}");
-		Identity id = Identity.takeFile(home);
+		Identity id = Identity.readFile(home);
 		assertNotNull(id);
 		assertEquals("mike", id.slug());
 		assertEquals("Boss", id.operatorName());
-		assertFalse(java.nio.file.Files.exists(home.resolve(Identity.FILE_NAME)));
-		assertNull(Identity.takeFile(home));
+		assertTrue(java.nio.file.Files.exists(home.resolve(Identity.FILE_NAME)));
 	}
 }

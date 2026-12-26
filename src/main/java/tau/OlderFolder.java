@@ -3,6 +3,8 @@ package tau;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.OverlappingFileLockException;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -15,13 +17,18 @@ import java.nio.file.attribute.DosFileAttributeView;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import convex.core.data.ACell;
 import convex.core.lang.RT;
@@ -45,6 +52,8 @@ import tau.vault.Vault;
  * a new identity in its place.</p>
  */
 public final class OlderFolder {
+
+	private static final Logger log = LoggerFactory.getLogger(OlderFolder.class);
 
 	/** Where a copy is made until it is whole. One a stopped move left is replaced. */
 	static final String COPYING = ".tau-copying";
@@ -86,6 +95,23 @@ public final class OlderFolder {
 		NotNow(String message) {
 			super(message);
 		}
+	}
+
+	/**
+	 * The originals kept beside {@code home} by a move. Each is the older
+	 * install whole: its vault opens with the passphrase it had, which may be
+	 * stored there in plaintext too.
+	 */
+	static List<Path> kept(Path home) {
+		List<Path> out = new ArrayList<>();
+		Path beside = home.toAbsolutePath().normalize().getParent();
+		if (beside == null) return out;
+		try (DirectoryStream<Path> found = Files.newDirectoryStream(beside, ORIGINAL + "*")) {
+			for (Path p : found) if (Files.isRegularFile(p.resolve(Vault.IDENTITY_FILE))) out.add(p);
+		} catch (IOException | DirectoryIteratorException e) {
+			log.warn("Could not look for an older install's folder: {}", e.toString());
+		}
+		return out;
 	}
 
 	public Path old() {

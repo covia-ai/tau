@@ -42,7 +42,7 @@ ends:
 |---|---|---|
 | Security | an access token revoked because of a threat, an envoy cut off, a change to who may do privileged things, a warning from Thor | when the owner presses *Seen* |
 | Needs fixing | a connection that has to be signed in to again | when it is put right |
-| News | a new version of Tau, scheduled work the plan stopped, a token revoked because the owner asked, and whatever an agent sends | when it is read |
+| News | a new version of Tau, a link or text you approved that couldn't be opened or copied, scheduled work the plan stopped, a token revoked because the owner asked, and whatever an agent sends | when it is read |
 | Quiet | a page or a search refused in a run with nobody there | when it is read; it is never announced |
 
 A security notice comes from the operation that acted, so it never rests on an
@@ -165,6 +165,7 @@ The requests the owner meets:
 | A question from an agent or a god | its `v/ops/hitl/request` | each ask in turn: free text, *Approve* or *Decline*, one of several options, or checkboxes; *Answer* sends them all with an optional comment, from the card's one labelled comment box, and *Reject…* turns the request down. A single yes-or-no ask gets *Approve* and *Decline* buttons instead. An ask for a token says Tau can't sign one yet, and a grant offered with an answer is conferred only if its *Also grant …* box is ticked |
 | "Replace …?", "Delete …?" or "Give … permissions?" | the change gate ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)); a permissions card lists what the agent would be able to do | *Approve*, *Decline*, *Reject…*; *Always allow* too, on an overwrite or a delete in a place the card names ([SKILLS.md](SKILLS.md#deletes-and-overwrites-wait-for-you)); expires after 7 days |
 | "Create the access token …?", "Make …?" and the like | one of Tau's privileged operations, when the owner's setting or the call itself asks ([PERMISSIONS.md](PERMISSIONS.md)) | *Approve*, *Decline*, *Reject…*; expires after 7 days, or when the call says |
+| "Open a link to …?", "Start an email to …?" or "Copy text to your clipboard?" | one of your agents ([NAVIGATION.md](NAVIGATION.md#what-an-agent-can-ask-to-do-on-your-desktop)), the link or text in full in monospace | *Approve*, which does it there and then, *Decline*, *Reject…*; expires after 24 hours |
 | "Add the user …?" or "Issue a grant to …?" | a god's bridge, before a call that widens access (`OwnerApproval`) | *Approve*, *Decline*, *Reject…*; expires after 7 days |
 | "Open a page on …?" or "Search the web from this chat?" | the web gateway ([SKILLS.md](SKILLS.md#reading-the-web)), the address or words in monospace | *Allow once*, *Allow this site for this chat* (a page only), *Block*; expires after 24 hours |
 

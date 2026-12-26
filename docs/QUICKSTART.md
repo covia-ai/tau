@@ -148,7 +148,7 @@ after setup.
 
 A backup holds your chats, memory, agents and saved keys. It opens with your
 recovery phrase, or with the passphrase you had when you made it. Tau keeps the
-last five.
+last five, and the latest from before an upgrade that changed how data is stored.
 
 It doesn't hold the files your agents made in Tau's *files* folder. Those are in
 **files**, beside **backups**, so copy that too. Unlike a backup, they are not

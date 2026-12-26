@@ -159,7 +159,7 @@ class McpServersTest {
 					"body", "{}"), o.assistant()), "http to " + url);
 			}
 			assertFalse(elsewhere.gotBearer(TOKEN), "the token never reached another address: " + elsewhere.seen);
-			assertFalse(pinned.gotBearer(TOKEN), "the generic operations carried no token to the server: " + pinned.seen);
+			assertFalse(String.valueOf(pinned.posts()).contains(TOKEN), "the generic operations carried no token to the server: " + pinned.seen);
 			assertFalse(pinned.called.contains("delete_repo"), "nothing ran around the switches: " + pinned.called);
 
 			// Not even the owner's own authority names it: the token is sealed apart from the secret store.
@@ -269,7 +269,7 @@ class McpServersTest {
 			assertThrows(Exception.class, () -> call(b, Maps.of("server", "private", "tool", "list_issues")));
 			assertThrows(Exception.class, () -> run(McpServersAdapter.CALL_OP, Maps.of("server", "private", "tool",
 				"list_issues"), RequestContext.of(b.did())));
-			assertTrue(stub.seen.isEmpty(), "nothing reached A's server: " + stub.seen);
+			assertEquals(List.of(), stub.posts(), "nothing reached A's server");
 		}
 	}
 

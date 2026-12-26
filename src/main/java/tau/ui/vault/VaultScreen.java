@@ -14,8 +14,8 @@ import tau.ui.nav.Navigator;
 
 /**
  * The Vault: what is private to you on this computer, in one place. Secrets,
- * Access (named tokens and logins for other tools), and Passphrase (whether
- * it is stored here). The pages are the very panels Settings shows in the
+ * Access (named tokens and logins for other tools), and Passphrase (changing
+ * it, and whether it is stored here). The pages are the very panels Settings shows in the
  * classic layout, moved here in the sidebar layout, so every control and
  * detail is the same.
  */

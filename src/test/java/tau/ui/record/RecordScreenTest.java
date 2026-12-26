@@ -167,11 +167,11 @@ class RecordScreenTest {
 	void theAgentColumnNamesAnAgentAsTheSidebarDoes() {
 		String me = "did:key:zMe";
 		try {
-			tau.ui.orbit.Orbit.setAgents(me, "Tau", List.of(new tau.model.AgentRef("Tau", "Tau"), new tau.model.AgentRef("scout", "Scout")));
-			screen.setRows(List.of(new RecordScreen.Row("0x02", 1L, "You", "scout", "v/ops/llmagent/chat", "COMPLETE", "{\"agent\":\"scout\"}")));
+			tau.ui.orbit.Orbit.setAgents(me, "Tau", List.of(new tau.model.AgentRef("Tau", "Tau"), new tau.model.AgentRef("named-scout", "Scout")));
+			screen.setRows(List.of(new RecordScreen.Row("0x02", 1L, "You", "named-scout", "v/ops/llmagent/chat", "COMPLETE", "{\"agent\":\"named-scout\"}")));
 			assertEquals("Scout", screen.table().getValueAt(0, 2), "the display name on screen");
 			assertEquals("v/ops/llmagent/chat", screen.table().getValueAt(0, 3), "What stays technical");
-			assertEquals("scout", screen.rows().get(0).agent(), "the row, and so its export, keeps the logged id");
+			assertEquals("named-scout", screen.rows().get(0).agent(), "the row, and so its export, keeps the logged id");
 		} finally {
 			tau.ui.orbit.Orbit.setAgents(null, null, null);
 		}

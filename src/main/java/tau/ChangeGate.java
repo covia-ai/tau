@@ -241,18 +241,12 @@ final class ChangeGate {
 		String key = (god ? "sudo|" : "") + name + "|" + caller + "|" + op
 			+ "|" + (input == null ? "" : input.getHash().toHexString());
 		Pending answered = settle(ctx, key, owner, what, null, god ? seconds * 1000 : waitMillis, () -> {
-			// An agent of the owner's that may ask them things asks in its own name; any other card is raised as the
-			// owner, and names who asks: narrow caps are no reason to leave the owner unasked.
-			RequestContext agent = (god || agentId(caller) == null) ? null
-				: engine.context(Strings.create(owner), Strings.create(caller));
-			RequestContext as = (agent != null && engine.authorityMayCover(agent, Strings.create("h/"), Abilities.HITL_REQUEST))
-				? agent : engine.context(Strings.create(owner));
 			log.info("{} asks to {}: waiting for the owner", name, what);
 			return raise(ctx, OwnAsks.mark(
 				Hitl.request(Character.toUpperCase(what.charAt(0)) + what.substring(1) + "?")
 					.description(name + " wants to " + what + "." + (detail.isEmpty() ? "" : " " + detail)
 						+ " Nothing changes until you approve.\n\nDetails: " + op)
-					.ask(Hitl.approval("ok", "Allow it?")).timeout(seconds).build(), OwnAsks.CHANGE, inTau), as);
+					.ask(Hitl.approval("ok", "Allow it?")).timeout(seconds).build(), OwnAsks.CHANGE, inTau), asker(caller, owner, god));
 		});
 		// Calls made alike while it waited share its card, and one of them goes ahead.
 		if (!answered.spent.compareAndSet(false, true)) throw new ConflictException(ALREADY.formatted(what));
@@ -312,6 +306,80 @@ final class ChangeGate {
 	/** Whether the yes {@code pending}'s card got is one the owner's settings count. */
 	private boolean counts(String owner, Pending pending) {
 		return app().approvals().counts(owner, pending.job());
+	}
+
+	/** How long the owner has to answer a card whose yes acts on their desktop, in seconds: a day, as it is for what they are doing now. */
+	private static final long DESKTOP_SECONDS = 24L * 3600;
+	/** The refusal of a second such request while the agent's first waits. */
+	static final String STILL_ASKING = "The owner hasn't answered your last request for this, which is in their Inbox. Nothing "
+		+ "was opened or copied. Ask again once they have answered it.";
+	/** Each agent's latest card for each operation done on approval: one at a time, so none can fill the Inbox with them. */
+	private final Map<String, OnApproval> onApproval = new ConcurrentHashMap<>();
+
+	/** How long an agent waits to ask again after a card that got no yes, so it can't ask over and over. */
+	private static final long PAUSE_MILLIS = 60_000;
+	/** The refusal within that time. */
+	static final String TOO_SOON = "The owner didn't approve your last request for this. Nothing was opened or copied. "
+		+ "Ask again only if they want it, in a minute or more.";
+
+	/** A card, and whether the owner approved it and it was tried, once its answer has been acted on. */
+	private record OnApproval(Job card, CompletableFuture<Boolean> done, java.util.concurrent.atomic.AtomicLong ended) {
+	}
+
+	/**
+	 * Raises {@code card} for something an agent asks Tau to do on the owner's
+	 * desktop, and does it the moment they approve. The call doesn't wait, and
+	 * no yes is kept for a later one: the owner's own press is what acts.
+	 * Only a yes in Tau's window counts, since that is where it happens, and
+	 * the card's one question is {@link OwnAsks#EXACT}. An agent has one such
+	 * card open at a time for each operation. When {@code act} throws, the
+	 * owner gets a notice titled {@code failed}.
+	 */
+	Job onApproval(RequestContext ctx, String op, Hitl.RequestBuilder card, Runnable act, String failed) {
+		String caller = str(ctx.getAuthorityDID());
+		String owner = owner(caller);
+		return onApproval.compute(caller + "|" + op, (k, last) -> {
+			if (last != null && !last.done().isDone()) throw new ConflictException(STILL_ASKING);
+			if (last != null && !last.done().join() && System.currentTimeMillis() - last.ended().get() < PAUSE_MILLIS) {
+				throw new ConflictException(TOO_SOON);
+			}
+			Job job = raise(ctx, OwnAsks.mark(card.timeout(DESKTOP_SECONDS).build(), OwnAsks.CHANGE, true), asker(caller, owner, false));
+			log.info("{} asks for {}: waiting for the owner", caller, op);
+			java.util.concurrent.atomic.AtomicLong ended = new java.util.concurrent.atomic.AtomicLong();
+			return new OnApproval(job, job.future().handleAsync((out, e) -> {
+				ended.set(System.currentTimeMillis());
+				if (e != null || !CVMBool.TRUE.equals(RT.getIn(out, "answers", OwnAsks.EXACT)) || !app().approvals().counts(owner, job)) return false;
+				try {
+					act.run();
+				} catch (RuntimeException failure) {
+					log.warn("The owner approved {} for {}, but it failed: {}", op, caller, failure.toString());
+					Notifications.raise(engine, owner, new Notifications.Raise(Notifications.Kind.NEWS, op + ":" + caller, failed,
+						"You approved it, but this computer didn't let Tau do it. You can take it from the request, which is still in your Inbox."));
+				}
+				return true;
+			}, r -> Thread.ofVirtual().start(r)).exceptionally(e -> {
+				log.warn("Couldn't act on the answer to {} for {}: {}", op, caller, e.toString());
+				return false;
+			}), ended);
+		}).card();
+	}
+
+	/** Whether card {@code id} was approved and what it asked for tried, once its answer has been acted on: for tests, which wait on it rather than pause. */
+	CompletableFuture<Boolean> done(String id) {
+		return onApproval.values().stream().filter(a -> Ids.text(a.card().getID()).equals(id)).findFirst().orElseThrow().done();
+	}
+
+	/**
+	 * Who raises a card for {@code caller}: an agent of the owner's that may
+	 * ask them things asks in its own name; any other card is raised as the
+	 * owner, and names who asks: narrow caps are no reason to leave the owner
+	 * unasked.
+	 */
+	private RequestContext asker(String caller, String owner, boolean god) {
+		RequestContext agent = (god || agentId(caller) == null) ? null
+			: engine.context(Strings.create(owner), Strings.create(caller));
+		return (agent != null && engine.authorityMayCover(agent, Strings.create("h/"), Abilities.HITL_REQUEST))
+			? agent : engine.context(Strings.create(owner));
 	}
 
 	/** The longest an approved call waits for an Always allow to be kept: within Covia's limit on a gate. */

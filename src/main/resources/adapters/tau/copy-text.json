@@ -1,0 +1,22 @@
+{
+	"name": "Ask to copy text",
+	"description": "Asks the owner, on a card in their Inbox, to put text on their clipboard, ready to paste. The card shows the text in full, and it is copied only if they approve it there, replacing what the clipboard held. This answers as soon as the card is up: nothing has been copied yet, and you are not told when they answer. Never a key, token or password. One at a time: a second is refused while the first waits. The clipboard can't be read. Only for the owner's own agents, while Tau is unlocked.",
+	"operation": {
+		"adapter": "brightside:copy-text",
+		"input": {
+			"type": "object",
+			"properties": {
+				"text": { "type": "string", "maxLength": 4000, "description": "Exactly what to copy, as plain text. Spaces and line breaks at the end are left off." }
+			},
+			"required": ["text"],
+			"additionalProperties": false
+		},
+		"output": {
+			"type": "object",
+			"properties": {
+				"asked": { "type": "string", "description": "Where the card is, and what happens next." },
+				"request": { "type": "string", "description": "The id of the request in the owner's Inbox." }
+			}
+		}
+	}
+}

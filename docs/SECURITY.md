@@ -135,15 +135,15 @@ The data home is the directory holding `config.json`, by default
 | Path | Protection | Recovery significance |
 |---|---|---|
 | `venue.etch` | ChaCha20 under the seed-derived key; see the boundary above | **Required** to recover conversations, memory, skills, agents and the secret stores |
-| `identity.enc` | the seed, AES-GCM under the passphrase key | With `vault.salt` and the passphrase, recovers the seed. Replaceable from the phrase |
-| `vault.salt` | non-secret, never silently replaced | Needed for old-passphrase unlock; not for phrase recovery. Back it up anyway |
+| `identity.enc` | the seed, AES-GCM under the passphrase key | With `vault.salt` and the passphrase, recovers the seed. Replaceable from the phrase; rewritten when the passphrase changes |
+| `vault.salt` | non-secret, never silently replaced, and kept when the passphrase changes | Needed for old-passphrase unlock; not for phrase recovery. Back it up anyway |
 | `keys.enc` | provider keys from an older install, AES-GCM | Normally absent; moved at launch into the stores inside `venue.etch` |
-| `unlock.passphrase` | **plaintext**, after explicit opt-in | Anyone who reads it can unlock the vault. Exclude from ordinary backups; cleared on recovery |
+| `unlock.passphrase` | **plaintext**, after explicit opt-in | Anyone who reads it can unlock the vault. Exclude from ordinary backups; cleared on recovery and when the passphrase changes |
 | `tool-token.json` | **plaintext** user bearer token, after explicit opt-in | Anyone who reads it can act as the user until it expires (a day at most). Not needed for recovery; removed on quit and on recovery |
 | `claude-code-token.json` | **plaintext** key of the access token `claude-code`, only where the [improvement loop](SELF_IMPROVEMENT.md) has one | Anyone who reads it can read and post in rooms and read the workspace until it expires or is revoked in *Settings → Access*. Not Tau's own file, so quitting leaves it |
 | `operator-token.json` | **plaintext** venue operator bearer token, after explicit opt-in | Anyone who reads it can act as the venue itself until it expires (a day at most): its users, adapters and secrets, and relaunching Tau into any jar, since the venue's authority also answers the relaunch card. Not needed for recovery; removed on quit and on recovery |
 | `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json` | plaintext, no secrets; folder overrides include local paths and access choices; trusted sites are the owner's changes to `trustedSites` | Back up when customised; a snapshot copies them all ([Backups](#backups)) |
-| `backups/` | copies of `venue.etch`, `identity.enc`, `vault.salt`, `config.json`, `prefs.properties`, `file-roots.json` and `trusted-sites.json`; the store and envelope stay encrypted, the settings files plain | The last five snapshots ([Backups](#backups)); a copy of the store is as sensitive as the store |
+| `backups/` | copies of `venue.etch`, `identity.enc`, `vault.salt`, `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json` and an older install's `identity.json`; the store and envelope stay encrypted, the settings files plain | The last five snapshots, and the latest from before a format change ([Backups](#backups)); a copy of the store is as sensitive as the store |
 | `skills/`, `files/`, `code/` | plaintext, the owner's own | Outside the encrypted store; back up if they matter. Review third-party skill instructions and the tools they expose; `code/tau` is a checkout Claude Code works in as your OS user, once you turn coding jobs on: an allow list of developer commands runs without asking and the rest is refused, unless you choose Claude Code's own `auto` checks ([INTEGRATIONS.md](INTEGRATIONS.md#claude-code)) |
 | `logs/` | plaintext, rotated | Not needed; may contain operational detail |
 | `run/` | a copy of the jar a relaunch started from another build | Not needed; it is code that runs as the OS user ([LAUNCH.md](LAUNCH.md#relaunch)) |
@@ -183,20 +183,32 @@ itself is up to the operating system and the drive.
 `Backups` snapshots the data store into `backups/<date>-<reason>/` in the data
 folder: before a new build first opens the store (when any schema upgrade
 runs, with the store still closed; a build is known by its version and when
-it was built, recorded in `last-build`), and when the owner chooses *Back up now* (*Settings → General → Data store*). A
+it was built, recorded in `last-build` with the format it left the store in),
+and when the owner chooses *Back up now* (*Settings → General → Data store*). A
 snapshot holds `venue.etch`, `identity.enc`, `vault.salt`, `config.json`,
-`prefs.properties`, `file-roots.json` and `trusted-sites.json`
+`prefs.properties`, `file-roots.json`, `trusted-sites.json` and, before an
+older install's name is in the store, its `identity.json`
 (`Backups.FILES`). It never holds `unlock.passphrase`, `tool-token.json`,
 `operator-token.json` or `keys.enc`, so opening a snapshot takes the
 passphrase or the recovery phrase, as the store itself does. A snapshot's
 `identity.enc` stays under the passphrase it was taken with: after recovery
-sets a new one, an older snapshot still opens with the old passphrase, so
+or *Settings → Vault* sets a new one, an older snapshot still opens with the old passphrase, so
 delete the snapshots if the old one may be known to someone else: *Delete
 backups…* beside *Back up now* removes them all, after asking. Snapshot
 folders and files are the owner's alone (`rwx------`, `rw-------`) where the
 filesystem has POSIX permissions. The last five are
-kept. `skills/`, `files/` and `code/` are outside the store and outside
+kept, and beside them the latest from before a build that changed the stored
+format, since an older build can only open that one. An upgrade has one snapshot
+however many starts it takes: a start that fails may already have changed the
+store, so the next makes no other, and none is pruned until a start succeeds.
+A build from before this rule, run again, prunes by count alone. `skills/`, `files/` and `code/` are outside the store and outside
 snapshots; back them up separately if they matter.
+
+**When the snapshot before an upgrade can't be made**, for want of disk space
+say, Tau asks before it opens the store: try again, go on without a backup, or
+quit. A launch with nobody to ask (`--unlock`) stops with the reason, having
+changed nothing. A copy that fails part way is removed, and no older snapshot
+goes to make room for it.
 
 **Restoring a snapshot.**
 
@@ -252,6 +264,38 @@ slug is in use. Provider keys reopen with the store; nothing to re-enter.
 | `venue.etch` alone | No | No | No |
 
 There is no online recovery service, no escrow and no operator backdoor.
+
+### Changing the passphrase
+
+*Settings → Vault* changes the passphrase of an unlocked Tau
+(`Tau.changePassphrase`, `Vault.changePassphrase`). It always asks for the
+current passphrase, even one stored on this computer. No operation does this,
+so an agent or an outside tool cannot, and the passphrases reach no log or job.
+
+- **One file changes.** The seed in `identity.enc` is encrypted again under a
+  key from the new passphrase and saved as [above](#how-vault-files-are-saved),
+  so a crash or a full disk at any moment leaves the old passphrase or the new
+  one working. `vault.salt` is kept because a new salt would be a second file,
+  and a crash between the two would leave neither working. The salt is not a
+  secret, and a different passphrase gives a different key under it.
+- **What stays.** The seed, the store and its keys, the recovery phrase, the
+  named tokens and the logins for local tools: none depends on the passphrase,
+  and the owner has just proved who they are. Recovery, where they could not,
+  withdraws the tool logins.
+- **What goes.** A stored passphrase, with opening Tau or starting at sign-in
+  without asking, as in recovery. It goes only after the new envelope is in
+  place, so a change that fails leaves the stored one working.
+- **Old copies.** Each backup, and any other copy of `identity.enc`, still
+  opens with the passphrase it was made under, and the seed inside is the same.
+  So does the folder kept from an
+  [older install](CONFIGURATION.md#moving-an-older-install-to-tau), which may
+  also hold its stored passphrase in plaintext. The page counts the backups and
+  names that folder, but deletes neither.
+- **What it can't undo.** Someone who has already opened a copy has the seed,
+  and any token or login they took still works: revoke those in
+  *Settings → Access*.
+- **An older install's `keys.enc`** is under the old passphrase, so its keys
+  move into the secret stores first. If they can't, the change is refused.
 
 ## Authentication and network exposure
 
@@ -567,16 +611,19 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
 
 ## Reviewer verification
 
-`MnemonicTest`, `VaultTest`, `VaultSavingTest`, `SafeFileTest`, and
+`MnemonicTest`, `VaultTest`, `VaultSavingTest`, `SafeFileTest`,
+`ChangePassphraseTest`, `PassphraseChangeTest` and
 `RememberedPassphraseTest` verify deterministic phrase-to-seed derivation,
 authenticated failure on a wrong passphrase, preservation of the salt,
 rejection of a wrong recovery seed, reopening the same stored value with the
 same seed under a new passphrase, that a save which fails partway or a
-leftover temporary file leaves the old identity opening, and the plaintext
+leftover temporary file leaves the old identity opening, that a power cut at
+each step of a passphrase change leaves one of the two working, that a vault
+from the first build can change its passphrase, and the plaintext
 remembered-unlock contract:
 
 ```shell
-mvn "-Dtest=MnemonicTest,VaultTest,VaultSavingTest,SafeFileTest,RememberedPassphraseTest" test
+mvn "-Dtest=MnemonicTest,VaultTest,VaultSavingTest,SafeFileTest,ChangePassphraseTest,PassphraseChangeTest,RememberedPassphraseTest" test
 ```
 
 A release review adds a copy-based drill: create a test installation, record

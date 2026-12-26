@@ -147,7 +147,7 @@ loop redacts.
 - Run availability and missed-run handling depend on the scheduler the owner
   configures, not on Tau's venue scheduler.
 - Tau snapshots the store into `~/.tau/backups/<date>-before-<version>/`
-  before a new build first opens it (the last five are kept; see
+  before a new build first opens it (the last five are kept, and the latest from before a format change; see
   [SECURITY.md](SECURITY.md)). Rolling back to the last good build after a
   newer Covia has migrated the store means restoring that snapshot by hand
   first: the loop does not do it, and an older build cannot read a migrated

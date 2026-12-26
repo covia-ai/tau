@@ -154,16 +154,16 @@ class OrbitTest {
 	@org.junit.jupiter.api.parallel.ResourceLock("tau.ui.orbit.Orbit.names")
 	void everyDrawingNamesAnAgentAsTheSidebarDoes() {
 		try {
-			List<tau.model.AgentRef> agents = List.of(new tau.model.AgentRef("Tau", "Tau"), new tau.model.AgentRef("scout", "Scout"));
+			List<tau.model.AgentRef> agents = List.of(new tau.model.AgentRef("Tau", "Tau"), new tau.model.AgentRef("named-scout", "Scout"));
 			Orbit.setAgents(null, null, null);
 			assertTrue(Orbit.setAgents(ME, "Tau", agents), "new names: drawings already shown redraw");
 			assertFalse(Orbit.setAgents(ME, "Tau", agents), "the same names: nothing to redraw");
-			Orbit.Node asker = Orbit.asker(request(ME + ":g:scout", "scout"), ME);
+			Orbit.Node asker = Orbit.asker(request(ME + ":g:named-scout", "named-scout"), ME);
 			assertEquals("Scout", asker.name(), "the display name, not the id");
-			assertEquals("scout", asker.id());
-			assertEquals("Scout", Orbit.agent("scout", ME, "Tau").name());
+			assertEquals("named-scout", asker.id());
+			assertEquals("Scout", Orbit.agent("named-scout", ME, "Tau").name());
 			assertEquals("another", Orbit.agent("did:key:zThem/g/another", ME, "Tau").name(), "no display name: the id");
-			assertEquals("Scout", Orbit.agentName("scout"), "the Jobs list names an agent as the sidebar does");
+			assertEquals("Scout", Orbit.agentName("named-scout"), "the Jobs list names an agent as the sidebar does");
 			assertEquals("another", Orbit.agentName("another"), "no display name: the id");
 			assertTrue(Orbit.isMain(Orbit.asker(request(ME + ":g:Tau", "Tau"), ME)), "Tau asking is the core");
 			assertFalse(Orbit.isMain(asker));

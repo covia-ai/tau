@@ -176,11 +176,51 @@ and nothing happens until you press the button (`ShowOperation`, `Offer`).
 - Completing a form is you acting in Tau's window, so it asks for no approval
   of its own.
 
+## What an agent can ask to do on your desktop
+
+Two operations ask for something outside Tau's window
+(`DesktopOperations`). Each puts a card in your Inbox, and pressing Approve is
+what does it.
+
+| Operation | What Approve does | The card shows |
+|---|---|---|
+| `v/ops/tau/open-link` (`tau_open_link`) | Opens a web link in your browser, or starts an email in your mail app from a `mailto` link | The site or who the email is to, and the full link |
+| `v/ops/tau/copy-text` (`tau_copy_text`) | Puts text on your clipboard | The full text, and how many lines it has |
+
+- It asks every time. There is no *Always allow*, and no setting that lets
+  an agent go ahead. Only your own yes in Tau's window counts: not one given
+  through a login or an access token, nor by an agent you let answer
+  requests. It happens on the press, so an old yes is never used later
+  (`ChangeGate.onApproval`).
+- What you see is what happens. A link is `http` or `https`, holds no user
+  name or password, and is shown in plain characters, so a look-alike letter
+  shows as a code. Text holding a character that doesn't show is refused, or
+  a gap long enough to push the rest out of sight, and so is a link or text
+  too long to check or with something shaped like a key.
+- A `mailto` link may hold who the email is to, a subject and a body, and
+  nothing else, so no hidden copies and no attachments (`MailLink`). The card
+  adds what the link says in plain words, and you send the email yourself.
+- The card says when a link goes to this computer or your own network, judged
+  by its name or address, when text has more than one line, since each may run
+  if pasted into a terminal, and when text or an email mixes alphabets whose
+  letters look alike, or has an address with letters beyond a to z. That last
+  check is a best effort. Line breaks at the end are left off.
+- An agent has one card of each kind open at a time, which closes after a day
+  or when Tau restarts, and waits a minute after one you didn't approve. The
+  agent is told that it asked; to know your answer it has to look the request
+  up.
+- If the browser or the clipboard fails after your yes, a notice says so.
+- Only your own agents may ask, while Tau is unlocked for you. An envoy, a
+  private agent, a god, an access token and another user of the venue can't.
+- No file is opened, since that can run a program, and the clipboard is never
+  read.
 
 ## Known limits
 
 - An agent is not told that you pressed a card, or finished or closed its form.
   It can look at the window again, or ask.
+- A link is checked by its own address. A site can send your browser on to
+  another, as with any link you press.
 - A card shows only in Tau's window, not in a chat you follow in Telegram or
   Discord.
 - The chat on view and the inspect view in front are not addresses.
