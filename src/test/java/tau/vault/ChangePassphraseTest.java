@@ -98,7 +98,7 @@ class ChangePassphraseTest {
 		for (String name : new String[] { Vault.SALT_FILE, Vault.IDENTITY_FILE }) {
 			Path file = home.resolve(name);
 			byte[] whole = Files.readAllBytes(file);
-			Files.write(file, java.util.Arrays.copyOf(whole, 5));
+			Files.write(file, java.util.Arrays.copyOf(whole, whole.length / 2));
 			assertThrows(Vault.FilesUnusable.class, () -> change(vault, OLD, NEW), name + " cut short");
 			Files.write(file, whole);
 		}

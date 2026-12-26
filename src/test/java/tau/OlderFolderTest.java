@@ -32,6 +32,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import tau.vault.Vault;
+
 import tau.ui.onboarding.BringOver;
 import tau.ui.onboarding.BringOver.Answer;
 
@@ -189,16 +191,30 @@ class OlderFolderTest {
 		char[] passphrase = "correct horse".toCharArray();
 		String seed = "01".repeat(32);
 		try (OlderFolder.Hold moving = folder.hold()) {
-			assertThrows(OlderFolder.NotNow.class, () -> Tau.newVault(now, passphrase, seed, folder));
+			assertThrows(OlderFolder.NotNow.class, () -> Tau.newVault(now, passphrase, seed, null, folder));
 		}
 		assertFalse(Files.exists(now), "nothing is written while another Tau moves the folder");
 		folder.move();
 		Map<String, String> moved = files(now);
-		assertThrows(OlderFolder.NotNow.class, () -> Tau.newVault(now, passphrase, seed, folder));
+		assertThrows(OlderFolder.NotNow.class, () -> Tau.newVault(now, passphrase, seed, null, folder));
 		assertEquals(moved, files(now));
 
 		Path fresh = Files.createDirectories(account.resolve("fresh"));
-		assertEquals(seed, Tau.newVault(fresh, passphrase, seed, folder).seedHex());
+		assertEquals(seed, Tau.newVault(fresh, passphrase, seed, null, folder).seedHex());
+	}
+
+	@Test
+	void setupTriedAgainKeepsThePassphraseChosenLast() throws IOException {
+		Path fresh = Files.createDirectories(account.resolve("fresh"));
+		String seed = "01".repeat(32);
+		Tau.newVault(fresh, "the first one".toCharArray(), seed, null, folder); // and then the venue failed to start
+		byte[] ours = Files.readAllBytes(fresh.resolve(Vault.IDENTITY_FILE));
+		Tau.newVault(fresh, "the second one".toCharArray(), seed, ours, folder);
+
+		assertEquals(seed, Vault.open(fresh, "the second one".toCharArray()).seedHex());
+		assertThrows(Vault.WrongPassphrase.class, () -> Vault.open(fresh, "the first one".toCharArray()).seedHex());
+		assertThrows(OlderFolder.NotNow.class, () -> Tau.newVault(fresh, "a third one".toCharArray(), seed, ours, folder),
+			"what is there is no longer what it wrote");
 	}
 
 	@Test

@@ -230,8 +230,7 @@ A push there also builds and tests on each platform and architecture in the
 table above, with the integration tests, renders every screen at four window
 sizes in dark and light with the screenshot harness (kept as artefacts), and
 scans the shipped dependencies for known vulnerabilities
-(`.github/workflows/platforms.yml`). The same checks run on `develop` each
-night.
+(`.github/workflows/platforms.yml`).
 
 Branch from `develop` and PR into it. [AGENTS.md](AGENTS.md) is the short
 guide for anyone, human or AI, working here; read it and

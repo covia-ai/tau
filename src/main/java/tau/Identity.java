@@ -153,7 +153,7 @@ public final class Identity {
 		return withVenueDID(venueDID).did;
 	}
 
-	private static String composeDID(String venueDID, String slug) {
+	static String composeDID(String venueDID, String slug) {
 		if (venueDID == null || venueDID.isBlank()) throw new IllegalArgumentException("A venue DID is required");
 		return venueDID + USER_SEP + slug;
 	}

@@ -15,16 +15,12 @@ commit that was tested.
 | You push | What runs |
 |---|---|
 | `develop`, or any branch | *CI*: the image, docs, release-script and secret checks, the unit tests, and the jar's self-test, on Linux |
-| `qa` | *CI*, and *Platforms*: unit and integration tests on all six platforms, every screen drawn in dark and light, and the dependency scan |
+| `qa` | *CI*, and *Platforms*: unit and integration tests on all six platforms, every screen drawn in dark and light, getting in and out of Tau through its own windows, and the dependency scan |
 | a `v*` tag | *Installers*: the tag check, then signed installers for every platform, each installed and self-tested, and a draft release |
 
-*Platforms* also runs on `develop` each night, at 01:23 UTC, so a fault on one
-platform shows long before `qa`. When the checks have already passed on the same
-Tau and Covia commits, only the dependency scan runs; a night that failed is
-tried again. A pass on `develop` does not count towards a release.
-
 *Platforms* and *Installers* can also be run by hand on any branch.
-*Installers* then builds unsigned and drafts nothing.
+*Installers* then builds unsigned and drafts nothing, and a pass of *Platforms*
+anywhere but `qa` does not count towards a release.
 
 While `pom.xml` names a SNAPSHOT Covia, a run builds it from Covia's `develop`
 as it is when the run starts. To build on one commit instead, give a run started
