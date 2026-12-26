@@ -340,4 +340,24 @@ class RecordScreenTest {
 		assertEquals("COMPLETE", convex.core.lang.RT.getIn(back, "status").toString());
 		assertEquals("{}", RecordScreen.json(null));
 	}
+
+	@Test
+	void comingBackToTheRecordReadsWhatLeftAgain() throws Exception {
+		var reads = new java.util.concurrent.atomic.AtomicInteger();
+		onEdt(() -> {
+			var s = new RecordScreen(new RecordScreen.Host() {
+				@Override public void openInJobs(String id) {}
+				@Override public void copy(String text) {}
+				@Override public CompletableFuture<List<tau.Departures.Step>> departures() {
+					reads.incrementAndGet();
+					return new CompletableFuture<>();
+				}
+			});
+			s.shown();
+			assertEquals(0, reads.get(), "nothing to read while the filter is off");
+			s.showLeft(true);
+			s.shown();
+		});
+		assertEquals(2, reads.get());
+	}
 }

@@ -22,6 +22,101 @@ class P2PSourceTest {
 	}
 
 	@Test
+	void onlyUnambiguousTcpTargetsCanBeOffered() {
+		assertEquals("tcp://venue.example:18888", PeerConnection.tcp("venue.example:18888"));
+		assertEquals("tcp://[::1]:1234", PeerConnection.tcp("tcp://[::1]:1234"));
+		for (String invalid : new String[] {null, "", "tcp://", "host:0", "host:65536", "https://host:443",
+				"tcp://user@host:1", "host:2/other", "host:3?q", "host:4#other", "host:12\n", "a\u202eb:12",
+				"127.1:80", "tcp://127.1:80", "tcp://127.0.1:80", "tcp://127.1.:80"}) {
+			assertNull(PeerConnection.tcp(invalid), invalid);
+		}
+		String longest = "a.".repeat(155) + "b:12";
+		assertEquals("tcp://" + longest, PeerConnection.tcp(longest));
+		assertNull(PeerConnection.tcp("aa" + longest), "too long once its scheme is added");
+	}
+
+	@Test
+	void startingPointSurvivesMissingRecordsAndTakesPrecedenceOverAdvertisedAddresses() {
+		String key = convex.auth.ucan.UCAN.toDIDKey(convex.core.data.AccountKey.dummy("ab")).toString();
+		var config = Maps.of("peers", Vectors.of(Maps.of("did", key, "address", "hub.example:1234")));
+		var empty = Maps.of("joined", true, "peers", Vectors.empty());
+		var offline = P2PSource.decode(empty, P2PSource.View.MINE, true, config);
+		assertEquals(Node.NOT_CONNECTED, offline.nodes().getFirst().status());
+		assertEquals(Node.UNKNOWN, offline.nodes().getFirst().relation());
+		assertEquals("tcp://hub.example:1234", offline.targets().get(key));
+		var removed = new P2PSource.View(java.util.Map.of(), P2PSource.Scope.MINE, "",
+			PeerVisibility.DEFAULT.withHidden(key, true));
+		assertTrue(P2PSource.decode(empty, removed, true, config).nodes().isEmpty());
+		assertTrue(P2PSource.decode(Maps.of("joined", false), P2PSource.View.MINE, true, config).targets().isEmpty());
+		var peer = Maps.of("did", key, "transports", Vectors.of(11, "https://bad:443", "tcp://other.example:1234"));
+		var advertised = snapshot(peer);
+		assertTrue(advertised.targets().isEmpty(), "a peer's own claim is never where to dial it");
+		assertTrue(advertised.nodes().getFirst().facts().contains(Node.Fact.of("Advertised", "tcp://other.example:1234")));
+		var both = P2PSource.decode(Maps.of("joined", true, "peers", Vectors.of(peer)), P2PSource.View.MINE, false, config);
+		assertEquals(1, both.total());
+		assertEquals(offline.targets(), both.targets());
+		var facts = both.nodes().getFirst().facts().stream().map(Node.Fact::value).toList();
+		assertTrue(facts.containsAll(java.util.List.of("tcp://hub.example:1234", "tcp://other.example:1234")));
+	}
+
+	@Test
+	void aStartingPointKeepsItsPlaceAmongManyPeers() {
+		String key = convex.auth.ucan.UCAN.toDIDKey(convex.core.data.AccountKey.dummy("ab")).toString();
+		var config = Maps.of("peers", Vectors.of(Maps.of("did", key, "address", "hub.example:1234")));
+		convex.core.data.AVector<ACell> many = Vectors.empty();
+		for (int i = 0; i < 200; i++) many = many.conj(Maps.of("did", "did:key:a" + i, "connected", i < 100));
+		var crowded = P2PSource.decode(Maps.of("joined", true, "peers", many), P2PSource.View.ALL, false, config);
+		assertTrue(crowded.nodes().size() < 200);
+		assertTrue(crowded.nodes().stream().anyMatch(n -> n.key().equals(key)));
+		assertEquals("tcp://hub.example:1234", crowded.targets().get(key));
+		assertEquals(Node.CONNECTED, crowded.nodes().getFirst().status());
+	}
+
+	@Test
+	void aConnectedPeerIsNotCancelledForBeingSlow() throws Exception {
+		for (String reach : new String[] {"outbound", "inbound", "none"}) {
+			var read = Maps.of("peers", Vectors.of(Maps.of("did", OTHER, "connected", !"none".equals(reach), "reach", reach)));
+			assertEquals("outbound".equals(reach), PeerConnection.outbound(read, OTHER), reach);
+			assertFalse(PeerConnection.outbound(read, HOME));
+		}
+		var cancelled = new java.util.concurrent.atomic.AtomicInteger();
+		var never = new java.util.concurrent.CompletableFuture<ACell>();
+		assertNull(PeerConnection.settled(never, 1, () -> java.util.concurrent.CompletableFuture.completedFuture(true),
+			cancelled::incrementAndGet).get(10, java.util.concurrent.TimeUnit.SECONDS));
+		assertEquals(0, cancelled.get());
+		for (var unconnected : java.util.List.of(java.util.concurrent.CompletableFuture.completedFuture(false),
+				java.util.concurrent.CompletableFuture.<Boolean>failedFuture(new IllegalStateException("unread")))) {
+			var refused = assertThrows(java.util.concurrent.ExecutionException.class, () -> PeerConnection.settled(never, 1,
+				() -> unconnected, cancelled::incrementAndGet).get(10, java.util.concurrent.TimeUnit.SECONDS));
+			assertTrue(refused.getCause() instanceof java.util.concurrent.TimeoutException);
+		}
+		assertEquals(2, cancelled.get());
+		assertFalse(never.isDone(), "the job itself is only ended by its cancellation");
+	}
+
+	@Test
+	void aStartingPointIsReadAsCoviaReadsIt() {
+		String key = convex.auth.ucan.UCAN.toDIDKey(convex.core.data.AccountKey.dummy("ab")).toString();
+		var config = Maps.of("peers", Vectors.of(Maps.of("did", key, "address", "tcp://hub.example:1234/")));
+		var peer = Maps.of("did", key, "transports", Vectors.of("tcp://other.example:1234"));
+		var known = P2PSource.decode(Maps.of("joined", true, "peers", Vectors.of(peer)), P2PSource.View.MINE, false, config);
+		assertEquals("tcp://hub.example:1234", known.targets().get(key));
+		assertTrue(known.nodes().getFirst().facts().contains(Node.Fact.of("Configured", "tcp://hub.example:1234")));
+	}
+
+	@Test
+	void aPeerStaysTheSameOneWhenItsDetailsChange() {
+		String key = convex.auth.ucan.UCAN.toDIDKey(convex.core.data.AccountKey.dummy("ab")).toString();
+		var seen = snapshot(Maps.of("did", key)).nodes().getFirst();
+		var renamed = snapshot(Maps.of("did", key, "name", "Lab", "transports", Vectors.of("tcp://other.example:1234")));
+		assertTrue(P2PSource.connectable(renamed, seen));
+		assertFalse(P2PSource.connectable(snapshot(Maps.of("did", key, "connected", true)), seen));
+		assertFalse(P2PSource.connectable(snapshot(), seen));
+		assertFalse(P2PSource.connectable(P2PSource.decode(Maps.of("joined", false),
+			new P2PSource.View(java.util.Map.of(key, "Lab"), P2PSource.Scope.MINE, "")), seen));
+	}
+
+	@Test
 	void hidingSurvivesForgettingAndRemovedPeersCanBeRestoredOffline() {
 		var choices = new PeerDirectory.Snapshot(java.util.Map.of(OTHER, "Library"), java.util.Set.of("did:key:hidden"));
 		var saved = new P2PSource.View(choices, P2PSource.Scope.SAVED, "", PeerVisibility.DEFAULT);

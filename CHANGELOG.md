@@ -81,7 +81,9 @@ that call the old operation names still work.
 
 ### Good to know
 
-- The [Peers map](docs/proposals/PEERS.md) shows connected and saved peers.
+- The [Peers map](docs/proposals/PEERS.md) shows connected and saved peers
+  and configured starting points. Choose *Connect…* and enter a peer’s TCP
+  address to connect your Home to its node ID.
   Right-click a peer or open its details to save it, give it a local name,
   forget it or hide it without disconnecting. Choose *Discover* to browse
   other nodes.

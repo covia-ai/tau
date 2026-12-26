@@ -397,18 +397,22 @@ other peers, so the initial list is not a limit on who it contacts.
   Setting it, even to zero for a free port, opens a separate plain TCP
   listener on **all interfaces**. The venue's HTTP bind address does not
   restrict it. `url` advertises a transport address to other nodes.
+- A joined node offers to forward signed point messages for others over its
+  existing routes. Setting `venue.adapters.p2p.relay` to false opts out.
+- To connect two Homes on one local network, give one a `port` and list it
+  in the other's `peers` at its local address. Local addresses learned from
+  other nodes are dialled only with `venue.adapters.p2p.allowPrivateURL` set
+  to true, which advertising a local `url` needs too. Leave it false unless
+  you trust the network: with it on, another node can point this Home at
+  devices there.
 
-**Not in Covia yet.** Advertising agents, sending them requests and
-forwarding for other nodes exist only in the experimental Covia build of the
-[P2P trial](P2P_TRIAL.md). Covia's `develop` has no `agents` or `relay`
-setting and no `v/ops/p2p/send` operation. There the two settings have no
-effect: they are ignored, or refused when `strictConfig` is on. So
-setting them neither publishes an agent nor opts out of anything. In the
-experimental build:
+**Not in Covia yet.** Advertising agents and sending them requests exist
+only in the experimental Covia build of the [P2P trial](P2P_TRIAL.md).
+Covia's `develop` has no `agents` setting and no `v/ops/p2p/send` operation.
+There the setting has no effect: it is ignored, or refused when
+`strictConfig` is on. In the experimental build:
 
-- A joined node also offers to forward signed point messages over its
-  existing routes. Setting `venue.adapters.p2p.relay` to false opts out. An
-  outbound Home can still send and receive through a willing hub.
+- An outbound Home can send and receive through a willing hub.
 - With `venue.adapters.p2p.agents` unset, no agents are advertised. Listing
   an agent's full `<ownerDID>/g/<agentId>` address publishes it in the node's
   signed identity. Other peers can retain copies. Access needs separate
@@ -416,7 +420,7 @@ experimental build:
 
 Open *Settings → Peers → Open the Peers map*. The
 [map](proposals/PEERS.md#discovery-through-a-hub) shows current authenticated
-connections and your saved peers by default. Choose *Discover* to search this Home's known
+connections, configured starting points and your saved peers by default. Choose *Discover* to search this Home's known
 peers by name or node ID, including disconnected peers. *Offering
 forwarding* and *Advertising a relay* filter on what each peer claims.
 Neither confirms a working route. Where Covia reports points of presence,
@@ -424,6 +428,14 @@ choose *Who lists this node?* on a peer card to find peers that list its
 exact ID. The results come from those peers' declarations. Leaving the
 map clears the search and turns off *Discover*. Browsing does not join a
 network or dial a peer.
+
+On a disconnected peer, choose [*Connect…*](proposals/PEERS.md#discovery-through-a-hub)
+to check its node ID and enter the TCP address its operator gave you.
+For a starting point, *Connect…* uses its configured
+address. Confirming connects as Home operator for this run, and once
+Home finishes connecting at that address, it reconnects there until Tau closes. Only use an
+address you trust. A working web page does not tell you whether the
+venue is listening on its P2P port.
 
 Choose *Save peer…* on a peer, or click empty space and choose *Save peer
 by ID…* to add one offline. Leave the local name blank to follow the
