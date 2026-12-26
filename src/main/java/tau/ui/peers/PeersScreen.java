@@ -40,6 +40,8 @@ import tau.peers.MapSettings;
 import tau.peers.MapSettingsStore;
 import tau.peers.Node;
 import tau.peers.P2PSource;
+import tau.peers.PeerAttempts;
+import tau.peers.PeerConnection;
 import tau.peers.PeerDirectory;
 import tau.peers.PeerGraph;
 import tau.peers.PeerSource;
@@ -78,6 +80,10 @@ public final class PeersScreen extends JPanel {
 	private final PeerSource source;
 	private final P2PSource network;
 	private P2PSource.Snapshot discovery;
+	private final PeerAttempts attempts = new PeerAttempts();
+	/** The peer whose card is showing, and the connection the card offers it. */
+	private Node carded;
+	private PeerConnection offered;
 	private final JCheckBox discover = new JCheckBox("Discover");
 	private final JTextField search = new JTextField(20);
 	private record Filter(P2PSource.Scope scope, String label) {
@@ -310,7 +316,9 @@ public final class PeersScreen extends JPanel {
 	}
 
 	private void loadChoices() {
+		String before = principal;
 		principal = PeersMenu.actingPlanet(local.get(), host.actingAsOperator());
+		if (!java.util.Objects.equals(before, principal)) attempts.forget();
 		// Older builds kept only hashes of removed IDs. Honour those until restored.
 		visibility = principal == null ? PeerVisibility.DEFAULT : host.peerVisibility(principal);
 		readDirectory(true);
@@ -358,8 +366,12 @@ public final class PeersScreen extends JPanel {
 	}
 
 	private void update(MapSettings settings, boolean opening) {
+		P2PSource.Snapshot previous = discovery;
 		discovery = network == null ? null : network.snapshot();
 		PeerGraph graph = source.graph();
+		for (Node peer : graph.nodes()) {
+			if (peer.is(Node.PEER) && Node.CONNECTED.equals(peer.status())) attempts.connected(peer.key());
+		}
 		// An incomplete or changing snapshot cannot tell which placements are obsolete.
 		if (network == null || (discovery.complete() && discovery == network.snapshot())) {
 			settings = settings.prune(graph, source.layers());
@@ -379,6 +391,10 @@ public final class PeersScreen extends JPanel {
 				: SolarMap.plural(shown, "peer"));
 		}
 		map.setData(graph, settings, opening);
+		if ((previous != null && previous.state() != discovery.state())
+				|| (carded != null && !java.util.Objects.equals(offered, network.connection(carded)))) {
+			map.refreshPeerCard();
+		}
 		if (frameResults && discovery.state() != P2PSource.State.LOADING) {
 			frameResults = false;
 			map.universe();
@@ -509,6 +525,7 @@ public final class PeersScreen extends JPanel {
 
 	private void build(String key) {
 		side.removeAll();
+		carded = null;
 		JPanel content = new JPanel(new MigLayout("insets 18 18 18 22, fillx, wrap 1, gapy 6", "[grow,fill]", ""));
 		content.setOpaque(false);
 		PeerGraph graph = map.graph();
@@ -641,6 +658,17 @@ public final class PeersScreen extends JPanel {
 			c.add(fact("Agent ID", mark));
 		}
 		c.add(fact("Status", new JLabel(SolarMap.statusLabel(n), lamp(SolarMap.lamp(n.status())), SwingConstants.LEADING)));
+		if (n.is(Node.PEER) && network != null) {
+			carded = n;
+			offered = network.connection(n);
+			connectionDetails(c, n);
+			Action connect = connectAction(n);
+			if (connect != null) {
+				JButton button = Buttons.primary("");
+				button.setAction(connect);
+				c.add(button, "growx, wmin 0, gapbottom 4");
+			}
+		}
 		if (n.is(Node.PEER) && choices.saved().containsKey(n.key())) {
 			c.add(fact("Directory", Labels.small(choices.hidden().contains(n.key()) || visibility.hidden(n.key())
 				? "Saved · hidden" : "Saved")));
@@ -663,7 +691,7 @@ public final class PeersScreen extends JPanel {
 		}
 		if (n.is(Node.PEER)) {
 			c.add(heading("Actions"), "gaptop 12");
-			for (Action action : peerActions(n)) {
+			for (Action action : peerTools(n)) {
 				JButton button = Buttons.secondary("");
 				button.setAction(action);
 				// By what it does, since its words can change under the keyboard: Track, then Stop tracking.
@@ -689,10 +717,31 @@ public final class PeersScreen extends JPanel {
 		if (!buttons.isEmpty()) actions(c, buttons);
 	}
 
-	/** The peer menu and the bottom of its card share the same commands, bound to the full node key. */
+	/** The peer menu and card share commands, bound to the full node key. */
 	private List<Action> peerActions(Node peer) {
+		List<Action> commands = peerTools(peer);
+		Action connect = connectAction(peer);
+		if (connect != null) commands.addFirst(connect);
+		return commands;
+	}
+
+	private Action connectAction(Node peer) {
+		PeerConnection request = network == null ? null : network.connection(peer);
+		if (request == null) return null;
+		boolean busy = attempts.running(request);
+		Action connect = command(busy ? "Connecting…" : "Connect…", "plug",
+			"Connect your Home to this node over TCP", () -> connect(peer, request));
+		connect.setEnabled(!busy);
+		return connect;
+	}
+
+	private List<Action> peerTools(Node peer) {
 		String key = peer.key();
 		List<Action> commands = new ArrayList<>();
+		if (discovery != null && discovery.targets().containsKey(key)) {
+			String address = discovery.targets().get(key);
+			commands.add(command("Copy P2P address", "copy", address, () -> Clipboard.copy(address, map)));
+		}
 		if (map.childCount(key) > 0) commands.add(command("Visit", "telescope", "Visit this system", () -> map.visit(key)));
 		boolean tracking = key.equals(map.tracking());
 		commands.add(command(tracking ? "Stop tracking" : "Track", "orbit", "Follow this node on the map",
@@ -733,6 +782,68 @@ public final class PeersScreen extends JPanel {
 				}));
 		}
 		return commands;
+	}
+
+	private void connectionDetails(JPanel card, Node peer) {
+		String text;
+		if (Node.CONNECTED.equals(peer.status())) {
+			text = "Your Home verified this node’s key. Choose Discover to browse the peers your Home knows. Agent access is separate.";
+		} else if (discovery.state() == P2PSource.State.OFF) {
+			text = "P2P is off for this Home. Saving a peer keeps its ID for later.";
+		} else if (discovery.state() != P2PSource.State.JOINED) {
+			text = "Waiting for connection details from your Home.";
+		} else {
+			PeerConnection request = network.connection(peer);
+			if (request != null && attempts.running(request)) text = "Connecting over TCP and checking the node ID…";
+			else if (request != null && attempts.outcome(request) != null) text = attempts.outcome(request);
+			else if (request == null) text = "No connection available for this node ID.";
+			else if (discovery.targets().containsKey(peer.key())) text = "Connect over TCP to check this node’s key and discover peers. Web access is separate.";
+			else text = "To connect over TCP, choose Connect… and enter the address the peer’s operator gave you.";
+		}
+		card.add(new SelectableText(text).small().muted(), "wmin 0");
+	}
+
+	private void connect(Node peer, PeerConnection request) {
+		if (attempts.running(request)) return;
+		String actor = principal;
+		// Only the owner's own address is filled in. Home dials one for each peer, so another would replace a starting point's.
+		String known = discovery.targets().get(peer.key());
+		boolean configured = known != null;
+		JTextField field = new JTextField(known, 30);
+		field.setEditable(!configured);
+		field.getAccessibleContext().setAccessibleName("TCP address");
+		Object[] form = {
+			"Connect as your Home’s operator? Check the node ID first.\n" + request.did(),
+			configured ? "TCP address, from your starting points. To use another, change the starting point."
+				: "TCP address (host:port) from the peer’s operator. Use only an address you trust.", field,
+			"Your Home shares its public identity and may contact other peers it learns about. Once it finishes connecting at this address, it reconnects there until Tau closes."
+		};
+		if (!Dialogs.confirm(this, "Connect to peer", form, "Connect")) return;
+		if (!java.util.Objects.equals(actor, principal) || !request.equals(network.connection(peer))) {
+			Dialogs.warn(this, "Not connected", "This peer can’t be connected now. It may have connected already, or your Home’s"
+				+ " connection to the network changed. Check its status and try again.");
+			return;
+		}
+		String latest = network.snapshot().targets().get(peer.key());
+		if (!java.util.Objects.equals(known, latest)) {
+			Dialogs.warn(this, "Not connected", "The starting points changed. Choose Connect… again to see the new address.");
+			return;
+		}
+		String address = configured ? known : PeerConnection.tcp(field.getText().strip());
+		if (address == null) {
+			Dialogs.warn(this, "Invalid TCP address", "Enter host:port or tcp://host:port with a port from 1 to 65535.");
+			return;
+		}
+		if (!attempts.begin(request)) return;
+		map.select(peer.key());
+		request.connect(address).whenComplete((ignored, error) -> SwingUtilities.invokeLater(() -> {
+			// A peer can connect and still be too slow to confirm it.
+			boolean connected = network.snapshot().nodes().stream()
+				.anyMatch(n -> n.key().equals(peer.key()) && Node.CONNECTED.equals(n.status()));
+			attempts.end(request, address, error, !connected && java.util.Objects.equals(actor, principal));
+			network.refresh();
+			map.refreshPeerCard();
+		}));
 	}
 
 	private static Action command(String text, String icon, String tip, Runnable run) {

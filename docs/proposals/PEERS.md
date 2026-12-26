@@ -3,7 +3,7 @@
 The Peers map shows Home, its users, their agents and your saved peers.
 If the venue has
 [joined the P2P network](../CONFIGURATION.md#p2p-discovery), the map also
-shows connected peers. *Discover* includes other known nodes for this
+shows connected peers and configured starting points. *Discover* includes other known nodes for this
 visit. Their advertised agents appear where Covia supports that ([not in its `develop` yet](../CONFIGURATION.md#p2p-discovery)). *Show services*
 adds the owner's configured MCP servers and trusted websites.
 *Show examples* adds sample homes. Both optional layers start hidden. [Agent requests](NETWORK.md#from-discovery-to-an-agent-request)
@@ -156,17 +156,33 @@ A failed read shows as unavailable.
 A single background reader combines bursts of events and checks the
 adapter registry version each second so a change of configuration with no peers still reaches the
 screen. Hiding the screen stops the reader and releases its subscription.
-These reads leave no job records. The map never joins or dials.
+These reads leave no job records. Browsing never joins or dials.
+
+**Connecting.** A starting point stays visible by its configured TCP address
+even before the first signed record arrives. The card distinguishes that
+address from TCP addresses advertised by the node. *Copy P2P address* and
+*Connect…* use the configured address, which is changed in the
+configuration. For any other peer you enter the address its operator gave
+you. Those the node advertises are only listed.
+
+On a joined Home, confirming *Connect…* runs `v/ops/p2p/connect` as the
+Home operator with the selected `did:key` and the address you reviewed.
+Covia checks the peer's key. The card waits up to 15 seconds for
+confirmation. If Home hasn't reached the peer by then, it cancels the job and
+says so. Covia then stops dialling that address, unless a starting point or an earlier
+*Connect…* gave it. A peer that finished connecting is redialled until the node stops. A node with a different key also shows as
+no confirmation. The command leaves the starting points and your personal
+directory unchanged. A TCP endpoint doesn't establish a web URL or permission to invoke remote operations.
 
 Each peer is keyed by its `did:key`. A name can arrive later, and may
 duplicate Home's. The map ignores claimed aliases and shows the key,
 connection status and route on the card. A node offering to forward
 messages and a node naming an intermediary are separate claims. Neither
-guarantees delivery. Discovery gives no local actions, access
+guarantees delivery. Discovery gives no access
 or [directory listing](NETWORK.md#node-directories).
 
 **Names and controls.** A peer's label shows your local name first,
-then its advertised name, then *Unnamed peer*. Two peers can share a name.
+then its advertised name, then the configured address or *Unnamed peer*. Two peers can share a name.
 Select one to check its type, fingerprint, node ID, connection and
 route. The card and right-click menu share the same actions bound to
 that node key. *Remove from map* hides it and its agents for the acting
