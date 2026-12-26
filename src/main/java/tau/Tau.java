@@ -113,6 +113,8 @@ public final class Tau {
 	private UnlockDialog unlockDialog; // event thread only; non-null exactly while locked
 	private TrayManager tray; // event thread only
 	private final AtomicBoolean exiting = new AtomicBoolean();
+	/** While the launch waits on {@link #askWithoutBackup}; the event thread's. */
+	private boolean askingAboutBackup;
 	private final AtomicBoolean chatStarted = new AtomicBoolean();
 	/** Whether this launch has brought the gods up to date on a first message yet. */
 	private final AtomicBoolean godsEnsured = new AtomicBoolean();
@@ -570,30 +572,33 @@ public final class Tau {
 			covia.venue.Config storeConfig = new covia.venue.Config(venueConfig);
 			StoreSpace space = StoreSpace.of(storeConfig);
 			storeSpace = space;
-			boolean compacting = space != null && space.takeRequest();
-			progress(compacting ? "Compacting the data store…" : "Starting the venue…");
 			EmbeddedVenue v;
 			StoreRepair.Outcome repaired = null;
 			StoreSpace.Compacted compacted = null;
 			// A build that has not opened this store before may upgrade its schema: snapshot it first, closed.
 			Path storeFile = storePath(venueConfig);
+			Path[] backup = { null };
 			if (Backups.upgradeDue(config.home(), storeFile, buildId())) {
-				progress("Backing up the data store before upgrading…");
-				try {
-					Backups.snapshot(config.home(), storeFile, "before-" + BuildInfo.version());
-				} catch (IOException e) {
-					log.warn("Could not back up the store before upgrading: {}", e.toString());
+				boolean goOn = Backups.beforeUpgrade(() -> {
+					progress("Backing up the data store before upgrading…");
+					backup[0] = Backups.snapshotForUpgrade(config.home(), storeFile, "before-" + BuildInfo.version());
+				}, this::askWithoutBackup);
+				if (!goOn) {
+					if (unattended) unattendedFailed(APP_NAME + " couldn't back up its data before upgrading it, so it changed"
+						+ " nothing and stopped. Free some disk space, or check that " + Backups.dir(config.home())
+						+ " can be written to, and open " + APP_NAME + " again.");
+					else exit();
+					return;
 				}
 			}
+			boolean compacting = space != null && space.takeRequest();
+			progress(compacting ? "Compacting the data store…" : "Starting the venue…");
 			try {
 				if (compacting) compacted = space.compact(storeConfig);
 				v = launchOn(venueConfig, compacted);
-				Backups.opened(config.home(), buildId());
 			} catch (RuntimeException | IOException e) {
 				if (EmbeddedVenue.isNewerStore(e)) {
-					log.error("The store is newer than this build", e);
-					startupFailed("This data store was written by a newer " + APP_NAME + ". Nothing was changed: start the"
-						+ " newer " + APP_NAME + " to open it.");
+					newerStore(e, backup[0]);
 					return;
 				}
 				if (StoreRepair.isInterruptedCollection(e)) {
@@ -626,9 +631,17 @@ public final class Tau {
 				for (String problem : repaired.problems()) log.warn("Store repair noted: {}", problem);
 				progress(compacting ? "Compacting the data store…" : "Starting the venue…");
 				if (compacting) compacted = space.compact(storeConfig);
-				v = launchOn(venueConfig, compacted);
+				try {
+					v = launchOn(venueConfig, compacted);
+				} catch (RuntimeException again) {
+					// Only a store that opens can say that it is newer.
+					if (!EmbeddedVenue.isNewerStore(again)) throw again;
+					newerStore(again, backup[0]);
+					return;
+				}
 			}
 			venue = v;
+			Backups.opened(config.home(), buildId(), EmbeddedVenue.storeFormat());
 			log.info("Venue '{}' ready at {} as {}", v.name(), v.url(), v.did());
 			// The owner's changes to the trusted sites are kept beside config.json from here on.
 			WebGateway web = v.engine().findAdapter(WebGateway.class);
@@ -673,6 +686,14 @@ public final class Tau {
 			launchThread = null;
 			done.countDown();
 		}
+	}
+
+	/** Reports a store from a newer build, and removes {@code backup}, the copy this launch made to upgrade it, if any. */
+	private void newerStore(Exception refused, Path backup) {
+		log.error("The store is newer than this build", refused);
+		if (backup != null) Backups.notAnUpgrade(config.home(), backup);
+		startupFailed("This data store was written by a newer " + APP_NAME + ". Nothing in it was changed: start the"
+			+ " newer " + APP_NAME + " to open it.");
 	}
 
 	/** Launches the venue on the store {@code compacted} opened, or else on the one the config names. */
@@ -915,7 +936,7 @@ public final class Tau {
 				this.venueSeedHex = seedHex;
 				locked = false; // proven: a venue launched from here binds the chat
 				EmbeddedVenue up = venue;
-				Identity saved = (up != null) ? owner(up) : null;
+				Identity saved = (up != null) ? adoptOwner(up, config.home()) : null;
 				this.identity = saved;
 
 				EmbeddedVenue running = venue;
@@ -1072,7 +1093,7 @@ public final class Tau {
 				this.venueSeedHex = seedHex;
 				locked = false; // proven: a venue launched from here binds the chat
 				EmbeddedVenue up = venue;
-				Identity saved = (up != null) ? owner(up) : null;
+				Identity saved = (up != null) ? adoptOwner(up, config.home()) : null;
 				this.identity = saved;
 				EmbeddedVenue running = venue;
 				if (running != null) {
@@ -1116,6 +1137,7 @@ public final class Tau {
 					seedIfAbsent(v, userDID, e.getKey(), e.getValue());
 					seedIfAbsent(v, v.did(), e.getKey(), e.getValue());
 				}
+				v.durable(); // before the only other copy goes: a crash must not lose them
 				log.info("Moved {} provider key(s) from the vault into the encrypted secret stores", keys.size());
 			}
 			vlt.clearApiKeys();
@@ -2708,6 +2730,42 @@ public final class Tau {
 	}
 
 	/**
+	 * Asks what to do about an upgrade that can't be backed up. With nobody to
+	 * ask, it stops: nothing has changed yet. Never on the event thread.
+	 */
+	private Backups.Answer askWithoutBackup(Exception problem) {
+		if (unattended || exiting.get()) return Backups.Answer.QUIT;
+		int[] chosen = { -1 };
+		try {
+			SwingUtilities.invokeAndWait(() -> {
+				if (exiting.get()) return;
+				askingAboutBackup = true;
+				java.awt.Component parent = (unlockDialog != null && unlockDialog.isShowing()) ? unlockDialog
+					: (window != null && window.isShowing()) ? window : null;
+				chosen[0] = tau.ui.components.Dialogs.choose(parent, "Back up before upgrading",
+					tau.ui.components.Dialogs.message("Your data couldn't be backed up",
+						tau.ui.Problems.fileLine(problem) + "\n\nThis is a new version of " + APP_NAME + ", and it may change how your data"
+							+ " is stored. Without a backup you may not be able to go back to the version you had. Nothing has"
+							+ " changed yet.\n\nThe backup goes in " + Backups.dir(config.home()) + ". It needs as much free"
+							+ " space as your data takes now."),
+					"Try again", "Go on without a backup", "Quit");
+				askingAboutBackup = false;
+			});
+		} catch (Exception e) {
+			if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+			log.warn("Could not ask about the backup; stopping", e);
+		}
+		return exiting.get() ? Backups.Answer.QUIT : switch (chosen[0]) {
+			case 0 -> Backups.Answer.TRY_AGAIN;
+			case 1 -> {
+				Backups.wentOnWithout(config.home());
+				yield Backups.Answer.GO_ON;
+			}
+			default -> Backups.Answer.QUIT;
+		};
+	}
+
+	/**
 	 * Asks Take Over / Cancel over whatever is on screen — the unlock dialog
 	 * while locked, the window once shown, or nothing at all at startup. Never
 	 * on the event thread.
@@ -2752,7 +2810,7 @@ public final class Tau {
 		Vault vlt = vault;
 		Identity id = identity;
 		if (id == null && v != null) {
-			id = owner(v);
+			id = adoptOwner(v, config.home());
 			identity = id;
 		}
 		if (v != null && vlt != null && id != null) {
@@ -2859,14 +2917,26 @@ public final class Tau {
 		log.info("Saved name '{}'", id.name());
 	}
 
-	/** The owner's identity from the store; one an earlier Tau kept in a file moves in, once. */
-	private Identity owner(EmbeddedVenue v) {
+	/**
+	 * The owner's identity from the store; one an earlier Tau kept in a file
+	 * moves in, once. The file goes only when the store has the identity on
+	 * disk. Without either copy Tau would ask for a name again, and another
+	 * answer opens an empty account beside the owner's own.
+	 */
+	static Identity adoptOwner(EmbeddedVenue v, Path home) {
 		TauAdapter app = v.tau();
 		if (app == null) return null;
 		Identity id = Identity.fromCell(app.owner());
 		if (id != null) return id;
-		id = Identity.takeFile(config.home());
-		if (id != null) app.saveOwner(id.toCell());
+		id = Identity.readFile(home);
+		if (id == null) return null;
+		app.saveOwner(id.toCell());
+		try {
+			v.durable();
+			Files.deleteIfExists(home.resolve(Identity.FILE_NAME));
+		} catch (IOException | RuntimeException e) {
+			log.warn("Kept {}: {}", Identity.FILE_NAME, e.toString());
+		}
 		return id;
 	}
 
@@ -4921,6 +4991,9 @@ public final class Tau {
 				if (window != null && window.isShowing()) window.saveGeometry();
 				if (window != null) window.setVisible(false);
 				if (unlockDialog != null) unlockDialog.dispose();
+				if (askingAboutBackup) for (java.awt.Window w : java.awt.Window.getWindows()) {
+					if (w instanceof java.awt.Dialog d && d.isModal()) d.dispose(); // the launch waits for its answer
+				}
 				if (tray != null) tray.remove();
 			} finally {
 				viewsClosed.countDown();
