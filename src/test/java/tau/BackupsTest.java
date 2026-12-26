@@ -203,6 +203,43 @@ class BackupsTest {
 	}
 
 	@Test
+	void aBackupThatCannotAllBeDeletedIsStillListedAndTheRestGoes() throws Exception {
+		Path store = Files.writeString(home.resolve("venue.etch"), "store");
+		Files.writeString(home.resolve("identity.enc"), "envelope");
+		// Named as the newest, so that counting it would cost a whole one its place.
+		Path held = Files.move(Backups.snapshot(home, store, "held"), Backups.dir(home).resolve("99991231-235959-held"));
+		Backups.snapshot(home, store, "free");
+
+		try (var expected = ExpectedLogs.warn(Backups.class, "Could not remove the backup")) {
+			assertEquals(1, Backups.deleteAll(home, p -> {
+				if (p.startsWith(held) && p.endsWith("venue.etch")) throw new java.io.IOException("in use");
+				Files.deleteIfExists(p);
+			}));
+		}
+		assertEquals(List.of(held), Backups.list(home), "listed, so the owner is told");
+		assertEquals(0, Backups.whole(home), "but not as one to go back to");
+		assertFalse(Files.exists(held.resolve("identity.enc")), "the rest of it is gone");
+		assertTrue(Files.exists(held.resolve(Backups.PARTLY_DELETED)), "and it says it is not whole");
+
+		for (int i = 0; i < Backups.KEEP; i++) Backups.snapshot(home, store, "whole" + i);
+		assertEquals(Backups.KEEP, Backups.list(home).size(), "it takes no whole one's place");
+		assertFalse(Files.exists(held), "and goes once it can");
+	}
+
+	@Test
+	void anUpgradeDoesNotCountOnAPartlyDeletedBackup() throws Exception {
+		Path store = Files.writeString(home.resolve("venue.etch"), "store");
+		Path held = Backups.snapshotForUpgrade(home, store, "before-2.0");
+		try (var expected = ExpectedLogs.warn(Backups.class, "Could not remove the backup")) {
+			Backups.deleteAll(home, p -> {
+				if (p.startsWith(held) && p.endsWith("venue.etch")) throw new java.io.IOException("in use");
+				Files.deleteIfExists(p);
+			});
+		}
+		assertNotNull(Backups.snapshotForUpgrade(home, store, "before-2.0"), "so it makes another");
+	}
+
+	@Test
 	void deletingBackupsRemovesEverySnapshotAndNothingElse() throws Exception {
 		Path store = home.resolve("venue.etch");
 		Files.writeString(store, "store");

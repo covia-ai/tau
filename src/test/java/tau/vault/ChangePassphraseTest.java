@@ -87,8 +87,28 @@ class ChangePassphraseTest {
 		Path salt = home.resolve(Vault.SALT_FILE);
 		Files.delete(salt);
 
-		assertThrows(Vault.FilesMissing.class, () -> change(vault, OLD, NEW));
+		assertThrows(Vault.FilesUnusable.class, () -> change(vault, OLD, NEW));
 		assertFalse(Files.exists(salt), "or the right passphrase would look wrong once the real one is put back");
+	}
+
+	@Test
+	void aDamagedFileIsNotBlamedOnThePassphrase(@TempDir Path home) throws Exception {
+		Vault vault = open(home, OLD);
+		vault.storeSeed(SEED);
+		for (String name : new String[] { Vault.SALT_FILE, Vault.IDENTITY_FILE }) {
+			Path file = home.resolve(name);
+			byte[] whole = Files.readAllBytes(file);
+			Files.write(file, java.util.Arrays.copyOf(whole, 5));
+			assertThrows(Vault.FilesUnusable.class, () -> change(vault, OLD, NEW), name + " cut short");
+			Files.write(file, whole);
+		}
+		byte[] bad = identity(home);
+		bad[bad.length - 1] ^= 1;
+		Files.write(home.resolve(Vault.IDENTITY_FILE), bad);
+
+		assertThrows(Vault.FilesUnusable.class, () -> change(vault, OLD, NEW), "one bit changed");
+
+		assertArrayEquals(bad, identity(home), "left as it is, for the owner to put right");
 	}
 
 	@Test
