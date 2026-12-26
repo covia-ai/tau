@@ -304,7 +304,8 @@ so an agent or an outside tool cannot, and the passphrases reach no log or job.
   `vault.salt` out of the folder, lock Tau without quitting, and use the
   recovery phrase under *Forgot passphrase?*: recovery makes a new salt, but
   refuses a damaged one. After quitting, a missing `identity.enc` starts first
-  run instead, which asks for a name: only the same name shows the same chats. One exception: a `vault.salt` of the right length with other
+  run instead, which asks for a name: only the name
+  first given at setup shows the same chats. One exception: a `vault.salt` of the right length with other
   contents can't be told from a wrong passphrase.
 
 ## Authentication and network exposure
