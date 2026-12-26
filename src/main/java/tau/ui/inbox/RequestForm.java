@@ -102,23 +102,25 @@ public final class RequestForm extends JPanel {
 		// Tau's check before a web request: the exact address or query in monospace, and a button per choice.
 		boolean web = request.asks().size() == 1 && tau.WebGateway.ASK.equals(request.asks().get(0).id())
 			&& "choice".equals(request.asks().get(0).type());
+		// A card whose yes does exactly what it shows: the link or text in full, then Approve and Decline.
+		boolean exact = exact(request);
 		for (Inbox.Ask ask : request.asks()) {
 			AskInput input = web ? new ExactInput(ask) : switch (ask.type() == null ? "" : ask.type()) {
 				case "text" -> new TextInput(ask);
-				case "approval" -> new ApprovalInput(ask);
+				case "approval" -> new ApprovalInput(ask, exact);
 				case "choice" -> new ChoiceInput(ask);
 				case "checkboxes" -> new CheckboxesInput(ask);
 				default -> new TokenInput(ask);
 			};
 			inputs.put(ask.id(), input);
 			// An answered request keeps its answer line below and drops the choices.
-			if (!request.open() && !web) continue;
+			if (!request.open() && !web && !exact) continue;
 			add(gap(10));
 			add(input);
 		}
 
 		// An answered request shows no choices, so no second rule under its description.
-		if (request.open() || web) {
+		if (request.open() || web || exact) {
 			add(gap(10));
 			add(Panels.rule());
 		}
@@ -154,7 +156,7 @@ public final class RequestForm extends JPanel {
 					});
 				}
 				answerButton.setToolTipText("Answer yes and send");
-				declineButton.setToolTipText("Answer no and send: the agent is told you declined");
+				declineButton.setToolTipText(exact ? "Answer no: nothing happens" : "Answer no and send: the agent is told you declined");
 				declineButton.addActionListener(e -> {
 					if (always != null) always.clear();
 					single.no.setSelected(true);
@@ -201,6 +203,11 @@ public final class RequestForm extends JPanel {
 			for (AskInput in : inputs.values()) in.setEnabled(false);
 		}
 		refreshGrants();
+	}
+
+	/** Whether {@code r}'s one question shows exactly what a yes does ({@link tau.OwnAsks#EXACT}). */
+	private static boolean exact(Inbox.Request r) {
+		return r.asks().size() == 1 && tau.OwnAsks.EXACT.equals(r.asks().get(0).id()) && "approval".equals(r.asks().get(0).type());
 	}
 
 	/** Whether {@code r} is an approval with the offer to always allow beside it, as a change's card has. */
@@ -348,6 +355,8 @@ public final class RequestForm extends JPanel {
 				if (tau.WebGateway.ASK.equals(ask.id()) && ask.option(a) != null) {
 					// Tau's web check: the choice by its button's words; the exact address is shown above.
 					p.add(body(ask.option(a).label(), false));
+				} else if (exact(r)) {
+					p.add(body(answerWords(ask, a), false)); // what it was is shown above
 				} else {
 					p.add(body(ask.prompt() + "  →  " + answerWords(ask, a), false));
 				}
@@ -541,8 +550,10 @@ public final class RequestForm extends JPanel {
 		final JRadioButton no = radio("Decline");
 		private final ButtonGroup group = new ButtonGroup();
 
-		ApprovalInput(Inbox.Ask ask) {
-			super(ask);
+		/** {@code exact}: the prompt is what a yes does, shown as {@link ExactInput} shows an address. */
+		ApprovalInput(Inbox.Ask ask, boolean exact) {
+			super(ask, !exact);
+			if (exact) add(exactly(ask.prompt()));
 			group.add(yes);
 			group.add(no);
 			yes.addItemListener(e -> onChange());
@@ -551,6 +562,7 @@ public final class RequestForm extends JPanel {
 			add(no);
 			offer(ask.grants(), yes::isSelected);
 			finish();
+			if (exact) hideChoices();
 		}
 
 		/** The card's buttons choose instead of the radio choices. */
@@ -604,11 +616,7 @@ public final class RequestForm extends JPanel {
 
 		ExactInput(Inbox.Ask ask) {
 			super(ask, false);
-			SelectableText exact = SelectableText.technical(ask.prompt());
-			exact.setWrapStyleWord(false); // an address breaks anywhere, filling each line
-			exact.setBorder(BorderFactory.createCompoundBorder(Borders.field(), BorderFactory.createEmptyBorder(6, 8, 6, 8)));
-			exact.setAlignmentX(LEFT_ALIGNMENT);
-			add(exact);
+			add(exactly(ask.prompt()));
 			finish();
 		}
 
@@ -616,6 +624,15 @@ public final class RequestForm extends JPanel {
 		Object value() {
 			return chosen;
 		}
+	}
+
+	/** {@code text} in monospace on a field ground, every character of it. */
+	private static SelectableText exactly(String text) {
+		SelectableText exact = SelectableText.technical(text);
+		exact.setWrapStyleWord(false); // an address breaks anywhere, filling each line
+		exact.setBorder(BorderFactory.createCompoundBorder(Borders.field(), BorderFactory.createEmptyBorder(6, 8, 6, 8)));
+		exact.setAlignmentX(LEFT_ALIGNMENT);
+		return exact;
 	}
 
 	static final class CheckboxesInput extends AskInput {

@@ -147,6 +147,9 @@ with its time, agent, destination and kind:
   site it was sent on to is listed too, in order, even if Tau then stopped;
   a page or search Tau held for your answer, or that you blocked, before
   anything went out sent nothing and is not listed;
+- a link you approve for an agent opens in your own browser, like one you
+  press in a chat, so it is not listed; its card stays in the Inbox
+  ([NAVIGATION.md](NAVIGATION.md#what-an-agent-can-ask-to-do-on-your-desktop));
 - Tau's own look for a new version shows as "Update check", to
   `api.github.com`;
 - a tool server call shows the server's host, and a call to one added in Tau shows the name it was given there with its host ("notion · mcp.notion.com");
