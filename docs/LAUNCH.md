@@ -106,6 +106,16 @@ It compares stored versions, brings gods onto the stored model and current
 caps, resumes fault suspensions, and verifies the result. Without a stored
 model, god setup waits. Deliberate suspensions remain in force.
 
+**Saved peers.** Version 5 of Tau's adapter separates the old peer directory
+into display settings and a pending import for each principal. Before
+recovered work starts, the pass adds missing keys and names to the
+[P2P adapter's directory](proposals/NETWORK.md#node-directories). Existing
+Covia entries win, including ones with no local name. The import and removal
+of the corresponding pending list commit together for each principal.
+Disabling the adapter defers the transfer until a launch with it enabled.
+A failed transfer keeps its pending list for retry. Both the list and any
+names stay out of the read-only map view.
+
 The pass records versions and a fingerprint of the standard agent setup and
 shipped skills. Once serving, Tau asks Eir about unresolved problems and asks
 her to upgrade the owner's agents when versions or that fingerprint changed

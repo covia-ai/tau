@@ -89,19 +89,30 @@ permission to act.
 | Saved node key and optional label | Acting principal in Tau | Stays on the map unless hidden, grey without a direct authenticated connection. |
 | Published directory (proposed) | Its publisher | Can be browsed separately with attribution. |
 
-**One directory per principal.** `TauAdapter` keeps a Convex
-`MapComponent` under `users/<principal>/peers-directory` in its
-[encrypted state](../APP_STATE.md). Its keys are canonical node
-`did:key` values. The principal and their authorised agents have the
-usual read-only view at `x/brightside/peers-directory`. Only Tau edits it.
-These choices stay out of shared peer records and venue-wide events.
+**One directory per principal.** Covia's P2P adapter binds Convex's
+`P2PBookmarks` to the acting identity's private, durable adapter state.
+Tau uses the adapter's `savedPeers` handle to read and edit the same list
+without creating jobs. The key is a canonical node `did:key`. The venue,
+each user and each agent have separate directories. The caller's authority
+selects the directory, including when acting for an account. The adapter
+works with `join` off. Saving a key never dials it or publishes it.
 
-Each value is a map. For example, `{"saved":true,"name":"Lab","hidden":true}`
-keeps a peer under a personal name while hiding it. Absent fields give the
-defaults. Only `saved` pins a node. A hidden node can have no bookmark.
-Forgetting removes `saved` and `name`. Restoring removes `hidden`. Each
-edit preserves unrelated fields and an empty record drops out. Discovery,
-redial history and layout never create entries.
+| Operation | Input and effect |
+|---|---|
+| `v/ops/p2p/saved` | `{}` returns `peers` with a `did` and optional local `name` for each entry. |
+| `v/ops/p2p/save` | `{"did":"…","name":"Lab"}` saves the key and replaces its name. Omit the name to follow the advertised name. |
+| `v/ops/p2p/forget` | `{"did":"…"}` removes the key and local name. |
+
+The corresponding abilities are `p2p/saved/read`, `p2p/saved/save` and
+`p2p/saved/forget` on `<account DID>/x/p2p`. Operation calls also need
+permission to invoke the operation and follow the normal job history rules.
+Venue discovery access alone grants none of these. Membership and names stay out of venue-wide events,
+the discovery snapshot and the map settings.
+
+Tau keeps `hidden` and other display preferences by node ID at
+`x/brightside/peer-settings`. Hiding a peer leaves its bookmark intact.
+Forgetting a peer leaves visibility unchanged. An [upgrade](../LAUNCH.md#the-startup-pass)
+moves old bookmarks once, preserving any existing Covia entries.
 
 **Contact policies.** Saving, hiding and forgetting have no effect on
 connections, messages or trust. A future personal rule such as “never

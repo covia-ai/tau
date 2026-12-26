@@ -85,7 +85,8 @@ that call the old operation names still work.
   *Connect…* to connect your Home to its node ID.
   Right-click a peer or open its details to save it, give it a local name,
   forget it or hide it without disconnecting. Choose *Discover* to browse
-  other nodes.
+  other nodes. The map shares its saved peers with Covia's P2P operations
+  for the acting identity, even offline.
   Examples, configured MCP servers and trusted websites remain optional.
 - Coding jobs are off until you turn them on, and *Turn off* now stops every
   project, including those declared in `config.json`

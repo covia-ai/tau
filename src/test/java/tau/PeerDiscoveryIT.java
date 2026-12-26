@@ -38,6 +38,62 @@ class PeerDiscoveryIT {
 	Path home;
 
 	@Test
+	void versionFourBookmarksTransferOnceWhenTheAdapterBecomesAvailable() throws Exception {
+		try (var directory = new StoreTestDirectory()) {
+			var config = SharedVenue.config(directory.path()).assoc(Config.STORE,
+				Strings.create(directory.path().resolve("venue.etch").toString()));
+			var adapters = RT.ensureMap(config.get(Config.ADAPTERS));
+			var disabled = config.assoc(Config.ADAPTERS, adapters.assoc(Strings.create("p2p"), Maps.of("enabled", false)));
+			String a = UCAN.toDIDKey(convex.core.data.AccountKey.dummy("aa")).toString();
+			String b = UCAN.toDIDKey(convex.core.data.AccountKey.dummy("bb")).toString();
+			String c = UCAN.toDIDKey(convex.core.data.AccountKey.dummy("cc")).toString();
+			AString owner;
+			AString operator;
+			try (var venue = EmbeddedVenue.launch(config)) {
+				owner = Strings.create(Identity.of("directory-import").userDID(venue.did()));
+				operator = Strings.create(venue.did());
+				venue.tau().peerDirectory(owner).save(b, "Existing");
+				var state = venue.engine().adapterState(TauAdapter.NAME);
+				state.write(state.userPath(owner, "peers-directory"), Maps.of(
+					a, Maps.of("saved", true, "hidden", true, "future", "keep"),
+					b, Maps.of("saved", true, "name", "Older"),
+					c, Maps.of("hidden", true)));
+				state.write(state.userPath(operator, "peers-directory"), Maps.of(a, Maps.of("saved", true, "name", "Admin")));
+				var versions = venue.engine().getVenueState().cursor().path(covia.lattice.Covia.ADAPTER_VERSIONS);
+				versions.set(RT.ensureMap(versions.get()).assoc(Strings.create(TauAdapter.NAME),
+					convex.core.data.prim.CVMLong.create(4)));
+			}
+			try (var venue = EmbeddedVenue.launch(disabled)) {
+				assertNull(venue.engine().findAdapter(P2PAdapter.class));
+				var map = venue.tau().peerDirectory(owner);
+				assertTrue(map.read().saved().isEmpty());
+				assertEquals(java.util.Set.of(a, c), map.read().hidden());
+				assertThrows(IllegalStateException.class, () -> map.save(c, "Second writer"));
+				var state = venue.engine().adapterState(TauAdapter.NAME);
+				assertEquals(Maps.of(a, "", b, "Older"), state.read(state.userPath(owner, "peers-import")));
+				assertNull(venue.resolve(owner.toString(), "x/brightside/peers-import"));
+			}
+			try (var venue = EmbeddedVenue.launch(config)) {
+				var state = venue.engine().adapterState(TauAdapter.NAME);
+				var map = venue.tau().peerDirectory(owner);
+				assertEquals(java.util.Map.of(a, "", b, "Existing"), map.read().saved());
+				assertEquals(java.util.Map.of(a, "Admin"), venue.tau().peerDirectory(operator).read().saved());
+				assertEquals(Maps.of(a, Maps.of("hidden", true, "future", "keep"), c, Maps.of("hidden", true)),
+					state.read(state.userPath(owner, "peer-settings")));
+				assertNull(state.read(state.userPath(owner, "peers-directory")));
+				assertNull(state.read(state.userPath(owner, "peers-import")));
+				assertNull(state.read(state.userPath(operator, "peers-import")));
+				map.forget(a);
+			}
+			try (var venue = EmbeddedVenue.launch(config)) {
+				var choices = venue.tau().peerDirectory(owner).read();
+				assertEquals(java.util.Map.of(b, "Existing"), choices.saved(), "a forgotten peer stays forgotten");
+				assertEquals(java.util.Set.of(a, c), choices.hidden());
+			}
+		}
+	}
+
+	@Test
 	void personalDirectorySurvivesAStoreRestartWithoutJoining() throws Exception {
 		try (StoreTestDirectory directory = new StoreTestDirectory()) {
 			var config = SharedVenue.config(directory.path()).assoc(Config.STORE,

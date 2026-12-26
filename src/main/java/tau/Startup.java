@@ -24,7 +24,7 @@ import covia.venue.Engine;
  * this build's. Tau's adapters' own state is already in this build's shape, by
  * their {@code stateSteps}; a step that needs the venue, such as one that
  * moves a value between an adapter's state and a person's secrets, belongs
- * here. There are none yet.</li>
+ * here. This includes moving saved peers to Covia.</li>
  * <li><b>Repair</b>: bring the gods up to date with the chosen model, their
  * caps included, and resume one stopped by a fault ({@link God#ensure}).</li>
  * <li><b>Verify</b>: check that each god is there, configured as it should be,
@@ -72,9 +72,16 @@ public final class Startup {
 		AMap<AString, ACell> to = Maps.of(K_TAU, TauAdapter.version(), K_COVIA, Engine.jarVersion());
 		AMap<AString, ACell> from = tau.startupVersions();
 		migrate(from, to);
+		List<String> problems = new ArrayList<>();
+		try {
+			tau.importSavedPeers();
+		} catch (RuntimeException e) {
+			log.warn("Could not finish importing saved peers", e);
+			problems.add("Some saved peers could not be imported. Tau will retry at the next launch.");
+		}
 		String model = tau.model();
 		if (model != null) Gods.ensureAll(engine, model);
-		List<String> problems = verify(engine, model);
+		problems.addAll(verify(engine, model));
 		// A store that never started has no agents of the owner's to bring up to date.
 		String setup = AgentSetup.fingerprint();
 		ACell recorded = tau.startupSetup();

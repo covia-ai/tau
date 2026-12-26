@@ -196,7 +196,9 @@ name again. The card keeps a different advertised name visible and search
 matches both. Saved peers without a connection stay grey, even when the
 Home has left the network. *Forget peer…* clears the saved key and name
 without reversing a removal. See [node directories](NETWORK.md#node-directories)
-for storage and access.
+for storage and access. While the map is open, a [watcher](../WATCHER.md)
+checks the acting principal's saved list for changes through Covia operations.
+It reads the local adapter without jobs or a P2P subscription to private data.
 
 An agent marked *Advertised* is a claim by that node. Its map key combines
 the node key and the full agent address, so another peer advertising the

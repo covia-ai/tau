@@ -31,6 +31,7 @@ import covia.exception.ConflictException;
 import covia.exception.CoviaException;
 import covia.exception.InvalidInputException;
 import covia.adapter.AAdapter;
+import covia.adapter.P2PAdapter;
 import covia.adapter.PassedInput;
 import covia.adapter.notify.NotificationAdapter;
 import covia.adapter.notify.NotificationSource;
@@ -278,11 +279,44 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	/** Where a person's Peers map settings sit in this adapter's state, below their DID. */
 	static final String MAP_SETTINGS = "peers-map";
 
+	/**
+	 * Transfer v4 selections before recovered jobs start. If P2P is disabled,
+	 * keep the import for another launch. Replaying must never resurrect a
+	 * forgotten key or overwrite an existing Covia label.
+	 */
+	void importSavedPeers() {
+		var adapter = engine.findAdapter(P2PAdapter.class);
+		if (adapter == null) return;
+		AMap<AString, ACell> users = RT.ensureMap(RT.getIn(adapterState().get(), K_USERS));
+		if (users == null) return;
+		for (var user : users.entrySet()) {
+			if (RT.getIn(user.getValue(), PeerSettingsStep.PENDING) == null) continue;
+			AString owner = user.getKey();
+			var source = adapterState(owner);
+			var handle = adapter.savedPeers(engine.context(owner));
+			engine.getVenueState().execute(draft -> {
+				var state = source.inVenue(draft);
+				String path = state.userPath(owner, PeerSettingsStep.PENDING.toString());
+				AMap<AString, AString> pending = RT.ensureMap(state.read(path));
+				if (pending == null) return;
+				var target = handle.inVenue(draft);
+				var existing = target.list();
+				for (var peer : pending.entrySet()) {
+					String did = peer.getKey().toString();
+					if (!existing.containsKey(did)) target.save(did, peer.getValue().toString());
+				}
+				state.delete(path);
+			});
+		}
+	}
+
 	/** Bound to this principal even if the desktop switches roles during a write. */
 	public tau.peers.PeerDirectory peerDirectory(AString userDID) {
 		var users = Covia.entry(adapterState(userDID).cursor(), K_USERS);
 		var person = Covia.entry(users, userDID);
-		return new tau.peers.PeerDirectory(Covia.entry(person, Strings.create("peers-directory")),
+		var adapter = engine.findAdapter(P2PAdapter.class);
+		var bookmarks = adapter == null ? null : adapter.savedPeers(engine.context(userDID));
+		return new tau.peers.PeerDirectory(Covia.entry(person, PeerSettingsStep.SETTINGS), bookmarks,
 			UCAN.toDIDKey(engine.getAccountKey()).toString(), engine::flush);
 	}
 
@@ -578,7 +612,12 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	 */
 	@Override
 	public AForkableCursor<ACell> latticeView(AString owner, RequestContext ctx) {
-		return Covia.entry(Covia.entry(adapterState(owner).cursor(), K_USERS), owner);
+		AForkableCursor<ACell> mine = Covia.entry(Covia.entry(adapterState(owner).cursor(), K_USERS), owner);
+		// Imports can wait across a disabled adapter or a failed launch. An agent
+		// reading the map must never acquire its owner's private bookmark list.
+		AMap<AString, ACell> person = RT.ensureMap(mine.getOrDefault(null));
+		if (person == null || !person.containsKey(PeerSettingsStep.PENDING)) return mine;
+		return convex.lattice.cursor.Cursors.create((ACell) person.dissoc(PeerSettingsStep.PENDING));
 	}
 
 	/**
@@ -601,7 +640,8 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	/** What this adapter stores, version by version (docs/APP_STATE.md, "Changing a stored shape"). */
 	@Override
 	public List<covia.venue.migration.MigrationStep> stateSteps() {
-		return List.of(new ClaudeCodeAutoStep(), new PrivilegesStep(), new ModelSilenceStep(), new PeerDirectoryStep());
+		return List.of(new ClaudeCodeAutoStep(), new PrivilegesStep(), new ModelSilenceStep(), new PeerDirectoryStep(),
+			new PeerSettingsStep());
 	}
 
 	@Override

@@ -102,7 +102,7 @@ public final class PeersScreen extends JPanel {
 	private boolean frameResults;
 	private final ScreenBar filters = new ScreenBar();
 	private final Timer searchLater = new Timer(160, e -> filterPeers());
-	private PeerDirectory directory;
+	private volatile PeerDirectory directory;
 	private PeerDirectory.Snapshot choices = PeerDirectory.Snapshot.EMPTY;
 	private AutoCloseable subscription;
 	private final Supplier<PeerGraph> local;
@@ -310,6 +310,15 @@ public final class PeersScreen extends JPanel {
 			}
 		});
 
+		// Adapter operations can change the acting person's saved peers without a network event.
+		if (network != null) tau.ui.binding.Watcher.watch(this, () -> {
+			var current = directory;
+			return current == null ? null : current.savedValue();
+		}, ignored -> {
+			// A change of principal can overtake delivery. Always read the current binding.
+			readDirectory(false);
+			filterPeers();
+		});
 		addHierarchyListener(e -> {
 			if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) followSource();
 		});
@@ -616,7 +625,7 @@ public final class PeersScreen extends JPanel {
 			c.add(bodyRow(peer, lamp(SolarMap.lamp(peer.status())), null), ROW);
 		}
 		if (peers.size() > 4) c.add(Labels.small("Choose Whole map to see more."));
-		if (directory != null) {
+		if (directory != null && directory.canSave()) {
 			JButton add = RowKeys.id(Buttons.secondary("Save peer by ID…"), "action:save");
 			add.addActionListener(e -> editPeer(null));
 			c.add(add, "gaptop 6");
@@ -749,7 +758,7 @@ public final class PeersScreen extends JPanel {
 		}
 		commands.add(command("Copy node ID", "copy", key, () -> Clipboard.copy(key, map)));
 		PeerDirectory target = directory;
-		if (target != null) {
+		if (target != null && target.canSave()) {
 			boolean saved = choices.saved().containsKey(key);
 			commands.add(command(saved ? "Edit local name…" : "Save peer…", "book-open",
 				"Keep this peer on your map when disconnected and optionally give it a local name", () -> {

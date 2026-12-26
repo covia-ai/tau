@@ -437,10 +437,12 @@ peer's advertised name. *Discover → Saved peers* filters the map to
 your visible saved entries. *Forget peer…* removes the saved entry and
 local name. A connected peer can still appear.
 
-Tau keeps saved keys, names and map removals in the acting person's
-[encrypted adapter state](APP_STATE.md). Their authorised agents can
-read these choices at `x/brightside/peers-directory`. Tau does not share
-them with the P2P network. The operator has a separate directory.
+The [directory](proposals/NETWORK.md#node-directories) lives in Covia's
+P2P adapter state in the [encrypted venue store](APP_STATE.md). The user,
+operator and each agent have separate lists. With the adapter enabled,
+saving works even when `join` is false. The Peers map and Covia's operations
+use the same list for the same acting identity. Tau keeps map removals
+separately at `x/brightside/peer-settings`.
 
 To hide a peer and its advertised agents, right-click the peer or select
 it and choose *Remove from map* at the bottom of its details. The network
