@@ -172,6 +172,13 @@ public final class Providers {
 		return p.needsApiKey() ? "Your key" : "On this computer";
 	}
 
+	/** As {@link #marker(String)}, but "Needs your key" when {@code hasKey} finds none for the model's provider. */
+	public static String marker(String modelOp, java.util.function.Predicate<String> hasKey) {
+		if (modelOp == null || tau.plan.IncludedModels.isIncluded(modelOp)) return marker(modelOp);
+		Provider p = byId(providerOf(modelOp));
+		return (p != null && p.needsApiKey() && !hasKey.test(p.id())) ? "Needs your key" : marker(modelOp);
+	}
+
 	/** The provider id inside a {@code v/models/<provider>/<id>} path, the echo bot's for its operation, or null. */
 	public static String providerOf(String modelOp) {
 		if (ECHO_OPERATION.equals(modelOp)) return ECHO;

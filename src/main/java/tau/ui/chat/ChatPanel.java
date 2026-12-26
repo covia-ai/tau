@@ -148,16 +148,25 @@ public final class ChatPanel extends JPanel {
 			return null;
 		}
 
+		/** The open requests in the Inbox from the agent of this chat, whichever chat they came from; none by default. */
+		default List<tau.Inbox.Request> openRequests() {
+			return List.of();
+		}
+
+		/** Shows {@code request} in the Inbox; nothing by default. */
+		default void showRequest(tau.Inbox.Request request) {
+		}
+
 		/** Opens Agent info for the agent of this chat; nothing by default. */
 		default void openAgentInfo() {
 		}
 
 		/**
-		 * Whether chat {@code sessionId} has used the owner's private data, so
+		 * Whether {@code agentId}'s chat {@code sessionId} has used the owner's private data, so
 		 * Tau asks before it searches the web or opens a new site. Called off
 		 * the event thread. False by default.
 		 */
-		default boolean chatUsedPrivateData(String sessionId) {
+		default boolean chatUsedPrivateData(String agentId, String sessionId) {
 			return false;
 		}
 
@@ -325,12 +334,26 @@ public final class ChatPanel extends JPanel {
 
 		scroll = Scrolls.vertical(column);
 		scroll.getViewport().addComponentListener(new ComponentAdapter() {
+			private int height;
+
 			@Override
 			public void componentResized(ComponentEvent e) {
+				// Words that wrap anew make the chat longer or shorter: one read from its end stays at its end.
+				// The view has its new height by now, so where it ended is told by the old one.
+				var bar = scroll.getVerticalScrollBar();
+				int now = scroll.getViewport().getHeight();
+				boolean end = bar.getValue() + Math.max(height, now) >= bar.getMaximum() - 2;
+				height = now;
 				column.setAvailableWidth(scroll.getViewport().getWidth());
+				if (end) scrollToBottom();
 			}
 		});
 
+		addHierarchyListener(e -> {
+			if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing() && endWhenShown) scrollToBottom();
+		});
+
+		input.getAccessibleContext().setAccessibleName("Message");
 		input.setLineWrap(true);
 		input.setWrapStyleWord(true);
 		input.setBorder(BorderFactory.createEmptyBorder(9, 12, 9, 12));
@@ -399,8 +422,8 @@ public final class ChatPanel extends JPanel {
 		send.setMinimumSize(new Dimension(sendSize.width, defaultComposerHeight));
 
 		// The conversation menu: a quiet icon button the height of the composer,
-		// never the focus owner — the input keeps it — opening the menu upwards.
-		more.setFocusable(false);
+		// opening the menu upwards. A click leaves the input its focus.
+		more.setRequestFocusEnabled(false);
 		more.addActionListener(e -> showConversationMenu());
 		Dimension moreSize = new Dimension(more.getPreferredSize().width + 6, defaultComposerHeight);
 		more.setPreferredSize(moreSize);
@@ -588,6 +611,33 @@ public final class ChatPanel extends JPanel {
 		waitingOnYou = waiting;
 		if (liveTurn != null) showBeat();
 	}
+
+	/**
+	 * What waits in the Inbox changed: the bubble says so while the turn in
+	 * flight is held up by a question to the owner.
+	 */
+	public void showAsked() {
+		if (thinkingBubble == null || host == null) return;
+		tau.Inbox.Request asked = askedHere(host.openRequests(), session == null ? null : session.sessionId(), turnBegan);
+		thinkingBubble.setAsked(asked == null ? null : () -> host.showRequest(asked));
+	}
+
+	/**
+	 * The newest of {@code open} asked by the turn in flight in chat {@code chat},
+	 * or null. A request names its chat; where it or a new chat has no name
+	 * yet, one asked since the turn began counts.
+	 */
+	static tau.Inbox.Request askedHere(List<tau.Inbox.Request> open, String chat, long turnBegan) {
+		tau.Inbox.Request newest = null;
+		for (tau.Inbox.Request r : open) {
+			boolean here = (r.session() != null && chat != null) ? chat.equals(r.session()) : r.created() >= turnBegan;
+			if (here && (newest == null || r.created() > newest.created())) newest = r;
+		}
+		return newest;
+	}
+
+	/** When the turn the bubble shows began, in epoch millis. */
+	private long turnBegan;
 
 	/** Where the beat of the turn in flight goes: the window's status slot. */
 	public void onPresence(java.util.function.Consumer<tau.ui.character.Presence.Beat> listener) {
@@ -908,6 +958,63 @@ public final class ChatPanel extends JPanel {
 	private record Note(int after, Component row, String problem) {
 	}
 
+	/** When each message whose reply this chat waited for was sent, by the venue's clock: their failures show as the wait ends. */
+	private final java.util.Set<Long> waitedFor = new java.util.HashSet<>();
+	/** The failed turn last shown from the venue's record, by when it began. */
+	private long failureShown;
+	/** A failure this recent is news, so a plan refusal shows its card, which acts on the plan as it stands now. */
+	private static final long FAILED_JUST_NOW_MS = 60_000;
+
+	/**
+	 * Shows why the conversation's latest turn failed when nobody here was
+	 * waiting for it: it answered a queued message, or it failed while this chat
+	 * wasn't open. A turn that was waited for shows its failure as the wait ends.
+	 *
+	 * @param failed the latest turn when it failed, or null when it didn't
+	 * @param queued how many messages the venue holds that no turn has read yet:
+	 *               the transcript may still show ones this turn read as queued
+	 */
+	public void showFailedTurn(SessionHistory.FailedTurn failed, long queued) {
+		if (failed == null || failed.began() == failureShown) return;
+		if (waitedFor.stream().anyMatch(failed::answers)) return;
+		// Sent, but not known to be taken yet, so this may be the turn being waited for. The next update asks again
+		if (busy && (acceptedSession == null || !acceptedSession.isDone())) return;
+		failureShown = failed.began();
+		Throwable failure = new RuntimeException(failed.error());
+		boolean now = System.currentTimeMillis() - failed.ended() < FAILED_JUST_NOW_MS;
+		if (now) showFailure(failure);
+		else appendProblem(tau.ui.Problems.describe(failure));
+		raiseLastNote(queued);
+	}
+
+	/** A failure, as the plan's own card when the plan refused it, else as a problem. */
+	private void showFailure(Throwable failure) {
+		if (!appendPlanRefusal(failure)) appendProblem(tau.ui.Problems.describe(failure));
+	}
+
+	/**
+	 * Moves the note just added up under the turn it is about: above the last
+	 * {@code queued} messages waiting, and above the turn in progress with the
+	 * message it answers.
+	 */
+	private void raiseLastNote(long queued) {
+		Note note = notes.remove(notes.size() - 1);
+		int after = displayed.size();
+		while (queued-- > 0 && after > 0 && displayed.get(after - 1) instanceof SessionHistory.Message m && m.waiting()) after--;
+		column.remove(note.row());
+		int at = column.getComponentCount() - (displayed.size() - after);
+		if (busy && after > 0) {
+			after--;
+			for (Component live : new Component[] { thinkingRow, liveRow, liveReplyRow }) {
+				if (live != null && indexOf(live) >= 0) at = Math.min(at, indexOf(live));
+			}
+			at--;
+		}
+		notes.add(new Note(after, note.row(), note.problem()));
+		column.add(note.row(), Math.max(0, Math.min(at, column.getComponentCount())));
+		column.revalidate();
+	}
+
 	/** The last failure this chat shows, as a fact for {@link tau.ui.nav.NavPage#facts}. */
 	public List<String> facts() {
 		for (int i = notes.size() - 1; i >= 0; i--) {
@@ -943,7 +1050,11 @@ public final class ChatPanel extends JPanel {
 		if (items.isEmpty() && displayed.isEmpty() && emptyState.getParent() == column && (!keepNotes || notes.isEmpty())) return;
 		column.clear();
 		displayed.clear();
-		if (!keepNotes) notes.clear();
+		if (!keepNotes) {
+			notes.clear();
+			waitedFor.clear();
+			failureShown = 0;
+		}
 		waitAnswers = tau.chat.WaitAnswers.of(items);
 		int next = 0;
 		for (SessionHistory.Item it : items) {
@@ -954,6 +1065,7 @@ public final class ChatPanel extends JPanel {
 		for (; next < notes.size(); next++) column.add(notes.get(next).row());
 		if (items.isEmpty() && notes.isEmpty()) showEmptyState();
 		updateOrbit();
+		refreshPrivate(); // a past chat may have used private data before it was opened
 		column.revalidate();
 		column.repaint();
 		scrollToBottom();
@@ -1047,13 +1159,14 @@ public final class ChatPanel extends JPanel {
 		if (busy || sessionActive) return;
 		if (live.equals(displayed)) return;
 		rebuild(live, true);
-		refreshPrivate();
 	}
 
 	public void clearMessages() {
 		column.clear();
 		displayed.clear();
 		notes.clear();
+		waitedFor.clear();
+		failureShown = 0;
 		shownEarlier.clear();
 		showEmptyState();
 		updateOrbit();
@@ -1069,6 +1182,7 @@ public final class ChatPanel extends JPanel {
 		deliveryTail = CompletableFuture.completedFuture(null);
 		hideThinking();
 		clearMessages();
+		refreshPrivate();
 		input.setText("");
 		lastSelectedBubble = null;
 		setInputEnabled(session != null);
@@ -1083,7 +1197,7 @@ public final class ChatPanel extends JPanel {
 	private void setInputEnabled(boolean on) {
 		input.setEnabled(on);
 		emptyState.setChoosable(on);
-		send.setEnabled(on);
+		syncSending();
 		more.setEnabled(on);
 		voice.setEnabled(on);
 	}
@@ -1160,12 +1274,54 @@ public final class ChatPanel extends JPanel {
 			+ "summary, which keeps it quick and focused. Every message is kept: open\n"
 			+ "the summary here to read the earlier conversation again.",
 			"Compact", "Cancel");
-		if (go && session == s && !busy) deliver(COMPACT_REQUEST);
+		if (go && session == s && !busy && !switching.getAsBoolean()) deliver(COMPACT_REQUEST);
 	}
 
 	// ------------------------------------------------------------------
 	// Sending
 	// ------------------------------------------------------------------
+
+	/** Whether a message has gone out whose reply is still awaited. */
+	boolean waitingForReply() {
+		return busy;
+	}
+
+	/** Whether another agent's chat is on its way to replace this one ({@link #holdSendingWhile}). */
+	private java.util.function.BooleanSupplier switching = () -> false;
+	/** Whether the owner has been told that this switch holds their message. */
+	private boolean toldHeld;
+
+	/** Sends nothing while {@code switching}: the owner has chosen another agent, and this chat is still the last one's. */
+	public void holdSendingWhile(java.util.function.BooleanSupplier switching) {
+		this.switching = switching;
+	}
+
+	/** Send can be pressed while there is a chat to send to and none is on its way to replace it. */
+	public void syncSending() {
+		boolean hold = switching.getAsBoolean();
+		if (!hold) toldHeld = false;
+		send.setEnabled(input.isEnabled() && !hold);
+	}
+
+	/** Whether Send can be pressed. */
+	boolean canSend() {
+		return send.isEnabled();
+	}
+
+	/** Puts words that didn't go out back in the box, after any draft there, for the owner to send. Null for none. */
+	public void keepUnsent(String text) {
+		if (text == null) return;
+		if (voice.busy()) voice.stopListening(); // which could send them at the next pause
+		input.append(input.getText().isBlank() ? text : "\n\n" + text);
+	}
+
+	/** Whether sending waits for the next agent's chat. The message stays in the box, and the owner is told so once. */
+	private boolean held() {
+		if (!switching.getAsBoolean()) return false;
+		if (!toldHeld) appendSystem((startingUp ? APP_NAME + " is starting up." : "Another chat is opening.") + " Your message is still in the box: send it once the chat is ready.");
+		toldHeld = true;
+		return true;
+	}
 
 	/** Sends the composer's draft, as Enter and Send do; while dictating, once the words are in. */
 	private void send() {
@@ -1184,7 +1340,15 @@ public final class ChatPanel extends JPanel {
 	private void sendDraft(boolean reviewed, Voice.Sent sent) {
 		String text = input.getText().trim();
 		if (text.isEmpty() || !keyStore.isDone()) return;
+		if (held()) {
+			// Not to be sent by a later pause, once the owner has been told it waits for them.
+			if (!reviewed) voice.stopListening();
+			return;
+		}
+		ChatSession s = session;
 		if (!keyChecked(text)) return;
+		// Asking can take a while: the chat must still be the one the owner sent it to.
+		if (session != s || held()) return;
 		ACell message = voice.message(text, reviewed, sent);
 		input.setText("");
 		deliver(text, message);
@@ -1265,8 +1429,8 @@ public final class ChatPanel extends JPanel {
 				return false;
 			case PRIVATE:
 				if (h != null && privateAgent != null) {
+					input.setText(""); // first, since what can't be sent comes back to it
 					h.askPrivateAgent(privateAgent, text);
-					input.setText("");
 				}
 				return false;
 			default:
@@ -1423,6 +1587,11 @@ public final class ChatPanel extends JPanel {
 	 */
 	public void sendAsOwner(String text) {
 		if (text == null || text.isBlank() || session == null) return;
+		if (switching.getAsBoolean()) {
+			keepUnsent(text);
+			held();
+			return;
+		}
 		deliver(text);
 	}
 
@@ -1455,10 +1624,11 @@ public final class ChatPanel extends JPanel {
 			protected ChatSession.Reply doInBackground() throws Exception {
 				return s.send(message, sid -> {
 					accepted.complete(sid);
+					long at = s.askedAt();
 					SwingUtilities.invokeLater(() -> {
-						if (session == s && bindingVersion == version && liveTurn != null && liveTurn.accepted()) {
-							showStatus(liveTurn.status());
-						}
+						if (session != s || bindingVersion != version) return;
+						waitedFor.add(at);
+						if (liveTurn != null && liveTurn.accepted()) showStatus(liveTurn.status());
 					});
 				});
 			}
@@ -1489,15 +1659,17 @@ public final class ChatPanel extends JPanel {
 					// venue's record has it. When only the wait was stopped the turn may still
 					// finish on the venue; reconciling by session id lets the watcher show it.
 					boolean ended = failure instanceof ChatSession.StoppedException;
-					if (ended && broken != null) addMessage(SessionHistory.Message.interrupted(broken));
+					if (!ended) waitedFor.remove(s.askedAt());
+					if (ended && broken != null) addInterrupted(broken);
 					appendSystem(ended ? "This reply was stopped." : "Stopped waiting for this reply.");
 					String sid = accepted.isCompletedExceptionally() ? null : accepted.getNow(null);
 					if (sid != null) conversationCommitted.accept(sid);
 				} else {
 					log.warn("Chat send failed", failure);
 					// What had arrived stays, marked, as the venue's own record of the turn has it.
-					if (broken != null) addMessage(SessionHistory.Message.interrupted(broken));
-					if (!appendPlanRefusal(failure)) appendProblem(tau.ui.Problems.describe(failure));
+					if (broken != null) addInterrupted(broken);
+					showFailure(failure);
+					raiseLastNote(Long.MAX_VALUE);
 				}
 				focusInput();
 			}
@@ -1569,7 +1741,7 @@ public final class ChatPanel extends JPanel {
 			if (failure != null) {
 				Throwable cause = unwrap(failure);
 				log.warn("Queued chat delivery failed", cause);
-				if (!appendPlanRefusal(cause)) appendProblem(tau.ui.Problems.describe(cause));
+				showFailure(cause);
 			} else {
 				conversationCommitted.accept(result.sessionId());
 			}
@@ -1597,12 +1769,8 @@ public final class ChatPanel extends JPanel {
 		});
 		chatPrivate.setToolTipText(PRIVATE_CHAT_TIP);
 		chatPrivate.getAccessibleContext().setAccessibleName(PRIVATE_CHAT);
-		chatPrivate.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-		chatPrivate.addMouseListener(new MouseAdapter() {
-			@Override
-			public void mouseClicked(MouseEvent e) {
-				if (host != null) host.openWebReading();
-			}
+		chatPrivate.onPress(() -> {
+			if (host != null) host.openWebReading();
 		});
 		chatPrivate.setVisible(false);
 		chatHead.add(headName, "wmin 0");
@@ -1625,7 +1793,9 @@ public final class ChatPanel extends JPanel {
 			chatPrivate.setVisible(false);
 			return;
 		}
-		CompletableFuture.supplyAsync(() -> h.chatUsedPrivateData(id), work -> Thread.ofVirtual().start(work)).whenComplete((priv, failure) ->
+		if (!id.equals(privateFor)) chatPrivate.setVisible(false); // another chat's
+		String agent = s.config().agentId();
+		CompletableFuture.supplyAsync(() -> h.chatUsedPrivateData(agent, id), work -> Thread.ofVirtual().start(work)).whenComplete((priv, failure) ->
 			SwingUtilities.invokeLater(() -> {
 				if (check != privateCheck) return;
 				boolean shown = Boolean.TRUE.equals(priv) || (failure == null && chatPrivate.isVisible() && id.equals(privateFor));
@@ -1652,6 +1822,32 @@ public final class ChatPanel extends JPanel {
 		// optimistically and keeps `displayed` in step so the watcher's compare
 		// doesn't re-render our own turns.
 		addMessage(new SessionHistory.Message(role, text, origin, waiting));
+	}
+
+	/** Where in the transcript the messages still queued start: its length when none is. */
+	private int beforeQueued() {
+		int at = displayed.size();
+		while (at > 0 && displayed.get(at - 1) instanceof SessionHistory.Message m && m.waiting()) at--;
+		return at;
+	}
+
+	/** What had arrived of a reply that broke off, above any message queued behind it. */
+	private void addInterrupted(String text) {
+		SessionHistory.Message part = SessionHistory.Message.interrupted(text);
+		int at = beforeQueued(), queued = displayed.size() - at;
+		if (queued == 0) {
+			addMessage(part);
+			return;
+		}
+		// Its turn's steps go under it, as in the venue's record
+		int above = column.getComponentCount() - queued;
+		if (at > 0 && displayed.get(at - 1) instanceof SessionHistory.Activity) {
+			at--;
+			above--;
+		}
+		displayed.add(at, part);
+		column.add(rowFor(part), Math.max(0, above));
+		column.revalidate();
 	}
 
 	private void addMessage(SessionHistory.Message added) {
@@ -1766,6 +1962,8 @@ public final class ChatPanel extends JPanel {
 		column.revalidate();
 		scrollToBottom();
 		thinkingBubble.start(turn.begunAt());
+		turnBegan = System.currentTimeMillis() - (System.nanoTime() - turn.begunAt()) / 1_000_000;
+		showAsked();
 		showBeat();
 		// One spark in from your message; the gloves catch it.
 		if (figure != null && yours != null) {
@@ -1804,7 +2002,7 @@ public final class ChatPanel extends JPanel {
 		// it so the venue's own projection of the same turn is not re-rendered.
 		if (liveTurn != null) {
 			SessionHistory.Activity a = liveTurn.activity();
-			if (a != null && liveRow != null) displayed.add(a);
+			if (a != null && liveRow != null) displayed.add(beforeQueued(), a);
 			liveTurn = null;
 			liveChip = null;
 			liveRow = null;
@@ -2061,10 +2259,15 @@ public final class ChatPanel extends JPanel {
 
 	private void scrollToBottom() {
 		SwingUtilities.invokeLater(() -> {
+			// Hidden, the chat is not laid out, so where its end is isn't known until it shows.
+			endWhenShown = !isShowing();
 			var bar = scroll.getVerticalScrollBar();
 			bar.setValue(bar.getMaximum());
 		});
 	}
+
+	/** Whether the chat was to be at its end while it was hidden, and goes there as it shows. */
+	private boolean endWhenShown;
 
 	// ------------------------------------------------------------------
 	// Copy
@@ -2298,6 +2501,11 @@ public final class ChatPanel extends JPanel {
 		input.setText(text);
 		input.setCaretPosition(text.length());
 		input.requestFocusInWindow();
+	}
+
+	/** Whether the welcome is showing: a chat with nothing in it yet. */
+	public boolean welcomes() {
+		return emptyState.getParent() == column;
 	}
 
 	private void showEmptyState() {

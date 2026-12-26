@@ -112,6 +112,16 @@ public final class Labels {
 	}
 
 	/** Turns off HTML interpretation so the component shows its text literally. */
+	/**
+	 * {@code text} as a tooltip that shows it literally. A tooltip draws text
+	 * that opens with an HTML tag as HTML, whatever its owner allows, so text
+	 * someone else wrote (an agent's description, a path) goes through here.
+	 */
+	public static String tip(String text) {
+		if (text == null) return null;
+		return text.stripLeading().regionMatches(true, 0, "<html", 0, 5) ? "\u200B" + text : text;
+	}
+
 	public static <C extends JComponent> C plain(C component) {
 		component.putClientProperty(HTML_DISABLE, Boolean.TRUE);
 		return component;

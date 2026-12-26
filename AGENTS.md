@@ -34,7 +34,9 @@ named principal, with an agent on that venue. It is a product, not a demo
   not `@Isolated`, and one that builds Swing components or reads the look
   wears `@ReadsLook`. Build components on the event thread: `@OnEventThread`
   on the test or class, or `EventThread.get` where the test waits for work. A negative check follows the asynchronous step's future
-  or latch, never a pause. A class ends the jobs it leaves running, since a
+  or latch, never a pause. A test that names agents for the whole process
+  (`Orbit.setAgents`) holds the `tau.ui.orbit.Orbit.names` lock and gives them
+  ids no test without it uses. A class ends the jobs it leaves running, since a
   venue's close waits out its grace for them; a test that answers gate cards
   late gives up at once through `ShortGateWaits.givingUpSoon`, and a refused
   connection uses a port from `ClosedPorts`. The test JVM runs the C1
@@ -49,11 +51,13 @@ owns it.
 
 | Topic | See |
 |---|---|
+| The quickstart for a new user: install to first backup | `QUICKSTART.md` |
 | Product principles | `DESIGN.md` |
 | Process shape, reads versus actions, boundaries, packaging | `ARCHITECTURE.md` |
 | Skills, tools and memory; reading the web and when a chat counts as private | `SKILLS.md` |
 | The eight skill entry points, Tau and Covia skill map, and discovery checks | `SKILL_DISCOVERY.md` |
 | Releasing: the `qa` branch, candidates, tags and what each runs | `RELEASE.md` |
+| Checking a beta or a release candidate by hand: what each system needs, what stops a release | `QA.md` |
 | Startup, takeover, restart and relaunch, store repair, tray, exit | `LAUNCH.md` |
 | Venue, user and agent principals | `IDENTITY.md` |
 | The gods; Odin, Thor, Njord, Eir, Hermod; the treasury | `GODS.md`, `ODIN.md`, `THOR.md`, `NJORD.md`, `EIR.md`, `HERMOD.md`, `TREASURY.md` |

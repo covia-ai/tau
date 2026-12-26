@@ -492,15 +492,18 @@ public final class AccessPanel extends SettingsPage {
 
 	private void buildConnectForm() {
 		connectForm.add(Labels.text("Tool"));
+		client.getAccessibleContext().setAccessibleName("Tool");
 		connectForm.add(client, "wmax 400");
 		connectForm.add(new JLabel());
 		connectForm.add(clientHint, "wmin 0, wmax 400");
 		connectForm.add(formatLabel);
+		format.getAccessibleContext().setAccessibleName("Format");
 		connectForm.add(format, "wmax 400");
 		client.addActionListener(e -> showClient());
 		format.addActionListener(e -> showClient());
 
 		connectForm.add(Labels.text("Access"));
+		connectPreset.getAccessibleContext().setAccessibleName("Access");
 		connectForm.add(connectPreset, "wmax 400");
 		connectForm.add(new JLabel());
 		connectForm.add(connectPresetHint, "wmin 0, wmax 400");
@@ -510,15 +513,19 @@ public final class AccessPanel extends SettingsPage {
 		Styles.classes(tools, Styles.MONOSPACED);
 		Styles.classes(caps, Styles.MONOSPACED);
 		connectForm.add(toolsLabel, "aligny top, gaptop 3");
+		tools.getAccessibleContext().setAccessibleName("Tools");
+		caps.getAccessibleContext().setAccessibleName("Permissions");
 		connectForm.add(toolsScroll, "wmin 0, wmax 400");
 		connectForm.add(capsLabel, "aligny top, gaptop 3");
 		connectForm.add(capsScroll, "wmin 0, wmax 400");
 
 		connectForm.add(Labels.text("Expires in"));
+		connectExpiry.getAccessibleContext().setAccessibleName("Expires in");
 		connectForm.add(connectExpiry, "wmax 400");
 		fillExpiries();
 
 		connectForm.add(Labels.text("Name"));
+		connectName.getAccessibleContext().setAccessibleName("Name");
 		connectForm.add(connectName, "wmax 400");
 		connectForm.add(new JLabel());
 		connectForm.add(nameCheck, "wmin 0, wmax 400");
@@ -853,6 +860,7 @@ public final class AccessPanel extends SettingsPage {
 		form.add(asYou, "split 2");
 		form.add(asOperator);
 		form.add(Labels.text("Expires in"));
+		expiry.getAccessibleContext().setAccessibleName("Expires in");
 		form.add(expiry);
 		form.add(warning, "span 2, wmin 0, wmax 440");
 		if (!Dialogs.confirmDanger(this, "Make a login", form)) return;

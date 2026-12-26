@@ -45,6 +45,40 @@ public final class SkillIndex {
 			List<String> tools, List<String> children, boolean shadowed) {
 	}
 
+	/** What the venue says of an operation a skill grants: its {@code name} and one-line {@code description}, either possibly null. */
+	public record Tool(String name, String description) {
+	}
+
+	/**
+	 * What the venue says of each operation the skills in {@code index} grant,
+	 * by its reference; one the venue cannot resolve for {@code userDID} is
+	 * left out, and shows by its reference alone.
+	 */
+	public static java.util.Map<String, Tool> tools(EmbeddedVenue venue, String userDID, List<Skill> index) {
+		java.util.Map<String, Tool> out = new java.util.HashMap<>();
+		covia.grid.Venue client;
+		try {
+			client = venue.clientAs(userDID);
+		} catch (RuntimeException e) {
+			return java.util.Map.of(); // the venue is closing: the skills still show, by reference
+		}
+		for (Skill s : index) {
+			for (String op : s.tools()) {
+				if (out.containsKey(op)) continue;
+				try {
+					covia.grid.Asset asset = client.getAsset(op);
+					if (asset == null) continue;
+					String name = str(RT.getIn(asset.meta(), "name"));
+					String description = str(RT.getIn(asset.meta(), "description"));
+					if (name != null || description != null) out.put(op, new Tool(name, description));
+				} catch (Exception e) {
+					// Not resolvable here (removed, remote): shown by its reference.
+				}
+			}
+		}
+		return java.util.Map.copyOf(out);
+	}
+
 	private SkillIndex() {
 	}
 
@@ -69,6 +103,36 @@ public final class SkillIndex {
 			for (Skill skill : group) out.add(walk.expandBranch(skill));
 		}
 		return List.copyOf(out);
+	}
+
+	/**
+	 * Which of {@code userDID}'s agents can find each skill: the path of every
+	 * skill an agent's libraries lead to (a shadowed one aside, which it never
+	 * sees by name), against those agents by {@code name}, in name order.
+	 * Agents with the same libraries share one walk, and {@code known}, the
+	 * index already read for the libraries {@code knownFor} (either may be
+	 * null), saves that one. Only an agent's libraries are followed: a skill
+	 * it was given directly in its configuration is not counted.
+	 */
+	public static Map<String, List<String>> users(EmbeddedVenue venue, String userDID,
+			java.util.function.BiFunction<ACell, String, String> name, List<String> knownFor, List<Skill> known) {
+		Map<List<String>, List<Skill>> walked = new HashMap<>();
+		if (knownFor != null && known != null) walked.put(knownFor, known);
+		Map<String, List<String>> out = new HashMap<>();
+		for (String agentId : venue.agents(userDID)) {
+			ACell record = venue.agentRecord(userDID, agentId);
+			if (record == null) continue;
+			String called = name.apply(record, agentId);
+			List<Skill> index = walked.computeIfAbsent(skillsetsOf(record), libraries -> of(venue, userDID, record));
+			Set<String> found = new HashSet<>();
+			for (Skill skill : index) {
+				if (skill.shadowed() || !found.add(skill.path())) continue;
+				// Each agent once: two agents of one name are two lines.
+				out.computeIfAbsent(skill.path(), path -> new ArrayList<>()).add(called);
+			}
+		}
+		out.replaceAll((path, agents) -> agents.stream().sorted(String.CASE_INSENSITIVE_ORDER).toList());
+		return Map.copyOf(out);
 	}
 
 	/** A discovery source: a directory of skills, or one skill. */
@@ -168,7 +232,8 @@ public final class SkillIndex {
 		List<String> out = new ArrayList<>();
 		for (long i = 0; i < v.count(); i++) {
 			String s = str((ACell) v.get(i));
-			if (s != null) out.add(s);
+			if (s != null && !s.isBlank()) out.add(s); // a blank reference names nothing
+
 		}
 		return List.copyOf(out);
 	}

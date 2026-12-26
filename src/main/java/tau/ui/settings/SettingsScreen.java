@@ -1,7 +1,6 @@
 package tau.ui.settings;
 
 import java.awt.BorderLayout;
-import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.awt.Insets;
 import java.util.EnumMap;
@@ -18,6 +17,7 @@ import tau.ui.components.Borders;
 import tau.ui.components.IconTile;
 import tau.ui.components.Panels;
 import tau.ui.components.PressButton;
+import tau.ui.components.RowKeys;
 import tau.ui.components.Scrolls;
 import tau.ui.components.Theme;
 import tau.ui.nav.NavPage;
@@ -84,8 +84,7 @@ public final class SettingsScreen extends JPanel implements NavPage {
 		}
 	}
 
-	private final CardLayout cards = new CardLayout();
-	private final JPanel content = new JPanel(cards);
+	private final tau.ui.components.Deck content = new tau.ui.components.Deck();
 	private final Map<Tab, PressButton> nav = new EnumMap<>(Tab.class);
 	/** Sections with no page in this build of the screen: never listed (the plan, while it is off). */
 	private final java.util.Set<Tab> absent = java.util.EnumSet.of(Tab.PLAN);
@@ -143,6 +142,9 @@ public final class SettingsScreen extends JPanel implements NavPage {
 		});
 		column.add(search);
 		column.add(Box.createVerticalStrut(UIScale.scale(8)));
+		JPanel rows = Panels.column();
+		RowKeys.install(rows);
+		column.add(rows);
 		for (Tab t : Tab.values()) {
 			// Selected as the Chats list is: the warm surface and the sidebar's 3 px bar.
 			PressButton b = new PressButton(t.label);
@@ -157,9 +159,9 @@ public final class SettingsScreen extends JPanel implements NavPage {
 			b.onPress(() -> select(t));
 			nav.put(t, b);
 			b.setVisible(!absent.contains(t));
-			if (t.startsGroup) column.add(Box.createVerticalStrut(UIScale.scale(14)));
-			column.add(b);
-			column.add(Box.createVerticalStrut(UIScale.scale(2)));
+			if (t.startsGroup) rows.add(Box.createVerticalStrut(UIScale.scale(14)));
+			rows.add(b);
+			rows.add(Box.createVerticalStrut(UIScale.scale(2)));
 		}
 		// Scrolls when the window is too short for every section, so none is ever out of reach.
 		// The view keeps its own width (the widest section), so no label is cut short.
@@ -279,7 +281,7 @@ public final class SettingsScreen extends JPanel implements NavPage {
 		for (Map.Entry<Tab, PressButton> e : nav.entrySet()) {
 			e.getValue().setSelected(e.getKey() == t);
 		}
-		cards.show(content, t.name());
+		content.show(t.name());
 		Navigator.moved(this);
 	}
 

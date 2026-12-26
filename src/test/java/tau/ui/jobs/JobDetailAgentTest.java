@@ -23,10 +23,10 @@ class JobDetailAgentTest {
 	void theAgentFieldShowsTheDisplayName() {
 		try {
 			tau.ui.orbit.Orbit.setAgents("did:key:zMe", "Tau",
-				List.of(new tau.model.AgentRef("Tau", "Tau"), new tau.model.AgentRef("scout", "Scout")));
-			JobList.Job j = job("scout");
+				List.of(new tau.model.AgentRef("Tau", "Tau"), new tau.model.AgentRef("named-scout", "Scout")));
+			JobList.Job j = job("named-scout");
 			assertEquals("Scout", JobDetail.agentShown(j), "the display name on screen");
-			assertEquals("scout", j.agent(), "the job, and so Copy, keeps the logged id");
+			assertEquals("named-scout", j.agent(), "the job, and so Copy, keeps the logged id");
 			assertEquals("relay", JobDetail.agentShown(job("relay")), "an agent without a display name keeps its id");
 			assertNull(JobDetail.agentShown(job(null)), "no agent, no field");
 		} finally {

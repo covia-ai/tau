@@ -98,4 +98,22 @@ class SkillIndexTest {
 		return skills.stream().filter(s -> name.equals(s.name()) && skillset.equals(s.skillset()))
 			.findFirst().orElseThrow(() -> new AssertionError(name + " under " + skillset + " is listed: " + skills));
 	}
+
+	/** Each skill is listed against the owner's agents whose libraries lead to it; a shadowed one against none. */
+	@Test
+	void namesTheAgentsThatCanFindEachSkill() throws Exception {
+		String did = Identity.of("skill-users").userDID(venue.did());
+		Venue client = venue.clientAs(did);
+		new ChatSession(client, new AppConfig.Chat("first-agent", AppConfig.DEFAULT_OPERATION,
+			AppConfig.ECHO_LLM_OPERATION, "You are a test assistant."), "First").ensureAgent();
+		new ChatSession(client, new AppConfig.Chat("second-agent", AppConfig.DEFAULT_OPERATION,
+			AppConfig.ECHO_LLM_OPERATION, "You are a test assistant."), "Second").ensureAgent();
+		client.invoke("v/ops/covia/write", Maps.of("path", "w/skills/coding",
+			"value", Maps.of("name", "coding", "description", "How this user likes code written.")))
+			.get(5, TimeUnit.SECONDS).future().get(5, TimeUnit.SECONDS);
+		var users = SkillIndex.users(venue, did, (record, id) -> id, null, null);
+		assertEquals(List.of("first-agent", "second-agent"), users.get("w/skills/coding"));
+		assertEquals(null, users.get("v/skills/tau-work/coding"), "the shipped namesake is found by nobody");
+		assertEquals(List.of("first-agent", "second-agent"), users.get("v/skills/tau-root/work"));
+	}
 }

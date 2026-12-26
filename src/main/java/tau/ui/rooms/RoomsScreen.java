@@ -37,6 +37,7 @@ import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.JToggleButton;
 import javax.swing.ListCellRenderer;
 import javax.swing.ListSelectionModel;
@@ -66,6 +67,7 @@ import tau.ui.components.ScreenBar;
 import tau.ui.components.Scrolls;
 import tau.ui.components.StatusBadge;
 import tau.ui.components.Styles;
+import tau.ui.components.TextArea;
 import tau.ui.components.Theme;
 import tau.ui.components.Times;
 import tau.ui.components.Tone;
@@ -325,6 +327,8 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		listPane.add(top, BorderLayout.NORTH);
 
 		list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+		list.getAccessibleContext().setAccessibleName("Rooms");
+		search.getAccessibleContext().setAccessibleName("Find a room");
 		list.setCellRenderer(new RoomRow());
 		list.setOpaque(false);
 		list.addListSelectionListener(e -> {
@@ -579,6 +583,8 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		sheet.getContentPane().add(sp);
 		sheet.setSize(ShellLayout.SIDE + 40, Math.max(400, getHeight()));
 		if (w != null) sheet.setLocation(w.getX() + w.getWidth() - sheet.getWidth() - 16, w.getY() + 60);
+		sheet.getRootPane().registerKeyboardAction(e -> closeSheet(), KeyStroke.getKeyStroke("ESCAPE"),
+			JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
 		sheet.setVisible(true);
 	}
 
@@ -659,7 +665,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		private final JButton pill = Buttons.small(" ");
 		private final tau.ui.components.PressButton earlier = Buttons.quiet("Show earlier posts", this::earlier);
 		private final JLabel prunedNote = Labels.small(" ");
-		private final JTextArea draft = new JTextArea(3, 20);
+		private final TextArea draft = new TextArea(3, 20);
 		private final JLabel composerHint = Labels.small(" ");
 		private final JLabel counter = Labels.small(" ");
 		private final JButton postButton = Buttons.primary("Post");
@@ -702,7 +708,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			top.add(headerName, "wmin 0");
 			settingsButton.setIcon(Lucide.icon("settings", 14, Theme::muted));
 			settingsButton.addActionListener(e -> openSettings());
-			moreButton.setFocusable(false);
+			moreButton.setRequestFocusEnabled(false);
 			moreButton.addActionListener(e -> {
 				JPopupMenu menu = roomMenu();
 				menu.show(moreButton, moreButton.getWidth() - menu.getPreferredSize().width, moreButton.getHeight());
@@ -770,6 +776,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			status.setVisible(false);
 			south.add(status, "span 2");
 			PlainText.noHtml(draft);
+			draft.getAccessibleContext().setAccessibleName("Message");
 			draft.setLineWrap(true);
 			draft.setWrapStyleWord(true);
 			draft.getDocument().addDocumentListener(new DocumentListener() {
@@ -783,6 +790,17 @@ public final class RoomsScreen extends JPanel implements NavPage {
 
 				public void changedUpdate(DocumentEvent e) {
 					count();
+				}
+			});
+			// As in the chat: Enter posts, and Shift or Ctrl with it starts a line
+			javax.swing.InputMap keys = draft.getInputMap(JComponent.WHEN_FOCUSED);
+			keys.put(javax.swing.KeyStroke.getKeyStroke("ENTER"), "post");
+			keys.put(javax.swing.KeyStroke.getKeyStroke("shift ENTER"), javax.swing.text.DefaultEditorKit.insertBreakAction);
+			keys.put(javax.swing.KeyStroke.getKeyStroke("ctrl ENTER"), javax.swing.text.DefaultEditorKit.insertBreakAction);
+			draft.getActionMap().put("post", new javax.swing.AbstractAction() {
+				@Override
+				public void actionPerformed(java.awt.event.ActionEvent e) {
+					post();
 				}
 			});
 			JScrollPane draftScroll = new JScrollPane(draft);
@@ -826,7 +844,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			headerFacts.setText(PlainText.visible(register + " · " + owner + told));
 			composerHint.setText(PlainText.visible("Posting as you" + (now.toldAgent() == null ? ""
 				: " · " + now.toldAgent() + " is not told of your own posts")));
-			draft.putClientProperty("JTextField.placeholderText", "Post in " + now.name() + " as you…");
+			draft.placeholder("Post in " + PlainText.visible(now.name()) + " as you…");
 			buildDetails();
 			boolean atFirstKept = firstShown >= 0 && firstShown <= now.first();
 			prunedNote.setText(atFirstKept && now.first() > 0 ? "Posts before #" + now.first() + " were pruned by the owner"
@@ -1110,6 +1128,11 @@ public final class RoomsScreen extends JPanel implements NavPage {
 
 		// -------- posting --------
 
+		/** Text still in the box of a room left meanwhile waits with the other drafts. */
+		private void keepIfLeft(String name, String text) {
+			if (open != this && rooms == RoomsScreen.this.rooms) drafts.putIfAbsent(name, text);
+		}
+
 		private void count() {
 			int n = draft.getText().strip().length();
 			counter.setText(n > Rooms.MAX_TEXT - 500 ? String.format("%,d / %,d", n, Rooms.MAX_TEXT) : " ");
@@ -1118,7 +1141,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 
 		void post() {
 			String text = draft.getText().strip();
-			if (text.isEmpty() || gone) return;
+			if (text.isEmpty() || gone || posting) return; // one at a time: what is typed meanwhile waits in the box
 			if (text.length() > Rooms.MAX_TEXT) {
 				status(String.format("Posts are up to %,d characters; this one has %,d. Nothing was posted.",
 					Rooms.MAX_TEXT, text.length()), true);
@@ -1126,10 +1149,16 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			}
 			postButton.setEnabled(false);
 			posting = true;
+			// The pressed button is off now: the next post is typed where this one was
+			draft.requestFocusInWindow();
+			String asSent = draft.getText();
 			String name = room.name();
 			Background.run("tau-room-post", () -> rooms.post(name, text), made -> {
 				posting = false;
-				draft.setText("");
+				// What was typed after pressing Post is the start of the next one
+				String now = draft.getText();
+				draft.setText(now.startsWith(asSent) ? now.substring(asSent.length()).stripLeading() : now.strip().equals(text) ? "" : now);
+				if (!draft.getText().isBlank()) keepIfLeft(name, draft.getText());
 				// A name no one answers to reaches nobody: said now, where it was written, and not again
 				List<String> unclear = new ArrayList<>();
 				for (tau.rooms.Asked.Ask a : made.asked()) {
@@ -1147,7 +1176,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			}, e -> {
 				posting = false;
 				// Left before the refusal came back: the text waits with the room's other drafts.
-				if (open != this && rooms == RoomsScreen.this.rooms) drafts.putIfAbsent(name, text);
+				keepIfLeft(name, draft.getText().isBlank() ? text : draft.getText());
 				failed(e, true);
 				count();
 				onPosted.accept(e);

@@ -69,6 +69,37 @@ something may do leads each line with a check, or with the hourglass where
 it asks first. The looks live in `Card`, `IconTile`, `Badge`, `StatusLabel`
 and `Readout`, so a screen gets them by using the component.
 
+A page that shows one thing the owner has opened, such as a skill, shows its
+structure and not a paragraph about it, and is put together from the same
+parts as every other such page:
+
+| Part | Component | Use it for |
+|---|---|---|
+| The way here | the breadcrumbs, by being a `NavPage` ([NAVIGATION.md](NAVIGATION.md)) | every level the owner can open, so each has an address and a way back |
+| What this is | `PageHeader` | the thing's mark, its name, and a quiet line saying where it is kept |
+| What it amounts to | `StatTile`, side by side | two to four figures or states worth seeing before anything is read |
+| A part of it | `Section` | a heading, how many it holds, and its lines; what the heading means goes on its tooltip |
+| Something inside it | `OpenRow` | a row that opens the thing it names: mark, name, one line, a few figures |
+
+Names are plain words where Tau knows them ("Your skills"), with the path or
+identifier as the quiet second line. Long text is the last thing on a page,
+or behind a row that opens it.
+
+What the owner may change, they change on its page, where it is shown:
+
+- The page keeps no copy. It shows the value the venue keeps and follows it;
+  an edit is one write of that value, made as the owner through the venue's
+  own operation, and the page then shows what the venue kept.
+- Whether a change is allowed is the venue's to say, by its ordinary
+  permission checks. Tau offers the change where it expects a yes and shows
+  the venue's refusal, in the venue's words, where it gets a no. It never
+  writes round a check.
+- A save says no when the value changed while the owner was typing, and
+  keeps what they typed. A page being edited is left as it is while the
+  value is read again under it.
+- What Tau ships is replaced on upgrade, so it is not edited in place: the
+  page offers a copy that is the owner's.
+
 ## Controls and navigation
 
 Choose a button by what it does. The shared controls in `ui/components`
@@ -86,9 +117,25 @@ follows the theme wherever it appears.
 | Filters the current view | A toolbar toggle with a tint while selected |
 
 Ordinary actions in `Buttons` take keyboard focus and fire on release. A
-`PressButton` responds on press while leaving focus where it is. Both use
-the same outline for the same action. The sidebar, Settings sections and
+`PressButton` responds on press, and a click on it leaves focus where it is.
+Both use the same outline for the same action. The sidebar, Settings sections and
 chat lists mark the selected row with the same accent bar.
+
+Everything a click does, the keyboard does too. Tab reaches a control,
+Enter or Space presses it, and Shift F10 or the menu key opens the menu a
+right-click on it would (`Keys.onMenu`). A focus ring shows where the keyboard is,
+and only while it is in use. A column of rows, such as the sidebar or the
+chats, is one stop for Tab, and the arrow keys move within it (`RowKeys`). A
+control that shows only an icon takes its spoken name from its tooltip, so
+give every one a tooltip. A field takes its spoken name from the label
+`addField` gives it, also when it stands inside a panel or a scroll pane as its
+only input; elsewhere, set one. Something drawn, such as a figure
+that opens a page, gets its keys from `Keys.onPress`. A form in a dialog
+opens with the cursor in the field at fault, else in its first field unless it
+starts with a tick box or a button, and Escape closes the dialog. Choosing Home
+or an agent puts it in the message box, once the box speaks to that agent.
+Until it does, nothing is sent: the message stays in the box for the owner to
+send (`ChatBindings`), so it only ever reaches the agent named on screen.
 
 The [breadcrumbs](NAVIGATION.md) draw every name alike, so going further in
 only adds to the end of the path. A tab changes the page. A filter changes

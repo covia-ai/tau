@@ -12,7 +12,12 @@ public final class Documents {
 
 	/** Runs {@code action} whenever the field's text changes, however it changes. */
 	public static void onChange(JTextComponent field, Runnable action) {
-		field.getDocument().addDocumentListener(new DocumentListener() {
+		field.getDocument().addDocumentListener(listener(action));
+	}
+
+	/** Runs {@code action} on every change to a document it is added to. */
+	public static DocumentListener listener(Runnable action) {
+		return new DocumentListener() {
 			@Override
 			public void insertUpdate(DocumentEvent e) {
 				action.run();
@@ -27,6 +32,6 @@ public final class Documents {
 			public void changedUpdate(DocumentEvent e) {
 				action.run();
 			}
-		});
+		};
 	}
 }

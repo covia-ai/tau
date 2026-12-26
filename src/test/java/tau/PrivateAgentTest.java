@@ -89,6 +89,11 @@ class PrivateAgentTest {
 				assertNotNull(Departures.classify(op[0], Maps.empty(), null), op[0]);
 				continue;
 			}
+			// Tau's look for a new version is the one operation of its own that leaves.
+			if (op[0].endsWith("/check-update")) {
+				assertNotNull(Departures.classify(op[0], Maps.empty(), null), op[0]);
+				continue;
+			}
 			if (Departures.LOCAL.contains(adapter)) assertEquals(null, Departures.classify(op[0], Maps.empty(), null), op[0]);
 		}
 		for (String out : List.of("v/ops/http/get", "v/ops/mcp/tools-call", "v/ops/claudecode/run", "v/ops/a2a/send",

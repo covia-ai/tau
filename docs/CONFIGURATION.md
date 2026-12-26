@@ -24,7 +24,7 @@ hand-edited file and its comments stay intact.
 | Path | What it is |
 |---|---|
 | `~/.tau/config.json` | Settings (JSON5: comments allowed). Hand-edited. |
-| `~/.tau/prefs.properties` | Choices that act before the store opens or belong to this computer: the look, the window, startup and the tray ([below](#theme)); written by Tau, safe to delete. |
+| `~/.tau/prefs.properties` | Choices that act before the store opens or belong to this computer: the look, the window, startup, the tray and looking for a new version ([below](#theme)); written by Tau, safe to delete. |
 | `~/.tau/file-roots.json` | Folder access overrides saved from the Files screen; applied over configured roots at once and at each launch. |
 | `~/.tau/trusted-sites.json` | Trusted sites added or removed on *Settings → Connections → Web reading*; applied over `config.json`'s list at once and at each launch. |
 | `~/.tau/venue.etch` | The encrypted lattice store: conversations, memory, skills, agent state and personal drives. |
@@ -32,8 +32,8 @@ hand-edited file and its comments stay intact.
 | `~/.tau/venue.etch.compact` | Present when compaction is asked for; the next launch compacts the store and removes it ([Data store space](#data-store-space)). |
 | `~/.tau/vault.salt` | The non-secret salt for passphrase hardening. |
 | `~/.tau/identity.enc` | The AES-GCM-encrypted Ed25519 identity seed. |
-| `~/.tau/keys.enc` | Normally absent. Provider keys an older install kept here are moved into the venue's encrypted secret stores at launch, and the file deleted. |
-| `~/.tau/identity.json` | Normally absent. The name an older install kept here is moved into the venue store at launch, and the file deleted. |
+| `~/.tau/keys.enc` | Normally absent. Provider keys an older install kept here are moved into the venue's encrypted secret stores at launch, and the file deleted once they are safely on disk. |
+| `~/.tau/identity.json` | Normally absent. The name an older install kept here is moved into the venue store at launch, and the file deleted once the store is safely on disk. |
 | `~/.tau/unlock.passphrase` | Optional remembered passphrase, stored as plaintext after explicit opt-in; exclude it from ordinary vault backups. |
 | `~/.tau/tool-token.json` | Optional: while Tau runs, a login as you for local tools, renewed hourly, after explicit opt-in ([From Claude Code](TOOL_ACCESS.md#from-claude-code)). |
 | `~/.tau/operator-token.json` | Optional: while Tau runs, a venue operator login for local tools, renewed hourly, after its own explicit opt-in ([From Claude Code](TOOL_ACCESS.md#from-claude-code)). |
@@ -42,8 +42,8 @@ hand-edited file and its comments stay intact.
 | `~/.tau/logs/` | Plaintext rolling logs (`tau.log`, `audit.log` and `access.log`, each rolled daily); exposed to the assistant as the server-enforced read-only `logs` root. |
 | `~/.tau/skills/` | Optional: skill folders with a `SKILL.md`, or single `.md` files, imported into the assistant's own skills at start ([SKILLS.md](SKILLS.md)). |
 | `~/.tau/themes/` | Optional: extra `.theme.json` files for *Settings → Theme* ([`theme`](#theme)). |
-| `~/.tau/backups/` | Snapshots of the store, taken before a new build first opens it and by *Back up now*; the last five are kept ([SECURITY.md](SECURITY.md#backups)). |
-| `~/.tau/last-build` | The build that last opened the store, so the next new build knows to take a snapshot first. |
+| `~/.tau/backups/` | Snapshots of the store, taken before a new build first opens it and by *Back up now*; the last five are kept, and the latest from before the stored format changed ([SECURITY.md](SECURITY.md#backups)). |
+| `~/.tau/last-build` | The build that last opened the store and the format it left it in, so the next new build knows to take a snapshot first, and which to keep. |
 | `~/.tau/mcp-startup.lock` | Coordinates [stdio MCP bridges](TOOL_ACCESS.md#from-a-stdio-mcp-client) starting Tau; holds no credentials. |
 | `~/.tau/run/` | The copy of the jar a relaunch started from another build ([LAUNCH.md](LAUNCH.md#relaunch)); earlier copies go at the next relaunch. |
 | `~/.tau/character/` | Optional: the τ character's art pack, put there by Settings → Theme → Add character pack… and used when nothing else names one ([CHARACTER.md](CHARACTER.md)). Deleting it brings back the pack an installed release carries, or else the τ glyph. |
@@ -301,7 +301,11 @@ The rest of `prefs.properties` is written by Tau as you choose: `ui.homeSteps`
 `ui.reveal.<name>` (which folding panels, such as the Jobs timeline, were left
 open), `tray.keepOpen`, `startup.takeOver`, `startup.unlock` and
 `startup.atSignIn` (*Settings → General → System tray* and *Startup*;
-[LAUNCH.md](LAUNCH.md#startup)), and `plan.linked`, `plan.status`,
+[LAUNCH.md](LAUNCH.md#startup)), `updates.check` (`true`, the default, or
+`false`: *Settings → General → Tell me when there's a new version of Tau*;
+[INBOX.md](INBOX.md#a-new-version-of-tau)) with `updates.lastCheck` and
+`updates.told`, when Tau last looked and the version you have been told of, and
+`plan.linked`, `plan.status`,
 `plan.tokenHours` and `plan.clockAhead` ([PLAN.md](PLAN.md#signing-in)). Other choices made in Settings, such as *Send to the tray
 when minimised*, *Read replies aloud*, *Send when I pause*, *Give up on a silent
 model* and the kept logins for local tools, are kept in the venue store instead
@@ -513,7 +517,9 @@ reply; *Settings → General → Give up on a silent model* changes that, for ev
 agent you have, the gods, and the agents you make in Tau afterwards. It sets each agent's
 `llmTimeoutMs`, and anything the model sends, thinking included, starts the
 count again. Nothing is sent again by itself: after a failure, sending another
-message is your choice. A reply that breaks off part way stays in the chat
+message is your choice. When a message you queued fails, the chat shows
+why under it, and so does a chat you open again whose last message was never
+answered. A reply that breaks off part way stays in the chat
 with what had arrived, marked *Interrupted*, and the assistant knows it was cut
 short.
 
@@ -598,7 +604,8 @@ The same section lists the files kept from earlier repairs, when there are
 any, and *Remove kept files…* deletes them after asking; keep them if
 anything has seemed missing since a repair. *Back up now* copies the store,
 and what opening it needs, into a snapshot under `backups/` and says where;
-the passphrase and access tokens are never copied. *Delete backups…*
+the passphrase and access tokens are never copied. *Open backups folder* shows
+them in the system's file manager. *Delete backups…*
 removes every snapshot after asking; each opens with the passphrase it was
 taken with, so delete them after setting a new one
 ([SECURITY.md](SECURITY.md#backups)).

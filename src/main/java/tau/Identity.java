@@ -234,16 +234,15 @@ public final class Identity {
 	}
 
 	/**
-	 * The identity an earlier Tau kept in {@link #FILE_NAME}, removing the
-	 * file: read once, on the first launch that keeps it in the store.
+	 * The identity an earlier Tau kept in {@link #FILE_NAME}, or null if there
+	 * is none or it can't be read. The file is left alone: only once the store
+	 * holds the identity for good may it go ({@link Tau#adoptOwner}).
 	 */
-	static Identity takeFile(Path home) {
+	static Identity readFile(Path home) {
 		Path file = home.resolve(FILE_NAME);
 		if (!Files.exists(file)) return null;
 		try {
-			Identity id = fromCell(JSON.parseJSON5(Files.readString(file)));
-			Files.delete(file);
-			return id;
+			return fromCell(JSON.parseJSON5(Files.readString(file)));
 		} catch (Exception e) {
 			log.warn("Could not read {}: {}", file, e.toString());
 			return null;

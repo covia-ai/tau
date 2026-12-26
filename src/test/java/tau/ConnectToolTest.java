@@ -111,12 +111,13 @@ class ConnectToolTest {
 	@Test
 	void anAnswerThatNeverEndsFailsOnceAndInTime() throws Exception {
 		java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
-		java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
+		// How often each path was asked for.
+		var asked = new java.util.concurrent.ConcurrentHashMap<String, Integer>();
 		com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer
 			.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
 		server.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
 		server.createContext("/", x -> {
-			asked.incrementAndGet();
+			asked.merge(x.getRequestURI().getPath(), 1, Integer::sum);
 			x.getRequestBody().readAllBytes();
 			x.getResponseHeaders().add("Content-Type", "text/event-stream");
 			x.sendResponseHeaders(200, 0);
@@ -140,20 +141,31 @@ class ConnectToolTest {
 		server.start();
 		String base = "http://127.0.0.1:" + server.getAddress().getPort();
 		try {
-			// Only the stalled answer waits out its time, which must leave a busy computer enough to ask in.
-			for (var within : java.util.Map.of("/stall", java.time.Duration.ofSeconds(2), "/long", ConnectTool.ANSWER_TIMEOUT).entrySet()) {
-				String path = within.getKey();
-				asked.set(0);
-				ConnectTool.Test t = java.util.concurrent.CompletableFuture
-					.supplyAsync(() -> ConnectTool.test(base + path, "any", within.getValue()), work -> Thread.ofVirtual().start(work))
-					.get(8, java.util.concurrent.TimeUnit.SECONDS);
-				assertEquals(ConnectTool.Outcome.FAILED, t.outcome(), path);
-				assertEquals(1, asked.get(), path + ": an answer that started is not a dropped connection, so not asked again");
+			// Too long an answer ends the test by its length, well before its time is up.
+			assertTrue(assertFailsOnce(base, "/long", ConnectTool.ANSWER_TIMEOUT, 8, asked), "asked");
+			// The stalled answer waits out its time. On a busy computer that can end before the request
+			// reaches the server, which shows nothing: then again, for longer, on a path of its own.
+			int seconds = 2;
+			while (!assertFailsOnce(base, "/stall" + seconds, java.time.Duration.ofSeconds(seconds), seconds + 6, asked)) {
+				seconds *= 2;
+				assertTrue(seconds <= 16, "the server was never asked");
 			}
 		} finally {
 			release.countDown();
 			server.stop(0);
 		}
+	}
+
+	/** The test at {@code path} fails by {@code limit} seconds, having asked once; false when its time ended before it could ask at all. */
+	private static boolean assertFailsOnce(String base, String path, java.time.Duration within, int limit,
+			java.util.Map<String, Integer> asked) throws Exception {
+		ConnectTool.Test t = java.util.concurrent.CompletableFuture
+			.supplyAsync(() -> ConnectTool.test(base + path, "any", within), work -> Thread.ofVirtual().start(work))
+			.get(limit, java.util.concurrent.TimeUnit.SECONDS);
+		assertEquals(ConnectTool.Outcome.FAILED, t.outcome(), path);
+		int times = asked.getOrDefault(path, 0);
+		assertTrue(times <= 1, path + ": an answer that started is not a dropped connection, so not asked again");
+		return times == 1;
 	}
 
 	@Test

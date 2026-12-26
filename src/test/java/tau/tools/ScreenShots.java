@@ -327,6 +327,20 @@ public final class ScreenShots {
 				shoot(window, out, mode, "rooms-" + room, size);
 			}
 		}
+		// Skills: a directory, then a skill two levels in, each with its way back along the top.
+		List<tau.ui.nav.NavPoint> skills = screens.seedSkills();
+		for (int i = 0; i < skills.size(); i++) {
+			for (Dimension size : SIZES) {
+				screens.resize(size);
+				screens.goTo(skills.get(i));
+				shoot(window, out, mode, "skills-" + (i == 0 ? "directory" : "skill"), size);
+			}
+		}
+		for (Dimension size : SIZES) {
+			screens.resize(size);
+			screens.editOwnSkill();
+			shoot(window, out, mode, "skills-editing", size);
+		}
 		System.out.println("Screenshots written to " + out.toAbsolutePath());
 		return scratch;
 	}
@@ -992,6 +1006,72 @@ public final class ScreenShots {
 			Thread.sleep(3000);
 		}
 
+		/**
+		 * Two places on the Skills screen, from the skills the standard assistant discovers: the first directory
+		 * with skills in it, and the first skill there that grants tools and reveals more.
+		 */
+		List<tau.ui.nav.NavPoint> seedSkills() throws Exception {
+			Tau app = app();
+			convex.core.data.ACell record = app.venue().agentRecord(app.actingPrincipal(), app.standardAssistantId());
+			List<tau.SkillIndex.Skill> index = tau.SkillIndex.of(app.venue(), app.actingPrincipal(), record);
+			onEdt(() -> {
+				window.go(tau.ui.shell.Destination.SKILLS);
+				return null;
+			});
+			Thread.sleep(1500); // the screen reads the same skills for itself
+			List<tau.ui.nav.NavPoint> out = new java.util.ArrayList<>();
+			for (tau.SkillIndex.Skill s : index) {
+				if (s.children().isEmpty() || s.tools().isEmpty() || s.shadowed()) continue;
+				tau.ui.nav.NavPoint directory = tau.ui.nav.NavPoint.of("skills", s.skillset());
+				out.add(directory);
+				out.add(directory.to(s.path()));
+				break;
+			}
+			return out;
+		}
+
+		/** One of the owner's own skills, open to be changed. */
+		void editOwnSkill() throws Exception {
+			Tau app = app();
+			String path = "w/skills/weekly-report";
+			if (tau.SkillStore.read(app.venue(), app.actingPrincipal(), path) == null) {
+				tau.SkillStore.write(app.venue(), app.actingPrincipal(), path, null, convex.core.data.Maps.of(
+					"name", "weekly-report", "description", "Write the weekly report. Load when asked for a summary of the week.",
+					"content", convex.core.data.Maps.of("contentType", "text/markdown", "inline",
+						"# Weekly report\n\n1. Read the week's notes in w/notes.\n2. Lead with what was decided.\n"
+						+ "3. Keep it to one page, in plain words.\n")));
+				app.refreshSkills();
+				Thread.sleep(1500);
+			}
+			goTo(tau.ui.nav.NavPoint.of("skills", "w/skills").to(path));
+			onEdt(() -> {
+				for (javax.swing.JButton b : all(window, javax.swing.JButton.class)) {
+					if ("edit-skill".equals(b.getName()) && b.isShowing()) b.doClick();
+				}
+				return null;
+			});
+			Thread.sleep(800);
+		}
+
+		static <T> List<T> all(java.awt.Container c, Class<T> type) {
+			List<T> out = new java.util.ArrayList<>();
+			for (java.awt.Component k : c.getComponents()) {
+				if (type.isInstance(k)) out.add(type.cast(k));
+				if (k instanceof java.awt.Container kc) out.addAll(all(kc, type));
+			}
+			return out;
+		}
+
+		/** Goes to {@code point} as a link in the window would. */
+		void goTo(tau.ui.nav.NavPoint point) throws Exception {
+			tau.ui.nav.Navigator nav = (tau.ui.nav.Navigator) field(window, "nav");
+			onEdt(() -> {
+				nav.go(point);
+				return null;
+			});
+			Thread.sleep(600);
+		}
+
 		/** Opens Rooms, and room {@code name} on it when given. */
 		void room(String name) throws Exception {
 			onEdt(() -> {
@@ -1093,14 +1173,18 @@ public final class ScreenShots {
 			return List.of(
 				new Notifications.Notice("n1", owner, Notifications.Sender.TAU, "tau", Notifications.Kind.SECURITY, "Thor revoked the access token “Laptop”",
 					"Tools using this token can't reach Tau any more. To let one back in, make a new token.",
-					"It was used from a tool you don't have connected.", "vault/access", "Make a new token…", null,
+					"It was used from a tool you don't have connected.", "vault/access", "Make a new token…", null, null,
 					now - 60_000L, false),
 				new Notifications.Notice("n2", owner, Notifications.Sender.TAU, "tau", Notifications.Kind.FIX, "Sign in to Google again",
-					"Tau can't reach your calendar until you do.", null, null, "Sign in…", "google", now - 120_000L, false),
+					"Tau can't reach your calendar until you do.", null, null, "Sign in…", "google", null, now - 120_000L, false),
 				new Notifications.Notice("n3", owner, Notifications.Sender.AGENT, owner + ":g:scout", Notifications.Kind.NEWS, "The release notes are ready",
-					"They cover the nine changes since the last release.", null, null, null, null, now - 180_000L, false),
+					"They cover the nine changes since the last release.", null, null, null, null, null, now - 180_000L, false),
+				new Notifications.Notice("n5", owner, Notifications.Sender.TAU, "tau", Notifications.Kind.NEWS, "Tau 1.0.1 is available",
+					"You have 1.0.0. The release page says what has changed and has the installers. Tau hasn't downloaded anything, "
+						+ "and your data stays where it is when you install it.",
+					null, null, "Open release page", null, "https://github.com/covia-ai/tau/releases/tag/v1.0.1", now - 240_000L, false),
 				new Notifications.Notice("n4", owner, Notifications.Sender.AGENT, owner + ":g:scout", Notifications.Kind.NEWS, "Two files could not be synced",
-					null, null, null, null, null, now - 86_400_000L, true));
+					null, null, null, null, null, null, now - 86_400_000L, true));
 		}
 
 		interface Call {

@@ -30,6 +30,8 @@ public final class TopBar extends JPanel {
 	public interface Host {
 		void showIdentityMenu(java.awt.Component from);
 
+		void goHome();
+
 		void openInbox();
 
 		void openPalette();
@@ -56,7 +58,7 @@ public final class TopBar extends JPanel {
 		search.setIcon(Lucide.icon("search", 14, Theme::muted));
 		Styles.classes(search, Styles.SMALL, Styles.MUTED);
 		search.getAccessibleContext().setAccessibleName("Search: open the command palette");
-		add(new Breadcrumbs(), "growx, pushx");
+		add(new Breadcrumbs(host::goHome), "growx, pushx");
 		// Leave a draggable strip even when a long path fills the Windows title bar.
 		add(HistoryButton.back(), ShellCommands.hasMenuBar() ? "" : "gapbefore 40");
 		add(HistoryButton.forward(), "gapx 0 6");

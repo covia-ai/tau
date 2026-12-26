@@ -272,6 +272,10 @@ public final class JobsScreen extends JPanel implements NavPage {
 			}
 		});
 		status.setToolTipText("How they stand");
+		status.getAccessibleContext().setAccessibleName("Status");
+		starter.getAccessibleContext().setAccessibleName("Started by");
+		range.getAccessibleContext().setAccessibleName("Time range");
+		list.getAccessibleContext().setAccessibleName("Jobs");
 		status.addActionListener(e -> refilter());
 		filters.add(status);
 		starter.addItem(ANYONE);
@@ -341,6 +345,11 @@ public final class JobsScreen extends JPanel implements NavPage {
 			public void actionPerformed(java.awt.event.ActionEvent e) {
 				openSelected();
 			}
+		});
+		tau.ui.shell.Keys.onMenu(list, () -> {
+			JobList.Job job = selected();
+			java.awt.Rectangle at = (job == null) ? null : list.getCellBounds(list.getSelectedIndex(), list.getSelectedIndex());
+			if (at != null) menu(job).show(list, at.x + 16, at.y + at.height);
 		});
 		scroll.setBorder(tau.ui.components.Borders.hairlineTop());
 		scroll.getVerticalScrollBar().setUnitIncrement(16);

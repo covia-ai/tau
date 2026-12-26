@@ -24,6 +24,7 @@ import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 
 import com.formdev.flatlaf.FlatClientProperties;
 
@@ -61,9 +62,14 @@ public final class OnboardingWizard extends JPanel {
 
 	public interface Listener {
 		void onComplete(Setup setup);
+
+		/** Whether there is data here that an imported phrase is checked against, so one of an unusual length can be tried. */
+		default boolean checksPhrase() {
+			return false;
+		}
 	}
 
-	private enum Step {
+	enum Step {
 		WELCOME, PASSPHRASE, IDENTITY, RECOVERY, CONFIRM, IMPORT, NAME
 	}
 
@@ -144,14 +150,18 @@ public final class OnboardingWizard extends JPanel {
 
 		back.addActionListener(e -> goBack());
 		next.addActionListener(e -> goNext());
-		// Enter presses the primary button from anywhere in the wizard; the phrase box keeps Enter for itself.
-		getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(javax.swing.KeyStroke.getKeyStroke("ENTER"), "primary");
-		getActionMap().put("primary", new javax.swing.AbstractAction() {
+		// Enter presses the primary button from anywhere in the wizard.
+		javax.swing.Action primary = new javax.swing.AbstractAction() {
 			@Override
 			public void actionPerformed(java.awt.event.ActionEvent e) {
 				if (next.isEnabled() && next.isShowing()) next.doClick();
 			}
-		});
+		};
+		getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(javax.swing.KeyStroke.getKeyStroke("ENTER"), "primary");
+		getActionMap().put("primary", primary);
+		// A phrase is one line however it wraps, so Enter goes on from its box too.
+		importArea.getInputMap().put(javax.swing.KeyStroke.getKeyStroke("ENTER"), "primary");
+		importArea.getActionMap().put("primary", primary);
 		show(Step.WELCOME);
 		addComponentListener(new java.awt.event.ComponentAdapter() {
 			@Override
@@ -242,6 +252,8 @@ public final class OnboardingWizard extends JPanel {
 		JPanel c = column();
 		pass1.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Passphrase");
 		pass2.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Confirm passphrase");
+		pass1.getAccessibleContext().setAccessibleName("Passphrase");
+		pass2.getAccessibleContext().setAccessibleName("Confirm passphrase");
 		big(pass1);
 		big(pass2);
 		Documents.onChange(pass1, () -> strength.set(OnboardingUI.scorePassphrase(pass1.getPassword())));
@@ -329,6 +341,7 @@ public final class OnboardingWizard extends JPanel {
 
 	private JComponent importCard() {
 		JPanel c = column();
+		importArea.getAccessibleContext().setAccessibleName("Your recovery phrase");
 		importArea.setLineWrap(true);
 		importArea.setWrapStyleWord(true);
 		Styles.style(importArea, "font: +2");
@@ -350,6 +363,7 @@ public final class OnboardingWizard extends JPanel {
 		nameField.setMaximumSize(new Dimension(320, nameField.getPreferredSize().height + 12));
 		nameField.setAlignmentX(CENTER_ALIGNMENT);
 		nameField.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Your name");
+		nameField.getAccessibleContext().setAccessibleName("Your name");
 		Documents.onChange(nameField, () -> orbit.setName(nameField.getText()));
 		c.add(nameField);
 		// The identity just made: its mark and short fingerprint, in mono.
@@ -394,16 +408,28 @@ public final class OnboardingWizard extends JPanel {
 			}
 			case IMPORT -> set("Import your recovery phrase",
 				"Paste your 12- or 24-word recovery phrase, from " + APP_NAME + " or a Convex wallet (BIP39).", "Continue", true);
-			case NAME -> {
-				set("What should I call you?", "So your assistant can address you properly.", "Finish", true);
-				nameField.requestFocusInWindow();
-			}
+			case NAME -> set("What should I call you?", "So your assistant can address you properly.", "Finish", true);
 		}
 		dots.set(4, phase(s));
 		back.setVisible(s != Step.WELCOME);
 		greet(s == Step.WELCOME);
 		if (s == Step.NAME) showIdentity();
 		placeOrbit(s);
+		// Once the step is laid out: otherwise the focus falls on Back, which Enter would press.
+		SwingUtilities.invokeLater(() -> {
+			if (step == s) firstFocus(s).requestFocusInWindow();
+		});
+	}
+
+	/** Where typing goes as a step opens: its first box, or its primary button when it has none. */
+	JComponent firstFocus(Step s) {
+		return switch (s) {
+			case PASSPHRASE -> pass1;
+			case CONFIRM -> confirmFieldA;
+			case IMPORT -> importArea;
+			case NAME -> nameField;
+			case WELCOME, IDENTITY, RECOVERY -> next;
+		};
 	}
 
 	/** What the orbit holds on each step: the steps that show the recovery phrase add nothing. */
@@ -507,8 +533,7 @@ public final class OnboardingWizard extends JPanel {
 				}
 			}
 			case IMPORT -> {
-				String reason = Mnemonic.checkReason(importArea.getText());
-				if (reason != null) return "That's not a valid recovery phrase.";
+				if (!canImport(importArea.getText())) return "That's not a valid recovery phrase. It usually has 12 or 24 words.";
 			}
 			case NAME -> {
 				if (Identity.sanitise(nameField.getText()).isEmpty()) return "Please enter a name.";
@@ -516,6 +541,10 @@ public final class OnboardingWizard extends JPanel {
 			default -> { }
 		}
 		return null;
+	}
+
+	private boolean canImport(String phrase) {
+		return Mnemonic.isValid(phrase) || (listener.checksPhrase() && Mnemonic.isAnyLength(phrase));
 	}
 
 	private void finish() {
@@ -571,7 +600,7 @@ public final class OnboardingWizard extends JPanel {
 		String phrase = createNew ? mnemonic : importArea.getText();
 		String did = null;
 		try {
-			if (phrase != null && Mnemonic.isValid(phrase.trim())) did = tau.Takeover.venueDIDFor(Mnemonic.toSeedHex(phrase));
+			if (phrase != null && canImport(phrase)) did = tau.Takeover.venueDIDFor(Mnemonic.toSeedHex(phrase));
 		} catch (RuntimeException e) {
 			did = null;
 		}
@@ -619,7 +648,7 @@ public final class OnboardingWizard extends JPanel {
 			importStatus.setText(" ");
 			return;
 		}
-		boolean ok = Mnemonic.isValid(text);
+		boolean ok = canImport(text);
 		importStatus.setText(ok ? "✓ valid phrase" : "not a valid phrase yet…");
 		Styles.classes(importStatus, Styles.SMALL, ok ? Styles.SUCCESS : Styles.MUTED);
 	}
@@ -668,6 +697,7 @@ public final class OnboardingWizard extends JPanel {
 	private static JPanel labelled(JLabel label, JComponent field) {
 		JPanel row = column();
 		label.setAlignmentX(CENTER_ALIGNMENT);
+		label.setLabelFor(field);
 		row.add(label);
 		row.add(Box.createVerticalStrut(4));
 		row.add(field);
