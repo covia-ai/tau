@@ -63,10 +63,11 @@ public record PeerConnection(EmbeddedVenue home, String did) {
 
 	/**
 	 * The job's result. One that takes too long is cancelled, and Covia then stops
-	 * dialling this address, unless a starting point or an earlier connect gave it.
+	 * dialling this address for it. Covia may still dial it as a starting point,
+	 * for another connect that finished or is waiting, or from the peer's own record.
 	 * A peer Home has reached by then has proved its key and is only slow to share
 	 * its records, so its job goes on: Covia keeps the address if that succeeds,
-	 * and drops it if not. One that has only connected to this Home says
+	 * and otherwise treats it as cancelled. One that has only connected to this Home says
 	 * nothing of the address, so its job is cancelled too.
 	 */
 	private CompletableFuture<ACell> result(Job job) {
