@@ -68,19 +68,17 @@ public final class UnlockCheck {
 			everyStep();
 			return;
 		}
-		int code = 1;
 		try {
 			UnlockCheck check = new UnlockCheck(Path.of(args[1]));
 			UnlockCheck.class.getDeclaredMethod(args[0]).invoke(check);
 			System.out.println("PASSED " + args[0]);
-			code = 0;
-			Thread quit = new Thread(check.app::exit); // closes the store, then ends this process itself
-			quit.start();
-			quit.join(WAIT);
+			check.app.exit(); // returns at once, closes the store, then ends this process
+			Thread.sleep(WAIT);
+			System.out.println("Tau did not quit");
 		} catch (Throwable t) {
 			t.printStackTrace();
 		}
-		Runtime.getRuntime().halt(code);
+		Runtime.getRuntime().halt(1);
 	}
 
 	private static void everyStep() throws Exception {
@@ -94,7 +92,7 @@ public final class UnlockCheck {
 			boolean ended = p.waitFor(8, TimeUnit.MINUTES);
 			if (!ended) p.destroyForcibly().waitFor();
 			String said = Files.readString(log);
-			if (!said.contains("PASSED " + step)) {
+			if (!ended || p.exitValue() != 0 || !said.contains("PASSED " + step)) {
 				System.out.println(said);
 				System.out.println("FAILED " + step);
 				System.exit(1);
