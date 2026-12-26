@@ -179,13 +179,17 @@ class PeerDiscoveryIT {
 			.get(10, TimeUnit.SECONDS);
 	}
 
-	/** All three have the same name, which can arrive after the node record. */
+	/**
+	 * All three have the same name, which can arrive after the node record: usually
+	 * at once, but sometimes only when the nodes next bring each other up to date,
+	 * 30 seconds later.
+	 */
 	private static Node awaitPeer(P2PSource source, LinkedBlockingQueue<Boolean> changes, AString did) throws Exception {
 		return awaitPeer(source, changes, did, AppConfig.DEFAULT_VENUE_NAME);
 	}
 
 	private static Node awaitPeer(P2PSource source, LinkedBlockingQueue<Boolean> changes, AString did, String name) throws Exception {
-		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(40);
 		do {
 			Node peer = source.graph().get(did.toString());
 			if (peer != null && name.equals(peer.name())) return peer;
