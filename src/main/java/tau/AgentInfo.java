@@ -197,9 +197,12 @@ public final class AgentInfo {
 		return out;
 	}
 
+	/** Between the model operation and the model it is told to use, in {@link Summary#model}. */
+	public static final String MODEL_GAP = "  ·  ";
+
 	/** The model operation, followed by the model it is told to use when the config overrides the operation's own. */
 	private static String model(String operation, String model) {
-		return (operation != null && model != null) ? operation + "  ·  " + model : operation;
+		return (operation != null && model != null) ? operation + MODEL_GAP + model : operation;
 	}
 
 	private static List<String> strings(ACell cell) {

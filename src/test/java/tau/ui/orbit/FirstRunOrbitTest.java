@@ -8,6 +8,7 @@ import java.awt.image.BufferedImage;
 
 import org.junit.jupiter.api.Test;
 
+import tau.ui.ReadsLook;
 import tau.ui.orbit.FirstRunOrbit.Stage;
 import tau.ui.orbit.OrbitPainter.Palette;
 
@@ -16,6 +17,7 @@ import tau.ui.orbit.OrbitPainter.Palette;
  * a new mark draws in over a quarter second (at once with reduced motion),
  * the name follows the typing, and no planet is ever drawn. Headless.
  */
+@ReadsLook
 class FirstRunOrbitTest {
 
 	private static final int W = FirstRunOrbit.WIDTH, H = FirstRunOrbit.HEIGHT;

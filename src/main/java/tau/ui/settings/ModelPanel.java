@@ -513,10 +513,13 @@ public final class ModelPanel extends SettingsPage {
 		baselineModel = m.id();
 		inForce = Providers.modelOp(p.id(), m.id());
 		if (keyOk) endSetup();
+		boolean keyless = p.needsApiKey() && !keyStored && !handler.hasKey(p.id());
 		unsavedNote = false; // what follows is the outcome, not that note
 		setNote(!keyOk ? "Model saved, but the key couldn't be stored. Paste it again and press Save."
-			: keyStored ? "Saved. The new key applies from the next message." : "Saved.", !keyOk);
-		if (!keyOk) Fields.flag(keyField);
+			: keyStored ? "Saved. The new key applies from the next message."
+			: keyless ? "Saved, but it can't answer yet. Paste your " + p.label() + " key here and press Save." : "Saved.",
+			!keyOk || keyless);
+		if (!keyOk || keyless) Fields.flag(keyField);
 		keyTest.reset(); // what it offered to save is saved
 		updateDirty();
 		return keyOk;

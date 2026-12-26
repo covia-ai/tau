@@ -89,7 +89,8 @@ restores the identity only.
 
 - **Model:** provider, model, and key. The model choice persists in
   Tau's venue state ([APP_STATE.md](APP_STATE.md)) and applies on the
-  next message; the key goes to the venue's
+  next message, or, saved without its provider's key, as soon as that key is
+  stored, here or in *Settings → Secrets*; the key goes to the venue's
   secret stores at once and never to `config.json`. Stored values are viewable,
   passphrase-gated, under *Settings → Secrets* (a passphrase remembered on
   this computer passes the gate unasked). *Test* sends the chosen model one

@@ -178,6 +178,7 @@ public final class ThemePanel extends JPanel {
 		form.add(switcher, "growx");
 
 		list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+		list.getAccessibleContext().setAccessibleName("Theme");
 		list.setCellRenderer(new Row());
 		list.setVisibleRowCount(8);
 		list.addListSelectionListener(e -> {
@@ -250,6 +251,7 @@ public final class ThemePanel extends JPanel {
 		densityRow.add(Box.createHorizontalStrut(18));
 		densityRow.add(compact);
 		layout.add(densityRow);
+		motion.getAccessibleContext().setAccessibleName("Motion");
 		motion.setToolTipText("How much " + APP_NAME + "'s character moves. Reduced keeps only crossfades; Off shows still "
 			+ "poses. Match the system follows your computer's reduce-motion setting.");
 		motion.addActionListener(e -> {

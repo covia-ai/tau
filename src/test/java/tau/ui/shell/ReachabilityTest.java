@@ -35,6 +35,28 @@ class ReachabilityTest {
 	private final List<String> calls = new ArrayList<>();
 	private final Commands commands = ShellCommands.build(new Recorder());
 
+	/** Laid out at their own width the icons sat beyond the edge, and the collapsed bar was blank. */
+	@Test
+	@OnEventThread
+	void theCollapsedSidebarKeepsItsIconsInView() {
+		Rail rail = new Rail(new Rail.Host() {
+			@Override public void go(Destination d) { }
+			@Override public void openSettings() { }
+		});
+		rail.setCollapsed(true);
+		rail.setSize(ShellLayout.RAIL_ICONS, 400); // too short for them all, so the scroll bar shows too
+		for (int pass = 0; pass < 3; pass++) layout(rail);
+		for (Destination d : Destination.values()) {
+			int right = javax.swing.SwingUtilities.convertPoint(rail.item(d), rail.item(d).getWidth(), 0, rail).x;
+			assertTrue(right <= ShellLayout.RAIL_ICONS, d + " ends at " + right);
+		}
+	}
+
+	private static void layout(java.awt.Container c) {
+		c.doLayout();
+		for (java.awt.Component child : c.getComponents()) if (child instanceof java.awt.Container k) layout(k);
+	}
+
 	@Test
 	void homeChat() {
 		assertRuns("go:home", "go HOME");

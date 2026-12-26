@@ -50,7 +50,26 @@ class JobDetailHiddenTest {
 			assertTrue(shows(detail, JobDetail.ALL_HIDDEN));
 			detail.render(Maps.of(Fields.INPUT, Maps.of("value", "plain")));
 			assertFalse(shows(detail, JobDetail.SOME_HIDDEN) || shows(detail, JobDetail.ALL_HIDDEN));
+
+			// The raw record is folded, and a fold the owner opened stays open when the record is read again.
+			tau.ui.components.Disclosure fold = fold(detail);
+			assertFalse(fold.isExpanded());
+			fold.setExpanded(true);
+			detail.render(Maps.of(Fields.INPUT, Maps.of("value", "other")));
+			assertTrue(fold(detail) != fold, "the page was made again");
+			assertTrue(fold(detail).isExpanded());
 		}
+	}
+
+	private static tau.ui.components.Disclosure fold(Container in) {
+		for (Component c : in.getComponents()) {
+			if (c instanceof tau.ui.components.Disclosure d && "job-record".equals(d.getName())) return d;
+			if (c instanceof Container inner) {
+				tau.ui.components.Disclosure found = fold(inner);
+				if (found != null) return found;
+			}
+		}
+		return null;
 	}
 
 	private static boolean shows(Container in, String text) {

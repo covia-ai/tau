@@ -1,7 +1,6 @@
 package tau.ui.settings;
 
 import java.awt.BorderLayout;
-import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.awt.Insets;
 import java.util.EnumMap;
@@ -85,8 +84,7 @@ public final class SettingsScreen extends JPanel implements NavPage {
 		}
 	}
 
-	private final CardLayout cards = new CardLayout();
-	private final JPanel content = new JPanel(cards);
+	private final tau.ui.components.Deck content = new tau.ui.components.Deck();
 	private final Map<Tab, PressButton> nav = new EnumMap<>(Tab.class);
 	/** Sections with no page in this build of the screen: never listed (the plan, while it is off). */
 	private final java.util.Set<Tab> absent = java.util.EnumSet.of(Tab.PLAN);
@@ -283,7 +281,7 @@ public final class SettingsScreen extends JPanel implements NavPage {
 		for (Map.Entry<Tab, PressButton> e : nav.entrySet()) {
 			e.getValue().setSelected(e.getKey() == t);
 		}
-		cards.show(content, t.name());
+		content.show(t.name());
 		Navigator.moved(this);
 	}
 

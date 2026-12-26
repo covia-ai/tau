@@ -156,9 +156,23 @@ final class VoiceInput {
 		pause = seconds;
 	}
 
-	/** Voice typing as the owner of {@code voice}, or none at all with null; anything under way is dropped. */
-	void bind(Voice voice) {
+	/** Stops listening, sending nothing. The words already in the draft stay there. */
+	void stopListening() {
+		if (anchor >= 0) {
+			if (shown > original.length()) dictated = true;
+			input.setEditable(true);
+			anchor = -1;
+		}
 		abandon();
+		showLine(null);
+	}
+
+	/**
+	 * Voice typing as the owner of {@code voice}, or none at all with null.
+	 * Anything under way is dropped but for the words already in the draft.
+	 */
+	void bind(Voice voice) {
+		stopListening();
 		showLine(null);
 		this.voice = voice;
 		update();

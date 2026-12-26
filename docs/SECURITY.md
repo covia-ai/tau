@@ -143,7 +143,7 @@ The data home is the directory holding `config.json`, by default
 | `claude-code-token.json` | **plaintext** key of the access token `claude-code`, only where the [improvement loop](SELF_IMPROVEMENT.md) has one | Anyone who reads it can read and post in rooms and read the workspace until it expires or is revoked in *Settings → Access*. Not Tau's own file, so quitting leaves it |
 | `operator-token.json` | **plaintext** venue operator bearer token, after explicit opt-in | Anyone who reads it can act as the venue itself until it expires (a day at most): its users, adapters and secrets, and relaunching Tau into any jar, since the venue's authority also answers the relaunch card. Not needed for recovery; removed on quit and on recovery |
 | `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json` | plaintext, no secrets; folder overrides include local paths and access choices; trusted sites are the owner's changes to `trustedSites` | Back up when customised; a snapshot copies them all ([Backups](#backups)) |
-| `backups/` | copies of `venue.etch`, `identity.enc`, `vault.salt`, `config.json`, `prefs.properties`, `file-roots.json` and `trusted-sites.json`; the store and envelope stay encrypted, the settings files plain | The last five snapshots ([Backups](#backups)); a copy of the store is as sensitive as the store |
+| `backups/` | copies of `venue.etch`, `identity.enc`, `vault.salt`, `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json` and an older install's `identity.json`; the store and envelope stay encrypted, the settings files plain | The last five snapshots, and the latest from before a format change ([Backups](#backups)); a copy of the store is as sensitive as the store |
 | `skills/`, `files/`, `code/` | plaintext, the owner's own | Outside the encrypted store; back up if they matter. Review third-party skill instructions and the tools they expose; `code/tau` is a checkout Claude Code works in as your OS user, once you turn coding jobs on: an allow list of developer commands runs without asking and the rest is refused, unless you choose Claude Code's own `auto` checks ([INTEGRATIONS.md](INTEGRATIONS.md#claude-code)) |
 | `logs/` | plaintext, rotated | Not needed; may contain operational detail |
 | `run/` | a copy of the jar a relaunch started from another build | Not needed; it is code that runs as the OS user ([LAUNCH.md](LAUNCH.md#relaunch)) |
@@ -183,9 +183,11 @@ itself is up to the operating system and the drive.
 `Backups` snapshots the data store into `backups/<date>-<reason>/` in the data
 folder: before a new build first opens the store (when any schema upgrade
 runs, with the store still closed; a build is known by its version and when
-it was built, recorded in `last-build`), and when the owner chooses *Back up now* (*Settings → General → Data store*). A
+it was built, recorded in `last-build` with the format it left the store in),
+and when the owner chooses *Back up now* (*Settings → General → Data store*). A
 snapshot holds `venue.etch`, `identity.enc`, `vault.salt`, `config.json`,
-`prefs.properties`, `file-roots.json` and `trusted-sites.json`
+`prefs.properties`, `file-roots.json`, `trusted-sites.json` and, before an
+older install's name is in the store, its `identity.json`
 (`Backups.FILES`). It never holds `unlock.passphrase`, `tool-token.json`,
 `operator-token.json` or `keys.enc`, so opening a snapshot takes the
 passphrase or the recovery phrase, as the store itself does. A snapshot's
@@ -195,8 +197,18 @@ delete the snapshots if the old one may be known to someone else: *Delete
 backups…* beside *Back up now* removes them all, after asking. Snapshot
 folders and files are the owner's alone (`rwx------`, `rw-------`) where the
 filesystem has POSIX permissions. The last five are
-kept. `skills/`, `files/` and `code/` are outside the store and outside
+kept, and beside them the latest from before a build that changed the stored
+format, since an older build can only open that one. An upgrade has one snapshot
+however many starts it takes: a start that fails may already have changed the
+store, so the next makes no other, and none is pruned until a start succeeds.
+A build from before this rule, run again, prunes by count alone. `skills/`, `files/` and `code/` are outside the store and outside
 snapshots; back them up separately if they matter.
+
+**When the snapshot before an upgrade can't be made**, for want of disk space
+say, Tau asks before it opens the store: try again, go on without a backup, or
+quit. A launch with nobody to ask (`--unlock`) stops with the reason, having
+changed nothing. A copy that fails part way is removed, and no older snapshot
+goes to make room for it.
 
 **Restoring a snapshot.**
 
@@ -443,6 +455,9 @@ model is the offline echo bot ([CONFIGURATION.md](CONFIGURATION.md)).
 
 ## Runtime secret handling
 
+- `DLFS_KEY` is the key Covia makes for a user's personal drives. Without it
+  every file in them is out of reach for good, so *Vault → Secrets* lists it
+  but neither forgets nor sets it (`Tau.DRIVES_KEY`).
 - A chat message is checked before it is sent. Text shaped like a key
   (`KeyShapes`) can be stored as a secret instead. Personal data
   (`PersonalData`: a card number passing Luhn, an IBAN passing its check, a

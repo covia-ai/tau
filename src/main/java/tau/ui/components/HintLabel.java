@@ -4,6 +4,7 @@ import java.awt.Cursor;
 
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 
@@ -21,6 +22,10 @@ public final class HintLabel extends JPanel {
 	private final JLabel icon;
 	/** The hint shown in full elsewhere on the form, kept to it; null when there is none. */
 	private SelectableText shown;
+	/** The field a screen reader is told of by this label; null when there is none. */
+	private JComponent field;
+	private boolean names;
+	private boolean describes;
 
 	public HintLabel(String label, String hint) {
 		setLayout(new BoxLayout(this, BoxLayout.X_AXIS));
@@ -36,6 +41,22 @@ public final class HintLabel extends JPanel {
 
 	public void setText(String label) {
 		text.setText(label);
+		if (names) field.getAccessibleContext().setAccessibleName(label);
+	}
+
+	/**
+	 * Tells a screen reader what {@code field} is by this label and its hint,
+	 * now and as they change, unless it has a name or description of its own.
+	 */
+	public HintLabel labels(JComponent field) {
+		var said = field.getAccessibleContext();
+		if (said == null) return this;
+		this.field = field;
+		names = said.getAccessibleName() == null && !text.getText().isBlank();
+		describes = said.getAccessibleDescription() == null;
+		if (names) said.setAccessibleName(text.getText());
+		if (describes) said.setAccessibleDescription(icon.getToolTipText());
+		return this;
 	}
 
 	/** The label at full strength rather than muted: a row's label on a card. */
@@ -49,6 +70,7 @@ public final class HintLabel extends JPanel {
 		boolean any = hint != null && !hint.isBlank();
 		icon.setToolTipText(hint);
 		icon.setVisible(any);
+		if (describes) field.getAccessibleContext().setAccessibleDescription(any ? hint : null);
 		if (shown != null) {
 			shown.setText(any ? hint : "");
 			shown.setVisible(any);

@@ -105,4 +105,17 @@ class ButtonsTest {
 		assertFalse(first.isSelected());
 		assertTrue(second.isSelected());
 	}
+
+	/** Enter presses a filter, as Space does and as it does a button. */
+	@Test
+	void enterPressesAFilter() {
+		JToggleButton filter = Buttons.filter("A", false);
+		for (String key : List.of("ENTER", "released ENTER")) {
+			var stroke = javax.swing.KeyStroke.getKeyStroke(key);
+			Object name = filter.getInputMap().get(stroke);
+			filter.getActionMap().get(name).actionPerformed(
+				new java.awt.event.ActionEvent(filter, java.awt.event.ActionEvent.ACTION_PERFORMED, ""));
+		}
+		assertTrue(filter.isSelected());
+	}
 }

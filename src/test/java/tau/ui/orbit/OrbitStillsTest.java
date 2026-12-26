@@ -9,6 +9,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import tau.ui.ReadsLook;
 import tau.ui.orbit.OrbitPainter.Kind;
 import tau.ui.orbit.OrbitPainter.Model;
 import tau.ui.orbit.OrbitPainter.Palette;
@@ -20,6 +21,7 @@ import tau.ui.orbit.OrbitPainter.State;
  * 2400 across at 1.91 to 1, each showing the amber pill for an agent waiting
  * on you, in both themes. Headless.
  */
+@ReadsLook
 @org.junit.jupiter.api.parallel.ResourceLock(OrbitStillsTest.FIELDS)
 class OrbitStillsTest {
 

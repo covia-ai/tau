@@ -15,6 +15,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
+import tau.ui.ReadsLook;
 import tau.ui.orbit.OrbitLayout.Frame;
 import tau.ui.orbit.OrbitLayout.Label;
 import tau.ui.orbit.OrbitLayout.Placed;
@@ -34,6 +35,7 @@ import tau.ui.orbit.OrbitPainter.Style;
  * capacity; compact maps naming only; and the band labelling only the
  * focused planet and whatever waits on you.
  */
+@ReadsLook
 class OrbitLayoutTest {
 
 	/** The mock's sample: agents, tools with their tokens, and rooms, in the live mix of states. */

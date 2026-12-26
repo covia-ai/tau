@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.awt.BorderLayout;
-import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.awt.Frame;
 import java.awt.Toolkit;
@@ -70,7 +69,7 @@ import tau.ui.shell.StatusSlot;
 import tau.ui.shell.TopBar;
 
 /**
- * The Tau window. Two full-window screens on a {@link CardLayout}: the
+ * The Tau window. Two full-window screens on a {@link tau.ui.components.Deck}: the
  * friendly {@link WelcomePanel} ("What should I call you?") and the chat. All
  * technical detail (the local address, the identity behind {@code u:<name>})
  * lives in Settings and the About box, never in the main flow.
@@ -92,13 +91,11 @@ public final class MainWindow extends JFrame {
 	private static final String MAIN_FILES = "files";
 
 	private final Tau app;
-	private final CardLayout cards = new CardLayout();
-	private final JPanel deck = new JPanel(cards);
+	private final tau.ui.components.Deck deck = new tau.ui.components.Deck();
 
 	// The bottom-nav content area: the chat (with an optional sessions bar) or settings.
-	private final CardLayout mainCards = new CardLayout();
 	private JSplitPane split;
-	private JPanel mainDeck;
+	private tau.ui.components.Deck mainDeck;
 	private JPanel sessionsPane; // agents + sessions, the split's left side
 	private SessionViews views; // the chat and its tabs, the split's right side
 	/** Read by watches on their own thread as well as here. */
@@ -209,12 +206,12 @@ public final class MainWindow extends JFrame {
 			public void onNewConversation() {
 				// From another tab of the chat too, such as Agent, where a new chat behind it would look like nothing
 				showCurrentChat();
-				views.newConversation();
+				inThisChat(views::newConversation);
 			}
 
 			@Override
 			public void onSelectSession(String sessionId) {
-				views.openSession(sessionId);
+				inThisChat(() -> views.openSession(sessionId));
 			}
 
 			@Override
@@ -249,6 +246,7 @@ public final class MainWindow extends JFrame {
 		});
 
 		// Replies are read aloud only when the owner has chosen it (Settings → General).
+		chatPanel.holdSendingWhile(app::switchingChat);
 		chatPanel.readRepliesAloudWhen(app::readRepliesAloud);
 		chatPanel.sendAfterPause(app::sendAfterPauseSeconds);
 
@@ -291,12 +289,17 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public String storeNewSecret(String name, String value) {
-				return app.storeNewSecret(name, value);
+				String stored = app.storeNewSecret(name, value);
+				javax.swing.SwingUtilities.invokeLater(() -> { // it may be the model's key
+					updateModelChip();
+					app.keyStored(stored);
+				});
+				return stored;
 			}
 
 			@Override
 			public void newConversation() {
-				views.newConversation();
+				inThisChat(views::newConversation);
 			}
 
 			@Override
@@ -326,14 +329,30 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public List<tau.Inbox.Request> openRequests() {
+				List<tau.Inbox.Request> out = new ArrayList<>();
+				for (tau.Inbox.Request r : lastRequests) {
+					covia.venue.AgentAddress from = r.open() ? r.askingAgent() : null;
+					if (from != null && from.agentId().toString().equals(currentAgentId)
+						&& from.owner().toString().equals(app.actingPrincipal())) out.add(r);
+				}
+				return out;
+			}
+
+			@Override
+			public void showRequest(tau.Inbox.Request request) {
+				go(Destination.INBOX);
+				inboxScreen.focus(request);
+			}
+
+			@Override
 			public void openAgentInfo() {
 				showAgentView(currentAgentId);
 			}
 
 			@Override
-			public boolean chatUsedPrivateData(String sessionId) {
-				String agent = currentAgentId;
-				return agent != null && app.chatIsPrivate(agent, sessionId);
+			public boolean chatUsedPrivateData(String agentId, String sessionId) {
+				return app.chatIsPrivate(agentId, sessionId);
 			}
 
 			@Override
@@ -372,7 +391,8 @@ public final class MainWindow extends JFrame {
 		agentList = new tau.ui.chat.AgentList(new tau.ui.chat.AgentList.Listener() {
 			@Override
 			public void onSelectAgent(String agentId) {
-				if (!agentId.equals(currentAgentId)) app.switchAgent(agentId);
+				if (stay(agentId)) chatPanel.focusInput();
+				else app.switchAgent(agentId); // which puts the cursor there once it is ready
 			}
 
 			@Override
@@ -580,8 +600,8 @@ public final class MainWindow extends JFrame {
 				java.nio.file.Path dir = app.backupsDir();
 				int n = tau.Backups.list(app.config().home()).size();
 				return "Backups are in " + dir + " (" + (n == 0 ? "none yet" : n + " kept") + "). One is made "
-					+ "before a new build first opens the store and before a relaunch; the last " + tau.Backups.KEEP
-					+ " are kept.";
+					+ "before a new build first opens the store; the last " + tau.Backups.KEEP
+					+ " are kept, and the latest from before an upgrade changed how data is stored.";
 			}
 
 			@Override
@@ -721,8 +741,7 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public void startChatting() {
-				go(Destination.HOME);
-				chatPanel.focusInput();
+				goHome();
 			}
 		}, app.currentModelOp());
 		ProfilePanel profilePanel = new ProfilePanel(new ProfilePanel.Host() {
@@ -896,12 +915,17 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public boolean storeSecret(String name, String value) {
-				return app.storeSecret(name, value);
+				boolean stored = app.storeSecret(name, value);
+				updateModelChip(); // it may be the model's key
+				if (stored) app.keyStored(name);
+				return stored;
 			}
 
 			@Override
 			public boolean deleteSecret(String name) {
-				return app.deleteSecret(name);
+				boolean deleted = app.deleteSecret(name);
+				updateModelChip();
+				return deleted;
 			}
 
 			@Override
@@ -1131,7 +1155,7 @@ public final class MainWindow extends JFrame {
 		settingsScreen.install(SettingsScreen.Tab.FEEDBACK, skillFeedbackPanel);
 		settingsScreen.install(SettingsScreen.Tab.DEVELOPER, new tau.ui.settings.DeveloperPanel(new DeveloperHost()));
 
-		mainDeck = new JPanel(mainCards);
+		mainDeck = new tau.ui.components.Deck();
 		mainDeck.add(split, MAIN_CHAT);
 		mainDeck.add(settingsScreen, MAIN_SETTINGS);
 		inboxScreen = new tau.ui.inbox.InboxScreen(new tau.ui.inbox.InboxScreen.Listener() {
@@ -1194,7 +1218,10 @@ public final class MainWindow extends JFrame {
 				(principal == null) ? null : convex.core.data.Strings.create(principal),
 				(agent == null) ? null : convex.core.data.Strings.create(agent),
 				(agent == null) ? null : convex.core.lang.RT.getIn(app.agentRecord(agent), "config"),
-				(workspace == null) ? null : tau.ui.binding.Watcher.valueOf(workspace));
+				(workspace == null) ? null : tau.ui.binding.Watcher.valueOf(workspace),
+				// Who the owner's agents are, for which of them can find a skill: one made, renamed or deleted.
+				// Another agent's libraries changing is not followed; it shows when the screen is next read.
+				convex.core.data.Strings.create(lastAgents.toString()));
 		}, value -> app.refreshSkills());
 		mainDeck.add(skillsScreen, MAIN_SKILLS);
 		// Where files live is managed where they are browsed: folders on this
@@ -1265,8 +1292,10 @@ public final class MainWindow extends JFrame {
 
 				@Override
 				public void chat(boolean operator, String agentId) {
+					boolean open = operator == app.actingAsOperator() && (agentId == null || stay(agentId));
 					app.chatWith(operator, agentId);
-					go(Destination.HOME);
+					if (open) goHome();
+					else go(Destination.HOME);
 				}
 			});
 		peersScreen.onLayerChanged(layer -> app.setUiPref(layer.group().preference(), layer.shown() ? "on" : "off"));
@@ -1381,7 +1410,7 @@ public final class MainWindow extends JFrame {
 
 	private void showNewChat() {
 		go(Destination.HOME);
-		views.newConversation();
+		inThisChat(views::newConversation);
 	}
 
 	// ------------------------------------------------------------------
@@ -1393,9 +1422,10 @@ public final class MainWindow extends JFrame {
 		this.venue = venue;
 		this.identity = identity;
 		updateWho();
-		privateHandoff.drop();
+		String waiting = privateHandoff.drop();
 		chatPanel.restore(history);
 		chatPanel.setSession(session);
+		chatPanel.keepUnsent(waiting);
 		updateModelChip();
 		nav.start(NavPoint.of(NavPoint.HOME));
 		show(CARD_CHAT);
@@ -1415,14 +1445,14 @@ public final class MainWindow extends JFrame {
 			: "Now chatting with " + agentName + ".");
 		show(CARD_CHAT);
 		// Asked of the private agent from another chat's check before you send: it goes now, here.
-		privateHandoff.bound(session.config().agentId(), chatPanel::sendAsOwner);
+		chatPanel.keepUnsent(privateHandoff.bound(session.config().agentId(), chatPanel::sendAsOwner));
 	}
 
 	/** The name changed: rebind the chat to that user and their conversation. */
 	public void userChanged(ChatSession session, Identity identity, List<SessionHistory.Item> history) {
 		this.identity = identity;
 		updateWho();
-		privateHandoff.drop();
+		chatPanel.keepUnsent(privateHandoff.drop());
 		chatPanel.restore(history);
 		chatPanel.setSession(session);
 		chatPanel.appendSystem("Okay, I'll call you " + identity.name() + " from now on.");
@@ -1434,6 +1464,7 @@ public final class MainWindow extends JFrame {
 		views.close();
 		identity = null;
 		identityChanged();
+		privateHandoff.drop(); // not for whoever unlocks next
 		chatPanel.clearSession();
 		conversations.setSessions(List.of(), null);
 		agentList.setAgents(List.of(), null, null);
@@ -1515,7 +1546,7 @@ public final class MainWindow extends JFrame {
 	/** Show an agent on Sessions: the chat switches to it (if it is not the current one) and its view comes to the front. */
 	private void showAgentView(String agentId) {
 		nav.go(INSPECT);
-		if (agentId != null && !agentId.equals(currentAgentId)) app.switchAgent(agentId);
+		if (agentId != null && !stay(agentId)) app.switchAgent(agentId);
 		views.setAgent(agentId);
 		views.select(SessionViews.View.AGENT);
 	}
@@ -1527,23 +1558,28 @@ public final class MainWindow extends JFrame {
 	public void openConversation(String agentId, String sessionId) {
 		if (agentId == null || sessionId == null) return;
 		nav.go(INSPECT);
-		if (agentId.equals(currentAgentId)) views.openSession(sessionId);
+		if (agentId.equals(currentAgentId)) inThisChat(() -> views.openSession(sessionId));
 		else app.switchAgent(agentId, sessionId);
 	}
 
 	/** Puts {@code tab}'s screen on view: how {@link Places} shows a place. To go to one, ask {@link #nav}. */
 	private void selectTab(NavBar.Tab tab) {
+		selectTab(tab, MAIN_CHAT);
+	}
+
+	/** As {@link #selectTab(NavBar.Tab)}, where Home shows {@code home}: the chat, or a screen in its place. */
+	private void selectTab(NavBar.Tab tab, String home) {
 		// Entering Home keeps the conversation in progress; only the explicit
 		// new-chat control starts a fresh one.
 		activeTab = tab;
 		switch (tab) {
 			case HOME -> {
-				mainCards.show(mainDeck, MAIN_CHAT);
+				mainDeck.show(home);
 				setSidebar(false);
 				views.setTabsVisible(false);
 			}
 			case SESSIONS -> {
-				mainCards.show(mainDeck, MAIN_CHAT);
+				mainDeck.show(MAIN_CHAT);
 				setSidebar(true);
 				views.setTabsVisible(true);
 				// Agents and conversations can change out of band (assistant-created
@@ -1553,21 +1589,21 @@ public final class MainWindow extends JFrame {
 			case PEERS -> {
 				// The acting person may have changed, or saved elsewhere: read their settings afresh.
 				peersScreen.reload();
-				mainCards.show(mainDeck, MAIN_PEERS);
+				mainDeck.show(MAIN_PEERS);
 			}
 			case FILES -> {
 				fileBrowser.refresh();
-				mainCards.show(mainDeck, MAIN_FILES);
+				mainDeck.show(MAIN_FILES);
 			}
-			case INBOX -> mainCards.show(mainDeck, MAIN_INBOX);
+			case INBOX -> mainDeck.show(MAIN_INBOX);
 			case SKILLS -> {
-				mainCards.show(mainDeck, MAIN_SKILLS);
+				mainDeck.show(MAIN_SKILLS);
 				// The assistant can author skills between visits: re-read on entry.
 				app.refreshSkills();
 			}
 			case SETTINGS -> {
 				refreshSettings();
-				mainCards.show(mainDeck, MAIN_SETTINGS);
+				mainDeck.show(MAIN_SETTINGS);
 			}
 		}
 		navBar.setActive(tab);
@@ -1575,17 +1611,21 @@ public final class MainWindow extends JFrame {
 		relayout();
 	}
 
+	/** The divider still stands where the layout just left had it, which is no width chosen for this one. */
+	private boolean otherLayoutsWidth;
+
 	/** Show or hide (collapse) the sessions bar within the chat view. */
 	private void setSidebar(boolean visible) {
 		if (visible) {
 			sessionsPane.setVisible(true);
 			split.setDividerSize(8);
 			split.setDividerLocation(sidebarWidth);
+			otherLayoutsWidth = false;
 		} else {
 			int loc = split.getDividerLocation();
 			// Remember a width the person chose; in the sidebar layout the list keeps its own width,
 			// so a squeeze while the window was narrow is never remembered as a choice.
-			if (loc > 20 && (!railShell || loc >= ShellLayout.LIST)) sidebarWidth = loc;
+			if (loc > 20 && !otherLayoutsWidth && (!railShell || loc >= ShellLayout.LIST)) sidebarWidth = loc;
 			sessionsPane.setVisible(false);
 			split.setDividerSize(0);
 			split.setDividerLocation(0);
@@ -1897,6 +1937,11 @@ public final class MainWindow extends JFrame {
 		views.showAgent(agentId, version, info, call, editable, blockers);
 	}
 
+	/** Agent {@code agentId}, asked for by the Agent tab, is made by the first message sent to it, still to come. */
+	public void showAgentNotMade(String agentId, int version) {
+		views.showNotMade(agentId, version);
+	}
+
 	/** Settings → Connections, on its Platforms tab: where what stops Unrestricted is disconnected. */
 	public void openConnections() {
 		showConnections(tau.ui.settings.IntegrationsPanel.PLATFORMS);
@@ -1911,8 +1956,8 @@ public final class MainWindow extends JFrame {
 
 	/** Replace the Skills screen's tree: {@code agentName}'s skillsets (the roots, in search order) over what they reach. */
 	public void setSkills(String agentName, List<String> skillsets, List<tau.SkillIndex.Skill> index,
-			java.util.Map<String, tau.SkillIndex.Tool> tools) {
-		skillsScreen.setSkills(agentName, skillsets, index, tools);
+			java.util.Map<String, tau.SkillIndex.Tool> tools, java.util.Map<String, List<String>> users) {
+		skillsScreen.setSkills(agentName, skillsets, index, tools, users);
 	}
 
 	/** Whether the Skills screen is on view, so a refresh knows to re-read it. */
@@ -2056,7 +2101,7 @@ public final class MainWindow extends JFrame {
 		if (CARD_WELCOME.equals(currentCard)) {
 			welcomePanel.setError("Sorry, " + APP_NAME + " couldn't start up.");
 		}
-		privateHandoff.drop();
+		chatPanel.keepUnsent(privateHandoff.drop());
 		chatPanel.appendError(message);
 	}
 
@@ -2068,7 +2113,7 @@ public final class MainWindow extends JFrame {
 
 	private void show(String card) {
 		currentCard = card;
-		cards.show(deck, card);
+		deck.show(card);
 		if (!ShellCommands.hasMenuBar()) {
 			// Only the shell has a header. Keep the normal title bar during setup and sign-in.
 			getRootPane().putClientProperty(com.formdev.flatlaf.FlatClientProperties.FULL_WINDOW_CONTENT, CARD_CHAT.equals(card));
@@ -2149,10 +2194,14 @@ public final class MainWindow extends JFrame {
 	public void updateModelChip() {
 		// Another agent runs on its own model, read from its record, and a private one says so.
 		convex.core.data.ACell agent = app.openAgentConfig();
-		String own = (agent == null) ? null : tau.model.Providers.fromRoute(
-			str(convex.core.lang.RT.getIn(agent, "llmOperation")), str(convex.core.lang.RT.getIn(agent, "model")));
+		String model = str(convex.core.lang.RT.getIn(agent, "model"));
+		String own = (agent == null) ? null
+			: tau.plan.IncludedModels.onPlan(agent) && model != null ? tau.plan.IncludedModels.modelOp(model)
+			: tau.model.Providers.fromRoute(str(convex.core.lang.RT.getIn(agent, "llmOperation")), model);
 		String op = (own != null) ? own : app.currentModelOp();
-		chatPanel.setModel(tau.model.Providers.label(op), tau.model.Providers.marker(op),
+		// The operator's agents may take a key from elsewhere, and an agent can name one of its own: neither is checked.
+		boolean ownKey = app.actingAsOperator() || str(convex.core.lang.RT.getIn(agent, "apiKey")) != null;
+		chatPanel.setModel(tau.model.Providers.label(op), tau.model.Providers.marker(op, p -> ownKey || app.hasApiKey(p)),
 			() -> showSettings(SettingsScreen.Tab.MODEL));
 		chatPanel.setStaysOnComputer(tau.model.PrivateAgent.state(agent) == tau.model.PrivateAgent.State.PRIVATE);
 	}
@@ -2236,6 +2285,7 @@ public final class MainWindow extends JFrame {
 		sessionsPane.add(agentList, railShell ? BorderLayout.NORTH : BorderLayout.WEST);
 		sessionsPane.add(conversations, BorderLayout.CENTER);
 		sidebarWidth = railShell ? ShellLayout.LIST : SIDEBAR_WIDTH;
+		otherLayoutsWidth = activeTab != NavBar.Tab.SESSIONS;
 		if (sessionsPane.isVisible()) split.setDividerLocation(sidebarWidth);
 		sessionsPane.revalidate();
 		nav.quietly(() -> placeMovedPages(railShell));
@@ -2355,11 +2405,54 @@ public final class MainWindow extends JFrame {
 		nav.go(asLeft ? nav.asLeft(Places.point(d)) : Places.point(d));
 	}
 
+	/**
+	 * Keeps {@code agentId}'s chat when it is the one on screen, calling off a
+	 * switch to another agent on its way. False when it is not on screen, or
+	 * won't be for long.
+	 */
+	private boolean stay(String agentId) {
+		return agentId.equals(currentAgentId) && app.stayWithAgent();
+	}
+
+	/**
+	 * Runs {@code change}, which shows another of the open agent's
+	 * conversations and so clears the box, calling off a switch to another
+	 * agent. Words waiting for that agent go in the box after it.
+	 */
+	private void inThisChat(Runnable change) {
+		String waiting = privateHandoff.drop();
+		app.stayWithAgent();
+		change.run();
+		chatPanel.keepUnsent(waiting);
+	}
+
+	/** The owner turned back from a switch of agent: the chat on screen can be sent to again. */
+	public void stayed() {
+		chatPanel.keepUnsent(privateHandoff.drop());
+		chatPanel.syncSending();
+	}
+
+	/** Another chat is on its way to the screen, or isn't coming after all: Send follows. */
+	public void syncSending() {
+		chatPanel.syncSending();
+	}
+
+	/**
+	 * Goes Home at the owner's word, to the message box, so what they type next
+	 * is the message. Where another agent has just been chosen, {@link #go} is
+	 * enough: {@link ChatPanel#setSession} puts the cursor there as it opens.
+	 */
+	private void goHome() {
+		go(Destination.HOME);
+		chatPanel.focusInput();
+	}
+
 	/** Goes to a place of the classic layout's bottom bar; Settings opens on the section it was left on. */
 	private void goToTab(NavBar.Tab tab) {
 		switch (tab) {
 			case SESSIONS -> nav.go(INSPECT);
-			case HOME, FILES, SKILLS, PEERS, INBOX -> go(tab.destination);
+			case HOME -> goHome();
+			case FILES, SKILLS, PEERS, INBOX -> go(tab.destination);
 			case SETTINGS -> nav.go(nav.asLeft(SETTINGS));
 		}
 	}
@@ -2723,7 +2816,11 @@ public final class MainWindow extends JFrame {
 		@Override
 		public void open(tau.ui.agents.AgentsScreen.Row agent) {
 			if (!current(agent)) return;
-			if (!agent.id().equals(currentAgentId)) app.switchAgent(agent.id());
+			if (stay(agent.id())) {
+				goHome();
+				return;
+			}
+			app.switchAgent(agent.id());
 			MainWindow.this.go(Destination.HOME);
 		}
 
@@ -2766,9 +2863,8 @@ public final class MainWindow extends JFrame {
 
 	/** Shows one of the sidebar's own screens in place of the chat. */
 	private void openOwnScreen(String card) {
-		selectTab(NavBar.Tab.HOME);
+		selectTab(NavBar.Tab.HOME, card);
 		navBar.setActive(null);
-		mainCards.show(mainDeck, card);
 	}
 
 	/**
@@ -2815,6 +2911,7 @@ public final class MainWindow extends JFrame {
 		rail.setInboxCount(waiting);
 		topBar.setWaiting(waiting);
 		chatPanel.setWaitingOnYou(waiting > 0);
+		chatPanel.showAsked();
 		showPresence();
 	}
 
@@ -3316,10 +3413,16 @@ public final class MainWindow extends JFrame {
 	}
 
 	private final class Shell implements ShellCommands.Actions, Rail.Host, TopBar.Host {
-		@Override public void go(Destination d) { MainWindow.this.go(d); }
+		@Override public void goHome() { MainWindow.this.goHome(); }
 		@Override public void back() { goBack(); }
 		@Override public void forward() { goForward(); }
 		@Override public void openSettings() { goToTab(NavBar.Tab.SETTINGS); }
+
+		@Override
+		public void go(Destination d) {
+			if (d == Destination.HOME) goHome();
+			else MainWindow.this.go(d);
+		}
 
 		@Override
 		public void openAgent(String id) {
