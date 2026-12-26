@@ -3,13 +3,18 @@ package tau;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.OpenOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
+import java.util.Set;
 
 /**
  * Optional plaintext "remember me" storage for the vault passphrase.
@@ -29,25 +34,40 @@ public final class RememberedPassphrase {
 		return Files.isRegularFile(home.resolve(FILE));
 	}
 
-	public static void clear(Path home) {
+	/**
+	 * Deletes the stored passphrase.
+	 *
+	 * @return whether it is gone; false when the file could not be deleted, as
+	 *         while another program holds it open
+	 */
+	public static boolean clear(Path home) {
 		try {
 			Files.deleteIfExists(home.resolve(FILE));
-		} catch (IOException ignored) {
-			// best effort
+			return true;
+		} catch (IOException e) {
+			return false;
 		}
 	}
 
-	/** Stores {@code passphrase} as UTF-8 plaintext in the data home. */
+	/** {@code file}, emptied and open for writing, the owner's alone before anything is written to it. */
+	private static SeekableByteChannel ownerOnly(Path file) throws IOException {
+		Set<OpenOption> options = Set.of(StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+		// Windows has no POSIX permissions: the file inherits the user's directory ACL.
+		if (!file.getFileSystem().supportedFileAttributeViews().contains("posix")) return Files.newByteChannel(file, options);
+		Set<PosixFilePermission> owner = PosixFilePermissions.fromString("rw-------");
+		if (Files.exists(file)) Files.setPosixFilePermissions(file, owner);
+		return Files.newByteChannel(file, options, PosixFilePermissions.asFileAttribute(owner));
+	}
+
+	/** Stores {@code passphrase} as UTF-8 plaintext in the data home, readable by the owner alone from the start. */
 	public static void store(Path home, char[] passphrase) throws IOException {
 		byte[] plain = toBytes(passphrase);
 		try {
 			Files.createDirectories(home);
 			Path file = home.resolve(FILE);
-			Files.write(file, plain);
-			try {
-				Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
-			} catch (UnsupportedOperationException ignored) {
-				// Windows/NTFS — the file inherits the user's directory ACL.
+			try (SeekableByteChannel out = ownerOnly(file)) {
+				ByteBuffer bytes = ByteBuffer.wrap(plain);
+				while (bytes.hasRemaining()) out.write(bytes);
 			}
 		} finally {
 			Arrays.fill(plain, (byte) 0);

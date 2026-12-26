@@ -1,6 +1,7 @@
 package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -10,6 +11,7 @@ import java.nio.file.Path;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,7 +26,9 @@ import convex.core.data.Vectors;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
 import covia.adapter.P2PAdapter;
+import covia.grid.Status;
 import covia.venue.Config;
+import covia.venue.RequestContext;
 import tau.peers.PeerLayer;
 import tau.peers.PeerSource;
 import tau.peers.Node;
@@ -164,7 +168,11 @@ class PeerDiscoveryIT {
 				var peer = awaitPeer(source, changes, expected, "Lab");
 				var request = source.connection(peer);
 				assertNotNull(request);
-				assertThrows(ExecutionException.class, () -> request.connect(address).get(20, TimeUnit.SECONDS));
+				var refused = assertThrows(ExecutionException.class, () -> request.connect(address).get(20, TimeUnit.SECONDS));
+				assertInstanceOf(TimeoutException.class, refused.getCause());
+				var jobs = caller.engine().jobs().getJobs(RequestContext.of(Strings.create(caller.did())));
+				assertEquals(1, jobs.count());
+				assertEquals(Status.CANCELLED, RT.getIn(jobs.entryAt(0).getValue(), "status"), "no unanswered job is left");
 				assertTrue(RT.ensureVector(RT.getIn(snapshot(caller), "peers")).isEmpty());
 				assertEquals(Node.NOT_CONNECTED, source.graph().get(expected.toString()).status());
 			}
@@ -186,8 +194,14 @@ class PeerDiscoveryIT {
 				var request = source.connection(peer);
 				assertNotNull(request);
 				assertEquals(id.toString(), request.did());
-				assertThrows(IllegalArgumentException.class, () -> request.connect("https://example.org:443"));
+				var refused = assertThrows(ExecutionException.class, () -> request.connect("https://example.org:443").get(20, TimeUnit.SECONDS));
+				assertInstanceOf(IllegalArgumentException.class, refused.getCause());
 				request.connect(address).get(20, TimeUnit.SECONDS);
+				for (String actor : new String[] {home.did(), Identity.of("peer-owner").userDID(home.did())}) {
+					var left = Tau.departures(home, actor, actor.equals(home.did()));
+					assertEquals(java.util.List.of(id.toString()), left.stream().map(Departures.Step::destination).toList(), "the Record shows it once to " + actor);
+					assertEquals(actor.equals(home.did()), left.getFirst().jobId() != null, "a job only its owner can open");
+				}
 				long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
 				while (!Node.CONNECTED.equals(source.graph().get(id.toString()).status())) {
 					assertNotNull(changes.poll(end - System.nanoTime(), TimeUnit.NANOSECONDS));

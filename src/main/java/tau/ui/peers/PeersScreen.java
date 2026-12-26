@@ -9,12 +9,9 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.event.HierarchyEvent;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 import javax.swing.AbstractAction;
@@ -43,6 +40,7 @@ import tau.peers.MapSettings;
 import tau.peers.MapSettingsStore;
 import tau.peers.Node;
 import tau.peers.P2PSource;
+import tau.peers.PeerAttempts;
 import tau.peers.PeerConnection;
 import tau.peers.PeerDirectory;
 import tau.peers.PeerGraph;
@@ -82,9 +80,10 @@ public final class PeersScreen extends JPanel {
 	private final PeerSource source;
 	private final P2PSource network;
 	private P2PSource.Snapshot discovery;
-	private final Set<PeerConnection> connecting = new HashSet<>();
-	private PeerConnection lastAttempt;
-	private String outcome;
+	private final PeerAttempts attempts = new PeerAttempts();
+	/** The peer whose card is showing, and the connection the card offers it. */
+	private Node carded;
+	private PeerConnection offered;
 	private final JCheckBox discover = new JCheckBox("Discover");
 	private final JTextField search = new JTextField(20);
 	private record Filter(P2PSource.Scope scope, String label) {
@@ -326,8 +325,9 @@ public final class PeersScreen extends JPanel {
 	}
 
 	private void loadChoices() {
-		lastAttempt = null;
+		String before = principal;
 		principal = PeersMenu.actingPlanet(local.get(), host.actingAsOperator());
+		if (!java.util.Objects.equals(before, principal)) attempts.forget();
 		// Older builds kept only hashes of removed IDs. Honour those until restored.
 		visibility = principal == null ? PeerVisibility.DEFAULT : host.peerVisibility(principal);
 		readDirectory(true);
@@ -378,9 +378,8 @@ public final class PeersScreen extends JPanel {
 		P2PSource.Snapshot previous = discovery;
 		discovery = network == null ? null : network.snapshot();
 		PeerGraph graph = source.graph();
-		if (lastAttempt != null) {
-			Node peer = graph.get(lastAttempt.did());
-			if (peer == null || Node.CONNECTED.equals(peer.status())) lastAttempt = null;
+		for (Node peer : graph.nodes()) {
+			if (peer.is(Node.PEER) && Node.CONNECTED.equals(peer.status())) attempts.connected(peer.key());
 		}
 		// An incomplete or changing snapshot cannot tell which placements are obsolete.
 		if (network == null || (discovery.complete() && discovery == network.snapshot())) {
@@ -401,7 +400,10 @@ public final class PeersScreen extends JPanel {
 				: SolarMap.plural(shown, "peer"));
 		}
 		map.setData(graph, settings, opening);
-		if (previous != null && previous.state() != discovery.state()) map.refreshPeerCard();
+		if ((previous != null && previous.state() != discovery.state())
+				|| (carded != null && !java.util.Objects.equals(offered, network.connection(carded)))) {
+			map.refreshPeerCard();
+		}
 		if (frameResults && discovery.state() != P2PSource.State.LOADING) {
 			frameResults = false;
 			map.universe();
@@ -532,6 +534,7 @@ public final class PeersScreen extends JPanel {
 
 	private void build(String key) {
 		side.removeAll();
+		carded = null;
 		JPanel content = new JPanel(new MigLayout("insets 18 18 18 22, fillx, wrap 1, gapy 6", "[grow,fill]", ""));
 		content.setOpaque(false);
 		PeerGraph graph = map.graph();
@@ -665,6 +668,8 @@ public final class PeersScreen extends JPanel {
 		}
 		c.add(fact("Status", new JLabel(SolarMap.statusLabel(n), lamp(SolarMap.lamp(n.status())), SwingConstants.LEADING)));
 		if (n.is(Node.PEER) && network != null) {
+			carded = n;
+			offered = network.connection(n);
 			connectionDetails(c, n);
 			Action connect = connectAction(n);
 			if (connect != null) {
@@ -732,7 +737,7 @@ public final class PeersScreen extends JPanel {
 	private Action connectAction(Node peer) {
 		PeerConnection request = network == null ? null : network.connection(peer);
 		if (request == null) return null;
-		boolean busy = connecting.contains(request);
+		boolean busy = attempts.running(request);
 		Action connect = command(busy ? "Connecting…" : "Connect…", "plug",
 			"Connect your Home to this node over TCP", () -> connect(peer, request));
 		connect.setEnabled(!busy);
@@ -798,47 +803,54 @@ public final class PeersScreen extends JPanel {
 			text = "Waiting for connection details from your Home.";
 		} else {
 			PeerConnection request = network.connection(peer);
-			if (request != null && connecting.contains(request)) text = "Connecting over TCP and checking the node ID…";
-			else if (request != null && request.equals(lastAttempt)) text = outcome;
+			if (request != null && attempts.running(request)) text = "Connecting over TCP and checking the node ID…";
+			else if (request != null && attempts.outcome(request) != null) text = attempts.outcome(request);
 			else if (request == null) text = "No connection available for this node ID.";
 			else if (discovery.targets().containsKey(peer.key())) text = "Connect over TCP to check this node’s key and discover peers. Web access is separate.";
-			else text = "No direct TCP address is available. Choose Connect if you have one from the operator.";
+			else text = "To connect over TCP, choose Connect… and enter the address the peer’s operator gave you.";
 		}
 		card.add(new SelectableText(text).small().muted(), "wmin 0");
 	}
 
 	private void connect(Node peer, PeerConnection request) {
-		if (connecting.contains(request) || !request.equals(network.connection(peer))) return;
-		PeerDirectory owner = directory;
+		if (attempts.running(request)) return;
 		String actor = principal;
-		String suggested = discovery.targets().getOrDefault(peer.key(), "");
-		JTextField field = new JTextField(suggested, 30);
+		// Only the owner's own address is filled in. Home dials one for each peer, so another would replace a starting point's.
+		String known = discovery.targets().get(peer.key());
+		boolean configured = known != null;
+		JTextField field = new JTextField(known, 30);
+		field.setEditable(!configured);
+		field.getAccessibleContext().setAccessibleName("TCP address");
 		Object[] form = {
 			"Connect as your Home’s operator? Check the node ID first.\n" + request.did(),
-			"TCP address (host:port). Use only an address you trust.", field,
-			"Your Home shares its public identity and may contact other peers it learns about. Your starting points stay the same."
+			configured ? "TCP address, from your starting points. To use another, change the starting point."
+				: "TCP address (host:port) from the peer’s operator. Use only an address you trust.", field,
+			"Your Home shares its public identity and may contact other peers it learns about. Once it finishes connecting at this address, it reconnects there until Tau closes."
 		};
 		if (!Dialogs.confirm(this, "Connect to peer", form, "Connect")) return;
-		if (owner != directory || !java.util.Objects.equals(actor, principal) || !request.equals(network.connection(peer))) return;
-		String address = PeerConnection.tcp(field.getText().strip());
+		if (!java.util.Objects.equals(actor, principal) || !request.equals(network.connection(peer))) {
+			Dialogs.warn(this, "Not connected", "This peer can’t be connected now. It may have connected already, or your Home’s"
+				+ " connection to the network changed. Check its status and try again.");
+			return;
+		}
+		String latest = network.snapshot().targets().get(peer.key());
+		if (!java.util.Objects.equals(known, latest)) {
+			Dialogs.warn(this, "Not connected", "The starting points changed. Choose Connect… again to see the new address.");
+			return;
+		}
+		String address = configured ? known : PeerConnection.tcp(field.getText().strip());
 		if (address == null) {
 			Dialogs.warn(this, "Invalid TCP address", "Enter host:port or tcp://host:port with a port from 1 to 65535.");
 			return;
 		}
-		if (!connecting.add(request)) return;
+		if (!attempts.begin(request)) return;
 		map.select(peer.key());
 		request.connect(address).whenComplete((ignored, error) -> SwingUtilities.invokeLater(() -> {
-			connecting.remove(request);
+			// A peer can connect and still be too slow to confirm it.
+			boolean connected = network.snapshot().nodes().stream()
+				.anyMatch(n -> n.key().equals(peer.key()) && Node.CONNECTED.equals(n.status()));
+			attempts.end(request, address, error, !connected && java.util.Objects.equals(actor, principal));
 			network.refresh();
-			if (owner == directory && java.util.Objects.equals(actor, principal) && request.equals(network.connection(peer))) {
-				lastAttempt = request;
-				if (error == null) outcome = "The node answered. The status above shows the current route.";
-				else if (error instanceof TimeoutException || error.getCause() instanceof TimeoutException) {
-					outcome = "No confirmation from " + address + " in 15 seconds. Check the P2P listener and network access, then retry.";
-				} else {
-					outcome = "Couldn’t verify a connection to " + address + ". Check the address, node ID and network access, then retry.";
-				}
-			}
 			map.refreshPeerCard();
 		}));
 	}
