@@ -301,8 +301,10 @@ so an agent or an outside tool cannot, and the passphrases reach no log or job.
 - **A missing or damaged vault file** is said to be that, not a wrong
   passphrase. Put `identity.enc` and `vault.salt` back from the same backup,
   which opens with the passphrase it was made under. With no backup, move
-  `vault.salt` out of the folder and use the recovery phrase: recovery makes a
-  new salt, but refuses a damaged one. One exception: a `vault.salt` of the right length with other
+  `vault.salt` out of the folder, lock Tau without quitting, and use the
+  recovery phrase under *Forgot passphrase?*: recovery makes a new salt, but
+  refuses a damaged one. After quitting, a missing `identity.enc` starts first
+  run instead, which asks for a name: only the same name shows the same chats. One exception: a `vault.salt` of the right length with other
   contents can't be told from a wrong passphrase.
 
 ## Authentication and network exposure
