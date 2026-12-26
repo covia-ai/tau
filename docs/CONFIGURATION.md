@@ -753,7 +753,9 @@ how often it repeats, and how its last run went. A tracked run that fired but
 never started says *Couldn't start* and counts as a failure: the scheduler
 keeps no record of such a fire
 ([covia#639](https://github.com/covia-ai/covia/issues/639)). A run still
-going says how long it has been queued or running. Click a card for the
+going says how long it has been queued or running. A tracked run that fails
+also leaves a notice in the Inbox
+([INBOX.md](INBOX.md#a-scheduled-run-that-failed)). Click a card for the
 operation, input, exact times, history setting, last job and any error.
 The details and the card's menu can both open the [last job](JOBS.md#the-detail)
 by id and the conversation when the record names an agent and session.

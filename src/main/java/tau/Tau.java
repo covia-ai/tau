@@ -3161,8 +3161,24 @@ public final class Tau {
 		resumeSignIns(v);
 		// Unattended work hears a plan refusal even when no window ever opens.
 		planState();
+		tellOfFailedSchedules(v, bound.userDID(v.did()));
 		updates.start();
 		return bound;
+	}
+
+	private ScheduleNotices scheduleNotices;
+
+	/** A scheduled run of the owner's that fails leaves a notice in the Inbox, whether or not a window is open. */
+	private synchronized void tellOfFailedSchedules(EmbeddedVenue v, String userDid) {
+		if (scheduleNotices != null) return;
+		scheduleNotices = new ScheduleNotices(v.engine(), () -> userDid, () -> {
+			try {
+				return Schedule.list(v.clientAs(userDid));
+			} catch (Exception e) {
+				return List.of();
+			}
+		});
+		v.engine().jobs().addJobUpdateListener(scheduleNotices::updated);
 	}
 
 	/** Where the update check asks and tells: the owner's venue, or null while Tau is locked. */

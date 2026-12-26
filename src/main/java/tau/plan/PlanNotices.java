@@ -86,6 +86,15 @@ public final class PlanNotices {
 		cardShown = now.get();
 	}
 
+	/**
+	 * Whether {@code error} is a refusal of the plan's that stops work until
+	 * something changes, which the day's notice here tells of.
+	 */
+	public static boolean stops(String error) {
+		String code = PlanRefusal.classify(error, false);
+		return code != null && LASTING.contains(code);
+	}
+
 	/** For {@code JobManager}'s update listener: every job's change, most of them not ours. */
 	public void updated(Job job) {
 		if (job != null && Status.FAILED.equals(job.getStatus())) failed(job);
