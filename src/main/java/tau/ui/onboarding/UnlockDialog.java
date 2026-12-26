@@ -70,6 +70,7 @@ public final class UnlockDialog extends JDialog {
 	/** A wrong passphrase, or a failure worth a line: re-enables the field with the message. */
 	public void showError(String message) {
 		panel.showError(message);
+		if (getPreferredSize().height > getHeight()) pack(); // a long one keeps the link below it in view
 	}
 
 	/** What the app is doing while the owner waits (taking over a running instance, say). */
