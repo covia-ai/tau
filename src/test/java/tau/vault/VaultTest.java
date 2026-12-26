@@ -83,6 +83,14 @@ class VaultTest {
 	}
 
 	@Test
+	void unlockingWithNoIdentityMakesNothing(@TempDir Path home) throws Exception {
+		assertThrows(Vault.FilesUnusable.class, () -> Vault.unlock(home, "pw".toCharArray()));
+		try (var files = java.nio.file.Files.list(home)) {
+			assertEquals(0, files.count());
+		}
+	}
+
+	@Test
 	void renewingKeepsASaltThatWorks(@TempDir Path home) throws Exception {
 		String seed = Mnemonic.toSeedHex(Mnemonic.generate(12));
 		Vault.open(home, "old".toCharArray()).storeSeed(seed);

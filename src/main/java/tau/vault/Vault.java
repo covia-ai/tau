@@ -67,6 +67,7 @@ public final class Vault {
 	private static final int KEY_LEN = 32;
 	private static final int GCM_NONCE_LEN = 12;
 	private static final int GCM_TAG_BITS = 128;
+	private static final int IDENTITY_LEN = GCM_NONCE_LEN + 32 + GCM_TAG_BITS / 8; // the seed is 32 bytes
 
 	// Domain-separation label so the store key is distinct from the raw seed.
 	// Part of the encrypted-store format: renaming it would change every store key.
@@ -159,8 +160,23 @@ public final class Vault {
 	static Vault open(Path home, char[] passphrase, SafeFile.Disk disk) throws IOException {
 		settle(home);
 		Path identity = home.resolve(IDENTITY_FILE);
-		if (Files.isRegularFile(identity) && (!saltIsWhole(home) || Files.size(identity) <= GCM_NONCE_LEN)) throw new FilesUnusable();
+		if (Files.isRegularFile(identity) && (!saltIsWhole(home) || Files.size(identity) != IDENTITY_LEN)) throw new FilesUnusable();
 		return derive(home, passphrase, disk);
+	}
+
+	/**
+	 * {@link #open(Path, char[])} for a vault there must already be, so nothing
+	 * is made.
+	 *
+	 * @throws FilesUnusable when {@code identity.enc} or {@code vault.salt} is missing or damaged
+	 */
+	public static Vault unlock(Path home, char[] passphrase) throws IOException {
+		return unlock(home, passphrase, SafeFile.REAL);
+	}
+
+	private static Vault unlock(Path home, char[] passphrase, SafeFile.Disk disk) throws IOException {
+		if (!exists(home)) throw new FilesUnusable();
+		return open(home, passphrase, disk);
 	}
 
 	/**
@@ -218,8 +234,7 @@ public final class Vault {
 	 * @throws KeysStillInside while {@code keys.enc} has keys to move out first
 	 */
 	public synchronized void changePassphrase(char[] current, char[] next, String seedHex) throws IOException {
-		if (!exists(home)) throw new FilesUnusable(); // opening would start a new vault
-		Vault old = open(home, current, disk);
+		Vault old = unlock(home, current, disk);
 		try {
 			old.seedHex(); // a wrong passphrase stops here, before the second slow derivation
 		} catch (WrongPassphrase e) {

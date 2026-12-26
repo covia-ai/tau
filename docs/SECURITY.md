@@ -245,8 +245,9 @@ enter the phrase and a new passphrase. Tau then:
    identity and authenticate the header; if the venue is running, compares the
    candidate with the in-memory seed;
 4. only then makes a new `vault.salt` if it is missing or damaged (a damaged
-   one is kept as `vault.salt.damaged`), deletes any `keys.enc`, clears the remembered passphrase and
-   writes the recovered seed into a new `identity.enc`;
+   one is kept as `vault.salt.damaged`), clears the remembered passphrase,
+   writes the recovered seed into a new `identity.enc`, and deletes any
+   `keys.enc`;
 5. launches the venue with the recovered seed and reopens the store.
 
 With `identity.enc` gone altogether, Tau starts as a new install: import the

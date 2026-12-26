@@ -899,6 +899,9 @@ public final class Tau {
 		});
 	}
 
+	/** The {@code identity.enc} that this run's setup wrote, to know it by if setup is tried again; else null. */
+	private volatile byte[] setupIdentity;
+
 	/**
 	 * First-run onboarding is done: derive the vault, store the encrypted seed,
 	 * remember the name, and bring up the encrypted venue, then Settings → Models
@@ -909,10 +912,11 @@ public final class Tau {
 			char[] passphrase = setup.passphrase();
 			try {
 				Path home = config.home();
-				boolean ours = setup.seedHex().equals(venueSeedHex); // finished before, and tried again
+				byte[] ours = setup.seedHex().equals(venueSeedHex) ? setupIdentity : null; // finished before, and tried again
 				// Data already here must open with this phrase, before it becomes the identity.
-				if (!ours && !Vault.exists(home)) Vault.verifyStoreAccess(config.venueConfig(), setup.seedHex());
+				if (ours != null || !Vault.exists(home)) Vault.verifyStoreAccess(config.venueConfig(), setup.seedHex());
 				Vault v = newVault(home, passphrase, setup.seedHex(), ours, OlderFolder.ofThisAccount());
+				setupIdentity = Files.readAllBytes(home.resolve(Vault.IDENTITY_FILE));
 				this.vault = v;
 				this.venueSeedHex = setup.seedHex();
 
@@ -946,12 +950,13 @@ public final class Tau {
 	/**
 	 * The vault of a new identity in {@code home}, never in place of one that
 	 * another Tau put there, by setup or by bringing {@code older} over, since
-	 * this one began. One this setup put there itself, before a launch that
-	 * failed, is saved again: the passphrase may have been chosen anew.
+	 * this one began. {@code ours} is the identity file this setup wrote before
+	 * a launch that failed, or null: while it is still the one there it is
+	 * written again, since the passphrase may have been chosen anew.
 	 */
-	static Vault newVault(Path home, char[] passphrase, String seedHex, boolean ours, OlderFolder older) throws IOException {
+	static Vault newVault(Path home, char[] passphrase, String seedHex, byte[] ours, OlderFolder older) throws IOException {
 		try (OlderFolder.Hold hold = older.hold()) {
-			if (!ours && Vault.exists(home)) {
+			if (Vault.exists(home) && !java.util.Arrays.equals(ours, Files.readAllBytes(home.resolve(Vault.IDENTITY_FILE)))) {
 				throw new OlderFolder.NotNow("Another " + APP_NAME + " has been set up here since this one started, so nothing was saved. Quit, and open " + APP_NAME + " again.");
 			}
 			Vault v = Vault.renew(home, passphrase);
@@ -965,7 +970,7 @@ public final class Tau {
 		Thread t = new Thread(() -> {
 			try {
 				Path home = config.home();
-				Vault v = Vault.open(home, passphrase);
+				Vault v = Vault.unlock(home, passphrase);
 				String seedHex = v.seedHex(); // throws on a wrong passphrase (GCM tag)
 				String runningSeed = this.venueSeedHex;
 				if (runningSeed != null && !runningSeed.equals(seedHex)) {
@@ -1087,7 +1092,7 @@ public final class Tau {
 	public String revealPrivateSeed(char[] passphrase) throws IOException {
 		try {
 			if (!canRevealPrivateSeed()) throw new IOException("No logged-in identity");
-			String candidate = Vault.open(config.home(), passphrase).seedHex();
+			String candidate = Vault.unlock(config.home(), passphrase).seedHex();
 			String runningSeed = venueSeedHex;
 			if (runningSeed == null || !runningSeed.equals(candidate)) {
 				throw new IOException("The passphrase did not unlock the running identity");
@@ -1184,10 +1189,6 @@ public final class Tau {
 					Vault.verifyStoreAccess(config.venueConfig(), seedHex);
 				}
 				Vault v = Vault.renew(home, passphrase); // the new passphrase; the salt stays if it can
-				// A keys.enc left by an earlier build was encrypted under the forgotten
-				// passphrase and can't be read now; drop it. Provider keys live in the
-				// venue's secret stores, which are keyed to the seed, so they reopen intact.
-				Files.deleteIfExists(home.resolve(Vault.KEYS_FILE));
 				storedLeft = !forgetRememberedPassphrase();
 				// Like the remembered passphrase, the logins for local tools are something to opt back into.
 				if (appState() != null) {
@@ -1200,6 +1201,10 @@ public final class Tau {
 				ToolToken.USER.clear(home);
 				ToolToken.OPERATOR.clear(home);
 				v.storeSeed(seedHex); // re-encrypt the seed under the new passphrase
+				// A keys.enc left by an earlier build was encrypted under the forgotten
+				// passphrase and can't be read now; drop it. Provider keys live in the
+				// venue's secret stores, which are keyed to the seed, so they reopen intact.
+				Files.deleteIfExists(home.resolve(Vault.KEYS_FILE));
 				this.vault = v;
 				this.venueSeedHex = seedHex;
 				locked = false; // proven: a venue launched from here binds the chat
@@ -2632,7 +2637,7 @@ public final class Tau {
 		if (!canRevealPrivateSeed()) throw new IOException("No logged-in identity");
 		String candidate;
 		try {
-			candidate = Vault.open(config.home(), passphrase).seedHex();
+			candidate = Vault.unlock(config.home(), passphrase).seedHex();
 		} catch (IOException e) {
 			throw new IOException("That passphrase didn't unlock this identity.", e);
 		}
@@ -2931,7 +2936,7 @@ public final class Tau {
 			identity = id;
 		} else if (v != null && id.did() == null) {
 			// Setup over data already here, whose identity.enc had gone: the name typed is for its owner.
-			id = named(adoptOwner(v, config.home()), id);
+			id = named(ownerHere(v, config.home()), id);
 			if (id.did() != null) persistIdentity(id); // a new one is saved once bound
 			identity = id;
 		}
@@ -2939,6 +2944,15 @@ public final class Tau {
 			migrateProviderKeys(v, vlt, id.userDID(v.did()));
 		}
 		return (v != null && id != null) ? bindIdentityToVenue(id, v) : null;
+	}
+
+	/** {@link #adoptOwner}, but never one that a file left by another venue names: it could not be bound to this one. */
+	static Identity ownerHere(EmbeddedVenue v, Path home) {
+		TauAdapter app = v.tau();
+		Identity left = Identity.readFile(home);
+		boolean elsewhere = left != null && left.did() != null && !left.did().equals(Identity.composeDID(v.did(), left.slug()));
+		if (elsewhere && app != null && app.owner() == null) return null;
+		return adoptOwner(v, home);
 	}
 
 	/**
