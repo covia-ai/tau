@@ -53,7 +53,7 @@ public final class UnlockPanel extends JPanel {
 	private final JPasswordField field = new JPasswordField(22);
 	private final JCheckBox remember = new JCheckBox("Store my passphrase in plaintext on this computer");
 	private final JButton unlock = Buttons.primary("Open " + APP_NAME);
-	private final JLabel status = Labels.small(" ");
+	private final JLabel status = Labels.allowHtml(Labels.small(" ")); // an error wraps
 
 	public UnlockPanel(Listener listener) {
 		super(new GridBagLayout());
@@ -167,7 +167,7 @@ public final class UnlockPanel extends JPanel {
 		field.setEnabled(true);
 		unlock.setEnabled(true);
 		Styles.classes(status, Styles.SMALL, Styles.ERROR);
-		status.setText(message);
+		status.setText(Labels.wrap(Labels.escape(message), 300, SwingConstants.CENTER));
 		field.selectAll();
 		field.requestFocusInWindow();
 	}

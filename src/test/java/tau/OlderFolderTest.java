@@ -32,6 +32,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import tau.vault.Vault;
+
 import tau.ui.onboarding.BringOver;
 import tau.ui.onboarding.BringOver.Answer;
 
@@ -189,16 +191,27 @@ class OlderFolderTest {
 		char[] passphrase = "correct horse".toCharArray();
 		String seed = "01".repeat(32);
 		try (OlderFolder.Hold moving = folder.hold()) {
-			assertThrows(OlderFolder.NotNow.class, () -> Tau.newVault(now, passphrase, seed, folder));
+			assertThrows(OlderFolder.NotNow.class, () -> Tau.newVault(now, passphrase, seed, false, folder));
 		}
 		assertFalse(Files.exists(now), "nothing is written while another Tau moves the folder");
 		folder.move();
 		Map<String, String> moved = files(now);
-		assertThrows(OlderFolder.NotNow.class, () -> Tau.newVault(now, passphrase, seed, folder));
+		assertThrows(OlderFolder.NotNow.class, () -> Tau.newVault(now, passphrase, seed, false, folder));
 		assertEquals(moved, files(now));
 
 		Path fresh = Files.createDirectories(account.resolve("fresh"));
-		assertEquals(seed, Tau.newVault(fresh, passphrase, seed, folder).seedHex());
+		assertEquals(seed, Tau.newVault(fresh, passphrase, seed, false, folder).seedHex());
+	}
+
+	@Test
+	void setupTriedAgainKeepsThePassphraseChosenLast() throws IOException {
+		Path fresh = Files.createDirectories(account.resolve("fresh"));
+		String seed = "01".repeat(32);
+		Tau.newVault(fresh, "the first one".toCharArray(), seed, false, folder); // and then the venue failed to start
+		Tau.newVault(fresh, "the second one".toCharArray(), seed, true, folder);
+
+		assertEquals(seed, Vault.open(fresh, "the second one".toCharArray()).seedHex());
+		assertThrows(Vault.WrongPassphrase.class, () -> Vault.open(fresh, "the first one".toCharArray()).seedHex());
 	}
 
 	@Test

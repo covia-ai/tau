@@ -114,6 +114,13 @@ class IdentityTest {
 	}
 
 	@Test
+	void aNameTypedAtSetupIsForTheOwnerTheStoreAlreadyHas() {
+		Identity mike = Identity.of("Mike").withVenueDID("did:key:z6MkMike");
+		assertEquals(mike.withName("Michael"), Tau.named(mike, Identity.of("Michael")), "the same account, addressed anew");
+		assertEquals(Identity.of("Michael"), Tau.named(null, Identity.of("Michael")), "a new store has no owner");
+	}
+
+	@Test
 	void savedDidPinsTheIdentityToItsHomeVenue() {
 		Identity id = Identity.of("Mike").withVenueDID("did:key:z6MkMike");
 		assertEquals("did:key:z6MkMike:u:mike", id.userDID("did:key:z6MkMike"));

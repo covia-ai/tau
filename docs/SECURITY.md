@@ -136,7 +136,7 @@ The data home is the directory holding `config.json`, by default
 |---|---|---|
 | `venue.etch` | ChaCha20 under the seed-derived key; see the boundary above | **Required** to recover conversations, memory, skills, agents and the secret stores |
 | `identity.enc` | the seed, AES-GCM under the passphrase key | With `vault.salt` and the passphrase, recovers the seed. Replaceable from the phrase; rewritten when the passphrase changes |
-| `vault.salt` | non-secret, never silently replaced, and kept when the passphrase changes | Needed for old-passphrase unlock; not for phrase recovery. Back it up anyway |
+| `vault.salt` | non-secret, made at setup or by recovery and never by an unlock, and kept when the passphrase changes | Needed for old-passphrase unlock; not for phrase recovery. Back it up anyway |
 | `keys.enc` | provider keys from an older install, AES-GCM | Normally absent; moved at launch into the stores inside `venue.etch` |
 | `unlock.passphrase` | **plaintext**, after explicit opt-in | Anyone who reads it can unlock the vault. Exclude from ordinary backups; cleared on recovery and when the passphrase changes; Tau says so if the file can't be deleted |
 | `tool-token.json` | **plaintext** user bearer token, after explicit opt-in | Anyone who reads it can act as the user until it expires (a day at most). Not needed for recovery; removed on quit and on recovery |
@@ -244,9 +244,14 @@ enter the phrase and a new passphrase. Tau then:
 3. if a store exists and is not open, opens it far enough to check the key
    identity and authenticate the header; if the venue is running, compares the
    candidate with the in-memory seed;
-4. only then deletes any `keys.enc`, clears the remembered passphrase and
+4. only then makes a new `vault.salt` if it is missing or damaged (a damaged
+   one is kept as `vault.salt.damaged`), deletes any `keys.enc`, clears the remembered passphrase and
    writes the recovered seed into a new `identity.enc`;
 5. launches the venue with the recovered seed and reopens the store.
+
+With `identity.enc` gone altogether, Tau starts as a new install: import the
+phrase there. The store keeps its owner, and the name typed becomes how Tau
+addresses them.
 
 Without a store, step 3 has nothing to validate and recovery restores the
 identity only. A valid but unrelated phrase is rejected when a store is
@@ -300,12 +305,9 @@ so an agent or an outside tool cannot, and the passphrases reach no log or job.
   move into the secret stores first. If they can't, the change is refused.
 - **A missing or damaged vault file** is said to be that, not a wrong
   passphrase. Put `identity.enc` and `vault.salt` back from the same backup,
-  which opens with the passphrase it was made under. With no backup, move
-  `vault.salt` out of the folder, lock Tau without quitting, and use the
-  recovery phrase under *Forgot passphrase?*: recovery makes a new salt, but
-  refuses a damaged one. After quitting, a missing `identity.enc` starts first
-  run instead, which asks for a name: only the name
-  first given at setup shows the same chats. One exception: a `vault.salt` of the right length with other
+  which opens with the passphrase it was made under. With no backup, lock
+  Tau and use the recovery phrase under *Forgot passphrase?*. The unlock window
+  says the same. One exception: a `vault.salt` of the right length with other
   contents can't be told from a wrong passphrase.
 
 ## Authentication and network exposure

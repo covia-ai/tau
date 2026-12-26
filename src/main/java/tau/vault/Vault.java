@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Arrays;
@@ -59,6 +60,8 @@ public final class Vault {
 	public static final String SALT_FILE = "vault.salt";
 	public static final String IDENTITY_FILE = "identity.enc";
 	public static final String KEYS_FILE = "keys.enc";
+	/** Where {@link #renew} puts a salt that no vault can use. */
+	static final String DAMAGED_SALT_FILE = "vault.salt.damaged";
 
 	private static final int SALT_LEN = 16;
 	private static final int KEY_LEN = 32;
@@ -141,9 +144,12 @@ public final class Vault {
 	}
 
 	/**
-	 * Derives the passphrase key, creating {@code vault.salt} if absent. Deriving
-	 * succeeds for any passphrase — a wrong one is only detected when it fails to
-	 * decrypt {@link #seedHex()}.
+	 * Derives the passphrase key, creating {@code vault.salt} only where there
+	 * is no identity yet. Deriving succeeds for any passphrase — a wrong one is
+	 * only detected when it fails to decrypt {@link #seedHex()}.
+	 *
+	 * @throws FilesUnusable when a file the identity needs is missing or
+	 *         damaged: under a new salt the right passphrase would look wrong
 	 */
 	public static Vault open(Path home, char[] passphrase) throws IOException {
 		return open(home, passphrase, SafeFile.REAL);
@@ -152,8 +158,34 @@ public final class Vault {
 	/** {@link #open(Path, char[])} saving through {@code disk}: a test's stand-in that fails partway. */
 	static Vault open(Path home, char[] passphrase, SafeFile.Disk disk) throws IOException {
 		settle(home);
-		byte[] salt = readOrCreateSalt(home, disk);
-		return new Vault(home, argon2id(passphrase, salt, KEY_LEN), disk);
+		Path identity = home.resolve(IDENTITY_FILE);
+		if (Files.isRegularFile(identity) && (!saltIsWhole(home) || Files.size(identity) <= GCM_NONCE_LEN)) throw new FilesUnusable();
+		return derive(home, passphrase, disk);
+	}
+
+	/**
+	 * A vault to {@linkplain #storeSeed store} an identity in again under
+	 * {@code passphrase}, once the recovery phrase is proven to be this data's
+	 * or for a new install. It needs nothing of the old envelope, so a missing
+	 * salt is made anew and a damaged one is set aside.
+	 */
+	public static Vault renew(Path home, char[] passphrase) throws IOException {
+		settle(home);
+		Path salt = home.resolve(SALT_FILE);
+		if (Files.exists(salt) && !saltIsWhole(home)) {
+			Files.move(salt, home.resolve(DAMAGED_SALT_FILE), StandardCopyOption.REPLACE_EXISTING);
+			log.warn("Set a damaged {} aside as {}", SALT_FILE, DAMAGED_SALT_FILE);
+		}
+		return derive(home, passphrase, SafeFile.REAL);
+	}
+
+	private static Vault derive(Path home, char[] passphrase, SafeFile.Disk disk) throws IOException {
+		return new Vault(home, argon2id(passphrase, readOrCreateSalt(home, disk), KEY_LEN), disk);
+	}
+
+	private static boolean saltIsWhole(Path home) throws IOException {
+		Path salt = home.resolve(SALT_FILE);
+		return Files.isRegularFile(salt) && Files.size(salt) == SALT_LEN;
 	}
 
 	/** This vault, same key, saving through {@code disk}. */
@@ -186,9 +218,7 @@ public final class Vault {
 	 * @throws KeysStillInside while {@code keys.enc} has keys to move out first
 	 */
 	public synchronized void changePassphrase(char[] current, char[] next, String seedHex) throws IOException {
-		// Opening would make a new salt, under which the right passphrase looks wrong.
-		if (!exists(home) || !Files.exists(home.resolve(SALT_FILE)) || Files.size(home.resolve(SALT_FILE)) != SALT_LEN
-				|| Files.size(home.resolve(IDENTITY_FILE)) <= GCM_NONCE_LEN) throw new FilesUnusable();
+		if (!exists(home)) throw new FilesUnusable(); // opening would start a new vault
 		Vault old = open(home, current, disk);
 		try {
 			old.seedHex(); // a wrong passphrase stops here, before the second slow derivation

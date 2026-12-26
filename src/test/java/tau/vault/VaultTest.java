@@ -66,6 +66,31 @@ class VaultTest {
 	}
 
 	@Test
+	void openingNeverMakesASaltForAnIdentityAndRecoveryDoes(@TempDir Path home) throws Exception {
+		String seed = Mnemonic.toSeedHex(Mnemonic.generate(12));
+		Path salt = home.resolve(Vault.SALT_FILE);
+		Vault.open(home, "pw".toCharArray()).storeSeed(seed);
+		for (byte[] left : new byte[][] { null, { 1, 2, 3 } }) {
+			java.nio.file.Files.delete(salt);
+			if (left != null) java.nio.file.Files.write(salt, left);
+			assertThrows(Vault.FilesUnusable.class, () -> Vault.open(home, "pw".toCharArray()));
+			assertEquals(left != null, java.nio.file.Files.exists(salt), "left as it was");
+
+			Vault.renew(home, "pw".toCharArray()).storeSeed(seed);
+			assertEquals(seed, Vault.open(home, "pw".toCharArray()).seedHex());
+		}
+		assertEquals(3, java.nio.file.Files.size(home.resolve(Vault.DAMAGED_SALT_FILE)), "the damaged one is kept");
+	}
+
+	@Test
+	void renewingKeepsASaltThatWorks(@TempDir Path home) throws Exception {
+		String seed = Mnemonic.toSeedHex(Mnemonic.generate(12));
+		Vault.open(home, "old".toCharArray()).storeSeed(seed);
+		Vault.renew(home, "new".toCharArray()); // and a crash before the identity is stored
+		assertEquals(seed, Vault.open(home, "old".toCharArray()).seedHex());
+	}
+
+	@Test
 	void wrongPassphraseCannotDecryptTheSeed(@TempDir Path home) throws Exception {
 		Vault.open(home, "right".toCharArray()).storeSeed(Mnemonic.toSeedHex(Mnemonic.generate(12)));
 		Vault wrong = Vault.open(home, "WRONG".toCharArray());
