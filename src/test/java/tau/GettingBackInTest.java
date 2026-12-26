@@ -56,6 +56,15 @@ class GettingBackInTest {
 		Vault.open(home, OLD.toCharArray()).storeSeed(SEED);
 		store(SEED);
 		RememberedPassphrase.store(home, OLD.toCharArray());
+		ToolToken.USER.write(home, "a.made-up.token");
+		ToolToken.OPERATOR.write(home, "another.made-up.token");
+		Tau.mirrorKeepToolToken(Prefs.load(home), true);
+		app = tau();
+	}
+
+	private boolean toolLoginsKept() {
+		return Files.exists(ToolToken.USER.file(home)) && Files.exists(ToolToken.OPERATOR.file(home))
+			&& Prefs.load(home).getBool(McpStartup.KEEP_TOOL_TOKEN_PREF, false);
 	}
 
 	private void store(String seed) throws Exception {
@@ -86,11 +95,15 @@ class GettingBackInTest {
 
 		assertArrayEquals(before, identity());
 		assertTrue(app.hasRememberedPassphrase(), "it still opens the vault");
+		assertTrue(toolLoginsKept());
 
 		assertEquals(SEED, app.recoverVault(null, SEED, NEW.toCharArray()).seedHex());
 		assertTrue(opens(NEW));
 		assertFalse(opens(OLD));
 		assertFalse(app.hasRememberedPassphrase());
+		assertFalse(Files.exists(ToolToken.USER.file(home)), "the tool logins are withdrawn");
+		assertFalse(Files.exists(ToolToken.OPERATOR.file(home)));
+		assertFalse(Prefs.load(home).getBool(McpStartup.KEEP_TOOL_TOKEN_PREF, true));
 	}
 
 	@Test
@@ -118,6 +131,7 @@ class GettingBackInTest {
 		assertThrows(IOException.class, () -> app.recoverVault(null, SEED, NEW.toCharArray()));
 
 		assertTrue(app.hasRememberedPassphrase());
+		assertTrue(toolLoginsKept());
 		assertTrue(Files.exists(home.resolve(Vault.KEYS_FILE)));
 	}
 

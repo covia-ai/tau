@@ -85,10 +85,11 @@ public final class UnlockCheck {
 
 	private static void everyStep() throws Exception {
 		Path home = Files.createTempDirectory("tau-unlock-check");
+		Path account = Files.createTempDirectory("tau-unlock-check-account"); // nothing of the real one is looked at
 		String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
 		for (String step : STEPS) {
 			Path log = home.resolveSibling(home.getFileName() + "-" + step + ".log");
-			Process p = new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), UnlockCheck.class.getName(), step, home.toString())
+			Process p = new ProcessBuilder(java, "-Duser.home=" + account, "-cp", System.getProperty("java.class.path"), UnlockCheck.class.getName(), step, home.toString())
 				.redirectErrorStream(true).redirectOutput(log.toFile()).start();
 			boolean ended = p.waitFor(8, TimeUnit.MINUTES);
 			if (!ended) p.destroyForcibly().waitFor();
@@ -163,6 +164,7 @@ public final class UnlockCheck {
 		unlock(SECOND, false);
 		unlock(THIRD, true);
 		chatReady();
+		app.setKeepToolToken(true); // for recovery to withdraw
 	}
 
 	/** The salt is damaged: no passphrase opens Tau, and the recovery phrase does. */
@@ -184,6 +186,7 @@ public final class UnlockCheck {
 		chatReady();
 		check(opens(FOURTH), "the new passphrase opens the vault");
 		check("ada".equals(slug()), "the same person");
+		check(!app.keepToolToken(), "the login for local tools is withdrawn");
 	}
 
 	/** The identity is gone: setup takes the phrase, and another name, for the owner already there. */

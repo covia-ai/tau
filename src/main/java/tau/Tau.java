@@ -1200,7 +1200,7 @@ public final class Tau {
 	 * The vault under a new {@code passphrase}, once {@code seedHex} is seen to
 	 * be this data's: the {@code running} venue's, or else the store's key.
 	 * What went with the forgotten passphrase goes only after the identity is
-	 * saved, so a recovery that fails leaves everything as it was.
+	 * saved, so a recovery that fails leaves what worked before working.
 	 * Package-visible for its test.
 	 */
 	Vault recoverVault(String running, String seedHex, char[] passphrase) throws IOException {
