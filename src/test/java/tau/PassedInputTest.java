@@ -146,9 +146,10 @@ class PassedInputTest {
 			assertEquals(Fields.HIDDEN, RT.getIn(record, Fields.OUTPUT, CONFIG));
 			assertEquals(Strings.create(Configured.NAME), RT.getIn(record, Fields.OUTPUT, Fields.NAME), "the rest is kept");
 
-			// Odin's task, which carries the report
+			// Odin's task, which carries the report. It may already have ended, so read it as the venue:
+			// without a caller, getJobData finds only live jobs.
 			ACell id = RT.getIn(answer, "report", "id");
-			AMap<AString, ACell> report = engine.jobs().getJobData(HexId.parse(id));
+			AMap<AString, ACell> report = engine.jobs().getJobData(HexId.parse(id), engine.venueContext());
 			assertNotNull(report);
 			assertTrue(report.toString().contains(Configured.NAME), "it says what was changed: " + report);
 			assertTrue(report.toString().contains(Fields.HIDDEN.toString()));
