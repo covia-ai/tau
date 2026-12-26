@@ -13,6 +13,7 @@ import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
+import covia.adapter.AAdapter;
 import covia.adapter.P2PAdapter;
 import covia.grid.Job;
 import tau.EmbeddedVenue;
@@ -51,7 +52,7 @@ public record PeerConnection(EmbeddedVenue home, String did) {
 		String target = endpoint(address);
 		if (target == null) return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid TCP address"));
 		return CompletableFuture.completedFuture(home)
-			.thenComposeAsync(venue -> venue.operator().invoke(OP_CONNECT, Maps.of("did", did, "address", target)))
+			.thenComposeAsync(venue -> venue.operator().invoke(OP_CONNECT, Maps.of("did", did, "address", target)), AAdapter.VIRTUAL_EXECUTOR)
 			.thenCompose(this::result)
 			.thenAccept(result -> {
 				if (!Strings.create(did).equals(RT.getIn(result, "did")) || !CVMBool.TRUE.equals(RT.getIn(result, "connected"))) {
@@ -62,9 +63,10 @@ public record PeerConnection(EmbeddedVenue home, String did) {
 
 	/**
 	 * The job's result. One that takes too long is cancelled, and Covia then stops
-	 * dialling, except to a starting point. A peer Home has reached by then has
-	 * proved its key and is only slow to share its records, so its job goes on,
-	 * and Covia keeps the address. One that has only connected to this Home says
+	 * dialling this address, unless a starting point or an earlier connect gave it.
+	 * A peer Home has reached by then has proved its key and is only slow to share
+	 * its records, so its job goes on: Covia keeps the address if that succeeds,
+	 * and drops it if not. One that has only connected to this Home says
 	 * nothing of the address, so its job is cancelled too.
 	 */
 	private CompletableFuture<ACell> result(Job job) {
@@ -82,7 +84,7 @@ public record PeerConnection(EmbeddedVenue home, String did) {
 				cancel.run();
 				return CompletableFuture.failedFuture(cause);
 			});
-		});
+		}, AAdapter.VIRTUAL_EXECUTOR);
 	}
 
 	/** Whether a connection Home opened to this peer is up now. */

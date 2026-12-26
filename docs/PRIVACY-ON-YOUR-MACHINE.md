@@ -47,10 +47,11 @@ Tau itself, outside any agent:
 - if you [join the P2P network](CONFIGURATION.md#p2p-discovery), exchanges
   signed discovery records. Confirming *Connect…* on a peer card contacts
   the TCP address you enter, or a starting point's, and checks the peer's key. Once
-  Home connects at that address, it reconnects there until Tau closes. The peer can learn
-  your network address and public Home identity. In the experimental build these records include any agent
-  addresses you publish, and your node may forward messages for others.
-  Neither appears as an agent call in the Record;
+  Home finishes connecting at that address, it reconnects there until Tau closes. The peer can learn
+  your network address and public Home identity. Your node may also
+  [forward messages for others](CONFIGURATION.md#p2p-discovery) unless you turn that off. In the
+  experimental build the records include any agent addresses you publish.
+  The Record lists the peers you connect to, not these records or messages;
 - reaches the plan service when you start a plan sign-up or have linked a
   plan, signing as your identity; it sends no messages or files
   (`tau.plan.PlanClient`);
@@ -182,8 +183,8 @@ redirects it went through, never text a page or a server sent back.
 - **The model is not noted on each call.** A model call is listed with the
   agent's model as it is set now, so an agent whose model was changed shows
   its earlier calls under the new one. The Record says so above the table.
-- **Some sends are not listed.** Apart from its look for a new version,
-  what Tau itself sends (above) is not in the records read, nor are a bot's
+- **Some sends are not listed.** Apart from its look for a new version
+  and the peers you connect to, what Tau itself sends (above) is not in the records read, nor are a bot's
   replies. A subgoal's calls are read while it
   runs; once it finishes, the venue keeps them only in the agent's timeline,
   which is not read yet. Meanwhile a chat with a finished subgoal counts as

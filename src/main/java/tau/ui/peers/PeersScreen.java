@@ -811,11 +811,12 @@ public final class PeersScreen extends JPanel {
 		boolean configured = known != null;
 		JTextField field = new JTextField(known, 30);
 		field.setEditable(!configured);
+		field.getAccessibleContext().setAccessibleName("TCP address");
 		Object[] form = {
 			"Connect as your Home’s operator? Check the node ID first.\n" + request.did(),
 			configured ? "TCP address, from your starting points. To use another, change the starting point."
 				: "TCP address (host:port) from the peer’s operator. Use only an address you trust.", field,
-			"Your Home shares its public identity and may contact other peers it learns about. Once it connects at this address, it reconnects there until Tau closes."
+			"Your Home shares its public identity and may contact other peers it learns about. Once it finishes connecting at this address, it reconnects there until Tau closes."
 		};
 		if (!Dialogs.confirm(this, "Connect to peer", form, "Connect")) return;
 		if (!java.util.Objects.equals(actor, principal) || !request.equals(network.connection(peer))) {
