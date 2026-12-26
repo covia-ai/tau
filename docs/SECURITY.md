@@ -245,9 +245,9 @@ enter the phrase and a new passphrase. Tau then:
    identity and authenticate the header; if the venue is running, compares the
    candidate with the in-memory seed;
 4. only then makes a new `vault.salt` if it is missing or damaged (a damaged
-   one is kept as `vault.salt.damaged`), clears the remembered passphrase,
-   writes the recovered seed into a new `identity.enc`, and deletes any
-   `keys.enc`;
+   one is kept as `vault.salt.damaged`) and writes the recovered seed into a
+   new `identity.enc`; once that is saved, clears the remembered passphrase and
+   the tool logins, and deletes any `keys.enc`;
 5. launches the venue with the recovered seed and reopens the store.
 
 With `identity.enc` gone altogether, Tau starts as a new install: import the
@@ -633,12 +633,18 @@ rejection of a wrong recovery seed, reopening the same stored value with the
 same seed under a new passphrase, that a save which fails partway or a
 leftover temporary file leaves the old identity opening, that a power cut at
 each step of a passphrase change leaves one of the two working, that a vault
-from the first build can change its passphrase, and the plaintext
+from the first build can change its passphrase, that a failed recovery forgets
+nothing and setup replaces no identity it did not write, and the plaintext
 remembered-unlock contract:
 
 ```shell
-mvn "-Dtest=MnemonicTest,VaultTest,VaultSavingTest,SafeFileTest,ChangePassphraseTest,PassphraseChangeTest,RememberedPassphraseTest" test
+mvn "-Dtest=MnemonicTest,VaultTest,VaultSavingTest,SafeFileTest,ChangePassphraseTest,PassphraseChangeTest,GettingBackInTest,RememberedPassphraseTest" test
 ```
+
+*Platforms* also runs `tau.tools.UnlockCheck` on every system: a first start
+that fails and is tried again, unlocking, a changed passphrase, recovery with a
+damaged `vault.salt`, and setup over data already there, each through Tau's own
+windows across real launches, with no passphrase left in any file or log.
 
 A release review adds a copy-based drill: create a test installation, record
 its DID and public key, write a distinctive marker, quit, copy the data home,

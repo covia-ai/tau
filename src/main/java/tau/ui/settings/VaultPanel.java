@@ -258,7 +258,7 @@ public final class VaultPanel extends SettingsPage {
 			return;
 		}
 		log.warn("Could not change the vault passphrase", e);
-		say("Your passphrase wasn't changed. Check that the disk isn't full, then try again. "
+		say("Your passphrase wasn't changed. Check that the disk isn't full and no other program has the data folder's files open, then try again. "
 			+ "The log has the details.", Styles.ERROR);
 	}
 

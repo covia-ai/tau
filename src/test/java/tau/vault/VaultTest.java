@@ -91,6 +91,17 @@ class VaultTest {
 	}
 
 	@Test
+	void anIdentityOfTheWrongLengthIsNotBlamedOnThePassphrase(@TempDir Path home) throws Exception {
+		Vault.open(home, "pw".toCharArray()).storeSeed(Mnemonic.toSeedHex(Mnemonic.generate(12)));
+		Path file = home.resolve(Vault.IDENTITY_FILE);
+		byte[] whole = java.nio.file.Files.readAllBytes(file);
+		for (int length : new int[] { 0, whole.length / 2, whole.length - 1, whole.length + 1 }) {
+			java.nio.file.Files.write(file, java.util.Arrays.copyOf(whole, length));
+			assertThrows(Vault.FilesUnusable.class, () -> Vault.unlock(home, "pw".toCharArray()), length + " bytes");
+		}
+	}
+
+	@Test
 	void renewingKeepsASaltThatWorks(@TempDir Path home) throws Exception {
 		String seed = Mnemonic.toSeedHex(Mnemonic.generate(12));
 		Vault.open(home, "old".toCharArray()).storeSeed(seed);

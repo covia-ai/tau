@@ -15,7 +15,7 @@ commit that was tested.
 | You push | What runs |
 |---|---|
 | `develop`, or any branch | *CI*: the image, docs, release-script and secret checks, the unit tests, and the jar's self-test, on Linux |
-| `qa` | *CI*, and *Platforms*: unit and integration tests on all six platforms, every screen drawn in dark and light, and the dependency scan |
+| `qa` | *CI*, and *Platforms*: unit and integration tests on all six platforms, every screen drawn in dark and light, getting in and out of Tau through its own windows, and the dependency scan |
 | a `v*` tag | *Installers*: the tag check, then signed installers for every platform, each installed and self-tested, and a draft release |
 
 *Platforms* also runs on `develop` each night, at 01:23 UTC, so a fault on one

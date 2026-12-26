@@ -707,7 +707,12 @@ public final class Tau {
 			if (clearToShow != null) SwingUtilities.invokeLater(clearToShow);
 			boolean firstRun = chooseModel; // read before the chat bind clears it
 			if (bound != null) startChatOnce(v, bound);
-			else if (!locked) SwingUtilities.invokeLater(window::askName); // setup never got as far as saving one
+			else if (!locked) {
+				log.warn("Waiting for the owner's name: setup never got as far as saving one");
+				SwingUtilities.invokeLater(() -> {
+					if (identity == null && !locked) window.askName();
+				});
+			}
 			// What the owner should know from this start, in one dialog once the
 			// window is in front: never written into a conversation.
 			List<String> notices = new ArrayList<>();
@@ -912,14 +917,7 @@ public final class Tau {
 		Thread t = new Thread(() -> {
 			char[] passphrase = setup.passphrase();
 			try {
-				Path home = config.home();
-				byte[] ours = setup.seedHex().equals(venueSeedHex) ? setupIdentity : null; // finished before, and tried again
-				// Data already here must open with this phrase, before it becomes the identity.
-				if (ours != null || !Vault.exists(home)) Vault.verifyStoreAccess(config.venueConfig(), setup.seedHex());
-				Vault v = newVault(home, passphrase, setup.seedHex(), ours, OlderFolder.ofThisAccount());
-				setupIdentity = Files.readAllBytes(home.resolve(Vault.IDENTITY_FILE));
-				this.vault = v;
-				this.venueSeedHex = setup.seedHex();
+				setUpVault(setup.seedHex(), passphrase, OlderFolder.ofThisAccount());
 
 				identity = Identity.of(setup.name());
 				persistIdentity(identity);
@@ -948,6 +946,18 @@ public final class Tau {
 		t.start();
 	}
 
+	/** Makes setup's vault and takes it up; package-visible for its test. */
+	void setUpVault(String seedHex, char[] passphrase, OlderFolder older) throws IOException {
+		Path home = config.home();
+		byte[] ours = seedHex.equals(venueSeedHex) ? setupIdentity : null; // finished before, and tried again
+		// Data already here must open with this phrase, before it becomes the identity.
+		if (ours != null || !Vault.exists(home)) Vault.verifyStoreAccess(config.venueConfig(), seedHex);
+		Vault v = newVault(home, passphrase, seedHex, ours, older);
+		setupIdentity = Files.readAllBytes(home.resolve(Vault.IDENTITY_FILE));
+		vault = v;
+		venueSeedHex = seedHex;
+	}
+
 	/**
 	 * The vault of a new identity in {@code home}, never in place of one that
 	 * another Tau put there, by setup or by bringing {@code older} over, since
@@ -957,12 +967,17 @@ public final class Tau {
 	 */
 	static Vault newVault(Path home, char[] passphrase, String seedHex, byte[] ours, OlderFolder older) throws IOException {
 		try (OlderFolder.Hold hold = older.hold()) {
-			if (Vault.exists(home) && !java.util.Arrays.equals(ours, Files.readAllBytes(home.resolve(Vault.IDENTITY_FILE)))) {
-				throw new OlderFolder.NotNow(APP_NAME + " has been set up here since this window opened, so nothing was saved. Quit, and open " + APP_NAME + " again.");
-			}
+			refuseAnothers(home, ours);
 			Vault v = Vault.renew(home, passphrase);
+			refuseAnothers(home, ours); // deriving the key takes a second, and nothing holds off a second setup
 			v.storeSeed(seedHex);
 			return v;
+		}
+	}
+
+	private static void refuseAnothers(Path home, byte[] ours) throws IOException {
+		if (Vault.exists(home) && !java.util.Arrays.equals(ours, Files.readAllBytes(home.resolve(Vault.IDENTITY_FILE)))) {
+			throw new OlderFolder.NotNow(APP_NAME + " is already set up here, so nothing was saved. Quit, and open " + APP_NAME + " again.");
 		}
 	}
 
@@ -1013,21 +1028,27 @@ public final class Tau {
 				AMap<AString, ACell> venueConfig = Vault.secure(config.venueConfig(), seedHex);
 				// The window appears only once any takeover is settled.
 				launchVenueWith(venueConfig, this::unlocked);
-			} catch (Vault.WrongPassphrase e) {
-				SwingUtilities.invokeLater(() -> unlockFailed("That passphrase didn't work."));
-			} catch (Vault.FilesUnusable e) {
-				log.warn("Could not unlock: {}", e.getMessage());
-				SwingUtilities.invokeLater(() -> unlockFailed("Part of the vault is missing or damaged, so no passphrase can open it. "
-					+ "Put identity.enc and vault.salt back from the same backup, or choose Forgot passphrase? and use your recovery phrase."));
 			} catch (Exception e) {
-				log.error("Unlock failed", e);
-				SwingUtilities.invokeLater(() -> unlockFailed("Couldn't open: see the logs."));
+				String problem = unlockProblem(e);
+				SwingUtilities.invokeLater(() -> unlockFailed(problem));
 			} finally {
 				java.util.Arrays.fill(passphrase, '\0');
 			}
 		}, "tau-unlock");
 		t.setDaemon(true);
 		t.start();
+	}
+
+	/** What the unlock window says of {@code e}, logged unless it is only a wrong passphrase; package-visible for its test. */
+	static String unlockProblem(Exception e) {
+		if (e instanceof Vault.WrongPassphrase) return "That passphrase didn't work.";
+		if (e instanceof Vault.FilesUnusable) {
+			log.warn("Could not unlock: {}", e.getMessage());
+			return "Part of the vault is missing or damaged, so no passphrase can open it. "
+				+ "Put identity.enc and vault.salt back from the same backup, or choose Forgot passphrase? and use your recovery phrase.";
+		}
+		log.error("Unlock failed", e);
+		return "Couldn't open: see the logs.";
 	}
 
 	/**
@@ -1176,6 +1197,44 @@ public final class Tau {
 	}
 
 	/**
+	 * The vault under a new {@code passphrase}, once {@code seedHex} is seen to
+	 * be this data's: the {@code running} venue's, or else the store's key.
+	 * What went with the forgotten passphrase goes only after the identity is
+	 * saved, so a recovery that fails leaves everything as it was.
+	 * Package-visible for its test.
+	 */
+	Vault recoverVault(String running, String seedHex, char[] passphrase) throws IOException {
+		Path home = config.home();
+		if (running == null) {
+			Vault.verifyStoreAccess(config.venueConfig(), seedHex);
+		} else if (!running.equals(seedHex)) {
+			throw new Vault.WrongPhrase("That recovery phrase does not match the running venue", null);
+		}
+		Vault v = Vault.renew(home, passphrase); // the salt stays if it can
+		v.storeSeed(seedHex);
+		// Like the remembered passphrase, the logins for local tools are something to opt back into.
+		ToolToken.USER.clear(home);
+		ToolToken.OPERATOR.clear(home);
+		try {
+			storedLeft = !forgetRememberedPassphrase();
+			mirrorKeepToolToken(prefs, false);
+			if (appState() != null) {
+				setFlag(TauAdapter.KEEP_TOOL_TOKEN, false);
+				setFlag(TauAdapter.KEEP_OPERATOR_TOKEN, false);
+			} else {
+				toolTokenWithdrawn = true; // the store is not open yet: withdrawn once it is
+			}
+			// A keys.enc left by an earlier build was encrypted under the forgotten
+			// passphrase and can't be read now; drop it. Provider keys live in the
+			// venue's secret stores, which are keyed to the seed, so they reopen intact.
+			Files.deleteIfExists(home.resolve(Vault.KEYS_FILE));
+		} catch (IOException | RuntimeException e) {
+			log.warn("Recovered, but could not clear everything that went with the old passphrase", e);
+		}
+		return v;
+	}
+
+	/**
 	 * Recover from a BIP39 recovery phrase. The store's encryption key is derived
 	 * from the seed, so the recovery phrase reopens the <em>existing</em> encrypted
 	 * store — recovery just re-encrypts the seed under a new passphrase. Runs from
@@ -1184,36 +1243,8 @@ public final class Tau {
 	public void recover(String seedHex, char[] passphrase) {
 		Thread t = new Thread(() -> {
 			try {
-				Path home = config.home();
 				// The seed of a launch that failed proves nothing: only a running venue's does.
-				String runningSeed = (venue != null) ? venueSeedHex : null;
-				if (runningSeed != null && !runningSeed.equals(seedHex)) {
-					throw new Vault.WrongPhrase("That recovery phrase does not match the running venue", null);
-				}
-				if (runningSeed == null) {
-					Vault.verifyStoreAccess(config.venueConfig(), seedHex);
-				}
-				Vault v = Vault.renew(home, passphrase); // the new passphrase; the salt stays if it can
-				storedLeft = !forgetRememberedPassphrase();
-				// Like the remembered passphrase, the logins for local tools are something to opt back into.
-				if (appState() != null) {
-					setFlag(TauAdapter.KEEP_TOOL_TOKEN, false);
-					setFlag(TauAdapter.KEEP_OPERATOR_TOKEN, false);
-				} else {
-					toolTokenWithdrawn = true; // the store is not open yet: withdrawn once it is
-				}
-				mirrorKeepToolToken(prefs, false);
-				ToolToken.USER.clear(home);
-				ToolToken.OPERATOR.clear(home);
-				v.storeSeed(seedHex); // re-encrypt the seed under the new passphrase
-				// A keys.enc left by an earlier build was encrypted under the forgotten
-				// passphrase and can't be read now; drop it. Provider keys live in the
-				// venue's secret stores, which are keyed to the seed, so they reopen intact.
-				try {
-					Files.deleteIfExists(home.resolve(Vault.KEYS_FILE));
-				} catch (IOException e) {
-					log.warn("Could not delete {}, which nothing can read now: {}", Vault.KEYS_FILE, e.toString());
-				}
+				Vault v = recoverVault((venue != null) ? venueSeedHex : null, seedHex, passphrase);
 				this.vault = v;
 				this.venueSeedHex = seedHex;
 				locked = false; // proven: a venue launched from here binds the chat
@@ -2944,13 +2975,8 @@ public final class Tau {
 		EmbeddedVenue v = venue;
 		Vault vlt = vault;
 		Identity id = identity;
-		if (id == null && v != null) {
-			id = adoptOwner(v, config.home());
-			identity = id;
-		} else if (v != null && id.did() == null) {
-			// Setup over data already here, whose identity.enc had gone: the name typed is for its owner.
-			id = named(adoptOwner(v, config.home()), id);
-			if (id.did() != null) persistIdentity(id); // a new one is saved once bound
+		if (v != null && (id == null || id.did() == null)) {
+			id = ownerAtLaunch(v, config.home(), id);
 			identity = id;
 		}
 		if (v != null && vlt != null && id != null) {
@@ -2960,12 +2986,19 @@ public final class Tau {
 	}
 
 	/**
-	 * The identity {@code typed} at setup, or the store's own {@code owner} so
-	 * addressed when there is one: another name must not open an empty account
-	 * beside theirs.
+	 * Who {@code v} is for: its store's owner, called by the name {@code typed}
+	 * at setup if there is one, since another name must not open an empty
+	 * account beside theirs. A store with no owner gives {@code typed}, which
+	 * is null when nobody has given a name yet.
 	 */
-	static Identity named(Identity owner, Identity typed) {
-		return (owner == null) ? typed : owner.withName(typed.name());
+	static Identity ownerAtLaunch(EmbeddedVenue v, Path home, Identity typed) {
+		Identity owner = adoptOwner(v, home);
+		if (owner == null) return typed; // saved once bound
+		if (typed == null || typed.name().equals(owner.name())) return owner;
+		Identity renamed = owner.withName(typed.name());
+		v.tau().saveOwner(renamed.toCell());
+		v.durable();
+		return renamed;
 	}
 
 	/**
