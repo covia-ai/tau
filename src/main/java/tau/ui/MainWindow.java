@@ -598,7 +598,7 @@ public final class MainWindow extends JFrame {
 			@Override
 			public String backupsWhere() {
 				java.nio.file.Path dir = app.backupsDir();
-				int n = tau.Backups.list(app.config().home()).size();
+				int n = tau.Backups.whole(app.config().home());
 				return "Backups are in " + dir + " (" + (n == 0 ? "none yet" : n + " kept") + "). One is made "
 					+ "before a new build first opens the store; the last " + tau.Backups.KEEP
 					+ " are kept, and the latest from before an upgrade changed how data is stored.";

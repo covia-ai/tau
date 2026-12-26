@@ -206,7 +206,8 @@ class BackupsTest {
 	void aBackupThatCannotAllBeDeletedIsStillListedAndTheRestGoes() throws Exception {
 		Path store = Files.writeString(home.resolve("venue.etch"), "store");
 		Files.writeString(home.resolve("identity.enc"), "envelope");
-		Path held = Backups.snapshot(home, store, "held");
+		// Named as the newest, so that counting it would cost a whole one its place.
+		Path held = Files.move(Backups.snapshot(home, store, "held"), Backups.dir(home).resolve("99991231-235959-held"));
 		Backups.snapshot(home, store, "free");
 
 		try (var expected = ExpectedLogs.warn(Backups.class, "Could not remove the backup")) {
@@ -216,6 +217,7 @@ class BackupsTest {
 			}));
 		}
 		assertEquals(List.of(held), Backups.list(home), "listed, so the owner is told");
+		assertEquals(0, Backups.whole(home), "but not as one to go back to");
 		assertFalse(Files.exists(held.resolve("identity.enc")), "the rest of it is gone");
 		assertTrue(Files.exists(held.resolve(Backups.PARTLY_DELETED)), "and it says it is not whole");
 

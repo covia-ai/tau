@@ -300,8 +300,9 @@ so an agent or an outside tool cannot, and the passphrases reach no log or job.
   move into the secret stores first. If they can't, the change is refused.
 - **A missing or damaged vault file** is said to be that, not a wrong
   passphrase. Put `identity.enc` and `vault.salt` back from the same backup,
-  which opens with the passphrase it was made under, or use the recovery
-  phrase. One exception: a `vault.salt` of the right length with other
+  which opens with the passphrase it was made under. With no backup, move
+  `vault.salt` out of the folder and use the recovery phrase: recovery makes a
+  new salt, but refuses a damaged one. One exception: a `vault.salt` of the right length with other
   contents can't be told from a wrong passphrase.
 
 ## Authentication and network exposure

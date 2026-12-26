@@ -216,6 +216,11 @@ public final class Backups {
 		return out;
 	}
 
+	/** How many snapshots could be restored: {@link #list} without those a delete left in part. */
+	public static int whole(Path home) {
+		return (int) list(home).stream().filter(p -> !partlyDeleted(p)).count();
+	}
+
 	private static boolean partlyDeleted(Path snapshot) {
 		return Files.exists(snapshot.resolve(PARTLY_DELETED));
 	}

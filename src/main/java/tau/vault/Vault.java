@@ -177,8 +177,8 @@ public final class Vault {
 	 * step ({@link SafeFile}), so a crash or a full disk at any moment leaves
 	 * the old passphrase or the new one opening the vault. {@code vault.salt}
 	 * is kept for that reason: a new salt would be a second file, and a crash
-	 * between the two would leave neither. When this throws, the current
-	 * passphrase still opens the vault.
+	 * between the two would leave neither. When this throws, the vault files
+	 * are as they were.
 	 *
 	 * @param seedHex the identity the vault must hold, the running venue's
 	 * @throws WrongPassphrase when {@code current} does not open the vault
