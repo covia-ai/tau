@@ -85,6 +85,16 @@ public final class McpStub implements AutoCloseable {
 		return seen.stream().anyMatch(s -> s.contains("Bearer " + token));
 	}
 
+	/**
+	 * The POSTs among {@link #seen}. Every MCP call starts with one. A client
+	 * also opens a GET to listen on once it has connected, in the background, so
+	 * that one can arrive after the call it belongs to has returned: a check that
+	 * later calls sent nothing reads this, and does not see other methods.
+	 */
+	public List<String> posts() {
+		return seen.stream().filter(s -> s.startsWith("POST ")).toList();
+	}
+
 	private void handle(HttpExchange x) throws IOException {
 		try (x) {
 			String auth = x.getRequestHeaders().getFirst("Authorization");
