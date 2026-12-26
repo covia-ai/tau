@@ -8,11 +8,14 @@ import tau.JobList;
 import tau.ui.binding.Watcher;
 import tau.ui.components.Buttons;
 import tau.ui.components.DetailRows;
+import tau.ui.components.Disclosure;
 import tau.ui.components.EmptyState;
 import tau.ui.components.EntityLink;
 import tau.ui.components.Labels;
 import tau.ui.components.OperationRef;
+import tau.ui.components.Section;
 import tau.ui.components.SelectableText;
+import tau.ui.components.StatTile;
 import tau.ui.components.Styles;
 import tau.ui.components.Times;
 import tau.ui.components.Tone;
@@ -64,7 +67,7 @@ final class JobDetail extends JPanel implements AutoCloseable {
 	 * @param owner  the principal whose job it is
 	 */
 	JobDetail(JobRecord record, Blob id, String owner, JobsScreen.Host host, Actions actions) {
-		super(new MigLayout("insets 20 28 24 28, fillx, wrap 2, gapy 8", "[]16[grow,fill]", ""));
+		super(new MigLayout("insets 20 28 24 28, fillx, wrap 1, gapy 12", "[grow,fill]", ""));
 		this.id = id;
 		this.owner = owner;
 		this.host = host;
@@ -131,9 +134,24 @@ final class JobDetail extends JPanel implements AutoCloseable {
 			() -> actions.control(job, JobsScreen.Control.MESSAGE)));
 		if (job.canCancel()) standing.add(Buttons.withIcon(Buttons.danger("Cancel…"), "circle-x",
 			() -> actions.control(job, JobsScreen.Control.CANCEL)));
-		add(standing, "span, gapbottom 8");
+		add(standing, "span");
 
-		DetailRows rows = new DetailRows(this);
+		// How it went, who for, and when: what is worth seeing before any line is read.
+		String who = JobLooks.startedBy(job);
+		String agent = agentShown(job);
+		add(StatTile.row(
+			new StatTile(JobLooks.icon(job.status()), JobLooks.tone(job.status()), "How it went", JobLooks.status(job.status()),
+				(job.error() != null) ? "It reported an error" : job.ended() ? "It has ended" : "It has not ended"),
+			new StatTile("user-round", Tone.MUTED, "Started by", who, (agent == null) ? "No agent ran it" : agent.equals(who) ? "One of your agents" : "Run by " + agent),
+			new StatTile("clock", Tone.MUTED, "Started", job.created() > 0 ? Times.exact(job.created()) : "Not recorded",
+				job.timedOut() ? "It ran out of time" : (job.finished() && job.updated() > 0)
+					? "Finished " + Times.exact(job.updated()) : job.ended() ? "It has ended" : "Still open")));
+
+		Section ran = new Section("What ran", "The operation, what it was asked, and whom it ran for.", -1);
+		JPanel facts = grid();
+		ran.row(facts);
+		add(ran);
+		DetailRows rows = new DetailRows(facts);
 		OperationRef operation = operation(job);
 		rows.copyable("Operation", operation.shown(), operation.recorded());
 		// What it was handed, with anything shaped like a key masked.
@@ -155,18 +173,48 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		host.room(job).ifPresent(link -> rows.link("Room", link));
 		if (job.parent() != null) rows.reference("Ran inside", EntityLink.job(job.parent(), actions::openJob));
 		if (job.tokens() > 0) rows.copyable("Tokens", String.format("%,d", job.tokens()));
-		rows.code("Job ID", job.id());
-		json(rows, "Input", job.record().get(Fields.INPUT));
-		json(rows, "Output", job.record().get(Fields.OUTPUT));
-		if (partHidden(job.record().get(Fields.INPUT)) || partHidden(job.record().get(Fields.OUTPUT))) {
-			add(new SelectableText(SOME_HIDDEN).tone(Styles.MUTED), "skip 1, growx, wmin 0");
+
+		// What came of it: the error where there was one, and what it gave back.
+		ACell output = job.record().get(Fields.OUTPUT);
+		if (job.error() != null || output != null) {
+			Section produced = new Section("What it produced", "What the job gave back, as the venue recorded it.", -1);
+			JPanel results = grid();
+			produced.row(results);
+			if (job.error() != null) {
+				results.add(Labels.small("Error"), "aligny top");
+				results.add(new SelectableText(job.error()).tone(Styles.ERROR), "growx, wmin 0");
+			}
+			json(new DetailRows(results), "Output", output);
+			if (partHidden(output)) results.add(new SelectableText(SOME_HIDDEN).tone(Styles.MUTED), "skip 1, growx, wmin 0");
+			add(produced);
 		}
-		if (job.error() != null) {
-			add(Labels.small("Error"), "aligny top");
-			add(new SelectableText(job.error()).tone(Styles.ERROR), "growx, wmin 0");
-		}
-		json(rows, "History", job.record().get(Fields.HISTORY));
+
+		// The record as it is kept: long, and for the few times it is wanted, so it is folded.
+		JPanel raw = grid();
+		DetailRows kept = new DetailRows(raw);
+		kept.code("Job ID", job.id());
+		ACell input = job.record().get(Fields.INPUT);
+		json(kept, "Input", input);
+		if (partHidden(input)) raw.add(new SelectableText(SOME_HIDDEN).tone(Styles.MUTED), "skip 1, growx, wmin 0");
+		json(kept, "History", job.record().get(Fields.HISTORY));
+		Section record = new Section("Record", "The job's id, what it was handed, and each step the venue logged.", -1);
+		Disclosure fold = new Disclosure(Labels.small("Show the record"), raw).compact();
+		fold.setName("job-record");
+		// Open stays open while the record is read again under it.
+		fold.setExpanded(recordOpen);
+		fold.onToggle(() -> recordOpen = fold.isExpanded());
+		record.row(fold);
+		add(record);
 		tick(System.currentTimeMillis());
+	}
+
+	private boolean recordOpen;
+
+	/** Label and value side by side, one fact to a line. */
+	private static JPanel grid() {
+		JPanel p = new JPanel(new MigLayout("insets 0, fillx, wrap 2, gapy 8", "[]16[grow,fill]", ""));
+		p.setOpaque(false);
+		return p;
 	}
 
 	/** Time since creation includes time queued, paused or waiting for an answer. */

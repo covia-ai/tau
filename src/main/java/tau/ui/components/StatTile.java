@@ -5,9 +5,12 @@ import java.awt.Cursor;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
+import javax.accessibility.AccessibleContext;
+import javax.accessibility.AccessibleRole;
 import javax.swing.SwingUtilities;
 
 import net.miginfocom.swing.MigLayout;
+import tau.ui.shell.Keys;
 
 /**
  * One figure on a {@link Card}: a {@link Badge} for what it counts, a caption,
@@ -18,9 +21,13 @@ import net.miginfocom.swing.MigLayout;
 @SuppressWarnings("serial")
 public final class StatTile extends Card {
 
+	private final String said;
+	private boolean pressable;
+
 	/** {@code detail}: a line under the figure, or null for none (the tile keeps its height). */
 	public StatTile(String icon, Tone tone, String caption, String value, String detail) {
 		super(12);
+		said = caption + ": " + value + ((detail == null || detail.isBlank()) ? "" : ", " + detail);
 		setLayout(new MigLayout("insets 12 14 12 14, wrap 2, gapy 1", "[]12[grow,fill]", ""));
 		add(new Badge(icon, tone, 29), "spany 3, aligny center");
 		add(Labels.small(caption), "wmin 0");
@@ -75,6 +82,33 @@ public final class StatTile extends Card {
 				if (SwingUtilities.isLeftMouseButton(e)) action.run();
 			}
 		});
+		pressable = true;
+		Keys.onPress(this, action);
 		return this;
+	}
+
+	@Override
+	protected Color outline() {
+		return KeyFocus.shows(this) ? KeyFocus.ring() : super.outline();
+	}
+
+	/** A button when it is a way in, saying its caption, figure and detail. */
+	@Override
+	public AccessibleContext getAccessibleContext() {
+		if (accessibleContext == null) {
+			accessibleContext = new AccessibleJPanel() {
+				@Override
+				public AccessibleRole getAccessibleRole() {
+					return pressable ? AccessibleRole.PUSH_BUTTON : super.getAccessibleRole();
+				}
+
+				@Override
+				public String getAccessibleName() {
+					String name = super.getAccessibleName();
+					return (name == null) ? said : name;
+				}
+			};
+		}
+		return accessibleContext;
 	}
 }

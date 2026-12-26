@@ -57,6 +57,8 @@ import tau.ui.components.Lucide;
 import tau.ui.components.ScreenBar;
 import tau.ui.components.Scrolls;
 import tau.ui.components.SelectableText;
+import tau.ui.components.PressButton;
+import tau.ui.components.RowKeys;
 import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 import net.miginfocom.swing.MigLayout;
@@ -106,6 +108,8 @@ public final class PeersScreen extends JPanel {
 	private final Supplier<MapSettingsStore> stores;
 	private final SolarMap map;
 	private final JPanel side = new JPanel(new BorderLayout());
+	/** The body whose card {@link #side} shows, or null for the overview. */
+	private String shown;
 	private final JButton pause = Buttons.icon(null, null);
 	private final JLabel view = Labels.small(" ");
 	private final JButton reset = Buttons.icon(Lucide.icon("rotate-ccw", 16, Theme::muted),
@@ -277,6 +281,7 @@ public final class PeersScreen extends JPanel {
 		});
 
 		side.setOpaque(false);
+		side.getAccessibleContext().setAccessibleName("Map details");
 		side.setPreferredSize(new Dimension(310, 0));
 		side.setBorder(Borders.hairline(false, true, false, false));
 
@@ -289,6 +294,20 @@ public final class PeersScreen extends JPanel {
 		filters.setVisible(false);
 		add(bars, BorderLayout.NORTH);
 		add(body, BorderLayout.CENTER);
+
+		// Escape leaves a body's card for the overview, as a click on the sky does.
+		getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(javax.swing.KeyStroke.getKeyStroke("ESCAPE"), "overview");
+		getActionMap().put("overview", new AbstractAction() {
+			@Override
+			public boolean accept(Object sender) {
+				return shown != null;
+			}
+
+			@Override
+			public void actionPerformed(java.awt.event.ActionEvent e) {
+				map.select(null);
+			}
+		});
 
 		addHierarchyListener(e -> {
 			if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) followSource();
@@ -498,6 +517,13 @@ public final class PeersScreen extends JPanel {
 
 	/** An overview with nothing chosen, else the chosen body's card. */
 	private void show(String key) {
+		// Someone working by keyboard goes with it: into the new card, and back to the row of the body it was for.
+		String to = java.util.Objects.equals(key, shown) ? null : (key == null) ? shown : key;
+		shown = key;
+		RowKeys.rebuild(side, to, () -> build(key));
+	}
+
+	private void build(String key) {
 		side.removeAll();
 		carded = null;
 		JPanel content = new JPanel(new MigLayout("insets 18 18 18 22, fillx, wrap 1, gapy 6", "[grow,fill]", ""));
@@ -529,7 +555,7 @@ public final class PeersScreen extends JPanel {
 				PeersMenu menu = menu();
 				for (Node g : gods) {
 					AgentAddress agent = menu.localAgent(g);
-					if (agent != null) c.add(bodyRow(g, iconFor(g), AgentInfo.godRole(agent.agentId().toString())));
+					if (agent != null) c.add(bodyRow(g, iconFor(g), AgentInfo.godRole(agent.agentId().toString())), ROW);
 				}
 				c.add(Labels.small(" "), "gapbottom 4");
 			}
@@ -543,7 +569,7 @@ public final class PeersScreen extends JPanel {
 			if (services.isEmpty()) c.add(Labels.small("No services to show for this account."));
 			if (services.size() < layer.total()) c.add(Labels.small("Showing " + services.size() + " of " + layer.total()));
 			for (Node service : services.stream().limit(4).toList()) {
-				c.add(bodyRow(service, iconFor(service), role(service, null)));
+				c.add(bodyRow(service, iconFor(service), role(service, null)), ROW);
 			}
 			if (services.size() > 4) c.add(Labels.small("Choose Whole map to see more."));
 		}
@@ -590,20 +616,20 @@ public final class PeersScreen extends JPanel {
 			c.add(Labels.small("Choose Discover to browse other peers."));
 		}
 		for (Node peer : peers.stream().limit(4).toList()) {
-			c.add(bodyRow(peer, lamp(SolarMap.lamp(peer.status())), null));
+			c.add(bodyRow(peer, lamp(SolarMap.lamp(peer.status())), null), ROW);
 		}
 		if (peers.size() > 4) c.add(Labels.small("Choose Whole map to see more."));
 		if (directory != null) {
-			JButton add = Buttons.secondary("Save peer by ID…");
+			JButton add = RowKeys.id(Buttons.secondary("Save peer by ID…"), "action:save");
 			add.addActionListener(e -> editPeer(null));
 			c.add(add, "gaptop 6");
 		}
 		if (hasRemoved()) {
 			c.add(Labels.small("Removal only changes this map."));
-			JButton review = Buttons.secondary("Review removed peers");
+			JButton review = RowKeys.id(Buttons.secondary("Review removed peers"), "action:review");
 			review.addActionListener(e -> browse(REMOVED, ""));
 			c.add(review, "gaptop 6");
-			JButton restore = Buttons.plain("Restore all to map");
+			JButton restore = RowKeys.id(Buttons.plain("Restore all to map"), "action:restore");
 			restore.addActionListener(e -> {
 				if (choices.hidden().isEmpty()) changeVisibility(PeerVisibility.DEFAULT);
 				else writeDirectory(directory, directory::restoreAll, PeerVisibility.DEFAULT);
@@ -660,7 +686,7 @@ public final class PeersScreen extends JPanel {
 			for (Node k : kids) {
 				int grand = map.childCount(k.key());
 				String trailing = (grand > 0) ? SolarMap.plural(grand, MapLayout.childNoun(k)) : stateOf(k);
-				c.add(bodyRow(k, iconFor(k), trailing));
+				c.add(bodyRow(k, iconFor(k), trailing), ROW);
 			}
 		}
 		if (n.is(Node.PEER)) {
@@ -668,6 +694,8 @@ public final class PeersScreen extends JPanel {
 			for (Action action : peerTools(n)) {
 				JButton button = Buttons.secondary("");
 				button.setAction(action);
+				// By what it does, since its words can change under the keyboard: Track, then Stop tracking.
+				RowKeys.id(button, "action:" + action.getValue(Action.SHORT_DESCRIPTION));
 				c.add(button, "growx, wmin 0");
 			}
 			return;
@@ -675,7 +703,7 @@ public final class PeersScreen extends JPanel {
 		List<JButton> buttons = new ArrayList<>();
 		if (agent != null) buttons.add(menu.chatLink(agent).button());
 		if (!kids.isEmpty() && !(b.isRoot() && ours)) {
-			JButton visit = Buttons.secondary("Visit");
+			JButton visit = RowKeys.id(Buttons.secondary("Visit"), "action:visit");
 			visit.setToolTipText("Fly over to " + n.label() + " to see what orbits it (or double-click it)");
 			visit.addActionListener(e -> map.visit(n.key()));
 			buttons.add(visit);
@@ -996,13 +1024,28 @@ public final class PeersScreen extends JPanel {
 		return row;
 	}
 
+	/** Widens a body's row by its own margin, so what it draws lines up with the words above it. */
+	private static final String ROW = "pad 0 -4 0 4";
+
 	/**
-	 * A row for a body on the map, drawn as it is there: click to choose it,
+	 * A row for a body on the map, drawn as it is there: press to choose it,
 	 * right-click for the same menu the map gives it.
 	 */
 	private JComponent bodyRow(Node n, Icon icon, String trailing) {
-		JComponent row = legendRow(icon, n.is(Node.PEER) ? map.labelOf(n) : n.label(), trailing);
+		String name = n.is(Node.PEER) ? map.labelOf(n) : n.label();
+		PressButton row = RowKeys.id(new PressButton(""), n.key());
+		row.setLayout(new BorderLayout());
+		row.setMargin(new java.awt.Insets(1, 3, 1, 3));
+		JComponent drawn = legendRow(icon, name, trailing);
+		row.add(drawn, BorderLayout.CENTER);
 		row.setToolTipText("Click to choose " + map.labelOf(n) + " or right-click for more");
+		row.getAccessibleContext().setAccessibleName((trailing == null) ? name : name + ", " + trailing);
+		row.onPress(() -> {
+			map.select(n.key());
+			if (n.belongsTo() == null) map.visit(n.key());
+		});
+		row.onPopup(() -> menu().build(n.key()));
+		// The name wraps, so it is text that takes the mouse for itself: its clicks are the row's.
 		java.awt.event.MouseAdapter mouse = new java.awt.event.MouseAdapter() {
 			@Override
 			public void mousePressed(java.awt.event.MouseEvent e) {
@@ -1016,19 +1059,19 @@ public final class PeersScreen extends JPanel {
 
 			@Override
 			public void mouseClicked(java.awt.event.MouseEvent e) {
-				if (SwingUtilities.isLeftMouseButton(e)) {
-					map.select(n.key());
-					if (n.belongsTo() == null) map.visit(n.key());
-				}
+				if (SwingUtilities.isLeftMouseButton(e)) row.doClick(0);
 			}
 
 			private void menu(java.awt.event.MouseEvent e) {
 				PeersScreen.this.menu().build(n.key()).show(e.getComponent(), e.getX(), e.getY());
 			}
 		};
-		row.addMouseListener(mouse);
-		for (Component child : row.getComponents()) child.addMouseListener(mouse);
-		row.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+		for (Component child : drawn.getComponents()) {
+			if (!(child instanceof tau.ui.components.SelectableText text)) continue;
+			text.setFocusable(false);
+			text.setCursor(row.getCursor());
+			text.addMouseListener(mouse);
+		}
 		return row;
 	}
 

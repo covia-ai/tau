@@ -90,6 +90,13 @@ class SessionViewsTest {
 			assertTrue(views.revealingPermissions(), "still waiting for b's reading");
 			views.showAgent("b", host.agentVersion, null, null, false);
 			assertFalse(views.revealingPermissions());
+
+			views.agentChanged();
+			views.revealPermissions();
+			views.showNotMade("a", host.agentVersion);
+			assertTrue(views.revealingPermissions(), "news of an agent no longer on screen");
+			views.showNotMade("b", host.agentVersion);
+			assertFalse(views.revealingPermissions(), "an agent not made yet has none to show");
 		});
 	}
 

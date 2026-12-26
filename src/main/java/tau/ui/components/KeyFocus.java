@@ -1,6 +1,7 @@
 package tau.ui.components;
 
 import java.awt.AWTEvent;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.KeyboardFocusManager;
 import java.awt.Rectangle;
@@ -10,6 +11,7 @@ import java.awt.event.MouseEvent;
 
 import javax.swing.JComponent;
 import javax.swing.JViewport;
+import javax.swing.UIManager;
 
 /**
  * What the app does for someone working by keyboard, wherever the focus is.
@@ -42,6 +44,17 @@ public final class KeyFocus {
 	 */
 	public static boolean wasKey() {
 		return key;
+	}
+
+	/** Whether {@code c} has the focus and should show it. */
+	public static boolean shows(Component c) {
+		return key && c.isFocusOwner();
+	}
+
+	/** The colour of a focus ring, read when painting. */
+	public static Color ring() {
+		Color c = UIManager.getColor("Component.focusColor");
+		return (c != null) ? c : Theme.blue();
 	}
 
 	/** From now on, a control the keyboard moves the focus to is scrolled into view. Event thread only. */

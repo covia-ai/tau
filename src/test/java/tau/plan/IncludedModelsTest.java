@@ -64,5 +64,8 @@ class IncludedModelsTest {
 		assertEquals("Gemini 3.6 Flash", Providers.label(op));
 		assertFalse(IncludedModels.isIncluded(IncludedModels.PREFIX));
 		assertEquals("Your key", Providers.marker("v/models/openrouter/google/gemini-3.6-flash"));
+		assertEquals("Needs your key", Providers.marker("v/models/openrouter/google/gemini-3.6-flash", p -> false));
+		assertEquals("Included", Providers.marker(IncludedModels.modelOp("google/gemini-3.6-flash"), p -> false),
+			"the plan holds the key");
 	}
 }

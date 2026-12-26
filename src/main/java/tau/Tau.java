@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 
@@ -114,6 +113,8 @@ public final class Tau {
 	private UnlockDialog unlockDialog; // event thread only; non-null exactly while locked
 	private TrayManager tray; // event thread only
 	private final AtomicBoolean exiting = new AtomicBoolean();
+	/** While the launch waits on {@link #askWithoutBackup}; the event thread's. */
+	private boolean askingAboutBackup;
 	private final AtomicBoolean chatStarted = new AtomicBoolean();
 	/** Whether this launch has brought the gods up to date on a first message yet. */
 	private final AtomicBoolean godsEnsured = new AtomicBoolean();
@@ -151,7 +152,7 @@ public final class Tau {
 			}, SwingUtilities::invokeLater);
 		}
 	};
-	private final AtomicLong chatBindings = new AtomicLong();
+	private final tau.chat.ChatBindings chatBindings = new tau.chat.ChatBindings();
 	/** The owner already agreed, at startup, to take over the instance found running. */
 	private volatile boolean takeoverApproved;
 	/** This launch took over from a running instance, which has gone: nothing else runs if it fails now. */
@@ -199,9 +200,10 @@ public final class Tau {
 	private record ChatTarget(long generation, String did, String sessionId, boolean operator, String open) {
 	}
 
-	private ChatTarget chatTarget(EmbeddedVenue venue, Identity identity, String open) {
+	private ChatTarget chatTarget(EmbeddedVenue venue, Identity identity, String open, Bind bind) {
 		ChatSession current = chat;
-		return new ChatTarget(chatBindings.incrementAndGet(), actingDID(identity, venue),
+		String did = actingDID(identity, venue);
+		return new ChatTarget(chatBindings.begin(bind == Bind.AGENT_SWITCH), did,
 			current == null ? null : current.sessionId(), actingAsOperator, open);
 	}
 
@@ -570,30 +572,33 @@ public final class Tau {
 			covia.venue.Config storeConfig = new covia.venue.Config(venueConfig);
 			StoreSpace space = StoreSpace.of(storeConfig);
 			storeSpace = space;
-			boolean compacting = space != null && space.takeRequest();
-			progress(compacting ? "Compacting the data store…" : "Starting the venue…");
 			EmbeddedVenue v;
 			StoreRepair.Outcome repaired = null;
 			StoreSpace.Compacted compacted = null;
 			// A build that has not opened this store before may upgrade its schema: snapshot it first, closed.
 			Path storeFile = storePath(venueConfig);
+			Path[] backup = { null };
 			if (Backups.upgradeDue(config.home(), storeFile, buildId())) {
-				progress("Backing up the data store before upgrading…");
-				try {
-					Backups.snapshot(config.home(), storeFile, "before-" + BuildInfo.version());
-				} catch (IOException e) {
-					log.warn("Could not back up the store before upgrading: {}", e.toString());
+				boolean goOn = Backups.beforeUpgrade(() -> {
+					progress("Backing up the data store before upgrading…");
+					backup[0] = Backups.snapshotForUpgrade(config.home(), storeFile, "before-" + BuildInfo.version());
+				}, this::askWithoutBackup);
+				if (!goOn) {
+					if (unattended) unattendedFailed(APP_NAME + " couldn't back up its data before upgrading it, so it changed"
+						+ " nothing and stopped. Free some disk space, or check that " + Backups.dir(config.home())
+						+ " can be written to, and open " + APP_NAME + " again.");
+					else exit();
+					return;
 				}
 			}
+			boolean compacting = space != null && space.takeRequest();
+			progress(compacting ? "Compacting the data store…" : "Starting the venue…");
 			try {
 				if (compacting) compacted = space.compact(storeConfig);
 				v = launchOn(venueConfig, compacted);
-				Backups.opened(config.home(), buildId());
 			} catch (RuntimeException | IOException e) {
 				if (EmbeddedVenue.isNewerStore(e)) {
-					log.error("The store is newer than this build", e);
-					startupFailed("This data store was written by a newer " + APP_NAME + ". Nothing was changed: start the"
-						+ " newer " + APP_NAME + " to open it.");
+					newerStore(e, backup[0]);
 					return;
 				}
 				if (StoreRepair.isInterruptedCollection(e)) {
@@ -626,9 +631,17 @@ public final class Tau {
 				for (String problem : repaired.problems()) log.warn("Store repair noted: {}", problem);
 				progress(compacting ? "Compacting the data store…" : "Starting the venue…");
 				if (compacting) compacted = space.compact(storeConfig);
-				v = launchOn(venueConfig, compacted);
+				try {
+					v = launchOn(venueConfig, compacted);
+				} catch (RuntimeException again) {
+					// Only a store that opens can say that it is newer.
+					if (!EmbeddedVenue.isNewerStore(again)) throw again;
+					newerStore(again, backup[0]);
+					return;
+				}
 			}
 			venue = v;
+			Backups.opened(config.home(), buildId(), EmbeddedVenue.storeFormat());
 			log.info("Venue '{}' ready at {} as {}", v.name(), v.url(), v.did());
 			// The owner's changes to the trusted sites are kept beside config.json from here on.
 			WebGateway web = v.engine().findAdapter(WebGateway.class);
@@ -675,6 +688,14 @@ public final class Tau {
 		}
 	}
 
+	/** Reports a store from a newer build, and removes {@code backup}, the copy this launch made to upgrade it, if any. */
+	private void newerStore(Exception refused, Path backup) {
+		log.error("The store is newer than this build", refused);
+		if (backup != null) Backups.notAnUpgrade(config.home(), backup);
+		startupFailed("This data store was written by a newer " + APP_NAME + ". Nothing in it was changed: start the"
+			+ " newer " + APP_NAME + " to open it.");
+	}
+
 	/** Launches the venue on the store {@code compacted} opened, or else on the one the config names. */
 	private EmbeddedVenue launchOn(AMap<AString, ACell> venueConfig, StoreSpace.Compacted compacted) {
 		return (compacted != null) ? EmbeddedVenue.launch(venueConfig, compacted.store(), lifecycle)
@@ -718,7 +739,7 @@ public final class Tau {
 	private void restartVenue(AppConfig fresh, String seedHex) {
 		try {
 			log.info("Restarting the venue");
-			chatBindings.incrementAndGet(); // a bind still in flight is for the old venue
+			chatBindings.begin(false); // a bind still in flight is for the old venue
 			InboxBinding oldInbox = inboxBinding;
 			inboxBinding = null;
 			chat = null;
@@ -915,7 +936,7 @@ public final class Tau {
 				this.venueSeedHex = seedHex;
 				locked = false; // proven: a venue launched from here binds the chat
 				EmbeddedVenue up = venue;
-				Identity saved = (up != null) ? owner(up) : null;
+				Identity saved = (up != null) ? adoptOwner(up, config.home()) : null;
 				this.identity = saved;
 
 				EmbeddedVenue running = venue;
@@ -986,7 +1007,7 @@ public final class Tau {
 			return;
 		}
 		locked = true;
-		chatBindings.incrementAndGet();
+		chatBindings.begin(false);
 		InboxBinding oldInbox = inboxBinding;
 		inboxBinding = null;
 		EmbeddedVenue running = venue;
@@ -1072,7 +1093,7 @@ public final class Tau {
 				this.venueSeedHex = seedHex;
 				locked = false; // proven: a venue launched from here binds the chat
 				EmbeddedVenue up = venue;
-				Identity saved = (up != null) ? owner(up) : null;
+				Identity saved = (up != null) ? adoptOwner(up, config.home()) : null;
 				this.identity = saved;
 				EmbeddedVenue running = venue;
 				if (running != null) {
@@ -1116,6 +1137,7 @@ public final class Tau {
 					seedIfAbsent(v, userDID, e.getKey(), e.getValue());
 					seedIfAbsent(v, v.did(), e.getKey(), e.getValue());
 				}
+				v.durable(); // before the only other copy goes: a crash must not lose them
 				log.info("Moved {} provider key(s) from the vault into the encrypted secret stores", keys.size());
 			}
 			vlt.clearApiKeys();
@@ -1277,9 +1299,36 @@ public final class Tau {
 		return v.agentRecord(did, agentId);
 	}
 
+	/**
+	 * A key was stored as {@code name}: the chosen model, when it was saved without this key and so never reached
+	 * the assistant, is applied now. Nothing to do for the operator, whose keys the owner's assistant doesn't use,
+	 * or while the owner has chosen no model.
+	 */
+	public void keyStored(String name) {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null || actingAsOperator || llmOverride == null) return;
+		ACell agent = convex.core.lang.RT.getIn(v.runningRecord(id.userDID(v.did()), config.chat().agentId()), "config");
+		String op = currentModelOp();
+		if (waitsForKey(op, agent, name)) applyModel(op);
+	}
+
+	/** Whether {@code modelOp} needs the key {@code name} and isn't yet what the agent configured as {@code agent} uses. */
+	static boolean waitsForKey(String modelOp, ACell agent, String name) {
+		Providers.Provider p = Providers.byId(Providers.providerOf(modelOp));
+		if (p == null || name == null || !name.equals(p.secretName())) return false;
+		if (tau.plan.IncludedModels.onPlan(agent)) return true; // the same model, but on the plan's key
+		ACell llm = convex.core.lang.RT.getIn(agent, "llmOperation");
+		ACell model = convex.core.lang.RT.getIn(agent, "model");
+		return llm == null || !modelOp.equals(Providers.fromRoute(llm.toString(), (model == null) ? null : model.toString()));
+	}
+
 	/** Apply a chosen model live (re-configures the running agent) and persist it. */
 	public void applyModel(String providerId, String modelId) {
-		String op = Providers.modelOp(providerId, modelId);
+		applyModel(Providers.modelOp(providerId, modelId));
+	}
+
+	private void applyModel(String op) {
 		llmOverride = op;
 		EmbeddedVenue v = venue;
 		TauAdapter app = (v != null) ? v.tau() : null;
@@ -2687,6 +2736,42 @@ public final class Tau {
 	}
 
 	/**
+	 * Asks what to do about an upgrade that can't be backed up. With nobody to
+	 * ask, it stops: nothing has changed yet. Never on the event thread.
+	 */
+	private Backups.Answer askWithoutBackup(Exception problem) {
+		if (unattended || exiting.get()) return Backups.Answer.QUIT;
+		int[] chosen = { -1 };
+		try {
+			SwingUtilities.invokeAndWait(() -> {
+				if (exiting.get()) return;
+				askingAboutBackup = true;
+				java.awt.Component parent = (unlockDialog != null && unlockDialog.isShowing()) ? unlockDialog
+					: (window != null && window.isShowing()) ? window : null;
+				chosen[0] = tau.ui.components.Dialogs.choose(parent, "Back up before upgrading",
+					tau.ui.components.Dialogs.message("Your data couldn't be backed up",
+						tau.ui.Problems.fileLine(problem) + "\n\nThis is a new version of " + APP_NAME + ", and it may change how your data"
+							+ " is stored. Without a backup you may not be able to go back to the version you had. Nothing has"
+							+ " changed yet.\n\nThe backup goes in " + Backups.dir(config.home()) + ". It needs as much free"
+							+ " space as your data takes now."),
+					"Try again", "Go on without a backup", "Quit");
+				askingAboutBackup = false;
+			});
+		} catch (Exception e) {
+			if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+			log.warn("Could not ask about the backup; stopping", e);
+		}
+		return exiting.get() ? Backups.Answer.QUIT : switch (chosen[0]) {
+			case 0 -> Backups.Answer.TRY_AGAIN;
+			case 1 -> {
+				Backups.wentOnWithout(config.home());
+				yield Backups.Answer.GO_ON;
+			}
+			default -> Backups.Answer.QUIT;
+		};
+	}
+
+	/**
 	 * Asks Take Over / Cancel over whatever is on screen — the unlock dialog
 	 * while locked, the window once shown, or nothing at all at startup. Never
 	 * on the event thread.
@@ -2731,7 +2816,7 @@ public final class Tau {
 		Vault vlt = vault;
 		Identity id = identity;
 		if (id == null && v != null) {
-			id = owner(v);
+			id = adoptOwner(v, config.home());
 			identity = id;
 		}
 		if (v != null && vlt != null && id != null) {
@@ -2838,14 +2923,26 @@ public final class Tau {
 		log.info("Saved name '{}'", id.name());
 	}
 
-	/** The owner's identity from the store; one an earlier Tau kept in a file moves in, once. */
-	private Identity owner(EmbeddedVenue v) {
+	/**
+	 * The owner's identity from the store; one an earlier Tau kept in a file
+	 * moves in, once. The file goes only when the store has the identity on
+	 * disk. Without either copy Tau would ask for a name again, and another
+	 * answer opens an empty account beside the owner's own.
+	 */
+	static Identity adoptOwner(EmbeddedVenue v, Path home) {
 		TauAdapter app = v.tau();
 		if (app == null) return null;
 		Identity id = Identity.fromCell(app.owner());
 		if (id != null) return id;
-		id = Identity.takeFile(config.home());
-		if (id != null) app.saveOwner(id.toCell());
+		id = Identity.readFile(home);
+		if (id == null) return null;
+		app.saveOwner(id.toCell());
+		try {
+			v.durable();
+			Files.deleteIfExists(home.resolve(Identity.FILE_NAME));
+		} catch (IOException | RuntimeException e) {
+			log.warn("Kept {}: {}", Identity.FILE_NAME, e.toString());
+		}
 		return id;
 	}
 
@@ -3090,7 +3187,7 @@ public final class Tau {
 
 	private void startChatBackground(EmbeddedVenue v, Identity id, AppConfig.Chat chatConfig, Bind bind,
 			boolean configureExisting, String open) {
-		ChatTarget target = chatTarget(v, id, open);
+		ChatTarget target = chatTarget(v, id, open, bind);
 		Thread t = new Thread(() -> {
 			try {
 				startChat(v, id, chatConfig, bind, configureExisting, target);
@@ -3098,6 +3195,10 @@ public final class Tau {
 				// Off the event thread and after the reveal: without this the
 				// window would say "starting up" for ever, and the trace would
 				// reach no one.
+				if (!chatBindings.current(target.generation())) {
+					log.warn("Could not bind a chat the owner has since turned from", e);
+					return;
+				}
 				log.error("Could not bind the chat", e);
 				startupFailed(APP_NAME + " couldn't open the conversation (" + rootMessage(e) + "). See the logs.");
 			}
@@ -3108,10 +3209,54 @@ public final class Tau {
 
 	/** Binds a chat session to {@code id}'s principal and prepares its conversation view. */
 	private void startChat(EmbeddedVenue v, Identity id, AppConfig.Chat chatConfig, Bind bind) {
-		startChat(v, id, chatConfig, bind, true, chatTarget(v, id, null));
+		startChat(v, id, chatConfig, bind, true, chatTarget(v, id, null, bind));
 	}
 
 	private void startChat(EmbeddedVenue v, Identity id, AppConfig.Chat chatConfig, Bind bind,
+			boolean configureExisting, ChatTarget target) {
+		if (bind != Bind.FIRST) SwingUtilities.invokeLater(window::syncSending);
+		try {
+			bindChat(v, id, chatConfig, bind, configureExisting, target);
+		} catch (Throwable e) {
+			// The last chat stays on screen, so it can be sent to again.
+			boolean latest = chatBindings.current(target.generation());
+			chatBindings.settle(target.generation());
+			if (latest && !chatConfig.agentId().equals(defaultAgentId())) leaveDeleted();
+			SwingUtilities.invokeLater(window::syncSending);
+			throw e;
+		}
+	}
+
+	/** Whether another chat is on its way to the screen: nothing is sent until it is there. */
+	public boolean switchingChat() {
+		return chatBindings.pending();
+	}
+
+	/**
+	 * Keeps the chat on screen, calling off a switch to another agent if one is
+	 * on its way. False when the principal, their name or the venue is changing,
+	 * which goes on. On the event thread.
+	 */
+	public boolean stayWithAgent() {
+		boolean switching = chatBindings.pending();
+		if (!chatBindings.turnBack()) return false;
+		if (switching) {
+			leaveDeleted();
+			window.stayed();
+		}
+		return true;
+	}
+
+	/** The agent on screen, when it was deleted while a switch to another was on its way; else null. */
+	private volatile String deletedOnScreen;
+
+	/** Goes to the standard agent when the one on screen has been deleted: a message to it would make it again, without its limits. */
+	private void leaveDeleted() {
+		String gone = deletedOnScreen;
+		if (gone != null && gone.equals(agentId)) switchAgent(defaultAgentId());
+	}
+
+	private void bindChat(EmbeddedVenue v, Identity id, AppConfig.Chat chatConfig, Bind bind,
 			boolean configureExisting, ChatTarget target) {
 		String did = target.did();
 		covia.grid.Venue userClient = v.clientAs(did);
@@ -3188,8 +3333,11 @@ public final class Tau {
 			id.label(), aid, turns.size(), sessionList.size());
 
 		SwingUtilities.invokeLater(() -> {
-			if (exiting.get() || chatBindings.get() != target.generation()) return;
+			if (exiting.get() || !chatBindings.current(target.generation())) return;
+			// From here to the end of this event the window turns to the new chat, so nothing can be sent in between.
+			chatBindings.settle(target.generation());
 			chat = session;
+			deletedOnScreen = null;
 			client = userClient;
 			agentId = aid;
 			userDID = did;
@@ -3239,6 +3387,7 @@ public final class Tau {
 		EmbeddedVenue v = venue;
 		Identity id = identity;
 		if (v == null || id == null || agentId == null) return;
+		if (chatBindings.replacing()) return; // the agents on screen are the last principal's or venue's
 		startChatBackground(v, id, chatConfigFor(agentId), Bind.AGENT_SWITCH, sessionId);
 	}
 
@@ -3292,8 +3441,10 @@ public final class Tau {
 		String did = actingDID(id, v);
 		AgentRef there = AgentRef.named(listAgents(v, did, this.agentId), name);
 		if (there != null) {
-			if (!there.id().equals(this.agentId)) switchAgent(there.id());
+			boolean open = there.id().equals(this.agentId);
+			if (!open) switchAgent(there.id());
 			SwingUtilities.invokeLater(() -> {
+				if (open) stayWithAgent();
 				window.showCurrentChat();
 				window.showSystemMessage("An agent called " + name + " already exists, so here it is.");
 			});
@@ -3341,7 +3492,8 @@ public final class Tau {
 			// Its chat opens, wherever it was made from: otherwise Home would switch to it with no word.
 			SwingUtilities.invokeLater(window::showCurrentChat);
 			// The record holds the chosen configuration now: bind without re-applying it.
-			startChatBackground(v, id, chosen, Bind.AGENT_SWITCH, false);
+			// Not over a change of principal, whose Inbox and Jobs come with its own bind.
+			if (!chatBindings.replacing() && did.equals(actingPrincipal())) startChatBackground(v, id, chosen, Bind.AGENT_SWITCH, false);
 			List<String> warnings = tau.chat.ToolWarnings.forDialog(making.createWarnings());
 			if (!warnings.isEmpty()) {
 				SwingUtilities.invokeLater(() -> tau.ui.components.Dialogs.warn(window, "New agent",
@@ -3386,6 +3538,11 @@ public final class Tau {
 		boolean standard = agentId.equals(defaultAgentId());
 		boolean editable = instructionsEditable(agentId);
 		Thread t = new Thread(() -> {
+			// The assistant is made by the first message sent to it: until then there is nothing to read, and no fault.
+			if (standard && v.agentRecord(did, agentId) == null) {
+				SwingUtilities.invokeLater(() -> window.showAgentNotMade(agentId, version));
+				return;
+			}
 			// Null when it could not be read: the Agent view says so.
 			AgentInfo.Summary info = AgentInfo.load(c, v.runningRecord(did, agentId), agentId, did, id.name(), standard);
 			if (info != null) info = info.allowing(v.engine().findAdapter(TauAdapter.class).allowedChanges(Strings.create(did)));
@@ -3420,14 +3577,15 @@ public final class Tau {
 				return;
 			}
 			log.info("Deleted agent '{}'", agentId);
-			if (agentId.equals(this.agentId)) {
+			// Read before asking about a switch, so one called off just now finds it.
+			if (agentId.equals(this.agentId)) deletedOnScreen = agentId;
+			if (agentId.equals(this.agentId) && !chatBindings.pending()) {
 				// Rebind to the standard agent first; its screen update is queued
 				// before the note, so the note lands on the new conversation.
 				startChat(v, id, chatConfigFor(def), Bind.AGENT_SWITCH);
 			} else {
-				String current = this.agentId;
-				List<AgentRef> refs = listAgents(v, userDID, current);
-				SwingUtilities.invokeLater(() -> window.setAgents(refs, current, def));
+				// On the event thread, where the agent and its chat are read together.
+				SwingUtilities.invokeLater(this::refreshAgents);
 			}
 			SwingUtilities.invokeLater(() -> window.showSystemMessage("Deleted " + name + "."));
 		}, "tau-delete-agent");
@@ -4826,7 +4984,7 @@ public final class Tau {
 		updates.close();
 		ToolToken.USER.clear(config.home()); // nothing left to connect to
 		ToolToken.OPERATOR.clear(config.home());
-		chatBindings.incrementAndGet();
+		chatBindings.begin(false);
 		log.info("Exit requested");
 		java.util.concurrent.CountDownLatch viewsClosed = new java.util.concurrent.CountDownLatch(1);
 		SwingUtilities.invokeLater(() -> {
@@ -4839,6 +4997,9 @@ public final class Tau {
 				if (window != null && window.isShowing()) window.saveGeometry();
 				if (window != null) window.setVisible(false);
 				if (unlockDialog != null) unlockDialog.dispose();
+				if (askingAboutBackup) for (java.awt.Window w : java.awt.Window.getWindows()) {
+					if (w instanceof java.awt.Dialog d && d.isModal()) d.dispose(); // the launch waits for its answer
+				}
 				if (tray != null) tray.remove();
 			} finally {
 				viewsClosed.countDown();
