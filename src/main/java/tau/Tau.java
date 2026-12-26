@@ -151,6 +151,46 @@ public final class Tau {
 				return new WindowOperation.View(who, window.onScreen(), window.seen(), window.seenBefore(), window.places());
 			}, SwingUtilities::invokeLater);
 		}
+
+		@Override
+		public java.util.function.Consumer<java.net.URI> browser() {
+			if (!tau.ui.components.Links.supported()) {
+				throw new covia.exception.ConflictException(APP_NAME + " can't open a browser on this computer. Give the owner the link in your reply");
+			}
+			return link -> {
+				try {
+					tau.ui.components.Links.browse(link);
+				} catch (java.io.IOException e) {
+					throw new java.io.UncheckedIOException(e);
+				}
+			};
+		}
+
+		@Override
+		public java.util.function.Consumer<java.net.URI> mail() {
+			if (!tau.ui.components.Links.mailSupported()) {
+				throw new covia.exception.ConflictException(APP_NAME + " can't open a mail app on this computer. Give the owner the email in your reply");
+			}
+			return link -> {
+				try {
+					tau.ui.components.Links.mail(link);
+				} catch (java.io.IOException e) {
+					throw new java.io.UncheckedIOException(e);
+				}
+			};
+		}
+
+		@Override
+		public java.util.function.Consumer<String> clipboard() {
+			return text -> {
+				try {
+					// Waited for, so that a clipboard another program holds is told of rather than passed over.
+					SwingUtilities.invokeAndWait(() -> tau.ui.components.Clipboard.copy(text, window.getRootPane()));
+				} catch (InterruptedException | java.lang.reflect.InvocationTargetException e) {
+					throw new IllegalStateException("The clipboard could not be written", e);
+				}
+			};
+		}
 	};
 	private final tau.chat.ChatBindings chatBindings = new tau.chat.ChatBindings();
 	/** The owner already agreed, at startup, to take over the instance found running. */

@@ -27,7 +27,8 @@ identity.
   ([CONFIGURATION.md](docs/CONFIGURATION.md#chat)).
 - **It knows its way around Tau.** Ask about the screen you were just on, and
   the assistant can put a button in the chat that takes you to the right place
-  or opens the form you need. Nothing opens until you press it
+  or opens the form you need. It can also ask to open a link in your browser,
+  start an email or copy text for you to paste. Nothing happens until you press the button
   ([NAVIGATION.md](docs/NAVIGATION.md#what-an-agent-can-offer)).
 - **Use it from the keyboard.** Tab, the arrow keys and Enter reach nearly everything,
   with a ring showing where you are, and fields and buttons have names for a
