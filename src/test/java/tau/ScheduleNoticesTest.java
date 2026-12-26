@@ -194,9 +194,9 @@ class ScheduleNoticesTest {
 
 			// An untracked run keeps no record, so there is no job for a notice to open.
 			s.trigger(s.schedule("v/test/ops/error", Maps.of("message", "unseen"), "Untracked", false));
-			// Running an event by hand waits for its run, so anything the run told the listener is here by now.
-			CompletableFuture<Boolean> answer = s.answers().poll();
-			if (answer != null) assertFalse(answer.get(30, TimeUnit.SECONDS));
+			// Running an event by hand waits for its run, so anything the run told the listener is here by now: nothing,
+			// since the venue tells its listeners only of jobs it keeps.
+			assertNull(s.answers().poll(), "an untracked run names no schedule to the listener");
 			assertEquals(List.of(), s.told());
 
 			assertTrue(s.notices().updated(Job.create(record.assoc(Fields.CALLER, Strings.create(s.did() + ":g:helper"))
