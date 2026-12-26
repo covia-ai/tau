@@ -178,19 +178,19 @@ class BrightsideInstallIT {
 	}
 
 	@Test
-	void setupTakesNoOwnerThatAnotherVenueLeft() throws Exception {
+	void anOwnerOfAnotherVenueIsNotTakenOver() throws Exception {
 		try (StoreTestDirectory directory = new StoreTestDirectory()) {
 			Path home = broughtOver("first-install.zip", directory.path().toAbsolutePath());
 			Path file = home.resolve(Identity.FILE_NAME);
 			String left = "{\"name\":\"Ada\",\"slug\":\"ada\",\"did\":\"%s\"}";
 			try (EmbeddedVenue venue = launch(home)) {
 				Files.writeString(file, left.formatted("did:key:z6MkAnother:u:ada"));
-				assertNull(Tau.ownerHere(venue, home), "it could never be bound to this venue");
+				assertNull(Tau.adoptOwner(venue, home), "it could never be bound to this venue");
 				assertNull(venue.tau().owner());
 				assertTrue(Files.exists(file));
 
 				Files.writeString(file, left.formatted(ADA));
-				assertEquals(ADA, Tau.ownerHere(venue, home).did());
+				assertEquals(ADA, Tau.adoptOwner(venue, home).did());
 			}
 		}
 	}

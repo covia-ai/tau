@@ -957,7 +957,7 @@ public final class Tau {
 	static Vault newVault(Path home, char[] passphrase, String seedHex, byte[] ours, OlderFolder older) throws IOException {
 		try (OlderFolder.Hold hold = older.hold()) {
 			if (Vault.exists(home) && !java.util.Arrays.equals(ours, Files.readAllBytes(home.resolve(Vault.IDENTITY_FILE)))) {
-				throw new OlderFolder.NotNow("Another " + APP_NAME + " has been set up here since this one started, so nothing was saved. Quit, and open " + APP_NAME + " again.");
+				throw new OlderFolder.NotNow(APP_NAME + " has been set up here since this window opened, so nothing was saved. Quit, and open " + APP_NAME + " again.");
 			}
 			Vault v = Vault.renew(home, passphrase);
 			v.storeSeed(seedHex);
@@ -1204,7 +1204,11 @@ public final class Tau {
 				// A keys.enc left by an earlier build was encrypted under the forgotten
 				// passphrase and can't be read now; drop it. Provider keys live in the
 				// venue's secret stores, which are keyed to the seed, so they reopen intact.
-				Files.deleteIfExists(home.resolve(Vault.KEYS_FILE));
+				try {
+					Files.deleteIfExists(home.resolve(Vault.KEYS_FILE));
+				} catch (IOException e) {
+					log.warn("Could not delete {}, which nothing can read now: {}", Vault.KEYS_FILE, e.toString());
+				}
 				this.vault = v;
 				this.venueSeedHex = seedHex;
 				locked = false; // proven: a venue launched from here binds the chat
@@ -2638,6 +2642,8 @@ public final class Tau {
 		String candidate;
 		try {
 			candidate = Vault.unlock(config.home(), passphrase).seedHex();
+		} catch (Vault.FilesUnusable e) {
+			throw new IOException("Part of the vault in the data folder is missing or damaged, so no passphrase can be checked.", e);
 		} catch (IOException e) {
 			throw new IOException("That passphrase didn't unlock this identity.", e);
 		}
@@ -2936,7 +2942,7 @@ public final class Tau {
 			identity = id;
 		} else if (v != null && id.did() == null) {
 			// Setup over data already here, whose identity.enc had gone: the name typed is for its owner.
-			id = named(ownerHere(v, config.home()), id);
+			id = named(adoptOwner(v, config.home()), id);
 			if (id.did() != null) persistIdentity(id); // a new one is saved once bound
 			identity = id;
 		}
@@ -2944,15 +2950,6 @@ public final class Tau {
 			migrateProviderKeys(v, vlt, id.userDID(v.did()));
 		}
 		return (v != null && id != null) ? bindIdentityToVenue(id, v) : null;
-	}
-
-	/** {@link #adoptOwner}, but never one that a file left by another venue names: it could not be bound to this one. */
-	static Identity ownerHere(EmbeddedVenue v, Path home) {
-		TauAdapter app = v.tau();
-		Identity left = Identity.readFile(home);
-		boolean elsewhere = left != null && left.did() != null && !left.did().equals(Identity.composeDID(v.did(), left.slug()));
-		if (elsewhere && app != null && app.owner() == null) return null;
-		return adoptOwner(v, home);
 	}
 
 	/**
@@ -3066,7 +3063,8 @@ public final class Tau {
 	 * The owner's identity from the store; one an earlier Tau kept in a file
 	 * moves in, once. The file goes only when the store has the identity on
 	 * disk. Without either copy Tau would ask for a name again, and another
-	 * answer opens an empty account beside the owner's own.
+	 * answer opens an empty account beside the owner's own. A file that names an
+	 * owner on another venue is left alone: they could never be bound to this one.
 	 */
 	static Identity adoptOwner(EmbeddedVenue v, Path home) {
 		TauAdapter app = v.tau();
@@ -3075,6 +3073,10 @@ public final class Tau {
 		if (id != null) return id;
 		id = Identity.readFile(home);
 		if (id == null) return null;
+		if (id.did() != null && !id.did().equals(Identity.composeDID(v.did(), id.slug()))) {
+			log.warn("Left {} alone: it names an owner on another venue", Identity.FILE_NAME);
+			return null;
+		}
 		app.saveOwner(id.toCell());
 		try {
 			v.durable();
