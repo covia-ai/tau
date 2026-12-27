@@ -67,6 +67,8 @@ final class ChangeGate {
 		 * it always asks.
 		 */
 		CONNECT,
+		/** A personal drive given another name: it always asks. */
+		RENAME_DRIVE,
 		/** An operation of the venue's whose effect can't be told here: it always asks, naming the operation. */
 		UNKNOWN
 	}
@@ -186,9 +188,13 @@ final class ChangeGate {
 			throw new AuthException(NOT_A_VENUE_OPERATION.formatted(op == null ? "A call that names no operation" : op));
 		}
 		String owner = owner(caller);
-		String target = target(op, input);
+		Drive drive = drive(op, input, owner);
+		String target = (drive == null) ? target(op, input) : words(drive, op, input, owner);
 		Change change = change(op, input, owner, god);
-		if (change == Change.NEW) return Maps.of("allowed", CVMBool.TRUE);
+		if (change == Change.NEW) {
+			if (drive != null) askAgainAbout(owner, op, drive, input);
+			return Maps.of("allowed", CVMBool.TRUE);
+		}
 		ACell caps = (change == Change.PERMISSIONS) ? GivenCaps.of(op, input).caps() : null;
 		if (change == Change.PERMISSIONS) {
 			String why = unaskable(caps);
@@ -198,14 +204,15 @@ final class ChangeGate {
 		AllowedChange always = god ? null : always(caller, change, op, input);
 		if (always != null && app().allows(Strings.create(owner), always)) return Maps.of("allowed", CVMBool.TRUE);
 		// An approval of permissions is for exactly those caps, never others given under the same name, and
-		// one of an operation whose effect can't be told is for exactly that call.
-		ACell exactly = (change == Change.UNKNOWN) ? input : caps;
+		// one of a change to a whole drive, or of an operation whose effect can't be told, is for exactly that call.
+		ACell exactly = (change == Change.UNKNOWN || drive != null) ? input : caps;
 		String key = (god ? "sudo|" : "") + caller + "|" + op + "|" + target
 			+ (exactly == null ? "" : "|" + exactly.getHash().toHexString());
 		String what = switch (change) {
 			case DELETE -> "delete " + target;
 			case PERMISSIONS -> "give " + target + " permissions";
 			case CONNECT -> "store " + target;
+			case RENAME_DRIVE -> "rename " + target;
 			case UNKNOWN -> "run " + op + " on " + target;
 			default -> "change " + target;
 		};
@@ -216,7 +223,81 @@ final class ChangeGate {
 			boolean kept = answered.settled.completeOnTimeout(false, SETTLE_MILLIS, TimeUnit.MILLISECONDS).join();
 			if (!kept) approved.put(key, System.currentTimeMillis() + approvedMillis);
 		}
+		if (drive != null) askAgainAbout(owner, op, drive, input);
 		return Maps.of("allowed", CVMBool.TRUE, "approved", CVMBool.TRUE);
+	}
+
+	/**
+	 * Has agents ask again in the owner's drives that a call makes, renames or
+	 * deletes, as it goes ahead: what is always allowed is kept by a drive's
+	 * name, and must not pass to another drive given it. Nothing is taken back
+	 * for another user's drive, or for a call that would change nothing because
+	 * a name is taken or its drive is gone.
+	 */
+	private void askAgainAbout(String owner, String op, Drive drive, ACell input) {
+		if (!owner.equals(drive.owner())) return;
+		AString did = Strings.create(owner);
+		boolean rename = op.equals(RENAME_DRIVE);
+		String to = rename ? str(RT.getIn(input, "to")) : drive.name();
+		if (!op.equals(DELETE_DRIVE)) {
+			java.util.List<String> live = liveDrives(did);
+			if (live.contains(to) || (rename && !live.isEmpty() && !live.contains(drive.name()))) return;
+		}
+		app().askAgainInDrive(did, drive.name());
+		if (rename) app().askAgainInDrive(did, to);
+	}
+
+	/** The names of {@code owner}'s drives; none when they can't be read, so that agents ask again. */
+	private java.util.List<String> liveDrives(AString owner) {
+		java.util.List<String> out = new java.util.ArrayList<>();
+		try {
+			convex.core.data.AVector<ACell> names = RT.ensureVector(RT.getIn(
+				engine.findAdapter(covia.adapter.DLFSAdapter.class).listDrives(RequestContext.of(owner)), "drives"));
+			if (names != null) for (ACell n : names) out.add(str(n));
+		} catch (java.io.IOException e) {
+			log.warn("Could not list the drives of {}: {}", owner, e.toString());
+		}
+		return out;
+	}
+
+	/** A drive a call makes, renames or deletes as a whole, and the DID of the user whose it is. */
+	private record Drive(String owner, String name) {
+	}
+
+	/**
+	 * The drive {@code op} acts on as a whole, read as Covia reads it, or null
+	 * when it is no such operation: {@code drive}, or where it is not text the
+	 * {@code name} that making and deleting one also take; a bare name of the
+	 * owner's own, or one after a user's DID. Refused when it can't be told, as
+	 * no card could name it.
+	 */
+	private Drive drive(String op, ACell input, String owner) {
+		boolean rename = op.equals(RENAME_DRIVE);
+		if (!rename && !op.equals(CREATE_DRIVE) && !op.equals(DELETE_DRIVE)) return null;
+		if (rename && !(RT.getIn(input, "to") instanceof AString to && driveName(to.toString()))) throw new AuthException(NO_DRIVE);
+		AString named = RT.ensureString(RT.getIn(input, "drive"));
+		if (named == null && !rename) named = RT.ensureString(RT.getIn(input, "name"));
+		if (named == null) throw new AuthException(NO_DRIVE);
+		named = engine.expandPath(named);
+		String name = named.toString();
+		if (!name.startsWith("did:")) {
+			if (!driveName(name)) throw new AuthException(NO_DRIVE);
+			return new Drive(owner, name);
+		}
+		String path;
+		try {
+			path = convex.auth.did.DIDURL.create(name).getPath();
+		} catch (IllegalArgumentException e) {
+			throw new AuthException(NO_DRIVE);
+		}
+		String last = (path != null && path.startsWith("/")) ? path.substring(1) : path;
+		if (!driveName(last)) throw new AuthException(NO_DRIVE);
+		return new Drive(str(Engine.ownerOf(named)), last);
+	}
+
+	/** Whether {@code name} can name a drive, by the rule Covia holds them to. */
+	private static boolean driveName(String name) {
+		return name != null && !name.isEmpty() && convex.dlfs.DLFSDriveManager.isValidDriveName(name);
 	}
 
 	/**
@@ -500,6 +581,11 @@ final class ChangeGate {
 		"v/ops/file/create", "v/ops/dlfs/create", "v/ops/vault/create",
 		"v/ops/tau/report-skill-feedback", "v/ops/crypto/generate-key", "v/ops/crypto/generate-mnemonic",
 		"v/ops/crypto/derive-key", "v/ops/moltbook/register");
+	/** The refusal of a change to a whole drive that doesn't say which, or what to call it. */
+	static final String NO_DRIVE = "Name the drive in 'drive', and to rename it, its new name in 'to', without slashes or colons. Nothing was changed.";
+	/** The operations on a drive as a whole: their cards name the drive, whatever else the call carries. */
+	static final String CREATE_DRIVE = "v/ops/dlfs/create-drive", DELETE_DRIVE = "v/ops/dlfs/delete-drive",
+		RENAME_DRIVE = "v/ops/dlfs/rename-drive";
 	/** The operations that replace their target when it is there: an overwrite if it is, else new. */
 	static final java.util.Set<String> REPLACING = java.util.Set.of("v/ops/covia/write", "v/ops/covia/copy",
 		"v/ops/file/write", "v/ops/file/copy", "v/ops/file/move", "v/ops/dlfs/write", "v/ops/vault/write");
@@ -524,6 +610,8 @@ final class ChangeGate {
 		GivenCaps given = GivenCaps.of(op, input);
 		if (!given.readable()) throw new AuthException(UNREADABLE);
 		if (given.caps() != null) return Change.PERMISSIONS;
+		if (op.equals(RENAME_DRIVE)) return Change.RENAME_DRIVE;
+		if (op.equals(CREATE_DRIVE)) return Change.NEW;
 		if (name.startsWith("delete") || name.equals("remove") || name.equals("prune")) return Change.DELETE;
 		// Any call told to overwrite (a generated key over a stored one, say) is an overwrite.
 		if (CVMBool.TRUE.equals(RT.getIn(input, "overwrite"))) return Change.OVERWRITE;
@@ -689,6 +777,10 @@ final class ChangeGate {
 			return agent + " wants to store " + plainTarget(op, target) + ", which would let it use "
 				+ (p == null ? "a connected platform" : p.name()) + " with that key from Tau's next start.";
 		}
+		if (change == Change.RENAME_DRIVE) {
+			return agent + " wants to rename " + target + ". Its files stay in it, but links and permissions that use the old name stop working.";
+		}
+		if (DELETE_DRIVE.equals(op)) return agent + " wants to delete " + target + " and everything in it, for good.";
 		if (change == Change.UNKNOWN) return agent + " wants to run " + op + " on " + plainTarget(op, target) + ".";
 		return agent + " wants to " + plainVerb(change) + " " + plainTarget(op, target) + ".";
 	}
@@ -700,6 +792,8 @@ final class ChangeGate {
 			tau.connections.Platform p = connects(keyName(target));
 			return "Store " + plainTarget(op, target) + " and connect " + (p == null ? "a platform" : p.name()) + "?";
 		}
+		if (change == Change.RENAME_DRIVE) return "Rename " + target + "?";
+		if (DELETE_DRIVE.equals(op)) return "Delete " + target + " and everything in it?";
 		if (change == Change.UNKNOWN) return "Run " + op.substring(OPS.length()) + " on " + plainTarget(op, target) + "?";
 		String verb = plainVerb(change);
 		return Character.toUpperCase(verb.charAt(0)) + verb.substring(1) + " " + plainTarget(op, target) + "?";
@@ -744,6 +838,7 @@ final class ChangeGate {
 			case DELETE -> "Delete";
 			case PERMISSIONS -> "Give permissions to";
 			case CONNECT -> "Store and connect";
+			case RENAME_DRIVE -> "Rename";
 			case UNKNOWN -> "Run " + op + " on";
 			default -> "Overwrite";
 		};
@@ -854,6 +949,12 @@ final class ChangeGate {
 			if (v != null) return sb.append(v).toString();
 		}
 		return sb.length() > 0 ? sb.toString() : "an item";
+	}
+
+	/** What a call does to a whole drive, in words: "the drive “papers”", with whose it is when not the owner's, and its new name. */
+	private static String words(Drive drive, String op, ACell input, String owner) {
+		return "the drive “" + drive.name() + "”" + (owner.equals(drive.owner()) ? "" : " of " + drive.owner())
+			+ (op.equals(RENAME_DRIVE) ? " to “" + str(RT.getIn(input, "to")) + "”" : "");
 	}
 
 	private static String str(ACell c) {

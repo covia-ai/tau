@@ -95,7 +95,9 @@ class PersonalDrivesTest {
 		// Allowed in a drive since deleted, whose name is now free
 		venue.tau().allow(Strings.create(did), new AllowedChange("helper", true, "dlfs/projects", 1));
 		venue.tau().allow(Strings.create(did), new AllowedChange("helper", true, "dlfs/home", 2));
+		long jobs = RecordedJobs.of(venue, did);
 		drives.rename("work", "projects");
+		assertTrue(RecordedJobs.of(venue, did) > jobs, "a rename leaves a record");
 		assertEquals(List.of("dlfs/home"), venue.tau().allowedChanges(Strings.create(did)).stream().map(AllowedChange::place).toList(),
 			"a drive never comes under what was allowed in another of its name");
 		assertEquals(List.of("home", "projects"), drives.list());
@@ -109,6 +111,10 @@ class PersonalDrivesTest {
 		assertThrows(IllegalArgumentException.class, () -> drives.rename("projects", PersonalDrives.VAULT));
 		drives.create(PersonalDrives.VAULT);
 		assertThrows(IllegalArgumentException.class, () -> drives.rename(PersonalDrives.VAULT, "papers"));
+		// The refusal of a drive the configuration names, which rename puts in its own words
+		Exception configured = assertThrows(java.util.concurrent.ExecutionException.class, () -> venue.clientAs(did)
+			.run(ChangeGate.RENAME_DRIVE, Maps.of("drive", PersonalDrives.VAULT, "to", "papers")).get(5, TimeUnit.SECONDS));
+		assertTrue(configured.getMessage().contains(DLFSAdapter.DRIVE_NAME_CONFIGURED), configured.getMessage());
 		assertEquals("kept", Files.readString(adapter.getDriveForIdentity(did, "projects").getPath("/note.txt")));
 
 		// As an agent's own delete of the drive leaves it
