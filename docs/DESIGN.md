@@ -121,6 +121,10 @@ Ordinary actions in `Buttons` take keyboard focus and fire on release. A
 Both use the same outline for the same action. The sidebar, Settings sections and
 chat lists mark the selected row with the same accent bar.
 
+A scrollbar's thumb is the only sign that a list goes on, so it shows at rest, at
+3:1 on whatever it scrolls over, and stronger under the pointer
+(`LAF.installDerived`). A screen does not colour its own.
+
 Everything a click does, the keyboard does too. Tab reaches a control,
 Enter or Space presses it, and Shift F10 or the menu key opens the menu a
 right-click on it would (`Keys.onMenu`). A focus ring shows where the keyboard is,
