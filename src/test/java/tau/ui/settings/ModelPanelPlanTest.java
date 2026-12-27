@@ -108,7 +108,7 @@ class ModelPanelPlanTest {
 		ModelPanel p = new ModelPanel(new Applied(), own());
 		p.offerIncluded(INCLUDED, null, () -> { });
 		p.includedField().setSelectedIndex(1);
-		p.offer(java.util.Map.of(Providers.defaultProvider().id(), List.of("another-model")));
+		p.offer(java.util.Map.of(Providers.defaultProvider().id(), List.of(new Providers.Model("another-model", "Another"))));
 		assertEquals(1, p.includedField().getSelectedIndex());
 	}
 

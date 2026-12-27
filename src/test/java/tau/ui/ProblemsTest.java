@@ -230,7 +230,7 @@ class ProblemsTest {
 			new ConfigurationException(gone, new dev.langchain4j.exception.ModelNotFoundException("404")))));
 		Problems.Named named = Problems.named(gone);
 		assertEquals("Anthropic", named.provider());
-		assertEquals("Claude Opus 5 (previous)", named.model(), "a listed model as Settings → Models names it");
+		assertEquals("Claude Opus 5", named.model(), "a listed model as Settings → Models names it");
 		assertEquals("acme-9", Problems.named(LangChainAdapter.MODEL_NOT_FOUND.formatted("openai", "acme-9", "")).model(),
 			"an unlisted one by its id");
 		assertEquals(null, Problems.named("unknown model"));

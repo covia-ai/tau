@@ -105,8 +105,8 @@ public final class NewAgentPanel extends JPanel {
 	/** The model in force when the form opened, chosen again once the plan's models are offered. */
 	private final String currentModelOp;
 
-	/** {@code served}: the models the venue catalogues and serves for each provider, by provider id. */
-	public NewAgentPanel(String currentModelOp, Map<String, List<String>> served) {
+	/** {@code served}: each provider's own models as last heard from it, by provider id. */
+	public NewAgentPanel(String currentModelOp, Map<String, List<tau.model.Providers.Model>> served) {
 		this(currentModelOp, served, PrivateAgent.Ollama.UNKNOWN, null);
 	}
 
@@ -115,7 +115,7 @@ public final class NewAgentPanel extends JPanel {
 	 * and {@code recheck} to ask again after the owner installs it (null: no
 	 * Check again).
 	 */
-	public NewAgentPanel(String currentModelOp, Map<String, List<String>> served, PrivateAgent.Ollama ollama,
+	public NewAgentPanel(String currentModelOp, Map<String, List<tau.model.Providers.Model>> served, PrivateAgent.Ollama ollama,
 			Supplier<CompletableFuture<PrivateAgent.Ollama>> recheck) {
 		super(new MigLayout("insets 8, fillx, wrap 2", "[]14[grow,fill]", ""));
 		setOpaque(false);
@@ -251,7 +251,7 @@ public final class NewAgentPanel extends JPanel {
 	}
 
 	/** Shows the shared form in a modal dialog, returning null when cancelled. */
-	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<String>> served) {
+	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<tau.model.Providers.Model>> served) {
 		return showDialog(parent, currentModelOp, served, PrivateAgent.Ollama.UNKNOWN, null);
 	}
 
@@ -259,27 +259,27 @@ public final class NewAgentPanel extends JPanel {
 	 * As above, with Ollama's models for the private template. Create stays
 	 * off while the private template is chosen and Ollama has no model here.
 	 */
-	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<String>> served,
+	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<tau.model.Providers.Model>> served,
 			PrivateAgent.Ollama ollama, Supplier<CompletableFuture<PrivateAgent.Ollama>> recheck) {
 		return showDialog(parent, currentModelOp, served, ollama, recheck, null);
 	}
 
 	/** As above; {@code blockers}: what is connected, read off the event thread, keeping Unrestricted off (null: none). */
-	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<String>> served,
+	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<tau.model.Providers.Model>> served,
 			PrivateAgent.Ollama ollama, Supplier<CompletableFuture<PrivateAgent.Ollama>> recheck,
 			CompletableFuture<List<String>> blockers) {
 		return showDialog(parent, currentModelOp, served, ollama, recheck, blockers, null);
 	}
 
 	/** As above; {@code openConnections} goes to Connections from the form, closing it (null: not offered). */
-	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<String>> served,
+	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<tau.model.Providers.Model>> served,
 			PrivateAgent.Ollama ollama, Supplier<CompletableFuture<PrivateAgent.Ollama>> recheck,
 			CompletableFuture<List<String>> blockers, Runnable openConnections) {
 		return showDialog(parent, currentModelOp, served, ollama, recheck, blockers, openConnections, List.of());
 	}
 
 	/** As above; {@code included}: the linked plan's included models to offer (empty: none). */
-	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<String>> served,
+	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<tau.model.Providers.Model>> served,
 			PrivateAgent.Ollama ollama, Supplier<CompletableFuture<PrivateAgent.Ollama>> recheck,
 			CompletableFuture<List<String>> blockers, Runnable openConnections,
 			List<tau.model.Providers.Model> included) {

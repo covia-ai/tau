@@ -1633,30 +1633,27 @@ public final class Tau {
 	}
 
 	/**
-	 * Reads, off the event thread, the models the venue catalogues at
-	 * {@code v/models} and asks it which each provider serves right now beyond
-	 * that, and offers both in the model pickers. Both are reads: the
-	 * catalogue straight from the lattice, the listing a read-only operation.
-	 * A listing that goes unanswered still leaves the catalogue offered.
+	 * Asks the venue, off the event thread, which models Ollama has installed,
+	 * and offers those in the model pickers. A read-only operation; one that
+	 * goes unanswered leaves the pickers as they are.
 	 */
 	public void refreshServedModels() {
 		EmbeddedVenue v = venue;
 		Identity id = identity;
 		if (v == null || id == null) return;
 		Thread t = new Thread(() -> {
-			Map<String, List<String>> catalogued = Providers.catalogued(v.resolve(id.userDID(v.did()), "v/models"));
-			Map<String, List<String>> served = Map.of();
+			Map<String, List<Providers.Model>> installed = Map.of();
 			tau.model.PrivateAgent.Ollama ollama = tau.model.PrivateAgent.Ollama.UNKNOWN;
 			try {
 				ACell report = ownerClient(v, id).run(MODELS_OP, Maps.empty()).get(30, TimeUnit.SECONDS);
-				served = Providers.served(report);
+				installed = Providers.installed(report);
 				ollama = tau.model.PrivateAgent.Ollama.of(report);
 				// Where the venue itself finds Ollama, so "on this computer" is judged at the address it uses.
 				if (ollama != tau.model.PrivateAgent.Ollama.UNKNOWN) tau.model.PrivateAgent.useOllamaUrl(ollama.url());
 			} catch (Exception e) {
 				log.warn("Could not list the models the venue serves: {}", e.toString());
 			}
-			Map<String, List<String>> offered = Providers.offered(catalogued, served);
+			Map<String, List<Providers.Model>> offered = installed;
 			tau.model.PrivateAgent.Ollama local = ollama;
 			SwingUtilities.invokeLater(() -> window.showOllama(local));
 			if (!offered.isEmpty()) SwingUtilities.invokeLater(() -> window.showServedModels(offered));

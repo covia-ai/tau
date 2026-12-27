@@ -313,8 +313,8 @@ public final class ModelPanel extends SettingsPage {
 		return keyField;
 	}
 
-	/** Offers the models the venue reports each provider serving right now, by provider id. */
-	public void offer(Map<String, List<String>> served) {
+	/** Offers each provider's own models as last heard from it, by provider id. */
+	public void offer(Map<String, List<Providers.Model>> served) {
 		// The venue's list changes your own providers' models, never which group's choice is in force.
 		String model = currentModelId();
 		boolean was = syncing;

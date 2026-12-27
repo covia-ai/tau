@@ -12,6 +12,7 @@ import javax.swing.JPanel;
 import javax.swing.plaf.basic.BasicComboBoxEditor;
 import javax.swing.text.JTextComponent;
 
+import tau.model.ModelNames;
 import tau.model.Providers;
 import net.miginfocom.swing.MigLayout;
 
@@ -30,7 +31,7 @@ public final class ModelSelector extends JPanel {
 	private final JComboBox<Providers.Model> model = new JComboBox<>();
 	private final IdEditor idEditor = new IdEditor();
 	private final List<Runnable> listeners = new ArrayList<>();
-	private Map<String, List<String>> offered = Map.of();
+	private Map<String, List<Providers.Model>> offered = Map.of();
 	private boolean syncing;
 	/** How to get the chosen model, when it is one to install that isn't there; hidden otherwise. */
 	private final SelectableText guide = SelectableText.description(" ").small().wrapAt(400);
@@ -89,7 +90,7 @@ public final class ModelSelector extends JPanel {
 		Providers.Provider p = selectedProvider();
 		Providers.Model m = selectedModel();
 		if (p == null || m == null || !p.runsInstalled()) return false;
-		List<String> installed = offered.get(p.id());
+		List<Providers.Model> installed = offered.get(p.id());
 		return (installed != null) ? !Providers.has(installed, m.id()) : m.id().equals(suggested);
 	}
 
@@ -134,36 +135,21 @@ public final class ModelSelector extends JPanel {
 		String modelId = (selected != null) ? Providers.modelOf(modelOp) : null;
 		if (modelId != null && !modelId.isEmpty()) {
 			suggested = null; // a choice in force, even when it is the model Tau would suggest
-			Providers.Model current = listed(modelId);
-			if (current == null) {
-				current = new Providers.Model(modelId, modelId);
-				((DefaultComboBoxModel<Providers.Model>) model.getModel()).addElement(current);
-			}
-			model.setSelectedItem(current);
+			model.setSelectedItem(inList((selected == included) ? new Providers.Model(modelId, modelId)
+				: Providers.named(selected, modelId)));
 		}
 		syncing = false;
 		fireSelectionChanged();
 	}
 
 	/**
-	 * Offers the models the venue catalogues and serves for each provider
-	 * ({@link Providers#offered}), keeping the choice as it stands. Ids the
-	 * list lacks are added after the provider's own. For a provider that runs
-	 * only what the venue catalogues, a listed model the venue does not offer
-	 * is dropped, unless it is the choice in force. For one that runs what is
-	 * installed, the list is replaced, and a model only suggested gives way to
-	 * one that is there.
+	 * Offers each provider's own models as last heard from it, by provider id,
+	 * in place of the ones Tau came with, keeping the choice as it stands. A
+	 * provider without an entry keeps the ones Tau came with. For one that runs
+	 * what is installed, a model only suggested gives way to one that is there.
 	 */
-	public void offer(Map<String, List<String>> offeredModels) {
+	public void offer(Map<String, List<Providers.Model>> offeredModels) {
 		offered = Map.copyOf(offeredModels);
-		Providers.Provider p = selectedProvider();
-		if (p != null && p.runsInstalled()) offerInstalled();
-		else applyOffered(true);
-		updateGuide();
-	}
-
-	/** Lists what is installed now, keeping the choice unless it was only suggested. */
-	private void offerInstalled() {
 		Providers.Model was = selectedModel();
 		boolean wasSuggested = was != null && was.id().equals(suggested);
 		boolean wasListed = was != null && listed(was.id()) != null;
@@ -172,13 +158,32 @@ public final class ModelSelector extends JPanel {
 		reloadModels();
 		if (!wasSuggested) {
 			suggested = null;
-			if (was != null && wasListed && listed(was.id()) == null) {
-				((DefaultComboBoxModel<Providers.Model>) model.getModel()).addElement(was);
-			}
-			model.setSelectedItem(was);
+			model.setSelectedItem(wasListed ? inList(was) : was);
 		}
 		syncing = before;
 		if (wasSuggested && suggested == null) fireSelectionChanged();
+		updateGuide();
+	}
+
+	/**
+	 * The row for {@code wanted}, added when the list has none. A list that has
+	 * the same model under its dated id, or the undated one, shows it once,
+	 * under the id in force.
+	 */
+	private Providers.Model inList(Providers.Model wanted) {
+		Providers.Model there = listed(wanted.id());
+		if (there != null) return there;
+		DefaultComboBoxModel<Providers.Model> list = (DefaultComboBoxModel<Providers.Model>) model.getModel();
+		for (int i = 0; i < list.getSize(); i++) {
+			Providers.Model twin = list.getElementAt(i);
+			if (!ModelNames.sameModel(twin.id(), wanted.id())) continue;
+			Providers.Model row = new Providers.Model(wanted.id(), twin.label());
+			list.removeElementAt(i);
+			list.insertElementAt(row, i);
+			return row;
+		}
+		list.addElement(wanted);
+		return wanted;
 	}
 
 	public Providers.Provider selectedProvider() {
@@ -286,38 +291,23 @@ public final class ModelSelector extends JPanel {
 		model.setToolTipText(p.anyModel()
 			? "Which model to use: pick one, or type the id of any model " + p.label() + " serves"
 			: "Which model to use");
-		applyOffered(false);
 		// Last, as filling the field in reads as typing in it.
-		suggested = (p.runsInstalled() && !choices.isEmpty()) ? choices.get(0).id() : null;
+		suggested = (p.runsInstalled() && !hasOffered(p)) ? choices.get(0).id() : null;
 	}
 
-	/** The provider's own models; for one that runs what is installed, a suggestion until the venue says what is. */
-	private List<Providers.Model> choices(Providers.Provider p) {
-		if (!p.runsInstalled()) return p.models();
-		if (!offered.getOrDefault(p.id(), List.of()).isEmpty()) return List.of();
-		String recommended = tau.model.PrivateAgent.RECOMMENDED_MODEL;
-		return List.of(new Providers.Model(recommended, recommended));
+	private boolean hasOffered(Providers.Provider p) {
+		return !offered.getOrDefault(p.id(), List.of()).isEmpty();
 	}
 
 	/**
-	 * Appends the selected provider's offered models that the list lacks,
-	 * labelled by id, and drops the ones it cannot run (see {@link #offer}).
+	 * The provider's own list, else the models Tau came with; for one that runs
+	 * what is installed, a suggestion until the venue says what is.
 	 */
-	private void applyOffered(boolean keepChoice) {
-		Providers.Provider p = selectedProvider();
-		if (p == null) return;
-		DefaultComboBoxModel<Providers.Model> list = (DefaultComboBoxModel<Providers.Model>) model.getModel();
-		List<String> ids = offered.getOrDefault(p.id(), List.of());
-		if (!ids.isEmpty() && !p.anyModel()) {
-			Object chosen = keepChoice ? list.getSelectedItem() : null;
-			for (int i = list.getSize() - 1; i >= 0; i--) {
-				Providers.Model m = list.getElementAt(i);
-				if (m != chosen && !ids.contains(m.id())) list.removeElementAt(i);
-			}
-		}
-		for (String id : ids) {
-			if (listed(id) == null) list.addElement(new Providers.Model(id, id));
-		}
+	private List<Providers.Model> choices(Providers.Provider p) {
+		if (hasOffered(p)) return offered.get(p.id());
+		if (!p.runsInstalled()) return p.models();
+		String recommended = tau.model.PrivateAgent.RECOMMENDED_MODEL;
+		return List.of(new Providers.Model(recommended, recommended));
 	}
 
 	/** The model in the list with this id, or null. */

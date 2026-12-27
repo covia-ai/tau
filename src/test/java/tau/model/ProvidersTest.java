@@ -48,59 +48,58 @@ class ProvidersTest {
 			Providers.route("v/models/openrouter/google/gemini-3.6-flash"));
 		assertEquals(new Providers.Route("v/ops/langchain/ollama", "llama3.2:3b"),
 			Providers.route("v/models/ollama/llama3.2:3b"));
-		assertEquals(new Providers.Route("v/models/anthropic/claude-new", null),
-			Providers.route("v/models/anthropic/claude-new"), "a provider without anyModel is never rerouted");
 		assertEquals(new Providers.Route("v/test/ops/llm", null), Providers.route("v/test/ops/llm"));
 	}
 
 	@Test
-	void offersWhatTheVenueServesOnlyWhereAnyModelCanRun() {
-		ACell report = Maps.of("providers", Vectors.of(
-			Maps.of("provider", "ollama", "installedModels", Vectors.of("qwen2.5:7b", "llama3.2:3b")),
-			Maps.of("provider", "openai", "installedModels", Vectors.of("gpt-uncatalogued")),
-			Maps.of("provider", "openrouter", "models", Vectors.of("openrouter/auto"))));
-		assertEquals(Map.of("ollama", List.of("qwen2.5:7b", "llama3.2:3b")), Providers.served(report));
-		assertTrue(Providers.served(null).isEmpty());
+	void anyProvidersNewModelRunsAndIsKnownAgainByTheChoiceItWasMadeFrom() {
+		for (Providers.Provider p : Providers.ALL) {
+			if (p.id().equals(Providers.ECHO)) continue;
+			String choice = Providers.modelOp(p.id(), "not-out-yet-9");
+			Providers.Route route = Providers.route(choice);
+			assertEquals(new Providers.Route("v/ops/langchain/" + p.id(), "not-out-yet-9"), route);
+			assertEquals(choice, Providers.fromRoute(route.operation(), route.model()));
+		}
+		assertEquals(new Providers.Route("v/models/anthropic/claude-haiku-4-5-20251001", null),
+			Providers.route("v/models/anthropic/claude-haiku-4-5-20251001"), "a preset runs though the picker lists its twin");
 	}
 
 	@Test
-	void readsTheCatalogueIncludingNestedVendorIds() {
-		ACell preset = Maps.of("operation", Maps.of("adapter", "langchain:x"));
-		ACell catalogue = Maps.of(
-			"openai", Maps.of("gpt-new", preset, "gpt-5.4-mini", preset),
-			"openrouter", Maps.of("google", Maps.of("gemini-x", preset)),
-			"unknown-provider", Maps.of("m", preset));
-		Map<String, List<String>> catalogued = Providers.catalogued(catalogue);
-		assertEquals(2, catalogued.get("openai").size());
-		assertTrue(catalogued.get("openai").containsAll(List.of("gpt-new", "gpt-5.4-mini")));
-		assertEquals(List.of("google/gemini-x"), catalogued.get("openrouter"));
-		assertFalse(catalogued.containsKey("unknown-provider"));
-		assertTrue(Providers.catalogued(null).isEmpty());
+	void eachListStartsWithItsDefaultAndHasNoModelOrNameTwice() {
+		for (Providers.Provider p : Providers.ALL) {
+			assertFalse(p.models().isEmpty(), p.id());
+			assertEquals(p.models().size(), p.models().stream().map(Providers.Model::label).distinct().count(), p.id());
+			for (Providers.Model a : p.models()) {
+				for (Providers.Model b : p.models()) assertFalse(ModelNames.sameModel(a.id(), b.id()), a.id() + " " + b.id());
+			}
+			if (!p.id().equals(Providers.ECHO)) assertEquals(p.defaultModelId(), Providers.leading(p.id()).get(0));
+		}
+	}
+
+	private static ACell ollamaHas(ACell ids) {
+		return Maps.of("providers", Vectors.of(
+			Maps.of("provider", "ollama", "installedModels", ids),
+			Maps.of("provider", "openai", "installedModels", Vectors.of("gpt-uncatalogued"))));
 	}
 
 	@Test
-	void offersTheCatalogueThenWhatIsServedBeyondIt() {
-		Map<String, List<String>> offered = Providers.offered(
-			Map.of("openrouter", List.of("openrouter/auto")),
-			Map.of("openrouter", List.of("openrouter/auto", "vendor/new")));
-		assertEquals(List.of("openrouter/auto", "vendor/new"), offered.get("openrouter"));
-	}
-
-	@Test
-	void offersOllamaOnlyWhatIsInstalled() {
-		Map<String, List<String>> catalogued = Map.of("ollama", List.of("qwen", "qwen2.5"));
+	void offersOllamaOnlyTheChatModelsInstalled() {
+		Map<String, List<Providers.Model>> installed = Providers.installed(ollamaHas(
+			Vectors.of("zephyr:7b", "nomic-embed-text:latest", PrivateAgent.RECOMMENDED_MODEL, "llama3.2:3b")));
 		assertEquals(List.of(PrivateAgent.RECOMMENDED_MODEL, "llama3.2:3b", "zephyr:7b"),
-			Providers.offered(catalogued, Map.of("ollama",
-				List.of("zephyr:7b", PrivateAgent.RECOMMENDED_MODEL, "llama3.2:3b"))).get("ollama"));
-		assertEquals(List.of(), Providers.offered(catalogued, Map.of("ollama", List.of())).get("ollama"), "it has none");
-		assertFalse(Providers.offered(catalogued, Map.of()).containsKey("ollama"), "the venue did not say");
+			installed.get("ollama").stream().map(Providers.Model::id).toList());
+		assertEquals(Map.of("ollama", List.of()), Providers.installed(ollamaHas(Vectors.empty())), "it has none");
+		assertTrue(Providers.installed(ollamaHas(null)).isEmpty(), "the venue did not say");
+		assertTrue(Providers.installed(null).isEmpty());
 	}
 
 	@Test
 	void anIdWithoutATagIsTheLatest() {
-		assertTrue(Providers.has(List.of("llama3.2:latest"), "llama3.2"));
-		assertTrue(Providers.has(List.of("llama3.2:3b"), "llama3.2:3b"));
-		assertFalse(Providers.has(List.of("llama3.2:3b"), "llama3.2"));
+		List<Providers.Model> latest = List.of(new Providers.Model("llama3.2:latest", ""));
+		List<Providers.Model> tagged = List.of(new Providers.Model("llama3.2:3b", ""));
+		assertTrue(Providers.has(latest, "llama3.2"));
+		assertTrue(Providers.has(tagged, "llama3.2:3b"));
+		assertFalse(Providers.has(tagged, "llama3.2"));
 	}
 
 	@Test

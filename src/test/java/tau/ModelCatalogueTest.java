@@ -1,34 +1,26 @@
 package tau;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
-import java.util.List;
-import java.util.Map;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+import convex.core.lang.RT;
 import tau.model.Providers;
 
-/** The model pickers' catalogue, read from a real venue's {@code v/models}. */
+/** The models Tau lists before it has asked a provider, against a real venue's presets. */
 class ModelCatalogueTest {
 
 	@RegisterExtension
 	static final SharedVenue shared = new SharedVenue();
 
 	@Test
-	void everyListedModelOfACatalogueOnlyProviderIsCatalogued() {
+	void everyBundledModelRunsAsItsPreset() {
 		EmbeddedVenue v = shared.venue();
-		Map<String, List<String>> catalogued =
-			Providers.catalogued(v.resolve(v.did() + ":u:catalogue-reader", "v/models"));
-		assertFalse(catalogued.isEmpty(), "the venue catalogues models");
 		for (Providers.Provider p : Providers.ALL) {
-			// The echo bot is Covia's test model, outside v/models.
-			if (p.anyModel() || p.id().equals(Providers.ECHO)) continue;
-			List<String> ids = catalogued.getOrDefault(p.id(), List.of());
 			for (Providers.Model m : p.models()) {
-				assertTrue(ids.contains(m.id()), p.id() + "/" + m.id() + " is offered but not catalogued");
+				String op = Providers.modelOp(p.id(), m.id());
+				assertNotNull(RT.getIn(v.resolve(v.did() + ":u:catalogue-reader", op), "operation"), op);
 			}
 		}
 	}

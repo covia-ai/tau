@@ -165,7 +165,7 @@ public final class MainWindow extends JFrame {
 	private EmbeddedVenue venue; // set once ready
 	private Identity identity;
 	/** What the venue last reported each provider serving, for the new-agent dialog. */
-	private Map<String, List<String>> servedModels = Map.of();
+	private Map<String, List<tau.model.Providers.Model>> servedModels = Map.of();
 	/** What Ollama has on this computer, as the venue last reported it: for the private template. */
 	private tau.model.PrivateAgent.Ollama ollama = tau.model.PrivateAgent.Ollama.UNKNOWN;
 	private String currentCard;
@@ -1919,8 +1919,8 @@ public final class MainWindow extends JFrame {
 	}
 
 	/** The owner's Discord bot as the venue reports it (null: none), with an optional note for Settings → Connections. */
-	/** The models the venue reports each provider serving right now, by provider id, for the model pickers. */
-	public void showServedModels(Map<String, List<String>> served) {
+	/** Each provider's own models as last heard from it, by provider id, for the model pickers. */
+	public void showServedModels(Map<String, List<tau.model.Providers.Model>> served) {
 		servedModels = served;
 		settingsScreen.model().offer(served);
 	}

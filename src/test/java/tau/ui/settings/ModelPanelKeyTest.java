@@ -209,7 +209,7 @@ class ModelPanelKeyTest {
 	void aSuggestedOllamaModelGivesWayToAnInstalledOneAndIsWhatSaveUses() {
 		page.ownModels().providerField().setSelectedItem(Providers.byId("ollama"));
 		assertTrue(page.ownModels().guide().isVisible());
-		page.offer(java.util.Map.of("ollama", List.of("llama3.2:latest")));
+		page.offer(java.util.Map.of("ollama", List.of(new Providers.Model("llama3.2:latest", "llama3.2:latest"))));
 		assertFalse(page.ownModels().guide().isVisible());
 		assertEquals("v/models/ollama/llama3.2:latest", page.ownModels().selectedModelOp());
 		assertEquals(0, handler.done.size(), "nothing is saved by itself");
@@ -228,7 +228,7 @@ class ModelPanelKeyTest {
 		String suggested = page.ownModels().selectedModelOp();
 		page.leaving((title, text) -> SAVE);
 		assertEquals(List.of("model"), handler.done);
-		page.offer(java.util.Map.of("ollama", List.of("llama3.2:latest")));
+		page.offer(java.util.Map.of("ollama", List.of(new Providers.Model("llama3.2:latest", "llama3.2:latest"))));
 		assertEquals(suggested, page.ownModels().selectedModelOp(), "the chats use it");
 	}
 

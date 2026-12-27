@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import javax.swing.JComboBox;
 
@@ -28,37 +29,50 @@ class ModelSelectorTest {
 		return ids;
 	}
 
-	@Test
-	void addsCatalogueModelsAndDropsOnesTheVenueLacks() {
-		ModelSelector s = new ModelSelector();
-		s.selectModelOp("v/models/openai/gpt-5.4-mini");
-		s.offer(Map.of("openai", List.of("gpt-5.4-mini", "gpt-5.6-sol")));
-		List<String> ids = ids(s.modelField());
-		assertTrue(ids.contains("gpt-5.6-sol"), "a catalogued model is offered");
-		assertFalse(ids.contains("gpt-5.6-terra"), "a model the venue does not catalogue is dropped");
-		assertEquals("v/models/openai/gpt-5.4-mini", s.selectedModelOp());
+	/** One provider's list, each model named by its id. */
+	private static Map<String, List<Providers.Model>> list(String provider, String... ids) {
+		return Map.of(provider, Stream.of(ids).map(id -> new Providers.Model(id, id)).toList());
 	}
 
 	@Test
-	void keepsTheModelInUseEvenWhenNotCatalogued() {
+	void theProvidersOwnListTakesThePlaceOfTheBundledOne() {
+		for (String provider : List.of("openai", "openrouter")) {
+			ModelSelector s = new ModelSelector();
+			choose(s, provider);
+			List<String> bundled = ids(s.modelField());
+			s.selectModelOp(Providers.modelOp(provider, "new-1"));
+			s.offer(list(provider, "new-2", "new-1"));
+			assertEquals(List.of("new-2", "new-1"), ids(s.modelField()));
+			assertEquals(Providers.modelOp(provider, "new-1"), s.selectedModelOp());
+			s.offer(Map.of());
+			assertTrue(ids(s.modelField()).containsAll(bundled), "with no list of its own, the bundled one again");
+			assertEquals(Providers.modelOp(provider, "new-1"), s.selectedModelOp());
+		}
+	}
+
+	@Test
+	void keepsTheModelInUseWhenTheProviderNoLongerListsIt() {
 		ModelSelector s = new ModelSelector();
 		s.selectModelOp("v/models/openai/gpt-5.6-terra");
-		s.offer(Map.of("openai", List.of("gpt-5.6-sol")));
-		assertTrue(ids(s.modelField()).contains("gpt-5.6-terra"));
+		s.offer(list("openai", "gpt-9"));
+		assertEquals(List.of("gpt-9", "gpt-5.6-terra"), ids(s.modelField()));
 		assertEquals("v/models/openai/gpt-5.6-terra", s.selectedModelOp());
 	}
 
 	@Test
-	void anyModelProviderKeepsItsOwnList() {
-		ModelSelector s = new ModelSelector();
-		s.selectModelOp("v/models/openrouter/openrouter/auto");
-		s.offer(Map.of("openrouter", List.of("google/gemini-x")));
-		List<String> ids = ids(s.modelField());
-		assertTrue(ids.contains("google/gemini-x"));
-		assertTrue(ids.contains("anthropic/claude-sonnet-5"));
+	void aModelInUseUnderItsDatedIdIsShownOnceUnderThatId() {
+		for (boolean listFirst : List.of(true, false)) {
+			ModelSelector s = new ModelSelector();
+			String inForce = "v/models/anthropic/claude-haiku-4-5-20251001";
+			if (listFirst) s.offer(list("anthropic", "claude-9", "claude-haiku-4-5"));
+			s.selectModelOp(inForce);
+			if (!listFirst) s.offer(list("anthropic", "claude-9", "claude-haiku-4-5"));
+			assertEquals(List.of("claude-9", "claude-haiku-4-5-20251001"), ids(s.modelField()));
+			assertEquals(inForce, s.selectedModelOp());
+		}
 	}
 
-	private static ModelSelector ollama(Map<String, List<String>> offered) {
+	private static ModelSelector ollama(Map<String, List<Providers.Model>> offered) {
 		ModelSelector s = new ModelSelector();
 		s.offer(offered);
 		choose(s, "ollama");
@@ -71,7 +85,7 @@ class ModelSelectorTest {
 
 	@Test
 	void ollamaOffersAndChoosesWhatIsInstalled() {
-		ModelSelector s = ollama(Map.of("ollama", List.of("llama3.2:latest", "mistral:7b")));
+		ModelSelector s = ollama(list("ollama", "llama3.2:latest", "mistral:7b"));
 		assertEquals(List.of("llama3.2:latest", "mistral:7b"), ids(s.modelField()));
 		assertEquals("v/models/ollama/llama3.2:latest", s.selectedModelOp());
 	}
@@ -80,7 +94,7 @@ class ModelSelectorTest {
 
 	@Test
 	void withNothingInstalledTheRecommendedModelIsSuggestedWithHowToGetIt() {
-		for (Map<String, List<String>> offered : List.of(Map.of("ollama", List.<String>of()), Map.<String, List<String>>of())) {
+		for (Map<String, List<Providers.Model>> offered : List.of(list("ollama"), Map.<String, List<Providers.Model>>of())) {
 			ModelSelector s = ollama(offered);
 			assertEquals(SUGGESTED, s.selectedModelOp());
 			assertTrue(s.needsInstalling());
@@ -92,12 +106,12 @@ class ModelSelectorTest {
 
 	@Test
 	void aSuggestionGivesWayToAModelThatIsThere() {
-		ModelSelector s = ollama(Map.of("ollama", List.of()));
+		ModelSelector s = ollama(list("ollama"));
 		List<String> heard = new ArrayList<>();
 		s.addSelectionListener(() -> heard.add(s.selectedModelOp()));
-		s.offer(Map.of("ollama", List.of()));
+		s.offer(list("ollama"));
 		assertEquals(SUGGESTED, s.selectedModelOp());
-		s.offer(Map.of("ollama", List.of("llama3.2:latest")));
+		s.offer(list("ollama", "llama3.2:latest"));
 		assertEquals("v/models/ollama/llama3.2:latest", s.selectedModelOp());
 		assertEquals(List.of("v/models/ollama/llama3.2:latest"), heard);
 		assertFalse(s.guide().isVisible());
@@ -108,8 +122,8 @@ class ModelSelectorTest {
 		for (String inForce : List.of(SUGGESTED, "v/models/ollama/qwen")) {
 			ModelSelector s = new ModelSelector();
 			s.selectModelOp(inForce);
-			s.offer(Map.of("ollama", List.of()));
-			s.offer(Map.of("ollama", List.of("llama3.2:latest")));
+			s.offer(list("ollama"));
+			s.offer(list("ollama", "llama3.2:latest"));
 			assertEquals(inForce, s.selectedModelOp());
 			assertTrue(ids(s.modelField()).contains(Providers.modelOf(inForce)));
 			assertTrue(s.needsInstalling(), "it is in use but not there");
@@ -120,7 +134,7 @@ class ModelSelectorTest {
 	void aTypedOllamaModelIsKeptWhenTheListArrives() {
 		ModelSelector s = ollama(Map.of());
 		((javax.swing.text.JTextComponent) s.modelField().getEditor().getEditorComponent()).setText("mistral");
-		s.offer(Map.of("ollama", List.of("llama3.2:latest", "mistral:latest")));
+		s.offer(list("ollama", "llama3.2:latest", "mistral:latest"));
 		assertEquals("v/models/ollama/mistral", s.selectedModelOp());
 		assertFalse(s.needsInstalling(), "no tag means the latest");
 	}
@@ -131,7 +145,7 @@ class ModelSelectorTest {
 		var field = (javax.swing.text.JTextComponent) s.modelField().getEditor().getEditorComponent();
 		field.setText("mistral");
 		field.setText(PrivateAgent.RECOMMENDED_MODEL);
-		s.offer(Map.of("ollama", List.of("llama3.2:latest")));
+		s.offer(list("ollama", "llama3.2:latest"));
 		assertEquals(SUGGESTED, s.selectedModelOp());
 	}
 }
