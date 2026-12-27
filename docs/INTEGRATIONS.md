@@ -11,8 +11,8 @@ reading**, which are in [CONNECTIONS.md](CONNECTIONS.md).
 - **The Discord and Moltbook keys go in the encrypted secret store**, never in
   `config.json`. Claude Code needs none: it uses its own sign-in on this
   computer.
-- **Only Claude Code has settings in `config.json`**, for projects beyond Tau's
-  own source.
+- **Only Claude Code has settings in `config.json`**: its projects, which its
+  tab adds, moves and removes.
 
 ## Discord
 
@@ -113,15 +113,37 @@ from Tau.
 
 Coding jobs are off until you turn them on. *Settings → Connections → Claude
 Code → Review and turn on…* lists what a job can use, and the page then sets
-the limits of the `tau` project below: a spending limit for each job (US$5 by
+the limits of every project on it: a spending limit for each job (US$5 by
 default, as Claude Code estimates it), whether jobs may use your GitHub sign-in
 (off by default), and whether they may use the internet (on by default, since
-builds download what they depend on). A project you declare in `config.json`
-sets its own options and runs without this page, since declaring it was your
-choice, but **Turn off** stops every project, yours included, until you turn
-jobs on again.
+builds download what they depend on). The exception is a project with
+[options of its own](#a-project-with-options-of-its-own), which runs without
+this page, since declaring it was your choice. **Turn off** stops every
+project, those included, until you turn jobs on again.
 
-Turning jobs on adds one project without any configuration: **`tau`**, Tau's
+### Projects
+
+**Projects**, at the top of the page, lists the folders jobs work in. *Add
+project…* takes a name and a folder, such as `covia` at `~/Developer/covia`,
+and gives it the same permissions as `tau` below. *Change folder…* points a
+project somewhere else and keeps its permissions, and *Remove* takes it off the
+list and leaves the folder alone.
+
+- **A change applies at once and is kept in `config.json`**
+  ([CONFIGURATION.md](CONFIGURATION.md#claudecode)), so it is there after a
+  restart. It stops a job running in that project. If Claude Code was left out
+  at launch, the page says to restart Tau.
+- **The folder must exist**, and can't be one that holds Tau's own data folder:
+  a job there could rewrite `config.json` and so choose its own projects. If a
+  folder goes missing later, its project is left out and the rest still run.
+- **You change them on this page or in the file.** No operation of Tau's does,
+  and your assistant may only run jobs in them. Covia keeps two ways for the
+  venue's administrator. Configuring the adapter changes the running venue
+  alone: the next change on this page, or a restart, goes back to the file.
+  `claudecode:create` adds a project that is kept in the venue, so it outlives
+  a restart; this page doesn't list it, and `claudecode:delete` removes it.
+
+Turning jobs on brings one project without any configuration: **`tau`**, Tau's
 own source, at `~/.tau/code/tau`. Tau creates the
 directory empty; the assistant clones the repository into it when you first
 ask it to work on Tau, and from then on can fix and extend the app:
@@ -153,8 +175,11 @@ your stored git and GitHub sign-ins are withheld. The `code/`
 directory is also a file root, so the assistant can read a checkout
 directly.
 
-Naming any other directory Claude Code may work in is your decision, made in
-`config.json` under the venue's adapter block:
+### A project with options of its own
+
+To give a project permissions other than the page's, declare it in
+`config.json` under the venue's adapter block. The page lists it too, and
+changing its folder there keeps its options:
 
 ```json5
 "venue": {
@@ -177,8 +202,9 @@ Naming any other directory Claude Code may work in is your decision, made in
 }
 ```
 
-A project you declare as `tau` replaces the default: the way to point
-the assistant at a developer's own checkout. Restart, and the assistant's
+A project you declare as `tau` replaces the default, options and all; to point
+`tau` at a checkout of your own with its usual permissions, use *Change
+folder…* instead. Restart after editing the file. The assistant's
 `coding` skill lists the projects and reveals its children for working in
 them: `claude-code`, `git`, and `self-improvement` for Tau's own
 source ([SKILLS.md](SKILLS.md)).

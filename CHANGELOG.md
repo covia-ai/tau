@@ -39,7 +39,9 @@ identity.
 - **Work with other agents.** Give Claude Code, Codex, Cursor and others their
   own limited access, let them meet your agents in rooms, and hand coding work
   to Claude Code ([TOOL_ACCESS.md](docs/TOOL_ACCESS.md),
-  [ROOMS.md](docs/ROOMS.md), [REMOTE_AGENTS.md](docs/REMOTE_AGENTS.md)).
+  [ROOMS.md](docs/ROOMS.md), [REMOTE_AGENTS.md](docs/REMOTE_AGENTS.md)),
+  in project folders you add and change in Settings
+  ([INTEGRATIONS.md](docs/INTEGRATIONS.md#projects)).
   [Peers](docs/proposals/PEERS.md) shows who owns each local agent, [Rooms](docs/ROOMS.md#asked-by-name)
   flags names that cannot answer, and [chat](docs/ONBOARDING.md#settings-afterwards)
   tells you if a model may be unable to use tools.

@@ -893,18 +893,28 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public boolean claudeCodeDeclaresProjects() {
-				return app.claudeCodeDeclaresProjects();
-			}
-
-			@Override
 			public void saveClaudeCodeChoices(tau.ClaudeCode.Choices choices) {
 				app.saveClaudeCodeChoices(choices);
 			}
 
 			@Override
-			public java.nio.file.Path claudeCodeFolder() {
-				return tau.ClaudeCode.checkoutDir(app.config().home());
+			public List<tau.ClaudeCodeProjects.Project> claudeCodeProjects() {
+				return app.claudeCodeProjects().list();
+			}
+
+			@Override
+			public tau.ClaudeCodeProjects.Change addClaudeCodeProject(String name, String directory) {
+				return app.addClaudeCodeProject(name, directory);
+			}
+
+			@Override
+			public tau.ClaudeCodeProjects.Change setClaudeCodeDirectory(String name, String directory) {
+				return app.setClaudeCodeDirectory(name, directory);
+			}
+
+			@Override
+			public tau.ClaudeCodeProjects.Change removeClaudeCodeProject(String name) {
+				return app.removeClaudeCodeProject(name);
 			}
 		});
 		SecretsPanel secretsPanel = new SecretsPanel(new SecretsPanel.Host() {
