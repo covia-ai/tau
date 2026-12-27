@@ -73,7 +73,7 @@ public enum Tone {
 
 	/** An outline around a badge in this tone, or null for none: only Refused has one. */
 	public Color border() {
-		return (status != null) ? UIManager.getColor("Tau.status." + status + ".border") : null;
+		return (status != null) ? UIManager.getColor("Tau.status." + status + ".borderColor") : null;
 	}
 
 	/** The tone's {@linkplain Styles style class}, for text that wears it; null for the named statuses, which paint their own. */

@@ -30,14 +30,15 @@ class ModelCatalogueTest {
 	}
 
 	@Test
-	void everyListedModelOfACatalogueOnlyProviderIsCatalogued() {
+	void everyListedModelIsCatalogued() {
 		EmbeddedVenue v = shared.venue();
 		Map<String, List<String>> catalogued =
 			Providers.catalogued(v.resolve(v.did() + ":u:catalogue-reader", "v/models"));
 		assertFalse(catalogued.isEmpty(), "the venue catalogues models");
 		for (Providers.Provider p : Providers.ALL) {
-			// The echo bot is Covia's test model, outside v/models.
-			if (p.anyModel() || p.id().equals(Providers.ECHO)) continue;
+			// A listed model runs as the venue's preset, OpenRouter's too (Providers.route).
+			// Ollama offers what is installed, and the echo bot is Covia's test model, outside v/models.
+			if (p.runsInstalled() || p.id().equals(Providers.ECHO)) continue;
 			List<String> ids = catalogued.getOrDefault(p.id(), List.of());
 			for (Providers.Model m : p.models()) {
 				assertTrue(ids.contains(m.id()), p.id() + "/" + m.id() + " is offered but not catalogued");

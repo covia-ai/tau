@@ -85,19 +85,26 @@ public final class Providers {
 	/** All providers, in display order; the first model of each is its default. */
 	public static final List<Provider> ALL = List.of(
 		new Provider("anthropic", "Anthropic", "ANTHROPIC_API_KEY", "https://console.anthropic.com/settings/keys",
-			List.of(new Model("claude-opus-5-5", "Claude Opus 5.5"),
+			List.of(new Model("claude-opus-5-6", "Claude Opus 5.6"),
 				new Model("claude-sonnet-5-6", "Claude Sonnet 5.6"),
-				new Model("claude-sonnet-5-5", "Claude Sonnet 5.5"),
-				new Model("claude-fable-5-1", "Claude Fable 5.1"),
+				new Model("claude-fable-5-2", "Claude Fable 5.2"),
 				new Model("claude-haiku-5-5", "Claude Haiku 5.5"),
-				// The previous line stays listed, as in Covia's catalogue, so an
+				// Earlier models stay listed, as in Covia's catalogue, so an
 				// install that chose one of these still sees it by name in Settings.
+				new Model("claude-opus-5-5", "Claude Opus 5.5 (previous)"),
+				new Model("claude-sonnet-5-5", "Claude Sonnet 5.5 (previous)"),
+				new Model("claude-fable-5-1", "Claude Fable 5.1 (previous)"),
 				new Model("claude-opus-5", "Claude Opus 5 (previous)"),
 				new Model("claude-sonnet-5", "Claude Sonnet 5 (previous)"),
 				new Model("claude-haiku-4-5-20251001", "Claude Haiku 4.5 (previous)")), false),
+		// Sol first, as the default: Astra costs four times as much.
 		new Provider("openai", "OpenAI", "OPENAI_API_KEY", "https://platform.openai.com/api-keys",
-			List.of(new Model("gpt-5.6-terra", "GPT-5.6"),
-				new Model("gpt-5.4-mini", "GPT-5.4 mini")), false),
+			List.of(new Model("gpt-6.2-sol", "GPT-6.2 Sol"),
+				new Model("gpt-6.3-astra", "GPT-6.3 Astra"),
+				new Model("gpt-6.1-terra", "GPT-6.1 Terra"),
+				new Model("gpt-6-luna", "GPT-6 Luna"),
+				new Model("gpt-5.6-terra", "GPT-5.6 Terra (previous)"),
+				new Model("gpt-5.4-mini", "GPT-5.4 mini (previous)")), false),
 		new Provider("xai", "Grok (xAI)", "XAI_API_KEY", "https://console.x.ai",
 			List.of(new Model("grok-4.3", "Grok 4.3"),
 				new Model("grok-4.5", "Grok 4.5")), false),
@@ -113,12 +120,16 @@ public final class Providers {
 		// A pinned model first: the assistant lives on tool calls, and
 		// openrouter/auto may route a turn to a model without them.
 		new Provider("openrouter", "OpenRouter", "OPENROUTER_API_KEY", "https://openrouter.ai/keys",
-			List.of(new Model("anthropic/claude-sonnet-5", "Claude Sonnet 5"),
-				new Model("openai/gpt-5.4-mini", "GPT-5.4 mini"),
+			List.of(new Model("anthropic/claude-sonnet-5.6", "Claude Sonnet 5.6"),
+				new Model("anthropic/claude-opus-5.6", "Claude Opus 5.6"),
+				new Model("openai/gpt-6.2-sol", "GPT-6.2 Sol"),
+				new Model("openai/gpt-6.3-astra", "GPT-6.3 Astra"),
 				new Model("google/gemini-3.5-flash", "Gemini 3.5 Flash"),
 				new Model("deepseek/deepseek-v4-flash", "DeepSeek V4 Flash"),
 				new Model("mistralai/mistral-medium-latest", "Mistral Medium"),
-				new Model("openrouter/auto", "Auto (OpenRouter picks)")), true),
+				new Model("openrouter/auto", "Auto (OpenRouter picks)"),
+				new Model("anthropic/claude-sonnet-5", "Claude Sonnet 5 (previous)"),
+				new Model("openai/gpt-5.4-mini", "GPT-5.4 mini (previous)")), true),
 		new Provider("ollama", "Ollama (local)", null, "https://ollama.com",
 			List.of(new Model("qwen", "Qwen (local)")), true),
 		new Provider(ECHO, "Echo bot (offline, no key)", null, null,

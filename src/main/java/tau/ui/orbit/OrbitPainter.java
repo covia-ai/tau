@@ -227,7 +227,7 @@ public final class OrbitPainter {
 				colour("Tau.orbit.labelPlate", d.labelPlate),
 				(stars instanceof Boolean b) ? b : (stars != null ? Boolean.parseBoolean(stars.toString()) : d.stars), ink, muted,
 				colour("Tau.status.waiting.background", d.amber), colour("Tau.status.waiting.foreground", d.amberInk),
-				Theme.readableOn(colour("Tau.status.refused.border", d.refused), Theme.NON_TEXT_CONTRAST, field),
+				Theme.readableOn(colour("Tau.status.refused.borderColor", d.refused), Theme.NON_TEXT_CONTRAST, field),
 				Theme.readableOn(colour("Component.borderColor", d.suspended), Theme.NON_TEXT_CONTRAST, field), focus, d.coreInk);
 		}
 

@@ -741,13 +741,14 @@ reads the same overrides from `file-roots.json`.
 
 Right-click a drive in Locations to rename or delete it. A renamed drive keeps
 its files, and agents find it under the new name. Whatever agents were *always
-allowed* to do in a drive is taken back when you rename or delete it here, or
-make another of its name. It stays when an agent deletes a drive and an agent
-makes the next one of that name. The rename is made on the drives' lattice
-component, as Covia has no operation for it, so it leaves no job. The `vault` drive keeps its name, which no other can
-take by renaming, because the vault's tools find it by that. Deleting a drive deletes everything
-in it, for good, and leaves a job. An agent can also delete a drive, and unless it is
-Unrestricted it asks you every time.
+allowed* to do in a drive is taken back when it is renamed or deleted, or
+another of its name is made, here or by an agent whose changes ask. An
+Unrestricted agent or an outside tool leaves it. Links and permissions that use
+a drive's old name stop working. The `vault` drive keeps its name, because the
+vault's tools find it by that, and so does a drive that `config.json` uses as a
+file root. No drive can be renamed to `vault` here. Deleting a drive deletes
+everything in it, for good. Renaming and deleting each leave a job. An agent can
+do both, and unless it is Unrestricted it asks you every time.
 
 ## Schedule
 
