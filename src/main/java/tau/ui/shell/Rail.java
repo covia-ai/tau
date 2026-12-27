@@ -45,8 +45,8 @@ import tau.ui.components.Theme;
 /**
  * The sidebar: "With you" (the agents working with you now: Tau, then your
  * agents at work or waiting on you, from {@link WithYou}), then the places in
- * their order, then at the foot the status slot and, ruled off below it,
- * Settings, an item like the places. The active one is
+ * their order, then at the foot the status slot, while decisions wait, and,
+ * ruled off below it, Settings, an item like the places. The active one is
  * its 3 px accent edge and bold text; network
  * screens carry a globe and private ones a lock, each with its word in the
  * tooltip and accessible name. The Inbox carries the count pill. Collapsed,
@@ -119,12 +119,8 @@ public final class Rail extends JPanel {
 		RowKeys.install(top);
 
 		JPanel foot = column();
-		JPanel status = new JPanel(new BorderLayout());
-		status.setOpaque(false);
-		status.setBorder(BorderFactory.createEmptyBorder(6, 8, 8, 8));
-		status.setAlignmentX(LEFT_ALIGNMENT);
-		status.add(slot, BorderLayout.CENTER);
-		foot.add(status);
+		slot.setAlignmentX(LEFT_ALIGNMENT);
+		foot.add(slot);
 		settings = new Item("settings", "Settings", "settings", "How " + APP_NAME + " looks, runs, and connects",
 			Destination.Register.NONE, KeyStroke.getKeyStroke(KeyEvent.VK_COMMA, shortcut), () -> {
 				setSettingsActive();

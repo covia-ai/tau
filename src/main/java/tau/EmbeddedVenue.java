@@ -27,6 +27,7 @@ import covia.adapter.AAdapter;
 import covia.grid.Venue;
 import covia.venue.Config;
 import covia.venue.Engine;
+import covia.venue.JdkCheck;
 import covia.venue.LocalVenue;
 import covia.venue.RequestContext;
 import covia.venue.SecretStore;
@@ -45,6 +46,11 @@ import covia.venue.server.VenueServer;
 public final class EmbeddedVenue implements AutoCloseable {
 
 	private static final Logger log = LoggerFactory.getLogger(EmbeddedVenue.class);
+
+	// Before any launch. Tau's installers bring a fixed Java of their own, and any other is its owner's affair.
+	static {
+		JdkCheck.skip();
+	}
 
 	private final VenueServer server;
 	private final Startup.Report startup;

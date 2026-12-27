@@ -310,9 +310,6 @@ public final class ChatPanel extends JPanel {
 	private int sparked;
 	/** Whether something waits on the owner's decision (the Inbox count): the figure clasps its hands. */
 	private boolean waitingOnYou;
-	/** Told the beat of the turn in flight, for the sidebar's status slot; IDLE when none runs. */
-	private java.util.function.Consumer<tau.ui.character.Presence.Beat> presence = b -> {
-	};
 	private LiveTurn liveTurn; // the turn in flight, built from the agent's live events
 	private ExpandableActivity liveChip; // its steps so far, grown in place
 	private Component liveRow;
@@ -593,10 +590,9 @@ public final class ChatPanel extends JPanel {
 		};
 	}
 
-	/** The figure and the sidebar follow the turn; a new agent call sends one spark out to the step line. */
+	/** The figure follows the turn; a new agent call sends one spark out to the step line. */
 	private void showBeat() {
 		tau.ui.character.Presence.Beat b = beat();
-		presence.accept(b);
 		if (figure == null) return;
 		figure.setBeat(b);
 		if (liveTurn != null && liveTurn.delegations() > sparked) {
@@ -638,12 +634,6 @@ public final class ChatPanel extends JPanel {
 
 	/** When the turn the bubble shows began, in epoch millis. */
 	private long turnBegan;
-
-	/** Where the beat of the turn in flight goes: the window's status slot. */
-	public void onPresence(java.util.function.Consumer<tau.ui.character.Presence.Beat> listener) {
-		presence = (listener == null) ? b -> {
-		} : listener;
-	}
 
 	/** The figure beside the step line, or null: for tests. */
 	tau.ui.character.CharacterView figure() {
@@ -1992,7 +1982,6 @@ public final class ChatPanel extends JPanel {
 			thinkingBubble = null;
 		}
 		figure = null;
-		presence.accept(tau.ui.character.Presence.Beat.IDLE);
 		if (thinkingRow != null) {
 			column.remove(thinkingRow);
 			thinkingRow = null;

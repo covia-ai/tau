@@ -317,15 +317,25 @@ class ReachabilityTest {
 	}
 
 	@Test
-	void theStatusSlotSpeaksOnlyWhileDecisionsWait() {
-		StatusSlot slot = new StatusSlot();
-		assertNull(slot.text(), "the glyph alone while nothing waits");
+	void theStatusSlotIsThereOnlyWhileDecisionsWait() {
+		Rail rail = new Rail(new Rail.Host() {
+			@Override public void go(Destination d) { }
+			@Override public void openSettings() { }
+		});
+		StatusSlot slot = rail.slot();
+		assertFalse(slot.isVisible(), "no empty card while nothing waits");
+		assertNull(slot.text());
+		int foot = slot.getParent().getPreferredSize().height;
 		slot.setWaiting(2);
+		assertTrue(slot.isVisible());
+		assertTrue(slot.getParent().getPreferredSize().height > foot, "it takes room only while it shows");
 		assertTrue(slot.text() != null && slot.text().contains("2"), "the count, in words");
 		slot.setCollapsed(true);
 		assertTrue(slot.getToolTipText().contains(slot.text()), "collapsed, the words are the tooltip");
 		slot.setWaiting(0);
+		assertFalse(slot.isVisible());
 		assertNull(slot.text());
+		assertEquals(foot, slot.getParent().getPreferredSize().height, "and leaves no gap");
 	}
 
 	private void assertRuns(String id, String call) {
