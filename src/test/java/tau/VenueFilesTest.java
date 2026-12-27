@@ -79,7 +79,7 @@ class VenueFilesTest {
 		assertEquals("go", files.preview(drive, "plan.txt").text(), "another person's changes reach only their own drive");
 	}
 
-	/** Names a person can't type here, but an agent or another device can give a file. */
+	/** Names an agent can give a file, some of which a person can't type in Files. */
 	@Test void aDrivesFilesOpenWhateverTheyAreCalled() throws Exception {
 		EmbeddedVenue venue = shared.venue();
 		String did = Identity.of("browser-names").userDID(venue.did());
