@@ -407,6 +407,17 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 		state.delete(state.userPath(userDID, allowedPath(change)));
 	}
 
+	/**
+	 * Takes back what agents were always allowed to do in the person's drive
+	 * called {@code name}. It is kept by name, so another drive given the name
+	 * would otherwise come under it.
+	 */
+	void askAgainInDrive(AString userDID, String name) {
+		for (AllowedChange change : allowedChanges(userDID)) {
+			if (change.place().equals("dlfs/" + name)) askAgain(userDID, change);
+		}
+	}
+
 	private static String allowedPath(AllowedChange change) {
 		return ALLOWED_CHANGES + "/" + change.agent() + "/" + change.key();
 	}

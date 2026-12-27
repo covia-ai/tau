@@ -455,7 +455,7 @@ names it, and replacing and deleting are allowed separately. The agent's rights
 do not change: the gate still rules on every call and looks the change up in
 the owner's list (`TauAdapter.allowedChanges`), which no agent can change and
 which an agent's entries leave when it is deleted. The agent's page shows its own under *Always allowed*, each with *Ask me first
-again*. It is never offered for dropping a drive, stored keys, access tokens,
+again*. It is never offered for renaming or deleting a drive, stored keys, access tokens,
 permissions, agents and their conversations, or an operation whose effect or
 place the gate can't tell.
 

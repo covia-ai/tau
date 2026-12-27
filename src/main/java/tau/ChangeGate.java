@@ -67,6 +67,8 @@ final class ChangeGate {
 		 * it always asks.
 		 */
 		CONNECT,
+		/** A personal drive given another name: it always asks. */
+		RENAME_DRIVE,
 		/** An operation of the venue's whose effect can't be told here: it always asks, naming the operation. */
 		UNKNOWN
 	}
@@ -188,7 +190,10 @@ final class ChangeGate {
 		String owner = owner(caller);
 		String target = target(op, input);
 		Change change = change(op, input, owner, god);
-		if (change == Change.NEW) return Maps.of("allowed", CVMBool.TRUE);
+		if (change == Change.NEW) {
+			if (op.equals(CREATE_DRIVE)) askAgainAbout(owner, input, "name", "drive");
+			return Maps.of("allowed", CVMBool.TRUE);
+		}
 		ACell caps = (change == Change.PERMISSIONS) ? GivenCaps.of(op, input).caps() : null;
 		if (change == Change.PERMISSIONS) {
 			String why = unaskable(caps);
@@ -198,14 +203,15 @@ final class ChangeGate {
 		AllowedChange always = god ? null : always(caller, change, op, input);
 		if (always != null && app().allows(Strings.create(owner), always)) return Maps.of("allowed", CVMBool.TRUE);
 		// An approval of permissions is for exactly those caps, never others given under the same name, and
-		// one of an operation whose effect can't be told is for exactly that call.
-		ACell exactly = (change == Change.UNKNOWN) ? input : caps;
+		// one of a drive's rename, or of an operation whose effect can't be told, is for exactly that call.
+		ACell exactly = (change == Change.UNKNOWN || change == Change.RENAME_DRIVE) ? input : caps;
 		String key = (god ? "sudo|" : "") + caller + "|" + op + "|" + target
 			+ (exactly == null ? "" : "|" + exactly.getHash().toHexString());
 		String what = switch (change) {
 			case DELETE -> "delete " + target;
 			case PERMISSIONS -> "give " + target + " permissions";
 			case CONNECT -> "store " + target;
+			case RENAME_DRIVE -> "rename " + target;
 			case UNKNOWN -> "run " + op + " on " + target;
 			default -> "change " + target;
 		};
@@ -216,7 +222,23 @@ final class ChangeGate {
 			boolean kept = answered.settled.completeOnTimeout(false, SETTLE_MILLIS, TimeUnit.MILLISECONDS).join();
 			if (!kept) approved.put(key, System.currentTimeMillis() + approvedMillis);
 		}
+		if (op.equals(RENAME_DRIVE) || op.equals(DELETE_DRIVE)) askAgainAbout(owner, input, "drive", "to");
 		return Maps.of("allowed", CVMBool.TRUE, "approved", CVMBool.TRUE);
+	}
+
+	/**
+	 * Has agents ask again in the owner's drives that {@code fields} of
+	 * {@code input} name, as a call that makes, renames or deletes one goes
+	 * ahead: what is always allowed is kept by a drive's name, and must not
+	 * pass to another drive given it.
+	 */
+	private void askAgainAbout(String owner, ACell input, String... fields) {
+		for (String field : fields) {
+			String drive = str(RT.getIn(input, field));
+			if (drive == null) continue;
+			String own = owner + "/";
+			app().askAgainInDrive(Strings.create(owner), drive.startsWith(own) ? drive.substring(own.length()) : drive);
+		}
 	}
 
 	/**
@@ -500,6 +522,9 @@ final class ChangeGate {
 		"v/ops/file/create", "v/ops/dlfs/create", "v/ops/vault/create",
 		"v/ops/tau/report-skill-feedback", "v/ops/crypto/generate-key", "v/ops/crypto/generate-mnemonic",
 		"v/ops/crypto/derive-key", "v/ops/moltbook/register");
+	/** The operations on a drive as a whole: their cards name the drive, whatever else the call carries. */
+	static final String CREATE_DRIVE = "v/ops/dlfs/create-drive", DELETE_DRIVE = "v/ops/dlfs/delete-drive",
+		RENAME_DRIVE = "v/ops/dlfs/rename-drive";
 	/** The operations that replace their target when it is there: an overwrite if it is, else new. */
 	static final java.util.Set<String> REPLACING = java.util.Set.of("v/ops/covia/write", "v/ops/covia/copy",
 		"v/ops/file/write", "v/ops/file/copy", "v/ops/file/move", "v/ops/dlfs/write", "v/ops/vault/write");
@@ -524,6 +549,7 @@ final class ChangeGate {
 		GivenCaps given = GivenCaps.of(op, input);
 		if (!given.readable()) throw new AuthException(UNREADABLE);
 		if (given.caps() != null) return Change.PERMISSIONS;
+		if (op.equals(RENAME_DRIVE)) return Change.RENAME_DRIVE;
 		if (name.startsWith("delete") || name.equals("remove") || name.equals("prune")) return Change.DELETE;
 		// Any call told to overwrite (a generated key over a stored one, say) is an overwrite.
 		if (CVMBool.TRUE.equals(RT.getIn(input, "overwrite"))) return Change.OVERWRITE;
@@ -689,6 +715,10 @@ final class ChangeGate {
 			return agent + " wants to store " + plainTarget(op, target) + ", which would let it use "
 				+ (p == null ? "a connected platform" : p.name()) + " with that key from Tau's next start.";
 		}
+		if (change == Change.RENAME_DRIVE) {
+			return agent + " wants to rename " + target + ". Its files stay in it, but links and permissions that use the old name stop working.";
+		}
+		if (DELETE_DRIVE.equals(op)) return agent + " wants to delete " + target + " and everything in it, for good.";
 		if (change == Change.UNKNOWN) return agent + " wants to run " + op + " on " + plainTarget(op, target) + ".";
 		return agent + " wants to " + plainVerb(change) + " " + plainTarget(op, target) + ".";
 	}
@@ -700,6 +730,8 @@ final class ChangeGate {
 			tau.connections.Platform p = connects(keyName(target));
 			return "Store " + plainTarget(op, target) + " and connect " + (p == null ? "a platform" : p.name()) + "?";
 		}
+		if (change == Change.RENAME_DRIVE) return "Rename " + target + "?";
+		if (DELETE_DRIVE.equals(op)) return "Delete " + target + " and everything in it?";
 		if (change == Change.UNKNOWN) return "Run " + op.substring(OPS.length()) + " on " + plainTarget(op, target) + "?";
 		String verb = plainVerb(change);
 		return Character.toUpperCase(verb.charAt(0)) + verb.substring(1) + " " + plainTarget(op, target) + "?";
@@ -744,6 +776,7 @@ final class ChangeGate {
 			case DELETE -> "Delete";
 			case PERMISSIONS -> "Give permissions to";
 			case CONNECT -> "Store and connect";
+			case RENAME_DRIVE -> "Rename";
 			case UNKNOWN -> "Run " + op + " on";
 			default -> "Overwrite";
 		};
@@ -839,6 +872,8 @@ final class ChangeGate {
 
 	/** What a call acts on, in words: the agent or secret it names, or its place with the root or drive. */
 	static String target(String op, ACell input) {
+		if (DELETE_DRIVE.equals(op)) return drive(str(RT.getIn(input, "drive")));
+		if (RENAME_DRIVE.equals(op)) return drive(str(RT.getIn(input, "drive"))) + " to " + str(RT.getIn(input, "to"));
 		String own = (op == null) ? null : op.contains("/agent/") ? "agentId" : op.contains("/secret/") ? "name" : null;
 		String named = (own == null) ? null : str(RT.getIn(input, own));
 		if (named != null) return named;
@@ -854,6 +889,12 @@ final class ChangeGate {
 			if (v != null) return sb.append(v).toString();
 		}
 		return sb.length() > 0 ? sb.toString() : "an item";
+	}
+
+	/** A drive in words: "the drive papers", or "the drive papers of did:…" for one named with its owner. */
+	private static String drive(String name) {
+		int slash = (name == null) ? -1 : name.lastIndexOf('/');
+		return "the drive " + ((slash < 0) ? name : name.substring(slash + 1) + " of " + name.substring(0, slash));
 	}
 
 	private static String str(ACell c) {

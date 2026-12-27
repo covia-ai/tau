@@ -127,6 +127,52 @@ class ChangeGateAlwaysTest {
 		}
 	}
 
+	@Test
+	void aDrivesRenameAsksEachTimeAndWhatWasAllowedStaysWithNoName() throws Exception {
+		AString owner = owner("always-rename");
+		RequestContext tau = agent(owner, "Tau");
+		run("v/ops/dlfs/create-drive", Maps.of("drive", "papers"), RequestContext.of(owner));
+		run("v/ops/dlfs/write", Maps.of("drive", "papers", "path", "a.txt", "content", "kept"), tau);
+		for (String place : List.of("dlfs/papers", "dlfs/letters", "dlfs/other")) app().allow(owner, new AllowedChange("Tau", true, place, 1));
+
+		Body rename = () -> run("v/ops/dlfs/rename-drive", Maps.of("drive", "papers", "to", "letters", "overwrite", true), tau);
+		asks(owner, rename);
+		Inbox.Request card = card(owner);
+		assertEquals(1, card.asks().size(), "always allowing it is never offered");
+		assertEquals("Rename the drive papers to letters?", card.title());
+		assertEquals(3, given(owner).size(), "nothing is taken back until the owner approves");
+		answer(owner, true, false);
+		rename.run();
+		assertEquals(List.of("dlfs/other"), places(owner));
+		assertEquals("kept", str(RT.getIn(run("v/ops/dlfs/read", Maps.of("drive", "letters", "path", "a.txt"), tau), "content")));
+
+		asks(owner, () -> run("v/ops/dlfs/rename-drive", Maps.of("drive", "letters", "to", "papers"), tau));
+		answer(owner, false, false);
+	}
+
+	@Test
+	void whatWasAllowedInADriveGoesWhenAnAgentDeletesOrMakesOne() throws Exception {
+		AString owner = owner("always-drive-gone");
+		RequestContext tau = agent(owner, "Tau");
+		run("v/ops/dlfs/create-drive", Maps.of("drive", "papers"), RequestContext.of(owner));
+		app().allow(owner, new AllowedChange("Tau", true, "dlfs/papers", 1));
+		// A path the operation ignores never stands in for the drive it deletes.
+		Body delete = () -> run("v/ops/dlfs/delete-drive", Maps.of("drive", "papers", "path", "old.txt"), tau);
+		asks(owner, delete);
+		assertEquals("Delete the drive papers and everything in it?", card(owner).title());
+		answer(owner, true, false);
+		delete.run();
+		assertEquals(List.of(), places(owner));
+
+		app().allow(owner, new AllowedChange("Tau", true, "dlfs/papers", 1));
+		run("v/ops/dlfs/create-drive", Maps.of("drive", "papers"), tau);
+		assertEquals(List.of(), places(owner));
+	}
+
+	private static String str(ACell c) {
+		return String.valueOf(c);
+	}
+
 	private static AMap<AString, ACell> in(AMap<AString, ACell> where, String path) {
 		return where.assoc(Strings.create("path"), Strings.create(path));
 	}
