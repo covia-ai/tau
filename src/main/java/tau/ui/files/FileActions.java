@@ -144,10 +144,15 @@ final class FileActions {
 		bringIn(Arrays.stream(chooser.getSelectedFiles()).map(File::toPath).toList(), folder);
 	}
 
+	/** {@code name} with each character Windows allows in no file name, which a drive's may hold, as an underscore. */
+	static String windowsName(String name) {
+		return name.replaceAll("[<>:\"|?*]", "_");
+	}
+
 	void saveCopy(Location file) {
 		JFileChooser chooser = new JFileChooser(lastFolder);
 		chooser.setDialogTitle("Save a copy");
-		chooser.setSelectedFile(new File(chooser.getCurrentDirectory(), file.name()));
+		chooser.setSelectedFile(new File(chooser.getCurrentDirectory(), SYSTEM_FILES.equals("Explorer") ? windowsName(file.name()) : file.name()));
 		if (chooser.showSaveDialog(browser) != JFileChooser.APPROVE_OPTION) return;
 		lastFolder = chooser.getCurrentDirectory();
 		Path target = chooser.getSelectedFile().toPath();

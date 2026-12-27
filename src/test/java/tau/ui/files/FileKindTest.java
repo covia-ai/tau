@@ -30,4 +30,9 @@ class FileKindTest {
 		assertEquals(FileKind.OTHER, FileKind.of("trailing.", false));
 		assertEquals(FileKind.OTHER, FileKind.of("data.unknownext", false));
 	}
+
+	@Test void aCopyIsOfferedUnderANameWindowsAllows() {
+		assertEquals("Meeting 10_30_.md", FileActions.windowsName("Meeting 10:30?.md"));
+		assertEquals("Done!.md", FileActions.windowsName("Done!.md"));
+	}
 }
