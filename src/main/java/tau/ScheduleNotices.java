@@ -207,7 +207,7 @@ public final class ScheduleNotices {
 				.with(Notifications.PLACE, place).with(Notifications.ACTION, ACTION));
 			if (raised) {
 				told.put(schedule, place);
-				log.info("Told the owner that a run of schedule {} did not finish", schedule);
+				log.info("Told the owner that a run of schedule {} {}", schedule, cutOff ? "was cut off" : "did not finish");
 			}
 			return raised;
 		} catch (RuntimeException e) {

@@ -135,7 +135,9 @@ latest 2,000 of the owner's jobs:
   notice no longer kept can come back if Tau is opened and closed again with
   no job of the owner's in between.
 - **Work that carries on isn't told.** A request queued on an agent survives
-  the close and is answered after it, so it was not cut off.
+  the close and is answered after it, so it was not cut off. A run whose
+  adapter can pause it is paused by the close and waits in [Jobs](JOBS.md) to
+  be resumed; none of the adapters Tau ships does outside tests.
 - **A run of this start that failed before the listener was attached** is told
   as a failure.
 
