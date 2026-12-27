@@ -42,7 +42,7 @@ public final class StatusSlot extends JPanel {
 	private static final String WAITING_WORDS = "Waiting on you";
 
 	private final Glyph glyph = new Glyph();
-	/** The character at 32 px, when there is art for it: it only blinks. */
+	/** The character at 32 px, when there is art for it: it only crossfades and blinks. */
 	private final tau.ui.character.CharacterView figure;
 	private boolean showingFigure;
 	private final JLabel label = Labels.small("");
@@ -58,7 +58,6 @@ public final class StatusSlot extends JPanel {
 	StatusSlot(tau.ui.character.CharacterArt art) {
 		super(new BorderLayout(UIScale.scale(8), 0));
 		figure = art.present() ? tau.ui.character.CharacterView.withArt(32, art) : null;
-		if (figure != null) figure.setBeat(tau.ui.character.Presence.Beat.WAITING);
 		setOpaque(false);
 		setBorder(BorderFactory.createEmptyBorder(MARGIN.top + 6, MARGIN.left + 8, MARGIN.bottom + 6, MARGIN.right + 8));
 		Styles.classes(label, Styles.SMALL, Styles.STRONG);
@@ -119,6 +118,8 @@ public final class StatusSlot extends JPanel {
 		setToolTipText((t != null) ? APP_NAME + ": " + t : null);
 		getAccessibleContext().setAccessibleName((t != null) ? APP_NAME + " is " + t.toLowerCase(java.util.Locale.ROOT) : APP_NAME);
 		setVisible(waiting > 0);
+		// At rest while hidden, so each time it comes back the beat begins afresh.
+		if (figure != null) figure.setBeat((waiting > 0) ? tau.ui.character.Presence.Beat.WAITING : tau.ui.character.Presence.Beat.IDLE);
 		revalidate();
 		repaint();
 	}
