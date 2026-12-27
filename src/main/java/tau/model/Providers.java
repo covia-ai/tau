@@ -110,10 +110,10 @@ public final class Providers {
 				new Model("grok-4.7", "Grok 4.7"),
 				new Model("grok-4.5", "Grok 4.5")), false),
 		new Provider("gemini", "Gemini (Google)", "GOOGLE_API_KEY", "https://aistudio.google.com/app/apikey",
-			List.of(new Model("gemini-3.6-flash", "Gemini 3.6 Flash"),
-				new Model("gemini-helium", "Gemini Helium"),
+			List.of(new Model("gemini-helium", "Gemini Helium"),
 				new Model("gemini-4-neon", "Gemini Neon"),
 				new Model("gemini-4-carbon", "Gemini Carbon"),
+				new Model("gemini-3.6-flash", "Gemini 3.6 Flash (previous)"),
 				new Model("gemini-3.5-flash", "Gemini 3.5 Flash (previous)")), false),
 		new Provider("deepseek", "DeepSeek", "DEEPSEEK_API_KEY", "https://platform.deepseek.com/api_keys",
 			// DeepSeek's name for its latest Flash; V4 Flash is retired, and its name only redirected for now.
