@@ -92,8 +92,8 @@ follows what really happened.
 
 ## Sizes and motion
 
-Below 32 px only the glyph shows. The 32 px sidebar figure crossfades and
-blinks, nothing more. From 96 px the eyes move, the figure breathes, and the
+Below 32 px only the glyph shows. The 32 px sidebar figure blinks, nothing
+more. From 96 px the eyes move, the figure breathes, and the
 hop and jump play; from 128 px it floats too. Tau draws its own floor shadow,
 which narrows as the figure rises.
 
@@ -113,7 +113,7 @@ showing and something moves, and the loops stop a minute after the last beat.
 | Place | Size | Plays |
 |---|---|---|
 | Chats, beside the step line while a reply runs | 96 px | every beat of the turn |
-| Sidebar status, with its label | 32 px (the glyph when collapsed or on a quiet screen) | crossfade and blink |
+| Sidebar status, there only while decisions wait for you | 32 px (the glyph when collapsed or on a quiet screen) | the clasp, and blinks |
 | First launch, Welcome and Finish | 176 px | the welcoming pose |
 | Greeting empty states (an empty chat, the Inbox, the Feed, no skills) | 104 px | rest |
 | About | 160 px | rest |
