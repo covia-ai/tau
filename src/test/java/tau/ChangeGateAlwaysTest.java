@@ -151,7 +151,8 @@ class ChangeGateAlwaysTest {
 		asks(owner, () -> run("v/ops/dlfs/rename-drive", Maps.of("drive", "letters", "to", "notes"), tau));
 		answer(owner, false, false);
 		assertThrows(Exception.class, () -> run("v/ops/dlfs/rename-drive", Maps.of("drive", "letters"), tau));
-		assertEquals(0, open(owner), "a call that names no new name asks nothing");
+		assertThrows(Exception.class, () -> run("v/ops/dlfs/rename-drive", Maps.of("drive", "letters", "to", "a/b"), tau));
+		assertEquals(0, open(owner), "a call without a usable new name asks nothing");
 	}
 
 	@Test

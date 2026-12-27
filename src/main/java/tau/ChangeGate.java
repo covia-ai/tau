@@ -274,21 +274,30 @@ final class ChangeGate {
 	private Drive drive(String op, ACell input, String owner) {
 		boolean rename = op.equals(RENAME_DRIVE);
 		if (!rename && !op.equals(CREATE_DRIVE) && !op.equals(DELETE_DRIVE)) return null;
-		if (rename && !(RT.getIn(input, "to") instanceof AString)) throw new AuthException(NO_DRIVE);
+		if (rename && !(RT.getIn(input, "to") instanceof AString to && driveName(to.toString()))) throw new AuthException(NO_DRIVE);
 		AString named = RT.ensureString(RT.getIn(input, "drive"));
 		if (named == null && !rename) named = RT.ensureString(RT.getIn(input, "name"));
 		if (named == null) throw new AuthException(NO_DRIVE);
 		named = engine.expandPath(named);
 		String name = named.toString();
-		if (!name.startsWith("did:")) return new Drive(owner, name);
+		if (!name.startsWith("did:")) {
+			if (!driveName(name)) throw new AuthException(NO_DRIVE);
+			return new Drive(owner, name);
+		}
 		String path;
 		try {
 			path = convex.auth.did.DIDURL.create(name).getPath();
 		} catch (IllegalArgumentException e) {
 			throw new AuthException(NO_DRIVE);
 		}
-		if (path == null || path.length() < 2) throw new AuthException(NO_DRIVE);
-		return new Drive(str(Engine.ownerOf(named)), path.startsWith("/") ? path.substring(1) : path);
+		String last = (path != null && path.startsWith("/")) ? path.substring(1) : path;
+		if (!driveName(last)) throw new AuthException(NO_DRIVE);
+		return new Drive(str(Engine.ownerOf(named)), last);
+	}
+
+	/** Whether {@code name} can name a drive, by the rule Covia holds them to. */
+	private static boolean driveName(String name) {
+		return name != null && !name.isEmpty() && convex.dlfs.DLFSDriveManager.isValidDriveName(name);
 	}
 
 	/**
@@ -573,7 +582,7 @@ final class ChangeGate {
 		"v/ops/tau/report-skill-feedback", "v/ops/crypto/generate-key", "v/ops/crypto/generate-mnemonic",
 		"v/ops/crypto/derive-key", "v/ops/moltbook/register");
 	/** The refusal of a change to a whole drive that doesn't say which, or what to call it. */
-	static final String NO_DRIVE = "Name the drive in 'drive', and to rename it, its new name in 'to'. Nothing was changed.";
+	static final String NO_DRIVE = "Name the drive in 'drive', and to rename it, its new name in 'to', without slashes or colons. Nothing was changed.";
 	/** The operations on a drive as a whole: their cards name the drive, whatever else the call carries. */
 	static final String CREATE_DRIVE = "v/ops/dlfs/create-drive", DELETE_DRIVE = "v/ops/dlfs/delete-drive",
 		RENAME_DRIVE = "v/ops/dlfs/rename-drive";
