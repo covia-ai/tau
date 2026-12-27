@@ -737,7 +737,13 @@ adapter the resulting roots through Covia's runtime adapter configuration, so
 assistants can use a new folder in their next request. At launch the venue
 reads the same overrides from `file-roots.json`.
 
-Drive deletion is not offered yet.
+Right-click a drive in Locations to rename or delete it. A renamed drive keeps
+its files, and agents find it under the new name; an *Always allow* given for
+the old name does not follow it. The rename is made on the drives' lattice
+component, as Covia has no operation for it, so it leaves no job. The `vault` drive keeps its name,
+because the vault's tools find it by that. Deleting a drive deletes everything
+in it, for good, and leaves a job. An agent can also delete a drive, once you
+approve it.
 
 ## Schedule
 

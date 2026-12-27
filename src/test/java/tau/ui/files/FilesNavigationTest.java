@@ -52,6 +52,9 @@ class FilesNavigationTest {
 		@Override public void setReadOnly(String name, boolean readOnly) { }
 		@Override public void removeFolder(String name) { }
 		@Override public void createDrive(String name) { }
+		@Override public void renameDrive(String from, String to) { }
+		@Override public void deleteDrive(String name) { }
+		@Override public boolean driveKeepsName(String name) { return name.equals("vault"); }
 		@Override public String folderNameProblem(String name) { return null; }
 		@Override public String driveNameProblem(String name) { return null; }
 		@Override public String suggestFolderName(Path folder) { return "folder"; }
@@ -70,6 +73,20 @@ class FilesNavigationTest {
 			return null;
 		});
 		read();
+	}
+
+	@Test
+	void aDriveCanBeRenamedUnlessTauFindsItByItsName() throws Exception {
+		PlaceActions actions = new PlaceActions(files, NONE);
+		assertEquals(2, edt(() -> items(actions, "dlfs:personal")), "renamed or deleted");
+		assertEquals(1, edt(() -> items(actions, "dlfs:vault")), "only deleted");
+		assertEquals(0, edt(() -> items(actions, "file:files")), "a folder Tau did not add has nothing to change");
+	}
+
+	private static long items(PlaceActions actions, String root) {
+		var menu = new javax.swing.JPopupMenu();
+		actions.extend(menu, new FileSource.Root(root, root.substring(5), ""));
+		return java.util.Arrays.stream(menu.getComponents()).filter(javax.swing.JMenuItem.class::isInstance).count();
 	}
 
 	@Test

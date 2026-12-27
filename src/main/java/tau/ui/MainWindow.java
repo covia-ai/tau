@@ -1266,9 +1266,15 @@ public final class MainWindow extends JFrame {
 				app.applyFileRoots();
 			}
 			@Override public void createDrive(String name) throws Exception {
+				drives().create(name);
+			}
+			@Override public void renameDrive(String from, String to) throws Exception { drives().rename(from, to); }
+			@Override public void deleteDrive(String name) throws Exception { drives().delete(name); }
+			@Override public boolean driveKeepsName(String name) { return tau.PersonalDrives.VAULT.equals(name); }
+			private tau.PersonalDrives drives() {
 				tau.PersonalDrives drives = app.personalDrives();
-				if (drives == null) throw new IllegalStateException("Open " + APP_NAME + " to make a drive.");
-				drives.create(name);
+				if (drives == null) throw new IllegalStateException("Open " + APP_NAME + " to change your drives.");
+				return drives;
 			}
 			@Override public String folderNameProblem(String name) { return tau.FileRoots.nameProblem(name); }
 			@Override public String driveNameProblem(String name) { return tau.PersonalDrives.nameProblem(name); }

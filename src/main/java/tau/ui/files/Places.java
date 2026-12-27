@@ -22,6 +22,15 @@ public interface Places {
 
 	void createDrive(String name) throws Exception;
 
+	/** Renames a drive, with everything in it. */
+	void renameDrive(String from, String to) throws Exception;
+
+	/** Deletes a drive and everything in it. */
+	void deleteDrive(String name) throws Exception;
+
+	/** Whether the drive has to keep its name, because Tau finds it by that. */
+	boolean driveKeepsName(String name);
+
 	/** Why {@code name} can't name a folder, or null when it can. */
 	String folderNameProblem(String name);
 

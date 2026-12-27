@@ -2,6 +2,7 @@ package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -77,5 +78,50 @@ class PersonalDrivesTest {
 		assertThrows(IllegalArgumentException.class, () -> drives.create("work"));
 		assertThrows(IllegalArgumentException.class, () -> drives.create("../other"));
 		assertEquals(List.of("work"), drives.list());
+	}
+
+	@Test
+	void aRenamedDriveKeepsItsFilesAndNeverReplacesAnother() throws Exception {
+		EmbeddedVenue venue = shared.venue();
+		String did = Identity.of("drive-renamed").userDID(venue.did());
+		PersonalDrives drives = new PersonalDrives(venue, did);
+		assertThrows(IllegalArgumentException.class, () -> drives.rename("work", "projects"));
+		assertNull(venue.secrets(did, false), "asking makes a new user nothing");
+		drives.create("work");
+		drives.create("home");
+		venue.clientAs(did).run("v/ops/dlfs/write", Maps.of("drive", "work", "path", "note.txt", "content", "kept"))
+			.get(5, TimeUnit.SECONDS);
+		drives.rename("work", "projects");
+		assertEquals(List.of("home", "projects"), drives.list());
+		DLFSAdapter adapter = (DLFSAdapter) venue.engine().getAdapter("dlfs");
+		assertEquals("kept", Files.readString(adapter.getDriveForIdentity(did, "projects").getPath("/note.txt")));
+
+		assertThrows(IllegalArgumentException.class, () -> drives.rename("projects", "home"));
+		assertThrows(IllegalArgumentException.class, () -> drives.rename("projects", "a/b"));
+		assertThrows(IllegalArgumentException.class, () -> drives.rename("work", "other"), "the old name is gone");
+		drives.create(PersonalDrives.VAULT);
+		assertThrows(IllegalArgumentException.class, () -> drives.rename(PersonalDrives.VAULT, "papers"));
+		assertEquals("kept", Files.readString(adapter.getDriveForIdentity(did, "projects").getPath("/note.txt")));
+
+		drives.create("work");
+		assertFalse(Files.exists(adapter.getDriveForIdentity(did, "work").getPath("/note.txt")), "the old name starts afresh");
+	}
+
+	@Test
+	void aDeletedDriveGoesWithItsFilesAndLeavesARecord() throws Exception {
+		EmbeddedVenue venue = shared.venue();
+		String did = Identity.of("drive-deleted").userDID(venue.did());
+		PersonalDrives drives = new PersonalDrives(venue, did);
+		drives.initialise();
+		venue.clientAs(did).run("v/ops/dlfs/write", Maps.of("drive", PersonalDrives.DEFAULT, "path", "note.txt", "content", "x"))
+			.get(5, TimeUnit.SECONDS);
+		long jobs = RecordedJobs.of(venue, did);
+		drives.delete(PersonalDrives.DEFAULT);
+		assertTrue(RecordedJobs.of(venue, did) > jobs);
+		drives.initialise();
+		assertTrue(drives.list().isEmpty(), "the default drive is not made again");
+		drives.create(PersonalDrives.DEFAULT);
+		DLFSAdapter adapter = (DLFSAdapter) venue.engine().getAdapter("dlfs");
+		assertFalse(Files.exists(adapter.getDriveForIdentity(did, PersonalDrives.DEFAULT).getPath("/note.txt")));
 	}
 }
