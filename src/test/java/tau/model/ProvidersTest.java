@@ -116,7 +116,7 @@ class ProvidersTest {
 		Providers.Provider anthropic = Providers.byId("anthropic");
 		assertEquals("ANTHROPIC_API_KEY", anthropic.secretName());
 		assertTrue(anthropic.needsApiKey());
-		assertEquals("claude-opus-5-5", anthropic.defaultModelId(), "Opus 5.5 is the default (strong tool use)");
+		assertEquals("claude-opus-5-6", anthropic.defaultModelId(), "Opus 5.6 is the default (strong tool use)");
 
 		Providers.Provider ollama = Providers.byId("ollama");
 		assertFalse(ollama.needsApiKey(), "local provider needs no key");
