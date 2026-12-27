@@ -56,7 +56,9 @@ Startup follows this order:
    compaction before opening the venue.
 4. Register Tau's adapters and integrations in Covia's pre-start hook, then run
    the [startup pass](#the-startup-pass), before recovering jobs or starting
-   workers. A failed hook closes the partially assembled venue.
+   workers. A failed hook closes the partially assembled venue. Covia's
+   warnings about the Java it runs on are switched off first: an installed Tau
+   brings [its own](RELEASE.md), and any other Java is its owner's affair.
 5. Bind the owner's identity, move any provider keys an older install left
    in `keys.enc`, import changed filesystem skills and bind the views. Report
    launch or binding failures where the owner can see them. The main agent is
