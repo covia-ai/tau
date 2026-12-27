@@ -60,20 +60,13 @@ class ProvidersTest {
 			assertEquals(new Providers.Route("v/ops/langchain/" + p.id(), "not-out-yet-9"), route);
 			assertEquals(choice, Providers.fromRoute(route.operation(), route.model()));
 		}
-		assertEquals(new Providers.Route("v/models/anthropic/claude-haiku-4-5-20251001", null),
-			Providers.route("v/models/anthropic/claude-haiku-4-5-20251001"), "a preset runs though the picker lists its twin");
 	}
 
 	@Test
-	void eachListStartsWithItsDefaultAndHasNoModelOrNameTwice() {
-		for (Providers.Provider p : Providers.ALL) {
-			assertFalse(p.models().isEmpty(), p.id());
-			assertEquals(p.models().size(), p.models().stream().map(Providers.Model::label).distinct().count(), p.id());
-			for (Providers.Model a : p.models()) {
-				for (Providers.Model b : p.models()) assertFalse(ModelNames.sameModel(a.id(), b.id()), a.id() + " " + b.id());
-			}
-			if (!p.id().equals(Providers.ECHO)) assertEquals(p.defaultModelId(), Providers.leading(p.id()).get(0));
-		}
+	void namesAModelFromItsId() {
+		Map.of("claude-opus-5-5", "Claude Opus 5.5", "claude-haiku-4-5-20251001", "Claude Haiku 4.5 20251001",
+			"openai/gpt-5.4-mini", "GPT-5.4 Mini", "deepseek-v4-flash", "DeepSeek V4 Flash")
+			.forEach((id, name) -> assertEquals(name, Providers.nameOf(id)));
 	}
 
 	private static ACell ollamaHas(ACell ids) {

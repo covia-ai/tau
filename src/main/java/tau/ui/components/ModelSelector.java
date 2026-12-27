@@ -12,7 +12,6 @@ import javax.swing.JPanel;
 import javax.swing.plaf.basic.BasicComboBoxEditor;
 import javax.swing.text.JTextComponent;
 
-import tau.model.ModelNames;
 import tau.model.Providers;
 import net.miginfocom.swing.MigLayout;
 
@@ -149,7 +148,6 @@ public final class ModelSelector extends JPanel {
 	 * what is installed, a model only suggested gives way to one that is there.
 	 */
 	public void offer(Map<String, List<Providers.Model>> offeredModels) {
-		if (offered.equals(offeredModels)) return; // or a list open or an id half typed would start again
 		offered = Map.copyOf(offeredModels);
 		Providers.Model was = selectedModel();
 		boolean wasSuggested = was != null && was.id().equals(suggested);
@@ -166,24 +164,11 @@ public final class ModelSelector extends JPanel {
 		updateGuide();
 	}
 
-	/**
-	 * The row for {@code wanted}, added when the list has none. A list that has
-	 * the same model under its dated id, or the undated one, shows it once,
-	 * under the id in force.
-	 */
+	/** The row for {@code wanted}, added when the list has none. */
 	private Providers.Model inList(Providers.Model wanted) {
 		Providers.Model there = listed(wanted.id());
 		if (there != null) return there;
-		DefaultComboBoxModel<Providers.Model> list = (DefaultComboBoxModel<Providers.Model>) model.getModel();
-		for (int i = 0; i < list.getSize(); i++) {
-			Providers.Model twin = list.getElementAt(i);
-			if (!ModelNames.sameModel(twin.id(), wanted.id())) continue;
-			Providers.Model row = new Providers.Model(wanted.id(), twin.label());
-			list.removeElementAt(i);
-			list.insertElementAt(row, i);
-			return row;
-		}
-		list.addElement(wanted);
+		((DefaultComboBoxModel<Providers.Model>) model.getModel()).addElement(wanted);
 		return wanted;
 	}
 

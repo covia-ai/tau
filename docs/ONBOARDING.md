@@ -125,24 +125,12 @@ unlock window, never a wrong passphrase, and recovery works without either
   Identity* shows the seed behind the passphrase.
 
 The model pickers show each provider's own list, asked for with the owner's
-key (`ModelLists`; what is asked and kept is in `model/ModelSources`). Only
-models that chat in text and call tools are listed, each once: a dated
-snapshot goes when the model's standing id is there. Names are the
-provider's, or one made from the id (`model/ModelNames`). Tau's default for
-the provider comes first, then those Covia recommends, then the newest.
-
-- **When:** once a day between 08:00 and 22:00, while Tau is running. A
-  computer that was off or asleep in the morning asks within minutes of being
-  back. Saving a key in *Settings → Models*, or pressing *Refresh* there, asks
-  at once, whatever the hour.
-- **When it fails:** the last list stays, and the page says when that was had
-  and why the last try failed. Tau tries again after an hour.
-- **Before the first answer, or with no key:** the list is Covia's own
-  catalogue, which comes with Tau (`model/BundledModels`).
-- **The model in use never changes by itself.** A new model is only listed,
-  and one in use stays shown when its provider stops listing it.
-- **Any listed model runs.** One the venue has no preset for runs through its
-  provider's own operation (`Providers.route`).
+key (`ModelLists`): at startup when the lists are over a day old, when a key
+is saved in *Settings → Models*, and on *Refresh* there. If a provider can't
+be asked, the log says so and its last list stays; before the first one, the
+list is Covia's catalogue. A new model is only listed: the one in use never
+changes by itself. One the venue has no preset for runs through its
+provider's own operation (`Providers.route`).
 
 For Ollama the list is only what is installed there. With nothing installed,
 or Ollama not running, the picker suggests the model Tau recommends and says

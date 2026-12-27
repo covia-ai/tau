@@ -54,14 +54,10 @@ class ModelPanelKeyTest {
 			done.add("chat");
 		}
 
-		private tau.ModelLists.Status status;
+		private java.time.Instant checked;
 
-		public tau.ModelLists.Status listStatus(String providerId) {
-			return status;
-		}
-
-		public void refreshModels(String providerId) {
-			done.add("refresh " + providerId);
+		public java.time.Instant modelsChecked() {
+			return checked;
 		}
 	}
 
@@ -244,23 +240,12 @@ class ModelPanelKeyTest {
 
 	@Test
 	@OnEventThread
-	void refreshAsksTheProviderShownAndTheNoteFollowsWhatCameOfIt() {
-		java.time.Instant hourAgo = java.time.Instant.now().minusSeconds(3600);
-		assertEquals(null, page.listNote(), "nothing to ask");
-		handler.status = new tau.ModelLists.Status(null, null, false);
-		page.offer(java.util.Map.of());
-		String bundled = page.listNote();
-		page.refreshList().doClick();
-		assertEquals(List.of("refresh " + Providers.defaultProvider().id()), handler.done);
-		handler.status = new tau.ModelLists.Status(null, null, true);
-		page.offer(java.util.Map.of());
-		assertFalse(page.refreshList().isEnabled(), "a check is under way");
-		handler.status = new tau.ModelLists.Status(hourAgo, "It refused.", false);
-		page.offer(java.util.Map.of());
-		assertTrue(page.refreshList().isEnabled());
-		assertFalse(page.listNote().equals(bundled));
-		assertTrue(page.listNote().contains("It refused."), "why the list is old");
+	void showsWhenTheModelsWereListedOrWhatFailedAndLeavesTheChoice() {
+		handler.checked = java.time.Instant.now().minusSeconds(3600);
+		page.showChecked("");
 		assertTrue(page.listNote().contains("1 hour ago"), page.listNote());
+		page.showChecked("HTTP 500");
+		assertEquals("HTTP 500", page.listNote());
 		String inForce = page.ownModels().selectedModelOp();
 		page.offer(java.util.Map.of(Providers.defaultProvider().id(), List.of(new Providers.Model("claude-new-9", "New"))));
 		assertEquals(inForce, page.ownModels().selectedModelOp(), "a new model is only listed");

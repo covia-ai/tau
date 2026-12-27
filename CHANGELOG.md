@@ -18,9 +18,9 @@ identity.
   edited there, a new one made, and one of Tau's copied to change
   ([SKILLS.md](docs/SKILLS.md)).
 - **Chat with an assistant that learns.** Use a model from a provider you
-  choose, or one running on your computer through Ollama. New models show up
-  in *Settings → Models* the day your provider offers them, and yours changes
-  only when you choose ([ONBOARDING.md](docs/ONBOARDING.md)). The assistant keeps
+  choose, or one running on your computer through Ollama. *Settings → Models*
+  lists what your provider offers now, new models included
+  ([ONBOARDING.md](docs/ONBOARDING.md)). The assistant keeps
   memory across chats, knows the day and date, loads skills as it needs them
   and can write its own ([SKILLS.md](docs/SKILLS.md)). A new chat offers a few
   things to try ([ONBOARDING.md](docs/ONBOARDING.md#settings-afterwards)). Replies appear as they

@@ -731,7 +731,9 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public boolean storeApiKey(String providerId, String apiKey) {
-				return app.storeApiKey(providerId, apiKey);
+				boolean stored = app.storeApiKey(providerId, apiKey);
+				if (stored) refreshModels();
+				return stored;
 			}
 
 			@Override
@@ -745,13 +747,14 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public tau.ModelLists.Status listStatus(String providerId) {
-				return app.modelListStatus(providerId);
+			public java.time.Instant modelsChecked() {
+				return app.modelLists().checked();
 			}
 
 			@Override
-			public void refreshModels(String providerId) {
-				app.refreshModels(providerId);
+			public void refreshModels() {
+				app.refreshServedModels(); // Ollama's
+				app.refreshModels(failed -> settingsScreen.model().showChecked(failed));
 			}
 
 			@Override
@@ -1464,6 +1467,7 @@ public final class MainWindow extends JFrame {
 		tau.ui.settings.PlanPanel plan = planPage();
 		if (plan != null) plan.refresh();
 		app.refreshServedModels(); // answers through showServedModels, off the event thread
+		app.refreshOldModels();
 	}
 
 	/** Switched to another agent: rebind the chat to its conversation (no name-change note). */

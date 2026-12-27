@@ -13,7 +13,6 @@ import javax.swing.JPasswordField;
 import com.formdev.flatlaf.FlatClientProperties;
 
 import tau.KeyCheck;
-import tau.ModelLists;
 import tau.model.Providers;
 import tau.ui.components.Buttons;
 import tau.ui.components.Documents;
@@ -60,13 +59,13 @@ public final class ModelPanel extends SettingsPage {
 			return false;
 		}
 
-		/** How the provider's own list of models stands, or null when it isn't asked for one. */
-		default ModelLists.Status listStatus(String providerId) {
+		/** When the providers last listed their models, or null if they haven't. */
+		default java.time.Instant modelsChecked() {
 			return null;
 		}
 
-		/** Asks the provider for its models again; what comes of it is told through {@link ModelPanel#offer}. */
-		default void refreshModels(String providerId) {
+		/** Asks the providers for their models, for {@link ModelPanel#offer} and {@link ModelPanel#showChecked}. */
+		default void refreshModels() {
 		}
 
 		/** Opens the chat, once what was tested is saved. */
@@ -83,10 +82,8 @@ public final class ModelPanel extends SettingsPage {
 	private final JComboBox<Providers.Model> includedField = new JComboBox<>();
 	/** The plan's row when it offers no models: a way to Settings → Plan. */
 	private final PressButton freeRow = Buttons.web(" ", () -> { });
-	/** Where the list of models is from: when the provider was last asked, or why it couldn't be. */
+	/** When the providers last listed their models. */
 	private final SelectableText listNote = SelectableText.description(" ").small().wrapAt(400);
-	private final PressButton refreshList = Buttons.quiet("Refresh", this::refreshPressed);
-	private Rows listRows;
 	/** How to get a model that isn't installed. */
 	private Rows guideRow;
 	private Rows includedSection;
@@ -152,11 +149,8 @@ public final class ModelPanel extends SettingsPage {
 		setupRow.setVisible(false);
 		addField("Provider", modelSelector.providerField());
 		addField("Model", modelSelector.modelField());
-		refreshList.setToolTipText("Ask the provider which models it has now");
-		listRows = rows(() -> {
-			addField("", listNote);
-			addField("", refreshList);
-		});
+		addField("", listNote);
+		addField("", Buttons.quiet("Refresh", handler::refreshModels));
 		guideRow = rows(() -> addField("", modelSelector.guide()));
 		addField("API key", keyField);
 		addField("", keyLink);
@@ -235,7 +229,7 @@ public final class ModelPanel extends SettingsPage {
 		boolean needsKey = p.secretName() != null;
 		keyField.setEnabled(needsKey);
 		updateGuide();
-		updateListNote();
+		showChecked("");
 		keyField.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, keyPlaceholder(p, needsKey && handler.hasKey(p.id())));
 		keyTest.reset();
 		// An included model is tested by using it: the plan holds the key, not this form.
@@ -255,37 +249,17 @@ public final class ModelPanel extends SettingsPage {
 		keyLink.setVisible(p.consoleUrl() != null && (p.needsApiKey() || install));
 	}
 
-	/** Shown for a provider whose list can be asked for: one with a list of its own, or what is installed here. */
-	private void updateListNote() {
-		Providers.Provider p = selectedProvider();
-		ModelLists.Status status = handler.listStatus(p.id());
-		listRows.setVisible(status != null || p.runsInstalled());
-		listNote.setText(listWords(p, status, System.currentTimeMillis()));
-		refreshList.setEnabled(status == null || !status.checking());
+	/** Says when the providers last listed their models, or what {@code failed} just now, if anything did. */
+	public void showChecked(String failed) {
+		java.time.Instant at = handler.modelsChecked();
+		String checked = (at == null) ? "Not checked yet"
+			: "Checked " + Times.relative(at.toEpochMilli(), System.currentTimeMillis()).toLowerCase(java.util.Locale.ROOT);
+		listNote.setText(failed.isEmpty() ? checked : failed);
 	}
 
-	private void refreshPressed() {
-		handler.refreshModels(currentProviderId());
-	}
-
-	/** Where the list shown is from; {@code status} is null for a provider that lists what is installed. */
-	static String listWords(Providers.Provider p, ModelLists.Status status, long now) {
-		if (status == null) return "The models installed on this computer.";
-		if (status.checking()) return "Asking " + p.label() + " for its models…";
-		String problem = (status.problem() == null) ? "" : " " + status.problem();
-		if (status.checked() == null) return "The list Tau came with." + problem;
-		return "Checked " + Times.relative(status.checked().toEpochMilli(), now).toLowerCase(java.util.Locale.ROOT) + "."
-			+ (problem.isEmpty() ? "" : " The last try failed:" + problem);
-	}
-
-	/** The line on where the list is from, for tests; null while it isn't on the page. */
+	/** The line on when the models were last listed, for tests. */
 	String listNote() {
-		return listNote.isVisible() ? listNote.getText() : null;
-	}
-
-	/** The button that asks for the list again, for tests. */
-	PressButton refreshList() {
-		return refreshList;
+		return listNote.getText();
 	}
 
 	/** The key field's hint: keep a stored key, paste a first one, or none needed. */
@@ -376,7 +350,6 @@ public final class ModelPanel extends SettingsPage {
 		syncing = true;
 		modelSelector.offer(served);
 		syncing = was;
-		updateListNote();
 		// A model only suggested gives way to one that is installed.
 		if (!Objects.equals(model, currentModelId())) onModelSelection();
 		else updateGuide();

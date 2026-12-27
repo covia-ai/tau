@@ -1,15 +1,23 @@
 package tau.model;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import convex.core.data.ACell;
 import convex.core.data.AString;
 import convex.core.data.AVector;
 import convex.core.lang.RT;
+import convex.core.util.JSON;
 
 /**
  * The model providers Tau offers in Settings and agent creation: each maps to
@@ -78,6 +86,9 @@ public final class Providers {
 	public record Route(String operation, String model) {
 	}
 
+	/** What the venue publishes {@code v/models} from. Before {@link #ALL}, which is made from it. */
+	private static final ACell CATALOGUE = catalogue();
+
 	/** All providers, in display order; the first model of each is its default. */
 	public static final List<Provider> ALL = List.of(
 		new Provider("anthropic", "Anthropic", "ANTHROPIC_API_KEY", "https://console.anthropic.com/settings/keys",
@@ -104,14 +115,38 @@ public final class Providers {
 	private Providers() {
 	}
 
-	/** Covia's own list for the provider, Tau's default for it first. */
-	private static List<Model> bundled(String providerId, String defaultId) {
-		return BundledModels.choices(providerId, defaultId);
+	private static ACell catalogue() {
+		try (InputStream in = Providers.class.getResourceAsStream("/adapters/langchain/model-catalog.json")) {
+			return JSON.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
 	}
 
-	/** The ids to put first when listing {@code providerId}'s models: Tau's default, then those Covia recommends. */
-	public static List<String> leading(String providerId) {
-		return BundledModels.leading(providerId, byId(providerId).defaultModelId());
+	/** The provider's models in Covia's catalogue. */
+	private static List<Model> bundled(String providerId, String defaultId) {
+		List<Model> models = new ArrayList<>();
+		for (ACell provider : RT.ensureVector(RT.getIn(CATALOGUE, "providers"))) {
+			if (!providerId.equals(RT.getIn(provider, "name").toString())) continue;
+			for (ACell model : RT.ensureVector(RT.getIn(provider, "models"))) {
+				String id = RT.getIn(model, "id").toString();
+				models.add(new Model(id, nameOf(id)));
+			}
+		}
+		return startingWith(defaultId, models);
+	}
+
+	/** {@code models} in their order, but the one with {@code defaultId} first. */
+	public static List<Model> startingWith(String defaultId, Collection<Model> models) {
+		return models.stream().sorted(Comparator.comparing((Model m) -> !m.id().equals(defaultId))).toList();
+	}
+
+	/** A name made from a model's id: {@code claude-opus-5-5} is Claude Opus 5.5. */
+	public static String nameOf(String modelId) {
+		String words = modelId.substring(modelId.lastIndexOf('/') + 1)
+			.replaceAll("(?<=\\d)-(?=\\d{1,2}(?!\\d))", ".").replace('-', ' ');
+		return Pattern.compile("\\b[a-z]").matcher(words).replaceAll(m -> m.group().toUpperCase(Locale.ROOT))
+			.replace("Gpt ", "GPT-").replace("Deepseek", "DeepSeek");
 	}
 
 	/** The provider with this id, or null. */
@@ -145,7 +180,7 @@ public final class Providers {
 	public static Model named(Provider p, String id) {
 		Model listed = p.model(id);
 		if (listed != null) return listed;
-		return new Model(id, p.runsInstalled() ? id : ModelNames.label(id));
+		return new Model(id, p.runsInstalled() ? id : nameOf(id));
 	}
 
 	/** The model's name without the picker's explanation in brackets: "Echo bot", "Claude Opus 5.5". */
@@ -195,9 +230,8 @@ public final class Providers {
 	public static Route route(String modelOp) {
 		Provider p = byId(providerOf(modelOp));
 		String modelId = modelOf(modelOp);
-		if (p == null || ECHO.equals(p.id()) || modelId.isEmpty()) return new Route(modelOp, null);
-		return BundledModels.has(p.id(), modelId) ? new Route(modelOp, null)
-			: new Route("v/ops/langchain/" + p.id(), modelId);
+		if (p == null || modelId.isEmpty() || p.model(modelId) != null) return new Route(modelOp, null);
+		return new Route("v/ops/langchain/" + p.id(), modelId);
 	}
 
 	/**

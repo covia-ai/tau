@@ -71,11 +71,10 @@ Tau itself, outside any agent:
   nothing about you, this computer or your version; GitHub sees your network
   address, as any site does. Tau downloads nothing, and a build from source
   never asks (`tau.UpdateCheck`);
-- asks each model provider you have saved a key for which models it has, once
-  a day between 08:00 and 22:00, and when you save its key or press *Refresh*
-  in *Settings → Models*. The request goes to that provider's own address with
-  your key for it and nothing else of yours. The answer is public, and is kept
-  in the plain file `models.json` (`tau.ModelLists`);
+- asks each model provider you have saved a key for which models it has, at
+  startup if its lists are over a day old, and when you save a key or press
+  *Refresh* in *Settings → Models*. It sends that provider your key for it and nothing
+  else of yours (`tau.ModelLists`);
 - downloads the speech model and its engine libraries once you agree, sending
   nothing of yours ([VOICE.md](VOICE.md#voice-typing)).
 

@@ -264,7 +264,7 @@ public final class Tau {
 		this.signIn = StartAtSignIn.forThisProcess(configPath);
 		this.prefs = prefs;
 		this.updates = new UpdateCheck(prefs, BuildInfo.version(), this::updateHome, System::currentTimeMillis);
-		this.modelLists = new ModelLists(config.home(), this::updateHome, this::offerModels);
+		this.modelLists = new ModelLists(config.home());
 		tau.plan.IncludedModels.configure(config.plan());
 	}
 
@@ -1592,7 +1592,6 @@ public final class Tau {
 				state.users().ensure(operator).secrets().store(p.secretName(), value, keys);
 			});
 			v.durable();
-			modelLists.keySaved(providerId);
 			return true;
 		} catch (Exception e) {
 			log.warn("Could not store the API key", e);
@@ -1667,25 +1666,39 @@ public final class Tau {
 		t.start();
 	}
 
-	/** Gives the model pickers every list there is, and how each stands. Any thread. */
+	/** Gives the model pickers every list there is. Any thread. */
 	private void offerModels() {
 		SwingUtilities.invokeLater(() -> {
-			if (window == null) return;
-			Map<String, List<Providers.Model>> offered = modelLists.lists();
+			Map<String, List<Providers.Model>> offered = new java.util.HashMap<>(modelLists.lists());
 			offered.putAll(installedModels);
 			window.showServedModels(offered);
 		});
 	}
 
-	/** How the provider's own list of models stands, or null when Tau doesn't ask it for one. */
-	public ModelLists.Status modelListStatus(String providerId) {
-		return modelLists.status(providerId);
+	/** Each provider's list of models as last had. */
+	public ModelLists modelLists() {
+		return modelLists;
 	}
 
-	/** Settings → Models's Refresh: asks the provider for its models now. */
-	public void refreshModels(String providerId) {
-		if (modelLists.status(providerId) == null) refreshServedModels();
-		else modelLists.refresh(providerId);
+	/** At startup: asks the providers for their models when the lists are over a day old. */
+	public void refreshOldModels() {
+		if (modelLists.isOld(java.time.Instant.now())) refreshModels(failed -> { });
+	}
+
+	/**
+	 * Asks each provider the owner has a key for which models it has, off the
+	 * event thread, and offers them; then tells {@code done}, on the event
+	 * thread, what failed, or an empty text.
+	 */
+	public void refreshModels(java.util.function.Consumer<String> done) {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null) return;
+		Thread.ofVirtual().name("tau-model-lists").start(() -> {
+			String failed = modelLists.check(v.engine(), id.userDID(v.did()));
+			offerModels();
+			SwingUtilities.invokeLater(() -> done.accept(failed));
+		});
 	}
 
 	/**
@@ -3185,11 +3198,10 @@ public final class Tau {
 		// Unattended work hears a plan refusal even when no window ever opens.
 		planState();
 		updates.start();
-		modelLists.start();
 		return bound;
 	}
 
-	/** Where the update check asks and tells, and the owner's provider keys are: their venue, or null while Tau is locked. */
+	/** Where the update check asks and tells: the owner's venue, or null while Tau is locked. */
 	private UpdateCheck.Home updateHome() {
 		EmbeddedVenue v = venue;
 		Identity id = identity;
@@ -5218,7 +5230,6 @@ public final class Tau {
 		if (!exiting.compareAndSet(false, true)) return;
 		toolTokens.shutdownNow(); // no refresh may write it back
 		updates.close();
-		modelLists.close();
 		ToolToken.USER.clear(config.home()); // nothing left to connect to
 		ToolToken.OPERATOR.clear(config.home());
 		chatBindings.begin(false);

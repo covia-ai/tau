@@ -59,19 +59,6 @@ class ModelSelectorTest {
 		assertEquals("v/models/openai/gpt-5.6-terra", s.selectedModelOp());
 	}
 
-	@Test
-	void aModelInUseUnderItsDatedIdIsShownOnceUnderThatId() {
-		for (boolean listFirst : List.of(true, false)) {
-			ModelSelector s = new ModelSelector();
-			String inForce = "v/models/anthropic/claude-haiku-4-5-20251001";
-			if (listFirst) s.offer(list("anthropic", "claude-9", "claude-haiku-4-5"));
-			s.selectModelOp(inForce);
-			if (!listFirst) s.offer(list("anthropic", "claude-9", "claude-haiku-4-5"));
-			assertEquals(List.of("claude-9", "claude-haiku-4-5-20251001"), ids(s.modelField()));
-			assertEquals(inForce, s.selectedModelOp());
-		}
-	}
-
 	private static ModelSelector ollama(Map<String, List<Providers.Model>> offered) {
 		ModelSelector s = new ModelSelector();
 		s.offer(offered);
