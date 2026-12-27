@@ -363,7 +363,7 @@ public final class LAF {
 			defaults.put(icon + "selectedBorderColor", edge);
 			defaults.put(icon + "checkmarkColor", edge);
 		}
-		installScrollBars(defaults, panel, surface, Theme.card(), (sidebar != null) ? sidebar : panel);
+		installScrollBars(defaults, panel, surface, Theme.card(), Theme.chrome(), (sidebar != null) ? sidebar : panel);
 		// The primary button: the accent itself, with dark ink on it where that reads (Tau sky,
 		// 9.4:1), else white, else darkened until white reads; hover a step lighter, pressed a
 		// step darker, the text reading on each.
@@ -396,8 +396,8 @@ public final class LAF {
 
 	/**
 	 * The scrollbar's thumb, the only part of it painted, so it has to show by
-	 * itself: 3:1 on every ground a screen scrolls over, and stronger under the
-	 * pointer and while dragged. It starts from the theme's own thumb where that
+	 * itself: 3:1 on every ground a screen scrolls over, and further from the
+	 * panel in lightness under the pointer and while dragged. It starts from the theme's own thumb where that
 	 * is a solid colour, else from the edge its controls have.
 	 */
 	private static void installScrollBars(UIDefaults defaults, Color... grounds) {
@@ -405,9 +405,10 @@ public final class LAF {
 		if (start == null || start.getAlpha() < 255) start = defaults.getColor("Component.borderColor");
 		if (start == null) return;
 		Color thumb = Theme.readableOn(Theme.over(start, grounds[0]), Theme.NON_TEXT_CONTRAST, grounds);
+		boolean lighter = Theme.contrast(thumb, Color.BLACK) > Theme.contrast(grounds[0], Color.BLACK);
 		defaults.put("ScrollBar.thumb", thumb);
-		defaults.put("ScrollBar.hoverThumbColor", Theme.blend(thumb, Theme.foreground(), 0.25f));
-		defaults.put("ScrollBar.pressedThumbColor", Theme.blend(thumb, Theme.foreground(), 0.45f));
+		defaults.put("ScrollBar.hoverThumbColor", lighter ? ColorFunctions.lighten(thumb, 0.1f) : ColorFunctions.darken(thumb, 0.1f));
+		defaults.put("ScrollBar.pressedThumbColor", lighter ? ColorFunctions.lighten(thumb, 0.18f) : ColorFunctions.darken(thumb, 0.18f));
 	}
 
 	/** The text at {@code textKey}, where it does not read on the opaque fill at {@code fillKey}: dark ink or white, whichever reads better. */

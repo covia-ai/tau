@@ -28,7 +28,7 @@ import tau.ui.OnEventThread;
 class ScrollBarTest {
 
 	private static final List<String> THEMES = List.of(LAF.TAU_DARK, LAF.TAU_LIGHT, LAF.FLAT_DARK, LAF.FLAT_LIGHT,
-		"flat-darcula", "flat-intellij", "ij:FlatNordIJTheme", "ij:FlatArcDarkIJTheme");
+		"flat-darcula", "flat-intellij", "ij:FlatNordIJTheme", "ij:FlatArcDarkIJTheme", "ij:FlatMonokaiProIJTheme");
 
 	/** Rounding a colour to whole steps can cost a hair of its contrast. */
 	private static final double ENOUGH = Theme.NON_TEXT_CONTRAST - 0.01;
@@ -40,11 +40,15 @@ class ScrollBarTest {
 			LAF.init(theme, null, null, false, null);
 			for (String key : List.of("ScrollBar.thumb", "ScrollBar.hoverThumbColor", "ScrollBar.pressedThumbColor")) {
 				Color thumb = UIManager.getColor(key);
-				for (Color ground : List.of(Theme.panel(), Theme.surface(), Theme.card(), Theme.sidebar())) {
+				for (Color ground : List.of(Theme.panel(), Theme.surface(), Theme.card(), Theme.chrome(), Theme.sidebar())) {
 					double c = (thumb == null || thumb.getAlpha() < 255) ? 1 : Theme.contrast(thumb, ground);
 					if (c < ENOUGH) failures.add(String.format("%s %s only %.2f:1", theme, key, c));
 				}
 			}
+			double rest = Theme.contrast(UIManager.getColor("ScrollBar.thumb"), Theme.panel());
+			double hover = Theme.contrast(UIManager.getColor("ScrollBar.hoverThumbColor"), Theme.panel());
+			double pressed = Theme.contrast(UIManager.getColor("ScrollBar.pressedThumbColor"), Theme.panel());
+			if (!(rest < hover && hover < pressed)) failures.add(theme + " is not stronger under the pointer and dragged");
 		}
 		assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
 	}
