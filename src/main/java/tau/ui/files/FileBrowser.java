@@ -135,6 +135,8 @@ public final class FileBrowser extends JPanel implements NavPage {
 	private List<Root> roots = List.of();
 	/** A place to open once the next refresh has read the places: one just made. */
 	private String opening;
+	/** The folder to open there; the top unless the place is one just renamed. */
+	private String openingPath = "";
 	private long epoch;
 	private long navigation;
 	private long previewVersion;
@@ -338,8 +340,10 @@ public final class FileBrowser extends JPanel implements NavPage {
 			} else {
 				Root made = root(opening);
 				opening = null;
+				String path = openingPath;
+				openingPath = "";
 				Root same = (current == null) ? null : root(current.root().id());
-				if (made != null) go(new Location(made, ""));
+				if (made != null) go(new Location(made, path));
 				else {
 					navigate((same == null) ? rootNodes().get(0).location : new Location(same, current.path()));
 					Navigator.settled(this);
@@ -351,6 +355,16 @@ public final class FileBrowser extends JPanel implements NavPage {
 	/** Reads the places again and opens the one with {@code rootId} — a drive just made. */
 	void refreshTo(String rootId) {
 		opening = rootId;
+		openingPath = "";
+		refresh();
+	}
+
+	/** Reads the places again after one took another id, staying in the folder that is open. */
+	void refreshRenamed(String from, String to) {
+		if (current != null && current.root().id().equals(from)) {
+			opening = to;
+			openingPath = current.path();
+		}
 		refresh();
 	}
 

@@ -5,6 +5,7 @@ import static tau.Tau.APP_NAME;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import javax.swing.JCheckBox;
 import javax.swing.JCheckBoxMenuItem;
@@ -25,8 +26,8 @@ import net.miginfocom.swing.MigLayout;
 
 /**
  * Adding and managing the places files live, from the Files sidebar. A
- * personal drive, or a folder on this computer added, made read-only or
- * removed, takes effect at once.
+ * personal drive made, renamed or deleted, or a folder on this computer added,
+ * made read-only or removed, takes effect at once.
  */
 final class PlaceActions {
 
@@ -52,8 +53,12 @@ final class PlaceActions {
 		return menu;
 	}
 
-	/** Adds to a location's menu what can be changed about the location itself: for a folder, its access. */
+	/** Adds to a location's menu what can be changed about the location itself: a drive's name, a folder's access. */
 	void extend(JPopupMenu menu, Root root) {
+		if (root.id().startsWith("dlfs:")) {
+			extendDrive(menu, root.name());
+			return;
+		}
 		Boolean readOnly = saved.get(root.name());
 		if (!root.id().startsWith("file:") || readOnly == null) return;
 		String name = root.name();
@@ -72,6 +77,24 @@ final class PlaceActions {
 			change(p -> p.removeFolder(name), "“" + name + "” removed", null);
 		});
 		menu.add(remove);
+	}
+
+	private void extendDrive(JPopupMenu menu, String name) {
+		menu.addSeparator();
+		if (!places.driveKeepsName(name)) {
+			JMenuItem rename = new JMenuItem("Rename drive…");
+			rename.addActionListener(e -> renameDrive(name));
+			menu.add(rename);
+		}
+		JMenuItem delete = new JMenuItem("Delete drive…");
+		delete.addActionListener(e -> {
+			Places.Drives drives = places.drives();
+			if (drives == null || !Dialogs.confirmDanger(browser, "Delete drive", column(
+				Labels.text("Delete “" + name + "” and everything in it?"),
+				Labels.small("Your agents lose it too. This can't be undone.")), "Delete")) return;
+			change(p -> drives.delete(name), "“" + name + "” deleted", null);
+		});
+		menu.add(delete);
 	}
 
 	/** Reads the saved folders again, as the browser refreshes; a failure leaves the menus as they were. */
@@ -106,18 +129,37 @@ final class PlaceActions {
 	}
 
 	void newDrive() {
-		JTextField field = Labels.plain(new JTextField(24));
+		Places.Drives drives = places.drives();
+		if (drives == null) return;
+		nameDrive("New personal drive", null, "Stored inside " + APP_NAME + ", for you and your agents.",
+			name -> run(p -> drives.create(name), () -> browser.refreshTo("dlfs:" + name), false));
+	}
+
+	private void renameDrive(String from) {
+		Places.Drives drives = places.drives();
+		if (drives == null) return;
+		nameDrive("Rename drive", from, "Its files stay as they are. Your agents find it under the new name.",
+			name -> run(p -> drives.rename(from, name), () -> {
+				browser.refreshRenamed("dlfs:" + from, "dlfs:" + name);
+				browser.sidebarToast("“" + from + "” is now “" + name + "”");
+			}, false));
+	}
+
+	/** Asks for a drive's name until it can be used or the person gives up; keeping {@code current}, if any, does nothing. */
+	private void nameDrive(String title, String current, String note, Consumer<String> named) {
+		JTextField field = Labels.plain(new JTextField(current, 24));
 		JLabel problem = Labels.small(" ", Styles.ERROR);
 		problem.setVisible(false);
 		JPanel form = column(Labels.text("Name"), field, problem,
-			Labels.small("Stored inside " + APP_NAME + ", for you and your agents."));
+			Labels.small(note));
 		List<String> drives = browser.roots().stream().filter(r -> r.id().startsWith("dlfs:")).map(Root::name).toList();
-		while (Dialogs.form(browser, "New personal drive", form)) {
+		while (Dialogs.form(browser, title, form)) {
 			String name = field.getText().strip();
+			if (name.equals(current)) return;
 			String why = places.driveNameProblem(name);
 			if (why == null && drives.contains(name)) why = "That drive already exists.";
 			if (why == null) {
-				run(p -> p.createDrive(name), () -> browser.refreshTo("dlfs:" + name), false);
+				named.accept(name);
 				return;
 			}
 			flag(problem, why, field);
