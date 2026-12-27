@@ -75,6 +75,16 @@ class HelperAgentTest {
 		if (stub != null) stub.stop(0);
 	}
 
+	/** A model Tau heard of from its provider, which the venue has no preset for. */
+	@Test
+	void aModelOnlyItsProviderListsIsTheOneAskedFor() throws Exception {
+		AString owner = owner("newly-listed");
+		tau.model.Providers.Route route = tau.model.Providers.route("v/models/openai/gpt-5.9-new");
+		run(route.operation(), Maps.of("model", route.model(), "url", url(), "apiKey", KEY,
+ "messages", message("to-the-new-model")), RequestContext.of(owner));
+		assertTrue(sent("to-the-new-model").contains("\"gpt-5.9-new\""), "the id it was listed under");
+	}
+
 	@Test
 	void aHelperTheAssistantMakesAnswersOnTheOwnersModel() throws Exception {
 		AString owner = owner("helper-answers");

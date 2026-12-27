@@ -149,6 +149,7 @@ public final class ModelSelector extends JPanel {
 	 * what is installed, a model only suggested gives way to one that is there.
 	 */
 	public void offer(Map<String, List<Providers.Model>> offeredModels) {
+		if (offered.equals(offeredModels)) return; // or a list open or an id half typed would start again
 		offered = Map.copyOf(offeredModels);
 		Providers.Model was = selectedModel();
 		boolean wasSuggested = was != null && was.id().equals(suggested);
