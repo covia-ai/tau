@@ -31,7 +31,7 @@ identity.
   start an email or copy text for you to paste. Nothing happens until you press the button
   ([NAVIGATION.md](docs/NAVIGATION.md#what-an-agent-can-offer)).
 - **Keep files in drives of your own.** Personal drives sit inside Tau, encrypted,
-  for you and your agents. Make, rename and delete them on the Files screen
+  for you and your agents. Make, rename and delete them on the Files screen, or ask an agent to
   ([CONFIGURATION.md](docs/CONFIGURATION.md#files-and-personal-drives)).
 - **Use it from the keyboard.** Tab, the arrow keys and Enter reach nearly everything,
   with a ring showing where you are, and fields and buttons have names for a

@@ -139,7 +139,7 @@ class ChangeGateAlwaysTest {
 		asks(owner, rename);
 		Inbox.Request card = card(owner);
 		assertEquals(1, card.asks().size(), "always allowing it is never offered");
-		assertEquals("Rename the drive papers to letters?", card.title());
+		assertEquals("Rename the drive “papers” to “letters”?", card.title());
 		assertEquals(3, given(owner).size(), "nothing is taken back until the owner approves");
 		answer(owner, true, false);
 		rename.run();
@@ -147,7 +147,11 @@ class ChangeGateAlwaysTest {
 		assertEquals("kept", str(RT.getIn(run("v/ops/dlfs/read", Maps.of("drive", "letters", "path", "a.txt"), tau), "content")));
 
 		asks(owner, () -> run("v/ops/dlfs/rename-drive", Maps.of("drive", "letters", "to", "papers"), tau));
+		answer(owner, true, false);
+		asks(owner, () -> run("v/ops/dlfs/rename-drive", Maps.of("drive", "letters", "to", "notes"), tau));
 		answer(owner, false, false);
+		assertThrows(Exception.class, () -> run("v/ops/dlfs/rename-drive", Maps.of("drive", "letters"), tau));
+		assertEquals(0, open(owner), "a call that names no new name asks nothing");
 	}
 
 	@Test
@@ -159,7 +163,7 @@ class ChangeGateAlwaysTest {
 		// A path the operation ignores never stands in for the drive it deletes.
 		Body delete = () -> run("v/ops/dlfs/delete-drive", Maps.of("drive", "papers", "path", "old.txt"), tau);
 		asks(owner, delete);
-		assertEquals("Delete the drive papers and everything in it?", card(owner).title());
+		assertEquals("Delete the drive “papers” and everything in it?", card(owner).title());
 		answer(owner, true, false);
 		delete.run();
 		assertEquals(List.of(), places(owner));
@@ -167,6 +171,40 @@ class ChangeGateAlwaysTest {
 		app().allow(owner, new AllowedChange("Tau", true, "dlfs/papers", 1));
 		run("v/ops/dlfs/create-drive", Maps.of("drive", "papers"), tau);
 		assertEquals(List.of(), places(owner));
+	}
+
+	@Test
+	void aDrivesCardNamesTheDriveTheCallReachesHoweverItIsNamed() throws Exception {
+		AString owner = owner("always-drive-named");
+		RequestContext tau = agent(owner, "Tau");
+		for (String d : List.of("a", "b", "c", "d")) {
+			run("v/ops/dlfs/create-drive", Maps.of("drive", d), RequestContext.of(owner));
+			app().allow(owner, new AllowedChange("Tau", true, "dlfs/" + d, 1));
+		}
+		record Call(String drive, AMap<AString, ACell> input) { }
+		for (Call c : List.of(new Call("a", Maps.of("name", "a")), new Call("b", Maps.of("name", "b")),
+				new Call("c", Maps.of("drive", 5, "name", "c")), new Call("d", Maps.of("drive", owner + "/d#x")))) {
+			Body delete = () -> run("v/ops/dlfs/delete-drive", c.input(), tau);
+			asks(owner, delete);
+			assertEquals("Delete the drive “" + c.drive() + "” and everything in it?", card(owner).title());
+			answer(owner, true, false);
+			delete.run();
+			assertFalse(places(owner).contains("dlfs/" + c.drive()));
+		}
+		assertThrows(Exception.class, () -> run("v/ops/dlfs/delete-drive", Maps.empty(), tau));
+		assertEquals(0, open(owner));
+	}
+
+	@Test
+	void makingADriveNeverAsksAndKeepsWhatWasAllowedInOneThatIsThere() throws Exception {
+		AString owner = owner("always-drive-made");
+		RequestContext tau = agent(owner, "Tau");
+		app().allow(owner, new AllowedChange("Tau", true, "dlfs/new", 1));
+		run("v/ops/dlfs/create-drive", Maps.of("drive", "new", "overwrite", true), tau);
+		assertEquals(List.of(), places(owner));
+		app().allow(owner, new AllowedChange("Tau", true, "dlfs/new", 1));
+		run("v/ops/dlfs/create-drive", Maps.of("drive", "new"), tau);
+		assertEquals(List.of("dlfs/new"), places(owner));
 	}
 
 	private static String str(ACell c) {
