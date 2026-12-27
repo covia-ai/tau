@@ -9,6 +9,7 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Insets;
 
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
@@ -23,22 +24,20 @@ import tau.ui.components.Styles;
 import tau.ui.components.Theme;
 
 /**
- * The status slot at the foot of the sidebar: the τ glyph on a card, saying
- * "Waiting on you" beside it, with an amber dot, while decisions wait, and
- * the glyph alone otherwise. The count rides in the tooltip and the
- * accessible name ("Waiting on you · 1 decision"); collapsed, the words move
- * there too. With character art, the 32 px character stands in for the glyph
- * and plays the beat for what Tau is doing ({@link #setActivity}), except
- * while a quiet screen is open ({@link #setQuietScreenOpen}): the Record, the
- * Vault, the Constellation or Rooms.
+ * The status slot at the foot of the sidebar: there only while decisions wait
+ * for the owner, and gone, space and all, when none do. It is the τ glyph with
+ * an amber dot on a card, saying "Waiting on you" beside it. The count rides in
+ * the tooltip and the accessible name ("Waiting on you · 1 decision");
+ * collapsed, the words move there too. With character art, the 32 px character
+ * stands in for the glyph, its hands clasped as for anything waiting on the
+ * owner, except while a quiet screen is open ({@link #setQuietScreenOpen}): the
+ * Record, the Vault, the Constellation or Rooms.
  */
 @SuppressWarnings("serial")
 public final class StatusSlot extends JPanel {
 
-	/** What Tau is doing, for the character's beat. The slot's words name only waiting decisions. */
-	public enum State {
-		RESTING, THINKING, AT_WORK, WAITING, DONE
-	}
+	/** Clear space around the card, part of the slot so that it goes when the slot does. */
+	private static final Insets MARGIN = new Insets(6, 8, 8, 8);
 
 	private static final String WAITING_WORDS = "Waiting on you";
 
@@ -47,7 +46,6 @@ public final class StatusSlot extends JPanel {
 	private final tau.ui.character.CharacterView figure;
 	private boolean showingFigure;
 	private final JLabel label = Labels.small("");
-	private State activity = State.RESTING;
 	private int waiting;
 	private boolean collapsed;
 	private boolean quietScreenOpen;
@@ -61,31 +59,20 @@ public final class StatusSlot extends JPanel {
 		super(new BorderLayout(UIScale.scale(8), 0));
 		figure = art.present() ? tau.ui.character.CharacterView.withArt(32, art) : null;
 		setOpaque(false);
-		setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
+		setBorder(BorderFactory.createEmptyBorder(MARGIN.top + 6, MARGIN.left + 8, MARGIN.bottom + 6, MARGIN.right + 8));
 		Styles.classes(label, Styles.SMALL, Styles.STRONG);
 		add(glyph, BorderLayout.WEST);
 		add(label, BorderLayout.CENTER);
 		update();
 	}
 
-	/** How many decisions wait for the owner; none leaves the glyph (or character) without words. */
+	/** How many decisions wait for the owner; none hides the slot. */
 	public void setWaiting(int count) {
 		waiting = Math.max(0, count);
 		update();
 	}
 
-	/** What Tau is doing, which sets the character's beat; waiting decisions win over it. */
-	public void setActivity(State activity) {
-		this.activity = (activity != null) ? activity : State.RESTING;
-		update();
-	}
-
-	/** The beat in force: waiting while decisions wait, else the activity. */
-	public State state() {
-		return (waiting > 0) ? State.WAITING : activity;
-	}
-
-	/** The words the slot shows, or carries as its tooltip when collapsed; null while nothing waits. */
+	/** The words the slot shows, or carries as its tooltip when collapsed; null while nothing waits and it is hidden. */
 	public String text() {
 		return (waiting > 0) ? WAITING_WORDS + " · " + waiting + (waiting == 1 ? " decision" : " decisions") : null;
 	}
@@ -114,17 +101,6 @@ public final class StatusSlot extends JPanel {
 		return showingFigure;
 	}
 
-	/** The beat the character plays for each state. */
-	static tau.ui.character.Presence.Beat beat(State s) {
-		return switch (s) {
-			case RESTING -> tau.ui.character.Presence.Beat.IDLE;
-			case THINKING -> tau.ui.character.Presence.Beat.THINKING;
-			case AT_WORK -> tau.ui.character.Presence.Beat.WORKING;
-			case WAITING -> tau.ui.character.Presence.Beat.WAITING;
-			case DONE -> tau.ui.character.Presence.Beat.DONE;
-		};
-	}
-
 	private void update() {
 		String t = text();
 		// The words on the card; the count rides in the tooltip and the accessible name.
@@ -139,9 +115,11 @@ public final class StatusSlot extends JPanel {
 			add(want, BorderLayout.WEST);
 		}
 		showingFigure = show;
-		if (figure != null) figure.setBeat(beat(state()));
-		setToolTipText(APP_NAME + ": " + (t != null ? t : "nothing is waiting for you"));
+		setToolTipText((t != null) ? APP_NAME + ": " + t : null);
 		getAccessibleContext().setAccessibleName((t != null) ? APP_NAME + " is " + t.toLowerCase(java.util.Locale.ROOT) : APP_NAME);
+		setVisible(waiting > 0);
+		// At rest while hidden, so each time it comes back the beat begins afresh.
+		if (figure != null) figure.setBeat((waiting > 0) ? tau.ui.character.Presence.Beat.WAITING : tau.ui.character.Presence.Beat.IDLE);
 		revalidate();
 		repaint();
 	}
@@ -157,7 +135,8 @@ public final class StatusSlot extends JPanel {
 		try {
 			FlatUIUtils.setRenderingHints(g2);
 			g2.setColor(Theme.card());
-			g2.fill(FlatUIUtils.createComponentRectangle(0, 0, getWidth(), getHeight(), UIScale.scale(20f)));
+			g2.fill(FlatUIUtils.createComponentRectangle(MARGIN.left, MARGIN.top,
+				getWidth() - MARGIN.left - MARGIN.right, getHeight() - MARGIN.top - MARGIN.bottom, UIScale.scale(20f)));
 		} finally {
 			g2.dispose();
 		}

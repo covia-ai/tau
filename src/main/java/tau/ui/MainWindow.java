@@ -65,7 +65,6 @@ import tau.ui.shell.Destination;
 import tau.ui.shell.Rail;
 import tau.ui.shell.ShellCommands;
 import tau.ui.shell.ShellLayout;
-import tau.ui.shell.StatusSlot;
 import tau.ui.shell.TopBar;
 
 /**
@@ -251,10 +250,6 @@ public final class MainWindow extends JFrame {
 		chatPanel.sendAfterPause(app::sendAfterPauseSeconds);
 
 		// The conversation menu beside Send acts on the conversation on screen.
-		chatPanel.onPresence(b -> {
-			chatBeat = b;
-			showPresence();
-		});
 		chatPanel.orbitFor(app::actingPrincipal, () -> currentAgentId, this::openOrbitNode);
 		chatPanel.onAsking(ids -> {
 			lastAsking = ids;
@@ -2952,23 +2947,7 @@ public final class MainWindow extends JFrame {
 		topBar.setWaiting(waiting);
 		chatPanel.setWaitingOnYou(waiting > 0);
 		chatPanel.showAsked();
-		showPresence();
-	}
-
-	/** The beat of the reply in flight, from the chat: the status slot follows it. */
-	private tau.ui.character.Presence.Beat chatBeat = tau.ui.character.Presence.Beat.IDLE;
-
-	/** The status slot: waiting on you first, else what the reply in flight is doing, else resting. */
-	private void showPresence() {
-		if (rail == null) return;
-		StatusSlot.State state = switch (chatBeat) {
-			case THINKING -> StatusSlot.State.THINKING;
-			case NEW_REQUEST, WORKING, DELEGATING -> StatusSlot.State.AT_WORK;
-			case WAITING -> StatusSlot.State.WAITING;
-			default -> StatusSlot.State.RESTING;
-		};
-		rail.slot().setWaiting(waitingCount);
-		rail.slot().setActivity(state);
+		rail.slot().setWaiting(waiting);
 	}
 
 	/** Follow the current principal's rooms and agents and update the identity menu. */

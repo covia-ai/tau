@@ -217,6 +217,18 @@ class CharacterTest {
 		CharacterArt art = pack();
 		tau.ui.shell.StatusSlot slot = tau.ui.shell.StatusSlotAccess.withArt(art);
 		assertTrue(slot.showsMoreThanGlyph(), "the 32 px character on an ordinary screen");
+		CharacterView figure = (CharacterView) java.util.Arrays.stream(slot.getComponents())
+			.filter(CharacterView.class::isInstance).findFirst().orElseThrow();
+		AtomicLong now = new AtomicLong(1_000_000);
+		figure.testWith(now::get, art, Motion.FULL);
+		for (int i = 0; i < 2; i++) {
+			now.addAndGet(120_000);
+			slot.setWaiting(1);
+			assertEquals(Presence.Beat.WAITING, figure.beat(), "each time decisions arrive the beat begins again");
+			now.addAndGet(120_000);
+			slot.setWaiting(0);
+			assertEquals(Presence.Beat.IDLE, figure.beat(), "at rest while the slot is hidden");
+		}
 		slot.setQuietScreenOpen(true);
 		assertFalse(slot.showsMoreThanGlyph(), "the glyph alone on a quiet screen");
 		assertFalse(contains(slot, CharacterView.class));
