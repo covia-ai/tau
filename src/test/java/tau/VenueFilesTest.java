@@ -79,6 +79,29 @@ class VenueFilesTest {
 		assertEquals("go", files.preview(drive, "plan.txt").text(), "another person's changes reach only their own drive");
 	}
 
+	/** Names a person can't type here, but an agent or another device can give a file. */
+	@Test void aDrivesFilesOpenWhateverTheyAreCalled() throws Exception {
+		EmbeddedVenue venue = shared.venue();
+		String did = Identity.of("browser-names").userDID(venue.did());
+		new PersonalDrives(venue, did).initialise();
+		VenueFiles files = new VenueFiles(venue, did);
+		var drive = files.roots().stream().filter(r -> r.id().equals("dlfs:personal")).findFirst().orElseThrow();
+		for (String name : new String[] { "Meeting 10:30.md", "Done!.md", "50%20 off?.md" }) {
+			venue.clientAs(did).run("v/ops/dlfs/write", Maps.of("drive", "personal", "path", name, "content", "x"))
+				.get(5, TimeUnit.SECONDS);
+			assertEquals("x", files.preview(drive, name).text(), name);
+			files.move(drive, name, "plain.md");
+			files.move(drive, "plain.md", name);
+			files.delete(drive, name);
+		}
+		assertTrue(files.list(drive, "").entries().isEmpty());
+		assertThrows(IllegalArgumentException.class, () -> files.preview(drive, "archive.ZIP!/secret"));
+
+		var folder = files.roots().stream().filter(r -> r.id().equals("file:files")).findFirst().orElseThrow();
+		assertThrows(IllegalArgumentException.class, () -> files.preview(folder, "note.txt:stream"),
+			"on Windows a colon names another stream of the file");
+	}
+
 	@Test void personalContentsAreBoundToTheCapturedUser() throws Exception {
 		EmbeddedVenue venue = shared.venue();
 		String first = Identity.of("browser-first").userDID(venue.did());

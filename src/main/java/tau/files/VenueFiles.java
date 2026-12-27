@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 import tau.EmbeddedVenue;
 import convex.core.data.ACell;
@@ -33,6 +34,11 @@ import covia.venue.storage.ContentProvider;
 public final class VenueFiles implements FileSource {
 
 	private static final long ACTION_SECONDS = 120;
+	/**
+	 * What the file adapter reads as an entry in an archive. The browser handles
+	 * ordinary files only: expanding an entry can bring a whole file into memory.
+	 */
+	private static final Pattern ARCHIVE_ENTRY = Pattern.compile("\\.(zip|jar)!", Pattern.CASE_INSENSITIVE);
 	private final FileAdapter files;
 	private final DLFSAdapter drives;
 	private final RequestContext context;
@@ -63,7 +69,7 @@ public final class VenueFiles implements FileSource {
 	}
 
 	@Override public Listing list(Root root, String path) throws Exception {
-		validate(path);
+		validate(root, path);
 		String name = name(root);
 		ACell result = root.id().startsWith("file:")
 			? file("list", Maps.of("root", name, "path", path))
@@ -137,7 +143,7 @@ public final class VenueFiles implements FileSource {
 
 	/** The adapters' reference to {@code path}: {@code file://<root>/<path>}, or {@code dlfs/<drive>/<path>}. */
 	private static AString reference(Root root, String path) {
-		validate(path);
+		validate(root, path);
 		String name = name(root);
 		return Strings.create(root.id().startsWith("file:") ? "file://" + name + "/" + path : "dlfs/" + name + "/" + path);
 	}
@@ -145,7 +151,7 @@ public final class VenueFiles implements FileSource {
 	/** A single-path operation's target: a folder root by name, a drive by its reference. */
 	private static AMap<AString, ACell> at(Root root, String path) {
 		return root.id().startsWith("file:")
-			? Maps.of("root", name(root), "path", validated(path))
+			? Maps.of("root", name(root), "path", validated(root, path))
 			: Maps.of("path", reference(root, path));
 	}
 
@@ -156,14 +162,16 @@ public final class VenueFiles implements FileSource {
 		return name;
 	}
 
-	private static String validated(String path) {
-		validate(path);
+	private static String validated(Root root, String path) {
+		validate(root, path);
 		return path;
 	}
 
-	private static void validate(String path) {
-		// The browser handles ordinary files only. Archive entry expansion can materialise an entire file.
-		if (path == null || path.startsWith("/") || path.contains("\\") || path.contains("!") || path.contains(":")) {
+	private static void validate(Root root, String path) {
+		// A drive's names may hold a colon, as an agent's "10:30 notes.md" does; on
+		// Windows, a colon in a folder's path names another stream of the file.
+		if (path == null || path.startsWith("/") || path.contains("\\") || ARCHIVE_ENTRY.matcher(path).find()
+				|| (path.contains(":") && !root.id().startsWith("dlfs:"))) {
 			throw new IllegalArgumentException("This path cannot be browsed.");
 		}
 		for (String part : path.split("/")) {
