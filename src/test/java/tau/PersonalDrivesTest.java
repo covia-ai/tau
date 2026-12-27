@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import convex.core.data.Maps;
+import convex.core.data.Strings;
 import covia.adapter.DLFSAdapter;
 
 class PersonalDrivesTest {
@@ -91,7 +92,12 @@ class PersonalDrivesTest {
 		drives.create("home");
 		venue.clientAs(did).run("v/ops/dlfs/write", Maps.of("drive", "work", "path", "note.txt", "content", "kept"))
 			.get(5, TimeUnit.SECONDS);
+		// Allowed in a drive since deleted, whose name is now free
+		venue.tau().allow(Strings.create(did), new AllowedChange("helper", true, "dlfs/projects", 1));
+		venue.tau().allow(Strings.create(did), new AllowedChange("helper", true, "dlfs/home", 2));
 		drives.rename("work", "projects");
+		assertEquals(List.of("dlfs/home"), venue.tau().allowedChanges(Strings.create(did)).stream().map(AllowedChange::place).toList(),
+			"a drive never comes under what was allowed in another of its name");
 		assertEquals(List.of("home", "projects"), drives.list());
 		DLFSAdapter adapter = (DLFSAdapter) venue.engine().getAdapter("dlfs");
 		assertEquals("kept", Files.readString(adapter.getDriveForIdentity(did, "projects").getPath("/note.txt")));
@@ -99,6 +105,8 @@ class PersonalDrivesTest {
 		assertThrows(IllegalArgumentException.class, () -> drives.rename("projects", "home"));
 		assertThrows(IllegalArgumentException.class, () -> drives.rename("projects", "a/b"));
 		assertThrows(IllegalArgumentException.class, () -> drives.rename("work", "other"), "the old name is gone");
+		assertThrows(IllegalArgumentException.class, () -> drives.rename("projects", ".."));
+		assertThrows(IllegalArgumentException.class, () -> drives.rename("projects", PersonalDrives.VAULT));
 		drives.create(PersonalDrives.VAULT);
 		assertThrows(IllegalArgumentException.class, () -> drives.rename(PersonalDrives.VAULT, "papers"));
 		assertEquals("kept", Files.readString(adapter.getDriveForIdentity(did, "projects").getPath("/note.txt")));

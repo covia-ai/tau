@@ -3365,13 +3365,6 @@ public final class Tau {
 		if (v != null) fileRoots().applyTo(v.engine());
 	}
 
-	/** Capture the principal before a settings action leaves the event thread. */
-	public PersonalDrives personalDrives() {
-		EmbeddedVenue v = venue;
-		String did = actingPrincipal();
-		return v == null || did == null ? null : new PersonalDrives(v, did);
-	}
-
 	/** The principal the app acts as: the venue itself as operator, else {@code id}'s user. */
 	private String actingDID(Identity id, EmbeddedVenue v) {
 		return actingAsOperator ? v.did() : id.userDID(v.did());

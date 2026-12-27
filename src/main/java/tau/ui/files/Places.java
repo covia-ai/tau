@@ -5,8 +5,8 @@ import java.util.Map;
 
 /**
  * Where files can live, as the person manages them from the Files screen:
- * folders on this computer and personal drives, each applied at once. Every method but {@link #folderNameProblem} may touch disk or
- * the venue, so runs off the event thread.
+ * folders on this computer and personal drives, each applied at once. Methods that throw may touch
+ * disk or the venue, so run off the event thread.
  */
 public interface Places {
 
@@ -20,13 +20,23 @@ public interface Places {
 	/** Takes the folder away from Tau; its files stay on this computer. */
 	void removeFolder(String name) throws Exception;
 
-	void createDrive(String name) throws Exception;
+	/**
+	 * The drives of the person whose files are on screen now, or null when
+	 * nobody's are. Asked for on the event thread before a dialog opens, so
+	 * that what it changes is what they were looking at.
+	 */
+	Drives drives();
 
-	/** Renames a drive, with everything in it. */
-	void renameDrive(String from, String to) throws Exception;
+	/** One person's drives; every method runs off the event thread. */
+	interface Drives {
+		void create(String name) throws Exception;
 
-	/** Deletes a drive and everything in it. */
-	void deleteDrive(String name) throws Exception;
+		/** Renames a drive, with everything in it. */
+		void rename(String from, String to) throws Exception;
+
+		/** Deletes a drive and everything in it. */
+		void delete(String name) throws Exception;
+	}
 
 	/** Whether the drive has to keep its name, because Tau finds it by that. */
 	boolean driveKeepsName(String name);

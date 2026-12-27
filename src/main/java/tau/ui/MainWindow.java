@@ -1265,17 +1265,17 @@ public final class MainWindow extends JFrame {
 				app.fileRoots().remove(name);
 				app.applyFileRoots();
 			}
-			@Override public void createDrive(String name) throws Exception {
-				drives().create(name);
+			@Override public Drives drives() {
+				// As Files is bound, not as the app now acts: on a switch of principal the screen follows a little later.
+				if (filesVenue == null || filesOwner == null) return null;
+				tau.PersonalDrives drives = new tau.PersonalDrives(filesVenue, filesOwner);
+				return new Drives() {
+					@Override public void create(String name) throws Exception { drives.create(name); }
+					@Override public void rename(String from, String to) throws Exception { drives.rename(from, to); }
+					@Override public void delete(String name) throws Exception { drives.delete(name); }
+				};
 			}
-			@Override public void renameDrive(String from, String to) throws Exception { drives().rename(from, to); }
-			@Override public void deleteDrive(String name) throws Exception { drives().delete(name); }
 			@Override public boolean driveKeepsName(String name) { return tau.PersonalDrives.VAULT.equals(name); }
-			private tau.PersonalDrives drives() {
-				tau.PersonalDrives drives = app.personalDrives();
-				if (drives == null) throw new IllegalStateException("Open " + APP_NAME + " to change your drives.");
-				return drives;
-			}
 			@Override public String folderNameProblem(String name) { return tau.FileRoots.nameProblem(name); }
 			@Override public String driveNameProblem(String name) { return tau.PersonalDrives.nameProblem(name); }
 			@Override public String suggestFolderName(java.nio.file.Path folder) { return tau.FileRoots.suggestName(folder); }

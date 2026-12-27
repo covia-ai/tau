@@ -10,6 +10,7 @@ import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
+import convex.dlfs.DLFSDriveManager;
 import covia.adapter.DLFSAdapter;
 import covia.venue.RequestContext;
 
@@ -51,7 +52,7 @@ public final class PersonalDrives {
 
 	/** Why {@code name} can't name a drive, or null when it can. */
 	public static String nameProblem(String name) {
-		return (name == null || name.isBlank() || name.length() > 64 || name.matches(".*[/\\\\:].*"))
+		return (name == null || name.isBlank() || name.length() > 64 || !DLFSDriveManager.isValidDriveName(name))
 			? "Use a drive name of 1–64 characters without slashes or colons." : null;
 	}
 
@@ -70,21 +71,39 @@ public final class PersonalDrives {
 		if (VAULT.equals(from)) throw new IllegalArgumentException("The vault keeps its name, so your assistant can find it.");
 		String problem = nameProblem(to);
 		if (problem != null) throw new IllegalArgumentException(problem);
+		if (VAULT.equals(to)) throw new IllegalArgumentException("Only the vault can be called that.");
 		if (from.equals(to)) return;
 		RequestContext owner = RequestContext.of(Strings.create(did));
 		DLFSAdapter adapter = adapter();
 		// Asked first: a user who never had a drive has no key to open their drives with.
 		if (!list().contains(from)) throw new IllegalArgumentException("That drive is no longer there.");
+		askAgainAbout(to);
 		boolean renamed = venue.engine().application().transact(draft -> adapter.drives(owner, draft).renameDrive(from, to));
 		if (!renamed) {
 			throw new IllegalArgumentException(list().contains(from) ? "That drive already exists." : "That drive is no longer there.");
 		}
+		askAgainAbout(from);
 		venue.durable();
 	}
 
 	/** Deletes a drive and everything in it, as the person's own operation, so it leaves a record. */
 	public void delete(String name) throws Exception {
 		venue.clientAs(did).run("v/ops/dlfs/delete-drive", Maps.of("drive", name)).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		askAgainAbout(name);
+		venue.durable();
+	}
+
+	/**
+	 * Takes back what agents were always allowed to do in the drive called
+	 * {@code name}. It is kept by name, so another drive given the name would
+	 * otherwise come under it.
+	 */
+	private void askAgainAbout(String name) {
+		TauAdapter tau = venue.tau();
+		if (tau == null) return;
+		for (AllowedChange change : tau.allowedChanges(Strings.create(did))) {
+			if (change.place().equals("dlfs/" + name)) tau.askAgain(Strings.create(did), change);
+		}
 	}
 
 	private DLFSAdapter adapter() {

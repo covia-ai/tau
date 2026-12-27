@@ -51,9 +51,7 @@ class FilesNavigationTest {
 		@Override public void addFolder(String name, Path folder, boolean readOnly) { }
 		@Override public void setReadOnly(String name, boolean readOnly) { }
 		@Override public void removeFolder(String name) { }
-		@Override public void createDrive(String name) { }
-		@Override public void renameDrive(String from, String to) { }
-		@Override public void deleteDrive(String name) { }
+		@Override public Drives drives() { return null; }
 		@Override public boolean driveKeepsName(String name) { return name.equals("vault"); }
 		@Override public String folderNameProblem(String name) { return null; }
 		@Override public String driveNameProblem(String name) { return null; }

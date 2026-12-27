@@ -88,10 +88,11 @@ final class PlaceActions {
 		}
 		JMenuItem delete = new JMenuItem("Delete drive…");
 		delete.addActionListener(e -> {
-			if (!Dialogs.confirmDanger(browser, "Delete drive", column(
+			Places.Drives drives = places.drives();
+			if (drives == null || !Dialogs.confirmDanger(browser, "Delete drive", column(
 				Labels.text("Delete “" + name + "” and everything in it?"),
 				Labels.small("Your agents lose it too. This can't be undone.")), "Delete")) return;
-			change(p -> p.deleteDrive(name), "“" + name + "” deleted", null);
+			change(p -> drives.delete(name), "“" + name + "” deleted", null);
 		});
 		menu.add(delete);
 	}
@@ -128,13 +129,20 @@ final class PlaceActions {
 	}
 
 	void newDrive() {
+		Places.Drives drives = places.drives();
+		if (drives == null) return;
 		nameDrive("New personal drive", null, "Stored inside " + APP_NAME + ", for you and your agents.",
-			name -> run(p -> p.createDrive(name), () -> browser.refreshTo("dlfs:" + name), false));
+			name -> run(p -> drives.create(name), () -> browser.refreshTo("dlfs:" + name), false));
 	}
 
 	private void renameDrive(String from) {
+		Places.Drives drives = places.drives();
+		if (drives == null) return;
 		nameDrive("Rename drive", from, "Its files stay as they are. Your agents find it under the new name.",
-			name -> change(p -> p.renameDrive(from, name), "“" + from + "” is now “" + name + "”", "dlfs:" + name));
+			name -> run(p -> drives.rename(from, name), () -> {
+				browser.refreshRenamed("dlfs:" + from, "dlfs:" + name);
+				browser.sidebarToast("“" + from + "” is now “" + name + "”");
+			}, false));
 	}
 
 	/** Asks for a drive's name until it can be used or the person gives up; keeping {@code current}, if any, does nothing. */
