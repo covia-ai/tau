@@ -11,6 +11,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DynamicTest;
@@ -94,6 +96,8 @@ class TauSkillsTest {
 			TauSkillsTest::resolverReportsDeclarations));
 		tests.add(DynamicTest.dynamicTest("every top-level skill is a useful first load",
 			TauSkillsTest::everyTopLevelSkillIsAUsefulFirstLoad));
+		tests.add(DynamicTest.dynamicTest("an operation's input is spelt out with the fields it takes",
+			TauSkillsTest::spelledOutInputsMatchTheirOperations));
 		return tests;
 	}
 
@@ -112,6 +116,47 @@ class TauSkillsTest {
 			assertFalse(strings(RT.getIn(skill, "tools")).isEmpty(),
 				path + " reveals children but brings no tools of its own: a bare router");
 		}
+	}
+
+	/** An operation path or tool name, then its input's fields: {@code `v/ops/agent/request` with `{agentId, input}`}. */
+	private static final Pattern SPELLED = Pattern.compile("`([a-z0-9_/-]+)`(?: with input)? `\\{([A-Za-z]+\\??(?:, [A-Za-z]+\\??)*)\\}`");
+
+	/**
+	 * Where a body spells out an operation's input, it names every field the
+	 * operation requires and none it lacks. A call set for later is made with
+	 * nobody there to see it fail, so what the skill says is what has to work.
+	 */
+	private static void spelledOutInputsMatchTheirOperations() throws Exception {
+		Set<String> spelled = new HashSet<>();
+		for (String path : TauSkillsAdapter.SHIPPED) {
+			ACell skill = readSkill(path, path + " is not a loadable skill");
+			Matcher m = SPELLED.matcher(str(RT.getIn(venue.resolve(userDID, path), "content", "inline")));
+			while (m.find()) {
+				String op = m.group(1);
+				if (!op.contains("/")) {
+					String tool = op;
+					op = strings(RT.getIn(skill, "tools")).stream()
+						.filter(t -> t.substring("v/ops/".length()).replaceAll("[/-]", "_").equals(tool)).findFirst().orElse(null);
+					assertNotNull(op, path + " spells out the input of a tool it does not bring: " + tool);
+				}
+				ACell input = RT.getIn(venue.resolve(userDID, op), Fields.OPERATION, "input");
+				assertNotNull(input, path + " spells out the input of an operation that does not resolve: " + op);
+				Set<String> named = new HashSet<>();
+				Set<String> needed = new HashSet<>();
+				for (String field : m.group(2).split(", ")) {
+					String name = field.replace("?", "");
+					named.add(name);
+					if (name.equals(field)) needed.add(name);
+					assertNotNull(RT.getIn(input, "properties", name), path + ": " + op + " takes no field " + name);
+				}
+				for (String field : strings(RT.getIn(input, "required"))) {
+					assertTrue(needed.contains(field), path + ": " + op + " requires " + field + ", and the skill says only " + named);
+				}
+				spelled.add(op);
+			}
+		}
+		assertTrue(spelled.contains("v/ops/agent/request"),
+			"no skill says how to schedule an agent's own later work; found " + spelled);
 	}
 
 	/** Check one route to each distinct venue skill, including indirect reveals. */

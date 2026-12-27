@@ -89,4 +89,44 @@ class ScheduledChatTest {
 			chats.close();
 		}
 	}
+
+	/**
+	 * An agent's own later work, asked for as the automation skill says: the
+	 * agent by its DID, this chat's session and an input. It wakes the agent in
+	 * that chat, where the owner reads it.
+	 */
+	@Test
+	void anAgentsOwnLaterWorkRunsInItsChat() throws Exception {
+		EmbeddedVenue venue = shared.venue();
+		AString owner = Strings.create(Identity.of("scheduled-request").userDID(venue.did()));
+		venue.engine().getVenueState().users().ensure(owner.toString());
+		String agentId = "later-agent";
+		AString agent = Principals.agentDID(owner, Strings.create(agentId));
+		ChatSession chat = new ChatSession(venue.clientAs(owner.toString()), new AppConfig.Chat(agentId,
+			AppConfig.DEFAULT_OPERATION, AppConfig.ECHO_LLM_OPERATION, "Echo the user."), "Owner");
+		String sid = chat.send("remind me later").sessionId();
+
+		// Scheduled by the agent itself, with its own authority.
+		RequestContext asAgent = venue.engine().context(owner, agent);
+		ACell scheduled = venue.engine().jobs().invokeOperation("v/ops/scheduler/schedule", Maps.of(
+			"operation", "v/ops/agent/request", "after", 3_600_000L, "track", true,
+			"input", Maps.of("agentId", agent, "sessionId", sid, "input", Maps.of("task", "say it is time"))),
+			asAgent).awaitResult(30_000);
+		venue.engine().jobs().invokeOperation("v/ops/scheduler/trigger",
+			Maps.of("handle", RT.getIn(scheduled, "handle")), RequestContext.of(owner)).awaitResult(30_000);
+
+		PrivateChats chats = new PrivateChats(venue.engine());
+		try {
+			long until = System.nanoTime() + 15_000_000_000L;
+			String said;
+			do {
+				said = String.valueOf(PrivateChats.conversation(chats.session(owner.toString(), agentId, Strings.create(sid))));
+				if (said.contains("say it is time")) return;
+				Thread.sleep(20);
+			} while (System.nanoTime() < until);
+			assertTrue(said.contains("say it is time"), "the scheduled work never reached the chat: " + said);
+		} finally {
+			chats.close();
+		}
+	}
 }

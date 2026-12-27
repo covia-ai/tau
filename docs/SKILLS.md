@@ -398,6 +398,11 @@ test can:
   assistant holds it. Otherwise it names the skill that does. The test catches
   a tool that another shipped skill brings, not a misspelt name. The envoy
   skill is the exception: an envoy's setup brings its tools.
+- **Inputs.** Where a body spells out an operation's input, as
+  `` `v/ops/agent/request` with input `{agentId, sessionId, input}` ``, it names every
+  field the operation requires and none it lacks; `?` marks an optional one.
+  Spell it out for a call made later, with nobody there to see it fail.
+  `TauSkillsTest` checks this against the operation itself.
 
 ## Skills that move
 
@@ -421,8 +426,9 @@ A change that takes a child away from a parent adds the old listing to
 `SkillShapeTest` reads the resources alone and checks the shape above.
 `TauSkillsTest` is driven by the shipped list: every skill resolves,
 every tool it declares exists, every child it reveals loads with its tools
-including the venue skills it points at, and no top-level skill reveals
-children without tools of its own. `SkillIndexTest` follows named loads
+including the venue skills it points at, no top-level skill reveals
+children without tools of its own, and an input a body spells out matches its
+operation. `SkillIndexTest` follows named loads
 through the resolver, including personal overrides, bot identities and
 token guidance reached through different parents.
 
