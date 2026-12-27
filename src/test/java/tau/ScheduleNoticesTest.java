@@ -269,9 +269,10 @@ class ScheduleNoticesTest {
 			Job first = s.running(RT.getIn(s.run("v/ops/scheduler/schedule", every), "handle"));
 			Job second = s.running(next(s));
 			assertNotEquals(first.getID(), second.getID());
+			s.run("v/ops/scheduler/cancel", Maps.of("handle", next(s)));
+			// Closing ends both, and no job of the owner's begins after it.
 			first.cancel(AAdapter.VENUE_SHUT_DOWN);
 			second.cancel(AAdapter.VENUE_SHUT_DOWN);
-			s.run("v/ops/scheduler/cancel", Maps.of("handle", next(s)));
 			long opened = Setup.afterNow();
 
 			assertEquals(1, s.lookBack(opened));
