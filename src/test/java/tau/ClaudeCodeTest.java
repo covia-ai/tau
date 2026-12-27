@@ -24,6 +24,7 @@ import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
+import convex.core.util.JSON;
 import covia.grid.Job;
 import covia.grid.Venue;
 import covia.venue.RequestContext;
@@ -99,11 +100,37 @@ class ClaudeCodeTest {
 	private static final ClaudeCode.Choices REVIEWED = new ClaudeCode.Choices(true, false, true,
 		ClaudeCode.Choices.DEFAULT_BUDGET_USD);
 
+	/** The projects a config.json of {@code json5} in {@code home} names. */
+	private static ClaudeCodeProjects named(String json5) {
+		return AppConfig.parse(json5, home).claudeCodeProjects();
+	}
+
+	/** The projects of a config.json that declares {@code scratch} in the adapter's own form. */
+	private static ClaudeCodeProjects scratch() {
+		return named("{venue: {adapters: {claudecode: {projects: {scratch: " + JSON.toString(project.toString()) + "}}}}}");
+	}
+
 	@Test
-	void noProjectOfTausOwnUntilTheOwnerHasReviewed() {
+	void noStandardProjectUntilTheOwnerHasReviewed() {
 		AMap<AString, ACell> cfg = Maps.of("command", "claude");
-		assertEquals(cfg, ClaudeCode.withDefaultProject(cfg, home, ClaudeCode.Choices.DEFAULTS));
-		assertEquals(cfg, ClaudeCode.withDefaultProject(cfg, home, null));
+		assertEquals(Maps.empty(), ClaudeCode.withProjects(cfg, named("{}"), ClaudeCode.Choices.DEFAULTS).get(Strings.create("projects")));
+	}
+
+	@Test
+	void everyStandardProjectHasThePermissionsOfTausOwn() throws Exception {
+		Path covia = Files.createDirectories(home.resolve("covia"));
+		ClaudeCodeProjects projects = named("{claudeCode: {projects: {covia: " + JSON.toString(covia.toString())
+			+ ", gone: " + JSON.toString(home.resolve("gone").toString()) + "}}}");
+		for (ClaudeCode.Choices choices : new ClaudeCode.Choices[] { REVIEWED, REVIEWED.withGithub(true).withAuto(true) }) {
+			AMap<AString, ACell> cfg;
+			try (var quiet = ExpectedLogs.warn(ClaudeCode.class, "Claude Code: project")) {
+				cfg = ClaudeCode.withProjects(Maps.empty(), projects, choices);
+			}
+			assertEquals(Strings.create(covia.toString()), RT.getIn(cfg, "projects", "covia", "path"));
+			assertEquals(ClaudeCode.options(choices), RT.getIn(cfg, "projects", "covia", "options"));
+			assertEquals(RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options"), RT.getIn(cfg, "projects", "covia", "options"));
+			assertNull(RT.getIn(cfg, "projects", "gone"), "a missing directory costs that project alone");
+		}
 	}
 
 	/**
@@ -177,7 +204,7 @@ class ClaudeCodeTest {
 	@Test
 	void tausOwnSourceIsAProjectByDefault() throws Exception {
 		Path dir = ClaudeCode.checkoutDir(home);
-		AMap<AString, ACell> cfg = ClaudeCode.withDefaultProject(Maps.of("command", "claude"), home, REVIEWED);
+		AMap<AString, ACell> cfg = ClaudeCode.withProjects(Maps.of("command", "claude"), named("{}"), REVIEWED);
 		assertTrue(Files.isDirectory(dir), "created empty, for the assistant to clone into");
 		assertEquals(Strings.create(dir.toString()), RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "path"));
 		assertEquals(Strings.create("dontAsk"), RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "permissionMode"),
@@ -203,12 +230,11 @@ class ClaudeCodeTest {
 		assertTrue(String.valueOf(RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "description")).contains(ClaudeCode.REPOSITORY),
 			"the description says where to clone from");
 		assertEquals(Strings.create("claude"), RT.getIn(cfg, "command"), "other settings pass through");
-		assertEquals(cfg, ClaudeCode.withDefaultProject(cfg, home, REVIEWED), "declared once");
 
-		// A project of that name declared by the owner wins.
-		AMap<AString, ACell> mine = Maps.of("projects", Maps.of(ClaudeCode.PROJECT, "/my/checkout"));
-		assertEquals(mine, ClaudeCode.withDefaultProject(mine, home, REVIEWED));
-		assertEquals(mine, ClaudeCode.withDefaultProject(mine, null, REVIEWED), "no home, no default");
+		// A project of that name declared by the owner wins, with the options they gave it.
+		ClaudeCodeProjects mine = named("{venue: {adapters: {claudecode: {projects: {tau: '/my/checkout'}}}}}");
+		assertEquals(Maps.of("projects", Maps.of(ClaudeCode.PROJECT, "/my/checkout")),
+			ClaudeCode.withProjects(Maps.empty(), mine, REVIEWED));
 	}
 
 	@Test
@@ -216,7 +242,7 @@ class ClaudeCodeTest {
 		// As declared, the project is the venue's: the owner cannot use it.
 		assertNull(project(user, "scratch"), "not the owner's until the identity is bound");
 
-		ClaudeCode.own(venue, userDID, home, REVIEWED);
+		assertNull(ClaudeCode.own(venue, userDID, scratch(), REVIEWED), "in use at once");
 		ACell scratch = project(user, "scratch");
 		assertNotNull(scratch, "the owner's after binding");
 		assertEquals(Strings.create(userDID), RT.getIn(scratch, "user"));
@@ -231,24 +257,39 @@ class ClaudeCodeTest {
 		assertThrows(Exception.class, () -> run(other, Maps.of("project", "scratch", "prompt", "cwd")));
 
 		// Binding again changes nothing (already the owner's).
-		ClaudeCode.own(venue, userDID, home, REVIEWED);
+		ClaudeCode.own(venue, userDID, scratch(), REVIEWED);
 		assertNotNull(project(user, "scratch"));
 
-		// New choices re-apply to Tau's own project only; the owner's stays as declared.
-		ClaudeCode.own(venue, userDID, home, new ClaudeCode.Choices(true, true, true, 0));
+		// New choices re-apply to the standard projects only; a declared one stays as written.
+		ClaudeCode.own(venue, userDID, scratch(), new ClaudeCode.Choices(true, true, true, 0));
 		AMap<AString, ACell> cfg = venue.engine().adapterConfig(ClaudeCode.ADAPTER);
 		assertNull(RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "disallowedTools"), "GitHub sign-in allowed now");
 		assertNull(RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "maxBudgetUsd"), "no cap");
-		ClaudeCode.own(venue, userDID, home, ClaudeCode.Choices.DEFAULTS);
+		assertNotNull(RT.getIn(cfg, "command"), "the adapter's other settings stay");
+		ClaudeCode.own(venue, userDID, scratch(), ClaudeCode.Choices.DEFAULTS);
 		assertNull(project(user, ClaudeCode.PROJECT), "not reviewed: Tau's own project is gone");
 		assertNotNull(project(user, "scratch"), "declaring a project was the owner's choice: it runs until they use the switch");
 
 		// Turned off, the switch covers every project; turned on again, the declared one is back as it was.
-		ClaudeCode.own(venue, userDID, home, REVIEWED.withJobs(false));
+		ClaudeCode.own(venue, userDID, scratch(), REVIEWED.withJobs(false));
 		assertNull(project(user, "scratch"), "off means no job runs anywhere");
 		assertThrows(Exception.class, () -> run(user, Maps.of("project", "scratch", "prompt", "cwd")));
-		ClaudeCode.own(venue, userDID, home, REVIEWED);
+		ClaudeCode.own(venue, userDID, scratch(), REVIEWED);
 		assertEquals(scratch, project(user, "scratch"));
+
+		// Projects the owner changes on screen reach the running venue without a restart.
+		Path moved = Files.createDirectories(home.resolve("moved"));
+		assertNull(ClaudeCode.own(venue, userDID, named("{claudeCode: {projects: {covia: "
+			+ JSON.toString(moved.toString()) + "}}}"), REVIEWED));
+		assertEquals(Strings.create(moved.toString()), RT.getIn(project(user, "covia"), "path"));
+		assertNull(project(user, "scratch"), "one no longer named is gone");
+
+		// Settings the adapter refuses are reported, and what ran before still does.
+		ClaudeCodeProjects broken = named("{venue: {adapters: {claudecode: {projects: {lost: '/no/such/folder'}}}}}");
+		try (var quiet = ExpectedLogs.warn(ClaudeCode.class, "Could not give Claude Code")) {
+			assertNotNull(ClaudeCode.own(venue, userDID, broken, REVIEWED));
+		}
+		assertNotNull(project(user, "covia"));
 	}
 
 	@Test

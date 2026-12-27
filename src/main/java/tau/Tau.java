@@ -94,6 +94,8 @@ public final class Tau {
 
 	/** Read at launch, and again by a restart ({@link #prepareRestart}). */
 	private volatile AppConfig config;
+	/** The Claude Code projects in use: config.json's as last read, then as the owner has changed them since. */
+	private volatile ClaudeCodeProjects claudeCodeProjects;
 	private final Path configPath;
 	/** Starting at Windows sign-in, which the owner opts into. */
 	private final StartAtSignIn signIn;
@@ -260,6 +262,7 @@ public final class Tau {
 
 	Tau(AppConfig config, Path configPath, Prefs prefs) {
 		this.config = config;
+		this.claudeCodeProjects = config.claudeCodeProjects();
 		this.configPath = configPath;
 		this.signIn = StartAtSignIn.forThisProcess(configPath);
 		this.prefs = prefs;
@@ -815,6 +818,7 @@ public final class Tau {
 			closeVenue();
 			venue = null;
 			config = fresh;
+			claudeCodeProjects = fresh.claudeCodeProjects();
 			launchVenueWith(Vault.secure(fresh.venueConfig(), seedHex), this::restarted);
 			renewToolToken(); // signed by the new venue, in case one was refreshed while it was down
 		} catch (Exception e) {
@@ -2024,10 +2028,47 @@ public final class Tau {
 		return v != null && v.engine().getAdapter(ClaudeCode.ADAPTER) != null;
 	}
 
-	/** Whether config.json declares Claude Code projects of the owner's own. */
-	public boolean claudeCodeDeclaresProjects() {
+	/** The projects Claude Code may work in. */
+	public ClaudeCodeProjects claudeCodeProjects() {
+		return claudeCodeProjects;
+	}
+
+	/** Points a Claude Code project at another directory. The owner's alone, as are the two below: no operation reaches them. */
+	public ClaudeCodeProjects.Change setClaudeCodeDirectory(String name, String directory) {
+		return changeClaudeCodeProjects(() -> ClaudeCodeProjects.setDirectory(configPath, name, directory));
+	}
+
+	/** Adds a Claude Code project under the limits set in Settings. */
+	public ClaudeCodeProjects.Change addClaudeCodeProject(String name, String directory) {
+		return changeClaudeCodeProjects(() -> ClaudeCodeProjects.add(configPath, name, directory));
+	}
+
+	/** Takes a Claude Code project off the list; its directory stays. */
+	public ClaudeCodeProjects.Change removeClaudeCodeProject(String name) {
+		return changeClaudeCodeProjects(() -> ClaudeCodeProjects.remove(configPath, name));
+	}
+
+	/** Saves a change to the projects in config.json, then gives them to the running venue. */
+	private ClaudeCodeProjects.Change changeClaudeCodeProjects(java.util.concurrent.Callable<ClaudeCodeProjects> change) {
+		// A restart has read config.json already, so the venue would come up without the change.
+		if (restarting.get()) return new ClaudeCodeProjects.Change(false, APP_NAME + " is restarting. Try again in a moment.");
+		try {
+			claudeCodeProjects = change.call();
+		} catch (IllegalArgumentException refused) {
+			return new ClaudeCodeProjects.Change(false, refused.getMessage());
+		} catch (Exception e) {
+			log.warn("Could not change the Claude Code projects in {}", configPath, e);
+			return new ClaudeCodeProjects.Change(false, "Couldn't change config.json: " + rootMessage(e));
+		}
+		String notInUse = ownClaudeCode(claudeCodeChoices());
+		return new ClaudeCodeProjects.Change(true, notInUse == null ? null : "Saved. " + notInUse);
+	}
+
+	/** Gives the venue the owner's projects under {@code choices}; null when it uses them, else why not. */
+	private String ownClaudeCode(ClaudeCode.Choices choices) {
 		EmbeddedVenue v = venue;
-		return v != null && ClaudeCode.declaresProjects(v.engine());
+		Identity id = identity;
+		return ClaudeCode.own(v, v == null || id == null ? null : id.userDID(v.did()), claudeCodeProjects, choices);
 	}
 
 	/** What the owner allows jobs handed to Claude Code. */
@@ -2036,13 +2077,12 @@ public final class Tau {
 		return ClaudeCode.Choices.of(v == null ? null : v.tau());
 	}
 
-	/** Keeps the owner's choices and applies them to Tau's own project at once. */
+	/** Keeps the owner's choices and applies them to every standard project at once. */
 	public void saveClaudeCodeChoices(ClaudeCode.Choices choices) {
 		EmbeddedVenue v = venue;
-		Identity id = identity;
 		if (v == null || v.tau() == null) return;
 		choices.save(v.tau());
-		if (id != null) ClaudeCode.own(v, id.userDID(v.did()), config.home(), choices);
+		ownClaudeCode(choices);
 	}
 
 	public void forgetMoltbook() {
@@ -3192,7 +3232,7 @@ public final class Tau {
 		if (id.did() == null) persistIdentity(bound);
 		config = OlderInstall.assistant(config, agentId -> v.agentRecord(bound.userDID(v.did()), agentId) != null);
 		// The Claude Code projects are the owner's to use, Tau's own source among them.
-		ClaudeCode.own(v, bound.did(), config.home());
+		ClaudeCode.own(v, bound.did(), claudeCodeProjects);
 		renewToolToken(); // unlocked again: local tools need not wait for the hour
 		resumeSignIns(v);
 		// Unattended work hears a plan refusal even when no window ever opens.

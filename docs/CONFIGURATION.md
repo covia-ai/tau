@@ -556,6 +556,27 @@ then reads *Stopped* ([DESIGN.md](DESIGN.md#the-assistant)). The button reads
 button comes back. Both stops are the venue's own, `agent:cancelTurn`, asked
 for as you.
 
+### `claudeCode`
+
+The [Claude Code projects](INTEGRATIONS.md#projects) that work within the limits
+set in *Settings → Connections → Claude Code*, each a name and a full path (`~`
+is your home folder):
+
+```json5
+"claudeCode": {
+  "projects": {
+    "covia": "~/Developer/covia",
+    "tau": "~/Developer/tau"            // instead of ~/.tau/code/tau; null for no such project
+  }
+}
+```
+
+That page writes this key, and the folder of a project declared under
+`venue.adapters.claudecode.projects`
+([with options of its own](INTEGRATIONS.md#a-project-with-options-of-its-own)).
+It changes only those entries, so your comments and everything else in the file
+stay as you wrote them.
+
 ### `plan`
 
 The paid plan: models included through the plan service, beside your own keys.

@@ -24,7 +24,7 @@ import covia.venue.Config;
 
 /**
  * Tau configuration: a JSON5 file (default {@code ~/.tau/config.json})
- * with three sections.
+ * in sections.
  *
  * <ul>
  *   <li>{@code theme} — {@code "dark"} (default) or {@code "light"}, the mode to start
@@ -35,6 +35,8 @@ import covia.venue.Config;
  *       option the Covia runtime understands can be set without Tau
  *       knowing about it.</li>
  *   <li>{@code chat} — the agent the chat window talks to.</li>
+ *   <li>{@code claudeCode}: the projects Claude Code works in under the limits
+ *       set in Settings ({@link ClaudeCodeProjects}).</li>
  *   <li>{@code plan}: the paid plan ({@link tau.plan.PlanSettings}); off unless
  *       {@code enabled} is true, and then only its screens and calls appear.</li>
  * </ul>
@@ -101,8 +103,10 @@ public final class AppConfig {
 			// 127.0.0.1, encrypted persistent store at ~/.tau/venue.etch,
 			// anonymous access disabled, users auto-created, MCP endpoint enabled,
 			// plus confined files and code (writable) and logs (read-only) roots.
-			// Claude Code projects go under "adapters": {"claudecode": {"projects":
-			// {...}}} here; Tau's own source is one by default (docs/INTEGRATIONS.md).
+			// Claude Code projects are added in the app (Settings → Connections →
+			// Claude Code), which keeps them in this file. One with options of its
+			// own goes under "adapters": {"claudecode": {"projects": {...}}} here
+			// (docs/INTEGRATIONS.md).
 			// Voice typing transcribes on this computer; "adapters": {"speech": {...}}
 			// can choose another engine or model (docs/VOICE.md).
 			"venue": {
@@ -355,6 +359,11 @@ public final class AppConfig {
 	 */
 	public TrustedSites trustedSites() {
 		return new TrustedSites(home, configuredVenue);
+	}
+
+	/** The projects Claude Code may work in, as the file named them when it was read. */
+	ClaudeCodeProjects claudeCodeProjects() {
+		return ClaudeCodeProjects.of(raw, home);
 	}
 
 	/** The complete venue config to launch: defaults with the user's keys applied. */

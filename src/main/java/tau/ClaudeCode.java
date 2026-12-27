@@ -24,8 +24,8 @@ import covia.venue.Engine;
 /**
  * Claude Code as one of the assistant's abilities: Covia's {@code claudecode}
  * adapter, running in Tau's venue, drives the {@code claude} CLI already
- * installed on this computer in the project directories the owner declares
- * under {@code venue.adapters.claudecode.projects} in {@code config.json}.
+ * installed on this computer in the project directories the owner names in
+ * Settings or in {@code config.json} ({@link ClaudeCodeProjects}).
  *
  * <p>Tau adds two things to the adapter's own rules, both applied by
  * {@link #own} once the venue is up and the owner's identity is bound to it:</p>
@@ -34,24 +34,24 @@ import covia.venue.Engine;
  *       On a shared venue the adapter defaults a project to the venue
  *       identity, which only the operator's agents may use; here the venue is
  *       the owner's own and the assistant acts as their user.</li>
- *   <li><b>Tau's own source is a project by default</b>: {@value #PROJECT}
- *       at {@code <home>/code/tau}, a directory Tau creates empty
- *       for the assistant to clone {@value #REPOSITORY} into, where Claude Code
- *       works with the everyday developer tools allowed
+ *   <li><b>A standard project's permissions are Tau's to give</b>: in one,
+ *       Claude Code works with the everyday developer tools allowed
  *       ({@link #DEVELOPER_TOOLS}): headless, nobody can answer a prompt, so
  *       building, testing, git and editing go through without one and
  *       anything else is refused ({@code dontAsk}), unless the owner chose
  *       Claude Code's {@code auto} mode, whose own checks then judge it. It loads no MCP servers:
  *       not the owner's own Claude Code ones, which would otherwise reach
- *       their signed-in accounts from an unattended task. That is how the assistant
- *       improves Tau itself. The owner keeps the name by
- *       declaring a {@value #PROJECT} project of their own (a developer's
- *       checkout, say), which replaces the default.</li>
+ *       their signed-in accounts from an unattended task.</li>
  * </ul>
  *
- * <p>Naming any other directory is still the owner's decision, made in the
- * file. The {@code code} directory is also a file root ({@link AppConfig}), so
- * the assistant can read a checkout directly.</p>
+ * <p>Tau's own source is a standard project from the start: {@value #PROJECT}
+ * at {@code <home>/code/tau}, a directory Tau creates empty for the assistant
+ * to clone {@value #REPOSITORY} into, which is how it improves Tau itself. The
+ * owner may point it at a checkout of their own.</p>
+ *
+ * <p>Naming any other directory is the owner's decision alone. The {@code code}
+ * directory is also a file root ({@link AppConfig}), so the assistant can read
+ * a checkout directly.</p>
  */
 public final class ClaudeCode {
 
@@ -128,14 +128,14 @@ public final class ClaudeCode {
 	/**
 	 * What the owner allows a job Tau hands to Claude Code, chosen in
 	 * Settings → Connections → Claude Code and kept in Tau's own state.
-	 * Careful by default: Tau's own project is not there until the owner has
+	 * Careful by default: no standard project is there until the owner has
 	 * reviewed what Claude Code can use, the owner's GitHub sign-in is withheld,
 	 * and each job has a spending limit. Internet use (web search, package
 	 * installs) stays on because builds need it; the notice says so.
 	 *
 	 * <p>The switch covers every project. Until the owner has used it, though, a
-	 * project they declared in {@code config.json} runs, since declaring it was
-	 * their choice; turned off, none does.</p>
+	 * project {@linkplain ClaudeCodeProjects declared} with options of its own
+	 * runs, since declaring it was their choice; turned off, none does.</p>
 	 *
 	 * @param reviewed  the owner has seen what Claude Code can use and turned jobs on
 	 * @param github    jobs may use the owner's git and GitHub sign-ins (push, open pull requests)
@@ -181,12 +181,12 @@ public final class ClaudeCode {
 			return new Choices(reviewed, github, internet, usd, auto, decided);
 		}
 
-		/** Whether projects the owner declared in {@code config.json} run. */
+		/** Whether projects declared with options of their own run. */
 		public boolean declaredRun() {
 			return reviewed || !decided;
 		}
 
-		/** Whether any job can run, given whether {@code config.json} declares projects. */
+		/** Whether any job can run, given whether a project is declared with options of its own. */
 		public boolean running(boolean declaresProjects) {
 			return reviewed || (declaresProjects && declaredRun());
 		}
@@ -231,13 +231,8 @@ public final class ClaudeCode {
 		"Bash(pip install:*)", "Bash(pip3 install:*)", "Bash(pipx install:*)", "Bash(uv add:*)", "Bash(uv pip install:*)",
 		"Bash(cargo install:*)", "Bash(go install:*)", "Bash(gem install:*)", "Bash(bun add:*)");
 
-	/**
-	 * The adapter configuration Tau started with, before it added its own
-	 * project, per venue: re-applying the owner's choices starts from it, so a
-	 * project the owner declared stays exactly as written.
-	 */
-	private static final java.util.Map<Engine, AMap<AString, ACell>> STARTED_WITH =
-		java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+	/** What {@link #own} says when the venue started without the adapter. */
+	static final String NEEDS_RESTART = "Restart " + APP_NAME + " to use it.";
 
 	private ClaudeCode() {
 	}
@@ -259,83 +254,75 @@ public final class ClaudeCode {
 	}
 
 	/**
-	 * Adds the default {@value #PROJECT} project when none of that name is
-	 * declared, and makes every project without an explicit {@code user} the
-	 * owner's, by re-configuring the running adapter. A no-op when the adapter
-	 * is not on the venue (not registered, disabled, or its configuration was
-	 * rejected at launch) or when nothing changes. Best-effort: a rejected
-	 * configuration is logged, never thrown. {@code home} is the Tau
-	 * data directory the checkout lives under; null skips the default project.
+	 * Gives the running adapter {@code projects}, each without an explicit
+	 * {@code user} the owner's, under the owner's stored choices. The adapter's
+	 * other settings stay as they are.
+	 *
+	 * @return null when the venue now uses them, else why not, for the owner
 	 */
-	public static void own(EmbeddedVenue venue, String userDID, Path home) {
-		if (venue == null) return;
-		own(venue, userDID, home, Choices.of(venue.tau()));
+	static String own(EmbeddedVenue venue, String userDID, ClaudeCodeProjects projects) {
+		return own(venue, userDID, projects, Choices.of(venue == null ? null : venue.tau()));
 	}
 
-	/** As {@link #own(EmbeddedVenue, String, Path)}, under the given choices rather than the stored ones. */
-	static void own(EmbeddedVenue venue, String userDID, Path home, Choices choices) {
-		if (venue == null || userDID == null) return;
+	/** As {@link #own(EmbeddedVenue, String, ClaudeCodeProjects)}, under the given choices rather than the stored ones. */
+	static String own(EmbeddedVenue venue, String userDID, ClaudeCodeProjects projects, Choices choices) {
+		if (venue == null || userDID == null) return NEEDS_RESTART;
 		Engine engine = venue.engine();
-		if (engine.getAdapter(ADAPTER) == null) return;
+		// Not registered, disabled, or its settings were refused at launch.
+		if (engine.getAdapter(ADAPTER) == null) return NEEDS_RESTART;
 		AMap<AString, ACell> current = engine.adapterConfig(ADAPTER);
-		AMap<AString, ACell> base = STARTED_WITH.computeIfAbsent(engine, e -> (current == null) ? Maps.empty() : current);
-		AMap<AString, ACell> owned = owned(withDefaultProject(declared(base, choices), home, choices), userDID);
-		if (owned.equals(current)) return;
+		AMap<AString, ACell> owned = owned(withProjects(current, projects, choices), userDID);
+		if (owned.equals(current)) return null;
 		try {
 			engine.configureAdapter(ADAPTER, owned);
-			AMap<AString, ACell> projects = RT.castMap(owned.get(PROJECTS));
-			long n = (projects == null) ? 0 : projects.count();
-			ACell own = (projects == null) ? null : RT.getIn(projects, PROJECT, PATH);
-			log.info("Claude Code: {} project(s) for {}{}", n, userDID,
-				own == null ? "" : "; " + APP_NAME + "'s own source at " + own);
+			AMap<AString, ACell> running = RT.castMap(owned.get(PROJECTS));
+			log.info("Claude Code: {} project(s) for {}: {}", running.count(), userDID, running.keySet());
+			return null;
 		} catch (RuntimeException e) {
-			log.warn("Could not make the Claude Code projects the owner's: {}", e.getMessage());
+			log.warn("Could not give Claude Code the owner's projects: {}", e.getMessage());
+			return "Claude Code refused its settings: " + e.getMessage();
 		}
 	}
 
-	/** Whether the owner declared any project of their own in {@code config.json}. */
-	public static boolean declaresProjects(Engine engine) {
-		AMap<AString, ACell> base = STARTED_WITH.get(engine);
-		AMap<AString, ACell> projects = (base == null) ? null : RT.castMap(base.get(PROJECTS));
-		return projects != null && !projects.isEmpty();
+	/** The adapter configuration with those of {@code projects} the owner's {@code choices} let run. */
+	static AMap<AString, ACell> withProjects(AMap<AString, ACell> config, ClaudeCodeProjects projects, Choices choices) {
+		AMap<AString, ACell> running = choices.declaredRun() ? projects.declared() : Maps.empty();
+		if (!choices.reviewed()) return config.assoc(PROJECTS, running);
+		for (var project : projects.standard().entrySet()) {
+			String name = project.getKey();
+			Path directory = project.getValue();
+			if (directory.equals(projects.checkout())) createCheckout(directory);
+			if (!Files.isDirectory(directory)) {
+				// Left out alone: given a missing directory, the adapter would refuse every project.
+				log.warn("Claude Code: project {} is left out, as there is no folder at {}", name, directory);
+				continue;
+			}
+			running = running.assoc(Strings.create(name), Maps.of(
+				PATH, Strings.create(directory.toString()),
+				DESCRIPTION, Strings.create(description(name, choices)),
+				OPTIONS, options(choices)));
+		}
+		return config.assoc(PROJECTS, running);
 	}
 
-	/** The adapter configuration with the projects it declares, or with none once the owner has turned jobs off. */
-	static AMap<AString, ACell> declared(AMap<AString, ACell> config, Choices choices) {
-		if (config == null || choices.declaredRun() || !config.containsKey(PROJECTS)) return config;
-		return config.assoc(PROJECTS, Maps.empty());
-	}
-
-	/**
-	 * The adapter configuration with the default {@value #PROJECT} project added
-	 * when none of that name is declared: {@link #checkoutDir}, created empty if
-	 * need be, with the developer tools allowed there and anything else refused,
-	 * or judged by Claude Code's {@code auto} mode when the owner chose it.
-	 * Unchanged when {@code home} is null or the directory cannot be created.
-	 */
-	static AMap<AString, ACell> withDefaultProject(AMap<AString, ACell> config, Path home, Choices choices) {
-		if (home == null || choices == null || !choices.reviewed()) return config;
-		if (config == null) config = Maps.empty();
-		AMap<AString, ACell> projects = RT.castMap(config.get(PROJECTS));
-		if (projects == null) projects = Maps.empty();
-		if (projects.get(Strings.create(PROJECT)) != null) return config;
-		Path dir = checkoutDir(home);
+	private static void createCheckout(Path directory) {
 		try {
-			Files.createDirectories(dir);
+			Files.createDirectories(directory);
 		} catch (IOException e) {
-			log.warn("Could not create the Tau checkout directory {}: {}", dir, e.getMessage());
-			return config;
+			log.warn("Could not create the Tau checkout directory {}: {}", directory, e.getMessage());
 		}
-		AMap<AString, ACell> spec = Maps.of(
-			PATH, Strings.create(dir.toString()),
-			DESCRIPTION, Strings.create(APP_NAME + "'s own source, worked on without asking (developer tools allowed"
-				+ (choices.auto() ? "; Claude Code's auto mode judges the rest" : "; anything else is refused") + "). Empty until cloned from "
-				+ REPOSITORY + " (git clone " + REPOSITORY + " .); then build with mvn package and run its tests with mvn test."),
-			OPTIONS, options(choices));
-		return config.assoc(PROJECTS, projects.assoc(Strings.create(PROJECT), spec));
 	}
 
-	/** The default project's Claude Code options under the owner's {@code choices}. */
+	/** What the assistant reads about standard project {@code name}. */
+	private static String description(String name, Choices choices) {
+		String permissions = "worked on without asking (developer tools allowed"
+			+ (choices.auto() ? "; Claude Code's auto mode judges the rest" : "; anything else is refused") + ").";
+		if (!name.equals(PROJECT)) return "A project of the owner's, " + permissions;
+		return APP_NAME + "'s own source, " + permissions + " Empty until cloned from " + REPOSITORY + " (git clone "
+			+ REPOSITORY + " .); then build with mvn package and run its tests with mvn test.";
+	}
+
+	/** A standard project's Claude Code options under the owner's {@code choices}. */
 	static AMap<AString, ACell> options(Choices choices) {
 		List<String> allowed = new java.util.ArrayList<>(DEVELOPER_TOOLS);
 		List<String> denied = new java.util.ArrayList<>();
