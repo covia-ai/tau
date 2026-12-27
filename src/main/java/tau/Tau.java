@@ -2009,6 +2009,73 @@ public final class Tau {
 		if (id != null) ClaudeCode.own(v, id.userDID(v.did()), config.home(), choices);
 	}
 
+	/** The folders the owner chose in Settings for Claude Code, by project name; none when they cannot be read. */
+	public java.util.SortedMap<String, Path> claudeCodeFolders() {
+		EmbeddedVenue v = venue;
+		if (v == null) return new java.util.TreeMap<>();
+		try {
+			return ClaudeCodeFolders.of(config.home(), v.engine()).saved();
+		} catch (IOException | RuntimeException e) {
+			log.warn("Could not read the Claude Code folders: {}", e.getMessage());
+			return new java.util.TreeMap<>();
+		}
+	}
+
+	/** Whether {@code config.json} declares Tau's own project, which Settings then leaves alone. */
+	public boolean claudeCodeFolderInConfig() {
+		EmbeddedVenue v = venue;
+		return v != null && ClaudeCode.declaredNames(v.engine()).contains(ClaudeCode.PROJECT);
+	}
+
+	/**
+	 * The folder jobs on Tau's own source work in: the one {@code config.json}
+	 * declares (null when its path cannot be read), else the one the owner
+	 * chose, else the default checkout.
+	 */
+	public Path claudeCodeFolder() {
+		EmbeddedVenue v = venue;
+		if (claudeCodeFolderInConfig()) return ClaudeCode.declaredFolder(v.engine(), ClaudeCode.PROJECT);
+		Path chosen = claudeCodeFolders().get(ClaudeCode.PROJECT);
+		return (chosen != null) ? chosen : ClaudeCode.checkoutDir(config.home());
+	}
+
+	/**
+	 * Keeps {@code folder} as the Claude Code project {@code name}'s and applies
+	 * it to the next job. Returns why it was not kept, or null when it was.
+	 */
+	public String saveClaudeCodeFolder(String name, Path folder) {
+		EmbeddedVenue v = venue;
+		if (v == null) return "Claude Code isn't running yet.";
+		try {
+			String problem = ClaudeCodeFolders.of(config.home(), v.engine()).save(name, folder, ClaudeCode.declaredNames(v.engine()));
+			if (problem != null) return problem;
+		} catch (IOException | RuntimeException e) {
+			log.warn("Could not save the Claude Code folder for {}", name, e);
+			return "Couldn't save the folder: " + rootMessage(e);
+		}
+		applyClaudeCodeFolders(v);
+		return null;
+	}
+
+	/** Forgets the folder of the Claude Code project {@code name}. Returns why it could not, or null when it did. */
+	public String removeClaudeCodeFolder(String name) {
+		EmbeddedVenue v = venue;
+		if (v == null) return "Claude Code isn't running yet.";
+		try {
+			ClaudeCodeFolders.of(config.home(), v.engine()).remove(name);
+		} catch (IOException | RuntimeException e) {
+			log.warn("Could not remove the Claude Code folder for {}", name, e);
+			return "Couldn't remove the folder: " + rootMessage(e);
+		}
+		applyClaudeCodeFolders(v);
+		return null;
+	}
+
+	private void applyClaudeCodeFolders(EmbeddedVenue v) {
+		Identity id = identity;
+		if (id != null) ClaudeCode.own(v, id.userDID(v.did()), config.home());
+	}
+
 	public void forgetMoltbook() {
 		EmbeddedVenue v = venue;
 		Identity id = identity;
