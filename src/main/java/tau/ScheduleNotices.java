@@ -190,7 +190,12 @@ public final class ScheduleNotices {
 		String place = "jobs/" + job.id();
 		String last = told.get(schedule);
 		if (place.equals(last) || (last != null && unread(did, last))) return false;
-		if (cutOff && noticeAt(did, place, false)) return false;
+		if (cutOff && (last != null || noticeAt(did, place, false))) {
+			// One look tells of a schedule once, by its latest run: an earlier run the same close stopped adds nothing,
+			// whether that latest run was told just now or by an earlier start.
+			told.putIfAbsent(schedule, place);
+			return false;
+		}
 		boolean timedOut = job.timedOut();
 		String error = firstLine(job.error());
 		String title = cutOff ? CUT_OFF : timedOut ? TIMED_OUT : FAILED;

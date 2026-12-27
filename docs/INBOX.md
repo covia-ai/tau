@@ -131,8 +131,11 @@ latest 2,000 of the owner's jobs:
   opens the run. Nothing is rerun. Tau stores nothing for this: a run counts as
   the last close's when it was stopped after the last of the owner's jobs
   created before this start, and one whose notice is still in the Inbox, read
-  or not, isn't told again. A notice the owner cleared can come back if Tau is
-  opened and closed again with no job of theirs in between.
+  or not, isn't told again. A schedule is told once, by its latest run. A
+  notice no longer kept can come back if Tau is opened and closed again with
+  no job of the owner's in between.
+- **Work that carries on isn't told.** A request queued on an agent survives
+  the close and is answered after it, so it was not cut off.
 - **A run of this start that failed before the listener was attached** is told
   as a failure.
 

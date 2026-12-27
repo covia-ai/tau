@@ -87,6 +87,11 @@ class ScheduleNoticesTest {
 
 		/** A run of a new schedule that never ends by itself, in flight. */
 		Job running() throws Exception {
+			return running(schedule("v/test/ops/never", Maps.empty(), "Weekly report", true));
+		}
+
+		/** The run of {@code handle}'s event, in flight. */
+		Job running(ACell handle) throws Exception {
 			CompletableFuture<Job> run = new CompletableFuture<>();
 			Consumer<Job> first = job -> {
 				if (job.getData().get(Fields.SCHEDULE) != null && job.getCaller() != null
@@ -94,7 +99,6 @@ class ScheduleNoticesTest {
 			};
 			venue.engine().jobs().addJobUpdateListener(first);
 			try {
-				ACell handle = schedule("v/test/ops/never", Maps.empty(), "Weekly report", true);
 				// Running it by hand waits for the run, which the test ends.
 				venue.engine().jobs().invokeOperation("v/ops/scheduler/trigger", Maps.of("handle", handle), RequestContext.of(did));
 				return run.get(30, TimeUnit.SECONDS);
@@ -254,6 +258,30 @@ class ScheduleNoticesTest {
 				.get(30, TimeUnit.SECONDS);
 			assertEquals(0, s.lookBack(opened), "and stays told once it is read");
 			assertEquals(1, s.told().size());
+		}
+	}
+
+	@Test
+	void twoRunsOfOneScheduleCutOffTogetherAreToldOnce() throws Exception {
+		try (Setup s = Setup.of("schedule-notices-cut-off-twice")) {
+			AMap<AString, ACell> every = Maps.of("operation", "v/test/ops/never", "after", 3_600_000L, "track", true,
+				"input", Maps.empty(), "repeat", Maps.of("every", 3_600_000L), "description", "Hourly sweep");
+			Job first = s.running(RT.getIn(s.run("v/ops/scheduler/schedule", every), "handle"));
+			Job second = s.running(next(s));
+			assertNotEquals(first.getID(), second.getID());
+			first.cancel(AAdapter.VENUE_SHUT_DOWN);
+			second.cancel(AAdapter.VENUE_SHUT_DOWN);
+			s.run("v/ops/scheduler/cancel", Maps.of("handle", next(s)));
+			long opened = Setup.afterNow();
+
+			assertEquals(1, s.lookBack(opened));
+			Notifications.Notice notice = s.told().get(0);
+			assertEquals("jobs/" + second.getID().toHexString(), notice.place(), "the later run");
+			assertEquals(0, s.lookBack(opened), "another start finds the notice and leaves the earlier run alone");
+			Notifications.markRead(s.venue().engine(), List.of(new Notifications.Told(notice.id(), notice.owner())))
+				.get(30, TimeUnit.SECONDS);
+			assertEquals(0, s.lookBack(opened), "read or not");
+			assertEquals(notice.place(), s.told().get(0).place());
 		}
 	}
 
