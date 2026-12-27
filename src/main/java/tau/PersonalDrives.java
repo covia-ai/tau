@@ -60,6 +60,7 @@ public final class PersonalDrives {
 		String problem = nameProblem(name);
 		if (problem != null) throw new IllegalArgumentException(problem);
 		if (list().contains(name)) throw new IllegalArgumentException("That drive already exists.");
+		askAgainAbout(name);
 		venue.clientAs(did).run("v/ops/dlfs/create-drive", Maps.of("name", name)).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 	}
 

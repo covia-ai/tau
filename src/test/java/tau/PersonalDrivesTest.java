@@ -111,7 +111,10 @@ class PersonalDrivesTest {
 		assertThrows(IllegalArgumentException.class, () -> drives.rename(PersonalDrives.VAULT, "papers"));
 		assertEquals("kept", Files.readString(adapter.getDriveForIdentity(did, "projects").getPath("/note.txt")));
 
+		// As an agent's own delete of the drive leaves it
+		venue.tau().allow(Strings.create(did), new AllowedChange("helper", true, "dlfs/work", 3));
 		drives.create("work");
+		assertTrue(venue.tau().allowedChanges(Strings.create(did)).stream().noneMatch(a -> a.place().equals("dlfs/work")));
 		assertFalse(Files.exists(adapter.getDriveForIdentity(did, "work").getPath("/note.txt")), "the old name starts afresh");
 	}
 
