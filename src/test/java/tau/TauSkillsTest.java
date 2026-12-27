@@ -48,7 +48,8 @@ import covia.grid.Venue;
  * pins the skill shows the palette the model would be offered — every declared
  * operation present and nothing unavailable. The same check covers the venue
  * skills a shipped skill reveals, and every top-level skill that reveals
- * children must bring tools of its own. Nothing here inspects prose.</p>
+ * children must bring tools of its own. Prose is read for one thing only: an
+ * operation's input that a body spells out has to match that operation.</p>
  */
 class TauSkillsTest {
 
