@@ -213,6 +213,9 @@ public final class Tau {
 	private final AtomicBoolean toolTokensStarted = new AtomicBoolean();
 	/** Tells the owner of a new version, from the first unlock on. */
 	private final UpdateCheck updates;
+	private final ModelLists modelLists;
+	/** What Ollama has installed, as the venue last said. */
+	private volatile Map<String, List<Providers.Model>> installedModels = Map.of();
 	/** A venue launch in progress, for {@link #closeVenue} to wait on; null when none is. */
 	private volatile CountDownLatch launching;
 	private volatile Thread launchThread;
@@ -261,6 +264,7 @@ public final class Tau {
 		this.signIn = StartAtSignIn.forThisProcess(configPath);
 		this.prefs = prefs;
 		this.updates = new UpdateCheck(prefs, BuildInfo.version(), this::updateHome, System::currentTimeMillis);
+		this.modelLists = new ModelLists(config.home(), this::updateHome, this::offerModels);
 		tau.plan.IncludedModels.configure(config.plan());
 	}
 
@@ -1588,6 +1592,7 @@ public final class Tau {
 				state.users().ensure(operator).secrets().store(p.secretName(), value, keys);
 			});
 			v.durable();
+			modelLists.keySaved(providerId);
 			return true;
 		} catch (Exception e) {
 			log.warn("Could not store the API key", e);
@@ -1633,33 +1638,54 @@ public final class Tau {
 	}
 
 	/**
-	 * Asks the venue, off the event thread, which models Ollama has installed,
-	 * and offers those in the model pickers. A read-only operation; one that
-	 * goes unanswered leaves the pickers as they are.
+	 * Offers the model pickers each provider's own list as last kept, then asks
+	 * the venue, off the event thread, which models Ollama has installed, and
+	 * offers those too. A read-only operation; one that goes unanswered leaves
+	 * the pickers as they are.
 	 */
 	public void refreshServedModels() {
 		EmbeddedVenue v = venue;
 		Identity id = identity;
 		if (v == null || id == null) return;
+		offerModels();
 		Thread t = new Thread(() -> {
-			Map<String, List<Providers.Model>> installed = Map.of();
 			tau.model.PrivateAgent.Ollama ollama = tau.model.PrivateAgent.Ollama.UNKNOWN;
 			try {
 				ACell report = ownerClient(v, id).run(MODELS_OP, Maps.empty()).get(30, TimeUnit.SECONDS);
-				installed = Providers.installed(report);
+				installedModels = Providers.installed(report);
 				ollama = tau.model.PrivateAgent.Ollama.of(report);
 				// Where the venue itself finds Ollama, so "on this computer" is judged at the address it uses.
 				if (ollama != tau.model.PrivateAgent.Ollama.UNKNOWN) tau.model.PrivateAgent.useOllamaUrl(ollama.url());
 			} catch (Exception e) {
 				log.warn("Could not list the models the venue serves: {}", e.toString());
 			}
-			Map<String, List<Providers.Model>> offered = installed;
 			tau.model.PrivateAgent.Ollama local = ollama;
 			SwingUtilities.invokeLater(() -> window.showOllama(local));
-			if (!offered.isEmpty()) SwingUtilities.invokeLater(() -> window.showServedModels(offered));
+			offerModels();
 		}, "tau-served-models");
 		t.setDaemon(true);
 		t.start();
+	}
+
+	/** Gives the model pickers every list there is, and how each stands. Any thread. */
+	private void offerModels() {
+		SwingUtilities.invokeLater(() -> {
+			if (window == null) return;
+			Map<String, List<Providers.Model>> offered = modelLists.lists();
+			offered.putAll(installedModels);
+			window.showServedModels(offered);
+		});
+	}
+
+	/** How the provider's own list of models stands, or null when Tau doesn't ask it for one. */
+	public ModelLists.Status modelListStatus(String providerId) {
+		return modelLists.status(providerId);
+	}
+
+	/** Settings → Models's Refresh: asks the provider for its models now. */
+	public void refreshModels(String providerId) {
+		if (modelLists.status(providerId) == null) refreshServedModels();
+		else modelLists.refresh(providerId);
 	}
 
 	/**
@@ -3159,10 +3185,11 @@ public final class Tau {
 		// Unattended work hears a plan refusal even when no window ever opens.
 		planState();
 		updates.start();
+		modelLists.start();
 		return bound;
 	}
 
-	/** Where the update check asks and tells: the owner's venue, or null while Tau is locked. */
+	/** Where the update check asks and tells, and the owner's provider keys are: their venue, or null while Tau is locked. */
 	private UpdateCheck.Home updateHome() {
 		EmbeddedVenue v = venue;
 		Identity id = identity;
@@ -5191,6 +5218,7 @@ public final class Tau {
 		if (!exiting.compareAndSet(false, true)) return;
 		toolTokens.shutdownNow(); // no refresh may write it back
 		updates.close();
+		modelLists.close();
 		ToolToken.USER.clear(config.home()); // nothing left to connect to
 		ToolToken.OPERATOR.clear(config.home());
 		chatBindings.begin(false);

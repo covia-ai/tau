@@ -745,6 +745,16 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public tau.ModelLists.Status listStatus(String providerId) {
+				return app.modelListStatus(providerId);
+			}
+
+			@Override
+			public void refreshModels(String providerId) {
+				app.refreshModels(providerId);
+			}
+
+			@Override
 			public void startChatting() {
 				goHome();
 			}

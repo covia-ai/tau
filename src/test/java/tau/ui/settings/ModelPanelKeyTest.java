@@ -53,6 +53,16 @@ class ModelPanelKeyTest {
 		public void startChatting() {
 			done.add("chat");
 		}
+
+		private tau.ModelLists.Status status;
+
+		public tau.ModelLists.Status listStatus(String providerId) {
+			return status;
+		}
+
+		public void refreshModels(String providerId) {
+			done.add("refresh " + providerId);
+		}
 	}
 
 	private final Recorded handler = new Recorded();
@@ -230,6 +240,31 @@ class ModelPanelKeyTest {
 		assertEquals(List.of("model"), handler.done);
 		page.offer(java.util.Map.of("ollama", List.of(new Providers.Model("llama3.2:latest", "llama3.2:latest"))));
 		assertEquals(suggested, page.ownModels().selectedModelOp(), "the chats use it");
+	}
+
+	@Test
+	@OnEventThread
+	void refreshAsksTheProviderShownAndTheNoteFollowsWhatCameOfIt() {
+		java.time.Instant hourAgo = java.time.Instant.now().minusSeconds(3600);
+		assertEquals(null, page.listNote(), "nothing to ask");
+		handler.status = new tau.ModelLists.Status(null, null, false);
+		page.offer(java.util.Map.of());
+		String bundled = page.listNote();
+		page.refreshList().doClick();
+		assertEquals(List.of("refresh " + Providers.defaultProvider().id()), handler.done);
+		handler.status = new tau.ModelLists.Status(null, null, true);
+		page.offer(java.util.Map.of());
+		assertFalse(page.refreshList().isEnabled(), "a check is under way");
+		handler.status = new tau.ModelLists.Status(hourAgo, "It refused.", false);
+		page.offer(java.util.Map.of());
+		assertTrue(page.refreshList().isEnabled());
+		assertFalse(page.listNote().equals(bundled));
+		assertTrue(page.listNote().contains("It refused."), "why the list is old");
+		assertTrue(page.listNote().contains("1 hour ago"), page.listNote());
+		String inForce = page.ownModels().selectedModelOp();
+		page.offer(java.util.Map.of(Providers.defaultProvider().id(), List.of(new Providers.Model("claude-new-9", "New"))));
+		assertEquals(inForce, page.ownModels().selectedModelOp(), "a new model is only listed");
+		assertFalse(page.primary.isEnabled(), "nothing to save");
 	}
 
 	@Test

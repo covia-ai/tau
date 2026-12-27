@@ -27,6 +27,7 @@ hand-edited file and its comments stay intact.
 | `~/.tau/prefs.properties` | Choices that act before the store opens or belong to this computer: the look, the window, startup, the tray and looking for a new version ([below](#theme)); written by Tau, safe to delete. |
 | `~/.tau/file-roots.json` | Folder access overrides saved from the Files screen; applied over configured roots at once and at each launch. |
 | `~/.tau/trusted-sites.json` | Trusted sites added or removed on *Settings → Connections → Web reading*; applied over `config.json`'s list at once and at each launch. |
+| `~/.tau/models.json` | Each provider's list of models as last had: `{"<provider>": {"checked": "<UTC time>", "models": [{"id", "label"}]}}`. Public and unencrypted, with no key in it. Tau writes it ([when](ONBOARDING.md)); deleting it only means the lists are asked for again. |
 | `~/.tau/venue.etch` | The encrypted lattice store: conversations, memory, skills, agent state and personal drives. |
 | `~/.tau/venue.etch.unclean-<stamp>` | The store as it was before a launch-time repair ([LAUNCH.md](LAUNCH.md)); remove it once the repaired store has proved itself, under [Data store space](#data-store-space). |
 | `~/.tau/venue.etch.compact` | Present when compaction is asked for; the next launch compacts the store and removes it ([Data store space](#data-store-space)). |
