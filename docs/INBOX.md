@@ -118,8 +118,23 @@ is told the same way.
   didn't happen, which stays true.
 - **Not every failure is here.** A refusal by the plan that lasts has the
   plan's notice above. A run that isn't kept in the job history (scheduled with
-  `track` off) has no job to open and leaves none, and neither does a run
-  interrupted by Tau closing.
+  `track` off) has no job to open and leaves none.
+
+Nothing runs while Tau is closed. A schedule that came due meanwhile runs once
+when Tau opens, however many of its times passed, and is told like any other if
+it fails. A run in flight when Tau closes is different: closing cancels it, and
+after a crash the next start marks it failed, both with nobody listening. So
+once the venue is open and the owner known, `ScheduleNotices` looks once at the
+latest 2,000 of the owner's jobs:
+
+- **A run the last close cut off** leaves "A scheduled task was stopped", which
+  opens the run. Nothing is rerun. Tau stores nothing for this: a run counts as
+  the last close's when it was stopped after the last of the owner's jobs
+  created before this start, and one whose notice is still in the Inbox, read
+  or not, isn't told again. A notice the owner cleared can come back if Tau is
+  opened and closed again with no job of theirs in between.
+- **A run of this start that failed before the listener was attached** is told
+  as a failure.
 
 ## Observing
 

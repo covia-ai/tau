@@ -19,6 +19,7 @@ import convex.core.data.Blob;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.lang.RT;
+import covia.adapter.AAdapter;
 import covia.api.Fields;
 import covia.grid.Job;
 import covia.grid.Status;
@@ -82,6 +83,37 @@ class ScheduleNoticesTest {
 
 		ACell run(String operation, ACell input) {
 			return venue.engine().jobs().invokeOperation(operation, input, RequestContext.of(did)).awaitResult(30_000);
+		}
+
+		/** A run of a new schedule that never ends by itself, in flight. */
+		Job running() throws Exception {
+			CompletableFuture<Job> run = new CompletableFuture<>();
+			Consumer<Job> first = job -> {
+				if (job.getData().get(Fields.SCHEDULE) != null && job.getCaller() != null
+					&& job.getCaller().toString().startsWith(did.toString())) run.complete(job);
+			};
+			venue.engine().jobs().addJobUpdateListener(first);
+			try {
+				ACell handle = schedule("v/test/ops/never", Maps.empty(), "Weekly report", true);
+				// Running it by hand waits for the run, which the test ends.
+				venue.engine().jobs().invokeOperation("v/ops/scheduler/trigger", Maps.of("handle", handle), RequestContext.of(did));
+				return run.get(30, TimeUnit.SECONDS);
+			} finally {
+				venue.engine().jobs().removeJobUpdateListener(first);
+			}
+		}
+
+		/** The notices as a venue opened at {@code opened} begins with: nothing told yet, and one look back. */
+		int lookBack(long opened) throws Exception {
+			ScheduleNotices fresh = new ScheduleNotices(venue.engine(), did::toString, List::of, job -> false);
+			return fresh.lookBack(opened).get(30, TimeUnit.SECONDS);
+		}
+
+		/** A moment after every job so far, as the next opening of the venue is. */
+		static long afterNow() {
+			long now = System.currentTimeMillis();
+			while (System.currentTimeMillis() == now) Thread.onSpinWait();
+			return System.currentTimeMillis();
 		}
 
 		List<Notifications.Notice> told() {
@@ -202,6 +234,71 @@ class ScheduleNoticesTest {
 			assertTrue(s.notices().updated(Job.create(record.assoc(Fields.CALLER, Strings.create(s.did() + ":g:helper"))
 				.assoc(Fields.STATUS, Status.TIMEOUT))).get(10, TimeUnit.SECONDS), "a schedule one of the owner's agents made");
 			assertEquals(ScheduleNotices.TIMED_OUT, s.told().get(0).title());
+		}
+	}
+
+	@Test
+	void aRunCutOffWhenTauClosedIsToldOnceWhenItOpensAgain() throws Exception {
+		try (Setup s = Setup.of("schedule-notices-cut-off")) {
+			Job run = s.running();
+			run.cancel(AAdapter.VENUE_SHUT_DOWN); // as closing the venue ends the work in flight
+			long opened = Setup.afterNow();
+
+			assertEquals(1, s.lookBack(opened));
+			Notifications.Notice notice = s.told().get(0);
+			assertEquals(ScheduleNotices.CUT_OFF, notice.title());
+			assertEquals("jobs/" + run.getID().toHexString(), notice.place(), "it opens the run that was stopped");
+
+			assertEquals(0, s.lookBack(opened), "its notice is in the Inbox already");
+			Notifications.markRead(s.venue().engine(), List.of(new Notifications.Told(notice.id(), notice.owner())))
+				.get(30, TimeUnit.SECONDS);
+			assertEquals(0, s.lookBack(opened), "and stays told once it is read");
+			assertEquals(1, s.told().size());
+		}
+	}
+
+	@Test
+	void aRunFoundUnfinishedAfterACrashIsToldAsCutOff() throws Exception {
+		try (Setup s = Setup.of("schedule-notices-crash")) {
+			Job run = s.running();
+			long opened = Setup.afterNow();
+			s.close(); // nothing listens while a venue recovers its jobs
+			run.fail(AAdapter.RESTARTED_DURING_EXECUTION);
+
+			assertEquals(1, s.lookBack(opened));
+			assertEquals(ScheduleNotices.CUT_OFF, s.told().get(0).title());
+		}
+	}
+
+	@Test
+	void aRunCutOffByAnEarlierCloseIsNotToldAgain() throws Exception {
+		try (Setup s = Setup.of("schedule-notices-older")) {
+			Job run = s.running();
+			run.cancel(AAdapter.VENUE_SHUT_DOWN);
+			// Tau was opened since, and the owner's jobs went on: this one began after the run was stopped.
+			Setup.afterNow();
+			s.run("v/ops/scheduler/trigger", Maps.of("handle", s.schedule("v/test/ops/echo", Maps.of("message", "later"), "Later", true)));
+
+			assertEquals(0, s.lookBack(Setup.afterNow()));
+			assertEquals(List.of(), s.told());
+		}
+	}
+
+	@Test
+	void aRunThatFailedBeforeAnythingListenedIsToldAsFailed() throws Exception {
+		try (Setup s = Setup.of("schedule-notices-early")) {
+			s.close(); // a run that came due while Tau was closed may end before the listener is attached
+			long opened = System.currentTimeMillis();
+			s.trigger(s.schedule("v/test/ops/error", Maps.of("message", "too soon"), "Early", true));
+			// A run that worked, and one the owner cancelled themselves, are no news.
+			s.run("v/ops/scheduler/trigger", Maps.of("handle", s.schedule("v/test/ops/echo", Maps.of("message", "fine"), "Fine", true)));
+			s.running().cancel("Cancelled by the owner");
+
+			assertEquals(1, s.lookBack(opened), "only the failure");
+			Notifications.Notice notice = s.told().get(0);
+			assertEquals(1, s.told().size());
+			assertEquals(ScheduleNotices.FAILED, notice.title());
+			assertTrue(notice.text().contains("too soon"), notice.text());
 		}
 	}
 }

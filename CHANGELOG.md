@@ -58,8 +58,8 @@ identity.
   asks.
 - **Tau tells you what matters.** The Inbox keeps news apart from what waits
   for your answer, with anything done for your security at the top. A
-  scheduled task kept in your job history that fails while you are away leaves
-  a notice that opens the run. Desktop alerts open the item itself, and say nothing of what it is about
+  scheduled task kept in your job history that fails while you are away, or
+  that closing Tau cut off, leaves a notice that opens the run. Desktop alerts open the item itself, and say nothing of what it is about
   while Tau is locked ([INBOX.md](docs/INBOX.md#telling-the-owner)).
 - **You choose who does the powerful things.** Making and revoking access
   tokens, letting in remote agents, answering approvals and changing these

@@ -3169,11 +3169,15 @@ public final class Tau {
 	/** The venue whose scheduled runs are followed: a restart in this process starts another. */
 	private EmbeddedVenue scheduleNoticesOf;
 
-	/** A scheduled run of the owner's that fails leaves a notice in the Inbox, whether or not a window is open. */
+	/**
+	 * A scheduled run of the owner's that fails leaves a notice in the Inbox,
+	 * whether or not a window is open; so does one that ended before this
+	 * could listen, cut off by the last close or failed as the venue opened.
+	 */
 	private synchronized void tellOfFailedSchedules(EmbeddedVenue v, String userDid) {
 		if (scheduleNoticesOf == v) return;
 		scheduleNoticesOf = v;
-		v.engine().jobs().addJobUpdateListener(new ScheduleNotices(v.engine(), () -> userDid, () -> {
+		ScheduleNotices notices = new ScheduleNotices(v.engine(), () -> userDid, () -> {
 			try {
 				return Schedule.list(v.clientAs(userDid));
 			} catch (Exception e) {
@@ -3182,7 +3186,9 @@ public final class Tau {
 		}, job -> {
 			tau.plan.PlanNotices plan = planNotices;
 			return plan != null && plan.tells(job);
-		})::updated);
+		});
+		v.engine().jobs().addJobUpdateListener(notices::updated);
+		notices.lookBack(v.opened());
 	}
 
 	/** Where the update check asks and tells: the owner's venue, or null while Tau is locked. */
