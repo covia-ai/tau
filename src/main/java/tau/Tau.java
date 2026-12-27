@@ -1665,6 +1665,36 @@ public final class Tau {
 		t.start();
 	}
 
+	/** One per user, so each keeps a file of its own and what it has asked or warned of. */
+	private final Map<String, tau.model.ModelDiscovery> modelDiscoveries = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/**
+	 * Finds, off the event thread, the models {@code providerId} lists for the
+	 * owner's key, and shows them in the model pickers: the kept list at once,
+	 * and the provider's answer if that list is missing, a day old, or
+	 * {@code refresh} is asked ({@link tau.model.ModelDiscovery}). Called only
+	 * when the owner looks at a picker, never at startup. The venue asks the
+	 * provider with the owner's key; only ids and labels are kept, under
+	 * {@code model-lists/} in the data folder.
+	 */
+	public void discoverModels(String providerId, boolean refresh) {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		Providers.Provider p = Providers.byId(providerId);
+		// Ollama's models come with the venue's own report (refreshServedModels); the echo bot has none to find.
+		if (v == null || id == null || p == null || !p.needsApiKey()) return;
+		String user = id.userDID(v.did());
+		tau.model.ModelDiscovery discovery = modelDiscoveries.computeIfAbsent(user, u -> new tau.model.ModelDiscovery(
+			config.home().resolve("model-lists").resolve(u.replaceAll("[^A-Za-z0-9.-]", "_") + ".json"),
+			System::currentTimeMillis,
+			provider -> ownerClient(v, id).run(MODELS_OP,
+				Maps.of("provider", provider, "live", convex.core.data.prim.CVMBool.TRUE)),
+			(provider, models) -> SwingUtilities.invokeLater(() -> window.showListedModels(provider, models)),
+			covia.adapter.AAdapter.VIRTUAL_EXECUTOR));
+		if (refresh) discovery.refresh(providerId);
+		else discovery.open(providerId);
+	}
+
 	/**
 	 * Asks the venue, off the event thread, what Ollama has on this computer
 	 * now: for the new-agent dialog's Check again. A read; an unanswered ask

@@ -275,17 +275,33 @@ public final class NewAgentPanel extends JPanel {
 	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<String>> served,
 			PrivateAgent.Ollama ollama, Supplier<CompletableFuture<PrivateAgent.Ollama>> recheck,
 			CompletableFuture<List<String>> blockers, Runnable openConnections) {
-		return showDialog(parent, currentModelOp, served, ollama, recheck, blockers, openConnections, List.of());
+		return showDialog(parent, currentModelOp, served, ollama, recheck, blockers, openConnections, List.of(), null);
 	}
 
-	/** As above; {@code included}: the linked plan's included models to offer (empty: none). */
+	/**
+	 * As above; {@code included}: the linked plan's included models to offer
+	 * (empty: none). {@code shown} is given the form's model picker while the
+	 * form is up and null once it closes, so models found meanwhile reach it
+	 * (null: nobody is told).
+	 */
 	public static Options showDialog(Component parent, String currentModelOp, Map<String, List<String>> served,
 			PrivateAgent.Ollama ollama, Supplier<CompletableFuture<PrivateAgent.Ollama>> recheck,
 			CompletableFuture<List<String>> blockers, Runnable openConnections,
-			List<tau.model.Providers.Model> included) {
+			List<tau.model.Providers.Model> included, java.util.function.Consumer<ModelSelector> shown) {
 		NewAgentPanel panel = new NewAgentPanel(currentModelOp, served, ollama, recheck);
 		panel.offerIncluded(included);
 		panel.offerConnections(openConnections);
+		if (shown == null) return create(panel, parent, blockers, openConnections);
+		shown.accept(panel.model);
+		try {
+			return create(panel, parent, blockers, openConnections);
+		} finally {
+			shown.accept(null);
+		}
+	}
+
+	private static Options create(NewAgentPanel panel, Component parent, CompletableFuture<List<String>> blockers,
+			Runnable openConnections) {
 		if (blockers != null) {
 			blockers.thenAccept(list -> SwingUtilities.invokeLater(() -> panel.blockUnrestricted(list)));
 		}
