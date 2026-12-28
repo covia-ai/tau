@@ -899,7 +899,27 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public java.nio.file.Path claudeCodeFolder() {
-				return tau.ClaudeCode.checkoutDir(app.config().home());
+				return app.claudeCodeFolder();
+			}
+
+			@Override
+			public boolean claudeCodeFolderInConfig() {
+				return app.claudeCodeFolderInConfig();
+			}
+
+			@Override
+			public java.util.SortedMap<String, java.nio.file.Path> claudeCodeFolders() {
+				return app.claudeCodeFolders();
+			}
+
+			@Override
+			public String saveClaudeCodeFolder(String name, java.nio.file.Path folder) {
+				return app.saveClaudeCodeFolder(name, folder);
+			}
+
+			@Override
+			public String removeClaudeCodeFolder(String name) {
+				return app.removeClaudeCodeFolder(name);
 			}
 		});
 		SecretsPanel secretsPanel = new SecretsPanel(new SecretsPanel.Host() {

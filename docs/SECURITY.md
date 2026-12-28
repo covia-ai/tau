@@ -142,8 +142,8 @@ The data home is the directory holding `config.json`, by default
 | `tool-token.json` | **plaintext** user bearer token, after explicit opt-in | Anyone who reads it can act as the user until it expires (a day at most). Not needed for recovery; removed on quit and on recovery |
 | `claude-code-token.json` | **plaintext** key of the access token `claude-code`, only where the [improvement loop](SELF_IMPROVEMENT.md) has one | Anyone who reads it can read and post in rooms and read the workspace until it expires or is revoked in *Settings → Access*. Not Tau's own file, so quitting leaves it |
 | `operator-token.json` | **plaintext** venue operator bearer token, after explicit opt-in | Anyone who reads it can act as the venue itself until it expires (a day at most): its users, adapters and secrets, and relaunching Tau into any jar, since the venue's authority also answers the relaunch card. Not needed for recovery; removed on quit and on recovery |
-| `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json` | plaintext, no secrets; folder overrides include local paths and access choices; trusted sites are the owner's changes to `trustedSites` | Back up when customised; a snapshot copies them all ([Backups](#backups)) |
-| `backups/` | copies of `venue.etch`, `identity.enc`, `vault.salt`, `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json` and an older install's `identity.json`; the store and envelope stay encrypted, the settings files plain | The last five snapshots, and the latest from before a format change ([Backups](#backups)); a copy of the store is as sensitive as the store |
+| `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json`, `claude-code-folders.json` | plaintext, no secrets; folder overrides include local paths and access choices; trusted sites are the owner's changes to `trustedSites`; the Claude Code folders are the ones chosen in Settings, none of which may hold these files or the store ([INTEGRATIONS.md](INTEGRATIONS.md#choosing-folders-in-settings)) | Back up when customised; a snapshot copies them all ([Backups](#backups)) |
+| `backups/` | copies of `venue.etch`, `identity.enc`, `vault.salt`, `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json`, `claude-code-folders.json` and an older install's `identity.json`; the store and envelope stay encrypted, the settings files plain | The last five snapshots, and the latest from before a format change ([Backups](#backups)); a copy of the store is as sensitive as the store |
 | `skills/`, `files/`, `code/` | plaintext, the owner's own | Outside the encrypted store; back up if they matter. Review third-party skill instructions and the tools they expose; `code/tau` is a checkout Claude Code works in as your OS user, once you turn coding jobs on: an allow list of developer commands runs without asking and the rest is refused, unless you choose Claude Code's own `auto` checks ([INTEGRATIONS.md](INTEGRATIONS.md#claude-code)) |
 | `logs/` | plaintext, rotated | Not needed; may contain operational detail |
 | `run/` | a copy of the jar a relaunch started from another build | Not needed; it is code that runs as the OS user ([LAUNCH.md](LAUNCH.md#relaunch)) |
@@ -186,7 +186,8 @@ runs, with the store still closed; a build is known by its version and when
 it was built, recorded in `last-build` with the format it left the store in),
 and when the owner chooses *Back up now* (*Settings → General → Data store*). A
 snapshot holds `venue.etch`, `identity.enc`, `vault.salt`, `config.json`,
-`prefs.properties`, `file-roots.json`, `trusted-sites.json` and, before an
+`prefs.properties`, `file-roots.json`, `trusted-sites.json`,
+`claude-code-folders.json` and, before an
 older install's name is in the store, its `identity.json`
 (`Backups.FILES`). It never holds `unlock.passphrase`, `tool-token.json`,
 `operator-token.json` or `keys.enc`, so opening a snapshot takes the

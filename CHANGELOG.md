@@ -93,7 +93,9 @@ that call the old operation names still work.
   Examples, configured MCP servers and trusted websites remain optional.
 - Coding jobs are off until you turn them on, and *Turn off* now stops every
   project, including those declared in `config.json`
-  ([INTEGRATIONS.md](docs/INTEGRATIONS.md#claude-code)).
+  ([INTEGRATIONS.md](docs/INTEGRATIONS.md#claude-code)). The same page chooses
+  the folders jobs work in: Tau's own, and others such as a Covia checkout
+  ([INTEGRATIONS.md](docs/INTEGRATIONS.md#choosing-folders-in-settings)).
 - An agent with unrestricted permissions and connected services can't be used
   together ([CONNECTIONS.md](docs/CONNECTIONS.md)).
 - Tau looks once a day for a new version and tells you in the Inbox, with a

@@ -43,6 +43,10 @@ class ClaudeCodeTest {
 	@TempDir
 	static Path home;
 
+	/** Outside the data folder, where a folder the owner chooses may be. */
+	@TempDir
+	static Path elsewhere;
+
 	private static Path project;
 	private static EmbeddedVenue venue;
 	private static String userDID;
@@ -212,6 +216,36 @@ class ClaudeCodeTest {
 	}
 
 	@Test
+	void aFolderChosenInSettingsIsAProjectUnderTheOwnersChoices() {
+		java.util.Map<String, Path> chosen = java.util.Map.of("covia", Path.of("/work/covia"), "site", Path.of("/work/site"),
+			ClaudeCode.PROJECT, Path.of("/work/tau"));
+		AMap<AString, ACell> declared = Maps.of("command", "claude", "projects", Maps.of(
+			"site", Maps.of("path", "/my/site", "options", Maps.of("permissionMode", "acceptEdits"))));
+
+		assertEquals(declared, ClaudeCode.withChosenProjects(declared, chosen, ClaudeCode.Choices.DEFAULTS),
+			"none until the owner has turned jobs on");
+		assertEquals(declared, ClaudeCode.withChosenProjects(declared, chosen, REVIEWED.withJobs(false)));
+		assertEquals(declared, ClaudeCode.withChosenProjects(declared, java.util.Map.of(), REVIEWED));
+
+		AMap<AString, ACell> cfg = ClaudeCode.withChosenProjects(declared, chosen, REVIEWED);
+		assertEquals(Strings.create(Path.of("/work/covia").toString()), RT.getIn(cfg, "projects", "covia", "path"));
+		assertEquals(ClaudeCode.options(REVIEWED), RT.getIn(cfg, "projects", "covia", "options"),
+			"exactly the default project's options: no wider than the owner's choices");
+		assertEquals(RT.getIn(declared, "projects", "site"), RT.getIn(cfg, "projects", "site"),
+			"a project config.json declares stays as written, options and all");
+		assertEquals(Strings.create("claude"), RT.getIn(cfg, "command"), "other settings pass through");
+
+		// A folder chosen for Tau's own project moves the default and keeps its description.
+		assertEquals(Strings.create(Path.of("/work/tau").toString()), RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "path"));
+		assertTrue(String.valueOf(RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "description")).contains(ClaudeCode.REPOSITORY));
+		assertEquals(cfg, ClaudeCode.withDefaultProject(cfg, home, REVIEWED), "the default checkout is not added beside it");
+
+		ClaudeCode.Choices wider = REVIEWED.withGithub(true).withAuto(true).withBudgetUsd(0);
+		assertEquals(ClaudeCode.options(wider), RT.getIn(ClaudeCode.withChosenProjects(declared, chosen, wider), "projects", "covia", "options"),
+			"a changed choice reaches every chosen folder");
+	}
+
+	@Test
 	void theOwnersProjectIsTheirsAlone() throws Exception {
 		// As declared, the project is the venue's: the owner cannot use it.
 		assertNull(project(user, "scratch"), "not the owner's until the identity is bound");
@@ -249,6 +283,24 @@ class ClaudeCodeTest {
 		assertThrows(Exception.class, () -> run(user, Maps.of("project", "scratch", "prompt", "cwd")));
 		ClaudeCode.own(venue, userDID, home, REVIEWED);
 		assertEquals(scratch, project(user, "scratch"));
+
+		// A folder chosen in Settings is the owner's project at once, and no one else's; removed, it is gone.
+		ClaudeCodeFolders folders = ClaudeCodeFolders.of(home, venue.engine());
+		assertNull(folders.save("covia", Files.createDirectories(elsewhere.resolve("covia")), ClaudeCode.declaredNames(venue.engine())));
+		assertNotNull(folders.save("scratch", elsewhere, ClaudeCode.declaredNames(venue.engine())), "declared in the configuration");
+		assertEquals(project, ClaudeCode.declaredFolder(venue.engine(), "scratch"), "Settings shows the folder the configuration gives");
+		assertNull(ClaudeCode.declaredFolder(venue.engine(), ClaudeCode.PROJECT), "Tau's own project is not declared here");
+		ClaudeCode.own(venue, userDID, home, REVIEWED);
+		ACell covia = project(user, "covia");
+		assertNotNull(covia, "no restart needed");
+		assertEquals(Strings.create(userDID), RT.getIn(covia, "user"));
+		assertNull(project(other, "covia"));
+		assertEquals(scratch, project(user, "scratch"), "the declared project is untouched");
+		ClaudeCode.own(venue, userDID, home, REVIEWED.withJobs(false));
+		assertNull(project(user, "covia"), "off covers the chosen folders too");
+		folders.remove("covia");
+		ClaudeCode.own(venue, userDID, home, REVIEWED);
+		assertNull(project(user, "covia"));
 	}
 
 	@Test
