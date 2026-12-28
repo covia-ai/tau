@@ -33,6 +33,7 @@ import covia.exception.NotFoundException;
 import covia.grid.Job;
 import covia.venue.Engine;
 import covia.venue.RequestContext;
+import tau.Ids;
 import tau.JobList;
 
 /**
@@ -74,7 +75,7 @@ public final class Rooms {
 
 		/** Whether {@code principal}, or one of their agents, owns it: the rooms counted as theirs. */
 		public boolean belongsTo(String principal) {
-			return owner != null && (owner.equals(principal) || owner.startsWith(principal + ":g:"));
+			return owner != null && (owner.equals(principal) || Ids.agentOf(principal, owner) != null);
 		}
 
 		public boolean isPublic() {

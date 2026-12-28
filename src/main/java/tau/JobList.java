@@ -19,6 +19,7 @@ import convex.core.data.Strings;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import covia.api.Fields;
+import covia.grid.Principals;
 import covia.grid.Venue;
 import covia.venue.User;
 import covia.venue.Users;
@@ -116,7 +117,7 @@ public final class JobList {
 
 		static Starter of(String caller, String owner) {
 			if (caller == null || caller.equals(owner)) return YOU;
-			return caller.startsWith(owner + ":g:") ? AGENTS : OTHERS;
+			return Ids.agentOf(owner, caller) != null ? AGENTS : OTHERS;
 		}
 	}
 
@@ -462,7 +463,7 @@ public final class JobList {
 		if (name == null || name.isBlank()) name = (operation != null) ? lastSegment(operation) : "Job";
 		String agent = str(record.get(Fields.AGENT_ID));
 		Starter starter = Starter.of(caller, str(record.get(K_OWNER)) != null ? str(record.get(K_OWNER)) : owner);
-		if (agent == null && starter == Starter.AGENTS) agent = caller.substring(caller.lastIndexOf(":g:") + 3);
+		if (agent == null && starter == Starter.AGENTS) agent = str(Principals.agentIdOf(Strings.create(caller)));
 		String session = Ids.text(record.get(Fields.SESSION_ID));
 		ACell parent = record.get(K_PARENT);
 		return new Job(id.toHexString(), num(record.get(Fields.CREATED)), num(record.get(Fields.UPDATED)), name,
