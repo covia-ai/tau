@@ -1118,7 +1118,9 @@ public final class Tau {
 				java.util.Arrays.fill(passphrase, '\0');
 			}
 		}, "tau-unlock");
-		t.setDaemon(true);
+		// Not a daemon: an --unlock launch without a tray has nothing on screen until
+		// the venue is up, and Java would end the process part-way there.
+		t.setDaemon(false);
 		t.start();
 	}
 
@@ -5493,4 +5495,5 @@ public final class Tau {
 		} catch (Exception e) {
 			log.warn("Venue close failed", e);
 		}
-	}}
+	}
+}
