@@ -37,6 +37,7 @@ class AgentsScreenTest {
 		@Override public void delete(Row a) { calls.add("delete " + a.id()); }
 		@Override public void createHere() { calls.add("create"); }
 		@Override public void connectOutside() { calls.add("outside"); }
+		@Override public void linkAgent() { calls.add("link"); }
 		@Override public void manageAccess(Row a) { calls.add("manage " + a.id()); }
 		@Override public void copy(String text) { calls.add("copy " + text); }
 	});
@@ -157,12 +158,14 @@ class AgentsScreenTest {
 		assertEquals(4, l.size());
 		assertTrue(item(menu, "Create here").isEnabled());
 		assertTrue(l.get(1).startsWith("Connected · MCP"));
-		assertFalse(((JMenuItem) menu.getComponent(2)).isEnabled());
-		assertTrue(l.get(2).contains("coming"));
+		assertTrue(l.get(2).startsWith("Linked · A2A"));
+		assertTrue(((JMenuItem) menu.getComponent(2)).isEnabled());
 		assertFalse(((JMenuItem) menu.getComponent(3)).isEnabled());
+		assertTrue(l.get(3).contains("coming"));
 		item(menu, "Create here").doClick(0);
 		((JMenuItem) menu.getComponent(1)).doClick(0);
-		assertEquals(List.of("create", "outside"), calls);
+		((JMenuItem) menu.getComponent(2)).doClick(0);
+		assertEquals(List.of("create", "outside", "link"), calls);
 	}
 
 	@Test

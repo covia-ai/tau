@@ -2934,6 +2934,12 @@ public final class MainWindow extends JFrame {
 		@Override public void manageAccess(tau.ui.agents.AgentsScreen.Row agent) { connectOutside(); }
 
 		@Override
+		public void linkAgent() {
+			tau.LinkedAgents.Link link = tau.ui.agents.LinkAgentPanel.showDialog(MainWindow.this);
+			if (link != null) app.linkAgent(link);
+		}
+
+		@Override
 		public void copy(String text) {
 			tau.ui.components.Clipboard.copy(text, getRootPane());
 		}

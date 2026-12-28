@@ -3917,6 +3917,42 @@ public final class Tau {
 	 * agent is never deleted; if the deleted agent was on screen, the chat drops
 	 * back to the standard one.
 	 */
+	/**
+	 * Links an agent outside Tau as the owner ({@link LinkedAgents}) and opens
+	 * its chat. A failure is said in a dialog, with Covia's own reason.
+	 */
+	public void linkAgent(LinkedAgents.Link link) {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		Venue owner = ownerClient();
+		if (link == null || v == null || id == null || owner == null) return;
+		String did = actingDID(id, v);
+		String name = link.name().trim();
+		Thread t = new Thread(() -> {
+			String aid;
+			try {
+				aid = LinkedAgents.link(owner, link, taken -> v.agentRecord(did, taken) != null, new LinkedAgents.Secrets() {
+					@Override public java.util.Collection<String> names() { return listSecretNames(); }
+					@Override public boolean store(String secret, String value) { return storeSecret(secret, value); }
+					@Override public void delete(String secret) { deleteSecret(secret); }
+				});
+			} catch (Exception e) {
+				log.warn("Could not link agent {}: {}", name, e.toString());
+				SwingUtilities.invokeLater(() -> tau.ui.components.Dialogs.warn(window, "Link an agent",
+					tau.ui.components.Dialogs.message("Tau didn't link " + name, tau.ui.Problems.describe(e).line())));
+				return;
+			}
+			log.info("Linked agent '{}' ({})", aid, name);
+			SwingUtilities.invokeLater(() -> {
+				refreshAgents();
+				switchAgent(aid);
+				window.showCurrentChat();
+			});
+		}, "tau-link-agent");
+		t.setDaemon(true);
+		t.start();
+	}
+
 	public void deleteAgent(String agentId) {
 		Venue c = client;
 		EmbeddedVenue v = venue;
