@@ -204,4 +204,26 @@ class RecordResultReadingTest {
 			assertEquals(1, agentCall("v/ops/http/get", failed(said)).size(), said);
 		}
 	}
+
+	@Test
+	void aCallIsListedHoweverItsOperationIsWritten() {
+		for (String op : List.of(McpServersAdapter.CALL_OP, "v/ops/claudecode/run", "v/ops/mcp/tools-call", "v/ops/treasury/pay")) {
+			for (String written : List.of(op + "/", op + "//", "/" + op)) {
+				assertEquals(agentCall(op, failed("x")), agentCall(written, failed("x")), written);
+				assertEquals(1, agentCall(written, failed("x")).size(), written);
+			}
+		}
+	}
+
+	@Test
+	void aSkillsToolIsListedWhenTheSessionKeepsItsNameWithoutItsOperation() {
+		ACell call = m("role", "assistant", "source", "transition", "ts", 1L, "toolCalls",
+			Vectors.of(m("id", "c1", "name", "claudecode_run", "arguments", m("prompt", "x")), m("id", "c2", "name", "own_tool", "arguments", m())));
+		AMap<AString, ACell> index = m("claudecode_run", m("source", "skill", "ref", "v/skills/tau-coding/claude-code"), "own_tool", m());
+		ACell record = m("sessions", m("s1", m("frames", Vectors.of(
+			m("conversation", Vectors.of(call), "renderedContext", m("toolIndex", index))))));
+		List<Departures.Step> steps = Departures.fromAgent("scout", record, Departures.Lookup.NONE);
+		assertEquals(List.of("claudecode_run"), steps.stream().filter(s -> s.kind() != Departures.Kind.MODEL)
+			.map(Departures.Step::operation).toList(), "the venue's own tool stays out");
+	}
 }

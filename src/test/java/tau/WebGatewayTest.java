@@ -1164,6 +1164,12 @@ class WebGatewayTest {
 			RequestContext clean = chat(owner, "Tau", AgentPermissions.ASSISTANT);
 			ACell page = run(WebGateway.FETCH_OP, Maps.of("url", r.origin() + "redirect"), clean);
 			assertEquals(String.format(WebGateway.REDIRECTED, "localhost"), str(page, "redirects"));
+
+			// So does one that ends at something Tau can't read.
+			r.redirectTo = a.origin() + "image";
+			String image = rootMessage(assertThrows(Exception.class,
+				() -> run(WebGateway.FETCH_OP, Maps.of("url", r.origin() + "redirect?image"), clean)));
+			assertTrue(image.endsWith(String.format(WebGateway.OPENED, "localhost")), image);
 		} finally {
 			r.close();
 		}

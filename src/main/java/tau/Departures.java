@@ -189,6 +189,7 @@ public final class Departures {
 	public static Where classify(String op, ACell input, Lookup lookup) {
 		if (op == null) return null;
 		if (lookup == null) lookup = Lookup.NONE;
+		op = plain(op);
 		if (op.startsWith("o/mcp/")) return toolServer(lookup.toolServerUrl(false, segment(op, "o/mcp/")));
 		if (op.startsWith("v/models/")) {
 			return model(op, null, text(input, "url"));
@@ -353,6 +354,11 @@ public final class Departures {
 			out.add(host);
 		}
 		return out;
+	}
+
+	/** {@code op} without the slashes at either end, which the venue ignores. */
+	private static String plain(String op) {
+		return (op == null) ? null : op.replaceAll("^/+|/+$", "");
 	}
 
 	private static boolean isUpdateCheck(String op) {
@@ -569,6 +575,7 @@ public final class Departures {
 						op = name.contains("/") ? name : tools.toolOperation(name);
 						input = args;
 					}
+					op = plain(op);
 					// A tool name that maps to no operation is still a call that may have left: shown, not hidden.
 					Where where = (op == null) ? new Where(Kind.OTHER, UNKNOWN) : classify(op, input, lookup);
 					if (refusedUnsent(op, outcome)) continue;
@@ -612,7 +619,10 @@ public final class Departures {
 					MapEntry<?, ?> e = m.entryAt(j);
 					String op = text((ACell) e.getValue(), "operation");
 					if (op != null) index.putIfAbsent(e.getKey().toString(), op);
-					else harness.add(e.getKey().toString());
+					// A loaded skill's tool can be kept with its skill but no operation: not one of the venue's own.
+					else if (text((ACell) e.getValue(), "source") == null && text((ACell) e.getValue(), "ref") == null) {
+						harness.add(e.getKey().toString());
+					}
 				}
 			}
 		}

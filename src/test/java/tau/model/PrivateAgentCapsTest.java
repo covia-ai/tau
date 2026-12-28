@@ -111,6 +111,9 @@ class PrivateAgentCapsTest {
 		assertFalse(PrivateAgent.loopback("http://gpu-box.lan:11434"));
 		assertFalse(PrivateAgent.loopback("http://host.docker.internal:11434"));
 		assertFalse(PrivateAgent.loopback("not a url"));
+		assertTrue(PrivateAgent.loopback("http://127.1.2.3/"));
+		assertFalse(PrivateAgent.loopback("http://127.example.com/"), "a name, not an address");
+		assertFalse(PrivateAgent.loopback("http://127.0.0.1.example.com/"), "a name, not an address");
 		assertEquals("example.com", PrivateAgent.host("https://user:pass@Example.com:8443/a/b?key=s/secret#x"));
 		assertNull(PrivateAgent.host("::nonsense::"));
 	}

@@ -155,7 +155,7 @@ public final class PrivateAgent {
 		String host = host(url);
 		if (host == null) return false;
 		if (host.equals("localhost") || host.endsWith(".localhost")) return true;
-		if (host.startsWith("127.") || host.equals("::1") || host.equals("[::1]") || host.equals("0:0:0:0:0:0:0:1")) {
+		if (host.matches("127(\\.\\d{1,3}){3}") || host.equals("::1") || host.equals("[::1]") || host.equals("0:0:0:0:0:0:0:1")) {
 			return true;
 		}
 		return false;

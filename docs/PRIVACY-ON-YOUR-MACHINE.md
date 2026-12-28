@@ -169,8 +169,8 @@ with its time, agent, destination and kind:
 
 A step whose destination cannot be read shows **Unknown destination**; it is
 never left out. A web call, a page or search through Tau, a Claude Code run,
-or a call to an MCP server added in Tau is not listed when the agent's
-permissions refused to run it, since nothing was sent. Any other refused call
+or a call to an MCP server added in Tau is not listed when its result shows
+for certain that the agent wasn't allowed to run it. Any other refused call
 is listed, since the conversation doesn't always show that it was refused
 before anything was sent. A call that was tried and then failed, for example
 because the host did not answer, is listed too. Choosing an hour on the strip narrows the list, and
@@ -203,8 +203,7 @@ redirects it went through, never text a page or a server sent back.
 - **Some listed steps sent nothing.** A call that was stopped before sending,
   for example a Claude Code run for a project that does not exist, is still
   listed, and so is a refused call of most kinds ([above](#seeing-what-left)).
-  A web call to this computer or the local network, which the venue refuses,
-  is not.
+  A web call to this computer, which the venue refuses, is not.
 - **What reads from outside is not here.** Access tokens, connected tools,
   envoys and remote agents read the venue from outside; this list covers
   what leaves, not what is read in. The Access settings list who holds a way in.
