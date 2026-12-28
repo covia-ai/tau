@@ -66,7 +66,7 @@ service refuses or can't be reached.
 
 Included models are named `v/models/included/<vendor>/<model>`. An
 agent on one runs through `v/ops/langchain/openrouter` with `url` set to
-`{url}/v1` and `apiKey` set to `s/TAU_PLAN_TOKEN`, so every request passes
+`{url}/v1/tau` (the service's route for Tau) and `apiKey` set to `s/TAU_PLAN_TOKEN`, so every request passes
 the service's checks. Choosing any other model clears that `url` and token
 from the agent. The model picker lists them as their own entry, *Included
 with your plan*, in its provider list; *Settings → Models* gives them a
