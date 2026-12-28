@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
+import convex.auth.ucan.Capability;
 import convex.core.data.ACell;
 import convex.core.data.AString;
 import convex.core.data.AVector;
@@ -18,6 +19,8 @@ import covia.adapter.token.AccessToken;
 import covia.adapter.token.TokenAdapter;
 import covia.adapter.token.TokenAdapter.Issued;
 import covia.api.Fields;
+import covia.exception.AuthException;
+import covia.grid.Principals;
 import covia.venue.Engine;
 import covia.venue.RequestContext;
 
@@ -53,9 +56,43 @@ public final class Tokens {
 		this.owner = Objects.requireNonNull(owner, "owner");
 	}
 
-	/** The owner's tokens, from every access point; none carries its key. */
+	/** The owner's tokens, from every access point; none carries its key. None at all on a venue whose config turns tokens off. */
 	public List<AccessToken> list() {
-		return adapter().list(inPerson(), token -> true);
+		TokenAdapter adapter = adapter();
+		return (adapter == null) ? List.of() : adapter.list(inPerson(), token -> true);
+	}
+
+	/** Stands for any room where a room's name goes: no room can be named so, and only rights over every room cover it. */
+	private static final AString ANY_ROOM = Strings.intern("_");
+
+	/** The names of the owner's tokens that reach every room of theirs ({@link #reaches}). */
+	public List<String> reachingEveryRoom() {
+		return list().stream().filter(t -> reaches(t, owner, ANY_ROOM)).map(t -> t.name().toString()).toList();
+	}
+
+	/** The names of the owner's tokens that reach room {@code name}, which {@code roomOwner} owns ({@link #reaches}). */
+	public List<String> reachingRoom(String roomOwner, String name) {
+		return list().stream().filter(t -> reaches(t, Strings.create(roomOwner), Strings.create(name))).map(t -> t.name().toString()).toList();
+	}
+
+	/**
+	 * Whether {@code token} may now read or post in a room, asked of the venue
+	 * as the room asks it ({@link RoomAdapter}): by the token's caps, whoever
+	 * made it, and never for one that has expired or whose maker is gone. What
+	 * a gate on its caps, or in a rule of the owner's, would say isn't known
+	 * until it is used, and counts as yes. A room open to anyone lets in every
+	 * token besides.
+	 */
+	private boolean reaches(AccessToken token, AString roomOwner, AString room) {
+		RequestContext holder;
+		try {
+			holder = engine.tokenContext(token.reference());
+		} catch (AuthException notStanding) {
+			return false;
+		}
+		AString resource = Strings.create(Principals.userOf(roomOwner) + "/" + RoomAdapter.resource(room));
+		return engine.authorityMayCover(holder, resource, Capability.CRUD_READ)
+			|| engine.authorityMayCover(holder, resource, RoomAdapter.ROOM_POST);
 	}
 
 	/** How long a named token lasts unless the owner chooses otherwise: 30 days. */

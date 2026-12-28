@@ -63,8 +63,16 @@ import net.miginfocom.swing.MigLayout;
 @SuppressWarnings("serial")
 public final class AccessPanel extends SettingsPage {
 
-	/** A named token as listed; {@code expires} is in milliseconds since the epoch, or null for until revoked. */
-	public record Row(String name, String scope, long created, String madeBy, boolean unrestricted, Long expires) {
+	/**
+	 * A named token as listed; {@code expires} is in milliseconds since the
+	 * epoch, or null for until revoked, and {@code everyRoom} is whether it
+	 * reaches every collaboration room of the owner's.
+	 */
+	public record Row(String name, String scope, long created, String madeBy, boolean unrestricted, Long expires, boolean everyRoom) {
+		public Row(String name, String scope, long created, String madeBy, boolean unrestricted, Long expires) {
+			this(name, scope, created, madeBy, unrestricted, expires, false);
+		}
+
 		/** Whether it has stopped working by {@code now}, as the venue judges a key ({@code expires} is when it stops). */
 		public boolean expired(long now) {
 			return expires != null && now >= expires;
@@ -90,11 +98,6 @@ public final class AccessPanel extends SettingsPage {
 	public interface Host {
 		/** The owner's tokens; empty while the venue is not up. */
 		List<Row> tokens();
-
-		/** Whether token {@code name} reaches collaboration rooms, as the Collaborate preset does. */
-		default boolean reachesRooms(String name) {
-			return false;
-		}
 
 		/**
 		 * Each named token's tools and permissions, by name, for the reach
@@ -1048,8 +1051,8 @@ public final class AccessPanel extends SettingsPage {
 				: (expired ? "expired " : "expires ") + Times.absolute(row.expires())));
 		if (row.unrestricted()) warn(details, "It can do everything you can: keep its key like your passphrase");
 		else if (expired) warn(details, "Its key no longer works: give it a new key, or revoke it");
-		if (host.reachesRooms(row.name())) {
-			// A token on the Collaborate preset reads and posts in every room: say so, a step from Rooms.
+		if (row.everyRoom()) {
+			// As one on the Collaborate preset does: say so, a step from Rooms.
 			details.setText(details.getText() + " · reaches every room");
 		}
 		SelectableText key = new SelectableText(MASK).mono().muted();
@@ -1118,7 +1121,7 @@ public final class AccessPanel extends SettingsPage {
 			tokenList.add(new JLabel());
 		}
 		tokenList.add(revoke);
-		if (host.reachesRooms(row.name())) {
+		if (row.everyRoom()) {
 			tokenList.add(details, "span 6, split 2, gaptop 0, gapbottom 8, wmin 0");
 			// The link keeps its whole width; the line beside it gives way.
 			tokenList.add(Buttons.action("Open Rooms", host::openRooms), "gapbottom 8, growx 0, wmin pref");

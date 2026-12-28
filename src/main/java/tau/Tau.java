@@ -3007,6 +3007,7 @@ public final class Tau {
 		Tokens t = new Tokens(v.engine(), Strings.create(owner));
 		String agentId = config.chat().agentId();
 		List<tau.ui.settings.AccessPanel.Row> rows = new ArrayList<>();
+		List<String> everyRoom = t.reachingEveryRoom();
 		for (covia.adapter.token.AccessToken token : t.list()) {
 			Tokens.Scope scope = Tokens.scope(token);
 			TokenPreset preset = (scope == null) ? null : TokenPreset.matching(scope, agentId);
@@ -3017,10 +3018,18 @@ public final class Tau {
 			long created = Tokens.created(token);
 			boolean unrestricted = scope != null && covia.lattice.Caps.UNRESTRICTED.equals(scope.caps());
 			rows.add(new tau.ui.settings.AccessPanel.Row(token.name().toString(), shown, created, madeBy,
-				unrestricted, token.expires()));
+				unrestricted, token.expires(), everyRoom.contains(token.name().toString())));
 		}
 		rows.sort(java.util.Comparator.comparingLong(tau.ui.settings.AccessPanel.Row::created).reversed());
 		return rows;
+	}
+
+	/** The names of the tokens {@link #listTokens} lists that reach {@code room} by their own permissions. */
+	public List<String> tokensReaching(tau.rooms.Rooms.Room room) {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null || room.owner() == null) return List.of();
+		return new Tokens(v.engine(), Strings.create(id.userDID(v.did()))).reachingRoom(room.owner(), room.name());
 	}
 
 	/**

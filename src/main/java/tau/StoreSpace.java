@@ -102,55 +102,63 @@ public final class StoreSpace {
 	/**
 	 * Opens the store as {@code config} describes it and has Covia collect it
 	 * ({@link VenueServer#collectAtStartup}), for the venue to launch on. A
-	 * collection that fails before it cuts over leaves the store as it was,
-	 * which is then what the venue gets. The caller owns the returned store.
+	 * collection that fails leaves the store as it was, which is then what the
+	 * venue gets. The caller owns the returned store.
 	 * The outcome is logged here, as soon as the store has changed, whatever
 	 * becomes of the launch after it.
 	 */
 	public Compacted compact(Config config) throws IOException {
+		return compact(config, VenueServer::collectAtStartup);
+	}
+
+	/** {@link VenueServer#collectAtStartup}. */
+	interface Collection {
+		EtchStore collect(EtchStore store, File file, EtchConfig etch, boolean retainSuperseded) throws IOException;
+	}
+
+	Compacted compact(Config config, Collection collection) throws IOException {
 		EtchConfig etch = config.getEtchConfig();
 		File file = store.toFile();
 		EtchStore opened = (etch != null) ? EtchStore.create(file, etch) : EtchStore.create(file);
 		long before = opened.getEtch().getDataLength();
 		EtchStore running;
 		try {
-			running = VenueServer.collectAtStartup(opened, file, etch, config.isEtchGcRetainSuperseded());
+			running = collection.collect(opened, file, etch, config.isEtchGcRetainSuperseded());
 		} catch (IOException | RuntimeException e) {
 			opened.close();
 			throw e;
 		}
-		Compacted compacted;
-		if (running == opened) {
-			compacted = new Compacted(running, before, before, false, false);
-		} else {
-			// Where the platform still pins the old file, Covia runs on the
-			// compacted one under its own name and swaps them at the next start.
-			boolean oldFileWaits = !running.getFile().toPath().toAbsolutePath().equals(store);
-			compacted = new Compacted(running, before, running.getEtch().getDataLength(), true, oldFileWaits);
-		}
+		Compacted compacted = new Compacted(running, before, running.getEtch().getDataLength());
 		log.info("Store compaction at start: {}", compacted.summary());
 		return compacted;
 	}
 
 	/**
 	 * The store to launch on, and what compacting came to: what it held
-	 * {@code before} and {@code after}, whether it was {@code collected} at all,
-	 * and whether the old file waits for the next start to be removed.
+	 * {@code before} and {@code after}. Covia hands back a store either way and
+	 * logs what happened, so the sizes are what tells: a store it could not
+	 * replace is opened again as it was, and one with nothing to drop is no
+	 * smaller either.
 	 */
-	public record Compacted(EtchStore store, long before, long after, boolean collected, boolean oldFileWaits) {
+	public record Compacted(EtchStore store, long before, long after) {
+
+		public boolean smaller() {
+			return after < before;
+		}
 
 		/** One line for the log. */
 		public String summary() {
-			if (!collected) return "not compacted; the venue runs on the store as it was";
-			return before + " -> " + after + " bytes" + (oldFileWaits ? "; the old file goes at the next start" : "");
+			return before + " -> " + after + " bytes" + (smaller() ? "" : "; the store is no smaller, and Covia's lines above say why");
 		}
 
 		/** What to tell the owner, in their words. */
 		public String notice() {
-			if (!collected) return APP_NAME + " tried to compact its data store, as asked, but couldn't. The log says why.";
+			if (!smaller()) {
+				return APP_NAME + " went to compact its data store, as asked, but it is no smaller: there was nothing"
+					+ " to drop, or it couldn't be done. The log says which.";
+			}
 			return APP_NAME + " compacted its data store, as asked: it now holds " + Sizes.of(after)
-				+ ", down from " + Sizes.of(before) + "."
-				+ (oldFileWaits ? " The old file is removed the next time " + APP_NAME + " starts." : "");
+				+ ", down from " + Sizes.of(before) + ".";
 		}
 	}
 
