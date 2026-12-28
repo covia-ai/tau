@@ -109,7 +109,7 @@ class LinkedQuestionTest {
 			}
 			assertNotNull(row, "the task has a job");
 			assertEquals("INPUT_REQUIRED", row.status());
-			assertTrue(row.agentTask(), row.operation());
+			assertTrue(row.agentTask(), row.operation() + " " + row.record().get(covia.api.Fields.ADAPTER) + " " + row.agentAddress());
 			assertEquals("Which account do you mean?", row.question());
 			assertTrue(row.canMessage());
 			got.clear();

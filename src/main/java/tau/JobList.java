@@ -268,15 +268,36 @@ public final class JobList {
 			return "AUTH_REQUIRED".equals(status);
 		}
 
-		/** Whether it is a question put to the owner's Inbox, which is answered there and takes no message. */
-		public boolean inboxQuestion() {
-			return operation != null && (operation.endsWith("hitl/request") || operation.equals("hitl:request"));
+		/** The adapter that runs it, as its record names it, without the operation's own part; null when it names none. */
+		private String adapter() {
+			String named = str(record.get(Fields.ADAPTER));
+			if (named == null) return null;
+			int colon = named.indexOf(':');
+			return (colon < 0) ? named : named.substring(0, colon);
 		}
 
-		/** Whether it is a task handed to an agent ({@code agent:request}), which that agent's task takes messages for. */
+		/** Whether it is a question put to the owner's Inbox, which is answered there and takes no message. */
+		public boolean inboxQuestion() {
+			return "hitl".equals(adapter()) || (operation != null && operation.endsWith("/hitl/request"));
+		}
+
+		/** Whether Covia's agent adapter runs it: an agent was asked, in a chat or by a task. */
+		private boolean askedAnAgent() {
+			return "agent".equals(adapter()) || (adapter() == null && operation != null
+				&& (operation.endsWith("/agent/request") || operation.endsWith("/agent/chat")));
+		}
+
+		/** The full address of the agent that was asked, which reaches it under whoever's account it is; null when no agent was. */
+		public String agentAddress() {
+			return askedAnAgent() ? str(record.get(Fields.ADDRESS)) : null;
+		}
+
+		/** Whether it is a task handed to an agent, not a chat with one: the agent's task then takes its messages. */
 		public boolean agentTask() {
-			return operation != null && (operation.endsWith("agent/request") || operation.equals("agent:request"))
-				&& str(record.get(Fields.AGENT_ID)) != null;
+			if (agentAddress() == null) return false;
+			String named = str(record.get(Fields.ADAPTER));
+			boolean chat = (named != null && named.endsWith(":chat")) || (operation != null && operation.endsWith("/chat"));
+			return !chat;
 		}
 
 		/**
@@ -292,9 +313,10 @@ public final class JobList {
 			return (asked == null || asked.isBlank()) ? null : KeyShapes.maskKeys(asked);
 		}
 
-		/** Whether it can be sent a message: it is still going or waiting, and not a question for the Inbox. */
+		/** Whether it can be sent a message: it is still going or waiting, and something would receive it. */
 		public boolean canMessage() {
-			return !ended() && !inboxQuestion();
+			// An agent's job with no address has nowhere a message would be kept.
+			return !ended() && !inboxQuestion() && !(askedAnAgent() && agentAddress() == null);
 		}
 
 		/** How long it ran, or has run so far at {@code now}. */
@@ -471,19 +493,32 @@ public final class JobList {
 
 	/**
 	 * Delivers {@code message} to {@code job}: the answer it waits for, or more
-	 * for whoever runs it. A task handed to an agent takes it through Covia's
-	 * {@code agent:message} naming the task, which queues it on the task for one
-	 * of the venue's own agents and passes it on for a linked one. Any other
-	 * job takes it through {@code job:message}, as the {@code content} of a
+	 * for whoever runs it. A job in which an agent was asked takes it through
+	 * Covia's {@code agent:message} to that agent's address: naming the task
+	 * for a task handed over, else the chat it belongs to, as the chat's own
+	 * box does while a reply is on its way. Covia queues it for one of the
+	 * venue's own agents and passes it on for a linked one. Any other job
+	 * takes it through {@code job:message}, as the {@code content} of a
 	 * message; Covia refuses it for a job that takes none.
 	 */
 	public static void message(Venue client, Job job, String message) throws Exception {
-		if (job.agentTask()) {
-			control(client, OP_AGENT_MESSAGE, Maps.of(Fields.AGENT_ID, str(job.record().get(Fields.AGENT_ID)),
-				Fields.TASK_ID, job.id(), Fields.MESSAGE, message));
-		} else {
-			control(client, OP_MESSAGE, Maps.of(Fields.ID, job.id(), Fields.MESSAGE, Maps.of("content", message)));
+		Call call = messageCall(job, message);
+		control(client, call.operation(), call.input());
+	}
+
+	/** An operation and its input. */
+	record Call(String operation, AMap<AString, ACell> input) { }
+
+	/** The call that delivers {@code message} to {@code job} ({@link #message}). */
+	static Call messageCall(Job job, String message) {
+		String address = job.agentAddress();
+		if (address == null) {
+			return new Call(OP_MESSAGE, Maps.of(Fields.ID, job.id(), Fields.MESSAGE, Maps.of("content", message)));
 		}
+		AMap<AString, ACell> input = Maps.of(Fields.AGENT_ID, address, Fields.MESSAGE, message);
+		if (job.agentTask()) input = input.assoc(Fields.TASK_ID, Strings.create(job.id()));
+		else if (job.session() != null) input = input.assoc(Fields.SESSION_ID, Strings.create(job.session()));
+		return new Call(OP_AGENT_MESSAGE, input);
 	}
 
 	private static void control(Venue client, String op, AMap<AString, ACell> input) throws Exception {
