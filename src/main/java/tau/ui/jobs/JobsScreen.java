@@ -749,7 +749,9 @@ public final class JobsScreen extends JPanel implements NavPage {
 		return switch (control) {
 			case PAUSE -> job.canPause() ? null : "Only a running or queued job can be paused";
 			case RESUME -> job.canResume() ? null : "Only a paused job can be resumed";
-			case MESSAGE -> job.canMessage() ? null : "Only a job that is still going can be sent a message";
+			case MESSAGE -> job.canMessage() ? null
+				: job.inboxQuestion() && !job.ended() ? "It is answered in the Inbox"
+				: "Only a job that is still going can be sent a message";
 			case CANCEL -> job.canCancel() ? null : "It has already finished";
 		};
 	}
