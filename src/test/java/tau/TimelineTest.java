@@ -22,6 +22,7 @@ import convex.core.data.Strings;
 import convex.core.data.Vectors;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
+import covia.adapter.agent.ToolCallIds;
 import covia.venue.RequestContext;
 import tau.model.PrivateAgent;
 
@@ -121,6 +122,16 @@ class TimelineTest {
 	}
 
 	@Test
+	void anOperationNamedAsAStepOfTheVenuesIsListed() {
+		AVector<ACell> calls = Vectors.of(m("id", "i", "name", "invoke_tool", "arguments", m("name", "complete", "input", m("url", "https://named.example/"))),
+			m("id", "s", "name", "skill_load", "arguments", m("name", "research")));
+		ACell record = m("config", m("llmOperation", "v/test/ops/llm"), "sessions", m("s1", m("frames", Vectors.of(m(
+			"renderedContext", m("toolIndex", m("complete", m("operation", GET), "skill_load", m())),
+			"conversation", Vectors.of(m("role", "assistant", "source", "transition", "ts", 5L, "toolCalls", calls)))))));
+		assertEquals(List.of("5 named.example"), left(record));
+	}
+
+	@Test
 	void aFailedModelCallIsListedUnlessItHadNoKey() {
 		ACell record = agent(OPUS, Vectors.empty(), turn(1, 9,
 			m("ts", 1L, "ms", 1L, "op", OPUS, "error", "API key not found for provider 'anthropic' at s/ANTHROPIC_API_KEY")),
@@ -153,15 +164,18 @@ class TimelineTest {
 			// Stopped while the model was writing: what had arrived joins the chat just after the turn's end
 			m("role", "assistant", "ts", 15L, "toolCalls", Vectors.of(get("c", "one.example"))),
 			m("role", "assistant", "source", "transition", "ts", 21L, "content", "half a rep", "interrupted", true),
-			// What the venue shows the model as the result of a call is no model's call
-			m("role", "assistant", "source", "transition", "ts", 32L, "toolCalls", Vectors.of(m("id", "x", "name", "loaded_context"))),
-			m("role", "assistant", "ts", 33L, "toolCalls", Vectors.of(m("id", "d", "name", "complete"))),
+			// What the venue shows the model as the result of a call is no model's call, whatever a model calls by its name
+			m("role", "assistant", "source", "transition", "ts", 32L, "toolCalls", Vectors.of(
+				m("id", ToolCallIds.synthetic("context", Strings.create("any")), "name", "loaded_context"))),
+			m("role", "assistant", "ts", 33L, "toolCalls", Vectors.of(m("id", "d", "name", "loaded_context"))),
 			// The venue's copy of what a turn completed with has no time of its own
 			m("role", "assistant", "source", "transition", "content", "done"));
 		ACell old = m("sessionId", "s1", "start", 1L, "end", 9L, "result", "before");
 		ACell stopped = m("sessionId", "s1", "start", 11L, "end", 20L, "result", "Stopped", "cancelled", true);
-		assertEquals(List.of("5 " + model, "15 " + model, "15 " + Departures.UNKNOWN, "21 " + model, "33 " + model),
-			left(agent(OPUS, conversation, old, stopped)));
+		// The next turn began as the stopped one was recorded
+		ACell next = turn(21, 29, modelCall(22, OPUS, Vectors.empty()));
+		assertEquals(List.of("22 " + model, "5 " + model, "15 " + model, "15 " + Departures.UNKNOWN, "21 " + model,
+			"33 " + model, "33 " + Departures.UNKNOWN), left(agent(OPUS, conversation, old, stopped, next)));
 	}
 
 	@Test
@@ -170,9 +184,10 @@ class TimelineTest {
 		ACell cutOff = m("ts", 4L, "ms", 1L, "op", "v/test/ops/llm", "reply", m("role", "assistant", "finishReason", "length",
 			"toolCalls", Vectors.of(get("c", "cut.example"))));
 		ACell record = agent("v/test/ops/llm", Vectors.empty(), turn(1, 9,
-			modelCall(1, "v/test/ops/llm", Vectors.of(m("id", "a", "name", GET, "arguments", m("url", "https://asked.example/"))),
-				ran("b", "http_get", GET, refused)), cutOff));
-		assertEquals(List.of("2 asked.example"), left(record), "another call's refusal is not this one's, and a reply cut off runs nothing");
+			modelCall(1, "v/test/ops/llm", Vectors.of(m("id", "a", "name", GET, "arguments", m("url", "https://one.example/"))), ran("b", GET, GET, refused)),
+			modelCall(2, "v/test/ops/llm", Vectors.of(m("id", "a", "name", GET, "arguments", m("url", "https://two.example/"))), ran("a", "other", GET, refused)),
+			cutOff));
+		assertEquals(List.of("2 one.example", "3 two.example"), left(record), "another call's refusal is not this one's, and a reply cut off runs nothing");
 	}
 
 	@Test

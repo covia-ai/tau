@@ -61,7 +61,10 @@ final class Timeline {
 			}
 		}
 		NavigableMap<Long, ACell> entries = chats.get(sessionId);
-		Map.Entry<Long, ACell> last = (entries == null) ? null : entries.floorEntry(at.longValue());
+		if (entries == null) return null;
+		// What had arrived of a stopped reply joins the chat as its turn is recorded, when the next may have begun
+		Map.Entry<Long, ACell> last = CVMBool.TRUE.equals(RT.getIn(turn, Fields.INTERRUPTED))
+			? entries.lowerEntry(at.longValue()) : entries.floorEntry(at.longValue());
 		return (last != null && at.longValue() <= time(last.getValue(), "end")) ? last.getValue() : null;
 	}
 

@@ -1413,6 +1413,8 @@ class WebGatewayTest {
 		assertTrue(chats.readsPrivate(sam, "mcp_servers_call", Maps.of("server", "x", "tool", "y"), null));
 		assertFalse(chats.readsPrivate(sam, "tau_fetch", Maps.of("url", "https://example.org/"), null), "a public page is not private");
 		assertFalse(chats.readsPrivate(sam, "skill_load", Maps.of("name", "research"), null));
+		assertFalse(chats.readsPrivate(sam, "subgoal", Maps.of("loads", Maps.of("v/ops/tau/fetch", Maps.empty())), null));
+		assertTrue(chats.readsPrivate(sam, "subgoal", Maps.of("loads", Vectors.of("w/notes/plan")), null), "loads in a form Tau can't read");
 	}
 
 	private static ACell session(AVector<ACell> turns) {

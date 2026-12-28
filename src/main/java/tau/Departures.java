@@ -26,7 +26,6 @@ import convex.core.lang.RT;
 import convex.core.util.JSON;
 import covia.adapter.LangChainAdapter;
 import covia.adapter.McpClientSession;
-import covia.adapter.agent.ContextAssembler;
 import covia.exception.CapabilityDeniedException;
 import covia.exception.RuleRefusedException;
 import tau.connections.McpServersAdapter;
@@ -153,9 +152,9 @@ public final class Departures {
 	private static final Set<String> HARNESS = Set.of("skill_load", "context_load", "context_unload", "more_tools",
 		"compact", "complete_task", "fail_task", "park_task", "pinned_context", "subgoal", "complete", "fail");
 
-	/** What the venue calls its own context when it puts some in a conversation as the result of a call. */
-	private static final Set<String> DELIVERED = Set.of(ContextAssembler.PINNED_CONTEXT_TOOL,
-		ContextAssembler.LOADED_CONTEXT_TOOL, ContextAssembler.TOOL_CALL_OUTCOME_TOOL);
+	/** The id of a call the venue wrote into a conversation itself, to show the model something as its result (Covia's ToolCallIds). */
+	private static final java.util.regex.Pattern DELIVERY = java.util.regex.Pattern.compile(
+		"(?:context|context-pinned|context-observation|job-results)-[0-9a-f]{40}");
 
 	/**
 	 * The adapters whose operations run inside the venue on this computer:
@@ -639,9 +638,9 @@ public final class Departures {
 		String name = call.name();
 		String op = plain(call.operation());
 		if (op == null) {
-			// A call that names no tool runs nothing
-			if (name == null || HARNESS.contains(name) || tools.harness(name)) return;
+			if (name == null) return; // names no tool, so it runs nothing
 			op = plain(name.contains("/") ? name : tools.toolOperation(name));
+			if (op == null && (HARNESS.contains(name) || tools.harness(name))) return;
 		}
 		// A tool name that maps to no operation is still a call that may have left: shown, not hidden.
 		Where where = (op == null) ? new Where(Kind.OTHER, UNKNOWN) : classify(op, call.input(), lookup);
@@ -761,7 +760,8 @@ public final class Departures {
 	private static boolean onlyDelivered(AVector<?> calls) {
 		if (calls == null || calls.isEmpty()) return false;
 		for (long i = 0; i < calls.count(); i++) {
-			if (!DELIVERED.contains(text((ACell) calls.get(i), "name"))) return false;
+			String id = text((ACell) calls.get(i), "id");
+			if (id == null || !DELIVERY.matcher(id).matches()) return false;
 		}
 		return true;
 	}
