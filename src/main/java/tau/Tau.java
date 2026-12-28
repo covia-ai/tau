@@ -1670,12 +1670,12 @@ public final class Tau {
 	private final Map<String, tau.model.ModelDiscovery> modelDiscoveries = new java.util.concurrent.ConcurrentHashMap<>();
 
 	/**
-	 * Finds, off the event thread, the models {@code providerId} lists for the
-	 * owner's key, and shows them in the model pickers: the kept list at once,
+	 * Finds, off the event thread, the models {@code providerId} lists, and
+	 * shows them in the model pickers: the kept list at once,
 	 * and the provider's answer if that list is missing, a day old, or
 	 * {@code refresh} is asked ({@link tau.model.ModelDiscovery}). Called only
 	 * when the owner looks at a picker or saves a key, never at startup. The venue asks the
-	 * provider with the owner's key; only ids and labels are kept, under
+	 * provider with the owner's key; only ids and names are kept, under
 	 * {@code model-lists/} in the data folder.
 	 */
 	public void discoverModels(String providerId, boolean refresh) {

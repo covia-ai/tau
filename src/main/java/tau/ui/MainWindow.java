@@ -1954,7 +1954,7 @@ public final class MainWindow extends JFrame {
 		settingsScreen.model().offer(served);
 	}
 
-	/** The models a provider itself lists for the owner's key, for both model pickers. */
+	/** The models a provider itself lists, for both model pickers. */
 	public void showListedModels(String providerId, List<tau.model.Providers.Model> models) {
 		settingsScreen.model().offerListed(providerId, models);
 		if (newAgentModels != null) newAgentModels.offerListed(providerId, models);
