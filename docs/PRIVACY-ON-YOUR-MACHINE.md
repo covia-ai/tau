@@ -168,9 +168,12 @@ with its time, agent, destination and kind:
 - an operation Tau does not know as staying here shows as "Other operation".
 
 A step whose destination cannot be read shows **Unknown destination**; it is
-never left out. A call an agent's permissions refused sent nothing and is not
-listed. Any other call that was tried and then failed, for example because
-the host did not answer, is listed. Choosing an hour on the strip narrows the list, and
+never left out. A web call, a page or search through Tau, a Claude Code run,
+or a call to an MCP server added in Tau is not listed when its result shows
+for certain that the agent wasn't allowed to run it. Any other refused call
+is listed, since the conversation doesn't always show that it was refused
+before anything was sent. A call that was tried and then failed, for example
+because the host did not answer, is listed too. Choosing an hour on the strip narrows the list, and
 **Export** then writes these steps (time, agent, kind, destination, operation
 and job) rather than the job records. When nothing left in the period, it
 says "Nothing has left this computer in this period."
@@ -199,8 +202,8 @@ redirects it went through, never text a page or a server sent back.
   token you gave Tau for it, if it has one.
 - **Some listed steps sent nothing.** A call that was stopped before sending,
   for example a Claude Code run for a project that does not exist, is still
-  listed. A call refused by an agent's permissions, or a web call to this
-  computer or the local network, which the venue refuses, is not.
+  listed, and so is a refused call of most kinds ([above](#seeing-what-left)).
+  A web call to this computer, which the venue refuses, is not.
 - **What reads from outside is not here.** Access tokens, connected tools,
   envoys and remote agents read the venue from outside; this list covers
   what leaves, not what is read in. The Access settings list who holds a way in.

@@ -164,7 +164,6 @@ class RecordResultReadingTest {
 		assertEquals(1, agentCall(McpServersAdapter.CALL_OP, failed("MCP tool 'search' reported an error: " + NOT_SENT)).size());
 		assertEquals(1, agentCall(McpServersAdapter.CALL_OP, m("role", "tool", "ts", 2L,
 			"structuredContent", m("result", "Error: " + NOT_SENT))).size());
-		// Covia's own operation gives a server's text as the result, so there the words prove nothing.
 		assertEquals(1, agentCall("v/ops/mcp/tools-call", failed(NOT_SENT)).size());
 	}
 
@@ -179,5 +178,52 @@ class RecordResultReadingTest {
 			Vectors.of(convex.core.lang.RT.getIn(call, "toolCalls", 0L), convex.core.lang.RT.getIn(call, "toolCalls", 0L)));
 		assertEquals(2, Departures.fromAgent("scout", agentRecord(both, ran, unsent), Departures.Lookup.NONE).size(),
 			"which of the two ran can't be told");
+	}
+
+	@Test
+	void aRefusalLeavesACallOutOnlyWhereTauCanBeSureOfIt() {
+		for (String op : List.of("v/ops/http/get", WebGateway.FETCH_OP, WebGateway.SEARCH_OP, McpServersAdapter.CALL_OP, "v/ops/claudecode/run")) {
+			assertEquals(List.of(), agentCall(op, failed("Capability denied: requires invoke on " + op + ". Your capabilities are: none")), op);
+			assertEquals(List.of(), agentCall(op, failed("Capability denied by gate: declined. The grant covering invoke on " + op
+				+ " is conditional on its gate operation succeeding.")), op);
+		}
+		for (String op : List.of("v/ops/mcp/tools-call", "v/ops/mcp/tau/fetch", "o/mcp/tools/search", "v/ops/grid/run", "v/ops/a2a/send",
+			"v/ops/telegram/call", "v/ops/claudecode/session", "o/callables/mine")) {
+			assertEquals(1, agentCall(op, failed("Capability denied: requires invoke on " + op)).size(), op);
+			assertEquals(1, agentCall(op, m("role", "tool", "ts", 2L, "content", "Error: Capability denied: requires invoke on " + op)).size(), op);
+			assertEquals(1, agentCall(op, failed(WebGateway.NOTHING_SENT)).size(), op);
+		}
+	}
+
+	@Test
+	void anHttpCallRefusedAtARedirectIsListed() {
+		// The first request went; what was refused is the next address or a secret for it.
+		for (String said : List.of("Capability denied: requires outbound/http/get on outbound. Your capabilities are: none",
+			"Capability denied: requires secret/use on s/KEY",
+			"Capability denied by gate: no. The grant covering outbound/http/get on outbound is conditional on its gate operation succeeding.")) {
+			assertEquals(1, agentCall("v/ops/http/get", failed(said)).size(), said);
+		}
+	}
+
+	@Test
+	void aCallIsListedHoweverItsOperationIsWritten() {
+		for (String op : List.of(McpServersAdapter.CALL_OP, "v/ops/claudecode/run", "v/ops/mcp/tools-call", "v/ops/treasury/pay")) {
+			for (String written : List.of(op + "/", op + "//", "/" + op)) {
+				assertEquals(agentCall(op, failed("x")), agentCall(written, failed("x")), written);
+				assertEquals(1, agentCall(written, failed("x")).size(), written);
+			}
+		}
+	}
+
+	@Test
+	void aSkillsToolIsListedWhenTheSessionKeepsItsNameWithoutItsOperation() {
+		ACell call = m("role", "assistant", "source", "transition", "ts", 1L, "toolCalls",
+			Vectors.of(m("id", "c1", "name", "claudecode_run", "arguments", m("prompt", "x")), m("id", "c2", "name", "own_tool", "arguments", m())));
+		AMap<AString, ACell> index = m("claudecode_run", m("source", "skill", "ref", "v/skills/tau-coding/claude-code"), "own_tool", m());
+		ACell record = m("sessions", m("s1", m("frames", Vectors.of(
+			m("conversation", Vectors.of(call), "renderedContext", m("toolIndex", index))))));
+		List<Departures.Step> steps = Departures.fromAgent("scout", record, Departures.Lookup.NONE);
+		assertEquals(List.of("claudecode_run"), steps.stream().filter(s -> s.kind() != Departures.Kind.MODEL)
+			.map(Departures.Step::operation).toList(), "the venue's own tool stays out");
 	}
 }
