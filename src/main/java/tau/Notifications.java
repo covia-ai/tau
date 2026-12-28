@@ -131,7 +131,7 @@ public final class Notifications {
 		 * A time after its arrival is the sender's mistake and tells nothing.
 		 */
 		public long earlier() {
-			return (occurred > 0 && created - occurred >= LATE_MILLIS) ? occurred : 0;
+			return (occurred > 0 && created - occurred > LATE_MILLIS) ? occurred : 0;
 		}
 
 		/** The id of the agent or god it is from, or null for anything else. */

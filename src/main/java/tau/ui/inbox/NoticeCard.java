@@ -136,8 +136,9 @@ final class NoticeCard extends Card {
 	}
 
 	/**
-	 * A notice's own time where it was well before its arrival, else null: the
-	 * clock time alone on the day it arrived, with the date on any other.
+	 * A notice's own time where it was well before its arrival, else null, said
+	 * as what it is ("for 09:00") so it is not taken for the arrival: the clock
+	 * time alone on the day it arrived, with the date on any other.
 	 */
 	static String earlier(Notice notice) {
 		long then = notice.earlier();
@@ -145,7 +146,7 @@ final class NoticeCard extends Card {
 		ZoneId zone = ZoneId.systemDefault();
 		boolean sameDay = Instant.ofEpochMilli(then).atZone(zone).toLocalDate()
 			.equals(Instant.ofEpochMilli(notice.created()).atZone(zone).toLocalDate());
-		return sameDay ? new SimpleDateFormat("HH:mm").format(new Date(then)) : RequestForm.when(then);
+		return "for " + (sameDay ? new SimpleDateFormat("HH:mm").format(new Date(then)) : RequestForm.when(then));
 	}
 
 	static String from(Notice notice) {

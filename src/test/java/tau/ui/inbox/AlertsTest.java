@@ -146,9 +146,10 @@ class AlertsTest {
 		assertEquals(RequestForm.when(onTime.created()), NoticeCard.times(onTime), "an ordinary notice shows when it arrived, as before");
 
 		String time = NoticeCard.earlier(sameDay), arrived = RequestForm.when(sameDay.created());
-		String dated = RequestForm.when(sameDay.occurred());
-		assertTrue(dated.endsWith(time) && time.length() < dated.length(), "the same day gives the clock time alone");
-		assertEquals(RequestForm.when(dayBefore.occurred()), NoticeCard.earlier(dayBefore), "another day gives the date too");
+		String clock = new java.text.SimpleDateFormat("HH:mm").format(new java.util.Date(sameDay.occurred()));
+		assertTrue(time.endsWith(clock) && !time.endsWith(RequestForm.when(sameDay.occurred())), "the same day gives the clock time alone");
+		assertTrue(NoticeCard.earlier(dayBefore).endsWith(RequestForm.when(dayBefore.occurred())), "another day gives the date too");
+		assertNotEquals(clock, time, "it says what the time is, so it is not taken for the arrival");
 		assertTrue(NoticeCard.times(sameDay).startsWith(time) && NoticeCard.times(sameDay).endsWith(arrived));
 
 		alerts.notice(onTime);

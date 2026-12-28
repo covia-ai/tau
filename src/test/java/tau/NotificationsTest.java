@@ -140,6 +140,16 @@ class NotificationsTest {
 		assertEquals(List.of("Not yet", "Just now", "Late", "On time"), notices.stream().map(Notice::title).toList(),
 			"in the order they arrived, whatever time each gives");
 		assertEquals(List.of(0L, 0L, hoursAgo, 0L), notices.stream().map(Notice::earlier).toList());
+
+		Notice late = notices.get(2);
+		long minute = TimeUnit.MINUTES.toMillis(1);
+		assertEquals(0, at(late, late.created() - minute).earlier(), "a minute is not late");
+		assertEquals(late.created() - minute - 1, at(late, late.created() - minute - 1).earlier());
+	}
+
+	private static Notice at(Notice n, long occurred) {
+		return new Notice(n.id(), n.owner(), n.sender(), n.from(), n.kind(), n.title(), n.text(), n.reason(), n.place(), n.action(),
+			n.connection(), n.link(), n.created(), n.read(), occurred);
 	}
 
 	/** The venue records the account alone as the sender, so these are the owner's and never Tau's. */
