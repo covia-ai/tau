@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -25,6 +26,7 @@ import convex.core.lang.RT;
 import convex.core.util.JSON;
 import covia.adapter.LangChainAdapter;
 import covia.adapter.McpClientSession;
+import covia.adapter.agent.ContextAssembler;
 import covia.exception.CapabilityDeniedException;
 import covia.exception.RuleRefusedException;
 import tau.connections.McpServersAdapter;
@@ -37,8 +39,8 @@ import tau.model.Providers;
  * Read from two records the venue already keeps. The job records hold what was
  * run directly, by you, Tau, a schedule or a god. The agents' own records hold
  * each model call and tool call an agent made, because the venue runs those as
- * transient jobs that leave no job record: a turn that has ended is in the
- * agent's {@link Timeline}, and any other in its chat's conversation.
+ * transient jobs that leave no job record: the agent's {@link Timeline} has
+ * the calls of a turn that ran to its end, and its chat those of any other.
  *
  * <p>A step is a model call (a provider's model; Ollama on this computer stays
  * here), a web or API call (the host only, never the full address), a tool
@@ -150,6 +152,10 @@ public final class Departures {
 	/** The harness's own tools: they run inside the venue and reach nothing. */
 	private static final Set<String> HARNESS = Set.of("skill_load", "context_load", "context_unload", "more_tools",
 		"compact", "complete_task", "fail_task", "park_task", "pinned_context", "subgoal", "complete", "fail");
+
+	/** What the venue calls its own context when it puts some in a conversation as the result of a call. */
+	private static final Set<String> DELIVERED = Set.of(ContextAssembler.PINNED_CONTEXT_TOOL,
+		ContextAssembler.LOADED_CONTEXT_TOOL, ContextAssembler.TOOL_CALL_OUTCOME_TOOL);
 
 	/**
 	 * The adapters whose operations run inside the venue on this computer:
@@ -545,25 +551,31 @@ public final class Departures {
 	 * that one: each is listed once, for the agent that has its chat.
 	 */
 	public static List<Step> fromAgents(Map<String, ACell> records, Lookup lookup) {
-		Map<ACell, String> whose = new HashMap<>();
-		records.forEach((id, record) -> {
+		// Whole turns are compared only where two begin at once in a chat of the same id: comparing reads all they hold
+		Map<String, Integer> alike = new HashMap<>();
+		records.values().forEach(record -> new Timeline(record).entries().forEach(turn -> alike.merge(began(turn), 1, Integer::sum)));
+		Set<ACell> listed = new HashSet<>();
+		records.values().forEach(record -> {
 			Set<String> chats = sessions(record).keySet();
 			for (ACell turn : new Timeline(record).entries()) {
-				if (chats.contains(chat(turn))) whose.put(turn, id);
-				else whose.putIfAbsent(turn, id);
+				if (alike.get(began(turn)) > 1 && chats.contains(chat(turn))) listed.add(turn);
 			}
 		});
 		List<Step> out = new ArrayList<>();
-		records.forEach((id, record) -> out.addAll(fromAgent(id, record, lookup, turn -> id.equals(whose.get(turn)))));
+		records.forEach((id, record) -> {
+			Set<String> chats = sessions(record).keySet();
+			out.addAll(fromAgent(id, record, lookup,
+				turn -> alike.get(began(turn)) == 1 || chats.contains(chat(turn)) || listed.add(turn)));
+		});
 		return out;
 	}
 
 	/**
 	 * The steps one agent took that left: each model call, and each tool call
 	 * that reached off the computer and was not refused or left unsent. A turn
-	 * that has ended is read from the agent's timeline, which holds the model
-	 * each call went to and what its finished subgoals ran. A turn that isn't
-	 * there is read from its chat, at the agent's model as its record holds it.
+	 * is read from the agent's timeline, which holds the model each call went to
+	 * and what its finished subgoals ran, or, when its calls aren't there, from
+	 * its chat, at the agent's model as its record holds it.
 	 */
 	public static List<Step> fromAgent(String agentId, ACell record, Lookup lookup) {
 		return fromAgent(agentId, record, lookup, turn -> true);
@@ -588,11 +600,13 @@ public final class Departures {
 				if (!"assistant".equals(text(turn, "role")) || timeline.entryOf(id, turn) != null) continue;
 				long ts = num(RT.getIn(turn, "ts"));
 				AVector<?> calls = (RT.getIn(turn, "toolCalls") instanceof AVector<?> v) ? v : null;
-				boolean fromModel = "transition".equals(text(turn, "source")) && !onlyPinned(calls);
+				// One with no time is the venue's own copy of what an agent's turn completed with
+				String source = text(turn, "source");
+				boolean fromModel = ts > 0 && (source == null || source.equals("transition")) && !onlyDelivered(calls);
 				if (fromModel && model != null) {
 					out.add(new Step(ts, agentId, model.kind(), model.destination(), text(config, "llmOperation"), null));
 				}
-				if (calls == null) continue;
+				if (calls == null || onlyDelivered(calls)) continue;
 				Map<String, ACell> results = results(conversation, j);
 				for (long k = 0; k < calls.count(); k++) {
 					ACell call = (ACell) calls.get(k);
@@ -660,6 +674,11 @@ public final class Departures {
 			}
 		}
 		return out;
+	}
+
+	/** Which chat a turn in the timeline belongs to, and when it began. */
+	private static String began(ACell turn) {
+		return chat(turn) + " " + num(RT.getIn(turn, "start"));
 	}
 
 	/** The id of the chat a turn in the timeline belongs to, or null. */
@@ -738,11 +757,11 @@ public final class Departures {
 		return out;
 	}
 
-	/** Whether a turn's calls are only the venue's own pinned context, which no model asked for. */
-	private static boolean onlyPinned(AVector<?> calls) {
+	/** Whether a turn's calls are only the venue's own way of showing the model something, which no model asked for. */
+	private static boolean onlyDelivered(AVector<?> calls) {
 		if (calls == null || calls.isEmpty()) return false;
 		for (long i = 0; i < calls.count(); i++) {
-			if (!"pinned_context".equals(text((ACell) calls.get(i), "name"))) return false;
+			if (!DELIVERED.contains(text((ACell) calls.get(i), "name"))) return false;
 		}
 		return true;
 	}

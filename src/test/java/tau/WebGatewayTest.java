@@ -1312,42 +1312,34 @@ class WebGatewayTest {
 	}
 
 	@Test
-	void aFinishedSubgoalMakesItsChatPrivateOnlyByWhatItUsed() throws Exception {
+	void aSubgoalGivenPrivateDataMakesItsChatPrivateAndWhatItRanIsListedOnce() throws Exception {
 		AString owner = owner("web-subgoals");
 		String did = owner.toString();
 		RequestContext own = RequestContext.of(owner);
 		run("v/ops/covia/write", Maps.of("path", "w/notes/plan", "value", "the plan"), own);
 		run("v/ops/agent/create", Maps.of("agentId", "planner", "config", Maps.of("operation", "v/ops/goaltree/chat",
 			"llmOperation", WebModel.OPERATION, "caps", AgentPermissions.ASSISTANT,
-			"tools", Vectors.of("subgoal", "v/ops/tau/fetch", "v/ops/covia/read"))), own);
-		// What a restart would know: the records alone, with no live events seen.
-		PrivateChats kept = new PrivateChats(venue.engine());
-		kept.close();
+			"tools", Vectors.of("subgoal", "complete", "v/ops/tau/fetch", "v/ops/http/get"))), own);
 
-		// A subgoal with one of its own that opens a page, the first given something public to start with.
-		ACell sid = asked(own, null, subgoal("{\"v/ops/tau/fetch\":{}}", subgoal("{}", fetch(a, "sub-clean"))));
-		assertTrue(a.got("GET /sub-clean"), a.seen.toString());
-		assertTrue(kept.transcriptPrivate(did, kept.session(did, "planner", sid)), "the conversation doesn't say what it ran");
-		assertFalse(kept.isPrivate(did, "planner", sid, PrivateChats.chatOf(sid, null)), "the timeline does");
-		asked(own, sid, fetch(b, "sub-after"));
-		assertTrue(b.got("GET /sub-after"), b.seen.toString());
+		// Given something public to start with, a subgoal opens a page unasked, as the chat would.
+		String[] call = { "http_get", "{\"url\":\"https://subgoal.invalid/path?query\"}" }, done = { "complete", "{\"result\":\"ok\"}" };
+		asked(own, subgoal("{\"v/ops/tau/fetch\":{}}", fetch(a, "sub-public"), subgoal("{}", call, done), done), done);
+		assertTrue(a.got("GET /sub-public"), a.seen.toString());
 		assertEquals(0, open(owner), "nothing asked");
+		// Seven model calls and the one web call that isn't to this computer, each at the time it was made.
+		List<Departures.Step> steps = Tau.departures(venue, did, false);
+		assertEquals(List.of("subgoal.invalid"), steps.stream().filter(s -> s.kind() == Departures.Kind.WEB).map(Departures.Step::destination).toList());
+		assertEquals(7, steps.stream().filter(s -> s.kind() == Departures.Kind.MODEL).count(), steps.toString());
+		assertTrue(steps.stream().allMatch(s -> s.time() > 0), steps.toString());
 
-		// One that read the owner's notes, however deep.
-		asked(own, sid, subgoal("{}", subgoal("{}", new String[] { "covia_read", "{\"path\":\"w/notes/plan\"}" })));
-		assertTrue(kept.isPrivate(did, "planner", sid, PrivateChats.chatOf(sid, null)), "it read them");
-
-		// One given them to start with, which calls nothing to read them: it is asked about its first page.
-		ACell[] given = new ACell[1];
-		givingUpSoon(() -> given[0] = asked(own, null, subgoal("{\"w/notes/plan\":{}}", fetch(b, "sub-given"))));
+		// Given the owner's notes, it is asked about its first page.
+		givingUpSoon(() -> asked(own, subgoal("{\"w/notes/plan\":{}}", fetch(b, "sub-given"))));
 		assertFalse(b.got("/sub-given"), "asked first: " + b.seen);
-		assertTrue(kept.isPrivate(did, "planner", given[0], PrivateChats.chatOf(given[0], null)), "it was given them");
 	}
 
-	/** Has the agent "planner" make {@code calls} in a chat, a new one for null; returns the chat's id. */
-	private static ACell asked(RequestContext own, ACell sid, String[]... calls) throws Exception {
-		AMap<AString, ACell> chat = Maps.of("agentId", "planner", "message", WebModel.steps(calls));
-		return RT.getIn(run("v/ops/agent/chat", (sid == null) ? chat : chat.assoc(Strings.create("sessionId"), sid), own), "sessionId");
+	/** Has the agent "planner" make {@code calls} in a new chat. */
+	private static void asked(RequestContext own, String[]... calls) throws Exception {
+		run("v/ops/agent/chat", Maps.of("agentId", "planner", "message", WebModel.steps(calls)), own);
 	}
 
 	/** A call that opens {@code page} on {@code site}. */

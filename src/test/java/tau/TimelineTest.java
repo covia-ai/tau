@@ -1,7 +1,6 @@
 package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -27,16 +26,14 @@ import covia.venue.RequestContext;
 import tau.model.PrivateAgent;
 
 /**
- * What Tau reads from an agent's timeline: the model of each call and what a
- * finished subgoal ran, for "Left this computer" ({@link Departures}) and for
- * whether a chat has used private data ({@link PrivateChats}).
+ * What "Left this computer" ({@link Departures}) reads from an agent's
+ * timeline: the model of each call, and what a finished subgoal ran.
  */
 class TimelineTest {
 
 	@RegisterExtension
 	static final SharedVenue shared = new SharedVenue();
 
-	static final String OWNER = "did:web:example.test:u:test-owner";
 	static final String OPUS = "v/models/anthropic/claude-opus-5-5", GET = "v/ops/http/get";
 
 	static AMap<AString, ACell> m(Object... kv) {
@@ -149,15 +146,33 @@ class TimelineTest {
 	}
 
 	@Test
-	void aTurnIsReadFromTheChatOnlyWhenTheTimelineHasntItsModelCalls() {
+	void aTurnWhoseCallsTheTimelineLacksIsReadFromItsChat() {
+		String model = model(OPUS);
 		AVector<ACell> conversation = Vectors.of(
 			m("role", "assistant", "source", "transition", "ts", 5L, "content", "before the venue kept model calls"),
+			// Stopped while the model was writing: what had arrived joins the chat just after the turn's end
+			m("role", "assistant", "ts", 15L, "toolCalls", Vectors.of(get("c", "one.example"))),
 			m("role", "assistant", "source", "transition", "ts", 21L, "content", "half a rep", "interrupted", true),
-			m("role", "assistant", "source", "transition", "ts", 32L, "content", "of a turn a crash cut short"));
+			// What the venue shows the model as the result of a call is no model's call
+			m("role", "assistant", "source", "transition", "ts", 32L, "toolCalls", Vectors.of(m("id", "x", "name", "loaded_context"))),
+			m("role", "assistant", "ts", 33L, "toolCalls", Vectors.of(m("id", "d", "name", "complete"))),
+			// The venue's copy of what a turn completed with has no time of its own
+			m("role", "assistant", "source", "transition", "content", "done"));
 		ACell old = m("sessionId", "s1", "start", 1L, "end", 9L, "result", "before");
-		ACell stopped = turn(11, 20, m("ts", 12L, "ms", 7L, "op", OPUS, "error", "Stopped")).assoc(Strings.create("cancelled"), CVMBool.TRUE);
-		assertEquals(List.of("12 " + model(OPUS), "5 " + model(OPUS), "32 " + model(OPUS)), left(agent(OPUS, conversation, old, stopped)),
-			"a stopped reply, kept just after its turn, is that turn's model call and not another");
+		ACell stopped = m("sessionId", "s1", "start", 11L, "end", 20L, "result", "Stopped", "cancelled", true);
+		assertEquals(List.of("5 " + model, "15 " + model, "15 " + Departures.UNKNOWN, "21 " + model, "33 " + model),
+			left(agent(OPUS, conversation, old, stopped)));
+	}
+
+	@Test
+	void aRecordIsReadOnlyForTheCallItIsOf() {
+		String refused = "Error: " + Departures.DENIED + ": requires invoke on " + GET;
+		ACell cutOff = m("ts", 4L, "ms", 1L, "op", "v/test/ops/llm", "reply", m("role", "assistant", "finishReason", "length",
+			"toolCalls", Vectors.of(get("c", "cut.example"))));
+		ACell record = agent("v/test/ops/llm", Vectors.empty(), turn(1, 9,
+			modelCall(1, "v/test/ops/llm", Vectors.of(m("id", "a", "name", GET, "arguments", m("url", "https://asked.example/"))),
+				ran("b", "http_get", GET, refused)), cutOff));
+		assertEquals(List.of("2 asked.example"), left(record), "another call's refusal is not this one's, and a reply cut off runs nothing");
 	}
 
 	@Test
@@ -168,54 +183,9 @@ class TimelineTest {
 		Map<String, ACell> records = new LinkedHashMap<>();
 		records.put("copy", copy);
 		records.put("scout", source);
-		List<Departures.Step> steps = Departures.fromAgents(records, Departures.Lookup.NONE);
-		assertEquals(List.of(12L, 2L), steps.stream().map(Departures.Step::time).toList(), "a deleted chat's calls stay listed");
-		assertEquals("scout", steps.get(1).agent());
-	}
-
-	/** Whether a chat whose one subgoal made {@code asked}, of which the venue recorded {@code ran}, counts as private. */
-	private static boolean privateAfter(AVector<ACell> asked, ACell... ran) {
-		return privateFrame(m("context", Vectors.empty(), "inferences", Vectors.of(modelCall(3, "v/test/ops/llm", asked, ran))));
-	}
-
-	/** As {@link #privateAfter}, by the timeline's {@code frame} of the subgoal. */
-	private static boolean privateFrame(ACell frame) {
-		ACell session = m("frames", Vectors.of(m("conversation", Vectors.of(
-			m("role", "assistant", "source", "transition", "ts", 2L, "toolCalls", Vectors.of(m("id", "g", "name", "subgoal"))),
-			m("role", "tool", "id", "g", "name", "subgoal", "structuredContent", m("status", "complete"), "ts", 8L)))));
-		ACell record = m("timeline", Vectors.of(turn(1, 9, modelCall(1, "v/test/ops/llm",
-			Vectors.of(m("id", "g", "name", "subgoal", "arguments", m("description", "look"))),
-			ran("g", "subgoal", null, m("status", "complete")).assoc(Strings.create("frame"), frame)))));
-		PrivateChats chats = new PrivateChats(shared.venue().engine());
-		try {
-			Timeline timeline = new Timeline(record);
-			return chats.transcriptPrivate(OWNER, session, turn -> timeline.entryOf("s1", turn));
-		} finally {
-			chats.close();
-		}
-	}
-
-	@Test
-	void aSubgoalIsClearedOnlyByTheVenuesOwnRecordOfEveryCall() {
-		AMap<AString, ACell> fetch = m("id", "f", "name", "tau_fetch", "arguments", m("url", "https://example.org/"));
-		assertFalse(privateAfter(Vectors.empty()), "it called nothing");
-		assertFalse(privateAfter(Vectors.of(fetch), ran("f", "tau_fetch", WebGateway.FETCH_OP, "a page")), "a public page");
-		assertTrue(privateAfter(Vectors.of(fetch)), "no record of the call");
-		assertTrue(privateAfter(Vectors.of(fetch), ran("f", "tau_fetch", null, "a page")), "the record names no operation");
-		assertTrue(privateAfter(Vectors.of(fetch), ran("f", "tau_fetch", "v/ops/covia/read", "a page")), "its name isn't what it ran");
-
-		AMap<AString, ACell> parsed = m("id", "p", "name", "json_parse", "arguments", "not an object");
-		assertTrue(privateAfter(Vectors.of(parsed), ran("p", "json_parse", "v/ops/json/parse", "x")), "what it was given can't be read");
-		AMap<AString, ACell> load = m("id", "l", "name", "context_load", "arguments", m("path", "w/notes/plan"));
-		assertTrue(privateAfter(Vectors.of(load), ran("l", "context_load", null, "loaded")), "a private path kept in view");
-		AMap<AString, ACell> skill = m("id", "k", "name", "skill_load", "arguments", m("name", "research"));
-		assertFalse(privateAfter(Vectors.of(skill), ran("k", "skill_load", null, "loaded")), "the harness's own step");
-
-		assertTrue(privateFrame(m("status", "complete")), "a record of a shape Tau doesn't know");
-		AVector<ACell> none = Vectors.empty();
-		ACell delivered = m("role", "tool", "name", "loaded_context", "structuredContent", m("w/notes/plan", m("content", "the plan")));
-		assertTrue(privateFrame(m("context", Vectors.of(delivered), "inferences", none)), "shown the owner's notes at its start");
-		ACell outcome = m("role", "tool", "name", "tool_call_outcome", "structuredContent", m("output", "from elsewhere"));
-		assertTrue(privateFrame(m("inferences", Vectors.of(modelCall(3, "v/test/ops/llm", none).assoc(Strings.create("sent"), Vectors.of(outcome))))));
+		// Another agent's own turn, begun at the same moment in a chat of the same id
+		records.put("other", agent(OPUS, Vectors.empty(), turn(1, 9, modelCall(3, OPUS, Vectors.empty()))));
+		assertEquals(List.of("copy 12", "scout 2", "other 3"), Departures.fromAgents(records, Departures.Lookup.NONE).stream()
+			.map(s -> s.agent() + " " + s.time()).toList(), "a deleted chat's calls stay listed, once");
 	}
 }

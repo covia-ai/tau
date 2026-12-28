@@ -22,11 +22,12 @@ import covia.venue.Agent;
 
 /**
  * An agent's timeline, read for what its model and tool calls were (Covia's
- * AGENT_LOOP.md, "Timeline Entry"). Each turn that has ended has an entry with
- * every model call it made, the model it asked for, and every tool call with
- * the operation it ran, a finished subgoal's among them, which the chat keeps
- * no more. A turn still running, one a crash cut short, and one from before
- * the venue kept its model calls have none here: only the chat has those.
+ * AGENT_LOOP.md, "Timeline Entry"). A turn that ran to its end, or failed, has
+ * an entry with every model call it made, the model it asked for, and every
+ * tool call with the operation it ran, a finished subgoal's among them, which
+ * the chat keeps no more. A turn that is still running, was stopped or was cut
+ * short by a crash, and one from before the venue kept its model calls, have
+ * none of that here: only the chat has theirs.
  */
 final class Timeline {
 
@@ -61,12 +62,7 @@ final class Timeline {
 		}
 		NavigableMap<Long, ACell> entries = chats.get(sessionId);
 		Map.Entry<Long, ACell> last = (entries == null) ? null : entries.floorEntry(at.longValue());
-		if (last == null) return null;
-		ACell entry = last.getValue();
-		if (at.longValue() <= time(entry, "end")) return entry;
-		// What had arrived of a reply that was stopped joins the chat just after its turn ended
-		boolean stopped = CVMBool.TRUE.equals(RT.getIn(turn, Fields.INTERRUPTED)) && CVMBool.TRUE.equals(RT.getIn(entry, Fields.CANCELLED));
-		return stopped ? entry : null;
+		return (last != null && at.longValue() <= time(last.getValue(), "end")) ? last.getValue() : null;
 	}
 
 	/** The model calls of an entry, or of a subgoal's {@link Call#frame}, in order. */
@@ -76,13 +72,15 @@ final class Timeline {
 
 	/**
 	 * The tool calls that {@code modelCall}'s reply asked for, in order. The
-	 * venue records them in the order asked, each as it ends, so a call it
-	 * never ran or was stopped in the middle of has no record of its own.
+	 * venue records them in the order asked, each as it ends, so one that it
+	 * didn't run, or didn't finish, has no record of its own.
 	 */
 	static List<Call> calls(ACell modelCall) {
 		List<ACell> asked = list(RT.getIn(modelCall, Fields.REPLY), AbstractLLMAdapter.K_TOOL_CALLS);
 		List<ACell> ran = list(modelCall, Fields.CALLS);
 		List<Call> out = new ArrayList<>();
+		// Of a reply that reached its length limit the venue runs nothing: it asks again
+		if (ran.isEmpty() && "length".equalsIgnoreCase(text(RT.getIn(modelCall, Fields.REPLY), AbstractLLMAdapter.K_FINISH_REASON))) return out;
 		for (int i = 0; i < Math.max(asked.size(), ran.size()); i++) {
 			ACell request = (i < asked.size()) ? asked.get(i) : null;
 			ACell record = (i < ran.size()) ? ran.get(i) : null;
@@ -132,14 +130,14 @@ final class Timeline {
 				AbstractLLMAdapter.K_IS_ERROR, CVMBool.create(CVMBool.TRUE.equals(RT.getIn(record, AbstractLLMAdapter.K_IS_ERROR))));
 		}
 
-		/** A finished subgoal's own model calls and what it was shown, in the shape of an entry; null for any other call. */
+		/** A finished subgoal's own model calls, in the shape of an entry; null for any other call. */
 		ACell frame() {
 			return RT.getIn(record, Fields.FRAME);
 		}
 	}
 
 	/** A call's arguments as the venue reads them, none being an empty map; null for what it would not have run. */
-	static ACell arguments(ACell raw) {
+	private static ACell arguments(ACell raw) {
 		try {
 			return AbstractLLMAdapter.parseToolArguments(raw);
 		} catch (InvalidInputException e) {
@@ -148,7 +146,7 @@ final class Timeline {
 	}
 
 	/** The list under {@code key}, empty when there is none. */
-	static List<ACell> list(ACell from, AString key) {
+	private static List<ACell> list(ACell from, AString key) {
 		List<ACell> out = new ArrayList<>();
 		if (RT.getIn(from, key) instanceof AVector<?> v) {
 			for (long i = 0; i < v.count(); i++) out.add((ACell) v.get(i));

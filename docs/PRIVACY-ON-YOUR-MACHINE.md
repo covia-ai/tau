@@ -182,25 +182,28 @@ The steps come from two records the venue keeps: the job record, for what you,
 a schedule or a god ran directly, with each *Connect…* to a peer, and each
 agent's own record, for the model and tool calls it made, which leave no job
 record of their own. An agent's record has a timeline with every call of each
-turn that has ended, its subgoals' included, and it keeps them when a chat is
-deleted. A turn still running, or cut short by a crash, is read from its
-chat. The gods' records are included, since they act for you. Only the
+turn that ran to its end or failed, its subgoals' included, and it keeps them
+when a chat is deleted. Any other turn (one still running, one you stopped, one
+a crash cut short) is read from its chat. The gods' records are included, since
+they act for you. Only the
 venue's and Tau's own words on a call decide whether it is left out or which
 redirects it went through, never text a page or a server sent back.
 
 ## Limits
 
 - **Some model calls show the agent's model of today.** A call in a turn that is
-  still running, that a crash cut short, or that is older than the venue's
-  record of each call's model is listed with the agent's model as it is set now.
+  still running, that was stopped or cut short, or that is older than the
+  venue's record of each call's model is listed with the agent's model as it is
+  set now.
 - **Some sends are not listed.** Apart from its look for a new version and each
   *Connect…* to a peer, what Tau itself sends (above) is not in the records
   read, nor are a bot's replies, the model call that summarises a chat, or the
   calls of an agent you deleted.
 - **A subgoal's calls can come late.** They are listed while it runs, and again
-  once the turn it was part of has ended, but not in between. If Tau stops
-  before the turn ends, they stay out, and so does a call to a model that
-  hadn't answered.
+  once the turn it was part of has ended, but not in between. If that turn is
+  stopped or cut short, they stay out, and so does a call to a model that
+  hadn't answered. Meanwhile a chat with a finished subgoal counts as private
+  ([SKILLS.md](SKILLS.md#reading-the-web)).
 - **A failed connection to a tool server is not listed.** The tool's input
   never left, but if the server answered and then stopped, it did receive the
   token you gave Tau for it, if it has one.
