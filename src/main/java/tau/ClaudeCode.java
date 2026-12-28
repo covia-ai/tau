@@ -129,12 +129,15 @@ public final class ClaudeCode {
 	private static final AString OPTIONS = Strings.create("options");
 
 	/**
-	 * What the owner allows a job Tau hands to Claude Code, chosen in
+	 * What a job Tau hands to Claude Code starts with, chosen in
 	 * Settings → Connections → Claude Code and kept in Tau's own state.
 	 * Careful by default: Tau's own project is not there until the owner has
 	 * reviewed what Claude Code can use, the owner's GitHub sign-in is withheld,
 	 * and each job has a spending limit. Internet use (web search, package
-	 * installs) stays on because builds need it; the notice says so.
+	 * installs) stays on because builds need it; the notice says so. These are
+	 * the project's options in Covia's terms: a call may pass its own for one
+	 * job, except the environment and MCP servers, which withhold the owner's
+	 * sign-ins.
 	 *
 	 * <p>The switch covers every project. Until the owner has used it, though, a
 	 * project they declared in {@code config.json} runs, since declaring it was
@@ -143,7 +146,7 @@ public final class ClaudeCode {
 	 * @param reviewed  the owner has seen what Claude Code can use and turned jobs on
 	 * @param github    jobs may use the owner's git and GitHub sign-ins (push, open pull requests)
 	 * @param internet  jobs may search the web and install packages
-	 * @param budgetUsd the most one job may use, as Claude Code estimates it, in US dollars; 0 for no cap
+	 * @param budgetUsd a job's usual spending limit, as Claude Code estimates it, in US dollars; 0 for none
 	 * @param auto      Claude Code's own {@code auto} checks judge what the allow list does not cover; off,
 	 *                  anything not on it is refused ({@code dontAsk})
 	 * @param decided   the owner has used the switch, on or off

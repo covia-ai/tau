@@ -112,12 +112,16 @@ user, so it uses whatever sign-in Claude Code already has here and needs no key
 from Tau.
 
 Coding jobs are off until you turn them on. *Settings → Connections → Claude
-Code → Review and turn on…* lists what a job can use, and the page then sets
-the limits of the `tau` project below: a spending limit for each job (US$5 by
-default, as Claude Code estimates it), whether jobs may use your GitHub sign-in
-(off by default), and whether they may use the internet (on by default, since
-builds download what they depend on). The same limits cover any
-[folder you choose there](#choosing-folders-in-settings). A project you declare in `config.json`
+Code → Review and turn on…* lists what a job starts with, and the page then sets
+the options of the `tau` project below: a spending limit for each job (US$5 by
+default, as Claude Code estimates it), whether jobs use your GitHub sign-in
+(off by default), and whether they use the internet (on by default, since
+builds download what they depend on). The same settings cover any
+[folder you choose there](#choosing-folders-in-settings). As in any Covia
+project, they are what a job starts with: an agent that may run Claude Code can
+choose a different spending limit, commands or internet use for one job. Your
+GitHub sign-in and your accounts in Claude Code aren't among those choices.
+A project you declare in `config.json`
 sets its own options and runs without this page, since declaring it was your
 choice, but **Turn off** stops every project, yours included, until you turn
 jobs on again.
@@ -167,8 +171,8 @@ and lets you choose others:
   **Change…** gives the project another folder and **Remove** forgets it;
   nothing in the folder is deleted.
 
-A folder chosen here gets exactly the `tau` project's options, so the limits on
-the page (spending, GitHub sign-in, internet, other commands) cover it, and it
+A folder chosen here gets exactly the `tau` project's options, so the page's
+settings (spending, GitHub sign-in, internet, other commands) cover it, and it
 is there only while coding jobs are on. A change applies to the next job
 without a restart. A folder on a drive that doesn't answer within ten seconds is
 left out, and the others go on working. It is back once it answers, or when you
@@ -177,7 +181,7 @@ where it started.
 
 Only you can choose a folder: no operation reads or changes the list, so an
 agent cannot add one, and the choice gives agents nothing beyond running
-Claude Code in that folder under the page's limits. Tau refuses a folder that
+Claude Code in that folder. Tau refuses a folder that
 would show a job its own settings or data: the data folder (`~/.tau`) or
 anything in it but `code/`, a folder that holds the data folder (your home
 folder, for one), a folder that holds the store when `config.json` keeps
@@ -235,7 +239,7 @@ them: `claude-code`, `git`, and `self-improvement` for Tau's own
 source ([SKILLS.md](SKILLS.md)).
 
 Claude Code runs headless here, so it cannot ask for permission the way it
-does in a terminal: whatever a project's options do not allow is refused and
+does in a terminal: whatever a job's options do not allow is refused and
 reported back as a denial. With no options it can read and answer but not
 edit or run anything that changes the directory. `acceptEdits` lets it edit
 files; `allowedTools` names the commands it may run (`Bash(npm:*)` is npm,

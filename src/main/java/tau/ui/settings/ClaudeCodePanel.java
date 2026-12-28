@@ -114,7 +114,10 @@ public final class ClaudeCodePanel extends SettingsPage {
 		state.add(javax.swing.Box.createHorizontalStrut(16));
 		state.add(turn);
 		state.add(javax.swing.Box.createHorizontalGlue());
-		addField("Coding jobs", "The assistant can hand coding jobs to Claude Code only while this is on.", state);
+		addField("Coding jobs",
+			"The assistant can hand coding jobs to Claude Code only while this is on. Jobs start with the settings below; "
+				+ "an agent that may run Claude Code can choose a different spending limit, commands, or internet use for one job.",
+			state);
 		turn.addActionListener(e -> {
 			ClaudeCode.Choices c = host.claudeCodeChoices();
 			if (running(c)) save(c.withJobs(false));
@@ -131,7 +134,7 @@ public final class ClaudeCodePanel extends SettingsPage {
 			"Jobs use the account Claude Code is signed in with on this computer. With a Claude plan they count towards its usage limits; with an API key they are charged to that key.",
 			Labels.text("The one Claude Code uses"));
 		addField("Spending limit",
-			"A job stops once it has used this much, as Claude Code estimates it in US dollars. On a Claude plan nothing extra is charged: it limits how much of your plan one job can use.",
+			"A job stops once it has used this much, as Claude Code estimates it in US dollars, unless it was given a limit of its own. On a Claude plan nothing extra is charged: it limits how much of your plan one job uses.",
 			cap);
 		addField("Folder",
 			"Jobs on " + APP_NAME + "'s own source work in this folder. Anything outside it is refused unless Other commands is on.",
@@ -141,7 +144,7 @@ public final class ClaudeCodePanel extends SettingsPage {
 		moreFolders.setOpaque(false);
 		moreFolders.setLayout(new BoxLayout(moreFolders, BoxLayout.Y_AXIS));
 		addField("More folders",
-			"Other folders jobs can work in, each under a name the assistant uses. Every limit on this page applies to them too. "
+			"Other folders jobs can work in, each under a name the assistant uses. Jobs there start with the same settings. "
 				+ "A folder holding " + APP_NAME + "'s own settings or data can't be chosen.",
 			moreFolders);
 		addValueRow("Commands", "Building, testing, editing files, and git in that folder run without asking.",
@@ -358,14 +361,14 @@ public final class ClaudeCodePanel extends SettingsPage {
 	}
 
 	/**
-	 * The notice the owner reads before any job runs: everything Claude Code
-	 * can use under {@code choices}. True when they turn jobs on.
+	 * The notice the owner reads before any job runs: what a job starts with
+	 * under {@code choices}, and what may differ for one job. True when they turn jobs on.
 	 */
 	public static boolean review(Component parent, ClaudeCode.Choices choices, List<Path> folders) {
 		String where = folders.stream().map(Path::toString).collect(java.util.stream.Collectors.joining(", "));
 		String message = String.join("\n",
 			APP_NAME + "'s assistant can hand coding jobs to Claude Code. A job works on its own, without asking at each step.",
-			"Here is everything it can use:",
+			"Here is what a job starts with:",
 			"",
 			"• Your Claude account: the one Claude Code is signed in with. Spending limit: " + capLabel(choices.budgetUsd()) + ".",
 			"• " + (folders.size() == 1 ? "One folder: " : "These folders: ") + where + ".",
@@ -376,7 +379,8 @@ public final class ClaudeCodePanel extends SettingsPage {
 			"• Your environment variables, including keys set in your shell: " + APP_NAME + " can't limit this yet.",
 			"• Claude Code's own settings, hooks, and plugins: " + APP_NAME + " can't limit this yet.",
 			"",
-			"You can change these any time in Settings, Connections, Claude Code.");
+			"An agent that may run Claude Code can choose a different spending limit, commands, or internet use for one job.",
+			"You can change these settings any time in Settings, Connections, Claude Code.");
 		return Dialogs.choose(parent, "What Claude Code can use", message, "Turn on coding jobs", "Not now");
 	}
 
