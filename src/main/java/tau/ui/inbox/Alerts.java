@@ -98,7 +98,10 @@ public final class Alerts implements InboxBinding.Arrivals {
 	public void notice(Notifications.Notice notice) {
 		if (notice.kind() == Kind.QUIET) return;
 		boolean hidden = notice.sender() == Notifications.Sender.AGENT && delivery.isPrivate(notice.agent());
-		Alert alert = new Alert(notice.kind() == Kind.SECURITY ? "Security notice" : from(notice), hidden ? "" : notice.title(),
+		// One that arrives late says when it was for, as its card does, so a morning's reminder is not taken for the evening's.
+		String earlier = NoticeCard.earlier(notice);
+		String said = (earlier == null) ? notice.title() : notice.title() + "  ·  " + earlier;
+		Alert alert = new Alert(notice.kind() == Kind.SECURITY ? "Security notice" : from(notice), hidden ? "" : said,
 			InboxBinding.key(notice), notice.kind());
 		if (notice.kind() == Kind.SECURITY) show(alert); // never held back
 		else tell(notice.owner() + "/" + notice.from(), alert);

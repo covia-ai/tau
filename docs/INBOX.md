@@ -122,9 +122,16 @@ is told the same way.
 
 Nothing runs while Tau is closed. A schedule that came due meanwhile runs once
 when Tau opens, however many of its times passed, and is told like any other if
-it fails. A run in flight when Tau closes is different: closing cancels it, and
-after a crash the next start marks it failed, both with nobody listening. So
-once the venue is open and the owner known, `ScheduleNotices` looks once at the
+it fails. A notice whose sender gave it a time of its own (`occurredAt`) more
+than a minute before it arrived shows that time ahead of its arrival, on its
+card and in its alert, and is still listed by when it arrived: a reminder for
+09:00 that Tau delivers at 18:02 reads "09:00 · arrived …". The automation
+skill has the assistant give a one-off reminder that time. A repeating
+schedule's input is fixed, so its late notice has only its arrival until Covia
+stamps a late fire itself.
+
+A run in flight when Tau closes is different: closing cancels it, and after a
+crash the next start marks it failed, both with nobody listening. So once the venue is open and the owner known, `ScheduleNotices` looks once at the
 latest 2,000 of the owner's jobs:
 
 - **A run the last close cut off** leaves "A scheduled task was stopped", which

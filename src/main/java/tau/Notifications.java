@@ -98,6 +98,8 @@ public final class Notifications {
 
 	private static final String OP_READ = "v/ops/notify/mark-read", OP_ARCHIVE = "v/ops/notify/archive";
 	private static final AString IDS = Strings.intern("ids");
+	/** Covia's field for when a notification's event happened, where that is not when it was published. */
+	private static final AString OCCURRED = Strings.intern("occurredAt");
 	/** The most bytes a notification's key and description take. */
 	private static final int MAX_KEY = 256, MAX_TEXT = 4096;
 	/** The most ids one call takes. */
@@ -107,10 +109,30 @@ public final class Notifications {
 	 * One notice in an inbox. {@code from} is the DID of whoever's words it
 	 * holds, and {@code sender} what that is; {@code place}, {@code action},
 	 * {@code connection} and {@code link} are Tau's alone, since nobody else's say-so opens
-	 * anything. {@code owner} is the DID whose inbox holds it.
+	 * anything. {@code owner} is the DID whose inbox holds it. {@code created}
+	 * is when it arrived, and {@code occurred} when its sender says what it
+	 * tells of happened or was due, or 0 when they gave no other time.
 	 */
 	public record Notice(String id, String owner, Sender sender, String from, Kind kind, String title, String text, String reason,
-			String place, String action, String connection, String link, long created, boolean read) {
+			String place, String action, String connection, String link, long created, boolean read, long occurred) {
+
+		/** How much earlier than its arrival a notice's own time must be to be worth showing. */
+		static final long LATE_MILLIS = TimeUnit.MINUTES.toMillis(1);
+
+		/** A notice with no time of its own but its arrival. */
+		public Notice(String id, String owner, Sender sender, String from, Kind kind, String title, String text, String reason,
+				String place, String action, String connection, String link, long created, boolean read) {
+			this(id, owner, sender, from, kind, title, text, reason, place, action, connection, link, created, read, 0);
+		}
+
+		/**
+		 * When what it tells of happened or was due, where that is well before it
+		 * arrived, as a reminder's is that came due while Tau was closed; else 0.
+		 * A time after its arrival is the sender's mistake and tells nothing.
+		 */
+		public long earlier() {
+			return (occurred > 0 && created - occurred >= LATE_MILLIS) ? occurred : 0;
+		}
 
 		/** The id of the agent or god it is from, or null for anything else. */
 		public String agent() {
@@ -227,7 +249,8 @@ public final class Notifications {
 			ours ? str(RT.getIn(data, REASON)) : null, ours ? str(RT.getIn(data, PLACE)) : null,
 			ours ? str(RT.getIn(data, ACTION)) : null, ours ? str(RT.getIn(data, CONNECTION)) : null,
 			ours ? str(RT.getIn(data, LINK)) : null,
-			RT.getIn(item, Fields.CREATED) instanceof CVMLong at ? at.longValue() : 0, isRead(item));
+			RT.getIn(item, Fields.CREATED) instanceof CVMLong at ? at.longValue() : 0, isRead(item),
+			RT.getIn(item, OCCURRED) instanceof CVMLong then ? then.longValue() : 0);
 	}
 
 	/** What {@code from}, which is not Tau, is to the account {@code owner}. */

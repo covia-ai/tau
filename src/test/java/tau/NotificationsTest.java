@@ -127,6 +127,21 @@ class NotificationsTest {
 		assertNull(n.link());
 	}
 
+	/** A reminder that came due while Tau was closed: its sender says when it was for, and it still arrives as the newest. */
+	@Test
+	void aNoticeKeepsItsOwnTimeOnlyWhenThatIsWellBeforeItArrived() {
+		RequestContext scout = agent("scout");
+		long hoursAgo = engine.currentTimestamp().longValue() - TimeUnit.HOURS.toMillis(9);
+		run(scout, "v/ops/notify/send", Maps.of("type", "news", "name", "On time"));
+		run(scout, "v/ops/notify/send", Maps.of("type", "news", "name", "Late", "occurredAt", hoursAgo));
+		run(scout, "v/ops/notify/send", Maps.of("type", "news", "name", "Just now", "occurredAt", engine.currentTimestamp().longValue()));
+		run(scout, "v/ops/notify/send", Maps.of("type", "news", "name", "Not yet", "occurredAt", hoursAgo + TimeUnit.DAYS.toMillis(2)));
+		List<Notice> notices = source.project().notices();
+		assertEquals(List.of("Not yet", "Just now", "Late", "On time"), notices.stream().map(Notice::title).toList(),
+			"in the order they arrived, whatever time each gives");
+		assertEquals(List.of(0L, 0L, hoursAgo, 0L), notices.stream().map(Notice::earlier).toList());
+	}
+
 	/** The venue records the account alone as the sender, so these are the owner's and never Tau's. */
 	@Test
 	void whatATokenOrAScheduleSendsAsTheOwnerIsNotTaus() throws Exception {
