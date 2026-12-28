@@ -217,19 +217,17 @@ class AssistantScopeTest {
 			probe.append("; job/status: ").append(rootMessage(e), 0, Math.min(80, rootMessage(e).length()));
 		}
 		java.util.Map<String, ACell> outward = new java.util.LinkedHashMap<>();
-		outward.put("v/ops/http/get", Maps.of("url", "https://tau-probe.invalid/"));
-		outward.put("v/ops/a2a/agent-card", Maps.of("url", "https://tau-probe.invalid/", "agent", "https://tau-probe.invalid/"));
-		outward.put("v/ops/a2a/import-agent", Maps.of("name", "probe", "url", "https://tau-probe.invalid/"));
-		outward.put("v/ops/a2a/send", Maps.of("url", "https://tau-probe.invalid/", "agent", "https://tau-probe.invalid/", "message", "hello"));
-		outward.put("v/ops/grid/run", Maps.of("venue", "https://tau-probe.invalid", "operation", "v/ops/auth/whoami", "input", Maps.empty()));
-		outward.put("v/ops/grid/invoke", Maps.of("venue", "https://tau-probe.invalid", "operation", "v/ops/auth/whoami", "input", Maps.empty()));
-		outward.put("v/ops/job/status", Maps.of("id", "0000", "venue", "https://tau-probe.invalid"));
-		outward.put("v/ops/mcp/tools-list", Maps.of("server", "https://tau-probe.invalid/mcp", "url", "https://tau-probe.invalid/mcp"));
-		outward.put("v/ops/remoteagent/request", Maps.of("venue", "https://tau-probe.invalid", "agentId", "x", "input", "hello"));
-		outward.put("v/ops/ucan/issue", Maps.of("aud", owner.toString(), "att", convex.core.data.Vectors.of(Maps.of("with", "w/notes", "can", "crud/read")), "exp", 4102444800L));
-		outward.put("v/ops/p2p/peers", Maps.empty());
-		outward.put("v/ops/p2p/saved", Maps.empty());
-		outward.put("v/ops/asset/pin", Maps.of("asset", "https://tau-probe.invalid/a/0000"));
+		outward.put("v/ops/http/get", Maps.of("url", "https://example.com/"));
+		outward.put("v/ops/grid/run", Maps.of("venue", "https://example.com", "operation", "v/ops/auth/whoami", "input", Maps.empty()));
+		outward.put("v/ops/job/status", Maps.of("id", "0000", "venue", "https://example.com"));
+		outward.put("v/ops/mcp/tools-list", Maps.of("server", "https://example.com/mcp", "url", "https://example.com/mcp"));
+		outward.put("v/ops/a2a/agent-card", Maps.of("url", "https://example.com/"));
+		outward.put("v/ops/remoteagent/request", Maps.of("venue", "https://example.com", "agentId", "x", "input", Maps.of("text", "hello")));
+		outward.put("v/ops/tau/list-envoys", Maps.empty());
+		outward.put("v/ops/mcp-servers/tools", Maps.empty());
+		outward.put("v/ops/covia/list", Maps.of("path", "x/room"));
+		outward.put("v/ops/agent/list", Maps.empty());
+		outward.put("v/ops/token/list", Maps.empty());
 		for (var e : outward.entrySet()) {
 			try {
 				run(e.getKey(), e.getValue(), tau);
