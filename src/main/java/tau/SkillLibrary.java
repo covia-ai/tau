@@ -21,6 +21,7 @@ import convex.core.lang.RT;
 import covia.adapter.AAdapter;
 import covia.api.Fields;
 import covia.venue.Engine;
+import covia.venue.RequestContext;
 
 /**
  * Turn the declared child references into flat, ordered skillsets. Covia
@@ -31,6 +32,19 @@ import covia.venue.Engine;
  */
 final class SkillLibrary {
 	static final String BRANCH = "v/skills/tau-";
+	private static final AString K_INLINE = Strings.intern("inline");
+
+	/**
+	 * What Covia's skill for a service can't say, being the same for every app
+	 * built on it: where Tau's owner connects one, and that a change waits for
+	 * them, which Covia says for most services and not for all.
+	 */
+	static final String IN_TAU = """
+
+		## In Tau
+		- The owner connects this service, and sets its site, in Settings → Connections. Send them there. Don't have them write the credential or the site record by hand, and don't offer a kind of credential or a site that page doesn't.
+		- Before anything that creates, changes, sends, deploys, refunds or deletes, say exactly what will change and wait for the owner's word, unless they have already asked for exactly that.
+		""";
 
 	private final Map<String, AMap<AString, ACell>> sources = new LinkedHashMap<>();
 	private final Map<String, String> preferred = new HashMap<>();
@@ -42,8 +56,16 @@ final class SkillLibrary {
 		for (String id : engine.getAdapterNamesInRegistrationOrder()) {
 			AAdapter adapter = engine.getAdapter(id);
 			adapter.pendingCatalogEntries.forEach((path, hash) -> {
-				if (path.startsWith("v/skills/")) sources.put(path, adapter.installedMetadata(hash));
+				if (path.startsWith("v/skills/")) sources.put(path, inTau(path, adapter.installedMetadata(hash)));
 			});
+		}
+		// With Covia's connections switched off, an install keeps the skills it has.
+		RequestContext venue = RequestContext.of(engine.getDIDString());
+		for (String path : TauSkillsAdapter.NOW_COVIAS) {
+			String covias = TauSkillsAdapter.COVIA_CONNECTIONS + "/" + name(path);
+			if (sources.containsKey(covias)) continue;
+			AMap<AString, ACell> kept = RT.ensureMap(engine.resolvePath(Strings.create(path), venue));
+			if (kept != null) sources.put(covias, kept);
 		}
 		if (!engine.hasAdapter("speech")) {
 			unavailable.add(TauSkillsAdapter.VOICE);
@@ -58,6 +80,13 @@ final class SkillLibrary {
 		}
 		sources.put(path, metadata);
 		preferred.putIfAbsent(name(path), path);
+	}
+
+	/** Covia's {@code skill} for a service with {@link #IN_TAU} at its end; any other skill as it is. */
+	private static AMap<AString, ACell> inTau(String path, AMap<AString, ACell> skill) {
+		if (!path.startsWith(TauSkillsAdapter.COVIA_CONNECTIONS + "/")) return skill;
+		AMap<AString, ACell> content = RT.ensureMap(skill.get(Fields.CONTENT));
+		return skill.assoc(Fields.CONTENT, content.assoc(K_INLINE, Strings.create(content.get(K_INLINE) + IN_TAU)));
 	}
 
 	static String name(String path) {
@@ -77,9 +106,10 @@ final class SkillLibrary {
 			if (!compiled.containsKey(name(path))) compile(path, publish);
 		}
 		for (String path : TauSkillsAdapter.SHIPPED) publish.accept(path, compiled.get(name(path)));
+		// After PLATFORMS, above them: publishing a skill replaces all the venue held beneath its address.
 		for (String path : TauSkillsAdapter.NOW_COVIAS) {
 			String covias = TauSkillsAdapter.COVIA_CONNECTIONS + "/" + name(path);
-			if (!sources.containsKey(covias)) continue; // Covia's connections are switched off
+			if (!sources.containsKey(covias)) continue;
 			if (!compiled.containsKey(name(path))) compile(covias, publish);
 			publish.accept(path, compiled.get(name(path)));
 		}

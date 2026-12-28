@@ -183,8 +183,7 @@ public class TauSkillsAdapter extends AAdapter {
 	/**
 	 * Where earlier builds put a skill that Covia now ships itself, at
 	 * {@link #COVIA_CONNECTIONS} under the same name. An agent may pin one of
-	 * these addresses, and the venue never prunes its catalogue, so each still
-	 * answers, with Covia's skill.
+	 * these addresses, so each still answers, with Covia's skill.
 	 */
 	static final List<String> NOW_COVIAS = Stream.of("jira", "confluence", "zendesk", "shopify", "trello", "datadog",
 		"cloudflare", "vercel").map(name -> PLATFORMS + "/" + name).toList();
