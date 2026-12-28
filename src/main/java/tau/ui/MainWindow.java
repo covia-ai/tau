@@ -267,6 +267,8 @@ public final class MainWindow extends JFrame {
 
 		// The conversation menu beside Send acts on the conversation on screen.
 		chatPanel.orbitFor(app::actingPrincipal, () -> currentAgentId, this::openOrbitNode);
+		// A linked agent may be waiting for an answer to a question the venue could not pass on.
+		chatPanel.noteSlowReplies(agent -> tau.model.LinkedAgent.of(app.agentRecord(agent)) != null);
 		chatPanel.onAsking(ids -> {
 			lastAsking = ids;
 			showAgentsActivity();
@@ -449,6 +451,24 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void saveTurnLimit(String agentId, Long limit) {
 				app.setAgentTurnLimit(agentId, limit);
+			}
+
+			@Override
+			public void setLinkAccepts(String agentId, tau.model.LinkedAgent.Accepts who) {
+				app.setLinkAccepts(agentId, who);
+			}
+
+			@Override
+			public void replaceLinkKey(String agentId, String secret) {
+				javax.swing.JPasswordField key = tau.ui.components.Fields.secret(new javax.swing.JPasswordField(28));
+				JPanel form = new JPanel(new net.miginfocom.swing.MigLayout("insets 8, fillx, wrap 1", "[grow,fill]"));
+				form.setOpaque(false);
+				form.add(tau.ui.components.SelectableText.description("The new key replaces the one kept in your Secrets as "
+					+ secret + ", and is sent with the next message.").small().unfocusable(), "growx, wmin 0");
+				form.add(key);
+				if (!Dialogs.form(MainWindow.this, "Replace key", form)) return;
+				String value = new String(key.getPassword()).trim();
+				if (!value.isEmpty()) app.replaceLinkKey(agentId, secret, value);
 			}
 
 			@Override

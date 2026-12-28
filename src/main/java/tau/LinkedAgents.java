@@ -33,6 +33,7 @@ public final class LinkedAgents {
 	static final String IMPORT_OP = "v/ops/a2a/import-agent";
 	static final String CREATE_OP = "v/ops/agent/create";
 	static final String CARD_OP = "v/ops/a2a/raw/agent-card";
+	static final String UPDATE_OP = "v/ops/agent/update";
 	static final String READ_OP = "v/ops/covia/read";
 	static final String FORGET_OP = "v/ops/covia/delete";
 	/** Where Covia keeps what {@code a2a:import-agent} writes, under the owner's workspace. */
@@ -292,6 +293,14 @@ public final class LinkedAgents {
 	private static String origin(URI uri) {
 		int port = (uri.getPort() >= 0) ? uri.getPort() : ("https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80);
 		return uri.getHost().toLowerCase(Locale.ROOT) + ":" + port;
+	}
+
+	/** Sets who may message a linked agent: {@code accepts} on its record, through Covia's {@code agent:update}. */
+	public static void setAccepts(Venue client, String agentId, LinkedAgent.Accepts who) throws Exception {
+		if (who == LinkedAgent.Accepts.NAMED) throw new Refused("Choose who may message it.");
+		String accepts = accepts(who);
+		AMap<AString, ACell> config = Maps.of(Strings.create("accepts"), (accepts == null) ? null : Strings.create(accepts));
+		run(client, UPDATE_OP, Maps.of("agentId", agentId, "config", config));
 	}
 
 	/** What {@code config.accepts} holds for a choice; null for the owner and their agents, which is Covia's default. */
