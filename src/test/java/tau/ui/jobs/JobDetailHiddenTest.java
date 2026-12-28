@@ -54,6 +54,13 @@ class JobDetailHiddenTest {
 			// A job that waits on the owner says what it asks and how to answer; one that is going says neither.
 			detail.render(Maps.of(Fields.STATUS, "INPUT_REQUIRED", "progress", Maps.of("message", "Which account do you mean?")));
 			assertTrue(shows(detail, "Which account do you mean?") && shows(detail, JobDetail.ANSWER));
+			// One that waits for leave says so, and a question for the Inbox is answered there, not by a message.
+			detail.render(Maps.of(Fields.STATUS, "AUTH_REQUIRED", "progress", "Sign in at the bank"));
+			assertTrue(shows(detail, "Sign in at the bank") && shows(detail, JobDetail.LEAVE) && !shows(detail, JobDetail.ANSWER));
+			var inbox = JobList.project(id, Maps.of(Fields.STATUS, "INPUT_REQUIRED", Fields.OP, "v/ops/hitl/request"), owner);
+			assertFalse(inbox.canMessage());
+			assertTrue(JobDetail.IN_INBOX.equals(JobDetail.whatNext(inbox)));
+			assertTrue(JobDetail.WAITS.equals(JobDetail.whatNext(JobList.project(id, Maps.of(Fields.STATUS, "INPUT_REQUIRED"), owner))));
 			detail.render(Maps.of(Fields.STATUS, "STARTED", "progress", Maps.of("message", "Working on it")));
 			assertFalse(shows(detail, "Working on it") || shows(detail, JobDetail.ANSWER));
 

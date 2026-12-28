@@ -52,6 +52,9 @@ public final class JobList {
 	static final String OP_PAUSE = "v/ops/job/pause";
 	static final String OP_RESUME = "v/ops/job/resume";
 	static final String OP_MESSAGE = "v/ops/job/message";
+	/** Covia's operation that adds a message to an agent's task. */
+	static final String OP_AGENT_MESSAGE = "v/ops/agent/message";
+	private static final AString K_PROGRESS = Strings.intern("progress");
 	private static final long TIMEOUT_SECONDS = 30;
 	private static final AString K_OWNER = Strings.intern("owner");
 	private static final AString K_PARENT = Strings.intern("parent");
@@ -260,20 +263,38 @@ public final class JobList {
 			return group() == Group.WAITING;
 		}
 
+		/** Whether what it waits for is leave to go on somewhere (signing in, giving permission), not an answer in words. */
+		public boolean needsLeave() {
+			return "AUTH_REQUIRED".equals(status);
+		}
+
+		/** Whether it is a question put to the owner's Inbox, which is answered there and takes no message. */
+		public boolean inboxQuestion() {
+			return operation != null && (operation.endsWith("hitl/request") || operation.equals("hitl:request"));
+		}
+
+		/** Whether it is a task handed to an agent ({@code agent:request}), which that agent's task takes messages for. */
+		public boolean agentTask() {
+			return operation != null && (operation.endsWith("agent/request") || operation.equals("agent:request"))
+				&& str(record.get(Fields.AGENT_ID)) != null;
+		}
+
 		/**
-		 * What a waiting job asks, as whoever runs it put it ({@code progress.message}
-		 * on its record), with anything shaped like a key masked; null when it
-		 * is not waiting or says nothing.
+		 * What a waiting job says it waits for, as whoever runs it put it (its
+		 * record's progress message, read as Covia reads it), with anything
+		 * shaped like a key masked; null when it is not waiting or says nothing.
+		 * Covia marks a job waiting a moment before it writes the words, so an
+		 * earlier progress line can show until the record is next read.
 		 */
 		public String question() {
 			if (!waiting()) return null;
-			String asked = str(RT.getIn(record, "progress", "message"));
+			String asked = covia.grid.Job.progressMessage(record.get(K_PROGRESS));
 			return (asked == null || asked.isBlank()) ? null : KeyShapes.maskKeys(asked);
 		}
 
-		/** Whether it can be sent a message: it is still going or waiting for an answer. */
+		/** Whether it can be sent a message: it is still going or waiting, and not a question for the Inbox. */
 		public boolean canMessage() {
-			return !ended();
+			return !ended() && !inboxQuestion();
 		}
 
 		/** How long it ran, or has run so far at {@code now}. */
@@ -449,12 +470,20 @@ public final class JobList {
 	}
 
 	/**
-	 * Delivers {@code message} to job {@code id}: input it asked for, or a word
-	 * for the agent running it. Covia's {@code job:message} takes the words as
-	 * the {@code content} of a message.
+	 * Delivers {@code message} to {@code job}: the answer it waits for, or more
+	 * for whoever runs it. A task handed to an agent takes it through Covia's
+	 * {@code agent:message} naming the task, which queues it on the task for one
+	 * of the venue's own agents and passes it on for a linked one. Any other
+	 * job takes it through {@code job:message}, as the {@code content} of a
+	 * message; Covia refuses it for a job that takes none.
 	 */
-	public static void message(Venue client, String id, String message) throws Exception {
-		control(client, OP_MESSAGE, Maps.of(Fields.ID, id, Fields.MESSAGE, Maps.of("content", message)));
+	public static void message(Venue client, Job job, String message) throws Exception {
+		if (job.agentTask()) {
+			control(client, OP_AGENT_MESSAGE, Maps.of(Fields.AGENT_ID, str(job.record().get(Fields.AGENT_ID)),
+				Fields.TASK_ID, job.id(), Fields.MESSAGE, message));
+		} else {
+			control(client, OP_MESSAGE, Maps.of(Fields.ID, job.id(), Fields.MESSAGE, Maps.of("content", message)));
+		}
 	}
 
 	private static void control(Venue client, String op, AMap<AString, ACell> input) throws Exception {

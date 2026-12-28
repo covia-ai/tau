@@ -15,11 +15,13 @@ job model is in [Covia Jobs](https://github.com/covia-ai/covia/blob/develop/venu
 - **Actions go through Covia.** Pausing, resuming, cancelling and messaging use
   Covia's job operations as the principal, since only its job manager can stop
   running work.
-- **A job that waits on you says what it asks.** Its page shows the question
-  as whoever runs it put it (the record's `progress.message`), and *Send a
-  message* answers it: a task handed to a
-  [linked agent](REMOTE_AGENTS.md#linked-agents) that asks something back is
-  answered this way.
+- **A job that waits on you says what for.** Its page shows the words whoever
+  runs it gave (the record's progress message) and what to do. A task handed
+  to an agent that asks something back, such as a
+  [linked agent](REMOTE_AGENTS.md#linked-agents)'s, is answered with *Send a
+  message*, which goes to the agent's task (`agent:message`). A question put
+  to the [Inbox](INBOX.md) is answered there and takes no message. A job that
+  needs you to sign in or give permission says where.
 - **Looking leaves no trace.** Reading the page submits nothing; each action
   leaves the job record it should.
 - **Agents read the same index.** The jobs operation (`v/ops/tau/jobs`,

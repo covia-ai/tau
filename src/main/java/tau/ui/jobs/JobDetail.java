@@ -161,8 +161,8 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		rows.copyable("Started", job.created() > 0 ? Times.exact(job.created()) : null);
 		if (job.waiting()) {
 			// What it waits for, in its own words, and how to answer from here.
-			if (job.question() != null) rows.copyable(ASKS, job.question());
-			rows.copyable("What next", ANSWER);
+			if (job.question() != null) rows.copyable(job.needsLeave() ? SAYS : ASKS, job.question());
+			rows.copyable("What next", whatNext(job));
 		}
 		if (job.timedOut()) {
 			rows.copyable("Timed out", job.updated() > 0 ? Times.exact(job.updated()) : null);
@@ -216,8 +216,23 @@ final class JobDetail extends JPanel implements AutoCloseable {
 
 	/** The row that holds what a waiting job asks. */
 	static final String ASKS = "It asks";
-	/** How a waiting job is answered. */
+	/** The same row for a job that waits for leave, which says where to give it. */
+	static final String SAYS = "It says";
+	/** How a job that asked in words is answered. */
 	static final String ANSWER = "It is waiting on you. Send a message to answer it, or cancel it.";
+	/** A question put to the Inbox is answered there. */
+	static final String IN_INBOX = "It is waiting on you. Answer it in the Inbox.";
+	/** A job that waits for leave to go on. */
+	static final String LEAVE = "It needs you to sign in or give permission where it says. It may then go on by itself.";
+	/** A waiting job that says nothing about what it waits for. */
+	static final String WAITS = "It is waiting for an answer.";
+
+	/** What the owner can do about a waiting job, by what it waits for. */
+	static String whatNext(JobList.Job job) {
+		if (job.inboxQuestion()) return IN_INBOX;
+		if (job.needsLeave()) return LEAVE;
+		return (job.question() != null || job.agentTask()) ? ANSWER : WAITS;
+	}
 
 	private boolean recordOpen;
 

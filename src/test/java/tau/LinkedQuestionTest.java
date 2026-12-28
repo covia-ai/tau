@@ -1,6 +1,7 @@
 package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -106,11 +107,13 @@ class LinkedQuestionTest {
 				Thread.sleep(10);
 				row = JobList.find(venue.engine().jobs().getJobs(as), owner, jobId);
 			}
+			assertNotNull(row, "the task has a job");
 			assertEquals("INPUT_REQUIRED", row.status());
+			assertTrue(row.agentTask(), row.operation());
 			assertEquals("Which account do you mean?", row.question());
 			assertTrue(row.canMessage());
 			got.clear();
-			JobList.message(client, jobId, "Current account");
+			JobList.message(client, row, "Current account");
 			assertEquals("Paid from savings.", String.valueOf(RT.getIn(handed.future().get(T, TimeUnit.SECONDS), "output")));
 			assertTrue(got.stream().anyMatch(sent -> sent.contains("Current account")), "the answer reached the agent: " + got);
 			assertNull(JobList.find(venue.engine().jobs().getJobs(as), owner, jobId).question(), "a finished job asks nothing");
