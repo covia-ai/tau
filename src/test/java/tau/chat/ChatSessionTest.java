@@ -528,6 +528,10 @@ class ChatSessionTest {
 		// Neither re-applying the configuration nor sending lifts it.
 		new ChatSession(venue, echoChat("bs-stopped")).ensureAgent();
 		assertThrows(ChatSession.SuspendedException.class, () -> s.send("still there?"));
+		// It is named as the owner knows it: by the name on its record, when this chat was not given one.
+		job("v/ops/agent/update", Maps.of(Fields.AGENT_ID, "bs-stopped", Fields.CONFIG, Maps.of(Fields.NAME, "Scout")));
+		assertTrue(assertThrows(ChatSession.SuspendedException.class, () -> s.send("and now?")).getMessage()
+			.startsWith("Scout has been stopped on purpose"));
 		ACell info = agentInfo("bs-stopped");
 		assertEquals(Strings.create("SUSPENDED"), RT.getIn(info, Fields.STATUS), String.valueOf(info));
 
