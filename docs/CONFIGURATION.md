@@ -592,20 +592,20 @@ reply says that the environment key reaches only Tau's own helpers.
 
 ## The models a provider offers
 
-The model list in *Settings → Models* and in the New agent form starts from
-the venue's catalogue. When you look at either (opening the Models page or the
-New agent form, opening the model list, or changing the provider), Tau asks
-the venue what the chosen
-provider itself offers, using your key: Covia's `v/ops/langchain/models` with
-`{provider, live: true}`, which knows each provider's endpoint; Tau knows
-none. The answer replaces the catalogue's list for that provider in both
-pickers. A model in force that the provider no longer lists, or an id you
-typed, stays chosen. A model Tau does not list, picked from the provider's
+The model list in *Settings → Models* and in the New agent form starts from the
+venue's catalogue. When you look at either (opening the Models page or the New
+agent form, opening the model list, or changing the provider), Tau asks the
+venue what the chosen provider itself offers, using your key: Covia's
+`v/ops/langchain/models` with `{provider, live: true}`, which knows each
+provider's endpoint; Tau knows none. The answer replaces the catalogue's list
+for that provider in both pickers; OpenRouter's is added to it, as OpenRouter
+takes any model. A model in force that the provider no longer lists, or an id
+you typed, stays chosen. A model Tau does not list, picked from the provider's
 answer or typed, runs through the provider's own operation
-(`v/ops/langchain/<provider>`) with exactly that id. The answer is the
-provider's whole list, so it can hold models that don't chat or that your key
-can't use: OpenRouter's is the same for every key. Ollama's list is what the
-venue finds installed, as before.
+(`v/ops/langchain/<provider>`) with exactly that id. The answer is what the
+provider lists, so it can hold models that don't chat or that your key can't
+use: OpenRouter's is the same for every key. Ollama's list is what the venue
+finds installed, as before.
 
 The answer is kept in `model-lists/<your user id>.json` in the data folder:
 model ids, names and the time of asking, never a key, one file for each
