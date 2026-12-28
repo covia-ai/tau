@@ -136,14 +136,13 @@ public final class ClaudeCode {
 	private static final AString OPTIONS = Strings.create("options");
 	private static final AString DEFAULTS = Strings.create("defaults");
 	private static final AString SETTINGS = Strings.create("settings");
-	private static final AString PERMISSIONS = Strings.create("permissions");
 
 	/**
 	 * Claude Code's own setting that keeps its editing tools in the job's
 	 * folder, with links followed. Shell commands are left to the allow list:
 	 * the matching setting for reads judges them as well, builds included.
 	 */
-	private static final AMap<AString, ACell> EDITS_IN_FOLDER = Maps.of(PERMISSIONS, Maps.of(
+	private static final AMap<AString, ACell> EDITS_IN_FOLDER = Maps.of("permissions", Maps.of(
 		"blockWritesOutsideWorkingDirectories", CVMBool.TRUE));
 
 	/**
@@ -420,8 +419,9 @@ public final class ClaudeCode {
 
 	/**
 	 * A project of Tau's making at {@code dir}: its description, and the options
-	 * the owner's {@code choices} give, with the Claude Code settings that the
-	 * {@code defaults} of {@code config} hold.
+	 * the owner's {@code choices} give. Claude Code {@code settings} of the
+	 * owner's own, in the {@code defaults} of {@code config}, stand as they are:
+	 * a project's would replace them, and agents can read a project's.
 	 */
 	private static AMap<AString, ACell> project(String name, Path dir, Choices choices, AMap<AString, ACell> config) {
 		String limits = "worked on without asking (developer tools allowed"
@@ -430,25 +430,12 @@ public final class ClaudeCode {
 			? APP_NAME + "'s own source, " + limits + " Empty until cloned from " + REPOSITORY + " (git clone " + REPOSITORY
 				+ " .); then build with mvn package and run its tests with mvn test."
 			: "A folder the owner chose in Settings, " + limits;
+		AMap<AString, ACell> options = options(choices);
+		if (RT.getIn(config, DEFAULTS, SETTINGS) != null) options = options.dissoc(SETTINGS);
 		return Maps.of(
 			PATH, Strings.create(dir.toString()),
 			DESCRIPTION, Strings.create(description),
-			OPTIONS, keepingSettings(options(choices), RT.getIn(config, DEFAULTS, SETTINGS)));
-	}
-
-	/**
-	 * {@code options} with the owner's own default {@code settings} kept, since a
-	 * project's replace them whole: added to when written out, left alone when
-	 * they name a file.
-	 */
-	private static AMap<AString, ACell> keepingSettings(AMap<AString, ACell> options, ACell settings) {
-		if (settings == null || !options.containsKey(SETTINGS)) return options;
-		AMap<AString, ACell> theirs = RT.castMap(settings);
-		if (theirs == null) return options.dissoc(SETTINGS);
-		AMap<AString, ACell> permissions = RT.castMap(theirs.get(PERMISSIONS));
-		if (permissions == null) permissions = Maps.empty();
-		AMap<AString, ACell> ours = RT.castMap(RT.getIn(options, SETTINGS, PERMISSIONS));
-		return options.assoc(SETTINGS, theirs.assoc(PERMISSIONS, permissions.merge(ours)));
+			OPTIONS, options);
 	}
 
 	/** The adapter configuration with the projects it declares, or with none once the owner has turned jobs off. */

@@ -263,7 +263,7 @@ session.
 |---|---|
 | Whose a project is | yours, unless it names another `user` (a DID). The adapter's own default is the venue operator, whose agents are not yours; Tau makes every project without a `user` the owner's (and adds the `tau` project) when your identity binds to the venue at launch |
 | The conversations | Claude Code's own transcripts, so a session outlives its process and a restart; the adapter keeps a small pool of live processes and continues a session with `--resume` |
-| Everything else the adapter accepts | `command` (when `claude` is not on the PATH, or an argv array), `defaults` and per-project `options` (model, permission mode, allowed tools, further folders, turn and budget limits…), `maxSessions`, `idleSeconds`: as the module documents them in the Covia repository. The projects Tau makes keep the Claude Code `settings` your `defaults` give and add the one that keeps edits in the folder, unless yours name a file |
+| Everything else the adapter accepts | `command` (when `claude` is not on the PATH, or an argv array), `defaults` and per-project `options` (model, permission mode, allowed tools, further folders, turn and budget limits…), `maxSessions`, `idleSeconds`: as the module documents them in the Covia repository. Claude Code `settings` of your own in `defaults` are used as they are, in place of the one Tau sets, while *Other commands* is off, to keep edits in the folder: add `permissions.blockWritesOutsideWorkingDirectories` to yours for that |
 
 A mistake in the block (a directory that does not exist, an unknown setting)
 leaves Claude Code out for that launch and says why in the log; the rest of

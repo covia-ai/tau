@@ -22,7 +22,6 @@ import convex.core.data.AString;
 import convex.core.data.AVector;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
-import convex.core.data.Vectors;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
 import covia.grid.Job;
@@ -155,17 +154,17 @@ class ClaudeCodeTest {
 	}
 
 	@Test
-	void theOwnersDefaultClaudeCodeSettingsAreKept() {
-		AMap<AString, ACell> written = Maps.of("defaults", Maps.of("settings", Maps.of(
-			"sandbox", Maps.of("enabled", true), "permissions", Maps.of("deny", Vectors.of("Read(./.env)")))));
-		ACell settings = RT.getIn(ClaudeCode.withDefaultProject(written, home, REVIEWED), "projects", ClaudeCode.PROJECT, "options", "settings");
-		assertEquals(CVMBool.TRUE, RT.getIn(settings, "sandbox", "enabled"));
-		assertEquals(Vectors.of("Read(./.env)"), RT.getIn(settings, "permissions", "deny"));
-		assertEquals(CVMBool.TRUE, RT.getIn(settings, "permissions", "blockWritesOutsideWorkingDirectories"));
-
-		AMap<AString, ACell> file = Maps.of("defaults", Maps.of("settings", "/my/claude.json"));
-		AMap<AString, ACell> cfg = ClaudeCode.withChosenProjects(file, java.util.Map.of("covia", Path.of("/work/covia")), REVIEWED);
-		assertNull(RT.getIn(cfg, "projects", "covia", "options", "settings"), "the project's would replace the owner's file");
+	void theOwnersDefaultClaudeCodeSettingsStandAndStayOutOfTheProjects() {
+		for (Object settings : new Object[] { "/my/claude.json", Maps.of("sandbox", Maps.of("enabled", true)) }) {
+			AMap<AString, ACell> cfg = Maps.of("defaults", Maps.of("settings", settings));
+			cfg = ClaudeCode.withChosenProjects(cfg, java.util.Map.of("covia", Path.of("/work/covia")), REVIEWED);
+			cfg = ClaudeCode.withDefaultProject(cfg, home, REVIEWED);
+			for (String name : new String[] { "covia", ClaudeCode.PROJECT }) {
+				assertNotNull(RT.getIn(cfg, "projects", name, "options"));
+				assertNull(RT.getIn(cfg, "projects", name, "options", "settings"),
+					"a project's would replace the owner's, and agents can read it: " + name);
+			}
+		}
 	}
 
 	@Test
