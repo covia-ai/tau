@@ -39,6 +39,7 @@ import covia.lattice.Covia;
 import covia.grid.HexId;
 import covia.api.Abilities;
 import covia.api.Fields;
+import covia.grid.Principals;
 import covia.venue.AdapterState;
 import covia.venue.Engine.UserPathTarget;
 import covia.venue.OutputRules;
@@ -444,9 +445,9 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	/** What a person always allowed an agent goes with the agent. */
 	@Override
 	public void deleteAgentState(AString agentDID, AdapterState state) {
-		String did = agentDID.toString();
-		int g = did.indexOf(":g:");
-		if (g > 0) state.delete(state.userPath(Strings.create(did.substring(0, g)), ALLOWED_CHANGES + "/" + did.substring(g + 3)));
+		if (Principals.isAgentDID(agentDID)) {
+			state.delete(state.userPath(Principals.userOf(agentDID), ALLOWED_CHANGES + "/" + Principals.agentIdOf(agentDID)));
+		}
 	}
 
 	/** Where a person's settings for what their agents may do sit in this adapter's state, below their DID, by {@link Privilege#ability}. */
@@ -1612,7 +1613,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 					throw new covia.exception.AuthException(god.id() + " gives an agent a list of permissions; one with "
 						+ user + "'s whole authority is made only by them. Nothing was changed.");
 				}
-				AString asGod = Strings.create(user + ":g:" + god.id());
+				AString asGod = Principals.agentDID(user, Strings.create(god.id()));
 				return changeGate().checkForGod(Maps.of(Fields.OPERATION, Strings.create(operation), Fields.INPUT, operationInput,
 						Fields.CALLER, asGod), ctx)
 					.thenCompose(allowed -> engine.jobs().invokeInternal(OP_USER_SUDO, sudo, operator));

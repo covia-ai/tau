@@ -21,6 +21,7 @@ import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
 import covia.api.Fields;
 import covia.grid.Job;
+import covia.grid.Principals;
 import covia.grid.Venue;
 import covia.venue.Config;
 import covia.venue.Engine;
@@ -148,7 +149,7 @@ public record God(String id, String ask, String run, String overseer, String kee
 
 	/** The god's DID on {@code venueDID}: a sub-principal of the venue. */
 	public String did(String venueDID) {
-		return venueDID + ":g:" + id;
+		return Principals.agentDID(Strings.create(venueDID), Strings.create(id)).toString();
 	}
 
 	/** The god's canonical agent address on {@code venueDID}, as agent operations take it. */

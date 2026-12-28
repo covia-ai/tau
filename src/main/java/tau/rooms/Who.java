@@ -1,5 +1,10 @@
 package tau.rooms;
 
+import convex.core.data.AString;
+import convex.core.data.Strings;
+import covia.grid.Principals;
+import tau.Ids;
+
 /**
  * Who made a post, read from the post's record and never from its text: you
  * in person, one of your agents, an outside agent (a post through an access
@@ -27,12 +32,13 @@ public record Who(Kind kind, String name, String key) {
 		String from = (p.from() == null) ? "" : p.from();
 		if (p.via() != null) return new Who(Kind.OUTSIDE, p.via(), from + "|via|" + p.via());
 		if (from.equals(you)) return new Who(Kind.YOU, "You", from);
-		int g = from.indexOf(":g:");
-		if (g > 0 && from.substring(0, g).equals(you)) return new Who(Kind.AGENT, from.substring(g + 3), from);
+		String mine = Ids.agentOf(you, from);
+		if (mine != null) return new Who(Kind.AGENT, mine, from);
 		if (venue != null && from.startsWith(venue + ":")) {
 			String rest = from.substring(venue.length() + 1);
 			String name = rest.startsWith("u:") ? rest.substring(2) : rest;
-			if (g > 0) name = from.substring(g + 3);
+			AString agent = Principals.agentIdOf(Strings.create(from));
+			if (agent != null) name = agent.toString();
 			return new Who(Kind.HOME, name, from);
 		}
 		return new Who(Kind.VISITOR, "visitor", from);

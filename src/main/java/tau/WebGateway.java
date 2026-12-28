@@ -33,6 +33,7 @@ import covia.exception.AuthException;
 import covia.exception.InvalidInputException;
 import covia.exception.RuleRefusedException;
 import covia.grid.Job;
+import covia.grid.Principals;
 import covia.grid.hitl.Hitl;
 import covia.utils.HTTPURLs;
 import covia.venue.AdapterState;
@@ -446,10 +447,7 @@ public final class WebGateway extends AAdapter {
 		if (user == null) throw new AuthException("Reading the web is for a person's agents; there is none here.");
 		RequestContext.ExecutionScope scope = ctx.getExecutionScope();
 		AString agentId = (scope != null && scope.agentId() != null) ? scope.agentId() : ctx.getAgentId();
-		if (agentId == null && !user.equals(ctx.getAuthorityDID()) && ctx.getAuthorityDID() != null
-			&& ctx.getAuthorityDID().toString().contains(":g:")) {
-			agentId = Strings.create(ctx.getAuthorityDID().toString().substring(ctx.getAuthorityDID().toString().indexOf(":g:") + 3));
-		}
+		if (agentId == null) agentId = Principals.agentIdOf(ctx.getAuthorityDID());
 		String owner = user.toString();
 		// The gods keep their own fixed tools, and the venue's own agents read no web through here.
 		if (agentId != null && owner.equals(String.valueOf(engine.getDIDString()))) {
@@ -1207,7 +1205,7 @@ public final class WebGateway extends AAdapter {
 		AString user = ctx.getUserDID();
 		RequestContext.ExecutionScope scope = ctx.getExecutionScope();
 		boolean agent = ctx.getAgentId() != null || (scope != null && scope.agentId() != null)
-			|| (ctx.getAuthorityDID() != null && ctx.getAuthorityDID().toString().contains(":g:"));
+			|| Principals.isAgentDID(ctx.getAuthorityDID());
 		String action = text(RT.getIn(input, "action"));
 		String value = text(RT.getIn(input, "forget".equals(action) ? "chat" : "site"));
 		String id = text(RT.getIn(input, "ticket"));
