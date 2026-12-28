@@ -11,14 +11,23 @@ import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 
+import convex.core.data.ACell;
+import convex.core.data.AMap;
+import convex.core.data.AString;
+import convex.core.data.Maps;
+import convex.core.data.Strings;
 import covia.adapter.LangChainAdapter;
 import covia.adapter.agent.AbstractLLMAdapter;
 import covia.adapter.agent.CannotContinueException;
+import covia.api.Fields;
 import covia.exception.AuthException;
+import covia.exception.CapabilityDeniedException;
 import covia.exception.ConfigurationException;
 import covia.exception.InvalidInputException;
 import covia.exception.JobFailedException;
+import covia.exception.ModelDeclinedException;
 import covia.exception.ResponseException;
+import covia.exception.RuleRefusedException;
 import covia.exception.UnavailableException;
 import covia.venue.Engine;
 import dev.langchain4j.exception.AuthenticationException;
@@ -26,6 +35,7 @@ import dev.langchain4j.exception.ContentFilteredException;
 import dev.langchain4j.exception.InternalServerException;
 import dev.langchain4j.exception.InvalidRequestException;
 import tau.ExpectedLogs;
+import tau.FailureCode;
 
 /**
  * Failures mapped to what happened, what to try, and where the log line is:
@@ -288,13 +298,82 @@ class ProblemsTest {
 		Function<String, String> set = name -> "ANTHROPIC_API_KEY".equals(name) ? "sk-ant-api03-x" : null;
 		Function<String, String> unset = name -> null;
 		Function<String, String> blank = name -> " ";
-		Problems.Problem withEnv = Problems.classify(missing, null, null, set);
+		Problems.Problem withEnv = Problems.classify(missing, null, FailureCode.NONE, null, set);
 		assertEquals(Problems.Kind.NO_KEY, withEnv.kind());
 		assertTrue(withEnv.tryThis().contains(Problems.ENV_KEY_REACH), withEnv.tryThis());
-		assertFalse(Problems.classify(missing, null, null, unset).tryThis().contains(Problems.ENV_KEY_REACH));
-		assertFalse(Problems.classify(missing, null, null, blank).tryThis().contains(Problems.ENV_KEY_REACH));
-		assertFalse(Problems.classify("API key not found for provider 'openai' at s/OPENAI_API_KEY", null, null, set)
+		assertFalse(Problems.classify(missing, null, FailureCode.NONE, null, unset).tryThis().contains(Problems.ENV_KEY_REACH));
+		assertFalse(Problems.classify(missing, null, FailureCode.NONE, null, blank).tryThis().contains(Problems.ENV_KEY_REACH));
+		assertFalse(Problems.classify("API key not found for provider 'openai' at s/OPENAI_API_KEY", null, FailureCode.NONE, null, set)
 			.tryThis().contains(Problems.ENV_KEY_REACH), "another provider's key");
+	}
+
+	@Test
+	void aCodeDecidesTheKindWhateverTheWordsSay() {
+		assertEquals(Problems.Kind.NO_KEY, model(LangChainAdapter.NOT_SENT, LangChainAdapter.REASON_NO_KEY));
+		assertEquals(Problems.Kind.MODEL_AUTH, model(LangChainAdapter.PROVIDER_ERROR, LangChainAdapter.REASON_KEY_REFUSED));
+		assertEquals(Problems.Kind.CONTEXT_TOO_LONG, model(LangChainAdapter.PROVIDER_ERROR, LangChainAdapter.REASON_CONTEXT));
+		assertEquals(Problems.Kind.RATE_LIMITED, model(LangChainAdapter.PROVIDER_ERROR, LangChainAdapter.REASON_RATE_LIMITED));
+		assertEquals(Problems.Kind.MODEL_NOT_FOUND, model(LangChainAdapter.PROVIDER_ERROR, LangChainAdapter.REASON_NO_MODEL));
+		assertEquals(Problems.Kind.DECLINED, Problems.classify("odd", new FailureCode(ModelDeclinedException.CODE, null)).kind());
+		assertEquals(Problems.Kind.OLLAMA_MODEL_MISSING, Problems.classify("odd", new FailureCode(LangChainAdapter.PROVIDER_ERROR,
+			Maps.of(Fields.PROVIDER, "ollama", Fields.MODEL, "qwen3:8b", Fields.REASON, LangChainAdapter.REASON_NO_MODEL))).kind());
+	}
+
+	@Test
+	void anAccountOutOfCreditIsNotARateLimit() {
+		AMap<AString, ACell> limited = Maps.of(Fields.PROVIDER, "openai", Fields.MODEL, "m1", Fields.REASON,
+			LangChainAdapter.REASON_RATE_LIMITED);
+		assertEquals(Problems.Kind.QUOTA, Problems.classify("429, retry after 20 s", new FailureCode(LangChainAdapter.PROVIDER_ERROR,
+			limited.assoc(Fields.PROVIDER_CODE, Strings.create("insufficient_quota")))).kind());
+		assertEquals(Problems.Kind.QUOTA, Problems.classify("Your credit balance is too low",
+			new FailureCode(LangChainAdapter.PROVIDER_ERROR, limited)).kind(), "a provider that only says so in words");
+		assertEquals(Problems.Kind.QUOTA, Problems.classify("odd", new FailureCode(LangChainAdapter.PROVIDER_ERROR,
+			Maps.of(Fields.HTTP_STATUS, 402))).kind());
+	}
+
+	@Test
+	void aCodeThatSaysNoMoreLeavesItToTheWords() {
+		String unreachable = LangChainAdapter.PROVIDER_UNREACHABLE.formatted("anthropic", "claude-opus-5-5");
+		assertEquals(Problems.Kind.PROVIDER_UNREACHABLE, Problems.classify(unreachable, new FailureCode(LangChainAdapter.NOT_SENT,
+			Maps.of(Fields.PROVIDER, "anthropic", Fields.MODEL, "claude-opus-5-5"))).kind());
+		assertEquals(Problems.Kind.RATE_LIMITED, Problems.classify("429", new FailureCode("other:code", null)).kind());
+		String plan = "(HTTP 402, plan_limit_reached: x)";
+		assertEquals(Problems.Kind.PLAN, Problems.classify(plan, new FailureCode(LangChainAdapter.PROVIDER_ERROR,
+			Maps.of(Fields.HTTP_STATUS, 402))).kind(), "the plan's refusal keeps its card's words");
+	}
+
+	@Test
+	void aRefusalsCodeNamesWhatWasRefusedAndARulesRefusalIsItsOwn() {
+		AString key = Strings.create("did:key:z6MkVenue:u:sam/s/OPENAI_API_KEY"), use = Strings.create("secret/use");
+		try (var logs = ExpectedLogs.warn(Problems.class, "problem")) {
+			Problems.Problem denied = Problems.describe(new CompletionException(
+				new CapabilityDeniedException("worded another way", key, use, null)));
+			assertEquals(Problems.Kind.REFUSED, denied.kind());
+			assertEquals("secret/use", denied.ability());
+			assertEquals("s/OPENAI_API_KEY", denied.resource());
+			Problems.Problem rule = Problems.describe(new RuleRefusedException("worded another way", key, use, null));
+			assertEquals(Problems.Kind.REFUSED, rule.kind());
+			assertEquals("s/OPENAI_API_KEY", rule.resource());
+			assertNotEquals(denied.tryThis(), rule.tryThis(), "a permission won't lift a rule");
+		}
+		Problems.Problem bare = Problems.classify("odd", new FailureCode(CapabilityDeniedException.CODE, null));
+		assertEquals(Problems.Kind.REFUSED, bare.kind());
+		assertEquals(null, bare.resource());
+	}
+
+	@Test
+	void theNearestCodeInTheChainCounts() {
+		RuntimeException inner = new UnavailableException("x").recording(LangChainAdapter.NOT_SENT,
+			Maps.of(Fields.REASON, LangChainAdapter.REASON_NO_KEY));
+		assertEquals(LangChainAdapter.NOT_SENT, FailureCode.of(new CompletionException(failedJob("y", inner))).code());
+		assertEquals(LangChainAdapter.REASON_NO_KEY.toString(), FailureCode.of(inner).fact(Fields.REASON));
+		assertEquals(null, FailureCode.of(new RuntimeException("x")).code());
+	}
+
+	/** The kind a model failure with {@code code} and {@code reason} gets, in words that say nothing. */
+	private static Problems.Kind model(String code, AString reason) {
+		return Problems.classify("odd", new FailureCode(code, Maps.of(Fields.PROVIDER, "openai", Fields.MODEL, "m1",
+			Fields.REASON, reason))).kind();
 	}
 
 	/** The kind a failure and its whole cause chain are described as, as a future hands it on. */

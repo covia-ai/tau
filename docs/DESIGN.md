@@ -36,8 +36,10 @@ conversation too long for the model, a reply it declined, left empty or sent
 in a form Covia couldn't read, a provider or Ollama out of reach, a provider
 that didn't answer in time, a connection that dropped, a model that stopped
 sending anything, a model the provider no longer has, and one Ollama hasn't pulled. They,
-and a refusal, are recognised by Covia's own wording (its "Capability denied"
+and a refusal, are recognised by the code and reason Covia records with the
+failure, or where it records none by Covia's own wording (its "Capability denied"
 and other "denied" messages for a refusal), since a provider's words vary. A
+refusal by a rule on the resource says so, since no permission lifts it. A
 paid-plan refusal reads in the chat card's words and in the calm style,
 wherever it shows ([PLAN.md](PLAN.md#when-a-request-fails)). Raw
 exception text never goes into a chat, a dialog, or a toast by itself; the words Tau's own checks write for the owner ("That name is already

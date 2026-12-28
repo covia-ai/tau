@@ -12,7 +12,15 @@ import org.junit.jupiter.api.Test;
 
 import convex.auth.ucan.UCAN;
 import convex.core.crypto.AKeyPair;
+import convex.core.data.ACell;
+import convex.core.data.AMap;
+import convex.core.data.AString;
 import convex.core.data.Maps;
+import convex.core.data.Strings;
+import covia.adapter.LangChainAdapter;
+import covia.api.Fields;
+import covia.exception.CapabilityDeniedException;
+import covia.exception.RuleRefusedException;
 import tau.Departures.Kind;
 import tau.Departures.Where;
 import tau.model.PrivateAgent;
@@ -159,9 +167,33 @@ class DeparturesTest {
 
 	@Test
 	void aModelCallWithNoKeySentNothing() {
-		assertTrue(Departures.hadNoKey("API key not found for provider 'anthropic' at s/ANTHROPIC_API_KEY"));
-		assertTrue(Departures.hadNoKey("Transition failed: API key not found for provider 'openai' at s/OPENAI_API_KEY"));
-		assertFalse(Departures.hadNoKey("Model provider openai refused the key (HTTP 401: API key not found for provider 'x')"));
-		assertFalse(Departures.hadNoKey(null));
+		assertTrue(Departures.hadNoKey(failed(LangChainAdapter.NOT_SENT, Maps.of(Fields.REASON, LangChainAdapter.REASON_NO_KEY), "x")));
+		assertFalse(Departures.hadNoKey(failed(LangChainAdapter.NOT_SENT, Maps.of(Fields.PROVIDER, "openai"), "x")),
+			"a provider out of reach was tried, so it is listed");
+		assertFalse(Departures.hadNoKey(failed(LangChainAdapter.PROVIDER_ERROR, Maps.of(Fields.REASON, LangChainAdapter.REASON_KEY_REFUSED),
+			"API key not found for provider 'x'")), "the code decides, whatever the words quote");
+		// Records from before Covia gave the reason
+		assertTrue(Departures.hadNoKey(failed(null, null, "API key not found for provider 'anthropic' at s/ANTHROPIC_API_KEY")));
+		assertTrue(Departures.hadNoKey(failed(null, null,
+			"Transition failed: API key not found for provider 'openai' at s/OPENAI_API_KEY")));
+		assertFalse(Departures.hadNoKey(failed(null, null,
+			"Model provider openai refused the key (HTTP 401: API key not found for provider 'x')")));
+		assertFalse(Departures.hadNoKey(Maps.empty()));
+	}
+
+	@Test
+	void aRefusedJobIsToldByItsCodeAndAnOlderOneByItsWords() {
+		assertTrue(Departures.refused(failed(CapabilityDeniedException.CODE, null, "x")));
+		assertTrue(Departures.refused(failed(RuleRefusedException.CODE, null, "x")));
+		assertFalse(Departures.refused(failed("http:other", null, "the server said: " + Departures.DENIED)));
+		assertTrue(Departures.refused(failed(null, null, Departures.DENIED + ": requires outbound/http/get")));
+		assertFalse(Departures.refused(failed(null, null, "HTTP 404")));
+	}
+
+	/** A failed job's record, with the code and facts when it has them. */
+	private static ACell failed(String code, AMap<AString, ACell> info, String error) {
+		AMap<AString, ACell> record = Maps.of(Fields.STATUS, "FAILED", Fields.ERROR, error);
+		if (code != null) record = record.assoc(Fields.ERROR_CODE, Strings.create(code));
+		return (info == null) ? record : record.assoc(Fields.INFO, info);
 	}
 }

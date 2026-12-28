@@ -21,6 +21,9 @@ import convex.core.data.prim.CVMBool;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
+import covia.adapter.LangChainAdapter;
+import covia.exception.CapabilityDeniedException;
+import covia.exception.RuleRefusedException;
 import tau.model.PrivateAgent;
 import tau.model.Providers;
 
@@ -366,19 +369,28 @@ public final class Departures {
 		return result != null && result.strip().endsWith(WebGateway.NOTHING_SENT) && isWeb(op);
 	}
 
-	/** Covia's failure for a model call with no key to make it with, whatever failure wraps it. */
+	/** How a record from before Covia 0.13.0 says a model call had no key to make it with, whatever failure wraps it. */
 	private static final java.util.regex.Pattern NO_KEY = java.util.regex.Pattern.compile("^(?:[\\w. ]+: )*API key not found for provider '");
 
 	/**
-	 * Whether a model call failed for want of a key, before anything was sent.
-	 * A provider's own words come inside Covia's "Model provider …", so a
-	 * failure that began at the provider never reads as this one.
+	 * Whether the model call {@code record} holds failed for want of a key,
+	 * before anything was sent: by the reason Covia records, or in an older
+	 * record by its words. A provider's own words come inside Covia's "Model
+	 * provider …", so a failure that began at the provider never reads as this
+	 * one.
 	 */
-	static boolean hadNoKey(String error) {
+	static boolean hadNoKey(ACell record) {
+		FailureCode failure = FailureCode.of(record);
+		if (failure.code() != null) return LangChainAdapter.REASON_NO_KEY.toString().equals(failure.fact(covia.api.Fields.REASON));
+		String error = text(record, "error");
 		return error != null && NO_KEY.matcher(error).find();
 	}
 
-	/** How the venue's own refusal of a call under the caller's capabilities begins (Engine, CapabilityChecker). */
+	/**
+	 * How the venue's own refusal of a call under the caller's capabilities
+	 * begins (Engine, CapabilityChecker): all that a tool result in a
+	 * conversation, or a job from before Covia 0.13.0, says of it.
+	 */
 	static final String DENIED = "Capability denied";
 
 	/**
@@ -394,6 +406,16 @@ public final class Departures {
 		if (!failed) return false;
 		String said = text.startsWith("Error:") ? text.substring("Error:".length()).strip() : text.strip();
 		return said.startsWith(DENIED);
+	}
+
+	/** Whether the job {@code record} holds was refused by the venue: its caller had no permission, or a rule forbade it. */
+	static boolean refused(ACell record) {
+		FailureCode failure = FailureCode.of(record);
+		if (failure.code() != null) {
+			return CapabilityDeniedException.CODE.equals(failure.code()) || RuleRefusedException.CODE.equals(failure.code());
+		}
+		String error = text(record, "error");
+		return error != null && error.contains(DENIED);
 	}
 
 	/** What the gateway said on one call: its refusal or result text, else its result's {@code redirects} field. */
@@ -424,9 +446,9 @@ public final class Departures {
 			if (where == null) continue;
 			String error = text(record, "error");
 			if (webRefused(job.operation(), error)) continue;
-			if (where.kind() == Kind.MODEL && hadNoKey(error)) continue;
+			if (where.kind() == Kind.MODEL && hadNoKey(record)) continue;
 			// A look for a new version that was not Tau's own was refused before anything was sent.
-			if (isUpdateCheck(job.operation()) && error != null && error.contains(DENIED)) continue;
+			if (isUpdateCheck(job.operation()) && refused(record)) continue;
 			// The gateway's own words only: its refusal, or its result's redirects field, never the page.
 			String said = (error != null) ? error : text(record.get(covia.api.Fields.OUTPUT), "redirects");
 			String who = isUpdateCheck(job.operation()) ? UPDATE_CHECK

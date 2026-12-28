@@ -20,6 +20,7 @@ import convex.core.data.Blob;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.data.Vectors;
+import covia.adapter.HITLAdapter;
 import covia.grid.Principals;
 import covia.venue.RequestContext;
 import tau.model.AgentPermissions;
@@ -72,6 +73,20 @@ class ChangeGateResumeTest {
 			answer(owner, false);
 		});
 		assertEquals(ChangeGate.RESUME_DECLINED.formatted("delete w/notes/old"), carried.get(10, TimeUnit.SECONDS).text());
+	}
+
+	@Test
+	void aCardNobodyAnsweredInTimeIsNotADecline() throws Exception {
+		AString owner = owner("gate-expired");
+		RequestContext tau = inChat(owner);
+		run("v/ops/covia/write", Maps.of("path", "w/notes/kept", "value", "x"), tau);
+		assertThrows(Exception.class, () -> run("v/ops/covia/delete", Maps.of("path", "w/notes/kept"), tau));
+		Inbox.Request asked = requests(owner).stream().filter(Inbox.Request::open).findFirst().orElseThrow();
+		run(HITLAdapter.EXPIRE_OP.toString(), HITLAdapter.expiryInput(owner, Blob.fromHex(asked.id())),
+			shared.venue().engine().venueContext());
+		assertEquals(0, open(owner));
+		assertThrows(Exception.class, () -> run("v/ops/covia/delete", Maps.of("path", "w/notes/kept"), tau));
+		assertEquals(1, open(owner), "the same call may ask again, where a decline would refuse it");
 	}
 
 	@Test
