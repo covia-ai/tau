@@ -53,7 +53,7 @@ condition. Additional roles remain proposals until such a need exists.
 | Owner | the venue principal, not the user |
 | Address | `<venueDID>/g/<name>` |
 | Created | at startup when a stored model is available, and when needed by chat or a model change; startup may also request Eir’s help |
-| Model | the chat's chosen model |
+| Model | your default model, chosen in *Settings → Models* |
 | Memory | `n/memory` under the venue: the owner's decisions, and what the god has learnt |
 | Skills | the venue's own library, `v/skills/root`, and by name the skills its job calls for |
 | Caps | every god's, below, and its own powers |

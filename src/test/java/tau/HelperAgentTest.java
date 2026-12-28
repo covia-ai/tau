@@ -88,6 +88,8 @@ class HelperAgentTest {
 		assertTrue(call.startsWith("Bearer " + KEY) && call.contains("gpt-5.4-mini"), call);
 		assertEquals(MODEL, String.valueOf(RT.getIn(venue.runningRecord(owner.toString(), "scout"), "config", "llmOperation")),
 			"what Tau shows as its model");
+		assertEquals(List.of("Tau", "scout"), Tau.modelReach(venue, owner.toString(), "Tau").follow().subList(0, 2),
+			"a change of the default changes it with the assistant");
 
 		// The owner changes the model: the assistant's grants and its helper's calls follow.
 		run("v/ops/agent/update", Maps.of("agentId", "Tau", "config", Maps.of("llmOperation", OTHER)), RequestContext.of(owner));
@@ -125,6 +127,20 @@ class HelperAgentTest {
 		for (String never : List.of("raw-post", "other-model", "by-a-helper")) {
 			assertFalse(seen.stream().anyMatch(s -> s.contains(never)), never + " was sent");
 		}
+	}
+
+	@Test
+	void anAgentWithAModelOfItsOwnIsNotAmongThoseTheDefaultChanges() throws Exception {
+		AString owner = owner("helper-reach");
+		RequestContext tau = assistant(owner);
+		run("v/ops/agent/create", Maps.of("agentId", "writer", "config", Maps.of("operation", AppConfig.DEFAULT_OPERATION,
+			"llmOperation", OTHER)), RequestContext.of(owner));
+		make(owner, tau, "named", Maps.of("llmOperation", OTHER));
+		tau.model.ModelReach reach = Tau.modelReach(venue, owner.toString(), "Tau");
+		assertEquals(List.of("named", "writer"), reach.keep().stream().sorted().toList());
+		List<String> follow = new java.util.ArrayList<>(List.of("Tau"));
+		for (God god : Gods.ALL) follow.add(god.id());
+		assertEquals(follow, reach.follow());
 	}
 
 	/** One made before agents followed their maker's model has the venue's default written into its config. */
