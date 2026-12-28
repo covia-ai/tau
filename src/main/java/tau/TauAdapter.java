@@ -949,6 +949,12 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 				}
 				text.append('\n');
 			}
+			// A context load runs with the owner's authority, so the agent is named by
+			// the cycle it is assembled for. An agent that asks itself to do something
+			// later has to give this id, and nothing else in view says it.
+			if (ctx != null && ctx.getAgentId() != null) {
+				text.append("- Your own agentId is ").append(ctx.getAgentId()).append(".\n");
+			}
 			appendProcessingContext(text, modelOperation);
 			appendClock(text, java.time.ZonedDateTime.now());
 			text.append("- ").append(REQUEST_PROVENANCE);
