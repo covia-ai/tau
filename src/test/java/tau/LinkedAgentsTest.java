@@ -165,6 +165,12 @@ class LinkedAgentsTest {
 			assertNotNull(o.run("v/ops/agent/chat", Maps.of("agentId", id, "message", "hello")));
 			assertEquals(List.of("send Bearer key-one"), seen, "a message goes to the endpoint with the key");
 		}
+		// Through the chat's own session the reply is the agent's words, and the link is left as it was made.
+		ACell before = RT.getIn(o.record(id), "config");
+		tau.chat.ChatSession chat = new tau.chat.ChatSession(o.client(),
+			new AppConfig.Chat(id, AppConfig.DEFAULT_OPERATION, AppConfig.ECHO_LLM_OPERATION, "A persona it never takes"), "Sam", false);
+		assertEquals("hello from the stand-in", chat.send("hello again").text());
+		assertEquals(before, RT.getIn(o.record(id), "config"), "chatting configures nothing on a linked agent");
 	}
 
 	@Test
@@ -313,6 +319,21 @@ class LinkedAgentsTest {
 		assertEquals("https://now.example/rpc", LinkedAgents.endpointOf(current));
 		assertEquals("https://old.example/rpc", LinkedAgents.endpointOf(Maps.of("url", "https://old.example/rpc")));
 		assertNull(LinkedAgents.endpointOf(Maps.of("name", "Nowhere")));
+	}
+
+	@Test
+	void whoMayMessageALinkCanBeChangedAndItsPageIsTheLinkedOne() throws Exception {
+		Owner o = owner("link-seven");
+		String id = o.link(new LinkedAgents.Link("Mina", base, "key-seven", LinkedAgent.Accepts.OWNER));
+		AgentInfo.Summary summary = AgentInfo.load(o.client(), o.record(id), id, o.did(), "Sam", false);
+		assertTrue(tau.ui.inspect.AgentInspector.isLinked(summary), "the venue's summary is enough to tell a linked agent");
+		assertEquals("A2A_MINA_KEY", LinkedAgent.keyName(JSON.parse(summary.rawJson())));
+
+		LinkedAgents.setAccepts(o.client(), id, LinkedAgent.Accepts.ANYONE);
+		assertEquals(LinkedAgent.Accepts.ANYONE, LinkedAgent.of(o.record(id)).accepts());
+		LinkedAgents.setAccepts(o.client(), id, LinkedAgent.Accepts.AGENTS);
+		assertEquals(LinkedAgent.Accepts.AGENTS, LinkedAgent.of(o.record(id)).accepts(), "the default is the setting taken away");
+		assertThrows(LinkedAgents.Refused.class, () -> LinkedAgents.setAccepts(o.client(), id, LinkedAgent.Accepts.NAMED));
 	}
 
 	@Test

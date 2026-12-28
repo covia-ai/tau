@@ -150,10 +150,25 @@ Deleting a linked agent leaves its import as well as its key, so linking the
 same agent again takes a numbered name.
 
 `tau.LinkedAgents` is a stopgap: linking in one step is the A2A adapter's to
-offer, and Tau adds no operation of its own. Changing who may message a link
-from the Agents screen is not built; Covia's `agent:update` does it. A key is
-replaced in the Vault's Secrets, under the same name. A link made without a
-key cannot be given one later: link the agent again.
+offer, and Tau adds no operation of its own.
+
+### A linked agent's page and chat
+
+*Agent info* on a linked agent shows the link in place of permissions, which
+it does not hold here (`AgentInspector.linkedView`): the address its messages
+go to, the name of the secret that keeps its key, and who may message it.
+
+- *Change to* sets who may message it, through Covia's `agent:update` on
+  `accepts`, as the owner in person.
+- *Replace key…* gives the secret the agent's record names a new value, which
+  Covia sends from the next message. A link made without a key cannot be
+  given one: link the agent again.
+
+A linked agent's reply is its text. When one is slow to answer, the chat says
+once that it may have asked something the venue could not pass on
+(`ChatPanel.noteSlowReplies`). A message the owner sends meanwhile is handed
+straight to the task the agent has open; if it has none, the chat says the
+message could not be delivered. Stop ends the wait.
 
 ## Reaching the venue
 

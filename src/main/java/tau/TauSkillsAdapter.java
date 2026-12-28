@@ -104,7 +104,10 @@ public class TauSkillsAdapter extends AAdapter {
 	 * write; reveals {@link #CONVEX_SECURITY} and Covia's {@code secrets}.
 	 */
 	public static final String SECURITY = SKILLSET + "/security";
-	/** On demand: the owner's named access tokens — list and revoke; making one is the owner's, in Settings. */
+	/**
+	 * On demand: the owner's named access tokens — listing them, asking Odin to make or renew one and Thor to
+	 * revoke one; the owner can do each in Settings, and no key reaches the assistant.
+	 */
 	public static final String MCP_TOKENS = SKILLSET + "/mcp-tokens";
 	/** On demand: connecting a remote agent through an envoy of its own ({@link Envoys}) — making, renewing, ending. */
 	public static final String REMOTE_AGENTS = SKILLSET + "/remote-agents";
