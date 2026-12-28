@@ -60,6 +60,7 @@ import tau.voice.Speaker;
 import tau.voice.Voice;
 import convex.core.data.ACell;
 import convex.core.data.Strings;
+import covia.exception.CoviaException;
 import covia.venue.AgentEvents;
 
 /**
@@ -994,7 +995,7 @@ public final class ChatPanel extends JPanel {
 		// Sent, but not known to be taken yet, so this may be the turn being waited for. The next update asks again
 		if (busy && (acceptedSession == null || !acceptedSession.isDone())) return;
 		failureShown = failed.began();
-		Throwable failure = new RuntimeException(failed.error());
+		Throwable failure = new CoviaException(failed.error()).recording(failed.code().code(), failed.code().info());
 		boolean now = System.currentTimeMillis() - failed.ended() < FAILED_JUST_NOW_MS;
 		if (now) showFailure(failure);
 		else appendProblem(tau.ui.Problems.describe(failure));
@@ -1628,6 +1629,43 @@ public final class ChatPanel extends JPanel {
 		deliver(text, Strings.create(text));
 	}
 
+	/** How long a reply may take before {@link #slowReply} is asked for a note. */
+	static final int SLOW_REPLY_MILLIS = 30_000;
+	private int slowReplyMillis = SLOW_REPLY_MILLIS;
+	/** Whether an agent, by id, is one whose slow reply is worth a note. */
+	private java.util.function.Predicate<String> slowReply = id -> false;
+	private javax.swing.Timer slowReplyTimer;
+
+	/**
+	 * Has the chat say once that a reply is slow, for the agents {@code linked}
+	 * accepts by id: a linked agent may be waiting for an answer to a question
+	 * the venue could not pass on (docs/REMOTE_AGENTS.md, "Linked agents").
+	 * A message sent meanwhile is handed to the task the agent has open.
+	 */
+	public void noteSlowReplies(java.util.function.Predicate<String> linked) {
+		this.slowReply = (linked != null) ? linked : id -> false;
+	}
+
+	/** The wait before the note, for tests. */
+	void slowReplyAfter(int millis) {
+		this.slowReplyMillis = millis;
+	}
+
+	private void watchForSlowReply(ChatSession s, long version) {
+		endSlowReplyWatch();
+		slowReplyTimer = new javax.swing.Timer(slowReplyMillis, e -> {
+			if (!busy || session != s || bindingVersion != version) return;
+			if (slowReply.test(s.config().agentId())) appendSystem(tau.model.LinkedAgent.slowReplyNote(agentName));
+		});
+		slowReplyTimer.setRepeats(false);
+		slowReplyTimer.start();
+	}
+
+	private void endSlowReplyWatch() {
+		if (slowReplyTimer != null) slowReplyTimer.stop();
+		slowReplyTimer = null;
+	}
+
 	/** Sends {@code message}, whose words are {@code text}, as the user's next message. */
 	private void deliver(String text, ACell message) {
 		ChatSession s = session;
@@ -1647,6 +1685,7 @@ public final class ChatPanel extends JPanel {
 		acceptedSession = accepted;
 		deliveryTail = CompletableFuture.completedFuture(null);
 		showThinking(new LiveTurn());
+		watchForSlowReply(s, version);
 
 		new SwingWorker<ChatSession.Reply, Void>() {
 			@Override
@@ -1675,6 +1714,7 @@ public final class ChatPanel extends JPanel {
 				}
 				if (failure != null) accepted.completeExceptionally(failure);
 				if (session != s || bindingVersion != version) return;
+				endSlowReplyWatch();
 				busy = false;
 				acceptedSession = null;
 				String broken = (liveTurn != null && liveTurn.interrupted()) ? liveTurn.reply() : null;

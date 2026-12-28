@@ -5,15 +5,19 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
+import java.awt.Container;
 import java.util.List;
 
 import javax.swing.SwingUtilities;
 
 import org.junit.jupiter.api.Test;
 
+import covia.exception.CapabilityDeniedException;
+import tau.FailureCode;
 import tau.SessionHistory;
 import tau.ui.ChangesLook;
 import tau.ui.LAF;
+import tau.ui.components.StatusBadge;
 
 /**
  * Tau's own notes in a chat (a failure above all) are not in the venue's
@@ -69,7 +73,7 @@ class NotesKeptTest {
 			ChatPanel panel = new ChatPanel();
 			panel.restore(List.of(HELLO, new SessionHistory.Message("user", "next", null, true, false)));
 			Component queued = panel.rows().get(1);
-			var first = new SessionHistory.FailedTurn(0, 10, 20, error);
+			var first = new SessionHistory.FailedTurn(0, 10, 20, error, FailureCode.NONE);
 			panel.showFailedTurn(first, 1);
 			assertEquals(3, panel.rows().size());
 			assertEquals(queued, panel.rows().get(2), "the failure is above the message still queued");
@@ -78,7 +82,7 @@ class NotesKeptTest {
 			panel.refreshTo(List.of(HELLO, new SessionHistory.Message("user", "next", null, false, false)));
 			panel.showFailedTurn(first, 0);
 			assertEquals(3, panel.rows().size(), "a turn's failure is shown once");
-			panel.showFailedTurn(new SessionHistory.FailedTurn(10, 30, 40, error), 0);
+			panel.showFailedTurn(new SessionHistory.FailedTurn(10, 30, 40, error, FailureCode.NONE), 0);
 			assertEquals(4, panel.rows().size(), "the next turn's is its own");
 
 			// Read by a turn that has failed, but still drawn as queued: the failure goes under it
@@ -96,10 +100,31 @@ class NotesKeptTest {
 
 			// Compacted, the conversation is shorter, and a later failure still shows
 			panel.refreshTo(List.of(HELLO));
-			panel.showFailedTurn(new SessionHistory.FailedTurn(30, 50, 60, error), 0);
+			panel.showFailedTurn(new SessionHistory.FailedTurn(30, 50, 60, error, FailureCode.NONE), 0);
 			assertEquals(4, panel.rows().size());
 			panel.showFailedTurn(null, 0);
 			assertEquals(4, panel.rows().size());
 		});
+	}
+
+	/** Its failure is told by the code the venue recorded, as one that was waited for is. */
+	@Test
+	void aFailureNobodyWaitedForKeepsItsCode() throws Exception {
+		LAF.init(LAF.TAU_DARK, null, null, false, null);
+		SwingUtilities.invokeAndWait(() -> {
+			ChatPanel panel = new ChatPanel();
+			panel.restore(List.of(HELLO));
+			panel.showFailedTurn(new SessionHistory.FailedTurn(0, 10, 20, "odd", FailureCode.NONE), 0);
+			assertFalse(calm(panel.rows().getLast()));
+			panel.showFailedTurn(new SessionHistory.FailedTurn(10, 30, 40, "odd",
+				new FailureCode(CapabilityDeniedException.CODE, null)), 0);
+			assertTrue(calm(panel.rows().getLast()), "a refusal, not a fault");
+		});
+	}
+
+	/** Whether a row shows the badge of a refusal. */
+	private static boolean calm(Component row) {
+		return row instanceof StatusBadge
+			|| row instanceof Container c && java.util.Arrays.stream(c.getComponents()).anyMatch(NotesKeptTest::calm);
 	}
 }

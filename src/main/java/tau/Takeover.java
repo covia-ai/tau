@@ -76,10 +76,10 @@ public final class Takeover {
 	private static final Logger log = LoggerFactory.getLogger(Takeover.class);
 	private static final InetAddress LOOPBACK = InetAddress.ofLiteral("127.0.0.1");
 	private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(2);
-	private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
+	/** The longest an operator call may take, and what its sign-in ({@link #token}) is made to last. */
+	static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
 	/** The most of an answer read from the port: a venue's own answers are a few hundred bytes. */
 	private static final int MAX_ANSWER = 1 << 20;
-	private static final long TOKEN_SECONDS = 300;
 	private static final String DID_KEY = "did:key:";
 	// Use the retained addresses so a new build can take over from an existing process.
 	private static final String OP_INFO = "v/ops/brightside/info";
@@ -380,11 +380,12 @@ public final class Takeover {
 		}
 	}
 
+	/** A sign-in as the venue operator for one request, made to last as long as the request may take. */
 	private static String token(String did, AKeyPair keyPair) {
 		long now = System.currentTimeMillis() / 1000;
 		return JWT.signPublic(Maps.of(
 			"sub", did, "iss", did, "aud", did,
-			"iat", now, "exp", now + TOKEN_SECONDS), keyPair).toString();
+			"iat", now, "exp", now + REQUEST_TIMEOUT.toSeconds()), keyPair).toString();
 	}
 
 	/** {@code POST /api/v1/run} of {@code operation} with no input, as the bearer of {@code token}. */

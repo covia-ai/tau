@@ -55,6 +55,33 @@ class AgentInspectorLabelsTest {
 		return d.getDocument().getText(0, d.getDocument().getLength());
 	}
 
+	private static AgentInfo.Summary linked(String accepts) {
+		String raw = "{\"agent\": {\"adapter\": \"a2a\", \"endpoint\": \"https://agents.example.org/rpc\", "
+			+ "\"auth\": {\"kind\": \"bearer\", \"secret\": \"s/A2A_MINA_KEY\"}}, \"config\": {\"name\": \"Mina\""
+			+ (accepts == null ? "" : ", \"accepts\": \"" + accepts + "\"") + "}}";
+		return new AgentInfo.Summary("mina", "Mina", "did:key:zMina", "did:key:zMe", "Sam", false, "SLEEPING",
+			null, 0, 0, null, null, null, true, List.of(), List.of(), List.of(), List.of(), List.of(), 0, 0, raw, List.of());
+	}
+
+	@Test
+	void aLinkedAgentsPageSaysWhereItLivesItsKeyAndWhoMayMessageIt() throws Exception {
+		assertTrue(AgentInspector.isLinked(linked(null)));
+		assertFalse(AgentInspector.isLinked(scoped()));
+		assertEquals("Linked over A2A · lives on agents.example.org", AgentInspector.livesOn(linked(null)));
+		List<tau.model.LinkedAgent.Accepts> chosen = new java.util.ArrayList<>();
+		List<String> keys = new java.util.ArrayList<>();
+		String page = rendered(AgentInspector.linkDocument(linked("owner"), new AgentInspector.LinkActions(chosen::add, keys::add)));
+		assertTrue(page.contains("https://agents.example.org/rpc"), page);
+		assertTrue(page.contains("A2A_MINA_KEY") && page.contains(AgentInspector.REPLACE_KEY), page);
+		assertTrue(page.contains("Only you"), page);
+		assertTrue(page.contains("Change to: Anyone") && page.contains("Change to: You and your agents"), page);
+		assertFalse(page.contains("Change to: Only you"), "the choice in force is not offered again");
+		assertFalse(page.contains("Permissions"), "it holds no permissions here");
+		// With nothing to act through, the page only says what is so.
+		String plain = rendered(AgentInspector.linkDocument(linked(null), null));
+		assertTrue(plain.contains("You and your agents") && !plain.contains("Change to") && !plain.contains(AgentInspector.REPLACE_KEY), plain);
+	}
+
 	private static AgentInfo.Summary scoped() {
 		return new AgentInfo.Summary("Tau", "Tau", "did:key:zTau", "did:key:zMe", "Sam", true, "SLEEPING",
 			null, 0, 0, null, null, null, true, List.of("Read your workspace"), List.of(), List.of(), List.of(), List.of(),
