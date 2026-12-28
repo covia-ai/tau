@@ -24,7 +24,9 @@ job model is in [Covia Jobs](https://github.com/covia-ai/covia/blob/develop/venu
   saying who ran what and how it ended, others on request as `covia_list`'s
   `fields` asks for them, and large values shortened as `covia_inspect`
   shortens them. Thor and Odin run it inside a user's namespace through their
-  bridges.
+  bridges. No skill brings it to the owner's assistants: the standard set holds
+  `job/read`, which follows a job whose id is known, and not the `crud/read`
+  on `j` that listing needs, here or through `covia_list`.
   It takes `start` (an ISO-8601 time, a date, or epoch milliseconds; without
   one, the latest jobs), `status` (one or a list), `caller`, `limit` (1 to
   200, default 50) and `fields` (at most 16), lists oldest first, and refuses

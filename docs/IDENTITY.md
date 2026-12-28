@@ -134,7 +134,7 @@ install (below); loading skills neither narrows nor widens it.
 
 An agent made in the New agent dialog starts with its template's caps
 (`AgentPermissions`), not Unrestricted. Every one may run operations (each
-still checks what it touches), read the workspace, the file roots and its jobs,
+still checks what it touches), read the workspace and the file roots, follow its jobs,
 keep its own notes and the shared memory, load skills, and ask the owner
 through the Inbox. Personal assistant adds writes and deletes in the workspace
 and the file roots, and handing work to the owner's other agents; Research
