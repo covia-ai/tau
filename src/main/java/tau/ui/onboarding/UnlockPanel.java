@@ -140,7 +140,7 @@ public final class UnlockPanel extends JPanel {
 	}
 
 	/** Presses Unlock: the passphrase typed or pre-filled, nothing if the field is empty. */
-	void submit() {
+	private void submit() {
 		char[] pw = field.getPassword();
 		if (pw.length == 0) return;
 		field.setText("");

@@ -133,6 +133,19 @@ public final class Tau {
 		}
 
 		@Override
+		public java.util.concurrent.CompletableFuture<Boolean> leaveScreen() {
+			java.util.concurrent.CompletableFuture<Boolean> gone = new java.util.concurrent.CompletableFuture<>();
+			SwingUtilities.invokeLater(() -> {
+				try {
+					offScreen();
+				} finally {
+					gone.complete(window == null || !window.isShowing());
+				}
+			});
+			return gone.completeOnTimeout(false, 500, TimeUnit.MILLISECONDS); // a stuck event thread must not hold up the answer
+		}
+
+		@Override
 		public Runnable prepareRestart() throws Exception {
 			return Tau.this.prepareRestart();
 		}
@@ -379,10 +392,10 @@ public final class Tau {
 	 * <p>
 	 * Otherwise someone is there. {@link Launch#takeover}, or the owner's
 	 * startup settings, take over without asking and unlock with the remembered
-	 * passphrase. The window then comes up at once, with no dialog before it
-	 * unless another instance is to be taken over from first, whose window may
-	 * still be on screen; if the remembered passphrase fails, the dialog takes
-	 * its place and asks for one by hand.
+	 * passphrase. The window then comes up at once, or as soon as that of an
+	 * instance to take over from has gone, with no dialog before it; if the
+	 * remembered passphrase fails, the dialog takes its place and asks for one
+	 * by hand.
 	 */
 	void start(Launch launch) {
 		boolean unlock = launch.unlock();
@@ -437,14 +450,15 @@ public final class Tau {
 				return;
 			}
 			takeoverApproved = true;
+			Takeover.prepare(config.port());
 		}
 
 		if (mode == Mode.UNLOCK && remembered == null && (takeoverAllowed || unlockWithoutAsking())) {
 			remembered = RememberedPassphrase.load(config.home());
 		}
 		char[] passphrase = remembered;
-		// Unlocking waits for no window, except where the dialog is to say how a takeover goes.
-		boolean atOnce = passphrase != null && (unlock || !takeoverApproved);
+		boolean atOnce = passphrase != null; // unlocking waits for no window
+		boolean another = takeoverApproved; // read before the unlock clears it
 		startQuiet = unlock;
 
 		// Close the venue on any JVM exit (Ctrl-C, SIGTERM) at the level Covia
@@ -453,8 +467,8 @@ public final class Tau {
 		// In the event queue before anything the unlock has to say.
 		FutureTask<Void> first = new FutureTask<>(() -> {
 			if (mode == Mode.ONBOARD) showSetup();
-			else if (atOnce) showAhead();
-			else showLocked(passphrase);
+			else if (atOnce) showAhead(another);
+			else showLocked();
 		}, null);
 		SwingUtilities.invokeLater(first);
 		if (atOnce) {
@@ -477,19 +491,35 @@ public final class Tau {
 		window.buildTheRest();
 	}
 
-	/** The window with the venue still to come behind it, or none yet for an --unlock launch. Event thread. */
-	private void showAhead() {
+	/**
+	 * The window with the venue still to come behind it, or none yet for an
+	 * --unlock launch. With {@code another} instance to take over from it is made
+	 * but not shown, since that one's may still be on screen: {@link #unlocked}
+	 * shows it once that has gone, and the unlock dialog says how it goes if that
+	 * takes long. Event thread.
+	 */
+	private void showAhead(boolean another) {
 		openWindow();
 		window.showChatStartup();
 		ahead = !startQuiet;
+		waiting = ahead && another;
+		if (waiting) {
+			javax.swing.Timer slow = new javax.swing.Timer(SLOW_TAKEOVER_MILLIS, e -> {
+				if (!waiting || unlockDialog != null || exiting.get()) return;
+				showUnlockDialog(null);
+				unlockDialog.showProgress(TAKING_OVER);
+			});
+			slow.setRepeats(false);
+			slow.start();
+			return; // the other screens would only hold up the moment it can show
+		}
 		if (ahead) window.showAndFocus();
 		window.buildTheRest();
 	}
 
-	/** The unlock dialog, pressed already with {@code passphrase} unless that is null, and the window made behind it. Event thread. */
-	private void showLocked(char[] passphrase) {
-		showUnlockDialog((passphrase != null) ? passphrase : RememberedPassphrase.load(config.home()));
-		if (passphrase != null) unlockDialog.unlockNow();
+	/** The unlock dialog, and the window made behind it. Event thread. */
+	private void showLocked() {
+		showUnlockDialog(RememberedPassphrase.load(config.home()));
 		// Once the dialog has been painted: the window takes a moment to make.
 		javax.swing.Timer behind = new javax.swing.Timer(100, e -> {
 			if (exiting.get()) return;
@@ -533,6 +563,11 @@ public final class Tau {
 
 	/** The window is up before the venue: a start that fails goes back to the unlock dialog. Event thread. */
 	private boolean ahead;
+	/** The window is {@link #ahead} but not on screen yet: another instance has still to go. Event thread. */
+	private boolean waiting;
+	/** How long that may take, once the window is made, before something is shown in its place. */
+	private static final int SLOW_TAKEOVER_MILLIS = 1000;
+	private static final String TAKING_OVER = "Taking over from the running " + APP_NAME + "…";
 
 	/**
 	 * The passphrase was accepted (or the identity recovered), and any takeover
@@ -547,7 +582,8 @@ public final class Tau {
 			unlockDialog.dispose();
 			unlockDialog = null;
 		}
-		boolean there = ahead;
+		boolean there = ahead && !waiting;
+		waiting = false;
 		if (starting) ahead = true; // first, since showing a window can let other events in
 		if (there) {
 			// Already there, and perhaps put away again since.
@@ -563,6 +599,7 @@ public final class Tau {
 		} else {
 			window.showChatStartup();
 			window.showAndFocus();
+			window.buildTheRest(); // those not made behind the unlock dialog
 		}
 		if (storedLeft) {
 			storedLeft = false;
@@ -619,6 +656,7 @@ public final class Tau {
 	private boolean askAgain(String message, boolean fill) {
 		if (ahead) {
 			ahead = false;
+			waiting = false;
 			boolean locking = window.giveWay();
 			char[] stored = RememberedPassphrase.load(config.home());
 			showUnlockDialog((stored != null && (locking || !fill)) ? new char[0] : stored);
@@ -661,9 +699,10 @@ public final class Tau {
 
 	/**
 	 * Brings the venue up. If another instance already holds the store, the
-	 * owner is first asked whether to take over. {@code settled} runs once that
-	 * is done and the other instance has released the store: the moment the main
-	 * window may appear, so that two windows are never on screen together.
+	 * owner is first asked whether to take over. {@code settled} runs once the
+	 * other instance has put its window away, though it may still be running and
+	 * saving: the moment the main window may appear, so that two windows
+	 * are never on screen together.
 	 * {@code up} runs once the venue is up and its owner known. Both are on the
 	 * event thread, and either may be null. {@link #closeVenue} waits for a
 	 * launch in progress, so a quit mid-boot still ends with a clean store.
@@ -676,6 +715,9 @@ public final class Tau {
 		CountDownLatch done = new CountDownLatch(1);
 		launchThread = Thread.currentThread();
 		launching = done;
+		Runnable clear = () -> {
+			if (settled != null) SwingUtilities.invokeLater(settled);
+		};
 		try {
 			// Quitting meanwhile (during a restart): nothing to open, and the exit,
 			// which waits on this launch, must not find a store left open.
@@ -692,7 +734,7 @@ public final class Tau {
 				}
 				boolean proceed;
 				try {
-					proceed = takeOver(port, storePath(venueConfig));
+					proceed = takeOver(port, storePath(venueConfig), clear);
 				} catch (Takeover.Refused e) {
 					// Not ours to stop: a different identity, a venue that is not
 					// Tau, or something else on the port. Say which.
@@ -712,8 +754,9 @@ public final class Tau {
 					return;
 				}
 				tookOver = true;
+			} else {
+				clear.run();
 			}
-			if (settled != null) SwingUtilities.invokeLater(settled);
 			// The slow part: opening the encrypted store, adapters, provisioning;
 			// and compacting the store first, when that was asked for.
 			covia.venue.Config storeConfig = new covia.venue.Config(venueConfig);
@@ -3110,15 +3153,16 @@ public final class Tau {
 	/**
 	 * Prompts (Take Over / Cancel); on Take Over, asks the running instance to
 	 * shut down cleanly and waits for it to release the store. Returns true to
-	 * proceed with launch, false to cancel this instance. Refused, with a
-	 * message for the owner, when what answers on the port is not a Tau
-	 * holding our identity.
+	 * proceed with launch, false to cancel this instance. {@code gone} runs once
+	 * the other instance has no window left on screen, which is before it has
+	 * saved and ended. Refused, with a message for the owner, when what answers on the
+	 * port is not a Tau holding our identity.
 	 */
-	private boolean takeOver(int port, Path store) throws Exception {
+	private boolean takeOver(int port, Path store, Runnable gone) throws Exception {
 		// Already agreed at startup; otherwise the instance appeared since, so ask now.
 		if (!takeoverApproved && !takeOverUnasked() && !confirmTakeover()) return false;
 		takeoverApproved = false;
-		progress("Taking over from the running " + APP_NAME + "…");
+		progress(TAKING_OVER);
 		// Who is it? A Tau holding our identity answers v/ops/tau/info
 		// to our key and names its store and process; anything else is refused.
 		Takeover.Instance other = Takeover.identify(port, venueSeedHex);
@@ -3128,15 +3172,17 @@ public final class Tau {
 		if (theirs != null && store != null && !theirs.equals(store)) {
 			log.warn("The running instance holds a different store ({}); this one will open {}", theirs, store);
 		}
-		Takeover.requestShutdown(port, other.did(), venueSeedHex);
+		boolean offScreen = Takeover.requestShutdown(port, other.did(), venueSeedHex);
+		if (offScreen) gone.run();
 		if (!Takeover.waitUntilDown(port, 20_000)) {
 			throw new covia.exception.ConflictException("the previous instance did not shut down in time");
 		}
+		if (!offScreen) gone.run(); // an older one doesn't say, but puts its window away before it closes its port
 		// The venue closes its port before it flushes and closes the store, so
 		// a quiet port is not a free store: wait for the process to go, then for
 		// the store file's lock to lift.
-		progress("Waiting for it to finish saving…");
-		if (!Takeover.waitUntilExited(other.pid(), 60_000)) {
+		if (!Takeover.waitUntilExited(other.pid(), 3_000)) slowProgress("Waiting for the " + APP_NAME + " that was running to finish saving…");
+		if (!Takeover.waitUntilExited(other.pid(), 57_000)) {
 			throw new covia.exception.ConflictException("the previous instance did not exit in time");
 		}
 		if (!Takeover.waitUntilReleased(store, 20_000)) {
@@ -5606,6 +5652,16 @@ public final class Tau {
 		t.start();
 	}
 
+	/** Takes the window and the unlock dialog off the screen for good, keeping where the window was. Event thread. */
+	private void offScreen() {
+		if (window != null) {
+			// Quitting from the menu, a shortcut or the tray never closes the window itself.
+			if (window.isShowing()) window.saveGeometry();
+			window.setVisible(false);
+		}
+		if (unlockDialog != null) unlockDialog.dispose();
+	}
+
 	/** Stops the venue (flushing its state) and ends the process. */
 	public void exit() {
 		exit(0);
@@ -5627,10 +5683,7 @@ public final class Tau {
 				InboxBinding i = inboxBinding;
 				if (i != null) i.close();
 				if (window != null) window.clearJobs();
-				// Quitting from the menu, a shortcut or the tray never closes the window itself.
-				if (window != null && window.isShowing()) window.saveGeometry();
-				if (window != null) window.setVisible(false);
-				if (unlockDialog != null) unlockDialog.dispose();
+				offScreen();
 				if (askingAboutBackup) for (java.awt.Window w : java.awt.Window.getWindows()) {
 					if (w instanceof java.awt.Dialog d && d.isModal()) d.dispose(); // the launch waits for its answer
 				}

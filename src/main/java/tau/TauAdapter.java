@@ -152,6 +152,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	private static final AString K_ADAPTER_VERSIONS = Strings.intern("adapterVersions");
 	private static final AString K_JAR = Strings.intern("jar");
 	private static final AString K_ACCEPTED = Strings.intern("accepted");
+	private static final AString K_OFF_SCREEN = Strings.intern("offScreen");
 	private static final AString K_NAME = Strings.intern("name");
 	private static final AString K_DELETED = Strings.intern("deleted");
 	private static final AString K_ID = Strings.intern("id");
@@ -219,6 +220,15 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 
 		/** Flushes the venue and ends the process ({@code v/ops/tau/shutdown}). */
 		void shutdown();
+
+		/**
+		 * Takes the app's windows off the screen just before {@link #shutdown}, so
+		 * that one taking over can show its own without waiting for the venue to
+		 * close. True once none is left; false, soon, when that can't be said.
+		 */
+		default CompletableFuture<Boolean> leaveScreen() {
+			return CompletableFuture.completedFuture(true);
+		}
 
 		/**
 		 * Checks that the venue can restart inside this process
@@ -1197,8 +1207,11 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 		} catch (Exception e) {
 			return CompletableFuture.failedFuture(e);
 		}
-		if (app != null) afterAnswering(app::shutdown, "tau-shutdown");
-		return CompletableFuture.completedFuture(Maps.of(K_ACCEPTED, CVMBool.TRUE));
+		if (app == null) return CompletableFuture.completedFuture(Maps.of(K_ACCEPTED, CVMBool.TRUE));
+		return app.leaveScreen().exceptionally(e -> false).thenApply(gone -> {
+			afterAnswering(app::shutdown, "tau-shutdown");
+			return Maps.of(K_ACCEPTED, CVMBool.TRUE, K_OFF_SCREEN, CVMBool.create(gone));
+		});
 	}
 
 	/**
