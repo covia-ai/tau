@@ -124,12 +124,12 @@ agent and can bring agents in other systems into one piece of work. The
 `collaboration` entry is a map of who the assistant can work with and how
 each is reached. Under it are a method, `orchestrating-agents`, and three
 concepts: `sovereignty` (also under `system`), `identities`, and
-`federation` (also under `covia-grid`). `introduction` has the main
-assistant and a personal assistant say it. All of them claim only what works
-today. A new install's assistant, for one, cannot itself call an
-agent or venue at an outside address
-([IDENTITY.md](IDENTITY.md#what-an-agent-may-do)): the skills say so, and
-send it to what does work, an agent the owner has linked, a room or an envoy.
+`federation` (also under `covia-grid`). `introduction` has an agent that can
+hand work on say it. All of them claim only what works today. A new
+install's assistant, for one, cannot itself call an agent or venue at an
+outside address ([IDENTITY.md](IDENTITY.md#what-an-agent-may-do)). The skills
+say so and send it to what does work: a room, an envoy, or one of the owner's
+agents that stands for an outside one, which Tau has no screen for making yet.
 
 `SkillLibrary` builds these directories from active adapter declarations
 during launch. It translates individual child references and whole skillsets
