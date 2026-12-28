@@ -610,8 +610,10 @@ model ids, labels and the time of asking, never a key, one file for each
 user. Tau asks again only when that is missing or a day old, or when you
 press **Refresh models**. Nothing is asked at startup, on a timer, or by the
 other Settings pages. A failed ask is logged and not repeated: the last list
-stays, and that provider is asked again only when you press **Refresh
-models**, or after Tau restarts. So after adding a key, press it. With no key
+stays, and that provider is asked again only when you save its key, press
+**Refresh models** (which says so if it fails) or restart Tau. Tau's default
+for a provider stays in the list even when the provider's answer lacks it. A
+Covia that can't ask providers yet leaves you the catalogue. With no key
 or no network the catalogue and the kept list are what you see.
 
 Tau itself names one model for each provider, its default. The rest of each

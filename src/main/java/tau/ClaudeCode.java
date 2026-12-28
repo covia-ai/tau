@@ -270,21 +270,26 @@ public final class ClaudeCode {
 	 * configuration is logged, never thrown. {@code home} is the Tau
 	 * data directory the checkout lives under; null skips the default project.
 	 */
-	public static void own(EmbeddedVenue venue, String userDID, Path home) {
+	public static synchronized void own(EmbeddedVenue venue, String userDID, Path home) {
 		if (venue == null) return;
 		own(venue, userDID, home, Choices.of(venue.tau()));
 	}
 
-	/** As {@link #own(EmbeddedVenue, String, Path)}, under the given choices rather than the stored ones. */
-	static void own(EmbeddedVenue venue, String userDID, Path home, Choices choices) {
+	/** As {@link #own(EmbeddedVenue, String, Path)}, one at a time as it is, under the given choices rather than the stored ones. */
+	static synchronized void own(EmbeddedVenue venue, String userDID, Path home, Choices choices) {
 		if (venue == null || userDID == null) return;
 		Engine engine = venue.engine();
 		if (engine.getAdapter(ADAPTER) == null) return;
 		AMap<AString, ACell> current = engine.adapterConfig(ADAPTER);
 		AMap<AString, ACell> base = STARTED_WITH.computeIfAbsent(engine, e -> (current == null) ? Maps.empty() : current);
-		java.util.Map<String, Path> chosen = (home == null) ? java.util.Map.of() : ClaudeCodeFolders.of(home, engine).usable();
-		AMap<AString, ACell> owned = owned(
-			withDefaultProject(withChosenProjects(declared(base, choices), chosen, choices), home, choices), userDID);
+		ClaudeCodeFolders folders = (home == null) ? null : ClaudeCodeFolders.of(home, engine);
+		// Only read the disk for jobs that can run: turning them off never waits for a drive.
+		java.util.Map<String, Path> chosen = (folders == null || !choices.reviewed()) ? java.util.Map.of() : folders.usable();
+		AMap<AString, ACell> wanted = withChosenProjects(declared(base, choices), chosen, choices);
+		// A folder the owner chose for Tau's own source that jobs can't use now leaves
+		// that project out: work must never move to the default checkout unasked.
+		if (folders == null || !folders.chose(PROJECT)) wanted = withDefaultProject(wanted, home, choices);
+		AMap<AString, ACell> owned = owned(wanted, userDID);
 		if (owned.equals(current)) return;
 		try {
 			engine.configureAdapter(ADAPTER, owned);

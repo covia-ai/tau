@@ -30,15 +30,18 @@ class ModelDiscoveryTest {
 	private static final class Asked {
 		final List<String> asks = new ArrayList<>();
 		final List<List<Model>> shown = new ArrayList<>();
+		final List<String> said = new ArrayList<>();
+		boolean supported = true;
 		List<Model> answer = List.of(INVENTED);
 		long now = 1_000_000;
 
 		ModelDiscovery discovery(Path file) {
 			return new ModelDiscovery(file, () -> now, provider -> {
 				asks.add(provider);
+				if (!supported) return CompletableFuture.completedFuture(Maps.of("providers", Vectors.of(Maps.of("provider", provider))));
 				return (answer == null) ? CompletableFuture.failedFuture(new IllegalStateException("no key"))
 					: CompletableFuture.completedFuture(report(answer));
-			}, (provider, models) -> shown.add(models), Runnable::run);
+			}, (provider, models) -> shown.add(models), (provider, why) -> said.add(provider), Runnable::run);
 		}
 	}
 
@@ -130,6 +133,60 @@ class ModelDiscoveryTest {
 		asked.now += ModelDiscovery.MAX_AGE_MILLIS;
 		discovery.open("openai").get();
 		assertEquals(4, asked.asks.size(), "once it has answered, a stale list is asked for as before");
+	}
+
+	@Test
+	void aSavedKeyAsksAgainAndOnlyRefreshSaysWhatFailed(@TempDir Path dir) throws Exception {
+		Asked asked = new Asked();
+		asked.answer = null;
+		ModelDiscovery discovery = asked.discovery(dir.resolve("owner.json"));
+		try (var logs = ExpectedLogs.warn(ModelDiscovery.class, "Could not list the models openai offers:")) {
+			discovery.open("openai").get();
+			assertEquals(List.of(), asked.said, "looking says nothing");
+			discovery.refresh("openai").get();
+			assertEquals(List.of("openai"), asked.said, "the owner asked, so is told");
+		}
+		asked.answer = List.of(INVENTED);
+		discovery.keyChanged("openai").get();
+		assertEquals(3, asked.asks.size());
+		assertEquals(List.of(List.of(INVENTED)), asked.shown, "the list comes with the key");
+	}
+
+	@Test
+	void aKeySavedDuringAnAskIsTriedOnceThatAskEnds(@TempDir Path dir) throws Exception {
+		List<CompletableFuture<ACell>> asks = new java.util.concurrent.CopyOnWriteArrayList<>(
+			List.of(new CompletableFuture<>(), CompletableFuture.completedFuture(report(List.of(INVENTED)))));
+		var count = new java.util.concurrent.atomic.AtomicInteger();
+		var begun = new java.util.concurrent.CountDownLatch(1);
+		List<List<Model>> shown = new java.util.concurrent.CopyOnWriteArrayList<>();
+		ModelDiscovery discovery = new ModelDiscovery(dir.resolve("owner.json"), () -> 1000, provider -> {
+			CompletableFuture<ACell> answer = asks.get(count.getAndIncrement());
+			begun.countDown();
+			return answer;
+		}, (provider, models) -> shown.add(models), (provider, why) -> { }, Thread::startVirtualThread);
+
+		CompletableFuture<Void> looking = discovery.open("openai");
+		assertTrue(begun.await(10, java.util.concurrent.TimeUnit.SECONDS));
+		discovery.keyChanged("openai").get(10, java.util.concurrent.TimeUnit.SECONDS);
+		assertEquals(1, count.get(), "one ask at a time");
+		try (var logs = ExpectedLogs.warn(ModelDiscovery.class, "Could not list the models openai offers:")) {
+			asks.get(0).completeExceptionally(new IllegalStateException("no key"));
+			looking.get(10, java.util.concurrent.TimeUnit.SECONDS);
+		}
+		assertEquals(List.of(List.of(INVENTED)), shown, "the new key's list, with no Refresh");
+	}
+
+	@Test
+	void aCoviaThatListsNoModelsIsNotAskedAgainByLooking(@TempDir Path dir) throws Exception {
+		Asked asked = new Asked();
+		asked.supported = false;
+		ModelDiscovery discovery = asked.discovery(dir.resolve("owner.json"));
+		discovery.open("openai").get();
+		discovery.open("openai").get();
+		assertEquals(1, asked.asks.size());
+		discovery.refresh("openai").get();
+		assertEquals(List.of("openai"), asked.said);
+		assertEquals(List.of(), asked.shown);
 	}
 
 	@Test
