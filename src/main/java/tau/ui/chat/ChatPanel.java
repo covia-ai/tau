@@ -2145,7 +2145,7 @@ public final class ChatPanel extends JPanel {
 		if (p.fixedInModels()) {
 			addWayOut(box, "Open Models", "open-models", () -> openModels);
 		}
-		if (p.fixedByModel()) addWayOut(box, "Change model", "change-model", () -> onModelChip);
+		if (p.fixedByModel() && onModelChip != null) addWayOut(box, "Change model", "change-model", () -> onModelChip);
 		if (!p.details().isBlank()) {
 			SelectableText details = new SelectableText(p.details()).mono().muted().small();
 			tau.ui.components.Disclosure more = new tau.ui.components.Disclosure(tau.ui.components.Labels.small("Details"),
