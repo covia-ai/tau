@@ -1312,6 +1312,47 @@ class WebGatewayTest {
 	}
 
 	@Test
+	void aSubgoalGivenPrivateDataMakesItsChatPrivateAndWhatItRanIsListedOnce() throws Exception {
+		AString owner = owner("web-subgoals");
+		String did = owner.toString();
+		RequestContext own = RequestContext.of(owner);
+		run("v/ops/covia/write", Maps.of("path", "w/notes/plan", "value", "the plan"), own);
+		run("v/ops/agent/create", Maps.of("agentId", "planner", "config", Maps.of("operation", "v/ops/goaltree/chat",
+			"llmOperation", WebModel.OPERATION, "caps", AgentPermissions.ASSISTANT,
+			"tools", Vectors.of("subgoal", "complete", "v/ops/tau/fetch", "v/ops/http/get"))), own);
+
+		// Given something public to start with, a subgoal opens a page unasked, as the chat would.
+		String[] call = { "http_get", "{\"url\":\"https://subgoal.invalid/path?query\"}" }, done = { "complete", "{\"result\":\"ok\"}" };
+		asked(own, subgoal("{\"v/ops/tau/fetch\":{}}", fetch(a, "sub-public"), subgoal("{}", call, done), done), done);
+		assertTrue(a.got("GET /sub-public"), a.seen.toString());
+		assertEquals(0, open(owner), "nothing asked");
+		// Seven model calls and the one web call that isn't to this computer, each at the time it was made.
+		List<Departures.Step> steps = Tau.departures(venue, did, false);
+		assertEquals(List.of("subgoal.invalid"), steps.stream().filter(s -> s.kind() == Departures.Kind.WEB).map(Departures.Step::destination).toList());
+		assertEquals(7, steps.stream().filter(s -> s.kind() == Departures.Kind.MODEL).count(), steps.toString());
+		assertTrue(steps.stream().allMatch(s -> s.time() > 0), steps.toString());
+
+		// Given the owner's notes, it is asked about its first page.
+		givingUpSoon(() -> asked(own, subgoal("{\"w/notes/plan\":{}}", fetch(b, "sub-given"))));
+		assertFalse(b.got("/sub-given"), "asked first: " + b.seen);
+	}
+
+	/** Has the agent "planner" make {@code calls} in a new chat. */
+	private static void asked(RequestContext own, String[]... calls) throws Exception {
+		run("v/ops/agent/chat", Maps.of("agentId", "planner", "message", WebModel.steps(calls)), own);
+	}
+
+	/** A call that opens {@code page} on {@code site}. */
+	private static String[] fetch(Site site, String page) {
+		return new String[] { "tau_fetch", "{\"url\":\"" + site.origin() + page + "\"}" };
+	}
+
+	/** A call that starts a subgoal, which makes {@code calls} and is given {@code loads} to start with. */
+	private static String[] subgoal(String loads, String[]... calls) {
+		return new String[] { "subgoal", "{\"description\":" + JSON.toString(Strings.create(WebModel.steps(calls))) + ",\"loads\":" + loads + "}" };
+	}
+
+	@Test
 	void anAgentsOwnPinnedMemoryCountsAndShippedPinsDoNot() throws Exception {
 		AString owner = owner("web-pins");
 		String did = owner.toString();
@@ -1372,6 +1413,8 @@ class WebGatewayTest {
 		assertTrue(chats.readsPrivate(sam, "mcp_servers_call", Maps.of("server", "x", "tool", "y"), null));
 		assertFalse(chats.readsPrivate(sam, "tau_fetch", Maps.of("url", "https://example.org/"), null), "a public page is not private");
 		assertFalse(chats.readsPrivate(sam, "skill_load", Maps.of("name", "research"), null));
+		assertFalse(chats.readsPrivate(sam, "subgoal", Maps.of("loads", Maps.of("v/ops/tau/fetch", Maps.empty())), null));
+		assertTrue(chats.readsPrivate(sam, "subgoal", Maps.of("loads", Vectors.of("w/notes/plan")), null), "loads in a form Tau can't read");
 	}
 
 	private static ACell session(AVector<ACell> turns) {

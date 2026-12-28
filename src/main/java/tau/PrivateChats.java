@@ -334,9 +334,9 @@ final class PrivateChats {
 			}
 			if ("tool".equals(role)) {
 				if (deliveredPrivate(turn)) return true;
-				// A finished subgoal: the session keeps only its status and result.
-				// What it ran is in the agent's timeline, which isn't read here, so
-				// Tau cannot tell what it read and counts it.
+				// A finished subgoal: the session keeps only its status and result. The
+				// agent's timeline holds what it ran, but not all it was given, such as
+				// what a skill it loaded brings with it, so Tau cannot tell and counts it.
 				if ("subgoal".equals(str(RT.getIn(turn, "name")))) return true;
 				continue;
 			}
@@ -398,7 +398,7 @@ final class PrivateChats {
 	/**
 	 * Whether a tool call reads private data: seen through {@code invoke_tool}
 	 * to the tool it runs; the harness's own tools never do, except a context
-	 * load of a private path.
+	 * load of a private path and a subgoal given one to start with.
 	 */
 	boolean readsPrivate(String owner, String name, ACell input, Map<String, String> index) {
 		if (name == null) return false;
@@ -408,12 +408,23 @@ final class PrivateChats {
 			return readsPrivate(owner, target, arguments(RT.getIn(input, "input")), index);
 		}
 		if ("context_load".equals(name)) return privatePaths(input);
+		if ("subgoal".equals(name)) return loadsPrivate(input);
 		if (VENUE_STEPS.contains(name)) return false;
 		String op = name.contains("/") ? name : null;
 		if (op == null && index != null) op = index.get(name);
 		if (op == null) op = toolOperation(owner, name);
 		if (op == null) return !AbstractLLMAdapter.allHarnessToolNames().contains(name);
 		return privateOperation(op, input);
+	}
+
+	/** Whether a subgoal's {@code input} names a path to load for it that is not public. */
+	private static boolean loadsPrivate(ACell input) {
+		ACell loads = RT.getIn(input, Fields.LOADS);
+		if (!(loads instanceof AMap<?, ?> paths)) return loads != null;
+		for (long i = 0; i < paths.count(); i++) {
+			if (!publicPath(paths.entryAt(i).getKey().toString())) return true;
+		}
+		return false;
 	}
 
 	/** Steps the venue or the harness takes itself, which read nothing of the owner's for the model. */

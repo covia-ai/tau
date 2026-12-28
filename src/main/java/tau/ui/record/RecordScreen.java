@@ -285,7 +285,7 @@ public final class RecordScreen extends JPanel {
 	private static final String ABOUT = "Every job run for you on this computer, newest first: when, who started it, "
 		+ "which agent ran it, what it ran, and how it ended.";
 	private static final String ABOUT_LEFT = "Every step that sent something off this computer, newest first, and where "
-		+ "it went: web and API calls by host only. Model calls show each agent's model as it is set now.";
+		+ "it went: web and API calls by host only, model calls by provider and model.";
 
 	/** The filter turned on or off: the table changes columns, and the steps are read afresh. */
 	private void leftChanged() {
