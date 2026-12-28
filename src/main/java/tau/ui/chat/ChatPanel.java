@@ -226,6 +226,7 @@ public final class ChatPanel extends JPanel {
 	private final JScrollPane inputScroll;
 	private final JButton send = Buttons.primary("Send");
 	private final JButton modelChip = Buttons.toolbar();
+	private Runnable openModels;
 	/** "Stays on this computer", beside the model chip while the agent is private. */
 	private final tau.ui.components.Chip privateChip = new tau.ui.components.Chip(tau.model.PrivateAgent.CHIP, "lock",
 		tau.ui.components.Tone.SUCCESS);
@@ -446,7 +447,7 @@ public final class ChatPanel extends JPanel {
 		JPanel startRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
 		startRow.setOpaque(false);
 		modelChip.setIcon(tau.ui.components.Lucide.icon("cpu", 14, tau.ui.components.Theme::muted));
-		modelChip.setToolTipText("The model this chat runs on: click to choose another (Settings → Models)");
+		modelChip.setToolTipText("The model this agent uses: click to change it");
 		modelChip.setVisible(false);
 		modelChip.addActionListener(e -> {
 			if (onModelChip != null) onModelChip.run();
@@ -880,7 +881,7 @@ public final class ChatPanel extends JPanel {
 	/**
 	 * The model chip in the start row: the model in plain words, with where
 	 * it runs or is paid for ({@code marker}, or null); null {@code label}
-	 * hides it. {@code onClick} opens the model choice.
+	 * hides it. {@code onClick} asks for another model for the agent.
 	 */
 	public void setModel(String label, String marker, Runnable onClick) {
 		onModelChip = onClick;
@@ -889,6 +890,16 @@ public final class ChatPanel extends JPanel {
 		String text = (marker != null) ? label + "  ·  " + marker : label;
 		modelChip.setText(text);
 		modelChip.getAccessibleContext().setAccessibleName("Model: " + text);
+	}
+
+	/** What the chip's tooltip says of whom a change is for. */
+	public void setModelTip(String tip) {
+		modelChip.setToolTipText(tip);
+	}
+
+	/** What opens Settings → Models, where the keys are: for a failure that is a key's. */
+	public void setOpenModels(Runnable open) {
+		openModels = open;
 	}
 
 	/** Shows "Stays on this computer" beside the model while the open agent is private ({@link tau.model.PrivateAgent#state}). */
@@ -2080,6 +2091,18 @@ public final class ChatPanel extends JPanel {
 		column.repaint();
 	}
 
+	/** A button on a failure that leads to where it is put right, read when pressed. */
+	private static void addWayOut(JPanel box, String text, String name, java.util.function.Supplier<Runnable> way) {
+		tau.ui.components.PressButton open = tau.ui.components.Buttons.action(text, () -> {
+			Runnable go = way.get();
+			if (go != null) go.run();
+		});
+		open.setName(name);
+		open.setAlignmentX(Component.LEFT_ALIGNMENT);
+		box.add(javax.swing.Box.createVerticalStrut(6));
+		box.add(open);
+	}
+
 	/** A note from Tau itself (status, hints) — centred and muted. */
 	public void appendSystem(String text) {
 		hideEmptyState();
@@ -2091,7 +2114,8 @@ public final class ChatPanel extends JPanel {
 	/**
 	 * A failure in the chat: what happened and what to try, where the log
 	 * line is, and the raw text (cleaned) behind Details, never by itself.
-	 * One that Settings → Models puts right has a button that opens it.
+	 * One that Settings → Models puts right has a button that opens it, and
+	 * one that another model does has a button that asks for one for this agent.
 	 */
 	public void appendProblem(tau.ui.Problems.Problem p) {
 		hideEmptyState();
@@ -2119,14 +2143,9 @@ public final class ChatPanel extends JPanel {
 		where.setAlignmentX(Component.LEFT_ALIGNMENT);
 		box.add(where);
 		if (p.fixedInModels()) {
-			tau.ui.components.PressButton open = tau.ui.components.Buttons.action("Open Models", () -> {
-				if (onModelChip != null) onModelChip.run();
-			});
-			open.setName("open-models");
-			open.setAlignmentX(Component.LEFT_ALIGNMENT);
-			box.add(javax.swing.Box.createVerticalStrut(6));
-			box.add(open);
+			addWayOut(box, "Open Models", "open-models", () -> openModels);
 		}
+		if (p.fixedByModel()) addWayOut(box, "Change model", "change-model", () -> onModelChip);
 		if (!p.details().isBlank()) {
 			SelectableText details = new SelectableText(p.details()).mono().muted().small();
 			tau.ui.components.Disclosure more = new tau.ui.components.Disclosure(tau.ui.components.Labels.small("Details"),

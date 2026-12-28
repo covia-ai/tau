@@ -186,8 +186,8 @@ public final class MainWindow extends JFrame {
 	private Identity identity;
 	/** What the venue last reported each provider serving, for the new-agent dialog. */
 	private Map<String, List<String>> servedModels = Map.of();
-	/** The New agent form's model picker while that form is up; null otherwise. */
-	private tau.ui.components.ModelSelector newAgentModels;
+	/** The model picker of the form that is up, New agent or Change model; null otherwise. */
+	private tau.ui.components.ModelSelector openPicker;
 	/** What Ollama has on this computer, as the venue last reported it: for the private template. */
 	private tau.model.PrivateAgent.Ollama ollama = tau.model.PrivateAgent.Ollama.UNKNOWN;
 	private String currentCard;
@@ -399,6 +399,8 @@ public final class MainWindow extends JFrame {
 			}
 		});
 
+		chatPanel.setOpenModels(() -> showSettings(SettingsScreen.Tab.MODEL));
+
 		// Agents pane (left) beside the sessions list — together the split's left
 		// side. Each agent has its own sessions; selecting one switches the chat.
 		agentList = new tau.ui.chat.AgentList(new tau.ui.chat.AgentList.Listener() {
@@ -451,6 +453,11 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void saveTurnLimit(String agentId, Long limit) {
 				app.setAgentTurnLimit(agentId, limit);
+			}
+
+			@Override
+			public void changeModel(String agentId) {
+				MainWindow.this.changeModel(agentId);
 			}
 
 			@Override
@@ -898,7 +905,7 @@ public final class MainWindow extends JFrame {
 			public void startChatting() {
 				goHome();
 			}
-		}, app.currentModelOp());
+		}, app.defaultModelOp());
 	}
 
 	private ProfilePanel makeProfile() {
@@ -1973,7 +1980,7 @@ public final class MainWindow extends JFrame {
 		settingsScreen.get().theme().refreshLayout(railShell, tau.ui.components.Density.compact());
 		settingsScreen.get().theme().refreshMotion(tau.ui.character.Motion.chosen());
 		settingsScreen.get().theme().refreshSystem(LAF.SYSTEM.equalsIgnoreCase(app.modeChoice()));
-		settingsScreen.get().model().refresh(app.currentModelOp());
+		settingsScreen.get().model().refresh(app.defaultModelOp());
 		app.refreshServedModels(); // answers through showServedModels, off the event thread
 		settingsScreen.get().profile().refresh(name, userDid, venueDid, app.publicKeyHex(), app.canRevealPrivateSeed(),
 			app.actingAsOperator(), app.operatorName());
@@ -2221,13 +2228,13 @@ public final class MainWindow extends JFrame {
 	/** The models a provider itself lists, for both model pickers. */
 	public void showListedModels(String providerId, List<tau.model.Providers.Model> models) {
 		settingsScreen.get().model().offerListed(providerId, models);
-		if (newAgentModels != null) newAgentModels.offerListed(providerId, models);
+		if (openPicker != null) openPicker.offerListed(providerId, models);
 	}
 
 	/** Why a provider the owner asked again gave no list, in both model pickers. */
 	public void showModelsNotListed(String providerId, String why) {
 		settingsScreen.get().model().ownModels().listingFailed(providerId, why);
-		if (newAgentModels != null) newAgentModels.listingFailed(providerId, why);
+		if (openPicker != null) openPicker.listingFailed(providerId, why);
 	}
 
 	/**
@@ -2550,16 +2557,46 @@ public final class MainWindow extends JFrame {
 	public void updateModelChip() {
 		// Another agent runs on its own model, read from its record, and a private one says so.
 		convex.core.data.ACell agent = app.openAgentConfig();
-		String model = str(convex.core.lang.RT.getIn(agent, "model"));
-		String own = (agent == null) ? null
-			: tau.plan.IncludedModels.onPlan(agent) && model != null ? tau.plan.IncludedModels.modelOp(model)
-			: tau.model.Providers.fromRoute(str(convex.core.lang.RT.getIn(agent, "llmOperation")), model);
+		String own = (agent == null) ? null : tau.model.AgentModel.opOf(agent);
 		String op = (own != null) ? own : app.currentModelOp();
 		// The operator's agents may take a key from elsewhere, and an agent can name one of its own: neither is checked.
 		boolean ownKey = app.actingAsOperator() || str(convex.core.lang.RT.getIn(agent, "apiKey")) != null;
 		chatPanel.setModel(tau.model.Providers.label(op), tau.model.Providers.marker(op, p -> ownKey || app.hasApiKey(p)),
-			() -> showSettings(SettingsScreen.Tab.MODEL));
+			() -> changeModel(currentAgentId));
+		String name = app.agentName(currentAgentId);
+		tau.model.AgentModel uses = app.agentModel(currentAgentId);
+		if (name != null) chatPanel.setModelTip("The model " + name + " uses: click to "
+			+ (uses != null && uses.changeable() ? "change it for " + name : "see where it is set"));
 		chatPanel.setStaysOnComputer(tau.model.PrivateAgent.state(agent) == tau.model.PrivateAgent.State.PRIVATE);
+	}
+
+	/**
+	 * Asks for another model for one agent, which the form names. One whose
+	 * model isn't its own to change is led to where it is: its maker's is said
+	 * on its page, and the default is chosen in Settings → Models, which also
+	 * holds until the standard assistant's first message has made it.
+	 */
+	private void changeModel(String agentId) {
+		tau.model.AgentModel now = app.agentModel(agentId);
+		boolean standard = agentId != null && agentId.equals(app.standardAssistantId());
+		if (now == null || !now.changeable()) {
+			if (now == null || now.source() == tau.model.AgentModel.Source.KEPT) showSettings(SettingsScreen.Tab.MODEL);
+			else showAgentView(agentId);
+			return;
+		}
+		tau.plan.PlanState plan = app.planState();
+		boolean isPrivate = tau.model.PrivateAgent.state(convex.core.lang.RT.getIn(app.agentRecord(agentId), "config"))
+			== tau.model.PrivateAgent.State.PRIVATE;
+		tau.ui.inspect.AgentModelForm.Choice choice = tau.ui.inspect.AgentModelForm.ask(this,
+			new tau.ui.inspect.AgentModelForm.Subject(app.agentName(agentId), now, standard ? app.defaultModelOp() : null,
+				app.modelFollowers(agentId), isPrivate),
+			servedModels, plan == null ? List.of() : includedModels(plan), provider -> app.actingAsOperator() || app.hasApiKey(provider), picker -> {
+				openPicker = picker;
+				if (picker == null) return;
+				picker.discoverWith(this::findModels);
+				picker.opened();
+			});
+		if (choice != null) app.setAgentModel(agentId, choice.op());
 	}
 
 	private static String str(convex.core.data.ACell c) {
@@ -2574,10 +2611,10 @@ public final class MainWindow extends JFrame {
 			return;
 		}
 		tau.plan.PlanState plan = app.planState();
-		NewAgentPanel.Options options = NewAgentPanel.showDialog(this, app.currentModelOp(), servedModels, ollama,
+		NewAgentPanel.Options options = NewAgentPanel.showDialog(this, app.defaultModelOp(), servedModels, ollama,
 			app::checkOllama, app.unrestrictedBlockers(), this::openConnections,
 			plan == null ? java.util.List.of() : includedModels(plan), picker -> {
-				newAgentModels = picker;
+				openPicker = picker;
 				if (picker == null) return;
 				picker.discoverWith(this::findModels);
 				picker.opened();

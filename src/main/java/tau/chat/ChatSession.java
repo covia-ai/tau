@@ -248,7 +248,8 @@ public final class ChatSession {
 	/** Covia's note that the owner has no skills of their own yet, which it documents as no fault. */
 	private static final String NO_OWN_SKILLS = "skillset empty: " + USER_SKILLSET;
 
-	private static List<String> warnings(ACell created) {
+	/** What the venue warned of when it answered {@code created}, an agent's creation or update, in its own words. */
+	public static List<String> warnings(ACell created) {
 		List<String> out = new ArrayList<>();
 		AVector<ACell> warnings = RT.ensureVector(RT.getIn(created, Fields.WARNINGS));
 		for (long i = 0; warnings != null && i < warnings.count(); i++) {

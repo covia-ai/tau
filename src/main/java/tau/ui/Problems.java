@@ -62,12 +62,17 @@ public final class Problems {
 			return kind == Kind.REFUSED || kind == Kind.PLAN;
 		}
 
-		/** Whether Settings → Models is where the owner puts it right: the key, its account or the model. */
+		/** Whether Settings → Models is where the owner puts it right: the key or its account. */
 		public boolean fixedInModels() {
 			return switch (kind) {
-				case NO_KEY, MODEL_AUTH, QUOTA, MODEL_NOT_FOUND -> true;
+				case NO_KEY, MODEL_AUTH, QUOTA -> true;
 				default -> false;
 			};
+		}
+
+		/** Whether another model for the agent that failed puts it right. */
+		public boolean fixedByModel() {
+			return kind == Kind.MODEL_NOT_FOUND || kind == Kind.QUOTA;
 		}
 
 		/** What happened and what to try, on one line: for a note, a toast or a dialog. */
@@ -239,7 +244,7 @@ public final class Problems {
 		if (RATE_LIMITED.matcher(e).find()) return rateLimited(where, details);
 		if (MODEL_UNAVAILABLE.matcher(e).find()) {
 			return new Problem(Kind.MODEL_NOT_FOUND, "That model isn't available to your key.",
-				"Choose another model in Settings → Models.", where, details, null, null);
+				"Choose another model for this agent.", where, details, null, null);
 		}
 		if (PROVIDER_ERROR.matcher(e).find()) {
 			return new Problem(Kind.PROVIDER_DOWN, "The model provider had a problem on its side.",
@@ -330,7 +335,7 @@ public final class Problems {
 
 	private static Problem contextTooLong(String where, String details) {
 		return new Problem(Kind.CONTEXT_TOO_LONG, "This conversation is too long for the model.",
-			"Start a new chat, or choose a model with a larger context in Settings → Models.", where, details, null, null);
+			"Start a new chat, or choose a model with a larger context for this agent.", where, details, null, null);
 	}
 
 	private static Problem declined(String where, String details) {
@@ -346,7 +351,7 @@ public final class Problems {
 				"Run ollama pull " + n.modelId() + ", then send again.", where, details, null, null);
 		}
 		return new Problem(Kind.MODEL_NOT_FOUND, n.model() + " isn't available from " + n.provider() + " any more.",
-			"Choose another model in Settings → Models.", where, details, null, null);
+			"Choose another model for this agent.", where, details, null, null);
 	}
 
 	private static Problem noKey(boolean anthropic, Function<String, String> env, String where, String details) {
@@ -362,7 +367,7 @@ public final class Problems {
 
 	private static Problem noCredit(String where, String details) {
 		return new Problem(Kind.QUOTA, "Your model account has reached its limit.",
-			"Check your plan or credit with the provider, or choose another model in Settings → Models.", where, details, null, null);
+			"Check your plan or credit with the provider, or choose another model for this agent.", where, details, null, null);
 	}
 
 	private static Problem rateLimited(String where, String details) {

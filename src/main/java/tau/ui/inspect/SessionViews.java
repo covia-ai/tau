@@ -85,6 +85,10 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		default void saveTurnLimit(String agentId, Long limit) {
 		}
 
+		/** Ask for another model for this one agent. */
+		default void changeModel(String agentId) {
+		}
+
 		/** Switch the main assistant between the scoped set (false) and Unrestricted (true). */
 		default void setUnrestricted(String agentId, boolean unrestricted) {
 		}
@@ -497,7 +501,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 			SwingUtilities.invokeLater(() -> {
 				if (feed != bound) return;
 				if (summary == null || summary.isBlank() || "null".equals(summary)) {
-					String why = (e == null) ? "The model gave no summary. Try again, or choose another model in Settings → Models."
+					String why = (e == null) ? "The model gave no summary. Try again, or choose another model for this agent."
 						: why("v/ops/agent/summarise", e);
 					Dialogs.warn(this, "Summary", Dialogs.message(APP_NAME + " couldn't summarise that conversation", why));
 					return;
@@ -800,7 +804,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 				() -> host.stopAgent(agentId),
 				info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
 					blockers, host::openConnections) : null,
-				host::askAgain, limit -> host.saveTurnLimit(agentId, limit));
+				host::askAgain, limit -> host.saveTurnLimit(agentId, limit), () -> host.changeModel(agentId));
 			fill(slot, now);
 			AgentInspector.keepPlace(before, now);
 		}
