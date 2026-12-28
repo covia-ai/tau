@@ -80,8 +80,8 @@ public final class SecretsPanel extends SettingsPage {
 		rows.setOpaque(false);
 		group(null);
 		// Said before a key is replaced or forgotten here: it is not one agent's.
-		addSpan(SelectableText.description("Secrets are yours, not one agent's. A model provider's key here, such as "
-			+ "OPENROUTER_API_KEY, is the one Settings → Models saves, and all your agents share it.").small(), "w 10::");
+		addSpan(SelectableText.description("Shared by your agents: none is one agent's own. To change a model provider's key, "
+			+ "use Settings → Models, which also updates the copy the built-in agents use.").small(), "w 10::");
 		addSpan(rows);
 		group(null);
 		addField("Name",

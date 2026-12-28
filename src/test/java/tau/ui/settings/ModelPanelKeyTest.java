@@ -184,6 +184,23 @@ class ModelPanelKeyTest {
 
 	@Test
 	@OnEventThread
+	void aKeySavedByItselfKeepsAnotherModelOfTheDefaultsProviderOnTheForm() {
+		Providers.Provider p = Providers.defaultProvider();
+		page.ownModels().modelField().setSelectedItem(p.models().get(1));
+		page.keyField().setText(KEY);
+		assertTrue(page.onSaveKey());
+		assertEquals(List.of("key " + KEY), handler.done);
+		assertEquals(p.models().get(1).id(), page.ownModels().selectedModel().id(), "still chosen");
+		List<String> asked = new ArrayList<>();
+		page.leaving((title, text) -> {
+			asked.add(title);
+			return CLOSED;
+		});
+		assertEquals(1, asked.size(), "and still to be saved");
+	}
+
+	@Test
+	@OnEventThread
 	void leavingWithAKeyForAnotherProviderCanSaveTheKeyAlone() {
 		pasteAnotherProvidersKey();
 		assertTrue(page.leaving((title, text) -> KEY_ONLY));

@@ -65,6 +65,13 @@ public record ModelReach(List<String> follow, List<String> keep) {
 		return first + kept();
 	}
 
+	/** As {@link #changing}, for a {@code model} nobody runs on until the owner's {@code provider} key is saved. */
+	public String waiting(String model, String provider) {
+		String key = " your " + provider + " key is saved.";
+		return "New agents start with " + model + (follow.isEmpty() ? ", which can't answer until" + key
+			: ". " + names(follow) + " will use it once" + key) + kept();
+	}
+
 	private String kept() {
 		if (keep.isEmpty()) return "";
 		return " " + names(keep) + (one(keep) ? " has a model of its own, which stays as it is."

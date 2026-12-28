@@ -50,8 +50,8 @@ brought over goes to unlock, not to this wizard.
    key first, and its main button is *Save and start chatting*: it saves and
    opens the chat, with the welcome showing and the cursor in the message box.
    With no key for a provider that needs one, it says so and stays. Once saved,
-   the button is the usual *Save*, and *Save and start chatting* is offered
-   there only when a test passes. Nothing is saved without being asked: leaving with a model or key
+   the button is the usual *Save*, and a button that saves and opens the chat is
+   offered there only when a test passes. Nothing is saved without being asked: leaving with a model or key
    not saved asks whether to keep it, and one still unsaved when Tau quits is
    gone. The owner is in either way. Until a model can answer, the dialog after
    each start says so, and a message that fails for it has a button back to
@@ -101,11 +101,13 @@ unlock window, never a wrong passphrase, and recovery works without either
   model of its own keeps it. The page names the agents of both kinds, and with
   another model chosen says which of them saving would change (`ModelReach`).
   A key is shared by every agent on that provider's models. *Save key* stores
-  one and changes no agent's model: the provider was chosen only to say whose
-  key it is, so the form goes back to the default in force. The default
+  one and leaves the default as it is, going back to the default's provider if
+  another was chosen to say whose key it is. The default
   persists in Tau's venue state ([APP_STATE.md](APP_STATE.md)) and applies on
   the next message, or, saved without its provider's key, as soon as that key
-  is stored, here or in *Settings → Secrets*; the key goes to the venue's
+  is stored, here or in *Settings → Secrets*. Until then no agent moves to it,
+  and the page says so. *Settings → Secrets* changes your copy of a key and not
+  the gods', while this page sets both; the key goes to the venue's
   secret stores at once and never to `config.json`. Stored values are viewable,
   passphrase-gated, under *Settings → Secrets* (a passphrase remembered on
   this computer passes the gate unasked). *Test* sends the chosen model one

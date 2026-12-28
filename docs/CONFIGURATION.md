@@ -581,7 +581,7 @@ computer's own addresses unless that list names the host.
 The default model operation needs a provider key. Enter it under
 *Settings → Models*, which opens after first-run setup. There is one key for
 each provider, shared by all your agents, and *Save key* there stores it
-without changing any agent's model. It is written to the
+and leaves your default model as it is. It is written to the
 encrypted secret stores on the venue (yours and the operator's, so your agents
 and the gods each resolve their own copy) and takes effect immediately.
 

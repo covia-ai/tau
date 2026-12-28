@@ -34,7 +34,8 @@ import net.miginfocom.swing.MigLayout;
  * belongs to one agent, and the page says so: by name, which agents a new
  * default changes and which keep a model of their own ({@link ModelReach}),
  * and that a key is shared by all of them. <b>Save key</b> stores a key and
- * changes no agent's model. Both apply live: a new
+ * leaves the default as it is; only a default saved while it had no key comes
+ * into use with it. Both apply live: a new
  * key is stored encrypted in the venue's secret stores, which model calls read
  * each time. On first run it opens once the chat is up. The main action stays
  * disabled until something changes, and is named for what it saves. <b>Test</b> sends the selected model one
@@ -125,6 +126,8 @@ public final class ModelPanel extends SettingsPage {
 	private String inForce;
 	private boolean syncing;
 	private ModelReach reach = ModelReach.NONE;
+	/** Whether a key is stored for the provider on the form. */
+	private boolean hasKey;
 
 	public ModelPanel(Handler handler, String currentModelOp) {
 		super(SAVE);
@@ -148,7 +151,7 @@ public final class ModelPanel extends SettingsPage {
 	private void build() {
 		keyField.setToolTipText("Your provider's API key. Stored encrypted in your Home and used from your next message.");
 		saveKey.addActionListener(e -> onSaveKey());
-		saveKey.setToolTipText("Store this key for all your agents, and change no agent's model");
+		saveKey.setToolTipText("Store this key for all your agents, and leave your default model as it is");
 		Styles.classes(keyField, Styles.MONOSPACED);
 		modelSelector.addSelectionListener(this::onOwnSelection);
 		Documents.onChange(keyField, this::updateDirty);
@@ -256,11 +259,17 @@ public final class ModelPanel extends SettingsPage {
 		boolean needsKey = p.secretName() != null;
 		keyField.setEnabled(needsKey);
 		updateGuide();
-		keyField.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, keyPlaceholder(p, needsKey && handler.hasKey(p.id())));
+		readKey(p);
 		keyTest.reset();
 		// An included model is tested by using it: the plan holds the key, not this form.
 		keyTest.setVisible(!tau.plan.IncludedModels.PROVIDER.equals(p.id()));
 		updateDirty();
+	}
+
+	/** Reads whether {@code p}'s key is stored, which the field's hint and the words on who changes go by. */
+	private void readKey(Providers.Provider p) {
+		hasKey = p.needsApiKey() && handler.hasKey(p.id());
+		keyField.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, keyPlaceholder(p, hasKey));
 	}
 
 	/**
@@ -445,6 +454,7 @@ public final class ModelPanel extends SettingsPage {
 		if (!finishingSetup) primary.setText(!model ? SAVE : key ? SAVE_BOTH : SAVE_DEFAULT);
 		Providers.Provider p = selectedProvider();
 		keyText.setText((p == null) ? " " : keySharing(p) + (finishingSetup || !p.needsApiKey() ? ""
+			: !hasKey && p.id().equals(baselineProvider) ? " Saving it puts your default, " + inForceName() + ", into use."
 			: " Save key stores it and changes no agent's model."));
 		// In setup's last step the page's own button does this.
 		keyTest.onPass(model ? DEFAULT_AND_CHAT : SAVE_AND_CHAT, () -> !finishingSetup && (modelChanged() || keyTyped()), () -> {
@@ -468,8 +478,13 @@ public final class ModelPanel extends SettingsPage {
 	/** Says whom the default reaches: as it stands, or once the model chosen is saved. */
 	private void showReach() {
 		reachText.setVisible(!finishingSetup); // setup's first choice changes nobody's
+		Providers.Provider p = selectedProvider();
 		Providers.Model m = selectedModel();
-		reachText.setText((modelChanged() && m != null) ? reach.changing(m.label()) : reach.standing());
+		boolean changes = modelChanged() && m != null;
+		// Nobody is moved to a model whose provider has no key: with one typed, saving stores it first.
+		boolean waits = p != null && p.needsApiKey() && !hasKey && !(changes && keyTyped());
+		reachText.setText(waits ? reach.waiting(changes ? m.label() : inForceName(), p.label())
+			: changes ? reach.changing(m.label()) : reach.standing());
 	}
 
 	/** Reads again who follows the default: agents come and go, and are given models of their own, elsewhere. */
@@ -532,9 +547,14 @@ public final class ModelPanel extends SettingsPage {
 		// Only when the owner moved elsewhere in the window: not while it hides, locks or quits.
 		java.awt.Window w = javax.swing.SwingUtilities.getWindowAncestor(this);
 		if (w == null || !w.isShowing()) return;
-		String[] options = (modelChanged() && keyTyped()) ? new String[] { "Save both", "Discard", "Save key only" }
-			: new String[] { "Save", "Discard" };
-		boolean stored = leaving((title, text) -> tau.ui.components.Dialogs.choose(this, title, text, options));
+		// Discard is last, where Enter lands, so nothing is stored by reflex.
+		boolean stored = leaving((title, text) -> {
+			if (!modelChanged() || !keyTyped()) {
+				return tau.ui.components.Dialogs.choose(this, title, text, new String[] { "Save", "Discard" });
+			}
+			int chosen = tau.ui.components.Dialogs.choose(this, title, text, "Save both", "Save key only", "Discard");
+			return (chosen == 1) ? 2 : (chosen == 2) ? 1 : chosen;
+		});
 		if (!stored) {
 			tau.ui.components.Dialogs.warn(this, "Key not saved",
 				"The key couldn't be stored. Paste it again in Settings → Models and press Save.");
@@ -558,7 +578,7 @@ public final class ModelPanel extends SettingsPage {
 		String title = model ? "Make " + name + " your default model?" : "Save your " + selectedProvider().label() + " key?";
 		String text = model
 			? "You chose " + name + (key ? " and entered a key" : "") + " in Settings → Models but didn't save "
-				+ (key ? "them." : "it.") + "\n\n" + reach.changing(name)
+				+ (key ? "them." : "it.") + "\n\n" + reachText.getText()
 			: "You entered a key in Settings → Models but didn't save it,\nso your chats can't use it.";
 		return switch (ask.applyAsInt(title, text)) {
 			case 0 -> onSave();
@@ -582,8 +602,9 @@ public final class ModelPanel extends SettingsPage {
 	}
 
 	/**
-	 * Stores the key alone. The provider was chosen to say whose key it is, so
-	 * the form goes back to the default in force and no agent's model changes.
+	 * Stores the key alone. Another provider than the default's was chosen to
+	 * say whose key it is, so the form goes back to the default in force; a
+	 * model chosen from the default's own stays on it, still to be saved.
 	 * False when the key couldn't be stored.
 	 */
 	boolean onSaveKey() {
@@ -597,9 +618,14 @@ public final class ModelPanel extends SettingsPage {
 		}
 		boolean defaults = p.id().equals(baselineProvider);
 		handler.keyStored(p.id());
-		clearSensitive();
+		if (defaults) keyField.setText("");
+		else clearSensitive();
 		onModelSelection(); // a key is stored now, which the field's hint says
-		setNote(p.label() + " key saved" + (defaults ? ". It applies from the next message." : ". No agent's model has changed."), false);
+		boolean unsaved = modelChanged();
+		setNote(p.label() + " key saved. " + (!defaults ? "No agent's model has changed."
+			: "Agents on " + p.label() + " use it from the next message."
+				+ (unsaved ? " Your default is still " + inForceName() + "." : "")), false);
+		unsavedNote = unsaved;
 		return true;
 	}
 
@@ -622,6 +648,7 @@ public final class ModelPanel extends SettingsPage {
 		baselineProvider = p.id();
 		baselineModel = m.id();
 		inForce = Providers.modelOp(p.id(), m.id());
+		readKey(p);
 		if (keyOk) endSetup();
 		readReach();
 		boolean keyless = p.needsApiKey() && !keyStored && !handler.hasKey(p.id());
