@@ -84,8 +84,14 @@ public final class Takeover {
 	private static final String OP_INFO = "v/ops/brightside/info";
 	private static final String OP_SHUTDOWN = "v/ops/brightside/shutdown";
 
-	/** One client for every request: a client per request is a thread per request. */
-	private static final HttpClient CLIENT = HttpClient.newBuilder().connectTimeout(PROBE_TIMEOUT).build();
+	/**
+	 * One client for every request: a client per request is a thread per request.
+	 * Made when something is running to be asked, since making it takes a tenth
+	 * of a second and every launch comes through here.
+	 */
+	private static final class Client {
+		static final HttpClient CLIENT = HttpClient.newBuilder().connectTimeout(PROBE_TIMEOUT).build();
+	}
 
 	private Takeover() {
 	}
@@ -380,7 +386,7 @@ public final class Takeover {
 
 	/** The whole answer to {@code request} within {@code within}, headers and body: whatever is on the port may never finish. */
 	private static Reply send(HttpRequest request, Duration within) throws IOException, InterruptedException {
-		HttpResponse<byte[]> r = tau.connections.WholeAnswer.send(CLIENT, request, MAX_ANSWER + 1, within);
+		HttpResponse<byte[]> r = tau.connections.WholeAnswer.send(Client.CLIENT, request, MAX_ANSWER + 1, within);
 		byte[] b = r.body();
 		return new Reply(r.statusCode(), (b.length > MAX_ANSWER) ? null : new String(b, StandardCharsets.UTF_8));
 	}

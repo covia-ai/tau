@@ -27,8 +27,8 @@ import tau.vault.Vault;
 /**
  * Gets in and out of a real Tau through its own windows, on the platform it
  * runs on: a first start that fails and is tried again, unlocking, changing
- * the passphrase, recovery with a damaged vault file, and setup over data
- * already there. Each step is a launch of its own on one throwaway data
+ * the passphrase, opening with a stored one, right or wrong, recovery with a
+ * damaged vault file, and setup over data already there. Each step is a launch of its own on one throwaway data
  * folder, so what one leaves on the disk is what the next opens. The
  * Platforms workflow runs it; it needs a display.
  *
@@ -41,7 +41,8 @@ public final class UnlockCheck {
 	private static final String FIRST = "the first passphrase", SECOND = "the second passphrase", THIRD = "the third passphrase",
 		FOURTH = "the fourth passphrase", FIFTH = "the fifth passphrase";
 	private static final long WAIT = TimeUnit.SECONDS.toMillis(90);
-	private static final List<String> STEPS = List.of("setupFails", "unlockAndChange", "recover", "setupAgain", "reopen");
+	private static final List<String> STEPS = List.of("setupFails", "unlockAndChange", "openAhead", "lockAhead", "storedIsWrong", "startFails",
+		"recover", "setupAgain", "reopen");
 
 	private final Path home;
 	private final MainWindow window;
@@ -69,7 +70,15 @@ public final class UnlockCheck {
 			return;
 		}
 		try {
-			UnlockCheck check = new UnlockCheck(Path.of(args[1]));
+			Path folder = Path.of(args[1]);
+			if (args[0].endsWith("Ahead")) unlockWithoutAsking(folder, THIRD);
+			if (args[0].equals("storedIsWrong")) unlockWithoutAsking(folder, FIRST);
+			if (args[0].equals("startFails")) {
+				unlockWithoutAsking(folder, THIRD);
+				Files.move(folder.resolve("data"), folder.resolve("aside"));
+				Files.writeString(folder.resolve("data"), "in the way of the store's folder");
+			}
+			UnlockCheck check = new UnlockCheck(folder);
 			UnlockCheck.class.getDeclaredMethod(args[0]).invoke(check);
 			System.out.println("PASSED " + args[0]);
 			check.app.exit(); // returns at once, closes the store, then ends this process
@@ -165,6 +174,64 @@ public final class UnlockCheck {
 		app.setKeepToolToken(true); // for recovery to withdraw
 	}
 
+	/** With the passphrase stored the window is there at once, and what is asked of it then is done once Tau has started. */
+	void openAhead() throws Exception {
+		check(window.isShowing(), "the window is up");
+		tau.ui.chat.ChatPanel chat = (tau.ui.chat.ChatPanel) Screens.field(window, "chatPanel");
+		JTextComponent box = (JTextComponent) Screens.field(chat, "input");
+		String place = screens.place();
+		onEdt(() -> {
+			check(!screens.chatReady(), "the venue is still starting");
+			box.setText("Said while Tau was starting");
+			((JButton) Screens.field(chat, "send")).doClick();
+			window.go(tau.ui.shell.Destination.VAULT);
+			check(place.equals(screens.place()), "there is no Vault to show yet");
+			check(!box.getText().isEmpty(), "the message waits in its box");
+		});
+		chatReady();
+		ScreenShots.waitFor(() -> !place.equals(screens.place()) ? true : null, WAIT);
+		ScreenShots.waitFor(() -> box.getText().isEmpty() ? true : null, WAIT);
+		ScreenShots.waitFor(() -> String.valueOf(app.agentRecord(app.mainAgentId())).contains("Said while Tau was starting") ? true : null, WAIT);
+		noDialog();
+		app.forgetRememberedPassphrase();
+	}
+
+	/** Lock pressed while Tau is starting is done as soon as it has, whatever is asked for next, and the passphrase opens it again. */
+	void lockAhead() throws Exception {
+		onEdt(() -> {
+			check(!screens.chatReady(), "the venue is still starting");
+			((tau.ui.shell.Commands) Screens.field(window, "commands")).get("lock").action().run();
+			window.go(tau.ui.shell.Destination.VAULT);
+		});
+		window(UnlockDialog.class);
+		check(!window.isShowing(), "the window is put away");
+		unlock(THIRD, true);
+		chatReady();
+		check(window.isShowing(), "the window is back");
+	}
+
+	/** A stored passphrase that no longer works gives way to the unlock window, which takes the right one. */
+	void storedIsWrong() throws Exception {
+		unlock(THIRD, true);
+		chatReady();
+		check(window.isShowing(), "the window is back");
+		app.forgetRememberedPassphrase();
+	}
+
+	/** The venue can't start behind the window: the unlock window takes its place, ready to try again. */
+	void startFails() throws Exception {
+		UnlockDialog dialog = window(UnlockDialog.class);
+		JButton again = (JButton) Screens.field(Screens.field(dialog, "panel"), "unlock");
+		ScreenShots.waitFor(() -> again.isEnabled() ? true : null, WAIT);
+		check(!window.isShowing(), "the window is put away");
+		Files.delete(home.resolve("data"));
+		Files.move(home.resolve("aside"), home.resolve("data"));
+		onEdt(again::doClick);
+		chatReady();
+		check(window.isShowing() && !dialog.isShowing(), "the window is back");
+		app.forgetRememberedPassphrase();
+	}
+
 	/** The salt is damaged: no passphrase opens Tau, and the recovery phrase does. */
 	void recover() throws Exception {
 		Path salt = home.resolve(Vault.SALT_FILE);
@@ -206,6 +273,16 @@ public final class UnlockCheck {
 	}
 
 	// How they are taken
+
+	/** As the owner's choice at an earlier unlock, and in Settings. */
+	private static void unlockWithoutAsking(Path home, String passphrase) throws Exception {
+		RememberedPassphrase.store(home, passphrase.toCharArray());
+		tau.Prefs.load(home).setBool("startup.unlock", true);
+	}
+
+	private static void noDialog() {
+		for (Window w : Window.getWindows()) check(!(w instanceof UnlockDialog), "nothing asked for a passphrase");
+	}
 
 	private Path store() {
 		return home.resolve("data").resolve("venue.etch");
@@ -280,9 +357,13 @@ public final class UnlockCheck {
 		return ScreenShots.waitFor(() -> Screens.all(window, type).stream().filter(java.awt.Component::isShowing).findFirst().orElse(null), WAIT);
 	}
 
-	private static MainWindow mainWindow() {
-		for (Window w : Window.getWindows()) if (w instanceof MainWindow m) return m;
-		return null;
+	/** The window once it is made, which behind the unlock window is a moment after that. */
+	private static MainWindow mainWindow() throws Exception {
+		MainWindow[] found = { null };
+		onEdt(() -> {
+			for (Window w : Window.getWindows()) if (w instanceof MainWindow m) found[0] = m;
+		});
+		return found[0];
 	}
 
 	private static <T extends Window> T window(Class<T> type) throws Exception {

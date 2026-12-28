@@ -27,7 +27,7 @@ public final class WithYou {
 
 	/** What an agent is doing, in the words the row shows. */
 	public enum State {
-		AT_WORK("at work"), IDLE("idle"), WAITING("waiting");
+		AT_WORK("at work"), IDLE("idle"), WAITING("waiting"), STARTING("starting");
 
 		public final String words;
 
@@ -59,6 +59,11 @@ public final class WithYou {
 	}
 
 	private WithYou() {
+	}
+
+	/** The main agent alone, before the venue is up to report any: there will be one. */
+	public static Rows starting(String mainId, String name) {
+		return new Rows(List.of(new Row(mainId, name, State.STARTING, true, mainId)), 0);
 	}
 
 	/**
