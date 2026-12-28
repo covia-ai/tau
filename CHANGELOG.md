@@ -111,7 +111,8 @@ that call the old operation names still work.
 - Coding jobs are off until you turn them on, and *Turn off* now stops every
   project, including those declared in `config.json`
   ([INTEGRATIONS.md](docs/INTEGRATIONS.md#claude-code)). The same page chooses
-  the folders jobs work in: Tau's own, and others such as a Covia checkout
+  the folders where jobs work and open files: Tau's own, and others such as a
+  Covia checkout
   ([INTEGRATIONS.md](docs/INTEGRATIONS.md#choosing-folders-in-settings)).
 - An agent with unrestricted permissions and connected services can't be used
   together ([CONNECTIONS.md](docs/CONNECTIONS.md)).

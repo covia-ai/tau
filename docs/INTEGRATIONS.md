@@ -134,22 +134,25 @@ directory empty; the assistant clones the repository into it when you first
 ask it to work on Tau, and from then on can fix and extend the app:
 building needs Java 25 and Maven on your computer, and the change takes
 effect when you run the new build. In that project Claude Code works with
-the everyday developer tools allowed outright: its own file, search and
-sub-agent tools, and the shell commands of building, testing, package
+the everyday developer tools allowed outright: its own file and sub-agent
+tools, web search, and the shell commands of building, testing, package
 managers, git and looking around, across the common languages; the list is
 `ClaudeCode.DEVELOPER_TOOLS`. Headless, nobody can answer a prompt, so those
 go through without one and anything else is refused (Claude Code's `dontAsk`
-mode), apart from Claude Code's own read-only commands in the folder. The list leaves out on purpose whatever runs arbitrary code, and general
-file commands: interpreters (`python`, `node`, `java`, `jshell`),
+mode), apart from Claude Code's own read-only commands in the folder. The list
+leaves out on purpose whatever runs arbitrary code, and general file commands:
+interpreters (`python`, `node`, `java`, `jshell`),
 runners of downloaded packages (`npx`, `pipx`, `uv`), wrappers that run
 another command (`xargs`, `timeout`), file readers and writers (`cat`,
 `cp`, `mv`, `tee`, `sed`, `awk`, `find`, archive tools), and moving data out
-or deleting. It narrows what a job can do and is no sandbox: what is on the
-list can reach files outside the folder, a build tool runs the project's own
-build scripts, and git its hooks. *Settings →
+or deleting. Claude Code's file tools read and change files only in the job's
+folder and [the others on the page](#choosing-folders-in-settings), links
+followed; keeping changes there needs Claude Code 2.1.314 or later. That
+narrows what a job can do and is no sandbox: a build tool runs the project's own
+build scripts, and git its hooks, and either can reach any file you can. *Settings →
 Connections → Claude Code → Other commands* is the owner's choice of
 Claude Code's `auto` mode instead, whose own safety checks then judge what
-the list does not cover.
+the list does not cover; the folders then no longer limit what a job reaches.
 The rules address Claude Code's Bash tool; its PowerShell tool on Windows
 takes no per-command rules in the current CLI, so PowerShell commands are
 judged the same way (Claude Code reaches for Bash first). Git in that project
@@ -175,16 +178,17 @@ and lets you choose others:
   nothing in the folder is deleted.
 
 A folder chosen here gets exactly the `tau` project's options, so the page's
-settings (spending, GitHub sign-in, internet, other commands) cover it, and it
-is there only while coding jobs are on. A change applies to the next job
+settings (spending, GitHub sign-in, internet, other commands) cover it. A job
+in one of the page's folders can open and change files in the others, so a job
+on Tau can read a Covia checkout once you add its folder. A chosen folder is
+there only while coding jobs are on. A change applies to the next job
 without a restart. A folder on a drive that doesn't answer within ten seconds is
 left out, and the others go on working. It is back once it answers, or when you
 next open the page. A conversation Claude Code already has open carries on
 where it started.
 
 You choose folders on this page: no operation reads or changes the list, and
-the choice gives agents nothing beyond running Claude Code in that folder. Tau
-refuses a folder that
+the choice gives agents nothing beyond running Claude Code in that folder. Tau refuses a folder that
 would show a job its own settings or data: the data folder (`~/.tau`) or
 anything in it but `code/`, a folder that holds the data folder (your home
 folder, for one), a folder that holds the store when `config.json` keeps
@@ -195,8 +199,9 @@ change, and when you open the page, leaving out a folder that has gone or no
 longer passes. The page then says so beside that folder. When it is the `tau`
 project's, that project is left out too: jobs never move to `~/.tau/code/tau`
 unless you press **Use the default**. It does not
-look for links *inside* a chosen folder. The folder is where a job works, not a
-limit on what it can reach.
+look for links *inside* a chosen folder; Claude Code's file tools follow them
+and refuse one that leads out of the page's folders, unless *Other commands* is
+on.
 
 The choices are kept in `~/.tau/claude-code-folders.json`, a name to a folder
 each, which a backup copies. A project `config.json` declares keeps its name

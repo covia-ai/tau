@@ -22,6 +22,7 @@ import convex.core.data.AString;
 import convex.core.data.AVector;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
+import convex.core.data.Vectors;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
 import covia.grid.Job;
@@ -139,6 +140,39 @@ class ClaudeCodeTest {
 		assertEquals(Strings.create("auto"), ClaudeCode.options(judged).get(Strings.create("permissionMode")),
 			"the owner's choice: Claude Code's own checks judge the rest");
 		assertEquals(ClaudeCode.Choices.DEFAULTS.auto(), false, "off until the owner turns it on");
+	}
+
+	@Test
+	void fileToolsStayInTheFoldersUntilClaudeCodeJudges() {
+		AMap<AString, ACell> o = ClaudeCode.options(REVIEWED);
+		for (String reads : new String[] { "Read", "Glob", "Grep" }) {
+			assertFalse(ClaudeCode.DEVELOPER_TOOLS.contains(reads), "needs no rule in the folders, and one would open the rest: " + reads);
+		}
+		assertEquals(CVMBool.TRUE, RT.getIn(o, "settings", "permissions", "blockWritesOutsideWorkingDirectories"));
+		assertNull(ClaudeCode.options(REVIEWED.withAuto(true)).get(Strings.create("settings")),
+			"the owner left it to Claude Code's own checks");
+		for (String key : new String[] { "settings", "addDirs" }) {
+			assertFalse(covia.adapter.claudecode.RunOptions.CALL_KEYS.contains(Strings.create(key)), "the project's alone: " + key);
+		}
+	}
+
+	@Test
+	void jobsCanUseTheOtherFoldersOnThePage() {
+		AMap<AString, ACell> declared = Maps.of("projects", Maps.of("mine", "/my/own"));
+		AMap<AString, ACell> cfg = ClaudeCode.withChosenProjects(declared,
+			java.util.Map.of("covia", Path.of("/work/covia"), "site", Path.of("/work/site"), ClaudeCode.PROJECT, Path.of("/work/tau")), REVIEWED);
+		cfg = ClaudeCode.withEachOthersFolders(cfg, java.util.Set.of("mine"));
+		AString coviaDir = Strings.create(Path.of("/work/covia").toString());
+		AString site = Strings.create(Path.of("/work/site").toString());
+		AString tau = Strings.create(Path.of("/work/tau").toString());
+		assertEquals(Vectors.of(coviaDir, site), RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "addDirs"));
+		assertEquals(Vectors.of(site, tau), RT.getIn(cfg, "projects", "covia", "options", "addDirs"));
+		assertEquals(Strings.create("/my/own"), RT.getIn(cfg, "projects", "mine"), "a declared project keeps its own options, and its folder to itself");
+		assertTrue(covia.adapter.claudecode.RunOptions.parse(RT.getIn(cfg, "projects", "covia", "options"),
+			covia.adapter.claudecode.RunOptions.ALL_KEYS, "test", true).flags(json -> "/tmp/x.json").contains("--add-dir"));
+
+		AMap<AString, ACell> alone = ClaudeCode.withDefaultProject(declared, home, REVIEWED);
+		assertEquals(alone, ClaudeCode.withEachOthersFolders(alone, java.util.Set.of("mine")), "nothing else to open");
 	}
 
 	@Test
@@ -294,6 +328,8 @@ class ClaudeCodeTest {
 		ACell covia = project(user, "covia");
 		assertNotNull(covia, "no restart needed");
 		assertEquals(Strings.create(userDID), RT.getIn(covia, "user"));
+		assertEquals(Vectors.of(RT.getIn(covia, "path")), RT.getIn(venue.engine().adapterConfig(ClaudeCode.ADAPTER),
+			"projects", ClaudeCode.PROJECT, "options", "addDirs"), "and open to jobs on Tau's own source");
 		assertNull(project(other, "covia"));
 		assertEquals(scratch, project(user, "scratch"), "the declared project is untouched");
 		ClaudeCode.own(venue, userDID, home, REVIEWED.withJobs(false));
@@ -356,8 +392,8 @@ class ClaudeCodeTest {
 		ClaudeCode.ownWithoutFolders(venue, userDID, home, REVIEWED.withGithub(false));
 		assertNull(project(user, "covia"), "no job keeps the wider choices there meanwhile");
 		ClaudeCode.own(venue, userDID, home, REVIEWED.withGithub(false));
-		assertEquals(ClaudeCode.options(REVIEWED.withGithub(false)),
-			RT.getIn(venue.engine().adapterConfig(ClaudeCode.ADAPTER), "projects", "covia", "options"));
+		AMap<AString, ACell> options = RT.getIn(venue.engine().adapterConfig(ClaudeCode.ADAPTER), "projects", "covia", "options");
+		assertEquals(ClaudeCode.options(REVIEWED.withGithub(false)), options.dissoc(Strings.create("addDirs")));
 	}
 
 	@Test
