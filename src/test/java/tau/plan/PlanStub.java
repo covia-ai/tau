@@ -64,6 +64,9 @@ public final class PlanStub implements AutoCloseable {
 		return "http://127.0.0.1:" + server.getAddress().getPort();
 	}
 
+	/** The headers of the last call, whatever its path. */
+	public volatile com.sun.net.httpserver.Headers headers;
+
 	public void answer(String path, int status, String body) {
 		answers.put(path, new Object[] { status, body });
 	}
@@ -75,6 +78,7 @@ public final class PlanStub implements AutoCloseable {
 
 	private void handle(HttpExchange x) throws IOException {
 		count.incrementAndGet();
+		headers = x.getRequestHeaders();
 		String body = new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
 		String path = x.getRequestURI().getPath();
 		String auth = x.getRequestHeaders().getFirst("Authorization");
@@ -95,7 +99,7 @@ public final class PlanStub implements AutoCloseable {
 
 	/** The scope a route needs. */
 	static String scope(String path) {
-		return path.equals("/v1/models") || path.equals("/v1/chat/completions") ? "model/use" : "plan/manage";
+		return path.equals("/v1/models") || path.equals("/v1/tau/chat/completions") ? "model/use" : "plan/manage";
 	}
 
 	/** The refusal of a call's token as the service words it, or null when it is accepted. */

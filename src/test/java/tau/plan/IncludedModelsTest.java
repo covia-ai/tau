@@ -43,7 +43,7 @@ class IncludedModelsTest {
 			AMap<AString, ACell> c = IncludedModels.apply(AgentSetup.config("op", op, "p", null, null, null, null), op, ON);
 			assertEquals(IncludedModels.OPERATION, RT.getIn(c, "llmOperation").toString());
 			assertEquals("anthropic/claude-sonnet-5.5", RT.getIn(c, "model").toString());
-			assertEquals("https://plan.example/v1", RT.getIn(c, "url").toString());
+			assertEquals("https://plan.example/v1/tau", RT.getIn(c, "url").toString());
 			assertEquals("s/TAU_PLAN_TOKEN", RT.getIn(c, "apiKey").toString());
 
 			// Back to an own-key model: the plan's url and token are cleared, since an update merges.
