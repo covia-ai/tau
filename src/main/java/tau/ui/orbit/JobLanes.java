@@ -135,7 +135,7 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 	/** How a job stands, each with its own mark as well as a colour, and its pill's words (none for completed and running). */
 	public enum Mark {
 		COMPLETED(null), RUNNING(null), QUEUED("queued"), WAITING("waiting on you"), REFUSED("refused"), FAILED("failed"),
-		TIMED_OUT("timed out"), CANCELLED("cancelled"), PAUSED("paused"), OTHER(null);
+		CANCELLED("cancelled"), PAUSED("paused"), OTHER(null);
 
 		public final String words;
 
@@ -260,7 +260,7 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 	static final double MERGE = 12;
 
 	/** How pressing each state is, most first: the leading bar of a group wears the most pressing. */
-	private static final List<Mark> PRESSING = List.of(Mark.WAITING, Mark.REFUSED, Mark.FAILED, Mark.TIMED_OUT, Mark.RUNNING,
+	private static final List<Mark> PRESSING = List.of(Mark.WAITING, Mark.REFUSED, Mark.FAILED, Mark.RUNNING,
 		Mark.QUEUED, Mark.PAUSED, Mark.CANCELLED, Mark.COMPLETED, Mark.OTHER);
 
 	/** A pill where it was laid out. */
@@ -935,16 +935,6 @@ public final class JobLanes extends JComponent implements javax.accessibility.Ac
 				g.draw(new Line2D.Double(mx - 3.5, cy - 3.5, mx + 3.5, cy + 3.5));
 			}
 			case FAILED -> outline(g, b, p.refused(), 1.5f, 0);
-			case TIMED_OUT -> {
-				outline(g, b, p.suspended(), 1.5f, 0);
-				// A clock after the bar.
-				double mx = ex + 9;
-				g.setColor(p.suspended());
-				g.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-				g.draw(new Ellipse2D.Double(mx - 5, cy - 5, 10, 10));
-				g.draw(new Line2D.Double(mx, cy, mx, cy - 3));
-				g.draw(new Line2D.Double(mx, cy, mx + 2.5, cy));
-			}
 			case CANCELLED -> {
 				g.setColor(p.suspended());
 				g.setStroke(OrbitPainter.dashes(1.5f, 4f, 3f));

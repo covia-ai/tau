@@ -45,7 +45,7 @@ public final class HourStrip extends JComponent {
 	 * Today's entries counted by hour.
 	 *
 	 * @param entries how many started in each hour, 24 of them
-	 * @param failed  how many of those failed, timed out, or were cancelled
+	 * @param failed  how many of those failed or were cancelled
 	 */
 	public record Model(int[] entries, int[] failed) {
 		public static final Model EMPTY = new Model(new int[24], new int[24]);

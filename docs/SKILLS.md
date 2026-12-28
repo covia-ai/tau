@@ -314,10 +314,10 @@ schedule they wrote, starts clean.
 Tau notes this from the venue's live tool events and from the conversation
 as kept, compacted stretches and running subgoals included, so it holds
 across a restart (`PrivateChats`). A finished subgoal counts as private: the
-venue keeps only its status and result, not what it ran, so Tau cannot tell
-what it read. A message a schedule sends into an
-existing chat is a run with nobody there: Covia records the scheduler on the
-message's route, even for a schedule the owner wrote.
+conversation keeps only its status and result, and `PrivateChats` doesn't read
+the agent's timeline, which holds what it ran. A message a schedule sends into
+an existing chat is a run with nobody there: Covia records the scheduler on
+the message's route, even for a schedule the owner wrote.
 
 Until then nothing asks. Afterwards, in that chat:
 

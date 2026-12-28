@@ -39,7 +39,7 @@ public final class LanesBench {
 			new JobLanes.Bar("2", main, now - 80 * m, now - 62 * m, JobLanes.Mark.CANCELLED, null, "Draft", "Cancelled"),
 			new JobLanes.Bar("3", main, now - 40 * m, 0, JobLanes.Mark.WAITING, null, "Thursday's demo", "Waiting on you"),
 			new JobLanes.Bar("4", scout, now - 105 * m, now - 88 * m, JobLanes.Mark.REFUSED, "room/post", "Post", "Failed"),
-			new JobLanes.Bar("5", scout, now - 70 * m, now - 50 * m, JobLanes.Mark.TIMED_OUT, null, "Fetch", "Timed out"),
+			new JobLanes.Bar("5", scout, now - 70 * m, now - 50 * m, JobLanes.Mark.COMPLETED, null, "Fetch", "Completed"),
 			new JobLanes.Bar("6", scout, now - 30 * m, 0, JobLanes.Mark.RUNNING, null, "Review", "Running"),
 			new JobLanes.Bar("7", "you", now - 100 * m, now - 84 * m, JobLanes.Mark.FAILED, null, "Sync", "Failed"),
 			new JobLanes.Bar("8", "you", now - 60 * m, 0, JobLanes.Mark.PAUSED, null, "Export", "Paused"),

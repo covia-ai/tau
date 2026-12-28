@@ -49,8 +49,9 @@ import tau.model.Providers;
  * ({@link #refusedUnsent}), or a tool call that failed before its input was
  * sent. Where that can't be told, the call is listed.</p>
  *
- * <p>The venue does not note the model on each call, so a model call shows the
- * agent's model as its record holds it now ({@link #model}).</p>
+ * <p>A session keeps no model beside each call, so a model call shows the
+ * agent's model as its record holds it now ({@link #model}). The agent's
+ * timeline does note it, and isn't read here yet.</p>
  */
 public final class Departures {
 

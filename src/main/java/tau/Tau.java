@@ -1708,8 +1708,8 @@ public final class Tau {
 			String note;
 			boolean inUse = false;
 			try {
-				// A reply in flight means agent:update is rejected (RUNNING); the
-				// session then re-applies it before the next message goes out.
+				// A reply in flight finishes on the old model. A change the venue
+				// refused is tried again before the next message goes out.
 				inUse = c.reconfigure(effectiveChat());
 				note = inUse
 					? "Now using " + name + "."
@@ -2921,7 +2921,7 @@ public final class Tau {
 			log.warn("Could not write the {} connection record: {}", p.id(), e.toString());
 			if (p.siteBased()) return "The token is saved, but Tau couldn't record your site. Try connecting again.";
 		}
-		if (!bound && !p.webSearch()) return "The token is saved, but your assistant can't use it yet. If it is replying, connect again once it is done.";
+		if (!bound && !p.webSearch()) return "The token is saved, but your assistant can't use it yet. Try connecting again.";
 		return null;
 	}
 
@@ -4302,8 +4302,7 @@ public final class Tau {
 
 	/**
 	 * Gives one of the owner's own agents new instructions, in force from its
-	 * next turn, and reads its Agent tab again. An agent mid-reply rejects the
-	 * update; the owner is told and can save again once it is done.
+	 * next turn, and reads its Agent tab again.
 	 */
 	public void setAgentInstructions(String agentId, String instructions) {
 		Venue c = client;
@@ -4317,8 +4316,7 @@ public final class Tau {
 				note = "Saved " + name + "'s instructions. They apply from its next turn.";
 			} catch (Exception e) {
 				log.warn("Could not change the instructions of agent {}: {}", agentId, e.toString());
-				note = "Couldn't save " + name + "'s instructions (" + rootMessage(e)
-					+ "). If it is replying, save them again once it is done.";
+				note = "Couldn't save " + name + "'s instructions (" + rootMessage(e) + ").";
 			}
 			String text = note;
 			SwingUtilities.invokeLater(() -> {
@@ -4551,8 +4549,7 @@ public final class Tau {
 				: name + " now uses the scoped set: overwrites and deletes ask you first.";
 		} catch (Exception e) {
 			log.warn("Could not change the permissions of agent {}: {}", agentId, e.toString());
-			note = "Couldn't change " + name + "'s permissions (" + rootMessage(e)
-				+ "). If it is replying, try again once it is done.";
+			note = "Couldn't change " + name + "'s permissions (" + rootMessage(e) + ").";
 		}
 		String text = note;
 		SwingUtilities.invokeLater(() -> {

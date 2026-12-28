@@ -188,15 +188,17 @@ redirects it went through, never text a page or a server sent back.
 
 ## Limits
 
-- **The model is not noted on each call.** A model call is listed with the
+- **A call shows the agent's model of today.** A model call is listed with the
   agent's model as it is set now, so an agent whose model was changed shows
-  its earlier calls under the new one. The Record says so above the table.
-- **Some sends are not listed.** Apart from its look for a new version
-  and each *Connect…* to a peer, what Tau itself sends (above) is not in the records read, nor are a bot's
-  replies. A subgoal's calls are read while it
-  runs; once it finishes, the venue keeps them only in the agent's timeline,
-  which is not read yet. Meanwhile a chat with a finished subgoal counts as
-  private ([SKILLS.md](SKILLS.md#reading-the-web)).
+  its earlier calls under the new one. The Record says so above the table. The
+  venue notes the model of each call in the agent's timeline, which the Record
+  doesn't read yet.
+- **Some sends are not listed.** Apart from its look for a new version and each
+  *Connect…* to a peer, what Tau itself sends (above) is not in the records
+  read, nor are a bot's replies. A subgoal's calls are read while it runs; once
+  it finishes, the venue keeps them only in the agent's timeline. Meanwhile a
+  chat with a finished subgoal counts as private
+  ([SKILLS.md](SKILLS.md#reading-the-web)).
 - **A failed connection to a tool server is not listed.** The tool's input
   never left, but if the server answered and then stopped, it did receive the
   token you gave Tau for it, if it has one.

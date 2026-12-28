@@ -176,8 +176,8 @@ public record God(String id, String ask, String run, String overseer, String kee
 	 * Creates the god, or brings its configuration up to date, as the venue
 	 * operator. {@code llmOperation} is the model it replies with — Tau
 	 * uses the chat's. The record is read in-process, so a god already
-	 * configured costs no job. Best-effort on an existing god: an update refused
-	 * mid-cycle is logged and stands until the next ensure. A god suspended by a
+	 * configured costs no job. Best-effort on an existing god: an update the
+	 * venue refuses is logged and tried again at the next ensure. A god suspended by a
 	 * failed turn is resumed; one stopped on purpose is left stopped. The user
 	 * it keeps, if any, is registered first.
 	 */
