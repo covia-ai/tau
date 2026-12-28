@@ -145,14 +145,14 @@ interpreters (`python`, `node`, `java`, `jshell`),
 runners of downloaded packages (`npx`, `pipx`, `uv`), wrappers that run
 another command (`xargs`, `timeout`), file readers and writers (`cat`,
 `cp`, `mv`, `tee`, `sed`, `awk`, `find`, archive tools), and moving data out
-or deleting. Claude Code's file tools read and change files only in the job's
-folder and [the others on the page](#choosing-folders-in-settings), links
-followed; keeping changes there needs Claude Code 2.1.314 or later. That
-narrows what a job can do and is no sandbox: a build tool runs the project's own
-build scripts, and git its hooks, and either can reach any file you can. *Settings →
+or deleting. Claude Code's file tools open and change files only in the job's
+folder, with links followed; keeping changes there needs Claude Code 2.1.314 or
+later. That narrows what a job can do and is no sandbox: a command on the list,
+such as `git`, may reach files elsewhere, a build tool runs the project's own
+build scripts, and git its hooks. *Settings →
 Connections → Claude Code → Other commands* is the owner's choice of
 Claude Code's `auto` mode instead, whose own safety checks then judge what
-the list does not cover; the folders then no longer limit what a job reaches.
+the list does not cover; the folder then no longer limits what a job reaches.
 The rules address Claude Code's Bash tool; its PowerShell tool on Windows
 takes no per-command rules in the current CLI, so PowerShell commands are
 judged the same way (Claude Code reaches for Bash first). Git in that project
@@ -178,10 +178,11 @@ and lets you choose others:
   nothing in the folder is deleted.
 
 A folder chosen here gets exactly the `tau` project's options, so the page's
-settings (spending, GitHub sign-in, internet, other commands) cover it. A job
-in one of the page's folders can open and change files in the others, so a job
-on Tau can read a Covia checkout once you add its folder. A chosen folder is
-there only while coding jobs are on. A change applies to the next job
+settings (spending, GitHub sign-in, internet, other commands) cover it, and it
+is there only while coding jobs are on. A job keeps to its own folder: one that
+needs a second folder as well, such as a neighbouring checkout, needs *Other
+commands*, or a [project in `config.json`](#projects-in-configjson) whose
+options name it in `addDirs`. A change applies to the next job
 without a restart. A folder on a drive that doesn't answer within ten seconds is
 left out, and the others go on working. It is back once it answers, or when you
 next open the page. A conversation Claude Code already has open carries on
@@ -200,8 +201,7 @@ longer passes. The page then says so beside that folder. When it is the `tau`
 project's, that project is left out too: jobs never move to `~/.tau/code/tau`
 unless you press **Use the default**. It does not
 look for links *inside* a chosen folder; Claude Code's file tools follow them
-and refuse one that leads out of the page's folders, unless *Other commands* is
-on.
+and refuse one that leads out of the folder, unless *Other commands* is on.
 
 The choices are kept in `~/.tau/claude-code-folders.json`, a name to a folder
 each, which a backup copies. A project `config.json` declares keeps its name
@@ -263,7 +263,7 @@ session.
 |---|---|
 | Whose a project is | yours, unless it names another `user` (a DID). The adapter's own default is the venue operator, whose agents are not yours; Tau makes every project without a `user` the owner's (and adds the `tau` project) when your identity binds to the venue at launch |
 | The conversations | Claude Code's own transcripts, so a session outlives its process and a restart; the adapter keeps a small pool of live processes and continues a session with `--resume` |
-| Everything else the adapter accepts | `command` (when `claude` is not on the PATH, or an argv array), `defaults` and per-project `options` (model, permission mode, allowed tools, turn and budget limits…), `maxSessions`, `idleSeconds`: as the module documents them in the Covia repository |
+| Everything else the adapter accepts | `command` (when `claude` is not on the PATH, or an argv array), `defaults` and per-project `options` (model, permission mode, allowed tools, further folders, turn and budget limits…), `maxSessions`, `idleSeconds`: as the module documents them in the Covia repository. The projects Tau makes keep the Claude Code `settings` your `defaults` give and add the one that keeps edits in the folder, unless yours name a file |
 
 A mistake in the block (a directory that does not exist, an unknown setting)
 leaves Claude Code out for that launch and says why in the log; the rest of

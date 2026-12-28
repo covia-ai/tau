@@ -16,7 +16,6 @@ import convex.core.data.AString;
 import convex.core.data.MapEntry;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
-import convex.core.data.Vectors;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
 import covia.adapter.claudecode.ClaudeCodeAdapter;
@@ -77,10 +76,11 @@ public final class ClaudeCode {
 	 * building, testing, package management, version control and looking around
 	 * a checkout, across the common languages.
 	 *
-	 * <p>Its own reading and searching tools ({@code Read}, {@code Glob},
-	 * {@code Grep}) are not named: reading a job's folders needs no rule, and one
-	 * would open every other folder too. Editing does need a rule, so
-	 * {@link #WRITES_IN_FOLDERS} keeps it there.</p>
+	 * <p>{@code Read} and {@code Grep} are not named: reading the project's own
+	 * folder needs no rule, and one would open every other folder too.
+	 * {@code Glob}, which only lists names, is: on macOS and Linux Claude Code
+	 * leaves both search tools out unless a rule names one. Editing needs a
+	 * rule, so {@link #EDITS_IN_FOLDER} keeps it there.</p>
 	 *
 	 * <p>Absent on purpose: commands that run arbitrary code, and general file
 	 * commands. That is interpreters and REPLs ({@code python},
@@ -93,9 +93,10 @@ public final class ClaudeCode {
 	 * the ways to move data out or destroy ({@code curl}, {@code ssh},
 	 * {@code rm}). In the default mode ({@link #options}) whatever is not on
 	 * the list is refused, apart from Claude Code's own read-only commands in
-	 * the project. This is a narrowing, not a sandbox: a build tool runs the
-	 * project's own build scripts, and git runs its hooks, so a checkout the
-	 * agent may change can still run code as the owner.</p>
+	 * the project. This is a narrowing, not a sandbox: a command on the list may
+	 * reach files outside the project, a build tool runs the project's own build
+	 * scripts, and git runs its hooks, so a checkout the agent may change can
+	 * still run code as the owner.</p>
 	 *
 	 * <p>The rules address Claude Code's Bash tool. Its PowerShell tool (on
 	 * Windows) accepts no per-command rules in the current CLI — only the whole
@@ -104,7 +105,7 @@ public final class ClaudeCode {
 	 * first.</p>
 	 */
 	public static final List<String> DEVELOPER_TOOLS = List.of(
-		"Edit", "Write", "MultiEdit", "NotebookEdit", "Task", "Agent", "TodoWrite", "WebSearch",
+		"Glob", "Edit", "Write", "MultiEdit", "NotebookEdit", "Task", "Agent", "TodoWrite", "WebSearch",
 		// version control
 		"Bash(git:*)", "Bash(gh:*)", "Bash(patch:*)",
 		// build and test, by ecosystem
@@ -133,14 +134,16 @@ public final class ClaudeCode {
 	private static final AString USER = Strings.create("user");
 	private static final AString DESCRIPTION = Strings.create("description");
 	private static final AString OPTIONS = Strings.create("options");
-	private static final AString ADD_DIRS = Strings.create("addDirs");
+	private static final AString DEFAULTS = Strings.create("defaults");
+	private static final AString SETTINGS = Strings.create("settings");
+	private static final AString PERMISSIONS = Strings.create("permissions");
 
 	/**
-	 * Claude Code's own setting that keeps its editing tools in a job's
-	 * folders, with links followed. Shell commands are left to the allow list:
+	 * Claude Code's own setting that keeps its editing tools in the job's
+	 * folder, with links followed. Shell commands are left to the allow list:
 	 * the matching setting for reads judges them as well, builds included.
 	 */
-	private static final AMap<AString, ACell> WRITES_IN_FOLDERS = Maps.of("permissions", Maps.of(
+	private static final AMap<AString, ACell> EDITS_IN_FOLDER = Maps.of(PERMISSIONS, Maps.of(
 		"blockWritesOutsideWorkingDirectories", CVMBool.TRUE));
 
 	/**
@@ -349,7 +352,7 @@ public final class ClaudeCode {
 		// A folder the owner chose for Tau's own source that jobs can't use now leaves
 		// that project out: work must never move to the default checkout unasked.
 		if (folders == null || !folders.chose(PROJECT)) wanted = withDefaultProject(wanted, home, choices);
-		AMap<AString, ACell> owned = owned(withEachOthersFolders(wanted, declaredNames(engine)), userDID);
+		AMap<AString, ACell> owned = owned(wanted, userDID);
 		if (owned.equals(current)) return;
 		try {
 			engine.configureAdapter(ADAPTER, owned);
@@ -410,39 +413,17 @@ public final class ClaudeCode {
 		for (var entry : new java.util.TreeMap<>(folders).entrySet()) {
 			AString name = Strings.create(entry.getKey());
 			if (projects.get(name) != null) continue;
-			projects = projects.assoc(name, project(entry.getKey(), entry.getValue(), choices));
+			projects = projects.assoc(name, project(entry.getKey(), entry.getValue(), choices, config));
 		}
 		return config.assoc(PROJECTS, projects);
 	}
 
 	/**
-	 * The adapter configuration with the folder of each project Tau made open
-	 * to the jobs of the others, so a job on one can use a neighbouring checkout
-	 * the owner chose too. The projects {@code declared} in the configuration
-	 * neither gain a folder nor lend theirs.
+	 * A project of Tau's making at {@code dir}: its description, and the options
+	 * the owner's {@code choices} give, with the Claude Code settings that the
+	 * {@code defaults} of {@code config} hold.
 	 */
-	static AMap<AString, ACell> withEachOthersFolders(AMap<AString, ACell> config, java.util.Set<String> declared) {
-		AMap<AString, ACell> projects = (config == null) ? null : RT.castMap(config.get(PROJECTS));
-		if (projects == null) return config;
-		var folders = new java.util.TreeMap<String, ACell>();
-		for (var entry : projects.entrySet()) {
-			String name = entry.getKey().toString();
-			if (!declared.contains(name)) folders.put(name, RT.getIn(entry.getValue(), PATH));
-		}
-		if (folders.size() < 2) return config;
-		for (String name : folders.keySet()) {
-			var others = new java.util.TreeMap<>(folders);
-			others.remove(name);
-			AString key = Strings.create(name);
-			AMap<AString, ACell> project = RT.castMap(projects.get(key));
-			AMap<AString, ACell> options = RT.castMap(project.get(OPTIONS));
-			projects = projects.assoc(key, project.assoc(OPTIONS, options.assoc(ADD_DIRS, Vectors.create(others.values()))));
-		}
-		return config.assoc(PROJECTS, projects);
-	}
-
-	/** A project of Tau's making at {@code dir}: its description, and the options the owner's {@code choices} give. */
-	private static AMap<AString, ACell> project(String name, Path dir, Choices choices) {
+	private static AMap<AString, ACell> project(String name, Path dir, Choices choices, AMap<AString, ACell> config) {
 		String limits = "worked on without asking (developer tools allowed"
 			+ (choices.auto() ? "; Claude Code's auto mode judges the rest" : "; anything else is refused") + ").";
 		String description = PROJECT.equals(name)
@@ -452,7 +433,22 @@ public final class ClaudeCode {
 		return Maps.of(
 			PATH, Strings.create(dir.toString()),
 			DESCRIPTION, Strings.create(description),
-			OPTIONS, options(choices));
+			OPTIONS, keepingSettings(options(choices), RT.getIn(config, DEFAULTS, SETTINGS)));
+	}
+
+	/**
+	 * {@code options} with the owner's own default {@code settings} kept, since a
+	 * project's replace them whole: added to when written out, left alone when
+	 * they name a file.
+	 */
+	private static AMap<AString, ACell> keepingSettings(AMap<AString, ACell> options, ACell settings) {
+		if (settings == null || !options.containsKey(SETTINGS)) return options;
+		AMap<AString, ACell> theirs = RT.castMap(settings);
+		if (theirs == null) return options.dissoc(SETTINGS);
+		AMap<AString, ACell> permissions = RT.castMap(theirs.get(PERMISSIONS));
+		if (permissions == null) permissions = Maps.empty();
+		AMap<AString, ACell> ours = RT.castMap(RT.getIn(options, SETTINGS, PERMISSIONS));
+		return options.assoc(SETTINGS, theirs.assoc(PERMISSIONS, permissions.merge(ours)));
 	}
 
 	/** The adapter configuration with the projects it declares, or with none once the owner has turned jobs off. */
@@ -481,7 +477,7 @@ public final class ClaudeCode {
 			log.warn("Could not create the Tau checkout directory {}: {}", dir, e.getMessage());
 			return config;
 		}
-		return config.assoc(PROJECTS, projects.assoc(Strings.create(PROJECT), project(PROJECT, dir, choices)));
+		return config.assoc(PROJECTS, projects.assoc(Strings.create(PROJECT), project(PROJECT, dir, choices, config)));
 	}
 
 	/** The default project's Claude Code options under the owner's {@code choices}. */
@@ -525,7 +521,7 @@ public final class ClaudeCode {
 			Strings.create("mcpConfig"), Maps.of(Strings.create("mcpServers"), Maps.empty()),
 			Strings.create("strictMcpConfig"), CVMBool.TRUE,
 			Strings.create("env"), env);
-		if (!choices.auto()) options = options.assoc(Strings.create("settings"), WRITES_IN_FOLDERS);
+		if (!choices.auto()) options = options.assoc(SETTINGS, EDITS_IN_FOLDER);
 		if (!denied.isEmpty()) options = options.assoc(Strings.create("disallowedTools"), RT.cvm(denied));
 		if (choices.budgetUsd() > 0) options = options.assoc(Strings.create("maxBudgetUsd"), convex.core.data.prim.CVMDouble.create(choices.budgetUsd()));
 		return options;

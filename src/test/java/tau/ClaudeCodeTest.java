@@ -143,36 +143,29 @@ class ClaudeCodeTest {
 	}
 
 	@Test
-	void fileToolsStayInTheFoldersUntilClaudeCodeJudges() {
-		AMap<AString, ACell> o = ClaudeCode.options(REVIEWED);
-		for (String reads : new String[] { "Read", "Glob", "Grep" }) {
-			assertFalse(ClaudeCode.DEVELOPER_TOOLS.contains(reads), "needs no rule in the folders, and one would open the rest: " + reads);
+	void fileToolsKeepToTheFolderUntilClaudeCodeJudges() {
+		for (String tool : new String[] { "Read", "Grep" }) {
+			assertFalse(ClaudeCode.DEVELOPER_TOOLS.contains(tool), "a rule would open every other folder: " + tool);
 		}
+		AMap<AString, ACell> o = ClaudeCode.options(REVIEWED);
 		assertEquals(CVMBool.TRUE, RT.getIn(o, "settings", "permissions", "blockWritesOutsideWorkingDirectories"));
 		assertNull(ClaudeCode.options(REVIEWED.withAuto(true)).get(Strings.create("settings")),
 			"the owner left it to Claude Code's own checks");
-		for (String key : new String[] { "settings", "addDirs" }) {
-			assertFalse(covia.adapter.claudecode.RunOptions.CALL_KEYS.contains(Strings.create(key)), "the project's alone: " + key);
-		}
+		assertFalse(covia.adapter.claudecode.RunOptions.CALL_KEYS.contains(Strings.create("settings")), "not a call's to change");
 	}
 
 	@Test
-	void jobsCanUseTheOtherFoldersOnThePage() {
-		AMap<AString, ACell> declared = Maps.of("projects", Maps.of("mine", "/my/own"));
-		AMap<AString, ACell> cfg = ClaudeCode.withChosenProjects(declared,
-			java.util.Map.of("covia", Path.of("/work/covia"), "site", Path.of("/work/site"), ClaudeCode.PROJECT, Path.of("/work/tau")), REVIEWED);
-		cfg = ClaudeCode.withEachOthersFolders(cfg, java.util.Set.of("mine"));
-		AString coviaDir = Strings.create(Path.of("/work/covia").toString());
-		AString site = Strings.create(Path.of("/work/site").toString());
-		AString tau = Strings.create(Path.of("/work/tau").toString());
-		assertEquals(Vectors.of(coviaDir, site), RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "addDirs"));
-		assertEquals(Vectors.of(site, tau), RT.getIn(cfg, "projects", "covia", "options", "addDirs"));
-		assertEquals(Strings.create("/my/own"), RT.getIn(cfg, "projects", "mine"), "a declared project keeps its own options, and its folder to itself");
-		assertTrue(covia.adapter.claudecode.RunOptions.parse(RT.getIn(cfg, "projects", "covia", "options"),
-			covia.adapter.claudecode.RunOptions.ALL_KEYS, "test", true).flags(json -> "/tmp/x.json").contains("--add-dir"));
+	void theOwnersDefaultClaudeCodeSettingsAreKept() {
+		AMap<AString, ACell> written = Maps.of("defaults", Maps.of("settings", Maps.of(
+			"sandbox", Maps.of("enabled", true), "permissions", Maps.of("deny", Vectors.of("Read(./.env)")))));
+		ACell settings = RT.getIn(ClaudeCode.withDefaultProject(written, home, REVIEWED), "projects", ClaudeCode.PROJECT, "options", "settings");
+		assertEquals(CVMBool.TRUE, RT.getIn(settings, "sandbox", "enabled"));
+		assertEquals(Vectors.of("Read(./.env)"), RT.getIn(settings, "permissions", "deny"));
+		assertEquals(CVMBool.TRUE, RT.getIn(settings, "permissions", "blockWritesOutsideWorkingDirectories"));
 
-		AMap<AString, ACell> alone = ClaudeCode.withDefaultProject(declared, home, REVIEWED);
-		assertEquals(alone, ClaudeCode.withEachOthersFolders(alone, java.util.Set.of("mine")), "nothing else to open");
+		AMap<AString, ACell> file = Maps.of("defaults", Maps.of("settings", "/my/claude.json"));
+		AMap<AString, ACell> cfg = ClaudeCode.withChosenProjects(file, java.util.Map.of("covia", Path.of("/work/covia")), REVIEWED);
+		assertNull(RT.getIn(cfg, "projects", "covia", "options", "settings"), "the project's would replace the owner's file");
 	}
 
 	@Test
@@ -328,8 +321,6 @@ class ClaudeCodeTest {
 		ACell covia = project(user, "covia");
 		assertNotNull(covia, "no restart needed");
 		assertEquals(Strings.create(userDID), RT.getIn(covia, "user"));
-		assertEquals(Vectors.of(RT.getIn(covia, "path")), RT.getIn(venue.engine().adapterConfig(ClaudeCode.ADAPTER),
-			"projects", ClaudeCode.PROJECT, "options", "addDirs"), "and open to jobs on Tau's own source");
 		assertNull(project(other, "covia"));
 		assertEquals(scratch, project(user, "scratch"), "the declared project is untouched");
 		ClaudeCode.own(venue, userDID, home, REVIEWED.withJobs(false));
@@ -392,8 +383,8 @@ class ClaudeCodeTest {
 		ClaudeCode.ownWithoutFolders(venue, userDID, home, REVIEWED.withGithub(false));
 		assertNull(project(user, "covia"), "no job keeps the wider choices there meanwhile");
 		ClaudeCode.own(venue, userDID, home, REVIEWED.withGithub(false));
-		AMap<AString, ACell> options = RT.getIn(venue.engine().adapterConfig(ClaudeCode.ADAPTER), "projects", "covia", "options");
-		assertEquals(ClaudeCode.options(REVIEWED.withGithub(false)), options.dissoc(Strings.create("addDirs")));
+		assertEquals(ClaudeCode.options(REVIEWED.withGithub(false)),
+			RT.getIn(venue.engine().adapterConfig(ClaudeCode.ADAPTER), "projects", "covia", "options"));
 	}
 
 	@Test
