@@ -58,6 +58,9 @@ class ProblemsTest {
 		assertEquals(Problems.Kind.LINKED_AGENT, busy.kind());
 		assertTrue(busy.tryThis().contains("once it has answered"), busy.tryThis());
 		assertEquals(busy.what(), Problems.classify("Job has no agent interaction accepting messages").what());
+		assertTrue(Problems.classify("Remote agent did not acknowledge the message (HTTP 504)").what().contains("may or may not"));
+		assertEquals(Problems.Kind.LINKED_AGENT,
+			Problems.classify("Remote task FAILED: Capability denied: requires crud/write on w/x").kind(), "its refusal, not this computer's");
 		Problems.Problem unknown = Problems.classify("Remote SendMessage error: {\"message\":\"no such conversation\"}");
 		assertEquals(Problems.Kind.LINKED_AGENT, unknown.kind());
 		assertTrue(unknown.tryThis().contains("start a new chat"), unknown.tryThis());

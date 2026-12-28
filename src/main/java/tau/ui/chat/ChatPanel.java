@@ -1790,6 +1790,7 @@ public final class ChatPanel extends JPanel {
 	private void enqueue(ChatSession s, long version, ACell message, SessionHistory.Message shown, String text) {
 		CompletableFuture<String> accepted = acceptedSession;
 		if (accepted == null) {
+			unqueue(shown, text);
 			appendError("This chat isn't ready yet. Nothing was sent; send it again in a moment.");
 			return;
 		}
@@ -1814,8 +1815,9 @@ public final class ChatPanel extends JPanel {
 			if (failure != null) {
 				Throwable cause = unwrap(failure);
 				log.warn("Queued chat delivery failed", cause);
-				// The venue did not take it, so it is not waiting anywhere: its
-				// words go back to the box rather than staying marked queued.
+				// It is not waiting in the venue's queue, so its row stops saying
+				// so and its words go back to the box. Whether anything received
+				// it is for the failure's own line to say.
 				unqueue(shown, text);
 				showFailure(cause);
 			} else {
@@ -1828,7 +1830,10 @@ public final class ChatPanel extends JPanel {
 		addTurn(role, text, null, false);
 	}
 
-	/** Takes back a queued message the venue refused: its row goes, and its words return to an empty box. */
+	/**
+	 * Takes back a queued message whose delivery failed: its row goes, and its
+	 * words return to the box, under anything the owner has typed since.
+	 */
 	private void unqueue(SessionHistory.Message shown, String text) {
 		Component row = queuedRows.remove(shown);
 		for (int i = displayed.size() - 1; i >= 0; i--) {
@@ -1838,7 +1843,7 @@ public final class ChatPanel extends JPanel {
 			}
 		}
 		if (row != null) column.remove(row);
-		if (input.getText().isBlank()) input.setText(text);
+		input.setText(input.getText().isBlank() ? text : input.getText().stripTrailing() + "\n" + text);
 		column.revalidate();
 		column.repaint();
 	}

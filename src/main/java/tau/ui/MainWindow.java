@@ -267,7 +267,7 @@ public final class MainWindow extends JFrame {
 
 		// The conversation menu beside Send acts on the conversation on screen.
 		chatPanel.orbitFor(app::actingPrincipal, () -> currentAgentId, this::openOrbitNode);
-		// A linked agent may be waiting for an answer to a question the venue could not pass on.
+		// A linked agent runs elsewhere: when it is slow the chat says what that may mean.
 		chatPanel.noteSlowReplies(agent -> tau.model.LinkedAgent.of(app.agentRecord(agent)) != null);
 		chatPanel.onAsking(ids -> {
 			lastAsking = ids;

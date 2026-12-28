@@ -171,10 +171,12 @@ handed to it that asks something back waits on the owner in
 message*.
 
 When a linked agent is slow to answer, the chat says once that it runs
-elsewhere and can take a while (`ChatPanel.noteSlowReplies`). Stop ends the
-wait. Many agents take no message while they work on a reply: one sent
-meanwhile and refused goes back to the box, with a line saying to send it
-again once the agent has answered.
+elsewhere and can take a while, and that it may also be out of reach or need
+the owner to sign in with it, which the chat cannot yet tell apart
+(`ChatPanel.noteSlowReplies`). Stop ends the wait. Many agents take no message
+while they work on a reply: one sent meanwhile and refused goes back to the
+box, with a line saying to send it again once the agent has answered, or to
+check first when it is not known whether the agent received it.
 
 A failure at the other end is said as the other end's (`Problems`, kind
 `LINKED_AGENT`): a refused key points to *Replace key* on the agent's page, and

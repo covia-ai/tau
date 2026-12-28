@@ -65,16 +65,19 @@ class LinkedSlowReplyTest {
 			ex.getResponseBody().write(body);
 			ex.close();
 		});
-		CompletableFuture<Void> release = new CompletableFuture<>();
+		CompletableFuture<Void> release = new CompletableFuture<>(), followed = new CompletableFuture<>();
+		java.util.List<String> onTask = new java.util.concurrent.CopyOnWriteArrayList<>();
 		agent.createContext("/rpc", ex -> {
 			ACell sent = JSON.parse(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
 			boolean send = "SendMessage".equals(String.valueOf(RT.getIn(sent, "method")));
 			ACell answer;
 			if (send && RT.getIn(sent, "params", "message", "taskId") != null) {
 				// Like many agents, it takes no message while it works on a reply.
+				onTask.add(String.valueOf(RT.getIn(sent, "params", "message", "parts")));
 				answer = Maps.of("jsonrpc", "2.0", "id", RT.getIn(sent, "id"), "error", Maps.of("code", -32001, "message", "Task not found"));
 			} else {
 				// It takes the task at once and is asked how it goes; it is done once the test lets it be.
+				if (!send) followed.complete(null);
 				answer = Maps.of("jsonrpc", "2.0", "id", RT.getIn(sent, "id"), "result", Maps.of("task", release.isDone()
 					? Maps.of("id", "task-1", "contextId", "ctx-1", "status", Maps.of("state", "TASK_STATE_COMPLETED"),
 						"artifacts", Vectors.of(Maps.of("artifactId", "a1", "parts", Vectors.of(Maps.of("text", "here at last")))))
@@ -90,7 +93,8 @@ class LinkedSlowReplyTest {
 		AMap<AString, ACell> config = SharedVenue.config(home);
 		AMap<AString, ACell> adapters = RT.ensureMap(config.get(Config.ADAPTERS));
 		config = config.assoc(Config.ADAPTERS, adapters.assoc(Strings.create("http"), Maps.of("allowedHosts", Vectors.of("localhost"))));
-		try (EmbeddedVenue venue = EmbeddedVenue.launch(config)) {
+		try (var logs = tau.ExpectedLogs.warn(ChatPanel.class, "Queued chat delivery failed");
+				EmbeddedVenue venue = EmbeddedVenue.launch(config)) {
 			String owner = Identity.of("slow-link").userDID(venue.did());
 			venue.engine().getVenueState().users().ensure(owner);
 			String id = LinkedAgents.link(venue.clientAs(owner), new LinkedAgents.Link("Mina", base, "", LinkedAgent.Accepts.AGENTS),
@@ -119,9 +123,12 @@ class LinkedSlowReplyTest {
 				return null;
 			});
 			assertEquals(id, asked.get(T, TimeUnit.SECONDS), "asked of the agent the chat is with, while its reply is awaited");
+			// The venue follows the task by now, so a message meanwhile reaches the agent.
+			followed.get(T, TimeUnit.SECONDS);
 			EventThread.get(() -> {
 				assertTrue(chat.rows().stream().anyMatch(row -> says(row, LinkedAgent.slowReplyNote("Mina"))), "the line is in the chat");
 				// A message typed meanwhile is refused by the agent: it is not left marked as queued.
+				chat.input.setText("half a thought");
 				chat.sendAsOwner("and another thing");
 				assertTrue(chat.rows().stream().anyMatch(row -> says(row, "Queued")));
 				return null;
@@ -130,7 +137,8 @@ class LinkedSlowReplyTest {
 			EventThread.get(() -> {
 				assertFalse(chat.rows().stream().anyMatch(row -> says(row, "Queued")), "nothing is waiting anywhere");
 				assertFalse(chat.rows().stream().anyMatch(row -> says(row, "and another thing")), "its row is gone");
-				assertEquals("and another thing", chat.input.getText(), "and its words are back in the box");
+				assertEquals("half a thought\nand another thing", chat.input.getText(), "its words are back in the box, under what was typed since");
+				assertEquals(1, onTask.size(), "the agent itself refused it: " + onTask);
 				return null;
 			});
 			release.complete(null);
@@ -140,6 +148,7 @@ class LinkedSlowReplyTest {
 				return null;
 			});
 		} finally {
+			release.complete(null);
 			agent.stop(0);
 			executor.close();
 		}
