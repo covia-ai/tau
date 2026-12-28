@@ -491,12 +491,13 @@ not in the log.
 
 ## Known limits
 
-- A crash part-way through a compaction leaves the store in files that only a
-  repair by hand can open, and the launch stops rather than repairing the
-  wrong one (`StoreRepair.isInterruptedCollection`), telling the owner to keep
-  every `venue.etch` file as it is. Putting it right needs
-  Convex's `etch` tools; doing it at launch belongs in Convex and Covia
-  ([covia-ai/covia#614](https://github.com/covia-ai/covia/issues/614)).
+- A crash during a compaction leaves the store as it was or as compacted, and
+  either opens. Two stores can still be left in files that only a repair by
+  hand can open: one a Tau built on Covia before 0.13.0 was compacting, and one
+  the venue was collecting while it ran (`v/ops/venue/gc`, which Tau never
+  calls). The launch then stops rather than repairing the wrong file
+  (`StoreRepair.isInterruptedCollection`), telling the owner to keep every
+  `venue.etch` file as it is. Putting it right needs Convex's `etch` tools.
 - A relaunch cannot name its jar by a plain `https://` URL: Covia resolves no
   web address as content yet
   ([covia-ai/covia#653](https://github.com/covia-ai/covia/issues/653)).

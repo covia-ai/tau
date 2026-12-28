@@ -830,14 +830,10 @@ public final class SchedulePanel extends SettingsPage {
 
 	private static JLabel lastOutcome(Schedule.Event e) {
 		if (e.lastFiredAt() <= 0) return outcome("hourglass", Tone.MUTED, "Not run yet", null);
-		if (e.couldNotStart()) {
-			return outcome("circle-alert", Tone.ERROR, "Couldn't start",
-				"It fired but never started, so it left no record; check its operation and input");
-		}
 		String s = e.lastStatus();
 		if (s == null) {
-			return e.tracked() ? outcome("history", Tone.MUTED, "Ran", null)
-				: outcome("history", Tone.MUTED, "Ran", "Runs aren't kept, so how it went isn't known");
+			return outcome("history", Tone.MUTED, "Ran", e.tracked() ? "There is no record of this run, so how it went isn't known"
+				: "Runs aren't kept, so how it went isn't known");
 		}
 		JobStatus status = new JobStatus(s);
 		if (JobList.Group.of(s) == JobList.Group.WAITING) status.setToolTipText("Answer the question in your Inbox");

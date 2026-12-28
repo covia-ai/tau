@@ -74,11 +74,6 @@ public final class JobList {
 		/** Asked the owner something. */
 		WAITING("Waiting on you", "INPUT_REQUIRED", "AUTH_REQUIRED"),
 		FAILED("Failed", "FAILED", "REJECTED"),
-		/**
-		 * Ran out of time. Not finished as Covia counts it ({@code Job.isFinished}):
-		 * nothing resumes or retries it, but it can still be cancelled.
-		 */
-		TIMED_OUT("Timed out", "TIMEOUT"),
 		COMPLETED("Completed", "COMPLETE"),
 		CANCELLED("Cancelled", "CANCELLED");
 
@@ -244,19 +239,9 @@ public final class JobList {
 			return "PAUSED".equals(status);
 		}
 
-		/** Cancellable while not finished as Covia counts it, a run that timed out included. */
+		/** Cancellable while not finished as Covia counts it. */
 		public boolean canCancel() {
 			return !finished();
-		}
-
-		/** Whether it ran out of time. Covia neither resumes nor retries it; it can still be cancelled. */
-		public boolean timedOut() {
-			return "TIMEOUT".equals(status);
-		}
-
-		/** Whether it has stopped moving: finished, or timed out. */
-		public boolean ended() {
-			return finished() || timedOut();
 		}
 
 		/** Whether it waits for the owner: for an answer, or to sign in somewhere. */
@@ -317,12 +302,12 @@ public final class JobList {
 		/** Whether it can be sent a message: it is still going or waiting, and something would receive it. */
 		public boolean canMessage() {
 			// An agent's job with no address has nowhere a message would be kept.
-			return !ended() && !inboxQuestion() && !(askedAnAgent() && agentAddress() == null);
+			return !finished() && !inboxQuestion() && !(askedAnAgent() && agentAddress() == null);
 		}
 
 		/** How long it ran, or has run so far at {@code now}. */
 		public long elapsed(long now) {
-			long end = ended() && updated > 0 ? updated : now;
+			long end = finished() && updated > 0 ? updated : now;
 			return Math.max(0, end - created);
 		}
 	}

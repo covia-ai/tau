@@ -118,7 +118,7 @@ class JobLanesTest {
 		Style s = Style.strip(p, false);
 		Color c = new Color(0x5EC8F2);
 		List<Mark> marks = List.of(Mark.COMPLETED, Mark.RUNNING, Mark.QUEUED, Mark.WAITING, Mark.REFUSED, Mark.FAILED,
-			Mark.TIMED_OUT, Mark.CANCELLED, Mark.PAUSED);
+			Mark.CANCELLED, Mark.PAUSED);
 		List<boolean[]> shapes = new ArrayList<>();
 		for (Mark m : marks) {
 			BufferedImage img = new BufferedImage(140, 30, BufferedImage.TYPE_INT_ARGB);

@@ -334,8 +334,9 @@ final class PrivateChats {
 			}
 			if ("tool".equals(role)) {
 				if (deliveredPrivate(turn)) return true;
-				// A finished subgoal: Covia keeps only its status and result, not
-				// what it ran, so Tau cannot tell what it read and counts it.
+				// A finished subgoal: the session keeps only its status and result.
+				// What it ran is in the agent's timeline, which isn't read here, so
+				// Tau cannot tell what it read and counts it.
 				if ("subgoal".equals(str(RT.getIn(turn, "name")))) return true;
 				continue;
 			}

@@ -363,9 +363,8 @@ public final class ChatSession {
 				said(warnings(run(OP_UPDATE, input, ADMIN_TIMEOUT_SECONDS)));
 				log.info("Applied configuration to chat agent '{}'", config.agentId());
 			} catch (Exception e) {
-				// e.g. the agent is mid-cycle (update is rejected while RUNNING); the
-				// previous configuration stands for now. Leave agentReady false so
-				// the next send() tries again once the agent is idle.
+				// The previous configuration stands for now. Leave agentReady false
+				// so the next send() tries again.
 				log.warn("Could not apply configuration to agent '{}' (will retry): {}",
 					config.agentId(), e.getMessage());
 				return false;
