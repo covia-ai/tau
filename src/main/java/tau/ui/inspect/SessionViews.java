@@ -776,12 +776,18 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		if (!Objects.equals(agentId, this.agentId) || version != agentVersion) return;
 		agentShown = version;
 		if (info == null) noteAgent(() -> unreadable("Couldn't read this agent"));
-		else fill(slots.get(View.AGENT), AgentInspector.view(info, call,
-			editable ? text -> host.saveInstructions(agentId, text) : null,
-			() -> host.stopAgent(agentId),
-			info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
-				blockers, host::openConnections) : null,
-			host::askAgain, limit -> host.saveTurnLimit(agentId, limit)));
+		else {
+			JPanel slot = slots.get(View.AGENT);
+			java.awt.Component before = (slot.getComponentCount() > 0) ? slot.getComponent(0) : null;
+			JComponent now = AgentInspector.view(info, call,
+				editable ? text -> host.saveInstructions(agentId, text) : null,
+				() -> host.stopAgent(agentId),
+				info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
+					blockers, host::openConnections) : null,
+				host::askAgain, limit -> host.saveTurnLimit(agentId, limit));
+			fill(slot, now);
+			AgentInspector.keepPlace(before, now);
+		}
 		// Answered either way: a reading that couldn't be made leaves no scroll for a later opening.
 		boolean reveal = agentId.equals(toPermissions) && info != null;
 		toPermissions = null;

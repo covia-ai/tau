@@ -118,7 +118,7 @@ class AgentInfoTest {
 		assertFalse(listedAgents().contains(agentId));
 	}
 
-	/** A limit set for one agent is the one Covia follows, survives its next configuration, and taken away leaves the default. */
+	/** A limit set for one agent is the one Covia follows, survives other changes to its configuration, and taken away leaves the default. */
 	@Test
 	void anAgentsOwnTurnLimitBeatsTheDefaultUntilItIsTakenAway() throws Exception {
 		String agentId = "Steps";
@@ -144,6 +144,9 @@ class AgentInfoTest {
 		var builtIn = covia.adapter.agent.GoalTreeAdapter.class.getDeclaredField("MAX_ITERATIONS");
 		builtIn.setAccessible(true);
 		assertEquals(new TurnLimit(null, builtIn.getInt(null), true), limitOf(tree));
+		var unusable = Maps.of(Fields.CONFIG, Maps.of(Fields.OPERATION, "v/ops/goaltree/chat", "maxToolIterations", 0L));
+		assertEquals(new TurnLimit(null, venue.engine().config().getMaxToolIterations(), true), limitOf(unusable),
+			"a value Covia passes over gives a goal tree the venue's default");
 
 		var elsewhere = Maps.of(Fields.CONFIG, Maps.of(Fields.OPERATION, "v/ops/tau/info"));
 		assertNull(limitOf(elsewhere), "a turn Covia's agent loop doesn't run");

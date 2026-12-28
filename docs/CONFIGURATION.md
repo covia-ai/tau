@@ -365,8 +365,8 @@ Tau's defaults:
 - `maxToolIterations` 1000, so long work is not cut off at Covia's own, much
   lower default. It is the most tool steps an agent takes in one turn: a step
   is one reply in which it uses tools, however many at once. It is the default
-  only: an agent's page sets a limit for that agent
-  ([Agent identity](IDENTITY.md#agent-identity))
+  only: an agent's page sets a limit for that agent, and a goal tree has a
+  default of its own ([Agent identity](IDENTITY.md#agent-identity))
 - `corsOrigins` `"loopback"`: a browser page may call the venue only from
   this computer (any localhost port); add an origin here to allow one more
 - `logging.audit` and `logging.access` on: Covia's audit trail (sign-ins,

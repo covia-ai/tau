@@ -114,6 +114,32 @@ class AgentInspectorLabelsTest {
 		assertEquals("40", AgentInspector.limitField(own).getText());
 	}
 
+	/** A new reading of the same agent keeps Details as the reader left it; another agent's starts folded. */
+	@Test
+	@tau.ui.OnEventThread
+	void aNewReadingKeepsDetailsOpen() {
+		javax.swing.JComponent before = AgentInspector.view(scoped(), null, null, null);
+		details(before).setExpanded(true);
+		javax.swing.JComponent now = AgentInspector.view(scoped(), null, null, null);
+		AgentInspector.keepPlace(before, now);
+		assertTrue(details(now).isExpanded());
+
+		AgentInfo.Summary other = new AgentInfo.Summary("scout", "scout", "did:key:zScout", "did:key:zMe", "Sam", false,
+			"SLEEPING", null, 0, 0, null, null, null, true, List.of(), List.of(), List.of(), List.of(), List.of(), 0, 0,
+			"{}", List.of());
+		javax.swing.JComponent another = AgentInspector.view(other, null, null, null);
+		AgentInspector.keepPlace(before, another);
+		assertFalse(details(another).isExpanded());
+	}
+
+	private static tau.ui.components.Disclosure details(java.awt.Container in) {
+		for (java.awt.Component c : in.getComponents()) {
+			if (c instanceof tau.ui.components.Disclosure d) return d;
+			if (c instanceof java.awt.Container inner && details(inner) instanceof tau.ui.components.Disclosure d) return d;
+		}
+		return null;
+	}
+
 	@Test
 	void inAppActionsAreOutlinedButtonsAndWebLinksAreNot() {
 		javax.swing.JComponent action = tau.ui.components.Buttons.action("Open Connections", () -> { });

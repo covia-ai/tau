@@ -58,9 +58,11 @@ public record TurnLimit(Long own, long standard, boolean perSubgoal) {
 		boolean tree = adapter.toString().startsWith("goaltree:");
 		if (!tree && !adapter.toString().startsWith("llmagent:")) return null;
 		// Covia passes over a value that isn't a count of at least one.
-		Long own = (RT.getIn(config, AbstractLLMAdapter.K_MAX_TOOL_ITERATIONS) instanceof CVMLong n && n.longValue() >= 1)
-			? Math.min(n.longValue(), MOST) : null;
-		return new TurnLimit(own, tree ? GOAL_TREE : engine.config().getMaxToolIterations(), tree);
+		ACell set = RT.getIn(config, AbstractLLMAdapter.K_MAX_TOOL_ITERATIONS);
+		Long own = (set instanceof CVMLong n && n.longValue() >= 1) ? Math.min(n.longValue(), MOST) : null;
+		// A goal tree with such a value takes the venue's default, not its built-in one.
+		return new TurnLimit(own, (tree && (set == null || own != null)) ? GOAL_TREE
+			: engine.config().getMaxToolIterations(), tree);
 	}
 
 	/**

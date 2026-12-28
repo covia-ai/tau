@@ -14,7 +14,10 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollBar;
+import javax.swing.JScrollPane;
 import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 
 import com.formdev.flatlaf.FlatClientProperties;
 
@@ -105,6 +108,7 @@ public final class AgentInspector {
 	/** The anchor of the permissions, for {@link #revealPermissions}. */
 	static final String PERMISSIONS = "permissions";
 	private static final String DOCUMENT = "tau.agent.document";
+	private static final String PLACE = "tau.agent.place";
 
 	/** The link under a place the owner always allows, which makes the agent ask there again. */
 	static final String ASK_AGAIN = "Ask me first again";
@@ -136,8 +140,32 @@ public final class AgentInspector {
 		details.header().setToolTipText("Its identity, model and queue, limit on a turn, instructions, what is pinned into every turn, "
 			+ "always-on tools, skill libraries, and the venue's raw summary.");
 		body.add(details, "growx, wmin 0, gapleft 14, gapright 14, gaptop 6, gapbottom 14");
-		view.add(Scrolls.vertical(body), BorderLayout.CENTER);
+		JScrollPane scroll = Scrolls.vertical(body);
+		view.add(scroll, BorderLayout.CENTER);
+		view.putClientProperty(PLACE, new Place(a.id(), details, scroll.getVerticalScrollBar()));
 		return view;
+	}
+
+	/** Whose view it is, and what the reader has done to it: opened its fold, scrolled. */
+	private record Place(String agent, Disclosure details, JScrollBar bar) {
+	}
+
+	/**
+	 * Leaves {@code now}, a new reading of the agent {@code before} shows, as
+	 * the reader had {@code before}: its Details open and the page where it
+	 * was, so what they just changed there is still in view. Nothing for
+	 * another agent, or when {@code before} isn't an agent's view.
+	 */
+	static void keepPlace(java.awt.Component before, JComponent now) {
+		if (!(before instanceof JComponent old && old.getClientProperty(PLACE) instanceof Place from
+			&& now.getClientProperty(PLACE) instanceof Place to && from.agent().equals(to.agent()))) return;
+		int at = from.bar().getValue();
+		to.details().setExpanded(from.details().isExpanded());
+		// Once it is laid out, which is when the page is long enough to scroll there.
+		SwingUtilities.invokeLater(() -> {
+			now.validate();
+			to.bar().setValue(at);
+		});
 	}
 
 	/**
@@ -552,8 +580,8 @@ public final class AgentInspector {
 	/** What a step is, and what the limit does. */
 	private static String limitNote(TurnLimit limit) {
 		return "One step is one reply in which it uses tools, however many it uses at once. "
-			+ (limit.perSubgoal() ? "Each goal and subgoal has this many steps to itself, and one that uses them all stops unfinished."
-				: "A turn that uses them all stops unfinished.");
+			+ (limit.perSubgoal() ? "Each goal and subgoal has this many steps to itself, and one that needs more stops unfinished."
+				: "A turn that needs more stops unfinished.");
 	}
 
 	/** Asks for a new limit, an empty field the default, until it is one Covia would follow; saves it unless cancelled or unchanged. */
