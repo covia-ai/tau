@@ -123,7 +123,7 @@ public final class UnlockPanel extends JPanel {
 		unlock.addActionListener(e -> submit());
 	}
 
-	/** Pre-fill a remembered passphrase and tick the box (untick to forget it). */
+	/** Pre-fill a remembered passphrase and tick the box (untick to forget it); an empty one only ticks it. */
 	public void prefill(char[] passphrase) {
 		if (passphrase == null) return;
 		field.setText(new String(passphrase));

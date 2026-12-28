@@ -24,7 +24,9 @@ job model is in [Covia Jobs](https://github.com/covia-ai/covia/blob/develop/venu
   saying who ran what and how it ended, others on request as `covia_list`'s
   `fields` asks for them, and large values shortened as `covia_inspect`
   shortens them. Thor and Odin run it inside a user's namespace through their
-  bridges.
+  bridges. No skill brings it to the owner's assistants: the standard set holds
+  `job/read`, which follows a job whose id is known, and not the `crud/read`
+  on `j` that listing needs, here or through `covia_list`.
   It takes `start` (an ISO-8601 time, a date, or epoch milliseconds; without
   one, the latest jobs), `status` (one or a list), `caller`, `limit` (1 to
   200, default 50) and `fields` (at most 16), lists oldest first, and refuses
@@ -83,6 +85,11 @@ whole says so in words. It never becomes the job's title.
 The row menu and detail both open the chat named by the job's agent and
 session. For a room wait they also open the room named in its input.
 The detail links to the parent job when one is recorded.
+A job a schedule started has a `schedule` field in its record: the row and the
+detail then read *Your schedule*, or name whose it was, and the detail names
+the schedule and opens *Settings → Schedule*. The *Started by* filter counts it
+under *A schedule* alone, whoever made it.
+A job that a scheduled job starts in turn has no such field, only its parent.
 Jobs and Schedule use `OperationRef` to show the name with the full asset
 reference. In either menu, *Copy operation* copies the reference alone.
 Copy beside a job's Operation field keeps the recorded name with it.
@@ -108,3 +115,6 @@ the reason in its detail. A stopped reply's chat job shows as *Cancelled* too.
 - A scheduled run's record names its event by id only. The detail finds the
   event's title among the acting principal's pending events, so a one-off
   that has run or a cancelled schedule shows the id alone.
+- A tool call has a job here only when its agent keeps them
+  (`recordToolCalls`), so a running call in a chat doesn't link to one. The
+  chat shows the call, how long it has run and *Stop step* instead.

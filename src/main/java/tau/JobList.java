@@ -210,7 +210,10 @@ public final class JobList {
 			return Group.of(status);
 		}
 
-		/** The id of the scheduled event that started it, in hex, or null when none did. */
+		/**
+		 * The id of the scheduled event that started it, in hex, or null when
+		 * none did. A job it started in turn names its {@link #parent} instead.
+		 */
 		public String schedule() {
 			return (record == null) ? null : Ids.text(record.get(Fields.SCHEDULE));
 		}

@@ -1,5 +1,7 @@
 package tau.ui.shell;
 
+import static tau.Tau.APP_NAME;
+
 import java.awt.Color;
 import java.awt.Dimension;
 
@@ -52,6 +54,7 @@ public final class TopBar extends JPanel {
 		super(new MigLayout("insets 4 10 4 10, gapx 6, aligny center, hidemode 3", "[shrinkprio 200][]", "[32::]"));
 		setBorder(Borders.hairline(false, false, true, false));
 		setOpaque(true);
+		tau.ui.components.Labels.plain(acting); // it shows a name
 		acting.addActionListener(e -> host.showIdentityMenu(acting));
 		waiting.addActionListener(e -> host.openInbox());
 		search.addActionListener(e -> host.openPalette());
@@ -97,6 +100,13 @@ public final class TopBar extends JPanel {
 		acting.setIcon(Lucide.icon(operator ? "building-2" : "user-round", 14, () -> this.operator ? Theme.yours() : Theme.foreground()));
 		acting.setToolTipText("Acting as " + acting.getText() + ". Click for the account menu.");
 		acting.getAccessibleContext().setAccessibleName("Identity menu: acting as " + acting.getText());
+	}
+
+	/** Nobody yet: the app is still finding out who you are. */
+	public void setStarting() {
+		setActing("Starting…", false);
+		acting.setToolTipText(APP_NAME + " is starting. Click for the account menu.");
+		acting.getAccessibleContext().setAccessibleName("Identity menu: " + APP_NAME + " is starting");
 	}
 
 	public void setWaiting(int count) {

@@ -72,6 +72,21 @@ class TopBarTest {
 	}
 
 	@Test
+	void aNameIsNeverReadAsMarkup() {
+		bar.setActing("<html><b>Mike", false);
+		JButton acting = named(bar, "Identity menu: acting as <html><b>Mike");
+		assertEquals("<html><b>Mike", acting.getText());
+		assertEquals(null, acting.getClientProperty(javax.swing.plaf.basic.BasicHTML.propertyKey));
+	}
+
+	private static JButton named(Container in, String name) {
+		for (Component c : in.getComponents()) {
+			if (c instanceof JButton b && name.equals(b.getAccessibleContext().getAccessibleName())) return b;
+		}
+		throw new AssertionError("No button " + name);
+	}
+
+	@Test
 	void theBreadcrumbsAreOnePathFromTheLeftInOneFont() {
 		nav.go(NavPoint.of("jobs").to("a job"));
 		for (int width : new int[] { 800, 1200, 2400 }) {

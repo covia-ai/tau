@@ -81,6 +81,10 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		/** Give the agent new instructions, from its Agent tab. */
 		void saveInstructions(String agentId, String instructions);
 
+		/** Set how many tool steps the agent may take in one turn; null for the default. */
+		default void saveTurnLimit(String agentId, Long limit) {
+		}
+
 		/** Switch the main assistant between the scoped set (false) and Unrestricted (true). */
 		default void setUnrestricted(String agentId, boolean unrestricted) {
 		}
@@ -772,12 +776,18 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		if (!Objects.equals(agentId, this.agentId) || version != agentVersion) return;
 		agentShown = version;
 		if (info == null) noteAgent(() -> unreadable("Couldn't read this agent"));
-		else fill(slots.get(View.AGENT), AgentInspector.view(info, call,
-			editable ? text -> host.saveInstructions(agentId, text) : null,
-			() -> host.stopAgent(agentId),
-			info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
-				blockers, host::openConnections) : null,
-			host::askAgain));
+		else {
+			JPanel slot = slots.get(View.AGENT);
+			java.awt.Component before = (slot.getComponentCount() > 0) ? slot.getComponent(0) : null;
+			JComponent now = AgentInspector.view(info, call,
+				editable ? text -> host.saveInstructions(agentId, text) : null,
+				() -> host.stopAgent(agentId),
+				info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
+					blockers, host::openConnections) : null,
+				host::askAgain, limit -> host.saveTurnLimit(agentId, limit));
+			fill(slot, now);
+			AgentInspector.keepPlace(before, now);
+		}
 		// Answered either way: a reading that couldn't be made leaves no scroll for a later opening.
 		boolean reveal = agentId.equals(toPermissions) && info != null;
 		toPermissions = null;

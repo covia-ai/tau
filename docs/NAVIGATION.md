@@ -18,6 +18,8 @@ every place in the window is named.
   and is the same in both layouts.
 - **Your agents can ask where you are**, to help with the screen you are on.
   They cannot move you.
+- **While Tau is starting there is only Home.** Going anywhere else is
+  remembered, and done [once it has started](LAUNCH.md#while-the-venue-starts).
 - **Nothing is kept.** The history is in memory, holds places and never
   what they show, and is emptied when you lock Tau or switch user.
 
@@ -69,7 +71,7 @@ roster use the same menu for an agent. *Open* brings up the agent's chat.
 *Agent info* and *Permissions* also select that agent when it changes.
 The standard assistant is protected from deletion in all three places.
 In the roster, double-click and Enter use the row's main action. A local
-agent opens its chat. An outside MCP connection opens *Manage its access*,
+agent opens its chat, and so does a [linked agent](REMOTE_AGENTS.md#linked-agents). An outside MCP connection opens *Manage its access*,
 even if a local agent has the same name as the token. The token does
 not tell Tau where the client runs, so its location is unknown.
 The [Peers map](proposals/PEERS.md)
@@ -178,7 +180,7 @@ and nothing happens until you press the button (`ShowOperation`, `Offer`).
 
 ## What an agent can ask to do on your desktop
 
-Two operations ask for something outside Tau's window
+Three operations ask for something agents have no other way to do
 (`DesktopOperations`). Each puts a card in your Inbox, and pressing Approve is
 what does it.
 
@@ -186,6 +188,7 @@ what does it.
 |---|---|---|
 | `v/ops/tau/open-link` (`tau_open_link`) | Opens a web link in your browser, or starts an email in your mail app from a `mailto` link | The site or who the email is to, and the full link |
 | `v/ops/tau/copy-text` (`tau_copy_text`) | Puts text on your clipboard | The full text, and how many lines it has |
+| `v/ops/tau/change-name` (`tau_change_name`) | Changes the name Tau calls you, as *Settings → General → Change name…* does | The new name, and the one it replaces |
 
 - It asks every time. There is no *Always allow*, and no setting that lets
   an agent go ahead. Only your own yes in Tau's window counts: not one given
@@ -209,6 +212,12 @@ what does it.
   or when Tau restarts, and waits a minute after one you didn't approve. The
   agent is told that it asked; to know your answer it has to look the request
   up.
+- A new name changes nothing but the name: your account, chats and files stay
+  as they are ([IDENTITY.md](IDENTITY.md)). You stay on the screen and in the
+  chat you are in, and a reply being written carries on. All your agents are
+  told the new name, in chats already open too, each once it has finished what
+  it is writing (`OwnerName`). An agent can ask for up to five words of letters,
+  digits, full stops, hyphens and apostrophes; for anything else, use Settings.
 - If the browser or the clipboard fails after your yes, a notice says so.
 - Only your own agents may ask, while Tau is unlocked for you. An envoy, a
   private agent, a god, an access token and another user of the venue can't.

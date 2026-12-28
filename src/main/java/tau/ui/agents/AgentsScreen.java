@@ -43,9 +43,10 @@ import tau.ui.shell.Keys;
 /**
  * Agents: every agent this computer's venue knows, which Tau coordinates under
  * your identity. Your own agents, the venue's own agents (when acting as the
- * operator), and outside agents that reach the venue over MCP with a named
- * token. Columns: agent and id, kind, where its instance lives, state, and
- * grant. Tabs: All, Yours, Outside. "Add an agent" is the view's one primary
+ * operator), linked agents the venue reaches over A2A, and outside agents that
+ * reach the venue over MCP with a named token. Columns: agent and id, kind,
+ * where its instance lives, state, and grant. Tabs: All, Yours, Linked,
+ * Connected. "Add an agent" is the view's one primary
  * action. Agents are shown by name and id, never with a face.
  *
  * <p>Dumb: the window supplies the rows and performs every action.
@@ -55,7 +56,9 @@ public final class AgentsScreen extends JPanel {
 
 	/** What a row is. */
 	public enum Kind {
-		YOURS("Yours"), VENUE("Built in"), OUTSIDE_MCP("Connected · MCP");
+		YOURS("Yours"), VENUE("Built in"),
+		/** An agent outside this Tau that the venue reaches over A2A ({@link tau.model.LinkedAgent}). */
+		LINKED("Linked · A2A"), OUTSIDE_MCP("Connected · MCP");
 
 		public final String label;
 
@@ -72,7 +75,7 @@ public final class AgentsScreen extends JPanel {
 	 * @param kind   what it is
 	 * @param venue  where its instance lives, in words
 	 * @param state  in words
-	 * @param grant  what it may do, in words
+	 * @param grant  what it may do, in words; for a linked agent, who may message it
 	 * @param role   for the venue's own agents, its role ("the administrator"); else null
 	 * @param did    its identity (an agent's DID), from which its mark and fingerprint come; null when it has none to show
 	 * @param status its run state as the venue names it ({@code RUNNING}, {@code SLEEPING}, …), from which the
@@ -110,6 +113,10 @@ public final class AgentsScreen extends JPanel {
 		void connectOutside();
 
 		void manageAccess(Row agent);
+
+		/** Link an agent outside Tau that the venue reaches over A2A ({@link LinkAgentPanel}). */
+		default void linkAgent() {
+		}
 
 		void copy(String text);
 
@@ -172,7 +179,7 @@ public final class AgentsScreen extends JPanel {
 	}
 
 	private enum Filter {
-		ALL("All"), YOURS("Yours"), OUTSIDE("Connected");
+		ALL("All"), YOURS("Yours"), LINKED("Linked"), OUTSIDE("Connected");
 
 		final String label;
 
@@ -247,7 +254,7 @@ public final class AgentsScreen extends JPanel {
 			tabs.add(t);
 			tabButtons.put(f, t);
 		}
-		JLabel note = Labels.small("Agents over A2A and peers' agents are coming.");
+		JLabel note = Labels.small("Peers' agents are coming.");
 		Styles.classes(note, Styles.SMALL, Styles.MUTED);
 		tabs.add(note);
 
@@ -595,6 +602,11 @@ public final class AgentsScreen extends JPanel {
 		refilter();
 	}
 
+	/** Shows the rows of the filter labelled {@code label} ("All", "Yours", "Linked", "Connected"): for tests. */
+	void showFilter(String label) {
+		for (Filter f : Filter.values()) if (f.label.equals(label)) showFilter(f);
+	}
+
 	/** The selected row's id, for tests. */
 	public String selectedId() {
 		Row r = selected();
@@ -789,7 +801,8 @@ public final class AgentsScreen extends JPanel {
 	private void refilter() {
 		List<Row> out = new ArrayList<>();
 		for (Row r : all) {
-			if (filter == Filter.YOURS && r.kind() == Kind.OUTSIDE_MCP) continue;
+			if (filter == Filter.YOURS && (r.kind() == Kind.OUTSIDE_MCP || r.kind() == Kind.LINKED)) continue;
+			if (filter == Filter.LINKED && r.kind() != Kind.LINKED) continue;
 			if (filter == Filter.OUTSIDE && r.kind() != Kind.OUTSIDE_MCP) continue;
 			out.add(r);
 		}
@@ -817,9 +830,11 @@ public final class AgentsScreen extends JPanel {
 			tableArea.add(foot(), BorderLayout.SOUTH);
 		}
 		tableArea.revalidate();
-		empty.setText(out.isEmpty() ? (filter == Filter.OUTSIDE
-			? "No connected agents yet. Add an agent, then Connected · MCP, to give one a named token."
-			: "No agents yet.") : " ");
+		empty.setText(out.isEmpty() ? switch (filter) {
+			case OUTSIDE -> "No connected agents yet. Add an agent, then Connected · MCP, to give one a named token.";
+			case LINKED -> "No linked agents yet. A linked agent is one outside Tau that your Home reaches over A2A.";
+			default -> "No agents yet.";
+		} : " ");
 	}
 
 	private JPanel foot() {
@@ -843,8 +858,10 @@ public final class AgentsScreen extends JPanel {
 		mcp.setToolTipText("For an agent you already use: a token with only the access you choose (Settings → Access)");
 		mcp.addActionListener(e -> host.connectOutside());
 		menu.add(mcp);
-		JMenuItem a2a = new JMenuItem("Connected · A2A (coming)");
-		a2a.setEnabled(false);
+		JMenuItem a2a = new JMenuItem("Linked · A2A: link an agent…");
+		a2a.setIcon(Lucide.icon("plug", 14, Theme::muted));
+		a2a.setToolTipText("For an agent that lives outside Tau: your Home reaches it at its A2A address, with the key it gave you");
+		a2a.addActionListener(e -> host.linkAgent());
 		menu.add(a2a);
 		JMenuItem peer = new JMenuItem("A peer's agent (coming)");
 		peer.setEnabled(false);
@@ -855,7 +872,7 @@ public final class AgentsScreen extends JPanel {
 	/** The default action is the same by keyboard, double-click and menu. A token is never a local chat id. */
 	private void activate(Row row) {
 		switch (row.kind()) {
-			case YOURS, VENUE -> host.open(row);
+			case YOURS, VENUE, LINKED -> host.open(row);
 			case OUTSIDE_MCP -> host.manageAccess(row);
 		}
 	}
@@ -882,9 +899,12 @@ public final class AgentsScreen extends JPanel {
 			JMenuItem info = new JMenuItem("Agent info");
 			info.addActionListener(e -> host.info(row));
 			menu.add(info);
-			JMenuItem permissions = new JMenuItem("Permissions…");
-			permissions.addActionListener(e -> host.permissions(row));
-			menu.add(permissions);
+			// A linked agent does its work elsewhere: what it may do here is nothing, so there is nothing to set.
+			if (row.kind() != Kind.LINKED) {
+				JMenuItem permissions = new JMenuItem("Permissions…");
+				permissions.addActionListener(e -> host.permissions(row));
+				menu.add(permissions);
+			}
 		}
 		JMenuItem copy = new JMenuItem("Copy id");
 		copy.addActionListener(e -> host.copy(row.id()));
@@ -894,19 +914,30 @@ public final class AgentsScreen extends JPanel {
 			did.addActionListener(e -> host.copy(row.did()));
 			menu.add(did);
 		}
-		if (row.kind() == Kind.YOURS) {
+		if (row.kind() == Kind.YOURS || row.kind() == Kind.LINKED) {
 			menu.addSeparator();
 			JMenuItem delete = new JMenuItem("Delete…");
 			delete.setEnabled(!row.id().equals(standardId));
 			delete.addActionListener(e -> {
-				if (Dialogs.confirmDanger(this, "Delete agent",
-					"Delete " + row.name() + "? Its conversations and memory will be removed. This can't be undone.")) {
-					host.delete(row);
-				}
+				if (Dialogs.confirmDanger(this, "Delete agent", deleteQuestion(row))) host.delete(row);
 			});
 			menu.add(delete);
 		}
 		return menu;
+	}
+
+	/**
+	 * What deleting {@code row} is asked with. A linked agent has no memory
+	 * here, the agent itself goes on elsewhere, and its key is a secret of the
+	 * owner's that deleting the agent leaves in place.
+	 */
+	static String deleteQuestion(Row row) {
+		if (row.kind() == Kind.LINKED) {
+			return "Delete " + row.name() + "? Its conversations here will be removed, and your agents can no longer reach it. "
+				+ "The agent itself is not told, and its key stays in your Secrets until you delete it there. "
+				+ "This can't be undone.";
+		}
+		return "Delete " + row.name() + "? Its conversations and memory will be removed. This can't be undone.";
 	}
 
 	private final class Model extends AbstractTableModel {

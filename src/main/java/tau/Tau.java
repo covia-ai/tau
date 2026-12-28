@@ -2,7 +2,6 @@ package tau;
 
 import java.awt.Desktop;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,6 +10,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
@@ -47,8 +48,6 @@ import tau.ui.onboarding.UnlockDialog;
 import tau.ui.onboarding.UnlockPanel;
 import tau.ui.settings.SchedulePanel;
 import tau.vault.Vault;
-import ch.qos.logback.classic.LoggerContext;
-import ch.qos.logback.classic.joran.JoranConfigurator;
 import convex.core.util.Shutdown;
 
 /**
@@ -109,7 +108,7 @@ public final class Tau {
 	private volatile covia.grid.Venue client; // in-process client for the acting user
 	private volatile String userDID; // the acting user's DID (for in-process lattice reads)
 	private volatile String agentId;
-	private MainWindow window; // event thread only
+	private volatile MainWindow window; // made and used on the event thread; null until it is made, behind the unlock dialog
 	private UnlockDialog unlockDialog; // event thread only; non-null exactly while locked
 	private TrayManager tray; // event thread only
 	private final AtomicBoolean exiting = new AtomicBoolean();
@@ -188,6 +187,17 @@ public final class Tau {
 					SwingUtilities.invokeAndWait(() -> tau.ui.components.Clipboard.copy(text, window.getRootPane()));
 				} catch (InterruptedException | java.lang.reflect.InvocationTargetException e) {
 					throw new IllegalStateException("The clipboard could not be written", e);
+				}
+			};
+		}
+
+		@Override
+		public java.util.function.Consumer<String> rename() {
+			return name -> {
+				try {
+					SwingUtilities.invokeAndWait(() -> renameOwner(name));
+				} catch (InterruptedException | java.lang.reflect.InvocationTargetException e) {
+					throw new IllegalStateException("The name could not be changed", e);
 				}
 			};
 		}
@@ -301,11 +311,12 @@ public final class Tau {
 		System.setProperty("apple.awt.application.name", APP_NAME);
 		// The tray's black τ is a template image, tinted by the menu bar for light or dark (JDK-8252015).
 		System.setProperty("apple.awt.enableTemplateImages", "true");
+		LAF.prepare(); // while the settings are read
 		if (path.equals(AppConfig.DEFAULT_FILE) && !bringOver(launch)) {
 			System.exit(0);
 			return;
 		}
-		configureLogging(path.getParent());
+		Logging.toFiles(path.getParent());
 		// Threads' uncaught exceptions — the event thread's included — go to the
 		// log file, not only to a console nobody is watching.
 		Thread.setDefaultUncaughtExceptionHandler(
@@ -332,6 +343,7 @@ public final class Tau {
 		String mode = LAF.effective(prefs.getString(PREF_MODE, config.theme()));
 		LAF.init(prefs.getString(themeKey(mode), null), mode, prefs.getString(PREF_ACCENT, null),
 			prefs.getBool(PREF_HIGHER_CONTRAST, false), themesDir(config));
+		MainWindow.prepare();
 		new Tau(config, path, prefs).start(launch);
 	}
 
@@ -354,8 +366,9 @@ public final class Tau {
 	/**
 	 * Shows the first screen — the onboarding wizard in the main window for a
 	 * new person, or the unlock dialog on its own for a returning one, with the
-	 * main window built but hidden until the passphrase is accepted — then
-	 * brings the venue up in the background once the vault is open.
+	 * main window built behind it and hidden until the passphrase is accepted
+	 * — then brings the venue up in the background once the vault is open,
+	 * behind a window already there to write in.
 	 * <p>
 	 * With {@link Launch#unlock}, a launch nobody may be sitting at: a
 	 * remembered passphrase is used at once, without waiting for Unlock, and
@@ -365,9 +378,11 @@ public final class Tau {
 	 * from it, which is then done without asking.
 	 * <p>
 	 * Otherwise someone is there. {@link Launch#takeover}, or the owner's
-	 * startup settings, take over without asking and press Unlock with the
-	 * remembered passphrase; the dialog still shows the progress, and takes
-	 * the passphrase by hand if the remembered one fails.
+	 * startup settings, take over without asking and unlock with the remembered
+	 * passphrase. The window then comes up at once, with no dialog before it
+	 * unless another instance is to be taken over from first, whose window may
+	 * still be on screen; if the remembered passphrase fails, the dialog takes
+	 * its place and asks for one by hand.
 	 */
 	void start(Launch launch) {
 		boolean unlock = launch.unlock();
@@ -384,7 +399,7 @@ public final class Tau {
 				System.exit(0);
 				return;
 			}
-			remembered = (mode == Mode.UNLOCK) ? RememberedPassphrase.load(config.home()) : null;
+			if (mode == Mode.UNLOCK) remembered = RememberedPassphrase.load(config.home());
 			if (remembered == null) {
 				String why = (mode == Mode.ONBOARD) ? APP_NAME + " is not set up yet; run it without --unlock first."
 					: "No passphrase is remembered; unlock once with 'Store my passphrase in plaintext on this computer' ticked, or run without --unlock.";
@@ -395,7 +410,6 @@ public final class Tau {
 			}
 			unattended = true;
 		}
-		char[] passphrase = remembered;
 
 		// Another instance already running? Ask now, before any window — so a
 		// Cancel needs no passphrase first. The handover itself waits for the
@@ -425,39 +439,72 @@ public final class Tau {
 			takeoverApproved = true;
 		}
 
-		try {
-			SwingUtilities.invokeAndWait(() -> {
-				tray = TrayManager.install(this);
-				window = new MainWindow(this);
-				switch (mode) {
-					case ONBOARD -> {
-						window.showOnboarding();
-						window.setVisible(true);
-					}
-					case UNLOCK -> {
-						if (passphrase == null) {
-							char[] prefill = RememberedPassphrase.load(config.home());
-							boolean unlockNow = prefill != null && (takeoverAllowed || unlockWithoutAsking());
-							showUnlockDialog(prefill);
-							if (unlockNow) {
-								log.info("Unlocking with the remembered passphrase without asking");
-								unlockDialog.unlockNow();
-							}
-						} else {
-							// Started from a command line: nothing on screen. A failure ends the process.
-							log.info("--unlock: unlocking with the remembered passphrase");
-							startQuiet = true;
-							onUnlock(passphrase, true);
-						}
-					}
-				}
-			});
-		} catch (Exception e) {
-			throw new IllegalStateException("Could not create the main window", e);
+		if (mode == Mode.UNLOCK && remembered == null && (takeoverAllowed || unlockWithoutAsking())) {
+			remembered = RememberedPassphrase.load(config.home());
 		}
+		char[] passphrase = remembered;
+		// Unlocking waits for no window, except where the dialog is to say how a takeover goes.
+		boolean atOnce = passphrase != null && (unlock || !takeoverApproved);
+		startQuiet = unlock;
+
 		// Close the venue on any JVM exit (Ctrl-C, SIGTERM) at the level Covia
 		// documents for embedders, before Convex closes its servers and stores.
 		Shutdown.addHook(Shutdown.SERVICE, this::closeVenue);
+		// In the event queue before anything the unlock has to say.
+		FutureTask<Void> first = new FutureTask<>(() -> {
+			if (mode == Mode.ONBOARD) showSetup();
+			else if (atOnce) showAhead();
+			else showLocked(passphrase);
+		}, null);
+		SwingUtilities.invokeLater(first);
+		if (atOnce) {
+			log.info("Unlocking with the remembered passphrase without asking");
+			onUnlock(passphrase, true);
+		}
+		try {
+			first.get();
+		} catch (InterruptedException | ExecutionException e) {
+			log.error("Could not create the main window", e);
+			exit(1);
+		}
+	}
+
+	/** Setup, in the window. Event thread. */
+	private void showSetup() {
+		openWindow();
+		window.showOnboarding();
+		window.setVisible(true);
+		window.buildTheRest();
+	}
+
+	/** The window with the venue still to come behind it, or none yet for an --unlock launch. Event thread. */
+	private void showAhead() {
+		openWindow();
+		window.showChatStartup();
+		ahead = !startQuiet;
+		if (ahead) window.showAndFocus();
+		window.buildTheRest();
+	}
+
+	/** The unlock dialog, pressed already with {@code passphrase} unless that is null, and the window made behind it. Event thread. */
+	private void showLocked(char[] passphrase) {
+		showUnlockDialog((passphrase != null) ? passphrase : RememberedPassphrase.load(config.home()));
+		if (passphrase != null) unlockDialog.unlockNow();
+		// Once the dialog has been painted: the window takes a moment to make.
+		javax.swing.Timer behind = new javax.swing.Timer(100, e -> {
+			if (exiting.get()) return;
+			openWindow();
+			window.buildTheRest();
+		});
+		behind.setRepeats(false);
+		behind.start();
+	}
+
+	/** Makes the window, hidden, and the tray icon it offers to go to, if they are not there yet. Event thread. */
+	private void openWindow() {
+		if (window != null) return;
+		tray = TrayManager.install(this);
+		window = new MainWindow(this);
 	}
 
 	/** New installs onboard into an encrypted vault; returning installs must unlock one. */
@@ -484,15 +531,28 @@ public final class Tau {
 		if (takeoverApproved) unlockDialog.showNote("Another " + APP_NAME + " is running; it will hand over once you open it.");
 	}
 
-	/** The passphrase was accepted (or the identity recovered): drop the unlock dialog and bring up the window. */
-	private void unlocked() {
-		unattended = false; // up: from here on, as any launch (a later Lock asks as usual)
+	/** The window is up before the venue: a start that fails goes back to the unlock dialog. Event thread. */
+	private boolean ahead;
+
+	/**
+	 * The passphrase was accepted (or the identity recovered), and any takeover
+	 * is settled: drop the unlock dialog and bring up the window, with the venue
+	 * still {@code starting} behind it or already up. Event thread.
+	 */
+	private void unlocked(boolean starting) {
+		if (exiting.get()) return;
+		unattended = false; // from here on, as any launch (a later Lock asks as usual)
+		openWindow();
 		if (unlockDialog != null) {
 			unlockDialog.dispose();
 			unlockDialog = null;
 		}
-		window.showChatStartup();
-		if (startQuiet) {
+		boolean there = ahead;
+		if (starting) ahead = true; // first, since showing a window can let other events in
+		if (there) {
+			// Already there, and perhaps put away again since.
+			log.info("Unlocked");
+		} else if (startQuiet) {
 			// An --unlock launch stays out of the way: in the tray, or minimised without one.
 			startQuiet = false;
 			if (tray == null) {
@@ -501,12 +561,15 @@ public final class Tau {
 			}
 			log.info("--unlock: up {}", (tray != null) ? "in the tray" : "minimised");
 		} else {
+			window.showChatStartup();
 			window.showAndFocus();
 		}
 		if (storedLeft) {
 			storedLeft = false;
-			tau.ui.components.Dialogs.warn(window, "Stored passphrase", APP_NAME + " couldn't delete the passphrase stored in "
-				+ config.home() + ".\nAnother program may have the file unlock.passphrase open. Close it, then delete that file.");
+			// In an event of its own: it waits for an answer, and the start goes on.
+			SwingUtilities.invokeLater(() -> tau.ui.components.Dialogs.warn(window, "Stored passphrase",
+				APP_NAME + " couldn't delete the passphrase stored in " + config.home()
+					+ ".\nAnother program may have the file unlock.passphrase open. Close it, then delete that file."));
 		}
 	}
 
@@ -543,8 +606,33 @@ public final class Tau {
 			unattendedFailed(message);
 			return;
 		}
-		if (unlockDialog != null) unlockDialog.showError(message);
-		else window.showSystemMessage(message);
+		// Whatever is stored was no use: only the box stays ticked, so that the right one takes its place.
+		if (!askAgain(message, false)) window.startupFailed(message);
+	}
+
+	/**
+	 * Says {@code message} on the unlock dialog, where the owner can try again,
+	 * putting away a window that came up before the venue did. {@code fill}: with
+	 * the stored passphrase, if there is one, filled in to go again. False when the
+	 * window is where it belongs: nothing on the way to the venue failed. Event thread.
+	 */
+	private boolean askAgain(String message, boolean fill) {
+		if (ahead) {
+			ahead = false;
+			boolean locking = window.giveWay();
+			char[] stored = RememberedPassphrase.load(config.home());
+			showUnlockDialog((stored != null && (locking || !fill)) ? new char[0] : stored);
+		} else if (unlockDialog == null && window.locking()) {
+			// The owner asked for the lock meanwhile, and the reason is to be read on the dialog it brings.
+			logout();
+			SwingUtilities.invokeLater(() -> {
+				if (unlockDialog != null) unlockDialog.showError(message);
+			});
+			return true;
+		}
+		if (unlockDialog == null) return false;
+		unlockDialog.showError(message);
+		return true;
 	}
 
 	/**
@@ -563,16 +651,24 @@ public final class Tau {
 	}
 
 	/**
-	 * Brings the venue up. If another instance already holds the store, the
-	 * owner is first asked whether to take over — and only once that is settled,
-	 * the other instance has released the store <em>and the venue is actually
-	 * up</em> does {@code clearToShow} run (on the event thread): the moment the
-	 * main window may appear. Two windows are never on screen together, and the
-	 * window never shows without live data behind it — while the venue boots,
-	 * the unlock dialog stays up showing progress. {@link #closeVenue} waits for
-	 * a launch in progress, so a quit mid-boot still ends with a clean store.
+	 * Brings up the venue of an owner just let in, behind the window; or, for an
+	 * --unlock launch, before it, since a start that fails then ends the process.
 	 */
-	private void launchVenueWith(AMap<AString, ACell> venueConfig, Runnable clearToShow) {
+	private void launchUnlocked(AMap<AString, ACell> venueConfig) {
+		if (unattended) launchVenueWith(venueConfig, null, () -> unlocked(false));
+		else launchVenueWith(venueConfig, () -> unlocked(true), () -> ahead = false);
+	}
+
+	/**
+	 * Brings the venue up. If another instance already holds the store, the
+	 * owner is first asked whether to take over. {@code settled} runs once that
+	 * is done and the other instance has released the store: the moment the main
+	 * window may appear, so that two windows are never on screen together.
+	 * {@code up} runs once the venue is up and its owner known. Both are on the
+	 * event thread, and either may be null. {@link #closeVenue} waits for a
+	 * launch in progress, so a quit mid-boot still ends with a clean store.
+	 */
+	private void launchVenueWith(AMap<AString, ACell> venueConfig, Runnable settled, Runnable up) {
 		// A private agent stays here only while Ollama is: judge it at the address the venue is given.
 		convex.core.data.AString ollamaAt = convex.core.lang.RT.ensureString(
 			convex.core.lang.RT.getIn(venueConfig, "adapters", "langchain", "ollamaUrl"));
@@ -590,6 +686,7 @@ public final class Tau {
 			if (Takeover.isRunning(port)) {
 				if (unattended && !takeoverAllowed) {
 					// A concurrent launch won while this one was unlocking.
+					done.countDown(); // closeVenue has no launch to wait for
 					System.exit(0);
 					return;
 				}
@@ -610,11 +707,13 @@ public final class Tau {
 				}
 				if (!proceed) {
 					log.info("Another " + APP_NAME + " instance is running and takeover was cancelled; exiting");
+					done.countDown();
 					System.exit(0);
 					return;
 				}
 				tookOver = true;
 			}
+			if (settled != null) SwingUtilities.invokeLater(settled);
 			// The slow part: opening the encrypted store, adapters, provisioning;
 			// and compacting the store first, when that was asked for.
 			covia.venue.Config storeConfig = new covia.venue.Config(venueConfig);
@@ -628,7 +727,7 @@ public final class Tau {
 			Path[] backup = { null };
 			if (Backups.upgradeDue(config.home(), storeFile, buildId())) {
 				boolean goOn = Backups.beforeUpgrade(() -> {
-					progress("Backing up the data store before upgrading…");
+					slowProgress("Backing up the data store before upgrading…");
 					backup[0] = Backups.snapshotForUpgrade(config.home(), storeFile, "before-" + BuildInfo.version());
 				}, this::askWithoutBackup);
 				if (!goOn) {
@@ -640,7 +739,8 @@ public final class Tau {
 				}
 			}
 			boolean compacting = space != null && space.takeRequest();
-			progress(compacting ? "Compacting the data store…" : "Starting the venue…");
+			if (compacting) slowProgress("Compacting the data store…");
+			else progress("Starting the venue…");
 			try {
 				if (compacting) compacted = space.compact(storeConfig);
 				v = launchOn(venueConfig, compacted);
@@ -667,7 +767,7 @@ public final class Tau {
 					return;
 				}
 				log.warn(StoreRepair.REPAIRING);
-				progress("Checking the data store…");
+				slowProgress("Checking the data store…");
 				try {
 					repaired = StoreRepair.repair(venueConfig);
 				} catch (IOException ioe) {
@@ -677,7 +777,8 @@ public final class Tau {
 				}
 				log.warn("Store repaired — {}", repaired.summary());
 				for (String problem : repaired.problems()) log.warn("Store repair noted: {}", problem);
-				progress(compacting ? "Compacting the data store…" : "Starting the venue…");
+				if (compacting) slowProgress("Compacting the data store…");
+				else progress("Starting the venue…");
 				if (compacting) compacted = space.compact(storeConfig);
 				try {
 					v = launchOn(venueConfig, compacted);
@@ -696,15 +797,14 @@ public final class Tau {
 			if (web != null) web.keepTrustedIn(config.trustedSites());
 			adoptModel(v);
 			adoptSettings(v);
-			// Bind the identity and move any keys the vault still holds while the
-			// dialog is still up, so a failure goes back to it. Only then reveal:
-			// the dialog drops and the window comes up in its startup state; the
-			// chat bind starts after that, so its own event-thread update is
-			// queued behind the reveal and fills in the conversation.
+			// Bind the identity and move any keys the vault still holds before the
+			// start counts as done, so a failure goes back to the unlock dialog.
+			// The chat bind starts after that, so its own event-thread update is
+			// queued behind it and fills in the conversation.
 			Identity bound = onVenueReady();
 			startToolTokens();
 			if (prefs.getBool(PREF_AT_SIGN_IN, false)) applyStartAtSignIn(); // now that this build has started, name it
-			if (clearToShow != null) SwingUtilities.invokeLater(clearToShow);
+			if (up != null) SwingUtilities.invokeLater(up);
 			boolean firstRun = chooseModel; // read before the chat bind clears it
 			if (bound != null) startChatOnce(v, bound);
 			else if (!locked) {
@@ -811,7 +911,7 @@ public final class Tau {
 			closeVenue();
 			venue = null;
 			config = fresh;
-			launchVenueWith(Vault.secure(fresh.venueConfig(), seedHex), this::restarted);
+			launchVenueWith(Vault.secure(fresh.venueConfig(), seedHex), null, this::restarted);
 			renewToolToken(); // signed by the new venue, in case one was refreshed while it was down
 		} catch (Exception e) {
 			if (e instanceof InterruptedException) Thread.currentThread().interrupt();
@@ -882,6 +982,14 @@ public final class Tau {
 		});
 	}
 
+	/** {@link #progress} of something that can take minutes: said in the window too, when that is up already. */
+	private void slowProgress(String message) {
+		SwingUtilities.invokeLater(() -> {
+			if (unlockDialog != null) unlockDialog.showProgress(message);
+			else if (window != null) window.showStarting(message);
+		});
+	}
+
 	/** Startup failed: say so where the owner is looking — the unlock dialog while locked, else the window. */
 	private void startupFailed(String message) {
 		if (unattended) {
@@ -889,8 +997,7 @@ public final class Tau {
 			return;
 		}
 		SwingUtilities.invokeLater(() -> {
-			if (unlockDialog != null) unlockDialog.showError(message);
-			else window.startupFailed(message);
+			if (!askAgain(message, true)) window.startupFailed(message);
 		});
 	}
 
@@ -900,8 +1007,7 @@ public final class Tau {
 			return;
 		}
 		SwingUtilities.invokeLater(() -> {
-			if (unlockDialog != null) unlockDialog.showError("Sorry, " + APP_NAME + " couldn't start up. See the logs.");
-			else window.startupFailed(t);
+			if (!askAgain("Sorry, " + APP_NAME + " couldn't start up. See the logs.", true)) window.startupFailed(t);
 		});
 	}
 
@@ -928,7 +1034,7 @@ public final class Tau {
 				AMap<AString, ACell> venueConfig = Vault.secure(config.venueConfig(), setup.seedHex());
 
 				// The wizard is already on screen in the main window; nothing to reveal.
-				launchVenueWith(venueConfig, null);
+				launchVenueWith(venueConfig, null, null);
 			} catch (OlderFolder.NotNow e) {
 				log.warn("Setup stopped before it stored an identity: {}", e.getMessage());
 				startupFailed(e.getMessage());
@@ -1015,19 +1121,18 @@ public final class Tau {
 				EmbeddedVenue running = venue;
 				if (running != null) {
 					if (saved == null) { // locked before a name was given
-						SwingUtilities.invokeLater(this::unlocked);
+						SwingUtilities.invokeLater(() -> unlocked(false));
 						SwingUtilities.invokeLater(window::askName);
 						return;
 					}
 					saved = bindIdentityToVenue(saved, running);
 					chatStarted.set(true);
-					SwingUtilities.invokeLater(this::unlocked);
+					SwingUtilities.invokeLater(() -> unlocked(false));
 					startChat(running, saved, effectiveChat(), Bind.FIRST);
 					return;
 				}
 				AMap<AString, ACell> venueConfig = Vault.secure(config.venueConfig(), seedHex);
-				// The window appears only once any takeover is settled.
-				launchVenueWith(venueConfig, this::unlocked);
+				launchUnlocked(venueConfig);
 			} catch (Exception e) {
 				String problem = unlockProblem(e);
 				SwingUtilities.invokeLater(() -> unlockFailed(problem));
@@ -1035,7 +1140,9 @@ public final class Tau {
 				java.util.Arrays.fill(passphrase, '\0');
 			}
 		}, "tau-unlock");
-		t.setDaemon(true);
+		// Not a daemon: an --unlock launch without a tray has nothing on screen until
+		// the venue is up, and Java would end the process part-way there.
+		t.setDaemon(false);
 		t.start();
 	}
 
@@ -1168,7 +1275,7 @@ public final class Tau {
 			if (tray != null) tray.setPending(false);
 			window.clearJobs();
 			window.userLoggedOut();
-			window.setVisible(false);
+			window.putAway();
 			showUnlockDialog(null);
 			watchInboxWhileLocked(running, did);
 		});
@@ -1254,18 +1361,18 @@ public final class Tau {
 				EmbeddedVenue running = venue;
 				if (running != null) {
 					if (saved == null) { // locked before a name was given
-						SwingUtilities.invokeLater(this::unlocked);
+						SwingUtilities.invokeLater(() -> unlocked(false));
 						SwingUtilities.invokeLater(window::askName);
 						return;
 					}
 					saved = bindIdentityToVenue(saved, running);
 					chatStarted.set(true);
-					SwingUtilities.invokeLater(this::unlocked);
+					SwingUtilities.invokeLater(() -> unlocked(false));
 					startChat(running, saved, effectiveChat(), Bind.FIRST);
 					return;
 				}
 				AMap<AString, ACell> venueConfig = Vault.secure(config.venueConfig(), seedHex);
-				launchVenueWith(venueConfig, this::unlocked);
+				launchUnlocked(venueConfig);
 			} catch (Vault.WrongPhrase e) {
 				log.warn("Recovery refused: {}", e.getMessage());
 				SwingUtilities.invokeLater(() -> unlockFailed("That recovery phrase doesn't match the data here."));
@@ -2041,7 +2148,9 @@ public final class Tau {
 		Identity id = identity;
 		if (v == null || v.tau() == null) return;
 		choices.save(v.tau());
-		if (id != null) ClaudeCode.own(v, id.userDID(v.did()), config.home(), choices);
+		if (id == null) return;
+		ClaudeCode.ownWithoutFolders(v, id.userDID(v.did()), config.home(), choices);
+		if (choices.reviewed()) checkAndApplyClaudeCodeFolders(v);
 	}
 
 	/** The folders the owner chose in Settings for Claude Code, by project name; none when they cannot be read. */
@@ -2116,7 +2225,7 @@ public final class Tau {
 			log.warn("Could not save the Claude Code folder for {}", name, e);
 			return "Couldn't save the folder: " + rootMessage(e);
 		}
-		applyClaudeCodeFolders(v);
+		reapplyClaudeCodeFolders(v);
 		return null;
 	}
 
@@ -2130,13 +2239,37 @@ public final class Tau {
 			log.warn("Could not remove the Claude Code folder for {}", name, e);
 			return "Couldn't remove the folder: " + rootMessage(e);
 		}
-		applyClaudeCodeFolders(v);
+		reapplyClaudeCodeFolders(v);
 		return null;
 	}
 
+	/** Stops jobs using a folder just replaced or removed at once, then brings the chosen folders back as they are now. */
+	private void reapplyClaudeCodeFolders(EmbeddedVenue v) {
+		Identity id = identity;
+		if (id == null) return;
+		ClaudeCode.ownWithoutFolders(v, id.userDID(v.did()), config.home(), ClaudeCode.Choices.of(v.tau()));
+		checkAndApplyClaudeCodeFolders(v);
+	}
+
+	/** {@link #applyClaudeCodeFolders} off the event thread, since a folder on a drive that has gone can take long to answer. */
+	private void checkAndApplyClaudeCodeFolders(EmbeddedVenue v) {
+		java.util.concurrent.CompletableFuture.runAsync(() -> applyClaudeCodeFolders(v), covia.adapter.AAdapter.VIRTUAL_EXECUTOR)
+			.exceptionally(e -> {
+				log.warn("Could not apply the Claude Code folders: {}", rootMessage(e));
+				return null;
+			});
+	}
+
+	/** Applies the owner's choices with the folders jobs can use now, and once more for one that answers late. */
 	private void applyClaudeCodeFolders(EmbeddedVenue v) {
 		Identity id = identity;
-		if (id != null) ClaudeCode.own(v, id.userDID(v.did()), config.home());
+		if (id == null) return;
+		ClaudeCode.own(v, id.userDID(v.did()), config.home());
+		// Not followed up in turn, so a folder that is always slow is not checked for ever.
+		ClaudeCodeFolders.of(config.home(), v.engine()).whenUsableLate(() -> {
+			Identity now = identity;
+			if (v == venue && now != null) ClaudeCode.own(v, now.userDID(v.did()), config.home());
+		});
 	}
 
 	public void forgetMoltbook() {
@@ -3199,12 +3332,45 @@ public final class Tau {
 		persistIdentity(id);
 		if (changing) {
 			startChatBackground(v, id, currentChatConfig(), Bind.NAME_CHANGE);
+			tellAgentsName(v, id);
 		} else if (v != null) {
 			startChatOnce(v, id);
 		} else {
 			// Venue still booting; onVenueReady() will pick this name up.
 			window.welcomeBusy("Getting everything ready…");
 		}
+	}
+
+	/**
+	 * Calls the owner {@code name}, which an agent asked for and they approved.
+	 * The same name as Settings changes, but the chat on screen is kept: the
+	 * agent asked during its own reply, which may still be arriving, and the
+	 * owner may have approved from another screen. On the event thread.
+	 */
+	private void renameOwner(String name) {
+		Identity current = identity;
+		EmbeddedVenue v = venue;
+		if (locked || current == null || v == null || actingAsOperator) throw new IllegalStateException("The window is not open for the owner");
+		Identity id = current.withName(name).withVenueDID(v.did());
+		persistIdentity(id); // first, so a name that couldn't be saved is never shown
+		identity = id;
+		window.ownerRenamed(id);
+		if (tray != null) tray.setTooltip(APP_NAME + " — " + id.name());
+		tellAgentsName(v, id);
+	}
+
+	/** Tells the owner's agents the name they go by now, those set up with another ({@link OwnerName}). */
+	private void tellAgentsName(EmbeddedVenue v, Identity id) {
+		OwnerName.tell(v, id.userDID(v.did()), id.name(), () -> {
+			Identity now = identity;
+			return venue == v && !exiting.get() && now != null && now.name().equals(id.name());
+		});
+	}
+
+	/** {@code id} as it is now: a rename may have been approved since a chat began to open for it. */
+	private Identity named(Identity id) {
+		Identity now = identity;
+		return (now != null) ? now : id;
 	}
 
 	/** The owner of a running venue that had none has given a name: binds them and starts the chat, as setup would have. */
@@ -3299,7 +3465,7 @@ public final class Tau {
 		if (id.did() == null) persistIdentity(bound);
 		config = OlderInstall.assistant(config, agentId -> v.agentRecord(bound.userDID(v.did()), agentId) != null);
 		// The Claude Code projects are the owner's to use, Tau's own source among them.
-		ClaudeCode.own(v, bound.did(), config.home());
+		applyClaudeCodeFolders(v);
 		renewToolToken(); // unlocked again: local tools need not wait for the hour
 		resumeSignIns(v);
 		// Unattended work hears a plan refusal even when no window ever opens.
@@ -3709,12 +3875,13 @@ public final class Tau {
 			switch (bind) {
 				case FIRST -> {
 					window.showChat(v, session, id, turns);
+					tellAgentsName(v, id); // any it couldn't tell when it last changed
 					if (chooseModel) {
 						chooseModel = false;
 						window.finishSetup();
 					}
 				}
-				case NAME_CHANGE -> window.userChanged(session, id, turns);
+				case NAME_CHANGE -> window.userChanged(session, named(id), turns);
 				case AGENT_SWITCH -> window.showAgentChat(session, turns, displayNameFor(aid));
 				case PRINCIPAL_SWITCH -> {
 					window.showAgentChat(session, turns, displayNameFor(aid));
@@ -3732,7 +3899,7 @@ public final class Tau {
 				bindInbox(v, did, bind == Bind.FIRST);
 				window.setJobs(v.jobs(did), did);
 			}
-			if (tray != null) tray.setTooltip(APP_NAME + " — " + id.name() + (actingAsOperator ? " (" + id.operatorName() + ")" : ""));
+			if (tray != null) tray.setTooltip(APP_NAME + " — " + named(id).name() + (actingAsOperator ? " (" + id.operatorName() + ")" : ""));
 			// A new agent was set up by the session that made it, before this chat opened
 			tellToolWarning(did, session);
 		});
@@ -3910,13 +4077,105 @@ public final class Tau {
 			}
 			// Null when it could not be read: the Agent view says so.
 			AgentInfo.Summary info = AgentInfo.load(c, v.runningRecord(did, agentId), agentId, did, id.name(), standard);
-			if (info != null) info = info.allowing(v.engine().findAdapter(TauAdapter.class).allowedChanges(Strings.create(did)));
+			if (info != null) {
+				info = info.allowing(v.engine().findAdapter(TauAdapter.class).allowedChanges(Strings.create(did)))
+					.limited(tau.model.TurnLimit.of(v.engine(), v.agentRecord(did, agentId),
+						covia.venue.RequestContext.of(Strings.create(did))));
+			}
 			AgentInfo.Summary read = info;
 			tau.chat.AgentActivity.Call call = v.toolCall(did, agentId);
 			// What would stop Unrestricted, read now so Agent info says it before the owner tries.
 			java.util.List<String> blockers = standard ? UnrestrictedGuard.exposed(v, secretsDID(v)) : java.util.List.of();
 			SwingUtilities.invokeLater(() -> window.showAgentInfo(agentId, version, read, call, editable, blockers));
 		}, "tau-agent-info");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/** Set while a link is being made: one at a time, so two cannot take the same names. */
+	private final java.util.concurrent.atomic.AtomicBoolean linking = new java.util.concurrent.atomic.AtomicBoolean();
+
+	/**
+	 * Links an agent outside Tau as the acting principal in person
+	 * ({@link LinkedAgents}) and opens its chat. A failure is said in a dialog,
+	 * in the venue's own words. The principal and its secrets are those in
+	 * force when this is called, whatever changes while the link is made.
+	 */
+	public void linkAgent(LinkedAgents.Link link) {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		String title = "Link an agent";
+		if (link == null) return;
+		if (v == null || id == null || locked) {
+			tau.ui.components.Dialogs.warn(window, title, "Wait until Home is ready, then link the agent again.");
+			return;
+		}
+		String name = link.name().trim();
+		String did = actingDID(id, v);
+		Venue owner = v.clientAs(did);
+		if (!linking.compareAndSet(false, true)) {
+			tau.ui.components.Dialogs.warn(window, title, "Another agent is still being linked. Try again in a moment.");
+			return;
+		}
+		Thread t = new Thread(() -> {
+			String aid;
+			try {
+				covia.venue.SecretStore store = v.secrets(did, true);
+				aid = LinkedAgents.link(owner, link, taken -> v.agentRecord(did, taken) != null, new LinkedAgents.Secrets() {
+					@Override
+					public boolean storeIfAbsent(String secret, String value) {
+						if (!validSecretName(secret) || DRIVES_KEY.equals(secret)) return false;
+						if (!store.storeIfAbsent(Strings.create(secret), Strings.create(value), v.secretKey())) return false;
+						try {
+							v.durable();
+						} catch (RuntimeException e) {
+							// Not on disk, so not kept: nothing of it stays behind.
+							store.deleteIfPresent(Strings.create(secret));
+							throw e;
+						}
+						return true;
+					}
+
+					@Override
+					public void delete(String secret) {
+						if (store.deleteIfPresent(Strings.create(secret))) v.durable();
+					}
+				}, (host, typed) -> {
+					boolean[] yes = new boolean[1];
+					try {
+						SwingUtilities.invokeAndWait(() -> {
+							// Only whoever started the link answers, and never over a locked window.
+							if (locked || !did.equals(actingPrincipal())) return;
+							yes[0] = tau.ui.components.Dialogs.confirm(window, title,
+								tau.ui.components.Dialogs.message("Send your key to " + host + "?",
+									name + "'s card says its messages go to " + host + ", not " + typed
+										+ ". Your key would be sent there with each message."), "Link it");
+						});
+					} catch (Exception e) {
+						return false;
+					}
+					return yes[0] && !locked;
+				});
+			} catch (Exception e) {
+				log.warn("Could not link agent {}: {}", name, e.toString());
+				String why = tau.ui.Problems.clean(LinkedAgents.reason(e));
+				SwingUtilities.invokeLater(() -> {
+					if (!locked) tau.ui.components.Dialogs.warn(window, title,
+						tau.ui.components.Dialogs.message("Tau didn't link " + name, why));
+				});
+				return;
+			} finally {
+				linking.set(false);
+			}
+			log.info("Linked agent '{}' ({})", aid, name);
+			SwingUtilities.invokeLater(() -> {
+				// Not over a change of principal: the agent and its chat belong to whoever linked it.
+				if (locked || chatBindings.replacing() || !did.equals(actingPrincipal())) return;
+				refreshAgents();
+				switchAgent(aid);
+				window.showCurrentChat();
+			});
+		}, "tau-link-agent");
 		t.setDaemon(true);
 		t.start();
 	}
@@ -3994,6 +4253,35 @@ public final class Tau {
 				window.showSystemMessage(text);
 			});
 		}, "tau-agent-instructions");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/**
+	 * Sets how many tool steps an agent may take in one turn, null for the
+	 * default, in force from its next turn, and reads its Agent tab again.
+	 */
+	public void setAgentTurnLimit(String agentId, Long limit) {
+		Venue c = client;
+		if (c == null || agentId == null) return;
+		String name = displayNameFor(agentId);
+		Thread t = new Thread(() -> {
+			String note;
+			try {
+				setAgentTurnLimit(c, agentId, limit);
+				log.info("Agent '{}' now has {} tool steps a turn", agentId, (limit == null) ? "the default" : limit);
+				note = (limit == null) ? name + " now follows the default limit on tool steps, from its next turn."
+					: name + "'s limit on tool steps is now " + tau.model.TurnLimit.words(limit) + ", from its next turn.";
+			} catch (Exception e) {
+				log.warn("Could not change the turn limit of agent {}: {}", agentId, e.toString());
+				note = "Couldn't change " + name + "'s limit on tool steps (" + rootMessage(e) + ").";
+			}
+			String text = note;
+			SwingUtilities.invokeLater(() -> {
+				window.agentChanged();
+				window.showSystemMessage(text);
+			});
+		}, "tau-agent-limit");
 		t.setDaemon(true);
 		t.start();
 	}
@@ -4173,6 +4461,13 @@ public final class Tau {
 	static void setAgentInstructions(Venue client, String agentId, String instructions) throws Exception {
 		invokeOp(client, "v/ops/agent/update",
 			Maps.of("agentId", agentId, "config", Maps.of("systemPrompt", instructions)));
+	}
+
+	/** Sets an agent's own limit on tool steps in a turn; null leaves it none, so the default applies. */
+	static void setAgentTurnLimit(Venue client, String agentId, Long limit) throws Exception {
+		// agent:update only merges, so a limit is taken away by a null, which Covia reads as none.
+		invokeOp(client, "v/ops/agent/update", Maps.of("agentId", agentId, "config", Maps.of(
+			covia.adapter.agent.AbstractLLMAdapter.K_MAX_TOOL_ITERATIONS, limit)));
 	}
 
 	/**
@@ -5418,27 +5713,6 @@ public final class Tau {
 			log.info("Venue closed");
 		} catch (Exception e) {
 			log.warn("Venue close failed", e);
-		}
-	}
-
-	/** Logback from the bundled resource, rooted beside the active configuration. */
-	static void configureLogging(Path home) {
-		Path logHome = (home != null) ? home.toAbsolutePath().normalize() : AppConfig.HOME;
-		try {
-			Files.createDirectories(logHome.resolve("logs"));
-		} catch (IOException e) {
-			System.err.println(APP_NAME + ": could not create log directory: " + e);
-		}
-		try (InputStream is = Tau.class.getResourceAsStream("/tau/logback.xml")) {
-			if (is == null) return;
-			LoggerContext ctx = (LoggerContext) LoggerFactory.getILoggerFactory();
-			JoranConfigurator configurator = new JoranConfigurator();
-			configurator.setContext(ctx);
-			ctx.reset();
-			ctx.putProperty("tau.home", logHome.toString());
-			configurator.doConfigure(is);
-		} catch (Exception e) {
-			System.err.println(APP_NAME + ": logging configuration failed: " + e);
 		}
 	}
 }

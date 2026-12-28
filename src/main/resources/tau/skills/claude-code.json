@@ -9,7 +9,8 @@
     "tools": [
       "v/ops/claudecode/run",
       "v/ops/claudecode/sessions",
-      "v/ops/claudecode/stop"
+      "v/ops/claudecode/stop",
+      "v/ops/claudecode/projects"
     ]
   }
 }

@@ -21,6 +21,9 @@ import convex.core.data.prim.CVMBool;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
+import covia.adapter.LangChainAdapter;
+import covia.exception.CapabilityDeniedException;
+import covia.exception.RuleRefusedException;
 import tau.model.PrivateAgent;
 import tau.model.Providers;
 
@@ -240,7 +243,9 @@ public final class Departures {
 				if ("models".equals(sub) || sub.isEmpty()) return null;
 				return model(op, text(input, "model"), text(input, "url"));
 			case "a2a":
+				// A linked agent's turn carries the agent's definition, an imported one may too: its endpoint is where it went.
 				return new Where(Kind.REMOTE_AGENT, orUnknown(address(first(text(input, "url"), text(input, "agentUrl"),
+					text(RT.getIn(input, "agent", "agent"), "endpoint"), text(RT.getIn(input, "agent"), "endpoint"),
 					text(input, "agent")))));
 			case "remoteagent":
 				return new Where(Kind.REMOTE_AGENT, orUnknown(address(first(text(input, "url"), text(input, "agent")))));
@@ -364,19 +369,28 @@ public final class Departures {
 		return result != null && result.strip().endsWith(WebGateway.NOTHING_SENT) && isWeb(op);
 	}
 
-	/** Covia's failure for a model call with no key to make it with, whatever failure wraps it. */
+	/** How a record from before Covia 0.13.0 says a model call had no key to make it with, whatever failure wraps it. */
 	private static final java.util.regex.Pattern NO_KEY = java.util.regex.Pattern.compile("^(?:[\\w. ]+: )*API key not found for provider '");
 
 	/**
-	 * Whether a model call failed for want of a key, before anything was sent.
-	 * A provider's own words come inside Covia's "Model provider …", so a
-	 * failure that began at the provider never reads as this one.
+	 * Whether the model call {@code record} holds failed for want of a key,
+	 * before anything was sent: by the reason Covia records, or in an older
+	 * record by its words. A provider's own words come inside Covia's "Model
+	 * provider …", so a failure that began at the provider never reads as this
+	 * one.
 	 */
-	static boolean hadNoKey(String error) {
+	static boolean hadNoKey(ACell record) {
+		FailureCode failure = FailureCode.of(record);
+		if (failure.code() != null) return LangChainAdapter.REASON_NO_KEY.toString().equals(failure.fact(covia.api.Fields.REASON));
+		String error = text(record, "error");
 		return error != null && NO_KEY.matcher(error).find();
 	}
 
-	/** How the venue's own refusal of a call under the caller's capabilities begins (Engine, CapabilityChecker). */
+	/**
+	 * How the venue's own refusal of a call under the caller's capabilities
+	 * begins (Engine, CapabilityChecker): all that a tool result in a
+	 * conversation, or a job from before Covia 0.13.0, says of it.
+	 */
 	static final String DENIED = "Capability denied";
 
 	/**
@@ -394,6 +408,16 @@ public final class Departures {
 		return said.startsWith(DENIED);
 	}
 
+	/** Whether the job {@code record} holds was refused by the venue: its caller had no permission, or a rule forbade it. */
+	static boolean refused(ACell record) {
+		FailureCode failure = FailureCode.of(record);
+		if (failure.code() != null) {
+			return CapabilityDeniedException.CODE.equals(failure.code()) || RuleRefusedException.CODE.equals(failure.code());
+		}
+		String error = text(record, "error");
+		return error != null && error.contains(DENIED);
+	}
+
 	/** What the gateway said on one call: its refusal or result text, else its result's {@code redirects} field. */
 	static String said(ACell toolTurn) {
 		if (toolTurn == null) return null;
@@ -405,7 +429,9 @@ public final class Departures {
 	/**
 	 * The steps in {@code owner}'s job records that left: what you, Tau, a
 	 * schedule or a god ran directly. Jobs an agent started are its own
-	 * calls, which its conversation already holds ({@link #fromAgent}).
+	 * calls, which its conversation already holds ({@link #fromAgent}),
+	 * except a linked agent's turn ({@link #linkedTurn}), which no
+	 * conversation holds as a call.
 	 */
 	public static List<Step> fromJobs(Index<Blob, ACell> jobs, String owner, Lookup lookup) {
 		List<Step> out = new ArrayList<>();
@@ -415,14 +441,14 @@ public final class Departures {
 			AMap<AString, ACell> record = RT.ensureMap(e.getValue());
 			if (record == null) continue;
 			JobList.Job job = JobList.project(e.getKey(), record, owner);
-			if (job.starter() == JobList.Starter.AGENTS) continue;
+			if (job.starter() == JobList.Starter.AGENTS && !linkedTurn(job.operation(), record.get(covia.api.Fields.INPUT))) continue;
 			Where where = classify(job.operation(), record.get(covia.api.Fields.INPUT), lookup);
 			if (where == null) continue;
 			String error = text(record, "error");
 			if (webRefused(job.operation(), error)) continue;
-			if (where.kind() == Kind.MODEL && hadNoKey(error)) continue;
+			if (where.kind() == Kind.MODEL && hadNoKey(record)) continue;
 			// A look for a new version that was not Tau's own was refused before anything was sent.
-			if (isUpdateCheck(job.operation()) && error != null && error.contains(DENIED)) continue;
+			if (isUpdateCheck(job.operation()) && refused(record)) continue;
 			// The gateway's own words only: its refusal, or its result's redirects field, never the page.
 			String said = (error != null) ? error : text(record.get(covia.api.Fields.OUTPUT), "redirects");
 			String who = isUpdateCheck(job.operation()) ? UPDATE_CHECK
@@ -434,6 +460,19 @@ public final class Departures {
 			}
 		}
 		return out;
+	}
+
+	/**
+	 * Whether a job is a linked agent's turn sent to its endpoint
+	 * (docs/REMOTE_AGENTS.md, "Linked agents"). Covia starts it for whoever
+	 * made the link, which may be one of the owner's agents, and it is in no
+	 * conversation as a tool call: the conversation that asked holds only the
+	 * question to the linked agent. It is told from an agent's own A2A call by
+	 * carrying the linked agent's definition, where a call names an import.
+	 */
+	static boolean linkedTurn(String operation, ACell input) {
+		return "v/ops/a2a/send".equals(operation)
+			&& tau.model.LinkedAgent.ADAPTER.equals(text(RT.getIn(input, "agent", "agent"), "adapter"));
 	}
 
 	/**

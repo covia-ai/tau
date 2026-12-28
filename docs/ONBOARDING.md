@@ -18,7 +18,7 @@ and retained store.
 - **First run:** with no encrypted identity on disk, the first-run wizard,
   in the main window.
 - **Returning:** with the identity there, the unlock dialog on its own, and the
-  main window only once the passphrase is accepted and the venue is up.
+  main window once the passphrase is accepted.
 - **Running:** later changes go through Settings.
 
 The identity seed and the store key are needed before the venue can launch, so
@@ -63,17 +63,17 @@ presses the primary button.
 
 ## Unlock
 
-A small window of its own, shown before the main window exists: *Welcome
+A small window of its own, shown before the main window: *Welcome
 back*, the passphrase, *Open Tau*, and *Forgot passphrase?*. A wrong
 passphrase fails the authenticated decryption and is reported there, not in
-the log. While the venue starts, the dialog shows progress and the main window
-appears only once it is ready. *Lock* (Settings → General) hides the window and
+the log. Once it is accepted the main window takes the dialog's place, ready to
+write in [while the venue starts](LAUNCH.md#while-the-venue-starts). *Lock* (Settings → General) hides the window and
 brings the dialog back; the venue keeps running, so named tokens made for
 outside tools keep working. *Store my passphrase in plaintext on this
 computer* stores it after explicit opt-in (unticking it deletes the stored
 passphrase), a trade-off SECURITY.md spells out. With it stored, Settings →
 General → Startup (*Open Tau with my stored passphrase, without asking*) can
-have a launch unlock with it; Lock still asks ([LAUNCH.md](LAUNCH.md#startup)).
+have a launch unlock with it, with no dialog at all; Lock still asks ([LAUNCH.md](LAUNCH.md#startup)).
 
 ## Recovery from the phrase
 

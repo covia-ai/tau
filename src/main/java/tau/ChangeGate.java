@@ -393,14 +393,14 @@ final class ChangeGate {
 	private static final long DESKTOP_SECONDS = 24L * 3600;
 	/** The refusal of a second such request while the agent's first waits. */
 	static final String STILL_ASKING = "The owner hasn't answered your last request for this, which is in their Inbox. Nothing "
-		+ "was opened or copied. Ask again once they have answered it.";
+		+ "has been done. Ask again once they have answered it.";
 	/** Each agent's latest card for each operation done on approval: one at a time, so none can fill the Inbox with them. */
 	private final Map<String, OnApproval> onApproval = new ConcurrentHashMap<>();
 
 	/** How long an agent waits to ask again after a card that got no yes, so it can't ask over and over. */
 	private static final long PAUSE_MILLIS = 60_000;
 	/** The refusal within that time. */
-	static final String TOO_SOON = "The owner didn't approve your last request for this. Nothing was opened or copied. "
+	static final String TOO_SOON = "The owner didn't approve your last request for this. Nothing was done. "
 		+ "Ask again only if they want it, in a minute or more.";
 
 	/** A card, and whether the owner approved it and it was tried, once its answer has been acted on. */
@@ -435,7 +435,7 @@ final class ChangeGate {
 				} catch (RuntimeException failure) {
 					log.warn("The owner approved {} for {}, but it failed: {}", op, caller, failure.toString());
 					Notifications.raise(engine, owner, new Notifications.Raise(Notifications.Kind.NEWS, op + ":" + caller, failed,
-						"You approved it, but this computer didn't let Tau do it. You can take it from the request, which is still in your Inbox."));
+						"You approved it, but Tau couldn't do it. What was asked for is in the request, which is still in your Inbox."));
 				}
 				return true;
 			}, r -> Thread.ofVirtual().start(r)).exceptionally(e -> {
@@ -895,8 +895,7 @@ final class ChangeGate {
 
 	/** Whether request {@code job} closed because nobody answered it in time. */
 	private static boolean expired(Job job) {
-		return job.isFinished() && !job.isComplete()
-			&& HITLAdapter.REQUEST_EXPIRED.equals(String.valueOf(job.getData().get(Fields.ERROR)));
+		return job.isFinished() && HITLAdapter.EXPIRED_CODE.equals(job.getErrorCode());
 	}
 
 	/** How long to wait for an answered request's answer to be published. */

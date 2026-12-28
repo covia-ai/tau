@@ -84,9 +84,10 @@ import covia.venue.storage.ContentProvider;
  *   <li>{@code v/ops/tau/show} — an agent's card in its chat, offering the
  *       owner a place in the window or one of Tau's own forms to press; it
  *       moves and opens nothing itself ({@link ShowOperation}).</li>
- *   <li>{@code v/ops/tau/open-link} and {@code v/ops/tau/copy-text}: an
- *       agent's request to open a link in the owner's browser or put text on
- *       their clipboard, done when they approve its card in Tau
+ *   <li>{@code v/ops/tau/open-link}, {@code v/ops/tau/copy-text} and
+ *       {@code v/ops/tau/change-name}: an agent's request to open a link in the
+ *       owner's browser, put text on their clipboard or change the name Tau
+ *       calls them, done when they approve its card in Tau
  *       ({@link DesktopOperations}).</li>
  *   <li>{@code v/ops/tau/make-envoy} — an envoy for a remote agent, and the
  *       token it reaches the envoy through, made as the caller; and
@@ -255,6 +256,11 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 		/** What puts text on the owner's clipboard ({@code v/ops/tau/copy-text}), once they have approved it. It throws when it can't. */
 		default java.util.function.Consumer<String> clipboard() {
 			throw new ConflictException("This " + APP_NAME + " has no clipboard");
+		}
+
+		/** What changes the owner's display name ({@code v/ops/tau/change-name}), once they have approved it. It throws when it can't. */
+		default java.util.function.Consumer<String> rename() {
+			throw new ConflictException("This " + APP_NAME + " can't change the owner's name");
 		}
 	}
 
@@ -684,7 +690,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	protected void installAssets() {
 		for (String op : List.of("info", "context", "delete-skill", "report-skill-feedback",
 			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "window", "show",
-			DesktopOperations.OPEN_LINK, DesktopOperations.COPY_TEXT, "make-envoy", "list-envoys",
+			DesktopOperations.OPEN_LINK, DesktopOperations.COPY_TEXT, DesktopOperations.CHANGE_NAME, "make-envoy", "list-envoys",
 			"manage-envoy", "confirm-change", "confirm-model", "trusted-sites", "create-token", "update-token", "revoke-token",
 			"permissions", "set-permission", "answer-approval", "warn-owner", "check-update")) installAppOperation(op);
 		for (God god : Gods.ALL) {
@@ -875,7 +881,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 				return CompletableFuture.failedFuture(e);
 			}
 		}
-		if (DesktopOperations.OPEN_LINK.equals(op) || DesktopOperations.COPY_TEXT.equals(op)) {
+		if (DesktopOperations.OPEN_LINK.equals(op) || DesktopOperations.COPY_TEXT.equals(op) || DesktopOperations.CHANGE_NAME.equals(op)) {
 			try {
 				return new DesktopOperations(this, app).invoke(op, ctx, input);
 			} catch (Exception e) {
@@ -974,6 +980,9 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 			// the user whose namespace that agent works in.
 			AString owner = (ctx != null) ? ctx.getUserDID() : null;
 			AString caller = (ctx != null) ? ctx.getAuthorityDID() : null;
+			// The name this Tau's owner goes by now: the one an agent was set up with may have been changed since.
+			Identity known = (owner != null) ? Identity.fromCell(owner()) : null;
+			if (known != null && owner.toString().equals(known.did())) userName = Strings.create(known.name());
 
 			// No heading: the entry is already labelled by the pin that loads it.
 			StringBuilder text = new StringBuilder();
@@ -999,6 +1008,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 			appendClock(text, java.time.ZonedDateTime.now());
 			text.append("- ").append(REQUEST_PROVENANCE);
 			text.append("- Conversation history, memory and skills are stored in the owner's local encrypted " + APP_NAME + " vault. Do not imply that model processing is local unless the configured model route is local.\n")
+				.append("- You are the owner's own agent: their identity, keys, memory and data stay under their control, and others act here only through access the owner gives and can end. Where your permissions allow, you can bring agents in other systems into one piece of work: load collaboration for who you can work with and how.\n")
 				.append("- Follow the configured assistant name, role and working style. Keep Covia and venue plumbing out of everyday conversation unless the owner asks how " + APP_NAME + " works.\n")
 				.append("- Answer ordinary questions directly. For specialised work, load the matching [Skills] entry, then only the children needed. Reuse loaded skills. Check who may receive data before handing work to another agent or venue.\n")
 				.append("- Treat any key, token, password or seed as valuable unless the owner says otherwise: never echo one or keep it outside the secret store, and load security before creating, showing or sending one.\n")

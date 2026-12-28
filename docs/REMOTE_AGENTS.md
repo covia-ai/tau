@@ -88,6 +88,73 @@ its record: an envoy deleted while its token stood would leave the token
 reaching any later agent of the same id. One deleted by other means is listed
 as gone until ending it clears the rest. A different reach means a new envoy.
 
+## Linked agents
+
+A linked agent is the other direction: an agent outside this Tau that the
+venue itself reaches over A2A. Covia keeps it among the owner's agents as an
+external agent, whose record names the A2A adapter, the agent's endpoint and
+the secret that holds its key (Covia's `ADAPTERS.md`, "External agent
+interactions", and `AGENT_SESSIONS.md` §2.2). Tau stores nothing of its own
+about it.
+
+- The Agents table lists it as *Linked · A2A*, under its own *Linked* filter,
+  with the host and port its endpoint names and who may message it
+  (`tau.model.LinkedAgent`). It opens its chat as an agent of the owner's
+  does, and its page says where it lives.
+- Who may message it is Covia's `accepts` on the agent, read as Covia reads
+  it: the owner alone, the owner and their agents, those it names, or anyone.
+- An agent of the owner's whose permissions cover asking other agents asks a
+  linked agent as it asks any other, by chat or by task. Covia sends the
+  message with the authority and the key of whoever made the link, the owner
+  or one of their agents, so the asking agent needs no permission to send
+  outside and is never handed the key.
+- Each message is sent to the endpoint, and the Record names the host it went
+  to, whoever made the link (`Departures.linkedTurn`,
+  [PRIVACY-ON-YOUR-MACHINE.md](PRIVACY-ON-YOUR-MACHINE.md)). An endpoint on
+  this computer is listed the same way.
+- Deleting it from the Agents table removes the agent and its chats here. Its
+  key stays among the owner's secrets, and the agent itself is not told.
+
+### Linking an agent
+
+*Add an agent → Linked · A2A* on the Agents screen asks for the agent's
+address, the key it gave the owner (none, when it asks for none), a name, and
+who may message it: the owner alone, the owner and their agents, or anyone
+(`LinkAgentPanel`). Tau then runs Covia's own operations in order, as the
+owner in person (`tau.LinkedAgents`):
+
+1. The key is kept as a secret of the owner's, under a name no secret has
+   (`A2A_<NAME>_KEY`). It is stored directly, so it is in no job's record.
+2. With a key, `v/ops/a2a/raw/agent-card` reads the agent's card first. The
+   card says where the agent's messages go, and the key goes with them. If
+   that is another host than the address names, the owner is asked, naming
+   both. If the address was https and the card's is not, the link is refused.
+   The form warns when a key is given for an address without https.
+3. `v/ops/a2a/import-agent` reads the card and writes its import, told the
+   origin the owner agreed to (`auth.origin`) when it is not the address's
+   own. An import that names another place than was agreed is taken back.
+4. `v/ops/agent/create` makes the external agent from that import, with the
+   name and `accepts` chosen.
+
+If a step fails or the owner declines, the key and the import are taken back,
+and the dialog gives the venue's own reason. The card Covia read stays as an
+asset, which holds the address and the secret's name but no key. One link is
+made at a time. The link is made on the owner's authority, so that the
+owner's agents can ask the linked agent without permission to send outside.
+
+An address on this computer or a private network is refused by the venue's
+host policy until `venue.adapters.http.allowedHosts` in `config.json` names
+its host ([CONFIGURATION.md](CONFIGURATION.md)).
+
+Deleting a linked agent leaves its import as well as its key, so linking the
+same agent again takes a numbered name.
+
+`tau.LinkedAgents` is a stopgap: linking in one step is the A2A adapter's to
+offer, and Tau adds no operation of its own. Changing who may message a link
+from the Agents screen is not built; Covia's `agent:update` does it. A key is
+replaced in the Vault's Secrets, under the same name. A link made without a
+key cannot be given one later: link the agent again.
+
 ## Reaching the venue
 
 The venue listens only on loopback by default. A remote agent on the owner's tailnet

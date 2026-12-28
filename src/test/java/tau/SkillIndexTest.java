@@ -76,6 +76,9 @@ class SkillIndexTest {
 			load(did, "integrations", "messaging", "telegram-bot").id()));
 		load(did, "integrations", "messaging", "telegram-bot", "telegram-bot-management");
 		load(did, "collaboration", "collaborators", "codex");
+		assertEquals(load(did, "collaboration", "identities").id(), load(did, "system", "sovereignty", "identities").id());
+		load(did, "collaboration", "orchestrating-agents", "orchestration");
+		load(did, "covia-grid", "federation", "shared-data");
 		load(did, "interactions", "remembering", "memory");
 		load(did, "covia-grid", "convex-lattice", "shared-data");
 		assertTrue(load(did, "work", "files").toolOps().contains(Strings.create("v/ops/file/roots")),

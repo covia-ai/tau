@@ -204,6 +204,12 @@ class AssistantScopeTest {
 		allowed("v/ops/skills/read", Maps.of("skill", "v/skills/root/skills"), tau);
 		allowed("v/ops/claudecode/projects", Maps.empty(), tau);
 		allowed("v/ops/claudecode/sessions", Maps.empty(), tau);
+		// It follows a job it knows, and may not list the owner's jobs: the diagnostics skill says so.
+		assertTrue(covers(tau, owner + "/j", "job/read"), "follows a known job");
+		needsMore("v/ops/covia/list", Maps.of("path", "j"), tau);
+		needsMore("v/ops/tau/jobs", Maps.empty(), tau);
+		// It calls no outside address itself: the a2a, federation and covia-grid skills say so.
+		assertFalse(covers(tau, owner + "/outbound", "outbound/http/post"), "holds no outbound access");
 		// Running Claude Code needs the CLI, so the check its adapter makes (Tau makes the projects the owner's,
 		// ClaudeCode.own) is made here as it makes it.
 		engine().requireLocalAccess(tau, Strings.create(owner + "/claudecode/" + ClaudeCode.PROJECT), Strings.create("claudecode/run"));

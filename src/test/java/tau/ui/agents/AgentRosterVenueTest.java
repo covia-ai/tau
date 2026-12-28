@@ -72,4 +72,25 @@ class AgentRosterVenueTest {
 		run("v/ops/agent/delete", Maps.of(Fields.AGENT_ID, "removed", "remove", true));
 		assertTrue(row("removed") == null);
 	}
+
+	/**
+	 * The record Covia keeps for an agent it reaches over A2A is what the
+	 * roster reads as linked: the adapter's name, the endpoint, and who may
+	 * message it. Nothing is sent to the address to make the agent.
+	 */
+	@Test
+	void anAgentTheVenueReachesOverA2AIsALinkedRowWhoseAccessFollowsItsAccepts() throws Exception {
+		run("v/ops/agent/create", Maps.of(Fields.AGENT_ID, "outside", Fields.CONFIG, Maps.of("name", "Outside"),
+			covia.venue.Agent.KEY_AGENT, Maps.of(Fields.ADAPTER, "a2a", "endpoint", "https://agents.example.org/a2a/rpc",
+				"card", Maps.of("name", "Outside"))));
+		Row outside = row("outside");
+		assertEquals(AgentsScreen.Kind.LINKED, outside.kind());
+		assertEquals("Outside", outside.name());
+		assertEquals("agents.example.org", outside.venue());
+		assertEquals("You and your agents", outside.grant());
+
+		run("v/ops/agent/update", Maps.of(Fields.AGENT_ID, "outside", Fields.CONFIG, Maps.of("accepts", "owner")));
+		assertEquals("Only you", row("outside").grant());
+		run("v/ops/agent/delete", Maps.of(Fields.AGENT_ID, "outside", "remove", true));
+	}
 }

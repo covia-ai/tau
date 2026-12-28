@@ -195,7 +195,10 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		else if (job.updated() > 0) rows.copyable("Last update", Times.exact(job.updated()));
 		rows.copyable("Started by", JobLooks.startedBy(job) + (job.caller() != null ? "  (" + job.caller() + ")" : ""));
 		String schedule = job.schedule();
-		if (schedule != null) rows.copyable("Schedule", scheduleShown(schedule), schedule);
+		if (schedule != null) {
+			rows.copyable("Schedule", scheduleShown(schedule), schedule);
+			rows.link("Change schedule", EntityLink.schedule(host::openSchedule));
+		}
 		// The agent as the sidebar names it ("Scout"); Copy keeps the logged id.
 		rows.copyable("Agent", agentShown(job), job.agent());
 		host.conversation(job).ifPresent(link -> rows.link("Conversation", link));

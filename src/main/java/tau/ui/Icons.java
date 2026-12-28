@@ -131,9 +131,13 @@ public final class Icons {
 		return img;
 	}
 
-	/** The app icon at every size a window manager might ask for. */
+	/** The app icon at every size a window manager might ask for, drawn once. */
 	public static List<Image> appIcons() {
-		return Arrays.stream(APP_SIZES).mapToObj(Icons::icon).toList();
+		return App.ICONS;
+	}
+
+	private static final class App {
+		static final List<Image> ICONS = Arrays.stream(APP_SIZES).mapToObj(Icons::icon).toList();
 	}
 
 	/**

@@ -3,9 +3,12 @@ package tau;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
@@ -187,6 +190,37 @@ class ClaudeCodeFoldersTest {
 			}
 		}
 		assertFalse(Files.readString(home.resolve(ClaudeCodeFolders.FILE)).isEmpty(), "the file is left for the owner to mend");
+	}
+
+	@Test
+	void aFolderThatDoesNotAnswerIsAProblemAndIsLookedAtOnce() throws Exception {
+		var of = new ClaudeCodeFolders.Check.Of(home, null, Path.of("/a/drive/that/went"));
+		var looks = new java.util.concurrent.atomic.AtomicInteger();
+		var answers = new java.util.concurrent.CountDownLatch(1);
+		java.util.function.Supplier<String> find = () -> {
+			looks.incrementAndGet();
+			try {
+				answers.await();
+			} catch (InterruptedException e) {
+				throw new IllegalStateException(e);
+			}
+			return null;
+		};
+		var first = ClaudeCodeFolders.check(of, find, 0);
+		var applied = new java.util.concurrent.CountDownLatch(1);
+		first.whenUsable(applied::countDown);
+		first.whenUsable(() -> fail("one follow-up, however many changes wait"));
+		assertEquals(ClaudeCodeFolders.NOT_ANSWERING, first.answer());
+		assertSame(first, ClaudeCodeFolders.check(of, find, 0), "no second thread while the first is held");
+		answers.countDown();
+		assertNull(first.found().get());
+		assertNull(first.answer(), "it can be used once it has answered");
+		applied.await();
+		assertEquals(1, looks.get());
+
+		var again = ClaudeCodeFolders.check(of, () -> "gone", 60_000);
+		assertNotSame(first, again, "an answered folder is looked at again");
+		assertEquals("gone", again.answer());
 	}
 
 	/** A link at {@code at} to {@code target}; the test is skipped where this computer does not allow making one. */

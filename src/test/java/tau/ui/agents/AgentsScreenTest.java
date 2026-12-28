@@ -37,6 +37,7 @@ class AgentsScreenTest {
 		@Override public void delete(Row a) { calls.add("delete " + a.id()); }
 		@Override public void createHere() { calls.add("create"); }
 		@Override public void connectOutside() { calls.add("outside"); }
+		@Override public void linkAgent() { calls.add("link"); }
 		@Override public void manageAccess(Row a) { calls.add("manage " + a.id()); }
 		@Override public void copy(String text) { calls.add("copy " + text); }
 	});
@@ -128,6 +129,28 @@ class AgentsScreenTest {
 		assertEquals(List.of("manage relay"), calls);
 	}
 
+	/** A linked agent is a group of its own: it opens its chat as an agent of yours does, and has no permissions here to set. */
+	@Test
+	void aLinkedAgentHasItsOwnFilterOpensItsChatAndOffersNoPermissions() {
+		Row mina = new Row("mina", "Mina", Kind.LINKED, "agents.example.org", "Asleep", "You and your agents", null);
+		screen.setRows(List.of(tau, scribe, mina, relay), "Tau");
+		screen.showFilter("Linked");
+		assertEquals(List.of(mina), screen.visibleRows());
+		screen.showFilter("Yours");
+		assertEquals(List.of(tau, scribe), screen.visibleRows(), "Yours is the agents that live here");
+		screen.showFilter("Connected");
+		assertEquals(List.of(relay), screen.visibleRows());
+		screen.showFilter("All");
+		assertEquals(4, screen.visibleRows().size());
+		JPopupMenu menu = screen.menuFor(mina);
+		assertEquals(List.of("Open", "Agent info", "Copy id", "Delete…"), labels(menu),
+			"its permissions are not the owner's to set here");
+		assertTrue(AgentsScreen.deleteQuestion(mina).contains("key stays in your Secrets"), "deleting says what it leaves");
+		assertFalse(AgentsScreen.deleteQuestion(scribe).contains("Secrets"));
+		item(menu, "Open").doClick(0);
+		assertEquals(List.of("open mina"), calls);
+	}
+
 	@Test
 	void addAnAgentOffersEverySourceAndMarksTheComingOnes() {
 		JPopupMenu menu = screen.addMenu();
@@ -135,12 +158,14 @@ class AgentsScreenTest {
 		assertEquals(4, l.size());
 		assertTrue(item(menu, "Create here").isEnabled());
 		assertTrue(l.get(1).startsWith("Connected · MCP"));
-		assertFalse(((JMenuItem) menu.getComponent(2)).isEnabled());
-		assertTrue(l.get(2).contains("coming"));
+		assertTrue(l.get(2).startsWith("Linked · A2A"));
+		assertTrue(((JMenuItem) menu.getComponent(2)).isEnabled());
 		assertFalse(((JMenuItem) menu.getComponent(3)).isEnabled());
+		assertTrue(l.get(3).contains("coming"));
 		item(menu, "Create here").doClick(0);
 		((JMenuItem) menu.getComponent(1)).doClick(0);
-		assertEquals(List.of("create", "outside"), calls);
+		((JMenuItem) menu.getComponent(2)).doClick(0);
+		assertEquals(List.of("create", "outside", "link"), calls);
 	}
 
 	@Test
