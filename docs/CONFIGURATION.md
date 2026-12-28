@@ -362,8 +362,11 @@ Tau's defaults:
   set `autoCreate` true for local testing; Tau ignores it, with a warning,
   while the venue is bound beyond loopback
 - the MCP endpoint enabled at `http://127.0.0.1:8085/mcp` and the A2A endpoints enabled at `http://127.0.0.1:8085/a2a` and `/a2a/<ownerDID>/g/<agentId>`
-- `maxToolIterations` 1000, so an agent's turn is not cut off after Covia's
-  default of 30 tool calls
+- `maxToolIterations` 1000, so long work is not cut off at Covia's own, much
+  lower default. It is the most tool steps an agent takes in one turn: a step
+  is one reply in which it uses tools, however many at once. It is the default
+  only: an agent's page sets a limit for that agent, and a goal tree has a
+  default of its own ([Agent identity](IDENTITY.md#agent-identity))
 - `corsOrigins` `"loopback"`: a browser page may call the venue only from
   this computer (any localhost port); add an origin here to allow one more
 - `logging.audit` and `logging.access` on: Covia's audit trail (sign-ins,
@@ -705,7 +708,8 @@ the Web reading tab does.
 
 The name chosen at onboarding has a stable principal slug and an editable
 display name. Renaming under *Settings → General → Change name…* keeps the
-same data and DID.
+same data and DID. The assistant can ask to change it too, and you approve it
+each time ([NAVIGATION.md](NAVIGATION.md#what-an-agent-can-ask-to-do-on-your-desktop)).
 
 *Settings → Identity* shows the user and venue DIDs and public key, offers
 passphrase-gated seed export, and switches to the venue operator. The operator

@@ -37,6 +37,14 @@ public class TauSkillsAdapter extends AAdapter {
 	public static final String INTEGRATIONS = SKILLSET + "/integrations";
 	public static final String COVIA_GRID = SKILLSET + "/covia-grid";
 	public static final String SYSTEM = SKILLSET + "/system";
+	/** On demand: one piece of work across several agents in different systems, with this agent holding the thread. */
+	public static final String ORCHESTRATING_AGENTS = SKILLSET + "/orchestrating-agents";
+	/** On demand: what it means that the agent, its identity and its data are the owner's own. */
+	public static final String SOVEREIGNTY = SKILLSET + "/sovereignty";
+	/** On demand: who acts as whom when work crosses agents and systems, and what authority can be handed on. */
+	public static final String IDENTITIES = SKILLSET + "/identities";
+	/** On demand: what can and cannot pass between separate Homes, venues and agent systems today. */
+	public static final String FEDERATION = SKILLSET + "/federation";
 	/** On demand: what belongs in memory about the owner, and what remembering costs. */
 	public static final String REMEMBERING = SKILLSET + "/remembering";
 	/** On demand: the owner's agents — templates, what each may do, the private agent. */
@@ -191,6 +199,7 @@ public class TauSkillsAdapter extends AAdapter {
 		List.of(INTERACTIONS, COLLABORATION, WORK, INTEGRATIONS, COVIA_GRID, SYSTEM,
 			SKILLSET + "/delegation", SKILLSET + "/remote-work", SKILLSET + "/shared-data",
 			SKILLSET + "/treasury", SKILLSET + "/privacy", SKILLSET + "/messaging",
+			ORCHESTRATING_AGENTS, SOVEREIGNTY, IDENTITIES, FEDERATION,
 			REMEMBERING, ASSISTANTS, MODELS_AND_PLAN, APPROVALS, GODS, BACKUPS,
 			INTRODUCTION, CONVERSATIONS, VOICE, SPEAKING, SKILLS, SKILL_AUTHORING,
 			LATTICE, FILES, VAULT, DLFS,

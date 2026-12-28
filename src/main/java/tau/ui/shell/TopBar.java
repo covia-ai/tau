@@ -52,6 +52,7 @@ public final class TopBar extends JPanel {
 		super(new MigLayout("insets 4 10 4 10, gapx 6, aligny center, hidemode 3", "[shrinkprio 200][]", "[32::]"));
 		setBorder(Borders.hairline(false, false, true, false));
 		setOpaque(true);
+		tau.ui.components.Labels.plain(acting); // it shows a name
 		acting.addActionListener(e -> host.showIdentityMenu(acting));
 		waiting.addActionListener(e -> host.openInbox());
 		search.addActionListener(e -> host.openPalette());
