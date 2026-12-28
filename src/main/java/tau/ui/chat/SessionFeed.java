@@ -26,6 +26,7 @@ public final class SessionFeed implements AutoCloseable {
 			String selectedId, SessionHistory.Snapshot selected, boolean active, SessionHistory.FailedTurn failed) {
 	}
 
+	private final String account;
 	private final Supplier<ACell> read;
 	private final BooleanSupplier visible;
 	private final Consumer<Update> changed;
@@ -41,7 +42,9 @@ public final class SessionFeed implements AutoCloseable {
 	private static final int RETRY_MS = 2_000;
 	private boolean closed;
 
-	public SessionFeed(Supplier<ACell> read, BooleanSupplier visible, Consumer<Update> changed) {
+	/** @param account whose agent it is, so that another user's messages are told from theirs */
+	public SessionFeed(String account, Supplier<ACell> read, BooleanSupplier visible, Consumer<Update> changed) {
+		this.account = account;
 		this.read = read;
 		this.visible = visible;
 		this.changed = changed;
@@ -81,7 +84,7 @@ public final class SessionFeed implements AutoCloseable {
 			protected Update doInBackground() {
 				ACell record = read.get();
 				if (record == null || Objects.equals(record, baseline)) return null;
-				SessionHistory.Snapshot selected = sid == null ? null : SessionHistory.snapshotOf(record, sid);
+				SessionHistory.Snapshot selected = sid == null ? null : SessionHistory.snapshotOf(record, sid, account);
 				// A removed session must never fall back to a different conversation.
 				if (selected != null && !sid.equals(selected.sessionId())) selected = null;
 				return new Update(record, SessionHistory.sessionsOf(record), sid, selected,

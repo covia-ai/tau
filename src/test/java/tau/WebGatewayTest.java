@@ -377,6 +377,94 @@ class WebGatewayTest {
 	}
 
 	// ------------------------------------------------------------------
+	// The owner's rules on what may be sent where
+	// ------------------------------------------------------------------
+
+	/** A rule on the owner's {@code outbound} binds what Tau reads for their agents, on every hop, before any card is raised. */
+	@Test
+	void theOwnersRulesOnOutboundBindReadingAndSearching() throws Exception {
+		AString owner = owner("web-rules");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT), reader = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		readsAFile(owner, "Tau", reader);
+		run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "before-rule"), tau);
+		run("v/ops/rule/create", Maps.of("name", "web", "with", "outbound", "can", "outbound/http",
+			"nb", Maps.of("url", a.origin())), RequestContext.of(owner));
+
+		assertEquals("Stub page", str(run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "within-rule"), tau), "title"));
+		for (RequestContext chat : List.of(tau, reader)) {
+			String said = rootMessage(assertThrows(Exception.class,
+				() -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "outside-rule"), chat)));
+			assertTrue(said.startsWith("Refused by a rule on") && said.endsWith(". " + WebGateway.NOTHING_SENT), said);
+			assertFalse(said.contains("outside-rule"), "without the address, which can hold a key: " + said);
+		}
+		assertFalse(b.got("outside-rule"), "nothing sent: " + b.seen);
+		assertEquals(0, open(owner), "and the owner isn't asked about what their rule already answers");
+
+		assertThrows(Exception.class, () -> run(WebGateway.SEARCH_OP, Maps.of("query", "ruled words"), tau));
+		assertFalse(search.got("ruled%20words"), search.seen.toString());
+		key(owner, "TAVILY_API_KEY", "test-key-ruled");
+		assertThrows(Exception.class, () -> run(WebGateway.SEARCH_OP, Maps.of("query", "ruled provider words"), tau));
+		assertTrue(provider.got("ruled provider words").isEmpty(), provider.seen.toString());
+
+		String local = rootMessage(assertThrows(Exception.class,
+			() -> run(WebGateway.FETCH_OP, Maps.of("url", "http://192.168.1.10/x"), tau)));
+		assertTrue(local.endsWith(WebGateway.NOTHING_SENT), "nor does one the address policy refuses: " + local);
+
+		RequestContext token = venue.engine().tokenContext(venue.engine().tokens().lookup(
+			new Tokens(venue.engine(), owner).create("ruled", TokenPreset.UNRESTRICTED.scope("Tau")).bearer()));
+		assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "by-token"), token));
+		assertFalse(b.got("by-token"), "a token of the owner's is bound as an agent is");
+		run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "owner-in-person"), RequestContext.of(owner));
+		assertTrue(b.got("owner-in-person"), "the owner acting directly is not bound by their own rule");
+	}
+
+	/** A rule on part of a site holds whatever way the address is written, and its refusal says which part. */
+	@Test
+	void aRuleOnPartOfASiteHoldsHoweverTheAddressIsWritten() throws Exception {
+		AString owner = owner("web-rules-path");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		run("v/ops/rule/create", Maps.of("name", "web", "with", "outbound", "can", "outbound/http/get",
+			"nb", Maps.of("url", a.origin() + "public/")), RequestContext.of(owner));
+
+		run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "x/../public/dotted-in"), tau);
+		assertTrue(a.got("public/dotted-in"), a.seen.toString());
+		assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "public/../dotted-out"), tau));
+		assertFalse(a.got("dotted-out"), a.seen.toString());
+		String said = rootMessage(assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP, Maps.of("url", a.origin()), tau)));
+		assertTrue(said.contains(a.origin() + "public/ ") && said.contains(covia.venue.Engine.OUTBOUND_DESTINATION + "."), said);
+	}
+
+	/** A rule's gate is told the address as {@code http:get} would send it, and what the gate says of it isn't passed on. */
+	@Test
+	void aRulesGateIsToldTheResolvedAddressAndItsRefusalKeepsNoKey() throws Exception {
+		AString owner = owner("web-rules-gate");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		run("v/ops/rule/create", Maps.of("name", "web", "with", "outbound", "can", "outbound/http/get",
+			"nb", Maps.of("gate", WebModel.QUOTING_GATE)), RequestContext.of(owner));
+		String said = rootMessage(assertThrows(Exception.class,
+			() -> run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "x/../gated?key=SECRET"), tau)));
+		assertTrue(said.contains("(\"" + covia.venue.Engine.OUTBOUND_DESTINATION + "\", refused)"), said);
+		assertFalse(said.contains("SECRET") || a.got("gated"), said);
+	}
+
+	/** Each address a site redirects to answers to the rules like the first. */
+	@Test
+	void aRedirectAnswersToTheOwnersRulesToo() throws Exception {
+		AString owner = owner("web-rules-redirect");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		try (Site r = new Site()) {
+			run("v/ops/rule/create", Maps.of("name", "web", "with", "outbound", "can", "outbound/http/get",
+				"nb", Maps.of("url", r.origin())), RequestContext.of(owner));
+			r.redirectTo = b.origin() + "ruled-landing";
+			String said = rootMessage(assertThrows(Exception.class,
+				() -> run(WebGateway.FETCH_OP, Maps.of("url", r.origin() + "redirect"), tau)));
+			assertTrue(said.contains("Refused by a rule on") && said.endsWith(WebGateway.OPENED.formatted("localhost")), said);
+			assertFalse(said.contains(WebGateway.NOTHING_SENT), said);
+			assertFalse(b.got("ruled-landing"), b.seen.toString());
+		}
+	}
+
+	// ------------------------------------------------------------------
 	// Clean chats
 	// ------------------------------------------------------------------
 
@@ -1293,6 +1381,8 @@ class WebGatewayTest {
 	 */
 	public static final class WebModel extends AAdapter {
 		static final String OPERATION = "v/ops/webscript/llm";
+		/** A gate that refuses every use and quotes its address, unless it has dot segments. */
+		static final String QUOTING_GATE = "v/ops/webscript/gate";
 		static final String MARK = "STEPS:";
 
 		static String steps(String[]... calls) {
@@ -1316,10 +1406,18 @@ class WebGatewayTest {
 			installAsset("webscript/llm", RT.ensureMap(JSON.parse("{\"name\":\"Web test model\","
 				+ "\"description\":\"Test-only scripted model\",\"operation\":{\"adapter\":\"webscript:llm\","
 				+ "\"input\":{\"type\":\"object\"}}}")));
+			installAsset("webscript/gate", RT.ensureMap(JSON.parse("{\"name\":\"Quoting gate\","
+				+ "\"description\":\"Test-only gate that refuses\",\"operation\":{\"adapter\":\"webscript:gate\","
+				+ "\"input\":{\"type\":\"object\"}}}")));
 		}
 
 		@Override
 		public CompletableFuture<ACell> invokeFuture(RequestContext ctx, AMap<AString, ACell> meta, ACell input) {
+			ACell use = RT.getIn(input, "destination");
+			if (use != null) {
+				return CompletableFuture.failedFuture(new covia.exception.AuthException(
+					String.valueOf(use).contains("..") ? "unresolved" : "no (\"" + use + "\", refused)"));
+			}
 			AVector<?> messages = (RT.getIn(input, "messages") instanceof AVector<?> v) ? v : Vectors.empty();
 			String last = null;
 			int done = 0;

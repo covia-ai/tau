@@ -164,10 +164,10 @@ no sign that nothing is there.
 
 A returning owner can authorise takeover; a new installation cannot, because
 it does not hold the incumbent's seed. After unlock, the newcomer identifies
-the incumbent using a short-lived operator token signed by that seed. It
-requires a matching Tau identity and obtains the process and store details,
-including the format of the store and of each adapter's state in it, then
-requests authenticated shutdown. If any of them is newer than the newcomer
+the incumbent using an operator token signed by that seed, made for that one
+request ([SECURITY.md](SECURITY.md)). It requires a matching Tau identity and
+obtains the process and store details, including the format of the store and
+of each adapter's state in it, then requests authenticated shutdown. If any of them is newer than the newcomer
 reads, it refuses and leaves the incumbent running, since nothing else could
 open the store.
 Each answer from the port, headers and body, has to come within its time
