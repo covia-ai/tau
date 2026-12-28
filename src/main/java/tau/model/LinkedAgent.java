@@ -4,9 +4,11 @@ import java.net.URI;
 import java.util.Locale;
 
 import convex.core.data.ACell;
+import convex.core.data.AMap;
 import convex.core.data.AString;
 import convex.core.data.AVector;
 import convex.core.lang.RT;
+import covia.venue.Admission;
 
 /**
  * A linked agent (docs/REMOTE_AGENTS.md, "Linked agents"): an agent outside
@@ -19,9 +21,8 @@ import convex.core.lang.RT;
  * @param endpoint where the venue sends its messages, as the record holds it
  * @param host     the endpoint's host, with its port when it names one; null when the endpoint is not an address
  * @param accepts  who may message it
- * @param keyName  the name of the owner's secret that holds its key ({@code s/NAME}); null when it has none
  */
-public record LinkedAgent(String endpoint, String host, Accepts accepts, String keyName) {
+public record LinkedAgent(String endpoint, String host, Accepts accepts) {
 
 	/** The adapter an agent's record names when the venue reaches it over A2A. */
 	public static final String ADAPTER = "a2a";
@@ -32,8 +33,8 @@ public record LinkedAgent(String endpoint, String host, Accepts accepts, String 
 		OWNER("Only you"),
 		/** Absent: the owner, and those of their agents whose permissions cover asking other agents. */
 		AGENTS("You and your agents"),
-		/** Principals the owner named, beside the owner and their agents. */
-		NAMED("You, your agents and others you named"),
+		/** The principals the agent's policy names, beside the owner and their agents. */
+		NAMED("You, your agents and those it names"),
 		/** {@code "anyone"}: every caller the venue lets in. */
 		ANYONE("Anyone");
 
@@ -45,21 +46,24 @@ public record LinkedAgent(String endpoint, String host, Accepts accepts, String 
 		}
 
 		/**
-		 * The policy an agent's {@code config.accepts} holds. Covia reads a
-		 * value it does not know as admitting nobody, which leaves the owner
-		 * and their agents, so that is what it is shown as.
+		 * The policy an agent's configuration holds, as Covia reads it
+		 * ({@link Admission#policy}). Covia admits nobody on a value it
+		 * cannot read, which leaves the owner and their agents, so that is
+		 * what such a value is shown as.
 		 */
-		public static Accepts of(ACell accepts) {
+		public static Accepts of(AMap<AString, ACell> config) {
+			ACell accepts = Admission.policy(config);
+			if (accepts == null || Admission.problem(accepts) != null) return AGENTS;
 			if (accepts instanceof AVector<?> named) return named.isEmpty() ? AGENTS : NAMED;
-			AString word = RT.ensureString(accepts);
-			if (word == null) return AGENTS;
-			return switch (word.toString()) {
-				case "owner" -> OWNER;
-				case "anyone" -> ANYONE;
-				case "venue" -> NAMED;
-				default -> AGENTS;
-			};
+			if (Admission.OWNER.equals(accepts)) return OWNER;
+			if (Admission.ANYONE.equals(accepts)) return ANYONE;
+			return NAMED;
 		}
+	}
+
+	/** Where a linked agent lives, in words: its host, or that it is not known. */
+	public String livesOn() {
+		return (host == null) ? "Unknown" : host;
 	}
 
 	/** The linked agent an agent's record describes, or null when the record is not of one. */
@@ -67,9 +71,7 @@ public record LinkedAgent(String endpoint, String host, Accepts accepts, String 
 		AString adapter = RT.ensureString(RT.getIn(record, "agent", "adapter"));
 		if (adapter == null || !ADAPTER.equals(adapter.toString())) return null;
 		String endpoint = text(RT.getIn(record, "agent", "endpoint"));
-		String secret = text(RT.getIn(record, "agent", "auth", "secret"));
-		return new LinkedAgent(endpoint, host(endpoint), Accepts.of(RT.getIn(record, "config", "accepts")),
-			(secret != null && secret.startsWith("s/")) ? secret.substring(2) : null);
+		return new LinkedAgent(endpoint, host(endpoint), Accepts.of(RT.ensureMap(RT.getIn(record, "config"))));
 	}
 
 	/** The host of {@code address}, with its port when it names one; null when it is not an address with a host. */

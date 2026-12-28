@@ -103,7 +103,7 @@ public final class AgentRoster {
 		LinkedAgent linked = (role == null) ? LinkedAgent.of(record) : null;
 		if (linked != null) {
 			return new Row(id, AgentRef.displayName(record, id, standardId), Kind.LINKED,
-				(linked.host() == null) ? "Unknown" : linked.host(), AgentInfo.state(run), linked.accepts().label, null, did, run);
+				linked.livesOn(), AgentInfo.state(run), linked.accepts().label, null, did, run);
 		}
 		return new Row(id, AgentRef.displayName(record, id, standardId), (role != null) ? Kind.VENUE : Kind.YOURS,
 			"This computer", AgentInfo.state(run), (role != null) ? "Looks after this computer" : "Acts for you", role, did, run);

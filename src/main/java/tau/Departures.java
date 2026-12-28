@@ -407,7 +407,9 @@ public final class Departures {
 	/**
 	 * The steps in {@code owner}'s job records that left: what you, Tau, a
 	 * schedule or a god ran directly. Jobs an agent started are its own
-	 * calls, which its conversation already holds ({@link #fromAgent}).
+	 * calls, which its conversation already holds ({@link #fromAgent}),
+	 * except a linked agent's turn ({@link #linkedTurn}), which no
+	 * conversation holds as a call.
 	 */
 	public static List<Step> fromJobs(Index<Blob, ACell> jobs, String owner, Lookup lookup) {
 		List<Step> out = new ArrayList<>();
@@ -417,7 +419,7 @@ public final class Departures {
 			AMap<AString, ACell> record = RT.ensureMap(e.getValue());
 			if (record == null) continue;
 			JobList.Job job = JobList.project(e.getKey(), record, owner);
-			if (job.starter() == JobList.Starter.AGENTS) continue;
+			if (job.starter() == JobList.Starter.AGENTS && !linkedTurn(job.operation(), record.get(covia.api.Fields.INPUT))) continue;
 			Where where = classify(job.operation(), record.get(covia.api.Fields.INPUT), lookup);
 			if (where == null) continue;
 			String error = text(record, "error");
@@ -436,6 +438,19 @@ public final class Departures {
 			}
 		}
 		return out;
+	}
+
+	/**
+	 * Whether a job is a linked agent's turn sent to its endpoint
+	 * (docs/REMOTE_AGENTS.md, "Linked agents"). Covia starts it for whoever
+	 * made the link, which may be one of the owner's agents, and it is in no
+	 * conversation as a tool call: the conversation that asked holds only the
+	 * question to the linked agent. It is told from an agent's own A2A call by
+	 * carrying the linked agent's definition, where a call names an import.
+	 */
+	static boolean linkedTurn(String operation, ACell input) {
+		return "v/ops/a2a/send".equals(operation)
+			&& tau.model.LinkedAgent.ADAPTER.equals(text(RT.getIn(input, "agent", "agent"), "adapter"));
 	}
 
 	/**

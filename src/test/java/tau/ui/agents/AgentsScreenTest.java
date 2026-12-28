@@ -142,8 +142,10 @@ class AgentsScreenTest {
 		screen.showFilter("All");
 		assertEquals(4, screen.visibleRows().size());
 		JPopupMenu menu = screen.menuFor(mina);
-		assertEquals(List.of("Open", "Agent info", "Copy id"), labels(menu),
-			"no Permissions, and no Delete until removing a link also removes its key");
+		assertEquals(List.of("Open", "Agent info", "Copy id", "Delete…"), labels(menu),
+			"its permissions are not the owner's to set here");
+		assertTrue(AgentsScreen.deleteQuestion(mina).contains("key stays in your Secrets"), "deleting says what it leaves");
+		assertFalse(AgentsScreen.deleteQuestion(scribe).contains("Secrets"));
 		item(menu, "Open").doClick(0);
 		assertEquals(List.of("open mina"), calls);
 	}

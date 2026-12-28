@@ -83,9 +83,30 @@ class AgentRosterTest {
 			"Tau", false).grant());
 		assertEquals("Anyone", AgentRoster.row("mina", linked("https://a.example/rpc", Strings.create("anyone")), null, OWNER,
 			"Tau", false).grant());
-		assertEquals("You, your agents and others you named", AgentRoster.row("mina",
+		assertEquals("You, your agents and those it names", AgentRoster.row("mina",
 			linked("https://a.example/rpc", convex.core.data.Vectors.of(Strings.create("did:key:zFriend"))), null, OWNER, "Tau",
 			false).grant());
+	}
+
+	@Test
+	void accessIsReadAsCoviaReadsIt() {
+		// The older way of opening an agent to anyone, which Covia still reads.
+		AMap<AString, ACell> old = linked("https://a.example/rpc", null);
+		old = old.assoc(Agent.KEY_CONFIG, Maps.of(Strings.create("name"), Strings.create("Mina"),
+			Strings.create("a2a"), Maps.of(Strings.create("public"), convex.core.data.prim.CVMBool.TRUE,
+				Strings.create("caps"), convex.core.data.Vectors.empty())));
+		assertEquals("Anyone", AgentRoster.row("mina", old, null, OWNER, "Tau", false).grant());
+		// A value Covia cannot read admits nobody new: the owner and their agents are who is left.
+		assertEquals("You and your agents", AgentRoster.row("mina",
+			linked("https://a.example/rpc", convex.core.data.Vectors.of(convex.core.data.prim.CVMLong.ONE)), null, OWNER, "Tau",
+			false).grant());
+		assertEquals("You and your agents", AgentRoster.row("mina", linked("https://a.example/rpc", Strings.create("everybody")),
+			null, OWNER, "Tau", false).grant());
+	}
+
+	@Test
+	void aLinkedAgentWhoseAddressCannotBeReadLivesSomewhereUnknown() {
+		assertEquals("Unknown", AgentRoster.row("mina", linked("not an address", null), null, OWNER, "Tau", false).venue());
 	}
 
 	@Test

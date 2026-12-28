@@ -43,9 +43,10 @@ import tau.ui.shell.Keys;
 /**
  * Agents: every agent this computer's venue knows, which Tau coordinates under
  * your identity. Your own agents, the venue's own agents (when acting as the
- * operator), and outside agents that reach the venue over MCP with a named
- * token. Columns: agent and id, kind, where its instance lives, state, and
- * grant. Tabs: All, Yours, Outside. "Add an agent" is the view's one primary
+ * operator), linked agents the venue reaches over A2A, and outside agents that
+ * reach the venue over MCP with a named token. Columns: agent and id, kind,
+ * where its instance lives, state, and grant. Tabs: All, Yours, Linked,
+ * Connected. "Add an agent" is the view's one primary
  * action. Agents are shown by name and id, never with a face.
  *
  * <p>Dumb: the window supplies the rows and performs every action.
@@ -74,7 +75,7 @@ public final class AgentsScreen extends JPanel {
 	 * @param kind   what it is
 	 * @param venue  where its instance lives, in words
 	 * @param state  in words
-	 * @param grant  what it may do, in words
+	 * @param grant  what it may do, in words; for a linked agent, who may message it
 	 * @param role   for the venue's own agents, its role ("the administrator"); else null
 	 * @param did    its identity (an agent's DID), from which its mark and fingerprint come; null when it has none to show
 	 * @param status its run state as the venue names it ({@code RUNNING}, {@code SLEEPING}, …), from which the
@@ -853,7 +854,7 @@ public final class AgentsScreen extends JPanel {
 		mcp.setToolTipText("For an agent you already use: a token with only the access you choose (Settings → Access)");
 		mcp.addActionListener(e -> host.connectOutside());
 		menu.add(mcp);
-		JMenuItem a2a = new JMenuItem("Connected · A2A (coming)");
+		JMenuItem a2a = new JMenuItem("Linked · A2A (coming)");
 		a2a.setEnabled(false);
 		menu.add(a2a);
 		JMenuItem peer = new JMenuItem("A peer's agent (coming)");
@@ -907,19 +908,30 @@ public final class AgentsScreen extends JPanel {
 			did.addActionListener(e -> host.copy(row.did()));
 			menu.add(did);
 		}
-		if (row.kind() == Kind.YOURS) {
+		if (row.kind() == Kind.YOURS || row.kind() == Kind.LINKED) {
 			menu.addSeparator();
 			JMenuItem delete = new JMenuItem("Delete…");
 			delete.setEnabled(!row.id().equals(standardId));
 			delete.addActionListener(e -> {
-				if (Dialogs.confirmDanger(this, "Delete agent",
-					"Delete " + row.name() + "? Its conversations and memory will be removed. This can't be undone.")) {
-					host.delete(row);
-				}
+				if (Dialogs.confirmDanger(this, "Delete agent", deleteQuestion(row))) host.delete(row);
 			});
 			menu.add(delete);
 		}
 		return menu;
+	}
+
+	/**
+	 * What deleting {@code row} is asked with. A linked agent has no memory
+	 * here, the agent itself goes on elsewhere, and its key is a secret of the
+	 * owner's that deleting the agent leaves in place.
+	 */
+	static String deleteQuestion(Row row) {
+		if (row.kind() == Kind.LINKED) {
+			return "Delete " + row.name() + "? Its conversations here will be removed, and your agents can no longer reach it. "
+				+ "The agent itself is not told, and its key stays in your Secrets until you delete it there. "
+				+ "This can't be undone.";
+		}
+		return "Delete " + row.name() + "? Its conversations and memory will be removed. This can't be undone.";
 	}
 
 	private final class Model extends AbstractTableModel {

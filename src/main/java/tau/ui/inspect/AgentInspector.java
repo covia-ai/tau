@@ -219,7 +219,7 @@ public final class AgentInspector {
 			h.add(Styles.classes(Labels.small(doing(call)), Styles.SMALL), "growx, wmin 0, wrap");
 		}
 		// These wrap, so the header reads in full in the docked inspector too.
-		h.add(tau.ui.components.SelectableText.description("Lives on this computer · " + activity(a)).small(),
+		h.add(tau.ui.components.SelectableText.description(livesOn(a) + " · " + activity(a)).small(),
 			"growx, wmin 0, w 10::, wrap");
 		if (reveal != null) {
 			boolean wide = unrestricted(a);
@@ -530,6 +530,17 @@ public final class AgentInspector {
 		if (pin.label() != null) sb.append("  ·  ").append(pin.label());
 		if (pin.budget() > 0) sb.append(String.format("  ·  %,d bytes", pin.budget()));
 		return sb.toString();
+	}
+
+	/** Where the agent lives: this computer, or for a linked agent the host the venue reaches it at. */
+	static String livesOn(AgentInfo.Summary a) {
+		tau.model.LinkedAgent linked = null;
+		try {
+			if (a.rawJson() != null) linked = tau.model.LinkedAgent.of(convex.core.util.JSON.parse(a.rawJson()));
+		} catch (RuntimeException e) {
+			// A summary that cannot be read names no link.
+		}
+		return (linked == null) ? "Lives on this computer" : "Linked over A2A · lives on " + linked.livesOn();
 	}
 
 	private static String activity(AgentInfo.Summary a) {
