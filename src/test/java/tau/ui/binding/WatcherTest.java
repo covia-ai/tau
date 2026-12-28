@@ -476,6 +476,7 @@ class WatcherTest {
 			root.set(CVMLong.create(2));
 			watcher.changes();
 		});
+		settle(); // the dialog is open, and its last event queued
 		settle();
 		assertEquals(List.of(CVMLong.create(2), CVMLong.create(2)), duringDialog);
 	}
