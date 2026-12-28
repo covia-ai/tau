@@ -4821,7 +4821,7 @@ public final class Tau {
 					case PAUSE -> JobList.pause(acting, job.id());
 					case RESUME -> JobList.resume(acting, job.id());
 					case CANCEL -> JobList.cancel(acting, job.id());
-					case MESSAGE -> JobList.message(acting, job.id(), message);
+					case MESSAGE -> JobList.message(acting, job, message);
 				}
 				note = switch (control) {
 					case PAUSE -> "Asked to pause " + job.title() + ".";

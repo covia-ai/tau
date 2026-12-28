@@ -491,4 +491,20 @@ class McpServersTest {
 		ACell got = call(o, Maps.of("server", "plain", "tool", "list_issues"));
 		assertEquals("ran list_issues", RT.getIn(got, "result").toString(), "as the server sent it");
 	}
+
+	/** A call waits for as long as its tool runs, so stopping it has to reach the server, not only the job. */
+	@Test
+	void stoppingACallEndsItAtTheServer() throws Exception {
+		try (McpStub st = new McpStub(McpStub.standardTools())) {
+			Owner o = owner("mcp-stop");
+			assertTrue(o.servers().add("Holding", st.url(), "hold-token").ok());
+			st.mode = McpStub.Mode.HOLD;
+			covia.grid.Job job = venue.engine().jobs().invokeOperation(McpServersAdapter.CALL_OP,
+				Maps.of("server", "holding", "tool", "list_issues"), o.assistant());
+			ACell call = st.held.get(20, TimeUnit.SECONDS);
+			venue.engine().jobs().cancelJob(job.getID(), RequestContext.of(o.did()));
+			assertEquals(call, st.cancelled.get(20, TimeUnit.SECONDS), "the server is told which call");
+			assertEquals(covia.grid.Status.CANCELLED, job.getStatus());
+		}
+	}
 }

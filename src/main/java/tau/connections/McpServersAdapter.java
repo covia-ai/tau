@@ -3,6 +3,8 @@ package tau.connections;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
+import java.util.function.Supplier;
 
 import convex.core.data.ACell;
 import convex.core.data.AMap;
@@ -240,7 +242,7 @@ public final class McpServersAdapter extends AAdapter {
 			}
 			return switch (op) {
 				case "tools" -> CompletableFuture.completedFuture(tools(owner, input));
-				case "call" -> CompletableFuture.supplyAsync(() -> call(owner, input), VIRTUAL_EXECUTOR);
+				case "call" -> stoppable(() -> call(owner, input));
 				default -> throw new InvalidInputException("Unknown MCP servers operation: " + op);
 			};
 		} catch (RuntimeException e) {
@@ -287,6 +289,28 @@ public final class McpServersAdapter extends AAdapter {
 				"host", s.host(), "tools", ts));
 		}
 		return Maps.of("servers", out, "notice", NOTICE);
+	}
+
+	/**
+	 * Runs {@code work} on a thread of its own, interrupted when the future
+	 * this returns is cancelled, as stopping its job does. The venue's MCP
+	 * client waits for as long as a tool runs, up to an hour, and an interrupt is
+	 * what ends its wait and cancels the call at the server; cancelling a
+	 * {@code supplyAsync} would leave both running.
+	 */
+	private static CompletableFuture<ACell> stoppable(Supplier<ACell> work) {
+		CompletableFuture<ACell> result = new CompletableFuture<>();
+		Future<?> worker = VIRTUAL_EXECUTOR.submit(() -> {
+			try {
+				result.complete(work.get());
+			} catch (Throwable t) {
+				result.completeExceptionally(t);
+			}
+		});
+		result.whenComplete((value, failure) -> {
+			if (result.isCancelled()) worker.cancel(true);
+		});
+		return result;
 	}
 
 	/** Runs one switched-on tool at its server's recorded address, with the owner's token for it. */

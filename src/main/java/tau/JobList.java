@@ -52,6 +52,9 @@ public final class JobList {
 	static final String OP_PAUSE = "v/ops/job/pause";
 	static final String OP_RESUME = "v/ops/job/resume";
 	static final String OP_MESSAGE = "v/ops/job/message";
+	/** Covia's operation that adds a message to an agent's task. */
+	static final String OP_AGENT_MESSAGE = "v/ops/agent/message";
+	private static final AString K_PROGRESS = Strings.intern("progress");
 	private static final long TIMEOUT_SECONDS = 30;
 	private static final AString K_OWNER = Strings.intern("owner");
 	private static final AString K_PARENT = Strings.intern("parent");
@@ -255,9 +258,65 @@ public final class JobList {
 			return finished() || timedOut();
 		}
 
-		/** Whether it can be sent a message: it is still going or waiting for an answer. */
+		/** Whether it waits for the owner: for an answer, or to sign in somewhere. */
+		public boolean waiting() {
+			return group() == Group.WAITING;
+		}
+
+		/** Whether what it waits for is leave to go on somewhere (signing in, giving permission), not an answer in words. */
+		public boolean needsLeave() {
+			return "AUTH_REQUIRED".equals(status);
+		}
+
+		/** The adapter that runs it, as its record names it, without the operation's own part; null when it names none. */
+		private String adapter() {
+			String named = str(record.get(Fields.ADAPTER));
+			if (named == null) return null;
+			int colon = named.indexOf(':');
+			return (colon < 0) ? named : named.substring(0, colon);
+		}
+
+		/** Whether it is a question put to the owner's Inbox, which is answered there and takes no message. */
+		public boolean inboxQuestion() {
+			return "hitl".equals(adapter()) || (operation != null && operation.endsWith("/hitl/request"));
+		}
+
+		/** Whether Covia's agent adapter runs it: an agent was asked, in a chat or by a task. */
+		private boolean askedAnAgent() {
+			return "agent".equals(adapter()) || (adapter() == null && operation != null
+				&& (operation.endsWith("/agent/request") || operation.endsWith("/agent/chat")));
+		}
+
+		/** The full address of the agent that was asked, which reaches it under whoever's account it is; null when no agent was. */
+		public String agentAddress() {
+			return askedAnAgent() ? str(record.get(Fields.ADDRESS)) : null;
+		}
+
+		/** Whether it is a task handed to an agent, not a chat with one: the agent's task then takes its messages. */
+		public boolean agentTask() {
+			if (agentAddress() == null) return false;
+			String named = str(record.get(Fields.ADAPTER));
+			boolean chat = (named != null && named.endsWith(":chat")) || (operation != null && operation.endsWith("/chat"));
+			return !chat;
+		}
+
+		/**
+		 * What a waiting job says it waits for, as whoever runs it put it (its
+		 * record's progress message, read as Covia reads it), with anything
+		 * shaped like a key masked; null when it is not waiting or says nothing.
+		 * Covia marks a job waiting a moment before it writes the words, so an
+		 * earlier progress line can show until the record is next read.
+		 */
+		public String question() {
+			if (!waiting()) return null;
+			String asked = covia.grid.Job.progressMessage(record.get(K_PROGRESS));
+			return (asked == null || asked.isBlank()) ? null : KeyShapes.maskKeys(asked);
+		}
+
+		/** Whether it can be sent a message: it is still going or waiting, and something would receive it. */
 		public boolean canMessage() {
-			return !ended();
+			// An agent's job with no address has nowhere a message would be kept.
+			return !ended() && !inboxQuestion() && !(askedAnAgent() && agentAddress() == null);
 		}
 
 		/** How long it ran, or has run so far at {@code now}. */
@@ -432,9 +491,34 @@ public final class JobList {
 		control(client, OP_RESUME, Maps.of(Fields.ID, id));
 	}
 
-	/** Delivers {@code message} to job {@code id}: input it asked for, or a word for the agent running it. */
-	public static void message(Venue client, String id, String message) throws Exception {
-		control(client, OP_MESSAGE, Maps.of(Fields.ID, id, Fields.MESSAGE, message));
+	/**
+	 * Delivers {@code message} to {@code job}: the answer it waits for, or more
+	 * for whoever runs it. A job in which an agent was asked takes it through
+	 * Covia's {@code agent:message} to that agent's address: naming the task
+	 * for a task handed over, else the chat it belongs to, as the chat's own
+	 * box does while a reply is on its way. Covia queues it for one of the
+	 * venue's own agents and passes it on for a linked one. Any other job
+	 * takes it through {@code job:message}, as the {@code content} of a
+	 * message; Covia refuses it for a job that takes none.
+	 */
+	public static void message(Venue client, Job job, String message) throws Exception {
+		Call call = messageCall(job, message);
+		control(client, call.operation(), call.input());
+	}
+
+	/** An operation and its input. */
+	record Call(String operation, AMap<AString, ACell> input) { }
+
+	/** The call that delivers {@code message} to {@code job} ({@link #message}). */
+	static Call messageCall(Job job, String message) {
+		String address = job.agentAddress();
+		if (address == null) {
+			return new Call(OP_MESSAGE, Maps.of(Fields.ID, job.id(), Fields.MESSAGE, Maps.of("content", message)));
+		}
+		AMap<AString, ACell> input = Maps.of(Fields.AGENT_ID, address, Fields.MESSAGE, message);
+		if (job.agentTask()) input = input.assoc(Fields.TASK_ID, Strings.create(job.id()));
+		else if (job.session() != null) input = input.assoc(Fields.SESSION_ID, Strings.create(job.session()));
+		return new Call(OP_AGENT_MESSAGE, input);
 	}
 
 	private static void control(Venue client, String op, AMap<AString, ACell> input) throws Exception {
