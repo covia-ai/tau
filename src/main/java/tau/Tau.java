@@ -3744,7 +3744,7 @@ public final class Tau {
 			switch (bind) {
 				case FIRST -> {
 					window.showChat(v, session, id, turns);
-					tellAgentsName(v, id); // any that were busy when it last changed
+					tellAgentsName(v, id); // any it couldn't tell when it last changed
 					if (chooseModel) {
 						chooseModel = false;
 						window.finishSetup();

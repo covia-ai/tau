@@ -1519,7 +1519,7 @@ public final class MainWindow extends JFrame {
 		this.identity = identity;
 		updateWho();
 		refreshSettings();
-		chatPanel.appendSystem("Okay, I'll call you " + identity.name() + " from now on.");
+		chatPanel.ownerRenamed(identity.name());
 	}
 
 	/** Clears every current-user UI binding while the venue keeps running. */

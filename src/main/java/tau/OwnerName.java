@@ -13,6 +13,7 @@ import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.lang.RT;
 import covia.api.Fields;
+import covia.venue.RequestContext;
 import tau.chat.ChatSession;
 
 /**
@@ -28,7 +29,7 @@ final class OwnerName {
 
 	private static final String OP_UPDATE = "v/ops/agent/update";
 	private static final long TIMEOUT_SECONDS = 20;
-	/** How long an agent that is busy is tried for, and the waits between tries. */
+	/** How long an agent that refuses is tried for, and the waits between tries. */
 	private static final long GIVE_UP_MILLIS = 15 * 60_000, FIRST_WAIT_MILLIS = 1_000, LONGEST_WAIT_MILLIS = 30_000;
 
 	private OwnerName() {
@@ -36,8 +37,8 @@ final class OwnerName {
 
 	/**
 	 * Tells every agent of {@code owner}, on a thread of its own. An agent
-	 * writing a reply can't be changed until it is done, so it is tried again
-	 * for a while, and else at the next start. Stops once {@code wanted} is false.
+	 * writing a reply has the new name from its next one. One whose change is
+	 * refused is tried again for a while, and else at the next start. Stops once {@code wanted} is false.
 	 */
 	static void tell(EmbeddedVenue venue, String owner, String name, BooleanSupplier wanted) {
 		Thread.ofVirtual().name("tau-owner-name").start(() -> {
@@ -68,7 +69,8 @@ final class OwnerName {
 			if (told == null || told.toString().equals(name)) continue;
 			ACell load = Maps.of(ChatSession.CONTEXT_LOAD_KEY, Maps.of("input", Maps.of("userName", Strings.create(name))));
 			try {
-				venue.clientAs(owner).run(OP_UPDATE, Maps.of(Fields.AGENT_ID, agent, Fields.CONFIG, Maps.of(Fields.LOADS, load)))
+				venue.engine().jobs().invokeInternal(OP_UPDATE, // no job kept: the owner didn't start this
+					Maps.of(Fields.AGENT_ID, agent, Fields.CONFIG, Maps.of(Fields.LOADS, load)), RequestContext.of(Strings.create(owner)))
 					.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 			} catch (InterruptedException e) {
 				throw e;
