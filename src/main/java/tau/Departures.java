@@ -497,23 +497,24 @@ public final class Departures {
 			AMap<AString, ACell> record = RT.ensureMap(e.getValue());
 			if (record == null) continue;
 			JobList.Job job = JobList.project(e.getKey(), record, owner);
-			if (job.starter() == JobList.Starter.AGENTS && !linkedTurn(job.operation(), record.get(covia.api.Fields.INPUT))) continue;
-			Where where = classify(job.operation(), record.get(covia.api.Fields.INPUT), lookup);
+			String op = plain(job.operation());
+			if (job.starter() == JobList.Starter.AGENTS && !linkedTurn(op, record.get(covia.api.Fields.INPUT))) continue;
+			Where where = classify(op, record.get(covia.api.Fields.INPUT), lookup);
 			if (where == null) continue;
 			String error = text(record, "error");
-			if (webRefused(job.operation(), error)) continue;
+			if (webRefused(op, error)) continue;
 			if (where.kind() == Kind.MODEL && hadNoKey(record)) continue;
 			if (where.kind() == Kind.TOOL_SERVER && neverSent(record)) continue;
 			// A look for a new version that was not Tau's own was refused before anything was sent.
-			if (isUpdateCheck(job.operation()) && refused(record)) continue;
+			if (isUpdateCheck(op) && refused(record)) continue;
 			// The gateway's own words only: its refusal, or its result's redirects field, never the page.
 			String said = (error != null) ? error : text(record.get(covia.api.Fields.OUTPUT), "redirects");
-			String who = isUpdateCheck(job.operation()) ? UPDATE_CHECK
+			String who = isUpdateCheck(op) ? UPDATE_CHECK
 				: (job.starter() == JobList.Starter.YOU) ? JobList.Starter.YOU.label
 				: (job.agent() != null ? job.agent() : lastSegment(job.caller()));
-			out.add(new Step(job.created(), who, where.kind(), where.destination(), job.operation(), job.id()));
-			for (String hop : webHops(job.operation(), said, where.destination())) {
-				out.add(new Step(job.created(), who, Kind.WEB, hop, job.operation(), job.id()));
+			out.add(new Step(job.created(), who, where.kind(), where.destination(), op, job.id()));
+			for (String hop : webHops(op, said, where.destination())) {
+				out.add(new Step(job.created(), who, Kind.WEB, hop, op, job.id()));
 			}
 		}
 		return out;
