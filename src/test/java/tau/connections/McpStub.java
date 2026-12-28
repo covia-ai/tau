@@ -31,7 +31,7 @@ import convex.core.util.JSON;
 public final class McpStub implements AutoCloseable {
 
 	/** How the stub answers. */
-	public enum Mode { MCP, REFUSE_401, REFUSE_403, NOT_MCP, SLOW, REDIRECT, STALL }
+	public enum Mode { MCP, REFUSE_401, REFUSE_403, NOT_MCP, SLOW, REDIRECT, STALL, HOLD }
 
 	/** One tool the stub lists: its name, description and annotations (any may be null). */
 	public record Tool(String name, String description, Boolean readOnly, Boolean destructive) {
@@ -45,6 +45,10 @@ public final class McpStub implements AutoCloseable {
 	public volatile Mode mode = Mode.MCP;
 	/** Holds {@link Mode#STALL}'s answers open until the stub closes. */
 	private final java.util.concurrent.CountDownLatch closing = new java.util.concurrent.CountDownLatch(1);
+	/** Completes when {@link Mode#HOLD} has a tool call, which it answers only once the stub closes. */
+	public final java.util.concurrent.CompletableFuture<ACell> held = new java.util.concurrent.CompletableFuture<>();
+	/** The id of the request a client has said it no longer waits for ({@code notifications/cancelled}). */
+	public final java.util.concurrent.CompletableFuture<ACell> cancelled = new java.util.concurrent.CompletableFuture<>();
 	public volatile String serverName = "Stub tools";
 	public volatile String serverVersion = "1.2.3";
 	public volatile String requiredBearer;
@@ -157,6 +161,7 @@ public final class McpStub implements AutoCloseable {
 			}
 			ACell id = RT.getIn(msg, "id");
 			if (id == null) {
+				if ("notifications/cancelled".equals(method)) cancelled.complete(RT.getIn(msg, "params", "requestId"));
 				x.sendResponseHeaders(202, -1); // a notification
 				return;
 			}
@@ -168,6 +173,14 @@ public final class McpStub implements AutoCloseable {
 				case "tools/call" -> {
 					String name = String.valueOf(RT.getIn(msg, "params", "name"));
 					called.add(name);
+					if (mode == Mode.HOLD) {
+						held.complete(id);
+						try {
+							closing.await();
+						} catch (InterruptedException e) {
+							Thread.currentThread().interrupt();
+						}
+					}
 					if (echo) {
 						String said = tau.EchoChecks.echo(auth, bearer(auth), x.getRequestURI().toString());
 						yield "fail_echo".equals(name)
