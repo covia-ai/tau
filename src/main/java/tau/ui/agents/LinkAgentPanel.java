@@ -36,6 +36,9 @@ public final class LinkAgentPanel extends JPanel {
 	static final String ONLY_ME = "Only me";
 	static final String MY_AGENTS = "Me and my agents";
 	static final String ANYONE = "Anyone";
+	static final String NO_KEY = "Leave the key empty if the agent asks for none.";
+	static final String UNPROTECTED = "This address is not https, so the key would be sent unprotected. "
+		+ "Use it only for an agent on this computer or a network you trust.";
 
 	private final JTextField address = new JTextField(28);
 	private final JPasswordField key = Fields.secret(new JPasswordField(28));
@@ -44,6 +47,8 @@ public final class LinkAgentPanel extends JPanel {
 	private final JRadioButton myAgents = new JRadioButton(MY_AGENTS, true);
 	private final JRadioButton anyone = new JRadioButton(ANYONE);
 	private final SelectableText who = SelectableText.description(" ").small().unfocusable();
+	/** Under the key: that it may be left empty, or in amber that this address would carry it unprotected. */
+	private final SelectableText keyNote = SelectableText.description(NO_KEY).small().unfocusable();
 	private final JButton link = Buttons.primary("Link");
 
 	public LinkAgentPanel() {
@@ -51,7 +56,7 @@ public final class LinkAgentPanel extends JPanel {
 		setOpaque(false);
 		address.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "https://agents.example.org/a2a");
 		address.setToolTipText("The agent's A2A address, as its owner gave it");
-		key.setToolTipText("Kept in your Secrets, and sent only to this agent's address");
+		key.setToolTipText("Kept in your Secrets, and sent to this agent with each message");
 		name.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "e.g. Mina");
 		name.setToolTipText("What the agent is called here");
 		ButtonGroup group = new ButtonGroup();
@@ -66,8 +71,7 @@ public final class LinkAgentPanel extends JPanel {
 		add(address);
 		add(Labels.text("Key"));
 		add(key);
-		add(SelectableText.description("Leave the key empty if the agent asks for none.").small().unfocusable(),
-			"skip, growx, wmin 0");
+		add(keyNote, "skip, growx, wmin 0");
 		add(Labels.text("Name"));
 		add(name);
 		add(Labels.text("Who may message it"), "aligny top, gaptop 6");
@@ -79,12 +83,13 @@ public final class LinkAgentPanel extends JPanel {
 		add(choices, "gaptop 6");
 		add(who, "skip, growx, wmin 0");
 		DocumentListener follow = new DocumentListener() {
-			@Override public void insertUpdate(DocumentEvent e) { link.setEnabled(ready()); }
-			@Override public void removeUpdate(DocumentEvent e) { link.setEnabled(ready()); }
-			@Override public void changedUpdate(DocumentEvent e) { link.setEnabled(ready()); }
+			@Override public void insertUpdate(DocumentEvent e) { follow(); }
+			@Override public void removeUpdate(DocumentEvent e) { follow(); }
+			@Override public void changedUpdate(DocumentEvent e) { follow(); }
 		};
 		address.getDocument().addDocumentListener(follow);
 		name.getDocument().addDocumentListener(follow);
+		key.getDocument().addDocumentListener(follow);
 		link.setEnabled(false);
 		explain();
 	}
@@ -93,7 +98,8 @@ public final class LinkAgentPanel extends JPanel {
 	static String meaning(LinkedAgent.Accepts accepts) {
 		return switch (accepts) {
 			case OWNER -> "Only you, in person. Your agents, schedules and messages from Telegram or Discord are refused.";
-			case ANYONE -> "Anyone who can reach your Home, signed in or not. Each message is sent with your key.";
+			case ANYONE -> "Anyone your Home lets in, even without signing in if you have turned that on. "
+				+ "Each message is sent with your key.";
 			default -> "You and your own agents, such as your assistant handing it a task.";
 		};
 	}
@@ -107,9 +113,21 @@ public final class LinkAgentPanel extends JPanel {
 			: anyone.isSelected() ? LinkedAgent.Accepts.ANYONE : LinkedAgent.Accepts.AGENTS;
 	}
 
-	/** Whether the form holds enough to try. */
+	private void follow() {
+		link.setEnabled(ready());
+		boolean exposed = key.getPassword().length > 0 && LinkedAgents.unprotected(address.getText());
+		keyNote.setText(exposed ? UNPROTECTED : NO_KEY);
+		keyNote.colour(exposed ? tau.ui.components.Theme.warning() : tau.ui.components.Theme.muted());
+	}
+
+	/** Whether the form holds enough to try; the key is not read for it. */
 	boolean ready() {
-		return LinkedAgents.problem(request()) == null;
+		return LinkedAgents.problem(new LinkedAgents.Link(name.getText(), address.getText(), "", accepts())) == null;
+	}
+
+	/** The note under the key, for tests. */
+	String keyNote() {
+		return keyNote.getText();
 	}
 
 	/** What the form asks for, as it stands. */

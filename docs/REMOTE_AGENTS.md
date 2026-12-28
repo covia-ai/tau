@@ -123,25 +123,35 @@ who may message it: the owner alone, the owner and their agents, or anyone
 (`LinkAgentPanel`). Tau then runs Covia's own operations in order, as the
 owner in person (`tau.LinkedAgents`):
 
-1. The key is kept as a secret of the owner's, under a name of its own
+1. The key is kept as a secret of the owner's, under a name no secret has
    (`A2A_<NAME>_KEY`). It is stored directly, so it is in no job's record.
 2. `v/ops/a2a/import-agent` reads the agent's card at the address and writes
    its import.
-3. `v/ops/agent/create` makes the external agent from that import, with the
+3. The card says where the agent's messages go, and the key goes with them.
+   If that is another host than the address names, the owner is asked first,
+   naming both. If the address was https and the card's is not, the link is
+   refused. The form warns when a key is given for an address without https.
+4. `v/ops/agent/create` makes the external agent from that import, with the
    name and `accepts` chosen.
 
-If a step fails, what the earlier steps made is taken back, and the dialog
-gives Covia's reason. The link is made on the owner's authority, so that the
+If a step fails or the owner declines, the key and the import are taken back,
+and the dialog gives the venue's own reason. The card Covia read stays as an
+asset, which holds the address and the secret's name but no key. One link is
+made at a time. The link is made on the owner's authority, so that the
 owner's agents can ask the linked agent without permission to send outside.
 
 An address on this computer or a private network is refused by the venue's
 host policy until `venue.adapters.http.allowedHosts` in `config.json` names
 its host ([CONFIGURATION.md](CONFIGURATION.md)).
 
+Deleting a linked agent leaves its import as well as its key, so linking the
+same agent again takes a numbered name.
+
 `tau.LinkedAgents` is a stopgap: linking in one step is the A2A adapter's to
-offer, and Tau adds no operation of its own. Changing a link's key or who may
-message it from the Agents screen is not built; Covia's `agent:update` and
-the Vault's Secrets do both.
+offer, and Tau adds no operation of its own. Changing who may message a link
+from the Agents screen is not built; Covia's `agent:update` does it. A key is
+replaced in the Vault's Secrets, under the same name. A link made without a
+key cannot be given one later: link the agent again.
 
 ## Reaching the venue
 

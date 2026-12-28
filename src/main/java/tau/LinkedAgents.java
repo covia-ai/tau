@@ -1,9 +1,10 @@
 package tau;
 
 import java.net.URI;
-import java.util.Collection;
 import java.util.Locale;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 
 import convex.core.data.ACell;
@@ -31,12 +32,10 @@ public final class LinkedAgents {
 
 	static final String IMPORT_OP = "v/ops/a2a/import-agent";
 	static final String CREATE_OP = "v/ops/agent/create";
-	static final String DELETE_OP = "v/ops/agent/delete";
 	static final String READ_OP = "v/ops/covia/read";
 	static final String FORGET_OP = "v/ops/covia/delete";
 	/** Where Covia keeps what {@code a2a:import-agent} writes, under the owner's workspace. */
 	static final String IMPORTS = "w/a2a/agents/";
-	private static final String CARD = "/.well-known/agent-card.json";
 
 	private LinkedAgents() {
 	}
@@ -50,18 +49,39 @@ public final class LinkedAgents {
 	 * @param accepts who may message it: the owner alone, the owner and their agents, or anyone
 	 */
 	public record Link(String name, String address, String key, LinkedAgent.Accepts accepts) {
+
+		/** Without the key, so that it reaches no log. */
+		@Override
+		public String toString() {
+			return "Link[" + name + ", " + address + ", " + accepts + "]";
+		}
 	}
 
 	/** The owner's secrets, as far as linking needs them. */
 	public interface Secrets {
-		/** The names in use. */
-		Collection<String> names();
-
-		/** Keeps {@code value} as {@code name}; false when it could not be kept. */
-		boolean store(String name, String value);
+		/** Keeps {@code value} under {@code name} only if no secret has that name; false when one has. */
+		boolean storeIfAbsent(String name, String value) throws Exception;
 
 		/** Forgets {@code name}. */
 		void delete(String name);
+	}
+
+	/**
+	 * A choice the owner makes while a link is made: the agent's card says its
+	 * messages go to a host other than the one the address names.
+	 */
+	public interface Ask {
+		/** Whether to send messages, and the key with them, to {@code host} though the address given names {@code typed}. */
+		boolean sendTo(String host, String typed);
+	}
+
+	/** A link that was not made, in words for the owner. */
+	public static final class Refused extends Exception {
+		private static final long serialVersionUID = 1L;
+
+		Refused(String words) {
+			super(words);
+		}
 	}
 
 	/** What is wrong with a request, in words for the form, or null when it can be tried. */
@@ -73,82 +93,150 @@ public final class LinkedAgents {
 	}
 
 	/**
-	 * The address Covia reads the card from: {@code address} without the
-	 * card's own path, should the owner have pasted that. Null when it is not a
-	 * web address.
+	 * The address as Covia is given it, or null when it is not a web address
+	 * that can be linked: one with a name and password, a query or a fragment
+	 * is refused, since each would be kept where a key should not be.
 	 */
 	public static String base(String address) {
 		if (address == null) return null;
 		String a = address.trim();
-		if (a.endsWith(CARD)) a = a.substring(0, a.length() - CARD.length());
 		while (a.endsWith("/")) a = a.substring(0, a.length() - 1);
+		URI uri = uri(a);
+		if (uri == null || uri.getHost() == null || uri.getRawUserInfo() != null || uri.getRawQuery() != null
+			|| uri.getRawFragment() != null) return null;
+		return a;
+	}
+
+	private static URI uri(String address) {
 		try {
-			URI uri = URI.create(a);
+			URI uri = URI.create(address);
 			String scheme = (uri.getScheme() == null) ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-			if (!scheme.equals("https") && !scheme.equals("http")) return null;
-			return (uri.getHost() == null || uri.getUserInfo() != null) ? null : a;
+			return (scheme.equals("https") || scheme.equals("http")) ? uri : null;
 		} catch (RuntimeException e) {
 			return null;
 		}
 	}
 
+	/** Whether a key sent to {@code address} travels unprotected: the address is not https. */
+	public static boolean unprotected(String address) {
+		URI uri = (address == null) ? null : uri(address.trim());
+		return uri != null && !"https".equalsIgnoreCase(uri.getScheme());
+	}
+
 	/**
 	 * The id a new linked agent takes: the name as Covia's import allows it,
 	 * lower case with {@code -} for anything else, and numbered while
-	 * {@code taken} says an agent or an import has it.
+	 * {@code taken} says an agent or an import has it. Short enough that the
+	 * name of its key's secret ({@link #secretName}) fits with a number.
 	 */
 	public static String newId(String name, Predicate<String> taken) {
 		String plain = AgentRef.newId(name, id -> false).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-")
 			.replaceAll("^-+|-+$", "");
 		if (plain.isEmpty()) plain = "agent";
-		if (plain.length() > 56) plain = plain.substring(0, 56).replaceAll("-+$", "");
+		if (plain.length() > 40) plain = plain.substring(0, 40).replaceAll("-+$", "");
 		String free = plain;
 		for (int n = 2; taken.test(free); n++) free = plain + "-" + n;
 		return free;
 	}
 
-	/** A name no secret has yet for the key of the agent {@code id}. */
-	public static String secretName(String id, Collection<String> names) {
+	/** The name the key of the agent {@code id} is kept under; {@code n} above 1 numbers it. */
+	public static String secretName(String id, int n) {
 		String stem = "A2A_" + id.toUpperCase(Locale.ROOT).replace('-', '_') + "_KEY";
-		String free = stem;
-		for (int n = 2; names.contains(free); n++) free = stem + "_" + n;
-		return free;
+		return (n < 2) ? stem : stem + "_" + n;
 	}
 
 	/**
 	 * Links an agent, as the owner {@code client} speaks for (worker thread
 	 * only). What an earlier step made is taken back when a later one fails:
-	 * the key was kept under a name of its own, and the import under a name
-	 * nothing had, so neither is anyone else's.
+	 * the key was kept under a name nothing had, and the import under a name
+	 * nothing had, so neither is anyone else's. Covia also keeps the card it
+	 * read as an asset, which holds no key and stays.
+	 *
+	 * <p>The key is sent where the card says messages go. Should that be
+	 * another host than the address names, {@code ask} decides; should it
+	 * be an address that is not https when the one given was, the link is
+	 * refused.
 	 *
 	 * @param agentTaken whether an agent of the owner's has an id
 	 * @return the new agent's id
+	 * @throws Refused when the link was not made for a reason in words
 	 */
-	public static String link(Venue client, Link link, Predicate<String> agentTaken, Secrets secrets) throws Exception {
+	public static String link(Venue client, Link link, Predicate<String> agentTaken, Secrets secrets, Ask ask)
+			throws Exception {
 		String problem = problem(link);
-		if (problem != null) throw new IllegalArgumentException(problem);
+		if (problem != null) throw new Refused(problem);
+		String address = base(link.address());
 		String id = newId(link.name(), candidate -> agentTaken.test(candidate) || imported(client, candidate));
 		String key = (link.key() == null) ? "" : link.key().trim();
 		String secret = null;
-		AMap<AString, ACell> importing = Maps.of("name", id, "url", base(link.address()));
+		AMap<AString, ACell> importing = Maps.of("name", id, "url", address);
 		if (!key.isEmpty()) {
-			secret = secretName(id, secrets.names());
-			if (!secrets.store(secret, key)) throw new IllegalStateException("The key could not be kept in your Secrets.");
+			secret = keep(secrets, id, key);
 			importing = importing.assoc(Strings.create("auth"), Maps.of("kind", "bearer", "secret", "s/" + secret));
 		}
-		boolean wrote = false;
+		boolean made = false;
 		try {
 			run(client, IMPORT_OP, importing);
-			wrote = true;
+			String endpoint = endpoint(client, id);
+			if (!key.isEmpty()) agreeDestination(address, endpoint, ask);
 			AMap<AString, ACell> config = Maps.of("name", link.name().trim());
 			String accepts = accepts(link.accepts());
 			if (accepts != null) config = config.assoc(Strings.create("accepts"), Strings.create(accepts));
-			run(client, CREATE_OP, Maps.of("agentId", id, "definition", IMPORTS + id, "config", config));
+			try {
+				run(client, CREATE_OP, Maps.of("agentId", id, "definition", IMPORTS + id, "config", config));
+			} catch (TimeoutException e) {
+				// The answer was lost, not the agent: one that is there now is the link, and keeps its key.
+				if (!agentTaken.test(id)) throw e;
+			}
+			made = true;
 			return id;
+		} finally {
+			if (!made) {
+				// The import's name was free when this began, so whatever holds it now is this attempt's.
+				quietly(() -> run(client, FORGET_OP, Maps.of("path", IMPORTS + id)));
+				if (secret != null) secrets.delete(secret);
+			}
+		}
+	}
+
+	/** Keeps the key under the first name for {@code id} that no secret has, and returns that name. */
+	private static String keep(Secrets secrets, String id, String key) throws Exception {
+		try {
+			for (int n = 1; n <= 50; n++) {
+				String name = secretName(id, n);
+				if (secrets.storeIfAbsent(name, key)) return name;
+			}
 		} catch (Exception e) {
-			if (wrote) quietly(() -> run(client, FORGET_OP, Maps.of("path", IMPORTS + id)));
-			if (secret != null) secrets.delete(secret);
-			throw e;
+			throw new Refused("The key could not be kept in your Secrets, so nothing was linked.");
+		}
+		throw new Refused("The key could not be kept in your Secrets: too many are named for " + id + ".");
+	}
+
+	/** Where the import says the agent's messages go; null when it names nowhere. */
+	static String endpoint(Venue client, String id) throws Exception {
+		ACell binding = RT.getIn(run(client, READ_OP, Maps.of("path", IMPORTS + id)), "value");
+		AString direct = RT.ensureString(RT.getIn(binding, "agent", "endpoint"));
+		return (direct == null) ? null : direct.toString();
+	}
+
+	/**
+	 * Settles that the key may go where the card says. An endpoint that
+	 * cannot be read is refused: the key would go somewhere unknown.
+	 */
+	static void agreeDestination(String address, String endpoint, Ask ask) throws Refused {
+		URI typed = uri(address);
+		URI named = (endpoint == null) ? null : uri(endpoint);
+		if (named == null || named.getHost() == null) {
+			throw new Refused("The agent's card doesn't say where its messages go, so nothing was linked.");
+		}
+		if ("https".equalsIgnoreCase(typed.getScheme()) && !"https".equalsIgnoreCase(named.getScheme())) {
+			throw new Refused("The agent's card sends messages to " + LinkedAgent.host(endpoint)
+				+ " without https, which would send your key unprotected. Nothing was linked.");
+		}
+		String there = LinkedAgent.host(endpoint);
+		String here = LinkedAgent.host(address);
+		if (there != null && !there.equals(here) && (ask == null || !ask.sendTo(there, here))) {
+			throw new Refused("The agent's card sends messages to " + there + ", not " + here + ". Nothing was linked.");
 		}
 	}
 
@@ -171,9 +259,30 @@ public final class LinkedAgents {
 		}
 	}
 
+	/**
+	 * Why a link failed, in the venue's own words or this class's: the
+	 * failure's message without its wrappers. Covia's A2A messages name the
+	 * address and never quote what the other side sent.
+	 */
+	public static String reason(Throwable failure) {
+		Throwable t = failure;
+		while ((t instanceof ExecutionException || t instanceof java.util.concurrent.CompletionException) && t.getCause() != null) {
+			t = t.getCause();
+		}
+		if (t instanceof TimeoutException) return "The agent took too long to answer.";
+		String words = t.getMessage();
+		return (words == null || words.isBlank()) ? "Your Home gave no reason." : words;
+	}
+
 	private static ACell run(Venue client, String operation, AMap<AString, ACell> input) throws Exception {
 		Job job = client.invoke(operation, input).get(30, TimeUnit.SECONDS);
-		return job.future().get(60, TimeUnit.SECONDS);
+		try {
+			return job.future().get(60, TimeUnit.SECONDS);
+		} catch (TimeoutException e) {
+			// Left running, it could write after what it made was taken back.
+			quietly(job::cancel);
+			throw e;
+		}
 	}
 
 	private interface Step {

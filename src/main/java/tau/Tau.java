@@ -3912,38 +3912,76 @@ public final class Tau {
 		t.start();
 	}
 
+	/** Set while a link is being made: one at a time, so two cannot take the same names. */
+	private final java.util.concurrent.atomic.AtomicBoolean linking = new java.util.concurrent.atomic.AtomicBoolean();
+
 	/**
-	 * Delete an agent outright — record, conversations and memory. The standard
-	 * agent is never deleted; if the deleted agent was on screen, the chat drops
-	 * back to the standard one.
-	 */
-	/**
-	 * Links an agent outside Tau as the owner ({@link LinkedAgents}) and opens
-	 * its chat. A failure is said in a dialog, with Covia's own reason.
+	 * Links an agent outside Tau as the acting principal in person
+	 * ({@link LinkedAgents}) and opens its chat. A failure is said in a dialog,
+	 * in the venue's own words. The principal and its secrets are those in
+	 * force when this is called, whatever changes while the link is made.
 	 */
 	public void linkAgent(LinkedAgents.Link link) {
 		EmbeddedVenue v = venue;
 		Identity id = identity;
-		Venue owner = ownerClient();
-		if (link == null || v == null || id == null || owner == null) return;
-		String did = actingDID(id, v);
+		String title = "Link an agent";
+		if (link == null) return;
+		if (v == null || id == null || locked) {
+			tau.ui.components.Dialogs.warn(window, title, "Wait until Home is ready, then link the agent again.");
+			return;
+		}
 		String name = link.name().trim();
+		if (!linking.compareAndSet(false, true)) {
+			tau.ui.components.Dialogs.warn(window, title, "Another agent is still being linked. Try again in a moment.");
+			return;
+		}
+		String did = actingDID(id, v);
+		Venue owner = v.clientAs(did);
+		window.showSystemMessage("Linking " + name + "…");
 		Thread t = new Thread(() -> {
 			String aid;
 			try {
+				covia.venue.SecretStore store = v.secrets(did, true);
 				aid = LinkedAgents.link(owner, link, taken -> v.agentRecord(did, taken) != null, new LinkedAgents.Secrets() {
-					@Override public java.util.Collection<String> names() { return listSecretNames(); }
-					@Override public boolean store(String secret, String value) { return storeSecret(secret, value); }
-					@Override public void delete(String secret) { deleteSecret(secret); }
+					@Override
+					public boolean storeIfAbsent(String secret, String value) {
+						if (!validSecretName(secret) || DRIVES_KEY.equals(secret)) return false;
+						boolean kept = store.storeIfAbsent(Strings.create(secret), Strings.create(value), v.secretKey());
+						if (kept) v.durable();
+						return kept;
+					}
+
+					@Override
+					public void delete(String secret) {
+						if (store.deleteIfPresent(Strings.create(secret))) v.durable();
+					}
+				}, (host, typed) -> {
+					boolean[] yes = new boolean[1];
+					try {
+						SwingUtilities.invokeAndWait(() -> yes[0] = tau.ui.components.Dialogs.confirm(window, title,
+							tau.ui.components.Dialogs.message("Send your key to " + host + "?",
+								name + "'s card says its messages go to " + host + ", not " + typed
+									+ ". Your key would be sent there with each message."), "Link it"));
+					} catch (Exception e) {
+						return false;
+					}
+					return yes[0];
 				});
 			} catch (Exception e) {
 				log.warn("Could not link agent {}: {}", name, e.toString());
-				SwingUtilities.invokeLater(() -> tau.ui.components.Dialogs.warn(window, "Link an agent",
-					tau.ui.components.Dialogs.message("Tau didn't link " + name, tau.ui.Problems.describe(e).line())));
+				String why = tau.ui.Problems.clean(LinkedAgents.reason(e));
+				SwingUtilities.invokeLater(() -> {
+					if (!locked) tau.ui.components.Dialogs.warn(window, title,
+						tau.ui.components.Dialogs.message("Tau didn't link " + name, why));
+				});
 				return;
+			} finally {
+				linking.set(false);
 			}
 			log.info("Linked agent '{}' ({})", aid, name);
 			SwingUtilities.invokeLater(() -> {
+				// Not over a change of principal: the agent and its chat belong to whoever linked it.
+				if (locked || chatBindings.replacing() || !did.equals(actingPrincipal())) return;
 				refreshAgents();
 				switchAgent(aid);
 				window.showCurrentChat();
@@ -3953,6 +3991,11 @@ public final class Tau {
 		t.start();
 	}
 
+	/**
+	 * Delete an agent outright — record, conversations and memory. The standard
+	 * agent is never deleted; if the deleted agent was on screen, the chat drops
+	 * back to the standard one.
+	 */
 	public void deleteAgent(String agentId) {
 		Venue c = client;
 		EmbeddedVenue v = venue;

@@ -43,4 +43,15 @@ class LinkAgentPanelTest {
 		assertEquals(LinkedAgent.Accepts.ANYONE, form.request().accepts());
 		assertEquals(LinkAgentPanel.meaning(LinkedAgent.Accepts.ANYONE), form.explanation());
 	}
+
+	@Test
+	void aKeyForAnAddressWithoutHttpsIsWarnedOf() {
+		LinkAgentPanel form = new LinkAgentPanel();
+		form.fill("http://agents.example.org/a2a", "", "Mina", LinkAgentPanel.MY_AGENTS);
+		assertEquals(LinkAgentPanel.NO_KEY, form.keyNote(), "with no key there is nothing to expose");
+		form.fill("http://agents.example.org/a2a", "key", "Mina", LinkAgentPanel.MY_AGENTS);
+		assertEquals(LinkAgentPanel.UNPROTECTED, form.keyNote());
+		form.fill("https://agents.example.org/a2a", "key", "Mina", LinkAgentPanel.MY_AGENTS);
+		assertEquals(LinkAgentPanel.NO_KEY, form.keyNote());
+	}
 }
