@@ -164,7 +164,6 @@ class RecordResultReadingTest {
 		assertEquals(1, agentCall(McpServersAdapter.CALL_OP, failed("MCP tool 'search' reported an error: " + NOT_SENT)).size());
 		assertEquals(1, agentCall(McpServersAdapter.CALL_OP, m("role", "tool", "ts", 2L,
 			"structuredContent", m("result", "Error: " + NOT_SENT))).size());
-		// Covia's own operation gives a server's text as the result, so there the words prove nothing.
 		assertEquals(1, agentCall("v/ops/mcp/tools-call", failed(NOT_SENT)).size());
 	}
 
@@ -179,5 +178,30 @@ class RecordResultReadingTest {
 			Vectors.of(convex.core.lang.RT.getIn(call, "toolCalls", 0L), convex.core.lang.RT.getIn(call, "toolCalls", 0L)));
 		assertEquals(2, Departures.fromAgent("scout", agentRecord(both, ran, unsent), Departures.Lookup.NONE).size(),
 			"which of the two ran can't be told");
+	}
+
+	@Test
+	void aRefusalLeavesACallOutOnlyWhereTauCanBeSureOfIt() {
+		for (String op : List.of("v/ops/http/get", WebGateway.FETCH_OP, WebGateway.SEARCH_OP, McpServersAdapter.CALL_OP, "v/ops/claudecode/run")) {
+			assertEquals(List.of(), agentCall(op, failed("Capability denied: requires invoke on " + op + ". Your capabilities are: none")), op);
+			assertEquals(List.of(), agentCall(op, failed("Capability denied by gate: declined. The grant covering invoke on " + op
+				+ " is conditional on its gate operation succeeding.")), op);
+		}
+		for (String op : List.of("v/ops/mcp/tools-call", "v/ops/mcp/tau/fetch", "o/mcp/tools/search", "v/ops/grid/run", "v/ops/a2a/send",
+			"v/ops/telegram/call", "v/ops/claudecode/session", "o/callables/mine")) {
+			assertEquals(1, agentCall(op, failed("Capability denied: requires invoke on " + op)).size(), op);
+			assertEquals(1, agentCall(op, m("role", "tool", "ts", 2L, "content", "Error: Capability denied: requires invoke on " + op)).size(), op);
+			assertEquals(1, agentCall(op, failed(WebGateway.NOTHING_SENT)).size(), op);
+		}
+	}
+
+	@Test
+	void anHttpCallRefusedAtARedirectIsListed() {
+		// The first request went; what was refused is the next address or a secret for it.
+		for (String said : List.of("Capability denied: requires outbound/http/get on outbound. Your capabilities are: none",
+			"Capability denied: requires secret/use on s/KEY",
+			"Capability denied by gate: no. The grant covering outbound/http/get on outbound is conditional on its gate operation succeeding.")) {
+			assertEquals(1, agentCall("v/ops/http/get", failed(said)).size(), said);
+		}
 	}
 }

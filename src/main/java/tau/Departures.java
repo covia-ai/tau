@@ -45,8 +45,9 @@ import tau.model.Providers;
  * engine unknown, so shown). Nothing is read from a step but its operation and the
  * address it went to: no query strings, headers, bodies or secret references.
  * A step whose address cannot be read shows {@link #UNKNOWN}, never nothing.
- * A call the agent's caps refused sent nothing and is left out, and so is a
- * tool call that failed before its input was sent.</p>
+ * A call that certainly sent nothing is left out: one the agent's caps refused
+ * ({@link #refusedUnsent}), or a tool call that failed before its input was
+ * sent. Where that can't be told, the call is listed.</p>
  *
  * <p>The venue does not note the model on each call, so a model call shows the
  * agent's model as its record holds it now ({@link #model}).</p>
@@ -358,9 +359,10 @@ public final class Departures {
 		return UpdateCheck.OP.equals(op) || "v/ops/brightside/check-update".equals(op);
 	}
 
+	private static final Set<String> WEB_READING = Set.of("v/ops/tau/fetch", "v/ops/tau/search", "v/ops/tauweb/fetch", "v/ops/tauweb/search");
+
 	private static boolean isWeb(String op) {
-		return op != null && (op.endsWith("tau/fetch") || op.endsWith("tau/search") || op.endsWith("tauweb/fetch")
-			|| op.endsWith("tauweb/search"));
+		return op != null && WEB_READING.contains(op);
 	}
 
 	/**
@@ -411,6 +413,26 @@ public final class Departures {
 		return said.startsWith(DENIED);
 	}
 
+	/** Covia's refusal to run an operation at all, by the caller's permissions or by the gate on them. */
+	private static final java.util.regex.Pattern NOT_RUN = java.util.regex.Pattern.compile("(?:Error:\\s*)?" + DENIED
+		+ "(?:: requires invoke on .*| by gate: .*\\. The grant covering invoke on \\S+ is conditional on its gate operation succeeding\\.)",
+		java.util.regex.Pattern.DOTALL);
+
+	/**
+	 * Whether an agent's own call of {@code op} was certainly refused before it
+	 * sent anything. The conversation keeps only a result's words, so they are
+	 * read just for the operations here, whose words are always the venue's or
+	 * Tau's own; a call of any other is listed whatever its result says. An
+	 * HTTP call can also be refused at a redirect, after its first request, so
+	 * there only a refusal to run the operation counts.
+	 */
+	static boolean refusedUnsent(String op, ACell toolTurn) {
+		if (op == null || !denied(toolTurn)) return false;
+		if (isWeb(op) || op.equals("v/ops/claudecode/run")) return true;
+		return (op.startsWith("v/ops/http/") || op.equals(McpServersAdapter.CALL_OP))
+			&& NOT_RUN.matcher(text(toolTurn, "content").strip()).matches();
+	}
+
 	/** Whether the job {@code record} holds was refused by the venue: its caller had no permission, or a rule forbade it. */
 	static boolean refused(ACell record) {
 		FailureCode failure = FailureCode.of(record);
@@ -438,11 +460,9 @@ public final class Departures {
 		java.util.regex.Pattern.DOTALL);
 
 	/**
-	 * As {@link #neverSent(ACell)}, for an agent's own call, whose result in the
-	 * conversation has only the words. Read for Tau's own operation alone: what
-	 * a server answered is inside a map there, or after Covia's words for a
-	 * tool's error, so none can say this for itself. Covia's own MCP operations
-	 * give a server's text as it came, so a call of theirs stays listed.
+	 * As {@link #neverSent(ACell)}, for an agent's own call through Tau's
+	 * operation, whose result in the conversation has only the words
+	 * ({@link #refusedUnsent}).
 	 */
 	static boolean neverSent(String op, String result) {
 		return McpServersAdapter.CALL_OP.equals(op) && result != null && NOT_SENT.matcher(result).matches();
@@ -537,7 +557,6 @@ public final class Departures {
 					String name = text(call, "name");
 					if (name == null || HARNESS.contains(name) || (!"invoke_tool".equals(name) && tools.harness(name))) continue;
 					ACell outcome = results.get(text(call, "id"));
-					if (denied(outcome)) continue;
 					String result = said(outcome);
 					ACell args = arguments(RT.getIn(call, "arguments"));
 					String op;
@@ -552,6 +571,7 @@ public final class Departures {
 					}
 					// A tool name that maps to no operation is still a call that may have left: shown, not hidden.
 					Where where = (op == null) ? new Where(Kind.OTHER, UNKNOWN) : classify(op, input, lookup);
+					if (refusedUnsent(op, outcome)) continue;
 					// Tau's web reading that stopped before sending (waiting, blocked, nobody to ask) sent nothing.
 					if (where != null && webRefused(op, result)) continue;
 					if (where != null && neverSent(op, result)) continue;
