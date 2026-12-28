@@ -22,6 +22,7 @@ import convex.core.lang.RT;
 import covia.adapter.AAdapter;
 import covia.api.Fields;
 import covia.venue.Engine;
+import covia.venue.RequestContext;
 
 /**
  * Turn the declared child references into flat, ordered skillsets. Covia
@@ -37,6 +38,18 @@ import covia.venue.Engine;
  */
 final class SkillLibrary {
 	static final String BRANCH = "v/skills/tau-";
+	private static final AString K_INLINE = Strings.intern("inline");
+
+	/**
+	 * What Covia's skill for a service doesn't say: where Tau's owner connects
+	 * one, and that a change waits for them, which Covia says for some services.
+	 */
+	static final String IN_TAU = """
+
+		## In Tau
+		- The owner connects this service in Settings → Connections, which asks for their site where it needs one. Send them there: don't have them write the credential or a site record by hand. What its form doesn't ask for, Tau can't use yet.
+		- Before anything that creates, changes, sends, deploys, refunds or deletes, say exactly what will change and wait for the owner's word, unless they have already asked for exactly that. A stricter rule above still holds.
+		""";
 
 	private final Map<String, AMap<AString, ACell>> sources = new LinkedHashMap<>();
 	private final Map<String, String> preferred = new HashMap<>();
@@ -51,10 +64,23 @@ final class SkillLibrary {
 		for (String id : engine.getAdapterNamesInRegistrationOrder()) {
 			AAdapter adapter = engine.getAdapter(id);
 			adapter.pendingCatalogEntries.forEach((path, hash) -> {
-				if (path.startsWith("v/skills/")) sources.put(path, adapter.installedMetadata(hash));
+				if (path.startsWith("v/skills/")) sources.put(path, inTau(path, adapter.installedMetadata(hash)));
 			});
 		}
+		keepOwn(engine);
 		unavailable = unavailable(engine);
+	}
+
+	/** Where Covia's connections are switched off, an install keeps the skills it has at {@link TauSkillsAdapter#NOW_COVIAS}. */
+	private void keepOwn(Engine engine) {
+		RequestContext venue = RequestContext.of(engine.getDIDString());
+		for (String path : TauSkillsAdapter.NOW_COVIAS) {
+			String covias = TauSkillsAdapter.COVIA_CONNECTIONS + "/" + name(path);
+			if (sources.containsKey(covias)) continue;
+			AMap<AString, ACell> kept = RT.ensureMap(engine.resolvePath(Strings.create(path), venue));
+			if (kept == null) kept = RT.ensureMap(engine.resolvePath(Strings.create(OlderInstall.skillPath(path)), venue));
+			if (kept != null) sources.put(covias, kept);
+		}
 	}
 
 	/** The shipped skills this venue lists under no parent, because the adapter each needs is not on it. */
@@ -86,6 +112,13 @@ final class SkillLibrary {
 		preferred.putIfAbsent(name(path), path);
 	}
 
+	/** Covia's {@code skill} for a service with {@link #IN_TAU} at its end; any other skill as it is. */
+	private static AMap<AString, ACell> inTau(String path, AMap<AString, ACell> skill) {
+		if (!path.startsWith(TauSkillsAdapter.COVIA_CONNECTIONS + "/")) return skill;
+		AMap<AString, ACell> content = RT.ensureMap(skill.get(Fields.CONTENT));
+		return skill.assoc(Fields.CONTENT, content.assoc(K_INLINE, Strings.create(content.get(K_INLINE) + IN_TAU)));
+	}
+
 	static String name(String path) {
 		return path.substring(path.lastIndexOf('/') + 1);
 	}
@@ -98,12 +131,19 @@ final class SkillLibrary {
 		};
 	}
 
-	/** Publish canonical Tau paths as well as the directories reached by name. */
+	/** Publish canonical Tau paths, those of skills Covia now ships among them, as well as the directories reached by name. */
 	void publish(BiConsumer<String, AMap<AString, ACell>> publish) {
 		for (String path : TauSkillsAdapter.SHIPPED) {
 			if (!compiled.containsKey(name(path))) compile(path, publish);
 		}
 		for (String path : TauSkillsAdapter.SHIPPED) publish.accept(path, compiled.get(name(path)));
+		// After PLATFORMS, above them: publishing a skill replaces all the venue held beneath its address.
+		for (String path : TauSkillsAdapter.NOW_COVIAS) {
+			String covias = TauSkillsAdapter.COVIA_CONNECTIONS + "/" + name(path);
+			if (!sources.containsKey(covias)) continue;
+			if (!compiled.containsKey(name(path))) compile(covias, publish);
+			publish.accept(path, compiled.get(name(path)));
+		}
 		for (String path : TauSkillsAdapter.ENTRIES) {
 			publish.accept(TauSkillsAdapter.ROOT + "/" + name(path), compiled.get(name(path)));
 		}
