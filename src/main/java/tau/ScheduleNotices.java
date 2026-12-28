@@ -113,7 +113,7 @@ public final class ScheduleNotices {
 	/** Whether {@code caller}, who started a job, is the owner or one of their agents. */
 	private static boolean mine(String did, AString caller) {
 		String c = text(caller);
-		return c != null && (c.equals(did) || c.startsWith(did + ":"));
+		return c != null && (c.equals(did) || Ids.agentOf(did, c) != null);
 	}
 
 	/**

@@ -38,6 +38,7 @@ import covia.exception.NotFoundException;
 import covia.grid.Principals;
 import covia.lattice.Covia;
 import covia.venue.AdapterState;
+import covia.venue.Engine;
 import covia.venue.RequestContext;
 import covia.venue.RouteText;
 import tau.rooms.Asked;
@@ -388,8 +389,12 @@ public class RoomAdapter extends AAdapter {
 
 	/** Public rights still respect the limits of a token or callable. */
 	private boolean publicAccess(RequestContext ctx, AString name, AMap<AString, ACell> room, String right, AString ability) {
-		return publicly(room, right) && (!ctx.isNarrowed() || engine.admissionCovers(ctx,
-			Strings.create(userOf(owner(room)) + "/" + resource(name)), ability));
+		return publicly(room, right) && admits(engine, ctx, Strings.create(userOf(owner(room)) + "/" + resource(name)), ability);
+	}
+
+	/** Whether a right open to anyone on {@code room}, a full address, is one {@code ctx} may use: a token or callable only within its limits. */
+	static boolean admits(Engine engine, RequestContext ctx, AString room, AString ability) {
+		return !ctx.isNarrowed() || engine.admissionCovers(ctx, room, ability);
 	}
 
 	private boolean mayRead(RequestContext ctx, AString name, AMap<AString, ACell> room) {

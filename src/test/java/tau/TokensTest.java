@@ -135,10 +135,14 @@ class TokensTest {
 
 		java.util.Set<String> every = java.util.Set.of("full", "all-of-x");
 		assertEquals(every, java.util.Set.copyOf(tokens.reachingEveryRoom()));
-		assertEquals(every, java.util.Set.copyOf(tokens.reachingRoom(owner.toString(), "two")));
+		assertEquals(every, java.util.Set.copyOf(tokens.reachingRoom(room(owner, "two", false))));
 		assertEquals(java.util.Set.of("full", "collaborate", "all-of-x", "one-room"),
-			java.util.Set.copyOf(tokens.reachingRoom(owner.toString(), "one")));
-		assertEquals(List.of(), tokens.reachingRoom(owner("tokens-rooms-other").toString(), "one"), "nobody else's rooms");
+			java.util.Set.copyOf(tokens.reachingRoom(room(owner, "one", false))));
+		assertEquals(List.of(), tokens.reachingRoom(room(owner("tokens-rooms-other"), "one", false)), "nobody else's rooms");
+	}
+
+	private static tau.rooms.Rooms.Room room(AString owner, String name, boolean open) {
+		return new tau.rooms.Rooms.Room(name, owner.toString(), null, open, open, null, null, 0, 0, 0);
 	}
 
 	/** A room opens on a venue without tokens too, so asking which reach it answers none. */
@@ -149,7 +153,7 @@ class TokensTest {
 		try (EmbeddedVenue venue = EmbeddedVenue.launch(config.assoc(covia.venue.Config.ADAPTERS,
 				adapters.assoc(Strings.create(TokenAdapter.NAME), Maps.of("enabled", false))))) {
 			AString owner = Strings.create(Identity.of("tokens-off").userDID(venue.did()));
-			assertEquals(List.of(), new Tokens(venue.engine(), owner).reachingRoom(owner.toString(), "one"));
+			assertEquals(List.of(), new Tokens(venue.engine(), owner).reachingRoom(room(owner, "one", true)));
 		}
 	}
 

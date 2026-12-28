@@ -111,6 +111,44 @@ class RoomsTest {
 		}
 	}
 
+	/** The tokens a room's details name are those the room itself lets in, another user's public room included. */
+	@Test
+	void theTokensListedForARoomAreThoseItLetsIn() throws Exception {
+		AString owner = owner("rooms-listed"), other = owner("rooms-listed-other");
+		for (AString of : List.of(owner, other)) {
+			String at = of.equals(owner) ? "listed-mine" : "listed-theirs";
+			run("create", Maps.of("room", at), RequestContext.of(of));
+			run("create", Maps.of("room", at + "-read", "public", Vectors.of("read")), RequestContext.of(of));
+			run("create", Maps.of("room", at + "-open", "public", Vectors.of("read", "post")), RequestContext.of(of));
+		}
+		java.util.Map<String, RequestContext> holders = new java.util.TreeMap<>();
+		holders.put("full", token(owner, "full", TokenPreset.UNRESTRICTED.scope("Tau")));
+		holders.put("one", token(owner, "one", TokenPreset.COLLABORATE.scope("listed-mine")));
+		holders.put("workspace", token(owner, "workspace", TokenPreset.READ_ONLY.scope("Tau")));
+		holders.put("theirs", token(owner, "theirs", new Tokens.Scope(Vectors.of(Strings.create("v/ops/room/read")),
+			Vectors.of(Capability.create(Strings.create(other + "/x/room/listed-theirs-open"), Capability.CRUD_READ)))));
+		Tokens tokens = new Tokens(engine(), owner);
+		for (AString of : List.of(owner, other)) {
+			for (var room : tau.rooms.Rooms.rooms(new tau.rooms.Rooms(engine(), of.toString()).view())) {
+				if (!room.ownedBy(of.toString())) continue;
+				List<String> let = new java.util.ArrayList<>();
+				for (var holder : holders.entrySet()) {
+					boolean in = true;
+					try {
+						run("read", Maps.of("room", room.name()), holder.getValue());
+					} catch (Exception refused) {
+						assertEquals(AuthException.class, rootOf(refused).getClass());
+						in = false;
+					}
+					if (in) let.add(holder.getKey());
+				}
+				assertEquals(let, tokens.reachingRoom(room).stream().sorted().toList(), room.name());
+			}
+		}
+		assertEquals(List.of("full", "theirs"), tokens.reachingRoom(new tau.rooms.Rooms.Room("listed-theirs-open",
+			other.toString(), null, true, true, null, null, 0, 0, 0)).stream().sorted().toList());
+	}
+
 	@Test
 	void aPendingWaitChecksTheTokenAgainBeforeReturningAPost() throws Exception {
 		AString owner = owner("rooms-revoke");

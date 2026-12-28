@@ -3243,7 +3243,7 @@ public final class Tau {
 		EmbeddedVenue v = venue;
 		Identity id = identity;
 		if (v == null || id == null || room.owner() == null) return List.of();
-		return new Tokens(v.engine(), Strings.create(id.userDID(v.did()))).reachingRoom(room.owner(), room.name());
+		return new Tokens(v.engine(), Strings.create(id.userDID(v.did()))).reachingRoom(room);
 	}
 
 	/**

@@ -75,12 +75,13 @@ public final class Tokens {
 
 	/** The names of the owner's tokens that reach every room of theirs ({@link #reaches}). */
 	public List<String> reachingEveryRoom() {
-		return list().stream().filter(t -> reaches(t, owner, ANY_ROOM)).map(t -> t.name().toString()).toList();
+		return list().stream().filter(t -> reaches(t, owner, ANY_ROOM, false, false)).map(t -> t.name().toString()).toList();
 	}
 
-	/** The names of the owner's tokens that reach room {@code name}, which {@code roomOwner} owns ({@link #reaches}). */
-	public List<String> reachingRoom(String roomOwner, String name) {
-		return list().stream().filter(t -> reaches(t, Strings.create(roomOwner), Strings.create(name))).map(t -> t.name().toString()).toList();
+	/** The names of the owner's tokens that reach {@code room}, whoever owns it ({@link #reaches}). */
+	public List<String> reachingRoom(Rooms.Room room) {
+		return list().stream().filter(t -> reaches(t, Strings.create(room.owner()), Strings.create(room.name()),
+			room.anyoneReads(), room.anyonePosts())).map(t -> t.name().toString()).toList();
 	}
 
 	/**
@@ -88,10 +89,10 @@ public final class Tokens {
 	 * as the room asks it ({@link RoomAdapter}): by the token's caps, whoever
 	 * made it, and never for one that has expired or whose maker is gone. What
 	 * a gate on its caps, or in a rule of the owner's, would say isn't known
-	 * until it is used, and counts as yes. A room open to anyone lets in no
-	 * other token: one is held to its caps there too.
+	 * until it is used, and counts as yes. Where anyone may read or post, a
+	 * token needs no authority over the room, only caps that cover it.
 	 */
-	private boolean reaches(AccessToken token, AString roomOwner, AString room) {
+	private boolean reaches(AccessToken token, AString roomOwner, AString room, boolean anyoneReads, boolean anyonePosts) {
 		RequestContext holder;
 		try {
 			holder = engine.tokenContext(token.reference());
@@ -100,7 +101,9 @@ public final class Tokens {
 		}
 		AString resource = Strings.create(Principals.userOf(roomOwner) + "/" + RoomAdapter.resource(room));
 		return engine.authorityMayCover(holder, resource, Capability.CRUD_READ)
-			|| engine.authorityMayCover(holder, resource, RoomAdapter.ROOM_POST);
+			|| engine.authorityMayCover(holder, resource, RoomAdapter.ROOM_POST)
+			|| anyoneReads && RoomAdapter.admits(engine, holder, resource, Capability.CRUD_READ)
+			|| anyonePosts && RoomAdapter.admits(engine, holder, resource, RoomAdapter.ROOM_POST);
 	}
 
 	/** How long a named token lasts unless the owner chooses otherwise: 30 days. */
