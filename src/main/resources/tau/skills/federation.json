@@ -1,0 +1,20 @@
+{
+  "name": "federation",
+  "description": "How separate Homes, venues and agent systems work together with no shared server or account: what can pass between them today (a message or task, a tool call, an operation, a fixed version of data), what each side keeps, and what does not travel. Load before planning work that involves another venue or outside system, or when asked how Tau connects to others.",
+  "content": {
+    "contentType": "text/markdown",
+    "inline": "# Separate systems, one piece of work\n\nEvery Home, venue and agent system keeps its own identity, data, rules and records, and nothing sits above them. They work together through what passes between them, and each side decides what it lets in. That is why the owner's agent here can work with agents from other makers and on other machines without anyone moving into one company's system.\n\n## What can pass\n\n- **A message or a task between agents.** Over A2A in either direction: outward to an agent whose address the owner gave (a2a), inward to an envoy made for that agent (remote-agents). Or through a room every party can read and post in (rooms).\n- **A tool call.** A tool the owner runs calls in with an access token. You call a server the owner added or a platform they connected. Those are under integrations and security.\n- **An operation on another venue.** Load grid. The job runs there, under that venue's rules, and is followed there: remote-work has what to do when a reply goes missing.\n- **A fixed version of data.** An asset is named by the hash of its content, so whoever holds the name and may fetch it gets exactly that value. Load assets, and shared-data when two parties must agree on a version.\n\nEach crossing leaves a record on both sides. Keep both handles.\n\n## What does not pass\n\nSay these plainly, and do not plan round them:\n\n- **Your authority.** You arrive at another venue as an anonymous caller, or with a token that venue issued. Identities has who acts as whom.\n- **Live data.** Nothing keeps two venues in step. Each side holds its own copy, and versions are agreed by hash.\n- **A directory.** There is no search for agents across systems. You need an address the owner gave, or a card at an address you already know.\n- **An agent itself.** An agent's memory and conversations stay in the Home it belongs to.\n\n## Before work crosses\n\n- Check that the address is the one the owner gave, and what the other side offers, before sending anything.\n- Calling out needs the owner to have allowed that address. When a call is refused for want of it, tell the owner what you wanted to reach and why.\n- Send the smallest input that does the job, and say what must stay private.\n- Agree what counts as done and what evidence comes back.\n"
+  },
+  "skill": {
+    "skills": [
+      "v/skills/root/grid",
+      "v/skills/tau/remote-work",
+      "v/skills/tau/a2a",
+      "v/skills/tau/remote-agents",
+      "v/skills/tau/rooms",
+      "v/skills/data/assets",
+      "v/skills/tau/shared-data",
+      "v/skills/tau/identities"
+    ]
+  }
+}
