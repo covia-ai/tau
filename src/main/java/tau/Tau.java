@@ -3721,8 +3721,8 @@ public final class Tau {
 		String viewed = target.sessionId();
 		SessionHistory.Snapshot history = switch (bind) {
 			case FIRST -> null;
-			case NAME_CHANGE -> (viewed != null) ? SessionHistory.snapshotOf(record, viewed) : null;
-			case AGENT_SWITCH, PRINCIPAL_SWITCH -> SessionHistory.snapshotOf(record, target.open());
+			case NAME_CHANGE -> (viewed != null) ? SessionHistory.snapshotOf(record, viewed, did) : null;
+			case AGENT_SWITCH, PRINCIPAL_SWITCH -> SessionHistory.snapshotOf(record, target.open(), did);
 		};
 		if (history != null) session.resume(history.sessionId());
 		List<SessionHistory.Item> turns = (history != null) ? history.items() : List.of();

@@ -43,6 +43,8 @@ class TakeoverTest {
 	private HttpServer server;
 	/** Whether the stub's body goes on past what Tau reads rather than stopping. */
 	private volatile boolean longBody;
+	/** Whether the stub answers at once that it knows nothing of the request. */
+	private volatile boolean unknown;
 	/** The sign-in each request carried. */
 	private final java.util.Queue<String> bearers = new java.util.concurrent.ConcurrentLinkedQueue<>();
 
@@ -54,6 +56,11 @@ class TakeoverTest {
 			x.getRequestBody().readAllBytes();
 			String authorization = x.getRequestHeaders().getFirst("Authorization");
 			if (authorization != null) bearers.add(authorization.substring("Bearer ".length()));
+			if (unknown) {
+				x.sendResponseHeaders(404, -1);
+				x.close();
+				return;
+			}
 			x.sendResponseHeaders(200, 0);
 			OutputStream o = x.getResponseBody();
 			if (longBody) {
@@ -108,9 +115,10 @@ class TakeoverTest {
 	@Test
 	void eachSignInLastsNoLongerThanItsRequest() throws Exception {
 		int port = server.getAddress().getPort();
-		failure(() -> Takeover.identify(port, SEED, QUICK));
+		unknown = true;
+		failure(() -> Takeover.identify(port, SEED));
 		failure(() -> {
-			Takeover.requestShutdown(port, null, SEED, QUICK);
+			Takeover.requestShutdown(port, null, SEED);
 			return null;
 		});
 		assertEquals(2, bearers.size());

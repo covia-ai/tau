@@ -32,6 +32,7 @@ import covia.exception.InvalidInputException;
 import covia.exception.RuleRefusedException;
 import covia.grid.Job;
 import covia.grid.hitl.Hitl;
+import covia.utils.HTTPURLs;
 import covia.venue.AdapterState;
 import covia.venue.Engine;
 import covia.venue.RequestContext;
@@ -656,15 +657,35 @@ public final class WebGateway extends AAdapter {
 	 * the owner's {@code outbound} does, as it refuses the same request made
 	 * with {@code http:get}. {@code uri} is the address the rules are asked
 	 * about, and {@code target} where it is sent, the same but for a provider's
-	 * ({@link #providerRoute}).
+	 * ({@link #providerRoute}). The refusal never repeats the address, which can
+	 * hold a key.
 	 */
 	private void requireAddress(RequestContext ctx, AString ability, URI uri, URI target) {
-		engine.requireSafeUrl(target.toString());
 		try {
-			engine.requireRules(ctx, OUTBOUND, ability, Strings.create(uri.toString()));
-		} catch (RuleRefusedException e) {
-			throw new RuleRefusedException(e.getMessage() + " " + NOTHING_SENT, e.getResource(), e.getAbility(), e.getAuthority());
+			engine.requireSafeUrl(target.toString());
+		} catch (InvalidInputException e) {
+			throw new InvalidInputException(nothingSent(e.getMessage()));
 		}
+		String address = normal(uri);
+		try {
+			engine.requireRules(ctx, OUTBOUND, ability, Strings.create(address));
+		} catch (RuleRefusedException e) {
+			throw new RuleRefusedException(nothingSent(e.getMessage().replace(address, Engine.OUTBOUND_DESTINATION)),
+				e.getResource(), e.getAbility(), e.getAuthority());
+		}
+	}
+
+	/** {@code uri} as a rule's gate is told of one ({@code http:get} sends that form): dot segments resolved. */
+	private static String normal(URI uri) {
+		try {
+			return HTTPURLs.normalize(uri).toString();
+		} catch (InvalidInputException ambiguous) {
+			return uri.toString();
+		}
+	}
+
+	private static String nothingSent(String why) {
+		return why + (why.endsWith(".") ? " " : ". ") + NOTHING_SENT;
 	}
 
 	private static final AString OUTBOUND = Strings.create(Engine.OUTBOUND);

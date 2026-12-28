@@ -108,15 +108,18 @@ groups to the page:
 An outside tool's messages show in the chat as *via* its token's name. That
 name is read from the route the venue records with each message
 (`SessionHistory.origin`), never from the words sent with it, and it wins over
-any `via` details the message carries.
+any `via` details the message carries. Another user's token says so: *via
+another user's …*.
 
-Any other message is captioned from the `via` details it carries, such as a
-channel, a chat and a sender. A message its channel brought straight to the
-assistant reads *via …*, because the venue's record names the channel too, and
-the channel wrote those details. So does what Tau writes itself, a message
-spoken here or an answer from the Inbox, when the venue's record says it was
-sent here directly. Where that record doesn't bear the details out, the caption
-reads *says it came from …* (`SessionHistory.claimed`).
+A Discord or Telegram message names the channel, the kind of chat and the
+sender's handle, such as *via Discord · direct · sam*, and a post a room passes
+on names the room. Both come from the same record.
+
+Anything else is captioned only when the message carries `via` details of its
+own. What Tau writes itself, a message spoken here or an answer from the Inbox,
+reads *via …* when the venue's record says it was sent here directly. Any other
+details are only what the message says of itself, so they read *says it came
+from …* (`SessionHistory.claimed`).
 
 ## Signing a login yourself
 

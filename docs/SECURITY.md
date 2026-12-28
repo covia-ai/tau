@@ -378,8 +378,9 @@ hand the assistant work says beside it that the assistant can run commands.
 
 Instance takeover invokes only `v/ops/brightside/info` and
 `v/ops/brightside/shutdown`, the names an older build answers to as well, each
-with an operator token of its own that lasts ten seconds, as long as the
-request may take ([LAUNCH.md](LAUNCH.md)).
+with an operator token of its own made to last ten seconds, as long as the
+request may take; a venue also allows a minute for clocks that differ
+([LAUNCH.md](LAUNCH.md)).
 
 The desktop chat acts as the named user, not the operator, and Covia's
 capability checks remain the boundary between principals. The user has no key

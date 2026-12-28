@@ -188,6 +188,9 @@ class RoomsTest {
 		String route = String.valueOf(RT.getIn(turn, "route"));
 		assertTrue(route.contains(String.valueOf(Maps.of("name", "grok"))), "the route names the token: " + route);
 		assertFalse(route.contains("posted by"), "and never says the owner posted it: " + route);
+		assertEquals(List.of("room told"), SessionHistory.snapshotOf(shared.venue().agentRecord(owner.toString(), "watcher"), null)
+			.items().stream().filter(i -> i instanceof SessionHistory.Message m && "user".equals(m.role()))
+			.map(i -> ((SessionHistory.Message) i).origin()).skip(1).distinct().toList(), "and the chat says each came from the room");
 
 		RequestContext creator = token(owner, "creator", new Tokens.Scope(Vectors.of(Strings.create("v/ops/room/create")),
 			Vectors.of(Capability.create(Strings.create("x/room"), RoomAdapter.ROOM_CREATE))));

@@ -394,7 +394,8 @@ class WebGatewayTest {
 		for (RequestContext chat : List.of(tau, reader)) {
 			String said = rootMessage(assertThrows(Exception.class,
 				() -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "outside-rule"), chat)));
-			assertTrue(said.startsWith("Refused by a rule on") && said.endsWith(WebGateway.NOTHING_SENT), said);
+			assertTrue(said.startsWith("Refused by a rule on") && said.endsWith(". " + WebGateway.NOTHING_SENT), said);
+			assertFalse(said.contains("outside-rule"), "without the address, which can hold a key: " + said);
 		}
 		assertFalse(b.got("outside-rule"), "nothing sent: " + b.seen);
 		assertEquals(0, open(owner), "and the owner isn't asked about what their rule already answers");
@@ -405,6 +406,14 @@ class WebGatewayTest {
 		assertThrows(Exception.class, () -> run(WebGateway.SEARCH_OP, Maps.of("query", "ruled provider words"), tau));
 		assertTrue(provider.got("ruled provider words").isEmpty(), provider.seen.toString());
 
+		String local = rootMessage(assertThrows(Exception.class,
+			() -> run(WebGateway.FETCH_OP, Maps.of("url", "http://192.168.1.10/x"), tau)));
+		assertTrue(local.endsWith(WebGateway.NOTHING_SENT), "nor does one the address policy refuses: " + local);
+
+		RequestContext token = venue.engine().tokenContext(venue.engine().tokens().lookup(
+			new Tokens(venue.engine(), owner).create("ruled", TokenPreset.UNRESTRICTED.scope("Tau")).bearer()));
+		assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "by-token"), token));
+		assertFalse(b.got("by-token"), "a token of the owner's is bound as an agent is");
 		run(WebGateway.FETCH_OP, Maps.of("url", b.origin() + "owner-in-person"), RequestContext.of(owner));
 		assertTrue(b.got("owner-in-person"), "the owner acting directly is not bound by their own rule");
 	}

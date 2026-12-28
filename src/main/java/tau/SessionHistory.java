@@ -25,6 +25,7 @@ import convex.core.lang.RT;
 import convex.core.util.JSON;
 import covia.adapter.AgentAdapter;
 import covia.adapter.agent.GoalTreeContext;
+import covia.adapter.messaging.ChannelAuthentication;
 import covia.api.Fields;
 import covia.exception.InvalidInputException;
 import covia.grid.Status;
@@ -228,7 +229,7 @@ public final class SessionHistory {
 	 */
 	public static Snapshot loadLatest(Venue client, String agentId) {
 		ACell record = readAgentValue(client, agentId);
-		return (record != null) ? latestFrom(record) : null;
+		return (record != null) ? latestFrom(record, null) : null;
 	}
 
 	/**
@@ -238,7 +239,7 @@ public final class SessionHistory {
 	 */
 	public static Snapshot load(Venue client, String agentId, String sessionId) {
 		ACell record = readAgentValue(client, agentId);
-		return (record != null) ? snapshotOf(record, sessionId) : null;
+		return (record != null) ? snapshotOf(record, sessionId, null) : null;
 	}
 
 	/** All of the agent's non-empty conversations, newest first (for the switcher). */
@@ -356,25 +357,35 @@ public final class SessionHistory {
 	private static final Comparator<Session> NEWEST_FIRST =
 		Comparator.comparingLong(Session::lastTs).thenComparing(Session::sessionId).reversed();
 
-	/** Projects one session (by hex id) from an already-read record, or the latest. */
+	/** {@link #snapshotOf(ACell, String, String)} where whose agent it is doesn't matter. */
 	public static Snapshot snapshotOf(ACell record, String sessionId) {
+		return snapshotOf(record, sessionId, null);
+	}
+
+	/**
+	 * Projects one session (by hex id) from an already-read record, or the
+	 * latest. {@code account} is whose agent the record is, so that a message
+	 * another user sent is told from the owner's; null when that isn't known.
+	 */
+	public static Snapshot snapshotOf(ACell record, String sessionId, String account) {
+		AString user = (account == null) ? null : Strings.create(account);
 		if (!(record instanceof AMap)) return null;
 		AMap<ACell, ACell> sessions = asMap(RT.getIn(record, "sessions"));
 		if (sessions != null && sessionId != null) {
 			for (long i = 0; i < sessions.count(); i++) {
 				MapEntry<ACell, ACell> entry = sessions.entryAt(i);
 				if (!sessionId.equals(Ids.text(entry.getKey()))) continue;
-				return new Snapshot(record, sessionId, itemsOf(entry.getValue()));
+				return new Snapshot(record, sessionId, itemsOf(entry.getValue(), user));
 			}
 		}
-		return latestFrom(record);
+		return latestFrom(record, user);
 	}
 
 	/** A session's transcript: its conversation, then what waits to join it. */
-	private static List<Item> itemsOf(ACell session) {
+	private static List<Item> itemsOf(ACell session, AString account) {
 		AVector<ACell> conversation = conversationOf(session);
-		List<Item> items = new ArrayList<>((conversation != null) ? project(conversation) : List.of());
-		addWaiting(items, session);
+		List<Item> items = new ArrayList<>((conversation != null) ? project(conversation, account) : List.of());
+		addWaiting(items, session, account);
 		return items;
 	}
 
@@ -385,14 +396,14 @@ public final class SessionHistory {
 	 * they were sent, so a transcript rebuilt meanwhile shows them after the
 	 * conversation, as they were sent, rather than as if never received.
 	 */
-	private static void addWaiting(List<Item> items, ACell session) {
+	private static void addWaiting(List<Item> items, ACell session, AString account) {
 		if (!(RT.getIn(session, "pending") instanceof AVector<?> pending)) return;
 		for (long i = 0; i < pending.count(); i++) {
 			ACell envelope = (ACell) pending.get(i);
 			ACell raw = RT.getIn(envelope, "message");
 			String text = contentText(raw);
-			if (notBlank(text)) items.add(new Message(ROLE_USER, text, origin(envelope, raw), true, isRequest(envelope),
-				claimed(envelope, raw)));
+			if (notBlank(text)) items.add(new Message(ROLE_USER, text, origin(envelope, raw, account), true, isRequest(envelope),
+				claimed(envelope, raw, account)));
 		}
 	}
 
@@ -486,7 +497,7 @@ public final class SessionHistory {
 	}
 
 	/** Projects the most-recently-active session from an already-read record. */
-	private static Snapshot latestFrom(ACell record) {
+	private static Snapshot latestFrom(ACell record, AString account) {
 		if (!(record instanceof AMap)) return null;
 		AMap<ACell, ACell> sessions = asMap(RT.getIn(record, "sessions"));
 		String bestSid = null;
@@ -507,7 +518,7 @@ public final class SessionHistory {
 				}
 			}
 		}
-		List<Item> items = (bestSession != null) ? itemsOf(bestSession) : List.of();
+		List<Item> items = (bestSession != null) ? itemsOf(bestSession, account) : List.of();
 		return new Snapshot(record, bestSid, items);
 	}
 
@@ -582,15 +593,16 @@ public final class SessionHistory {
 	}
 
 	/**
-	 * Where a message came from: the access token it was sent with, as the
-	 * venue recorded it, else its {@code via} metadata, so the chat can say
-	 * "via claude-code". Null when it was typed here. {@code turn}: the turn or
-	 * waiting envelope that holds the message, with the venue's record of how
-	 * it came. Nothing is read from the message's own words.
+	 * Where a message came from, so the chat can say "via claude-code": what
+	 * the venue recorded ({@link #recorded}), else what the message's own
+	 * {@code via} metadata says. Null for neither, as when it was typed here.
+	 * {@code turn}: the turn or waiting envelope that holds the message, with
+	 * the venue's record of how it came. {@code account}: whose agent this is,
+	 * or null when that isn't known.
 	 */
-	static String origin(ACell turn, ACell content) {
-		String token = tokenOf(turn);
-		return (token != null) ? token : originOf(content);
+	static String origin(ACell turn, ACell content, AString account) {
+		String recorded = recorded(turn, account);
+		return (recorded != null) ? recorded : originOf(content);
 	}
 
 	/** The channels Tau writes on a message itself: the owner speaking here, and an Inbox answer. */
@@ -598,31 +610,47 @@ public final class SessionHistory {
 
 	/**
 	 * Whether {@link #origin} took its answer from via metadata that only the
-	 * message itself vouches for. A token's name is the venue's word. A
-	 * channel's details are when the channel's own adapter brought the message
-	 * straight here, and so wrote them; Tau's own channels are on a message
-	 * sent here. {@code turn}: as for {@link #origin}.
+	 * message itself vouches for: any but Tau's own channels on a message sent
+	 * here, since the venue's channel adapters write none.
 	 */
-	static boolean claimed(ACell turn, ACell content) {
-		if (tokenOf(turn) != null || originOf(content) == null) return false;
+	static boolean claimed(ACell turn, ACell content, AString account) {
+		if (recorded(turn, account) != null || originOf(content) == null) return false;
 		String channel = String.valueOf(str(RT.getIn(content, "via", "channel"))).toLowerCase(java.util.Locale.ROOT);
-		if (OWN_CHANNELS.contains(channel)) return !sentHere(turn);
-		AVector<ACell> route = RT.ensureVector(RT.getIn(turn, Fields.ROUTE));
-		return route == null || route.count() != 1 || !channel.equals(str(Provenance.entry(route)));
+		return !(OWN_CHANNELS.contains(channel) && sentHere(turn));
 	}
 
 	/**
-	 * The name of the access token a message started with, from the first
-	 * record of the route the venue kept with it; null when it started any
-	 * other way, or was kept before the venue recorded routes.
+	 * Where the route the venue keeps with a message says it started, read
+	 * from the route's first record: with an access token, by its name; in a
+	 * channel, by the channel, the kind of chat and the sender's handle, as
+	 * the channel's adapter verified them; or in a room, by its name. Null when
+	 * it started any other way, or was kept before the venue recorded routes.
 	 */
-	private static String tokenOf(ACell turn) {
+	private static String recorded(ACell turn, AString account) {
 		AVector<ACell> route = RT.ensureVector(RT.getIn(turn, Fields.ROUTE));
-		if (!TOKEN.equals(Provenance.entry(route))) return null;
-		return Provenance.shownIdentifier(RT.getIn(route.get(0), Fields.NAME));
+		String door = str(Provenance.entry(route));
+		if (door == null) return null;
+		ACell first = route.get(0);
+		if (door.equals(covia.adapter.token.TokenAdapter.NAME)) {
+			String token = Provenance.shownIdentifier(RT.getIn(first, Fields.NAME));
+			boolean theirs = account != null && !account.equals(RT.getIn(first, Fields.OWNER));
+			return (theirs ? "another user's " : "") + ((token == null) ? "access token" : token);
+		}
+		if (door.equals(RoomAdapter.NAME)) {
+			String room = Provenance.shownIdentifier(RT.getIn(first, RoomAdapter.K_ROOM));
+			return (room == null) ? "a room" : "room " + room;
+		}
+		ACell sender = RT.getIn(first, ChannelAuthentication.K_SENDER);
+		if (sender == null) return null;
+		List<String> bits = new ArrayList<>();
+		bits.add(Character.toUpperCase(door.charAt(0)) + door.substring(1));
+		String kind = Provenance.shownIdentifier(RT.getIn(first, ChannelAuthentication.K_CHAT, ChannelAuthentication.K_KIND));
+		if (kind != null) bits.add(kind);
+		String who = Provenance.shownHandle(RT.getIn(sender, ChannelAuthentication.K_HANDLE));
+		if (who == null) who = Provenance.shownIdentifier(RT.getIn(sender, ChannelAuthentication.K_ID));
+		if (who != null) bits.add(who);
+		return String.join(" · ", bits);
 	}
-
-	private static final AString TOKEN = Strings.create(covia.adapter.token.TokenAdapter.NAME);
 
 	/**
 	 * Whether the venue records a message as sent by a person directly, as
@@ -729,7 +757,7 @@ public final class SessionHistory {
 	 * messages, with the intermediate narration + tool steps of a turn grouped
 	 * into an {@link Activity} placed just before the turn's final reply.
 	 */
-	private static List<Item> project(AVector<ACell> conversation) {
+	private static List<Item> project(AVector<ACell> conversation, AString account) {
 		List<Item> items = new ArrayList<>();
 		List<Step> pending = new ArrayList<>();
 		// Tool call id -> the call, captured from the assistant turn so the
@@ -743,7 +771,7 @@ public final class SessionHistory {
 				String summary = str(RT.getIn(turn, "summary"));
 				AVector<ACell> archived = archivedOf(turn);
 				items.add(new Summary((summary != null) ? summary : "", turnsOf(turn),
-					(archived != null) ? List.copyOf(project(archived)) : List.of()));
+					(archived != null) ? List.copyOf(project(archived, account)) : List.of()));
 				continue;
 			}
 			String role = str(RT.getIn(turn, "role"));
@@ -767,8 +795,8 @@ public final class SessionHistory {
 					// where it came from.
 					ACell raw = RT.getIn(turn, "content");
 					String text = contentText(raw);
-					if (notBlank(text)) items.add(new Message(ROLE_USER, text, origin(turn, raw), false,
-						isRequest(turn), claimed(turn, raw)));
+					if (notBlank(text)) items.add(new Message(ROLE_USER, text, origin(turn, raw, account), false,
+						isRequest(turn), claimed(turn, raw, account)));
 				}
 				case ROLE_ASSISTANT -> {
 					if (hasToolCalls(turn)) {

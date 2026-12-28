@@ -51,7 +51,7 @@ class SessionFeedTest {
 		CountDownLatch reading = new CountDownLatch(1), release = new CountDownLatch(1);
 		AtomicInteger reads = new AtomicInteger();
 		BlockingQueue<SessionFeed.Update> updates = new LinkedBlockingQueue<>();
-		SessionFeed feed = new SessionFeed(() -> {
+		SessionFeed feed = new SessionFeed(null, () -> {
 			assertFalse(SwingUtilities.isEventDispatchThread());
 			if (reads.incrementAndGet() == 1) {
 				reading.countDown();
@@ -88,7 +88,7 @@ class SessionFeedTest {
 	void freshChatDoesNotFollowAnOldTurnOrFallBackToTheLatestSession() throws Exception {
 		AtomicReference<ACell> current = new AtomicReference<>(record("first"));
 		BlockingQueue<SessionFeed.Update> updates = new LinkedBlockingQueue<>();
-		SessionFeed feed = new SessionFeed(current::get, () -> true, updates::add);
+		SessionFeed feed = new SessionFeed(null, current::get, () -> true, updates::add);
 		try {
 			settle(() -> feed.select("aa"));
 			assertEquals("aa", next(updates).selectedId());
@@ -110,7 +110,7 @@ class SessionFeedTest {
 	@Test
 	void selectionCanReconcileARecordAlreadyObservedWhileSending() throws Exception {
 		BlockingQueue<SessionFeed.Update> updates = new LinkedBlockingQueue<>();
-		SessionFeed feed = new SessionFeed(() -> record("finished"), () -> true, updates::add);
+		SessionFeed feed = new SessionFeed(null, () -> record("finished"), () -> true, updates::add);
 		try {
 			settle(() -> feed.select("aa"));
 			next(updates);
@@ -129,7 +129,7 @@ class SessionFeedTest {
 		AtomicBoolean visible = new AtomicBoolean(false);
 		AtomicInteger reads = new AtomicInteger();
 		BlockingQueue<SessionFeed.Update> updates = new LinkedBlockingQueue<>();
-		SessionFeed feed = new SessionFeed(() -> {
+		SessionFeed feed = new SessionFeed(null, () -> {
 			reads.incrementAndGet();
 			reading.countDown();
 			try { release.await(); } catch (InterruptedException ignored) { }
