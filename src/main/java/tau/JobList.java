@@ -19,6 +19,7 @@ import convex.core.data.Strings;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import covia.api.Fields;
+import covia.grid.Principals;
 import covia.grid.Venue;
 import covia.venue.User;
 import covia.venue.Users;
@@ -73,11 +74,6 @@ public final class JobList {
 		/** Asked the owner something. */
 		WAITING("Waiting on you", "INPUT_REQUIRED", "AUTH_REQUIRED"),
 		FAILED("Failed", "FAILED", "REJECTED"),
-		/**
-		 * Ran out of time. Not finished as Covia counts it ({@code Job.isFinished}):
-		 * nothing resumes or retries it, but it can still be cancelled.
-		 */
-		TIMED_OUT("Timed out", "TIMEOUT"),
 		COMPLETED("Completed", "COMPLETE"),
 		CANCELLED("Cancelled", "CANCELLED");
 
@@ -116,7 +112,7 @@ public final class JobList {
 
 		static Starter of(String caller, String owner) {
 			if (caller == null || caller.equals(owner)) return YOU;
-			return caller.startsWith(owner + ":g:") ? AGENTS : OTHERS;
+			return Ids.agentOf(owner, caller) != null ? AGENTS : OTHERS;
 		}
 	}
 
@@ -243,19 +239,9 @@ public final class JobList {
 			return "PAUSED".equals(status);
 		}
 
-		/** Cancellable while not finished as Covia counts it, a run that timed out included. */
+		/** Cancellable while not finished as Covia counts it. */
 		public boolean canCancel() {
 			return !finished();
-		}
-
-		/** Whether it ran out of time. Covia neither resumes nor retries it; it can still be cancelled. */
-		public boolean timedOut() {
-			return "TIMEOUT".equals(status);
-		}
-
-		/** Whether it has stopped moving: finished, or timed out. */
-		public boolean ended() {
-			return finished() || timedOut();
 		}
 
 		/** Whether it waits for the owner: for an answer, or to sign in somewhere. */
@@ -316,12 +302,12 @@ public final class JobList {
 		/** Whether it can be sent a message: it is still going or waiting, and something would receive it. */
 		public boolean canMessage() {
 			// An agent's job with no address has nowhere a message would be kept.
-			return !ended() && !inboxQuestion() && !(askedAnAgent() && agentAddress() == null);
+			return !finished() && !inboxQuestion() && !(askedAnAgent() && agentAddress() == null);
 		}
 
 		/** How long it ran, or has run so far at {@code now}. */
 		public long elapsed(long now) {
-			long end = ended() && updated > 0 ? updated : now;
+			long end = finished() && updated > 0 ? updated : now;
 			return Math.max(0, end - created);
 		}
 	}
@@ -462,7 +448,7 @@ public final class JobList {
 		if (name == null || name.isBlank()) name = (operation != null) ? lastSegment(operation) : "Job";
 		String agent = str(record.get(Fields.AGENT_ID));
 		Starter starter = Starter.of(caller, str(record.get(K_OWNER)) != null ? str(record.get(K_OWNER)) : owner);
-		if (agent == null && starter == Starter.AGENTS) agent = caller.substring(caller.lastIndexOf(":g:") + 3);
+		if (agent == null && starter == Starter.AGENTS) agent = str(Principals.agentIdOf(Strings.create(caller)));
 		String session = Ids.text(record.get(Fields.SESSION_ID));
 		ACell parent = record.get(K_PARENT);
 		return new Job(id.toHexString(), num(record.get(Fields.CREATED)), num(record.get(Fields.UPDATED)), name,

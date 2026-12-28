@@ -262,8 +262,8 @@ public final class ChatSession {
 	/**
 	 * Re-apply the agent's configuration (e.g. a new model chosen in Settings).
 	 *
-	 * @return true if it applied now; false if the agent is busy (a reply in
-	 *         flight) and it will apply on the next message instead
+	 * @return true if it applied now, from the agent's next turn; false if the
+	 *         venue refused it, to be tried again with the next message
 	 */
 	public synchronized boolean reconfigure(AppConfig.Chat config) throws Exception {
 		this.config = config;
@@ -319,9 +319,8 @@ public final class ChatSession {
 	 * session object.
 	 *
 	 * @return true if the configuration is in force; false if the agent exists
-	 *         but could not be updated yet (e.g. it is mid-cycle) — chatting
-	 *         still works on its previous configuration and the update is
-	 *         retried on the next call
+	 *         but could not be updated — chatting still works on its previous
+	 *         configuration and the update is retried on the next call
 	 * @throws Exception if the agent does not exist and cannot be created
 	 */
 	public synchronized boolean ensureAgent() throws Exception {
@@ -365,9 +364,8 @@ public final class ChatSession {
 				said(warnings(run(OP_UPDATE, input, ADMIN_TIMEOUT_SECONDS)));
 				log.info("Applied configuration to chat agent '{}'", config.agentId());
 			} catch (Exception e) {
-				// e.g. the agent is mid-cycle (update is rejected while RUNNING); the
-				// previous configuration stands for now. Leave agentReady false so
-				// the next send() tries again once the agent is idle.
+				// The previous configuration stands for now. Leave agentReady false
+				// so the next send() tries again.
 				log.warn("Could not apply configuration to agent '{}' (will retry): {}",
 					config.agentId(), e.getMessage());
 				return false;

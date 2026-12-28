@@ -103,7 +103,7 @@ public final class LAF {
 	private static final List<String> TONES = List.of("muted", "error", "success", "warning");
 
 	/** The named statuses {@link #installDerived} makes readable on their own grounds, each with {@code Tau.status.<name>.*} keys. */
-	private static final List<String> STATUSES = List.of("running", "signed", "waiting", "refused", "timedout");
+	private static final List<String> STATUSES = List.of("running", "signed", "waiting", "refused");
 
 	/**
 	 * The controls whose text {@link #installHigherContrast} raises, by the

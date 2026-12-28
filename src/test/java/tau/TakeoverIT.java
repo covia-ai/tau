@@ -13,6 +13,7 @@ import java.nio.channels.FileLock;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -60,11 +61,20 @@ class TakeoverIT {
 		AMap<AString, ACell> config = SharedVenue.config(home)
 			.assoc(Strings.create("seed"), Strings.create(seedHex));
 
-		CountDownLatch asked = new CountDownLatch(1);
+		CountDownLatch asked = new CountDownLatch(1), offScreen = new CountDownLatch(1);
 		AtomicReference<EmbeddedVenue> running = new AtomicReference<>();
-		venue = EmbeddedVenue.launch(config, () -> {
-			asked.countDown();
-			running.get().close(); // what Tau.exit does: flush and go
+		venue = EmbeddedVenue.launch(config, new TauAdapter.App() {
+			@Override
+			public CompletableFuture<Boolean> leaveScreen() {
+				offScreen.countDown();
+				return CompletableFuture.completedFuture(true);
+			}
+
+			@Override
+			public void shutdown() {
+				asked.countDown();
+				running.get().close(); // what Tau.exit does: flush and go
+			}
 		});
 		running.set(venue);
 		int port = venue.port();
@@ -93,8 +103,10 @@ class TakeoverIT {
 			"a different identity cannot shut the instance down");
 		assertTrue(Takeover.isRunning(port), "a refused request leaves the instance running");
 		assertEquals(1, asked.getCount(), "the shutdown callback never ran for the stranger");
+		assertEquals(1, offScreen.getCount(), "nor did its windows go");
 
-		Takeover.requestShutdown(port, Takeover.venueDID(port), seedHex);
+		assertTrue(Takeover.requestShutdown(port, Takeover.venueDID(port), seedHex), "it says that its windows have gone");
+		assertEquals(0, offScreen.getCount());
 		assertTrue(asked.await(10, TimeUnit.SECONDS), "the running instance was asked to shut down");
 		assertTrue(Takeover.waitUntilDown(port, 15_000), "the instance stopped answering");
 		assertFalse(Takeover.isRunning(port));

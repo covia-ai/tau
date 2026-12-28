@@ -31,6 +31,7 @@ class RoutingCheckTest {
 		| “What is a prime number?” | No load | Plain chat stays small. |
 		| “Save this.” | `work → files → vault` | Use the `intended` store. |
 		| “Research this, then write.” | `work → research`, then `writing` | Reuse the parent. |
+		| “Open that page”, “copy that” | `system → interface` | Two requests, one route. |
 
 		### After the table
 
@@ -40,16 +41,21 @@ class RoutingCheckTest {
 	@Test
 	void aTableReadsAsRequestsAndRoutes() {
 		List<Case> cases = RoutingCheck.cases(TABLE);
-		assertEquals(3, cases.size(), "the section's rows and no others");
+		assertEquals(5, cases.size(), "the section's requests and no others");
 		assertEquals(new Case("What is a prime number?", List.of()), cases.get(0), "plain chat expects no load");
 		assertEquals(List.of("work", "files", "vault"), cases.get(1).expected(), "the check's own words are not part of the route");
 		assertEquals(List.of("work", "research", "writing"), cases.get(2).expected(), "a second route adds its steps");
+		assertEquals(new Case("Open that page", List.of("system", "interface")), cases.get(3), "a row of two requests is two cases");
+		assertEquals(new Case("copy that", List.of("system", "interface")), cases.get(4), "each with the row's route");
 	}
 
 	@Test
 	void everyRouteInTheDocumentStartsAtAnEntryPoint() throws Exception {
 		List<Case> cases = RoutingCheck.cases(Files.readString(Path.of("docs/SKILL_DISCOVERY.md")));
 		assertFalse(cases.isEmpty());
+		for (Case c : cases) {
+			assertFalse(c.request().contains("“") || c.request().contains("”"), c.request() + " is one request, as the owner would say it");
+		}
 		// So a renamed entry cannot leave a stale row behind.
 		Set<String> entries = new HashSet<>();
 		for (String path : TauSkillsAdapter.ENTRIES) entries.add(path.substring(path.lastIndexOf('/') + 1));

@@ -27,8 +27,9 @@ import tau.vault.Vault;
 /**
  * Gets in and out of a real Tau through its own windows, on the platform it
  * runs on: a first start that fails and is tried again, unlocking, changing
- * the passphrase, opening with a stored one, right or wrong, recovery with a
- * damaged vault file, and setup over data already there. Each step is a launch of its own on one throwaway data
+ * the passphrase, opening with a stored one, right or wrong, taking over from
+ * another that is running, recovery with a damaged vault file, and setup over
+ * data already there. Each step is a launch of its own on one throwaway data
  * folder, so what one leaves on the disk is what the next opens. The
  * Platforms workflow runs it; it needs a display.
  *
@@ -41,23 +42,29 @@ public final class UnlockCheck {
 	private static final String FIRST = "the first passphrase", SECOND = "the second passphrase", THIRD = "the third passphrase",
 		FOURTH = "the fourth passphrase", FIFTH = "the fifth passphrase";
 	private static final long WAIT = TimeUnit.SECONDS.toMillis(90);
-	private static final List<String> STEPS = List.of("setupFails", "unlockAndChange", "openAhead", "lockAhead", "storedIsWrong", "startFails",
-		"recover", "setupAgain", "reopen");
+	private static final List<String> STEPS = List.of("setupFails", "unlockAndChange", "openAhead", "lockAhead", "takeOver", "storedIsWrong",
+		"startFails", "recover", "setupAgain", "reopen");
 
 	private final Path home;
+	/** The one to take over from, in {@link #takeOver}. */
+	private final Process running;
 	private final MainWindow window;
 	private final Screens screens;
 	private final Tau app;
 
-	private UnlockCheck(Path home) throws Exception {
+	/** Opens Tau on {@code home}, on the port of the one running there if there is one. */
+	private UnlockCheck(Path home, Process running) throws Exception {
 		this.home = home;
+		this.running = running;
 		Path config = home.resolve("config.json");
-		int port;
-		try (ServerSocket s = new ServerSocket(0)) {
-			port = s.getLocalPort();
+		if (running == null) {
+			int port;
+			try (ServerSocket s = new ServerSocket(0)) {
+				port = s.getLocalPort();
+			}
+			Files.writeString(config, "{\"venue\": {\"name\": \"Tau\", \"port\": %d, \"store\": \"%s\"}, \"chat\": {\"llmOperation\": \"v/test/ops/llm\"}}"
+				.formatted(port, store().toString().replace('\\', '/')));
 		}
-		Files.writeString(config, "{\"venue\": {\"name\": \"Tau\", \"port\": %d, \"store\": \"%s\"}, \"chat\": {\"llmOperation\": \"v/test/ops/llm\"}}"
-			.formatted(port, store().toString().replace('\\', '/')));
 		Tau.main(new String[] { config.toString() });
 		window = ScreenShots.waitFor(UnlockCheck::mainWindow, WAIT); // hidden until unlocked
 		screens = new Screens(window);
@@ -69,16 +76,23 @@ public final class UnlockCheck {
 			everyStep();
 			return;
 		}
+		Process running = null;
 		try {
 			Path folder = Path.of(args[1]);
 			if (args[0].endsWith("Ahead")) unlockWithoutAsking(folder, THIRD);
+			if (args[0].equals("takeOver")) {
+				unlockWithoutAsking(folder, THIRD);
+				tau.Prefs.load(folder).setBool("startup.takeOver", true);
+				running = new ProcessBuilder(launch("beTakenOver", folder)).inheritIO().start();
+				ScreenShots.waitFor(() -> Files.exists(folder.resolve(UP)) ? true : null, 2 * WAIT); // its window, then its chat
+			}
 			if (args[0].equals("storedIsWrong")) unlockWithoutAsking(folder, FIRST);
 			if (args[0].equals("startFails")) {
 				unlockWithoutAsking(folder, THIRD);
 				Files.move(folder.resolve("data"), folder.resolve("aside"));
 				Files.writeString(folder.resolve("data"), "in the way of the store's folder");
 			}
-			UnlockCheck check = new UnlockCheck(folder);
+			UnlockCheck check = new UnlockCheck(folder, running);
 			UnlockCheck.class.getDeclaredMethod(args[0]).invoke(check);
 			System.out.println("PASSED " + args[0]);
 			check.app.exit(); // returns at once, closes the store, then ends this process
@@ -87,17 +101,22 @@ public final class UnlockCheck {
 		} catch (Throwable t) {
 			t.printStackTrace();
 		}
+		if (running != null) running.destroyForcibly();
 		Runtime.getRuntime().halt(1);
+	}
+
+	/** The command that runs {@code step} in a process of its own, for this one's account folder. */
+	private static List<String> launch(String step, Path home) {
+		return List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Duser.home=" + System.getProperty("user.home"),
+			"-cp", System.getProperty("java.class.path"), UnlockCheck.class.getName(), step, home.toString());
 	}
 
 	private static void everyStep() throws Exception {
 		Path home = Files.createTempDirectory("tau-unlock-check");
-		Path account = Files.createTempDirectory("tau-unlock-check-account"); // nothing of the real one is looked at
-		String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+		System.setProperty("user.home", Files.createTempDirectory("tau-unlock-check-account").toString()); // nothing of the real one is looked at
 		for (String step : STEPS) {
 			Path log = home.resolveSibling(home.getFileName() + "-" + step + ".log");
-			Process p = new ProcessBuilder(java, "-Duser.home=" + account, "-cp", System.getProperty("java.class.path"), UnlockCheck.class.getName(), step, home.toString())
-				.redirectErrorStream(true).redirectOutput(log.toFile()).start();
+			Process p = new ProcessBuilder(launch(step, home)).redirectErrorStream(true).redirectOutput(log.toFile()).start();
 			boolean ended = p.waitFor(8, TimeUnit.MINUTES);
 			if (!ended) p.destroyForcibly().waitFor();
 			String said = Files.readString(log);
@@ -208,6 +227,45 @@ public final class UnlockCheck {
 		unlock(THIRD, true);
 		chatReady();
 		check(window.isShowing(), "the window is back");
+	}
+
+	/** What the Tau of {@link #beTakenOver} leaves in the data folder: it is up, with its window there; and that has gone. */
+	private static final String UP = "check.up", AWAY = "check.away";
+
+	/** Not a step: the Tau that {@link #takeOver} finds running, until that has it stop. */
+	void beTakenOver() throws Exception {
+		chatReady();
+		onEdt(() -> {
+			window.setBounds(60, 50, 1010, 640);
+			window.addHierarchyListener(e -> {
+				if (window.isShowing()) return;
+				try {
+					Files.writeString(home.resolve(AWAY), "");
+				} catch (java.io.IOException x) {
+					throw new java.io.UncheckedIOException(x);
+				}
+			});
+		});
+		Thread.sleep(500); // for the system to move it, if it will
+		Path up = home.resolve(UP + ".part");
+		onEdt(() -> Files.writeString(up, window.getBounds().toString()));
+		Files.move(up, home.resolve(UP));
+		Thread.sleep(WAIT);
+		throw new IllegalStateException("Nothing took over");
+	}
+
+	/** Another Tau is running: this one's window takes the place of that one's, never beside it, and its venue follows. */
+	void takeOver() throws Exception {
+		ScreenShots.waitFor(() -> window.isShowing() ? true : null, WAIT);
+		check(Files.exists(home.resolve(AWAY)), "the other one's window went first");
+		String place = Files.readString(home.resolve(UP));
+		onEdt(() -> check(place.equals(window.getBounds().toString()), "it opens where that one was, " + place + ", not at " + window.getBounds()));
+		chatReady();
+		check(!running.isAlive(), "the other one has ended");
+		for (Window w : Window.getWindows()) check(w == window || !w.isShowing(), "only the window is up");
+		Files.delete(home.resolve(UP));
+		Files.delete(home.resolve(AWAY));
+		app.forgetRememberedPassphrase();
 	}
 
 	/** A stored passphrase that no longer works gives way to the unlock window, which takes the right one. */

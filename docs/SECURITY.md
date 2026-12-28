@@ -144,7 +144,7 @@ The data home is the directory holding `config.json`, by default
 | `operator-token.json` | **plaintext** venue operator bearer token, after explicit opt-in | Anyone who reads it can act as the venue itself until it expires (a day at most): its users, adapters and secrets, and relaunching Tau into any jar, since the venue's authority also answers the relaunch card. Not needed for recovery; removed on quit and on recovery |
 | `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json`, `claude-code-folders.json` | plaintext, no secrets; folder overrides include local paths and access choices; trusted sites are the owner's changes to `trustedSites`; the Claude Code folders are the ones chosen in Settings, none of which may hold these files or the store ([INTEGRATIONS.md](INTEGRATIONS.md#choosing-folders-in-settings)) | Back up when customised; a snapshot copies them all ([Backups](#backups)) |
 | `backups/` | copies of `venue.etch`, `identity.enc`, `vault.salt`, `config.json`, `prefs.properties`, `file-roots.json`, `trusted-sites.json`, `claude-code-folders.json` and an older install's `identity.json`; the store and envelope stay encrypted, the settings files plain | The last five snapshots, and the latest from before a format change ([Backups](#backups)); a copy of the store is as sensitive as the store |
-| `skills/`, `files/`, `code/` | plaintext, the owner's own | Outside the encrypted store; back up if they matter. Review third-party skill instructions and the tools they expose; `code/tau` is a checkout Claude Code works in as your OS user, once you turn coding jobs on: a job starts with an allow list of developer commands that run without asking, and the rest is refused unless you choose Claude Code's own `auto` checks or the job is given others ([INTEGRATIONS.md](INTEGRATIONS.md#claude-code)) |
+| `skills/`, `files/`, `code/` | plaintext, the owner's own | Outside the encrypted store; back up if they matter. Review third-party skill instructions and the tools they expose; `code/tau` is a checkout Claude Code works in as your OS user, once you turn coding jobs on: a job starts with an allow list of developer commands that run without asking, its file tools open files only in the job's folder, and the rest is refused unless you choose Claude Code's own `auto` checks or the job is given others ([INTEGRATIONS.md](INTEGRATIONS.md#claude-code)) |
 | `model-lists/` | plaintext, no secrets: the models each provider listed, and when it was asked ([CONFIGURATION.md](CONFIGURATION.md#the-models-a-provider-offers)) | Not needed; safe to delete |
 | `logs/` | plaintext, rotated | Not needed; may contain operational detail |
 | `run/` | a copy of the jar a relaunch started from another build | Not needed; it is code that runs as the OS user ([LAUNCH.md](LAUNCH.md#relaunch)) |
@@ -322,13 +322,14 @@ bound to loopback, permits browser Private Network Access preflights so local
 web tooling can reach the authenticated API. Bound to any other address, the
 venue refuses those preflights unless `allowPrivateNetwork` is set. Browser
 pages may call the venue only from this computer (`corsOrigins` is
-`"loopback"`): Covia's own default answers any web origin, which would let
-any website a person visits read the venue's discovery route
-(`/api/v1/status`, which answers without a key and names the venue, its
-identity and its version). These are defaults: `config.json` overrides the
-venue map, including bind, CORS and authentication. The endpoint is plain
-HTTP; binding beyond loopback needs a TLS boundary and restrictive policy, and
-a reviewer inspects the effective configuration first. Authenticating is
+`"loopback"`). Covia's own default also lets in Covia's hosted apps, and any
+website once the venue is bound beyond this computer or `trustedProxies` names
+a proxy, which could then read the venue's discovery route (`/api/v1/status`,
+which answers without a key and names the venue, its identity and its version).
+These are defaults: `config.json` overrides the venue map, including bind, CORS
+and authentication. The endpoint is plain HTTP; binding beyond loopback needs a
+TLS boundary and restrictive policy, and a reviewer inspects the effective
+configuration first. Authenticating is
 not admission: the venue creates no user on first sign-in, so a process on
 this computer that signs its own login with a fresh key is refused, and only
 the owner, the users the owner adds and the named tokens and logins the owner

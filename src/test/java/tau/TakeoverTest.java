@@ -1,6 +1,7 @@
 package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -30,9 +31,9 @@ import convex.core.data.Strings;
 import convex.core.lang.RT;
 
 /**
- * Something on the port that sends its headers and then never finishes its
- * answer, a body that stops or one that goes on: asking it what it is, its
- * DID, or to stop, each ends in time.
+ * What a newcomer makes of the answers on the port. One that sends its headers
+ * and then never finishes, a body that stops or one that goes on, ends in time
+ * whatever was asked of it.
  */
 class TakeoverTest {
 
@@ -43,6 +44,8 @@ class TakeoverTest {
 	private HttpServer server;
 	/** Whether the stub's body goes on past what Tau reads rather than stopping. */
 	private volatile boolean longBody;
+	/** The whole of the stub's answer, or null for one that never ends. */
+	private volatile String answer;
 	/** Whether the stub answers at once that it knows nothing of the request. */
 	private volatile boolean unknown;
 	/** The sign-in each request carried. */
@@ -58,6 +61,13 @@ class TakeoverTest {
 			if (authorization != null) bearers.add(authorization.substring("Bearer ".length()));
 			if (unknown) {
 				x.sendResponseHeaders(404, -1);
+				x.close();
+				return;
+			}
+			if (answer != null) {
+				byte[] whole = answer.getBytes(StandardCharsets.UTF_8);
+				x.sendResponseHeaders(200, whole.length);
+				x.getResponseBody().write(whole);
 				x.close();
 				return;
 			}
@@ -96,6 +106,17 @@ class TakeoverTest {
 				return t;
 			}
 		}, work -> Thread.ofVirtual().start(work)).get(5, TimeUnit.SECONDS);
+	}
+
+	@Test
+	void onlyAnInstanceThatSaysSoIsOffTheScreen() throws Exception {
+		int port = server.getAddress().getPort();
+		answer = "{\"accepted\": true, \"offScreen\": true}";
+		assertTrue(Takeover.requestShutdown(port, null, SEED));
+		for (String unsaid : List.of("{\"accepted\": true}", "{\"accepted\": true, \"offScreen\": false}", "accepted")) {
+			answer = unsaid;
+			assertFalse(Takeover.requestShutdown(port, null, SEED), unsaid);
+		}
 	}
 
 	@Test

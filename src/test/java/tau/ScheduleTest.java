@@ -69,7 +69,7 @@ class ScheduleTest {
 		assertTrue(first.tracked());
 		assertEquals(Status.COMPLETE.toString(), first.lastStatus());
 		assertNull(first.lastError());
-		assertFalse(first.failed() || first.couldNotStart() || first.running(), "it ran and finished");
+		assertFalse(first.failed() || first.running(), "it ran and finished");
 		assertEquals(Maps.of("path", "w"), first.input(), "what it is given each time is listed");
 		assertNull(first.lastSession(), "a run that is not an agent's has no conversation");
 
@@ -100,10 +100,8 @@ class ScheduleTest {
 		}
 		Schedule.Event event = Schedule.list(client).get(0);
 		assertTrue(event.lastFiredAt() > 0, "it fired");
-		// A fire that leaves no job reads as could not start, and one Covia
-		// records a failed job for as failed (covia-ai/covia#639). Either way
-		// the page must not say "no failures".
-		assertEquals(event.lastJob() == null, event.couldNotStart(), "no job means it could not start");
+		assertNotNull(event.lastJob(), "a run that never started leaves its job, which says why");
+		assertNotNull(event.lastError());
 		assertTrue(event.failed(), "which counts as a failure");
 	}
 

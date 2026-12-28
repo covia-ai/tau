@@ -39,6 +39,7 @@ import covia.lattice.Covia;
 import covia.grid.HexId;
 import covia.api.Abilities;
 import covia.api.Fields;
+import covia.grid.Principals;
 import covia.venue.AdapterState;
 import covia.venue.Engine.UserPathTarget;
 import covia.venue.OutputRules;
@@ -165,6 +166,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	private static final AString K_ADAPTER_VERSIONS = Strings.intern("adapterVersions");
 	private static final AString K_JAR = Strings.intern("jar");
 	private static final AString K_ACCEPTED = Strings.intern("accepted");
+	private static final AString K_OFF_SCREEN = Strings.intern("offScreen");
 	private static final AString K_NAME = Strings.intern("name");
 	private static final AString K_DELETED = Strings.intern("deleted");
 	private static final AString K_ID = Strings.intern("id");
@@ -232,6 +234,15 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 
 		/** Flushes the venue and ends the process ({@code v/ops/tau/shutdown}). */
 		void shutdown();
+
+		/**
+		 * Takes the app's windows off the screen just before {@link #shutdown}, so
+		 * that one taking over can show its own without waiting for the venue to
+		 * close. True once none is left; false, soon, when that can't be said.
+		 */
+		default CompletableFuture<Boolean> leaveScreen() {
+			return CompletableFuture.completedFuture(true);
+		}
 
 		/**
 		 * Checks that the venue can restart inside this process
@@ -444,9 +455,9 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	/** What a person always allowed an agent goes with the agent. */
 	@Override
 	public void deleteAgentState(AString agentDID, AdapterState state) {
-		String did = agentDID.toString();
-		int g = did.indexOf(":g:");
-		if (g > 0) state.delete(state.userPath(Strings.create(did.substring(0, g)), ALLOWED_CHANGES + "/" + did.substring(g + 3)));
+		if (Principals.isAgentDID(agentDID)) {
+			state.delete(state.userPath(Principals.userOf(agentDID), ALLOWED_CHANGES + "/" + Principals.agentIdOf(agentDID)));
+		}
 	}
 
 	/** Where a person's settings for what their agents may do sit in this adapter's state, below their DID, by {@link Privilege#ability}. */
@@ -1209,8 +1220,12 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 		} catch (Exception e) {
 			return CompletableFuture.failedFuture(e);
 		}
-		if (app != null) afterAnswering(app::shutdown, "tau-shutdown");
-		return CompletableFuture.completedFuture(Maps.of(K_ACCEPTED, CVMBool.TRUE));
+		if (app == null) return CompletableFuture.completedFuture(Maps.of(K_ACCEPTED, CVMBool.TRUE));
+		// Not on the thread that put the windows away, which the venue's own work must not hold up.
+		return app.leaveScreen().exceptionally(e -> false).thenApplyAsync(gone -> {
+			afterAnswering(app::shutdown, "tau-shutdown");
+			return Maps.of(K_ACCEPTED, CVMBool.TRUE, K_OFF_SCREEN, CVMBool.create(gone));
+		}, VIRTUAL_EXECUTOR);
 	}
 
 	/**
@@ -1612,7 +1627,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 					throw new covia.exception.AuthException(god.id() + " gives an agent a list of permissions; one with "
 						+ user + "'s whole authority is made only by them. Nothing was changed.");
 				}
-				AString asGod = Strings.create(user + ":g:" + god.id());
+				AString asGod = Principals.agentDID(user, Strings.create(god.id()));
 				return changeGate().checkForGod(Maps.of(Fields.OPERATION, Strings.create(operation), Fields.INPUT, operationInput,
 						Fields.CALLER, asGod), ctx)
 					.thenCompose(allowed -> engine.jobs().invokeInternal(OP_USER_SUDO, sudo, operator));

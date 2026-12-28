@@ -16,6 +16,7 @@ import convex.core.data.ACell;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
 import convex.core.data.Vectors;
+import convex.core.lang.RT;
 import covia.adapter.agent.Skills;
 import covia.venue.RequestContext;
 import covia.grid.Venue;
@@ -83,6 +84,21 @@ class SkillIndexTest {
 		load(did, "covia-grid", "convex-lattice", "shared-data");
 		assertTrue(load(did, "work", "files").toolOps().contains(Strings.create("v/ops/file/roots")),
 			"the route the context gives for files ends at the roots");
+	}
+
+	/** An agent may pin a skill where an earlier build of Tau's put it, or reach it through either parent: all one skill, Covia's and what Tau adds. */
+	@Test
+	void aSkillCoviaTookOverIsCoviasWhereTauHadIt() {
+		String did = Identity.of("skills-taken-over").userDID(venue.did());
+		for (String earlier : TauSkillsAdapter.NOW_COVIAS) {
+			String name = SkillLibrary.name(earlier);
+			ACell covias = venue.resolve(did, TauSkillsAdapter.COVIA_CONNECTIONS + "/" + name), here = venue.resolve(did, earlier);
+			assertEquals(RT.getIn(covias, "skill"), RT.getIn(here, "skill"), name + " brings the same tools");
+			assertEquals(RT.getIn(covias, "content", "inline") + SkillLibrary.IN_TAU, RT.getIn(here, "content", "inline").toString(), name);
+			for (String parent : List.of("platforms", "connections")) {
+				assertEquals(here, venue.resolve(did, SkillLibrary.BRANCH + parent + "/" + name), name + " under " + parent);
+			}
+		}
 	}
 
 	private static Skills.ResolvedSkill load(String did, String... route) {

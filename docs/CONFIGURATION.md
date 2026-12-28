@@ -800,12 +800,10 @@ scheduled through the venue's scheduler (the `automation` skill), soonest
 first. A summary at the top says what is next, how many events repeat, and
 whether any tracked run failed, is waiting for you or is still going. Each
 event's card shows when it runs next, counting down while the page is open,
-how often it repeats, and how its last run went. A tracked run that fired but
-never started says *Couldn't start* and counts as a failure: the scheduler
-keeps no record of such a fire
-([covia#639](https://github.com/covia-ai/covia/issues/639)). A run still
-going says how long it has been queued or running. Click a card for the
-operation, input, exact times, history setting, last job and any error.
+how often it repeats, and how its last run went. A tracked run that couldn't
+start counts as a failure, and its job says why. A run still going says how
+long it has been queued or running. Click a card for the operation, input,
+exact times, history setting, last job and any error.
 The details and the card's menu can both open the [last job](JOBS.md#the-detail)
 by id and the conversation when the record names an agent and session.
 They also let you copy the operation reference. Switching principals clears
@@ -829,10 +827,9 @@ schedule instead.
 *Jobs* (in the sidebar, and in Settings) lists everything that has run or is running for the acting
 principal: chats, agent tasks, scheduled runs, tool calls that were kept,
 anything run through the venue. The newest are first. Filter by how a job
-stands (all statuses, or one of active, waiting on you, failed, timed out,
-completed and cancelled), by who started it (anyone, you, your agents, or
-others acting for you, such as the gods) and by when (today, this week, the
-default, or all time). A scheduled run counts as whoever scheduled it, and says it was *on a schedule*.
+stands (all statuses, or one of active, waiting on you, failed, completed and
+cancelled), by who started it (anyone, you, your agents, or others acting for
+you, such as the gods) and by when (today, this week, the default, or all time). A scheduled run counts as whoever scheduled it, and says it was *on a schedule*.
 
 Above the list, *Show timeline* opens a timeline that draws the jobs as
 bars in lanes: one for each agent, then you, then everyone else, across the

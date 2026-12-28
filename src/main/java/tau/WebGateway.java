@@ -33,6 +33,7 @@ import covia.exception.AuthException;
 import covia.exception.InvalidInputException;
 import covia.exception.RuleRefusedException;
 import covia.grid.Job;
+import covia.grid.Principals;
 import covia.grid.hitl.Hitl;
 import covia.utils.HTTPURLs;
 import covia.venue.AdapterState;
@@ -446,10 +447,7 @@ public final class WebGateway extends AAdapter {
 		if (user == null) throw new AuthException("Reading the web is for a person's agents; there is none here.");
 		RequestContext.ExecutionScope scope = ctx.getExecutionScope();
 		AString agentId = (scope != null && scope.agentId() != null) ? scope.agentId() : ctx.getAgentId();
-		if (agentId == null && !user.equals(ctx.getAuthorityDID()) && ctx.getAuthorityDID() != null
-			&& ctx.getAuthorityDID().toString().contains(":g:")) {
-			agentId = Strings.create(ctx.getAuthorityDID().toString().substring(ctx.getAuthorityDID().toString().indexOf(":g:") + 3));
-		}
+		if (agentId == null) agentId = Principals.agentIdOf(ctx.getAuthorityDID());
 		String owner = user.toString();
 		// The gods keep their own fixed tools, and the venue's own agents read no web through here.
 		if (agentId != null && owner.equals(String.valueOf(engine.getDIDString()))) {
@@ -479,7 +477,7 @@ public final class WebGateway extends AAdapter {
 			CVMLong.create(page.status()), "type", WebPages.mime(page.type()), "from", "the site " + site,
 			"notice", NOTICE.formatted("the site " + site));
 		if (sent.size() > 1) out = out.assoc(Strings.create("redirects"), Strings.create(REDIRECTED.formatted(hosts(sent))));
-		return withBody(out, page, false);
+		return withBody(out, page, false, sent);
 	}
 
 	ACell search(RequestContext ctx, Caller caller, ACell input) {
@@ -505,7 +503,7 @@ public final class WebGateway extends AAdapter {
 		AMap<AString, ACell> out = Maps.of("query", query, "site", host, "status", CVMLong.create(page.status()),
 			"from", "the search site " + host, "notice", NOTICE.formatted("the search site " + host));
 		if (sent.size() > 1) out = out.assoc(Strings.create("redirects"), Strings.create(REDIRECTED.formatted(hosts(sent))));
-		return withBody(out, page, true);
+		return withBody(out, page, true, sent);
 	}
 
 	/**
@@ -616,10 +614,15 @@ public final class WebGateway extends AAdapter {
 		return String.join(", ", out);
 	}
 
-	/** The page's readable text, its title, and whether it was cut short, added to {@code out}. */
-	private static ACell withBody(AMap<AString, ACell> out, WebPages.Page page, boolean results) {
+	/**
+	 * The page's readable text, its title, and whether it was cut short, added
+	 * to {@code out}. One that can't be read says where its redirects went, as
+	 * {@link #reading} does.
+	 */
+	private static ACell withBody(AMap<AString, ACell> out, WebPages.Page page, boolean results, List<URI> sent) {
 		if (!WebPages.readable(page.type())) {
-			throw new InvalidInputException(String.format(NOT_TEXT, WebPages.mime(page.type())));
+			throw new InvalidInputException(String.format(NOT_TEXT, WebPages.mime(page.type()))
+				+ ((sent.size() > 1) ? " " + OPENED.formatted(hosts(sent)) : ""));
 		}
 		String raw = WebPages.decode(page.body(), page.type());
 		String title = null;
@@ -1202,7 +1205,7 @@ public final class WebGateway extends AAdapter {
 		AString user = ctx.getUserDID();
 		RequestContext.ExecutionScope scope = ctx.getExecutionScope();
 		boolean agent = ctx.getAgentId() != null || (scope != null && scope.agentId() != null)
-			|| (ctx.getAuthorityDID() != null && ctx.getAuthorityDID().toString().contains(":g:"));
+			|| Principals.isAgentDID(ctx.getAuthorityDID());
 		String action = text(RT.getIn(input, "action"));
 		String value = text(RT.getIn(input, "forget".equals(action) ? "chat" : "site"));
 		String id = text(RT.getIn(input, "ticket"));

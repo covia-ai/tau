@@ -626,7 +626,7 @@ public final class JobsScreen extends JPanel implements NavPage {
 			if (!f.groups().isEmpty() && !f.groups().contains(j.group())) continue;
 			if (f.starter() != null && j.starter() != f.starter()) continue;
 			if (j.created() <= 0 || j.created() < since) continue;
-			long end = j.ended() ? (j.updated() > 0 ? j.updated() : j.created()) : 0;
+			long end = j.finished() ? (j.updated() > 0 ? j.updated() : j.created()) : 0;
 			if (end > 0 && end < from) continue;
 			JobLanes.Lane lane;
 			if (j.agent() != null && j.starter() != JobList.Starter.OTHERS) {
@@ -667,7 +667,6 @@ public final class JobsScreen extends JPanel implements NavPage {
 			case "COMPLETE" -> JobLanes.Mark.COMPLETED;
 			case "FAILED" -> (refusal(j) != null) ? JobLanes.Mark.REFUSED : JobLanes.Mark.FAILED;
 			case "REJECTED" -> JobLanes.Mark.REFUSED;
-			case "TIMEOUT" -> JobLanes.Mark.TIMED_OUT;
 			case "CANCELLED" -> JobLanes.Mark.CANCELLED;
 			default -> JobLanes.Mark.OTHER;
 		};
@@ -750,7 +749,7 @@ public final class JobsScreen extends JPanel implements NavPage {
 			case PAUSE -> job.canPause() ? null : "Only a running or queued job can be paused";
 			case RESUME -> job.canResume() ? null : "Only a paused job can be resumed";
 			case MESSAGE -> job.canMessage() ? null
-				: job.inboxQuestion() && !job.ended() ? "It is answered in the Inbox"
+				: job.inboxQuestion() && !job.finished() ? "It is answered in the Inbox"
 				: "Only a job that is still going can be sent a message";
 			case CANCEL -> job.canCancel() ? null : "It has already finished";
 		};
