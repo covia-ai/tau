@@ -98,7 +98,7 @@ public final class SelfTest {
 			err.println("Self-test could not prepare " + home + ": " + e.getMessage());
 			return REFUSED;
 		}
-		Tau.configureLogging(home);
+		Logging.toFiles(home);
 		return new SelfTest(home, out).run();
 	}
 

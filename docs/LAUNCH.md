@@ -4,8 +4,11 @@ How a Tau process starts, what happens when one is already running, and
 how it stops or restarts. Code: `Tau`, `Takeover`, `Relaunch`,
 `EmbeddedVenue`, `Startup`, `TrayManager`.
 
-- **Nothing shows without live data behind it.** The unlock dialog or wizard
-  comes first; the main window appears only once the venue is ready.
+- **The window comes first, and says nothing untrue.** It shows as soon as the
+  passphrase is known and no other Tau is running, with the venue still
+  starting behind it. A message can be written and sent straight away, and
+  goes when the chat is ready; every other screen waits until it has something
+  true to show.
 - **Tau's own state is put right before anything runs.** A startup
   pass in Covia's launch hook migrates, repairs and verifies it, and submits
   jobs only for what it changes. The owner's agent is configured on the first
@@ -51,7 +54,8 @@ Startup follows this order:
 1. Read configuration, initialise logging and theme, and check for an existing
    instance before showing a window.
 2. Complete onboarding or unlock the vault. The seed and store key must be
-   available before the venue opens. The main chat remains hidden until ready.
+   available before the venue opens. The window shows
+   [while the rest goes on](#while-the-venue-starts).
 3. Handle an authorised takeover, any required store repair and requested
    compaction before opening the venue.
 4. Register Tau's adapters and integrations in Covia's pre-start hook, then run
@@ -88,6 +92,40 @@ without asking*); command-line modes override them. Lock always asks for
 the passphrase and leaves the venue running: named
 tokens made for outside tools keep working while Tau is locked, and a kept
 local login is removed until Tau is next opened with the passphrase.
+
+### While the venue starts
+
+What the owner waits for is the window, so only what it shows first is built
+before it shows: Home. The other screens and the pages of Settings are each
+built when first asked for (`Later`), or one at a time as soon as the window
+is up. With the passphrase stored and used without asking, unlocking and
+starting the venue go on beside the building of the window; otherwise the
+window is built behind the unlock dialog, and takes its place when the
+passphrase is accepted.
+
+- **Home is as it will be**, with the composer's hint and the sidebar saying
+  that Tau is starting. A backup, repair or compaction that holds up the start
+  is named in the chat.
+- **A message sent goes to the chat that opens**, unless it was changed in
+  between. In a restart it was meant for the chat then on screen, so it waits in
+  the box for the owner instead.
+- **Another place, or an action, is remembered and done once Tau has started**;
+  the last one asked for wins (`WhileStarting`). A new chat is what Home is
+  already, so asking for one leaves what is written alone.
+- **Lock is never forgotten.** Whatever else is asked for, Tau locks as soon as
+  it has started, or has failed to. Until then the window has nothing of the
+  owner's in it but what they have just written.
+- **A start that fails goes back to the unlock dialog**, with the reason, where
+  it can be tried again. So does a stored passphrase that does not work.
+- **A takeover comes before the window**, which shows only once the other
+  instance has gone: two windows are never on screen together. An `--unlock`
+  launch shows no window until the venue is up.
+
+The window and the venue load many classes at the same moment. Convex's core
+data classes refer to one another as they load, and two threads that enter such
+a circle at different points can wait for each other for ever, so reading
+`config.json`, which loads them, stays ahead of anything that starts a thread
+using them.
 
 ### Starting at Windows sign-in
 

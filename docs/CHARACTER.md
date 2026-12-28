@@ -32,8 +32,8 @@ says so once. With no pack, or with one that is missing, unreadable, refused,
 or has no rest pose, `CharacterArt` is empty and every slot shows the τ glyph
 (the plain τ in the greeting places, the brand τ in About and on first
 launch). A pose the pack lacks, or whose image can't be read, falls back the
-same way. Images are decoded the first time a pose shows, never on the
-start-up path.
+same way. Images are decoded the first time a pose shows. The resting one, which
+the sidebar shows, is read on a thread of its own while the window is made.
 
 **Settings → Theme → Add character pack…** puts a pack into the data folder:
 choose the pack's folder, or a zip of it, either holding the pack itself or one

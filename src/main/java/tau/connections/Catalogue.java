@@ -32,7 +32,7 @@ public final class Catalogue {
 	}
 
 	private static final String RESOURCE = "/tau/connections/platforms.json";
-	private static volatile Catalogue loaded;
+	private static Catalogue loaded;
 
 	private final List<Group> groups;
 	private final List<Platform> platforms;
@@ -45,7 +45,7 @@ public final class Catalogue {
 	}
 
 	/** The shipped catalogue. */
-	public static Catalogue get() {
+	public static synchronized Catalogue get() {
 		Catalogue c = loaded;
 		if (c == null) {
 			try (InputStream in = Catalogue.class.getResourceAsStream(RESOURCE)) {

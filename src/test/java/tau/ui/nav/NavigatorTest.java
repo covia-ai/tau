@@ -259,6 +259,22 @@ class NavigatorTest {
 	}
 
 	@Test
+	void aShutGateKeepsTheOwnerWhereTheyAre() {
+		NavPoint[] asked = { null };
+		nav.gate(point -> {
+			asked[0] = point;
+			return point.equals(HOME);
+		});
+		nav.go(JOBS);
+		assertEquals(JOBS, asked[0]);
+		assertEquals(HOME, nav.current());
+		assertFalse(nav.canGoBack());
+		nav.gate(point -> true);
+		nav.go(JOBS);
+		assertEquals(JOBS, nav.current());
+	}
+
+	@Test
 	void theHistoryIsBounded() {
 		for (int i = 0; i < Navigator.LIMIT + 20; i++) nav.go((i % 2 == 0) ? JOBS : RECORD);
 		int steps = 0;

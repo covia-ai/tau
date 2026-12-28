@@ -17,9 +17,13 @@ import tau.ui.LAF;
 import tau.ui.components.Times;
 import tau.ui.orbit.JobLanes;
 import convex.core.data.ACell;
+import convex.core.data.AMap;
+import convex.core.data.AString;
 import convex.core.data.Blob;
 import convex.core.data.Index;
 import convex.core.data.Maps;
+import covia.api.Fields;
+import covia.exception.CapabilityDeniedException;
 
 /**
  * The lanes over the Jobs list: one lane per agent in the sidebar's order,
@@ -66,6 +70,17 @@ class JobLanesSyncTest {
 		assertEquals("refused: room/post", refused.pill(), "a failure that was a refusal says what was missing");
 		assertEquals("Failed", refused.status(), "while its status stays the list's word");
 		assertTrue(m.bars().stream().anyMatch(b -> b.mark() == JobLanes.Mark.WAITING && b.end() == 0), "waiting reaches now");
+	}
+
+	@Test
+	void aRefusalIsToldByTheRecordsCodeWhateverItsWords() {
+		Blob id = covia.grid.Job.lowestIDAt(NOW);
+		AMap<AString, ACell> failed = Maps.of("status", "FAILED", "created", NOW, "updated", NOW, "op", "v/ops/test/echo", "caller", OWNER, "error", "x");
+		AMap<AString, ACell> refused = failed.assoc(Fields.ERROR_CODE, convex.core.data.Strings.create(CapabilityDeniedException.CODE))
+			.assoc(Fields.INFO, Maps.of(Fields.ABILITY, "room/post"));
+		assertEquals(JobLanes.Mark.FAILED, JobsScreen.mark(JobList.project(id, failed, OWNER)));
+		assertEquals(JobLanes.Mark.REFUSED, JobsScreen.mark(JobList.project(id, refused, OWNER)));
+		assertEquals("room/post", JobsScreen.refusedAbility(JobList.project(id, refused, OWNER)));
 	}
 
 	@Test

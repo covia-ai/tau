@@ -42,8 +42,8 @@ import convex.core.util.JSON;
  * per pose a transparent square base and, for poses whose eyes move, a
  * screen-blend sprite per eye with its box as fractions of the frame. Every
  * file the index names is a plain name inside the pack, or the pack is
- * refused. Images are decoded the first time a pose is shown, never on the
- * start-up path, and one larger than {@value #MAX_SIDE} px a side is refused
+ * refused. Images are decoded the first time a pose is shown, the resting one
+ * ahead of that by {@code MainWindow.prepare}, and one larger than {@value #MAX_SIDE} px a side is refused
  * before it is decoded.
  */
 public final class CharacterArt {

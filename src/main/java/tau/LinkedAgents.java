@@ -32,6 +32,7 @@ public final class LinkedAgents {
 
 	static final String IMPORT_OP = "v/ops/a2a/import-agent";
 	static final String CREATE_OP = "v/ops/agent/create";
+	static final String CARD_OP = "v/ops/a2a/raw/agent-card";
 	static final String READ_OP = "v/ops/covia/read";
 	static final String FORGET_OP = "v/ops/covia/delete";
 	/** Where Covia keeps what {@code a2a:import-agent} writes, under the owner's workspace. */
@@ -152,10 +153,12 @@ public final class LinkedAgents {
 	 * nothing had, so neither is anyone else's. Covia also keeps the card it
 	 * read as an asset, which holds no key and stays.
 	 *
-	 * <p>The key is sent where the card says messages go. Should that be
-	 * another host than the address names, {@code ask} decides; should it
-	 * be an address that is not https when the one given was, the link is
-	 * refused.
+	 * <p>The key is sent where the card says messages go, so the card is read
+	 * first ({@code v/ops/a2a/raw/agent-card}). Should it lead to another host
+	 * than the address names, {@code ask} decides, and the import is told the
+	 * origin agreed ({@code auth.origin}); should it lead to an address that
+	 * is not https when the one given was, the link is refused. An import
+	 * that then names another place than was agreed is taken back.
 	 *
 	 * @param agentTaken whether an agent of the owner's has an id
 	 * @return the new agent's id
@@ -176,9 +179,22 @@ public final class LinkedAgents {
 		}
 		boolean made = false;
 		try {
+			String agreed = null;
+			if (secret != null) {
+				// Settled before anything is imported: read the card, and ask where it leads elsewhere.
+				agreed = endpointOf(run(client, CARD_OP, Maps.of("url", address, "bearerSecret", "s/" + secret)));
+				agreeDestination(address, agreed, ask);
+				if (!originUrl(uri(agreed)).equals(originUrl(uri(address)))) {
+					AMap<AString, ACell> auth = Maps.of("kind", "bearer", "secret", "s/" + secret, "origin", originUrl(uri(agreed)));
+					importing = importing.assoc(Strings.create("auth"), auth);
+				}
+			}
 			run(client, IMPORT_OP, importing);
 			String endpoint = endpoint(client, id);
-			if (!key.isEmpty()) agreeDestination(address, endpoint, ask);
+			if (secret != null && (endpoint == null || uri(endpoint) == null || !originUrl(uri(endpoint)).equals(originUrl(uri(agreed))))) {
+				// The card changed between the reading and the import: the key goes only where it was agreed.
+				throw new Refused("The agent's card changed while it was being linked, so nothing was linked. Try again.");
+			}
 			AMap<AString, ACell> config = Maps.of("name", link.name().trim());
 			String accepts = accepts(link.accepts());
 			if (accepts != null) config = config.assoc(Strings.create("accepts"), Strings.create(accepts));
@@ -235,9 +251,41 @@ public final class LinkedAgents {
 		}
 		String there = LinkedAgent.host(endpoint);
 		String here = LinkedAgent.host(address);
-		if (!origin(named).equals(origin(typed)) && (ask == null || !ask.sendTo(there, here))) {
+		// The same host reached over https where the address was not is no other place.
+		boolean same = origin(named).equals(origin(typed)) || ("https".equalsIgnoreCase(named.getScheme())
+			&& named.getPort() < 0 && typed.getPort() < 0 && named.getHost().equalsIgnoreCase(typed.getHost()));
+		if (!same && (ask == null || !ask.sendTo(there, here))) {
 			throw new Refused("The agent's card sends messages to " + there + ", not " + here + ". Nothing was linked.");
 		}
+	}
+
+	/**
+	 * Where a card says the agent's messages go, chosen as Covia's import
+	 * chooses: its JSON-RPC interface, the current protocol version first,
+	 * else the one address an older card gives. Null when it names none.
+	 */
+	static String endpointOf(ACell card) {
+		String usable = null;
+		if (RT.getIn(card, "supportedInterfaces") instanceof convex.core.data.AVector<?> interfaces) {
+			for (long i = 0; i < interfaces.count(); i++) {
+				ACell entry = interfaces.get(i);
+				AString url = RT.ensureString(RT.getIn(entry, "url"));
+				if (url == null) continue;
+				AString binding = RT.ensureString(RT.getIn(entry, "protocolBinding"));
+				if (binding != null && !"JSONRPC".equalsIgnoreCase(binding.toString())) continue;
+				AString version = RT.ensureString(RT.getIn(entry, "protocolVersion"));
+				if (version != null && "1.0".equals(version.toString())) return url.toString();
+				if (usable == null) usable = url.toString();
+			}
+		}
+		if (usable != null) return usable;
+		AString legacy = RT.ensureString(RT.getIn(card, "url"));
+		return (legacy == null) ? null : legacy.toString();
+	}
+
+	/** The scheme, host and port of an address, as an address. */
+	private static String originUrl(URI uri) {
+		return uri.getScheme().toLowerCase(Locale.ROOT) + "://" + origin(uri);
 	}
 
 	/** The host and port an address reaches, the scheme's own port filled in where it names none. */

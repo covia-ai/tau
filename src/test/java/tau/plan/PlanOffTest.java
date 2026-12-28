@@ -26,7 +26,7 @@ class PlanOffTest {
 			{ plan: { enabled: true, url: "http://localhost:8090/", siteUrl: "https://site.example", name: "P" } }
 			""", home);
 		assertTrue(c.plan().enabled());
-		assertEquals("http://localhost:8090/v1", c.plan().modelBase());
+		assertEquals("http://localhost:8090/v1/tau", c.plan().modelBase());
 		assertEquals("https://site.example/app/plan", c.plan().appLink("plan"));
 		assertEquals("P", c.plan().name());
 	}

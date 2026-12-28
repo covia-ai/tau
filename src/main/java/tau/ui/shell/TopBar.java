@@ -1,5 +1,7 @@
 package tau.ui.shell;
 
+import static tau.Tau.APP_NAME;
+
 import java.awt.Color;
 import java.awt.Dimension;
 
@@ -98,6 +100,13 @@ public final class TopBar extends JPanel {
 		acting.setIcon(Lucide.icon(operator ? "building-2" : "user-round", 14, () -> this.operator ? Theme.yours() : Theme.foreground()));
 		acting.setToolTipText("Acting as " + acting.getText() + ". Click for the account menu.");
 		acting.getAccessibleContext().setAccessibleName("Identity menu: acting as " + acting.getText());
+	}
+
+	/** Nobody yet: the app is still finding out who you are. */
+	public void setStarting() {
+		setActing("Starting…", false);
+		acting.setToolTipText(APP_NAME + " is starting. Click for the account menu.");
+		acting.getAccessibleContext().setAccessibleName("Identity menu: " + APP_NAME + " is starting");
 	}
 
 	public void setWaiting(int count) {

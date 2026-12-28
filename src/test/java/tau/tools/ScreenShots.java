@@ -1062,6 +1062,11 @@ public final class ScreenShots {
 			return out;
 		}
 
+		/** The place on view: the first step of its address. */
+		String place() throws Exception {
+			return ((tau.ui.nav.Navigator) field(window, "nav")).current().place();
+		}
+
 		/** Goes to {@code point} as a link in the window would. */
 		void goTo(tau.ui.nav.NavPoint point) throws Exception {
 			tau.ui.nav.Navigator nav = (tau.ui.nav.Navigator) field(window, "nav");
@@ -1211,13 +1216,17 @@ public final class ScreenShots {
 			}
 		}
 
+		/** The value of {@code o}'s field {@code name}; a screen the window has not built yet is built first. */
 		static Object field(Object o, String name) throws Exception {
 			Class<?> c = o.getClass();
 			while (c != null) {
 				try {
 					Field f = c.getDeclaredField(name);
 					f.setAccessible(true);
-					return f.get(o);
+					Object value = f.get(o);
+					if (!(value instanceof tau.ui.components.Later<?> later)) return value;
+					if (!SwingUtilities.isEventDispatchThread()) onEdt(later::get);
+					return later.get();
 				} catch (NoSuchFieldException e) {
 					c = c.getSuperclass();
 				}

@@ -11,6 +11,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -134,6 +136,8 @@ public final class LAF {
 		"/fonts/inconsolata/Inconsolata-Bold.ttf",
 	};
 
+	/** Registers the bundled faces, once per process: they stay registered with the graphics environment. */
+	private static final FutureTask<Void> FONTS = new FutureTask<>(LAF::registerFonts, null);
 	private static boolean registered;
 	private static List<Choice> catalogue = List.of();
 	private static Choice current;
@@ -141,6 +145,14 @@ public final class LAF {
 	private static boolean higherContrast;
 
 	private LAF() {
+	}
+
+	/** Starts on what every look needs, on a thread of its own: the fonts take a while to read, and the app's icons to draw. */
+	public static void prepare() {
+		Thread.ofPlatform().name("tau-look").daemon().start(() -> {
+			FONTS.run();
+			Icons.appIcons();
+		});
 	}
 
 	/**
@@ -154,11 +166,16 @@ public final class LAF {
 	 * @param ownThemes      the folder of the owner's own {@code .theme.json} files, or null
 	 */
 	public static void init(String themeId, String mode, String accentHex, boolean higherContrast, Path ownThemes) {
-		// Registered once per process: the bundled faces stay registered with
-		// the graphics environment, and the defaults source list is additive.
-		// Tau's defaults load after the theme's, so they win.
+		FONTS.run(); // here, unless prepare() did or is about to
+		try {
+			FONTS.get();
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt(); // the look falls back to the computer's own faces
+		} catch (ExecutionException e) {
+			log.warn("Could not register the bundled fonts", e.getCause());
+		}
+		// The defaults source list is additive. Tau's defaults load after the theme's, so they win.
 		if (!registered) {
-			registerFonts();
 			FlatLaf.registerCustomDefaultsSource(DEFAULTS_PACKAGE);
 			registered = true;
 		}

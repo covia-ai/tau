@@ -665,8 +665,7 @@ public final class JobsScreen extends JPanel implements NavPage {
 			case "PAUSED" -> JobLanes.Mark.PAUSED;
 			case "INPUT_REQUIRED", "AUTH_REQUIRED" -> JobLanes.Mark.WAITING;
 			case "COMPLETE" -> JobLanes.Mark.COMPLETED;
-			case "FAILED" -> (j.error() != null && tau.ui.Problems.classify(j.error()).kind() == tau.ui.Problems.Kind.REFUSED)
-				? JobLanes.Mark.REFUSED : JobLanes.Mark.FAILED;
+			case "FAILED" -> (refusal(j) != null) ? JobLanes.Mark.REFUSED : JobLanes.Mark.FAILED;
 			case "REJECTED" -> JobLanes.Mark.REFUSED;
 			case "TIMEOUT" -> JobLanes.Mark.TIMED_OUT;
 			case "CANCELLED" -> JobLanes.Mark.CANCELLED;
@@ -674,11 +673,17 @@ public final class JobsScreen extends JPanel implements NavPage {
 		};
 	}
 
-	/** The permission a refused job lacked, as its error names it, or null. */
+	/** The permission a refused job was refused, as its record names it, or null. */
 	public static String refusedAbility(JobList.Job j) {
+		tau.ui.Problems.Problem p = refusal(j);
+		return (p != null) ? p.ability() : null;
+	}
+
+	/** A job's failure when it was a refusal, else null. */
+	private static tau.ui.Problems.Problem refusal(JobList.Job j) {
 		if (j.error() == null) return null;
-		tau.ui.Problems.Problem p = tau.ui.Problems.classify(j.error());
-		return (p.kind() == tau.ui.Problems.Kind.REFUSED) ? p.ability() : null;
+		tau.ui.Problems.Problem p = tau.ui.Problems.classify(j.error(), tau.FailureCode.of(j.record()));
+		return (p.kind() == tau.ui.Problems.Kind.REFUSED) ? p : null;
 	}
 
 	private void showEmpty(boolean none) {

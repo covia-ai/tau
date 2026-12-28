@@ -11,6 +11,13 @@ import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import covia.adapter.LangChainAdapter;
+import covia.api.Fields;
+import covia.exception.CapabilityDeniedException;
+import covia.exception.ModelDeclinedException;
+import covia.exception.RuleRefusedException;
+import tau.FailureCode;
+
 /**
  * A failure as the owner should read it (docs/DESIGN.md, "fail loudly,
  * kindly"): what happened, what to try, and where the full line is in the
@@ -22,6 +29,11 @@ import org.slf4j.LoggerFactory;
  * everything the caller may do, which the venue appends to its refusals, is
  * cut from both the message and the Details. Anything shaped like a key
  * ({@link tau.KeyShapes}) is masked.</p>
+ *
+ * <p>A failure is told by the code Covia gave it ({@link FailureCode}) where
+ * it has one that says enough, and by Covia's wording otherwise: a tool's
+ * failure inside a conversation reaches here as words alone, and records from
+ * before Covia 0.13.0 hold nothing else.</p>
  *
  * <p>The provider patterns are the model-key test's, so a key test and a
  * failed reply say the same thing about the same error.</p>
@@ -80,14 +92,19 @@ public final class Problems {
 		Throwable root = unwrap(t);
 		String raw = raw(root);
 		String ref = "problem " + Long.toString(SEQUENCE.incrementAndGet(), 36);
-		Problem p = classify(raw, root, ref);
+		Problem p = classify(raw, root, FailureCode.of(root), ref, System::getenv);
 		log.warn("{}: {} ({})", ref, p.kind(), clean(raw));
 		return p;
 	}
 
 	/** {@code raw} described, without logging: for tests and for text already logged. */
 	public static Problem classify(String raw) {
-		return classify(raw, null, null);
+		return classify(raw, FailureCode.NONE);
+	}
+
+	/** As {@link #classify(String)}, for a failure whose record gives {@code code}. */
+	public static Problem classify(String raw, FailureCode code) {
+		return classify(raw, null, code, null, System::getenv);
 	}
 
 	/**
@@ -133,12 +150,8 @@ public final class Problems {
 		return new Named((p != null) ? p.label() : providerId, (m != null) ? m.label() : modelId, modelId);
 	}
 
-	static Problem classify(String raw, Throwable root, String ref) {
-		return classify(raw, root, ref, System::getenv);
-	}
-
-	/** As {@link #classify(String)}, reading the environment through {@code env}. */
-	static Problem classify(String raw, Throwable root, String ref, Function<String, String> env) {
+	/** As {@link #classify(String, FailureCode)}, reading the environment through {@code env}. */
+	static Problem classify(String raw, Throwable root, FailureCode code, String ref, Function<String, String> env) {
 		String text = (raw == null) ? "" : raw;
 		String e = text.toLowerCase(Locale.ROOT);
 		String type = (root == null) ? "" : root.getClass().getSimpleName().toLowerCase(Locale.ROOT);
@@ -156,16 +169,13 @@ public final class Problems {
 				null, null);
 		}
 
+		Problem told = coded(code, text, where, details, env);
+		if (told != null) return told;
+
 		Matcher refused = REFUSAL.matcher(text);
 		if (type.equals("authexception") && !MODEL_HINT.matcher(e).find() || refused.find() || ROOM_REFUSAL.matcher(text).find()) {
 			String[] ar = refusal(text);
-			String ability = ar[0], resource = ar[1];
-			String what = (ability == null) ? "Refused." : "Refused: " + ability + (resource == null ? "." : " on " + resource + ".");
-			String tryThis = (resource != null && resource.startsWith("room "))
-				? "That permission wasn't given to this agent or token. A room's owner decides who takes part, in Rooms."
-				: "That permission wasn't given to this agent or token. If a tool's token should have it, change its "
-					+ "access in Vault → Access.";
-			return new Problem(Kind.REFUSED, what, tryThis, where, details, ability, resource);
+			return refused(ar[0], ar[1], where, details);
 		}
 		if (VENUE.matcher(e).find()) {
 			return new Problem(Kind.VENUE_NOT_READY, "Tau is still starting up.",
@@ -175,12 +185,10 @@ public final class Problems {
 		// the provider's words and the exception class names further down the
 		// chain would otherwise decide it.
 		if (CONTEXT_TOO_LONG.matcher(text).find()) {
-			return new Problem(Kind.CONTEXT_TOO_LONG, "This conversation is too long for the model.",
-				"Start a new chat, or choose a model with a larger context in Settings → Models.", where, details, null, null);
+			return contextTooLong(where, details);
 		}
 		if (DECLINED.matcher(text).find() || REFUSED_403.matcher(text).find() && !BAD_KEY.matcher(e).find()) {
-			return new Problem(Kind.DECLINED, "The model declined to answer this message.",
-				"Rephrase it, or choose another model.", where, details, null, null);
+			return declined(where, details);
 		}
 		if (NO_ANSWER.matcher(text).find()) {
 			return new Problem(Kind.EMPTY_ANSWER, "The model sent back an empty answer.", "Try again.", where, details, null,
@@ -191,15 +199,7 @@ public final class Problems {
 				"Start Ollama, then send again.", where, details, null, null);
 		}
 		Matcher missing = HAS_NO_MODEL.matcher(text);
-		if (missing.find()) {
-			Named n = named(missing.group(1), missing.group(2));
-			if ("ollama".equals(missing.group(1))) {
-				return new Problem(Kind.OLLAMA_MODEL_MISSING, "Ollama doesn't have " + n.modelId() + " yet.",
-					"Run ollama pull " + n.modelId() + ", then send again.", where, details, null, null);
-			}
-			return new Problem(Kind.MODEL_NOT_FOUND, n.model() + " isn't available from " + n.provider() + " any more.",
-				"Choose another model in Settings → Models.", where, details, null, null);
-		}
+		if (missing.find()) return modelMissing(missing.group(1), missing.group(2), where, details);
 		if (TIMED_OUT.matcher(text).find()) {
 			return new Problem(Kind.PROVIDER_TIMED_OUT, named(text).provider() + " didn't answer in time.",
 				"Check your connection, then try again.", where, details, null, null);
@@ -230,21 +230,12 @@ public final class Problems {
 			return new Problem(Kind.TOOL_FAILED, "A tool the assistant used failed.",
 				"Ask it to try another way, or check that tool's settings.", where, details, null, null);
 		}
-		if (NO_KEY.matcher(e).find()) {
-			String tryThis = "Add one in Settings → Models.";
-			String envKey = env.apply("ANTHROPIC_API_KEY");
-			if (ANTHROPIC_KEY.matcher(e).find() && envKey != null && !envKey.isBlank()) tryThis = ENV_KEY_REACH;
-			return new Problem(Kind.NO_KEY, "No model key is set.", tryThis, where, details, null, null);
-		}
+		if (NO_KEY.matcher(e).find()) return noKey(ANTHROPIC_KEY.matcher(e).find(), env, where, details);
 		if (RATE_PER_PERIOD.matcher(e).find()) return rateLimited(where, details);
 		if (HTTP_AUTH.matcher(e).find() || FORBIDDEN.matcher(e).find() || BAD_KEY.matcher(e).find() && !NO_CREDIT.matcher(e).find()) {
-			return new Problem(Kind.MODEL_AUTH, "The model provider didn't accept your key.",
-				"Check the key in Settings → Models, or paste a new one.", where, details, null, null);
+			return keyRefused(where, details);
 		}
-		if (NO_CREDIT.matcher(e).find()) {
-			return new Problem(Kind.QUOTA, "Your model account has reached its limit.",
-				"Check your plan or credit with the provider, or choose another model in Settings → Models.", where, details, null, null);
-		}
+		if (NO_CREDIT.matcher(e).find()) return noCredit(where, details);
 		if (RATE_LIMITED.matcher(e).find()) return rateLimited(where, details);
 		if (MODEL_UNAVAILABLE.matcher(e).find()) {
 			return new Problem(Kind.MODEL_NOT_FOUND, "That model isn't available to your key.",
@@ -261,6 +252,117 @@ public final class Problems {
 		}
 		return new Problem(Kind.OTHER, "Something went wrong.", "Try again; if it keeps happening, look in the log.", where,
 			details, null, null);
+	}
+
+	/**
+	 * A failure whose code says enough to describe it, or null for one its
+	 * words must decide: with no code, with a code Tau doesn't know, or a model
+	 * failure with no reason of its own, such as a dropped connection.
+	 */
+	private static Problem coded(FailureCode failure, String text, String where, String details, Function<String, String> env) {
+		return switch (failure.code()) {
+			case null -> null;
+			case CapabilityDeniedException.CODE -> refused(ability(failure), resource(failure), where, details);
+			case RuleRefusedException.CODE -> refusedByRule(ability(failure), resource(failure), where, details);
+			case ModelDeclinedException.CODE -> declined(where, details);
+			case LangChainAdapter.NOT_SENT, LangChainAdapter.PROVIDER_ERROR -> modelFailure(failure, text, where, details, env);
+			default -> null;
+		};
+	}
+
+	/** The ability a refusal's facts name, or null when they name none: another venue's job may hold any text there. */
+	private static String ability(FailureCode failure) {
+		String ability = failure.fact(Fields.ABILITY);
+		return (ability != null && ABILITY.matcher(ability).matches()) ? ability : null;
+	}
+
+	/** The resource a refusal's facts name, shortened, or null for none, the whole account, or text that is no resource. */
+	private static String resource(FailureCode failure) {
+		String resource = shortResource(failure.fact(Fields.RESOURCE));
+		if (resource == null || resource.startsWith("did:") || !RESOURCE.matcher(resource).matches()) return null;
+		return tau.KeyShapes.maskKeys(resource);
+	}
+
+	/** Why a model call failed, by the reason Covia recognised in it; null when it recognised none. */
+	private static Problem modelFailure(FailureCode failure, String text, String where, String details,
+			Function<String, String> env) {
+		String reason = failure.fact(Fields.REASON);
+		String provider = failure.fact(Fields.PROVIDER);
+		if (is(LangChainAdapter.REASON_NO_KEY, reason)) return noKey("anthropic".equals(provider), env, where, details);
+		if (is(LangChainAdapter.REASON_KEY_REFUSED, reason)) return keyRefused(where, details);
+		if (is(LangChainAdapter.REASON_CONTEXT, reason)) return contextTooLong(where, details);
+		if (is(LangChainAdapter.REASON_NO_MODEL, reason)) {
+			String model = failure.fact(Fields.MODEL);
+			return (provider == null || model == null) ? null : modelMissing(provider, model, where, details);
+		}
+		if (is(LangChainAdapter.REASON_RATE_LIMITED, reason)) {
+			// Providers send the same 429 for an account out of credit; only their own words tell the two apart.
+			String e = text.toLowerCase(Locale.ROOT);
+			boolean credit = NO_CREDIT.matcher(e).find() && !RATE_PER_PERIOD.matcher(e).find();
+			return (credit || "insufficient_quota".equals(failure.fact(Fields.PROVIDER_CODE))) ? noCredit(where, details)
+				: rateLimited(where, details);
+		}
+		return "402".equals(failure.fact(Fields.HTTP_STATUS)) ? noCredit(where, details) : null;
+	}
+
+	private static boolean is(convex.core.data.AString reason, String said) {
+		return reason.toString().equals(said);
+	}
+
+	private static Problem refused(String ability, String resource, String where, String details) {
+		String tryThis = (resource != null && resource.startsWith("room "))
+			? "That permission wasn't given to this agent or token. A room's owner decides who takes part, in Rooms."
+			: "That permission wasn't given to this agent or token. If a tool's token should have it, change its "
+				+ "access in Vault → Access.";
+		return new Problem(Kind.REFUSED, "Refused" + use(ability, resource), tryThis, where, details, ability, resource);
+	}
+
+	/** Refused by a rule its owner put on the resource (Covia's RULES.md), which no permission lifts. */
+	private static Problem refusedByRule(String ability, String resource, String where, String details) {
+		return new Problem(Kind.REFUSED, "Refused by a rule" + use(ability, resource),
+			"More permissions won't change that: whoever owns it set the rule, and can change it.", where, details, ability,
+			resource);
+	}
+
+	private static String use(String ability, String resource) {
+		return (ability == null) ? "." : ": " + ability + (resource == null ? "." : " on " + resource + ".");
+	}
+
+	private static Problem contextTooLong(String where, String details) {
+		return new Problem(Kind.CONTEXT_TOO_LONG, "This conversation is too long for the model.",
+			"Start a new chat, or choose a model with a larger context in Settings → Models.", where, details, null, null);
+	}
+
+	private static Problem declined(String where, String details) {
+		return new Problem(Kind.DECLINED, "The model declined to answer this message.",
+			"Rephrase it, or choose another model.", where, details, null, null);
+	}
+
+	/** A model its provider doesn't have, by the ids the call used. */
+	private static Problem modelMissing(String providerId, String modelId, String where, String details) {
+		Named n = named(providerId, modelId);
+		if ("ollama".equals(providerId)) {
+			return new Problem(Kind.OLLAMA_MODEL_MISSING, "Ollama doesn't have " + n.modelId() + " yet.",
+				"Run ollama pull " + n.modelId() + ", then send again.", where, details, null, null);
+		}
+		return new Problem(Kind.MODEL_NOT_FOUND, n.model() + " isn't available from " + n.provider() + " any more.",
+			"Choose another model in Settings → Models.", where, details, null, null);
+	}
+
+	private static Problem noKey(boolean anthropic, Function<String, String> env, String where, String details) {
+		String envKey = env.apply("ANTHROPIC_API_KEY");
+		String tryThis = (anthropic && envKey != null && !envKey.isBlank()) ? ENV_KEY_REACH : "Add one in Settings → Models.";
+		return new Problem(Kind.NO_KEY, "No model key is set.", tryThis, where, details, null, null);
+	}
+
+	private static Problem keyRefused(String where, String details) {
+		return new Problem(Kind.MODEL_AUTH, "The model provider didn't accept your key.",
+			"Check the key in Settings → Models, or paste a new one.", where, details, null, null);
+	}
+
+	private static Problem noCredit(String where, String details) {
+		return new Problem(Kind.QUOTA, "Your model account has reached its limit.",
+			"Check your plan or credit with the provider, or choose another model in Settings → Models.", where, details, null, null);
 	}
 
 	private static Problem rateLimited(String where, String details) {
@@ -283,6 +385,8 @@ public final class Problems {
 		"(?i)(capability|sudo|venue administration) denied|access is not permitted for '");
 	private static final Pattern REQUIRES = Pattern.compile(
 		"(?i)(?:capability|sudo|venue administration) denied: requires ([a-z0-9_/:*-]+) on (\\S+?)(?=[.,;]?(\\s|$))");
+	/** What a refusal's facts may name as its ability and its resource, as in {@link #REQUIRES}. */
+	private static final Pattern ABILITY = Pattern.compile("[A-Za-z0-9_/:*-]+"), RESOURCE = Pattern.compile("\\S+");
 	/** The rooms' own refusals, and the venue's for an owner's moderation. */
 	private static final Pattern ROOM_REFUSAL = Pattern.compile(
 		"This request may not (create|post in|read) room ([a-z0-9-]+)|Only the owner of room ([a-z0-9-]+)");
@@ -308,8 +412,9 @@ public final class Problems {
 		return new String[] { null, null };
 	}
 
-	/** {@code did:…:u:sam/s/KEY} as {@code s/KEY}: the path, not the owner's identity. */
+	/** {@code did:…:u:sam/s/KEY} as {@code s/KEY}: the path, not the owner's identity; null for none. */
 	static String shortResource(String resource) {
+		if (resource == null) return null;
 		String r = resource.replaceAll("[.,;]+$", "");
 		int slash = r.indexOf('/');
 		if (r.startsWith("did:") && slash > 0) return r.substring(slash + 1);

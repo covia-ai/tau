@@ -28,6 +28,7 @@ public final class Main {
 		} else if (Arrays.asList(args).contains(RelaunchCommand.OPTION)) {
 			System.exit(RelaunchCommand.run(args, System.out, System.err));
 		} else {
+			Logging.ofTheApp();
 			Tau.main(args);
 		}
 	}

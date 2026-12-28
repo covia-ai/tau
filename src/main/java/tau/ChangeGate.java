@@ -895,8 +895,7 @@ final class ChangeGate {
 
 	/** Whether request {@code job} closed because nobody answered it in time. */
 	private static boolean expired(Job job) {
-		return job.isFinished() && !job.isComplete()
-			&& HITLAdapter.REQUEST_EXPIRED.equals(String.valueOf(job.getData().get(Fields.ERROR)));
+		return job.isFinished() && HITLAdapter.EXPIRED_CODE.equals(job.getErrorCode());
 	}
 
 	/** How long to wait for an answered request's answer to be published. */
