@@ -232,6 +232,17 @@ public class TauSkillsAdapter extends AAdapter {
 		return APP_NAME + "'s skill library for personal assistance, collaboration and distributed work.";
 	}
 
+	private volatile Map<String, String> standIns = Map.of();
+
+	/**
+	 * Each skill that another took the place of when the directories were last
+	 * built, by address ({@link SkillLibrary#standIns()}): empty until the
+	 * skills are installed.
+	 */
+	Map<String, String> standIns() {
+		return standIns;
+	}
+
 	@Override
 	protected void installAssets() {
 		SkillLibrary library = new SkillLibrary(engine);
@@ -252,6 +263,7 @@ public class TauSkillsAdapter extends AAdapter {
 			pendingCatalogEntries.put(path, hash);
 			ownedCatalogEntries.put("v/adapters/" + getName() + "/skills/" + name, hash);
 		});
+		standIns = Map.copyOf(library.standIns());
 		// A store from before the rename keeps the skills as that build shipped them, and an agent may
 		// still pin one there: published over, so what it reads is this build's. A new store has none.
 		if (engine.resolvePath(Strings.create(OlderInstall.SKILLSET), RequestContext.of(engine.getDIDString())) != null) {
