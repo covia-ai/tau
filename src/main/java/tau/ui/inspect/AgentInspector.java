@@ -5,10 +5,13 @@ import static tau.Tau.APP_NAME;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
+
+import convex.core.data.ACell;
 import java.util.Objects;
 import java.util.function.Consumer;
 
 import java.awt.BorderLayout;
+
 
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -112,6 +115,95 @@ public final class AgentInspector {
 
 	/** The link under a place the owner always allows, which makes the agent ask there again. */
 	static final String ASK_AGAIN = "Ask me first again";
+
+	/**
+	 * What the owner can change about a linked agent from its page
+	 * (docs/REMOTE_AGENTS.md, "Linked agents"); each null when not offered.
+	 *
+	 * @param setAccepts who may message it
+	 * @param replaceKey a new key, kept under the name given
+	 */
+	public record LinkActions(Consumer<tau.model.LinkedAgent.Accepts> setAccepts, Consumer<String> replaceKey) {
+	}
+
+	/** The section of a linked agent's page that says what the link is. */
+	static final String LINK = "Link";
+	static final String REPLACE_KEY = "Replace key…";
+
+	/** The page of a linked agent: where it lives, who may message it and its key, in place of permissions it does not hold here. */
+	public static JComponent linkedView(AgentInfo.Summary a, AgentActivity.Call call, Runnable stop, LinkActions actions) {
+		JPanel view = new JPanel(new BorderLayout());
+		view.setOpaque(false);
+		Readout doc = linkDocument(a, actions);
+		view.add(header(a, call, stop, null, null), BorderLayout.NORTH);
+		view.putClientProperty(DOCUMENT, doc);
+		Column body = new Column();
+		body.add(doc, "growx, wmin 0, w 10::");
+		Disclosure details = new Disclosure(Labels.heading(DETAILS), detailsDocument(a, null, null)).compact();
+		body.add(details, "growx, wmin 0, gapleft 14, gapright 14, gaptop 6, gapbottom 14");
+		JScrollPane scroll = Scrolls.vertical(body);
+		view.add(scroll, BorderLayout.CENTER);
+		view.putClientProperty(PLACE, new Place(a.id(), details, scroll.getVerticalScrollBar()));
+		return view;
+	}
+
+	/** The linked agent a summary describes, or null when it is an agent that lives here. */
+	static tau.model.LinkedAgent linked(AgentInfo.Summary a) {
+		ACell record = record(a);
+		return (record == null) ? null : tau.model.LinkedAgent.of(record);
+	}
+
+	private static ACell record(AgentInfo.Summary a) {
+		try {
+			return (a.rawJson() == null) ? null : convex.core.util.JSON.parse(a.rawJson());
+		} catch (RuntimeException e) {
+			// A summary that cannot be read names no link.
+			return null;
+		}
+	}
+
+	/** Whether a summary is of a linked agent, whose page is {@link #linkedView}. */
+	public static boolean isLinked(AgentInfo.Summary a) {
+		return a != null && linked(a) != null;
+	}
+
+	static Readout linkDocument(AgentInfo.Summary a, LinkActions actions) {
+		tau.model.LinkedAgent link = linked(a);
+		Readout d = new Readout();
+		if (a.error() != null) {
+			d.pair("Last error", a.error(), Styles.ERROR).tip("What stopped the agent, as the venue reports it.");
+		}
+		d.section(LINK).tip("An agent that lives outside Tau. Your Home sends it each message over A2A, so what you "
+			+ "or your agents send it leaves this computer.");
+		d.pair("Address", (link.endpoint() == null) ? orDash(null) : link.endpoint())
+			.tip("Where its messages go, as its card said when it was linked.");
+		String key = tau.model.LinkedAgent.keyName(record(a));
+		d.pair("Key", (key == null) ? "None" : "Kept in your Secrets as " + key)
+			.tip("Sent with each message. A link made without a key cannot be given one: link the agent again.");
+		if (key != null && actions != null && actions.replaceKey() != null) {
+			d.link(REPLACE_KEY, () -> actions.replaceKey().accept(key));
+		}
+		d.section("Who may message it").tip("Checked by your Home on every message to it.");
+		d.prose(link.accepts().label + ". " + acceptsMeaning(link.accepts()));
+		if (actions != null && actions.setAccepts() != null) {
+			for (tau.model.LinkedAgent.Accepts choice : List.of(tau.model.LinkedAgent.Accepts.OWNER,
+					tau.model.LinkedAgent.Accepts.AGENTS, tau.model.LinkedAgent.Accepts.ANYONE)) {
+				if (choice != link.accepts()) d.link("Change to: " + choice.label, () -> actions.setAccepts().accept(choice));
+			}
+		}
+		return d;
+	}
+
+	/** What a choice of who may message a linked agent means, as the Link an agent form says it. */
+	static String acceptsMeaning(tau.model.LinkedAgent.Accepts accepts) {
+		return switch (accepts) {
+			case OWNER -> "Your agents, schedules and messages from Telegram or Discord are refused.";
+			case ANYONE -> "That is anyone your Home lets in, even without signing in if you have turned that on. "
+				+ "Each message is sent with your key.";
+			case NAMED -> "Those were named through your Home's own settings for this agent.";
+			default -> "Your own agents can hand it work, such as your assistant.";
+		};
+	}
 
 	/** As above, with the permission choice in full; {@code choice} null when not offered. */
 	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
@@ -633,12 +725,7 @@ public final class AgentInspector {
 
 	/** Where the agent lives: this computer, or for a linked agent the host the venue reaches it at. */
 	static String livesOn(AgentInfo.Summary a) {
-		tau.model.LinkedAgent linked = null;
-		try {
-			if (a.rawJson() != null) linked = tau.model.LinkedAgent.of(convex.core.util.JSON.parse(a.rawJson()));
-		} catch (RuntimeException e) {
-			// A summary that cannot be read names no link.
-		}
+		tau.model.LinkedAgent linked = linked(a);
 		return (linked == null) ? "Lives on this computer" : "Linked over A2A · lives on " + linked.livesOn();
 	}
 

@@ -90,6 +90,14 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		}
 
 		/** Take back an Always allow, so its agent asks there again. */
+		/** Set who may message a linked agent. */
+		default void setLinkAccepts(String agentId, tau.model.LinkedAgent.Accepts who) {
+		}
+
+		/** Ask for a new key for a linked agent and keep it under {@code secret}. */
+		default void replaceLinkKey(String agentId, String secret) {
+		}
+
 		default void askAgain(tau.AllowedChange change) {
 		}
 
@@ -779,7 +787,10 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		else {
 			JPanel slot = slots.get(View.AGENT);
 			java.awt.Component before = (slot.getComponentCount() > 0) ? slot.getComponent(0) : null;
-			JComponent now = AgentInspector.view(info, call,
+			JComponent now = AgentInspector.isLinked(info)
+				? AgentInspector.linkedView(info, call, () -> host.stopAgent(agentId), new AgentInspector.LinkActions(
+					who -> host.setLinkAccepts(agentId, who), secret -> host.replaceLinkKey(agentId, secret)))
+				: AgentInspector.view(info, call,
 				editable ? text -> host.saveInstructions(agentId, text) : null,
 				() -> host.stopAgent(agentId),
 				info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
