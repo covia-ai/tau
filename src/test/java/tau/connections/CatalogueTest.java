@@ -26,14 +26,12 @@ import convex.core.lang.RT;
 import convex.core.util.JSON;
 import tau.Discord;
 import tau.Tau;
-import tau.TauSkillsAdapter;
 
 /**
  * The shipped catalogue is whole and safe: every card's group exists, every
  * host is a bare HTTPS host, every Test call stays on its platform's host,
- * every secret is one the platform's skill (Covia's or Tau's) reads, every
- * skill named is shipped, and the secret values come out in the form each
- * skill expects. That every provider Covia lists has a card is
+ * every secret and site is where Covia's skill for the platform reads it, and
+ * the secret values come out in the form each skill expects. That every provider Covia lists has a card is
  * {@code tau.ConnectionsCoverageTest}, on a venue.
  */
 class CatalogueTest {
@@ -110,34 +108,19 @@ class CatalogueTest {
 				continue;
 			}
 			assertNotNull(p.skill(), p.id() + " names its skill");
+			assertEquals("v/skills/connections/" + p.core(), p.skill(), p.id());
+			ACell skill = resource("/skills/" + p.core() + ".json");
 			List<String> alternatives = new ArrayList<>();
-			ACell skill;
-			if (p.skill().startsWith(TauSkillsAdapter.SKILLSET + "/")) {
-				assertTrue(TauSkillsAdapter.SHIPPED.contains(p.skill()), p.id() + " skill is shipped: " + p.skill());
-				skill = resource("/tau/skills/" + p.skill().substring(p.skill().lastIndexOf('/') + 1) + ".json");
-			} else {
-				assertEquals("v/skills/connections/" + p.core(), p.skill(), p.id());
-				skill = resource("/skills/" + p.core() + ".json");
-			}
 			for (ACell a : (AVector<?>) RT.getIn(skill, "connection", "auth", "alternatives")) alternatives.add(a.toString());
-			for (String n : p.secretNames()) {
-				assertTrue(alternatives.contains("s/" + n), p.id() + ": " + n + " is one of " + alternatives);
-			}
-			if (p.core() != null && !p.skill().endsWith("/" + p.core())) {
-				// Tau's own skill for a platform Covia also has (Jira): the same secret, so either works.
-				ACell core = resource("/skills/" + p.core() + ".json");
-				String coreAlt = ((AVector<?>) RT.getIn(core, "connection", "auth", "alternatives")).get(0).toString();
-				assertEquals("s/" + p.secretNames().get(0), coreAlt, p.id() + " shares Covia's secret");
-			}
-			if (!p.siteBased()) {
+			assertTrue(alternatives.contains("s/" + p.secretNames().get(0)), p.id() + " stores one of " + alternatives);
+			String body = RT.getIn(skill, "content", "inline").toString();
+			for (String n : p.secretNames()) assertTrue(body.contains("s/" + n), p.id() + ": its skill sends " + n);
+			ACell siteRecord = RT.getIn(skill, "connection", "siteRecord");
+			if (p.siteBased()) {
+				assertEquals(p.recordPath(), String.valueOf(siteRecord), p.id() + ": the site is where its skill looks");
+			} else {
 				String base = RT.getIn(skill, "connection", "baseUrl").toString();
 				assertEquals(p.host(), URI.create(base).getHost(), p.id() + " skill's base is the card's host");
-			}
-			if (p.skill().startsWith(TauSkillsAdapter.SKILLSET + "/")) {
-				// The site record's baseUrl is the bare site, and the skill's paths (like the card's test) start at its root.
-				String base = RT.getIn(skill, "connection", "baseUrl").toString();
-				String path = URI.create(base.replace("<", "").replace(">", "")).getRawPath();
-				assertTrue(path == null || path.isEmpty() || path.equals("/"), p.id() + " skill's base has no path: " + base);
 			}
 		}
 	}

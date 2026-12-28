@@ -41,6 +41,19 @@ public final class Prefs {
 		return p;
 	}
 
+	/**
+	 * Takes the keys that start with {@code prefix} as another instance has saved
+	 * them since. The rest stay as they are here and are written back, since that
+	 * one's save put its own older copy over anything changed here meanwhile.
+	 */
+	public synchronized void takeSaved(String prefix) {
+		Properties saved = load(file.getParent()).props;
+		for (String key : saved.stringPropertyNames()) {
+			if (key.startsWith(prefix)) props.setProperty(key, saved.getProperty(key));
+		}
+		save();
+	}
+
 	public boolean getBool(String key, boolean fallback) {
 		String v = props.getProperty(key);
 		return (v == null) ? fallback : Boolean.parseBoolean(v);
