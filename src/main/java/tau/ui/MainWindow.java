@@ -915,8 +915,18 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public String saveClaudeCodeFolder(String name, java.nio.file.Path folder) {
-				return app.saveClaudeCodeFolder(name, folder);
+			public String saveClaudeCodeFolder(String name, java.nio.file.Path folder, boolean adding) {
+				return app.saveClaudeCodeFolder(name, folder, adding);
+			}
+
+			@Override
+			public String claudeCodeFolderProblem(String name) {
+				return app.claudeCodeFolderProblem(name);
+			}
+
+			@Override
+			public void recheckClaudeCodeFolders() {
+				app.recheckClaudeCodeFolders();
 			}
 
 			@Override
@@ -1953,6 +1963,12 @@ public final class MainWindow extends JFrame {
 	public void showListedModels(String providerId, List<tau.model.Providers.Model> models) {
 		settingsScreen.model().offerListed(providerId, models);
 		if (newAgentModels != null) newAgentModels.offerListed(providerId, models);
+	}
+
+	/** Why a provider the owner asked again gave no list, in both model pickers. */
+	public void showModelsNotListed(String providerId, String why) {
+		settingsScreen.model().ownModels().listingFailed(providerId, why);
+		if (newAgentModels != null) newAgentModels.listingFailed(providerId, why);
 	}
 
 	/**

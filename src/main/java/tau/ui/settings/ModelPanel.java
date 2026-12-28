@@ -138,7 +138,7 @@ public final class ModelPanel extends SettingsPage {
 		addField("Provider", modelSelector.providerField());
 		addField("Model", modelSelector.modelField());
 		guideRow = rows(() -> addField("", modelSelector.guide()));
-		addField("", modelSelector.refreshButton());
+		addField("", modelSelector.refreshRow());
 		addField("API key", keyField);
 		addField("", keyLink);
 		addField("", keyTest);

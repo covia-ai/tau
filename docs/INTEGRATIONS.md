@@ -163,8 +163,9 @@ and lets you choose others:
   checkout you already have. **Use the default** goes back to
   `~/.tau/code/tau`.
 - **More folders → Add a folder…** adds a project under a name you give it,
-  `covia` for a Covia checkout, say. **Change…** gives it another folder and
-  **Remove** forgets it; nothing in the folder is deleted.
+  `covia` for a Covia checkout, say. A name already in use is refused.
+  **Change…** gives the project another folder and **Remove** forgets it;
+  nothing in the folder is deleted.
 
 A folder chosen here gets exactly the `tau` project's options, so the limits on
 the page (spending, GitHub sign-in, internet, other commands) cover it, and it
@@ -181,7 +182,10 @@ folder, for one), a folder that holds the store when `config.json` keeps
 it elsewhere, and a folder that holds a settings file the data folder only
 links to. Links are followed before the check and the folder is saved as
 the place it leads to, and the check runs again at each launch and each
-change, leaving out a folder that has gone or no longer passes. It does not
+change, and when you open the page, leaving out a folder that has gone or no
+longer passes. The page then says so beside that folder. When it is the `tau`
+project's, that project is left out too: jobs never move to `~/.tau/code/tau`
+unless you press **Use the default**. It does not
 look for links *inside* a chosen folder, and with *Other commands* on Claude
 Code's own checks, not the folder, decide what a job reaches.
 
@@ -190,6 +194,10 @@ each, which a backup copies. A project `config.json` declares keeps its name
 and its options: Settings will not take that name, and to move such a project
 you edit the file. When the file declares `tau`, the Folder row shows that
 folder as managed by `config.json` and **Change…** is off.
+
+The `code` file root stays at `~/.tau/code`, so once `tau` is elsewhere the
+file tools and a [relaunch](LAUNCH.md#relaunch) reach its checkout only if you
+add that folder on the Files screen.
 
 ### Projects in `config.json`
 

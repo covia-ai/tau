@@ -61,8 +61,14 @@ public final class ClaudeCodePanel extends SettingsPage {
 		/** The folders the owner chose here, by project name. */
 		SortedMap<String, Path> claudeCodeFolders();
 
-		/** Keeps the folder as that project's. Why it was not kept, or null when it was. */
-		String saveClaudeCodeFolder(String name, Path folder);
+		/** Keeps the folder as that project's; adding refuses a name already in use. Why it was not kept, or null when it was. */
+		String saveClaudeCodeFolder(String name, Path folder, boolean adding);
+
+		/** Why jobs do not use the folder chosen for that project, or null when they do. */
+		String claudeCodeFolderProblem(String name);
+
+		/** Checks the chosen folders again, as this page comes on view. */
+		void recheckClaudeCodeFolders();
 
 		/** Forgets that project's folder. Why it could not, or null when it did. */
 		String removeClaudeCodeFolder(String name);
@@ -70,6 +76,9 @@ public final class ClaudeCodePanel extends SettingsPage {
 
 	/** The spending limits offered, in US dollars; 0 is no limit. */
 	private static final double[] CAPS = { 1, 2, 5, 10, 20, 0 };
+
+	/** How wide a folder's row is, as the hints under the fields: a longer path wraps. */
+	private static final int FIELD_WIDTH = 400;
 
 	private final Host host;
 	private final JPanel unavailable = new JPanel();
@@ -79,7 +88,7 @@ public final class ClaudeCodePanel extends SettingsPage {
 	private final JCheckBox internet = new JCheckBox("Allow");
 	private final JCheckBox judged = new JCheckBox("Let Claude Code decide");
 	private final JComboBox<String> cap = new JComboBox<>();
-	private final SelectableText folder = new SelectableText(" ");
+	private final SelectableText folder = folderLine(" ");
 	private final JButton changeFolder = Buttons.small("Change…");
 	private final JButton defaultFolder = Buttons.small("Use the default");
 	private final JPanel moreFolders = new JPanel();
@@ -170,6 +179,7 @@ public final class ClaudeCodePanel extends SettingsPage {
 
 		addAncestorListener(new AncestorListener() {
 			public void ancestorAdded(AncestorEvent e) {
+				host.recheckClaudeCodeFolders();
 				refresh();
 			}
 
@@ -198,7 +208,7 @@ public final class ClaudeCodePanel extends SettingsPage {
 			cap.setSelectedIndex(capIndex(c.budgetUsd()));
 			Path dir = host.claudeCodeFolder();
 			boolean inConfig = host.claudeCodeFolderInConfig();
-			folder.setText(folderText(dir, inConfig));
+			folder.setText(folderText(dir, inConfig, host.claudeCodeFolderProblem(ClaudeCode.PROJECT)));
 			SortedMap<String, Path> chosen = host.claudeCodeFolders();
 			changeFolder.setEnabled(available && !inConfig);
 			defaultFolder.setVisible(!inConfig && chosen.containsKey(ClaudeCode.PROJECT));
@@ -208,10 +218,17 @@ public final class ClaudeCodePanel extends SettingsPage {
 		}
 	}
 
-	/** What the Folder row says: the folder, marked when config.json declares it, since it is changed there. */
-	static String folderText(Path dir, boolean inConfig) {
+	/**
+	 * What the Folder row says: the folder, marked when config.json declares
+	 * it, since it is changed there, or when jobs can't use it, with why.
+	 */
+	static String folderText(Path dir, boolean inConfig, String problem) {
 		if (inConfig) return (dir == null) ? "Managed by config.json" : dir + " (managed by config.json)";
-		return (dir == null) ? " " : dir.toString();
+		return ((dir == null) ? " " : dir.toString()) + notUsed(problem);
+	}
+
+	private static String notUsed(String problem) {
+		return (problem == null) ? "" : "\nJobs can't use this folder. " + problem;
 	}
 
 	/** One line for each folder chosen besides the app's own, then the way to add another. */
@@ -223,7 +240,9 @@ public final class ClaudeCodePanel extends SettingsPage {
 			change.addActionListener(e -> chooseFolder(name));
 			JButton remove = Buttons.small("Remove");
 			remove.addActionListener(e -> removeFolder(name));
-			moreFolders.add(column(new SelectableText(name + ": " + path), line(change, remove)));
+			moreFolders.add(column(
+				folderLine(name + ": " + path + notUsed(host.claudeCodeFolderProblem(name))),
+				line(change, remove)));
 		});
 		JButton add = Buttons.small("Add a folder…");
 		add.setEnabled(available);
@@ -246,7 +265,7 @@ public final class ClaudeCodePanel extends SettingsPage {
 			String project = (name != null) ? name
 				: Dialogs.prompt(this, "Add a folder", "Name your assistant will use for " + chosen, suggested);
 			if (project == null) return;
-			String problem = host.saveClaudeCodeFolder(project.strip(), chosen);
+			String problem = host.saveClaudeCodeFolder(project.strip(), chosen, name == null);
 			if (problem == null) break;
 			Dialogs.warn(this, "Can't use that folder", problem);
 			if (name != null) return;
@@ -271,6 +290,21 @@ public final class ClaudeCodePanel extends SettingsPage {
 			if (!name.equals(ClaudeCode.PROJECT)) all.add(path);
 		});
 		return all;
+	}
+
+	/**
+	 * A folder's text, as tall as it needs at {@link #FIELD_WIDTH} from the
+	 * start: until it is laid out, a wrapping text's own least height is that
+	 * of a column one letter wide, and the row would keep that room.
+	 */
+	private static SelectableText folderLine(String text) {
+		SelectableText line = new SelectableText(text) {
+			@Override
+			public java.awt.Dimension getMinimumSize() {
+				return getPreferredSize();
+			}
+		};
+		return line.wrapAt(FIELD_WIDTH);
 	}
 
 	private static JPanel column(JComponent... parts) {

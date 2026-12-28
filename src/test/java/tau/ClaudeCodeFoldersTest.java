@@ -149,6 +149,21 @@ class ClaudeCodeFoldersTest {
 	}
 
 	@Test
+	void addingNeverReplacesAProject() throws Exception {
+		Path other = Files.createDirectories(root.resolve("user/work/other"));
+		assertNull(folders.add("covia", work, NONE_DECLARED));
+		assertNotNull(folders.add("covia", other, NONE_DECLARED));
+		assertNotNull(folders.add(ClaudeCode.PROJECT, other, NONE_DECLARED), "Tau's own project is always there");
+		assertEquals(Map.of("covia", work.toRealPath()), folders.saved());
+		assertNull(folders.savedProblem("covia"));
+		assertNull(folders.savedProblem("never-chosen"));
+		Files.delete(work);
+		assertNotNull(folders.savedProblem("covia"));
+		Files.writeString(home.resolve(ClaudeCodeFolders.FILE), "{");
+		assertNotNull(folders.savedProblem(ClaudeCode.PROJECT), "it may have held any project");
+	}
+
+	@Test
 	void aNameMustBePlainAndNotOneConfigJsonDeclares() throws Exception {
 		assertNotNull(folders.problem("", work, NONE_DECLARED));
 		assertNotNull(folders.problem("../up", work, NONE_DECLARED));

@@ -34,7 +34,8 @@ import convex.core.util.JSON;
 /**
  * The models each provider lists for the owner's key, asked for only when the
  * owner looks: {@link #open} when a model picker, Settings or the New agent
- * form opens, {@link #refresh} when they press Refresh. The venue does the
+ * form opens, {@link #refresh} when they press Refresh, {@link #keyChanged} when
+ * they save a key. The venue does the
  * asking ({@code v/ops/langchain/models} with {@code live: true}); this class
  * knows nothing of any provider.
  *
@@ -42,7 +43,7 @@ import convex.core.util.JSON;
  * and labels and when each was asked: never a key. {@link #open} asks again
  * only when that is missing or older than {@link #MAX_AGE_MILLIS}. There is no
  * timer and no retry: a failed ask leaves the last list in place, and that
- * provider is not asked again until the owner presses Refresh.</p>
+ * provider is not asked again until the owner presses Refresh or saves its key.</p>
  */
 public final class ModelDiscovery {
 
@@ -54,6 +55,9 @@ public final class ModelDiscovery {
 	/** Longer than the venue's own limit on the provider's answer, so the venue's failure is the one seen. */
 	private static final long ANSWER_SECONDS = 40;
 
+	private static final String FAILED = "Couldn't get the list. Check your key and connection, then try again.";
+	private static final String UNSUPPORTED = "This version can't ask a provider for its models yet.";
+
 	/** One provider's list and when it was asked for, in epoch milliseconds. */
 	public record Listing(long askedAt, List<Providers.Model> models) {
 	}
@@ -62,10 +66,11 @@ public final class ModelDiscovery {
 	private final LongSupplier clock;
 	private final Function<String, CompletableFuture<ACell>> ask;
 	private final BiConsumer<String, List<Providers.Model>> show;
+	private final BiConsumer<String, String> say;
 	private final Executor executor;
 	/** Providers being asked now, so opening a picker twice asks once. */
 	private final Set<String> asking = ConcurrentHashMap.newKeySet();
-	/** Providers whose last ask failed: opening a picker does not ask them again, only Refresh does. */
+	/** Providers whose last ask failed: opening a picker does not ask them again, only Refresh or a new key does. */
 	private final Set<String> failed = ConcurrentHashMap.newKeySet();
 
 	/**
@@ -73,13 +78,15 @@ public final class ModelDiscovery {
 	 * @param clock epoch milliseconds
 	 * @param ask   asks the venue for one provider's list, by provider id
 	 * @param show  takes a provider's list, cached or new; called off the event thread
+	 * @param say   takes why a {@link #refresh} got no list, for the owner; called off the event thread
 	 */
 	public ModelDiscovery(Path file, LongSupplier clock, Function<String, CompletableFuture<ACell>> ask,
-			BiConsumer<String, List<Providers.Model>> show, Executor executor) {
+			BiConsumer<String, List<Providers.Model>> show, BiConsumer<String, String> say, Executor executor) {
 		this.file = file;
 		this.clock = clock;
 		this.ask = ask;
 		this.show = show;
+		this.say = say;
 		this.executor = executor;
 	}
 
@@ -88,15 +95,20 @@ public final class ModelDiscovery {
 	 * stale and the last ask did not fail. Done when shown.
 	 */
 	public CompletableFuture<Void> open(String providerId) {
-		return CompletableFuture.runAsync(() -> discover(providerId, false), executor);
+		return CompletableFuture.runAsync(() -> discover(providerId, false, false), executor);
 	}
 
-	/** Shows the kept list and asks the provider whatever its age. Done when shown. */
+	/** The owner saved a key for this provider: asks it whatever the last ask gave. Done when shown. */
+	public CompletableFuture<Void> keyChanged(String providerId) {
+		return CompletableFuture.runAsync(() -> discover(providerId, true, false), executor);
+	}
+
+	/** Shows the kept list and asks the provider whatever its age, saying so if that fails. Done when shown. */
 	public CompletableFuture<Void> refresh(String providerId) {
-		return CompletableFuture.runAsync(() -> discover(providerId, true), executor);
+		return CompletableFuture.runAsync(() -> discover(providerId, true, true), executor);
 	}
 
-	private void discover(String providerId, boolean asked) {
+	private void discover(String providerId, boolean asked, boolean sayFailure) {
 		Listing kept = read(file).get(providerId);
 		if (kept != null) show.accept(providerId, kept.models());
 		boolean settled = isFresh(kept, clock.getAsLong()) || failed.contains(providerId);
@@ -104,7 +116,13 @@ public final class ModelDiscovery {
 		if (!asking.add(providerId)) return;
 		try {
 			List<Providers.Model> models = available(ask.apply(providerId).get(ANSWER_SECONDS, TimeUnit.SECONDS));
-			if (models == null) throw new IOException("the venue's answer held no list of models");
+			if (models == null) {
+				// Covia before covia#955 answers without a list, and with no error.
+				failed.add(providerId);
+				log.info("This Covia does not list the models {} offers", providerId);
+				if (sayFailure) say.accept(providerId, UNSUPPORTED);
+				return;
+			}
 			keep(providerId, new Listing(clock.getAsLong(), models));
 			failed.remove(providerId);
 			show.accept(providerId, models);
@@ -113,6 +131,7 @@ public final class ModelDiscovery {
 			// The kept list stays as shown. No key yet is the usual cause, so only Refresh asks again.
 			failed.add(providerId);
 			log.warn("Could not list the models {} offers: {}", providerId, e.toString());
+			if (sayFailure) say.accept(providerId, FAILED);
 		} finally {
 			asking.remove(providerId);
 		}

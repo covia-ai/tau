@@ -87,6 +87,20 @@ public final class ClaudeCodeFolders {
 	}
 
 	/**
+	 * Why jobs do not use the folder saved for the project {@code name}, or
+	 * null when they do or none is saved. A file that cannot be read may have
+	 * held any project, so it is a problem for each.
+	 */
+	public String savedProblem(String name) {
+		try {
+			Path folder = saved().get(name);
+			return (folder == null) ? null : folderProblem(folder);
+		} catch (IOException | RuntimeException e) {
+			return FILE + " can't be read. Mend or delete it in " + APP_NAME + "'s data folder.";
+		}
+	}
+
+	/**
 	 * Why the owner can't give the project {@code name} the folder
 	 * {@code folder}, or null when they can. {@code declared} are the names
 	 * {@code config.json} declares, which stay as written there.
@@ -153,6 +167,16 @@ public final class ClaudeCodeFolders {
 			write(read().assoc(Strings.create(name), Strings.create(folder.toRealPath().toString())));
 		}
 		return null;
+	}
+
+	/** As {@link #save}, for a project not chosen before: a name already in use, {@value ClaudeCode#PROJECT} included, is refused. */
+	public String add(String name, Path folder, Set<String> declared) throws IOException {
+		synchronized (LOCK) {
+			if (name.equals(ClaudeCode.PROJECT) || saved().containsKey(name)) {
+				return "That name is already in use. Choose another, or use Change… beside it.";
+			}
+			return save(name, folder, declared);
+		}
 	}
 
 	/** Forgets the project's folder; never deletes anything in it. */

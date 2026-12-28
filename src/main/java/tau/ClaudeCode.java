@@ -282,9 +282,13 @@ public final class ClaudeCode {
 		if (engine.getAdapter(ADAPTER) == null) return;
 		AMap<AString, ACell> current = engine.adapterConfig(ADAPTER);
 		AMap<AString, ACell> base = STARTED_WITH.computeIfAbsent(engine, e -> (current == null) ? Maps.empty() : current);
-		java.util.Map<String, Path> chosen = (home == null) ? java.util.Map.of() : ClaudeCodeFolders.of(home, engine).usable();
-		AMap<AString, ACell> owned = owned(
-			withDefaultProject(withChosenProjects(declared(base, choices), chosen, choices), home, choices), userDID);
+		ClaudeCodeFolders folders = (home == null) ? null : ClaudeCodeFolders.of(home, engine);
+		java.util.Map<String, Path> chosen = (folders == null) ? java.util.Map.of() : folders.usable();
+		AMap<AString, ACell> wanted = withChosenProjects(declared(base, choices), chosen, choices);
+		// A folder the owner chose for Tau's own source that jobs can't use now leaves
+		// that project out: work must never move to the default checkout unasked.
+		if (folders == null || folders.savedProblem(PROJECT) == null) wanted = withDefaultProject(wanted, home, choices);
+		AMap<AString, ACell> owned = owned(wanted, userDID);
 		if (owned.equals(current)) return;
 		try {
 			engine.configureAdapter(ADAPTER, owned);
