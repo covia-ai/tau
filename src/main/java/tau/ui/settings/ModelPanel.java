@@ -315,7 +315,7 @@ public final class ModelPanel extends SettingsPage {
 		return keyField;
 	}
 
-	/** Offers the models a provider itself lists for the owner's key; the choice in force stands. */
+	/** Offers the models a provider itself lists; the choice in force stands. */
 	public void offerListed(String providerId, List<Providers.Model> models) {
 		boolean was = syncing;
 		syncing = true;

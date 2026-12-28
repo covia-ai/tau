@@ -592,29 +592,32 @@ reply says that the environment key reaches only Tau's own helpers.
 
 ## The models a provider offers
 
-The model list in *Settings → Models* and in the New agent form starts from
-the venue's catalogue. When you look at either (opening the Models page or the
-New agent form, opening the model list, or changing the provider), Tau asks
-the venue what the chosen
-provider itself offers for your key: Covia's `v/ops/langchain/models` with
-`{provider, live: true}`, which knows each provider's endpoint; Tau knows
-none. The answer replaces the catalogue's list for that provider in both
-pickers. A model in force that the provider no longer lists, or an id you
-typed, stays chosen. A model Tau does not list, picked from the provider's
+The model list in *Settings → Models* and in the New agent form starts from the
+venue's catalogue. When you look at either (opening the Models page or the New
+agent form, opening the model list, or changing the provider), Tau asks the
+venue what the chosen provider itself offers, using your key: Covia's
+`v/ops/langchain/models` with `{provider, live: true}`, which knows each
+provider's endpoint; Tau knows none. The answer replaces the catalogue's list
+for that provider in both pickers; OpenRouter's is added to it, as OpenRouter
+takes any model. A model in force that the provider no longer lists, or an id
+you typed, stays chosen. A model Tau does not list, picked from the provider's
 answer or typed, runs through the provider's own operation
-(`v/ops/langchain/<provider>`) with exactly that id. Ollama's list is what the
-venue finds installed, as before.
+(`v/ops/langchain/<provider>`) with exactly that id. The answer is what the
+provider lists, so it can hold models that don't chat or that your key can't
+use: OpenRouter's is the same for every key. Ollama's list is what the venue
+finds installed, as before.
 
 The answer is kept in `model-lists/<your user id>.json` in the data folder:
-model ids, labels and the time of asking, never a key, one file for each
+model ids, names and the time of asking, never a key, one file for each
 user. Tau asks again only when that is missing or a day old, or when you
 press **Refresh models**. Nothing is asked at startup, on a timer, or by the
-other Settings pages. A failed ask is logged and not repeated: the last list
-stays, and that provider is asked again only when you save its key, press
-**Refresh models** (which says so if it fails) or restart Tau. Tau's default
-for a provider stays in the list even when the provider's answer lacks it. A
-Covia that can't ask providers yet leaves you the catalogue. With no key
-or no network the catalogue and the kept list are what you see.
+other Settings pages. A failed ask, or one that names no models, is logged and
+not repeated: the last list stays, or the catalogue if there is none, and that
+provider is asked again only when you save its key, press **Refresh models**
+(which says so if it fails) or restart Tau. Tau's default for a provider stays
+in the list even when the provider's answer lacks it. A Covia that can't ask
+providers yet leaves you the catalogue. With no key or no network the catalogue
+and the kept list are what you see.
 
 Tau itself names one model for each provider, its default. The rest of each
 list, and each model's name, come from Covia's catalogue, bundled with the

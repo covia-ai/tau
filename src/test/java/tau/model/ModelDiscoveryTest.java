@@ -47,17 +47,33 @@ class ModelDiscoveryTest {
 
 	private static ACell report(List<Model> models) {
 		var available = Vectors.<ACell>empty();
-		for (Model m : models) available = available.conj(Maps.of("id", m.id(), "label", m.label()));
+		for (Model m : models) available = available.conj(Maps.of("id", m.id(), "name", m.label()));
 		return Maps.of("providers", Vectors.of(Maps.of("provider", "openai", "availableModels", available)));
 	}
 
 	@Test
 	void readsTheProvidersOwnList() {
 		assertEquals(List.of(INVENTED), ModelDiscovery.available(report(List.of(INVENTED))));
-		ACell unlabelled = Maps.of("providers", Vectors.of(Maps.of("availableModels", Vectors.of(Maps.of("id", "x")))));
-		assertEquals(List.of(new Model("x", "x")), ModelDiscovery.available(unlabelled), "an id is its own label");
+		ACell unnamed = Maps.of("providers", Vectors.of(Maps.of("availableModels", Vectors.of(Maps.of("id", "x")))));
+		assertEquals(List.of(new Model("x", "x")), ModelDiscovery.available(unnamed), "an id is its own name");
 		assertNull(ModelDiscovery.available(Maps.of("providers", Vectors.of(Maps.of("provider", "openai")))));
 		assertNull(ModelDiscovery.available(null));
+	}
+
+	@Test
+	void anAnswerWithNoModelsLeavesTheListInPlace(@TempDir Path dir) {
+		Asked asked = new Asked();
+		Path file = dir.resolve("owner.json");
+		ModelDiscovery discovery = asked.discovery(file);
+		discovery.open("openai").join();
+		asked.answer = List.of();
+		asked.shown.clear();
+		try (var logs = ExpectedLogs.warn(ModelDiscovery.class, "Could not list the models openai offers:")) {
+			discovery.refresh("openai").join();
+		}
+		assertEquals(List.of(List.of(INVENTED)), asked.shown, "the kept list, and never an empty one");
+		assertEquals(List.of("openai"), asked.said);
+		assertEquals(List.of(INVENTED), ModelDiscovery.read(file).get("openai").models());
 	}
 
 	@Test

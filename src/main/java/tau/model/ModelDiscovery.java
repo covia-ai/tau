@@ -32,7 +32,8 @@ import convex.core.lang.RT;
 import convex.core.util.JSON;
 
 /**
- * The models each provider lists for the owner's key, asked for only when the
+ * The models each provider lists when asked with the owner's key, which may
+ * hold some that key can't use or that take no chat. Asked for only when the
  * owner looks: {@link #open} when a model picker, Settings or the New agent
  * form opens, {@link #refresh} when they press Refresh, {@link #keyChanged} when
  * they save a key. The venue does the
@@ -129,12 +130,14 @@ public final class ModelDiscovery {
 		try {
 			List<Providers.Model> models = available(ask.apply(providerId).get(ANSWER_SECONDS, TimeUnit.SECONDS));
 			if (models == null) {
-				// Covia before covia#955 answers without a list, and with no error.
+				// Covia before covia#965 answers without a list, and with no error.
 				failed.add(providerId);
 				log.info("This Covia does not list the models {} offers", providerId);
 				if (sayFailure) say.accept(providerId, UNSUPPORTED);
 				return;
 			}
+			// Nothing to choose from is no answer: it must not take the place of a list that has some.
+			if (models.isEmpty()) throw new IllegalStateException("the list has no models");
 			keep(providerId, new Listing(clock.getAsLong(), models));
 			failed.remove(providerId);
 			show.accept(providerId, models);
@@ -159,23 +162,25 @@ public final class ModelDiscovery {
 
 	/**
 	 * The list in a {@code live} report: {@code providers[0].availableModels},
-	 * each {@code {id, label}}. Null when the report holds none; a model
-	 * without a label goes by its id.
+	 * each {@code {id, name}}. Null when the report holds none; a model
+	 * without a name goes by its id.
 	 */
 	public static List<Providers.Model> available(ACell report) {
 		if (!(RT.getIn(report, "providers") instanceof AVector<?> providers) || providers.isEmpty()) return null;
-		return models(RT.getIn((ACell) providers.get(0), "availableModels"));
+		return models(RT.getIn((ACell) providers.get(0), "availableModels"), "name");
 	}
 
-	private static List<Providers.Model> models(ACell cell) {
+	/** The models in {@code cell}, each called what its {@code nameKey} says, or else its id. */
+	private static List<Providers.Model> models(ACell cell, String nameKey) {
 		if (!(cell instanceof AVector<?> entries)) return null;
 		List<Providers.Model> models = new ArrayList<>();
 		for (long i = 0; i < entries.count(); i++) {
 			ACell entry = (ACell) entries.get(i);
 			AString id = RT.ensureString(RT.getIn(entry, "id"));
 			if (id == null || id.toString().isBlank()) continue;
-			AString label = RT.ensureString(RT.getIn(entry, "label"));
-			models.add(new Providers.Model(id.toString(), (label != null) ? label.toString() : id.toString()));
+			AString name = RT.ensureString(RT.getIn(entry, nameKey));
+			boolean named = name != null && !name.toString().isBlank();
+			models.add(new Providers.Model(id.toString(), named ? name.toString() : id.toString()));
 		}
 		return List.copyOf(models);
 	}
@@ -193,7 +198,7 @@ public final class ModelDiscovery {
 		for (long i = 0; i < byProvider.count(); i++) {
 			MapEntry<?, ?> e = byProvider.entryAt(i);
 			CVMLong askedAt = RT.ensureLong(RT.getIn(e.getValue(), "askedAt"));
-			List<Providers.Model> models = models(RT.getIn(e.getValue(), "models"));
+			List<Providers.Model> models = models(RT.getIn(e.getValue(), "models"), "label");
 			if (!(e.getKey() instanceof AString provider) || askedAt == null || models == null) continue;
 			listings.put(provider.toString(), new Listing(askedAt.longValue(), models));
 		}

@@ -12,8 +12,8 @@ identity.
 ### What it does
 
 - **The models your provider offers now.** The model list asks the provider
-  what your key can use when you open it, at most once a day, or when you
-  press Refresh models
+  what it offers when you open it, at most once a day, or when you press
+  Refresh models
   ([CONFIGURATION.md](docs/CONFIGURATION.md#the-models-a-provider-offers)).
 - **Skills you can find your way around.** Each directory and skill is a
   page of its own, with a path along the top that leads back, what the skill

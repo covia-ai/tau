@@ -69,7 +69,7 @@ public final class ModelSelector extends JPanel {
 		add(model, "growx, wmin 180");
 		guide.setVisible(false);
 		add(guide, "skip, growx, wmin 0, hidemode 3");
-		refresh.setToolTipText("Ask the provider which models it offers now");
+		refresh.setToolTipText("Ask the provider which models it offers now. Some may not chat, or not work with your key");
 		refreshNote.setVisible(false);
 		refreshRow.setOpaque(false);
 		refreshRow.add(refresh, "wmin pref");
@@ -193,7 +193,7 @@ public final class ModelSelector extends JPanel {
 	}
 
 	/**
-	 * Offers the models a provider itself lists for the owner's key
+	 * Offers the models a provider itself lists
 	 * ({@link tau.model.ModelDiscovery}), by their labels, in place of the
 	 * venue's catalogue of it; the choice stands as in {@link #offer}.
 	 */
