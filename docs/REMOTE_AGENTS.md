@@ -164,11 +164,15 @@ go to, the name of the secret that keeps its key, and who may message it.
   Covia sends from the next message. A link made without a key cannot be
   given one: link the agent again.
 
-A linked agent's reply is its text. When one is slow to answer, the chat says
-once that it may have asked something the venue could not pass on
-(`ChatPanel.noteSlowReplies`). A message the owner sends meanwhile is handed
-straight to the task the agent has open; if it has none, the chat says the
-message could not be delivered. Stop ends the wait.
+A linked agent's reply is its text. When it asks something back, the question
+is its reply, and the owner's next message in that chat answers it. A task
+handed to it that asks something back waits on the owner in
+[Jobs](JOBS.md), which shows the question and answers it with *Send a
+message*.
+
+When a linked agent is slow to answer, the chat says once that it may be
+waiting for an answer it could not show (`ChatPanel.noteSlowReplies`). Stop
+ends the wait.
 
 ## Reaching the venue
 

@@ -884,6 +884,17 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void keyStored(String providerId) {
+				app.keyStored(tau.model.Providers.byId(providerId).secretName());
+				updateModelChip();
+			}
+
+			@Override
+			public tau.model.ModelReach reach() {
+				return app.modelReach();
+			}
+
+			@Override
 			public void startChatting() {
 				goHome();
 			}

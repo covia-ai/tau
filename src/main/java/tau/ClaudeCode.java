@@ -72,13 +72,12 @@ public final class ClaudeCode {
 
 	/**
 	 * What a coding agent may do without asking, as Claude Code allow rules:
-	 * its own file, search and sub-agent tools, which Claude Code confines to
-	 * the project, and the shell commands of building, testing, package
-	 * management, version control and looking around a checkout, across the
-	 * common languages.
+	 * its own file, search and sub-agent tools, and the shell commands of
+	 * building, testing, package management, version control and looking around
+	 * a checkout, across the common languages.
 	 *
-	 * <p>Absent on purpose: commands that run arbitrary code or reach any file
-	 * wherever it is. That is interpreters and REPLs ({@code python},
+	 * <p>Absent on purpose: commands that run arbitrary code, and general file
+	 * commands. That is interpreters and REPLs ({@code python},
 	 * {@code node}, {@code java}, {@code jshell} and the like), runners of
 	 * downloaded packages ({@code npx}, {@code pipx}, {@code uv},
 	 * {@code conda}), wrappers that run another command ({@code xargs},
@@ -87,9 +86,11 @@ public final class ClaudeCode {
 	 * {@code tee}, {@code sed}, {@code awk}, {@code find}, archive tools), and
 	 * the ways to move data out or destroy ({@code curl}, {@code ssh},
 	 * {@code rm}). In the default mode ({@link #options}) whatever is not on
-	 * the list is refused. This is a narrowing, not a sandbox: a build tool
-	 * runs the project's own build scripts, and git runs its hooks, so a
-	 * checkout the agent may change can still run code as the owner.</p>
+	 * the list is refused, apart from Claude Code's own read-only commands in
+	 * the project. This is a narrowing, not a sandbox: what is on the
+	 * list can reach files outside the project, a build tool runs the project's
+	 * own build scripts, and git runs its hooks, so a checkout the agent may
+	 * change can still run code as the owner.</p>
 	 *
 	 * <p>The rules address Claude Code's Bash tool. Its PowerShell tool (on
 	 * Windows) accepts no per-command rules in the current CLI — only the whole
@@ -129,12 +130,15 @@ public final class ClaudeCode {
 	private static final AString OPTIONS = Strings.create("options");
 
 	/**
-	 * What the owner allows a job Tau hands to Claude Code, chosen in
+	 * What a job Tau hands to Claude Code starts with, chosen in
 	 * Settings → Connections → Claude Code and kept in Tau's own state.
 	 * Careful by default: Tau's own project is not there until the owner has
 	 * reviewed what Claude Code can use, the owner's GitHub sign-in is withheld,
 	 * and each job has a spending limit. Internet use (web search, package
-	 * installs) stays on because builds need it; the notice says so.
+	 * installs) stays on because builds need it; the notice says so. These are
+	 * the project's options in Covia's terms: a call may pass its own for one
+	 * job, except the environment and MCP servers, which withhold the owner's
+	 * sign-ins.
 	 *
 	 * <p>The switch covers every project. Until the owner has used it, though, a
 	 * project they declared in {@code config.json} runs, since declaring it was
@@ -143,7 +147,7 @@ public final class ClaudeCode {
 	 * @param reviewed  the owner has seen what Claude Code can use and turned jobs on
 	 * @param github    jobs may use the owner's git and GitHub sign-ins (push, open pull requests)
 	 * @param internet  jobs may search the web and install packages
-	 * @param budgetUsd the most one job may use, as Claude Code estimates it, in US dollars; 0 for no cap
+	 * @param budgetUsd a job's usual spending limit, as Claude Code estimates it, in US dollars; 0 for none
 	 * @param auto      Claude Code's own {@code auto} checks judge what the allow list does not cover; off,
 	 *                  anything not on it is refused ({@code dontAsk})
 	 * @param decided   the owner has used the switch, on or off
