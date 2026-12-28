@@ -506,6 +506,9 @@ public final class Departures {
 			if (webRefused(op, error)) continue;
 			if (where.kind() == Kind.MODEL && hadNoKey(record)) continue;
 			if (where.kind() == Kind.TOOL_SERVER && neverSent(record)) continue;
+			// This venue's own A2A send that could not be connected to left nothing there; one the agent may have
+			// received stays. Read for Covia's own send alone, where the code is this venue's own account.
+			if (job.operation() != null && JobList.A2A_SENDS.contains(job.operation()) && job.sentToAgentHere() && FailureCode.of(record).agentNotSent()) continue;
 			// A look for a new version that was not Tau's own was refused before anything was sent.
 			if (isUpdateCheck(op) && refused(record)) continue;
 			// The gateway's own words only: its refusal, or its result's redirects field, never the page.

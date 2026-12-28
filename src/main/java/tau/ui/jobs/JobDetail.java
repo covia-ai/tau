@@ -164,6 +164,9 @@ final class JobDetail extends JPanel implements AutoCloseable {
 			if (job.question() != null) rows.copyable(job.needsLeave() ? SAYS : ASKS, job.question());
 			rows.copyable("What next", whatNext(job));
 		}
+		// How far a message to an agent elsewhere got, when the failure says: whether sending again is safe.
+		String after = job.sentToAgentHere() ? tau.ui.Problems.afterAgentFailure(tau.FailureCode.of(job.record())) : null;
+		if (after != null && job.error() != null && !job.waiting()) rows.copyable("What next", after);
 		if (job.finished() && job.updated() > 0) rows.copyable("Finished", Times.exact(job.updated()));
 		else if (job.updated() > 0) rows.copyable("Last update", Times.exact(job.updated()));
 		rows.copyable("Started by", JobLooks.startedHow(job) + (job.caller() != null ? "  (" + job.caller() + ")" : ""));

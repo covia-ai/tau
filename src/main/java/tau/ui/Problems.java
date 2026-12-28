@@ -163,7 +163,8 @@ public final class Problems {
 		// anything else: what the far agent says went wrong on its side (its
 		// own model, its own time limit, its own refusal) is not this
 		// computer's to fix, whatever its words would otherwise match.
-		Problem linked = linkedAgent(text, where, details);
+		Problem linked = (code != null && code.agentNotSent()) ? notSent(where, details)
+			: (code != null && code.agentMayHaveIt()) ? mayHaveIt(where, details) : linkedAgent(text, where, details);
 		if (linked != null) return linked;
 
 		// The paid plan's refusals and its missing key, in the chat card's words (docs/PLAN.md).
@@ -270,6 +271,29 @@ public final class Problems {
 	private static final Pattern REMOTE_UNSURE = Pattern.compile(
 		"Remote agent (?:did not acknowledge the message|answered for a different task)");
 	private static final Pattern REMOTE_CALL = Pattern.compile("Remote (?:SendMessage|getTask) (?:failed|error)");
+
+	/** What to do after a message to an agent elsewhere never left. */
+	public static final String SEND_AGAIN = "Nothing was sent, so it is safe to send again once the agent is running "
+		+ "and its address is right.";
+	/** What to do after a message an agent elsewhere may have received. */
+	public static final String CHECK_FIRST = "It won't be sent again by itself. Before you send the same thing again, "
+		+ "ask the agent what it last received, so that nothing is done twice.";
+
+	private static Problem notSent(String where, String details) {
+		return new Problem(Kind.LINKED_AGENT, "The agent at the other end could not be reached, so it did not get that message.",
+			SEND_AGAIN, where, details, null, null);
+	}
+
+	private static Problem mayHaveIt(String where, String details) {
+		return new Problem(Kind.LINKED_AGENT, "The agent at the other end did not answer in time. It may have been too slow, not out of reach, so it may have that message.",
+			CHECK_FIRST, where, details, null, null);
+	}
+
+	/** What a failed job should be followed by when its code says how far a message to an agent elsewhere got, else null. */
+	public static String afterAgentFailure(FailureCode code) {
+		if (code == null) return null;
+		return code.agentNotSent() ? SEND_AGAIN : code.agentMayHaveIt() ? CHECK_FIRST : null;
+	}
 
 	/** A failure of an agent linked from elsewhere ([REMOTE_AGENTS.md]), or null when {@code text} is not one. */
 	private static Problem linkedAgent(String text, String where, String details) {
