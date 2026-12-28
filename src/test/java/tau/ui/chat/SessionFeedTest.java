@@ -91,7 +91,7 @@ class SessionFeedTest {
 		ACell route = Vectors.of(Maps.of("direct", true, "principal", home + ":u:bob"));
 		ACell sent = Maps.of("sessions", Maps.of("aa", Maps.of("frames", Vectors.of(Maps.of("conversation",
 			Vectors.of(Maps.of("role", "user", "content", "hello", "route", route)))))));
-		for (String[] seen : new String[][] {{home + ":u:ann", "bob"}, {home + ":u:bob", null}}) {
+		for (String[] seen : new String[][] {{home + ":u:ann", "user bob"}, {home + ":u:bob", null}}) {
 			BlockingQueue<SessionFeed.Update> updates = new LinkedBlockingQueue<>();
 			SessionFeed feed = new SessionFeed(seen[0], () -> sent, () -> true, updates::add);
 			try {

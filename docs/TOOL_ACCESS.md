@@ -109,8 +109,8 @@ An outside tool's messages show in the chat as *via* its token's name. That
 name is read from the route the venue records with each message
 (`SessionHistory.origin`), never from the words sent with it, and it wins over
 any `via` details the message carries. Another user's token has their name in
-front, *via sam's claude-code*, and a message another user sends themselves is
-*via* their name. A user of another venue is only *another user*, since their
+front, *via user sam's claude-code*, and a message another user sends themselves
+is *via user sam*. A user of another venue is only *another user*, since their
 name there can be anyone's. In a chat with one of the gods, which belong to the
 venue, that goes for the owner too.
 

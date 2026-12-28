@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
@@ -685,9 +686,13 @@ public final class WebGateway extends AAdapter {
 		}
 	}
 
-	/** {@code why} without the refused address. The rule's own address stays, also where it starts with the refused one. */
+	/** What Covia says of a rule's own address, which a refused one can be the start of. */
+	private static final String RULES_ADDRESS = "url caveat \\S+ does not cover ";
+
+	/** {@code why} without the refused address, wherever it stands but in the rule's own. */
 	private static String without(String address, String why) {
-		return why.replaceAll(Pattern.quote(address) + "(?=\\.?(?:\\s|$))", Engine.OUTBOUND_DESTINATION);
+		return Pattern.compile("(" + RULES_ADDRESS + ")|" + Pattern.quote(address)).matcher(why)
+			.replaceAll(m -> Matcher.quoteReplacement((m.group(1) != null) ? m.group(1) : Engine.OUTBOUND_DESTINATION));
 	}
 
 	private static String nothingSent(String why) {

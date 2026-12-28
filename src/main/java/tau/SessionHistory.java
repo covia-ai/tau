@@ -620,6 +620,9 @@ public final class SessionHistory {
 		return !(OWN_CHANNELS.contains(channel) && sentHere(turn));
 	}
 
+	/** What the owner's venue is called on screen. */
+	private static final String HOME = "your Home";
+
 	/** What the venue's own list of a request's open tasks starts with; it keeps the list as a user turn after the request's. */
 	private static final String TASK_LIST = "[Tasks assigned to you]";
 
@@ -635,7 +638,7 @@ public final class SessionHistory {
 	private static String recorded(ACell turn, AString account) {
 		AVector<ACell> route = RT.ensureVector(RT.getIn(turn, Fields.ROUTE));
 		String door = str(Provenance.entry(route));
-		if (door == null) return isTaskList(turn) ? "your Home" : null;
+		if (door == null) return isTaskList(turn) ? HOME : null;
 		ACell first = route.get(0);
 		if (door.equals(covia.adapter.token.TokenAdapter.NAME)) {
 			String token = Provenance.shownIdentifier(RT.getIn(first, Fields.NAME));
@@ -668,21 +671,23 @@ public final class SessionHistory {
 
 	/**
 	 * Which user {@code principal} is when that isn't {@code account}, whose
-	 * agent this is: a user of this Home by their name in it, anyone else as
-	 * "another user", since a user from elsewhere can have the same name. Null
-	 * for the account itself, for an agent, or when the account isn't known. In
-	 * a chat with one of the venue's own agents the account is the venue, so
-	 * the owner is named too.
+	 * agent this is: a user of this Home as "user" and their name in it, which
+	 * can be the name of a token or a channel; the venue as "your Home"; and
+	 * anyone else as "another user", since a user from elsewhere can have the
+	 * same name. Null for the account itself, for an agent, or when the account
+	 * isn't known. In a chat with one of the venue's own agents the account is
+	 * the venue, so the owner is named too.
 	 */
 	private static String otherUser(ACell principal, AString account) {
 		AString user = RT.ensureString(principal);
 		if (account == null || account.equals(user)) return null;
 		if (user == null) return "another user";
 		if (covia.grid.Principals.isAgentDID(user)) return null;
-		String here = account.toString().split(Identity.USER_SEP, 2)[0] + Identity.USER_SEP;
-		String name = user.toString().startsWith(here)
-			? Provenance.shownHandle(Strings.create(user.toString().substring(here.length()))) : null;
-		return (name != null) ? name : "another user";
+		String venue = account.toString().split(Identity.USER_SEP, 2)[0], who = user.toString();
+		if (who.equals(venue)) return HOME;
+		String name = who.startsWith(venue + Identity.USER_SEP)
+			? Provenance.shownHandle(Strings.create(who.substring(venue.length() + Identity.USER_SEP.length()))) : null;
+		return (name != null) ? "user " + name : "another user";
 	}
 
 	/**

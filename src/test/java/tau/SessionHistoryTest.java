@@ -733,9 +733,10 @@ class SessionHistoryTest {
 			new Sent("v/ops/agent/request", self, heading + "headed task", null, null, false),
 			new Sent("v/ops/agent/chat", token, "chat by token", null, "scout", false),
 			new Sent("v/ops/agent/chat", token, "details by token", "discord", "scout", false),
-			new Sent("v/ops/agent/chat", others, "chat by another's token", null, "record-other's scout", false),
-			new Sent("v/ops/agent/chat", engine.requestContext(other, null), "chat by another user", null, "record-other", false),
-			new Sent("v/ops/agent/chat", engine.requestContext(other, null), "voice of another user", "voice", "record-other", false),
+			new Sent("v/ops/agent/chat", others, "chat by another's token", null, "user record-other's scout", false),
+			new Sent("v/ops/agent/chat", engine.requestContext(other, null), "chat by another user", null, "user record-other", false),
+			new Sent("v/ops/agent/chat", engine.requestContext(other, null), "voice of another user", "voice", "user record-other", false),
+			new Sent("v/ops/agent/chat", engine.requestContext(Strings.create(venue.did()), null), "chat by the operator", null, "your Home", false),
 			new Sent("v/ops/agent/chat", engine.requestContext(from, null), "chat by a user from elsewhere", null, "another user", false),
 			new Sent("v/ops/agent/chat", self, heading + "headed chat", null, null, false),
 			new Sent("v/ops/agent/chat", self, "details alone", "discord", "Discord · Mum", true),
@@ -778,7 +779,7 @@ class SessionHistoryTest {
 		AString owner = Strings.create(Identity.of("god-asker").userDID(venue.did())), home = Strings.create(venue.did());
 		ACell turn = Maps.of("role", "user", "content", "hello", "source", "chat", "route",
 			tokenOf(owner, "scout").getRoute());
-		assertEquals("god-asker's scout", SessionHistory.origin(turn, Strings.create("hello"), home));
+		assertEquals("user god-asker's scout", SessionHistory.origin(turn, Strings.create("hello"), home));
 		assertEquals("scout", SessionHistory.origin(turn, Strings.create("hello"), owner));
 		assertEquals("scout", SessionHistory.origin(turn, Strings.create("hello"), null), "nobody's, when whose agent it is isn't known");
 	}
