@@ -176,7 +176,9 @@ final class SkillLibrary {
 		standsIn(path, source);
 		if (unavailable.contains(source)) return;
 		if (sources.containsKey(source)) {
-			children.put(name, source);
+			String earlier = children.put(name, source);
+			// A parent that names two skills of one name lists the later alone.
+			if (earlier != null) standsIn(earlier, source);
 		} else if (path.startsWith(TauSkillsAdapter.SKILLSET + "/")) {
 			throw new IllegalStateException("Unknown Tau skill " + path);
 		}

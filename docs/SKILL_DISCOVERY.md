@@ -245,10 +245,10 @@ A skill is listed by the last part of its address, so the build can go
 wrong in two ways that no skill shows. `SkillLibraryTest` fails on both.
 A child that a file names must be listed under its parent, so a venue
 skill that was renamed or removed is noticed and not just dropped. And
-one skill may take another's place only where the test's list says so:
-that list holds every venue skill that Tau's own skill of the same name
-replaces, and a new pair fails until someone decides which the assistant
-should get.
+one skill may take another's place only where the test's list says so.
+That list holds every skill another replaces: today each is a venue skill
+that Tau's own skill of the same name replaces. A new pair fails until
+someone decides which the assistant should get.
 
 Keep the template and god pins at stable Tau paths. Envoys have their
 own pinned instructions and no general discovery. For setup and upgrades

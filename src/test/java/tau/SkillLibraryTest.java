@@ -40,7 +40,27 @@ class SkillLibraryTest {
 	 * Tau's is to take the venue's place, or give one a name of its own in
 	 * {@link SkillLibrary#listedAs}, as the messaging bots have.</p>
 	 */
-	static final Map<String, String> STAND_INS = Map.ofEntries();
+	static final Map<String, String> STAND_INS = Map.ofEntries(
+		// Asking the owner goes through Tau's Inbox.
+		Map.entry("v/skills/agents/hitl", TauSkillsAdapter.HITL),
+		// Each platform on the owner's own site, as they connected it in Settings.
+		Map.entry("v/skills/connections/cloudflare", TauSkillsAdapter.PLATFORM_CLOUDFLARE),
+		Map.entry("v/skills/connections/confluence", TauSkillsAdapter.PLATFORM_CONFLUENCE),
+		Map.entry("v/skills/connections/datadog", TauSkillsAdapter.PLATFORM_DATADOG),
+		Map.entry("v/skills/connections/jira", TauSkillsAdapter.PLATFORM_JIRA),
+		Map.entry("v/skills/connections/shopify", TauSkillsAdapter.PLATFORM_SHOPIFY),
+		Map.entry("v/skills/connections/trello", TauSkillsAdapter.PLATFORM_TRELLO),
+		Map.entry("v/skills/connections/vercel", TauSkillsAdapter.PLATFORM_VERCEL),
+		Map.entry("v/skills/connections/zendesk", TauSkillsAdapter.PLATFORM_ZENDESK),
+		// Convex as Tau reaches it, with Njord signing.
+		Map.entry("v/skills/convex/convex", TauSkillsAdapter.CONVEX),
+		// Tau's managed files, the vault and drives; and the lattice as Tau lays it out.
+		Map.entry("v/skills/data/files", TauSkillsAdapter.FILES),
+		Map.entry("v/skills/data/lattice", TauSkillsAdapter.LATTICE),
+		// Reaching an outside agent the way the owner's assistant can: a linked agent first.
+		Map.entry("v/skills/grid/a2a", TauSkillsAdapter.A2A),
+		// The owner's named access tokens: lists them and never returns a key.
+		Map.entry("v/skills/ops-tools/mcp-tokens", TauSkillsAdapter.MCP_TOKENS));
 
 	private static EmbeddedVenue venue;
 
@@ -86,5 +106,8 @@ class SkillLibraryTest {
 		});
 		assertEquals(meant, new TreeMap<>(adapter.standIns()),
 			"Two skills share a name, so only one of them is listed. See STAND_INS for what to do");
+		for (String listed : STAND_INS.values()) {
+			assertTrue(TauSkillsAdapter.SHIPPED.contains(listed), listed + " is no longer shipped, so its line in STAND_INS goes");
+		}
 	}
 }

@@ -41,7 +41,7 @@ class RoutingCheckTest {
 	@Test
 	void aTableReadsAsRequestsAndRoutes() {
 		List<Case> cases = RoutingCheck.cases(TABLE);
-		assertEquals(5, cases.size(), "the section's rows and no others");
+		assertEquals(5, cases.size(), "the section's requests and no others");
 		assertEquals(new Case("What is a prime number?", List.of()), cases.get(0), "plain chat expects no load");
 		assertEquals(List.of("work", "files", "vault"), cases.get(1).expected(), "the check's own words are not part of the route");
 		assertEquals(List.of("work", "research", "writing"), cases.get(2).expected(), "a second route adds its steps");
