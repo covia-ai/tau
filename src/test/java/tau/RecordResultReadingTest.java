@@ -13,6 +13,7 @@ import convex.core.data.AString;
 import convex.core.data.Blob;
 import convex.core.data.Index;
 import convex.core.data.Maps;
+import convex.core.data.Strings;
 import convex.core.data.Vectors;
 import convex.core.data.prim.CVMBool;
 import covia.adapter.McpClientSession;
@@ -91,6 +92,11 @@ class RecordResultReadingTest {
 		AMap<AString, ACell> turn = m(Fields.OP, "v/ops/a2a/send", Fields.CALLER, OWNER + ":g:Tau", Fields.STATUS, "COMPLETE",
 			Fields.CREATED, 5L, Fields.INPUT, m("agent", definition, "message", "hello"));
 		assertEquals(List.of("agents.example.org"), hosts(Departures.fromJobs(jobs(turn), OWNER, Departures.Lookup.NONE)));
+		// A turn that could not be connected to left nothing there; one the agent may have received stays listed.
+		AMap<AString, ACell> unsent = turn.assoc(Fields.STATUS, Strings.create("FAILED")).assoc(Fields.ERROR_CODE, Strings.create("a2a:not-sent"));
+		assertEquals(List.of(), hosts(Departures.fromJobs(jobs(unsent), OWNER, Departures.Lookup.NONE)));
+		AMap<AString, ACell> unsure = unsent.assoc(Fields.ERROR_CODE, Strings.create("a2a:no-response"));
+		assertEquals(List.of("agents.example.org"), hosts(Departures.fromJobs(jobs(unsure), OWNER, Departures.Lookup.NONE)));
 		// An agent's own A2A call names an import, and its conversation already holds it.
 		AMap<AString, ACell> call = m(Fields.OP, "v/ops/a2a/send", Fields.CALLER, OWNER + ":g:Tau", Fields.STATUS, "COMPLETE",
 			Fields.CREATED, 6L, Fields.INPUT, m("agent", "w/a2a/agents/mina", "message", "hello"));

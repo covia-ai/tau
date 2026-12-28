@@ -478,6 +478,8 @@ public final class Departures {
 			if (webRefused(job.operation(), error)) continue;
 			if (where.kind() == Kind.MODEL && hadNoKey(record)) continue;
 			if (where.kind() == Kind.TOOL_SERVER && neverSent(record)) continue;
+			// A message to an agent elsewhere that could not be connected to left nothing there; one it may have received stays.
+			if (where.kind() == Kind.REMOTE_AGENT && FailureCode.of(record).agentNotSent()) continue;
 			// A look for a new version that was not Tau's own was refused before anything was sent.
 			if (isUpdateCheck(job.operation()) && refused(record)) continue;
 			// The gateway's own words only: its refusal, or its result's redirects field, never the page.

@@ -61,6 +61,13 @@ class ProblemsTest {
 		assertTrue(Problems.classify("Remote agent did not acknowledge the message (HTTP 504)").what().contains("may or may not"));
 		assertEquals(Problems.Kind.LINKED_AGENT,
 			Problems.classify("Remote task FAILED: Capability denied: requires crud/write on w/x").kind(), "its refusal, not this computer's");
+		// Covia's codes say how far a message got, whatever the words: whether sending again is safe.
+		Problems.Problem unsent = Problems.classify("x", new tau.FailureCode("a2a:not-sent", null));
+		assertEquals(Problems.Kind.LINKED_AGENT, unsent.kind());
+		assertEquals(Problems.SEND_AGAIN, unsent.tryThis());
+		assertEquals(Problems.CHECK_FIRST, Problems.classify("x", new tau.FailureCode("a2a:no-response", null)).tryThis());
+		assertNotEquals(Problems.Kind.LINKED_AGENT, Problems.classify("x", new tau.FailureCode("mcp:no-response", null)).kind(),
+			"a tool server's own code is not an agent's");
 		Problems.Problem unknown = Problems.classify("Remote SendMessage error: {\"message\":\"no such conversation\"}");
 		assertEquals(Problems.Kind.LINKED_AGENT, unknown.kind());
 		assertTrue(unknown.tryThis().contains("start a new chat"), unknown.tryThis());

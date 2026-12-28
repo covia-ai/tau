@@ -64,6 +64,12 @@ class JobDetailHiddenTest {
 			detail.render(Maps.of(Fields.STATUS, "STARTED", "progress", Maps.of("message", "Working on it")));
 			assertFalse(shows(detail, "Working on it") || shows(detail, JobDetail.ANSWER));
 
+			// A message to an agent elsewhere that failed says whether sending it again is safe.
+			detail.render(Maps.of(Fields.STATUS, "FAILED", Fields.ERROR, "no answer", Fields.ERROR_CODE, "a2a:no-response"));
+			assertTrue(shows(detail, tau.ui.Problems.CHECK_FIRST));
+			detail.render(Maps.of(Fields.STATUS, "FAILED", Fields.ERROR, "not sent", Fields.ERROR_CODE, "a2a:not-sent"));
+			assertTrue(shows(detail, tau.ui.Problems.SEND_AGAIN) && !shows(detail, tau.ui.Problems.CHECK_FIRST));
+
 			// The raw record is folded, and a fold the owner opened stays open when the record is read again.
 			tau.ui.components.Disclosure fold = fold(detail);
 			assertFalse(fold.isExpanded());

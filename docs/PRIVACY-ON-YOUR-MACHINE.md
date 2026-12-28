@@ -197,6 +197,9 @@ redirects it went through, never text a page or a server sent back.
 - **A failed connection to a tool server is not listed.** The tool's input
   never left, but if the server answered and then stopped, it did receive the
   token you gave Tau for it, if it has one.
+- **A message to a linked agent that could not be connected to is not
+  listed** (Covia's `a2a:not-sent`). One the agent may have received without
+  confirming it (`a2a:no-response`) is.
 - **Some listed steps sent nothing.** A call that was stopped before sending,
   for example a Claude Code run for a project that does not exist, is still
   listed. A call refused by an agent's permissions, or a web call to this
