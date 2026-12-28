@@ -43,7 +43,7 @@ class SkillLibraryTest {
 	static final Map<String, String> STAND_INS = Map.ofEntries(
 		// Asking the owner goes through Tau's Inbox.
 		Map.entry("v/skills/agents/hitl", TauSkillsAdapter.HITL),
-		// Each platform on the owner's own site, as they connected it in Settings.
+		// Each platform as the owner connected it in Settings, on their own site where the platform has one.
 		Map.entry("v/skills/connections/cloudflare", TauSkillsAdapter.PLATFORM_CLOUDFLARE),
 		Map.entry("v/skills/connections/confluence", TauSkillsAdapter.PLATFORM_CONFLUENCE),
 		Map.entry("v/skills/connections/datadog", TauSkillsAdapter.PLATFORM_DATADOG),
@@ -52,7 +52,7 @@ class SkillLibraryTest {
 		Map.entry("v/skills/connections/trello", TauSkillsAdapter.PLATFORM_TRELLO),
 		Map.entry("v/skills/connections/vercel", TauSkillsAdapter.PLATFORM_VERCEL),
 		Map.entry("v/skills/connections/zendesk", TauSkillsAdapter.PLATFORM_ZENDESK),
-		// Convex as Tau reaches it, with Njord signing.
+		// Convex as Tau reaches it: read-only queries here, and payments asked of Njord.
 		Map.entry("v/skills/convex/convex", TauSkillsAdapter.CONVEX),
 		// Tau's managed files, the vault and drives; and the lattice as Tau lays it out.
 		Map.entry("v/skills/data/files", TauSkillsAdapter.FILES),
