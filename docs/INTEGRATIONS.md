@@ -170,7 +170,9 @@ and lets you choose others:
 A folder chosen here gets exactly the `tau` project's options, so the limits on
 the page (spending, GitHub sign-in, internet, other commands) cover it, and it
 is there only while coding jobs are on. A change applies to the next job
-without a restart; a conversation Claude Code already has open carries on
+without a restart, and nothing waits for a folder on a drive that has stopped
+answering: until the folders are checked again, jobs just can't use those chosen
+here. A conversation Claude Code already has open carries on
 where it started.
 
 Only you can choose a folder: no operation reads or changes the list, so an

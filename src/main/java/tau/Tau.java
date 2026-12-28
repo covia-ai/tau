@@ -2041,7 +2041,9 @@ public final class Tau {
 		Identity id = identity;
 		if (v == null || v.tau() == null) return;
 		choices.save(v.tau());
-		if (id != null) ClaudeCode.own(v, id.userDID(v.did()), config.home(), choices);
+		if (id == null) return;
+		ClaudeCode.ownWithoutFolders(v, id.userDID(v.did()), config.home(), choices);
+		if (choices.reviewed()) checkAndApplyClaudeCodeFolders(v);
 	}
 
 	/** The folders the owner chose in Settings for Claude Code, by project name; none when they cannot be read. */
@@ -2116,7 +2118,7 @@ public final class Tau {
 			log.warn("Could not save the Claude Code folder for {}", name, e);
 			return "Couldn't save the folder: " + rootMessage(e);
 		}
-		applyClaudeCodeFolders(v);
+		reapplyClaudeCodeFolders(v);
 		return null;
 	}
 
@@ -2130,8 +2132,25 @@ public final class Tau {
 			log.warn("Could not remove the Claude Code folder for {}", name, e);
 			return "Couldn't remove the folder: " + rootMessage(e);
 		}
-		applyClaudeCodeFolders(v);
+		reapplyClaudeCodeFolders(v);
 		return null;
+	}
+
+	/** Stops jobs using a folder just replaced or removed at once, then brings the chosen folders back as they are now. */
+	private void reapplyClaudeCodeFolders(EmbeddedVenue v) {
+		Identity id = identity;
+		if (id == null) return;
+		ClaudeCode.ownWithoutFolders(v, id.userDID(v.did()), config.home(), ClaudeCode.Choices.of(v.tau()));
+		checkAndApplyClaudeCodeFolders(v);
+	}
+
+	/** {@link #applyClaudeCodeFolders} off the event thread, since a folder on a drive that has gone can take long to answer. */
+	private void checkAndApplyClaudeCodeFolders(EmbeddedVenue v) {
+		java.util.concurrent.CompletableFuture.runAsync(() -> applyClaudeCodeFolders(v), covia.adapter.AAdapter.VIRTUAL_EXECUTOR)
+			.exceptionally(e -> {
+				log.warn("Could not apply the Claude Code folders: {}", rootMessage(e));
+				return null;
+			});
 	}
 
 	private void applyClaudeCodeFolders(EmbeddedVenue v) {

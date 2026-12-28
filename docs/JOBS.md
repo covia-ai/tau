@@ -83,6 +83,10 @@ whole says so in words. It never becomes the job's title.
 The row menu and detail both open the chat named by the job's agent and
 session. For a room wait they also open the room named in its input.
 The detail links to the parent job when one is recorded.
+A job a schedule started has a `schedule` field in its record: the row and the
+detail then read *You, on a schedule*, and the detail opens *Settings →
+Schedule*. It still counts as whoever scheduled it in the *Started by* filter.
+A job that a scheduled job starts in turn has no such field, only its parent.
 Jobs and Schedule use `OperationRef` to show the name with the full asset
 reference. In either menu, *Copy operation* copies the reference alone.
 Copy beside a job's Operation field keeps the recorded name with it.
@@ -105,6 +109,6 @@ the reason in its detail. A stopped reply's chat job shows as *Cancelled* too.
   Covia's `Job.lowestIDAt` allows.
 - A finished job's record does not say which access token it came through:
   Covia keeps a job's route only while it runs.
-- A scheduled run's record does not say a schedule started it, so it counts as
-  whoever scheduled it
-  ([covia#701](https://github.com/covia-ai/covia/issues/701)).
+- A tool call has a job here only when its agent keeps them
+  (`recordToolCalls`), so a running call in a chat doesn't link to one. The
+  chat shows the call, how long it has run and *Stop step* instead.

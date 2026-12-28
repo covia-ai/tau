@@ -55,6 +55,8 @@ public final class JobList {
 	private static final long TIMEOUT_SECONDS = 30;
 	private static final AString K_OWNER = Strings.intern("owner");
 	private static final AString K_PARENT = Strings.intern("parent");
+	/** The id of the scheduled event that started a job; Covia leaves it out of every other job. */
+	private static final AString K_SCHEDULE = Strings.intern("schedule");
 	private static final AString K_TOKENS = Strings.intern("tokens");
 	private static final AString K_TOTAL = Strings.intern("total");
 
@@ -94,8 +96,7 @@ public final class JobList {
 
 	/**
 	 * Who started a job, read from its {@code caller}. A scheduled run counts as
-	 * whoever scheduled it: its record does not say a schedule started it
-	 * (covia-ai/covia#701).
+	 * whoever scheduled it; {@link Job#scheduled} tells it apart.
 	 */
 	public enum Starter {
 		YOU("You"),
@@ -214,6 +215,11 @@ public final class JobList {
 
 		/** The most characters of a job's title, so a long first line fits a row, a breadcrumb or a dialog. */
 		static final int TITLE_LIMIT = 80;
+
+		/** Whether a schedule started it. Not so for a job it started in turn, which names its {@link #parent}. */
+		public boolean scheduled() {
+			return RT.getIn(record, K_SCHEDULE) != null;
+		}
 
 		/** Whether it is still going: queued, running or paused. */
 		public boolean active() {

@@ -822,7 +822,7 @@ anything run through the venue. The newest are first. Filter by how a job
 stands (all statuses, or one of active, waiting on you, failed, timed out,
 completed and cancelled), by who started it (anyone, you, your agents, or
 others acting for you, such as the gods) and by when (today, this week, the
-default, or all time). A scheduled run counts as whoever scheduled it.
+default, or all time). A scheduled run counts as whoever scheduled it, and says it was *on a schedule*.
 
 Above the list, *Show timeline* opens a timeline that draws the jobs as
 bars in lanes: one for each agent, then you, then everyone else, across the

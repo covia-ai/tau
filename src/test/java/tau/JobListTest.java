@@ -83,6 +83,25 @@ class JobListTest {
 	}
 
 	@Test
+	void aScheduledRunSaysSoAndAJobStartedByHandDoesNot() throws Exception {
+		// A user of its own: the other tests count this class's jobs.
+		String did = Identity.of("jobs-scheduled").userDID(venue.did());
+		Venue client = venue.clientAs(did);
+		String byHand = finish(client.invoke("v/test/ops/echo", Maps.of("message", "by hand")));
+		ACell event = client.run("v/ops/scheduler/schedule", Maps.of("operation", "v/test/ops/echo",
+			"input", Maps.of("message", "on time"), "after", 3_600_000L, "repeat", Maps.of("every", 3_600_000L), "track", true))
+			.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		client.run(Schedule.OP_TRIGGER, Maps.of("handle", RT.getIn(event, "handle"))).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		String run = Schedule.list(client).getFirst().lastJob();
+
+		Index<Blob, ACell> index = venue.engine().jobs().getJobs(covia.venue.RequestContext.of(Strings.create(did)));
+		JobList.Job scheduled = JobList.find(index, did, run);
+		assertTrue(scheduled.scheduled());
+		assertEquals(JobList.Starter.YOU, scheduled.starter(), "still counted as whoever scheduled it");
+		assertFalse(JobList.find(index, did, byHand).scheduled());
+	}
+
+	@Test
 	void readingTheJobsLeavesNoJob() {
 		long recorded = RecordedJobs.of(venue, userDID);
 		Index<Blob, ACell> index = jobs();

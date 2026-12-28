@@ -242,6 +242,12 @@ public final class ClaudeCode {
 	private static final java.util.Map<Engine, AMap<AString, ACell>> STARTED_WITH =
 		java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
+	/** Numbers the calls that apply the owner's choices, in the order they were made. */
+	static final java.util.concurrent.atomic.AtomicLong TURNS = new java.util.concurrent.atomic.AtomicLong();
+
+	/** The latest turn applied on each venue; guarded by this class. */
+	private static final java.util.Map<Engine, Long> APPLIED = new java.util.WeakHashMap<>();
+
 	private ClaudeCode() {
 	}
 
@@ -270,21 +276,53 @@ public final class ClaudeCode {
 	 * configuration is logged, never thrown. {@code home} is the Tau
 	 * data directory the checkout lives under; null skips the default project.
 	 */
-	public static synchronized void own(EmbeddedVenue venue, String userDID, Path home) {
+	public static void own(EmbeddedVenue venue, String userDID, Path home) {
 		if (venue == null) return;
-		own(venue, userDID, home, Choices.of(venue.tau()));
+		// Taken before the choices are read, so anything kept later has a later turn.
+		long turn = TURNS.incrementAndGet();
+		own(venue, userDID, home, Choices.of(venue.tau()), turn, ClaudeCodeFolders::usable);
 	}
 
-	/** As {@link #own(EmbeddedVenue, String, Path)}, one at a time as it is, under the given choices rather than the stored ones. */
-	static synchronized void own(EmbeddedVenue venue, String userDID, Path home, Choices choices) {
+	/** As {@link #own(EmbeddedVenue, String, Path)}, under the given choices rather than the stored ones. */
+	static void own(EmbeddedVenue venue, String userDID, Path home, Choices choices) {
+		own(venue, userDID, home, choices, TURNS.incrementAndGet(), ClaudeCodeFolders::usable);
+	}
+
+	/**
+	 * As {@link #own(EmbeddedVenue, String, Path, Choices)} without the folders
+	 * chosen in Settings, so it never waits for a drive: changed choices or a
+	 * removed folder hold at once. A call of {@code own} off the event thread
+	 * then brings back the folders that jobs can use.
+	 */
+	static void ownWithoutFolders(EmbeddedVenue venue, String userDID, Path home, Choices choices) {
+		own(venue, userDID, home, choices, TURNS.incrementAndGet(), folders -> java.util.Map.of());
+	}
+
+	/**
+	 * Checks the chosen folders with {@code check}, which can wait long for a
+	 * drive that has gone, then applies the choices. Nothing waits for that
+	 * check: a change with a later {@code turn} goes ahead, and this one is then
+	 * dropped, as the later one read newer choices and folders.
+	 */
+	static void own(EmbeddedVenue venue, String userDID, Path home, Choices choices, long turn,
+			java.util.function.Function<ClaudeCodeFolders, java.util.Map<String, Path>> check) {
 		if (venue == null || userDID == null) return;
 		Engine engine = venue.engine();
 		if (engine.getAdapter(ADAPTER) == null) return;
-		AMap<AString, ACell> current = engine.adapterConfig(ADAPTER);
-		AMap<AString, ACell> base = STARTED_WITH.computeIfAbsent(engine, e -> (current == null) ? Maps.empty() : current);
 		ClaudeCodeFolders folders = (home == null) ? null : ClaudeCodeFolders.of(home, engine);
 		// Only read the disk for jobs that can run: turning them off never waits for a drive.
-		java.util.Map<String, Path> chosen = (folders == null || !choices.reviewed()) ? java.util.Map.of() : folders.usable();
+		java.util.Map<String, Path> chosen = (folders == null || !choices.reviewed()) ? java.util.Map.of() : check.apply(folders);
+		synchronized (ClaudeCode.class) {
+			if (APPLIED.getOrDefault(engine, 0L) > turn) return;
+			APPLIED.put(engine, turn);
+			apply(engine, userDID, home, choices, folders, chosen);
+		}
+	}
+
+	private static void apply(Engine engine, String userDID, Path home, Choices choices, ClaudeCodeFolders folders,
+			java.util.Map<String, Path> chosen) {
+		AMap<AString, ACell> current = engine.adapterConfig(ADAPTER);
+		AMap<AString, ACell> base = STARTED_WITH.computeIfAbsent(engine, e -> (current == null) ? Maps.empty() : current);
 		AMap<AString, ACell> wanted = withChosenProjects(declared(base, choices), chosen, choices);
 		// A folder the owner chose for Tau's own source that jobs can't use now leaves
 		// that project out: work must never move to the default checkout unasked.
