@@ -108,6 +108,9 @@ class FileRootsTest {
 		Path mine = Files.createDirectory(home.resolve("mine")), saved = Files.createDirectory(home.resolve("saved"));
 		AMap<AString, ACell> base = SharedVenue.config(home).assoc(Strings.create("adapters"),
 			Maps.of("file", Maps.of("roots", Maps.of("mine", mine.toString()))));
+		new FileRoots(home, SharedVenue.config(home).assoc(Strings.create("file"), Maps.of("roots", Maps.of("files", saved.toString()))))
+			.setReadOnly("files", true); // as an earlier Tau saved it, from the roots Covia wasn't using
+		base = base.assoc(Strings.create("file"), Maps.of("roots", Maps.of("files", saved.toString())));
 		FileRoots roots = new FileRoots(home, base);
 		assertEquals(java.util.List.of("mine"), roots.list().stream().map(FileRoots.Root::name).toList(), "the roots in use are listed");
 		roots.add("saved", saved, true);
@@ -115,8 +118,10 @@ class FileRootsTest {
 			VenueFiles files = new VenueFiles(venue, Identity.of("folders-adapter").userDID(venue.did()));
 			assertNotNull(listed(files, "file:mine"), "config.json's own");
 			assertNotNull(listed(files, "file:saved"), "and the saved one, at the next start");
-			assertNull(listed(files, "file:files"), "and none the venue was told to replace");
+			assertNull(listed(files, "file:files"), "and none the venue was told to replace, whatever was saved of it before");
 		}
+		roots.add("files", saved, true);
+		assertTrue(roots.list().stream().anyMatch(r -> r.name().equals("files")), "one the owner chooses counts, though the replaced roots had it too");
 	}
 
 	/** On a venue of its own: it reconfigures the file adapter, which a shared venue's other classes rely on. */

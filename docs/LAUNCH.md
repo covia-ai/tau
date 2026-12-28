@@ -312,8 +312,9 @@ compaction cut short is not tried again at every start; `StoreSpace` then
 opens the store, runs Covia's start-up collection on it and launches the venue
 on the result, and the start-up dialog says what it held before and after.
 A collection that fails leaves the store as it was. Covia hands back a store
-either way and only logs which, so the dialog goes by the size: a store that is
-no smaller is said to be no smaller, never compacted.
+even when it could not put the smaller file in place of the old one, and only
+logs that, so the dialog goes by the size: a store that is no smaller is said to
+be no smaller, never compacted.
 
 How much disk comes back depends on how much was garbage: Etch grows a file in
 steps as it writes, so a small store stays near the size of its last step.

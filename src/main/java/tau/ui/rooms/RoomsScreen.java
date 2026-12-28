@@ -103,7 +103,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		/** An agent's chats, as {id, title}, newest first. */
 		List<String[]> chats(String agentId);
 
-		/** The acting principal's access tokens that reach {@code room}, by name. */
+		/** The owner's access tokens whose own permissions reach {@code room}, by name. */
 		List<String> roomTokens(Rooms.Room room);
 
 		/** Opens a recorded wait by its job id. */
@@ -865,6 +865,16 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			};
 		}
 
+		/** Which access tokens reach {@code room}: {@code tokens} by their own permissions, and any at all where the room is open to anyone. */
+		static String tokensLine(Rooms.Room room, List<String> tokens) {
+			if (room.isPublic()) {
+				return "Any access token with the room tools can " + (!room.anyonePosts() ? "read" : !room.anyoneReads() ? "post" : "read and post")
+					+ " here, as anyone can" + (tokens.isEmpty() ? "" : ". By their own permissions: " + String.join(", ", tokens));
+			}
+			return tokens.isEmpty() ? "None of your access tokens reaches this room"
+				: "Access tokens that reach this room: " + String.join(", ", tokens);
+		}
+
 		private void buildDetails() {
 			details.removeAll();
 			details.add(Labels.section("About this room"));
@@ -877,9 +887,7 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			details.add(Labels.section("Who can take part"), "gaptop 10");
 			details.add(Labels.small("Anyone can read: " + (room.anyoneReads() ? "on" : "off") + " · Anyone can post: "
 				+ (room.anyonePosts() ? "on" : "off")));
-			List<String> tokens = host.roomTokens(room);
-			details.add(PlainText.small(tokens.isEmpty() ? "None of your access tokens reaches this room"
-				: "Access tokens that reach this room: " + String.join(", ", tokens)), "wmin 0");
+			details.add(PlainText.small(tokensLine(room, host.roomTokens(room))), "wmin 0");
 			details.add(Buttons.action("Manage in Vault → Access", host::openAccess), "growx 0");
 			details.add(Labels.section("Told of new posts"), "gaptop 10");
 			details.add(PlainText.small(room.toldAgent() == null ? "Nobody" : room.toldAgent()

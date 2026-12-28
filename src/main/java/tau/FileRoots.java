@@ -25,15 +25,17 @@ public final class FileRoots {
 
 	public static final String FILE = "file-roots.json";
 	private static final String ADAPTER = "file", ADAPTERS = "adapters", ROOTS = "roots";
+	/** Begins the description of every folder the owner adds, and of no configured root. */
+	private static final String CHOSEN = "Folder chosen by the owner: ";
 	private static final Object LOCK = new Object();
 	private final Path home;
-	private final AMap<AString, ACell> configured;
+	private final AMap<AString, ACell> venueConfig;
 
 	public record Root(String name, String location, boolean readOnly) {}
 
 	public FileRoots(Path home, AMap<AString, ACell> venueConfig) {
 		this.home = home;
-		this.configured = rootsOf(venueConfig);
+		this.venueConfig = venueConfig;
 	}
 
 	/**
@@ -43,7 +45,7 @@ public final class FileRoots {
 	 */
 	public static AMap<AString, ACell> apply(AMap<AString, ACell> venueConfig, Path home) {
 		try {
-			AMap<AString, ACell> roots = overlay(rootsOf(venueConfig), read(home));
+			AMap<AString, ACell> roots = effective(venueConfig, home);
 			return adapterRoots(venueConfig) != null ? within(venueConfig, roots, ADAPTERS, ADAPTER, ROOTS)
 				: within(venueConfig, roots, ADAPTER, ROOTS);
 		} catch (IOException e) {
@@ -87,7 +89,7 @@ public final class FileRoots {
 		synchronized (LOCK) {
 			if (effective().containsKey(Strings.create(name))) throw new IllegalArgumentException("That name is already in use.");
 			put(name, Maps.of("path", real.toString(), "readOnly", readOnly,
-				"description", "Folder chosen by the owner: " + name));
+				"description", CHOSEN + name));
 		}
 	}
 
@@ -122,7 +124,32 @@ public final class FileRoots {
 	}
 
 	private AMap<AString, ACell> effective() throws IOException {
-		return overlay(configured, read(home));
+		return effective(venueConfig, home);
+	}
+
+	/**
+	 * The roots {@code venueConfig} names, with the saved ones over them. When
+	 * it names them on the adapter, a saved copy of a root of
+	 * {@code file.roots} is left out, unless the owner chose the folder: an
+	 * earlier Tau listed those roots, though Covia used none of them, and so
+	 * saved them whole when their access was changed.
+	 */
+	private static AMap<AString, ACell> effective(AMap<AString, ACell> venueConfig, Path home) throws IOException {
+		AMap<AString, ACell> roots = rootsOf(venueConfig), saved = read(home);
+		if (adapterRoots(venueConfig) != null) {
+			for (var entry : saved.entrySet()) {
+				String folder = folder(entry.getValue());
+				if (folder != null && !String.valueOf(text(RT.getIn(entry.getValue(), "description"))).startsWith(CHOSEN)
+						&& folder.equals(folder(RT.getIn(venueConfig, ADAPTER, ROOTS, entry.getKey())))
+						&& !folder.equals(folder(roots.get(entry.getKey())))) saved = saved.dissoc(entry.getKey());
+			}
+		}
+		return overlay(roots, saved);
+	}
+
+	/** The folder a root names, as a path alone or with its settings; null for none. */
+	private static String folder(ACell root) {
+		return text(root instanceof AString ? root : RT.getIn(root, "path"));
 	}
 
 	private void put(String name, ACell value) throws IOException {

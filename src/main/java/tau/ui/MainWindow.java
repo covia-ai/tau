@@ -1214,17 +1214,6 @@ public final class MainWindow extends JFrame {
 	private AccessPanel makeAccess() {
 		return new AccessPanel(new AccessPanel.Host() {
 			@Override
-			public boolean reachesRooms(String name) {
-				tau.EmbeddedVenue v = app.venue();
-				if (v == null) return false;
-				try {
-					return new tau.Tokens(v.engine(), convex.core.data.Strings.create(app.actingPrincipal())).reachingEveryRoom().contains(name);
-				} catch (Exception e) {
-					return false; // unreadable: say nothing about rooms
-				}
-			}
-
-			@Override
 			public void openRooms() {
 				go(Destination.ROOMS);
 			}
@@ -3743,13 +3732,7 @@ public final class MainWindow extends JFrame {
 
 		@Override
 		public List<String> roomTokens(tau.rooms.Rooms.Room room) {
-			tau.EmbeddedVenue v = app.venue();
-			if (v == null) return List.of();
-			try {
-				return new tau.Tokens(v.engine(), convex.core.data.Strings.create(app.actingPrincipal())).reachingRoom(room.owner(), room.name());
-			} catch (Exception e) {
-				return List.of(); // tokens unreadable: the details say none reach the room
-			}
+			return app.tokensReaching(room);
 		}
 
 		@Override public void openInJobs(String jobId) { MainWindow.this.openInJobs(jobId); }

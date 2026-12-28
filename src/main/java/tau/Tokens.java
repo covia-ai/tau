@@ -78,8 +78,9 @@ public final class Tokens {
 	 * Whether {@code token} may now read or post in a room, asked of the venue
 	 * as the room asks it ({@link RoomAdapter}): by the token's caps, whoever
 	 * made it, and never for one that has expired or whose maker is gone. What
-	 * a gate on its caps would say isn't known until it is used, and counts as
-	 * yes.
+	 * a gate on its caps, or in a rule of the owner's, would say isn't known
+	 * until it is used, and counts as yes. A room open to anyone lets in every
+	 * token besides.
 	 */
 	private boolean reaches(AccessToken token, AString roomOwner, AString room) {
 		RequestContext holder;
