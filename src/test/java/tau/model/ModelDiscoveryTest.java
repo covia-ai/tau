@@ -153,6 +153,30 @@ class ModelDiscoveryTest {
 	}
 
 	@Test
+	void aKeySavedDuringAnAskIsTriedOnceThatAskEnds(@TempDir Path dir) throws Exception {
+		List<CompletableFuture<ACell>> asks = new java.util.concurrent.CopyOnWriteArrayList<>(
+			List.of(new CompletableFuture<>(), CompletableFuture.completedFuture(report(List.of(INVENTED)))));
+		var count = new java.util.concurrent.atomic.AtomicInteger();
+		var begun = new java.util.concurrent.CountDownLatch(1);
+		List<List<Model>> shown = new java.util.concurrent.CopyOnWriteArrayList<>();
+		ModelDiscovery discovery = new ModelDiscovery(dir.resolve("owner.json"), () -> 1000, provider -> {
+			CompletableFuture<ACell> answer = asks.get(count.getAndIncrement());
+			begun.countDown();
+			return answer;
+		}, (provider, models) -> shown.add(models), (provider, why) -> { }, Thread::startVirtualThread);
+
+		CompletableFuture<Void> looking = discovery.open("openai");
+		assertTrue(begun.await(10, java.util.concurrent.TimeUnit.SECONDS));
+		discovery.keyChanged("openai").get(10, java.util.concurrent.TimeUnit.SECONDS);
+		assertEquals(1, count.get(), "one ask at a time");
+		try (var logs = ExpectedLogs.warn(ModelDiscovery.class, "Could not list the models openai offers:")) {
+			asks.get(0).completeExceptionally(new IllegalStateException("no key"));
+			looking.get(10, java.util.concurrent.TimeUnit.SECONDS);
+		}
+		assertEquals(List.of(List.of(INVENTED)), shown, "the new key's list, with no Refresh");
+	}
+
+	@Test
 	void aCoviaThatListsNoModelsIsNotAskedAgainByLooking(@TempDir Path dir) throws Exception {
 		Asked asked = new Asked();
 		asked.supported = false;

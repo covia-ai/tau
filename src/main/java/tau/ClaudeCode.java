@@ -270,13 +270,13 @@ public final class ClaudeCode {
 	 * configuration is logged, never thrown. {@code home} is the Tau
 	 * data directory the checkout lives under; null skips the default project.
 	 */
-	public static void own(EmbeddedVenue venue, String userDID, Path home) {
+	public static synchronized void own(EmbeddedVenue venue, String userDID, Path home) {
 		if (venue == null) return;
 		own(venue, userDID, home, Choices.of(venue.tau()));
 	}
 
-	/** As {@link #own(EmbeddedVenue, String, Path)}, under the given choices rather than the stored ones. */
-	static void own(EmbeddedVenue venue, String userDID, Path home, Choices choices) {
+	/** As {@link #own(EmbeddedVenue, String, Path)}, one at a time as it is, under the given choices rather than the stored ones. */
+	static synchronized void own(EmbeddedVenue venue, String userDID, Path home, Choices choices) {
 		if (venue == null || userDID == null) return;
 		Engine engine = venue.engine();
 		if (engine.getAdapter(ADAPTER) == null) return;
@@ -287,7 +287,7 @@ public final class ClaudeCode {
 		AMap<AString, ACell> wanted = withChosenProjects(declared(base, choices), chosen, choices);
 		// A folder the owner chose for Tau's own source that jobs can't use now leaves
 		// that project out: work must never move to the default checkout unasked.
-		if (folders == null || folders.savedProblem(PROJECT) == null) wanted = withDefaultProject(wanted, home, choices);
+		if (folders == null || !folders.chose(PROJECT)) wanted = withDefaultProject(wanted, home, choices);
 		AMap<AString, ACell> owned = owned(wanted, userDID);
 		if (owned.equals(current)) return;
 		try {

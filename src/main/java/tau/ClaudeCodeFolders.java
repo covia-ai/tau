@@ -86,6 +86,15 @@ public final class ClaudeCodeFolders {
 		return folders;
 	}
 
+	/** Whether the owner chose a folder for the project {@code name}, usable or not. A file that cannot be read may have held any. */
+	boolean chose(String name) {
+		try {
+			return saved().containsKey(name);
+		} catch (IOException | RuntimeException e) {
+			return true;
+		}
+	}
+
 	/**
 	 * Why jobs do not use the folder saved for the project {@code name}, or
 	 * null when they do or none is saved. A file that cannot be read may have

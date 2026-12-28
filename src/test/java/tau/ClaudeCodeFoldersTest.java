@@ -157,9 +157,12 @@ class ClaudeCodeFoldersTest {
 		assertEquals(Map.of("covia", work.toRealPath()), folders.saved());
 		assertNull(folders.savedProblem("covia"));
 		assertNull(folders.savedProblem("never-chosen"));
+		assertFalse(folders.chose("never-chosen"));
 		Files.delete(work);
 		assertNotNull(folders.savedProblem("covia"));
+		assertTrue(folders.chose("covia"), "still the owner's choice, though it has gone");
 		Files.writeString(home.resolve(ClaudeCodeFolders.FILE), "{");
+		assertTrue(folders.chose(ClaudeCode.PROJECT));
 		assertNotNull(folders.savedProblem(ClaudeCode.PROJECT), "it may have held any project");
 	}
 

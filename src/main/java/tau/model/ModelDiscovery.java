@@ -68,8 +68,14 @@ public final class ModelDiscovery {
 	private final BiConsumer<String, List<Providers.Model>> show;
 	private final BiConsumer<String, String> say;
 	private final Executor executor;
-	/** Providers being asked now, so opening a picker twice asks once. */
-	private final Set<String> asking = ConcurrentHashMap.newKeySet();
+	/**
+	 * Providers being asked now, so opening a picker twice asks once. The value
+	 * says what follows: nothing, or one more ask because a key was saved or
+	 * Refresh pressed meanwhile, since the ask under way may hold the old key.
+	 */
+	private final Map<String, Next> asking = new ConcurrentHashMap<>();
+
+	private enum Next { NOTHING, ASK, ASK_AND_SAY }
 	/** Providers whose last ask failed: opening a picker does not ask them again, only Refresh or a new key does. */
 	private final Set<String> failed = ConcurrentHashMap.newKeySet();
 
@@ -113,7 +119,13 @@ public final class ModelDiscovery {
 		if (kept != null) show.accept(providerId, kept.models());
 		boolean settled = isFresh(kept, clock.getAsLong()) || failed.contains(providerId);
 		if (settled && !asked) return;
-		if (!asking.add(providerId)) return;
+		Next next = !asked ? Next.NOTHING : sayFailure ? Next.ASK_AND_SAY : Next.ASK;
+		boolean[] mine = new boolean[1];
+		asking.compute(providerId, (id, was) -> {
+			if (was == null) mine[0] = true;
+			return (was == null) ? Next.NOTHING : (next.compareTo(was) > 0) ? next : was;
+		});
+		if (!mine[0]) return;
 		try {
 			List<Providers.Model> models = available(ask.apply(providerId).get(ANSWER_SECONDS, TimeUnit.SECONDS));
 			if (models == null) {
@@ -133,7 +145,8 @@ public final class ModelDiscovery {
 			log.warn("Could not list the models {} offers: {}", providerId, e.toString());
 			if (sayFailure) say.accept(providerId, FAILED);
 		} finally {
-			asking.remove(providerId);
+			Next then = asking.remove(providerId);
+			if (then != Next.NOTHING) discover(providerId, true, then == Next.ASK_AND_SAY);
 		}
 	}
 

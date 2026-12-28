@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.Test;
 
@@ -37,8 +38,7 @@ class ClaudeCodePanelTest {
 		@Override public boolean claudeCodeFolderInConfig() { return false; }
 		@Override public SortedMap<String, Path> claudeCodeFolders() { return chosen; }
 		@Override public String saveClaudeCodeFolder(String name, Path folder, boolean adding) { return null; }
-		@Override public String claudeCodeFolderProblem(String name) { return null; }
-		@Override public void recheckClaudeCodeFolders() { }
+		@Override public CompletableFuture<Map<String, String>> checkClaudeCodeFolders() { return CompletableFuture.completedFuture(Map.of()); }
 		@Override public String removeClaudeCodeFolder(String name) { return null; }
 	}
 

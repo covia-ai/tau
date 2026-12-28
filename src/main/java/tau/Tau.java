@@ -2056,17 +2056,29 @@ public final class Tau {
 		}
 	}
 
-	/** Why jobs do not use the folder chosen for the Claude Code project {@code name}, or null when they do or none is chosen. */
-	public String claudeCodeFolderProblem(String name) {
+	/**
+	 * Checks the chosen Claude Code folders again, so one that has come back or
+	 * gone is right for the next job, and gives why jobs do not use a project's
+	 * folder, by name, for each they do not. Off the event thread, since a
+	 * folder on a drive that has gone can take long to answer.
+	 */
+	public java.util.concurrent.CompletableFuture<Map<String, String>> checkClaudeCodeFolders() {
 		EmbeddedVenue v = venue;
-		if (v == null || ClaudeCode.declaredNames(v.engine()).contains(name)) return null;
-		return ClaudeCodeFolders.of(config.home(), v.engine()).savedProblem(name);
-	}
-
-	/** Checks the chosen Claude Code folders again, so one that has come back or gone is right for the next job. */
-	public void recheckClaudeCodeFolders() {
-		EmbeddedVenue v = venue;
-		if (v != null) applyClaudeCodeFolders(v);
+		if (v == null) return java.util.concurrent.CompletableFuture.completedFuture(Map.of());
+		return java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+			applyClaudeCodeFolders(v);
+			ClaudeCodeFolders folders = ClaudeCodeFolders.of(config.home(), v.engine());
+			java.util.Set<String> declared = ClaudeCode.declaredNames(v.engine());
+			java.util.Set<String> names = new java.util.TreeSet<>(claudeCodeFolders().keySet());
+			names.add(ClaudeCode.PROJECT);
+			Map<String, String> problems = new java.util.TreeMap<>();
+			for (String name : names) {
+				String problem = declared.contains(name) ? "config.json sets up a project of this name, and jobs use the folder it gives."
+					: folders.savedProblem(name);
+				if (problem != null) problems.put(name, problem);
+			}
+			return problems;
+		}, covia.adapter.AAdapter.VIRTUAL_EXECUTOR);
 	}
 
 	/** Whether {@code config.json} declares Tau's own project, which Settings then leaves alone. */
@@ -2322,6 +2334,10 @@ public final class Tau {
 		try {
 			v.secrets(did, true).store(name, value.trim(), v.secretKey());
 			v.durable();
+			Identity id = identity;
+			for (Providers.Provider p : Providers.ALL) {
+				if (id != null && name.equals(p.secretName())) discovery(v, id).keyChanged(p.id());
+			}
 			return true;
 		} catch (Exception e) {
 			log.warn("Could not store secret {}: {}", name, e.toString());

@@ -7,7 +7,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.SortedMap;
+import java.util.concurrent.CompletableFuture;
 
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -64,11 +66,8 @@ public final class ClaudeCodePanel extends SettingsPage {
 		/** Keeps the folder as that project's; adding refuses a name already in use. Why it was not kept, or null when it was. */
 		String saveClaudeCodeFolder(String name, Path folder, boolean adding);
 
-		/** Why jobs do not use the folder chosen for that project, or null when they do. */
-		String claudeCodeFolderProblem(String name);
-
-		/** Checks the chosen folders again, as this page comes on view. */
-		void recheckClaudeCodeFolders();
+		/** Checks the chosen folders again, off the event thread: why jobs do not use one, by project name. */
+		CompletableFuture<Map<String, String>> checkClaudeCodeFolders();
 
 		/** Forgets that project's folder. Why it could not, or null when it did. */
 		String removeClaudeCodeFolder(String name);
@@ -92,6 +91,8 @@ public final class ClaudeCodePanel extends SettingsPage {
 	private final JButton changeFolder = Buttons.small("Change…");
 	private final JButton defaultFolder = Buttons.small("Use the default");
 	private final JPanel moreFolders = new JPanel();
+	/** Why jobs do not use a project's folder, by name, as last checked. */
+	private Map<String, String> problems = Map.of();
 	private boolean syncing;
 
 	public ClaudeCodePanel(Host host) {
@@ -179,8 +180,8 @@ public final class ClaudeCodePanel extends SettingsPage {
 
 		addAncestorListener(new AncestorListener() {
 			public void ancestorAdded(AncestorEvent e) {
-				host.recheckClaudeCodeFolders();
 				refresh();
+				checkFolders();
 			}
 
 			public void ancestorRemoved(AncestorEvent e) {
@@ -189,6 +190,15 @@ public final class ClaudeCodePanel extends SettingsPage {
 			public void ancestorMoved(AncestorEvent e) {
 			}
 		});
+	}
+
+	/** Checks the folders as the page comes on view or they change, and shows what is wrong once known. */
+	private void checkFolders() {
+		host.checkClaudeCodeFolders().thenAccept(found -> javax.swing.SwingUtilities.invokeLater(() -> {
+			if (found.equals(problems)) return;
+			problems = found;
+			refresh();
+		}));
 	}
 
 	/** Shows the stored choices. */
@@ -208,7 +218,7 @@ public final class ClaudeCodePanel extends SettingsPage {
 			cap.setSelectedIndex(capIndex(c.budgetUsd()));
 			Path dir = host.claudeCodeFolder();
 			boolean inConfig = host.claudeCodeFolderInConfig();
-			folder.setText(folderText(dir, inConfig, host.claudeCodeFolderProblem(ClaudeCode.PROJECT)));
+			folder.setText(folderText(dir, inConfig, problems.get(ClaudeCode.PROJECT)));
 			SortedMap<String, Path> chosen = host.claudeCodeFolders();
 			changeFolder.setEnabled(available && !inConfig);
 			defaultFolder.setVisible(!inConfig && chosen.containsKey(ClaudeCode.PROJECT));
@@ -241,7 +251,7 @@ public final class ClaudeCodePanel extends SettingsPage {
 			JButton remove = Buttons.small("Remove");
 			remove.addActionListener(e -> removeFolder(name));
 			moreFolders.add(column(
-				folderLine(name + ": " + path + notUsed(host.claudeCodeFolderProblem(name))),
+				folderLine(name + ": " + path + notUsed(problems.get(name))),
 				line(change, remove)));
 		});
 		JButton add = Buttons.small("Add a folder…");
@@ -271,14 +281,21 @@ public final class ClaudeCodePanel extends SettingsPage {
 			if (name != null) return;
 			suggested = project.strip();
 		}
-		refresh();
+		foldersChanged();
 	}
 
 	/** Forgets the folder; nothing in it is deleted. The app's own project goes back to its default. */
 	private void removeFolder(String name) {
 		String problem = host.removeClaudeCodeFolder(name);
 		if (problem != null) Dialogs.warn(this, "Couldn't remove the folder", problem);
+		foldersChanged();
+	}
+
+	/** Shows the folders as they are now, with nothing said of any until it is checked. */
+	private void foldersChanged() {
+		problems = Map.of();
 		refresh();
+		checkFolders();
 	}
 
 	/** Every folder a job can work in under this page's limits: the app's own first, then the others chosen here. */

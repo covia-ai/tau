@@ -920,13 +920,8 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
-			public String claudeCodeFolderProblem(String name) {
-				return app.claudeCodeFolderProblem(name);
-			}
-
-			@Override
-			public void recheckClaudeCodeFolders() {
-				app.recheckClaudeCodeFolders();
+			public java.util.concurrent.CompletableFuture<java.util.Map<String, String>> checkClaudeCodeFolders() {
+				return app.checkClaudeCodeFolders();
 			}
 
 			@Override
