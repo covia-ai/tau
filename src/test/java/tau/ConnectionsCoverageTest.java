@@ -48,9 +48,7 @@ class ConnectionsCoverageTest {
 				if (!(name.equals("discord") && Catalogue.get().byId("discord") != null)) missing.add(name);
 				continue;
 			}
-			String skill = RT.getIn(providers.get(i), "skill").toString();
-			assertTrue(card.skill().equals(skill) || card.skill().startsWith(TauSkillsAdapter.SKILLSET + "/"),
-				name + ": " + card.skill() + " or Covia's " + skill);
+			assertEquals(RT.getIn(providers.get(i), "skill").toString(), card.skill(), name);
 		}
 		assertEquals(Set.of(), missing, "providers with no card in tau/connections/platforms.json");
 	}

@@ -375,14 +375,11 @@ isn't for creating a token. Beside the entries, `groups` names
 the groups the page lists platforms under, and `popular` the platforms shown
 first, as *Most used*.
 
-A platform Covia's own `connections` adapter knows uses that skill
-(`ConnectionsCoverageTest` keeps every one of them on the page). For any
-other, add a Tau skill beside the others in `src/main/resources/tau/skills/`
-with a `connection` block naming its secret and its `baseUrl`, the bare
-host or site with no path (paths in the skill start at its root, as the
-`test` path does), and add it to `TauSkillsAdapter.SHIPPED`. `CatalogueTest`
-checks every entry: an https host, a skill base with no path, secrets named
-the way the skills read them, a test that only names its own secrets. A new search provider needs a `SearchProvider` beside Tavily and
+Each platform uses the skill Covia's own `connections` adapter ships for it
+(`ConnectionsCoverageTest` keeps every one of them on the page), so one Covia
+doesn't know needs its skill there first. `CatalogueTest` checks every entry:
+an https host, the host, secrets and site record its skill reads, a test that
+only names its own secrets. A new search provider needs a `SearchProvider` beside Tavily and
 Exa as well as its entry. If the platform's tokens have a well-known prefix, add the shape
 to `KeyShapes` under the catalogue's secret name, so diagnostics mask it and
 chat catches it.

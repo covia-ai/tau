@@ -104,7 +104,6 @@ and personal skills can change what an agent sees.
 | `tau/coding` | `claude-code`, `git`, `self-improvement` | `work → coding` | Project boundaries, session continuity, change review and the owner's control over relaunch. |
 | `tau/files` | `vault`, `dlfs` | `work → files` | The owner's document vault and named drives, distinct from configured file roots. |
 | `tau` | `platforms`, `mcp-servers`, `moltbook` | `integrations` | Site records, the owner's enabled tools, and the separate social account. |
-| `tau/platforms` | `jira`, `confluence`, `zendesk`, `shopify`, `trello`, `datadog`, `cloudflare`, `vercel` | `integrations → platforms` | Site and credential binding, reads versus outward changes. |
 | `tau/moltbook` | `moltbook-setup` | `integrations → moltbook` | Keep account registration separate from everyday activity. |
 | `tau` | `lattice` | `covia-grid` | Choose the right data scope and lifetime before editing it. |
 | `tau` | `convex`, `security` | Entry | Public queries and protection of the owner. |
@@ -138,7 +137,7 @@ preferred reference.
 | `auth` | `connections` | `integrations` | Mirror, also reachable from `auth`. |
 | `connections` | `airtable`, `asana`, `calendly`, `clickup`, `github`, `gitlab`, `hubspot`, `intercom`, `linear`, `monday`, `notion`, `pagerduty`, `sendgrid`, `sentry`, `slack`, `stripe`, `twilio` | `integrations → connections` | Each provider's own credential, host and operation guidance. |
 | `connections` | `discord`, `telegram` | `integrations → connections` | Connected provider routes. Distinguish from the venue bots below. |
-| `connections` | `jira` | Variant | Prefer Tau's site-aware Jira regardless of discovery order. |
+| `connections` | `cloudflare`, `confluence`, `datadog`, `jira`, `shopify`, `trello`, `vercel`, `zendesk` | `integrations → platforms`, `integrations → connections` | Site and credential binding, reads versus outward changes. |
 | `adapters` | `discord`, `telegram` | `integrations → messaging` | Venue bots. Their distinct names are `discord-bot` and `telegram-bot`. |
 | `adapters` | `telegram-bot-management` | `integrations → messaging → telegram-bot` | Bot management stays subject to operator rights. |
 | `ops-tools` | `http` | `integrations` | API work, also reachable via `work → research`. Public browsing starts with Tau's web gateway. |
@@ -241,6 +240,15 @@ one name for different jobs, distinguish them explicitly as with the
 messaging bots. Review each new directory's indirect reveals as well as
 its immediate names. Leave grants and enforcement with the operations.
 
+A skill is listed by the last part of its address, so the build can go
+wrong in two ways that no skill shows. `SkillLibraryTest` fails on both.
+A child that a file names must be listed under its parent, so a venue
+skill that was renamed or removed is noticed and not just dropped. And
+one skill may take another's place only where the test's list says so.
+That list holds every skill another replaces: today each is a venue skill
+that Tau's own skill of the same name replaces. A new pair fails until
+someone decides which the assistant should get.
+
 Keep the template and god pins at stable Tau paths. Envoys have their
 own pinned instructions and no general discovery. For setup and upgrades
 see [what the assistant starts with](SKILLS.md#what-the-assistant-starts-with).
@@ -287,7 +295,7 @@ The tests in the build use scripted models, which load what they are told to.
 in the table above to a real model, each in a chat of its own on a scratch
 venue, and prints which skills the model loaded beside the route expected.
 It reads the table from this file, so a row added here is asked at the next
-run.
+run. A row that quotes two requests is asked as two.
 
 It is run by hand and never by a test run or by CI. It does nothing unless
 `TAU_ROUTING_KEY` holds a key for the model, a name of its own so that a

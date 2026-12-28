@@ -20,6 +20,7 @@ import covia.api.Fields;
 import covia.exception.AuthException;
 import covia.exception.ConflictException;
 import covia.grid.Job;
+import covia.grid.Principals;
 import covia.grid.hitl.Hitl;
 import covia.venue.Engine;
 import covia.venue.RequestContext;
@@ -907,14 +908,13 @@ final class ChangeGate {
 
 	/** The name of the agent {@code caller} is ({@code <owner>:g:<id>}), or null for a person. */
 	private static String agentId(String caller) {
-		int g = caller.indexOf(":g:");
-		return (g > 0) ? caller.substring(g + 3) : null;
+		AString id = Principals.agentIdOf(Strings.create(caller));
+		return (id == null) ? null : id.toString();
 	}
 
 	/** The owner of an agent ({@code <owner>:g:<id>}), or the caller itself. */
 	static String owner(String caller) {
-		int g = caller.indexOf(":g:");
-		return (g > 0) ? caller.substring(0, g) : caller;
+		return Principals.userOf(Strings.create(caller)).toString();
 	}
 
 	/** Verbs that act on what {@code to} names; every other verb acts on its {@code path}. */

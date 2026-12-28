@@ -137,14 +137,16 @@ public final class ClaudeCodePanel extends SettingsPage {
 			"A job stops once it has used this much, as Claude Code estimates it in US dollars, unless it was given a limit of its own. On a Claude plan nothing extra is charged: it limits how much of your plan one job uses.",
 			cap);
 		addField("Folder",
-			"Jobs on " + APP_NAME + "'s own source work in this folder. It isn't a barrier: a job can also reach files outside it.",
+			"Jobs on " + APP_NAME + "'s own source work in this folder. Unless Other commands is on or the job was given more, Claude Code's file tools open files only here. "
+				+ "A command it runs, such as git or a build, can still reach others.",
 			column(folder, line(changeFolder, defaultFolder)));
 		changeFolder.addActionListener(e -> chooseFolder(ClaudeCode.PROJECT));
 		defaultFolder.addActionListener(e -> removeFolder(ClaudeCode.PROJECT));
 		moreFolders.setOpaque(false);
 		moreFolders.setLayout(new BoxLayout(moreFolders, BoxLayout.Y_AXIS));
 		addField("More folders",
-			"Other folders jobs can work in, each under a name the assistant uses. Jobs there start with the same settings. "
+			"Other folders jobs can work in, each under a name the assistant uses. Jobs there start with the same settings, "
+				+ "each in its own folder. "
 				+ "A folder holding " + APP_NAME + "'s own settings or data can't be chosen.",
 			moreFolders);
 		addValueRow("Commands", "Building, testing, editing files, and git in that folder run without asking.",

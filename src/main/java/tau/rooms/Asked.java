@@ -12,6 +12,8 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import tau.Ids;
+
 /**
  * Who was asked something by {@code @name} in a room and has not posted
  * since: worked out from the posts on every read, never stored
@@ -101,9 +103,9 @@ public final class Asked {
 			String from = (p.from() == null) ? "" : p.from();
 			return switch (a.kind()) {
 				case OWNER -> p.via() == null && from.equals(account);
-				case AGENT -> p.via() == null && from.equals(account + ":g:" + a.name());
+				case AGENT -> p.via() == null && a.name().equals(Ids.agentOf(account, from));
 				// A token posts as whoever made it: the owner, or one of the owner's agents
-				case OUTSIDE -> a.name().equals(p.via()) && (from.equals(account) || from.startsWith(account + ":g:"));
+				case OUTSIDE -> a.name().equals(p.via()) && (from.equals(account) || Ids.agentOf(account, from) != null);
 				default -> false;
 			};
 		}

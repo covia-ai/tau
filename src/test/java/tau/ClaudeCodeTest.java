@@ -142,6 +142,32 @@ class ClaudeCodeTest {
 	}
 
 	@Test
+	void fileToolsKeepToTheFolderUntilClaudeCodeJudges() {
+		for (String tool : new String[] { "Read", "Grep" }) {
+			assertFalse(ClaudeCode.DEVELOPER_TOOLS.contains(tool), "a rule would open every other folder: " + tool);
+		}
+		AMap<AString, ACell> o = ClaudeCode.options(REVIEWED);
+		assertEquals(CVMBool.TRUE, RT.getIn(o, "settings", "permissions", "blockWritesOutsideWorkingDirectories"));
+		assertNull(ClaudeCode.options(REVIEWED.withAuto(true)).get(Strings.create("settings")),
+			"the owner left it to Claude Code's own checks");
+		assertFalse(covia.adapter.claudecode.RunOptions.CALL_KEYS.contains(Strings.create("settings")), "not a call's to change");
+	}
+
+	@Test
+	void theOwnersDefaultClaudeCodeSettingsStandAndStayOutOfTheProjects() {
+		for (Object settings : new Object[] { "/my/claude.json", Maps.of("sandbox", Maps.of("enabled", true)) }) {
+			AMap<AString, ACell> cfg = Maps.of("defaults", Maps.of("settings", settings));
+			cfg = ClaudeCode.withChosenProjects(cfg, java.util.Map.of("covia", Path.of("/work/covia")), REVIEWED);
+			cfg = ClaudeCode.withDefaultProject(cfg, home, REVIEWED);
+			for (String name : new String[] { "covia", ClaudeCode.PROJECT }) {
+				assertNotNull(RT.getIn(cfg, "projects", name, "options"));
+				assertNull(RT.getIn(cfg, "projects", name, "options", "settings"),
+					"a project's would replace the owner's, and agents can read it: " + name);
+			}
+		}
+	}
+
+	@Test
 	void theOwnersChoicesShapeTheOptions() {
 		// Defaults once reviewed: GitHub sign-in withheld, internet on, a cap.
 		AMap<AString, ACell> o = ClaudeCode.options(REVIEWED);

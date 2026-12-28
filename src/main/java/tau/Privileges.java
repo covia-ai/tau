@@ -18,6 +18,7 @@ import convex.core.lang.RT;
 import covia.adapter.token.AccessToken;
 import covia.exception.AuthException;
 import covia.exception.InvalidInputException;
+import covia.grid.Principals;
 import covia.lattice.Caps;
 import covia.venue.Engine;
 import covia.venue.RequestContext;
@@ -267,7 +268,7 @@ final class Privileges {
 		if (entered != null && ctx.getCallable() == null) {
 			for (God god : Gods.ALL) {
 				if (entered.toString().equals(god.did(engine.getDIDString().toString()))) {
-					return new Actor(god.id(), owner + ":g:" + god.id(), god, false, true);
+					return new Actor(god.id(), Principals.agentDID(owner, Strings.create(god.id())).toString(), god, false, true);
 				}
 			}
 			return new Actor(entered.toString(), acting.toString(), null, false, true);

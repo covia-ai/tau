@@ -200,9 +200,9 @@ reaches it through Tailscale on this computer
 
 ## Known limits
 
-- The token has no job tools. Reading a job needs `job/read` on all of the
-  owner's jobs, so a remote agent follows a long task or reply through the
-  envoy's history instead, until a token can read the jobs it started alone.
+- The token offers no job tools over MCP, so a remote agent follows a long task
+  or reply through the envoy's history instead. A token may read the jobs of
+  what it asked itself with no wider grant, so Tau could offer them.
 - The remote agent can read the envoy's whole record, including raw answers
   from the owner's agents, Hermod's answers, and anything the envoy sends
   Thor.

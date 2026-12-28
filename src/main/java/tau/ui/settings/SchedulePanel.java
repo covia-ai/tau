@@ -397,7 +397,7 @@ public final class SchedulePanel extends SettingsPage {
 			summary.add(new StatTile("loader-circle", Tone.ACCENT, "Last runs", running + " running",
 				(running == 1 ? "For " : "The longest for ") + Times.elapsed(now - longest.lastFiredAt())));
 		} else {
-			summary.add(new StatTile("circle-check", Tone.SUCCESS, "Last runs", "No failures", "Of those tracked"));
+			summary.add(new StatTile("circle-check", Tone.SUCCESS, "Last runs", "No failures", "Of those with a record"));
 		}
 	}
 
@@ -830,13 +830,9 @@ public final class SchedulePanel extends SettingsPage {
 
 	private static JLabel lastOutcome(Schedule.Event e) {
 		if (e.lastFiredAt() <= 0) return outcome("hourglass", Tone.MUTED, "Not run yet", null);
-		if (e.couldNotStart()) {
-			return outcome("circle-alert", Tone.ERROR, "Couldn't start",
-				"It fired but never started, so it left no record; check its operation and input");
-		}
 		String s = e.lastStatus();
 		if (s == null) {
-			return e.tracked() ? outcome("history", Tone.MUTED, "Ran", null)
+			return e.tracked() ? outcome("history", Tone.MUTED, "No record", "Its last run left no record, so how it went isn't known")
 				: outcome("history", Tone.MUTED, "Ran", "Runs aren't kept, so how it went isn't known");
 		}
 		JobStatus status = new JobStatus(s);

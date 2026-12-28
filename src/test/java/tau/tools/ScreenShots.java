@@ -305,13 +305,6 @@ public final class ScreenShots {
 				shoot(window, out, mode, "home-inbox-" + n, size);
 			}
 		}
-		// A job that ran out of time: a status of its own, beside the job list.
-		String timedOut = screens.seedTimedOutJob();
-		for (Dimension size : SIZES) {
-			screens.resize(size);
-			screens.openJob(timedOut);
-			shoot(window, out, mode, "jobs-timedout", size);
-		}
 		// Rooms: none yet, then seeded rooms (an outside agent's posts, markup and hidden characters shown as
 		// text, a long post folded, two agents answering each other, and someone else's public room).
 		for (Dimension size : SIZES) {
@@ -717,23 +710,6 @@ public final class ScreenShots {
 			});
 		}
 
-		/** One sample request from the identity the app acts as (sample only; it never reaches the venue). */
-		/**
-		 * A job that ran out of time, as Covia would record one: a job that never
-		 * finishes by itself, marked TIMEOUT. Returns its id.
-		 */
-		String seedTimedOutJob() throws Exception {
-			tau.EmbeddedVenue v = app().venue();
-			String me = app().actingPrincipal();
-			covia.grid.Job j = v.clientAs(me).invoke("v/test/ops/never", convex.core.data.Maps.empty())
-				.get(30, java.util.concurrent.TimeUnit.SECONDS);
-			covia.grid.Job live = v.engine().jobs().getJob(j.getID());
-			live.setStatus(covia.grid.Status.TIMEOUT);
-			Thread.sleep(500);
-			return j.getID().toHexString();
-		}
-
-		/** The sidebar's Jobs, with job {@code id} open beside the list. */
 		/**
 		 * The reply in flight with the figure beside its step line, at {@code beat}:
 		 * the chat's own thinking row, staged without a model call.
@@ -1126,20 +1102,6 @@ public final class ScreenShots {
 				throws Exception {
 			engine.jobs().invokeInternal("v/ops/room/post", convex.core.data.Maps.of("room", room, "text", text), ctx)
 				.get(20, java.util.concurrent.TimeUnit.SECONDS);
-		}
-
-		void openJob(String id) throws Exception {
-			Class<?> destType = Class.forName("tau.ui.shell.Destination");
-			@SuppressWarnings({ "unchecked", "rawtypes" })
-			Object dest = Enum.valueOf((Class) destType, "JOBS");
-			Method go = MainWindow.class.getMethod("go", destType);
-			onEdt(() -> go.invoke(window, dest));
-			tau.ui.jobs.JobsScreen jobs = find(window, tau.ui.jobs.JobsScreen.class);
-			onEdt(() -> {
-				jobs.open(id);
-				return null;
-			});
-			Thread.sleep(800);
 		}
 
 		static <T> T find(java.awt.Container c, Class<T> type) {

@@ -34,6 +34,7 @@ import convex.core.data.ACell;
 import convex.core.data.AMap;
 import convex.core.data.Blob;
 import convex.core.data.Maps;
+import convex.core.data.prim.CVMBool;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
@@ -265,13 +266,15 @@ public final class Takeover {
 	 * is not the seed's is refused here without a request. Throws if the
 	 * request is rejected — a wrong key ({@code 401}), a refusal by the
 	 * operation ({@code 400}), or the op being unavailable on an older instance.
+	 * True when the instance says that it has no window left on the screen; an
+	 * older one doesn't say, and has none once it stops answering.
 	 */
-	public static void requestShutdown(int port, String venueDID, String seedHex) throws Exception {
-		requestShutdown(port, venueDID, seedHex, REQUEST_TIMEOUT);
+	public static boolean requestShutdown(int port, String venueDID, String seedHex) throws Exception {
+		return requestShutdown(port, venueDID, seedHex, REQUEST_TIMEOUT);
 	}
 
 	/** {@link #requestShutdown(int, String, String)} with a time for the whole answer other than {@link #REQUEST_TIMEOUT}: for tests. */
-	static void requestShutdown(int port, String venueDID, String seedHex, Duration within) throws Exception {
+	static boolean requestShutdown(int port, String venueDID, String seedHex, Duration within) throws Exception {
 		if (seedHex == null || seedHex.isBlank()) {
 			throw new IllegalStateException("no venue key available to authorise the shutdown");
 		}
@@ -288,6 +291,21 @@ public final class Takeover {
 				+ response.statusCode() + " " + response.body());
 		}
 		log.info("The running instance on port {} accepted the shutdown request", port);
+		try {
+			return CVMBool.TRUE.equals(RT.getIn(JSON.parseJSON5(response.body()), "offScreen"));
+		} catch (RuntimeException e) {
+			return false; // accepted, in words that say no more
+		}
+	}
+
+	/**
+	 * Asks the instance on {@code port} the question any stranger may, on a
+	 * thread of its own, for nothing but the time it saves: the first request of
+	 * a process takes a third of a second, which can pass while the vault is
+	 * being unlocked.
+	 */
+	static void prepare(int port) {
+		Thread.ofPlatform().name("tau-takeover").daemon().start(() -> venueDID(port));
 	}
 
 	/** Polls until nothing accepts a connection on the port, or the timeout elapses. */
@@ -295,7 +313,7 @@ public final class Takeover {
 		long deadline = System.currentTimeMillis() + timeoutMillis;
 		while (System.currentTimeMillis() < deadline) {
 			if (!isRunning(port)) return true;
-			if (!pause(250)) return false;
+			if (!pause()) return false;
 		}
 		return !isRunning(port);
 	}
@@ -334,7 +352,7 @@ public final class Takeover {
 		while (true) {
 			if (lockFree(store)) return true;
 			if (System.currentTimeMillis() >= deadline) return false;
-			if (!pause(250)) return false;
+			if (!pause()) return false;
 		}
 	}
 
@@ -351,9 +369,10 @@ public final class Takeover {
 		}
 	}
 
-	private static boolean pause(long millis) {
+	/** Between one look and the next at what is being waited for: short, since the owner is waiting too. */
+	private static boolean pause() {
 		try {
-			Thread.sleep(millis);
+			Thread.sleep(50);
 			return true;
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
