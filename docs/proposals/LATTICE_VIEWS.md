@@ -174,7 +174,8 @@ made again each second.
 - **Display names.** An agent's name is read from its configuration, with a
   fallback for the main assistant. Whether that belongs in the projection or
   in one shared place for every screen that names an agent is undecided.
-- **What a pass costs.** Every watch is read once a second on one thread. A
+- **What a pass costs.** A watch of one component is read when it changes, and
+  one that combines several once a second, all on one thread. A
   dozen more watches is small, but a projection that walks every agent's
   record on each change should be measured with a few hundred agents.
 - **Reads that need a principal's rights.** The main window reads tokens
