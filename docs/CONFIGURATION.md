@@ -770,12 +770,15 @@ Locations adds one of two kinds:
 Folder roots are installation-wide, while drives belong to the acting user
 and are shared by that user's agents. Folder edits are saved in
 `file-roots.json`, leaving comments and other configuration in `config.json`
-intact. These overrides replace individual roots under `venue.file.roots`; a
-null entry suppresses a root, including a built-in default. Adding, changing or
-removing a folder applies at once: Tau saves it, then gives the running file
-adapter the resulting roots through Covia's runtime adapter configuration, so
-assistants can use a new folder in their next request. At launch the venue
-reads the same overrides from `file-roots.json`.
+intact. These overrides replace individual roots under `venue.file.roots`, or
+under `venue.adapters.file.roots` when `config.json` sets that, since Covia then
+uses it instead of every root in the first, Tau's built-in ones included. A
+saved copy of a root in the first is then passed over, unless the folder was
+added in Files. A null entry suppresses a root, including a built-in default.
+Adding, changing or removing a folder applies at once: Tau saves it, then gives
+the running file adapter the resulting roots through Covia's runtime adapter
+configuration, so assistants can use a new folder in their next request. At
+launch the venue reads the same overrides from `file-roots.json`.
 
 Right-click a drive in Locations to rename or delete it. A renamed drive keeps
 its files, and agents find it under the new name. Whatever agents were *always

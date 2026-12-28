@@ -24,25 +24,30 @@ import covia.venue.Engine;
 public final class FileRoots {
 
 	public static final String FILE = "file-roots.json";
-	private static final String ADAPTER = "file";
+	private static final String ADAPTER = "file", ADAPTERS = "adapters", ROOTS = "roots";
+	/** Begins the description of every folder the owner adds, and of no configured root. */
+	private static final String CHOSEN = "Folder chosen by the owner: ";
 	private static final Object LOCK = new Object();
 	private final Path home;
-	private final AMap<AString, ACell> configured;
+	private final AMap<AString, ACell> venueConfig;
 
 	public record Root(String name, String location, boolean readOnly) {}
 
 	public FileRoots(Path home, AMap<AString, ACell> venueConfig) {
 		this.home = home;
-		this.configured = rootsOf(venueConfig);
+		this.venueConfig = venueConfig;
 	}
 
-	/** Overlay by root, not by field: a null suppresses even an app-supplied default. */
+	/**
+	 * {@code venueConfig} with the saved roots, set where Covia looks for them.
+	 * Overlay by root, not by field: a null suppresses even an app-supplied
+	 * default.
+	 */
 	public static AMap<AString, ACell> apply(AMap<AString, ACell> venueConfig, Path home) {
 		try {
-			AMap<AString, ACell> file = RT.ensureMap(RT.getIn(venueConfig, "file"));
-			if (file == null) file = Maps.empty();
-			return venueConfig.assoc(Strings.create("file"), file.assoc(Strings.create("roots"),
-				overlay(rootsOf(venueConfig), read(home))));
+			AMap<AString, ACell> roots = effective(venueConfig, home);
+			return adapterRoots(venueConfig) != null ? within(venueConfig, roots, ADAPTERS, ADAPTER, ROOTS)
+				: within(venueConfig, roots, ADAPTER, ROOTS);
 		} catch (IOException e) {
 			throw new IllegalArgumentException("Could not read " + home.resolve(FILE), e);
 		}
@@ -84,7 +89,7 @@ public final class FileRoots {
 		synchronized (LOCK) {
 			if (effective().containsKey(Strings.create(name))) throw new IllegalArgumentException("That name is already in use.");
 			put(name, Maps.of("path", real.toString(), "readOnly", readOnly,
-				"description", "Folder chosen by the owner: " + name));
+				"description", CHOSEN + name));
 		}
 	}
 
@@ -114,12 +119,39 @@ public final class FileRoots {
 	public void applyTo(Engine engine) throws IOException {
 		synchronized (LOCK) {
 			AMap<AString, ACell> current = engine.adapterConfig(ADAPTER);
-			engine.configureAdapter(ADAPTER, current.assoc(Strings.create("roots"), effective()));
+			engine.configureAdapter(ADAPTER, current.assoc(Strings.create(ROOTS), effective()));
 		}
 	}
 
 	private AMap<AString, ACell> effective() throws IOException {
-		return overlay(configured, read(home));
+		return effective(venueConfig, home);
+	}
+
+	/**
+	 * The roots {@code venueConfig} names, with the saved ones over them. When
+	 * it names them on the adapter, a saved copy of a root of
+	 * {@code file.roots} is left out, unless the owner chose the folder: an
+	 * earlier Tau listed those roots, though Covia used none of them, and so
+	 * saved them whole when their access was changed.
+	 */
+	private static AMap<AString, ACell> effective(AMap<AString, ACell> venueConfig, Path home) throws IOException {
+		AMap<AString, ACell> roots = rootsOf(venueConfig), saved = read(home);
+		if (adapterRoots(venueConfig) != null) {
+			for (var entry : saved.entrySet()) {
+				String place = place(entry.getValue());
+				if (place != null && !String.valueOf(text(RT.getIn(entry.getValue(), "description"))).startsWith(CHOSEN)
+						&& place.equals(place(RT.getIn(venueConfig, ADAPTER, ROOTS, entry.getKey())))
+						&& !place.equals(place(roots.get(entry.getKey())))) saved = saved.dissoc(entry.getKey());
+			}
+		}
+		return overlay(roots, saved);
+	}
+
+	/** Where a root keeps its files, to compare with another's: a folder's path, else its drive, if any. Null for no root. */
+	private static String place(ACell root) {
+		if (root == null || root instanceof AString) return text(root);
+		String path = text(RT.getIn(root, "path"));
+		return path != null ? path : "dlfs " + text(RT.getIn(root, "dlfs"));
 	}
 
 	private void put(String name, ACell value) throws IOException {
@@ -146,9 +178,23 @@ public final class FileRoots {
 		return result;
 	}
 
+	/** The roots Covia uses: the adapter's own setting when there is one, which replaces {@code file.roots} whole. */
 	private static AMap<AString, ACell> rootsOf(AMap<AString, ACell> venueConfig) {
-		AMap<AString, ACell> roots = RT.ensureMap(RT.getIn(venueConfig, "file", "roots"));
+		AMap<AString, ACell> roots = adapterRoots(venueConfig);
+		if (roots == null) roots = RT.ensureMap(RT.getIn(venueConfig, ADAPTER, ROOTS));
 		return roots == null ? Maps.empty() : roots;
+	}
+
+	private static AMap<AString, ACell> adapterRoots(AMap<AString, ACell> venueConfig) {
+		return RT.ensureMap(RT.getIn(venueConfig, ADAPTERS, ADAPTER, ROOTS));
+	}
+
+	/** {@code config} with {@code value} at {@code path}, and the maps on the way to it. */
+	private static AMap<AString, ACell> within(AMap<AString, ACell> config, ACell value, String... path) {
+		AString key = Strings.create(path[0]);
+		if (path.length == 1) return config.assoc(key, value);
+		AMap<AString, ACell> inner = RT.ensureMap(config.get(key));
+		return config.assoc(key, within(inner == null ? Maps.empty() : inner, value, java.util.Arrays.copyOfRange(path, 1, path.length)));
 	}
 
 	private static AMap<AString, ACell> overlay(AMap<AString, ACell> roots, AMap<AString, ACell> overrides) {

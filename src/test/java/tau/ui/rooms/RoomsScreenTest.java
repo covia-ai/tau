@@ -690,6 +690,16 @@ class RoomsScreenTest {
 		assertEquals(other.toString(), posts.get(posts.size() - 1).from(), "the open room posts as the principal followed");
 	}
 
+	/** A room open to anyone lets in tokens whose own permissions don't reach it, so its details never say that none does. */
+	@Test
+	void anOpenRoomNeverSaysNoTokenReachesIt() {
+		java.util.function.BiFunction<Boolean, List<String>, String> line = (open, tokens) -> RoomsScreen.RoomView.tokensLine(
+			new Rooms.Room("lab", "did:key:z6Mk:u:ann", null, open, false, null, null, 0, 0, 0), tokens);
+		assertTrue(line.apply(false, List.of()).startsWith("None"));
+		assertFalse(line.apply(true, List.of()).startsWith("None"));
+		for (boolean open : new boolean[] {false, true}) assertTrue(line.apply(open, List.of("scout")).contains("scout"));
+	}
+
 	// ------------------------------------------------------------------
 
 	/** Collects the posts a room view shows, to wait on without a pause. */
@@ -747,7 +757,7 @@ class RoomsScreenTest {
 				return List.of();
 			}
 
-			public List<String> roomTokens() {
+			public List<String> roomTokens(Rooms.Room room) {
 				return List.of();
 			}
 
