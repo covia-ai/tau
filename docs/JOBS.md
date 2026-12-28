@@ -23,8 +23,8 @@ job model is in [Covia Jobs](https://github.com/covia-ai/covia/blob/develop/venu
   for an agent: the record's own names, local times, by default the fields
   saying who ran what and how it ended, others on request as `covia_list`'s
   `fields` asks for them, and large values shortened as `covia_inspect`
-  shortens them. Thor and Odin run it inside a user's namespace through their
-  bridges.
+  shortens them. The owner's assistants get it from the `diagnostics` skill;
+  Thor and Odin run it inside a user's namespace through their bridges.
   It takes `start` (an ISO-8601 time, a date, or epoch milliseconds; without
   one, the latest jobs), `status` (one or a list), `caller`, `limit` (1 to
   200, default 50) and `fields` (at most 16), lists oldest first, and refuses

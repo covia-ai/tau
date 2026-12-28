@@ -109,15 +109,29 @@ final class SkillLibrary {
 		String directory = BRANCH + name;
 		facet = facet.dissoc(K_SKILLS).dissoc(K_SKILLSETS);
 		if (!children.isEmpty()) facet = facet.assoc(K_SKILLSETS, Vectors.of(directory));
-		if (path.equals(TauSkillsAdapter.CODING) && unavailable.contains(TauSkillsAdapter.CODING_CLAUDE_CODE)) {
-			facet = facet.dissoc(Fields.TOOLS);
-		}
+		if (unavailable.contains(TauSkillsAdapter.CODING_CLAUDE_CODE)) facet = withoutClaudeCode(facet);
 		// Record before following edges, so a cycle ends without losing a route.
 		compiled.put(name, metadata.assoc(K_SKILL, facet));
 		children.forEach((child, source) -> {
 			if (!compiled.containsKey(child)) compile(source, publish);
 			publish.accept(directory + "/" + child, compiled.get(child));
 		});
+	}
+
+	/**
+	 * The facet without Claude Code's tools, for a venue that has no Claude
+	 * Code: a skill that is still of use there, such as {@code coding} or
+	 * {@code self-improvement}, keeps its other tools and names none that
+	 * would not resolve.
+	 */
+	private static AMap<AString, ACell> withoutClaudeCode(AMap<AString, ACell> facet) {
+		if (!(facet.get(Fields.TOOLS) instanceof AVector<?> tools)) return facet;
+		AVector<ACell> kept = Vectors.empty();
+		for (var tool : tools) {
+			if (!tool.toString().startsWith("v/ops/claudecode/")) kept = kept.conj(tool);
+		}
+		if (kept.count() == tools.count()) return facet;
+		return kept.isEmpty() ? facet.dissoc(Fields.TOOLS) : facet.assoc(Fields.TOOLS, kept);
 	}
 
 	private void addChild(Map<String, String> children, String path) {
