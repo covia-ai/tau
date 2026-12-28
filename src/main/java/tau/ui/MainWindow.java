@@ -433,6 +433,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void saveTurnLimit(String agentId, Long limit) {
+				app.setAgentTurnLimit(agentId, limit);
+			}
+
+			@Override
 			public void setUnrestricted(String agentId, boolean unrestricted) {
 				app.setAgentPermissions(agentId, unrestricted);
 			}

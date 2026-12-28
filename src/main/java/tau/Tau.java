@@ -3901,7 +3901,11 @@ public final class Tau {
 			}
 			// Null when it could not be read: the Agent view says so.
 			AgentInfo.Summary info = AgentInfo.load(c, v.runningRecord(did, agentId), agentId, did, id.name(), standard);
-			if (info != null) info = info.allowing(v.engine().findAdapter(TauAdapter.class).allowedChanges(Strings.create(did)));
+			if (info != null) {
+				info = info.allowing(v.engine().findAdapter(TauAdapter.class).allowedChanges(Strings.create(did)))
+					.limited(tau.model.TurnLimit.of(v.engine(), v.agentRecord(did, agentId),
+						covia.venue.RequestContext.of(Strings.create(did))));
+			}
 			AgentInfo.Summary read = info;
 			tau.chat.AgentActivity.Call call = v.toolCall(did, agentId);
 			// What would stop Unrestricted, read now so Agent info says it before the owner tries.
@@ -3985,6 +3989,35 @@ public final class Tau {
 				window.showSystemMessage(text);
 			});
 		}, "tau-agent-instructions");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/**
+	 * Sets how many tool steps an agent may take in one turn, null for the
+	 * default, in force from its next turn, and reads its Agent tab again.
+	 */
+	public void setAgentTurnLimit(String agentId, Long limit) {
+		Venue c = client;
+		if (c == null || agentId == null) return;
+		String name = displayNameFor(agentId);
+		Thread t = new Thread(() -> {
+			String note;
+			try {
+				setAgentTurnLimit(c, agentId, limit);
+				log.info("Agent '{}' now has {} tool steps a turn", agentId, (limit == null) ? "the default" : limit);
+				note = (limit == null) ? name + " now follows the default limit on tool steps, from its next turn."
+					: name + "'s limit on tool steps is now " + tau.model.TurnLimit.words(limit) + ", from its next turn.";
+			} catch (Exception e) {
+				log.warn("Could not change the turn limit of agent {}: {}", agentId, e.toString());
+				note = "Couldn't change " + name + "'s limit on tool steps (" + rootMessage(e) + ").";
+			}
+			String text = note;
+			SwingUtilities.invokeLater(() -> {
+				window.agentChanged();
+				window.showSystemMessage(text);
+			});
+		}, "tau-agent-limit");
 		t.setDaemon(true);
 		t.start();
 	}
@@ -4164,6 +4197,13 @@ public final class Tau {
 	static void setAgentInstructions(Venue client, String agentId, String instructions) throws Exception {
 		invokeOp(client, "v/ops/agent/update",
 			Maps.of("agentId", agentId, "config", Maps.of("systemPrompt", instructions)));
+	}
+
+	/** Sets an agent's own limit on tool steps in a turn; null leaves it none, so the default applies. */
+	static void setAgentTurnLimit(Venue client, String agentId, Long limit) throws Exception {
+		// agent:update only merges, so a limit is taken away by a null, which Covia reads as none.
+		invokeOp(client, "v/ops/agent/update", Maps.of("agentId", agentId, "config", Maps.of(
+			covia.adapter.agent.AbstractLLMAdapter.K_MAX_TOOL_ITERATIONS, limit)));
 	}
 
 	/**

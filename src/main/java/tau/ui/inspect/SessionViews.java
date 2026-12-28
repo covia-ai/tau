@@ -81,6 +81,10 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		/** Give the agent new instructions, from its Agent tab. */
 		void saveInstructions(String agentId, String instructions);
 
+		/** Set how many tool steps the agent may take in one turn; null for the default. */
+		default void saveTurnLimit(String agentId, Long limit) {
+		}
+
 		/** Switch the main assistant between the scoped set (false) and Unrestricted (true). */
 		default void setUnrestricted(String agentId, boolean unrestricted) {
 		}
@@ -777,7 +781,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 			() -> host.stopAgent(agentId),
 			info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
 				blockers, host::openConnections) : null,
-			host::askAgain));
+			host::askAgain, limit -> host.saveTurnLimit(agentId, limit)));
 		// Answered either way: a reading that couldn't be made leaves no scroll for a later opening.
 		boolean reveal = agentId.equals(toPermissions) && info != null;
 		toPermissions = null;

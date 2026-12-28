@@ -119,11 +119,22 @@ it may do: three tiles that say how far its permissions reach, how many
 things it does outright and how many ask the owner first, then each
 permission, with those that ask under *Asks you first*, and the buttons that
 change them. Everything
-technical (Id, Agent ID, owner, operation, tasks, timeline, the system
-prompt, what is in every turn, always-on tools, skill libraries, and the raw
+technical (Id, Agent ID, owner, operation, tasks, timeline, the limit on one
+turn, the system prompt, what is in every turn, always-on tools, skill libraries, and the raw
 summary) is kept under a *Details* fold; *Unavailable* stays in view, in
 red, whenever it has entries. In a chat, the agent's name in the header and
 the info button beside it open this page, as Cmd-I (Ctrl-I) does.
+
+*Limit on one turn*, under *Details*, is how many tool steps the agent may
+take before its turn is stopped (`TurnLimit`). *Change limit* writes the
+agent's own `config.maxToolIterations`; an empty field takes it away, so the
+agent follows the default, which the page and the field both show: the
+venue's [`maxToolIterations`](CONFIGURATION.md), or for a goal tree, where
+each goal and subgoal has the limit to itself, Covia's built-in 50. Covia
+passes over a value it can't use without a word, so the form refuses one. The
+page has no limit for an agent whose turns Covia doesn't run, such as a
+linked agent. The owner can set it for every agent, the standard one and the
+gods included: applying their configuration again leaves it alone.
 
 An agent has no independent identity key. It acts within its configured
 capabilities and its owner's authority, which may include using that owner's

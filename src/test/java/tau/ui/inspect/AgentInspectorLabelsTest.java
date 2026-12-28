@@ -21,7 +21,7 @@ class AgentInspectorLabelsTest {
 		AgentInfo.Summary a = new AgentInfo.Summary("scout", "scout", "did:key:zScout", "did:key:zMe", "Sam", true, "SLEEPING",
 			null, 0, 0, null, null, null, true, List.of(), List.of(), List.of(), List.of(), List.of(), 0, 0, "{}", List.of());
 		Readout d = AgentInspector.detailsDocument(a, s -> {
-		});
+		}, null);
 		java.lang.reflect.Method render = Readout.class.getDeclaredMethod("render");
 		render.setAccessible(true);
 		render.invoke(d); // as it is drawn once shown
@@ -79,7 +79,7 @@ class AgentInspectorLabelsTest {
 		tau.AllowedChange allowed = new tau.AllowedChange("Tau", false, "w/notes", 1);
 		AgentInfo.Summary a = new AgentInfo.Summary("Tau", "Tau", "did:key:zTau", "did:key:zMe", "Sam", true, "SLEEPING",
 			null, 0, 0, null, null, null, true, List.of(), List.of(), List.of(), List.of(), List.of(), 0, 0, "{}",
-			List.of(), tau.model.PrivateAgent.State.NOT_PRIVATE, List.of(allowed));
+			List.of(), tau.model.PrivateAgent.State.NOT_PRIVATE).allowing(List.of(allowed));
 		String words = allowed.words().substring(1);
 		String page = rendered(AgentInspector.document(a, (AgentInspector.Choice) null, g -> { }));
 		assertTrue(page.contains(words) && page.contains(AgentInspector.ASK_AGAIN), page);
@@ -89,12 +89,29 @@ class AgentInspectorLabelsTest {
 	@Test
 	void technicalDetailsLeaveTheMainPageAndNothingIsDropped() throws Exception {
 		String main = rendered(AgentInspector.document(scoped(), null, (AgentInspector.Choice) null));
-		String details = rendered(AgentInspector.detailsDocument(scoped(), null));
+		String details = rendered(AgentInspector.detailsDocument(scoped(), null, null));
 		for (String key : List.of("Agent ID", "Owner", "Operation", "Tasks", "Timeline", "System prompt", "Raw")) {
 			assertFalse(main.contains(key), key + " is under Details: " + main);
 			assertTrue(details.contains(key), key + " is still shown: " + details);
 		}
 		assertTrue(main.contains("What it may do"), main);
+	}
+
+	/** The limit in force and the default both show, the field starts empty for the default, and no limit means no section. */
+	@Test
+	void theLimitOnATurnIsShownBesideTheDefault() throws Exception {
+		var followed = new tau.model.TurnLimit(null, 1000, false);
+		var own = new tau.model.TurnLimit(40L, 1000, false);
+		String page = rendered(AgentInspector.detailsDocument(scoped().limited(followed), null, n -> { }));
+		assertTrue(page.contains(AgentInspector.limitLine(followed)) && page.contains(AgentInspector.CHANGE_LIMIT), page);
+		assertTrue(AgentInspector.limitLine(followed).contains("1,000"));
+		assertTrue(AgentInspector.limitLine(own).contains("40") && AgentInspector.limitLine(own).contains("1,000"));
+		assertFalse(rendered(AgentInspector.detailsDocument(scoped(), null, n -> { })).contains(AgentInspector.CHANGE_LIMIT));
+
+		assertEquals("", AgentInspector.limitField(followed).getText());
+		assertEquals("1,000", AgentInspector.limitField(followed).getClientProperty(
+			com.formdev.flatlaf.FlatClientProperties.PLACEHOLDER_TEXT));
+		assertEquals("40", AgentInspector.limitField(own).getText());
 	}
 
 	@Test
