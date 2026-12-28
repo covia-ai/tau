@@ -240,7 +240,9 @@ public final class Departures {
 				if ("models".equals(sub) || sub.isEmpty()) return null;
 				return model(op, text(input, "model"), text(input, "url"));
 			case "a2a":
+				// A linked agent's turn carries the agent's definition, an imported one may too: its endpoint is where it went.
 				return new Where(Kind.REMOTE_AGENT, orUnknown(address(first(text(input, "url"), text(input, "agentUrl"),
+					text(RT.getIn(input, "agent", "agent"), "endpoint"), text(RT.getIn(input, "agent"), "endpoint"),
 					text(input, "agent")))));
 			case "remoteagent":
 				return new Where(Kind.REMOTE_AGENT, orUnknown(address(first(text(input, "url"), text(input, "agent")))));

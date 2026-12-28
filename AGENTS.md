@@ -76,7 +76,7 @@ owns it.
 | Views following the lattice; the Jobs page; the Inbox | `WATCHER.md`, `JOBS.md`, `INBOX.md` |
 | Telling the owner: a notice or a request, how each ends, time limits, alerts | `NOTIFICATIONS.md` |
 | Collaboration rooms, where outside agents and the owner's agents talk | `ROOMS.md` |
-| Remote agents, each working with the owner's agents through an envoy of its own | `REMOTE_AGENTS.md` |
+| Remote agents, each working with the owner's agents through an envoy of its own; linked agents the venue reaches over A2A | `REMOTE_AGENTS.md` |
 | Local trial of agent discovery and A2A tasks through a Covia P2P hub | `P2P_TRIAL.md` |
 | The τ character: its art named at run time, beats, sizes, motion, where it shows | `CHARACTER.md` |
 | The daily self-improvement loop (procedure: the `improvement-loop` skill) | `SELF_IMPROVEMENT.md` |

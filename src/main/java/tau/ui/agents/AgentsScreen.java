@@ -55,7 +55,9 @@ public final class AgentsScreen extends JPanel {
 
 	/** What a row is. */
 	public enum Kind {
-		YOURS("Yours"), VENUE("Built in"), OUTSIDE_MCP("Connected · MCP");
+		YOURS("Yours"), VENUE("Built in"),
+		/** An agent outside this Tau that the venue reaches over A2A ({@link tau.model.LinkedAgent}). */
+		LINKED("Linked · A2A"), OUTSIDE_MCP("Connected · MCP");
 
 		public final String label;
 
@@ -172,7 +174,7 @@ public final class AgentsScreen extends JPanel {
 	}
 
 	private enum Filter {
-		ALL("All"), YOURS("Yours"), OUTSIDE("Connected");
+		ALL("All"), YOURS("Yours"), LINKED("Linked"), OUTSIDE("Connected");
 
 		final String label;
 
@@ -247,7 +249,7 @@ public final class AgentsScreen extends JPanel {
 			tabs.add(t);
 			tabButtons.put(f, t);
 		}
-		JLabel note = Labels.small("Agents over A2A and peers' agents are coming.");
+		JLabel note = Labels.small("Linking an agent from this screen, and peers' agents, are coming.");
 		Styles.classes(note, Styles.SMALL, Styles.MUTED);
 		tabs.add(note);
 
@@ -595,6 +597,11 @@ public final class AgentsScreen extends JPanel {
 		refilter();
 	}
 
+	/** Shows the rows of the filter labelled {@code label} ("All", "Yours", "Linked", "Connected"): for tests. */
+	void showFilter(String label) {
+		for (Filter f : Filter.values()) if (f.label.equals(label)) showFilter(f);
+	}
+
 	/** The selected row's id, for tests. */
 	public String selectedId() {
 		Row r = selected();
@@ -789,7 +796,8 @@ public final class AgentsScreen extends JPanel {
 	private void refilter() {
 		List<Row> out = new ArrayList<>();
 		for (Row r : all) {
-			if (filter == Filter.YOURS && r.kind() == Kind.OUTSIDE_MCP) continue;
+			if (filter == Filter.YOURS && (r.kind() == Kind.OUTSIDE_MCP || r.kind() == Kind.LINKED)) continue;
+			if (filter == Filter.LINKED && r.kind() != Kind.LINKED) continue;
 			if (filter == Filter.OUTSIDE && r.kind() != Kind.OUTSIDE_MCP) continue;
 			out.add(r);
 		}
@@ -817,9 +825,11 @@ public final class AgentsScreen extends JPanel {
 			tableArea.add(foot(), BorderLayout.SOUTH);
 		}
 		tableArea.revalidate();
-		empty.setText(out.isEmpty() ? (filter == Filter.OUTSIDE
-			? "No connected agents yet. Add an agent, then Connected · MCP, to give one a named token."
-			: "No agents yet.") : " ");
+		empty.setText(out.isEmpty() ? switch (filter) {
+			case OUTSIDE -> "No connected agents yet. Add an agent, then Connected · MCP, to give one a named token.";
+			case LINKED -> "No linked agents yet. A linked agent is one outside Tau that your Home reaches over A2A.";
+			default -> "No agents yet.";
+		} : " ");
 	}
 
 	private JPanel foot() {
@@ -855,7 +865,7 @@ public final class AgentsScreen extends JPanel {
 	/** The default action is the same by keyboard, double-click and menu. A token is never a local chat id. */
 	private void activate(Row row) {
 		switch (row.kind()) {
-			case YOURS, VENUE -> host.open(row);
+			case YOURS, VENUE, LINKED -> host.open(row);
 			case OUTSIDE_MCP -> host.manageAccess(row);
 		}
 	}
@@ -882,9 +892,12 @@ public final class AgentsScreen extends JPanel {
 			JMenuItem info = new JMenuItem("Agent info");
 			info.addActionListener(e -> host.info(row));
 			menu.add(info);
-			JMenuItem permissions = new JMenuItem("Permissions…");
-			permissions.addActionListener(e -> host.permissions(row));
-			menu.add(permissions);
+			// A linked agent does its work elsewhere: what it may do here is nothing, so there is nothing to set.
+			if (row.kind() != Kind.LINKED) {
+				JMenuItem permissions = new JMenuItem("Permissions…");
+				permissions.addActionListener(e -> host.permissions(row));
+				menu.add(permissions);
+			}
 		}
 		JMenuItem copy = new JMenuItem("Copy id");
 		copy.addActionListener(e -> host.copy(row.id()));

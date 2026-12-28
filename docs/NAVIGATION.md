@@ -69,7 +69,7 @@ roster use the same menu for an agent. *Open* brings up the agent's chat.
 *Agent info* and *Permissions* also select that agent when it changes.
 The standard assistant is protected from deletion in all three places.
 In the roster, double-click and Enter use the row's main action. A local
-agent opens its chat. An outside MCP connection opens *Manage its access*,
+agent opens its chat, and so does a [linked agent](REMOTE_AGENTS.md#linked-agents). An outside MCP connection opens *Manage its access*,
 even if a local agent has the same name as the token. The token does
 not tell Tau where the client runs, so its location is unknown.
 The [Peers map](proposals/PEERS.md)
