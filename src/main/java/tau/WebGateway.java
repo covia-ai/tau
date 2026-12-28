@@ -25,9 +25,11 @@ import convex.core.data.Vectors;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import covia.adapter.AAdapter;
+import covia.api.Abilities;
 import covia.api.Fields;
 import covia.exception.AuthException;
 import covia.exception.InvalidInputException;
+import covia.exception.RuleRefusedException;
 import covia.grid.Job;
 import covia.grid.hitl.Hitl;
 import covia.venue.AdapterState;
@@ -411,8 +413,8 @@ public final class WebGateway extends AAdapter {
 		try {
 			Caller caller = caller(ctx, "search".equals(op) ? SEARCH_OP : FETCH_OP);
 			return switch (op) {
-				case "fetch" -> CompletableFuture.supplyAsync(() -> fetch(caller, input), VIRTUAL_EXECUTOR);
-				case "search" -> CompletableFuture.supplyAsync(() -> search(caller, input), VIRTUAL_EXECUTOR);
+				case "fetch" -> CompletableFuture.supplyAsync(() -> fetch(ctx, caller, input), VIRTUAL_EXECUTOR);
+				case "search" -> CompletableFuture.supplyAsync(() -> search(ctx, caller, input), VIRTUAL_EXECUTOR);
 				default -> throw new InvalidInputException("Unknown web operation: " + op);
 			};
 		} catch (RuntimeException e) {
@@ -464,11 +466,11 @@ public final class WebGateway extends AAdapter {
 		return new Caller(owner, agent, chat, priv, chats.unattended(owner, agent, ctx));
 	}
 
-	ACell fetch(Caller caller, ACell input) {
+	ACell fetch(RequestContext ctx, Caller caller, ACell input) {
 		URI start = WebRules.address(text(RT.getIn(input, "url")));
 		int max = maxBytes(input);
 		List<URI> sent = new ArrayList<>();
-		WebPages.Page page = reading(start, max, (uri, redirect) -> admitPage(caller, uri, redirect), sent);
+		WebPages.Page page = reading(start, max, (uri, redirect) -> admitPage(ctx, caller, uri, redirect), sent);
 		String site = WebRules.site(page.url());
 		AMap<AString, ACell> out = Maps.of("url", page.url().toString(), "site", site, "status",
 			CVMLong.create(page.status()), "type", WebPages.mime(page.type()), "from", "the site " + site,
@@ -477,25 +479,25 @@ public final class WebGateway extends AAdapter {
 		return withBody(out, page, false);
 	}
 
-	ACell search(Caller caller, ACell input) {
+	ACell search(RequestContext ctx, Caller caller, ACell input) {
 		String query = text(RT.getIn(input, "query"));
 		if (query == null) throw new InvalidInputException("Give the words to search for.");
 		if (query.length() > 500) throw new InvalidInputException("That search is too long; keep it under 500 characters.");
 		SearchProvider provider = provider(engine, caller.owner());
-		if (provider != null) return providerSearch(caller, provider, query);
+		if (provider != null) return providerSearch(ctx, caller, provider, query);
 		String template = searchUrl();
 		if (template == null) throw new InvalidInputException(NO_SEARCH);
 		URI uri = WebRules.address(template.replace("{query}", URLEncoder.encode(query, StandardCharsets.UTF_8).replace("+", "%20")));
 		String host = WebRules.site(uri);
-		engine.requireSafeUrl(uri.toString());
+		requireAddress(ctx, Abilities.OUTBOUND_HTTP_GET, uri, uri);
 		if (!caller.byOwner() && caller.priv()) {
 			ask(caller, "search", query, host, "every search asks once a chat has used private data", false);
 		}
 		List<URI> sent = new ArrayList<>();
 		WebPages.Page page = reading(uri, maxBytes(input), (u, redirect) -> {
 			// The search itself was decided above; a redirect away is a page like any other.
-			if (redirect) admitPage(caller, u, true);
-			else engine.requireSafeUrl(u.toString());
+			if (redirect) admitPage(ctx, caller, u, true);
+			else requireAddress(ctx, Abilities.OUTBOUND_HTTP_GET, u, u);
 		}, sent);
 		AMap<AString, ACell> out = Maps.of("query", query, "site", host, "status", CVMLong.create(page.status()),
 			"from", "the search site " + host, "notice", NOTICE.formatted("the search site " + host));
@@ -505,19 +507,19 @@ public final class WebGateway extends AAdapter {
 
 	/**
 	 * A search through the owner's own provider: its one host, checked
-	 * against its catalogue entry and the venue's address policy, the owner
-	 * asked first in a private chat, then the owner's key read for that host
+	 * against its catalogue entry, the venue's address policy and the owner's
+	 * rules, the owner asked first in a private chat, then the owner's key read for that host
 	 * and sent there by Tau, with no redirect followed. Nothing about the key
 	 * goes into the result or any message.
 	 */
-	private ACell providerSearch(Caller caller, SearchProvider provider, String query) {
+	private ACell providerSearch(RequestContext ctx, Caller caller, SearchProvider provider, String query) {
 		URI uri = provider.uri();
 		String host = provider.host();
 		if (!provider.platform().allowsHost(uri.getHost()) || !"https".equals(uri.getScheme())) {
 			throw new AuthException("Tau won't send a search key anywhere but its provider's own address. " + NOTHING_SENT);
 		}
 		URI target = providerRoute.apply(uri);
-		engine.requireSafeUrl(target.toString());
+		requireAddress(ctx, Abilities.OUTBOUND_HTTP_POST, uri, target);
 		if (!caller.byOwner() && caller.priv()) {
 			ask(caller, "search", query, host, "every search asks once a chat has used private data", false);
 		}
@@ -648,10 +650,28 @@ public final class WebGateway extends AAdapter {
 	// The rules, on each request
 	// ------------------------------------------------------------------
 
+	/**
+	 * Refuses a request no answer on a card could allow: one the venue's address
+	 * policy refuses (this computer and the local network), or one a rule on
+	 * the owner's {@code outbound} does, as it refuses the same request made
+	 * with {@code http:get}. {@code uri} is the address the rules are asked
+	 * about, and {@code target} where it is sent, the same but for a provider's
+	 * ({@link #providerRoute}).
+	 */
+	private void requireAddress(RequestContext ctx, AString ability, URI uri, URI target) {
+		engine.requireSafeUrl(target.toString());
+		try {
+			engine.requireRules(ctx, OUTBOUND, ability, Strings.create(uri.toString()));
+		} catch (RuleRefusedException e) {
+			throw new RuleRefusedException(e.getMessage() + " " + NOTHING_SENT, e.getResource(), e.getAbility(), e.getAuthority());
+		}
+	}
+
+	private static final AString OUTBOUND = Strings.create(Engine.OUTBOUND);
+
 	/** Decides one page request, a redirect included; throws to stop it before anything is sent. */
-	void admitPage(Caller caller, URI uri, boolean redirect) {
-		// The venue's address policy first: this computer and the local network are refused outright.
-		engine.requireSafeUrl(uri.toString());
+	void admitPage(RequestContext ctx, Caller caller, URI uri, boolean redirect) {
+		requireAddress(ctx, Abilities.OUTBOUND_HTTP_GET, uri, uri);
 		if (caller.byOwner()) return;
 		admit(caller, uri, redirect);
 	}
