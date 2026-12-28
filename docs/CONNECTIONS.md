@@ -154,7 +154,8 @@ key, and each search is billed to their account with that provider.
 - Tau reads the key from the owner's store for the provider's address
   (`https://api.tavily.com/` or `https://api.exa.ai/`), taken from the
   catalogue, and POSTs the words with a small number of results to that host
-  alone, after the venue's address policy, following no redirect. The key is
+  alone, after the venue's address policy and the owner's rules on
+  `outbound`, following no redirect. The key is
   never in a result, a message, a log line or a card.
 - With both connected, Tavily goes first unless `searchProvider` in
   `config.json` names the other ([CONFIGURATION.md](CONFIGURATION.md#reading-the-web)).

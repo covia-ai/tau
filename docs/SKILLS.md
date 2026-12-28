@@ -238,7 +238,10 @@ back as readable text with its links written out (read in one pass, so a page
 of tags that never close takes no longer than any other), and every result is labelled
 as outside content to be read, not obeyed. Only http and https addresses with
 no user name or password are opened, and the venue's address policy refuses
-this computer and the local network, for every hop. The venue's resolver holds
+this computer and the local network, for every hop. So does any rule the owner
+has placed on their `outbound` (Covia's `v/ops/rule/create`) that a hop breaks,
+as it would for `http:get`: the agent is told what the rule is on and why it
+refused, and the owner is not asked. The venue's resolver holds
 each host it has checked, so the address connected to is one it checked, even
 if the name's answer changes in between.
 
