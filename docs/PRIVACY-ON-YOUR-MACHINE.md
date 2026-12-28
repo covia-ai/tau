@@ -155,9 +155,9 @@ with its time, agent, destination and kind:
 - Tau's own look for a new version shows as "Update check", to
   `api.github.com`;
 - a tool server call shows the server's host, and a call to one added in Tau shows the name it was given there with its host ("notion · mcp.notion.com").
-  A call whose server Tau couldn't connect to is not listed, since the tool's
-  input never left; one that was sent and got no answer is, since the tool may
-  have run. A call an agent makes through Covia's own MCP operations, not
+  A call that failed while Tau was connecting to the server is not listed,
+  since the tool's input never left; one that was sent and got no answer is,
+  since the tool may have run. A call an agent makes through Covia's own MCP operations, not
   Tau's, is listed either way;
 - a Claude Code run shows "Claude Code (its own model provider)";
 - a peer connection or peer agent request shows the destination node's key DID;
@@ -194,6 +194,9 @@ redirects it went through, never text a page or a server sent back.
   runs; once it finishes, the venue keeps them only in the agent's timeline,
   which is not read yet. Meanwhile a chat with a finished subgoal counts as
   private ([SKILLS.md](SKILLS.md#reading-the-web)).
+- **A failed connection to a tool server is not listed.** The tool's input
+  never left, but if the server answered and then stopped, it did receive the
+  token you gave Tau for it, if it has one.
 - **Some listed steps sent nothing.** A call that was stopped before sending,
   for example a Claude Code run for a project that does not exist, is still
   listed. A call refused by an agent's permissions, or a web call to this

@@ -167,4 +167,17 @@ class RecordResultReadingTest {
 		// Covia's own operation gives a server's text as the result, so there the words prove nothing.
 		assertEquals(1, agentCall("v/ops/mcp/tools-call", failed(NOT_SENT)).size());
 	}
+
+	@Test
+	void anIdUsedAgainDoesNotHideTheEarlierCall() {
+		AMap<AString, ACell> call = m("role", "assistant", "source", "transition", "ts", 1L, "toolCalls",
+			Vectors.of(m("id", "call_0", "name", McpServersAdapter.CALL_OP, "arguments", m("server", SERVER, "tool", "search"))));
+		AMap<AString, ACell> ran = m("role", "tool", "id", "call_0", "ts", 2L, "structuredContent", m("result", "ran"));
+		AMap<AString, ACell> unsent = failed(NOT_SENT).assoc(Fields.ID, convex.core.data.Strings.create("call_0"));
+		assertEquals(1, Departures.fromAgent("scout", agentRecord(call, ran, call, unsent), Departures.Lookup.NONE).size());
+		AMap<AString, ACell> both = call.assoc(convex.core.data.Strings.create("toolCalls"),
+			Vectors.of(convex.core.lang.RT.getIn(call, "toolCalls", 0L), convex.core.lang.RT.getIn(call, "toolCalls", 0L)));
+		assertEquals(2, Departures.fromAgent("scout", agentRecord(both, ran, unsent), Departures.Lookup.NONE).size(),
+			"which of the two ran can't be told");
+	}
 }

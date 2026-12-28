@@ -46,7 +46,7 @@ import tau.model.Providers;
  * address it went to: no query strings, headers, bodies or secret references.
  * A step whose address cannot be read shows {@link #UNKNOWN}, never nothing.
  * A call the agent's caps refused sent nothing and is left out, and so is a
- * tool call whose server could not be connected to.</p>
+ * tool call that failed before its input was sent.</p>
  *
  * <p>The venue does not note the model on each call, so a model call shows the
  * agent's model as its record holds it now ({@link #model}).</p>
@@ -423,8 +423,9 @@ public final class Departures {
 
 	/**
 	 * Whether the call to a tool server that the job {@code record} holds failed
-	 * before it was sent. One that got no answer
-	 * ({@link McpClientSession#NO_RESPONSE_CODE}) was sent.
+	 * before its input was sent. The server may still have been reached, and
+	 * been given its own token, if connecting to it stopped part-way. A call
+	 * that got no answer ({@link McpClientSession#NO_RESPONSE_CODE}) was sent.
 	 */
 	static boolean neverSent(ACell record) {
 		return McpClientSession.NOT_SENT_CODE.equals(FailureCode.of(record).code());
@@ -520,7 +521,6 @@ public final class Departures {
 			AVector<ACell> conversation = conversation(session);
 			if (conversation == null) continue;
 			Lookup tools = withToolIndex(session, lookup);
-			Map<String, ACell> results = results(conversation);
 			for (long j = 0; j < conversation.count(); j++) {
 				ACell turn = conversation.get(j);
 				if (!"assistant".equals(text(turn, "role"))) continue;
@@ -531,6 +531,7 @@ public final class Departures {
 					out.add(new Step(ts, agentId, model.kind(), model.destination(), text(config, "llmOperation"), null));
 				}
 				if (calls == null) continue;
+				Map<String, ACell> results = results(conversation, j);
 				for (long k = 0; k < calls.count(); k++) {
 					ACell call = (ACell) calls.get(k);
 					String name = text(call, "name");
@@ -621,15 +622,25 @@ public final class Departures {
 		};
 	}
 
-	/** Each tool result turn by its call id. */
-	private static Map<String, ACell> results(AVector<ACell> conversation) {
+	/**
+	 * The results of the calls the turn at {@code asked} made, each by its
+	 * call's id: those before the next assistant turn. A provider may use an id
+	 * again in a later turn, and the result there must not hide this turn's
+	 * call. An id used twice in one turn has no result here, so both calls are
+	 * listed.
+	 */
+	private static Map<String, ACell> results(AVector<ACell> conversation, long asked) {
 		Map<String, ACell> out = new HashMap<>();
-		for (long i = 0; i < conversation.count(); i++) {
+		Set<String> twice = new java.util.HashSet<>();
+		for (long i = asked + 1; i < conversation.count(); i++) {
 			ACell turn = conversation.get(i);
-			if (!"tool".equals(text(turn, "role"))) continue;
+			String role = text(turn, "role");
+			if ("assistant".equals(role)) break;
+			if (!"tool".equals(role)) continue;
 			String id = text(turn, "id");
-			if (id != null) out.put(id, turn);
+			if (id != null && out.put(id, turn) != null) twice.add(id);
 		}
+		out.keySet().removeAll(twice);
 		return out;
 	}
 
