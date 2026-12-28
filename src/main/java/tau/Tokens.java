@@ -90,7 +90,8 @@ public final class Tokens {
 	 * made it, and never for one that has expired or whose maker is gone. What
 	 * a gate on its caps, or in a rule of the owner's, would say isn't known
 	 * until it is used, and counts as yes. Where anyone may read or post, a
-	 * token needs no authority over the room, only caps that cover it.
+	 * token needs no authority over the room, only caps that cover it; there a gate on
+	 * its caps counts as no, since Covia offers no check that leaves it open.
 	 */
 	private boolean reaches(AccessToken token, AString roomOwner, AString room, boolean anyoneReads, boolean anyonePosts) {
 		RequestContext holder;
