@@ -104,7 +104,6 @@ and personal skills can change what an agent sees.
 | `tau/coding` | `claude-code`, `git`, `self-improvement` | `work → coding` | Project boundaries, session continuity, change review and the owner's control over relaunch. |
 | `tau/files` | `vault`, `dlfs` | `work → files` | The owner's document vault and named drives, distinct from configured file roots. |
 | `tau` | `platforms`, `mcp-servers`, `moltbook` | `integrations` | Site records, the owner's enabled tools, and the separate social account. |
-| `tau/platforms` | `jira`, `confluence`, `zendesk`, `shopify`, `trello`, `datadog`, `cloudflare`, `vercel` | `integrations → platforms` | Site and credential binding, reads versus outward changes. |
 | `tau/moltbook` | `moltbook-setup` | `integrations → moltbook` | Keep account registration separate from everyday activity. |
 | `tau` | `lattice` | `covia-grid` | Choose the right data scope and lifetime before editing it. |
 | `tau` | `convex`, `security` | Entry | Public queries and protection of the owner. |
@@ -138,7 +137,7 @@ preferred reference.
 | `auth` | `connections` | `integrations` | Mirror, also reachable from `auth`. |
 | `connections` | `airtable`, `asana`, `calendly`, `clickup`, `github`, `gitlab`, `hubspot`, `intercom`, `linear`, `monday`, `notion`, `pagerduty`, `sendgrid`, `sentry`, `slack`, `stripe`, `twilio` | `integrations → connections` | Each provider's own credential, host and operation guidance. |
 | `connections` | `discord`, `telegram` | `integrations → connections` | Connected provider routes. Distinguish from the venue bots below. |
-| `connections` | `jira` | Variant | Prefer Tau's site-aware Jira regardless of discovery order. |
+| `connections` | `cloudflare`, `confluence`, `datadog`, `jira`, `shopify`, `trello`, `vercel`, `zendesk` | `integrations → platforms`, `integrations → connections` | Site and credential binding, reads versus outward changes. |
 | `adapters` | `discord`, `telegram` | `integrations → messaging` | Venue bots. Their distinct names are `discord-bot` and `telegram-bot`. |
 | `adapters` | `telegram-bot-management` | `integrations → messaging → telegram-bot` | Bot management stays subject to operator rights. |
 | `ops-tools` | `http` | `integrations` | API work, also reachable via `work → research`. Public browsing starts with Tau's web gateway. |

@@ -2,6 +2,7 @@ package tau;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -83,6 +84,20 @@ class SkillIndexTest {
 		load(did, "covia-grid", "convex-lattice", "shared-data");
 		assertTrue(load(did, "work", "files").toolOps().contains(Strings.create("v/ops/file/roots")),
 			"the route the context gives for files ends at the roots");
+	}
+
+	/** An agent may pin a skill where an earlier build of Tau's put it, and a card names it where Covia does: all one skill. */
+	@Test
+	void aSkillCoviaTookOverIsCoviasWhereTauHadIt() {
+		String did = Identity.of("skills-taken-over").userDID(venue.did());
+		var ctx = RequestContext.of(Strings.create(did));
+		for (String earlier : TauSkillsAdapter.NOW_COVIAS) {
+			String name = SkillLibrary.name(earlier);
+			ACell covias = venue.engine().resolvePath(Strings.create(TauSkillsAdapter.COVIA_CONNECTIONS + "/" + name), ctx);
+			assertNotNull(covias, name);
+			assertEquals(covias, venue.engine().resolvePath(Strings.create(earlier), ctx), earlier);
+			assertEquals(covias, venue.engine().resolvePath(Strings.create("v/skills/tau-platforms/" + name), ctx), name + " under platforms");
+		}
 	}
 
 	private static Skills.ResolvedSkill load(String did, String... route) {

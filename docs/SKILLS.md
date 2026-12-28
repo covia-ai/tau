@@ -186,12 +186,13 @@ not restrictions on all operations an owner-authorised agent could discover.
 
 Under `integrations`, `connections` opens Covia's providers and
 `messaging` distinguishes venue bots (`discord-bot`, `telegram-bot`) from
-provider accounts (`discord`, `telegram`). The children of `platforms` are
-skills for the platforms Covia's connections family lacks (Confluence, Zendesk,
-Shopify, Trello, Datadog, Cloudflare, Vercel) and a Jira that knows the owner's
-own site; each has a `connection` block in Covia's shape. A site-based child
-reads its address from the record the Connections screen writes, so it is
-granted the read tool and nothing wider. The cards, secrets and hosts are in
+provider accounts (`discord`, `telegram`). `platforms` leads to Covia's own
+skills for eight of the services on the Connections screen (Jira, Confluence,
+Zendesk, Shopify, Trello, Datadog, Cloudflare, Vercel), which are the same
+skills `connections` lists, and adds what only Tau knows: which page connects
+them and what it can't connect. A skill for a platform at the owner's own site
+takes the address from Covia's `connections/status`, which reads the record the
+Connections screen writes. The cards, secrets and hosts are in
 [CONNECTIONS.md](CONNECTIONS.md).
 
 Under `system`, six skills describe the environment the assistant runs in:
@@ -440,6 +441,11 @@ old parent may have to load it again through the new one.
 
 A change that takes a child away from a parent adds the old listing to
 `RetiredSkills.PATHS` in the same commit.
+
+When Covia ships a skill Tau had, Tau's copy goes and nothing is removed from
+an install: the address Tau used (`TauSkillsAdapter.NOW_COVIAS`) is published
+again with Covia's skill, so a pin to it still works. An older build started
+on the same store puts its own copy back there.
 
 ## Tests
 

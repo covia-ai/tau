@@ -71,12 +71,18 @@ final class SkillLibrary {
 		};
 	}
 
-	/** Publish canonical Tau paths as well as the directories reached by name. */
+	/** Publish canonical Tau paths, those of skills Covia now ships among them, as well as the directories reached by name. */
 	void publish(BiConsumer<String, AMap<AString, ACell>> publish) {
 		for (String path : TauSkillsAdapter.SHIPPED) {
 			if (!compiled.containsKey(name(path))) compile(path, publish);
 		}
 		for (String path : TauSkillsAdapter.SHIPPED) publish.accept(path, compiled.get(name(path)));
+		for (String path : TauSkillsAdapter.NOW_COVIAS) {
+			String covias = TauSkillsAdapter.COVIA_CONNECTIONS + "/" + name(path);
+			if (!sources.containsKey(covias)) continue; // Covia's connections are switched off
+			if (!compiled.containsKey(name(path))) compile(covias, publish);
+			publish.accept(path, compiled.get(name(path)));
+		}
 		for (String path : TauSkillsAdapter.ENTRIES) {
 			publish.accept(TauSkillsAdapter.ROOT + "/" + name(path), compiled.get(name(path)));
 		}
