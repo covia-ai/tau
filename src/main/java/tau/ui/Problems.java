@@ -32,8 +32,8 @@ import tau.FailureCode;
  *
  * <p>A failure is told by the code Covia gave it ({@link FailureCode}) where
  * it has one that says enough, and by Covia's wording otherwise: a tool's
- * failure inside a conversation keeps only its words, and so do records from
- * before Covia 0.13.0.</p>
+ * failure inside a conversation reaches here as words alone, and records from
+ * before Covia 0.13.0 hold nothing else.</p>
  *
  * <p>The provider patterns are the model-key test's, so a key test and a
  * failed reply say the same thing about the same error.</p>
@@ -262,14 +262,25 @@ public final class Problems {
 	private static Problem coded(FailureCode failure, String text, String where, String details, Function<String, String> env) {
 		return switch (failure.code()) {
 			case null -> null;
-			case CapabilityDeniedException.CODE ->
-				refused(failure.fact(Fields.ABILITY), shortResource(failure.fact(Fields.RESOURCE)), where, details);
-			case RuleRefusedException.CODE ->
-				refusedByRule(failure.fact(Fields.ABILITY), shortResource(failure.fact(Fields.RESOURCE)), where, details);
+			case CapabilityDeniedException.CODE -> refused(ability(failure), resource(failure), where, details);
+			case RuleRefusedException.CODE -> refusedByRule(ability(failure), resource(failure), where, details);
 			case ModelDeclinedException.CODE -> declined(where, details);
 			case LangChainAdapter.NOT_SENT, LangChainAdapter.PROVIDER_ERROR -> modelFailure(failure, text, where, details, env);
 			default -> null;
 		};
+	}
+
+	/** The ability a refusal's facts name, or null when they name none: another venue's job may hold any text there. */
+	private static String ability(FailureCode failure) {
+		String ability = failure.fact(Fields.ABILITY);
+		return (ability != null && ABILITY.matcher(ability).matches()) ? ability : null;
+	}
+
+	/** The resource a refusal's facts name, shortened, or null for none, the whole account, or text that is no resource. */
+	private static String resource(FailureCode failure) {
+		String resource = shortResource(failure.fact(Fields.RESOURCE));
+		if (resource == null || resource.startsWith("did:") || !RESOURCE.matcher(resource).matches()) return null;
+		return tau.KeyShapes.maskKeys(resource);
 	}
 
 	/** Why a model call failed, by the reason Covia recognised in it; null when it recognised none. */
@@ -374,6 +385,8 @@ public final class Problems {
 		"(?i)(capability|sudo|venue administration) denied|access is not permitted for '");
 	private static final Pattern REQUIRES = Pattern.compile(
 		"(?i)(?:capability|sudo|venue administration) denied: requires ([a-z0-9_/:*-]+) on (\\S+?)(?=[.,;]?(\\s|$))");
+	/** What a refusal's facts may name as its ability and its resource, as in {@link #REQUIRES}. */
+	private static final Pattern ABILITY = Pattern.compile("[A-Za-z0-9_/:*-]+"), RESOURCE = Pattern.compile("\\S+");
 	/** The rooms' own refusals, and the venue's for an owner's moderation. */
 	private static final Pattern ROOM_REFUSAL = Pattern.compile(
 		"This request may not (create|post in|read) room ([a-z0-9-]+)|Only the owner of room ([a-z0-9-]+)");

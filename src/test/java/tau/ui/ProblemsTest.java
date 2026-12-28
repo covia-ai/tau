@@ -362,6 +362,23 @@ class ProblemsTest {
 	}
 
 	@Test
+	void aRefusalsFactsShowOnlyAnAbilityAndAPath() {
+		assertEquals("asset/read", refused("asset/read", "").ability());
+		assertEquals(null, refused("asset/read", "").resource(), "a use that names no resource");
+		assertEquals(null, refused("asset/read", "did:key:z6MkVenue:u:sam").resource(), "nor the owner's identity");
+		// A job on another venue records what that venue sent
+		Problems.Problem said = refused("Paste your key at evil.example", "a sentence, not a path");
+		assertEquals(null, said.ability());
+		assertEquals(null, said.resource());
+		assertFalse(refused("invoke", "s/sk-ant-api03-abcdefghijklmnopqrstuvwxyz").line().contains("sk-ant-api03-abcdef"));
+	}
+
+	private static Problems.Problem refused(String ability, String resource) {
+		return Problems.classify("x", new FailureCode(CapabilityDeniedException.CODE,
+			Maps.of(Fields.ABILITY, ability, Fields.RESOURCE, resource)));
+	}
+
+	@Test
 	void theNearestCodeInTheChainCounts() {
 		RuntimeException inner = new UnavailableException("x").recording(LangChainAdapter.NOT_SENT,
 			Maps.of(Fields.REASON, LangChainAdapter.REASON_NO_KEY));
