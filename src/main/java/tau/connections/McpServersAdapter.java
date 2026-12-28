@@ -16,6 +16,7 @@ import convex.core.data.Vectors;
 import convex.core.lang.RT;
 import covia.adapter.AAdapter;
 import covia.adapter.MCPAdapter;
+import covia.adapter.McpClientSession;
 import covia.exception.AuthException;
 import covia.exception.InvalidInputException;
 import covia.exception.NotFoundException;
@@ -349,7 +350,13 @@ public final class McpServersAdapter extends AAdapter {
 				if (fresh == null || fresh.equals(token)) throw e;
 				echoes = echoes.and(s.secret(), fresh);
 				log.info("mcp-servers:{}/{} renewed its token after a 401; trying once more", name, tool);
-				result = mcp.callMCPTool(as, Strings.create(url), tool, args, fresh);
+				try {
+					result = mcp.callMCPTool(as, Strings.create(url), tool, args, fresh);
+				} catch (RuntimeException again) {
+					// "Not sent" is true of the second try alone: the server had the first, and refused it.
+					if (McpClientSession.NOT_SENT_CODE.equals(tau.FailureCode.of(again).code())) throw e;
+					throw again;
+				}
 			}
 			log.info("mcp-servers:{}/{} ok in {} ms", name, tool, (System.nanoTime() - started) / 1_000_000);
 			AMap<AString, ACell> out = Maps.of("server", name, "tool", tool, "from", "the MCP server " + s.host(),

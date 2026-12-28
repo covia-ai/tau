@@ -46,6 +46,28 @@ import tau.FailureCode;
 class ProblemsTest {
 
 	@Test
+	void aLinkedAgentsFailureIsItsOwnNotTheModels() {
+		// What the far agent says of its own model or time limit is not this computer's to fix.
+		Problems.Problem gaveUp = Problems.classify("Remote task FAILED: LLM call timed out after 50s");
+		assertEquals(Problems.Kind.LINKED_AGENT, gaveUp.kind());
+		assertFalse(gaveUp.tryThis().contains("Settings"), gaveUp.tryThis());
+		Problems.Problem key = Problems.classify("Remote SendMessage failed: HTTP 401");
+		assertEquals(Problems.Kind.LINKED_AGENT, key.kind());
+		assertTrue(key.tryThis().contains("Replace the key"), key.tryThis());
+		Problems.Problem busy = Problems.classify("Remote agent rejected the message: {\"message\":\"Task not found\",\"code\":-32001}");
+		assertEquals(Problems.Kind.LINKED_AGENT, busy.kind());
+		assertTrue(busy.tryThis().contains("once it has answered"), busy.tryThis());
+		assertEquals(busy.what(), Problems.classify("Job has no agent interaction accepting messages").what());
+		assertTrue(Problems.classify("Remote agent did not acknowledge the message (HTTP 504)").what().contains("may or may not"));
+		assertEquals(Problems.Kind.LINKED_AGENT,
+			Problems.classify("Remote task FAILED: Capability denied: requires crud/write on w/x").kind(), "its refusal, not this computer's");
+		Problems.Problem unknown = Problems.classify("Remote SendMessage error: {\"message\":\"no such conversation\"}");
+		assertEquals(Problems.Kind.LINKED_AGENT, unknown.kind());
+		assertTrue(unknown.tryThis().contains("start a new chat"), unknown.tryThis());
+		assertEquals(Problems.Kind.MODEL_TOO_SLOW, Problems.classify("LLM call timed out after 50s").kind(), "the owner's own model keeps its advice");
+	}
+
+	@Test
 	void theCommonFailuresEachGetTheirOwnKind() {
 		assertEquals(Problems.Kind.MODEL_AUTH, Problems.classify("HTTP 401: {\"error\":{\"type\":\"authentication_error\","
 			+ "\"message\":\"invalid x-api-key\"}}").kind());
@@ -428,6 +450,7 @@ class ProblemsTest {
 			case CONNECTION_LOST -> "Model provider x lost the connection before finishing its reply for model y; retry";
 			case UNREADABLE_ANSWER -> "Model provider x answered for model y with a response the venue could not read";
 			case OLLAMA_MODEL_MISSING -> "Model provider ollama has no model y, or the url names no model API";
+			case LINKED_AGENT -> "Remote task FAILED: it gave up";
 			case OTHER -> "odd";
 			case PLAN -> "(HTTP 402, plan_paused: x)";
 		};

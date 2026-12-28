@@ -72,9 +72,15 @@ public final class ClaudeCode {
 
 	/**
 	 * What a coding agent may do without asking, as Claude Code allow rules:
-	 * its own file, search and sub-agent tools, and the shell commands of
+	 * its own editing and sub-agent tools, web search, and the shell commands of
 	 * building, testing, package management, version control and looking around
 	 * a checkout, across the common languages.
+	 *
+	 * <p>{@code Read} and {@code Grep} are not named: reading the project's own
+	 * folder needs no rule, and one would open every other folder too.
+	 * {@code Glob}, which only lists names, is: on macOS and Linux Claude Code
+	 * leaves both search tools out unless a rule names one. Editing needs a
+	 * rule, so {@link #EDITS_IN_FOLDER} keeps it there.</p>
 	 *
 	 * <p>Absent on purpose: commands that run arbitrary code, and general file
 	 * commands. That is interpreters and REPLs ({@code python},
@@ -87,10 +93,10 @@ public final class ClaudeCode {
 	 * the ways to move data out or destroy ({@code curl}, {@code ssh},
 	 * {@code rm}). In the default mode ({@link #options}) whatever is not on
 	 * the list is refused, apart from Claude Code's own read-only commands in
-	 * the project. This is a narrowing, not a sandbox: what is on the
-	 * list can reach files outside the project, a build tool runs the project's
-	 * own build scripts, and git runs its hooks, so a checkout the agent may
-	 * change can still run code as the owner.</p>
+	 * the project. This is a narrowing, not a sandbox: a command on the list may
+	 * reach files outside the project, a build tool runs the project's own build
+	 * scripts, and git runs its hooks, so a checkout the agent may change can
+	 * still run code as the owner.</p>
 	 *
 	 * <p>The rules address Claude Code's Bash tool. Its PowerShell tool (on
 	 * Windows) accepts no per-command rules in the current CLI — only the whole
@@ -99,7 +105,7 @@ public final class ClaudeCode {
 	 * first.</p>
 	 */
 	public static final List<String> DEVELOPER_TOOLS = List.of(
-		"Read", "Glob", "Grep", "Edit", "Write", "MultiEdit", "NotebookEdit", "Task", "Agent", "TodoWrite", "WebSearch",
+		"Glob", "Edit", "Write", "MultiEdit", "NotebookEdit", "Task", "Agent", "TodoWrite", "WebSearch",
 		// version control
 		"Bash(git:*)", "Bash(gh:*)", "Bash(patch:*)",
 		// build and test, by ecosystem
@@ -128,6 +134,16 @@ public final class ClaudeCode {
 	private static final AString USER = Strings.create("user");
 	private static final AString DESCRIPTION = Strings.create("description");
 	private static final AString OPTIONS = Strings.create("options");
+	private static final AString DEFAULTS = Strings.create("defaults");
+	private static final AString SETTINGS = Strings.create("settings");
+
+	/**
+	 * Claude Code's own setting that keeps its editing tools in the job's
+	 * folder, with links followed. Shell commands are left to the allow list:
+	 * the matching setting for reads judges them as well, builds included.
+	 */
+	private static final AMap<AString, ACell> EDITS_IN_FOLDER = Maps.of("permissions", Maps.of(
+		"blockWritesOutsideWorkingDirectories", CVMBool.TRUE));
 
 	/**
 	 * What a job Tau hands to Claude Code starts with, chosen in
@@ -396,23 +412,30 @@ public final class ClaudeCode {
 		for (var entry : new java.util.TreeMap<>(folders).entrySet()) {
 			AString name = Strings.create(entry.getKey());
 			if (projects.get(name) != null) continue;
-			projects = projects.assoc(name, project(entry.getKey(), entry.getValue(), choices));
+			projects = projects.assoc(name, project(entry.getKey(), entry.getValue(), choices, config));
 		}
 		return config.assoc(PROJECTS, projects);
 	}
 
-	/** A project of Tau's making at {@code dir}: its description, and the options the owner's {@code choices} give. */
-	private static AMap<AString, ACell> project(String name, Path dir, Choices choices) {
+	/**
+	 * A project of Tau's making at {@code dir}: its description, and the options
+	 * the owner's {@code choices} give. Claude Code {@code settings} of the
+	 * owner's own, in the {@code defaults} of {@code config}, stand as they are:
+	 * a project's would replace them, and agents can read a project's.
+	 */
+	private static AMap<AString, ACell> project(String name, Path dir, Choices choices, AMap<AString, ACell> config) {
 		String limits = "worked on without asking (developer tools allowed"
 			+ (choices.auto() ? "; Claude Code's auto mode judges the rest" : "; anything else is refused") + ").";
 		String description = PROJECT.equals(name)
 			? APP_NAME + "'s own source, " + limits + " Empty until cloned from " + REPOSITORY + " (git clone " + REPOSITORY
 				+ " .); then build with mvn package and run its tests with mvn test."
 			: "A folder the owner chose in Settings, " + limits;
+		AMap<AString, ACell> options = options(choices);
+		if (RT.getIn(config, DEFAULTS, SETTINGS) != null) options = options.dissoc(SETTINGS);
 		return Maps.of(
 			PATH, Strings.create(dir.toString()),
 			DESCRIPTION, Strings.create(description),
-			OPTIONS, options(choices));
+			OPTIONS, options);
 	}
 
 	/** The adapter configuration with the projects it declares, or with none once the owner has turned jobs off. */
@@ -441,7 +464,7 @@ public final class ClaudeCode {
 			log.warn("Could not create the Tau checkout directory {}: {}", dir, e.getMessage());
 			return config;
 		}
-		return config.assoc(PROJECTS, projects.assoc(Strings.create(PROJECT), project(PROJECT, dir, choices)));
+		return config.assoc(PROJECTS, projects.assoc(Strings.create(PROJECT), project(PROJECT, dir, choices, config)));
 	}
 
 	/** The default project's Claude Code options under the owner's {@code choices}. */
@@ -485,6 +508,7 @@ public final class ClaudeCode {
 			Strings.create("mcpConfig"), Maps.of(Strings.create("mcpServers"), Maps.empty()),
 			Strings.create("strictMcpConfig"), CVMBool.TRUE,
 			Strings.create("env"), env);
+		if (!choices.auto()) options = options.assoc(SETTINGS, EDITS_IN_FOLDER);
 		if (!denied.isEmpty()) options = options.assoc(Strings.create("disallowedTools"), RT.cvm(denied));
 		if (choices.budgetUsd() > 0) options = options.assoc(Strings.create("maxBudgetUsd"), convex.core.data.prim.CVMDouble.create(choices.budgetUsd()));
 		return options;

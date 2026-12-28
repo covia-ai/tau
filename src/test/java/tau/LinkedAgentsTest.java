@@ -305,6 +305,10 @@ class LinkedAgentsTest {
 			}
 		}
 		String why = LinkedAgents.reason(failure);
+		// The venue's refusal of a local address is said for the owner, not as a line to edit.
+		assertEquals(LinkedAgents.LOCAL_ADDRESS, LinkedAgents.reason(new IllegalArgumentException(
+			"Host resolves to a private/internal address: nas (resolved to 10.0.0.2). Add it to adapters.http.allowedHosts if this is intentional.")));
+		assertTrue(LinkedAgents.LOCAL_ADDRESS.startsWith("That address is on this computer or a private network"));
 		assertTrue(why.contains("401"), why);
 		assertFalse(why.toLowerCase(java.util.Locale.ROOT).contains("model"), why);
 		assertFalse(why.contains("wrong"), "the key is not in the reason");
