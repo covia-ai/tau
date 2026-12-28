@@ -137,7 +137,7 @@ public final class ClaudeCodePanel extends SettingsPage {
 			"A job stops once it has used this much, as Claude Code estimates it in US dollars, unless it was given a limit of its own. On a Claude plan nothing extra is charged: it limits how much of your plan one job uses.",
 			cap);
 		addField("Folder",
-			"Jobs on " + APP_NAME + "'s own source work in this folder. Anything outside it is refused unless Other commands is on.",
+			"Jobs on " + APP_NAME + "'s own source work in this folder. It isn't a barrier: a job can also reach files outside it.",
 			column(folder, line(changeFolder, defaultFolder)));
 		changeFolder.addActionListener(e -> chooseFolder(ClaudeCode.PROJECT));
 		defaultFolder.addActionListener(e -> removeFolder(ClaudeCode.PROJECT));
@@ -155,7 +155,7 @@ public final class ClaudeCodePanel extends SettingsPage {
 			save(host.claudeCodeChoices().withAuto(judged.isSelected()));
 		});
 		addField("Other commands",
-			"Off: any other command, such as running a script with python or node or reading a file outside the folder, is refused. On: Claude Code's own safety checks decide, and an allowed script can do anything you can.",
+			"Off: any other command, such as running a script with python or node, is refused unless the job was given it. On: Claude Code's own safety checks decide, and an allowed script can do anything you can.",
 			judged);
 		github.setOpaque(false);
 		github.addActionListener(e -> {
@@ -174,7 +174,7 @@ public final class ClaudeCodePanel extends SettingsPage {
 		addField("Internet", "Web search and package installs. Most builds need this to download what a project depends on.",
 			internet);
 		addValueRow("Your accounts in Claude Code",
-			"Jobs can't use Gmail, Slack, or any other account you've signed in to in Claude Code.", Labels.text("All off"));
+			"Jobs aren't given Gmail, Slack, or any other account you've signed in to in Claude Code.", Labels.text("All off"));
 		addValueRow("Environment variables",
 			"Jobs see the environment " + APP_NAME + " started with, including any keys set in your shell.",
 			Labels.muted("Can't limit this yet"));

@@ -120,7 +120,9 @@ builds download what they depend on). The same settings cover any
 [folder you choose there](#choosing-folders-in-settings). As in any Covia
 project, they are what a job starts with: an agent that may run Claude Code can
 choose a different spending limit, commands or internet use for one job. Your
-GitHub sign-in and your accounts in Claude Code aren't among those choices.
+GitHub sign-in and your accounts in Claude Code aren't among those choices, but
+a job given other commands can do anything you can, including use those
+sign-ins.
 A project you declare in `config.json`
 sets its own options and runs without this page, since declaring it was your
 choice, but **Turn off** stops every project, yours included, until you turn
@@ -137,13 +139,14 @@ sub-agent tools, and the shell commands of building, testing, package
 managers, git and looking around, across the common languages; the list is
 `ClaudeCode.DEVELOPER_TOOLS`. Headless, nobody can answer a prompt, so those
 go through without one and anything else is refused (Claude Code's `dontAsk`
-mode). The list leaves out on purpose whatever runs arbitrary code or reaches
-any file wherever it is: interpreters (`python`, `node`, `java`, `jshell`),
+mode). The list leaves out on purpose whatever runs arbitrary code, and general
+file commands: interpreters (`python`, `node`, `java`, `jshell`),
 runners of downloaded packages (`npx`, `pipx`, `uv`), wrappers that run
-another command (`xargs`, `timeout`), general file readers and writers (`cat`,
+another command (`xargs`, `timeout`), file readers and writers (`cat`,
 `cp`, `mv`, `tee`, `sed`, `awk`, `find`, archive tools), and moving data out
-or deleting. It narrows what a job can do and is no sandbox: a build tool
-runs the project's own build scripts, and git its hooks. *Settings →
+or deleting. It narrows what a job can do and is no sandbox: what is on the
+list can reach files outside the folder, a build tool runs the project's own
+build scripts, and git its hooks. *Settings →
 Connections → Claude Code → Other commands* is the owner's choice of
 Claude Code's `auto` mode instead, whose own safety checks then judge what
 the list does not cover.
@@ -192,8 +195,8 @@ change, and when you open the page, leaving out a folder that has gone or no
 longer passes. The page then says so beside that folder. When it is the `tau`
 project's, that project is left out too: jobs never move to `~/.tau/code/tau`
 unless you press **Use the default**. It does not
-look for links *inside* a chosen folder, and with *Other commands* on Claude
-Code's own checks, not the folder, decide what a job reaches.
+look for links *inside* a chosen folder. The folder is where a job works, not a
+limit on what it can reach.
 
 The choices are kept in `~/.tau/claude-code-folders.json`, a name to a folder
 each, which a backup copies. A project `config.json` declares keeps its name

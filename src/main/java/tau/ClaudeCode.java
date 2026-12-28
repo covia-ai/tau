@@ -72,13 +72,12 @@ public final class ClaudeCode {
 
 	/**
 	 * What a coding agent may do without asking, as Claude Code allow rules:
-	 * its own file, search and sub-agent tools, which Claude Code confines to
-	 * the project, and the shell commands of building, testing, package
-	 * management, version control and looking around a checkout, across the
-	 * common languages.
+	 * its own file, search and sub-agent tools, and the shell commands of
+	 * building, testing, package management, version control and looking around
+	 * a checkout, across the common languages.
 	 *
-	 * <p>Absent on purpose: commands that run arbitrary code or reach any file
-	 * wherever it is. That is interpreters and REPLs ({@code python},
+	 * <p>Absent on purpose: commands that run arbitrary code, and general file
+	 * commands. That is interpreters and REPLs ({@code python},
 	 * {@code node}, {@code java}, {@code jshell} and the like), runners of
 	 * downloaded packages ({@code npx}, {@code pipx}, {@code uv},
 	 * {@code conda}), wrappers that run another command ({@code xargs},
@@ -87,9 +86,10 @@ public final class ClaudeCode {
 	 * {@code tee}, {@code sed}, {@code awk}, {@code find}, archive tools), and
 	 * the ways to move data out or destroy ({@code curl}, {@code ssh},
 	 * {@code rm}). In the default mode ({@link #options}) whatever is not on
-	 * the list is refused. This is a narrowing, not a sandbox: a build tool
-	 * runs the project's own build scripts, and git runs its hooks, so a
-	 * checkout the agent may change can still run code as the owner.</p>
+	 * the list is refused. This is a narrowing, not a sandbox: what is on the
+	 * list can reach files outside the project, a build tool runs the project's
+	 * own build scripts, and git runs its hooks, so a checkout the agent may
+	 * change can still run code as the owner.</p>
 	 *
 	 * <p>The rules address Claude Code's Bash tool. Its PowerShell tool (on
 	 * Windows) accepts no per-command rules in the current CLI — only the whole
