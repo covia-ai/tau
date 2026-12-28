@@ -13,10 +13,10 @@ component has changed, and the watcher reads it and tells whoever asked. It live
   noticing that a request has arrived.
 - **The lattice's callback only marks.** It runs on the thread that wrote the
   value, which may hold a claim others wait for. It sets a flag and wakes the
-  watcher's thread: it takes no lock, reads no value and never waits.
-- **One thread does the reading.** It reads what was marked, at most four
-  times a second. Once a second it also reads what the lattice cannot tell it
-  about.
+  watcher's thread: it takes no lock, reads no value and never waits. Put no
+  work there.
+- **One thread does the reading.** It reads the first change after a quiet
+  spell at once, and then at most once a second while changes go on.
 - **Hidden views pause; observers continue.** View watches follow Swing's
   showing state and pause while minimised. Explicit observers do not.
 - **A view can ask to be told its value has gone.** One that does not keeps
@@ -57,8 +57,8 @@ ends, as the app does for the Inbox on lock, principal switch and exit
    thread. The watcher's callback marks its watch and wakes the watcher's
    thread.
 2. That daemon thread reads the marked components and compares immutable
-   values. A burst is one read: after one, the next waits a quarter of a second,
-   unless a view comes on screen or asks for a refresh.
+   values. A burst is one read: after one, the next waits a second, unless a
+   view comes on screen or asks for a refresh.
 3. Changed values are delivered together on Swing's event thread.
 
 Once a second a pass also reads what has no component to watch, tries a failed
@@ -102,6 +102,8 @@ handles a screen holds stay live as the venue changes.
 ## Known limits
 
 - Convex marks lattice watches as experimental. Only the watcher uses them.
+- Convex compares the old and new value on the writer's thread before it calls
+  a watch, which hashes what changed. Tau cannot move that work.
 - What combines several components (Skills, Schedule, secrets, the Inbox, rooms,
   connected tools) and agents' run states, which are not in the lattice, are
   still read once a second.

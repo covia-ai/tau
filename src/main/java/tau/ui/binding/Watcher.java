@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -61,8 +62,12 @@ public final class Watcher {
 
 	/** How long after one pass the next starts. */
 	static final long PERIOD_MILLIS = 1000;
-	/** The least time between two reads of what has changed: a chat turn makes several changes a second. */
-	static final long GATHER_MILLIS = 250;
+	/**
+	 * The least time between two reads of what has changed. The first change
+	 * after a quiet spell is read at once; a chat turn makes several a second,
+	 * and a view may do real work for each it is told of.
+	 */
+	static final long GATHER_MILLIS = 1000;
 
 	private static final Watcher SHARED = startShared();
 
@@ -73,6 +78,8 @@ public final class Watcher {
 	/** A view asked for a read now, which does not wait for a burst to gather. */
 	private volatile boolean asked;
 	private volatile boolean stopped;
+	/** How long after one pass the next starts; a test may put it off to see what wakes the thread. */
+	long periodMillis = PERIOD_MILLIS;
 	final Predicate<Component> showing;
 	final Predicate<Component> minimised;
 
@@ -107,7 +114,7 @@ public final class Watcher {
 
 	/** The watcher's thread: sleeps until the next pass is due or something is marked. */
 	private void run() {
-		long period = TimeUnit.MILLISECONDS.toNanos(PERIOD_MILLIS);
+		long period = TimeUnit.MILLISECONDS.toNanos(periodMillis);
 		long gather = TimeUnit.MILLISECONDS.toNanos(GATHER_MILLIS);
 		long passed = System.nanoTime();
 		long read = passed - gather;
@@ -115,8 +122,9 @@ public final class Watcher {
 			long now = System.nanoTime();
 			long wait = passed + period - now;
 			if (wait <= 0) {
-				pass();
+				boolean changed = pass();
 				passed = System.nanoTime();
+				if (changed) read = passed;
 				continue;
 			}
 			if (marked.get()) {
@@ -287,10 +295,10 @@ public final class Watcher {
 	/**
 	 * One pass over every live watch, reading those that are not told of
 	 * changes, and any marked, and checking that each view is still on screen.
-	 * On the watcher's thread, or a test's.
+	 * On the watcher's thread, or a test's. Returns whether any was marked.
 	 */
-	void pass() {
-		read(true);
+	boolean pass() {
+		return read(true);
 	}
 
 	/** Reads the watches marked since they were last read. On the watcher's thread, or a test's. */
@@ -298,13 +306,15 @@ public final class Watcher {
 		read(false);
 	}
 
-	private void read(boolean all) {
+	private boolean read(boolean all) {
+		boolean changed = false;
 		// Lowered before the marks are read: a change from here on raises it again.
 		marked.set(false);
 		asked = false;
 		try {
 			List<Runnable> work = new ArrayList<>();
 			for (Watch<?> watch : live) {
+				changed |= watch.stale && watch.subscribed;
 				if (watch.stale || (all && !watch.subscribed)) work.add(watch.sample());
 				else if (all) work.add(watch::check);
 			}
@@ -313,6 +323,7 @@ public final class Watcher {
 			// A pass must never end the thread that serves every view.
 			log.warn("A watcher pass failed", t);
 		}
+		return changed;
 	}
 
 	private static void post(List<Runnable> work) {
@@ -349,6 +360,8 @@ public final class Watcher {
 		volatile boolean active = true;
 		volatile boolean closed;
 		private volatile V last;
+		/** Values on their way to the event thread: until they land, {@link #last} is not what the view will show. */
+		private final AtomicInteger underWay = new AtomicInteger();
 		private volatile boolean delivered;
 		private boolean failing; // the watcher's thread only
 
@@ -377,6 +390,8 @@ public final class Watcher {
 				subscribed = true;
 			} catch (UnsupportedOperationException e) {
 				// A computed or fixed component has nothing to say when it changes: it is read on every pass.
+			} catch (RuntimeException e) {
+				log.warn("Could not watch a lattice component; reading it on every pass", e);
 			}
 		}
 
@@ -419,16 +434,25 @@ public final class Watcher {
 			}
 			failing = false;
 			if (value == null) {
-				return (gone == null) ? this::check : () -> {
-					if (check()) departed();
-					else stale = true;
-				};
+				if (gone != null) return landing(this::departed);
+				stale = true; // looked for again at the next pass: some reads give null when they fail
+				return this::check;
 			}
-			if (delivered && Objects.equals(value, last)) return this::check;
+			if (delivered && underWay.get() == 0 && Objects.equals(value, last)) return this::check;
 			V next = value;
+			return landing(() -> deliver(next));
+		}
+
+		/** {@code step} for the event thread to run if the view still wants values. */
+		private Runnable landing(Runnable step) {
+			underWay.incrementAndGet();
 			return () -> {
-				if (check()) deliver(next);
-				else stale = true; // minimised meanwhile: read once it is back
+				try {
+					if (check()) step.run();
+					else stale = true; // minimised meanwhile: read once it is back
+				} finally {
+					underWay.decrementAndGet();
+				}
 			};
 		}
 

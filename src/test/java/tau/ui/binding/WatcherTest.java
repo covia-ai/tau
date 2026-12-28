@@ -372,17 +372,63 @@ class WatcherTest {
 		assertEquals(reads + 1, fixed.reads.get());
 	}
 
+	/** A value that comes back while the change from it still waits for a busy event thread must be shown again. */
 	@Test
-	void theThreadWakesForAChange() throws Exception {
+	void aValueThatReturnsWhileTheEventThreadIsBusyIsShown() throws Exception {
+		AtomicInteger gone = new AtomicInteger();
+		SwingUtilities.invokeAndWait(() -> watcher.add(view, component, component::value, seen::add, gone::incrementAndGet));
+		show(true);
+		SwingUtilities.invokeAndWait(() -> { // nothing the watcher hands over runs until this returns
+			root.set(CVMLong.create(2));
+			watcher.changes();
+			root.set(CVMLong.create(1));
+			watcher.changes();
+		});
+		settle();
+		assertEquals(CVMLong.create(1), seen.get(seen.size() - 1));
+		int told = seen.size();
+		SwingUtilities.invokeAndWait(() -> {
+			root.set(null);
+			watcher.changes();
+			root.set(CVMLong.create(1));
+			watcher.changes();
+		});
+		settle();
+		assertEquals(1, gone.get());
+		assertEquals(told + 1, seen.size(), "back after it was told gone");
+	}
+
+	@Test
+	void aChangeDroppedByMinimisingIsReadOnceBack() throws Exception {
+		follow(view);
+		show(true);
+		SwingUtilities.invokeAndWait(() -> {
+			root.set(CVMLong.create(2));
+			watcher.changes(); // read, and minimised before it lands
+			minimised.add(view);
+		});
+		settle();
+		assertEquals(1, seen.size());
+		minimised.remove(view);
+		pass(); // finds it restored
+		settle();
+		assertEquals(CVMLong.create(2), seen.get(seen.size() - 1));
+	}
+
+	/** With its next pass an hour away, only the change can have woken the thread. */
+	@Test
+	void aChangeWakesTheThread() throws Exception {
 		Watcher running = new Watcher(true, onScreen::contains, minimised::contains);
+		running.periodMillis = TimeUnit.HOURS.toMillis(1);
 		running.start();
-		BlockingQueue<ACell> told = new LinkedBlockingQueue<>();
-		List<Watcher.Watch<ACell>> made = new ArrayList<>();
-		SwingUtilities.invokeAndWait(() -> made.add(running.add(null, component, component::value, told::add, null)));
-		assertEquals(CVMLong.create(1), told.poll(10, TimeUnit.SECONDS));
-		root.set(CVMLong.create(2));
-		assertEquals(CVMLong.create(2), told.poll(10, TimeUnit.SECONDS));
-		SwingUtilities.invokeAndWait(made.get(0)::close);
-		running.stop();
+		try {
+			BlockingQueue<ACell> told = new LinkedBlockingQueue<>();
+			SwingUtilities.invokeAndWait(() -> running.add(null, component, component::value, told::add, null));
+			assertEquals(CVMLong.create(1), told.poll(10, TimeUnit.SECONDS));
+			root.set(CVMLong.create(2));
+			assertEquals(CVMLong.create(2), told.poll(10, TimeUnit.SECONDS));
+		} finally {
+			running.stop();
+		}
 	}
 }
