@@ -198,52 +198,16 @@ class AssistantScopeTest {
 		allowed("v/ops/skills/list", Maps.empty(), tau);
 		allowed(ChatSession.CONTEXT_OP, Maps.empty(), tau);
 		allowed("v/ops/tau/info", Maps.empty(), tau);
-		// PROBE (temporary): what the scoped assistant may read of the owner's jobs.
-		StringBuilder probe = new StringBuilder();
-		probe.append("covers crud/read j: ").append(covers(tau, owner + "/j", "crud/read"));
-		probe.append("; covers job/read j: ").append(covers(tau, owner + "/j", "job/read"));
-		for (String op : new String[] { "v/ops/covia/list", "v/ops/covia/read", ChatSession.INSPECT_OP }) {
-			try {
-				run(op, Maps.of("path", "j"), tau);
-				probe.append("; ").append(op).append(" j: allowed");
-			} catch (Exception e) {
-				probe.append("; ").append(op).append(" j: ").append(rootMessage(e), 0, Math.min(60, rootMessage(e).length()));
-			}
-		}
-		try {
-			run("v/ops/job/status", Maps.of("id", "0000"), tau);
-			probe.append("; job/status: allowed");
-		} catch (Exception e) {
-			probe.append("; job/status: ").append(rootMessage(e), 0, Math.min(80, rootMessage(e).length()));
-		}
-		java.util.Map<String, ACell> outward = new java.util.LinkedHashMap<>();
-		outward.put("v/ops/http/get", Maps.of("url", "https://example.com/"));
-		outward.put("v/ops/grid/run", Maps.of("venue", "https://example.com", "operation", "v/ops/auth/whoami", "input", Maps.empty()));
-		outward.put("v/ops/job/status", Maps.of("id", "0000", "venue", "https://example.com"));
-		outward.put("v/ops/mcp/tools-list", Maps.of("server", "https://example.com/mcp", "url", "https://example.com/mcp"));
-		outward.put("v/ops/a2a/agent-card", Maps.of("url", "https://example.com/"));
-		outward.put("v/ops/remoteagent/request", Maps.of("venue", "https://example.com", "agentId", "x", "input", Maps.of("text", "hello")));
-		outward.put("v/ops/tau/list-envoys", Maps.empty());
-		outward.put("v/ops/mcp-servers/tools", Maps.empty());
-		outward.put("v/ops/covia/list", Maps.of("path", "x/room"));
-		outward.put("v/ops/agent/list", Maps.empty());
-		outward.put("v/ops/token/list", Maps.empty());
-		for (var e : outward.entrySet()) {
-			try {
-				run(e.getKey(), e.getValue(), tau);
-				probe.append(" || ").append(e.getKey()).append(": allowed");
-			} catch (Exception x) {
-				String m = rootMessage(x);
-				probe.append(" || ").append(e.getKey()).append(": ").append(m, 0, Math.min(170, m.length()));
-			}
-		}
-		if (probe.length() > 0) throw new AssertionError(probe.toString());
 		allowed("v/ops/tau/report-skill-feedback", Maps.of("category", "improvement", "summary", "A test idea",
 			"failedAction", "none"), tau);
 		allowed("v/ops/speech/engines", Maps.empty(), tau);
 		allowed("v/ops/skills/read", Maps.of("skill", "v/skills/root/skills"), tau);
 		allowed("v/ops/claudecode/projects", Maps.empty(), tau);
 		allowed("v/ops/claudecode/sessions", Maps.empty(), tau);
+		// It follows a job it knows, and may not list the owner's jobs: the diagnostics skill says so.
+		assertTrue(covers(tau, owner + "/j", "job/read"), "follows a known job");
+		needsMore("v/ops/covia/list", Maps.of("path", "j"), tau);
+		needsMore("v/ops/tau/jobs", Maps.empty(), tau);
 		// Running Claude Code needs the CLI, so the check its adapter makes (Tau makes the projects the owner's,
 		// ClaudeCode.own) is made here as it makes it.
 		engine().requireLocalAccess(tau, Strings.create(owner + "/claudecode/" + ClaudeCode.PROJECT), Strings.create("claudecode/run"));

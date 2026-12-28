@@ -45,7 +45,7 @@ class AssistantInventoryTest {
 		"v/ops/agent/create", "v/ops/agent/request", "v/ops/agent/message",
 		"v/ops/agent/sessions", "v/ops/tau/ask-odin", "v/ops/scheduler/schedule",
 		"v/ops/scheduler/list", "v/ops/scheduler/trigger", "v/ops/hitl/list", "v/ops/notify/send", "v/ops/notify/withdraw", "v/ops/skills/list", "v/ops/skills/read",
-		"v/ops/tau/info", "v/ops/tau/jobs", "v/ops/speech/engines", "v/ops/claudecode/projects", "v/ops/claudecode/sessions",
+		"v/ops/tau/info", "v/ops/speech/engines", "v/ops/claudecode/projects", "v/ops/claudecode/sessions",
 		"v/ops/websocket/list");
 
 	/** Run in AssistantScopeTest under the set: each raises one Inbox card, and goes ahead once approved. */
