@@ -40,9 +40,10 @@ such as `convex:main`, its address as `#n`, its credential as `s/NAME`, its
 custody as the user's DID, and optionally a peer. Its currency is the
 network's native coin, `<network>/slip44:864`. A payment is a transfer to a
 parsed `#n` address, signed where the key is kept; the treasury never sees
-the key. Convex's refusal of the transaction (insufficient funds, or a bad
-sequence number, for example) counts as not paid; no clear answer, or an
-error Convex does not count as a refusal, counts as unknown.
+the key. A payment that never reached its peer, and Convex's refusal of the
+transaction (insufficient funds, or a bad sequence number, for example),
+count as not paid; no clear answer, or an error Convex does not count as a
+refusal, counts as unknown.
 
 Ids of accounts and budgets are lower-case letters, digits, and hyphens,
 starting with a letter or digit, up to 64 characters. Amounts are whole numbers in the currency's smallest

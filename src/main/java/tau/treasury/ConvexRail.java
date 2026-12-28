@@ -6,6 +6,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.regex.Pattern;
 
+import tau.FailureCode;
 import tau.VenueGrants;
 import convex.core.cvm.Address;
 import convex.core.data.ACell;
@@ -17,6 +18,7 @@ import convex.core.data.Vectors;
 import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import convex.core.util.CAIP;
+import covia.adapter.ConvexAdapter;
 import covia.exception.ConflictException;
 import covia.exception.InvalidInputException;
 import covia.api.Abilities;
@@ -123,9 +125,9 @@ public final class ConvexRail implements Rail {
 	/**
 	 * Pays by when a failure happens, not by what it looks like. Anything wrong
 	 * before the payment is handed to Covia means nothing was sent. Once it is
-	 * handed over, Covia's jobs reword a failure on the way back, so a timeout or
-	 * a connection lost after sending cannot be told from one before: only
-	 * Convex's own answer that it refused the transaction says nothing moved.
+	 * handed over, only two things say nothing moved: Covia's code for a call
+	 * that never reached its peer, and Convex's own answer that it refused the
+	 * transaction. A timeout or a connection lost later may have paid.
 	 */
 	@Override
 	public CompletableFuture<ACell> pay(AMap<AString, ACell> account, AString recipient, long amount) {
@@ -150,6 +152,9 @@ public final class ConvexRail implements Rail {
 		}
 		return engine.jobs().invokeInternal(OP_USER_SUDO, sudo, asVenue).handle((result, failure) -> {
 			if (failure != null) {
+				if (ConvexAdapter.NOT_SENT.equals(FailureCode.of(failure).code())) {
+					throw new CompletionException(new NotPaid("Not sent: " + rootMessage(failure)));
+				}
 				throw new CompletionException(new ConflictException(
 					"Convex gave no clear answer, so whether it was paid is not known: " + rootMessage(failure)));
 			}

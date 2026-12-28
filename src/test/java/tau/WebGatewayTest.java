@@ -1455,6 +1455,28 @@ class WebGatewayTest {
 		assertTrue(web.chatIsPrivate(owner.toString(), "Tau", "0x" + hex), "with the prefix the screen may carry");
 	}
 
+	/** A tool may have any name, so what a call runs is what the venue says it runs. */
+	@Test
+	void theOperationACallRunsDecidesWhetherItReadsPrivateData() throws Exception {
+		AString owner = owner("web-private-operation");
+		assertFalse(privateAfter(owner, Maps.of("name", "tidy", "operation", "v/ops/json/merge")), "a name of the agent's own");
+		assertTrue(privateAfter(owner, Maps.of("name", "tidy")), "one that can't be told counts");
+		assertTrue(privateAfter(owner, Maps.of("name", "tidy", "operation", "v/ops/file/read")));
+		ACell path = Maps.of("input", Maps.of("name", "peek", "input", Maps.of("path", "w/diary")));
+		assertTrue(privateAfter(owner, Maps.of("name", "invoke_tool", "operation", "v/ops/covia/read", "detail", path)),
+			"and what it was given is read inside the call");
+	}
+
+	/** Whether a fresh chat is private once a tool call with {@code data} starts in it. */
+	private static boolean privateAfter(AString owner, AMap<AString, ACell> data) throws Exception {
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		Blob sid = tau.getExecutionScope().sessionId();
+		WebGateway web = venue.engine().findAdapter(WebGateway.class);
+		web.chats().apply(new AgentEvents.Event(owner, Strings.create("Tau"), 1, 0, AgentEvents.TOOL_START,
+			data.assoc(Fields.SESSION_ID, sid)));
+		return web.chatIsPrivate(owner.toString(), "Tau", sid.toHexString());
+	}
+
 	/** Makes {@code owner}'s agent's chat private, as the venue's live events show the agent reading a file. */
 	private static void readsAFile(AString owner, String agentId, RequestContext ctx) {
 		Blob sid = ctx.getExecutionScope().sessionId();
