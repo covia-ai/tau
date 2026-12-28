@@ -110,7 +110,7 @@ class ExternalRequestsTest {
 			new Line(engine().requestContext(home, null), assistant, "the venue", ", the venue, "),
 			new Line(engine().requestContext(owner("line-words-other"), null), assistant, "user did:", "user did:"),
 			new Line(engine().requestContext(home, null), god, "your owner", "\"your owner\" is Tau itself"),
-			new Line(engine().requestContext(owner, null), god, "user did:", "user did:"),
+			new Line(engine().requestContext(owner, null), god, "user did:", "is the user the line names, user did:"),
 			new Line(asker, god, "agent did:", "agent did:"))) {
 			String said = Provenance.of(Maps.of(Fields.CALLER, line.from().getAuthorityDID(), Fields.ROUTE, line.from().getRoute())).text(line.to());
 			assertTrue(said.startsWith(line.words()), said);
@@ -141,6 +141,10 @@ class ExternalRequestsTest {
 			if (!"system".equals(role)) last = null;
 		}
 		assertEquals(java.util.List.of("null", "your owner via token", "null", "your owner directly"), java.util.List.copyOf(lines.values()));
+		for (String rule : java.util.List.of("A message without a line arrived the same way as the one before it",
+			"with no line before it, it is your owner speaking directly", "\"your owner via token\" is whoever holds that token")) {
+			assertTrue(TauAdapter.REQUEST_PROVENANCE.contains(rule), rule);
+		}
 	}
 
 	@Test
