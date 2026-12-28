@@ -7,9 +7,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Collections;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,6 +51,12 @@ public final class ClaudeCodeFolders {
 
 	public static final String FILE = "claude-code-folders.json";
 	private static final Object LOCK = new Object();
+	/** How long a folder has to answer before it counts as not answering, in milliseconds: long enough for a sleeping disk to wake. */
+	static final long ANSWER_WITHIN_MILLIS = 10_000;
+	/** What {@link #folderProblem} says of a folder that has not answered in time. */
+	static final String NOT_ANSWERING = "That folder isn't answering. Check that its drive is connected.";
+	/** The checks under way, one to a folder however often it is asked about. */
+	private static final Map<Check.Of, Check> CHECKING = new ConcurrentHashMap<>();
 
 	private final Path home;
 	/** The venue's store when it is a file, which may sit outside {@link #home}; null otherwise. */
@@ -74,6 +88,8 @@ public final class ClaudeCodeFolders {
 	public SortedMap<String, Path> usable() {
 		SortedMap<String, Path> folders = new TreeMap<>();
 		try {
+			// All at once, so several folders that don't answer cost one wait.
+			for (Path folder : saved().values()) check(folder);
 			for (var entry : saved().entrySet()) {
 				String problem = folderProblem(entry.getValue());
 				if (problem == null) folders.put(entry.getKey(), entry.getValue());
@@ -125,9 +141,78 @@ public final class ClaudeCodeFolders {
 	 * Why a job may not work in {@code folder}, or null when it may. Links are
 	 * followed first, so a link to a refused place is refused as well. Inside
 	 * the data folder only the checkouts under {@code code} are allowed; outside
-	 * it, any folder that does not hold the data folder or the store.
+	 * it, any folder that does not hold the data folder or the store. One on a
+	 * drive that has gone is a problem too, once it has had
+	 * {@value #ANSWER_WITHIN_MILLIS} ms to answer.
 	 */
 	public String folderProblem(Path folder) {
+		return check(folder).answer();
+	}
+
+	/**
+	 * The folders still not answering, done when every one has answered, or
+	 * null when none is waited for: then they can be applied again.
+	 */
+	CompletableFuture<Void> late() {
+		try {
+			CompletableFuture<?>[] waiting = saved().values().stream().map(folder -> CHECKING.get(new Check.Of(home, store, folder)))
+				.filter(Objects::nonNull).map(Check::found).toArray(CompletableFuture[]::new);
+			return (waiting.length == 0) ? null : CompletableFuture.allOf(waiting);
+		} catch (IOException | RuntimeException e) {
+			return null;
+		}
+	}
+
+	/**
+	 * The check of {@code folder} under way, or a new one on a thread of its
+	 * own. A drive that has gone can hold that thread for minutes, and a
+	 * virtual thread held so would keep one of the few that run them all.
+	 */
+	private Check check(Path folder) {
+		return check(new Check.Of(home, store, folder), () -> findProblem(folder), ANSWER_WITHIN_MILLIS);
+	}
+
+	static Check check(Check.Of of, Supplier<String> find, long withinMillis) {
+		Check fresh = new Check(new CompletableFuture<>(), System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(withinMillis));
+		Check under = CHECKING.putIfAbsent(of, fresh);
+		if (under != null) return under;
+		Thread.ofPlatform().daemon().name("tau-claude-code-folder").start(() -> {
+			String problem = null;
+			RuntimeException failure = null;
+			try {
+				problem = find.get();
+			} catch (RuntimeException e) {
+				failure = e;
+			}
+			// Before it is answered, so whoever asks next has the folder looked at again.
+			CHECKING.remove(of);
+			if (failure == null) fresh.found().complete(problem);
+			else fresh.found().completeExceptionally(failure);
+		});
+		return fresh;
+	}
+
+	/** One look at a folder: what it finds, and when it should have answered, in {@link System#nanoTime()}'s terms. */
+	record Check(CompletableFuture<String> found, long due) {
+		record Of(Path home, Path store, Path folder) {
+		}
+
+		/** Why the folder can't be used, or null when it can; waits only until it is due. */
+		String answer() {
+			try {
+				return found.get(Math.max(0, due - System.nanoTime()), TimeUnit.NANOSECONDS);
+			} catch (TimeoutException e) {
+				return NOT_ANSWERING;
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				return NOT_ANSWERING;
+			} catch (ExecutionException e) {
+				throw new IllegalStateException(e.getCause());
+			}
+		}
+	}
+
+	private String findProblem(Path folder) {
 		Path real;
 		try {
 			real = folder.toRealPath();

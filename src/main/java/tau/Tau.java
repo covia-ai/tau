@@ -2153,9 +2153,15 @@ public final class Tau {
 			});
 	}
 
+	/** Applies the owner's choices with the folders jobs can use now, and again once any that did not answer in time has. */
 	private void applyClaudeCodeFolders(EmbeddedVenue v) {
 		Identity id = identity;
-		if (id != null) ClaudeCode.own(v, id.userDID(v.did()), config.home());
+		if (id == null) return;
+		ClaudeCode.own(v, id.userDID(v.did()), config.home());
+		var late = ClaudeCodeFolders.of(config.home(), v.engine()).late();
+		if (late != null) late.whenCompleteAsync((answered, failed) -> {
+			if (v == venue) applyClaudeCodeFolders(v);
+		}, covia.adapter.AAdapter.VIRTUAL_EXECUTOR);
 	}
 
 	public void forgetMoltbook() {
@@ -3309,7 +3315,7 @@ public final class Tau {
 		if (id.did() == null) persistIdentity(bound);
 		config = OlderInstall.assistant(config, agentId -> v.agentRecord(bound.userDID(v.did()), agentId) != null);
 		// The Claude Code projects are the owner's to use, Tau's own source among them.
-		ClaudeCode.own(v, bound.did(), config.home());
+		applyClaudeCodeFolders(v);
 		renewToolToken(); // unlocked again: local tools need not wait for the hour
 		resumeSignIns(v);
 		// Unattended work hears a plan refusal even when no window ever opens.

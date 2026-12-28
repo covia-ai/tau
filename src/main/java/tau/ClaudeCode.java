@@ -299,8 +299,8 @@ public final class ClaudeCode {
 	}
 
 	/**
-	 * Checks the chosen folders with {@code check}, which can wait long for a
-	 * drive that has gone, then applies the choices. Nothing waits for that
+	 * Checks the chosen folders with {@code check}, which can wait for a drive
+	 * that has gone, then applies the choices. Nothing waits for that
 	 * check: a change with a later {@code turn} goes ahead, and this one is then
 	 * dropped, as the later one read newer choices and folders.
 	 */
@@ -309,6 +309,10 @@ public final class ClaudeCode {
 		if (venue == null || userDID == null) return;
 		Engine engine = venue.engine();
 		if (engine.getAdapter(ADAPTER) == null) return;
+		synchronized (ClaudeCode.class) {
+			AMap<AString, ACell> current = engine.adapterConfig(ADAPTER);
+			STARTED_WITH.computeIfAbsent(engine, e -> (current == null) ? Maps.empty() : current);
+		}
 		ClaudeCodeFolders folders = (home == null) ? null : ClaudeCodeFolders.of(home, engine);
 		// Only read the disk for jobs that can run: turning them off never waits for a drive.
 		java.util.Map<String, Path> chosen = (folders == null || !choices.reviewed()) ? java.util.Map.of() : check.apply(folders);
@@ -322,7 +326,7 @@ public final class ClaudeCode {
 	private static void apply(Engine engine, String userDID, Path home, Choices choices, ClaudeCodeFolders folders,
 			java.util.Map<String, Path> chosen) {
 		AMap<AString, ACell> current = engine.adapterConfig(ADAPTER);
-		AMap<AString, ACell> base = STARTED_WITH.computeIfAbsent(engine, e -> (current == null) ? Maps.empty() : current);
+		AMap<AString, ACell> base = STARTED_WITH.get(engine);
 		AMap<AString, ACell> wanted = withChosenProjects(declared(base, choices), chosen, choices);
 		// A folder the owner chose for Tau's own source that jobs can't use now leaves
 		// that project out: work must never move to the default checkout unasked.
