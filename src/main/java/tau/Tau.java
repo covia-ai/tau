@@ -2153,15 +2153,16 @@ public final class Tau {
 			});
 	}
 
-	/** Applies the owner's choices with the folders jobs can use now, and again once any that did not answer in time has. */
+	/** Applies the owner's choices with the folders jobs can use now, and once more for one that answers late. */
 	private void applyClaudeCodeFolders(EmbeddedVenue v) {
 		Identity id = identity;
 		if (id == null) return;
 		ClaudeCode.own(v, id.userDID(v.did()), config.home());
-		var late = ClaudeCodeFolders.of(config.home(), v.engine()).late();
-		if (late != null) late.whenCompleteAsync((answered, failed) -> {
-			if (v == venue) applyClaudeCodeFolders(v);
-		}, covia.adapter.AAdapter.VIRTUAL_EXECUTOR);
+		// Not followed up in turn, so a folder that is always slow is not checked for ever.
+		ClaudeCodeFolders.of(config.home(), v.engine()).whenUsableLate(() -> {
+			Identity now = identity;
+			if (v == venue && now != null) ClaudeCode.own(v, now.userDID(v.did()), config.home());
+		});
 	}
 
 	public void forgetMoltbook() {

@@ -8,7 +8,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Collections;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -17,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import org.slf4j.Logger;
@@ -150,16 +150,20 @@ public final class ClaudeCodeFolders {
 	}
 
 	/**
-	 * The folders still not answering, done when every one has answered, or
-	 * null when none is waited for: then they can be applied again.
+	 * Runs {@code apply} once for each saved folder that is still being checked,
+	 * if it turns out usable: a sleeping disk that woke late. One that answers
+	 * late with a problem is left as it is.
 	 */
-	CompletableFuture<Void> late() {
+	void whenUsableLate(Runnable apply) {
+		SortedMap<String, Path> folders;
 		try {
-			CompletableFuture<?>[] waiting = saved().values().stream().map(folder -> CHECKING.get(new Check.Of(home, store, folder)))
-				.filter(Objects::nonNull).map(Check::found).toArray(CompletableFuture[]::new);
-			return (waiting.length == 0) ? null : CompletableFuture.allOf(waiting);
+			folders = saved();
 		} catch (IOException | RuntimeException e) {
-			return null;
+			return;
+		}
+		for (Path folder : folders.values()) {
+			Check waiting = CHECKING.get(new Check.Of(home, store, folder));
+			if (waiting != null) waiting.whenUsable(apply);
 		}
 	}
 
@@ -173,7 +177,8 @@ public final class ClaudeCodeFolders {
 	}
 
 	static Check check(Check.Of of, Supplier<String> find, long withinMillis) {
-		Check fresh = new Check(new CompletableFuture<>(), System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(withinMillis));
+		Check fresh = new Check(new CompletableFuture<>(), System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(withinMillis),
+			new AtomicBoolean());
 		Check under = CHECKING.putIfAbsent(of, fresh);
 		if (under != null) return under;
 		Thread.ofPlatform().daemon().name("tau-claude-code-folder").start(() -> {
@@ -193,8 +198,16 @@ public final class ClaudeCodeFolders {
 	}
 
 	/** One look at a folder: what it finds, and when it should have answered, in {@link System#nanoTime()}'s terms. */
-	record Check(CompletableFuture<String> found, long due) {
+	record Check(CompletableFuture<String> found, long due, AtomicBoolean followed) {
 		record Of(Path home, Path store, Path folder) {
+		}
+
+		/** Runs {@code then} if the folder proves usable. Only the first follow-up asked for counts, however many changes wait on it. */
+		void whenUsable(Runnable then) {
+			if (!followed.compareAndSet(false, true)) return;
+			found.whenCompleteAsync((problem, failure) -> {
+				if (problem == null && failure == null) then.run();
+			}, covia.adapter.AAdapter.VIRTUAL_EXECUTOR);
 		}
 
 		/** Why the folder can't be used, or null when it can; waits only until it is due. */

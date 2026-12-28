@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
@@ -206,11 +207,15 @@ class ClaudeCodeFoldersTest {
 			return null;
 		};
 		var first = ClaudeCodeFolders.check(of, find, 0);
+		var applied = new java.util.concurrent.CountDownLatch(1);
+		first.whenUsable(applied::countDown);
+		first.whenUsable(() -> fail("one follow-up, however many changes wait"));
 		assertEquals(ClaudeCodeFolders.NOT_ANSWERING, first.answer());
 		assertSame(first, ClaudeCodeFolders.check(of, find, 0), "no second thread while the first is held");
 		answers.countDown();
 		assertNull(first.found().get());
 		assertNull(first.answer(), "it can be used once it has answered");
+		applied.await();
 		assertEquals(1, looks.get());
 
 		var again = ClaudeCodeFolders.check(of, () -> "gone", 60_000);
