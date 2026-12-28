@@ -3351,7 +3351,7 @@ public final class MainWindow extends JFrame {
 			(store == null) ? null : tau.ui.binding.Watcher.valueOf(store), rooms.view()), value -> refreshAgentsScreen());
 		// The sidebar's list follows the same value whatever is on screen, so it and the table cannot disagree: an
 		// agent made or renamed in a turn, by Odin or by a tool shows without a visit to a screen that re-reads.
-		listWatch = tau.ui.binding.Watcher.observe(() -> venue.agentsOf(owner).value(), agents -> {
+		listWatch = tau.ui.binding.Watcher.observe(venue.agentsOf(owner), agents -> {
 			// Before the first bind names the chat's agent there is no list to keep; the bind hands over the first.
 			if (currentAgentId == null || !owner.equals(app.actingPrincipal())) return;
 			String standard = app.defaultAgentId();

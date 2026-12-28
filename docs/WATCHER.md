@@ -1,8 +1,8 @@
 # Watcher
 
 How Tau's screens, and the few things that must keep up off screen,
-follow the venue's lattice: one shared watcher reads lattice components and
-tells whoever asked when a value changes. It lives in `ui/binding/Watcher`.
+follow the venue's lattice: the lattice tells one shared watcher that a
+component has changed, and the watcher reads it and tells whoever asked. It lives in `ui/binding/Watcher`.
 
 - **A view wraps its domain component.** One call,
   `Watcher.watch(view, component, changed)`, keeps a view current with the
@@ -11,9 +11,12 @@ tells whoever asked when a value changes. It lives in `ui/binding/Watcher`.
 - **What is not a view observes.** `Watcher.observe(read, changed)` keeps up
   from the call until it is closed, whatever is on screen, for things such as
   noticing that a request has arrived.
-- **One thread serves everything.** Each pass reads every live watch, and the
-  next pass starts a second after the last one finished, so a slow pass
-  stretches the cycle instead of piling up.
+- **The lattice's callback only marks.** It runs on the thread that wrote the
+  value, which may hold a claim others wait for. It sets a flag and wakes the
+  watcher's thread: it takes no lock, reads no value and never waits.
+- **One thread does the reading.** It reads what was marked, at most four
+  times a second. Once a second it also reads what the lattice cannot tell it
+  about.
 - **Hidden views pause; observers continue.** View watches follow Swing's
   showing state and pause while minimised. Explicit observers do not.
 - **A view can ask to be told its value has gone.** One that does not keeps
@@ -28,8 +31,11 @@ the view comes on screen and then whenever the component's value changes; it is
 the view's to decide what a change means, whether laying itself out again or
 handing the value to a model. The two-argument form, `watch(view, component)`,
 simply revalidates and repaints a view that reads its component as it paints.
-A view of more than one component passes a `read` that combines their values,
-as the Agents table does for its connected tools.
+A view of a part of a component passes the component and a `read` of that part.
+
+A view of more than one component passes only a `read` that combines their
+values, as the Agents table does for its connected tools. That is read on every
+pass, so prefer a component where there is one.
 
 The view holds the watch it gets back. It closes it when it is given another
 component, such as the jobs of a different principal, and calls `refresh()` to
@@ -40,20 +46,33 @@ read at once rather than at the next pass, as after an action it took.
 Some things must keep up when nothing is on screen: a request that arrives
 while the window is in the tray should still notify. `observe(read, changed)`
 watches what `read` returns, which may combine several components, from the
-call until the watch is closed. Its owner closes it when the reason for it
+call until the watch is closed; given a component instead, it reads when that
+changes. Its owner closes it when the reason for it
 ends, as the app does for the Inbox on lock, principal switch and exit
 ([INBOX.md](INBOX.md)).
 
-## A pass
+## From a write to a view
 
-One daemon thread reads live watches and compares immutable values. Changed
-values are delivered together on Swing's event thread. The next pass starts
-one second after the previous pass finishes; a slow read therefore delays all
-watches. Explicit refreshes use the same thread and do not overlap a pass.
+1. A write to the lattice calls each watch on what changed, on the writer's own
+   thread. The watcher's callback marks its watch and wakes the watcher's
+   thread.
+2. That daemon thread reads the marked components and compares immutable
+   values. A burst is one read: after one, the next waits a quarter of a second,
+   unless a view comes on screen or asks for a refresh.
+3. Changed values are delivered together on Swing's event thread.
+
+Once a second a pass also reads what has no component to watch, tries a failed
+read again, and checks that each view is still on screen. The next pass starts
+a second after the last one finished, so a slow read delays every watch, but
+never a writer. A component the lattice cannot watch, such as a computed one,
+is read on every pass.
 
 ## Lifetime
 
-View watches read only while showing and not minimised. Delivery checks the
+View watches read only while showing and not minimised. A view that leaves the
+screen ends its subscription to the lattice, and one that comes back subscribes
+and then reads. The subscription is weak, so a watch that nobody closed ends
+once nothing holds it. Delivery checks the
 view again on the event thread. Closing a watch discards pending deliveries
 and releases the view; bindings must close when selection or principal changes.
 Observers remain active until explicitly closed.
@@ -82,6 +101,7 @@ handles a screen holds stay live as the venue changes.
 
 ## Known limits
 
-- Changes are found by polling, so a view learns of one within about a second.
-  Covia has no general lattice subscriptions yet; when it does, a watch can
-  wait for a change instead of reading on every pass.
+- Convex marks lattice watches as experimental. Only the watcher uses them.
+- What combines several components (Skills, Schedule, secrets, the Inbox, rooms,
+  connected tools) and agents' run states, which are not in the lattice, are
+  still read once a second.

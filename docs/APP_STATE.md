@@ -109,5 +109,5 @@ adapter is added without its state.
   editing apart do not merge part by part. Device sync waits on P2P in the
   venue ([covia#587](https://github.com/covia-ai/covia/issues/587)) and the
   venue's own replication rules.
-- Until lattice subscriptions exist upstream, screens notice changes by
-  comparing immutable values ([WATCHER.md](WATCHER.md)).
+- A screen that combines several components still notices changes by comparing
+  immutable values once a second ([WATCHER.md](WATCHER.md#known-limits)).

@@ -323,7 +323,8 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		// been asked for as the configuration stands now, so only one that differs from this asks again: the
 		// first it is told of may be this one, or a change made while the tab was off screen.
 		ACell[] asked = { RT.getIn(venue.agentRecord(owner, aid), "config") };
-		configWatch = tau.ui.binding.Watcher.watch(slots.get(View.AGENT),
+		covia.venue.Agents agents = venue.agentsOf(owner);
+		configWatch = tau.ui.binding.Watcher.watch(slots.get(View.AGENT), agents,
 			() -> RT.getIn(venue.agentRecord(owner, aid), "config"), config -> {
 				if (!config.equals(asked[0])) agentChanged();
 				asked[0] = config;
@@ -331,7 +332,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		// The agent's sessions are in its record. Its own events say when a turn moves, but not when a session
 		// is renamed, deleted or started from elsewhere, so the chat list and the transcript follow the record
 		// itself. The feed delivers nothing for a record equal to the one it last showed.
-		recordWatch = tau.ui.binding.Watcher.watch(this, () -> venue.agentRecord(owner, aid), record -> {
+		recordWatch = tau.ui.binding.Watcher.watch(this, agents, () -> venue.agentRecord(owner, aid), record -> {
 			if (feed == bound) bound.refresh();
 		});
 		feed.select(sessionId);
