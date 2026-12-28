@@ -725,6 +725,8 @@ class SessionHistoryTest {
 		assertEquals("odd", marked.error(), "a turn marked failed is one, whatever its words");
 		assertEquals("model:declined", marked.code().code());
 		assertEquals("m1", marked.code().fact(Fields.MODEL));
+		assertNull(SessionHistory.failedTurn(idle.assoc(timeline, Vectors.of(failed.assoc(Fields.CANCELLED, CVMBool.TRUE))), sid),
+			"a turn someone stopped did not fail");
 	}
 
 	private static ACell turn(Blob session, long start, String result) {

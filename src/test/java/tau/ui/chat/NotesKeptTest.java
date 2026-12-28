@@ -5,16 +5,19 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
+import java.awt.Container;
 import java.util.List;
 
 import javax.swing.SwingUtilities;
 
 import org.junit.jupiter.api.Test;
 
+import covia.exception.CapabilityDeniedException;
 import tau.FailureCode;
 import tau.SessionHistory;
 import tau.ui.ChangesLook;
 import tau.ui.LAF;
+import tau.ui.components.StatusBadge;
 
 /**
  * Tau's own notes in a chat (a failure above all) are not in the venue's
@@ -102,5 +105,26 @@ class NotesKeptTest {
 			panel.showFailedTurn(null, 0);
 			assertEquals(4, panel.rows().size());
 		});
+	}
+
+	/** Its failure is told by the code the venue recorded, as one that was waited for is. */
+	@Test
+	void aFailureNobodyWaitedForKeepsItsCode() throws Exception {
+		LAF.init(LAF.TAU_DARK, null, null, false, null);
+		SwingUtilities.invokeAndWait(() -> {
+			ChatPanel panel = new ChatPanel();
+			panel.restore(List.of(HELLO));
+			panel.showFailedTurn(new SessionHistory.FailedTurn(0, 10, 20, "odd", FailureCode.NONE), 0);
+			assertFalse(calm(panel.rows().getLast()));
+			panel.showFailedTurn(new SessionHistory.FailedTurn(10, 30, 40, "odd",
+				new FailureCode(CapabilityDeniedException.CODE, null)), 0);
+			assertTrue(calm(panel.rows().getLast()), "a refusal, not a fault");
+		});
+	}
+
+	/** Whether a row shows the badge of a refusal. */
+	private static boolean calm(Component row) {
+		return row instanceof StatusBadge
+			|| row instanceof Container c && java.util.Arrays.stream(c.getComponents()).anyMatch(NotesKeptTest::calm);
 	}
 }

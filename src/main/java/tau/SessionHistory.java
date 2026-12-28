@@ -456,7 +456,8 @@ public final class SessionHistory {
 			if (!sessionId.equals(Ids.text(RT.getIn(entry, Fields.SESSION_ID)))) continue;
 			if (last != null) return failedTurn(time(entry, "start"), last, error);
 			AString result = RT.ensureString(RT.getIn(entry, Fields.RESULT));
-			if (result == null) return null;
+			// A turn stopped while a call was running can carry both marks
+			if (result == null || CVMBool.TRUE.equals(RT.getIn(entry, Fields.CANCELLED))) return null;
 			error = result.toString();
 			// The older words. The venue's own faults go without its prefix, and stop the agent: its record then gives the same words
 			if (!CVMBool.TRUE.equals(RT.getIn(entry, Fields.FAILED)) && !error.startsWith(AgentAdapter.TRANSITION_FAILED)
