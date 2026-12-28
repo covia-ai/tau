@@ -124,12 +124,12 @@ agent and can bring agents in other systems into one piece of work. The
 `collaboration` entry is a map of who the assistant can work with and how
 each is reached. Under it are a method, `orchestrating-agents`, and three
 concepts: `sovereignty` (also under `system`), `identities`, and
-`federation` (also under `covia-grid`). `introduction` gives it as one of
-the two things that set the assistant apart. All of them claim only what
-works today. A new install's assistant, for one, cannot start contact with
-an agent or venue elsewhere until the owner has allowed that address
-([IDENTITY.md](IDENTITY.md#what-an-agent-may-do)), and the skills say so
-instead of promising it.
+`federation` (also under `covia-grid`). `introduction` has the main
+assistant and a personal assistant say it. All of them claim only what works
+today. A new install's assistant, for one, cannot itself call an
+agent or venue at an outside address
+([IDENTITY.md](IDENTITY.md#what-an-agent-may-do)): the skills say so, and
+send it to what does work, an agent the owner has linked, a room or an envoy.
 
 `SkillLibrary` builds these directories from active adapter declarations
 during launch. It translates individual child references and whole skillsets
@@ -193,12 +193,14 @@ reads its address from the record the Connections screen writes, so it is
 granted the read tool and nothing wider. The cards, secrets and hosts are in
 [CONNECTIONS.md](CONNECTIONS.md).
 
-Under `system`, five skills describe the environment the assistant runs in:
+Under `system`, six skills describe the environment the assistant runs in:
 `assistants` (the templates and what each agent may do,
 [IDENTITY.md](IDENTITY.md#what-an-agent-may-do)), `models-and-plan` (the
 model in use and the plan's refusals, [PLAN.md](PLAN.md)), `approvals` (what
 [waits for the owner](#deletes-and-overwrites-wait-for-you)), `gods` (whom to
-ask, [GODS.md](GODS.md)) and `backups` ([SECURITY.md](SECURITY.md#backups)).
+ask, [GODS.md](GODS.md)), `backups` ([SECURITY.md](SECURITY.md#backups)) and
+`sovereignty` (what makes the agent and its data the owner's own,
+[DESIGN.md](DESIGN.md)).
 Under `interactions`, `remembering` holds the rule that memory is for
 preferences, above Covia's `memory`.
 

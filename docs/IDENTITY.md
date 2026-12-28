@@ -153,8 +153,11 @@ The venue's address policy keeps every agent off this computer and the local
 network regardless. Covia checks the same grant when an agent sends to an
 outside A2A agent, runs an operation on another venue or follows its job
 there, so a new install's assistant starts none of those; importing an A2A
-agent asks the owner first. Outside agents reach Tau through access tokens,
-envoys and rooms ([TOOL_ACCESS.md](TOOL_ACCESS.md), [REMOTE_AGENTS.md](REMOTE_AGENTS.md)).
+agent asks the owner first. An outside agent the owner has made one of their
+agents is another matter: asking it takes only the right to ask the owner's
+agents, and the call goes out on the owner's authority. Outside agents reach
+Tau through access tokens, envoys and rooms
+([TOOL_ACCESS.md](TOOL_ACCESS.md), [REMOTE_AGENTS.md](REMOTE_AGENTS.md)).
 
 Public web pages and searches need no `outbound` grant: they go through Tau's
 own `v/ops/tau/fetch` and `v/ops/tau/search`, which hold no key for any agent and ask the

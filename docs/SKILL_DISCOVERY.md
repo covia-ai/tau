@@ -33,7 +33,7 @@ say “ask another agent to check this” without knowing a protocol name.
 | Entry | Description |
 |---|---|
 | `interactions` | Load first when the owner asks what you can do or what you are. Also recall past chats, remember what they prefer, listen or speak, and ask them for a decision or approval. |
-| `collaboration` | Work with and coordinate other agents wherever they run: the owner's own agents here, coding agents on their machines, hosted assistants and outside agents that call in or that we call, several at once in a room. Hand work over, check what comes back, and see what being the owner's own agent means when work crosses systems. |
+| `collaboration` | Work with and coordinate other agents wherever they run: the owner's own agents here, coding agents on their machines, hosted assistants and outside agents, linked or over A2A, several at once in a room. Hand work over, make or change an agent, check what comes back, and see what being the owner's own agent means when work crosses systems. |
 | `work` | Write, research, code, plan projects, keep notes, read documents, work with tables and files, set reminders or automate recurring work. |
 | `integrations` | Connect or use external services, websites with APIs, messaging bots, connected accounts and MCP tool servers. |
 | `covia-grid` | Find and run operations across venues, follow jobs, verify results and work with Covia adapters, assets and lattice data. |
