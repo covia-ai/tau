@@ -50,7 +50,7 @@ public final class Identity {
 	/** Where an earlier Tau kept the identity, before the venue store held it. */
 	static final String FILE_NAME = "identity.json";
 
-	private static final int MAX_LENGTH = 60;
+	static final int MAX_LENGTH = 60;
 
 	/** What the venue operator is called until the owner renames it. */
 	public static final String DEFAULT_OPERATOR_NAME = "Operator";

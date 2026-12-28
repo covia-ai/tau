@@ -24,9 +24,10 @@ import tau.model.PrivateAgent;
  * What an agent may ask Tau to do on the owner's desktop
  * ({@code docs/NAVIGATION.md}, "What an agent can ask to do on your desktop"):
  * open a web link in their browser or a new email in their mail app
- * ({@code v/ops/tau/open-link}), and put text
- * on their clipboard ({@code v/ops/tau/copy-text}). Each raises a card in
- * their Inbox showing the exact link or text, and is done the moment they
+ * ({@code v/ops/tau/open-link}), put text
+ * on their clipboard ({@code v/ops/tau/copy-text}), and change the name Tau
+ * calls them ({@code v/ops/tau/change-name}). Each raises a card in
+ * their Inbox showing the exact link, text or name, and is done the moment they
  * approve it in Tau's window ({@link ChangeGate#onApproval}), never before
  * and never by a yes given anywhere else. The call answers once the card is
  * up. The clipboard is never read, and a file is never opened, since that can
@@ -34,16 +35,17 @@ import tau.model.PrivateAgent;
  */
 final class DesktopOperations {
 
-	static final String OPEN_LINK = "open-link", COPY_TEXT = "copy-text";
+	static final String OPEN_LINK = "open-link", COPY_TEXT = "copy-text", CHANGE_NAME = "change-name";
 	/** The longest link and text a card shows in full. */
 	static final int MAX_LINK = 2000, MAX_TEXT = 4000;
 
 	static final AString K_URL = Strings.intern("url");
 	static final AString K_TEXT = Strings.intern("text");
+	static final AString K_NAME = Strings.intern("name");
 	static final AString K_ASKED = Strings.intern("asked");
 	static final AString K_REQUEST = Strings.intern("request");
 	private static final AString ASKED = Strings.intern("In the owner's Inbox. It happens if and when they approve it there; "
-		+ "nothing has been opened or copied yet, and you are not told when they answer");
+		+ "nothing has been done yet, and you are not told when they answer");
 
 	private static final int MAX_TITLE_SITE = 40;
 
@@ -92,7 +94,11 @@ final class DesktopOperations {
 			throw new AuthException("An envoy works for someone else's agent, so it can't ask for things on the owner's desktop");
 		}
 		// The input is checked before the window is read, so a wrong one is refused in the same words whatever is on screen.
-		Ask ask = op.equals(OPEN_LINK) ? open(agent, text(input, K_URL, MAX_LINK)) : copy(agent, copyable(text(input, K_TEXT, MAX_TEXT)));
+		Ask ask = switch (op) {
+			case OPEN_LINK -> open(agent, text(input, K_URL, MAX_LINK));
+			case CHANGE_NAME -> name(agent, ctx.getUserDID().toString(), text(input, K_NAME, Identity.MAX_LENGTH));
+			default -> copy(agent, copyable(text(input, K_TEXT, MAX_TEXT)));
+		};
 		return WindowOperation.read(app, ctx).thenApplyAsync(view -> {
 			// Off the event thread, which answers for the window: raising a card reads the chat and writes the store.
 			if (view.principal() == null) throw new ConflictException("Tau is locked, so nothing can be done on the owner's desktop");
@@ -136,6 +142,24 @@ final class DesktopOperations {
 			+ (lines == 1 ? " If it is a command, read it to the end before you run it." : " Pasted into a terminal, each line may run as a command.")
 			+ mixed(text);
 		return new Ask(card("Copy text to your clipboard?", words, text), () -> clipboard.accept(text), "Text you approved wasn't copied");
+	}
+
+	/** Asks to call the owner {@code given}: the display name alone, as they could change it in Settings. */
+	private Ask name(String agent, String user, String given) {
+		Consumer<String> rename = app().rename();
+		Identity owner = Identity.fromCell(tau.owner());
+		if (owner == null || !user.equals(owner.did())) throw new AuthException("Only the owner of this Tau has a name to change");
+		String name;
+		try {
+			name = owner.withName(copyable(given)).name();
+		} catch (IllegalArgumentException e) {
+			throw new InvalidInputException("name needs a letter from a to z or a digit in it, as in Settings");
+		}
+		if (name.equals(owner.name())) throw new ConflictException("Tau already calls the owner " + name);
+		return new Ask(card("Change your name to " + shortened(name) + "?",
+			agent + " wants Tau to call you by the name below, instead of " + owner.name() + ". Your agents are told it, and the window shows it."
+				+ " Your account, chats and files stay as they are, and you can change it back in Settings, under General." + mixed(name),
+			name), () -> rename.accept(name), "A name you approved wasn't changed");
 	}
 
 	/** The warning for {@code text} with look-alike letters in it, or nothing. */

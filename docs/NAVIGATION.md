@@ -178,7 +178,7 @@ and nothing happens until you press the button (`ShowOperation`, `Offer`).
 
 ## What an agent can ask to do on your desktop
 
-Two operations ask for something outside Tau's window
+Three operations ask for something agents have no other way to do
 (`DesktopOperations`). Each puts a card in your Inbox, and pressing Approve is
 what does it.
 
@@ -186,6 +186,7 @@ what does it.
 |---|---|---|
 | `v/ops/tau/open-link` (`tau_open_link`) | Opens a web link in your browser, or starts an email in your mail app from a `mailto` link | The site or who the email is to, and the full link |
 | `v/ops/tau/copy-text` (`tau_copy_text`) | Puts text on your clipboard | The full text, and how many lines it has |
+| `v/ops/tau/change-name` (`tau_change_name`) | Changes the name Tau calls you, as *Settings → General → Change name…* does | The new name, and the one it replaces |
 
 - It asks every time. There is no *Always allow*, and no setting that lets
   an agent go ahead. Only your own yes in Tau's window counts: not one given
@@ -209,6 +210,10 @@ what does it.
   or when Tau restarts, and waits a minute after one you didn't approve. The
   agent is told that it asked; to know your answer it has to look the request
   up.
+- A new name changes nothing but the name: your account, chats and files stay
+  as they are ([IDENTITY.md](IDENTITY.md)). You stay on the screen and in the
+  chat you are in, a reply being written carries on, and each agent is told
+  the name with your next message to it (`ChatSession.callOwner`).
 - If the browser or the clipboard fails after your yes, a notice says so.
 - Only your own agents may ask, while Tau is unlocked for you. An envoy, a
   private agent, a god, an access token and another user of the venue can't.

@@ -83,9 +83,10 @@ import covia.venue.storage.ContentProvider;
  *   <li>{@code v/ops/tau/show} — an agent's card in its chat, offering the
  *       owner a place in the window or one of Tau's own forms to press; it
  *       moves and opens nothing itself ({@link ShowOperation}).</li>
- *   <li>{@code v/ops/tau/open-link} and {@code v/ops/tau/copy-text}: an
- *       agent's request to open a link in the owner's browser or put text on
- *       their clipboard, done when they approve its card in Tau
+ *   <li>{@code v/ops/tau/open-link}, {@code v/ops/tau/copy-text} and
+ *       {@code v/ops/tau/change-name}: an agent's request to open a link in the
+ *       owner's browser, put text on their clipboard or change the name Tau
+ *       calls them, done when they approve its card in Tau
  *       ({@link DesktopOperations}).</li>
  *   <li>{@code v/ops/tau/make-envoy} — an envoy for a remote agent, and the
  *       token it reaches the envoy through, made as the caller; and
@@ -254,6 +255,11 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 		/** What puts text on the owner's clipboard ({@code v/ops/tau/copy-text}), once they have approved it. It throws when it can't. */
 		default java.util.function.Consumer<String> clipboard() {
 			throw new ConflictException("This " + APP_NAME + " has no clipboard");
+		}
+
+		/** What changes the owner's display name ({@code v/ops/tau/change-name}), once they have approved it. It throws when it can't. */
+		default java.util.function.Consumer<String> rename() {
+			throw new ConflictException("This " + APP_NAME + " can't change the owner's name");
 		}
 	}
 
@@ -644,7 +650,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 	protected void installAssets() {
 		for (String op : List.of("info", "context", "delete-skill", "report-skill-feedback",
 			"shutdown", "restart", "relaunch", "storage", "upgrade-agent", "jobs", "window", "show",
-			DesktopOperations.OPEN_LINK, DesktopOperations.COPY_TEXT, "make-envoy", "list-envoys",
+			DesktopOperations.OPEN_LINK, DesktopOperations.COPY_TEXT, DesktopOperations.CHANGE_NAME, "make-envoy", "list-envoys",
 			"manage-envoy", "confirm-change", "confirm-model", "trusted-sites", "create-token", "update-token", "revoke-token",
 			"permissions", "set-permission", "answer-approval", "warn-owner", "check-update")) installAppOperation(op);
 		for (God god : Gods.ALL) {
@@ -835,7 +841,7 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 				return CompletableFuture.failedFuture(e);
 			}
 		}
-		if (DesktopOperations.OPEN_LINK.equals(op) || DesktopOperations.COPY_TEXT.equals(op)) {
+		if (DesktopOperations.OPEN_LINK.equals(op) || DesktopOperations.COPY_TEXT.equals(op) || DesktopOperations.CHANGE_NAME.equals(op)) {
 			try {
 				return new DesktopOperations(this, app).invoke(op, ctx, input);
 			} catch (Exception e) {

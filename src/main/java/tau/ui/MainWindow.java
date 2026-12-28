@@ -1514,6 +1514,14 @@ public final class MainWindow extends JFrame {
 		show(CARD_CHAT);
 	}
 
+	/** The owner goes by another name, and stays on the screen and in the chat they are in. */
+	public void ownerRenamed(Identity identity) {
+		this.identity = identity;
+		updateWho();
+		refreshSettings();
+		chatPanel.appendSystem("Okay, I'll call you " + identity.name() + " from now on.");
+	}
+
 	/** Clears every current-user UI binding while the venue keeps running. */
 	public void userLoggedOut() {
 		views.close();

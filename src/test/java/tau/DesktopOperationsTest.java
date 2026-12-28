@@ -49,7 +49,7 @@ import tau.ui.nav.Seen;
  */
 class DesktopOperationsTest {
 
-	private static final String OPEN = "v/ops/tau/open-link", COPY = "v/ops/tau/copy-text";
+	private static final String OPEN = "v/ops/tau/open-link", COPY = "v/ops/tau/copy-text", NAME = "v/ops/tau/change-name";
 	private static final String LINK = "https://example.org/guide?a=1#part";
 
 	@TempDir
@@ -80,6 +80,7 @@ class DesktopOperationsTest {
 			}
 			@Override public Consumer<URI> browser() { return link -> done.add("open " + link); }
 			@Override public Consumer<URI> mail() { return link -> done.add("mail " + link); }
+			@Override public Consumer<String> rename() { return name -> done.add("name " + name); }
 			@Override public Consumer<String> clipboard() { 
 				return text -> {
 					if (text.equals("held")) throw new IllegalStateException("cannot open system clipboard");
@@ -91,6 +92,7 @@ class DesktopOperationsTest {
 			}
 		});
 		owner = user("owner");
+		venue.tau().saveOwner(Identity.of("owner").withVenueDID(venue.did()).toCell());
 		view = new WindowOperation.View(owner.toString(), true,
 			new Seen(List.of(new Crumb("Home", NavPoint.of("home"))), List.of()), null, List.of());
 	}
@@ -166,6 +168,34 @@ class DesktopOperationsTest {
 		answerInTau(id, true);
 		assertTrue(done(id));
 		assertTrue(done.contains("copy one\n\n\nDetails: two"), done.toString());
+	}
+
+	@Test
+	void theOwnerIsRenamedToExactlyTheNameShownEachTimeTheyApproveIt() throws Exception {
+		RequestContext agent = agent("namer", AgentPermissions.ASSISTANT);
+		for (String name : List.of("Mary Ann", "Mike")) {
+			String id = asked(agent, NAME, Maps.of("name", "  " + name.replace(" ", "   ") + "\n"));
+			assertEquals(name, String.valueOf(RT.getIn(request(id).record(), Hitl.ASKS, 0, Hitl.PROMPT)));
+			assertEquals(1, RT.ensureVector(RT.getIn(request(id).record(), Hitl.ASKS)).count(), "no offer to always allow it");
+			assertFalse(done.contains("name " + name), "not before the yes");
+			answerInTau(id, true);
+			assertTrue(done(id));
+			assertTrue(done.contains("name " + name), done.toString());
+		}
+		String no = asked(agent, NAME, Maps.of("name", "Bobby"));
+		answerInTau(no, false);
+		assertFalse(done(no));
+		assertFalse(done.contains("name Bobby"), done.toString());
+	}
+
+	@Test
+	void aNameThatCouldNotBeUsedOrCheckedIsRefused() throws Exception {
+		RequestContext agent = agent("misnamer", AgentPermissions.ASSISTANT);
+		refused(ConflictException.class, agent, NAME, Maps.of("name", " owner "));
+		for (String bad : List.of("", "...", "a".repeat(61), "Mike\u200B", "Mi\u202Eke")) {
+			refused(InvalidInputException.class, agent, NAME, Maps.of("name", bad));
+		}
+		refused(AuthException.class, agent(user("lodger"), "theirs", AgentPermissions.ASSISTANT), NAME, Maps.of("name", "Mike"));
 	}
 
 	@Test

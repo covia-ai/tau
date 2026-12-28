@@ -191,6 +191,17 @@ public final class Tau {
 				}
 			};
 		}
+
+		@Override
+		public java.util.function.Consumer<String> rename() {
+			return name -> {
+				try {
+					SwingUtilities.invokeAndWait(() -> renameOwner(name));
+				} catch (InterruptedException | java.lang.reflect.InvocationTargetException e) {
+					throw new IllegalStateException("The name could not be changed", e);
+				}
+			};
+		}
 	};
 	private final tau.chat.ChatBindings chatBindings = new tau.chat.ChatBindings();
 	/** The owner already agreed, at startup, to take over the instance found running. */
@@ -3224,6 +3235,25 @@ public final class Tau {
 		}
 	}
 
+	/**
+	 * Calls the owner {@code name}, which an agent asked for and they approved.
+	 * The same name as Settings changes, but the chat on screen is kept: the
+	 * agent asked during its own reply, which may still be arriving, and the
+	 * owner may have approved from another screen. On the event thread.
+	 */
+	private void renameOwner(String name) {
+		Identity current = identity;
+		EmbeddedVenue v = venue;
+		if (locked || current == null || v == null || actingAsOperator) throw new IllegalStateException("The window is not open for the owner");
+		Identity id = current.withName(name).withVenueDID(v.did());
+		identity = id;
+		persistIdentity(id);
+		ChatSession session = chat;
+		if (session != null) session.callOwner(id.name());
+		window.ownerRenamed(id);
+		if (tray != null) tray.setTooltip(APP_NAME + " — " + id.name());
+	}
+
 	/** The owner of a running venue that had none has given a name: binds them and starts the chat, as setup would have. */
 	private void firstName(EmbeddedVenue v) {
 		try {
@@ -3693,6 +3723,9 @@ public final class Tau {
 			// From here to the end of this event the window turns to the new chat, so nothing can be sent in between.
 			chatBindings.settle(target.generation());
 			chat = session;
+			// Renamed while this chat was on its way (renameOwner)
+			Identity now = identity;
+			if (now != null) session.callOwner(now.name());
 			deletedOnScreen = null;
 			client = userClient;
 			agentId = aid;

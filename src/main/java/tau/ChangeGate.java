@@ -393,14 +393,14 @@ final class ChangeGate {
 	private static final long DESKTOP_SECONDS = 24L * 3600;
 	/** The refusal of a second such request while the agent's first waits. */
 	static final String STILL_ASKING = "The owner hasn't answered your last request for this, which is in their Inbox. Nothing "
-		+ "was opened or copied. Ask again once they have answered it.";
+		+ "has been done. Ask again once they have answered it.";
 	/** Each agent's latest card for each operation done on approval: one at a time, so none can fill the Inbox with them. */
 	private final Map<String, OnApproval> onApproval = new ConcurrentHashMap<>();
 
 	/** How long an agent waits to ask again after a card that got no yes, so it can't ask over and over. */
 	private static final long PAUSE_MILLIS = 60_000;
 	/** The refusal within that time. */
-	static final String TOO_SOON = "The owner didn't approve your last request for this. Nothing was opened or copied. "
+	static final String TOO_SOON = "The owner didn't approve your last request for this. Nothing was done. "
 		+ "Ask again only if they want it, in a minute or more.";
 
 	/** A card, and whether the owner approved it and it was tried, once its answer has been acted on. */
