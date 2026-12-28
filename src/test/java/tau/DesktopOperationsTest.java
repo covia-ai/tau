@@ -12,6 +12,8 @@ import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -58,19 +60,32 @@ class DesktopOperationsTest {
 	/** Whom the window is open for; each test that needs another owner checks refusals alone. */
 	private static volatile WindowOperation.View view;
 
+	/**
+	 * Answers for the window, on one thread as the app's does. Not the event thread: every test class shares that, and
+	 * on a slow computer another class can keep it longer than an agent waits for the window.
+	 */
+	private static volatile Thread windowThread;
+	private static final ExecutorService window = Executors.newSingleThreadExecutor(r -> {
+		Thread t = Thread.ofPlatform().daemon().name("stand-in-window").unstarted(r);
+		windowThread = t;
+		return t;
+	});
+
 	@BeforeAll
 	static void boot() throws Exception {
 		venue = EmbeddedVenue.launch(SharedVenue.config(home), new TauAdapter.App() {
 			@Override public void shutdown() { }
-			@Override public CompletableFuture<WindowOperation.View> window() { 
-				return CompletableFuture.supplyAsync(() -> view, javax.swing.SwingUtilities::invokeLater); // as the app answers
+			@Override public CompletableFuture<WindowOperation.View> window() {
+				return CompletableFuture.supplyAsync(() -> view, window);
 			}
 			@Override public Consumer<URI> browser() { return link -> done.add("open " + link); }
 			@Override public Consumer<URI> mail() { return link -> done.add("mail " + link); }
 			@Override public Consumer<String> clipboard() { 
 				return text -> {
 					if (text.equals("held")) throw new IllegalStateException("cannot open system clipboard");
-					if (javax.swing.SwingUtilities.isEventDispatchThread()) throw new AssertionError("on the event thread");
+					if (Thread.currentThread() == windowThread || javax.swing.SwingUtilities.isEventDispatchThread()) {
+						throw new AssertionError("on the window's thread");
+					}
 					done.add("copy " + text);
 				};
 			}
@@ -83,6 +98,7 @@ class DesktopOperationsTest {
 	@AfterAll
 	static void stop() {
 		if (venue != null) venue.close();
+		window.shutdown();
 	}
 
 	@Test
