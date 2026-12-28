@@ -198,7 +198,25 @@ class AssistantScopeTest {
 		allowed("v/ops/skills/list", Maps.empty(), tau);
 		allowed(ChatSession.CONTEXT_OP, Maps.empty(), tau);
 		allowed("v/ops/tau/info", Maps.empty(), tau);
-		allowed("v/ops/tau/jobs", Maps.empty(), tau);
+		// PROBE (temporary): what the scoped assistant may read of the owner's jobs.
+		StringBuilder probe = new StringBuilder();
+		probe.append("covers crud/read j: ").append(covers(tau, owner + "/j", "crud/read"));
+		probe.append("; covers job/read j: ").append(covers(tau, owner + "/j", "job/read"));
+		for (String op : new String[] { "v/ops/covia/list", "v/ops/covia/read", ChatSession.INSPECT_OP }) {
+			try {
+				run(op, Maps.of("path", "j"), tau);
+				probe.append("; ").append(op).append(" j: allowed");
+			} catch (Exception e) {
+				probe.append("; ").append(op).append(" j: ").append(rootMessage(e), 0, Math.min(60, rootMessage(e).length()));
+			}
+		}
+		try {
+			run("v/ops/job/status", Maps.of("id", "0000"), tau);
+			probe.append("; job/status: allowed");
+		} catch (Exception e) {
+			probe.append("; job/status: ").append(rootMessage(e), 0, Math.min(80, rootMessage(e).length()));
+		}
+		throw new AssertionError(probe.toString());
 		allowed("v/ops/tau/report-skill-feedback", Maps.of("category", "improvement", "summary", "A test idea",
 			"failedAction", "none"), tau);
 		allowed("v/ops/speech/engines", Maps.empty(), tau);
