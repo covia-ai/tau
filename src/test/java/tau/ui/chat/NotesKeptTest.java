@@ -11,6 +11,7 @@ import javax.swing.SwingUtilities;
 
 import org.junit.jupiter.api.Test;
 
+import tau.FailureCode;
 import tau.SessionHistory;
 import tau.ui.ChangesLook;
 import tau.ui.LAF;
@@ -69,7 +70,7 @@ class NotesKeptTest {
 			ChatPanel panel = new ChatPanel();
 			panel.restore(List.of(HELLO, new SessionHistory.Message("user", "next", null, true, false)));
 			Component queued = panel.rows().get(1);
-			var first = new SessionHistory.FailedTurn(0, 10, 20, error);
+			var first = new SessionHistory.FailedTurn(0, 10, 20, error, FailureCode.NONE);
 			panel.showFailedTurn(first, 1);
 			assertEquals(3, panel.rows().size());
 			assertEquals(queued, panel.rows().get(2), "the failure is above the message still queued");
@@ -78,7 +79,7 @@ class NotesKeptTest {
 			panel.refreshTo(List.of(HELLO, new SessionHistory.Message("user", "next", null, false, false)));
 			panel.showFailedTurn(first, 0);
 			assertEquals(3, panel.rows().size(), "a turn's failure is shown once");
-			panel.showFailedTurn(new SessionHistory.FailedTurn(10, 30, 40, error), 0);
+			panel.showFailedTurn(new SessionHistory.FailedTurn(10, 30, 40, error, FailureCode.NONE), 0);
 			assertEquals(4, panel.rows().size(), "the next turn's is its own");
 
 			// Read by a turn that has failed, but still drawn as queued: the failure goes under it
@@ -96,7 +97,7 @@ class NotesKeptTest {
 
 			// Compacted, the conversation is shorter, and a later failure still shows
 			panel.refreshTo(List.of(HELLO));
-			panel.showFailedTurn(new SessionHistory.FailedTurn(30, 50, 60, error), 0);
+			panel.showFailedTurn(new SessionHistory.FailedTurn(30, 50, 60, error, FailureCode.NONE), 0);
 			assertEquals(4, panel.rows().size());
 			panel.showFailedTurn(null, 0);
 			assertEquals(4, panel.rows().size());

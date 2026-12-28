@@ -426,8 +426,9 @@ public final class SessionHistory {
 	 * @param began  when it began: which turn it is
 	 * @param ended  when it failed
 	 * @param error  why, in the venue's words
+	 * @param code   why, as the venue tells a program
 	 */
-	public record FailedTurn(long before, long began, long ended, String error) {
+	public record FailedTurn(long before, long began, long ended, String error, FailureCode code) {
 		/**
 		 * Whether this is the turn that answered a message sent at {@code sent}
 		 * while the session was idle or in an earlier turn: the first to begin
@@ -443,7 +444,8 @@ public final class SessionHistory {
 	 * when it didn't. A failed turn leaves its message in the conversation with
 	 * no answer after it, and only a caller waiting for that answer is told:
 	 * nobody waits for a message that was queued, or sent from elsewhere. A turn
-	 * someone stopped did not fail.
+	 * someone stopped did not fail. A turn from before Covia 0.13.0 doesn't say
+	 * that it failed, so it is told by its words.
 	 */
 	public static FailedTurn failedTurn(ACell record, String sessionId) {
 		if (sessionId == null || !(RT.getIn(record, Agent.KEY_TIMELINE) instanceof AVector<?> timeline)) return null;
@@ -456,8 +458,8 @@ public final class SessionHistory {
 			AString result = RT.ensureString(RT.getIn(entry, Fields.RESULT));
 			if (result == null) return null;
 			error = result.toString();
-			// The venue's own faults go without its prefix, and stop the agent: its record then gives the same words
-			if (!error.startsWith(AgentAdapter.TRANSITION_FAILED)
+			// The older words. The venue's own faults go without its prefix, and stop the agent: its record then gives the same words
+			if (!CVMBool.TRUE.equals(RT.getIn(entry, Fields.FAILED)) && !error.startsWith(AgentAdapter.TRANSITION_FAILED)
 				&& !(Agent.SUSPENDED.equals(RT.ensureString(RT.getIn(record, Fields.STATUS)))
 					&& result.equals(RT.getIn(record, Fields.ERROR)))) return null;
 			last = entry;
@@ -466,7 +468,7 @@ public final class SessionHistory {
 	}
 
 	private static FailedTurn failedTurn(long before, ACell entry, String error) {
-		return new FailedTurn(before, time(entry, "start"), time(entry, "end"), error);
+		return new FailedTurn(before, time(entry, "start"), time(entry, "end"), error, FailureCode.of(entry));
 	}
 
 	private static long time(ACell entry, String key) {

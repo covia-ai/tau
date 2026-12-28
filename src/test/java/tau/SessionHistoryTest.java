@@ -709,7 +709,7 @@ class SessionHistoryTest {
 		AString timeline = Strings.create("timeline");
 		AMap<AString, ACell> idle = Maps.of(Fields.STATUS, "SLEEPING");
 
-		assertEquals(new SessionHistory.FailedTurn(10, 20, 25, error), SessionHistory.failedTurn(idle.assoc(timeline,
+		assertEquals(new SessionHistory.FailedTurn(10, 20, 25, error, FailureCode.NONE), SessionHistory.failedTurn(idle.assoc(timeline,
 			Vectors.of(turn(a, 10, "Here you are"), turn(a, 20, error), turn(b, 30, "Fine"))), sid));
 		assertNull(SessionHistory.failedTurn(idle.assoc(timeline, Vectors.of(turn(a, 10, error), turn(a, 20, "Fine"))), sid));
 		assertNull(SessionHistory.failedTurn(idle, sid), "no turn yet");
@@ -718,6 +718,13 @@ class SessionHistoryTest {
 		assertNull(SessionHistory.failedTurn(faulted, sid), "the same words from an agent that wasn't stopped are its reply");
 		assertEquals(fault, SessionHistory.failedTurn(faulted.assoc(Fields.STATUS, Strings.create("SUSPENDED"))
 			.assoc(Fields.ERROR, Strings.create(fault)), sid).error());
+
+		AMap<AString, ACell> failed = Maps.of(Fields.SESSION_ID, a, "start", 20, "end", 25, Fields.RESULT, "odd", Fields.FAILED, true,
+			Fields.ERROR_CODE, "model:declined", Fields.INFO, Maps.of(Fields.MODEL, "m1"));
+		SessionHistory.FailedTurn marked = SessionHistory.failedTurn(idle.assoc(timeline, Vectors.of(failed)), sid);
+		assertEquals("odd", marked.error(), "a turn marked failed is one, whatever its words");
+		assertEquals("model:declined", marked.code().code());
+		assertEquals("m1", marked.code().fact(Fields.MODEL));
 	}
 
 	private static ACell turn(Blob session, long start, String result) {
@@ -726,7 +733,7 @@ class SessionHistoryTest {
 
 	@Test
 	void aFailedTurnAnswersTheMessageItWasTheFirstToBeginAfter() {
-		var turn = new SessionHistory.FailedTurn(10, 20, 25, "x");
+		var turn = new SessionHistory.FailedTurn(10, 20, 25, "x", FailureCode.NONE);
 		assertTrue(turn.answers(15));
 		assertTrue(turn.answers(20));
 		assertFalse(turn.answers(5), "an earlier turn answered that one");

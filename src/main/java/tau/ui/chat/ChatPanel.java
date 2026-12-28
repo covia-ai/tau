@@ -60,6 +60,7 @@ import tau.voice.Speaker;
 import tau.voice.Voice;
 import convex.core.data.ACell;
 import convex.core.data.Strings;
+import covia.exception.CoviaException;
 import covia.venue.AgentEvents;
 
 /**
@@ -994,7 +995,7 @@ public final class ChatPanel extends JPanel {
 		// Sent, but not known to be taken yet, so this may be the turn being waited for. The next update asks again
 		if (busy && (acceptedSession == null || !acceptedSession.isDone())) return;
 		failureShown = failed.began();
-		Throwable failure = new RuntimeException(failed.error());
+		Throwable failure = new CoviaException(failed.error()).recording(failed.code().code(), failed.code().info());
 		boolean now = System.currentTimeMillis() - failed.ended() < FAILED_JUST_NOW_MS;
 		if (now) showFailure(failure);
 		else appendProblem(tau.ui.Problems.describe(failure));
