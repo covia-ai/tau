@@ -120,8 +120,8 @@ passphrase is accepted.
 - **A takeover doesn't hold the window up for long.** It is made meanwhile, and
   shows as soon as the other instance has put its own away: two windows are
   never on screen together. That instance has still to save and end, which only
-  the venue waits for. If its window is slow to go, the unlock dialog says what
-  is being waited for until it has.
+  the venue waits for. The new window opens where the old one was. If that is
+  slow to go, the unlock dialog says what is being waited for until it has.
 - **An `--unlock` launch shows no window** until the venue is up.
 
 The window and the venue load many classes at the same moment. Convex's core
@@ -185,7 +185,8 @@ The newcomer waits for the listener, process and store lock to be released:
 a closed port alone does not mean the store has finished flushing. Only then
 does it open the venue. The incumbent puts its window away before it answers the
 shutdown request, and says so (`offScreen`); an older one, which doesn't say, has
-none once its port closes. `TakeoverIT` exercises the private-venue handshake.
+none once its port closes, or, when that took over four seconds, once its
+process ends. `TakeoverIT` exercises the private-venue handshake.
 
 ## Restart and relaunch
 

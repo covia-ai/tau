@@ -1208,10 +1208,11 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 			return CompletableFuture.failedFuture(e);
 		}
 		if (app == null) return CompletableFuture.completedFuture(Maps.of(K_ACCEPTED, CVMBool.TRUE));
-		return app.leaveScreen().exceptionally(e -> false).thenApply(gone -> {
+		// Not on the thread that put the windows away, which the venue's own work must not hold up.
+		return app.leaveScreen().exceptionally(e -> false).thenApplyAsync(gone -> {
 			afterAnswering(app::shutdown, "tau-shutdown");
 			return Maps.of(K_ACCEPTED, CVMBool.TRUE, K_OFF_SCREEN, CVMBool.create(gone));
-		});
+		}, VIRTUAL_EXECUTOR);
 	}
 
 	/**

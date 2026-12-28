@@ -218,7 +218,7 @@ public final class Tau {
 	private final tau.chat.ChatBindings chatBindings = new tau.chat.ChatBindings();
 	/** The owner already agreed, at startup, to take over the instance found running. */
 	private volatile boolean takeoverApproved;
-	/** This launch took over from a running instance, which has gone: nothing else runs if it fails now. */
+	/** This launch took over from a running instance, which has gone or agreed to: nothing else runs if it fails now. */
 	private volatile boolean tookOver;
 	/** Launched with --unlock: a failed unlock exits rather than waiting at the dialog for someone. */
 	private volatile boolean unattended;
@@ -505,9 +505,7 @@ public final class Tau {
 		waiting = ahead && another;
 		if (waiting) {
 			javax.swing.Timer slow = new javax.swing.Timer(SLOW_TAKEOVER_MILLIS, e -> {
-				if (!waiting || unlockDialog != null || exiting.get()) return;
-				showUnlockDialog(null);
-				unlockDialog.showProgress(TAKING_OVER);
+				if (waiting && unlockDialog == null) sayTakingOver();
 			});
 			slow.setRepeats(false);
 			slow.start();
@@ -515,6 +513,13 @@ public final class Tau {
 		}
 		if (ahead) window.showAndFocus();
 		window.buildTheRest();
+	}
+
+	/** What there is to show while {@link #waiting}: the unlock dialog, saying why. Event thread. */
+	private void sayTakingOver() {
+		if (exiting.get()) return;
+		showUnlockDialog(null);
+		unlockDialog.showProgress(TAKING_OVER);
 	}
 
 	/** The unlock dialog, and the window made behind it. Event thread. */
@@ -748,13 +753,14 @@ public final class Tau {
 					return;
 				}
 				if (!proceed) {
+					if (exiting.get()) return;
 					log.info("Another " + APP_NAME + " instance is running and takeover was cancelled; exiting");
 					done.countDown();
 					System.exit(0);
 					return;
 				}
-				tookOver = true;
 			} else {
+				takeoverApproved = false; // it went by itself, and the owner agreed to no other
 				clear.run();
 			}
 			// The slow part: opening the encrypted store, adapters, provisioning;
@@ -3172,12 +3178,28 @@ public final class Tau {
 		if (theirs != null && store != null && !theirs.equals(store)) {
 			log.warn("The running instance holds a different store ({}); this one will open {}", theirs, store);
 		}
+		Runnable away = () -> {
+			prefs.reload(); // it has just saved where its window was, for this one to open there
+			SwingUtilities.invokeLater(() -> {
+				if (window != null && !window.isShowing()) window.restoreGeometry();
+			});
+			gone.run();
+		};
+		if (exiting.get()) return false; // quit meanwhile: leave the other one running
 		boolean offScreen = Takeover.requestShutdown(port, other.did(), venueSeedHex);
-		if (offScreen) gone.run();
+		long asked = System.nanoTime();
+		tookOver = true;
+		if (offScreen) away.run();
 		if (!Takeover.waitUntilDown(port, 20_000)) {
 			throw new covia.exception.ConflictException("the previous instance did not shut down in time");
 		}
-		if (!offScreen) gone.run(); // an older one doesn't say, but puts its window away before it closes its port
+		// An older one doesn't say. It puts its window away before it closes its port,
+		// unless its event thread is stuck: then it goes on without after five
+		// seconds, and its window is there until the process ends.
+		if (!offScreen && System.nanoTime() - asked < TimeUnit.SECONDS.toNanos(4)) {
+			offScreen = true;
+			away.run();
+		}
 		// The venue closes its port before it flushes and closes the store, so
 		// a quiet port is not a free store: wait for the process to go, then for
 		// the store file's lock to lift.
@@ -3185,6 +3207,7 @@ public final class Tau {
 		if (!Takeover.waitUntilExited(other.pid(), 57_000)) {
 			throw new covia.exception.ConflictException("the previous instance did not exit in time");
 		}
+		if (!offScreen) away.run();
 		if (!Takeover.waitUntilReleased(store, 20_000)) {
 			throw new covia.exception.ConflictException("the previous instance did not release the data store in time");
 		}
@@ -5032,6 +5055,7 @@ public final class Tau {
 	public void showWindow() {
 		SwingUtilities.invokeLater(() -> {
 			if (unlockDialog != null) unlockDialog.showAndFocus();
+			else if (waiting) sayTakingOver(); // the other instance's window may still be up
 			else window.showAndFocus();
 		});
 	}

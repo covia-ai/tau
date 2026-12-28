@@ -41,6 +41,14 @@ public final class Prefs {
 		return p;
 	}
 
+	/** Reads the file again, for what another instance has saved there since. */
+	public synchronized void reload() {
+		Properties now = load(file.getParent()).props;
+		if (now.isEmpty()) return; // gone, or not to be read just now
+		props.keySet().retainAll(now.keySet());
+		props.putAll(now);
+	}
+
 	public boolean getBool(String key, boolean fallback) {
 		String v = props.getProperty(key);
 		return (v == null) ? fallback : Boolean.parseBoolean(v);
