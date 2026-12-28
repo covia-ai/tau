@@ -1578,8 +1578,30 @@ public final class MainWindow extends JFrame {
 		boolean locking = start.locking();
 		start.end(false);
 		notStarting();
-		setVisible(false);
+		putAway();
 		return locking;
+	}
+
+	/** Whether the owner has asked to lock Tau, which waits for the start to be over. */
+	public boolean locking() {
+		return start.locking();
+	}
+
+	/**
+	 * Hides the window for the unlock dialog, closing any dialog open over it,
+	 * as its own close button would: hidden with the window, it would come back
+	 * with it, blank.
+	 */
+	public void putAway() {
+		closeDialogs(this);
+		setVisible(false);
+	}
+
+	private static void closeDialogs(java.awt.Window over) {
+		for (java.awt.Window w : over.getOwnedWindows()) {
+			closeDialogs(w);
+			if (w instanceof java.awt.Dialog d && d.isModal() && d.isVisible()) d.dispose();
+		}
 	}
 
 	/** Home as it is with no chat and none on its way. */
@@ -1617,9 +1639,11 @@ public final class MainWindow extends JFrame {
 
 	/** The start is over: {@code up}, or it failed. */
 	private void started(boolean up) {
+		boolean locking = start.locking();
 		Runnable next = start.end(up);
 		// After the event that binds the chat, whose screens it may open.
 		if (next != null) javax.swing.SwingUtilities.invokeLater(next);
+		if (!locking) javax.swing.SwingUtilities.invokeLater(this::presentNotices); // else once it is opened again
 	}
 
 	// ------------------------------------------------------------------
@@ -2346,20 +2370,19 @@ public final class MainWindow extends JFrame {
 	/**
 	 * What the owner should know from a start, in one dialog: now if this
 	 * window is in front, else when it next comes to the front (after a launch
-	 * into the tray, say), and not while a message is being written.
+	 * into the tray, say), but not before the start is over, which a Lock may
+	 * be waiting for, or while a message is being written.
 	 */
 	public void showNotices(List<String> notices) {
 		pendingNotices.addAll(notices);
-		if (isActive()) presentNotices();
+		presentNotices();
 	}
 
 	private void presentNotices() {
-		if (pendingNotices.isEmpty()) return;
+		if (pendingNotices.isEmpty() || start.on() || !isActive()) return;
 		if (chatPanel.writing()) {
 			// A key meant for the message would close the dialog unread.
-			javax.swing.Timer later = new javax.swing.Timer(1000, e -> {
-				if (isActive()) presentNotices();
-			});
+			javax.swing.Timer later = new javax.swing.Timer(1000, e -> presentNotices());
 			later.setRepeats(false);
 			later.start();
 			return;

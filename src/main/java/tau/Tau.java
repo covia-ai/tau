@@ -526,9 +526,9 @@ public final class Tau {
 	/**
 	 * The passphrase was accepted (or the identity recovered), and any takeover
 	 * is settled: drop the unlock dialog and bring up the window, with the venue
-	 * usually still starting behind it. Event thread.
+	 * still {@code starting} behind it or already up. Event thread.
 	 */
-	private void unlocked() {
+	private void unlocked(boolean starting) {
 		if (exiting.get()) return;
 		unattended = false; // from here on, as any launch (a later Lock asks as usual)
 		openWindow();
@@ -536,7 +536,9 @@ public final class Tau {
 			unlockDialog.dispose();
 			unlockDialog = null;
 		}
-		if (ahead) {
+		boolean there = ahead;
+		if (starting) ahead = true; // first, since showing a window can let other events in
+		if (there) {
 			// Already there, and perhaps put away again since.
 			log.info("Unlocked");
 		} else if (startQuiet) {
@@ -609,6 +611,13 @@ public final class Tau {
 			boolean locking = window.giveWay();
 			char[] stored = RememberedPassphrase.load(config.home());
 			showUnlockDialog((stored != null && (locking || !fill)) ? new char[0] : stored);
+		} else if (unlockDialog == null && window.locking()) {
+			// The owner asked for the lock meanwhile, and the reason is to be read on the dialog it brings.
+			logout();
+			SwingUtilities.invokeLater(() -> {
+				if (unlockDialog != null) unlockDialog.showError(message);
+			});
+			return true;
 		}
 		if (unlockDialog == null) return false;
 		unlockDialog.showError(message);
@@ -635,11 +644,8 @@ public final class Tau {
 	 * --unlock launch, before it, since a start that fails then ends the process.
 	 */
 	private void launchUnlocked(AMap<AString, ACell> venueConfig) {
-		if (unattended) launchVenueWith(venueConfig, null, this::unlocked);
-		else launchVenueWith(venueConfig, () -> {
-			unlocked();
-			ahead = true;
-		}, () -> ahead = false);
+		if (unattended) launchVenueWith(venueConfig, null, () -> unlocked(false));
+		else launchVenueWith(venueConfig, () -> unlocked(true), () -> ahead = false);
 	}
 
 	/**
@@ -1104,13 +1110,13 @@ public final class Tau {
 				EmbeddedVenue running = venue;
 				if (running != null) {
 					if (saved == null) { // locked before a name was given
-						SwingUtilities.invokeLater(this::unlocked);
+						SwingUtilities.invokeLater(() -> unlocked(false));
 						SwingUtilities.invokeLater(window::askName);
 						return;
 					}
 					saved = bindIdentityToVenue(saved, running);
 					chatStarted.set(true);
-					SwingUtilities.invokeLater(this::unlocked);
+					SwingUtilities.invokeLater(() -> unlocked(false));
 					startChat(running, saved, effectiveChat(), Bind.FIRST);
 					return;
 				}
@@ -1258,7 +1264,7 @@ public final class Tau {
 			if (tray != null) tray.setPending(false);
 			window.clearJobs();
 			window.userLoggedOut();
-			window.setVisible(false);
+			window.putAway();
 			showUnlockDialog(null);
 			watchInboxWhileLocked(running, did);
 		});
@@ -1344,13 +1350,13 @@ public final class Tau {
 				EmbeddedVenue running = venue;
 				if (running != null) {
 					if (saved == null) { // locked before a name was given
-						SwingUtilities.invokeLater(this::unlocked);
+						SwingUtilities.invokeLater(() -> unlocked(false));
 						SwingUtilities.invokeLater(window::askName);
 						return;
 					}
 					saved = bindIdentityToVenue(saved, running);
 					chatStarted.set(true);
-					SwingUtilities.invokeLater(this::unlocked);
+					SwingUtilities.invokeLater(() -> unlocked(false));
 					startChat(running, saved, effectiveChat(), Bind.FIRST);
 					return;
 				}
