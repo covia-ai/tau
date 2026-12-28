@@ -450,23 +450,24 @@ class WatcherTest {
 		assertEquals(8, seen.size(), "and those that failed to read are read again");
 	}
 
-	/** A callback that opens a dialog runs the event queue inside itself, so a later value can land first. */
+	/** A callback that opens a dialog runs the event queue inside itself, for as long as the owner leaves it open. */
 	@Test
-	void anOlderValueNeverReplacesANewerOne() throws Exception {
-		AtomicBoolean dialog = new AtomicBoolean();
+	void aDialogHoldsBackNoOtherView() throws Exception {
+		List<ACell> last = new ArrayList<>(List.of(CVMLong.ZERO, CVMLong.ZERO));
+		List<ACell> duringDialog = new ArrayList<>();
 		SwingUtilities.invokeAndWait(() -> {
-			for (int i = 0; i < 2; i++) { // whichever comes first in the batch opens the dialog
-				List<ACell> mine = new ArrayList<>();
-				shown.add(mine);
+			for (int i = 0; i < 2; i++) { // whichever comes first opens the dialog
+				int mine = i;
 				watcher.add(view, component, component::value, value -> {
-					if (value.equals(CVMLong.create(2)) && dialog.compareAndSet(false, true)) {
-						root.set(CVMLong.create(3));
-						watcher.changes();
-						java.awt.SecondaryLoop loop = java.awt.Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
-						SwingUtilities.invokeLater(loop::exit);
-						loop.enter();
-					}
-					mine.add(value);
+					last.set(mine, value);
+					if (!value.equals(CVMLong.create(2)) || !duringDialog.isEmpty()) return;
+					duringDialog.add(value);
+					var loop = java.awt.Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
+					SwingUtilities.invokeLater(() -> {
+						duringDialog.add(last.get(1 - mine));
+						loop.exit();
+					});
+					loop.enter();
 				}, null);
 			}
 		});
@@ -474,13 +475,23 @@ class WatcherTest {
 		root.set(CVMLong.create(2));
 		changes();
 		settle();
-		assertTrue(dialog.get());
-		int right = 0;
-		for (List<ACell> mine : shown) if (mine.equals(List.of(CVMLong.create(1), CVMLong.create(3)))) right++;
-		assertEquals(1, right, "the view whose value waited behind the dialog: " + shown);
+		assertEquals(List.of(CVMLong.create(2), CVMLong.create(2)), duringDialog);
 	}
 
-	private final List<List<ACell>> shown = new ArrayList<>();
+	/** A read that finds nothing may have failed: passes repeat it until it finds something, and changes elsewhere do not. */
+	@Test
+	void aReadThatFindsNothingIsRepeatedOnlyByPassesUntilItSucceeds() throws Exception {
+		AtomicInteger reads = new AtomicInteger();
+		SwingUtilities.invokeAndWait(() -> watcher.add(view, component,
+			() -> reads.incrementAndGet() < 3 ? null : component.value(), value -> { }, null));
+		show(true);
+		changes();
+		int first = reads.get();
+		changes();
+		assertEquals(first, reads.get());
+		for (int i = 0; i < 5; i++) pass();
+		assertEquals(3, reads.get());
+	}
 
 	/** With its next pass an hour away, only the change, or a refresh, can have woken the thread. */
 	@Test

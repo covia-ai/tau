@@ -138,6 +138,7 @@ public final class Watcher {
 				wait = Math.min(wait, gathering);
 			}
 			LockSupport.parkNanos(this, wait);
+			Thread.interrupted(); // left set, it would end every wait at once
 		}
 	}
 
@@ -327,17 +328,17 @@ public final class Watcher {
 		return changed;
 	}
 
+	/** Each step is an event of its own, so a view that opens a dialog holds back only itself. */
 	private static void post(List<Runnable> work) {
-		if (work.isEmpty()) return;
-		SwingUtilities.invokeLater(() -> {
-			for (Runnable step : work) {
+		for (Runnable step : work) {
+			SwingUtilities.invokeLater(() -> {
 				try {
 					step.run();
 				} catch (Throwable t) {
-					log.warn("A view failed to take a lattice value", t); // the other views still have theirs to come
+					log.warn("A view failed to take a lattice value", t);
 				}
-			}
-		});
+			});
+		}
 	}
 
 	/**
@@ -371,10 +372,6 @@ public final class Watcher {
 		private volatile V last;
 		/** Values on their way to the event thread: until they land, {@link #last} is not what the view will show. */
 		private final AtomicInteger underWay = new AtomicInteger();
-		/** The watcher's thread: how many it has sent. */
-		private long sent;
-		/** Event thread: the newest to have landed. */
-		private long landed;
 		private volatile boolean delivered;
 		private boolean failing; // the watcher's thread only
 
@@ -436,10 +433,13 @@ public final class Watcher {
 			stale = false; // before the read: a change during it is read again
 			retry = false;
 			V value;
+			boolean shown;
 			try {
 				value = read.get();
+				shown = delivered && underWay.get() == 0 && Objects.equals(value, last);
 			} catch (MissingValueException e) {
 				value = null; // nothing written there: the view keeps what it showed
+				shown = false;
 			} catch (Throwable e) { // whatever it is, it must not take the other watches' values with it
 				if (!failing) log.warn("Could not read a watched lattice component; showing its last value", e);
 				failing = true;
@@ -452,7 +452,7 @@ public final class Watcher {
 				retry = true; // some reads give null when they fail
 				return this::check;
 			}
-			if (delivered && underWay.get() == 0 && Objects.equals(value, last)) return this::check;
+			if (shown) return this::check;
 			V next = value;
 			return landing(() -> deliver(next));
 		}
@@ -460,12 +460,8 @@ public final class Watcher {
 		/** {@code step} for the event thread to run if the view still wants values. */
 		private Runnable landing(Runnable step) {
 			underWay.incrementAndGet();
-			long number = ++sent;
 			return () -> {
 				try {
-					// A view that opens a dialog lets later values land before the rest of its own batch.
-					if (number < landed) return;
-					landed = number;
 					if (check()) step.run();
 					else retry = true; // minimised meanwhile: read once it is back
 				} finally {
