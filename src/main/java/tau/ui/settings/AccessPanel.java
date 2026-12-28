@@ -63,8 +63,16 @@ import net.miginfocom.swing.MigLayout;
 @SuppressWarnings("serial")
 public final class AccessPanel extends SettingsPage {
 
-	/** A named token as listed; {@code expires} is in milliseconds since the epoch, or null for until revoked. */
-	public record Row(String name, String scope, long created, String madeBy, boolean unrestricted, Long expires) {
+	/**
+	 * A named token as listed; {@code expires} is in milliseconds since the
+	 * epoch, or null for until revoked, and {@code everyRoom} is whether it
+	 * reaches every collaboration room of the owner's.
+	 */
+	public record Row(String name, String scope, long created, String madeBy, boolean unrestricted, Long expires, boolean everyRoom) {
+		public Row(String name, String scope, long created, String madeBy, boolean unrestricted, Long expires) {
+			this(name, scope, created, madeBy, unrestricted, expires, false);
+		}
+
 		/** Whether it has stopped working by {@code now}, as the venue judges a key ({@code expires} is when it stops). */
 		public boolean expired(long now) {
 			return expires != null && now >= expires;
@@ -93,11 +101,6 @@ public final class AccessPanel extends SettingsPage {
 
 		default List<String> collaborationRooms() {
 			return List.of();
-		}
-
-		/** Whether token {@code name} reaches collaboration rooms, as the Collaborate preset does. */
-		default boolean reachesRooms(String name) {
-			return false;
 		}
 
 		/**
@@ -1074,8 +1077,9 @@ public final class AccessPanel extends SettingsPage {
 				: (expired ? "expired " : "expires ") + Times.absolute(row.expires())));
 		if (row.unrestricted()) warn(details, "It can do everything you can: keep its key like your passphrase");
 		else if (expired) warn(details, "Its key no longer works: give it a new key, or revoke it");
-		if (host.reachesRooms(row.name())) {
-			details.setText(details.getText() + " · room access");
+		if (row.everyRoom()) {
+			// Wider than the Collaborate preset, which names one room: say so.
+			details.setText(details.getText() + " · reaches every room");
 		}
 		SelectableText key = new SelectableText(MASK).mono().muted();
 		EyeButton eye = new EyeButton("Show the key (asks for your passphrase)", "Hide the key", 16);
@@ -1143,7 +1147,7 @@ public final class AccessPanel extends SettingsPage {
 			tokenList.add(new JLabel());
 		}
 		tokenList.add(revoke);
-		if (host.reachesRooms(row.name())) {
+		if (row.everyRoom()) {
 			tokenList.add(details, "span 6, split 2, gaptop 0, gapbottom 8, wmin 0");
 			// The link keeps its whole width; the line beside it gives way.
 			tokenList.add(Buttons.action("Open Rooms", host::openRooms), "gapbottom 8, growx 0, wmin pref");

@@ -172,7 +172,7 @@ class AssistantScopeTest {
 		RequestContext tau = agent(owner);
 		allowed("v/ops/agent/create", Maps.of("agentId", "child", "config", Maps.of(
 			"operation", AppConfig.DEFAULT_OPERATION, "llmOperation", AppConfig.ECHO_LLM_OPERATION, "acceptTasks", true)), tau);
-		allowed("v/ops/agent/request", Maps.of("agentId", "child", "input", "hello", "wait", 15_000L), tau);
+		allowed("v/ops/agent/request", Maps.of("agentId", "child", "input", "hello", "timeout", 15_000L), tau);
 		allowed("v/ops/agent/message", Maps.of("agentId", "child", "message", "hello again"), tau);
 		allowed("v/ops/agent/sessions", Maps.of("agentId", "Tau"), tau);
 		// The gods are venue-wide on the shared venue: set up as every other class sets them (SharedVenue).

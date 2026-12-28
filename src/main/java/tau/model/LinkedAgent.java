@@ -61,6 +61,34 @@ public record LinkedAgent(String endpoint, String host, Accepts accepts) {
 		}
 	}
 
+	/**
+	 * The name of the owner's secret that holds the key of the linked agent
+	 * {@code record} describes ({@code s/NAME} in its definition), or null
+	 * when it sends none.
+	 */
+	public static String keyName(ACell record) {
+		String secret = keyReference(record);
+		return (secret != null && secret.matches("s/[A-Za-z0-9_.-]+")) ? secret.substring(2) : null;
+	}
+
+	/** The reference to its key as the record holds it, in whatever form; null when it sends none. */
+	public static String keyReference(ACell record) {
+		String secret = text(RT.getIn(record, "agent", "auth", "secret"));
+		return (secret == null || secret.isBlank()) ? null : secret;
+	}
+
+	/**
+	 * What the chat says once when a linked agent called {@code name} is slow
+	 * to answer. It runs elsewhere, so a reply can take minutes; but the venue
+	 * cannot always tell a slow agent from one it can no longer reach or one
+	 * that waits for the owner to sign in somewhere, so the line says so. A
+	 * question it asks back arrives as its reply.
+	 */
+	public static String slowReplyNote(String name) {
+		return name + " hasn't answered yet. It runs somewhere else, so a reply can take a while, but it may also be "
+			+ "out of reach or need you to sign in with it. You can keep waiting, or stop this reply and send again.";
+	}
+
 	/** Where a linked agent lives, in words: its host, or that it is not known. */
 	public String livesOn() {
 		return (host == null) ? "Unknown" : host;

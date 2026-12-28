@@ -4,11 +4,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -28,6 +34,7 @@ import convex.core.data.AString;
 import convex.core.data.Keyword;
 import convex.core.data.Maps;
 import convex.core.data.Strings;
+import convex.core.data.Vectors;
 import convex.core.init.Init;
 import convex.core.lang.RT;
 import convex.peer.API;
@@ -60,18 +67,22 @@ class TreasuryConvexIT {
 	@BeforeAll
 	static void boot() throws Exception {
 		AKeyPair genesisKey = AKeyPair.generate();
-		HashMap<Keyword, Object> config = new HashMap<>();
-		config.put(Keywords.KEYPAIR, genesisKey);
-		config.put(Keywords.STATE, Migrations.applyAll(Init.createState(List.of(genesisKey.getAccountKey()))));
-		config.put(Keywords.PORT, 0);
-		peer = API.launchPeer(config);
+		HashMap<Keyword, Object> network = new HashMap<>();
+		network.put(Keywords.KEYPAIR, genesisKey);
+		network.put(Keywords.STATE, Migrations.applyAll(Init.createState(List.of(genesisKey.getAccountKey()))));
+		network.put(Keywords.PORT, 0);
+		peer = API.launchPeer(network);
 		endpoint = "localhost:" + peer.getPort();
 		genesis = Convex.connect(endpoint);
 		genesis.setAddress(Init.GENESIS_ADDRESS);
 		genesis.setKeyPair(genesisKey);
 
-		venue = EmbeddedVenue.launch(RT.castMap(RT.assocIn(SharedVenue.config(home),
-			Strings.create(endpoint), Strings.create("adapters"), Strings.create("convex"), Strings.create("peer"))));
+		// Another peer on this computer is allowed, so an account can name one that isn't there, or hangs up.
+		ACell config = RT.assocIn(SharedVenue.config(home), Maps.of("peer", endpoint, "anyPeer", true),
+			Strings.create("adapters"), Strings.create("convex"));
+		config = RT.assocIn(config, Vectors.of("localhost"), Strings.create("adapters"), Strings.create("http"),
+			Strings.create("allowedHosts"));
+		venue = EmbeddedVenue.launch(RT.castMap(config));
 		asVenue = venue.engine().venueContext();
 		Gods.ensureAll(venue, SharedVenue.GOD_LLM);
 		// A key in Njord's treasury, made as he would make it, for an account the test funds.
@@ -123,16 +134,40 @@ class TreasuryConvexIT {
 
 	@Test
 	void aPaymentWithoutAClearAnswerStaysDrawn() throws Exception {
-		// A failure Covia reports from inside its jobs, here a peer it cannot
-		// reach, reads the same as one after the transaction was sent.
-		run("account-add", Maps.of("id", "convex-unreachable", "rail", "convex", "network", "convex:local", "peer", "localhost:0",
-			"address", account.toString(), "credential", "s/" + KEY, "custody", Njord.treasury(venue.did())));
-		run("limit-set", Maps.of("account", "convex-unreachable", "limit", 10_000L));
-		run("budget-create", Maps.of("id", "stranded", "account", "convex-unreachable", "amount", 5_000L));
-		assertThrows(ExecutionException.class, () -> run("pay", Maps.of("budget", "stranded",
-			"recipient", account.toString(), "amount", 1_000L, "reason", "To a peer that is not there.")));
+		// A peer that takes the connection and hangs up once something is sent may have passed it on.
+		AtomicBoolean heard = new AtomicBoolean();
+		try (ServerSocket hangsUp = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+			Thread.ofVirtual().start(() -> {
+				while (!hangsUp.isClosed()) {
+					try (Socket s = hangsUp.accept()) {
+						if (s.getInputStream().read() >= 0) heard.set(true);
+					} catch (IOException e) {
+						// closed: the loop ends
+					}
+				}
+			});
+			payFrom("convex-hangs-up", "localhost:" + hangsUp.getLocalPort(), "stranded");
+		}
+		assertTrue(heard.get(), "something was sent");
 		assertEquals(Strings.create("unknown"), RT.getIn(lastPayment("stranded"), "status"));
-		assertEquals(1_000L, drawn("convex-unreachable", "stranded"), "it stays drawn until someone finds out");
+		assertEquals(1_000L, drawn("convex-hangs-up", "stranded"), "it stays drawn until someone finds out");
+	}
+
+	@Test
+	void aPaymentThatNeverReachedItsPeerReturnsItsDraw() throws Exception {
+		payFrom("convex-unreachable", "localhost:" + ClosedPorts.closed(), "unsent");
+		assertEquals(Strings.create("not-paid"), RT.getIn(lastPayment("unsent"), "status"));
+		assertEquals(0L, drawn("convex-unreachable", "unsent"), "nothing was sent, so the budget has it back");
+	}
+
+	/** Tries a payment of 1,000 from {@code budget}, on an account at {@code peer}, which fails. */
+	private static void payFrom(String id, String peer, String budget) throws Exception {
+		run("account-add", Maps.of("id", id, "rail", "convex", "network", "convex:local", "peer", peer,
+			"address", account.toString(), "credential", "s/" + KEY, "custody", Njord.treasury(venue.did())));
+		run("limit-set", Maps.of("account", id, "limit", 10_000L));
+		run("budget-create", Maps.of("id", budget, "account", id, "amount", 5_000L));
+		assertThrows(ExecutionException.class, () -> run("pay", Maps.of("budget", budget,
+			"recipient", account.toString(), "amount", 1_000L, "reason", "To a peer that does not answer.")));
 	}
 
 	private static ACell lastPayment(String budget) throws Exception {

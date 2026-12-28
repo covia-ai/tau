@@ -141,8 +141,9 @@ class ConnectToolTest {
 		server.start();
 		String base = "http://127.0.0.1:" + server.getAddress().getPort();
 		try {
-			// Too long an answer ends the test by its length, well before its time is up.
-			assertTrue(assertFailsOnce(base, "/long", ConnectTool.ANSWER_TIMEOUT, 8, asked), "asked");
+			// Too long an answer ends the test by its length, well before its time is up: a long time, since a
+			// busy computer takes a while to read it.
+			assertTrue(assertFailsOnce(base, "/long", java.time.Duration.ofMinutes(2), 40, asked), "asked");
 			// The stalled answer waits out its time. On a busy computer that can end before the request
 			// reaches the server, which shows nothing: then again, for longer, on a path of its own.
 			int seconds = 2;

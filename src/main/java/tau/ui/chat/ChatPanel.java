@@ -60,6 +60,7 @@ import tau.voice.Speaker;
 import tau.voice.Voice;
 import convex.core.data.ACell;
 import convex.core.data.Strings;
+import covia.exception.CoviaException;
 import covia.venue.AgentEvents;
 
 /**
@@ -225,6 +226,7 @@ public final class ChatPanel extends JPanel {
 	private final JScrollPane inputScroll;
 	private final JButton send = Buttons.primary("Send");
 	private final JButton modelChip = Buttons.toolbar();
+	private Runnable openModels;
 	/** "Stays on this computer", beside the model chip while the agent is private. */
 	private final tau.ui.components.Chip privateChip = new tau.ui.components.Chip(tau.model.PrivateAgent.CHIP, "lock",
 		tau.ui.components.Tone.SUCCESS);
@@ -445,7 +447,7 @@ public final class ChatPanel extends JPanel {
 		JPanel startRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
 		startRow.setOpaque(false);
 		modelChip.setIcon(tau.ui.components.Lucide.icon("cpu", 14, tau.ui.components.Theme::muted));
-		modelChip.setToolTipText("The model this chat runs on: click to choose another (Settings → Models)");
+		modelChip.setToolTipText("The model this agent uses: click to change it");
 		modelChip.setVisible(false);
 		modelChip.addActionListener(e -> {
 			if (onModelChip != null) onModelChip.run();
@@ -879,7 +881,7 @@ public final class ChatPanel extends JPanel {
 	/**
 	 * The model chip in the start row: the model in plain words, with where
 	 * it runs or is paid for ({@code marker}, or null); null {@code label}
-	 * hides it. {@code onClick} opens the model choice.
+	 * hides it. {@code onClick} asks for another model for the agent.
 	 */
 	public void setModel(String label, String marker, Runnable onClick) {
 		onModelChip = onClick;
@@ -888,6 +890,16 @@ public final class ChatPanel extends JPanel {
 		String text = (marker != null) ? label + "  ·  " + marker : label;
 		modelChip.setText(text);
 		modelChip.getAccessibleContext().setAccessibleName("Model: " + text);
+	}
+
+	/** What the chip's tooltip says of whom a change is for. */
+	public void setModelTip(String tip) {
+		modelChip.setToolTipText(tip);
+	}
+
+	/** What opens Settings → Models, where the keys are: for a failure that is a key's. */
+	public void setOpenModels(Runnable open) {
+		openModels = open;
 	}
 
 	/** Shows "Stays on this computer" beside the model while the open agent is private ({@link tau.model.PrivateAgent#state}). */
@@ -994,7 +1006,7 @@ public final class ChatPanel extends JPanel {
 		// Sent, but not known to be taken yet, so this may be the turn being waited for. The next update asks again
 		if (busy && (acceptedSession == null || !acceptedSession.isDone())) return;
 		failureShown = failed.began();
-		Throwable failure = new RuntimeException(failed.error());
+		Throwable failure = new CoviaException(failed.error()).recording(failed.code().code(), failed.code().info());
 		boolean now = System.currentTimeMillis() - failed.ended() < FAILED_JUST_NOW_MS;
 		if (now) showFailure(failure);
 		else appendProblem(tau.ui.Problems.describe(failure));
@@ -1064,6 +1076,7 @@ public final class ChatPanel extends JPanel {
 		if (items.isEmpty() && displayed.isEmpty() && emptyState.getParent() == column && (!keepNotes || notes.isEmpty())) return;
 		column.clear();
 		displayed.clear();
+		queuedRows.clear();
 		if (!keepNotes) {
 			notes.clear();
 			waitedFor.clear();
@@ -1125,6 +1138,7 @@ public final class ChatPanel extends JPanel {
 		List<SessionHistory.Item> items = List.copyOf(displayed);
 		column.clear();
 		displayed.clear();
+		queuedRows.clear();
 		Component fold = null;
 		int next = 0;
 		for (SessionHistory.Item it : items) {
@@ -1178,6 +1192,7 @@ public final class ChatPanel extends JPanel {
 	public void clearMessages() {
 		column.clear();
 		displayed.clear();
+		queuedRows.clear();
 		notes.clear();
 		waitedFor.clear();
 		failureShown = 0;
@@ -1628,15 +1643,53 @@ public final class ChatPanel extends JPanel {
 		deliver(text, Strings.create(text));
 	}
 
+	/** How long a reply may take before {@link #slowReply} is asked for a note. */
+	static final int SLOW_REPLY_MILLIS = 30_000;
+	private int slowReplyMillis = SLOW_REPLY_MILLIS;
+	/** Whether an agent, by id, is one whose slow reply is worth a note. */
+	private java.util.function.Predicate<String> slowReply = id -> false;
+	private javax.swing.Timer slowReplyTimer;
+
+	/**
+	 * Has the chat say once that a reply is slow, for the agents {@code linked}
+	 * accepts by id: a linked agent may be waiting for an answer to a question
+	 * the venue could not pass on (docs/REMOTE_AGENTS.md, "Linked agents").
+	 * A message sent meanwhile is handed to the task the agent has open.
+	 */
+	public void noteSlowReplies(java.util.function.Predicate<String> linked) {
+		this.slowReply = (linked != null) ? linked : id -> false;
+	}
+
+	/** The wait before the note, for tests. */
+	void slowReplyAfter(int millis) {
+		this.slowReplyMillis = millis;
+	}
+
+	private void watchForSlowReply(ChatSession s, long version) {
+		endSlowReplyWatch();
+		slowReplyTimer = new javax.swing.Timer(slowReplyMillis, e -> {
+			if (!busy || session != s || bindingVersion != version) return;
+			if (slowReply.test(s.config().agentId())) appendSystem(tau.model.LinkedAgent.slowReplyNote(agentName));
+		});
+		slowReplyTimer.setRepeats(false);
+		slowReplyTimer.start();
+	}
+
+	private void endSlowReplyWatch() {
+		if (slowReplyTimer != null) slowReplyTimer.stop();
+		slowReplyTimer = null;
+	}
+
 	/** Sends {@code message}, whose words are {@code text}, as the user's next message. */
 	private void deliver(String text, ACell message) {
 		ChatSession s = session;
 		if (s == null) return;
 		long version = bindingVersion;
 		// Sent mid-reply, it waits in the venue's queue until the turn in progress ends.
-		addTurn("user", text, SessionHistory.originOf(message), busy);
+		SessionHistory.Message shown = new SessionHistory.Message("user", text, SessionHistory.originOf(message), busy);
+		addMessage(shown);
 		if (busy) {
-			enqueue(s, version, message);
+			enqueue(s, version, message, shown, text);
 			focusInput();
 			return;
 		}
@@ -1647,6 +1700,7 @@ public final class ChatPanel extends JPanel {
 		acceptedSession = accepted;
 		deliveryTail = CompletableFuture.completedFuture(null);
 		showThinking(new LiveTurn());
+		watchForSlowReply(s, version);
 
 		new SwingWorker<ChatSession.Reply, Void>() {
 			@Override
@@ -1675,9 +1729,10 @@ public final class ChatPanel extends JPanel {
 				}
 				if (failure != null) accepted.completeExceptionally(failure);
 				if (session != s || bindingVersion != version) return;
+				endSlowReplyWatch();
 				busy = false;
 				acceptedSession = null;
-				String broken = (liveTurn != null && liveTurn.interrupted()) ? liveTurn.reply() : null;
+				String broken = (liveTurn != null) ? liveTurn.brokenOff() : null;
 				hideThinking();
 				if (failure == null) {
 					addTurn("assistant", reply.text());
@@ -1743,9 +1798,10 @@ public final class ChatPanel extends JPanel {
 	}
 
 	/** Deliver a follow-up to the venue queue without waiting for the active reply. */
-	private void enqueue(ChatSession s, long version, ACell message) {
+	private void enqueue(ChatSession s, long version, ACell message, SessionHistory.Message shown, String text) {
 		CompletableFuture<String> accepted = acceptedSession;
 		if (accepted == null) {
+			unqueue(shown, text);
 			appendError("This chat isn't ready yet. Nothing was sent; send it again in a moment.");
 			return;
 		}
@@ -1770,6 +1826,10 @@ public final class ChatPanel extends JPanel {
 			if (failure != null) {
 				Throwable cause = unwrap(failure);
 				log.warn("Queued chat delivery failed", cause);
+				// It is not waiting in the venue's queue, so its row stops saying
+				// so and its words go back to the box. Whether anything received
+				// it is for the failure's own line to say.
+				unqueue(shown, text);
 				showFailure(cause);
 			} else {
 				conversationCommitted.accept(result.sessionId());
@@ -1780,6 +1840,27 @@ public final class ChatPanel extends JPanel {
 	private void addTurn(String role, String text) {
 		addTurn(role, text, null, false);
 	}
+
+	/**
+	 * Takes back a queued message whose delivery failed: its row goes, and its
+	 * words return to the box, under anything the owner has typed since.
+	 */
+	private void unqueue(SessionHistory.Message shown, String text) {
+		Component row = queuedRows.remove(shown);
+		for (int i = displayed.size() - 1; i >= 0; i--) {
+			if (displayed.get(i) == shown) {
+				displayed.remove(i);
+				break;
+			}
+		}
+		if (row != null) column.remove(row);
+		input.setText(input.getText().isBlank() ? text : input.getText().stripTrailing() + "\n" + text);
+		column.revalidate();
+		column.repaint();
+	}
+
+	/** The rows of messages sent while a reply was on its way, by the message itself. */
+	private final java.util.Map<SessionHistory.Message, Component> queuedRows = new java.util.IdentityHashMap<>();
 
 	/** The header over the chat: who it is with, the way to its page, and whether the chat is private. */
 	private void buildChatHead() {
@@ -1887,6 +1968,7 @@ public final class ChatPanel extends JPanel {
 			underReply(row);
 			refreshPrivate();
 		} else column.add(row);
+		if (added.waiting()) queuedRows.put(added, row);
 		column.revalidate();
 		scrollToBottom();
 	}
@@ -2040,6 +2122,18 @@ public final class ChatPanel extends JPanel {
 		column.repaint();
 	}
 
+	/** A button on a failure that leads to where it is put right, read when pressed. */
+	private static void addWayOut(JPanel box, String text, String name, java.util.function.Supplier<Runnable> way) {
+		tau.ui.components.PressButton open = tau.ui.components.Buttons.action(text, () -> {
+			Runnable go = way.get();
+			if (go != null) go.run();
+		});
+		open.setName(name);
+		open.setAlignmentX(Component.LEFT_ALIGNMENT);
+		box.add(javax.swing.Box.createVerticalStrut(6));
+		box.add(open);
+	}
+
 	/** A note from Tau itself (status, hints) — centred and muted. */
 	public void appendSystem(String text) {
 		hideEmptyState();
@@ -2051,7 +2145,8 @@ public final class ChatPanel extends JPanel {
 	/**
 	 * A failure in the chat: what happened and what to try, where the log
 	 * line is, and the raw text (cleaned) behind Details, never by itself.
-	 * One that Settings → Models puts right has a button that opens it.
+	 * One that Settings → Models puts right has a button that opens it, and
+	 * one that another model does has a button that asks for one for this agent.
 	 */
 	public void appendProblem(tau.ui.Problems.Problem p) {
 		hideEmptyState();
@@ -2079,14 +2174,9 @@ public final class ChatPanel extends JPanel {
 		where.setAlignmentX(Component.LEFT_ALIGNMENT);
 		box.add(where);
 		if (p.fixedInModels()) {
-			tau.ui.components.PressButton open = tau.ui.components.Buttons.action("Open Models", () -> {
-				if (onModelChip != null) onModelChip.run();
-			});
-			open.setName("open-models");
-			open.setAlignmentX(Component.LEFT_ALIGNMENT);
-			box.add(javax.swing.Box.createVerticalStrut(6));
-			box.add(open);
+			addWayOut(box, "Open Models", "open-models", () -> openModels);
 		}
+		if (p.fixedByModel() && onModelChip != null) addWayOut(box, "Change model", "change-model", () -> onModelChip);
 		if (!p.details().isBlank()) {
 			SelectableText details = new SelectableText(p.details()).mono().muted().small();
 			tau.ui.components.Disclosure more = new tau.ui.components.Disclosure(tau.ui.components.Labels.small("Details"),

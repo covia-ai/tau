@@ -186,8 +186,8 @@ public final class MainWindow extends JFrame {
 	private Identity identity;
 	/** What the venue last reported each provider serving, for the new-agent dialog. */
 	private Map<String, List<String>> servedModels = Map.of();
-	/** The New agent form's model picker while that form is up; null otherwise. */
-	private tau.ui.components.ModelSelector newAgentModels;
+	/** The model picker of the form that is up, New agent or Change model; null otherwise. */
+	private tau.ui.components.ModelSelector openPicker;
 	/** What Ollama has on this computer, as the venue last reported it: for the private template. */
 	private tau.model.PrivateAgent.Ollama ollama = tau.model.PrivateAgent.Ollama.UNKNOWN;
 	private String currentCard;
@@ -267,6 +267,8 @@ public final class MainWindow extends JFrame {
 
 		// The conversation menu beside Send acts on the conversation on screen.
 		chatPanel.orbitFor(app::actingPrincipal, () -> currentAgentId, this::openOrbitNode);
+		// A linked agent runs elsewhere: when it is slow the chat says what that may mean.
+		chatPanel.noteSlowReplies(agent -> tau.model.LinkedAgent.of(app.agentRecord(agent)) != null);
 		chatPanel.onAsking(ids -> {
 			lastAsking = ids;
 			showAgentsActivity();
@@ -397,6 +399,8 @@ public final class MainWindow extends JFrame {
 			}
 		});
 
+		chatPanel.setOpenModels(() -> showSettings(SettingsScreen.Tab.MODEL));
+
 		// Agents pane (left) beside the sessions list — together the split's left
 		// side. Each agent has its own sessions; selecting one switches the chat.
 		agentList = new tau.ui.chat.AgentList(new tau.ui.chat.AgentList.Listener() {
@@ -449,6 +453,30 @@ public final class MainWindow extends JFrame {
 			@Override
 			public void saveTurnLimit(String agentId, Long limit) {
 				app.setAgentTurnLimit(agentId, limit);
+			}
+
+			@Override
+			public void changeModel(String agentId) {
+				MainWindow.this.changeModel(agentId);
+			}
+
+			@Override
+			public void setLinkAccepts(String agentId, tau.model.LinkedAgent.Accepts who) {
+				app.setLinkAccepts(agentId, who);
+			}
+
+			@Override
+			public void replaceLinkKey(String agentId, String secret) {
+				javax.swing.JPasswordField key = tau.ui.components.Fields.secret(new javax.swing.JPasswordField(28));
+				JPanel form = new JPanel(new net.miginfocom.swing.MigLayout("insets 8, fillx, wrap 1", "[grow,fill]"));
+				form.setOpaque(false);
+				form.add(tau.ui.components.SelectableText.description("The new key replaces the one kept in your Secrets as "
+					+ secret + ", and is sent with the next message. A chat begun with the old key may not carry on: "
+					+ "if one fails, start a new chat.").small().unfocusable(), "growx, wmin 0");
+				form.add(key);
+				if (!Dialogs.form(MainWindow.this, "Replace key", form)) return;
+				String value = new String(key.getPassword()).trim();
+				if (!value.isEmpty()) app.replaceLinkKey(agentId, secret, value);
 			}
 
 			@Override
@@ -864,10 +892,21 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void keyStored(String providerId) {
+				app.keyStored(tau.model.Providers.byId(providerId).secretName());
+				updateModelChip();
+			}
+
+			@Override
+			public tau.model.ModelReach reach() {
+				return app.modelReach();
+			}
+
+			@Override
 			public void startChatting() {
 				goHome();
 			}
-		}, app.currentModelOp());
+		}, app.defaultModelOp());
 	}
 
 	private ProfilePanel makeProfile() {
@@ -1201,22 +1240,6 @@ public final class MainWindow extends JFrame {
 
 	private AccessPanel makeAccess() {
 		return new AccessPanel(new AccessPanel.Host() {
-			@Override
-			public boolean reachesRooms(String name) {
-				tau.EmbeddedVenue v = app.venue();
-				if (v == null) return false;
-				try {
-					for (var t : new tau.Tokens(v.engine(), convex.core.data.Strings.create(app.actingPrincipal())).list()) {
-						if (!name.equals(String.valueOf(t.name()))) continue;
-						String caps = String.valueOf(t.record().get(convex.core.data.Strings.create("caps")));
-						return caps.contains("x/room") || caps.contains("unrestricted");
-					}
-				} catch (Exception e) {
-					// unreadable: say nothing about rooms
-				}
-				return false;
-			}
-
 			@Override
 			public void openRooms() {
 				go(Destination.ROOMS);
@@ -1809,13 +1832,14 @@ public final class MainWindow extends JFrame {
 			if (a.id().equals(selectedId)) name = a.name();
 		}
 		chatPanel.setAgentName((name != null && !name.isBlank()) ? name : selectedId);
+		boolean same = java.util.Objects.equals(selectedId, currentAgentId);
+		currentAgentId = selectedId; // before the chip, which names it
 		// The roster follows the lattice, so a model or permissions change shows here too.
 		updateModelChip();
 		// A strip drawn before these names arrived still shows ids: redraw it.
 		if (renamed) chatPanel.redrawOrbit();
-		if (java.util.Objects.equals(selectedId, currentAgentId)) views.agentChanged();
+		if (same) views.agentChanged();
 		else views.setAgent(selectedId);
-		currentAgentId = selectedId;
 	}
 
 	/**
@@ -1955,7 +1979,7 @@ public final class MainWindow extends JFrame {
 		settingsScreen.get().theme().refreshLayout(railShell, tau.ui.components.Density.compact());
 		settingsScreen.get().theme().refreshMotion(tau.ui.character.Motion.chosen());
 		settingsScreen.get().theme().refreshSystem(LAF.SYSTEM.equalsIgnoreCase(app.modeChoice()));
-		settingsScreen.get().model().refresh(app.currentModelOp());
+		settingsScreen.get().model().refresh(app.defaultModelOp());
 		app.refreshServedModels(); // answers through showServedModels, off the event thread
 		settingsScreen.get().profile().refresh(name, userDid, venueDid, app.publicKeyHex(), app.canRevealPrivateSeed(),
 			app.actingAsOperator(), app.operatorName());
@@ -2203,13 +2227,13 @@ public final class MainWindow extends JFrame {
 	/** The models a provider itself lists, for both model pickers. */
 	public void showListedModels(String providerId, List<tau.model.Providers.Model> models) {
 		settingsScreen.get().model().offerListed(providerId, models);
-		if (newAgentModels != null) newAgentModels.offerListed(providerId, models);
+		if (openPicker != null) openPicker.offerListed(providerId, models);
 	}
 
 	/** Why a provider the owner asked again gave no list, in both model pickers. */
 	public void showModelsNotListed(String providerId, String why) {
 		settingsScreen.get().model().ownModels().listingFailed(providerId, why);
-		if (newAgentModels != null) newAgentModels.listingFailed(providerId, why);
+		if (openPicker != null) openPicker.listingFailed(providerId, why);
 	}
 
 	/**
@@ -2530,18 +2554,53 @@ public final class MainWindow extends JFrame {
 
 	/** The composer's model chip follows the model the chat runs on. */
 	public void updateModelChip() {
+		if (tau.model.LinkedAgent.of(app.agentRecord(currentAgentId)) != null) {
+			chatPanel.setModel(null, null, null); // it thinks elsewhere, on a model of its owner's
+			chatPanel.setStaysOnComputer(false);
+			return;
+		}
 		// Another agent runs on its own model, read from its record, and a private one says so.
 		convex.core.data.ACell agent = app.openAgentConfig();
-		String model = str(convex.core.lang.RT.getIn(agent, "model"));
-		String own = (agent == null) ? null
-			: tau.plan.IncludedModels.onPlan(agent) && model != null ? tau.plan.IncludedModels.modelOp(model)
-			: tau.model.Providers.fromRoute(str(convex.core.lang.RT.getIn(agent, "llmOperation")), model);
+		String own = (agent == null) ? null : tau.model.AgentModel.opOf(agent);
 		String op = (own != null) ? own : app.currentModelOp();
 		// The operator's agents may take a key from elsewhere, and an agent can name one of its own: neither is checked.
 		boolean ownKey = app.actingAsOperator() || str(convex.core.lang.RT.getIn(agent, "apiKey")) != null;
 		chatPanel.setModel(tau.model.Providers.label(op), tau.model.Providers.marker(op, p -> ownKey || app.hasApiKey(p)),
-			() -> showSettings(SettingsScreen.Tab.MODEL));
+			() -> changeModel(currentAgentId));
+		String name = app.agentName(currentAgentId);
+		tau.model.AgentModel uses = app.agentModel(currentAgentId);
+		if (name != null) chatPanel.setModelTip("The model " + name + " uses: click to "
+			+ (uses != null && uses.changeable() ? "change it for " + name : "see where it is set"));
 		chatPanel.setStaysOnComputer(tau.model.PrivateAgent.state(agent) == tau.model.PrivateAgent.State.PRIVATE);
+	}
+
+	/**
+	 * Asks for another model for one agent, which the form names. One whose
+	 * model isn't its own to change is led to where it is: its maker's is said
+	 * on its page, and the default is chosen in Settings → Models, which also
+	 * holds until the standard assistant's first message has made it.
+	 */
+	private void changeModel(String agentId) {
+		tau.model.AgentModel now = app.agentModel(agentId);
+		boolean standard = agentId != null && agentId.equals(app.standardAssistantId());
+		if (now == null || !now.changeable()) {
+			if (now == null || now.source() == tau.model.AgentModel.Source.KEPT) showSettings(SettingsScreen.Tab.MODEL);
+			else showAgentView(agentId);
+			return;
+		}
+		tau.plan.PlanState plan = app.planState();
+		boolean isPrivate = tau.model.PrivateAgent.state(convex.core.lang.RT.getIn(app.agentRecord(agentId), "config"))
+			== tau.model.PrivateAgent.State.PRIVATE;
+		tau.ui.inspect.AgentModelForm.Choice choice = tau.ui.inspect.AgentModelForm.ask(this,
+			new tau.ui.inspect.AgentModelForm.Subject(app.agentName(agentId), now, standard ? app.defaultModelOp() : null,
+				app.modelFollowers(agentId), app.modelStranded(agentId), isPrivate),
+			servedModels, plan == null ? List.of() : includedModels(plan), provider -> app.actingAsOperator() || app.hasApiKey(provider), picker -> {
+				openPicker = picker;
+				if (picker == null) return;
+				picker.discoverWith(this::findModels);
+				picker.opened();
+			});
+		if (choice != null) app.setAgentModel(agentId, choice.op());
 	}
 
 	private static String str(convex.core.data.ACell c) {
@@ -2556,10 +2615,10 @@ public final class MainWindow extends JFrame {
 			return;
 		}
 		tau.plan.PlanState plan = app.planState();
-		NewAgentPanel.Options options = NewAgentPanel.showDialog(this, app.currentModelOp(), servedModels, ollama,
+		NewAgentPanel.Options options = NewAgentPanel.showDialog(this, app.defaultModelOp(), servedModels, ollama,
 			app::checkOllama, app.unrestrictedBlockers(), this::openConnections,
 			plan == null ? java.util.List.of() : includedModels(plan), picker -> {
-				newAgentModels = picker;
+				openPicker = picker;
 				if (picker == null) return;
 				picker.discoverWith(this::findModels);
 				picker.opened();
@@ -3444,6 +3503,7 @@ public final class MainWindow extends JFrame {
 
 	/** Remembers the window's size, place and maximised state, as it stands. Event thread. */
 	public void saveGeometry() {
+		if ((getExtendedState() & Frame.ICONIFIED) != 0) return; // Windows puts a minimised window far off the screen
 		boolean max = (getExtendedState() & Frame.MAXIMIZED_BOTH) == Frame.MAXIMIZED_BOTH;
 		app.setUiPref("window.maximised", Boolean.toString(max));
 		if (!max) {
@@ -3451,8 +3511,8 @@ public final class MainWindow extends JFrame {
 		}
 	}
 
-	/** A remembered size and place, if it still fits a screen; else about 1200 × 800, centred. */
-	private void restoreGeometry() {
+	/** Takes the remembered size and place, if it still fits a screen; else about 1200 × 800, centred. Event thread. */
+	public void restoreGeometry() {
 		String b = app.uiPref("window.bounds", null);
 		java.awt.Rectangle r = null;
 		if (b != null) {
@@ -3472,7 +3532,7 @@ public final class MainWindow extends JFrame {
 			setSize(Math.min(DEFAULT_WIDTH, screen.width), Math.min(DEFAULT_HEIGHT, screen.height));
 			setLocationRelativeTo(null);
 		}
-		if ("true".equals(app.uiPref("window.maximised", "false"))) setExtendedState(Frame.MAXIMIZED_BOTH);
+		setExtendedState("true".equals(app.uiPref("window.maximised", "false")) ? Frame.MAXIMIZED_BOTH : Frame.NORMAL);
 	}
 
 	private static boolean onAScreen(java.awt.Rectangle r) {
@@ -3740,21 +3800,12 @@ public final class MainWindow extends JFrame {
 		}
 
 		@Override
-		public List<String> roomTokens(String room) {
-			List<String> out = new java.util.ArrayList<>();
-			tau.EmbeddedVenue v = app.venue();
-			if (v == null) return out;
+		public List<String> roomTokens(tau.rooms.Rooms.Room room) {
 			try {
-				for (var t : new tau.Tokens(v.engine(), convex.core.data.Strings.create(app.actingPrincipal())).list()) {
-					if (t.expired(v.engine().currentTimestamp().longValue())) continue;
-					var path = convex.core.data.Strings.create("x/room/" + room);
-					if (t.caps().covers(path, convex.auth.ucan.Capability.CRUD_READ)
-							|| t.caps().covers(path, tau.RoomAdapter.ROOM_POST)) out.add(String.valueOf(t.name()));
-				}
-			} catch (Exception e) {
-				// tokens unreadable: the details say none reach rooms
+				return app.tokensReaching(room);
+			} catch (RuntimeException e) {
+				return List.of(); // tokens unreadable: the room opens all the same
 			}
-			return out;
 		}
 
 		@Override public void openInJobs(String jobId) { MainWindow.this.openInJobs(jobId); }

@@ -50,8 +50,8 @@ brought over goes to unlock, not to this wizard.
    key first, and its main button is *Save and start chatting*: it saves and
    opens the chat, with the welcome showing and the cursor in the message box.
    With no key for a provider that needs one, it says so and stays. Once saved,
-   the button is the usual *Save*, and *Save and start chatting* is offered
-   there only when a test passes. Nothing is saved without being asked: leaving with a model or key
+   the button is the usual *Save*, and a button that saves and opens the chat is
+   offered there only when a test passes. Nothing is saved without being asked: leaving with a model or key
    not saved asks whether to keep it, and one still unsaved when Tau quits is
    gone. The owner is in either way. Until a model can answer, the dialog after
    each start says so, and a message that fails for it has a button back to
@@ -94,10 +94,21 @@ unlock window, never a wrong passphrase, and recovery works without either
 
 ## Settings afterwards
 
-- **Model:** provider, model, and key. The model choice persists in
-  Tau's venue state ([APP_STATE.md](APP_STATE.md)) and applies on the
-  next message, or, saved without its provider's key, as soon as that key is
-  stored, here or in *Settings → Secrets*; the key goes to the venue's
+- **Models:** the default model, and its provider's key. Neither belongs to
+  one agent, and the page says so. The default is what new agents start with.
+  The gods are kept on it, and so is your main assistant until you give it a
+  model of its own; an agent your assistant made without one follows the
+  assistant's. An agent with a model of its own keeps it, and is changed on its
+  page ([IDENTITY.md](IDENTITY.md#an-agents-model)). The page names the agents of both kinds, and with
+  another model chosen says which of them saving would change (`ModelReach`).
+  A key is shared by every agent on that provider's models. *Save key* stores
+  one and leaves the default as it is, going back to the default's provider if
+  another was chosen to say whose key it is. The default
+  persists in Tau's venue state ([APP_STATE.md](APP_STATE.md)) and applies on
+  the next message, or, saved without its provider's key, as soon as that key
+  is stored, here or in *Settings → Secrets*. Until then no agent moves to it,
+  and the page says so. *Settings → Secrets* changes your copy of a key and not
+  the gods', while this page sets both; the key goes to the venue's
   secret stores at once and never to `config.json`. Stored values are viewable,
   passphrase-gated, under *Settings → Secrets* (a passphrase remembered on
   this computer passes the gate unasked). *Test* sends the chosen model one
@@ -136,7 +147,7 @@ checks this whenever an agent is created or updated, from what the model's
 provider declares and, for Ollama, from what the installed model says it can
 do, and answers with a warning. Tau asks the model nothing itself: when that
 warning comes back, the chat says once that the model may not be able to use
-tools and to choose another, on a change of model in *Settings → Models*, for
+tools and to choose another, on a change of an agent's model or of the default, for
 a new agent, and with the first message of a launch (`chat/ToolWarnings`).
 
 A chat with no messages offers three things to try under the greeting, each a

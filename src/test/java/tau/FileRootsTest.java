@@ -16,6 +16,7 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 
 import convex.core.data.Maps;
+import convex.core.data.Strings;
 import convex.core.data.ACell;
 import convex.core.data.AMap;
 import convex.core.data.AString;
@@ -99,6 +100,29 @@ class FileRootsTest {
 		Files.writeString(home.resolve(FileRoots.FILE), "[]");
 		assertThrows(IllegalArgumentException.class, () -> FileRoots.apply(base, home),
 			"a corrupt restriction file must not silently restore broader defaults");
+	}
+
+	/** Covia uses {@code adapters.file.roots} instead of {@code file.roots} once config.json sets it, so saved changes go there. */
+	@Test
+	void savedFoldersGoWhereTheVenueLooksWhenConfigNamesRootsOnTheAdapter() throws Exception {
+		Path mine = Files.createDirectory(home.resolve("mine")), saved = Files.createDirectory(home.resolve("saved"));
+		AMap<AString, ACell> base = SharedVenue.config(home).assoc(Strings.create("adapters"),
+			Maps.of("file", Maps.of("roots", Maps.of("mine", mine.toString()))));
+		AMap<AString, ACell> replaced = Maps.of("roots", Maps.of("files", saved.toString(), "drive", Maps.of("dlfs", "old")));
+		FileRoots earlier = new FileRoots(home, SharedVenue.config(home).assoc(Strings.create("file"), replaced));
+		for (String name : java.util.List.of("files", "drive")) earlier.setReadOnly(name, true); // as an earlier Tau saved them, though Covia wasn't using them
+		base = base.assoc(Strings.create("file"), replaced);
+		FileRoots roots = new FileRoots(home, base);
+		assertEquals(java.util.List.of("mine"), roots.list().stream().map(FileRoots.Root::name).toList(), "the roots in use are listed");
+		roots.add("saved", saved, true);
+		try (EmbeddedVenue venue = EmbeddedVenue.launch(FileRoots.apply(base, home))) {
+			VenueFiles files = new VenueFiles(venue, Identity.of("folders-adapter").userDID(venue.did()));
+			assertNotNull(listed(files, "file:mine"), "config.json's own");
+			assertNotNull(listed(files, "file:saved"), "and the saved one, at the next start");
+			assertNull(listed(files, "file:files"), "and none the venue was told to replace, whatever was saved of it before");
+		}
+		roots.add("files", saved, true);
+		assertTrue(roots.list().stream().anyMatch(r -> r.name().equals("files")), "one the owner chooses counts, though the replaced roots had it too");
 	}
 
 	/** On a venue of its own: it reconfigures the file adapter, which a shared venue's other classes rely on. */

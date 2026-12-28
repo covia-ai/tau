@@ -29,8 +29,8 @@ import covia.venue.RequestContext;
 
 /**
  * The Inbox notice for a scheduled run that did not finish: a run one of the
- * owner's schedules started, kept in their job history, that failed, was
- * refused or ran out of time. It names the schedule and opens the job
+ * owner's schedules started, kept in their job history, that failed or was
+ * refused. It names the schedule and opens the job
  * (docs/INBOX.md, "A scheduled run that failed").
  *
  * <p>A schedule has one notice. While the owner has not read it, later
@@ -49,7 +49,6 @@ public final class ScheduleNotices {
 
 	/** The title says no more than this, since a desktop alert carries it and the computer may keep it. */
 	static final String FAILED = "A scheduled task failed";
-	static final String TIMED_OUT = "A scheduled task ran out of time";
 	static final String CUT_OFF = "A scheduled task was stopped";
 	static final String ACTION = "Open the job";
 
@@ -92,7 +91,7 @@ public final class ScheduleNotices {
 	}
 
 	private static boolean endedBadly(AString status) {
-		return Status.FAILED.equals(status) || Status.REJECTED.equals(status) || Status.TIMEOUT.equals(status);
+		return Status.FAILED.equals(status) || Status.REJECTED.equals(status);
 	}
 
 	/**
@@ -196,11 +195,10 @@ public final class ScheduleNotices {
 			told.putIfAbsent(schedule, place);
 			return false;
 		}
-		boolean timedOut = job.timedOut();
 		String error = firstLine(job.error());
-		String title = cutOff ? CUT_OFF : timedOut ? TIMED_OUT : FAILED;
+		String title = cutOff ? CUT_OFF : FAILED;
 		String text = "\"" + name(schedule, job) + "\" " + (cutOff ? "was running when Tau closed, and was stopped."
-			: (timedOut ? "ran out of time" : "did not finish") + ((error == null) ? "." : ": " + error));
+			: "did not finish" + ((error == null) ? "." : ": " + error));
 		try {
 			boolean raised = Notifications.raise(engine, did, new Notifications.Raise(Notifications.Kind.NEWS,
 				"schedule:" + schedule, title, text)

@@ -54,7 +54,7 @@ class ScheduleNoticesTest {
 			BlockingQueue<CompletableFuture<Boolean>> answers = new LinkedBlockingQueue<>();
 			// The app's own listener, kept to this user's scheduled runs once they end: the venue is shared with other tests.
 			Consumer<Job> listener = job -> {
-				if (job.getData().get(Fields.SCHEDULE) == null || !job.isFinished() && !Status.TIMEOUT.equals(job.getStatus())) return;
+				if (job.getData().get(Fields.SCHEDULE) == null || !job.isFinished()) return;
 				if (job.getCaller() != null && job.getCaller().toString().startsWith(did)) answers.add(notices.updated(job));
 			};
 			venue.engine().jobs().addJobUpdateListener(listener);
@@ -235,9 +235,8 @@ class ScheduleNoticesTest {
 			assertNull(s.answers().poll(), "an untracked run names no schedule to the listener");
 			assertEquals(List.of(), s.told());
 
-			assertTrue(s.notices().updated(Job.create(record.assoc(Fields.CALLER, Strings.create(s.did() + ":g:helper"))
-				.assoc(Fields.STATUS, Status.TIMEOUT))).get(10, TimeUnit.SECONDS), "a schedule one of the owner's agents made");
-			assertEquals(ScheduleNotices.TIMED_OUT, s.told().get(0).title());
+			assertTrue(s.notices().updated(Job.create(record.assoc(Fields.CALLER, Strings.create(s.did() + ":g:helper")))).get(10, TimeUnit.SECONDS), "a schedule one of the owner's agents made");
+			assertEquals(ScheduleNotices.FAILED, s.told().get(0).title());
 		}
 	}
 

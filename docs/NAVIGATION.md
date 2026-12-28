@@ -138,8 +138,8 @@ operates in, and `interface`, with its tools, loads from there.
 
 - It says where you are, down to the job, room, folder or skill open, and where you
   were before that: the chat is on Home, so this is the screen you came from.
-- A page may offer facts about itself (`NavPage.facts`): Models gives the model
-  in use, Connections how each platform and MCP server stands, each of them the
+- A page may offer facts about itself (`NavPage.facts`): Models gives the
+  default model, Connections how each platform and MCP server stands, each of them the
   error it shows, and Home the last problem the chat shows, unless the chat is
   with a private agent. A page that offers none stays private, and most do.
   Facts are never typed text or a secret, a key in one is masked, and their

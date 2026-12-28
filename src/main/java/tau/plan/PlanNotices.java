@@ -16,6 +16,7 @@ import convex.core.data.Strings;
 import covia.grid.Job;
 import covia.grid.Status;
 import covia.venue.Engine;
+import tau.Ids;
 import tau.Notifications;
 
 /**
@@ -109,7 +110,7 @@ public final class PlanNotices {
 	public CompletableFuture<Boolean> failed(Job job) {
 		String did = owner.get();
 		String caller = (job.getCaller() == null) ? null : job.getCaller().toString();
-		if (did == null || caller == null || !(caller.equals(did) || caller.startsWith(did + ":"))) {
+		if (did == null || caller == null || !(caller.equals(did) || Ids.agentOf(did, caller) != null)) {
 			return CompletableFuture.completedFuture(false);
 		}
 		String code = PlanRefusal.classify(job.getErrorMessage(), false);

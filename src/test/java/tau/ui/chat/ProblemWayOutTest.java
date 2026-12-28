@@ -17,14 +17,19 @@ import tau.ui.ReadsLook;
 @OnEventThread
 class ProblemWayOutTest {
 
-	private final AtomicInteger opened = new AtomicInteger();
+	private final AtomicInteger opened = new AtomicInteger(), changing = new AtomicInteger();
 
-	/** The button a failure with this raw text carries, or null. */
 	private AbstractButton wayOut(String raw) {
+		return wayOut(raw, "open-models");
+	}
+
+	/** The button of this name a failure with this raw text carries, or null. */
+	private AbstractButton wayOut(String raw, String name) {
 		ChatPanel chat = new ChatPanel();
-		chat.setModel("A model", null, opened::incrementAndGet);
+		chat.setModel("A model", null, changing::incrementAndGet);
+		chat.setOpenModels(opened::incrementAndGet);
 		chat.appendProblem(Problems.classify(raw));
-		return (AbstractButton) PlanCardTest.find(chat, "open-models");
+		return (AbstractButton) PlanCardTest.find(chat, name);
 	}
 
 	@Test
@@ -32,6 +37,15 @@ class ProblemWayOutTest {
 		wayOut("No API key provided").doClick();
 		wayOut("401 Unauthorized: invalid x-api-key").doClick();
 		assertEquals(2, opened.get());
+		assertEquals(0, changing.get(), "a key is no one agent's");
+	}
+
+	@Test
+	void aModelThatIsGoneIsChangedForTheAgentThatFailed() {
+		String gone = "not_found_error: model: old-one";
+		assertNull(wayOut(gone), "the default isn't what failed");
+		wayOut(gone, "change-model").doClick();
+		assertEquals(1, changing.get());
 	}
 
 	@Test

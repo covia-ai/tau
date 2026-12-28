@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipInputStream;
 
@@ -43,7 +44,7 @@ class OlderInstallIT {
 				Venue user = venue.clientAs(userDID);
 
 				// A skill pinned or listed under the old directory is this build's, not the copy the old one left.
-				for (String path : TauSkillsAdapter.SHIPPED) {
+				for (String path : Stream.concat(TauSkillsAdapter.SHIPPED.stream(), TauSkillsAdapter.NOW_COVIAS.stream()).toList()) {
 					ACell now = RT.getIn(venue.resolve(userDID, path), "content");
 					assertNotNull(now, path);
 					String old = OlderInstall.skillPath(path);

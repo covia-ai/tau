@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
 
 import convex.core.data.ACell;
 import convex.core.data.AMap;
@@ -104,7 +105,10 @@ public class TauSkillsAdapter extends AAdapter {
 	 * write; reveals {@link #CONVEX_SECURITY} and Covia's {@code secrets}.
 	 */
 	public static final String SECURITY = SKILLSET + "/security";
-	/** On demand: the owner's named access tokens — list and revoke; making one is the owner's, in Settings. */
+	/**
+	 * On demand: the owner's named access tokens — listing them, asking Odin to make or renew one and Thor to
+	 * revoke one; the owner can do each in Settings, and no key reaches the assistant.
+	 */
 	public static final String MCP_TOKENS = SKILLSET + "/mcp-tokens";
 	/** On demand: connecting a remote agent through an envoy of its own ({@link Envoys}) — making, renewing, ending. */
 	public static final String REMOTE_AGENTS = SKILLSET + "/remote-agents";
@@ -174,24 +178,17 @@ public class TauSkillsAdapter extends AAdapter {
 	public static final String MOLTBOOK = SKILLSET + "/moltbook";
 	/** Child: registering the owner's account and seeing whether it is claimed — the setup tools, only when needed. */
 	public static final String MOLTBOOK_SETUP = MOLTBOOK + "/moltbook-setup";
-	/** On demand: the platforms connected in Settings → Connections, and the skills for those Covia lacks. */
+	/** On demand: the platforms connected in Settings → Connections, over Covia's skill for each. */
 	public static final String PLATFORMS = SKILLSET + "/platforms";
-	/** Child: Jira on the owner's own site, read from {@code w/connections/jira}. */
-	public static final String PLATFORM_JIRA = PLATFORMS + "/jira";
-	/** Child: Confluence on the owner's own site. */
-	public static final String PLATFORM_CONFLUENCE = PLATFORMS + "/confluence";
-	/** Child: Zendesk on the owner's own site. */
-	public static final String PLATFORM_ZENDESK = PLATFORMS + "/zendesk";
-	/** Child: the owner's Shopify shop. */
-	public static final String PLATFORM_SHOPIFY = PLATFORMS + "/shopify";
-	/** Child: Trello boards and cards. */
-	public static final String PLATFORM_TRELLO = PLATFORMS + "/trello";
-	/** Child: Datadog on its US1 site. */
-	public static final String PLATFORM_DATADOG = PLATFORMS + "/datadog";
-	/** Child: Cloudflare zones, DNS and Workers. */
-	public static final String PLATFORM_CLOUDFLARE = PLATFORMS + "/cloudflare";
-	/** Child: Vercel projects and deployments. */
-	public static final String PLATFORM_VERCEL = PLATFORMS + "/vercel";
+	/**
+	 * Where earlier builds put a skill that Covia now ships itself, at
+	 * {@link #COVIA_CONNECTIONS} under the same name. An agent may pin one of
+	 * these addresses, so each still answers, with Covia's skill.
+	 */
+	static final List<String> NOW_COVIAS = Stream.of("jira", "confluence", "zendesk", "shopify", "trello", "datadog",
+		"cloudflare", "vercel").map(name -> PLATFORMS + "/" + name).toList();
+	/** Covia's skill for each service it can connect. */
+	static final String COVIA_CONNECTIONS = "v/skills/connections";
 	/** On demand: the remote MCP servers the owner added, through {@link tau.connections.McpServersAdapter}'s operations. */
 	public static final String MCP_SERVERS = SKILLSET + "/mcp-servers";
 	/** Stable addresses of every Tau resource, in install order, parents before children. */
@@ -212,9 +209,7 @@ public class TauSkillsAdapter extends AAdapter {
 			CONVEX_LATTICE_CHILD, CONVEX_ECOSYSTEM,
 			WRITING, PLANNING, NOTES, READING_DOCUMENTS, TABLES, RESEARCH, CODING, CODING_CLAUDE_CODE, CODING_GIT, CODING_SELF_IMPROVEMENT,
 			MOLTBOOK, MOLTBOOK_SETUP,
-			PLATFORMS, PLATFORM_JIRA, PLATFORM_CONFLUENCE, PLATFORM_ZENDESK, PLATFORM_SHOPIFY, PLATFORM_TRELLO,
-			PLATFORM_DATADOG, PLATFORM_CLOUDFLARE, PLATFORM_VERCEL,
-			MCP_SERVERS);
+			PLATFORMS, MCP_SERVERS);
 
 	public static final List<String> ENTRIES = List.of(INTERACTIONS, COLLABORATION, WORK, INTEGRATIONS, COVIA_GRID,
 		CONVEX, SYSTEM, SECURITY);
@@ -227,6 +222,17 @@ public class TauSkillsAdapter extends AAdapter {
 	@Override
 	public String getDescription() {
 		return APP_NAME + "'s skill library for personal assistance, collaboration and distributed work.";
+	}
+
+	private volatile Map<String, String> standIns = Map.of();
+
+	/**
+	 * Each skill that another took the place of when the directories were last
+	 * built, by address ({@link SkillLibrary#standIns()}): empty until the
+	 * skills are installed.
+	 */
+	Map<String, String> standIns() {
+		return standIns;
 	}
 
 	@Override
@@ -249,12 +255,12 @@ public class TauSkillsAdapter extends AAdapter {
 			pendingCatalogEntries.put(path, hash);
 			ownedCatalogEntries.put("v/adapters/" + getName() + "/skills/" + name, hash);
 		});
+		standIns = Map.copyOf(library.standIns());
 		// A store from before the rename keeps the skills as that build shipped them, and an agent may
 		// still pin one there: published over, so what it reads is this build's. A new store has none.
 		if (engine.resolvePath(Strings.create(OlderInstall.SKILLSET), RequestContext.of(engine.getDIDString())) != null) {
-			for (String path : SHIPPED) {
-				pendingCatalogEntries.put(OlderInstall.skillPath(path), installed.get(SkillLibrary.name(path)));
-			}
+			Stream.concat(SHIPPED.stream(), NOW_COVIAS.stream()).filter(pendingCatalogEntries::containsKey).forEach(path ->
+				pendingCatalogEntries.put(OlderInstall.skillPath(path), installed.get(SkillLibrary.name(path))));
 		}
 	}
 

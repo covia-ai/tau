@@ -154,7 +154,11 @@ with its time, agent, destination and kind:
   ([NAVIGATION.md](NAVIGATION.md#what-an-agent-can-ask-to-do-on-your-desktop));
 - Tau's own look for a new version shows as "Update check", to
   `api.github.com`;
-- a tool server call shows the server's host, and a call to one added in Tau shows the name it was given there with its host ("notion · mcp.notion.com");
+- a tool server call shows the server's host, and a call to one added in Tau shows the name it was given there with its host ("notion · mcp.notion.com").
+  A call that failed while Tau was connecting to the server is not listed,
+  since the tool's input never left; one that was sent and got no answer is,
+  since the tool may have run. A call an agent makes through Covia's own MCP operations, not
+  Tau's, is listed either way;
 - a Claude Code run shows "Claude Code (its own model provider)";
 - a peer connection or peer agent request shows the destination node's key DID;
 - a remote agent, another venue or a message shows where it went, and
@@ -164,9 +168,12 @@ with its time, agent, destination and kind:
 - an operation Tau does not know as staying here shows as "Other operation".
 
 A step whose destination cannot be read shows **Unknown destination**; it is
-never left out. A call an agent's permissions refused sent nothing and is not
-listed. A call that was tried and then failed, for example because the host
-did not answer, is listed. Choosing an hour on the strip narrows the list, and
+never left out. A web call, a page or search through Tau, a Claude Code run,
+or a call to an MCP server added in Tau is not listed when its result shows
+for certain that the agent wasn't allowed to run it. Any other refused call
+is listed, since the conversation doesn't always show that it was refused
+before anything was sent. A call that was tried and then failed, for example
+because the host did not answer, is listed too. Choosing an hour on the strip narrows the list, and
 **Export** then writes these steps (time, agent, kind, destination, operation
 and job) rather than the job records. When nothing left in the period, it
 says "Nothing has left this computer in this period."
@@ -181,19 +188,27 @@ redirects it went through, never text a page or a server sent back.
 
 ## Limits
 
-- **The model is not noted on each call.** A model call is listed with the
+- **A call shows the agent's model of today.** A model call is listed with the
   agent's model as it is set now, so an agent whose model was changed shows
-  its earlier calls under the new one. The Record says so above the table.
-- **Some sends are not listed.** Apart from its look for a new version
-  and each *Connect…* to a peer, what Tau itself sends (above) is not in the records read, nor are a bot's
-  replies. A subgoal's calls are read while it
-  runs; once it finishes, the venue keeps them only in the agent's timeline,
-  which is not read yet. Meanwhile a chat with a finished subgoal counts as
-  private ([SKILLS.md](SKILLS.md#reading-the-web)).
+  its earlier calls under the new one. The Record says so above the table. The
+  venue notes the model of each call in the agent's timeline, which the Record
+  doesn't read yet.
+- **Some sends are not listed.** Apart from its look for a new version and each
+  *Connect…* to a peer, what Tau itself sends (above) is not in the records
+  read, nor are a bot's replies. A subgoal's calls are read while it runs; once
+  it finishes, the venue keeps them only in the agent's timeline. Meanwhile a
+  chat with a finished subgoal counts as private
+  ([SKILLS.md](SKILLS.md#reading-the-web)).
+- **A failed connection to a tool server is not listed.** The tool's input
+  never left, but if the server answered and then stopped, it did receive the
+  token you gave Tau for it, if it has one.
+- **A message to a linked agent that could not be connected to is not
+  listed** (Covia's `a2a:not-sent`). One the agent may have received without
+  confirming it (`a2a:no-response`) is.
 - **Some listed steps sent nothing.** A call that was stopped before sending,
   for example a Claude Code run for a project that does not exist, is still
-  listed. A call refused by an agent's permissions, or a web call to this
-  computer or the local network, which the venue refuses, is not.
+  listed, and so is a refused call of most kinds ([above](#seeing-what-left)).
+  A web call to this computer, which the venue refuses, is not.
 - **What reads from outside is not here.** Access tokens, connected tools,
   envoys and remote agents read the venue from outside; this list covers
   what leaves, not what is read in. The Access settings list who holds a way in.

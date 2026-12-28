@@ -150,7 +150,7 @@ class AgentPermissionsTest {
 		assertFalse(rootMessage(fetch).contains("Capability denied"), rootMessage(fetch));
 
 		// Personal assistant: it may hand work to another agent.
-		ACell asked = run("v/ops/agent/request", Maps.of("agentId", "other", "input", "hello", "wait", 15_000L),
+		ACell asked = run("v/ops/agent/request", Maps.of("agentId", "other", "input", "hello", "timeout", 15_000L),
 			agent(owner, "helper"));
 		assertNotNull(asked);
 	}

@@ -85,8 +85,20 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		default void saveTurnLimit(String agentId, Long limit) {
 		}
 
+		/** Ask for another model for this one agent. */
+		default void changeModel(String agentId) {
+		}
+
 		/** Switch the main assistant between the scoped set (false) and Unrestricted (true). */
 		default void setUnrestricted(String agentId, boolean unrestricted) {
+		}
+
+		/** Set who may message a linked agent. */
+		default void setLinkAccepts(String agentId, tau.model.LinkedAgent.Accepts who) {
+		}
+
+		/** Ask for a new key for a linked agent and keep it under {@code secret}. */
+		default void replaceLinkKey(String agentId, String secret) {
 		}
 
 		/** Take back an Always allow, so its agent asks there again. */
@@ -190,6 +202,8 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	private ChatSession session;
 	private Venue client;
 	private Supplier<ACell> agentRecord;
+	/** Whose agent is bound. */
+	private String account;
 	/** The turn a session of the bound agent is in now, or null. */
 	private java.util.function.Function<String, LiveTurn> turnNow;
 	private SessionFeed feed;
@@ -304,7 +318,8 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		String aid = session.config().agentId();
 		setAgent(aid);
 		agentRecord = () -> venue.agentRecord(owner, aid);
-		feed = new SessionFeed(agentRecord, showing, this::updated);
+		account = owner;
+		feed = new SessionFeed(owner, agentRecord, showing, this::updated);
 		SessionFeed bound = feed;
 		ActivityLabels labels = new ActivityLabels();
 		turnNow = sid -> venue.turnInFlight(owner, aid, sid);
@@ -486,7 +501,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 			SwingUtilities.invokeLater(() -> {
 				if (feed != bound) return;
 				if (summary == null || summary.isBlank() || "null".equals(summary)) {
-					String why = (e == null) ? "The model gave no summary. Try again, or choose another model in Settings → Models."
+					String why = (e == null) ? "The model gave no summary. Try again, or choose another model for this agent."
 						: why("v/ops/agent/summarise", e);
 					Dialogs.warn(this, "Summary", Dialogs.message(APP_NAME + " couldn't summarise that conversation", why));
 					return;
@@ -536,8 +551,9 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 	public void copyTranscript(String id) {
 		SessionFeed bound = feed;
 		Supplier<ACell> read = agentRecord;
+		String owner = account;
 		if (bound == null) return;
-		CompletableFuture.supplyAsync(() -> SessionHistory.snapshotOf(read.get(), id), work -> Thread.ofVirtual().start(work)).thenAccept(snapshot -> {
+		CompletableFuture.supplyAsync(() -> SessionHistory.snapshotOf(read.get(), id, owner), work -> Thread.ofVirtual().start(work)).thenAccept(snapshot -> {
 			SwingUtilities.invokeLater(() -> {
 				if (feed != bound) return;
 				if (snapshot != null && id.equals(snapshot.sessionId())) Clipboard.copy(SessionHistory.plainText(snapshot.items()));
@@ -554,6 +570,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		session = null;
 		client = null;
 		agentRecord = null;
+		account = null;
 		turnNow = null;
 		restore = false;
 		if (configWatch != null) configWatch.close();
@@ -779,12 +796,15 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		else {
 			JPanel slot = slots.get(View.AGENT);
 			java.awt.Component before = (slot.getComponentCount() > 0) ? slot.getComponent(0) : null;
-			JComponent now = AgentInspector.view(info, call,
+			JComponent now = AgentInspector.isLinked(info)
+				? AgentInspector.linkedView(info, call, () -> host.stopAgent(agentId), new AgentInspector.LinkActions(
+					who -> host.setLinkAccepts(agentId, who), secret -> host.replaceLinkKey(agentId, secret)))
+				: AgentInspector.view(info, call,
 				editable ? text -> host.saveInstructions(agentId, text) : null,
 				() -> host.stopAgent(agentId),
 				info.standard() ? new AgentInspector.Choice(unrestricted -> host.setUnrestricted(agentId, unrestricted),
 					blockers, host::openConnections) : null,
-				host::askAgain, limit -> host.saveTurnLimit(agentId, limit));
+				host::askAgain, limit -> host.saveTurnLimit(agentId, limit), () -> host.changeModel(agentId));
 			fill(slot, now);
 			AgentInspector.keepPlace(before, now);
 		}

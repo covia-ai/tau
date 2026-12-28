@@ -92,7 +92,12 @@ final class PrivateChats {
 		String name = str(RT.getIn(event.data(), "name"));
 		ACell input = arguments(RT.getIn(event.data(), "detail", "input"));
 		try {
-			if (readsPrivate(event.ownerDID().toString(), name, input, null)) live.add(k);
+			// The venue names the operation a call runs; one it names none for is a step of its own, told by name.
+			String ran = str(RT.getIn(event.data(), Fields.OPERATION));
+			boolean priv = (ran != null)
+				? privateOperation(ran, "invoke_tool".equals(name) ? arguments(RT.getIn(input, "input")) : input)
+				: readsPrivate(event.ownerDID().toString(), name, input, null);
+			if (priv) live.add(k);
 		} catch (RuntimeException e) {
 			live.add(k); // a call that can't be classified never leaves a chat clean
 		}
@@ -329,8 +334,9 @@ final class PrivateChats {
 			}
 			if ("tool".equals(role)) {
 				if (deliveredPrivate(turn)) return true;
-				// A finished subgoal: Covia keeps only its status and result, not
-				// what it ran, so Tau cannot tell what it read and counts it.
+				// A finished subgoal: the session keeps only its status and result.
+				// What it ran is in the agent's timeline, which isn't read here, so
+				// Tau cannot tell what it read and counts it.
 				if ("subgoal".equals(str(RT.getIn(turn, "name")))) return true;
 				continue;
 			}

@@ -106,7 +106,7 @@ public class RoomAdapter extends AAdapter {
 	private static final List<String> OPS = List.of("create", "post", "read", "wait", "update", "prune", "delete");
 
 	private static final AString K_ROOMS = Strings.intern("rooms");
-	private static final AString K_ROOM = Strings.intern("room");
+	static final AString K_ROOM = Strings.intern("room");
 	private static final AString K_OWNER = Strings.intern("owner");
 	private static final AString K_CREATED = Strings.intern("created");
 	private static final AString K_DESCRIPTION = Strings.intern("description");

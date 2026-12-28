@@ -102,7 +102,7 @@ notice raised again after a restart is the same notice
 ### A scheduled run that failed
 
 A schedule runs with nobody there, so a run of the owner's schedules, or of
-their agents', that fails, is refused or runs out of time leaves one notice,
+their agents', that fails or is refused leaves one notice,
 "A scheduled task failed" (`ScheduleNotices`, on the same listener). It names
 the schedule as [Jobs](JOBS.md) does, the owner's name for one still pending
 and otherwise what the run was for, gives the first line of the error, and

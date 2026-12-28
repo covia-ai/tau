@@ -248,7 +248,8 @@ public final class ChatSession {
 	/** Covia's note that the owner has no skills of their own yet, which it documents as no fault. */
 	private static final String NO_OWN_SKILLS = "skillset empty: " + USER_SKILLSET;
 
-	private static List<String> warnings(ACell created) {
+	/** What the venue warned of when it answered {@code created}, an agent's creation or update, in its own words. */
+	public static List<String> warnings(ACell created) {
 		List<String> out = new ArrayList<>();
 		AVector<ACell> warnings = RT.ensureVector(RT.getIn(created, Fields.WARNINGS));
 		for (long i = 0; warnings != null && i < warnings.count(); i++) {
@@ -261,8 +262,8 @@ public final class ChatSession {
 	/**
 	 * Re-apply the agent's configuration (e.g. a new model chosen in Settings).
 	 *
-	 * @return true if it applied now; false if the agent is busy (a reply in
-	 *         flight) and it will apply on the next message instead
+	 * @return true if it applied now, from the agent's next turn; false if the
+	 *         venue refused it, to be tried again with the next message
 	 */
 	public synchronized boolean reconfigure(AppConfig.Chat config) throws Exception {
 		this.config = config;
@@ -318,9 +319,8 @@ public final class ChatSession {
 	 * session object.
 	 *
 	 * @return true if the configuration is in force; false if the agent exists
-	 *         but could not be updated yet (e.g. it is mid-cycle) — chatting
-	 *         still works on its previous configuration and the update is
-	 *         retried on the next call
+	 *         but could not be updated — chatting still works on its previous
+	 *         configuration and the update is retried on the next call
 	 * @throws Exception if the agent does not exist and cannot be created
 	 */
 	public synchronized boolean ensureAgent() throws Exception {
@@ -355,7 +355,8 @@ public final class ChatSession {
 			}
 			// Authority is an explicit owner/admin decision. Omit caps from the
 			// merge so even a concurrent restriction survives ordinary chat setup.
-			input = input.assoc(Fields.CONFIG, agentConfig.dissoc(Fields.CAPS));
+			input = input.assoc(Fields.CONFIG, tau.model.AgentModel.routed(agentConfig.dissoc(Fields.CAPS),
+				RT.getIn(info, Fields.CONFIG), config.llmOperation()));
 			// agent:update is a recursive *merge* (vectors replace, maps merge), not
 			// a replace: tools/skillsets/context above are re-applied wholesale, but
 			// a `loads` pin dropped from this map would linger on existing agents.
@@ -363,9 +364,8 @@ public final class ChatSession {
 				said(warnings(run(OP_UPDATE, input, ADMIN_TIMEOUT_SECONDS)));
 				log.info("Applied configuration to chat agent '{}'", config.agentId());
 			} catch (Exception e) {
-				// e.g. the agent is mid-cycle (update is rejected while RUNNING); the
-				// previous configuration stands for now. Leave agentReady false so
-				// the next send() tries again once the agent is idle.
+				// The previous configuration stands for now. Leave agentReady false
+				// so the next send() tries again.
 				log.warn("Could not apply configuration to agent '{}' (will retry): {}",
 					config.agentId(), e.getMessage());
 				return false;
@@ -532,6 +532,13 @@ public final class ChatSession {
 		return (agentName != null) ? agentName : config.agentId();
 	}
 
+	/** The name the owner knows the agent by: the one this chat gave it, else the one on its record, else its id. */
+	private String shownName(ACell info) {
+		if (agentName != null) return agentName;
+		AString recorded = RT.ensureString(RT.getIn(info, Fields.CONFIG, Fields.NAME));
+		return (recorded == null || recorded.toString().isBlank()) ? config.agentId() : recorded.toString();
+	}
+
 	/** Whether {@code e} is the venue refusing work because the agent is suspended, by Covia's code for it. */
 	static boolean isSuspended(Throwable e) {
 		for (Throwable t = e; t != null; t = t.getCause()) {
@@ -656,7 +663,7 @@ public final class ChatSession {
 			// Stopped on purpose: say so, and leave it to whoever stopped it.
 			if (isSuspended(e)) {
 				ACell info = agentInfo();
-				if (Suspension.deliberate(info)) throw new SuspendedException(displayName(), Suspension.reason(info), e);
+				if (Suspension.deliberate(info)) throw new SuspendedException(shownName(info), Suspension.reason(info), e);
 				log.warn("Agent is suspended ({}); resuming and retrying", e.getMessage());
 				resume();
 				try {

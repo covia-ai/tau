@@ -23,6 +23,12 @@ identity.
   what it offers when you open it, at most once a day, or when you press
   Refresh models
   ([CONFIGURATION.md](docs/CONFIGURATION.md#the-models-a-provider-offers)).
+- **One default model, and you see whom it changes.** Settings → Models names
+  the agents that follow your default and those that keep a model of their own,
+  and saves a key without changing any model
+  ([ONBOARDING.md](docs/ONBOARDING.md#settings-afterwards)). Change model, on
+  an agent's page or in its chat, changes that agent alone and says whose key
+  it uses ([IDENTITY.md](docs/IDENTITY.md#an-agents-model)).
 - **Skills you can find your way around.** Each directory and skill is a
   page of its own, with a path along the top that leads back, what the skill
   is for, the tools it grants by name, and the skills it leads to
@@ -61,7 +67,9 @@ identity.
   of them ([SKILLS.md](docs/SKILLS.md#the-shipped-library)).
   Link an agent that lives elsewhere by its A2A address and key, and chat
   with it or let your agents hand it work
-  ([REMOTE_AGENTS.md](docs/REMOTE_AGENTS.md#linked-agents)).
+  ([REMOTE_AGENTS.md](docs/REMOTE_AGENTS.md#linked-agents)). When it
+  asks something back about a task, the task's page in Jobs shows the
+  question and *Send a message* answers it.
   [Peers](docs/proposals/PEERS.md) shows who owns each local agent, [Rooms](docs/ROOMS.md#asked-by-name)
   flags names that cannot answer, and [chat](docs/ONBOARDING.md#settings-afterwards)
   tells you if a model may be unable to use tools.

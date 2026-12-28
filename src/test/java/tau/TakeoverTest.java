@@ -1,8 +1,11 @@
 package tau;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -22,10 +25,15 @@ import org.junit.jupiter.api.Test;
 
 import com.sun.net.httpserver.HttpServer;
 
+import convex.auth.jwt.JWT;
+import convex.core.data.ACell;
+import convex.core.data.Strings;
+import convex.core.lang.RT;
+
 /**
- * Something on the port that sends its headers and then never finishes its
- * answer, a body that stops or one that goes on: asking it what it is, its
- * DID, or to stop, each ends in time.
+ * What a newcomer makes of the answers on the port. One that sends its headers
+ * and then never finishes, a body that stops or one that goes on, ends in time
+ * whatever was asked of it.
  */
 class TakeoverTest {
 
@@ -36,6 +44,12 @@ class TakeoverTest {
 	private HttpServer server;
 	/** Whether the stub's body goes on past what Tau reads rather than stopping. */
 	private volatile boolean longBody;
+	/** The whole of the stub's answer, or null for one that never ends. */
+	private volatile String answer;
+	/** Whether the stub answers at once that it knows nothing of the request. */
+	private volatile boolean unknown;
+	/** The sign-in each request carried. */
+	private final java.util.Queue<String> bearers = new java.util.concurrent.ConcurrentLinkedQueue<>();
 
 	@BeforeEach
 	void up() throws Exception {
@@ -43,6 +57,20 @@ class TakeoverTest {
 		server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
 		server.createContext("/", x -> {
 			x.getRequestBody().readAllBytes();
+			String authorization = x.getRequestHeaders().getFirst("Authorization");
+			if (authorization != null) bearers.add(authorization.substring("Bearer ".length()));
+			if (unknown) {
+				x.sendResponseHeaders(404, -1);
+				x.close();
+				return;
+			}
+			if (answer != null) {
+				byte[] whole = answer.getBytes(StandardCharsets.UTF_8);
+				x.sendResponseHeaders(200, whole.length);
+				x.getResponseBody().write(whole);
+				x.close();
+				return;
+			}
 			x.sendResponseHeaders(200, 0);
 			OutputStream o = x.getResponseBody();
 			if (longBody) {
@@ -81,6 +109,17 @@ class TakeoverTest {
 	}
 
 	@Test
+	void onlyAnInstanceThatSaysSoIsOffTheScreen() throws Exception {
+		int port = server.getAddress().getPort();
+		answer = "{\"accepted\": true, \"offScreen\": true}";
+		assertTrue(Takeover.requestShutdown(port, null, SEED));
+		for (String unsaid : List.of("{\"accepted\": true}", "{\"accepted\": true, \"offScreen\": false}", "accepted")) {
+			answer = unsaid;
+			assertFalse(Takeover.requestShutdown(port, null, SEED), unsaid);
+		}
+	}
+
+	@Test
 	void anAnswerThatNeverEndsEndsInTime() throws Exception {
 		int port = server.getAddress().getPort();
 		for (boolean isLong : List.of(false, true)) {
@@ -91,6 +130,23 @@ class TakeoverTest {
 				return null;
 			}), "long " + isLong);
 			assertNull(CompletableFuture.supplyAsync(() -> Takeover.venueDID(port, QUICK), work -> Thread.ofVirtual().start(work)).get(5, TimeUnit.SECONDS));
+		}
+	}
+
+	@Test
+	void eachSignInLastsNoLongerThanItsRequest() throws Exception {
+		int port = server.getAddress().getPort();
+		unknown = true;
+		failure(() -> Takeover.identify(port, SEED));
+		failure(() -> {
+			Takeover.requestShutdown(port, null, SEED);
+			return null;
+		});
+		assertEquals(2, bearers.size());
+		for (String bearer : bearers) {
+			ACell claims = JWT.parse(Strings.create(bearer)).getClaims();
+			long lasts = RT.ensureLong(RT.getIn(claims, "exp")).longValue() - RT.ensureLong(RT.getIn(claims, "iat")).longValue();
+			assertTrue(lasts > 0 && lasts <= Takeover.REQUEST_TIMEOUT.toSeconds(), "lasts " + lasts + " s");
 		}
 	}
 }

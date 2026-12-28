@@ -8,7 +8,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 
+import convex.core.data.ACell;
+
 import java.awt.BorderLayout;
+
 
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -100,6 +103,8 @@ public final class AgentInspector {
 	static final String OPEN_CONNECTIONS = "Open Connections";
 	/** What the Unrestricted row says while something connected keeps it off. */
 	static final String NOT_AVAILABLE = "Not available";
+	/** The button beside the model that asks for another, for this agent alone. */
+	static final String CHANGE_MODEL = "Change model";
 	/** The link that asks for a new limit on the agent's tool steps. */
 	static final String CHANGE_LIMIT = "Change limit";
 	/** The fold that holds everything technical. */
@@ -113,22 +118,119 @@ public final class AgentInspector {
 	/** The link under a place the owner always allows, which makes the agent ask there again. */
 	static final String ASK_AGAIN = "Ask me first again";
 
+	/**
+	 * What the owner can change about a linked agent from its page
+	 * (docs/REMOTE_AGENTS.md, "Linked agents"); each null when not offered.
+	 *
+	 * @param setAccepts who may message it
+	 * @param replaceKey a new key, kept under the name given
+	 */
+	public record LinkActions(Consumer<tau.model.LinkedAgent.Accepts> setAccepts, Consumer<String> replaceKey) {
+	}
+
+	/** The section of a linked agent's page that says what the link is. */
+	static final String LINK = "Link";
+	static final String REPLACE_KEY = "Replace key…";
+
+	/** The page of a linked agent: where it lives, who may message it and its key, in place of permissions it does not hold here. */
+	public static JComponent linkedView(AgentInfo.Summary a, AgentActivity.Call call, Runnable stop, LinkActions actions) {
+		JPanel view = new JPanel(new BorderLayout());
+		view.setOpaque(false);
+		Readout doc = linkDocument(a, actions);
+		view.add(header(a, call, stop, null, null, null), BorderLayout.NORTH);
+		view.putClientProperty(DOCUMENT, doc);
+		Column body = new Column();
+		body.add(doc, "growx, wmin 0, w 10::");
+		Disclosure details = new Disclosure(Labels.heading(DETAILS), detailsDocument(a, null, null)).compact();
+		body.add(details, "growx, wmin 0, gapleft 14, gapright 14, gaptop 6, gapbottom 14");
+		JScrollPane scroll = Scrolls.vertical(body);
+		view.add(scroll, BorderLayout.CENTER);
+		view.putClientProperty(PLACE, new Place(a.id(), details, scroll.getVerticalScrollBar()));
+		return view;
+	}
+
+	/** The linked agent a summary describes, or null when it is an agent that lives here. */
+	static tau.model.LinkedAgent linked(AgentInfo.Summary a) {
+		ACell record = record(a);
+		return (record == null) ? null : tau.model.LinkedAgent.of(record);
+	}
+
+	private static ACell record(AgentInfo.Summary a) {
+		try {
+			return (a.rawJson() == null) ? null : convex.core.util.JSON.parse(a.rawJson());
+		} catch (RuntimeException e) {
+			// A summary that cannot be read names no link.
+			return null;
+		}
+	}
+
+	/** Whether a summary is of a linked agent, whose page is {@link #linkedView}. */
+	public static boolean isLinked(AgentInfo.Summary a) {
+		return a != null && linked(a) != null;
+	}
+
+	static Readout linkDocument(AgentInfo.Summary a, LinkActions actions) {
+		tau.model.LinkedAgent link = linked(a);
+		Readout d = new Readout();
+		if (a.error() != null) {
+			d.pair("Last error", a.error(), Styles.ERROR).tip("What stopped the agent, as the venue reports it.");
+		}
+		d.section(LINK).tip("An agent that lives outside Tau. Your Home sends it each message over A2A, so what you "
+			+ "or your agents send it leaves this computer.");
+		d.pair("Address", (link.endpoint() == null) ? orDash(null) : link.endpoint())
+			.tip("Where its messages go, as its card said when it was linked.");
+		String key = tau.model.LinkedAgent.keyName(record(a));
+		String kept = tau.model.LinkedAgent.keyReference(record(a));
+		d.pair("Key", (key != null) ? "Kept in your Secrets as " + key : (kept != null) ? "Kept as " + kept : "None")
+			.tip("Sent with each message. A link made without a key cannot be given one: link the agent again.");
+		if (key != null && actions != null && actions.replaceKey() != null) {
+			d.link(REPLACE_KEY, () -> actions.replaceKey().accept(key));
+		}
+		d.section("Who may message it").tip("Checked by your Home on every message to it.");
+		d.prose(link.accepts().label + ". " + acceptsMeaning(link.accepts(), kept != null));
+		if (actions != null && actions.setAccepts() != null) {
+			for (tau.model.LinkedAgent.Accepts choice : List.of(tau.model.LinkedAgent.Accepts.OWNER,
+					tau.model.LinkedAgent.Accepts.AGENTS, tau.model.LinkedAgent.Accepts.ANYONE)) {
+				if (choice == link.accepts()) continue;
+				d.link("Change to: " + choice.label, () -> {
+					// Opening it to anyone is said in full before it is done.
+					if (choice == tau.model.LinkedAgent.Accepts.ANYONE && !Dialogs.confirm(d, "Who may message " + a.name(),
+						Dialogs.message("Let anyone message " + a.name() + "?", acceptsMeaning(choice, kept != null)), "Let anyone")) return;
+					actions.setAccepts().accept(choice);
+				});
+			}
+		}
+		return d;
+	}
+
+	/** What a choice of who may message a linked agent means, as the Link an agent form says it. */
+	static String acceptsMeaning(tau.model.LinkedAgent.Accepts accepts, boolean keyed) {
+		return switch (accepts) {
+			case OWNER -> "Your agents, schedules and messages from Telegram or Discord are refused.";
+			case ANYONE -> "That is anyone your Home lets in, even without signing in if you have turned that on."
+				+ (keyed ? " Each message is sent with your key." : "");
+			case NAMED -> "Those were named through your Home's own settings for this agent.";
+			default -> "Your own agents can hand it work, such as your assistant.";
+		};
+	}
+
 	/** As above, with the permission choice in full; {@code choice} null when not offered. */
 	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
 			Runnable stop, Choice choice) {
-		return view(a, call, saveInstructions, stop, choice, null, null);
+		return view(a, call, saveInstructions, stop, choice, null, null, null);
 	}
 
 	/**
 	 * As above; {@code askAgain} takes back one of the changes the agent is always allowed, and
-	 * {@code saveLimit} takes a new limit on its tool steps, null for the default (each null: not offered).
+	 * {@code saveLimit} takes a new limit on its tool steps, null for the default, and {@code changeModel}
+	 * asks for another model for it, where the owner may change that (each null: not offered).
 	 */
 	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
-			Runnable stop, Choice choice, Consumer<AllowedChange> askAgain, Consumer<Long> saveLimit) {
+			Runnable stop, Choice choice, Consumer<AllowedChange> askAgain, Consumer<Long> saveLimit, Runnable changeModel) {
 		JPanel view = new JPanel(new BorderLayout());
 		view.setOpaque(false);
 		Readout doc = document(a, choice, askAgain);
-		view.add(header(a, call, stop, choice, () -> doc.scrollTo(PERMISSIONS)), BorderLayout.NORTH);
+		view.add(header(a, call, stop, choice, () -> doc.scrollTo(PERMISSIONS), changeModel), BorderLayout.NORTH);
 		view.putClientProperty(DOCUMENT, doc);
 		Column body = new Column();
 		body.add(summary(a), "growx, wmin 0, gapleft 24, gapright 24, gaptop 14, gapbottom 2");
@@ -214,15 +316,17 @@ public final class AgentInspector {
 	 * will not return among them.
 	 */
 	static JComponent header(AgentInfo.Summary a, AgentActivity.Call call, Runnable stop) {
-		return header(a, call, stop, null, null);
+		return header(a, call, stop, null, null, null);
 	}
 
 	/**
 	 * As above, with what it may do in a word and its model under the name:
 	 * the permissions chip, a button that goes to them ({@code reveal}), and
-	 * the model it replies through.
+	 * the model it replies through, where that comes from, whose key it is on,
+	 * and a button that changes it for this agent ({@code changeModel}).
 	 */
-	static JComponent header(AgentInfo.Summary a, AgentActivity.Call call, Runnable stop, Choice choice, Runnable reveal) {
+	static JComponent header(AgentInfo.Summary a, AgentActivity.Call call, Runnable stop, Choice choice, Runnable reveal,
+			Runnable changeModel) {
 		JPanel h = new JPanel(new MigLayout("insets 18 24 14 24, fillx, gapy 2", "[]12[grow,fill]", ""));
 		h.setOpaque(false);
 		h.setBorder(Borders.hairline(false, false, true, false));
@@ -237,9 +341,10 @@ public final class AgentInspector {
 		StatusLabel state = state(a);
 		state.setToolTipText(a.error());
 		title.add(state);
-		Chip kind = new Chip(a.standard() ? "Standard" : "Custom");
-		kind.setToolTipText(a.standard()
-			? APP_NAME + "'s standard agent: its model and instructions follow Settings and config.json."
+		boolean link = linked(a) != null;
+		Chip kind = new Chip(link ? "Linked" : a.standard() ? "Standard" : "Custom");
+		kind.setToolTipText(link ? "An agent that lives outside Tau, which your Home reaches over A2A." : a.standard()
+			? APP_NAME + "'s standard agent: Tau keeps its instructions and standard tools up to date."
 			: "Created from the agents pane; it keeps the model and instructions it was given.");
 		title.add(kind);
 		if (stop != null && "RUNNING".equals(a.status())) {
@@ -270,7 +375,7 @@ public final class AgentInspector {
 			"growx, wmin 0, w 10::, wrap");
 		if (reveal != null) {
 			boolean wide = unrestricted(a);
-			JPanel facts = new JPanel(new MigLayout("insets 0, gapx 8, gapy 4", "[][]", ""));
+			JPanel facts = new JPanel(new MigLayout("insets 0, fillx, gapx 8, gapy 4", "[][grow]", ""));
 			facts.setOpaque(false);
 			facts.add(Labels.muted("Permissions"));
 			Chip permissions = new Chip(wide ? "Unrestricted" : "Scoped", wide ? "circle-alert" : "circle-check",
@@ -279,9 +384,19 @@ public final class AgentInspector {
 			facts.add(permissions, "split 2");
 			facts.add(Buttons.action(choice != null ? CHANGE_PERMISSIONS : "See what it may do", reveal), "wrap");
 			facts.add(Labels.muted("Model"));
-			var model = Labels.text(modelName(a.model()));
-			model.setToolTipText(a.model());
-			facts.add(model);
+			tau.model.AgentModel uses = a.uses();
+			// One that follows its maker names no model itself: what it runs on is the one to show.
+			boolean read = uses != null && uses.op() != null;
+			var model = Labels.text(read ? tau.model.Providers.shortLabel(uses.op()) : modelName(a.model()));
+			model.setToolTipText(read ? uses.op() : a.model());
+			boolean change = changeModel != null && uses != null && uses.changeable();
+			facts.add(model, change ? "split 2" : "wrap");
+			if (change) facts.add(Buttons.action(CHANGE_MODEL, changeModel), "wrap");
+			if (uses != null) {
+				facts.add(tau.ui.components.SelectableText.description(uses.sourceWords()).small(), "skip, growx, wmin 0, w 10::, wrap");
+				facts.add(Labels.muted("Key"), "aligny top");
+				facts.add(tau.ui.components.SelectableText.description(uses.keyWords()).small(), "growx, wmin 0, w 10::");
+			}
 			h.add(facts, "skip, growx, wmin 0, gaptop 8");
 		}
 		return h;
@@ -633,12 +748,7 @@ public final class AgentInspector {
 
 	/** Where the agent lives: this computer, or for a linked agent the host the venue reaches it at. */
 	static String livesOn(AgentInfo.Summary a) {
-		tau.model.LinkedAgent linked = null;
-		try {
-			if (a.rawJson() != null) linked = tau.model.LinkedAgent.of(convex.core.util.JSON.parse(a.rawJson()));
-		} catch (RuntimeException e) {
-			// A summary that cannot be read names no link.
-		}
+		tau.model.LinkedAgent linked = linked(a);
 		return (linked == null) ? "Lives on this computer" : "Linked over A2A · lives on " + linked.livesOn();
 	}
 

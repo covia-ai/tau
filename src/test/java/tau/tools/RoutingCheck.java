@@ -54,6 +54,7 @@ public final class RoutingCheck {
 	private static final long TURN_SECONDS = 180;
 	private static final int MODEL_SILENCE_SECONDS = 60;
 	private static final Pattern NAME = Pattern.compile("`([^`]+)`");
+	private static final Pattern REQUEST = Pattern.compile("“([^”]+)”");
 
 	/** One row of the table: what the owner says and every skill the expected route passes through. */
 	record Case(String request, List<String> expected) {
@@ -89,7 +90,11 @@ public final class RoutingCheck {
 		System.exit(code);
 	}
 
-	/** The cases of the table under "Acceptance checks": a quoted request, then its route. */
+	/**
+	 * The cases of the table under "Acceptance checks": a quoted request, then
+	 * its route. A row that quotes several requests is a case for each, all
+	 * with the row's route.
+	 */
 	static List<Case> cases(String doc) {
 		List<Case> out = new ArrayList<>();
 		int from = doc.indexOf("## Acceptance checks");
@@ -105,7 +110,8 @@ public final class RoutingCheck {
 			while (names.find()) {
 				for (String step : names.group(1).split("→")) expected.add(step.strip());
 			}
-			out.add(new Case(request.substring(1, request.length() - 1), List.copyOf(expected)));
+			Matcher quoted = REQUEST.matcher(request);
+			while (quoted.find()) out.add(new Case(quoted.group(1), List.copyOf(expected)));
 		}
 		return out;
 	}

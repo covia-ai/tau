@@ -20,7 +20,6 @@ public final class JobLooks {
 			case "INPUT_REQUIRED", "AUTH_REQUIRED" -> "Waiting on you";
 			case "COMPLETE" -> "Completed";
 			case "FAILED" -> "Failed";
-			case "TIMEOUT" -> "Timed out";
 			case "REJECTED" -> "Refused";
 			case "CANCELLED" -> "Cancelled";
 			default -> s.charAt(0) + s.substring(1).toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
@@ -35,7 +34,6 @@ public final class JobLooks {
 			case ACTIVE -> "PAUSED".equals(status) ? "circle-pause" : "loader-circle";
 			case WAITING -> "circle-pause";
 			case FAILED -> "circle-alert";
-			case TIMED_OUT -> "clock";
 			case COMPLETED -> "circle-check";
 			case CANCELLED -> "circle-x";
 		};
@@ -48,7 +46,6 @@ public final class JobLooks {
 			case ACTIVE -> "PAUSED".equals(status) ? Tone.MUTED : Tone.ACCENT;
 			case WAITING -> Tone.WARNING;
 			case FAILED -> Tone.ERROR;
-			case TIMED_OUT -> Tone.TIMED_OUT;
 			case COMPLETED -> Tone.SUCCESS;
 			case CANCELLED -> Tone.MUTED;
 		};
@@ -81,7 +78,7 @@ public final class JobLooks {
 		line.append(startedBy(job));
 		if (job.created() > 0) line.append(" · ").append(Times.relative(job.created(), now));
 		if (job.created() > 0 && !"PENDING".equals(job.status())) {
-			line.append(" · ").append(job.ended() ? "took " : "for ").append(Times.elapsed(job.elapsed(now)));
+			line.append(" · ").append(job.finished() ? "took " : "for ").append(Times.elapsed(job.elapsed(now)));
 		}
 		return line.toString();
 	}

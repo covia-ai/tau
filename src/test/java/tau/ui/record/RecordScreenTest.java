@@ -91,7 +91,7 @@ class RecordScreenTest {
 	private final List<RecordScreen.Row> day = List.of(at("a", TODAY_16 - 2 * HOUR + 300_000, "COMPLETE"), // 14:05
 		at("b", TODAY_16 - 2 * HOUR + 1_800_000, "FAILED"), // 14:30
 		at("c", TODAY_16 - HOUR + 600_000, "REJECTED"), // 15:10
-		at("d", TODAY_16 - HOUR + 900_000, "TIMEOUT"), // 15:15
+		at("d", TODAY_16 - HOUR + 900_000, "FAILED"), // 15:15
 		at("e", TODAY_16 - 7 * HOUR, "COMPLETE"), // 09:00
 		at("f", TODAY_16 - 26 * HOUR, "CANCELLED")); // yesterday, 14:00
 
@@ -117,7 +117,7 @@ class RecordScreenTest {
 	void theNotchCountsWhatEndedBadly() {
 		HourStrip.Model m = today().hours().model();
 		assertEquals(1, m.failed()[14], "failed");
-		assertEquals(2, m.failed()[15], "refused and timed out");
+		assertEquals(2, m.failed()[15], "refused and failed");
 		assertEquals(0, m.failed()[9]);
 		assertEquals("15:00 to 16:00 · 2 entries · 2 failed", HourStrip.words(m, 15));
 	}
@@ -296,7 +296,7 @@ class RecordScreenTest {
 	@OnEventThread
 	void theRecordFollowsTheJobsStatusAndKeepsTheOriginalCode() {
 		var table = screen.table();
-		for (String code : List.of("PENDING", "STARTED", "REJECTED", "COMPLETE", "INPUT_REQUIRED", "TIMEOUT", "")) {
+		for (String code : List.of("PENDING", "STARTED", "REJECTED", "COMPLETE", "INPUT_REQUIRED", "")) {
 			screen.setRows(List.of(at("a", TODAY_16, code)));
 			JobStatus cell = (JobStatus) table.prepareRenderer(table.getCellRenderer(0, 4), 0, 4);
 			assertEquals(JobStatus.text(code), table.getValueAt(0, 4));

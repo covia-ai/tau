@@ -429,10 +429,10 @@ public final class RecordScreen extends JPanel {
 		revalidate();
 	}
 
-	/** Entries that ended badly notch the hour strip: failed, timed out, cancelled, or refused. */
+	/** Entries that ended badly notch the hour strip: failed, cancelled, or refused. */
 	static boolean failed(String status) {
 		return switch (status == null ? "" : status) {
-			case "FAILED", "TIMEOUT", "CANCELLED", "REJECTED" -> true;
+			case "FAILED", "CANCELLED", "REJECTED" -> true;
 			default -> false;
 		};
 	}

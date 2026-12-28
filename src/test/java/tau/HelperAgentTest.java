@@ -31,6 +31,7 @@ import covia.grid.Principals;
 import covia.venue.Config;
 import covia.venue.RequestContext;
 import covia.venue.SecretStore;
+import tau.model.AgentModel;
 import tau.model.AgentPermissions;
 import tau.model.ModelUse;
 
@@ -82,12 +83,14 @@ class HelperAgentTest {
 		make(owner, tau, "scout", Maps.empty());
 		assertNull(RT.getIn(config(owner, "scout"), "llmOperation"), "it names no model, so it follows its maker's");
 
-		ACell out = run("v/ops/agent/request", Maps.of("agentId", "scout", "input", "from-the-assistant", "wait", 15_000L), tau);
+		ACell out = run("v/ops/agent/request", Maps.of("agentId", "scout", "input", "from-the-assistant", "timeout", 15_000L), tau);
 		assertEquals("pong", String.valueOf(RT.getIn(out, "output")), String.valueOf(out));
 		String call = sent("from-the-assistant");
 		assertTrue(call.startsWith("Bearer " + KEY) && call.contains("gpt-5.4-mini"), call);
 		assertEquals(MODEL, String.valueOf(RT.getIn(venue.runningRecord(owner.toString(), "scout"), "config", "llmOperation")),
 			"what Tau shows as its model");
+		assertEquals(List.of("Tau", "scout"), Tau.modelReach(venue, owner.toString(), "Tau").follow().subList(0, 2),
+			"a change of the default changes it with the assistant");
 
 		// The owner changes the model: the assistant's grants and its helper's calls follow.
 		run("v/ops/agent/update", Maps.of("agentId", "Tau", "config", Maps.of("llmOperation", OTHER)), RequestContext.of(owner));
@@ -125,6 +128,34 @@ class HelperAgentTest {
 		for (String never : List.of("raw-post", "other-model", "by-a-helper")) {
 			assertFalse(seen.stream().anyMatch(s -> s.contains(never)), never + " was sent");
 		}
+	}
+
+	@Test
+	void anAgentWithAModelOfItsOwnIsNotAmongThoseTheDefaultChanges() throws Exception {
+		AString owner = owner("helper-reach");
+		RequestContext tau = assistant(owner);
+		run("v/ops/agent/create", Maps.of("agentId", "writer", "config", Maps.of("operation", AppConfig.DEFAULT_OPERATION,
+			"llmOperation", OTHER)), RequestContext.of(owner));
+		make(owner, tau, "named", Maps.of("llmOperation", OTHER));
+		tau.model.ModelReach reach = Tau.modelReach(venue, owner.toString(), "Tau");
+		assertEquals(List.of("named", "writer"), reach.keep().stream().sorted().toList());
+		List<String> follow = new java.util.ArrayList<>(List.of("Tau"));
+		for (God god : Gods.ALL) follow.add(god.id());
+		assertEquals(follow, reach.follow());
+		String did = owner.toString();
+		assertEquals(AgentModel.Source.MADE_WITH, Tau.agentModel(venue, did, "named", "Tau").source());
+		assertFalse(Tau.agentModel(venue, did, "named", "Tau").changeable(), "it thinks on the assistant's authority");
+		assertTrue(Tau.agentModel(venue, did, "writer", "Tau").changeable());
+		assertEquals(List.of(), Tau.modelStranded(venue, did, "Tau"));
+		make(owner, tau, "held", Maps.of("llmOperation", MODEL));
+		assertEquals(List.of("held"), Tau.modelStranded(venue, did, "Tau"), "it can't use the model once the assistant leaves it");
+
+		// Given a model of its own, the assistant leaves the default, and so do the agents that follow it.
+		make(owner, tau, "scout", Maps.empty());
+		assertEquals(AgentModel.Source.MAKER, Tau.agentModel(venue, did, "scout", "Tau").source());
+		run("v/ops/agent/update", Maps.of("agentId", "Tau", "config", Maps.of(AgentModel.OWN, true)), RequestContext.of(owner));
+		assertEquals(List.of("Tau", "held", "named", "scout", "writer"),
+			Tau.modelReach(venue, did, "Tau").keep().stream().sorted().toList());
 	}
 
 	/** One made before agents followed their maker's model has the venue's default written into its config. */

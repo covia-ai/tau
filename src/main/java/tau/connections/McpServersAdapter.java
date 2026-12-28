@@ -3,6 +3,8 @@ package tau.connections;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
+import java.util.function.Supplier;
 
 import convex.core.data.ACell;
 import convex.core.data.AMap;
@@ -14,6 +16,7 @@ import convex.core.data.Vectors;
 import convex.core.lang.RT;
 import covia.adapter.AAdapter;
 import covia.adapter.MCPAdapter;
+import covia.adapter.McpClientSession;
 import covia.exception.AuthException;
 import covia.exception.InvalidInputException;
 import covia.exception.NotFoundException;
@@ -240,7 +243,7 @@ public final class McpServersAdapter extends AAdapter {
 			}
 			return switch (op) {
 				case "tools" -> CompletableFuture.completedFuture(tools(owner, input));
-				case "call" -> CompletableFuture.supplyAsync(() -> call(owner, input), VIRTUAL_EXECUTOR);
+				case "call" -> stoppable(() -> call(owner, input));
 				default -> throw new InvalidInputException("Unknown MCP servers operation: " + op);
 			};
 		} catch (RuntimeException e) {
@@ -289,6 +292,28 @@ public final class McpServersAdapter extends AAdapter {
 		return Maps.of("servers", out, "notice", NOTICE);
 	}
 
+	/**
+	 * Runs {@code work} on a thread of its own, interrupted when the future
+	 * this returns is cancelled, as stopping its job does. The venue's MCP
+	 * client waits for as long as a tool runs, up to an hour, and an interrupt is
+	 * what ends its wait and cancels the call at the server; cancelling a
+	 * {@code supplyAsync} would leave both running.
+	 */
+	private static CompletableFuture<ACell> stoppable(Supplier<ACell> work) {
+		CompletableFuture<ACell> result = new CompletableFuture<>();
+		Future<?> worker = VIRTUAL_EXECUTOR.submit(() -> {
+			try {
+				result.complete(work.get());
+			} catch (Throwable t) {
+				result.completeExceptionally(t);
+			}
+		});
+		result.whenComplete((value, failure) -> {
+			if (result.isCancelled()) worker.cancel(true);
+		});
+		return result;
+	}
+
 	/** Runs one switched-on tool at its server's recorded address, with the owner's token for it. */
 	ACell call(AString owner, ACell input) {
 		String name = text(RT.getIn(input, K_SERVER));
@@ -325,7 +350,13 @@ public final class McpServersAdapter extends AAdapter {
 				if (fresh == null || fresh.equals(token)) throw e;
 				echoes = echoes.and(s.secret(), fresh);
 				log.info("mcp-servers:{}/{} renewed its token after a 401; trying once more", name, tool);
-				result = mcp.callMCPTool(as, Strings.create(url), tool, args, fresh);
+				try {
+					result = mcp.callMCPTool(as, Strings.create(url), tool, args, fresh);
+				} catch (RuntimeException again) {
+					// "Not sent" is true of the second try alone: the server had the first, and refused it.
+					if (McpClientSession.NOT_SENT_CODE.equals(tau.FailureCode.of(again).code())) throw e;
+					throw again;
+				}
 			}
 			log.info("mcp-servers:{}/{} ok in {} ms", name, tool, (System.nanoTime() - started) / 1_000_000);
 			AMap<AString, ACell> out = Maps.of("server", name, "tool", tool, "from", "the MCP server " + s.host(),

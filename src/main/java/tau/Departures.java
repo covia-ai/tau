@@ -22,8 +22,10 @@ import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
 import covia.adapter.LangChainAdapter;
+import covia.adapter.McpClientSession;
 import covia.exception.CapabilityDeniedException;
 import covia.exception.RuleRefusedException;
+import tau.connections.McpServersAdapter;
 import tau.model.PrivateAgent;
 import tau.model.Providers;
 
@@ -43,10 +45,13 @@ import tau.model.Providers;
  * engine unknown, so shown). Nothing is read from a step but its operation and the
  * address it went to: no query strings, headers, bodies or secret references.
  * A step whose address cannot be read shows {@link #UNKNOWN}, never nothing.
- * A call the agent's caps refused sent nothing and is left out.</p>
+ * A call that certainly sent nothing is left out: one the agent's caps refused
+ * ({@link #refusedUnsent}), or a tool call that failed before its input was
+ * sent. Where that can't be told, the call is listed.</p>
  *
- * <p>The venue does not note the model on each call, so a model call shows the
- * agent's model as its record holds it now ({@link #model}).</p>
+ * <p>A session keeps no model beside each call, so a model call shows the
+ * agent's model as its record holds it now ({@link #model}). The agent's
+ * timeline does note it, and isn't read here yet.</p>
  */
 public final class Departures {
 
@@ -185,6 +190,7 @@ public final class Departures {
 	public static Where classify(String op, ACell input, Lookup lookup) {
 		if (op == null) return null;
 		if (lookup == null) lookup = Lookup.NONE;
+		op = plain(op);
 		if (op.startsWith("o/mcp/")) return toolServer(lookup.toolServerUrl(false, segment(op, "o/mcp/")));
 		if (op.startsWith("v/models/")) {
 			return model(op, null, text(input, "url"));
@@ -351,13 +357,19 @@ public final class Departures {
 		return out;
 	}
 
+	/** {@code op} without the slashes at either end, which the venue ignores. */
+	private static String plain(String op) {
+		return (op == null) ? null : op.replaceAll("^/+|/+$", "");
+	}
+
 	private static boolean isUpdateCheck(String op) {
 		return UpdateCheck.OP.equals(op) || "v/ops/brightside/check-update".equals(op);
 	}
 
+	private static final Set<String> WEB_READING = Set.of("v/ops/tau/fetch", "v/ops/tau/search", "v/ops/tauweb/fetch", "v/ops/tauweb/search");
+
 	private static boolean isWeb(String op) {
-		return op != null && (op.endsWith("tau/fetch") || op.endsWith("tau/search") || op.endsWith("tauweb/fetch")
-			|| op.endsWith("tauweb/search"));
+		return op != null && WEB_READING.contains(op);
 	}
 
 	/**
@@ -408,6 +420,26 @@ public final class Departures {
 		return said.startsWith(DENIED);
 	}
 
+	/** Covia's refusal to run an operation at all, by the caller's permissions or by the gate on them. */
+	private static final java.util.regex.Pattern NOT_RUN = java.util.regex.Pattern.compile("(?:Error:\\s*)?" + DENIED
+		+ "(?:: requires invoke on .*| by gate: .*\\. The grant covering invoke on \\S+ is conditional on its gate operation succeeding\\.)",
+		java.util.regex.Pattern.DOTALL);
+
+	/**
+	 * Whether an agent's own call of {@code op} was certainly refused before it
+	 * sent anything. The conversation keeps only a result's words, so they are
+	 * read just for the operations here, whose words are always the venue's or
+	 * Tau's own; a call of any other is listed whatever its result says. An
+	 * HTTP call can also be refused at a redirect, after its first request, so
+	 * there only a refusal to run the operation counts.
+	 */
+	static boolean refusedUnsent(String op, ACell toolTurn) {
+		if (op == null || !denied(toolTurn)) return false;
+		if (isWeb(op) || op.equals("v/ops/claudecode/run")) return true;
+		return (op.startsWith("v/ops/http/") || op.equals(McpServersAdapter.CALL_OP))
+			&& NOT_RUN.matcher(text(toolTurn, "content").strip()).matches();
+	}
+
 	/** Whether the job {@code record} holds was refused by the venue: its caller had no permission, or a rule forbade it. */
 	static boolean refused(ACell record) {
 		FailureCode failure = FailureCode.of(record);
@@ -416,6 +448,31 @@ public final class Departures {
 		}
 		String error = text(record, "error");
 		return error != null && error.contains(DENIED);
+	}
+
+	/**
+	 * Whether the call to a tool server that the job {@code record} holds failed
+	 * before its input was sent. The server may still have been reached, and
+	 * been given its own token, if connecting to it stopped part-way. A call
+	 * that got no answer ({@link McpClientSession#NO_RESPONSE_CODE}) was sent.
+	 */
+	static boolean neverSent(ACell record) {
+		return McpClientSession.NOT_SENT_CODE.equals(FailureCode.of(record).code());
+	}
+
+	/** How Covia says that a tool call was not sent, with any server and tool. */
+	private static final java.util.regex.Pattern NOT_SENT = java.util.regex.Pattern.compile("Error: "
+		+ java.util.Arrays.stream(McpClientSession.NOT_SENT.formatted("%s", McpClientSession.TOOL_CALL).split("%s", -1))
+			.map(java.util.regex.Pattern::quote).collect(java.util.stream.Collectors.joining(".+")),
+		java.util.regex.Pattern.DOTALL);
+
+	/**
+	 * As {@link #neverSent(ACell)}, for an agent's own call through Tau's
+	 * operation, whose result in the conversation has only the words
+	 * ({@link #refusedUnsent}).
+	 */
+	static boolean neverSent(String op, String result) {
+		return McpServersAdapter.CALL_OP.equals(op) && result != null && NOT_SENT.matcher(result).matches();
 	}
 
 	/** What the gateway said on one call: its refusal or result text, else its result's {@code redirects} field. */
@@ -441,22 +498,27 @@ public final class Departures {
 			AMap<AString, ACell> record = RT.ensureMap(e.getValue());
 			if (record == null) continue;
 			JobList.Job job = JobList.project(e.getKey(), record, owner);
-			if (job.starter() == JobList.Starter.AGENTS && !linkedTurn(job.operation(), record.get(covia.api.Fields.INPUT))) continue;
-			Where where = classify(job.operation(), record.get(covia.api.Fields.INPUT), lookup);
+			String op = plain(job.operation());
+			if (job.starter() == JobList.Starter.AGENTS && !linkedTurn(op, record.get(covia.api.Fields.INPUT))) continue;
+			Where where = classify(op, record.get(covia.api.Fields.INPUT), lookup);
 			if (where == null) continue;
 			String error = text(record, "error");
-			if (webRefused(job.operation(), error)) continue;
+			if (webRefused(op, error)) continue;
 			if (where.kind() == Kind.MODEL && hadNoKey(record)) continue;
+			if (where.kind() == Kind.TOOL_SERVER && neverSent(record)) continue;
+			// This venue's own A2A send that could not be connected to left nothing there; one the agent may have
+			// received stays. Read for Covia's own send alone, where the code is this venue's own account.
+			if (job.operation() != null && JobList.A2A_SENDS.contains(job.operation()) && job.sentToAgentHere() && FailureCode.of(record).agentNotSent()) continue;
 			// A look for a new version that was not Tau's own was refused before anything was sent.
-			if (isUpdateCheck(job.operation()) && refused(record)) continue;
+			if (isUpdateCheck(op) && refused(record)) continue;
 			// The gateway's own words only: its refusal, or its result's redirects field, never the page.
 			String said = (error != null) ? error : text(record.get(covia.api.Fields.OUTPUT), "redirects");
-			String who = isUpdateCheck(job.operation()) ? UPDATE_CHECK
+			String who = isUpdateCheck(op) ? UPDATE_CHECK
 				: (job.starter() == JobList.Starter.YOU) ? JobList.Starter.YOU.label
 				: (job.agent() != null ? job.agent() : lastSegment(job.caller()));
-			out.add(new Step(job.created(), who, where.kind(), where.destination(), job.operation(), job.id()));
-			for (String hop : webHops(job.operation(), said, where.destination())) {
-				out.add(new Step(job.created(), who, Kind.WEB, hop, job.operation(), job.id()));
+			out.add(new Step(job.created(), who, where.kind(), where.destination(), op, job.id()));
+			for (String hop : webHops(op, said, where.destination())) {
+				out.add(new Step(job.created(), who, Kind.WEB, hop, op, job.id()));
 			}
 		}
 		return out;
@@ -478,7 +540,7 @@ public final class Departures {
 	/**
 	 * The steps in one agent's conversations that left: each model call, at
 	 * the agent's model as its record holds it, and each tool call that
-	 * reached off the computer and was not refused.
+	 * reached off the computer and was not refused or left unsent.
 	 */
 	public static List<Step> fromAgent(String agentId, ACell record, Lookup lookup) {
 		List<Step> out = new ArrayList<>();
@@ -490,7 +552,6 @@ public final class Departures {
 			AVector<ACell> conversation = conversation(session);
 			if (conversation == null) continue;
 			Lookup tools = withToolIndex(session, lookup);
-			Map<String, ACell> results = results(conversation);
 			for (long j = 0; j < conversation.count(); j++) {
 				ACell turn = conversation.get(j);
 				if (!"assistant".equals(text(turn, "role"))) continue;
@@ -501,12 +562,12 @@ public final class Departures {
 					out.add(new Step(ts, agentId, model.kind(), model.destination(), text(config, "llmOperation"), null));
 				}
 				if (calls == null) continue;
+				Map<String, ACell> results = results(conversation, j);
 				for (long k = 0; k < calls.count(); k++) {
 					ACell call = (ACell) calls.get(k);
 					String name = text(call, "name");
 					if (name == null || HARNESS.contains(name) || (!"invoke_tool".equals(name) && tools.harness(name))) continue;
 					ACell outcome = results.get(text(call, "id"));
-					if (denied(outcome)) continue;
 					String result = said(outcome);
 					ACell args = arguments(RT.getIn(call, "arguments"));
 					String op;
@@ -519,10 +580,13 @@ public final class Departures {
 						op = name.contains("/") ? name : tools.toolOperation(name);
 						input = args;
 					}
+					op = plain(op);
 					// A tool name that maps to no operation is still a call that may have left: shown, not hidden.
 					Where where = (op == null) ? new Where(Kind.OTHER, UNKNOWN) : classify(op, input, lookup);
+					if (refusedUnsent(op, outcome)) continue;
 					// Tau's web reading that stopped before sending (waiting, blocked, nobody to ask) sent nothing.
 					if (where != null && webRefused(op, result)) continue;
+					if (where != null && neverSent(op, result)) continue;
 					if (where != null) {
 						out.add(new Step(ts, agentId, where.kind(), where.destination(), (op != null) ? op : name, null));
 						for (String hop : webHops(op, result, where.destination())) {
@@ -560,7 +624,10 @@ public final class Departures {
 					MapEntry<?, ?> e = m.entryAt(j);
 					String op = text((ACell) e.getValue(), "operation");
 					if (op != null) index.putIfAbsent(e.getKey().toString(), op);
-					else harness.add(e.getKey().toString());
+					// A loaded skill's tool can be kept with its skill but no operation: not one of the venue's own.
+					else if (text((ACell) e.getValue(), "source") == null && text((ACell) e.getValue(), "ref") == null) {
+						harness.add(e.getKey().toString());
+					}
 				}
 			}
 		}
@@ -590,15 +657,25 @@ public final class Departures {
 		};
 	}
 
-	/** Each tool result turn by its call id. */
-	private static Map<String, ACell> results(AVector<ACell> conversation) {
+	/**
+	 * The results of the calls the turn at {@code asked} made, each by its
+	 * call's id: those before the next assistant turn. A provider may use an id
+	 * again in a later turn, and the result there must not hide this turn's
+	 * call. An id used twice in one turn has no result here, so both calls are
+	 * listed.
+	 */
+	private static Map<String, ACell> results(AVector<ACell> conversation, long asked) {
 		Map<String, ACell> out = new HashMap<>();
-		for (long i = 0; i < conversation.count(); i++) {
+		Set<String> twice = new java.util.HashSet<>();
+		for (long i = asked + 1; i < conversation.count(); i++) {
 			ACell turn = conversation.get(i);
-			if (!"tool".equals(text(turn, "role"))) continue;
+			String role = text(turn, "role");
+			if ("assistant".equals(role)) break;
+			if (!"tool".equals(role)) continue;
 			String id = text(turn, "id");
-			if (id != null) out.put(id, turn);
+			if (id != null && out.put(id, turn) != null) twice.add(id);
 		}
+		out.keySet().removeAll(twice);
 		return out;
 	}
 

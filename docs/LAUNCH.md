@@ -117,9 +117,13 @@ passphrase is accepted.
   owner's in it but what they have just written.
 - **A start that fails goes back to the unlock dialog**, with the reason, where
   it can be tried again. So does a stored passphrase that does not work.
-- **A takeover comes before the window**, which shows only once the other
-  instance has gone: two windows are never on screen together. An `--unlock`
-  launch shows no window until the venue is up.
+- **A takeover doesn't hold the window up for long.** It is made meanwhile, and
+  shows as soon as the other instance has put its own away: two windows are
+  never on screen together. That instance has still to save and end, which only
+  the venue waits for. The new window opens where the old one was, or,
+  if that was minimised, where it was last closed. If the old one is slow to go,
+  the unlock dialog says what is being waited for until it has.
+- **An `--unlock` launch shows no window** until the venue is up.
 
 The window and the venue load many classes at the same moment. Convex's core
 data classes refer to one another as they load, and two threads that enter such
@@ -174,10 +178,10 @@ no sign that nothing is there.
 
 A returning owner can authorise takeover; a new installation cannot, because
 it does not hold the incumbent's seed. After unlock, the newcomer identifies
-the incumbent using a short-lived operator token signed by that seed. It
-requires a matching Tau identity and obtains the process and store details,
-including the format of the store and of each adapter's state in it, then
-requests authenticated shutdown. If any of them is newer than the newcomer
+the incumbent using an operator token signed by that seed, made for that one
+request ([SECURITY.md](SECURITY.md)). It requires a matching Tau identity and
+obtains the process and store details, including the format of the store and
+of each adapter's state in it, then requests authenticated shutdown. If any of them is newer than the newcomer
 reads, it refuses and leaves the incumbent running, since nothing else could
 open the store.
 Each answer from the port, headers and body, has to come within its time
@@ -190,7 +194,10 @@ These calls deliberately use `v/ops/brightside/info` and
 `v/ops/brightside/shutdown` so an older running instance can be replaced.
 The newcomer waits for the listener, process and store lock to be released:
 a closed port alone does not mean the store has finished flushing. Only then
-does it open the venue. `TakeoverIT` exercises the private-venue handshake.
+does it open the venue. The incumbent puts its window away before it answers the
+shutdown request, and says so (`offScreen`); an older one, which doesn't say, has
+none once its port closes, or, when that took over four seconds, once its
+process ends. `TakeoverIT` exercises the private-venue handshake.
 
 ## Restart and relaunch
 
@@ -321,9 +328,10 @@ store. The next launch spends the request before anything else, so a
 compaction cut short is not tried again at every start; `StoreSpace` then
 opens the store, runs Covia's start-up collection on it and launches the venue
 on the result, and the start-up dialog says what it held before and after.
-A collection that fails before it cuts over leaves the store as it was, and
-the dialog says so. Where Windows still pins the old file, the venue runs on
-the compacted one under its own name and Etch swaps them at the next start.
+A collection that fails leaves the store as it was. Covia hands back a store
+even when it could not put the smaller file in place of the old one, and only
+logs that, so the dialog goes by the size: a store that is no smaller is said to
+be no smaller, never compacted.
 
 How much disk comes back depends on how much was garbage: Etch grows a file in
 steps as it writes, so a small store stays near the size of its last step.
@@ -493,12 +501,14 @@ not in the log.
 
 ## Known limits
 
-- A crash part-way through a compaction leaves the store in files that only a
-  repair by hand can open, and the launch stops rather than repairing the
-  wrong one (`StoreRepair.isInterruptedCollection`), telling the owner to keep
-  every `venue.etch` file as it is. Putting it right needs
-  Convex's `etch` tools; doing it at launch belongs in Convex and Covia
-  ([covia-ai/covia#614](https://github.com/covia-ai/covia/issues/614)).
+- A crash during a compaction leaves the store as it was or as compacted, and
+  either opens. Two stores can still be left in files that only a repair by
+  hand can open: one that a Tau built on Covia before 0.13.0 was compacting, and
+  one collected while the venue ran (`v/ops/venue/gc`, which Tau never calls),
+  until that venue next closes cleanly. The launch then stops rather than
+  repairing the wrong file (`StoreRepair.isInterruptedCollection`), telling the
+  owner to keep every `venue.etch` file as it is. Putting it right needs
+  Convex's `etch` tools.
 - A relaunch cannot name its jar by a plain `https://` URL: Covia resolves no
   web address as content yet
   ([covia-ai/covia#653](https://github.com/covia-ai/covia/issues/653)).

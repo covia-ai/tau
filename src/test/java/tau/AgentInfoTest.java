@@ -38,6 +38,7 @@ import covia.grid.Venue;
 import covia.adapter.TestAdapter;
 import covia.venue.AgentEvents;
 import covia.venue.Config;
+import tau.model.AgentModel;
 import tau.model.TurnLimit;
 
 /**
@@ -152,6 +153,58 @@ class AgentInfoTest {
 		assertNull(limitOf(elsewhere), "a turn Covia's agent loop doesn't run");
 		var linked = Maps.of(covia.venue.Agent.KEY_AGENT, Maps.of(Fields.ADAPTER, "a2a"));
 		assertNull(limitOf(linked), "an agent reached elsewhere");
+	}
+
+	/** Another model for one agent keeps the rest of its configuration, and never takes one provider's key to another. */
+	@Test
+	void anAgentsModelIsChangedAlone() throws Exception {
+		String agentId = "Mover", openai = "v/models/openai/", claude = "v/models/anthropic/claude-sonnet-5-6";
+		AString load = Strings.create(tau.chat.ChatSession.CONTEXT_LOAD_KEY);
+		run("v/ops/agent/create", Maps.of(Fields.AGENT_ID, agentId, Fields.CONFIG, Maps.of(
+			Fields.OPERATION, AppConfig.DEFAULT_OPERATION, "llmOperation", openai + "gpt-5.4-mini", "systemPrompt", "You are Mover.",
+			"apiKey", "s/MY_KEY", "url", "http://localhost:9/v1",
+			Fields.LOADS, Maps.of(load, Maps.of("op", "v/ops/tau/context", "input", Maps.of("modelOperation", openai + "gpt-5.4-mini", "kept", "yes"))))));
+		AgentModel before = Tau.agentModel(venue, userDID, agentId, "Standard");
+		assertEquals(new AgentModel(openai + "gpt-5.4-mini", AgentModel.Source.OWN, null, "MY_KEY"), before);
+		assertTrue(before.keepsKey(openai + "gpt-5.6-terra") && !before.keepsKey(claude));
+
+		Tau.setAgentModel(venue, userDID, agentId, openai + "gpt-5.6-terra", null);
+		assertEquals(new AgentModel(openai + "gpt-5.6-terra", AgentModel.Source.OWN, null, "MY_KEY"),
+			Tau.agentModel(venue, userDID, agentId, "Standard"), "the same provider, so the same key");
+
+		Tau.setAgentModel(venue, userDID, agentId, claude, null);
+		assertEquals(new AgentModel(claude, AgentModel.Source.OWN, null, null), Tau.agentModel(venue, userDID, agentId, "Standard"));
+		ACell config = RT.getIn(venue.agentRecord(userDID, agentId), Fields.CONFIG);
+		assertNull(RT.getIn(config, "url"), "nor is the last provider's address kept");
+		assertEquals(Strings.create("You are Mover."), RT.getIn(config, "systemPrompt"));
+		assertEquals(Maps.of("modelOperation", claude, "kept", "yes"), RT.getIn(config, Fields.LOADS, load, "input"),
+			"what Tau tells it of its model follows");
+	}
+
+	/** The standard assistant's own model outlasts the configuration Tau puts back, until it follows the default again. */
+	@Test
+	void theStandardAssistantCanHaveAModelOfItsOwn() throws Exception {
+		String id = "Mainstay", mine = "v/models/openai/gpt-5.6-terra";
+		AppConfig.Chat chat = new AppConfig.Chat(id, AppConfig.DEFAULT_OPERATION, AppConfig.ECHO_LLM_OPERATION, null);
+		tau.chat.ChatSession session = new tau.chat.ChatSession(client, chat, "Info Test");
+		session.ensureAgent();
+		assertEquals(AgentModel.Source.DEFAULT, Tau.agentModel(venue, userDID, id, id).source());
+		assertTrue(Tau.modelReach(venue, userDID, id).follow().contains(Tau.APP_NAME));
+
+		Tau.setAgentModel(venue, userDID, id, mine, true);
+		session.reconfigure(new AppConfig.Chat(id, chat.operation(), mine, null));
+		assertEquals(new AgentModel(mine, AgentModel.Source.OWN, null, null), Tau.agentModel(venue, userDID, id, id));
+		assertTrue(Tau.modelReach(venue, userDID, id).keep().contains(Tau.APP_NAME), "a new default leaves it alone");
+
+		// A key of its own lasts on the same provider, whoever writes the model, and is never taken to another.
+		run("v/ops/agent/update", Maps.of(Fields.AGENT_ID, id, Fields.CONFIG, Maps.of("apiKey", "s/MY_KEY")));
+		session.reconfigure(new AppConfig.Chat(id, chat.operation(), "v/models/openai/gpt-5.4-mini", null));
+		assertEquals("MY_KEY", Tau.agentModel(venue, userDID, id, id).ownKey());
+		session.reconfigure(new AppConfig.Chat(id, chat.operation(), "v/models/anthropic/claude-sonnet-5-6", null));
+		assertNull(Tau.agentModel(venue, userDID, id, id).ownKey());
+
+		Tau.setAgentModel(venue, userDID, id, AppConfig.ECHO_LLM_OPERATION, false);
+		assertEquals(AgentModel.Source.DEFAULT, Tau.agentModel(venue, userDID, id, id).source());
 	}
 
 	private static TurnLimit limitOf(String agentId) {

@@ -512,7 +512,7 @@ Startup can submit separate work for the gods ([LAUNCH.md](LAUNCH.md#the-startup
 |---|---|
 | `agentId` | The agent's id under your namespace: `<venueDID>:u:<name>/g/<agentId>`. Fresh and implicit defaults are described in [Agent identity](IDENTITY.md#agent-identity). |
 | `operation` | The transition operation driving each turn. Default `v/ops/llmagent/chat`. |
-| `llmOperation` | The model operation. Default `v/models/anthropic/claude-sonnet-5-6`. A model saved under *Settings → Models* is kept in the venue store and takes precedence over this key. OpenRouter and Ollama serve more models than the venue catalogues: `v/models/openrouter/<vendor>/<model>` or `v/models/ollama/<model>` names any of them. For every provider, a model Tau does not list runs through the provider's own operation with that model ([The models a provider offers](#the-models-a-provider-offers)). |
+| `llmOperation` | Your default model operation, which your assistant uses until you give it a model of its own ([An agent's model](IDENTITY.md#an-agents-model)). Default `v/models/anthropic/claude-sonnet-5-6`. A model saved under *Settings → Models* is kept in the venue store and takes precedence over this key. OpenRouter and Ollama serve more models than the venue catalogues: `v/models/openrouter/<vendor>/<model>` or `v/models/ollama/<model>` names any of them. For every provider, a model Tau does not list runs through the provider's own operation with that model ([The models a provider offers](#the-models-a-provider-offers)). |
 | `systemPrompt` | The assistant's identity, role and tone; absent, the default persona under the name the app shows for the assistant, not its `agentId`. Dynamic owner/model context comes from Tau's read-only context operation; task detail belongs in on-demand skills. |
 
 A reply has no time limit. A turn takes as long as its model and tool calls
@@ -581,7 +581,9 @@ computer's own addresses unless that list names the host.
 ## Model API keys
 
 The default model operation needs a provider key. Enter it under
-*Settings → Models*, which opens after first-run setup. It is written to the
+*Settings → Models*, which opens after first-run setup. There is one key for
+each provider, shared by all your agents, and *Save key* there stores it
+and leaves your default model as it is. It is written to the
 encrypted secret stores on the venue (yours and the operator's, so your agents
 and the gods each resolve their own copy) and takes effect immediately.
 
@@ -597,9 +599,10 @@ reply says that the environment key reaches only Tau's own helpers.
 
 ## The models a provider offers
 
-The model list in *Settings → Models* and in the New agent form starts from the
-venue's catalogue. When you look at either (opening the Models page or the New
-agent form, opening the model list, or changing the provider), Tau asks the
+The model list in *Settings → Models*, in the New agent form and in *Change
+model* on an agent starts from the
+venue's catalogue. When you look at any of them (opening the page or the
+form, opening the model list, or changing the provider), Tau asks the
 venue what the chosen provider itself offers, using your key: Covia's
 `v/ops/langchain/models` with `{provider, live: true}`, which knows each
 provider's endpoint; Tau knows none. The answer replaces the catalogue's list
@@ -770,12 +773,15 @@ Locations adds one of two kinds:
 Folder roots are installation-wide, while drives belong to the acting user
 and are shared by that user's agents. Folder edits are saved in
 `file-roots.json`, leaving comments and other configuration in `config.json`
-intact. These overrides replace individual roots under `venue.file.roots`; a
-null entry suppresses a root, including a built-in default. Adding, changing or
-removing a folder applies at once: Tau saves it, then gives the running file
-adapter the resulting roots through Covia's runtime adapter configuration, so
-assistants can use a new folder in their next request. At launch the venue
-reads the same overrides from `file-roots.json`.
+intact. These overrides replace individual roots under `venue.file.roots`, or
+under `venue.adapters.file.roots` when `config.json` sets that, since Covia then
+uses it instead of every root in the first, Tau's built-in ones included. A
+saved copy of a root in the first is then passed over, unless the folder was
+added in Files. A null entry suppresses a root, including a built-in default.
+Adding, changing or removing a folder applies at once: Tau saves it, then gives
+the running file adapter the resulting roots through Covia's runtime adapter
+configuration, so assistants can use a new folder in their next request. At
+launch the venue reads the same overrides from `file-roots.json`.
 
 Right-click a drive in Locations to rename or delete it. A renamed drive keeps
 its files, and agents find it under the new name. Whatever agents were *always
@@ -796,14 +802,12 @@ scheduled through the venue's scheduler (the `automation` skill), soonest
 first. A summary at the top says what is next, how many events repeat, and
 whether any tracked run failed, is waiting for you or is still going. Each
 event's card shows when it runs next, counting down while the page is open,
-how often it repeats, and how its last run went. A tracked run that fired but
-never started says *Couldn't start* and counts as a failure: the scheduler
-keeps no record of such a fire
-([covia#639](https://github.com/covia-ai/covia/issues/639)). A run still
-going says how long it has been queued or running. A tracked run that fails
-also leaves a notice in the Inbox
-([INBOX.md](INBOX.md#a-scheduled-run-that-failed)). Click a card for the
-operation, input, exact times, history setting, last job and any error.
+how often it repeats, and how its last run went. A tracked run that couldn't
+start counts as a failure, and its job says why. A run still going says how
+long it has been queued or running. A tracked run that fails also leaves a
+notice in the Inbox ([INBOX.md](INBOX.md#a-scheduled-run-that-failed)). Click a
+card for the operation, input, exact times, history setting, last job and any
+error.
 The details and the card's menu can both open the [last job](JOBS.md#the-detail)
 by id and the conversation when the record names an agent and session.
 They also let you copy the operation reference. Switching principals clears
@@ -827,12 +831,12 @@ schedule instead.
 *Jobs* (in the sidebar, and in Settings) lists everything that has run or is running for the acting
 principal: chats, agent tasks, scheduled runs, tool calls that were kept,
 anything run through the venue. The newest are first. Filter by how a job
-stands (all statuses, or one of active, waiting on you, failed, timed out,
-completed and cancelled), by what started it (anyone, you, your agents, a
-schedule, or others acting for you, such as the gods) and by when (today, this
-week, the default, or all time). A run a schedule started counts as the
-schedule's alone, whoever made it: its row reads "Your schedule", and its
-detail names the schedule while that is still pending.
+stands (all statuses, or one of active, waiting on you, failed, completed and
+cancelled), by what started it (anyone, you, your agents, a schedule, or
+others acting for you, such as the gods) and by when (today, this week, the
+default, or all time). A run a schedule started counts as the schedule's alone,
+whoever made it: its row reads "Your schedule", and its detail names the
+schedule while that is still pending.
 
 Above the list, *Show timeline* opens a timeline that draws the jobs as
 bars in lanes: one for each agent, then you, then everyone else, across the

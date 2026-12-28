@@ -61,9 +61,10 @@ skill says how to act. When it cannot tell whether the owner would want
 something done, it asks Hermod, and when he cannot settle it, tells the remote
 agent the owner's word is needed.
 
-A message reaches the envoy with a verified `From` line naming the token and
-the owner whose authority it used. The named remote agent is the intended
-holder. The venue verifies use of the key. Anyone holding it can send a message.
+A message reaches the envoy with a `From` line naming the token and the owner
+whose authority it used, and that line covers those after it until another. The
+named remote agent is the intended holder. The venue verifies use of the key.
+Anyone holding it can send a message.
 
 Tau's record lives in its adapter state, in the owner's part
 ([APP_STATE.md](APP_STATE.md)), where the owner's agents may read it but not
@@ -144,16 +145,53 @@ owner's agents can ask the linked agent without permission to send outside.
 
 An address on this computer or a private network is refused by the venue's
 host policy until `venue.adapters.http.allowedHosts` in `config.json` names
-its host ([CONFIGURATION.md](CONFIGURATION.md)).
+its host ([CONFIGURATION.md](CONFIGURATION.md)). The dialog says so in plain
+words, with the setting's name last.
 
 Deleting a linked agent leaves its import as well as its key, so linking the
 same agent again takes a numbered name.
 
 `tau.LinkedAgents` is a stopgap: linking in one step is the A2A adapter's to
-offer, and Tau adds no operation of its own. Changing who may message a link
-from the Agents screen is not built; Covia's `agent:update` does it. A key is
-replaced in the Vault's Secrets, under the same name. A link made without a
-key cannot be given one later: link the agent again.
+offer, and Tau adds no operation of its own.
+
+### A linked agent's page and chat
+
+*Agent info* on a linked agent shows the link in place of permissions, which
+it does not hold here (`AgentInspector.linkedView`): the address its messages
+go to, the name of the secret that keeps its key, and who may message it.
+
+- *Change to* sets who may message it, through Covia's `agent:update` on
+  `accepts`, as the owner in person.
+- *Replace key…* gives the secret the agent's record names a new value, which
+  Covia sends from the next message. A link made without a key cannot be
+  given one: link the agent again.
+
+A linked agent's reply is its text. When it asks something back, the question
+is its reply, and the owner's next message in that chat answers it. A task
+handed to it that asks something back waits on the owner in
+[Jobs](JOBS.md), which shows the question and answers it with *Send a
+message*.
+
+When a linked agent is slow to answer, the chat says once that it runs
+elsewhere and can take a while, and that it may also be out of reach or need
+the owner to sign in with it, which the chat cannot yet tell apart
+(`ChatPanel.noteSlowReplies`). Stop ends the wait. Many agents take no message
+while they work on a reply: one sent meanwhile and refused goes back to the
+box, with a line saying to send it again once the agent has answered, or to
+check first when it is not known whether the agent received it.
+
+When Covia's failure code says how far a message got, the chat and the job's
+page in [Jobs](JOBS.md) say whether sending again is safe (`tau.FailureCode`):
+after `a2a:not-sent` nothing was received, so it is; after `a2a:no-response`
+the agent may have the message, and may only have been too slow to answer, so
+the owner is told to ask it first.
+
+A failure at the other end is said as the other end's (`Problems`, kind
+`LINKED_AGENT`): a refused key points to *Replace key* on the agent's page, and
+a reply the far agent gave up on is not blamed on this computer's settings. A
+key is not checked when a link is made, since an agent's card is public, so a
+wrong one shows on the first message. After a key is replaced, a chat begun
+with the old one may not carry on; a new chat does.
 
 ## Reaching the venue
 
@@ -163,9 +201,9 @@ reaches it through Tailscale on this computer
 
 ## Known limits
 
-- The token has no job tools. Reading a job needs `job/read` on all of the
-  owner's jobs, so a remote agent follows a long task or reply through the
-  envoy's history instead, until a token can read the jobs it started alone.
+- The token offers no job tools over MCP, so a remote agent follows a long task
+  or reply through the envoy's history instead. A token may read the jobs of
+  what it asked itself with no wider grant, so Tau could offer them.
 - The remote agent can read the envoy's whole record, including raw answers
   from the owner's agents, Hermod's answers, and anything the envoy sends
   Thor.

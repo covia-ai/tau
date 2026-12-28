@@ -747,7 +747,7 @@ class RoomsScreenTest {
 				return List.of();
 			}
 
-			public List<String> roomTokens(String room) {
+			public List<String> roomTokens(Rooms.Room room) {
 				return List.of();
 			}
 

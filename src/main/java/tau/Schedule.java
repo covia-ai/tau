@@ -64,23 +64,14 @@ public final class Schedule {
 			return everyMillis > 0;
 		}
 
-		/**
-		 * Whether the last run fired but never started: a tracked run keeps a job,
-		 * and Covia records none when the fire cannot start (covia-ai/covia#639).
-		 * A failed job, once Covia records one, reads as {@code FAILED} instead.
-		 */
-		public boolean couldNotStart() {
-			return tracked && lastFiredAt > 0 && lastJob == null;
-		}
-
 		/** Whether the last run is still going: queued or started. */
 		public boolean running() {
 			return "PENDING".equals(lastStatus) || "STARTED".equals(lastStatus);
 		}
 
-		/** Whether the last run failed, could not start, or was refused. A run that timed out is its own case. */
+		/** Whether the last run failed, one that could not start included, or was refused. */
 		public boolean failed() {
-			return couldNotStart() || "FAILED".equals(lastStatus) || "REJECTED".equals(lastStatus);
+			return "FAILED".equals(lastStatus) || "REJECTED".equals(lastStatus);
 		}
 
 		/** The event's name on screen: what it is for when it says, else its operation's. */

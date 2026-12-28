@@ -33,6 +33,7 @@ public final class LinkedAgents {
 	static final String IMPORT_OP = "v/ops/a2a/import-agent";
 	static final String CREATE_OP = "v/ops/agent/create";
 	static final String CARD_OP = "v/ops/a2a/raw/agent-card";
+	static final String UPDATE_OP = "v/ops/agent/update";
 	static final String READ_OP = "v/ops/covia/read";
 	static final String FORGET_OP = "v/ops/covia/delete";
 	/** Where Covia keeps what {@code a2a:import-agent} writes, under the owner's workspace. */
@@ -294,6 +295,14 @@ public final class LinkedAgents {
 		return uri.getHost().toLowerCase(Locale.ROOT) + ":" + port;
 	}
 
+	/** Sets who may message a linked agent: {@code accepts} on its record, through Covia's {@code agent:update}. */
+	public static void setAccepts(Venue client, String agentId, LinkedAgent.Accepts who) throws Exception {
+		if (who == LinkedAgent.Accepts.NAMED) throw new Refused("Choose who may message it.");
+		String accepts = accepts(who);
+		AMap<AString, ACell> config = Maps.of(Strings.create("accepts"), (accepts == null) ? null : Strings.create(accepts));
+		run(client, UPDATE_OP, Maps.of("agentId", agentId, "config", config));
+	}
+
 	/** What {@code config.accepts} holds for a choice; null for the owner and their agents, which is Covia's default. */
 	static String accepts(LinkedAgent.Accepts who) {
 		return switch (who == null ? LinkedAgent.Accepts.AGENTS : who) {
@@ -313,6 +322,12 @@ public final class LinkedAgents {
 		}
 	}
 
+	private static final String ALLOWED_HOSTS = "adapters.http.allowedHosts";
+	/** What is said when the venue refuses an address on this computer or a private network. */
+	static final String LOCAL_ADDRESS = "That address is on this computer or a private network, which your Home does not "
+		+ "reach unless its host has been allowed. Nothing was linked. (The setting is venue." + ALLOWED_HOSTS
+		+ " in config.json; restart after changing it.)";
+
 	/**
 	 * Why a link failed, in the venue's own words or this class's: the
 	 * failure's message without its wrappers. Covia's A2A messages name the
@@ -325,7 +340,10 @@ public final class LinkedAgents {
 		}
 		if (t instanceof TimeoutException) return "The agent took too long to answer.";
 		String words = t.getMessage();
-		return (words == null || words.isBlank()) ? "Your Home gave no reason." : words;
+		if (words == null || words.isBlank()) return "Your Home gave no reason.";
+		// The venue's host policy, in words for the owner; the setting's name comes last, for whoever looks after it.
+		if (words.contains(ALLOWED_HOSTS)) return LOCAL_ADDRESS;
+		return words;
 	}
 
 	private static ACell run(Venue client, String operation, AMap<AString, ACell> input) throws Exception {

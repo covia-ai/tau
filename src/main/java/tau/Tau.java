@@ -133,6 +133,19 @@ public final class Tau {
 		}
 
 		@Override
+		public java.util.concurrent.CompletableFuture<Boolean> leaveScreen() {
+			java.util.concurrent.CompletableFuture<Boolean> gone = new java.util.concurrent.CompletableFuture<>();
+			SwingUtilities.invokeLater(() -> {
+				try {
+					offScreen();
+				} finally {
+					gone.complete(window == null || !window.isShowing());
+				}
+			});
+			return gone.completeOnTimeout(false, 500, TimeUnit.MILLISECONDS); // a stuck event thread must not hold up the answer
+		}
+
+		@Override
 		public Runnable prepareRestart() throws Exception {
 			return Tau.this.prepareRestart();
 		}
@@ -205,7 +218,7 @@ public final class Tau {
 	private final tau.chat.ChatBindings chatBindings = new tau.chat.ChatBindings();
 	/** The owner already agreed, at startup, to take over the instance found running. */
 	private volatile boolean takeoverApproved;
-	/** This launch took over from a running instance, which has gone: nothing else runs if it fails now. */
+	/** This launch took over from a running instance, which has gone or agreed to: nothing else runs if it fails now. */
 	private volatile boolean tookOver;
 	/** Launched with --unlock: a failed unlock exits rather than waiting at the dialog for someone. */
 	private volatile boolean unattended;
@@ -379,10 +392,10 @@ public final class Tau {
 	 * <p>
 	 * Otherwise someone is there. {@link Launch#takeover}, or the owner's
 	 * startup settings, take over without asking and unlock with the remembered
-	 * passphrase. The window then comes up at once, with no dialog before it
-	 * unless another instance is to be taken over from first, whose window may
-	 * still be on screen; if the remembered passphrase fails, the dialog takes
-	 * its place and asks for one by hand.
+	 * passphrase. The window then comes up at once, or as soon as that of an
+	 * instance to take over from has gone, with no dialog before it; if the
+	 * remembered passphrase fails, the dialog takes its place and asks for one
+	 * by hand.
 	 */
 	void start(Launch launch) {
 		boolean unlock = launch.unlock();
@@ -437,14 +450,15 @@ public final class Tau {
 				return;
 			}
 			takeoverApproved = true;
+			Takeover.prepare(config.port());
 		}
 
 		if (mode == Mode.UNLOCK && remembered == null && (takeoverAllowed || unlockWithoutAsking())) {
 			remembered = RememberedPassphrase.load(config.home());
 		}
 		char[] passphrase = remembered;
-		// Unlocking waits for no window, except where the dialog is to say how a takeover goes.
-		boolean atOnce = passphrase != null && (unlock || !takeoverApproved);
+		boolean atOnce = passphrase != null; // unlocking waits for no window
+		boolean another = takeoverApproved; // read before the unlock clears it
 		startQuiet = unlock;
 
 		// Close the venue on any JVM exit (Ctrl-C, SIGTERM) at the level Covia
@@ -453,8 +467,8 @@ public final class Tau {
 		// In the event queue before anything the unlock has to say.
 		FutureTask<Void> first = new FutureTask<>(() -> {
 			if (mode == Mode.ONBOARD) showSetup();
-			else if (atOnce) showAhead();
-			else showLocked(passphrase);
+			else if (atOnce) showAhead(another);
+			else showLocked();
 		}, null);
 		SwingUtilities.invokeLater(first);
 		if (atOnce) {
@@ -477,19 +491,40 @@ public final class Tau {
 		window.buildTheRest();
 	}
 
-	/** The window with the venue still to come behind it, or none yet for an --unlock launch. Event thread. */
-	private void showAhead() {
+	/**
+	 * The window with the venue still to come behind it, or none yet for an
+	 * --unlock launch. With {@code another} instance to take over from it is made
+	 * but not shown, since that one's may still be on screen: {@link #unlocked}
+	 * shows it once that has gone, and the unlock dialog says how it goes if that
+	 * takes long. Event thread.
+	 */
+	private void showAhead(boolean another) {
 		openWindow();
 		window.showChatStartup();
 		ahead = !startQuiet;
+		waiting = ahead && another;
+		if (waiting) {
+			javax.swing.Timer slow = new javax.swing.Timer(SLOW_TAKEOVER_MILLIS, e -> {
+				if (waiting && unlockDialog == null) sayTakingOver();
+			});
+			slow.setRepeats(false);
+			slow.start();
+			return; // the other screens would only hold up the moment it can show
+		}
 		if (ahead) window.showAndFocus();
 		window.buildTheRest();
 	}
 
-	/** The unlock dialog, pressed already with {@code passphrase} unless that is null, and the window made behind it. Event thread. */
-	private void showLocked(char[] passphrase) {
-		showUnlockDialog((passphrase != null) ? passphrase : RememberedPassphrase.load(config.home()));
-		if (passphrase != null) unlockDialog.unlockNow();
+	/** What there is to show while {@link #waiting}: the unlock dialog, saying why. Event thread. */
+	private void sayTakingOver() {
+		if (exiting.get()) return;
+		showUnlockDialog(null);
+		unlockDialog.showProgress(TAKING_OVER);
+	}
+
+	/** The unlock dialog, and the window made behind it. Event thread. */
+	private void showLocked() {
+		showUnlockDialog(RememberedPassphrase.load(config.home()));
 		// Once the dialog has been painted: the window takes a moment to make.
 		javax.swing.Timer behind = new javax.swing.Timer(100, e -> {
 			if (exiting.get()) return;
@@ -533,6 +568,11 @@ public final class Tau {
 
 	/** The window is up before the venue: a start that fails goes back to the unlock dialog. Event thread. */
 	private boolean ahead;
+	/** The window is {@link #ahead} but not on screen yet: another instance has still to go. Event thread. */
+	private boolean waiting;
+	/** How long that may take, once the window is made, before something is shown in its place. */
+	private static final int SLOW_TAKEOVER_MILLIS = 1000;
+	private static final String TAKING_OVER = "Taking over from the running " + APP_NAME + "…";
 
 	/**
 	 * The passphrase was accepted (or the identity recovered), and any takeover
@@ -547,7 +587,8 @@ public final class Tau {
 			unlockDialog.dispose();
 			unlockDialog = null;
 		}
-		boolean there = ahead;
+		boolean there = ahead && !waiting;
+		waiting = false;
 		if (starting) ahead = true; // first, since showing a window can let other events in
 		if (there) {
 			// Already there, and perhaps put away again since.
@@ -563,6 +604,7 @@ public final class Tau {
 		} else {
 			window.showChatStartup();
 			window.showAndFocus();
+			window.buildTheRest(); // those not made behind the unlock dialog
 		}
 		if (storedLeft) {
 			storedLeft = false;
@@ -619,6 +661,7 @@ public final class Tau {
 	private boolean askAgain(String message, boolean fill) {
 		if (ahead) {
 			ahead = false;
+			waiting = false;
 			boolean locking = window.giveWay();
 			char[] stored = RememberedPassphrase.load(config.home());
 			showUnlockDialog((stored != null && (locking || !fill)) ? new char[0] : stored);
@@ -661,9 +704,10 @@ public final class Tau {
 
 	/**
 	 * Brings the venue up. If another instance already holds the store, the
-	 * owner is first asked whether to take over. {@code settled} runs once that
-	 * is done and the other instance has released the store: the moment the main
-	 * window may appear, so that two windows are never on screen together.
+	 * owner is first asked whether to take over. {@code settled} runs once the
+	 * other instance has put its window away, though it may still be running and
+	 * saving: the moment the main window may appear, so that two windows
+	 * are never on screen together.
 	 * {@code up} runs once the venue is up and its owner known. Both are on the
 	 * event thread, and either may be null. {@link #closeVenue} waits for a
 	 * launch in progress, so a quit mid-boot still ends with a clean store.
@@ -676,6 +720,9 @@ public final class Tau {
 		CountDownLatch done = new CountDownLatch(1);
 		launchThread = Thread.currentThread();
 		launching = done;
+		Runnable clear = () -> {
+			if (settled != null) SwingUtilities.invokeLater(settled);
+		};
 		try {
 			// Quitting meanwhile (during a restart): nothing to open, and the exit,
 			// which waits on this launch, must not find a store left open.
@@ -692,7 +739,7 @@ public final class Tau {
 				}
 				boolean proceed;
 				try {
-					proceed = takeOver(port, storePath(venueConfig));
+					proceed = takeOver(port, storePath(venueConfig), clear);
 				} catch (Takeover.Refused e) {
 					// Not ours to stop: a different identity, a venue that is not
 					// Tau, or something else on the port. Say which.
@@ -701,19 +748,22 @@ public final class Tau {
 					return;
 				} catch (Exception e) {
 					log.warn("Could not take over the running instance on port {}: {}", port, e.toString());
-					startupFailed(APP_NAME + " is already running on this computer and couldn't be taken over"
-						+ ". Quit it (tray icon ▸ Quit) and try again.");
+					startupFailed(tookOver ? "The " + APP_NAME + " that was running agreed to stop, but hasn't finished. Wait a moment, then try again."
+						: APP_NAME + " is already running on this computer and couldn't be taken over"
+							+ ". Quit it (tray icon ▸ Quit) and try again.");
 					return;
 				}
 				if (!proceed) {
+					if (exiting.get()) return;
 					log.info("Another " + APP_NAME + " instance is running and takeover was cancelled; exiting");
 					done.countDown();
 					System.exit(0);
 					return;
 				}
-				tookOver = true;
+			} else {
+				takeoverApproved = false; // it went by itself, and the owner agreed to no other
+				clear.run();
 			}
-			if (settled != null) SwingUtilities.invokeLater(settled);
 			// The slow part: opening the encrypted store, adapters, provisioning;
 			// and compacting the store first, when that was asked for.
 			covia.venue.Config storeConfig = new covia.venue.Config(venueConfig);
@@ -1448,9 +1498,188 @@ public final class Tau {
 	// Settings (model & API key)
 	// ------------------------------------------------------------------
 
-	/** The model operation the chat is currently using ({@code v/models/<provider>/<id>}). */
+	/**
+	 * The acting principal's standard agent's model ({@code v/models/<provider>/<id>}):
+	 * for the owner's assistant the default or one of its own, for Odin the default.
+	 */
 	public String currentModelOp() {
-		return effectiveChat().llmOperation();
+		return actingAsOperator ? defaultModelOp() : effectiveChat().llmOperation();
+	}
+
+	/** The owner's default model: the one chosen in Settings → Models, else config.json's. */
+	public String defaultModelOp() {
+		return (llmOverride != null) ? llmOverride : config.chat().llmOperation();
+	}
+
+	/** The model the owner gave the standard assistant alone, from its record, or null while it follows the default. */
+	private String assistantsOwnModel() {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null) return null;
+		ACell agent = convex.core.lang.RT.getIn(v.agentRecord(id.userDID(v.did()), config.chat().agentId()), "config");
+		return tau.model.AgentModel.chosen(agent) ? tau.model.AgentModel.opOf(agent) : null;
+	}
+
+	/** An agent's name as the app shows it, or null for no agent. */
+	public String agentName(String agentId) {
+		return (agentId == null) ? null : displayNameFor(agentId);
+	}
+
+	/**
+	 * The model an agent of the acting principal uses and where that comes
+	 * from; null when it has no record yet, or thinks elsewhere (a linked
+	 * agent). A read of the in-process lattice.
+	 */
+	public tau.model.AgentModel agentModel(String agentId) {
+		EmbeddedVenue v = venue;
+		String did = actingPrincipal();
+		if (v == null || did == null || agentId == null) return null;
+		return agentModel(v, did, agentId, standardAssistantId());
+	}
+
+	static tau.model.AgentModel agentModel(EmbeddedVenue v, String did, String agentId, String standard) {
+		ACell record = v.agentRecord(did, agentId);
+		if (record == null || tau.model.LinkedAgent.of(record) != null) return null;
+		tau.model.AgentModel.Source follows = null;
+		if (did.equals(v.did()) && Gods.byId(agentId) != null) follows = tau.model.AgentModel.Source.KEPT;
+		else if (agentId.equals(standard) && !tau.model.AgentModel.chosen(convex.core.lang.RT.getIn(record, "config"))) {
+			follows = tau.model.AgentModel.Source.DEFAULT;
+		}
+		covia.venue.Agent maker = tau.model.AgentModel.maker(v.engine(), record);
+		String makerName = null;
+		if (maker != null) {
+			String address = String.valueOf(convex.core.lang.RT.getIn(record, covia.venue.Agent.KEY_CONTROLLER));
+			makerName = AgentRef.displayName(maker.getRecord(), address.substring(address.lastIndexOf('/') + 1), standard);
+		}
+		return tau.model.AgentModel.of(record, convex.core.lang.RT.getIn(v.runningRecord(did, agentId), "config"), follows, makerName);
+	}
+
+	/** The names of the acting principal's agents that think with {@code agentId}'s model, as those it made do. */
+	public List<String> modelFollowers(String agentId) {
+		EmbeddedVenue v = venue;
+		String did = actingPrincipal();
+		if (v == null || did == null) return List.of();
+		AString main = covia.grid.Principals.agentDID(Strings.create(did), Strings.create(agentId));
+		return v.agents(did).stream().filter(aid -> !aid.equals(agentId)
+			&& tau.model.ModelReach.follows(v.engine(), v.agentRecord(did, aid), main)).map(this::displayNameFor).toList();
+	}
+
+	/**
+	 * The names of the agents the standard assistant made for the model it uses
+	 * now: scoped, it can let them use no other ({@link tau.model.ModelUse}).
+	 * Empty for any other agent.
+	 */
+	public List<String> modelStranded(String agentId) {
+		EmbeddedVenue v = venue;
+		String did = actingPrincipal();
+		if (v == null || did == null || agentId == null || !agentId.equals(standardAssistantId()) || assistantUnrestricted()) {
+			return List.of();
+		}
+		return modelStranded(v, did, agentId).stream().map(this::displayNameFor).toList();
+	}
+
+	static List<String> modelStranded(EmbeddedVenue v, String did, String standard) {
+		tau.model.AgentModel assistant = agentModel(v, did, standard, standard);
+		AString main = covia.grid.Principals.agentDID(Strings.create(did), Strings.create(standard));
+		if (assistant == null || assistant.op() == null) return List.of();
+		return v.agents(did).stream().filter(aid -> {
+			tau.model.AgentModel m = agentModel(v, did, aid, standard);
+			return m != null && m.source() == tau.model.AgentModel.Source.MADE_WITH && assistant.op().equals(m.op())
+				&& main.equals(convex.core.lang.RT.getIn(v.agentRecord(did, aid), covia.venue.Agent.KEY_CONTROLLER));
+		}).toList();
+	}
+
+	/**
+	 * Puts one agent on {@code op}, from its next message; null puts the
+	 * standard assistant back on the owner's default. The default and every
+	 * other agent stay as they are, but for those that follow this one.
+	 */
+	public void setAgentModel(String agentId, String op) {
+		EmbeddedVenue v = venue;
+		String did = actingPrincipal();
+		if (v == null || did == null || agentId == null) return;
+		boolean standard = agentId.equals(standardAssistantId());
+		if (op == null && !standard) return;
+		String name = displayNameFor(agentId), model = (op == null) ? defaultModelOp() : op;
+		Thread.ofVirtual().name("tau-agent-model").start(() -> {
+			String note;
+			try {
+				List<String> warnings = setAgentModel(v, did, agentId, model, standard ? (op != null) : null);
+				log.info("Agent '{}' now uses {}", agentId, model);
+				note = name + ((op == null) ? " follows your default again: " : " now uses ") + Providers.shortLabel(model) + ".";
+				ChatSession c = chat;
+				if (standard) {
+					// The open chat holds the last model, and the grants its helpers think with follow this one.
+					if (c != null && appliesModelLive(actingAsOperator, this.agentId, agentId)) {
+						// On the model just chosen, whatever a message on its way had the record say meanwhile.
+						AppConfig.Chat now = effectiveChat();
+						c.reconfigure(new AppConfig.Chat(now.agentId(), now.operation(), model, now.systemPrompt()));
+					} else bindConnections();
+				} else {
+					toolWarnings.note(did + "/g/" + agentId, warnings);
+					if (toolWarnings.untold(did + "/g/" + agentId)) {
+						note += " " + tau.chat.ToolWarnings.sentence(Providers.shortLabel(model));
+					}
+				}
+			} catch (Exception e) {
+				log.warn("Could not change the model of agent {}: {}", agentId, e.toString());
+				note = "Couldn't change " + name + "'s model (" + rootMessage(e) + ").";
+			}
+			String text = note;
+			SwingUtilities.invokeLater(() -> {
+				window.agentChanged();
+				window.updateModelChip();
+				window.showSystemMessage(text);
+			});
+		});
+	}
+
+	/** Writes {@link tau.model.AgentModel#change} and starts an agent its last model's failure stopped; what the venue warned of. */
+	static List<String> setAgentModel(EmbeddedVenue v, String did, String agentId, String op, Boolean own) throws Exception {
+		Venue owner = v.clientAs(did);
+		ACell record = v.agentRecord(did, agentId);
+		ACell done = invokeOp(owner, "v/ops/agent/update", Maps.of("agentId", agentId,
+			"config", tau.model.AgentModel.change(record, op, own)));
+		v.durable();
+		if (Suspension.byFault(record)) {
+			try {
+				invokeOp(owner, "v/ops/agent/resume", Maps.of("agentId", agentId));
+			} catch (Exception e) {
+				log.warn("Could not resume agent '{}' on its new model: {}", agentId, e.toString()); // the model did change
+			}
+		}
+		return ChatSession.warnings(done);
+	}
+
+	/**
+	 * The owner's agents that a change of the default model changes, and those
+	 * that don't use it, by name: the gods are kept on the default, the standard
+	 * assistant is until it is given a model of its own, and an agent that names
+	 * no model follows its maker's. A linked agent thinks elsewhere, so it is in neither list. A read
+	 * of the in-process lattice.
+	 */
+	public tau.model.ModelReach modelReach() {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null) return tau.model.ModelReach.NONE;
+		return modelReach(v, id.userDID(v.did()), config.chat().agentId());
+	}
+
+	static tau.model.ModelReach modelReach(EmbeddedVenue v, String did, String standard) {
+		AString main = covia.grid.Principals.agentDID(Strings.create(did), Strings.create(standard));
+		List<String> follow = new ArrayList<>(), keep = new ArrayList<>();
+		ACell assistant = v.agentRecord(did, standard);
+		boolean own = tau.model.AgentModel.chosen(convex.core.lang.RT.getIn(assistant, "config"));
+		(own ? keep : follow).add(AgentRef.displayName(assistant, standard, standard));
+		for (String aid : v.agents(did)) {
+			if (aid.equals(standard)) continue;
+			ACell record = v.agentRecord(did, aid);
+			if (record == null || tau.model.LinkedAgent.of(record) != null) continue;
+			(!own && tau.model.ModelReach.follows(v.engine(), record, main) ? follow : keep)
+				.add(AgentRef.displayName(record, aid, standard));
+		}
+		for (God god : Gods.ALL) follow.add(god.id());
+		return new tau.model.ModelReach(List.copyOf(follow), List.copyOf(keep));
 	}
 
 	/**
@@ -1576,8 +1805,12 @@ public final class Tau {
 		Identity id = identity;
 		if (v == null || id == null || actingAsOperator || llmOverride == null) return;
 		ACell agent = convex.core.lang.RT.getIn(v.runningRecord(id.userDID(v.did()), config.chat().agentId()), "config");
-		String op = currentModelOp();
-		if (waitsForKey(op, agent, name)) applyModel(op);
+		String op = defaultModelOp();
+		if (tau.model.AgentModel.chosen(agent)) {
+			// The assistant isn't waiting for the default: only the gods can be.
+			Providers.Provider p = Providers.byId(Providers.providerOf(op));
+			if (p != null && name.equals(p.secretName())) ensureGods(v);
+		} else if (waitsForKey(op, agent, name)) applyModel(op);
 	}
 
 	/** Whether {@code modelOp} needs the key {@code name} and isn't yet what the agent configured as {@code agent} uses. */
@@ -1614,6 +1847,11 @@ public final class Tau {
 			return;
 		}
 		ensureGods(venue);
+		if (assistantsOwnModel() != null) {
+			SwingUtilities.invokeLater(() -> window.showSystemMessage("Saved: " + Providers.shortLabel(op) + " is your default. "
+				+ displayNameFor(venue, identity.userDID(venue.did()), config.chat().agentId()) + " keeps its own model."));
+			return;
+		}
 		ChatSession c = chat;
 		if (c == null) return;
 		if (!appliesModelLive(actingAsOperator, agentId, config.chat().agentId())) {
@@ -1629,8 +1867,8 @@ public final class Tau {
 			String note;
 			boolean inUse = false;
 			try {
-				// A reply in flight means agent:update is rejected (RUNNING); the
-				// session then re-applies it before the next message goes out.
+				// A reply in flight finishes on the old model. A change the venue
+				// refused is tried again before the next message goes out.
 				inUse = c.reconfigure(effectiveChat());
 				note = inUse
 					? "Now using " + name + "."
@@ -1659,8 +1897,7 @@ public final class Tau {
 		SwingUtilities.invokeLater(() -> {
 			AppConfig.Chat told = session.config();
 			if (chat != session || !toolWarnings.untold(did + "/g/" + told.agentId())) return;
-			boolean standard = !actingAsOperator && told.agentId().equals(config.chat().agentId());
-			window.showSystemMessage(tau.chat.ToolWarnings.sentence(Providers.shortLabel(told.llmOperation()), standard));
+			window.showSystemMessage(tau.chat.ToolWarnings.sentence(Providers.shortLabel(told.llmOperation())));
 		});
 	}
 
@@ -2842,7 +3079,7 @@ public final class Tau {
 			log.warn("Could not write the {} connection record: {}", p.id(), e.toString());
 			if (p.siteBased()) return "The token is saved, but Tau couldn't record your site. Try connecting again.";
 		}
-		if (!bound && !p.webSearch()) return "The token is saved, but your assistant can't use it yet. If it is replying, connect again once it is done.";
+		if (!bound && !p.webSearch()) return "The token is saved, but your assistant can't use it yet. Try connecting again.";
 		return null;
 	}
 
@@ -2983,6 +3220,7 @@ public final class Tau {
 		Tokens t = new Tokens(v.engine(), Strings.create(owner));
 		String agentId = config.chat().agentId();
 		List<tau.ui.settings.AccessPanel.Row> rows = new ArrayList<>();
+		List<String> everyRoom = t.reachingEveryRoom();
 		for (covia.adapter.token.AccessToken token : t.list()) {
 			Tokens.Scope scope = Tokens.scope(token);
 			TokenPreset preset = (scope == null) ? null : TokenPreset.matching(scope, agentId);
@@ -2994,10 +3232,18 @@ public final class Tau {
 			long created = Tokens.created(token);
 			boolean unrestricted = scope != null && covia.lattice.Caps.UNRESTRICTED.equals(scope.caps());
 			rows.add(new tau.ui.settings.AccessPanel.Row(token.name().toString(), shown, created, madeBy,
-				unrestricted, token.expires()));
+				unrestricted, token.expires(), everyRoom.contains(token.name().toString())));
 		}
 		rows.sort(java.util.Comparator.comparingLong(tau.ui.settings.AccessPanel.Row::created).reversed());
 		return rows;
+	}
+
+	/** The names of the tokens {@link #listTokens} lists that reach {@code room} by their own permissions. */
+	public List<String> tokensReaching(tau.rooms.Rooms.Room room) {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null || room.owner() == null) return List.of();
+		return new Tokens(v.engine(), Strings.create(id.userDID(v.did()))).reachingRoom(room.owner(), room.name());
 	}
 
 	/**
@@ -3106,28 +3352,29 @@ public final class Tau {
 	}
 
 	/**
-	 * The owner's standard assistant's chat config: the chosen model, else
-	 * config.json's, and its system prompt under the name the app shows for it.
+	 * The owner's standard assistant's chat config: the model of its own, else
+	 * the default, and its system prompt under the name the app shows for it.
 	 */
 	private AppConfig.Chat effectiveChat() {
 		AppConfig.Chat c = config.chat();
-		String llm = (llmOverride != null) ? llmOverride : c.llmOperation();
-		return new AppConfig.Chat(c.agentId(), c.operation(), llm,
+		String own = assistantsOwnModel();
+		return new AppConfig.Chat(c.agentId(), c.operation(), (own != null) ? own : defaultModelOp(),
 			config.systemPromptFor(assistantName(venue, identity, c.agentId())));
 	}
 
 	/**
 	 * Prompts (Take Over / Cancel); on Take Over, asks the running instance to
 	 * shut down cleanly and waits for it to release the store. Returns true to
-	 * proceed with launch, false to cancel this instance. Refused, with a
-	 * message for the owner, when what answers on the port is not a Tau
-	 * holding our identity.
+	 * proceed with launch, false to cancel this instance. {@code gone} runs once
+	 * the other instance has no window left on screen, which is before it has
+	 * saved and ended. Refused, with a message for the owner, when what answers on the
+	 * port is not a Tau holding our identity.
 	 */
-	private boolean takeOver(int port, Path store) throws Exception {
+	private boolean takeOver(int port, Path store, Runnable gone) throws Exception {
 		// Already agreed at startup; otherwise the instance appeared since, so ask now.
 		if (!takeoverApproved && !takeOverUnasked() && !confirmTakeover()) return false;
 		takeoverApproved = false;
-		progress("Taking over from the running " + APP_NAME + "…");
+		progress(TAKING_OVER);
 		// Who is it? A Tau holding our identity answers v/ops/tau/info
 		// to our key and names its store and process; anything else is refused.
 		Takeover.Instance other = Takeover.identify(port, venueSeedHex);
@@ -3137,17 +3384,36 @@ public final class Tau {
 		if (theirs != null && store != null && !theirs.equals(store)) {
 			log.warn("The running instance holds a different store ({}); this one will open {}", theirs, store);
 		}
-		Takeover.requestShutdown(port, other.did(), venueSeedHex);
+		Runnable away = () -> {
+			prefs.takeSaved("ui.window."); // it has just saved where its window was, for this one to open there
+			SwingUtilities.invokeLater(() -> {
+				if (window != null && !window.isShowing()) window.restoreGeometry();
+			});
+			gone.run();
+		};
+		if (exiting.get()) return false; // quit meanwhile: leave the other one running
+		boolean offScreen = Takeover.requestShutdown(port, other.did(), venueSeedHex);
+		long asked = System.nanoTime();
+		tookOver = true;
+		if (offScreen) away.run();
 		if (!Takeover.waitUntilDown(port, 20_000)) {
 			throw new covia.exception.ConflictException("the previous instance did not shut down in time");
+		}
+		// An older one doesn't say. It puts its window away before it closes its port,
+		// unless its event thread is stuck: then it goes on without after five
+		// seconds, and its window is there until the process ends.
+		if (!offScreen && System.nanoTime() - asked < TimeUnit.SECONDS.toNanos(4)) {
+			offScreen = true;
+			away.run();
 		}
 		// The venue closes its port before it flushes and closes the store, so
 		// a quiet port is not a free store: wait for the process to go, then for
 		// the store file's lock to lift.
-		progress("Waiting for it to finish saving…");
-		if (!Takeover.waitUntilExited(other.pid(), 60_000)) {
+		if (!Takeover.waitUntilExited(other.pid(), 3_000)) slowProgress("Waiting for the " + APP_NAME + " that was running to finish saving…");
+		if (!Takeover.waitUntilExited(other.pid(), 57_000)) {
 			throw new covia.exception.ConflictException("the previous instance did not exit in time");
 		}
+		if (!offScreen) away.run();
 		if (!Takeover.waitUntilReleased(store, 20_000)) {
 			throw new covia.exception.ConflictException("the previous instance did not release the data store in time");
 		}
@@ -3278,8 +3544,8 @@ public final class Tau {
 	}
 
 	/**
-	 * Keeps the {@link Gods} configured with the chat's model on the first
-	 * message, and whenever the model changes. Each launch has already brought
+	 * Keeps the {@link Gods} configured with the owner's default model on the first
+	 * message, and whenever that changes. Each launch has already brought
 	 * them up to date with the stored model ({@link Startup}); this covers a
 	 * first run, before a model is stored, and a change of model.
 	 * A god already configured costs no job. Best-effort and off the calling
@@ -3287,7 +3553,7 @@ public final class Tau {
 	 */
 	private void ensureGods(EmbeddedVenue v) {
 		if (v == null) return;
-		String model = effectiveChat().llmOperation();
+		String model = defaultModelOp();
 		Thread t = new Thread(() -> {
 			synchronized (godsLock) {
 				Gods.ensureAll(v, model);
@@ -3852,8 +4118,8 @@ public final class Tau {
 		String viewed = target.sessionId();
 		SessionHistory.Snapshot history = switch (bind) {
 			case FIRST -> null;
-			case NAME_CHANGE -> (viewed != null) ? SessionHistory.snapshotOf(record, viewed) : null;
-			case AGENT_SWITCH, PRINCIPAL_SWITCH -> SessionHistory.snapshotOf(record, target.open());
+			case NAME_CHANGE -> (viewed != null) ? SessionHistory.snapshotOf(record, viewed, did) : null;
+			case AGENT_SWITCH, PRINCIPAL_SWITCH -> SessionHistory.snapshotOf(record, target.open(), did);
 		};
 		if (history != null) session.resume(history.sessionId());
 		List<SessionHistory.Item> turns = (history != null) ? history.items() : List.of();
@@ -3927,7 +4193,7 @@ public final class Tau {
 	public void createAgent(String rawName) {
 		String name = (rawName != null) ? rawName.trim() : "";
 		String prompt = tau.model.AgentTemplate.GENERAL.systemPrompt(name);
-		createAgent(name, currentModelOp(), prompt, tau.model.AgentTemplate.GENERAL.skill());
+		createAgent(name, defaultModelOp(), prompt, tau.model.AgentTemplate.GENERAL.skill());
 	}
 
 	/**
@@ -3984,7 +4250,7 @@ public final class Tau {
 		}
 		String aid = AgentRef.newId(name, taken -> v.agentRecord(did, taken) != null);
 		AppConfig.Chat base = effectiveChat();
-		String chosenModel = (modelOp == null || modelOp.isBlank()) ? base.llmOperation() : modelOp;
+		String chosenModel = (modelOp == null || modelOp.isBlank()) ? defaultModelOp() : modelOp;
 		String chosenPrompt = (systemPrompt == null || systemPrompt.isBlank())
 			? tau.model.AgentTemplate.GENERAL.systemPrompt(name) : systemPrompt;
 		AppConfig.Chat chosen = new AppConfig.Chat(aid, base.operation(), chosenModel, chosenPrompt);
@@ -4080,7 +4346,8 @@ public final class Tau {
 			if (info != null) {
 				info = info.allowing(v.engine().findAdapter(TauAdapter.class).allowedChanges(Strings.create(did)))
 					.limited(tau.model.TurnLimit.of(v.engine(), v.agentRecord(did, agentId),
-						covia.venue.RequestContext.of(Strings.create(did))));
+						covia.venue.RequestContext.of(Strings.create(did))))
+					.using(agentModel(v, did, agentId, standardAssistantId()));
 			}
 			AgentInfo.Summary read = info;
 			tau.chat.AgentActivity.Call call = v.toolCall(did, agentId);
@@ -4229,8 +4496,7 @@ public final class Tau {
 
 	/**
 	 * Gives one of the owner's own agents new instructions, in force from its
-	 * next turn, and reads its Agent tab again. An agent mid-reply rejects the
-	 * update; the owner is told and can save again once it is done.
+	 * next turn, and reads its Agent tab again.
 	 */
 	public void setAgentInstructions(String agentId, String instructions) {
 		Venue c = client;
@@ -4244,8 +4510,7 @@ public final class Tau {
 				note = "Saved " + name + "'s instructions. They apply from its next turn.";
 			} catch (Exception e) {
 				log.warn("Could not change the instructions of agent {}: {}", agentId, e.toString());
-				note = "Couldn't save " + name + "'s instructions (" + rootMessage(e)
-					+ "). If it is replying, save them again once it is done.";
+				note = "Couldn't save " + name + "'s instructions (" + rootMessage(e) + ").";
 			}
 			String text = note;
 			SwingUtilities.invokeLater(() -> {
@@ -4282,6 +4547,68 @@ public final class Tau {
 				window.showSystemMessage(text);
 			});
 		}, "tau-agent-limit");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/**
+	 * Sets who may message a linked agent, from its page: Covia's
+	 * {@code accepts} on the agent, changed as the acting principal in person
+	 * (docs/REMOTE_AGENTS.md, "Linked agents").
+	 */
+	public void setLinkAccepts(String agentId, tau.model.LinkedAgent.Accepts who) {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null || agentId == null || who == null) return;
+		Venue owner = v.clientAs(actingDID(id, v));
+		String name = displayNameFor(agentId);
+		Thread t = new Thread(() -> {
+			String note;
+			try {
+				LinkedAgents.setAccepts(owner, agentId, who);
+				log.info("Linked agent '{}' now accepts {}", agentId, who);
+				note = "Who may message " + name + " is now: " + who.label.toLowerCase(java.util.Locale.ROOT) + ".";
+			} catch (Exception e) {
+				log.warn("Could not change who may message agent {}: {}", agentId, e.toString());
+				note = "Couldn't change who may message " + name + " (" + tau.ui.Problems.clean(LinkedAgents.reason(e)) + ").";
+			}
+			String text = note;
+			SwingUtilities.invokeLater(() -> {
+				window.agentChanged();
+				window.showSystemMessage(text);
+			});
+		}, "tau-link-accepts");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/**
+	 * Replaces the key of a linked agent: the secret its definition names is
+	 * given the new value, which Covia sends from the next message on. Only a
+	 * secret that the agent's record names is replaced.
+	 */
+	public void replaceLinkKey(String agentId, String secret, String value) {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null || agentId == null || value == null || value.isBlank()) return;
+		String did = actingDID(id, v);
+		String name = displayNameFor(agentId);
+		Thread t = new Thread(() -> {
+			boolean kept = false;
+			try {
+				if (secret != null && secret.equals(tau.model.LinkedAgent.keyName(v.agentRecord(did, agentId)))
+					&& validSecretName(secret) && !DRIVES_KEY.equals(secret)) {
+					v.secrets(did, true).store(secret, value.trim(), v.secretKey());
+					v.durable();
+					kept = true;
+				}
+			} catch (Exception e) {
+				log.warn("Could not replace the key of agent {}: {}", agentId, e.toString());
+			}
+			String text = kept ? name + " has a new key, used from its next message."
+				: "Couldn't replace " + name + "'s key.";
+			SwingUtilities.invokeLater(() -> window.showSystemMessage(text));
+		}, "tau-link-key");
 		t.setDaemon(true);
 		t.start();
 	}
@@ -4416,8 +4743,7 @@ public final class Tau {
 				: name + " now uses the scoped set: overwrites and deletes ask you first.";
 		} catch (Exception e) {
 			log.warn("Could not change the permissions of agent {}: {}", agentId, e.toString());
-			note = "Couldn't change " + name + "'s permissions (" + rootMessage(e)
-				+ "). If it is replying, try again once it is done.";
+			note = "Couldn't change " + name + "'s permissions (" + rootMessage(e) + ").";
 		}
 		String text = note;
 		SwingUtilities.invokeLater(() -> {
@@ -4643,7 +4969,7 @@ public final class Tau {
 					case PAUSE -> JobList.pause(acting, job.id());
 					case RESUME -> JobList.resume(acting, job.id());
 					case CANCEL -> JobList.cancel(acting, job.id());
-					case MESSAGE -> JobList.message(acting, job.id(), message);
+					case MESSAGE -> JobList.message(acting, job, message);
 				}
 				note = switch (control) {
 					case PAUSE -> "Asked to pause " + job.title() + ".";
@@ -4728,13 +5054,13 @@ public final class Tau {
 		AppConfig.Chat base = effectiveChat();
 		God god = actingAsOperator ? Gods.byId(aid) : null;
 		if (god != null) {
-			return new AppConfig.Chat(aid, base.operation(), base.llmOperation(), god.systemPrompt());
+			return new AppConfig.Chat(aid, base.operation(), defaultModelOp(), god.systemPrompt());
 		}
 		if (aid.equals(config.chat().agentId())) {
 			return new AppConfig.Chat(aid, base.operation(), base.llmOperation(), config.systemPromptFor(displayNameFor(aid)));
 		}
 		String persona = tau.model.Persona.agent(displayNameFor(aid));
-		return new AppConfig.Chat(aid, base.operation(), base.llmOperation(), persona);
+		return new AppConfig.Chat(aid, base.operation(), defaultModelOp(), persona);
 	}
 
 	private AppConfig.Chat currentChatConfig() {
@@ -4854,9 +5180,9 @@ public final class Tau {
 	}
 
 	/** Invokes a venue operation and waits for it to finish (worker thread only). */
-	private static void invokeOp(Venue client, String operation, AMap<AString, ACell> input) throws Exception {
+	private static ACell invokeOp(Venue client, String operation, AMap<AString, ACell> input) throws Exception {
 		Job job = client.invoke(operation, input).get(30, TimeUnit.SECONDS);
-		job.future().get(30, TimeUnit.SECONDS);
+		return job.future().get(30, TimeUnit.SECONDS);
 	}
 
 	// ------------------------------------------------------------------
@@ -4959,6 +5285,7 @@ public final class Tau {
 	public void showWindow() {
 		SwingUtilities.invokeLater(() -> {
 			if (unlockDialog != null) unlockDialog.showAndFocus();
+			else if (waiting) sayTakingOver(); // the other instance's window may still be up
 			else window.showAndFocus();
 		});
 	}
@@ -5641,6 +5968,16 @@ public final class Tau {
 		t.start();
 	}
 
+	/** Takes the window and the unlock dialog off the screen for good, keeping where the window was. Event thread. */
+	private void offScreen() {
+		if (window != null) {
+			// Quitting from the menu, a shortcut or the tray never closes the window itself.
+			if (window.isShowing()) window.saveGeometry();
+			window.setVisible(false);
+		}
+		if (unlockDialog != null) unlockDialog.dispose();
+	}
+
 	/** Stops the venue (flushing its state) and ends the process. */
 	public void exit() {
 		exit(0);
@@ -5662,10 +5999,7 @@ public final class Tau {
 				InboxBinding i = inboxBinding;
 				if (i != null) i.close();
 				if (window != null) window.clearJobs();
-				// Quitting from the menu, a shortcut or the tray never closes the window itself.
-				if (window != null && window.isShowing()) window.saveGeometry();
-				if (window != null) window.setVisible(false);
-				if (unlockDialog != null) unlockDialog.dispose();
+				offScreen();
 				if (askingAboutBackup) for (java.awt.Window w : java.awt.Window.getWindows()) {
 					if (w instanceof java.awt.Dialog d && d.isModal()) d.dispose(); // the launch waits for its answer
 				}

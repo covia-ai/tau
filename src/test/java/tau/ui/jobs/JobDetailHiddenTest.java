@@ -51,6 +51,31 @@ class JobDetailHiddenTest {
 			detail.render(Maps.of(Fields.INPUT, Maps.of("value", "plain")));
 			assertFalse(shows(detail, JobDetail.SOME_HIDDEN) || shows(detail, JobDetail.ALL_HIDDEN));
 
+			// A job that waits on the owner says what it asks and how to answer; one that is going says neither.
+			detail.render(Maps.of(Fields.STATUS, "INPUT_REQUIRED", "progress", Maps.of("message", "Which account do you mean?")));
+			assertTrue(shows(detail, "Which account do you mean?") && shows(detail, JobDetail.ANSWER));
+			// One that waits for leave says so, and a question for the Inbox is answered there, not by a message.
+			detail.render(Maps.of(Fields.STATUS, "AUTH_REQUIRED", "progress", "Sign in at the bank"));
+			assertTrue(shows(detail, "Sign in at the bank") && shows(detail, JobDetail.LEAVE) && !shows(detail, JobDetail.ANSWER));
+			var inbox = JobList.project(id, Maps.of(Fields.STATUS, "INPUT_REQUIRED", Fields.OP, "v/ops/hitl/request"), owner);
+			assertFalse(inbox.canMessage());
+			assertTrue(JobDetail.IN_INBOX.equals(JobDetail.whatNext(inbox)));
+			assertTrue(JobDetail.WAITS.equals(JobDetail.whatNext(JobList.project(id, Maps.of(Fields.STATUS, "INPUT_REQUIRED"), owner))));
+			detail.render(Maps.of(Fields.STATUS, "STARTED", "progress", Maps.of("message", "Working on it")));
+			assertFalse(shows(detail, "Working on it") || shows(detail, JobDetail.ANSWER));
+
+			// A message to an agent elsewhere that failed says whether sending it again is safe.
+			detail.render(Maps.of(Fields.OP, "v/ops/agent/chat", Fields.ADAPTER, "agent", Fields.STATUS, "FAILED",
+				Fields.ERROR, "no answer", Fields.ERROR_CODE, "a2a:no-response"));
+			assertTrue(shows(detail, tau.ui.Problems.CHECK_FIRST));
+			detail.render(Maps.of(Fields.OP, "v/ops/a2a/send", Fields.ADAPTER, "a2a", Fields.STATUS, "FAILED",
+				Fields.ERROR, "not sent", Fields.ERROR_CODE, "a2a:not-sent"));
+			assertTrue(shows(detail, tau.ui.Problems.SEND_AGAIN) && !shows(detail, tau.ui.Problems.CHECK_FIRST));
+			// A job followed on another venue carries that venue's code, which says nothing of this one's sending.
+			detail.render(Maps.of(Fields.OP, "v/ops/remoteagent/request", Fields.ADAPTER, "remoteagent", Fields.STATUS, "FAILED",
+				Fields.ERROR, "not sent", Fields.ERROR_CODE, "a2a:not-sent"));
+			assertFalse(shows(detail, tau.ui.Problems.SEND_AGAIN));
+
 			// The raw record is folded, and a fold the owner opened stays open when the record is read again.
 			tau.ui.components.Disclosure fold = fold(detail);
 			assertFalse(fold.isExpanded());

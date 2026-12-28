@@ -21,6 +21,7 @@ import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
 import covia.api.Fields;
 import covia.grid.Job;
+import covia.grid.Principals;
 import covia.grid.Venue;
 import covia.venue.Config;
 import covia.venue.Engine;
@@ -90,6 +91,19 @@ public record God(String id, String ask, String run, String overseer, String kee
 	private static final AString K_CAPS = Strings.intern("caps");
 
 	/**
+	 * What {@link TauAdapter#REQUEST_PROVENANCE} means to a god: the venue owns
+	 * it, so Covia calls the venue its owner, and the person who owns this Tau
+	 * a user.
+	 */
+	static final String OWNER_ON_THE_LINE = """
+		You belong to this Tau rather than to a person, so there "your owner" is Tau itself, or the person \
+		who owns it acting as its operator. Otherwise that person is the user the line names, user \
+		did:…:u:<name>, and their assistants are agent did:…:u:<name>/g/<id>: Tau brings you requests from \
+		no other user. Read a line that names that user as you would one that names your owner: directly it \
+		is the owner speaking, via token or signed in it may be a tool.
+		""";
+
+	/**
 	 * The caps every god holds: call any operation (each still checks what it
 	 * touches), read whatever the venue holds — an empty {@code with} matches
 	 * every resource, so its data, assets, jobs, agents and secret names, and
@@ -135,7 +149,7 @@ public record God(String id, String ask, String run, String overseer, String kee
 
 	/** The god's DID on {@code venueDID}: a sub-principal of the venue. */
 	public String did(String venueDID) {
-		return venueDID + ":g:" + id;
+		return Principals.agentDID(Strings.create(venueDID), Strings.create(id)).toString();
 	}
 
 	/** The god's canonical agent address on {@code venueDID}, as agent operations take it. */
@@ -162,8 +176,8 @@ public record God(String id, String ask, String run, String overseer, String kee
 	 * Creates the god, or brings its configuration up to date, as the venue
 	 * operator. {@code llmOperation} is the model it replies with — Tau
 	 * uses the chat's. The record is read in-process, so a god already
-	 * configured costs no job. Best-effort on an existing god: an update refused
-	 * mid-cycle is logged and stands until the next ensure. A god suspended by a
+	 * configured costs no job. Best-effort on an existing god: an update the
+	 * venue refuses is logged and tried again at the next ensure. A god suspended by a
 	 * failed turn is resumed; one stopped on purpose is left stopped. The user
 	 * it keeps, if any, is registered first.
 	 */
@@ -226,7 +240,7 @@ public record God(String id, String ask, String run, String overseer, String kee
 			Fields.OPERATION, AppConfig.DEFAULT_OPERATION,
 			"llmOperation", route.operation(),
 			"model", route.model(),
-			"systemPrompt", systemPrompt + "\n" + TauAdapter.REQUEST_PROVENANCE,
+			"systemPrompt", systemPrompt + "\n" + TauAdapter.REQUEST_PROVENANCE + OWNER_ON_THE_LINE,
 			// Read-only venue-namespace reads (covia read/list) on top of the tools.
 			"defaultTools", true,
 			"tools", Vectors.of(all.stream().map(Strings::create).toArray(ACell[]::new)),

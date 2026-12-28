@@ -51,7 +51,7 @@ class SessionFeedTest {
 		CountDownLatch reading = new CountDownLatch(1), release = new CountDownLatch(1);
 		AtomicInteger reads = new AtomicInteger();
 		BlockingQueue<SessionFeed.Update> updates = new LinkedBlockingQueue<>();
-		SessionFeed feed = new SessionFeed(() -> {
+		SessionFeed feed = new SessionFeed(null, () -> {
 			assertFalse(SwingUtilities.isEventDispatchThread());
 			if (reads.incrementAndGet() == 1) {
 				reading.countDown();
@@ -84,11 +84,31 @@ class SessionFeedTest {
 		}
 	}
 
+	/** Whose agent it is decides whether a message was another user's. */
+	@Test
+	void aMessageIsReadForTheAccountOnScreen() throws Exception {
+		String home = "did:key:z6MkpTHR8VNsBxYAAWHut2Geadd9jSwuBV8xRoAnwWsdvktH";
+		ACell route = Vectors.of(Maps.of("direct", true, "principal", home + ":u:bob"));
+		ACell sent = Maps.of("sessions", Maps.of("aa", Maps.of("frames", Vectors.of(Maps.of("conversation",
+			Vectors.of(Maps.of("role", "user", "content", "hello", "route", route)))))));
+		for (String[] seen : new String[][] {{home + ":u:ann", "user bob"}, {home + ":u:bob", null}}) {
+			BlockingQueue<SessionFeed.Update> updates = new LinkedBlockingQueue<>();
+			SessionFeed feed = new SessionFeed(seen[0], () -> sent, () -> true, updates::add);
+			try {
+				SwingUtilities.invokeAndWait(() -> feed.select("aa"));
+				settle(feed::refresh);
+				assertEquals(seen[1], ((tau.SessionHistory.Message) next(updates).selected().items().get(0)).origin());
+			} finally {
+				SwingUtilities.invokeAndWait(feed::close);
+			}
+		}
+	}
+
 	@Test
 	void freshChatDoesNotFollowAnOldTurnOrFallBackToTheLatestSession() throws Exception {
 		AtomicReference<ACell> current = new AtomicReference<>(record("first"));
 		BlockingQueue<SessionFeed.Update> updates = new LinkedBlockingQueue<>();
-		SessionFeed feed = new SessionFeed(current::get, () -> true, updates::add);
+		SessionFeed feed = new SessionFeed(null, current::get, () -> true, updates::add);
 		try {
 			settle(() -> feed.select("aa"));
 			assertEquals("aa", next(updates).selectedId());
@@ -110,7 +130,7 @@ class SessionFeedTest {
 	@Test
 	void selectionCanReconcileARecordAlreadyObservedWhileSending() throws Exception {
 		BlockingQueue<SessionFeed.Update> updates = new LinkedBlockingQueue<>();
-		SessionFeed feed = new SessionFeed(() -> record("finished"), () -> true, updates::add);
+		SessionFeed feed = new SessionFeed(null, () -> record("finished"), () -> true, updates::add);
 		try {
 			settle(() -> feed.select("aa"));
 			next(updates);
@@ -129,7 +149,7 @@ class SessionFeedTest {
 		AtomicBoolean visible = new AtomicBoolean(false);
 		AtomicInteger reads = new AtomicInteger();
 		BlockingQueue<SessionFeed.Update> updates = new LinkedBlockingQueue<>();
-		SessionFeed feed = new SessionFeed(() -> {
+		SessionFeed feed = new SessionFeed(null, () -> {
 			reads.incrementAndGet();
 			reading.countDown();
 			try { release.await(); } catch (InterruptedException ignored) { }

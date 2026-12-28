@@ -168,11 +168,11 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		String agent = agentShown(job);
 		add(StatTile.row(
 			new StatTile(JobLooks.icon(job.status()), JobLooks.tone(job.status()), "How it went", JobLooks.status(job.status()),
-				(job.error() != null) ? "It reported an error" : job.ended() ? "It has ended" : "It has not ended"),
+				(job.error() != null) ? "It reported an error" : job.finished() ? "It has ended" : "It has not ended"),
 			new StatTile("user-round", Tone.MUTED, "Started by", who, (agent == null) ? "No agent ran it" : agent.equals(who) ? "One of your agents" : "Run by " + agent),
 			new StatTile("clock", Tone.MUTED, "Started", job.created() > 0 ? Times.exact(job.created()) : "Not recorded",
-				job.timedOut() ? "It ran out of time" : (job.finished() && job.updated() > 0)
-					? "Finished " + Times.exact(job.updated()) : job.ended() ? "It has ended" : "Still open")));
+				(job.finished() && job.updated() > 0) ? "Finished " + Times.exact(job.updated())
+					: job.finished() ? "It has ended" : "Still open")));
 
 		Section ran = new Section("What ran", "The operation, what it was asked, and whom it ran for.", -1);
 		JPanel facts = grid();
@@ -186,12 +186,15 @@ final class JobDetail extends JPanel implements AutoCloseable {
 			rows.copyable("Request", tau.ui.Problems.clean(job.purpose()));
 		}
 		rows.copyable("Started", job.created() > 0 ? Times.exact(job.created()) : null);
-		if (job.timedOut()) {
-			rows.copyable("Timed out", job.updated() > 0 ? Times.exact(job.updated()) : null);
-			// What the runtime does next, and nothing it does not: no resume, no retry.
-			rows.copyable("What next", "It ran out of time and won't go on by itself. It can't be resumed or retried. "
-				+ "Cancel it to close it.");
-		} else if (job.finished() && job.updated() > 0) rows.copyable("Finished", Times.exact(job.updated()));
+		if (job.waiting()) {
+			// What it waits for, in its own words, and how to answer from here.
+			if (job.question() != null) rows.copyable(job.needsLeave() ? SAYS : ASKS, job.question());
+			rows.copyable("What next", whatNext(job));
+		}
+		// How far a message to an agent elsewhere got, when the failure says: whether sending again is safe.
+		String after = job.sentToAgentHere() ? tau.ui.Problems.afterAgentFailure(tau.FailureCode.of(job.record())) : null;
+		if (after != null && job.error() != null && !job.waiting()) rows.copyable("What next", after);
+		if (job.finished() && job.updated() > 0) rows.copyable("Finished", Times.exact(job.updated()));
 		else if (job.updated() > 0) rows.copyable("Last update", Times.exact(job.updated()));
 		rows.copyable("Started by", JobLooks.startedBy(job) + (job.caller() != null ? "  (" + job.caller() + ")" : ""));
 		String schedule = job.schedule();
@@ -240,6 +243,26 @@ final class JobDetail extends JPanel implements AutoCloseable {
 		tick(System.currentTimeMillis());
 	}
 
+	/** The row that holds what a waiting job asks. */
+	static final String ASKS = "It asks";
+	/** The same row for a job that waits for leave, which says where to give it. */
+	static final String SAYS = "It says";
+	/** How a job that asked in words is answered. */
+	static final String ANSWER = "It is waiting on you. Send a message to answer it, or cancel it.";
+	/** A question put to the Inbox is answered there. */
+	static final String IN_INBOX = "It is waiting on you. Answer it in the Inbox.";
+	/** A job that waits for leave to go on. */
+	static final String LEAVE = "It needs you to sign in or give permission where it says. It may then go on by itself.";
+	/** A waiting job that says nothing about what it waits for. */
+	static final String WAITS = "It is waiting for an answer.";
+
+	/** What the owner can do about a waiting job, by what it waits for. */
+	static String whatNext(JobList.Job job) {
+		if (job.inboxQuestion()) return IN_INBOX;
+		if (job.needsLeave()) return LEAVE;
+		return (job.question() != null || job.agentTask()) ? ANSWER : WAITS;
+	}
+
 	private boolean recordOpen;
 
 	/** Label and value side by side, one fact to a line. */
@@ -252,7 +275,7 @@ final class JobDetail extends JPanel implements AutoCloseable {
 	/** Time since creation includes time queued, paused or waiting for an answer. */
 	void tick(long now) {
 		if (job == null) return;
-		running.setText(job.created() <= 0 ? " " : (job.ended() ? "Took " : "Elapsed time ") + Times.elapsed(job.elapsed(now)));
+		running.setText(job.created() <= 0 ? " " : (job.finished() ? "Took " : "Elapsed time ") + Times.elapsed(job.elapsed(now)));
 	}
 
 	static OperationRef operation(JobList.Job job) {
