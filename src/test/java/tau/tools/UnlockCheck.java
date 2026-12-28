@@ -236,7 +236,8 @@ public final class UnlockCheck {
 	void beTakenOver() throws Exception {
 		chatReady();
 		onEdt(() -> {
-			window.setBounds(60, 50, 1010, 640);
+			// Within the smallest screen this runs on, 1024 wide: macOS moves a new window that hangs over the edge.
+			window.setBounds(10, 50, 1010, 640);
 			window.addHierarchyListener(e -> {
 				if (window.isShowing()) return;
 				try {
