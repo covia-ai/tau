@@ -328,7 +328,7 @@ public final class Watcher {
 		return changed;
 	}
 
-	/** Each step is an event of its own, so a view that opens a dialog holds back only itself. */
+	/** Each step is an event of its own, so a view that opens a dialog holds back no other. */
 	private static void post(List<Runnable> work) {
 		for (Runnable step : work) {
 			SwingUtilities.invokeLater(() -> {

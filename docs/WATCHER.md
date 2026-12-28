@@ -60,16 +60,18 @@ ends, as the app does for the Inbox on lock, principal switch and exit
    values. A burst is read about once a second, and at once when a view comes on
    screen or asks for a refresh.
 3. Each changed value is delivered in order as an event of its own on Swing's
-   event thread, so a view that opens a dialog holds back only itself.
+   event thread, so a view that opens a dialog holds back no other. A
+   callback that opens one shows its value first.
 
 Nothing reads a component again until it changes, so a delivery must never be
 lost: one read or view that fails costs the others nothing.
 
-Once a second a pass also reads what has no component to watch, tries again
-a read that failed or found nothing (unless the view passed `gone`), and checks that each view is still on screen. The next pass starts
-a second after the last one finished, so a slow read delays every watch, but
-never a writer. A component the lattice cannot watch, such as a computed one,
-is read on every pass.
+Once a second a pass also reads what has no component to watch, tries again a
+read that failed or found nothing (unless the view passed `gone`), and checks
+that each view is still on screen. The next pass starts a second after the last
+one finished, so a slow read delays every watch, but never a writer. A
+component the lattice cannot watch, such as a computed one, is read on every
+pass.
 
 ## Lifetime
 

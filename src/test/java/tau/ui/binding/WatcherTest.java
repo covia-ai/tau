@@ -472,8 +472,10 @@ class WatcherTest {
 			}
 		});
 		show(true);
-		root.set(CVMLong.create(2));
-		changes();
+		SwingUtilities.invokeAndWait(() -> { // both views' events are queued before either runs
+			root.set(CVMLong.create(2));
+			watcher.changes();
+		});
 		settle();
 		assertEquals(List.of(CVMLong.create(2), CVMLong.create(2)), duringDialog);
 	}
