@@ -32,6 +32,7 @@ import covia.grid.Status;
 import covia.grid.Venue;
 import covia.venue.Agent;
 import covia.venue.Provenance;
+import covia.venue.RequestContext;
 
 /**
  * Reads the assistant's conversation from the venue's <b>live agent session
@@ -619,22 +620,30 @@ public final class SessionHistory {
 		return !(OWN_CHANNELS.contains(channel) && sentHere(turn));
 	}
 
+	/** What the venue's own list of a request's open tasks starts with; it keeps the list as a user turn after the request's. */
+	private static final String TASK_LIST = "[Tasks assigned to you]";
+
 	/**
 	 * Where the route the venue keeps with a message says it started, read
 	 * from the route's first record: with an access token, by its name; in a
 	 * channel, by the channel, the kind of chat and the sender's handle, as
-	 * the channel's adapter verified them; or in a room, by its name. Null when
-	 * it started any other way, or was kept before the venue recorded routes.
+	 * the channel's adapter verified them; in a room, by its name; or with
+	 * another user than the agent's own, by theirs. The venue's own list of
+	 * tasks has no route and is named as its. Null when the message started
+	 * any other way, or was kept before the venue recorded routes.
 	 */
 	private static String recorded(ACell turn, AString account) {
 		AVector<ACell> route = RT.ensureVector(RT.getIn(turn, Fields.ROUTE));
 		String door = str(Provenance.entry(route));
-		if (door == null) return null;
+		if (door == null) return isTaskList(turn) ? "your Home" : null;
 		ACell first = route.get(0);
 		if (door.equals(covia.adapter.token.TokenAdapter.NAME)) {
 			String token = Provenance.shownIdentifier(RT.getIn(first, Fields.NAME));
-			boolean theirs = account != null && !account.equals(RT.getIn(first, Fields.OWNER));
-			return (theirs ? "another user's " : "") + ((token == null) ? "access token" : token);
+			String whose = otherUser(RT.getIn(first, Fields.OWNER), account);
+			return ((whose != null) ? whose + "'s " : "") + ((token == null) ? "access token" : token);
+		}
+		if (door.equals(RequestContext.ROUTE_DIRECT.toString()) || door.equals(covia.adapter.AuthAdapter.NAME)) {
+			return otherUser(RT.getIn(first, Fields.PRINCIPAL), account);
 		}
 		if (door.equals(RoomAdapter.NAME)) {
 			String room = Provenance.shownIdentifier(RT.getIn(first, RoomAdapter.K_ROOM));
@@ -650,6 +659,30 @@ public final class SessionHistory {
 		if (who == null) who = Provenance.shownIdentifier(RT.getIn(sender, ChannelAuthentication.K_ID));
 		if (who != null) bits.add(who);
 		return String.join(" · ", bits);
+	}
+
+	private static boolean isTaskList(ACell turn) {
+		String text = contentText(RT.getIn(turn, "content"));
+		return Agent.SOURCE_TRANSITION.equals(RT.getIn(turn, Agent.K_SOURCE)) && text != null && text.startsWith(TASK_LIST);
+	}
+
+	/**
+	 * Which user {@code principal} is when that isn't {@code account}, whose
+	 * agent this is: a user of this Home by their name in it, anyone else as
+	 * "another user", since a user from elsewhere can have the same name. Null
+	 * for the account itself, for an agent, or when the account isn't known. In
+	 * a chat with one of the venue's own agents the account is the venue, so
+	 * the owner is named too.
+	 */
+	private static String otherUser(ACell principal, AString account) {
+		AString user = RT.ensureString(principal);
+		if (account == null || account.equals(user)) return null;
+		if (user == null) return "another user";
+		if (covia.grid.Principals.isAgentDID(user)) return null;
+		String here = account.toString().split(Identity.USER_SEP, 2)[0] + Identity.USER_SEP;
+		String name = user.toString().startsWith(here)
+			? Provenance.shownHandle(Strings.create(user.toString().substring(here.length()))) : null;
+		return (name != null) ? name : "another user";
 	}
 
 	/**

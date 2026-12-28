@@ -418,6 +418,22 @@ class WebGatewayTest {
 		assertTrue(b.got("owner-in-person"), "the owner acting directly is not bound by their own rule");
 	}
 
+	/** A rule on part of a site holds whatever way the address is written, and its refusal says which part. */
+	@Test
+	void aRuleOnPartOfASiteReadsTheAddressAsItIsSent() throws Exception {
+		AString owner = owner("web-rules-path");
+		RequestContext tau = chat(owner, "Tau", AgentPermissions.ASSISTANT);
+		run("v/ops/rule/create", Maps.of("name", "web", "with", "outbound", "can", "outbound/http/get",
+			"nb", Maps.of("url", a.origin() + "public/")), RequestContext.of(owner));
+
+		run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "x/../public/dotted-in"), tau);
+		assertTrue(a.got("public/dotted-in"), a.seen.toString());
+		assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP, Maps.of("url", a.origin() + "public/../dotted-out"), tau));
+		assertFalse(a.got("dotted-out"), a.seen.toString());
+		String said = rootMessage(assertThrows(Exception.class, () -> run(WebGateway.FETCH_OP, Maps.of("url", a.origin()), tau)));
+		assertTrue(said.contains(a.origin() + "public/ ") && said.contains(covia.venue.Engine.OUTBOUND_DESTINATION + "."), said);
+	}
+
 	/** Each address a site redirects to answers to the rules like the first. */
 	@Test
 	void aRedirectAnswersToTheOwnersRulesToo() throws Exception {

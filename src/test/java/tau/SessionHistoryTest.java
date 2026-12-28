@@ -721,6 +721,9 @@ class SessionHistoryTest {
 		engine.jobs().invokeInternal("v/ops/agent/update", Maps.of("agentId", "recorded", "config", Maps.of("accepts", "anyone")),
 			covia.venue.RequestContext.of(owner)).get(20, java.util.concurrent.TimeUnit.SECONDS);
 		covia.venue.RequestContext others = tokenOf(other, "scout");
+		// One of another venue's users, with the owner's name
+		AString from = Strings.create(Identity.of("record-owner").userDID("did:key:z6MkpTHR8VNsBxYAAWHut2Geadd9jSwuBV8xRoAnwWsdvktH"));
+		engine.getVenueState().users().ensure(from.toString());
 
 		record Sent(String operation, covia.venue.RequestContext as, String text, String via, String origin, boolean claimed) {
 		}
@@ -730,7 +733,10 @@ class SessionHistoryTest {
 			new Sent("v/ops/agent/request", self, heading + "headed task", null, null, false),
 			new Sent("v/ops/agent/chat", token, "chat by token", null, "scout", false),
 			new Sent("v/ops/agent/chat", token, "details by token", "discord", "scout", false),
-			new Sent("v/ops/agent/chat", others, "chat by another's token", null, "another user's scout", false),
+			new Sent("v/ops/agent/chat", others, "chat by another's token", null, "record-other's scout", false),
+			new Sent("v/ops/agent/chat", engine.requestContext(other, null), "chat by another user", null, "record-other", false),
+			new Sent("v/ops/agent/chat", engine.requestContext(other, null), "voice of another user", "voice", "record-other", false),
+			new Sent("v/ops/agent/chat", engine.requestContext(from, null), "chat by a user from elsewhere", null, "another user", false),
 			new Sent("v/ops/agent/chat", self, heading + "headed chat", null, null, false),
 			new Sent("v/ops/agent/chat", self, "details alone", "discord", "Discord · Mum", true),
 			new Sent("v/ops/agent/chat", self.via(agent, Maps.empty()), "details by agent", "agent", "Agent · Mum", true),
@@ -760,6 +766,21 @@ class SessionHistoryTest {
 			assertEquals(s.origin(), m.origin(), s.text());
 			assertEquals(s.claimed(), m.claimed(), s.text());
 		}));
+		List<SessionHistory.Message> lists = shown.values().stream()
+			.filter(m -> all.stream().noneMatch(s -> s.text().equals(m.text()))).toList();
+		assertFalse(lists.isEmpty(), "the venue's own list of a request's tasks is a turn too");
+		for (SessionHistory.Message m : lists) assertEquals("your Home", m.origin(), m.text());
+	}
+
+	/** In a chat with one of the venue's own agents the account is the venue, and the owner's token still isn't a stranger's. */
+	@Test
+	void theOwnersTokenIsNamedAsTheirsInAGodsChat() throws Exception {
+		AString owner = Strings.create(Identity.of("god-asker").userDID(venue.did())), home = Strings.create(venue.did());
+		ACell turn = Maps.of("role", "user", "content", "hello", "source", "chat", "route",
+			tokenOf(owner, "scout").getRoute());
+		assertEquals("god-asker's scout", SessionHistory.origin(turn, Strings.create("hello"), home));
+		assertEquals("scout", SessionHistory.origin(turn, Strings.create("hello"), owner));
+		assertEquals("scout", SessionHistory.origin(turn, Strings.create("hello"), null), "nobody's, when whose agent it is isn't known");
 	}
 
 	/** Only a session's latest turn counts, and it is told apart from a reply by the venue's words or its stopped agent. */

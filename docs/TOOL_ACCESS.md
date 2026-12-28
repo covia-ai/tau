@@ -108,12 +108,16 @@ groups to the page:
 An outside tool's messages show in the chat as *via* its token's name. That
 name is read from the route the venue records with each message
 (`SessionHistory.origin`), never from the words sent with it, and it wins over
-any `via` details the message carries. Another user's token says so: *via
-another user's …*.
+any `via` details the message carries. Another user's token has their name in
+front, *via sam's claude-code*, and a message another user sends themselves is
+*via* their name. A user of another venue is only *another user*, since their
+name there can be anyone's. In a chat with one of the gods, which belong to the
+venue, that goes for the owner too.
 
 A Discord or Telegram message names the channel, the kind of chat and the
 sender's handle, such as *via Discord · direct · sam*, and a post a room passes
-on names the room. Both come from the same record.
+on names the room. Both come from the same record. The list of open tasks the
+venue writes into a chat after a request is *via your Home*.
 
 Anything else is captioned only when the message carries `via` details of its
 own. What Tau writes itself, a message spoken here or an answer from the Inbox,

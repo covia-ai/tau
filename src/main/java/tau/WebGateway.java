@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -670,7 +671,7 @@ public final class WebGateway extends AAdapter {
 		try {
 			engine.requireRules(ctx, OUTBOUND, ability, Strings.create(address));
 		} catch (RuleRefusedException e) {
-			throw new RuleRefusedException(nothingSent(e.getMessage().replace(address, Engine.OUTBOUND_DESTINATION)),
+			throw new RuleRefusedException(nothingSent(without(address, e.getMessage())),
 				e.getResource(), e.getAbility(), e.getAuthority());
 		}
 	}
@@ -682,6 +683,11 @@ public final class WebGateway extends AAdapter {
 		} catch (InvalidInputException ambiguous) {
 			return uri.toString();
 		}
+	}
+
+	/** {@code why} without the refused address. The rule's own address stays, also where it starts with the refused one. */
+	private static String without(String address, String why) {
+		return why.replaceAll(Pattern.quote(address) + "(?=\\.?(?:\\s|$))", Engine.OUTBOUND_DESTINATION);
 	}
 
 	private static String nothingSent(String why) {
