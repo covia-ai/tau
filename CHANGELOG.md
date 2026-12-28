@@ -46,7 +46,9 @@ identity.
 - **Work with other agents.** Give Claude Code, Codex, Cursor and others their
   own limited access, let them meet your agents in rooms, and hand coding work
   to Claude Code ([TOOL_ACCESS.md](docs/TOOL_ACCESS.md),
-  [ROOMS.md](docs/ROOMS.md), [REMOTE_AGENTS.md](docs/REMOTE_AGENTS.md)).
+  [ROOMS.md](docs/ROOMS.md), [REMOTE_AGENTS.md](docs/REMOTE_AGENTS.md)). The
+  assistant knows it is your own agent and how to run one job across several
+  of them ([SKILLS.md](docs/SKILLS.md#the-shipped-library)).
   Link an agent that lives elsewhere by its A2A address and key, and chat
   with it or let your agents hand it work
   ([REMOTE_AGENTS.md](docs/REMOTE_AGENTS.md#linked-agents)).

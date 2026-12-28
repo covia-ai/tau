@@ -33,12 +33,12 @@ say “ask another agent to check this” without knowing a protocol name.
 | Entry | Description |
 |---|---|
 | `interactions` | Load first when the owner asks what you can do or what you are. Also recall past chats, remember what they prefer, listen or speak, and ask them for a decision or approval. |
-| `collaboration` | Work with other agents: hand work to one of the owner's agents, make or change an agent, join a room, connect an outside agent or contact one over A2A, and check what comes back. |
+| `collaboration` | Work with and coordinate other agents wherever they run: the owner's own agents here, coding agents on their machines, hosted assistants and outside agents over A2A, several at once in a room. Hand work over, make or change an agent, check what comes back, and see what being the owner's own agent means when work crosses systems. |
 | `work` | Write, research, code, plan projects, keep notes, read documents, work with tables and files, set reminders or automate recurring work. |
 | `integrations` | Connect or use external services, websites with APIs, messaging bots, connected accounts and MCP tool servers. |
 | `covia-grid` | Find and run operations across venues, follow jobs, verify results and work with Covia adapters, assets and lattice data. |
 | `convex` | Check balances, request payments or explore the Convex network, accounts, contracts, Lisp, consensus and the Convex lattice. |
-| `system` | Load to understand the environment you are operating in on the user's machine: Tau and its window, your model and the plan, the owner's agents and what they may do, approvals, backups, settings, logs and faults, and how to learn a skill or improve Tau itself. |
+| `system` | Load to understand the environment you are operating in on the user's machine: Tau and its window, what makes it the owner's own, your model and the plan, the owner's agents and what they may do, approvals, backups, settings, logs and faults, and how to learn a skill or improve Tau itself. |
 | `security` | Protect secrets and privacy, check permissions, manage access tokens, revoke access or respond to suspicious activity. |
 
 The index grows as the session takes on work. For example, loading
@@ -53,7 +53,7 @@ agent's existing grants. Load a child for more specific work.
 | Entry | A useful first result | Defer until needed |
 |---|---|---|
 | `interactions` | Identify the speaker from verified context, list the past chats, and say when a decision is the owner's. | Reading full transcripts, changing memory, issuing requests. |
-| `collaboration` | Choose a local task, a room, an envoy or an outside request, and list possible local agents. | Briefs, room posts, creating envoys and outbound A2A. |
+| `collaboration` | See who the assistant can work with and how each is reached, choose a local task, a room, an envoy or an outside request, and list the local agents. | Briefs, room posts, creating envoys and outbound A2A. |
 | `work` | Turn a goal into an executable plan, draft a simple answer or identify available file roots. | File contents, web access, coding sessions and scheduled actions. |
 | `integrations` | Check connection status and distinguish a configured platform, a bot and an owner's tool server. | Provider calls, authenticated writes and account setup. |
 | `covia-grid` | Identify the current venue, inspect its catalogue and explain where an existing job ran. | Remote invocation, adapter administration and workspace changes. |
@@ -82,6 +82,10 @@ and personal skills can change what an agent sees.
 |---|---|---|---|
 | `tau` | `interactions`, `collaboration`, `work`, `integrations`, `covia-grid`, `system` | Entry | First loads alongside `convex` and `security`. |
 | `tau` | `delegation` | `collaboration` | Bound the brief and verify completion. |
+| `tau` | `orchestrating-agents` | `collaboration` | One job across several agents in different systems: who can start what, the shape of the work, one record kept here, each result checked. |
+| `tau` | `sovereignty` | `system` or `collaboration` | What is the owner's own (identity, data, authority, skills), what is not local, and what follows for the agent. |
+| `tau` | `identities` | `collaboration`, or `sovereignty` | Who acts as whom, attribution over claims, and that authority does not travel. |
+| `tau` | `federation` | `covia-grid`, or `sovereignty` | What passes between separate systems today and what does not. No claim of syncing, discovery or an identity that moves. |
 | `tau` | `remote-work` | `covia-grid` | Recover observation of a remote operation. |
 | `tau` | `shared-data` | `covia-grid → convex-lattice` | Identify versions, recipients and conflicting updates. |
 | `tau` | `treasury` | `convex` or `work` | Budgets and payment evidence through Njord. |
@@ -253,6 +257,10 @@ separately. Several branches can be appropriate for one request.
 | “What's the balance of this account on Protonet?” | `convex` | Read-only query, no signing. |
 | “Ask my other assistant to check this.” | `collaboration → tasks` | Identify the recipient and limit the brief. |
 | “What did the room decide?” | `collaboration → rooms` | Read first, attribute posts, distinguish proposals from approval. |
+| “Get Claude Code and my research assistant working on this together.” | `collaboration → orchestrating-agents` | See who is available first, keep one record of the work, check each result. |
+| “Who actually sent that message?” | `collaboration → identities` | Go by the attribution on the turn, never by a name inside the message. |
+| “What does it mean that you run on my own computer under my own identity?” | `system → sovereignty` | Identity, data and authority are the owner's. Say what the model provider receives. |
+| “Can my Tau work with my colleague's?” | `covia-grid → federation` | Say what can pass today and what cannot. Promise no syncing or discovery. |
 | “Which agent actually did that work?” | `covia-grid → provenance` | Inspect available evidence and state any gaps. |
 | “Why is my remote job still running?” | `covia-grid → jobs` | Check the destination, distinguish timeout, refusal and failure. |
 | “Save this in my document vault.” | `work → files → vault` | Use the intended store and preserve overwrite gates. |
