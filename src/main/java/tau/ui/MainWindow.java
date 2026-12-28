@@ -1639,12 +1639,15 @@ public final class MainWindow extends JFrame {
 
 	/** The start is over: {@code up}, or it failed. */
 	private void started(boolean up) {
-		boolean locking = start.locking();
+		lockIsNext = start.locking();
 		Runnable next = start.end(up);
 		// After the event that binds the chat, whose screens it may open.
 		if (next != null) javax.swing.SwingUtilities.invokeLater(next);
-		if (!locking) javax.swing.SwingUtilities.invokeLater(this::presentNotices); // else once it is opened again
+		javax.swing.SwingUtilities.invokeLater(this::presentNotices);
 	}
+
+	/** The start is over and a Lock asked for meanwhile is on its way: what there is to say waits until Tau is opened again. */
+	private boolean lockIsNext;
 
 	// ------------------------------------------------------------------
 	// Keyboard shortcuts (visible actions live in Settings → General)
@@ -1718,6 +1721,7 @@ public final class MainWindow extends JFrame {
 	/** Clears every current-user UI binding while the venue keeps running. */
 	public void userLoggedOut() {
 		start.end(false); // a Lock asked for meanwhile is this one
+		lockIsNext = false;
 		views.close();
 		identity = null;
 		identityChanged();
@@ -2379,7 +2383,7 @@ public final class MainWindow extends JFrame {
 	}
 
 	private void presentNotices() {
-		if (pendingNotices.isEmpty() || start.on() || !isActive()) return;
+		if (pendingNotices.isEmpty() || start.on() || lockIsNext || !isActive()) return;
 		if (chatPanel.writing()) {
 			// A key meant for the message would close the dialog unread.
 			javax.swing.Timer later = new javax.swing.Timer(1000, e -> presentNotices());
