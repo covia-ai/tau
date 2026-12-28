@@ -116,7 +116,8 @@ Code → Review and turn on…* lists what a job can use, and the page then sets
 the limits of the `tau` project below: a spending limit for each job (US$5 by
 default, as Claude Code estimates it), whether jobs may use your GitHub sign-in
 (off by default), and whether they may use the internet (on by default, since
-builds download what they depend on). A project you declare in `config.json`
+builds download what they depend on). The same limits cover any
+[folder you choose there](#choosing-folders-in-settings). A project you declare in `config.json`
 sets its own options and runs without this page, since declaring it was your
 choice, but **Turn off** stops every project, yours included, until you turn
 jobs on again.
@@ -153,8 +154,55 @@ your stored git and GitHub sign-ins are withheld. The `code/`
 directory is also a file root, so the assistant can read a checkout
 directly.
 
-Naming any other directory Claude Code may work in is your decision, made in
-`config.json` under the venue's adapter block:
+### Choosing folders in Settings
+
+*Settings → Connections → Claude Code* shows the folder of the `tau` project
+and lets you choose others:
+
+- **Folder → Change…** points the `tau` project at another folder, such as a
+  checkout you already have. **Use the default** goes back to
+  `~/.tau/code/tau`.
+- **More folders → Add a folder…** adds a project under a name you give it,
+  `covia` for a Covia checkout, say. A name already in use is refused.
+  **Change…** gives the project another folder and **Remove** forgets it;
+  nothing in the folder is deleted.
+
+A folder chosen here gets exactly the `tau` project's options, so the limits on
+the page (spending, GitHub sign-in, internet, other commands) cover it, and it
+is there only while coding jobs are on. A change applies to the next job
+without a restart; a conversation Claude Code already has open carries on
+where it started.
+
+Only you can choose a folder: no operation reads or changes the list, so an
+agent cannot add one, and the choice gives agents nothing beyond running
+Claude Code in that folder under the page's limits. Tau refuses a folder that
+would show a job its own settings or data: the data folder (`~/.tau`) or
+anything in it but `code/`, a folder that holds the data folder (your home
+folder, for one), a folder that holds the store when `config.json` keeps
+it elsewhere, and a folder that holds a settings file the data folder only
+links to. Links are followed before the check and the folder is saved as
+the place it leads to, and the check runs again at each launch and each
+change, and when you open the page, leaving out a folder that has gone or no
+longer passes. The page then says so beside that folder. When it is the `tau`
+project's, that project is left out too: jobs never move to `~/.tau/code/tau`
+unless you press **Use the default**. It does not
+look for links *inside* a chosen folder, and with *Other commands* on Claude
+Code's own checks, not the folder, decide what a job reaches.
+
+The choices are kept in `~/.tau/claude-code-folders.json`, a name to a folder
+each, which a backup copies. A project `config.json` declares keeps its name
+and its options: Settings will not take that name, and to move such a project
+you edit the file. When the file declares `tau`, the Folder row shows that
+folder as managed by `config.json` and **Change…** is off.
+
+The `code` file root stays at `~/.tau/code`, so once `tau` is elsewhere the
+file tools and a [relaunch](LAUNCH.md#relaunch) reach its checkout only if you
+add that folder on the Files screen.
+
+### Projects in `config.json`
+
+A project that needs options of its own is declared in `config.json` under
+the venue's adapter block:
 
 ```json5
 "venue": {
@@ -177,8 +225,9 @@ Naming any other directory Claude Code may work in is your decision, made in
 }
 ```
 
-A project you declare as `tau` replaces the default: the way to point
-the assistant at a developer's own checkout. Restart, and the assistant's
+A project you declare as `tau` replaces the default, with the options you
+write. `config.json` is read at launch, so restart after editing it (a folder
+chosen in Settings needs none), and the assistant's
 `coding` skill lists the projects and reveals its children for working in
 them: `claude-code`, `git`, and `self-improvement` for Tau's own
 source ([SKILLS.md](SKILLS.md)).

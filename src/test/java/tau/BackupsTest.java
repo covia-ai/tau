@@ -203,6 +203,15 @@ class BackupsTest {
 	}
 
 	@Test
+	void aSnapshotKeepsTheOwnersClaudeCodeFolders() throws Exception {
+		Path store = home.resolve("venue.etch");
+		Files.writeString(store, "store");
+		Files.writeString(home.resolve(ClaudeCodeFolders.FILE), "{\"covia\":\"/work/covia\"}");
+		Path snap = Backups.snapshot(home, store, "test");
+		assertEquals("{\"covia\":\"/work/covia\"}", Files.readString(snap.resolve(ClaudeCodeFolders.FILE)));
+	}
+
+	@Test
 	void aBackupThatCannotAllBeDeletedIsStillListedAndTheRestGoes() throws Exception {
 		Path store = Files.writeString(home.resolve("venue.etch"), "store");
 		Files.writeString(home.resolve("identity.enc"), "envelope");

@@ -1588,6 +1588,7 @@ public final class Tau {
 				state.users().ensure(operator).secrets().store(p.secretName(), value, keys);
 			});
 			v.durable();
+			discovery(v, id).keyChanged(providerId);
 			return true;
 		} catch (Exception e) {
 			log.warn("Could not store the API key", e);
@@ -1663,6 +1664,40 @@ public final class Tau {
 		}, "tau-served-models");
 		t.setDaemon(true);
 		t.start();
+	}
+
+	/** One per user, so each keeps a file of its own and what it has asked or warned of. */
+	private final Map<String, tau.model.ModelDiscovery> modelDiscoveries = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/**
+	 * Finds, off the event thread, the models {@code providerId} lists, and
+	 * shows them in the model pickers: the kept list at once,
+	 * and the provider's answer if that list is missing, a day old, or
+	 * {@code refresh} is asked ({@link tau.model.ModelDiscovery}). Called only
+	 * when the owner looks at a picker or saves a key, never at startup. The venue asks the
+	 * provider with the owner's key; only ids and names are kept, under
+	 * {@code model-lists/} in the data folder.
+	 */
+	public void discoverModels(String providerId, boolean refresh) {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		Providers.Provider p = Providers.byId(providerId);
+		// Ollama's models come with the venue's own report (refreshServedModels); the echo bot has none to find.
+		if (v == null || id == null || p == null || !p.needsApiKey()) return;
+		tau.model.ModelDiscovery discovery = discovery(v, id);
+		if (refresh) discovery.refresh(providerId);
+		else discovery.open(providerId);
+	}
+
+	private tau.model.ModelDiscovery discovery(EmbeddedVenue v, Identity id) {
+		return modelDiscoveries.computeIfAbsent(id.userDID(v.did()), u -> new tau.model.ModelDiscovery(
+			config.home().resolve("model-lists").resolve(u.replaceAll("[^A-Za-z0-9.-]", "_") + ".json"),
+			System::currentTimeMillis,
+			provider -> ownerClient(v, id).run(MODELS_OP,
+				Maps.of("provider", provider, "live", convex.core.data.prim.CVMBool.TRUE)),
+			(provider, models) -> SwingUtilities.invokeLater(() -> window.showListedModels(provider, models)),
+			(provider, why) -> SwingUtilities.invokeLater(() -> window.showModelsNotListed(provider, why)),
+			covia.adapter.AAdapter.VIRTUAL_EXECUTOR));
 	}
 
 	/**
@@ -2009,6 +2044,101 @@ public final class Tau {
 		if (id != null) ClaudeCode.own(v, id.userDID(v.did()), config.home(), choices);
 	}
 
+	/** The folders the owner chose in Settings for Claude Code, by project name; none when they cannot be read. */
+	public java.util.SortedMap<String, Path> claudeCodeFolders() {
+		EmbeddedVenue v = venue;
+		if (v == null) return new java.util.TreeMap<>();
+		try {
+			return ClaudeCodeFolders.of(config.home(), v.engine()).saved();
+		} catch (IOException | RuntimeException e) {
+			log.warn("Could not read the Claude Code folders: {}", e.getMessage());
+			return new java.util.TreeMap<>();
+		}
+	}
+
+	/**
+	 * Checks the chosen Claude Code folders again, so one that has come back or
+	 * gone is right for the next job, and gives why jobs do not use a project's
+	 * folder, by name, for each they do not. Off the event thread, since a
+	 * folder on a drive that has gone can take long to answer.
+	 */
+	public java.util.concurrent.CompletableFuture<Map<String, String>> checkClaudeCodeFolders() {
+		EmbeddedVenue v = venue;
+		if (v == null) return java.util.concurrent.CompletableFuture.completedFuture(Map.of());
+		return java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+			applyClaudeCodeFolders(v);
+			ClaudeCodeFolders folders = ClaudeCodeFolders.of(config.home(), v.engine());
+			java.util.Set<String> declared = ClaudeCode.declaredNames(v.engine());
+			java.util.Set<String> names = new java.util.TreeSet<>(claudeCodeFolders().keySet());
+			names.add(ClaudeCode.PROJECT);
+			Map<String, String> problems = new java.util.TreeMap<>();
+			for (String name : names) {
+				String problem = declared.contains(name) ? "config.json sets up a project of this name, and jobs use the folder it gives."
+					: folders.savedProblem(name);
+				if (problem != null) problems.put(name, problem);
+			}
+			return problems;
+		}, covia.adapter.AAdapter.VIRTUAL_EXECUTOR);
+	}
+
+	/** Whether {@code config.json} declares Tau's own project, which Settings then leaves alone. */
+	public boolean claudeCodeFolderInConfig() {
+		EmbeddedVenue v = venue;
+		return v != null && ClaudeCode.declaredNames(v.engine()).contains(ClaudeCode.PROJECT);
+	}
+
+	/**
+	 * The folder jobs on Tau's own source work in: the one {@code config.json}
+	 * declares (null when its path cannot be read), else the one the owner
+	 * chose, else the default checkout.
+	 */
+	public Path claudeCodeFolder() {
+		EmbeddedVenue v = venue;
+		if (claudeCodeFolderInConfig()) return ClaudeCode.declaredFolder(v.engine(), ClaudeCode.PROJECT);
+		Path chosen = claudeCodeFolders().get(ClaudeCode.PROJECT);
+		return (chosen != null) ? chosen : ClaudeCode.checkoutDir(config.home());
+	}
+
+	/**
+	 * Keeps {@code folder} as the Claude Code project {@code name}'s and applies
+	 * it to the next job; {@code adding} refuses a name already in use. Returns
+	 * why it was not kept, or null when it was.
+	 */
+	public String saveClaudeCodeFolder(String name, Path folder, boolean adding) {
+		EmbeddedVenue v = venue;
+		if (v == null) return "Claude Code isn't running yet.";
+		try {
+			ClaudeCodeFolders folders = ClaudeCodeFolders.of(config.home(), v.engine());
+			java.util.Set<String> declared = ClaudeCode.declaredNames(v.engine());
+			String problem = adding ? folders.add(name, folder, declared) : folders.save(name, folder, declared);
+			if (problem != null) return problem;
+		} catch (IOException | RuntimeException e) {
+			log.warn("Could not save the Claude Code folder for {}", name, e);
+			return "Couldn't save the folder: " + rootMessage(e);
+		}
+		applyClaudeCodeFolders(v);
+		return null;
+	}
+
+	/** Forgets the folder of the Claude Code project {@code name}. Returns why it could not, or null when it did. */
+	public String removeClaudeCodeFolder(String name) {
+		EmbeddedVenue v = venue;
+		if (v == null) return "Claude Code isn't running yet.";
+		try {
+			ClaudeCodeFolders.of(config.home(), v.engine()).remove(name);
+		} catch (IOException | RuntimeException e) {
+			log.warn("Could not remove the Claude Code folder for {}", name, e);
+			return "Couldn't remove the folder: " + rootMessage(e);
+		}
+		applyClaudeCodeFolders(v);
+		return null;
+	}
+
+	private void applyClaudeCodeFolders(EmbeddedVenue v) {
+		Identity id = identity;
+		if (id != null) ClaudeCode.own(v, id.userDID(v.did()), config.home());
+	}
+
 	public void forgetMoltbook() {
 		EmbeddedVenue v = venue;
 		Identity id = identity;
@@ -2204,6 +2334,10 @@ public final class Tau {
 		try {
 			v.secrets(did, true).store(name, value.trim(), v.secretKey());
 			v.durable();
+			Identity id = identity;
+			for (Providers.Provider p : Providers.ALL) {
+				if (id != null && name.equals(p.secretName())) discovery(v, id).keyChanged(p.id());
+			}
 			return true;
 		} catch (Exception e) {
 			log.warn("Could not store secret {}: {}", name, e.toString());

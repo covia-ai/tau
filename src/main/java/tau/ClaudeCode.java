@@ -49,9 +49,12 @@ import covia.venue.Engine;
  *       checkout, say), which replaces the default.</li>
  * </ul>
  *
- * <p>Naming any other directory is still the owner's decision, made in the
- * file. The {@code code} directory is also a file root ({@link AppConfig}), so
- * the assistant can read a checkout directly.</p>
+ * <p>Naming any other directory is still the owner's decision: made in the
+ * file with options of its own, or in Settings ({@link ClaudeCodeFolders}),
+ * where a chosen folder gets the default project's options and a folder
+ * chosen for {@value #PROJECT} moves the default. The {@code code} directory
+ * is also a file root ({@link AppConfig}), so the assistant can read a
+ * checkout directly.</p>
  */
 public final class ClaudeCode {
 
@@ -267,19 +270,26 @@ public final class ClaudeCode {
 	 * configuration is logged, never thrown. {@code home} is the Tau
 	 * data directory the checkout lives under; null skips the default project.
 	 */
-	public static void own(EmbeddedVenue venue, String userDID, Path home) {
+	public static synchronized void own(EmbeddedVenue venue, String userDID, Path home) {
 		if (venue == null) return;
 		own(venue, userDID, home, Choices.of(venue.tau()));
 	}
 
-	/** As {@link #own(EmbeddedVenue, String, Path)}, under the given choices rather than the stored ones. */
-	static void own(EmbeddedVenue venue, String userDID, Path home, Choices choices) {
+	/** As {@link #own(EmbeddedVenue, String, Path)}, one at a time as it is, under the given choices rather than the stored ones. */
+	static synchronized void own(EmbeddedVenue venue, String userDID, Path home, Choices choices) {
 		if (venue == null || userDID == null) return;
 		Engine engine = venue.engine();
 		if (engine.getAdapter(ADAPTER) == null) return;
 		AMap<AString, ACell> current = engine.adapterConfig(ADAPTER);
 		AMap<AString, ACell> base = STARTED_WITH.computeIfAbsent(engine, e -> (current == null) ? Maps.empty() : current);
-		AMap<AString, ACell> owned = owned(withDefaultProject(declared(base, choices), home, choices), userDID);
+		ClaudeCodeFolders folders = (home == null) ? null : ClaudeCodeFolders.of(home, engine);
+		// Only read the disk for jobs that can run: turning them off never waits for a drive.
+		java.util.Map<String, Path> chosen = (folders == null || !choices.reviewed()) ? java.util.Map.of() : folders.usable();
+		AMap<AString, ACell> wanted = withChosenProjects(declared(base, choices), chosen, choices);
+		// A folder the owner chose for Tau's own source that jobs can't use now leaves
+		// that project out: work must never move to the default checkout unasked.
+		if (folders == null || !folders.chose(PROJECT)) wanted = withDefaultProject(wanted, home, choices);
+		AMap<AString, ACell> owned = owned(wanted, userDID);
 		if (owned.equals(current)) return;
 		try {
 			engine.configureAdapter(ADAPTER, owned);
@@ -298,6 +308,65 @@ public final class ClaudeCode {
 		AMap<AString, ACell> base = STARTED_WITH.get(engine);
 		AMap<AString, ACell> projects = (base == null) ? null : RT.castMap(base.get(PROJECTS));
 		return projects != null && !projects.isEmpty();
+	}
+
+	/** The names of the projects the owner declared in {@code config.json}, which Settings leaves as written. */
+	public static java.util.Set<String> declaredNames(Engine engine) {
+		AMap<AString, ACell> base = STARTED_WITH.get(engine);
+		AMap<AString, ACell> projects = (base == null) ? null : RT.castMap(base.get(PROJECTS));
+		java.util.Set<String> names = new java.util.TreeSet<>();
+		if (projects == null) return names;
+		for (var entry : projects.entrySet()) names.add(entry.getKey().toString());
+		return names;
+	}
+
+	/** The folder {@code config.json} gives the project {@code name}, or null when it declares none or its path cannot be read. */
+	public static Path declaredFolder(Engine engine, String name) {
+		AMap<AString, ACell> base = STARTED_WITH.get(engine);
+		ACell project = (base == null) ? null : RT.getIn(base, PROJECTS, Strings.create(name));
+		ACell path = (project instanceof AString) ? project : RT.getIn(project, PATH);
+		if (!(path instanceof AString)) return null;
+		try {
+			return Path.of(path.toString());
+		} catch (java.nio.file.InvalidPathException e) {
+			return null;
+		}
+	}
+
+	/**
+	 * The adapter configuration with a project for each folder the owner chose
+	 * in Settings ({@link ClaudeCodeFolders}), under the same options as the
+	 * default project, so none has wider permissions than {@code choices}. Like
+	 * the default project, none is there until the owner has turned jobs on. A
+	 * project {@code config.json} declares under the same name stays exactly as
+	 * written.
+	 */
+	static AMap<AString, ACell> withChosenProjects(AMap<AString, ACell> config, java.util.Map<String, Path> folders, Choices choices) {
+		if (choices == null || !choices.reviewed() || folders.isEmpty()) return config;
+		if (config == null) config = Maps.empty();
+		AMap<AString, ACell> projects = RT.castMap(config.get(PROJECTS));
+		if (projects == null) projects = Maps.empty();
+		// A sorted copy: the result must not depend on the order the caller's map iterates in.
+		for (var entry : new java.util.TreeMap<>(folders).entrySet()) {
+			AString name = Strings.create(entry.getKey());
+			if (projects.get(name) != null) continue;
+			projects = projects.assoc(name, project(entry.getKey(), entry.getValue(), choices));
+		}
+		return config.assoc(PROJECTS, projects);
+	}
+
+	/** A project of Tau's making at {@code dir}: its description, and the options the owner's {@code choices} give. */
+	private static AMap<AString, ACell> project(String name, Path dir, Choices choices) {
+		String limits = "worked on without asking (developer tools allowed"
+			+ (choices.auto() ? "; Claude Code's auto mode judges the rest" : "; anything else is refused") + ").";
+		String description = PROJECT.equals(name)
+			? APP_NAME + "'s own source, " + limits + " Empty until cloned from " + REPOSITORY + " (git clone " + REPOSITORY
+				+ " .); then build with mvn package and run its tests with mvn test."
+			: "A folder the owner chose in Settings, " + limits;
+		return Maps.of(
+			PATH, Strings.create(dir.toString()),
+			DESCRIPTION, Strings.create(description),
+			OPTIONS, options(choices));
 	}
 
 	/** The adapter configuration with the projects it declares, or with none once the owner has turned jobs off. */
@@ -326,13 +395,7 @@ public final class ClaudeCode {
 			log.warn("Could not create the Tau checkout directory {}: {}", dir, e.getMessage());
 			return config;
 		}
-		AMap<AString, ACell> spec = Maps.of(
-			PATH, Strings.create(dir.toString()),
-			DESCRIPTION, Strings.create(APP_NAME + "'s own source, worked on without asking (developer tools allowed"
-				+ (choices.auto() ? "; Claude Code's auto mode judges the rest" : "; anything else is refused") + "). Empty until cloned from "
-				+ REPOSITORY + " (git clone " + REPOSITORY + " .); then build with mvn package and run its tests with mvn test."),
-			OPTIONS, options(choices));
-		return config.assoc(PROJECTS, projects.assoc(Strings.create(PROJECT), spec));
+		return config.assoc(PROJECTS, projects.assoc(Strings.create(PROJECT), project(PROJECT, dir, choices)));
 	}
 
 	/** The default project's Claude Code options under the owner's {@code choices}. */

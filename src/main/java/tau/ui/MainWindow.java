@@ -165,6 +165,8 @@ public final class MainWindow extends JFrame {
 	private Identity identity;
 	/** What the venue last reported each provider serving, for the new-agent dialog. */
 	private Map<String, List<String>> servedModels = Map.of();
+	/** The New agent form's model picker while that form is up; null otherwise. */
+	private tau.ui.components.ModelSelector newAgentModels;
 	/** What Ollama has on this computer, as the venue last reported it: for the private template. */
 	private tau.model.PrivateAgent.Ollama ollama = tau.model.PrivateAgent.Ollama.UNKNOWN;
 	private String currentCard;
@@ -899,7 +901,32 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public java.nio.file.Path claudeCodeFolder() {
-				return tau.ClaudeCode.checkoutDir(app.config().home());
+				return app.claudeCodeFolder();
+			}
+
+			@Override
+			public boolean claudeCodeFolderInConfig() {
+				return app.claudeCodeFolderInConfig();
+			}
+
+			@Override
+			public java.util.SortedMap<String, java.nio.file.Path> claudeCodeFolders() {
+				return app.claudeCodeFolders();
+			}
+
+			@Override
+			public String saveClaudeCodeFolder(String name, java.nio.file.Path folder, boolean adding) {
+				return app.saveClaudeCodeFolder(name, folder, adding);
+			}
+
+			@Override
+			public java.util.concurrent.CompletableFuture<java.util.Map<String, String>> checkClaudeCodeFolders() {
+				return app.checkClaudeCodeFolders();
+			}
+
+			@Override
+			public String removeClaudeCodeFolder(String name) {
+				return app.removeClaudeCodeFolder(name);
 			}
 		});
 		SecretsPanel secretsPanel = new SecretsPanel(new SecretsPanel.Host() {
@@ -1156,6 +1183,7 @@ public final class MainWindow extends JFrame {
 		treasuryPanel = new tau.ui.settings.TreasuryPanel();
 		settingsScreen = new SettingsScreen(generalPanel, themePanel, modelPanel, profilePanel, integrationsPanel,
 			schedulePanel, jobsScreen, secretsPanel, vaultPanel, accessPanel);
+		modelPanel.ownModels().discoverWith(this::findModels);
 		settingsScreen.install(SettingsScreen.Tab.PEERS, new tau.ui.settings.PeersSettingsPanel(
 			new tau.ui.settings.PeersSettingsPanel.Host() {
 				@Override
@@ -1934,6 +1962,30 @@ public final class MainWindow extends JFrame {
 		settingsScreen.model().offer(served);
 	}
 
+	/** The models a provider itself lists, for both model pickers. */
+	public void showListedModels(String providerId, List<tau.model.Providers.Model> models) {
+		settingsScreen.model().offerListed(providerId, models);
+		if (newAgentModels != null) newAgentModels.offerListed(providerId, models);
+	}
+
+	/** Why a provider the owner asked again gave no list, in both model pickers. */
+	public void showModelsNotListed(String providerId, String why) {
+		settingsScreen.model().ownModels().listingFailed(providerId, why);
+		if (newAgentModels != null) newAgentModels.listingFailed(providerId, why);
+	}
+
+	/**
+	 * A model picker's cue that the owner is looking at {@code providerId}'s
+	 * models: the Models page coming on view, the New agent form opening, the
+	 * list opening or the provider changing. The provider is asked if the kept
+	 * list is missing or a day old; Refresh asks whatever its age, and also
+	 * re-reads what Ollama has. Nothing asks before this.
+	 */
+	private void findModels(String providerId, boolean refresh) {
+		app.discoverModels(providerId, refresh);
+		if (refresh) app.refreshServedModels();
+	}
+
 	public void showDiscordStatus(tau.Discord.Bot bot, String note) {
 		settingsScreen.integrations().discord().showStatus(bot, note);
 	}
@@ -2251,7 +2303,12 @@ public final class MainWindow extends JFrame {
 		tau.plan.PlanState plan = app.planState();
 		NewAgentPanel.Options options = NewAgentPanel.showDialog(this, app.currentModelOp(), servedModels, ollama,
 			app::checkOllama, app.unrestrictedBlockers(), this::openConnections,
-			plan == null ? java.util.List.of() : includedModels(plan));
+			plan == null ? java.util.List.of() : includedModels(plan), picker -> {
+				newAgentModels = picker;
+				if (picker == null) return;
+				picker.discoverWith(this::findModels);
+				picker.opened();
+			});
 		if (options != null) {
 			// Should Unrestricted be refused after all, the scoped set is offered in its place.
 			app.createAgent(options.name(), options.modelOp(), options.systemPrompt(), options.template().skill(),
@@ -3313,7 +3370,7 @@ public final class MainWindow extends JFrame {
 			(store == null) ? null : tau.ui.binding.Watcher.valueOf(store), rooms.view()), value -> refreshAgentsScreen());
 		// The sidebar's list follows the same value whatever is on screen, so it and the table cannot disagree: an
 		// agent made or renamed in a turn, by Odin or by a tool shows without a visit to a screen that re-reads.
-		listWatch = tau.ui.binding.Watcher.observe(() -> venue.agentsOf(owner).value(), agents -> {
+		listWatch = tau.ui.binding.Watcher.observe(venue.agentsOf(owner), agents -> {
 			// Before the first bind names the chat's agent there is no list to keep; the bind hands over the first.
 			if (currentAgentId == null || !owner.equals(app.actingPrincipal())) return;
 			String standard = app.defaultAgentId();

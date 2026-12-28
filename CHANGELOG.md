@@ -11,6 +11,10 @@ identity.
 
 ### What it does
 
+- **The models your provider offers now.** The model list asks the provider
+  what it offers when you open it, at most once a day, or when you press
+  Refresh models
+  ([CONFIGURATION.md](docs/CONFIGURATION.md#the-models-a-provider-offers)).
 - **Skills you can find your way around.** Each directory and skill is a
   page of its own, with a path along the top that leads back, what the skill
   is for, the tools it grants by name, and the skills it leads to
@@ -95,7 +99,9 @@ that call the old operation names still work.
   Examples, configured MCP servers and trusted websites remain optional.
 - Coding jobs are off until you turn them on, and *Turn off* now stops every
   project, including those declared in `config.json`
-  ([INTEGRATIONS.md](docs/INTEGRATIONS.md#claude-code)).
+  ([INTEGRATIONS.md](docs/INTEGRATIONS.md#claude-code)). The same page chooses
+  the folders jobs work in: Tau's own, and others such as a Covia checkout
+  ([INTEGRATIONS.md](docs/INTEGRATIONS.md#choosing-folders-in-settings)).
 - An agent with unrestricted permissions and connected services can't be used
   together ([CONNECTIONS.md](docs/CONNECTIONS.md)).
 - Tau looks once a day for a new version and tells you in the Inbox, with a

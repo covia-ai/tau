@@ -19,6 +19,7 @@ import tau.ui.components.MarkdownStyles;
 import tau.ui.components.SelectableText;
 import tau.ui.components.Theme;
 import tau.ui.components.Tone;
+import tau.ui.components.WrapAnywhereKit;
 
 /**
  * A rounded message bubble — a {@link Card} — around a run of text: the
@@ -50,20 +51,27 @@ final class Bubble extends Card {
 	// last word at its own natural width — leaving a too-thin, extra-line bubble.
 	private static final int WRAP_SLACK = 6;
 
+	// A reply holds tables, code and long prose, so it may use more of a wide chat than the words someone typed.
+	private static final int WIDEST_TYPED = 660;
+	private static final int WIDEST_REPLY = 1000;
+
 	private final JTextComponent text;
+	/** A Markdown reply's kit and the scroll its text sits in; both null around plain text. */
+	private final WrapAnywhereKit markdownKit;
 	private final JScrollPane markdownScroll;
 	private int maxWidth = 460;
 
-	private Bubble(JTextComponent text, boolean user) {
+	private Bubble(JTextComponent text, boolean user, WrapAnywhereKit markdownKit) {
 		super(ARC);
 		this.text = text;
+		this.markdownKit = markdownKit;
 		setLayout(new BorderLayout());
 		if (user) {
 			fill(Theme::accentDark);
 			text.setForeground(Color.WHITE);
 		}
 		text.setBorder(BorderFactory.createEmptyBorder(PAD_V, PAD_H, PAD_V, PAD_H));
-		if (text instanceof MarkdownPane) {
+		if (markdownKit != null) {
 			markdownScroll = new JScrollPane(text, JScrollPane.VERTICAL_SCROLLBAR_NEVER, JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
 			markdownScroll.setBorder(BorderFactory.createEmptyBorder());
 			markdownScroll.setOpaque(false);
@@ -80,13 +88,13 @@ final class Bubble extends Card {
 	/** The text exactly as given: the user's own words. */
 	static Bubble plain(String text, boolean user) {
 		SelectableText ta = new SelectableText(text).unfocusable().size(1f);
-		return new Bubble(ta, user);
+		return new Bubble(ta, user, null);
 	}
 
 	/** An agent request's task as given, on the user's side but quiet: the muted tone's faint ground, in the ordinary text colour. */
 	static Bubble request(String text) {
 		SelectableText ta = new SelectableText(text).unfocusable().size(1f);
-		Bubble bubble = new Bubble(ta, false);
+		Bubble bubble = new Bubble(ta, false, null);
 		bubble.fill(Tone.MUTED::tint);
 		return bubble;
 	}
@@ -98,14 +106,15 @@ final class Bubble extends Card {
 	 */
 	static Bubble markdown(String markdown) {
 		MarkdownPane pane = new MarkdownPane(MarkdownStyles::current);
-		// Code and tables keep their width and scroll; only a long word in the prose is broken.
-		pane.setEditorKit(new tau.ui.components.WrapAnywhereKit((javax.swing.text.StyledEditorKit) pane.getEditorKit()));
+		// Code and tables keep their width and scroll; the prose wraps in what can be seen, a long word broken.
+		WrapAnywhereKit kit = new WrapAnywhereKit((javax.swing.text.StyledEditorKit) pane.getEditorKit());
+		pane.setEditorKit(kit);
 		pane.setMarkdown(markdown); // rendered now, so its size is known before it shows
 		pane.renderWhenShowing()
 			.unfocusable()
 			.onLink(Links::open);
 		pane.setOpaque(false);
-		return new Bubble(pane, false);
+		return new Bubble(pane, false, kit);
 	}
 
 	/** Shows {@code markdown} instead: a reply growing as it is written. */
@@ -121,7 +130,8 @@ final class Bubble extends Card {
 
 	void setAvailableWidth(int viewportWidth) {
 		int w = (viewportWidth > 0) ? (int) (viewportWidth * 0.78) : 460;
-		int most = Math.max(200, Math.min(660, w));
+		int widest = (markdownKit == null) ? WIDEST_TYPED : WIDEST_REPLY;
+		int most = Math.max(200, Math.min(widest, w));
 		if (most == maxWidth) return;
 		maxWidth = most;
 		measured = null;
@@ -170,6 +180,8 @@ final class Bubble extends Card {
 		// adding the padding again leaves a conspicuous blank band at the bottom.
 		int bubbleWidth = textWidth + 2 * PAD_H;
 		int viewWidth = markdownScroll == null ? bubbleWidth : Math.max(bubbleWidth, text.getMinimumSize().width);
+		// A table or code may make the text wider than the bubble; the prose still wraps in the part that shows.
+		if (markdownKit != null) markdownKit.wrapWithin(textWidth);
 		int height = TextComponents.sizeForWidth(text, viewWidth).height;
 		if (markdownScroll != null && viewWidth > bubbleWidth) height += markdownScroll.getHorizontalScrollBar().getPreferredSize().height;
 		return new Dimension(bubbleWidth, height);

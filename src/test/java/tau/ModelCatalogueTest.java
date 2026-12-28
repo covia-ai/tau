@@ -1,5 +1,6 @@
 package tau;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -43,6 +44,22 @@ class ModelCatalogueTest {
 			for (Providers.Model m : p.models()) {
 				assertTrue(ids.contains(m.id()), p.id() + "/" + m.id() + " is offered but not catalogued");
 			}
+		}
+	}
+
+	/** A preset keeps its own settings only when run as itself; an id the venue has no preset for needs its provider. */
+	@Test
+	void aVenuePresetRunsAsItselfAndAnInventedIdThroughItsProvider() {
+		EmbeddedVenue v = shared.venue();
+		Map<String, List<String>> catalogued =
+			Providers.catalogued(v.resolve(v.did() + ":u:catalogue-reader", "v/models"));
+		for (Map.Entry<String, List<String>> provider : catalogued.entrySet()) {
+			for (String id : provider.getValue()) {
+				String preset = Providers.modelOp(provider.getKey(), id);
+				assertEquals(new Providers.Route(preset, null), Providers.route(preset), "Tau names no such model itself");
+			}
+			assertEquals(new Providers.Route("v/ops/langchain/" + provider.getKey(), "tau-invented-model"),
+				Providers.route(Providers.modelOp(provider.getKey(), "tau-invented-model")));
 		}
 	}
 }
