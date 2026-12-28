@@ -11,6 +11,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Turning a page into text takes time in step with the page, whatever its
@@ -83,7 +84,9 @@ class WebPagesTest {
 		}
 	}
 
+	/** Each page has its own limit, in {@link #within}; together they can pass a minute on a slow computer. */
 	@Test
+	@Timeout(value = 5, unit = TimeUnit.MINUTES)
 	void openingTagsThatNeverCloseTakeTimeInStepWithThePage() throws Exception {
 		int n = WebPages.DEFAULT_BYTES;
 		List<String> openers = List.of("<svg ", "<script ", "<head ", "<!--", "<a ", "<a href=\"x\">", "<a <", "<",
