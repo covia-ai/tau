@@ -117,6 +117,12 @@ class LinkedQuestionTest {
 			assertEquals("Paid from savings.", String.valueOf(RT.getIn(handed.future().get(T, TimeUnit.SECONDS), "output")));
 			assertTrue(got.stream().anyMatch(sent -> sent.contains("Current account")), "the answer reached the agent: " + got);
 			assertNull(JobList.find(venue.engine().jobs().getJobs(as), owner, jobId).question(), "a finished job asks nothing");
+
+			// Gone away, it is said to be out of reach: nothing was sent, by Covia's own code.
+			agent.stop(0);
+			Exception down = org.junit.jupiter.api.Assertions.assertThrows(Exception.class, () -> chat.send("Are you there?"));
+			assertTrue(FailureCode.of(down).agentNotSent(), String.valueOf(down));
+			assertEquals(tau.ui.Problems.SEND_AGAIN, tau.ui.Problems.describe(down).tryThis());
 		} finally {
 			agent.stop(0);
 			executor.close();

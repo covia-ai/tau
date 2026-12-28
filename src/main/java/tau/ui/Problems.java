@@ -285,7 +285,7 @@ public final class Problems {
 	}
 
 	private static Problem mayHaveIt(String where, String details) {
-		return new Problem(Kind.LINKED_AGENT, "The agent at the other end did not confirm that message, so it may or may not have it.",
+		return new Problem(Kind.LINKED_AGENT, "The agent at the other end did not answer in time. It may have been too slow, not out of reach, so it may have that message.",
 			CHECK_FIRST, where, details, null, null);
 	}
 

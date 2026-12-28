@@ -182,7 +182,8 @@ check first when it is not known whether the agent received it.
 When Covia's failure code says how far a message got, the chat and the job's
 page in [Jobs](JOBS.md) say whether sending again is safe (`tau.FailureCode`):
 after `a2a:not-sent` nothing was received, so it is; after `a2a:no-response`
-the agent may have the message, so the owner is told to ask it first.
+the agent may have the message, and may only have been too slow to answer, so
+the owner is told to ask it first.
 
 A failure at the other end is said as the other end's (`Problems`, kind
 `LINKED_AGENT`): a refused key points to *Replace key* on the agent's page, and
