@@ -88,6 +88,36 @@ its record: an envoy deleted while its token stood would leave the token
 reaching any later agent of the same id. One deleted by other means is listed
 as gone until ending it clears the rest. A different reach means a new envoy.
 
+## Linked agents
+
+A linked agent is the other direction: an agent outside this Tau that the
+venue itself reaches over A2A. Covia keeps it among the owner's agents as an
+external agent, whose record names the A2A adapter, the agent's endpoint and
+the secret that holds its key (Covia's `ADAPTERS.md`, "External agent
+interactions", and `AGENT_SESSIONS.md` §2.2). Tau stores nothing of its own
+about it.
+
+- The Agents table lists it as *Linked · A2A*, under its own *Linked* filter,
+  with the host and port its endpoint names and who may message it
+  (`tau.model.LinkedAgent`). It opens its chat as an agent of the owner's
+  does, and its page says where it lives.
+- Who may message it is Covia's `accepts` on the agent, read as Covia reads
+  it: the owner alone, the owner and their agents, those it names, or anyone.
+- An agent of the owner's whose permissions cover asking other agents asks a
+  linked agent as it asks any other, by chat or by task. Covia sends the
+  message with the authority and the key of whoever made the link, the owner
+  or one of their agents, so the asking agent needs no permission to send
+  outside and is never handed the key.
+- Each message is sent to the endpoint, and the Record names the host it went
+  to, whoever made the link (`Departures.linkedTurn`,
+  [PRIVACY-ON-YOUR-MACHINE.md](PRIVACY-ON-YOUR-MACHINE.md)). An endpoint on
+  this computer is listed the same way.
+- Deleting it from the Agents table removes the agent and its chats here. Its
+  key stays among the owner's secrets, and the agent itself is not told.
+
+Making and changing a link from the Agents screen is not built. An agent
+linked through Covia's own operations shows as above.
+
 ## Reaching the venue
 
 The venue listens only on loopback by default. A remote agent on the owner's tailnet
