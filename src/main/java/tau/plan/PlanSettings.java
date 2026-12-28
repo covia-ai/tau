@@ -24,9 +24,9 @@ public record PlanSettings(boolean enabled, String url, String siteUrl, String n
 		return base + "/app/" + route;
 	}
 
-	/** The model route's base, OpenRouter's wire format: {@code <url>/v1}. */
+	/** The model route's base, which the service keeps for Tau, in OpenRouter's wire format: {@code <url>/v1/tau}. */
 	public String modelBase() {
-		return trimmed(url) + "/v1";
+		return trimmed(url) + "/v1/tau";
 	}
 
 	/**
