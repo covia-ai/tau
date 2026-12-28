@@ -219,7 +219,7 @@ class PrivateAgentTest {
 		assertTrue(session(owner, "other", AppConfig.ECHO_LLM_OPERATION).ensureAgent());
 		RequestContext inside = agent(owner, "inside");
 		for (Object[] call : new Object[][] {
-			{ "v/ops/agent/request", Maps.of("agentId", "other", "input", "hello", "wait", 5_000L) },
+			{ "v/ops/agent/request", Maps.of("agentId", "other", "input", "hello", "timeout", 5_000L) },
 			{ "v/ops/agent/message", Maps.of("agentId", "other", "message", "hello") },
 			{ "v/ops/agent/chat", Maps.of("agentId", "other", "message", "hello") },
 			{ "v/ops/tau/" + Odin.GOD.ask(), Maps.of("request", "Look something up online") },
