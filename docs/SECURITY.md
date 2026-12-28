@@ -393,21 +393,21 @@ one trust boundary.
 ## External requests
 
 Covia records a request's route separately from its content and renders it
-as a venue-verified `From` label for the model. The route names authenticated
+as a `From` line before the message for the model. The route names authenticated
 principals and handovers through tokens, channels, agents and sudo. A token
 identifies its issuer, not the person holding it. A copied label in message
 text cannot replace the recorded route. Unreadable routes are marked unknown.
-In the chat, a message an outside tool sent through a named token shows *via*
-that token's name. Tau reads the name only from the line the venue writes at
-the head of a task, on a turn the venue wrote itself, never from the words
-sent with it
-([TOOL_ACCESS.md](TOOL_ACCESS.md)).
+Covia leaves the line out when the owner's messages, or those through one
+token, keep arriving the same way, so the last line covers what follows it.
+Tau tells its agents how to read all this in `TauAdapter.REQUEST_PROVENANCE`. In the chat, *via* names the token,
+channel, room or other user a message came from, read from the same record and
+never from the words sent with it
+([TOOL_ACCESS.md](TOOL_ACCESS.md#who-a-message-came-from)).
 
 **A signed owner login does not identify an external tool.** An MCP request
-using one, including Tau's optional local-tool login, has the same `auth`
-route as the owner speaking directly. The model receives no external-source
-label for an initial message on that route. Use a named access token when
-the agent needs to distinguish the tool from the owner; a copied login
+using one, including Tau's optional local-tool login, reads as from the owner,
+signed in over MCP. That says how it arrived, not which tool sent it. Use a
+named access token when the agent needs to tell the tool from the owner; a copied login
 cannot prove the owner's presence or intent.
 
 Tau's shared context and the gods' instructions require the whole route to
