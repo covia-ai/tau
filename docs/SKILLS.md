@@ -313,9 +313,12 @@ hand-over Tau cannot read counts as private. A task the owner set, such as a
 schedule they wrote, starts clean.
 Tau notes this from the venue's live tool events and from the conversation
 as kept, compacted stretches and running subgoals included, so it holds
-across a restart (`PrivateChats`). A finished subgoal counts as private: the
-conversation keeps only its status and result, and `PrivateChats` doesn't read
-the agent's timeline, which holds what it ran. A message a schedule sends into
+across a restart (`PrivateChats`). The conversation keeps only a finished
+subgoal's status and result; what it ran is in the agent's timeline, which the
+venue writes when the turn ends. So a finished subgoal counts as private until
+its turn has ended, and afterwards unless the timeline shows every call it made
+and none that used your data. Giving a subgoal something of yours to start
+with counts from the start. A message a schedule sends into
 an existing chat is a run with nobody there: Covia records the scheduler on
 the message's route, even for a schedule the owner wrote.
 

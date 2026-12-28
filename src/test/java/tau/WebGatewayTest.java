@@ -1312,6 +1312,55 @@ class WebGatewayTest {
 	}
 
 	@Test
+	void aFinishedSubgoalMakesItsChatPrivateOnlyByWhatItUsed() throws Exception {
+		AString owner = owner("web-subgoals");
+		String did = owner.toString();
+		RequestContext own = RequestContext.of(owner);
+		run("v/ops/covia/write", Maps.of("path", "w/notes/plan", "value", "the plan"), own);
+		run("v/ops/agent/create", Maps.of("agentId", "planner", "config", Maps.of("operation", "v/ops/goaltree/chat",
+			"llmOperation", WebModel.OPERATION, "caps", AgentPermissions.ASSISTANT,
+			"tools", Vectors.of("subgoal", "v/ops/tau/fetch", "v/ops/covia/read"))), own);
+		// What a restart would know: the records alone, with no live events seen.
+		PrivateChats kept = new PrivateChats(venue.engine());
+		kept.close();
+
+		// A subgoal with one of its own that opens a page, the first given something public to start with.
+		ACell sid = asked(own, null, subgoal("{\"v/ops/tau/fetch\":{}}", subgoal("{}", fetch(a, "sub-clean"))));
+		assertTrue(a.got("GET /sub-clean"), a.seen.toString());
+		assertTrue(kept.transcriptPrivate(did, kept.session(did, "planner", sid)), "the conversation doesn't say what it ran");
+		assertFalse(kept.isPrivate(did, "planner", sid, PrivateChats.chatOf(sid, null)), "the timeline does");
+		asked(own, sid, fetch(b, "sub-after"));
+		assertTrue(b.got("GET /sub-after"), b.seen.toString());
+		assertEquals(0, open(owner), "nothing asked");
+
+		// One that read the owner's notes, however deep.
+		asked(own, sid, subgoal("{}", subgoal("{}", new String[] { "covia_read", "{\"path\":\"w/notes/plan\"}" })));
+		assertTrue(kept.isPrivate(did, "planner", sid, PrivateChats.chatOf(sid, null)), "it read them");
+
+		// One given them to start with, which calls nothing to read them: it is asked about its first page.
+		ACell[] given = new ACell[1];
+		givingUpSoon(() -> given[0] = asked(own, null, subgoal("{\"w/notes/plan\":{}}", fetch(b, "sub-given"))));
+		assertFalse(b.got("/sub-given"), "asked first: " + b.seen);
+		assertTrue(kept.isPrivate(did, "planner", given[0], PrivateChats.chatOf(given[0], null)), "it was given them");
+	}
+
+	/** Has the agent "planner" make {@code calls} in a chat, a new one for null; returns the chat's id. */
+	private static ACell asked(RequestContext own, ACell sid, String[]... calls) throws Exception {
+		AMap<AString, ACell> chat = Maps.of("agentId", "planner", "message", WebModel.steps(calls));
+		return RT.getIn(run("v/ops/agent/chat", (sid == null) ? chat : chat.assoc(Strings.create("sessionId"), sid), own), "sessionId");
+	}
+
+	/** A call that opens {@code page} on {@code site}. */
+	private static String[] fetch(Site site, String page) {
+		return new String[] { "tau_fetch", "{\"url\":\"" + site.origin() + page + "\"}" };
+	}
+
+	/** A call that starts a subgoal, which makes {@code calls} and is given {@code loads} to start with. */
+	private static String[] subgoal(String loads, String[]... calls) {
+		return new String[] { "subgoal", "{\"description\":" + JSON.toString(Strings.create(WebModel.steps(calls))) + ",\"loads\":" + loads + "}" };
+	}
+
+	@Test
 	void anAgentsOwnPinnedMemoryCountsAndShippedPinsDoNot() throws Exception {
 		AString owner = owner("web-pins");
 		String did = owner.toString();

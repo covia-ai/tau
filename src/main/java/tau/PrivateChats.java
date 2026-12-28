@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 import convex.core.data.ACell;
 import convex.core.data.ACountable;
@@ -17,7 +18,6 @@ import convex.core.data.MapEntry;
 import convex.core.data.Strings;
 import convex.core.data.prim.CVMBool;
 import convex.core.lang.RT;
-import convex.core.util.JSON;
 import covia.adapter.agent.AbstractLLMAdapter;
 import covia.adapter.agent.ContextAssembler;
 import covia.adapter.agent.GoalTreeContext;
@@ -40,7 +40,8 @@ import tau.chat.ChatSession;
  *
  * <p>Two records say so, and either is enough. The chat's own conversation,
  * as the venue keeps it, holds every tool call of every finished turn and
- * survives a restart. The venue's live agent events add the calls of the
+ * survives a restart; what a finished subgoal ran is in the agent's
+ * {@link Timeline}. The venue's live agent events add the calls of the
  * turn running now, as each starts, before the model sees its result. A tool
  * name that maps to no known operation counts as private, so a call that
  * can't be classified never leaves a chat clean.</p>
@@ -90,12 +91,12 @@ final class PrivateChats {
 		String k = key(event.ownerDID().toString(), event.agentId().toString(), chat);
 		if (live.contains(k)) return;
 		String name = str(RT.getIn(event.data(), "name"));
-		ACell input = arguments(RT.getIn(event.data(), "detail", "input"));
+		ACell input = Timeline.arguments(RT.getIn(event.data(), "detail", "input"));
 		try {
 			// The venue names the operation a call runs; one it names none for is a step of its own, told by name.
 			String ran = str(RT.getIn(event.data(), Fields.OPERATION));
 			boolean priv = (ran != null)
-				? privateOperation(ran, "invoke_tool".equals(name) ? arguments(RT.getIn(input, "input")) : input)
+				? privateOperation(ran, "invoke_tool".equals(name) ? Timeline.arguments(RT.getIn(input, "input")) : input)
 				: readsPrivate(event.ownerDID().toString(), name, input, null);
 			if (priv) live.add(k);
 		} catch (RuntimeException e) {
@@ -168,7 +169,10 @@ final class PrivateChats {
 			return true;
 		}
 		ACell session = session(owner, agentId, sessionId);
-		return session != null && transcriptPrivate(owner, session);
+		if (session == null) return false;
+		String id = hex(sessionId);
+		Timeline timeline = new Timeline(EmbeddedVenue.agentRecord(engine, owner, agentId));
+		return transcriptPrivate(owner, session, turn -> timeline.entryOf(id, turn));
 	}
 
 	/**
@@ -307,18 +311,31 @@ final class PrivateChats {
 		if (sessionId == null) return null;
 		ACell record = EmbeddedVenue.agentRecord(engine, owner, agentId);
 		if (!(RT.getIn(record, "sessions") instanceof AMap<?, ?> sessions)) return null;
-		String want = (sessionId instanceof Blob b) ? b.toHexString() : sessionId.toString();
+		String want = hex(sessionId);
 		for (long i = 0; i < sessions.count(); i++) {
 			MapEntry<?, ?> e = sessions.entryAt(i);
-			Object k = e.getKey();
-			String id = (k instanceof Blob b) ? b.toHexString() : String.valueOf(k);
-			if (id.equals(want) || id.equals("0x" + want) || want.equals("0x" + id)) return (ACell) e.getValue();
+			if (want.equals(hex((ACell) e.getKey()))) return (ACell) e.getValue();
 		}
 		return null;
 	}
 
-	/** Whether a chat's conversation, as kept, shows private data used in it. */
+	/** A session's id without the {@code 0x} it may carry as text. */
+	private static String hex(ACell sessionId) {
+		String id = Ids.text(sessionId);
+		return (id != null && id.startsWith("0x")) ? id.substring(2) : id;
+	}
+
+	/** As {@link #transcriptPrivate(String, ACell, UnaryOperator)}, by the conversation alone. */
 	boolean transcriptPrivate(String owner, ACell session) {
+		return transcriptPrivate(owner, session, turn -> null);
+	}
+
+	/**
+	 * Whether a chat's conversation, as kept, shows private data used in it.
+	 * {@code ended} gives the timeline's entry of the turn that a part of the
+	 * conversation belongs to, or null while it has none.
+	 */
+	boolean transcriptPrivate(String owner, ACell session, UnaryOperator<ACell> ended) {
 		AVector<ACell> conversation = conversation(session);
 		if (conversation == null) return false;
 		Map<String, String> index = toolIndex(session);
@@ -334,18 +351,69 @@ final class PrivateChats {
 			}
 			if ("tool".equals(role)) {
 				if (deliveredPrivate(turn)) return true;
-				// A finished subgoal: the session keeps only its status and result.
-				// What it ran is in the agent's timeline, which isn't read here, so
-				// Tau cannot tell what it read and counts it.
-				if ("subgoal".equals(str(RT.getIn(turn, "name")))) return true;
+				if ("subgoal".equals(str(RT.getIn(turn, "name"))) && subgoalPrivate(turn, ended.apply(turn))) return true;
 				continue;
 			}
 			if (!"assistant".equals(role)) continue;
 			if (!(RT.getIn(turn, "toolCalls") instanceof AVector<?> calls)) continue;
 			for (long j = 0; j < calls.count(); j++) {
 				ACell call = (ACell) calls.get(j);
-				if (readsPrivate(owner, str(RT.getIn(call, "name")), arguments(RT.getIn(call, "arguments")), index)) return true;
+				if (readsPrivate(owner, str(RT.getIn(call, "name")), Timeline.arguments(RT.getIn(call, "arguments")), index)) return true;
 			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether the finished subgoal whose result is {@code turn} used private
+	 * data, or may have. The conversation keeps only its status and result;
+	 * what it ran is in {@code ended}, the timeline's entry of the turn it was
+	 * part of. It counts as private unless that shows every call it made and
+	 * none that read private data, so it counts until its turn has ended.
+	 */
+	private static boolean subgoalPrivate(ACell turn, ACell ended) {
+		ACell id = RT.getIn(turn, "id");
+		boolean found = false;
+		for (ACell modelCall : Timeline.modelCalls(ended)) {
+			for (Timeline.Call call : Timeline.calls(modelCall)) {
+				if (!"subgoal".equals(call.name())) continue;
+				if (endedCallPrivate(call)) return true;
+				found |= id != null && id.equals(RT.getIn(call.record(), "id"));
+			}
+		}
+		return !found;
+	}
+
+	/** Whether a call the timeline holds read private data, or may have: the venue's record of it must show that it didn't. */
+	private static boolean endedCallPrivate(Timeline.Call call) {
+		String name = call.name(), ran = call.operation();
+		if (call.record() == null || name == null) return true;
+		if (ran == null) {
+			// The venue names no operation for a step of its own, nor for one the model called by its address
+			if ("subgoal".equals(name)) return call.input() == null || loadsPrivate(call.input()) || framePrivate(call.frame());
+			if (VENUE_STEPS.contains(name)) return false;
+			if (!name.contains("/")) return !"context_load".equals(name) || privatePaths(call.input());
+			ran = name;
+		}
+		return call.input() == null || privateOperation(ran, call.input());
+	}
+
+	/** Whether a finished subgoal was shown private data or read some, by the timeline's {@code frame} of it. */
+	private static boolean framePrivate(ACell frame) {
+		if (!(RT.getIn(frame, Fields.INFERENCES) instanceof AVector) || shownPrivate(frame, Fields.CONTEXT)) return true;
+		for (ACell modelCall : Timeline.modelCalls(frame)) {
+			if (shownPrivate(modelCall, Fields.SENT)) return true;
+			for (Timeline.Call call : Timeline.calls(modelCall)) if (endedCallPrivate(call)) return true;
+		}
+		return false;
+	}
+
+	/** Whether the messages under {@code key} brought the model private data without a call of its own. */
+	private static boolean shownPrivate(ACell from, AString key) {
+		for (ACell message : Timeline.list(from, key)) {
+			if (!"tool".equals(str(RT.getIn(message, "role")))) continue;
+			// The outcome of a call the venue tracked came from elsewhere, as it does in a conversation
+			if (deliveredPrivate(message) || ContextAssembler.TOOL_CALL_OUTCOME_TOOL.equals(str(RT.getIn(message, "name")))) return true;
 		}
 		return false;
 	}
@@ -398,22 +466,33 @@ final class PrivateChats {
 	/**
 	 * Whether a tool call reads private data: seen through {@code invoke_tool}
 	 * to the tool it runs; the harness's own tools never do, except a context
-	 * load of a private path.
+	 * load of a private path and a subgoal given one to start with.
 	 */
 	boolean readsPrivate(String owner, String name, ACell input, Map<String, String> index) {
 		if (name == null) return false;
 		if ("invoke_tool".equals(name)) {
 			String target = str(RT.getIn(input, "name"));
 			if (target == null) return false;
-			return readsPrivate(owner, target, arguments(RT.getIn(input, "input")), index);
+			return readsPrivate(owner, target, Timeline.arguments(RT.getIn(input, "input")), index);
 		}
 		if ("context_load".equals(name)) return privatePaths(input);
+		if ("subgoal".equals(name)) return loadsPrivate(input);
 		if (VENUE_STEPS.contains(name)) return false;
 		String op = name.contains("/") ? name : null;
 		if (op == null && index != null) op = index.get(name);
 		if (op == null) op = toolOperation(owner, name);
 		if (op == null) return !AbstractLLMAdapter.allHarnessToolNames().contains(name);
 		return privateOperation(op, input);
+	}
+
+	/** Whether a subgoal's {@code input} names a path to load for it that is not public. */
+	static boolean loadsPrivate(ACell input) {
+		ACell loads = RT.getIn(input, Fields.LOADS);
+		if (!(loads instanceof AMap<?, ?> paths)) return loads != null;
+		for (long i = 0; i < paths.count(); i++) {
+			if (!publicPath(paths.entryAt(i).getKey().toString())) return true;
+		}
+		return false;
 	}
 
 	/** Steps the venue or the harness takes itself, which read nothing of the owner's for the model. */
@@ -622,17 +701,6 @@ final class PrivateChats {
 			out = out.conj(entry);
 		}
 		return out;
-	}
-
-	private static ACell arguments(ACell args) {
-		if (args instanceof AString s) {
-			try {
-				return JSON.parse(s.toString());
-			} catch (RuntimeException e) {
-				return null;
-			}
-		}
-		return args;
 	}
 
 	private static String str(ACell c) {

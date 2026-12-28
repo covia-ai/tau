@@ -138,8 +138,8 @@ On the Record, turn on **Left this computer**. The table then lists every step
 the venue's records show sending something off the computer, newest first,
 with its time, agent, destination and kind:
 
-- a model call shows the provider and model; Ollama on this computer is not
-  listed, and Ollama elsewhere shows as "Ollama at" its host. A test that
+- a model call shows the provider and model it went to; Ollama on this computer
+  is not listed, and Ollama elsewhere shows as "Ollama at" its host. One that
   failed for want of a key sent nothing, so it is not listed;
 - a web or API call shows the host only, never the full address, its query
   string, headers or body;
@@ -171,7 +171,7 @@ A step whose destination cannot be read shows **Unknown destination**; it is
 never left out. A web call, a page or search through Tau, a Claude Code run,
 or a call to an MCP server added in Tau is not listed when its result shows
 for certain that the agent wasn't allowed to run it. Any other refused call
-is listed, since the conversation doesn't always show that it was refused
+is listed, since the record doesn't always show that it was refused
 before anything was sent. A call that was tried and then failed, for example
 because the host did not answer, is listed too. Choosing an hour on the strip narrows the list, and
 **Export** then writes these steps (time, agent, kind, destination, operation
@@ -179,26 +179,28 @@ and job) rather than the job records. When nothing left in the period, it
 says "Nothing has left this computer in this period."
 
 The steps come from two records the venue keeps: the job record, for what you,
-a schedule or a god ran directly, with each *Connect…* to a peer, and each agent's conversations, for the
-model and tool calls it made, which leave no job record of their own. The
-gods' conversations are included, since they act for you, and so are the
-turns kept under each compacted stretch and a subgoal while it runs. Only the
+a schedule or a god ran directly, with each *Connect…* to a peer, and each
+agent's own record, for the model and tool calls it made, which leave no job
+record of their own. An agent's record has a timeline with every call of each
+turn that has ended, its subgoals' included, and it keeps them when a chat is
+deleted. A turn still running, or cut short by a crash, is read from its
+chat. The gods' records are included, since they act for you. Only the
 venue's and Tau's own words on a call decide whether it is left out or which
 redirects it went through, never text a page or a server sent back.
 
 ## Limits
 
-- **A call shows the agent's model of today.** A model call is listed with the
-  agent's model as it is set now, so an agent whose model was changed shows
-  its earlier calls under the new one. The Record says so above the table. The
-  venue notes the model of each call in the agent's timeline, which the Record
-  doesn't read yet.
+- **Some model calls show the agent's model of today.** A call in a turn that is
+  still running, that a crash cut short, or that is older than the venue's
+  record of each call's model is listed with the agent's model as it is set now.
 - **Some sends are not listed.** Apart from its look for a new version and each
   *Connect…* to a peer, what Tau itself sends (above) is not in the records
-  read, nor are a bot's replies. A subgoal's calls are read while it runs; once
-  it finishes, the venue keeps them only in the agent's timeline. Meanwhile a
-  chat with a finished subgoal counts as private
-  ([SKILLS.md](SKILLS.md#reading-the-web)).
+  read, nor are a bot's replies, the model call that summarises a chat, or the
+  calls of an agent you deleted.
+- **A subgoal's calls can come late.** They are listed while it runs, and again
+  once the turn it was part of has ended, but not in between. If Tau stops
+  before the turn ends, they stay out, and so does a call to a model that
+  hadn't answered.
 - **A failed connection to a tool server is not listed.** The tool's input
   never left, but if the server answered and then stopped, it did receive the
   token you gave Tau for it, if it has one.

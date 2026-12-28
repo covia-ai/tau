@@ -4,10 +4,12 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import convex.auth.ucan.UCAN;
 import convex.core.data.ACell;
@@ -33,9 +35,10 @@ import tau.model.Providers;
  * What left this computer (docs/PRIVACY-ON-YOUR-MACHINE.md): every step the
  * venue's records show sending something off the machine, with where it went.
  * Read from two records the venue already keeps. The job records hold what was
- * run directly, by you, Tau, a schedule or a god. The agents' own conversations
- * hold each model call and tool call an agent made, because the venue runs
- * those as transient jobs that leave no job record.
+ * run directly, by you, Tau, a schedule or a god. The agents' own records hold
+ * each model call and tool call an agent made, because the venue runs those as
+ * transient jobs that leave no job record: a turn that has ended is in the
+ * agent's {@link Timeline}, and any other in its chat's conversation.
  *
  * <p>A step is a model call (a provider's model; Ollama on this computer stays
  * here), a web or API call (the host only, never the full address), a tool
@@ -49,9 +52,8 @@ import tau.model.Providers;
  * ({@link #refusedUnsent}), or a tool call that failed before its input was
  * sent. Where that can't be told, the call is listed.</p>
  *
- * <p>A session keeps no model beside each call, so a model call shows the
- * agent's model as its record holds it now ({@link #model}). The agent's
- * timeline does note it, and isn't read here yet.</p>
+ * <p>A conversation keeps no model beside each call, so one read from there
+ * shows the agent's model as its record holds it now ({@link #model}).</p>
  */
 public final class Departures {
 
@@ -535,23 +537,52 @@ public final class Departures {
 	}
 
 	/**
-	 * The steps in one agent's conversations that left: each model call, at
-	 * the agent's model as its record holds it, and each tool call that
-	 * reached off the computer and was not refused or left unsent.
+	 * The steps of each agent in {@code records}, by its id ({@link #fromAgent}).
+	 * An agent copied from another with its timeline holds the same turns as
+	 * that one: each is listed once, for the agent that has its chat.
+	 */
+	public static List<Step> fromAgents(Map<String, ACell> records, Lookup lookup) {
+		Map<ACell, String> whose = new HashMap<>();
+		records.forEach((id, record) -> {
+			Set<String> chats = sessions(record).keySet();
+			for (ACell turn : new Timeline(record).entries()) {
+				if (chats.contains(chat(turn))) whose.put(turn, id);
+				else whose.putIfAbsent(turn, id);
+			}
+		});
+		List<Step> out = new ArrayList<>();
+		records.forEach((id, record) -> out.addAll(fromAgent(id, record, lookup, turn -> id.equals(whose.get(turn)))));
+		return out;
+	}
+
+	/**
+	 * The steps one agent took that left: each model call, and each tool call
+	 * that reached off the computer and was not refused or left unsent. A turn
+	 * that has ended is read from the agent's timeline, which holds the model
+	 * each call went to and what its finished subgoals ran. A turn that isn't
+	 * there is read from its chat, at the agent's model as its record holds it.
 	 */
 	public static List<Step> fromAgent(String agentId, ACell record, Lookup lookup) {
+		return fromAgent(agentId, record, lookup, turn -> true);
+	}
+
+	private static List<Step> fromAgent(String agentId, ACell record, Lookup lookup, Predicate<ACell> its) {
 		List<Step> out = new ArrayList<>();
-		if (!(RT.getIn(record, "sessions") instanceof AMap<?, ?> sessions)) return out;
+		Map<String, ACell> sessions = sessions(record);
+		Timeline timeline = new Timeline(record);
+		Map<String, Lookup> tools = new HashMap<>();
+		sessions.forEach((id, session) -> tools.put(id, withToolIndex(session, lookup)));
+		for (ACell turn : timeline.entries()) {
+			if (its.test(turn)) ended(out, agentId, turn, tools.getOrDefault(chat(turn), (lookup != null) ? lookup : Lookup.NONE), lookup);
+		}
 		ACell config = RT.getIn(record, "config");
 		Where model = model(text(config, "llmOperation"), text(config, "model"), null);
-		for (long i = 0; i < sessions.count(); i++) {
-			ACell session = (ACell) sessions.entryAt(i).getValue();
+		sessions.forEach((id, session) -> {
 			AVector<ACell> conversation = conversation(session);
-			if (conversation == null) continue;
-			Lookup tools = withToolIndex(session, lookup);
+			if (conversation == null) return;
 			for (long j = 0; j < conversation.count(); j++) {
 				ACell turn = conversation.get(j);
-				if (!"assistant".equals(text(turn, "role"))) continue;
+				if (!"assistant".equals(text(turn, "role")) || timeline.entryOf(id, turn) != null) continue;
 				long ts = num(RT.getIn(turn, "ts"));
 				AVector<?> calls = (RT.getIn(turn, "toolCalls") instanceof AVector<?> v) ? v : null;
 				boolean fromModel = "transition".equals(text(turn, "source")) && !onlyPinned(calls);
@@ -562,38 +593,49 @@ public final class Departures {
 				Map<String, ACell> results = results(conversation, j);
 				for (long k = 0; k < calls.count(); k++) {
 					ACell call = (ACell) calls.get(k);
-					String name = text(call, "name");
-					if (name == null || HARNESS.contains(name) || (!"invoke_tool".equals(name) && tools.harness(name))) continue;
-					ACell outcome = results.get(text(call, "id"));
-					String result = said(outcome);
-					ACell args = arguments(RT.getIn(call, "arguments"));
-					String op;
-					ACell input;
-					if ("invoke_tool".equals(name)) {
-						String target = text(args, "name");
-						op = (target != null && target.contains("/")) ? target : tools.toolOperation(target);
-						input = RT.getIn(args, "input");
-					} else {
-						op = name.contains("/") ? name : tools.toolOperation(name);
-						input = args;
-					}
-					op = plain(op);
-					// A tool name that maps to no operation is still a call that may have left: shown, not hidden.
-					Where where = (op == null) ? new Where(Kind.OTHER, UNKNOWN) : classify(op, input, lookup);
-					if (refusedUnsent(op, outcome)) continue;
-					// Tau's web reading that stopped before sending (waiting, blocked, nobody to ask) sent nothing.
-					if (where != null && webRefused(op, result)) continue;
-					if (where != null && neverSent(op, result)) continue;
-					if (where != null) {
-						out.add(new Step(ts, agentId, where.kind(), where.destination(), (op != null) ? op : name, null));
-						for (String hop : webHops(op, result, where.destination())) {
-							out.add(new Step(ts, agentId, Kind.WEB, hop, op, null));
-						}
-					}
+					call(out, agentId, ts, Timeline.Call.of(call, null), results.get(text(call, "id")), tools.get(id), lookup);
 				}
 			}
-		}
+		});
 		return out;
+	}
+
+	/** Adds what left in a turn that has ended, or in one of its subgoals, by the timeline's {@code frame} of it. */
+	private static void ended(List<Step> out, String agentId, ACell frame, Lookup tools, Lookup lookup) {
+		for (ACell modelCall : Timeline.modelCalls(frame)) {
+			long ts = num(RT.getIn(modelCall, "ts"));
+			String op = text(modelCall, "op");
+			Where model = model(op, text(modelCall, "model"), null);
+			if (model != null && !hadNoKey(modelCall)) {
+				out.add(new Step(ts, agentId, model.kind(), model.destination(), op, null));
+			}
+			long replied = ts + num(RT.getIn(modelCall, "ms"));
+			for (Timeline.Call call : Timeline.calls(modelCall)) {
+				call(out, agentId, replied, call, call.outcome(), tools, lookup);
+				if (call.frame() != null) ended(out, agentId, call.frame(), tools, lookup);
+			}
+		}
+	}
+
+	/** Adds what one of an agent's own tool calls sent, if it left and wasn't certainly stopped first. */
+	private static void call(List<Step> out, String agentId, long ts, Timeline.Call call, ACell outcome, Lookup tools, Lookup lookup) {
+		String name = call.name();
+		String op = plain(call.operation());
+		if (op == null) {
+			// A call that names no tool runs nothing
+			if (name == null || HARNESS.contains(name) || tools.harness(name)) return;
+			op = plain(name.contains("/") ? name : tools.toolOperation(name));
+		}
+		// A tool name that maps to no operation is still a call that may have left: shown, not hidden.
+		Where where = (op == null) ? new Where(Kind.OTHER, UNKNOWN) : classify(op, call.input(), lookup);
+		if (where == null || refusedUnsent(op, outcome)) return;
+		String result = said(outcome);
+		// Tau's web reading that stopped before sending (waiting, blocked, nobody to ask) sent nothing.
+		if (webRefused(op, result) || neverSent(op, result)) return;
+		out.add(new Step(ts, agentId, where.kind(), where.destination(), (op != null) ? op : name, null));
+		for (String hop : webHops(op, result, where.destination())) {
+			out.add(new Step(ts, agentId, Kind.WEB, hop, op, null));
+		}
 	}
 
 	/** Newest first, at most {@code limit}. */
@@ -604,6 +646,23 @@ public final class Departures {
 	}
 
 	// ------------------------------------------------------------------
+
+	/** An agent's chats, by their ids. */
+	private static Map<String, ACell> sessions(ACell record) {
+		Map<String, ACell> out = new LinkedHashMap<>();
+		if (RT.getIn(record, "sessions") instanceof AMap<?, ?> sessions) {
+			for (long i = 0; i < sessions.count(); i++) {
+				MapEntry<?, ?> e = sessions.entryAt(i);
+				out.put(Ids.text((ACell) e.getKey()), (ACell) e.getValue());
+			}
+		}
+		return out;
+	}
+
+	/** The id of the chat a turn in the timeline belongs to, or null. */
+	private static String chat(ACell turn) {
+		return Ids.text(RT.getIn(turn, covia.api.Fields.SESSION_ID));
+	}
 
 	/** Every turn of a session, as PrivateChats reads it: each frame's, compacted stretches opened. */
 	private static AVector<ACell> conversation(ACell session) {
@@ -683,18 +742,6 @@ public final class Departures {
 			if (!"pinned_context".equals(text((ACell) calls.get(i), "name"))) return false;
 		}
 		return true;
-	}
-
-	/** A call's arguments as a map, whether they were stored as one or as JSON text. */
-	private static ACell arguments(ACell args) {
-		if (args instanceof AString s) {
-			try {
-				return JSON.parse(s.toString());
-			} catch (RuntimeException e) {
-				return null;
-			}
-		}
-		return args;
 	}
 
 	private static String segment(String op, String prefix) {
