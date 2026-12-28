@@ -5,23 +5,34 @@ import static tau.Tau.APP_NAME;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 import java.awt.BorderLayout;
 
 import javax.swing.JButton;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollBar;
+import javax.swing.JScrollPane;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+
+import com.formdev.flatlaf.FlatClientProperties;
 
 import tau.AgentInfo;
 import tau.AllowedChange;
 import tau.chat.AgentActivity;
+import tau.model.TurnLimit;
 import tau.ui.components.Badge;
 import tau.ui.components.Borders;
 import tau.ui.components.Buttons;
 import tau.ui.components.Chip;
 import tau.ui.components.Dialogs;
 import tau.ui.components.Disclosure;
+import tau.ui.components.Fields;
+import tau.ui.components.HintLabel;
 import tau.ui.components.Labels;
 import tau.ui.components.PressButton;
 import tau.ui.components.Readout;
@@ -39,7 +50,8 @@ import net.miginfocom.swing.MigLayout;
  * prompt and what is pinned into every turn; the always-on tools, skill
  * libraries and anything unavailable; and, folded at the end, the venue's raw
  * {@code agent:info} summary. Everything shown is selectable and copyable;
- * the instructions of one of the owner's own agents can be edited in place.
+ * the instructions of one of the owner's own agents, and how many tool steps
+ * any agent may take in a turn, can be changed in place.
  * {@link SessionViews} shows it as the Agent tab above the chat.
  */
 public final class AgentInspector {
@@ -88,12 +100,15 @@ public final class AgentInspector {
 	static final String OPEN_CONNECTIONS = "Open Connections";
 	/** What the Unrestricted row says while something connected keeps it off. */
 	static final String NOT_AVAILABLE = "Not available";
+	/** The link that asks for a new limit on the agent's tool steps. */
+	static final String CHANGE_LIMIT = "Change limit";
 	/** The fold that holds everything technical. */
 	static final String DETAILS = "Details";
 
 	/** The anchor of the permissions, for {@link #revealPermissions}. */
 	static final String PERMISSIONS = "permissions";
 	private static final String DOCUMENT = "tau.agent.document";
+	private static final String PLACE = "tau.agent.place";
 
 	/** The link under a place the owner always allows, which makes the agent ask there again. */
 	static final String ASK_AGAIN = "Ask me first again";
@@ -101,12 +116,15 @@ public final class AgentInspector {
 	/** As above, with the permission choice in full; {@code choice} null when not offered. */
 	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
 			Runnable stop, Choice choice) {
-		return view(a, call, saveInstructions, stop, choice, null);
+		return view(a, call, saveInstructions, stop, choice, null, null);
 	}
 
-	/** As above; {@code askAgain} takes back one of the changes the agent is always allowed (null: not offered). */
+	/**
+	 * As above; {@code askAgain} takes back one of the changes the agent is always allowed, and
+	 * {@code saveLimit} takes a new limit on its tool steps, null for the default (each null: not offered).
+	 */
 	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
-			Runnable stop, Choice choice, Consumer<AllowedChange> askAgain) {
+			Runnable stop, Choice choice, Consumer<AllowedChange> askAgain, Consumer<Long> saveLimit) {
 		JPanel view = new JPanel(new BorderLayout());
 		view.setOpaque(false);
 		Readout doc = document(a, choice, askAgain);
@@ -117,12 +135,41 @@ public final class AgentInspector {
 		body.add(doc, "growx, wmin 0, w 10::");
 		List<PressButton> actions = choiceActions(view, a, choice);
 		if (!actions.isEmpty()) body.add(Buttons.linkRow(actions), "gapleft 24, gaptop 2, gapbottom 6");
-		Disclosure details = new Disclosure(Labels.heading(DETAILS), detailsDocument(a, saveInstructions)).compact();
-		details.header().setToolTipText("Its identity, model and queue, instructions, what is pinned into every turn, "
+		Disclosure details = new Disclosure(Labels.heading(DETAILS),
+			detailsDocument(a, saveInstructions, saveLimit)).compact();
+		details.header().setToolTipText("Its identity, model and queue, limit on a turn, instructions, what is pinned into every turn, "
 			+ "always-on tools, skill libraries, and the venue's raw summary.");
 		body.add(details, "growx, wmin 0, gapleft 14, gapright 14, gaptop 6, gapbottom 14");
-		view.add(Scrolls.vertical(body), BorderLayout.CENTER);
+		JScrollPane scroll = Scrolls.vertical(body);
+		view.add(scroll, BorderLayout.CENTER);
+		view.putClientProperty(PLACE, new Place(a.id(), details, scroll.getVerticalScrollBar()));
 		return view;
+	}
+
+	/** Whose view it is, and what the reader has done to it: opened its fold, scrolled. */
+	private record Place(String agent, Disclosure details, JScrollBar bar) {
+	}
+
+	/**
+	 * Leaves {@code now}, a new reading of the agent {@code before} shows, as
+	 * the reader had {@code before}: its Details open and the page where it
+	 * was, so what they just changed there is still in view. Nothing for
+	 * another agent, or when {@code before} isn't an agent's view.
+	 */
+	static void keepPlace(java.awt.Component before, JComponent now) {
+		if (!(before instanceof JComponent old && old.getClientProperty(PLACE) instanceof Place from
+			&& now.getClientProperty(PLACE) instanceof Place to && from.agent().equals(to.agent()))) return;
+		int at = from.bar().getValue();
+		to.details().setExpanded(from.details().isExpanded());
+		// The page must be laid out to be long enough to scroll there: now, so it is never
+		// painted at the top first, and again once whatever its showing queued has run.
+		Runnable place = () -> {
+			if (now.getParent() != null) now.getParent().validate();
+			now.validate();
+			to.bar().setValue(at);
+		};
+		place.run();
+		SwingUtilities.invokeLater(place);
 	}
 
 	/**
@@ -326,7 +373,7 @@ public final class AgentInspector {
 	}
 
 	/** Everything technical about the agent, for the Details fold: nothing that was on the page is dropped. */
-	static Readout detailsDocument(AgentInfo.Summary a, Consumer<String> saveInstructions) {
+	static Readout detailsDocument(AgentInfo.Summary a, Consumer<String> saveInstructions, Consumer<Long> saveLimit) {
 		Readout d = new Readout();
 		d.pair("Id", a.id()).tip("The name the venue knows the agent by. Its record lives under it in the owner's namespace.");
 		d.pair("Agent ID", a.did()).tip("The agent's own identifier (its DID), distinct from its owner's: the address it acts as. It has no key of its own; it acts under its owner's identity, within its capabilities.");
@@ -337,6 +384,14 @@ public final class AgentInspector {
 		d.pair("Timeline", a.timelineLength() + " event" + (a.timelineLength() == 1 ? "" : "s"))
 			.tip("Events the venue has recorded on the agent's timeline.");
 
+		if (a.limit() != null) {
+			TurnLimit limit = a.limit();
+			d.section("Limit on one turn").tip("A stop for an agent going round in circles. Each step is another call to its "
+				+ "model, so a higher limit can cost more.");
+			d.pair("Tool steps", limitLine(limit));
+			d.note(limitNote(limit));
+			if (saveLimit != null) d.link(CHANGE_LIMIT, () -> editLimit(d, a.name(), limit, saveLimit));
+		}
 		d.section("System prompt").tip("The instructions that open every turn: the agent's identity and role.");
 		d.prose(orDash(a.systemPrompt()));
 		if (saveInstructions != null) {
@@ -518,6 +573,50 @@ public final class AgentInspector {
 		if (!Dialogs.form(parent, a.name() + "'s instructions", form)) return;
 		String text = area.getText().trim();
 		if (!text.isEmpty() && !text.equals(a.systemPrompt())) save.accept(text);
+	}
+
+	/** The limit in force, and the default it departs from or follows. */
+	static String limitLine(TurnLimit limit) {
+		return (limit.own() == null) ? TurnLimit.words(limit.standard()) + "  ·  the default"
+			: TurnLimit.words(limit.own()) + "  ·  the default is " + TurnLimit.words(limit.standard());
+	}
+
+	/** What a step is, and what the limit does. */
+	private static String limitNote(TurnLimit limit) {
+		return "One step is one reply in which it uses tools, however many it uses at once. "
+			+ (limit.perSubgoal() ? "Each goal and subgoal has this many steps to itself, and one that needs more stops unfinished."
+				: "A turn that uses them all stops unfinished.");
+	}
+
+	/** Asks for a new limit, an empty field the default, until it is one Covia would follow; saves it unless cancelled or unchanged. */
+	private static void editLimit(JComponent parent, String name, TurnLimit limit, Consumer<Long> save) {
+		JTextField field = limitField(limit);
+		JLabel problem = Labels.small(" ", Styles.ERROR);
+		JPanel form = new JPanel(new MigLayout("insets 8, fillx, wrap 1, gapy 6", "[grow,fill]"));
+		form.setOpaque(false);
+		HintLabel label = new HintLabel(limit.perSubgoal() ? "Tool steps for each goal" : "Tool steps in one turn",
+			limitNote(limit));
+		form.add(label.labels(field));
+		form.add(field, "wmin 280");
+		form.add(Labels.small("Leave it empty for the default, " + TurnLimit.words(limit.standard()) + "."));
+		form.add(problem);
+		while (Dialogs.form(parent, name + "'s limit on one turn", form)) {
+			try {
+				Long asked = TurnLimit.parse(field.getText());
+				if (!Objects.equals(asked, limit.own())) save.accept(asked);
+				return;
+			} catch (IllegalArgumentException e) {
+				problem.setText(e.getMessage());
+				Fields.flag(field);
+			}
+		}
+	}
+
+	/** The agent's own limit to edit, or empty with the default showing faintly in it. */
+	static JTextField limitField(TurnLimit limit) {
+		JTextField field = new JTextField((limit.own() == null) ? "" : limit.own().toString(), 12);
+		field.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, TurnLimit.words(limit.standard()));
+		return field;
 	}
 
 	private static void list(Readout d, List<String> items, String whenEmpty) {

@@ -936,6 +936,13 @@ public final class ChatPanel extends JPanel {
 		if (host != null) agents.remembered(host.memory(), "chat.agents");
 	}
 
+	/** The owner goes by {@code name} from now on: the chat they are in goes on, and says so. */
+	public void ownerRenamed(String name) {
+		ChatSession s = session;
+		if (s != null) s.ownerRenamed(name);
+		appendSystem("Okay, I'll call you " + name + " from now on.");
+	}
+
 	/** Removes the current user's session and all locally rendered conversation data. */
 	public void clearSession() {
 		session = null;

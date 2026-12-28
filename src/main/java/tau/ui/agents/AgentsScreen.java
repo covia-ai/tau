@@ -114,6 +114,10 @@ public final class AgentsScreen extends JPanel {
 
 		void manageAccess(Row agent);
 
+		/** Link an agent outside Tau that the venue reaches over A2A ({@link LinkAgentPanel}). */
+		default void linkAgent() {
+		}
+
 		void copy(String text);
 
 		/** Opens a room on the Rooms screen. */
@@ -250,7 +254,7 @@ public final class AgentsScreen extends JPanel {
 			tabs.add(t);
 			tabButtons.put(f, t);
 		}
-		JLabel note = Labels.small("Linking an agent from this screen, and peers' agents, are coming.");
+		JLabel note = Labels.small("Peers' agents are coming.");
 		Styles.classes(note, Styles.SMALL, Styles.MUTED);
 		tabs.add(note);
 
@@ -854,8 +858,10 @@ public final class AgentsScreen extends JPanel {
 		mcp.setToolTipText("For an agent you already use: a token with only the access you choose (Settings → Access)");
 		mcp.addActionListener(e -> host.connectOutside());
 		menu.add(mcp);
-		JMenuItem a2a = new JMenuItem("Linked · A2A (coming)");
-		a2a.setEnabled(false);
+		JMenuItem a2a = new JMenuItem("Linked · A2A: link an agent…");
+		a2a.setIcon(Lucide.icon("plug", 14, Theme::muted));
+		a2a.setToolTipText("For an agent that lives outside Tau: your Home reaches it at its A2A address, with the key it gave you");
+		a2a.addActionListener(e -> host.linkAgent());
 		menu.add(a2a);
 		JMenuItem peer = new JMenuItem("A peer's agent (coming)");
 		peer.setEnabled(false);

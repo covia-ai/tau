@@ -37,7 +37,7 @@ import tau.SharedVenue;
  */
 class IncludedModelCallTest {
 
-	private static final String CHAT = "/v1/chat/completions";
+	private static final String CHAT = "/v1/tau/chat/completions";
 	private static final String REPLY = """
 		{"id":"gen-1","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,
 		 "message":{"role":"assistant","content":"pong"},"finish_reason":"stop"}],
@@ -128,6 +128,27 @@ class IncludedModelCallTest {
 		PlanStub.Request r = stub.requests.get(0);
 		assertEquals(CHAT, r.path());
 		assertEquals("model/use", RT.getIn(r.claims(), "scope").toString());
+	}
+
+	/**
+	 * OpenRouter files calls that name an app under it, for anyone to see. The
+	 * plan service alone may name one, so a call on the owner's own key never does.
+	 */
+	@Test
+	void aCallOnTheOwnersOwnOpenRouterKeyNamesNoApp() throws Exception {
+		stub.answer(CHAT, 200, REPLY);
+		venue.secrets(user, true).store("OWN_ROUTER_KEY", "made-up", venue.secretKey());
+		try {
+			run(IncludedModels.OPERATION, Maps.of("model", "vendor/model", "url", settings().modelBase(), "apiKey", "s/OWN_ROUTER_KEY",
+				"messages", Vectors.of(Maps.of("role", "user", "content", "ping"))));
+		} catch (ExecutionException e) {
+			// The stand-in refuses the key: only what was sent counts here
+		}
+		assertEquals("Bearer made-up", stub.headers.getFirst("Authorization"));
+		for (String name : stub.headers.keySet()) {
+			String n = name.toLowerCase(java.util.Locale.ROOT);
+			assertFalse(n.contains("referer") || n.contains("title") || n.startsWith("x-openrouter"), name);
+		}
 	}
 
 	@Test

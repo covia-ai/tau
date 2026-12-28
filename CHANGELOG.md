@@ -34,7 +34,7 @@ identity.
 - **It knows its way around Tau.** Ask about the screen you were just on, and
   the assistant can put a button in the chat that takes you to the right place
   or opens the form you need. It can also ask to open a link in your browser,
-  start an email or copy text for you to paste. Nothing happens until you press the button
+  start an email, copy text for you to paste, or change the name Tau calls you. Nothing happens until you press the button
   ([NAVIGATION.md](docs/NAVIGATION.md#what-an-agent-can-offer)).
 - **Keep files in drives of your own.** Personal drives sit inside Tau, encrypted,
   for you and your agents. Make, rename and delete them on the Files screen, or ask an agent to
@@ -48,7 +48,12 @@ identity.
 - **Work with other agents.** Give Claude Code, Codex, Cursor and others their
   own limited access, let them meet your agents in rooms, and hand coding work
   to Claude Code ([TOOL_ACCESS.md](docs/TOOL_ACCESS.md),
-  [ROOMS.md](docs/ROOMS.md), [REMOTE_AGENTS.md](docs/REMOTE_AGENTS.md)).
+  [ROOMS.md](docs/ROOMS.md), [REMOTE_AGENTS.md](docs/REMOTE_AGENTS.md)). The
+  assistant knows it is your own agent and how to run one job across several
+  of them ([SKILLS.md](docs/SKILLS.md#the-shipped-library)).
+  Link an agent that lives elsewhere by its A2A address and key, and chat
+  with it or let your agents hand it work
+  ([REMOTE_AGENTS.md](docs/REMOTE_AGENTS.md#linked-agents)).
   [Peers](docs/proposals/PEERS.md) shows who owns each local agent, [Rooms](docs/ROOMS.md#asked-by-name)
   flags names that cannot answer, and [chat](docs/ONBOARDING.md#settings-afterwards)
   tells you if a model may be unable to use tools.
