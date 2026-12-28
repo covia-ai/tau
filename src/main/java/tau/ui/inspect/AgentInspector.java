@@ -161,11 +161,15 @@ public final class AgentInspector {
 			&& now.getClientProperty(PLACE) instanceof Place to && from.agent().equals(to.agent()))) return;
 		int at = from.bar().getValue();
 		to.details().setExpanded(from.details().isExpanded());
-		// Once it is laid out, which is when the page is long enough to scroll there.
-		SwingUtilities.invokeLater(() -> {
+		// The page must be laid out to be long enough to scroll there: now, so it is never
+		// painted at the top first, and again once whatever its showing queued has run.
+		Runnable place = () -> {
+			if (now.getParent() != null) now.getParent().validate();
 			now.validate();
 			to.bar().setValue(at);
-		});
+		};
+		place.run();
+		SwingUtilities.invokeLater(place);
 	}
 
 	/**
@@ -581,7 +585,7 @@ public final class AgentInspector {
 	private static String limitNote(TurnLimit limit) {
 		return "One step is one reply in which it uses tools, however many it uses at once. "
 			+ (limit.perSubgoal() ? "Each goal and subgoal has this many steps to itself, and one that needs more stops unfinished."
-				: "A turn that needs more stops unfinished.");
+				: "A turn that uses them all stops unfinished.");
 	}
 
 	/** Asks for a new limit, an empty field the default, until it is one Covia would follow; saves it unless cancelled or unchanged. */
