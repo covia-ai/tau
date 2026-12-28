@@ -5,10 +5,10 @@ import static tau.Tau.APP_NAME;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
-
-import convex.core.data.ACell;
 import java.util.Objects;
 import java.util.function.Consumer;
+
+import convex.core.data.ACell;
 
 import java.awt.BorderLayout;
 
@@ -178,28 +178,35 @@ public final class AgentInspector {
 		d.pair("Address", (link.endpoint() == null) ? orDash(null) : link.endpoint())
 			.tip("Where its messages go, as its card said when it was linked.");
 		String key = tau.model.LinkedAgent.keyName(record(a));
-		d.pair("Key", (key == null) ? "None" : "Kept in your Secrets as " + key)
+		String kept = tau.model.LinkedAgent.keyReference(record(a));
+		d.pair("Key", (key != null) ? "Kept in your Secrets as " + key : (kept != null) ? "Kept as " + kept : "None")
 			.tip("Sent with each message. A link made without a key cannot be given one: link the agent again.");
 		if (key != null && actions != null && actions.replaceKey() != null) {
 			d.link(REPLACE_KEY, () -> actions.replaceKey().accept(key));
 		}
 		d.section("Who may message it").tip("Checked by your Home on every message to it.");
-		d.prose(link.accepts().label + ". " + acceptsMeaning(link.accepts()));
+		d.prose(link.accepts().label + ". " + acceptsMeaning(link.accepts(), kept != null));
 		if (actions != null && actions.setAccepts() != null) {
 			for (tau.model.LinkedAgent.Accepts choice : List.of(tau.model.LinkedAgent.Accepts.OWNER,
 					tau.model.LinkedAgent.Accepts.AGENTS, tau.model.LinkedAgent.Accepts.ANYONE)) {
-				if (choice != link.accepts()) d.link("Change to: " + choice.label, () -> actions.setAccepts().accept(choice));
+				if (choice == link.accepts()) continue;
+				d.link("Change to: " + choice.label, () -> {
+					// Opening it to anyone is said in full before it is done.
+					if (choice == tau.model.LinkedAgent.Accepts.ANYONE && !Dialogs.confirm(d, "Who may message " + a.name(),
+						Dialogs.message("Let anyone message " + a.name() + "?", acceptsMeaning(choice, kept != null)), "Let anyone")) return;
+					actions.setAccepts().accept(choice);
+				});
 			}
 		}
 		return d;
 	}
 
 	/** What a choice of who may message a linked agent means, as the Link an agent form says it. */
-	static String acceptsMeaning(tau.model.LinkedAgent.Accepts accepts) {
+	static String acceptsMeaning(tau.model.LinkedAgent.Accepts accepts, boolean keyed) {
 		return switch (accepts) {
 			case OWNER -> "Your agents, schedules and messages from Telegram or Discord are refused.";
-			case ANYONE -> "That is anyone your Home lets in, even without signing in if you have turned that on. "
-				+ "Each message is sent with your key.";
+			case ANYONE -> "That is anyone your Home lets in, even without signing in if you have turned that on."
+				+ (keyed ? " Each message is sent with your key." : "");
 			case NAMED -> "Those were named through your Home's own settings for this agent.";
 			default -> "Your own agents can hand it work, such as your assistant.";
 		};
@@ -329,8 +336,9 @@ public final class AgentInspector {
 		StatusLabel state = state(a);
 		state.setToolTipText(a.error());
 		title.add(state);
-		Chip kind = new Chip(a.standard() ? "Standard" : "Custom");
-		kind.setToolTipText(a.standard()
+		boolean link = linked(a) != null;
+		Chip kind = new Chip(link ? "Linked" : a.standard() ? "Standard" : "Custom");
+		kind.setToolTipText(link ? "An agent that lives outside Tau, which your Home reaches over A2A." : a.standard()
 			? APP_NAME + "'s standard agent: its model and instructions follow Settings and config.json."
 			: "Created from the agents pane; it keeps the model and instructions it was given.");
 		title.add(kind);

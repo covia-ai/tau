@@ -89,7 +89,6 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		default void setUnrestricted(String agentId, boolean unrestricted) {
 		}
 
-		/** Take back an Always allow, so its agent asks there again. */
 		/** Set who may message a linked agent. */
 		default void setLinkAccepts(String agentId, tau.model.LinkedAgent.Accepts who) {
 		}
@@ -98,6 +97,7 @@ public final class SessionViews extends JPanel implements AutoCloseable {
 		default void replaceLinkKey(String agentId, String secret) {
 		}
 
+		/** Take back an Always allow, so its agent asks there again. */
 		default void askAgain(tau.AllowedChange change) {
 		}
 

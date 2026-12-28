@@ -4306,7 +4306,7 @@ public final class Tau {
 				log.warn("Could not replace the key of agent {}: {}", agentId, e.toString());
 			}
 			String text = kept ? name + " has a new key, used from its next message."
-				: "Couldn't replace " + name + "'s key. The old one is still in place.";
+				: "Couldn't replace " + name + "'s key.";
 			SwingUtilities.invokeLater(() -> window.showSystemMessage(text));
 		}, "tau-link-key");
 		t.setDaemon(true);

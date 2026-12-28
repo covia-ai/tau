@@ -1639,7 +1639,7 @@ public final class ChatPanel extends JPanel {
 	 * Has the chat say once that a reply is slow, for the agents {@code linked}
 	 * accepts by id: a linked agent may be waiting for an answer to a question
 	 * the venue could not pass on (docs/REMOTE_AGENTS.md, "Linked agents").
-	 * A message sent meanwhile reaches it through the venue's queue.
+	 * A message sent meanwhile is handed to the task the agent has open.
 	 */
 	public void noteSlowReplies(java.util.function.Predicate<String> linked) {
 		this.slowReply = (linked != null) ? linked : id -> false;

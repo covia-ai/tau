@@ -166,8 +166,9 @@ go to, the name of the secret that keeps its key, and who may message it.
 
 A linked agent's reply is its text. When one is slow to answer, the chat says
 once that it may have asked something the venue could not pass on
-(`ChatPanel.noteSlowReplies`). A message the owner sends meanwhile reaches the
-agent through the venue's queue, as in any chat, and Stop ends the wait.
+(`ChatPanel.noteSlowReplies`). A message the owner sends meanwhile is handed
+straight to the task the agent has open; if it has none, the chat says the
+message could not be delivered. Stop ends the wait.
 
 ## Reaching the venue
 

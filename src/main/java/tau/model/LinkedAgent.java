@@ -67,8 +67,14 @@ public record LinkedAgent(String endpoint, String host, Accepts accepts) {
 	 * when it sends none.
 	 */
 	public static String keyName(ACell record) {
+		String secret = keyReference(record);
+		return (secret != null && secret.matches("s/[A-Za-z0-9_.-]+")) ? secret.substring(2) : null;
+	}
+
+	/** The reference to its key as the record holds it, in whatever form; null when it sends none. */
+	public static String keyReference(ACell record) {
 		String secret = text(RT.getIn(record, "agent", "auth", "secret"));
-		return (secret != null && secret.startsWith("s/") && secret.length() > 2) ? secret.substring(2) : null;
+		return (secret == null || secret.isBlank()) ? null : secret;
 	}
 
 	/**
