@@ -54,6 +54,8 @@ public final class JobList {
 	static final String OP_MESSAGE = "v/ops/job/message";
 	/** Covia's operation that adds a message to an agent's task. */
 	static final String OP_AGENT_MESSAGE = "v/ops/agent/message";
+	/** Covia's own operations that send a message to an agent elsewhere over A2A. */
+	public static final java.util.Set<String> A2A_SENDS = java.util.Set.of("v/ops/a2a/send", "v/ops/a2a/raw/send");
 	private static final AString K_PROGRESS = Strings.intern("progress");
 	private static final long TIMEOUT_SECONDS = 30;
 	private static final AString K_OWNER = Strings.intern("owner");
@@ -279,6 +281,18 @@ public final class JobList {
 		/** Whether it is a question put to the owner's Inbox, which is answered there and takes no message. */
 		public boolean inboxQuestion() {
 			return "hitl".equals(adapter()) || (operation != null && operation.endsWith("/hitl/request"));
+		}
+
+		/**
+		 * Whether this venue itself sent a message to an agent elsewhere over
+		 * A2A in this job: a chat or task with one of the owner's agents, or
+		 * Covia's own A2A send. Only then is the failure code this venue's own
+		 * account of how far the message got; a job followed on another venue
+		 * carries that venue's.
+		 */
+		public boolean sentToAgentHere() {
+			if (RT.getIn(record, "delegation", "remoteId") != null) return false;
+			return askedAnAgent() || (operation != null && A2A_SENDS.contains(operation));
 		}
 
 		/** Whether Covia's agent adapter runs it: an agent was asked, in a chat or by a task. */

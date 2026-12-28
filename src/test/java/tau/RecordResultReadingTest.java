@@ -97,6 +97,10 @@ class RecordResultReadingTest {
 		assertEquals(List.of(), hosts(Departures.fromJobs(jobs(unsent), OWNER, Departures.Lookup.NONE)));
 		AMap<AString, ACell> unsure = unsent.assoc(Fields.ERROR_CODE, Strings.create("a2a:no-response"));
 		assertEquals(List.of("agents.example.org"), hosts(Departures.fromJobs(jobs(unsure), OWNER, Departures.Lookup.NONE)));
+		// The code is read for this venue's own send alone: a job followed on another venue keeps its step.
+		AMap<AString, ACell> elsewhere = m(Fields.OP, "v/ops/remoteagent/request", Fields.CALLER, OWNER, Fields.STATUS, "FAILED",
+			Fields.CREATED, 7L, Fields.INPUT, m("url", "https://venue.example.org"), Fields.ERROR_CODE, "a2a:not-sent");
+		assertEquals(List.of("venue.example.org"), hosts(Departures.fromJobs(jobs(elsewhere), OWNER, Departures.Lookup.NONE)));
 		// An agent's own A2A call names an import, and its conversation already holds it.
 		AMap<AString, ACell> call = m(Fields.OP, "v/ops/a2a/send", Fields.CALLER, OWNER + ":g:Tau", Fields.STATUS, "COMPLETE",
 			Fields.CREATED, 6L, Fields.INPUT, m("agent", "w/a2a/agents/mina", "message", "hello"));

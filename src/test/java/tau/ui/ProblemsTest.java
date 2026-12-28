@@ -61,13 +61,18 @@ class ProblemsTest {
 		assertTrue(Problems.classify("Remote agent did not acknowledge the message (HTTP 504)").what().contains("may or may not"));
 		assertEquals(Problems.Kind.LINKED_AGENT,
 			Problems.classify("Remote task FAILED: Capability denied: requires crud/write on w/x").kind(), "its refusal, not this computer's");
-		// Covia's codes say how far a message got, whatever the words: whether sending again is safe.
-		Problems.Problem unsent = Problems.classify("x", new tau.FailureCode("a2a:not-sent", null));
+		// Covia's codes say how far a message got: whether sending again is safe.
+		Problems.Problem unsent = Problems.classify("Could not connect to the A2A agent at https://agents.example.org, so it did "
+			+ "not receive the message; check that it is running and retry", new tau.FailureCode("a2a:not-sent", null));
 		assertEquals(Problems.Kind.LINKED_AGENT, unsent.kind());
 		assertEquals(Problems.SEND_AGAIN, unsent.tryThis());
-		assertEquals(Problems.CHECK_FIRST, Problems.classify("x", new tau.FailureCode("a2a:no-response", null)).tryThis());
-		assertNotEquals(Problems.Kind.LINKED_AGENT, Problems.classify("x", new tau.FailureCode("mcp:no-response", null)).kind(),
-			"a tool server's own code is not an agent's");
+		assertEquals(Problems.CHECK_FIRST, Problems.classify("The agent at https://agents.example.org did not confirm this message, "
+			+ "so it may have received it; it will not be sent again, so check with the agent before you repeat it",
+			new tau.FailureCode("a2a:no-response", null)).tryThis());
+		// A model's and a tool server's codes end the same way and are not an agent's.
+		assertEquals(Problems.Kind.MODEL_TOO_SLOW,
+			Problems.classify("LLM call timed out after 50s", new tau.FailureCode("model:no-response", null)).kind());
+		assertNotEquals(Problems.Kind.LINKED_AGENT, Problems.classify("x", new tau.FailureCode("mcp:no-response", null)).kind());
 		Problems.Problem unknown = Problems.classify("Remote SendMessage error: {\"message\":\"no such conversation\"}");
 		assertEquals(Problems.Kind.LINKED_AGENT, unknown.kind());
 		assertTrue(unknown.tryThis().contains("start a new chat"), unknown.tryThis());

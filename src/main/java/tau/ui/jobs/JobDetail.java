@@ -165,9 +165,11 @@ final class JobDetail extends JPanel implements AutoCloseable {
 			rows.copyable("What next", whatNext(job));
 		}
 		// How far a message to an agent elsewhere got, when the failure says: whether sending again is safe.
-		String after = tau.ui.Problems.afterAgentFailure(tau.FailureCode.of(job.record()));
-		if (after != null && job.error() != null) rows.copyable("What next", after);
-		if (job.timedOut()) {
+		String after = job.sentToAgentHere() ? tau.ui.Problems.afterAgentFailure(tau.FailureCode.of(job.record())) : null;
+		if (after != null && job.error() != null && !job.waiting() && !job.timedOut()) {
+			rows.copyable("What next", after);
+			if (job.updated() > 0) rows.copyable("Finished", Times.exact(job.updated()));
+		} else if (job.timedOut()) {
 			rows.copyable("Timed out", job.updated() > 0 ? Times.exact(job.updated()) : null);
 			// What the runtime does next, and nothing it does not: no resume, no retry.
 			rows.copyable("What next", "It ran out of time and won't go on by itself. It can't be resumed or retried. "

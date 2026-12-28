@@ -18,17 +18,21 @@ public record FailureCode(String code, AMap<AString, ACell> info) {
 
 	/** Covia's code for a message to an agent elsewhere that never left: nothing could be connected to. */
 	public static final String AGENT_NOT_SENT = "a2a:not-sent";
-	/** The end of Covia's code for a message an agent elsewhere may have received without confirming it ({@code a2a:no-response}). */
-	public static final String AGENT_NO_RESPONSE = ":no-response";
+	/** Covia's code for a message an agent elsewhere may have received without confirming it. */
+	public static final String AGENT_NO_RESPONSE = "a2a:no-response";
 
 	/** Whether this says a message to an agent elsewhere was never sent. */
 	public boolean agentNotSent() {
 		return AGENT_NOT_SENT.equals(code);
 	}
 
-	/** Whether this says an agent elsewhere may have a message it did not confirm. A tool server's own such code is not this. */
+	/**
+	 * Whether this says an agent elsewhere may have a message it did not
+	 * confirm. The code is named whole: a model's and a tool server's own
+	 * codes end the same way and mean something else.
+	 */
 	public boolean agentMayHaveIt() {
-		return code != null && code.endsWith(AGENT_NO_RESPONSE) && !code.startsWith("mcp:");
+		return AGENT_NO_RESPONSE.equals(code);
 	}
 
 	/** A failure that has none. */
