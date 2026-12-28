@@ -22,6 +22,7 @@ import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import convex.core.data.ACell;
 import convex.core.data.prim.CVMLong;
@@ -279,11 +280,13 @@ class WatcherTest {
 	}
 
 	@Test
-	void aSlowReadOrViewHoldsUpNoWriter() throws Exception {
+	@Timeout(30)
+	void aSlowReadHoldsUpNoWriter() throws Exception {
 		CountDownLatch reading = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
 		AtomicBoolean slow = new AtomicBoolean();
 		SwingUtilities.invokeAndWait(() -> watcher.add(view, component, () -> {
+			ACell value = component.value();
 			if (slow.get()) {
 				reading.countDown();
 				try {
@@ -292,7 +295,7 @@ class WatcherTest {
 					throw new IllegalStateException(e);
 				}
 			}
-			return component.value();
+			return value;
 		}, seen::add, null));
 		show(true);
 		slow.set(true);
@@ -306,7 +309,8 @@ class WatcherTest {
 		release.countDown();
 		reader.join();
 		changes();
-		assertEquals(CVMLong.create(4), seen.get(seen.size() - 1), "what was written during the read is not missed");
+		assertEquals(List.of(CVMLong.create(1), CVMLong.create(2), CVMLong.create(4)), seen,
+			"what was written during the read is read again");
 	}
 
 	@Test
@@ -415,20 +419,89 @@ class WatcherTest {
 		assertEquals(CVMLong.create(2), seen.get(seen.size() - 1));
 	}
 
-	/** With its next pass an hour away, only the change can have woken the thread. */
+	/** Nothing reads a watch again until its component changes, so one that fails must not cost the others theirs. */
 	@Test
-	void aChangeWakesTheThread() throws Exception {
-		Watcher running = new Watcher(true, onScreen::contains, minimised::contains);
-		running.periodMillis = TimeUnit.HOURS.toMillis(1);
-		running.start();
-		try {
-			BlockingQueue<ACell> told = new LinkedBlockingQueue<>();
-			SwingUtilities.invokeAndWait(() -> running.add(null, component, component::value, told::add, null));
-			assertEquals(CVMLong.create(1), told.poll(10, TimeUnit.SECONDS));
-			root.set(CVMLong.create(2));
-			assertEquals(CVMLong.create(2), told.poll(10, TimeUnit.SECONDS));
-		} finally {
-			running.stop();
+	void aFailedReadOrViewCostsTheOthersNothing() throws Exception {
+		AtomicBoolean broken = new AtomicBoolean();
+		List<ACell> others = new ArrayList<>();
+		SwingUtilities.invokeAndWait(() -> {
+			for (int i = 0; i < 4; i++) {
+				watcher.add(view, component, component::value, others::add, null);
+				watcher.add(view, component, () -> {
+					if (broken.get()) throw new StackOverflowError("a read");
+					return component.value();
+				}, seen::add, null);
+				watcher.add(view, component, component::value, value -> {
+					if (broken.get()) throw new StackOverflowError("a view");
+				}, null);
+			}
+		});
+		show(true);
+		assertEquals(4, others.size());
+		broken.set(true);
+		root.set(CVMLong.create(2));
+		try (var reads = tau.ExpectedLogs.warn(Watcher.class, "Could not read a watched lattice component");
+				var views = tau.ExpectedLogs.warn(Watcher.class, "A view failed to take a lattice value")) {
+			changes();
+		}
+		assertEquals(8, others.size());
+		broken.set(false);
+		pass();
+		assertEquals(8, seen.size(), "and those that failed to read are read again");
+	}
+
+	/** A callback that opens a dialog runs the event queue inside itself, so a later value can land first. */
+	@Test
+	void anOlderValueNeverReplacesANewerOne() throws Exception {
+		AtomicBoolean dialog = new AtomicBoolean();
+		SwingUtilities.invokeAndWait(() -> {
+			for (int i = 0; i < 2; i++) { // whichever comes first in the batch opens the dialog
+				List<ACell> mine = new ArrayList<>();
+				shown.add(mine);
+				watcher.add(view, component, component::value, value -> {
+					if (value.equals(CVMLong.create(2)) && dialog.compareAndSet(false, true)) {
+						root.set(CVMLong.create(3));
+						watcher.changes();
+						java.awt.SecondaryLoop loop = java.awt.Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
+						SwingUtilities.invokeLater(loop::exit);
+						loop.enter();
+					}
+					mine.add(value);
+				}, null);
+			}
+		});
+		show(true);
+		root.set(CVMLong.create(2));
+		changes();
+		settle();
+		assertTrue(dialog.get());
+		int right = 0;
+		for (List<ACell> mine : shown) if (mine.equals(List.of(CVMLong.create(1), CVMLong.create(3)))) right++;
+		assertEquals(1, right, "the view whose value waited behind the dialog: " + shown);
+	}
+
+	private final List<List<ACell>> shown = new ArrayList<>();
+
+	/** With its next pass an hour away, only the change, or a refresh, can have woken the thread. */
+	@Test
+	void aChangeWakesTheThreadAndARefreshDoesNotWaitForABurst() throws Exception {
+		for (boolean gather : new boolean[] { false, true }) {
+			root.set(CVMLong.create(1));
+			Watcher running = new Watcher(true, onScreen::contains, minimised::contains);
+			running.periodMillis = TimeUnit.HOURS.toMillis(1);
+			running.gatherMillis = gather ? TimeUnit.HOURS.toMillis(1) : 0;
+			running.start();
+			try {
+				BlockingQueue<ACell> told = new LinkedBlockingQueue<>();
+				List<Watcher.Watch<ACell>> made = new ArrayList<>();
+				SwingUtilities.invokeAndWait(() -> made.add(running.add(null, component, component::value, told::add, null)));
+				assertEquals(CVMLong.create(1), told.poll(10, TimeUnit.SECONDS));
+				root.set(CVMLong.create(2));
+				if (gather) made.get(0).refresh();
+				assertEquals(CVMLong.create(2), told.poll(10, TimeUnit.SECONDS));
+			} finally {
+				running.stop();
+			}
 		}
 	}
 }

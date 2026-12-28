@@ -63,7 +63,7 @@ public final class Watcher {
 	/** How long after one pass the next starts. */
 	static final long PERIOD_MILLIS = 1000;
 	/**
-	 * The least time between two reads of what has changed. The first change
+	 * How long a read of what has changed puts off the next. The first change
 	 * after a quiet spell is read at once; a chat turn makes several a second,
 	 * and a view may do real work for each it is told of.
 	 */
@@ -80,6 +80,7 @@ public final class Watcher {
 	private volatile boolean stopped;
 	/** How long after one pass the next starts; a test may put it off to see what wakes the thread. */
 	long periodMillis = PERIOD_MILLIS;
+	long gatherMillis = GATHER_MILLIS;
 	final Predicate<Component> showing;
 	final Predicate<Component> minimised;
 
@@ -115,7 +116,7 @@ public final class Watcher {
 	/** The watcher's thread: sleeps until the next pass is due or something is marked. */
 	private void run() {
 		long period = TimeUnit.MILLISECONDS.toNanos(periodMillis);
-		long gather = TimeUnit.MILLISECONDS.toNanos(GATHER_MILLIS);
+		long gather = TimeUnit.MILLISECONDS.toNanos(gatherMillis);
 		long passed = System.nanoTime();
 		long read = passed - gather;
 		while (!stopped) {
@@ -314,8 +315,8 @@ public final class Watcher {
 		try {
 			List<Runnable> work = new ArrayList<>();
 			for (Watch<?> watch : live) {
-				changed |= watch.stale && watch.subscribed;
-				if (watch.stale || (all && !watch.subscribed)) work.add(watch.sample());
+				changed |= watch.stale && watch.subscribed && watch.active;
+				if (watch.stale || (all && (watch.retry || !watch.subscribed))) work.add(watch.sample());
 				else if (all) work.add(watch::check);
 			}
 			post(work);
@@ -329,7 +330,13 @@ public final class Watcher {
 	private static void post(List<Runnable> work) {
 		if (work.isEmpty()) return;
 		SwingUtilities.invokeLater(() -> {
-			for (Runnable step : work) step.run();
+			for (Runnable step : work) {
+				try {
+					step.run();
+				} catch (Throwable t) {
+					log.warn("A view failed to take a lattice value", t); // the other views still have theirs to come
+				}
+			}
 		});
 	}
 
@@ -347,8 +354,10 @@ public final class Watcher {
 		private convex.lattice.Watch subscription;
 		/** Whether the lattice says when {@link #source} changes. */
 		volatile boolean subscribed;
-		/** The value may have changed since it was last read. */
+		/** The lattice says the value has changed since it was last read, or a view has asked. */
 		volatile boolean stale;
+		/** The last read came to nothing, so the next pass reads again. */
+		volatile boolean retry;
 		private final Supplier<V> read;
 		private final Consumer<? super V> changed;
 		/** Told that there is no value, or null for a view that keeps what it showed. */
@@ -362,6 +371,10 @@ public final class Watcher {
 		private volatile V last;
 		/** Values on their way to the event thread: until they land, {@link #last} is not what the view will show. */
 		private final AtomicInteger underWay = new AtomicInteger();
+		/** The watcher's thread: how many it has sent. */
+		private long sent;
+		/** Event thread: the newest to have landed. */
+		private long landed;
 		private volatile boolean delivered;
 		private boolean failing; // the watcher's thread only
 
@@ -421,21 +434,22 @@ public final class Watcher {
 		Runnable sample() {
 			if (closed || !active) return this::check;
 			stale = false; // before the read: a change during it is read again
+			retry = false;
 			V value;
 			try {
 				value = read.get();
 			} catch (MissingValueException e) {
 				value = null; // nothing written there: the view keeps what it showed
-			} catch (RuntimeException e) {
+			} catch (Throwable e) { // whatever it is, it must not take the other watches' values with it
 				if (!failing) log.warn("Could not read a watched lattice component; showing its last value", e);
 				failing = true;
-				stale = true; // tried again at the next pass
+				retry = true;
 				return this::check;
 			}
 			failing = false;
 			if (value == null) {
 				if (gone != null) return landing(this::departed);
-				stale = true; // looked for again at the next pass: some reads give null when they fail
+				retry = true; // some reads give null when they fail
 				return this::check;
 			}
 			if (delivered && underWay.get() == 0 && Objects.equals(value, last)) return this::check;
@@ -446,10 +460,14 @@ public final class Watcher {
 		/** {@code step} for the event thread to run if the view still wants values. */
 		private Runnable landing(Runnable step) {
 			underWay.incrementAndGet();
+			long number = ++sent;
 			return () -> {
 				try {
+					// A view that opens a dialog lets later values land before the rest of its own batch.
+					if (number < landed) return;
+					landed = number;
 					if (check()) step.run();
-					else stale = true; // minimised meanwhile: read once it is back
+					else retry = true; // minimised meanwhile: read once it is back
 				} finally {
 					underWay.decrementAndGet();
 				}
@@ -469,7 +487,7 @@ public final class Watcher {
 			}
 			boolean was = active;
 			active = !watcher.minimised.test(view);
-			if (active && !was && stale) watcher.refresh(this); // changed while minimised
+			if (active && !was && (stale || retry)) watcher.refresh(this); // changed while minimised
 			return active;
 		}
 

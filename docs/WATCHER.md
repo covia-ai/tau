@@ -16,7 +16,7 @@ component has changed, and the watcher reads it and tells whoever asked. It live
   watcher's thread: it takes no lock, reads no value and never waits. Put no
   work there.
 - **One thread does the reading.** It reads the first change after a quiet
-  spell at once, and then at most once a second while changes go on.
+  spell at once, and then about once a second while changes go on.
 - **Hidden views pause; observers continue.** View watches follow Swing's
   showing state and pause while minimised. Explicit observers do not.
 - **A view can ask to be told its value has gone.** One that does not keeps
@@ -60,6 +60,10 @@ ends, as the app does for the Inbox on lock, principal switch and exit
    values. A burst is one read: after one, the next waits a second, unless a
    view comes on screen or asks for a refresh.
 3. Changed values are delivered together on Swing's event thread.
+
+Nothing reads a component again until it changes, so a delivery must never be
+lost: one read or view that fails costs the others nothing, and an older value
+that lands after a newer one is dropped.
 
 Once a second a pass also reads what has no component to watch, tries a failed
 read again, and checks that each view is still on screen. The next pass starts
