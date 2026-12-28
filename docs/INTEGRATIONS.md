@@ -121,8 +121,8 @@ builds download what they depend on). The same settings cover any
 project, they are what a job starts with: an agent that may run Claude Code can
 choose a different spending limit, commands or internet use for one job. Your
 GitHub sign-in and your accounts in Claude Code aren't among those choices, but
-a job given other commands can do anything you can, including use those
-sign-ins.
+a job given commands that run any code can do anything you can, including use
+those sign-ins.
 A project you declare in `config.json`
 sets its own options and runs without this page, since declaring it was your
 choice, but **Turn off** stops every project, yours included, until you turn
@@ -139,7 +139,7 @@ sub-agent tools, and the shell commands of building, testing, package
 managers, git and looking around, across the common languages; the list is
 `ClaudeCode.DEVELOPER_TOOLS`. Headless, nobody can answer a prompt, so those
 go through without one and anything else is refused (Claude Code's `dontAsk`
-mode). The list leaves out on purpose whatever runs arbitrary code, and general
+mode), apart from Claude Code's own read-only commands in the folder. The list leaves out on purpose whatever runs arbitrary code, and general
 file commands: interpreters (`python`, `node`, `java`, `jshell`),
 runners of downloaded packages (`npx`, `pipx`, `uv`), wrappers that run
 another command (`xargs`, `timeout`), file readers and writers (`cat`,
@@ -182,9 +182,9 @@ left out, and the others go on working. It is back once it answers, or when you
 next open the page. A conversation Claude Code already has open carries on
 where it started.
 
-Only you can choose a folder: no operation reads or changes the list, so an
-agent cannot add one, and the choice gives agents nothing beyond running
-Claude Code in that folder. Tau refuses a folder that
+You choose folders on this page: no operation reads or changes the list, and
+the choice gives agents nothing beyond running Claude Code in that folder. Tau
+refuses a folder that
 would show a job its own settings or data: the data folder (`~/.tau`) or
 anything in it but `code/`, a folder that holds the data folder (your home
 folder, for one), a folder that holds the store when `config.json` keeps

@@ -86,7 +86,8 @@ public final class ClaudeCode {
 	 * {@code tee}, {@code sed}, {@code awk}, {@code find}, archive tools), and
 	 * the ways to move data out or destroy ({@code curl}, {@code ssh},
 	 * {@code rm}). In the default mode ({@link #options}) whatever is not on
-	 * the list is refused. This is a narrowing, not a sandbox: what is on the
+	 * the list is refused, apart from Claude Code's own read-only commands in
+	 * the project. This is a narrowing, not a sandbox: what is on the
 	 * list can reach files outside the project, a build tool runs the project's
 	 * own build scripts, and git runs its hooks, so a checkout the agent may
 	 * change can still run code as the owner.</p>
