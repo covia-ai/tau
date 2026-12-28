@@ -117,9 +117,13 @@ passphrase is accepted.
   owner's in it but what they have just written.
 - **A start that fails goes back to the unlock dialog**, with the reason, where
   it can be tried again. So does a stored passphrase that does not work.
-- **A takeover comes before the window**, which shows only once the other
-  instance has gone: two windows are never on screen together. An `--unlock`
-  launch shows no window until the venue is up.
+- **A takeover doesn't hold the window up for long.** It is made meanwhile, and
+  shows as soon as the other instance has put its own away: two windows are
+  never on screen together. That instance has still to save and end, which only
+  the venue waits for. The new window opens where the old one was, or,
+  if that was minimised, where it was last closed. If the old one is slow to go,
+  the unlock dialog says what is being waited for until it has.
+- **An `--unlock` launch shows no window** until the venue is up.
 
 The window and the venue load many classes at the same moment. Convex's core
 data classes refer to one another as they load, and two threads that enter such
@@ -180,7 +184,10 @@ These calls deliberately use `v/ops/brightside/info` and
 `v/ops/brightside/shutdown` so an older running instance can be replaced.
 The newcomer waits for the listener, process and store lock to be released:
 a closed port alone does not mean the store has finished flushing. Only then
-does it open the venue. `TakeoverIT` exercises the private-venue handshake.
+does it open the venue. The incumbent puts its window away before it answers the
+shutdown request, and says so (`offScreen`); an older one, which doesn't say, has
+none once its port closes, or, when that took over four seconds, once its
+process ends. `TakeoverIT` exercises the private-venue handshake.
 
 ## Restart and relaunch
 

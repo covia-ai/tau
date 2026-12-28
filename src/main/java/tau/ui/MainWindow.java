@@ -3447,6 +3447,7 @@ public final class MainWindow extends JFrame {
 
 	/** Remembers the window's size, place and maximised state, as it stands. Event thread. */
 	public void saveGeometry() {
+		if ((getExtendedState() & Frame.ICONIFIED) != 0) return; // Windows puts a minimised window far off the screen
 		boolean max = (getExtendedState() & Frame.MAXIMIZED_BOTH) == Frame.MAXIMIZED_BOTH;
 		app.setUiPref("window.maximised", Boolean.toString(max));
 		if (!max) {
@@ -3454,8 +3455,8 @@ public final class MainWindow extends JFrame {
 		}
 	}
 
-	/** A remembered size and place, if it still fits a screen; else about 1200 × 800, centred. */
-	private void restoreGeometry() {
+	/** Takes the remembered size and place, if it still fits a screen; else about 1200 × 800, centred. Event thread. */
+	public void restoreGeometry() {
 		String b = app.uiPref("window.bounds", null);
 		java.awt.Rectangle r = null;
 		if (b != null) {
@@ -3475,7 +3476,7 @@ public final class MainWindow extends JFrame {
 			setSize(Math.min(DEFAULT_WIDTH, screen.width), Math.min(DEFAULT_HEIGHT, screen.height));
 			setLocationRelativeTo(null);
 		}
-		if ("true".equals(app.uiPref("window.maximised", "false"))) setExtendedState(Frame.MAXIMIZED_BOTH);
+		setExtendedState("true".equals(app.uiPref("window.maximised", "false")) ? Frame.MAXIMIZED_BOTH : Frame.NORMAL);
 	}
 
 	private static boolean onAScreen(java.awt.Rectangle r) {

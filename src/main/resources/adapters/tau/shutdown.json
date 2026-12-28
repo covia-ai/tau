@@ -10,7 +10,8 @@
 		"output": {
 			"type": "object",
 			"properties": {
-				"accepted": { "type": "boolean", "description": "True when the operator was authorised and shutdown was scheduled." }
+				"accepted": { "type": "boolean", "description": "True when the operator was authorised and shutdown was scheduled." },
+				"offScreen": { "type": "boolean", "description": "True when this Tau has no window left on the screen." }
 			}
 		}
 	}
