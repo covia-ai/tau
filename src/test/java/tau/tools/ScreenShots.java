@@ -710,7 +710,6 @@ public final class ScreenShots {
 			});
 		}
 
-		/** One sample request from the identity the app acts as (sample only; it never reaches the venue). */
 		/**
 		 * The reply in flight with the figure beside its step line, at {@code beat}:
 		 * the chat's own thinking row, staged without a model call.

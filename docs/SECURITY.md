@@ -323,13 +323,13 @@ web tooling can reach the authenticated API. Bound to any other address, the
 venue refuses those preflights unless `allowPrivateNetwork` is set. Browser
 pages may call the venue only from this computer (`corsOrigins` is
 `"loopback"`). Covia's own default also lets in Covia's hosted apps, and any
-website once the venue is bound beyond this computer or sits behind a proxy,
-which could then read the venue's discovery route (`/api/v1/status`, which
-answers without a key and names the venue, its identity and its version).
-These are defaults: `config.json` overrides the
-venue map, including bind, CORS and authentication. The endpoint is plain
-HTTP; binding beyond loopback needs a TLS boundary and restrictive policy, and
-a reviewer inspects the effective configuration first. Authenticating is
+website once the venue is bound beyond this computer or `trustedProxies` names
+a proxy, which could then read the venue's discovery route (`/api/v1/status`,
+which answers without a key and names the venue, its identity and its version).
+These are defaults: `config.json` overrides the venue map, including bind, CORS
+and authentication. The endpoint is plain HTTP; binding beyond loopback needs a
+TLS boundary and restrictive policy, and a reviewer inspects the effective
+configuration first. Authenticating is
 not admission: the venue creates no user on first sign-in, so a process on
 this computer that signs its own login with a fresh key is refused, and only
 the owner, the users the owner adds and the named tokens and logins the owner

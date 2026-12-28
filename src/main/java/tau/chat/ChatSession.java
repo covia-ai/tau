@@ -261,8 +261,8 @@ public final class ChatSession {
 	/**
 	 * Re-apply the agent's configuration (e.g. a new model chosen in Settings).
 	 *
-	 * @return true if it applied now; false if the agent is busy (a reply in
-	 *         flight) and it will apply on the next message instead
+	 * @return true if it applied now, from the agent's next turn; false if the
+	 *         venue refused it, to be tried again with the next message
 	 */
 	public synchronized boolean reconfigure(AppConfig.Chat config) throws Exception {
 		this.config = config;
@@ -318,9 +318,8 @@ public final class ChatSession {
 	 * session object.
 	 *
 	 * @return true if the configuration is in force; false if the agent exists
-	 *         but could not be updated yet (e.g. it is mid-cycle) — chatting
-	 *         still works on its previous configuration and the update is
-	 *         retried on the next call
+	 *         but could not be updated — chatting still works on its previous
+	 *         configuration and the update is retried on the next call
 	 * @throws Exception if the agent does not exist and cannot be created
 	 */
 	public synchronized boolean ensureAgent() throws Exception {

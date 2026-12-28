@@ -397,7 +397,7 @@ public final class SchedulePanel extends SettingsPage {
 			summary.add(new StatTile("loader-circle", Tone.ACCENT, "Last runs", running + " running",
 				(running == 1 ? "For " : "The longest for ") + Times.elapsed(now - longest.lastFiredAt())));
 		} else {
-			summary.add(new StatTile("circle-check", Tone.SUCCESS, "Last runs", "No failures", "Of those tracked"));
+			summary.add(new StatTile("circle-check", Tone.SUCCESS, "Last runs", "No failures", "Of those with a record"));
 		}
 	}
 
@@ -832,8 +832,8 @@ public final class SchedulePanel extends SettingsPage {
 		if (e.lastFiredAt() <= 0) return outcome("hourglass", Tone.MUTED, "Not run yet", null);
 		String s = e.lastStatus();
 		if (s == null) {
-			return outcome("history", Tone.MUTED, "Ran", e.tracked() ? "There is no record of this run, so how it went isn't known"
-				: "Runs aren't kept, so how it went isn't known");
+			return e.tracked() ? outcome("history", Tone.MUTED, "No record", "Its last run left no record, so how it went isn't known")
+				: outcome("history", Tone.MUTED, "Ran", "Runs aren't kept, so how it went isn't known");
 		}
 		JobStatus status = new JobStatus(s);
 		if (JobList.Group.of(s) == JobList.Group.WAITING) status.setToolTipText("Answer the question in your Inbox");

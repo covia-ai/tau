@@ -225,7 +225,7 @@ public final class AppConfig {
 			Config.AUTH, Maps.of(Config.PUBLIC, Maps.of(Config.ENABLED, false)),
 			// Browser pages may call the venue only from this computer. Covia's own
 			// default also lets in its hosted apps, and any website once the venue
-			// is bound wider or sits behind a proxy, which could then read the open
+			// is bound wider or trusts a proxy, and it could then read the open
 			// discovery route (/api/v1/status: name, identity, version). The venue's
 			// own dashboard is same-origin and unaffected; local web tooling on
 			// another localhost port still works.
