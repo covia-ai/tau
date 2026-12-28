@@ -63,11 +63,16 @@ public final class JobLooks {
 		};
 	}
 
+	/** Who started it, saying so when a schedule did it for them: "You, on a schedule". */
+	static String startedHow(JobList.Job job) {
+		return startedBy(job) + (job.scheduled() ? ", on a schedule" : "");
+	}
+
 	/** The line under a job's title: what it ran, who started it, when, and for how long. */
 	static String meta(JobList.Job job, long now) {
 		StringBuilder line = new StringBuilder();
 		if (job.purpose() != null) line.append(tau.JobList.onScreen(job.name())).append(" · ");
-		line.append(startedBy(job));
+		line.append(startedHow(job));
 		if (job.created() > 0) line.append(" · ").append(Times.relative(job.created(), now));
 		if (job.created() > 0 && !"PENDING".equals(job.status())) {
 			line.append(" · ").append(job.ended() ? "took " : "for ").append(Times.elapsed(job.elapsed(now)));

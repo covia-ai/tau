@@ -1013,6 +1013,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void openSchedule() {
+				showSettings(SettingsScreen.Tab.SCHEDULE);
+			}
+
+			@Override
 			public void openConversation(String agentId, String sessionId) {
 				MainWindow.this.openConversation(agentId, sessionId);
 			}
