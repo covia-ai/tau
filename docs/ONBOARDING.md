@@ -96,9 +96,10 @@ unlock window, never a wrong passphrase, and recovery works without either
 
 - **Models:** the default model, and its provider's key. Neither belongs to
   one agent, and the page says so. The default is what new agents start with.
-  Your main assistant and the gods are kept on it, and an agent your assistant
-  made without a model of its own follows the assistant's. An agent with a
-  model of its own keeps it. The page names the agents of both kinds, and with
+  The gods are kept on it, and so is your main assistant until you give it a
+  model of its own; an agent your assistant made without one follows the
+  assistant's. An agent with a model of its own keeps it, and is changed on its
+  page ([IDENTITY.md](IDENTITY.md#an-agents-model)). The page names the agents of both kinds, and with
   another model chosen says which of them saving would change (`ModelReach`).
   A key is shared by every agent on that provider's models. *Save key* stores
   one and leaves the default as it is, going back to the default's provider if
@@ -146,7 +147,7 @@ checks this whenever an agent is created or updated, from what the model's
 provider declares and, for Ollama, from what the installed model says it can
 do, and answers with a warning. Tau asks the model nothing itself: when that
 warning comes back, the chat says once that the model may not be able to use
-tools and to choose another, on a change of model in *Settings → Models*, for
+tools and to choose another, on a change of an agent's model or of the default, for
 a new agent, and with the first message of a launch (`chat/ToolWarnings`).
 
 A chat with no messages offers three things to try under the greeting, each a

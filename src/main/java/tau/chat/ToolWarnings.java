@@ -65,12 +65,9 @@ public final class ToolWarnings {
 
 	/**
 	 * What the owner is told, naming the model as the pickers do.
-	 * {@code standard}: the agent is the owner's assistant, whose model
-	 * Settings chooses; any other agent keeps the model it was made with.
 	 */
-	public static String sentence(String model, boolean standard) {
+	public static String sentence(String model) {
 		return model + " may not be able to use tools. Without them an agent can only talk: it cannot read files, "
-			+ "remember or use the web. " + (standard ? "Choose another model in Settings → Models."
-				: "An agent made with another model can.");
+			+ "remember or use the web. To choose another, press the model's name by the message box.";
 	}
 }

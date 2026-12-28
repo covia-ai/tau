@@ -248,7 +248,8 @@ public final class ChatSession {
 	/** Covia's note that the owner has no skills of their own yet, which it documents as no fault. */
 	private static final String NO_OWN_SKILLS = "skillset empty: " + USER_SKILLSET;
 
-	private static List<String> warnings(ACell created) {
+	/** What the venue warned of when it answered {@code created}, an agent's creation or update, in its own words. */
+	public static List<String> warnings(ACell created) {
 		List<String> out = new ArrayList<>();
 		AVector<ACell> warnings = RT.ensureVector(RT.getIn(created, Fields.WARNINGS));
 		for (long i = 0; warnings != null && i < warnings.count(); i++) {
@@ -354,7 +355,8 @@ public final class ChatSession {
 			}
 			// Authority is an explicit owner/admin decision. Omit caps from the
 			// merge so even a concurrent restriction survives ordinary chat setup.
-			input = input.assoc(Fields.CONFIG, agentConfig.dissoc(Fields.CAPS));
+			input = input.assoc(Fields.CONFIG, tau.model.AgentModel.routed(agentConfig.dissoc(Fields.CAPS),
+				RT.getIn(info, Fields.CONFIG), config.llmOperation()));
 			// agent:update is a recursive *merge* (vectors replace, maps merge), not
 			// a replace: tools/skillsets/context above are re-applied wholesale, but
 			// a `loads` pin dropped from this map would linger on existing agents.

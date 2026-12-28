@@ -54,6 +54,7 @@ public final class AgentInfo {
 	 * {@code permissions}: its grants as the venue holds them, each with when it asks first.
 	 * {@code always}: the changes the owner always allows it ({@link AllowedChange}).
 	 * {@code limit}: how many tool steps it may take in a turn, null where no such limit applies.
+	 * {@code uses}: its model, where that comes from and whose key it is on, null where none was read.
 	 */
 	public record Summary(String id, String name, String did, String ownerDID, String ownerName, boolean standard,
 			String status, String error, long tasks, long timelineLength,
@@ -61,7 +62,8 @@ public final class AgentInfo {
 			boolean defaultTools, List<String> tools, List<String> skillsets, List<Pin> pins, List<String> context,
 			List<String> unavailable, int conversations, long lastActive, String rawJson,
 				List<tau.model.AgentPermissions.Grant> permissions,
-			tau.model.PrivateAgent.State privacy, List<AllowedChange> always, tau.model.TurnLimit limit) {
+			tau.model.PrivateAgent.State privacy, List<AllowedChange> always, tau.model.TurnLimit limit,
+			tau.model.AgentModel uses) {
 
 		/** As above, for an agent the owner always allows nothing, its limit not read. */
 		public Summary(String id, String name, String did, String ownerDID, String ownerName, boolean standard,
@@ -73,21 +75,28 @@ public final class AgentInfo {
 				tau.model.PrivateAgent.State privacy) {
 			this(id, name, did, ownerDID, ownerName, standard, status, error, tasks, timelineLength, model, operation,
 				systemPrompt, defaultTools, tools, skillsets, pins, context, unavailable, conversations, lastActive,
-				rawJson, permissions, privacy, List.of(), null);
+				rawJson, permissions, privacy, List.of(), null, null);
 		}
 
 		/** This, with the changes {@code all} of the owner's agents are always allowed cut down to its own. */
 		public Summary allowing(List<AllowedChange> all) {
 			return new Summary(id, name, did, ownerDID, ownerName, standard, status, error, tasks, timelineLength, model,
 				operation, systemPrompt, defaultTools, tools, skillsets, pins, context, unavailable, conversations,
-				lastActive, rawJson, permissions, privacy, all.stream().filter(a -> a.agent().equals(id)).toList(), limit);
+				lastActive, rawJson, permissions, privacy, all.stream().filter(a -> a.agent().equals(id)).toList(), limit, uses);
 		}
 
 		/** This, with how many tool steps it may take in a turn (null: no such limit applies). */
 		public Summary limited(tau.model.TurnLimit limit) {
 			return new Summary(id, name, did, ownerDID, ownerName, standard, status, error, tasks, timelineLength, model,
 				operation, systemPrompt, defaultTools, tools, skillsets, pins, context, unavailable, conversations,
-				lastActive, rawJson, permissions, privacy, always, limit);
+				lastActive, rawJson, permissions, privacy, always, limit, uses);
+		}
+
+		/** This, with the model it uses and where that comes from. */
+		public Summary using(tau.model.AgentModel uses) {
+			return new Summary(id, name, did, ownerDID, ownerName, standard, status, error, tasks, timelineLength, model,
+				operation, systemPrompt, defaultTools, tools, skillsets, pins, context, unavailable, conversations,
+				lastActive, rawJson, permissions, privacy, always, limit, uses);
 		}
 
 		/** As above, for an agent not made from the private template. */

@@ -80,7 +80,7 @@ public final class SecretsPanel extends SettingsPage {
 		rows.setOpaque(false);
 		group(null);
 		// Said before a key is replaced or forgotten here: it is not one agent's.
-		addSpan(SelectableText.description("Shared by your agents: none is one agent's own. To change a model provider's key, "
+		addSpan(SelectableText.description("Kept for you, not for one agent. To change a model provider's key, "
 			+ "use Settings → Models, which also updates the copy the built-in agents use.").small(), "w 10::");
 		addSpan(rows);
 		group(null);

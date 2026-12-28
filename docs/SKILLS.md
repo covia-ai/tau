@@ -87,8 +87,8 @@ Tau's own parts of that setup are the operation, tools, memory pins, skill
 sources, the context load and taking tasks (`acceptTasks`), so a request,
 a schedule or another agent can hand the agent work. The prompt, model, name, caps and the owner's
 own pins are preserved by the upgrade operation. This differs from the main
-assistant's first-chat setup, which re-applies the configured prompt, model
-and standard tools, while preserving existing caps. Changing authority needs
+assistant's first-chat setup, which re-applies the configured prompt,
+its model (the default, or its own) and standard tools, while preserving existing caps. Changing authority needs
 an explicit agent edit by the owner or an authorised administrator.
 `v/ops/tau/upgrade-agent` brings an
 existing agent that Tau made (identified by the `tau-context` load) onto

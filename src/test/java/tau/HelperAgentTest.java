@@ -31,6 +31,7 @@ import covia.grid.Principals;
 import covia.venue.Config;
 import covia.venue.RequestContext;
 import covia.venue.SecretStore;
+import tau.model.AgentModel;
 import tau.model.AgentPermissions;
 import tau.model.ModelUse;
 
@@ -141,6 +142,20 @@ class HelperAgentTest {
 		List<String> follow = new java.util.ArrayList<>(List.of("Tau"));
 		for (God god : Gods.ALL) follow.add(god.id());
 		assertEquals(follow, reach.follow());
+		String did = owner.toString();
+		assertEquals(AgentModel.Source.MADE_WITH, Tau.agentModel(venue, did, "named", "Tau").source());
+		assertFalse(Tau.agentModel(venue, did, "named", "Tau").changeable(), "it thinks on the assistant's authority");
+		assertTrue(Tau.agentModel(venue, did, "writer", "Tau").changeable());
+		assertEquals(List.of(), Tau.modelStranded(venue, did, "Tau"));
+		make(owner, tau, "held", Maps.of("llmOperation", MODEL));
+		assertEquals(List.of("held"), Tau.modelStranded(venue, did, "Tau"), "it can't use the model once the assistant leaves it");
+
+		// Given a model of its own, the assistant leaves the default, and so do the agents that follow it.
+		make(owner, tau, "scout", Maps.empty());
+		assertEquals(AgentModel.Source.MAKER, Tau.agentModel(venue, did, "scout", "Tau").source());
+		run("v/ops/agent/update", Maps.of("agentId", "Tau", "config", Maps.of(AgentModel.OWN, true)), RequestContext.of(owner));
+		assertEquals(List.of("Tau", "held", "named", "scout", "writer"),
+			Tau.modelReach(venue, did, "Tau").keep().stream().sorted().toList());
 	}
 
 	/** One made before agents followed their maker's model has the venue's default written into its config. */

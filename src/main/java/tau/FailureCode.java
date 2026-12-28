@@ -16,6 +16,25 @@ import covia.exception.JobFailedException;
  */
 public record FailureCode(String code, AMap<AString, ACell> info) {
 
+	/** Covia's code for a message to an agent elsewhere that never left: nothing could be connected to. */
+	public static final String AGENT_NOT_SENT = "a2a:not-sent";
+	/** Covia's code for a message an agent elsewhere may have received without confirming it. */
+	public static final String AGENT_NO_RESPONSE = "a2a:no-response";
+
+	/** Whether this says a message to an agent elsewhere was never sent. */
+	public boolean agentNotSent() {
+		return AGENT_NOT_SENT.equals(code);
+	}
+
+	/**
+	 * Whether this says an agent elsewhere may have a message it did not
+	 * confirm. The code is named whole: a model's and a tool server's own
+	 * codes end the same way and mean something else.
+	 */
+	public boolean agentMayHaveIt() {
+		return AGENT_NO_RESPONSE.equals(code);
+	}
+
 	/** A failure that has none. */
 	public static final FailureCode NONE = new FailureCode(null, null);
 

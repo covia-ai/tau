@@ -103,6 +103,8 @@ public final class AgentInspector {
 	static final String OPEN_CONNECTIONS = "Open Connections";
 	/** What the Unrestricted row says while something connected keeps it off. */
 	static final String NOT_AVAILABLE = "Not available";
+	/** The button beside the model that asks for another, for this agent alone. */
+	static final String CHANGE_MODEL = "Change model";
 	/** The link that asks for a new limit on the agent's tool steps. */
 	static final String CHANGE_LIMIT = "Change limit";
 	/** The fold that holds everything technical. */
@@ -135,7 +137,7 @@ public final class AgentInspector {
 		JPanel view = new JPanel(new BorderLayout());
 		view.setOpaque(false);
 		Readout doc = linkDocument(a, actions);
-		view.add(header(a, call, stop, null, null), BorderLayout.NORTH);
+		view.add(header(a, call, stop, null, null, null), BorderLayout.NORTH);
 		view.putClientProperty(DOCUMENT, doc);
 		Column body = new Column();
 		body.add(doc, "growx, wmin 0, w 10::");
@@ -215,19 +217,20 @@ public final class AgentInspector {
 	/** As above, with the permission choice in full; {@code choice} null when not offered. */
 	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
 			Runnable stop, Choice choice) {
-		return view(a, call, saveInstructions, stop, choice, null, null);
+		return view(a, call, saveInstructions, stop, choice, null, null, null);
 	}
 
 	/**
 	 * As above; {@code askAgain} takes back one of the changes the agent is always allowed, and
-	 * {@code saveLimit} takes a new limit on its tool steps, null for the default (each null: not offered).
+	 * {@code saveLimit} takes a new limit on its tool steps, null for the default, and {@code changeModel}
+	 * asks for another model for it, where the owner may change that (each null: not offered).
 	 */
 	public static JComponent view(AgentInfo.Summary a, AgentActivity.Call call, Consumer<String> saveInstructions,
-			Runnable stop, Choice choice, Consumer<AllowedChange> askAgain, Consumer<Long> saveLimit) {
+			Runnable stop, Choice choice, Consumer<AllowedChange> askAgain, Consumer<Long> saveLimit, Runnable changeModel) {
 		JPanel view = new JPanel(new BorderLayout());
 		view.setOpaque(false);
 		Readout doc = document(a, choice, askAgain);
-		view.add(header(a, call, stop, choice, () -> doc.scrollTo(PERMISSIONS)), BorderLayout.NORTH);
+		view.add(header(a, call, stop, choice, () -> doc.scrollTo(PERMISSIONS), changeModel), BorderLayout.NORTH);
 		view.putClientProperty(DOCUMENT, doc);
 		Column body = new Column();
 		body.add(summary(a), "growx, wmin 0, gapleft 24, gapright 24, gaptop 14, gapbottom 2");
@@ -313,15 +316,17 @@ public final class AgentInspector {
 	 * will not return among them.
 	 */
 	static JComponent header(AgentInfo.Summary a, AgentActivity.Call call, Runnable stop) {
-		return header(a, call, stop, null, null);
+		return header(a, call, stop, null, null, null);
 	}
 
 	/**
 	 * As above, with what it may do in a word and its model under the name:
 	 * the permissions chip, a button that goes to them ({@code reveal}), and
-	 * the model it replies through.
+	 * the model it replies through, where that comes from, whose key it is on,
+	 * and a button that changes it for this agent ({@code changeModel}).
 	 */
-	static JComponent header(AgentInfo.Summary a, AgentActivity.Call call, Runnable stop, Choice choice, Runnable reveal) {
+	static JComponent header(AgentInfo.Summary a, AgentActivity.Call call, Runnable stop, Choice choice, Runnable reveal,
+			Runnable changeModel) {
 		JPanel h = new JPanel(new MigLayout("insets 18 24 14 24, fillx, gapy 2", "[]12[grow,fill]", ""));
 		h.setOpaque(false);
 		h.setBorder(Borders.hairline(false, false, true, false));
@@ -339,7 +344,7 @@ public final class AgentInspector {
 		boolean link = linked(a) != null;
 		Chip kind = new Chip(link ? "Linked" : a.standard() ? "Standard" : "Custom");
 		kind.setToolTipText(link ? "An agent that lives outside Tau, which your Home reaches over A2A." : a.standard()
-			? APP_NAME + "'s standard agent: its model and instructions follow Settings and config.json."
+			? APP_NAME + "'s standard agent: Tau keeps its instructions and standard tools up to date."
 			: "Created from the agents pane; it keeps the model and instructions it was given.");
 		title.add(kind);
 		if (stop != null && "RUNNING".equals(a.status())) {
@@ -370,7 +375,7 @@ public final class AgentInspector {
 			"growx, wmin 0, w 10::, wrap");
 		if (reveal != null) {
 			boolean wide = unrestricted(a);
-			JPanel facts = new JPanel(new MigLayout("insets 0, gapx 8, gapy 4", "[][]", ""));
+			JPanel facts = new JPanel(new MigLayout("insets 0, fillx, gapx 8, gapy 4", "[][grow]", ""));
 			facts.setOpaque(false);
 			facts.add(Labels.muted("Permissions"));
 			Chip permissions = new Chip(wide ? "Unrestricted" : "Scoped", wide ? "circle-alert" : "circle-check",
@@ -379,9 +384,19 @@ public final class AgentInspector {
 			facts.add(permissions, "split 2");
 			facts.add(Buttons.action(choice != null ? CHANGE_PERMISSIONS : "See what it may do", reveal), "wrap");
 			facts.add(Labels.muted("Model"));
-			var model = Labels.text(modelName(a.model()));
-			model.setToolTipText(a.model());
-			facts.add(model);
+			tau.model.AgentModel uses = a.uses();
+			// One that follows its maker names no model itself: what it runs on is the one to show.
+			boolean read = uses != null && uses.op() != null;
+			var model = Labels.text(read ? tau.model.Providers.shortLabel(uses.op()) : modelName(a.model()));
+			model.setToolTipText(read ? uses.op() : a.model());
+			boolean change = changeModel != null && uses != null && uses.changeable();
+			facts.add(model, change ? "split 2" : "wrap");
+			if (change) facts.add(Buttons.action(CHANGE_MODEL, changeModel), "wrap");
+			if (uses != null) {
+				facts.add(tau.ui.components.SelectableText.description(uses.sourceWords()).small(), "skip, growx, wmin 0, w 10::, wrap");
+				facts.add(Labels.muted("Key"), "aligny top");
+				facts.add(tau.ui.components.SelectableText.description(uses.keyWords()).small(), "growx, wmin 0, w 10::");
+			}
 			h.add(facts, "skip, growx, wmin 0, gaptop 8");
 		}
 		return h;

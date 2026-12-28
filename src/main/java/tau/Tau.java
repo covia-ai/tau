@@ -1498,16 +1498,164 @@ public final class Tau {
 	// Settings (model & API key)
 	// ------------------------------------------------------------------
 
-	/** The model operation the chat is currently using ({@code v/models/<provider>/<id>}). */
+	/**
+	 * The acting principal's standard agent's model ({@code v/models/<provider>/<id>}):
+	 * for the owner's assistant the default or one of its own, for Odin the default.
+	 */
 	public String currentModelOp() {
-		return effectiveChat().llmOperation();
+		return actingAsOperator ? defaultModelOp() : effectiveChat().llmOperation();
+	}
+
+	/** The owner's default model: the one chosen in Settings → Models, else config.json's. */
+	public String defaultModelOp() {
+		return (llmOverride != null) ? llmOverride : config.chat().llmOperation();
+	}
+
+	/** The model the owner gave the standard assistant alone, from its record, or null while it follows the default. */
+	private String assistantsOwnModel() {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null) return null;
+		ACell agent = convex.core.lang.RT.getIn(v.agentRecord(id.userDID(v.did()), config.chat().agentId()), "config");
+		return tau.model.AgentModel.chosen(agent) ? tau.model.AgentModel.opOf(agent) : null;
+	}
+
+	/** An agent's name as the app shows it, or null for no agent. */
+	public String agentName(String agentId) {
+		return (agentId == null) ? null : displayNameFor(agentId);
+	}
+
+	/**
+	 * The model an agent of the acting principal uses and where that comes
+	 * from; null when it has no record yet, or thinks elsewhere (a linked
+	 * agent). A read of the in-process lattice.
+	 */
+	public tau.model.AgentModel agentModel(String agentId) {
+		EmbeddedVenue v = venue;
+		String did = actingPrincipal();
+		if (v == null || did == null || agentId == null) return null;
+		return agentModel(v, did, agentId, standardAssistantId());
+	}
+
+	static tau.model.AgentModel agentModel(EmbeddedVenue v, String did, String agentId, String standard) {
+		ACell record = v.agentRecord(did, agentId);
+		if (record == null || tau.model.LinkedAgent.of(record) != null) return null;
+		tau.model.AgentModel.Source follows = null;
+		if (did.equals(v.did()) && Gods.byId(agentId) != null) follows = tau.model.AgentModel.Source.KEPT;
+		else if (agentId.equals(standard) && !tau.model.AgentModel.chosen(convex.core.lang.RT.getIn(record, "config"))) {
+			follows = tau.model.AgentModel.Source.DEFAULT;
+		}
+		covia.venue.Agent maker = tau.model.AgentModel.maker(v.engine(), record);
+		String makerName = null;
+		if (maker != null) {
+			String address = String.valueOf(convex.core.lang.RT.getIn(record, covia.venue.Agent.KEY_CONTROLLER));
+			makerName = AgentRef.displayName(maker.getRecord(), address.substring(address.lastIndexOf('/') + 1), standard);
+		}
+		return tau.model.AgentModel.of(record, convex.core.lang.RT.getIn(v.runningRecord(did, agentId), "config"), follows, makerName);
+	}
+
+	/** The names of the acting principal's agents that think with {@code agentId}'s model, as those it made do. */
+	public List<String> modelFollowers(String agentId) {
+		EmbeddedVenue v = venue;
+		String did = actingPrincipal();
+		if (v == null || did == null) return List.of();
+		AString main = covia.grid.Principals.agentDID(Strings.create(did), Strings.create(agentId));
+		return v.agents(did).stream().filter(aid -> !aid.equals(agentId)
+			&& tau.model.ModelReach.follows(v.engine(), v.agentRecord(did, aid), main)).map(this::displayNameFor).toList();
+	}
+
+	/**
+	 * The names of the agents the standard assistant made for the model it uses
+	 * now: scoped, it can let them use no other ({@link tau.model.ModelUse}).
+	 * Empty for any other agent.
+	 */
+	public List<String> modelStranded(String agentId) {
+		EmbeddedVenue v = venue;
+		String did = actingPrincipal();
+		if (v == null || did == null || agentId == null || !agentId.equals(standardAssistantId()) || assistantUnrestricted()) {
+			return List.of();
+		}
+		return modelStranded(v, did, agentId).stream().map(this::displayNameFor).toList();
+	}
+
+	static List<String> modelStranded(EmbeddedVenue v, String did, String standard) {
+		tau.model.AgentModel assistant = agentModel(v, did, standard, standard);
+		AString main = covia.grid.Principals.agentDID(Strings.create(did), Strings.create(standard));
+		if (assistant == null || assistant.op() == null) return List.of();
+		return v.agents(did).stream().filter(aid -> {
+			tau.model.AgentModel m = agentModel(v, did, aid, standard);
+			return m != null && m.source() == tau.model.AgentModel.Source.MADE_WITH && assistant.op().equals(m.op())
+				&& main.equals(convex.core.lang.RT.getIn(v.agentRecord(did, aid), covia.venue.Agent.KEY_CONTROLLER));
+		}).toList();
+	}
+
+	/**
+	 * Puts one agent on {@code op}, from its next message; null puts the
+	 * standard assistant back on the owner's default. The default and every
+	 * other agent stay as they are, but for those that follow this one.
+	 */
+	public void setAgentModel(String agentId, String op) {
+		EmbeddedVenue v = venue;
+		String did = actingPrincipal();
+		if (v == null || did == null || agentId == null) return;
+		boolean standard = agentId.equals(standardAssistantId());
+		if (op == null && !standard) return;
+		String name = displayNameFor(agentId), model = (op == null) ? defaultModelOp() : op;
+		Thread.ofVirtual().name("tau-agent-model").start(() -> {
+			String note;
+			try {
+				List<String> warnings = setAgentModel(v, did, agentId, model, standard ? (op != null) : null);
+				log.info("Agent '{}' now uses {}", agentId, model);
+				note = name + ((op == null) ? " follows your default again: " : " now uses ") + Providers.shortLabel(model) + ".";
+				ChatSession c = chat;
+				if (standard) {
+					// The open chat holds the last model, and the grants its helpers think with follow this one.
+					if (c != null && appliesModelLive(actingAsOperator, this.agentId, agentId)) {
+						// On the model just chosen, whatever a message on its way had the record say meanwhile.
+						AppConfig.Chat now = effectiveChat();
+						c.reconfigure(new AppConfig.Chat(now.agentId(), now.operation(), model, now.systemPrompt()));
+					} else bindConnections();
+				} else {
+					toolWarnings.note(did + "/g/" + agentId, warnings);
+					if (toolWarnings.untold(did + "/g/" + agentId)) {
+						note += " " + tau.chat.ToolWarnings.sentence(Providers.shortLabel(model));
+					}
+				}
+			} catch (Exception e) {
+				log.warn("Could not change the model of agent {}: {}", agentId, e.toString());
+				note = "Couldn't change " + name + "'s model (" + rootMessage(e) + ").";
+			}
+			String text = note;
+			SwingUtilities.invokeLater(() -> {
+				window.agentChanged();
+				window.updateModelChip();
+				window.showSystemMessage(text);
+			});
+		});
+	}
+
+	/** Writes {@link tau.model.AgentModel#change} and starts an agent its last model's failure stopped; what the venue warned of. */
+	static List<String> setAgentModel(EmbeddedVenue v, String did, String agentId, String op, Boolean own) throws Exception {
+		Venue owner = v.clientAs(did);
+		ACell record = v.agentRecord(did, agentId);
+		ACell done = invokeOp(owner, "v/ops/agent/update", Maps.of("agentId", agentId,
+			"config", tau.model.AgentModel.change(record, op, own)));
+		v.durable();
+		if (Suspension.byFault(record)) {
+			try {
+				invokeOp(owner, "v/ops/agent/resume", Maps.of("agentId", agentId));
+			} catch (Exception e) {
+				log.warn("Could not resume agent '{}' on its new model: {}", agentId, e.toString()); // the model did change
+			}
+		}
+		return ChatSession.warnings(done);
 	}
 
 	/**
 	 * The owner's agents that a change of the default model changes, and those
-	 * with a model of their own, by name: the standard assistant and the gods
-	 * are kept on the default, and an agent that names no model follows its
-	 * maker's. A linked agent thinks elsewhere, so it is in neither list. A read
+	 * that don't use it, by name: the gods are kept on the default, the standard
+	 * assistant is until it is given a model of its own, and an agent that names
+	 * no model follows its maker's. A linked agent thinks elsewhere, so it is in neither list. A read
 	 * of the in-process lattice.
 	 */
 	public tau.model.ModelReach modelReach() {
@@ -1520,12 +1668,14 @@ public final class Tau {
 	static tau.model.ModelReach modelReach(EmbeddedVenue v, String did, String standard) {
 		AString main = covia.grid.Principals.agentDID(Strings.create(did), Strings.create(standard));
 		List<String> follow = new ArrayList<>(), keep = new ArrayList<>();
-		follow.add(AgentRef.displayName(v.agentRecord(did, standard), standard, standard));
+		ACell assistant = v.agentRecord(did, standard);
+		boolean own = tau.model.AgentModel.chosen(convex.core.lang.RT.getIn(assistant, "config"));
+		(own ? keep : follow).add(AgentRef.displayName(assistant, standard, standard));
 		for (String aid : v.agents(did)) {
 			if (aid.equals(standard)) continue;
 			ACell record = v.agentRecord(did, aid);
 			if (record == null || tau.model.LinkedAgent.of(record) != null) continue;
-			(tau.model.ModelReach.follows(v.engine(), record, main) ? follow : keep)
+			(!own && tau.model.ModelReach.follows(v.engine(), record, main) ? follow : keep)
 				.add(AgentRef.displayName(record, aid, standard));
 		}
 		for (God god : Gods.ALL) follow.add(god.id());
@@ -1656,8 +1806,12 @@ public final class Tau {
 		Identity id = identity;
 		if (v == null || id == null || actingAsOperator || llmOverride == null) return;
 		ACell agent = convex.core.lang.RT.getIn(v.runningRecord(id.userDID(v.did()), config.chat().agentId()), "config");
-		String op = currentModelOp();
-		if (waitsForKey(op, agent, name)) applyModel(op);
+		String op = defaultModelOp();
+		if (tau.model.AgentModel.chosen(agent)) {
+			// The assistant isn't waiting for the default: only the gods can be.
+			Providers.Provider p = Providers.byId(Providers.providerOf(op));
+			if (p != null && name.equals(p.secretName())) ensureGods(v);
+		} else if (waitsForKey(op, agent, name)) applyModel(op);
 	}
 
 	/** Whether {@code modelOp} needs the key {@code name} and isn't yet what the agent configured as {@code agent} uses. */
@@ -1694,6 +1848,11 @@ public final class Tau {
 			return;
 		}
 		ensureGods(venue);
+		if (assistantsOwnModel() != null) {
+			SwingUtilities.invokeLater(() -> window.showSystemMessage("Saved: " + Providers.shortLabel(op) + " is your default. "
+				+ displayNameFor(venue, identity.userDID(venue.did()), config.chat().agentId()) + " keeps its own model."));
+			return;
+		}
 		ChatSession c = chat;
 		if (c == null) return;
 		if (!appliesModelLive(actingAsOperator, agentId, config.chat().agentId())) {
@@ -1739,8 +1898,7 @@ public final class Tau {
 		SwingUtilities.invokeLater(() -> {
 			AppConfig.Chat told = session.config();
 			if (chat != session || !toolWarnings.untold(did + "/g/" + told.agentId())) return;
-			boolean standard = !actingAsOperator && told.agentId().equals(config.chat().agentId());
-			window.showSystemMessage(tau.chat.ToolWarnings.sentence(Providers.shortLabel(told.llmOperation()), standard));
+			window.showSystemMessage(tau.chat.ToolWarnings.sentence(Providers.shortLabel(told.llmOperation())));
 		});
 	}
 
@@ -3186,13 +3344,13 @@ public final class Tau {
 	}
 
 	/**
-	 * The owner's standard assistant's chat config: the chosen model, else
-	 * config.json's, and its system prompt under the name the app shows for it.
+	 * The owner's standard assistant's chat config: the model of its own, else
+	 * the default, and its system prompt under the name the app shows for it.
 	 */
 	private AppConfig.Chat effectiveChat() {
 		AppConfig.Chat c = config.chat();
-		String llm = (llmOverride != null) ? llmOverride : c.llmOperation();
-		return new AppConfig.Chat(c.agentId(), c.operation(), llm,
+		String own = assistantsOwnModel();
+		return new AppConfig.Chat(c.agentId(), c.operation(), (own != null) ? own : defaultModelOp(),
 			config.systemPromptFor(assistantName(venue, identity, c.agentId())));
 	}
 
@@ -3378,8 +3536,8 @@ public final class Tau {
 	}
 
 	/**
-	 * Keeps the {@link Gods} configured with the chat's model on the first
-	 * message, and whenever the model changes. Each launch has already brought
+	 * Keeps the {@link Gods} configured with the owner's default model on the first
+	 * message, and whenever that changes. Each launch has already brought
 	 * them up to date with the stored model ({@link Startup}); this covers a
 	 * first run, before a model is stored, and a change of model.
 	 * A god already configured costs no job. Best-effort and off the calling
@@ -3387,7 +3545,7 @@ public final class Tau {
 	 */
 	private void ensureGods(EmbeddedVenue v) {
 		if (v == null) return;
-		String model = effectiveChat().llmOperation();
+		String model = defaultModelOp();
 		Thread t = new Thread(() -> {
 			synchronized (godsLock) {
 				Gods.ensureAll(v, model);
@@ -4001,7 +4159,7 @@ public final class Tau {
 	public void createAgent(String rawName) {
 		String name = (rawName != null) ? rawName.trim() : "";
 		String prompt = tau.model.AgentTemplate.GENERAL.systemPrompt(name);
-		createAgent(name, currentModelOp(), prompt, tau.model.AgentTemplate.GENERAL.skill());
+		createAgent(name, defaultModelOp(), prompt, tau.model.AgentTemplate.GENERAL.skill());
 	}
 
 	/**
@@ -4058,7 +4216,7 @@ public final class Tau {
 		}
 		String aid = AgentRef.newId(name, taken -> v.agentRecord(did, taken) != null);
 		AppConfig.Chat base = effectiveChat();
-		String chosenModel = (modelOp == null || modelOp.isBlank()) ? base.llmOperation() : modelOp;
+		String chosenModel = (modelOp == null || modelOp.isBlank()) ? defaultModelOp() : modelOp;
 		String chosenPrompt = (systemPrompt == null || systemPrompt.isBlank())
 			? tau.model.AgentTemplate.GENERAL.systemPrompt(name) : systemPrompt;
 		AppConfig.Chat chosen = new AppConfig.Chat(aid, base.operation(), chosenModel, chosenPrompt);
@@ -4154,7 +4312,8 @@ public final class Tau {
 			if (info != null) {
 				info = info.allowing(v.engine().findAdapter(TauAdapter.class).allowedChanges(Strings.create(did)))
 					.limited(tau.model.TurnLimit.of(v.engine(), v.agentRecord(did, agentId),
-						covia.venue.RequestContext.of(Strings.create(did))));
+						covia.venue.RequestContext.of(Strings.create(did))))
+					.using(agentModel(v, did, agentId, standardAssistantId()));
 			}
 			AgentInfo.Summary read = info;
 			tau.chat.AgentActivity.Call call = v.toolCall(did, agentId);
@@ -4861,13 +5020,13 @@ public final class Tau {
 		AppConfig.Chat base = effectiveChat();
 		God god = actingAsOperator ? Gods.byId(aid) : null;
 		if (god != null) {
-			return new AppConfig.Chat(aid, base.operation(), base.llmOperation(), god.systemPrompt());
+			return new AppConfig.Chat(aid, base.operation(), defaultModelOp(), god.systemPrompt());
 		}
 		if (aid.equals(config.chat().agentId())) {
 			return new AppConfig.Chat(aid, base.operation(), base.llmOperation(), config.systemPromptFor(displayNameFor(aid)));
 		}
 		String persona = tau.model.Persona.agent(displayNameFor(aid));
-		return new AppConfig.Chat(aid, base.operation(), base.llmOperation(), persona);
+		return new AppConfig.Chat(aid, base.operation(), defaultModelOp(), persona);
 	}
 
 	private AppConfig.Chat currentChatConfig() {
@@ -4987,9 +5146,9 @@ public final class Tau {
 	}
 
 	/** Invokes a venue operation and waits for it to finish (worker thread only). */
-	private static void invokeOp(Venue client, String operation, AMap<AString, ACell> input) throws Exception {
+	private static ACell invokeOp(Venue client, String operation, AMap<AString, ACell> input) throws Exception {
 		Job job = client.invoke(operation, input).get(30, TimeUnit.SECONDS);
-		job.future().get(30, TimeUnit.SECONDS);
+		return job.future().get(30, TimeUnit.SECONDS);
 	}
 
 	// ------------------------------------------------------------------
