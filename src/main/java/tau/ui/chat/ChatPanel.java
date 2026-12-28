@@ -213,10 +213,12 @@ public final class ChatPanel extends JPanel {
 	private final java.util.Set<SessionHistory.Summary> shownEarlier = new java.util.HashSet<>();
 	private final EmptyChatState emptyState = new EmptyChatState(this::startWith);
 	private final JScrollPane scroll;
-	private static final String STARTING_HINT = "Just a moment while everything starts up…";
+	private static final String STARTING_HINT = "Starting up… you can write your message now";
 	/** The agent on the line, by name, for the composer's hint and the welcome. */
 	private String agentName = EmptyChatState.DEFAULT_NAME;
 	private boolean startingUp;
+	/** The draft as it was when the owner sent it before there was a chat to send it to; null for none. */
+	private String sendOnceStarted;
 
 	/** The composer; a test reads and writes it as the owner would. */
 	final TextArea input = new TextArea(1, 20).placeholder(composerHint(EmptyChatState.DEFAULT_NAME));
@@ -526,22 +528,34 @@ public final class ChatPanel extends JPanel {
 		acceptedSession = null;
 		deliveryTail = CompletableFuture.completedFuture(null);
 		hideThinking();
+		String waiting = sendOnceStarted;
 		setStartingUp(false);
 		Voice v = new Voice(session.venue());
 		voice.bind(v);
 		readAloud.bind(v);
 		setInputEnabled(true);
 		focusInput();
+		// Sent while the app was starting; not if they have gone on writing since, which is for them to send.
+		if (waiting != null) SwingUtilities.invokeLater(() -> {
+			if (waiting.equals(input.getText())) send();
+		});
 	}
 
 	/**
 	 * While the app is still starting, Home stays exactly as it will be — the
-	 * welcome card, the composer — and only the composer's hint says so; nothing
-	 * is added to the transcript that would have to be taken away again.
+	 * welcome card, the composer — and only the composer's hint says so. A
+	 * message can be written meanwhile, and one sent before there was any chat
+	 * goes when there is ({@link #setSession}).
 	 */
 	public void setStartingUp(boolean starting) {
 		startingUp = starting;
+		sendOnceStarted = null;
+		if (starting && session == null) setAgentName(null); // the owner's own assistant, whoever was here before a Lock
 		updateHint();
+		boolean writable = starting || session != null;
+		input.setEnabled(writable);
+		emptyState.setChoosable(writable);
+		syncSending();
 	}
 
 	private static String composerHint(String agentName) {
@@ -1305,10 +1319,15 @@ public final class ChatPanel extends JPanel {
 		input.append(input.getText().isBlank() ? text : "\n\n" + text);
 	}
 
-	/** Whether sending waits for the next agent's chat. The message stays in the box, and the owner is told so once. */
+	/** Whether sending waits for a chat to send to. The message stays in the box, and the owner is told so once. */
 	private boolean held() {
-		if (!switching.getAsBoolean()) return false;
-		if (!toldHeld) appendSystem((startingUp ? APP_NAME + " is starting up." : "Another chat is opening.") + " Your message is still in the box: send it once the chat is ready.");
+		// Before any chat, it is for the one that is opening. In place of a chat, as in a restart, it was for that one.
+		boolean goes = startingUp && session == null;
+		if (!startingUp && !switching.getAsBoolean()) return false;
+		if (goes) sendOnceStarted = input.getText();
+		if (!toldHeld) appendSystem((startingUp ? APP_NAME + " is starting up." : "Another chat is opening.") + (goes
+			? " Your message goes as soon as it has."
+			: " Your message is still in the box: send it once the chat is ready."));
 		toldHeld = true;
 		return true;
 	}

@@ -134,6 +134,11 @@ principal.
 continue off screen. The UI owns presentation and selection, not a second
 copy of the application model. [Jobs](JOBS.md) uses Covia's job records.
 
+**Show the window before the rest is ready.** The window needs neither the
+venue nor its other screens in order to show. A new screen of the main window is a
+`Later`, built when first asked for or once the window is up, and nothing slow
+goes ahead of the window ([LAUNCH.md](LAUNCH.md#while-the-venue-starts)).
+
 **Lay out only the page on view.** Swing lays out every card and tab of a
 window, hidden or not. The main window, Settings and the chat's tabs put their
 pages in a `Deck`, or a `Sheet` for a tab, where a hidden one waits until it is
@@ -180,9 +185,8 @@ refusals use Covia's typed exceptions so their reason reaches the caller.
 The runnable jar is built by `maven-shade-plugin` with the services
 transformer, because Jetty, Javalin and LangChain4j rely on
 `META-INF/services`, and drops convex-restapi's bundled OpenAPI plugin so the venue
-serves its own document. Logging is configured programmatically from
-`tau/logback.xml` because the venue jar ships a root `logback.xml` of
-its own.
+serves its own document. Logging is set up in code (`Logging`), because the venue jar
+ships a root `logback.xml` of its own and reading one would hold up every start.
 
 Native installers wrap that same jar. `packaging/package.sh` links a reduced
 runtime with `jlink` from `packaging/runtime-modules.txt` (the modules `jdeps`

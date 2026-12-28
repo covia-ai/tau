@@ -18,6 +18,8 @@ every place in the window is named.
   and is the same in both layouts.
 - **Your agents can ask where you are**, to help with the screen you are on.
   They cannot move you.
+- **While Tau is starting there is only Home.** Going anywhere else is
+  remembered, and done [once it has started](LAUNCH.md#while-the-venue-starts).
 - **Nothing is kept.** The history is in memory, holds places and never
   what they show, and is emptied when you lock Tau or switch user.
 

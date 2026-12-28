@@ -239,7 +239,7 @@ public final class AppConfig {
 			// A record of who signed in and what outside tools called, from the
 			// first connection on: Covia's audit trail (sign-ins, refusals, token
 			// issue, secret writes) and one line per HTTP request, each to its own
-			// rolling file under logs/ (tau/logback.xml). Covia logs neither
+			// rolling file under logs/ (Logging). Covia logs neither
 			// request bodies nor query strings.
 			Config.LOGGING, Maps.of(Config.AUDIT, true, Config.ACCESS, true),
 			// Confined host-file roots: a durable area Tau may manage, the

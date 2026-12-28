@@ -5,6 +5,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.function.Predicate;
 
 import javax.swing.JComponent;
 
@@ -28,6 +29,7 @@ public final class Navigator {
 	private final List<Runnable> listeners = new ArrayList<>();
 	private NavPoint current;
 	private boolean moving;
+	private Predicate<NavPoint> gate = point -> true;
 
 	/** A navigator of {@code root}'s pages, starting from what is on view. */
 	public Navigator(NavPage root) {
@@ -76,8 +78,14 @@ public final class Navigator {
 		if (n != null) n.forget(gone);
 	}
 
+	/** Asks {@code gate} before each move the owner makes; where it answers false they stay where they are. */
+	public void gate(Predicate<NavPoint> gate) {
+		this.gate = gate;
+	}
+
 	/** Goes to {@code point}. Going where the owner already is shows it afresh and adds no step. */
 	public void go(NavPoint point) {
+		if (!moving && !gate.test(point)) return;
 		if (moving) {
 			open(point, true); // a page that sends its visitor on: one move
 			return;

@@ -25,7 +25,9 @@ identity.
   choose, or one running on your computer through Ollama. The assistant keeps
   memory across chats, knows the day and date, loads skills as it needs them
   and can write its own ([SKILLS.md](docs/SKILLS.md)). A new chat offers a few
-  things to try ([ONBOARDING.md](docs/ONBOARDING.md#settings-afterwards)). Replies appear as they
+  things to try ([ONBOARDING.md](docs/ONBOARDING.md#settings-afterwards)). You can write as soon as
+  the window opens, while the rest of Tau is still starting
+  ([LAUNCH.md](docs/LAUNCH.md#while-the-venue-starts)). Replies appear as they
   are written, and one that breaks off keeps what had arrived. You can stop a
   reply, or one long step of it while the rest carries on
   ([CONFIGURATION.md](docs/CONFIGURATION.md#chat)).
