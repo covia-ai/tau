@@ -30,6 +30,7 @@ import covia.exception.InvalidInputException;
 import covia.grid.Status;
 import covia.grid.Venue;
 import covia.venue.Agent;
+import covia.venue.Provenance;
 
 /**
  * Reads the assistant's conversation from the venue's <b>live agent session
@@ -390,8 +391,8 @@ public final class SessionHistory {
 			ACell envelope = (ACell) pending.get(i);
 			ACell raw = RT.getIn(envelope, "message");
 			String text = contentText(raw);
-			if (notBlank(text)) items.add(new Message(ROLE_USER, text, origin(raw, text, isRequest(envelope)), true, isRequest(envelope),
-				claimed(envelope, raw, text, isRequest(envelope))));
+			if (notBlank(text)) items.add(new Message(ROLE_USER, text, origin(envelope, raw), true, isRequest(envelope),
+				claimed(envelope, raw)));
 		}
 	}
 
@@ -575,55 +576,53 @@ public final class SessionHistory {
 		return (text != null) ? text : str(RT.getIn(content, "task"));
 	}
 
-	/**
-	 * Whether the venue wrote this user turn itself (a task handed in, or the
-	 * turn its run loop composes), rather than carrying a chat message or a
-	 * post as sent: only such a turn's task line can name a token.
-	 */
-	private static boolean venueWritten(ACell turn) {
-		ACell source = RT.getIn(turn, Agent.K_SOURCE);
-		return Agent.SOURCE_REQUEST.equals(source) || Agent.SOURCE_TRANSITION.equals(source);
-	}
-
 	/** Whether a turn or pending envelope came in as an agent request, by the source the venue records on it. */
 	private static boolean isRequest(ACell turnOrEnvelope) {
 		return Agent.SOURCE_REQUEST.equals(RT.getIn(turnOrEnvelope, Agent.K_SOURCE));
 	}
 
 	/**
-	 * Where a message came from: the access token named on the venue's line
-	 * for a task an outside tool handed in, else its {@code via} metadata
-	 * ("… via token (access token x/token/claude-code, …)"), so the chat can
-	 * say "via claude-code". Null when it was typed here.
+	 * Where a message came from: the access token it was sent with, as the
+	 * venue recorded it, else its {@code via} metadata, so the chat can say
+	 * "via claude-code". Null when it was typed here. {@code turn}: the turn or
+	 * waiting envelope that holds the message, with the venue's record of how
+	 * it came. Nothing is read from the message's own words.
 	 */
-	static String origin(ACell content, String text, boolean request) {
-		// Only a turn the venue wrote itself carries its task line; a chat
-		// message or a room post could open with a copy of one. That line is
-		// the venue's word, so it wins over via metadata the sender supplied.
-		if (request && text != null) {
-			java.util.regex.Matcher m = TOKEN_LINE.matcher(text);
-			if (m.lookingAt()) return m.group(1);
-		}
-		return originOf(content);
+	static String origin(ACell turn, ACell content) {
+		String token = tokenOf(turn);
+		return (token != null) ? token : originOf(content);
 	}
 
 	/** The channels Tau writes on a message itself: the owner speaking here, and an Inbox answer. */
 	static final java.util.Set<String> OWN_CHANNELS = java.util.Set.of("voice", "inbox");
 
 	/**
-	 * Whether {@link #origin} took its answer from via metadata a sender
-	 * supplied: anything but the venue's task line, and Tau's own channels on
-	 * a message sent here. The venue does not mark which via its channel
-	 * adapters wrote, so until it does a channel's caption is what the message
-	 * says of itself. {@code turn}: the turn or waiting envelope that holds the
-	 * message, with the venue's record of how it came.
+	 * Whether {@link #origin} took its answer from via metadata that only the
+	 * message itself vouches for. A token's name is the venue's word. A
+	 * channel's details are when the channel's own adapter brought the message
+	 * straight here, and so wrote them; Tau's own channels are on a message
+	 * sent here. {@code turn}: as for {@link #origin}.
 	 */
-	static boolean claimed(ACell turn, ACell content, String text, boolean request) {
-		if (request && text != null && TOKEN_LINE.matcher(text).lookingAt()) return false;
-		if (originOf(content) == null) return false;
+	static boolean claimed(ACell turn, ACell content) {
+		if (tokenOf(turn) != null || originOf(content) == null) return false;
 		String channel = String.valueOf(str(RT.getIn(content, "via", "channel"))).toLowerCase(java.util.Locale.ROOT);
-		return !(OWN_CHANNELS.contains(channel) && sentHere(turn));
+		if (OWN_CHANNELS.contains(channel)) return !sentHere(turn);
+		AVector<ACell> route = RT.ensureVector(RT.getIn(turn, Fields.ROUTE));
+		return route == null || route.count() != 1 || !channel.equals(str(Provenance.entry(route)));
 	}
+
+	/**
+	 * The name of the access token a message started with, from the first
+	 * record of the route the venue kept with it; null when it started any
+	 * other way, or was kept before the venue recorded routes.
+	 */
+	private static String tokenOf(ACell turn) {
+		AVector<ACell> route = RT.ensureVector(RT.getIn(turn, Fields.ROUTE));
+		if (!TOKEN.equals(Provenance.entry(route))) return null;
+		return Provenance.shownIdentifier(RT.getIn(route.get(0), Fields.NAME));
+	}
+
+	private static final AString TOKEN = Strings.create(covia.adapter.token.TokenAdapter.NAME);
 
 	/**
 	 * Whether the venue records a message as sent by a person directly, as
@@ -641,15 +640,6 @@ public final class SessionHistory {
 		return CVMBool.TRUE.equals(RT.getIn(step, "direct")) && caller != null && caller.equals(RT.getIn(step, "principal"))
 			&& !covia.grid.Principals.isAgentDID(caller);
 	}
-
-	/**
-	 * The token the venue names on a task's provenance line: only the line the
-	 * venue writes first, and only inside its "(from: …)" part, never the
-	 * sender's own words after it, so a message cannot caption itself as a
-	 * token it merely names.
-	 */
-	private static final java.util.regex.Pattern TOKEN_LINE = java.util.regex.Pattern.compile(
-		"\\A\\[Tasks assigned to you\\]\\R- Task 0x[0-9a-f]+ \\(from: [^():\\r\\n]*\\(access token x/token/([a-z0-9][a-z0-9-]{0,63}),");
 
 	/**
 	 * Where a structured inbound message came from, from its {@code via}
@@ -777,8 +767,8 @@ public final class SessionHistory {
 					// where it came from.
 					ACell raw = RT.getIn(turn, "content");
 					String text = contentText(raw);
-					if (notBlank(text)) items.add(new Message(ROLE_USER, text, origin(raw, text, venueWritten(turn)), false,
-						isRequest(turn), claimed(turn, raw, text, venueWritten(turn))));
+					if (notBlank(text)) items.add(new Message(ROLE_USER, text, origin(turn, raw), false,
+						isRequest(turn), claimed(turn, raw)));
 				}
 				case ROLE_ASSISTANT -> {
 					if (hasToolCalls(turn)) {
