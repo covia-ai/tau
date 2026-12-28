@@ -4,8 +4,10 @@ import convex.auth.ucan.Capability;
 import convex.core.data.AString;
 import convex.core.data.Strings;
 import convex.core.data.Vectors;
+import convex.core.lang.RT;
 import covia.api.Abilities;
 import covia.lattice.Caps;
+import tau.rooms.Rooms;
 
 /**
  * The usual scopes for a named access token ({@link Tokens}), each a set of
@@ -36,20 +38,15 @@ public enum TokenPreset {
 		}
 	},
 
-	/**
-	 * Read the owner's workspace, and read and post in the venue's
-	 * collaboration rooms ({@link RoomAdapter}): for an outside agent working
-	 * alongside the owner's, which reach it through the rooms they follow.
-	 */
-	COLLABORATE("Collaborate", "Read your workspace, and read, follow and post in collaboration rooms") {
+	/** Read, wait and post in one named room. */
+	COLLABORATE("Collaborate", "Read, follow and post in one room. No workspace access") {
 		@Override
-		public Tokens.Scope scope(String agentId) {
+		public Tokens.Scope scope(String room) {
+			if (room == null || !Rooms.NAME.matcher(room).matches()) throw new IllegalArgumentException("Choose a room.");
+			AString path = RoomAdapter.resource(Strings.create(room));
 			return new Tokens.Scope(
-				Vectors.of(OP_ROOM_READ, OP_ROOM_WAIT, OP_ROOM_POST, OP_READ, OP_LIST),
-				Vectors.of(
-					Capability.create(ROOMS, Capability.CRUD_READ),
-					Capability.create(ROOMS, RoomAdapter.ROOM_POST),
-					Capability.create(WORKSPACE, Capability.CRUD_READ)));
+				Vectors.of(OP_ROOM_READ, OP_ROOM_WAIT, OP_ROOM_POST),
+				Vectors.of(Capability.create(path, Capability.CRUD_READ), Capability.create(path, RoomAdapter.ROOM_POST)));
 		}
 	},
 
@@ -85,7 +82,6 @@ public enum TokenPreset {
 	private static final AString OP_ROOM_READ = Strings.intern("v/ops/room/read");
 	private static final AString OP_ROOM_WAIT = Strings.intern("v/ops/room/wait");
 	private static final AString JOBS = Strings.intern("j/");
-	private static final AString ROOMS = Strings.intern("x/room");
 	private static final AString WORKSPACE = Strings.intern("w/");
 
 	private final String label;
@@ -106,8 +102,8 @@ public enum TokenPreset {
 		return description;
 	}
 
-	/** The tools and caps a token with this preset carries, for the owner's chat agent {@code agentId}. */
-	public abstract Tokens.Scope scope(String agentId);
+	/** The preset's tools and caps. The target is a room for Collaborate and a chat agent for Ask the assistant. */
+	public abstract Tokens.Scope scope(String target);
 
 	/** Whether a token with this preset can do everything the owner can, which Settings marks with a warning. */
 	public boolean dangerous() {
@@ -120,7 +116,7 @@ public enum TokenPreset {
 	 * a token can ask it to; Settings says so beside it.
 	 */
 	public boolean asksTheAssistant() {
-		return scope("x").tools().contains(OP_AGENT_REQUEST) || dangerous();
+		return this == ASK_ASSISTANT || dangerous();
 	}
 
 	/** What Settings says beside a preset that can hand the assistant work. */
@@ -132,10 +128,19 @@ public enum TokenPreset {
 		return java.util.Arrays.stream(values()).filter(p -> !p.dangerous()).toList();
 	}
 
+	/** The single room in an exact Collaborate preset. Wider legacy grants remain custom. */
+	public static String collaborationRoom(Tokens.Scope scope) {
+		if (scope == null || !(scope.caps() instanceof convex.core.data.AVector<?>)) return null;
+		AString path = RT.ensureString(RT.getIn(scope.caps(), 0, Capability.WITH));
+		if (path == null || !path.toString().startsWith("x/room/")) return null;
+		String room = path.toString().substring("x/room/".length());
+		return Rooms.NAME.matcher(room).matches() && COLLABORATE.scope(room).equals(scope) ? room : null;
+	}
+
 	/** The preset {@code scope} is, for chat agent {@code agentId}, or null for a custom scope. */
 	public static TokenPreset matching(Tokens.Scope scope, String agentId) {
 		for (TokenPreset preset : values()) {
-			if (preset.scope(agentId).equals(scope)) return preset;
+			if (preset == COLLABORATE ? collaborationRoom(scope) != null : preset.scope(agentId).equals(scope)) return preset;
 		}
 		return null;
 	}

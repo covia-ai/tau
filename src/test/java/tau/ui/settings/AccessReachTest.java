@@ -25,7 +25,7 @@ class AccessReachTest {
 		assertEquals(List.of("writer", "notes-sync"), m.tokens().stream().map(ReachMap.Token::name).toList());
 		assertTrue(m.targets().stream().noneMatch(t -> t.kind() == ReachMap.Kind2.EVERYTHING),
 			"a scope with no listed token behind it draws nothing");
-		assertEquals(List.of("x/room", "w/"), m.targets().stream().map(ReachMap.Target::key).toList());
+		assertEquals(List.of("x/room/tau", "w/"), m.targets().stream().map(ReachMap.Target::key).toList());
 	}
 
 	@Test

@@ -37,7 +37,7 @@ class ReachMapTest {
 	@Test
 	void eachPresetReachesWhatItsToolsAndPermissionsGive() {
 		assertEquals(List.of("Your workspace (dashed)"), labels(ReachMap.reach(TokenPreset.READ_ONLY.scope("tau"), id -> id)));
-		assertEquals(List.of("Every room (solid)", "Your workspace (dashed)"),
+		assertEquals(List.of("Room tau (solid)"),
 			labels(ReachMap.reach(TokenPreset.COLLABORATE.scope("tau"), id -> id)));
 		assertEquals(List.of("Ask Tau (solid)", "Your jobs (dashed)", "Your workspace (dashed)"),
 			labels(ReachMap.reach(TokenPreset.ASK_ASSISTANT.scope("tau"), id -> "Tau")));
@@ -75,7 +75,7 @@ class ReachMapTest {
 		assertEquals("expired", expired.expiry(NOW));
 		assertEquals("expires in 28 days", new Token("t", NOW + 28 * Times.DAY + 1000, List.of()).expiry(NOW));
 		assertEquals("until revoked", new Token("t", null, List.of()).expiry(NOW));
-		assertTrue(ReachMap.spoken(expired, NOW).startsWith("old, expired: can post Every room"));
+		assertTrue(ReachMap.spoken(expired, NOW).startsWith("old, expired: can post Room tau"));
 
 		// Its lines are drawn faint: well under a live token's.
 		int faint = strongest(new Token("old", NOW - 1, expired.lines())), live = strongest(new Token("old", null, expired.lines()));
@@ -109,7 +109,7 @@ class ReachMapTest {
 		assertEquals(edge + ReachMap.ROW + edge + ReachMap.LEGEND, ReachMap.height(ReachMap.Model.of(List.of(a, b))),
 			"the top, the tokens a row apart, the same below, and the legend");
 		assertEquals(edge + edge + ReachMap.LEGEND, ReachMap.height(ReachMap.Model.of(List.of(b))), "one token, one target");
-		assertEquals(edge + ReachMap.TARGET_ROW + edge + ReachMap.LEGEND, ReachMap.height(ReachMap.Model.of(List.of(a))), "room for two targets");
+		assertEquals(edge + edge + ReachMap.LEGEND, ReachMap.height(ReachMap.Model.of(List.of(a))), "one room");
 		ReachMap.Frame f = ReachMap.layOut(ReachMap.Model.of(List.of(a, b)), 800, ReachMap.height(ReachMap.Model.of(List.of(a, b))));
 		assertEquals(edge, f.tokens().get(0).y(), 1e-9, "the first token's name sits 24 below the top, with no half row above it");
 		assertEquals(edge + ReachMap.ROW, f.tokens().get(1).y(), 1e-9);

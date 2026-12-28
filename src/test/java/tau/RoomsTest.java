@@ -70,27 +70,65 @@ class RoomsTest {
 		AMap<AString, ACell> mine = post(me, "rights", "the owner's own post");
 		assertEquals(owner, mine.get(Strings.create("from")));
 		assertNull(mine.get(Strings.create("via")));
+		assertNull(mine.get(Strings.create("fingerprint")));
 
 		RequestContext reader = token(owner, "reader", new Tokens.Scope(Vectors.of(Strings.create("v/ops/room/read")),
 			Vectors.of(Capability.create(Strings.create("x/room/rights"), Capability.CRUD_READ))));
 		assertEquals(1, posts(run("read", Maps.of("room", "rights"), reader)).count(), "reading takes crud/read");
 		assertRefused(AuthException.class, () -> post(reader, "rights", "reading is not posting"));
 
-		RequestContext collaborator = token(owner, "grok", TokenPreset.COLLABORATE.scope("Tau"));
+		RequestContext collaborator = token(owner, "grok", TokenPreset.COLLABORATE.scope("rights"));
 		AMap<AString, ACell> theirs = post(collaborator, "rights", "a post through a token, claiming {from: someone}");
 		assertEquals(owner, theirs.get(Strings.create("from")), "a token's post is its issuer's");
 		assertEquals(Strings.create("grok"), theirs.get(Strings.create("via")), "and names the token it came through");
 		assertRefused(AuthException.class, () -> run("create", Maps.of("room", "grok-made"), collaborator));
+		ACell mark = theirs.get(Strings.create("fingerprint"));
+		assertNotNull(mark);
+		new Tokens(engine(), owner).revoke("grok");
+		RequestContext replacement = token(owner, "grok", TokenPreset.COLLABORATE.scope("rights"));
+		assertNotEquals(mark, post(replacement, "rights", "new key holder").get(Strings.create("fingerprint")));
+		assertEquals(mark, RT.getIn(posts(run("read", Maps.of("room", "rights"), me)), 1, "fingerprint"));
 
 		RequestContext blind = token(owner, "blind", TokenPreset.READ_ONLY.scope("Tau"));
 		assertRefused(AuthException.class, () -> run("read", Maps.of("room", "rights"), blind));
 	}
 
 	@Test
+	void aCollaborationStaysInOneRoomEvenWhenAnotherIsPublic() throws Exception {
+		AString owner = owner("rooms-isolation");
+		RequestContext me = RequestContext.of(owner);
+		run("create", Maps.of("room", "design"), me);
+		run("create", Maps.of("room", "design-extra", "public", Vectors.of("read", "post")), me);
+		run("create", Maps.of("room", "design-private"), me);
+		RequestContext client = token(owner, "client", TokenPreset.COLLABORATE.scope("design"));
+		post(client, "design", "first");
+		assertEquals(List.of(0L), numbers(run("read", Maps.of("room", "design"), client)));
+		assertFalse(engine().authorityCovers(client, Strings.create("w/file"), Capability.CRUD_READ));
+		for (String other : List.of("design-extra", "design-private")) {
+			assertRefused(AuthException.class, () -> run("read", Maps.of("room", other), client));
+			assertRefused(AuthException.class, () -> run("wait", Maps.of("room", other, "timeout", 0L), client));
+			assertRefused(AuthException.class, () -> post(client, other, "out of scope"));
+		}
+	}
+
+	@Test
+	void aPendingWaitChecksTheTokenAgainBeforeReturningAPost() throws Exception {
+		AString owner = owner("rooms-revoke");
+		RequestContext me = RequestContext.of(owner);
+		run("create", Maps.of("room", "revocable", "public", Vectors.of("read")), me);
+		RequestContext client = token(owner, "reader", TokenPreset.COLLABORATE.scope("revocable"));
+		CompletableFuture<ACell> waiting = start("wait", Maps.of("room", "revocable", "after", -1L, "timeout", 60_000L), client);
+		assertFalse(waiting.isDone());
+		new Tokens(engine(), owner).revoke("reader");
+		post(me, "revocable", "after revocation");
+		ExecutionFailure.assertCause(AuthException.class, waiting);
+	}
+
+	@Test
 	void aRoomsPublicRightsLetAnyoneReadOrPost() throws Exception {
 		AString owner = owner("rooms-public");
 		RequestContext me = RequestContext.of(owner);
-		RequestContext stranger = token(owner, "stranger", TokenPreset.READ_ONLY.scope("Tau"));
+		RequestContext stranger = RequestContext.of(owner("rooms-public-visitor"));
 		run("create", Maps.of("room", "open", "public", Vectors.of("read")), me);
 		post(me, "open", "for everyone to read");
 		assertEquals(1, posts(run("read", Maps.of("room", "open"), stranger)).count());
@@ -110,7 +148,7 @@ class RoomsTest {
 		RequestContext other = RequestContext.of(owner("rooms-mod-other"));
 		post(other, "mod", "anyone may post in a room its owner opened to posts");
 		assertRefused(AuthException.class, () -> run("prune", Maps.of("room", "mod", "before", 1L), other));
-		RequestContext collaborator = token(owner, "helper", TokenPreset.COLLABORATE.scope("Tau"));
+		RequestContext collaborator = token(owner, "helper", TokenPreset.COLLABORATE.scope("mod"));
 		assertRefused(AuthException.class, () -> run("delete", Maps.of("room", "mod"), collaborator));
 		RequestContext moderator = token(owner, "mod", new Tokens.Scope(Vectors.of(Strings.create("v/ops/room/delete")),
 			Vectors.of(Capability.create(Strings.create("x/room"), RoomAdapter.ADMIN_ROOM))));
@@ -156,7 +194,7 @@ class RoomsTest {
 		post(watcher, "told", "the told agent's own answer, so it never wakes itself");
 		AString stranger = owner("rooms-notify-other");
 		post(RequestContext.of(stranger), "told", "someone else's post");
-		post(token(owner, "grok", TokenPreset.COLLABORATE.scope("Tau")), "told", "a post through the owner's token");
+		post(token(owner, "grok", TokenPreset.COLLABORATE.scope("told")), "told", "a post through the owner's token");
 
 		// An unforced trigger can join a run already past its last cycle and
 		// return while the next run is still taking the last post. Covia follows
@@ -200,12 +238,12 @@ class RoomsTest {
 	void aCollaborateTokenOverMcpSeesTheRoomToolsAndPostsAsItsIssuer() throws Exception {
 		AString owner = owner("rooms-mcp");
 		run("create", Maps.of("room", "mcp"), RequestContext.of(owner));
-		String bearer = new Tokens(engine(), owner).create("grok", TokenPreset.COLLABORATE.scope("Tau")).bearer();
+		String bearer = new Tokens(engine(), owner).create("grok", TokenPreset.COLLABORATE.scope("mcp")).bearer();
 		try (HttpClient http = HttpClient.newHttpClient()) {
 			ACell listed = mcp(http, bearer, Maps.of("jsonrpc", "2.0", "id", 1L, "method", "tools/list"));
 			List<String> tools = StreamSupport.stream(RT.ensureVector(RT.getIn(listed, "result", "tools")).spliterator(), false)
 				.map(t -> String.valueOf(RT.getIn(t, "name"))).toList();
-			assertTrue(tools.containsAll(List.of("room_read", "room_wait", "room_post")), "the room tools: " + tools);
+			assertTrue(tools.size() == 3 && tools.containsAll(List.of("room_read", "room_wait", "room_post")), "the room tools: " + tools);
 			ACell called = mcp(http, bearer, Maps.of("jsonrpc", "2.0", "id", 2L, "method", "tools/call",
 				"params", Maps.of("name", "room_post", "arguments", Maps.of("room", "mcp", "text", "hello from outside"))));
 			ACell result = RT.getIn(called, "result", "structuredContent");
@@ -254,7 +292,7 @@ class RoomsTest {
 		AString owner = owner("rooms-asked");
 		RequestContext me = RequestContext.of(owner);
 		run("create", Maps.of("room", "asked", "public", Vectors.of("read", "post")), me);
-		RequestContext helper = token(owner, "helper", TokenPreset.COLLABORATE.scope("Tau"));
+		RequestContext helper = token(owner, "helper", TokenPreset.COLLABORATE.scope("asked"));
 
 		AMap<AString, ACell> mine = post(me, "asked", "@Helper can you look? @nobody too");
 		assertEquals(List.of("helper outside", "nobody unknown"), asked(mine), "a post resolves its own names at once");

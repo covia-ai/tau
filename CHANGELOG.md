@@ -11,6 +11,14 @@ identity.
 
 ### What it does
 
+- **Invite a tool into one room.** Choose a room for *Collaborate*. New
+  tokens can read, wait and post there without workspace access. Existing
+  grants stay in place. Public rooms respect a token's limits, and an open
+  wait checks access again before returning posts.
+- **Tell reused token names apart.** New room posts and notices record the
+  token fingerprint. Envoys are told what the key proves and who it was
+  intended for.
+
 - **The models your provider offers now.** The model list asks the provider
   what it offers when you open it, at most once a day, or when you press
   Refresh models

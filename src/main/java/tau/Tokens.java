@@ -20,6 +20,7 @@ import covia.adapter.token.TokenAdapter.Issued;
 import covia.api.Fields;
 import covia.venue.Engine;
 import covia.venue.RequestContext;
+import tau.rooms.Rooms;
 
 /**
  * The owner's named access tokens, worked on in-process as the owner in
@@ -51,6 +52,13 @@ public final class Tokens {
 	public Tokens(Engine engine, AString owner) {
 		this.engine = Objects.requireNonNull(engine, "engine");
 		this.owner = Objects.requireNonNull(owner, "owner");
+	}
+
+	/** Only this account's rooms can be offered by a grant in its namespace. */
+	public List<String> collaborationRooms() {
+		String did = owner.toString();
+		return Rooms.rooms(new Rooms(engine, did).view()).stream().filter(r -> r.belongsTo(did))
+			.map(Rooms.Room::name).sorted().toList();
 	}
 
 	/** The owner's tokens, from every access point; none carries its key. */

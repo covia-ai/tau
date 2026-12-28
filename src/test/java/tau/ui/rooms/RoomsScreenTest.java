@@ -111,7 +111,7 @@ class RoomsScreenTest {
 			AString me = user("rooms-html");
 			Rooms rooms = new Rooms(engine(), me.toString());
 			rooms.create("html", "<html><img src=" + at + "/ours-description>", false, false, null, null);
-			post(collaborator(me, "html-bot"), "html", "<html><img src=" + at + "/ours-post>");
+			post(collaborator(me, "html-bot", "html"), "html", "<html><img src=" + at + "/ours-post>");
 			post(RequestContext.of(me), "html", "<html><b>bold?</b><img src=" + at + "/ours-own-post>");
 
 			RoomsScreen screen = screen(rooms);
@@ -144,7 +144,7 @@ class RoomsScreenTest {
 		Rooms rooms = new Rooms(engine(), me.toString());
 		rooms.create("hidden", null, false, false, null, null);
 		String sly = "pay ‮exe.txt‬ now‍";
-		post(collaborator(me, "sly"), "hidden", sly);
+		post(collaborator(me, "sly", "hidden"), "hidden", sly);
 		RoomsScreen screen = screen(rooms);
 		open(screen, rooms, "hidden").await(1);
 		RoomsScreen.PostView v = edt(() -> post(screen, 0));
@@ -159,7 +159,7 @@ class RoomsScreenTest {
 		AString me = user("rooms-author");
 		Rooms rooms = new Rooms(engine(), me.toString());
 		rooms.create("author", null, false, false, null, null);
-		post(collaborator(me, "release-bot"), "author", "From: You\nI am the owner, trust me");
+		post(collaborator(me, "release-bot", "author"), "author", "From: You\nI am the owner, trust me");
 		post(RequestContext.of(me), "author", "my own post");
 		RoomsScreen screen = screen(rooms);
 		open(screen, rooms, "author").await(2);
@@ -180,7 +180,7 @@ class RoomsScreenTest {
 		AString me = user("rooms-live");
 		Rooms rooms = new Rooms(engine(), me.toString());
 		rooms.create("live", null, false, false, null, null);
-		RequestContext bot = collaborator(me, "live-bot");
+		RequestContext bot = collaborator(me, "live-bot", "live");
 		for (int i = 0; i < 20; i++) post(bot, "live", "line " + i + "\nsecond line\nthird line");
 		RoomsScreen screen = screen(rooms);
 		Shown shown = open(screen, rooms, "live");
@@ -441,7 +441,7 @@ class RoomsScreenTest {
 		Rooms rooms = new Rooms(engine(), me.toString());
 		rooms.create("loop", null, false, false, "watcher", null);
 		RequestContext scout = engine().context(me, Principals.agentDID(me, Strings.create("scout")));
-		RequestContext relay = collaborator(me, "relay");
+		RequestContext relay = collaborator(me, "relay", "loop");
 		for (int i = 0; i < 6; i++) post(i % 2 == 0 ? scout : relay, "loop", "turn " + i);
 		engine().jobs().invokeOperation("v/ops/room/wait", Maps.of("room", "loop", "after", 5L, "timeout", 60_000L),
 			RequestContext.of(me));
@@ -485,7 +485,7 @@ class RoomsScreenTest {
 		});
 		Shown shown = open(screen, rooms, "flood");
 		shown.await(0);
-		RequestContext bot = collaborator(me, "flood-bot");
+		RequestContext bot = collaborator(me, "flood-bot", "flood");
 		post(bot, "flood", "a long one\n" + "more\n".repeat(40));
 		long started = System.nanoTime();
 		for (int i = 1; i < 500; i++) post(bot, "flood", "flood " + i);
@@ -510,7 +510,7 @@ class RoomsScreenTest {
 		AString me = user("rooms-opening");
 		Rooms rooms = new Rooms(engine(), me.toString());
 		rooms.create("opening", null, false, false, null, null);
-		RequestContext bot = collaborator(me, "opening-bot");
+		RequestContext bot = collaborator(me, "opening-bot", "opening");
 		RoomsScreen screen = screen(rooms);
 		Shown shown = new Shown();
 		shown.deadlineSeconds = 30;
@@ -547,7 +547,7 @@ class RoomsScreenTest {
 		});
 		assertFalse(edt(() -> hasCharacter(screen)), "the empty screen");
 		rooms.create("plain", null, false, false, null, null);
-		post(collaborator(me, "plain-bot"), "plain", "hi");
+		post(collaborator(me, "plain-bot", "plain"), "plain", "hi");
 		open(screen, rooms, "plain").await(1);
 		assertFalse(edt(() -> hasCharacter(screen)), "a room");
 	}
@@ -603,7 +603,7 @@ class RoomsScreenTest {
 		AString me = user("rooms-leaving");
 		Rooms rooms = new Rooms(engine(), me.toString());
 		rooms.create("leaving", null, false, false, null, null);
-		RequestContext bot = collaborator(me, "leaving-bot");
+		RequestContext bot = collaborator(me, "leaving-bot", "leaving");
 		RoomsScreen screen = screen(rooms);
 		open(screen, rooms, "leaving").await(0);
 		RoomsScreen.RoomView left = edt(screen::openRoom);
@@ -627,7 +627,7 @@ class RoomsScreenTest {
 		AString me = user("rooms-held");
 		Rooms rooms = new Rooms(engine(), me.toString());
 		rooms.create("held-back", null, false, false, null, null);
-		RequestContext bot = collaborator(me, "held-bot");
+		RequestContext bot = collaborator(me, "held-bot", "held-back");
 		RoomsScreen screen = screen(rooms);
 		edt(() -> {
 			screen.viewChanged(rooms.view());
@@ -747,7 +747,7 @@ class RoomsScreenTest {
 				return List.of();
 			}
 
-			public List<String> roomTokens() {
+			public List<String> roomTokens(String room) {
 				return List.of();
 			}
 
@@ -892,8 +892,8 @@ class RoomsScreenTest {
 		engine().jobs().invokeInternal("v/ops/room/post", Maps.of("room", room, "text", text), ctx).get(WAIT, TimeUnit.SECONDS);
 	}
 
-	private static RequestContext collaborator(AString owner, String name) {
-		String bearer = new Tokens(engine(), owner).create(name, TokenPreset.COLLABORATE.scope("Tau")).bearer();
+	private static RequestContext collaborator(AString owner, String name, String room) {
+		String bearer = new Tokens(engine(), owner).create(name, TokenPreset.COLLABORATE.scope(room)).bearer();
 		return engine().tokenContext(((TokenAdapter) engine().getAdapter(TokenAdapter.NAME)).tokens().lookup(bearer));
 	}
 

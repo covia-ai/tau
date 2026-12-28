@@ -160,7 +160,7 @@ public final class DemoShots {
 
 		// Two connected tools with neutral names: writer posts in rooms, notes-sync only reads.
 		tau.Tokens tokens = new tau.Tokens(engine, meS);
-		String writerKey = tokens.create("writer", TokenPreset.COLLABORATE.scope(tauId)).bearer();
+		String writerKey = tokens.create("writer", TokenPreset.COLLABORATE.scope("launch-week")).bearer();
 		String notesKey = tokens.create("notes-sync", TokenPreset.READ_ONLY.scope(tauId)).bearer();
 		var lookup = ((covia.adapter.token.TokenAdapter) engine.getAdapter(covia.adapter.token.TokenAdapter.NAME)).tokens();
 		RequestContext writer = engine.tokenContext(lookup.lookup(writerKey));

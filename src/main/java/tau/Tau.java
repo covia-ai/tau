@@ -2836,6 +2836,11 @@ public final class Tau {
 		return new Tokens(v.engine(), Strings.create(id.userDID(v.did())));
 	}
 
+	public List<String> collaborationRooms() {
+		Tokens t = tokens();
+		return t == null ? List.of() : t.collaborationRooms();
+	}
+
 	/** The named user's tokens as Settings lists them, newest first; empty before the venue is up. */
 	public List<tau.ui.settings.AccessPanel.Row> listTokens() {
 		EmbeddedVenue v = venue;
@@ -2850,6 +2855,7 @@ public final class Tau {
 			TokenPreset preset = (scope == null) ? null : TokenPreset.matching(scope, agentId);
 			String shown = (scope == null) ? "Accepted beyond the MCP endpoint"
 				: (preset != null) ? preset.label() : "Custom: " + scope.tools().count() + " tools";
+			if (preset == TokenPreset.COLLABORATE) shown += " · " + TokenPreset.collaborationRoom(scope);
 			String issuer = String.valueOf(token.issuer());
 			String madeBy = issuer.equals(owner) ? "you" : issuer.substring(issuer.lastIndexOf(':') + 1);
 			long created = Tokens.created(token);
@@ -2914,7 +2920,10 @@ public final class Tau {
 
 	/** Makes a named token lasting {@code lifetimeSeconds}, or until revoked when null, and returns its key. */
 	public String createToken(String name, Tokens.Scope scope, Long lifetimeSeconds) throws IOException {
-		return requireTokens().create(name, scope, lifetimeSeconds).bearer();
+		Tokens t = requireTokens();
+		String room = TokenPreset.collaborationRoom(scope);
+		if (room != null && !t.collaborationRooms().contains(room)) throw new IOException("Choose one of your current rooms.");
+		return t.create(name, scope, lifetimeSeconds).bearer();
 	}
 
 	public String newTokenKey(String name) throws IOException {

@@ -1116,6 +1116,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public List<String> collaborationRooms() {
+				return app.collaborationRooms();
+			}
+
+			@Override
 			public String createToken(String name, tau.Tokens.Scope scope, Long lifetimeSeconds) throws Exception {
 				return app.createToken(name, scope, lifetimeSeconds);
 			}
@@ -3461,14 +3466,16 @@ public final class MainWindow extends JFrame {
 		}
 
 		@Override
-		public List<String> roomTokens() {
+		public List<String> roomTokens(String room) {
 			List<String> out = new java.util.ArrayList<>();
 			tau.EmbeddedVenue v = app.venue();
 			if (v == null) return out;
 			try {
 				for (var t : new tau.Tokens(v.engine(), convex.core.data.Strings.create(app.actingPrincipal())).list()) {
-					String caps = String.valueOf(t.record().get(convex.core.data.Strings.create("caps")));
-					if (caps.contains("x/room") || caps.contains("unrestricted")) out.add(String.valueOf(t.name()));
+					if (t.expired(v.engine().currentTimestamp().longValue())) continue;
+					var path = convex.core.data.Strings.create("x/room/" + room);
+					if (t.caps().covers(path, convex.auth.ucan.Capability.CRUD_READ)
+							|| t.caps().covers(path, tau.RoomAdapter.ROOM_POST)) out.add(String.valueOf(t.name()));
 				}
 			} catch (Exception e) {
 				// tokens unreadable: the details say none reach rooms

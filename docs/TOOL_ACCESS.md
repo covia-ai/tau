@@ -24,7 +24,8 @@ dialog asks for:
 - the tool: Antigravity, Claude Code, Claude Desktop, an A2A agent, or another
   MCP client over HTTP or stdio, the HTTP one with its settings in JSON or in
   TOML;
-- the access, *Read only* by default;
+- the access, *Read only* by default. For *Collaborate*, choose one existing
+  room belonging to your account. Create it first in Rooms if needed.
 - the lifetime, 30 days by default;
 - the token's name, pre-filled from the tool (`-2`, `-3` when taken) and checked
   as it is typed.
@@ -59,12 +60,17 @@ shapes are:
 A named token is the usual choice for a tool that is not you. Its turns
 show as the token's name, and it can use only the tools and caps it carries:
 a preset (*Ask the assistant*, *Read only*, *Collaborate*, for an outside
-agent in [rooms](ROOMS.md), or, among the advanced options, *Unrestricted*,
+agent in one [room](ROOMS.md), or, among the advanced options, *Unrestricted*,
 marked with a warning sign, which can run any operation as you) or a custom
 set, written as tools and permissions when *Custom…* is the access chosen.
 Beside *Ask the assistant* the dialog says that the assistant can run
 commands on this computer through Claude Code, so whoever holds the key can
 ask it to; no scoped preset names Claude Code's own tools.
+
+*Collaborate* grants read, wait and post in the selected room only. It gives
+no workspace access. Older tokens keep their original grants and appear as
+*Custom* if broader. Revoke them and issue new tokens to narrow access.
+*New key* preserves the scope.
 
 A token expires after the lifetime chosen (1, 7, 30 or 90 days), and revoking
 ends it sooner; among the advanced options it can also last until it is revoked.

@@ -30,6 +30,7 @@ import convex.lattice.cursor.AForkableCursor;
 import covia.adapter.AAdapter;
 import covia.adapter.AgentAdapter;
 import covia.api.Abilities;
+import covia.adapter.token.AccessToken;
 import covia.api.Fields;
 import covia.exception.AuthException;
 import covia.exception.InvalidInputException;
@@ -232,19 +233,23 @@ public class RoomAdapter extends AAdapter {
 		AString name = roomName(input);
 		String text = text(input, K_TEXT, MAX_TEXT, true);
 		AMap<AString, ACell> room = room(name);
-		if (!publicly(room, PUBLIC_POST)) requireRight(ctx, name, room, ROOM_POST, "post in");
+		if (!publicAccess(ctx, name, room, PUBLIC_POST, ROOM_POST)) requireRight(ctx, name, room, ROOM_POST, "post in");
 		AString from = ctx.getAuthorityDID();
-		AString via = via(ctx);
+		AMap<AString, ACell> via = via(ctx);
 		AtomicReference<AMap<AString, ACell>> made = new AtomicReference<>();
 		AtomicReference<AMap<AString, ACell>> after = new AtomicReference<>();
 		adapterState().update(s -> {
 			Index<AString, ACell> rooms = rooms(s);
 			AMap<AString, ACell> r = RT.ensureMap(rooms.get(name));
 			if (r == null) throw new NotFoundException(NOT_FOUND.formatted(name), name.toString());
+			if (!owner(room).equals(owner(r)) || publicly(room, PUBLIC_POST) != publicly(r, PUBLIC_POST)) {
+				throw new AuthException(MAY_NOT.formatted("post in", name));
+			}
 			long n = longIn(r, K_NEXT, 0);
 			AMap<AString, ACell> p = Maps.of(K_N, n, K_TS, engine.currentTimestamp(), K_FROM, from,
 				K_TEXT, Strings.create(text));
-			if (via != null) p = p.assoc(K_VIA, via);
+			if (via != null) p = p.assoc(K_VIA, via.get(Fields.TOKEN))
+				.assoc(Fields.FINGERPRINT, via.get(Fields.FINGERPRINT));
 			AMap<AString, ACell> updated = r.assoc(K_NEXT, CVMLong.create(n + 1))
 				.assoc(K_POSTS, posts(r).assoc(key(n), p));
 			made.set(p);
@@ -295,11 +300,13 @@ public class RoomAdapter extends AAdapter {
 		AMap<AString, ACell> now = page(name, current, next, limit);
 		if (!RT.ensureVector(now.get(K_POSTS)).isEmpty() || timeout == 0) {
 			forget(name, arrived);
+			requireReadable(ctx, name, current);
 			return CompletableFuture.completedFuture(withAsked(ctx, current, now));
 		}
 		CompletableFuture<ACell> answer = arrived.completeOnTimeout(true, timeout, TimeUnit.MILLISECONDS).thenApply(present -> {
 			if (!present) throw new NotFoundException(DELETED.formatted(name), name.toString());
 			AMap<AString, ACell> later = room(name);
+			requireReadable(ctx, name, later);
 			return (ACell) withAsked(ctx, later, page(name, later, next, limit));
 		});
 		// However the wait ends, its job cancelled included, the room stops holding it
@@ -379,12 +386,18 @@ public class RoomAdapter extends AAdapter {
 		return engine.authorityCovers(ctx, inOwners, ability);
 	}
 
+	/** Public rights still respect the limits of a token or callable. */
+	private boolean publicAccess(RequestContext ctx, AString name, AMap<AString, ACell> room, String right, AString ability) {
+		return publicly(room, right) && (!ctx.isNarrowed() || engine.admissionCovers(ctx,
+			Strings.create(userOf(owner(room)) + "/" + resource(name)), ability));
+	}
+
 	private boolean mayRead(RequestContext ctx, AString name, AMap<AString, ACell> room) {
-		return publicly(room, PUBLIC_READ) || covers(ctx, name, room, Capability.CRUD_READ);
+		return publicAccess(ctx, name, room, PUBLIC_READ, Capability.CRUD_READ) || covers(ctx, name, room, Capability.CRUD_READ);
 	}
 
 	private void requireReadable(RequestContext ctx, AString name, AMap<AString, ACell> room) {
-		if (!publicly(room, PUBLIC_READ)) requireRight(ctx, name, room, Capability.CRUD_READ, "read");
+		if (!mayRead(ctx, name, room)) throw new AuthException(MAY_NOT.formatted("read", name));
 	}
 
 	/** The owner moderates, through a request that carries admin/room: a token of theirs only if it was given it. */
@@ -445,7 +458,9 @@ public class RoomAdapter extends AAdapter {
 			// Whoever holds a token posts as its maker, so the line names the token rather than say they wrote it.
 			said = (token == null) ? said.text(", posted by ").who(from)
 				: said.text(", posted with access token ").name(token).text(" made by ").who(from);
-			RequestContext notice = engine.venueContext().via(ROUTE_ADAPTER, Maps.of(K_ROOM, name, K_N, n), said.build());
+			AMap<AString, ACell> source = Maps.of(K_ROOM, name, K_N, n);
+			if (token != null) source = source.assoc(K_VIA, token).assoc(Fields.FINGERPRINT, post.get(Fields.FINGERPRINT));
+			RequestContext notice = engine.venueContext().via(ROUTE_ADAPTER, source, said.build());
 			Boolean delivered = engine.getVenueState().transact(venue -> agents.deliverToWaiter(venue.users(), account,
 				agentId, session, null, notice.getAuthorityDID(), notice.getRoute(), Strings.create(name + "/" + n),
 				post.get(K_TEXT)));
@@ -678,10 +693,10 @@ public class RoomAdapter extends AAdapter {
 		return Principals.isAgentDID(principal) ? Principals.userOf(principal) : principal;
 	}
 
-	/** The token a request came through, by name, or null for a login or an agent. */
-	private static AString via(RequestContext ctx) {
+	/** The public mark of the innermost token, or null for a login or an agent. */
+	private static AMap<AString, ACell> via(RequestContext ctx) {
 		AVector<ACell> tokens = ctx.getTokens();
 		if (tokens == null || tokens.isEmpty()) return null;
-		return RT.ensureString(RT.getIn(tokens.get(tokens.count() - 1), Fields.NAME));
+		return AccessToken.mark(RT.ensureMap(tokens.get(tokens.count() - 1)));
 	}
 }

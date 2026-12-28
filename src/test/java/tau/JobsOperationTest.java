@@ -143,7 +143,7 @@ class JobsOperationTest {
 		// A user of its own, so issuing the token leaves nothing in the listed user's jobs
 		AString issuer = Strings.create(Identity.of("jobs-op-issuer").userDID(venue.did()));
 		venue.engine().getVenueState().users().ensure(issuer.toString());
-		Tokens.Scope collaborate = TokenPreset.COLLABORATE.scope("Tau");
+		Tokens.Scope collaborate = TokenPreset.COLLABORATE.scope("jobs");
 		String bearer = new Tokens(venue.engine(), issuer).create("jobs-op-collaborator", collaborate).bearer();
 		TokenAdapter tokens = (TokenAdapter) venue.engine().getAdapter(TokenAdapter.NAME);
 		RequestContext narrow = venue.engine().tokenContext(tokens.tokens().lookup(bearer));

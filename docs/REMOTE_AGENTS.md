@@ -62,8 +62,8 @@ something done, it asks Hermod, and when he cannot settle it, tells the remote
 agent the owner's word is needed.
 
 A message reaches the envoy with a verified `From` line naming the token and
-the owner, whose token it is. The envoy treats such a message as the remote
-agent's, whatever it claims.
+the owner whose authority it used. The named remote agent is the intended
+holder. The venue verifies use of the key. Anyone holding it can send a message.
 
 Tau's record lives in its adapter state, in the owner's part
 ([APP_STATE.md](APP_STATE.md)), where the owner's agents may read it but not

@@ -83,11 +83,26 @@ class TokensTest {
 	}
 
 	@Test
+	void collaborateRequiresANameAndCannotMistakeALegacyGrantForOneRoom() {
+		for (String invalid : List.of("", "*", "docs/other", "Two Rooms")) {
+			assertThrows(IllegalArgumentException.class, () -> TokenPreset.COLLABORATE.scope(invalid));
+		}
+		Tokens.Scope single = TokenPreset.COLLABORATE.scope("design");
+		assertEquals("design", TokenPreset.collaborationRoom(single));
+		var rooms = Strings.create("x/room");
+		Tokens.Scope wide = new Tokens.Scope(single.tools(), Vectors.of(
+			convex.auth.ucan.Capability.create(rooms, convex.auth.ucan.Capability.CRUD_READ),
+			convex.auth.ucan.Capability.create(rooms, RoomAdapter.ROOM_POST)));
+		assertNull(TokenPreset.matching(wide, "Tau"));
+		assertNull(TokenPreset.matching(new Tokens.Scope(single.tools(), Vectors.empty()), "Tau"));
+	}
+
+	@Test
 	void aNewKeyStartsTheTokensLifetimeAgainExpiredOrNot() {
 		AString owner = owner("tokens-renew");
 		Tokens tokens = new Tokens(engine(), owner);
 		long day = 24L * 3600 * 1000, week = 7 * day;
-		Tokens.Scope scope = TokenPreset.COLLABORATE.scope("Tau");
+		Tokens.Scope scope = TokenPreset.COLLABORATE.scope("weekly");
 		var started = store().lookup(tokens.create("weekly", scope, week / 1000).bearer());
 		assertAWeekFromNow(tokens, "weekly");
 		assertNull(store().resolve(started, now()), "work the old key started stops, as for a revoked token");
@@ -153,7 +168,7 @@ class TokensTest {
 		Tokens tokens = new Tokens(engine(), owner);
 		for (TokenPreset preset : TokenPreset.values()) {
 			String name = preset.name().toLowerCase().replace('_', '-');
-			Tokens.Scope scope = preset.scope("Tau");
+			Tokens.Scope scope = preset.scope(preset == TokenPreset.COLLABORATE ? "release" : "Tau");
 			AccessToken token = tokens.create(name, scope).token();
 			assertEquals(scope, Tokens.scope(token), preset + " reads back as it was made");
 			assertEquals(preset, TokenPreset.matching(Tokens.scope(token), "Tau"), "the list names its preset");

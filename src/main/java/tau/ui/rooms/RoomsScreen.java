@@ -103,8 +103,8 @@ public final class RoomsScreen extends JPanel implements NavPage {
 		/** An agent's chats, as {id, title}, newest first. */
 		List<String[]> chats(String agentId);
 
-		/** The access tokens that reach rooms, as "name (preset)". */
-		List<String> roomTokens();
+		/** The names of current access tokens with rights on this room. */
+		List<String> roomTokens(String room);
 
 		/** Opens a recorded wait by its job id. */
 		void openInJobs(String jobId);
@@ -877,9 +877,9 @@ public final class RoomsScreen extends JPanel implements NavPage {
 			details.add(Labels.section("Who can take part"), "gaptop 10");
 			details.add(Labels.small("Anyone can read: " + (room.anyoneReads() ? "on" : "off") + " · Anyone can post: "
 				+ (room.anyonePosts() ? "on" : "off")));
-			List<String> tokens = host.roomTokens();
-			details.add(PlainText.small(tokens.isEmpty() ? "No access token reaches rooms"
-				: "Access tokens that reach every room: " + String.join(", ", tokens)), "wmin 0");
+			List<String> tokens = host.roomTokens(room.name());
+			details.add(PlainText.small(tokens.isEmpty() ? "No access token for this room"
+				: "Access tokens for this room: " + String.join(", ", tokens)), "wmin 0");
 			details.add(Buttons.action("Manage in Vault → Access", host::openAccess), "growx 0");
 			details.add(Labels.section("Told of new posts"), "gaptop 10");
 			details.add(PlainText.small(room.toldAgent() == null ? "Nobody" : room.toldAgent()
