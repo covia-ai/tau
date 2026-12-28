@@ -184,7 +184,7 @@ public final class LinkedAgents {
 				// Settled before anything is imported: read the card, and ask where it leads elsewhere.
 				agreed = endpointOf(run(client, CARD_OP, Maps.of("url", address, "bearerSecret", "s/" + secret)));
 				agreeDestination(address, agreed, ask);
-				if (!origin(uri(agreed)).equals(origin(uri(address)))) {
+				if (!originUrl(uri(agreed)).equals(originUrl(uri(address)))) {
 					AMap<AString, ACell> auth = Maps.of("kind", "bearer", "secret", "s/" + secret, "origin", originUrl(uri(agreed)));
 					importing = importing.assoc(Strings.create("auth"), auth);
 				}
@@ -251,7 +251,10 @@ public final class LinkedAgents {
 		}
 		String there = LinkedAgent.host(endpoint);
 		String here = LinkedAgent.host(address);
-		if (!origin(named).equals(origin(typed)) && (ask == null || !ask.sendTo(there, here))) {
+		// The same host reached over https where the address was not is no other place.
+		boolean same = origin(named).equals(origin(typed)) || ("https".equalsIgnoreCase(named.getScheme())
+			&& named.getPort() < 0 && typed.getPort() < 0 && named.getHost().equalsIgnoreCase(typed.getHost()));
+		if (!same && (ask == null || !ask.sendTo(there, here))) {
 			throw new Refused("The agent's card sends messages to " + there + ", not " + here + ". Nothing was linked.");
 		}
 	}

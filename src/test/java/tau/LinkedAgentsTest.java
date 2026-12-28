@@ -54,6 +54,8 @@ class LinkedAgentsTest {
 	static final List<String> seen = new CopyOnWriteArrayList<>();
 	/** Where the stand-in's card says its messages go; null for its own address. */
 	static volatile String cardEndpoint;
+	/** Where the card after the next one says they go; null for no change. */
+	static volatile String cardThenEndpoint;
 	/** What the stand-in answers a card request with. */
 	static volatile int cardStatus = 200;
 
@@ -64,6 +66,11 @@ class LinkedAgentsTest {
 		agent.createContext("/.well-known/agent-card.json", ex -> {
 			seen.add("card " + ex.getRequestHeaders().getFirst("Authorization"));
 			String endpoint = (cardEndpoint == null) ? base + "/rpc" : cardEndpoint;
+			// Once only: the card after this one leads elsewhere.
+			if (cardThenEndpoint != null) {
+				cardEndpoint = cardThenEndpoint;
+				cardThenEndpoint = null;
+			}
 			byte[] body = JSON.toString(Maps.of("name", "Mina", "description", "A stand-in", "url", endpoint,
 				"preferredTransport", "JSONRPC", "protocolVersion", "1.0", "supportedInterfaces", Vectors.of(
 					Maps.of("url", endpoint, "protocolBinding", "JSONRPC", "protocolVersion", "1.0"))))
@@ -245,11 +252,35 @@ class LinkedAgentsTest {
 	}
 
 	@Test
+	void aCardThatChangesWhileItIsLinkedLinksNothing() throws Exception {
+		Owner o = owner("link-eight");
+		List<String> asked = new CopyOnWriteArrayList<>();
+		synchronized (CARD) {
+			// Read first, the card leads to the address given; read again by the import, it leads elsewhere.
+			cardThenEndpoint = "http://127.0.0.1:" + agent.getAddress().getPort() + "/rpc";
+			try {
+				assertThrows(Exception.class, () -> LinkedAgents.link(o.client(),
+					new LinkedAgents.Link("Mina", base, "key-eight", LinkedAgent.Accepts.AGENTS), id -> o.record(id) != null,
+					o.secrets(), (host, typed) -> asked.add(host)));
+			} finally {
+				cardEndpoint = null;
+				cardThenEndpoint = null;
+			}
+		}
+		assertTrue(asked.isEmpty(), "nothing was asked, since nothing was agreed to");
+		assertNull(o.record("mina"));
+		assertTrue(o.secretNames().isEmpty());
+		assertFalse(LinkedAgents.imported(o.client(), "mina"));
+	}
+
+	@Test
 	void aKeyIsNotMovedFromHttpsToAnAddressWithout() {
 		assertThrows(LinkedAgents.Refused.class, () -> LinkedAgents.agreeDestination("https://agents.example.org/a2a",
 			"http://agents.example.org/rpc", (host, typed) -> true), "not even with the owner's yes");
 		assertThrows(LinkedAgents.Refused.class,
 			() -> LinkedAgents.agreeDestination("https://agents.example.org/a2a", null, (host, typed) -> true));
+		assertDoesNotThrow(() -> LinkedAgents.agreeDestination("http://agents.example.org/a2a",
+			"https://agents.example.org/rpc", (host, typed) -> false), "the same host over https is no other place");
 		assertDoesNotThrow(() -> LinkedAgents.agreeDestination("https://agents.example.org/a2a",
 			"https://Agents.example.org:443/rpc", (host, typed) -> false), "the same place, with its port spelt out, is not asked about");
 	}
