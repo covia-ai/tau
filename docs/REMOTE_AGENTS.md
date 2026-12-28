@@ -144,7 +144,8 @@ owner's agents can ask the linked agent without permission to send outside.
 
 An address on this computer or a private network is refused by the venue's
 host policy until `venue.adapters.http.allowedHosts` in `config.json` names
-its host ([CONFIGURATION.md](CONFIGURATION.md)).
+its host ([CONFIGURATION.md](CONFIGURATION.md)). The dialog says so in plain
+words, with the setting's name last.
 
 Deleting a linked agent leaves its import as well as its key, so linking the
 same agent again takes a numbered name.
