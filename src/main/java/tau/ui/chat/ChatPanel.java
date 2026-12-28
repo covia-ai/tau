@@ -1728,7 +1728,7 @@ public final class ChatPanel extends JPanel {
 				endSlowReplyWatch();
 				busy = false;
 				acceptedSession = null;
-				String broken = (liveTurn != null && liveTurn.interrupted()) ? liveTurn.reply() : null;
+				String broken = (liveTurn != null) ? liveTurn.brokenOff() : null;
 				hideThinking();
 				if (failure == null) {
 					addTurn("assistant", reply.text());

@@ -172,6 +172,16 @@ public final class LiveTurn {
 	}
 
 	/**
+	 * What had arrived of a reply whose turn is now over without one, or null
+	 * for nothing: {@link #interrupted} text, or text its model call was still
+	 * writing, since the turn's end can reach the chat before the event that
+	 * says the call failed.
+	 */
+	public String brokenOff() {
+		return (interrupted || asking) ? reply : null;
+	}
+
+	/**
 	 * How long the model being asked has sent nothing at all, in milliseconds;
 	 * 0 while no model call is running. Thinking the provider doesn't show
 	 * counts as something sent.
