@@ -198,6 +198,7 @@ class AssistantScopeTest {
 		allowed("v/ops/skills/list", Maps.empty(), tau);
 		allowed(ChatSession.CONTEXT_OP, Maps.empty(), tau);
 		allowed("v/ops/tau/info", Maps.empty(), tau);
+		allowed("v/ops/tau/jobs", Maps.empty(), tau);
 		allowed("v/ops/tau/report-skill-feedback", Maps.of("category", "improvement", "summary", "A test idea",
 			"failedAction", "none"), tau);
 		allowed("v/ops/speech/engines", Maps.empty(), tau);
