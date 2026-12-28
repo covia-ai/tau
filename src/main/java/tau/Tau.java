@@ -3227,6 +3227,7 @@ public final class Tau {
 		persistIdentity(id);
 		if (changing) {
 			startChatBackground(v, id, currentChatConfig(), Bind.NAME_CHANGE);
+			tellAgentsName(v, id);
 		} else if (v != null) {
 			startChatOnce(v, id);
 		} else {
@@ -3239,8 +3240,7 @@ public final class Tau {
 	 * Calls the owner {@code name}, which an agent asked for and they approved.
 	 * The same name as Settings changes, but the chat on screen is kept: the
 	 * agent asked during its own reply, which may still be arriving, and the
-	 * owner may have approved from another screen. Their agents read the name as
-	 * it is saved ({@code v/ops/tau/context}). On the event thread.
+	 * owner may have approved from another screen. On the event thread.
 	 */
 	private void renameOwner(String name) {
 		Identity current = identity;
@@ -3251,6 +3251,15 @@ public final class Tau {
 		identity = id;
 		window.ownerRenamed(id);
 		if (tray != null) tray.setTooltip(APP_NAME + " — " + id.name());
+		tellAgentsName(v, id);
+	}
+
+	/** Tells the owner's agents the name they go by now, those set up with another ({@link OwnerName}). */
+	private void tellAgentsName(EmbeddedVenue v, Identity id) {
+		OwnerName.tell(v, id.userDID(v.did()), id.name(), () -> {
+			Identity now = identity;
+			return venue == v && !exiting.get() && now != null && now.name().equals(id.name());
+		});
 	}
 
 	/** {@code id} as it is now: a rename may have been approved since a chat began to open for it. */
@@ -3735,6 +3744,7 @@ public final class Tau {
 			switch (bind) {
 				case FIRST -> {
 					window.showChat(v, session, id, turns);
+					tellAgentsName(v, id); // any that were busy when it last changed
 					if (chooseModel) {
 						chooseModel = false;
 						window.finishSetup();

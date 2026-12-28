@@ -198,6 +198,26 @@ class DesktopOperationsTest {
 	}
 
 	@Test
+	void anAgentSetUpWithAnotherNameIsToldTheNewOneAndNothingElseOfItChanges() throws Exception {
+		AString person = user("renamed");
+		ACell load = Maps.of("op", "v/ops/tau/context", "label", "kept", "input", Maps.of("userName", "Bobby", "modelOperation", "v/test/ops/llm"));
+		for (String id : List.of("one", "two")) {
+			run(venue.engine().requestContext(person, null), "v/ops/agent/create", Maps.of("agentId", id, "config",
+				Maps.of("caps", AgentPermissions.ASSISTANT, "loads", Maps.of(tau.chat.ChatSession.CONTEXT_LOAD_KEY, load))));
+		}
+		agent(person, "plain", AgentPermissions.ASSISTANT); // told nothing of its owner, and left so
+		ACell plain = RT.getIn(venue.agentRecord(person.toString(), "plain"), "config");
+		assertEquals(List.of(), OwnerName.tellOnce(venue, person.toString(), "Mike"));
+		for (String id : List.of("one", "two")) {
+			ACell config = RT.getIn(venue.agentRecord(person.toString(), id), "config");
+			assertEquals(RT.assocIn(load, Strings.create("Mike"), Strings.create("input"), Strings.create("userName")),
+				RT.getIn(config, "loads", tau.chat.ChatSession.CONTEXT_LOAD_KEY));
+			assertEquals(AgentPermissions.ASSISTANT, RT.getIn(config, "caps"));
+		}
+		assertEquals(plain, RT.getIn(venue.agentRecord(person.toString(), "plain"), "config"));
+	}
+
+	@Test
 	void aNameThatCouldNotBeUsedOrCheckedIsRefused() throws Exception {
 		RequestContext agent = agent("misnamer", AgentPermissions.ASSISTANT);
 		refused(ConflictException.class, agent, NAME, Maps.of("name", " owner "));

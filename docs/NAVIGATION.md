@@ -213,8 +213,8 @@ what does it.
 - A new name changes nothing but the name: your account, chats and files stay
   as they are ([IDENTITY.md](IDENTITY.md)). You stay on the screen and in the
   chat you are in, and a reply being written carries on. All your agents are
-  told the new name, since what Tau tells them about you is read as it is saved
-  (`v/ops/tau/context`). An agent can ask for up to five words of letters,
+  told the new name, in chats already open too, each once it has finished what
+  it is writing (`OwnerName`). An agent can ask for up to five words of letters,
   digits, full stops, hyphens and apostrophes; for anything else, use Settings.
 - If the browser or the clipboard fails after your yes, a notice says so.
 - Only your own agents may ask, while Tau is unlocked for you. An envoy, a
