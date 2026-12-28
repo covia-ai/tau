@@ -433,6 +433,11 @@ public final class MainWindow extends JFrame {
 			}
 
 			@Override
+			public void saveTurnLimit(String agentId, Long limit) {
+				app.setAgentTurnLimit(agentId, limit);
+			}
+
+			@Override
 			public void setUnrestricted(String agentId, boolean unrestricted) {
 				app.setAgentPermissions(agentId, unrestricted);
 			}
@@ -1512,6 +1517,14 @@ public final class MainWindow extends JFrame {
 		chatPanel.setSession(session);
 		chatPanel.appendSystem("Okay, I'll call you " + identity.name() + " from now on.");
 		show(CARD_CHAT);
+	}
+
+	/** The owner goes by another name, and stays on the screen and in the chat they are in. */
+	public void ownerRenamed(Identity identity) {
+		this.identity = identity;
+		updateWho();
+		refreshSettings();
+		chatPanel.ownerRenamed(identity.name());
 	}
 
 	/** Clears every current-user UI binding while the venue keeps running. */
@@ -2932,6 +2945,14 @@ public final class MainWindow extends JFrame {
 		}
 
 		@Override public void manageAccess(tau.ui.agents.AgentsScreen.Row agent) { connectOutside(); }
+
+		@Override
+		public void linkAgent() {
+			tau.LinkedAgents.Link link = tau.ui.agents.LinkAgentPanel.showDialog(MainWindow.this);
+			if (link == null) return;
+			tau.ui.components.Toast.show(topBar, "Linking " + link.name() + "…", "plug", tau.ui.components.Tone.ACCENT);
+			app.linkAgent(link);
+		}
 
 		@Override
 		public void copy(String text) {

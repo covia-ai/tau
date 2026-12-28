@@ -232,9 +232,10 @@ public final class AppConfig {
 			// Private Network Access preflights are left to Covia, which answers
 			// them while the venue is bound to loopback (so local web tooling
 			// can reach it) and refuses them once it is bound wider.
-			// A turn is not cut off after Covia's default of 30 tool calls: long
+			// A turn is not cut off at Covia's own, much lower default: long
 			// work such as working through a feed needs more. Covia should have
-			// no default limit at all (covia#694).
+			// no default limit at all (covia#694). An agent's own limit beats
+			// this one (tau.model.TurnLimit).
 			Config.MAX_TOOL_ITERATIONS, 1000L,
 			// A record of who signed in and what outside tools called, from the
 			// first connection on: Covia's audit trail (sign-ins, refusals, token

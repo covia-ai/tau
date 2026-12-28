@@ -38,11 +38,13 @@ import covia.grid.Venue;
 import covia.adapter.TestAdapter;
 import covia.venue.AgentEvents;
 import covia.venue.Config;
+import tau.model.TurnLimit;
 
 /**
  * Mechanism test for the agent info screen, new instructions and agent
  * deletion: what {@link AgentInfo} reports comes from a real record, new
- * instructions replace only the prompt, and {@code agent:delete}
+ * instructions replace only the prompt, an agent's own turn limit is the one
+ * Covia follows, and {@code agent:delete}
  * as Tau calls it removes the record, not just marks it terminated. Stopping
  * an agent ends a tool call that would otherwise hold it for an hour.
  */
@@ -114,6 +116,56 @@ class AgentInfoTest {
 			assertNull(AgentInfo.load(client, null, agentId, userDID, "Info Test", false));
 		}
 		assertFalse(listedAgents().contains(agentId));
+	}
+
+	/** A limit set for one agent is the one Covia follows, survives other changes to its configuration, and taken away leaves the default. */
+	@Test
+	void anAgentsOwnTurnLimitBeatsTheDefaultUntilItIsTakenAway() throws Exception {
+		String agentId = "Steps";
+		run("v/ops/agent/create", Maps.of(Fields.AGENT_ID, agentId, Fields.CONFIG, Maps.of(
+			Fields.OPERATION, AppConfig.DEFAULT_OPERATION, "llmOperation", AppConfig.ECHO_LLM_OPERATION)));
+		long standard = venue.engine().config().getMaxToolIterations();
+		assertEquals(new TurnLimit(null, standard, false), limitOf(agentId));
+		assertEquals(standard, followed(agentId));
+
+		Tau.setAgentTurnLimit(client, agentId, 7L);
+		Tau.setAgentInstructions(client, agentId, "You are Steps.");
+		assertEquals(new TurnLimit(7L, standard, false), limitOf(agentId));
+		assertEquals(7, followed(agentId));
+
+		Tau.setAgentTurnLimit(client, agentId, null);
+		assertEquals(new TurnLimit(null, standard, false), limitOf(agentId));
+		assertEquals(standard, followed(agentId));
+	}
+
+	@Test
+	void theDefaultIsTheOneCoviaUsesForTheAgentsLoop() throws Exception {
+		var tree = Maps.of(Fields.CONFIG, Maps.of(Fields.OPERATION, "v/ops/goaltree/chat"));
+		var builtIn = covia.adapter.agent.GoalTreeAdapter.class.getDeclaredField("MAX_ITERATIONS");
+		builtIn.setAccessible(true);
+		assertEquals(new TurnLimit(null, builtIn.getInt(null), true), limitOf(tree));
+		var unusable = Maps.of(Fields.CONFIG, Maps.of(Fields.OPERATION, "v/ops/goaltree/chat", "maxToolIterations", 0L));
+		assertEquals(new TurnLimit(null, venue.engine().config().getMaxToolIterations(), true), limitOf(unusable),
+			"a value Covia passes over gives a goal tree the venue's default");
+
+		var elsewhere = Maps.of(Fields.CONFIG, Maps.of(Fields.OPERATION, "v/ops/tau/info"));
+		assertNull(limitOf(elsewhere), "a turn Covia's agent loop doesn't run");
+		var linked = Maps.of(covia.venue.Agent.KEY_AGENT, Maps.of(Fields.ADAPTER, "a2a"));
+		assertNull(limitOf(linked), "an agent reached elsewhere");
+	}
+
+	private static TurnLimit limitOf(String agentId) {
+		return limitOf(venue.agentRecord(userDID, agentId));
+	}
+
+	private static TurnLimit limitOf(ACell record) {
+		return TurnLimit.of(venue.engine(), record, covia.venue.RequestContext.of(Strings.create(userDID)));
+	}
+
+	/** The limit Covia's own agent loop reads from the agent's record. */
+	private static int followed(String agentId) {
+		return venue.engine().findAdapter(covia.adapter.agent.LLMAgentAdapter.class).resolveMaxToolIterations(
+			RT.ensureMap(RT.getIn(venue.agentRecord(userDID, agentId), Fields.CONFIG)));
 	}
 
 	@Test

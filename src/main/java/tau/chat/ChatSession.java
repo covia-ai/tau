@@ -118,7 +118,7 @@ public final class ChatSession {
 
 	private final Venue venue;
 	private AppConfig.Chat config;
-	private final String userName;
+	private volatile String userName;
 	private final boolean configureExisting;
 	/** The name the agent goes by, for its record's {@code config.name} (null: leave the record's). */
 	private String agentName;
@@ -275,6 +275,11 @@ public final class ChatSession {
 	/** The user's display name, or null if unspecified. */
 	public String userName() {
 		return userName;
+	}
+
+	/** The owner goes by {@code name} now, so a later change to the agent's configuration doesn't put the old one back. */
+	public void ownerRenamed(String name) {
+		userName = name;
 	}
 
 	/** Current session id, or null before the first reply / after a reset. */

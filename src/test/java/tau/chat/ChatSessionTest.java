@@ -548,6 +548,15 @@ class ChatSessionTest {
 	}
 
 	@Test
+	void aRenamedOwnersOldNameDoesNotComeBackWithANewConfiguration() throws Exception {
+		ChatSession s = new ChatSession(venue, echoChat("bs-renamed"), "Bobby");
+		s.send("one");
+		s.ownerRenamed("Mike");
+		assertTrue(s.reconfigure(echoChat("bs-renamed")));
+		assertEquals("Mike", AgentSetup.contextInput(RT.ensureMap(RT.getIn(agentInfo("bs-renamed"), Fields.CONFIG, Fields.LOADS)))[1]);
+	}
+
+	@Test
 	void ensureAgentIsIdempotentAcrossSessions() throws Exception {
 		ChatSession a = new ChatSession(venue, echoChat("bs-shared"));
 		a.ensureAgent();

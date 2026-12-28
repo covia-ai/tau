@@ -75,7 +75,7 @@ public record LinkedAgent(String endpoint, String host, Accepts accepts) {
 	}
 
 	/** The host of {@code address}, with its port when it names one; null when it is not an address with a host. */
-	static String host(String address) {
+	public static String host(String address) {
 		if (address == null) return null;
 		try {
 			URI uri = URI.create(address.trim());

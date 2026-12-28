@@ -191,6 +191,17 @@ public final class Tau {
 				}
 			};
 		}
+
+		@Override
+		public java.util.function.Consumer<String> rename() {
+			return name -> {
+				try {
+					SwingUtilities.invokeAndWait(() -> renameOwner(name));
+				} catch (InterruptedException | java.lang.reflect.InvocationTargetException e) {
+					throw new IllegalStateException("The name could not be changed", e);
+				}
+			};
+		}
 	};
 	private final tau.chat.ChatBindings chatBindings = new tau.chat.ChatBindings();
 	/** The owner already agreed, at startup, to take over the instance found running. */
@@ -3216,12 +3227,45 @@ public final class Tau {
 		persistIdentity(id);
 		if (changing) {
 			startChatBackground(v, id, currentChatConfig(), Bind.NAME_CHANGE);
+			tellAgentsName(v, id);
 		} else if (v != null) {
 			startChatOnce(v, id);
 		} else {
 			// Venue still booting; onVenueReady() will pick this name up.
 			window.welcomeBusy("Getting everything ready…");
 		}
+	}
+
+	/**
+	 * Calls the owner {@code name}, which an agent asked for and they approved.
+	 * The same name as Settings changes, but the chat on screen is kept: the
+	 * agent asked during its own reply, which may still be arriving, and the
+	 * owner may have approved from another screen. On the event thread.
+	 */
+	private void renameOwner(String name) {
+		Identity current = identity;
+		EmbeddedVenue v = venue;
+		if (locked || current == null || v == null || actingAsOperator) throw new IllegalStateException("The window is not open for the owner");
+		Identity id = current.withName(name).withVenueDID(v.did());
+		persistIdentity(id); // first, so a name that couldn't be saved is never shown
+		identity = id;
+		window.ownerRenamed(id);
+		if (tray != null) tray.setTooltip(APP_NAME + " — " + id.name());
+		tellAgentsName(v, id);
+	}
+
+	/** Tells the owner's agents the name they go by now, those set up with another ({@link OwnerName}). */
+	private void tellAgentsName(EmbeddedVenue v, Identity id) {
+		OwnerName.tell(v, id.userDID(v.did()), id.name(), () -> {
+			Identity now = identity;
+			return venue == v && !exiting.get() && now != null && now.name().equals(id.name());
+		});
+	}
+
+	/** {@code id} as it is now: a rename may have been approved since a chat began to open for it. */
+	private Identity named(Identity id) {
+		Identity now = identity;
+		return (now != null) ? now : id;
 	}
 
 	/** The owner of a running venue that had none has given a name: binds them and starts the chat, as setup would have. */
@@ -3700,12 +3744,13 @@ public final class Tau {
 			switch (bind) {
 				case FIRST -> {
 					window.showChat(v, session, id, turns);
+					tellAgentsName(v, id); // any it couldn't tell when it last changed
 					if (chooseModel) {
 						chooseModel = false;
 						window.finishSetup();
 					}
 				}
-				case NAME_CHANGE -> window.userChanged(session, id, turns);
+				case NAME_CHANGE -> window.userChanged(session, named(id), turns);
 				case AGENT_SWITCH -> window.showAgentChat(session, turns, displayNameFor(aid));
 				case PRINCIPAL_SWITCH -> {
 					window.showAgentChat(session, turns, displayNameFor(aid));
@@ -3723,7 +3768,7 @@ public final class Tau {
 				bindInbox(v, did, bind == Bind.FIRST);
 				window.setJobs(v.jobs(did), did);
 			}
-			if (tray != null) tray.setTooltip(APP_NAME + " — " + id.name() + (actingAsOperator ? " (" + id.operatorName() + ")" : ""));
+			if (tray != null) tray.setTooltip(APP_NAME + " — " + named(id).name() + (actingAsOperator ? " (" + id.operatorName() + ")" : ""));
 			// A new agent was set up by the session that made it, before this chat opened
 			tellToolWarning(did, session);
 		});
@@ -3901,13 +3946,105 @@ public final class Tau {
 			}
 			// Null when it could not be read: the Agent view says so.
 			AgentInfo.Summary info = AgentInfo.load(c, v.runningRecord(did, agentId), agentId, did, id.name(), standard);
-			if (info != null) info = info.allowing(v.engine().findAdapter(TauAdapter.class).allowedChanges(Strings.create(did)));
+			if (info != null) {
+				info = info.allowing(v.engine().findAdapter(TauAdapter.class).allowedChanges(Strings.create(did)))
+					.limited(tau.model.TurnLimit.of(v.engine(), v.agentRecord(did, agentId),
+						covia.venue.RequestContext.of(Strings.create(did))));
+			}
 			AgentInfo.Summary read = info;
 			tau.chat.AgentActivity.Call call = v.toolCall(did, agentId);
 			// What would stop Unrestricted, read now so Agent info says it before the owner tries.
 			java.util.List<String> blockers = standard ? UnrestrictedGuard.exposed(v, secretsDID(v)) : java.util.List.of();
 			SwingUtilities.invokeLater(() -> window.showAgentInfo(agentId, version, read, call, editable, blockers));
 		}, "tau-agent-info");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/** Set while a link is being made: one at a time, so two cannot take the same names. */
+	private final java.util.concurrent.atomic.AtomicBoolean linking = new java.util.concurrent.atomic.AtomicBoolean();
+
+	/**
+	 * Links an agent outside Tau as the acting principal in person
+	 * ({@link LinkedAgents}) and opens its chat. A failure is said in a dialog,
+	 * in the venue's own words. The principal and its secrets are those in
+	 * force when this is called, whatever changes while the link is made.
+	 */
+	public void linkAgent(LinkedAgents.Link link) {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		String title = "Link an agent";
+		if (link == null) return;
+		if (v == null || id == null || locked) {
+			tau.ui.components.Dialogs.warn(window, title, "Wait until Home is ready, then link the agent again.");
+			return;
+		}
+		String name = link.name().trim();
+		String did = actingDID(id, v);
+		Venue owner = v.clientAs(did);
+		if (!linking.compareAndSet(false, true)) {
+			tau.ui.components.Dialogs.warn(window, title, "Another agent is still being linked. Try again in a moment.");
+			return;
+		}
+		Thread t = new Thread(() -> {
+			String aid;
+			try {
+				covia.venue.SecretStore store = v.secrets(did, true);
+				aid = LinkedAgents.link(owner, link, taken -> v.agentRecord(did, taken) != null, new LinkedAgents.Secrets() {
+					@Override
+					public boolean storeIfAbsent(String secret, String value) {
+						if (!validSecretName(secret) || DRIVES_KEY.equals(secret)) return false;
+						if (!store.storeIfAbsent(Strings.create(secret), Strings.create(value), v.secretKey())) return false;
+						try {
+							v.durable();
+						} catch (RuntimeException e) {
+							// Not on disk, so not kept: nothing of it stays behind.
+							store.deleteIfPresent(Strings.create(secret));
+							throw e;
+						}
+						return true;
+					}
+
+					@Override
+					public void delete(String secret) {
+						if (store.deleteIfPresent(Strings.create(secret))) v.durable();
+					}
+				}, (host, typed) -> {
+					boolean[] yes = new boolean[1];
+					try {
+						SwingUtilities.invokeAndWait(() -> {
+							// Only whoever started the link answers, and never over a locked window.
+							if (locked || !did.equals(actingPrincipal())) return;
+							yes[0] = tau.ui.components.Dialogs.confirm(window, title,
+								tau.ui.components.Dialogs.message("Send your key to " + host + "?",
+									name + "'s card says its messages go to " + host + ", not " + typed
+										+ ". Your key would be sent there with each message."), "Link it");
+						});
+					} catch (Exception e) {
+						return false;
+					}
+					return yes[0] && !locked;
+				});
+			} catch (Exception e) {
+				log.warn("Could not link agent {}: {}", name, e.toString());
+				String why = tau.ui.Problems.clean(LinkedAgents.reason(e));
+				SwingUtilities.invokeLater(() -> {
+					if (!locked) tau.ui.components.Dialogs.warn(window, title,
+						tau.ui.components.Dialogs.message("Tau didn't link " + name, why));
+				});
+				return;
+			} finally {
+				linking.set(false);
+			}
+			log.info("Linked agent '{}' ({})", aid, name);
+			SwingUtilities.invokeLater(() -> {
+				// Not over a change of principal: the agent and its chat belong to whoever linked it.
+				if (locked || chatBindings.replacing() || !did.equals(actingPrincipal())) return;
+				refreshAgents();
+				switchAgent(aid);
+				window.showCurrentChat();
+			});
+		}, "tau-link-agent");
 		t.setDaemon(true);
 		t.start();
 	}
@@ -3985,6 +4122,35 @@ public final class Tau {
 				window.showSystemMessage(text);
 			});
 		}, "tau-agent-instructions");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/**
+	 * Sets how many tool steps an agent may take in one turn, null for the
+	 * default, in force from its next turn, and reads its Agent tab again.
+	 */
+	public void setAgentTurnLimit(String agentId, Long limit) {
+		Venue c = client;
+		if (c == null || agentId == null) return;
+		String name = displayNameFor(agentId);
+		Thread t = new Thread(() -> {
+			String note;
+			try {
+				setAgentTurnLimit(c, agentId, limit);
+				log.info("Agent '{}' now has {} tool steps a turn", agentId, (limit == null) ? "the default" : limit);
+				note = (limit == null) ? name + " now follows the default limit on tool steps, from its next turn."
+					: name + "'s limit on tool steps is now " + tau.model.TurnLimit.words(limit) + ", from its next turn.";
+			} catch (Exception e) {
+				log.warn("Could not change the turn limit of agent {}: {}", agentId, e.toString());
+				note = "Couldn't change " + name + "'s limit on tool steps (" + rootMessage(e) + ").";
+			}
+			String text = note;
+			SwingUtilities.invokeLater(() -> {
+				window.agentChanged();
+				window.showSystemMessage(text);
+			});
+		}, "tau-agent-limit");
 		t.setDaemon(true);
 		t.start();
 	}
@@ -4164,6 +4330,13 @@ public final class Tau {
 	static void setAgentInstructions(Venue client, String agentId, String instructions) throws Exception {
 		invokeOp(client, "v/ops/agent/update",
 			Maps.of("agentId", agentId, "config", Maps.of("systemPrompt", instructions)));
+	}
+
+	/** Sets an agent's own limit on tool steps in a turn; null leaves it none, so the default applies. */
+	static void setAgentTurnLimit(Venue client, String agentId, Long limit) throws Exception {
+		// agent:update only merges, so a limit is taken away by a null, which Covia reads as none.
+		invokeOp(client, "v/ops/agent/update", Maps.of("agentId", agentId, "config", Maps.of(
+			covia.adapter.agent.AbstractLLMAdapter.K_MAX_TOOL_ITERATIONS, limit)));
 	}
 
 	/**

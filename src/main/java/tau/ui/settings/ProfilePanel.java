@@ -18,6 +18,7 @@ import tau.ui.components.Documents;
 import tau.ui.components.ElidedText;
 import tau.ui.components.EyeButton;
 import tau.ui.components.HintLabel;
+import tau.ui.components.Labels;
 import tau.ui.components.Panels;
 
 /**
@@ -179,6 +180,7 @@ public final class ProfilePanel extends SettingsPage {
 		seedActions.add(Box.createHorizontalStrut(2));
 		seedActions.add(copySeed);
 
+		principal.setRenderer(Labels.plain(new javax.swing.DefaultListCellRenderer())); // it shows names
 		principal.setToolTipText("Who " + APP_NAME + " acts as");
 		principal.setEnabled(false);
 		principal.addActionListener(e -> {
