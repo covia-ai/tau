@@ -697,7 +697,6 @@ public final class Departures {
 		if (RT.getIn(session, "frames") instanceof AVector<?> frames) {
 			for (long i = 0; i < frames.count(); i++) {
 				if (!(RT.getIn((ACell) frames.get(i), "renderedContext", "toolIndex") instanceof AMap<?, ?> m)) continue;
-				harness.addAll(HARNESS); // unless this index gives the name an operation
 				for (long j = 0; j < m.count(); j++) {
 					MapEntry<?, ?> e = m.entryAt(j);
 					String op = text((ACell) e.getValue(), "operation");

@@ -149,7 +149,8 @@ class TimelineTest {
 			.map(s -> s.time() + " " + s.destination()).toList(), "without the chat's own list of tools, it may be");
 		ACell indexed = m("config", RT.getIn(record, "config"), "sessions", m("s1", m("frames", Vectors.of(m("renderedContext",
 			m("toolIndex", m("skill_load", m())), "conversation", RT.getIn(record, "sessions", "s1", "frames", 0L, "conversation"))))));
-		assertEquals(List.of(), Departures.fromAgent("scout", indexed, owners));
+		assertEquals(List.of("5 fail.example"), Departures.fromAgent("scout", indexed, owners).stream()
+			.map(s -> s.time() + " " + s.destination()).toList(), "a step the chat isn't offered as its own may be an operation");
 	}
 
 	@Test
