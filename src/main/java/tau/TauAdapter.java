@@ -940,6 +940,9 @@ public class TauAdapter extends AAdapter implements NotificationSource {
 			// the user whose namespace that agent works in.
 			AString owner = (ctx != null) ? ctx.getUserDID() : null;
 			AString caller = (ctx != null) ? ctx.getAuthorityDID() : null;
+			// The name this Tau's owner goes by now: the one an agent was set up with may have been changed since.
+			Identity known = (owner != null) ? Identity.fromCell(owner()) : null;
+			if (known != null && owner.toString().equals(known.did())) userName = Strings.create(known.name());
 
 			// No heading: the entry is already labelled by the pin that loads it.
 			StringBuilder text = new StringBuilder();

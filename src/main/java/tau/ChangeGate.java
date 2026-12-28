@@ -435,7 +435,7 @@ final class ChangeGate {
 				} catch (RuntimeException failure) {
 					log.warn("The owner approved {} for {}, but it failed: {}", op, caller, failure.toString());
 					Notifications.raise(engine, owner, new Notifications.Raise(Notifications.Kind.NEWS, op + ":" + caller, failed,
-						"You approved it, but this computer didn't let Tau do it. You can take it from the request, which is still in your Inbox."));
+						"You approved it, but Tau couldn't do it. What was asked for is in the request, which is still in your Inbox."));
 				}
 				return true;
 			}, r -> Thread.ofVirtual().start(r)).exceptionally(e -> {

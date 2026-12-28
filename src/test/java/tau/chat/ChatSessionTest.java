@@ -548,22 +548,6 @@ class ChatSessionTest {
 	}
 
 	@Test
-	void aNewNameForTheOwnerReachesTheAgentWithTheNextMessage() throws Exception {
-		ChatSession s = new ChatSession(venue, echoChat("bs-renamed"), "Bobby");
-		String chat = s.send("one").sessionId();
-		assertEquals("Bobby", told("bs-renamed"));
-		s.callOwner("Mike");
-		assertEquals("Mike", s.userName());
-		assertEquals(chat, s.send("two").sessionId(), "the same chat carries on");
-		assertEquals("Mike", told("bs-renamed"));
-	}
-
-	/** The owner's name in agent {@code id}'s configuration. */
-	private static String told(String id) throws Exception {
-		return String.valueOf(RT.getIn(agentInfo(id), Fields.CONFIG, Fields.LOADS, Strings.create(ChatSession.CONTEXT_LOAD_KEY), "input", "userName"));
-	}
-
-	@Test
 	void ensureAgentIsIdempotentAcrossSessions() throws Exception {
 		ChatSession a = new ChatSession(venue, echoChat("bs-shared"));
 		a.ensureAgent();

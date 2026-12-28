@@ -38,6 +38,14 @@ final class DesktopOperations {
 	static final String OPEN_LINK = "open-link", COPY_TEXT = "copy-text", CHANGE_NAME = "change-name";
 	/** The longest link and text a card shows in full. */
 	static final int MAX_LINK = 2000, MAX_TEXT = 4000;
+	/** The longest name an agent may ask for, which a card's title shows whole, and its most words. */
+	static final int MAX_NAME = 40, MAX_NAME_WORDS = 5;
+	/**
+	 * What a name an agent asks for is made of. Every agent is told it as the
+	 * owner's own word, so it can hold no markup and no room for a sentence. The
+	 * owner can still choose any name in Settings.
+	 */
+	private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{M}\\p{Nd} .'\u2019-]+");
 
 	static final AString K_URL = Strings.intern("url");
 	static final AString K_TEXT = Strings.intern("text");
@@ -96,7 +104,7 @@ final class DesktopOperations {
 		// The input is checked before the window is read, so a wrong one is refused in the same words whatever is on screen.
 		Ask ask = switch (op) {
 			case OPEN_LINK -> open(agent, text(input, K_URL, MAX_LINK));
-			case CHANGE_NAME -> name(agent, ctx.getUserDID().toString(), text(input, K_NAME, Identity.MAX_LENGTH));
+			case CHANGE_NAME -> name(agent, ctx.getUserDID().toString(), text(input, K_NAME, MAX_NAME));
 			default -> copy(agent, copyable(text(input, K_TEXT, MAX_TEXT)));
 		};
 		return WindowOperation.read(app, ctx).thenApplyAsync(view -> {
@@ -152,12 +160,15 @@ final class DesktopOperations {
 		String name;
 		try {
 			name = owner.withName(copyable(given)).name();
+			if (!NAME.matcher(name).matches() || name.split(" ").length > MAX_NAME_WORDS) {
+				throw new InvalidInputException("name must be a name alone: up to " + MAX_NAME_WORDS + " words, of letters, digits, full stops, hyphens and apostrophes");
+			}
 		} catch (IllegalArgumentException e) {
 			throw new InvalidInputException("name needs a letter from a to z or a digit in it, as in Settings");
 		}
 		if (name.equals(owner.name())) throw new ConflictException("Tau already calls the owner " + name);
 		return new Ask(card("Change your name to " + shortened(name) + "?",
-			agent + " wants Tau to call you by the name below, instead of " + owner.name() + ". Your agents are told it, and the window shows it."
+			agent + " wants Tau to call you by the name below, instead of " + owner.name() + ". Your agents are all told it, and the window shows it."
 				+ " Your account, chats and files stay as they are, and you can change it back in Settings, under General." + mixed(name),
 			name), () -> rename.accept(name), "A name you approved wasn't changed");
 	}

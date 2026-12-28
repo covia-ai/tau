@@ -118,7 +118,7 @@ public final class ChatSession {
 
 	private final Venue venue;
 	private AppConfig.Chat config;
-	private volatile String userName;
+	private final String userName;
 	private final boolean configureExisting;
 	/** The name the agent goes by, for its record's {@code config.name} (null: leave the record's). */
 	private String agentName;
@@ -134,8 +134,7 @@ public final class ChatSession {
 	private volatile String sessionId;
 	private volatile long sessionGeneration;
 	private boolean pendingResume;
-	/** Whether the agent has this chat's configuration, the {@link #userName} among it. */
-	private volatile boolean agentReady;
+	private boolean agentReady;
 	/** Eir's repair of the agent, asked when resuming did not cure a fault; see {@link #askEir}. */
 	private CompletableFuture<ACell> repair;
 	/** Runs once when the agent is first ready; see {@link #whenReady}. */
@@ -278,17 +277,6 @@ public final class ChatSession {
 		return userName;
 	}
 
-	/**
-	 * Calls the owner {@code name} from their next message on, when the agent is
-	 * told of it. A reply being written now carries on. Never waits, so it may
-	 * be called on the event thread.
-	 */
-	public void callOwner(String name) {
-		if (java.util.Objects.equals(userName, name)) return;
-		userName = name;
-		agentReady = false;
-	}
-
 	/** Current session id, or null before the first reply / after a reset. */
 	public String sessionId() {
 		return sessionId;
@@ -340,7 +328,6 @@ public final class ChatSession {
 
 	private boolean ensureAgent(boolean updateExisting) throws Exception {
 		if (agentReady) return true;
-		String called = userName;
 		ACell info = agentInfo();
 		String status = agentStatus(info);
 		// A default prompt never overwrites one the owner wrote; an earlier default nobody edited takes the current one.
@@ -349,7 +336,7 @@ public final class ChatSession {
 		String prompt = (status == null) ? config.systemPrompt()
 			: tau.model.Persona.toStore(stored, config.systemPrompt(), agentName, config.agentId());
 		AMap<AString, ACell> agentConfig = AgentSetup.config(config.operation(), config.llmOperation(),
-			prompt, called, agentName, pinnedSkill, configuredLoads(info));
+			prompt, userName, agentName, pinnedSkill, configuredLoads(info));
 		if (createCaps != null) agentConfig = agentConfig.assoc(Fields.CAPS, createCaps);
 		if (status == null) agentConfig = AgentSetup.waiting(agentConfig, silenceSeconds);
 		if (createPrivate && status == null) agentConfig = tau.model.PrivateAgent.marker(agentConfig);
@@ -359,7 +346,7 @@ public final class ChatSession {
 				// Left as configured, except a prompt still equal to an earlier default, which takes the current one.
 				if (prompt != null && !prompt.equals(stored) && tau.model.Persona.isDefault(stored, agentName, config.agentId())
 					&& tau.model.Persona.isDefault(prompt, agentName, config.agentId())) updatePrompt(prompt);
-				return ready(called);
+				return ready();
 			}
 			// Authority is an explicit owner/admin decision. Omit caps from the
 			// merge so even a concurrent restriction survives ordinary chat setup.
@@ -389,7 +376,7 @@ public final class ChatSession {
 			said(createWarnings);
 			log.info("Created chat agent '{}' ({} via {})", config.agentId(), config.operation(), config.llmOperation());
 		}
-		return ready(called);
+		return ready();
 	}
 
 	/**
@@ -431,10 +418,8 @@ public final class ChatSession {
 	}
 
 	/** Marks the agent ready, with its configuration in force, and runs the {@link #whenReady} hook. */
-	private boolean ready(String called) {
+	private boolean ready() {
 		agentReady = true;
-		// Renamed while the agent was being told the old name: the next message tells it the new one.
-		if (!java.util.Objects.equals(called, userName)) agentReady = false;
 		Runnable hook = onReady;
 		if (hook != null) hook.run();
 		return true;
