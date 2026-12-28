@@ -748,8 +748,9 @@ public final class Tau {
 					return;
 				} catch (Exception e) {
 					log.warn("Could not take over the running instance on port {}: {}", port, e.toString());
-					startupFailed(APP_NAME + " is already running on this computer and couldn't be taken over"
-						+ ". Quit it (tray icon ▸ Quit) and try again.");
+					startupFailed(tookOver ? "The " + APP_NAME + " that was running agreed to stop, but hasn't finished. Wait a moment, then try again."
+						: APP_NAME + " is already running on this computer and couldn't be taken over"
+							+ ". Quit it (tray icon ▸ Quit) and try again.");
 					return;
 				}
 				if (!proceed) {
@@ -3208,7 +3209,7 @@ public final class Tau {
 			log.warn("The running instance holds a different store ({}); this one will open {}", theirs, store);
 		}
 		Runnable away = () -> {
-			prefs.reload(); // it has just saved where its window was, for this one to open there
+			prefs.takeSaved("ui.window."); // it has just saved where its window was, for this one to open there
 			SwingUtilities.invokeLater(() -> {
 				if (window != null && !window.isShowing()) window.restoreGeometry();
 			});

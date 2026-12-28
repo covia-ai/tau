@@ -120,8 +120,9 @@ passphrase is accepted.
 - **A takeover doesn't hold the window up for long.** It is made meanwhile, and
   shows as soon as the other instance has put its own away: two windows are
   never on screen together. That instance has still to save and end, which only
-  the venue waits for. The new window opens where the old one was. If that is
-  slow to go, the unlock dialog says what is being waited for until it has.
+  the venue waits for. The new window opens where the old one was, or,
+  if that was minimised, where it was last closed. If the old one is slow to go,
+  the unlock dialog says what is being waited for until it has.
 - **An `--unlock` launch shows no window** until the venue is up.
 
 The window and the venue load many classes at the same moment. Convex's core

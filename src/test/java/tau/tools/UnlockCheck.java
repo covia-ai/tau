@@ -84,7 +84,7 @@ public final class UnlockCheck {
 				unlockWithoutAsking(folder, THIRD);
 				tau.Prefs.load(folder).setBool("startup.takeOver", true);
 				running = new ProcessBuilder(launch("beTakenOver", folder)).inheritIO().start();
-				ScreenShots.waitFor(() -> Files.exists(folder.resolve(UP)) ? true : null, WAIT);
+				ScreenShots.waitFor(() -> Files.exists(folder.resolve(UP)) ? true : null, 2 * WAIT); // its window, then its chat
 			}
 			if (args[0].equals("storedIsWrong")) unlockWithoutAsking(folder, FIRST);
 			if (args[0].equals("startFails")) {
@@ -229,7 +229,7 @@ public final class UnlockCheck {
 		check(window.isShowing(), "the window is back");
 	}
 
-	/** What the Tau of {@link #beTakenOver} leaves in the data folder: it is up, and its window has gone. */
+	/** What the Tau of {@link #beTakenOver} leaves in the data folder: it is up, with its window there; and that has gone. */
 	private static final String UP = "check.up", AWAY = "check.away";
 
 	/** Not a step: the Tau that {@link #takeOver} finds running, until that has it stop. */
@@ -246,7 +246,10 @@ public final class UnlockCheck {
 				}
 			});
 		});
-		Files.writeString(home.resolve(UP), "");
+		Thread.sleep(500); // for the system to move it, if it will
+		Path up = home.resolve(UP + ".part");
+		onEdt(() -> Files.writeString(up, window.getBounds().toString()));
+		Files.move(up, home.resolve(UP));
 		Thread.sleep(WAIT);
 		throw new IllegalStateException("Nothing took over");
 	}
@@ -255,9 +258,8 @@ public final class UnlockCheck {
 	void takeOver() throws Exception {
 		ScreenShots.waitFor(() -> window.isShowing() ? true : null, WAIT);
 		check(Files.exists(home.resolve(AWAY)), "the other one's window went first");
-		java.awt.Rectangle place = new java.awt.Rectangle();
-		onEdt(() -> place.setBounds(window.getBounds()));
-		check(place.equals(new java.awt.Rectangle(60, 50, 1010, 640)), "it opens where that one was, not at " + place);
+		String place = Files.readString(home.resolve(UP));
+		onEdt(() -> check(place.equals(window.getBounds().toString()), "it opens where that one was, " + place + ", not at " + window.getBounds()));
 		chatReady();
 		check(!running.isAlive(), "the other one has ended");
 		for (Window w : Window.getWindows()) check(w == window || !w.isShowing(), "only the window is up");

@@ -41,12 +41,17 @@ public final class Prefs {
 		return p;
 	}
 
-	/** Reads the file again, for what another instance has saved there since. */
-	public synchronized void reload() {
-		Properties now = load(file.getParent()).props;
-		if (now.isEmpty()) return; // gone, or not to be read just now
-		props.keySet().retainAll(now.keySet());
-		props.putAll(now);
+	/**
+	 * Takes the keys that start with {@code prefix} as another instance has saved
+	 * them since. The rest stay as they are here and are written back, since that
+	 * one's save put its own older copy over anything changed here meanwhile.
+	 */
+	public synchronized void takeSaved(String prefix) {
+		Properties saved = load(file.getParent()).props;
+		for (String key : saved.stringPropertyNames()) {
+			if (key.startsWith(prefix)) props.setProperty(key, saved.getProperty(key));
+		}
+		save();
 	}
 
 	public boolean getBool(String key, boolean fallback) {
