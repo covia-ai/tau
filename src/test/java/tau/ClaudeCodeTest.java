@@ -318,6 +318,49 @@ class ClaudeCodeTest {
 	}
 
 	@Test
+	void aDriveThatNeverAnswersHoldsUpNoOtherChange() throws Exception {
+		var checking = new java.util.concurrent.CountDownLatch(1);
+		var answers = new java.util.concurrent.CountDownLatch(1);
+		Path folder = Files.createDirectories(elsewhere.resolve("slow"));
+		var slow = java.util.concurrent.CompletableFuture.runAsync(() ->
+			ClaudeCode.own(venue, userDID, home, REVIEWED, ClaudeCode.TURNS.incrementAndGet(), folders -> {
+				checking.countDown();
+				try {
+					answers.await();
+				} catch (InterruptedException e) {
+					throw new IllegalStateException(e);
+				}
+				return java.util.Map.of("slow", folder);
+			}), covia.adapter.AAdapter.VIRTUAL_EXECUTOR);
+		checking.await();
+
+		ClaudeCode.ownWithoutFolders(venue, userDID, home, REVIEWED.withGithub(true));
+		AMap<AString, ACell> cfg = venue.engine().adapterConfig(ClaudeCode.ADAPTER);
+		assertNull(RT.getIn(cfg, "projects", ClaudeCode.PROJECT, "options", "disallowedTools"), "applied while the drive is still silent");
+		ClaudeCode.own(venue, userDID, home, REVIEWED.withJobs(false));
+		assertNull(project(user, "scratch"), "and so is off");
+
+		answers.countDown();
+		slow.get();
+		assertNull(project(user, "slow"), "the older change does not undo the newer one");
+		assertNull(project(user, "scratch"));
+	}
+
+	@Test
+	void changedChoicesHoldBeforeTheFoldersAreChecked() throws Exception {
+		ClaudeCodeFolders folders = ClaudeCodeFolders.of(home, venue.engine());
+		assertNull(folders.save("covia", Files.createDirectories(elsewhere.resolve("covia")), java.util.Set.of()));
+		ClaudeCode.own(venue, userDID, home, REVIEWED.withGithub(true));
+		assertNotNull(project(user, "covia"));
+
+		ClaudeCode.ownWithoutFolders(venue, userDID, home, REVIEWED.withGithub(false));
+		assertNull(project(user, "covia"), "no job keeps the wider choices there meanwhile");
+		ClaudeCode.own(venue, userDID, home, REVIEWED.withGithub(false));
+		assertEquals(ClaudeCode.options(REVIEWED.withGithub(false)),
+			RT.getIn(venue.engine().adapterConfig(ClaudeCode.ADAPTER), "projects", "covia", "options"));
+	}
+
+	@Test
 	void aLimitChangedBeforeTheSwitchIsUsedDoesNotTurnJobsOff() {
 		ClaudeCode.Choices limited = ClaudeCode.Choices.DEFAULTS.withBudgetUsd(1).withGithub(true).withInternet(false).withAuto(true);
 		assertTrue(limited.declaredRun(), "the owner has not used the switch");

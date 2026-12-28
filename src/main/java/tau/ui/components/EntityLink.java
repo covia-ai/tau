@@ -49,6 +49,11 @@ public final class EntityLink extends AbstractAction {
 		return new EntityLink(name, "Open room " + name, Destination.ROOMS.icon, null, () -> open.accept(name));
 	}
 
+	/** What is set to run on its own, where a job's schedule can be changed or cancelled. */
+	public static EntityLink schedule(Runnable open) {
+		return new EntityLink("schedule", "Open Schedule", "calendar-clock", null, open);
+	}
+
 	/** The identity stays fully qualified until the host chooses whose chat to open. */
 	public static EntityLink agent(AgentAddress target, String as, Consumer<AgentAddress> open) {
 		String did = target.did().toString();

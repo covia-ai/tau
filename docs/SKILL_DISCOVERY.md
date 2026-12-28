@@ -219,7 +219,9 @@ address of the skill or its directory. `SkillLibrary` reads the declarations
 of registered adapters at launch and builds each branch in memory. It
 reuses the provider's content and tools while applying Tau's choice of
 children throughout, including indirectly reached families. A mirror of
-the parent inside its own family adds no new choice.
+the parent inside its own family adds no new choice. On a venue without
+Claude Code it leaves that adapter's tools out of every skill, since they
+would not resolve there.
 
 For example, the venue's `discovery` reveals `ops-tools`. In the assistant's
 branch, `mcp-tokens` is Tau's own skill, which only lists, even when `security`

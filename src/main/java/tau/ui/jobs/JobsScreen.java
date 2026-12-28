@@ -96,6 +96,10 @@ public final class JobsScreen extends JPanel implements NavPage {
 		default void openRoom(String name) {
 		}
 
+		/** Opens Settings → Schedule, for a job a schedule started. */
+		default void openSchedule() {
+		}
+
 		default Optional<EntityLink> conversation(JobList.Job job) {
 			return EntityLink.conversation(job.agent(), job.session(), this::openConversation);
 		}
