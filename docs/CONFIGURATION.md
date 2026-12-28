@@ -705,7 +705,8 @@ the Web reading tab does.
 
 The name chosen at onboarding has a stable principal slug and an editable
 display name. Renaming under *Settings → General → Change name…* keeps the
-same data and DID.
+same data and DID. The assistant can ask to change it too, and you approve it
+each time ([NAVIGATION.md](NAVIGATION.md#what-an-agent-can-ask-to-do-on-your-desktop)).
 
 *Settings → Identity* shows the user and venue DIDs and public key, offers
 passphrase-gated seed export, and switches to the venue operator. The operator

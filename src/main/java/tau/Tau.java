@@ -191,6 +191,17 @@ public final class Tau {
 				}
 			};
 		}
+
+		@Override
+		public java.util.function.Consumer<String> rename() {
+			return name -> {
+				try {
+					SwingUtilities.invokeAndWait(() -> renameOwner(name));
+				} catch (InterruptedException | java.lang.reflect.InvocationTargetException e) {
+					throw new IllegalStateException("The name could not be changed", e);
+				}
+			};
+		}
 	};
 	private final tau.chat.ChatBindings chatBindings = new tau.chat.ChatBindings();
 	/** The owner already agreed, at startup, to take over the instance found running. */
@@ -3216,12 +3227,45 @@ public final class Tau {
 		persistIdentity(id);
 		if (changing) {
 			startChatBackground(v, id, currentChatConfig(), Bind.NAME_CHANGE);
+			tellAgentsName(v, id);
 		} else if (v != null) {
 			startChatOnce(v, id);
 		} else {
 			// Venue still booting; onVenueReady() will pick this name up.
 			window.welcomeBusy("Getting everything ready…");
 		}
+	}
+
+	/**
+	 * Calls the owner {@code name}, which an agent asked for and they approved.
+	 * The same name as Settings changes, but the chat on screen is kept: the
+	 * agent asked during its own reply, which may still be arriving, and the
+	 * owner may have approved from another screen. On the event thread.
+	 */
+	private void renameOwner(String name) {
+		Identity current = identity;
+		EmbeddedVenue v = venue;
+		if (locked || current == null || v == null || actingAsOperator) throw new IllegalStateException("The window is not open for the owner");
+		Identity id = current.withName(name).withVenueDID(v.did());
+		persistIdentity(id); // first, so a name that couldn't be saved is never shown
+		identity = id;
+		window.ownerRenamed(id);
+		if (tray != null) tray.setTooltip(APP_NAME + " — " + id.name());
+		tellAgentsName(v, id);
+	}
+
+	/** Tells the owner's agents the name they go by now, those set up with another ({@link OwnerName}). */
+	private void tellAgentsName(EmbeddedVenue v, Identity id) {
+		OwnerName.tell(v, id.userDID(v.did()), id.name(), () -> {
+			Identity now = identity;
+			return venue == v && !exiting.get() && now != null && now.name().equals(id.name());
+		});
+	}
+
+	/** {@code id} as it is now: a rename may have been approved since a chat began to open for it. */
+	private Identity named(Identity id) {
+		Identity now = identity;
+		return (now != null) ? now : id;
 	}
 
 	/** The owner of a running venue that had none has given a name: binds them and starts the chat, as setup would have. */
@@ -3700,12 +3744,13 @@ public final class Tau {
 			switch (bind) {
 				case FIRST -> {
 					window.showChat(v, session, id, turns);
+					tellAgentsName(v, id); // any it couldn't tell when it last changed
 					if (chooseModel) {
 						chooseModel = false;
 						window.finishSetup();
 					}
 				}
-				case NAME_CHANGE -> window.userChanged(session, id, turns);
+				case NAME_CHANGE -> window.userChanged(session, named(id), turns);
 				case AGENT_SWITCH -> window.showAgentChat(session, turns, displayNameFor(aid));
 				case PRINCIPAL_SWITCH -> {
 					window.showAgentChat(session, turns, displayNameFor(aid));
@@ -3723,7 +3768,7 @@ public final class Tau {
 				bindInbox(v, did, bind == Bind.FIRST);
 				window.setJobs(v.jobs(did), did);
 			}
-			if (tray != null) tray.setTooltip(APP_NAME + " — " + id.name() + (actingAsOperator ? " (" + id.operatorName() + ")" : ""));
+			if (tray != null) tray.setTooltip(APP_NAME + " — " + named(id).name() + (actingAsOperator ? " (" + id.operatorName() + ")" : ""));
 			// A new agent was set up by the session that made it, before this chat opened
 			tellToolWarning(did, session);
 		});
