@@ -22,8 +22,10 @@ import convex.core.data.prim.CVMLong;
 import convex.core.lang.RT;
 import convex.core.util.JSON;
 import covia.adapter.LangChainAdapter;
+import covia.adapter.McpClientSession;
 import covia.exception.CapabilityDeniedException;
 import covia.exception.RuleRefusedException;
+import tau.connections.McpServersAdapter;
 import tau.model.PrivateAgent;
 import tau.model.Providers;
 
@@ -43,7 +45,8 @@ import tau.model.Providers;
  * engine unknown, so shown). Nothing is read from a step but its operation and the
  * address it went to: no query strings, headers, bodies or secret references.
  * A step whose address cannot be read shows {@link #UNKNOWN}, never nothing.
- * A call the agent's caps refused sent nothing and is left out.</p>
+ * A call the agent's caps refused sent nothing and is left out, and so is a
+ * tool call whose server could not be connected to.</p>
  *
  * <p>The venue does not note the model on each call, so a model call shows the
  * agent's model as its record holds it now ({@link #model}).</p>
@@ -418,6 +421,32 @@ public final class Departures {
 		return error != null && error.contains(DENIED);
 	}
 
+	/**
+	 * Whether the call to a tool server that the job {@code record} holds failed
+	 * before it was sent. One that got no answer
+	 * ({@link McpClientSession#NO_RESPONSE_CODE}) was sent.
+	 */
+	static boolean neverSent(ACell record) {
+		return McpClientSession.NOT_SENT_CODE.equals(FailureCode.of(record).code());
+	}
+
+	/** How Covia says that a tool call was not sent, with any server and tool. */
+	private static final java.util.regex.Pattern NOT_SENT = java.util.regex.Pattern.compile("Error: "
+		+ java.util.Arrays.stream(McpClientSession.NOT_SENT.formatted("%s", McpClientSession.TOOL_CALL).split("%s", -1))
+			.map(java.util.regex.Pattern::quote).collect(java.util.stream.Collectors.joining(".+")),
+		java.util.regex.Pattern.DOTALL);
+
+	/**
+	 * As {@link #neverSent(ACell)}, for an agent's own call, whose result in the
+	 * conversation has only the words. Read for Tau's own operation alone: what
+	 * a server answered is inside a map there, or after Covia's words for a
+	 * tool's error, so none can say this for itself. Covia's own MCP operations
+	 * give a server's text as it came, so a call of theirs stays listed.
+	 */
+	static boolean neverSent(String op, String result) {
+		return McpServersAdapter.CALL_OP.equals(op) && result != null && NOT_SENT.matcher(result).matches();
+	}
+
 	/** What the gateway said on one call: its refusal or result text, else its result's {@code redirects} field. */
 	static String said(ACell toolTurn) {
 		if (toolTurn == null) return null;
@@ -447,6 +476,7 @@ public final class Departures {
 			String error = text(record, "error");
 			if (webRefused(job.operation(), error)) continue;
 			if (where.kind() == Kind.MODEL && hadNoKey(record)) continue;
+			if (where.kind() == Kind.TOOL_SERVER && neverSent(record)) continue;
 			// A look for a new version that was not Tau's own was refused before anything was sent.
 			if (isUpdateCheck(job.operation()) && refused(record)) continue;
 			// The gateway's own words only: its refusal, or its result's redirects field, never the page.
@@ -478,7 +508,7 @@ public final class Departures {
 	/**
 	 * The steps in one agent's conversations that left: each model call, at
 	 * the agent's model as its record holds it, and each tool call that
-	 * reached off the computer and was not refused.
+	 * reached off the computer and was not refused or left unsent.
 	 */
 	public static List<Step> fromAgent(String agentId, ACell record, Lookup lookup) {
 		List<Step> out = new ArrayList<>();
@@ -523,6 +553,7 @@ public final class Departures {
 					Where where = (op == null) ? new Where(Kind.OTHER, UNKNOWN) : classify(op, input, lookup);
 					// Tau's web reading that stopped before sending (waiting, blocked, nobody to ask) sent nothing.
 					if (where != null && webRefused(op, result)) continue;
+					if (where != null && neverSent(op, result)) continue;
 					if (where != null) {
 						out.add(new Step(ts, agentId, where.kind(), where.destination(), (op != null) ? op : name, null));
 						for (String hop : webHops(op, result, where.destination())) {

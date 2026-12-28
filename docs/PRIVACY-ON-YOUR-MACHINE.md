@@ -154,7 +154,11 @@ with its time, agent, destination and kind:
   ([NAVIGATION.md](NAVIGATION.md#what-an-agent-can-ask-to-do-on-your-desktop));
 - Tau's own look for a new version shows as "Update check", to
   `api.github.com`;
-- a tool server call shows the server's host, and a call to one added in Tau shows the name it was given there with its host ("notion · mcp.notion.com");
+- a tool server call shows the server's host, and a call to one added in Tau shows the name it was given there with its host ("notion · mcp.notion.com").
+  A call whose server Tau couldn't connect to is not listed, since the tool's
+  input never left; one that was sent and got no answer is, since the tool may
+  have run. A call an agent makes through Covia's own MCP operations, not
+  Tau's, is listed either way;
 - a Claude Code run shows "Claude Code (its own model provider)";
 - a peer connection or peer agent request shows the destination node's key DID;
 - a remote agent, another venue or a message shows where it went, and
@@ -165,8 +169,8 @@ with its time, agent, destination and kind:
 
 A step whose destination cannot be read shows **Unknown destination**; it is
 never left out. A call an agent's permissions refused sent nothing and is not
-listed. A call that was tried and then failed, for example because the host
-did not answer, is listed. Choosing an hour on the strip narrows the list, and
+listed. Any other call that was tried and then failed, for example because
+the host did not answer, is listed. Choosing an hour on the strip narrows the list, and
 **Export** then writes these steps (time, agent, kind, destination, operation
 and job) rather than the job records. When nothing left in the period, it
 says "Nothing has left this computer in this period."

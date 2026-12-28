@@ -15,7 +15,9 @@ import convex.core.data.Index;
 import convex.core.data.Maps;
 import convex.core.data.Vectors;
 import convex.core.data.prim.CVMBool;
+import covia.adapter.McpClientSession;
 import covia.api.Fields;
+import tau.connections.McpServersAdapter;
 
 /**
  * "Left this computer" must judge a step by the venue's and the gateway's
@@ -126,5 +128,43 @@ class RecordResultReadingTest {
 		assertTrue(Departures.webRefused(WebGateway.FETCH_OP, "Error: " + String.format(WebGateway.BLOCKED, "x.example")));
 		assertTrue(!Departures.webRefused(WebGateway.FETCH_OP, "Error: upstream said: " + WebGateway.NOTHING_SENT + " (quoted)"),
 			"a refusal ends with the gateway's words; text that merely contains them is not one");
+	}
+
+	private static final String SERVER = "https://tools.example.org";
+	private static final String TOOL_CALL = McpClientSession.TOOL_CALL.formatted("search");
+	private static final String NOT_SENT = McpClientSession.NOT_SENT.formatted(SERVER, TOOL_CALL);
+
+	/** Where the Record says a call to {@code op} that an agent made, and that came back as {@code result}, went. */
+	private static List<String> agentCall(String op, AMap<AString, ACell> result) {
+		return hosts(Departures.fromAgent("scout", agentRecord(
+			m("role", "assistant", "source", "transition", "ts", 1L, "toolCalls",
+				Vectors.of(m("id", "c1", "name", op, "arguments", m("server", SERVER, "tool", "search")))),
+			result.assoc(Fields.ID, convex.core.data.Strings.create("c1"))), Departures.Lookup.NONE));
+	}
+
+	private static AMap<AString, ACell> failed(String error) {
+		return m("role", "tool", "isError", CVMBool.TRUE, "ts", 2L, "content", "Error: " + error);
+	}
+
+	@Test
+	void aToolCallThatWasNeverSentIsLeftOutAndOneThatMayHaveRunIsNot() {
+		assertEquals(List.of(), agentCall(McpServersAdapter.CALL_OP, failed(NOT_SENT)));
+		assertEquals(1, agentCall(McpServersAdapter.CALL_OP,
+			failed(McpClientSession.CONNECTION_LOST.formatted(SERVER, TOOL_CALL))).size(), "it may have run");
+		for (String code : List.of(McpClientSession.NOT_SENT_CODE, McpClientSession.NO_RESPONSE_CODE)) {
+			AMap<AString, ACell> job = m(Fields.OP, McpServersAdapter.CALL_OP, Fields.CALLER, OWNER, Fields.STATUS, "FAILED",
+				Fields.CREATED, 5L, Fields.INPUT, m("server", SERVER, "tool", "search"), Fields.ERROR, NOT_SENT, Fields.ERROR_CODE, code);
+			assertEquals(McpClientSession.NOT_SENT_CODE.equals(code) ? 0 : 1,
+				Departures.fromJobs(jobs(job), OWNER, Departures.Lookup.NONE).size(), code);
+		}
+	}
+
+	@Test
+	void aServerCannotSayThatACallWasNeverSent() {
+		assertEquals(1, agentCall(McpServersAdapter.CALL_OP, failed("MCP tool 'search' reported an error: " + NOT_SENT)).size());
+		assertEquals(1, agentCall(McpServersAdapter.CALL_OP, m("role", "tool", "ts", 2L,
+			"structuredContent", m("result", "Error: " + NOT_SENT))).size());
+		// Covia's own operation gives a server's text as the result, so there the words prove nothing.
+		assertEquals(1, agentCall("v/ops/mcp/tools-call", failed(NOT_SENT)).size());
 	}
 }

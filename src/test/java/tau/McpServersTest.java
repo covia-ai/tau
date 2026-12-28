@@ -507,4 +507,27 @@ class McpServersTest {
 			assertEquals(covia.grid.Status.CANCELLED, job.getStatus());
 		}
 	}
+
+	/** The server had the first try, so the failure must not say that the call was never sent. */
+	@Test
+	void aRetryThatCannotConnectDoesNotHideTheTryBeforeIt() throws Exception {
+		McpServersAdapter adapter = venue.mcpServers();
+		try (McpStub st = new McpStub(McpStub.standardTools())) {
+			Owner o = owner("mcp-gone");
+			assertTrue(o.servers().add("Gone", st.url(), "gone-token-1").ok());
+			ACell input = Maps.of("server", "gone", "tool", "list_issues");
+			st.requiredBearer = "gone-token-2";
+			adapter.renewWith((who, secret) -> {
+				adapter.putToken(o.did(), secret, "gone-token-2");
+				st.close();
+				return true;
+			});
+			assertEquals("mcp:credential-refused",
+				FailureCode.of(assertThrows(Exception.class, () -> call(o, input))).code());
+			assertEquals("mcp:not-sent", FailureCode.of(assertThrows(Exception.class, () -> call(o, input))).code(),
+				"and the next call never reaches it");
+		} finally {
+			adapter.renewWith(null);
+		}
+	}
 }
