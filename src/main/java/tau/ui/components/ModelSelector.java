@@ -72,7 +72,7 @@ public final class ModelSelector extends JPanel {
 		refresh.setToolTipText("Ask the provider which models it offers now");
 		refreshNote.setVisible(false);
 		refreshRow.setOpaque(false);
-		refreshRow.add(refresh);
+		refreshRow.add(refresh, "wmin pref");
 		refreshRow.add(refreshNote);
 		add(refreshRow, "skip, alignx left, growx 0");
 		model.addPopupMenuListener(new javax.swing.event.PopupMenuListener() {

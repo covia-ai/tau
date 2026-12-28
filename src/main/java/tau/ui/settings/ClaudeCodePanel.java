@@ -93,6 +93,8 @@ public final class ClaudeCodePanel extends SettingsPage {
 	private final JPanel moreFolders = new JPanel();
 	/** Why jobs do not use a project's folder, by name, as last checked. */
 	private Map<String, String> problems = Map.of();
+	/** Counts the checks, so one of an earlier choice that ends late is not shown. */
+	private int checks;
 	private boolean syncing;
 
 	public ClaudeCodePanel(Host host) {
@@ -194,8 +196,9 @@ public final class ClaudeCodePanel extends SettingsPage {
 
 	/** Checks the folders as the page comes on view or they change, and shows what is wrong once known. */
 	private void checkFolders() {
+		int check = ++checks;
 		host.checkClaudeCodeFolders().thenAccept(found -> javax.swing.SwingUtilities.invokeLater(() -> {
-			if (found.equals(problems)) return;
+			if (check != checks || found.equals(problems)) return;
 			problems = found;
 			refresh();
 		}));

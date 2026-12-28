@@ -283,7 +283,8 @@ public final class ClaudeCode {
 		AMap<AString, ACell> current = engine.adapterConfig(ADAPTER);
 		AMap<AString, ACell> base = STARTED_WITH.computeIfAbsent(engine, e -> (current == null) ? Maps.empty() : current);
 		ClaudeCodeFolders folders = (home == null) ? null : ClaudeCodeFolders.of(home, engine);
-		java.util.Map<String, Path> chosen = (folders == null) ? java.util.Map.of() : folders.usable();
+		// Only read the disk for jobs that can run: turning them off never waits for a drive.
+		java.util.Map<String, Path> chosen = (folders == null || !choices.reviewed()) ? java.util.Map.of() : folders.usable();
 		AMap<AString, ACell> wanted = withChosenProjects(declared(base, choices), chosen, choices);
 		// A folder the owner chose for Tau's own source that jobs can't use now leaves
 		// that project out: work must never move to the default checkout unasked.
