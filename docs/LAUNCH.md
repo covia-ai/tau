@@ -153,12 +153,15 @@ model, god setup waits. Deliberate suspensions remain in force.
 **Saved peers.** Version 5 of Tau's adapter separates the old peer directory
 into display settings and a pending import for each principal. Before
 recovered work starts, the pass adds missing keys and names to the
-[P2P adapter's directory](proposals/NETWORK.md#node-directories). Existing
-Covia entries win, including ones with no local name. The import and removal
-of the corresponding pending list commit together for each principal.
-Disabling the adapter defers the transfer until a launch with it enabled.
-A failed transfer keeps its pending list for retry. Both the list and any
-names stay out of the read-only map view.
+[P2P adapter's directory](proposals/NETWORK.md#node-directories), whether or
+not the config enables that adapter. A name Covia already holds wins; a peer
+it holds with none takes Tau's. A name Covia refuses is tidied, or left out if
+nothing of it can be shown, and the peer is kept. The import and removal of the
+corresponding pending list commit together for each principal, and one that
+fails holds up no other. It keeps its pending list, which moves when that
+principal's directory next opens or at the next launch, and until then the
+map takes no edits to saved peers. Both the list and any names stay out of the
+read-only map view.
 
 The pass records versions and a fingerprint of the standard agent setup and
 shipped skills. Once serving, Tau asks Eir about unresolved problems and asks
