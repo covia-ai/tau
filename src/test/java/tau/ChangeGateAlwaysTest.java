@@ -83,6 +83,20 @@ class ChangeGateAlwaysTest {
 		assertTrue(offered.contains(given.words()), offered);
 	}
 
+	/** A person's name may be the very letter that marks an agent in its principal. */
+	@Test
+	void theOwnerIsAskedAndTheirAnswerKeptWhateverTheyAreCalled() throws Exception {
+		AString owner = owner("g");
+		RequestContext tau = agent(owner, "Tau");
+		write("w/notes/a", "1", tau);
+		asks(owner, () -> write("w/notes/a", "2", tau));
+		answer(owner, true, true);
+		assertEquals(List.of("w/notes"), places(owner));
+		write("w/notes/a", "3", tau);
+		run("v/ops/agent/delete", Maps.of("agentId", "Tau", "remove", true), RequestContext.of(owner));
+		assertEquals(List.of(), places(owner), "and it goes with the agent");
+	}
+
 	@Test
 	void anItemInNoFolderIsAllowedOnItsOwn() throws Exception {
 		AString owner = owner("always-item");

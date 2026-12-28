@@ -57,7 +57,7 @@ class PlanNoticesTest {
 	void aRefusalWithNobodyThereLeavesOneNoteADay() throws Exception {
 		Setup s = setup("plan-notices-daily");
 		assertTrue(s.notices().failed(failed(s.did(), REFUSED)).get(10, TimeUnit.SECONDS));
-		assertFalse(s.notices().failed(failed(s.did() + ":a:writer", REFUSED)).get(10, TimeUnit.SECONDS),
+		assertFalse(s.notices().failed(failed(s.did() + ":g:writer", REFUSED)).get(10, TimeUnit.SECONDS),
 			"one a day, whichever agent");
 		Notifications.Notice first = told(shared.venue(), s.did()).get(0);
 		assertEquals(PlanNotices.TITLE, first.title());
@@ -90,6 +90,8 @@ class PlanNoticesTest {
 		}
 		assertFalse(s.notices().failed(failed("did:key:z6MkSomeoneElse", REFUSED)).get(10, TimeUnit.SECONDS),
 			"the venue's own helpers are not the owner's tasks");
+		assertFalse(s.notices().failed(failed(s.did() + ":else", REFUSED)).get(10, TimeUnit.SECONDS),
+			"nor is someone whose name begins the same");
 		assertEquals(List.of(), told(shared.venue(), s.did()));
 	}
 

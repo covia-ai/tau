@@ -39,10 +39,12 @@ class AgentNamesTest {
 			assertFalse(room(other).belongsTo(ANN), other);
 			assertEquals(Who.Kind.HOME, who(other, ANN).kind(), other);
 		}
+		assertEquals("odin", who(VENUE + ":g:odin", ANN).name());
+		assertEquals("Tau", who(G + ":g:Tau", ANN).name());
 		assertEquals(JobList.Starter.OTHERS, JobList.Starter.of(G + ":g:Tau", VENUE + ":u"));
 	}
 
-	/** A visitor chooses their own name, so one of an odd shape must leave a room readable. */
+	/** Rooms and job records hold names that others gave, so one of any shape must leave them readable. */
 	@Test
 	void aNameOfAnyShapeIsRead() {
 		for (String odd : new String[] { "", ":g:", ":g:Tau", ANN + ":g:", "did:web:else.example:g:a:b", "did:web:else.example:g:a:g:" }) {
