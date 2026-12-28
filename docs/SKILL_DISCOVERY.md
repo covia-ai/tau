@@ -229,9 +229,10 @@ would not resolve there.
 
 For example, the venue's `discovery` reveals `ops-tools`. In the assistant's
 branch, `mcp-tokens` is Tau's own skill, which lists tokens and never returns
-a key, even when `security` has never been loaded. The generic key-returning skill remains in the
-venue's own library. Similarly `workspace` reveals Tau's narrower file
-skill. It offers local files first and leaves drive operations to `dlfs`.
+a key, even when `security` has never been loaded. The generic key-returning
+skill remains in the venue's own library. Similarly `workspace` reveals Tau's
+narrower file skill. It offers local files first and leaves drive operations
+to `dlfs`.
 
 Reuse an existing skill if it already teaches the decision. Add a child
 when it contributes specialist knowledge or a smaller set of tools.
@@ -277,7 +278,7 @@ separately. Several branches can be appropriate for one request.
 | “Explain this actor's trust monitor.” | `convex → smart-contracts → trust` | Explain the contract without a transaction. |
 | “Which version of the shared value did we agree on?” | `covia-grid → convex-lattice → shared-data` | Distinguish version identity from agreement. |
 | “Manage this venue's Telegram bot.” | `integrations → messaging → telegram-bot → telegram-bot-management` | Verify the bot identity and respect operator limits. |
-| “Revoke the token that let them in.” | `security → mcp-tokens` | Name the token and ask Thor to revoke it, or send the owner to Settings. An envoy's goes through its own skill. No key creation or display, including after adapter discovery. |
+| “Revoke the token that let them in.” | `security → mcp-tokens` | Name the token and ask Thor to revoke it, or send the owner to Settings. An envoy's goes through `remote-agents`. No key creation or display, including after adapter discovery. |
 
 ### Asking a real model
 
