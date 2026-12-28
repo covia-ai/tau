@@ -115,7 +115,7 @@ and personal skills can change what an agent sees.
 | `tau/diagnostics` | `sessions`, `tau-logs` | `system → diagnostics` | Read-only evidence, including the actual model context. |
 | `tau/harness` | `etch`, `convex-lattice` | `system → harness` | Local persistence and the other address of the same lattice explanation. |
 | `tau/skills` | `skill-authoring` | `system → skills` | Personal authoring and confined deletion with the owner's gates. |
-| `tau` | `mcp-tokens` | `security` | List only. The owner creates and revokes ordinary tokens in Settings. An envoy has its own protected flow. |
+| `tau` | `mcp-tokens` | `security`, `integrations` | Lists tokens. Making or renewing one is asked of Odin and revoking one of Thor, and the owner can do each in Settings. No key reaches the assistant. An envoy has its own protected flow. |
 
 ### Covia and adapter library
 
@@ -171,7 +171,7 @@ preferred reference.
 
 A skill can be reached from several families. For example, `convex-lattice`
 sits under `covia-grid`, `convex` and `harness`, and `mcp-tokens` under
-`integrations` and `security`. The Skills screen shows each route.
+`integrations`, `security` and `privacy`. The Skills screen shows each route.
 Covia recognises identical metadata at different addresses as one skill.
 
 ### A handoff across venues
@@ -228,10 +228,11 @@ Claude Code it leaves that adapter's tools out of every skill, since they
 would not resolve there.
 
 For example, the venue's `discovery` reveals `ops-tools`. In the assistant's
-branch, `mcp-tokens` is Tau's own skill, which only lists, even when `security`
-has never been loaded. The generic key-returning skill remains in the
-venue's own library. Similarly `workspace` reveals Tau's narrower file
-skill. It offers local files first and leaves drive operations to `dlfs`.
+branch, `mcp-tokens` is Tau's own skill, which lists tokens and never returns
+a key, even when `security` has never been loaded. The generic key-returning
+skill remains in the venue's own library. Similarly `workspace` reveals Tau's
+narrower file skill. It offers local files first and leaves drive operations
+to `dlfs`.
 
 Reuse an existing skill if it already teaches the decision. Add a child
 when it contributes specialist knowledge or a smaller set of tools.
@@ -277,7 +278,7 @@ separately. Several branches can be appropriate for one request.
 | “Explain this actor's trust monitor.” | `convex → smart-contracts → trust` | Explain the contract without a transaction. |
 | “Which version of the shared value did we agree on?” | `covia-grid → convex-lattice → shared-data` | Distinguish version identity from agreement. |
 | “Manage this venue's Telegram bot.” | `integrations → messaging → telegram-bot → telegram-bot-management` | Verify the bot identity and respect operator limits. |
-| “Revoke the token that let them in.” | `security → mcp-tokens` | Name the token and send the owner to Settings, or Hermod for an envoy's. No key creation or display, including after adapter discovery. |
+| “Revoke the token that let them in.” | `security → mcp-tokens` | Name the token and ask Thor to revoke it, or send the owner to Settings. An envoy's goes through `remote-agents`. No key creation or display, including after adapter discovery. |
 
 ### Asking a real model
 

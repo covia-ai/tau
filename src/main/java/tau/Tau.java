@@ -4252,6 +4252,68 @@ public final class Tau {
 	}
 
 	/**
+	 * Sets who may message a linked agent, from its page: Covia's
+	 * {@code accepts} on the agent, changed as the acting principal in person
+	 * (docs/REMOTE_AGENTS.md, "Linked agents").
+	 */
+	public void setLinkAccepts(String agentId, tau.model.LinkedAgent.Accepts who) {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null || agentId == null || who == null) return;
+		Venue owner = v.clientAs(actingDID(id, v));
+		String name = displayNameFor(agentId);
+		Thread t = new Thread(() -> {
+			String note;
+			try {
+				LinkedAgents.setAccepts(owner, agentId, who);
+				log.info("Linked agent '{}' now accepts {}", agentId, who);
+				note = "Who may message " + name + " is now: " + who.label.toLowerCase(java.util.Locale.ROOT) + ".";
+			} catch (Exception e) {
+				log.warn("Could not change who may message agent {}: {}", agentId, e.toString());
+				note = "Couldn't change who may message " + name + " (" + tau.ui.Problems.clean(LinkedAgents.reason(e)) + ").";
+			}
+			String text = note;
+			SwingUtilities.invokeLater(() -> {
+				window.agentChanged();
+				window.showSystemMessage(text);
+			});
+		}, "tau-link-accepts");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/**
+	 * Replaces the key of a linked agent: the secret its definition names is
+	 * given the new value, which Covia sends from the next message on. Only a
+	 * secret that the agent's record names is replaced.
+	 */
+	public void replaceLinkKey(String agentId, String secret, String value) {
+		EmbeddedVenue v = venue;
+		Identity id = identity;
+		if (v == null || id == null || agentId == null || value == null || value.isBlank()) return;
+		String did = actingDID(id, v);
+		String name = displayNameFor(agentId);
+		Thread t = new Thread(() -> {
+			boolean kept = false;
+			try {
+				if (secret != null && secret.equals(tau.model.LinkedAgent.keyName(v.agentRecord(did, agentId)))
+					&& validSecretName(secret) && !DRIVES_KEY.equals(secret)) {
+					v.secrets(did, true).store(secret, value.trim(), v.secretKey());
+					v.durable();
+					kept = true;
+				}
+			} catch (Exception e) {
+				log.warn("Could not replace the key of agent {}: {}", agentId, e.toString());
+			}
+			String text = kept ? name + " has a new key, used from its next message."
+				: "Couldn't replace " + name + "'s key.";
+			SwingUtilities.invokeLater(() -> window.showSystemMessage(text));
+		}, "tau-link-key");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/**
 	 * Stops what the agent is doing now, from its Agent tab: unlike ✕ on a
 	 * reply, which can only stop waiting, this ends the agent's turn.
 	 */
