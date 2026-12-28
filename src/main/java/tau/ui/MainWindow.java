@@ -218,11 +218,10 @@ public final class MainWindow extends JFrame {
 		conversations = new ConversationList(new ConversationList.Listener() {
 			@Override
 			public void onNewConversation() {
+				if (newChatIsComing()) return;
 				// From another tab of the chat too, such as Agent, where a new chat behind it would look like nothing
-				onceStarted(() -> {
-					showCurrentChat();
-					inThisChat(views::newConversation);
-				});
+				showCurrentChat();
+				inThisChat(views::newConversation);
 			}
 
 			@Override
@@ -514,7 +513,7 @@ public final class MainWindow extends JFrame {
 		nav.install(chatCard);
 		// Home shows while the venue starts; another place has nothing true to show until it is up.
 		nav.gate(point -> {
-			if (!starting || NavPoint.HOME.equals(point.place()) && point.steps().size() == 1) return true;
+			if (!start.on() || NavPoint.HOME.equals(point.place()) && point.steps().size() == 1) return true;
 			onceStarted(() -> nav.go(point));
 			return false;
 		});
@@ -566,9 +565,13 @@ public final class MainWindow extends JFrame {
 	 * and opening one never waits.
 	 */
 	public void buildTheRest() {
-		Later.buildInTurn(List.of(generalPanel, themePanel, modelPanel, profilePanel, integrationsPanel, secretsPanel,
+		Later.buildInTurn(theRest());
+	}
+
+	private List<Later<? extends JComponent>> theRest() {
+		return List.of(generalPanel, themePanel, modelPanel, profilePanel, integrationsPanel, secretsPanel,
 			schedulePanel, jobsScreen, passphrasePanel, accessPanel, settingsScreen, inboxScreen, inboxPanel, agentsScreen,
-			skillsScreen, fileBrowser, peersScreen, feedScreen, vaultScreen, recordScreen, roomsScreen));
+			skillsScreen, fileBrowser, peersScreen, feedScreen, vaultScreen, recordScreen, roomsScreen);
 	}
 
 	private tau.ui.onboarding.OnboardingWizard makeOnboarding() {
@@ -618,7 +621,7 @@ public final class MainWindow extends JFrame {
 
 			@Override
 			public void logout() {
-				app.logout();
+				lock();
 			}
 
 			@Override
@@ -1553,51 +1556,69 @@ public final class MainWindow extends JFrame {
 	 * nothing true to show, so one asked for opens then too ({@link #onceStarted}).
 	 */
 	public void showChatStartup() {
-		if (starting) return;
-		starting = true;
-		onceStarted = null;
+		if (!start.begin()) return;
 		nav.start(NavPoint.of(NavPoint.HOME));
 		chatPanel.setStartingUp(true);
-		identityChanged();
+		showWho();
 		show(CARD_CHAT);
 		chatPanel.focusInput();
 	}
 
 	/** Says what the start is {@code doing}, when that takes longer than a start usually does. */
 	public void showStarting(String doing) {
-		if (starting) chatPanel.appendSystem(doing);
+		if (start.on()) chatPanel.appendSystem(doing);
 	}
 
-	/** The start failed: what was asked for meanwhile is dropped, and a message written stays in the box. */
-	public void stopStarting() {
-		started(false);
+	/**
+	 * The start failed, and the unlock dialog is to say so: puts the window
+	 * away. A message written stays in the box. True if the owner had asked
+	 * to lock Tau meanwhile.
+	 */
+	public boolean giveWay() {
+		boolean locking = start.locking();
+		start.end(false);
+		notStarting();
+		setVisible(false);
+		return locking;
+	}
+
+	/** Home as it is with no chat and none on its way. */
+	private void notStarting() {
 		chatPanel.setStartingUp(false);
-		identityChanged();
+		showWho();
 		showWithYou();
 	}
 
-	/** The venue is starting behind Home ({@link #showChatStartup}). */
-	private boolean starting;
-	/** What the owner asked for last while it was, to be done once it is up. */
-	private Runnable onceStarted;
+	/** The venue starting behind Home ({@link #showChatStartup}), and what is to be done once it is up. */
+	private final WhileStarting start = new WhileStarting();
 
 	/** Does {@code action} now, or once the venue is up while it is still starting. */
 	private void onceStarted(Runnable action) {
-		if (!starting) {
-			action.run();
-			return;
-		}
-		onceStarted = action;
-		tau.ui.components.Toast.show(topBar, "That's next, once " + APP_NAME + " has started.", "clock",
-			tau.ui.components.Tone.MUTED);
+		if (start.keep(action)) sayWhatIsNext();
+		else action.run();
 	}
 
-	/** The start is over: {@code up}, or it failed and what was asked for meanwhile is dropped. */
+	/** Locks Tau now, or as soon as it has started or failed to: until then there is nothing of the owner's to see. */
+	private void lock() {
+		if (start.keepLock(app::logout)) sayWhatIsNext();
+		else app.logout();
+	}
+
+	private void sayWhatIsNext() {
+		tau.ui.components.Toast.show(topBar, start.locking() ? APP_NAME + " locks as soon as it has started."
+			: "That's next, once " + APP_NAME + " has started.", start.locking() ? "lock" : "clock", tau.ui.components.Tone.MUTED);
+	}
+
+	/** While the venue starts, Home is the new chat already: goes there, leaving in the box what is written for it. */
+	private boolean newChatIsComing() {
+		if (start.on()) goHome();
+		return start.on();
+	}
+
+	/** The start is over: {@code up}, or it failed. */
 	private void started(boolean up) {
-		Runnable next = up ? onceStarted : null;
-		starting = false;
-		onceStarted = null;
-		// After the event that binds the chat, whose screens the action may open.
+		Runnable next = start.end(up);
+		// After the event that binds the chat, whose screens it may open.
 		if (next != null) javax.swing.SwingUtilities.invokeLater(next);
 	}
 
@@ -1616,6 +1637,7 @@ public final class MainWindow extends JFrame {
 	}
 
 	private void showNewChat() {
+		if (newChatIsComing()) return;
 		go(Destination.HOME);
 		inThisChat(views::newConversation);
 	}
@@ -1671,7 +1693,7 @@ public final class MainWindow extends JFrame {
 
 	/** Clears every current-user UI binding while the venue keeps running. */
 	public void userLoggedOut() {
-		started(false);
+		start.end(false); // a Lock asked for meanwhile is this one
 		views.close();
 		identity = null;
 		identityChanged();
@@ -1905,10 +1927,12 @@ public final class MainWindow extends JFrame {
 	/**
 	 * A new look reaches every window's tree, but not the window's parts out of
 	 * it just now: the closed palette, the bar or sidebar not in use, the Inbox
-	 * panel while undocked. They take it too, so they show in it when they return.
+	 * panel while undocked, pages of Settings made before it is. They take it too, so they show in it when they return.
 	 */
 	private void updateDetachedUI() {
-		for (JComponent part : java.util.Arrays.asList(palette, navBar, rail, topBar, inboxPanel.built() ? inboxPanel.get() : null)) {
+		List<JComponent> parts = new ArrayList<>(java.util.Arrays.asList(palette, navBar, rail, topBar));
+		for (Later<? extends JComponent> part : theRest()) if (part.built()) parts.add(part.get());
+		for (JComponent part : parts) {
 			if (part != null && javax.swing.SwingUtilities.getWindowAncestor(part) == null) {
 				javax.swing.SwingUtilities.updateComponentTreeUI(part);
 			}
@@ -2322,7 +2346,7 @@ public final class MainWindow extends JFrame {
 	/**
 	 * What the owner should know from a start, in one dialog: now if this
 	 * window is in front, else when it next comes to the front (after a launch
-	 * into the tray, say).
+	 * into the tray, say), and not while a message is being written.
 	 */
 	public void showNotices(List<String> notices) {
 		pendingNotices.addAll(notices);
@@ -2331,6 +2355,15 @@ public final class MainWindow extends JFrame {
 
 	private void presentNotices() {
 		if (pendingNotices.isEmpty()) return;
+		if (chatPanel.writing()) {
+			// A key meant for the message would close the dialog unread.
+			javax.swing.Timer later = new javax.swing.Timer(1000, e -> {
+				if (isActive()) presentNotices();
+			});
+			later.setRepeats(false);
+			later.start();
+			return;
+		}
 		String text = String.join("\n\n", pendingNotices);
 		pendingNotices.clear();
 		Dialogs.info(this, APP_NAME + " started", new SelectableText(text).wrapAt(480));
@@ -2351,7 +2384,8 @@ public final class MainWindow extends JFrame {
 		if (CARD_WELCOME.equals(currentCard)) {
 			welcomePanel.get().setError("Sorry, " + APP_NAME + " couldn't start up.");
 		}
-		stopStarting();
+		started(false);
+		notStarting();
 		chatPanel.keepUnsent(privateHandoff.drop());
 		chatPanel.appendError(message);
 	}
@@ -2464,7 +2498,7 @@ public final class MainWindow extends JFrame {
 
 	/** The New agent dialog: from the Agents list's + Agent, File → New agent, and the palette. */
 	private void newAgent() {
-		if (starting) {
+		if (start.on()) {
 			onceStarted(this::newAgent);
 			return;
 		}
@@ -2703,7 +2737,7 @@ public final class MainWindow extends JFrame {
 	 * enough: {@link ChatPanel#setSession} puts the cursor there as it opens.
 	 */
 	private void goHome() {
-		onceStarted = null; // home after all
+		start.forget(); // home after all
 		go(Destination.HOME);
 		chatPanel.focusInput();
 	}
@@ -3187,8 +3221,13 @@ public final class MainWindow extends JFrame {
 	private void identityChanged() {
 		followRooms(app.venue(), app.actingPrincipal());
 		followAgentStates(app.venue(), app.actingPrincipal());
+		showWho();
+	}
+
+	/** Who the owner is, or that this is still to come, in the top line and the sidebar. */
+	private void showWho() {
 		if (rail == null) return;
-		if (starting && identity == null) {
+		if (start.on() && identity == null) {
 			topBar.setStarting();
 			rail.setWithYou(tau.ui.shell.WithYou.starting(app.defaultAgentId(), APP_NAME));
 			return;
@@ -3683,6 +3722,7 @@ public final class MainWindow extends JFrame {
 
 		@Override
 		public void openAgent(String id) {
+			if (newChatIsComing()) return; // with that agent
 			tau.ui.agents.AgentsScreen.Row row = agentRow(id);
 			if (row != null) agentsHost.open(row);
 		}
@@ -3734,7 +3774,7 @@ public final class MainWindow extends JFrame {
 			});
 		}
 
-		@Override public void newChat() { onceStarted(MainWindow.this::showNewChat); }
+		@Override public void newChat() { showNewChat(); }
 		@Override public void newAgent() { MainWindow.this.newAgent(); }
 
 		@Override
@@ -3755,7 +3795,7 @@ public final class MainWindow extends JFrame {
 		@Override public void refresh() { onceStarted(app::refreshNow); }
 		@Override public boolean hasTray() { return app.hasTray(); }
 		@Override public void hideToTray() { app.hideToTray(); }
-		@Override public void lock() { onceStarted(app::logout); }
+		@Override public void lock() { MainWindow.this.lock(); }
 		@Override public void quit() { app.exit(); }
 		@Override public void about() { showAbout(); }
 
@@ -3836,13 +3876,17 @@ public final class MainWindow extends JFrame {
 
 		@Override
 		public void copyLocalAddress() {
-			if (venue != null) tau.ui.components.Clipboard.copy(venue.url(), getRootPane());
+			onceStarted(() -> {
+				if (venue != null) tau.ui.components.Clipboard.copy(venue.url(), getRootPane());
+			});
 		}
 
 		@Override
 		public void copyMyIdentity() {
-			String did = myIdentity();
-			if (did != null) tau.ui.components.Clipboard.copy(did, getRootPane());
+			onceStarted(() -> {
+				String did = myIdentity();
+				if (did != null) tau.ui.components.Clipboard.copy(did, getRootPane());
+			});
 		}
 
 		@Override public void showShortcuts() { MainWindow.this.showShortcuts(); }

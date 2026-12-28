@@ -405,7 +405,10 @@ public final class ChatPanel extends JPanel {
 			JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
 		inputScroll.putClientProperty("FlatLaf.style", "arc: 16");
 		inputScroll.setMaximumSize(new Dimension(Integer.MAX_VALUE, 120));
-		Documents.onChange(input, this::scheduleInputResize);
+		Documents.onChange(input, () -> {
+			writtenAt = System.nanoTime();
+			scheduleInputResize();
+		});
 		input.addComponentListener(new ComponentAdapter() {
 			@Override
 			public void componentResized(ComponentEvent e) {
@@ -1305,6 +1308,16 @@ public final class ChatPanel extends JPanel {
 		boolean hold = switching.getAsBoolean();
 		if (!hold) toldHeld = false;
 		send.setEnabled(input.isEnabled() && !hold);
+	}
+
+	/** When the words in the box last changed. */
+	private long writtenAt = System.nanoTime() - WRITING_NANOS;
+	/** How long after the last key someone is taken to be still writing. */
+	private static final long WRITING_NANOS = 3_000_000_000L;
+
+	/** Whether the owner is in the middle of writing a message, which a dialog would interrupt. */
+	public boolean writing() {
+		return input.isFocusOwner() && !input.getText().isBlank() && System.nanoTime() - writtenAt < WRITING_NANOS;
 	}
 
 	/** Whether Send can be pressed. */

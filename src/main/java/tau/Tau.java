@@ -553,8 +553,10 @@ public final class Tau {
 		}
 		if (storedLeft) {
 			storedLeft = false;
-			tau.ui.components.Dialogs.warn(window, "Stored passphrase", APP_NAME + " couldn't delete the passphrase stored in "
-				+ config.home() + ".\nAnother program may have the file unlock.passphrase open. Close it, then delete that file.");
+			// In an event of its own: it waits for an answer, and the start goes on.
+			SwingUtilities.invokeLater(() -> tau.ui.components.Dialogs.warn(window, "Stored passphrase",
+				APP_NAME + " couldn't delete the passphrase stored in " + config.home()
+					+ ".\nAnother program may have the file unlock.passphrase open. Close it, then delete that file."));
 		}
 	}
 
@@ -591,21 +593,22 @@ public final class Tau {
 			unattendedFailed(message);
 			return;
 		}
-		if (askAgain(message)) return;
-		window.showSystemMessage(message);
+		// Whatever is stored was no use: only the box stays ticked, so that the right one takes its place.
+		if (!askAgain(message, false)) window.startupFailed(message);
 	}
 
 	/**
 	 * Says {@code message} on the unlock dialog, where the owner can try again,
-	 * putting away a window that came up before the venue did. False when the
+	 * putting away a window that came up before the venue did. {@code fill}: with
+	 * the stored passphrase, if there is one, filled in to go again. False when the
 	 * window is where it belongs: nothing on the way to the venue failed. Event thread.
 	 */
-	private boolean askAgain(String message) {
+	private boolean askAgain(String message, boolean fill) {
 		if (ahead) {
 			ahead = false;
-			window.stopStarting();
-			window.setVisible(false);
-			showUnlockDialog(RememberedPassphrase.load(config.home()));
+			boolean locking = window.giveWay();
+			char[] stored = RememberedPassphrase.load(config.home());
+			showUnlockDialog((stored != null && (locking || !fill)) ? new char[0] : stored);
 		}
 		if (unlockDialog == null) return false;
 		unlockDialog.showError(message);
@@ -666,6 +669,7 @@ public final class Tau {
 			if (Takeover.isRunning(port)) {
 				if (unattended && !takeoverAllowed) {
 					// A concurrent launch won while this one was unlocking.
+					done.countDown(); // closeVenue has no launch to wait for
 					System.exit(0);
 					return;
 				}
@@ -686,6 +690,7 @@ public final class Tau {
 				}
 				if (!proceed) {
 					log.info("Another " + APP_NAME + " instance is running and takeover was cancelled; exiting");
+					done.countDown();
 					System.exit(0);
 					return;
 				}
@@ -975,7 +980,7 @@ public final class Tau {
 			return;
 		}
 		SwingUtilities.invokeLater(() -> {
-			if (!askAgain(message)) window.startupFailed(message);
+			if (!askAgain(message, true)) window.startupFailed(message);
 		});
 	}
 
@@ -985,7 +990,7 @@ public final class Tau {
 			return;
 		}
 		SwingUtilities.invokeLater(() -> {
-			if (!askAgain("Sorry, " + APP_NAME + " couldn't start up. See the logs.")) window.startupFailed(t);
+			if (!askAgain("Sorry, " + APP_NAME + " couldn't start up. See the logs.", true)) window.startupFailed(t);
 		});
 	}
 

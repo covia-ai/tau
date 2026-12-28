@@ -41,7 +41,7 @@ public final class UnlockCheck {
 	private static final String FIRST = "the first passphrase", SECOND = "the second passphrase", THIRD = "the third passphrase",
 		FOURTH = "the fourth passphrase", FIFTH = "the fifth passphrase";
 	private static final long WAIT = TimeUnit.SECONDS.toMillis(90);
-	private static final List<String> STEPS = List.of("setupFails", "unlockAndChange", "openAhead", "storedIsWrong", "startFails",
+	private static final List<String> STEPS = List.of("setupFails", "unlockAndChange", "openAhead", "lockAhead", "storedIsWrong", "startFails",
 		"recover", "setupAgain", "reopen");
 
 	private final Path home;
@@ -71,7 +71,7 @@ public final class UnlockCheck {
 		}
 		try {
 			Path folder = Path.of(args[1]);
-			if (args[0].equals("openAhead")) unlockWithoutAsking(folder, THIRD);
+			if (args[0].endsWith("Ahead")) unlockWithoutAsking(folder, THIRD);
 			if (args[0].equals("storedIsWrong")) unlockWithoutAsking(folder, FIRST);
 			if (args[0].equals("startFails")) {
 				unlockWithoutAsking(folder, THIRD);
@@ -194,6 +194,20 @@ public final class UnlockCheck {
 		ScreenShots.waitFor(() -> String.valueOf(app.agentRecord(app.mainAgentId())).contains("Said while Tau was starting") ? true : null, WAIT);
 		noDialog();
 		app.forgetRememberedPassphrase();
+	}
+
+	/** Lock pressed while Tau is starting is done as soon as it has, whatever is asked for next, and the passphrase opens it again. */
+	void lockAhead() throws Exception {
+		onEdt(() -> {
+			check(!screens.chatReady(), "the venue is still starting");
+			((tau.ui.shell.Commands) Screens.field(window, "commands")).get("lock").action().run();
+			window.go(tau.ui.shell.Destination.VAULT);
+		});
+		window(UnlockDialog.class);
+		check(!window.isShowing(), "the window is put away");
+		unlock(THIRD, true);
+		chatReady();
+		check(window.isShowing(), "the window is back");
 	}
 
 	/** A stored passphrase that no longer works gives way to the unlock window, which takes the right one. */

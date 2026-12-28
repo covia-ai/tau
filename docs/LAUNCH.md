@@ -110,7 +110,11 @@ passphrase is accepted.
   between. In a restart it was meant for the chat then on screen, so it waits in
   the box for the owner instead.
 - **Another place, or an action, is remembered and done once Tau has started**;
-  the last one asked for wins.
+  the last one asked for wins (`WhileStarting`). A new chat is what Home is
+  already, so asking for one leaves what is written alone.
+- **Lock is never forgotten.** Whatever else is asked for, Tau locks as soon as
+  it has started, or has failed to. Until then the window has nothing of the
+  owner's in it but what they have just written.
 - **A start that fails goes back to the unlock dialog**, with the reason, where
   it can be tried again. So does a stored passphrase that does not work.
 - **A takeover comes before the window**, which shows only once the other
