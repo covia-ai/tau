@@ -33,12 +33,17 @@ class SkillsTakenOverIT {
 			AMap<AString, ACell> adapters = RT.ensureMap(config.get(Config.ADAPTERS));
 			AMap<AString, ACell> without = config.assoc(Config.ADAPTERS,
 				adapters.assoc(Strings.create("connections"), Maps.of("enabled", false)));
-			try (EmbeddedVenue venue = EmbeddedVenue.launch(config)) {
-				for (String path : TauSkillsAdapter.NOW_COVIAS) write(venue, path, earlier(path));
+			try (EmbeddedVenue venue = EmbeddedVenue.launch(without)) {
+				// Some where the last build had them, and the rest only where one from before the rename did.
+				for (String path : TauSkillsAdapter.NOW_COVIAS) {
+					boolean older = TauSkillsAdapter.NOW_COVIAS.indexOf(path) % 2 == 1;
+					write(venue, older ? OlderInstall.skillPath(path) : path, earlier(path));
+				}
 			}
 			try (EmbeddedVenue venue = EmbeddedVenue.launch(without)) {
 				for (String path : TauSkillsAdapter.NOW_COVIAS) {
 					assertEquals(earlier(path), venue.resolve(venue.did(), path), "kept while connections are off");
+					assertEquals(earlier(path), venue.resolve(venue.did(), OlderInstall.skillPath(path)), "and at its older address");
 				}
 			}
 			try (EmbeddedVenue venue = EmbeddedVenue.launch(config)) {

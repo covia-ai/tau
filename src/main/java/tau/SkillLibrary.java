@@ -35,15 +35,14 @@ final class SkillLibrary {
 	private static final AString K_INLINE = Strings.intern("inline");
 
 	/**
-	 * What Covia's skill for a service can't say, being the same for every app
-	 * built on it: where Tau's owner connects one, and that a change waits for
-	 * them, which Covia says for most services and not for all.
+	 * What Covia's skill for a service doesn't say: where Tau's owner connects
+	 * one, and that a change waits for them, which Covia says for some services.
 	 */
 	static final String IN_TAU = """
 
 		## In Tau
-		- The owner connects this service, and sets its site, in Settings → Connections. Send them there. Don't have them write the credential or the site record by hand, and don't offer a kind of credential or a site that page doesn't.
-		- Before anything that creates, changes, sends, deploys, refunds or deletes, say exactly what will change and wait for the owner's word, unless they have already asked for exactly that.
+		- The owner connects this service in Settings → Connections, which asks for their site where it needs one. Send them there: don't have them write the credential or a site record by hand. What its form doesn't ask for, Tau can't use yet.
+		- Before anything that creates, changes, sends, deploys, refunds or deletes, say exactly what will change and wait for the owner's word, unless they have already asked for exactly that. A stricter rule above still holds.
 		""";
 
 	private final Map<String, AMap<AString, ACell>> sources = new LinkedHashMap<>();
@@ -65,6 +64,7 @@ final class SkillLibrary {
 			String covias = TauSkillsAdapter.COVIA_CONNECTIONS + "/" + name(path);
 			if (sources.containsKey(covias)) continue;
 			AMap<AString, ACell> kept = RT.ensureMap(engine.resolvePath(Strings.create(path), venue));
+			if (kept == null) kept = RT.ensureMap(engine.resolvePath(Strings.create(OlderInstall.skillPath(path)), venue));
 			if (kept != null) sources.put(covias, kept);
 		}
 		if (!engine.hasAdapter("speech")) {
