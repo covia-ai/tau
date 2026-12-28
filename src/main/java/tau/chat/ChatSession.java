@@ -356,7 +356,8 @@ public final class ChatSession {
 			}
 			// Authority is an explicit owner/admin decision. Omit caps from the
 			// merge so even a concurrent restriction survives ordinary chat setup.
-			input = input.assoc(Fields.CONFIG, agentConfig.dissoc(Fields.CAPS));
+			input = input.assoc(Fields.CONFIG, tau.model.AgentModel.routed(agentConfig.dissoc(Fields.CAPS),
+				RT.getIn(info, Fields.CONFIG), config.llmOperation()));
 			// agent:update is a recursive *merge* (vectors replace, maps merge), not
 			// a replace: tools/skillsets/context above are re-applied wholesale, but
 			// a `loads` pin dropped from this map would linger on existing agents.

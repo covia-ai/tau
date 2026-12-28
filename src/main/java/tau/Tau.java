@@ -1448,9 +1448,12 @@ public final class Tau {
 	// Settings (model & API key)
 	// ------------------------------------------------------------------
 
-	/** The owner's standard assistant's model ({@code v/models/<provider>/<id>}): the default, or one of its own. */
+	/**
+	 * The acting principal's standard agent's model ({@code v/models/<provider>/<id>}):
+	 * for the owner's assistant the default or one of its own, for Odin the default.
+	 */
 	public String currentModelOp() {
-		return effectiveChat().llmOperation();
+		return actingAsOperator ? defaultModelOp() : effectiveChat().llmOperation();
 	}
 
 	/** The owner's default model: the one chosen in Settings → Models, else config.json's. */
@@ -1512,6 +1515,31 @@ public final class Tau {
 	}
 
 	/**
+	 * The names of the agents the standard assistant made for the model it uses
+	 * now: scoped, it can let them use no other ({@link tau.model.ModelUse}).
+	 * Empty for any other agent.
+	 */
+	public List<String> modelStranded(String agentId) {
+		EmbeddedVenue v = venue;
+		String did = actingPrincipal();
+		if (v == null || did == null || agentId == null || !agentId.equals(standardAssistantId()) || assistantUnrestricted()) {
+			return List.of();
+		}
+		return modelStranded(v, did, agentId).stream().map(this::displayNameFor).toList();
+	}
+
+	static List<String> modelStranded(EmbeddedVenue v, String did, String standard) {
+		tau.model.AgentModel assistant = agentModel(v, did, standard, standard);
+		AString main = covia.grid.Principals.agentDID(Strings.create(did), Strings.create(standard));
+		if (assistant == null || assistant.op() == null) return List.of();
+		return v.agents(did).stream().filter(aid -> {
+			tau.model.AgentModel m = agentModel(v, did, aid, standard);
+			return m != null && m.source() == tau.model.AgentModel.Source.MADE_WITH && assistant.op().equals(m.op())
+				&& main.equals(convex.core.lang.RT.getIn(v.agentRecord(did, aid), covia.venue.Agent.KEY_CONTROLLER));
+		}).toList();
+	}
+
+	/**
 	 * Puts one agent on {@code op}, from its next message; null puts the
 	 * standard assistant back on the owner's default. The default and every
 	 * other agent stay as they are, but for those that follow this one.
@@ -1532,8 +1560,11 @@ public final class Tau {
 				ChatSession c = chat;
 				if (standard) {
 					// The open chat holds the last model, and the grants its helpers think with follow this one.
-					if (c != null && appliesModelLive(actingAsOperator, this.agentId, agentId)) c.reconfigure(effectiveChat());
-					else bindConnections();
+					if (c != null && appliesModelLive(actingAsOperator, this.agentId, agentId)) {
+						// On the model just chosen, whatever a message on its way had the record say meanwhile.
+						AppConfig.Chat now = effectiveChat();
+						c.reconfigure(new AppConfig.Chat(now.agentId(), now.operation(), model, now.systemPrompt()));
+					} else bindConnections();
 				} else {
 					toolWarnings.note(did + "/g/" + agentId, warnings);
 					if (toolWarnings.untold(did + "/g/" + agentId)) {
@@ -1560,7 +1591,13 @@ public final class Tau {
 		ACell done = invokeOp(owner, "v/ops/agent/update", Maps.of("agentId", agentId,
 			"config", tau.model.AgentModel.change(record, op, own)));
 		v.durable();
-		if (Suspension.byFault(record)) invokeOp(owner, "v/ops/agent/resume", Maps.of("agentId", agentId));
+		if (Suspension.byFault(record)) {
+			try {
+				invokeOp(owner, "v/ops/agent/resume", Maps.of("agentId", agentId));
+			} catch (Exception e) {
+				log.warn("Could not resume agent '{}' on its new model: {}", agentId, e.toString()); // the model did change
+			}
+		}
 		return ChatSession.warnings(done);
 	}
 

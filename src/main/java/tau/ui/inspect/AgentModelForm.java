@@ -25,7 +25,8 @@ import tau.ui.components.Styles;
 /**
  * Asks for another model for one agent, which its title names. It says who
  * else the change reaches and whose key the agent would then use. The
- * standard assistant can also go back to the owner's default. A model the
+ * standard assistant can also go back to the owner's default. It opens on the
+ * model in force and changes nothing until another is chosen. A model the
  * agent could not run on is refused in the form, before anything changes.
  */
 @SuppressWarnings("serial")
@@ -38,9 +39,11 @@ public final class AgentModelForm extends JPanel {
 	 * @param now        the model it uses
 	 * @param defaultOp  the owner's default, for the standard assistant, which may follow it; null for any other agent
 	 * @param followers  the agents that follow it, and so change with it
+	 * @param stranded   those it made for the very model it uses now, which it may let them use no longer
 	 * @param isPrivate  whether it stays on this computer, which only a model here keeps true
 	 */
-	public record Subject(String name, AgentModel now, String defaultOp, List<String> followers, boolean isPrivate) {
+	public record Subject(String name, AgentModel now, String defaultOp, List<String> followers, List<String> stranded,
+			boolean isPrivate) {
 	}
 
 	/** The answer: a model for the agent alone, or null {@code op} to follow the default. */
@@ -76,8 +79,12 @@ public final class AgentModelForm extends JPanel {
 			own.setSelected(!follows);
 		}
 		models.offer(served);
-		if (!included.isEmpty()) models.offerIncluded(included, null, null);
-		models.selectModelOp(subject.now().op());
+		String now = subject.now().op();
+		// An included model in force stays shown as the choice while the plan offers none.
+		if (!included.isEmpty() || IncludedModels.isIncluded(now)) models.offerIncluded(included, "Included with your plan", null);
+		models.selectModelOp(now);
+		// One the pickers can't name leaves the field empty, never on a model nobody chose.
+		if (now == null || !now.equals(models.selectedModelOp())) models.modelField().setSelectedItem(null);
 		models.addSelectionListener(this::changed);
 		add(models, mayFollow ? "gapleft 22" : "");
 		add(key, "wmin 0");
@@ -87,9 +94,12 @@ public final class AgentModelForm extends JPanel {
 
 	/** Who changes, and who does not. */
 	private static String reach(Subject s) {
-		return "Only " + s.name() + " changes"
+		return (s.now().op() == null ? "" : s.name() + " uses " + Providers.shortLabel(s.now().op()) + " now. ")
+			+ "Only " + s.name() + " changes"
 			+ (s.followers().isEmpty() ? "" : ", with the agents that follow it (" + String.join(", ", s.followers()) + ")")
-			+ ". Your default model and your other agents stay as they are.";
+			+ ". Your default model and your other agents stay as they are."
+			+ (s.stranded().isEmpty() ? "" : " " + s.name() + " made " + String.join(", ", s.stranded())
+				+ " for the model it uses now: they can't use that model once " + s.name() + " has another, until it changes theirs too.");
 	}
 
 	private void changed() {

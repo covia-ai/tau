@@ -1834,13 +1834,14 @@ public final class MainWindow extends JFrame {
 			if (a.id().equals(selectedId)) name = a.name();
 		}
 		chatPanel.setAgentName((name != null && !name.isBlank()) ? name : selectedId);
+		boolean same = java.util.Objects.equals(selectedId, currentAgentId);
+		currentAgentId = selectedId; // before the chip, which names it
 		// The roster follows the lattice, so a model or permissions change shows here too.
 		updateModelChip();
 		// A strip drawn before these names arrived still shows ids: redraw it.
 		if (renamed) chatPanel.redrawOrbit();
-		if (java.util.Objects.equals(selectedId, currentAgentId)) views.agentChanged();
+		if (same) views.agentChanged();
 		else views.setAgent(selectedId);
-		currentAgentId = selectedId;
 	}
 
 	/**
@@ -2555,6 +2556,11 @@ public final class MainWindow extends JFrame {
 
 	/** The composer's model chip follows the model the chat runs on. */
 	public void updateModelChip() {
+		if (tau.model.LinkedAgent.of(app.agentRecord(currentAgentId)) != null) {
+			chatPanel.setModel(null, null, null); // it thinks elsewhere, on a model of its owner's
+			chatPanel.setStaysOnComputer(false);
+			return;
+		}
 		// Another agent runs on its own model, read from its record, and a private one says so.
 		convex.core.data.ACell agent = app.openAgentConfig();
 		String own = (agent == null) ? null : tau.model.AgentModel.opOf(agent);
@@ -2589,7 +2595,7 @@ public final class MainWindow extends JFrame {
 			== tau.model.PrivateAgent.State.PRIVATE;
 		tau.ui.inspect.AgentModelForm.Choice choice = tau.ui.inspect.AgentModelForm.ask(this,
 			new tau.ui.inspect.AgentModelForm.Subject(app.agentName(agentId), now, standard ? app.defaultModelOp() : null,
-				app.modelFollowers(agentId), isPrivate),
+				app.modelFollowers(agentId), app.modelStranded(agentId), isPrivate),
 			servedModels, plan == null ? List.of() : includedModels(plan), provider -> app.actingAsOperator() || app.hasApiKey(provider), picker -> {
 				openPicker = picker;
 				if (picker == null) return;

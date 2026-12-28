@@ -142,7 +142,11 @@ the info button beside it open this page, as Cmd-I (Ctrl-I) does.
   own. The gods always use the default.
 - **Its maker's**, for an agent the assistant made: the assistant's own, which
   it follows, or one the assistant named. The owner can't change either on its
-  page, since it thinks with the assistant's authority (below).
+  page, since it thinks with the assistant's authority (below). A scoped
+  assistant can let the agents it makes use only the model it has itself, so
+  one made for the assistant's present model can't use it once the assistant
+  has another. The form names those before the change; the assistant can then
+  change them.
 
 A key belongs to the owner, not to an agent: there is one for each provider,
 shared by all their agents, and the page says which one the agent uses. An
@@ -223,7 +227,7 @@ Unrestricted is not offered with it. Its model is an Ollama model, chosen from
 those Ollama reports installed, and Ollama must answer at a loopback address.
 The agent is created with `config.privateAgent`; whether it is still private
 is read from its record each time (`PrivateAgent.state`): its caps a subset of
-the template's and its model local; *Change model* offers it no other. The chat shows "Stays on this computer"
+the template's and its model local; *Change model* accepts no other. The chat shows "Stays on this computer"
 while it is, and its page says when it no longer is. `PrivateAgentTest` walks
 the venue's catalogue to show the caps cover no operation that reaches off
 the computer. See [PRIVACY-ON-YOUR-MACHINE.md](PRIVACY-ON-YOUR-MACHINE.md).

@@ -130,14 +130,7 @@ public record AgentModel(String op, Source source, String maker, String ownKey) 
 		ACell config = RT.getIn(record, Fields.CONFIG);
 		Providers.Route route = Providers.route(op);
 		AMap<AString, ACell> next = Maps.of(K_LLM_OPERATION, route.operation(), K_MODEL, route.model());
-		boolean moved = !sameProvider(opOf(config), op);
-		if (moved) {
-			for (AString key : new AString[] { K_URL, K_API_KEY, K_PROVIDER_OPTIONS }) {
-				if (RT.getIn(config, key) != null) next = next.assoc(key, null);
-			}
-		}
-		// The plan's route, or off it. Left out on one provider, as it would take a key of the agent's own away.
-		if (moved || IncludedModels.isIncluded(op)) next = IncludedModels.apply(next, op);
+		next = routed(IncludedModels.apply(next, op), config, op);
 		if (own != null) next = next.assoc(OWN, own ? CVMBool.TRUE : null);
 		for (AString key : new AString[] { Strings.create(ChatSession.CONTEXT_LOAD_KEY), tau.OlderInstall.CONTEXT_LOAD_KEY }) {
 			AMap<AString, ACell> load = RT.ensureMap(RT.getIn(config, Fields.LOADS, key));
@@ -148,6 +141,24 @@ public record AgentModel(String op, Source source, String maker, String ownKey) 
 			break;
 		}
 		return next;
+	}
+
+	/**
+	 * {@code update}, which puts the agent configured as {@code config} on
+	 * {@code op}, with the address, key and options it has now kept on the same
+	 * provider and cleared on another: an update merges, so what it leaves out
+	 * stays. The plan's own route, already in {@code update}, stands.
+	 */
+	public static AMap<AString, ACell> routed(AMap<AString, ACell> update, ACell config, String op) {
+		boolean included = IncludedModels.isIncluded(op), onPlan = IncludedModels.onPlan(config);
+		Providers.Route route = Providers.route(op);
+		boolean stays = included == onPlan && (sameProvider(opOf(config), op)
+			|| RT.getIn(config, K_LLM_OPERATION) != null && Strings.create(route.operation()).equals(RT.getIn(config, K_LLM_OPERATION)));
+		if (stays) return included ? update : update.dissoc(K_URL).dissoc(K_API_KEY);
+		for (AString key : new AString[] { K_URL, K_API_KEY, K_PROVIDER_OPTIONS }) {
+			if (RT.getIn(config, key) != null && RT.getIn(update, key) == null) update = update.assoc(key, null);
+		}
+		return update;
 	}
 
 	private static boolean sameProvider(String a, String b) {

@@ -344,7 +344,7 @@ public final class AgentInspector {
 		boolean link = linked(a) != null;
 		Chip kind = new Chip(link ? "Linked" : a.standard() ? "Standard" : "Custom");
 		kind.setToolTipText(link ? "An agent that lives outside Tau, which your Home reaches over A2A." : a.standard()
-			? APP_NAME + "'s standard agent. Its model follows your default until you give it one of its own; its instructions follow config.json."
+			? APP_NAME + "'s standard agent: Tau keeps its instructions and standard tools up to date."
 			: "Created from the agents pane; it keeps the model and instructions it was given.");
 		title.add(kind);
 		if (stop != null && "RUNNING".equals(a.status())) {

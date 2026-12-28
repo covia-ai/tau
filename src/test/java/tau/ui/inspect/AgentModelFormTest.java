@@ -22,7 +22,7 @@ class AgentModelFormTest {
 		LOCAL = "v/models/ollama/qwen3";
 
 	private static AgentModelForm form(AgentModel now, String defaultOp, boolean isPrivate) {
-		return new AgentModelForm(new AgentModelForm.Subject("Scout", now, defaultOp, List.of(), isPrivate),
+		return new AgentModelForm(new AgentModelForm.Subject("Scout", now, defaultOp, List.of(), List.of(), isPrivate),
 			Map.of(), List.of(), "anthropic"::equals);
 	}
 
@@ -37,6 +37,19 @@ class AgentModelFormTest {
 		own.models().selectModelOp(GPT);
 		assertNull(own.problem());
 		assertEquals(new AgentModelForm.Choice(GPT), own.choice());
+	}
+
+	/** Pressing OK never moves an agent off a model the picker doesn't list. */
+	@Test
+	void aModelThePickerDoesNotListIsNotSwappedForAnother() {
+		AgentModelForm plan = form(new AgentModel("v/models/included/acme/big", AgentModel.Source.OWN, null, null), null, false);
+		assertNull(plan.problem());
+		assertNull(plan.choice());
+		AgentModelForm odd = form(new AgentModel("v/ops/langchain/openai", AgentModel.Source.OWN, null, null), null, false);
+		assertNotNull(odd.problem(), "nothing chosen yet");
+		odd.models().selectModelOp(CLAUDE);
+		assertNull(odd.problem());
+		assertEquals(new AgentModelForm.Choice(CLAUDE), odd.choice());
 	}
 
 	@Test

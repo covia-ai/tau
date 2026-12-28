@@ -196,6 +196,13 @@ class AgentInfoTest {
 		assertEquals(new AgentModel(mine, AgentModel.Source.OWN, null, null), Tau.agentModel(venue, userDID, id, id));
 		assertTrue(Tau.modelReach(venue, userDID, id).keep().contains(Tau.APP_NAME), "a new default leaves it alone");
 
+		// A key of its own lasts on the same provider, whoever writes the model, and is never taken to another.
+		run("v/ops/agent/update", Maps.of(Fields.AGENT_ID, id, Fields.CONFIG, Maps.of("apiKey", "s/MY_KEY")));
+		session.reconfigure(new AppConfig.Chat(id, chat.operation(), "v/models/openai/gpt-5.4-mini", null));
+		assertEquals("MY_KEY", Tau.agentModel(venue, userDID, id, id).ownKey());
+		session.reconfigure(new AppConfig.Chat(id, chat.operation(), "v/models/anthropic/claude-sonnet-5-6", null));
+		assertNull(Tau.agentModel(venue, userDID, id, id).ownKey());
+
 		Tau.setAgentModel(venue, userDID, id, AppConfig.ECHO_LLM_OPERATION, false);
 		assertEquals(AgentModel.Source.DEFAULT, Tau.agentModel(venue, userDID, id, id).source());
 	}

@@ -57,6 +57,21 @@ class IncludedModelsTest {
 	}
 
 	@Test
+	void withThePlanOnAnUpdateKeepsAnAgentsOwnKeyAndTakesOnlyThePlansAway() {
+		String mini = "v/models/openai/gpt-5.4-mini", terra = "v/models/openai/gpt-5.6-terra";
+		var apiKey = convex.core.data.Strings.create("apiKey");
+		AMap<AString, ACell> own = Maps.of("llmOperation", mini, "apiKey", "s/MY_KEY");
+		AMap<AString, ACell> update = IncludedModels.apply(Maps.of("llmOperation", terra), terra, ON);
+		assertFalse(tau.model.AgentModel.routed(update, own, terra).containsKey(apiKey), "left as it is");
+
+		AMap<AString, ACell> plan = IncludedModels.apply(Maps.empty(), IncludedModels.modelOp("openai/gpt-5.4-mini"), ON);
+		AMap<AString, ACell> off = tau.model.AgentModel.routed(update, plan, terra);
+		assertTrue(off.containsKey(apiKey) && off.get(apiKey) == null, "the plan's token goes with its route");
+		String included = IncludedModels.modelOp("openai/gpt-5.4-mini");
+		assertEquals("s/TAU_PLAN_TOKEN", RT.getIn(tau.model.AgentModel.routed(plan, own, included), "apiKey").toString());
+	}
+
+	@Test
 	void anIncludedModelIsMarkedIncluded() {
 		String op = IncludedModels.modelOp("google/gemini-3.6-flash");
 		assertEquals("Included", Providers.marker(op));
