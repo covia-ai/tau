@@ -84,7 +84,7 @@ class WebPagesTest {
 		}
 	}
 
-	/** Each page has its own limit, in {@link #within}; together they can pass a minute on a slow computer. */
+	/** Each read has its own limit, in {@link #within}; together they can pass a minute on a slow computer. */
 	@Test
 	@Timeout(value = 5, unit = TimeUnit.MINUTES)
 	void openingTagsThatNeverCloseTakeTimeInStepWithThePage() throws Exception {

@@ -83,7 +83,9 @@ class DesktopOperationsTest {
 			@Override public Consumer<String> clipboard() { 
 				return text -> {
 					if (text.equals("held")) throw new IllegalStateException("cannot open system clipboard");
-					if (Thread.currentThread() == windowThread) throw new AssertionError("on the window's thread");
+					if (Thread.currentThread() == windowThread || javax.swing.SwingUtilities.isEventDispatchThread()) {
+						throw new AssertionError("on the window's thread");
+					}
 					done.add("copy " + text);
 				};
 			}
