@@ -216,7 +216,7 @@ class AssistantScopeTest {
 		} catch (Exception e) {
 			probe.append("; job/status: ").append(rootMessage(e), 0, Math.min(80, rootMessage(e).length()));
 		}
-		throw new AssertionError(probe.toString());
+		if (probe.length() > 0) throw new AssertionError(probe.toString());
 		allowed("v/ops/tau/report-skill-feedback", Maps.of("category", "improvement", "summary", "A test idea",
 			"failedAction", "none"), tau);
 		allowed("v/ops/speech/engines", Maps.empty(), tau);
