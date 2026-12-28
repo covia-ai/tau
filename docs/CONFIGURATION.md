@@ -768,7 +768,9 @@ Locations adds one of two kinds:
 Folder roots are installation-wide, while drives belong to the acting user
 and are shared by that user's agents. Folder edits are saved in
 `file-roots.json`, leaving comments and other configuration in `config.json`
-intact. These overrides replace individual roots under `venue.file.roots`; a
+intact. These overrides replace individual roots under `venue.file.roots`, or
+under `venue.adapters.file.roots` when `config.json` sets that, since Covia then
+uses it instead of every root in the first, Tau's built-in ones included; a
 null entry suppresses a root, including a built-in default. Adding, changing or
 removing a folder applies at once: Tau saves it, then gives the running file
 adapter the resulting roots through Covia's runtime adapter configuration, so

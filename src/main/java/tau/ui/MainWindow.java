@@ -1218,15 +1218,10 @@ public final class MainWindow extends JFrame {
 				tau.EmbeddedVenue v = app.venue();
 				if (v == null) return false;
 				try {
-					for (var t : new tau.Tokens(v.engine(), convex.core.data.Strings.create(app.actingPrincipal())).list()) {
-						if (!name.equals(String.valueOf(t.name()))) continue;
-						String caps = String.valueOf(t.record().get(convex.core.data.Strings.create("caps")));
-						return caps.contains("x/room") || caps.contains("unrestricted");
-					}
+					return new tau.Tokens(v.engine(), convex.core.data.Strings.create(app.actingPrincipal())).reachingEveryRoom().contains(name);
 				} catch (Exception e) {
-					// unreadable: say nothing about rooms
+					return false; // unreadable: say nothing about rooms
 				}
-				return false;
 			}
 
 			@Override
@@ -3747,19 +3742,14 @@ public final class MainWindow extends JFrame {
 		}
 
 		@Override
-		public List<String> roomTokens() {
-			List<String> out = new java.util.ArrayList<>();
+		public List<String> roomTokens(tau.rooms.Rooms.Room room) {
 			tau.EmbeddedVenue v = app.venue();
-			if (v == null) return out;
+			if (v == null) return List.of();
 			try {
-				for (var t : new tau.Tokens(v.engine(), convex.core.data.Strings.create(app.actingPrincipal())).list()) {
-					String caps = String.valueOf(t.record().get(convex.core.data.Strings.create("caps")));
-					if (caps.contains("x/room") || caps.contains("unrestricted")) out.add(String.valueOf(t.name()));
-				}
+				return new tau.Tokens(v.engine(), convex.core.data.Strings.create(app.actingPrincipal())).reachingRoom(room.owner(), room.name());
 			} catch (Exception e) {
-				// tokens unreadable: the details say none reach rooms
+				return List.of(); // tokens unreadable: the details say none reach the room
 			}
-			return out;
 		}
 
 		@Override public void openInJobs(String jobId) { MainWindow.this.openInJobs(jobId); }

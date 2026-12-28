@@ -16,6 +16,7 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 
 import convex.core.data.Maps;
+import convex.core.data.Strings;
 import convex.core.data.ACell;
 import convex.core.data.AMap;
 import convex.core.data.AString;
@@ -99,6 +100,23 @@ class FileRootsTest {
 		Files.writeString(home.resolve(FileRoots.FILE), "[]");
 		assertThrows(IllegalArgumentException.class, () -> FileRoots.apply(base, home),
 			"a corrupt restriction file must not silently restore broader defaults");
+	}
+
+	/** Covia uses {@code adapters.file.roots} instead of {@code file.roots} once config.json sets it, so saved changes go there. */
+	@Test
+	void savedFoldersGoWhereTheVenueLooksWhenConfigNamesRootsOnTheAdapter() throws Exception {
+		Path mine = Files.createDirectory(home.resolve("mine")), saved = Files.createDirectory(home.resolve("saved"));
+		AMap<AString, ACell> base = SharedVenue.config(home).assoc(Strings.create("adapters"),
+			Maps.of("file", Maps.of("roots", Maps.of("mine", mine.toString()))));
+		FileRoots roots = new FileRoots(home, base);
+		assertEquals(java.util.List.of("mine"), roots.list().stream().map(FileRoots.Root::name).toList(), "the roots in use are listed");
+		roots.add("saved", saved, true);
+		try (EmbeddedVenue venue = EmbeddedVenue.launch(FileRoots.apply(base, home))) {
+			VenueFiles files = new VenueFiles(venue, Identity.of("folders-adapter").userDID(venue.did()));
+			assertNotNull(listed(files, "file:mine"), "config.json's own");
+			assertNotNull(listed(files, "file:saved"), "and the saved one, at the next start");
+			assertNull(listed(files, "file:files"), "and none the venue was told to replace");
+		}
 	}
 
 	/** On a venue of its own: it reconfigures the file adapter, which a shared venue's other classes rely on. */

@@ -105,6 +105,31 @@ class TokensTest {
 		assertNull(tokens.newKey("standing").token().expires(), "one made until revoked stays so");
 	}
 
+	/** Which tokens reach rooms is what a room would let them do, however their caps say it. */
+	@Test
+	void theTokensThatReachRoomsAreThoseARoomWouldLetIn() {
+		AString owner = owner("tokens-rooms");
+		Tokens tokens = new Tokens(engine(), owner);
+		tokens.create("full", TokenPreset.UNRESTRICTED.scope("Tau"));
+		tokens.create("collaborate", TokenPreset.COLLABORATE.scope("Tau"));
+		tokens.create("all-of-x", reading("x/"));
+		tokens.create("one-room", reading("x/room/one"));
+		tokens.create("workspace", reading("w/"));
+		tokens.create("ended", TokenPreset.COLLABORATE.scope("Tau"), 60L);
+		store().update(owner, Strings.create("ended"), record -> record.assoc(Fields.EXPIRES, CVMLong.create(now() - 1)));
+
+		java.util.Set<String> every = java.util.Set.of("full", "collaborate", "all-of-x");
+		assertEquals(every, java.util.Set.copyOf(tokens.reachingEveryRoom()));
+		assertEquals(every, java.util.Set.copyOf(tokens.reachingRoom(owner.toString(), "two")));
+		assertEquals(java.util.Set.of("full", "collaborate", "all-of-x", "one-room"),
+			java.util.Set.copyOf(tokens.reachingRoom(owner.toString(), "one")));
+		assertEquals(List.of(), tokens.reachingRoom(owner("tokens-rooms-other").toString(), "one"), "nobody else's rooms");
+	}
+
+	private static Tokens.Scope reading(String path) {
+		return new Tokens.Scope(Vectors.empty(), Vectors.of(convex.auth.ucan.Capability.create(Strings.create(path), convex.auth.ucan.Capability.CRUD_READ)));
+	}
+
 	@Test
 	void aTokenAcceptedBeyondMcpIsNotMadeAgain() {
 		AString owner = owner("tokens-beyond");

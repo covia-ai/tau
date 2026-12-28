@@ -24,7 +24,7 @@ import covia.venue.Engine;
 public final class FileRoots {
 
 	public static final String FILE = "file-roots.json";
-	private static final String ADAPTER = "file";
+	private static final String ADAPTER = "file", ADAPTERS = "adapters", ROOTS = "roots";
 	private static final Object LOCK = new Object();
 	private final Path home;
 	private final AMap<AString, ACell> configured;
@@ -36,13 +36,16 @@ public final class FileRoots {
 		this.configured = rootsOf(venueConfig);
 	}
 
-	/** Overlay by root, not by field: a null suppresses even an app-supplied default. */
+	/**
+	 * {@code venueConfig} with the saved roots, set where Covia looks for them.
+	 * Overlay by root, not by field: a null suppresses even an app-supplied
+	 * default.
+	 */
 	public static AMap<AString, ACell> apply(AMap<AString, ACell> venueConfig, Path home) {
 		try {
-			AMap<AString, ACell> file = RT.ensureMap(RT.getIn(venueConfig, "file"));
-			if (file == null) file = Maps.empty();
-			return venueConfig.assoc(Strings.create("file"), file.assoc(Strings.create("roots"),
-				overlay(rootsOf(venueConfig), read(home))));
+			AMap<AString, ACell> roots = overlay(rootsOf(venueConfig), read(home));
+			return adapterRoots(venueConfig) != null ? within(venueConfig, roots, ADAPTERS, ADAPTER, ROOTS)
+				: within(venueConfig, roots, ADAPTER, ROOTS);
 		} catch (IOException e) {
 			throw new IllegalArgumentException("Could not read " + home.resolve(FILE), e);
 		}
@@ -114,7 +117,7 @@ public final class FileRoots {
 	public void applyTo(Engine engine) throws IOException {
 		synchronized (LOCK) {
 			AMap<AString, ACell> current = engine.adapterConfig(ADAPTER);
-			engine.configureAdapter(ADAPTER, current.assoc(Strings.create("roots"), effective()));
+			engine.configureAdapter(ADAPTER, current.assoc(Strings.create(ROOTS), effective()));
 		}
 	}
 
@@ -146,9 +149,23 @@ public final class FileRoots {
 		return result;
 	}
 
+	/** The roots Covia uses: the adapter's own setting when there is one, which replaces {@code file.roots} whole. */
 	private static AMap<AString, ACell> rootsOf(AMap<AString, ACell> venueConfig) {
-		AMap<AString, ACell> roots = RT.ensureMap(RT.getIn(venueConfig, "file", "roots"));
+		AMap<AString, ACell> roots = adapterRoots(venueConfig);
+		if (roots == null) roots = RT.ensureMap(RT.getIn(venueConfig, ADAPTER, ROOTS));
 		return roots == null ? Maps.empty() : roots;
+	}
+
+	private static AMap<AString, ACell> adapterRoots(AMap<AString, ACell> venueConfig) {
+		return RT.ensureMap(RT.getIn(venueConfig, ADAPTERS, ADAPTER, ROOTS));
+	}
+
+	/** {@code config} with {@code value} at {@code path}, and the maps on the way to it. */
+	private static AMap<AString, ACell> within(AMap<AString, ACell> config, ACell value, String... path) {
+		AString key = Strings.create(path[0]);
+		if (path.length == 1) return config.assoc(key, value);
+		AMap<AString, ACell> inner = RT.ensureMap(config.get(key));
+		return config.assoc(key, within(inner == null ? Maps.empty() : inner, value, java.util.Arrays.copyOfRange(path, 1, path.length)));
 	}
 
 	private static AMap<AString, ACell> overlay(AMap<AString, ACell> roots, AMap<AString, ACell> overrides) {
