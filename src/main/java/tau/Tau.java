@@ -1623,7 +1623,7 @@ public final class Tau {
 				}
 			} catch (Exception e) {
 				log.warn("Could not change the model of agent {}: {}", agentId, e.toString());
-				note = "Couldn't change " + name + "'s model (" + rootMessage(e) + "). If it is replying, try again once it is done.";
+				note = "Couldn't change " + name + "'s model (" + rootMessage(e) + ").";
 			}
 			String text = note;
 			SwingUtilities.invokeLater(() -> {
