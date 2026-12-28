@@ -73,6 +73,12 @@ class DeparturesTest {
 			Departures.classify("v/ops/claudecode/run", Maps.of("project", "tau"), SERVERS));
 		assertEquals(Kind.REMOTE_AGENT, Departures.classify("v/ops/a2a/send", Maps.of("url", "https://agent.example.net/a2a"),
 			SERVERS).kind());
+		assertEquals(new Where(Kind.REMOTE_AGENT, "agents.example.org"), Departures.classify("v/ops/a2a/send",
+			Maps.of("agent", Maps.of("agent", Maps.of("adapter", "a2a", "endpoint", "https://agents.example.org/a2a/rpc")),
+				"message", Maps.of("parts", convex.core.data.Vectors.empty())), SERVERS),
+			"a linked agent's turn carries its definition: the endpoint is where it went");
+		assertEquals(new Where(Kind.REMOTE_AGENT, "agents.example.org"), Departures.classify("v/ops/a2a/send",
+			Maps.of("agent", Maps.of("endpoint", "https://agents.example.org/a2a/rpc")), SERVERS));
 		assertEquals(new Where(Kind.VENUE, "venue.example.com"),
 			Departures.classify("v/ops/grid/run", Maps.of("venue", "did:web:venue.example.com"), SERVERS));
 		assertEquals(new Where(Kind.MESSAGING, "Telegram"), Departures.classify("v/ops/telegram/send", Maps.empty(), SERVERS));

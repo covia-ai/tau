@@ -128,6 +128,28 @@ class AgentsScreenTest {
 		assertEquals(List.of("manage relay"), calls);
 	}
 
+	/** A linked agent is a group of its own: it opens its chat as an agent of yours does, and has no permissions here to set. */
+	@Test
+	void aLinkedAgentHasItsOwnFilterOpensItsChatAndOffersNoPermissions() {
+		Row mina = new Row("mina", "Mina", Kind.LINKED, "agents.example.org", "Asleep", "You and your agents", null);
+		screen.setRows(List.of(tau, scribe, mina, relay), "Tau");
+		screen.showFilter("Linked");
+		assertEquals(List.of(mina), screen.visibleRows());
+		screen.showFilter("Yours");
+		assertEquals(List.of(tau, scribe), screen.visibleRows(), "Yours is the agents that live here");
+		screen.showFilter("Connected");
+		assertEquals(List.of(relay), screen.visibleRows());
+		screen.showFilter("All");
+		assertEquals(4, screen.visibleRows().size());
+		JPopupMenu menu = screen.menuFor(mina);
+		assertEquals(List.of("Open", "Agent info", "Copy id", "Delete…"), labels(menu),
+			"its permissions are not the owner's to set here");
+		assertTrue(AgentsScreen.deleteQuestion(mina).contains("key stays in your Secrets"), "deleting says what it leaves");
+		assertFalse(AgentsScreen.deleteQuestion(scribe).contains("Secrets"));
+		item(menu, "Open").doClick(0);
+		assertEquals(List.of("open mina"), calls);
+	}
+
 	@Test
 	void addAnAgentOffersEverySourceAndMarksTheComingOnes() {
 		JPopupMenu menu = screen.addMenu();

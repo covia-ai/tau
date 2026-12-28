@@ -14,6 +14,7 @@ import covia.grid.Principals;
 import covia.venue.Agent;
 import tau.AgentInfo;
 import tau.model.AgentRef;
+import tau.model.LinkedAgent;
 import tau.ui.agents.AgentsScreen.Kind;
 import tau.ui.agents.AgentsScreen.Row;
 import tau.ui.settings.AccessPanel;
@@ -87,11 +88,23 @@ public final class AgentRoster {
 		return (agents == null) ? null : RT.ensureMap(agents.get(Strings.create(id)));
 	}
 
-	private static Row row(String id, AMap<AString, ACell> record, String status, String owner, String standardId,
-			boolean operator) {
+	/**
+	 * One agent as its row. An agent the venue reaches over A2A
+	 * ({@link LinkedAgent}) is a linked one: it lives where its endpoint is,
+	 * and its Access says who may message it.
+	 *
+	 * @param record the agent's record; null when the venue holds none yet
+	 * @param status its status as the record names it; null for none
+	 */
+	public static Row row(String id, ACell record, String status, String owner, String standardId, boolean operator) {
 		String role = operator ? AgentInfo.godRole(id) : null;
 		String run = AgentInfo.rosterStatus(status, true);
 		String did = (owner == null) ? null : Principals.agentDID(Strings.create(owner), Strings.create(id)).toString();
+		LinkedAgent linked = (role == null) ? LinkedAgent.of(record) : null;
+		if (linked != null) {
+			return new Row(id, AgentRef.displayName(record, id, standardId), Kind.LINKED,
+				linked.livesOn(), AgentInfo.state(run), linked.accepts().label, null, did, run);
+		}
 		return new Row(id, AgentRef.displayName(record, id, standardId), (role != null) ? Kind.VENUE : Kind.YOURS,
 			"This computer", AgentInfo.state(run), (role != null) ? "Looks after this computer" : "Acts for you", role, did, run);
 	}

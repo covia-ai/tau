@@ -3408,6 +3408,12 @@ public final class MainWindow extends JFrame {
 		for (tau.model.AgentRef a : lastAgents) {
 			if (!a.id().equals(id)) continue;
 			String role = operator ? tau.AgentInfo.godRole(a.id()) : null;
+			// A linked agent keeps its own menu wherever it is opened from: its row is the roster's.
+			convex.core.data.ACell record = (role == null) ? app.agentRecord(a.id()) : null;
+			if (tau.model.LinkedAgent.of(record) != null) {
+				return tau.ui.agents.AgentRoster.row(a.id(), record, lastStatuses.get(a.id()), app.actingPrincipal(),
+					app.standardAssistantId(), false);
+			}
 			return new tau.ui.agents.AgentsScreen.Row(a.id(), a.name(),
 				role != null ? tau.ui.agents.AgentsScreen.Kind.VENUE : tau.ui.agents.AgentsScreen.Kind.YOURS,
 				"This computer", tau.AgentInfo.state(lastStatuses.get(a.id())),
