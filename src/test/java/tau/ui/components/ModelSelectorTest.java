@@ -164,13 +164,21 @@ class ModelSelectorTest {
 		s.offerListed("openai", List.of(INVENTED));
 		assertEquals("v/models/openai/gpt-withdrawn", s.selectedModelOp(), "a model the provider dropped stays chosen");
 		s.offer(Map.of("openai", List.of("gpt-catalogued")));
-		assertEquals(List.of("gpt-withdrawn", "gpt-invented"), ids(s.modelField()),
+		assertEquals(List.of(Providers.byId("openai").defaultModelId(), "gpt-withdrawn", "gpt-invented"), ids(s.modelField()),
 			"the venue's catalogue, arriving later, does not replace the provider's list");
 
 		s.selectModelOp("v/models/openrouter/vendor/typed-by-hand");
 		s.offerListed("openrouter", List.of(new Providers.Model("vendor/listed", "Listed")));
 		assertEquals("v/models/openrouter/vendor/typed-by-hand", s.selectedModelOp(), "a typed id stays chosen");
 		assertTrue(ids(s.modelField()).contains("vendor/listed"));
+	}
+
+	@Test
+	void theUsualModelIsStillTheOneOfferedWhenTheProvidersListLacksIt() {
+		ModelSelector s = new ModelSelector();
+		s.offerListed("openai", List.of(new Providers.Model("an-embedding", "Embedding"), INVENTED));
+		s.providerField().setSelectedItem(Providers.byId("openai"));
+		assertEquals(Providers.byId("openai").defaultModelId(), s.selectedModel().id());
 	}
 
 	@Test

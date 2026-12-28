@@ -35,6 +35,9 @@ public final class ModelSelector extends JPanel {
 	private final Map<String, List<Providers.Model>> providerLists = new java.util.HashMap<>();
 	private java.util.function.BiConsumer<String, Boolean> discover;
 	private final PressButton refresh = Buttons.quiet("Refresh models", () -> discover(true));
+	/** Why the last Refresh got no list; hidden otherwise. */
+	private final SelectableText refreshNote = SelectableText.description(" ").small().wrapAt(400);
+	private final JPanel refreshRow = new JPanel(new MigLayout("insets 0, wrap 1, hidemode 3", "[]", ""));
 	private boolean syncing;
 	/** How to get the chosen model, when it is one to install that isn't there; hidden otherwise. */
 	private final SelectableText guide = SelectableText.description(" ").small().wrapAt(400);
@@ -67,7 +70,11 @@ public final class ModelSelector extends JPanel {
 		guide.setVisible(false);
 		add(guide, "skip, growx, wmin 0, hidemode 3");
 		refresh.setToolTipText("Ask the provider which models it offers now");
-		add(refresh, "skip, alignx left, growx 0");
+		refreshNote.setVisible(false);
+		refreshRow.setOpaque(false);
+		refreshRow.add(refresh, "wmin pref");
+		refreshRow.add(refreshNote);
+		add(refreshRow, "skip, alignx left, growx 0");
 		model.addPopupMenuListener(new javax.swing.event.PopupMenuListener() {
 			@Override
 			public void popupMenuWillBecomeVisible(javax.swing.event.PopupMenuEvent e) {
@@ -192,6 +199,7 @@ public final class ModelSelector extends JPanel {
 	 */
 	public void offerListed(String providerId, List<Providers.Model> models) {
 		providerLists.put(providerId, List.copyOf(models));
+		if (isChosen(providerId)) noteRefresh(null);
 		offer(offered);
 	}
 
@@ -210,7 +218,23 @@ public final class ModelSelector extends JPanel {
 		discover(false);
 	}
 
+	/** Says why {@code providerId}, asked again, gave no list, while it is still the one chosen. */
+	public void listingFailed(String providerId, String why) {
+		if (isChosen(providerId)) noteRefresh(why);
+	}
+
+	private boolean isChosen(String providerId) {
+		Providers.Provider p = selectedProvider();
+		return p != null && p.id().equals(providerId);
+	}
+
+	private void noteRefresh(String why) {
+		refreshNote.setText((why == null) ? " " : why);
+		refreshNote.setVisible(why != null);
+	}
+
 	private void discover(boolean refresh) {
+		if (refresh) noteRefresh(null);
 		Providers.Provider p = selectedProvider();
 		if (discover != null && p != null && p != included) discover.accept(p.id(), refresh);
 	}
@@ -218,6 +242,11 @@ public final class ModelSelector extends JPanel {
 	/** Asks the chosen provider for its models again; as {@link #providerField}. */
 	public PressButton refreshButton() {
 		return refresh;
+	}
+
+	/** {@link #refreshButton} with the line under it on why it got no list; as {@link #providerField}. */
+	public JPanel refreshRow() {
+		return refreshRow;
 	}
 
 	/** Lists what is installed now, keeping the choice unless it was only suggested. */
@@ -277,6 +306,7 @@ public final class ModelSelector extends JPanel {
 			if (seePlan != null) seePlan.run();
 			return;
 		}
+		if (p != lastChosen) noteRefresh(null);
 		lastChosen = p;
 		reloadModels();
 		fireSelectionChanged();
@@ -362,6 +392,8 @@ public final class ModelSelector extends JPanel {
 	/**
 	 * Appends the selected provider's offered models that the list lacks,
 	 * labelled by id, and drops the ones it cannot run (see {@link #offer}).
+	 * Tau's default stays even when the provider's own list lacks it: the
+	 * first of that list may be a model that cannot chat.
 	 */
 	private void applyOffered(boolean keepChoice) {
 		Providers.Provider p = selectedProvider();
@@ -372,7 +404,8 @@ public final class ModelSelector extends JPanel {
 			Object chosen = keepChoice ? list.getSelectedItem() : null;
 			for (int i = list.getSize() - 1; i >= 0; i--) {
 				Providers.Model m = list.getElementAt(i);
-				if (m != chosen && !ids.contains(m.id())) list.removeElementAt(i);
+				boolean usual = providerLists.containsKey(p.id()) && m.id().equals(p.defaultModelId());
+				if (m != chosen && !usual && !ids.contains(m.id())) list.removeElementAt(i);
 			}
 		}
 		for (String id : ids) {

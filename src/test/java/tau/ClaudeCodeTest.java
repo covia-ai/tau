@@ -301,6 +301,20 @@ class ClaudeCodeTest {
 		folders.remove("covia");
 		ClaudeCode.own(venue, userDID, home, REVIEWED);
 		assertNull(project(user, "covia"));
+
+		// Tau's own project never moves to the default checkout because the folder chosen for it has gone.
+		Path moved = Files.createDirectories(elsewhere.resolve("tau"));
+		assertNull(folders.save(ClaudeCode.PROJECT, moved, ClaudeCode.declaredNames(venue.engine())));
+		ClaudeCode.own(venue, userDID, home, REVIEWED);
+		assertEquals(Strings.create(moved.toRealPath().toString()), RT.getIn(project(user, ClaudeCode.PROJECT), "path"));
+		Files.delete(moved);
+		try (var expected = ExpectedLogs.warn(ClaudeCodeFolders.class, "Claude Code: leaving out the folder for tau")) {
+			ClaudeCode.own(venue, userDID, home, REVIEWED);
+		}
+		assertNull(project(user, ClaudeCode.PROJECT));
+		folders.remove(ClaudeCode.PROJECT);
+		ClaudeCode.own(venue, userDID, home, REVIEWED);
+		assertNotNull(project(user, ClaudeCode.PROJECT), "the default again, once the owner chooses it");
 	}
 
 	@Test
